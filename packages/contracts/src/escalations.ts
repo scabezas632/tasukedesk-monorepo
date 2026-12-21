@@ -187,21 +187,40 @@ const hasTeamOrProduct = (query: { readonly teamId?: string | undefined; readonl
 
 /** ADR-0134 §1: `me`, only the escalations the agent holds on their current leg (assigned and not taken, or taken); the only value. */
 const queueAssigneeFilter = z.enum(['me']);
-const listEscalationsFilters = { teamId: id.optional(), productId: id.optional(), state: queueStateFilter.optional(), assignee: queueAssigneeFilter.optional() };
+/**
+ * ADR-0161 §8: `breached`, only the escalations with a clock of the current leg past its due instant at the instant of the request (running, or paused after it breached);
+ * `slaAtRiskOnly`, only those with a running clock with a quarter of its target or less left and none breached, so the two never list the same one. A met or stopped
+ * clock, a time to take the team does not measure, a closed escalation and a product with its SLA off never count. `false` is no filter. As in `GET /v1/tickets`.
+ */
+const slaFilters = { breached: z.enum(['true', 'false']).optional(), slaAtRiskOnly: z.enum(['true', 'false']).optional() };
+/**
+ * ADR-0161 §5, §9: the order of a column: the priority and the subject of the first ticket, `due` (the nearest due instant of a running clock), `state` (the lifecycle),
+ * `team` and `assignee` (the name; the assignee holds the current leg, taken or not) and `opened` (when it was opened). What has no value goes last in BOTH directions,
+ * and a tie goes on in the order of the list. Without `sort` the list has its own order, and `direction` is a 422. `asc` (the default) is URGENT first, A to Z, the
+ * nearest due, the first state and the oldest. A cursor belongs to one order and one direction: under another it is a 422.
+ */
+const escalationOrder = { sort: z.enum(['priority', 'subject', 'due', 'state', 'team', 'assignee', 'opened']).optional(), direction: z.enum(['asc', 'desc']).optional() };
+const directionNeedsSort = { path: ['direction'], error: 'validation.invalid' };
+const hasSortForDirection = (query: { readonly sort?: string | undefined; readonly direction?: string | undefined }): boolean => query.direction === undefined || query.sort !== undefined;
+const listEscalationsFilters = { teamId: id.optional(), productId: id.optional(), state: queueStateFilter.optional(), assignee: queueAssigneeFilter.optional(), ...slaFilters };
+const listMyEscalationsFilters = { scope: z.enum(['all', 'assigned', 'opened']).optional(), state: myStateFilter.optional(), ...slaFilters };
 /**
  * `GET /v1/escalations` (the queue, ADR-0055 §1, ADR-0129 §6): of one team (`teamId`), or, without it, of every team the agent may read in `productId` (a 422 naming
  * `productId` when neither is given; with both, the team decides). `state`: one of the five, `open` or `closed`; without it, every state: the open ones first, the
  * nearest due of a level clock first, then the closed ones, the most recently closed first. `assignee=me` (ADR-0134 §1): only what the agent holds on the current
- * leg, with the same scope and order. Keyset pages (STRICT: a key it does not know is a 422).
+ * leg, with the same scope and order. `breached` and `slaAtRiskOnly` (ADR-0161 §8) keep the late ones, and `sort` with `direction` (§9) change the order. Keyset pages (STRICT: a key it does not know is a 422).
  */
-export const listEscalationsQuerySchema = z.strictObject({ ...listEscalationsFilters, limit: pageLimitSchema, cursor: pageCursorSchema }).refine(hasTeamOrProduct, needsTeamOrProduct);
+export const listEscalationsQuerySchema = z
+  .strictObject({ ...listEscalationsFilters, ...escalationOrder, limit: pageLimitSchema, cursor: pageCursorSchema })
+  .refine(hasTeamOrProduct, needsTeamOrProduct)
+  .refine(hasSortForDirection, directionNeedsSort);
 export type ListEscalationsQuery = z.infer<typeof listEscalationsQuerySchema>;
 /**
  * `GET /v1/me/escalations` («Mis derivaciones», ADR-0062 §3, ADR-0129 §6): the view, `all` (the default: every ticket of the agent's help desk teams), `assigned` (the
  * tickets assigned to the agent) or `opened` (the escalations the agent opened), and a page. `state`, in any view: `all` (the default), `open`, `closed` or one of the
- * five states. STRICT: a key it does not know is a 422.
+ * five states. `breached`, `slaAtRiskOnly`, `sort` and `direction` (ADR-0161 §8, §9) as in the queue. STRICT: a key it does not know is a 422.
  */
-export const listMyEscalationsQuerySchema = z.strictObject({ scope: z.enum(['all', 'assigned', 'opened']).optional(), state: myStateFilter.optional(), limit: pageLimitSchema, cursor: pageCursorSchema });
+export const listMyEscalationsQuerySchema = z.strictObject({ ...listMyEscalationsFilters, ...escalationOrder, limit: pageLimitSchema, cursor: pageCursorSchema }).refine(hasSortForDirection, directionNeedsSort);
 export type ListMyEscalationsQuery = z.infer<typeof listMyEscalationsQuerySchema>;
 
 /** The most states one request of the counts names: the five there are. */
@@ -215,7 +234,7 @@ const countedStates = z
 export const escalationStateCountsQuerySchema = z.strictObject({ ...listEscalationsFilters, states: countedStates }).refine(hasTeamOrProduct, needsTeamOrProduct); // no component of its own, as the list's query
 export type EscalationStateCountsQuery = z.infer<typeof escalationStateCountsQuerySchema>;
 /** `GET /v1/me/escalations/state-counts` (ADR-0129 §6): the filters of «Mis derivaciones» without its page, and the states to count. */
-export const myEscalationStateCountsQuerySchema = z.strictObject({ scope: z.enum(['all', 'assigned', 'opened']).optional(), state: myStateFilter.optional(), states: countedStates });
+export const myEscalationStateCountsQuerySchema = z.strictObject({ ...listMyEscalationsFilters, states: countedStates });
 export type MyEscalationStateCountsQuery = z.infer<typeof myEscalationStateCountsQuerySchema>;
 
 /** The total of one state (ADR-0129 §6): at most the cap (1000); `capped` says the count reached it, so there may be more. */

@@ -800,6 +800,15 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
       });
 
       // A5: the inbox at scale. Query strings are text, so a flag is the word `true` or `false`; the sort and the filters only ever take tickets away or reorder them.
+
+      it('orders by a column, in a direction, and by a custom field (ADR-0161 §9)', () => {
+        for (const sort of ['subject', 'status', 'assignee', 'lastMessage', 'priority', 'due']) expect(listTicketsQuerySchema.parse({ sort, direction: 'desc' })).toEqual({ sort, direction: 'desc' });
+        expect(listTicketsQuerySchema.parse({ productId: ID, sort: 'customField', sortCustomFieldId: OTHER, direction: 'asc' })).toEqual({ productId: ID, sort: 'customField', sortCustomFieldId: OTHER, direction: 'asc' });
+        expect(listTicketsQuerySchema.safeParse({ sort: 'subject', direction: 'down' }).success).toBe(false);
+        expect(listTicketsQuerySchema.safeParse({ sort: 'customField', sortCustomFieldId: 'x' }).success).toBe(false);
+        for (const order of [{ direction: 'asc' }, { sortCustomFieldId: ID }]) expect(ticketStatusCountsQuerySchema.safeParse({ productId: ID, ...order }).success).toBe(false); // a count has no order
+      });
+
       it('takes a sort, an exact number, a priority, a topic and the flag for discarded tickets', () => {
         expect(listTicketsQuerySchema.parse({ sort: 'priority', number: 'IBU-1042', priority: 'URGENT', topicId: ID, discarded: 'true' })).toEqual({
           sort: 'priority',

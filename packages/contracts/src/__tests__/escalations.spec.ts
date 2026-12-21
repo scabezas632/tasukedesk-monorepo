@@ -25,6 +25,28 @@ describe('escalation request schemas (ADR-0055)', () => {
     expect(redirectEscalationRequestSchema.safeParse({ teamId: TEAM }).success).toBe(false);
   });
 
+  it('takes the filters of late escalations in both lists and both counts, as words (ADR-0161 §8)', () => {
+    for (const filter of [{ breached: 'true' }, { slaAtRiskOnly: 'true' }, { breached: 'false', slaAtRiskOnly: 'false' }]) {
+      expect(listEscalationsQuerySchema.parse({ teamId: TEAM, ...filter })).toEqual({ teamId: TEAM, ...filter });
+      expect(escalationStateCountsQuerySchema.parse({ productId: PRODUCT, ...filter })).toEqual({ productId: PRODUCT, ...filter });
+      expect(listMyEscalationsQuerySchema.parse(filter)).toEqual(filter);
+      expect(myEscalationStateCountsQuerySchema.parse(filter)).toEqual(filter);
+    }
+    expect(listEscalationsQuerySchema.safeParse({ teamId: TEAM, breached: 'yes' }).success).toBe(false);
+    expect(listMyEscalationsQuerySchema.safeParse({ slaAtRiskOnly: '1' }).success).toBe(false);
+  });
+
+  it('orders both lists by a column, in a direction that needs an order (ADR-0161 §9)', () => {
+    for (const sort of ['priority', 'subject', 'due', 'state', 'team', 'assignee', 'opened']) {
+      expect(listEscalationsQuerySchema.parse({ teamId: TEAM, sort })).toEqual({ teamId: TEAM, sort });
+      expect(listMyEscalationsQuerySchema.parse({ sort, direction: 'desc' })).toEqual({ sort, direction: 'desc' });
+    }
+    expect(listEscalationsQuerySchema.safeParse({ teamId: TEAM, sort: 'newest' }).success).toBe(false);
+    expect(listEscalationsQuerySchema.safeParse({ teamId: TEAM, sort: 'team', direction: 'up' }).success).toBe(false);
+    for (const refused of [listEscalationsQuerySchema.safeParse({ teamId: TEAM, direction: 'asc' }), listMyEscalationsQuerySchema.safeParse({ direction: 'asc' })]) expect(refused.error?.issues.map((issue) => issue.path)).toEqual([['direction']]);
+    expect(escalationStateCountsQuerySchema.safeParse({ productId: PRODUCT, sort: 'team' }).success).toBe(false); // a count has no order
+  });
+
   it('reads the queue query strictly: a team or a product, an optional state, a page (ADR-0129 §6)', () => {
     expect(listEscalationsQuerySchema.parse({ teamId: TEAM, state: 'PENDING', limit: '10' })).toEqual({ teamId: TEAM, state: 'PENDING', limit: 10 });
     expect(listEscalationsQuerySchema.parse({ teamId: TEAM })).toEqual({ teamId: TEAM });

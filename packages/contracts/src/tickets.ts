@@ -1002,8 +1002,20 @@ export const listTicketsQuerySchema = z.strictObject({
    * nearest due instant of a running SLA clock first whatever the priority, the tickets without one last, the id breaking a tie. A message or a change of
    * the clocks moves a ticket, so the position of a ticket under `triage` can change between two pages. Each
    * sort has cursors of its own: a `cursor` from one sort is refused under another (422 `INVALID_TICKET_QUERY`). `priority` and `triage` follow values that change (a change of priority; a message moves the last activity), so a ticket that changes while somebody pages can come again in a later page or be skipped: the pages of those sorts are not a snapshot, and a client shows a ticket once by its id. `newest` and `oldest` follow the creation, which never changes.
+   *
+   * ADR-0161 §5, §9, the order of a column of the inbox: `subject` (its text, without telling letter case or accents apart, by the rules of Spanish), `status` (the order of
+   * the columns of the board: the category and, within it, the name, the archived ones last), `assignee` (the name), `lastMessage` (the instant) and `customField` (the value of `sortCustomFieldId`: the number, the date, the
+   * text or the place of the option in its list). They, and `priority` and `due` when `direction` is given, put the tickets without a value last in BOTH directions, and
+   * a tie goes on in the order of `triage`. Without `direction`, `priority` and `due` are what they always were.
    */
-  sort: z.enum(['newest', 'oldest', 'priority', 'triage', 'due']).optional(),
+  sort: z.enum(['newest', 'oldest', 'priority', 'triage', 'due', 'subject', 'status', 'assignee', 'lastMessage', 'customField']).optional(),
+  /**
+   * ADR-0161 §9: `asc` (the default of the orders of a column) or `desc`. `asc` is URGENT first for `priority`, the nearest due first for `due`, A to Z, the first status of the
+   * board, the oldest message, and the smallest value. Only for the orders of a column: with `newest`, `oldest` or `triage`, or without `sort`, it is a 422 naming `direction`.
+   */
+  direction: z.enum(['asc', 'desc']).optional(),
+  /** ADR-0161 §9: the custom field `sort=customField` orders by, of the product of `productId` (required then). A 422 names it when it is missing, unknown, or given with another order. */
+  sortCustomFieldId: id.optional(),
   /** The exact number people use (`IBU-1042`, in capitals): at most one ticket, if the agent may see it. */
   number: z.string().regex(/^[A-Z]{2,5}-[1-9][0-9]{0,14}$/).optional(),
   /**
@@ -1146,7 +1158,7 @@ const UUID_TEXT = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[
  * product is counted, archived ones included. STRICT, like the list.
  */
 export const ticketStatusCountsQuerySchema = listTicketsQuerySchema
-  .omit({ cursor: true, sort: true, limit: true, statusId: true, customFieldColumn: true })
+  .omit({ cursor: true, sort: true, direction: true, sortCustomFieldId: true, limit: true, statusId: true, customFieldColumn: true })
   .extend({
     productId: id,
     statusIds: z.string().regex(new RegExp(`^${UUID_TEXT}(,${UUID_TEXT}){0,${MAX_COUNTED_STATUSES - 1}}$`)).optional(),

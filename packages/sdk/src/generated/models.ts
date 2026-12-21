@@ -11337,6 +11337,10 @@ teamId?: string;
 productId?: string;
 state?: EscalationsListState;
 assignee?: EscalationsListAssignee;
+breached?: EscalationsListBreached;
+slaAtRiskOnly?: EscalationsListSlaAtRiskOnly;
+sort?: EscalationsListSort;
+direction?: EscalationsListDirection;
 /**
  * @minimum 1
  * @maximum 100
@@ -11369,6 +11373,43 @@ export const EscalationsListAssignee = {
   me: 'me',
 } as const;
 
+export type EscalationsListBreached = typeof EscalationsListBreached[keyof typeof EscalationsListBreached];
+
+
+export const EscalationsListBreached = {
+  true: 'true',
+  false: 'false',
+} as const;
+
+export type EscalationsListSlaAtRiskOnly = typeof EscalationsListSlaAtRiskOnly[keyof typeof EscalationsListSlaAtRiskOnly];
+
+
+export const EscalationsListSlaAtRiskOnly = {
+  true: 'true',
+  false: 'false',
+} as const;
+
+export type EscalationsListSort = typeof EscalationsListSort[keyof typeof EscalationsListSort];
+
+
+export const EscalationsListSort = {
+  priority: 'priority',
+  subject: 'subject',
+  due: 'due',
+  state: 'state',
+  team: 'team',
+  assignee: 'assignee',
+  opened: 'opened',
+} as const;
+
+export type EscalationsListDirection = typeof EscalationsListDirection[keyof typeof EscalationsListDirection];
+
+
+export const EscalationsListDirection = {
+  asc: 'asc',
+  desc: 'desc',
+} as const;
+
 export type EscalationsStateCountsParams = {
 /**
  * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
@@ -11380,6 +11421,8 @@ teamId?: string;
 productId?: string;
 state?: EscalationsStateCountsState;
 assignee?: EscalationsStateCountsAssignee;
+breached?: EscalationsStateCountsBreached;
+slaAtRiskOnly?: EscalationsStateCountsSlaAtRiskOnly;
 /**
  * @pattern ^(PENDING|IN_PROGRESS|AWAITING_INFORMATION|RESOLVED|RETURNED)(,(PENDING|IN_PROGRESS|AWAITING_INFORMATION|RESOLVED|RETURNED)){0,4}$
  */
@@ -11404,6 +11447,22 @@ export type EscalationsStateCountsAssignee = typeof EscalationsStateCountsAssign
 
 export const EscalationsStateCountsAssignee = {
   me: 'me',
+} as const;
+
+export type EscalationsStateCountsBreached = typeof EscalationsStateCountsBreached[keyof typeof EscalationsStateCountsBreached];
+
+
+export const EscalationsStateCountsBreached = {
+  true: 'true',
+  false: 'false',
+} as const;
+
+export type EscalationsStateCountsSlaAtRiskOnly = typeof EscalationsStateCountsSlaAtRiskOnly[keyof typeof EscalationsStateCountsSlaAtRiskOnly];
+
+
+export const EscalationsStateCountsSlaAtRiskOnly = {
+  true: 'true',
+  false: 'false',
 } as const;
 
 export type ZendeskImportRunsParams = {
@@ -11507,6 +11566,10 @@ export type ProfileUploadAvatarBody = {
 export type MyEscalationsListParams = {
 scope?: MyEscalationsListScope;
 state?: MyEscalationsListState;
+breached?: MyEscalationsListBreached;
+slaAtRiskOnly?: MyEscalationsListSlaAtRiskOnly;
+sort?: MyEscalationsListSort;
+direction?: MyEscalationsListDirection;
 /**
  * @minimum 1
  * @maximum 100
@@ -11542,9 +11605,48 @@ export const MyEscalationsListState = {
   RETURNED: 'RETURNED',
 } as const;
 
+export type MyEscalationsListBreached = typeof MyEscalationsListBreached[keyof typeof MyEscalationsListBreached];
+
+
+export const MyEscalationsListBreached = {
+  true: 'true',
+  false: 'false',
+} as const;
+
+export type MyEscalationsListSlaAtRiskOnly = typeof MyEscalationsListSlaAtRiskOnly[keyof typeof MyEscalationsListSlaAtRiskOnly];
+
+
+export const MyEscalationsListSlaAtRiskOnly = {
+  true: 'true',
+  false: 'false',
+} as const;
+
+export type MyEscalationsListSort = typeof MyEscalationsListSort[keyof typeof MyEscalationsListSort];
+
+
+export const MyEscalationsListSort = {
+  priority: 'priority',
+  subject: 'subject',
+  due: 'due',
+  state: 'state',
+  team: 'team',
+  assignee: 'assignee',
+  opened: 'opened',
+} as const;
+
+export type MyEscalationsListDirection = typeof MyEscalationsListDirection[keyof typeof MyEscalationsListDirection];
+
+
+export const MyEscalationsListDirection = {
+  asc: 'asc',
+  desc: 'desc',
+} as const;
+
 export type MyEscalationsStateCountsParams = {
 scope?: MyEscalationsStateCountsScope;
 state?: MyEscalationsStateCountsState;
+breached?: MyEscalationsStateCountsBreached;
+slaAtRiskOnly?: MyEscalationsStateCountsSlaAtRiskOnly;
 /**
  * @pattern ^(PENDING|IN_PROGRESS|AWAITING_INFORMATION|RESOLVED|RETURNED)(,(PENDING|IN_PROGRESS|AWAITING_INFORMATION|RESOLVED|RETURNED)){0,4}$
  */
@@ -11572,6 +11674,22 @@ export const MyEscalationsStateCountsState = {
   AWAITING_INFORMATION: 'AWAITING_INFORMATION',
   RESOLVED: 'RESOLVED',
   RETURNED: 'RETURNED',
+} as const;
+
+export type MyEscalationsStateCountsBreached = typeof MyEscalationsStateCountsBreached[keyof typeof MyEscalationsStateCountsBreached];
+
+
+export const MyEscalationsStateCountsBreached = {
+  true: 'true',
+  false: 'false',
+} as const;
+
+export type MyEscalationsStateCountsSlaAtRiskOnly = typeof MyEscalationsStateCountsSlaAtRiskOnly[keyof typeof MyEscalationsStateCountsSlaAtRiskOnly];
+
+
+export const MyEscalationsStateCountsSlaAtRiskOnly = {
+  true: 'true',
+  false: 'false',
 } as const;
 
 export type CustomFieldsCustomerFormParams = {
@@ -12041,6 +12159,11 @@ statusId?: string;
  */
 assignee?: (string | 'me' | 'unassigned')[];
 sort?: TicketsListSort;
+direction?: TicketsListDirection;
+/**
+ * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+ */
+sortCustomFieldId?: string;
 /**
  * @pattern ^[A-Z]{2,5}-[1-9][0-9]{0,14}$
  */
@@ -12152,6 +12275,19 @@ export const TicketsListSort = {
   priority: 'priority',
   triage: 'triage',
   due: 'due',
+  subject: 'subject',
+  status: 'status',
+  assignee: 'assignee',
+  lastMessage: 'lastMessage',
+  customField: 'customField',
+} as const;
+
+export type TicketsListDirection = typeof TicketsListDirection[keyof typeof TicketsListDirection];
+
+
+export const TicketsListDirection = {
+  asc: 'asc',
+  desc: 'desc',
 } as const;
 
 export type TicketsListPriorityItem = typeof TicketsListPriorityItem[keyof typeof TicketsListPriorityItem];

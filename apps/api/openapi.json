@@ -28441,6 +28441,59 @@
           },
           {
             "in": "query",
+            "name": "breached",
+            "required": false,
+            "schema": {
+              "enum": [
+                "true",
+                "false"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "slaAtRiskOnly",
+            "required": false,
+            "schema": {
+              "enum": [
+                "true",
+                "false"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "enum": [
+                "priority",
+                "subject",
+                "due",
+                "state",
+                "team",
+                "assignee",
+                "opened"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "direction",
+            "required": false,
+            "schema": {
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "limit",
             "required": false,
             "schema": {
@@ -28565,6 +28618,30 @@
             "schema": {
               "enum": [
                 "me"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "breached",
+            "required": false,
+            "schema": {
+              "enum": [
+                "true",
+                "false"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "slaAtRiskOnly",
+            "required": false,
+            "schema": {
+              "enum": [
+                "true",
+                "false"
               ],
               "type": "string"
             }
@@ -36320,6 +36397,59 @@
           },
           {
             "in": "query",
+            "name": "breached",
+            "required": false,
+            "schema": {
+              "enum": [
+                "true",
+                "false"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "slaAtRiskOnly",
+            "required": false,
+            "schema": {
+              "enum": [
+                "true",
+                "false"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "enum": [
+                "priority",
+                "subject",
+                "due",
+                "state",
+                "team",
+                "assignee",
+                "opened"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "direction",
+            "required": false,
+            "schema": {
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "limit",
             "required": false,
             "schema": {
@@ -36427,6 +36557,30 @@
                 "AWAITING_INFORMATION",
                 "RESOLVED",
                 "RETURNED"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "breached",
+            "required": false,
+            "schema": {
+              "enum": [
+                "true",
+                "false"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "slaAtRiskOnly",
+            "required": false,
+            "schema": {
+              "enum": [
+                "true",
+                "false"
               ],
               "type": "string"
             }
@@ -52552,8 +52706,35 @@
                 "oldest",
                 "priority",
                 "triage",
-                "due"
+                "due",
+                "subject",
+                "status",
+                "assignee",
+                "lastMessage",
+                "customField"
               ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "direction",
+            "required": false,
+            "schema": {
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sortCustomFieldId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
               "type": "string"
             }
           },
