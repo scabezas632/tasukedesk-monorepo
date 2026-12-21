@@ -1,7 +1,7 @@
 # ADR-0159: Rediseño de la tabla, el kanban y los filtros de la bandeja
 
 - Estado: Aceptada (2026-12-21)
-- Implementación: Pendiente (en construcción en `feat/admin-inbox-redesign`)
+- Implementación: Completa
 - Decidida por: el dueño del producto pidió el 2026-12-21 una mejora visual que permita «ver datos importantes
   más fácilmente, interactuar de manera fácil, mejorar el ui y ux», también en «la sección de filtros». Revisó la maqueta
   en claro y en oscuro, aprobó la dirección y decidió que la bandeja abra en «Activos». El resto son decisiones de diseño

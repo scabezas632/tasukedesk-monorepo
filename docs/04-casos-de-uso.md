@@ -442,7 +442,7 @@ cursor**: uno de otro orden es 422 `INVALID_TICKET_QUERY` (`cursor`). Cada orden
 derivado de la prioridad, porque un almacén no ordena las palabras así). Con `discarded=true` se listan los tickets **descartados** (ADR-0024) en vez de los que están en
 un flujo, con la misma visibilidad, los mismos filtros y órdenes, el estado que tenían (el filtro por categoría lee la que tenían) y `discard: { reason, discardedAt }` en cada
 elemento (`null` en los demás). Con `breached=true` («Vencidos», ADR-0058 §4) quedan solo los tickets con un reloj del cliente **vencido en el instante de la consulta**: uno que
-corre y pasó su vencimiento, o uno en pausa que ya venció (nunca uno cumplido); `false` o sin el parámetro, no filtra. Lo sirve el campo guardado `slaBreachAt` (cuándo vence o
+corre y pasó su vencimiento, o uno en pausa que ya venció (nunca uno cumplido); `false` o sin el parámetro, no filtra. Con `slaAtRiskOnly=true` («En riesgo», [ADR-0159](adr/0159-rediseno-de-la-tabla-el-kanban-y-los-filtros-de-la-bandeja.md) §6) quedan los que tienen un reloj en riesgo y ninguno vencido, así que junto a `breached=true` no devuelve ninguno. `slaAtRisk=true` no cambia: incluye a los vencidos (ADR-0074 §1), y es lo que pide el panel con «Vencidos» y «En riesgo» a la vez. Lo sirve el campo guardado `slaBreachAt` (cuándo vence o
 venció el ticket si nada cambia) con índices parciales por producto y por equipo dueño. Con `createdFrom` y `createdTo` quedan los tickets **creados** en ese rango, y con `solvedFrom` y `solvedTo` los que entraron **por última vez** en un estado de categoría `SOLVED` en ese rango ([ADR-0128](adr/0128-paginacion-y-conteos-en-el-mcp.md) §4): instantes ISO 8601 con su desfase (`2026-12-01T03:00:00Z`), el inicio incluido y el final excluido, y se puede dar un solo extremo; una fecha sin hora, o un final igual o anterior al inicio, es 422 `INVALID_TICKET_QUERY`. Un ticket importado entra con la fecha de creación que tenía en la otra mesa, y uno reabierto pierde su resolución, así que «resueltos en marzo» son los que siguen resueltos y cuya última resolución fue en marzo. Los mismos rangos sirven a la búsqueda de texto y a los conteos del tablero; en el panel son «Creado» y «Resuelto», dos rangos de días incluidos cortados en la zona horaria del agente. Cada fila, y la vista de agente de `GetTicket`, llevan `sla` con los dos relojes
 (`firstResponse`, `resolution`; `firstResponse` es `null` en un ticket sin ese reloj o con él suspendido, y entonces la insignia, los filtros de SLA en riesgo y «Vencidos» y el orden por vencimiento solo miran la resolución, [ADR-0135](adr/0135-meta-de-primera-respuesta-opcional-por-producto.md) §4–§5): `state` (`RUNNING`, `PAUSED`, `MET`, o `STOPPED` sin cumplirse: un ticket resuelto antes de su primera respuesta), `standing` (`ON_TIME`,
 `AT_RISK` con el 25 % de la meta o menos, `BREACHED` también en pausa, `PAUSED`, `MET`, `STOPPED`), `dueAt`, `breachedAt` y `metAt`, calculados al leer con la hora de la
@@ -478,7 +478,7 @@ no cuenta (regla de oro 4). El resultado es siempre la fila del ticket, nunca el
 oro 2). Primero aparecen los tickets que coinciden por su asunto, su extracto, su número o el nombre del contacto; después, los
 que coinciden solo por un mensaje. Solo agentes. `q` tiene de 3 a 200 caracteres, contados en NFC después de recortar; fuera de eso, 422 `VALIDATION_FAILED` que
 nombra solo `#/q`, sin repetir el texto (el caso de uso lo vuelve a comprobar: `INVALID_SEARCH_TEXT`, también 422). Acepta los mismos filtros que `GET /v1/tickets` como valores JSON (listas como arreglos,
-`discarded`, `breached` y `slaAtRisk` como booleanos), pero no `sort`, `number` ni `zendeskNumber`; cuerpo estricto. Responde
+`discarded`, `breached`, `slaAtRisk` y `slaAtRiskOnly` como booleanos), pero no `sort`, `number` ni `zendeskNumber`; cuerpo estricto. Responde
 200 con `{ items, nextCursor?, degraded, truncated }`: las mismas filas de la lista, con el mismo alcance (`listScopeOf`
 aplicado en la consulta) y la misma proyección, ordenadas por relevancia; sin recuento total. Hasta 200 coincidencias por
 búsqueda, en páginas de 25 (`pageSize` de 1 a 50) con un cursor opaco que repite la búsqueda; `truncated` dice que hubo más de
@@ -491,6 +491,12 @@ En el panel, el buscador de la bandeja manda a esta búsqueda todo lo que no tie
 (`IBU-1042`, `zendesk 12345`, que siguen por el camino exacto de `?q=`); solo dígitos (`1042`) también es texto. El texto
 vive en el estado de la página y se pierde al recargar; la ruta guarda solo los filtros. Mientras hay un texto buscado la
 bandeja se muestra como tabla, y avisa cuando los resultados vienen del modo reducido o pasan de 200.
+
+**La bandeja del panel abre en «Activos»** ([ADR-0159](adr/0159-rediseno-de-la-tabla-el-kanban-y-los-filtros-de-la-bandeja.md) §2): las cuatro
+categorías abiertas. Los resueltos y los cerrados están en sus pestañas. Un número exacto y el historial de un cliente
+buscan en todos los estados; un texto busca en la pestaña abierta. Es una regla del panel: `GET /v1/tickets` sin
+`statusCategory` sigue devolviendo todos. Las pestañas, «Vencidos» y «En riesgo» toman sus conteos de
+`GET /v1/tickets/status-counts`.
 
 **Motor de búsqueda** (`GetTicketSearchEngine` y `ChooseTicketSearchEngine`, `GET|PUT /v1/ticket-search/engine`): solo el
 administrador de la organización (`TENANT_ADMIN`, `platformAdmin` en el panel: Plataforma › Búsqueda de tickets), en los dos

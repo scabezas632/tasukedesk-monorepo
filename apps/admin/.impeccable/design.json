@@ -814,7 +814,17 @@
       {
         "name": "row-height",
         "value": "2.75rem",
-        "purpose": "One-line inbox row."
+        "purpose": "One-line row of a list."
+      },
+      {
+        "name": "row-height-ticket",
+        "value": "3.5rem",
+        "purpose": "A row of the inbox: the subject, and whose it is under it (ADR-0159)."
+      },
+      {
+        "name": "row-height-tabs",
+        "value": "3rem",
+        "purpose": "The status tabs on the head of the inbox's list, or the selection bar in their place."
       },
       {
         "name": "rail-width",
@@ -851,7 +861,7 @@
       {
         "name": "phone",
         "value": "max-width: 47.99rem",
-        "purpose": "Inbox rows become three-line blocks; config tables reflow into labelled blocks."
+        "purpose": "The rows of the queues become three-line blocks; config tables reflow into labelled blocks."
       },
       {
         "name": "drawer",
@@ -864,24 +874,19 @@
         "purpose": "Detail pane beside the list, and «Ampliar» for the wide ticket (ADR-0068); below it the detail replaces the list."
       },
       {
+        "name": "queue-70",
+        "value": "@container queue (max-width: 70rem)",
+        "purpose": "In the inbox the SLA goes over the status, in one column."
+      },
+      {
         "name": "queue-62",
         "value": "@container queue (max-width: 62rem)",
-        "purpose": "Client and seal columns narrow; the muted contact goes."
+        "purpose": "The last message, the tags and the assignee's name go; the filters fold behind «Filtros»; the tabs lose their seal."
       },
       {
         "name": "queue-40",
         "value": "@container queue (max-width: 40rem)",
-        "purpose": "The client column goes."
-      },
-      {
-        "name": "queue-30",
-        "value": "@container queue (max-width: 30rem)",
-        "purpose": "The assignee column goes."
-      },
-      {
-        "name": "filters-44",
-        "value": "@container (max-width: 44rem)",
-        "purpose": "The inbox filter bar: the search takes the row."
+        "purpose": "Each ticket of the inbox becomes a block, its tabs a native select."
       },
       {
         "name": "detail-bar-30",

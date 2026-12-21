@@ -20,8 +20,8 @@ related_targets: []
 - Success: an agent sees what needs them at a glance — priority, waiting time, subject and the ticket's
   STATUS on every row without opening it — reads a conversation where public and internal content cannot
   be confused, and moves the ticket without leaving the screen.
-- Must stay: the priority mark at each row's leading edge, inbox density (one-line rows; configurable
-  density is a later backlog item), inbox + detail side by side on desktop.
+- Must stay: the priority mark at each row's leading edge, inbox density (rows of two lines, or of one in the
+  compact density each agent may choose), inbox + detail side by side on desktop.
 - Brand (pinned by the user): torii logo (`docs/brand/logo-*.png`, `app-icon.png`), the tanuki mascot
   Tasu (`docs/brand/tasu-*.png`), palette indigo #1E3A8A, blue #3B82F6, coral #FF7D61, amber #FBBF24,
   gray #E5E7EB, slate #111827, heavy rounded type, "Help, without the hassle", subtle Japanese

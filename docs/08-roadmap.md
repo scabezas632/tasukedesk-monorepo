@@ -71,10 +71,15 @@ piloto y el widget para clientes va después. El diseño lo rige [ADR-0074](adr/
   decisión.
 - Vista kanban de la bandeja por estado, con alternancia tabla/kanban en el panel
   ([ADR-0064](adr/0064-vista-kanban-de-la-bandeja.md), implementada): una columna por estado del producto, con su
-  conteo; `SOLVED` y `CLOSED` empiezan colapsadas. Arrastrar una tarjeta o usar «Cambiar estado» de su menú
+  conteo; `SOLVED` y `CLOSED` empiezan colapsadas, y una columna vacía es una franja que sigue recibiendo tarjetas
+  ([ADR-0159](adr/0159-rediseno-de-la-tabla-el-kanban-y-los-filtros-de-la-bandeja.md) §4). Arrastrar una tarjeta o usar «Cambiar estado» de su menú
   ([ADR-0081](adr/0081-menu-contextual-del-ticket-en-la-bandeja.md)) **es** una transición del
   flujo: solo las aristas de la versión del flujo del ticket, con sus validadores (regla de oro 6). Las columnas de
   una bandeja de varios productos se decidirán cuando esa bandeja exista.
+- Rediseño de la tabla, el kanban y los filtros de la bandeja
+  ([ADR-0159](adr/0159-rediseno-de-la-tabla-el-kanban-y-los-filtros-de-la-bandeja.md), implementada): abre en «Activos», con
+  pestañas por estado; filas de dos líneas con una columna para el SLA; una sola línea de filtros, con «En riesgo». Las
+  vistas guardadas siguen en el backlog.
 - Edición masiva de tickets en la bandeja ([ADR-0084](adr/0084-edicion-masiva-de-tickets.md), aceptada el
   2026-10-23; implementada): una casilla por fila de la tabla y por tarjeta del kanban, `x` y Shift + clic, y una barra
   con «N seleccionados». Sobre hasta 100 tickets de un mismo producto se aplica **una** acción: asignar, prioridad,
