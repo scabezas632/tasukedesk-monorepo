@@ -46,6 +46,9 @@ let calls: Array<{ url: string; query?: unknown; method: string; body?: unknown 
 let answers: Record<string, () => unknown>;
 let replace: ReturnType<typeof vi.fn>;
 let navigate: ReturnType<typeof vi.fn>;
+let productId: ReturnType<typeof ref<string>>;
+let selectProduct: ReturnType<typeof vi.fn>;
+let productList: ReturnType<typeof ref<Array<{ id: string; name: string }>>>;
 
 beforeEach(() => {
   route = reactive({ params: {}, query: {}, path: '/escalations', hash: '' });
@@ -57,6 +60,9 @@ beforeEach(() => {
     return Promise.resolve();
   });
   navigate = vi.fn(() => Promise.resolve());
+  productId = ref('p');
+  productList = ref([{ id: 'p', name: 'Portal de obras' }, { id: 'p2', name: 'Agenda' }]);
+  selectProduct = vi.fn((id: string) => void (productId.value = id));
   const api = vi.fn((url: string, options?: { query?: unknown; method?: string; body?: unknown }) => {
     calls.push({ url, method: options?.method ?? 'GET', ...(options?.query === undefined ? {} : { query: options.query }), ...(options?.body === undefined ? {} : { body: options.body }) });
     const answer = answers[`${options?.method ?? 'GET'} ${url}`];
@@ -70,7 +76,7 @@ beforeEach(() => {
     usePolling: () => undefined,
     useNow: () => ref(NOW),
     navigateTo: navigate,
-    useWorkspace: () => ({ agent: me, productId: ref('p'), productList: ref([{ id: 'p', name: 'Portal de obras' }]) }),
+    useWorkspace: () => ({ agent: me, productId, productList, selectProduct }),
     useDirectory: () => ({ directory: ref(directory), lookup: ref(createLookup(directory)), ready: ref(true) }),
   });
 });
@@ -259,6 +265,63 @@ describe('the page of one escalation', () => {
 });
 
 // ADR-0071 §8, §9: «Asignar» among the active members of the team, «Soltar» after a confirmation; the help desk is offered neither.
+// Its teams and people are named from the directory of the product in use, and a link to an escalation names no product.
+describe('the product of the escalation on screen', () => {
+  beforeEach(() => {
+    route.params = { id: 'e1' };
+    route.path = '/escalations/e1';
+    me.value = { ...specialist, memberships: [...specialist.memberships, { productId: 'p2', role: 'AGENT' }] };
+  });
+
+  it('is followed too when the products of the agent are read after the escalation, as in a page opened by its address', async () => {
+    const products = productList.value;
+    productList.value = [];
+    answers['GET /api/escalations/e1'] = () => escalation({ productId: 'p2' });
+    const wrapper = mount(EscalationPage, { attachTo: document.body, global: { stubs } });
+    await flushPromises();
+    expect(selectProduct).not.toHaveBeenCalled();
+    productList.value = products;
+    await flushPromises();
+    expect(selectProduct).toHaveBeenCalledExactlyOnceWith('p2');
+    wrapper.unmount();
+  });
+
+  it('becomes the product in use when the escalation is of another one, once: a later read does not undo what the agent chose since', async () => {
+    answers['GET /api/escalations/e1'] = () => escalation({ productId: 'p2' });
+    const wrapper = mount(EscalationPage, { attachTo: document.body, global: { stubs } });
+    await flushPromises();
+    expect(selectProduct).toHaveBeenCalledExactlyOnceWith('p2');
+    productId.value = 'p';
+    answers['POST /api/escalations/e1/take'] = () => undefined;
+    await wrapper.get('[data-part="take"]').trigger('click');
+    await flushPromises();
+    expect(calls.filter((call) => call.method === 'GET' && call.url === '/api/escalations/e1')).toHaveLength(2);
+    expect(selectProduct).toHaveBeenCalledTimes(1);
+    wrapper.unmount();
+  });
+
+  it('changes nothing when it is the one in use, nor when the agent does not have it', async () => {
+    for (const product of ['p', 'p-other']) {
+      answers['GET /api/escalations/e1'] = () => escalation({ productId: product });
+      const wrapper = mount(EscalationPage, { attachTo: document.body, global: { stubs } });
+      await flushPromises();
+      wrapper.unmount();
+    }
+    expect(selectProduct).not.toHaveBeenCalled();
+  });
+
+  it('is not followed by an answer that arrives after the agent left the escalation', async () => {
+    let arrive: (found: unknown) => void = () => undefined;
+    answers['GET /api/escalations/e1'] = () => new Promise((resolve) => (arrive = resolve));
+    const wrapper = mount(EscalationPage, { attachTo: document.body, global: { stubs } });
+    await flushPromises();
+    wrapper.unmount();
+    arrive(escalation({ productId: 'p2' }));
+    await flushPromises();
+    expect(selectProduct).not.toHaveBeenCalled();
+  });
+});
+
 describe('assigning and releasing an escalation', () => {
   beforeEach(() => {
     route.params = { id: 'e1' };

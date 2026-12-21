@@ -25,15 +25,38 @@ export function productInUse(products: readonly ProductRef[], preferredId: strin
   return pickProduct(products, requested ?? preferredId);
 }
 
-/** What of the address of a ticket says how the queue is shown (Tabla or Kanban, «Ampliar») and not what is in it: it holds for any product. */
+/**
+ * The product to change to for the record on screen (a ticket, an escalation): its own, when it is another product of the agent. A link to a record names no product, and the people,
+ * teams, topics and statuses on offer are those of the product in use. `undefined` when there is nothing to change: it is the one in use, or one the agent does not have, which
+ * chosen would fall back to their first product.
+ */
+export function productToFollow(products: ReadonlyArray<Pick<ProductRef, 'id'>>, inUse: string | undefined, ofRecord: string): string | undefined {
+  return ofRecord !== inUse && products.some((product) => product.id === ofRecord) ? ofRecord : undefined;
+}
+
+/** An address of the panel, as much of it as says which record is open. */
+export interface PanelAddress<T> {
+  readonly path: string;
+  readonly params: Readonly<Record<string, unknown>>;
+  readonly query: Readonly<Record<string, T>>;
+}
+
+/** What of the address of a record says how its list is shown (Tabla or Kanban, «Ampliar») and not what is in it: it holds for any product. */
 const SHOWN_AS = ['layout', 'full'] as const;
+const OPEN_ESCALATION = /^\/escalations\/[^/]+$/;
+
+/** The list of the record an address opens: the view of a ticket, or the queue of an escalation. A record of no single product (a contact, a company, a ticket in triage) has none here. */
+function listPathOf({ path, params }: PanelAddress<unknown>): string | undefined {
+  if (isView(params.view) && typeof params.id === 'string' && params.id !== '') return `/${params.view}`;
+  return OPEN_ESCALATION.test(path) ? '/escalations' : undefined;
+}
 
 /**
- * The list the open ticket goes back to when the agent chooses another product: the view it was opened from, shown the same way. The filters stay behind, since topics, teams, tags
- * and people belong to a product. `undefined` when no ticket is open.
+ * The list the open ticket or escalation goes back to when the agent chooses another product: the one it was opened from, shown the same way. The filters stay behind, since topics,
+ * teams, tags and people belong to a product. `undefined` when no record of a product is open.
  */
-export function listOfOpenTicket<T>(address: { readonly params: Readonly<Record<string, unknown>>; readonly query: Readonly<Record<string, T>> }): { path: string; query: Record<string, T> } | undefined {
-  const { view, id } = address.params;
-  if (!isView(view) || typeof id !== 'string' || id === '') return undefined;
-  return { path: `/${view}`, query: Object.fromEntries(Object.entries(address.query).filter(([key]) => (SHOWN_AS as readonly string[]).includes(key))) };
+export function listOfOpenRecord<T>(address: PanelAddress<T>): { path: string; query: Record<string, T> } | undefined {
+  const path = listPathOf(address);
+  if (path === undefined) return undefined;
+  return { path, query: Object.fromEntries(Object.entries(address.query).filter(([key]) => (SHOWN_AS as readonly string[]).includes(key))) };
 }

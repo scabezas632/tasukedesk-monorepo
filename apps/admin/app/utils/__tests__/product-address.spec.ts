@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { listOfOpenTicket, productInUse, requestedProduct, withoutRequestedProduct } from '../product-address';
+import { listOfOpenRecord, productInUse, productToFollow, requestedProduct, withoutRequestedProduct } from '../product-address';
 
 const PRODUCTS = [
   { id: 'p-ibu', name: 'iBuilder', prefix: 'IBU' },
@@ -38,22 +38,42 @@ describe('the product in use', () => {
   });
 });
 
-describe('the list an open ticket goes back to when the agent chooses another product', () => {
-  it('is the view it was opened from, with its layout and wide view, and without the filters of the product left behind', () => {
+describe('the list an open record goes back to when the agent chooses another product', () => {
+  it('is the view a ticket was opened from, with its layout and wide view, and without the filters of the product left behind', () => {
     const query = { layout: 'kanban', full: '1', topic: ['tp-1', 'tp-2'], team: 't-1', assignee: 'a-1', sort: 'triage' };
-    expect(listOfOpenTicket({ params: { view: 'assigned', id: 'tk-1' }, query })).toEqual({ path: '/assigned', query: { layout: 'kanban', full: '1' } });
+    expect(listOfOpenRecord({ path: '/assigned/tk-1', params: { view: 'assigned', id: 'tk-1' }, query })).toEqual({ path: '/assigned', query: { layout: 'kanban', full: '1' } });
   });
 
   it('is the bare list for an address without parameters', () => {
-    expect(listOfOpenTicket({ params: { view: 'inbox', id: 'tk-1' }, query: {} })).toEqual({ path: '/inbox', query: {} });
+    expect(listOfOpenRecord({ path: '/inbox/tk-1', params: { view: 'inbox', id: 'tk-1' }, query: {} })).toEqual({ path: '/inbox', query: {} });
+  });
+
+  it('is the queue of escalations for an escalation, without its team, which is of the product left behind', () => {
+    expect(listOfOpenRecord({ path: '/escalations/e-1', params: { id: 'e-1' }, query: { teamId: 't-1' } })).toEqual({ path: '/escalations', query: {} });
   });
 
   it.each([
-    ['the list itself', { params: { view: 'inbox' }, query: { topic: 'tp-1' } }],
-    ['the list, its optional id empty', { params: { view: 'inbox', id: '' }, query: {} }],
-    ['a page with an id that is no view of tickets', { params: { id: 'e-1' }, query: {} }],
-    ['a page of the configuration', { params: {}, query: {} }],
+    ['the list of tickets', { path: '/inbox', params: { view: 'inbox' }, query: { topic: 'tp-1' } }],
+    ['the list of tickets, its optional id empty', { path: '/inbox', params: { view: 'inbox', id: '' }, query: {} }],
+    ['the queue of escalations', { path: '/escalations', params: {}, query: { teamId: 't-1' } }],
+    ['a ticket in triage, which is of no product yet', { path: '/triage/tk-1', params: { id: 'tk-1' }, query: {} }],
+    ['a contact, whose page spans every product', { path: '/contacts/c-1', params: { contactId: 'c-1' }, query: {} }],
+    ['a page of the configuration', { path: '/product/topics', params: {}, query: {} }],
   ])('is none on %s', (_label, address) => {
-    expect(listOfOpenTicket(address)).toBeUndefined();
+    expect(listOfOpenRecord(address)).toBeUndefined();
+  });
+});
+
+describe('the product to change to for the record on screen', () => {
+  it('is the one of the record when it is another product of the agent', () => {
+    expect(productToFollow(PRODUCTS, 'p-ibu', 'p-pay')).toBe('p-pay');
+  });
+
+  it('is none when the record is of the product in use', () => {
+    expect(productToFollow(PRODUCTS, 'p-ibu', 'p-ibu')).toBeUndefined();
+  });
+
+  it('is none for a product the agent does not have: choosing it would fall back to their first one', () => {
+    expect(productToFollow(PRODUCTS, 'p-ibu', 'p-other')).toBeUndefined();
   });
 });

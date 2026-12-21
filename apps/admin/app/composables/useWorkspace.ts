@@ -3,11 +3,13 @@ import type { Ref } from 'vue';
 import type { AgentMe, Me, Product } from '@tasuke/sdk';
 import { administersProduct, BUILT_ENTRIES, isView, memberOfProduct, navigationSections } from '../utils/navigation';
 import type { ProductRef, ProductRole } from '../utils/navigation';
-import { listOfOpenTicket, productInUse, requestedProduct, withoutRequestedProduct } from '../utils/product-address';
+import { listOfOpenRecord, productInUse, requestedProduct, withoutRequestedProduct } from '../utils/product-address';
+import type { PanelAddress } from '../utils/product-address';
 
 /**
- * Who the agent is, which products they work in and which one is in use. The product in use is remembered in a cookie (not a secret: an id); a product the agent no longer has is
- * forgotten. An address that names a product the agent has (`?product=`, ADR-0074 §2) uses it from the first render, before the layout remembers it
+ * Who the agent is, which products they work in and which one is in use. The product in use belongs to the tab; the one chosen last is remembered in a cookie (not a secret: an id),
+ * where the next tab or visit starts. Nuxt shares the value of a cookie between tabs, so the tab keeps its own: a product chosen in one never changes what is open in another. A product
+ * the agent no longer has is forgotten. An address that names a product the agent has (`?product=`, ADR-0074 §2) uses it from the first render, before the layout remembers it
  * (`selectProductFromAddress`). Every caller shares the same fetches through their keys, so the layout and the pages never ask twice.
  */
 export function useWorkspace() {
@@ -23,11 +25,13 @@ export function useWorkspace() {
     const value = (organization.data.value as { mcpUrl?: unknown } | null | undefined)?.mcpUrl;
     return typeof value === 'string' ? value : undefined;
   });
-  const preferred = useCookie<string | undefined>('tasuke_product', { maxAge: 60 * 60 * 24 * 180, sameSite: 'lax', default: () => undefined });
+  const chosenLast = useCookie<string | undefined>('tasuke_product', { maxAge: 60 * 60 * 24 * 180, sameSite: 'lax', default: () => undefined });
+  /** `null`, and not `undefined`, when none was chosen yet: `useState` would read the cookie again on every call. */
+  const chosen = useState<string | null>('product-in-use', () => chosenLast.value ?? null);
 
   const agent = computed<AgentMe | undefined>(() => (me.data.value?.kind === 'AGENT' ? me.data.value : undefined));
   const productList = computed<Product[]>(() => products.data.value?.items ?? []);
-  const productId = computed(() => productInUse(productList.value, preferred.value, requestedProduct(route.query)));
+  const productId = computed(() => productInUse(productList.value, chosen.value ?? undefined, requestedProduct(route.query)));
   const reportMinimum = useAsyncData(
     () => `satisfaction-report-minimum-${productId.value ?? 'none'}-${agent.value?.id ?? 'none'}`,
     () => readReportMinimumRole(agent.value, productId.value, (url) => api<{ reportMinimumRole: ProductRole }>(url)),
@@ -58,23 +62,25 @@ export function useWorkspace() {
     organizationPending: computed(() => organization.status.value === 'pending' || organization.status.value === 'idle'),
     view,
     selectProduct: (id: string): void => {
-      preferred.value = id;
+      chosen.value = id;
+      chosenLast.value = id;
     },
   };
 }
 
 /**
- * The agent chose a product in the rail. A ticket open then is of the product they leave, so it is closed first, back to its list: the people, topics and statuses on offer are those of
- * the product in use, never the ones of that ticket. It is done here and not whenever the product in use changes: the bell and a link that names its product change it to OPEN a ticket.
+ * The agent chose a product in the rail. A ticket or an escalation open then is of the product they leave, so it is closed first, back to its list: the people, teams, topics and statuses
+ * on offer are those of the product in use, never the ones of that record. It is done here and not whenever the product in use changes: the bell and a link that names its product change
+ * it to OPEN a record.
  */
 export async function switchProduct<T>(
   chosen: string,
   inUse: string | undefined,
-  address: { readonly params: Readonly<Record<string, unknown>>; readonly query: Readonly<Record<string, T>> },
+  address: PanelAddress<T>,
   act: { readonly select: (id: string) => void; readonly navigate: (to: { path: string; query: Record<string, T> }) => Promise<unknown> },
 ): Promise<void> {
   if (chosen === inUse) return;
-  const list = listOfOpenTicket(address);
+  const list = listOfOpenRecord(address);
   if (list !== undefined) await act.navigate(list);
   act.select(chosen);
 }

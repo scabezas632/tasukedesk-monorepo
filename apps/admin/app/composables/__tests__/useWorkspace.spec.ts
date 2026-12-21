@@ -185,7 +185,7 @@ describe('the least role that sees the time in status report, for the menu (ADR-
 });
 
 describe('another product chosen in the rail', () => {
-  const OPEN_TICKET = { params: { view: 'inbox', id: 'tk-1' }, query: { topic: 'tp-1' } };
+  const OPEN_TICKET = { path: '/inbox/tk-1', params: { view: 'inbox', id: 'tk-1' }, query: { topic: 'tp-1' } };
   const arrange = () => {
     const done: string[] = [];
     const select = vi.fn((id: string) => void done.push(`select ${id}`));
@@ -200,9 +200,15 @@ describe('another product chosen in the rail', () => {
     expect(navigate).toHaveBeenCalledExactlyOnceWith({ path: '/inbox', query: {} });
   });
 
-  it('only changes the product where no ticket is open: the screen stays', async () => {
+  it('closes an open escalation the same way, back to the queue of escalations', async () => {
     const { done, select, navigate } = arrange();
-    await switchProduct('p-pay', 'p-ibu', { params: { view: 'inbox' }, query: { status: 'NEW' } }, { select, navigate });
+    await switchProduct('p-pay', 'p-ibu', { path: '/escalations/e-1', params: { id: 'e-1' }, query: {} }, { select, navigate });
+    expect(done).toEqual(['navigate /escalations', 'select p-pay']);
+  });
+
+  it('only changes the product where no record is open: the screen stays', async () => {
+    const { done, select, navigate } = arrange();
+    await switchProduct('p-pay', 'p-ibu', { path: '/inbox', params: { view: 'inbox' }, query: { status: 'NEW' } }, { select, navigate });
     expect(done).toEqual(['select p-pay']);
   });
 

@@ -14,6 +14,7 @@ import { createEscalationRunner } from '../../utils/escalation-runner';
 import { canReplyToEscalationTickets, canUnlinkTicket, escalationAssignees, escalationTargets, escalationTicketsUrl, isDialogActionKind, isOriginTicket, ticketLinkErrorKey } from '../../utils/escalations';
 import type { EscalationAction } from '../../utils/escalations';
 import { problemCode, problemMessageKey, problemReason } from '../../utils/problem';
+import { productToFollow } from '../../utils/product-address';
 import { pushToast } from '../../utils/toasts';
 
 /**
@@ -25,7 +26,7 @@ import { pushToast } from '../../utils/toasts';
 const { t, te } = useI18n();
 const route = useRoute();
 const api = useApi();
-const { agent, productList } = useWorkspace();
+const { agent, productList, productId, selectProduct } = useWorkspace();
 const { lookup, ready } = useDirectory();
 /** The time the SLA badge of the escalation reads (ADR-0058 §6). */
 const now = useNow();
@@ -44,6 +45,18 @@ const tickets = computed<Record<string, { number: string; subject: string | null
   const named = new Map(found.tickets.map((ticket) => [ticket.id, { number: ticket.number, subject: ticket.subject ?? (ticket.excerpt || null) }]));
   return Object.fromEntries(found.ticketIds.map((ticketId) => [ticketId, named.get(ticketId) ?? null]));
 });
+/**
+ * The product in use follows the escalation on screen (`productToFollow`), once per escalation opened: its teams and people are named from the directory of the product in use. It waits
+ * for the products of the agent, which a page opened by its address may read after the escalation. A watch, and not part of `load`, so an answer that arrives after the agent left
+ * (choosing another product, for one) changes nothing.
+ */
+watch(
+  () => (productList.value.length === 0 ? undefined : escalation.value?.id),
+  () => {
+    const next = escalation.value === undefined ? undefined : productToFollow(productList.value, productId.value, escalation.value.productId);
+    if (next !== undefined) selectProduct(next);
+  },
+);
 const ticketsHeadingId = useId();
 let generation = 0;
 
