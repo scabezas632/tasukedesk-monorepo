@@ -30,30 +30,40 @@ export interface RepairEscalationQueueOrderDeps {
   readonly logger: AppLogger;
 }
 
-/** One run: looks at every escalation an older replica may have left behind and corrects what differs, with the aggregate's own functions. Idempotent: a repeated run writes nothing. */
+/**
+ * One run: looks at every escalation an older replica may have left behind and corrects what differs, with the aggregate's own functions. Idempotent: a repeated run writes nothing.
+ * An escalation it cannot read or repair is skipped and counted, so one bad row never holds back the ones after it; the next run tries it again. A store that does not
+ * answer for a page fails the run, and the scheduler retries it.
+ */
 export class RepairEscalationQueueOrder {
   constructor(private readonly deps: RepairEscalationQueueOrderDeps) {}
 
   async execute(until: Date): Promise<TaskOutcome> {
     const { clock, logger } = this.deps;
-    const repaired = await this.repairAll();
+    const { repaired, skipped } = await this.repairAll();
     if (repaired > 0) logger.info('escalation_queue_order_repaired', { count: repaired });
+    if (skipped > 0) logger.warn('escalation_queue_order_repair_skipped', { count: skipped });
     const now = clock.now();
     return now.getTime() >= until.getTime() ? TaskOutcome.completed() : TaskOutcome.rescheduled(new Date(now.getTime() + REPAIR_EVERY_MS));
   }
 
-  private async repairAll(): Promise<number> {
+  private async repairAll(): Promise<{ readonly repaired: number; readonly skipped: number }> {
     const calendars = new Map<string, ClockCalendar | null>();
     let repaired = 0;
+    let skipped = 0;
     let after: string | undefined;
     for (;;) {
       const ids = await this.deps.repairs.idsToRepair(PAGE_SIZE, after);
       for (const id of ids) {
-        const [instants, copy] = [await this.repairInstants(id, calendars), await this.deps.refresh.forEscalation(id)];
-        if (instants || copy.refreshed > 0) repaired += 1;
+        try {
+          const [instants, copy] = [await this.repairInstants(id, calendars), await this.deps.refresh.forEscalation(id)];
+          if (instants || copy.refreshed > 0) repaired += 1;
+        } catch {
+          skipped += 1; // stored clocks or terms it cannot read: only the count is logged, never the row
+        }
       }
       after = ids.at(-1);
-      if (ids.length < PAGE_SIZE || after === undefined) return repaired;
+      if (ids.length < PAGE_SIZE || after === undefined) return { repaired, skipped };
     }
   }
 

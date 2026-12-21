@@ -113,6 +113,20 @@ describe('migration 2026-12-21-001-escalation-queue-order', () => {
     expect(await db.collection('escalations').countDocuments({ levelSlaBreachAt: { $exists: false } })).toBe(0);
   });
 
+  it('copies only a ticket of the organization of the escalation', async () => {
+    const id = await store(T(1));
+    await aTicket(T(1), { tenantId: toBinary(OTHER_TENANT_ID) });
+    await escalationQueueOrder.up(db);
+    expect((await read(id)).firstTicket).toBeUndefined();
+  });
+
+  it('fails, writing nothing of the batch, when the store does not answer for the product of an escalation', async () => {
+    const id = await store(T(1), { takeMinutes: 100 });
+    const silent = { collection: (name: string) => (name === 'products' ? { findOne: () => Promise.reject(new Error('connection lost')) } : db.collection(name)) } as unknown as MigrationDb;
+    await expect(escalationQueueOrder.up(silent)).rejects.toThrow('connection lost');
+    expect(await read(id)).not.toHaveProperty('levelSlaBreachAt');
+  });
+
   describe('against what the application stores (a real working calendar)', () => {
     const settings = expectOk(defaultSlaSettings('America/Santiago', true));
     const calendar = calendarOf(settings);

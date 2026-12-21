@@ -30,9 +30,10 @@ type Calendars = Map<string, ReturnType<typeof calendarOf> | null>;
  * ADR-0161 §8, §9, §10: fills, on every escalation already stored (open and closed, of every tenant of the location), the fields the new filters and orders read:
  * `levelSlaBreachAt` and `levelSlaAtRiskAt` (computed by the aggregate's own functions over the stored clocks, with the working calendar of the escalation's
  * product: the same arithmetic the application uses, none reimplemented here) and `firstTicket` (the priority rank, subject and version of `ticketIds[0]`, read
- * from its ticket). By batches in `_id` order. Idempotent and safe after a crash: the instants are only written on the version they were computed from (a save in between
- * keeps its own), and the copy only where it is absent, of another ticket or of an older version. Never touches `version` or any other field. A row with clocks it cannot read keeps both instants `null`,
- * and one whose ticket is gone keeps no copy: neither fails the migration.
+ * from its ticket, only one of the escalation's own organization). By batches in `_id` order. Idempotent and safe after a crash: the instants are only written on the version they were computed from (a save in between
+ * keeps its own), and the copy only where it is absent, of another ticket or of an older version. Never touches `version` or any other field. An instant it cannot compute from what is stored
+ * (clocks or settings it cannot read) stays `null`, and a row whose ticket is gone keeps no copy: neither fails the migration. A store that does not answer does: the
+ * migration runs again at the next start, and what it already wrote is kept.
  *
  * During a rolling update a replica of the previous version still opens, moves and closes escalations after this ran, without these fields: so it also schedules, for each organization of the location,
  * a repair (`escalations.repair-queue-order`, dedupe key per organization), hourly for a day, as the scheduler writes a task. It covers, too, a row that a save in between made this skip.
@@ -100,28 +101,34 @@ async function calendarOfProduct(db: MigrationDb, productId: Binary, calendars: 
   return calendar;
 }
 
+/** What the aggregate's functions compute from stored clocks or settings they may not be able to read: `null` then. */
+function orNull<T>(compute: () => T | null): T | null {
+  try {
+    return compute();
+  } catch {
+    return null;
+  }
+}
+
 async function fill(db: MigrationDb, docs: EscalationDoc[], calendars: Calendars): Promise<void> {
   const firsts = docs.flatMap((doc) => (doc.ticketIds[0] === undefined ? [] : [doc.ticketIds[0]]));
   const tickets = new Map(
-    (await db.collection(TICKETS).find({ _id: { $in: firsts } } as never, { projection: { version: 1, priority: 1, 'pii.subject': 1 } }).toArray()).map((ticket) => [(ticket._id as unknown as Binary).toString('hex'), ticket] as const),
+    (await db.collection(TICKETS).find({ _id: { $in: firsts } } as never, { projection: { tenantId: 1, version: 1, priority: 1, 'pii.subject': 1 } }).toArray()).map((ticket) => [(ticket._id as unknown as Binary).toString('hex'), ticket] as const),
   );
   const writes = [];
   for (const doc of docs) {
-    let breachAt: Date | null;
+    const snapshot = orNull(() => toAggregate(doc).toSnapshot());
+    const breachAt = snapshot === null ? null : orNull(() => levelSlaBreachAtOf(snapshot));
+    const sla = snapshot?.legs.at(-1)?.sla ?? null;
     let atRiskAt: Date | null = null;
-    try {
-      const snapshot = toAggregate(doc).toSnapshot();
-      breachAt = levelSlaBreachAtOf(snapshot);
-      const sla = snapshot.legs.at(-1)?.sla ?? null;
-      const calendar = sla === null ? null : await calendarOfProduct(db, doc.productId, calendars);
-      if (sla !== null && calendar !== null && isOpenEscalationState(snapshot.state) && !snapshot.levelSlaSuspended) atRiskAt = levelAtRiskAtOf(sla, calendar);
-    } catch {
-      breachAt = null; // clocks or settings it cannot read: both instants stay null (the row is not a failure)
-      atRiskAt = null;
+    if (snapshot !== null && sla !== null && isOpenEscalationState(snapshot.state) && !snapshot.levelSlaSuspended) {
+      const calendar = await calendarOfProduct(db, doc.productId, calendars); // outside `orNull`: a store that does not answer fails the migration
+      if (calendar !== null) atRiskAt = orNull(() => levelAtRiskAtOf(sla, calendar));
     }
     writes.push({ updateOne: { filter: { _id: doc._id, version: doc.version }, update: { $set: { levelSlaBreachAt: breachAt, levelSlaAtRiskAt: atRiskAt } } } });
     const first = doc.ticketIds[0];
-    const ticket = first === undefined ? undefined : tickets.get(first.toString('hex'));
+    const found = first === undefined ? undefined : tickets.get(first.toString('hex'));
+    const ticket = (found?.tenantId as Binary | undefined)?.toString('hex') === doc.tenantId.toString('hex') ? found : undefined;
     if (first !== undefined && ticket !== undefined && typeof ticket.version === 'number' && PRIORITY_RANK[String(ticket.priority)] !== undefined) {
       const subject = (ticket as { pii?: { subject?: unknown } }).pii?.subject;
       writes.push({

@@ -88,6 +88,20 @@ describe('RepairEscalationQueueOrder', () => {
     expect(logger.lines()).toEqual([]);
   });
 
+  it('skips an escalation it cannot read, repairs the ones after it, and says how many it skipped', async () => {
+    const unreadable = await leftBehind();
+    const after = await leftBehind();
+    const findById = escalations.findById.bind(escalations);
+    const refresh = new RefreshEscalationQueueOrder({ escalations, copies: escalations, tickets: { factsOf: (id) => Promise.resolve(facts.get(id)) } });
+    const skipping = new RepairEscalationQueueOrder({ escalations: { findById: (id) => (id === unreadable ? Promise.reject(new Error('clocks it cannot read')) : findById(id)) }, repairs: escalations, terms, refresh, clock, logger });
+    expect((await skipping.execute(LATER)).kind).toBe('RESCHEDULED');
+    expect(await atRiskAt(after)).not.toBeNull();
+    expect(logger.lines()).toEqual([
+      { event: 'escalation_queue_order_repaired', fields: { count: 1 } },
+      { event: 'escalation_queue_order_repair_skipped', fields: { count: 1 } },
+    ]);
+  });
+
   it('walks more escalations than one page holds', async () => {
     for (let n = 0; n < 105; n += 1) await leftBehind({ clocks: false });
     await repair.execute(LATER);

@@ -83,7 +83,9 @@ derivación cuándo vence, cuándo entra en riesgo y una copia de la prioridad y
 Durante una actualización gradual, una derivación que guarde una réplica de la versión anterior puede aparecer de más en
 «Vencidas» o ir al final al ordenar por prioridad o asunto. Lo corrige la tarea `escalations.repair-queue-order`, que la
 migración deja en cada organización: corre cada hora durante un día y luego termina. Cuando corrige algo, escribe
-`escalation_queue_order_repaired` con la cantidad. No hay que hacer nada a mano.
+`escalation_queue_order_repaired` con la cantidad. Si no puede leer una derivación, la saltea, escribe
+`escalation_queue_order_repair_skipped` con la cantidad y vuelve a intentarlo en la corrida siguiente. No hay que hacer
+nada a mano. Si la migración no obtiene respuesta de la base, falla y vuelve a correr en el siguiente arranque.
 
 ## Búsqueda de texto y Atlas Search
 
