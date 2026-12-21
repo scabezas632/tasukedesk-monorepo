@@ -1,4 +1,4 @@
-import { pickProduct } from './navigation';
+import { isView, pickProduct } from './navigation';
 import type { ProductRef } from './navigation';
 
 /**
@@ -23,4 +23,17 @@ export function withoutRequestedProduct<T>(query: Readonly<Record<string, T>>): 
 export function productInUse(products: readonly ProductRef[], preferredId: string | undefined, requestedId: string | undefined): string | undefined {
   const requested = products.some((product) => product.id === requestedId) ? requestedId : undefined;
   return pickProduct(products, requested ?? preferredId);
+}
+
+/** What of the address of a ticket says how the queue is shown (Tabla or Kanban, «Ampliar») and not what is in it: it holds for any product. */
+const SHOWN_AS = ['layout', 'full'] as const;
+
+/**
+ * The list the open ticket goes back to when the agent chooses another product: the view it was opened from, shown the same way. The filters stay behind, since topics, teams, tags
+ * and people belong to a product. `undefined` when no ticket is open.
+ */
+export function listOfOpenTicket<T>(address: { readonly params: Readonly<Record<string, unknown>>; readonly query: Readonly<Record<string, T>> }): { path: string; query: Record<string, T> } | undefined {
+  const { view, id } = address.params;
+  if (!isView(view) || typeof id !== 'string' || id === '') return undefined;
+  return { path: `/${view}`, query: Object.fromEntries(Object.entries(address.query).filter(([key]) => (SHOWN_AS as readonly string[]).includes(key))) };
 }

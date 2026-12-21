@@ -47,6 +47,9 @@ selectProductFromAddressOnClient(
   { select: selectProduct, replaceQuery: replaceQueryOf({ replace: (to) => router.replace({ ...to, query: to.query as LocationQueryRaw }) }, route) },
 );
 
+/** The product chosen in the rail: a ticket open then goes back to its list first (`switchProduct`). */
+const chooseProduct = (id: string): Promise<void> => switchProduct(id, productId.value, route, { select: selectProduct, navigate: (to) => router.push(to) });
+
 // Another agent in this window (or none) means the data of the one before must go. When another agent shows up, who they are goes with it (it is keyed data too), so it is read again.
 const agentTracker = trackAgent(forgetAgentData, () => refreshNuxtData());
 watch(() => agent.value?.id, (id) => agentTracker.seen(id), { immediate: true });
@@ -152,7 +155,7 @@ function openChangelog(): void {
         :my-escalations-active="railEscalations.myEscalationsActive"
         :version="version"
         :version-news="changelogNotice.unseen.value"
-        @select-product="selectProduct"
+        @select-product="chooseProduct"
         @logout="logout"
       >
         <template #notifications>

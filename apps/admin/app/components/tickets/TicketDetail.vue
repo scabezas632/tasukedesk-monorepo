@@ -85,8 +85,9 @@ const props = withDefaults(
  * `back` leaves the ticket: the back button where the ticket replaces the list, the close button where it sits beside it (both do what Escape does on the page). `expand` asks the page
  * to widen the ticket over the whole workspace or to return it to the side panel (ADR-0068 §1); the page offers it on a wide screen only (`canExpand`) and says when it is widened.
  * `update:conversationHash` asks the page to write the hash of the selected conversation tab (ADR-0110 §5), which comes back as `conversationHash`.
+ * `opened` says the product of the ticket once it is read, once per ticket opened: `lookup` is the directory of the product in use, so the page makes that product the ticket's.
  */
-const emit = defineEmits<{ changed: []; navigate: [direction: 'next' | 'previous']; back: []; expand: [full: boolean]; 'update:conversationHash': [hash: string] }>();
+const emit = defineEmits<{ changed: []; opened: [productId: string]; navigate: [direction: 'next' | 'previous']; back: []; expand: [full: boolean]; 'update:conversationHash': [hash: string] }>();
 const { t, te } = useI18n();
 const api = useApi();
 
@@ -254,6 +255,13 @@ watch(
 );
 
 const ticket = computed(() => store.state.ticket);
+watch(
+  () => ticket.value?.id,
+  () => {
+    if (ticket.value !== undefined) emit('opened', ticket.value.productId);
+  },
+  { immediate: true },
+);
 /**
  * ADR-0110: the requests of the ticket to other products (their panel holds them; «Abrir solicitud a otro producto» is also an action of the ticket), the open ones for the warning
  * before resolving, and, on a ticket that came from another one (INTERNAL), where it came from and who answers for it.

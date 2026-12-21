@@ -3,7 +3,7 @@ import type { Ref } from 'vue';
 import type { AgentMe, Me, Product } from '@tasuke/sdk';
 import { administersProduct, BUILT_ENTRIES, isView, memberOfProduct, navigationSections } from '../utils/navigation';
 import type { ProductRef, ProductRole } from '../utils/navigation';
-import { productInUse, requestedProduct, withoutRequestedProduct } from '../utils/product-address';
+import { listOfOpenTicket, productInUse, requestedProduct, withoutRequestedProduct } from '../utils/product-address';
 
 /**
  * Who the agent is, which products they work in and which one is in use. The product in use is remembered in a cookie (not a secret: an id); a product the agent no longer has is
@@ -61,6 +61,22 @@ export function useWorkspace() {
       preferred.value = id;
     },
   };
+}
+
+/**
+ * The agent chose a product in the rail. A ticket open then is of the product they leave, so it is closed first, back to its list: the people, topics and statuses on offer are those of
+ * the product in use, never the ones of that ticket. It is done here and not whenever the product in use changes: the bell and a link that names its product change it to OPEN a ticket.
+ */
+export async function switchProduct<T>(
+  chosen: string,
+  inUse: string | undefined,
+  address: { readonly params: Readonly<Record<string, unknown>>; readonly query: Readonly<Record<string, T>> },
+  act: { readonly select: (id: string) => void; readonly navigate: (to: { path: string; query: Record<string, T> }) => Promise<unknown> },
+): Promise<void> {
+  if (chosen === inUse) return;
+  const list = listOfOpenTicket(address);
+  if (list !== undefined) await act.navigate(list);
+  act.select(chosen);
 }
 
 /**

@@ -58,7 +58,7 @@ const { t, te, locale } = useI18n();
 const route = useRoute();
 const router = useRouter();
 const api = useApi();
-const { products, productId, productList, view, agent } = useWorkspace();
+const { products, productId, productList, view, agent, selectProduct } = useWorkspace();
 /** ADR-0121 §5: a VIEWER reads the queue of the product with its views and filters, without row or bulk actions; the API refuses them all the same. */
 const works = computed(() => agent.value !== undefined && worksInProduct(agent.value, productId.value));
 useHead({ title: () => (view.value ? t(`shell.queue.${view.value}`) : undefined) });
@@ -407,6 +407,13 @@ async function go(direction: 'next' | 'previous'): Promise<void> {
 /** A row opens its ticket in the same view and keeps the filters of the address. One function for every render: the table reads the view and the address when it draws. */
 const rowLink = (item: TicketListItem): RouteLocationRaw => ({ path: `/${view.value ?? 'inbox'}/${item.id}`, query: route.query });
 const closeTicket = (): Promise<unknown> => router.push({ path: `/${view.value ?? 'inbox'}`, query: route.query });
+/**
+ * The product in use follows the ticket on screen: a link to a ticket («Movido a», an internal request, a pasted address) names no product, and the directory the detail works with is
+ * the one of the product in use. A product the agent does not have is left alone: choosing it would fall back to their first one.
+ */
+function followProductOf(ticketProductId: string): void {
+  if (ticketProductId !== productId.value && productList.value.some((product) => product.id === ticketProductId)) selectProduct(ticketProductId);
+}
 /** ADR-0110 §5: the conversation tab of the open ticket lives in the hash, replaced in place so a tab is no step of the way back. */
 const setConversationHash = (hash: string): Promise<unknown> => router.replace({ path: route.path, query: route.query, hash });
 
@@ -860,6 +867,7 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
       :workflows="workflows"
       :refresh-directory="refreshDirectory"
       @changed="refreshQueue()"
+      @opened="followProductOf"
       @navigate="go"
       @back="closeTicket"
       @expand="setFull"

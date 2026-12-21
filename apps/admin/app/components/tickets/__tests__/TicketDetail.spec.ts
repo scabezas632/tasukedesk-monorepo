@@ -2255,3 +2255,28 @@ describe('splitting a message into another product', () => {
     wrapper.unmount();
   });
 });
+
+// The page follows the product of the ticket: a link between tickets names no product, and the people, topics and statuses on offer are those of the product in use.
+describe('the product of the ticket the detail opened', () => {
+  it('is said once per ticket opened, and not again when the ticket is read again', async () => {
+    changedOnServer = { tk3: { productId: 'p2' } };
+    const wrapper = mountDetail('tk1');
+    await flushPromises();
+    expect(wrapper.emitted('opened')).toEqual([['p']]);
+    (wrapper.findComponent(EscalationsPanel).vm as unknown as { $emit: (event: 'changed') => void }).$emit('changed');
+    await flushPromises();
+    expect(wrapper.emitted('opened')).toEqual([['p']]);
+    await wrapper.setProps({ ticketId: 'tk3' });
+    await flushPromises();
+    expect(wrapper.emitted('opened')).toEqual([['p'], ['p2']]);
+    wrapper.unmount();
+  });
+
+  it('is not said for a ticket that could not be read', async () => {
+    failing = { ticket: 'tk1' };
+    const wrapper = mountDetail('tk1');
+    await flushPromises();
+    expect(wrapper.emitted('opened')).toBeUndefined();
+    wrapper.unmount();
+  });
+});

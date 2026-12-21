@@ -3,7 +3,7 @@ import { nextTick, ref } from 'vue';
 import type { ProductRef } from '../../utils/navigation';
 import { productInUse, requestedProduct } from '../../utils/product-address';
 import type { AgentMe } from '@tasuke/sdk';
-import { readReportMinimumRole, readTimeInStatusMinimumRole, replaceQueryOf, selectProductFromAddress, selectProductFromAddressOnClient } from '../useWorkspace';
+import { readReportMinimumRole, readTimeInStatusMinimumRole, replaceQueryOf, selectProductFromAddress, selectProductFromAddressOnClient, switchProduct } from '../useWorkspace';
 
 const PRODUCTS: ProductRef[] = [
   { id: 'p-ibu', name: 'iBuilder', prefix: 'IBU' },
@@ -181,5 +181,34 @@ describe('the least role that sees the time in status report, for the menu (ADR-
   it('leaves it unknown when the setting cannot be read, which offers no entry', async () => {
     const read = vi.fn(() => Promise.reject(new Error('unavailable')));
     expect(await readTimeInStatusMinimumRole(agent([{ productId: P, role: 'AGENT' }]), P, read)).toBeNull();
+  });
+});
+
+describe('another product chosen in the rail', () => {
+  const OPEN_TICKET = { params: { view: 'inbox', id: 'tk-1' }, query: { topic: 'tp-1' } };
+  const arrange = () => {
+    const done: string[] = [];
+    const select = vi.fn((id: string) => void done.push(`select ${id}`));
+    const navigate = vi.fn((to: { path: string }) => Promise.resolve().then(() => void done.push(`navigate ${to.path}`)));
+    return { done, select, navigate };
+  };
+
+  it('closes the open ticket first, and only then changes the product, so the ticket is never shown with the people of the other one', async () => {
+    const { done, select, navigate } = arrange();
+    await switchProduct('p-pay', 'p-ibu', OPEN_TICKET, { select, navigate });
+    expect(done).toEqual(['navigate /inbox', 'select p-pay']);
+    expect(navigate).toHaveBeenCalledExactlyOnceWith({ path: '/inbox', query: {} });
+  });
+
+  it('only changes the product where no ticket is open: the screen stays', async () => {
+    const { done, select, navigate } = arrange();
+    await switchProduct('p-pay', 'p-ibu', { params: { view: 'inbox' }, query: { status: 'NEW' } }, { select, navigate });
+    expect(done).toEqual(['select p-pay']);
+  });
+
+  it('leaves the open ticket alone when the product chosen is the one in use', async () => {
+    const { done, select, navigate } = arrange();
+    await switchProduct('p-ibu', 'p-ibu', OPEN_TICKET, { select, navigate });
+    expect(done).toEqual([]);
   });
 });

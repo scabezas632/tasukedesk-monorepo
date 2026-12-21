@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { productInUse, requestedProduct, withoutRequestedProduct } from '../product-address';
+import { listOfOpenTicket, productInUse, requestedProduct, withoutRequestedProduct } from '../product-address';
 
 const PRODUCTS = [
   { id: 'p-ibu', name: 'iBuilder', prefix: 'IBU' },
@@ -35,5 +35,25 @@ describe('the product in use', () => {
     expect(productInUse(PRODUCTS, 'p-pay', undefined)).toBe('p-pay');
     expect(productInUse(PRODUCTS, undefined, undefined)).toBe('p-ibu');
     expect(productInUse([], 'p-pay', 'p-pay')).toBeUndefined();
+  });
+});
+
+describe('the list an open ticket goes back to when the agent chooses another product', () => {
+  it('is the view it was opened from, with its layout and wide view, and without the filters of the product left behind', () => {
+    const query = { layout: 'kanban', full: '1', topic: ['tp-1', 'tp-2'], team: 't-1', assignee: 'a-1', sort: 'triage' };
+    expect(listOfOpenTicket({ params: { view: 'assigned', id: 'tk-1' }, query })).toEqual({ path: '/assigned', query: { layout: 'kanban', full: '1' } });
+  });
+
+  it('is the bare list for an address without parameters', () => {
+    expect(listOfOpenTicket({ params: { view: 'inbox', id: 'tk-1' }, query: {} })).toEqual({ path: '/inbox', query: {} });
+  });
+
+  it.each([
+    ['the list itself', { params: { view: 'inbox' }, query: { topic: 'tp-1' } }],
+    ['the list, its optional id empty', { params: { view: 'inbox', id: '' }, query: {} }],
+    ['a page with an id that is no view of tickets', { params: { id: 'e-1' }, query: {} }],
+    ['a page of the configuration', { params: {}, query: {} }],
+  ])('is none on %s', (_label, address) => {
+    expect(listOfOpenTicket(address)).toBeUndefined();
   });
 });
