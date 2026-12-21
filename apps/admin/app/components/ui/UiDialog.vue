@@ -5,8 +5,9 @@ import { onMounted, useId, useTemplateRef, watch } from 'vue';
 /**
  * A modal dialog on the native element: it traps focus, Escape asks to close, and the page behind stays still. The parent owns `open`. When the browser closes the dialog by itself
  * (a repeated Escape, a form with method=dialog) the native `close` event asks the parent to close it too, so that it can be opened again.
+ * A `sheet` is a list to go through rather than a question: its head and its foot stay in sight while its content scrolls, and on a phone it comes from the bottom of the screen, as wide as it.
  */
-const props = defineProps<{ open: boolean; title: string }>();
+const props = withDefaults(defineProps<{ open: boolean; title: string; sheet?: boolean }>(), { sheet: false });
 const emit = defineEmits<{ close: [] }>();
 const { t } = useI18n();
 const id = useId();
@@ -27,6 +28,7 @@ watch(() => props.open, sync);
   <dialog
     ref="dialog"
     class="dialog"
+    :class="{ 'dialog--sheet': sheet }"
     :aria-labelledby="`${id}-title`"
     @cancel.prevent="emit('close')"
     @close="props.open && emit('close')"
@@ -103,5 +105,40 @@ watch(() => props.open, sync);
   justify-content: flex-end;
   gap: var(--space-2);
   padding: var(--space-3) var(--space-4) var(--space-4);
+}
+
+.dialog--sheet[open] {
+  display: flex;
+  flex-direction: column;
+  max-height: min(44rem, calc(100dvh - 2rem));
+  overflow: hidden;
+}
+
+.dialog--sheet .dialog__head,
+.dialog--sheet .dialog__foot {
+  flex: none;
+}
+
+.dialog--sheet .dialog__body {
+  flex: 1 1 auto;
+  align-content: start;
+  min-height: 0;
+  padding-block: 0;
+  overflow-y: auto;
+}
+
+@media (max-width: 47.99rem) {
+  .dialog--sheet {
+    width: 100%;
+    max-width: none;
+    margin-block: auto 0;
+    border-width: 1px 0 0;
+    border-end-start-radius: 0;
+    border-end-end-radius: 0;
+  }
+
+  .dialog--sheet[open] {
+    max-height: calc(100dvh - 4rem);
+  }
 }
 </style>

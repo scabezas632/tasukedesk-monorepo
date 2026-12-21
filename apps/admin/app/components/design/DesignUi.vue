@@ -6,6 +6,7 @@ import UiChip from '../ui/UiChip.vue';
 import UiColorField from '../ui/UiColorField.vue';
 import UiDateRange from '../ui/UiDateRange.vue';
 import UiDialog from '../ui/UiDialog.vue';
+import UiRangeCalendar from '../ui/UiRangeCalendar.vue';
 import UiFieldHelp from '../ui/UiFieldHelp.vue';
 import UiIcon from '../ui/UiIcon.vue';
 import type { IconName } from '../ui/UiIcon.vue';
@@ -50,11 +51,12 @@ const densityOptions = computed(() => [
 const many = ref({ none: [] as string[], one: ['billing'], several: ['access', 'billing'], full: ['access', 'billing'] });
 const tab = ref('one');
 const dialogOpen = ref(false);
+const sheetOpen = ref(false);
 const sort = ref<'ascending' | 'descending' | 'none'>('descending');
 
 const menus = ref({ inline: true, floating: true });
 /** Fixed days, so the pictures of the catalog do not move with the date; today is 9 December 2026 in them. */
-const ranges = ref({ empty: {}, complete: { start: '2026-12-01', end: '2026-12-09' }, onward: { start: '2026-12-01' }, toToday: { start: '2026-11-15' }, bar: { start: '2026-12-01' }, wrong: { start: '2025-01-01' } });
+const ranges = ref({ empty: {}, calendarEmpty: {}, calendar: { start: '2026-12-01', end: '2026-12-09' }, complete: { start: '2026-12-01', end: '2026-12-09' }, onward: { start: '2026-12-01' }, toToday: { start: '2026-11-15' }, bar: { start: '2026-12-01' }, wrong: { start: '2025-01-01' } });
 
 /** Computed, so the words follow the language the catalog is switched to. */
 const options = computed(() => [
@@ -375,6 +377,23 @@ const cycle = (): void => {
     </DesignRow>
   </DesignSection>
 
+  <DesignSection id="ui-range-calendar">
+    <DesignRow>
+      <DesignSpecimen :caption="t('design.caption.empty')"><UiRangeCalendar
+        v-model="ranges.calendarEmpty"
+        role="group"
+        :label="t('design.dateRange.label')"
+        today="2026-12-09"
+      /></DesignSpecimen>
+      <DesignSpecimen :caption="t('design.caption.chosen')"><UiRangeCalendar
+        v-model="ranges.calendar"
+        role="group"
+        :label="t('design.dateRange.label')"
+        today="2026-12-09"
+      /></DesignSpecimen>
+    </DesignRow>
+  </DesignSection>
+
   <DesignSection id="ui-checkbox">
     <DesignRow>
       <DesignSpecimen :caption="t('design.caption.checked')"><UiCheckbox
@@ -444,6 +463,10 @@ const cycle = (): void => {
         variant="secondary"
         @click="dialogOpen = true"
       >{{ t('design.dialog.open') }}</UiButton>
+      <UiButton
+        variant="secondary"
+        @click="sheetOpen = true"
+      >{{ t('design.dialog.openSheet') }}</UiButton>
     </DesignSpecimen>
     <UiDialog
       :open="dialogOpen"
@@ -461,6 +484,20 @@ const cycle = (): void => {
           @click="dialogOpen = false"
         >{{ t('common.cancel') }}</UiButton>
         <UiButton @click="dialogOpen = false">{{ t('common.save') }}</UiButton>
+      </template>
+    </UiDialog>
+    <UiDialog
+      :open="sheetOpen"
+      :title="t('design.dialog.title')"
+      sheet
+      @close="sheetOpen = false"
+    >
+      <p
+        v-for="line in 24"
+        :key="line"
+      >{{ t('design.dialog.body') }}</p>
+      <template #footer>
+        <UiButton @click="sheetOpen = false">{{ t('common.save') }}</UiButton>
       </template>
     </UiDialog>
   </DesignSection>

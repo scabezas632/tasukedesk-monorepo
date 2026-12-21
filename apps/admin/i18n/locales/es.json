@@ -5306,7 +5306,7 @@
       },
       "ui-dialog": {
         "title": "UiDialog",
-        "text": "Un diálogo modal sobre el elemento nativo: atrapa el foco y Escape lo cierra."
+        "text": "Un diálogo modal sobre el elemento nativo: atrapa el foco y Escape lo cierra. Como hoja (`sheet`), su cabecera y su pie quedan a la vista mientras se desplaza el contenido, y en un teléfono sale desde abajo."
       },
       "ui-tabs": {
         "title": "UiTabs",
@@ -5387,6 +5387,10 @@
       "ui-option-cards": {
         "title": "UiOptionCards",
         "text": "Opciones de una preferencia visual como tarjetas con su vista previa: un radio real por tarjeta, la elegida con un borde de 2 px."
+      },
+      "ui-range-calendar": {
+        "title": "UiRangeCalendar",
+        "text": "El calendario de UiDateRange sin su botón, para un panel o una hoja que ya tienen el suyo, como los filtros de la bandeja."
       }
     },
     "tokens": {
@@ -5513,7 +5517,8 @@
     "dialog": {
       "open": "Abrir el diálogo",
       "title": "Diálogo de ejemplo",
-      "body": "El foco queda dentro del diálogo; Escape lo cierra."
+      "body": "El foco queda dentro del diálogo; Escape lo cierra.",
+      "openSheet": "Abrir la hoja"
     },
     "tabs": {
       "label": "Pestañas de ejemplo",

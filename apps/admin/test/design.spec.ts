@@ -68,6 +68,7 @@ const SECTIONS = [
   'ui-select',
   'ui-multi-select',
   'ui-date-range',
+  'ui-range-calendar',
   'ui-checkbox',
   'ui-switch',
   'ui-option-cards',
