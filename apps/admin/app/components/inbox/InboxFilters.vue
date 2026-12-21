@@ -10,6 +10,7 @@ import type { ColumnCount } from '../../utils/kanban';
 import { MAX_SEARCH_TEXT, hasFilters, searchOf, withNumber } from '../../utils/ticket-query';
 import type { Filters } from '../../utils/ticket-query';
 import type { View } from '../../utils/navigation';
+import QueueFilterButton from '../queue/QueueFilterButton.vue';
 import UiButton from '../ui/UiButton.vue';
 import UiIcon from '../ui/UiIcon.vue';
 import FilterPill from './FilterPill.vue';
@@ -191,49 +192,30 @@ const sheet = ref(false);
           />
         </button>
       </form>
-      <button
+      <QueueFilterButton
         v-for="sla in slaFilters"
         :key="sla.key"
-        type="button"
-        class="filters__button filters__sla"
         :data-sla="sla.key"
-        :aria-pressed="sla.on ? 'true' : 'false'"
+        icon="clock"
+        :tone="sla.key"
+        :label="sla.label"
+        :count="sla.count"
+        :said="sla.count === undefined ? undefined : t('inbox.kanban.count', { count: sla.count })"
+        count-part="sla-count"
+        :pressed="sla.on"
         @click="change(withSla(filters, sla.key, !sla.on))"
-      >
-        <UiIcon
-          class="filters__clock"
-          name="clock"
-          :size="16"
-        />
-        {{ sla.label }}
-        <template v-if="sla.count !== undefined">
-          <strong
-            data-part="sla-count"
-            aria-hidden="true"
-          >{{ sla.count }}</strong>
-          <span class="sr-only">{{ t('inbox.kanban.count', { count: sla.count }) }}</span>
-        </template>
-      </button>
-      <button
-        type="button"
-        class="filters__button filters__toggle"
+      />
+      <QueueFilterButton
+        class="filters__toggle"
         data-part="toggle"
         aria-haspopup="dialog"
+        icon="funnel"
+        :label="t('inbox.filters.toggle')"
+        :count="active > 0 ? String(active) : undefined"
+        :said="t('inbox.filters.activeCount', { count: active }, active)"
+        count-part="toggle-count"
         @click="sheet = true"
-      >
-        <UiIcon
-          name="funnel"
-          :size="16"
-        />
-        {{ t('inbox.filters.toggle') }}
-        <template v-if="active > 0">
-          <strong
-            data-part="toggle-count"
-            aria-hidden="true"
-          >{{ active }}</strong>
-          <span class="sr-only">{{ t('inbox.filters.activeCount', { count: active }) }}</span>
-        </template>
-      </button>
+      />
       <div class="filters__more">
         <span
           v-if="slaFilters.length > 0"
@@ -366,44 +348,6 @@ const sheet = ref(false);
   color: var(--color-ink);
 }
 
-.filters__button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.375rem;
-  min-height: var(--control-height);
-  padding: 0 0.625rem;
-  font: inherit;
-  font-weight: 500;
-  color: var(--color-ink);
-  white-space: nowrap;
-  background: var(--color-surface);
-  border: 1px solid var(--color-line-strong);
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-}
-
-.filters__button:hover {
-  background: var(--color-surface-sunken);
-}
-
-.filters__button[aria-pressed='true'] {
-  background: var(--color-selected);
-  border-color: var(--color-action-text);
-}
-
-.filters__button strong {
-  font-variant-numeric: tabular-nums;
-}
-
-.filters__sla[data-sla='breached'] .filters__clock {
-  color: var(--color-error-line);
-}
-
-.filters__sla[data-sla='atRisk'] .filters__clock {
-  color: var(--color-warning-line);
-}
-
 .filters__divider {
   width: 1px;
   height: 1.25rem;
@@ -417,7 +361,7 @@ const sheet = ref(false);
   border-radius: var(--radius-sm);
 }
 
-.filters__toggle {
+.filters__line > .filters__toggle {
   display: none;
 }
 
@@ -436,7 +380,7 @@ const sheet = ref(false);
     display: none;
   }
 
-  .filters__toggle {
+  .filters__line > .filters__toggle {
     display: inline-flex;
   }
 }
@@ -459,12 +403,6 @@ const sheet = ref(false);
   .filters__go,
   .filters__end {
     width: var(--tap);
-  }
-
-  .filters__button {
-    flex: 1 1 auto;
-    min-height: var(--tap);
-    padding-inline: var(--space-2);
   }
 }
 </style>

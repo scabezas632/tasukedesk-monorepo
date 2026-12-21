@@ -548,11 +548,15 @@ export const escalateBody = z.object({ teamId: uuid, reason: freeText(1000), sum
 /** ADR-0129 §6: the states a queue may be limited to: one of the five, or the group `open` or `closed`; left out, every state. */
 const QUEUE_STATE_FILTER = [...ESCALATION_STATES, 'open', 'closed'] as const;
 const queueTeamOrProduct = (query: { readonly teamId?: string | undefined; readonly productId?: string | undefined }): boolean => query.teamId !== undefined || query.productId !== undefined;
+/** ADR-0161 §8: «Vencidas» and «En riesgo», for the lists and their counts, with the names of the tickets' filters. */
+const escalationSlaFilters = { breached: z.literal('true').optional(), slaAtRiskOnly: z.literal('true').optional() };
+/** ADR-0161 §9: the order by a column, for the lists only. The API says which go together. */
+const escalationOrder = { sort: z.enum(['priority', 'subject', 'due', 'state', 'team', 'assignee', 'opened']).optional(), direction: z.enum(['asc', 'desc']).optional() };
 /** ADR-0134 §1: «Asignada a: Mí», the only value of `assignee`. */
-const queueFilters = { teamId: uuid.optional(), productId: uuid.optional(), state: z.enum(QUEUE_STATE_FILTER).optional(), assignee: z.enum(['me']).optional() };
+const queueFilters = { teamId: uuid.optional(), productId: uuid.optional(), state: z.enum(QUEUE_STATE_FILTER).optional(), assignee: z.enum(['me']).optional(), ...escalationSlaFilters };
 /** `GET /api/escalations`: the queue of one team, or of every team the agent reads in a product (`productId`, required without a team); without a state, every state. */
 export const escalationQueueQuery = z
-  .object({ ...queueFilters, limit: z.coerce.number().int().min(1).max(100).optional(), cursor: z.string().min(1).max(200).optional() })
+  .object({ ...queueFilters, ...escalationOrder, limit: z.coerce.number().int().min(1).max(100).optional(), cursor: z.string().min(1).max(200).optional() })
   .strict()
   .refine(queueTeamOrProduct, { path: ['productId'] });
 /** ADR-0129 §6: the states to count, as names separated by commas (at most five), like the statuses of the board's counts. */
@@ -563,9 +567,9 @@ export const escalationStateCountsQuery = z
   .strict()
   .refine(queueTeamOrProduct, { path: ['productId'] });
 /** ADR-0056 §5, ADR-0062 §3, ADR-0129 §6: «Mis derivaciones», the view (every ticket of the agent's help desk teams by default), a state for any view (every state by default) and a page. */
-const myQueueFilters = { scope: z.enum(['all', 'assigned', 'opened']).optional(), state: z.enum(['all', ...QUEUE_STATE_FILTER]).optional() };
+const myQueueFilters = { scope: z.enum(['all', 'assigned', 'opened']).optional(), state: z.enum(['all', ...QUEUE_STATE_FILTER]).optional(), ...escalationSlaFilters };
 export const myEscalationsQuery = z
-  .object({ ...myQueueFilters, limit: z.coerce.number().int().min(1).max(100).optional(), cursor: z.string().min(1).max(200).optional() })
+  .object({ ...myQueueFilters, ...escalationOrder, limit: z.coerce.number().int().min(1).max(100).optional(), cursor: z.string().min(1).max(200).optional() })
   .strict();
 /** `GET /api/me/escalations/state-counts`: the filters of «Mis derivaciones» without its page, and the states to count. */
 export const myEscalationStateCountsQuery = z.object({ ...myQueueFilters, states: z.string().regex(ESCALATION_STATE_LIST).optional() }).strict();

@@ -61,4 +61,11 @@ defineProps<{ title: string; note?: string }>();
   color: var(--color-ink-muted);
   font-size: var(--text-sm);
 }
+
+/* With little room the note goes under the title, so what is beside it stays on its line. */
+@container queue (max-width: 62rem) {
+  .queue-head__title:has(.queue-head__note) {
+    flex: 1 1 0;
+  }
+}
 </style>

@@ -6598,32 +6598,10 @@
     },
     "queue": {
       "title": "Derivaciones",
-      "team": "Equipo",
-      "state": "Estado",
-      "open": "Abiertas",
-      "allTeams": "Todos los equipos",
-      "assignee": "Asignada a",
-      "anyAssignee": "Cualquiera",
-      "assigneeMe": "Mí",
-      "all": "Todos",
       "loading": "Cargando las derivaciones…",
       "loadMore": "Cargar más",
       "unknownTicket": "Ticket no disponible",
       "topic": "Tema",
-      "table": {
-        "label": "Derivaciones",
-        "priority": "Prioridad",
-        "summary": "Ticket",
-        "state": "Estado",
-        "level": "Nivel",
-        "taker": "Tomada por",
-        "opened": "Abierta",
-        "more": "y {n} ticket más | y {n} tickets más"
-      },
-      "empty": {
-        "title": "Nada derivado",
-        "text": "No hay derivaciones con este filtro."
-      },
       "noTeams": {
         "title": "No recibes derivaciones",
         "text": "Solo los equipos de nivel 2 o superior de este producto tienen una cola de derivaciones."
@@ -6675,44 +6653,7 @@
     "mine": {
       "title": "Mis derivaciones",
       "context": "Todos tus productos",
-      "order": "Primero las que esperan a la mesa de ayuda; después, por vencimiento.",
-      "scope": "Vista",
-      "scopes": {
-        "all": "Todas",
-        "assigned": "Asignadas a mí",
-        "opened": "Derivé yo"
-      },
-      "state": "Estado",
-      "states": {
-        "all": "Todos",
-        "open": "Abiertas",
-        "closed": "Cerradas"
-      },
-      "columns": {
-        "team": "Equipo destino",
-        "state": "Estado",
-        "age": "Antigüedad",
-        "closed": "Cerrada"
-      },
       "loading": "Cargando tus derivaciones…",
-      "age": {
-        "minute": "{n} min",
-        "hour": "{n} h",
-        "day": "{n} d"
-      },
-      "closedOn": "Cerrada el {date}",
-      "empty": {
-        "title": "Sin derivaciones abiertas",
-        "text": "Ninguno de estos tickets tiene una derivación abierta."
-      },
-      "emptyAll": {
-        "title": "Sin derivaciones",
-        "text": "Ninguno de estos tickets tiene una derivación."
-      },
-      "emptyClosed": {
-        "title": "Sin derivaciones cerradas",
-        "text": "Ninguna de las derivaciones que abriste se ha cerrado todavía."
-      },
       "noHelpDesk": {
         "title": "No eres de la mesa de ayuda",
         "text": "Esta vista lista las derivaciones de los tickets de la mesa de ayuda del producto."
@@ -6744,7 +6685,10 @@
       "move": {
         "moved": "{number} pasó a {state}.",
         "refused": "{number} no pasó a {state}: {reason}"
-      }
+      },
+      "tickets": "{count} derivación | {count} derivaciones",
+      "breached": "{count} vencida | {count} vencidas",
+      "drop": "Suelta aquí"
     },
     "relatedSkips": {
       "title": "{count} ticket relacionado no se vinculó | {count} tickets relacionados no se vincularon",
@@ -6761,6 +6705,66 @@
         "NOT_FOUND": "el ticket ya no existe o no se puede leer",
         "ESCALATION_CLOSED": "la derivación ya estaba cerrada",
         "unknown": "no se pudo vincular"
+      }
+    },
+    "table": {
+      "label": "Derivaciones",
+      "priority": "Prioridad",
+      "ticket": "Ticket",
+      "sla": "SLA",
+      "state": "Estado",
+      "team": "Equipo",
+      "targetTeam": "Equipo destino",
+      "holder": "Responsable",
+      "actions": "Acciones",
+      "more": "y {n} ticket más | y {n} tickets más"
+    },
+    "sort": {
+      "awaiting": "Esperan información primero",
+      "closed": "Cierre: más recientes primero",
+      "newest": "Apertura: más recientes primero",
+      "oldest": "Apertura: más antiguas primero"
+    },
+    "tabs": {
+      "label": "Estado",
+      "open": "Abiertas",
+      "closed": "Cerradas"
+    },
+    "filters": {
+      "label": "Filtros de las derivaciones",
+      "breached": "Vencidas",
+      "atRisk": "En riesgo",
+      "assignedToMe": "Asignadas a mí",
+      "openedByMe": "Derivé yo",
+      "team": "Equipo",
+      "state": "Estado",
+      "show": "Ver derivaciones",
+      "view": "Vista"
+    },
+    "row": {
+      "opened": "Abierta {ago}",
+      "closed": "Cerrada {ago}",
+      "level": "Nivel {level}",
+      "notTaken": "Sin tomar",
+      "take": "Tomar",
+      "takeOf": "Tomar {number}"
+    },
+    "empty": {
+      "filtered": {
+        "title": "Ninguna derivación coincide",
+        "text": "Prueba con otros filtros."
+      },
+      "state": {
+        "title": "No hay derivaciones en «{state}»",
+        "text": "Elige otro estado para ver las demás."
+      },
+      "queue": {
+        "title": "Nada derivado",
+        "text": "No hay derivaciones abiertas en tus equipos."
+      },
+      "mine": {
+        "title": "Sin derivaciones abiertas",
+        "text": "Ningún ticket de tu mesa de ayuda tiene una derivación abierta."
       }
     }
   },

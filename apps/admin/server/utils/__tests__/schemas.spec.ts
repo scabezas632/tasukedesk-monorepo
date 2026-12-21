@@ -347,6 +347,21 @@ describe('the escalations (ADR-0055)', () => {
     for (const query of [{ limit: '5' }, { states: 'nope' }]) expect(() => myEscalationStateCountsQuery.parse(query)).toThrow(ZodError);
   });
 
+  // ADR-0161 §8, §9: «Vencidas» and «En riesgo» for the lists and their counts, the order of a column for the lists only.
+  it.each([
+    ['the queue', escalationQueueQuery, escalationStateCountsQuery, { teamId: ID }],
+    ['«Mis derivaciones»', myEscalationsQuery, myEscalationStateCountsQuery, { scope: 'opened' }],
+  ] as const)('takes the SLA filters and the order of a column for %s', (_label, list, counts, base) => {
+    for (const filter of [{ breached: 'true' }, { slaAtRiskOnly: 'true' }]) {
+      expect(list.parse({ ...base, ...filter })).toEqual({ ...base, ...filter });
+      expect(counts.parse({ ...base, ...filter })).toEqual({ ...base, ...filter });
+    }
+    expect(() => list.parse({ ...base, breached: 'false' })).toThrow(ZodError);
+    for (const sort of ['priority', 'subject', 'due', 'state', 'team', 'assignee', 'opened']) expect(list.parse({ ...base, sort, direction: 'desc' })).toEqual({ ...base, sort, direction: 'desc' });
+    for (const order of [{ sort: 'level' }, { sort: 'due', direction: 'down' }]) expect(() => list.parse({ ...base, ...order })).toThrow(ZodError);
+    expect(() => counts.parse({ ...base, sort: 'due' })).toThrow(ZodError);
+  });
+
   it('redirects to a team by id, with a reason', () => {
     expect(escalationRedirectBody.parse({ teamId: ID, reason: ' Es de facturación ' })).toEqual({ teamId: ID, reason: 'Es de facturación' });
     expect(() => escalationRedirectBody.parse({ teamId: ID })).toThrow(ZodError);

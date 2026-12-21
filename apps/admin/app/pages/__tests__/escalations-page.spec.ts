@@ -88,85 +88,203 @@ const stubs = { NuxtLink: { props: ['to'], template: '<a :href="String(to)"><slo
 const refusal = (code: string) => () => Promise.reject(Object.assign(new Error(code), { data: { data: { code } } }));
 
 describe('the queue of escalations', () => {
-  it('is a work view: the title and the filters in the head of the queue, with no description and no configuration frame', async () => {
-    answers['GET /api/escalations'] = () => ({ items: [], nextCursor: null, tickets: {} });
+  const page = (items: unknown[] = [], nextCursor: string | null = null) => ({ items, nextCursor, tickets: { tk1: { number: 'IBU-7', subject: 'Exportar obras', excerpt: 'No puedo exportar', priority: 'HIGH' } } });
+  const counts = (count: number) => (): unknown => ({ counts: ['PENDING', 'IN_PROGRESS', 'AWAITING_INFORMATION'].map((state) => ({ state, count, capped: false })) });
+  const lists = () => calls.filter((call) => call.url === '/api/escalations');
+  const mountQueue = async () => {
     const wrapper = mount(QueuePage, { attachTo: document.body, global: { stubs } });
     await flushPromises();
-    expect(wrapper.get('[data-part="queue-head"] h1').text()).toBe(es.escalations.queue.title);
-    expect(wrapper.find('[data-part="queue-head"] #queue-team').exists()).toBe(true);
-    expect(wrapper.find('[data-part="queue-head"] #queue-state').exists()).toBe(true);
+    return wrapper;
+  };
+  beforeEach(() => {
+    answers['GET /api/escalations'] = () => page([summary('e1')]);
+    answers['GET /api/escalations/state-counts'] = counts(1);
+  });
+
+  it('is a work view with the head of the inbox: the title, the layout, the order and the look of the table', async () => {
+    const wrapper = await mountQueue();
+    const head = wrapper.get('[data-part="queue-head"]');
+    expect(head.get('h1').text()).toBe(es.escalations.queue.title);
+    expect(head.find('.layout-toggle').exists()).toBe(true);
+    expect(head.find('#filter-sort').exists()).toBe(true);
+    expect(head.find('[data-part="view-menu"]').exists()).toBe(true);
     expect(wrapper.find('section.cfg').exists()).toBe(false);
     expect(wrapper.find('[data-part="queue-note"]').exists()).toBe(false);
     wrapper.unmount();
   });
 
-  it('reads every state of every queue of the product, and names their tickets', async () => {
-    answers['GET /api/escalations'] = () => ({ items: [summary('e1')], nextCursor: null, tickets: { tk1: { number: 'IBU-7', subject: 'Exportar obras', excerpt: 'No puedo exportar', priority: 'HIGH' } } });
-    const wrapper = mount(QueuePage, { attachTo: document.body, global: { stubs } });
-    await flushPromises();
-    expect(calls).toEqual([{ url: '/api/escalations', method: 'GET', query: { productId: 'p' } }]); // ADR-0129 §2: «Todos los equipos» and «Todos» are the defaults, so no team and no state are asked
+  it('opens on the open ones of every queue of the product, and names their tickets', async () => {
+    const wrapper = await mountQueue();
+    expect(lists()).toEqual([{ url: '/api/escalations', method: 'GET', query: { productId: 'p', state: 'open' } }]);
     const row = wrapper.get('[data-escalation-id="e1"]');
     expect(row.get('[data-part="number"]').text()).toBe('IBU-7');
     expect(row.get('[data-part="number"]').attributes('href')).toBe('/escalations/e1');
     expect(row.get('[data-part="subject"]').text()).toBe('Exportar obras');
-    expect(row.get('[data-part="excerpt"]').text()).toBe('No puedo exportar'); // the subject and the start of the message, as the inbox shows them
     expect(row.get('[data-part="code"]').text()).toBe(es.tickets.tape.code.HIGH);
     expect(row.get('[data-part="escalation-state"]').text()).toBe(es.escalations.state.PENDING);
-    expect(wrapper.get('table[data-part="escalation-queue"]').attributes('aria-label')).toBe(es.escalations.queue.table.label);
+    expect(wrapper.get('table').attributes('aria-label')).toBe(es.escalations.table.label);
     wrapper.unmount();
   });
 
-  it('shows how each escalation stands against its level target', async () => {
-    answers['GET /api/escalations'] = () => ({ items: [summary('e1', { sla: levelSla }), summary('e2', { sla: null })], nextCursor: null, tickets: { tk1: { number: 'IBU-7', subject: 'Exportar obras', excerpt: 'No puedo exportar', priority: 'HIGH' } } });
-    const wrapper = mount(QueuePage, { attachTo: document.body, global: { stubs } });
+  it('holds the place of the rows while they load, and says so to a screen reader', async () => {
+    let arrive: (found: unknown) => void = () => undefined;
+    answers['GET /api/escalations'] = () => new Promise((resolve) => (arrive = resolve));
+    const wrapper = await mountQueue();
+    expect(wrapper.findAll('[data-part="row-placeholder"]').length).toBeGreaterThan(0);
+    expect(wrapper.get('.sr-only [role="status"]').text()).toContain(es.escalations.queue.loading);
+    arrive(page([summary('e1')]));
     await flushPromises();
-    const badge = wrapper.get('[data-escalation-id="e1"] [data-part="sla-badge"]');
-    expect(badge.get('[data-part="sla-text"]').text()).toBe('Vencido hace 30 min');
-    expect(badge.attributes('data-tone')).toBe('breached');
-    expect(badge.get('.sr-only').text()).toBe(`${es.tickets.sla.clock.take}:`);
-    expect(wrapper.find('[data-escalation-id="e2"] [data-part="sla-badge"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="row-placeholder"]').exists()).toBe(false);
+    expect(wrapper.find('[data-escalation-id="e1"]').exists()).toBe(true);
     wrapper.unmount();
   });
 
-  it('keeps a row to what is urgent: an escalation taken late says nothing of it in the queue', async () => {
-    const late = { take: { state: 'STOPPED', standing: 'BREACHED', breachedAt: '2026-10-15T09:00:00.000Z' }, resolve: { state: 'RUNNING', standing: 'ON_TIME', dueAt: '2026-10-16T12:00:00.000Z' } } as const;
-    answers['GET /api/escalations'] = () => ({ items: [summary('e1', { state: 'IN_PROGRESS', takerId: 'tomas', sla: late })], nextCursor: null, tickets: { tk1: { number: 'IBU-7', subject: 'Exportar obras', excerpt: 'No puedo exportar', priority: 'HIGH' } } });
-    const wrapper = mount(QueuePage, { attachTo: document.body, global: { stubs } });
+  it('has a tab per state after the open ones, each with its count but the closed ones', async () => {
+    const wrapper = await mountQueue();
+    const tabs = wrapper.findAll('[data-part="status-tabs"] button');
+    expect(tabs.map((tab) => tab.attributes('aria-pressed'))).toEqual(['true', 'false', 'false', 'false', 'false', 'false']);
+    expect(tabs.map((tab) => (tab.find('.sr-only').exists() ? tab.get('.sr-only').text() : undefined))).toEqual(['3 derivaciones', '1 derivación', '1 derivación', '1 derivación', undefined, undefined]);
+    await tabs[4]?.trigger('click');
     await flushPromises();
-    expect(wrapper.find('[data-part="taken-late"]').exists()).toBe(false);
-    expect(wrapper.get('[data-escalation-id="e1"] [data-part="sla-badge"]').attributes('data-tone')).toBe('onTime');
+    expect(replace).toHaveBeenLastCalledWith({ path: '/escalations', query: { state: 'RESOLVED' } });
+    expect(lists().at(-1)?.query).toEqual({ productId: 'p', state: 'RESOLVED' });
+    await wrapper.findAll('[data-part="status-tabs"] button')[0]?.trigger('click');
+    await flushPromises();
+    expect(replace).toHaveBeenLastCalledWith({ path: '/escalations', query: {} });
     wrapper.unmount();
   });
 
-  it('filters by team and state through the address, which a reload keeps', async () => {
+  it('lists the breached ones, with how many there are among the states on screen', async () => {
+    answers['GET /api/escalations/state-counts'] = () => (calls.at(-1)?.query as Record<string, string>).breached === 'true' ? counts(2)() : counts(0)();
+    const wrapper = await mountQueue();
+    const asked = calls.filter((call) => call.url === '/api/escalations/state-counts').map((call) => call.query);
+    const states = 'PENDING,IN_PROGRESS,AWAITING_INFORMATION';
+    expect(asked).toEqual([{ productId: 'p', states }, { productId: 'p', breached: 'true', states }, { productId: 'p', slaAtRiskOnly: 'true', states }]);
+    await wrapper.get('[data-sla="breached"]').trigger('click');
+    await flushPromises();
+    expect(replace).toHaveBeenLastCalledWith({ path: '/escalations', query: { breached: 'true' } });
+    expect(lists().at(-1)?.query).toEqual({ productId: 'p', breached: 'true', state: 'open' });
+    wrapper.unmount();
+  });
+
+  it('orders by a column from its head and from «Orden», which the address keeps, and goes back to its own order', async () => {
+    const wrapper = await mountQueue();
+    await wrapper.get('th.col-ticket button').trigger('click');
+    await flushPromises();
+    expect(replace).toHaveBeenLastCalledWith({ path: '/escalations', query: { sort: 'subject' } });
+    expect(lists().at(-1)?.query).toEqual({ productId: 'p', state: 'open', sort: 'subject', direction: 'asc' });
+    expect(wrapper.get('th.col-ticket').attributes('aria-sort')).toBe('ascending');
+    await wrapper.get('th.col-ticket button').trigger('click');
+    await flushPromises();
+    expect(lists().at(-1)?.query).toMatchObject({ sort: 'subject', direction: 'desc' });
+    await wrapper.get('th.col-ticket button').trigger('click');
+    await flushPromises();
+    expect(replace).toHaveBeenLastCalledWith({ path: '/escalations', query: {} });
+    await wrapper.get('#filter-sort').setValue('opened');
+    await flushPromises();
+    expect(lists().at(-1)?.query).toMatchObject({ sort: 'opened', direction: 'asc' });
+    wrapper.unmount();
+  });
+
+  it('counts once for an order, which changes no number', async () => {
+    const wrapper = await mountQueue();
+    const before = calls.filter((call) => call.url === '/api/escalations/state-counts').length;
+    await wrapper.get('#filter-sort').setValue('opened');
+    await flushPromises();
+    expect(calls.filter((call) => call.url === '/api/escalations/state-counts')).toHaveLength(before);
+    wrapper.unmount();
+  });
+
+  it('filters by team and by whose they are through the address, which a reload keeps', async () => {
     me.value = { ...specialist, memberships: [{ productId: 'p', role: 'SUPERVISOR' }] };
-    route.query = { teamId: 'billing', state: 'RESOLVED' };
-    answers['GET /api/escalations'] = () => ({ items: [], nextCursor: null, tickets: {} });
-    const wrapper = mount(QueuePage, { attachTo: document.body, global: { stubs } });
+    route.query = { teamId: 'billing', assignee: 'me', state: 'RESOLVED' };
+    answers['GET /api/escalations'] = () => page();
+    const wrapper = await mountQueue();
+    expect(lists().at(-1)?.query).toEqual({ teamId: 'billing', assignee: 'me', state: 'RESOLVED' });
+    expect(wrapper.text()).toContain(es.escalations.empty.filtered.title);
+    await wrapper.get('.state button').trigger('click');
     await flushPromises();
-    expect(calls.at(-1)?.query).toEqual({ teamId: 'billing', state: 'RESOLVED' });
-    expect(wrapper.text()).toContain(es.escalations.queue.empty.title);
-    await wrapper.get('#queue-state').setValue('');
+    expect(replace).toHaveBeenLastCalledWith({ path: '/escalations', query: { state: 'RESOLVED' } }); // the tab stays
+    expect(lists().at(-1)?.query).toEqual({ productId: 'p', state: 'RESOLVED' });
+    wrapper.unmount();
+  });
+
+  it('falls back to every team for one the agent does not read, and still lists both closed states for an old address', async () => {
+    route.query = { teamId: 'nobody', state: 'closed' };
+    const wrapper = await mountQueue();
+    expect(lists().at(-1)?.query).toEqual({ productId: 'p', state: 'closed' });
+    expect(wrapper.findAll('[data-part="status-tabs"] button[aria-pressed="true"]')).toHaveLength(0);
+    expect(wrapper.find('[data-filter="state"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('says what is empty: the queue, one state, or what the filters leave', async () => {
+    answers['GET /api/escalations'] = () => page();
+    const wrapper = await mountQueue();
+    expect(wrapper.text()).toContain(es.escalations.empty.queue.title);
+    expect(wrapper.find('[data-part="status-tabs"]').exists()).toBe(true); // the way to the others stays
+    route.query = { state: 'RETURNED' };
     await flushPromises();
-    expect(replace).toHaveBeenLastCalledWith({ path: '/escalations', query: { teamId: 'billing' } });
-    expect(calls.at(-1)?.query).toEqual({ teamId: 'billing' });
+    expect(wrapper.text()).toContain(es.escalations.empty.state.title.replace('{state}', es.escalations.state.RETURNED));
+    wrapper.unmount();
+  });
+
+  it('takes an escalation from its row, then reads the list and the counts again', async () => {
+    answers['POST /api/escalations/e1/take'] = () => {
+      answers['GET /api/escalations'] = () => page([summary('e1', { state: 'IN_PROGRESS', takerId: 'tomas' })]);
+      return { escalationId: 'e1', state: 'IN_PROGRESS' };
+    };
+    const wrapper = await mountQueue();
+    const before = calls.length;
+    await wrapper.get('[data-escalation-id="e1"] [data-part="take"]').trigger('click');
+    await flushPromises();
+    const after = calls.slice(before);
+    expect(after[0]).toEqual({ url: '/api/escalations/e1/take', method: 'POST' });
+    expect(after.filter((call) => call.url === '/api/escalations')).toHaveLength(1);
+    expect(after.filter((call) => call.url === '/api/escalations/state-counts')).toHaveLength(3);
+    expect(wrapper.get('[data-escalation-id="e1"] [data-part="escalation-state"]').text()).toBe(es.escalations.state.IN_PROGRESS);
+    expect(wrapper.get('[data-part="move-announcer"]').text()).toBe('IBU-7 pasó a En curso.');
+    wrapper.unmount();
+  });
+
+  it('adds the next page under the rows', async () => {
+    answers['GET /api/escalations'] = () => ((calls.at(-1)?.query as Record<string, string>).cursor === undefined ? page([summary('e1')], 'next') : page([summary('e2')]));
+    const wrapper = await mountQueue();
+    await wrapper.get('[data-part="load-more"]').trigger('click');
+    await flushPromises();
+    expect(lists().at(-1)?.query).toEqual({ productId: 'p', state: 'open', cursor: 'next' });
+    expect(wrapper.findAll('[data-escalation-id]').map((row) => row.attributes('data-escalation-id'))).toEqual(['e1', 'e2']);
+    expect(wrapper.find('[data-part="load-more"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('gives the focus to what replaces the table when the filters leave nothing', async () => {
+    const wrapper = await mountQueue();
+    (wrapper.get('th.col-ticket button').element as HTMLElement).focus();
+    answers['GET /api/escalations'] = () => page();
+    route.query = { breached: 'true' };
+    await flushPromises();
+    expect(document.activeElement).toBe(wrapper.get('.state button').element);
     wrapper.unmount();
   });
 
   it('asks for nothing and says why when the agent has no queue of escalations', async () => {
     me.value = helpDesk;
-    const wrapper = mount(QueuePage, { attachTo: document.body, global: { stubs } });
-    await flushPromises();
+    const wrapper = await mountQueue();
     expect(calls).toEqual([]);
     expect(wrapper.text()).toContain(es.escalations.queue.noTeams.title);
+    expect(wrapper.find('[data-part="queue-tools"]').exists()).toBe(false);
     wrapper.unmount();
   });
 
-  it('says why the API refused the queue', async () => {
+  it('says why the API refused the queue, and asks again', async () => {
     answers['GET /api/escalations'] = refusal('ESCALATION_QUEUE_NOT_ALLOWED');
-    const wrapper = mount(QueuePage, { attachTo: document.body, global: { stubs } });
-    await flushPromises();
+    const wrapper = await mountQueue();
     expect(wrapper.get('[role="alert"]').text()).toContain(es.errors.ESCALATION_QUEUE_NOT_ALLOWED);
+    answers['GET /api/escalations'] = () => page([summary('e1')]);
+    await wrapper.get('.state button').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[data-escalation-id="e1"]').exists()).toBe(true);
     wrapper.unmount();
   });
 });

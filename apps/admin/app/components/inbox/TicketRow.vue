@@ -134,7 +134,8 @@ const rowListeners = computed(() =>
     :selected="selected"
     :priority="item.priority"
     :waiting-since="item.lastMessageAt"
-    class="row--ticket"
+    :subject="item.subject"
+    :excerpt="item.excerpt"
     :class="{ 'row--menu': menu }"
     v-on="rowListeners"
   >
@@ -154,50 +155,28 @@ const rowListeners = computed(() =>
         />
       </td>
     </template>
-    <template #summary>
-      <div class="ticket">
-        <span
-          v-if="item.subject"
-          class="ticket__subject"
-          data-part="subject"
-          :title="item.subject"
-        >{{ item.subject }}</span>
-        <span
-          v-else
-          class="ticket__subject ticket__subject--none"
-          data-part="excerpt"
-        >{{ item.excerpt }}</span>
-        <span class="ticket__line">
-          <NuxtLink
-            class="row__number"
-            data-part="number"
-            :to="to"
-          >{{ item.number }}</NuxtLink>
-          <span class="ticket__about">
-            <span
-              class="ticket__source"
-              data-part="source"
-              :title="sourceText"
-            ><UiIcon
-              :name="SOURCE_ICONS[item.source]"
-              :label="sourceText"
-              :size="14"
-            /></span>
-            <span
-              v-if="!hideClient"
-              class="ticket__client"
-              data-part="client"
-              :title="clientText"
-            ><template v-if="showCompany"><span data-part="company">{{ company }}</span> · </template><span data-part="contact">{{ customer.displayName }}</span></span>
-            <FirstTag
-              class="ticket__tags"
-              :tag-ids="item.tagIds"
-              :company-tag-ids="ticketCompanyTagIds(item)"
-              :lookup="lookup"
-            />
-          </span>
-        </span>
-      </div>
+    <template #about>
+      <span
+        class="ticket__source"
+        data-part="source"
+        :title="sourceText"
+      ><UiIcon
+        :name="SOURCE_ICONS[item.source]"
+        :label="sourceText"
+        :size="14"
+      /></span>
+      <span
+        v-if="!hideClient"
+        class="ticket__client"
+        data-part="client"
+        :title="clientText"
+      ><template v-if="showCompany"><span data-part="company">{{ company }}</span> · </template><span data-part="contact">{{ customer.displayName }}</span></span>
+      <FirstTag
+        class="ticket__tags"
+        :tag-ids="item.tagIds"
+        :company-tag-ids="ticketCompanyTagIds(item)"
+        :lookup="lookup"
+      />
     </template>
     <td
       v-if="!hideSla"
@@ -286,7 +265,7 @@ const rowListeners = computed(() =>
         :title="formatDateTime(item.lastMessageAt, locale)"
       >{{ lastMessage }}</time>
       <span
-        class="row__count"
+        class="row__count row__under"
         data-part="message-count"
       >{{ t('inbox.row.messages', { n: item.messageCount }, item.messageCount) }}</span>
     </td>
@@ -307,55 +286,6 @@ const rowListeners = computed(() =>
 </template>
 
 <style scoped>
-/* The tape is a strip in its column, as wide in every row, with the priority alone: how long the ticket has waited is in «Último mensaje». */
-.row--ticket :deep(.row__tape .tape) {
-  --tape-min: 0;
-  width: 3.5rem;
-  height: auto;
-  vertical-align: middle;
-}
-
-.row--ticket :deep(.tape__wait) {
-  display: none;
-}
-
-/* The ticket in two lines: the subject always starts the first one, so a column of subjects is read straight down; everything that says whose it is goes under it. */
-.ticket__subject {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: var(--text-base);
-  font-weight: 700;
-  line-height: 1.375rem;
-}
-
-.ticket__subject--none {
-  font-weight: 500;
-}
-
-.ticket__line {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-width: 0;
-  font-size: var(--text-xs);
-  line-height: 1.25rem;
-  color: var(--color-ink-muted);
-}
-
-.ticket__line .row__number {
-  flex: none;
-}
-
-.ticket__about {
-  display: flex;
-  flex: 1 1 auto;
-  align-items: center;
-  gap: var(--space-2);
-  min-width: 0;
-}
-
 .ticket__source {
   display: inline-flex;
   flex: none;

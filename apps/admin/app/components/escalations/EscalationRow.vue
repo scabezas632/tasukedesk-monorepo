@@ -1,49 +1,56 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import type { EscalationSummary } from '@tasuke/sdk';
+import type { AgentMe, EscalationSummary } from '@tasuke/sdk';
 import type { RouteLocationRaw } from 'vue-router';
-import { cellText } from '../../utils/directory';
+import { useEscalationItem } from '../../composables/useEscalationItem';
 import type { Lookup } from '../../utils/directory';
-import { holderText } from '../../utils/escalations';
+import type { EscalationMoves } from '../../utils/escalation-moves';
 import type { QueueTicket } from '../../utils/escalations';
-import { formatDate, formatDateTime, formatShortDate } from '../../utils/format';
+import { formatDateTime } from '../../utils/format';
 import { waitSince } from '../../utils/triage';
-import SlaBadge from '../sla/SlaBadge.vue';
 import QueueRow from '../queue/QueueRow.vue';
+import SlaBadge from '../sla/SlaBadge.vue';
+import EscalationAbout from './EscalationAbout.vue';
+import EscalationHolder from './EscalationHolder.vue';
+import EscalationMenu from './EscalationMenu.vue';
+import EscalationMore from './EscalationMore.vue';
 import EscalationStateChip from './EscalationStateChip.vue';
-import EscalationTicketMarks from './EscalationTicketMarks.vue';
 
 /**
- * One escalation, one line of the planner on the shell of a queue row (`QueueRow`): the tape (the priority of its first ticket and the time the escalation has waited at its level, since `legStartedAt`) and the
- * summary (the number of the first ticket, the link that opens the row, «+N» for the other tickets, the subject and the start of the message, and under them the topic and the tags of that ticket, ADR-0155). In a team's queue (ADR-0055 §1, `variant: 'queue'`) come its state
- * with the SLA badge of its level clocks (ADR-0058 §6) beside it, its level, who took it and when it opened. In «Mis derivaciones» (ADR-0056 §5, ADR-0062 §5, `variant: 'mine'`) come the target team,
- * the state with the same badge, and how long it has been open or, once closed, when it closed. Nothing but the number comes before the subject, so the subjects of a list line up. Nothing of the customer (golden rule 7). A ticket the BFF does not name is listed by words, without a tape.
+ * One escalation in a table, on the shell of a queue row (`QueueRow`), each fact in its own column (ADR-0161 §2): the tape of its first ticket (with how long it has waited at its level on a phone, where the row is
+ * a block); that ticket, its subject over its number, «+N» for the others, the topic and the tags; the SLA of its level with the clock it is about; its state with how long ago it opened or closed; its team with
+ * the level; who holds it, or «Tomar» (`EscalationHolder`); and the menu. The start of the message shows only in the place of a subject that is not there. Nothing of the customer (golden rule 7). A ticket the BFF
+ * does not name is listed by words, without a tape. What gives way with less room is the table's to say (`EscalationTable`).
  */
-const props = withDefaults(
-  defineProps<{ item: EscalationSummary; tickets: Readonly<Record<string, QueueTicket | null>>; lookup: Lookup; now: number; to: RouteLocationRaw; variant?: 'queue' | 'mine' }>(),
-  { variant: 'queue' },
-);
+const props = defineProps<{
+  item: EscalationSummary;
+  tickets: Readonly<Record<string, QueueTicket | null>>;
+  lookup: Lookup;
+  now: number;
+  to: RouteLocationRaw;
+  moves: EscalationMoves;
+  /** The viewer, where they may take an escalation: a team's queue. */
+  me?: AgentMe | undefined;
+  /** The product, where the list mixes several. */
+  product?: string | undefined;
+}>();
 const { t, locale } = useI18n();
 
-const first = computed(() => (props.item.ticketIds[0] === undefined ? null : (props.tickets[props.item.ticketIds[0]] ?? null)));
-const others = computed(() => Math.max(props.item.ticketIds.length - 1, 0));
-const teamText = computed(() => cellText(props.item.teamId, props.lookup.teamName(props.item.teamId)));
-/** When it closed, or how long it has been open. */
-const ageText = computed(() => {
-  const closedAt = props.item.closedAt;
-  if (closedAt !== null && closedAt !== undefined) return t('escalations.mine.closedOn', { date: formatDate(closedAt, locale.value) });
-  const wait = waitSince(props.item.openedAt, props.now);
-  return t(`escalations.mine.age.${wait.unit}`, { n: wait.count });
+const { first, number, others, team } = useEscalationItem(() => props);
+/** When it closed or, while it is open, when it opened. */
+const since = computed(() => props.item.closedAt ?? props.item.openedAt);
+const age = computed(() => {
+  const wait = waitSince(since.value, props.now);
+  const ago = wait.unit === 'minute' && wait.count === 0 ? t('inbox.row.ago.now') : t(`inbox.row.ago.${wait.unit}`, { n: wait.count });
+  return t(props.item.closedAt == null ? 'escalations.row.opened' : 'escalations.row.closed', { ago });
 });
-/** ADR-0130 §6: a PENDING one with a holder is assigned, not taken. */
-const takerText = computed(() => holderText(props.item, props.lookup, t));
 </script>
 
 <template>
   <QueueRow
     :data-escalation-id="item.id"
     :data-state="item.state"
-    :number="first?.number ?? t('escalations.queue.unknownTicket')"
+    :number="number"
     :to="to"
     :now="now"
     :selected="false"
@@ -52,124 +59,89 @@ const takerText = computed(() => holderText(props.item, props.lookup, t));
     :subject="first?.subject"
     :excerpt="first?.excerpt"
   >
-    <template
-      v-if="others > 0"
-      #after-number
-    >
-      <span
-        class="row__more"
-        data-part="more"
-      ><span aria-hidden="true">+{{ others }}</span><span class="sr-only">{{ t('escalations.queue.table.more', { n: others }, others) }}</span></span>
+    <template #after-number>
+      <EscalationMore :others="others" />
     </template>
-    <template #summary-end>
-      <EscalationTicketMarks
-        class="row__marks"
+    <template
+      v-if="product !== undefined || first?.topicId || first?.tagIds?.length"
+      #about
+    >
+      <EscalationAbout
         :ticket="first"
         :lookup="lookup"
+        :product="product"
       />
     </template>
-    <template v-if="variant === 'queue'">
-      <td class="row__state" role="cell">
-        <span class="row__standing">
-          <EscalationStateChip :state="item.state" />
-          <SlaBadge
-            v-if="item.sla"
-            :sla="item.sla"
-            :now="now"
-          />
-        </span>
-      </td>
-      <td class="row__level" role="cell">
-        <span
-          data-part="level"
-          :data-label="t('escalations.queue.table.level')"
-        >{{ item.level }}</span>
-      </td>
-      <td class="row__taker" role="cell">
-        <span
-          data-part="taker"
-          :title="takerText"
-        >{{ takerText }}</span>
-      </td>
-      <td class="row__opened" role="cell">
-        <time
-          data-part="opened"
-          :datetime="item.openedAt"
-          :title="formatDateTime(item.openedAt, locale)"
-        >{{ formatShortDate(item.openedAt, locale) }}</time>
-      </td>
-    </template>
-    <template v-else>
-      <td class="row__team" role="cell">
-        <span
-          data-part="team"
-          :title="teamText"
-        >{{ teamText }}</span>
-      </td>
-      <td class="row__state" role="cell">
-        <span class="row__standing">
-          <EscalationStateChip :state="item.state" />
-          <SlaBadge
-            v-if="item.sla"
-            :sla="item.sla"
-            :now="now"
-          />
-        </span>
-      </td>
-      <td class="row__age" role="cell">
-        <span data-part="age">{{ ageText }}</span>
-      </td>
-    </template>
+    <td class="row__clock" role="cell">
+      <SlaBadge
+        :sla="item.sla"
+        :now="now"
+        brief
+        with-clock
+      />
+    </td>
+    <td class="row__state" role="cell">
+      <EscalationStateChip :state="item.state" />
+      <time
+        class="row__quiet row__under"
+        data-part="age"
+        :datetime="since"
+        :title="formatDateTime(since, locale)"
+      >{{ age }}</time>
+    </td>
+    <td class="row__team" role="cell">
+      <span
+        class="row__name"
+        data-part="team"
+        :title="team"
+      >{{ team }}</span>
+      <span
+        class="row__quiet row__under"
+        data-part="level"
+      >{{ t('escalations.row.level', { level: item.level }) }}</span>
+    </td>
+    <td class="row__assignee" role="cell">
+      <EscalationHolder
+        :item="item"
+        :number="number"
+        :lookup="lookup"
+        :me="me"
+        :moves="moves"
+      />
+    </td>
+    <td class="row__menu" role="cell">
+      <EscalationMenu
+        :item="item"
+        :number="number"
+        :to="to"
+        :moves="moves"
+      />
+    </td>
   </QueueRow>
 </template>
 
 <style scoped>
-.row__marks {
-  margin-block-start: var(--space-1);
-}
-
-.row__more {
-  margin-inline-start: var(--space-1);
-  font-weight: 700;
-  color: var(--color-ink-muted);
-}
-
 .row__state {
   white-space: nowrap;
 }
 
-/* The state and the badge beside it; on a narrow line the badge goes under the state. */
-.row__standing {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1) var(--space-2);
-  vertical-align: middle;
-}
-
-.row__level span,
-.row__taker span,
-.row__opened time,
-.row__team span,
-.row__age span {
+.row__name,
+.row__quiet {
   display: block;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.row__level,
-.row__taker,
-.row__opened,
-.row__team,
-.row__age {
+.row__quiet {
+  font-size: var(--text-xs);
+  line-height: 1.25rem;
   color: var(--color-ink-muted);
 }
 
-/* A phone has no column head to say what the number is. */
-@media (max-width: 47.99rem) {
-  .row__level span::before {
-    content: attr(data-label) ' ';
-  }
+/* The menu stays above the link that covers the row, so a press on it does not open the escalation. */
+.row > td.row__menu {
+  position: relative;
+  z-index: 1;
 }
 </style>

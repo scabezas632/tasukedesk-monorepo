@@ -1109,12 +1109,4 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
 .queue :deep(.state) {
   margin: var(--space-4);
 }
-
-/* On the sheet of the list an empty state is part of it, not a card in a card. */
-.queue :deep(.queue-sheet .state--card) {
-  margin: 0;
-  background: transparent;
-  border: 0;
-  box-shadow: none;
-}
 </style>

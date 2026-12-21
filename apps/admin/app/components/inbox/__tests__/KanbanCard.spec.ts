@@ -242,7 +242,7 @@ describe('the box of a card that marks its ticket', () => {
   it('is there only when the board marks tickets, named with the number, checked as the selection says', () => {
     expect(card().find('[data-part="select"]').exists()).toBe(false);
     const wrapper = card({}, { checkable: true, checked: true });
-    const box = wrapper.get<HTMLInputElement>('.card__check [data-part="select"]');
+    const box = wrapper.get<HTMLInputElement>('.ticket-card__check [data-part="select"]');
     expect(box.attributes('aria-label')).toBe('Seleccionar IBU-1042');
     expect(box.element.checked).toBe(true);
   });

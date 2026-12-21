@@ -1,18 +1,28 @@
 <script setup lang="ts">
-import type { EscalationSummary } from '@tasuke/sdk';
+import { computed, ref, watch } from 'vue';
+import type { AgentMe, EscalationSummary } from '@tasuke/sdk';
+import type { OrderHead } from '../../utils/column-order';
 import type { Lookup } from '../../utils/directory';
-import type { QueueTicket } from '../../utils/escalations';
+import { escalationAnnouncementText } from '../../utils/escalation-moves';
+import type { EscalationMoves } from '../../utils/escalation-moves';
 import { escalationLink } from '../../utils/escalations';
+import type { QueueTicket } from '../../utils/escalations';
+import { pushToast } from '../../utils/toasts';
+import ColumnHead from '../queue/ColumnHead.vue';
 import QueueTable from '../queue/QueueTable.vue';
+import UiIcon from '../ui/UiIcon.vue';
+import EscalationMoveDialog from './EscalationMoveDialog.vue';
 import EscalationRow from './EscalationRow.vue';
 
 /**
- * Escalations as the inbox shows tickets (`QueueTable`): one dense line per escalation, the priority tape first, then the ticket. A team's queue (ADR-0055 §1, `variant: 'queue'`) goes on with the state and its SLA badge, the
- * level, who took it and when it opened, and a row opens the escalation; the order is the API's (the nearest due level clock first). «Mis derivaciones» (ADR-0056 §5, ADR-0062 §5, `variant: 'mine'`) goes on
- * with the target team, the state with its SLA badge and the age (in the `closed` view, when each one closed), and a row opens its ticket with the escalations in view; it spans products, so each row is named
- * from its product's directory (`lookups`, else `lookup`). Presentational: the page fetches, filters and pages, and gives the time. The columns give way by the width of the nearest `queue` container, which the
- * page sets: in the queue when it opened goes first, then the level, then who took it; in «Mis derivaciones» the team, then the age. The ticket and the state never go.
+ * Escalations as the inbox shows tickets (ADR-0161 §1, §2): the sheet of every queue (`QueueTable`) with a column per fact, the same in the queue of a team (`queue`: a row opens the escalation, and an agent of its
+ * team takes it from there) and in «Mis derivaciones» (`mine`: a row opens its ticket with the escalations in view, and says its product; each is named from the directory of that product, `lookups`, else `lookup`).
+ * The head of a column in `heads` orders the list. A step of a row waits for the API: what it reached is said in a polite live region and a refusal, with its reason, in an alert (a toast: the row stays where it
+ * was, with its state); one that asks for words opens the dialog of the detail. The page puts the tabs on the sheet over the head (`top`) and what takes the place of an empty list under them (`instead`). While
+ * the list loads for the first time (`loading`) static rows hold the place of the escalations; saying that it loads is the page's.
+ * With less room the name of who holds each one goes first and then its team, which the escalation says: the subject, the SLA and the state never go.
  */
+const PLACEHOLDER_ROWS = 6;
 const props = withDefaults(
   defineProps<{
     items: readonly EscalationSummary[];
@@ -20,297 +30,271 @@ const props = withDefaults(
     lookup: Lookup;
     lookups?: ReadonlyMap<string, Lookup>;
     now: number;
+    variant: 'queue' | 'mine';
+    moves: EscalationMoves;
+    me?: AgentMe | undefined;
     label?: string;
-    variant?: 'queue' | 'mine';
-    closed?: boolean;
+    productName?: (productId: string) => string | undefined;
+    heads?: Readonly<Record<string, OrderHead>>;
+    loading?: boolean;
+    density?: 'comfortable' | 'compact';
   }>(),
-  { lookups: undefined, label: undefined, variant: 'queue', closed: false },
+  { lookups: undefined, me: undefined, label: undefined, productName: undefined, heads: () => ({}), loading: false, density: 'comfortable' },
 );
-const { t } = useI18n();
-/** Where a row goes: the escalation in a team's queue, its (first) ticket at its escalations in «Mis derivaciones». */
-const linkOf = (item: EscalationSummary): string => escalationLink(item, props.variant);
+defineEmits<{ order: [next: string] }>();
+const { t, te } = useI18n();
+
+const team = computed(() => t(props.variant === 'mine' ? 'escalations.table.targetTeam' : 'escalations.table.team'));
+
+/** Each announcement is a new key, so the same words said twice are announced twice; a refusal is an alert of its own, and clears the polite words. */
+const said = ref<{ key: string; text: string }>({ key: '', text: '' });
+watch(
+  () => props.moves.state.announcement,
+  (announcement) => {
+    if (announcement === undefined) return;
+    const text = escalationAnnouncementText(announcement, t, (key) => te(key));
+    if (announcement.kind === 'refused') pushToast({ kind: 'error', message: text });
+    said.value = { key: `move-${announcement.id}`, text: announcement.kind === 'refused' ? '' : text };
+  },
+);
 </script>
 
 <template>
-  <QueueTable
+  <!-- The live region sits beside the table, outside its rows; the wrapper adds no box of its own. -->
+  <div
     class="escalation-table"
-    :class="[`escalation-table--${variant}`, { 'escalation-table--closed': closed }]"
-    :label="label ?? t('escalations.queue.table.label')"
+    :data-density="density"
   >
-    <template #head>
-      <th
-        class="col-tape"
-        scope="col"
-        role="columnheader"
+    <p
+      class="sr-only"
+      aria-live="polite"
+      data-part="move-announcer"
+    >
+      <span :key="said.key">{{ said.text }}</span>
+    </p>
+    <QueueTable
+      class="escalations"
+      :density="density"
+      :label="label ?? t('escalations.table.label')"
+    >
+      <template #top>
+        <slot name="top" />
+      </template>
+      <template
+        v-if="$slots.instead"
+        #instead
       >
-        {{ t('escalations.queue.table.priority') }}
-      </th>
-      <th
-        scope="col"
-        role="columnheader"
-      >
-        {{ t('escalations.queue.table.summary') }}
-      </th>
-      <template v-if="variant === 'queue'">
-        <th
+        <slot name="instead" />
+      </template>
+      <template #head>
+        <ColumnHead
+          class="col-tape"
+          :label="t('escalations.table.priority')"
+          :head="heads.priority"
+          @order="$emit('order', $event)"
+        />
+        <ColumnHead
+          class="col-ticket"
+          :label="t('escalations.table.ticket')"
+          :head="heads.subject"
+          @order="$emit('order', $event)"
+        />
+        <ColumnHead
+          class="col-clock"
+          :label="t('escalations.table.sla')"
+          :head="heads.due"
+          @order="$emit('order', $event)"
+        />
+        <ColumnHead
           class="col-state"
-          scope="col"
-          role="columnheader"
-        >
-          {{ t('escalations.queue.table.state') }}
-        </th>
-        <th
-          class="col-level"
-          scope="col"
-          role="columnheader"
-        >
-          {{ t('escalations.queue.table.level') }}
-        </th>
-        <th
-          class="col-taker"
-          scope="col"
-          role="columnheader"
-        >
-          {{ t('escalations.queue.table.taker') }}
-        </th>
-        <th
-          class="col-opened"
-          scope="col"
-          role="columnheader"
-        >
-          {{ t('escalations.queue.table.opened') }}
-        </th>
-      </template>
-      <template v-else>
-        <th
+          :label="t('escalations.table.state')"
+          :head="heads.state"
+          @order="$emit('order', $event)"
+        />
+        <ColumnHead
           class="col-team"
-          scope="col"
-          role="columnheader"
+          :label="team"
+          :head="heads.team"
+          @order="$emit('order', $event)"
+        />
+        <ColumnHead
+          class="col-assignee"
+          :label="t('escalations.table.holder')"
+          :head="heads.assignee"
+          @order="$emit('order', $event)"
         >
-          {{ t('escalations.mine.columns.team') }}
-        </th>
+          <span class="col-assignee__word">{{ t('escalations.table.holder') }}</span>
+          <UiIcon
+            v-if="heads.assignee !== undefined"
+            class="col-assignee__mark"
+            name="user"
+            :size="14"
+          />
+        </ColumnHead>
         <th
-          class="col-standing"
+          class="col-menu"
           scope="col"
           role="columnheader"
         >
-          {{ t('escalations.mine.columns.state') }}
-        </th>
-        <th
-          class="col-age"
-          scope="col"
-          role="columnheader"
-        >
-          {{ t(closed ? 'escalations.mine.columns.closed' : 'escalations.mine.columns.age') }}
+          <span class="sr-only">{{ t('escalations.table.actions') }}</span>
         </th>
       </template>
-    </template>
-    <EscalationRow
-      v-for="item in items"
-      :key="item.id"
-      :item="item"
-      :tickets="tickets"
-      :lookup="lookups?.get(item.productId) ?? lookup"
-      :now="now"
-      :variant="variant"
-      :to="linkOf(item)"
-    />
-  </QueueTable>
+      <template v-if="loading">
+        <tr
+          v-for="line in PLACEHOLDER_ROWS"
+          :key="line"
+          class="row row--placeholder"
+          role="row"
+          aria-hidden="true"
+          data-part="row-placeholder"
+        >
+          <td class="row__tape" role="cell">
+            <span class="placeholder-tape" />
+          </td>
+          <td class="row__summary" role="cell">
+            <span class="placeholder-bar" />
+            <span class="placeholder-bar placeholder-bar--second" />
+          </td>
+          <td class="row__clock" role="cell">
+            <span class="placeholder-bar" />
+          </td>
+          <td class="row__state" role="cell">
+            <span class="placeholder-bar placeholder-bar--word" />
+          </td>
+          <td class="row__team" role="cell">
+            <span class="placeholder-bar" />
+          </td>
+          <td class="row__assignee" role="cell">
+            <span class="placeholder-seal" />
+          </td>
+          <td class="row__menu" role="cell">
+            <span class="placeholder-menu" />
+          </td>
+        </tr>
+      </template>
+      <EscalationRow
+        v-for="item in items"
+        :key="item.id"
+        :item="item"
+        :tickets="tickets"
+        :lookup="lookups?.get(item.productId) ?? lookup"
+        :now="now"
+        :to="escalationLink(item, variant)"
+        :moves="moves"
+        :me="variant === 'queue' ? me : undefined"
+        :product="variant === 'mine' ? productName?.(item.productId) : undefined"
+      />
+    </QueueTable>
+    <EscalationMoveDialog :moves="moves" />
+  </div>
 </template>
 
 <style scoped>
-/* Above a phone every subject starts at one x, whatever the number and its «+N» measure: the slot holds «ACME-1234 +1» (115px at 14px); a longer one pushes its own subject, never into the number. */
-@media (min-width: 48rem) {
-  .escalation-table :deep(.row__text > .row__number),
-  .escalation-table :deep(.row__id) {
-    display: inline-block;
-    min-inline-size: 7.5rem;
-  }
+.escalation-table {
+  display: contents;
 }
 
-.col-level {
-  width: 4rem; /* the head «Nivel» (about 33px at 13px) and the cell padding, above a number */
+/* The layout of the rows is of every queue (`QueueTable`); here are the state and the team, the columns only an escalation has. */
+.escalations {
+  --col-state: 11.75rem; /* «Esperando información» */
+  --col-team: 10.25rem;
 }
 
-.col-taker {
-  width: 9rem;
-}
-
-.col-opened {
-  width: 6rem;
+.col-state {
+  width: var(--col-state);
 }
 
 .col-team {
-  width: 12rem; /* «Datos e integraciones» (about 145px at 14px) and the cell padding, with room for a longer name */
+  width: var(--col-team);
 }
 
-.col-state,
-.col-standing {
-  /* The longest pair that can meet, on one line: «Pendiente» (84px at 14px) and «En riesgo · vence en 23 h 59 min» (208px at 13px), the gap (8px) and the cell padding (24px): 324px.
-     «Esperando información» (167px) always pauses its clock (ADR-0058), so it only meets «En pausa» (72px): 271px. English is shorter («In progress» and «At risk · due in 23 h 59 min»: 298px).
-     Breached ones are shorter («Pendiente» and «Vencido hace 123 d 23 h»: 278px). Anything longer (a new state, another language) wraps the badge under the state, never out of the cell. */
-  width: 20.5rem;
+.escalations :deep(.row--placeholder .placeholder-bar--word) {
+  margin-inline-start: 0;
 }
 
-.col-age {
-  width: 6.5rem; /* the head «Antigüedad» (about 70px at 13px; «Age» is shorter) above «59 min» or «365 d», and the cell padding: 94px */
-}
-
-.escalation-table--closed .col-age {
-  width: 11rem; /* «Cerrada el 30 sept 2026» (148px at 14px; «Closed on Sep 30, 2026» is 144px) and the cell padding */
-}
-
-/* The less room, the fewer parts, always in the same order, so the subject keeps about 240 px: the summary keeps 24.5 rem (the slot of the number, 8 px, the cell padding) beside the band (5 rem), the sheet's inset
-   (1.5 rem, the sheet of `QueueFrame`, the `queue` container) and the other columns.
-   Team queue, in rem: state + level + taker + opened = 39.5, so when it opened goes at 70.5; then the level at 64.5; then the state narrows at 60.5 and who took it at 51. */
-@container queue (max-width: 70.5rem) {
-  .col-opened,
-  .escalation-table :deep(.row__opened) {
-    display: none;
+@container queue (max-width: 76rem) {
+  .escalations {
+    --col-team: 9rem;
   }
 }
 
-@container queue (max-width: 64.5rem) {
-  .col-level,
-  .escalation-table :deep(.row__level) {
-    display: none;
-  }
-}
-
-/* The state narrows to what the longest chip takes (167px and the padding), so the badge goes under it and its own words wrap where they must. A row with a badge takes two lines here. Who took it narrows with it. */
-@container queue (max-width: 60.5rem) {
-  .escalation-table--queue .col-state {
-    width: 12.5rem;
-  }
-
-  .col-taker {
-    width: 7.5rem;
-  }
-
-  .escalation-table--queue :deep(.row__standing .sla) {
-    white-space: normal;
-  }
-}
-
-@container queue (max-width: 51rem) {
-  .col-taker,
-  .escalation-table :deep(.row__taker) {
-    display: none;
-  }
-}
-
-/* «Mis derivaciones», open: team + state + age = 39 rem, so the team goes at 70; then the state narrows at 58; then the age goes at 50. */
 @container queue (max-width: 70rem) {
-  .col-team,
-  .escalation-table :deep(.row__team) {
-    display: none;
+  .escalations {
+    --cols: var(--col-tape) minmax(0, 1fr) [clock] var(--col-clock) var(--col-team) var(--col-assignee) var(--col-menu);
+  }
+
+  .escalations :deep(.row__state .row__under) {
+    display: none; /* the SLA has the other line of the column */
   }
 }
 
-@container queue (max-width: 58rem) {
-  .escalation-table--mine .col-standing {
-    width: 12.5rem;
+/* Where whoever has it is their mark alone (`QueueTable`), nobody is the empty ring. */
+@container queue (min-width: 40.01rem) and (max-width: 62rem) {
+  .escalations :deep(.row__assignee .holder__ring) {
+    display: inline-grid;
   }
 
-  .escalation-table--mine :deep(.row__standing .sla) {
-    white-space: normal;
-  }
-}
-
-@container queue (max-width: 50rem) {
-  .escalation-table--mine .col-age,
-  .escalation-table--mine :deep(.row__age) {
-    display: none;
-  }
-}
-
-/* Closed, when it closed takes 11 rem: the team goes at 74.5 and the state narrows at 62.5. The date is what this view is for, so it stays down to 51 rem, where the subject has about 190 px. */
-@container queue (max-width: 74.5rem) {
-  .escalation-table--closed .col-team,
-  .escalation-table--closed :deep(.row__team) {
-    display: none;
-  }
-}
-
-@container queue (max-width: 62.5rem) {
-  .escalation-table--closed .col-standing {
-    width: 12.5rem;
-  }
-
-  .escalation-table--closed :deep(.row__standing .sla) {
-    white-space: normal;
-  }
-}
-
-@container queue (max-width: 51rem) {
-  .escalation-table--closed .col-age,
-  .escalation-table--closed :deep(.row__age) {
-    display: none;
-  }
-}
-
-/* Phone: each escalation is a block of lines, on the phone layout of `QueueTable`: tape and, across from it, the level in the queue or the age in «Mis derivaciones»; number and subject, two lines at most; the state and
-   its badge on a line of their own, since together they can measure 300 px (the badge goes under the state where they do not fit); then, in the queue, who took it and when it opened; in «Mis derivaciones», the team. */
-@media (max-width: 47.99rem) {
-  /* ADR-0155: the two lines of the summary are its text's, so the topic and the tags of the ticket stay in view under a subject that takes both. */
-  .escalation-table :deep(.row > td.row__summary) {
-    display: block;
-    -webkit-line-clamp: none;
-    line-clamp: none;
-  }
-
-  .escalation-table :deep(.row__text) {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
+  .escalations :deep(.row__assignee .holder__word) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
     overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+@container queue (max-width: 54rem) {
+  .escalations {
+    --col-team: ;
   }
 
-  .escalation-table--mine :deep(.row) {
-    grid-template-areas:
-      'tape age'
-      'summary summary'
-      'state state'
-      'team team';
+  .escalations :deep(.queue-table > thead th.col-team),
+  .escalations :deep(.row > td.row__team) {
+    display: none;
+  }
+}
+
+/* Compact with little room: the SLA and the state have a column each. */
+@container queue (min-width: 40.01rem) and (max-width: 70rem) {
+  .escalations.queue-sheet--compact {
+    --col-clock: 11rem 11rem;
   }
 
-  .escalation-table :deep(.row > td.row__team) {
-    grid-area: team;
+  .escalations.queue-sheet--compact.queue-sheet--moments {
+    --col-clock: 13.5rem 11rem;
+  }
+}
+
+/* A phone has a line for the team, under the subject and what it is about. */
+@container queue (max-width: 40rem) {
+  .escalations :deep(.row > td.row__team) {
+    display: flex;
+    flex: 1 0 100%;
+    gap: var(--space-1);
+    order: 3;
+    font-size: var(--text-xs);
+    line-height: 1.25rem;
+    color: var(--color-ink-muted);
   }
 
-  .escalation-table :deep(.row > td.row__age) {
-    grid-area: age;
-    justify-self: end;
-    text-align: end;
+  .escalations :deep(.row__team > .row__under) {
+    flex: none;
   }
 
-  .escalation-table--queue :deep(.row) {
-    grid-template-areas:
-      'tape level'
-      'summary summary'
-      'state state'
-      'taker opened';
+  .escalations :deep(.row__team > .row__under)::before {
+    content: '· ';
   }
 
-  .escalation-table :deep(.row > td.row__state) {
-    grid-area: state;
+  /* «Tomar» is what a phone is for here, so it keeps its word. */
+  .escalations :deep(.row__assignee .assignee__take .assignee__name) {
+    position: static;
+    width: auto;
+    height: auto;
+    clip-path: none;
   }
 
-  .escalation-table :deep(.row > td.row__taker) {
-    grid-area: taker;
-  }
-
-  .escalation-table :deep(.row > td.row__level) {
-    grid-area: level;
-    justify-self: end;
-    text-align: end;
-  }
-
-  .escalation-table :deep(.row > td.row__opened) {
-    grid-area: opened;
-    justify-self: end;
-    text-align: end;
+  .escalations :deep(.row--placeholder > td.row__team) {
+    display: none;
   }
 }
 </style>

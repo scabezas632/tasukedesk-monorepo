@@ -24,16 +24,16 @@ export interface FilterChoice {
 /** Where a filter is offered (ADR-0159 §1): always on the line, or in a group of «Más filtros». */
 export type FilterPlace = 'line' | 'ticket' | 'fields' | 'company' | 'dates';
 
-/** What is chosen in a filter and how it changes; each change answers the whole new filters. */
-export type FilterValue =
-  | { readonly kind: 'many'; readonly choices: readonly FilterChoice[]; readonly chosen: readonly string[]; readonly set: (values: readonly string[]) => Filters; readonly subtopics?: { readonly on: boolean; readonly set: (on: boolean) => Filters } }
-  | { readonly kind: 'one'; readonly choices: readonly FilterChoice[]; readonly chosen: string | undefined; readonly set: (value: string) => Filters }
-  | { readonly kind: 'days'; readonly days: DayRange; readonly set: (days: DayRange) => Filters }
-  | { readonly kind: 'bounds'; readonly input: 'number' | 'date'; readonly from: string; readonly to: string; readonly set: (bounds: { readonly from: string; readonly to: string }) => Filters }
+/** What is chosen in a filter and how it changes; each change answers the whole new filters (`F`: those of the inbox, or of an escalation screen). */
+export type FilterValue<F = Filters> =
+  | { readonly kind: 'many'; readonly choices: readonly FilterChoice[]; readonly chosen: readonly string[]; readonly set: (values: readonly string[]) => F; readonly subtopics?: { readonly on: boolean; readonly set: (on: boolean) => F } }
+  | { readonly kind: 'one'; readonly choices: readonly FilterChoice[]; readonly chosen: string | undefined; readonly set: (value: string) => F }
+  | { readonly kind: 'days'; readonly days: DayRange; readonly set: (days: DayRange) => F }
+  | { readonly kind: 'bounds'; readonly input: 'number' | 'date'; readonly from: string; readonly to: string; readonly set: (bounds: { readonly from: string; readonly to: string }) => F }
   /** A filter that is only on or off: it came with the address, and nothing here chooses another value. */
   | { readonly kind: 'fixed' };
 
-export interface FilterField {
+export interface FilterField<F = Filters> {
   readonly id: string;
   readonly place: FilterPlace;
   /** The short name, on the button. */
@@ -42,8 +42,8 @@ export interface FilterField {
   readonly name: string;
   /** The words of the values that are on, none when the filter is off. */
   readonly said: readonly string[];
-  readonly value: FilterValue;
-  readonly without: () => Filters;
+  readonly value: FilterValue<F>;
+  readonly without: () => F;
 }
 
 /** What the filters are made of: those on, the view, and the directory of the product. */

@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script setup lang="ts" generic="F = Filters">
 import type { FilterField } from '../../composables/useFilterFields';
 import { MAX_CLAUSE_VALUE, MAX_FILTER_VALUES } from '../../utils/ticket-query';
 import type { Filters } from '../../utils/ticket-query';
@@ -10,8 +10,8 @@ import ChoiceList from './ChoiceList.vue';
  * What chooses the value of one filter, whatever it takes: any of several choices, one of them, a range of days on a calendar, or from and to. It is the same under the button of the line and in the
  * sheet of a phone. Each change is the whole new filters (`change`); `done` says there is nothing left to choose (one choice, the last day), for a panel that closes then.
  */
-const props = withDefaults(defineProps<{ field: FilterField; hideName?: boolean }>(), { hideName: false });
-const emit = defineEmits<{ change: [filters: Filters]; done: [] }>();
+const props = withDefaults(defineProps<{ field: FilterField<F>; hideName?: boolean }>(), { hideName: false });
+const emit = defineEmits<{ change: [filters: F]; done: [] }>();
 const { t } = useI18n();
 
 function chooseOne(value: string | undefined): void {

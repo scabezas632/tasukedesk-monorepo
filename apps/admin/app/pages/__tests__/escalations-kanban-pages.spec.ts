@@ -12,7 +12,7 @@ import QueuePage from '../escalations/index.vue';
 import MyEscalationsPage from '../my-escalations.vue';
 
 /**
- * ADR-0129: «Derivaciones» and «Mis derivaciones» as a table or a kanban board by state, with «Todos» as the default of every filter. The board is mounted through the pages, outside Nuxt, with the BFF of the
+ * ADR-0129: «Derivaciones» and «Mis derivaciones» as a table or a kanban board by state (its columns: no tab and no filter of the state, ADR-0161 §6). The board is mounted through the pages, outside Nuxt, with the BFF of the
  * escalations answering by route: each column reads its own page, the counts come apart, and a card moves with the routes of the detail.
  */
 const directory: Directory = {
@@ -141,81 +141,6 @@ async function openStatusMenu(wrapper: Wrapper, id: string): Promise<void> {
   await flushPromises();
 }
 
-describe('the filters of the queue (ADR-0129 §2)', () => {
-  it('start on «Todos los equipos» and «Todos», which are not in the address, and read the product', async () => {
-    const wrapper = mountQueue();
-    await flushPromises();
-    expect((wrapper.get('#queue-team').element as HTMLSelectElement).value).toBe('');
-    expect(wrapper.get('#queue-team').findAll('option').map((option) => option.text())[0]).toBe(es.escalations.queue.allTeams);
-    expect((wrapper.get('#queue-state').element as HTMLSelectElement).value).toBe('');
-    expect(wrapper.get('#queue-state').findAll('option').map((option) => option.text())).toEqual([
-      es.escalations.queue.all,
-      es.escalations.queue.open,
-      ...Object.values(es.escalations.state),
-    ]);
-    expect(calls).toEqual([{ url: '/api/escalations', method: 'GET', query: { productId: 'p' } }]);
-    wrapper.unmount();
-  });
-
-  it('write the team and the state in the address, and «Todos» takes them out again', async () => {
-    const wrapper = mountQueue();
-    await flushPromises();
-    await wrapper.get('#queue-team').setValue('billing');
-    await flushPromises();
-    expect(replace).toHaveBeenLastCalledWith({ path: '/escalations', query: { teamId: 'billing' } });
-    expect(calls.at(-1)?.query).toEqual({ teamId: 'billing' });
-    await wrapper.get('#queue-state').setValue('open');
-    await flushPromises();
-    expect(replace).toHaveBeenLastCalledWith({ path: '/escalations', query: { teamId: 'billing', state: 'open' } });
-    expect(calls.at(-1)?.query).toEqual({ teamId: 'billing', state: 'open' });
-    await wrapper.get('#queue-team').setValue('');
-    await wrapper.get('#queue-state').setValue('');
-    await flushPromises();
-    expect(replace).toHaveBeenLastCalledWith({ path: '/escalations', query: {} });
-    expect(calls.at(-1)?.query).toEqual({ productId: 'p' });
-    wrapper.unmount();
-  });
-
-  it('write «Asignada a: Mí» in the address and ask only what the agent holds, «Cualquiera» takes it out again (ADR-0134 §1)', async () => {
-    const wrapper = mountQueue();
-    await flushPromises();
-    expect((wrapper.get('#queue-assignee').element as HTMLSelectElement).value).toBe('');
-    expect(wrapper.get('#queue-assignee').findAll('option').map((option) => option.text())).toEqual([es.escalations.queue.anyAssignee, es.escalations.queue.assigneeMe]);
-    await wrapper.get('#queue-assignee').setValue('me');
-    await flushPromises();
-    expect(replace).toHaveBeenLastCalledWith({ path: '/escalations', query: { assignee: 'me' } });
-    expect(calls.at(-1)?.query).toEqual({ productId: 'p', assignee: 'me' });
-    await wrapper.get('#queue-team').setValue('billing');
-    await flushPromises();
-    expect(replace).toHaveBeenLastCalledWith({ path: '/escalations', query: { teamId: 'billing', assignee: 'me' } });
-    expect(calls.at(-1)?.query).toEqual({ teamId: 'billing', assignee: 'me' });
-    await wrapper.get('#queue-assignee').setValue('');
-    await flushPromises();
-    expect(replace).toHaveBeenLastCalledWith({ path: '/escalations', query: { teamId: 'billing' } });
-    expect(calls.at(-1)?.query).toEqual({ teamId: 'billing' });
-    wrapper.unmount();
-  });
-
-  it('ask the columns and the counts of the board only what the agent holds with «Asignada a: Mí» (ADR-0134 §1)', async () => {
-    route.query = { layout: 'kanban', assignee: 'me' };
-    const wrapper = mountQueue();
-    await flushPromises();
-    const asked = calls.filter((call) => call.url.startsWith('/api/escalations'));
-    expect(asked.some((call) => call.url === '/api/escalations/state-counts')).toBe(true);
-    expect(asked.length).toBeGreaterThan(1);
-    expect(asked.every((call) => call.query?.assignee === 'me')).toBe(true);
-    wrapper.unmount();
-  });
-
-  it('fall back to the defaults for a team or a state the address names wrongly', async () => {
-    route.query = { teamId: 'nobody', state: 'closed' };
-    const wrapper = mountQueue();
-    await flushPromises();
-    expect(calls).toEqual([{ url: '/api/escalations', method: 'GET', query: { productId: 'p' } }]);
-    wrapper.unmount();
-  });
-});
-
 describe('the layout of the two escalation screens (ADR-0129 §1)', () => {
   it('is the table by default, with «Tabla» pressed', async () => {
     const wrapper = mountQueue();
@@ -230,16 +155,16 @@ describe('the layout of the two escalation screens (ADR-0129 §1)', () => {
   it('is the board when the address says so, and writes it in the address next to the filters, keeping the choice under its own key', async () => {
     const wrapper = mountQueue();
     await flushPromises();
-    await wrapper.get('#queue-state').setValue('open');
+    await wrapper.get('[data-sla="breached"]').trigger('click');
     await wrapper.get('[data-layout="kanban"]').trigger('click');
     await flushPromises();
-    expect(replace).toHaveBeenLastCalledWith({ path: '/escalations', query: { state: 'open', layout: 'kanban' } });
+    expect(replace).toHaveBeenLastCalledWith({ path: '/escalations', query: { breached: 'true', layout: 'kanban' } });
     expect(storage.get('tasuke.escalations.layout')).toBe('kanban');
     expect(storage.has('tasuke.inbox.layout')).toBe(false);
     expect(wrapper.find('.kanban').exists()).toBe(true);
     await wrapper.get('[data-layout="table"]').trigger('click');
     await flushPromises();
-    expect(replace).toHaveBeenLastCalledWith({ path: '/escalations', query: { state: 'open' } });
+    expect(replace).toHaveBeenLastCalledWith({ path: '/escalations', query: { breached: 'true' } });
     expect(storage.get('tasuke.escalations.layout')).toBe('table');
     wrapper.unmount();
   });
@@ -289,43 +214,76 @@ describe('the columns of the board (ADR-0129 §3, §4)', () => {
     wrapper.unmount();
   });
 
-  it('count each open column in one request, with the filters of the queue, and say «1000+» when the API stopped', async () => {
+  it('count each open column in one request, with the filters of the queue, and never a closed one', async () => {
+    answers['GET /api/escalations/state-counts'] = (call) => ({ counts: (call.query?.states ?? '').split(',').map((state) => ({ state, count: call.query?.breached === 'true' ? 1 : 1000, capped: call.query?.breached !== 'true' })) });
     const wrapper = mountQueue();
     await flushPromises();
-    expect(reads('/api/escalations/state-counts').map((call) => call.query)).toEqual([{ productId: 'p', states: 'PENDING,IN_PROGRESS,AWAITING_INFORMATION' }]);
-    expect(column(wrapper, 'PENDING').get('[data-part="count"]').text()).toContain('2');
+    const states = 'PENDING,IN_PROGRESS,AWAITING_INFORMATION';
+    expect(reads('/api/escalations/state-counts').map((call) => call.query)).toEqual(
+      expect.arrayContaining([{ productId: 'p', states }, { productId: 'p', breached: 'true', states }, { productId: 'p', slaAtRiskOnly: 'true', states }]),
+    );
+    expect(reads('/api/escalations/state-counts')).toHaveLength(3);
+    expect(column(wrapper, 'PENDING').get('[data-part="count"]').text()).toContain('1000+');
+    expect(column(wrapper, 'PENDING').get('[data-part="breached"]').text()).toContain('1');
     await column(wrapper, 'RESOLVED').get('[data-part="toggle"]').trigger('click');
     await flushPromises();
     expect(reads('/api/escalations').at(-1)?.query).toEqual({ productId: 'p', state: 'RESOLVED' });
-    expect(reads('/api/escalations/state-counts').at(-1)?.query?.states).toBe('PENDING,IN_PROGRESS,AWAITING_INFORMATION,RESOLVED');
-    expect(column(wrapper, 'RESOLVED').get('[data-part="count"]').text()).toContain('1000+');
+    expect(reads('/api/escalations/state-counts').every((call) => call.query?.states === states)).toBe(true);
+    expect(column(wrapper, 'RESOLVED').find('[data-part="count"]').exists()).toBe(false);
     expect(card(wrapper, 'e5').element).toBeDefined();
     wrapper.unmount();
   });
 
-  it('are limited by the state filter: «Abiertas» the three open ones, one state only its own', async () => {
-    route.query = { layout: 'kanban', state: 'open' };
-    const open = mountQueue();
-    await flushPromises();
-    expect(open.findAll('section[data-status-id]').map((found) => found.attributes('data-status-id'))).toEqual(['PENDING', 'IN_PROGRESS', 'AWAITING_INFORMATION']);
-    open.unmount();
+  it('show every state whatever tab the address keeps, which the table takes back', async () => {
     route.query = { layout: 'kanban', state: 'RETURNED' };
-    const one = mountQueue();
+    const wrapper = mountQueue();
     await flushPromises();
-    expect(one.findAll('section[data-status-id]').map((found) => found.attributes('data-status-id'))).toEqual(['RETURNED']);
-    one.unmount();
+    expect(wrapper.findAll('section[data-status-id]')).toHaveLength(5);
+    expect(wrapper.find('[data-part="status-tabs"]').exists()).toBe(false);
+    expect(wrapper.find('[data-filter="state"]').exists()).toBe(false);
+    await wrapper.get('[data-layout="table"]').trigger('click');
+    await flushPromises();
+    expect(replace).toHaveBeenLastCalledWith({ path: '/escalations', query: { state: 'RETURNED' } });
+    wrapper.unmount();
+  });
+
+  it('ask the columns and the counts only what the filters say, and the columns the order', async () => {
+    route.query = { layout: 'kanban', assignee: 'me', sort: 'priority-desc' };
+    const wrapper = mountQueue();
+    await flushPromises();
+    const asked = calls.filter((call) => call.url.startsWith('/api/escalations'));
+    expect(asked).toHaveLength(6);
+    expect(asked.every((call) => call.query?.assignee === 'me')).toBe(true);
+    expect(reads('/api/escalations').every((call) => call.query?.sort === 'priority' && call.query.direction === 'desc')).toBe(true);
+    expect(reads('/api/escalations/state-counts').every((call) => call.query?.sort === undefined)).toBe(true);
+    expect(wrapper.get('#filter-sort').findAll('option').map((option) => option.attributes('value'))).not.toContain('state');
+    expect(wrapper.find('[data-part="view-menu"]').exists()).toBe(false); // the density is the table's
+    wrapper.unmount();
+  });
+
+  it('fold while they are empty, and say why in the room they leave when every one is', async () => {
+    answers['GET /api/escalations'] = () => ({ items: [], nextCursor: null, tickets: {} });
+    answers['GET /api/escalations/state-counts'] = (call) => ({ counts: (call.query?.states ?? '').split(',').map((state) => ({ state, count: 0, capped: false })) });
+    const wrapper = mountQueue();
+    await flushPromises();
+    expect(column(wrapper, 'PENDING').get('[data-part="toggle"]').attributes('aria-expanded')).toBe('false');
+    expect(wrapper.text()).toContain(es.escalations.empty.queue.title);
+    wrapper.unmount();
+    route.query = { layout: 'kanban', breached: 'true' };
+    const filtered = mountQueue();
+    await flushPromises();
+    expect(filtered.text()).toContain(es.escalations.empty.filtered.title);
+    filtered.unmount();
   });
 
   it('in «Mis derivaciones» are the same, with the view in the filters and the product in the cards', async () => {
-    route.query = { layout: 'kanban', scope: 'assigned', state: 'closed' };
+    route.query = { layout: 'kanban', scope: 'assigned' };
     const wrapper = mountMine();
     await flushPromises();
-    expect(wrapper.findAll('section[data-status-id]').map((found) => found.attributes('data-status-id'))).toEqual(['RESOLVED', 'RETURNED']);
-    // Only closed columns: the agent asked for them, so they start open and are read and counted at once.
-    expect(reads('/api/me/escalations/state-counts')).toHaveLength(1);
-    expect(reads('/api/me/escalations').map((read) => read.query)).toContainEqual({ scope: 'assigned', state: 'RESOLVED' });
-    expect(reads('/api/me/escalations/state-counts').at(-1)?.query).toEqual({ scope: 'assigned', states: 'RESOLVED,RETURNED' });
-    expect(card(wrapper, 'e5').get('[data-part="product"]').text()).toBe('Portal de obras');
+    expect(wrapper.findAll('section[data-status-id]')).toHaveLength(5);
+    expect(reads('/api/me/escalations').map((read) => read.query)).toContainEqual({ scope: 'assigned', state: 'PENDING' });
+    expect(reads('/api/me/escalations/state-counts').map((read) => read.query)).toContainEqual({ scope: 'assigned', states: 'PENDING,IN_PROGRESS,AWAITING_INFORMATION' });
+    expect(card(wrapper, 'e1').get('[data-part="product"]').text()).toBe('Portal de obras');
     wrapper.unmount();
   });
 
@@ -338,10 +296,10 @@ describe('the columns of the board (ADR-0129 §3, §4)', () => {
     expect(pending.get('[data-part="subject"]').text()).toBe('Asunto e1');
     expect(pending.get('[data-part="team"]').text()).toBe('Tecnología');
     expect(pending.get('[data-part="level"]').text()).toBe('Nivel 2');
-    expect(pending.get('[data-part="taker"]').text()).toBe(es.escalations.card.notTaken);
+    expect(pending.find('[data-part="holder"]').exists()).toBe(false);
     expect(pending.find('[data-part="product"]').exists()).toBe(false);
-    expect(card(wrapper, 'e2').get('[data-part="taker"]').text()).toBe('Asignada a Sara Supervisora'); // ADR-0130 §6
-    expect(card(wrapper, 'e3').get('[data-part="taker"]').text()).toBe('Sara Supervisora');
+    expect(card(wrapper, 'e2').get('[data-part="holder"]').text()).toContain('Sara Supervisora');
+    expect(card(wrapper, 'e3').get('[data-part="holder"]').text()).toContain('Sara Supervisora');
     wrapper.unmount();
   });
 });

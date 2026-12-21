@@ -204,8 +204,8 @@ test.describe('the escalations', () => {
     });
   });
 
-  // ADR-0062 §5, ADR-0129 §2: «Mis derivaciones» opens on every ticket of the help desk in every state; «Derivé yo» follows what the agent escalated until it closes.
-  test('«Mis derivaciones» opens on every ticket in every state, and «Cerradas» shows the closed escalations with when they closed', async ({ page }) => {
+  // ADR-0161 §3, §4: «Mis derivaciones» opens on the open ones of every ticket of the help desk; its tabs show the closed ones, and «Derivé yo» follows what the agent escalated.
+  test('«Mis derivaciones» opens on the open ones, and its tabs show the closed escalations with when they closed', async ({ page }) => {
     const world = await seedWorkspace();
     const tomas = await specialistOf(world);
     const asTomas = await agentClient(tomas.subject, tomas.email);
@@ -222,39 +222,41 @@ test.describe('the escalations', () => {
     await asTomas.escalationsResolve(toResolve, { resolution: 'Corregido' });
     await asTomas.escalationsReturn(toReturn, { reason: 'No es de Tecnología' });
     const rows = page.locator('[data-part="my-escalations"] tbody tr');
-    // `exact`: the layout toggle is the group «Vista de las derivaciones».
-    const scope = page.getByLabel(message('escalations.mine.scope'), { exact: true });
-    const state = page.getByLabel(message('escalations.mine.state'), { exact: true });
+    const tab = (id: string) => page.locator(`[data-part="status-tabs"] [data-tab="${id}"]`);
+    const mine = page.locator('[data-mine="opened"]');
 
-    await test.step('the page opens on «Todas» and «Todos»: every escalation, the open one first', async () => {
+    await test.step('the page opens on «Abiertas», of every ticket', async () => {
       await signIn(page, world.agent);
       await page.goto('/my-escalations?scope=team'); // an old address falls back to the default
-      await expect(scope).toHaveValue('all');
-      await expect(state).toHaveValue('');
-      await expect(rows).toHaveCount(3);
+      await expect(tab('open')).toHaveAttribute('aria-pressed', 'true');
+      await expect(tab('open').locator('[data-part="tab-count"]')).toHaveText('1');
+      await expect(mine).toHaveAttribute('aria-pressed', 'false');
+      await expect(rows).toHaveCount(1);
       await expect(rows.first()).toContainText(open.number);
     });
 
-    await test.step('«Derivé yo» keeps every state, «Cerradas» only the closed ones, and the address keeps both', async () => {
-      await scope.selectOption('opened');
+    await test.step('«Derivé yo» stays on from tab to tab, and the address keeps both', async () => {
+      await mine.click();
       await expect(page).toHaveURL(/\/my-escalations\?scope=opened$/);
-      await expect(rows).toHaveCount(3);
-      await state.selectOption('closed');
-      await expect(page).toHaveURL(/\/my-escalations\?scope=opened&state=closed$/);
-      await expect(page.getByRole('columnheader', { name: message('escalations.mine.columns.closed') })).toBeVisible();
-      await expect(rows).toHaveCount(2);
-      await expect(rows.nth(0)).toContainText(returned.number); // the most recently closed first
-      await expect(rows.nth(0).locator('[data-part="escalation-state"]')).toHaveText(message('escalations.state.RETURNED'));
-      await expect(rows.nth(1).locator('[data-part="escalation-state"]')).toHaveText(message('escalations.state.RESOLVED'));
-      for (const index of [0, 1]) await expect(rows.nth(index).locator('[data-part="age"]')).toHaveText(new RegExp(`^${message('escalations.mine.closedOn', { date: '' })}\\S`));
+      await expect(rows).toHaveCount(1);
+      await tab('RESOLVED').click();
+      await expect(page).toHaveURL(/\/my-escalations\?state=RESOLVED&scope=opened$/);
+      await expect(rows).toHaveCount(1);
+      await expect(rows.first()).toContainText(resolved.number);
+      await expect(rows.first().locator('[data-part="escalation-state"]')).toHaveText(message('escalations.state.RESOLVED'));
+      await expect(rows.first().locator('[data-part="age"]')).toHaveText(new RegExp(`^${message('escalations.row.closed', { ago: '' })}\\S`));
       await expect(page.locator('[data-part="my-escalations"]')).not.toContainText('Corregido'); // the closing text stays in the escalation
     });
 
-    await test.step('the address brings the closed view back', async () => {
+    await test.step('an old address of every closed one still lists them, the most recently closed first, after a reload too', async () => {
+      await page.goto('/my-escalations?scope=opened&state=closed');
       await page.reload();
-      await expect(scope).toHaveValue('opened');
-      await expect(state).toHaveValue('closed');
+      await expect(mine).toHaveAttribute('aria-pressed', 'true');
+      await expect(page.locator('[data-part="status-tabs"] [aria-pressed="true"]')).toHaveCount(0); // no tab lists both
       await expect(rows).toHaveCount(2);
+      await expect(rows.nth(0)).toContainText(returned.number);
+      await expect(rows.nth(0).locator('[data-part="escalation-state"]')).toHaveText(message('escalations.state.RETURNED'));
+      await expect(rows.nth(1)).toContainText(resolved.number);
     });
   });
 
@@ -331,9 +333,6 @@ test.describe('the escalations', () => {
     await page.goto('/escalations');
     await expect(page.locator('[data-part="escalation-queue"] tbody tr')).toHaveCount(1);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'the queue does not scroll sideways').toBe(true);
-    const queued = page.locator('[data-part="escalation-queue"] tbody tr');
-    const [rowBox, tapeBox] = [await queued.boundingBox(), await queued.locator('.row__tape .tape').boundingBox()];
-    expect(Math.abs((tapeBox?.x ?? -9) - (rowBox?.x ?? 9)), 'the tape is flush with the edge of the list').toBeLessThanOrEqual(1);
     await page.locator('[data-part="escalation-queue"] tbody tr').getByRole('link', { name: ticket.number }).click();
     await expect(card(page, tomas.teamName)).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'the escalation does not scroll sideways').toBe(true);

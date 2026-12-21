@@ -169,14 +169,6 @@ export function isAssignedEscalation(escalation: Pick<Escalation, 'state' | 'tak
 /** Where a row or a card goes: the escalation in a team's queue (ADR-0055 §1), its (first) ticket at its escalations in «Mis derivaciones» (ADR-0056 §5). */
 export const escalationLink = (item: Pick<EscalationSummary, 'id' | 'ticketIds'>, variant: 'queue' | 'mine'): string => (variant === 'queue' ? `/escalations/${item.id}` : ticketPath(item.ticketIds[0] ?? '', { escalations: true }));
 
-/** Who holds the escalation, as a row and a card of the board say it: nobody, «Asignada a …» for a pending one with a holder (ADR-0130 §6), else who took it. */
-export function holderText(escalation: Pick<Escalation, 'state' | 'takerId'>, lookup: Lookup, t: (key: string, params?: Record<string, string>) => string): string {
-  const { takerId } = escalation;
-  if (takerId === null) return t('escalations.card.notTaken');
-  const name = cellText(takerId, lookup.agentName(takerId));
-  return isAssignedEscalation(escalation) ? t('escalations.card.assignedTo', { agent: name }) : name;
-}
-
 /** ADR-0071: whether the panel offers to choose who holds the escalation («Asignar») and to let go of who holds it («Soltar»). */
 export interface EscalationStaffing {
   readonly assign: boolean;
@@ -378,6 +370,12 @@ export interface QueueTicket {
   /** ADR-0155: its topic (`null` or absent: none) and its tags, by id, named from the product's directory. */
   readonly topicId?: string | null;
   readonly tagIds?: readonly string[];
+}
+
+/** ADR-0155: the topic of the ticket as its whole path («Facturación › Cobros»): nothing without a topic, a dash for one the directory cannot name. */
+export function topicPathText(ticket: QueueTicket | null, lookup: Lookup, separator: string): string | undefined {
+  const topicId = ticket?.topicId ?? null;
+  return topicId === null ? undefined : cellText(topicId, lookup.topicPath(topicId)?.join(separator));
 }
 
 export interface EscalationRequest {

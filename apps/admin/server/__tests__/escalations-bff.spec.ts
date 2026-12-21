@@ -144,8 +144,8 @@ describe('the queue of a team', () => {
   // ADR-0129 §6: without a team the queue is the product's, in every state unless one is asked.
   it('reads the queues of every team of a product, in every state, and names the tickets of the page', async () => {
     const titled = { id: TICKET, number: 'IBU-7', subject: 'Exportar obras', excerpt: 'No puedo exportar', priority: 'HIGH' };
-    api.stub('GET', `/v1/escalations?productId=${PRODUCT}&state=closed`, { status: 200, body: { items: [queued(ESCALATION, titled)], nextCursor: null } });
-    const response = await send(jar, `/api/escalations?productId=${PRODUCT}&state=closed`);
+    api.stub('GET', `/v1/escalations?productId=${PRODUCT}&state=closed&sort=subject&direction=desc`, { status: 200, body: { items: [queued(ESCALATION, titled)], nextCursor: null } });
+    const response = await send(jar, `/api/escalations?productId=${PRODUCT}&state=closed&sort=subject&direction=desc`);
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ items: [queued(ESCALATION, titled)], nextCursor: null, tickets: { [TICKET]: { number: 'IBU-7', subject: 'Exportar obras', excerpt: 'No puedo exportar', priority: 'HIGH', topicId: null, tagIds: [] } } });
   });

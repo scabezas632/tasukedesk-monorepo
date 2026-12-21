@@ -10,8 +10,8 @@ import { helpDesk, specialist } from '../../components/escalations/__tests__/fix
 import MyEscalationsPage from '../my-escalations.vue';
 
 /**
- * «Mis derivaciones» (ADR-0056 §5, ADR-0062 §5), mounted outside Nuxt: the escalations of the help desk's tickets in three views, every ticket by default, the assigned ones, or those
- * the agent opened (open or closed), as the API orders them (waiting for information first). Each row opens its ticket with the escalations in view.
+ * «Mis derivaciones» (ADR-0056 §5, ADR-0062 §5, ADR-0161), mounted outside Nuxt: the escalations of the help desk's tickets, every one by default, those of the tickets assigned to the agent or those the agent
+ * opened, by state, as the API orders them (waiting for information first). Each row opens its ticket with the escalations in view.
  */
 const directory: Directory = {
   defaultNewStatusId: '',
@@ -39,6 +39,7 @@ const row = (id: string, state: string, openedAt: string) => ({ id, ticketIds: [
 let route: { query: Record<string, string>; path: string };
 let me: ReturnType<typeof ref<AgentMe | undefined>>;
 let calls: Array<{ url: string; query?: unknown }>;
+let counted: unknown[];
 let directoryReads: string[];
 let answer: () => unknown;
 let replace: ReturnType<typeof vi.fn>;
@@ -47,6 +48,7 @@ beforeEach(() => {
   route = reactive({ query: {}, path: '/my-escalations' });
   me = ref<AgentMe | undefined>(helpDesk);
   calls = [];
+  counted = [];
   directoryReads = [];
   answer = () => ({
     items: [row('e1', 'AWAITING_INFORMATION', '2026-10-14T09:00:00.000Z'), row('e2', 'PENDING', '2026-10-12T12:00:00.000Z')],
@@ -62,6 +64,10 @@ beforeEach(() => {
       directoryReads.push(url);
       return Promise.resolve(url === '/api/products/q/directory' ? otherDirectory : url === '/api/products/p/directory' ? directory : Promise.reject(new Error('forbidden')));
     }
+    if (url === '/api/me/escalations/state-counts') {
+      counted.push(options?.query);
+      return Promise.resolve({ counts: [] });
+    }
     calls.push({ url, ...(options?.query === undefined ? {} : { query: options.query }) });
     return Promise.resolve().then(answer);
   });
@@ -72,7 +78,7 @@ beforeEach(() => {
     useHead: () => undefined,
     usePolling: () => undefined,
     useNow: () => ref(NOW),
-    useWorkspace: () => ({ agent: me, productId: ref('p') }),
+    useWorkspace: () => ({ agent: me, productId: ref('p'), productList: ref([{ id: 'p', name: 'Portal de obras' }]) }),
     useDirectory: () => ({ directory: ref(directory), lookup: ref(createLookup(directory)), ready: ref(true) }),
   });
 });
@@ -84,43 +90,35 @@ const stubs = { NuxtLink: { props: ['to'], template: '<a :href="String(to)"><slo
 const mountPage = () => mount(MyEscalationsPage, { attachTo: document.body, global: { stubs } });
 
 describe('«Mis derivaciones»', () => {
-  it('is a work view: the title, the sentence on the order and the filters in the head of the queue, with no configuration frame', async () => {
+  it('is a work view: the title, the sentence that says it spans every product and the head of the inbox', async () => {
     const wrapper = mountPage();
     await flushPromises();
     expect(wrapper.get('[data-part="queue-head"] h1').text()).toBe(es.escalations.mine.title);
-    expect(wrapper.get('[data-part="queue-head"] [data-part="queue-note"]').text()).toBe(`${es.escalations.mine.context} · ${es.escalations.mine.order}`);
-    expect(wrapper.find('[data-part="queue-head"] #my-escalations-scope').exists()).toBe(true);
+    expect(wrapper.get('[data-part="queue-head"] [data-part="queue-note"]').text()).toBe(es.escalations.mine.context);
+    expect(wrapper.find('[data-part="queue-head"] #filter-sort').exists()).toBe(true);
     expect(wrapper.find('section.cfg').exists()).toBe(false);
     wrapper.unmount();
   });
 
-  it('opens on every ticket of the help desk, as the API orders them, each opening its ticket at its escalations', async () => {
+  it('opens on the open ones of every ticket of the help desk, as the API orders them, each opening its ticket at its escalations', async () => {
     const wrapper = mountPage();
     await flushPromises();
-    expect(calls).toEqual([{ url: '/api/me/escalations', query: {} }]);
-    expect((wrapper.get('#my-escalations-scope').element as HTMLSelectElement).value).toBe('all');
-    expect((wrapper.get('#my-escalations-state').element as HTMLSelectElement).value).toBe(''); // «Todos»: ADR-0129 §2, the state filter is for the three views and does not filter by default
+    expect(calls).toEqual([{ url: '/api/me/escalations', query: { state: 'open' } }]);
+    expect(wrapper.findAll('[data-mine]').map((button) => button.attributes('aria-pressed'))).toEqual(['false', 'false']);
     const rows = wrapper.findAll('[data-escalation-id]');
     expect(rows.map((found) => found.attributes('data-escalation-id'))).toEqual(['e1', 'e2']);
     const first = rows[0];
     expect(first?.get('[data-part="number"]').text()).toBe('IBU-7');
     expect(first?.get('[data-part="number"]').attributes('href')).toBe('/inbox/tk-e1#escalations');
     expect(first?.get('[data-part="subject"]').text()).toBe('Exportar obras');
-    expect(first?.get('[data-part="excerpt"]').text()).toBe('No puedo exportar');
-    expect(first?.get('[data-part="code"]').text()).toBe(es.tickets.tape.code.HIGH);
-    expect(first?.get('[data-part="team"]').text()).toBe('Tecnología');
+    expect(first?.find('[data-part="excerpt"]').exists()).toBe(false); // only a ticket with no subject says how its message starts
     expect(rows[1]?.find('[data-part="subject"]').exists()).toBe(false);
     expect(rows[1]?.get('[data-part="excerpt"]').text()).toBe('Hola');
-    expect(wrapper.findAll('thead th').map((th) => th.text())).toEqual([
-      es.escalations.queue.table.priority,
-      es.escalations.queue.table.summary,
-      es.escalations.mine.columns.team,
-      es.escalations.mine.columns.state,
-      es.escalations.mine.columns.age,
-    ]);
+    expect(first?.get('[data-part="team"]').text()).toBe('Tecnología');
+    expect(first?.get('[data-part="product"]').text()).toBe('Portal de obras');
     expect(first?.get('[data-part="escalation-state"]').text()).toBe(es.escalations.state.AWAITING_INFORMATION);
-    expect(first?.get('[data-part="age"]').text()).toBe('3 h');
-    expect(rows[1]?.get('[data-part="age"]').text()).toBe('2 d');
+    expect(first?.find('[data-part="take"]').exists()).toBe(false); // the help desk waits for the team: it takes nothing
+    expect(wrapper.get('table').attributes('aria-label')).toBe(es.escalations.mine.title);
     wrapper.unmount();
   });
 
@@ -149,78 +147,61 @@ describe('«Mis derivaciones»', () => {
     });
     const wrapper = mountPage();
     await flushPromises();
-    const badge = wrapper.get('[data-escalation-id="e1"] .row__state [data-part="sla-badge"]'); // next to the state, not in the summary
-    expect(badge.get('[data-part="sla-text"]').text()).toBe('En riesgo · vence en 40 min');
-    expect(badge.get('.sr-only').text()).toBe(`${es.tickets.sla.clock.take}:`);
+    const badge = wrapper.get('[data-escalation-id="e1"] .row__clock [data-part="sla-badge"]');
+    expect(badge.get('[data-part="sla-text"]').text()).toBe('Vence en 40 min');
+    expect(badge.attributes('data-tone')).toBe('atRisk');
+    expect(badge.get('.sr-only').text()).toBe(`${es.tickets.sla.clock.take}, en riesgo:`);
     expect(wrapper.find('[data-escalation-id="e2"] [data-part="sla-badge"]').exists()).toBe(false);
     wrapper.unmount();
   });
 
-  it.each([
-    ['assigned', { scope: 'assigned' }],
-    ['opened', { scope: 'opened' }],
-    ['all', {}],
-  ])('lists the view %s, which the address keeps without its default', async (view, query) => {
-    route.query = { scope: 'assigned' };
+  // ADR-0161 §4: the views of ADR-0062 as two filters that exclude each other; without either, every ticket.
+  it('lists those of the tickets assigned to the agent or those the agent opened, which the address keeps with the tab', async () => {
+    route.query = { state: 'PENDING' };
     const wrapper = mountPage();
     await flushPromises();
-    await wrapper.get('#my-escalations-scope').setValue(view);
+    await wrapper.get('[data-mine="assigned"]').trigger('click');
     await flushPromises();
-    expect(replace).toHaveBeenLastCalledWith({ path: '/my-escalations', query });
-    expect(calls.at(-1)).toEqual({ url: '/api/me/escalations', query });
-    wrapper.unmount();
-  });
-
-  // ADR-0129 §2: «Todos» is the default and is not written in the address; «Abiertas» and «Cerradas» are for the three views.
-  it('chooses all, open or closed escalations in every view, and the address keeps the state without its default', async () => {
-    const wrapper = mountPage();
+    expect(replace).toHaveBeenLastCalledWith({ path: '/my-escalations', query: { state: 'PENDING', scope: 'assigned' } });
+    expect(calls.at(-1)).toEqual({ url: '/api/me/escalations', query: { state: 'PENDING', scope: 'assigned' } });
+    expect(counted.at(-1)).toMatchObject({ scope: 'assigned' });
+    await wrapper.get('[data-mine="opened"]').trigger('click');
     await flushPromises();
-    expect(wrapper.get('#my-escalations-state').findAll('option').map((option) => option.text())).toEqual([es.escalations.mine.states.all, es.escalations.mine.states.open, es.escalations.mine.states.closed]);
-    await wrapper.get('#my-escalations-state').setValue('closed');
+    expect(calls.at(-1)).toEqual({ url: '/api/me/escalations', query: { state: 'PENDING', scope: 'opened' } });
+    await wrapper.get('[data-mine="opened"]').trigger('click');
     await flushPromises();
-    expect(replace).toHaveBeenLastCalledWith({ path: '/my-escalations', query: { state: 'closed' } });
-    expect(calls.at(-1)).toEqual({ url: '/api/me/escalations', query: { state: 'closed' } });
-    await wrapper.get('#my-escalations-state').setValue('open');
-    await flushPromises();
-    expect(calls.at(-1)).toEqual({ url: '/api/me/escalations', query: { state: 'open' } });
-    await wrapper.get('#my-escalations-state').setValue('');
-    await flushPromises();
-    expect(replace).toHaveBeenLastCalledWith({ path: '/my-escalations', query: {} });
-    expect(calls.at(-1)).toEqual({ url: '/api/me/escalations', query: {} });
-    // The state stays when the view changes.
-    await wrapper.get('#my-escalations-state').setValue('closed');
-    await wrapper.get('#my-escalations-scope').setValue('assigned');
-    await flushPromises();
-    expect(replace).toHaveBeenLastCalledWith({ path: '/my-escalations', query: { scope: 'assigned', state: 'closed' } });
-    expect(calls.at(-1)).toEqual({ url: '/api/me/escalations', query: { scope: 'assigned', state: 'closed' } });
+    expect(replace).toHaveBeenLastCalledWith({ path: '/my-escalations', query: { state: 'PENDING' } });
     wrapper.unmount();
   });
 
   it.each([
-    ['an old address of every ticket of the team', { scope: 'team' }, {}, 'all'],
-    ['a view that is not one', { scope: 'everyone' }, {}, 'all'],
-    ['a state in any view', { scope: 'assigned', state: 'closed' }, { scope: 'assigned', state: 'closed' }, 'assigned'],
-    ['the default state spelled out', { state: 'all' }, {}, 'all'],
-    ['a state that is not one', { scope: 'opened', state: 'solved' }, { scope: 'opened' }, 'opened'],
-  ])('reads %s as the default it falls back to', async (_, query, asked, view) => {
+    ['an old address of every ticket of the team', { scope: 'team' }, { state: 'open' }],
+    ['a view that is not one', { scope: 'everyone' }, { state: 'open' }],
+    ['the closed ones of a view', { scope: 'assigned', state: 'closed' }, { scope: 'assigned', state: 'closed' }],
+    ['every state, which no tab says', { state: 'all' }, { state: 'open' }],
+    ['a state that is not one', { scope: 'opened', state: 'solved' }, { scope: 'opened', state: 'open' }],
+    ['the filters of the queue of a team', { teamId: 'tech', assignee: 'me' }, { state: 'open' }],
+  ])('reads %s, or the default it falls back to', async (_, query, asked) => {
     route.query = query;
     const wrapper = mountPage();
     await flushPromises();
     expect(calls).toEqual([{ url: '/api/me/escalations', query: asked }]);
-    expect((wrapper.get('#my-escalations-scope').element as HTMLSelectElement).value).toBe(view);
     wrapper.unmount();
   });
 
-  // ADR-0062 §5: in the closed ones, the age gives way to when each one closed.
-  it('does not state the order of the open ones over the closed ones, which go most recent first (ADR-0062 §2), and still says they span every product', async () => {
-    route.query = { scope: 'opened', state: 'closed' };
+  it('says why the open ones are in that order, and offers the others from there', async () => {
     const wrapper = mountPage();
     await flushPromises();
-    expect(wrapper.get('[data-part="queue-note"]').text()).toBe(es.escalations.mine.context);
+    const select = wrapper.get('#filter-sort');
+    expect((select.element as HTMLSelectElement).selectedOptions[0]?.textContent).toBe(es.escalations.sort.awaiting);
+    expect(wrapper.findAll('th[aria-sort]').map((th) => th.attributes('aria-sort')).filter((sort) => sort !== 'none')).toEqual([]); // no column has that order
+    await wrapper.get('th.col-team button').trigger('click');
+    await flushPromises();
+    expect(calls.at(-1)?.query).toEqual({ state: 'open', sort: 'team', direction: 'asc' });
     wrapper.unmount();
   });
 
-  it('shows the sentence under the condition of the filters: not while the directory loads', async () => {
+  it('shows no head and no sentence while the directory loads', async () => {
     Object.assign(globalThis, { useDirectory: () => ({ directory: ref(directory), lookup: ref(createLookup(directory)), ready: ref(false) }) });
     const wrapper = mountPage();
     await flushPromises();
@@ -229,43 +210,25 @@ describe('«Mis derivaciones»', () => {
     wrapper.unmount();
   });
 
-  it('shows when each closed escalation closed instead of its age', async () => {
-    route.query = { scope: 'opened', state: 'closed' };
-    answer = () => ({
-      items: [{ ...row('e1', 'RESOLVED', '2026-10-01T12:00:00.000Z'), closedAt: '2026-10-13T12:00:00.000Z' }, { ...row('e2', 'RETURNED', '2026-09-20T12:00:00.000Z'), closedAt: '2026-10-02T12:00:00.000Z' }],
-      nextCursor: null,
-      tickets: { 'tk-e1': { number: 'IBU-7', subject: 'Exportar obras', excerpt: 'No puedo exportar', priority: 'HIGH' }, 'tk-e2': { number: 'IBU-9', subject: null, excerpt: 'Hola', priority: 'NORMAL' } },
-    });
+  it('says how long ago a closed one closed, and orders them by it', async () => {
+    route.query = { state: 'RESOLVED' };
+    answer = () => ({ items: [{ ...row('e1', 'RESOLVED', '2026-10-01T12:00:00.000Z'), closedAt: '2026-10-12T12:00:00.000Z' }], nextCursor: null, tickets: {} });
     const wrapper = mountPage();
     await flushPromises();
-    expect(wrapper.findAll('th').map((th) => th.text())).toContain(es.escalations.mine.columns.closed);
-    expect(wrapper.findAll('th').map((th) => th.text())).not.toContain(es.escalations.mine.columns.age);
-    expect(wrapper.get('[data-escalation-id="e1"] [data-part="age"]').text()).toBe(es.escalations.mine.closedOn.replace('{date}', '13 oct 2026'));
-    expect(wrapper.get('[data-escalation-id="e2"] [data-part="escalation-state"]').text()).toBe(es.escalations.state.RETURNED);
+    expect(wrapper.get('[data-escalation-id="e1"] .row__state').text()).toContain(es.escalations.row.closed.replace('{ago}', 'hace 2 d'));
+    expect((wrapper.get('#filter-sort').element as HTMLSelectElement).selectedOptions[0]?.textContent).toBe(es.escalations.sort.closed);
     wrapper.unmount();
   });
 
-  it('says when none of the escalations the agent opened is closed', async () => {
+  it('says when nothing is open, and when the view has none of a state', async () => {
+    answer = () => ({ items: [], nextCursor: null, tickets: {} });
+    const wrapper = mountPage();
+    await flushPromises();
+    expect(wrapper.text()).toContain(es.escalations.empty.mine.title);
     route.query = { scope: 'opened', state: 'closed' };
-    answer = () => ({ items: [], nextCursor: null, tickets: {} });
-    const wrapper = mountPage();
     await flushPromises();
-    expect(wrapper.text()).toContain(es.escalations.mine.emptyClosed.title);
+    expect(wrapper.text()).toContain(es.escalations.empty.filtered.title);
     wrapper.unmount();
-  });
-
-  it('says when nothing is open, and when there is nothing at all', async () => {
-    answer = () => ({ items: [], nextCursor: null, tickets: {} });
-    route.query = { state: 'open' };
-    const wrapper = mountPage();
-    await flushPromises();
-    expect(wrapper.text()).toContain(es.escalations.mine.empty.title);
-    wrapper.unmount();
-    route.query = {};
-    const all = mountPage();
-    await flushPromises();
-    expect(all.text()).toContain(es.escalations.mine.emptyAll.title);
-    all.unmount();
   });
 
   it('asks for nothing and says why when the agent is in no help desk team', async () => {

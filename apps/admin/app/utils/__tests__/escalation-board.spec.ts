@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { columnStates, createEscalationBoard, queueStateOf } from '../escalation-board';
+import { createEscalationBoard } from '../escalation-board';
 
 interface Card {
   readonly id: string;
@@ -7,50 +7,28 @@ interface Card {
 const page = (ids: string[], nextCursor: string | null = null) => ({ items: ids.map((id) => ({ id })), nextCursor });
 const count = (state: string, value: number, capped = false) => ({ state, count: value, capped });
 
-function setup(options: { states?: Parameters<typeof columnStates>[0]; pages?: Record<string, ReturnType<typeof page>>; counts?: Array<ReturnType<typeof count>> } = {}) {
+function setup(options: { pages?: Record<string, ReturnType<typeof page>>; counts?: Array<ReturnType<typeof count>> } = {}) {
   const fetchPage = vi.fn((state: string, cursor?: string) => Promise.resolve(options.pages?.[`${state}${cursor === undefined ? '' : `@${cursor}`}`] ?? page([])));
   const fetchCounts = vi.fn((states: readonly string[]) => Promise.resolve((options.counts ?? []).filter((entry) => states.includes(entry.state))));
-  const board = createEscalationBoard<Card>({ filter: () => options.states ?? '', fetchPage, fetchCounts });
+  const board = createEscalationBoard<Card>({ fetchPage, fetchCounts });
   return { board, fetchPage, fetchCounts };
 }
-const shown = (board: ReturnType<typeof setup>['board']) => board.columns.value.map((column) => column.status.id);
 
-// ADR-0129 §3: one fixed column per state, in the order of the lifecycle; the state filter limits them.
+// ADR-0129 §3, ADR-0161 §6: one fixed column per state, in the order of the lifecycle: each is a possible destination.
 describe('the columns of the escalations board', () => {
-  it('are the five states in the order of the lifecycle, the closed ones collapsed', () => {
+  it('are the five states in the order of the lifecycle, the closed ones folded', () => {
     const { board } = setup();
-    expect(shown(board)).toEqual(['PENDING', 'IN_PROGRESS', 'AWAITING_INFORMATION', 'RESOLVED', 'RETURNED']);
+    expect(board.columns.value.map((column) => column.status.id)).toEqual(['PENDING', 'IN_PROGRESS', 'AWAITING_INFORMATION', 'RESOLVED', 'RETURNED']);
     expect(board.columns.value.map((column) => column.collapsed)).toEqual([false, false, false, true, true]);
   });
 
-  it('are limited by the state filter: the open ones, the closed ones or one state', () => {
-    expect(columnStates('open')).toEqual(['PENDING', 'IN_PROGRESS', 'AWAITING_INFORMATION']);
-    expect(columnStates('closed')).toEqual(['RESOLVED', 'RETURNED']);
-    expect(columnStates('IN_PROGRESS')).toEqual(['IN_PROGRESS']);
-    expect(columnStates('')).toHaveLength(5);
-    expect(columnStates('nonsense')).toHaveLength(5);
-  });
-
-  it('are the ones of the filter on the board', () => {
-    expect(shown(setup({ states: 'closed' }).board)).toEqual(['RESOLVED', 'RETURNED']);
-  });
-
-  it('start open when the filter leaves only closed columns, and can still be collapsed', async () => {
-    for (const filter of ['closed', 'RESOLVED', 'RETURNED']) expect(setup({ states: filter }).board.columns.value.every((column) => !column.collapsed)).toBe(true);
-    const { board, fetchPage } = setup({ states: 'closed' });
+  it('fold when they are known to be empty, with their count, unless the agent opened them', async () => {
+    const { board } = setup({ counts: [count('PENDING', 2), count('IN_PROGRESS', 0), count('AWAITING_INFORMATION', 0)] });
     await board.start();
-    expect(fetchPage.mock.calls.map(([state]) => state).sort()).toEqual(['RESOLVED', 'RETURNED']);
-    await board.toggle('RESOLVED');
-    expect(board.columns.value.map((column) => column.collapsed)).toEqual([true, false]);
-  });
-
-  it('keep a state of the queue filter only when its select offers it', () => {
-    expect(queueStateOf('open')).toBe('open');
-    expect(queueStateOf('RESOLVED')).toBe('RESOLVED');
-    expect(queueStateOf('closed')).toBe('');
-    expect(queueStateOf('')).toBe('');
-    expect(queueStateOf('nonsense')).toBe('');
-    expect(queueStateOf(undefined)).toBe('');
+    expect(board.columns.value.map((column) => column.collapsed)).toEqual([false, true, true, true, true]);
+    expect(board.columns.value[1]?.count).toEqual({ count: 0, capped: false });
+    await board.toggle('IN_PROGRESS');
+    expect(board.columns.value[1]?.collapsed).toBe(false);
   });
 });
 
@@ -77,13 +55,14 @@ describe('the loading of the escalations board', () => {
     expect(board.list('IN_PROGRESS')?.state.items).toEqual([]);
   });
 
-  it('reads the page and the count of a collapsed column when it is opened, «1000+» when the API stopped counting', async () => {
+  // The closed ones grow without a bound: their number is never asked, folded or open.
+  it('reads the page of a closed column when it is opened, and never its count', async () => {
     const { board, fetchPage, fetchCounts } = setup({ pages: { RESOLVED: page(['e5']) }, counts: [count('RESOLVED', 1000, true)] });
     await board.start();
     await board.toggle('RESOLVED');
     expect(fetchPage).toHaveBeenCalledWith('RESOLVED', undefined);
-    expect(fetchCounts).toHaveBeenLastCalledWith(['PENDING', 'IN_PROGRESS', 'AWAITING_INFORMATION', 'RESOLVED']);
-    expect(board.columns.value.find((column) => column.status.id === 'RESOLVED')).toMatchObject({ collapsed: false, count: { count: 1000, capped: true } });
+    expect(fetchCounts.mock.calls.every(([states]) => !states.includes('RESOLVED'))).toBe(true);
+    expect(board.columns.value.find((column) => column.status.id === 'RESOLVED')).toMatchObject({ collapsed: false, count: undefined });
   });
 
   it('reads again the two columns of a move, and the counts', async () => {

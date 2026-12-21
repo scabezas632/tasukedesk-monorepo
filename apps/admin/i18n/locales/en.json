@@ -6598,32 +6598,10 @@
     },
     "queue": {
       "title": "Escalations",
-      "team": "Team",
-      "state": "State",
-      "open": "Open",
-      "allTeams": "All teams",
-      "assignee": "Assigned to",
-      "anyAssignee": "Anyone",
-      "assigneeMe": "Me",
-      "all": "All",
       "loading": "Loading the escalations…",
       "loadMore": "Load more",
       "unknownTicket": "Ticket not available",
       "topic": "Topic",
-      "table": {
-        "label": "Escalations",
-        "priority": "Priority",
-        "summary": "Ticket",
-        "state": "State",
-        "level": "Level",
-        "taker": "Taken by",
-        "opened": "Opened",
-        "more": "and {n} more ticket | and {n} more tickets"
-      },
-      "empty": {
-        "title": "Nothing escalated",
-        "text": "There are no escalations with this filter."
-      },
       "noTeams": {
         "title": "You receive no escalations",
         "text": "Only the teams of level 2 or higher of this product have an escalation queue."
@@ -6675,44 +6653,7 @@
     "mine": {
       "title": "My escalations",
       "context": "All your products",
-      "order": "Those waiting for the help desk first; then by due time.",
-      "scope": "View",
-      "scopes": {
-        "all": "All",
-        "assigned": "Assigned to me",
-        "opened": "Escalated by me"
-      },
-      "state": "State",
-      "states": {
-        "all": "All",
-        "open": "Open",
-        "closed": "Closed"
-      },
-      "columns": {
-        "team": "Target team",
-        "state": "State",
-        "age": "Age",
-        "closed": "Closed"
-      },
       "loading": "Loading your escalations…",
-      "age": {
-        "minute": "{n} min",
-        "hour": "{n} h",
-        "day": "{n} d"
-      },
-      "closedOn": "Closed on {date}",
-      "empty": {
-        "title": "No open escalations",
-        "text": "None of these tickets has an open escalation."
-      },
-      "emptyAll": {
-        "title": "No escalations",
-        "text": "None of these tickets has an escalation."
-      },
-      "emptyClosed": {
-        "title": "No closed escalations",
-        "text": "None of the escalations you opened has been closed yet."
-      },
       "noHelpDesk": {
         "title": "You are not in the help desk",
         "text": "This view lists the escalations of the tickets of the product's help desk."
@@ -6744,7 +6685,10 @@
       "move": {
         "moved": "{number} moved to {state}.",
         "refused": "{number} was not moved to {state}: {reason}"
-      }
+      },
+      "tickets": "{count} escalation | {count} escalations",
+      "breached": "{count} breached | {count} breached",
+      "drop": "Drop here"
     },
     "relatedSkips": {
       "title": "{count} related ticket was not linked | {count} related tickets were not linked",
@@ -6761,6 +6705,66 @@
         "NOT_FOUND": "the ticket no longer exists or cannot be read",
         "ESCALATION_CLOSED": "the escalation was already closed",
         "unknown": "it could not be linked"
+      }
+    },
+    "table": {
+      "label": "Escalations",
+      "priority": "Priority",
+      "ticket": "Ticket",
+      "sla": "SLA",
+      "state": "State",
+      "team": "Team",
+      "targetTeam": "Target team",
+      "holder": "Assignee",
+      "actions": "Actions",
+      "more": "and {n} more ticket | and {n} more tickets"
+    },
+    "sort": {
+      "awaiting": "Awaiting information first",
+      "closed": "Closed: newest first",
+      "newest": "Opened: newest first",
+      "oldest": "Opened: oldest first"
+    },
+    "tabs": {
+      "label": "State",
+      "open": "Open",
+      "closed": "Closed"
+    },
+    "filters": {
+      "label": "Escalation filters",
+      "breached": "Breached",
+      "atRisk": "At risk",
+      "assignedToMe": "Assigned to me",
+      "openedByMe": "Escalated by me",
+      "team": "Team",
+      "state": "State",
+      "show": "Show escalations",
+      "view": "View"
+    },
+    "row": {
+      "opened": "Opened {ago}",
+      "closed": "Closed {ago}",
+      "level": "Level {level}",
+      "notTaken": "Not taken",
+      "take": "Take",
+      "takeOf": "Take {number}"
+    },
+    "empty": {
+      "filtered": {
+        "title": "No escalation matches",
+        "text": "Try other filters."
+      },
+      "state": {
+        "title": "No escalations in «{state}»",
+        "text": "Choose another state to see the others."
+      },
+      "queue": {
+        "title": "Nothing escalated",
+        "text": "Your teams have no open escalations."
+      },
+      "mine": {
+        "title": "No open escalations",
+        "text": "No ticket of your help desk has an open escalation."
       }
     }
   },

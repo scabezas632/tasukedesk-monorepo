@@ -1,25 +1,27 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue';
-import type { EscalationSummary } from '@tasuke/sdk';
+import type { AgentMe, EscalationSummary } from '@tasuke/sdk';
 import { useKanbanDrag } from '../../composables/useKanbanDrag';
 import type { Lookup } from '../../utils/directory';
 import type { EscalationBoard } from '../../utils/escalation-board';
 import { escalationAnnouncementText, escalationRefusalText } from '../../utils/escalation-moves';
 import type { EscalationMoves } from '../../utils/escalation-moves';
 import { escalationLink } from '../../utils/escalations';
-import type { AskedActionKind, QueueTicket } from '../../utils/escalations';
+import type { QueueTicket } from '../../utils/escalations';
+import type { ColumnCount } from '../../utils/kanban';
 import { kanbanNeighbour, navigableColumns } from '../../utils/kanban-navigation';
 import { queueKey } from '../../utils/queue';
 import KanbanColumn from '../inbox/KanbanColumn.vue';
 import UiNotice from '../ui/UiNotice.vue';
-import EscalationActionDialog from './EscalationActionDialog.vue';
 import EscalationKanbanCard from './EscalationKanbanCard.vue';
+import EscalationMoveDialog from './EscalationMoveDialog.vue';
 
 /**
  * The escalations as a kanban board (ADR-0129): a named group of columns, one per state, that scrolls sideways on a narrow screen. It is the board of the inbox (`KanbanColumn`, the drag of `useKanbanDrag`,
  * the lists and counts of `createColumnBoard`) with the cards of an escalation. A card moves by dragging it to a column or with «Cambiar estado» in its menu (§5): while a card is dragged, only the columns its
  * state reaches are highlighted and take the drop; a step that asks for words (the question, the answer, the resolution, the reason) opens the dialog of the detail and, cancelled, puts the card back
  * without calling the API. The move waits for the API (the card is busy, nothing is optimistic), a refusal stays on the card in words, and the result is announced in a polite live region.
+ * A state with nothing is a strip, still a destination (ADR-0161 §6); while every counted one is, the `empty` slot says why in the room they leave.
  * j/k and h/l (and the arrows, while the focus is on the board) go through the cards, as on the inbox board (ADR-0064 §7).
  */
 const props = withDefaults(
@@ -31,11 +33,16 @@ const props = withDefaults(
     lookups?: ReadonlyMap<string, Lookup>;
     now: number;
     variant: 'queue' | 'mine';
+    /** The viewer, who takes an escalation of a team's queue from its card. */
+    me?: AgentMe | undefined;
     /** In «Mis derivaciones» a card names its product: the name of a product by its id. */
     productName?: (productId: string) => string | undefined;
+    /** How many of a state are breached, for the head of its column. */
+    breachedOf?: ((state: string) => ColumnCount | undefined) | undefined;
   }>(),
-  { lookups: undefined, productName: undefined },
+  { lookups: undefined, me: undefined, productName: undefined, breachedOf: undefined },
 );
+defineSlots<{ empty?: () => unknown }>();
 const { t, te } = useI18n();
 const has = (key: string): boolean => te(key);
 
@@ -43,13 +50,26 @@ const cards = computed(() => props.board.columns.value.flatMap((column) => props
 const columnsElement = useTemplateRef<HTMLElement>('columns');
 const busy = (item: EscalationSummary): boolean => props.moves.state.moving[item.id] !== undefined;
 const draggable = (item: EscalationSummary): boolean => props.moves.movable(item) && !busy(item);
-const { dragging, dropTargets, accepts, onDragStart, onDragOver, onDrop, endDrag, onColumnsDragOver, onColumnsDragLeave, columnsTop } = useKanbanDrag<EscalationSummary>({
+const { dragging, dropTargets, accepts, over, onDragStart, onDragOver, onDrop, endDrag, onColumnsDragOver, onColumnsDragLeave, columnsTop } = useKanbanDrag<EscalationSummary>({
   cards,
   columnsElement,
   targetsOf: (item) => new Set(props.moves.targets(item).map((move) => move.to)),
   draggable,
   label: (item) => props.tickets[item.ticketIds[0] ?? '']?.number ?? item.id,
   drop: (item, state) => void props.moves.move(item, state),
+});
+
+/** While a card is dragged: the columns that take it are outlined (the one under it filled too) and the others step back, but the one it is in. */
+const dropClasses = (state: string): Record<string, boolean> => ({
+  'column--target': accepts(state),
+  'column--hot': over.value === state,
+  'column--refused': dropTargets.value !== undefined && !accepts(state) && dragging.value?.state !== state,
+});
+/** Every column the board counts is empty, and the agent neither opened nor folded any: there is nothing to look at but why. */
+const nothing = computed(() => {
+  const columns = props.board.columns.value;
+  const counted = columns.filter((column) => column.count !== undefined);
+  return counted.length > 0 && counted.every((column) => column.count?.count === 0) && columns.every((column) => column.collapsed && props.board.state.open[column.state] === undefined);
 });
 
 const numberOf = (item: EscalationSummary): string => props.tickets[item.ticketIds[0] ?? '']?.number ?? t('escalations.queue.unknownTicket');
@@ -91,12 +111,6 @@ function onKey(event: KeyboardEvent): void {
 }
 onMounted(() => window.addEventListener('keydown', onKey));
 onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
-
-/** The dialog of the detail asks the words of the step the card waits for. */
-const askedKind = computed<AskedActionKind | undefined>(() => {
-  const kind = props.moves.state.asking?.move.kind;
-  return kind === undefined || kind === 'take' || kind === 'release' ? undefined : kind;
-});
 </script>
 
 <template>
@@ -136,7 +150,9 @@ const askedKind = computed<AskedActionKind | undefined>(() => {
         :column="column"
         :name="t(`escalations.state.${column.state}`)"
         :list="board.list(column.status.id)?.state"
-        :class="{ 'column--target': accepts(column.status.id), 'column--refused': dropTargets !== undefined && !accepts(column.status.id) }"
+        :breached="breachedOf?.(column.state)"
+        :hot="over === column.status.id"
+        :class="dropClasses(column.status.id)"
         :data-drop-target="dropTargets === undefined ? undefined : String(accepts(column.status.id))"
         @toggle="board.toggle(column.status.id)"
         @load-more="board.loadMore(column.status.id)"
@@ -153,8 +169,10 @@ const askedKind = computed<AskedActionKind | undefined>(() => {
             :now="now"
             :to="escalationLink(item, variant)"
             :product="variant === 'mine' ? productName?.(item.productId) : undefined"
+            :me="variant === 'queue' ? me : undefined"
             :moving="busy(item)"
             :moves="moves"
+            :class="{ 'card--dragging': dragging?.id === item.id }"
             :draggable="draggable(item) ? 'true' : 'false'"
             @dragstart="onDragStart(item, $event)"
             @dragend="endDrag"
@@ -172,12 +190,14 @@ const askedKind = computed<AskedActionKind | undefined>(() => {
           </UiNotice>
         </template>
       </KanbanColumn>
+      <div
+        v-if="nothing"
+        class="kanban__empty"
+      >
+        <slot name="empty" />
+      </div>
     </div>
-    <EscalationActionDialog
-      :kind="askedKind"
-      @submit="(action) => void moves.submit('text' in action ? action.text : '')"
-      @close="moves.cancel()"
-    />
+    <EscalationMoveDialog :moves="moves" />
   </div>
 </template>
 
@@ -194,7 +214,7 @@ const askedKind = computed<AskedActionKind | undefined>(() => {
   position: relative;
   display: flex;
   align-items: stretch;
-  gap: var(--space-3);
+  gap: var(--space-2);
   /* From where the columns start to the bottom of the screen, less the padding under the board; never so short that a column shows no card (a very short window scrolls the page). */
   max-height: max(16rem, calc(100dvh - var(--kanban-top, 12rem) - var(--space-4)));
   overflow-x: auto;
@@ -212,14 +232,37 @@ const askedKind = computed<AskedActionKind | undefined>(() => {
   scroll-snap-type: none;
 }
 
-/* While a card is dragged: the columns that take it are outlined, the others step back. */
 .column--target {
-  outline: 2px dashed var(--color-ink);
+  outline: 2px dashed var(--color-action-text);
   outline-offset: -2px;
 }
 
+.column--hot {
+  background: var(--color-selected);
+}
+
 .column--refused {
-  opacity: 0.55;
+  opacity: 0.5;
+}
+
+.card--dragging {
+  opacity: 0.5;
+}
+
+.kanban__empty {
+  display: grid;
+  flex: 1 1 18rem;
+  align-content: start;
+  justify-items: center;
+  min-width: 16rem;
+}
+
+/* On a phone the strips would push the words out of sight: they come first. */
+@media (max-width: 47.99rem) {
+  .kanban__empty {
+    flex-basis: calc(100% - 3.5rem);
+    order: -1;
+  }
 }
 
 /* A refused move, in words, under the card that stayed where it was. */

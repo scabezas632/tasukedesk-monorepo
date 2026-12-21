@@ -164,19 +164,28 @@ describe('a column of the kanban board', () => {
     expect(mountColumn().find('[data-part="stale"]').exists()).toBe(false);
   });
 
-  // ADR-0129 §3: the column of the escalations board is this one, with the words of its own state and of its own scope of the catalog.
-  it('takes the name and the words of another scope, for the columns of the escalations board', () => {
+  // ADR-0129 §3, ADR-0161 §6: the column of the escalations board is this one, with the words of its own state and of its own scope of the catalog.
+  it('takes the name and the words of another scope, for the columns of the escalations board, with the same look but the seal', async () => {
     const wrapper = mount(KanbanColumn, {
-      props: { column: { status: { id: 'PENDING' }, archived: false, collapsed: false, count: { count: 1000, capped: true } }, name: 'Pendiente', scope: 'escalations.kanban', list: listState({ items: [] }) },
+      props: {
+        column: { status: { id: 'PENDING' }, archived: false, collapsed: false, count: { count: 1000, capped: true } },
+        name: 'Pendiente',
+        scope: 'escalations.kanban',
+        breached: { count: 1, capped: false },
+        list: listState({ items: [] }),
+      },
       slots: { card: `<template #card="{ item }"><p>{{ item.id }}</p></template>` },
     });
     expect(wrapper.get('section').attributes('data-status-id')).toBe('PENDING');
     expect(wrapper.get('h2').text()).toContain('Pendiente');
-    expect(wrapper.get('[data-part="count"]').text()).toContain('1000+');
+    expect(wrapper.get('[data-part="count"]').text()).toBe('1000+ derivaciones');
+    expect(wrapper.get('[data-part="breached"]').text()).toBe('1 vencida');
     expect(wrapper.text()).toContain(es.escalations.kanban.empty);
     expect(wrapper.get('[data-part="toggle"]').attributes('aria-label')).toBe('Ocultar Pendiente');
-    // It keeps its own look (ADR-0159 does not touch it): no seal, and folded it is its head, not a strip.
     expect(wrapper.find('[data-part="seal"]').exists()).toBe(false);
-    expect(wrapper.classes()).not.toContain('column--sealed');
+    await wrapper.setProps({ column: { status: { id: 'PENDING' }, archived: false, collapsed: true, count: { count: 0, capped: false } }, hot: true });
+    expect(wrapper.classes()).toContain('column--strip');
+    expect(wrapper.get('[data-part="count"] strong').text()).toBe('0');
+    expect(wrapper.get('[data-part="drop-hint"]').text()).toBe(es.escalations.kanban.drop);
   });
 });

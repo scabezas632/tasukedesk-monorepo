@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script setup lang="ts" generic="F = Filters">
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue';
 import type { FilterField } from '../../composables/useFilterFields';
 import type { OrderOption } from '../../utils/column-order';
@@ -11,11 +11,11 @@ import FilterEditor from './FilterEditor.vue';
 
 /**
  * ADR-0159 §5: every filter in one place, where the line has no room for them: a dialog, which on a phone is a sheet from the bottom. A row per filter with its value; pressing it shows its choices in the
- * place of the rows, with the way back. A filter with nothing to choose goes off from its own row. Each change applies at once, so «Ver tickets» only closes. With `order`, the order of the
+ * place of the rows, with the way back. A filter with nothing to choose goes off from its own row. Each change applies at once, so «Ver tickets» (`show` says it for another list) only closes. With `order`, the order of the
  * list is the first row (a phone, whose head has no room for it).
  */
-const props = withDefaults(defineProps<{ open: boolean; fields: readonly FilterField[]; clearable: boolean; order?: { readonly sort: string; readonly options: readonly OrderOption[] } | undefined }>(), { order: undefined });
-const emit = defineEmits<{ change: [filters: Filters]; clear: [field: FilterField]; 'clear-all': []; 'update:sort': [sort: string]; close: [] }>();
+const props = withDefaults(defineProps<{ open: boolean; fields: readonly FilterField<F>[]; clearable: boolean; order?: { readonly sort: string; readonly options: readonly OrderOption[] } | undefined; show?: string | undefined }>(), { order: undefined, show: undefined });
+const emit = defineEmits<{ change: [filters: F]; clear: [field: FilterField<F>]; 'clear-all': []; 'update:sort': [sort: string]; close: [] }>();
 const { t } = useI18n();
 
 const SORT = 'sort';
@@ -43,7 +43,7 @@ watch(
 const body = useTemplateRef<HTMLElement>('body');
 const showButton = useTemplateRef<{ $el: HTMLElement }>('showButton');
 const focusBack = (): void => body.value?.querySelector<HTMLElement>('[data-part="sheet-back"]')?.focus();
-async function show(id: string): Promise<void> {
+async function choose(id: string): Promise<void> {
   const one = props.fields.find((candidate) => candidate.id === id);
   if (one?.value.kind === 'fixed') {
     showButton.value?.$el.focus(); // the row goes with its filter
@@ -60,7 +60,7 @@ async function back(): Promise<void> {
   body.value?.querySelector<HTMLElement>(`[data-row="${from ?? ''}"] button`)?.focus();
 }
 /** Each of these buttons goes with what it takes off, so the focus moves first. */
-function takeOff(one: FilterField): void {
+function takeOff(one: FilterField<F>): void {
   focusBack();
   emit('clear', one);
 }
@@ -135,7 +135,7 @@ function takeAllOff(): void {
             type="button"
             class="sheet__row"
             :aria-label="row.fixed ? t('inbox.filters.remove', { filter: t('common.selectedOne', { label: row.label, value: row.said }) }) : undefined"
-            @click="show(row.id)"
+            @click="choose(row.id)"
           >
             <span class="sheet__label">{{ row.label }}</span>
             <span
@@ -166,7 +166,7 @@ function takeAllOff(): void {
         data-part="sheet-show"
         @click="emit('close')"
       >
-        {{ t('inbox.filters.show') }}
+        {{ show ?? t('inbox.filters.show') }}
       </UiButton>
     </template>
   </UiDialog>

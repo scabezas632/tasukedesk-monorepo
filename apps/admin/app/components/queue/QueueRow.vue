@@ -4,10 +4,11 @@ import type { Priority } from '../../utils/triage';
 import PriorityTape from '../tickets/PriorityTape.vue';
 
 /**
- * The shell of one line of a queue (the inbox, the escalation queues): the tape leads (the priority and the time waited since `waitingSince`), then the summary, the number (the link that opens the row, its hit
- * area stretches over the row), the subject and the start of the message. Whoever shows it puts the rest of
- * its cells in the default slot, after the summary, may add a word right after the number (`after-number`, such as how many other tickets an escalation is about), a line under the summary
- * (`summary-end`, such as the topic and the tags of the ticket of an escalation, ADR-0155) and a cell before the tape (`lead`, the box that marks a ticket of the inbox for a bulk action). `summary` replaces the text of the summary (the two lines of a ticket of the inbox, ADR-0159 §3): it brings the link of the number itself, with the class `row__number`. A row with no known priority keeps its tape cell, empty. The wash of the selected row and the keyboard's focus ring live here too.
+ * One row of a queue, the same for a ticket of the inbox and for an escalation (ADR-0159 §3, ADR-0161 §1): the tape with the priority code (the time waited since `waitingSince` shows on a phone, where the
+ * row is a block), then the ticket in two lines: the subject, or the start of the message (`excerpt`) in the place of a subject that is not there, and under it the number, the link that opens the row (its hit
+ * area stretches over the row). Whoever shows it adds a word right after the number (`after-number`, such as how many other tickets an escalation is about), what says whose it is on the same line (`about`),
+ * the rest of the cells in the default slot, and a cell before the tape (`lead`, the box that marks a ticket for a bulk action). A row with no known priority keeps its tape cell, empty. The wash of the
+ * selected row and the keyboard's focus ring live here too.
  */
 withDefaults(
   defineProps<{
@@ -41,34 +42,31 @@ withDefaults(
       />
     </td>
     <td class="row__summary" role="cell">
-      <slot name="summary">
-        <!-- The text of the summary on one inline run, so a phone can clamp it to two lines and keep what a row adds under it (`summary-end`) in view. -->
-        <span class="row__text"><span
-          v-if="$slots['after-number']"
-          class="row__id"
-        ><NuxtLink
-          class="row__number"
-          data-part="number"
-          :to="to"
-        >{{ number }}</NuxtLink><slot name="after-number" /></span>
-        <NuxtLink
-          v-else
-          class="row__number"
-          data-part="number"
-          :to="to"
-        >{{ number }}</NuxtLink>
+      <div class="ticket">
         <span
           v-if="subject"
-          class="row__subject"
+          class="ticket__subject"
           data-part="subject"
+          :title="subject"
         >{{ subject }}</span>
         <span
-          class="row__excerpt"
-          :class="{ 'row__excerpt--lead': !subject }"
+          v-else
+          class="ticket__subject ticket__subject--none"
           data-part="excerpt"
-        >{{ excerpt }}</span></span>
-        <slot name="summary-end" />
-      </slot>
+        >{{ excerpt }}</span>
+        <span class="ticket__line">
+          <NuxtLink
+            class="row__number"
+            data-part="number"
+            :to="to"
+          >{{ number }}</NuxtLink>
+          <slot name="after-number" />
+          <span
+            v-if="$slots.about"
+            class="ticket__about"
+          ><slot name="about" /></span>
+        </span>
+      </div>
     </td>
     <slot />
   </tr>
@@ -100,27 +98,61 @@ withDefaults(
   font-size: var(--text-sm);
 }
 
-/* The tape fills its cell: the priority is a strip down the leading edge of the list, read before anything else. */
-.row > td.row__tape {
-  height: var(--row-height);
-  padding: 0;
-}
-
+/* The tape is a strip in its column, as wide in every row, with the priority alone: how long it has waited is in a column of its own. */
 .row__tape :deep(.tape) {
-  --tape-min: 100%;
-  width: 100%;
-  height: 100%;
-  align-items: center;
+  --tape-min: 0;
+  width: 3.5rem;
+  height: auto;
+  vertical-align: middle;
 }
 
-/* The summary is one line: the number, then the subject, then the start of the message in what is left. Each part gives way with an ellipsis, the subject last. */
+.row__tape :deep(.tape__wait) {
+  display: none;
+}
+
 .row > td.row__summary {
   overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.row :deep(.row__number) {
+/* The ticket in two lines: the subject always starts the first one, so a column of subjects is read straight down; everything that says whose it is goes under it. */
+.ticket__subject {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-base);
+  font-weight: 700;
+  line-height: 1.375rem;
+}
+
+.ticket__subject--none {
+  font-weight: 500;
+}
+
+.ticket__line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  font-size: var(--text-xs);
+  line-height: 1.25rem;
+  color: var(--color-ink-muted);
+}
+
+.ticket__line .row__number {
+  flex: none;
+}
+
+.ticket__about {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.row__number {
   white-space: nowrap;
   font-family: var(--font-title);
   font-weight: 800;
@@ -129,32 +161,18 @@ withDefaults(
 }
 
 /* The link covers the whole row, so the number is the one stop for the keyboard and the row is a big target for the pointer. */
-.row :deep(.row__number)::after {
+.row__number::after {
   content: '';
   position: absolute;
   inset: 0;
 }
 
-.row :deep(.row__number:focus-visible) {
+.row__number:focus-visible {
   outline: none;
 }
 
-.row:has(:deep(.row__number:focus-visible)) {
+.row:has(.row__number:focus-visible) {
   outline: var(--focus-ring);
   outline-offset: -3px;
-}
-
-.row__subject {
-  margin-inline-start: var(--space-2);
-  font-weight: 700;
-}
-
-.row__excerpt {
-  margin-inline-start: var(--space-2);
-  color: var(--color-ink-muted);
-}
-
-.row__excerpt--lead {
-  color: var(--color-ink);
 }
 </style>

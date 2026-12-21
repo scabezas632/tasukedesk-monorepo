@@ -9,10 +9,10 @@ import ChoiceList from './ChoiceList.vue';
 
 /**
  * ADR-0159 §1: «Vista», how the table looks, which is not a filter: its density, the same preference as in the profile (ADR-0102 §5), and the custom fields shown as columns (ADR-0118 §10), for a product
- * that has some. It stays open while they change: the table behind it shows each one.
+ * that has some; the escalations only have the density (ADR-0161 §1). It stays open while they change: the table behind it shows each one.
  */
 type Density = AgentPreferences['inboxDensity'];
-defineProps<{ density: Density; columns: readonly FilterChoice[]; chosen: readonly string[] }>();
+withDefaults(defineProps<{ density: Density; columns?: readonly FilterChoice[]; chosen?: readonly string[] }>(), { columns: () => [], chosen: () => [] });
 const emit = defineEmits<{ 'update:density': [density: Density]; 'update:columns': [columns: string[]] }>();
 const { t } = useI18n();
 

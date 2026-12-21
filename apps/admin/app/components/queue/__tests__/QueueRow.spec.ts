@@ -15,23 +15,22 @@ const row = (props: Record<string, unknown> = {}, cells?: () => ReturnType<typeo
   });
 
 describe('the shell of a row of a queue', () => {
-  it('leads with the priority tape, then the number that opens the row, the subject and the start of the message', () => {
+  it('leads with the priority tape, then the subject and, under it, the number that opens the row', () => {
     const wrapper = row();
-    const cells = wrapper.findAll('td');
-    expect(cells.map((cell) => cell.classes()[0])).toEqual(['row__tape', 'row__summary']);
+    expect(wrapper.findAll('td').map((cell) => cell.classes()[0])).toEqual(['row__tape', 'row__summary']);
     expect(wrapper.get('[data-part="code"]').text()).toBe('URG');
     expect(wrapper.get('[data-part="wait"]').text()).toBe('12m');
+    expect(wrapper.findAll('.row__summary [data-part]').map((part) => part.attributes('data-part'))).toEqual(['subject', 'number']);
+    expect(wrapper.get('[data-part="subject"]').text()).toBe('No puedo entrar');
     expect(wrapper.get('[data-part="number"]').text()).toBe('IBU-1042');
     expect(wrapper.get('[data-part="number"]').attributes('href')).toBe('/inbox/tk1');
-    expect(wrapper.get('[data-part="subject"]').text()).toBe('No puedo entrar');
-    expect(wrapper.get('[data-part="excerpt"]').text()).toBe('Hola, desde ayer');
-    expect(wrapper.get('[data-part="excerpt"]').classes()).not.toContain('row__excerpt--lead');
   });
 
-  it('lets the start of the message lead when there is no subject', () => {
+  it('shows the start of the message only in the place of a subject that is not there', () => {
+    expect(row().find('[data-part="excerpt"]').exists()).toBe(false);
     const wrapper = row({ subject: null });
     expect(wrapper.find('[data-part="subject"]').exists()).toBe(false);
-    expect(wrapper.get('[data-part="excerpt"]').classes()).toContain('row__excerpt--lead');
+    expect(wrapper.get('[data-part="excerpt"]').text()).toBe('Hola, desde ayer');
   });
 
   it('puts the cells of whoever shows it after the summary', () => {
@@ -46,30 +45,15 @@ describe('the shell of a row of a queue', () => {
     expect(row().get('tr').attributes('aria-selected')).toBe('false');
   });
 
-  // ADR-0159 §3: a ticket of the inbox writes its own two lines, and keeps the shell: the tape, the wash and the link that covers the row.
-  it('lets whoever shows it write the summary in its place', () => {
+  it('puts what a row adds after the number, and whose it is at the end of the same line', () => {
     const wrapper = mount(QueueRow, {
       props: { number: 'IBU-1042', to: '/inbox/tk1', now: NOW, selected: false, priority: 'URGENT', waitingSince: '2026-10-08T11:48:00.000Z', subject: 'No puedo entrar' },
-      slots: { summary: () => h('span', { 'data-part': 'own' }, 'IBU-1042') },
+      slots: { 'after-number': () => h('span', { 'data-part': 'more' }, '+2'), about: () => h('span', { 'data-part': 'topic' }, 'Facturación') },
       global: { stubs: { NuxtLink } },
       attachTo: document.createElement('tbody'),
     });
-    expect(wrapper.get('td.row__summary').element.children).toHaveLength(1);
-    expect(wrapper.get('td.row__summary [data-part="own"]').text()).toBe('IBU-1042');
-    expect(wrapper.find('[data-part="subject"]').exists()).toBe(false);
-  });
-
-  it('keeps the text of the summary together and puts what a row adds under it after the text, in the same cell (ADR-0155)', () => {
-    const wrapper = mount(QueueRow, {
-      props: { number: 'IBU-1042', to: '/inbox/tk1', now: NOW, selected: false, priority: 'URGENT', waitingSince: '2026-10-08T11:48:00.000Z', subject: 'No puedo entrar', excerpt: 'Hola, desde ayer' },
-      slots: { 'summary-end': () => h('div', { 'data-part': 'added' }, 'Facturación') },
-      global: { stubs: { NuxtLink } },
-      attachTo: document.createElement('tbody'),
-    });
-    const summary = wrapper.get('td.row__summary');
-    expect([...summary.element.children].map((child) => child.className || child.getAttribute('data-part'))).toEqual(['row__text', 'added']);
-    expect([...summary.get('.row__text').element.children].map((child) => child.getAttribute('data-part'))).toEqual(['number', 'subject', 'excerpt']);
-    expect(row().get('td.row__summary').element.children).toHaveLength(1);
+    expect(wrapper.findAll('.ticket__line [data-part]').map((part) => part.attributes('data-part'))).toEqual(['number', 'more', 'topic']);
+    expect(row().find('.ticket__about').exists()).toBe(false);
   });
 
   it('leaves the tape cell empty when the priority is not known', () => {

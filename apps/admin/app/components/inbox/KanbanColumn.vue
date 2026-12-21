@@ -20,9 +20,9 @@ import KanbanCard from './KanbanCard.vue';
  * one for it (an archived column), and no cards.
  * For the moves (ADR-0064 §4): the region carries `data-status-id` and `data-archived` (an archived status is never a destination), attributes such as drop listeners fall through to it,
  * and the `card` slot lets the board draw each card (with its menu, which changes the status, and its drag handlers).
- * The column of a status (it has a category) wears its seal, and says how many tickets it has and how many are breached (`breached`). Collapsed it is a strip as tall as the board with its
+ * Its head says how many tickets it has and how many are breached (`breached`), and the column of a status (it has a category) wears its seal. Collapsed it is a strip as tall as the board with its
  * seal, its count and its name (ADR-0159 §4), which opens with a press anywhere on it and still takes a drop: under a dragged card (`hot`) it grows and says so.
- * The column of the escalations board (ADR-0129 §3) is this one too, with neither: its cards (`T`) are drawn through the `card` slot, `name` is the words of its state and `scope` the keys of its words in the catalog
+ * The column of the escalations board (ADR-0129 §3, ADR-0161 §6) is this one too, without a seal, which is the status of a ticket: its cards (`T`) are drawn through the `card` slot, `name` is the words of its state and `scope` the keys of its words in the catalog
  * (`escalations.kanban`), which the inbox's own (`inbox.kanban`) are the default of. Only the fallback card, which an inbox column draws when it is given no slot, is a ticket's.
  */
 const props = withDefaults(
@@ -60,14 +60,14 @@ const textOf = (count: ColumnCount): string => (count.capped ? word('capped', { 
 const countText = computed(() => (props.column.count === undefined ? undefined : textOf(props.column.count)));
 const category = computed(() => props.column.status.category);
 /** «5 tickets», «2 vencidos»: the words of a count, in singular or plural. */
-const counted = (key: 'tickets' | 'breached', count: ColumnCount): string => t(`inbox.kanban.${key}`, { count: textOf(count) }, count.count);
+const counted = (key: 'tickets' | 'breached', count: ColumnCount): string => t(`${props.scope}.${key}`, { count: textOf(count) }, count.count);
 const linkTo = (item: T) => ({ path: `/${props.view}/${item.id}`, query: props.query });
 </script>
 
 <template>
   <section
     class="column"
-    :class="{ 'column--sealed': category !== undefined, 'column--strip': category !== undefined && column.collapsed, 'column--collapsed': column.collapsed, 'column--archived': column.archived }"
+    :class="{ 'column--sealed': category !== undefined, 'column--strip': column.collapsed, 'column--archived': column.archived }"
     :aria-labelledby="headingId"
     :data-status-id="column.status.id"
     :data-category="column.status.category"
@@ -87,24 +87,15 @@ const linkTo = (item: T) => ({ path: `/${props.view}/${item.id}`, query: props.q
       >
         <span
           class="column__name"
-          :title="category === undefined ? undefined : name"
+          :title="name"
         >{{ name }}</span>
         <span
           v-if="column.archived"
           class="column__archived"
           data-part="archived"
         >{{ word('archived') }}</span>
-        <span
-          v-if="category === undefined && countText !== undefined"
-          class="column__count"
-          data-part="count"
-        >
-          <span aria-hidden="true">{{ countText }}</span>
-          <span class="sr-only">{{ word('count', { count: countText }) }}</span>
-        </span>
       </h2>
       <p
-        v-if="category !== undefined"
         class="column__facts"
         data-part="facts"
       >
@@ -124,12 +115,12 @@ const linkTo = (item: T) => ({ path: `/${props.view}/${item.id}`, query: props.q
         @click="$emit('toggle')"
       >
         <UiIcon
-          :name="category !== undefined ? 'chevron-left' : column.collapsed ? 'chevron-down' : 'chevron-up'"
+          name="chevron-left"
           :size="18"
         />
       </UiButton>
       <span
-        v-if="hot && category !== undefined && column.collapsed"
+        v-if="hot && column.collapsed"
         class="column__drop"
         data-part="drop-hint"
         aria-hidden="true"
@@ -218,50 +209,55 @@ const linkTo = (item: T) => ({ path: `/${props.view}/${item.id}`, query: props.q
 </template>
 
 <style scoped>
+/* It takes a share of the room the strips leave. */
 .column {
   position: relative;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
-  flex: 0 0 var(--kanban-column-width, 18rem);
-  width: var(--kanban-column-width, 18rem);
+  flex: 1 0 16rem;
+  max-width: 26rem;
   max-height: 100%;
   background: var(--color-surface-sunken);
   border: 1px solid var(--color-line);
   border-radius: var(--radius-md);
 }
 
-.column--collapsed {
-  flex-basis: auto;
-  width: auto;
-  min-width: 10rem;
-  align-self: start;
-}
-
+/* The name over its counts (ADR-0159 §4), the seal of a status before them, and the way to fold the column at the end. */
 .column__head {
-  display: flex;
+  display: grid;
+  grid-template: 'title toggle' auto 'facts toggle' auto / minmax(0, 1fr) auto;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
-  border-bottom: 1px solid var(--color-line);
+  gap: 0 0.625rem;
+  min-height: 3.375rem; /* the counts arrive after the cards: their line is kept */
+  padding: var(--space-2) var(--space-1) var(--space-2) var(--space-3);
 }
 
-.column--collapsed .column__head {
-  border-bottom: none;
+.column--sealed .column__head {
+  grid-template: 'seal title toggle' auto 'seal facts toggle' auto / auto minmax(0, 1fr) auto;
+}
+
+.column__seal {
+  --seal-diameter: 1.75rem;
+
+  grid-area: seal;
 }
 
 .column__title {
   display: flex;
-  flex-wrap: wrap;
+  grid-area: title;
   align-items: baseline;
+  align-self: end;
   gap: var(--space-1) var(--space-2);
   min-width: 0;
   font-size: var(--text-sm);
   font-weight: 700;
+  line-height: 1.3;
 }
 
 .column__name {
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .column__archived {
@@ -270,9 +266,24 @@ const linkTo = (item: T) => ({ path: `/${props.view}/${item.id}`, query: props.q
   color: var(--color-ink-muted);
 }
 
-.column__count {
-  font-family: var(--font-title);
+.column__facts {
+  grid-area: facts;
+  align-self: start;
+  min-height: 1.3em;
+  font-size: var(--text-xs);
+  line-height: 1.3;
   color: var(--color-ink-muted);
+}
+
+.column__facts strong {
+  font-weight: 700;
+  color: var(--color-ink);
+}
+
+.column__toggle {
+  grid-area: toggle;
+  min-block-size: 2.25rem;
+  min-inline-size: 2.25rem;
 }
 
 /* The column scrolls down by itself; what is positioned inside it scrolls with it rather than stretching the board below it. */
@@ -281,7 +292,7 @@ const linkTo = (item: T) => ({ path: `/${props.view}/${item.id}`, query: props.q
   display: grid;
   align-content: start;
   gap: var(--space-2);
-  padding: var(--space-2);
+  padding: 0 var(--space-2) var(--space-2);
   overflow-y: auto;
 }
 
@@ -307,66 +318,6 @@ const linkTo = (item: T) => ({ path: `/${props.view}/${item.id}`, query: props.q
 
 .column__body :deep(.state) {
   margin: 0;
-}
-
-/* The column of a status (ADR-0159 §4): the seal beside its name and its counts, and the way to fold it at the end. It takes a share of the room the strips leave. */
-.column--sealed {
-  flex: 1 0 16rem;
-  max-width: 26rem;
-}
-
-.column--sealed .column__head {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 0 0.625rem;
-  min-height: 3.375rem; /* the counts arrive after the cards: their line is kept */
-  padding: var(--space-2) var(--space-1) var(--space-2) var(--space-3);
-  border-bottom: 0;
-}
-
-.column__seal {
-  --seal-diameter: 1.75rem;
-
-  grid-row: 1 / span 2;
-}
-
-.column--sealed .column__title {
-  flex-wrap: nowrap;
-  grid-area: 1 / 2;
-  align-self: end;
-  font-size: var(--text-sm);
-  line-height: 1.3;
-}
-
-.column--sealed .column__name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.column__facts {
-  grid-area: 2 / 2;
-  align-self: start;
-  min-height: 1.3em;
-  font-size: var(--text-xs);
-  line-height: 1.3;
-  color: var(--color-ink-muted);
-}
-
-.column__facts strong {
-  font-weight: 700;
-  color: var(--color-ink);
-}
-
-.column--sealed .column__toggle {
-  grid-area: 1 / 3 / span 2;
-  min-block-size: 2.25rem;
-  min-inline-size: 2.25rem;
-}
-
-.column--sealed .column__body {
-  padding-top: 0;
 }
 
 /* Folded, the head is the whole strip: the seal, the count and the name read down it, and the button that opens it covers it. */
@@ -401,7 +352,6 @@ const linkTo = (item: T) => ({ path: `/${props.view}/${item.id}`, query: props.q
 
 .column--strip .column__title {
   flex: 0 1 auto;
-  flex-wrap: nowrap;
   align-self: center;
   order: 2;
   min-height: 0;
@@ -435,11 +385,11 @@ const linkTo = (item: T) => ({ path: `/${props.view}/${item.id}`, query: props.q
 
 /* On a phone a column fills most of the screen, and what is pressed is as tall as a tap. */
 @media (max-width: 47.99rem) {
-  .column--sealed {
+  .column {
     flex-basis: 17.5rem;
   }
 
-  .column--sealed .column__toggle {
+  .column__toggle {
     min-block-size: var(--tap);
     min-inline-size: var(--tap);
   }

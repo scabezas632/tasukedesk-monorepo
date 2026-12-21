@@ -40,17 +40,15 @@ async function varyRows(page: Page): Promise<void> {
 
 /** What a list measures on screen, read in one go. */
 const measureList = (page: Page, part: string) =>
-  page.locator(`table[data-part="${part}"]`).evaluate((table) => {
+  page.locator(`[data-part="${part}"] table`).evaluate((table) => {
     const rows = [...table.querySelectorAll<HTMLElement>('tbody tr')];
-    const heads = [...table.querySelectorAll<HTMLElement>('thead th')];
-    const stateHead = heads.findIndex((head) => head.textContent.trim() === 'Estado');
     const sheet = table.closest('.queue-sheet')?.getBoundingClientRect();
     return {
       subjects: rows.map((row) => Math.round((row.querySelector('[data-part="subject"]')?.getBoundingClientRect().left ?? -1) * 10) / 10),
       firstRowTop: Math.round(rows[0]?.getBoundingClientRect().top ?? -1),
       badgeCells: rows.flatMap((row) => {
         const badge = row.querySelector('[data-part="sla-badge"]');
-        return badge === null ? [] : [badge.closest('td') === row.children[stateHead] ? 'Estado' : (badge.closest('td')?.className ?? 'none')];
+        return badge === null ? [] : [badge.closest('td')?.className ?? 'none'];
       }),
       sheet: { left: Math.round(sheet?.left ?? -1), right: Math.round(sheet?.right ?? -1) },
       /** What is left to a subject between where it starts and the padding of its cell. */
@@ -66,33 +64,32 @@ const measureList = (page: Page, part: string) =>
       /** Badges that leave their cell. */
       badgesOut: rows.flatMap((row) => {
         const badge = row.querySelector('[data-part="sla-badge"]')?.getBoundingClientRect();
-        const cell = row.querySelector('.row__state');
+        const cell = row.querySelector('.row__clock');
         if (badge === undefined || cell === null) return [];
         return badge.right > cell.getBoundingClientRect().right - parseFloat(getComputedStyle(cell).paddingRight) + 0.5 ? [Math.round(badge.width)] : [];
+      }),
+      /** How far each column of the head starts from the cells under it; the state leaves the head of its own when it goes under the clock. */
+      headsOff: ['tape', 'summary', 'clock', 'team', 'assignee'].flatMap((column) => {
+        const [head, cell] = [table.querySelector(`thead .col-${column}`), rows[0]?.querySelector(`.row__${column}`)].map((element) => element?.getBoundingClientRect());
+        return head === undefined || cell === undefined || Math.abs(head.left - cell.left) <= 1 ? [] : [column];
       }),
     };
   });
 
-/** The boxes of a phone's block, to see that nothing lies on anything else and nothing leaves its row. */
+/** The boxes of a row, to see that nothing lies on anything else, nothing leaves the row and no word that has to be whole is cut. */
 const measureBlocks = (page: Page, part: string) =>
-  page.locator(`table[data-part="${part}"]`).evaluate((table) =>
+  page.locator(`[data-part="${part}"] table`).evaluate((table) =>
     [...table.querySelectorAll<HTMLElement>('tbody tr')].map((row) => {
       const box = row.getBoundingClientRect();
-      const cells = [...row.querySelectorAll<HTMLElement>(':scope > td')];
-      const rects = cells.map((cell) => ({ name: cell.className, rect: cell.getBoundingClientRect() }));
-      const overlaps = rects.flatMap((one, index) =>
-        rects.slice(index + 1).flatMap((other) => (one.rect.left < other.rect.right - 0.5 && other.rect.left < one.rect.right - 0.5 && one.rect.top < other.rect.bottom - 0.5 && other.rect.top < one.rect.bottom - 0.5 ? [`${one.name} on ${other.name}`] : [])),
-      );
-      const parts = [...row.querySelectorAll<HTMLElement>('[data-part="sla-badge"], [data-part="escalation-state"], .tape')];
-      const outside = parts.filter((element) => element.getBoundingClientRect().right > box.right + 0.5 || element.getBoundingClientRect().left < box.left - 0.5).map((element) => element.className);
-      const placed = Object.fromEntries(
-        cells.map((cell) => {
-          const content = cell.firstElementChild?.getBoundingClientRect();
-          const { display, gridRowStart } = getComputedStyle(cell);
-          return [cell.className.replace('row__', ''), display !== 'none' && (content?.width ?? 0) > 0 ? gridRowStart : 'hidden'];
-        }),
-      );
-      return { overlaps, outside, placed };
+      const parts = [...row.querySelectorAll<HTMLElement>('.tape, [data-part="number"], [data-part="sla-badge"], [data-part="escalation-state"], [data-part="team"], [data-part="take"], .row__menu button')];
+      const seen = parts.map((element) => ({ name: element.dataset.part ?? element.className, rect: element.getBoundingClientRect() })).filter(({ rect }) => rect.width > 1 && rect.height > 1);
+      return {
+        overlaps: seen.flatMap((one, index) =>
+          seen.slice(index + 1).flatMap((other) => (one.rect.left < other.rect.right - 0.5 && other.rect.left < one.rect.right - 0.5 && one.rect.top < other.rect.bottom - 0.5 && other.rect.top < one.rect.bottom - 0.5 ? [`${one.name} on ${other.name}`] : [])),
+        ),
+        outside: seen.filter(({ rect }) => rect.right > box.right + 0.5 || rect.left < box.left - 0.5).map(({ name }) => name),
+        cut: [...row.querySelectorAll<HTMLElement>('[data-part="sla-text"], [data-part="escalation-state"], [data-part="take"] .assignee__name')].filter((element) => element.clientWidth > 1 && element.scrollWidth > element.clientWidth).map((element) => element.textContent.trim()),
+      };
     }),
   );
 
@@ -124,7 +121,7 @@ async function escalatedWorld() {
 test.describe('the escalation queues as work views', () => {
   test.describe.configure({ timeout: 300_000 });
 
-  test('at 1440x900 the head is one row, the first row is high, the sheet is wide, the subjects line up and the badge is in the state cell', async ({ page }) => {
+  test('at 1440x900 each queue has the look of the inbox: a head of one row, the filters, the tabs on the sheet and a column for the SLA', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     const { world, tomas } = await escalatedWorld();
     await varyRows(page);
@@ -133,55 +130,54 @@ test.describe('the escalation queues as work views', () => {
     for (const [path, part] of [[`/escalations?teamId=${tomas.teamId}`, 'escalation-queue'], ['/my-escalations', 'my-escalations']] as const) {
       await test.step(path, async () => {
         await page.goto(path);
-        await expect(page.locator(`table[data-part="${part}"] tbody tr`)).toHaveCount(3);
+        await expect(page.locator(`[data-part="${part}"] tbody tr`)).toHaveCount(3);
         const seen = await measureList(page, part);
         expect.soft(new Set(seen.subjects).size, `every subject starts at one x: ${seen.subjects.join(', ')}`).toBe(1);
-        expect.soft(seen.firstRowTop, 'the first row is high on the page').toBeLessThan(150);
-        expect.soft(seen.badgeCells.length, 'two rows carry a badge').toBe(2);
-        expect.soft(new Set(seen.badgeCells), 'the badge is in the Estado cell').toEqual(new Set(['Estado']));
+        expect.soft(seen.firstRowTop, 'the first row is high on the page').toBeLessThan(230);
+        expect.soft(seen.badgeCells, 'the two badges are in the column of the SLA').toEqual(['row__clock', 'row__clock']);
+        expect.soft(seen.headsOff, 'each head is over its cells').toEqual([]);
         expect.soft(seen.sheet, 'the sheet takes the work area, as the inbox').toEqual({ left: 212, right: 1428 });
         const title = await page.locator('h1').boundingBox();
-        const filter = await page.locator('[data-part="queue-tools"] select').first().boundingBox();
-        expect.soft(title && filter && filter.x > title.x + title.width && filter.y < title.y + title.height && title.y < filter.y + filter.height, 'the title, then the filters, in one row').toBe(true);
+        const order = await page.locator('[data-part="queue-tools"] #filter-sort').boundingBox();
+        expect.soft(title && order && order.x > title.x + title.width && order.y < title.y + title.height && title.y < order.y + order.height, 'the title and how the list is shown, in one row').toBe(true);
+        await expect.soft(page.locator(`[data-part="${part}"] [data-part="status-tabs"]`)).toBeVisible();
       });
     }
 
     await test.step('the copy of each head', async () => {
       await page.goto(`/escalations?teamId=${tomas.teamId}`);
       await expect(page.locator('h1')).toHaveText(message('escalations.queue.title'));
-      await expect(page.locator('[data-part="description"], [data-part="context"]')).toHaveCount(0);
-      const level = page.locator('[data-part="level"]').first();
-      await expect(level).toHaveText(/^\d+$/);
-      expect((await page.locator('th.col-level').boundingBox())?.width, 'the level stays narrow').toBeLessThanOrEqual(4 * REM + 1);
+      await expect(page.locator('[data-part="queue-note"]')).toHaveCount(0);
       await page.goto('/my-escalations');
-      await expect(page.locator('[data-part="queue-note"]')).toHaveText(`${message('escalations.mine.context')} · ${message('escalations.mine.order')}`);
+      await expect(page.locator('[data-part="queue-note"]')).toHaveText(message('escalations.mine.context'));
     });
   });
 
-  test('the inline labels are for the filters: a field in the content keeps its own layout', async ({ page }) => {
-    const { world } = await escalatedWorld();
+  // ADR-0161 §5: the head of a column orders the whole list, not the rows on screen.
+  test('orders by the subject from the head of its column, and takes the breached ones alone', async ({ page }) => {
+    const { world, tomas, numbers } = await escalatedWorld();
     await signIn(page, world.agent);
-    await page.goto('/my-escalations');
-    await expect(page.locator('table[data-part="my-escalations"] tbody tr')).toHaveCount(3);
-    const filter = await page.locator('[data-part="queue-tools"] .field').first().evaluate((field) => {
-      const label = field.querySelector('label');
-      return { direction: getComputedStyle(field).flexDirection, label: label && getComputedStyle(label).whiteSpace };
-    });
-    expect(filter, 'a real filter in the head keeps its label inline').toEqual({ direction: 'row', label: 'nowrap' });
-    const seen = await page.locator('.queue-frame__body').evaluate((body) => {
-      const field = document.createElement('div');
-      field.className = 'field';
-      field.innerHTML = '<label class="field__label">x</label><select class="field__control"></select>';
-      body.append(field);
-      const [label, control] = [field.querySelector('label'), field.querySelector('select')];
-      return { gap: getComputedStyle(field).columnGap, label: label && getComputedStyle(label).whiteSpace, control: control && getComputedStyle(control).alignSelf };
-    });
-    expect(seen).toEqual({ gap: 'normal', label: 'normal', control: 'auto' });
+    await page.goto(`/escalations?teamId=${tomas.teamId}`);
+    const listed = page.locator('[data-part="escalation-queue"] tbody [data-part="number"]');
+    await expect(listed).toHaveCount(3);
+    const head = page.getByRole('columnheader', { name: message('escalations.table.ticket') });
+    await head.getByRole('button').click();
+    await expect(page).toHaveURL(/[?&]sort=subject$/);
+    await expect(head).toHaveAttribute('aria-sort', 'ascending');
+    await expect(listed).toHaveText(numbers); // «Exportar obras», «Informe nuevo», «Un asunto…»
+    await head.getByRole('button').click();
+    await expect(page).toHaveURL(/[?&]sort=subject-desc$/);
+    await expect(listed).toHaveText([...numbers].reverse());
+
+    await page.getByRole('button', { name: message('escalations.filters.breached') }).click();
+    await expect(page).toHaveURL(/[?&]breached=true/);
+    await expect(page.getByText(message('escalations.empty.filtered.title'))).toBeVisible(); // nothing is late yet
+    await page.locator('.state').getByRole('button', { name: message('inbox.filters.clear') }).click();
+    await expect(listed).toHaveCount(3);
   });
 
-  // ADR-0062 §2: the view of the closed ones is for when each closed, so that date stays at the cost of the subject at 1024 px, where nothing else is left to drop (the team has gone, the state never goes).
-  for (const [width, height, floor] of [[1280, 800, 240], [1024, 768, 185]] as const) {
-    test(`the closed view holds at ${width.toString()}px: the subject's room, the badge in its cell and the date it closed`, async ({ page }) => {
+  for (const [width, height] of [[1440, 900], [1280, 800], [1024, 768]] as const) {
+    test(`the closed ones hold at ${width.toString()}px: the subject's room, each in its column, and when it closed where there is room`, async ({ page }) => {
       await page.setViewportSize({ width, height });
       const { world, tomas, escalationIds } = await escalatedWorld();
       const asTomas = await agentClient(tomas.subject, tomas.email);
@@ -189,21 +185,18 @@ test.describe('the escalation queues as work views', () => {
         await asTomas.escalationsTake(id);
         await asTomas.escalationsResolve(id, { resolution: 'Corregido' });
       }
-      await varyRows(page);
       await signIn(page, world.agent);
-      await page.goto('/my-escalations?scope=opened&state=closed');
-      await expect(page.locator('table[data-part="my-escalations"] tbody tr')).toHaveCount(3);
+      await page.goto('/my-escalations?scope=opened&state=RESOLVED');
+      await expect(page.locator('[data-part="my-escalations"] tbody tr')).toHaveCount(3);
       const seen = await measureList(page, 'my-escalations');
-      expect.soft(seen.subjectRoom, 'the subject keeps its room').toBeGreaterThanOrEqual(floor);
-      expect.soft(seen.badgeCells.length, 'the badges are there to measure').toBeGreaterThan(0);
-      expect.soft(seen.badgesOut, 'the badge stays in its cell').toEqual([]);
+      expect.soft(seen.subjectRoom, 'the subject keeps its room').toBeGreaterThanOrEqual(240);
+      expect.soft(seen.headsOff, 'each head is over its cells').toEqual([]);
       expect.soft(new Set(seen.subjects).size, `every subject starts at one x: ${seen.subjects.join(', ')}`).toBe(1);
       expect.soft(await sideways(page), 'no sideways scroll').toBeLessThanOrEqual(0);
-      await expect.soft(page.locator('th.col-age')).toHaveText(message('escalations.mine.columns.closed'));
-      const dates = page.locator('[data-part="age"]');
-      for (const date of await dates.all()) {
-        await expect.soft(date).toBeVisible();
-        expect.soft(await date.evaluate((element) => element.scrollWidth <= element.clientWidth), 'the date reads whole').toBe(true);
+      if (width < 1440) return;
+      for (const closed of await page.locator('[data-part="my-escalations"] [data-part="age"]').all()) {
+        await expect.soft(closed).toHaveText(new RegExp(`^${message('escalations.row.closed', { ago: '' })}\\S`));
+        expect.soft(await closed.evaluate((element) => element.scrollWidth <= element.clientWidth), 'it reads whole').toBe(true);
       }
     });
   }
@@ -220,29 +213,16 @@ test.describe('the escalation queues as work views', () => {
         for (const [path, part] of [[`/escalations?teamId=${tomas.teamId}`, 'escalation-queue'], ['/my-escalations', 'my-escalations']] as const) {
           await test.step(path, async () => {
             await page.goto(path);
-            await expect(page.locator(`table[data-part="${part}"] tbody tr`)).toHaveCount(3);
+            await expect(page.locator(`[data-part="${part}"] tbody tr`)).toHaveCount(3);
             await expect(page.locator('html')).toHaveAttribute('data-theme', colorScheme);
             expect.soft(await sideways(page), 'no sideways scroll').toBeLessThanOrEqual(0);
-            const blocks = await measureBlocks(page, part);
-            for (const block of blocks) {
-              expect.soft(block.overlaps, 'nothing lies on anything else').toEqual([]);
-              expect.soft(block.outside, 'nothing leaves its row').toEqual([]);
-            }
+            for (const block of await measureBlocks(page, part)) expect.soft(block, 'nothing lies on anything else, leaves its row or is cut').toEqual({ overlaps: [], outside: [], cut: [] });
+            if (phone) return;
             const seen = await measureList(page, part);
-            if (!phone) {
-              expect.soft(new Set(seen.subjects).size, `every subject starts at one x: ${seen.subjects.join(', ')}`).toBe(1);
-              expect.soft(seen.subjectRoom, 'the subject keeps room to read').toBeGreaterThanOrEqual(240);
-              expect.soft(seen.badgesOut, 'the longest badge stays in its cell').toEqual([]);
-            }
-            if (phone) {
-              const areas = part === 'escalation-queue' ? { level: 'level', taker: 'taker', opened: 'opened', state: 'state' } : { age: 'age', team: 'team', state: 'state' };
-              for (const block of blocks) expect.soft(block.placed, 'every cell of a phone block is on screen, in its grid area').toMatchObject(areas);
-            }
-            if (phone && part === 'escalation-queue') {
-              const level = page.locator('[data-part="level"]').first();
-              expect.soft(await level.evaluate((element) => getComputedStyle(element, '::before').content), 'a phone has no column head: the level says what it is').not.toBe('none');
-              await expect.soft(level).toHaveAttribute('data-label', message('escalations.queue.table.level'));
-            }
+            expect.soft(new Set(seen.subjects).size, `every subject starts at one x: ${seen.subjects.join(', ')}`).toBe(1);
+            expect.soft(seen.subjectRoom, 'the subject keeps room to read').toBeGreaterThanOrEqual(220);
+            expect.soft(seen.badgesOut, 'the longest badge stays in its cell').toEqual([]);
+            expect.soft(seen.headsOff, 'each head is over its cells').toEqual([]);
           });
         }
       });

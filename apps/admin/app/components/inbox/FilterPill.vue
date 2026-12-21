@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script setup lang="ts" generic="F = Filters">
 import { computed, useTemplateRef } from 'vue';
 import type { FilterField } from '../../composables/useFilterFields';
 import type { Filters } from '../../utils/ticket-query';
@@ -10,8 +10,8 @@ import FilterEditor from './FilterEditor.vue';
  * ADR-0159 §1: one filter on the line. Its button says its name and, once it is on, what is chosen (two values by name, or the first and how many more), and opens what chooses it; the × beside it takes the
  * whole filter off. A filter with nothing to choose (`fixed`) is its words and its ×. The panel is a layer over the page, so no table clips it.
  */
-const props = defineProps<{ field: FilterField }>();
-const emit = defineEmits<{ change: [filters: Filters]; clear: []; closed: [] }>();
+const props = defineProps<{ field: FilterField<F> }>();
+const emit = defineEmits<{ change: [filters: F]; clear: []; closed: [] }>();
 const { t } = useI18n();
 
 const on = computed(() => props.field.said.length > 0);

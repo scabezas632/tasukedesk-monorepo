@@ -301,7 +301,7 @@ test.describe('the inbox', () => {
 
     await test.step('the select says what the list orders by, and the address stays clean while it is the default', async () => {
       await expect(page.getByLabel(message('inbox.filters.sort'), { exact: true })).toHaveValue('triage');
-      await expect(page.getByLabel(message('inbox.filters.sort'), { exact: true }).locator('option:checked')).toHaveText(message('inbox.sort.triage'));
+      await expect(page.getByLabel(message('inbox.filters.sort'), { exact: true }).locator('option:checked')).toHaveText(message('common.order.option', { column: message('inbox.table.priority'), order: message('common.order.urgent') }));
       await expect(page).not.toHaveURL(/sort=/);
     });
 
@@ -343,14 +343,30 @@ test.describe('the inbox', () => {
     await expect(page).not.toHaveURL(/sort=/);
   });
 
-  test('puts the most urgent first when sorted by priority', async ({ page }) => {
-    const { world, urgent, low } = await worldWithThreeTickets();
+  // ADR-0161 §5: the head of a column orders by it, then turns it around, then gives the list its own order back.
+  test('turns the priority around, and orders by the subject from the head of its column, a ticket without one last both ways', async ({ page }) => {
+    const { world, urgent, normal, low } = await worldWithThreeTickets();
+    const billing = await world.openTicket({ body: 'Consulta por una boleta', subject: 'álbum de fotos', topicId: world.topics.billing });
     await signIn(page, world.agent);
-    await page.getByLabel(message('inbox.filters.sort'), { exact: true }).selectOption('priority');
-    await expect(page).toHaveURL(/sort=priority/);
-    const rows = page.locator('tbody [data-ticket-id]');
-    await expect(rows.first().locator('[data-part="number"]')).toHaveText(urgent.number);
-    await expect(rows.last().locator('[data-part="number"]')).toHaveText(low.number);
+    const numbers = page.locator('tbody [data-ticket-id] [data-part="number"]');
+    const head = (key: string) => page.getByRole('columnheader', { name: message(key) });
+    await expect(numbers.first()).toHaveText(urgent.number);
+
+    await page.getByLabel(message('inbox.filters.sort'), { exact: true }).selectOption('priority-desc');
+    await expect(page).toHaveURL(/sort=priority-desc/);
+    await expect(numbers.first()).toHaveText(low.number);
+    await expect(numbers.last()).toHaveText(urgent.number);
+    await expect(head('inbox.table.priority')).toHaveAttribute('aria-sort', 'descending');
+
+    await head('inbox.table.summary').getByRole('button').click();
+    await expect(page).toHaveURL(/sort=subject$/);
+    await expect(numbers).toHaveText([billing.number, urgent.number, normal.number, low.number]); // «álbum» before «Facturación»; the two without a subject by triage
+    await head('inbox.table.summary').getByRole('button').click();
+    await expect(page).toHaveURL(/sort=subject-desc$/);
+    await expect(numbers).toHaveText([urgent.number, billing.number, normal.number, low.number]);
+    await head('inbox.table.summary').getByRole('button').click();
+    await expect(page).not.toHaveURL(/sort=/);
+    await expect(numbers.first()).toHaveText(urgent.number);
   });
 
   test('moves through the tickets with j and k, and stops at the ends', async ({ page }) => {
