@@ -9,18 +9,20 @@ import type { KanbanMoves } from '../../utils/kanban-moves';
 import { assignmentText } from '../../utils/ticket-assignments';
 import type { TicketAssignments } from '../../utils/ticket-assignments';
 import { pushToast } from '../../utils/toasts';
-import type { Sort } from '../../utils/ticket-query';
+import type { OrderHead } from '../../utils/column-order';
+import { fieldColumnId } from '../../utils/inbox-order';
 import type { TicketSelection } from '../../utils/ticket-selection';
-import UiSortHeader from '../ui/UiSortHeader.vue';
+import ColumnHead from '../queue/ColumnHead.vue';
 import QueueTable from '../queue/QueueTable.vue';
+import UiIcon from '../ui/UiIcon.vue';
 import TicketRow from './TicketRow.vue';
 import type { CustomField } from '@tasuke/sdk';
 import { slaTimeFormat } from '../../utils/sla-time-format';
 
 /**
  * The inbox as a white table on the canvas (`QueueTable`): one ticket per row (`TicketRow`), each fact in a column (ADR-0159 §3). Whoever shows it
- * says where a ticket opens (`ticketLink`). The pages of a company and of a contact show it too: tickets of every product of the viewer, each named from its product's directory (`lookups`, else `lookup`; `products` adds their column), in an order with no toggle
- * (no `sort`), and on the page of one customer without the client (`hideClient`). It lays its rows out by the width of the nearest `queue` container (`container: queue / inline-size`), which
+ * says where a ticket opens (`ticketLink`). The pages of a company and of a contact show it too: tickets of every product of the viewer, each named from its product's directory (`lookups`, else `lookup`; `products` adds their column), in an order of their own
+ * (no `heads`), and on the page of one customer without the client (`hideClient`). It lays its rows out by the width of the nearest `queue` container (`container: queue / inline-size`), which
  * the page sets (ADR-0159 §5): a table with every column; with less room, as beside an open ticket, rows where the SLA and the status share a column, one over the other; and on a phone a block per ticket. The inbox gives every row the context menu of its ticket (`menu`), in a last column named for assistive technology only; with the page's `moves` the menu
  * changes the status too (ADR-0064 §4, as the board does): the workflow versions of the rows are read ahead, a move waits for the API, what it reached is said in a polite live
  * region and a refusal, with the reason the API gave, in an alert (a toast: the row it is about stays where it was, with its status). The page's `assignments` give the menu «Asignar a»
@@ -42,7 +44,8 @@ const props = withDefaults(
     now: number;
     selectedId: string | undefined;
     ticketLink: (item: TicketListItem) => RouteLocationRaw;
-    sort?: Sort;
+    /** ADR-0161 §5: the columns that can order this list, by the word of each (`utils/inbox-order.ts`). The head of any other is plain text. */
+    heads?: Readonly<Record<string, OrderHead>>;
     label?: string;
     products?: ReadonlyArray<{ readonly id: string; readonly name: string }>;
     hideCompany?: boolean;
@@ -63,7 +66,7 @@ const props = withDefaults(
   }>(),
   {
     lookups: undefined,
-    sort: undefined,
+    heads: () => ({}),
     label: undefined,
     products: undefined,
     hideCompany: false,
@@ -80,7 +83,7 @@ const props = withDefaults(
     fieldColumns: () => [],
   },
 );
-defineEmits<{ 'toggle-priority-sort': [] }>();
+defineEmits<{ order: [next: string] }>();
 const { t, te } = useI18n();
 /** The product of a row when the table names products: its name, or a dash for one the viewer cannot name. */
 const productName = (id: string): string | undefined => (props.products === undefined ? undefined : (props.products.find((product) => product.id === id)?.name ?? UNKNOWN));
@@ -212,45 +215,32 @@ function onAllTargetClick(event: MouseEvent): void {
             >
           </label>
         </th>
-        <UiSortHeader
-          v-if="sort !== undefined"
+        <ColumnHead
           class="col-tape"
           :label="t('inbox.table.priority')"
-          :direction="sort === 'priority' || sort === 'triage' ? 'descending' : 'none'"
-          @sort="$emit('toggle-priority-sort')"
+          :head="heads.priority"
+          @order="$emit('order', $event)"
         />
-        <th
-          v-else
-          class="col-tape"
-          scope="col"
-          role="columnheader"
-        >
-          {{ t('inbox.table.priority') }}
-        </th>
-        <th
+        <ColumnHead
           class="col-ticket"
-          scope="col"
-          role="columnheader"
-        >
-          {{ t('inbox.table.summary') }}
-        </th>
-        <!-- Beside an open ticket the SLA and the status share a column: its head says both (`data-and`), and the status keeps its own for assistive technology. -->
-        <th
+          :label="t('inbox.table.summary')"
+          :head="heads.subject"
+          @order="$emit('order', $event)"
+        />
+        <!-- Beside an open ticket the SLA and the status share a column, and their heads the head of it. -->
+        <ColumnHead
           v-if="!hideSla"
           class="col-clock"
-          scope="col"
-          role="columnheader"
-          :data-and="t('inbox.table.andStatus')"
-        >
-          {{ t('inbox.table.sla') }}
-        </th>
-        <th
+          :label="t('inbox.table.sla')"
+          :head="heads.due"
+          @order="$emit('order', $event)"
+        />
+        <ColumnHead
           class="col-seal"
-          scope="col"
-          role="columnheader"
-        >
-          {{ t('inbox.table.status') }}
-        </th>
+          :label="t('inbox.table.status')"
+          :head="heads.status"
+          @order="$emit('order', $event)"
+        />
         <th
           v-if="products !== undefined"
           class="col-product"
@@ -259,29 +249,36 @@ function onAllTargetClick(event: MouseEvent): void {
         >
           {{ t('contacts.history.columns.product') }}
         </th>
-        <th
+        <ColumnHead
           class="col-assignee"
-          scope="col"
-          role="columnheader"
+          :label="t('inbox.table.assignee')"
+          :head="heads.assignee"
+          @order="$emit('order', $event)"
         >
           <span class="col-assignee__word">{{ t('inbox.table.assignee') }}</span>
-        </th>
-        <th
+          <UiIcon
+            v-if="heads.assignee !== undefined"
+            class="col-assignee__mark"
+            name="user"
+            :size="14"
+          />
+        </ColumnHead>
+        <ColumnHead
           v-for="field in fieldColumns"
           :key="field.id"
           class="col-field"
-          scope="col"
-          role="columnheader"
+          :label="field.label"
+          :head="heads[fieldColumnId(field)]"
+          @order="$emit('order', $event)"
         >
-          {{ field.label }}
-        </th>
-        <th
+          <span class="col-field__word">{{ field.label }}</span>
+        </ColumnHead>
+        <ColumnHead
           class="col-last"
-          scope="col"
-          role="columnheader"
-        >
-          {{ t('inbox.table.lastMessage') }}
-        </th>
+          :label="t('inbox.table.lastMessage')"
+          :head="heads.lastMessage"
+          @order="$emit('order', $event)"
+        />
         <th
           v-if="menu"
           class="col-menu"
@@ -455,6 +452,16 @@ function onAllTargetClick(event: MouseEvent): void {
 
 .col-field {
   width: var(--col-field);
+}
+
+.col-field__word {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.col-assignee__mark {
+  display: none; /* the head of the column where only the mark of the assignee fits */
 }
 
 .col-last {
@@ -631,15 +638,15 @@ function onAllTargetClick(event: MouseEvent): void {
  */
 @container queue (max-width: 70rem) {
   .inbox {
-    --cols: var(--col-check) var(--col-tape) minmax(0, 1fr) var(--col-clock) var(--col-assignee) var(--col-last) var(--col-menu);
+    --cols: var(--col-check) var(--col-tape) minmax(0, 1fr) [clock] var(--col-clock) var(--col-assignee) var(--col-last) var(--col-menu);
   }
 
   .inbox--products {
-    --cols: var(--col-check) var(--col-tape) minmax(0, 1fr) var(--col-clock) 7.5rem var(--col-assignee) var(--col-last) var(--col-menu);
+    --cols: var(--col-check) var(--col-tape) minmax(0, 1fr) [clock] var(--col-clock) 7.5rem var(--col-assignee) var(--col-last) var(--col-menu);
   }
 
   .inbox--fields {
-    --cols: var(--col-check) var(--col-tape) minmax(0, 1fr) var(--col-clock) var(--col-assignee) repeat(var(--fields), var(--col-field)) var(--col-last) var(--col-menu);
+    --cols: var(--col-check) var(--col-tape) minmax(0, 1fr) [clock] var(--col-clock) var(--col-assignee) repeat(var(--fields), var(--col-field)) var(--col-last) var(--col-menu);
   }
 
   .inbox--fields :deep(.queue-table) {
@@ -725,17 +732,14 @@ function onAllTargetClick(event: MouseEvent): void {
     font-size: var(--text-xs);
   }
 
-  /* One head for the two: «SLA y estado». */
-  .inbox:not(.inbox--no-sla) .col-seal {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
+  /* The heads of the two, side by side over their column: each orders the list by its own. */
+  .inbox:not(.inbox--no-sla) :deep(.queue-table > thead th:is(.col-clock, .col-seal)) {
+    grid-area: 1 / clock;
+    justify-self: start;
   }
 
-  .inbox .col-clock::after {
-    content: '\00a0' attr(data-and);
+  .inbox:not(.inbox--no-sla) :deep(.queue-table > thead th.col-seal) {
+    margin-inline-start: 3.25rem; /* past «SLA» and its arrow */
   }
 
   .inbox :deep(.sla-clock) {
@@ -767,6 +771,10 @@ function onAllTargetClick(event: MouseEvent): void {
     height: 1px;
     overflow: hidden;
     clip-path: inset(50%);
+  }
+
+  .col-assignee__mark {
+    display: block;
   }
 
   .inbox :deep(.queue-table > thead th.col-last),

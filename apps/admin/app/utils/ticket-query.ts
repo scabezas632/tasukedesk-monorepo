@@ -1,5 +1,9 @@
 import type { SearchTicketsRequest, TicketsListParams } from '@tasuke/sdk';
+import { apiOrder, DEFAULT_SORT, sortOf } from './inbox-order';
+import type { Sort } from './inbox-order';
 import type { View } from './navigation';
+
+export type { Sort };
 
 export const STATUS_CATEGORIES = ['NEW', 'OPEN', 'WAITING_CUSTOMER', 'ON_HOLD', 'SOLVED', 'CLOSED'] as const;
 /** ADR-0159 §2: the open categories, what the inbox opens on («Activos»). */
@@ -7,13 +11,10 @@ export const ACTIVE_CATEGORIES = ['NEW', 'OPEN', 'WAITING_CUSTOMER', 'ON_HOLD'] 
 export const PRIORITIES = ['URGENT', 'HIGH', 'NORMAL', 'LOW'] as const;
 /** Where a ticket came from (`Ticket.source`): the widget, an e-mail, the API of a product or an internal request from another ticket (ADR-0110 §2). */
 export const SOURCES = ['WEB', 'EMAIL', 'API', 'INTERNAL'] as const;
-/** The orders of the inbox, in the order the select lists them: the one it opens by first. */
-export const SORTS = ['triage', 'newest', 'oldest', 'priority'] as const;
 
 export type StatusCategoryName = (typeof STATUS_CATEGORIES)[number];
 export type PriorityName = (typeof PRIORITIES)[number];
 export type SourceName = (typeof SOURCES)[number];
-export type Sort = (typeof SORTS)[number];
 
 /** The most values one filter takes: what the API takes (`MAX_LIST_FILTER_VALUES` of the contracts). */
 export const MAX_FILTER_VALUES = 20;
@@ -76,7 +77,7 @@ export interface Filters {
 }
 
 /** The inbox opens by triage (user decision, 2026-10-08): by priority and, within each, the SLA due first (ADR-0058 §4), then the ticket that has waited longest. The API orders it. */
-export const DEFAULT_SORT: Sort = 'triage';
+export { DEFAULT_SORT };
 /** No filter at all: the tickets of every status, in the order the inbox opens by. */
 export const DEFAULT_FILTERS: Filters = { sort: DEFAULT_SORT };
 /** ADR-0159 §2: what the inbox opens on, the active tickets. */
@@ -198,7 +199,7 @@ export function filtersFromRoute(query: Record<string, unknown>, view?: View): F
   const customFields = many(query.field, clause)?.map(clauseOf);
   const columns = many(query.column, id);
   const read: Filters = {
-    sort: oneOf(query.sort, SORTS) ?? DEFAULT_SORT,
+    sort: sortOf(query.sort) ?? DEFAULT_SORT,
     ...(assignees === undefined ? {} : { assignees }),
     ...(priorities === undefined ? {} : { priorities }),
     ...(sources === undefined ? {} : { sources }),
@@ -269,6 +270,9 @@ export function withNumber(filters: Filters, number: string | undefined, view: V
   return kept === undefined ? rest : { ...rest, statuses: kept };
 }
 
+/** Whether the list has only solved or closed tickets, where no SLA clock runs. */
+export const listsOnlyDone = (filters: Pick<Filters, 'statuses'>): boolean => on(filters.statuses) && filters.statuses.every((status) => status === 'SOLVED' || status === 'CLOSED');
+
 /** Whether the statuses chosen are more than one and not «Activos»: no tab says them, so they read as a filter (ADR-0159 §2). */
 const mixesStatuses = (statuses: readonly StatusCategoryName[] | undefined): boolean => on(statuses) && statuses.length > 1 && !areStatuses(statuses, ACTIVE_CATEGORIES);
 
@@ -311,7 +315,7 @@ export function listParams(view: View, filters: Filters, productId: string, curs
   const sla = slaFlag(view, filters);
   return {
     productId,
-    sort: filters.sort,
+    ...apiOrder(filters.sort),
     limit: PAGE_SIZE,
     ...(on(filters.statuses) ? { statusCategory: [...filters.statuses] } : {}),
     ...(on(assignees) ? { assignee: [...assignees] } : {}),

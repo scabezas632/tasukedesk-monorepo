@@ -3,7 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { defineComponent, h } from 'vue';
 import type { PropType } from 'vue';
 import { describe, expect, it, vi } from 'vitest';
-import type { AgentMe, TicketListItem, WorkflowVersion } from '@tasuke/sdk';
+import type { AgentMe, CustomField, TicketListItem, WorkflowVersion } from '@tasuke/sdk';
 import es from '../../../../i18n/locales/es.json';
 import { createLookup } from '../../../utils/directory';
 import { createKanbanMoves } from '../../../utils/kanban-moves';
@@ -43,7 +43,7 @@ const NuxtLink = defineComponent({
 });
 const table = (props: Record<string, unknown> = {}) =>
   mount(InboxTable, {
-    props: { items: [item('a', 'IBU-1'), item('b', 'IBU-2')], lookup, now: NOW, selectedId: undefined, sort: 'newest', ticketLink: (ticket: TicketListItem) => ({ path: `/inbox/${ticket.id}`, query: {} }), ...props },
+    props: { items: [item('a', 'IBU-1'), item('b', 'IBU-2')], lookup, now: NOW, selectedId: undefined, ticketLink: (ticket: TicketListItem) => ({ path: `/inbox/${ticket.id}`, query: {} }), ...props },
     global: { stubs: { NuxtLink } },
     attachTo: document.body,
   });
@@ -135,18 +135,23 @@ describe('the table of the inbox', () => {
     wrapper.unmount();
   });
 
-  it('says in the header whether the priority column orders the list, and asks to toggle the sort when it is pressed', async () => {
-    const plain = table({ sort: 'newest' });
-    expect(plain.get('thead th').attributes('aria-sort')).toBe('none');
-    plain.unmount();
-    const triage = table({ sort: 'triage' });
-    expect(triage.get('thead th').attributes('aria-sort')).toBe('descending'); // the order the inbox opens in is by priority first
-    triage.unmount();
-    const sorted = table({ sort: 'priority' });
-    expect(sorted.get('thead th').attributes('aria-sort')).toBe('descending');
-    await sorted.get('thead th button').trigger('click');
-    expect(sorted.emitted('toggle-priority-sort')).toHaveLength(1);
-    sorted.unmount();
+  it('orders the list by any of its columns, each saying whether it does and asking for the next order when it is pressed', async () => {
+    const field = { id: 'f1', label: 'Plan', type: 'TEXT' } as CustomField;
+    const heads = Object.fromEntries(['priority', 'subject', 'due', 'status', 'assignee', 'field:f1', 'lastMessage'].map((id) => [id, { direction: id === 'priority' ? 'ascending' : 'none', next: `${id}-next`, words: id }]));
+    const wrapper = table({ heads, fieldColumns: [field], menu: true });
+    const buttons = wrapper.findAll('thead th button');
+    expect(buttons.map((button) => button.text())).toEqual([es.inbox.table.priority, es.inbox.table.summary, es.inbox.table.sla, es.inbox.table.status, es.inbox.table.assignee, 'Plan', es.inbox.table.lastMessage]);
+    expect(wrapper.findAll('thead th[aria-sort]').map((head) => head.attributes('aria-sort'))).toEqual(['ascending', 'none', 'none', 'none', 'none', 'none', 'none']);
+    for (const button of buttons) await button.trigger('click');
+    expect(wrapper.emitted('order')).toEqual(['priority', 'subject', 'due', 'status', 'assignee', 'field:f1', 'lastMessage'].map((id) => [`${id}-next`]));
+    wrapper.unmount();
+  });
+
+  it('leaves as plain text the head of a column that cannot order this list', () => {
+    const wrapper = table({ heads: { priority: { direction: 'none', next: 'priority', words: '' } } });
+    expect(wrapper.findAll('thead th button').map((button) => button.text())).toEqual([es.inbox.table.priority]);
+    expect(wrapper.get('thead').text()).toContain(es.inbox.table.sla);
+    wrapper.unmount();
   });
 
   it('passes on that the rows leave the company out when the page is about it', () => {
@@ -301,8 +306,8 @@ describe('the table of the inbox outside the inbox', () => {
     wrapper.unmount();
   });
 
-  it('offers no sort when the screen has no order to toggle', () => {
-    const wrapper = table({ sort: undefined });
+  it('offers no order when the screen gives it none', () => {
+    const wrapper = table();
     expect(wrapper.find('thead button').exists()).toBe(false);
     expect(wrapper.get('thead th').text()).toBe(es.inbox.table.priority);
     expect(wrapper.get('thead th').attributes('aria-sort')).toBeUndefined();

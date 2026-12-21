@@ -36,7 +36,10 @@ export const ticketListQuery = z
     /** ADR-0064 §3: the tickets of one status, a column of the board. */
     statusId: uuid.optional(),
     assignee: oneOrMany(z.union([z.enum(['me', 'unassigned']), uuid])).optional(),
-    sort: z.enum(['newest', 'oldest', 'priority', 'triage']).optional(),
+    /** ADR-0161 §9: the order by a column, its direction and, for a custom field, which one. The API says which go together. */
+    sort: z.enum(['newest', 'oldest', 'priority', 'triage', 'due', 'subject', 'status', 'assignee', 'lastMessage', 'customField']).optional(),
+    direction: z.enum(['asc', 'desc']).optional(),
+    sortCustomFieldId: uuid.optional(),
     number: z.string().regex(/^[A-Z]{2,5}-[1-9][0-9]{0,14}$/).optional(),
     /** ADR-0078 §5: the number an imported ticket had in Zendesk. */
     zendeskNumber: z.string().regex(/^[1-9][0-9]{0,18}$/).optional(),
@@ -78,7 +81,7 @@ const STATUS_ID_LIST = new RegExp(`^${UUID.source.slice(1, -1)}(,${UUID.source.s
  * comma-joined list of ids.
  */
 export const ticketStatusCountsQuery = ticketListQuery
-  .omit({ statusId: true, sort: true, limit: true, cursor: true, customFieldColumn: true })
+  .omit({ statusId: true, sort: true, direction: true, sortCustomFieldId: true, limit: true, cursor: true, customFieldColumn: true })
   .extend({ productId: uuid, statusIds: z.string().regex(STATUS_ID_LIST).optional() })
   .strict();
 

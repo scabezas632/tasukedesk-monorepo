@@ -4,6 +4,8 @@ import type { CustomField } from '@tasuke/sdk';
 import { useFilterFields } from '../../composables/useFilterFields';
 import type { FilterField, FilterSources } from '../../composables/useFilterFields';
 import { cleared, withSla } from '../../utils/filter-changes';
+import type { OrderOption } from '../../utils/column-order';
+import { sortOf } from '../../utils/inbox-order';
 import type { ColumnCount } from '../../utils/kanban';
 import { MAX_SEARCH_TEXT, hasFilters, searchOf, withNumber } from '../../utils/ticket-query';
 import type { Filters } from '../../utils/ticket-query';
@@ -36,13 +38,13 @@ const props = withDefaults(defineProps<{
   customerName?: string | undefined;
   /** How many tickets «Vencidos» and «En riesgo» would list; nothing until it is known. */
   slaCounts?: { readonly breached?: ColumnCount | undefined; readonly atRisk?: ColumnCount | undefined };
-  /** Whether the sheet carries the sort too: only where the page has no room for it in its head (a phone). */
-  withSort?: boolean;
+  /** The orders of the list, for the sheet: only where the page has no room for them in its head (a phone). */
+  order?: { readonly sort: string; readonly options: readonly OrderOption[] } | undefined;
   /** The text search on, held by the page (ADR-0082 §5); `undefined` when there is none. */
   searchText?: string | undefined;
   /** ADR-0118 §10: the custom field catalog of the product, archived fields included (the active ones are offered). */
   customFields?: readonly CustomField[];
-}>(), { tags: () => [], customerName: undefined, slaCounts: () => ({}), withSort: false, searchText: undefined, customFields: () => [] });
+}>(), { tags: () => [], customerName: undefined, slaCounts: () => ({}), order: undefined, searchText: undefined, customFields: () => [] });
 const emit = defineEmits<{ 'update:filters': [filters: Filters]; search: [text: string | undefined] }>();
 const { t } = useI18n();
 
@@ -273,11 +275,11 @@ const sheet = ref(false);
       :open="sheet"
       :fields="fields"
       :clearable="clearable"
-      :sort="withSort ? filters.sort : undefined"
+      :order="order"
       @change="change"
       @clear="(field) => change(field.without())"
       @clear-all="clearAll"
-      @update:sort="(sort) => change({ ...filters, sort })"
+      @update:sort="(sort) => change({ ...filters, sort: sortOf(sort) ?? filters.sort })"
       @close="sheet = false"
     />
   </section>

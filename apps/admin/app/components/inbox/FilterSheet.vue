@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue';
 import type { FilterField } from '../../composables/useFilterFields';
-import { SORTS } from '../../utils/ticket-query';
-import type { Filters, Sort } from '../../utils/ticket-query';
+import type { OrderOption } from '../../utils/column-order';
+import type { Filters } from '../../utils/ticket-query';
 import UiButton from '../ui/UiButton.vue';
 import UiDialog from '../ui/UiDialog.vue';
 import UiIcon from '../ui/UiIcon.vue';
@@ -11,17 +11,16 @@ import FilterEditor from './FilterEditor.vue';
 
 /**
  * ADR-0159 §5: every filter in one place, where the line has no room for them: a dialog, which on a phone is a sheet from the bottom. A row per filter with its value; pressing it shows its choices in the
- * place of the rows, with the way back. A filter with nothing to choose goes off from its own row. Each change applies at once, so «Ver tickets» only closes. With `sort`, the order of the
+ * place of the rows, with the way back. A filter with nothing to choose goes off from its own row. Each change applies at once, so «Ver tickets» only closes. With `order`, the order of the
  * list is the first row (a phone, whose head has no room for it).
  */
-const props = withDefaults(defineProps<{ open: boolean; fields: readonly FilterField[]; clearable: boolean; sort?: Sort | undefined }>(), { sort: undefined });
-const emit = defineEmits<{ change: [filters: Filters]; clear: [field: FilterField]; 'clear-all': []; 'update:sort': [sort: Sort]; close: [] }>();
+const props = withDefaults(defineProps<{ open: boolean; fields: readonly FilterField[]; clearable: boolean; order?: { readonly sort: string; readonly options: readonly OrderOption[] } | undefined }>(), { order: undefined });
+const emit = defineEmits<{ change: [filters: Filters]; clear: [field: FilterField]; 'clear-all': []; 'update:sort': [sort: string]; close: [] }>();
 const { t } = useI18n();
 
 const SORT = 'sort';
-const sorts = computed(() => SORTS.map((value) => ({ value, label: t(`inbox.sort.${value}`) })));
 const rows = computed(() => [
-  ...(props.sort === undefined ? [] : [{ id: SORT, label: t('inbox.filters.sort'), said: t(`inbox.sort.${props.sort}`), on: false, fixed: false }]),
+  ...(props.order === undefined ? [] : [{ id: SORT, label: t('inbox.filters.sort'), said: props.order.options.find((option) => option.value === props.order?.sort)?.label ?? '', on: false, fixed: false }]),
   ...props.fields.map((field) => ({
     id: field.id,
     label: field.label,
@@ -34,7 +33,7 @@ const rows = computed(() => [
 /** The row whose choices show, if any. */
 const shown = ref<string>();
 const field = computed(() => props.fields.find((one) => one.id === shown.value));
-const inside = computed(() => (shown.value === SORT && props.sort !== undefined) || field.value !== undefined);
+const inside = computed(() => (shown.value === SORT && props.order !== undefined) || field.value !== undefined);
 const title = computed(() => (!inside.value ? t('inbox.filters.toggle') : shown.value === SORT ? t('inbox.filters.sort') : (field.value?.name ?? '')));
 watch(
   () => props.open,
@@ -69,10 +68,6 @@ function takeAllOff(): void {
   showButton.value?.$el.focus();
   emit('clear-all');
 }
-function order(value: string | undefined): void {
-  const sort = SORTS.find((one) => one === value);
-  if (sort !== undefined) emit('update:sort', sort);
-}
 </script>
 
 <template>
@@ -101,15 +96,15 @@ function order(value: string | undefined): void {
           {{ t('inbox.filters.back') }}
         </UiButton>
         <ChoiceList
-          v-if="field === undefined"
+          v-if="field === undefined && order !== undefined"
           single
           hide-label
           :label="t('inbox.filters.sort')"
-          :choices="sorts"
-          :chosen="sort === undefined ? [] : [sort]"
-          @update:chosen="order($event[0])"
+          :choices="order.options"
+          :chosen="[order.sort]"
+          @update:chosen="$event[0] !== undefined && emit('update:sort', $event[0])"
         />
-        <template v-else>
+        <template v-else-if="field !== undefined">
           <FilterEditor
             hide-name
             :field="field"

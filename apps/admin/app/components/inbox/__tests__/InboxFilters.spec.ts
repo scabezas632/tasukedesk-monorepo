@@ -588,6 +588,10 @@ describe('the custom field filters', () => {
 
 // ADR-0159 §5: beside an open ticket and on a phone the filters wait behind «Filtros», in a sheet, whatever does not fit the line.
 describe('the sheet of filters', () => {
+  const ORDERS = [
+    { value: 'triage', label: 'Prioridad: urgente primero' },
+    { value: 'subject-desc', label: 'Asunto: de la Z a la A' },
+  ];
   const toggle = '[data-part="toggle"]';
   const row = (wrapper: VueWrapper, id: string) => wrapper.get(`[data-row="${id}"]`);
   const rows = (wrapper: VueWrapper): string[] => wrapper.findAll('[data-row]').map((one) => one.text());
@@ -606,10 +610,10 @@ describe('the sheet of filters', () => {
   });
 
   it('lists every filter with its value, and the order only where the page asks for it', async () => {
-    const wrapper = await opened({ filters: { sort: 'triage', priorities: ['URGENT', 'HIGH', 'LOW'] }, tabs: false, withSort: true });
+    const wrapper = await opened({ filters: { sort: 'triage', priorities: ['URGENT', 'HIGH', 'LOW'] }, tabs: false, order: { sort: 'triage', options: ORDERS } });
     expect((wrapper.get('dialog').element as HTMLDialogElement).open).toBe(true);
     expect(rows(wrapper)).toEqual([
-      expect.stringMatching(/^Orden.*Prioridad, luego la que más espera$/),
+      expect.stringMatching(/^Orden.*Prioridad: urgente primero$/),
       expect.stringMatching(/^Asignado.*Cualquiera$/),
       expect.stringMatching(/^Prioridad.*Urgente, Alta, Baja$/),
       expect.stringMatching(/^Tema.*Cualquiera$/),
@@ -635,10 +639,10 @@ describe('the sheet of filters', () => {
   });
 
   it('orders the list from its row', async () => {
-    const wrapper = await opened({ withSort: true });
+    const wrapper = await opened({ order: { sort: 'triage', options: ORDERS } });
     await press(wrapper, '[data-row="sort"] button');
-    await wrapper.findAll('dialog [data-part="choice"]')[2]!.get('input').setValue(true);
-    expect(lastUpdate(wrapper)).toEqual({ ...OPENING_FILTERS, sort: 'oldest' });
+    await wrapper.findAll('dialog [data-part="choice"]')[1]!.get('input').setValue(true);
+    expect(lastUpdate(wrapper)).toEqual({ ...OPENING_FILTERS, sort: 'subject-desc' });
   });
 
   it('takes a filter with nothing to choose off from its own row', async () => {

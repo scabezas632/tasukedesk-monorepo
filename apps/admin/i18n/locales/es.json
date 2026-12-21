@@ -1524,6 +1524,30 @@
     }
   },
   "common": {
+    "order": {
+      "option": "{column}: {order}",
+      "sort": "Ordenar: {order}",
+      "sorted": "Ordenado: {order}",
+      "urgent": "urgente primero",
+      "low": "baja primero",
+      "az": "de la A a la Z",
+      "za": "de la Z a la A",
+      "dueFirst": "vence antes",
+      "dueLast": "vence después",
+      "firstToLast": "del primero al último",
+      "lastToFirst": "del último al primero",
+      "recent": "recientes primero",
+      "old": "antiguos primero",
+      "small": "de menor a mayor",
+      "large": "de mayor a menor",
+      "earliest": "fechas más antiguas primero",
+      "latest": "fechas más recientes primero",
+      "no": "no primero",
+      "yes": "sí primero",
+      "listed": "en el orden de la lista",
+      "unlisted": "al revés de la lista",
+      "withFiles": "con archivos primero"
+    },
     "resizePanel": {
       "label": "Cambiar el ancho del panel",
       "help": "Arrastra para cambiar el ancho del panel. Doble clic o Intro: vuelve al ancho inicial."
@@ -1770,8 +1794,7 @@
     "sort": {
       "newest": "Creación: más nuevos primero",
       "oldest": "Creación: más antiguos primero",
-      "priority": "Prioridad, luego más nuevos",
-      "triage": "Prioridad, luego la que más espera"
+      "subject": "Asunto"
     },
     "filters": {
       "label": "Filtros de la bandeja",
@@ -1837,7 +1860,6 @@
       "client": "Cliente",
       "actions": "Acciones",
       "sla": "SLA",
-      "andStatus": "y estado",
       "lastMessage": "Último mensaje"
     },
     "layout": {

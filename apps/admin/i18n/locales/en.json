@@ -1524,6 +1524,30 @@
     }
   },
   "common": {
+    "order": {
+      "option": "{column}: {order}",
+      "sort": "Sort: {order}",
+      "sorted": "Sorted: {order}",
+      "urgent": "urgent first",
+      "low": "low first",
+      "az": "A to Z",
+      "za": "Z to A",
+      "dueFirst": "due first",
+      "dueLast": "due last",
+      "firstToLast": "first to last",
+      "lastToFirst": "last to first",
+      "recent": "recent first",
+      "old": "oldest first",
+      "small": "low to high",
+      "large": "high to low",
+      "earliest": "earliest dates first",
+      "latest": "latest dates first",
+      "no": "no first",
+      "yes": "yes first",
+      "listed": "in the order of the list",
+      "unlisted": "in reverse order of the list",
+      "withFiles": "with files first"
+    },
     "resizePanel": {
       "label": "Resize the panel",
       "help": "Drag to resize the panel. Double-click or press Enter to go back to the first width."
@@ -1770,8 +1794,7 @@
     "sort": {
       "newest": "Created: newest first",
       "oldest": "Created: oldest first",
-      "priority": "Priority, then newest",
-      "triage": "Priority, then waiting longest"
+      "subject": "Subject"
     },
     "filters": {
       "label": "Inbox filters",
@@ -1837,7 +1860,6 @@
       "client": "Customer",
       "actions": "Actions",
       "sla": "SLA",
-      "andStatus": "and status",
       "lastMessage": "Last message"
     },
     "layout": {

@@ -14,13 +14,13 @@ describe('the filters of the inbox in the address', () => {
     expect(filtersFromRoute({ sort: 'triage' })).toEqual(OPENING_FILTERS);
     expect(filtersFromRoute({ sort: 'newest' })).toEqual({ ...OPENING_FILTERS, sort: 'newest' });
     // An address of before the multi-value filters (one value each) still opens the same list: one value is a list of one.
-    expect(filtersFromRoute({ status: 'OPEN', assignee: 'me', priority: 'URGENT', topic: ID, team: ID, sort: 'priority', q: 'IBU-1042' })).toEqual({
+    expect(filtersFromRoute({ status: 'OPEN', assignee: 'me', priority: 'URGENT', topic: ID, team: ID, sort: 'priority-desc', q: 'IBU-1042' })).toEqual({
       statuses: ['OPEN'],
       assignees: ['me'],
       priorities: ['URGENT'],
       topicIds: [ID],
       teamIds: [ID],
-      sort: 'priority',
+      sort: 'priority-desc',
       number: 'IBU-1042',
     });
   });
@@ -202,8 +202,8 @@ describe('the request to the BFF for a view', () => {
   });
 
   it('turns every filter into the parameter the API knows, each multi-value filter as a list', () => {
-    const filters = { ...DEFAULT_FILTERS, statuses: ['OPEN'] as const, assignees: [ID], priorities: ['HIGH'] as const, topicIds: [ID], teamIds: [ID], sort: 'priority' as const, number: 'IBU-1' };
-    expect(listParams('inbox', filters, productId, 'next')).toEqual({ productId, statusCategory: ['OPEN'], assignee: [ID], priority: ['HIGH'], topicId: [ID], ownerTeamId: [ID], sort: 'priority', number: 'IBU-1', limit: 30, cursor: 'next' });
+    const filters = { ...DEFAULT_FILTERS, statuses: ['OPEN'] as const, assignees: [ID], priorities: ['HIGH'] as const, topicIds: [ID], teamIds: [ID], sort: 'priority-desc' as const, number: 'IBU-1' };
+    expect(listParams('inbox', filters, productId, 'next')).toEqual({ productId, statusCategory: ['OPEN'], assignee: [ID], priority: ['HIGH'], topicId: [ID], ownerTeamId: [ID], sort: 'priority', direction: 'desc', number: 'IBU-1', limit: 30, cursor: 'next' });
   });
 
   it('asks for several values of each filter at once', () => {

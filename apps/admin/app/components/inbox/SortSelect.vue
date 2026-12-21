@@ -1,11 +1,10 @@
 <script setup lang="ts">
-import { SORTS } from '../../utils/ticket-query';
-import type { Sort } from '../../utils/ticket-query';
+import type { OrderOption } from '../../utils/column-order';
 import UiSelect from '../ui/UiSelect.vue';
 
-/** The order of the list, one more select of the filter bar (on a phone it folds into the Filters sheet with the others). Its name is for assistive technology; sighted users read it in the selected option, which says what it orders by. */
-defineProps<{ sort: Sort }>();
-defineEmits<{ 'update:sort': [sort: Sort] }>();
+/** The order of a queue, beside the title: what the heads of its columns offer, and what has no column (ADR-0161 §5). Its name is for assistive technology; sighted users read it in the selected option, which says what it orders by. */
+defineProps<{ sort: string; options: readonly OrderOption[] }>();
+defineEmits<{ 'update:sort': [sort: string] }>();
 const { t } = useI18n();
 </script>
 
@@ -16,7 +15,7 @@ const { t } = useI18n();
     hide-label
     :label="t('inbox.filters.sort')"
     :model-value="sort"
-    :options="SORTS.map((value) => ({ value, label: t(`inbox.sort.${value}`) }))"
-    @update:model-value="$emit('update:sort', $event as Sort)"
+    :options="options"
+    @update:model-value="$emit('update:sort', $event)"
   />
 </template>

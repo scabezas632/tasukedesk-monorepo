@@ -310,6 +310,55 @@ describe('the discarded list with «Vencidos» in the address', () => {
 });
 
 
+// ADR-0161 §5: the heads and the select ask for the same orders, and the address keeps the one chosen.
+describe('the order of the queue page', () => {
+  const heads = (wrapper: ReturnType<typeof mountPage>) => wrapper.findAll('thead th button').map((button) => button.text());
+  const page = async (query: Record<string, string> = {}): Promise<ReturnType<typeof mountPage>> => {
+    route.query = query;
+    listOutcome = [() => ({ items: [item('a', 'UNO-1')], nextCursor: null })];
+    const wrapper = mountPage();
+    await flushPromises();
+    return wrapper;
+  };
+
+  it('opens by priority, and orders by the column that is pressed', async () => {
+    const wrapper = await page();
+    expect(listQueries[0]).toMatchObject({ sort: 'triage' });
+    expect(wrapper.get('thead th.col-tape').attributes('aria-sort')).toBe('ascending');
+    await wrapper.get('thead th.col-ticket button').trigger('click');
+    expect(replace).toHaveBeenLastCalledWith({ path: '/inbox', query: { sort: 'subject' } });
+    wrapper.unmount();
+  });
+
+  it('asks the API for the order of the address, and turns it around and back from its head', async () => {
+    const wrapper = await page({ sort: 'lastMessage-desc' });
+    expect(listQueries[0]).toMatchObject({ sort: 'lastMessage', direction: 'desc' });
+    expect(wrapper.get('thead th.col-last').attributes('aria-sort')).toBe('descending');
+    expect(wrapper.get<HTMLSelectElement>('#filter-sort').element.value).toBe('lastMessage-desc');
+    await wrapper.get('thead th.col-last button').trigger('click');
+    expect(replace).toHaveBeenLastCalledWith({ path: '/inbox', query: { sort: 'lastMessage' } });
+    wrapper.unmount();
+  });
+
+  it('does not order by the SLA where no clock runs, and keeps it in the address for the list where one does', async () => {
+    const wrapper = await page({ sort: 'due-desc', status: 'SOLVED' });
+    expect(listQueries[0]).toMatchObject({ sort: 'triage' });
+    expect(heads(wrapper)).not.toContain(es.inbox.table.sla);
+    expect(wrapper.get('thead th.col-clock').text()).toBe(es.inbox.table.sla);
+    expect(replace).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
+  it('orders by no column while a text is searched, where the relevance does', async () => {
+    const wrapper = await page();
+    await wrapper.get('input[type="search"]').setValue('factura');
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+    expect(heads(wrapper)).toEqual([]);
+    wrapper.unmount();
+  });
+});
+
 // ADR-0118 §10: the clauses by custom field value and the columns of the address reach the list once the product's catalog is read; a field it lacks is left out of both.
 describe('the custom field filter and columns of the queue page', () => {
   const PLATFORM = '3d5f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a01';

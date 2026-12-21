@@ -59,7 +59,9 @@ describe('the query of the ticket list', () => {
   });
 
   it('accepts every sort of the API, the triage one included', () => {
-    for (const sort of ['newest', 'oldest', 'priority', 'triage']) expect(ticketListQuery.parse({ sort }).sort).toBe(sort);
+    for (const sort of ['newest', 'oldest', 'priority', 'triage', 'due', 'subject', 'status', 'assignee', 'lastMessage', 'customField']) expect(ticketListQuery.parse({ sort }).sort).toBe(sort);
+    expect(ticketListQuery.parse({ sort: 'customField', sortCustomFieldId: ID, direction: 'desc' })).toEqual({ sort: 'customField', sortCustomFieldId: ID, direction: 'desc' });
+    expect(ticketListQuery.safeParse({ sort: 'subject', direction: 'up' }).success).toBe(false);
   });
 
   it('accepts unassigned or an agent id as the assignee', () => {

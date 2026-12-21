@@ -10,6 +10,8 @@ export const ICON_PATHS = {
   'chevron-left': 'M15 6l-6 6 6 6',
   'chevron-right': 'M9 6l6 6-6 6',
   calendar: 'M5 6h14a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1z M4 10h16 M8 4v4 M16 4v4',
+  'arrow-up': 'M12 19V5 M6 11l6-6 6 6',
+  'arrow-down': 'M12 5v14 M6 13l6 6 6-6',
   'arrow-left': 'M19 12H5 M11 6l-6 6 6 6',
   x: 'M6 6l12 12 M18 6L6 18',
   plus: 'M12 5v14 M5 12h14',

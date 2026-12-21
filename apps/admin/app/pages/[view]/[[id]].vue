@@ -43,7 +43,10 @@ import type { BulkActionType } from '../../utils/ticket-bulk-actions';
 import { createTicketSelection, selectedOf, selectionProducts } from '../../utils/ticket-selection';
 import { createWorkflowVersions, workflowVersionUrl } from '../../utils/workflow-versions';
 import { tabOf } from '../../utils/status-tabs';
-import { boardFilters, filtersFromRoute, filtersToRoute, hasFilters, listParams, searchBody } from '../../utils/ticket-query';
+import { headOf } from '../../utils/column-order';
+import type { OrderHead } from '../../utils/column-order';
+import { DEFAULT_SORT, INBOX_HOME, inboxColumns, inboxSorts, shownSort, sortOf } from '../../utils/inbox-order';
+import { boardFilters, filtersFromRoute, filtersToRoute, hasFilters, listParams, listsOnlyDone, searchBody } from '../../utils/ticket-query';
 import type { Filters } from '../../utils/ticket-query';
 import { cleared, withColumns } from '../../utils/filter-changes';
 import { columnFields, keptForCatalog } from '../../utils/inbox-custom-fields';
@@ -83,6 +86,17 @@ const filters = computed(() => (fieldCatalog.value === undefined ? askedFilters.
 /** The fields «Vista» offers as columns, and the ones shown, in the order chosen. */
 const columnChoices = computed(() => columnFields(catalogFields.value).map((field) => ({ value: field.id, label: field.label })));
 const fieldColumns = computed(() => (filters.value.columns ?? []).flatMap((id) => catalogFields.value.filter((field) => field.id === id)));
+/**
+ * ADR-0161 §5: what orders the list on screen: the order of the address, or the inbox's own while the address names one this list does not offer (the SLA of the closed tabs, the status of the board, a
+ * field whose column is not shown). The heads of the table and the «Orden» select ask for the same orders; while a text is searched the relevance orders, so no head does (ADR-0082).
+ */
+const orderContext = computed(() => ({ fields: fieldColumns.value, closed: view.value === 'discarded' || listsOnlyDone(filters.value), table: layout.value === 'table' }));
+const listed = computed<Filters>(() => ({ ...filters.value, sort: shownSort(filters.value.sort, orderContext.value) }));
+const sorts = computed(() => inboxSorts(orderContext.value, t));
+const heads = computed<Record<string, OrderHead>>(() =>
+  searching.value ? {} : Object.fromEntries(inboxColumns(orderContext.value, t).map((column) => [column.id, headOf(column, listed.value.sort, INBOX_HOME)])),
+);
+const orderBy = (sort: string): Promise<unknown> => setFilters({ ...filters.value, sort: sortOf(sort) ?? DEFAULT_SORT });
 /**
  * ADR-0082 §5: the text search on, if any. It lives here only: never in the address, the history, the browser's storage or a log, so it is gone after a reload. It lists
  * through `POST /api/tickets/search` with the filters of the address.
@@ -172,13 +186,13 @@ watch([productId, view], () => (searchText.value = undefined));
  * directory, whose statuses are its columns.
  */
 const fieldsWaiting = computed(() => namesFields.value && !catalogSettled.value);
-const requestKey = computed(() => JSON.stringify([productId.value, view.value, filters.value, layout.value, layout.value === 'kanban' && directoryReady.value, searchText.value ?? null, fieldsWaiting.value]));
+const requestKey = computed(() => JSON.stringify([productId.value, view.value, listed.value, layout.value, layout.value === 'kanban' && directoryReady.value, searchText.value ?? null, fieldsWaiting.value]));
 watch(
   requestKey,
   () => {
     const product = productId.value;
     const current = view.value;
-    const selected = filters.value;
+    const selected = listed.value;
     const text = searchText.value;
     store.value = undefined;
     board.value = undefined;
@@ -365,8 +379,6 @@ const clearFilters = (): Promise<unknown> => {
   searchText.value = undefined;
   return view.value === undefined ? Promise.resolve() : setFilters(cleared(filters.value, view.value));
 };
-/** The priority column: the inbox is ordered by priority (by triage, or plainly by priority) or it is not; pressing it goes to the creation order and back to triage. */
-const togglePrioritySort = (): Promise<unknown> => setFilters({ ...filters.value, sort: filters.value.sort === 'triage' || filters.value.sort === 'priority' ? 'newest' : 'triage' });
 
 const ids = computed(() => store.value?.state.items.map((item) => item.id) ?? []);
 const position = computed(() => (selectedId.value === undefined ? -1 : ids.value.indexOf(selectedId.value)));
@@ -508,8 +520,9 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
         <SortSelect
           v-if="!phone && productId !== undefined"
           class="queue__sort"
-          :sort="filters.sort"
-          @update:sort="(sort) => setFilters({ ...filters, sort })"
+          :sort="listed.sort"
+          :options="sorts"
+          @update:sort="orderBy"
         />
         <ViewMenu
           v-if="!phone && productId !== undefined && layout === 'table'"
@@ -586,7 +599,7 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
         :agents="directory.agents.filter((agent) => agent.active)"
         :me-id="agent?.id"
         :customer-name="customerName"
-        :with-sort="phone"
+        :order="phone ? { sort: listed.sort, options: sorts } : undefined"
         :search-text="searchText"
         :custom-fields="catalogFields"
         @update:filters="setFilters"
@@ -725,7 +738,7 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
           :now="now"
           :selected-id="activeId"
           :ticket-link="rowLink"
-          :sort="filters.sort"
+          :heads="heads"
           :menu="works"
           :loading="listLoading"
           :moves="works ? moves : undefined"
@@ -735,7 +748,7 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
           :density="preferences.inboxDensity"
           :field-columns="fieldColumns"
           :hide-sla="view === 'discarded'"
-          @toggle-priority-sort="togglePrioritySort"
+          @order="orderBy"
         >
           <template #top>
             <SelectionBar
