@@ -74,6 +74,17 @@ el chart no cambian. La API lo lee una vez al arrancar: si falta, arranca igual,
 - Los límites de memoria del Compose (`deploy.resources.limits`) se ajustan en `compose.yaml`; la caché de MongoDB
   (`--wiredTigerCacheSizeGB`) se sube junto con su límite.
 
+## Orden y filtros de SLA de las derivaciones
+
+La versión que trae [ADR-0161](../adr/0161-derivaciones-con-el-diseno-de-la-bandeja-y-orden-por-columna.md) guarda en cada
+derivación cuándo vence, cuándo entra en riesgo y una copia de la prioridad y el asunto de su primer ticket. La migración
+`2026-12-21-001-escalation-queue-order` completa esos datos en las derivaciones existentes, por lotes de 200.
+
+Durante una actualización gradual, una derivación que guarde una réplica de la versión anterior puede aparecer de más en
+«Vencidas» o ir al final al ordenar por prioridad o asunto. Lo corrige la tarea `escalations.repair-queue-order`, que la
+migración deja en cada organización: corre cada hora durante un día y luego termina. Cuando corrige algo, escribe
+`escalation_queue_order_repaired` con la cantidad. No hay que hacer nada a mano.
+
 ## Búsqueda de texto y Atlas Search
 
 La bandeja busca tickets por su asunto, su extracto, su número, el nombre de su contacto (nunca su correo) y lo escrito

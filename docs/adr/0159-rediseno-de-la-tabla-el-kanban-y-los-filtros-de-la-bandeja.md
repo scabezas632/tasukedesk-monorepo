@@ -2,6 +2,8 @@
 
 - Estado: Aceptada (2026-12-21)
 - Implementación: Completa
+- Modificada por: [ADR-0161](0161-derivaciones-con-el-diseno-de-la-bandeja-y-orden-por-columna.md) (§3: todas las
+  cabeceras de la tabla ordenan)
 - Decidida por: el dueño del producto pidió el 2026-12-21 una mejora visual que permita «ver datos importantes
   más fácilmente, interactuar de manera fácil, mejorar el ui y ux», también en «la sección de filtros». Revisó la maqueta
   en claro y en oscuro, aprobó la dirección y decidió que la bandeja abra en «Activos». El resto son decisiones de diseño

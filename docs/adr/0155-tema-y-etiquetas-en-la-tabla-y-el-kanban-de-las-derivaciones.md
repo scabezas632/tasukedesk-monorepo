@@ -2,6 +2,8 @@
 
 - Estado: Aceptada
 - Implementación: Completa
+- Modificada por: [ADR-0161](0161-derivaciones-con-el-diseno-de-la-bandeja-y-orden-por-columna.md) (§2: el tema y la
+  primera etiqueta van en la segunda línea de la columna «Ticket»)
 - Decidida por: el dueño del producto, que el 2026-12-16 pidió, para las derivaciones a otro equipo, «la tabla y el
   kanban deben tenerlo»: el tema y las etiquetas del ticket. Qué ticket se muestra cuando la derivación tiene varios
   (§1), dónde va en la fila (§2) y lo que se muestra cuando falta un dato (§3) son decisiones técnicas de la

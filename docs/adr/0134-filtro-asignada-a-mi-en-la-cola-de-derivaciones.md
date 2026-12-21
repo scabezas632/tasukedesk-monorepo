@@ -2,6 +2,8 @@
 
 - Estado: Aceptada (2026-12-02)
 - Implementación: Completa
+- Modificada por: [ADR-0161](0161-derivaciones-con-el-diseno-de-la-bandeja-y-orden-por-columna.md) (§1: el selector
+  «Asignada a» de la cola pasa a ser el botón «Asignadas a mí»)
 - Fecha: 2026-12-02
 - Decidida por: el dueño del producto, el 2026-12-02, al preguntar cómo ve solo sus derivaciones un agente de un equipo
   de nivel 2 o superior

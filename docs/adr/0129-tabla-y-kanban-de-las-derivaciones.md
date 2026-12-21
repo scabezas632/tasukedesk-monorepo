@@ -4,7 +4,9 @@
 - Implementación: Completa
 - Modificada por: [ADR-0134](0134-filtro-asignada-a-mi-en-la-cola-de-derivaciones.md) (§2 y §6: el filtro «Asignada a»
   de la cola, `assignee=me`) y [ADR-0155](0155-tema-y-etiquetas-en-la-tabla-y-el-kanban-de-las-derivaciones.md) (§6 y §7:
-  el tema y las etiquetas del ticket en la fila y en la tarjeta)
+  el tema y las etiquetas del ticket en la fila y en la tarjeta). También por
+  [ADR-0161](0161-derivaciones-con-el-diseno-de-la-bandeja-y-orden-por-columna.md) (§2, §3, §4 y §7: las pantallas abren en
+  «Abiertas», con una pestaña por estado y orden por columna, y cambian la fila, las columnas plegadas y la tarjeta)
 - Fecha: 2026-12-01
 - Modifica a: [ADR-0055](0055-reglas-de-las-derivaciones-del-piloto.md) (§1: la cola se lee de un equipo o de todos
   los del agente, y en todos los estados por defecto), [ADR-0056](0056-notas-y-avisos-de-la-derivacion.md) (§5) y

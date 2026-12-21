@@ -1,7 +1,7 @@
 # ADR-0161: Las derivaciones con el diseño de la bandeja, y orden por columna en las dos
 
 - Estado: Aceptada (2026-12-21)
-- Implementación: Pendiente (en desarrollo)
+- Implementación: Completa
 - Fecha: 2026-12-21
 - Decidida por: el dueño del producto, 2026-12-21: «la bandeja de derivaciones no tiene el nuevo diseño de la bandeja
   normal». Pidió incluir los filtros de vencidas y en riesgo y, al ver la maqueta, «que se pueda ordenar cualquier columna
@@ -153,6 +153,22 @@ orden fijo.
   lleva el id de la última fila, y la API vuelve a leer su valor.
 - Como hoy, las páginas no son una foto: si un valor cambia mientras se pagina, una fila puede repetirse o saltarse. El panel
   muestra cada una una sola vez.
+
+### 10. Datos existentes y actualización
+- La migración `2026-12-21-001-escalation-queue-order` completa los dos instantes y la copia del primer ticket, por lotes.
+  Se puede repetir sin efecto y no cambia la versión de ninguna derivación.
+- Mientras convive una réplica de la versión anterior, lo que ella guarde queda sin esos datos. Por eso la migración deja en
+  cada organización la tarea `escalations.repair-queue-order`: revisa las derivaciones abiertas y las que no tienen la
+  copia, cada hora durante un día, corrige solo lo que difiere y termina. Es el mismo recurso que usó ADR-0104 §6.
+- Medido el 2026-12-21 en una máquina de desarrollo, con los datos en memoria, para una página de 25 filas:
+
+| Lista | Orden | Tiempo |
+|---|---|---|
+| 20.000 derivaciones cerradas | Cualquier columna | 41 a 60 ms |
+| 300 derivaciones abiertas, entre esas 20.000 | Cualquier columna | 2 a 14 ms |
+| 58.500 tickets cerrados de un producto | Campo personalizado | 167 a 186 ms |
+| 1.500 tickets abiertos, entre esos 58.500 | Campo personalizado | 7 a 52 ms |
+| 58.500 tickets cerrados de un producto | Asunto | 1 ms |
 
 ## Consecuencias
 - Un agente que trabaja en la bandeja y en derivaciones aprende una sola pantalla.

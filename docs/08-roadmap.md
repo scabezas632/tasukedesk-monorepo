@@ -80,6 +80,10 @@ piloto y el widget para clientes va después. El diseño lo rige [ADR-0074](adr/
   ([ADR-0159](adr/0159-rediseno-de-la-tabla-el-kanban-y-los-filtros-de-la-bandeja.md), implementada): abre en «Activos», con
   pestañas por estado; filas de dos líneas con una columna para el SLA; una sola línea de filtros, con «En riesgo». Las
   vistas guardadas siguen en el backlog.
+- Derivaciones con el diseño de la bandeja, y orden por columna en las dos
+  ([ADR-0161](adr/0161-derivaciones-con-el-diseno-de-la-bandeja-y-orden-por-columna.md), implementada): «Derivaciones» y
+  «Mis derivaciones» abren en «Abiertas», con pestañas por estado, «Vencidas» y «En riesgo»; todas las columnas de esas tablas
+  y de la bandeja ordenan, también los campos personalizados.
 - Edición masiva de tickets en la bandeja ([ADR-0084](adr/0084-edicion-masiva-de-tickets.md), aceptada el
   2026-10-23; implementada): una casilla por fila de la tabla y por tarjeta del kanban, `x` y Shift + clic, y una barra
   con «N seleccionados». Sobre hasta 100 tickets de un mismo producto se aplica **una** acción: asignar, prioridad,

@@ -2,6 +2,8 @@
 
 - Estado: Aceptada (2026-10-17)
 - Implementación: Completa
+- Modificada por: [ADR-0161](0161-derivaciones-con-el-diseno-de-la-bandeja-y-orden-por-columna.md) (las vistas se eligen
+  con dos botones que se excluyen, «Asignadas a mí» y «Derivé yo»; la URL no cambia)
 - Fecha: 2026-10-17
 - Modifica a: [ADR-0056](0056-notas-y-avisos-de-la-derivacion.md) (§5: la vista por defecto pasa a ser la de todos los
   tickets de los equipos de mesa de ayuda del agente, se agrega la vista «Derivé yo» con derivaciones cerradas, y cambia
