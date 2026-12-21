@@ -46,10 +46,17 @@ describe('the shell of a row of a queue', () => {
     expect(row().get('tr').attributes('aria-selected')).toBe('false');
   });
 
-  it('shows the SLA badge after the number only when there is one', () => {
-    const withSla = row({ sla: { firstResponse: { state: 'RUNNING', standing: 'BREACHED', dueAt: '2026-10-08T11:00:00.000Z', breachedAt: '2026-10-08T11:00:00.000Z', metAt: null }, resolution: { state: 'RUNNING', standing: 'ON_TIME', dueAt: '2026-10-08T20:00:00.000Z', breachedAt: null, metAt: null } } });
-    expect(withSla.get('.row__summary [data-part="sla-badge"]').classes()).toContain('row__sla');
-    expect(row().find('[data-part="sla-badge"]').exists()).toBe(false);
+  // ADR-0159 §3: a ticket of the inbox writes its own two lines, and keeps the shell: the tape, the wash and the link that covers the row.
+  it('lets whoever shows it write the summary in its place', () => {
+    const wrapper = mount(QueueRow, {
+      props: { number: 'IBU-1042', to: '/inbox/tk1', now: NOW, selected: false, priority: 'URGENT', waitingSince: '2026-10-08T11:48:00.000Z', subject: 'No puedo entrar' },
+      slots: { summary: () => h('span', { 'data-part': 'own' }, 'IBU-1042') },
+      global: { stubs: { NuxtLink } },
+      attachTo: document.createElement('tbody'),
+    });
+    expect(wrapper.get('td.row__summary').element.children).toHaveLength(1);
+    expect(wrapper.get('td.row__summary [data-part="own"]').text()).toBe('IBU-1042');
+    expect(wrapper.find('[data-part="subject"]').exists()).toBe(false);
   });
 
   it('keeps the text of the summary together and puts what a row adds under it after the text, in the same cell (ADR-0155)', () => {

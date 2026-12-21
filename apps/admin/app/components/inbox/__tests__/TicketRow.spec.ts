@@ -8,6 +8,7 @@ import type { AgentMe, TicketListItem, WorkflowVersion } from '@tasuke/sdk';
 import es from '../../../../i18n/locales/es.json';
 import { createKanbanMoves } from '../../../utils/kanban-moves';
 import { createTicketAssignments } from '../../../utils/ticket-assignments';
+import { setSlaTimeFormat } from '../../../utils/sla-time-format';
 import { createWorkflowVersions } from '../../../utils/workflow-versions';
 import TicketRow from '../TicketRow.vue';
 
@@ -71,29 +72,33 @@ describe('a row of the inbox', () => {
     expect(wrapper.get('[data-part="wait"]').text()).toBe('12m');
   });
 
-  // One "Cliente" cell: the company leads and the contact is muted under it. On the page of a company every row is of that company, so the contact leads alone.
-  it('merges the company and the contact in one cell, the company first', () => {
-    const wrapper = row({});
-    expect(wrapper.find('[data-part="company"]').text()).toBe('Acme');
-    expect(wrapper.get('[data-part="contact"]').text()).toBe('Jane Customer');
-    expect(wrapper.findAll('td').filter((cell) => cell.find('[data-part="company"]').exists() && cell.find('[data-part="contact"]').exists())).toHaveLength(1);
-    expect(wrapper.get('[data-part="contact"]').classes()).toContain('row__contact--muted');
-    // One line: the company, then the contact after it (the contact is the one that gives way).
-    const cell = wrapper.get('.row__client-line');
-    expect(cell.element.children[0]?.getAttribute('data-part')).toBe('company');
-    expect(cell.element.children[1]?.getAttribute('data-part')).toBe('contact');
+  // ADR-0159 §3: the subject is the first line, always at the same place; the second one is the number, the channel, the company with the contact, and the tags.
+  it('puts the subject on the first line of the ticket, and the number, the channel, the client and the tags on the second', () => {
+    const cell = row({ tagIds: ['tg1'] }).get('.row__summary');
+    const parts = cell.findAll('[data-part]').map((part) => part.attributes('data-part'));
+    expect(parts.filter((part) => ['subject', 'number', 'source', 'company', 'contact', 'item-tags'].includes(part!))).toEqual(['subject', 'number', 'source', 'company', 'contact', 'item-tags']);
+    expect(cell.get('[data-part="subject"]').attributes('title')).toBe('No puedo entrar al panel');
+    expect(cell.get('[data-part="client"]').text()).toBe('Acme · Jane Customer');
+    expect(cell.get('[data-part="client"]').attributes('title')).toBe('Acme · Jane Customer');
   });
 
-  // ADR-0091 §4: the row shows the ticket's tags and, apart and named as such, its company's.
-  it('shows the tags of the ticket and, apart, the tags of its company, by name', () => {
+  // ADR-0091 §4, ADR-0159 §3: one line of tags: the first, and how many more; the names of the rest are text for a screen reader, the company's told apart.
+  it('shows the first tag and how many more, saying which ones are of the company', () => {
     const wrapper = row({ tagIds: ['tg1'], companyTagIds: ['tg2'] });
     expect(wrapper.get('[data-part="item-ticket-tags"]').attributes('aria-label')).toBe('Etiquetas del ticket');
     expect(wrapper.get('[data-part="item-ticket-tags"]').text()).toBe('Riesgo de churn');
-    const company = wrapper.get('[data-part="item-company-tags"]');
-    expect(company.get('ul').attributes('aria-label')).toBe('Etiquetas de la empresa');
-    expect(company.findAll('[data-part="tag-name"]').map((name) => name.text())).toEqual(['VIP']);
-    expect(company.get('[data-part="tag"]').text()).toContain('(archivada)');
+    expect(wrapper.get('[data-part="tags-rest"] [aria-hidden="true"]').text()).toBe('+1');
+    expect(wrapper.get('[data-part="tags-rest"] .sr-only').text()).toBe('Más etiquetas: VIP (archivada) (de la empresa)');
+    expect(wrapper.get('[data-part="item-tags"]').attributes('title')).toBe('Riesgo de churn, VIP (archivada) (de la empresa)');
+    expect(row({ tagIds: ['tg1'] }).find('[data-part="tags-rest"]').exists()).toBe(false);
     expect(row().find('[data-part="item-tags"]').exists()).toBe(false);
+  });
+
+  it('introduces the tag of the company by its word when the ticket has none', () => {
+    const tags = row({ companyTagIds: ['tg2'] }).get('[data-part="item-tags"]');
+    expect(tags.get('ul').attributes('aria-label')).toBe('Etiquetas de la empresa');
+    expect(tags.get('[data-part="tags-company"]').text()).toBe('Empresa');
+    expect(tags.get('[data-part="tag"]').text()).toContain('(archivada)');
   });
 
   // Where the ticket came from, compact: an icon named for assistive technology, with the same words as its tooltip.
@@ -106,7 +111,7 @@ describe('a row of the inbox', () => {
   it('leaves the company out when the page is already about it, and the contact leads', () => {
     const wrapper = row({}, { hideCompany: true });
     expect(wrapper.find('[data-part="company"]').exists()).toBe(false);
-    expect(wrapper.get('[data-part="contact"]').classes()).not.toContain('row__contact--muted');
+    expect(wrapper.get('[data-part="client"]').text()).toBe('Jane Customer');
   });
 
   it('shows the number as the link and the status in its own seal column', () => {
@@ -126,17 +131,16 @@ describe('a row of the inbox', () => {
     expect(wrapper.get('.row__seal .seal__kanji').text()).toBe('済');
   });
 
-  it('shows the subject, and the start of the first message under it', () => {
+  it('leaves the start of the message to the ticket when there is a subject', () => {
     const wrapper = row();
     expect(wrapper.get('[data-part="subject"]').text()).toBe('No puedo entrar al panel');
-    expect(wrapper.get('[data-part="excerpt"]').text()).toContain('desde ayer no puedo iniciar sesión');
+    expect(wrapper.find('[data-part="excerpt"]').exists()).toBe(false);
   });
 
   it('shows the start of the first message in the place of a subject that is not there', () => {
     const wrapper = row({ subject: null });
     expect(wrapper.find('[data-part="subject"]').exists()).toBe(false);
     expect(wrapper.get('[data-part="excerpt"]').text()).toContain('desde ayer no puedo iniciar sesión');
-    expect(wrapper.get('[data-part="excerpt"]').classes()).toContain('row__excerpt--lead');
   });
 
   it('names the contact, the company and the assignee, by name and never by id', () => {
@@ -150,7 +154,7 @@ describe('a row of the inbox', () => {
   it('says what is missing in words: no assignee, and nothing for a contact without company', () => {
     const wrapper = row({ contact: { contactId: 'ct', displayName: 'Jane Customer', companyId: null }, assigneeId: null });
     expect(wrapper.find('[data-part="company"]').exists()).toBe(false);
-    expect(wrapper.get('[data-part="contact"]').classes()).not.toContain('row__contact--muted');
+    expect(wrapper.get('[data-part="client"]').text()).toBe('Jane Customer');
     expect(wrapper.get('[data-part="assignee"]').text()).toBe('Sin asignar');
   });
 
@@ -209,20 +213,50 @@ describe('a row of the inbox', () => {
     expect(row().find('[data-part="stamp"]').exists()).toBe(false);
   });
 
-  // ADR-0058 §4: the most urgent clock in words, right after the number, so the ellipsis of the subject never hides it.
-  it('shows the SLA badge of the most urgent clock right after the number, in words', () => {
+  // ADR-0058 §4, ADR-0159 §3: the most urgent clock in words, in a column of its own, with the name of the clock under it.
+  describe('the SLA of the row', () => {
     const due = (minutes: number): string => new Date(NOW + minutes * 60_000).toISOString();
-    const wrapper = row({
-      sla: {
-        firstResponse: { state: 'RUNNING', standing: 'BREACHED', dueAt: due(-125), breachedAt: due(-125), metAt: null },
-        resolution: { state: 'RUNNING', standing: 'ON_TIME', dueAt: due(600), breachedAt: null, metAt: null },
-      },
+    const clocks = (standing: 'BREACHED' | 'AT_RISK', minutes: number) => ({
+      firstResponse: { state: 'RUNNING', standing, dueAt: due(minutes), breachedAt: standing === 'BREACHED' ? due(minutes) : null, metAt: null } as const,
+      resolution: { state: 'RUNNING', standing: 'ON_TIME', dueAt: due(600), breachedAt: null, metAt: null } as const,
     });
-    const badge = wrapper.get('.row__summary [data-part="sla-badge"]');
-    expect(badge.get('[data-part="sla-text"]').text()).toBe('Vencido hace 2 h 5 min');
-    expect(badge.attributes('data-tone')).toBe('breached');
-    const parts = [...wrapper.get('.row__summary .row__text').element.children].map((child) => child.getAttribute('data-part'));
-    expect(parts.slice(0, 2)).toEqual(['number', 'sla-badge']);
+
+    it('is in its own column: the badge and the clock it is about', () => {
+      const cell = row({ sla: clocks('BREACHED', -125) }).get('.row__clock');
+      expect(cell.get('[data-part="sla-text"]').text()).toBe('Vencido hace 2 h 5 min');
+      expect(cell.get('[data-part="sla-badge"]').attributes('data-tone')).toBe('breached');
+      expect(cell.get('[data-part="sla-clock"]').text()).toBe('Primera respuesta');
+      expect(cell.get('[data-part="sla-clock"]').attributes('aria-hidden')).toBe('true'); // the badge already says it to a screen reader
+    });
+
+    it('says a ticket at risk in short, with the words of the risk for a screen reader', () => {
+      const badge = row({ sla: clocks('AT_RISK', 25) }).get('.row__clock [data-part="sla-badge"]');
+      expect(badge.get('[data-part="sla-text"]').text()).toBe('Vence en 25 min');
+      expect(badge.get('.sr-only').text()).toBe('Primera respuesta, en riesgo:');
+    });
+
+    it('writes the moment in the place of the clock for an agent who asked for the time left and the moment', () => {
+      setSlaTimeFormat('both');
+      const cell = row({ sla: clocks('AT_RISK', 25) }).get('.row__clock');
+      expect(cell.get('[data-part="sla-text"]').text()).toBe('Vence en 25 min');
+      expect(cell.get('[data-part="sla-clock"]').text()).toBe('08-10-2026 12:25');
+      setSlaTimeFormat(undefined);
+    });
+  });
+
+  // ADR-0159 §3: how long ago the last message was, and how many there are: the waiting time left the tape for this column.
+  it('says how long ago the last message was, with its moment, and how many messages there are', () => {
+    const cell = row().get('.row__last');
+    expect(cell.get('time').text()).toBe('hace 12 min');
+    expect(cell.get('time').attributes('datetime')).toBe('2026-10-08T11:48:00.000Z');
+    expect(cell.get('time').attributes('title')).toContain('11:48');
+    expect(cell.get('[data-part="message-count"]').text()).toBe('3 mensajes');
+    expect(row({ messageCount: 1 }).get('[data-part="message-count"]').text()).toBe('1 mensaje');
+  });
+
+  it('wears the mark of the assignee beside their name, and an empty ring for nobody', () => {
+    expect(row().get('.row__assignee [data-part="agent-mark"]').attributes('data-initials')).toBe('AA');
+    expect(row({ assigneeId: null }).get('.row__assignee [data-part="agent-mark"]').classes()).toContain('agent-mark--nobody');
   });
 
   it('shows no SLA badge without clocks, nor for targets met or stopped', () => {
@@ -239,7 +273,7 @@ describe('the customer of an internal request in a row', () => {
 
   it('shows the original customer and their company, without the tags of the company of the agent', () => {
     const wrapper = row({ ...request, companyTagIds: ['tg2'], tagIds: ['tg1'], originCustomer: { displayName: 'Jane Customer', companyId: 'c1', contactId: null } });
-    expect([wrapper.get('[data-part="contact"]').text(), wrapper.get('[data-part="contact"]').attributes('title')]).toEqual(['Jane Customer', 'Jane Customer']);
+    expect([wrapper.get('[data-part="contact"]').text(), wrapper.get('[data-part="client"]').attributes('title')]).toEqual(['Jane Customer', 'Acme · Jane Customer']);
     expect(wrapper.get('[data-part="company"]').text()).toBe('Acme');
     expect(wrapper.get('[data-part="item-ticket-tags"]').text()).toBe('Riesgo de churn');
     expect(wrapper.find('[data-part="item-company-tags"]').exists()).toBe(false);
@@ -268,7 +302,6 @@ describe('a row of the inbox outside the inbox', () => {
 
   it('has no client cell when the screen is about one customer', () => {
     const wrapper = row({}, { hideClient: true });
-    expect(wrapper.find('.row__client').exists()).toBe(false);
     expect(wrapper.find('[data-part="contact"]').exists()).toBe(false);
   });
 });
@@ -367,7 +400,7 @@ describe('the pickers of a row of the inbox', () => {
     table.append(body);
     document.body.append(table);
     const wrapper = mount(TicketRow, {
-      props: { item: item({ assigneeId: null, ...overrides }), lookup: pickerLookup, now: NOW, selected: false, to: '/inbox/tk1', menu: true, moves, assignments, ...props },
+      props: { item: item({ assigneeId: 'bo', ...overrides }), lookup: pickerLookup, now: NOW, selected: false, to: '/inbox/tk1', menu: true, moves, assignments, ...props },
       global: { stubs: { NuxtLink } },
       attachTo: body,
     });
@@ -397,22 +430,53 @@ describe('the pickers of a row of the inbox', () => {
 
   it('makes the assignee a button that lists «Asignarme», the others and «Sin asignar», the current one checked, and gives the ticket to the one pressed', async () => {
     const { wrapper, assign } = inInbox();
-    expect(assigneePicker(wrapper).attributes('aria-label')).toBe('Cambiar el asignado de IBU-1042 (Sin asignar)');
-    expect(assigneePicker(wrapper).get('[data-part="assignee"]').text()).toBe('Sin asignar');
+    expect(assigneePicker(wrapper).attributes('aria-label')).toBe('Cambiar el asignado de IBU-1042 (Bruno Baja)');
+    expect(assigneePicker(wrapper).get('[data-part="assignee"]').text()).toBe('Bruno Baja');
+    expect(assigneePicker(wrapper).get('[data-part="agent-mark"]').attributes('data-initials')).toBe('BB');
     await assigneePicker(wrapper).trigger('click');
     await flushPromises();
     const choices = wrapper.findAll('[data-part="picker-assign-target"]');
     expect(choices.map((choice) => choice.text())).toEqual([es.inbox.assign.me, 'Bruno Baja', es.inbox.row.unassigned]);
-    expect(choices.map((choice) => choice.attributes('aria-checked'))).toEqual(['false', 'false', 'true']);
+    expect(choices.map((choice) => choice.attributes('aria-checked'))).toEqual(['false', 'true', 'false']);
     expect(choices.map((choice) => choice.get('[data-part="agent-mark"]').attributes('data-initials'))).toEqual(['AA', 'BB', undefined]); // nobody is the empty ring
     // The tone of each agent's id (ADR-0102 §2.6); nobody's ring has none.
     expect(choices.map((choice) => choice.get('[data-part="agent-mark"]').attributes('data-hue'))).toEqual([agentHueOf('a1'), agentHueOf('bo'), undefined]);
     expect(document.activeElement).toBe(choices[0]?.element);
     await choices[0]?.trigger('keydown', { key: 'ArrowDown' });
     expect(document.activeElement).toBe(choices[1]?.element);
-    await choices[1]?.trigger('click');
+    await choices[0]?.trigger('click');
     await flushPromises();
-    expect(assign).toHaveBeenCalledWith('tk1', 'bo');
+    expect(assign).toHaveBeenCalledWith('tk1', 'me');
+  });
+
+  // ADR-0159 §3: a ticket nobody has is taken with one press; giving it to somebody else is in the menu of the ticket («Asignar a»).
+  it('offers «Asignarme» in one press on a ticket nobody has', async () => {
+    const { wrapper, assign } = inInbox({ assigneeId: null });
+    const take = wrapper.get('.row__assignee [data-part="take"]');
+    expect(take.text()).toBe('Asignarme');
+    expect(take.attributes('aria-label')).toBe('Asignarme IBU-1042');
+    expect(wrapper.find('[data-part="assignee-picker"]').exists()).toBe(false);
+    await take.trigger('click');
+    await flushPromises();
+    expect(assign).toHaveBeenCalledWith('tk1', 'me');
+  });
+
+  it('gives the focus to the assignee once the ticket is taken, instead of losing it with the button', async () => {
+    const { wrapper } = inInbox({ assigneeId: null });
+    const take = wrapper.get('[data-part="take"]');
+    (take.element as HTMLElement).focus();
+    const taken = take.trigger('click');
+    await wrapper.setProps({ item: item({ assigneeId: 'me' }) });
+    await taken;
+    await flushPromises();
+    expect(document.activeElement).toBe(assigneePicker(wrapper).element);
+  });
+
+  it('keeps the picker on a ticket nobody has for an agent who cannot take it', () => {
+    const assignments = createTicketAssignments({ me: () => ({ ...viewer, id: 'elsewhere' }), lookup: () => pickerLookup, assign: () => Promise.resolve(), refresh: () => Promise.resolve() });
+    const { wrapper } = inInbox({ assigneeId: null }, { assignments });
+    expect(wrapper.find('[data-part="take"]').exists()).toBe(false);
+    expect(assigneePicker(wrapper).get('[data-part="assignee"]').text()).toBe('Sin asignar');
   });
 
   it('says the people are read while the signed-in agent is not, then lists them with the focus on the first', async () => {
@@ -511,7 +575,8 @@ describe('the pickers of a row of the inbox', () => {
     ['discarded', { discard: { reason: 'SPAM' as const, discardedAt: '2026-10-08T08:00:00.000Z' } }],
     ['closed', { statusCategory: 'CLOSED' as const }],
   ])('keeps the status and the assignee as text for a %s ticket, which takes no change', (_, overrides) => {
-    const { wrapper } = inInbox(overrides);
+    const { wrapper } = inInbox({ assigneeId: null, ...overrides });
+    expect(wrapper.find('[data-part="take"]').exists()).toBe(false);
     expect(wrapper.find('[data-part="status-picker"]').exists()).toBe(false);
     expect(wrapper.find('[data-part="assignee-picker"]').exists()).toBe(false);
     expect(wrapper.get('[data-part="assignee"]').text()).toBe('Sin asignar');

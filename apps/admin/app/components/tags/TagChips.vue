@@ -5,10 +5,10 @@ import UiChip from '../ui/UiChip.vue';
 
 /**
  * Tags as chips (ADR-0091): the mark of its color, then its name, always as text (a name is free text and never HTML). An archived tag stays where it was applied, its mark hollow and its
- * name muted, with the word «archivada» for whoever does not see it. With `removable`, each chip has a button named for the tag it takes away. `compact` is the size of an inbox row.
+ * name muted, with the word «archivada» for whoever does not see it. With `removable`, each chip has a button named for the tag it takes away. `compact` is the size of an inbox row, and `bare` leaves the mark and the name without the chip around them (ADR-0159 §3).
  * `inSight` is for a line that folds (`TagLine`): the chips after that many stay laid out, so they can be measured, and are hidden from everyone; each name then has the whole of it in its `title`.
  */
-const props = withDefaults(defineProps<{ tags: readonly TagView[]; label: string; removable?: boolean; disabled?: boolean; compact?: boolean; inSight?: number }>(), { removable: false, disabled: false, compact: false, inSight: undefined });
+const props = withDefaults(defineProps<{ tags: readonly TagView[]; label: string; removable?: boolean; disabled?: boolean; compact?: boolean; bare?: boolean; inSight?: number }>(), { removable: false, disabled: false, compact: false, bare: false, inSight: undefined });
 const emit = defineEmits<{ remove: [tagId: string] }>();
 const { t } = useI18n();
 
@@ -19,7 +19,7 @@ const nameOf = (tag: TagView): string => tag.name ?? UNKNOWN;
   <ul
     v-if="props.tags.length > 0"
     class="tags"
-    :class="{ 'tags--compact': compact }"
+    :class="{ 'tags--compact': compact, 'tags--bare': bare }"
     :aria-label="label"
   >
     <UiChip
@@ -76,6 +76,27 @@ const nameOf = (tag: TagView): string => tag.name ?? UNKNOWN;
 .tags--compact .tags__chip {
   min-height: 1.25rem;
   font-size: var(--text-xs);
+}
+
+.tags--bare,
+.tags--bare .tags__chip {
+  min-width: 0;
+}
+
+.tags--bare .tags__chip {
+  min-height: 0;
+  padding: 0;
+  font-size: inherit;
+  font-weight: 500;
+  color: inherit;
+  background: none;
+  border: 0;
+}
+
+.tags--bare [data-part='tag-name'] {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* The mark: a filled dot of the tag's color; a tag without color has a neutral one. An archived tag has a hollow dot and muted ink (the word is read out too). */

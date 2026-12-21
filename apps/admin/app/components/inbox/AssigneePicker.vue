@@ -8,7 +8,7 @@ import UiSelectMark from '../ui/UiSelectMark.vue';
 import TicketPicker from './TicketPicker.vue';
 
 /**
- * The assignee of a ticket in the inbox list as a picker (the decision of 2026-10-23): the name the cell shows (`text`) opens the same people as «Asignar a ›» of the ticket menu,
+ * The assignee of a ticket in the inbox list as a picker (the decision of 2026-10-23): the name the cell shows (`text`, or what the slot draws for it) opens the same people as «Asignar a ›» of the ticket menu,
  * through the same `assignments` (ADR-0063 §3): «Asignarme», the other active agents of the product and «Sin asignar», the current one checked. A press asks the API through the
  * assignments, which wait for it and announce the result; nothing changes here. While the signed-in agent is read it says so in words, the focus on the first once they are.
  */
@@ -31,10 +31,12 @@ const assigning = computed(() => props.item.id in props.assignments.state.assign
     :ready="() => note === undefined"
   >
     <template #trigger>
-      <span
-        class="assignee-picker__text"
-        data-part="assignee"
-      >{{ text }}</span>
+      <slot>
+        <span
+          class="assignee-picker__text"
+          data-part="assignee"
+        >{{ text }}</span>
+      </slot>
     </template>
     <template #default="{ choose }">
       <p

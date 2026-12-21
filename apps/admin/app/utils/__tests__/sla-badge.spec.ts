@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { TicketSla, TicketSlaClock } from '@tasuke/sdk';
-import { slaBadge, slaBadgeText, slaBadgeTitle, spanText, takenLateAt } from '../sla-badge';
+import { briefSpanText, slaBadge, slaBadgeBrief, slaBadgeMoment, slaBadgeText, slaBadgeTitle, spanText, takenLateAt } from '../sla-badge';
 import type { SlaBadge } from '../sla-badge';
 import type { SlaTimeFormat } from '../sla-time-format';
 
@@ -142,5 +142,31 @@ describe('the SLA time in the format the agent chose (ADR-0139)', () => {
       expect(title({ tone: 'met', clock: 'resolution', at: at(-90) }, format)).toMatch(/^tickets\.sla\.title\.met/);
       expect(title({ tone: 'breached', clock: 'take', at: at(-90) }, format)).toMatch(/^tickets\.sla\.title\.breached/);
     }
+  });
+
+  // ADR-0159 §3: where the ticket has a column for its SLA, the badge says the time and the line under it the moment.
+  it('writes a brief badge at risk by when it is due, and never the moment and the time left in one line', () => {
+    const display = (format: SlaTimeFormat) => ({ format, formatMoment: (iso: string) => `<${iso}>` });
+    const risk: SlaBadge = { ...soon, tone: 'atRisk' };
+    expect(slaBadgeBrief(risk, words, display('relative'))).toBe(text(soon, 'relative'));
+    expect(slaBadgeBrief(risk, words, display('dateTime'))).toBe(text(soon, 'dateTime'));
+    expect(slaBadgeBrief(risk, words, display('both'))).toBe(text(soon, 'relative'));
+    expect(slaBadgeMoment(risk, display('both'))).toBe(`<${at(45)}>`);
+    for (const format of ['relative', 'dateTime', 'auto'] as const) expect(slaBadgeMoment(risk, display(format))).toBeUndefined();
+    expect(slaBadgeMoment({ tone: 'paused', clock: 'resolution' }, display('both'))).toBeUndefined();
+  });
+
+  it.each([
+    [45, '45 min'],
+    [135, '2 h 15 min'],
+    [599, '9 h 59 min'],
+    [600, '10 h'],
+    [1439, '23 h'],
+    [1680, '1 d 4 h'],
+    [2 * 1440, '2 d'],
+    [12 * 1440 + 23 * 60, '12 d'],
+  ])('writes %i minutes in a brief badge as «%s»', (minutes, words_) => {
+    const units: Record<string, string> = { days: 'd', hours: 'h', minutes: 'min' };
+    expect(briefSpanText(minutes * 60_000, 'down', (key, params) => `${String(params?.['n'])} ${units[key.split('.').at(-1)!]}`)).toBe(words_);
   });
 });

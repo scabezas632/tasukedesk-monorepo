@@ -15,12 +15,13 @@ import UiSortHeader from '../ui/UiSortHeader.vue';
 import QueueTable from '../queue/QueueTable.vue';
 import TicketRow from './TicketRow.vue';
 import type { CustomField } from '@tasuke/sdk';
+import { slaTimeFormat } from '../../utils/sla-time-format';
 
 /**
- * The inbox as a white table on the canvas (`QueueTable`): one dense line per ticket, the priority tape first. Whoever shows it
+ * The inbox as a white table on the canvas (`QueueTable`): one ticket per row (`TicketRow`), each fact in a column (ADR-0159 §3). Whoever shows it
  * says where a ticket opens (`ticketLink`). The pages of a company and of a contact show it too: tickets of every product of the viewer, each named from its product's directory (`lookups`, else `lookup`; `products` adds their column), in an order with no toggle
- * (no `sort`), and on the page of one customer without the client (`hideClient`). The columns give way by the width of the nearest `queue` container (`container: queue / inline-size`), which
- * the page sets. The inbox gives every row the context menu of its ticket (`menu`), in a last column named for assistive technology only; with the page's `moves` the menu
+ * (no `sort`), and on the page of one customer without the client (`hideClient`). It lays its rows out by the width of the nearest `queue` container (`container: queue / inline-size`), which
+ * the page sets (ADR-0159 §5): a table with every column; with less room, as beside an open ticket, rows where the SLA and the status share a column, one over the other; and on a phone a block per ticket. The inbox gives every row the context menu of its ticket (`menu`), in a last column named for assistive technology only; with the page's `moves` the menu
  * changes the status too (ADR-0064 §4, as the board does): the workflow versions of the rows are read ahead, a move waits for the API, what it reached is said in a polite live
  * region and a refusal, with the reason the API gave, in an alert (a toast: the row it is about stays where it was, with its status). The page's `assignments` give the menu «Asignar a»
  * (ADR-0063 §3) the same way: who has the ticket now is said in the same polite region, a refusal in an alert.
@@ -45,6 +46,8 @@ const props = withDefaults(
     products?: ReadonlyArray<{ readonly id: string; readonly name: string }>;
     hideCompany?: boolean;
     hideClient?: boolean;
+    /** Leaves the SLA column out of a list where no clock runs (the discarded tickets). */
+    hideSla?: boolean;
     statusFallback?: 'dash' | 'category';
     menu?: boolean;
     moves?: KanbanMoves;
@@ -52,9 +55,9 @@ const props = withDefaults(
     selection?: TicketSelection;
     announcement?: { readonly key: string; readonly text: string };
     loading?: boolean;
-    /** ADR-0102 §5: the agent's inbox density. Compact rows are 36 px with the number and the subject only, from 48rem up; a phone keeps its block. */
+    /** ADR-0102 §5: the agent's inbox density. Compact rows are one line of 36 px, with the number and the subject; a phone keeps its block. */
     density?: 'comfortable' | 'compact';
-    /** ADR-0118 §10: the custom fields chosen as columns, in order: a column each after the client, its cells the rows' values (`customFields` of each item). */
+    /** ADR-0118 §10: the custom fields chosen as columns, in order: a column each after the assignee, its cells the rows' values (`customFields` of each item). */
     fieldColumns?: readonly CustomField[];
   }>(),
   {
@@ -64,6 +67,7 @@ const props = withDefaults(
     products: undefined,
     hideCompany: false,
     hideClient: false,
+    hideSla: false,
     statusFallback: 'dash',
     menu: false,
     moves: undefined,
@@ -79,6 +83,10 @@ defineEmits<{ 'toggle-priority-sort': [] }>();
 const { t, te } = useI18n();
 /** The product of a row when the table names products: its name, or a dash for one the viewer cannot name. */
 const productName = (id: string): string | undefined => (props.products === undefined ? undefined : (props.products.find((product) => product.id === id)?.name ?? UNKNOWN));
+
+/** What the layout needs of the columns: how many custom fields there are, and room for a due moment when the agent asked for it in the place of the time left (ADR-0139). */
+const layout = computed(() => ({ '--fields': props.fieldColumns.length }));
+const moments = computed(() => slaTimeFormat() === 'dateTime' || slaTimeFormat() === 'auto');
 
 const has = (key: string): boolean => te(key);
 watch(
@@ -158,7 +166,16 @@ function onAllTargetClick(event: MouseEvent): void {
     </p>
     <QueueTable
       class="inbox"
-      :class="{ 'inbox--menu': menu, 'inbox--select': selection !== undefined, 'inbox--selecting': marked > 0 }"
+      :class="{
+        'inbox--menu': menu,
+        'inbox--select': selection !== undefined,
+        'inbox--products': products !== undefined,
+        'inbox--fields': fieldColumns.length > 0,
+        'inbox--no-sla': hideSla,
+        'inbox--moments': moments,
+      }"
+      :style="layout"
+      own-layout
       :label="label ?? t('inbox.table.label')"
     >
       <template #head>
@@ -201,27 +218,21 @@ function onAllTargetClick(event: MouseEvent): void {
           {{ t('inbox.table.priority') }}
         </th>
         <th
+          class="col-ticket"
           scope="col"
           role="columnheader"
         >
           {{ t('inbox.table.summary') }}
         </th>
+        <!-- Beside an open ticket the SLA and the status share a column: its head says both (`data-and`), and the status keeps its own for assistive technology. -->
         <th
-          v-if="!hideClient"
-          class="col-client"
+          v-if="!hideSla"
+          class="col-clock"
           scope="col"
           role="columnheader"
+          :data-and="t('inbox.table.andStatus')"
         >
-          {{ t('inbox.table.client') }}
-        </th>
-        <th
-          v-for="field in fieldColumns"
-          :key="field.id"
-          class="col-field"
-          scope="col"
-          role="columnheader"
-        >
-          {{ field.label }}
+          {{ t('inbox.table.sla') }}
         </th>
         <th
           class="col-seal"
@@ -243,7 +254,23 @@ function onAllTargetClick(event: MouseEvent): void {
           scope="col"
           role="columnheader"
         >
-          {{ t('inbox.table.assignee') }}
+          <span class="col-assignee__word">{{ t('inbox.table.assignee') }}</span>
+        </th>
+        <th
+          v-for="field in fieldColumns"
+          :key="field.id"
+          class="col-field"
+          scope="col"
+          role="columnheader"
+        >
+          {{ field.label }}
+        </th>
+        <th
+          class="col-last"
+          scope="col"
+          role="columnheader"
+        >
+          {{ t('inbox.table.lastMessage') }}
         </th>
         <th
           v-if="menu"
@@ -287,16 +314,8 @@ function onAllTargetClick(event: MouseEvent): void {
             <span class="placeholder-bar placeholder-bar--second" />
           </td>
           <td
-            v-if="!hideClient"
-            class="row__client"
-            role="cell"
-          >
-            <span class="placeholder-bar" />
-          </td>
-          <td
-            v-for="field in fieldColumns"
-            :key="field.id"
-            class="row__field"
+            v-if="!hideSla"
+            class="row__clock"
             role="cell"
           >
             <span class="placeholder-bar" />
@@ -319,6 +338,20 @@ function onAllTargetClick(event: MouseEvent): void {
             class="row__assignee"
             role="cell"
           >
+            <span class="placeholder-seal" />
+          </td>
+          <td
+            v-for="field in fieldColumns"
+            :key="field.id"
+            class="row__field"
+            role="cell"
+          >
+            <span class="placeholder-bar" />
+          </td>
+          <td
+            class="row__last"
+            role="cell"
+          >
             <span class="placeholder-bar" />
           </td>
           <td
@@ -339,6 +372,7 @@ function onAllTargetClick(event: MouseEvent): void {
         :selected="item.id === selectedId"
         :hide-company="hideCompany"
         :hide-client="hideClient"
+        :hide-sla="hideSla"
         :product-name="productName(item.productId)"
         :field-columns="fieldColumns"
         :status-fallback="statusFallback"
@@ -357,11 +391,91 @@ function onAllTargetClick(event: MouseEvent): void {
 
 <style scoped>
 .inbox-table {
+  --row-height: var(--row-height-ticket);
   display: contents;
 }
 
+.inbox {
+  --col-check: ; /* nothing, unless the list has that column: the grid of the narrow rows is written with these */
+  --col-tape: 5rem;
+  --col-clock: 11.75rem; /* «Vencido hace 12 d 23 h» with its clock, whole */
+  --col-assignee: 10.5rem;
+  --col-last: 7.5rem;
+  --col-field: 8rem; /* ADR-0118 §10: a custom field's value, cut with an ellipsis */
+  --col-menu: ;
+}
+
+.inbox--select {
+  --col-check: 2.75rem;
+}
+
+.inbox--menu {
+  --col-menu: 3.25rem; /* the «⋯» button, a tap wide */
+}
+
+.inbox--moments {
+  --col-clock: 13.5rem; /* «Vence el 15-10-2026 14:30» */
+}
+
+/* Every column of the table, at its widest. The ticket takes what they leave. */
 .col-check {
-  width: 2rem; /* the lead column of the box, at every width: never over the tape (DESIGN.md, the Tape-Is-Priority Rule) */
+  width: var(--col-check);
+}
+
+.inbox :deep(thead th.col-tape) {
+  width: var(--col-tape);
+  padding-inline: var(--space-2);
+}
+
+.col-clock {
+  width: var(--col-clock);
+}
+
+.col-seal {
+  width: 12.5rem; /* the seal and «Esperando a proveedor»; the stamp and its deadline */
+}
+
+.col-product {
+  width: 8rem;
+}
+
+.col-assignee {
+  width: var(--col-assignee);
+}
+
+.col-field {
+  width: var(--col-field);
+}
+
+.col-last {
+  width: var(--col-last);
+}
+
+.col-menu {
+  width: var(--col-menu);
+}
+
+.inbox :deep(thead th:not(.col-check, .col-menu)) {
+  height: 2.25rem;
+  padding: 0 var(--space-2);
+}
+
+.inbox :deep(.row > td:not(.row__check, .row__menu)) {
+  padding: var(--space-1) var(--space-2);
+}
+
+.inbox :deep(.row > td.row__tape) {
+  height: auto;
+}
+
+/* The agent's own columns (ADR-0118 §10) take room from the ticket; under what a subject needs the table scrolls sideways inside its sheet instead. */
+.inbox--fields :deep(.queue-sheet__frame) {
+  position: relative; /* what is hidden for assistive technology only stays inside the frame that scrolls */
+  overflow-x: auto;
+}
+
+.inbox--fields :deep(.queue-table) {
+  min-width: calc(72rem + var(--fields) * var(--col-field));
 }
 
 /* The whole cell is the target of its box: the label's ::after stretches over it, under the box itself, as the link of the number does over the row. */
@@ -370,6 +484,12 @@ function onAllTargetClick(event: MouseEvent): void {
   position: relative;
   padding: 0;
   text-align: center;
+}
+
+.inbox :deep(thead th.col-menu),
+.inbox :deep(tr.row > td.row__menu) {
+  padding: 0 var(--space-1) 0 0;
+  text-align: end;
 }
 
 .col-check__target {
@@ -401,31 +521,7 @@ function onAllTargetClick(event: MouseEvent): void {
   cursor: inherit;
 }
 
-.col-client {
-  width: 15rem; /* "Constructora Andes · Jane Customer" on one line when the list is wide */
-}
-
-.col-seal {
-  width: 14rem; /* the seal and its word (the word gives way), or the stamp and its deadline: «Descartado» and «plazo cerrado» at 13px are 190px with the gap, 214px with the cell padding */
-}
-
-.col-product {
-  width: 9rem;
-}
-
-.col-field {
-  width: 9rem; /* ADR-0118 §10: a custom field's value, cut with an ellipsis */
-}
-
-.col-assignee {
-  width: 7rem;
-}
-
-.col-menu {
-  width: 3.25rem; /* the «⋯» button, a tap wide */
-}
-
-/* A row that holds the place of a ticket while the list loads: as tall as a real one at each width, static, in the quiet line colour. It has the classes of a real row, so the rules below and those of `QueueTable` lay it out; what `QueueRow` gives a real row it gets here. */
+/* A row that holds the place of a ticket while the list loads: as tall as a real one at each width, static, in the quiet line colour. It has the classes of a real row, so the rules of the layout reach it; what `QueueRow` gives a real row it gets here. */
 .row--placeholder {
   position: relative;
   height: var(--row-height);
@@ -434,13 +530,8 @@ function onAllTargetClick(event: MouseEvent): void {
 }
 
 .row--placeholder > td {
-  padding: var(--space-1) var(--space-3);
   vertical-align: middle;
   min-width: 0;
-}
-
-.row--placeholder > td.row__tape {
-  padding: 0;
 }
 
 .row--placeholder > td.row__seal {
@@ -468,7 +559,8 @@ function onAllTargetClick(event: MouseEvent): void {
 }
 
 .placeholder-bar--second {
-  display: none;
+  width: 35%;
+  margin-block-start: var(--space-2);
 }
 
 .placeholder-bar--word {
@@ -488,16 +580,17 @@ function onAllTargetClick(event: MouseEvent): void {
 }
 
 .placeholder-tape {
-  display: block;
-  width: 100%;
-  height: var(--row-height);
+  display: inline-block;
+  width: 3.5rem;
+  height: 1.375rem;
+  vertical-align: middle;
   background: var(--color-surface-sunken);
 }
 
 .placeholder-seal {
   display: inline-block;
-  width: 1.75rem;
-  height: 1.75rem;
+  width: 1.625rem;
+  height: 1.625rem;
   vertical-align: middle;
   border: 2px solid var(--color-line);
   border-radius: 50%;
@@ -510,142 +603,201 @@ function onAllTargetClick(event: MouseEvent): void {
   visibility: hidden;
 }
 
-/* The list gives way to what is beside it (the detail takes a fixed share of the screen): the less room, the fewer parts, always in the same order. The contact (the quiet second line of the client cell) goes
-   first, then the company (the client column), and the assignee last. (`.queue` of the page is the container.) */
-@container queue (max-width: 62rem) {
-  /* With the detail open the list is about 47.5 rem at 1440px (no product column under 48 rem): box 2 + tape 5 + client 7.5 + status 11 + assignee 6 leave the summary 16 rem (256px). The cells of a table
-     narrow their padding to 8px beside the ticket, so at 14px a short subject reads whole beside its number: «OQGYJ-2» (62px), the gap (9px) and «Exportar obras a planilla» (160px) are 231px, with the
-     padding 247px. The status takes what its longest catalog word needs; the company and the assignee are what give way, each on its one line. */
-  .col-client {
-    width: 7.5rem;
-  }
-
-  .col-assignee {
-    width: 6rem; /* «Sin asignar» (68px at 14px; «Unassigned» 70px) and the cell padding; a name gives way with an ellipsis */
+/* A smaller window with no ticket open: every column still, each a little narrower, so the subject keeps its room. */
+@container queue (max-width: 76rem) {
+  .inbox {
+    --col-assignee: 9.25rem;
+    --col-last: 6.75rem;
   }
 
   .col-seal {
-    width: 11rem; /* the seal (28px), its gap and «En revisión interna» whole, with the cell padding; a longer custom name gives way with an ellipsis */
+    width: 10.75rem;
+  }
+}
+
+/*
+ * ADR-0159 §5: under that each row is a grid where the SLA and the status share a column, one over the other. The cells flow by columns over two lines, so a list without one of them (no box, no menu, a column of
+ * products) needs no layout of its own.
+ */
+@container queue (max-width: 70rem) {
+  .inbox {
+    --cols: var(--col-check) var(--col-tape) minmax(0, 1fr) var(--col-clock) var(--col-assignee) var(--col-last) var(--col-menu);
   }
 
-  /* Beside an open ticket the «⋯» takes no column: the subject keeps its room. It rides over the end of the row, on the row's own background, shown while the pointer is on
-     the row or the focus is in it (the Tab after the number reaches it) and while its menu is open. The right click and Shift+F10 open the same menu all along. */
-  .inbox :deep(thead th.col-menu) {
-    width: 0;
-    padding: 0;
+  .inbox--products {
+    --cols: var(--col-check) var(--col-tape) minmax(0, 1fr) var(--col-clock) 7.5rem var(--col-assignee) var(--col-last) var(--col-menu);
   }
 
-  .inbox :deep(tr.row > td.row__menu) {
-    position: absolute;
-    inset-block: 0;
-    inset-inline-end: 0;
+  .inbox--fields {
+    --cols: var(--col-check) var(--col-tape) minmax(0, 1fr) var(--col-clock) var(--col-assignee) repeat(var(--fields), var(--col-field)) var(--col-last) var(--col-menu);
+  }
+
+  .inbox--fields :deep(.queue-table) {
+    min-width: calc(56rem + var(--fields) * var(--col-field));
+  }
+
+  .inbox :deep(.queue-table),
+  .inbox :deep(.queue-table > thead),
+  .inbox :deep(.queue-table > tbody) {
+    display: block;
+  }
+
+  .inbox :deep(.queue-table > thead > tr),
+  .inbox :deep(.row) {
+    display: grid;
+    grid-template-columns: var(--cols);
+    grid-auto-flow: column;
+    align-items: center;
+  }
+
+  .inbox :deep(.queue-table > thead > tr) {
+    background: var(--color-surface-sunken);
+    border-bottom: 1px solid var(--color-line);
+  }
+
+  .inbox :deep(.queue-table > thead th) {
     display: flex;
     align-items: center;
-    padding-inline: var(--space-1);
-    background: inherit;
-    opacity: 0;
+    width: auto;
+    border-bottom: 0;
   }
 
-  /* The box keeps its column here too, and shows while the pointer is on the row or the focus is in it, while it is checked, and on every row once one is (the agent is choosing). The empty cell still marks. */
-  .inbox :deep(tr.row > td.row__check) {
-    opacity: 0;
+  .inbox :deep(.queue-table > thead th.col-check) {
+    align-self: stretch;
+    justify-content: center;
   }
 
-  .inbox :deep(tr.row:hover > td.row__check),
-  .inbox :deep(tr.row:focus-within > td.row__check),
-  .inbox :deep(tr.row > td.row__check:has(:checked)),
-  .inbox--selecting :deep(tr.row > td.row__check) {
-    opacity: 1;
+  .inbox :deep(.row) {
+    grid-template-rows: auto auto;
+    align-content: center;
+    height: auto;
+    min-height: 3.875rem;
+    padding-block: var(--space-1);
   }
 
-  .inbox :deep(tr.row:hover > td.row__menu),
-  .inbox :deep(tr.row:focus-within > td.row__menu),
-  .inbox :deep(tr.row > td.row__menu:has([aria-expanded='true'])) {
-    opacity: 1;
+  .inbox :deep(.row:last-child) {
+    border-bottom: 0;
   }
 
-  /* 11 rem holds the stamp («Descartado», about 100px) but not its deadline beside it: the deadline goes under the stamp, at its start, instead of out of the cell. */
+  .inbox :deep(.row > td) {
+    display: block;
+    grid-row: span 2;
+    min-width: 0;
+  }
+
+  .inbox :deep(.row > td.row__clock) {
+    grid-row: 1;
+    align-self: end;
+    padding-block: 1px;
+  }
+
+  .inbox:not(.inbox--no-sla) :deep(.row > td.row__seal) {
+    grid-row: 2;
+    align-self: start;
+    padding-block: 1px;
+  }
+
+  .inbox :deep(.row > td.row__check) {
+    align-self: stretch;
+    display: grid;
+    place-items: center;
+  }
+
+  .inbox :deep(.row__seal .seal) {
+    --seal-diameter: 1.375rem;
+  }
+
+  .inbox :deep(.row__seal .picker__trigger) {
+    min-block-size: 1.625rem;
+  }
+
+  .inbox :deep(.row__seal .seal__word) {
+    font-size: var(--text-xs);
+  }
+
+  /* One head for the two: «SLA y estado». */
+  .inbox:not(.inbox--no-sla) .col-seal {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .inbox .col-clock::after {
+    content: '\00a0' attr(data-and);
+  }
+
+  .inbox :deep(.sla-clock) {
+    display: none;
+  }
+
+  /* The stamp and its deadline, one over the other: the column is narrower than the two side by side. */
   .inbox :deep(.row__deadline) {
     display: block;
     margin-inline-start: 0;
-    margin-block-start: var(--space-1);
-  }
-
-  .inbox :deep(.row__contact--muted) {
-    display: none;
-  }
-
-  /* ADR-0058 §4: beside an open ticket the subject keeps its room; a clock on time waits for the wide list (or the header of the ticket), the ones that need action stay. */
-  .inbox :deep(.row__sla[data-tone='onTime']) {
-    display: none;
-  }
-
-  /* A table only: the phone's block of lines keeps its own padding and lets a long company wrap. */
-  @media (min-width: 48rem) {
-    .inbox :deep(tr.row > td:not(.row__tape, .row__check, .row__menu)),
-    .inbox :deep(thead th:not(.col-tape, .col-check, .col-menu)) {
-      padding-inline: var(--space-2);
-    }
-
-    .inbox :deep(.row__company) {
-      min-width: 0;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
   }
 }
 
-/* Beside an open ticket on a very wide screen the list is over 62 rem and keeps its columns, but its rows still take one line: the company ends in an ellipsis, its whole name in its `title`. */
-.workspace--open .inbox :deep(.row__company) {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* The product gives way before the client: on the page of a company or a contact most rows share it. */
-@container queue (max-width: 48rem) {
-  .col-product,
-  .inbox :deep(.row__product),
-  .col-field,
-  .inbox :deep(.row__field) {
-    display: none;
+/* Beside an open ticket the last message and the tags wait for the wide list too, and the assignee is their mark, or the «+» to take the ticket. */
+@container queue (max-width: 62rem) {
+  .inbox {
+    --col-assignee: 3rem;
+    --col-last: ;
   }
-}
 
-@container queue (max-width: 40rem) {
-  .col-client,
-  .inbox :deep(.row__client) {
-    display: none;
+  .inbox--fields :deep(.queue-table) {
+    min-width: calc(40rem + var(--fields) * var(--col-field));
   }
-}
 
-@container queue (max-width: 30rem) {
-  .col-assignee,
-  .inbox :deep(.row__assignee) {
+  .col-assignee__word,
+  .inbox :deep(.row__assignee .assignee__name) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .inbox :deep(.queue-table > thead th.col-last),
+  .inbox :deep(.row > td.row__last),
+  .inbox :deep(.ticket__tags) {
     display: none;
   }
 }
 
 /*
- * ADR-0102 §5, DESIGN.md (Layout › Rows): the compact density, from 48rem up. Rows are `--row-height-compact` (36 px) and say the number and the subject only: the excerpt
- * goes, unless it stands in for a missing subject. The box keeps its whole cell as its target (36 px, over the 24 px floor), and the container rules still drop columns.
- * Under 48rem the phone's three-line block, 44 px at least, stays as it is.
+ * ADR-0102 §5: the compact density, one line of 36 px with the number and the subject. What a cell holds must fit it: no vertical padding, and the row's buttons as tall as the row instead of the 44 px tap
+ * floor, over the 24 px floor of WCAG 2.2 AA. On a phone the block stays as it is.
  */
-@media (min-width: 48rem) {
+@container queue (min-width: 40.01rem) {
   .inbox-table--compact {
     --row-height: var(--row-height-compact);
   }
 
-  .inbox-table--compact :deep(.row__excerpt:not(.row__excerpt--lead)) {
+  .inbox-table--compact :deep(.ticket) {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .inbox-table--compact :deep(.ticket__line) {
+    order: -1;
+    flex: none;
+    font-size: var(--text-sm);
+  }
+
+  .inbox-table--compact :deep(.ticket__subject) {
+    font-weight: 500;
+  }
+
+  .inbox-table--compact :deep(.ticket__about),
+  .inbox-table--compact :deep(.sla-clock),
+  .inbox-table--compact :deep(.row__count),
+  .inbox-table--compact .placeholder-bar--second {
     display: none;
   }
 
-  /*
-   * What a cell holds must fit the 36 px row: no vertical padding, and the row's buttons («⋯») as tall as the row instead of the 44 px tap floor, which would push it to
-   * 53 px (the browser test measures it). 36 px stays over the 24 px floor of WCAG 2.2 AA, as the box does.
-   */
   .inbox-table--compact :deep(tr.row > td) {
     padding-block: 0;
   }
@@ -653,124 +805,224 @@ function onAllTargetClick(event: MouseEvent): void {
   .inbox-table--compact :deep(tr.row > td .btn--icon) {
     box-sizing: border-box;
     min-height: 0;
-    height: var(--row-height-compact);
+    height: calc(var(--row-height-compact) - 1px); /* the line under the row takes the other one */
+  }
+
+  .inbox-table--compact .placeholder-menu {
+    height: 0;
+  }
+
+  .inbox-table--compact :deep(.row__assignee .assignee__take),
+  .inbox-table--compact :deep(.row .picker__trigger) {
+    min-height: 1.75rem;
   }
 }
 
-/* Phone: each ticket is a block of three lines (tape and seal; number and subject, two lines at most; the client and the assignee), on the phone layout of `QueueTable`. */
-@media (max-width: 47.99rem) {
-  .inbox :deep(.row) {
-    grid-template-areas:
-      'tape seal'
-      'summary summary'
-      'client assignee'
-      'product product';
+/* Compact beside an open ticket: one line has no room for two, so the status is its seal alone in a column of its own, and its name is for its title and assistive technology. */
+@container queue (min-width: 40.01rem) and (max-width: 70rem) {
+  .inbox-table--compact .inbox {
+    --col-clock: 11.75rem 3rem;
   }
 
-  .inbox :deep(.row > td.row__seal) {
-    grid-area: seal;
-    justify-self: end;
+  .inbox-table--compact .inbox--moments {
+    --col-clock: 13.5rem 3rem;
   }
 
-  /* On a phone the summary has two lines: every SLA badge has room again. */
-  .inbox :deep(.row__sla[data-tone='onTime']) {
-    display: inline-flex;
+  .inbox-table--compact .inbox--no-sla {
+    --col-clock: 11.75rem;
   }
 
-  /* The company and the contact share one line, as on a desktop; on a phone the contact stays (the container rules above would hide it). */
-  .inbox :deep(.row > td.row__client) {
-    display: block;
-    grid-area: client;
+  .inbox-table--compact :deep(.row) {
+    grid-template-rows: minmax(0, 1fr);
+    min-height: var(--row-height-compact);
+    padding-block: 0;
+  }
+
+  .inbox-table--compact .inbox :deep(.row > td),
+  .inbox-table--compact .inbox:not(.inbox--no-sla) :deep(.row > td.row__clock),
+  .inbox-table--compact .inbox:not(.inbox--no-sla) :deep(.row > td.row__seal) {
+    grid-row: 1;
+    align-self: center;
+  }
+
+  .inbox-table--compact .inbox:not(.inbox--no-sla) .col-clock {
+    grid-column: span 2;
+  }
+
+  .inbox-table--compact .inbox:not(.inbox--no-sla) :deep(.row__seal .seal__word) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
     overflow: hidden;
+    clip-path: inset(50%);
   }
 
-  .inbox :deep(.row__client .row__contact) {
-    display: block;
+  .inbox-table--compact :deep(.row__deadline) {
+    display: inline;
+    margin-inline-start: var(--space-2);
+  }
+}
+
+/*
+ * ADR-0159 §5, on a phone: a block per ticket with what the card of the board says, and its status, in lines that wrap: the tape with the wait, the number and the SLA (on a line of its own when the three do not
+ * fit); the subject, two lines at most; the client and the first tag; the status, who has it and the menu. Every control is a tap high. The head is for assistive technology only.
+ */
+@container queue (max-width: 40rem) {
+  .inbox :deep(.queue-sheet__frame) {
+    overflow-x: visible;
   }
 
-  /* The product, when the table names it, is a quiet last line. */
+  .inbox :deep(.queue-table) {
+    min-width: 0;
+  }
+
+  .inbox :deep(.queue-table > thead) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .inbox :deep(.row) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    align-content: normal;
+    gap: var(--space-1) var(--space-2);
+    min-height: 0;
+    padding: var(--space-2) var(--space-3) 0;
+  }
+
+  .inbox--select :deep(.row) {
+    padding-inline-start: var(--tap);
+  }
+
+  .inbox :deep(.row > td:not(.row__check)) {
+    flex: none;
+    max-width: 100%;
+    padding: 0;
+  }
+
+  /* The box keeps the leading edge of the whole block as its target. */
+  .inbox :deep(tr.row > td.row__check) {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 0;
+    align-items: start;
+    width: var(--tap);
+    padding-block-start: var(--space-2);
+  }
+
+  /* The cell of the ticket gives its lines to the block, so the number goes beside the tape. */
+  .inbox :deep(.row > td.row__summary),
+  .inbox :deep(.row .ticket),
+  .inbox :deep(.row .ticket__line) {
+    display: contents;
+  }
+
+  .inbox :deep(.row__tape .tape) {
+    width: auto;
+  }
+
+  .inbox :deep(.tape__wait) {
+    display: inline;
+  }
+
+  .inbox :deep(.row .row__number) {
+    font-size: var(--text-sm);
+  }
+
+  .inbox :deep(.row > td.row__clock) {
+    align-self: center;
+    margin-inline-start: auto;
+  }
+
+  /* The words and the ground say it here, and the clock leaves its room to them. */
+  .inbox :deep(.row__clock .sla .icon) {
+    display: none;
+  }
+
+  .inbox :deep(.row .ticket__subject) {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    flex: 1 0 100%;
+    order: 1;
+    white-space: normal;
+  }
+
+  .inbox :deep(.row .ticket__about) {
+    flex: 1 0 100%;
+    order: 2;
+    font-size: var(--text-xs);
+    line-height: 1.25rem;
+    color: var(--color-ink-muted);
+  }
+
+  .inbox :deep(.ticket__tags) {
+    display: inline-flex;
+    flex: 0 1 auto;
+    max-width: 45%;
+  }
+
   .inbox :deep(.row > td.row__product) {
-    display: block;
-    grid-area: product;
-    padding-block-start: 0;
+    flex: 1 0 100%;
+    order: 3;
     font-size: var(--text-xs);
   }
 
-  .inbox :deep(.row > td.row__assignee) {
-    display: block;
-    grid-area: assignee;
-    justify-self: end;
-    max-width: 9rem;
-    text-align: end;
+  .inbox :deep(.row > td.row__seal),
+  .inbox:not(.inbox--no-sla) :deep(.row > td.row__seal) {
+    flex: 1 1 0;
+    align-self: center;
+    order: 4;
   }
 
-  /* With the menu, its «⋯» ends the first line, beside the seal. */
-  .inbox--menu :deep(.row) {
-    grid-template-columns: minmax(0, 1fr) auto auto;
-    grid-template-areas:
-      'tape seal menu'
-      'summary summary summary'
-      'client assignee assignee'
-      'product product product';
+  .inbox :deep(.row__seal .seal) {
+    --seal-diameter: 1.625rem;
+  }
+
+  .inbox :deep(.row__seal .seal__word) {
+    font-size: var(--text-sm);
+  }
+
+  .inbox :deep(.row > td.row__assignee) {
+    order: 5;
   }
 
   .inbox :deep(.row > td.row__menu) {
-    grid-area: menu;
-    padding: 0;
+    order: 6;
+    margin-inline-end: calc(-1 * var(--space-2));
   }
 
-  /* With the boxes, the box of the ticket starts the first line, always there. */
-  .inbox--select.inbox--menu :deep(.row) {
-    grid-template-columns: auto minmax(0, 1fr) auto auto;
-    grid-template-areas:
-      'check tape seal menu'
-      'summary summary summary summary'
-      'client client assignee assignee'
-      'product product product product';
+  .inbox:not(.inbox--menu) :deep(.row > td.row__seal),
+  .inbox:not(.inbox--menu) :deep(.row > td.row__assignee) {
+    padding-block-end: var(--space-2);
   }
 
-  /* A tap wide and high, the whole of it the box's target. */
-  .inbox :deep(tr.row > td.row__check) {
-    display: grid;
-    grid-area: check;
-    place-items: center;
+  .inbox :deep(.row > td.row__field) {
+    display: none;
+  }
+
+  .inbox :deep(.row .picker__trigger),
+  .inbox :deep(.row .assignee__take) {
+    justify-content: center;
     min-width: var(--tap);
     min-height: var(--tap);
-    padding: 0;
-    opacity: 1;
   }
 
-  /* On a phone the «⋯» is always there, in its own place on the first line. */
-  .inbox :deep(tr.row > td.row__menu) {
-    position: static;
-    opacity: 1;
-  }
-
-  /* The block of a placeholder is as tall as a ticket whose summary takes its two lines, the usual one at this width: the summary with its padding (55px, its number's face sets the lines), the assignee a control high. */
-  .inbox :deep(tr.row--placeholder > td.row__summary) {
-    display: grid;
-    align-content: center;
-    gap: var(--space-2);
-    min-height: 3.4375rem;
-  }
-
-  .placeholder-bar--second {
+  /* The place of a ticket that loads: the line of the tape, the two bars, the line of the status. */
+  .inbox :deep(.row--placeholder > td.row__summary) {
     display: block;
-    width: 40%;
+    flex: 1 0 100%;
+    order: 1;
+    min-height: 2.75rem;
   }
 
-  .inbox :deep(tr.row--placeholder > td.row__assignee) {
-    display: grid;
-    align-content: center;
-    min-height: var(--control-height);
-  }
-
-  .row--placeholder .row__assignee .placeholder-bar {
-    width: 4.5rem;
-  }
-
-  .placeholder-tape {
-    width: var(--band-width);
+  .inbox :deep(.row--placeholder .row__clock .placeholder-bar) {
+    width: 6rem;
   }
 }
 </style>

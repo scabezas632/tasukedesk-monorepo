@@ -8,9 +8,9 @@ import type { AgentHue } from '../../utils/agent-hue';
  * they keep the neutral tone, and nobody and an image never take one. Beside a name that is always in words it is decoration: the initials are generated content and the
  * image is `alt=""`, so assistive technology reads the name once. Only where the image stands alone (the profile's preview) does `alt` name it («Foto de perfil de …»).
  * An image that does not load falls back to the initials, in their tone; a new address (a new version) tries again.
- * Sizes: `list` beside a name in a row, `message` beside a message of a conversation (ADR-0158 §2), `large` for the profile.
+ * Sizes: `list` beside a name in a list of choices, `row` for the assignee of a ticket in the inbox (ADR-0159 §3), level with its status seal, `message` beside a message of a conversation (ADR-0158 §2), `large` for the profile.
  */
-const props = withDefaults(defineProps<{ initials?: string | undefined; src?: string | undefined; alt?: string | undefined; size?: 'list' | 'message' | 'large'; hue?: AgentHue | undefined }>(), {
+const props = withDefaults(defineProps<{ initials?: string | undefined; src?: string | undefined; alt?: string | undefined; size?: 'list' | 'row' | 'message' | 'large'; hue?: AgentHue | undefined }>(), {
   initials: undefined,
   src: undefined,
   alt: undefined,
@@ -34,7 +34,7 @@ const tone = computed(() => (nobody.value || image.value !== undefined ? undefin
 <template>
   <span
     class="agent-mark"
-    :class="{ 'agent-mark--nobody': nobody, 'agent-mark--image': image !== undefined, 'agent-mark--message': size === 'message', 'agent-mark--large': size === 'large' }"
+    :class="{ 'agent-mark--nobody': nobody, 'agent-mark--image': image !== undefined, 'agent-mark--row': size === 'row', 'agent-mark--message': size === 'message', 'agent-mark--large': size === 'large' }"
     data-part="agent-mark"
     :data-initials="initials === '' || image !== undefined ? undefined : initials"
     :data-hue="tone"
@@ -69,6 +69,12 @@ const tone = computed(() => (nobody.value || image.value !== undefined ? undefin
   background: var(--color-surface-sunken);
   border: 1px solid var(--color-line-strong);
   border-radius: 50%;
+}
+
+.agent-mark--row {
+  width: 1.625rem;
+  height: 1.625rem;
+  font-size: 0.6875rem;
 }
 
 .agent-mark--message {

@@ -676,6 +676,7 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
             :announcement="bulkAnnouncement"
             :density="preferences.inboxDensity"
             :field-columns="fieldColumns"
+            :hide-sla="view === 'discarded'"
             @toggle-priority-sort="togglePrioritySort"
           />
           <div

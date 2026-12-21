@@ -80,6 +80,14 @@ export function spanText(ms: number, round: 'up' | 'down', t: Translate): string
   return parts.slice(0, 2).join(' ');
 }
 
+/** The same span where room is short (ADR-0159 §3): the second unit only while it says something, under ten hours («2 h 15 min») and under two days («1 d 4 h»); then «12 h», «12 d». */
+export function briefSpanText(ms: number, round: 'up' | 'down', t: Translate): string {
+  const hours = Math.floor(ms / (60 * MINUTE));
+  if (hours >= 48) return t('tickets.sla.span.days', { n: Math.floor(hours / 24) });
+  if (hours >= 10 && hours < 24) return t('tickets.sla.span.hours', { n: hours });
+  return spanText(ms, round, t);
+}
+
 /** How the badge writes its time (ADR-0139 §1): the span, the due moment, or both. A badge without a span (paused, met, a late take) always reads as before. */
 type Writing = 'span' | 'moment' | 'both';
 function writingOf(badge: SlaBadge<string>, format: SlaTimeFormat): Writing {
@@ -90,7 +98,7 @@ function writingOf(badge: SlaBadge<string>, format: SlaTimeFormat): Writing {
   return 'span';
 }
 
-const spanOf = (badge: SlaBadge<string>, t: Translate): string => spanText(badge.spanMs ?? 0, badge.tone === 'breached' ? 'down' : 'up', t);
+const spanOf = (badge: SlaBadge<string>, t: Translate, write = spanText): string => write(badge.spanMs ?? 0, badge.tone === 'breached' ? 'down' : 'up', t);
 
 /** The agent's format of the SLA time and how to write a due moment (`DD-MM-YYYY HH:mm`); without it the badge writes the time left. */
 export interface SlaTimeDisplay {
@@ -102,7 +110,7 @@ export interface SlaTimeDisplay {
  * The words of the badge: «Vence en 2 h 15 min», «En riesgo · vence en 40 min», «Vencido hace 1 h», «En pausa», «Cumplido»; in the format the agent chose (ADR-0139):
  * «Vence el 15-10-2026 14:30», «Venció el 13-10-2026 09:00», or «Vence en 3 d 4 h · 15-10-2026 14:30».
  */
-export function slaBadgeText(badge: SlaBadge<string>, t: Translate, display?: SlaTimeDisplay): string {
+export function slaBadgeText(badge: SlaBadge<string>, t: Translate, display?: SlaTimeDisplay, write = spanText): string {
   if (badge.tone === 'paused' || badge.tone === 'met') return t(`tickets.sla.badge.${badge.tone}`);
   const writing = display === undefined ? 'span' : writingOf(badge, display.format);
   if (writing !== 'span' && display !== undefined && badge.at !== undefined) {
@@ -110,8 +118,21 @@ export function slaBadgeText(badge: SlaBadge<string>, t: Translate, display?: Sl
     if (writing === 'moment') return t(`tickets.sla.badgeAt.${badge.tone}`, { at });
     return t('tickets.sla.withMoment', { text: t(`tickets.sla.badge.${badge.tone}`, { time: spanOf(badge, t) }), at });
   }
-  return t(`tickets.sla.badge.${badge.tone}`, { time: spanOf(badge, t) });
+  return t(`tickets.sla.badge.${badge.tone}`, { time: spanOf(badge, t, write) });
 }
+
+/**
+ * ADR-0159 §3: the same words where the ticket has a column for its SLA: a badge at risk says when it is due («Vence en 25 min», its ground and its clock say the risk), a long span its largest unit, and with
+ * the time left and the moment (`both`) only the first, the second going under it (`slaBadgeMoment`).
+ */
+export function slaBadgeBrief(badge: SlaBadge<string>, t: Translate, display: SlaTimeDisplay): string {
+  const tone = badge.tone === 'atRisk' ? 'onTime' : badge.tone;
+  return slaBadgeText({ ...badge, tone }, t, display.format === 'both' ? { ...display, format: 'relative' } : display, briefSpanText);
+}
+
+/** The due moment for the line under a brief badge, when the agent asked for the time left and the moment. */
+export const slaBadgeMoment = (badge: SlaBadge<string>, display: SlaTimeDisplay): string | undefined =>
+  writingOf(badge, display.format) === 'both' && badge.at !== undefined ? display.formatMoment(badge.at) : undefined;
 
 /** The titles of the clocks of a ticket, and of the level clocks of an escalation: those agree with «plazo» («Resolver · cumplido el …»), not with «resolución». */
 export const TICKET_SLA_TITLES = 'tickets.sla.title';

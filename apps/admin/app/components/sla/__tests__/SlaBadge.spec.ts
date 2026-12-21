@@ -178,3 +178,22 @@ describe('the SLA badge in the agent’s format (ADR-0139)', () => {
     expect(textOf(wrapper)).toBe('Vence el 18-10-2026 13:00');
   });
 });
+
+// ADR-0159 §3, §4: in a column (or the foot of a card) that is only about the SLA.
+describe('the brief SLA badge of the inbox', () => {
+  const inThreeDays = sla({ ...met }, { dueAt: at(3 * 1440 + 235) });
+
+  it('names its clock under it only when asked to, away from assistive technology, which already hears it in the badge', () => {
+    const wrapper = badge(inThreeDays, { brief: true, withClock: true });
+    expect(wrapper.get('[data-part="sla-clock"]').text()).toBe('Resolución');
+    expect(wrapper.get('[data-part="sla-clock"]').attributes('aria-hidden')).toBe('true');
+    expect(badge(inThreeDays).find('[data-part="sla-clock"]').exists()).toBe(false);
+    expect(badge(undefined, { withClock: true }).find('[data-part="sla-clock"]').exists()).toBe(false);
+  });
+
+  it('takes the class and the attributes of whoever shows it on the badge itself', () => {
+    const wrapper = mount(SlaBadge, { props: { sla: inThreeDays, now: NOW, withClock: true }, attrs: { class: 'mine', id: 'one' } });
+    expect(wrapper.get('[data-part="sla-badge"]').classes()).toContain('mine');
+    expect(wrapper.findAll('#one')).toHaveLength(1);
+  });
+});

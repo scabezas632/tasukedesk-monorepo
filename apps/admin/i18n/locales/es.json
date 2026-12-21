@@ -873,7 +873,8 @@
         "deleted": "Política eliminada"
       },
       "productTime": "{time} en {place}",
-      "productTimeOffset": "{time} {offset}"
+      "productTimeOffset": "{time} {offset}",
+      "clockAtRisk": "{clock}, en riesgo"
     },
     "activity": {
       "label": "Actividad",
@@ -1757,7 +1758,14 @@
       "noTopic": "Sin tema",
       "unassigned": "Sin asignar",
       "inactive": "(inactivo)",
-      "source": "Canal: {source}"
+      "source": "Canal: {source}",
+      "messages": "{n} mensaje | {n} mensajes",
+      "ago": {
+        "now": "ahora",
+        "minute": "hace {n} min",
+        "hour": "hace {n} h",
+        "day": "hace {n} d"
+      }
     },
     "sort": {
       "newest": "Creación: más nuevos primero",
@@ -1826,7 +1834,10 @@
       "assignee": "Asignado",
       "status": "Estado",
       "client": "Cliente",
-      "actions": "Acciones"
+      "actions": "Acciones",
+      "sla": "SLA",
+      "andStatus": "y estado",
+      "lastMessage": "Último mensaje"
     },
     "layout": {
       "label": "Vista de la bandeja",
@@ -1919,7 +1930,8 @@
       "still": {
         "discarded": "Un ticket descartado no cambia de asignado.",
         "closed": "Un ticket cerrado no cambia de asignado."
-      }
+      },
+      "take": "Asignarme {number}"
     },
     "picker": {
       "status": "Cambiar el estado de {number} ({status})",
@@ -7064,7 +7076,8 @@
       "more": "+{count} más",
       "moreLabel": "+{count} más, ver todas las etiquetas",
       "less": "Ver menos",
-      "lessLabel": "Ver menos etiquetas"
+      "lessLabel": "Ver menos etiquetas",
+      "rest": "Más etiquetas: {names}"
     },
     "remove": "Quitar la etiqueta {name}",
     "archivedSuffix": "(archivada)",
@@ -7088,7 +7101,8 @@
     },
     "company": {
       "listLabel": "Etiquetas de la empresa",
-      "short": "Empresa"
+      "short": "Empresa",
+      "named": "{name} (de la empresa)"
     }
   },
   "internalRequests": {

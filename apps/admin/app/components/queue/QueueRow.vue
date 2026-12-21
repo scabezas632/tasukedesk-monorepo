@@ -1,15 +1,13 @@
 <script setup lang="ts">
-import type { EscalationSla, TicketSla } from '@tasuke/sdk';
 import type { RouteLocationRaw } from 'vue-router';
 import type { Priority } from '../../utils/triage';
 import PriorityTape from '../tickets/PriorityTape.vue';
-import SlaBadge from '../sla/SlaBadge.vue';
 
 /**
  * The shell of one line of a queue (the inbox, the escalation queues): the tape leads (the priority and the time waited since `waitingSince`), then the summary, the number (the link that opens the row, its hit
- * area stretches over the row) with the SLA badge if it is given (ADR-0058 §4: after the number, so the ellipsis of the subject never hides it; the escalation queues carry theirs in the state cell), the subject and the start of the message. Whoever shows it puts the rest of
+ * area stretches over the row), the subject and the start of the message. Whoever shows it puts the rest of
  * its cells in the default slot, after the summary, may add a word right after the number (`after-number`, such as how many other tickets an escalation is about), a line under the summary
- * (`summary-end`, such as the topic and the tags of the ticket of an escalation, ADR-0155) and a cell before the tape (`lead`, the box that marks a ticket of the inbox for a bulk action). A row with no known priority keeps its tape cell, empty. The wash of the selected row and the keyboard's focus ring live here too.
+ * (`summary-end`, such as the topic and the tags of the ticket of an escalation, ADR-0155) and a cell before the tape (`lead`, the box that marks a ticket of the inbox for a bulk action). `summary` replaces the text of the summary (the two lines of a ticket of the inbox, ADR-0159 §3): it brings the link of the number itself, with the class `row__number`. A row with no known priority keeps its tape cell, empty. The wash of the selected row and the keyboard's focus ring live here too.
  */
 withDefaults(
   defineProps<{
@@ -19,11 +17,10 @@ withDefaults(
     selected: boolean;
     priority?: Priority;
     waitingSince?: string;
-    sla?: TicketSla | EscalationSla | null;
     subject?: string | null;
     excerpt?: string;
   }>(),
-  { priority: undefined, waitingSince: undefined, sla: undefined, subject: undefined, excerpt: '' },
+  { priority: undefined, waitingSince: undefined, subject: undefined, excerpt: '' },
 );
 </script>
 
@@ -44,38 +41,34 @@ withDefaults(
       />
     </td>
     <td class="row__summary" role="cell">
-      <!-- The text of the summary on one inline run, so a phone can clamp it to two lines and keep what a row adds under it (`summary-end`) in view. -->
-      <span class="row__text"><span
-        v-if="$slots['after-number']"
-        class="row__id"
-      ><NuxtLink
-        class="row__number"
-        data-part="number"
-        :to="to"
-      >{{ number }}</NuxtLink><slot name="after-number" /></span>
-      <NuxtLink
-        v-else
-        class="row__number"
-        data-part="number"
-        :to="to"
-      >{{ number }}</NuxtLink>
-      <SlaBadge
-        v-if="sla"
-        class="row__sla"
-        :sla="sla"
-        :now="now"
-      />
-      <span
-        v-if="subject"
-        class="row__subject"
-        data-part="subject"
-      >{{ subject }}</span>
-      <span
-        class="row__excerpt"
-        :class="{ 'row__excerpt--lead': !subject }"
-        data-part="excerpt"
-      >{{ excerpt }}</span></span>
-      <slot name="summary-end" />
+      <slot name="summary">
+        <!-- The text of the summary on one inline run, so a phone can clamp it to two lines and keep what a row adds under it (`summary-end`) in view. -->
+        <span class="row__text"><span
+          v-if="$slots['after-number']"
+          class="row__id"
+        ><NuxtLink
+          class="row__number"
+          data-part="number"
+          :to="to"
+        >{{ number }}</NuxtLink><slot name="after-number" /></span>
+        <NuxtLink
+          v-else
+          class="row__number"
+          data-part="number"
+          :to="to"
+        >{{ number }}</NuxtLink>
+        <span
+          v-if="subject"
+          class="row__subject"
+          data-part="subject"
+        >{{ subject }}</span>
+        <span
+          class="row__excerpt"
+          :class="{ 'row__excerpt--lead': !subject }"
+          data-part="excerpt"
+        >{{ excerpt }}</span></span>
+        <slot name="summary-end" />
+      </slot>
     </td>
     <slot />
   </tr>
@@ -127,7 +120,7 @@ withDefaults(
   white-space: nowrap;
 }
 
-.row__number {
+.row :deep(.row__number) {
   white-space: nowrap;
   font-family: var(--font-title);
   font-weight: 800;
@@ -136,24 +129,19 @@ withDefaults(
 }
 
 /* The link covers the whole row, so the number is the one stop for the keyboard and the row is a big target for the pointer. */
-.row__number::after {
+.row :deep(.row__number)::after {
   content: '';
   position: absolute;
   inset: 0;
 }
 
-.row__number:focus-visible {
+.row :deep(.row__number:focus-visible) {
   outline: none;
 }
 
-.row:has(.row__number:focus-visible) {
+.row:has(:deep(.row__number:focus-visible)) {
   outline: var(--focus-ring);
   outline-offset: -3px;
-}
-
-.row__sla {
-  margin-inline-start: var(--space-2);
-  vertical-align: middle;
 }
 
 .row__subject {

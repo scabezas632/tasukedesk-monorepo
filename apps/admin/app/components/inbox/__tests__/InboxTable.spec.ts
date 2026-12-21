@@ -78,6 +78,7 @@ describe('the table of the inbox', () => {
       ['the inbox', { menu: true, selection: createTicketSelection() }],
       ['a list with no menu and no boxes', {}],
       ['the page of a customer', { hideClient: true }],
+      ['the discarded list, where no clock runs', { hideSla: true }],
       ['a list that names products', { products: [{ id: 'p', name: 'Producto' }] }],
     ])('gives every placeholder row one cell per column of %s', (_, props) => {
       const wrapper = table({ items: [], loading: true, ...props });
@@ -100,22 +101,21 @@ describe('the table of the inbox', () => {
     });
   });
 
-  it('is a table with a name, one row per ticket and the five columns', () => {
+  it('is a table with a name, one row per ticket and its columns in order', () => {
     const wrapper = table();
     expect(wrapper.get('table').attributes('aria-label')).toBe('Tickets');
     expect(wrapper.findAll('tbody tr')).toHaveLength(2);
-    expect(wrapper.findAll('thead th')).toHaveLength(5);
+    expect(wrapper.findAll('thead th').map((th) => th.text())).toEqual(['Prioridad', 'Ticket', 'SLA', 'Estado', 'Asignado', 'Último mensaje']);
     wrapper.unmount();
   });
 
-  // ADR-0118 §10: a column per chosen custom field, after the client, each cell the row's value as the ticket's «Campos» reads it, empty without one.
+  // ADR-0118 §10, ADR-0159 §3: a column per chosen custom field, after the assignee, each cell the row's value as the ticket's «Campos» reads it, empty without one.
   it('adds a column per chosen custom field, with the value of each row', () => {
     const platform = { id: 'f1', key: 'platform', label: 'Plataforma', type: 'SELECT', options: [{ value: 'app', label: 'App móvil' }], archived: false };
     const urgent = { id: 'f2', key: 'urgent', label: 'Urgente', type: 'CHECKBOX', options: [], archived: false };
     const withValues = { ...item('a', 'IBU-1'), customFields: [{ fieldId: 'f1', key: 'platform', fill: 'MANUAL', value: 'app', label: 'App móvil' }, { fieldId: 'f2', key: 'urgent', fill: 'MANUAL', value: true }] };
     const wrapper = table({ items: [withValues, item('b', 'IBU-2')], fieldColumns: [platform, urgent] });
-    expect(wrapper.findAll('thead th')).toHaveLength(7);
-    expect(wrapper.findAll('thead th.col-field').map((th) => th.text())).toEqual(['Plataforma', 'Urgente']);
+    expect(wrapper.findAll('thead th').map((th) => th.text())).toEqual(['Prioridad', 'Ticket', 'SLA', 'Estado', 'Asignado', 'Plataforma', 'Urgente', 'Último mensaje']);
     const cells = (row: number) => wrapper.findAll('tbody tr')[row]!.findAll('td.row__field').map((td) => td.text());
     expect(cells(0)).toEqual(['App móvil', 'Sí']);
     expect(cells(1)).toEqual(['', '']);
@@ -142,9 +142,8 @@ describe('the table of the inbox', () => {
     const plain = table({ items: [withCompany], lookup: named });
     const about = table({ items: [withCompany], lookup: named, hideCompany: true });
     expect(plain.get('[data-part="company"]').text()).toBe('Acme');
-    expect(plain.findAll('thead th')).toHaveLength(5);
     expect(about.find('[data-part="company"]').exists()).toBe(false);
-    expect(about.findAll('thead th')).toHaveLength(5); // the client column stays: the contact leads it
+    expect(about.get('[data-part="client"]').text()).toBe('Jane');
     plain.unmount();
     about.unmount();
   });
@@ -168,7 +167,7 @@ describe('the table of the inbox', () => {
 describe('the menus of the rows of the inbox', () => {
   it('gives every row its menu and the table a last column for it, named for assistive technology', () => {
     const wrapper = table({ menu: true });
-    expect(wrapper.findAll('thead th')).toHaveLength(6);
+    expect(wrapper.findAll('thead th')).toHaveLength(7);
     expect(wrapper.findAll('thead th').at(-1)?.text()).toBe(es.inbox.table.actions);
     expect(wrapper.findAll('tbody [data-part="ticket-menu"]')).toHaveLength(2);
     wrapper.unmount();
@@ -307,8 +306,14 @@ describe('the table of the inbox outside the inbox', () => {
 
   it('leaves the client out on a screen that is about one customer', () => {
     const wrapper = table({ hideClient: true });
-    expect(wrapper.findAll('thead th').map((th) => th.text())).not.toContain(es.inbox.table.client);
     expect(wrapper.find('[data-part="contact"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('has no SLA column where no clock runs, as on the discarded list', () => {
+    const wrapper = table({ hideSla: true });
+    expect(wrapper.findAll('thead th').map((th) => th.text())).not.toContain(es.inbox.table.sla);
+    expect(wrapper.find('.row__clock').exists()).toBe(false);
     wrapper.unmount();
   });
 

@@ -4,7 +4,7 @@ import type { EscalationSla, TicketSla } from '@tasuke/sdk';
 import { formatDateTime, formatNumericDateTime } from '../../utils/format';
 import { slaTimeFormat } from '../../utils/sla-time-format';
 import UiIcon from '../ui/UiIcon.vue';
-import { LEVEL_SLA_TITLES, TICKET_SLA_TITLES, slaBadge, slaBadgeText, slaBadgeTitle } from '../../utils/sla-badge';
+import { LEVEL_SLA_TITLES, TICKET_SLA_TITLES, slaBadge, slaBadgeBrief, slaBadgeMoment, slaBadgeText, slaBadgeTitle } from '../../utils/sla-badge';
 import type { Translate } from '../../utils/sla-badge';
 
 /**
@@ -13,8 +13,12 @@ import type { Translate } from '../../utils/sla-badge';
  * A ticket has its customer clocks (first response, resolution); an escalation its level clocks (to take it, to resolve it). `null` (no clocks, or the SLA off) shows nothing.
  * It keeps no timer of its own: the time moves with the `now` of the page, on the quiet cadence that already refreshes the list. The time is written in the agent's format
  * (ADR-0139: the time left, the due moment as `DD-MM-YYYY HH:mm`, the first under 24 h, or both), and the title gives the other one.
+ * `brief` is the badge of a ticket of the inbox (ADR-0159 §3, §4), where the column or the foot of the card is only about the SLA: shorter words, and a clock that asks for nothing
+ * (on time, paused) as plain text, so the ones that do stand out. `withClock` writes under it which clock it is, or the due moment for an agent who asked for both.
  */
-const props = withDefaults(defineProps<{ sla?: TicketSla | EscalationSla | null | undefined; now: number; withMet?: boolean }>(), { sla: undefined, withMet: false });
+const props = withDefaults(defineProps<{ sla?: TicketSla | EscalationSla | null | undefined; now: number; withMet?: boolean; brief?: boolean; withClock?: boolean }>(), { sla: undefined, withMet: false, brief: false, withClock: false });
+// The badge takes the class and the attributes of whoever shows it; the name of the clock under it is a second root.
+defineOptions({ inheritAttrs: false });
 const { t, locale } = useI18n();
 const translate: Translate = (key, params) => (params === undefined ? t(key) : t(key, params));
 
@@ -28,7 +32,17 @@ const badge = computed(() => {
 });
 const urgent = computed(() => badge.value?.tone === 'atRisk' || badge.value?.tone === 'breached');
 const display = computed(() => ({ format: slaTimeFormat(), formatMoment: (iso: string) => formatNumericDateTime(iso) }));
-const text = computed(() => (badge.value === undefined ? '' : slaBadgeText(badge.value, translate, display.value)));
+const text = computed(() => {
+  if (badge.value === undefined) return '';
+  return props.brief ? slaBadgeBrief(badge.value, translate, display.value) : slaBadgeText(badge.value, translate, display.value);
+});
+/** What a screen reader hears before the time: which clock, and the risk when the brief words leave it to the ground of the badge. */
+const spoken = computed(() => {
+  if (badge.value === undefined) return '';
+  const clock = t(`tickets.sla.clock.${badge.value.clock}`);
+  return props.brief && badge.value.tone === 'atRisk' ? t('tickets.sla.clockAtRisk', { clock }) : clock;
+});
+const under = computed(() => (badge.value === undefined ? '' : (slaBadgeMoment(badge.value, display.value) ?? t(`tickets.sla.clock.${badge.value.clock}`))));
 const titles = computed(() => (props.sla != null && 'take' in props.sla ? LEVEL_SLA_TITLES : TICKET_SLA_TITLES));
 const title = computed(() => (badge.value === undefined ? undefined : slaBadgeTitle(badge.value, translate, (iso) => formatDateTime(iso, locale.value), titles.value, display.value.format)));
 </script>
@@ -36,8 +50,9 @@ const title = computed(() => (badge.value === undefined ? undefined : slaBadgeTi
 <template>
   <span
     v-if="badge"
+    v-bind="$attrs"
     class="sla"
-    :class="`sla--${badge.tone}`"
+    :class="[`sla--${badge.tone}`, { 'sla--brief': brief }]"
     data-part="sla-badge"
     :data-tone="badge.tone"
     :title="title"
@@ -47,9 +62,15 @@ const title = computed(() => (badge.value === undefined ? undefined : slaBadgeTi
       name="clock"
       :size="14"
     />
-    <span class="sr-only">{{ t(`tickets.sla.clock.${badge.clock}`) }}:</span>
+    <span class="sr-only">{{ spoken }}:</span>
     <span data-part="sla-text">{{ text }}</span>
   </span>
+  <span
+    v-if="badge && withClock"
+    class="sla-clock"
+    data-part="sla-clock"
+    aria-hidden="true"
+  >{{ under }}</span>
 </template>
 
 <style scoped>
@@ -94,5 +115,35 @@ const title = computed(() => (badge.value === undefined ? undefined : slaBadgeTi
 
 .sla--met {
   border-style: dotted;
+}
+
+/* ADR-0159 §3: in a column of its own only the clocks that ask for something wear a ground; the others are quiet words, level with them. */
+.sla--brief.sla--onTime,
+.sla--brief.sla--paused,
+.sla--brief.sla--met {
+  padding-inline: 0;
+  font-weight: 500;
+  background: transparent;
+  border-color: transparent;
+  border-inline-width: 0;
+}
+
+.sla--brief [data-part='sla-text'] {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sla--brief.sla--onTime {
+  color: var(--color-ink);
+}
+
+.sla-clock {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: var(--text-xs);
+  line-height: 1.25rem;
+  white-space: nowrap;
+  color: var(--color-ink-muted);
 }
 </style>
