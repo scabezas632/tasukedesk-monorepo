@@ -43,6 +43,7 @@ export const searchTicketsRequestSchema = z
     discarded: z.boolean().optional(),
     breached: z.boolean().optional(),
     slaAtRisk: z.boolean().optional(),
+    slaAtRiskOnly: z.boolean().optional(), // ADR-0159 §6
     createdFrom: list.createdFrom, // ADR-0128 §4
     createdTo: list.createdTo,
     solvedFrom: list.solvedFrom,

@@ -116,6 +116,8 @@ export interface TicketListCriteria {
    * whose at-risk notice was handled in its current stretch.
    */
   readonly slaAtRiskAsOf?: Date;
+  /** ADR-0159 §6, «En riesgo»: only the tickets at risk at this instant (`slaAtRiskAsOf`) that are not breached (`breachedAsOf`). */
+  readonly slaAtRiskOnlyAsOf?: Date;
   /** ADR-0128 §4: created at or after this instant (`createdAt`; an imported ticket's is the one it had at the other help desk). */
   readonly createdFrom?: Date;
   /** ADR-0128 §4: created before this instant (the end is excluded). */

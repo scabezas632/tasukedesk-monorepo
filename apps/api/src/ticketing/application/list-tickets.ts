@@ -74,7 +74,8 @@ export function pageOf(query: { readonly limit?: number; readonly cursor?: strin
  * The order is `sort` (A5): `newest` by default, `oldest`, `priority`, or `triage` (priority, then the nearest due instant of a running SLA clock, then the longest wait,
  * ADR-0058 §4); each is its own keyset and its cursor carries it, so a cursor of one sort is refused under another. The
  * exact `number`, the `priority` and the `topic` (alone, or with its subtopics: `topicScope=subtree`, ADR-0042) only take tickets away; `discarded` lists the discarded tickets instead (ADR-0024), with the same scope.
- * `breached` keeps the tickets breached at the instant of the request and `slaAtRisk` the ones at risk or breached (ADR-0074 §1); `syncRole` the ones in the holder of
+ * `breached` keeps the tickets breached at the instant of the request, `slaAtRisk` the ones at risk or breached (ADR-0074 §1) and `slaAtRiskOnly` the ones at risk and not breached
+ * (ADR-0159 §6); `syncRole` the ones in the holder of
  * that role in each product (ADR-0074 §1); `due` orders by the nearest due instant alone. Every row carries its SLA read at that instant (ADR-0058 §4), unless the product's SLA is off now.
  */
 export class ListTickets {

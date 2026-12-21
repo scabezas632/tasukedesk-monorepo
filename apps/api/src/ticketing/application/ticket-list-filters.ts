@@ -86,6 +86,8 @@ export interface TicketListFilterQuery {
   readonly breached?: boolean;
   /** ADR-0074 §1, «SLA en riesgo»: only the tickets at risk (a quarter of a target or less left) or breached at the instant of the request. `false` is no filter. */
   readonly slaAtRisk?: boolean;
+  /** ADR-0159 §6, «En riesgo»: only the tickets at risk and not breached at the instant of the request. `false` is no filter. */
+  readonly slaAtRiskOnly?: boolean;
   /**
    * ADR-0128 §4: created at or after this instant, an ISO 8601 date and time with its offset (`2026-12-01T03:00:00Z`, `…-03:00`); a date alone is refused,
    * because it names no instant. With `createdTo`, before it (half-open).
@@ -189,6 +191,7 @@ export class TicketListFilters {
       ...narrowed,
       ...(query.breached === true ? { breachedAsOf: this.sla.now() } : {}),
       ...(query.slaAtRisk === true ? { slaAtRiskAsOf: this.sla.now() } : {}),
+      ...(query.slaAtRiskOnly === true ? { slaAtRiskOnlyAsOf: this.sla.now() } : {}),
       ...(statusIds === undefined ? {} : { statusIds }),
       ...(customFields === undefined ? {} : { customFields }),
       scope,

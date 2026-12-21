@@ -111,6 +111,14 @@ describe('the query of the counts by status', () => {
     expect(query).toMatchObject({ productId: ID, statusCategory: ['OPEN'], assignee: ['me'], statusIds: `${ID},${OTHER}` }); // several values each, as in the list
   });
 
+  // ADR-0159 §6: «Vencidos» and «En riesgo», each alone, or the tickets of either (`slaAtRisk`), in the list, the counts and the search.
+  it.each(['slaAtRisk', 'slaAtRiskOnly'] as const)('accepts the flag %s where the inbox asks for it, and only as on', (flag) => {
+    expect(ticketListQuery.parse({ [flag]: 'true' })).toMatchObject({ [flag]: 'true' });
+    expect(ticketStatusCountsQuery.parse({ productId: ID, [flag]: 'true' })).toMatchObject({ [flag]: 'true' });
+    expect(ticketSearchBody.parse({ q: 'factura', [flag]: true })).toMatchObject({ [flag]: true });
+    expect(ticketListQuery.safeParse({ [flag]: 'yes' }).success).toBe(false);
+  });
+
   it('accepts up to 50 statuses and refuses more', () => {
     expect(ticketStatusCountsQuery.safeParse({ productId: ID, statusIds: Array(50).fill(ID).join(',') }).success).toBe(true);
     expect(ticketStatusCountsQuery.safeParse({ productId: ID, statusIds: Array(51).fill(ID).join(',') }).success).toBe(false);

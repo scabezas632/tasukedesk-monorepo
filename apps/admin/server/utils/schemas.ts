@@ -53,6 +53,9 @@ export const ticketListQuery = z
     discarded: z.literal('true').optional(),
     /** ADR-0058 §4: «Vencidos». */
     breached: z.literal('true').optional(),
+    /** ADR-0159 §6: «En riesgo» without the breached ones, and (ADR-0074 §1) the tickets of either. */
+    slaAtRiskOnly: z.literal('true').optional(),
+    slaAtRisk: z.literal('true').optional(),
     /** ADR-0128 §4: the ranges of creation and of the last resolution, ISO instants with their offset. */
     createdFrom: z.iso.datetime({ offset: true }).optional(),
     createdTo: z.iso.datetime({ offset: true }).optional(),
@@ -336,6 +339,7 @@ export const ticketSearchBody = z
     discarded: z.boolean().optional(),
     breached: z.boolean().optional(),
     slaAtRisk: z.boolean().optional(),
+    slaAtRiskOnly: z.boolean().optional(),
     createdFrom: z.iso.datetime({ offset: true }).optional(), // ADR-0128 §4
     createdTo: z.iso.datetime({ offset: true }).optional(),
     solvedFrom: z.iso.datetime({ offset: true }).optional(),

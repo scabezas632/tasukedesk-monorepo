@@ -164,6 +164,11 @@ export class InMemoryTicketListReader implements TicketListReader {
         return breachAt !== null && breachAt <= criteria.breachedAsOf;
       })
       .filter((s) => criteria.slaAtRiskAsOf === undefined || isSlaAtRiskAsOf(s.sla ?? null, criteria.slaAtRiskAsOf))
+      .filter((s) => {
+        if (criteria.slaAtRiskOnlyAsOf === undefined) return true;
+        const breachAt = slaBreachAtOf(s.sla ?? null);
+        return isSlaAtRiskAsOf(s.sla ?? null, criteria.slaAtRiskOnlyAsOf) && (breachAt === null || breachAt > criteria.slaAtRiskOnlyAsOf);
+      })
       .filter((s) => inRange(new Date(s.createdAt), criteria.createdFrom, criteria.createdTo))
       .filter((s) => (criteria.solvedFrom === undefined && criteria.solvedTo === undefined) || (s.solvedAt !== null && inRange(new Date(s.solvedAt), criteria.solvedFrom, criteria.solvedTo)))
       .filter((s) => criteria.customFields === undefined || criteria.customFields.every((filter) => matchesCustomField(s.customFields, filter)))

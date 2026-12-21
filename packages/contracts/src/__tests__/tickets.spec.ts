@@ -841,6 +841,12 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
 
       // ADR-0032 (updated): the history of a customer and of a company are the same list with one more filter each.
       // ADR-0058 §4: «Vencidos». Optional, so a client that does not know it keeps compiling and asking as before.
+      // ADR-0159 §6: at risk without the breached ones, a flag of its own beside `slaAtRisk`.
+      it.each([['true'], ['false']])('takes the at-risk-only flag %s', (slaAtRiskOnly) => {
+        expect(listTicketsQuerySchema.parse({ slaAtRiskOnly }).slaAtRiskOnly).toBe(slaAtRiskOnly);
+        expect(ticketStatusCountsQuerySchema.parse({ productId: ID, slaAtRiskOnly }).slaAtRiskOnly).toBe(slaAtRiskOnly);
+      });
+
       it.each([['true'], ['false']])('takes the breached flag %s', (breached) => {
         expect(listTicketsQuerySchema.parse({ breached }).breached).toBe(breached);
       });
@@ -884,6 +890,7 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
         ['a Zendesk number with its key prefix', { zendeskNumber: 'zendesk:12345' }],
         ['a Zendesk number with zeros in front', { zendeskNumber: '012345' }],
         ['a breached flag that is not true or false', { breached: 'yes' }],
+        ['an at-risk-only flag that is not true or false', { slaAtRiskOnly: 'yes' }],
         ['a source that is not an intake source', { source: 'SLACK' }],
         ['a source in lower case', { source: 'email' }],
       ])('refuses %s', (_, query) => {

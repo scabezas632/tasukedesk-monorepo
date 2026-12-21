@@ -133,9 +133,11 @@ export function ticketListFilter(criteria: Omit<TicketListCriteria, 'limit'> & {
     }
   }
   // ADR-0058 §4, «Vencidos»: breached by now. The partial indexes on `slaBreachAt` hold only dates, and `$lte` a date never matches `null`.
-  if (criteria.breachedAsOf !== undefined) clauses.push({ slaBreachAt: { $type: 'date', $lte: criteria.breachedAsOf } });
+  if (criteria.breachedAsOf !== undefined) clauses.push(breachedBy(criteria.breachedAsOf));
   // ADR-0074 §1, «SLA at risk» (`isSlaAtRiskAsOf`): breached by now, or a running clock whose at-risk notice was handled in its stretch, while the SLA is on.
-  if (criteria.slaAtRiskAsOf !== undefined) clauses.push({ $or: [{ slaBreachAt: { $type: 'date', $lte: criteria.slaAtRiskAsOf } }, atRiskClock('firstResponse', 'FIRST_RESPONSE'), atRiskClock('resolution', 'RESOLUTION')] });
+  if (criteria.slaAtRiskAsOf !== undefined) clauses.push({ $or: [breachedBy(criteria.slaAtRiskAsOf), ...atRiskClocks] });
+  // ADR-0159 §6: at risk and not breached by now; `$nor` keeps the tickets without a breach instant.
+  if (criteria.slaAtRiskOnlyAsOf !== undefined) clauses.push({ $or: atRiskClocks }, { $nor: [breachedBy(criteria.slaAtRiskOnlyAsOf)] });
   // ADR-0128 §4: half-open ranges. `solvedAt` is `null` while a ticket is not solved, and a range on a date never matches `null`.
   const createdAt = rangeOf(criteria.createdFrom, criteria.createdTo);
   if (createdAt !== undefined) clauses.push({ createdAt });
@@ -173,6 +175,11 @@ const atRiskClock = (field: 'firstResponse' | 'resolution', name: 'FIRST_RESPONS
   'sla.suspended': { $ne: true },
   ...(field === 'firstResponse' ? { 'sla.firstResponseSuspended': { $ne: true } } : {}),
 });
+
+const atRiskClocks: Clause[] = [atRiskClock('firstResponse', 'FIRST_RESPONSE'), atRiskClock('resolution', 'RESOLUTION')];
+
+/** ADR-0058 §4, «Vencidos»: breached at or before this instant. */
+const breachedBy = (at: Date): Clause => ({ slaBreachAt: { $type: 'date', $lte: at } });
 
 /** One value is an equality and several an `$in`; none is an `$in` of nothing, which matches nothing. */
 const anyOf = <T>(values: readonly T[]): T | { $in: readonly T[] } => (values.length === 1 ? (values[0] as T) : { $in: values });

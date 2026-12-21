@@ -1049,6 +1049,11 @@ export const listTicketsQuerySchema = z.strictObject({
    */
   slaAtRisk: z.enum(['true', 'false']).optional(),
   /**
+   * ADR-0159 §6, «En riesgo»: `true` lists only the tickets with a customer clock at risk and none breached at the instant of the request, so it never lists a ticket
+   * `breached` lists. `false` is no filter. Optional: a client that does not send it lists as before.
+   */
+  slaAtRiskOnly: z.enum(['true', 'false']).optional(),
+  /**
    * ADR-0128 §4: only the tickets created at or after this instant: an ISO 8601 date and time with its offset (`2026-12-01T03:00:00Z`); a date alone names no instant and is
    * refused. Optional: a client that does not send it lists as before.
    */

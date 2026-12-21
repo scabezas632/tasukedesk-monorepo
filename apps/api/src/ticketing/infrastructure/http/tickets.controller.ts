@@ -225,7 +225,7 @@ export class TicketsController {
    * The tickets an agent may see, a page at a time (docs/04 "Consultas"): the personal inbox, the queue of a team, a queue by status category or by status (a column of the
    * board, ADR-0064), by priority, by source or by topic (each of those filters but the status takes several values, `?priority=HIGH&priority=URGENT`: any of them, and every filter
    * given), the exact number, the number of an imported ticket in Zendesk (`zendeskNumber`, ADR-0078 §5), (`discarded=true`) the discarded tickets, (`breached=true`, ADR-0058 §4) the breached ones, (`slaAtRisk=true`, ADR-0074 §1) the ones at risk or
-   * breached and (`syncRole`, ADR-0074 §1) the ones in the holder of a sync role. The order is `sort`: `newest` (the default), `oldest`, `priority`
+   * breached, (`slaAtRiskOnly=true`, ADR-0159 §6) the ones at risk and not breached and (`syncRole`, ADR-0074 §1) the ones in the holder of a sync role. The order is `sort`: `newest` (the default), `oldest`, `priority`
    * (URGENT first), `triage` (priority, then the nearest SLA due instant, then the longest wait) or `due` (the nearest SLA due instant), each with cursors of its own: a cursor of another sort is a 422. What an agent may see is decided in the query, and the filters only take tickets away from it.
    */
   @Get()
@@ -257,6 +257,7 @@ export class TicketsController {
         ...(query.breached === undefined ? {} : { breached: query.breached === 'true' }),
         ...rangesOf(query),
         ...(query.slaAtRisk === undefined ? {} : { slaAtRisk: query.slaAtRisk === 'true' }),
+        ...(query.slaAtRiskOnly === undefined ? {} : { slaAtRiskOnly: query.slaAtRiskOnly === 'true' }), // ADR-0159 §6
         ...(query.syncRole === undefined ? {} : { syncRole: query.syncRole }),
         ...(query.customField === undefined ? {} : { customFields: query.customField }), // ADR-0118 §10: checked against the product's catalog
         ...(query.customFieldColumn === undefined ? {} : { customFieldColumns: query.customFieldColumn }),
@@ -300,6 +301,7 @@ export class TicketsController {
         ...(body.breached === undefined ? {} : { breached: body.breached }),
         ...rangesOf(body),
         ...(body.slaAtRisk === undefined ? {} : { slaAtRisk: body.slaAtRisk }),
+        ...(body.slaAtRiskOnly === undefined ? {} : { slaAtRiskOnly: body.slaAtRiskOnly }), // ADR-0159 §6
         ...(body.syncRole === undefined ? {} : { syncRole: body.syncRole }),
         ...(body.customField === undefined ? {} : { customFields: body.customField }), // ADR-0118 §10
         ...(body.customFieldColumn === undefined ? {} : { customFieldColumns: body.customFieldColumn }),
@@ -348,6 +350,7 @@ export class TicketsController {
         ...(query.breached === undefined ? {} : { breached: query.breached === 'true' }),
         ...rangesOf(query),
         ...(query.slaAtRisk === undefined ? {} : { slaAtRisk: query.slaAtRisk === 'true' }),
+        ...(query.slaAtRiskOnly === undefined ? {} : { slaAtRiskOnly: query.slaAtRiskOnly === 'true' }), // ADR-0159 §6
         ...(query.syncRole === undefined ? {} : { syncRole: query.syncRole }),
         ...(query.customField === undefined ? {} : { customFields: query.customField }), // ADR-0118 §10
       }),

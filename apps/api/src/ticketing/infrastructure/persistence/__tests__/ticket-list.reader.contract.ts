@@ -544,6 +544,18 @@ export function ticketListReaderContract(make: () => Promise<TicketListReaderWor
         expect(await page({ slaAtRiskAsOf: new Date(T0 + 299 * 60_000), actor: everyone, sort: 'due' })).toEqual([atRiskFirst, atRisk]); // not breached yet at that instant
       });
 
+      // ADR-0159 §6: «En riesgo» of the inbox leaves the breached tickets to «Vencidos», so the two counts never hold the same ticket.
+      it('filters the tickets at risk without the breached ones, also when another clock of the ticket is the one that breached', async () => {
+        await seedClocks();
+        const atRisk = await seed({ minutes: 7, sla: { ...slaOf(met, running(800)), noticesSent: ['RESOLUTION.AT_RISK'] } });
+        const atRiskFirst = await seed({ minutes: 8, sla: { ...slaOf(running(750), running(900)), noticesSent: ['FIRST_RESPONSE.AT_RISK'] } });
+        await seed({ minutes: 9, sla: { ...slaOf(running(200), running(800)), noticesSent: ['FIRST_RESPONSE.AT_RISK', 'RESOLUTION.AT_RISK'] } }); // the first response breached, the resolution is at risk
+        await seed({ minutes: 10, sla: { ...slaOf(met, clockOf('PAUSED')), noticesSent: ['RESOLUTION.AT_RISK'] } });
+        await seed({ minutes: 11, sla: { ...slaOf(met, running(800)), noticesSent: ['RESOLUTION.AT_RISK'], suspended: true } });
+        expect(await page({ slaAtRiskOnlyAsOf: NOW, actor: everyone, sort: 'due' })).toEqual([atRiskFirst, atRisk]);
+        expect(await page({ slaAtRiskOnlyAsOf: NOW, breachedAsOf: NOW, actor: everyone })).toEqual([]); // the two never meet
+      });
+
       // ADR-0135 §4: a first-response clock that is missing, or suspended on its own, is not looked at: the filters and the due order read the resolution alone.
       it('leaves a missing or suspended first-response clock out of the breached and at-risk filters and of the due order', async () => {
         const noFirstOnTime = await seed({ minutes: 1, sla: { ...slaOf(met, running(900)), firstResponse: null } });

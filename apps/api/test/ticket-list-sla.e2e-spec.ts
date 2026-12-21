@@ -63,11 +63,14 @@ describe('the SLA in the inbox (ADR-0058 §4)', () => {
     await w.app.get<ScheduledTaskRunner>(SCHEDULED_TASK_RUNNER).runDue(); // the at-risk notices run
     expect((await list('slaAtRisk=true&sort=due')).map((r) => r.id)).toEqual([first, second]);
     expect((await list('slaAtRisk=false')).map((r) => r.id).sort()).toEqual([first, second].sort());
+    // ADR-0159 §6: at risk without the breached one, in the list, the counts and the search of a panel that shows both filters.
+    expect((await list('slaAtRiskOnly=true')).map((r) => r.id)).toEqual([second]);
     expect(await list('syncRole=PENDING_COMMUNICATION')).toEqual([]); // nothing was escalated
   });
 
   it('refuses an at-risk flag that is not true or false and a sync role outside the fixed set', async () => {
     await w.as(w.http.get('/v1/tickets?slaAtRisk=yes'), await agent(w.sam)).expect(422);
+    await w.as(w.http.get('/v1/tickets?slaAtRiskOnly=yes'), await agent(w.sam)).expect(422);
     await w.as(w.http.get('/v1/tickets?syncRole=Pendiente'), await agent(w.sam)).expect(422);
   });
 

@@ -37,6 +37,7 @@ describe('searchTicketsRequestSchema (POST /v1/tickets/search, ADR-0082 §5: a r
       discarded: false,
       breached: true,
       slaAtRisk: true,
+      slaAtRiskOnly: true,
       syncRole: 'PENDING_COMMUNICATION',
       cursor: 'abc',
       pageSize: 50,

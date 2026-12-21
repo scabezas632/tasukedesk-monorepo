@@ -905,6 +905,15 @@ describe('ListTickets (docs/04 "Consultas": the personal inbox, the queue of a t
       expect(decodeListCursor(first.nextCursor as string).unwrap()).toMatchObject({ sort: 'due', id: breached, slaDueKey: new Date(T0 + 480 * 60_000) });
     });
 
+    // ADR-0159 §6: «En riesgo» of the inbox, beside «Vencidos» and never over it.
+    it('lists the tickets at risk that are not breached with `slaAtRiskOnly`, at the instant of the request', async () => {
+      await seed({ sla: slaOf(met, clockAt('RUNNING', { dueAt: new Date(T0 + 480 * 60_000) })) }); // breached
+      const atRisk = await seed({ sla: { ...slaOf(met, clockAt('RUNNING', { targetMinutes: 700, dueAt: new Date(T0 + 700 * 60_000) })), noticesSent: ['RESOLUTION.AT_RISK'] } });
+      await seed({ sla: slaOf(met, clockAt('RUNNING', { dueAt: new Date(T0 + 900 * 60_000) })) }); // still on time
+      expect(await idsOf({ slaAtRiskOnly: true })).toEqual([atRisk]);
+      expect(await idsOf({ slaAtRiskOnly: false })).toHaveLength(3); // false asks for no filter
+    });
+
     it('orders the triage list by the nearest due instant within each priority and pages it with that key in the cursor', async () => {
       const [later, sooner, none] = [
         await seed({ sla: slaOf(met, clockAt('RUNNING', { dueAt: new Date(T0 + 900 * 60_000) })) }),
