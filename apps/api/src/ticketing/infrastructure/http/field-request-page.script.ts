@@ -9,6 +9,8 @@ export interface FieldRequestScriptSettings {
   readonly sending: string;
   readonly saving: string;
   readonly failed: string;
+  /** What to do instead of trying the same again, by the status that refused it. */
+  readonly refused: Readonly<Record<number, string>>;
 }
 
 /**
@@ -18,6 +20,9 @@ export interface FieldRequestScriptSettings {
  *
  * It listens on the document and never reads a property of the form: a field whose key is `action` or `submit` would answer in its place. A page that comes back with
  * something to correct takes the place of this one whole; the scripts of a parsed document do not run, so the listeners stay the same.
+ *
+ * The browser's stop button does not reach an upload of a script, so the script lets go by itself: of an upload that moves nothing for a minute, and of an answer that
+ * takes over three. An answer from another address is the page after saving, which is where to go even if it does not open now.
  */
 export const FIELD_REQUEST_SCRIPT = `(() => {
   const words = JSON.parse(document.querySelector('script[data-settings]').getAttribute('data-settings'));
@@ -72,10 +77,10 @@ export const FIELD_REQUEST_SCRIPT = `(() => {
   };
 
   let going = false;
-  const stop = () => {
+  const stop = (said = words.failed) => {
     going = false;
     document.querySelector('button[type=submit]').removeAttribute('aria-disabled');
-    say('alert', make('p', 'problem', words.failed));
+    say('alert', make('p', 'problem', said));
   };
 
   const show = (html) => {
@@ -104,22 +109,37 @@ export const FIELD_REQUEST_SCRIPT = `(() => {
 
     const address = location.origin + location.pathname;
     const request = new XMLHttpRequest();
+    let limit;
+    const waitFor = (seconds) => {
+      clearTimeout(limit);
+      limit = setTimeout(() => {
+        request.abort();
+        stop();
+      }, seconds * 1000);
+    };
     request.open('POST', address);
     request.upload.onprogress = ({ loaded, total }) => {
+      waitFor(60);
       bar.value = Math.floor((100 * loaded) / Math.max(1, total));
       percent.textContent = bar.value + ' %';
     };
     request.upload.onload = () => {
+      waitFor(180);
       bar.removeAttribute('value');
       percent.textContent = '';
       text.textContent = words.saving;
     };
-    request.onerror = stop;
+    request.onerror = () => {
+      clearTimeout(limit);
+      stop();
+    };
     request.onload = () => {
-      if (request.status !== 200) return stop();
+      clearTimeout(limit);
       if (request.responseURL !== address) return location.replace(request.responseURL);
+      if (request.status !== 200) return stop(words.refused[request.status]);
       show(request.responseText);
     };
+    waitFor(60);
     request.send(body);
   };
 

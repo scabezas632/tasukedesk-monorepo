@@ -23,6 +23,8 @@ describe('the script of the form', () => {
   let window: Window;
   let sent: FakeRequest[];
   let went: string[];
+  /** What the script waits for, with its limit in seconds; the last one is the one that counts. */
+  let waits: { readonly seconds: number; readonly over: () => void; done: boolean }[];
 
   class FakeRequest {
     readonly upload: { onprogress?: (event: { loaded: number; total: number }) => void; onload?: () => void } = {};
@@ -33,6 +35,10 @@ describe('the script of the form', () => {
     responseText = '';
     target: readonly [string, string] = ['', ''];
     body: { getAll(name: string): readonly unknown[] } | undefined;
+    aborted = false;
+    abort(): void {
+      this.aborted = true;
+    }
     open(method: string, address: string): void {
       this.target = [method, address];
     }
@@ -49,10 +55,16 @@ describe('the script of the form', () => {
   const start = (html: string, address = ADDRESS): void => {
     window = new Window({ url: address });
     window.document.write(html);
-    [sent, went] = [[], []];
+    [sent, went, waits] = [[], [], []];
     const { document, HTMLInputElement: Input, DataTransfer, FormData, DOMParser } = window;
     const location = { origin: 'https://desk.example.com', pathname: new URL(address).pathname, replace: (to: string) => void went.push(to) };
-    runInContext(FIELD_REQUEST_SCRIPT, createContext({ document, HTMLInputElement: Input, DataTransfer, FormData, DOMParser, XMLHttpRequest: FakeRequest, location }));
+    runInContext(FIELD_REQUEST_SCRIPT, createContext({ document, HTMLInputElement: Input, DataTransfer, FormData, DOMParser, XMLHttpRequest: FakeRequest, location,
+      setTimeout: (over: () => void, ms: number) => waits.push({ seconds: ms / 1000, over, done: false }),
+      clearTimeout: (id?: number) => {
+        const wait = waits[(id ?? 0) - 1];
+        if (wait !== undefined) wait.done = true;
+      },
+    }));
   };
   const input = (id = 'photos'): HTMLInputElement => window.document.getElementById(id) as unknown as HTMLInputElement;
   const file = (name: string, size = 2048) => new window.File(['x'.repeat(size)], name, { type: 'image/png' });
@@ -135,6 +147,33 @@ describe('the script of the form', () => {
     expect(went).toEqual([`${ADDRESS}?saved=1`]);
   });
 
+  it('goes there also when that page does not open: what was sent is saved, and sending it again would be for nothing', () => {
+    pick([file('a.png')]);
+    submit();
+    sent[0]?.answer(429, `${ADDRESS}?saved=1`, 'x');
+    expect(went).toEqual([`${ADDRESS}?saved=1`]);
+    expect(told()).not.toContain('No pudimos');
+  });
+
+  it('lets go of an upload that stopped moving, and of an answer that never comes, so the customer may try again with their files', () => {
+    const waiting = () => waits.filter((wait) => !wait.done).map((wait) => wait.seconds);
+    pick([file('a.png')]);
+    submit();
+    expect(waiting()).toEqual([60]);
+    sent[0]?.upload.onprogress?.({ loaded: 1, total: 2 });
+    expect(waiting()).toEqual([60]); // from the last byte that went, not from the start
+    sent[0]?.upload.onload?.();
+    expect(waiting()).toEqual([180]);
+    waits.at(-1)?.over();
+    expect(sent[0]?.aborted).toBe(true);
+    expect(told()).toBe('No pudimos enviarlo. Revisa tu conexión e inténtalo de nuevo.');
+    expect(names()).toEqual(['a.png']);
+    expect(submit()).toBe(false);
+    expect(sent).toHaveLength(2);
+    sent[1]?.answer(503, ADDRESS, 'x');
+    expect(waiting().slice(1)).toEqual([]);
+  });
+
   it('shows the page with what has to be corrected, starting on it, and works on it too', () => {
     pick([file('a.png')]);
     submit();
@@ -157,16 +196,18 @@ describe('the script of the form', () => {
     expect(window.document.activeElement).toBe(window.document.querySelector('h1'));
   });
 
-  it.each<[string, (request: FakeRequest) => void]>([
-    ['the connection breaks', (request) => request.onerror?.()],
-    ['the server fails', (request) => request.answer(503, ADDRESS, 'x')],
-    ['a proxy takes less than the page', (request) => request.answer(413, ADDRESS, '<html><body>413</body></html>')],
-    ['what comes is not the page', (request) => request.answer(200, ADDRESS, '<p>proxy</p>')],
-  ])('keeps the form and its files to try again when %s', (_, happen) => {
+  const FAILED = 'No pudimos enviarlo. Revisa tu conexión e inténtalo de nuevo.';
+  it.each<[string, (request: FakeRequest) => void, string]>([
+    ['the connection breaks', (request) => request.onerror?.(), FAILED],
+    ['the server fails', (request) => request.answer(503, ADDRESS, 'x'), FAILED],
+    ['what comes is not the page', (request) => request.answer(200, ADDRESS, '<p>proxy</p>'), FAILED],
+    ['a proxy takes less than the page', (request) => request.answer(413, ADDRESS, '<html><body>413</body></html>'), 'Los archivos pesan demasiado para enviarlos juntos. Envía menos a la vez.'],
+    ['there were too many sends', (request) => request.answer(429, ADDRESS, '{}'), 'Recibimos muchos envíos seguidos. Espera unos minutos e inténtalo de nuevo.'],
+  ])('keeps the form and its files, and says what to do, when %s', (_, happen, said) => {
     pick([file('a.png')]);
     submit();
     happen((sent as [FakeRequest])[0]);
-    expect(told()).toBe('No pudimos enviarlo. Revisa tu conexión e inténtalo de nuevo, o envía menos archivos a la vez.');
+    expect(told()).toBe(said);
     expect(names()).toEqual(['a.png']);
     expect(button()?.hasAttribute('aria-disabled')).toBe(false);
     submit();

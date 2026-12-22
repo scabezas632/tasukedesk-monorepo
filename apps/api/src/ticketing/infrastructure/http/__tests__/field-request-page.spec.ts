@@ -210,6 +210,14 @@ describe('the page of a field request', () => {
     expect(textOf(render(view()))).not.toContain(slow);
   });
 
+  it('asks to send again what could not be read only where something can be sent', () => {
+    const unreadable = (shown: FieldRequestPageView) => renderFieldRequestPage(shown, { action: './t', allowedTypes: DEFAULT_ATTACHMENT_TYPES, maxFileBytes: 1024, unreadable: true });
+    const nothingLeft = unreadable(view({ state: 'COMPLETE', required: [] }));
+    expect(nothingLeft).not.toContain('role="alert"');
+    expect(nothingLeft).toContain('class="finish"');
+    expect(unreadable(view({ state: 'COMPLETE', required: [], received: [received('f', { type: 'FILE' })] }))).toContain('role="alert"');
+  });
+
   it('carries its script only where files may be sent, with its words escaped, never in the script itself (ADR-0163 §9)', () => {
     const html = render(view({ optional: [field('f', { type: 'FILE' })] }));
     expect(html).toContain(`>${FIELD_REQUEST_SCRIPT}</script>`);

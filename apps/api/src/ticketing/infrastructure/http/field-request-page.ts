@@ -49,14 +49,16 @@ export function renderFieldRequestPage(view: FieldRequestPageView, options: Fiel
   const copy = fieldRequestCopyOf(view.locale);
   const title = view.state === 'COMPLETE' ? copy.completeTitle : view.state === 'UNAVAILABLE' ? copy.unavailableTitle : view.appearance.texts[view.locale].formTitle;
   const ticket = view.ticketNumber === null ? '' : `<p class="ticket">${escapeHtml(copy.ticket(view.ticketNumber))}</p>`;
-  const alert = view.state === 'UNAVAILABLE' ? '' : alertOf(view, options, copy);
+  const form = formOf(view, options, copy);
+  // What could not be read is asked for again only where something can be sent.
+  const alert = view.state === 'UNAVAILABLE' ? '' : alertOf(view, { ...options, unreadable: options.unreadable === true && form !== '' }, copy);
   const top =
     view.state === 'COMPLETE' && alert === ''
       ? renderConfirmation(title, `${ticket}<p>${escapeHtml(view.saved ? copy.completeAfterSending : copy.complete)} ${escapeHtml(copy.closeNow)}</p>`)
       : `<h1>${escapeHtml(title)}</h1>
   ${ticket}
   ${alert}${messagesOf(view, alert !== '', copy)}`;
-  return renderPublicPage({ locale: view.locale, title, productName: view.productName, appearance: view.appearance }, `${top}\n  ${formOf(view, options, copy)}`);
+  return renderPublicPage({ locale: view.locale, title, productName: view.productName, appearance: view.appearance }, `${top}\n  ${form}`);
 }
 
 /** What a refused answer has no control left for, as the field has it: it is only told. */

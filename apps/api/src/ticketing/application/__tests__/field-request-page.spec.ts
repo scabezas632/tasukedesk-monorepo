@@ -437,6 +437,21 @@ describe('the page of a field request (ADR-0145 §6-§7)', () => {
       expect(tickets.outbox).toEqual([]);
     });
 
+    it('refuses a file sent again that an agent takes out meanwhile, saves the rest, and takes it the next time', async () => {
+      await send({ invoice: ['F-1'], kind: ['damage'] }, [picture('a.png'), picture('b.png')]);
+      const [, second] = await photosOf();
+      const save = tickets.save.bind(tickets);
+      tickets.save = async () => {
+        tickets.save = save;
+        await byAgent('photos', [second as string]);
+        return Err(new ConcurrencyError('Ticket', ticketId));
+      };
+      expect(await send({ amount: ['5'] }, [picture('a.png')])).toEqual({ kind: 'ANSWERED', saved: true, problems: { photos: 'FILES_LATER' } });
+      expect(await values()).toMatchObject({ amount: 5, photos: [second] });
+      expect(await send({}, [picture('a.png')])).toMatchObject({ saved: true, problems: {} });
+      expect(await photosOf()).toHaveLength(2);
+    });
+
     it('answers again a field an agent emptied while the customer wrote: it is empty, so the link may fill it', async () => {
       await send({ invoice: ['F-1'], kind: ['other'] });
       await change({ customFields: [value(KIND, 'other')] });
