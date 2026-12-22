@@ -144,7 +144,11 @@ describe('the page of a field request (ADR-0145 §6-§7)', () => {
       expect(view.required[0]).toEqual({ key: 'invoice', definition: expect.objectContaining({ label: 'Número de factura', help: 'Arriba a la derecha' }), problem: null, typed: [] });
     });
 
-    it('wears the look of the widget of the product of the ticket', async () => {
+    it('says until when the link serves (ADR-0163 §8)', async () => {
+      expect((await open()).expiresAt).toEqual(new Date('2026-12-28T12:00:00.000Z'));
+    });
+
+    it('wears the look of the public pages of the product of the ticket', async () => {
       expect((await open()).appearance).toEqual({ ...DEFAULT_PUBLIC_PAGE_APPEARANCE, radius: 4, logo: { light: 'https://desk.example.com/logo', dark: null } });
       expect(appearances.asked).toEqual([PRODUCT]);
     });
@@ -180,7 +184,7 @@ describe('the page of a field request (ADR-0145 §6-§7)', () => {
   });
 
   describe('when it is not available, without saying why', () => {
-    const unavailable = { state: 'UNAVAILABLE', locale: 'es', productName: '', ticketNumber: null, appearance: DEFAULT_PUBLIC_PAGE_APPEARANCE, required: [], optional: [], saved: false };
+    const unavailable = { state: 'UNAVAILABLE', locale: 'es', productName: '', ticketNumber: null, appearance: DEFAULT_PUBLIC_PAGE_APPEARANCE, required: [], optional: [], saved: false, expiresAt: null };
     const solvedState = (statusId: string, statusCategory: StatusCategory) => ({ state: { type: 'PRODUCT' as const, statusId, statusCategory, workflowVersion: 1 } });
     const place = { statusId: STATUS, statusCategory: StatusCategory.OPEN, workflowVersion: 1 };
 

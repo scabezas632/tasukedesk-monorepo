@@ -11,7 +11,7 @@ import { renderFieldRequestPage } from '../field-request-page.js';
 const field = (key: string, definition: Partial<CustomFieldDefinition> = {}, extra: Partial<FieldRequestPageField> = {}): FieldRequestPageField =>
   ({ key, definition: { label: `Campo ${key}`, help: null, type: 'TEXT', options: [], ...definition }, problem: null, typed: [], ...extra });
 const view = (override: Partial<FieldRequestPageView> = {}): FieldRequestPageView =>
-  ({ state: 'FORM', locale: 'es', productName: 'iBuilder', ticketNumber: 'IBU-1042', appearance: DEFAULT_PUBLIC_PAGE_APPEARANCE, required: [field('invoice')], optional: [], saved: false, ...override });
+  ({ state: 'FORM', locale: 'es', productName: 'iBuilder', ticketNumber: 'IBU-1042', appearance: { ...DEFAULT_PUBLIC_PAGE_APPEARANCE, timeZone: 'America/Santiago' }, required: [field('invoice')], optional: [], saved: false, expiresAt: new Date('2027-01-05T17:32:00.000Z'), ...override });
 const render = (shown: FieldRequestPageView, options: { readonly partlySaved?: boolean; readonly unreadable?: boolean } = {}): string =>
   renderFieldRequestPage(shown, { action: '/v1/public/field-requests/t.o.k', allowedTypes: DEFAULT_ATTACHMENT_TYPES, maxFileBytes: 10 * 1024 * 1024, ...options });
 const textOf = (html: string): string => html.replace(/<style>[\s\S]*?<\/style>/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
@@ -36,12 +36,24 @@ describe('the page of a field request', () => {
     expect(html).not.toContain('<script');
   });
 
-  it('marks each required field and puts the optional ones last, under their own title', () => {
+  it('puts the required fields under their title, without a mark on each, and the optional ones last, under theirs (ADR-0163 §8)', () => {
     const text = textOf(render(view({ required: [field('a'), field('b')], optional: [field('c')] })));
-    expect(text.match(/Obligatorio/g)).toHaveLength(2);
-    const title = text.indexOf('Opcional: si los tienes, nos ayudan a avanzar');
-    expect(text.indexOf('Campo b')).toBeLessThan(title);
-    expect(title).toBeLessThan(text.indexOf('Campo c'));
+    const places = ['Datos necesarios', 'Campo a', 'Campo b', 'Opcional: si los tienes, nos ayudan a avanzar', 'Campo c'].map((words) => text.indexOf(words));
+    expect(places).not.toContain(-1);
+    expect(places).toEqual([...places].sort((a, b) => a - b));
+    expect(text).not.toMatch(/obligatorio/i);
+    expect(textOf(render(view({ state: 'ENOUGH', required: [], optional: [field('c')] })))).not.toContain('Datos necesarios');
+  });
+
+  it('still announces each required field as required to a screen reader, in words where its control cannot say it', () => {
+    const options = [{ value: 'a', label: 'A' }];
+    const required = [field('t'), field('s', { type: 'SELECT', options }), field('c', { type: 'CHECKBOX' }), field('m', { type: 'MULTI_SELECT', options }), field('f', { type: 'FILE' })];
+    const html = render(view({ required }));
+    for (const control of ['<input type="text" id="t"', '<select id="s"']) expect(html).toMatch(new RegExp(`${control}[^>]* aria-required="true"`));
+    expect(html).toMatch(/<fieldset class="field" role="radiogroup" aria-required="true">/);
+    for (const key of ['m', 'f']) expect(html).toContain(`Campo ${key}<span class="unseen"> (obligatorio)</span>`);
+    expect(html.match(/\(obligatorio\)/g)).toHaveLength(2);
+    expect(render(view({ required: [], optional: required }))).not.toMatch(/obligatorio|aria-required/);
   });
 
   it('never stops the browser from sending a part of it: required is said, not enforced', () => {
@@ -134,6 +146,22 @@ describe('the page of a field request', () => {
     expect(titlesOf(render(view({ state: 'ENOUGH', required: [], optional: [field('b')] })))).toEqual(['Completa tu solicitud', 'Completa tu solicitud']);
   });
 
+  it('is titled and introduced with the texts of the product, escaped (ADR-0163 §5)', () => {
+    const { es, en } = DEFAULT_PUBLIC_PAGE_APPEARANCE.texts;
+    const html = render(look({ texts: { es: { ...es, formTitle: 'Tus <b>datos</b>', formIntro: 'Los pide <i>Finanzas</i>.' }, en } }));
+    expect(html).toContain('<h1>Tus &lt;b&gt;datos&lt;/b&gt;</h1>');
+    expect(html).toContain('<title>Tus &lt;b&gt;datos&lt;/b&gt;</title>');
+    expect(html).toContain('Los pide &lt;i&gt;Finanzas&lt;/i&gt;.');
+  });
+
+  it('says until when it can be completed while there is something to complete, in the zone of the product', () => {
+    const until = 'Tienes hasta el 5 de enero a las 14:32, o hasta que se resuelva tu ticket.';
+    for (const shown of [view(), view({ saved: true }), view({ required: [field('a', {}, { problem: 'REQUIRED' })] }), view({ state: 'ENOUGH', saved: true, required: [], optional: [field('b')] })]) expect(textOf(render(shown))).toContain(until);
+    expect(textOf(render(view({ locale: 'en' })))).toContain('You have until January 5 at 2:32 PM, or until your ticket is resolved.');
+    expect(textOf(render(view({ state: 'COMPLETE', required: [] })))).not.toContain('Tienes hasta');
+    expect(textOf(render(view({ state: 'UNAVAILABLE', productName: '', required: [], expiresAt: null })))).not.toContain('Tienes hasta');
+  });
+
   describe('a refused answer is easy to find', () => {
     const options = [{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }];
     const refused = render(view({
@@ -182,7 +210,7 @@ describe('the page of a field request', () => {
   it('thanks as a success, and says the page may be closed once nothing is left', () => {
     const done = render(view({ state: 'COMPLETE', saved: true, required: [] }));
     expect(textOf(done)).toContain('Gracias, ya tenemos todos los datos. Ya puedes cerrar esta página.');
-    expect(done).toMatch(/<div class="message done" role="status">\s*<svg[^>]*aria-hidden="true"/);
+    expect(done).toMatch(/<div class="finish"><svg class="tick"[^>]*aria-hidden="true"/); // as the survey (ADR-0163 §6)
     const enough = render(view({ state: 'ENOUGH', saved: true, required: [], optional: [field('b')] }));
     expect(enough).toContain('class="message done"');
     expect(textOf(enough)).not.toContain('Ya puedes cerrar esta página.');
@@ -198,7 +226,7 @@ describe('the page of a field request', () => {
     expect(answers(render(view({ required: [field('c', { type: 'CHECKBOX' })] })))).toEqual(['true', 'false']);
   });
 
-  describe('its look is the widget of the product', () => {
+  describe('its look is the one of the public pages of the product', () => {
     const LIGHT_LOGO = 'https://desk.example.com/v1/widget/logos/p/light';
     const DARK_LOGO = 'https://desk.example.com/v1/widget/logos/p/dark';
 
@@ -208,7 +236,7 @@ describe('the page of a field request', () => {
       expect(html).toContain('--radius: 3px');
     });
 
-    it('follows the theme of the widget: light, dark, or what the system of the customer says', () => {
+    it('follows its theme: light, dark, or what the system of the customer says', () => {
       const [inLight, inDark, inBoth] = (['light', 'dark', 'auto'] as const).map((theme) => render(look({ theme }))) as [string, string, string];
       expect([inLight, inDark].some((html) => html.includes('prefers-color-scheme'))).toBe(false);
       expect(paletteOf(inLight)['surface']).toBe(light.surface);
@@ -257,22 +285,14 @@ describe('the page of a field request', () => {
     });
   });
 
-  it('makes what is required stand out from the help, and never as an error', () => {
-    const rule = /\.mark \{([^}]*)\}/.exec(render(view()))?.[1] ?? '';
-    expect(rule).toContain('color: var(--mark)');
-    expect(rule).toContain('background: var(--tint)');
-    expect(rule).toContain('font-weight: 600');
-    expect(rule).not.toContain('--problem');
-  });
-
   it('asks to send again what could not be read', () => {
     expect(textOf(render(view(), { unreadable: true }))).toContain('No pudimos leer lo que enviaste. Inténtalo de nuevo.');
   });
 
   it('speaks English to who asks for it', () => {
     const text = textOf(render(view({ locale: 'en', optional: [field('b')] })));
-    expect(text).toContain('Required');
+    expect(text).toContain('What we need');
     expect(text).toContain('Optional: if you have them, they help us move forward');
-    expect(text).not.toContain('Obligatorio');
+    expect(text).not.toContain('Datos necesarios');
   });
 });

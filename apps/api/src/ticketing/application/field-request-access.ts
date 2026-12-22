@@ -29,6 +29,8 @@ export interface OpenFieldRequest {
   readonly category: Category;
   /** The contact of the ticket (golden rule 3): whoever opens the link acts as them. */
   readonly actor: ActorRef;
+  /** The link stops working then, or before, when the ticket is resolved. */
+  readonly expiresAt: Date;
 }
 
 /**
@@ -48,5 +50,5 @@ export async function openFieldRequestOf(deps: FieldRequestAccessDeps, claims: F
   if (productId === null || contactId !== request.contactId || ticket.ticketState.type !== 'PRODUCT') return undefined;
   const category = await categoryOfTicket(deps.statuses, ticket);
   if (category === undefined || category === StatusCategory.SOLVED || category === StatusCategory.CLOSED) return undefined;
-  return { ticket, productId, category, actor: { type: 'CONTACT', tenantId: claims.tenantId, contactId, productId, companyScope: false } };
+  return { ticket, productId, category, actor: { type: 'CONTACT', tenantId: claims.tenantId, contactId, productId, companyScope: false }, expiresAt: request.expiresAt };
 }

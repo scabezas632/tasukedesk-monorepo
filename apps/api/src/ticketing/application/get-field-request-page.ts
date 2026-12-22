@@ -27,12 +27,14 @@ export interface FieldRequestPageView {
   readonly locale: CustomerLanguage;
   readonly productName: string;
   readonly ticketNumber: string | null;
-  /** The look of the product's widget; the default one when the page names no product. */
+  /** The look and the texts of the public pages of the product (ADR-0163 §5); the default ones when the page names no product. */
   readonly appearance: PublicPageAppearance;
   readonly required: readonly FieldRequestPageField[];
   readonly optional: readonly FieldRequestPageField[];
   /** The customer has just sent answers that were all saved. */
   readonly saved: boolean;
+  /** ADR-0163 §8: until when the link serves; `null` when it does not. */
+  readonly expiresAt: Date | null;
 }
 
 export interface GetFieldRequestPageQuery {
@@ -60,7 +62,7 @@ export class GetFieldRequestPage {
   async execute(query: GetFieldRequestPageQuery): Promise<FieldRequestPageView> {
     const locale = publicPageLocaleOf(query.acceptLanguage);
     const open = await openFieldRequestOf(this.deps, query.claims);
-    if (open === undefined) return { state: 'UNAVAILABLE', locale, productName: '', ticketNumber: null, appearance: DEFAULT_PUBLIC_PAGE_APPEARANCE, required: [], optional: [], saved: false };
+    if (open === undefined) return { state: 'UNAVAILABLE', locale, productName: '', ticketNumber: null, appearance: DEFAULT_PUBLIC_PAGE_APPEARANCE, required: [], optional: [], saved: false, expiresAt: null };
     const snapshot = open.ticket.toSnapshot();
     const form = await this.deps.forms.formOf({ productId: open.productId, topicId: snapshot.topicId, values: customFieldValuesAfter(snapshot.customFields, {}), hostOptions: 'LABELLED' });
     const empty = emptyCustomerFields(form, snapshot.customFields);
@@ -74,6 +76,7 @@ export class GetFieldRequestPage {
       required: empty.required.map((entry) => this.fieldOf(entry, query)),
       optional: empty.optional.map((entry) => this.fieldOf(entry, query)),
       saved: query.saved,
+      expiresAt: open.expiresAt,
     };
   }
 

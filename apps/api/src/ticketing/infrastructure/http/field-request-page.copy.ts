@@ -2,13 +2,16 @@ import { FileCategory } from '../../../shared/kernel/file-category.js';
 import type { CustomerLanguage } from '../../../shared/kernel/reply-settings.js';
 import type { FieldAnswerProblem } from '../../application/field-request-answers.js';
 
-/** The words of the page of a request (ADR-0145 §6), for a customer: no jargon, and what to do next to each problem. */
+/**
+ * The words of the page of a request that say what the system does (ADR-0145 §6), for a customer: no jargon, and what to do next to each problem. The title, the intro and
+ * the footer are the product's (ADR-0163 §5).
+ */
 export interface FieldRequestPageCopy {
-  readonly title: string;
   /** The title once nothing is left to complete. */
   readonly completeTitle: string;
   readonly ticket: (number: string) => string;
-  readonly intro: string;
+  /** Until when the link serves (ADR-0163 §8). */
+  readonly until: (moment: string) => string;
   /** After the intro, when there is more than one field: the customer may come back for the rest. */
   readonly inParts: string;
   readonly stillMissing: string;
@@ -21,7 +24,9 @@ export interface FieldRequestPageCopy {
   /** The title of a link that does not work, and what to do instead: never why (ADR-0145 §6). */
   readonly unavailableTitle: string;
   readonly unavailable: string;
+  readonly requiredTitle: string;
   readonly optionalTitle: string;
+  /** Beside the name of a required field whose control cannot say it, only for a screen reader. */
   readonly required: string;
   readonly chooseOne: string;
   readonly yes: string;
@@ -41,10 +46,9 @@ export interface FieldRequestPageCopy {
 
 const COPY: Readonly<Record<CustomerLanguage, FieldRequestPageCopy>> = {
   es: {
-    title: 'Completa tu solicitud',
     completeTitle: 'Solicitud completa',
     ticket: (number) => `Ticket ${number}`,
-    intro: 'Necesitamos estos datos para avanzar.',
+    until: (moment) => `Tienes hasta el ${moment}, o hasta que se resuelva tu ticket.`,
     inParts: 'Puedes enviar lo que tengas ahora y volver con este mismo enlace por el resto.',
     stillMissing: 'Guardamos lo que enviaste. Todavía faltan estos datos.',
     enough: 'Ya tenemos lo necesario.',
@@ -54,8 +58,9 @@ const COPY: Readonly<Record<CustomerLanguage, FieldRequestPageCopy>> = {
     closeNow: 'Ya puedes cerrar esta página.',
     unavailableTitle: 'Este enlace ya no está disponible',
     unavailable: 'Si todavía necesitas enviarnos algo, responde al correo que recibiste.',
+    requiredTitle: 'Datos necesarios',
     optionalTitle: 'Opcional: si los tienes, nos ayudan a avanzar',
-    required: 'Obligatorio',
+    required: 'obligatorio',
     chooseOne: 'Elige una opción',
     yes: 'Sí',
     no: 'No',
@@ -87,10 +92,9 @@ const COPY: Readonly<Record<CustomerLanguage, FieldRequestPageCopy>> = {
     },
   },
   en: {
-    title: 'Complete your request',
     completeTitle: 'Request complete',
     ticket: (number) => `Ticket ${number}`,
-    intro: 'We need these details to move forward.',
+    until: (moment) => `You have until ${moment}, or until your ticket is resolved.`,
     inParts: 'You can send what you have now and come back with this same link for the rest.',
     stillMissing: 'We saved what you sent. These details are still missing.',
     enough: 'We already have what we need.',
@@ -100,8 +104,9 @@ const COPY: Readonly<Record<CustomerLanguage, FieldRequestPageCopy>> = {
     closeNow: 'You can close this page now.',
     unavailableTitle: 'This link is no longer available',
     unavailable: 'If you still need to send us something, reply to the e-mail you received.',
+    requiredTitle: 'What we need',
     optionalTitle: 'Optional: if you have them, they help us move forward',
-    required: 'Required',
+    required: 'required',
     chooseOne: 'Choose an option',
     yes: 'Yes',
     no: 'No',

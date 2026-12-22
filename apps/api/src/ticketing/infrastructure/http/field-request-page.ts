@@ -1,5 +1,6 @@
 import { escapeHtml } from '../../../shared/infrastructure/http/escape-html.js';
-import { renderPublicPage } from '../../../shared/infrastructure/http/public-page.js';
+import { publicPageMoment } from '../../../shared/infrastructure/http/public-page-moment.js';
+import { renderConfirmation, renderPublicPage } from '../../../shared/infrastructure/http/public-page.js';
 import type { FieldRequestPageField, FieldRequestPageView } from '../../application/get-field-request-page.js';
 import { attachmentCategoryOf } from '../../domain/attachment-category.js';
 import { AttachmentType } from '../../domain/attachment-type.js';
@@ -22,17 +23,16 @@ const MAX_TEXT_LENGTH = 500;
 const MEGABYTE = 1024 * 1024;
 
 /**
- * ADR-0145 §6: the page of a request as HTML, with no script. Required fields are marked and not enforced by the browser: the customer may send a part of them and come back
- * for the rest. Every text that is not ours is escaped.
+ * ADR-0145 §6, ADR-0163 §8: the page of a request as HTML, with no script. Required fields are said and not enforced by the browser: the customer may send a part of them and
+ * come back for the rest. Every text that is not ours is escaped.
  */
 export function renderFieldRequestPage(view: FieldRequestPageView, options: FieldRequestPageOptions): string {
   const copy = fieldRequestCopyOf(view.locale);
-  const title = view.state === 'COMPLETE' ? copy.completeTitle : view.state === 'UNAVAILABLE' ? copy.unavailableTitle : copy.title;
-  const alert = view.state === 'UNAVAILABLE' ? '' : alertOf(view, options, copy);
-  const main = `<h1>${escapeHtml(title)}</h1>
-  ${view.ticketNumber === null ? '' : `<p class="ticket">${escapeHtml(copy.ticket(view.ticketNumber))}</p>`}
-  ${alert}
-  ${alert !== '' && view.state === 'FORM' ? '' : messageOf(view, copy)}
+  const title = view.state === 'COMPLETE' ? copy.completeTitle : view.state === 'UNAVAILABLE' ? copy.unavailableTitle : view.appearance.texts[view.locale].formTitle;
+  const ticket = view.ticketNumber === null ? '' : `<p class="ticket">${escapeHtml(copy.ticket(view.ticketNumber))}</p>`;
+  const main = view.state === 'COMPLETE' ? renderConfirmation(title, `${ticket}<p>${escapeHtml(view.saved ? copy.completeAfterSending : copy.complete)} ${escapeHtml(copy.closeNow)}</p>`) : `<h1>${escapeHtml(title)}</h1>
+  ${ticket}
+  ${messagesOf(view, options, copy)}
   ${formOf(view, options, copy)}`;
   return renderPublicPage({ locale: view.locale, title, productName: view.productName, appearance: view.appearance }, main);
 }
@@ -48,32 +48,30 @@ function alertOf(view: FieldRequestPageView, { unreadable, partlySaved }: FieldR
 
 const DONE_ICON = '<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M4 10.5l4 4 8-9" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
-/** How it goes: a thanks looks like one, not like the intro. */
-function messageOf(view: FieldRequestPageView, copy: FieldRequestPageCopy): string {
-  const said = messageTextOf(view, copy);
-  return view.state === 'ENOUGH' || view.state === 'COMPLETE' ? `<div class="message done" role="status">${DONE_ICON}<p>${escapeHtml(said)}</p></div>` : `<p class="message" role="status">${escapeHtml(said)}</p>`;
+/** One message at a time, and until when the link serves while there is something to complete (ADR-0163 §8). A thanks looks like one, not like the intro. */
+function messagesOf(view: FieldRequestPageView, options: FieldRequestPageOptions, copy: FieldRequestPageCopy): string {
+  if (view.state === 'UNAVAILABLE') return `<p class="message">${escapeHtml(copy.unavailable)}</p>`;
+  const until = view.expiresAt === null ? '' : copy.until(publicPageMoment(view.expiresAt, view.locale, view.appearance.timeZone));
+  const alert = alertOf(view, options, copy);
+  if (view.state === 'ENOUGH') {
+    return `${alert}<div class="message done" role="status">${DONE_ICON}<p>${escapeHtml(view.saved ? copy.enoughAfterSending : copy.enough)}</p></div><p class="help">${escapeHtml(until)}</p>`;
+  }
+  if (alert !== '') return `${alert}<p class="help">${escapeHtml(until)}</p>`;
+  if (view.saved) return `<p class="message" role="status">${escapeHtml(sentencesOf(copy.stillMissing, until))}</p>`;
+  const inParts = view.required.length + view.optional.length > 1 ? copy.inParts : '';
+  return `<p class="intro">${escapeHtml(view.appearance.texts[view.locale].formIntro)}</p><p class="message">${escapeHtml(sentencesOf(inParts, until))}</p>`;
 }
 
-function messageTextOf({ state, saved, required, optional }: FieldRequestPageView, copy: FieldRequestPageCopy): string {
-  switch (state) {
-    case 'FORM':
-      return saved ? copy.stillMissing : required.length + optional.length > 1 ? `${copy.intro} ${copy.inParts}` : copy.intro;
-    case 'ENOUGH':
-      return saved ? copy.enoughAfterSending : copy.enough;
-    case 'COMPLETE':
-      return `${saved ? copy.completeAfterSending : copy.complete} ${copy.closeNow}`;
-    case 'UNAVAILABLE':
-      return copy.unavailable;
-  }
-}
+const sentencesOf = (...sentences: readonly string[]): string => sentences.filter((sentence) => sentence !== '').join(' ');
 
 function formOf(view: FieldRequestPageView, options: FieldRequestPageOptions, copy: FieldRequestPageCopy): string {
   if (view.state !== 'FORM' && view.state !== 'ENOUGH') return '';
   const draw = (fields: readonly FieldRequestPageField[], required: boolean): string => fields.map((field) => fieldOf(field, required, view, options, copy)).join('\n');
+  const required = view.required.length === 0 ? '' : `<h2>${escapeHtml(copy.requiredTitle)}</h2>\n${draw(view.required, true)}`;
   const optional = view.optional.length === 0 ? '' : `<h2>${escapeHtml(copy.optionalTitle)}</h2>\n${draw(view.optional, false)}`;
   const takesFiles = [...view.required, ...view.optional].some(({ definition }) => definition.type === 'FILE');
   return `<form method="post" action="${escapeHtml(options.action)}" enctype="multipart/form-data" novalidate>
-${draw(view.required, true)}
+${required}
 ${optional}
 ${takesFiles ? `<p class="help" id="send-help">${escapeHtml(copy.filesTakeTime)}</p>` : ''}
 <p><button type="submit"${takesFiles ? ' aria-describedby="send-help"' : ''}>${escapeHtml(copy.send)}</button></p>
@@ -86,7 +84,9 @@ function fieldOf(field: FieldRequestPageField, required: boolean, view: FieldReq
   const help = [definition.help ?? '', definition.type === 'FILE' ? fileHelpOf(field, options, copy) : ''].filter((text) => text !== '').join(' ');
   const describedBy = [help === '' ? '' : `${key}-help`, problem === null ? '' : `${key}-problem`].filter((id) => id !== '').join(' ');
   const state = `${required ? ' aria-required="true"' : ''}${problem === null ? '' : ' aria-invalid="true"'}${describedBy === '' ? '' : ` aria-describedby="${describedBy}"`}`;
-  const name = `${escapeHtml(definition.label)}${required ? ` <span class="mark">${escapeHtml(copy.required)}</span>` : ''}`;
+  // The title over them says these are required; to a screen reader each control says it, but for a group of boxes and a file picker, which cannot.
+  const unsaid = required && (definition.type === 'MULTI_SELECT' || definition.type === 'FILE');
+  const name = `${escapeHtml(definition.label)}${unsaid ? `<span class="unseen"> (${escapeHtml(copy.required)})</span>` : ''}`;
   const helpLine = help === '' ? '' : `<p class="help" id="${key}-help">${escapeHtml(help)}</p>`;
   const problemLine = problem === null ? '' : `<p class="problem" id="${key}-problem">${escapeHtml(problemTextOf(view.locale, definition.type, problem))}</p>`;
   const css = `field${problem === null ? '' : ' invalid'}`;
