@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { parseHexColor } from '../../../../shared/kernel/color-contrast.js';
+import { DEFAULT_PUBLIC_PAGE_APPEARANCE } from '../../../../shared/kernel/public-page-appearance.js';
 import { SatisfactionScale } from '../../../../shared/kernel/satisfaction-scale.js';
 import { renderSatisfactionSurveyPage } from '../satisfaction-survey-page.js';
 
@@ -10,7 +12,7 @@ describe('renderSatisfactionSurveyPage (ADR-0086 §3)', () => {
         locale: 'es',
         productName: 'Acme',
         ticketNumber: 'IBU-42',
-        accentColor: '#1e3a8a',
+        appearance: DEFAULT_PUBLIC_PAGE_APPEARANCE,
         scale: SatisfactionScale.ONE_TO_FIVE,
         selectedRating: 4,
         lowRatingReasons: [],
@@ -30,7 +32,7 @@ describe('renderSatisfactionSurveyPage (ADR-0086 §3)', () => {
     locale: 'en' as const,
     productName: 'Acme',
     ticketNumber: 'IBU-42',
-    accentColor: '#1e3a8a',
+    appearance: DEFAULT_PUBLIC_PAGE_APPEARANCE,
     scale: SatisfactionScale.ONE_TO_FIVE,
     selectedRating: 2,
     lowRatingReasons: [
@@ -72,5 +74,19 @@ describe('renderSatisfactionSurveyPage (ADR-0086 §3)', () => {
   it('counts the padding in the width of the comment, so it never passes the edge of a phone (ADR-0163)', () => {
     const html = renderSatisfactionSurveyPage(reasonsView, '/v1/public/satisfaction-surveys/token');
     expect(html).toMatch(/\* \{ box-sizing: border-box; \}/);
+  });
+
+  it('wears the brand of the product: its colours, its radius and its logo beside its name (ADR-0163 §2)', () => {
+    const { light, dark } = DEFAULT_PUBLIC_PAGE_APPEARANCE.colors;
+    const accent = parseHexColor('#0f766e').unwrap();
+    const appearance = { ...DEFAULT_PUBLIC_PAGE_APPEARANCE, radius: 3, colors: { light: { ...light, accent }, dark }, logo: { light: 'https://desk.example.com/logo', dark: null } };
+    const html = renderSatisfactionSurveyPage({ ...reasonsView, appearance }, '/t');
+    expect(html).toContain('--accent: #0f766e;');
+    expect(html).toContain('--radius: 3px;');
+    expect(html).toContain('<header><img src="https://desk.example.com/logo" alt=""><span>Acme</span></header>');
+  });
+
+  it('names the group of reasons, for a screen reader', () => {
+    expect(renderSatisfactionSurveyPage(reasonsView, '/t')).toMatch(/<fieldset class="field"><legend class="name">[^<]+<\/legend><label class="option">/);
   });
 });

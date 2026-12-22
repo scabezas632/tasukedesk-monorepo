@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FakeReplySettingsDirectory } from '../../../../test/fakes/fake-ticketing-ports.js';
+import { FakePublicPageAppearanceDirectory, FakeReplySettingsDirectory } from '../../../../test/fakes/fake-ticketing-ports.js';
 import { InMemorySatisfactionSurveyRepository } from '../../../../test/in-memory/in-memory-satisfaction-survey.repository.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
@@ -19,6 +19,9 @@ describe('GetSatisfactionSurveyPage', () => {
   const clock = new FakeClock(new Date('2026-10-27T16:00:00.000Z'));
   const ctx = () => new DefaultDomainContextFactory(clock, new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
   const tickets: TicketNumberReader = { numberOf: (id) => Promise.resolve(id === TICKET ? 'ACM-7' : undefined) };
+
+  const appearances = new FakePublicPageAppearanceDirectory();
+  appearances.set(PRODUCT, { radius: 4 });
 
   it('shows the expired page when the token is past exp even if the survey row still exists', async () => {
     const surveys = new InMemorySatisfactionSurveyRepository();
@@ -41,7 +44,7 @@ describe('GetSatisfactionSurveyPage', () => {
     ).unwrap();
     opened.markSent(ctx());
     await surveys.save(opened);
-    const page = new GetSatisfactionSurveyPage(surveys, tickets, products);
+    const page = new GetSatisfactionSurveyPage(surveys, tickets, products, appearances);
     const view = await page.execute({
       claims: { surveyId: opened.id, tenantId: TEST_TENANT_ID, expiresAt: new Date('2020-01-01') },
       tokenStatus: 'expired',
@@ -53,6 +56,7 @@ describe('GetSatisfactionSurveyPage', () => {
     expect(view.state).toBe('expired');
     expect(view.productName).toBe('Acme');
     expect(view.ticketNumber).toBe('ACM-7');
+    expect(view.appearance.radius).toBe(4); // the brand of the product, also here (ADR-0163 §2)
   });
 
   it('offers only the reasons that are not archived (ADR-0089 §2)', async () => {
@@ -69,7 +73,7 @@ describe('GetSatisfactionSurveyPage', () => {
     ).unwrap();
     opened.markSent(ctx());
     await surveys.save(opened);
-    const view = await new GetSatisfactionSurveyPage(surveys, tickets, products).execute({
+    const view = await new GetSatisfactionSurveyPage(surveys, tickets, products, appearances).execute({
       claims: { surveyId: opened.id, tenantId: TEST_TENANT_ID, expiresAt: new Date('2026-11-10') },
       tokenStatus: 'active',
       acceptLanguage: 'en',

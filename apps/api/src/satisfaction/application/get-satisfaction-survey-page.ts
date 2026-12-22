@@ -1,4 +1,7 @@
 import { isLowRating, isRatingValidForScale, SatisfactionScale, type SatisfactionScale as SatisfactionScaleType } from '../../shared/kernel/satisfaction-scale.js';
+import { DEFAULT_PUBLIC_PAGE_APPEARANCE } from '../../shared/kernel/public-page-appearance.js';
+import type { PublicPageAppearance } from '../../shared/kernel/public-page-appearance.js';
+import type { PublicPageAppearanceDirectory } from '../../ticketing/application/ports/public-page-appearance.directory.js';
 import type { ReplySettingsDirectory } from '../../ticketing/application/ports/reply-settings.directory.js';
 import type { SatisfactionSurveyTokenClaims } from './ports/satisfaction-survey-token.js';
 import type { TicketNumberReader } from './ports/ticket-number.reader.js';
@@ -14,7 +17,8 @@ export interface SatisfactionSurveyPageView {
   readonly locale: SatisfactionSurveyLocale;
   readonly productName: string;
   readonly ticketNumber: string | null;
-  readonly accentColor: string;
+  /** The brand of the product (ADR-0163 §2). */
+  readonly appearance: PublicPageAppearance;
   readonly scale: SatisfactionScaleType;
   readonly selectedRating: number | null;
   readonly lowRatingReasons: readonly { readonly id: string; readonly text: string }[];
@@ -23,9 +27,6 @@ export interface SatisfactionSurveyPageView {
   /** The customer's own comment, written back into the reasons form so the next POST (the last one wins) keeps it. */
   readonly comment: string | null;
 }
-
-/** Default accent until products carry a brand color (ADR-0086 §3). */
-export const DEFAULT_SURVEY_ACCENT_COLOR = '#1e3a8a';
 
 export interface GetSatisfactionSurveyPageQuery {
   readonly claims: SatisfactionSurveyTokenClaims | undefined;
@@ -42,6 +43,7 @@ export class GetSatisfactionSurveyPage {
     private readonly surveys: SatisfactionSurveyRepository,
     private readonly tickets: TicketNumberReader,
     private readonly replySettings: ReplySettingsDirectory,
+    private readonly appearances: PublicPageAppearanceDirectory,
   ) {}
 
   async execute(query: GetSatisfactionSurveyPageQuery): Promise<SatisfactionSurveyPageView> {
@@ -64,7 +66,7 @@ export class GetSatisfactionSurveyPage {
   }
 
   private emptyView(locale: SatisfactionSurveyLocale, scale: SatisfactionScaleType): SatisfactionSurveyPageView {
-    return { state: 'invalid', locale, productName: '', ticketNumber: null, accentColor: DEFAULT_SURVEY_ACCENT_COLOR, scale, selectedRating: null, lowRatingReasons: [], showReasons: false, invalidRating: false, comment: null };
+    return { state: 'invalid', locale, productName: '', ticketNumber: null, appearance: DEFAULT_PUBLIC_PAGE_APPEARANCE, scale, selectedRating: null, lowRatingReasons: [], showReasons: false, invalidRating: false, comment: null };
   }
 
   private async loadedView(
@@ -89,7 +91,7 @@ export class GetSatisfactionSurveyPage {
       locale,
       productName,
       ticketNumber,
-      accentColor: DEFAULT_SURVEY_ACCENT_COLOR,
+      appearance: await this.appearances.appearanceOf(snapshot.productId),
       scale: snapshot.scale,
       selectedRating,
       lowRatingReasons,

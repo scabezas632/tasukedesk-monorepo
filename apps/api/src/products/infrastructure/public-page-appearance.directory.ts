@@ -1,7 +1,8 @@
 import type { AppLogger } from '../../shared/application/app-logger.js';
 import { NestAppLogger } from '../../shared/infrastructure/nest-app-logger.js';
-import { DEFAULT_PUBLIC_PAGE_APPEARANCE } from '../../ticketing/application/ports/public-page-appearance.directory.js';
-import type { PublicPageAppearance, PublicPageAppearanceDirectory } from '../../ticketing/application/ports/public-page-appearance.directory.js';
+import { DEFAULT_PUBLIC_PAGE_APPEARANCE } from '../../shared/kernel/public-page-appearance.js';
+import type { PublicPageAppearance } from '../../shared/kernel/public-page-appearance.js';
+import type { PublicPageAppearanceDirectory } from '../../ticketing/application/ports/public-page-appearance.directory.js';
 import type { GetPublicWidgetAppearance } from '../application/public-widget-appearance.js';
 import type { WidgetLogoUrls } from './http/widget-logo-urls.js';
 

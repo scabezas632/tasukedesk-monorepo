@@ -6,8 +6,9 @@ import { openFieldRequestOf } from './field-request-access.js';
 import type { FieldRequestAccessDeps, FieldRequestClaims } from './field-request-access.js';
 import type { FieldAnswerProblem, FieldAnswerProblems } from './field-request-answers.js';
 import type { CustomFieldFormDirectory } from './ports/custom-field-form.directory.js';
-import { DEFAULT_PUBLIC_PAGE_APPEARANCE } from './ports/public-page-appearance.directory.js';
-import type { PublicPageAppearance, PublicPageAppearanceDirectory } from './ports/public-page-appearance.directory.js';
+import { DEFAULT_PUBLIC_PAGE_APPEARANCE } from '../../shared/kernel/public-page-appearance.js';
+import type { PublicPageAppearance } from '../../shared/kernel/public-page-appearance.js';
+import type { PublicPageAppearanceDirectory } from './ports/public-page-appearance.directory.js';
 import type { ReplySettingsDirectory } from './ports/reply-settings.directory.js';
 
 /** `ENOUGH`: no required field is left, only optional ones. `COMPLETE`: no empty field is left. `UNAVAILABLE`: the link does not work; it never says why. */

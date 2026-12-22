@@ -3,8 +3,9 @@ import type { AcknowledgementSettings } from '../../src/shared/kernel/acknowledg
 import { DEFAULT_ESCALATION_NOTICE_SETTINGS } from '../../src/shared/kernel/escalation-notice-template.js';
 import type { EscalationNoticeSettings } from '../../src/shared/kernel/escalation-notice-template.js';
 import type { AgentDirectory, AgentTimeZoneDirectory } from '../../src/ticketing/application/ports/agent.directory.js';
-import { DEFAULT_PUBLIC_PAGE_APPEARANCE } from '../../src/ticketing/application/ports/public-page-appearance.directory.js';
-import type { PublicPageAppearance, PublicPageAppearanceDirectory } from '../../src/ticketing/application/ports/public-page-appearance.directory.js';
+import { DEFAULT_PUBLIC_PAGE_APPEARANCE } from '../../src/shared/kernel/public-page-appearance.js';
+import type { PublicPageAppearance } from '../../src/shared/kernel/public-page-appearance.js';
+import type { PublicPageAppearanceDirectory } from '../../src/ticketing/application/ports/public-page-appearance.directory.js';
 import type { ProductReplySettings, ReplySettingsDirectory } from '../../src/ticketing/application/ports/reply-settings.directory.js';
 import { DEFAULT_REPLY_SETTINGS } from '../../src/shared/kernel/reply-settings.js';
 import { DEFAULT_SATISFACTION_SURVEY_SETTINGS } from '../../src/shared/kernel/satisfaction-survey-settings.js';

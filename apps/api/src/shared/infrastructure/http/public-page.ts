@@ -1,11 +1,12 @@
-import { closestPassingColor, mix, parseHexColor } from '../../../shared/kernel/color-contrast.js';
-import type { HexColor } from '../../../shared/kernel/color-contrast.js';
-import { WidgetTheme } from '../../../shared/kernel/widget-appearance.js';
-import type { ResolvedWidgetColors } from '../../../shared/kernel/widget-appearance.js';
-import type { PublicPageAppearance } from '../../application/ports/public-page-appearance.directory.js';
+import { escapeHtml } from './escape-html.js';
+import { closestPassingColor, mix, parseHexColor } from '../../kernel/color-contrast.js';
+import type { HexColor } from '../../kernel/color-contrast.js';
+import { WidgetTheme } from '../../kernel/widget-appearance.js';
+import type { ResolvedWidgetColors } from '../../kernel/widget-appearance.js';
+import type { PublicPageAppearance } from '../../kernel/public-page-appearance.js';
 
 /** What only a system in dark mode reads. */
-export const DARK_SCHEME = '(prefers-color-scheme: dark)';
+const DARK_SCHEME = '(prefers-color-scheme: dark)';
 
 /** WCAG AA for text. */
 const READABLE = 4.5;
@@ -63,6 +64,10 @@ const RULES = `
     .done svg { flex: none; margin-top: .1rem; color: var(--done); }
     button { background: var(--accent); color: var(--accent-ink); border: 0; border-radius: var(--radius); padding: .75rem 1.5rem; font: inherit; font-weight: 600; cursor: pointer; }
     :focus-visible { outline: 3px solid var(--link); outline-offset: 2px; }
+    .rating { display: inline-flex; align-items: center; min-height: 2.75rem; padding: .35rem .9rem; border: 1px solid var(--edge); border-radius: var(--radius); cursor: pointer; overflow-wrap: anywhere; }
+    .rating:has(:checked) { border-color: var(--link); background: var(--tint); color: var(--mark); font-weight: 600; }
+    .ratings { display: flex; flex-wrap: wrap; gap: .5rem; border: 0; margin: 1rem 0 1.35rem; padding: 0; min-width: 0; }
+    textarea { width: 100%; min-height: 6rem; padding: .6rem .7rem; font: inherit; border: 1px solid var(--edge); border-radius: var(--radius); background: var(--surface); color: inherit; }
     @media (max-width: 30rem) {
       body { padding: 0; background: var(--surface); }
       .card { border-radius: 0; }
@@ -72,5 +77,44 @@ const RULES = `
     }
   `;
 
-/** The style sheet of the page, in the look of the product's widget (ADR-0145 §6). Every value in it is a colour or a number the kernel parsed, never text somebody wrote. */
-export const styleOf = (appearance: PublicPageAppearance): string => `\n    ${variablesOf(appearance)}${RULES}`;
+/** The style sheet of a public page, in the look of its product. Every value in it is a colour or a number the kernel parsed, never text somebody wrote. */
+const styleOf = (appearance: PublicPageAppearance): string => `\n    ${variablesOf(appearance)}${RULES}`;
+
+export interface PublicPageFrame {
+  readonly locale: string;
+  readonly title: string;
+  /** Empty when the page cannot name a product: then it has no header. */
+  readonly productName: string;
+  readonly appearance: PublicPageAppearance;
+}
+
+/** ADR-0163 §2: the frame every public page shares: the logo and the name of the product over a card, in its brand and with no script. `main` is HTML its page already escaped. */
+export function renderPublicPage({ locale, title, productName, appearance }: PublicPageFrame, main: string): string {
+  return `<!DOCTYPE html>
+<html lang="${escapeHtml(locale)}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>${escapeHtml(title)}</title>
+  <style>${styleOf(appearance)}</style>
+</head>
+<body>
+<div class="card">
+${productName === '' ? '' : `<header>${logoOf(appearance)}<span>${escapeHtml(productName)}</span></header>`}
+<main>
+  ${main}
+</main>
+</div>
+</body>
+</html>`;
+}
+
+/** The logo of the theme the page is in, a missing one being the other, as in the widget (ADR-0107 §21). The product's name is beside it, so to a screen reader it is decoration. */
+function logoOf({ logo, theme }: PublicPageAppearance): string {
+  const light = logo.light ?? logo.dark;
+  const dark = logo.dark ?? logo.light;
+  const shown = theme === WidgetTheme.DARK ? dark : light;
+  if (shown === null) return '';
+  const image = `<img src="${escapeHtml(shown)}" alt="">`;
+  return theme === WidgetTheme.AUTO && dark !== null && dark !== shown ? `<picture><source media="${DARK_SCHEME}" srcset="${escapeHtml(dark)}">${image}</picture>` : image;
+}

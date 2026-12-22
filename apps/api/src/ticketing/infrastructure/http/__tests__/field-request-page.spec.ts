@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { contrastRatio, parseHexColor } from '../../../../shared/kernel/color-contrast.js';
 import type { HexColor } from '../../../../shared/kernel/color-contrast.js';
-import { DEFAULT_PUBLIC_PAGE_APPEARANCE } from '../../../application/ports/public-page-appearance.directory.js';
-import type { PublicPageAppearance } from '../../../application/ports/public-page-appearance.directory.js';
+import { DEFAULT_PUBLIC_PAGE_APPEARANCE } from '../../../../shared/kernel/public-page-appearance.js';
+import type { PublicPageAppearance } from '../../../../shared/kernel/public-page-appearance.js';
 import { DEFAULT_ATTACHMENT_TYPES } from '../../../domain/attachment-type.js';
 import type { CustomFieldDefinition } from '../../../domain/ticket-custom-fields.js';
 import type { FieldRequestPageField, FieldRequestPageView } from '../../../application/get-field-request-page.js';

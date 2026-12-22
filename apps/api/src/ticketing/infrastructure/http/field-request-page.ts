@@ -1,13 +1,11 @@
 import { escapeHtml } from '../../../shared/infrastructure/http/escape-html.js';
+import { renderPublicPage } from '../../../shared/infrastructure/http/public-page.js';
 import type { FieldRequestPageField, FieldRequestPageView } from '../../application/get-field-request-page.js';
-import { WidgetTheme } from '../../../shared/kernel/widget-appearance.js';
-import type { PublicPageAppearance } from '../../application/ports/public-page-appearance.directory.js';
 import { attachmentCategoryOf } from '../../domain/attachment-category.js';
 import { AttachmentType } from '../../domain/attachment-type.js';
 import { FIELD_NAME_PREFIX } from './field-request.http.js';
 import { fieldRequestCopyOf, problemTextOf } from './field-request-page.copy.js';
 import type { FieldRequestPageCopy } from './field-request-page.copy.js';
-import { DARK_SCHEME, styleOf } from './field-request-page.style.js';
 
 export interface FieldRequestPageOptions {
   /** Where the form is sent: the page's own address. */
@@ -31,37 +29,12 @@ export function renderFieldRequestPage(view: FieldRequestPageView, options: Fiel
   const copy = fieldRequestCopyOf(view.locale);
   const title = view.state === 'COMPLETE' ? copy.completeTitle : view.state === 'UNAVAILABLE' ? copy.unavailableTitle : copy.title;
   const alert = view.state === 'UNAVAILABLE' ? '' : alertOf(view, options, copy);
-  return `<!DOCTYPE html>
-<html lang="${view.locale}">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>${escapeHtml(title)}</title>
-  <style>${styleOf(view.appearance)}</style>
-</head>
-<body>
-<div class="card">
-${view.productName === '' ? '' : `<header>${logoOf(view.appearance)}<span>${escapeHtml(view.productName)}</span></header>`}
-<main>
-  <h1>${escapeHtml(title)}</h1>
+  const main = `<h1>${escapeHtml(title)}</h1>
   ${view.ticketNumber === null ? '' : `<p class="ticket">${escapeHtml(copy.ticket(view.ticketNumber))}</p>`}
   ${alert}
   ${alert !== '' && view.state === 'FORM' ? '' : messageOf(view, copy)}
-  ${formOf(view, options, copy)}
-</main>
-</div>
-</body>
-</html>`;
-}
-
-/** The logo of the theme the page is in, a missing one being the other, as in the widget (ADR-0107 §21). The product's name is beside it, so to a screen reader it is decoration. */
-function logoOf({ logo, theme }: PublicPageAppearance): string {
-  const light = logo.light ?? logo.dark;
-  const dark = logo.dark ?? logo.light;
-  const shown = theme === WidgetTheme.DARK ? dark : light;
-  if (shown === null) return '';
-  const image = `<img src="${escapeHtml(shown)}" alt="">`;
-  return theme === WidgetTheme.AUTO && dark !== null && dark !== shown ? `<picture><source media="${DARK_SCHEME}" srcset="${escapeHtml(dark)}">${image}</picture>` : image;
+  ${formOf(view, options, copy)}`;
+  return renderPublicPage({ locale: view.locale, title, productName: view.productName, appearance: view.appearance }, main);
 }
 
 /** What has to be corrected, with a link to each field. The page starts on it (`autofocus`): a screen reader says it, and the keyboard goes on from there. */

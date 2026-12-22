@@ -25,7 +25,7 @@ import { TicketNumber } from '../../domain/ticket-number.js';
 import { CompleteFieldRequest } from '../complete-field-request.js';
 import type { CompleteFieldRequestCommand, FieldRequestFile } from '../complete-field-request.js';
 import { GetFieldRequestPage } from '../get-field-request-page.js';
-import { DEFAULT_PUBLIC_PAGE_APPEARANCE } from '../ports/public-page-appearance.directory.js';
+import { DEFAULT_PUBLIC_PAGE_APPEARANCE } from '../../../shared/kernel/public-page-appearance.js';
 import type { MalwareScanner } from '../ports/malware.scanner.js';
 import { UploadCustomerAttachment } from '../upload-customer-attachment.js';
 

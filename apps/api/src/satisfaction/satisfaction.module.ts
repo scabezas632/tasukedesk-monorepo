@@ -9,7 +9,7 @@ import { ContactsModule } from '../contacts/contacts.module.js';
 import { CONTACT_REPOSITORY } from '../contacts/contacts.tokens.js';
 import type { ContactRepository } from '../contacts/domain/contact.repository.js';
 import { ProductsModule } from '../products/products.module.js';
-import { TICKET_REPLY_SETTINGS_DIRECTORY } from '../products/products.tokens.js';
+import { TICKET_PUBLIC_PAGE_APPEARANCE_DIRECTORY, TICKET_REPLY_SETTINGS_DIRECTORY } from '../products/products.tokens.js';
 import { NotificationsModule } from '../notifications/notifications.module.js';
 import { NotifyAgents } from '../notifications/application/notify-agents.js';
 import type { TicketActivityStore } from '../ticketing/application/ports/ticket-activity.store.js';
@@ -52,6 +52,7 @@ import { MESSAGE_REPOSITORY, SYSTEM_NOTICE_LOG, TICKET_REPOSITORY } from '../tic
 import type { SystemNoticeLog } from '../ticketing/application/ports/system-notice.log.js';
 import { NestAppLogger } from '../shared/infrastructure/nest-app-logger.js';
 import { SendSatisfactionSurvey } from './application/send-satisfaction-survey.js';
+import type { PublicPageAppearanceDirectory } from '../ticketing/application/ports/public-page-appearance.directory.js';
 import { GetSatisfactionSurveyPage } from './application/get-satisfaction-survey-page.js';
 import { SubmitSatisfactionSurveyRating } from './application/submit-satisfaction-survey-rating.js';
 import { ConfigSatisfactionSurveyLink } from './infrastructure/config/satisfaction-survey-link.js';
@@ -151,9 +152,9 @@ class SatisfactionHandlerRegistration implements OnModuleInit {
     },
     {
       provide: GetSatisfactionSurveyPage,
-      useFactory: (surveys: MongoSatisfactionSurveyRepository, tickets: TicketNumberReader, settings: ReplySettingsDirectory) =>
-        new GetSatisfactionSurveyPage(surveys, tickets, settings),
-      inject: [SATISFACTION_SURVEY_REPOSITORY, TICKET_NUMBER_READER, TICKET_REPLY_SETTINGS_DIRECTORY],
+      useFactory: (surveys: MongoSatisfactionSurveyRepository, tickets: TicketNumberReader, settings: ReplySettingsDirectory, appearances: PublicPageAppearanceDirectory) =>
+        new GetSatisfactionSurveyPage(surveys, tickets, settings, appearances),
+      inject: [SATISFACTION_SURVEY_REPOSITORY, TICKET_NUMBER_READER, TICKET_REPLY_SETTINGS_DIRECTORY, TICKET_PUBLIC_PAGE_APPEARANCE_DIRECTORY],
     },
     {
       provide: SubmitSatisfactionSurveyRating,

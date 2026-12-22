@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { DEFAULT_PUBLIC_PAGE_APPEARANCE } from '../../../../shared/kernel/public-page-appearance.js';
 import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 import { Ok } from '../../../../shared/kernel/result.js';
 import { SatisfactionScale } from '../../../../shared/kernel/satisfaction-scale.js';
@@ -17,7 +18,7 @@ describe('PublicSatisfactionSurveyController (ADR-0086 §3)', () => {
     locale: 'en' as const,
     productName: 'Acme',
     ticketNumber: 'IBU-42',
-    accentColor: '#1e3a8a',
+    appearance: DEFAULT_PUBLIC_PAGE_APPEARANCE,
     scale: SatisfactionScale.ONE_TO_FIVE,
     selectedRating: null,
     lowRatingReasons: [],

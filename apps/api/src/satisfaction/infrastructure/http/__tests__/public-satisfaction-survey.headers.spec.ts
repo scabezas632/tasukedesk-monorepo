@@ -1,4 +1,5 @@
 import type { INestApplication } from '@nestjs/common';
+import { DEFAULT_PUBLIC_PAGE_APPEARANCE } from '../../../../shared/kernel/public-page-appearance.js';
 import { VersioningType } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
@@ -15,7 +16,7 @@ import { SatisfactionSurveyAddressGuard } from '../satisfaction-survey-address.g
 import { SatisfactionSurveyTokenGuard } from '../satisfaction-survey-token.guard.js';
 
 const VIEW: SatisfactionSurveyPageView = {
-  state: 'form', locale: 'es', productName: 'Acme', ticketNumber: 'IBU-42', accentColor: '#1e3a8a', scale: SatisfactionScale.THUMBS,
+  state: 'form', locale: 'es', productName: 'Acme', ticketNumber: 'IBU-42', appearance: DEFAULT_PUBLIC_PAGE_APPEARANCE, scale: SatisfactionScale.THUMBS,
   selectedRating: null, lowRatingReasons: [], showReasons: false, invalidRating: false, comment: null,
 };
 const PAGE = '/v1/public/satisfaction-surveys/a-token';

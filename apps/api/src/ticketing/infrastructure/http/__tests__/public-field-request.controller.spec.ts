@@ -15,7 +15,7 @@ import { CompleteFieldRequest } from '../../../application/complete-field-reques
 import type { CompleteFieldRequestCommand, CompleteFieldRequestOutcome } from '../../../application/complete-field-request.js';
 import { GetFieldRequestPage } from '../../../application/get-field-request-page.js';
 import type { FieldRequestPageView, GetFieldRequestPageQuery } from '../../../application/get-field-request-page.js';
-import { DEFAULT_PUBLIC_PAGE_APPEARANCE } from '../../../application/ports/public-page-appearance.directory.js';
+import { DEFAULT_PUBLIC_PAGE_APPEARANCE } from '../../../../shared/kernel/public-page-appearance.js';
 import { FIELD_REQUEST_RATE_LIMITER, FIELD_REQUEST_TOKENS } from '../../../ticketing.tokens.js';
 import { attachmentsConfig } from '../../attachments/attachments.config.js';
 import { PublicFieldRequestController } from '../public-field-request.controller.js';

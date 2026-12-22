@@ -5,7 +5,7 @@ import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { None, Some } from '../../../shared/kernel/result.js';
 import { parseWidgetAppearance } from '../../../shared/kernel/widget-appearance.js';
 import type { BrandOptions, WidgetAppearanceOptions } from '../../../shared/kernel/widget-appearance.js';
-import { DEFAULT_PUBLIC_PAGE_APPEARANCE } from '../../../ticketing/application/ports/public-page-appearance.directory.js';
+import { DEFAULT_PUBLIC_PAGE_APPEARANCE } from '../../../shared/kernel/public-page-appearance.js';
 import { GetPublicWidgetAppearance } from '../../application/public-widget-appearance.js';
 import { WidgetLogoUrls } from '../http/widget-logo-urls.js';
 import { ProductsPublicPageAppearanceDirectory } from '../public-page-appearance.directory.js';
