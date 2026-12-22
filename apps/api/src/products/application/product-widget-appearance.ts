@@ -1,6 +1,5 @@
-import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
-import type { DomainContextFactory } from '../../shared/kernel/domain-context.js';
+import type { DomainContext } from '../../shared/kernel/domain-context.js';
 import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import { Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
@@ -17,9 +16,7 @@ import type {
 import type { Product } from '../domain/product.js';
 import type { ProductRepository } from '../domain/product.repository.js';
 import { loadProduct } from './acknowledgement-settings.js';
-import { keepingLogos } from './widget-logo-change.js';
-import type { SavedWidgetLogo } from './widget-logo-change.js';
-import type { ProductConfigurationPolicy } from './product-configuration.policy.js';
+import { ConfigureProductLook } from './configure-product-look.js';
 import type { ProductReadPolicy } from './product-read.policy.js';
 
 /**
@@ -97,59 +94,20 @@ export class GetProductWidgetAppearance {
   }
 }
 
-/** A save of the product's options: the view as it is now and the options it replaced (whose logos the caller may delete once this committed). */
-export type AppliedProductWidgetAppearance = SavedWidgetLogo<ProductWidgetAppearanceView>;
-
 /**
- * ADR-0107 §17, §20, §22 with ADR-0119: the PRODUCT_ADMIN of the product replaces its own widget options (an option left out inherits from the organization).
- * Policy first. The product is resolved over the organization's options and the pairs below their contrast come back as warnings in the view: a recommendation,
- * never a refusal. Options that do not change record nothing. A save bumps the organization's appearance
- * revision in the same unit of work, which serializes it with a concurrent organization save. Answers the view as it is now.
- *
- * The logos (§21) are not options of this body: they change only through their upload and removal (`ChangeProductWidgetLogo`), which save through `apply` here.
- * A `logo` in the body is ignored and the stored ones are kept, so a page that saves its colours never undoes an upload, and a reference always names bytes
- * this product uploaded (removing them can never break another level).
+ * ADR-0107 §17, §20, §22 with ADR-0119: the PRODUCT_ADMIN of the product replaces its own widget options (an option left out inherits), resolved over its brand and the
+ * organization's (ADR-0163 §3). The save is the one of every look (`ConfigureProductLook`).
  */
-export class ConfigureProductWidgetAppearance {
-  constructor(
-    private readonly products: ProductRepository,
-    private readonly organization: OrganizationWidgetAppearanceReader,
-    private readonly revision: WidgetAppearanceRevision,
-    private readonly policy: ProductConfigurationPolicy,
-    private readonly unitOfWork: UnitOfWork,
-    private readonly contexts: DomainContextFactory,
-  ) {}
-
-  async execute(command: ConfigureProductWidgetAppearanceCommand): Promise<Result<ProductWidgetAppearanceView, ConfigureProductWidgetAppearanceError>> {
-    const applied = await this.apply(command, (current) => keepingLogos(command.options, current));
-    return applied.isErr() ? applied : Ok(applied.unwrap().view);
+export class ConfigureProductWidgetAppearance extends ConfigureProductLook<WidgetAppearanceOptions, ProductWidgetAppearanceView> {
+  protected currentOf(product: Product): WidgetAppearanceOptions {
+    return product.widgetAppearance;
   }
 
-  /**
-   * The save itself, for this body and for a logo change: `next` builds the new options from the stored ones, read in the unit of work (a retried transaction
-   * builds them again from fresh reads). Policy, contrast, event and revision exactly as `execute` says.
-   */
-  async apply(
-    command: { readonly actor: ActorRef; readonly productId: string; readonly correlationId?: string },
-    next: (current: WidgetAppearanceOptions) => unknown,
-  ): Promise<Result<AppliedProductWidgetAppearance, ConfigureProductWidgetAppearanceError>> {
-    const productId = canonicalUuid(command.productId) ?? command.productId;
-    const allowed = this.policy.check(command.actor, productId);
-    if (allowed.isErr()) return allowed;
-    const ctx = this.contexts.create({ actor: command.actor, correlationId: command.correlationId });
-    return this.unitOfWork.run(async (): Promise<Result<AppliedProductWidgetAppearance, ConfigureProductWidgetAppearanceError>> => {
-      const loaded = await loadProduct(this.products, productId);
-      if (loaded.isErr()) return loaded;
-      const product = loaded.unwrap();
-      const previous = product.widgetAppearance;
-      const configured = product.configureWidgetAppearance(next(previous), ctx);
-      if (configured.isErr()) return configured;
-      const view = await viewOf(product, this.organization);
-      if (product.peekEvents().length === 0) return Ok({ view, previous, named: product.namedLogos });
-      await this.revision.bump(); // in this unit of work: a concurrent organization save conflicts on it
-      const saved = await this.products.save(product);
-      if (saved.isErr()) return saved;
-      return Ok({ view, previous, named: product.namedLogos });
-    });
+  protected configure(product: Product, input: unknown, ctx: DomainContext): Result<void, InvalidWidgetAppearanceError> {
+    return product.configureWidgetAppearance(input, ctx);
+  }
+
+  protected viewOf(product: Product): Promise<ProductWidgetAppearanceView> {
+    return viewOf(product, this.organization);
   }
 }

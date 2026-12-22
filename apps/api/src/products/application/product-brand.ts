@@ -1,21 +1,18 @@
-import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
-import type { DomainContextFactory } from '../../shared/kernel/domain-context.js';
+import type { DomainContext } from '../../shared/kernel/domain-context.js';
 import { Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import { contrastWarnings, resolveBrand } from '../../shared/kernel/widget-appearance.js';
 import type { BrandOptions, ResolvedBrand, WidgetContrastWarning } from '../../shared/kernel/widget-appearance.js';
-import type { ProductAdministrationNotAllowedError, ProductNotFoundError } from '../domain/product.errors.js';
+import type { InvalidWidgetAppearanceError, ProductAdministrationNotAllowedError, ProductNotFoundError } from '../domain/product.errors.js';
 import type { Product } from '../domain/product.js';
 import type { ProductRepository } from '../domain/product.repository.js';
 import { loadProduct } from './acknowledgement-settings.js';
-import type { ProductConfigurationPolicy } from './product-configuration.policy.js';
+import { ConfigureProductLook } from './configure-product-look.js';
 import type { ProductReadPolicy } from './product-read.policy.js';
-import type { ConfigureProductWidgetAppearanceCommand, ConfigureProductWidgetAppearanceError, OrganizationWidgetAppearanceReader, WidgetAppearanceRevision } from './product-widget-appearance.js';
+import type { OrganizationWidgetAppearanceReader } from './product-widget-appearance.js';
 import { ChangeProductWidgetLogo, GetProductWidgetLogo } from './product-widget-logo.js';
-import { keepingLogos } from './widget-logo-change.js';
-import type { SavedWidgetLogo } from './widget-logo-change.js';
 
 /**
  * What «Marca» of a product reads (ADR-0163 §1, §3): its own brand (empty: it inherits everything), the organization's, what they resolve to, and the resolved pairs
@@ -53,48 +50,18 @@ export class GetProductBrand {
   }
 }
 
-/**
- * ADR-0163 §1, §4: the PRODUCT_ADMIN replaces the product's own brand (an option left out inherits the organization's). Policy first. Contrast is a recommendation
- * (ADR-0119), options that do not change record nothing, and a save bumps the appearance revision of the organization in the same unit of work, as a save of the
- * widget does. The logos change only through `ChangeProductBrandLogo`: one in the body is ignored and the stored ones are kept.
- */
-export class ConfigureProductBrand {
-  constructor(
-    private readonly products: ProductRepository,
-    private readonly organization: OrganizationWidgetAppearanceReader,
-    private readonly revision: WidgetAppearanceRevision,
-    private readonly policy: ProductConfigurationPolicy,
-    private readonly unitOfWork: UnitOfWork,
-    private readonly contexts: DomainContextFactory,
-  ) {}
-
-  async execute(command: ConfigureProductWidgetAppearanceCommand): Promise<Result<ProductBrandView, ConfigureProductWidgetAppearanceError>> {
-    const applied = await this.apply(command, (current) => keepingLogos(command.options, current));
-    return applied.isErr() ? applied : Ok(applied.unwrap().view);
+/** ADR-0163 §1, §4: the PRODUCT_ADMIN replaces the product's own brand (an option left out inherits the organization's), with the save of every look. */
+export class ConfigureProductBrand extends ConfigureProductLook<BrandOptions, ProductBrandView> {
+  protected currentOf(product: Product): BrandOptions {
+    return product.brand;
   }
 
-  /** The save itself, for this body and for a logo change: `next` builds the new brand from the stored one, read in the unit of work. */
-  async apply(
-    command: { readonly actor: ActorRef; readonly productId: string; readonly correlationId?: string },
-    next: (current: BrandOptions) => unknown,
-  ): Promise<Result<SavedWidgetLogo<ProductBrandView>, ConfigureProductWidgetAppearanceError>> {
-    const productId = canonicalUuid(command.productId) ?? command.productId;
-    const allowed = this.policy.check(command.actor, productId);
-    if (allowed.isErr()) return allowed;
-    const ctx = this.contexts.create({ actor: command.actor, correlationId: command.correlationId });
-    return this.unitOfWork.run(async (): Promise<Result<SavedWidgetLogo<ProductBrandView>, ConfigureProductWidgetAppearanceError>> => {
-      const loaded = await loadProduct(this.products, productId);
-      if (loaded.isErr()) return loaded;
-      const product = loaded.unwrap();
-      const previous = product.brand;
-      const configured = product.configureBrand(next(previous), ctx);
-      if (configured.isErr()) return configured;
-      const applied = { view: await viewOf(product, this.organization), previous, named: product.namedLogos };
-      if (product.peekEvents().length === 0) return Ok(applied);
-      await this.revision.bump(); // in this unit of work: a concurrent organization save conflicts on it
-      const saved = await this.products.save(product);
-      return saved.isErr() ? saved : Ok(applied);
-    });
+  protected configure(product: Product, input: unknown, ctx: DomainContext): Result<void, InvalidWidgetAppearanceError> {
+    return product.configureBrand(input, ctx);
+  }
+
+  protected viewOf(product: Product): Promise<ProductBrandView> {
+    return viewOf(product, this.organization);
   }
 }
 
