@@ -72,6 +72,9 @@ menos 1,5 GiB (`api.resources.limits.memory`).
 faltan. Cada subida reserva su tamaño antes de que se lea nada:
 - Si no hay lugar, espera su turno sin ocupar memoria. A los 30 segundos se rechaza con 503 `ATTACHMENT_UPLOADS_BUSY` y
   `Retry-After`; el widget pide volver a intentarlo, y la página, volver a enviar el formulario.
+- Lo que pesa menos de 1 MB no espera ni cuenta: una foto o un formulario sin archivos no queda detrás de las subidas
+  grandes. Una subida grande sí puede esperar, o ser rechazada, detrás de otras que avanzan lento: la reserva dura todo el
+  envío, hasta los 5 minutos que Node da a una petición.
 - El lugar se devuelve cuando el archivo quedó guardado o rechazado, o si la conexión se corta antes de que llegue
   entero. Un cliente que pasa 20 segundos sin mandar nada se corta, para que no retenga el lugar de los demás.
 - Medido: 30 subidas simultáneas de 34 MB suman unos 200 MB de memoria en lugar de casi 1,2 GB, y terminan todas.

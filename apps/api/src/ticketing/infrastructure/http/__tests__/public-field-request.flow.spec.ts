@@ -218,14 +218,17 @@ describe('the page of a field request, whole', () => {
     expect((await attachments.findInFields(ticketId)).map((file) => file.size)).toEqual([photo.length]);
   });
 
-  it('asks to send the form again, reading nothing, while there is no room for its files (ADR-0162 §4)', async () => {
+  it('asks to send a form with large files again, reading nothing, while there is no room for them, and still takes a small one (ADR-0162 §4)', async () => {
     const url = address(await mint());
     const all = await memory.reserve(100 * 1024 * 1024, Object.assign(new EventEmitter(), { destroyed: false }));
-    const answer = await server().post(url).field('f.invoice', 'F-1').expect(200);
-    expect(answer.text).toContain('role="alert"');
-    expect(await written()).toEqual({});
-    all?.release();
-    await server().post(url).field('f.invoice', 'F-1').expect(303);
+    try {
+      const answer = await server().post(url).field('f.invoice', 'F-1').attach('f.document', Buffer.alloc(2 * 1024 * 1024), 'a.pdf').expect(200);
+      expect(answer.text).toContain('role="alert"');
+      expect(await written()).toEqual({});
+      await server().post(url).field('f.invoice', 'F-1').expect(303);
+    } finally {
+      all?.release();
+    }
   });
 
   it('keeps one answer and one file when the form is sent twice at once', async () => {

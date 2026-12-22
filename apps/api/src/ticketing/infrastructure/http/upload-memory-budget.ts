@@ -4,6 +4,9 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 /** The bytes of customers' files one replica reads and stores at once. The largest file they may send (50 MB) fits twice; the small ones hardly ever wait. */
 const UPLOAD_MEMORY_BYTES = 100 * 1024 * 1024;
 
+/** What is smaller never waits nor counts: a photo or a form without files is not what fills the memory, and must not queue behind large uploads on slow connections. */
+const SMALL_UPLOAD_BYTES = 1024 * 1024;
+
 /** How long an upload waits for its turn: under the minute after which proxies usually drop a connection where nothing moves. */
 export const UPLOAD_WAIT_MS = 30_000;
 
@@ -62,7 +65,8 @@ export class UploadMemoryBudget {
   /** `undefined` when there was no room in time, or `connection` closed before or meanwhile. One that closes before all was `received` gives back what it held. */
   reserve(size: number, connection: Connection): Promise<UploadHold | undefined> {
     if (connection.destroyed) return Promise.resolve(undefined); // its `close` was already heard: nothing would give the room back
-    const bytes = Math.min(size, this.capacity);
+    const small = size < SMALL_UPLOAD_BYTES;
+    const bytes = small ? 0 : Math.min(size, this.capacity);
     return new Promise((resolve) => {
       let holding = false;
       const release = (): void => {
@@ -99,6 +103,10 @@ export class UploadMemoryBudget {
       };
       const timer = setTimeout(leave, this.waitMs);
       connection.once('close', leave);
+      if (small) {
+        waiting.enter();
+        return;
+      }
       this.queue.push(waiting);
       this.admit();
     });
