@@ -82,3 +82,24 @@ describe('resolving the widget appearance as the API does (ADR-0107 §22)', () =
     expect(WIDGET_COLOR_ROLES).toEqual(['accent', 'accentInk', 'ink', 'surface', 'edge', 'headerBackground', 'headerInk']);
   });
 });
+
+describe('the brand under each level (ADR-0163 §3)', () => {
+  it('lets the closest level win: the widget of the product, its brand, the widget of the organization, its brand, the default', () => {
+    const levels = { product: {}, productBrand: { radius: 2 }, organization: { radius: 3 }, organizationBrand: { radius: 4 } };
+    expect(resolveWidgetAppearance({ ...levels, product: { radius: 1 } }).radius).toBe(1);
+    expect(resolveWidgetAppearance(levels).radius).toBe(2);
+    expect(resolveWidgetAppearance({ ...levels, productBrand: {} }).radius).toBe(3);
+    expect(resolveWidgetAppearance({ ...levels, productBrand: {}, organization: {} }).radius).toBe(4);
+  });
+
+  it('resolves colour by colour and logo by logo, and derives the header from the resolved accent', () => {
+    const resolved = resolveWidgetAppearance({
+      product: { colors: { light: { ink: '#222222' } } },
+      productBrand: { colors: { light: { accent: '#0f766e', ink: '#333333' } }, logo: { light: 'sun' } },
+      organization: { theme: 'dark' },
+      organizationBrand: { logo: { dark: 'moon' } },
+    });
+    expect(resolved.colors.light).toMatchObject({ accent: '#0f766e', headerBackground: '#0f766e', ink: '#222222' });
+    expect(resolved).toMatchObject({ theme: 'dark', logo: { light: 'sun', dark: 'moon' } });
+  });
+});

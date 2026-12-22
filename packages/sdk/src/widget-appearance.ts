@@ -1,4 +1,4 @@
-import type { ResolvedWidgetAppearance, ResolvedWidgetColors, WidgetAppearanceLevel, WidgetAppearanceLevelColorsLight } from './generated/models.js';
+import type { BrandLevel, ResolvedWidgetAppearance, ResolvedWidgetColors, WidgetAppearanceLevel, WidgetAppearanceLevelColorsLight } from './generated/models.js';
 
 /**
  * ADR-0107 §22: how the API resolves the appearance of a product, for a client that previews a change before saving it (the panel's «Widget» page). It mirrors
@@ -17,10 +17,22 @@ export type WidgetPalette = (typeof WIDGET_PALETTES)[number];
 export const MIN_WIDGET_RADIUS = 0;
 export const MAX_WIDGET_RADIUS = 24;
 
-/** The two levels a product's appearance is resolved from: its own options and the organization's. */
+/** The levels a product's appearance is resolved from: its own options and the organization's, each over its brand (ADR-0163 §3). */
 export interface WidgetAppearanceLevels {
   readonly product: WidgetAppearanceLevel;
+  readonly productBrand?: BrandLevel;
   readonly organization: WidgetAppearanceLevel;
+  readonly organizationBrand?: BrandLevel;
+}
+
+/** One level: what the surface sets for itself over the brand of the same level, colour by colour and logo by logo. */
+function overBrand(surface: WidgetAppearanceLevel, brand: BrandLevel = {}): WidgetAppearanceLevel {
+  return {
+    ...brand,
+    ...surface,
+    colors: { light: { ...brand.colors?.light, ...surface.colors?.light }, dark: { ...brand.colors?.dark, ...surface.colors?.dark } },
+    logo: { ...brand.logo, ...surface.logo },
+  };
 }
 
 type BaseColors = Pick<ResolvedWidgetColors, 'accent' | 'accentInk' | 'ink' | 'surface'>;
@@ -49,7 +61,7 @@ function mix(a: string, b: string, weightOfA: number): string {
   return `#${channels.map((channel) => channel.toString(16).padStart(2, '0')).join('')}`;
 }
 
-function resolveColors(palette: WidgetPalette, { product, organization }: WidgetAppearanceLevels): ResolvedWidgetColors {
+function resolveColors(palette: WidgetPalette, { product, organization }: Pick<WidgetAppearanceLevels, 'product' | 'organization'>): ResolvedWidgetColors {
   const own: WidgetAppearanceLevelColorsLight = product.colors?.[palette] ?? {};
   const inherited: WidgetAppearanceLevelColorsLight = organization.colors?.[palette] ?? {};
   const pick = (role: WidgetColorRole): string | undefined => hexOf(own[role]) ?? hexOf(inherited[role]);
@@ -70,14 +82,15 @@ function resolveColors(palette: WidgetPalette, { product, organization }: Widget
 }
 
 /**
- * Product > organization > Tasuke default, option by option; within the colours, role by role and theme by theme. An edge or header colour left unset derives from
+ * Product > its brand > organization > its brand > Tasuke default, option by option; within the colours, role by role and theme by theme. An edge or header colour left unset derives from
  * the resolved colours of its theme, and a missing dark logo is the light one (§21). What the host page sets (§19) is the widget's to apply, never here.
  */
 export function resolveWidgetAppearance(levels: WidgetAppearanceLevels): ResolvedWidgetAppearance {
-  const { product, organization } = levels;
+  const product = overBrand(levels.product, levels.productBrand);
+  const organization = overBrand(levels.organization, levels.organizationBrand);
   const lightLogo = product.logo?.light ?? organization.logo?.light ?? null;
   return {
-    colors: { light: resolveColors('light', levels), dark: resolveColors('dark', levels) },
+    colors: { light: resolveColors('light', { product, organization }), dark: resolveColors('dark', { product, organization }) },
     radius: product.radius ?? organization.radius ?? DEFAULT_OPTIONS.radius,
     font: product.font ?? organization.font ?? DEFAULT_OPTIONS.font,
     variant: product.variant ?? organization.variant ?? DEFAULT_OPTIONS.variant,
