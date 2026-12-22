@@ -345,6 +345,8 @@ import type {
   StatusCatalog,
   StatusCreated,
   StyleWorkflowCanvasEdgeRequest,
+  SupportIndicators,
+  SupportIndicatorsReadParams,
   TagCreated,
   TagList,
   Team,
@@ -9975,6 +9977,34 @@ export const getSlackChannelsChannelsUrl = () => {
 export const slackChannelsChannels = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<SlackChannelList> => {
 
   return tasukeFetch<SlackChannelList>(getSlackChannelsChannelsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getSupportIndicatorsReadUrl = (params: SupportIndicatorsReadParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/v1/support-indicators?${stringifiedParams}` : `/v1/support-indicators`
+}
+
+export const supportIndicatorsRead = async (params: SupportIndicatorsReadParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<SupportIndicators> => {
+
+  return tasukeFetch<SupportIndicators>(getSupportIndicatorsReadUrl(params),
   {
     ...options,
     method: 'GET'

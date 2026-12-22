@@ -1,6 +1,8 @@
 import { Inject, Injectable, Module, type OnModuleInit } from '@nestjs/common';
 import type { Model } from 'mongoose';
+import { EscalationStoreModule } from '../escalations/escalation-store.module.js';
 import { IdentityModule } from '../identity/identity.module.js';
+import { ApiKeyGuard } from '../identity/infrastructure/http/api-key.guard.js';
 import { ProductsModule } from '../products/products.module.js';
 import { PRODUCT_REPOSITORY, PRODUCT_SLA_READER, STATUS_CATALOG_REPOSITORY, TICKET_STATUS_DIRECTORY } from '../products/products.tokens.js';
 import type { ProductSlaReader } from '../products/application/ports/product-sla.reader.js';
@@ -26,14 +28,18 @@ import { CLOCK } from '../shared/shared.tokens.js';
 import { GetInternalRequestMetrics } from './application/get-internal-request-metrics.js';
 import { GetSatisfactionSurveyBreakdown } from './application/get-satisfaction-survey-breakdown.js';
 import { GetSatisfactionSurveyMetrics } from './application/get-satisfaction-survey-metrics.js';
+import { GetSupportIndicators } from './application/get-support-indicators.js';
 import { GetTicketTimeInStatus } from './application/get-ticket-time-in-status.js';
 import { GetTimeInStatusMetrics } from './application/get-time-in-status-metrics.js';
 import type { CsatSurveyFactStore } from './application/ports/csat-survey-fact.store.js';
 import type { StatusCategoryLookup } from './application/ports/status-category.lookup.js';
+import type { SupportEscalationsReader } from './application/ports/support-escalations.reader.js';
+import type { SupportTicketCountsReader } from './application/ports/support-ticket-counts.reader.js';
 import type { TicketDependencyFactStore } from './application/ports/ticket-dependency-fact.store.js';
 import type { TicketStatusFactStore } from './application/ports/ticket-status-fact.store.js';
 import { SatisfactionReportPolicy } from './application/satisfaction-report.policy.js';
 import { InternalRequestMetricsController } from './infrastructure/http/internal-request-metrics.controller.js';
+import { SupportIndicatorsController } from './infrastructure/http/support-indicators.controller.js';
 import { TicketTimeInStatusController } from './infrastructure/http/ticket-time-in-status.controller.js';
 import { TimeInStatusMetricsController } from './infrastructure/http/time-in-status-metrics.controller.js';
 import { ProductsStatusCategoryLookup } from './infrastructure/products/products-status-category.lookup.js';
@@ -55,7 +61,7 @@ import { TicketDependencyFactSchema } from './infrastructure/persistence/ticket-
 import type { TicketDependencyFactDoc } from './infrastructure/persistence/ticket-dependency-fact.schema.js';
 import { TicketStatusFactSchema } from './infrastructure/persistence/ticket-status-fact.schema.js';
 import type { TicketStatusFactDoc } from './infrastructure/persistence/ticket-status-fact.schema.js';
-import { CSAT_SURVEY_FACT_MODEL, CSAT_SURVEY_FACT_STORE, TICKET_DEPENDENCY_FACT_MODEL, TICKET_DEPENDENCY_FACT_STORE, TICKET_STATUS_FACT_STORE, STATUS_CATEGORY_LOOKUP } from './analytics.tokens.js';
+import { CSAT_SURVEY_FACT_MODEL, CSAT_SURVEY_FACT_STORE, SUPPORT_ESCALATIONS_READER, SUPPORT_TICKET_COUNTS_READER, TICKET_DEPENDENCY_FACT_MODEL, TICKET_DEPENDENCY_FACT_STORE, TICKET_STATUS_FACT_STORE, STATUS_CATEGORY_LOOKUP } from './analytics.tokens.js';
 
 @Injectable()
 class AnalyticsHandlerRegistration implements OnModuleInit {
@@ -81,8 +87,8 @@ class AnalyticsHandlerRegistration implements OnModuleInit {
  * behind the time in each status (ADR-0114), fed by the ticketing events that put a ticket into a state; the category of a status comes from `products`.
  */
 @Module({
-  imports: [MongoModule, EventingModule, SharedModule, ProductsModule, IdentityModule, TicketStoreModule],
-  controllers: [InternalRequestMetricsController, TicketTimeInStatusController, TimeInStatusMetricsController],
+  imports: [MongoModule, EventingModule, SharedModule, ProductsModule, IdentityModule, TicketStoreModule, EscalationStoreModule],
+  controllers: [InternalRequestMetricsController, SupportIndicatorsController, TicketTimeInStatusController, TimeInStatusMetricsController],
   providers: [
     { provide: CSAT_SURVEY_FACT_MODEL, useFactory: (models: TenantModels) => models.model<CsatSurveyFactDoc>('CsatSurveyFact', CsatSurveyFactSchema), inject: [TENANT_MODELS] },
     {
@@ -140,6 +146,22 @@ class AnalyticsHandlerRegistration implements OnModuleInit {
       useFactory: (facts: TicketStatusFactStore, products: ProductRepository, sla: ProductSlaReader, clock: Clock) =>
         new GetTimeInStatusMetrics(facts, new RepositoryTimeInStatusReportAccessReader(products), new ProductCalendarReaderOverSla(sla), new SatisfactionReportPolicy(), clock),
       inject: [TICKET_STATUS_FACT_STORE, PRODUCT_REPOSITORY, PRODUCT_SLA_READER, CLOCK],
+    },
+    // ADR-0164: the support counts of a day for a consumer with an API key. The tickets and the escalations answer through ports of their own contexts.
+    ApiKeyGuard,
+    {
+      provide: GetSupportIndicators,
+      useFactory: (
+        statuses: TicketStatusFactStore,
+        requests: TicketDependencyFactStore,
+        surveys: CsatSurveyFactStore,
+        tickets: SupportTicketCountsReader,
+        escalations: SupportEscalationsReader,
+        sla: ProductSlaReader,
+        products: ProductRepository,
+        clock: Clock,
+      ) => new GetSupportIndicators(statuses, requests, surveys, tickets, escalations, new ProductCalendarReaderOverSla(sla), new RepositoryProductNameReader(products), clock),
+      inject: [TICKET_STATUS_FACT_STORE, TICKET_DEPENDENCY_FACT_STORE, CSAT_SURVEY_FACT_STORE, SUPPORT_TICKET_COUNTS_READER, SUPPORT_ESCALATIONS_READER, PRODUCT_SLA_READER, PRODUCT_REPOSITORY, CLOCK],
     },
     AnalyticsHandlerRegistration,
   ],

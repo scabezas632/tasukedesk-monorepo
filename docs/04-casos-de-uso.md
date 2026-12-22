@@ -646,6 +646,13 @@ consumidor `analytics-ticket-status-facts` y cargado al inicio desde el outbox p
 | `GET /v1/products/:productId/time-in-status-metrics?from&to` | 200, por categoría con desglose por estado | Tiempo total, tickets que pasaron por ahí y promedio por ticket, en segundos de reloj y en horas hábiles con el calendario vigente del producto. Periodo de hasta 366 días; con más de 4 000 tickets medidos, 422 `TIME_IN_STATUS_PERIOD_TOO_LARGE` sobre `from`. Acceso desde el rol del ajuste. En el panel, «Tiempo en cada estado» bajo Tickets (`/product/time-in-status`) |
 | `GET` / `PUT /v1/products/:productId/time-in-status-report` | 200 `{ minimumRole }` / 204 | Rol mínimo del informe (`timeInStatusReport.minimumRole`: `AGENT`, `SUPERVISOR` o `PRODUCT_ADMIN`; por defecto `PRODUCT_ADMIN`). Lo lee cualquier agente con un rol en el producto y lo cambia el `PRODUCT_ADMIN`, con auditoría. Es independiente del rol del informe de satisfacción (ADR-0089) |
 
+Indicadores de soporte para otro sistema ([ADR-0164](adr/0164-indicadores-de-soporte-para-un-servidor.md)). Los lee un
+servidor con una API key que tenga `analytics:read`, nunca un agente ni un navegador.
+
+| Endpoint | Respuesta | Reglas |
+|---|---|---|
+| `GET /v1/support-indicators?date=AAAA-MM-DD` | 200, conteos del día | El producto es el de la clave. El día es de calendario, en la zona horaria del producto, desde 2000-01-01, y debe haber terminado: 422 `SUPPORT_DAY_NOT_FINISHED`. Creados, backlog al terminar el día (y con más de 7 días), encuestas, y lo que resolvieron la mesa (N1), los equipos especialistas (N2) y otros productos, con cuánto tardó menos de 24 horas corridas. Conteos, nunca porcentajes ni contenido de tickets. Sin el alcance, 403 `INSUFFICIENT_SCOPE`; con más de 20 000 tickets abiertos o con cambios ese día, 422 `SUPPORT_DAY_TOO_LARGE` |
+
 ## Casillas de correo (ADR-0048)
 
 Las administra el administrador de la organización (todas, y la casilla por defecto) y el `PRODUCT_ADMIN` de la casilla

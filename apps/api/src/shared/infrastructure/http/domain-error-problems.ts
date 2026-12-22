@@ -82,6 +82,7 @@ import { InvalidMcpActionLimitError, InvalidMcpReplyLimitError, McpActionNotOffe
 import { McpAuthorizationFailedError } from '../../../mcp/domain/mcp-authorization.errors.js';
 import { InvalidMcpGrantDataError, McpGrantNotFoundError, McpGrantTokenRejectedError } from '../../../mcp/domain/mcp-grant.errors.js';
 import { McpSigningKeyUnavailableError, McpTokenRefusedError, McpTokenServerError } from '../../../mcp/domain/mcp-token.errors.js';
+import { SupportDayNotFinishedError, SupportDayTooLargeError } from '../../../analytics/application/support-indicators.errors.js';
 import { TimeInStatusPeriodTooLargeError } from '../../../analytics/application/time-in-status.errors.js';
 import {
   InvalidSlackTokensError,
@@ -726,6 +727,9 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [InternalRequestReplyNotAllowedError, 403, 'Internal request reply not allowed'],
   // ADR-0114 §6: the report's period holds more tickets than one request computes.
   [TimeInStatusPeriodTooLargeError, 422, 'Time in status period too large'],
+  // ADR-0164 §2: only a finished day is counted, and never in part.
+  [SupportDayNotFinishedError, 422, 'Support day not finished'],
+  [SupportDayTooLargeError, 422, 'Support day too large'],
   // ADR-0076 §3-5: the common reply, its group and the tickets chosen; only the help desk sends it and only its author undoes it.
   [CommonReplyNotFoundError, 404, 'Common reply not found'],
   [CommonReplyGroupNotFoundError, 404, 'Common reply group not found'],

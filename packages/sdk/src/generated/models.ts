@@ -8461,6 +8461,147 @@ export interface StyleWorkflowCanvasEdgeRequest {
   toAnchor?: WorkflowCanvasAnchor | null;
 }
 
+/**
+ * The tickets open when the day ended. It is a level, not a flow: never add days.
+ */
+export type SupportIndicatorsBacklog = {
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  olderThan7DaysCount: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  openCount: number;
+};
+
+export interface SupportInternalRequestsProduct {
+  /** @nullable */
+  name: string | null;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  openedCount: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  pendingCount: number;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  productId: string;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  resolvedCount: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  resolvedWithin24hCount: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  waitingSeconds: number;
+}
+
+/**
+ * The requests of the product to other products. waitingSeconds is the time its tickets waited inside the day; a stretch waiting on two products counts in both, so the sum by product may exceed the total.
+ */
+export type SupportIndicatorsInternalRequests = {
+  byProduct: SupportInternalRequestsProduct[];
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  openedCount: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  pendingCount: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  resolvedCount: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  resolvedWithin24hCount: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  waitingSeconds: number;
+};
+
+/**
+ * The surveys sent that day; an answer counts on the day its survey was sent, so a past day grows while its surveys are answered.
+ */
+export type SupportIndicatorsSatisfaction = {
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  positiveCount: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  respondedCount: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  sentCount: number;
+};
+
+export interface SupportResolutions {
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  resolvedCount: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  resolvedWithin24hCount: number;
+}
+
+export interface SupportIndicators {
+  /** The tickets open when the day ended. It is a level, not a flow: never add days. */
+  backlog: SupportIndicatorsBacklog;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  createdCount: number;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$ */
+  date: string;
+  /** N2: the escalations a specialist team resolved that day, from when they were opened. A returned one is not resolved. */
+  escalations: SupportResolutions;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  from: string;
+  /** N1: the tickets first resolved that day with no escalation and no internal request before it, from their creation. */
+  helpDesk: SupportResolutions;
+  /** The requests of the product to other products. waitingSeconds is the time its tickets waited inside the day; a stretch waiting on two products counts in both, so the sum by product may exceed the total. */
+  internalRequests: SupportIndicatorsInternalRequests;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  productId: string;
+  /** The surveys sent that day; an answer counts on the day its survey was sent, so a past day grows while its surveys are answered. */
+  satisfaction: SupportIndicatorsSatisfaction;
+  timeZone: string;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  to: string;
+}
+
 export interface Tag {
   archived: boolean;
   color: TagColor | null;
@@ -12560,6 +12701,13 @@ export type PublicSatisfactionSurveyPostBody = {
   rating: number;
   reasonId?: string | string[];
   reasonsOffered?: PublicSatisfactionSurveyPostBodyReasonsOffered;
+};
+
+export type SupportIndicatorsReadParams = {
+/**
+ * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$
+ */
+date: string;
 };
 
 export type TicketMoveTargetsListParams = {
