@@ -8,6 +8,7 @@
 - Fecha: 2026-11-20
 - Modifica: [ADR-0107](0107-rediseno-del-widget-marca-propia-con-ritmo-de-caso.md) (§20: el contraste se valida al guardar
   pero no se rechaza; §22: un cambio en la organización ya no se rechaza por los productos que heredan)
+- Modificada por: [ADR-0163](0163-marca-y-paginas-publicas.md) (§4: los avisos salen también al guardar la marca)
 - Relacionada con: [ADR-0116](0116-grupos-de-productos-en-el-widget.md) (§5: un grupo hereda la apariencia de la
   organización como un producto), [ADR-0014](0014-result-y-problem-details.md) (los errores de la API
   como Problem Details)

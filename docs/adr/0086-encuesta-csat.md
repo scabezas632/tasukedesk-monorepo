@@ -7,7 +7,8 @@
 - Modifica: la regla de oro 1 de `CLAUDE.md` (§10)
 - Modificada por: [ADR-0089](0089-metricas-csat-en-analytics-y-visibilidad-del-informe.md) (§7: las métricas son una proyección del contexto
   `analytics` y un rol mínimo por producto decide quién ve el informe; §8: los motivos se archivan y las métricas
-  llevan solo sus ids)
+  llevan solo sus ids),
+  [ADR-0163](0163-marca-y-paginas-publicas.md) (§3: la página usa la marca del producto; §5: los motivos se ofrecen en la misma pantalla)
 - Decisiones de producto (2026-10-24): una encuesta por ciclo de resolución, anclada a la entrada en `SOLVED`; se envía
   tras la espera aunque el ticket ya esté `CLOSED`; solo la cancela la reapertura del ciclo; un descartado nunca la
   recibe. Espera de 24 horas por defecto, ajustable por producto; vence a los 14 días del envío. Escala configurable

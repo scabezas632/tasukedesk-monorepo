@@ -10,7 +10,9 @@
   pida al cliente un dato como `projectId` o `companyId`.
 - Fecha: 2026-12-14
 - Modificada por: [ADR-0152](0152-pagina-formulario-mas-clara.md) (§4: la sugerencia se muestra solo en el tema
-  elegido, y también dice qué regla pide los campos cuando ya hay una)
+  elegido, y también dice qué regla pide los campos cuando ya hay una),
+  [ADR-0163](0163-marca-y-paginas-publicas.md) (§6: la apariencia, los textos y el script opcional; agregar y reemplazar
+  después de enviar; §10: la frase de la regla de oro 1)
 - Modifica a:
   - [ADR-0048](0048-canal-de-correo.md) (§8: el correo de una respuesta puede llevar el enlace)
   - [ADR-0085](0085-automatizaciones-de-tickets.md) (§2: una condición nueva; §3: variables nuevas del aviso al cliente)

@@ -64,7 +64,8 @@ stop and ask.
    template limited to its allowed placeholders plus the survey link). Only two public
    pages collect customer input: that survey's, and the ADR-0145 page, whose link travels
    in an ADR-0085 rule notice or in a reply; that page only fills empty form fields of the
-   ticket and never shows a ticket value or message. The ADR-0050
+   ticket, adds files to a file field that has room, or replaces an answer given through that
+   same link that nobody has changed since, and never shows a ticket value or message. The ADR-0050
    acknowledgement of a new email ticket, the ADR-0053 escalation notice and the ADR-0095
    notices of a ticket moved, or split, to another product («Aviso al mover», «Aviso al dividir», which may
    also name the previous ticket number) are such notices; ADR-0085 turns

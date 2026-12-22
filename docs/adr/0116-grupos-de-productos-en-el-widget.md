@@ -13,6 +13,7 @@
   del producto se filtran por grupo y por alias (§15), y la forma de la API: el mismo `<tasuke-widget>` con un
   atributo `group-key`, las rutas del cliente de siempre y una ruta nueva para los alias (§2, §9).
 - Fecha: 2026-11-17
+- Modificada por: [ADR-0163](0163-marca-y-paginas-publicas.md) (§5: un grupo hereda también de la marca de la organización)
 - Modifica: [ADR-0023](0023-identidad-del-cliente-en-el-widget.md) (el widget también se monta con
   la clave de un grupo, cuyo emisor verifica el token),
   [ADR-0030](0030-workspace-multi-tenant.md) (§3 y §6: el directorio global guarda también el emisor de cada grupo, y
