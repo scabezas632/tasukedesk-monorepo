@@ -200,6 +200,8 @@ cliente no sabe si el envío avanza.
 - La política de seguridad permite solo ese script, por su hash, y enviar a la misma dirección. No carga nada de terceros
   ni guarda nada en el navegador.
 - Un escáner de correo que ejecute scripts tampoco envía nada: solo lo hace el botón «Enviar».
+- Si el envío se detiene un minuto, o la respuesta tarda más de tres, el script lo corta y deja el formulario con sus archivos
+  para intentarlo de nuevo.
 
 ### 10. La regla de oro 1
 
@@ -283,6 +285,8 @@ Cada una se puede publicar sola:
 - La encuesta cambia de aspecto en todos los productos al publicarse la etapa 2, sin que nadie la configure.
 - Una persona en copia puede reemplazar lo que envió el cliente. Queda en el historial, el agente recibe el aviso y el valor
   anterior se puede recuperar.
+- Un archivo reemplazado sigue en el ticket y sale de la cuota del campo. Quien tenga el enlace puede guardar así más de lo
+  que admite el campo; lo frenan el límite de subidas de cada contacto (ADR-0111 §3) y el vencimiento del enlace.
 - Es la primera página pública con JavaScript.
 - El modelo de dominio se actualiza con cada etapa.
 
