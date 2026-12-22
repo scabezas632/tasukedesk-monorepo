@@ -483,6 +483,9 @@ importers:
       '@types/supertest':
         specifier: 'catalog:'
         version: 7.2.1
+      happy-dom:
+        specifier: 20.14.5
+        version: 20.14.5
       mongodb-memory-server:
         specifier: ^11.3.0
         version: 11.3.0(supports-color@10.2.2)

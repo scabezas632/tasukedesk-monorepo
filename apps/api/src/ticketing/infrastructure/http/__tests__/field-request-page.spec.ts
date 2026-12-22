@@ -7,6 +7,7 @@ import { DEFAULT_ATTACHMENT_TYPES } from '../../../domain/attachment-type.js';
 import type { CustomFieldDefinition } from '../../../domain/ticket-custom-fields.js';
 import type { FieldRequestPageField, FieldRequestPageReceivedField, FieldRequestPageView } from '../../../application/get-field-request-page.js';
 import { renderFieldRequestPage } from '../field-request-page.js';
+import { FIELD_REQUEST_SCRIPT } from '../field-request-page.script.js';
 
 const field = (key: string, definition: Partial<CustomFieldDefinition> = {}, extra: Partial<FieldRequestPageField> = {}): FieldRequestPageField =>
   ({ key, definition: { label: `Campo ${key}`, help: null, type: 'TEXT', options: [], ...definition }, problem: null, typed: [], ...extra });
@@ -27,7 +28,7 @@ const paletteOf = (html: string, scheme: 'first' | 'dark' = 'first'): Record<str
   return Object.fromEntries([...block.matchAll(/--([\w-]+): (#[0-9a-f]{6})/g)].map(([, name = '', value = '']) => [name, value] as const));
 };
 
-/** ADR-0145 §6: the page is plain HTML with no script. */
+/** ADR-0145 §6: the page is plain HTML that works with no script. */
 describe('the page of a field request', () => {
   it('names the product and the ticket, and sends the form to its own address, files included', () => {
     const html = render(view());
@@ -207,6 +208,15 @@ describe('the page of a field request', () => {
     expect(textOf(html)).toContain(slow);
     expect(html).toMatch(/<p class="help" id="send-help">[^<]+<\/p>\s*<p><button type="submit" aria-describedby="send-help">/);
     expect(textOf(render(view()))).not.toContain(slow);
+  });
+
+  it('carries its script only where files may be sent, with its words escaped, never in the script itself (ADR-0163 §9)', () => {
+    const html = render(view({ optional: [field('f', { type: 'FILE' })] }));
+    expect(html).toContain(`>${FIELD_REQUEST_SCRIPT}</script>`);
+    const settings = /<script data-settings="([^"]*)">/.exec(html)?.[1]?.replaceAll('&quot;', '"') ?? '';
+    expect(JSON.parse(settings)).toMatchObject({ maxFileBytes: 10 * 1024 * 1024, remove: 'Quitar', tooLarge: 'Supera el máximo de 10 MB.' });
+    expect(render(view({ state: 'COMPLETE', required: [], received: [received('f', { type: 'FILE' })] }))).toContain('<script');
+    for (const without of [view(), view({ state: 'COMPLETE', required: [] }), view({ state: 'UNAVAILABLE', required: [] })]) expect(render(without)).not.toContain('<script');
   });
 
   it('thanks as a success, and says the page may be closed once nothing is left', () => {

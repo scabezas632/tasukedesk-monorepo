@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import { VersioningType } from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
@@ -18,6 +19,7 @@ import type { FieldRequestPageView, GetFieldRequestPageQuery } from '../../../ap
 import { DEFAULT_PUBLIC_PAGE_APPEARANCE } from '../../../../shared/kernel/public-page-appearance.js';
 import { FIELD_REQUEST_RATE_LIMITER, FIELD_REQUEST_TOKENS } from '../../../ticketing.tokens.js';
 import { attachmentsConfig } from '../../attachments/attachments.config.js';
+import { FIELD_REQUEST_SCRIPT_SOURCE } from '../field-request-page.script.js';
 import { PublicFieldRequestController } from '../public-field-request.controller.js';
 
 const REQUEST = '00000000-0000-7000-8000-0000000000e1';
@@ -78,7 +80,16 @@ describe('the public route of a field request', () => {
     complete.mockResolvedValue({ kind: 'ANSWERED', saved: false, problems: { invoice: 'REQUIRED' } });
     const answer = await (method === 'GET' ? server().get(URL) : server().post(URL).field('f.invoice', '')).expect(200);
     expect(answer.headers).toMatchObject({ 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'x-content-type-options': 'nosniff', 'x-robots-tag': 'noindex' });
-    expect(answer.headers['content-security-policy']).toBe("default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
+    expect(answer.headers['content-security-policy']).toBe(`default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'; script-src ${FIELD_REQUEST_SCRIPT_SOURCE}; connect-src 'self'`);
+  });
+
+  it('lets the browser run the script it sends, by its hash, and no other (ADR-0163 §9)', async () => {
+    show.mockResolvedValue({ state: 'FORM', locale: 'es', productName: 'iBuilder', ticketNumber: 'IBU-1', appearance: DEFAULT_PUBLIC_PAGE_APPEARANCE, saved: false, expiresAt: null, optional: [], received: [],
+      required: [{ key: 'photos', definition: { label: 'Fotos', help: null, type: 'FILE', options: [] }, problem: null, typed: [] }] });
+    const { text, headers } = await server().get(URL).expect(200);
+    const scripts = [...text.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)].map(([, code = '']) => `'sha256-${createHash('sha256').update(code).digest('base64')}'`);
+    expect(scripts).toHaveLength(1);
+    expect(/script-src ([^;]+)/.exec(headers['content-security-policy'] ?? '')?.[1]).toBe(scripts[0]);
   });
 
   it('gives the use case the answers and the files by field, and sends the browser to the page after saving', async () => {

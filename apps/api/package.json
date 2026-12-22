@@ -45,6 +45,7 @@
     "@types/html-to-text": "catalog:",
     "@types/node": "catalog:",
     "@types/supertest": "catalog:",
+    "happy-dom": "20.14.5",
     "mongodb-memory-server": "^11.3.0",
     "supertest": "catalog:",
     "typescript": "catalog:",

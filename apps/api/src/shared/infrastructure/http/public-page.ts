@@ -72,6 +72,17 @@ const RULES = `
     summary { width: fit-content; padding: .6rem 0; color: var(--link); font-weight: 600; cursor: pointer; }
     details[open] { padding-bottom: .5rem; }
     details .field { margin-top: .25rem; }
+    .picked { list-style: none; margin: .5rem 0 0; padding: 0; }
+    .picked li { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .75rem; padding: .35rem 0; border-top: 1px solid var(--line); }
+    .picked li:first-child { border-top: 0; }
+    .file-name { min-width: 0; overflow-wrap: anywhere; }
+    .picked .help { margin: 0; }
+    .picked .problem { flex-basis: 100%; margin: 0 0 .5rem; }
+    .picked button { width: auto; margin-left: auto; padding: .6rem .25rem; background: transparent; color: var(--link); }
+    .sending { margin: 1rem 0; }
+    .sending .problem { margin: 0; }
+    progress { display: block; width: 100%; height: .75rem; margin-bottom: .35rem; accent-color: var(--accent); }
+    button[aria-disabled=true] { opacity: .6; cursor: progress; }
     .finish + form { margin-top: 1rem; }
     .invalid input, .invalid select { border-color: var(--problem); }
     .problem { color: var(--problem); margin: .25rem 0 0; }
@@ -134,7 +145,7 @@ export interface PublicPageFrame {
   readonly appearance: PublicPageAppearance;
 }
 
-/** ADR-0163 §5, §6: the frame every public page shares: the header, a card and the footer of the product, in its look and with no script. `main` is HTML its page already escaped. */
+/** ADR-0163 §5, §6: the frame every public page shares: the header, a card and the footer of the product, in its look. `main` is HTML its page already escaped. */
 export function renderPublicPage({ locale, title, productName, appearance }: PublicPageFrame, main: string): string {
   const named = productName !== '';
   return `<!DOCTYPE html>

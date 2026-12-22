@@ -1,6 +1,7 @@
 import { FileCategory } from '../../../shared/kernel/file-category.js';
 import type { CustomerLanguage } from '../../../shared/kernel/reply-settings.js';
 import type { FieldAnswerProblem } from '../../application/field-request-answers.js';
+import type { FieldRequestScriptSettings } from './field-request-page.script.js';
 
 /**
  * The words of the page of a request that say what the system does (ADR-0145 §6), for a customer: no jargon, and what to do next to each problem. The title, the intro and
@@ -45,8 +46,10 @@ export interface FieldRequestPageCopy {
   readonly no: string;
   readonly unanswered: string;
   readonly send: string;
-  /** Beside the button, where files may be sent: a page without a script cannot show how the upload goes. */
+  /** Beside the button, where files may be sent: without its script, the page cannot show how the upload goes. */
   readonly filesTakeTime: string;
+  /** What the script of the files says (ADR-0163 §9). */
+  readonly script: Omit<FieldRequestScriptSettings, 'maxFileBytes' | 'tooLarge'> & { readonly tooLarge: (megabytes: number) => string };
   readonly review: string;
   readonly partlySaved: string;
   /** Over what was not saved and has no control left to correct it. */
@@ -93,6 +96,14 @@ const COPY: Readonly<Record<CustomerLanguage, FieldRequestPageCopy>> = {
     unanswered: 'Sin responder',
     send: 'Enviar',
     filesTakeTime: 'Si adjuntas archivos, el envío puede tardar unos minutos. No cierres esta página hasta que termine.',
+    script: {
+      remove: 'Quitar',
+      tooLarge: (megabytes) => `Supera el máximo de ${String(megabytes)} MB.`,
+      removeTooLarge: 'Quita los archivos que superan el máximo y vuelve a enviar.',
+      sending: 'Enviando los archivos…',
+      saving: 'Ya casi está. Estamos guardando lo que enviaste.',
+      failed: 'No pudimos enviarlo. Revisa tu conexión e inténtalo de nuevo.',
+    },
     review: 'Revisa los campos marcados.',
     partlySaved: 'Guardamos lo demás. Revisa los campos marcados.',
     notSaved: 'No pudimos guardar esto:',
@@ -154,6 +165,14 @@ const COPY: Readonly<Record<CustomerLanguage, FieldRequestPageCopy>> = {
     unanswered: 'No answer',
     send: 'Send',
     filesTakeTime: 'If you attach files, sending may take a few minutes. Do not close this page until it finishes.',
+    script: {
+      remove: 'Remove',
+      tooLarge: (megabytes) => `It is over the limit of ${String(megabytes)} MB.`,
+      removeTooLarge: 'Remove the files over the limit and send again.',
+      sending: 'Sending the files…',
+      saving: 'Almost there. We are saving what you sent.',
+      failed: 'We could not send it. Check your connection and try again.',
+    },
     review: 'Check the marked fields.',
     partlySaved: 'We saved the rest. Check the marked fields.',
     notSaved: 'We could not save this:',

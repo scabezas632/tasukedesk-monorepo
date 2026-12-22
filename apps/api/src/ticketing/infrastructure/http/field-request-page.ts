@@ -9,6 +9,8 @@ import type { CustomFieldDefinition } from '../../domain/ticket-custom-fields.js
 import { FILL_PREFIX, REPLACE_PREFIX } from './field-request.http.js';
 import { fieldRequestCopyOf, problemTextOf } from './field-request-page.copy.js';
 import type { FieldRequestPageCopy } from './field-request-page.copy.js';
+import { FIELD_REQUEST_SCRIPT } from './field-request-page.script.js';
+import type { FieldRequestScriptSettings } from './field-request-page.script.js';
 
 export interface FieldRequestPageOptions {
   /** Where the form is sent: the page's own address. */
@@ -40,7 +42,7 @@ interface Control {
 }
 
 /**
- * ADR-0145 §6, ADR-0163 §8: the page of a request as HTML, with no script. Required fields are said and not enforced by the browser: the customer may send a part of them and
+ * ADR-0145 §6, ADR-0163 §8, §9: the page of a request as HTML. It works whole with no script; where files may be sent, one helps with them. Required fields are said and not enforced by the browser: the customer may send a part of them and
  * come back for the rest. Of what the ticket already has, it says only that it is there. Every text that is not ours is escaped.
  */
 export function renderFieldRequestPage(view: FieldRequestPageView, options: FieldRequestPageOptions): string {
@@ -115,7 +117,12 @@ function formOf(view: FieldRequestPageView, options: FieldRequestPageOptions, co
 ${parts.join('\n')}
 ${takesFiles ? `<p class="help" id="send-help">${escapeHtml(copy.filesTakeTime)}</p>` : ''}
 <p><button type="submit"${takesFiles ? ' aria-describedby="send-help"' : ''}>${escapeHtml(copy.send)}</button></p>
-</form>`;
+</form>${takesFiles ? `\n${scriptOf(options, copy)}` : ''}`;
+}
+
+function scriptOf({ maxFileBytes }: FieldRequestPageOptions, { script }: FieldRequestPageCopy): string {
+  const settings: FieldRequestScriptSettings = { maxFileBytes, ...script, tooLarge: script.tooLarge(Math.floor(maxFileBytes / MEGABYTE)) };
+  return `<script data-settings="${escapeHtml(JSON.stringify(settings))}">${FIELD_REQUEST_SCRIPT}</script>`;
 }
 
 /** ADR-0163 §8: what the ticket already has and may still change, and until when, unless the page said it before. Replacing is a disclosure of HTML: it works with no script. */

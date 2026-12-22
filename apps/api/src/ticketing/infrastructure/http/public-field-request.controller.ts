@@ -2,7 +2,7 @@ import { Controller, Get, Header, HttpCode, Inject, Param, Post, Query, Req, Res
 import type { ConfigType } from '@nestjs/config';
 import { fieldRequestPageQuerySchema, fieldRequestTokenPathSchema } from '@tasuke/contracts';
 import type { FieldRequestPageQuery } from '@tasuke/contracts';
-import { PUBLIC_PAGE_HEADERS } from '../../../shared/infrastructure/http/public-page-headers.js';
+import { publicPageHeadersWith } from '../../../shared/infrastructure/http/public-page-headers.js';
 import { CompleteFieldRequest } from '../../application/complete-field-request.js';
 import { GetFieldRequestPage } from '../../application/get-field-request-page.js';
 import type { GetFieldRequestPageQuery } from '../../application/get-field-request-page.js';
@@ -10,10 +10,13 @@ import { customerLimitsOf } from '../../domain/attachment.js';
 import { DEFAULT_ATTACHMENT_TYPES } from '../../domain/attachment-type.js';
 import { attachmentsConfig } from '../attachments/attachments.config.js';
 import { FieldRequestBodyInterceptor } from './field-request-body.interceptor.js';
+import { FIELD_REQUEST_SCRIPT_SOURCE } from './field-request-page.script.js';
 import { renderFieldRequestPage } from './field-request-page.js';
 import type { FieldRequestPageOptions } from './field-request-page.js';
 import { FieldRequestAddressGuard, FieldRequestTokenGuard } from './field-request.guards.js';
 import type { FieldRequestHttpRequest } from './field-request.http.js';
+
+const HEADERS = publicPageHeadersWith(FIELD_REQUEST_SCRIPT_SOURCE);
 
 type ResponseSink = { status(code: number): void; setHeader(name: string, value: string): void };
 
@@ -76,7 +79,7 @@ export class PublicFieldRequestController {
   }
 
   private protect(response: ResponseSink): void {
-    for (const [name, value] of Object.entries(PUBLIC_PAGE_HEADERS)) response.setHeader(name, value);
+    for (const [name, value] of Object.entries(HEADERS)) response.setHeader(name, value);
   }
 }
 
