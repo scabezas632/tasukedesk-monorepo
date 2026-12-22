@@ -11,7 +11,7 @@ const dialog = (page: Page): Locator => page.getByRole('dialog');
 /** Goes to a configuration screen from the rail: its section, then the page in the section's sub-navigation. */
 const openEntry = (page: Page, entry: string): Promise<void> => openFromRail(page, 'product', entry);
 /** The words of the product's sections in the rail, in order. */
-const sectionNames = (ids: readonly string[]): string[] => ids.map((id) => message(['teams', 'identity'].includes(id) ? `shell.product.${id}` : `shell.product.sections.${id}`));
+const sectionNames = (ids: readonly string[]): string[] => ids.map((id) => message(['teams', 'identity', 'brand'].includes(id) ? `shell.product.${id}` : `shell.product.sections.${id}`));
 const toast = (page: Page, key: string): Locator => page.getByRole('status').filter({ hasText: message(key) });
 
 /** A second agent with a role in the product, made through the API. */
@@ -32,7 +32,7 @@ test.describe('the configuration of a product', () => {
     await signIn(page, world.agent);
 
     await test.step('the Product area is in the rail, one link per section that has screens', async () => {
-      await expect(productSection(page).getByRole('link')).toHaveText(sectionNames(['teams', 'identity', 'tickets', 'replies', 'channels', 'satisfaction', 'reports']));
+      await expect(productSection(page).getByRole('link')).toHaveText(sectionNames(['teams', 'identity', 'brand', 'tickets', 'replies', 'channels', 'satisfaction', 'reports']));
       await expect(productSection(page).getByRole('button')).toHaveCount(0);
     });
 

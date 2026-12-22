@@ -50,7 +50,7 @@ test.describe('the administration of the platform', () => {
 
     await test.step('the Organization area has one link per section, and ticket search sits with the work views', async () => {
       // Single mode: Integraciones holds «Instalación» (ADR-0052 §5) and «Retención de datos» is there (ADR-0072 §5); «Migración» (ADR-0079 §1) in every mode.
-      await expect(page.locator('[data-part="platform-section"]').getByRole('link')).toHaveText([message('shell.platform.products'), message('shell.platform.agents'), message('shell.platform.sections.access'), message('shell.platform.sections.integrations'), message('shell.platform.sections.migration'), message('shell.platform.retention')]);
+      await expect(page.locator('[data-part="platform-section"]').getByRole('link')).toHaveText([message('shell.platform.products'), message('shell.platform.organizationBrand'), message('shell.platform.agents'), message('shell.platform.sections.access'), message('shell.platform.sections.integrations'), message('shell.platform.sections.migration'), message('shell.platform.retention')]);
       await expect(page.locator('[data-part="platform-section"]').getByRole('button')).toHaveCount(0);
       await expect(page.locator('[data-part="work-search"]')).toHaveText(message('shell.work.search')); // ADR-0082 §2, in every mode
       await platformLink(page, 'agents').click();
