@@ -2,7 +2,7 @@ import type { TenantScopedCollection } from '../../../shared/infrastructure/pers
 import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import type { Binary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import { None, Some, type Option } from '../../../shared/kernel/result.js';
-import type { StatusCategory } from '../../../shared/kernel/status-category.js';
+import { StatusCategory } from '../../../shared/kernel/status-category.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
 import type {
   TicketStatusEntry,
@@ -67,6 +67,31 @@ export const measuredBetweenFilter = (productId: string, from: Date, to: Date, f
   // ADR-0116 §15: narrows what the index finds; a row stored before groups has neither field and never matches. The ids are canonical (the caller checked them).
   ...(filter.groupId === undefined ? {} : { groupId: toBinary(filter.groupId) }),
   ...(filter.aliasId === undefined ? {} : { aliasId: toBinary(filter.aliasId) }),
+});
+
+const RESOLVED_CATEGORIES: readonly string[] = [StatusCategory.SOLVED, StatusCategory.CLOSED];
+
+/**
+ * `measuredBetweenFilter` without the tickets at rest: the last mark before `from` left them SOLVED or CLOSED and there is no other before `to`. The marks are stored
+ * in the order of their version, so the last one before `from` is the status the period starts with.
+ */
+export const activeBetweenFilter = (productId: string, from: Date, to: Date): Record<string, unknown> => ({
+  ...measuredBetweenFilter(productId, from, to),
+  $and: [
+    {
+      $or: [
+        { marks: { $elemMatch: { at: { $gte: from, $lt: to } } } },
+        {
+          $expr: {
+            $let: {
+              vars: { last: { $last: { $filter: { input: '$marks', as: 'mark', cond: { $lt: ['$$mark.at', from] } } } } },
+              in: { $not: [{ $in: ['$$last.statusCategory', RESOLVED_CATEGORIES] }] },
+            },
+          },
+        },
+      ],
+    },
+  ],
 });
 
 /** The filter with canonical ids, or undefined when one of them is not an id (it matches nothing). */
@@ -143,6 +168,13 @@ export class MongoTicketStatusFactStore implements TicketStatusFactStore {
     if (product === undefined || entry === undefined || limit < 1) return;
     // The index order is the sort, so the cap needs no in-memory sort; only the marks and the product travel (the report reads nothing else).
     const docs = await this.facts.driver.find(measuredBetweenFilter(product, from, to, entry), { projection: { marks: 1, productId: 1 }, sort: { measuredFrom: 1 }, limit });
+    for (const doc of docs) yield { ticketId: fromBinary(doc._id), productId: optionalText(doc.productId), marks: doc.marks.map(toMark) };
+  }
+
+  async *streamActiveBetween(productId: string, from: Date, to: Date, limit: number): AsyncIterable<TicketStatusMeasuredFact> {
+    const product = canonicalUuid(productId);
+    if (product === undefined || limit < 1) return;
+    const docs = await this.facts.driver.find(activeBetweenFilter(product, from, to), { projection: { marks: 1, productId: 1 }, sort: { measuredFrom: 1 }, limit });
     for (const doc of docs) yield { ticketId: fromBinary(doc._id), productId: optionalText(doc.productId), marks: doc.marks.map(toMark) };
   }
 

@@ -14,7 +14,9 @@ import { TENANT_CONTEXT } from '../shared/infrastructure/tenancy/tenancy.tokens.
 import type { TenantContext } from '../shared/infrastructure/tenancy/tenant-context.js';
 import type { TicketSplitsReader } from './application/ports/ticket-splits.reader.js';
 import type { TicketRepository } from './domain/ticket.repository.js';
+import { MongoSupportTicketCountsReader } from './infrastructure/persistence/mongo-support-ticket-counts.reader.js';
 import { MongoTicketRepository } from './infrastructure/persistence/mongo-ticket.repository.js';
+import { SUPPORT_TICKET_COUNTS_READER } from '../analytics/analytics.tokens.js';
 import { TicketSchema } from './infrastructure/persistence/ticket.schema.js';
 import type { TicketDoc } from './infrastructure/persistence/ticket.schema.js';
 import { TicketContactPresenceReader } from './infrastructure/ticket-contact-presence.reader.js';
@@ -111,8 +113,14 @@ class TicketingEventRegistration implements OnModuleInit {
       useFactory: (models: TenantModels, tenants: TenantContext) => new UnsentReplySignatureFilesReader(new TenantScopedCollection(models.model<MessageDoc>('Message', MessageSchema), tenants)),
       inject: [TENANT_MODELS, TENANT_CONTEXT],
     },
+    // Implements the analytics port `SupportTicketCountsReader`: the created tickets of a day and the imported ones open at an instant (ADR-0164).
+    {
+      provide: SUPPORT_TICKET_COUNTS_READER,
+      useFactory: (model: Model<TicketDoc>, tenants: TenantContext) => new MongoSupportTicketCountsReader(new TenantScopedCollection(model, tenants)),
+      inject: [TICKET_MODEL, TENANT_CONTEXT],
+    },
     TicketingEventRegistration,
   ],
-  exports: [TICKET_MODEL, TICKET_REPOSITORY, TICKET_TEAM_OWNERSHIP_READER, TICKET_TOPIC_USAGE_READER, PRODUCT_TICKET_USAGE_READER, CUSTOM_FIELD_UNIFICATION_TICKETS, TICKET_CONTACT_PRESENCE_READER, TICKET_SIGNATURE_FILES_IN_USE_READER],
+  exports: [SUPPORT_TICKET_COUNTS_READER, TICKET_MODEL, TICKET_REPOSITORY, TICKET_TEAM_OWNERSHIP_READER, TICKET_TOPIC_USAGE_READER, PRODUCT_TICKET_USAGE_READER, CUSTOM_FIELD_UNIFICATION_TICKETS, TICKET_CONTACT_PRESENCE_READER, TICKET_SIGNATURE_FILES_IN_USE_READER],
 })
 export class TicketStoreModule {}

@@ -33,4 +33,17 @@ export class InMemoryTicketDependencyFactStore implements TicketDependencyFactSt
       }),
     );
   }
+
+  firstOpenedAtOf(originProductId: string, originTicketIds: readonly string[]): Promise<ReadonlyMap<string, Date>> {
+    const product = canonicalUuid(originProductId);
+    const tickets = new Set(originTicketIds.flatMap((ticketId) => canonicalUuid(ticketId) ?? []));
+    const first = new Map<string, Date>();
+    for (const fact of this.rows.values()) {
+      const openedAt = openIntervalsOf(fact.transitions)[0]?.start;
+      if (fact.originProductId !== product || !tickets.has(fact.originTicketId) || openedAt === undefined) continue;
+      const known = first.get(fact.originTicketId);
+      if (known === undefined || openedAt < known) first.set(fact.originTicketId, openedAt);
+    }
+    return Promise.resolve(first);
+  }
 }

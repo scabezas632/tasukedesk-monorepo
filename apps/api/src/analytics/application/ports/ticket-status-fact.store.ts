@@ -73,4 +73,9 @@ export interface TicketStatusFactStore {
    * `limit` facts of the filter (ADR-0116 §15): a caller that must know whether there are more asks one beyond its cap. A product that is not an id answers nothing.
    */
   streamMeasuredBetween(productId: string, from: Date, to: Date, limit: number, filter?: ReportEntryFilter): AsyncIterable<TicketStatusMeasuredFact>;
+  /**
+   * The ones of `streamMeasuredBetween` in which something could happen in `[from, to)` (ADR-0164 §5): without the tickets that were already SOLVED or CLOSED when it
+   * started and had no change in it. A SOLVED ticket is measured until it is closed, which may be never, so those add up for as long as the product lives.
+   */
+  streamActiveBetween(productId: string, from: Date, to: Date, limit: number): AsyncIterable<TicketStatusMeasuredFact>;
 }

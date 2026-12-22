@@ -137,6 +137,40 @@ export function ticketStatusFactStoreContract(make: () => Promise<{ readonly sto
     });
   });
 
+  describe('streamActiveBetween', () => {
+    const active = async (from: number, to: number, limit = 100, productId = STATUS_FACT_PRODUCT) =>
+      (await collect(store.streamActiveBetween(productId, statusFactAt(from), statusFactAt(to), limit))).map((fact) => fact.ticketId).sort();
+    const marks = async (n: number, ...recorded: TicketStatusMark[]) => {
+      for (const mark of recorded) await store.recordMark(statusFactTicket(n), mark);
+    };
+    const { OPEN, SOLVED, CLOSED } = StatusCategory;
+
+    it('leaves out the tickets resolved before the period that stayed so until it ended, whatever came later', async () => {
+      await marks(1, statusMark(1, 1, OPEN), statusMark(2, 2, SOLVED)); // never closed: it rests for good
+      await marks(2, statusMark(1, 1, OPEN), statusMark(2, 2, SOLVED), statusMark(3, 40, CLOSED));
+      await marks(3, statusMark(1, 1, OPEN), statusMark(2, 2, SOLVED), statusMark(3, 40, OPEN));
+      expect(await active(10, 34)).toEqual([]);
+    });
+
+    it('keeps the ones open at some moment of the period, resolved in it or changed in it', async () => {
+      await marks(1, statusMark(1, 1, OPEN));
+      await marks(2, statusMark(1, 1, OPEN), statusMark(2, 10, SOLVED));
+      await marks(3, statusMark(1, 1, OPEN), statusMark(2, 2, SOLVED), statusMark(3, 12, OPEN));
+      await marks(4, statusMark(1, 1, OPEN), statusMark(2, 2, SOLVED), statusMark(3, 12, CLOSED));
+      await marks(5, statusMark(1, 33, OPEN));
+      await marks(6, statusMark(1, 34, OPEN)); // after it
+      expect(await active(10, 34)).toEqual([1, 2, 3, 4, 5].map(statusFactTicket));
+    });
+
+    it('answers at most the limit, with the marks, and nothing for another product or an id that is not one', async () => {
+      await marks(1, statusMark(1, 1, OPEN));
+      await marks(2, statusMark(1, 2, OPEN));
+      expect(await active(0, 10, 1)).toHaveLength(1);
+      expect((await collect(store.streamActiveBetween(STATUS_FACT_PRODUCT, statusFactAt(0), statusFactAt(10), 5)))[0]?.marks).toHaveLength(1);
+      expect(await active(0, 10, 5, 'not-an-id')).toEqual([]);
+    });
+  });
+
   describe('streamMeasuredBetween', () => {
     const seed = async (): Promise<void> => {
       await store.recordMark(statusFactTicket(1), statusMark(1, 10)); // measured from 10, still running

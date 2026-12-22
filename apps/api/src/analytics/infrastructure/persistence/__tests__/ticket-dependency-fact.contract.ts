@@ -75,4 +75,18 @@ export function ticketDependencyFactStoreContract(make: () => Promise<{ readonly
     expect(await waiting()).toEqual([]);
     expect(await inTenant(OTHER_TENANT_ID, () => ids())).toEqual([factDependency(1)]);
   });
+
+  it('answers when the first dependency of each ticket was opened, resolved or not, in its product and tenant only', async () => {
+    await store.record(dependencyIds(1), openedAt(5));
+    await store.record(dependencyIds(2, { originTicketId: originTicket(1) }), openedAt(2));
+    await store.record(dependencyIds(2, { originTicketId: originTicket(1) }), resolvedAt(3, 2));
+    await store.record(dependencyIds(3), resolvedAt(3, 2)); // its opening has not arrived
+    await store.record(dependencyIds(4, { originProductId: OTHER_PRODUCT }), openedAt(1));
+    await store.record(dependencyIds(5), openedAt(1)); // not asked for
+    await inTenant(OTHER_TENANT_ID, () => store.record(dependencyIds(6), openedAt(1)));
+    const asked = [1, 3, 4, 6, 7].map(originTicket);
+    expect([...(await store.firstOpenedAtOf(ORIGIN_PRODUCT, [...asked, 'not-an-id']))]).toEqual([[originTicket(1), hoursAfter(2)]]);
+    expect(await store.firstOpenedAtOf(ORIGIN_PRODUCT, [])).toEqual(new Map());
+    expect(await store.firstOpenedAtOf('not-an-id', asked)).toEqual(new Map());
+  });
 }

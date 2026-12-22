@@ -9,6 +9,7 @@ import type {
 } from '../../src/analytics/application/ports/ticket-status-fact.store.js';
 import { measuredBoundsOf } from '../../src/analytics/application/ticket-status-intervals.js';
 import { None, Some, type Option } from '../../src/shared/kernel/result.js';
+import { StatusCategory } from '../../src/shared/kernel/status-category.js';
 import { canonicalUuid } from '../../src/shared/kernel/uuid.js';
 import { TenantRows } from './tenant-rows.js';
 
@@ -80,5 +81,17 @@ export class InMemoryTicketStatusFactStore implements TicketStatusFactStore {
       .filter((fact) => !fact.excluded && fact.productId === product && fact.measuredFrom !== null && fact.measuredFrom < to && (fact.measuredUntil === null || fact.measuredUntil >= from) && matches(fact, filter))
       .sort((a, b) => (a.ticketId < b.ticketId ? -1 : a.ticketId > b.ticketId ? 1 : 0));
     for (const fact of matching.slice(0, limit)) yield { ticketId: fact.ticketId, productId: fact.productId, marks: fact.marks };
+  }
+
+  async *streamActiveBetween(productId: string, from: Date, to: Date, limit: number): AsyncIterable<TicketStatusMeasuredFact> {
+    let left = limit;
+    for await (const fact of this.streamMeasuredBetween(productId, from, to, Number.MAX_SAFE_INTEGER)) {
+      const startsWith = fact.marks.findLast((mark) => mark.at < from)?.statusCategory;
+      const atRest = startsWith === StatusCategory.SOLVED || startsWith === StatusCategory.CLOSED;
+      if (atRest && !fact.marks.some((mark) => mark.at >= from && mark.at < to)) continue;
+      if (left <= 0) return;
+      left -= 1;
+      yield fact;
+    }
   }
 }

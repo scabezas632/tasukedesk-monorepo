@@ -22,6 +22,8 @@ import type { EscalationDoc } from './infrastructure/persistence/escalation.sche
 import { MongoEscalationRepository } from './infrastructure/persistence/mongo-escalation.repository.js';
 import { MongoEscalationTicketReader } from './infrastructure/persistence/mongo-escalation-ticket.reader.js';
 import { EscalationProductUsageReader } from './infrastructure/persistence/escalation-product-usage.reader.js';
+import { MongoSupportEscalationsReader } from './infrastructure/persistence/mongo-support-escalations.reader.js';
+import { SUPPORT_ESCALATIONS_READER } from '../analytics/analytics.tokens.js';
 import { PRODUCT_ESCALATION_USAGE_READER } from '../products/products.tokens.js';
 
 /** Registers the payload contract of every escalations event before the dispatcher starts (ADR-0021): an event without one is refused by the outbox mapper. */
@@ -63,8 +65,14 @@ class EscalationEventRegistration implements OnModuleInit {
       useFactory: (model: Model<EscalationDoc>, tenants: TenantContext) => new EscalationProductUsageReader(new TenantScopedCollection(model, tenants)),
       inject: [ESCALATION_MODEL, TENANT_CONTEXT],
     },
+    // Implements the analytics port `SupportEscalationsReader`: the resolved escalations of a day and the first one of a ticket (ADR-0164).
+    {
+      provide: SUPPORT_ESCALATIONS_READER,
+      useFactory: (model: Model<EscalationDoc>, tenants: TenantContext) => new MongoSupportEscalationsReader(new TenantScopedCollection(model, tenants)),
+      inject: [ESCALATION_MODEL, TENANT_CONTEXT],
+    },
     EscalationEventRegistration,
   ],
-  exports: [ESCALATION_MODEL, ESCALATION_REPOSITORY, ESCALATION_TICKET_READER, ESCALATION_READ_ACCESS, PRODUCT_ESCALATION_USAGE_READER],
+  exports: [ESCALATION_MODEL, ESCALATION_REPOSITORY, ESCALATION_TICKET_READER, ESCALATION_READ_ACCESS, PRODUCT_ESCALATION_USAGE_READER, SUPPORT_ESCALATIONS_READER],
 })
 export class EscalationStoreModule {}

@@ -29,6 +29,13 @@ export const waitingFilter = (originProductId: string, from: Date, to: Date): Re
   $or: [{ closedAt: null }, { closedAt: { $gte: from } }],
 });
 
+/** The opened dependencies of some tickets of a product, served by the same index: a product has few internal requests, and `openedAt` leaves out the rows without one. */
+export const openedOfTicketsFilter = (originProductId: string, originTicketIds: readonly string[]): Record<string, unknown> => ({
+  originProductId: toBinary(originProductId),
+  openedAt: { $type: 'date' },
+  originTicketId: { $in: originTicketIds.map(toBinary) },
+});
+
 /** `ticket_dependency_facts` (ADR-0110 §6). Every write is keyed by the dependency id and a transition by its version, so a redelivered or reordered event converges on the same row. */
 export class MongoTicketDependencyFactStore implements TicketDependencyFactStore {
   constructor(private readonly facts: TenantScopedCollection<TicketDependencyFactDoc>) {}
@@ -66,5 +73,20 @@ export class MongoTicketDependencyFactStore implements TicketDependencyFactStore
     const product = canonicalUuid(originProductId);
     if (product === undefined) return [];
     return (await this.facts.find(waitingFilter(product, from, to))).map(toFact);
+  }
+  async firstOpenedAtOf(originProductId: string, originTicketIds: readonly string[]): Promise<ReadonlyMap<string, Date>> {
+    const product = canonicalUuid(originProductId);
+    const tickets = originTicketIds.flatMap((ticketId) => canonicalUuid(ticketId) ?? []);
+    const first = new Map<string, Date>();
+    if (product === undefined || tickets.length === 0) return first;
+    const docs = await this.facts.find(openedOfTicketsFilter(product, tickets), { projection: { originTicketId: 1, openedAt: 1 } });
+    for (const doc of docs) {
+      if (doc.openedAt === null) continue;
+      const ticketId = fromBinary(doc.originTicketId);
+      const openedAt = new Date(doc.openedAt);
+      const known = first.get(ticketId);
+      if (known === undefined || openedAt < known) first.set(ticketId, openedAt);
+    }
+    return first;
   }
 }

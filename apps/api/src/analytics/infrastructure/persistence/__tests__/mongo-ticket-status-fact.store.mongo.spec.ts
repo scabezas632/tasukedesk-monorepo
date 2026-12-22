@@ -15,7 +15,7 @@ import {
   statusMark,
   ticketStatusFactStoreContract,
 } from '../../../application/ports/ticket-status-fact.store.contract.js';
-import { measuredBetweenFilter, MongoTicketStatusFactStore } from '../mongo-ticket-status-fact.store.js';
+import { activeBetweenFilter, measuredBetweenFilter, MongoTicketStatusFactStore } from '../mongo-ticket-status-fact.store.js';
 import { TICKET_STATUS_FACTS_COLLECTION, TicketStatusFactSchema } from '../ticket-status-fact.schema.js';
 import type { TicketStatusFactDoc } from '../ticket-status-fact.schema.js';
 
@@ -135,6 +135,23 @@ describe('MongoTicketStatusFactStore', () => {
       expect(plan).not.toContain('SORT"'); // the index order is the sort
       expect(plan).toContain('tenantId_1_productId_1_measuredFrom_1');
       expect(explained.executionStats.nReturned).toBe(9); // tickets 1..9 started before hour 10, all still running
+      expect(explained.executionStats.totalDocsExamined).toBeLessThanOrEqual(9);
+    });
+
+    it('is served by the same index when it leaves out the tickets at rest', async () => {
+      await model.deleteMany({});
+      for (let n = 1; n <= 20; n += 1) await store.recordMark(statusFactTicket(n), statusMark(1, n));
+      for (let n = 1; n <= 4; n += 1) await store.recordMark(statusFactTicket(n), statusMark(2, 4.5, StatusCategory.SOLVED));
+      const filter = { tenantId: toBinary(TEST_TENANT_ID), ...activeBetweenFilter(STATUS_FACT_PRODUCT, statusFactAt(5), statusFactAt(10)) };
+      const explained = (await raw().find(filter as never).sort({ measuredFrom: 1 }).limit(51).explain('executionStats')) as {
+        queryPlanner: unknown;
+        executionStats: { totalDocsExamined: number; nReturned: number };
+      };
+      const plan = JSON.stringify(explained.queryPlanner);
+      expect(plan).not.toContain('COLLSCAN');
+      expect(plan).not.toContain('SORT"');
+      expect(plan).toContain('tenantId_1_productId_1_measuredFrom_1');
+      expect(explained.executionStats.nReturned).toBe(5); // 5..9: the first four were solved before hour 5
       expect(explained.executionStats.totalDocsExamined).toBeLessThanOrEqual(9);
     });
 

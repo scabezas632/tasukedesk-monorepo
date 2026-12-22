@@ -10,3 +10,7 @@ export const TICKET_DEPENDENCY_FACT_STORE = Symbol('TicketDependencyFactStore');
 export const TICKET_STATUS_FACT_STORE = Symbol('TicketStatusFactStore');
 /** `StatusCategoryLookup`: the category of a status of a product, read through `products` for the status projection (ADR-0114). */
 export const STATUS_CATEGORY_LOOKUP = Symbol('StatusCategoryLookup');
+/** `SupportTicketCountsReader`: what the support indicators ask of the tickets, implemented by ticketing (ADR-0164). */
+export const SUPPORT_TICKET_COUNTS_READER = Symbol('SupportTicketCountsReader');
+/** `SupportEscalationsReader`: what the support indicators ask of the escalations, implemented by the escalations context (ADR-0164). */
+export const SUPPORT_ESCALATIONS_READER = Symbol('SupportEscalationsReader');
