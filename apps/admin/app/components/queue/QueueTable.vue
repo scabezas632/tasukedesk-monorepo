@@ -158,6 +158,7 @@ const tableAttrs = computed(() => Object.fromEntries(Object.entries(attrs).filte
 .queue-sheet :deep(.row--placeholder > td) {
   vertical-align: middle;
   min-width: 0;
+  font-size: var(--text-sm); /* the line of a cell is the one of a real row's, which sets how tall the line of its tape is */
 }
 
 .queue-sheet :deep(.row--placeholder > td:is(.row__seal, .row__state)) {
@@ -504,7 +505,7 @@ const tableAttrs = computed(() => Object.fromEntries(Object.entries(attrs).filte
     display: block;
     flex: 1 0 100%;
     order: 1;
-    min-height: 2.9375rem; /* a line of subject and the line under it, so the rows that arrive move nothing */
+    min-height: calc(1.375rem + var(--space-1) + 1.25rem); /* a line of subject, the gap and the line under it, so the rows that arrive move nothing */
   }
 
   .queue-sheet :deep(.row--placeholder .row__clock .placeholder-bar) {
