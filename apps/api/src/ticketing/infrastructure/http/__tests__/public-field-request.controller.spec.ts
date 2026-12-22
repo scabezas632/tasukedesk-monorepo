@@ -58,7 +58,7 @@ describe('the public route of a field request', () => {
   beforeEach(() => {
     limiter = new BudgetRateLimiter(100, 60);
     show.mockReset().mockImplementation((query) => Promise.resolve({
-      state: query.claims === undefined ? 'UNAVAILABLE' : 'FORM', locale: 'es', productName: 'iBuilder', ticketNumber: 'IBU-1', appearance: DEFAULT_PUBLIC_PAGE_APPEARANCE, saved: query.saved, expiresAt: null, optional: [],
+      state: query.claims === undefined ? 'UNAVAILABLE' : 'FORM', locale: 'es', productName: 'iBuilder', ticketNumber: 'IBU-1', appearance: DEFAULT_PUBLIC_PAGE_APPEARANCE, saved: query.saved, expiresAt: null, optional: [], received: [],
       required: [{ key: 'invoice', definition: { label: 'Factura', help: null, type: 'TEXT', options: [] }, problem: query.problems?.['invoice'] ?? null, typed: query.typed?.['invoice'] ?? [] }],
     }));
     complete.mockReset().mockResolvedValue({ kind: 'ANSWERED', saved: true, problems: {} });
@@ -100,9 +100,20 @@ describe('the public route of a field request', () => {
   it('shows the page again with what was refused and what was typed in it', async () => {
     complete.mockResolvedValue({ kind: 'ANSWERED', saved: true, problems: { invoice: 'TOO_LONG' } });
     const answer = await server().post(URL).field('f.invoice', 'muy largo').expect(200);
-    expect(show).toHaveBeenCalledWith({ claims: CLAIMS, acceptLanguage: undefined, saved: false, problems: { invoice: 'TOO_LONG' }, typed: { invoice: ['muy largo'] } });
+    expect(show).toHaveBeenCalledWith({ claims: CLAIMS, acceptLanguage: undefined, saved: false, problems: { invoice: 'TOO_LONG' }, typed: { invoice: ['muy largo'] }, replacing: [] });
     expect(answer.text).toContain('value="muy largo"');
     expect(answer.text).toContain('Guardamos lo demás');
+  });
+
+  it('tells the answers that replace another from the ones that fill a field, texts and files (ADR-0163 §8)', async () => {
+    complete.mockResolvedValue({ kind: 'ANSWERED', saved: false, problems: { invoice: 'TOO_LONG' } });
+    const { status } = await server().post(URL).field('f.note', 'n').field('r.invoice', 'F-2').field('r.', 'x').field('rf.invoice', 'x').attach('f.photos', FILES.png.subarray(0, 40), 'a.png').attach('r.photos', FILES.png.subarray(0, 40), 'b.png');
+    expect(status).toBe(200);
+    const [command] = complete.mock.calls[0] as [CompleteFieldRequestCommand];
+    expect(command).toMatchObject({ answers: { note: ['n'] }, replacements: { invoice: ['F-2'] } });
+    expect(Object.keys(command.replacements ?? {})).toEqual(['invoice']);
+    expect(command.files.map(({ key, filename, replaces }) => [key, filename, replaces])).toEqual([['photos', 'a.png', false], ['photos', 'b.png', true]]);
+    expect(show).toHaveBeenCalledWith(expect.objectContaining({ typed: { note: ['n'], invoice: ['F-2'] }, replacing: ['invoice', 'photos'] }));
   });
 
   it('marks the files past the limits instead of losing the other answers, and keeps none of their bytes', async () => {
@@ -115,7 +126,7 @@ describe('the public route of a field request', () => {
   it('leaves out the file inputs sent with no file', async () => {
     const body = ['--x', 'Content-Disposition: form-data; name="f.photos"; filename=""', 'Content-Type: application/octet-stream', '', '', '--x--', ''].join('\r\n');
     await server().post(URL).set('Content-Type', 'multipart/form-data; boundary=x').send(body).expect(303);
-    expect(complete.mock.calls[0]?.[0]).toEqual({ claims: CLAIMS, answers: {}, files: [] });
+    expect(complete.mock.calls[0]?.[0]).toEqual({ claims: CLAIMS, answers: {}, replacements: {}, files: [] });
   });
 
   it.each<[string, string]>([
@@ -136,7 +147,7 @@ describe('the public route of a field request', () => {
 
   it('says it is not available when the link stopped working while the form was open', async () => {
     complete.mockResolvedValue({ kind: 'UNAVAILABLE' });
-    show.mockResolvedValue({ state: 'UNAVAILABLE', locale: 'es', productName: '', ticketNumber: null, appearance: DEFAULT_PUBLIC_PAGE_APPEARANCE, required: [], optional: [], saved: false, expiresAt: null });
+    show.mockResolvedValue({ state: 'UNAVAILABLE', locale: 'es', productName: '', ticketNumber: null, appearance: DEFAULT_PUBLIC_PAGE_APPEARANCE, required: [], optional: [], received: [], saved: false, expiresAt: null });
     expect((await server().post(URL).field('f.invoice', 'F-1').expect(200)).text).toContain('Este enlace ya no está disponible');
   });
 

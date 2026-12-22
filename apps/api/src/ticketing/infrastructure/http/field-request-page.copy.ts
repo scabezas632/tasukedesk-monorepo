@@ -28,6 +28,18 @@ export interface FieldRequestPageCopy {
   readonly optionalTitle: string;
   /** Beside the name of a required field whose control cannot say it, only for a screen reader. */
   readonly required: string;
+  /** Over the fields with a value the link may still change (ADR-0163 §8), and what may be done with them. */
+  readonly receivedTitle: string;
+  readonly mayStill: Readonly<Record<'REPLACE' | 'ADD' | 'BOTH', string>>;
+  readonly received: string;
+  readonly replace: string;
+  readonly newAnswer: string;
+  readonly newFiles: string;
+  readonly addFiles: string;
+  readonly blankChangesNothing: string;
+  readonly unchanged: string;
+  readonly replacesAllFiles: string;
+  readonly moreFiles: (count: number, megabytes: number) => string;
   readonly chooseOne: string;
   readonly yes: string;
   readonly no: string;
@@ -37,6 +49,9 @@ export interface FieldRequestPageCopy {
   readonly filesTakeTime: string;
   readonly review: string;
   readonly partlySaved: string;
+  /** Over what was not saved and has no control left to correct it. */
+  readonly notSaved: string;
+  readonly restSaved: string;
   readonly unreadable: string;
   readonly files: (count: number, megabytes: number) => string;
   readonly fileTypes: (names: string) => string;
@@ -61,6 +76,17 @@ const COPY: Readonly<Record<CustomerLanguage, FieldRequestPageCopy>> = {
     requiredTitle: 'Datos necesarios',
     optionalTitle: 'Opcional: si los tienes, nos ayudan a avanzar',
     required: 'obligatorio',
+    receivedTitle: 'Lo que ya tenemos',
+    mayStill: { REPLACE: 'Todavía puedes corregir lo que enviaste.', ADD: 'Todavía puedes agregar archivos.', BOTH: 'Todavía puedes corregir lo que enviaste y agregar archivos.' },
+    received: 'Ya lo recibimos',
+    replace: 'Reemplazar',
+    newAnswer: 'Respuesta nueva',
+    newFiles: 'Archivos nuevos',
+    addFiles: 'Agregar archivos',
+    blankChangesNothing: 'Si no respondes, no cambia nada.',
+    unchanged: 'Dejar como está',
+    replacesAllFiles: 'Los archivos nuevos toman el lugar de todos los anteriores.',
+    moreFiles: (count, megabytes) => (count === 1 ? `Puedes agregar un archivo más, de hasta ${String(megabytes)} MB.` : `Puedes agregar hasta ${String(count)} archivos más, de ${String(megabytes)} MB cada uno.`),
     chooseOne: 'Elige una opción',
     yes: 'Sí',
     no: 'No',
@@ -69,6 +95,8 @@ const COPY: Readonly<Record<CustomerLanguage, FieldRequestPageCopy>> = {
     filesTakeTime: 'Si adjuntas archivos, el envío puede tardar unos minutos. No cierres esta página hasta que termine.',
     review: 'Revisa los campos marcados.',
     partlySaved: 'Guardamos lo demás. Revisa los campos marcados.',
+    notSaved: 'No pudimos guardar esto:',
+    restSaved: 'Guardamos lo demás, menos esto:',
     unreadable: 'No pudimos leer lo que enviaste. Inténtalo de nuevo.',
     files: (count, megabytes) => (count === 1 ? `Un archivo, de hasta ${String(megabytes)} MB.` : `Hasta ${String(count)} archivos, de ${String(megabytes)} MB cada uno.`),
     fileTypes: (names) => `Tipos: ${names}.`,
@@ -88,6 +116,8 @@ const COPY: Readonly<Record<CustomerLanguage, FieldRequestPageCopy>> = {
       FILE_TOO_LARGE: 'Uno de los archivos es demasiado pesado. Elige otros.',
       FILE_REJECTED: 'No pudimos aceptar uno de los archivos. Elige otros.',
       FILES_QUOTA: 'Los archivos superan el máximo de este ticket. Elige menos archivos o unos más livianos.',
+      FILES_FULL: 'Ya no admite más archivos.',
+      CHANGED: 'Este dato ya no se puede cambiar.',
       FILES_LATER: 'No pudimos recibir los archivos. Inténtalo de nuevo en unos minutos.',
     },
   },
@@ -107,6 +137,17 @@ const COPY: Readonly<Record<CustomerLanguage, FieldRequestPageCopy>> = {
     requiredTitle: 'What we need',
     optionalTitle: 'Optional: if you have them, they help us move forward',
     required: 'required',
+    receivedTitle: 'What we already have',
+    mayStill: { REPLACE: 'You can still correct what you sent.', ADD: 'You can still add files.', BOTH: 'You can still correct what you sent and add files.' },
+    received: 'We received it',
+    replace: 'Replace',
+    newAnswer: 'New answer',
+    newFiles: 'New files',
+    addFiles: 'Add files',
+    blankChangesNothing: 'If you leave it blank, nothing changes.',
+    unchanged: 'Leave as it is',
+    replacesAllFiles: 'The new files take the place of all the previous ones.',
+    moreFiles: (count, megabytes) => (count === 1 ? `You can add one more file, up to ${String(megabytes)} MB.` : `You can add up to ${String(count)} more files, ${String(megabytes)} MB each.`),
     chooseOne: 'Choose an option',
     yes: 'Yes',
     no: 'No',
@@ -115,6 +156,8 @@ const COPY: Readonly<Record<CustomerLanguage, FieldRequestPageCopy>> = {
     filesTakeTime: 'If you attach files, sending may take a few minutes. Do not close this page until it finishes.',
     review: 'Check the marked fields.',
     partlySaved: 'We saved the rest. Check the marked fields.',
+    notSaved: 'We could not save this:',
+    restSaved: 'We saved the rest, except this:',
     unreadable: 'We could not read what you sent. Please try again.',
     files: (count, megabytes) => (count === 1 ? `One file, up to ${String(megabytes)} MB.` : `Up to ${String(count)} files, ${String(megabytes)} MB each.`),
     fileTypes: (names) => `Types: ${names}.`,
@@ -134,6 +177,8 @@ const COPY: Readonly<Record<CustomerLanguage, FieldRequestPageCopy>> = {
       FILE_TOO_LARGE: 'One of the files is too large. Choose others.',
       FILE_REJECTED: 'We could not accept one of the files. Choose others.',
       FILES_QUOTA: 'The files are over the limit of this ticket. Choose fewer or lighter files.',
+      FILES_FULL: 'It takes no more files.',
+      CHANGED: 'This can no longer be changed.',
       FILES_LATER: 'We could not receive the files. Try again in a few minutes.',
     },
   },

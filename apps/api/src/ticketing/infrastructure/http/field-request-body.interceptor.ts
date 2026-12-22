@@ -8,7 +8,7 @@ import type { Observable } from 'rxjs';
 import type { FieldRequestFile } from '../../application/complete-field-request.js';
 import { customerLimitsOf } from '../../domain/attachment.js';
 import { attachmentsConfig } from '../attachments/attachments.config.js';
-import { fieldKeyOf } from './field-request.http.js';
+import { fieldInputOf } from './field-request.http.js';
 import type { FieldRequestBody, FieldRequestHttpRequest } from './field-request.http.js';
 
 /** Far above what the page sends (a text has at most 500 characters), so only a body it did not make reaches them. */
@@ -81,7 +81,7 @@ export class FieldRequestBodyInterceptor implements NestInterceptor {
     if (request.fieldRequestClaims !== undefined) {
       try {
         await this.multer.intercept(context, { handle: () => EMPTY });
-        request.fieldRequestBody = { answers: answersOf(request.body), files: filesOf(request.files ?? []) };
+        request.fieldRequestBody = { answers: answersOf(request.body, false), replacements: answersOf(request.body, true), files: filesOf(request.files ?? []) };
       } catch (error) {
         if (!(error instanceof HttpException)) throw error; // not about what was sent
       }
@@ -90,20 +90,20 @@ export class FieldRequestBodyInterceptor implements NestInterceptor {
   }
 }
 
-function answersOf(body: unknown): FieldRequestBody['answers'] {
+function answersOf(body: unknown, replaces: boolean): FieldRequestBody['answers'] {
   if (typeof body !== 'object' || body === null) return {};
   const answers: [string, readonly string[]][] = [];
   for (const [name, given] of Object.entries(body)) {
-    const key = fieldKeyOf(name);
+    const input = fieldInputOf(name);
     const texts = (Array.isArray(given) ? given : [given]).filter((text): text is string => typeof text === 'string');
-    if (key !== undefined) answers.push([key, texts]);
+    if (input?.replaces === replaces) answers.push([input.key, texts]);
   }
   return Object.fromEntries(answers);
 }
 
 function filesOf(files: readonly KeptFile[]): FieldRequestFile[] {
   return files.flatMap(({ fieldname, originalname, content }) => {
-    const key = fieldKeyOf(fieldname);
-    return key === undefined ? [] : [{ key, filename: originalname, content }];
+    const input = fieldInputOf(fieldname);
+    return input === undefined ? [] : [{ ...input, filename: originalname, content }];
   });
 }

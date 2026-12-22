@@ -63,6 +63,16 @@ const RULES = `
     input::file-selector-button { font: inherit; padding: .35rem .8rem; margin-right: .75rem; border: 1px solid var(--link); border-radius: var(--radius); background: transparent; color: var(--link); cursor: pointer; }
     input[type=radio], input[type=checkbox] { accent-color: var(--accent); flex: none; width: 1.15rem; height: 1.15rem; margin: 0 .6rem 0 0; }
     .option { display: flex; align-items: center; min-height: 2.75rem; padding: .25rem 0; overflow-wrap: anywhere; }
+    .received { padding: 1rem 0; border-top: 1px solid var(--line); }
+    .help + .received { margin-top: 1rem; }
+    .received h3 { margin: 0; font-size: 1rem; }
+    .received .field { margin: .75rem 0 0; }
+    .got { display: flex; align-items: center; gap: .4rem; margin: .15rem 0 0; color: var(--done); font-size: .9rem; }
+    .got svg { flex: none; width: 1rem; height: 1rem; }
+    summary { width: fit-content; padding: .6rem 0; color: var(--link); font-weight: 600; cursor: pointer; }
+    details[open] { padding-bottom: .5rem; }
+    details .field { margin-top: .25rem; }
+    .finish + form { margin-top: 1rem; }
     .invalid input, .invalid select { border-color: var(--problem); }
     .problem { color: var(--problem); margin: .25rem 0 0; }
     .message { padding: .75rem 1rem; border: 1px solid transparent; border-radius: var(--radius); background: var(--tint); margin: 1.25rem 0 1.5rem; }

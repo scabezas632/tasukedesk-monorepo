@@ -4,6 +4,8 @@ import type { FieldRequestClaims } from '../../application/field-request-access.
 /** What the body of the page's form says, read by `FieldRequestBodyInterceptor`. `undefined` when it could not be read. */
 export interface FieldRequestBody {
   readonly answers: Readonly<Record<string, readonly string[]>>;
+  /** The answers to take the place of others (ADR-0163 §8). */
+  readonly replacements: Readonly<Record<string, readonly string[]>>;
   readonly files: readonly FieldRequestFile[];
 }
 
@@ -17,9 +19,13 @@ export interface FieldRequestHttpRequest {
   fieldRequestBody?: FieldRequestBody;
 }
 
-/** The fields of the form are named `f.<key>`: whatever else a browser or an extension sends is not an answer. */
-export const FIELD_NAME_PREFIX = 'f.';
-const FIELD_NAME = /^f\.([A-Za-z][A-Za-z0-9_]{0,39})$/;
+/** The inputs of the form are named `f.<key>`, to fill a field or add files to it, or `r.<key>`, to replace what it has: whatever else a browser or an extension sends is not an answer. */
+export const FILL_PREFIX = 'f.';
+export const REPLACE_PREFIX = 'r.';
+const INPUT_NAME = /^([fr])\.([A-Za-z][A-Za-z0-9_]{0,39})$/;
 
-/** The key of the custom field an input of the form is for; `undefined` for any other name. */
-export const fieldKeyOf = (name: string): string | undefined => FIELD_NAME.exec(name)?.[1];
+/** The key of the custom field an input of the form is for, and whether it replaces what the field has; `undefined` for any other name. */
+export function fieldInputOf(name: string): { readonly key: string; readonly replaces: boolean } | undefined {
+  const [, prefix, key] = INPUT_NAME.exec(name) ?? [];
+  return key === undefined ? undefined : { key, replaces: prefix === 'r' };
+}

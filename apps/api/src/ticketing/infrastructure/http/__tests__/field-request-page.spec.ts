@@ -5,13 +5,15 @@ import { DEFAULT_PUBLIC_PAGE_APPEARANCE } from '../../../../shared/kernel/public
 import type { PublicPageAppearance } from '../../../../shared/kernel/public-page-appearance.js';
 import { DEFAULT_ATTACHMENT_TYPES } from '../../../domain/attachment-type.js';
 import type { CustomFieldDefinition } from '../../../domain/ticket-custom-fields.js';
-import type { FieldRequestPageField, FieldRequestPageView } from '../../../application/get-field-request-page.js';
+import type { FieldRequestPageField, FieldRequestPageReceivedField, FieldRequestPageView } from '../../../application/get-field-request-page.js';
 import { renderFieldRequestPage } from '../field-request-page.js';
 
 const field = (key: string, definition: Partial<CustomFieldDefinition> = {}, extra: Partial<FieldRequestPageField> = {}): FieldRequestPageField =>
   ({ key, definition: { label: `Campo ${key}`, help: null, type: 'TEXT', options: [], ...definition }, problem: null, typed: [], ...extra });
 const view = (override: Partial<FieldRequestPageView> = {}): FieldRequestPageView =>
-  ({ state: 'FORM', locale: 'es', productName: 'iBuilder', ticketNumber: 'IBU-1042', appearance: { ...DEFAULT_PUBLIC_PAGE_APPEARANCE, timeZone: 'America/Santiago' }, required: [field('invoice')], optional: [], saved: false, expiresAt: new Date('2027-01-05T17:32:00.000Z'), ...override });
+  ({ state: 'FORM', locale: 'es', productName: 'iBuilder', ticketNumber: 'IBU-1042', appearance: { ...DEFAULT_PUBLIC_PAGE_APPEARANCE, timeZone: 'America/Santiago' }, required: [field('invoice')], optional: [], received: [], saved: false, expiresAt: new Date('2027-01-05T17:32:00.000Z'), ...override });
+const received = (key: string, definition: Partial<CustomFieldDefinition> = {}, extra: Partial<FieldRequestPageReceivedField> = {}): FieldRequestPageReceivedField =>
+  ({ ...field(key, definition), replaceable: true, room: 0, replacing: false, ...extra });
 const render = (shown: FieldRequestPageView, options: { readonly partlySaved?: boolean; readonly unreadable?: boolean } = {}): string =>
   renderFieldRequestPage(shown, { action: '/v1/public/field-requests/t.o.k', allowedTypes: DEFAULT_ATTACHMENT_TYPES, maxFileBytes: 10 * 1024 * 1024, ...options });
 const textOf = (html: string): string => html.replace(/<style>[\s\S]*?<\/style>/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
@@ -282,6 +284,97 @@ describe('the page of a field request', () => {
       for (const [foreground, background] of [['soft', 'surface'], ['link', 'surface'], ['problem', 'surface'], ['done', 'surface'], ['mark', 'tint']] as const) {
         expect([foreground, background, on(foreground, background) >= 4.5]).toEqual([foreground, background, true]);
       }
+    });
+  });
+
+  describe('what the ticket already has and the link may still change (ADR-0163 §8)', () => {
+    const PHOTOS: Partial<CustomFieldDefinition> = { type: 'FILE', maxFiles: 5, accepts: ['IMAGE'] };
+    const complete = (fields: readonly FieldRequestPageReceivedField[], extra: Partial<FieldRequestPageView> = {}) => render(view({ state: 'COMPLETE', required: [], received: fields, ...extra }));
+    const disclosure = (html: string): string => /<details[\s\S]*?<\/details>/.exec(html)?.[0] ?? '';
+
+    it('says it was received and opens an empty control to replace it, with HTML alone', () => {
+      const html = render(view({ received: [received('kind', { label: 'Tipo', type: 'SELECT', options: [{ value: 'a', label: 'A' }] })] }));
+      expect(textOf(html)).toMatch(/Tipo\s+Ya lo recibimos\s+Reemplazar/);
+      expect(disclosure(html)).toMatch(/^<details><summary>Reemplazar<span class="unseen">: Tipo<\/span><\/summary>/);
+      expect(disclosure(html)).toMatch(/<select id="r\.kind" name="r\.kind"[^>]*><option value="">/);
+      expect(disclosure(html)).not.toContain('selected');
+      expect(textOf(disclosure(html))).toContain('Si no respondes, no cambia nada.');
+      expect(html).not.toMatch(/name="f\.kind"|<script/);
+      expect(html.indexOf('<details')).toBeLessThan(html.indexOf('<button type="submit"'));
+    });
+
+    it('starts a yes or no as it is, never as an answer', () => {
+      const html = disclosure(complete([received('urgent', { type: 'CHECKBOX' })]));
+      expect([...html.matchAll(/name="r\.urgent" value="([^"]*)"( checked)?/g)].map(([, value = '', checked = '']) => `${value}${checked}`)).toEqual(['true', 'false', ' checked']);
+      expect(textOf(html)).toContain('Dejar como está');
+    });
+
+    it('takes more files in a field with room, saying how many, and all others in the place of the ones it has', () => {
+      const html = complete([received('photos', { label: 'Fotos', ...PHOTOS }, { room: 2 })]);
+      expect(html).toMatch(/<input type="file" id="photos" name="f\.photos" multiple accept="[^"]*\.png[^"]*"/);
+      expect(textOf(html)).toContain('Puedes agregar hasta 2 archivos más, de 10 MB cada uno. Tipos: imágenes.');
+      expect(disclosure(html)).toMatch(/<input type="file" id="r\.photos" name="r\.photos" multiple/);
+      expect(textOf(disclosure(html))).toContain('Los archivos nuevos toman el lugar de todos los anteriores. Hasta 5 archivos, de 10 MB cada uno.');
+      expect(textOf(complete([received('photos', PHOTOS, { room: 1 })]))).toContain('Puedes agregar un archivo más, de hasta 10 MB.');
+      expect(complete([received('photos', PHOTOS, { room: 1 })])).not.toMatch(/name="f\.photos" multiple/);
+    });
+
+    it('offers no more files in a full field, and nothing to replace in one the customer did not fill', () => {
+      expect(complete([received('photos', PHOTOS)])).not.toContain('name="f.photos"');
+      const ofAgent = complete([received('photos', PHOTOS, { replaceable: false, room: 3 })]);
+      expect(ofAgent).toContain('name="f.photos"');
+      expect(ofAgent).not.toMatch(/<details|r\.photos|Ya lo recibimos/);
+    });
+
+    it('still ends in green, with what may still be done and until when', () => {
+      const html = complete([received('invoice')], { saved: true });
+      expect(html).toContain('<div class="finish">');
+      expect(textOf(html)).toContain('Gracias, ya tenemos todos los datos. Ya puedes cerrar esta página.');
+      expect(textOf(html)).toContain('Todavía puedes corregir lo que enviaste. Tienes hasta el 5 de enero a las 14:32, o hasta que se resuelva tu ticket.');
+      expect(textOf(complete([received('photos', PHOTOS, { room: 1 })]))).toContain('Todavía puedes corregir lo que enviaste y agregar archivos. Tienes hasta');
+      expect(textOf(complete([received('photos', PHOTOS, { replaceable: false, room: 1 })]))).toContain('Todavía puedes agregar archivos. Tienes hasta');
+      expect(textOf(complete([received('invoice')], { locale: 'en' }))).toContain('You can still correct what you sent. You have until January 5 at 2:32 PM');
+    });
+
+    it('says the deadline once while something else is still asked for', () => {
+      const text = textOf(render(view({ received: [received('kind')] })));
+      expect(text.match(/Tienes hasta/g)).toHaveLength(1);
+      expect(text).toContain('Todavía puedes corregir lo que enviaste.');
+    });
+
+    it('opens again the control of a refused answer, with what was typed, and leads to it', () => {
+      const html = complete([received('amount', { label: 'Monto', type: 'NUMBER' }, { problem: 'TYPE', typed: ['mucho'], replacing: true })]);
+      expect(html).toContain('<a href="#r.amount">Monto</a>');
+      expect(html).toContain('<details open>');
+      expect(html).toMatch(/<input type="text" id="r\.amount" name="r\.amount"[^>]*value="mucho"[^>]*aria-invalid="true"/);
+      expect(html).not.toContain('class="finish"'); // what has to be corrected comes first, not a green mark
+      expect(textOf(html)).toContain('Revisa los campos marcados.');
+    });
+
+    it('marks the files to add when they are what was refused', () => {
+      const html = complete([received('photos', { label: 'Fotos', ...PHOTOS }, { room: 1, problem: 'TOO_MANY_FILES' })]);
+      expect(html).toContain('<a href="#photos">Fotos</a>');
+      expect(html).toMatch(/id="photos"[^>]*aria-invalid="true"/);
+      expect(html).toContain('<details><summary>');
+    });
+
+    it.each([
+      ['CHANGED', 'Este dato ya no se puede cambiar.'],
+      ['FILES_FULL', 'Ya no admite más archivos.'],
+    ] as const)('tells %s at the top, where there is no control left to correct', (problem, words) => {
+      const gone = received('photos', { label: '<b>Fotos</b>', ...PHOTOS }, { replaceable: false, problem });
+      const html = complete([gone]);
+      expect(html).toContain(`<li><strong>&lt;b&gt;Fotos&lt;/b&gt;</strong><br>${words}</li>`);
+      expect(html).not.toMatch(/<form|href="#/);
+      expect(textOf(html)).toContain('No pudimos guardar esto:');
+      expect(textOf(render(view({ state: 'COMPLETE', required: [], received: [gone] }), { partlySaved: true }))).toContain('Guardamos lo demás, menos esto:');
+      expect(textOf(html)).not.toContain('Revisa los campos marcados');
+    });
+
+    it('tells apart what has a control to correct and what does not, in one list', () => {
+      const html = render(view({ required: [field('a', {}, { problem: 'REQUIRED' })], received: [received('b', {}, { replaceable: false, problem: 'CHANGED' })] }));
+      expect(html).toContain('<li><a href="#a">Campo a</a></li><li><strong>Campo b</strong><br>Este dato ya no se puede cambiar.</li>');
+      expect(textOf(html)).toContain('Revisa los campos marcados.');
     });
   });
 

@@ -24,6 +24,8 @@ export interface FieldRequestAccessDeps {
 
 /** The ticket a link still lets its customer complete, and who they are. */
 export interface OpenFieldRequest {
+  /** The request of the link: the values it answered carry it (ADR-0163 §8). */
+  readonly requestId: string;
   readonly ticket: Ticket;
   readonly productId: string;
   readonly category: Category;
@@ -50,5 +52,5 @@ export async function openFieldRequestOf(deps: FieldRequestAccessDeps, claims: F
   if (productId === null || contactId !== request.contactId || ticket.ticketState.type !== 'PRODUCT') return undefined;
   const category = await categoryOfTicket(deps.statuses, ticket);
   if (category === undefined || category === StatusCategory.SOLVED || category === StatusCategory.CLOSED) return undefined;
-  return { ticket, productId, category, actor: { type: 'CONTACT', tenantId: claims.tenantId, contactId, productId, companyScope: false }, expiresAt: request.expiresAt };
+  return { requestId: request.id, ticket, productId, category, actor: { type: 'CONTACT', tenantId: claims.tenantId, contactId, productId, companyScope: false }, expiresAt: request.expiresAt };
 }

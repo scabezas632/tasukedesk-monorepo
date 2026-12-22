@@ -184,7 +184,7 @@ describe('the page of a field request (ADR-0145 §6-§7)', () => {
   });
 
   describe('when it is not available, without saying why', () => {
-    const unavailable = { state: 'UNAVAILABLE', locale: 'es', productName: '', ticketNumber: null, appearance: DEFAULT_PUBLIC_PAGE_APPEARANCE, required: [], optional: [], saved: false, expiresAt: null };
+    const unavailable = { state: 'UNAVAILABLE', locale: 'es', productName: '', ticketNumber: null, appearance: DEFAULT_PUBLIC_PAGE_APPEARANCE, required: [], optional: [], received: [], saved: false, expiresAt: null };
     const solvedState = (statusId: string, statusCategory: StatusCategory) => ({ state: { type: 'PRODUCT' as const, statusId, statusCategory, workflowVersion: 1 } });
     const place = { statusId: STATUS, statusCategory: StatusCategory.OPEN, workflowVersion: 1 };
 
@@ -387,6 +387,180 @@ describe('the page of a field request (ADR-0145 §6-§7)', () => {
       scan = ScanStatus.INFECTED;
       expect(await send({ invoice: ['F-1'], kind: ['damage'] }, [png()])).toEqual({ kind: 'ANSWERED', saved: true, problems: { photos: 'FILE_REJECTED' } });
       expect(await attachments.countPendingOfContact(JANE)).toBe(0);
+    });
+  });
+
+  describe('after sending (ADR-0163 §8)', () => {
+    const replace = (replacements: Record<string, readonly string[]>, files: readonly FieldRequestFile[] = []) => complete.execute({ claims, answers: {}, replacements, files });
+    const offered = async () => (await open()).received.map(({ key, replaceable, room }) => ({ key, replaceable, room }));
+    const own = <T extends FieldRequestFile>(file: T): T => ({ ...file, replaces: true });
+    /** A picture with bytes of its own: a file is known by them, not by its name. */
+    const picture = (filename: string, key = 'photos'): FieldRequestFile => ({ key, filename, content: Buffer.concat([FILES.png, Buffer.from(filename)]) });
+    const jpg = (filename = 'otra.jpg', key = 'photos'): FieldRequestFile => ({ key, filename, content: FILES.jpeg });
+    const photosOf = async () => (await values())['photos'] as string[];
+    /** What an agent leaves when they give the field a value: the same shape, with no request in it. */
+    const byAgent = async (key: string, given?: TicketCustomFieldValue['value']) => change({ customFields: (await storedTicket()).customFields.map(({ fieldRequestId, ...v }) => (v.key === key ? { ...v, value: given ?? v.value } : { ...v, ...(fieldRequestId === undefined ? {} : { fieldRequestId }) })) });
+    /** An agent writes `given` just before the next save, which loses to it. */
+    const agentWinsWith = (key: string, given: string) => {
+      const save = tickets.save.bind(tickets);
+      tickets.save = async () => {
+        tickets.save = save;
+        await byAgent(key, given);
+        return Err(new ConcurrencyError('Ticket', ticketId));
+      };
+    };
+
+    it('offers to replace what the link answered, saying nothing of it, and never what somebody else gave', async () => {
+      await change({ customFields: [value(AMOUNT, 1250)] });
+      await send({ invoice: ['F-9876'], kind: ['other'] });
+      expect(await offered()).toEqual([{ key: 'invoice', replaceable: true, room: 0 }, { key: 'kind', replaceable: true, room: 0 }]);
+      expect(JSON.stringify(await open())).not.toMatch(/F-9876|1250/);
+      await byAgent('invoice', 'F-AGENT');
+      expect(await offered()).toEqual([{ key: 'kind', replaceable: true, room: 0 }]);
+    });
+
+    it('offers nothing of it to the link of another request', async () => {
+      await send({ invoice: ['F-1'], kind: ['other'] });
+      const another = '00000000-0000-7000-8000-0000000000e2';
+      await request(undefined, another);
+      expect((await open({ claims: { ...claims, requestId: another } })).received).toEqual([]);
+      expect(await complete.execute({ claims: { ...claims, requestId: another }, answers: {}, replacements: { invoice: ['F-2'] }, files: [] })).toEqual({ kind: 'ANSWERED', saved: false, problems: { invoice: 'CHANGED' } });
+      expect(await values()).toEqual({ invoice: 'F-1', kind: 'other' });
+    });
+
+    it('replaces an answer as the same change of the customer through the link, with the value it had, as many times as they need', async () => {
+      await send({ invoice: ['F-1'], kind: ['other'] });
+      tickets.outbox.length = 0;
+      expect(await replace({ invoice: ['F-2'] })).toEqual({ kind: 'ANSWERED', saved: true, problems: {} });
+      expect(tickets.outbox).toHaveLength(1);
+      expect(tickets.outbox[0]).toMatchObject({ type: 'ticketing.ticket-custom-fields-changed', actor: { type: 'CONTACT', id: JANE }, payload: { origin: 'FIELD_REQUEST', changes: [{ key: 'invoice', from: { value: 'F-1' }, to: { value: 'F-2' } }] } });
+      expect(await replace({ invoice: ['F-3'] })).toMatchObject({ saved: true });
+      expect(await values()).toEqual({ invoice: 'F-3', kind: 'other' });
+    });
+
+    it('changes nothing with a blank replacement: the page never empties a field', async () => {
+      await send({ invoice: ['F-1'], kind: ['other'] });
+      tickets.outbox.length = 0;
+      expect(await replace({ invoice: [''], kind: [' '] })).toEqual({ kind: 'ANSWERED', saved: false, problems: {} });
+      expect(await values()).toEqual({ invoice: 'F-1', kind: 'other' });
+      expect(tickets.outbox).toEqual([]);
+    });
+
+    it('keeps what an agent changed while the customer wrote, says it can no longer be changed, and saves the rest', async () => {
+      await send({ invoice: ['F-1'], kind: ['other'] });
+      await byAgent('invoice', 'F-AGENT');
+      expect(await complete.execute({ claims, answers: { amount: ['5'] }, replacements: { invoice: ['F-2'] }, files: [] })).toEqual({ kind: 'ANSWERED', saved: true, problems: { invoice: 'CHANGED' } });
+      expect(await values()).toEqual({ invoice: 'F-AGENT', kind: 'other', amount: 5 });
+      const told = (await open({ problems: { invoice: 'CHANGED' }, typed: { invoice: ['F-2'] }, replacing: ['invoice'] })).received;
+      expect(told.find((field) => field.key === 'invoice')).toMatchObject({ replaceable: false, room: 0, problem: 'CHANGED' });
+    });
+
+    it('decides it again when the agent wins the write', async () => {
+      await send({ invoice: ['F-1'], kind: ['other'] });
+      agentWinsWith('invoice', 'F-AGENT');
+      expect(await replace({ invoice: ['F-2'], kind: ['damage'] })).toEqual({ kind: 'ANSWERED', saved: true, problems: { invoice: 'CHANGED' } });
+      expect(await values()).toEqual({ invoice: 'F-AGENT', kind: 'damage' });
+    });
+
+    it('keeps the answer there was when the new one does not fit, and shows it open with what was typed', async () => {
+      await send({ invoice: ['F-1'], kind: ['other'], amount: ['5'] });
+      expect(await replace({ amount: ['mucho'] })).toEqual({ kind: 'ANSWERED', saved: false, problems: { amount: 'TYPE' } });
+      expect(await values()).toMatchObject({ amount: 5 });
+      const view = await open({ problems: { amount: 'TYPE' }, typed: { amount: ['mucho'], invoice: ['F-1'] }, replacing: ['amount'] });
+      expect(view.received.map(({ key, problem, replacing, typed }) => ({ key, problem, replacing, typed }))).toEqual([
+        { key: 'amount', problem: 'TYPE', replacing: true, typed: ['mucho'] },
+        { key: 'invoice', problem: null, replacing: false, typed: [] },
+        { key: 'kind', problem: null, replacing: false, typed: [] },
+      ]);
+    });
+
+    it('asks next for a field the new answer makes required', async () => {
+      await send({ invoice: ['F-1'], kind: ['other'] });
+      expect(await replace({ kind: ['damage'] })).toEqual({ kind: 'ANSWERED', saved: true, problems: {} });
+      expect((await shown()).required).toEqual(['photos']);
+    });
+
+    describe('its files', () => {
+      beforeEach(async () => {
+        await send({ invoice: ['F-1'], kind: ['damage'] }, [png('a.png')]);
+        tickets.outbox.length = 0;
+      });
+
+      it('adds them to the ones the customer sent, which stay theirs, and says how many more there is room for', async () => {
+        const [first] = await photosOf();
+        expect((await offered()).find(({ key }) => key === 'photos')).toEqual({ key: 'photos', replaceable: true, room: 1 });
+        expect(await send({}, [jpg()])).toEqual({ kind: 'ANSWERED', saved: true, problems: {} });
+        expect(await photosOf()).toEqual([first, expect.any(String)]);
+        expect(await attachments.findInFields(ticketId)).toHaveLength(2);
+        expect((await offered()).find(({ key }) => key === 'photos')).toEqual({ key: 'photos', replaceable: true, room: 0 });
+      });
+
+      it('adds them to the ones of an agent, which does not make the field replaceable', async () => {
+        await byAgent('photos');
+        const [first] = await photosOf();
+        expect((await offered()).find(({ key }) => key === 'photos')).toEqual({ key: 'photos', replaceable: false, room: 1 });
+        expect(await replace({}, [own(jpg())])).toEqual({ kind: 'ANSWERED', saved: false, problems: { photos: 'CHANGED' } });
+        expect(await attachments.countPendingOfContact(JANE)).toBe(0);
+        expect(await send({}, [jpg()])).toEqual({ kind: 'ANSWERED', saved: true, problems: {} });
+        expect(await photosOf()).toEqual([first, expect.any(String)]);
+        expect((await offered()).some(({ key }) => key === 'photos')).toBe(false);
+      });
+
+      it('counts the room again on saving, and stores nothing past it', async () => {
+        expect(await send({}, [jpg('b.jpg'), jpg('c.jpg')])).toEqual({ kind: 'ANSWERED', saved: false, problems: { photos: 'TOO_MANY_FILES' } });
+        await send({}, [jpg()]);
+        expect(await send({}, [{ key: 'photos', filename: 'd.png', content: Buffer.concat([FILES.png, Buffer.from('d')]) }])).toEqual({ kind: 'ANSWERED', saved: false, problems: { photos: 'FILES_FULL' } });
+        expect(await attachments.countPendingOfContact(JANE)).toBe(0);
+        expect(await photosOf()).toHaveLength(2);
+      });
+
+      it('gives the new ones the place of all there were, which stay in the ticket for the agent', async () => {
+        await send({}, [jpg('b.jpg')]);
+        const before = await photosOf();
+        expect(await replace({}, [own(picture('c.png'))])).toEqual({ kind: 'ANSWERED', saved: true, problems: {} });
+        const after = await photosOf();
+        expect(after).toHaveLength(1);
+        expect(before).not.toContain(after[0]);
+        for (const row of await attachments.findByIds(before)) {
+          expect(row.toSnapshot()).toMatchObject({ state: AttachmentState.LINKED, ticketId });
+          expect(row.customFieldId).toBeUndefined();
+        }
+      });
+
+      it('leaves the new files of both when they are added and replaced at once', async () => {
+        const [first] = await photosOf();
+        expect(await complete.execute({ claims, answers: {}, replacements: {}, files: [jpg('added.jpg'), own(picture('new.png'))] })).toEqual({ kind: 'ANSWERED', saved: true, problems: {} });
+        const names = (await attachments.findByIds(await photosOf())).map((row) => (row.toSnapshot() as { filename: string }).filename);
+        expect(names.sort()).toEqual(['added.jpg', 'new.png']);
+        expect(await photosOf()).not.toContain(first);
+      });
+
+      it('takes the same form sent twice once: the files it already has are not added again', async () => {
+        expect(await send({}, [png('a.png')])).toEqual({ kind: 'ANSWERED', saved: true, problems: {} });
+        expect(await photosOf()).toHaveLength(1);
+        expect(tickets.outbox).toEqual([]);
+        expect(await attachments.countPendingOfContact(JANE)).toBe(0);
+      });
+
+      it('takes the same replacement sent twice once, and keeps the ones the field already has', async () => {
+        const [first] = await photosOf();
+        await replace({}, [own(picture('c.png'))]);
+        const once = await photosOf();
+        tickets.outbox.length = 0;
+        expect(await replace({}, [own(picture('c.png'))])).toEqual({ kind: 'ANSWERED', saved: true, problems: {} });
+        expect(await photosOf()).toEqual(once);
+        expect(once).not.toContain(first);
+        expect(tickets.outbox).toEqual([]);
+      });
+
+      it('leaves the files that go out of the quota of the ticket', async () => {
+        const plans = aCustomField({ id: f(10), key: 'plans', type: 'FILE', maxFiles: 10 });
+        forms.define(PRODUCT, [INVOICE, plans]);
+        const nine = Array.from({ length: 9 }, (_, n) => picture(`${String(n)}.png`, 'plans'));
+        expect(await send({}, nine)).toMatchObject({ saved: true, problems: {} });
+        expect(await replace({}, Array.from({ length: 9 }, (_, n) => own(picture(`new-${String(n)}.png`, 'plans'))))).toEqual({ kind: 'ANSWERED', saved: true, problems: {} });
+        expect((await values())['plans']).toHaveLength(9);
+      });
     });
   });
 

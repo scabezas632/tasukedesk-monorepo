@@ -52,7 +52,9 @@ export class PublicFieldRequestController {
     const outcome = await this.complete.execute({ claims, ...body });
     if (outcome.kind === 'UNAVAILABLE') return this.render(path.token, request, response, { saved: false });
     if (Object.keys(outcome.problems).length > 0) {
-      return this.render(path.token, request, response, { saved: false, problems: outcome.problems, typed: body.answers }, { partlySaved: outcome.saved });
+      const { answers, replacements, files } = body;
+      const replacing = new Set([...Object.keys(replacements), ...files.flatMap((file) => (file.replaces === true ? [file.key] : []))]);
+      return this.render(path.token, request, response, { saved: false, problems: outcome.problems, typed: { ...answers, ...replacements }, replacing: [...replacing] }, { partlySaved: outcome.saved });
     }
     this.protect(response);
     response.status(303);
@@ -63,7 +65,7 @@ export class PublicFieldRequestController {
     token: string,
     request: FieldRequestHttpRequest,
     response: ResponseSink,
-    shown: Pick<GetFieldRequestPageQuery, 'saved' | 'problems' | 'typed'>,
+    shown: Pick<GetFieldRequestPageQuery, 'saved' | 'problems' | 'typed' | 'replacing'>,
     options: Pick<FieldRequestPageOptions, 'partlySaved' | 'unreadable'> = {},
   ): Promise<string> {
     const view = await this.page.execute({ claims: request.fieldRequestClaims, acceptLanguage: request.headers['accept-language'], ...shown });

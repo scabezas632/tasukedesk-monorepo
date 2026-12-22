@@ -65,7 +65,8 @@ export async function changeCustomFieldsOf(
   ticket: Ticket,
   category: Category | undefined,
   values: CustomFieldChanges,
-  editor: { readonly editor: CustomFieldEditor; readonly hostOptions: HostFieldOptions },
+  /** `fieldRequestId`: which request the answers of a link are of (ADR-0163 §8). */
+  editor: { readonly editor: CustomFieldEditor; readonly hostOptions: HostFieldOptions; readonly fieldRequestId?: string },
   files: FileFieldEditor,
   ctx: DomainContext,
   origin?: 'FIELD_REQUEST',
@@ -73,7 +74,7 @@ export async function changeCustomFieldsOf(
   const productId = ticket.productId as string; // `mayChangeCustomFields` refused a ticket without a product before this
   const current = ticket.customFields;
   const form = await deps.forms.formOf({ productId, topicId: ticket.toSnapshot().topicId, values: customFieldValuesAfter(current, values), hostOptions: editor.hostOptions });
-  const next = applyCustomFieldChanges({ form, current, changes: values, editor: editor.editor });
+  const next = applyCustomFieldChanges({ form, current, changes: values, editor: editor.editor, fieldRequestId: editor.fieldRequestId });
   if (next.isErr()) return next;
   // ADR-0143 §7, §8: the files of a FILE field are linked to it, or taken out, in this unit of work with the value, after everything is checked.
   const plan = await planFileFields(deps.files, files, { ticket, form, current, next: next.unwrap(), changes: values });

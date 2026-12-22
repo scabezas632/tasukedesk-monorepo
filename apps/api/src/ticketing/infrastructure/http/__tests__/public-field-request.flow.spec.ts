@@ -223,6 +223,43 @@ describe('the page of a field request, whole', () => {
     expect(await attachments.findInFields(ticketId)).toHaveLength(1);
   });
 
+  describe('after sending (ADR-0163 §8)', () => {
+    const second = Buffer.concat([FILES.png, Buffer.from('second')]);
+
+    it('lets the customer replace an answer and add a file from the page it ends in, and shows neither', async () => {
+      const url = address(await mint());
+      await server().post(url).field('f.invoice', 'F-SECRET-1').attach('f.photos', FILES.png, 'SECRET-a.png').expect(303);
+      const [first] = (await written())['photos'] as string[];
+      const page = (await server().get(`${url}?saved=1`).expect(200)).text;
+      expect(page).toContain('name="r.invoice"');
+      expect(page).toContain('Tienes hasta el');
+      expect(page).not.toContain('SECRET');
+      await server().post(url).field('r.invoice', 'F-2').attach('r.photos', second, 'SECRET-b.png').expect(303);
+      const now = await written();
+      expect(now['invoice']).toBe('F-2');
+      expect(now['photos']).toHaveLength(1);
+      expect(now['photos']).not.toContain(first);
+    });
+
+    it('keeps what an agent changed while the page was open, and says so', async () => {
+      const url = address(await mint());
+      await server().post(url).field('f.invoice', 'F-1').expect(303);
+      await change({ customFields: (await stored()).customFields.map(({ fieldId, key, type, fill }) => ({ fieldId, key, type, fill, value: 'F-AGENT' })) });
+      const answer = await server().post(url).field('r.invoice', 'F-2').expect(200);
+      expect(answer.text).toContain('Este dato ya no se puede cambiar.');
+      expect(answer.text).not.toMatch(/F-AGENT|r\.invoice/);
+      expect(await written()).toEqual({ invoice: 'F-AGENT' });
+    });
+
+    it('leaves one file of a replacement sent twice at once', async () => {
+      const url = address(await mint());
+      await server().post(url).field('f.invoice', 'F-1').attach('f.photos', FILES.png, 'a.png').expect(303);
+      await Promise.all([1, 2].map(() => server().post(url).attach('r.photos', second, 'b.png').expect(303)));
+      expect((await written())['photos']).toHaveLength(1);
+      expect(await attachments.findInFields(ticketId)).toHaveLength(1);
+    });
+  });
+
   const part = (disposition: string, value = 'v'): string => `--x\r\n${disposition}\r\n\r\n${value}\r\n`;
   const many = (count: number, disposition: (n: number) => string): string => Array.from({ length: count }, (_, n) => part(disposition(n))).join('');
   it.each<[string, string, string]>([
