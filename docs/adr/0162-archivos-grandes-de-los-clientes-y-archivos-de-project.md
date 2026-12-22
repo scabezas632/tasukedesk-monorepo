@@ -68,9 +68,19 @@ También lee entera cada subida del widget. Medido con el analizador real, un co
 unos 200 MB. Con el límite de 768 MiB del chart queda sin margen: la instalación que active 35 MB debe dar a la API al
 menos 1,5 GiB (`api.resources.limits.memory`).
 
-Varias subidas grandes a la vez suman: cada una ocupa al menos su tamaño mientras se guarda, y el límite de ritmo de
-ADR-0111 §3 se cuenta después de leer el archivo. No hay un tope de subidas simultáneas; si el uso lo pide, es el paso
-siguiente.
+**Lo que los clientes suben a la vez tiene un tope por réplica: 100 MB**, sumando el widget y la página de los campos que
+faltan. Cada subida reserva su tamaño antes de que se lea nada:
+- Si no hay lugar, espera su turno sin ocupar memoria. A los 30 segundos se rechaza con 503 `ATTACHMENT_UPLOADS_BUSY` y
+  `Retry-After`; el widget pide volver a intentarlo, y la página, volver a enviar el formulario.
+- Lo que pesa menos de 1 MB no espera ni cuenta: una foto o un formulario sin archivos no queda detrás de las subidas
+  grandes. Una subida grande sí puede esperar, o ser rechazada, detrás de otras que avanzan lento: la reserva dura todo el
+  envío, hasta los 5 minutos que Node da a una petición.
+- El lugar se devuelve cuando el archivo quedó guardado o rechazado, o si la conexión se corta antes de que llegue
+  entero. Un cliente que pasa 20 segundos sin mandar nada se corta, para que no retenga el lugar de los demás.
+- Medido: 30 subidas simultáneas de 34 MB suman unos 200 MB de memoria en lugar de casi 1,2 GB, y terminan todas.
+- El límite de ritmo de ADR-0111 §3 no alcanza para esto: cuenta después de leer el archivo.
+- No es configurable. Las subidas de los agentes (10 MB) y los correos quedan fuera. Cada casilla procesa sus correos de
+  a uno, pero varias casillas pueden recibir uno grande al mismo tiempo.
 
 ## Consecuencias
 - Los programas de obra que mandan los clientes quedan en el ticket.

@@ -639,6 +639,14 @@ export class AttachmentScanUnavailableError extends DomainError {
   }
 }
 
+/** ADR-0162 §4: the files other customers are uploading take the memory the API has for them, and none was freed in time. Nothing was read; it may be retried. */
+export class AttachmentUploadsBusyError extends DomainError {
+  readonly code = 'ATTACHMENT_UPLOADS_BUSY';
+  constructor() {
+    super('Too many attachments are being uploaded');
+  }
+}
+
 /**
  * ADR-0034 §1, ADR-0048 §4: a message of the organization already has this `Message-ID` (the same e-mail polled twice, or delivered to two mailboxes). The
  * intake answers it as a replay: nothing more is written.

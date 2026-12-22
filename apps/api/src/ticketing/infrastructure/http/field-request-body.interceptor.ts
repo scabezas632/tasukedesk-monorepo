@@ -1,15 +1,17 @@
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Readable } from 'node:stream';
 import { HttpException, Inject, Injectable } from '@nestjs/common';
 import type { CallHandler, ExecutionContext, NestInterceptor } from '@nestjs/common';
 import type { ConfigType } from '@nestjs/config';
 import { AnyFilesInterceptor } from '@nestjs/platform-express';
-import { EMPTY } from 'rxjs';
+import { EMPTY, finalize } from 'rxjs';
 import type { Observable } from 'rxjs';
 import type { FieldRequestFile } from '../../application/complete-field-request.js';
 import { customerLimitsOf } from '../../domain/attachment.js';
 import { attachmentsConfig } from '../attachments/attachments.config.js';
 import { fieldInputOf } from './field-request.http.js';
 import type { FieldRequestBody, FieldRequestHttpRequest } from './field-request.http.js';
+import { UploadMemoryBudget } from './upload-memory-budget.js';
 
 /** Far above what the page sends (a text has at most 500 characters), so only a body it did not make reaches them. */
 const FORM_LIMITS = { fieldNameSize: 100, fieldSize: 4096, fields: 1000, files: 100 };
@@ -65,28 +67,40 @@ class CappedMemoryStorage {
 
 /**
  * ADR-0145 §6: reads the form of the page of a request, its files included, only once its token was verified: what anybody else sends is never read into memory. A body
- * that cannot be read (cut halfway, or not one the page makes) leaves no `fieldRequestBody`, and the page asks to send it again.
+ * that cannot be read (cut halfway, or not one the page makes) leaves no `fieldRequestBody`, and the page asks to send it again. So does one there was no room in memory for (ADR-0162 §4), which is not
+ * read at all.
  */
 @Injectable()
 export class FieldRequestBodyInterceptor implements NestInterceptor {
   private readonly multer: NestInterceptor;
 
-  constructor(@Inject(attachmentsConfig.KEY) config: ConfigType<typeof attachmentsConfig>) {
-    const Multer = AnyFilesInterceptor({ storage: new CappedMemoryStorage(customerLimitsOf(config.limits)), limits: FORM_LIMITS, defParamCharset: 'utf8' });
+  private readonly maxBytes: number;
+
+  constructor(
+    @Inject(attachmentsConfig.KEY) config: ConfigType<typeof attachmentsConfig>,
+    @Inject(UploadMemoryBudget) private readonly memory: UploadMemoryBudget,
+  ) {
+    const limits = customerLimitsOf(config.limits);
+    this.maxBytes = limits.maxFieldBytes;
+    const Multer = AnyFilesInterceptor({ storage: new CappedMemoryStorage(limits), limits: FORM_LIMITS, defParamCharset: 'utf8' });
     this.multer = new Multer();
   }
 
   async intercept(context: ExecutionContext, next: CallHandler): Promise<Observable<unknown>> {
-    const request = context.switchToHttp().getRequest<FieldRequestHttpRequest & { readonly body?: unknown; readonly files?: readonly KeptFile[] }>();
-    if (request.fieldRequestClaims !== undefined) {
+    const request = context.switchToHttp().getRequest<IncomingMessage & FieldRequestHttpRequest & { readonly body?: unknown; readonly files?: readonly KeptFile[] }>();
+    if (request.fieldRequestClaims === undefined) return next.handle();
+    let body: FieldRequestBody | undefined;
+    const hold = await this.memory.read(request, context.switchToHttp().getResponse<ServerResponse>(), this.maxBytes, async () => {
       try {
         await this.multer.intercept(context, { handle: () => EMPTY });
-        request.fieldRequestBody = { answers: answersOf(request.body, false), replacements: answersOf(request.body, true), files: filesOf(request.files ?? []) };
+        body = { answers: answersOf(request.body, false), replacements: answersOf(request.body, true), files: filesOf(request.files ?? []) };
       } catch (error) {
         if (!(error instanceof HttpException)) throw error; // not about what was sent
       }
-    }
-    return next.handle();
+    });
+    if (hold === undefined) return next.handle();
+    if (body !== undefined) request.fieldRequestBody = body;
+    return next.handle().pipe(finalize(() => hold.release()));
   }
 }
 

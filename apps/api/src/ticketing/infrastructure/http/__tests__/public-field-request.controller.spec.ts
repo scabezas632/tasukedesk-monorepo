@@ -21,6 +21,7 @@ import { FIELD_REQUEST_RATE_LIMITER, FIELD_REQUEST_TOKENS } from '../../../ticke
 import { attachmentsConfig } from '../../attachments/attachments.config.js';
 import { FIELD_REQUEST_SCRIPT_SOURCE } from '../field-request-page.script.js';
 import { PublicFieldRequestController } from '../public-field-request.controller.js';
+import { UploadMemoryBudget } from '../upload-memory-budget.js';
 
 const REQUEST = '00000000-0000-7000-8000-0000000000e1';
 const CLAIMS = { requestId: REQUEST, tenantId: TEST_TENANT_ID };
@@ -46,6 +47,7 @@ describe('the public route of a field request', () => {
         { provide: FIELD_REQUEST_TOKENS, useValue: { verify: (token: string) => Promise.resolve(token === 'good.token' ? CLAIMS : undefined) } },
         { provide: FIELD_REQUEST_RATE_LIMITER, useValue: { consume: (key: string) => limiter.consume(key) } },
         { provide: TENANT_CONTEXT, useValue: tenants },
+        { provide: UploadMemoryBudget, useValue: new UploadMemoryBudget() },
         { provide: attachmentsConfig.KEY, useValue: { limits: { maxFileBytes: 100, maxFieldBytes: 150, maxFieldFiles: 10 }, extraTypes: [] } },
       ],
     }).compile();

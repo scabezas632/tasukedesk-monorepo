@@ -56,6 +56,7 @@ const UPLOAD_ERROR: Readonly<Record<string, MessageKey>> = {
   TOO_MANY_ATTACHMENTS: 'attachments.pendingLimit',
   ATTACHMENT_REJECTED: 'attachments.rejected',
   ATTACHMENT_SCAN_UNAVAILABLE: 'attachments.scanUnavailable',
+  ATTACHMENT_UPLOADS_BUSY: 'attachments.uploadsBusy',
   INVALID_ATTACHMENT: 'attachments.invalid',
 };
 
