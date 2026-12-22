@@ -8,6 +8,40 @@ import type { ChangelogRelease } from '../utils/changelog';
 
 export const RELEASES: readonly ChangelogRelease[] = [
   {
+    version: '0.36.0',
+    date: '2026-12-22',
+    changes: [
+      {
+        title: { es: 'Una sola marca para todo lo que ve el cliente', en: 'One brand for everything the customer sees' },
+        text: {
+          es: 'El logotipo, los colores y el radio de los bordes se cargan una vez en «Marca», una entrada nueva del menú, y los usan el widget, la encuesta de satisfacción y el formulario de datos. Cada producto hereda la marca de la organización y puede tener la suya.',
+          en: 'The logo, the colours and the corner radius are set once in “Brand”, a new entry of the menu, and the widget, the satisfaction survey and the details form use them. Each product inherits the brand of the organization and can have its own.',
+        },
+      },
+      {
+        title: { es: 'La encuesta y el formulario, a tu manera', en: 'The survey and the form, your way' },
+        text: {
+          es: 'La encuesta de satisfacción y el formulario de datos tienen un diseño nuevo. En «Páginas públicas», junto a «Marca», se eligen el encabezado, el fondo, la calificación con caras o números y los textos en español y en inglés, con una vista previa.',
+          en: 'The satisfaction survey and the details form have a new design. In “Public pages”, next to “Brand”, you choose the header, the background, ratings with faces or numbers and the texts in Spanish and in English, with a preview.',
+        },
+      },
+      {
+        title: { es: 'El cliente puede corregir lo que envió', en: 'Customers can correct what they sent' },
+        text: {
+          es: 'Desde el mismo enlace del formulario, el cliente agrega archivos o usa «Reemplazar» en lo que ya respondió, si nadie lo cambió después, y ve hasta cuándo puede hacerlo. El historial del ticket dice qué completó, qué reemplazó y dónde agregó archivos, y un archivo reemplazado sigue en el ticket.',
+          en: 'From the same link of the form, customers add files or use “Replace” on what they already answered, if nobody changed it since, and see until when they can do it. The history of the ticket says what they completed, what they replaced and where they added files, and a replaced file stays in the ticket.',
+        },
+      },
+      {
+        title: { es: 'Archivos más grandes y de Microsoft Project', en: 'Larger files, and Microsoft Project ones' },
+        text: {
+          es: 'Si está activado en tu instalación, los clientes pueden enviar archivos de más de 10 MB y archivos de Microsoft Project por correo, por el widget y por el formulario. Además, el widget ya acepta los mismos tipos de archivo que el resto de Tasuke Desk.',
+          en: 'If it is turned on in your installation, customers can send files over 10 MB and Microsoft Project files by e-mail, from the widget and from the form. Also, the widget now takes the same types of file as the rest of Tasuke Desk.',
+        },
+      },
+    ],
+  },
+  {
     version: '0.35.0',
     date: '2026-12-21',
     changes: [

@@ -12,6 +12,106 @@ sidebar:
 Cada versión se publica con un tag `vX.Y.Z` (ver [Versiones y publicación](16-versiones-y-publicacion.md)). Mientras
 Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; se indica siempre en su sección.
 
+## 0.36.0 — 2026-12-22
+
+Publicada desde la etiqueta `v0.36.0` (commit `PENDIENTE`). Las referencias de las imágenes y del chart están en
+«Artefactos», al final de esta sección.
+
+El logotipo y los colores se cargan una sola vez, en «Marca», y los usan el widget, la encuesta de satisfacción y el
+formulario de los datos que faltan. Las dos páginas tienen un diseño nuevo que se puede configurar, y el cliente puede
+corregir lo que envió. La instalación puede aceptar archivos de clientes de hasta 50 MB y de Microsoft Project. Trae dos
+migraciones por organización; `/v1` solo suma rutas. Una variable nueva, opcional, y sin cambios en el chart.
+
+### Qué trae
+
+- **Marca de la organización y de cada producto** ([ADR-0163](adr/0163-marca-y-paginas-publicas.md) §1 a §4).
+  - **Una entrada nueva en el menú,** «Marca», con el logotipo, los colores y el radio de los bordes. Un producto hereda de la
+    organización lo que no personalice, y cada valor dice de dónde viene.
+  - **«Widget» conserva sus ajustes** y muestra qué marca usa. Todavía puede tener colores o un logotipo propios.
+  - La marca no cambia el aspecto del panel ni de los correos.
+- **Páginas públicas configurables** (ADR-0163 §5). «Páginas públicas», junto a «Marca», define el encabezado, el fondo, el
+  tema, la calificación con caras o números y los textos en español y en inglés, con una vista previa en computador y
+  teléfono.
+- **La encuesta de satisfacción, rediseñada** (ADR-0163 §7). Usa la marca del producto, nombra los extremos de la escala,
+  distingue mejor la opción elegida, pide los motivos en la misma pantalla y confirma el envío con una marca verde y el
+  plazo para cambiar la respuesta. Ahora envía las mismas cabeceras de seguridad que el formulario.
+- **El formulario de los datos que faltan** (ADR-0163 §8 y §9).
+  - **Dice hasta cuándo sirve el enlace,** al abrirlo y al terminar, y confirma con una marca verde.
+  - **El cliente puede agregar archivos** mientras el campo tenga lugar, y **reemplazar** lo que respondió desde ese enlace si
+    nadie lo cambió después. La página nunca muestra lo enviado.
+  - **Con archivos,** los lista con su tamaño, permite quitarlos, avisa si uno supera el límite y muestra el progreso. Sin
+    JavaScript funciona igual, sin esas ayudas.
+  - **El historial del ticket** distingue lo que el cliente completó, lo que reemplazó y los archivos que agregó. Un archivo
+    reemplazado sigue en el ticket para el agente.
+- **Archivos más grandes de los clientes** ([ADR-0162](adr/0162-archivos-grandes-de-los-clientes-y-archivos-de-project.md)).
+  Con `ATTACHMENT_MAX_CUSTOMER_BYTES`, la instalación acepta más de 10 MB por archivo en el correo, el widget y el
+  formulario. Los límites de los agentes y de las respuestas no cambian.
+- **Archivos de Microsoft Project** (ADR-0162 §2). `ATTACHMENT_EXTRA_TYPES` acepta `mpp`. Pueden llevar macros, por eso cada
+  instalación decide.
+- **El widget usa los límites y los tipos de la instalación** (ADR-0162 §3). Antes tenía una copia de los valores
+  predeterminados y rechazaba los tipos agregados, como `zip`.
+- **Topes para los archivos de los clientes.** Rigen siempre, sin configurar nada:
+  - Cada réplica de la API recibe a la vez hasta 100 MB de archivos del widget y del formulario. Los que no entran esperan
+    hasta 30 segundos; después se le pide al cliente que lo intente de nuevo (ADR-0162 §4).
+  - Los archivos que un cliente da a los campos de un ticket después de abrirlo, contando los que reemplazó o quitó, llegan
+    como mucho a cuatro veces la cuota de los campos: 40 archivos y 100 MB por defecto (ADR-0163 §8).
+
+### Cambios que rompen
+
+Ninguno. `/v1` solo suma rutas:
+
+- `GET` y `PUT` de `/v1/installation/brand`, `/v1/installation/public-pages`, `/v1/products/{productId}/brand` y
+  `/v1/products/{productId}/public-pages`, y `GET`, `PUT` y `DELETE` de `logos/{theme}` en cada una.
+- `GET /v1/me/attachments/rules`: los límites y los tipos de archivo para el cliente.
+- Las rutas `widget-appearance` conservan su forma y siguen cambiando solo el widget. Tras la migración, los colores, el
+  radio y el logotipo que tenían figuran como heredados de la marca; el resultado es el mismo.
+
+### Actualizar desde 0.35.0
+
+Con el procedimiento habitual ([Operación, «Actualizar»](14-operacion/01-actualizar.md);
+[Kubernetes](15-despliegue-en-kubernetes/06-actualizar-y-volver-atras.md)). Sin variables obligatorias ni cambios en el
+chart. Respaldar antes.
+
+- **No editar la apariencia durante la actualización.** Un cambio que guarde una réplica de 0.35.0 después de la migración se
+  pierde. Si reemplaza o quita un logotipo, además borra el archivo que usa la marca, y hay que subirlo de nuevo.
+- **Dos migraciones,** hacia adelante e idempotentes, en cada base de organización: `2026-12-22-001-brand` copia los
+  colores, el radio y el logotipo del widget a la marca, y `2026-12-22-002-public-pages-theme` copia su tema a las páginas
+  públicas. El widget se ve igual que antes. Con `MIGRATIONS_AUTO_RUN=true` (lo predeterminado) la API las aplica al
+  arrancar; con `false`, correr `migrate` primero.
+- **La encuesta y el formulario cambian de aspecto en todos los productos** al actualizar, sin configurar nada. Conviene
+  revisarlos en «Páginas públicas».
+- **Actualización progresiva:** sirve (`rolling`). Mientras conviven las dos versiones, «Marca» y «Páginas públicas» pueden
+  mostrar un error si las atiende una API 0.35.0.
+- **Para aceptar archivos de 35 MB,** opcional, cuando todas las réplicas tengan esta versión:
+  1. Dar a la API al menos 1,5 GiB de memoria (`api.resources.limits.memory`).
+  2. Definir `ATTACHMENT_MAX_CUSTOMER_BYTES=36700160`. El máximo es 50 MB.
+  3. Revisar que el proxy delante de la API acepte envíos de ese tamaño.
+- **Para aceptar archivos de Project,** agregar `mpp` a `ATTACHMENT_EXTRA_TYPES` cuando todas las réplicas tengan esta
+  versión: una anterior no conoce ese tipo.
+- **El archivo del widget** de esta versión es el de `<api-url>/v1/widget/0.36.0/tasuke-widget.js` (con SRI, cambiar la
+  dirección y el `integrity`). Un widget anterior sigue funcionando y toma la marca, pero aplica los límites de archivos
+  predeterminados.
+- **Desde 0.34.0 o antes:** vale además lo de [«Actualizar desde 0.34.0»](#actualizar-desde-0340).
+- **Volver a 0.35.0:** por las migraciones, 0.35.0 se niega a arrancar (`MigrationDowngradeError`); lo indicado es restaurar
+  el respaldo. Con `MIGRATIONS_ALLOW_DOWNGRADE=true` arranca igual y muestra la apariencia que había antes de actualizar.
+  Quitar antes `mpp` de `ATTACHMENT_EXTRA_TYPES`.
+
+### Limitaciones conocidas (0.36.0)
+
+- Un grupo de productos conserva su propia apariencia y no tiene una marca aparte.
+- Lo que un cliente respondió antes de esta versión no se puede reemplazar desde el enlace: solo lo que envíe desde ahora.
+- Un correo que ya se procesó no se vuelve a leer: un archivo rechazado antes por su tamaño o su tipo se busca en la casilla.
+- Siguen las [limitaciones de 0.35.0](#limitaciones-conocidas-0350).
+
+### Artefactos
+
+| Artefacto | Referencia |
+|---|---|
+| Imagen de la API | `ghcr.io/scabezas632/tasuke-api:0.36.0` (`sha256:PENDIENTE`) |
+| Imagen del panel | `ghcr.io/scabezas632/tasuke-panel:0.36.0` (`sha256:PENDIENTE`) |
+| Chart de Helm | `oci://ghcr.io/scabezas632/charts/tasuke-desk` versión `0.36.0` (`sha256:PENDIENTE`) |
+| Archivo del widget | `tasuke-widget.js`, `tasuke-widget.js.sha384` y `tasuke-widget.js.map`, adjuntos a la GitHub Release `v0.36.0` |
+
 ## 0.35.0 — 2026-12-21
 
 Publicada desde la etiqueta `v0.35.0` (commit `41230f69`). Las referencias de las imágenes y del chart están en
