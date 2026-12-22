@@ -3,8 +3,8 @@ import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import type { DomainContextFactory } from '../../shared/kernel/domain-context.js';
 import { Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
-import { contrastWarnings, resolveWidgetAppearance } from '../../shared/kernel/widget-appearance.js';
-import type { ResolvedWidgetAppearance, WidgetAppearanceOptions, WidgetContrastWarning } from '../../shared/kernel/widget-appearance.js';
+import { contrastWarnings, logosOf, resolveWidgetAppearance } from '../../shared/kernel/widget-appearance.js';
+import type { BrandOptions, ResolvedWidgetAppearance, WidgetAppearanceOptions, WidgetContrastWarning } from '../../shared/kernel/widget-appearance.js';
 import type { InvalidWidgetAppearanceError, ProductAdministrationNotAllowedError } from '../domain/product.errors.js';
 import type { ProductGroupNotFoundError } from '../domain/product-group.errors.js';
 import type { ProductGroupRepository } from '../domain/product-group.repository.js';
@@ -21,15 +21,19 @@ import type { SavedWidgetLogo } from './widget-logo-change.js';
 export interface ProductGroupWidgetAppearanceView {
   readonly options: WidgetAppearanceOptions;
   readonly organization: WidgetAppearanceOptions;
+  /** ADR-0163 §3: the organization's brand, which its options win over. A group has none of its own. */
+  readonly organizationBrand: BrandOptions;
   readonly resolved: ResolvedWidgetAppearance;
   readonly contrastWarnings: readonly WidgetContrastWarning[];
 }
 
 /** A group inherits from the organization exactly as a product does (ADR-0107 §22): the group's options take the product level of the resolution. */
-const viewOf = (options: WidgetAppearanceOptions, organization: WidgetAppearanceOptions): ProductGroupWidgetAppearanceView => {
-  const resolved = resolveWidgetAppearance({ product: options, organization });
-  return { options, organization, resolved, contrastWarnings: contrastWarnings(resolved) };
-};
+async function viewOf(options: WidgetAppearanceOptions, reader: OrganizationWidgetAppearanceReader): Promise<ProductGroupWidgetAppearanceView> {
+  const organization = await reader.organizationOptions();
+  const organizationBrand = await reader.organizationBrand();
+  const resolved = resolveWidgetAppearance({ product: options, organization, organizationBrand });
+  return { options, organization, organizationBrand, resolved, contrastWarnings: contrastWarnings(resolved) };
+}
 
 /** The widget appearance of a group, for its TENANT_ADMIN (ADR-0116 §1, §5). */
 export class GetProductGroupWidgetAppearance {
@@ -44,7 +48,7 @@ export class GetProductGroupWidgetAppearance {
     if (allowed.isErr()) return allowed;
     const loaded = await loadGroup(this.groups, query.groupId);
     if (loaded.isErr()) return loaded;
-    return Ok(viewOf(loaded.unwrap().widgetAppearance, await this.organization.organizationOptions()));
+    return Ok(await viewOf(loaded.unwrap().widgetAppearance, this.organization));
   }
 }
 
@@ -101,11 +105,11 @@ export class ConfigureProductGroupWidgetAppearance {
       const previous = group.widgetAppearance;
       const configured = group.configureWidgetAppearance(next(previous), ctx);
       if (configured.isErr()) return configured;
-      const view = viewOf(group.widgetAppearance, await this.organization.organizationOptions());
-      if (group.peekEvents().length === 0) return Ok({ view, previous });
+      const view = await viewOf(group.widgetAppearance, this.organization);
+      if (group.peekEvents().length === 0) return Ok({ view, previous, named: logosOf(group.widgetAppearance) });
       await this.revision.bump(); // in this unit of work: a concurrent organization save conflicts on it
       const saved = await this.groups.save(group);
-      return saved.isErr() ? saved : Ok({ view, previous });
+      return saved.isErr() ? saved : Ok({ view, previous, named: logosOf(group.widgetAppearance) });
     });
   }
 }

@@ -2,16 +2,16 @@ import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
-import type { WidgetPalette } from '../../shared/kernel/widget-appearance.js';
+import type { BrandOptions, ResolvedBrand, WidgetPalette } from '../../shared/kernel/widget-appearance.js';
 import { WidgetLogoNotFoundError } from '../domain/product.errors.js';
 import type { ProductAdministrationNotAllowedError, ProductNotFoundError } from '../domain/product.errors.js';
 import type { ProductRepository } from '../domain/product.repository.js';
 import { loadProduct } from './acknowledgement-settings.js';
 import type { ProductConfigurationPolicy } from './product-configuration.policy.js';
-import type { ConfigureProductWidgetAppearance, ConfigureProductWidgetAppearanceError, GetProductWidgetAppearance, ProductWidgetAppearanceView } from './product-widget-appearance.js';
+import type { ConfigureProductWidgetAppearanceError, ProductWidgetAppearanceView } from './product-widget-appearance.js';
 import type { WidgetLogoImage, WidgetLogoRefusal, WidgetLogoStore } from './ports/widget-logos.js';
 import { changeWidgetLogo, withLogo } from './widget-logo-change.js';
-import type { WidgetLogoChangeDeps } from './widget-logo-change.js';
+import type { SavedWidgetLogo, WidgetLogoChangeDeps } from './widget-logo-change.js';
 
 export interface ChangeProductWidgetLogoCommand {
   readonly actor: ActorRef;
@@ -29,16 +29,22 @@ export type ChangeProductWidgetLogoError = ConfigureProductWidgetAppearanceError
  * logo is the light one). Policy and the product first, so nobody else's upload is ever decoded or stored; then the upload is checked and stored, and the product is
  * saved through `ConfigureProductWidgetAppearance` (contrast, revision bump, event). Answers the same view as its GET.
  */
-export class ChangeProductWidgetLogo {
+export class ChangeProductWidgetLogo<V = ProductWidgetAppearanceView> {
   constructor(
     private readonly deps: WidgetLogoChangeDeps & {
       readonly products: ProductRepository;
       readonly policy: ProductConfigurationPolicy;
-      readonly configure: ConfigureProductWidgetAppearance;
+      /** The save of the level whose logo changes: the widget's here, the brand's in `ChangeProductBrandLogo`. */
+      readonly configure: {
+        apply(
+          command: { readonly actor: ActorRef; readonly productId: string; readonly correlationId?: string },
+          next: (current: BrandOptions) => unknown,
+        ): Promise<Result<SavedWidgetLogo<V>, ConfigureProductWidgetAppearanceError>>;
+      };
     },
   ) {}
 
-  async execute(command: ChangeProductWidgetLogoCommand): Promise<Result<ProductWidgetAppearanceView, ChangeProductWidgetLogoError>> {
+  async execute(command: ChangeProductWidgetLogoCommand): Promise<Result<V, ChangeProductWidgetLogoError>> {
     const productId = canonicalUuid(command.productId) ?? command.productId;
     const allowed = this.deps.policy.check(command.actor, productId);
     if (allowed.isErr()) return allowed;
@@ -58,7 +64,9 @@ export class ChangeProductWidgetLogo {
  */
 export class GetProductWidgetLogo {
   constructor(
-    private readonly appearance: GetProductWidgetAppearance,
+    private readonly appearance: {
+      execute(query: { readonly actor: ActorRef; readonly productId: string }): Promise<Result<{ readonly resolved: Pick<ResolvedBrand, 'logo'> }, ProductAdministrationNotAllowedError | ProductNotFoundError>>;
+    },
     private readonly store: WidgetLogoStore,
   ) {}
 

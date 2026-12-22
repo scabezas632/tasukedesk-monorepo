@@ -1,5 +1,5 @@
 import { generateKeyPairSync } from 'node:crypto';
-import {
+import { organizationBrandSchema, productBrandSchema,
   organizationWidgetAppearanceSchema,
   problemDetailsSchema,
   productWidgetAppearanceSchema,
@@ -85,16 +85,16 @@ describe('the widget appearance: /v1/installation/widget-appearance and /v1/prod
 
   it('shows the Tasuke defaults on both levels while nothing was saved', async () => {
     const organization = await http.get('/v1/installation/widget-appearance').set(admin).expect(200);
-    expect(organizationWidgetAppearanceSchema.parse(organization.body)).toEqual({ options: {}, resolved: DEFAULT_WIDGET_APPEARANCE, contrastWarnings: [], productContrastWarnings: [] });
+    expect(organizationWidgetAppearanceSchema.parse(organization.body)).toEqual({ options: {}, brand: {}, resolved: DEFAULT_WIDGET_APPEARANCE, contrastWarnings: [], productContrastWarnings: [] });
     expect(organization.headers['cache-control']).toBe('no-store');
-    expect(productWidgetAppearanceSchema.parse((await http.get(productPath()).set(member).expect(200)).body)).toEqual({ options: {}, organization: {}, resolved: DEFAULT_WIDGET_APPEARANCE, contrastWarnings: [] });
+    expect(productWidgetAppearanceSchema.parse((await http.get(productPath()).set(member).expect(200)).body)).toEqual({ options: {}, organization: {}, brand: {}, organizationBrand: {}, resolved: DEFAULT_WIDGET_APPEARANCE, contrastWarnings: [] });
   });
 
   it('lets the organization administrator save its level, audited without the options, and products inherit it option by option', async () => {
     const saved = await http.put('/v1/installation/widget-appearance').set(admin).send({ ...LIGHTER_INK, variant: 'chat' }).expect(200);
     expect(organizationWidgetAppearanceSchema.parse(saved.body).options).toEqual({ ...LIGHTER_INK, variant: 'chat' });
     const stored = await connection().collection('widget_appearance_settings').findOne({});
-    expect(stored?.['configuredAt']).toBeInstanceOf(Date);
+    expect((stored?.['widget'] as { configuredAt: unknown }).configuredAt).toBeInstanceOf(Date);
     const events = await connection().collection('outbox').find({ type: 'installation.widget-appearance-configured' }).toArray();
     expect(events.map((event): unknown => event['payload'])).toEqual([{}]);
 
@@ -105,6 +105,21 @@ describe('the widget appearance: /v1/installation/widget-appearance and /v1/prod
     expect(product.resolved.colors.light).toMatchObject({ ink: '#666666', surface: '#ffffff' });
     expect(productWidgetAppearanceSchema.parse((await http.get(productPath()).set(member).expect(200)).body)).toEqual(product);
     expect(await connection().collection('outbox').countDocuments({ type: 'products.widget-appearance-configured' })).toBe(1);
+  });
+
+  it('dresses the widget and the product with the brand of the organization, and lets each replace it (ADR-0163 §1, §3)', async () => {
+    const brand = organizationBrandSchema.parse((await http.put('/v1/installation/brand').set(admin).send({ ...LIGHTER_INK, radius: 6 }).expect(200)).body);
+    expect(brand.options).toEqual({ ...LIGHTER_INK, radius: 6 });
+    const own = productBrandSchema.parse((await http.put(`/v1/products/${productId}/brand`).set(productAdmin).send({ radius: 3 }).expect(200)).body);
+    expect([own.organization, own.resolved.radius]).toEqual([{ ...LIGHTER_INK, radius: 6 }, 3]);
+    const widget = productWidgetAppearanceSchema.parse((await http.get(productPath()).set(member).expect(200)).body);
+    expect(widget).toMatchObject({ options: {}, organization: {}, brand: { radius: 3 }, resolved: { radius: 3 } });
+    expect(widget.resolved.colors.light.ink).toBe('#666666');
+    await http.put('/v1/installation/brand').set(productAdmin).send({}).expect(403);
+    await http.put(`/v1/products/${productId}/brand`).set(member).send({}).expect(403);
+    await http.put(`/v1/products/${productId}/brand`).set(productAdmin).send({ theme: 'dark' }).expect(422);
+    const events = await connection().collection('outbox').find({ type: { $in: ['installation.brand-configured', 'products.brand-configured'] } }).sort({ _id: 1 }).toArray();
+    expect(events.map((event): unknown => event['payload'])).toEqual([{ options: ['colors', 'radius'] }, { productId, options: ['radius'] }]);
   });
 
   it('refuses the organization level to a product administrator (403) and the product level to a member (403)', async () => {

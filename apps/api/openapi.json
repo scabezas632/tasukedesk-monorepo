@@ -3630,6 +3630,150 @@
         ],
         "type": "object"
       },
+      "BrandLevel": {
+        "additionalProperties": false,
+        "properties": {
+          "colors": {
+            "additionalProperties": false,
+            "properties": {
+              "dark": {
+                "additionalProperties": false,
+                "properties": {
+                  "accent": {
+                    "pattern": "^#[0-9a-f]{6}$",
+                    "type": "string"
+                  },
+                  "accentInk": {
+                    "pattern": "^#[0-9a-f]{6}$",
+                    "type": "string"
+                  },
+                  "edge": {
+                    "pattern": "^#[0-9a-f]{6}$",
+                    "type": "string"
+                  },
+                  "headerBackground": {
+                    "pattern": "^#[0-9a-f]{6}$",
+                    "type": "string"
+                  },
+                  "headerInk": {
+                    "pattern": "^#[0-9a-f]{6}$",
+                    "type": "string"
+                  },
+                  "ink": {
+                    "pattern": "^#[0-9a-f]{6}$",
+                    "type": "string"
+                  },
+                  "surface": {
+                    "pattern": "^#[0-9a-f]{6}$",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "light": {
+                "additionalProperties": false,
+                "properties": {
+                  "accent": {
+                    "pattern": "^#[0-9a-f]{6}$",
+                    "type": "string"
+                  },
+                  "accentInk": {
+                    "pattern": "^#[0-9a-f]{6}$",
+                    "type": "string"
+                  },
+                  "edge": {
+                    "pattern": "^#[0-9a-f]{6}$",
+                    "type": "string"
+                  },
+                  "headerBackground": {
+                    "pattern": "^#[0-9a-f]{6}$",
+                    "type": "string"
+                  },
+                  "headerInk": {
+                    "pattern": "^#[0-9a-f]{6}$",
+                    "type": "string"
+                  },
+                  "ink": {
+                    "pattern": "^#[0-9a-f]{6}$",
+                    "type": "string"
+                  },
+                  "surface": {
+                    "pattern": "^#[0-9a-f]{6}$",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "type": "object"
+          },
+          "logo": {
+            "additionalProperties": false,
+            "properties": {
+              "dark": {
+                "pattern": "^[A-Za-z0-9_-]{1,128}$",
+                "type": "string"
+              },
+              "light": {
+                "pattern": "^[A-Za-z0-9_-]{1,128}$",
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "radius": {
+            "maximum": 24,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "BrandOptions": {
+        "additionalProperties": false,
+        "properties": {
+          "colors": {
+            "additionalProperties": false,
+            "properties": {
+              "dark": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/WidgetColorOptions"
+                  }
+                ]
+              },
+              "light": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/WidgetColorOptions"
+                  }
+                ]
+              }
+            },
+            "type": "object"
+          },
+          "logo": {
+            "additionalProperties": false,
+            "properties": {
+              "dark": {
+                "pattern": "^[A-Za-z0-9_-]{1,128}$",
+                "type": "string"
+              },
+              "light": {
+                "pattern": "^[A-Za-z0-9_-]{1,128}$",
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "radius": {
+            "maximum": 24,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "BulkCustomFieldAdoptionResult": {
         "additionalProperties": false,
         "properties": {
@@ -11152,6 +11296,38 @@
         ],
         "type": "object"
       },
+      "OrganizationBrand": {
+        "additionalProperties": false,
+        "properties": {
+          "contrastWarnings": {
+            "description": "ADR-0119: the resolved pairs below their contrast, light theme first; empty when every pair passes. Warnings only: the appearance is saved anyway.",
+            "items": {
+              "$ref": "#/components/schemas/WidgetContrastWarning"
+            },
+            "type": "array"
+          },
+          "options": {
+            "$ref": "#/components/schemas/BrandLevel"
+          },
+          "productContrastWarnings": {
+            "description": "The products and groups whose widget resolves to pairs below their contrast, in the order the store answers them.",
+            "items": {
+              "$ref": "#/components/schemas/ProductContrastWarnings"
+            },
+            "type": "array"
+          },
+          "resolved": {
+            "$ref": "#/components/schemas/ResolvedBrand"
+          }
+        },
+        "required": [
+          "options",
+          "resolved",
+          "contrastWarnings",
+          "productContrastWarnings"
+        ],
+        "type": "object"
+      },
       "OrganizationCustomField": {
         "additionalProperties": false,
         "properties": {
@@ -11302,6 +11478,14 @@
       "OrganizationWidgetAppearance": {
         "additionalProperties": false,
         "properties": {
+          "brand": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BrandLevel"
+              }
+            ],
+            "description": "ADR-0163 §3: the organization's brand, which these options win over."
+          },
           "contrastWarnings": {
             "description": "ADR-0119: the resolved pairs below their contrast, light theme first; empty when every pair passes. Warnings only: the appearance is saved anyway.",
             "items": {
@@ -11325,6 +11509,7 @@
         },
         "required": [
           "options",
+          "brand",
           "resolved",
           "contrastWarnings",
           "productContrastWarnings"
@@ -11702,6 +11887,34 @@
         ],
         "type": "object"
       },
+      "ProductBrand": {
+        "additionalProperties": false,
+        "properties": {
+          "contrastWarnings": {
+            "description": "ADR-0119: the resolved pairs below their contrast, light theme first; empty when every pair passes. Warnings only: the appearance is saved anyway.",
+            "items": {
+              "$ref": "#/components/schemas/WidgetContrastWarning"
+            },
+            "type": "array"
+          },
+          "options": {
+            "$ref": "#/components/schemas/BrandLevel"
+          },
+          "organization": {
+            "$ref": "#/components/schemas/BrandLevel"
+          },
+          "resolved": {
+            "$ref": "#/components/schemas/ResolvedBrand"
+          }
+        },
+        "required": [
+          "options",
+          "organization",
+          "resolved",
+          "contrastWarnings"
+        ],
+        "type": "object"
+      },
       "ProductContrastWarnings": {
         "additionalProperties": false,
         "properties": {
@@ -12015,6 +12228,9 @@
           "organization": {
             "$ref": "#/components/schemas/WidgetAppearanceLevel"
           },
+          "organizationBrand": {
+            "$ref": "#/components/schemas/BrandLevel"
+          },
           "resolved": {
             "$ref": "#/components/schemas/ResolvedWidgetAppearance"
           }
@@ -12022,6 +12238,7 @@
         "required": [
           "options",
           "organization",
+          "organizationBrand",
           "resolved",
           "contrastWarnings"
         ],
@@ -12807,6 +13024,14 @@
       "ProductWidgetAppearance": {
         "additionalProperties": false,
         "properties": {
+          "brand": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BrandLevel"
+              }
+            ],
+            "description": "ADR-0163 §3: the product's own brand, which wins over the organization's options."
+          },
           "contrastWarnings": {
             "description": "ADR-0119: the resolved pairs below their contrast, light theme first; empty when every pair passes. Warnings only: the appearance is saved anyway.",
             "items": {
@@ -12820,6 +13045,14 @@
           "organization": {
             "$ref": "#/components/schemas/WidgetAppearanceLevel"
           },
+          "organizationBrand": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BrandLevel"
+              }
+            ],
+            "description": "ADR-0163 §3: the organization's brand, which its own options win over."
+          },
           "resolved": {
             "$ref": "#/components/schemas/ResolvedWidgetAppearance"
           }
@@ -12827,6 +13060,8 @@
         "required": [
           "options",
           "organization",
+          "brand",
+          "organizationBrand",
           "resolved",
           "contrastWarnings"
         ],
@@ -13877,6 +14112,58 @@
         },
         "required": [
           "resolution"
+        ],
+        "type": "object"
+      },
+      "ResolvedBrand": {
+        "additionalProperties": false,
+        "properties": {
+          "colors": {
+            "additionalProperties": false,
+            "properties": {
+              "dark": {
+                "$ref": "#/components/schemas/ResolvedWidgetColors"
+              },
+              "light": {
+                "$ref": "#/components/schemas/ResolvedWidgetColors"
+              }
+            },
+            "required": [
+              "light",
+              "dark"
+            ],
+            "type": "object"
+          },
+          "logo": {
+            "additionalProperties": false,
+            "properties": {
+              "dark": {
+                "nullable": true,
+                "pattern": "^[A-Za-z0-9_-]{1,128}$",
+                "type": "string"
+              },
+              "light": {
+                "nullable": true,
+                "pattern": "^[A-Za-z0-9_-]{1,128}$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "light",
+              "dark"
+            ],
+            "type": "object"
+          },
+          "radius": {
+            "maximum": 24,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "colors",
+          "radius",
+          "logo"
         ],
         "type": "object"
       },
@@ -32267,6 +32554,405 @@
         ]
       }
     },
+    "/v1/installation/brand": {
+      "get": {
+        "operationId": "organizationBrandRead",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationBrand"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "OrganizationBrand"
+        ]
+      },
+      "put": {
+        "operationId": "organizationBrandConfigure",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BrandOptions"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationBrand"
+                }
+              }
+            },
+            "description": "The brand of the organization as it is now"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "OrganizationBrand"
+        ]
+      }
+    },
+    "/v1/installation/brand/logos/{theme}": {
+      "delete": {
+        "operationId": "organizationBrandRemoveLogo",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "theme",
+            "required": true,
+            "schema": {
+              "enum": [
+                "light",
+                "dark"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationBrand"
+                }
+              }
+            },
+            "description": "The brand of the organization as it is now"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "OrganizationBrand"
+        ]
+      },
+      "get": {
+        "operationId": "organizationBrandReadLogo",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "theme",
+            "required": true,
+            "schema": {
+              "enum": [
+                "light",
+                "dark"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/webp": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The logo, as WebP"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "OrganizationBrand"
+        ]
+      },
+      "put": {
+        "operationId": "organizationBrandUploadLogo",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "theme",
+            "required": true,
+            "schema": {
+              "enum": [
+                "light",
+                "dark"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "properties": {
+                  "file": {
+                    "description": "The logo (PNG, WebP or JPEG; never SVG), at most 256 KB and 1024 px on its longer side",
+                    "format": "binary",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "file"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationBrand"
+                }
+              }
+            },
+            "description": "The brand of the organization as it is now"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Payload Too Large"
+          },
+          "415": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "OrganizationBrand"
+        ]
+      }
+    },
     "/v1/installation/first-steps": {
       "get": {
         "operationId": "installationSettingsFirstSteps",
@@ -43530,6 +44216,527 @@
         },
         "tags": [
           "AutomationRules"
+        ]
+      }
+    },
+    "/v1/products/{productId}/brand": {
+      "get": {
+        "operationId": "productBrandShow",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "productId",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductBrand"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "ProductBrand"
+        ]
+      },
+      "put": {
+        "operationId": "productBrandConfigure",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "productId",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BrandOptions"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductBrand"
+                }
+              }
+            },
+            "description": "The brand of the product as it is now"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "ProductBrand"
+        ]
+      }
+    },
+    "/v1/products/{productId}/brand/logos/{theme}": {
+      "delete": {
+        "operationId": "productBrandRemoveLogo",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "productId",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "theme",
+            "required": true,
+            "schema": {
+              "enum": [
+                "light",
+                "dark"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductBrand"
+                }
+              }
+            },
+            "description": "The brand of the product as it is now"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "ProductBrand"
+        ]
+      },
+      "get": {
+        "operationId": "productBrandReadLogo",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "productId",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "theme",
+            "required": true,
+            "schema": {
+              "enum": [
+                "light",
+                "dark"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/webp": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The logo, as WebP"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "ProductBrand"
+        ]
+      },
+      "put": {
+        "operationId": "productBrandUploadLogo",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "productId",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "theme",
+            "required": true,
+            "schema": {
+              "enum": [
+                "light",
+                "dark"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "properties": {
+                  "file": {
+                    "description": "The logo (PNG, WebP or JPEG; never SVG), at most 256 KB and 1024 px on its longer side",
+                    "format": "binary",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "file"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductBrand"
+                }
+              }
+            },
+            "description": "The brand of the product as it is now"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Payload Too Large"
+          },
+          "415": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "ProductBrand"
         ]
       }
     },

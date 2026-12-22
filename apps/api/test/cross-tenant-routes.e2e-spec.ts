@@ -261,11 +261,16 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'PUT /v1/installation/attachment-retention': () => [probe('attacker', 'PUT', '/v1/installation/attachment-retention', 200, { days: 90, startsFrom: 'TICKET_RESOLVED', confirmedCount: 0 })],
   // ADR-0107 §22: the organization's widget appearance; its save checks every product of A, never one of B.
   'GET /v1/installation/widget-appearance': () => [probe('attacker', 'GET', '/v1/installation/widget-appearance', 200)],
+  'GET /v1/installation/brand': () => [probe('attacker', 'GET', '/v1/installation/brand', 200)],
   'PUT /v1/installation/widget-appearance': () => [probe('attacker', 'PUT', '/v1/installation/widget-appearance', 200, { radius: 12 })],
+  'PUT /v1/installation/brand': () => [probe('attacker', 'PUT', '/v1/installation/brand', 200, { radius: 12 })],
   // ADR-0107 §21: the organization's logos are A's own: no file is 422 INVALID_WIDGET_LOGO_IMAGE, A has no logo to stream, removing none is a no-op.
   'PUT /v1/installation/widget-appearance/logos/{theme}': () => [probe('attacker', 'PUT', '/v1/installation/widget-appearance/logos/light', 422)],
+  'PUT /v1/installation/brand/logos/{theme}': () => [probe('attacker', 'PUT', '/v1/installation/brand/logos/light', 422)],
   'DELETE /v1/installation/widget-appearance/logos/{theme}': () => [probe('attacker', 'DELETE', '/v1/installation/widget-appearance/logos/light', 200)],
+  'DELETE /v1/installation/brand/logos/{theme}': () => [probe('attacker', 'DELETE', '/v1/installation/brand/logos/light', 200)],
   'GET /v1/installation/widget-appearance/logos/{theme}': () => [probe('attacker', 'GET', '/v1/installation/widget-appearance/logos/light', NOT_FOUND)],
+  'GET /v1/installation/brand/logos/{theme}': () => [probe('attacker', 'GET', '/v1/installation/brand/logos/light', NOT_FOUND)],
   'POST /v1/installation/first-steps/dismissal': () => [probe('attacker', 'POST', '/v1/installation/first-steps/dismissal', 204)],
   'POST /v1/installation/first-steps/just-in-time': (_, b) => [probe('attacker', 'POST', '/v1/installation/first-steps/just-in-time', NOT_FOUND, { providerId: b.providerId })],
   // Health: no tenant data at all.
@@ -412,6 +417,7 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   ],
   'PUT /v1/products/{productId}/satisfaction-survey': (_, b) => [probe('attacker', 'PUT', `/v1/products/${b.productId}/satisfaction-survey`, NOT_FOUND, SATISFACTION_SURVEY_PUT)],
   'GET /v1/products/{productId}/widget-appearance': (_, b) => [probe('attacker', 'GET', `/v1/products/${b.productId}/widget-appearance`, NOT_FOUND)],
+  'GET /v1/products/{productId}/brand': (_, b) => [probe('attacker', 'GET', `/v1/products/${b.productId}/brand`, NOT_FOUND)],
   // ADR-0110 §1, §2: B's product receives internal requests (set up below), yet it is never a target in A, and its flag is nobody's to read or change from A.
   'GET /v1/products/{productId}/internal-requests': (_, b) => [probe('attacker', 'GET', `/v1/products/${b.productId}/internal-requests`, NOT_FOUND)],
   'PUT /v1/products/{productId}/internal-requests': (_, b) => [probe('attacker', 'PUT', `/v1/products/${b.productId}/internal-requests`, NOT_FOUND, { receivesInternalRequests: false })],
@@ -422,6 +428,7 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
     probe('attacker', 'GET', `/v1/products/${b.productId}/internal-request-metrics?from=2026-01-01T00:00:00.000Z&to=2026-02-01T00:00:00.000Z`, NOT_FOUND),
   ],
   'PUT /v1/products/{productId}/widget-appearance': (_, b) => [probe('attacker', 'PUT', `/v1/products/${b.productId}/widget-appearance`, NOT_FOUND, { radius: 4 })],
+  'PUT /v1/products/{productId}/brand': (_, b) => [probe('attacker', 'PUT', `/v1/products/${b.productId}/brand`, NOT_FOUND, { radius: 4 })],
   // ADR-0116: B's product groups are not found in A; A's own group never takes B's product or topic (from A's side they name nothing).
   'GET /v1/product-groups': () => [probe('attacker', 'GET', '/v1/product-groups', 200)],
   'POST /v1/product-groups': () => [probe('attacker', 'POST', '/v1/product-groups', 201, { name: 'Alpha Group Two' })],
@@ -466,8 +473,11 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'GET /v1/product-groups/{groupId}/widget-appearance/logos/{theme}': (_, b) => [probe('attacker', 'GET', `/v1/product-groups/${b.productGroupId}/widget-appearance/logos/light`, NOT_FOUND)],
   // ADR-0107 §21: B's product is not found before any upload is decoded.
   'PUT /v1/products/{productId}/widget-appearance/logos/{theme}': (_, b) => [probe('attacker', 'PUT', `/v1/products/${b.productId}/widget-appearance/logos/light`, NOT_FOUND)],
+  'PUT /v1/products/{productId}/brand/logos/{theme}': (_, b) => [probe('attacker', 'PUT', `/v1/products/${b.productId}/brand/logos/light`, NOT_FOUND)],
   'DELETE /v1/products/{productId}/widget-appearance/logos/{theme}': (_, b) => [probe('attacker', 'DELETE', `/v1/products/${b.productId}/widget-appearance/logos/light`, NOT_FOUND)],
+  'DELETE /v1/products/{productId}/brand/logos/{theme}': (_, b) => [probe('attacker', 'DELETE', `/v1/products/${b.productId}/brand/logos/light`, NOT_FOUND)],
   'GET /v1/products/{productId}/widget-appearance/logos/{theme}': (_, b) => [probe('attacker', 'GET', `/v1/products/${b.productId}/widget-appearance/logos/light`, NOT_FOUND)],
+  'GET /v1/products/{productId}/brand/logos/{theme}': (_, b) => [probe('attacker', 'GET', `/v1/products/${b.productId}/brand/logos/light`, NOT_FOUND)],
   'PUT /v1/products/{productId}/default-new-status': (a, b) => [
     probe('attacker', 'PUT', `/v1/products/${b.productId}/default-new-status`, NOT_FOUND, { statusId: b.statusId }),
     probe('attacker', 'PUT', `/v1/products/${a.productId}/default-new-status`, NOT_FOUND, { statusId: b.statusId }),

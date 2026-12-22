@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import {
+  brandOptionsSchema,
+  organizationBrandSchema,
+  productBrandSchema,
   organizationWidgetAppearanceSchema,
   productWidgetAppearanceSchema,
   publicWidgetAppearanceSchema,
@@ -89,22 +92,34 @@ describe('widget appearance (ADR-0107 §15, §22)', () => {
     const warning = { theme: 'dark', pair: 'ink/surface', ratio: 2.1, required: 4.5, field: 'colors.dark.ink', suggestion: '#9ca3af' };
 
     it('reads a product: its own options, the organization options, the resolved appearance and its contrast warnings', () => {
-      const view = { options: level, organization: { variant: 'chat' }, resolved, contrastWarnings: [warning] };
+      const view = { options: level, organization: { variant: 'chat' }, brand: level, organizationBrand: { radius: 2 }, resolved, contrastWarnings: [warning] };
       expect(productWidgetAppearanceSchema.parse(view)).toEqual(view);
-      const empty = { options: {}, organization: {}, resolved, contrastWarnings: [] };
+      const empty = { options: {}, organization: {}, brand: {}, organizationBrand: {}, resolved, contrastWarnings: [] };
       expect(productWidgetAppearanceSchema.parse(empty)).toEqual(empty);
-      expect(productWidgetAppearanceSchema.safeParse({ options: {}, organization: {}, resolved }).success).toBe(false);
+      expect(productWidgetAppearanceSchema.safeParse({ options: {}, organization: {}, brand: {}, organizationBrand: {}, resolved }).success).toBe(false);
     });
 
     it('reads the organization: its options, the resolved appearance, its warnings and the inheriting products below their contrast', () => {
       const view = {
         options: level,
+        brand: {},
         resolved,
         contrastWarnings: [],
         productContrastWarnings: [{ productId: '019a0000-0000-7000-8000-0000000000a1', productName: 'iBuilder', contrastWarnings: [warning] }],
       };
       expect(organizationWidgetAppearanceSchema.parse(view)).toEqual(view);
-      expect(organizationWidgetAppearanceSchema.safeParse({ options: level, resolved, contrastWarnings: [] }).success).toBe(false);
+      expect(organizationWidgetAppearanceSchema.safeParse({ options: level, brand: {}, resolved, contrastWarnings: [] }).success).toBe(false);
+    });
+
+    it('reads the brand of a product and of the organization: colours, radius and logos only (ADR-0163 §1)', () => {
+      const brand = { colors: resolved.colors, radius: resolved.radius, logo: resolved.logo };
+      const view = { options: level, organization: {}, resolved: brand, contrastWarnings: [warning] };
+      expect(productBrandSchema.parse(view)).toEqual(view);
+      expect(productBrandSchema.safeParse({ ...view, options: { theme: 'dark' } }).success).toBe(false);
+      const organization = { options: {}, resolved: brand, contrastWarnings: [], productContrastWarnings: [] };
+      expect(organizationBrandSchema.parse(organization)).toEqual(organization);
+      expect(brandOptionsSchema.parse({ colors: { light: { accent: '#0F766E' }, dark: {} } })).toEqual({ colors: { light: { accent: '#0f766e' } } });
+      expect(brandOptionsSchema.safeParse({ font: 'host' }).success).toBe(false);
     });
 
     it('keeps a level as stored: lower-case colours only and no unknown option', () => {

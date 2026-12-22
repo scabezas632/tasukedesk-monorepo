@@ -62,7 +62,7 @@ describe('the widget appearance of the organization (ADR-0107 §22, ADR-0119): G
 
   describe('reading it', () => {
     it('shows the Tasuke defaults while the organization never saved it', async () => {
-      expect(expectOk(await get.execute({ actor: admin(true) }))).toEqual({ options: {}, resolved: DEFAULT_WIDGET_APPEARANCE, contrastWarnings: [], productContrastWarnings: [] });
+      expect(expectOk(await get.execute({ actor: admin(true) }))).toEqual({ options: {}, brand: {}, resolved: DEFAULT_WIDGET_APPEARANCE, contrastWarnings: [], productContrastWarnings: [] });
     });
 
     it('resolves the saved options over the defaults', async () => {
@@ -168,7 +168,7 @@ describe('the widget appearance of the organization (ADR-0107 §22, ADR-0119): G
 
     it('goes back to the defaults with an empty body once saved', async () => {
       expectOk(await configure.execute({ actor: admin(true), options: LIGHTER_INK }));
-      expect(expectOk(await configure.execute({ actor: admin(true), options: {} }))).toEqual({ options: {}, resolved: DEFAULT_WIDGET_APPEARANCE, contrastWarnings: [], productContrastWarnings: [] });
+      expect(expectOk(await configure.execute({ actor: admin(true), options: {} }))).toEqual({ options: {}, brand: {}, resolved: DEFAULT_WIDGET_APPEARANCE, contrastWarnings: [], productContrastWarnings: [] });
       expect((await settings.widgetAppearance())?.options).toEqual({});
       expect(events.events).toHaveLength(2);
     });

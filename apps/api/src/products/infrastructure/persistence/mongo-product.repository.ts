@@ -23,7 +23,7 @@ import { isSatisfactionScale } from '../../../shared/kernel/satisfaction-scale.j
 import type { TimeInStatusReportSettings } from '../../../shared/kernel/time-in-status-report-settings.js';
 import type { SatisfactionSurveySettings } from '../../../shared/kernel/satisfaction-survey-settings.js';
 import { isProductRole, isWorkingProductRole, ProductRole } from '../../../shared/kernel/actor-ref.js';
-import { parseWidgetAppearance } from '../../../shared/kernel/widget-appearance.js';
+import { logosOf, parseWidgetAppearance } from '../../../shared/kernel/widget-appearance.js';
 import type { WidgetAppearanceOptions } from '../../../shared/kernel/widget-appearance.js';
 
 /** The identity of a stored product; a document of before ADR-0044 has a key set URL and no keys. Only the public members of each key are read back. */
@@ -128,7 +128,9 @@ export class MongoProductRepository implements ProductRepository {
       acknowledgement: doc.acknowledgement === null || doc.acknowledgement === undefined ? null : { enabled: doc.acknowledgement.enabled, template: doc.acknowledgement.template ?? null },
       escalationNotice: doc.escalationNotice === null || doc.escalationNotice === undefined ? null : { enabled: doc.escalationNotice.enabled, template: doc.escalationNotice.template ?? null },
       satisfactionSurvey: doc.satisfactionSurvey === null || doc.satisfactionSurvey === undefined ? null : satisfactionSurveyOf(doc.satisfactionSurvey),
-      widgetAppearance: widgetAppearanceOf(doc.widgetAppearance),
+      widgetAppearance: widgetAppearanceOf(doc.widget),
+      brand: widgetAppearanceOf(doc.brand),
+      retainedLogos: logosOf(widgetAppearanceOf(doc.widgetAppearance) ?? {}),
       receivesInternalRequests: doc.receivesInternalRequests ?? false, // stored before ADR-0110: off
       mcpContent: mcpContentOf(doc.mcpContent), // stored before ADR-0104, or a kind left out: off
       mcpActions: mcpActionsOf(doc.mcpActions), // stored before ADR-0153: off
@@ -168,7 +170,9 @@ export class MongoProductRepository implements ProductRepository {
                     excludedCompanyIds: s.satisfactionSurvey.excludedCompanyIds.map((id) => toBinary(id)),
                     excludedTopicIds: s.satisfactionSurvey.excludedTopicIds.map((id) => toBinary(id)),
                   },
-            widgetAppearance: widgetAppearanceDocOf(s.widgetAppearance),
+            // ADR-0163: `widgetAppearance`, the field of before the brand, is left out on purpose: a `$set` without it keeps what earlier versions read.
+            widget: widgetAppearanceDocOf(s.widgetAppearance),
+            brand: widgetAppearanceDocOf(s.brand),
             receivesInternalRequests: s.receivesInternalRequests,
             mcpContent: { ...s.mcpContent },
             mcpActions: { ...s.mcpActions },

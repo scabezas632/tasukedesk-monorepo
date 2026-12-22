@@ -2074,6 +2074,101 @@ export interface BindMcpSignInRequest {
   state: string;
 }
 
+export type BrandLevelColorsDark = {
+  /** @pattern ^#[0-9a-f]{6}$ */
+  accent?: string;
+  /** @pattern ^#[0-9a-f]{6}$ */
+  accentInk?: string;
+  /** @pattern ^#[0-9a-f]{6}$ */
+  edge?: string;
+  /** @pattern ^#[0-9a-f]{6}$ */
+  headerBackground?: string;
+  /** @pattern ^#[0-9a-f]{6}$ */
+  headerInk?: string;
+  /** @pattern ^#[0-9a-f]{6}$ */
+  ink?: string;
+  /** @pattern ^#[0-9a-f]{6}$ */
+  surface?: string;
+};
+
+export type BrandLevelColorsLight = {
+  /** @pattern ^#[0-9a-f]{6}$ */
+  accent?: string;
+  /** @pattern ^#[0-9a-f]{6}$ */
+  accentInk?: string;
+  /** @pattern ^#[0-9a-f]{6}$ */
+  edge?: string;
+  /** @pattern ^#[0-9a-f]{6}$ */
+  headerBackground?: string;
+  /** @pattern ^#[0-9a-f]{6}$ */
+  headerInk?: string;
+  /** @pattern ^#[0-9a-f]{6}$ */
+  ink?: string;
+  /** @pattern ^#[0-9a-f]{6}$ */
+  surface?: string;
+};
+
+export type BrandLevelColors = {
+  dark?: BrandLevelColorsDark;
+  light?: BrandLevelColorsLight;
+};
+
+export type BrandLevelLogo = {
+  /** @pattern ^[A-Za-z0-9_-]{1,128}$ */
+  dark?: string;
+  /** @pattern ^[A-Za-z0-9_-]{1,128}$ */
+  light?: string;
+};
+
+export interface BrandLevel {
+  colors?: BrandLevelColors;
+  logo?: BrandLevelLogo;
+  /**
+     * @minimum 0
+     * @maximum 24
+     */
+  radius?: number;
+}
+
+export interface WidgetColorOptions {
+  /** @pattern ^#[0-9a-fA-F]{6}$ */
+  accent?: string;
+  /** @pattern ^#[0-9a-fA-F]{6}$ */
+  accentInk?: string;
+  /** @pattern ^#[0-9a-fA-F]{6}$ */
+  edge?: string;
+  /** @pattern ^#[0-9a-fA-F]{6}$ */
+  headerBackground?: string;
+  /** @pattern ^#[0-9a-fA-F]{6}$ */
+  headerInk?: string;
+  /** @pattern ^#[0-9a-fA-F]{6}$ */
+  ink?: string;
+  /** @pattern ^#[0-9a-fA-F]{6}$ */
+  surface?: string;
+}
+
+export type BrandOptionsColors = {
+  dark?: WidgetColorOptions;
+  light?: WidgetColorOptions;
+};
+
+export type BrandOptionsLogo = {
+  /** @pattern ^[A-Za-z0-9_-]{1,128}$ */
+  dark?: string;
+  /** @pattern ^[A-Za-z0-9_-]{1,128}$ */
+  light?: string;
+};
+
+export interface BrandOptions {
+  colors?: BrandOptionsColors;
+  logo?: BrandOptionsLogo;
+  /**
+     * @minimum 0
+     * @maximum 24
+     */
+  radius?: number;
+}
+
 export type BulkCustomFieldAdoptionResultProductsItem = {
   outcome: string;
   productId: string;
@@ -5829,6 +5924,107 @@ export interface OpenTicketRequest {
   topicId?: string;
 }
 
+/**
+ * @pattern ^colors\.(light|dark)\.(ink|accentInk|accent|headerInk|edge)$
+ */
+export type WidgetContrastField = string;
+
+export type WidgetContrastPair = typeof WidgetContrastPair[keyof typeof WidgetContrastPair];
+
+
+export const WidgetContrastPair = {
+  'ink/surface': 'ink/surface',
+  'accentInk/accent': 'accentInk/accent',
+  'accent/surface': 'accent/surface',
+  'headerInk/headerBackground': 'headerInk/headerBackground',
+  'ink/statusTint': 'ink/statusTint',
+  'ink/customerTint': 'ink/customerTint',
+  'edge/surface': 'edge/surface',
+} as const;
+
+export type WidgetContrastWarningTheme = typeof WidgetContrastWarningTheme[keyof typeof WidgetContrastWarningTheme];
+
+
+export const WidgetContrastWarningTheme = {
+  light: 'light',
+  dark: 'dark',
+} as const;
+
+export interface WidgetContrastWarning {
+  field: WidgetContrastField;
+  pair: WidgetContrastPair;
+  /**
+     * @minimum 1
+     * @maximum 21
+     */
+  ratio: number;
+  required: number;
+  /** @pattern ^#[0-9a-f]{6}$ */
+  suggestion: string;
+  theme: WidgetContrastWarningTheme;
+}
+
+export interface ProductContrastWarnings {
+  /** @minItems 1 */
+  contrastWarnings: WidgetContrastWarning[];
+  productId: string;
+  productName: string;
+}
+
+export interface ResolvedWidgetColors {
+  /** @pattern ^#[0-9a-f]{6}$ */
+  accent: string;
+  /** @pattern ^#[0-9a-f]{6}$ */
+  accentInk: string;
+  /** @pattern ^#[0-9a-f]{6}$ */
+  edge: string;
+  /** @pattern ^#[0-9a-f]{6}$ */
+  headerBackground: string;
+  /** @pattern ^#[0-9a-f]{6}$ */
+  headerInk: string;
+  /** @pattern ^#[0-9a-f]{6}$ */
+  ink: string;
+  /** @pattern ^#[0-9a-f]{6}$ */
+  surface: string;
+}
+
+export type ResolvedBrandColors = {
+  dark: ResolvedWidgetColors;
+  light: ResolvedWidgetColors;
+};
+
+export type ResolvedBrandLogo = {
+  /**
+     * @nullable
+     * @pattern ^[A-Za-z0-9_-]{1,128}$
+     */
+  dark: string | null;
+  /**
+     * @nullable
+     * @pattern ^[A-Za-z0-9_-]{1,128}$
+     */
+  light: string | null;
+};
+
+export interface ResolvedBrand {
+  colors: ResolvedBrandColors;
+  logo: ResolvedBrandLogo;
+  /**
+     * @minimum 0
+     * @maximum 24
+     */
+  radius: number;
+}
+
+export interface OrganizationBrand {
+  /** ADR-0119: the resolved pairs below their contrast, light theme first; empty when every pair passes. Warnings only: the appearance is saved anyway. */
+  contrastWarnings: WidgetContrastWarning[];
+  options: BrandLevel;
+  /** The products and groups whose widget resolves to pairs below their contrast, in the order the store answers them. */
+  productContrastWarnings: ProductContrastWarnings[];
+  resolved: ResolvedBrand;
+}
+
 export type OrganizationCustomFieldFill = typeof OrganizationCustomFieldFill[keyof typeof OrganizationCustomFieldFill];
 
 
@@ -5912,46 +6108,6 @@ export interface OrganizationCustomFieldCatalog {
      * @maximum 9007199254740991
      */
   maxActiveFields: number;
-}
-
-/**
- * @pattern ^colors\.(light|dark)\.(ink|accentInk|accent|headerInk|edge)$
- */
-export type WidgetContrastField = string;
-
-export type WidgetContrastPair = typeof WidgetContrastPair[keyof typeof WidgetContrastPair];
-
-
-export const WidgetContrastPair = {
-  'ink/surface': 'ink/surface',
-  'accentInk/accent': 'accentInk/accent',
-  'accent/surface': 'accent/surface',
-  'headerInk/headerBackground': 'headerInk/headerBackground',
-  'ink/statusTint': 'ink/statusTint',
-  'ink/customerTint': 'ink/customerTint',
-  'edge/surface': 'edge/surface',
-} as const;
-
-export type WidgetContrastWarningTheme = typeof WidgetContrastWarningTheme[keyof typeof WidgetContrastWarningTheme];
-
-
-export const WidgetContrastWarningTheme = {
-  light: 'light',
-  dark: 'dark',
-} as const;
-
-export interface WidgetContrastWarning {
-  field: WidgetContrastField;
-  pair: WidgetContrastPair;
-  /**
-     * @minimum 1
-     * @maximum 21
-     */
-  ratio: number;
-  required: number;
-  /** @pattern ^#[0-9a-f]{6}$ */
-  suggestion: string;
-  theme: WidgetContrastWarningTheme;
 }
 
 export type WidgetFont = typeof WidgetFont[keyof typeof WidgetFont];
@@ -6040,30 +6196,6 @@ export interface WidgetAppearanceLevel {
   variant?: WidgetVariant;
 }
 
-export interface ProductContrastWarnings {
-  /** @minItems 1 */
-  contrastWarnings: WidgetContrastWarning[];
-  productId: string;
-  productName: string;
-}
-
-export interface ResolvedWidgetColors {
-  /** @pattern ^#[0-9a-f]{6}$ */
-  accent: string;
-  /** @pattern ^#[0-9a-f]{6}$ */
-  accentInk: string;
-  /** @pattern ^#[0-9a-f]{6}$ */
-  edge: string;
-  /** @pattern ^#[0-9a-f]{6}$ */
-  headerBackground: string;
-  /** @pattern ^#[0-9a-f]{6}$ */
-  headerInk: string;
-  /** @pattern ^#[0-9a-f]{6}$ */
-  ink: string;
-  /** @pattern ^#[0-9a-f]{6}$ */
-  surface: string;
-}
-
 export type ResolvedWidgetAppearanceColors = {
   dark: ResolvedWidgetColors;
   light: ResolvedWidgetColors;
@@ -6098,6 +6230,8 @@ export interface ResolvedWidgetAppearance {
 }
 
 export interface OrganizationWidgetAppearance {
+  /** ADR-0163 §3: the organization's brand, which these options win over. */
+  brand: BrandLevel;
   /** ADR-0119: the resolved pairs below their contrast, light theme first; empty when every pair passes. Warnings only: the appearance is saved anyway. */
   contrastWarnings: WidgetContrastWarning[];
   options: WidgetAppearanceLevel;
@@ -6233,6 +6367,14 @@ export interface ProductAliasList {
   items: ProductAlias[];
 }
 
+export interface ProductBrand {
+  /** ADR-0119: the resolved pairs below their contrast, light theme first; empty when every pair passes. Warnings only: the appearance is saved anyway. */
+  contrastWarnings: WidgetContrastWarning[];
+  options: BrandLevel;
+  organization: BrandLevel;
+  resolved: ResolvedBrand;
+}
+
 export interface ProductCreated {
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
@@ -6334,6 +6476,7 @@ export interface ProductGroupWidgetAppearance {
   contrastWarnings: WidgetContrastWarning[];
   options: WidgetAppearanceLevel;
   organization: WidgetAppearanceLevel;
+  organizationBrand: BrandLevel;
   resolved: ResolvedWidgetAppearance;
 }
 
@@ -6751,10 +6894,14 @@ export interface ProductUsages {
 }
 
 export interface ProductWidgetAppearance {
+  /** ADR-0163 §3: the product's own brand, which wins over the organization's options. */
+  brand: BrandLevel;
   /** ADR-0119: the resolved pairs below their contrast, light theme first; empty when every pair passes. Warnings only: the appearance is saved anyway. */
   contrastWarnings: WidgetContrastWarning[];
   options: WidgetAppearanceLevel;
   organization: WidgetAppearanceLevel;
+  /** ADR-0163 §3: the organization's brand, which its own options win over. */
+  organizationBrand: BrandLevel;
   resolved: ResolvedWidgetAppearance;
 }
 
@@ -10809,23 +10956,6 @@ export interface ValidationProblemDetails {
   type: string;
 }
 
-export interface WidgetColorOptions {
-  /** @pattern ^#[0-9a-fA-F]{6}$ */
-  accent?: string;
-  /** @pattern ^#[0-9a-fA-F]{6}$ */
-  accentInk?: string;
-  /** @pattern ^#[0-9a-fA-F]{6}$ */
-  edge?: string;
-  /** @pattern ^#[0-9a-fA-F]{6}$ */
-  headerBackground?: string;
-  /** @pattern ^#[0-9a-fA-F]{6}$ */
-  headerInk?: string;
-  /** @pattern ^#[0-9a-fA-F]{6}$ */
-  ink?: string;
-  /** @pattern ^#[0-9a-fA-F]{6}$ */
-  surface?: string;
-}
-
 export type WidgetAppearanceOptionsColors = {
   dark?: WidgetColorOptions;
   light?: WidgetColorOptions;
@@ -11554,6 +11684,11 @@ days: number;
 startsFrom: AttachmentRetentionStartsFrom;
 };
 
+export type OrganizationBrandUploadLogoBody = {
+  /** The logo (PNG, WebP or JPEG; never SVG), at most 256 KB and 1024 px on its longer side */
+  file: Blob | File;
+};
+
 export type OrganizationWidgetAppearanceUploadLogoBody = {
   /** The logo (PNG, WebP or JPEG; never SVG), at most 256 KB and 1024 px on its longer side */
   file: Blob | File;
@@ -11817,6 +11952,11 @@ limit?: number;
  * @maxLength 200
  */
 cursor?: string;
+};
+
+export type ProductBrandUploadLogoBody = {
+  /** The logo (PNG, WebP or JPEG; never SVG), at most 256 KB and 1024 px on its longer side */
+  file: Blob | File;
 };
 
 export type CompanyTagsCompaniesParams = {

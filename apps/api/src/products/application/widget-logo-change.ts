@@ -35,6 +35,8 @@ export interface WidgetLogoChangeDeps {
 export interface SavedWidgetLogo<V> {
   readonly view: V;
   readonly previous: WidgetAppearanceOptions;
+  /** Every logo the level still names after the save, in any of its fields: the replaced file is deleted only when it is not one of them (ADR-0163, migration). */
+  readonly named: readonly WidgetLogoRef[];
 }
 
 export interface WidgetLogoChange {
@@ -47,8 +49,8 @@ export interface WidgetLogoChange {
 /**
  * ADR-0107 §21, the one flow of a logo change at either level: the upload is checked and re-encoded, its bytes are stored under a new reference, and the level is
  * saved through its own configure use case with that reference (policy, revision bump, event and audit as any save). Orphans are deleted right after the outcome
- * is known, never left for a sweep: the new bytes when the save failed or threw, the replaced ones once it committed (a reference names the bytes of one upload only, so no
- * other level or product can still name them). A failed delete is logged and never fails the change; the bytes stay unreachable, since only a current reference is
+ * is known, never left for a sweep: the new bytes when the save failed or threw, the replaced ones once it committed, unless another field of the
+ * same level still names them (a reference names the bytes of one upload only, so no other level or product can). A failed delete is logged and never fails the change; the bytes stay unreachable, since only a current reference is
  * served.
  */
 export async function changeWidgetLogo<V, E>(
@@ -74,7 +76,7 @@ export async function changeWidgetLogo<V, E>(
     return Err(saved.unwrapErr());
   }
   const replaced = saved.unwrap().previous.logo?.[change.theme];
-  if (replaced !== undefined && replaced !== ref) await discard(deps, change.tenantId, replaced);
+  if (replaced !== undefined && !saved.unwrap().named.includes(replaced)) await discard(deps, change.tenantId, replaced);
   return Ok(saved.unwrap().view);
 }
 

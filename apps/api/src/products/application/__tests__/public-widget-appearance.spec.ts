@@ -5,7 +5,7 @@ import { OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../test/support/tenant
 import { None, Some } from '../../../shared/kernel/result.js';
 import type { Option } from '../../../shared/kernel/result.js';
 import { DEFAULT_WIDGET_APPEARANCE, parseWidgetAppearance, WidgetLogoRef } from '../../../shared/kernel/widget-appearance.js';
-import type { WidgetAppearanceOptions } from '../../../shared/kernel/widget-appearance.js';
+import type { BrandOptions, WidgetAppearanceOptions } from '../../../shared/kernel/widget-appearance.js';
 import { ProductNotFoundError, WidgetLogoNotFoundError } from '../../domain/product.errors.js';
 import type { OrganizationWidgetAppearanceReader } from '../product-widget-appearance.js';
 import { GetPublicWidgetAppearance, GetPublicWidgetLogo } from '../public-widget-appearance.js';
@@ -19,12 +19,13 @@ const options = (input: unknown): WidgetAppearanceOptions => expectOk(parseWidge
 class FakeDirectory implements PublicWidgetAppearanceDirectory {
   readonly asked: string[] = [];
   products = new Map<string, WidgetAppearanceOptions>();
+  brands = new Map<string, BrandOptions>();
   names = new Map<string, string>();
   tenantId = TEST_TENANT_ID;
   productOf(productKey: string): Promise<Option<PublicWidgetProduct>> {
     this.asked.push(productKey);
     const found = this.products.get(productKey);
-    return Promise.resolve(found === undefined ? None : Some({ tenantId: this.tenantId, productId: productKey, name: this.names.get(productKey) ?? 'Billing', options: found }));
+    return Promise.resolve(found === undefined ? None : Some({ tenantId: this.tenantId, productId: productKey, name: this.names.get(productKey) ?? 'Billing', options: found, brand: this.brands.get(productKey) ?? {} }));
   }
   /** The groups (ADR-0116 §5): a group's own options by its key, named by the group. */
   groups = new Map<string, WidgetAppearanceOptions>();
@@ -38,6 +39,11 @@ class FakeDirectory implements PublicWidgetAppearanceDirectory {
 class FakeOrganization implements OrganizationWidgetAppearanceReader {
   reads = 0;
   options: WidgetAppearanceOptions = {};
+  brand: BrandOptions = {};
+  organizationBrand(): Promise<BrandOptions> {
+    return Promise.resolve(this.brand);
+  }
+
   organizationOptions(): Promise<WidgetAppearanceOptions> {
     this.reads += 1;
     return Promise.resolve(this.options);
@@ -57,7 +63,7 @@ describe('GetPublicWidgetAppearance (ADR-0107 §18, §22): the resolved appearan
 
   it('answers the Tasuke defaults for a product and an organization that set nothing', async () => {
     directory.products.set(KEY, {});
-    expect(expectOk(await get.execute({ productKey: KEY }))).toEqual({ ownerId: KEY, name: 'Billing', resolved: DEFAULT_WIDGET_APPEARANCE });
+    expect(expectOk(await get.execute({ productKey: KEY }))).toEqual({ ownerId: KEY, name: 'Billing', resolved: DEFAULT_WIDGET_APPEARANCE, brand: { colors: DEFAULT_WIDGET_APPEARANCE.colors, radius: DEFAULT_WIDGET_APPEARANCE.radius, logo: DEFAULT_WIDGET_APPEARANCE.logo } });
   });
 
   it('names the product by its current name, for the logo\'s alt text and the header without a logo (ADR-0107 §21)', async () => {
@@ -132,6 +138,14 @@ describe('GetPublicWidgetLogo (ADR-0107 §21): a logo by its public address, onl
     directory.products.set(KEY, { logo: { light, dark } });
     expect(Buffer.from(expectOk(await get.execute({ productId: KEY, ref: light })).bytes)).toEqual(Buffer.from(logoOf(1).bytes));
     expect(Buffer.from(expectOk(await get.execute({ productId: KEY, ref: dark })).bytes)).toEqual(Buffer.from(logoOf(2).bytes));
+  });
+
+  it('serves the logo of the brand that the public pages show, also when the widget replaced it (ADR-0163 §2)', async () => {
+    const [ofBrand, ofWidget] = [await store.put(TEST_TENANT_ID, logoOf(5)), await store.put(TEST_TENANT_ID, logoOf(6))];
+    directory.products.set(KEY, { logo: { light: ofWidget } });
+    directory.brands.set(KEY, { logo: { light: ofBrand } });
+    expectOk(await get.execute({ productId: KEY, ref: ofBrand }));
+    expectOk(await get.execute({ productId: KEY, ref: ofWidget }));
   });
 
   it('serves the organization logo a product inherits, in the organization of the product', async () => {

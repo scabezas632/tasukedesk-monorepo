@@ -53,16 +53,29 @@ describe('MongoWidgetAppearanceSettings', () => {
     await reset();
     await inTenant(TEST_TENANT_ID, () => store.configureWidgetAppearance({ options: parseWidgetAppearance({ colors: { light: { accent: '#0f766e' } }, logo: { light: 'org-logo' } }).unwrap(), configuredAt: AT, configuredBy: ADMIN }));
     const raw = await model.collection.findOne({});
-    expect(Object.keys(raw ?? {}).sort()).toEqual(['_id', 'appearance', 'configuredAt', 'configuredBy', 'tenantId']);
-    expect((raw?.['configuredBy'] as { sub_type: number }).sub_type).toBe(4);
-    expect(raw?.['appearance']).toEqual({ colors: { light: { accent: '#0f766e' } }, logo: { light: 'org-logo' } });
+    expect(Object.keys(raw ?? {}).sort()).toEqual(['_id', 'tenantId', 'widget']);
+    expect((raw?.['widget'] as { configuredBy: { sub_type: number } }).configuredBy.sub_type).toBe(4);
+    expect((raw?.['widget'] as { options: unknown }).options).toEqual({ colors: { light: { accent: '#0f766e' } }, logo: { light: 'org-logo' } });
   });
 
   it('refuses to read a stored appearance the parser would not accept: corruption, not inheritance', async () => {
     await reset();
     await inTenant(TEST_TENANT_ID, () => store.configureWidgetAppearance({ options: { radius: 2 }, configuredAt: AT, configuredBy: ADMIN }));
-    await model.collection.updateOne({}, { $set: { 'appearance.radius': 99 } });
+    await model.collection.updateOne({}, { $set: { 'widget.options.radius': 99 } });
     await expect(inTenant(TEST_TENANT_ID, () => store.widgetAppearance())).rejects.toThrow('corrupt widget appearance');
+  });
+
+  it('never writes the appearance of before the brand, which earlier versions read, and names its logos as kept (ADR-0163, migration)', async () => {
+    await reset();
+    await inTenant(TEST_TENANT_ID, async () => {
+      expect(await store.retainedLogos()).toEqual([]);
+      await store.bumpRevision();
+      await model.collection.updateOne({}, { $set: { appearance: { radius: 4, logo: { light: 'shared' } } } });
+      expect([await store.widgetAppearance(), await store.brand()]).toEqual([undefined, undefined]);
+      await store.configureBrand({ options: { radius: 6 }, configuredAt: AT, configuredBy: ADMIN });
+      expect(await store.retainedLogos()).toEqual(['shared']);
+    });
+    expect((await model.collection.findOne({}))?.['appearance']).toEqual({ radius: 4, logo: { light: 'shared' } });
   });
 
   it('keeps the revision on the organization\'s one document, counting every bump', async () => {

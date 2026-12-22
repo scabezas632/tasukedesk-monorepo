@@ -8,9 +8,10 @@ import type { DomainContextFactory } from '../../shared/kernel/domain-context.js
 import { eventOf } from '../../shared/kernel/event-factory.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
-import { contrastWarnings, parseWidgetAppearance, resolveWidgetAppearance, sameWidgetAppearance } from '../../shared/kernel/widget-appearance.js';
-import type { ResolvedWidgetAppearance, WidgetAppearanceOptions, WidgetContrastWarning } from '../../shared/kernel/widget-appearance.js';
+import { contrastWarnings, logosOf, parseWidgetAppearance, resolveWidgetAppearance, sameWidgetAppearance } from '../../shared/kernel/widget-appearance.js';
+import type { BrandOptions, ResolvedWidgetAppearance, WidgetAppearanceOptions, WidgetContrastWarning } from '../../shared/kernel/widget-appearance.js';
 import { keepingLogos } from '../../products/application/widget-logo-change.js';
+import type { SavedWidgetLogo } from '../../products/application/widget-logo-change.js';
 import type { ProductWidgetAppearances } from './ports/product-widget-appearances.js';
 import type { WidgetAppearanceSettings } from './ports/widget-appearance-settings.js';
 
@@ -30,6 +31,8 @@ export interface ProductContrastWarnings {
  */
 export interface OrganizationWidgetAppearanceView {
   readonly options: WidgetAppearanceOptions;
+  /** ADR-0163 §3: the organization's brand, which its options win over. */
+  readonly brand: BrandOptions;
   readonly resolved: ResolvedWidgetAppearance;
   readonly contrastWarnings: readonly WidgetContrastWarning[];
   readonly productContrastWarnings: readonly ProductContrastWarnings[];
@@ -43,29 +46,30 @@ export interface ConfigureOrganizationWidgetAppearanceCommand {
 }
 
 /** A save of the organization's options: the view as it is now and the options it replaced (whose logos the caller may delete once this committed). */
-export interface AppliedOrganizationWidgetAppearance {
-  readonly view: OrganizationWidgetAppearanceView;
-  readonly previous: WidgetAppearanceOptions;
-}
+export type AppliedOrganizationWidgetAppearance = SavedWidgetLogo<OrganizationWidgetAppearanceView>;
 
 export type ConfigureOrganizationWidgetAppearanceError = InsufficientRoleError | InvalidWidgetAppearanceError;
 
 /** Every product and group whose own options over these organization options miss a contrast, in the order the store answers them. */
-async function productContrastWarnings(products: ProductWidgetAppearances, organization: WidgetAppearanceOptions): Promise<ProductContrastWarnings[]> {
+export async function productContrastWarnings(products: ProductWidgetAppearances, organization: WidgetAppearanceOptions, organizationBrand: BrandOptions): Promise<ProductContrastWarnings[]> {
   const rows = await products.all();
   return rows.flatMap((row) => {
-    const warnings = contrastWarnings(resolveWidgetAppearance({ product: row.options, organization }));
+    const warnings = contrastWarnings(resolveWidgetAppearance({ product: row.options, organization, organizationBrand }));
     return warnings.length === 0 ? [] : [{ productId: row.productId, productName: row.productName, contrastWarnings: warnings }];
   });
 }
 
-async function viewOf(options: WidgetAppearanceOptions, products: ProductWidgetAppearances): Promise<OrganizationWidgetAppearanceView> {
-  const resolved = resolveWidgetAppearance({ product: {}, organization: options });
-  return { options, resolved, contrastWarnings: contrastWarnings(resolved), productContrastWarnings: await productContrastWarnings(products, options) };
+async function viewOf(options: WidgetAppearanceOptions, brand: BrandOptions, products: ProductWidgetAppearances): Promise<OrganizationWidgetAppearanceView> {
+  const resolved = resolveWidgetAppearance({ product: {}, organization: options, organizationBrand: brand });
+  return { options, brand, resolved, contrastWarnings: contrastWarnings(resolved), productContrastWarnings: await productContrastWarnings(products, options, brand) };
 }
 
-async function currentOptions(settings: Pick<WidgetAppearanceSettings, 'widgetAppearance'>): Promise<WidgetAppearanceOptions> {
+export async function currentOptions(settings: Pick<WidgetAppearanceSettings, 'widgetAppearance'>): Promise<WidgetAppearanceOptions> {
   return (await settings.widgetAppearance())?.options ?? {};
+}
+
+export async function currentBrand(settings: Pick<WidgetAppearanceSettings, 'brand'>): Promise<BrandOptions> {
+  return (await settings.brand())?.options ?? {};
 }
 
 /**
@@ -74,13 +78,13 @@ async function currentOptions(settings: Pick<WidgetAppearanceSettings, 'widgetAp
  */
 export class GetOrganizationWidgetAppearance {
   constructor(
-    private readonly settings: Pick<WidgetAppearanceSettings, 'widgetAppearance'>,
+    private readonly settings: Pick<WidgetAppearanceSettings, 'widgetAppearance' | 'brand'>,
     private readonly products: ProductWidgetAppearances,
   ) {}
 
   async execute(query: { readonly actor: ActorRef }): Promise<Result<OrganizationWidgetAppearanceView, InsufficientRoleError>> {
     if (query.actor.type !== 'AGENT' || !isTenantAdmin(query.actor)) return Err(new InsufficientRoleError('TENANT_ADMIN'));
-    return Ok(await viewOf(await currentOptions(this.settings), this.products));
+    return Ok(await viewOf(await currentOptions(this.settings), await currentBrand(this.settings), this.products));
   }
 }
 
@@ -122,12 +126,14 @@ export class ConfigureOrganizationWidgetAppearance {
       const parsed = parseWidgetAppearance(next(previous));
       if (parsed.isErr()) return Err(new InvalidWidgetAppearanceError(parsed.unwrapErr()));
       const options = parsed.unwrap();
-      const view = await viewOf(options, this.products);
-      if (sameWidgetAppearance(previous, options)) return Ok({ view, previous });
+      const brand = await currentBrand(this.settings);
+      const named = [...logosOf(options), ...logosOf(brand), ...(await this.settings.retainedLogos())];
+      const view = await viewOf(options, brand, this.products);
+      if (sameWidgetAppearance(previous, options)) return Ok({ view, previous, named });
       await this.settings.bumpRevision(); // in this unit of work: a concurrent product save conflicts on it
       await this.settings.configureWidgetAppearance({ options, configuredAt: ctx.now, configuredBy: actor.agentId });
       await this.events.record([eventOf(ORGANIZATION_WIDGET_APPEARANCE_CONFIGURED, { type: 'WidgetAppearanceSettings', id: ctx.tenantId, productId: null }, {}, ctx)]);
-      return Ok({ view, previous });
+      return Ok({ view, previous, named });
     });
   }
 }

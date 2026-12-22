@@ -11,7 +11,7 @@ import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { ActorRef, ProductRole } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { parseWidgetAppearance, WidgetLogoRef } from '../../../shared/kernel/widget-appearance.js';
-import type { WidgetAppearanceOptions } from '../../../shared/kernel/widget-appearance.js';
+import type { BrandOptions, WidgetAppearanceOptions } from '../../../shared/kernel/widget-appearance.js';
 import {
   ProductAdministrationNotAllowedError,
   ProductNotFoundError,
@@ -42,6 +42,11 @@ const member = (productId: string, role: ProductRole | null, tenantAdmin = false
 
 class FakeOrganizationAppearance implements OrganizationWidgetAppearanceReader {
   options: WidgetAppearanceOptions = {};
+  brand: BrandOptions = {};
+  organizationBrand(): Promise<BrandOptions> {
+    return Promise.resolve(this.brand);
+  }
+
   organizationOptions(): Promise<WidgetAppearanceOptions> {
     return Promise.resolve(this.options);
   }

@@ -40,7 +40,7 @@ describe('ProductsProductEraser (the products data of a deleted product)', () =>
     await one('tag_catalogs', () => ({ tags: [{}] }));
     await one('custom_field_catalogs', () => ({ fields: [{}] }));
     await one('workflow_canvas_layouts', () => ({}));
-    await one('products', () => ({ slaPolicies: { policies: [{}, {}] }, widgetAppearance: { logo: { light: 'logo-1', dark: 'logo-1' } } }));
+    await one('products', () => ({ slaPolicies: { policies: [{}, {}] }, brand: { logo: { light: 'logo-1' } }, widget: null, widgetAppearance: { logo: { light: 'logo-1', dark: 'logo-1' } } }));
   });
 
   it('counts each kind of the product, in its tenant only, the logo the dark palette repeats once', async () => {

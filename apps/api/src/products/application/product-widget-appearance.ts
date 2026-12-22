@@ -6,7 +6,7 @@ import { Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import { contrastWarnings, resolveWidgetAppearance } from '../../shared/kernel/widget-appearance.js';
-import type { ResolvedWidgetAppearance, WidgetAppearanceOptions, WidgetContrastWarning } from '../../shared/kernel/widget-appearance.js';
+import type { BrandOptions, ResolvedWidgetAppearance, WidgetAppearanceOptions, WidgetContrastWarning } from '../../shared/kernel/widget-appearance.js';
 import type {
   CustomerIssuerTakenError,
   InvalidWidgetAppearanceError,
@@ -14,9 +14,11 @@ import type {
   ProductNotFoundError,
   ProductPrefixTakenError,
 } from '../domain/product.errors.js';
+import type { Product } from '../domain/product.js';
 import type { ProductRepository } from '../domain/product.repository.js';
 import { loadProduct } from './acknowledgement-settings.js';
 import { keepingLogos } from './widget-logo-change.js';
+import type { SavedWidgetLogo } from './widget-logo-change.js';
 import type { ProductConfigurationPolicy } from './product-configuration.policy.js';
 import type { ProductReadPolicy } from './product-read.policy.js';
 
@@ -26,6 +28,8 @@ import type { ProductReadPolicy } from './product-read.policy.js';
  */
 export interface OrganizationWidgetAppearanceReader {
   organizationOptions(): Promise<WidgetAppearanceOptions>;
+  /** ADR-0163 §1: its brand, empty while never saved. */
+  organizationBrand(): Promise<BrandOptions>;
 }
 
 /**
@@ -44,6 +48,9 @@ export interface WidgetAppearanceRevision {
 export interface ProductWidgetAppearanceView {
   readonly options: WidgetAppearanceOptions;
   readonly organization: WidgetAppearanceOptions;
+  /** ADR-0163 §3: the brand of each level, so the page can say where an inherited value comes from. */
+  readonly brand: BrandOptions;
+  readonly organizationBrand: BrandOptions;
   readonly resolved: ResolvedWidgetAppearance;
   readonly contrastWarnings: readonly WidgetContrastWarning[];
 }
@@ -64,10 +71,13 @@ export type ConfigureProductWidgetAppearanceError =
   | ProductPrefixTakenError
   | CustomerIssuerTakenError;
 
-const viewOf = (options: WidgetAppearanceOptions, organization: WidgetAppearanceOptions): ProductWidgetAppearanceView => {
-  const resolved = resolveWidgetAppearance({ product: options, organization });
-  return { options, organization, resolved, contrastWarnings: contrastWarnings(resolved) };
-};
+async function viewOf(product: Pick<Product, 'widgetAppearance' | 'brand'>, reader: OrganizationWidgetAppearanceReader): Promise<ProductWidgetAppearanceView> {
+  const { widgetAppearance: options, brand } = product;
+  const organization = await reader.organizationOptions();
+  const organizationBrand = await reader.organizationBrand();
+  const resolved = resolveWidgetAppearance({ product: options, productBrand: brand, organization, organizationBrand });
+  return { options, organization, brand, organizationBrand, resolved, contrastWarnings: contrastWarnings(resolved) };
+}
 
 /** The widget appearance of a product, read by every agent with a role in it and the tenant admin (ADR-0107 §17: the same readers as the rest of the product). */
 export class GetProductWidgetAppearance {
@@ -83,15 +93,12 @@ export class GetProductWidgetAppearance {
     if (allowed.isErr()) return allowed;
     const loaded = await loadProduct(this.products, productId);
     if (loaded.isErr()) return loaded;
-    return Ok(viewOf(loaded.unwrap().widgetAppearance, await this.organization.organizationOptions()));
+    return Ok(await viewOf(loaded.unwrap(), this.organization));
   }
 }
 
 /** A save of the product's options: the view as it is now and the options it replaced (whose logos the caller may delete once this committed). */
-export interface AppliedProductWidgetAppearance {
-  readonly view: ProductWidgetAppearanceView;
-  readonly previous: WidgetAppearanceOptions;
-}
+export type AppliedProductWidgetAppearance = SavedWidgetLogo<ProductWidgetAppearanceView>;
 
 /**
  * ADR-0107 §17, §20, §22 with ADR-0119: the PRODUCT_ADMIN of the product replaces its own widget options (an option left out inherits from the organization).
@@ -137,12 +144,12 @@ export class ConfigureProductWidgetAppearance {
       const previous = product.widgetAppearance;
       const configured = product.configureWidgetAppearance(next(previous), ctx);
       if (configured.isErr()) return configured;
-      const view = viewOf(product.widgetAppearance, await this.organization.organizationOptions());
-      if (product.peekEvents().length === 0) return Ok({ view, previous });
+      const view = await viewOf(product, this.organization);
+      if (product.peekEvents().length === 0) return Ok({ view, previous, named: product.namedLogos });
       await this.revision.bump(); // in this unit of work: a concurrent organization save conflicts on it
       const saved = await this.products.save(product);
       if (saved.isErr()) return saved;
-      return Ok({ view, previous });
+      return Ok({ view, previous, named: product.namedLogos });
     });
   }
 }

@@ -831,8 +831,14 @@ export type { AutomationNoticePlaceholder } from './automation-notice-placeholde
 export { MESSAGE_BODY_FORMATS } from './message-markdown.js';
 export type { MessageBodyFormat } from './message-markdown.js';
 export {
+  brandLevelSchema,
+  brandOptionSchema,
+  brandOptionsSchema,
   MAX_WIDGET_RADIUS,
+  organizationBrandSchema,
   organizationWidgetAppearanceSchema,
+  productBrandSchema,
+  resolvedBrandSchema,
   productContrastWarningsSchema,
   productWidgetAppearanceSchema,
   publicWidgetAppearanceSchema,
@@ -847,7 +853,12 @@ export {
   widgetVariantSchema,
 } from './widget-appearance.js';
 export type {
+  BrandLevel,
+  BrandOptions,
+  OrganizationBrand,
   OrganizationWidgetAppearance,
+  ProductBrand,
+  ResolvedBrand,
   ProductContrastWarnings,
   ProductWidgetAppearance,
   PublicWidgetAppearance,

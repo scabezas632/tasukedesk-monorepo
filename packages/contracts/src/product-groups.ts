@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { resolvedWidgetAppearanceSchema, widgetAppearanceLevelSchema, widgetContrastWarningsSchema } from './widget-appearance.js';
+import { resolvedWidgetAppearanceSchema, brandLevelSchema, widgetAppearanceLevelSchema, widgetContrastWarningsSchema } from './widget-appearance.js';
 
 const id = z.uuid();
 /** A group's name and an alias's label: the rules of a product's name (trimmed, one Unicode form, 1 to 100 characters), as the domain keeps them. */
@@ -91,7 +91,7 @@ export type ProductGroup = z.infer<typeof productGroupSchema>;
 
 /** ADR-0116 §5: a group's widget appearance for the panel, as a product's (ADR-0107 §22): its own options, the organization's, the appearance they resolve to, and its contrast warnings (ADR-0119). */
 export const productGroupWidgetAppearanceSchema = z
-  .object({ options: widgetAppearanceLevelSchema, organization: widgetAppearanceLevelSchema, resolved: resolvedWidgetAppearanceSchema, contrastWarnings: widgetContrastWarningsSchema })
+  .object({ options: widgetAppearanceLevelSchema, organization: widgetAppearanceLevelSchema, organizationBrand: brandLevelSchema, resolved: resolvedWidgetAppearanceSchema, contrastWarnings: widgetContrastWarningsSchema })
   .meta({ id: 'ProductGroupWidgetAppearance' });
 export type ProductGroupWidgetAppearance = z.infer<typeof productGroupWidgetAppearanceSchema>;
 

@@ -16,8 +16,8 @@ import { DEFAULT_TIME_IN_STATUS_REPORT_SETTINGS } from '../../shared/kernel/time
 import type { TimeInStatusReportSettings } from '../../shared/kernel/time-in-status-report-settings.js';
 import { DEFAULT_SATISFACTION_SURVEY_SETTINGS, fieldOfSatisfactionSettingsProblem, parseSatisfactionSurveySettings } from '../../shared/kernel/satisfaction-survey-settings.js';
 import type { SatisfactionSurveySettings, SatisfactionSurveySettingsInput } from '../../shared/kernel/satisfaction-survey-settings.js';
-import { parseWidgetAppearance, sameWidgetAppearance } from '../../shared/kernel/widget-appearance.js';
-import type { WidgetAppearanceOptions } from '../../shared/kernel/widget-appearance.js';
+import { changedBrandOptions, logosOf, parseBrand, parseWidgetAppearance, sameWidgetAppearance } from '../../shared/kernel/widget-appearance.js';
+import type { BrandOptions, WidgetAppearanceOptions, WidgetLogoRef } from '../../shared/kernel/widget-appearance.js';
 import { parseCustomerIdentity } from './customer-identity.js';
 import type { CustomerIdentity, CustomerIdentityInput, CustomerPublicKey } from './customer-identity.js';
 import { InvalidAcknowledgementSettingsError, InvalidEscalationNoticeSettingsError, InvalidSatisfactionSurveySettingsError, SatisfactionReasonRemovalNotAllowedError, InvalidCustomerIdentityError, InvalidProductDataError, InvalidReplySettingsError, InvalidWidgetAppearanceError } from './product.errors.js';
@@ -61,6 +61,13 @@ export interface ProductSnapshot {
    * (and on a product stored before ADR-0107): everything inherits from the organization. Configuration, not personal data.
    */
   widgetAppearance: WidgetAppearanceOptions | null;
+  /** ADR-0163 §1: the product's own brand; `null` until configured: it inherits the organization's. */
+  brand: BrandOptions | null;
+  /**
+   * ADR-0163, migration: the logos the appearance of before the brand still names. Only read, so that no change deletes a file an earlier version shows; gone with
+   * that field.
+   */
+  retainedLogos: readonly WidgetLogoRef[];
   /** ADR-0110 §1: whether the product is a target of internal requests from the tickets of the other products. Off for a new product and one stored before. */
   receivesInternalRequests: boolean;
   /** ADR-0104 §7: the kinds of ticket content the product lets MCP clients receive, each off until turned on (and on a product stored before). Flags only. */
@@ -128,6 +135,7 @@ export const ACKNOWLEDGEMENT_CONFIGURED = 'products.acknowledgement-configured';
 export const ESCALATION_NOTICE_CONFIGURED = 'products.escalation-notice-configured';
 export const SATISFACTION_SURVEY_CONFIGURED = 'products.satisfaction-survey-configured';
 export const WIDGET_APPEARANCE_CONFIGURED = 'products.widget-appearance-configured';
+export const PRODUCT_BRAND_CONFIGURED = 'products.brand-configured';
 export const INTERNAL_REQUESTS_CONFIGURED = 'products.internal-requests-configured';
 export const MCP_CONTENT_CONFIGURED = 'products.mcp-content-configured';
 export const MCP_ACTIONS_CONFIGURED = 'products.mcp-actions-configured';
@@ -173,7 +181,7 @@ export class Product extends AggregateRoot<string> {
     const id = ctx.nextId();
     // ADR-0060 §8.1: born with one policy, «Estándar», the default, with the default targets; it takes the product's id, as a product stored before the policies does.
     const slaPolicies = initialSlaPolicySet(id, sla.unwrap());
-    const product = new Product({ id, version: 0, name, prefix: input.prefix, active: true, customerIdentity: null, replySettings: null, signatureFiles: [], acknowledgement: null, escalationNotice: null, satisfactionSurvey: null, widgetAppearance: null, receivesInternalRequests: false, mcpContent: NO_MCP_CONTENT, mcpActions: NO_MCP_ACTIONS, timeInStatusReport: null, sla: sla.unwrap(), slaTimeline: { enabledAt: new Date(ctx.now), calendarHistory: [] }, slaPolicies });
+    const product = new Product({ id, version: 0, name, prefix: input.prefix, active: true, customerIdentity: null, replySettings: null, signatureFiles: [], acknowledgement: null, escalationNotice: null, satisfactionSurvey: null, widgetAppearance: null, brand: null, retainedLogos: [], receivesInternalRequests: false, mcpContent: NO_MCP_CONTENT, mcpActions: NO_MCP_ACTIONS, timeInStatusReport: null, sla: sla.unwrap(), slaTimeline: { enabledAt: new Date(ctx.now), calendarHistory: [] }, slaPolicies });
     product.record(eventOf(PRODUCT_CREATED, { type: 'Product', id: product.id, productId: product.id }, { productId: product.id, prefix: input.prefix }, ctx));
     return Ok(product);
   }
@@ -184,7 +192,7 @@ export class Product extends AggregateRoot<string> {
    * inherited and no internal requests.
    */
   static fromSnapshot(
-    snapshot: Omit<ProductSnapshot, 'replySettings' | 'signatureFiles' | 'acknowledgement' | 'escalationNotice' | 'satisfactionSurvey' | 'widgetAppearance' | 'receivesInternalRequests' | 'mcpContent' | 'mcpActions' | 'timeInStatusReport' | 'sla' | 'slaTimeline' | 'slaPolicies'> & {
+    snapshot: Omit<ProductSnapshot, 'replySettings' | 'signatureFiles' | 'acknowledgement' | 'escalationNotice' | 'satisfactionSurvey' | 'widgetAppearance' | 'brand' | 'retainedLogos' | 'receivesInternalRequests' | 'mcpContent' | 'mcpActions' | 'timeInStatusReport' | 'sla' | 'slaTimeline' | 'slaPolicies'> & {
       readonly sla?: ProductSlaSettings | null;
       readonly slaPolicies?: SlaPolicySet | null;
       readonly slaTimeline?: SlaTimeline | null;
@@ -194,6 +202,8 @@ export class Product extends AggregateRoot<string> {
       readonly escalationNotice?: EscalationNoticeSettings | null;
       readonly satisfactionSurvey?: SatisfactionSurveySettings | null;
       readonly widgetAppearance?: WidgetAppearanceOptions | null;
+      readonly brand?: BrandOptions | null;
+      readonly retainedLogos?: readonly WidgetLogoRef[];
       readonly receivesInternalRequests?: boolean;
       readonly mcpContent?: McpContentFlags | null;
       readonly mcpActions?: McpActionsFlagsInput;
@@ -209,6 +219,8 @@ export class Product extends AggregateRoot<string> {
       escalationNotice: snapshot.escalationNotice === null || snapshot.escalationNotice === undefined ? null : { ...snapshot.escalationNotice },
       satisfactionSurvey: snapshot.satisfactionSurvey === null || snapshot.satisfactionSurvey === undefined ? null : { ...snapshot.satisfactionSurvey, lowRatingReasons: [...snapshot.satisfactionSurvey.lowRatingReasons] },
       widgetAppearance: snapshot.widgetAppearance === null || snapshot.widgetAppearance === undefined ? null : copyAppearance(snapshot.widgetAppearance),
+      brand: snapshot.brand === null || snapshot.brand === undefined ? null : copyAppearance(snapshot.brand),
+      retainedLogos: [...(snapshot.retainedLogos ?? [])],
       receivesInternalRequests: snapshot.receivesInternalRequests ?? false,
       mcpContent: mcpContentOf(snapshot.mcpContent),
       mcpActions: mcpActionsOf(snapshot.mcpActions),
@@ -431,6 +443,28 @@ export class Product extends AggregateRoot<string> {
     this.state = { ...this.state, widgetAppearance: next };
     this.record(eventOf(WIDGET_APPEARANCE_CONFIGURED, { type: 'Product', id: this.id, productId: this.id }, { productId: this.id }, ctx));
     return Ok(undefined);
+  }
+
+  /** ADR-0163 §1: the product's own brand; empty (inherit everything from the organization) until a PRODUCT_ADMIN configures it. A copy. */
+  get brand(): BrandOptions {
+    return copyAppearance(this.state.brand ?? {});
+  }
+
+  /** ADR-0163 §1, §4: replaces the product's own brand, with the rules of `configureWidgetAppearance`. The event names the options that changed, never their values. */
+  configureBrand(input: unknown, ctx: DomainContext): Result<void, InvalidWidgetAppearanceError> {
+    const parsed = parseBrand(input);
+    if (parsed.isErr()) return Err(new InvalidWidgetAppearanceError(parsed.unwrapErr()));
+    const next = parsed.unwrap();
+    const options = changedBrandOptions(this.brand, next);
+    if (options.length === 0) return Ok(undefined);
+    this.state = { ...this.state, brand: next };
+    this.record(eventOf(PRODUCT_BRAND_CONFIGURED, { type: 'Product', id: this.id, productId: this.id }, { productId: this.id, options }, ctx));
+    return Ok(undefined);
+  }
+
+  /** Every logo the product names: its widget's, its brand's and the ones of before the brand. A file is deleted only when it is in none of them (ADR-0163). */
+  get namedLogos(): readonly WidgetLogoRef[] {
+    return [...logosOf(this.widgetAppearance), ...logosOf(this.brand), ...this.state.retainedLogos];
   }
 
   /** ADR-0110 §1: whether the product appears among the targets of an internal request. Off until a PRODUCT_ADMIN turns it on. */

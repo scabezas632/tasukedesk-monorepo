@@ -57,7 +57,7 @@ export class ProductsProductEraser implements ProductDataEraser {
     const productId = toBinary(target.productId);
     const byId = { _id: productId };
     const [product, catalog, tree, tags, teams, workflowVersions, signatureFiles] = await Promise.all([
-      this.docs.products.findOne(byId, { projection: { slaPolicies: 1, widgetAppearance: 1 } }),
+      this.docs.products.findOne(byId, { projection: { slaPolicies: 1, ...LOGO_FIELDS } }),
       this.docs.statusCatalogs.findOne(byId, { projection: { statuses: 1 } }),
       this.docs.topicTrees.findOne(byId, { projection: { topics: 1 } }),
       this.docs.tagCatalogs.findOne(byId, { projection: { tags: 1 } }),
@@ -80,7 +80,7 @@ export class ProductsProductEraser implements ProductDataEraser {
   async erase(target: ProductErasureTarget): Promise<AfterProductErasure> {
     const productId = toBinary(target.productId);
     const byId = { _id: productId };
-    const product = await this.docs.products.findOne(byId, { projection: { widgetAppearance: 1 } });
+    const product = await this.docs.products.findOne(byId, { projection: LOGO_FIELDS });
     const logos = product === null ? [] : logosOf(product);
     const signatureFileIds = (await this.docs.signatureAttachments.find({ productId }, { projection: { _id: 1 } })).map((doc) => fromBinary(doc._id));
     await this.docs.teams.deleteMany({ productId });
@@ -106,8 +106,11 @@ export class ProductsProductEraser implements ProductDataEraser {
   }
 }
 
-/** The logo references of the product's own widget appearance, each once (the dark palette may name the light one's). */
-function logosOf(product: Pick<ProductDoc, 'widgetAppearance'>): string[] {
-  const logo = product.widgetAppearance?.logo ?? {};
-  return [...new Set([logo.light, logo.dark].filter((ref): ref is string => typeof ref === 'string'))];
+/** Every field of the product that names a logo, the one of before the brand included (ADR-0163). */
+const LOGO_FIELDS = { brand: 1, widget: 1, widgetAppearance: 1 } as const;
+
+/** The logo references of the product, each once: after the migration to the brand two fields may name the same file. */
+function logosOf(product: Pick<ProductDoc, keyof typeof LOGO_FIELDS>): string[] {
+  const logos = [product.brand, product.widget, product.widgetAppearance].flatMap((level) => [level?.logo?.light, level?.logo?.dark]);
+  return [...new Set(logos.filter((ref): ref is string => typeof ref === 'string'))];
 }

@@ -2,9 +2,9 @@ import { Schema } from 'mongoose';
 import type { TenantScopedCollection } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import type { Binary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
-import { parseWidgetAppearance } from '../../../shared/kernel/widget-appearance.js';
-import type { WidgetAppearanceOptions } from '../../../shared/kernel/widget-appearance.js';
-import type { OrganizationWidgetAppearanceSetting, WidgetAppearanceSettings } from '../../application/ports/widget-appearance-settings.js';
+import { logosOf, parseWidgetAppearance } from '../../../shared/kernel/widget-appearance.js';
+import type { WidgetAppearanceOptions, WidgetLogoRef } from '../../../shared/kernel/widget-appearance.js';
+import type { OrganizationBrandSetting, OrganizationWidgetAppearanceSetting, WidgetAppearanceSettings } from '../../application/ports/widget-appearance-settings.js';
 
 export const WIDGET_APPEARANCE_SETTINGS_COLLECTION = 'widget_appearance_settings';
 
@@ -20,12 +20,23 @@ export interface WidgetAppearanceDoc {
   logo?: { light?: string; dark?: string };
 }
 
+/** A level with when and by whom it was saved. */
+export interface SavedLevelDoc {
+  options: WidgetAppearanceDoc;
+  configuredAt: Date;
+  configuredBy: Binary;
+}
+
 /**
  * One document per organization, in a collection of its own (no existing document changes shape). Options, ids, an instant and a counter: no personal data.
  * `revision` counts the saves of either level (`bumpRevision`); a document a product save created before the organization ever saved holds only that.
  */
 export interface WidgetAppearanceSettingDoc {
   tenantId: Binary;
+  /** ADR-0163: the brand, and what the organization's widget sets or replaces of it. Each absent until saved (or copied by `2026-12-22-001-brand`). */
+  brand?: SavedLevelDoc;
+  widget?: SavedLevelDoc;
+  /** The look of before the brand, with its instant and author. NEVER written: a replica of an earlier version reads it during an update. A later version drops it. */
   appearance?: WidgetAppearanceDoc;
   configuredAt?: Date;
   configuredBy?: Binary;
@@ -47,9 +58,16 @@ const WidgetAppearanceSchema = new Schema<WidgetAppearanceDoc>(
   { _id: false, minimize: false },
 );
 
+const SavedLevelSchema = new Schema<SavedLevelDoc>(
+  { options: { type: WidgetAppearanceSchema, required: true }, configuredAt: { type: Date, required: true }, configuredBy: { type: Schema.Types.UUID, required: true } },
+  { _id: false, minimize: false },
+);
+
 export const WidgetAppearanceSettingSchema = new Schema<WidgetAppearanceSettingDoc>(
   {
     tenantId: { type: Schema.Types.UUID, required: true },
+    brand: { type: SavedLevelSchema, required: false },
+    widget: { type: SavedLevelSchema, required: false },
     // Absent together while only the revision was written (a product saved first): the organization is still unsaved.
     appearance: { type: WidgetAppearanceSchema, required: false },
     configuredAt: { type: Date, required: false },
@@ -72,15 +90,36 @@ function optionsOf(doc: WidgetAppearanceDoc): WidgetAppearanceOptions {
 export class MongoWidgetAppearanceSettings implements WidgetAppearanceSettings {
   constructor(private readonly settings: TenantScopedCollection<WidgetAppearanceSettingDoc>) {}
 
-  async widgetAppearance(): Promise<OrganizationWidgetAppearanceSetting | undefined> {
-    const doc = await this.settings.findOne({});
-    if (doc?.appearance === undefined || doc.configuredAt === undefined || doc.configuredBy === undefined) return undefined; // never saved: only a revision, or nothing
-    return { options: optionsOf(doc.appearance), configuredAt: doc.configuredAt, configuredBy: fromBinary(doc.configuredBy) };
+  widgetAppearance(): Promise<OrganizationWidgetAppearanceSetting | undefined> {
+    return this.levelOf('widget');
   }
 
-  async configureWidgetAppearance(setting: OrganizationWidgetAppearanceSetting): Promise<void> {
-    const appearance = JSON.parse(JSON.stringify(setting.options)) as WidgetAppearanceDoc; // plain nested values: colours and logo references as text
-    await this.settings.updateOne({}, { $set: { appearance, configuredAt: setting.configuredAt, configuredBy: toBinary(setting.configuredBy) } }, { upsert: true });
+  configureWidgetAppearance(setting: OrganizationWidgetAppearanceSetting): Promise<void> {
+    return this.saveLevel('widget', setting);
+  }
+
+  brand(): Promise<OrganizationBrandSetting | undefined> {
+    return this.levelOf('brand');
+  }
+
+  configureBrand(setting: OrganizationBrandSetting): Promise<void> {
+    return this.saveLevel('brand', setting);
+  }
+
+  async retainedLogos(): Promise<readonly WidgetLogoRef[]> {
+    const doc = await this.settings.findOne({});
+    return doc?.appearance === undefined ? [] : logosOf(optionsOf(doc.appearance));
+  }
+
+  private async levelOf(level: 'brand' | 'widget'): Promise<OrganizationWidgetAppearanceSetting | undefined> {
+    const saved = (await this.settings.findOne({}))?.[level];
+    if (saved === undefined) return undefined; // never saved: only a revision or the other level, or nothing
+    return { options: optionsOf(saved.options), configuredAt: saved.configuredAt, configuredBy: fromBinary(saved.configuredBy) };
+  }
+
+  private async saveLevel(level: 'brand' | 'widget', setting: OrganizationWidgetAppearanceSetting): Promise<void> {
+    const options = JSON.parse(JSON.stringify(setting.options)) as WidgetAppearanceDoc; // plain nested values: colours and logo references as text
+    await this.settings.updateOne({}, { $set: { [level]: { options, configuredAt: setting.configuredAt, configuredBy: toBinary(setting.configuredBy) } } }, { upsert: true });
   }
 
   /** A write of the organization's one document (upserted): inside a transaction, a second one of a concurrent transaction is a write conflict. */

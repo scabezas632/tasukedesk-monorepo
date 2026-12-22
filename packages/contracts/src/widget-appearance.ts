@@ -126,6 +126,33 @@ export const widgetAppearanceLevelSchema = z
   .meta({ id: 'WidgetAppearanceLevel' });
 export type WidgetAppearanceLevel = z.infer<typeof widgetAppearanceLevelSchema>;
 
+/**
+ * ADR-0163 §1: one level of the brand, the body that replaces the organization's or a product's: the colours and the radius of a widget appearance, with the same
+ * formats. STRICT. A left-out field inherits. The `logo` group is accepted, so a page can send back what it read, and ignored: logos change only through
+ * `.../brand/logos/{theme}`.
+ */
+export const brandOptionsSchema = z
+  .strictObject({
+    colors: z.strictObject({ light: widgetColorOptionsSchema.optional(), dark: widgetColorOptionsSchema.optional() }).optional(),
+    radius: radius.optional(),
+    logo: z.strictObject({ light: widgetLogoRef.optional(), dark: widgetLogoRef.optional() }).optional(),
+  })
+  .transform((parsed): typeof parsed => {
+    const { colors, logo, ...options } = parsed;
+    const palettes = setEntriesOf({ light: setEntriesOf(colors?.light), dark: setEntriesOf(colors?.dark) });
+    return setEntriesOf({ colors: palettes, ...options, logo: setEntriesOf(logo) }) ?? {};
+  })
+  .meta({ id: 'BrandOptions' });
+export type BrandOptions = z.infer<typeof brandOptionsSchema>;
+
+/** ADR-0163 §1: one level of the brand as the API keeps it, already normalised: an option left out is not set at this level and inherits. */
+export const brandLevelSchema = z.strictObject(widgetAppearanceLevelSchema.pick({ colors: true, radius: true, logo: true }).shape).meta({ id: 'BrandLevel' });
+export type BrandLevel = z.infer<typeof brandLevelSchema>;
+
+/** ADR-0163 §3: the brand with every option decided. */
+export const resolvedBrandSchema = z.object(resolvedWidgetAppearanceSchema.pick({ colors: true, radius: true, logo: true }).shape).meta({ id: 'ResolvedBrand' });
+export type ResolvedBrand = z.infer<typeof resolvedBrandSchema>;
+
 /** ADR-0107 §20, ADR-0119: the pairs checked on read and on save, foreground on background. */
 export const widgetContrastPairSchema = z
   .enum(['ink/surface', 'accentInk/accent', 'accent/surface', 'headerInk/headerBackground', 'ink/statusTint', 'ink/customerTint', 'edge/surface'])
@@ -165,7 +192,14 @@ export const widgetContrastWarningsSchema = z
  * appearance (ADR-0119).
  */
 export const productWidgetAppearanceSchema = z
-  .object({ options: widgetAppearanceLevelSchema, organization: widgetAppearanceLevelSchema, resolved: resolvedWidgetAppearanceSchema, contrastWarnings: widgetContrastWarningsSchema })
+  .object({
+    options: widgetAppearanceLevelSchema,
+    organization: widgetAppearanceLevelSchema,
+    brand: brandLevelSchema.meta({ description: "ADR-0163 §3: the product's own brand, which wins over the organization's options." }),
+    organizationBrand: brandLevelSchema.meta({ description: "ADR-0163 §3: the organization's brand, which its own options win over." }),
+    resolved: resolvedWidgetAppearanceSchema,
+    contrastWarnings: widgetContrastWarningsSchema,
+  })
   .meta({ id: 'ProductWidgetAppearance' });
 export type ProductWidgetAppearance = z.infer<typeof productWidgetAppearanceSchema>;
 
@@ -182,6 +216,7 @@ export type ProductContrastWarnings = z.infer<typeof productContrastWarningsSche
 export const organizationWidgetAppearanceSchema = z
   .object({
     options: widgetAppearanceLevelSchema,
+    brand: brandLevelSchema.meta({ description: "ADR-0163 §3: the organization's brand, which these options win over." }),
     resolved: resolvedWidgetAppearanceSchema,
     contrastWarnings: widgetContrastWarningsSchema,
     productContrastWarnings: z
@@ -190,3 +225,28 @@ export const organizationWidgetAppearanceSchema = z
   })
   .meta({ id: 'OrganizationWidgetAppearance' });
 export type OrganizationWidgetAppearance = z.infer<typeof organizationWidgetAppearanceSchema>;
+
+/**
+ * ADR-0163 §1, §3: a product's brand for the panel: its own options (empty: it inherits everything), the organization's, the brand they resolve to over the Tasuke
+ * defaults, and the contrast warnings of that brand (ADR-0119). What a surface replaced is not in it.
+ */
+export const productBrandSchema = z
+  .object({ options: brandLevelSchema, organization: brandLevelSchema, resolved: resolvedBrandSchema, contrastWarnings: widgetContrastWarningsSchema })
+  .meta({ id: 'ProductBrand' });
+export type ProductBrand = z.infer<typeof productBrandSchema>;
+
+/** ADR-0163 §1, §4: the organization's brand for the panel, with every product or group whose widget is left below its contrast. */
+export const organizationBrandSchema = z
+  .object({
+    options: brandLevelSchema,
+    resolved: resolvedBrandSchema,
+    contrastWarnings: widgetContrastWarningsSchema,
+    productContrastWarnings: z
+      .array(productContrastWarningsSchema)
+      .meta({ description: 'The products and groups whose widget resolves to pairs below their contrast, in the order the store answers them.' }),
+  })
+  .meta({ id: 'OrganizationBrand' });
+export type OrganizationBrand = z.infer<typeof organizationBrandSchema>;
+
+/** ADR-0163 §4: which options of the brand changed, for the audit trail: never their values. */
+export const brandOptionSchema = z.enum(['colors', 'radius', 'logo']);

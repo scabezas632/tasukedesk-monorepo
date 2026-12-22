@@ -35,6 +35,18 @@ export function widgetAppearanceSettingsContract(make: () => Promise<WidgetAppea
   });
 
   describe('WidgetAppearanceSettings contract', () => {
+    it('keeps the brand apart from the widget appearance, each with its own instant and author (ADR-0163 §1)', async () => {
+      await inTenant(TEST_TENANT_ID, async () => {
+        expect(await world.store.brand()).toBeUndefined();
+        await world.store.configureBrand({ options: options({ radius: 4, logo: { light: 'brand-1' } }), configuredAt: FIRST, configuredBy: ADMIN });
+        expect(await world.store.widgetAppearance()).toBeUndefined();
+        await world.store.configureWidgetAppearance({ options: options({ theme: 'dark' }), configuredAt: LATER, configuredBy: OTHER });
+        expect(await world.store.brand()).toEqual({ options: { radius: 4, logo: { light: 'brand-1' } }, configuredAt: FIRST, configuredBy: ADMIN });
+        expect(await world.store.widgetAppearance()).toEqual({ options: { theme: 'dark' }, configuredAt: LATER, configuredBy: OTHER });
+      });
+      expect(await inTenant(OTHER_TENANT_ID, () => world.store.brand())).toBeUndefined();
+    });
+
     it('has nothing for an organization that never saved it', async () => {
       expect(await inTenant(TEST_TENANT_ID, () => world.store.widgetAppearance())).toBeUndefined();
     });

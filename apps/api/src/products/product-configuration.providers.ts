@@ -38,6 +38,7 @@ import type { McpContentDelegation } from './application/ports/mcp-content-deleg
 import { McpContentDelegationSwitch } from '../installation/application/mcp-content-delegation.js';
 import { ConfigureTimeInStatusReport } from './application/configure-time-in-status-report.js';
 import { GetTimeInStatusReportSettings } from './application/get-time-in-status-report-settings.js';
+import { ConfigureProductBrand, GetProductBrand } from './application/product-brand.js';
 import { ConfigureProductWidgetAppearance, GetProductWidgetAppearance } from './application/product-widget-appearance.js';
 import type { OrganizationWidgetAppearanceReader, WidgetAppearanceRevision } from './application/product-widget-appearance.js';
 import { GetProductSla, UpdateProductSla } from './application/product-sla.js';
@@ -280,6 +281,18 @@ export const PRODUCT_CONFIGURATION_PROVIDERS: readonly Provider[] = [
     useFactory: (products: ProductRepository, organization: OrganizationWidgetAppearanceReader) => new GetProductWidgetAppearance(products, organization, new ProductReadPolicy()),
     inject: [PRODUCT_REPOSITORY, ORGANIZATION_WIDGET_APPEARANCE_READER],
   },
+  // ADR-0163 §1: the product's brand, over the organization's.
+  {
+    provide: ConfigureProductBrand,
+    useFactory: (products: ProductRepository, organization: OrganizationWidgetAppearanceReader, revision: WidgetAppearanceRevision, policy: Config['policy'], uow: Config['uow'], contexts: Config['contexts']) =>
+      new ConfigureProductBrand(products, organization, revision, policy, uow, contexts),
+    inject: [PRODUCT_REPOSITORY, ORGANIZATION_WIDGET_APPEARANCE_READER, WIDGET_APPEARANCE_REVISION, ...COMMON],
+  },
+  {
+    provide: GetProductBrand,
+    useFactory: (products: ProductRepository, organization: OrganizationWidgetAppearanceReader) => new GetProductBrand(products, organization, new ProductReadPolicy()),
+    inject: [PRODUCT_REPOSITORY, ORGANIZATION_WIDGET_APPEARANCE_READER],
+  },
   {
     provide: UpdateProductSla,
     useFactory: (products: ProductRepository, teams: TeamReader, policy: Config['policy'], uow: Config['uow'], contexts: Config['contexts']) => new UpdateProductSla(products, teams, policy, uow, contexts),
@@ -350,7 +363,7 @@ export const PRODUCT_CONFIGURATION_PROVIDERS: readonly Provider[] = [
 
 /** Exported for the admin endpoints of a later slice and for the ticketing slices, which read statuses, workflow versions and topics. */
 export const PRODUCT_CONFIGURATION_EXPORTS = [
-  AddStatus, RenameStatus, ArchiveStatus, SetDefaultNewStatus, PublishWorkflowVersion, CheckWorkflowAutomations, AddTopic, RenameTopic, ArchiveTopic, MoveTopic, RestoreTopic, DeleteTopic, GetTopicUsages, ConfigureCustomerIdentity, ConfigureReplySettings, GetReplySettings, ConfigureAcknowledgement, GetAcknowledgement, ConfigureEscalationNotice, GetEscalationNotice, ConfigureSatisfactionSurvey, GetSatisfactionSurveySettings, ConfigureInternalRequests, GetInternalRequestSettings, ConfigureTimeInStatusReport, GetTimeInStatusReportSettings, ConfigureProductWidgetAppearance, GetProductWidgetAppearance, UpdateProductSla, GetProductSla,
+  AddStatus, RenameStatus, ArchiveStatus, SetDefaultNewStatus, PublishWorkflowVersion, CheckWorkflowAutomations, AddTopic, RenameTopic, ArchiveTopic, MoveTopic, RestoreTopic, DeleteTopic, GetTopicUsages, ConfigureCustomerIdentity, ConfigureReplySettings, GetReplySettings, ConfigureAcknowledgement, GetAcknowledgement, ConfigureEscalationNotice, GetEscalationNotice, ConfigureSatisfactionSurvey, GetSatisfactionSurveySettings, ConfigureInternalRequests, GetInternalRequestSettings, ConfigureTimeInStatusReport, GetTimeInStatusReportSettings, ConfigureProductWidgetAppearance, GetProductWidgetAppearance, ConfigureProductBrand, GetProductBrand, UpdateProductSla, GetProductSla,
   ConfigureProductMcpContent, GetProductMcpContent, ProductMcpContentSwitch, ConfigureProductMcpActions, GetProductMcpActions, ProductMcpActionsSwitch,
   GetStatusCatalog, GetWorkflowCanvas, MoveWorkflowCanvasNode, StyleWorkflowCanvasEdge,
   AddTag, RenameTag, RecolorTag, ArchiveTag, RestoreTag, ListTags,

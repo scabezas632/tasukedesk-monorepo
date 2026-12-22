@@ -236,6 +236,21 @@ export function productRepositoryContract(make: () => Promise<ProductRepositoryW
       expect((await stored(configured)).toSnapshot().widgetAppearance).toEqual({ tasu: true, logo: { light: 'logo_light-3' } });
     });
 
+    it('persists the brand of a product apart from its widget appearance (ADR-0163 §1, §2), and keeps a product that never set it inheriting everything', async () => {
+      const [configured, plain] = [aProduct('IBU'), aProduct('FIN')];
+      const brand = { colors: { light: { accent: '#0f766e' }, dark: { ink: '#e8eaf4' } }, radius: 0, logo: { light: 'brand-1' } };
+      expectOk(configured.configureBrand(brand, ctx));
+      expectOk(configured.configureWidgetAppearance({ radius: 8, theme: 'dark' }, ctx));
+      expectOk(await world.repository.save(configured));
+      expectOk(await world.repository.save(plain));
+      expect((await stored(configured)).toSnapshot()).toMatchObject({ brand, widgetAppearance: { radius: 8, theme: 'dark' }, retainedLogos: [] });
+      expect((await stored(plain)).toSnapshot().brand).toBeNull();
+      const reloaded = await stored(configured);
+      expectOk(reloaded.configureBrand({}, ctx));
+      expectOk(await world.repository.save(reloaded));
+      expect((await stored(configured)).brand).toEqual({});
+    });
+
     it('persists the MCP content switches of a product kind by kind (ADR-0104 §7), turns them off again, and keeps a product that never set them off', async () => {
       const [configured, plain] = [aProduct('TI', 'TI'), aProduct('FIN')];
       const off = { conversation: false, internalNotes: false, escalationDialogue: false, ticketData: false, attachments: false };

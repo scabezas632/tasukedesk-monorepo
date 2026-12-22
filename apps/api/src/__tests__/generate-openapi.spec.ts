@@ -2,6 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { generateOpenApi } from '../generate-openapi.js';
 
 // Each case builds the whole application to read its document: about a second alone, more than the 5 s default on a loaded machine.
+/** The PUT bodies of the look: the widget's, and the brand's (ADR-0163). */
+const APPEARANCE_BODY = { name: 'WidgetAppearanceOptions', options: ['colors', 'font', 'logo', 'radius', 'seal', 'tasu', 'theme', 'variant'] };
+const BRAND_BODY = { name: 'BrandOptions', options: ['colors', 'logo', 'radius'] };
+
 describe('generateOpenApi', { timeout: 60_000 }, () => {
   it('documents the health endpoint with the HealthStatus component, without infrastructure', async () => {
     const document = JSON.parse(await generateOpenApi()) as {
@@ -43,20 +47,22 @@ describe('generateOpenApi', { timeout: 60_000 }, () => {
   // object; the 422 is the validation problem only. ADR-0119: contrast is never a 422 (the two contrast problems are gone); the
   // views carry it as warnings.
   it.each([
-    ['/v1/products/{productId}/widget-appearance', 'ProductWidgetAppearance', ['contrastWarnings']],
-    ['/v1/product-groups/{groupId}/widget-appearance', 'ProductGroupWidgetAppearance', ['contrastWarnings']],
-    ['/v1/installation/widget-appearance', 'OrganizationWidgetAppearance', ['contrastWarnings', 'productContrastWarnings']],
-  ])('documents the widget appearance at %s: the options object as the PUT body, the named view with its contrast warnings, and the validation problem as its 422', async (path, view, warnings) => {
+    ['/v1/products/{productId}/widget-appearance', 'ProductWidgetAppearance', ['contrastWarnings'], APPEARANCE_BODY],
+    ['/v1/product-groups/{groupId}/widget-appearance', 'ProductGroupWidgetAppearance', ['contrastWarnings'], APPEARANCE_BODY],
+    ['/v1/installation/widget-appearance', 'OrganizationWidgetAppearance', ['contrastWarnings', 'productContrastWarnings'], APPEARANCE_BODY],
+    ['/v1/products/{productId}/brand', 'ProductBrand', ['contrastWarnings'], BRAND_BODY],
+    ['/v1/installation/brand', 'OrganizationBrand', ['contrastWarnings', 'productContrastWarnings'], BRAND_BODY],
+  ])('documents the widget appearance at %s: the options object as the PUT body, the named view with its contrast warnings, and the validation problem as its 422', async (path, view, warnings, body) => {
     type Media = Record<string, { schema: { $ref?: string; anyOf?: Array<{ $ref: string }> } }>;
     const document = JSON.parse(await generateOpenApi()) as {
       paths: Record<string, Record<'get' | 'put', { requestBody?: { content: Media }; responses: Record<string, { content?: Media }> }>>;
       components: { schemas: Record<string, { type?: string; properties?: Record<string, unknown>; required?: string[] }> };
     };
     const operations = document.paths[path];
-    expect(operations?.put.requestBody?.content['application/json']?.schema).toEqual({ $ref: '#/components/schemas/WidgetAppearanceOptions' });
-    const options = document.components.schemas['WidgetAppearanceOptions'];
+    expect(operations?.put.requestBody?.content['application/json']?.schema).toEqual({ $ref: `#/components/schemas/${body.name}` });
+    const options = document.components.schemas[body.name];
     expect(options?.type).toBe('object');
-    expect(Object.keys(options?.properties ?? {}).sort()).toEqual(['colors', 'font', 'logo', 'radius', 'seal', 'tasu', 'theme', 'variant']);
+    expect(Object.keys(options?.properties ?? {}).sort()).toEqual(body.options);
     expect(options?.required ?? []).toEqual([]);
     for (const method of ['get', 'put'] as const) expect(operations?.[method].responses['200']?.content?.['application/json']?.schema).toEqual({ $ref: `#/components/schemas/${view}` });
     expect(operations?.put.responses['422']?.content?.['application/problem+json']?.schema).toEqual({ $ref: '#/components/schemas/ValidationProblemDetails' });

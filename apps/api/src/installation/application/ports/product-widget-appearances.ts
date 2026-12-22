@@ -1,7 +1,7 @@
 import type { WidgetAppearanceOptions } from '../../../shared/kernel/widget-appearance.js';
 
 /**
- * One product of the organization, or one of its product groups (ADR-0116 §5), and its own widget options (empty: it inherits everything). For a group,
+ * One product of the organization, or one of its product groups (ADR-0116 §5), and its own widget options, over its own brand when it has one (ADR-0163 §3; empty: it inherits everything). For a group,
  * `productId` and `productName` carry the group's id and name. Its name is configuration, not personal data.
  */
 export interface ProductWidgetAppearanceRow {

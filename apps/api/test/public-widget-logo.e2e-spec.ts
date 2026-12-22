@@ -66,8 +66,8 @@ describe('the public widget logos: GET /v1/widget/logos/{productId}/{ref}', () =
 
   const connection = (): Connection => app.get<Connection>(MONGO_CONNECTION);
   const uploadProduct = async (seed: number, theme: 'light' | 'dark' = 'light'): Promise<string> =>
-    String(expectOk(await app.get(ChangeProductWidgetLogo).execute({ actor: productAdminOf(productId), productId, theme, bytes: await pngOf(seed) })).options.logo?.[theme]);
-  const uploadOrganization = async (seed: number): Promise<string> => String(expectOk(await app.get(ChangeOrganizationWidgetLogo).execute({ actor: root, theme: 'light', bytes: await pngOf(seed) })).options.logo?.light);
+    String(expectOk(await app.get<ChangeProductWidgetLogo>(ChangeProductWidgetLogo).execute({ actor: productAdminOf(productId), productId, theme, bytes: await pngOf(seed) })).options.logo?.[theme]);
+  const uploadOrganization = async (seed: number): Promise<string> => String(expectOk(await app.get<ChangeOrganizationWidgetLogo>(ChangeOrganizationWidgetLogo).execute({ actor: root, theme: 'light', bytes: await pngOf(seed) })).options.logo?.light);
   const appearance = async (): Promise<request.Response> => http.get('/v1/widget/appearance').set('product-key', productId).expect(200);
 
   beforeEach(async () => {
@@ -198,7 +198,7 @@ describe('the public widget logos in the hosted version', () => {
       const actor: ActorRef = { ...root, tenantId };
       return app.get<TenantContext>(TENANT_CONTEXT).run(tenantId, async () => {
         const { productId } = expectOk(await app.get(CreateProduct).execute({ actor, name: slug, prefix, ownerMembership: false, timeZone: 'America/Santiago' }));
-        const view = expectOk(await app.get(ChangeOrganizationWidgetLogo).execute({ actor, theme: 'light', bytes: await pngOf(prefix.charCodeAt(0)) }));
+        const view = expectOk(await app.get<ChangeOrganizationWidgetLogo>(ChangeOrganizationWidgetLogo).execute({ actor, theme: 'light', bytes: await pngOf(prefix.charCodeAt(0)) }));
         return { productId, ref: String(view.options.logo?.light) };
       });
     };

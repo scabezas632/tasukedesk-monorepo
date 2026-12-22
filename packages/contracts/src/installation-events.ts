@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { brandOptionSchema } from './widget-appearance.js';
 import { mcpContentDelegationConfiguredPayloadSchema } from './mcp-content.js';
 import { mcpActionLimitConfiguredPayloadSchema, mcpActionsDelegationConfiguredPayloadSchema, mcpReplyLimitConfiguredPayloadSchema } from './mcp-actions.js';
 import { mcpClientsConfiguredPayloadSchema } from './mcp.js';
@@ -32,4 +33,6 @@ export const installationEventSchemas = {
   'installation.slack-direct-messages-changed': z.strictObject({ enabled: z.boolean() }),
   /** ADR-0107 §22: a TENANT_ADMIN changed the organization's widget appearance; no option rides on it (configuration the store keeps), the actor on the envelope. */
   'installation.widget-appearance-configured': z.strictObject({}),
+  /** ADR-0163 §4: a TENANT_ADMIN changed the organization's brand: which options, never the values; the actor on the envelope. */
+  'installation.brand-configured': z.strictObject({ options: z.array(brandOptionSchema).min(1) }),
 } as const;

@@ -77,7 +77,14 @@ export interface ProductDoc extends VersionedDoc {
   escalationNotice?: AcknowledgementDoc | null;
   /** ADR-0086: CSAT survey settings; absent or `null` until configured (off). */
   satisfactionSurvey?: SatisfactionSurveyDoc | null;
-  /** ADR-0107 §17, §22: the product's own widget options; absent or `null` until configured (and on a product stored before ADR-0107): everything inherits. */
+  /** ADR-0163 §1: the product's own brand (colours, radius, logos); absent or `null` until configured: everything inherits. */
+  brand?: WidgetAppearanceDoc | null;
+  /** ADR-0163 §2: what the product's widget sets or replaces of the brand; absent or `null` until configured. */
+  widget?: WidgetAppearanceDoc | null;
+  /**
+   * ADR-0107 §17, §22: the look of before the brand, which `2026-12-22-001-brand` copied into `brand` and `widget`. NEVER written: a replica of an earlier version
+   * reads it during an update. Its logos are kept while it exists; a later version drops it.
+   */
   widgetAppearance?: WidgetAppearanceDoc | null;
   /** ADR-0110 §1: whether the product receives internal requests; absent on a product stored before it, which reads as off (no migration). */
   receivesInternalRequests?: boolean;
@@ -298,7 +305,9 @@ export const ProductSchema = new Schema<ProductDoc>(
     acknowledgement: { type: AcknowledgementSchema, required: false, default: null },
     escalationNotice: { type: AcknowledgementSchema, required: false, default: null },
     satisfactionSurvey: { type: SatisfactionSurveySchema, required: false, default: null },
-    widgetAppearance: { type: WidgetAppearanceSchema, required: false, default: null },
+    brand: { type: WidgetAppearanceSchema, required: false, default: null },
+    widget: { type: WidgetAppearanceSchema, required: false, default: null },
+    widgetAppearance: { type: WidgetAppearanceSchema, required: false },
     receivesInternalRequests: { type: Boolean, required: false, default: false },
     mcpContent: {
       type: new Schema<McpContentDoc>(

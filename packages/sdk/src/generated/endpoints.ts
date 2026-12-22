@@ -54,6 +54,7 @@ import type {
   AutomationVersion,
   BindMcpBridgeSignInRequest,
   BindMcpSignInRequest,
+  BrandOptions,
   BulkCustomFieldAdoptionResult,
   CannedResponseAttachment,
   CannedResponseCreated,
@@ -227,6 +228,8 @@ import type {
   OpenInternalRequestRequest,
   OpenSessionRequest,
   OpenTicketRequest,
+  OrganizationBrand,
+  OrganizationBrandUploadLogoBody,
   OrganizationCustomFieldCatalog,
   OrganizationWidgetAppearance,
   OrganizationWidgetAppearanceUploadLogoBody,
@@ -239,6 +242,8 @@ import type {
   ProductAgentList,
   ProductAgentsListParams,
   ProductAliasList,
+  ProductBrand,
+  ProductBrandUploadLogoBody,
   ProductCreated,
   ProductGroup,
   ProductGroupAliasCreated,
@@ -3163,6 +3168,128 @@ export const installationSettingsAttachmentRetentionPreview = async (params: Ins
     method: 'GET'
 
 
+  }
+);}
+
+
+
+export const getOrganizationBrandReadUrl = () => {
+
+
+
+
+  return `/v1/installation/brand`
+}
+
+export const organizationBrandRead = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<OrganizationBrand> => {
+
+  return tasukeFetch<OrganizationBrand>(getOrganizationBrandReadUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getOrganizationBrandConfigureUrl = () => {
+
+
+
+
+  return `/v1/installation/brand`
+}
+
+export const organizationBrandConfigure = async (brandOptions: BrandOptions, options?: Parameters<typeof tasukeFetch>[1]): Promise<OrganizationBrand> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<OrganizationBrand>(getOrganizationBrandConfigureUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(brandOptions)
+  }
+);}
+
+
+
+export const getOrganizationBrandRemoveLogoUrl = (theme: 'light' | 'dark',) => {
+
+
+
+
+  return `/v1/installation/brand/logos/${encodeURIComponent(String(theme))}`
+}
+
+export const organizationBrandRemoveLogo = async (theme: 'light' | 'dark', options?: Parameters<typeof tasukeFetch>[1]): Promise<OrganizationBrand> => {
+
+  return tasukeFetch<OrganizationBrand>(getOrganizationBrandRemoveLogoUrl(theme),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+export const getOrganizationBrandReadLogoUrl = (theme: 'light' | 'dark',) => {
+
+
+
+
+  return `/v1/installation/brand/logos/${encodeURIComponent(String(theme))}`
+}
+
+export const organizationBrandReadLogo = async (theme: 'light' | 'dark', options?: Parameters<typeof tasukeFetch>[1]): Promise<Blob> => {
+
+  return tasukeFetch<Blob>(getOrganizationBrandReadLogoUrl(theme),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getOrganizationBrandUploadLogoUrl = (theme: 'light' | 'dark',) => {
+
+
+
+
+  return `/v1/installation/brand/logos/${encodeURIComponent(String(theme))}`
+}
+
+export const organizationBrandUploadLogo = async (theme: 'light' | 'dark',
+    organizationBrandUploadLogoBody: OrganizationBrandUploadLogoBody, options?: Parameters<typeof tasukeFetch>[1]): Promise<OrganizationBrand> => {
+    const formData = new FormData();
+formData.append(`file`, organizationBrandUploadLogoBody.file);
+
+  return tasukeFetch<OrganizationBrand>(getOrganizationBrandUploadLogoUrl(theme),
+  {
+    ...options,
+    method: 'PUT'
+    ,
+    body: formData
   }
 );}
 
@@ -6969,6 +7096,135 @@ export const automationRulesRuns = async (productId: string,
     method: 'GET'
 
 
+  }
+);}
+
+
+
+export const getProductBrandShowUrl = (productId: string,) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/brand`
+}
+
+export const productBrandShow = async (productId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<ProductBrand> => {
+
+  return tasukeFetch<ProductBrand>(getProductBrandShowUrl(productId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getProductBrandConfigureUrl = (productId: string,) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/brand`
+}
+
+export const productBrandConfigure = async (productId: string,
+    brandOptions: BrandOptions, options?: Parameters<typeof tasukeFetch>[1]): Promise<ProductBrand> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<ProductBrand>(getProductBrandConfigureUrl(productId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(brandOptions)
+  }
+);}
+
+
+
+export const getProductBrandRemoveLogoUrl = (productId: string,
+    theme: 'light' | 'dark',) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/brand/logos/${encodeURIComponent(String(theme))}`
+}
+
+export const productBrandRemoveLogo = async (productId: string,
+    theme: 'light' | 'dark', options?: Parameters<typeof tasukeFetch>[1]): Promise<ProductBrand> => {
+
+  return tasukeFetch<ProductBrand>(getProductBrandRemoveLogoUrl(productId,theme),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+export const getProductBrandReadLogoUrl = (productId: string,
+    theme: 'light' | 'dark',) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/brand/logos/${encodeURIComponent(String(theme))}`
+}
+
+export const productBrandReadLogo = async (productId: string,
+    theme: 'light' | 'dark', options?: Parameters<typeof tasukeFetch>[1]): Promise<Blob> => {
+
+  return tasukeFetch<Blob>(getProductBrandReadLogoUrl(productId,theme),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getProductBrandUploadLogoUrl = (productId: string,
+    theme: 'light' | 'dark',) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/brand/logos/${encodeURIComponent(String(theme))}`
+}
+
+export const productBrandUploadLogo = async (productId: string,
+    theme: 'light' | 'dark',
+    productBrandUploadLogoBody: ProductBrandUploadLogoBody, options?: Parameters<typeof tasukeFetch>[1]): Promise<ProductBrand> => {
+    const formData = new FormData();
+formData.append(`file`, productBrandUploadLogoBody.file);
+
+  return tasukeFetch<ProductBrand>(getProductBrandUploadLogoUrl(productId,theme),
+  {
+    ...options,
+    method: 'PUT'
+    ,
+    body: formData
   }
 );}
 

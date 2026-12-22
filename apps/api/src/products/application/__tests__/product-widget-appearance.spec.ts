@@ -9,7 +9,7 @@ import type { ActorRef, ProductRole } from '../../../shared/kernel/actor-ref.js'
 import { closestPassingColor, parseHexColor } from '../../../shared/kernel/color-contrast.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { DEFAULT_WIDGET_APPEARANCE, parseWidgetAppearance } from '../../../shared/kernel/widget-appearance.js';
-import type { WidgetAppearanceOptions } from '../../../shared/kernel/widget-appearance.js';
+import type { BrandOptions, WidgetAppearanceOptions } from '../../../shared/kernel/widget-appearance.js';
 import { InvalidWidgetAppearanceError, ProductAdministrationNotAllowedError, ProductNotFoundError } from '../../domain/product.errors.js';
 import { Product } from '../../domain/product.js';
 import { ProductConfigurationPolicy } from '../product-configuration.policy.js';
@@ -37,6 +37,11 @@ const member = (productId: string, role: ProductRole | null, tenantAdmin = false
 
 class FakeOrganizationAppearance implements OrganizationWidgetAppearanceReader {
   options: WidgetAppearanceOptions = {};
+  brand: BrandOptions = {};
+  organizationBrand(): Promise<BrandOptions> {
+    return Promise.resolve(this.brand);
+  }
+
   organizationOptions(): Promise<WidgetAppearanceOptions> {
     return Promise.resolve(this.options);
   }
@@ -75,7 +80,7 @@ describe('the widget appearance of a product (ADR-0107 §17, §20, §22, ADR-011
   describe('reading it', () => {
     it('shows a never-configured product inheriting everything: no own option, the Tasuke defaults resolved', async () => {
       const view = expectOk(await get.execute({ actor: member(productId, 'AGENT'), productId }));
-      expect(view).toEqual({ options: {}, organization: {}, resolved: DEFAULT_WIDGET_APPEARANCE, contrastWarnings: [] });
+      expect(view).toEqual({ options: {}, organization: {}, brand: {}, organizationBrand: {}, resolved: DEFAULT_WIDGET_APPEARANCE, contrastWarnings: [] });
     });
 
     it('answers the contrast warnings of the resolved pairs on read, so the panel shows them on load', async () => {
@@ -183,7 +188,7 @@ describe('the widget appearance of a product (ADR-0107 §17, §20, §22, ADR-011
     it('goes back to inheriting everything with an empty body', async () => {
       expectOk(await configure.execute({ actor: member(productId, 'PRODUCT_ADMIN'), productId, options: GREY_SURFACE }));
       const view = expectOk(await configure.execute({ actor: member(productId, 'PRODUCT_ADMIN'), productId, options: {} }));
-      expect(view).toEqual({ options: {}, organization: {}, resolved: DEFAULT_WIDGET_APPEARANCE, contrastWarnings: [] });
+      expect(view).toEqual({ options: {}, organization: {}, brand: {}, organizationBrand: {}, resolved: DEFAULT_WIDGET_APPEARANCE, contrastWarnings: [] });
     });
 
     it('answers not found for a product that does not exist', async () => {

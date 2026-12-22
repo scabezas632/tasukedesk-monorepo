@@ -30,7 +30,7 @@ describe('the widget appearance of a product group (ADR-0116 §5, ADR-0107 §22)
     world.organization.options = ORGANIZATION;
     const view = expectOk(await get.execute({ actor: TENANT_ADMIN, groupId: group.id.toUpperCase() }));
     const resolved = resolveWidgetAppearance({ product: {}, organization: ORGANIZATION });
-    expect(view).toEqual({ options: {}, organization: ORGANIZATION, resolved, contrastWarnings: contrastWarnings(resolved) });
+    expect(view).toEqual({ options: {}, organization: ORGANIZATION, organizationBrand: {}, resolved, contrastWarnings: contrastWarnings(resolved) });
     expect(view.resolved.variant).toBe('chat');
   });
 
