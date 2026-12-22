@@ -19,7 +19,7 @@ interface Row {
  * read field kept by a consumer and a scheduled walk, closed and discarded tickets included, and both filters apply to the list, the counts of the board and the search.
  */
 describe('tickets through the app: the tags in the inbox', () => {
-  const world = configurationWorld();
+  const world = configurationWorld({ scheduler: { enabled: false } }); // the runner is driven by hand: its own loop, every 2 s, would run a task before a test reads it
   const { w } = world;
 
   const jane = (): Promise<Headers> => w.customer({ sub: 'jane-1' });
