@@ -255,17 +255,22 @@ línea, sin un punto detrás: algunos programas de correo lo sumarían a la dire
 
 Si una regla ya pide los campos sin el enlace, **Formulario** ofrece editarla para agregarlo.
 
-- **La página muestra solo los campos vacíos:** primero los obligatorios y al final los opcionales. No muestra la
-  conversación ni los valores que el ticket ya tiene.
-- **Se ve como el widget del producto:** usa su logotipo, sus colores y su tema. Se cambian en la apariencia del widget.
+- **La página pide los campos vacíos:** primero los obligatorios y al final los opcionales. No muestra la conversación ni los
+  valores que el ticket ya tiene.
+- **Se ve con la marca del producto:** su logotipo y sus colores se cambian en **Marca**, y su diseño y sus textos en
+  **Páginas públicas**.
 - **Guarda lo que llegó bien** y vuelve a mostrar lo que falta. El cliente puede completarla en varias veces.
+- **El cliente puede corregir lo que envió** con «Reemplazar», y agregar archivos mientras el campo tenga lugar. La página
+  nunca muestra lo enviado. Si un agente cambia el campo, ese campo ya no se puede reemplazar desde el enlace.
 - **El enlace vence a los 14 días**, o antes si el ticket se resuelve, se cierra, se descarta, se mueve o cambia de contacto.
 - **No es una respuesta del cliente:** no cambia el estado ni cuenta para el SLA. Para mover el ticket cuando termina, crea
   una regla con «Cuando se modifican los campos» y «Campos obligatorios del cliente: Completos».
-- El historial del ticket dice que los campos se completaron desde el enlace.
+- El historial del ticket dice qué se completó, qué se reemplazó y dónde se agregaron archivos desde el enlace, con el valor
+  anterior y el nuevo. Un archivo reemplazado sigue en el ticket para el agente.
 - El enlace existe solo en el correo. Si el cliente responde citándolo, se quita del mensaje y de la copia del original.
 - **Requisitos de la instalación:** una clave de sellado (`SECRET_SEALING_KEYS`; sin ella el aviso no sale), la dirección
-  pública de la API (`API_PUBLIC_URL`) y un proxy que acepte envíos de hasta 25 MB en ella, por los archivos.
+  pública de la API (`API_PUBLIC_URL`) y un proxy que acepte en ella los envíos con archivos: 25 MB, o el valor de
+  `ATTACHMENT_MAX_CUSTOMER_BYTES` si la instalación lo usa.
 
 ### Pedirlos sin una regla
 

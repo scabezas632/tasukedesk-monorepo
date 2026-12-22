@@ -77,6 +77,13 @@ clients are thin.
 - i18n: Spanish default, English available; strings via keys.
 - Emits DOM events (`tasuke:ticket-created`) so hosts can react without coupling.
 
+## Public pages of the API (survey, field request)
+- Plain HTML the API renders (`renderPublicPage`, `apps/api/src/shared/infrastructure/http/public-page.ts`), in the look of ADR-0163. They work
+  whole without JavaScript, never show a ticket value or message, and their copy lives beside each page in es and en.
+- One script exists (`field-request-page.script.ts`, ADR-0163 §9), only on the form and only when it takes files. The policy allows it by
+  its hash, so its text never changes with the page: words and limits travel in `data-settings`. The survey stays without `script-src`.
+- The panel draws them in `PublicPagePreview.vue` with `utils/public-page-sample.ts`: change both when a page changes.
+
 ## apps/admin (Nuxt)
 - Lives in the monorepo for now but is an **external consumer**: it may only import
   `@tasuke/sdk` (lint rule), so it can be extracted to its own repo later.

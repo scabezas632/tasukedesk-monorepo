@@ -1,7 +1,7 @@
 # ADR-0163: Marca de la organización y del producto, y páginas públicas configurables
 
 - Estado: Aceptada (2026-12-22)
-- Implementación: Parcial (etapas 1, 2 y 3: la marca y las páginas públicas configurables, con sus migraciones, sus páginas del panel, la encuesta y el formulario rediseñados; falta la etapa 4: agregar y reemplazar lo enviado de §8, con el plazo también al terminar, y el JavaScript opcional de §9)
+- Implementación: Completa
 - Fecha: 2026-12-22
 - Decidido por el dueño del producto, 2026-12-22: una página de configuración de marca, con el logotipo y los colores
   principales, que hereden el widget y las páginas públicas; la marca de confirmación verde al terminar el formulario, y

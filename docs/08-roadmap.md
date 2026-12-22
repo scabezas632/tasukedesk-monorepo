@@ -213,7 +213,7 @@ compartidos, la sugerencia de derivaciones similares y resolver con derivaciones
 - Encuesta CSAT al resolver ([ADR-0086](adr/0086-encuesta-csat.md), aceptada): llega al cliente como aviso del
   sistema (regla de oro 1), con un clic y por canal (correo en esta fase; widget en 8d).
 - Marca de la organización y del producto, y páginas públicas configurables
-  ([ADR-0163](adr/0163-marca-y-paginas-publicas.md), aceptada, en curso): el logotipo y los colores se cargan una vez y los
+  ([ADR-0163](adr/0163-marca-y-paginas-publicas.md), Completa): el logotipo y los colores se cargan una vez y los
   usan el widget, la encuesta y el formulario de los campos que faltan; el cliente puede agregar archivos y reemplazar lo
   que envió mientras su enlace sirva.
 - Tiempo en cada estado del ticket ([ADR-0114](adr/0114-tiempo-en-cada-estado.md), Completa): en la vista del ticket

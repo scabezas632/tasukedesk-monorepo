@@ -73,7 +73,7 @@ describe('the request of the missing fields by e-mail, through the app (ADR-0145
     await settle();
   };
 
-  it('sends the link, shows the empty fields only, saves what the customer completes and forgets the link in the answer that quotes it', async () => {
+  it('sends the link, shows the empty fields only, saves what the customer completes and corrects, and forgets the link in the answer that quotes it', async () => {
     await addField({ key: 'invoice', label: 'Número de factura', type: 'TEXT' });
     await addField({ key: 'copy', label: 'Copia de la factura', type: 'FILE', maxFiles: 2, accepts: ['IMAGE'] });
     const rule = automationRuleCreatedSchema.parse(
@@ -117,13 +117,20 @@ describe('the request of the missing fields by e-mail, through the app (ADR-0145
     await settle();
     const after = await w.http.get(path).expect(200);
     expect(after.text).not.toContain('F-9876');
-    expect(after.text).not.toContain('<form');
+    expect(after.text).not.toContain('factura.png');
+    expect(after.text).toContain('Solicitud completa');
+
+    // ADR-0163 §8: the page still takes a correction of what came through the same link.
+    expect(after.text).toContain('name="r.invoice"');
+    await w.http.post(path).field('r.invoice', 'F-5555').expect(303);
+    await settle();
 
     const ticket = (await w.as(w.http.get(`/v1/tickets/${ticketId}`), w.agent(w.ada)).expect(200)).body as unknown;
-    expect(JSON.stringify(ticket)).toContain('F-9876');
+    expect(JSON.stringify(ticket)).toContain('F-5555');
+    expect(JSON.stringify(ticket)).not.toContain('F-9876');
     expect(JSON.stringify(ticket)).toContain('factura.png');
     const activity = ticketActivityPageSchema.parse((await w.as(w.http.get(`/v1/tickets/${ticketId}/activity`), w.agent(w.ada)).expect(200)).body).items;
-    expect(activity.filter((line) => line.type === 'CUSTOM_FIELDS_CHANGED')).toEqual([expect.objectContaining({ origin: 'FIELD_REQUEST' })]);
+    expect(activity.filter((line) => line.type === 'CUSTOM_FIELDS_CHANGED')).toEqual([expect.objectContaining({ origin: 'FIELD_REQUEST' }), expect.objectContaining({ origin: 'FIELD_REQUEST' })]);
 
     await receive('second', ['Subject: Re: Factura', 'In-Reply-To: <first@example.org>', 'References: <first@example.org>'], `Listo, gracias.\r\n\r\nEl lun, 14 dic 2026, Soporte <${SUPPORT}> escribió:\r\n\r\n> Complétalos aquí: ${link?.[0] as string}`);
     const thread = await w.connection.collection('messages').find({ ticketId: toBinary(ticketId) }).toArray();

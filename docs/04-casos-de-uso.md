@@ -315,8 +315,13 @@ política responde antes de leer nada, así que un 403 no dice si el producto ex
 - Página para completar los campos (ADR-0145 §6, §7 y §9): `GET` y `POST /v1/public/field-requests/:token`, HTML sin sesión.
   El enlace se arma al enviar el correo, vence a los 14 días y está atado a una solicitud (`GetFieldRequestPage`,
   `CompleteFieldRequest`). Su código tiene 22 caracteres y la API guarda solo su hash. La página usa la
-  apariencia y los textos de «Páginas públicas» del producto (ADR-0163 §5) y dice hasta cuándo sirve el enlace. Solo llena campos vacíos, guarda lo que llegó bien y vuelve a mostrar el resto; el
-  actor es el contacto del ticket y el cambio lleva `origin: 'FIELD_REQUEST'`.
+  apariencia y los textos de «Páginas públicas» del producto (ADR-0163 §5) y dice hasta cuándo sirve el enlace. Guarda lo que
+  llegó bien y vuelve a mostrar el resto; el actor es el contacto del ticket y el cambio lleva `origin: 'FIELD_REQUEST'`.
+  - Llena campos vacíos, agrega archivos a un campo de archivo con lugar y reemplaza lo que se contestó desde ese mismo enlace,
+    si nadie lo cambió después (ADR-0163 §8). Los campos del envío llevan el prefijo `f.` para llenar o agregar y `r.` para
+    reemplazar. Nunca vacía un campo ni muestra un valor o el nombre de un archivo.
+  - Con campos de archivo suma un script opcional: lista los archivos, permite quitarlos, avisa si uno supera el límite y
+    muestra el progreso. La página funciona igual sin él, y su política de seguridad lo permite solo por su hash (ADR-0163 §9).
 - Pedirlos en una respuesta (ADR-0145 §8; «Pedir al cliente» en el panel): `ReplyToCustomer` acepta `requestMissingFields: true`,
   solo en un ticket con conversación de correo (409 `TICKET_HAS_NO_EMAIL_CONVERSATION`) y con una clave de sellado (409
   `FIELD_REQUEST_LINK_UNAVAILABLE`). `DeliverReply` agrega el enlace entre el texto y la firma, y la solicitud se guarda al

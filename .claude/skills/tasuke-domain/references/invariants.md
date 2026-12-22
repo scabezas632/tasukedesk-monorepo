@@ -103,6 +103,9 @@ the tests and `docs/` in the same PR.
       filters of the agents are not parameters of the route; discarded tickets are not listed), without messages and without status.
 - [ ] ADR-0035: only the system notice for an email to a ticket discarded as `NOT_SUPPORT` reaches the customer outside
       `ReplyToCustomer`: fixed template, no ticket content, at most once per ticket, never for `SPAM` or `AUTOMATED`.
+- [x] ADR-0145 §7, ADR-0163 §8: the page of a field request fills empty fields, adds files to a file field that has room, or replaces an
+      answer given through that same link that nobody has changed since (`fieldRequestId` of the value; any other change removes it). It never
+      empties a field, and never shows a value, a file name or a message.
 - [x] The ticket number is reserved before the ticket's transaction, outside any transaction (`session: null`), and is never
       handed out twice; a ticket that is not saved leaves a gap.
 - [x] No event, log line, span, audit entry or API error carries a message body, the contact's name or address, the sender's
