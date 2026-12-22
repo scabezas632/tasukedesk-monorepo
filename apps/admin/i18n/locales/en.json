@@ -4671,7 +4671,7 @@
     },
     "orgBrand": {
       "title": "Brand",
-      "description": "The logo, colours and corners that the widget and the public pages of every product inherit. Each product can customize its own in Channels › Brand."
+      "description": "The logo, colours and corners that the widget and the public pages of every product inherit. Each product can customize its own on its own Brand page."
     }
   },
   "platform": {

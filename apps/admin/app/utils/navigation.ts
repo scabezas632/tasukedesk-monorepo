@@ -126,15 +126,18 @@ export const SECTIONS = {
   product: [
     { id: 'teams', labelKey: 'shell.product.teams', entries: ['teams'] },
     { id: 'identity', labelKey: 'shell.product.identity', entries: ['identity'] },
+    // ADR-0163: the brand dresses the widget, the survey and the details form, so it belongs to no channel.
+    { id: 'brand', labelKey: 'shell.product.brand', entries: ['brand'] },
     { id: 'tickets', labelKey: 'shell.product.sections.tickets', entries: ['statuses', 'workflow', 'topics', 'form', 'tags', 'sla', 'automations'] },
     { id: 'replies', labelKey: 'shell.product.sections.replies', entries: ['replies', 'quickReplies'] },
-    { id: 'channels', labelKey: 'shell.product.sections.channels', entries: ['mailbox', 'slack', 'linear', 'brand', 'widget'] },
+    { id: 'channels', labelKey: 'shell.product.sections.channels', entries: ['mailbox', 'slack', 'linear', 'widget'] },
     { id: 'satisfaction', labelKey: 'shell.product.sections.satisfaction', entries: ['satisfactionSurvey', 'satisfactionReport'] },
     // ADR-0114: the product's reports that are not about one channel or survey; «Tiempo en estado» is the first, and later reports join it here.
     { id: 'reports', labelKey: 'shell.product.sections.reports', entries: ['timeInStatus'] },
   ],
   platform: [
-    { id: 'products', labelKey: 'shell.platform.products', entries: ['products', 'productGroups', 'organizationBrand', 'widgetAppearance', 'organizationFields'] },
+    { id: 'products', labelKey: 'shell.platform.products', entries: ['products', 'productGroups', 'widgetAppearance', 'organizationFields'] },
+    { id: 'organizationBrand', labelKey: 'shell.platform.organizationBrand', entries: ['organizationBrand'] },
     { id: 'agents', labelKey: 'shell.platform.agents', entries: ['agents'] },
     { id: 'access', labelKey: 'shell.platform.sections.access', entries: ['identityProviders', 'apiKeys', 'personalAccessTokens'] },
     // «Instalación» (self-hosted only) splits around the mailboxes: its diagnosis first, then the mailboxes, «Asistentes de IA» and «Linear» (both modes), then its Slack and Gmail pages.

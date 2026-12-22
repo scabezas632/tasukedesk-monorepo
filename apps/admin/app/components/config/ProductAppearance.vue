@@ -6,6 +6,7 @@ import WidgetAppearancePanel from './WidgetAppearancePanel.vue';
 import { problemCode } from '../../utils/problem';
 import { brandView, latestWidgetRetry } from '../../utils/widget-appearance';
 import type { WidgetAppearanceView } from '../../utils/widget-appearance';
+import type { SectionId } from '../../utils/navigation';
 
 /**
  * ADR-0163 §4: the «Marca» and the «Widget» pages of a product, which differ in what they edit and in the route that keeps it.
@@ -13,7 +14,7 @@ import type { WidgetAppearanceView } from '../../utils/widget-appearance';
  * ADR-0107 §17, §21, §22: the product «Widget» page (Producto › Canales). It reads the product's view (its own options, the organization's and the result) and
  * hands the panel the calls to the BFF: the save of the options and the change of a logo, each answering the new view. The API decides who may do either.
  */
-const props = defineProps<{ kind: 'brand' | 'widget' }>();
+const props = defineProps<{ kind: 'brand' | 'widget'; section?: SectionId }>();
 const { t } = useI18n();
 const api = useApi();
 const { productId, productName, state: baseState, code: baseCode, retry } = useConfigScreen();
@@ -68,7 +69,7 @@ useHead({ title: () => t(`config.${props.kind}.title`) });
 
 <template>
   <ConfigPage
-    section="channels"
+    :section="section"
     :title="t(`config.${kind}.title`)"
     :description="t(`config.${kind}.description`)"
     :product-name="productName"

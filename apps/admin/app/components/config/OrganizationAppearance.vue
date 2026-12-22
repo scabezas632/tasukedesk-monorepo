@@ -7,6 +7,7 @@ import { platformScreenState } from '../../utils/platform-screen';
 import { problemCode } from '../../utils/problem';
 import { brandView, latestWidgetRetry, organizationWidgetView } from '../../utils/widget-appearance';
 import type { WidgetAppearanceView } from '../../utils/widget-appearance';
+import type { SectionId } from '../../utils/navigation';
 
 /**
  * ADR-0163 §4: the «Marca» and the «Apariencia del widget» pages of the organization, which differ in what they edit and in the route that keeps it.
@@ -16,7 +17,7 @@ import type { WidgetAppearanceView } from '../../utils/widget-appearance';
  * product «Widget» page's panel over the organization's view, which has nothing above it but the Tasuke defaults; a change that leaves a product that inherits
  * it below the recommended contrast is saved, and those products are listed in a warning (ADR-0119).
  */
-const props = defineProps<{ kind: 'brand' | 'widget' }>();
+const props = defineProps<{ kind: 'brand' | 'widget'; section?: SectionId }>();
 const { t } = useI18n();
 const api = useApi();
 
@@ -74,7 +75,7 @@ const logoUrl = (theme: 'light' | 'dark', ref: string): string => `${ROUTE}/logo
     :description="t(`${copy}.description`)"
     product-name=""
     audience="platform"
-    section="products"
+    :section="section"
     :state="screen.state"
     :code="screen.state === 'error' ? screen.code : undefined"
     @retry="retry"

@@ -11,13 +11,13 @@ export const sectionNav = (page: Page): Locator => page.locator('[data-part="sec
 const SECTION_OF: Readonly<Record<string, string>> = {
   statuses: 'tickets', workflow: 'tickets', topics: 'tickets', sla: 'tickets', automations: 'tickets',
   replies: 'replies', quickReplies: 'replies',
-  mailbox: 'channels', slack: 'channels', brand: 'channels', widget: 'channels',
+  mailbox: 'channels', slack: 'channels', widget: 'channels',
   satisfactionSurvey: 'satisfaction', satisfactionReport: 'satisfaction',
   timeInStatus: 'reports',
   identityProviders: 'access', apiKeys: 'access',
   mailboxes: 'integrations',
   zendeskImport: 'migration',
-  organizationBrand: 'products', widgetAppearance: 'products',
+  widgetAppearance: 'products',
 };
 
 /** The sections named as their first page is («Productos»), not under `shell.<area>.sections`. */

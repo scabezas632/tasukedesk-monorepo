@@ -100,6 +100,8 @@ Opción por opción, y en los colores, color por color. Gana el primero que teng
 | Widget | `TENANT_ADMIN`, como hoy | `PRODUCT_ADMIN`, como hoy |
 | Páginas públicas | `TENANT_ADMIN` | `PRODUCT_ADMIN` |
 
+- «Marca» tiene entrada propia en el menú del producto y en el de la organización: viste varias superficies, así que no
+  pertenece a «Canales» ni a «Productos». «Widget» sigue en su lugar.
 - «Marca» muestra una vista previa del widget, la encuesta y el formulario. «Páginas públicas», la de las dos páginas, en
   computador y teléfono, con sus estados.
 - «Widget» deja de mostrar los colores y el logotipo como lo principal: muestra de qué marca vienen, con un enlace a

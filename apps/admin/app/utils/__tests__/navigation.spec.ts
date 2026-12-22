@@ -136,7 +136,7 @@ describe('the entries a role is entitled to', () => {
     expect(entitledEntries(me({ platformAdmin: true }), P1, { installation: true }).platform).toContainEqual(entry);
     expect(entitledEntries(me({ memberships: [{ productId: P1, role: 'PRODUCT_ADMIN' }] }), P1, { installation: true }).platform.map((item) => item.id)).not.toContain('widgetAppearance');
     const products = navigationSections(me({ platformAdmin: true }), P1).platform?.find((section) => section.id === 'products');
-    expect(products?.pages.map((page) => page.id)).toEqual(['products', 'productGroups', 'organizationBrand', 'widgetAppearance', 'organizationFields']);
+    expect(products?.pages.map((page) => page.id)).toEqual(['products', 'productGroups', 'widgetAppearance', 'organizationFields']);
     expect(products?.to).toBe('/platform/products');
   });
 
@@ -257,13 +257,14 @@ describe('the sections of the navigation', () => {
   const everything = me({ platformAdmin: true, memberships: [{ productId: P1, role: 'PRODUCT_ADMIN' }] });
   const outline = (sections: readonly NavSection[] | null): Array<[string, string[]]> | null => sections?.map((section) => [section.id, section.pages.map((page) => page.id)]) ?? null;
 
-  it('split the product configuration of its admin into Equipos, Identidad de clientes, Tickets, Respuestas, Canales, Satisfacción and Informes, each with its pages in order', () => {
+  it('split the product configuration of its admin into Equipos, Identidad de clientes, Marca, Tickets, Respuestas, Canales, Satisfacción and Informes, each with its pages in order', () => {
     expect(outline(navigationSections(productAdmin, P1).product)).toEqual([
       ['teams', ['teams']],
       ['identity', ['identity']],
+      ['brand', ['brand']],
       ['tickets', ['statuses', 'workflow', 'topics', 'form', 'tags', 'sla', 'automations']],
       ['replies', ['replies', 'quickReplies']],
-      ['channels', ['mailbox', 'slack', 'linear', 'brand', 'widget']],
+      ['channels', ['mailbox', 'slack', 'linear', 'widget']],
       ['satisfaction', ['satisfactionSurvey', 'satisfactionReport']],
       ['reports', ['timeInStatus']],
     ]);
@@ -271,8 +272,8 @@ describe('the sections of the navigation', () => {
 
   it('name each section in words, and lead its rail entry to its first page', () => {
     const product = navigationSections(productAdmin, P1).product ?? [];
-    expect(product.map((section) => section.labelKey)).toEqual(['shell.product.teams', 'shell.product.identity', 'shell.product.sections.tickets', 'shell.product.sections.replies', 'shell.product.sections.channels', 'shell.product.sections.satisfaction', 'shell.product.sections.reports']);
-    expect(product.map((section) => section.to)).toEqual(['/product/teams', '/product/identity', '/product/statuses', '/product/replies', '/product/mailbox', '/product/satisfaction-survey', '/product/time-in-status']);
+    expect(product.map((section) => section.labelKey)).toEqual(['shell.product.teams', 'shell.product.identity', 'shell.product.brand', 'shell.product.sections.tickets', 'shell.product.sections.replies', 'shell.product.sections.channels', 'shell.product.sections.satisfaction', 'shell.product.sections.reports']);
+    expect(product.map((section) => section.to)).toEqual(['/product/teams', '/product/identity', '/product/brand', '/product/statuses', '/product/replies', '/product/mailbox', '/product/satisfaction-survey', '/product/time-in-status']);
   });
 
   it('give a member who does not administer the product only the pages they are entitled to, and lead each entry to the first of them', () => {
@@ -297,25 +298,26 @@ describe('the sections of the navigation', () => {
     expect(navigationSections(me({ platformAdmin: true, memberships: [] }), P1).product).toBeNull();
   });
 
-  it('split the organization into Productos, Agentes, Acceso, Integraciones, Migración and Retención de datos on a self-hosted installation', () => {
+  it('split the organization into Productos, Marca, Agentes, Acceso, Integraciones, Migración and Retención de datos on a self-hosted installation', () => {
     const platform = navigationSections(everything, P1, undefined, { installation: true }).platform;
     expect(outline(platform)).toEqual([
-      ['products', ['products', 'productGroups', 'organizationBrand', 'widgetAppearance', 'organizationFields']],
+      ['products', ['products', 'productGroups', 'widgetAppearance', 'organizationFields']],
+      ['organizationBrand', ['organizationBrand']],
       ['agents', ['agents']],
       ['access', ['identityProviders', 'apiKeys', 'personalAccessTokens']],
       ['integrations', ['installation-general', 'mailboxes', 'aiAssistants', 'linearConnection', 'installation-slack', 'installation-gmail']],
       ['migration', ['zendeskImport']],
       ['retention', ['retention']],
     ]);
-    expect(platform?.map((section) => section.labelKey)).toEqual(['shell.platform.products', 'shell.platform.agents', 'shell.platform.sections.access', 'shell.platform.sections.integrations', 'shell.platform.sections.migration', 'shell.platform.retention']);
-    expect(platform?.map((section) => section.to)).toEqual(['/platform/products', '/platform/agents', '/platform/identity-providers', '/platform/installation', '/platform/import/zendesk', '/platform/retention']);
+    expect(platform?.map((section) => section.labelKey)).toEqual(['shell.platform.products', 'shell.platform.organizationBrand', 'shell.platform.agents', 'shell.platform.sections.access', 'shell.platform.sections.integrations', 'shell.platform.sections.migration', 'shell.platform.retention']);
+    expect(platform?.map((section) => section.to)).toEqual(['/platform/products', '/platform/brand', '/platform/agents', '/platform/identity-providers', '/platform/installation', '/platform/import/zendesk', '/platform/retention']);
   });
 
   it('leave only the mailboxes under Integraciones when the installation has no page of its own (hosted mode)', () => {
     const integrations = navigationSections(everything, P1).platform?.find((section) => section.id === 'integrations');
     expect(integrations?.pages.map((page) => page.id)).toEqual(['mailboxes', 'aiAssistants', 'linearConnection']);
     expect(integrations?.to).toBe('/platform/mailboxes');
-    expect(navigationSections(everything, P1).platform?.map((section) => section.id)).toEqual(['products', 'agents', 'access', 'integrations', 'migration']);
+    expect(navigationSections(everything, P1).platform?.map((section) => section.id)).toEqual(['products', 'organizationBrand', 'agents', 'access', 'integrations', 'migration']);
   });
 
   it('give a product admin of a self-hosted installation the retention section only, and nothing of the organization in hosted mode', () => {

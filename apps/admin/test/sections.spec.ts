@@ -42,7 +42,6 @@ test.describe('the sections of the panel', () => {
     await expect(sectionNav(page).getByRole('link')).toHaveText([
       message('shell.platform.products'),
       message('shell.platform.productGroups'),
-      message('shell.platform.organizationBrand'),
       message('shell.platform.widgetAppearance'),
       message('shell.platform.organizationFields'),
     ]);
