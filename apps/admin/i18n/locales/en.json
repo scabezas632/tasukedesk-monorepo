@@ -1001,6 +1001,18 @@
         "summary": "{actor} completed fields from the link of the e-mail: {fields}",
         "detail": "{changes}"
       },
+      "CUSTOM_FIELDS_REPLACED": {
+        "summary": "{actor} replaced fields from the link of the e-mail: {fields}",
+        "detail": "{changes}"
+      },
+      "CUSTOM_FIELDS_FILES_ADDED": {
+        "summary": "{actor} added files from the link of the e-mail: {fields}",
+        "detail": "{changes}"
+      },
+      "CUSTOM_FIELDS_ANSWERED": {
+        "summary": "{actor} answered from the link of the e-mail. {parts}",
+        "detail": "{changes}"
+      },
       "TICKET_DISCARDED": {
         "summary": "{actor} discarded the ticket",
         "detail": "Reason: {reason}."
@@ -1208,6 +1220,11 @@
       },
       "noTags": "none",
       "customField": {
+        "linkPart": {
+          "COMPLETED": "Completed: {fields}.",
+          "REPLACED": "Replaced: {fields}.",
+          "FILES_ADDED": "Added files: {fields}."
+        },
         "change": "{field}: {from} → {to}",
         "empty": "empty",
         "yes": "Yes",

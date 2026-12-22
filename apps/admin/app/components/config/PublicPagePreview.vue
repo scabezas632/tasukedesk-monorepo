@@ -171,6 +171,24 @@ const RATINGS = [1, 2, 3, 4, 5] as const;
             <span class="p-field p-field--file"><span class="p-pick">{{ sample.choose }}</span></span>
             <span class="p-send">{{ sample.send }}</span>
           </template>
+          <template v-if="state === 'done' && page === 'form'">
+            <strong class="p-part">{{ sample.receivedTitle }}</strong>
+            <span class="p-muted">{{ sample.mayStill }}</span>
+            <span class="p-received">
+              <strong>{{ sample.invoice }}</strong>
+              <span class="p-got">{{ sample.received }}</span>
+              <span class="p-replace">{{ sample.replace }}</span>
+            </span>
+            <span class="p-received">
+              <strong>{{ sample.copy }}</strong>
+              <span class="p-got">{{ sample.received }}</span>
+              <span class="p-label">{{ sample.add }}</span>
+              <span class="p-muted">{{ sample.moreFiles }}</span>
+              <span class="p-field p-field--file"><span class="p-pick">{{ sample.choose }}</span></span>
+              <span class="p-replace">{{ sample.replace }}</span>
+            </span>
+            <span class="p-send">{{ sample.send }}</span>
+          </template>
         </div>
         <div class="p-foot">
           {{ texts.footer }}
@@ -346,6 +364,34 @@ const RATINGS = [1, 2, 3, 4, 5] as const;
   margin-top: 0.4em;
   color: var(--p-accent);
   text-decoration: underline;
+}
+
+.p-received {
+  display: grid;
+  gap: 0.25em;
+  padding-top: 1em;
+  margin-top: 0.65em;
+  border-top: 1px solid var(--p-line);
+}
+
+.p-got {
+  font-size: 0.9em;
+  color: var(--p-done);
+}
+
+.p-got::before {
+  content: '✓ ';
+}
+
+.p-replace {
+  padding-block: 0.5em;
+  font-weight: 600;
+  color: var(--p-accent);
+}
+
+.p-replace::before {
+  font-size: 0.75em;
+  content: '▶ ';
 }
 
 .p-ratings {

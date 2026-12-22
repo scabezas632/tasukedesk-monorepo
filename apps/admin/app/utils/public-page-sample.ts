@@ -25,6 +25,12 @@ export const PUBLIC_PAGE_SAMPLE = {
     send: 'Enviar',
     complete: 'Solicitud completa',
     completeText: 'Gracias, ya tenemos todos los datos. Ya puedes cerrar esta página.',
+    receivedTitle: 'Lo que ya tenemos',
+    mayStill: 'Todavía puedes corregir lo que enviaste y agregar archivos. Tienes hasta el 5 de enero a las 14:32, o hasta que se resuelva tu ticket.',
+    received: 'Ya lo recibimos',
+    replace: 'Reemplazar',
+    add: 'Agregar archivos',
+    moreFiles: 'Puedes agregar hasta 2 archivos más, de 35 MB cada uno.',
   },
   en: {
     ticket: 'Ticket ABC-1042',
@@ -48,6 +54,12 @@ export const PUBLIC_PAGE_SAMPLE = {
     send: 'Send',
     complete: 'Request complete',
     completeText: 'Thank you, we have all the details. You can close this page now.',
+    receivedTitle: 'What we already have',
+    mayStill: 'You can still correct what you sent and add files. You have until January 5 at 2:32 PM, or until your ticket is resolved.',
+    received: 'We received it',
+    replace: 'Replace',
+    add: 'Add files',
+    moreFiles: 'You can add up to 2 more files, 35 MB each.',
   },
 } as const;
 

@@ -112,6 +112,9 @@ export interface DescribedFact {
 
 const PREFIX = 'tickets.activity';
 
+/** ADR-0163 §8: what the link of a field request does to a field, in the order the history says it. */
+const LINK_CHANGES = ['COMPLETED', 'REPLACED', 'FILES_ADDED'] as const;
+
 /**
  * Who acted, by name when the panel knows it: an agent of the product, the customer of the ticket, a rule of the product; anyone else by what they are
  * (an integration, ADR-0126 §3, as «Linear», the only one today). Never an id.
@@ -234,7 +237,21 @@ export function describeFact(entry: TicketActivityEntry, context: ActivityContex
       };
       const changes = entry.changes.map(told).join('; ');
       // ADR-0145 §7: whoever has the e-mail may have used the link, so the line says where the change came from.
-      return said(entry.origin === 'FIELD_REQUEST' ? 'CUSTOM_FIELDS_COMPLETED' : entry.type, { changes }, { fields: entry.changes.map(name).join(', ') });
+      if (entry.origin !== 'FIELD_REQUEST') return said(entry.type, { changes }, { fields: entry.changes.map(name).join(', ') });
+      // ADR-0163 §8: the link fills an empty field, replaces what it answered, or adds files to the ones there; only a list of files can be added to.
+      const doneBy = (change: (typeof entry.changes)[number]): (typeof LINK_CHANGES)[number] => {
+        const [before, after] = [filesOf(change.from), filesOf(change.to)];
+        if (change.from === null || (Array.isArray(change.from.value) && before.length === 0)) return 'COMPLETED';
+        const ofFiles = context.fileNamesOf?.(change.fieldId) !== undefined || (change.to?.label === undefined && isAttachmentIds(after));
+        return ofFiles && before.every((id) => after.includes(id)) ? 'FILES_ADDED' : 'REPLACED';
+      };
+      const parts = LINK_CHANGES.flatMap((kind) => {
+        const fields = entry.changes.filter((change) => doneBy(change) === kind).map(name).join(', ');
+        return fields === '' ? [] : [{ kind, fields }];
+      });
+      const [only, ...others] = parts;
+      if (only !== undefined && others.length === 0) return said(`CUSTOM_FIELDS_${only.kind}`, { changes }, { fields: only.fields });
+      return said('CUSTOM_FIELDS_ANSWERED', { changes }, { parts: parts.map(({ kind, fields }) => t(`${PREFIX}.customField.linkPart.${kind}`, { fields })).join(' ') });
     }
     case 'COMPANY_CHANGED': {
       const company = (id: string | null): string => (id === null ? t(`${PREFIX}.noCompany`) : (lookup.companyName(id) ?? '—'));

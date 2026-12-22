@@ -115,6 +115,36 @@ describe('the line and the detail of each fact (ADR-0067 §2)', () => {
       expect(text(describeFact(entry(changed, { type: 'CONTACT', id: 'ct2' }), files).summary)).toBe('El cliente cambió campos del ticket: Factura');
     });
 
+    // ADR-0163 §8: the link also replaces what it answered and adds files, and the history tells one from the other.
+    describe('through the link of an e-mail', () => {
+      const labels: ActivityContext = { ...files, customFieldLabel: (id) => ({ f1: 'Factura', f2: 'Planos afectados', f4: 'Monto', f5: 'Módulos' })[id] };
+      const completed = { fieldId: 'f4', key: 'amount', from: null, to: { value: 5 } };
+      const replaced = { fieldId: 'f4', key: 'amount', from: { value: 5 }, to: { value: 7 } };
+      const list = { fieldId: 'f5', key: 'modules', from: { value: ['a'], label: ['A'] }, to: { value: ['a', 'b'], label: ['A', 'B'] } };
+      const of = (fieldId: string, from: string[], to: string[]) => ({ fieldId, key: 'plans', from: { value: from }, to: { value: to } });
+      const summary = (...changes: unknown[]) => text(describeFact(entry({ type: 'CUSTOM_FIELDS_CHANGED', origin: 'FIELD_REQUEST', changes }, { type: 'CONTACT', id: 'ct2' }), labels).summary);
+
+      it.each<[string, unknown, string]>([
+        ['another answer', replaced, 'El cliente reemplazó campos desde el enlace del correo: Monto'],
+        ['another list of options, even with the ones it had', list, 'El cliente reemplazó campos desde el enlace del correo: Módulos'],
+        ['other files in the place of the ones there', of('f2', ['a2'], ['a3']), 'El cliente reemplazó campos desde el enlace del correo: Planos afectados'],
+        ['more files', of('f2', ['a2'], ['a2', 'a3']), 'El cliente agregó archivos desde el enlace del correo: Planos afectados'],
+        ['files in a field left without them', of('f1', [], ['a1']), 'El cliente completó campos desde el enlace del correo: Factura'],
+      ])('says %s as what it is', (_, changed, said) => {
+        expect(summary(changed)).toBe(said);
+      });
+
+      it('says each part when one send did several', () => {
+        expect(summary(completed, of('f2', ['a2'], ['a2', 'a3']), of('f1', ['a1'], ['a3']), list)).toBe('El cliente respondió desde el enlace del correo. Completó: Monto. Reemplazó: Factura, Módulos. Agregó archivos: Planos afectados.');
+        expect(summary(completed, list)).toBe('El cliente respondió desde el enlace del correo. Completó: Monto. Reemplazó: Módulos.');
+      });
+
+      it('knows the files of a field the catalog no longer has', () => {
+        const [one, two] = ['7c1f3a52-9d4e-4b6a-8e21-5f0a9b3c7d10', '1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed'];
+        expect(summary({ ...of('fx', [one], [one, two]), key: 'old' })).toBe('El cliente agregó archivos desde el enlace del correo: old');
+      });
+    });
+
     it('falls back to how many files when a name is unknown or expired, and never shows an id', () => {
       const unknown = describeFact(change('f2', 'plans', ['zz1'], ['zz1', 'zz2', 'a1']), files);
       expect(text(unknown.detail)).toBe('El cliente agregó 2 archivos a Planos afectados');

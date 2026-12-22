@@ -1001,6 +1001,18 @@
         "summary": "{actor} completó campos desde el enlace del correo: {fields}",
         "detail": "{changes}"
       },
+      "CUSTOM_FIELDS_REPLACED": {
+        "summary": "{actor} reemplazó campos desde el enlace del correo: {fields}",
+        "detail": "{changes}"
+      },
+      "CUSTOM_FIELDS_FILES_ADDED": {
+        "summary": "{actor} agregó archivos desde el enlace del correo: {fields}",
+        "detail": "{changes}"
+      },
+      "CUSTOM_FIELDS_ANSWERED": {
+        "summary": "{actor} respondió desde el enlace del correo. {parts}",
+        "detail": "{changes}"
+      },
       "TICKET_DISCARDED": {
         "summary": "{actor} descartó el ticket",
         "detail": "Motivo: {reason}."
@@ -1208,6 +1220,11 @@
       },
       "noTags": "ninguna",
       "customField": {
+        "linkPart": {
+          "COMPLETED": "Completó: {fields}.",
+          "REPLACED": "Reemplazó: {fields}.",
+          "FILES_ADDED": "Agregó archivos: {fields}."
+        },
         "change": "{field}: {from} → {to}",
         "empty": "vacío",
         "yes": "Sí",
