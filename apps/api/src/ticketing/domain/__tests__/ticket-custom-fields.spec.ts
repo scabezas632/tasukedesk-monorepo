@@ -9,7 +9,7 @@ import type { DomainContext } from '../../../shared/kernel/domain-context.js';
 import { StatusCategory } from '../../../shared/kernel/status-category.js';
 import { Ticket } from '../ticket.js';
 import type { OpenTicketInput, TicketSnapshot } from '../ticket.js';
-import { applyCustomFieldChanges, CustomFieldEditor, customFieldChangesBetween, customerCustomFieldTextsOf, customFieldTextsOf, emptyCustomerFields, missingCustomerFields, noteCustomFieldTextsOf, customFieldValuesAfter, customerVisibleCustomFields, inheritedCustomFieldValues, inheritedFileFields } from '../ticket-custom-fields.js';
+import { answeredCustomerFields, applyCustomFieldChanges, CustomFieldEditor, customFieldChangesBetween, customerCustomFieldTextsOf, customFieldTextsOf, emptyCustomerFields, missingCustomerFields, noteCustomFieldTextsOf, customFieldValuesAfter, customerVisibleCustomFields, inheritedCustomFieldValues, inheritedFileFields } from '../ticket-custom-fields.js';
 import type { CustomFieldCatalogField, CustomFieldForm, CustomFieldFormEntry, TicketCustomFieldValue } from '../ticket-custom-fields.js';
 import { TicketNumber } from '../ticket-number.js';
 import { CustomFieldInvalidError, CustomFieldNotAvailableError, TicketNotModifiableError } from '../ticketing.errors.js';
@@ -590,5 +590,83 @@ describe('applyCustomFieldChanges for the customer who answers a request (ADR-01
     ['is hidden for the topic', { rule: 'HIDDEN' }],
   ])('refuses a field %s', (_, override) => {
     expect(expectErr(apply(form(entry(PROJECT, 'projectId', { ...given('p-1'), ...override })), { projectId: 'p-1' }), CustomFieldNotAvailableError).customFieldErrors).toEqual([{ key: 'projectId', reason: 'NOT_AVAILABLE' }]);
+  });
+});
+
+describe('the answers given through the link of a request (ADR-0163 §8)', () => {
+  const REQUEST = '00000000-0000-7000-8000-0000000000e1';
+  const ANOTHER = '00000000-0000-7000-8000-0000000000e2';
+  const [A, B, C] = ['a', 'b', 'c'].map((n) => `00000000-0000-7000-8000-0000000000${n}${n}`) as [string, string, string];
+  const note = (value: string, fieldRequestId?: string): TicketCustomFieldValue => ({ fieldId: NOTES, key: 'notes', type: 'TEXT', fill: 'MANUAL', value, ...(fieldRequestId === undefined ? {} : { fieldRequestId }) });
+  const files = (value: readonly string[], fieldRequestId?: string): TicketCustomFieldValue => ({ fieldId: PROJECT, key: 'photos', type: 'FILE', fill: 'MANUAL', value, ...(fieldRequestId === undefined ? {} : { fieldRequestId }) });
+  const checked = (value: TicketCustomFieldValue['value']): Partial<CustomFieldFormEntry> => ({ checked: { ok: true, value } });
+  const change = (current: TicketCustomFieldValue[], key: 'notes' | 'photos', value: string | string[], editor: CustomFieldEditor = CustomFieldEditor.REQUEST, fieldRequestId: string | undefined = REQUEST) =>
+    applyCustomFieldChanges({ form: form(key === 'notes' ? entry(NOTES, 'notes', checked(value)) : entry(PROJECT, 'photos', { type: 'FILE', ...checked(value) })), current, changes: { [key]: value }, editor, ...(editor === CustomFieldEditor.REQUEST ? { fieldRequestId } : {}) });
+
+  it('remembers the request that filled an empty field, one whose files were all taken out included', () => {
+    expect(expectOk(change([], 'notes', 'Norte'))).toEqual([note('Norte', REQUEST)]);
+    expect(expectOk(change([files([])], 'photos', [A]))).toEqual([files([A], REQUEST)]);
+  });
+
+  it('replaces what the same request answered, and still remembers it', () => {
+    expect(expectOk(change([note('Norte', REQUEST)], 'notes', 'Sur'))).toEqual([note('Sur', REQUEST)]);
+    expect(expectOk(change([files([A, B], REQUEST)], 'photos', [C]))).toEqual([files([C], REQUEST)]);
+  });
+
+  it('adds files to the ones there: the answer of the request stays its own, and the files of anybody else do not become it', () => {
+    expect(expectOk(change([files([A], REQUEST)], 'photos', [A, B]))).toEqual([files([A, B], REQUEST)]);
+    expect(expectOk(change([files([A])], 'photos', [A, B]))).toEqual([files([A, B])]);
+    expect(expectOk(change([files([A], ANOTHER)], 'photos', [A, B]))).toEqual([files([A, B])]);
+  });
+
+  it.each<[string, TicketCustomFieldValue, 'notes' | 'photos', string | string[]]>([
+    ['a value an agent gave', note('Norte'), 'notes', 'Sur'],
+    ['a value another request answered', note('Norte', ANOTHER), 'notes', 'Sur'],
+    ['the files of an agent', files([A]), 'photos', [B]],
+    ['one of the files of an agent', files([A, B]), 'photos', [A, C]],
+  ])('never takes out %s (golden rule 1)', (_, current, key, value) => {
+    expect(expectErr(change([current], key, value), CustomFieldNotAvailableError).customFieldErrors).toEqual([{ key, reason: 'NOT_AVAILABLE' }]);
+  });
+
+  it('takes no value for an answer of the request when it is not told which one it is', () => {
+    expect(expectErr(applyCustomFieldChanges({ form: form(entry(NOTES, 'notes', checked('Sur'))), current: [note('Norte')], changes: { notes: 'Sur' }, editor: CustomFieldEditor.REQUEST }), CustomFieldNotAvailableError).customFieldErrors).toHaveLength(1);
+  });
+
+  it.each([CustomFieldEditor.AGENT, CustomFieldEditor.CUSTOMER])('forgets the request once %s changes the value, and not when nothing changes', (editor) => {
+    expect(expectOk(change([note('Norte', REQUEST)], 'notes', 'Sur', editor))).toEqual([note('Sur')]);
+    expect(expectOk(change([files([A], REQUEST)], 'photos', [A, B], editor))).toEqual([files([A, B])]);
+    expect(expectOk(change([note('Norte', REQUEST)], 'notes', 'Norte', editor))).toEqual([note('Norte', REQUEST)]);
+  });
+
+  it('keeps the request in the snapshot of the ticket and out of its event', () => {
+    const ticket = Ticket.fromSnapshot({ ...expectOk(Ticket.open(input(), ctx())).toSnapshot(), version: 1 });
+    expectOk(ticket.changeCustomFields([note('Norte', REQUEST)], StatusCategory.OPEN, ctx(), 'FIELD_REQUEST'));
+    expect(ticket.toSnapshot().customFields).toEqual([note('Norte', REQUEST)]);
+    expect(ticket.peekEvents()).toHaveLength(1);
+    expect(JSON.stringify(ticket.peekEvents())).not.toContain(REQUEST);
+  });
+
+  it('stays on the original of a move or a split: the link is of that ticket', () => {
+    const field: CustomFieldCatalogField = { fieldId: VERSION, key: 'notes', type: 'TEXT', fill: 'MANUAL', archived: false };
+    expect(inheritedCustomFieldValues({ values: [note('Norte', REQUEST)], from: [], to: [field] })).toEqual([{ fieldId: VERSION, key: 'notes', type: 'TEXT', fill: 'MANUAL', value: 'Norte' }]);
+  });
+
+  describe('answeredCustomerFields: what the page of the request still offers of a field with a value', () => {
+    const definition = { label: 'Fotos', help: null, type: 'FILE' as const, options: [], maxFiles: 3 };
+    const photos = (override: Partial<CustomFieldFormEntry> = {}) => entry(PROJECT, 'photos', { type: 'FILE', definition, ...override });
+    const offered = (fields: CustomFieldForm, values: readonly TicketCustomFieldValue[]) => answeredCustomerFields(fields, values, REQUEST).map(({ entry: { key }, replaceable, room }) => ({ key, replaceable, room }));
+
+    it('to replace what this request answered, and to add files where there is room, whoever put the others', () => {
+      const fields = form(photos(), entry(NOTES, 'notes'));
+      expect(offered(fields, [note('Norte', REQUEST), files([A], REQUEST)])).toEqual([{ key: 'photos', replaceable: true, room: 2 }, { key: 'notes', replaceable: true, room: 0 }]);
+      expect(offered(fields, [note('Norte'), files([A, B])])).toEqual([{ key: 'photos', replaceable: false, room: 1 }]);
+      expect(offered(fields, [note('Norte', ANOTHER), files([A, B, C], REQUEST)])).toEqual([{ key: 'photos', replaceable: true, room: 0 }]);
+    });
+
+    it('nothing of an empty field, a full one of somebody else, nor one the customer is not asked for', () => {
+      expect(offered(form(photos(), entry(NOTES, 'notes')), [files([])])).toEqual([]);
+      expect(offered(form(photos()), [files([A, B, C])])).toEqual([]);
+      for (const override of [{ rule: 'HIDDEN' }, { rule: null }, { fill: 'CONTEXT', trust: 'TOKEN' }] as const) expect(offered(form(photos(override)), [files([A], REQUEST)])).toEqual([]);
+    });
   });
 });

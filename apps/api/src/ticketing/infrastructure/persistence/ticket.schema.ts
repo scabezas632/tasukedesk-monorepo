@@ -170,6 +170,8 @@ export interface CustomFieldValueDoc {
   /** Absent on a TEXT value of this layout: its text is under `pii.customFieldTexts`. */
   value?: string | number | boolean | string[];
   label?: string | string[] | null;
+  /** ADR-0163 §8: the request whose link filled the value. Absent on every other one, the ones stored before it included (no migration). */
+  fieldRequestId?: Binary | null;
 }
 
 /** ADR-0118 §3: the text of one TEXT value, under the ticket's `pii`, by the id of its field. */
@@ -201,6 +203,7 @@ const CustomFieldValueSchema = new Schema<CustomFieldValueDoc>(
     value: { type: Schema.Types.Mixed, required: false, default: undefined },
     // Mixed: one label for a SELECT, one per chosen option for a MULTI_SELECT.
     label: { type: Schema.Types.Mixed, required: false, default: undefined },
+    fieldRequestId: { type: Schema.Types.UUID, required: false, default: undefined },
   },
   { _id: false },
 );

@@ -204,6 +204,22 @@ describe('MongoTicketRepository', () => {
     expect((await repository.findById(ticket.id)).unwrap().toSnapshot()).toMatchObject({ systemContext: SYSTEM_CONTEXT, customFields: VALUES });
   });
 
+  // ADR-0163 §8: no migration: a value stored without the request reads as one no link may replace, and an older pod that saves the ticket leaves it so.
+  it('keeps the request whose link filled a value, as an id in its entry, and reads a value without one', async () => {
+    await reset();
+    const requestId = '00000000-0000-7000-8000-00000000f301';
+    const values = [{ ...VALUES[0], fieldRequestId: requestId }, { ...VALUES[1], fieldRequestId: requestId }, VALUES[3]];
+    const ticket = Ticket.fromSnapshot({ ...aTicket().toSnapshot(), version: 0, customFields: values } as never);
+    expectOk(await repository.save(ticket));
+    const raw = (await tickets.collection.findOne({ _id: new mongo.UUID(ticket.id) } as never)) as unknown as Record<string, unknown>;
+    expect(raw['customFields']).toEqual([
+      { fieldId: new mongo.UUID(F_NOTES), key: 'notes', type: 'TEXT', fill: 'MANUAL', fieldRequestId: new mongo.UUID(requestId) },
+      { fieldId: new mongo.UUID(F_PLATFORM), key: 'platform', type: 'SELECT', fill: 'MANUAL', value: 'app', label: 'App móvil', fieldRequestId: new mongo.UUID(requestId) },
+      { fieldId: new mongo.UUID(F_SEATS), key: 'seats', type: 'NUMBER', fill: 'CONTEXT', trust: 'SIGNED', value: 12 },
+    ]);
+    expect((await repository.findById(ticket.id)).unwrap().toSnapshot().customFields).toEqual(values);
+  });
+
   // Documents of the layout before 2026-11-21-001 (not migrated yet, or written by an older pod during a rolling deploy) keep both outside `pii`: they read the same.
   it('reads the system context and a TEXT value of a document of the earlier layout, outside `pii`', async () => {
     await reset();

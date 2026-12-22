@@ -46,6 +46,11 @@ export interface TicketCustomFieldValue {
   readonly trust?: CustomFieldValueTrust;
   readonly value: TicketCustomFieldData;
   readonly label?: TicketCustomFieldLabel;
+  /**
+   * ADR-0163 §8: the request whose link filled the value, which may replace it while nobody else changes it: any other change writes a value without it. Absent on
+   * every other value, the ones stored before it included. It stays in the ticket: no response, event or integration carries it.
+   */
+  readonly fieldRequestId?: string;
 }
 
 export type CustomFieldFormRule = 'HIDDEN' | 'OPTIONAL' | 'REQUIRED';
@@ -176,6 +181,7 @@ const copyValue = (v: TicketCustomFieldValue): TicketCustomFieldValue => ({
   ...(v.trust === undefined ? {} : { trust: v.trust }),
   value: copyData(v.value),
   ...(v.label === undefined ? {} : { label: copyData(v.label) }),
+  ...(v.fieldRequestId === undefined ? {} : { fieldRequestId: v.fieldRequestId }),
 });
 
 /** A copy of a ticket's values, safe to keep: the aggregate never shares its arrays. */
@@ -200,12 +206,15 @@ export function customFieldValuesAfter(current: readonly TicketCustomFieldValue[
  * check). At opening, every REQUIRED field must have a value. On an edit, the REQUIRED fields it does not name are not asked for (an e-mail ticket opens without
  * them, a topic change does not ask for them), but a REQUIRED field is never cleared. Values it does not name stay as they are, hidden and archived ones included;
  * the value a field already has keeps its label snapshot. Errors list every refused key, in catalog order; `NOT_AVAILABLE` wins the code when any key has it.
+ *
+ * The answers of a request (`REQUEST`) say which one in `fieldRequestId`, and never take out what somebody else gave: `NOT_AVAILABLE` too (`mayAnswerOver`).
  */
 export function applyCustomFieldChanges(input: {
   readonly form: CustomFieldForm;
   readonly current: readonly TicketCustomFieldValue[];
   readonly changes: CustomFieldChanges;
   readonly editor: CustomFieldEditor;
+  readonly fieldRequestId?: string | undefined;
 }): Result<TicketCustomFieldValue[], CustomFieldNotAvailableError | CustomFieldInvalidError> {
   const { form, changes, editor } = input;
   const byKey = new Map(form.fields.map((f) => [f.key, f]));
@@ -242,8 +251,16 @@ export function applyCustomFieldChanges(input: {
     }
     // The value it has: a STATIC option keeps its label snapshot; a HOST label is the token's or the caller's, so a new one corrects it (§7).
     if (at !== -1 && sameData(next[at]?.value, checked.value) && (entry.source !== 'HOST' || sameData(next[at]?.label, checked.label))) continue;
-    if (at === -1) next.push(valueOf(entry, checked));
-    else next[at] = valueOf(entry, checked);
+    const current = next[at];
+    if (editor === CustomFieldEditor.REQUEST && !mayAnswerOver(current, checked.value, input.fieldRequestId)) {
+      errors.push({ key, reason: 'NOT_AVAILABLE' });
+      continue;
+    }
+    const given = valueOf(entry, checked);
+    const answered = editor === CustomFieldEditor.REQUEST && input.fieldRequestId !== undefined && (isEmptyValue(current) || isAnswerOf(current, input.fieldRequestId));
+    const kept = answered ? { ...given, fieldRequestId: input.fieldRequestId } : given;
+    if (at === -1) next.push(kept);
+    else next[at] = kept;
   }
 
   if (editor === CustomFieldEditor.OPEN) {
@@ -344,6 +361,7 @@ export function inheritedCustomFieldValues(input: { readonly values: readonly Ti
     if (type === undefined || target === undefined || target.type !== type || target.fill !== v.fill) return [];
     if (v.fill === 'CONTEXT' && (v.trust === undefined || target.trust !== v.trust)) return [];
     const kept = { ...copyValue(v), fieldId: target.fieldId, key: target.key, type: target.type };
+    delete kept.fieldRequestId; // the link is of the original ticket
     if (type !== 'SELECT' && type !== 'MULTI_SELECT') return [kept];
     const origin = input.from.find((f) => f.fieldId === v.fieldId);
     if (origin === undefined || (origin.source ?? 'STATIC') !== (target.source ?? 'STATIC')) return [];
@@ -431,7 +449,7 @@ export function customerEditableCustomFields(form: CustomFieldForm): CustomerEdi
 const isAskedOfCustomer = (entry: CustomFieldFormEntry): boolean => entry.fill === 'MANUAL' && entry.source !== 'HOST';
 
 /** A list with nothing left (a FILE field whose files were all taken out, ADR-0143 §3) is as empty as no value. */
-const isEmptyValue = (value: TicketCustomFieldValue | undefined): boolean => value === undefined || (Array.isArray(value.value) && value.value.length === 0);
+export const isEmptyValue = (value: TicketCustomFieldValue | undefined): boolean => value === undefined || (Array.isArray(value.value) && value.value.length === 0);
 
 /**
  * ADR-0145: the fields the customer is asked for that the ticket misses, in form order: REQUIRED for its topic (conditions between fields included, as the form was
@@ -442,11 +460,48 @@ export function missingCustomerFields(form: CustomFieldForm, values: readonly Ti
   return emptyCustomerFields(form, values).required;
 }
 
+/** The fields the customer is asked for that the form shows now, required or not, in form order, with a value or without. */
+export const askedCustomerFields = (form: CustomFieldForm): CustomFieldFormEntry[] => form.fields.filter((entry) => isAskedOfCustomer(entry) && (entry.rule === 'REQUIRED' || entry.rule === 'OPTIONAL'));
+
 /** ADR-0145 §6: every field the customer is asked for that the ticket has no value for, the required ones (what it misses) apart from the optional, each in form order. */
 export function emptyCustomerFields(form: CustomFieldForm, values: readonly TicketCustomFieldValue[]): { readonly required: CustomFieldFormEntry[]; readonly optional: CustomFieldFormEntry[] } {
-  const empty = form.fields.filter((entry) => isAskedOfCustomer(entry) && isEmptyValue(currentFieldValue(values, entry)));
+  const empty = askedCustomerFields(form).filter((entry) => isEmptyValue(currentFieldValue(values, entry)));
   return { required: empty.filter((entry) => entry.rule === 'REQUIRED'), optional: empty.filter((entry) => entry.rule === 'OPTIONAL') };
 }
+
+/** Whether the value is what the link of the request answered, with nobody else's change after it (ADR-0163 §8). */
+export const isAnswerOf = (value: TicketCustomFieldValue | undefined, fieldRequestId: string | undefined): boolean => fieldRequestId !== undefined && value?.fieldRequestId === fieldRequestId;
+
+/**
+ * Golden rule 1, ADR-0163 §8: what the link of a request may write over the value a field has: anything over none, or over its own answer; over the files of anybody
+ * else, only those files and more.
+ */
+function mayAnswerOver(current: TicketCustomFieldValue | undefined, value: TicketCustomFieldData, fieldRequestId: string | undefined): boolean {
+  if (current === undefined || isEmptyValue(current) || isAnswerOf(current, fieldRequestId)) return true;
+  return current.type === 'FILE' && Array.isArray(current.value) && Array.isArray(value) && (current.value as readonly string[]).every((id) => (value as readonly string[]).includes(id));
+}
+
+/** A field with a value that the link of a request may still change: `replaceable`, with another answer; `room`, how many more files it takes (0: none, or no file field). */
+export interface AnsweredCustomerField {
+  readonly entry: CustomFieldFormEntry;
+  readonly replaceable: boolean;
+  readonly room: number;
+}
+
+/** ADR-0163 §8: the fields the customer is asked for that have a value and the link of the request may still change, in form order. The rest of them it never names. */
+export function answeredCustomerFields(form: CustomFieldForm, values: readonly TicketCustomFieldValue[], fieldRequestId: string): AnsweredCustomerField[] {
+  return askedCustomerFields(form).flatMap((entry) => {
+    const current = currentFieldValue(values, entry);
+    if (isEmptyValue(current)) return [];
+    const replaceable = isAnswerOf(current, fieldRequestId);
+    const room = roomForFiles(entry, current);
+    return replaceable || room > 0 ? [{ entry, replaceable, room }] : [];
+  });
+}
+
+/** How many more files a `FILE` field takes, by the limit of its own (ADR-0143 §2); 0 for any other field. */
+export const roomForFiles = (entry: CustomFieldFormEntry, current: TicketCustomFieldValue | undefined): number =>
+  entry.type === 'FILE' ? Math.max(0, (entry.definition?.maxFiles ?? 1) - (Array.isArray(current?.value) ? current.value.length : 0)) : 0;
 
 export function customerVisibleCustomFields(values: readonly TicketCustomFieldValue[], form: CustomFieldForm): TicketCustomFieldValue[] {
   return copyCustomFieldValues(

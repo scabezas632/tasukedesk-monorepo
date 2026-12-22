@@ -31,3 +31,8 @@ describe('the FILE values on the wire (ADR-0143 §12)', () => {
     expect(Object.keys(customerCustomFieldValuesToWire([text])[0] ?? {})).not.toContain('files');
   });
 });
+
+it('never says which request filled a value, to an agent nor to the customer (ADR-0163 §8)', () => {
+  const answered = { fieldId: 'f-1', key: 'notes', type: 'TEXT', fill: 'MANUAL', value: 'Norte', fieldRequestId: 'request-1' } as const;
+  expect(JSON.stringify([customFieldValuesToWire([answered]), customerCustomFieldValuesToWire([answered])])).not.toContain('request-1');
+});

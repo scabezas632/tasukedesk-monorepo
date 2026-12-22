@@ -130,6 +130,7 @@ export const customFieldsOf = (doc: Pick<TicketDoc, '_id' | 'customFields' | 'pi
       ...(present(d.trust) ? { trust: d.trust as CustomFieldValueTrust } : {}),
       value: copyOf(value as NonNullable<CustomFieldValueDoc['value']>),
       ...(present(label) ? { label: copyOf(label) } : {}),
+      ...(present(d.fieldRequestId) ? { fieldRequestId: fromBinary(d.fieldRequestId) } : {}),
     };
   });
 };
@@ -141,7 +142,7 @@ const isFreeText = (value: TicketCustomFieldValue): boolean => value.type === 'T
 const customFieldDocsOf = (values: readonly TicketCustomFieldValue[]): { entries: CustomFieldValueDoc[]; texts: CustomFieldTextDoc[] } => {
   const texts: CustomFieldTextDoc[] = [];
   const entries = values.map((v): CustomFieldValueDoc => {
-    const entry = { fieldId: toBinary(v.fieldId), key: v.key, ...(v.type === undefined ? {} : { type: v.type }), fill: v.fill, ...(v.trust === undefined ? {} : { trust: v.trust }) };
+    const entry = { fieldId: toBinary(v.fieldId), key: v.key, ...(v.type === undefined ? {} : { type: v.type }), fill: v.fill, ...(v.trust === undefined ? {} : { trust: v.trust }), ...(v.fieldRequestId === undefined ? {} : { fieldRequestId: toBinary(v.fieldRequestId) }) };
     const label = v.label === undefined ? {} : { label: Array.isArray(v.label) ? [...(v.label as readonly string[])] : (v.label as string) };
     if (isFreeText(v)) {
       texts.push({ fieldId: toBinary(v.fieldId), value: v.value as string, ...(label as { label?: string }) });
