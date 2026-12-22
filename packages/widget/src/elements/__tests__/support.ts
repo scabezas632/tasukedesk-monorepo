@@ -22,15 +22,17 @@ export const respond = {
 };
 
 const APPEARANCE_PATH = '/v1/widget/appearance';
+const ATTACHMENT_RULES_PATH = '/v1/me/attachments/rules';
 
 /**
  * Replaces `fetch` for one test. `routes` maps "METHOD /path" (query included when it matters, else matched on the path) to
  * an answer; each route answers in order and repeats its last answer. Unknown routes answer 404. The appearance read is recorded in
- * `appearanceCalls`, not in `calls`.
+ * `appearanceCalls`, and the one of the attachment rules in `ruleCalls`, not in `calls`.
  */
 export function stubApi(routes: Record<string, Answer | Answer[]>) {
   const calls: StubbedCall[] = [];
   const appearanceCalls: StubbedCall[] = [];
+  const ruleCalls: StubbedCall[] = [];
   const queues = new Map(Object.entries(routes).map(([key, answer]) => [key, Array.isArray(answer) ? [...answer] : [answer]]));
   const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(input instanceof Request ? input.url : input.toString());
@@ -39,7 +41,8 @@ export function stubApi(routes: Record<string, Answer | Answer[]>) {
     const body = typeof sentBody === 'string' ? (JSON.parse(sentBody) as unknown) : sentBody instanceof FormData ? { file: (sentBody.get('file') as File | null)?.name } : undefined;
     const call: StubbedCall = { method: init?.method ?? 'GET', path: `${url.pathname}${url.search}`, body };
     // Every element reads its product's appearance on connect (ADR-0107 point 18): kept apart, so the calls of a view stay what the view asks for.
-    (url.pathname === APPEARANCE_PATH ? appearanceCalls : calls).push(call);
+    // So is what a form with files reads of the installation (ADR-0162 §3).
+    (url.pathname === APPEARANCE_PATH ? appearanceCalls : url.pathname === ATTACHMENT_RULES_PATH ? ruleCalls : calls).push(call);
     const queue = queues.get(`${call.method} ${call.path}`) ?? queues.get(`${call.method} ${url.pathname}`);
     if (queue === undefined || queue.length === 0) return problem(404, 'NOT_FOUND');
     const answer = queue.length > 1 ? queue.shift() : queue[0];
@@ -47,7 +50,7 @@ export function stubApi(routes: Record<string, Answer | Answer[]>) {
     return Promise.resolve(typeof answer === 'function' ? answer(call) : answer.clone());
   });
   vi.stubGlobal('fetch', fetch);
-  return { calls, appearanceCalls, fetch };
+  return { calls, appearanceCalls, ruleCalls, fetch };
 }
 
 export const ids = {

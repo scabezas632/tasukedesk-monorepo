@@ -100,7 +100,7 @@ describe('<tasuke-ticket-thread> bodies and files', () => {
     (letter.querySelector('[part~="file-download"]') as HTMLButtonElement).click();
     await settle(element);
     const urlOf = (input: RequestInfo | URL | undefined): string => (input instanceof Request ? input.url : (input?.toString() ?? ''));
-    const call = api.fetch.mock.calls.find(([input]) => urlOf(input).includes('/attachments/'));
+    const call = api.fetch.mock.calls.find(([input]) => urlOf(input).includes(`/v1/tickets/${ids.a}/attachments/`));
     expect(urlOf(call?.[0])).toBe(`https://desk.example.test/v1/tickets/${ids.a}/attachments/${files.pdf}`);
     expect(new Headers(call?.[1]?.headers).get('authorization')).toBe('Bearer customer-token');
     expect(new Headers(call?.[1]?.headers).get('product-key')).toBe('prod-1');

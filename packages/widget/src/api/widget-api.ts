@@ -2,6 +2,7 @@ import { createClient, GROUP_KEY_HEADER, PRODUCT_KEY_HEADER, TasukeApiError, Tas
 import type {
   Attachment,
   CustomerAliasList,
+  CustomerAttachmentRules,
   CustomerForm,
   CustomerMessageCreated,
   CustomerTicketList,
@@ -84,6 +85,7 @@ export class WidgetApi {
   private listGeneration = 0;
   private readonly topics = new Remembered(() => this.call(() => this.client.myTopicsList()));
   private readonly aliases = new Remembered(() => this.call(() => this.client.myAliasesList()));
+  private readonly rules = new Remembered(() => this.call(() => this.client.myAttachmentsRules()));
   /** The forms read, by alias (`''` for a product's widget, which names none). */
   private readonly forms = new Map<string, Remembered<CustomerForm>>();
 
@@ -169,6 +171,16 @@ export class WidgetApi {
       if (!response.ok) throw await toApiError(response);
       return (await response.json()) as Attachment;
     });
+  }
+
+  /** What the installation takes from a customer (ADR-0162 §3), read once per client; an older API does not answer it, and a failed read is tried again. */
+  attachmentRules(): Promise<CustomerAttachmentRules> {
+    return this.rules.read();
+  }
+
+  /** The attachment rules already read through this client. */
+  get knownAttachmentRules(): CustomerAttachmentRules | undefined {
+    return this.rules.known;
   }
 
   /**

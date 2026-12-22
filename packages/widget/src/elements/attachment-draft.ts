@@ -1,11 +1,12 @@
 import { CUSTOMER_ATTACHMENT_RULES, customerAttachmentExtensionOf, TasukeApiError } from '@tasuke/sdk';
+import type { CustomerAttachmentRules } from '@tasuke/sdk';
 import { css, html, nothing } from 'lit';
 import type { ReactiveController, ReactiveControllerHost, TemplateResult } from 'lit';
 import { errorKeyOf } from '../api/error-copy.js';
 import type { WidgetApi } from '../api/widget-api.js';
 import { formatBytes } from '../format/bytes.js';
 import type { Locale, MessageKey } from '../i18n/messages.js';
-import { acceptOfCategories, extensionsOfCategories } from './file-field.js';
+import { extensionsOfCategories } from './file-field.js';
 import { camera, microphone, microphoneOff, paperclip, record, stop } from './icons.js';
 import { canCaptureScreen, captureScreen, SCREEN_CAPTURE_EVENT, screenshotStamp } from './screen-capture.js';
 import type { ScreenCaptureDetail } from './screen-capture.js';
@@ -45,7 +46,8 @@ export interface AttachmentDraftHost extends ReactiveControllerHost {
   readonly api: WidgetApi | undefined;
 }
 
-const RULES = CUSTOMER_ATTACHMENT_RULES;
+/** What the installation takes from a customer (ADR-0162 §3); the default rules until the API says, and with an API that does not. */
+type AttachmentRules = Readonly<Omit<CustomerAttachmentRules, 'extensions'>> & { readonly extensions: readonly string[] };
 
 /** The refusals of an upload that have copy next to the file; anything else is the widget's generic copy for the code. */
 const UPLOAD_ERROR: Readonly<Record<string, MessageKey>> = {
@@ -57,20 +59,20 @@ const UPLOAD_ERROR: Readonly<Record<string, MessageKey>> = {
   INVALID_ATTACHMENT: 'attachments.invalid',
 };
 
-/** The `accept` of the picker: a help for the file dialog only, the API decides (ADR-0111 §6). */
-export const ACCEPT = RULES.extensions.map((extension) => `.${extension}`).join(',');
-
 /**
- * The files of a message being written (ADR-0111 §6): each chosen file is checked against the API's default limits and types before anything is sent (a file too
+ * The files of a message being written (ADR-0111 §6): each chosen file is checked against the limits and types of the installation before anything is sent (a file too
  * large, one too many, the message too large together, a type off the list), then uploaded on its own with its progress, and kept with its pending upload's id
  * until the message is sent. A refused file stays in the list with its reason until the customer removes it; removing one that is uploading cancels it, and
  * removing one already uploaded only leaves it out of the message (the API's cleanup deletes it a day later).
  */
 export class AttachmentDraft implements ReactiveController {
-  /** The most files the draft holds, and the extensions it takes: a message's (the installation's limits) or a `FILE` custom field's (ADR-0143 §12, see `configure`). */
-  private limit: number = RULES.maxFilesPerMessage;
-  private extensions: readonly string[] = RULES.extensions;
-  private forField = false;
+  /** The `FILE` custom field the draft is for (ADR-0143 §12, see `configure`): its most files and its categories. None: a message, with the installation's limits. */
+  private field: { readonly maxFiles: number; readonly accepts: readonly string[] | undefined } | undefined;
+  /** Choices that wait for the rules of the installation, and the times the draft was cleared: a choice made before is dropped. */
+  private waiting = 0;
+  private cleared = 0;
+  /** The client whose rules were asked for. */
+  private rulesFrom: WidgetApi | undefined;
   /** Files the field already keeps outside this draft (the customer's request view): they count against the limit but are not in the list. */
   private reserved = 0;
   private entries: DraftFile[] = [];
@@ -100,23 +102,46 @@ export class AttachmentDraft implements ReactiveController {
    * followed.
    */
   configure(field: { readonly maxFiles: number; readonly accepts: readonly string[] | undefined; readonly kept?: number }): void {
-    this.forField = true;
-    this.limit = field.maxFiles;
+    this.field = field;
     this.reserved = field.kept ?? 0;
-    this.extensions = extensionsOfCategories(field.accepts);
   }
 
-  /** The most files the field holds (the draft's own and those it keeps). */
+  get rules(): AttachmentRules {
+    return this.host.api?.knownAttachmentRules ?? CUSTOMER_ATTACHMENT_RULES;
+  }
+
+  /** The most files the draft holds: a field's (the draft's own and those it keeps), or a message's. */
   get maxFiles(): number {
-    return this.limit;
+    return this.field?.maxFiles ?? this.rules.maxFilesPerMessage;
+  }
+
+  private get extensions(): readonly string[] {
+    return extensionsOfCategories(this.field?.accepts, this.rules.extensions);
+  }
+
+  /** The `accept` of the file dialog: a help only, the API decides (ADR-0111 §6). */
+  get accept(): string {
+    return this.extensions.map((extension) => `.${extension}`).join(',');
   }
 
   /** The files the field keeps already take every place it has: nothing more can be added until one is removed. */
   get full(): boolean {
-    return this.forField && this.reserved >= this.limit;
+    return this.field !== undefined && this.reserved >= this.field.maxFiles;
   }
 
   hostConnected(): void {}
+
+  /** Reads the rules of the installation once the host has its client, and draws them; without an answer the default ones stay. */
+  hostUpdated(): void {
+    const api = this.host.api;
+    if (api === undefined || api === this.rulesFrom) return;
+    this.rulesFrom = api;
+    if (api.knownAttachmentRules !== undefined) return;
+    api.attachmentRules().then(
+      () => this.host.requestUpdate(),
+      () => undefined,
+    );
+  }
 
   /** A view that leaves the page takes its uploads with it. */
   hostDisconnected(): void {
@@ -131,7 +156,7 @@ export class AttachmentDraft implements ReactiveController {
 
   /** Sending waits: a file still uploads, or one was refused and is still in the list. */
   get busy(): boolean {
-    return this.entries.some((file) => file.state !== 'ready');
+    return this.waiting > 0 || this.entries.some((file) => file.state !== 'ready');
   }
 
   /** The pending uploads the message carries, in the order they were chosen. */
@@ -267,7 +292,26 @@ export class AttachmentDraft implements ReactiveController {
     this.host.requestUpdate();
   }
 
-  add(chosen: Iterable<File>): void {
+  /** Adds the chosen files. While the rules are not known (their read failed or is on its way), none is refused by the default ones before asking again. */
+  add(files: Iterable<File>): void {
+    const chosen = [...files];
+    const api = this.host.api;
+    if (api === undefined || api.knownAttachmentRules !== undefined || !chosen.some((file) => this.refusalOf(file) !== undefined)) {
+      this.take(chosen);
+      return;
+    }
+    const cleared = this.cleared;
+    this.waiting += 1;
+    this.host.requestUpdate();
+    const go = (): void => {
+      this.waiting -= 1;
+      if (cleared === this.cleared) this.take(chosen);
+      else this.host.requestUpdate();
+    };
+    api.attachmentRules().then(go, go);
+  }
+
+  private take(chosen: readonly File[]): void {
     for (const file of chosen) {
       const key = (this.next += 1);
       const error = this.refusalOf(file);
@@ -303,6 +347,7 @@ export class AttachmentDraft implements ReactiveController {
 
   /** Forgets every file (a view left, or another request named): an upload on its way is cancelled. */
   clear(): void {
+    this.cleared += 1;
     for (const upload of this.uploads.values()) upload.abort();
     this.uploads.clear();
     this.entries = [];
@@ -323,10 +368,10 @@ export class AttachmentDraft implements ReactiveController {
     // A name without an extension claims no type: the API reads it from the content, so the widget lets it through (only the API decides, ADR-0111 §6).
     const extension = customerAttachmentExtensionOf(file.name);
     if (extension !== undefined && !this.extensions.includes(extension)) return 'attachments.typeNotAllowed';
-    if (file.size > RULES.maxFileBytes) return 'attachments.tooLarge';
+    if (file.size > this.rules.maxFileBytes) return 'attachments.tooLarge';
     const kept = this.entries.filter((entry) => entry.state !== 'error');
-    if (kept.length + this.reserved >= this.limit) return this.forField ? (this.limit === 1 ? 'customFields.file.tooManyOne' : 'customFields.file.tooMany') : 'attachments.tooMany';
-    if (kept.reduce((total, entry) => total + entry.size, file.size) > RULES.maxMessageBytes) return 'attachments.totalTooLarge';
+    if (kept.length + this.reserved >= this.maxFiles) return this.field !== undefined ? (this.maxFiles === 1 ? 'customFields.file.tooManyOne' : 'customFields.file.tooMany') : 'attachments.tooMany';
+    if (kept.reduce((total, entry) => total + entry.size, file.size) > this.rules.maxMessageBytes) return 'attachments.totalTooLarge';
     return undefined;
   }
 
@@ -363,14 +408,14 @@ export interface AttachmentPickerHost {
 }
 
 /** The limits the hint under the picker states, as the customer reads them. */
-const limitsOf = (language: Locale, count: number = RULES.maxFilesPerMessage): Readonly<Record<string, string>> => ({
+const limitsOf = (language: Locale, rules: AttachmentRules, count: number = rules.maxFilesPerMessage): Readonly<Record<string, string>> => ({
   count: String(count),
-  size: formatBytes(RULES.maxFileBytes, language),
-  total: formatBytes(RULES.maxMessageBytes, language),
+  size: formatBytes(rules.maxFileBytes, language),
+  total: formatBytes(rules.maxMessageBytes, language),
 });
 
 /** The copy of a refusal, with the limit it names. */
-const errorText = (host: AttachmentPickerHost, key: MessageKey, count: number): string => host.t(key, limitsOf(host.language, count));
+const errorText = (host: AttachmentPickerHost, key: MessageKey, draft: AttachmentDraft): string => host.t(key, limitsOf(host.language, draft.rules, draft.maxFiles));
 
 /**
  * How a picker is drawn: `locked` keeps new files out; `field` makes it the picker of a `FILE` custom field (ADR-0143 §12): the dialog's `accept` from the field's
@@ -432,7 +477,7 @@ export function renderAttachmentPicker(host: AttachmentPickerHost, draft: Attach
   const recorder = field === undefined && canRecordScreen();
   const captureShown = field === undefined && canCaptureScreen();
   return html`<div class="attachments" part="attachments">
-    <input id=${inputId} type="file" multiple hidden accept=${field === undefined ? ACCEPT : acceptOfCategories(field.accepts)} ?disabled=${locked} @change=${chosen} />
+    <input id=${inputId} type="file" multiple hidden accept=${draft.accept} ?disabled=${locked} @change=${chosen} />
     <div class="attachment-toolbar" part="attachment-toolbar">
       ${field === undefined
         ? html`<button
@@ -467,7 +512,7 @@ export function renderAttachmentPicker(host: AttachmentPickerHost, draft: Attach
         : nothing}
       ${recorder ? renderRecorder(host, draft, locked) : nothing}
     </div>
-    <p class="hint" id=${hintId} part="attachments-hint">${field === undefined ? host.t('attachments.hint', limitsOf(host.language)) : host.t(full ? 'customFields.file.full' : draft.maxFiles === 1 ? 'customFields.file.limitOne' : 'customFields.file.limit', { count: String(draft.maxFiles) })}</p>
+    <p class="hint" id=${hintId} part="attachments-hint">${field === undefined ? host.t('attachments.hint', limitsOf(host.language, draft.rules)) : host.t(full ? 'customFields.file.full' : draft.maxFiles === 1 ? 'customFields.file.limitOne' : 'customFields.file.limit', { count: String(draft.maxFiles) })}</p>
     ${draft.captureError === undefined ? nothing : html`<p class="field-error capture-error" part="capture-error" role="status">${host.t(draft.captureError)}</p>`}
     ${draft.recordError === undefined ? nothing : html`<p class="field-error record-error" part="record-error" role="status">${host.t(draft.recordError)}</p>`}
     ${draft.recordNotice === undefined ? nothing : html`<p class="hint record-notice" part="record-notice" role="status">${host.t(draft.recordNotice)}</p>`}
@@ -573,7 +618,7 @@ function renderRow(host: AttachmentPickerHost, draft: AttachmentDraft, file: Dra
           aria-valuenow=${file.progress}
         ><span style="width: ${file.progress}%"></span></div>`
       : nothing}
-    ${file.error === undefined ? nothing : html`<p class="field-error attachment-error" id=${errorId} part="attachment-error">${errorText(host, file.error, draft.maxFiles)}</p>`}
+    ${file.error === undefined ? nothing : html`<p class="field-error attachment-error" id=${errorId} part="attachment-error">${errorText(host, file.error, draft)}</p>`}
     ${file.playable !== true || file.state === 'error'
       ? nothing
       : preview === undefined

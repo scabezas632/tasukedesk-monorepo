@@ -6,11 +6,13 @@
 // `group-key` in place of the `product-key` (both at once is a 401), its aliases, a request opened through one, and the alias label in «Mis consultas».
 // The real API is the authority; when one of its customer contracts changes, this file changes with it.
 import { createHash, randomUUID } from 'node:crypto';
+import { CUSTOMER_ATTACHMENT_RULES } from '@tasuke/sdk';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type {
   Attachment,
   CustomerAlias,
   CustomerAliasList,
+  CustomerAttachmentRules,
   CustomerForm,
   CustomerMessageCreated,
   CustomerTicketList,
@@ -246,6 +248,10 @@ export class FakeApi {
         return send(response, 200, { items: [...(this.options.aliases ?? [])] } satisfies CustomerAliasList);
       }
       if (route === 'GET /v1/me/form') return send(response, 200, this.form(caller));
+      if (route === 'GET /v1/me/attachments/rules') {
+        const { extensions, ...limits } = CUSTOMER_ATTACHMENT_RULES;
+        return send(response, 200, { ...limits, extensions: [...extensions] } satisfies CustomerAttachmentRules);
+      }
       if (route === 'POST /v1/me/attachments') return send(response, 201, await this.upload(customer, request));
       if (route === 'POST /v1/tickets') return send(response, 201, this.open(caller, await readJson(request)));
       if ((match = /^GET \/v1\/tickets\/([^/]+)$/.exec(route))) return send(response, 200, this.view(customer, decodeURIComponent(match[1] ?? '')));

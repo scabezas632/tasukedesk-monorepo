@@ -76,6 +76,64 @@ describe('<tasuke-new-ticket> FILE custom field (ADR-0143 §6, §12)', () => {
     expect(field(element, 'note')?.querySelector('input[type="file"]')).toBeNull(); // the other types are as before
   });
 
+  describe('with the limits and types of the installation (ADR-0162 §3)', () => {
+    const MIB = 1024 * 1024;
+    const rules = { maxFileBytes: 35 * MIB, maxFilesPerMessage: 10, maxMessageBytes: 35 * MIB, extensions: ['png', 'pdf', 'eml', 'zip', 'mpp'] };
+    const plan = (size: number, name = 'Programa.MPP') => new File([new Uint8Array(size)], name);
+    const accept = (element: TasukeNewTicket, id: string) => root(element).querySelector(`#${id}`)?.getAttribute('accept');
+
+    it('uploads a type the installation added and a file over the default limit, in a field and in the message, reading the rules once', async () => {
+      stubXhr();
+      const api = stubApi({
+        'GET /v1/me/form': respond.json(formOf([fileField({ accepts: ['OTHER'] })])),
+        'GET /v1/me/attachments/rules': respond.json(rules),
+        'POST /v1/me/attachments': [upload(fileA, 'Programa.MPP'), upload(fileB, 'Programa.MPP')],
+      });
+      const element = await product();
+      expect(accept(element, 'cf-invoice-files')).toBe('.eml,.zip,.mpp');
+      expect(accept(element, 'new-ticket-files')).toBe('.png,.pdf,.eml,.zip,.mpp');
+      expect(text(root(element).querySelector('#new-ticket-files-hint'))).toContain('35 MB');
+      await choose(element, 'cf-invoice-files', plan(13 * MIB));
+      await choose(element, 'new-ticket-files', plan(13 * MIB));
+      expect(posts(api)).toHaveLength(2);
+      expect(root(element).querySelector('[part~="attachment-error"]')).toBeNull();
+      expect(api.ruleCalls).toHaveLength(1);
+    });
+
+    it('refuses what those rules refuse before uploading, naming the limit', async () => {
+      stubXhr();
+      const api = stubApi({ 'GET /v1/me/form': respond.json(formOf([fileField({ accepts: [] })])), 'GET /v1/me/attachments/rules': respond.json(rules) });
+      const element = await product();
+      await choose(element, 'cf-invoice-files', plan(35 * MIB + 1));
+      expect(text(field(element)?.querySelector('[part~="attachment-error"]'))).toContain('35 MB');
+      expect(posts(api)).toHaveLength(0);
+    });
+
+    it('reads the rules again before it refuses a file, when the first read failed', async () => {
+      stubXhr();
+      const api = stubApi({
+        'GET /v1/me/form': respond.json(formOf([fileField({ accepts: ['OTHER'] })])),
+        'GET /v1/me/attachments/rules': [respond.problem(503, 'UNAVAILABLE'), respond.json(rules)],
+        'POST /v1/me/attachments': upload(fileA, 'Programa.MPP'),
+      });
+      const element = await product();
+      expect(accept(element, 'cf-invoice-files')).toBe('.log,.eml');
+      await choose(element, 'cf-invoice-files', plan(13 * MIB));
+      expect(posts(api)).toHaveLength(1);
+      expect(field(element)?.querySelector('[part~="attachment-error"]')).toBeNull();
+    });
+
+    it('keeps the default limits and types with an API that does not answer them', async () => {
+      stubXhr();
+      const api = stubApi({ 'GET /v1/me/form': respond.json(formOf([fileField({ accepts: ['OTHER'] })])) });
+      const element = await product();
+      expect(accept(element, 'cf-invoice-files')).toBe('.log,.eml');
+      await choose(element, 'cf-invoice-files', plan(1024));
+      expect(field(element)?.querySelector('[part~="attachment-error"]')).not.toBeNull();
+      expect(posts(api)).toHaveLength(0);
+    });
+  });
+
   it('uploads each file with the field own list and sends its ids in customFields, never in attachmentIds, apart from the message files', async () => {
     stubXhr();
     const api = stubApi({ 'GET /v1/me/form': respond.json(formOf([fileField()])), 'POST /v1/me/attachments': [upload(fileA, 'factura.pdf'), upload(fileB, 'anexo.pdf'), upload(fileC, 'captura.pdf')], 'POST /v1/tickets': opened });
