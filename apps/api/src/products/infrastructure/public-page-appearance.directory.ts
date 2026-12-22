@@ -3,18 +3,20 @@ import { NestAppLogger } from '../../shared/infrastructure/nest-app-logger.js';
 import { DEFAULT_PUBLIC_PAGE_APPEARANCE } from '../../shared/kernel/public-page-appearance.js';
 import type { PublicPageAppearance } from '../../shared/kernel/public-page-appearance.js';
 import type { PublicPageAppearanceDirectory } from '../../ticketing/application/ports/public-page-appearance.directory.js';
+import type { ProductSlaReader } from '../application/ports/product-sla.reader.js';
 import type { GetPublicWidgetAppearance } from '../application/public-widget-appearance.js';
 import type { WidgetLogoUrls } from './http/widget-logo-urls.js';
 
 /**
- * Implements the ticketing port `PublicPageAppearanceDirectory` (ADR-0145 §6) over the public read of the widget (ADR-0107 §18): a page wears the brand of
- * the product (ADR-0163 §2), never what its widget replaced, and its logos load from the same addresses. A product whose widget answers nothing (inactive) gets the default look,
- * and so does one whose look cannot be read: it is decoration, and the customer came for the form.
+ * Implements the ticketing port `PublicPageAppearanceDirectory` over the public read of the widget (ADR-0107 §18): a page shows its own options over the brand of the
+ * product (ADR-0163 §3, §5), never what its widget replaced; its logos load from the same addresses, and its dates are written in the zone of the product's calendar. An
+ * inactive product gets the default look, and so does one whose look cannot be read: it is decoration, and the customer came for the page.
  */
 export class ProductsPublicPageAppearanceDirectory implements PublicPageAppearanceDirectory {
   constructor(
     private readonly appearances: GetPublicWidgetAppearance,
     private readonly urls: WidgetLogoUrls,
+    private readonly sla: ProductSlaReader,
     private readonly logger: AppLogger = new NestAppLogger(ProductsPublicPageAppearanceDirectory.name),
   ) {}
 
@@ -30,7 +32,12 @@ export class ProductsPublicPageAppearanceDirectory implements PublicPageAppearan
   private async read(productId: string): Promise<PublicPageAppearance> {
     const found = await this.appearances.execute({ productKey: productId });
     if (found.isErr()) return DEFAULT_PUBLIC_PAGE_APPEARANCE;
-    const { ownerId, brand: { colors, radius, logo }, resolved: { theme } } = found.unwrap(); // the theme is a surface's: the widget's until the pages have their own (ADR-0163 §5)
-    return { colors, radius, theme, logo: { light: this.urls.urlOf(ownerId, logo.light), dark: this.urls.urlOf(ownerId, logo.dark) } };
+    const { ownerId, publicPages: { logo, ...look } } = found.unwrap();
+    const sla = await this.sla.slaOf(productId);
+    return {
+      ...look,
+      logo: { light: this.urls.urlOf(ownerId, logo.light), dark: this.urls.urlOf(ownerId, logo.dark) },
+      timeZone: sla.isSome() ? sla.unwrap().calendar.timeZone : DEFAULT_PUBLIC_PAGE_APPEARANCE.timeZone,
+    };
   }
 }

@@ -9,7 +9,8 @@ import { eventOf } from '../../shared/kernel/event-factory.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { contrastWarnings, logosOf, parseWidgetAppearance, resolveWidgetAppearance, sameWidgetAppearance } from '../../shared/kernel/widget-appearance.js';
-import type { BrandOptions, ResolvedWidgetAppearance, WidgetAppearanceOptions, WidgetContrastWarning } from '../../shared/kernel/widget-appearance.js';
+import type { PublicPageOptions } from '../../shared/kernel/public-page-options.js';
+import type { BrandOptions, ResolvedWidgetAppearance, WidgetAppearanceOptions, WidgetContrastWarning, WidgetLogoRef } from '../../shared/kernel/widget-appearance.js';
 import { keepingLogos } from '../../products/application/widget-logo-change.js';
 import type { SavedWidgetLogo } from '../../products/application/widget-logo-change.js';
 import type { ProductWidgetAppearances } from './ports/product-widget-appearances.js';
@@ -66,6 +67,16 @@ async function viewOf(options: WidgetAppearanceOptions, brand: BrandOptions, pro
 
 export async function currentOptions(settings: Pick<WidgetAppearanceSettings, 'widgetAppearance'>): Promise<WidgetAppearanceOptions> {
   return (await settings.widgetAppearance())?.options ?? {};
+}
+
+export async function currentPublicPages(settings: Pick<WidgetAppearanceSettings, 'publicPages'>): Promise<PublicPageOptions> {
+  return (await settings.publicPages())?.options ?? {};
+}
+
+/** Every logo the organization names once one of its levels is `next`, in any level and in the appearance of before the brand: a file is deleted only when none does (ADR-0163). */
+export async function namedLogos(settings: WidgetAppearanceSettings, next: { readonly widget?: BrandOptions; readonly brand?: BrandOptions; readonly publicPages?: BrandOptions }): Promise<WidgetLogoRef[]> {
+  const levels = [next.widget ?? (await currentOptions(settings)), next.brand ?? (await currentBrand(settings)), next.publicPages ?? (await currentPublicPages(settings))];
+  return [...levels.flatMap(logosOf), ...(await settings.retainedLogos())];
 }
 
 export async function currentBrand(settings: Pick<WidgetAppearanceSettings, 'brand'>): Promise<BrandOptions> {
@@ -127,7 +138,7 @@ export class ConfigureOrganizationWidgetAppearance {
       if (parsed.isErr()) return Err(new InvalidWidgetAppearanceError(parsed.unwrapErr()));
       const options = parsed.unwrap();
       const brand = await currentBrand(this.settings);
-      const named = [...logosOf(options), ...logosOf(brand), ...(await this.settings.retainedLogos())];
+      const named = await namedLogos(this.settings, { widget: options });
       const view = await viewOf(options, brand, this.products);
       if (sameWidgetAppearance(previous, options)) return Ok({ view, previous, named });
       await this.settings.bumpRevision(); // in this unit of work: a concurrent product save conflicts on it

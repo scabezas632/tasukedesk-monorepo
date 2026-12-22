@@ -2,6 +2,7 @@ import { S3Client } from '@aws-sdk/client-s3';
 import type { Provider } from '@nestjs/common';
 import type { ConfigType } from '@nestjs/config';
 import { ChangeOrganizationBrandLogo, ConfigureOrganizationBrand, GetOrganizationBrandLogo } from '../../../installation/application/organization-brand.js';
+import { ChangeOrganizationPublicPagesLogo, ConfigureOrganizationPublicPages, GetOrganizationPublicPagesLogo } from '../../../installation/application/organization-public-pages.js';
 import { ChangeOrganizationWidgetLogo, GetOrganizationWidgetLogo } from '../../../installation/application/organization-widget-appearance-logo.js';
 import { ConfigureOrganizationWidgetAppearance } from '../../../installation/application/organization-widget-appearance.js';
 import type { ProductWidgetAppearances } from '../../../installation/application/ports/product-widget-appearances.js';
@@ -24,6 +25,7 @@ import { ProductCreationPolicy } from '../../application/product-creation.policy
 import { ConfigureProductGroupWidgetAppearance, GetProductGroupWidgetAppearance } from '../../application/product-group-widget-appearance.js';
 import { ChangeProductGroupWidgetLogo, GetProductGroupWidgetLogo } from '../../application/product-group-widget-logo.js';
 import { ChangeProductBrandLogo, ConfigureProductBrand, GetProductBrand, GetProductBrandLogo } from '../../application/product-brand.js';
+import { ChangeProductPublicPagesLogo, ConfigureProductPublicPages, GetProductPublicPages, GetProductPublicPagesLogo } from '../../application/product-public-pages.js';
 import { ConfigureProductWidgetAppearance, GetProductWidgetAppearance } from '../../application/product-widget-appearance.js';
 import type { OrganizationWidgetAppearanceReader } from '../../application/product-widget-appearance.js';
 import { ChangeProductWidgetLogo, GetProductWidgetLogo } from '../../application/product-widget-logo.js';
@@ -50,7 +52,7 @@ export function widgetLogoStoreOf(config: ConfigType<typeof attachmentsConfig>, 
 const logoDeps = (normalizer: WidgetLogoNormalizer, store: WidgetLogoStore, context: string) => ({ normalizer, store, logger: new NestAppLogger(context) });
 
 /**
- * The logos of both levels, of the widget and of the brand (ADR-0163) (ADR-0107 §21, §22), provided by products, which owns their store. The organization's logo use cases save through their own
+ * The logos of both levels, of the widget, of the brand and of the public pages (ADR-0163) (ADR-0107 §21, §22), provided by products, which owns their store. The organization's logo use cases save through their own
  * instance of installation's `ConfigureOrganizationWidgetAppearance` (stateless, the same dependencies as installation's), so the controller of the organization's
  * page reads them from `ProductsModule`, which installation already imports.
  */
@@ -62,6 +64,24 @@ export const WIDGET_LOGO_PROVIDERS: readonly Provider[] = [
     useFactory: (products: ProductRepository, configure: ConfigureProductWidgetAppearance, normalizer: WidgetLogoNormalizer, store: WidgetLogoStore) =>
       new ChangeProductWidgetLogo({ products, policy: new ProductConfigurationPolicy(), configure, ...logoDeps(normalizer, store, ChangeProductWidgetLogo.name) }),
     inject: [PRODUCT_REPOSITORY, ConfigureProductWidgetAppearance, WIDGET_LOGO_NORMALIZER, WIDGET_LOGO_STORE],
+  },
+  {
+    provide: ChangeProductPublicPagesLogo,
+    useFactory: (products: ProductRepository, configure: ConfigureProductPublicPages, normalizer: WidgetLogoNormalizer, store: WidgetLogoStore) =>
+      new ChangeProductPublicPagesLogo({ products, policy: new ProductConfigurationPolicy(), configure, ...logoDeps(normalizer, store, ChangeProductPublicPagesLogo.name) }),
+    inject: [PRODUCT_REPOSITORY, ConfigureProductPublicPages, WIDGET_LOGO_NORMALIZER, WIDGET_LOGO_STORE],
+  },
+  { provide: GetProductPublicPagesLogo, useFactory: (pages: GetProductPublicPages, store: WidgetLogoStore) => new GetProductPublicPagesLogo(pages, store), inject: [GetProductPublicPages, WIDGET_LOGO_STORE] },
+  {
+    provide: ChangeOrganizationPublicPagesLogo,
+    useFactory: (settings: WidgetAppearanceSettings, events: EventRecorder, uow: UnitOfWork, contexts: DomainContextFactory, normalizer: WidgetLogoNormalizer, store: WidgetLogoStore) =>
+      new ChangeOrganizationPublicPagesLogo({ configure: new ConfigureOrganizationPublicPages(settings, events, uow, contexts), ...logoDeps(normalizer, store, ChangeOrganizationPublicPagesLogo.name) }),
+    inject: [WIDGET_APPEARANCE_SETTINGS, EVENT_RECORDER, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, WIDGET_LOGO_NORMALIZER, WIDGET_LOGO_STORE],
+  },
+  {
+    provide: GetOrganizationPublicPagesLogo,
+    useFactory: (settings: WidgetAppearanceSettings, store: WidgetLogoStore) => new GetOrganizationPublicPagesLogo(settings, store),
+    inject: [WIDGET_APPEARANCE_SETTINGS, WIDGET_LOGO_STORE],
   },
   {
     provide: ChangeProductBrandLogo,
@@ -135,4 +155,4 @@ export const WIDGET_LOGO_PROVIDERS: readonly Provider[] = [
   },
 ];
 
-export const WIDGET_LOGO_EXPORTS = [WIDGET_LOGO_STORE, ChangeProductWidgetLogo, GetProductWidgetLogo, ChangeProductGroupWidgetLogo, GetProductGroupWidgetLogo, GetPublicWidgetLogo, ChangeOrganizationWidgetLogo, GetOrganizationWidgetLogo, ChangeProductBrandLogo, GetProductBrandLogo, ChangeOrganizationBrandLogo, GetOrganizationBrandLogo];
+export const WIDGET_LOGO_EXPORTS = [WIDGET_LOGO_STORE, ChangeProductWidgetLogo, GetProductWidgetLogo, ChangeProductGroupWidgetLogo, GetProductGroupWidgetLogo, GetPublicWidgetLogo, ChangeOrganizationWidgetLogo, GetOrganizationWidgetLogo, ChangeProductBrandLogo, ChangeProductPublicPagesLogo, GetProductPublicPagesLogo, ChangeOrganizationPublicPagesLogo, GetOrganizationPublicPagesLogo, GetProductBrandLogo, ChangeOrganizationBrandLogo, GetOrganizationBrandLogo];

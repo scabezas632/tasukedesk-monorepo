@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { inTenant, OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { parsePublicPageOptions } from '../../../../shared/kernel/public-page-options.js';
 import { parseWidgetAppearance } from '../../../../shared/kernel/widget-appearance.js';
 import type { WidgetAppearanceOptions } from '../../../../shared/kernel/widget-appearance.js';
 import type { WidgetAppearanceSettings } from '../../../application/ports/widget-appearance-settings.js';
@@ -45,6 +46,17 @@ export function widgetAppearanceSettingsContract(make: () => Promise<WidgetAppea
         expect(await world.store.widgetAppearance()).toEqual({ options: { theme: 'dark' }, configuredAt: LATER, configuredBy: OTHER });
       });
       expect(await inTenant(OTHER_TENANT_ID, () => world.store.brand())).toBeUndefined();
+    });
+
+    it('keeps the public pages apart from the brand and the widget (ADR-0163 §5)', async () => {
+      const pages = parsePublicPageOptions({ radius: 0, logo: { dark: 'pages-1' }, theme: 'auto', header: 'name', background: 'surface', rating: 'numbers', texts: { en: { footer: 'Reply to us.' } } }).unwrap();
+      await inTenant(TEST_TENANT_ID, async () => {
+        expect(await world.store.publicPages()).toBeUndefined();
+        await world.store.configurePublicPages({ options: pages, configuredAt: FIRST, configuredBy: ADMIN });
+        expect(await world.store.publicPages()).toEqual({ options: pages, configuredAt: FIRST, configuredBy: ADMIN });
+        expect([await world.store.brand(), await world.store.widgetAppearance()]).toEqual([undefined, undefined]);
+      });
+      expect(await inTenant(OTHER_TENANT_ID, () => world.store.publicPages())).toBeUndefined();
     });
 
     it('has nothing for an organization that never saved it', async () => {

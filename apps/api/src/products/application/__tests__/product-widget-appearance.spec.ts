@@ -10,6 +10,7 @@ import { closestPassingColor, parseHexColor } from '../../../shared/kernel/color
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { DEFAULT_WIDGET_APPEARANCE, parseWidgetAppearance } from '../../../shared/kernel/widget-appearance.js';
 import type { BrandOptions, WidgetAppearanceOptions } from '../../../shared/kernel/widget-appearance.js';
+import type { PublicPageOptions } from '../../../shared/kernel/public-page-options.js';
 import { InvalidWidgetAppearanceError, ProductAdministrationNotAllowedError, ProductNotFoundError } from '../../domain/product.errors.js';
 import { Product } from '../../domain/product.js';
 import { ProductConfigurationPolicy } from '../product-configuration.policy.js';
@@ -38,6 +39,10 @@ const member = (productId: string, role: ProductRole | null, tenantAdmin = false
 class FakeOrganizationAppearance implements OrganizationWidgetAppearanceReader {
   options: WidgetAppearanceOptions = {};
   brand: BrandOptions = {};
+  organizationPublicPages(): Promise<PublicPageOptions> {
+    return Promise.resolve({});
+  }
+
   organizationBrand(): Promise<BrandOptions> {
     return Promise.resolve(this.brand);
   }

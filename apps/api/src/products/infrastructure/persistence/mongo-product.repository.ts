@@ -24,6 +24,7 @@ import type { TimeInStatusReportSettings } from '../../../shared/kernel/time-in-
 import type { SatisfactionSurveySettings } from '../../../shared/kernel/satisfaction-survey-settings.js';
 import { isProductRole, isWorkingProductRole, ProductRole } from '../../../shared/kernel/actor-ref.js';
 import { logosOf, parseWidgetAppearance } from '../../../shared/kernel/widget-appearance.js';
+import { publicPagesDocOf, publicPagesOf } from '../../../shared/infrastructure/persistence/public-pages.schema.js';
 import type { WidgetAppearanceOptions } from '../../../shared/kernel/widget-appearance.js';
 
 /** The identity of a stored product; a document of before ADR-0044 has a key set URL and no keys. Only the public members of each key are read back. */
@@ -130,6 +131,7 @@ export class MongoProductRepository implements ProductRepository {
       satisfactionSurvey: doc.satisfactionSurvey === null || doc.satisfactionSurvey === undefined ? null : satisfactionSurveyOf(doc.satisfactionSurvey),
       widgetAppearance: widgetAppearanceOf(doc.widget),
       brand: widgetAppearanceOf(doc.brand),
+      publicPages: doc.publicPages === null || doc.publicPages === undefined ? null : publicPagesOf(doc.publicPages),
       retainedLogos: logosOf(widgetAppearanceOf(doc.widgetAppearance) ?? {}),
       receivesInternalRequests: doc.receivesInternalRequests ?? false, // stored before ADR-0110: off
       mcpContent: mcpContentOf(doc.mcpContent), // stored before ADR-0104, or a kind left out: off
@@ -173,6 +175,7 @@ export class MongoProductRepository implements ProductRepository {
             // ADR-0163: `widgetAppearance`, the field of before the brand, is left out on purpose: a `$set` without it keeps what earlier versions read.
             widget: widgetAppearanceDocOf(s.widgetAppearance),
             brand: widgetAppearanceDocOf(s.brand),
+            publicPages: s.publicPages === null ? null : publicPagesDocOf(s.publicPages),
             receivesInternalRequests: s.receivesInternalRequests,
             mcpContent: { ...s.mcpContent },
             mcpActions: { ...s.mcpActions },

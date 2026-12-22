@@ -45,10 +45,12 @@ import { PersonalAccessTokensSettingController } from './infrastructure/http/per
 import { RetentionSettingsModule } from './retention-settings.module.js';
 import { WidgetAppearanceSettingsModule } from './widget-appearance-settings.module.js';
 import { ConfigureOrganizationBrand, GetOrganizationBrand } from './application/organization-brand.js';
+import { ConfigureOrganizationPublicPages, GetOrganizationPublicPages } from './application/organization-public-pages.js';
 import { ConfigureOrganizationWidgetAppearance, GetOrganizationWidgetAppearance } from './application/organization-widget-appearance.js';
 import type { ProductWidgetAppearances } from './application/ports/product-widget-appearances.js';
 import type { WidgetAppearanceSettings } from './application/ports/widget-appearance-settings.js';
 import { OrganizationBrandController } from './infrastructure/http/organization-brand.controller.js';
+import { OrganizationPublicPagesController } from './infrastructure/http/organization-public-pages.controller.js';
 import { OrganizationWidgetAppearanceController } from './infrastructure/http/organization-widget-appearance.controller.js';
 import { WIDGET_APPEARANCE_SETTINGS } from './installation.tokens.js';
 import type { EventRecorder } from '../shared/application/event-recorder.js';
@@ -84,7 +86,7 @@ const STATUS_READS_PER_MINUTE = 20;
  */
 @Module({
   imports: [SharedModule, MongoModule, EventingModule, IdentityModule, ProductsModule, EmailModule, IntegrationSettingsModule, RetentionSettingsModule, WidgetAppearanceSettingsModule, TicketingModule, ConfigModule.forFeature(tenancyConfig), ConfigModule.forFeature(gmailConfig)],
-  controllers: [InstallationSettingsController, McpClientsController, McpContentDelegationController, McpActionsDelegationController, McpReplyLimitController, McpActionLimitController, PersonalAccessTokensSettingController, OrganizationWidgetAppearanceController, OrganizationBrandController],
+  controllers: [InstallationSettingsController, McpClientsController, McpContentDelegationController, McpActionsDelegationController, McpReplyLimitController, McpActionLimitController, PersonalAccessTokensSettingController, OrganizationWidgetAppearanceController, OrganizationBrandController, OrganizationPublicPagesController],
   providers: [
     SingleModeGuard,
     { provide: INSTALLATION_DIAGNOSIS, useFactory: (client: InstallationGmailClient): InstallationDiagnosis => new DoctorInstallationDiagnosis(process.env, () => client.current()), inject: [INSTALLATION_GMAIL_CLIENT] },
@@ -146,6 +148,13 @@ const STATUS_READS_PER_MINUTE = 20;
       useFactory: (settings: WidgetAppearanceSettings, products: ProductWidgetAppearances, events: EventRecorder, uow: UnitOfWork, contexts: DomainContextFactory) =>
         new ConfigureOrganizationWidgetAppearance(settings, products, events, uow, contexts),
       inject: [WIDGET_APPEARANCE_SETTINGS, PRODUCT_WIDGET_APPEARANCES, EVENT_RECORDER, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+    },
+    // ADR-0163 §5: the organization's options of the public pages.
+    { provide: GetOrganizationPublicPages, useFactory: (settings: WidgetAppearanceSettings) => new GetOrganizationPublicPages(settings), inject: [WIDGET_APPEARANCE_SETTINGS] },
+    {
+      provide: ConfigureOrganizationPublicPages,
+      useFactory: (settings: WidgetAppearanceSettings, events: EventRecorder, uow: UnitOfWork, contexts: DomainContextFactory) => new ConfigureOrganizationPublicPages(settings, events, uow, contexts),
+      inject: [WIDGET_APPEARANCE_SETTINGS, EVENT_RECORDER, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
     },
     // ADR-0163 §1: the organization's brand.
     {

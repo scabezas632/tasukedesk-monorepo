@@ -1,10 +1,11 @@
 import type { WidgetAppearanceSettings } from '../../installation/application/ports/widget-appearance-settings.js';
+import type { PublicPageOptions } from '../../shared/kernel/public-page-options.js';
 import type { BrandOptions, WidgetAppearanceOptions } from '../../shared/kernel/widget-appearance.js';
 import type { OrganizationWidgetAppearanceReader, WidgetAppearanceRevision } from '../application/product-widget-appearance.js';
 
 /** `OrganizationWidgetAppearanceReader` over installation's `WidgetAppearanceSettings`, in the organization of the request: no options while it was never saved. */
 export class InstallationWidgetAppearanceReader implements OrganizationWidgetAppearanceReader {
-  constructor(private readonly settings: Pick<WidgetAppearanceSettings, 'widgetAppearance' | 'brand'>) {}
+  constructor(private readonly settings: Pick<WidgetAppearanceSettings, 'widgetAppearance' | 'brand' | 'publicPages'>) {}
 
   async organizationOptions(): Promise<WidgetAppearanceOptions> {
     return (await this.settings.widgetAppearance())?.options ?? {};
@@ -12,6 +13,10 @@ export class InstallationWidgetAppearanceReader implements OrganizationWidgetApp
 
   async organizationBrand(): Promise<BrandOptions> {
     return (await this.settings.brand())?.options ?? {};
+  }
+
+  async organizationPublicPages(): Promise<PublicPageOptions> {
+    return (await this.settings.publicPages())?.options ?? {};
   }
 }
 

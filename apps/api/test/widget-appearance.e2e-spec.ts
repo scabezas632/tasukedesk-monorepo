@@ -1,5 +1,5 @@
 import { generateKeyPairSync } from 'node:crypto';
-import { organizationBrandSchema, productBrandSchema,
+import { organizationBrandSchema, organizationPublicPagesSchema, productBrandSchema, productPublicPagesSchema,
   organizationWidgetAppearanceSchema,
   problemDetailsSchema,
   productWidgetAppearanceSchema,
@@ -118,6 +118,16 @@ describe('the widget appearance: /v1/installation/widget-appearance and /v1/prod
     await http.put('/v1/installation/brand').set(productAdmin).send({}).expect(403);
     await http.put(`/v1/products/${productId}/brand`).set(member).send({}).expect(403);
     await http.put(`/v1/products/${productId}/brand`).set(productAdmin).send({ theme: 'dark' }).expect(422);
+
+    // ADR-0163 §5: the public pages over the same brand, with their own options.
+    const pages = organizationPublicPagesSchema.parse((await http.put('/v1/installation/public-pages').set(admin).send({ header: 'logo', texts: { es: { footer: ' Escríbenos. ' } } }).expect(200)).body);
+    expect(pages).toMatchObject({ options: { header: 'logo', texts: { es: { footer: 'Escríbenos.' } } }, brand: { radius: 6 }, resolved: { radius: 6, header: 'logo' } });
+    const ownPages = productPublicPagesSchema.parse((await http.put(`/v1/products/${productId}/public-pages`).set(productAdmin).send({ rating: 'numbers' }).expect(200)).body);
+    expect(ownPages).toMatchObject({ options: { rating: 'numbers' }, organization: pages.options, resolved: { radius: 3, header: 'logo', rating: 'numbers' } });
+    expect(productPublicPagesSchema.parse((await http.get(`/v1/products/${productId}/public-pages`).set(member).expect(200)).body)).toEqual(ownPages);
+    await http.put('/v1/installation/public-pages').set(productAdmin).send({}).expect(403);
+    await http.put(`/v1/products/${productId}/public-pages`).set(member).send({}).expect(403);
+    await http.put(`/v1/products/${productId}/public-pages`).set(productAdmin).send({ texts: { es: { formTitle: 'a'.repeat(121) } } }).expect(422);
     const events = await connection().collection('outbox').find({ type: { $in: ['installation.brand-configured', 'products.brand-configured'] } }).sort({ _id: 1 }).toArray();
     expect(events.map((event): unknown => event['payload'])).toEqual([{ options: ['colors', 'radius'] }, { productId, options: ['radius'] }]);
   });

@@ -40,11 +40,11 @@ describe('ProductsProductEraser (the products data of a deleted product)', () =>
     await one('tag_catalogs', () => ({ tags: [{}] }));
     await one('custom_field_catalogs', () => ({ fields: [{}] }));
     await one('workflow_canvas_layouts', () => ({}));
-    await one('products', () => ({ slaPolicies: { policies: [{}, {}] }, brand: { logo: { light: 'logo-1' } }, widget: null, widgetAppearance: { logo: { light: 'logo-1', dark: 'logo-1' } } }));
+    await one('products', () => ({ slaPolicies: { policies: [{}, {}] }, brand: { logo: { light: 'logo-1' } }, widget: null, publicPages: { logo: { light: 'logo-2' } }, widgetAppearance: { logo: { light: 'logo-1', dark: 'logo-1' } } }));
   });
 
   it('counts each kind of the product, in its tenant only, the logo the dark palette repeats once', async () => {
-    expect(await inTenant(TEST_TENANT_ID, () => eraser.count(ERASURE_TARGET))).toEqual({ teams: 1, statuses: 3, topics: 2, tags: 1, workflowVersions: 1, slaPolicies: 2, signatureFiles: 1, widgetLogos: 1 });
+    expect(await inTenant(TEST_TENANT_ID, () => eraser.count(ERASURE_TARGET))).toEqual({ teams: 1, statuses: 3, topics: 2, tags: 1, workflowVersions: 1, slaPolicies: 2, signatureFiles: 1, widgetLogos: 2 });
   });
 
   it('erases its collections but the product document (its repository removes it), leaving the other product and tenant, and deletes the bytes only after', async () => {
@@ -55,6 +55,6 @@ describe('ProductsProductEraser (the products data of a deleted product)', () =>
     expect(await copiesLeft(db.connection, 'products')).toEqual(['erased', 'kept']);
     expect(deleted).toEqual([]);
     await after();
-    expect(deleted).toEqual(['logo:logo-1', `signature:${fromBinary(signature?.['_id'] as unknown as Binary)}`]);
+    expect(deleted).toEqual(['logo:logo-1', 'logo:logo-2', `signature:${fromBinary(signature?.['_id'] as unknown as Binary)}`]);
   });
 });

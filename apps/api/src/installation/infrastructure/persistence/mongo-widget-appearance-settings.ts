@@ -4,7 +4,9 @@ import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence
 import type { Binary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import { logosOf, parseWidgetAppearance } from '../../../shared/kernel/widget-appearance.js';
 import type { WidgetAppearanceOptions, WidgetLogoRef } from '../../../shared/kernel/widget-appearance.js';
-import type { OrganizationBrandSetting, OrganizationWidgetAppearanceSetting, WidgetAppearanceSettings } from '../../application/ports/widget-appearance-settings.js';
+import { PublicPagesSchema, publicPagesOf } from '../../../shared/infrastructure/persistence/public-pages.schema.js';
+import type { PublicPagesDoc } from '../../../shared/infrastructure/persistence/public-pages.schema.js';
+import type { OrganizationBrandSetting, OrganizationPublicPagesSetting, OrganizationWidgetAppearanceSetting, WidgetAppearanceSettings } from '../../application/ports/widget-appearance-settings.js';
 
 export const WIDGET_APPEARANCE_SETTINGS_COLLECTION = 'widget_appearance_settings';
 
@@ -21,8 +23,8 @@ export interface WidgetAppearanceDoc {
 }
 
 /** A level with when and by whom it was saved. */
-export interface SavedLevelDoc {
-  options: WidgetAppearanceDoc;
+export interface SavedLevelDoc<O = WidgetAppearanceDoc> {
+  options: O;
   configuredAt: Date;
   configuredBy: Binary;
 }
@@ -36,6 +38,8 @@ export interface WidgetAppearanceSettingDoc {
   /** ADR-0163: the brand, and what the organization's widget sets or replaces of it. Each absent until saved (or copied by `2026-12-22-001-brand`). */
   brand?: SavedLevelDoc;
   widget?: SavedLevelDoc;
+  /** ADR-0163 §5: what the organization's public pages set or replace of its brand. */
+  publicPages?: SavedLevelDoc<PublicPagesDoc>;
   /** The look of before the brand, with its instant and author. NEVER written: a replica of an earlier version reads it during an update. A later version drops it. */
   appearance?: WidgetAppearanceDoc;
   configuredAt?: Date;
@@ -58,16 +62,16 @@ const WidgetAppearanceSchema = new Schema<WidgetAppearanceDoc>(
   { _id: false, minimize: false },
 );
 
-const SavedLevelSchema = new Schema<SavedLevelDoc>(
-  { options: { type: WidgetAppearanceSchema, required: true }, configuredAt: { type: Date, required: true }, configuredBy: { type: Schema.Types.UUID, required: true } },
-  { _id: false, minimize: false },
-);
+const SAVED = { configuredAt: { type: Date, required: true }, configuredBy: { type: Schema.Types.UUID, required: true } } as const;
+const SavedLevelSchema = new Schema<SavedLevelDoc>({ options: { type: WidgetAppearanceSchema, required: true }, ...SAVED }, { _id: false, minimize: false });
+const SavedPublicPagesSchema = new Schema<SavedLevelDoc<PublicPagesDoc>>({ options: { type: PublicPagesSchema, required: true }, ...SAVED }, { _id: false, minimize: false });
 
 export const WidgetAppearanceSettingSchema = new Schema<WidgetAppearanceSettingDoc>(
   {
     tenantId: { type: Schema.Types.UUID, required: true },
     brand: { type: SavedLevelSchema, required: false },
     widget: { type: SavedLevelSchema, required: false },
+    publicPages: { type: SavedPublicPagesSchema, required: false },
     // Absent together while only the revision was written (a product saved first): the organization is still unsaved.
     appearance: { type: WidgetAppearanceSchema, required: false },
     configuredAt: { type: Date, required: false },
@@ -106,6 +110,15 @@ export class MongoWidgetAppearanceSettings implements WidgetAppearanceSettings {
     return this.saveLevel('brand', setting);
   }
 
+  async publicPages(): Promise<OrganizationPublicPagesSetting | undefined> {
+    const saved = (await this.settings.findOne({}))?.publicPages;
+    return saved === undefined || saved === null ? undefined : { options: publicPagesOf(saved.options), configuredAt: saved.configuredAt, configuredBy: fromBinary(saved.configuredBy) };
+  }
+
+  configurePublicPages(setting: OrganizationPublicPagesSetting): Promise<void> {
+    return this.saveLevel('publicPages', setting);
+  }
+
   async retainedLogos(): Promise<readonly WidgetLogoRef[]> {
     const doc = await this.settings.findOne({});
     return doc?.appearance === undefined ? [] : logosOf(optionsOf(doc.appearance));
@@ -117,7 +130,7 @@ export class MongoWidgetAppearanceSettings implements WidgetAppearanceSettings {
     return { options: optionsOf(saved.options), configuredAt: saved.configuredAt, configuredBy: fromBinary(saved.configuredBy) };
   }
 
-  private async saveLevel(level: 'brand' | 'widget', setting: OrganizationWidgetAppearanceSetting): Promise<void> {
+  private async saveLevel(level: 'brand' | 'widget' | 'publicPages', setting: OrganizationWidgetAppearanceSetting | OrganizationPublicPagesSetting): Promise<void> {
     const options = JSON.parse(JSON.stringify(setting.options)) as WidgetAppearanceDoc; // plain nested values: colours and logo references as text
     await this.settings.updateOne({}, { $set: { [level]: { options, configuredAt: setting.configuredAt, configuredBy: toBinary(setting.configuredBy) } } }, { upsert: true });
   }

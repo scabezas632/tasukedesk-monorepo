@@ -231,6 +231,8 @@ import type {
   OrganizationBrand,
   OrganizationBrandUploadLogoBody,
   OrganizationCustomFieldCatalog,
+  OrganizationPublicPages,
+  OrganizationPublicPagesUploadLogoBody,
   OrganizationWidgetAppearance,
   OrganizationWidgetAppearanceUploadLogoBody,
   OwnMcpGrants,
@@ -255,6 +257,8 @@ import type {
   ProductList,
   ProductMcpActions,
   ProductMcpContent,
+  ProductPublicPages,
+  ProductPublicPagesUploadLogoBody,
   ProductSla,
   ProductUsages,
   ProductWidgetAppearance,
@@ -268,6 +272,7 @@ import type {
   PromoteCustomFieldToOrganizationRequest,
   ProvideEscalationInformationRequest,
   PublicFieldRequestShowParams,
+  PublicPageOptions,
   PublicSatisfactionSurveyPostBody,
   PublicSatisfactionSurveyShowParams,
   PublicTenant,
@@ -3479,6 +3484,128 @@ return tasukeFetch<IntegrationContent>(getInstallationSettingsConfigureIntegrati
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
     body: JSON.stringify(configureIntegrationContentRequest)
+  }
+);}
+
+
+
+export const getOrganizationPublicPagesReadUrl = () => {
+
+
+
+
+  return `/v1/installation/public-pages`
+}
+
+export const organizationPublicPagesRead = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<OrganizationPublicPages> => {
+
+  return tasukeFetch<OrganizationPublicPages>(getOrganizationPublicPagesReadUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getOrganizationPublicPagesConfigureUrl = () => {
+
+
+
+
+  return `/v1/installation/public-pages`
+}
+
+export const organizationPublicPagesConfigure = async (publicPageOptions: PublicPageOptions, options?: Parameters<typeof tasukeFetch>[1]): Promise<OrganizationPublicPages> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<OrganizationPublicPages>(getOrganizationPublicPagesConfigureUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(publicPageOptions)
+  }
+);}
+
+
+
+export const getOrganizationPublicPagesRemoveLogoUrl = (theme: 'light' | 'dark',) => {
+
+
+
+
+  return `/v1/installation/public-pages/logos/${encodeURIComponent(String(theme))}`
+}
+
+export const organizationPublicPagesRemoveLogo = async (theme: 'light' | 'dark', options?: Parameters<typeof tasukeFetch>[1]): Promise<OrganizationPublicPages> => {
+
+  return tasukeFetch<OrganizationPublicPages>(getOrganizationPublicPagesRemoveLogoUrl(theme),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+export const getOrganizationPublicPagesReadLogoUrl = (theme: 'light' | 'dark',) => {
+
+
+
+
+  return `/v1/installation/public-pages/logos/${encodeURIComponent(String(theme))}`
+}
+
+export const organizationPublicPagesReadLogo = async (theme: 'light' | 'dark', options?: Parameters<typeof tasukeFetch>[1]): Promise<Blob> => {
+
+  return tasukeFetch<Blob>(getOrganizationPublicPagesReadLogoUrl(theme),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getOrganizationPublicPagesUploadLogoUrl = (theme: 'light' | 'dark',) => {
+
+
+
+
+  return `/v1/installation/public-pages/logos/${encodeURIComponent(String(theme))}`
+}
+
+export const organizationPublicPagesUploadLogo = async (theme: 'light' | 'dark',
+    organizationPublicPagesUploadLogoBody: OrganizationPublicPagesUploadLogoBody, options?: Parameters<typeof tasukeFetch>[1]): Promise<OrganizationPublicPages> => {
+    const formData = new FormData();
+formData.append(`file`, organizationPublicPagesUploadLogoBody.file);
+
+  return tasukeFetch<OrganizationPublicPages>(getOrganizationPublicPagesUploadLogoUrl(theme),
+  {
+    ...options,
+    method: 'PUT'
+    ,
+    body: formData
   }
 );}
 
@@ -8042,6 +8169,135 @@ return tasukeFetch<void>(getProductsRenameUrl(productId),
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
     body: JSON.stringify(renameProductRequest)
+  }
+);}
+
+
+
+export const getProductPublicPagesShowUrl = (productId: string,) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/public-pages`
+}
+
+export const productPublicPagesShow = async (productId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<ProductPublicPages> => {
+
+  return tasukeFetch<ProductPublicPages>(getProductPublicPagesShowUrl(productId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getProductPublicPagesConfigureUrl = (productId: string,) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/public-pages`
+}
+
+export const productPublicPagesConfigure = async (productId: string,
+    publicPageOptions: PublicPageOptions, options?: Parameters<typeof tasukeFetch>[1]): Promise<ProductPublicPages> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<ProductPublicPages>(getProductPublicPagesConfigureUrl(productId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(publicPageOptions)
+  }
+);}
+
+
+
+export const getProductPublicPagesRemoveLogoUrl = (productId: string,
+    theme: 'light' | 'dark',) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/public-pages/logos/${encodeURIComponent(String(theme))}`
+}
+
+export const productPublicPagesRemoveLogo = async (productId: string,
+    theme: 'light' | 'dark', options?: Parameters<typeof tasukeFetch>[1]): Promise<ProductPublicPages> => {
+
+  return tasukeFetch<ProductPublicPages>(getProductPublicPagesRemoveLogoUrl(productId,theme),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+export const getProductPublicPagesReadLogoUrl = (productId: string,
+    theme: 'light' | 'dark',) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/public-pages/logos/${encodeURIComponent(String(theme))}`
+}
+
+export const productPublicPagesReadLogo = async (productId: string,
+    theme: 'light' | 'dark', options?: Parameters<typeof tasukeFetch>[1]): Promise<Blob> => {
+
+  return tasukeFetch<Blob>(getProductPublicPagesReadLogoUrl(productId,theme),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getProductPublicPagesUploadLogoUrl = (productId: string,
+    theme: 'light' | 'dark',) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/public-pages/logos/${encodeURIComponent(String(theme))}`
+}
+
+export const productPublicPagesUploadLogo = async (productId: string,
+    theme: 'light' | 'dark',
+    productPublicPagesUploadLogoBody: ProductPublicPagesUploadLogoBody, options?: Parameters<typeof tasukeFetch>[1]): Promise<ProductPublicPages> => {
+    const formData = new FormData();
+formData.append(`file`, productPublicPagesUploadLogoBody.file);
+
+  return tasukeFetch<ProductPublicPages>(getProductPublicPagesUploadLogoUrl(productId,theme),
+  {
+    ...options,
+    method: 'PUT'
+    ,
+    body: formData
   }
 );}
 

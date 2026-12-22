@@ -43,7 +43,7 @@ describe('the brand of a product: GetProductBrand, ConfigureProductBrand and its
     store = new InMemoryWidgetLogoStore();
     organizationBrand = {};
     bumps = 0;
-    const organization: OrganizationWidgetAppearanceReader = { organizationOptions: () => Promise.resolve({ radius: 24 }), organizationBrand: () => Promise.resolve(organizationBrand) };
+    const organization: OrganizationWidgetAppearanceReader = { organizationOptions: () => Promise.resolve({ radius: 24 }), organizationBrand: () => Promise.resolve(organizationBrand), organizationPublicPages: () => Promise.resolve({}) };
     const policy = new ProductConfigurationPolicy();
     configure = new ConfigureProductBrand(products, organization, { bump: () => Promise.resolve(void (bumps += 1)) }, policy, new InMemoryUnitOfWork(), contexts);
     get = new GetProductBrand(products, organization, new ProductReadPolicy());

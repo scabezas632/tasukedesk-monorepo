@@ -3,6 +3,7 @@ import type { DomainContext } from '../../shared/kernel/domain-context.js';
 import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import { Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
+import type { PublicPageOptions } from '../../shared/kernel/public-page-options.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import { contrastWarnings, resolveWidgetAppearance } from '../../shared/kernel/widget-appearance.js';
 import type { BrandOptions, ResolvedWidgetAppearance, WidgetAppearanceOptions, WidgetContrastWarning } from '../../shared/kernel/widget-appearance.js';
@@ -27,6 +28,8 @@ export interface OrganizationWidgetAppearanceReader {
   organizationOptions(): Promise<WidgetAppearanceOptions>;
   /** ADR-0163 §1: its brand, empty while never saved. */
   organizationBrand(): Promise<BrandOptions>;
+  /** ADR-0163 §5: its options of the public pages, empty while never saved. */
+  organizationPublicPages(): Promise<PublicPageOptions>;
 }
 
 /**

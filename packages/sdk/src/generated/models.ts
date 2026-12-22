@@ -6110,13 +6110,59 @@ export interface OrganizationCustomFieldCatalog {
   maxActiveFields: number;
 }
 
-export type WidgetFont = typeof WidgetFont[keyof typeof WidgetFont];
+export type PublicPageBackground = typeof PublicPageBackground[keyof typeof PublicPageBackground];
 
 
-export const WidgetFont = {
+export const PublicPageBackground = {
+  tint: 'tint',
+  surface: 'surface',
   brand: 'brand',
-  host: 'host',
 } as const;
+
+export type PublicPageHeader = typeof PublicPageHeader[keyof typeof PublicPageHeader];
+
+
+export const PublicPageHeader = {
+  band: 'band',
+  logo: 'logo',
+  name: 'name',
+} as const;
+
+export type PublicPageRating = typeof PublicPageRating[keyof typeof PublicPageRating];
+
+
+export const PublicPageRating = {
+  faces: 'faces',
+  numbers: 'numbers',
+} as const;
+
+export interface PublicPageTextLevel {
+  /**
+     * @minLength 1
+     * @maxLength 300
+     */
+  footer?: string;
+  /**
+     * @minLength 1
+     * @maxLength 300
+     */
+  formIntro?: string;
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  formTitle?: string;
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  surveyQuestion?: string;
+  /**
+     * @minLength 1
+     * @maxLength 300
+     */
+  surveyThanks?: string;
+}
 
 export type WidgetTheme = typeof WidgetTheme[keyof typeof WidgetTheme];
 
@@ -6125,6 +6171,155 @@ export const WidgetTheme = {
   light: 'light',
   dark: 'dark',
   auto: 'auto',
+} as const;
+
+export type PublicPageLevelColorsDark = {
+  /** @pattern ^#[0-9a-f]{6}$ */
+  accent?: string;
+  /** @pattern ^#[0-9a-f]{6}$ */
+  accentInk?: string;
+  /** @pattern ^#[0-9a-f]{6}$ */
+  edge?: string;
+  /** @pattern ^#[0-9a-f]{6}$ */
+  headerBackground?: string;
+  /** @pattern ^#[0-9a-f]{6}$ */
+  headerInk?: string;
+  /** @pattern ^#[0-9a-f]{6}$ */
+  ink?: string;
+  /** @pattern ^#[0-9a-f]{6}$ */
+  surface?: string;
+};
+
+export type PublicPageLevelColorsLight = {
+  /** @pattern ^#[0-9a-f]{6}$ */
+  accent?: string;
+  /** @pattern ^#[0-9a-f]{6}$ */
+  accentInk?: string;
+  /** @pattern ^#[0-9a-f]{6}$ */
+  edge?: string;
+  /** @pattern ^#[0-9a-f]{6}$ */
+  headerBackground?: string;
+  /** @pattern ^#[0-9a-f]{6}$ */
+  headerInk?: string;
+  /** @pattern ^#[0-9a-f]{6}$ */
+  ink?: string;
+  /** @pattern ^#[0-9a-f]{6}$ */
+  surface?: string;
+};
+
+export type PublicPageLevelColors = {
+  dark?: PublicPageLevelColorsDark;
+  light?: PublicPageLevelColorsLight;
+};
+
+export type PublicPageLevelLogo = {
+  /** @pattern ^[A-Za-z0-9_-]{1,128}$ */
+  dark?: string;
+  /** @pattern ^[A-Za-z0-9_-]{1,128}$ */
+  light?: string;
+};
+
+export type PublicPageLevelTexts = {
+  en?: PublicPageTextLevel;
+  es?: PublicPageTextLevel;
+};
+
+export interface PublicPageLevel {
+  background?: PublicPageBackground;
+  colors?: PublicPageLevelColors;
+  header?: PublicPageHeader;
+  logo?: PublicPageLevelLogo;
+  /**
+     * @minimum 0
+     * @maximum 24
+     */
+  radius?: number;
+  rating?: PublicPageRating;
+  texts?: PublicPageLevelTexts;
+  theme?: WidgetTheme;
+}
+
+export interface ResolvedPublicPageTexts {
+  /**
+     * @minLength 1
+     * @maxLength 300
+     */
+  footer: string;
+  /**
+     * @minLength 1
+     * @maxLength 300
+     */
+  formIntro: string;
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  formTitle: string;
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  surveyQuestion: string;
+  /**
+     * @minLength 1
+     * @maxLength 300
+     */
+  surveyThanks: string;
+}
+
+export type ResolvedPublicPagesColors = {
+  dark: ResolvedWidgetColors;
+  light: ResolvedWidgetColors;
+};
+
+export type ResolvedPublicPagesLogo = {
+  /**
+     * @nullable
+     * @pattern ^[A-Za-z0-9_-]{1,128}$
+     */
+  dark: string | null;
+  /**
+     * @nullable
+     * @pattern ^[A-Za-z0-9_-]{1,128}$
+     */
+  light: string | null;
+};
+
+export type ResolvedPublicPagesTexts = {
+  en: ResolvedPublicPageTexts;
+  es: ResolvedPublicPageTexts;
+};
+
+export interface ResolvedPublicPages {
+  background: PublicPageBackground;
+  colors: ResolvedPublicPagesColors;
+  header: PublicPageHeader;
+  logo: ResolvedPublicPagesLogo;
+  /**
+     * @minimum 0
+     * @maximum 24
+     */
+  radius: number;
+  rating: PublicPageRating;
+  texts: ResolvedPublicPagesTexts;
+  theme: WidgetTheme;
+}
+
+export interface OrganizationPublicPages {
+  /** ADR-0163 §3: the organization's brand, which its own options win over. */
+  brand: BrandLevel;
+  /** ADR-0119: the resolved pairs below their contrast, light theme first; empty when every pair passes. Warnings only: the appearance is saved anyway. */
+  contrastWarnings: WidgetContrastWarning[];
+  options: PublicPageLevel;
+  resolved: ResolvedPublicPages;
+}
+
+export type WidgetFont = typeof WidgetFont[keyof typeof WidgetFont];
+
+
+export const WidgetFont = {
+  brand: 'brand',
+  host: 'host',
 } as const;
 
 export type WidgetVariant = typeof WidgetVariant[keyof typeof WidgetVariant];
@@ -6502,6 +6697,18 @@ export interface ProductMcpContent {
   internalNotes: boolean;
   mayConfigure: boolean;
   ticketData: boolean;
+}
+
+export interface ProductPublicPages {
+  /** ADR-0163 §3: the product's own brand, which wins over the organization's options. */
+  brand: BrandLevel;
+  /** ADR-0119: the resolved pairs below their contrast, light theme first; empty when every pair passes. Warnings only: the appearance is saved anyway. */
+  contrastWarnings: WidgetContrastWarning[];
+  options: PublicPageLevel;
+  organization: PublicPageLevel;
+  /** ADR-0163 §3: the organization's brand, which its own options win over. */
+  organizationBrand: BrandLevel;
+  resolved: ResolvedPublicPages;
 }
 
 export type ProductSlaCalendarWeeklyScheduleFRIDAYItem = {
@@ -6924,6 +7131,66 @@ export interface ProvideEscalationInformationRequest {
      * @maxLength 5000
      */
   answer: string;
+}
+
+export type PublicPageOptionsColors = {
+  dark?: WidgetColorOptions;
+  light?: WidgetColorOptions;
+};
+
+export type PublicPageOptionsLogo = {
+  /** @pattern ^[A-Za-z0-9_-]{1,128}$ */
+  dark?: string;
+  /** @pattern ^[A-Za-z0-9_-]{1,128}$ */
+  light?: string;
+};
+
+export interface PublicPageTextOptions {
+  /**
+     * @minLength 1
+     * @maxLength 300
+     */
+  footer?: string;
+  /**
+     * @minLength 1
+     * @maxLength 300
+     */
+  formIntro?: string;
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  formTitle?: string;
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  surveyQuestion?: string;
+  /**
+     * @minLength 1
+     * @maxLength 300
+     */
+  surveyThanks?: string;
+}
+
+export type PublicPageOptionsTexts = {
+  en?: PublicPageTextOptions;
+  es?: PublicPageTextOptions;
+};
+
+export interface PublicPageOptions {
+  background?: PublicPageBackground;
+  colors?: PublicPageOptionsColors;
+  header?: PublicPageHeader;
+  logo?: PublicPageOptionsLogo;
+  /**
+     * @minimum 0
+     * @maximum 24
+     */
+  radius?: number;
+  rating?: PublicPageRating;
+  texts?: PublicPageOptionsTexts;
+  theme?: WidgetTheme;
 }
 
 export interface PublicTenant {
@@ -11689,6 +11956,11 @@ export type OrganizationBrandUploadLogoBody = {
   file: Blob | File;
 };
 
+export type OrganizationPublicPagesUploadLogoBody = {
+  /** The logo (PNG, WebP or JPEG; never SVG), at most 256 KB and 1024 px on its longer side */
+  file: Blob | File;
+};
+
 export type OrganizationWidgetAppearanceUploadLogoBody = {
   /** The logo (PNG, WebP or JPEG; never SVG), at most 256 KB and 1024 px on its longer side */
   file: Blob | File;
@@ -11981,6 +12253,11 @@ from: string;
  * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
  */
 to: string;
+};
+
+export type ProductPublicPagesUploadLogoBody = {
+  /** The logo (PNG, WebP or JPEG; never SVG), at most 256 KB and 1024 px on its longer side */
+  file: Blob | File;
 };
 
 export type SignatureAttachmentsAddBody = {

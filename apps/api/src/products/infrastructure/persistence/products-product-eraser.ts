@@ -107,10 +107,10 @@ export class ProductsProductEraser implements ProductDataEraser {
 }
 
 /** Every field of the product that names a logo, the one of before the brand included (ADR-0163). */
-const LOGO_FIELDS = { brand: 1, widget: 1, widgetAppearance: 1 } as const;
+const LOGO_FIELDS = { brand: 1, widget: 1, publicPages: 1, widgetAppearance: 1 } as const;
 
 /** The logo references of the product, each once: after the migration to the brand two fields may name the same file. */
 function logosOf(product: Pick<ProductDoc, keyof typeof LOGO_FIELDS>): string[] {
-  const logos = [product.brand, product.widget, product.widgetAppearance].flatMap((level) => [level?.logo?.light, level?.logo?.dark]);
+  const logos = [product.brand, product.widget, product.publicPages, product.widgetAppearance].flatMap((level) => [level?.logo?.light, level?.logo?.dark]);
   return [...new Set(logos.filter((ref): ref is string => typeof ref === 'string'))];
 }

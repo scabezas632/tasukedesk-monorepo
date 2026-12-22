@@ -55,7 +55,7 @@ export class ChangeOrganizationWidgetLogo<V = OrganizationWidgetAppearanceView> 
  */
 export class GetOrganizationWidgetLogo {
   constructor(
-    protected readonly settings: Pick<WidgetAppearanceSettings, 'widgetAppearance' | 'brand'>,
+    protected readonly settings: Pick<WidgetAppearanceSettings, 'widgetAppearance' | 'brand' | 'publicPages'>,
     private readonly store: WidgetLogoChangeDeps['store'],
   ) {}
 

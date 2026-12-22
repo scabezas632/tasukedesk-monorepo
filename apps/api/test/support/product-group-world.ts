@@ -11,6 +11,7 @@ import { ConcurrencyError } from '../../src/shared/kernel/domain-error.js';
 import { Err, Ok } from '../../src/shared/kernel/result.js';
 import type { Result } from '../../src/shared/kernel/result.js';
 import type { BrandOptions, WidgetAppearanceOptions } from '../../src/shared/kernel/widget-appearance.js';
+import type { PublicPageOptions } from '../../src/shared/kernel/public-page-options.js';
 import { FakeClock } from '../fakes/fake-clock.js';
 import { FakeIdGenerator } from '../fakes/fake-id-generator.js';
 import { InMemoryIssuerDirectory } from '../in-memory/in-memory-issuer-directory.js';
@@ -41,6 +42,10 @@ export const SYSTEM: ActorRef = { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reas
 export class FakeOrganizationAppearance implements OrganizationWidgetAppearanceReader {
   options: WidgetAppearanceOptions = {};
   brand: BrandOptions = {};
+  organizationPublicPages(): Promise<PublicPageOptions> {
+    return Promise.resolve({});
+  }
+
   organizationBrand(): Promise<BrandOptions> {
     return Promise.resolve(this.brand);
   }

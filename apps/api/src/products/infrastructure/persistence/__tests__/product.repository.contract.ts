@@ -251,6 +251,23 @@ export function productRepositoryContract(make: () => Promise<ProductRepositoryW
       expect((await stored(configured)).brand).toEqual({});
     });
 
+    it('persists the public pages of a product apart from its brand and its widget (ADR-0163 §5), and keeps a product that never set them inheriting everything', async () => {
+      const [configured, plain] = [aProduct('IBU'), aProduct('FIN')];
+      const pages = {
+        colors: { light: { accent: '#0f766e' } }, radius: 0, logo: { light: 'pages-1' }, theme: 'auto', header: 'logo', background: 'brand', rating: 'numbers',
+        texts: { es: { surveyQuestion: '¿Qué tal?', footer: 'Escríbenos.' }, en: { formTitle: 'Almost there' } },
+      };
+      expectOk(configured.configurePublicPages(pages, ctx));
+      expectOk(await world.repository.save(configured));
+      expectOk(await world.repository.save(plain));
+      expect((await stored(configured)).toSnapshot()).toMatchObject({ publicPages: pages, brand: null, widgetAppearance: null });
+      expect((await stored(plain)).toSnapshot().publicPages).toBeNull();
+      const reloaded = await stored(configured);
+      expectOk(reloaded.configurePublicPages({}, ctx));
+      expectOk(await world.repository.save(reloaded));
+      expect((await stored(configured)).toSnapshot().publicPages).toEqual({});
+    });
+
     it('persists the MCP content switches of a product kind by kind (ADR-0104 §7), turns them off again, and keeps a product that never set them off', async () => {
       const [configured, plain] = [aProduct('TI', 'TI'), aProduct('FIN')];
       const off = { conversation: false, internalNotes: false, escalationDialogue: false, ticketData: false, attachments: false };

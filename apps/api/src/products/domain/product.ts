@@ -18,6 +18,8 @@ import { DEFAULT_SATISFACTION_SURVEY_SETTINGS, fieldOfSatisfactionSettingsProble
 import type { SatisfactionSurveySettings, SatisfactionSurveySettingsInput } from '../../shared/kernel/satisfaction-survey-settings.js';
 import { changedBrandOptions, logosOf, parseBrand, parseWidgetAppearance, sameWidgetAppearance } from '../../shared/kernel/widget-appearance.js';
 import type { BrandOptions, WidgetAppearanceOptions, WidgetLogoRef } from '../../shared/kernel/widget-appearance.js';
+import { changedPublicPageOptions, parsePublicPageOptions } from '../../shared/kernel/public-page-options.js';
+import type { PublicPageOptions } from '../../shared/kernel/public-page-options.js';
 import { parseCustomerIdentity } from './customer-identity.js';
 import type { CustomerIdentity, CustomerIdentityInput, CustomerPublicKey } from './customer-identity.js';
 import { InvalidAcknowledgementSettingsError, InvalidEscalationNoticeSettingsError, InvalidSatisfactionSurveySettingsError, SatisfactionReasonRemovalNotAllowedError, InvalidCustomerIdentityError, InvalidProductDataError, InvalidReplySettingsError, InvalidWidgetAppearanceError } from './product.errors.js';
@@ -63,6 +65,8 @@ export interface ProductSnapshot {
   widgetAppearance: WidgetAppearanceOptions | null;
   /** ADR-0163 §1: the product's own brand; `null` until configured: it inherits the organization's. */
   brand: BrandOptions | null;
+  /** ADR-0163 §5: the product's own options of its public pages; `null` until configured: they inherit. Configuration, not personal data. */
+  publicPages: PublicPageOptions | null;
   /**
    * ADR-0163, migration: the logos the appearance of before the brand still names. Only read, so that no change deletes a file an earlier version shows; gone with
    * that field.
@@ -136,6 +140,7 @@ export const ESCALATION_NOTICE_CONFIGURED = 'products.escalation-notice-configur
 export const SATISFACTION_SURVEY_CONFIGURED = 'products.satisfaction-survey-configured';
 export const WIDGET_APPEARANCE_CONFIGURED = 'products.widget-appearance-configured';
 export const PRODUCT_BRAND_CONFIGURED = 'products.brand-configured';
+export const PRODUCT_PUBLIC_PAGES_CONFIGURED = 'products.public-pages-configured';
 export const INTERNAL_REQUESTS_CONFIGURED = 'products.internal-requests-configured';
 export const MCP_CONTENT_CONFIGURED = 'products.mcp-content-configured';
 export const MCP_ACTIONS_CONFIGURED = 'products.mcp-actions-configured';
@@ -181,7 +186,7 @@ export class Product extends AggregateRoot<string> {
     const id = ctx.nextId();
     // ADR-0060 §8.1: born with one policy, «Estándar», the default, with the default targets; it takes the product's id, as a product stored before the policies does.
     const slaPolicies = initialSlaPolicySet(id, sla.unwrap());
-    const product = new Product({ id, version: 0, name, prefix: input.prefix, active: true, customerIdentity: null, replySettings: null, signatureFiles: [], acknowledgement: null, escalationNotice: null, satisfactionSurvey: null, widgetAppearance: null, brand: null, retainedLogos: [], receivesInternalRequests: false, mcpContent: NO_MCP_CONTENT, mcpActions: NO_MCP_ACTIONS, timeInStatusReport: null, sla: sla.unwrap(), slaTimeline: { enabledAt: new Date(ctx.now), calendarHistory: [] }, slaPolicies });
+    const product = new Product({ id, version: 0, name, prefix: input.prefix, active: true, customerIdentity: null, replySettings: null, signatureFiles: [], acknowledgement: null, escalationNotice: null, satisfactionSurvey: null, widgetAppearance: null, brand: null, publicPages: null, retainedLogos: [], receivesInternalRequests: false, mcpContent: NO_MCP_CONTENT, mcpActions: NO_MCP_ACTIONS, timeInStatusReport: null, sla: sla.unwrap(), slaTimeline: { enabledAt: new Date(ctx.now), calendarHistory: [] }, slaPolicies });
     product.record(eventOf(PRODUCT_CREATED, { type: 'Product', id: product.id, productId: product.id }, { productId: product.id, prefix: input.prefix }, ctx));
     return Ok(product);
   }
@@ -192,7 +197,7 @@ export class Product extends AggregateRoot<string> {
    * inherited and no internal requests.
    */
   static fromSnapshot(
-    snapshot: Omit<ProductSnapshot, 'replySettings' | 'signatureFiles' | 'acknowledgement' | 'escalationNotice' | 'satisfactionSurvey' | 'widgetAppearance' | 'brand' | 'retainedLogos' | 'receivesInternalRequests' | 'mcpContent' | 'mcpActions' | 'timeInStatusReport' | 'sla' | 'slaTimeline' | 'slaPolicies'> & {
+    snapshot: Omit<ProductSnapshot, 'replySettings' | 'signatureFiles' | 'acknowledgement' | 'escalationNotice' | 'satisfactionSurvey' | 'widgetAppearance' | 'brand' | 'publicPages' | 'retainedLogos' | 'receivesInternalRequests' | 'mcpContent' | 'mcpActions' | 'timeInStatusReport' | 'sla' | 'slaTimeline' | 'slaPolicies'> & {
       readonly sla?: ProductSlaSettings | null;
       readonly slaPolicies?: SlaPolicySet | null;
       readonly slaTimeline?: SlaTimeline | null;
@@ -203,6 +208,7 @@ export class Product extends AggregateRoot<string> {
       readonly satisfactionSurvey?: SatisfactionSurveySettings | null;
       readonly widgetAppearance?: WidgetAppearanceOptions | null;
       readonly brand?: BrandOptions | null;
+      readonly publicPages?: PublicPageOptions | null;
       readonly retainedLogos?: readonly WidgetLogoRef[];
       readonly receivesInternalRequests?: boolean;
       readonly mcpContent?: McpContentFlags | null;
@@ -220,6 +226,7 @@ export class Product extends AggregateRoot<string> {
       satisfactionSurvey: snapshot.satisfactionSurvey === null || snapshot.satisfactionSurvey === undefined ? null : { ...snapshot.satisfactionSurvey, lowRatingReasons: [...snapshot.satisfactionSurvey.lowRatingReasons] },
       widgetAppearance: snapshot.widgetAppearance === null || snapshot.widgetAppearance === undefined ? null : copyAppearance(snapshot.widgetAppearance),
       brand: snapshot.brand === null || snapshot.brand === undefined ? null : copyAppearance(snapshot.brand),
+      publicPages: snapshot.publicPages === null || snapshot.publicPages === undefined ? null : structuredClone(snapshot.publicPages),
       retainedLogos: [...(snapshot.retainedLogos ?? [])],
       receivesInternalRequests: snapshot.receivesInternalRequests ?? false,
       mcpContent: mcpContentOf(snapshot.mcpContent),
@@ -462,9 +469,26 @@ export class Product extends AggregateRoot<string> {
     return Ok(undefined);
   }
 
-  /** Every logo the product names: its widget's, its brand's and the ones of before the brand. A file is deleted only when it is in none of them (ADR-0163). */
+  /** ADR-0163 §5: the product's own options of its public pages; empty (inherit everything) until a PRODUCT_ADMIN configures them. A copy. */
+  get publicPages(): PublicPageOptions {
+    return structuredClone(this.state.publicPages ?? {});
+  }
+
+  /** ADR-0163 §4, §5: replaces them, with the rules of `configureBrand`. The event names the options that changed, never their values nor a text (golden rule 7). */
+  configurePublicPages(input: unknown, ctx: DomainContext): Result<void, InvalidWidgetAppearanceError> {
+    const parsed = parsePublicPageOptions(input);
+    if (parsed.isErr()) return Err(new InvalidWidgetAppearanceError(parsed.unwrapErr()));
+    const next = parsed.unwrap();
+    const options = changedPublicPageOptions(this.publicPages, next);
+    if (options.length === 0) return Ok(undefined);
+    this.state = { ...this.state, publicPages: next };
+    this.record(eventOf(PRODUCT_PUBLIC_PAGES_CONFIGURED, { type: 'Product', id: this.id, productId: this.id }, { productId: this.id, options }, ctx));
+    return Ok(undefined);
+  }
+
+  /** Every logo the product names: its widget's, its brand's, its public pages' and the ones of before the brand. A file is deleted only when it is in none of them (ADR-0163). */
   get namedLogos(): readonly WidgetLogoRef[] {
-    return [...logosOf(this.widgetAppearance), ...logosOf(this.brand), ...this.state.retainedLogos];
+    return [...logosOf(this.widgetAppearance), ...logosOf(this.brand), ...logosOf(this.publicPages), ...this.state.retainedLogos];
   }
 
   /** ADR-0110 §1: whether the product appears among the targets of an internal request. Off until a PRODUCT_ADMIN turns it on. */

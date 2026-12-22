@@ -10,10 +10,10 @@ import type { DomainContextFactory } from '../../shared/kernel/domain-context.js
 import { eventOf } from '../../shared/kernel/event-factory.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
-import { changedBrandOptions, contrastWarnings, logosOf, parseBrand, resolveBrand } from '../../shared/kernel/widget-appearance.js';
+import { changedBrandOptions, contrastWarnings, parseBrand, resolveBrand } from '../../shared/kernel/widget-appearance.js';
 import type { BrandOptions, ResolvedBrand, WidgetContrastWarning } from '../../shared/kernel/widget-appearance.js';
 import { ChangeOrganizationWidgetLogo, GetOrganizationWidgetLogo } from './organization-widget-appearance-logo.js';
-import { currentBrand, currentOptions, productContrastWarnings } from './organization-widget-appearance.js';
+import { currentBrand, currentOptions, namedLogos, productContrastWarnings } from './organization-widget-appearance.js';
 import type { ConfigureOrganizationWidgetAppearanceCommand, ConfigureOrganizationWidgetAppearanceError, ProductContrastWarnings } from './organization-widget-appearance.js';
 import type { ProductWidgetAppearances } from './ports/product-widget-appearances.js';
 import type { WidgetAppearanceSettings } from './ports/widget-appearance-settings.js';
@@ -81,8 +81,7 @@ export class ConfigureOrganizationBrand {
       const parsed = parseBrand(next(previous));
       if (parsed.isErr()) return Err(new InvalidWidgetAppearanceError(parsed.unwrapErr()));
       const options = parsed.unwrap();
-      const named = [...logosOf(options), ...logosOf(await currentOptions(this.settings)), ...(await this.settings.retainedLogos())];
-      const applied = { view: await viewOf(options, this.settings, this.products), previous, named };
+      const applied = { view: await viewOf(options, this.settings, this.products), previous, named: await namedLogos(this.settings, { brand: options }) };
       const changed = changedBrandOptions(previous, options);
       if (changed.length === 0) return Ok(applied);
       await this.settings.bumpRevision(); // in this unit of work: a concurrent product save conflicts on it

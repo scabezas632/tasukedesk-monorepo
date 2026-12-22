@@ -28,7 +28,7 @@ export class ProductsPublicWidgetAppearanceDirectory implements PublicWidgetAppe
     const found = await this.products.findById(id);
     if (found.isNone() || !found.unwrap().active) return None;
     const product = found.unwrap();
-    return Some({ tenantId: tenant.unwrap(), productId: id, name: product.name, options: product.widgetAppearance, brand: product.brand });
+    return Some({ tenantId: tenant.unwrap(), productId: id, name: product.name, options: product.widgetAppearance, brand: product.brand, publicPages: product.publicPages });
   }
 
   async groupOf(groupKey: string): Promise<Option<PublicWidgetGroup>> {

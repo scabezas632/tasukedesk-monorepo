@@ -84,6 +84,7 @@ import { PublicWidgetAppearanceController } from './infrastructure/http/public-w
 import { WidgetAppearanceAddressGuard } from './infrastructure/http/widget-appearance-address.guard.js';
 import { ProductGroupWidgetLogosController } from './infrastructure/http/product-group-widget-logos.controller.js';
 import { ProductBrandController } from './infrastructure/http/product-brand.controller.js';
+import { ProductPublicPagesController } from './infrastructure/http/product-public-pages.controller.js';
 import { ProductWidgetLogosController } from './infrastructure/http/product-widget-logos.controller.js';
 import { PublicWidgetLogoController } from './infrastructure/http/public-widget-logo.controller.js';
 import { WidgetLogoAddressGuard } from './infrastructure/http/widget-logo-address.guard.js';
@@ -131,7 +132,7 @@ class SignatureFileExpiryRegistration implements OnModuleInit {
   // ContactsModule: the customer guard of `MyTopicsController` and the company registry; TicketingModule: the attachment store and the scanner of the signature's files
   // SchedulingModule, EventingModule: the purge of the detached signature files, its task and its audit event
   imports: [IdentityModule, ProductsModule, ProductErasureModule, AnalyticsModule, ContactsModule, TicketingModule, MongoModule, SharedModule, SchedulingModule, EventingModule, TicketStoreModule, AutomationRuleStoreModule, ConfigModule.forFeature(attachmentsConfig), ConfigModule.forFeature(apiPublicUrlConfig)],
-  controllers: [ProductsController, ProductGroupsController, ProductAliasesController, TeamsController, StatusesController, WorkflowsController, WorkflowCanvasController, TopicsController, MyTopicsController, CustomFieldsController, OrganizationCustomFieldsController, InternalRequestTargetsController, TicketMoveTargetsController, SlaPoliciesController, SignatureAttachmentsController, TagsController, CompanyTagsController, PublicWidgetAppearanceController, ProductWidgetLogosController, ProductBrandController, ProductGroupWidgetLogosController, PublicWidgetLogoController],
+  controllers: [ProductsController, ProductGroupsController, ProductAliasesController, TeamsController, StatusesController, WorkflowsController, WorkflowCanvasController, TopicsController, MyTopicsController, CustomFieldsController, OrganizationCustomFieldsController, InternalRequestTargetsController, TicketMoveTargetsController, SlaPoliciesController, SignatureAttachmentsController, TagsController, CompanyTagsController, PublicWidgetAppearanceController, ProductWidgetLogosController, ProductBrandController, ProductPublicPagesController, ProductGroupWidgetLogosController, PublicWidgetLogoController],
   providers: [
     // ADR-0115 §3: what a deleted product takes with it in this context. Registered here, not in ProductsModule, because the signature file store is bound here.
     productEraserRegistration(

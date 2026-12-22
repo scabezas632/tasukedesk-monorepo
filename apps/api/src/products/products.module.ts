@@ -3,6 +3,7 @@ import { ConfigModule } from '@nestjs/config';
 import type { ConfigType } from '@nestjs/config';
 import { apiPublicUrlConfig } from '../identity/infrastructure/config/api-public-url.config.js';
 import { WidgetLogoUrls } from './infrastructure/http/widget-logo-urls.js';
+import type { ProductSlaReader } from './application/ports/product-sla.reader.js';
 import { ProductsPublicPageAppearanceDirectory } from './infrastructure/public-page-appearance.directory.js';
 import { attachmentsConfig } from '../ticketing/infrastructure/attachments/attachments.config.js';
 import { WIDGET_LOGO_EXPORTS, WIDGET_LOGO_PROVIDERS } from './infrastructure/widget-logos/widget-logo.providers.js';
@@ -535,8 +536,9 @@ class ProductsTaskRegistration implements OnModuleInit {
     { provide: AUTOMATION_PRODUCT_LIST, useExisting: AUTOMATION_PRODUCT_DIRECTORY },
     {
       provide: TICKET_PUBLIC_PAGE_APPEARANCE_DIRECTORY,
-      useFactory: (appearances: GetPublicWidgetAppearance, config: ConfigType<typeof apiPublicUrlConfig>) => new ProductsPublicPageAppearanceDirectory(appearances, new WidgetLogoUrls(config.publicUrl)),
-      inject: [GetPublicWidgetAppearance, apiPublicUrlConfig.KEY],
+      useFactory: (appearances: GetPublicWidgetAppearance, config: ConfigType<typeof apiPublicUrlConfig>, sla: ProductSlaReader) =>
+        new ProductsPublicPageAppearanceDirectory(appearances, new WidgetLogoUrls(config.publicUrl), sla),
+      inject: [GetPublicWidgetAppearance, apiPublicUrlConfig.KEY, PRODUCT_SLA_READER],
     },
     { provide: TICKET_REPLY_SETTINGS_DIRECTORY, useFactory: (products: ProductRepository) => new ProductsReplySettingsDirectory(products), inject: [PRODUCT_REPOSITORY] },
     ...SLA_POLICY_PROVIDERS, // ADR-0060: the policies, the assignments of companies and the SLA readers (`PRODUCT_SLA_READER`, `PRODUCT_POLICY_SLA_READER`)
