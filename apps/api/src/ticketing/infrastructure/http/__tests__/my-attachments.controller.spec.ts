@@ -1,3 +1,7 @@
+import { once } from 'node:events';
+import type { Server } from 'node:http';
+import { connect } from 'node:net';
+import type { AddressInfo, Socket } from 'node:net';
 import type { ExecutionContext, INestApplication } from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
@@ -24,10 +28,13 @@ describe('the uploads of a customer over HTTP', () => {
   let received: UploadCustomerAttachmentCommand[] = [];
   /** What the use case waits for before it answers: nothing, unless a test holds it. */
   let held: Promise<void> = Promise.resolve();
+  /** What the guard waits for, as the real one waits for the keys of a product. */
+  let guarded: Promise<void> = Promise.resolve();
 
   const start = async (config: Partial<AttachmentsConfig> = {}, budget = new UploadMemoryBudget()): Promise<void> => {
     received = [];
     held = Promise.resolve();
+    guarded = Promise.resolve();
     const upload = {
       execute: (command: UploadCustomerAttachmentCommand) => {
         received.push(command);
@@ -39,7 +46,7 @@ describe('the uploads of a customer over HTTP', () => {
       providers: [CustomerAttachmentUploadInterceptor, { provide: UploadMemoryBudget, useValue: budget }, { provide: UploadCustomerAttachment, useValue: upload }, { provide: attachmentsConfig.KEY, useValue: { ...DEFAULT_ATTACHMENTS_CONFIG, ...config } }],
     })
       .overrideGuard(ContactAuthGuard)
-      .useValue({ canActivate: (context: ExecutionContext) => Object.assign(context.switchToHttp().getRequest<object>(), { [CONTACT_ACTOR_KEY]: { type: 'CONTACT' } }) !== undefined })
+      .useValue({ canActivate: (context: ExecutionContext) => guarded.then(() => Object.assign(context.switchToHttp().getRequest<object>(), { [CONTACT_ACTOR_KEY]: { type: 'CONTACT' } }) !== undefined) })
       .compile();
     app = module.createNestApplication();
     app.useGlobalFilters(new ProblemDetailsFilter(module.get(HttpAdapterHost), 'https://desk.example.com/problems'));
@@ -88,6 +95,38 @@ describe('the uploads of a customer over HTTP', () => {
     expect(received).toHaveLength(1);
     finish();
     expect(await first).toBe(201);
+    await send(4 * MIB).expect(201);
+  });
+
+  /** An upload whose client sends only the start of the 4 MB it announced. */
+  const startOnly = async (): Promise<Socket> => {
+    const { port } = (app.getHttpServer() as Server).address() as AddressInfo;
+    const socket = connect(port, '127.0.0.1');
+    socket.on('error', () => undefined);
+    await once(socket, 'connect');
+    socket.write(`POST /me/attachments HTTP/1.1\r\nHost: x\r\nContent-Type: multipart/form-data; boundary=x\r\nContent-Length: ${String(4 * MIB)}\r\n\r\n--x\r\nContent-Disposition: form-data; name="file"; filename="a.pdf"\r\n\r\n%PDF`);
+    return socket;
+  };
+  const connections = () => new Promise<number>((resolve, reject) => (app.getHttpServer() as Server).getConnections((error, count) => (error === null ? resolve(count) : reject(error))));
+
+  it('gives the room back when the client leaves before the guard answers (ADR-0162 §4)', async () => {
+    await start({}, new UploadMemoryBudget(5 * MIB, 50));
+    await app.listen(0, '127.0.0.1');
+    let open = (): void => undefined;
+    guarded = new Promise((resolve) => (open = resolve));
+    const socket = await startOnly();
+    await vi.waitFor(async () => expect(await connections()).toBe(1));
+    socket.destroy();
+    await vi.waitFor(async () => expect(await connections()).toBe(0));
+    open();
+    await send(4 * MIB).expect(201);
+  });
+
+  it('cuts a client that stops sending, so it does not keep the room of the others', async () => {
+    await start({}, new UploadMemoryBudget(5 * MIB, 2_000, 50));
+    await app.listen(0, '127.0.0.1');
+    const socket = await startOnly();
+    await once(socket, 'close');
     await send(4 * MIB).expect(201);
   });
 

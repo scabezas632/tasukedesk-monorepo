@@ -220,7 +220,7 @@ describe('the page of a field request, whole', () => {
 
   it('asks to send the form again, reading nothing, while there is no room for its files (ADR-0162 §4)', async () => {
     const url = address(await mint());
-    const all = await memory.reserve(100 * 1024 * 1024, new EventEmitter());
+    const all = await memory.reserve(100 * 1024 * 1024, Object.assign(new EventEmitter(), { destroyed: false }));
     const answer = await server().post(url).field('f.invoice', 'F-1').expect(200);
     expect(answer.text).toContain('role="alert"');
     expect(await written()).toEqual({});

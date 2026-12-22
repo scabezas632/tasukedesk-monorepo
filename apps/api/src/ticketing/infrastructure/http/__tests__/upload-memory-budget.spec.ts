@@ -10,10 +10,10 @@ describe('UploadMemoryBudget', () => {
 
   /** One request that asks for `bytes`, and what it was answered so far. */
   const asking = (budget: UploadMemoryBudget, bytes: number) => {
-    const connection = new EventEmitter();
+    const connection = Object.assign(new EventEmitter(), { destroyed: false });
     const seen: { hold?: UploadHold | undefined; answered: boolean } = { answered: false };
     void budget.reserve(bytes, connection).then((hold) => Object.assign(seen, { hold, answered: true }));
-    return { seen, close: () => connection.emit('close') };
+    return { seen, close: () => Object.assign(connection, { destroyed: true }).emit('close') };
   };
   const settled = () => vi.advanceTimersByTimeAsync(0);
 
@@ -53,6 +53,35 @@ describe('UploadMemoryBudget', () => {
     const over = asking(budget, 60);
     await settled();
     expect(over.seen.answered).toBe(false); // the room of `reading` was not counted twice
+  });
+
+  it('takes no room for a connection that closed before it asked: its close is never heard again', async () => {
+    const budget = new UploadMemoryBudget(100);
+    expect(await budget.reserve(100, Object.assign(new EventEmitter(), { destroyed: true }))).toBeUndefined();
+    const next = asking(budget, 100);
+    await settled();
+    expect(next.seen.hold).toBeDefined();
+  });
+
+  it('keeps the room of a file already in memory when its connection closes, until it is stored', async () => {
+    const budget = new UploadMemoryBudget(100);
+    const storing = asking(budget, 100);
+    const next = asking(budget, 100);
+    await settled();
+    expect(storing.seen.hold?.received()).toBe(true);
+    storing.close();
+    await settled();
+    expect(next.seen.answered).toBe(false);
+    storing.seen.hold?.release();
+    await settled();
+    expect(next.seen.hold).toBeDefined();
+  });
+
+  it('says that the connection closed while it was read', async () => {
+    const closed = asking(new UploadMemoryBudget(100), 100);
+    await settled();
+    closed.close();
+    expect(closed.seen.hold?.received()).toBe(false);
   });
 
   it('lets in one larger than the whole budget when it is alone', async () => {

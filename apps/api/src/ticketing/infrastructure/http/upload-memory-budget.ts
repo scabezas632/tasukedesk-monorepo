@@ -1,4 +1,5 @@
 import type { EventEmitter } from 'node:events';
+import type { IncomingMessage, ServerResponse } from 'node:http';
 
 /** The bytes of customers' files one replica reads and stores at once. The largest file they may send (50 MB) fits twice; the small ones hardly ever wait. */
 const UPLOAD_MEMORY_BYTES = 100 * 1024 * 1024;
@@ -6,10 +7,18 @@ const UPLOAD_MEMORY_BYTES = 100 * 1024 * 1024;
 /** How long an upload waits for its turn: under the minute after which proxies usually drop a connection where nothing moves. */
 export const UPLOAD_WAIT_MS = 30_000;
 
-/** The room an upload holds until it is stored or refused; giving it back twice counts once. */
+/** How long a client may send nothing in the middle of its upload: the room it holds is everybody's. */
+const UPLOAD_IDLE_MS = 20_000;
+
+/** The room an upload holds until it is stored or refused. */
 export interface UploadHold {
+  /** The whole body is in memory: from now on only `release` gives the room back, not the end of the connection. `false` when the connection had closed already. */
+  received(): boolean;
+  /** Giving it back twice counts once. */
   release(): void;
 }
+
+type Connection = Pick<EventEmitter, 'once' | 'off'> & { readonly destroyed: boolean };
 
 interface Waiting {
   readonly bytes: number;
@@ -28,10 +37,31 @@ export class UploadMemoryBudget {
   constructor(
     private readonly capacity = UPLOAD_MEMORY_BYTES,
     private readonly waitMs = UPLOAD_WAIT_MS,
+    private readonly idleMs = UPLOAD_IDLE_MS,
   ) {}
 
-  /** `undefined` when there was no room in time, or `connection` closed meanwhile. A connection that closes gives back what it held, whatever became of its request. */
-  reserve(size: number, connection: Pick<EventEmitter, 'once' | 'off'>): Promise<UploadHold | undefined> {
+  /**
+   * Reads a body of at most `max` bytes with `read` once there is room for it. The caller releases the room when it is done with what was read. `undefined` when
+   * there was no room in time (nothing was read) or the client left; a client that stops sending is cut.
+   */
+  async read(request: IncomingMessage, response: ServerResponse, max: number, read: () => Promise<unknown>): Promise<UploadHold | undefined> {
+    const hold = await this.reserve(uploadSizeOf(request.headers['content-length'], max), response);
+    if (hold === undefined) return undefined;
+    request.setTimeout(this.idleMs, () => request.destroy());
+    try {
+      await read();
+      return hold.received() ? hold : undefined;
+    } catch (error) {
+      hold.release();
+      throw error;
+    } finally {
+      request.setTimeout(0);
+    }
+  }
+
+  /** `undefined` when there was no room in time, or `connection` closed before or meanwhile. One that closes before all was `received` gives back what it held. */
+  reserve(size: number, connection: Connection): Promise<UploadHold | undefined> {
+    if (connection.destroyed) return Promise.resolve(undefined); // its `close` was already heard: nothing would give the room back
     const bytes = Math.min(size, this.capacity);
     return new Promise((resolve) => {
       let holding = false;
@@ -42,13 +72,17 @@ export class UploadMemoryBudget {
         this.used -= bytes;
         this.admit();
       };
+      const received = (): boolean => {
+        connection.off('close', leave);
+        return holding;
+      };
       const waiting: Waiting = {
         bytes,
         enter: () => {
           clearTimeout(timer);
           holding = true;
           this.used += bytes;
-          resolve({ release });
+          resolve({ release, received });
         },
       };
       const leave = (): void => {
@@ -79,7 +113,7 @@ export class UploadMemoryBudget {
 }
 
 /** What a request may put in memory: its declared length, never over `max`, where its reading stops; `max` when it declares none. */
-export function uploadSizeOf(contentLength: string | undefined, max: number): number {
+function uploadSizeOf(contentLength: string | undefined, max: number): number {
   const declared = Number(contentLength);
   return contentLength === undefined || !Number.isInteger(declared) || declared < 0 ? max : Math.min(declared, max);
 }

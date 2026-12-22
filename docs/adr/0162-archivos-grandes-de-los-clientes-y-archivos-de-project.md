@@ -72,7 +72,8 @@ menos 1,5 GiB (`api.resources.limits.memory`).
 faltan. Cada subida reserva su tamaño antes de que se lea nada:
 - Si no hay lugar, espera su turno sin ocupar memoria. A los 30 segundos se rechaza con 503 `ATTACHMENT_UPLOADS_BUSY` y
   `Retry-After`; el widget pide volver a intentarlo, y la página, volver a enviar el formulario.
-- El lugar se devuelve cuando el archivo quedó guardado o rechazado, y también si se corta la conexión.
+- El lugar se devuelve cuando el archivo quedó guardado o rechazado, o si la conexión se corta antes de que llegue
+  entero. Un cliente que pasa 20 segundos sin mandar nada se corta, para que no retenga el lugar de los demás.
 - Medido: 30 subidas simultáneas de 34 MB suman unos 200 MB de memoria en lugar de casi 1,2 GB, y terminan todas.
 - El límite de ritmo de ADR-0111 §3 no alcanza para esto: cuenta después de leer el archivo.
 - No es configurable. Las subidas de los agentes (10 MB) y los correos quedan fuera. Cada casilla procesa sus correos de

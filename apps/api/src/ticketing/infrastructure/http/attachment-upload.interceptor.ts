@@ -9,7 +9,7 @@ import { DomainProblemException } from '../../../shared/infrastructure/http/prob
 import { customerLimitsOf } from '../../domain/attachment.js';
 import { AttachmentTooLargeError, AttachmentUploadsBusyError } from '../../domain/ticketing.errors.js';
 import { attachmentsConfig } from '../attachments/attachments.config.js';
-import { UploadMemoryBudget, uploadSizeOf } from './upload-memory-budget.js';
+import { UploadMemoryBudget } from './upload-memory-budget.js';
 
 /** The multipart field of an upload: one file. */
 export const UPLOAD_FIELD = 'file';
@@ -67,14 +67,11 @@ export class CustomerAttachmentUploadInterceptor extends AttachmentUploadInterce
 
   override async intercept(context: ExecutionContext, next: CallHandler): Promise<Observable<unknown>> {
     const http = context.switchToHttp();
-    const size = uploadSizeOf(http.getRequest<IncomingMessage>().headers['content-length'], this.maxFileBytes);
-    const hold = await this.memory.reserve(size, http.getResponse<ServerResponse>());
-    if (hold === undefined) throw new DomainProblemException(new AttachmentUploadsBusyError(), { 'Retry-After': String(BUSY_RETRY_SECONDS) });
-    try {
-      return (await super.intercept(context, next)).pipe(finalize(() => hold.release()));
-    } catch (error) {
-      hold.release();
-      throw error;
-    }
+    let handled: Observable<unknown> | undefined;
+    const hold = await this.memory.read(http.getRequest<IncomingMessage>(), http.getResponse<ServerResponse>(), this.maxFileBytes, async () => {
+      handled = await super.intercept(context, next);
+    });
+    if (hold === undefined || handled === undefined) throw new DomainProblemException(new AttachmentUploadsBusyError(), { 'Retry-After': String(BUSY_RETRY_SECONDS) });
+    return handled.pipe(finalize(() => hold.release()));
   }
 }

@@ -1,4 +1,4 @@
-import type { ServerResponse } from 'node:http';
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Readable } from 'node:stream';
 import { HttpException, Inject, Injectable } from '@nestjs/common';
 import type { CallHandler, ExecutionContext, NestInterceptor } from '@nestjs/common';
@@ -11,7 +11,7 @@ import { customerLimitsOf } from '../../domain/attachment.js';
 import { attachmentsConfig } from '../attachments/attachments.config.js';
 import { fieldKeyOf } from './field-request.http.js';
 import type { FieldRequestBody, FieldRequestHttpRequest } from './field-request.http.js';
-import { UploadMemoryBudget, uploadSizeOf } from './upload-memory-budget.js';
+import { UploadMemoryBudget } from './upload-memory-budget.js';
 
 /** Far above what the page sends (a text has at most 500 characters), so only a body it did not make reaches them. */
 const FORM_LIMITS = { fieldNameSize: 100, fieldSize: 4096, fields: 1000, files: 100 };
@@ -87,22 +87,20 @@ export class FieldRequestBodyInterceptor implements NestInterceptor {
   }
 
   async intercept(context: ExecutionContext, next: CallHandler): Promise<Observable<unknown>> {
-    const request = context.switchToHttp().getRequest<FieldRequestHttpRequest & { readonly body?: unknown; readonly files?: readonly KeptFile[] }>();
+    const request = context.switchToHttp().getRequest<IncomingMessage & FieldRequestHttpRequest & { readonly body?: unknown; readonly files?: readonly KeptFile[] }>();
     if (request.fieldRequestClaims === undefined) return next.handle();
-    const hold = await this.memory.reserve(uploadSizeOf(request.headers['content-length'], this.maxBytes), context.switchToHttp().getResponse<ServerResponse>());
-    if (hold === undefined) return next.handle();
-    try {
+    let body: FieldRequestBody | undefined;
+    const hold = await this.memory.read(request, context.switchToHttp().getResponse<ServerResponse>(), this.maxBytes, async () => {
       try {
         await this.multer.intercept(context, { handle: () => EMPTY });
-        request.fieldRequestBody = { answers: answersOf(request.body), files: filesOf(request.files ?? []) };
+        body = { answers: answersOf(request.body), files: filesOf(request.files ?? []) };
       } catch (error) {
         if (!(error instanceof HttpException)) throw error; // not about what was sent
       }
-      return next.handle().pipe(finalize(() => hold.release()));
-    } catch (error) {
-      hold.release();
-      throw error;
-    }
+    });
+    if (hold === undefined) return next.handle();
+    if (body !== undefined) request.fieldRequestBody = body;
+    return next.handle().pipe(finalize(() => hold.release()));
   }
 }
 
