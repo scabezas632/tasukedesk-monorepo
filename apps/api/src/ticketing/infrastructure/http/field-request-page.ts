@@ -81,7 +81,8 @@ function alertOf(view: FieldRequestPageView, { unreadable, partlySaved }: FieldR
       ? `<li><strong>${escapeHtml(definition.label)}</strong><br>${escapeHtml(problemTextOf(view.locale, definition.type, problem as FieldAnswerProblem))}</li>`
       : `<li><a href="#${control}">${escapeHtml(definition.label)}</a></li>`,
   );
-  return `<div class="message alert" role="alert" tabindex="-1" autofocus><p>${escapeHtml(said)}</p>${items.length === 0 ? '' : `<ul>${items.join('')}</ul>`}</div>`;
+  // `data-unread` tells the script that nothing arrived, so the form the customer has is worth more than this one.
+  return `<div class="message alert" role="alert" tabindex="-1" autofocus${unreadable === true ? ' data-unread' : ''}><p>${escapeHtml(said)}</p>${items.length === 0 ? '' : `<ul>${items.join('')}</ul>`}</div>`;
 }
 
 const DONE_ICON = '<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M4 10.5l4 4 8-9" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';

@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { DEFAULT_PUBLIC_PAGE_APPEARANCE } from '../../../../shared/kernel/public-page-appearance.js';
 import { DEFAULT_ATTACHMENT_TYPES } from '../../../domain/attachment-type.js';
 import type { FieldRequestPageView } from '../../../application/get-field-request-page.js';
+import { fieldRequestCopyOf } from '../field-request-page.copy.js';
 import { renderFieldRequestPage } from '../field-request-page.js';
 import { FIELD_REQUEST_SCRIPT } from '../field-request-page.script.js';
 
@@ -184,6 +185,19 @@ describe('the script of the form', () => {
     expect(window.document.activeElement).toBe(alert);
     pick([file('b.png')]);
     expect(rows()).toEqual(['b.png 2 KB Quitar']);
+    submit();
+    expect(sent).toHaveLength(2);
+  });
+
+  it('keeps the form, its files and what was typed when the server read nothing of it, and says what the page says', () => {
+    pick([file('a.png')]);
+    (window.document.getElementById('action') as unknown as HTMLInputElement).value = 'F-1';
+    submit();
+    const unread = renderFieldRequestPage(view(), { action: './t.o.k', allowedTypes: DEFAULT_ATTACHMENT_TYPES, maxFileBytes: LIMIT, unreadable: true });
+    sent[0]?.answer(200, ADDRESS, unread);
+    expect(told()).toBe(fieldRequestCopyOf('es').unreadable);
+    expect(names()).toEqual(['a.png']);
+    expect((window.document.getElementById('action') as unknown as HTMLInputElement).value).toBe('F-1');
     submit();
     expect(sent).toHaveLength(2);
   });

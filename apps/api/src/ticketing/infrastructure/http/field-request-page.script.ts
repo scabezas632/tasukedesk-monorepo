@@ -86,6 +86,8 @@ export const FIELD_REQUEST_SCRIPT = `(() => {
   const show = (html) => {
     const page = new DOMParser().parseFromString(html, 'text/html');
     if (page.querySelector('main') === null) return stop();
+    const unread = page.querySelector('[data-unread]');
+    if (unread !== null) return stop(unread.textContent);
     going = false;
     document.title = page.title;
     document.body.replaceWith(document.adoptNode(page.body));
