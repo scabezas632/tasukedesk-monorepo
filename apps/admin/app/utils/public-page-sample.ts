@@ -63,6 +63,9 @@ export const PUBLIC_PAGE_SAMPLE = {
   },
 } as const;
 
+/** The red of a problem and the green of the end: the page's own, whatever the brand (`PROBLEM` and `DONE` of `public-page.ts` in `apps/api`), and readable on each theme. */
+export const PUBLIC_PAGE_SIGNALS = { light: { problem: '#b91c1c', done: '#15803d' }, dark: { problem: '#f87171', done: '#22a35a' } } as const;
+
 /** The states each page can be previewed in, the first one the page a customer opens. */
 export const PUBLIC_PAGE_STATES = { survey: ['open', 'low', 'done', 'closed'], form: ['open', 'errors', 'done'] } as const;
 export type PublicPageKind = keyof typeof PUBLIC_PAGE_STATES;

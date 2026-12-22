@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import type { ResolvedPublicPages } from '@tasuke/sdk';
-import { PUBLIC_PAGE_SAMPLE } from '../../utils/public-page-sample';
+import { PUBLIC_PAGE_SAMPLE, PUBLIC_PAGE_SIGNALS } from '../../utils/public-page-sample';
 import type { PublicPageDevice, PublicPageKind, PublicPageState } from '../../utils/public-page-sample';
 import type { PageLanguage } from '../../utils/widget-appearance';
 import PublicPageFace from './PublicPageFace.vue';
@@ -28,6 +28,8 @@ const style = computed(() => ({
   '--p-header': colors.value.headerBackground,
   '--p-header-ink': colors.value.headerInk,
   '--p-radius': `${props.appearance.radius}px`,
+  '--p-problem': PUBLIC_PAGE_SIGNALS[props.theme].problem,
+  '--p-done': PUBLIC_PAGE_SIGNALS[props.theme].done,
 }));
 const summary = computed(() =>
   t('config.publicPages.preview.summary', {
@@ -206,8 +208,6 @@ const RATINGS = [1, 2, 3, 4, 5] as const;
   --p-tint: color-mix(in srgb, var(--p-accent) 10%, var(--p-surface));
   --p-line: color-mix(in srgb, var(--p-ink) 15%, var(--p-surface));
   --p-soft: color-mix(in srgb, var(--p-ink) 68%, var(--p-surface));
-  --p-problem: #b91c1c;
-  --p-done: #15803d;
 
   width: 100%;
   max-width: 24.6em;
@@ -222,11 +222,6 @@ const RATINGS = [1, 2, 3, 4, 5] as const;
   border: 1px solid var(--color-line);
   border-radius: var(--radius-md);
   user-select: none;
-}
-
-.p[data-theme='dark'] {
-  --p-problem: #f87171;
-  --p-done: #22a35a;
 }
 
 .p[data-background='brand'] {

@@ -18,6 +18,10 @@ describe('the preview of the finished form', () => {
     for (const text of [sample.complete, sample.completeText, sample.receivedTitle, sample.mayStill, sample.received, sample.replace, sample.add, sample.moreFiles, sample.send]) expect(done.text()).toContain(text);
   });
 
+  it('ends in the green of the page, not in the colour of the brand', () => {
+    expect(drawing('done').attributes('style')).toContain('--p-done: #15803d');
+  });
+
   it('shows none of it before', () => {
     for (const state of ['open', 'errors'] as const) expect(drawing(state).text()).not.toContain(PUBLIC_PAGE_SAMPLE.es.replace);
   });
