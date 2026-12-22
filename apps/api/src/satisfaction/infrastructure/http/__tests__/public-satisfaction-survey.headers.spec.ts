@@ -17,7 +17,7 @@ import { SatisfactionSurveyTokenGuard } from '../satisfaction-survey-token.guard
 
 const VIEW: SatisfactionSurveyPageView = {
   state: 'form', locale: 'es', productName: 'Acme', ticketNumber: 'IBU-42', appearance: DEFAULT_PUBLIC_PAGE_APPEARANCE, scale: SatisfactionScale.THUMBS,
-  selectedRating: null, lowRatingReasons: [], showReasons: false, invalidRating: false, comment: null,
+  selectedRating: null, lowRatingReasons: [], invalidRating: false, comment: null, changeableUntil: null,
 };
 const PAGE = '/v1/public/satisfaction-surveys/a-token';
 
@@ -74,7 +74,7 @@ describe('the headers of the survey page', () => {
   it('closes the redirect of a recorded rating', async () => {
     submit.execute.mockResolvedValue(Ok('THANKS'));
     const response = await request(app.getHttpServer()).post(PAGE).type('form').send({ rating: '1' }).expect(303);
-    expect(response.headers['location']).toBe(`${PAGE}?thanks=1`);
+    expect(response.headers['location']).toBe('./a-token?thanks=1');
     expectClosed(response.headers);
   });
 });

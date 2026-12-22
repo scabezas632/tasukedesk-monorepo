@@ -56,7 +56,8 @@ describe('GetSatisfactionSurveyPage', () => {
     expect(view.state).toBe('expired');
     expect(view.productName).toBe('Acme');
     expect(view.ticketNumber).toBe('ACM-7');
-    expect(view.appearance.radius).toBe(4); // the brand of the product, also here (ADR-0163 §2)
+    expect(view.appearance.radius).toBe(4); // the look of the product, also here (ADR-0163 §2)
+    expect(view.changeableUntil).toBeNull();
   });
 
   it('offers only the reasons that are not archived (ADR-0089 §2)', async () => {
@@ -82,5 +83,24 @@ describe('GetSatisfactionSurveyPage', () => {
       now: clock.now(),
     });
     expect(view.lowRatingReasons).toEqual([{ id: active.id, text: 'Slow' }]);
+  });
+
+  it('says until when the answer can be changed on the thanks page only, while the link serves (ADR-0163 §7)', async () => {
+    const surveys = new InMemorySatisfactionSurveyRepository();
+    const products = new FakeReplySettingsDirectory();
+    products.set(PRODUCT, 'Acme', {});
+    const expiresAt = new Date('2026-11-10T00:00:00.000Z');
+    const opened = SatisfactionSurvey.open(
+      { ticketId: TICKET, productId: PRODUCT, contactId: CONTACT, resolutionCycle: 1, source: 'EMAIL', scale: SatisfactionScale.THUMBS, assigneeId: null, ownerTeamId: TEAM, topicId: null, expiresAt },
+      ctx(),
+    ).unwrap();
+    opened.markSent(ctx());
+    await surveys.save(opened);
+    const page = new GetSatisfactionSurveyPage(surveys, tickets, products, appearances);
+    const at = (now: Date, thanks: boolean) =>
+      page.execute({ claims: { surveyId: opened.id, tenantId: TEST_TENANT_ID, expiresAt }, tokenStatus: 'active', acceptLanguage: 'en', selectedRating: undefined, thanks, now });
+    expect(await at(clock.now(), true)).toMatchObject({ state: 'thanks', changeableUntil: expiresAt });
+    expect(await at(clock.now(), false)).toMatchObject({ state: 'form', changeableUntil: null });
+    expect(await at(expiresAt, true)).toMatchObject({ state: 'thanks', changeableUntil: null });
   });
 });

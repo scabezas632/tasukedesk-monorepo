@@ -46,7 +46,7 @@ export class PublicSatisfactionSurveyController {
       thanks: query.thanks === '1',
       now: this.clock.now(),
     });
-    return renderSatisfactionSurveyPage(view, formActionOf(path.token));
+    return renderSatisfactionSurveyPage(view, addressOf(path.token));
   }
 
   @Post(':token')
@@ -79,7 +79,7 @@ export class PublicSatisfactionSurveyController {
         thanks: false,
         now: this.clock.now(),
       });
-      return renderSatisfactionSurveyPage({ ...view, invalidRating: true }, formActionOf(path.token));
+      return renderSatisfactionSurveyPage({ ...view, invalidRating: true }, addressOf(path.token));
     }
     const outcome = result.unwrap();
     if (outcome === 'ASK_REASONS') {
@@ -93,11 +93,11 @@ export class PublicSatisfactionSurveyController {
         now: this.clock.now(),
       });
       const asked = view.state === 'form' ? { ...view, state: 'reasons' as const, comment: body.comment ?? null } : view;
-      return renderSatisfactionSurveyPage(asked, formActionOf(path.token));
+      return renderSatisfactionSurveyPage(asked, addressOf(path.token));
     }
     if (outcome === 'THANKS') {
       response.status(303);
-      response.setHeader('Location', `${formActionOf(path.token)}?thanks=1`);
+      response.setHeader('Location', `${addressOf(path.token)}?thanks=1`);
       return;
     }
     response.setHeader('Content-Type', 'text/html; charset=utf-8');
@@ -111,11 +111,10 @@ export class PublicSatisfactionSurveyController {
     });
     return renderSatisfactionSurveyPage(
       { ...view, state: outcome === 'EXPIRED' ? 'expired' : 'invalid' },
-      formActionOf(path.token),
+      addressOf(path.token),
     );
   }
 }
 
-function formActionOf(token: string): string {
-  return `/v1/public/satisfaction-surveys/${encodeURIComponent(token)}`;
-}
+/** The page's own address, relative to itself: `API_PUBLIC_URL` may have a path the proxy takes out, and an address from the root would send the answer outside the API. */
+const addressOf = (token: string): string => `./${encodeURIComponent(token)}`;

@@ -464,13 +464,14 @@ describe('satisfaction survey through the app (ADR-0086)', () => {
     expect((await w.connection.collection('satisfaction_surveys').findOne({ ticketId: toBinary(ticketId) }))?.['rating']).toBeNull();
 
     const recorded = await w.http.post(page).type('form').send('rating=1').expect(303);
-    expect(recorded.headers['location']).toBe(`${page}?thanks=1`);
+    expect(new URL(recorded.headers['location'] as string, `https://desk.example.com${page}`).pathname).toBe(page); // relative to the page (ADR-0145 §9)
+    expect(recorded.headers['location']).toMatch(/\?thanks=1$/);
 
     // The link is still signed, but the survey closed: the page says so with a 200, never a redirect.
     await w.connection.collection('satisfaction_surveys').updateOne({ ticketId: toBinary(ticketId) }, { $set: { expiresAt: new Date(w.clock.now().getTime() - HOUR_MS) } });
     const expired = await w.http.post(page).set('Accept-Language', 'en').type('form').send('rating=0').expect(200);
     expect(expired.headers['location']).toBeUndefined();
-    expect(expired.text).toContain('This survey no longer accepts responses.');
+    expect(expired.text).toContain('This survey no longer accepts responses');
     expect((await w.connection.collection('satisfaction_surveys').findOne({ ticketId: toBinary(ticketId) }))?.['rating']).toBe(1);
   });
 

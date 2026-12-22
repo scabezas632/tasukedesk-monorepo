@@ -150,10 +150,14 @@ describe('SatisfactionSurvey (ADR-0086 §5, §9)', () => {
     expect(survey.toSnapshot().sentAt).toEqual(new Date('2026-10-27T12:00:00.000Z'));
   });
 
-  it('rejects reasons on a positive rating and dedupes reason ids on a low rating', () => {
+  it('discards the reasons of a rating that is not low (ADR-0163 §7) and dedupes reason ids on a low rating', () => {
     const survey = open();
     survey.markSent(ctx());
-    expect(survey.rate({ rating: 1, reasonIds: [REASON], allowedReasons: [{ id: REASON, text: 'Slow' }], comment: null }, ctx()).unwrapErr().code).toBe('INVALID_SURVEY_RATING');
+    // The page has them on the same screen: one marked before the rating went up is still sent, hidden, and must not cost the vote, whatever it says.
+    for (const reasonIds of [[REASON], ['not-a-reason']]) {
+      expectOk(survey.rate({ rating: 1, reasonIds, allowedReasons: [{ id: REASON, text: 'Slow' }], comment: 'Bien' }, ctx()));
+      expect(survey.toSnapshot()).toMatchObject({ rating: 1, reasonIds: [], reasons: [], comment: 'Bien' });
+    }
     survey.rate({ rating: 0, reasonIds: [REASON, REASON], allowedReasons: [{ id: REASON, text: 'Slow' }], comment: '   ' }, ctx());
     expect(survey.toSnapshot()).toMatchObject({ rating: 0, reasons: [{ id: REASON, text: 'Slow' }], comment: null });
   });

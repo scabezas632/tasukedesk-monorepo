@@ -159,6 +159,8 @@ describe('SubmitSatisfactionSurveyRating', () => {
     expect(expectOk(await rate(0, [], true))).toBe('THANKS');
     expect(expectOk(await rate(0, [slow.id], false))).toBe('THANKS');
     expect(expectOk(await rate(1, [], false))).toBe('THANKS');
+    expect(expectOk(await rate(1, [slow.id], true))).toBe('THANKS'); // marked before the rating went up (ADR-0163 §7)
+    expect((await surveys.findById(survey.id)).unwrap().toSnapshot()).toMatchObject({ rating: 1, reasons: [] });
   });
 
   it('thanks right away after a low rating when the product offers no active reason', async () => {

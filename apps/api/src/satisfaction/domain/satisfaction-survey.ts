@@ -223,8 +223,8 @@ export class SatisfactionSurvey extends AggregateRoot<string> {
     let comment = input.comment === null ? null : input.comment.trim();
     if (comment === '') comment = null;
     if (comment !== null && characterCount(comment) > MAX_COMMENT) return Err(new InvalidSurveyRatingError());
-    const reasonIds = input.reasonIds.length === 0 ? input.reasonIds : [...new Set(input.reasonIds)];
-    if (!isLowRating(this.state.scale, input.rating) && reasonIds.length > 0) return Err(new InvalidSurveyRatingError());
+    // ADR-0163 §7: only a low rating has reasons. One marked before the rating went up still comes with it: it is discarded, never a reason to lose the vote.
+    const reasonIds = isLowRating(this.state.scale, input.rating) ? [...new Set(input.reasonIds)] : [];
     const allowed = new Map(input.allowedReasons.map((r) => [r.id, r.text]));
     const reasons: CapturedLowRatingReason[] = [];
     for (const reasonId of reasonIds) {

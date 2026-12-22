@@ -27,7 +27,7 @@ describe('PublicSatisfactionSurveyController (ADR-0086 §3)', () => {
     comment: null,
   };
 
-  it('builds the form action from the path token object (Zod param schema)', async () => {
+  it('sends the form to the page itself, relative, so the path of the API behind a proxy is kept', async () => {
     const page: Pick<GetSatisfactionSurveyPage, 'execute'> = {
       execute: vi.fn().mockResolvedValue(formView),
     };
@@ -39,7 +39,7 @@ describe('PublicSatisfactionSurveyController (ADR-0086 §3)', () => {
       headers: { 'accept-language': 'en' },
     };
     const html = await controller.show({ token }, {}, request);
-    expect(html).toContain(`action="/v1/public/satisfaction-surveys/${encodeURIComponent(token)}"`);
+    expect(html).toContain(`action="./${encodeURIComponent(token)}"`);
     expect(page.execute).toHaveBeenCalledOnce();
   });
 
@@ -56,7 +56,7 @@ describe('PublicSatisfactionSurveyController (ADR-0086 §3)', () => {
     await controller.post({ token }, { rating: 5, comment: null, reasonsOffered: undefined }, request, response);
     expect(submit.execute).toHaveBeenCalledOnce();
     expect(response.status).toHaveBeenCalledWith(303);
-    expect(response.setHeader).toHaveBeenCalledWith('Location', `/v1/public/satisfaction-surveys/${encodeURIComponent(token)}?thanks=1`);
+    expect(response.setHeader).toHaveBeenCalledWith('Location', `./${encodeURIComponent(token)}?thanks=1`);
   });
   it('answers the low-rating confirmation page with the reasons instead of redirecting, keeping the comment (ADR-0086 §5)', async () => {
     const token = 'eyJhbGciOiJIUzI1NiJ9.payload.sig';
