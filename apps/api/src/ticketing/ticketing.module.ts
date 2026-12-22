@@ -48,6 +48,7 @@ import type { AttachmentDoc } from './infrastructure/persistence/attachment.sche
 import { MongoAttachmentRepository } from './infrastructure/persistence/mongo-attachment.repository.js';
 import { AttachmentsController } from './infrastructure/http/attachments.controller.js';
 import { AttachmentUploadInterceptor, CustomerAttachmentUploadInterceptor } from './infrastructure/http/attachment-upload.interceptor.js';
+import { UploadMemoryBudget } from './infrastructure/http/upload-memory-budget.js';
 import { PurgePendingAttachments } from './application/pending-attachments-purge.js';
 import { RestampMessageProducts } from './application/restamp-message-products.js';
 import { CopyMovedAttachments } from './application/copy-moved-attachments.js';
@@ -627,6 +628,8 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
     },
     AttachmentUploadInterceptor,
     CustomerAttachmentUploadInterceptor,
+    // ADR-0162 §4: one for the uploads of the widget and the page of the missing fields, which share the memory of the process.
+    { provide: UploadMemoryBudget, useFactory: () => new UploadMemoryBudget() },
     // ADR-0072 §5, §7, §10: one count of the expirable files for the preview and the expiry, and the retention policy read from the installation context.
     {
       provide: ExpirableAttachmentsCounter,

@@ -1,12 +1,15 @@
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import { Inject, Injectable, PayloadTooLargeException } from '@nestjs/common';
 import type { CallHandler, ExecutionContext, NestInterceptor } from '@nestjs/common';
 import type { ConfigType } from '@nestjs/config';
 import { FileInterceptor } from '@nestjs/platform-express';
+import { finalize } from 'rxjs';
 import type { Observable } from 'rxjs';
 import { DomainProblemException } from '../../../shared/infrastructure/http/problem-exceptions.js';
 import { customerLimitsOf } from '../../domain/attachment.js';
-import { AttachmentTooLargeError } from '../../domain/ticketing.errors.js';
+import { AttachmentTooLargeError, AttachmentUploadsBusyError } from '../../domain/ticketing.errors.js';
 import { attachmentsConfig } from '../attachments/attachments.config.js';
+import { UploadMemoryBudget, uploadSizeOf } from './upload-memory-budget.js';
 
 /** The multipart field of an upload: one file. */
 export const UPLOAD_FIELD = 'file';
@@ -42,10 +45,36 @@ export class AttachmentUploadInterceptor implements NestInterceptor {
   }
 }
 
-/** The same reading for a customer's upload, which stops at the limit of what a customer sends (ADR-0162 §1). */
+/** When a client refused for lack of room may try again, in seconds. */
+const BUSY_RETRY_SECONDS = 10;
+
+/**
+ * The same reading for a customer's upload, which stops at the limit of what a customer sends (ADR-0162 §1) and starts only when there is room in memory for it
+ * (§4): 503 `ATTACHMENT_UPLOADS_BUSY` with `Retry-After` when there is none in time. The room is held until the file is stored or refused.
+ */
 @Injectable()
 export class CustomerAttachmentUploadInterceptor extends AttachmentUploadInterceptor {
-  constructor(@Inject(attachmentsConfig.KEY) config: ConfigType<typeof attachmentsConfig>) {
-    super({ ...config, limits: customerLimitsOf(config.limits) });
+  private readonly maxFileBytes: number;
+
+  constructor(
+    @Inject(attachmentsConfig.KEY) config: ConfigType<typeof attachmentsConfig>,
+    @Inject(UploadMemoryBudget) private readonly memory: UploadMemoryBudget,
+  ) {
+    const limits = customerLimitsOf(config.limits);
+    super({ ...config, limits });
+    this.maxFileBytes = limits.maxFileBytes;
+  }
+
+  override async intercept(context: ExecutionContext, next: CallHandler): Promise<Observable<unknown>> {
+    const http = context.switchToHttp();
+    const size = uploadSizeOf(http.getRequest<IncomingMessage>().headers['content-length'], this.maxFileBytes);
+    const hold = await this.memory.reserve(size, http.getResponse<ServerResponse>());
+    if (hold === undefined) throw new DomainProblemException(new AttachmentUploadsBusyError(), { 'Retry-After': String(BUSY_RETRY_SECONDS) });
+    try {
+      return (await super.intercept(context, next)).pipe(finalize(() => hold.release()));
+    } catch (error) {
+      hold.release();
+      throw error;
+    }
   }
 }

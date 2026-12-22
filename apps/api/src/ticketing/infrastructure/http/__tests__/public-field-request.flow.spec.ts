@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { EventEmitter } from 'node:events';
 import type { INestApplication } from '@nestjs/common';
 import { VersioningType } from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
@@ -39,6 +40,7 @@ import { TicketNumber } from '../../../domain/ticket-number.js';
 import { FIELD_REQUEST_RATE_LIMITER, FIELD_REQUEST_TOKENS } from '../../../ticketing.tokens.js';
 import { attachmentsConfig } from '../../attachments/attachments.config.js';
 import { createFieldRequestTokens } from '../../links/field-request-tokens.js';
+import { UploadMemoryBudget } from '../upload-memory-budget.js';
 import { PublicFieldRequestController } from '../public-field-request.controller.js';
 
 const LINK_WORKS_UNTIL = new Date('2099-01-01T00:00:00.000Z');
@@ -67,6 +69,7 @@ describe('the page of a field request, whole', () => {
   const tenants = testTenants;
   /** Shared by the page and its use cases, as the installation's are; each test starts from the defaults. */
   const limits = { ...AttachmentLimits.DEFAULTS };
+  const memory = new UploadMemoryBudget(100 * 1024 * 1024, 20);
   const links = new InMemoryFieldRequestLinkStore();
   const clock = new FakeClock(new Date('2026-12-14T12:00:00.000Z'));
   const tokens = createFieldRequestTokens(createKeyedHasher(config), links, clock);
@@ -116,6 +119,7 @@ describe('the page of a field request, whole', () => {
         { provide: FIELD_REQUEST_TOKENS, useValue: tokens },
         { provide: FIELD_REQUEST_RATE_LIMITER, useValue: new BudgetRateLimiter(100000, 60) },
         { provide: TENANT_CONTEXT, useValue: tenants },
+        { provide: UploadMemoryBudget, useValue: memory },
         { provide: attachmentsConfig.KEY, useValue: { limits: { ...limits, maxCustomerBytes: 35 * 1024 * 1024 }, extraTypes: [] } },
       ],
     }).compile();
@@ -212,6 +216,16 @@ describe('the page of a field request, whole', () => {
     const photo = Buffer.concat([FILES.png, Buffer.alloc(30 * 1024 * 1024)]);
     await server().post(url).field('f.invoice', 'F-1').attach('f.photos', photo, 'obra.png').expect(303);
     expect((await attachments.findInFields(ticketId)).map((file) => file.size)).toEqual([photo.length]);
+  });
+
+  it('asks to send the form again, reading nothing, while there is no room for its files (ADR-0162 §4)', async () => {
+    const url = address(await mint());
+    const all = await memory.reserve(100 * 1024 * 1024, new EventEmitter());
+    const answer = await server().post(url).field('f.invoice', 'F-1').expect(200);
+    expect(answer.text).toContain('role="alert"');
+    expect(await written()).toEqual({});
+    all?.release();
+    await server().post(url).field('f.invoice', 'F-1').expect(303);
   });
 
   it('keeps one answer and one file when the form is sent twice at once', async () => {

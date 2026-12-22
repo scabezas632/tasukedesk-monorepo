@@ -123,6 +123,14 @@ describe('<tasuke-new-ticket> FILE custom field (ADR-0143 §6, §12)', () => {
       expect(field(element)?.querySelector('[part~="attachment-error"]')).toBeNull();
     });
 
+    it('says to try later when the API has no room for the upload', async () => {
+      stubXhr();
+      stubApi({ 'GET /v1/me/form': respond.json(formOf([fileField()])), 'POST /v1/me/attachments': respond.problem(503, 'ATTACHMENT_UPLOADS_BUSY') });
+      const element = await product();
+      await choose(element, 'cf-invoice-files', pdf());
+      expect(text(field(element)?.querySelector('[part~="attachment-error"]'))).toBe('Ahora hay muchos archivos subiendo. Quítalo y vuelve a adjuntarlo en un momento.');
+    });
+
     it('keeps the default limits and types with an API that does not answer them', async () => {
       stubXhr();
       const api = stubApi({ 'GET /v1/me/form': respond.json(formOf([fileField({ accepts: ['OTHER'] })])) });

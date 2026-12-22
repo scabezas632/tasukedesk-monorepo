@@ -1,0 +1,64 @@
+import { EventEmitter } from 'node:events';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { UPLOAD_WAIT_MS, UploadMemoryBudget } from '../upload-memory-budget.js';
+import type { UploadHold } from '../upload-memory-budget.js';
+
+/** ADR-0162 §4: what customers upload at once never takes more memory than the budget. */
+describe('UploadMemoryBudget', () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  /** One request that asks for `bytes`, and what it was answered so far. */
+  const asking = (budget: UploadMemoryBudget, bytes: number) => {
+    const connection = new EventEmitter();
+    const seen: { hold?: UploadHold | undefined; answered: boolean } = { answered: false };
+    void budget.reserve(bytes, connection).then((hold) => Object.assign(seen, { hold, answered: true }));
+    return { seen, close: () => connection.emit('close') };
+  };
+  const settled = () => vi.advanceTimersByTimeAsync(0);
+
+  it('lets in what fits and makes the next one wait until there is room, in order', async () => {
+    const budget = new UploadMemoryBudget(100);
+    const [a, b, c] = [asking(budget, 60), asking(budget, 60), asking(budget, 10)];
+    await settled();
+    expect([a, b, c].map(({ seen }) => seen.answered)).toEqual([true, false, false]); // the small one does not jump the queue
+    a.seen.hold?.release();
+    await settled();
+    expect([b, c].map(({ seen }) => seen.hold !== undefined)).toEqual([true, true]);
+  });
+
+  it('gives up after a while, and then lets in the ones behind it', async () => {
+    const budget = new UploadMemoryBudget(100);
+    asking(budget, 60);
+    const big = asking(budget, 60);
+    await vi.advanceTimersByTimeAsync(UPLOAD_WAIT_MS - 1);
+    const small = asking(budget, 10);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(big.seen).toEqual({ answered: true, hold: undefined });
+    expect(small.seen.hold).toBeDefined();
+  });
+
+  it('gives the room back when the connection closes, waiting or reading, and only once', async () => {
+    const budget = new UploadMemoryBudget(100);
+    const reading = asking(budget, 100);
+    const gone = asking(budget, 100);
+    const next = asking(budget, 60);
+    await settled();
+    gone.close();
+    reading.close();
+    reading.seen.hold?.release();
+    await settled();
+    expect(gone.seen).toEqual({ answered: true, hold: undefined });
+    expect(next.seen.hold).toBeDefined();
+    const over = asking(budget, 60);
+    await settled();
+    expect(over.seen.answered).toBe(false); // the room of `reading` was not counted twice
+  });
+
+  it('lets in one larger than the whole budget when it is alone', async () => {
+    const budget = new UploadMemoryBudget(100);
+    const huge = asking(budget, 500);
+    await settled();
+    expect(huge.seen.hold).toBeDefined();
+  });
+});
