@@ -14,7 +14,7 @@ Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; s
 
 ## 0.35.0 — 2026-12-21
 
-Publicada desde la etiqueta `v0.35.0` (commit `PENDIENTE`). Las referencias de las imágenes y del chart están en
+Publicada desde la etiqueta `v0.35.0` (commit `41230f69`). Las referencias de las imágenes y del chart están en
 «Artefactos», al final de esta sección.
 
 Las dos pantallas de derivaciones toman el diseño de la bandeja y suman «Vencidas» y «En riesgo», la bandeja y las
@@ -94,9 +94,9 @@ chart. Respaldar antes.
 
 | Artefacto | Referencia |
 |---|---|
-| Imagen de la API | `ghcr.io/scabezas632/tasuke-api:0.35.0` (`sha256:PENDIENTE`) |
-| Imagen del panel | `ghcr.io/scabezas632/tasuke-panel:0.35.0` (`sha256:PENDIENTE`) |
-| Chart de Helm | `oci://ghcr.io/scabezas632/charts/tasuke-desk` versión `0.35.0` (`sha256:PENDIENTE`) |
+| Imagen de la API | `ghcr.io/scabezas632/tasuke-api:0.35.0` (`sha256:064dddd098ef52b31231b05967179ddec83784ca10104d2f113193ff881f31e7`) |
+| Imagen del panel | `ghcr.io/scabezas632/tasuke-panel:0.35.0` (`sha256:9ac5bd936cef75fe85d0e88389847c5b43aaa390c4544a97a2fd42f77bb45386`) |
+| Chart de Helm | `oci://ghcr.io/scabezas632/charts/tasuke-desk` versión `0.35.0` (`sha256:e90d967d4eb8330ab22711a9c030945e2d021d815c865a150565dce2518b0d4e`) |
 | Archivo del widget | `tasuke-widget.js`, `tasuke-widget.js.sha384` y `tasuke-widget.js.map`, adjuntos a la GitHub Release `v0.35.0` |
 
 ## 0.34.0 — 2026-12-21
