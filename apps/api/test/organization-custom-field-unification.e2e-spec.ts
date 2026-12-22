@@ -20,7 +20,7 @@ const OPTIONS = [
  * of a ticket still names the field through the merged entry.
  */
 describe('organization custom field unification through the app: /v1/organization/custom-fields/{fieldId}/unifications', () => {
-  const world = configurationWorld();
+  const world = configurationWorld({ scheduler: { enabled: false } }); // the runner is driven by hand: its own loop, every 2 s, would run a task before a test reads it
   const { w } = world;
   const base = '/v1/organization/custom-fields';
   const productBase = (productId: string) => `/v1/products/${productId}/custom-fields`;

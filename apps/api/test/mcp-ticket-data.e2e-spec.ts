@@ -25,7 +25,7 @@ const NOT_SHARED = 'CANARY-NOT-SHARED';
  * integrations) leaves only with its two keys and, through OAuth, `mcp:ticket-data`; never a field that is not shared, and the customer's e-mail is replaced.
  */
 describe('the ticket data through the app', () => {
-  const world = configurationWorld();
+  const world = configurationWorld({ scheduler: { enabled: false } }); // the runner is driven by hand: its own loop, every 2 s, would run a task before a test reads it
   const { w } = world;
   const logs = captureLogs();
 
