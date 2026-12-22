@@ -12,7 +12,8 @@
   para otro ADR que el agente se lo pida al cliente desde el panel («Fuera de alcance»).
 - Fecha: 2026-12-11
 - Modificada por: [ADR-0145](0145-pedir-por-correo-los-campos-que-faltan.md) (§11: un campo de archivo cuenta para la
-  condición «Campos obligatorios del cliente»; «Fuera de alcance»: pedirle el archivo al cliente)
+  condición «Campos obligatorios del cliente»; «Fuera de alcance»: pedirle el archivo al cliente),
+  [ADR-0163](0163-marca-y-paginas-publicas.md) (§5 y §7: tope de lo que el cliente da a los campos)
 - Modifica a: [ADR-0118](0118-campos-personalizados-del-ticket.md) (§2: un tipo nuevo, `FILE`; §3: su valor; §6:
   dónde se exige; §10: la edición del cliente; §11: mover y dividir; §12 y §13: integraciones, automatizaciones y
   analítica), [ADR-0111](0111-adjuntos-del-cliente-desde-el-widget.md) (§1 y §2: la subida pendiente de un contacto
@@ -131,7 +132,8 @@ Falta un campo que pida un archivo, diga qué tipos acepta y que `OpenTicket` pu
   con los mismos valores por defecto que un mensaje entrante y configurables por variable de entorno como los demás. El
   mensaje conserva su propio cupo de 10 archivos y 25 MB. Una apertura puede llevar hasta 20 archivos y 50 MB.
 - El cupo cuenta los archivos que **están** en los campos: los que se agregan después (§7) o asigna un agente (§8)
-  cuentan, y los que se quitan liberan su lugar.
+  cuentan, y los que se quitan liberan su lugar. Lo que el cliente carga después de abrir, incluido lo que ya quitó, tiene
+  además un tope de cuatro veces este cupo ([ADR-0163](0163-marca-y-paginas-publicas.md) §8).
 - El cupo de subidas pendientes por contacto (20, ADR-0111 §3) alcanza para un mensaje completo más los campos completos
   (10 + 10). El límite de ritmo de las subidas no cambia.
 

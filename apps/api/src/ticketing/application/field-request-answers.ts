@@ -12,6 +12,8 @@ export type FieldAnswerProblem =
   | 'FILE_REJECTED'
   /** The files of all the fields together pass the quota of the ticket (ADR-0143 §5). */
   | 'FILES_QUOTA'
+  /** The customer replaced files so many times that the ticket takes no more of them in its fields (ADR-0163 §8). */
+  | 'TOO_MANY_CHANGES'
   /** The field took its last file meanwhile: it has no room for another (ADR-0163 §8). */
   | 'FILES_FULL'
   /** Somebody else gave the field a value after the link did, so the link may not replace it (ADR-0163 §8). */

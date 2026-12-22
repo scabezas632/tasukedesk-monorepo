@@ -15,10 +15,10 @@
   - [ADR-0119](0119-contraste-del-widget-como-recomendacion.md) (§4: los avisos también al guardar la marca)
   - [ADR-0145](0145-pedir-por-correo-los-campos-que-faltan.md) (§6: apariencia, textos, archivos y JavaScript opcional;
     «Fuera de alcance»: la personalización de las páginas públicas)
+  - [ADR-0143](0143-campo-de-archivo-en-el-formulario.md) (§5 y §7: tope de lo que el cliente da a los campos, por §8)
   - la regla de oro 1 de `CLAUDE.md`, solo por §8 (§10)
 - Relacionada con: [ADR-0017](0017-roles-y-permisos.md) (roles), [ADR-0072](0072-almacenamiento-s3-y-retencion-de-adjuntos.md)
-  (almacén), [ADR-0143](0143-campo-de-archivo-en-el-formulario.md) (campos de archivo),
-  [ADR-0162](0162-archivos-grandes-de-los-clientes-y-archivos-de-project.md) (límites de los archivos del cliente)
+  (almacén), [ADR-0162](0162-archivos-grandes-de-los-clientes-y-archivos-de-project.md) (límites de los archivos del cliente)
 
 **En resumen:** el logotipo y los colores se cargan una vez, en «Marca». El widget, la encuesta de satisfacción y el
 formulario de los campos que faltan los usan, y cada uno puede reemplazar lo que necesite.
@@ -183,6 +183,14 @@ Al terminar, las dos muestran la misma confirmación: una marca verde, un títul
   - Funciona sin JavaScript: «Reemplazar» es un bloque que se despliega con HTML.
   - **Nada se pierde.** El historial guarda el valor anterior y el nuevo, y un archivo que sale de un campo sigue en el
     ticket para el agente (ADR-0143 §7).
+- **Tope de lo que el cliente carga en los campos.** Un archivo reemplazado o quitado deja de contar en la cuota del ticket
+  (ADR-0143 §5), pero sigue guardado. Por eso, todos los que el cliente dio a los campos después de abrir el ticket, los
+  actuales y los que ya salieron, no pueden pasar de **cuatro veces esa cuota**: 40 archivos y 100 MB por defecto.
+  - Vale igual para el enlace y para el widget. No limita al agente, y no cuenta los archivos de los mensajes.
+  - Al llegar al tope no se guarda el archivo nuevo y lo demás queda como estaba. La página pide responder al correo; el
+    widget usa los errores de cuota que ya tenía.
+  - Lo decidió el dueño del producto el 2026-12-22. Borrar los reemplazados se descarta: el agente pudo haberlos usado, y
+    quien tenga el enlace podría hacer desaparecer lo enviado.
 - Los dos son el mismo `TicketCustomFieldsChanged` desde el enlace, con el contacto como actor y el aviso al agente asignado.
   El historial distingue «completó» de «reemplazó».
 - Qué campo «falta» no cambia: la condición «Campos obligatorios del cliente», los avisos y el botón «Pedir al cliente»
@@ -285,8 +293,8 @@ Cada una se puede publicar sola:
 - La encuesta cambia de aspecto en todos los productos al publicarse la etapa 2, sin que nadie la configure.
 - Una persona en copia puede reemplazar lo que envió el cliente. Queda en el historial, el agente recibe el aviso y el valor
   anterior se puede recuperar.
-- Un archivo reemplazado sigue en el ticket y sale de la cuota del campo. Quien tenga el enlace puede guardar así más de lo
-  que admite el campo; lo frenan el límite de subidas de cada contacto (ADR-0111 §3) y el vencimiento del enlace.
+- Un ticket puede guardar hasta cuatro veces la cuota de sus campos en archivos reemplazados (§8). Quien se equivoca muchas
+  veces con archivos pesados llega al tope y tiene que responder al correo.
 - Es la primera página pública con JavaScript.
 - El modelo de dominio se actualiza con cada etapa.
 

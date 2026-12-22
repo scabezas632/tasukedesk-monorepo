@@ -2,7 +2,7 @@ import { isGroupContact } from '../../shared/kernel/actor-ref.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
-import { checkFieldAttachments } from '../domain/attachment.js';
+import { checkFieldAttachments, checkGivenFieldFiles } from '../domain/attachment.js';
 import type { Attachment, CustomerUploadOwner } from '../domain/attachment.js';
 import { checkFieldFileCategories, duplicatedFieldFiles, fileFieldIdsOf, isFileOfCustomerConversation } from '../domain/custom-field-files.js';
 import type { MessageRepository } from '../domain/message.repository.js';
@@ -37,8 +37,8 @@ const owner = (actor: ActorRef): CustomerUploadOwner | undefined => {
  * for the customer, pending uploads of that contact in that product or group, linked to the ticket and the field with no message; for an agent, files of PUBLIC
  * messages the customer wrote on that ticket, in no field. The ids that left it are taken out of the field (the row stays linked to its ticket). Checked before
  * anything is written, in this order: they exist ("not found"), they qualify ("not available": nobody learns why, nor whose a file is), no file twice among the
- * fields, the categories of the added ones (`CUSTOM_FIELD_INVALID` naming the key), the quota of all the files in the fields after the change. The count of the
- * list is the form's (`maxFiles`, already checked in `next`). `next` is the values the ticket would keep; `plan.values` has the canonical ids.
+ * fields, the categories of the added ones (`CUSTOM_FIELD_INVALID` naming the key), the quota of all the files in the fields after the change and, for the customer,
+ * all they gave the ticket, replaced ones included (ADR-0163 §8). The count of the list is the form's (`maxFiles`, already checked in `next`). `next` is the values the ticket would keep; `plan.values` has the canonical ids.
  */
 export async function planFileFields(
   files: MessageAttachments | undefined,
@@ -98,6 +98,10 @@ export async function planFileFields(
     const now = (await files.attachments.findInFields(input.ticket.id)).filter((row) => !gone.has(row.id));
     const quota = checkFieldAttachments([...now, ...added.map((a) => a.row)], files.limits);
     if (quota.isErr()) return quota;
+    if (editor.kind === 'CUSTOMER') {
+      const given = checkGivenFieldFiles([...(await files.attachments.findWithoutMessage(input.ticket.id)), ...added.map((a) => a.row)], files.limits);
+      if (given.isErr()) return given;
+    }
   }
 
   const values = input.next.map((value) => {

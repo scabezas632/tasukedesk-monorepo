@@ -4,7 +4,7 @@ import { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import type { DomainContextFactory } from '../../shared/kernel/domain-context.js';
 import { Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
-import { customerLimitsOf } from '../domain/attachment.js';
+import { checkGivenFieldFiles, customerLimitsOf } from '../domain/attachment.js';
 import type { Attachment } from '../domain/attachment.js';
 import { attachmentCategoryOf } from '../domain/attachment-category.js';
 import type { AttachmentType } from '../domain/attachment-type.js';
@@ -183,6 +183,7 @@ export class CompleteFieldRequest {
 
     const limits = customerLimitsOf(this.deps.files.limits);
     const held = await this.deps.files.attachments.findInFields(open.ticket.id);
+    let given: readonly { readonly size: number }[] = await this.deps.files.attachments.findWithoutMessage(open.ticket.id);
     let count = held.length;
     let bytes = held.reduce((sum, file) => sum + file.size, 0);
     for (const { entry, after, fresh } of fields) {
@@ -199,6 +200,12 @@ export class CompleteFieldRequest {
         refuse(entry.key, 'FILES_QUOTA');
         continue;
       }
+      const withThese = [...given, ...fresh.map(({ file }) => ({ size: file.content.length }))];
+      if (fresh.length > 0 && checkGivenFieldFiles(withThese, this.deps.files.limits).isErr()) {
+        refuse(entry.key, 'TOO_MANY_CHANGES');
+        continue;
+      }
+      given = withThese;
       count = files;
       bytes = size;
     }

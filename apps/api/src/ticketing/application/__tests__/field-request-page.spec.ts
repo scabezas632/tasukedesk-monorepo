@@ -16,7 +16,8 @@ import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-conte
 import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import { Err } from '../../../shared/kernel/result.js';
 import { StatusCategory } from '../../../shared/kernel/status-category.js';
-import { AttachmentLimits, AttachmentState, ScanStatus } from '../../domain/attachment.js';
+import { Attachment, AttachmentLimits, AttachmentState, ScanStatus } from '../../domain/attachment.js';
+import type { StoredAttachmentSnapshot } from '../../domain/attachment.js';
 import { DEFAULT_ATTACHMENT_TYPES } from '../../domain/attachment-type.js';
 import type { TicketCustomFieldValue } from '../../domain/ticket-custom-fields.js';
 import { Ticket } from '../../domain/ticket.js';
@@ -591,6 +592,20 @@ describe('the page of a field request (ADR-0145 §6-§7)', () => {
         expect(await send({}, nine)).toMatchObject({ saved: true, problems: {} });
         expect(await replace({}, Array.from({ length: 9 }, (_, n) => own(picture(`new-${String(n)}.png`, 'plans'))))).toEqual({ kind: 'ANSWERED', saved: true, problems: {} });
         expect((await values())['plans']).toHaveLength(9);
+      });
+
+      it('stops who replaced four times what the ticket takes before storing anything, and saves the rest', async () => {
+        const [first] = await photosOf();
+        const replaced = (await attachments.findByIds([first as string]))[0] as Attachment;
+        expectOk(replaced.takeOutOfField(PHOTOS.id));
+        for (let n = 0; n < 38; n += 1) await attachments.add(Attachment.fromSnapshot({ ...(replaced.toSnapshot() as StoredAttachmentSnapshot), id: ids.next() }));
+        expect(await replace({}, [own(picture('40.png'))])).toEqual({ kind: 'ANSWERED', saved: true, problems: {} });
+        const last = await photosOf();
+        expect(await replace({ invoice: ['F-2'] }, [own(picture('41.png'))])).toEqual({ kind: 'ANSWERED', saved: true, problems: { photos: 'TOO_MANY_CHANGES' } });
+        expect(await photosOf()).toEqual(last);
+        expect(await values()).toMatchObject({ invoice: 'F-2' });
+        expect(await attachments.countPendingOfContact(JANE)).toBe(0);
+        expect(await replace({}, [own(picture('40.png'))])).toMatchObject({ problems: {} }); // the one it has brings nothing new
       });
     });
   });

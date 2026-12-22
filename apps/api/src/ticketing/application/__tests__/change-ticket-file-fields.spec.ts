@@ -244,6 +244,43 @@ describe('changing the files of a FILE custom field (ADR-0143 §7, §8)', () => 
       nothingWritten([a, b, c, big, other]);
     });
 
+    describe('who keeps replacing files (ADR-0163 §8)', () => {
+      const give = async (file: string) => byCustomer.execute({ actor: customer(), ticketId, values: { plans: [file] } });
+
+      it('gives four times the quota in all: the ones that left the field stay in the ticket and count', async () => {
+        limits = { ...AttachmentLimits.DEFAULTS, maxFieldFiles: 1 };
+        wire();
+        for (let turn = 0; turn < 4; turn += 1) expectOk(await give(await pending()));
+        const last = await valueOf('plans');
+        const fifth = await pending();
+        tickets.outbox.length = 0;
+        expectErr(await give(fifth), TooManyAttachmentsError);
+        expect(await valueOf('plans')).toEqual(last);
+        expect(rowOf(fifth)?.state).toBe(AttachmentState.PENDING);
+        expect(tickets.outbox).toEqual([]);
+        expectOk(await byCustomer.execute({ actor: customer(), ticketId, values: { project: 'Vitacura' } })); // the rest of the form goes on
+      });
+
+      it('counts their bytes too', async () => {
+        limits = { ...AttachmentLimits.DEFAULTS, maxFieldBytes: 1000 };
+        wire();
+        for (let turn = 0; turn < 4; turn += 1) expectOk(await give(await pending({ size: 900 })));
+        expectOk(await give(await pending({ size: 400 }))); // 4000 in all
+        expect(expectErr(await give(await pending({ size: 1 })), AttachmentTooLargeError).scope).toBe('FIELDS');
+      });
+
+      it('does not count the files of the conversation, and does not limit the agent', async () => {
+        limits = { ...AttachmentLimits.DEFAULTS, maxFieldFiles: 1 };
+        wire();
+        const sent = [];
+        for (let turn = 0; turn < 5; turn += 1) sent.push(await inMessage(customerMessage()));
+        for (let turn = 0; turn < 4; turn += 1) expectOk(await give(await pending()));
+        expectErr(await give(await pending()), TooManyAttachmentsError);
+        expectOk(await byAgent.execute({ actor: agent, ticketId, values: { plans: [sent[0] as string] } }));
+        expect(await valueOf('plans')).toEqual([sent[0]]);
+      });
+    });
+
     it('is not a way past a closed ticket or a field the customer does not see', async () => {
       const file = await pending();
       expect(expectErr(await byCustomer.execute({ actor: customer(), ticketId, values: { secret: [file] } }), CustomFieldNotAvailableError).customFieldErrors).toEqual([{ key: 'secret', reason: 'NOT_AVAILABLE' }]);

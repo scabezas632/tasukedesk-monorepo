@@ -481,3 +481,15 @@ export function checkFieldAttachments(attachments: readonly Attachment[], limits
   if (attachments.length > limits.maxFieldFiles) return Err(new TooManyAttachmentsError());
   return attachments.reduce((sum, attachment) => sum + attachment.size, 0) > customerLimitsOf(limits).maxFieldBytes ? Err(new AttachmentTooLargeError('FIELDS')) : Ok(undefined);
 }
+
+/** How many times the quota of the fields a customer may give a ticket in all. */
+const GIVEN_FIELD_QUOTAS = 4;
+
+/**
+ * ADR-0163 §8: a file that leaves its field stays in the ticket, out of the quota above, so replacing over and over would store without end. `files` are all the ones
+ * a customer gave the fields of the ticket after opening it, in a field or not any more, with those they add now. The files of messages are not among them.
+ */
+export function checkGivenFieldFiles(files: readonly { readonly size: number }[], limits: AttachmentLimitsConfig): Result<void, TooManyAttachmentsError | AttachmentTooLargeError> {
+  if (files.length > limits.maxFieldFiles * GIVEN_FIELD_QUOTAS) return Err(new TooManyAttachmentsError());
+  return files.reduce((sum, { size }) => sum + size, 0) > customerLimitsOf(limits).maxFieldBytes * GIVEN_FIELD_QUOTAS ? Err(new AttachmentTooLargeError('FIELDS')) : Ok(undefined);
+}

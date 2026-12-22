@@ -389,6 +389,11 @@ describe('the page of a field request', () => {
       expect(textOf(html)).not.toContain('Revisa los campos marcados');
     });
 
+    it('sends to the e-mail who changed the files too many times', () => {
+      const html = complete([received('photos', { label: 'Fotos', ...PHOTOS }, { replacing: true, problem: 'TOO_MANY_CHANGES' })]);
+      expect(textOf(html)).toContain('Ya cambiaste los archivos muchas veces. Para enviarnos otros, responde al correo que recibiste.');
+    });
+
     it('tells apart what has a control to correct and what does not, in one list', () => {
       const html = render(view({ required: [field('a', {}, { problem: 'REQUIRED' })], received: [received('b', {}, { replaceable: false, problem: 'CHANGED' })] }));
       expect(html).toContain('<li><a href="#a">Campo a</a></li><li><strong>Campo b</strong><br>Este dato ya no se puede cambiar.</li>');

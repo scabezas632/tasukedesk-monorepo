@@ -270,7 +270,8 @@ a 3 construidas; la analítica por campo queda para un ADR futuro de informes pe
   Otros; sin marcar acepta cualquier tipo que la instalación permita). La categoría sale del tipo detectado por el
   contenido y nunca amplía la lista de la instalación. El valor es la lista de ids de los adjuntos, sin `label`; la
   fila del adjunto suma un `customFieldId` opcional (un archivo está en un campo como mucho). Los archivos de todos los
-  campos de un ticket tienen un cupo propio (10 archivos y 25 MB por defecto), aparte del de un mensaje.
+  campos de un ticket tienen un cupo propio (10 archivos y 25 MB por defecto), aparte del de un mensaje. Lo que el
+  cliente da a los campos después de abrir, contando lo que reemplazó o quitó, llega como mucho a cuatro veces ese cupo.
   - **Abrir**: el widget pide el archivo con «Hasta N archivos», y un campo obligatorio mantiene «Enviar» sin habilitar
     hasta que el archivo esté subido. Cada archivo es una subida pendiente de ese contacto, que `OpenTicket` vincula al
     primer mensaje y al campo. Un servicio con API key no sube archivos: no se le exige el campo (el ticket queda con
