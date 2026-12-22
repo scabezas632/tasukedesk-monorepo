@@ -469,6 +469,9 @@ test.describe('on a phone', () => {
     const viewport = { width: 1440, height: 900 };
     await page.setViewportSize(viewport);
     const { world, number } = await withTicket({ subject: 'Sin acceso', body: `Hola, necesito ayuda.\n\n${'Una línea más del mensaje del cliente.\n\n'.repeat(40)}` }, { allDay: true });
+    // In the product's own zone, so the header gives no second hour for the SLA (ADR-0102 §5.4): with the date, when the day differs too, that text takes a line of its own,
+    // and the first message was measured 4 px too low only for the tickets opened between 13:00 and 16:00 in Santiago.
+    await world.asAgent.profileUpdatePreferences({ timeZone: 'America/Santiago' });
     await signIn(page, world.agent);
     await open(page, number);
     const pane = page.locator('.workspace__detail');
