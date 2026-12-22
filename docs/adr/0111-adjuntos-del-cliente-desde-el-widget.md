@@ -6,6 +6,8 @@
   consulta y al responder, con los mismos límites, tipos, antivirus y retención que los adjuntos del correo entrante.
   Aceptó este ADR el mismo día, con sus preguntas abiertas resueltas.
 - Fecha: 2026-11-12
+- Modificada por: [ADR-0162](0162-archivos-grandes-de-los-clientes-y-archivos-de-project.md) (§2 y §6: el límite de lo que manda el cliente
+  y los tipos los informa la API al widget)
 - Modifica a: [ADR-0049](0049-adjuntos.md) (§1: una subida pendiente también puede ser de un contacto, sin ticket
   hasta vincularse; el cliente ya no queda fuera de la subida),
   [ADR-0107](0107-rediseno-del-widget-marca-propia-con-ritmo-de-caso.md) («Fuera de alcance»: los adjuntos del

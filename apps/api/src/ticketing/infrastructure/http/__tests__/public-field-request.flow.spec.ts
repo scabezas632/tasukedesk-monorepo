@@ -65,6 +65,8 @@ describe('the page of a field request, whole', () => {
   let app: INestApplication;
   /** The one the in-memory stores read, so a link only finds what its organization has. */
   const tenants = testTenants;
+  /** Shared by the page and its use cases, as the installation's are; each test starts from the defaults. */
+  const limits = { ...AttachmentLimits.DEFAULTS };
   const links = new InMemoryFieldRequestLinkStore();
   const clock = new FakeClock(new Date('2026-12-14T12:00:00.000Z'));
   const tokens = createFieldRequestTokens(createKeyedHasher(config), links, clock);
@@ -103,8 +105,8 @@ describe('the page of a field request, whole', () => {
     appearances.set(PRODUCT, { logo: { light: 'https://desk.example.com/LOGO', dark: null } });
     const page = new GetFieldRequestPage({ ...deps, replySettings: settings, appearances });
     const complete = new CompleteFieldRequest({
-      ...deps, unitOfWork: new InMemoryUnitOfWork(), contexts, files: { attachments, limits: AttachmentLimits.DEFAULTS }, allowedTypes: DEFAULT_ATTACHMENT_TYPES,
-      upload: new UploadCustomerAttachment({ attachments, store: new InMemoryAttachmentStore(), scanner, scheduler: new InMemoryScheduler(ids), contexts, limits: AttachmentLimits.DEFAULTS, allowedTypes: DEFAULT_ATTACHMENT_TYPES, rateLimiter: uploads, maxPendingPerContact: 20 }),
+      ...deps, unitOfWork: new InMemoryUnitOfWork(), contexts, files: { attachments, limits }, allowedTypes: DEFAULT_ATTACHMENT_TYPES,
+      upload: new UploadCustomerAttachment({ attachments, store: new InMemoryAttachmentStore(), scanner, scheduler: new InMemoryScheduler(ids), contexts, limits, allowedTypes: DEFAULT_ATTACHMENT_TYPES, rateLimiter: uploads, maxPendingPerContact: 20 }),
     });
     const module = await Test.createTestingModule({
       controllers: [PublicFieldRequestController],
@@ -114,7 +116,7 @@ describe('the page of a field request, whole', () => {
         { provide: FIELD_REQUEST_TOKENS, useValue: tokens },
         { provide: FIELD_REQUEST_RATE_LIMITER, useValue: new BudgetRateLimiter(100000, 60) },
         { provide: TENANT_CONTEXT, useValue: tenants },
-        { provide: attachmentsConfig.KEY, useValue: { limits: { maxFileBytes: 10 * 1024 * 1024, maxFieldBytes: 25 * 1024 * 1024, maxFieldFiles: 10 }, extraTypes: [] } },
+        { provide: attachmentsConfig.KEY, useValue: { limits: { ...limits, maxCustomerBytes: 35 * 1024 * 1024 }, extraTypes: [] } },
       ],
     }).compile();
     const nest = module.createNestApplication<NestExpressApplication>();
@@ -127,6 +129,7 @@ describe('the page of a field request, whole', () => {
   afterAll(() => app.close());
 
   beforeEach(async () => {
+    Object.assign(limits, { maxCustomerBytes: undefined });
     requestId = ids.next();
     tickets.outbox.length = 0;
     const opened = expectOk(Ticket.open(
@@ -200,6 +203,15 @@ describe('the page of a field request, whole', () => {
     expect(await written()).toEqual({ invoice: 'F-1' });
     await server().post(url).field('f.stopped', 'false').expect(303);
     expect(await written()).toEqual({ invoice: 'F-1', stopped: false });
+  });
+
+  it('takes a file as large as the installation lets a customer send, and says that limit (ADR-0162 §1)', async () => {
+    Object.assign(limits, { maxCustomerBytes: 35 * 1024 * 1024 });
+    const url = address(await mint());
+    expect((await server().get(url).expect(200)).text).toContain('35 MB');
+    const photo = Buffer.concat([FILES.png, Buffer.alloc(30 * 1024 * 1024)]);
+    await server().post(url).field('f.invoice', 'F-1').attach('f.photos', photo, 'obra.png').expect(303);
+    expect((await attachments.findInFields(ticketId)).map((file) => file.size)).toEqual([photo.length]);
   });
 
   it('keeps one answer and one file when the form is sent twice at once', async () => {

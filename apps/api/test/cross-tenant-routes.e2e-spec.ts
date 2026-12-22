@@ -302,6 +302,8 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'GET /v1/me/aliases': () => [probe('groupCustomer', 'GET', '/v1/me/aliases', 200), probe('customer', 'GET', '/v1/me/aliases', 401)],
   // ADR-0111 §1: a customer's pending upload is their own, in their product; a request without a file stores nothing anywhere (INVALID_ATTACHMENT).
   'POST /v1/me/attachments': () => [probe('customer', 'POST', '/v1/me/attachments', 422, {}), probe('groupCustomer', 'POST', '/v1/me/attachments', 422, {})],
+  // ADR-0162 §3: the limits and types of the installation, the same for every customer and of no organization.
+  'GET /v1/me/attachments/rules': () => [probe('customer', 'GET', '/v1/me/attachments/rules', 200), probe('groupCustomer', 'GET', '/v1/me/attachments/rules', 200)],
   // ADR-0107 §18: public by the product-key: A's customer headers name A's product, whose appearance it reads; without a key nothing is found.
   'GET /v1/widget/appearance': () => [probe('customer', 'GET', '/v1/widget/appearance', 200), probe('anonymous', 'GET', '/v1/widget/appearance', NOT_FOUND)],
   // ADR-0107 §21: public by the product in the path; a reference that is not the product's current logo is the same 404, B's product included.

@@ -138,6 +138,7 @@ import type {
   CustomFieldUnifications,
   CustomFieldsCustomerFormParams,
   CustomerAliasList,
+  CustomerAttachmentRules,
   CustomerForm,
   CustomerMessageCreated,
   CustomerOpenTickets,
@@ -4551,6 +4552,27 @@ formData.append(`file`, myAttachmentsUploadBody.file);
     method: 'POST'
     ,
     body: formData
+  }
+);}
+
+
+
+export const getMyAttachmentsRulesUrl = () => {
+
+
+
+
+  return `/v1/me/attachments/rules`
+}
+
+export const myAttachmentsRules = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<CustomerAttachmentRules> => {
+
+  return tasukeFetch<CustomerAttachmentRules>(getMyAttachmentsRulesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
   }
 );}
 

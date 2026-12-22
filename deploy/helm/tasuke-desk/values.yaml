@@ -169,6 +169,7 @@ api:
   # METRICS_ENABLED / METRICS_PORT (see metrics) and METRICS_HOST, which the chart sets to 0.0.0.0: the Service and the
   # scraper reach the pod's own address, so binding the server to another one (127.0.0.1) would hide the metrics.
   # The limits of the attachments (ATTACHMENT_MAX_*, ATTACHMENT_EXTRA_TYPES) go here. A name set here wins over the same key in the Secret.
+  # ATTACHMENT_MAX_CUSTOMER_BYTES (the files a customer sends in one message, ADR-0162) needs more memory: with 36700160 (35 MB), set resources.limits.memory to 1536Mi or more.
   env: {}
   # Extra EnvVar entries (valueFrom...) and envFrom sources, as Kubernetes lists.
   extraEnv: []

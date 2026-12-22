@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
-import { Attachment, AttachmentLimits, AttachmentState, attachmentNameOf, checkFieldAttachments, checkMessageAttachments, ScanStatus } from '../attachment.js';
+import { Attachment, AttachmentLimits, AttachmentState, attachmentNameOf, checkFieldAttachments, checkMessageAttachments, customerLimitsOf, ScanStatus } from '../attachment.js';
 import { AttachmentNotAvailableError, AttachmentTooLargeError, InvalidAttachmentError, TooManyAttachmentsError } from '../ticketing.errors.js';
 
 const TICKET = '00000000-0000-7000-8000-0000000000a1';
@@ -526,6 +526,15 @@ describe('a file in a custom field (ADR-0143 §3)', () => {
     it('refuses more files than the quota with the too-many error, and more bytes with the too-large one', () => {
       expectErr(checkFieldAttachments(files(11), limits), TooManyAttachmentsError);
       expect(expectErr(checkFieldAttachments(files(3, 9 * MIB), limits), AttachmentTooLargeError).scope).toBe('FIELDS'); // its own scope: the files of the fields, not of a message
+    });
+
+    it('holds at least what a customer may send (ADR-0162 §1), whoever changes the fields', () => {
+      const raised = { ...limits, maxCustomerBytes: 35 * MIB };
+      expectOk(checkFieldAttachments(files(4, 8 * MIB), raised));
+      expectErr(checkFieldAttachments(files(4, 9 * MIB), raised), AttachmentTooLargeError);
+      expect(customerLimitsOf({ ...raised, maxFieldBytes: 40 * MIB }).maxFieldBytes).toBe(40 * MIB); // never lowers the quota of the fields
+      expect(customerLimitsOf(raised).maxOutboundMessageBytes).toBe(limits.maxOutboundMessageBytes);
+      expect(customerLimitsOf(limits)).toBe(limits);
     });
 
     it('is not the message limit: it follows its own configuration', () => {

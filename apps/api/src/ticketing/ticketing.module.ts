@@ -47,7 +47,7 @@ import { AttachmentSchema } from './infrastructure/persistence/attachment.schema
 import type { AttachmentDoc } from './infrastructure/persistence/attachment.schema.js';
 import { MongoAttachmentRepository } from './infrastructure/persistence/mongo-attachment.repository.js';
 import { AttachmentsController } from './infrastructure/http/attachments.controller.js';
-import { AttachmentUploadInterceptor } from './infrastructure/http/attachment-upload.interceptor.js';
+import { AttachmentUploadInterceptor, CustomerAttachmentUploadInterceptor } from './infrastructure/http/attachment-upload.interceptor.js';
 import { PurgePendingAttachments } from './application/pending-attachments-purge.js';
 import { RestampMessageProducts } from './application/restamp-message-products.js';
 import { CopyMovedAttachments } from './application/copy-moved-attachments.js';
@@ -626,6 +626,7 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
       inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, TICKET_DEPENDENCY_REPOSITORY, ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, TicketAccessPolicy],
     },
     AttachmentUploadInterceptor,
+    CustomerAttachmentUploadInterceptor,
     // ADR-0072 §5, §7, §10: one count of the expirable files for the preview and the expiry, and the retention policy read from the installation context.
     {
       provide: ExpirableAttachmentsCounter,

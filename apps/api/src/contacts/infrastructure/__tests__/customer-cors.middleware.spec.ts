@@ -124,6 +124,13 @@ describe('CustomerCorsMiddleware (ADR-0044)', () => {
     });
   });
 
+  // ADR-0162 §3: without CORS the widget never learns the limits of the installation and keeps the default ones.
+  it('serves the attachment rules (GET /v1/me/attachments/rules) as a customer route', async () => {
+    const { headers } = await run(lookupOf(), { method: 'OPTIONS', path: '/v1/me/attachments/rules', headers: { origin: ALLOWED, 'access-control-request-method': 'GET' } });
+    expect(headers['access-control-allow-origin']).toBe(ALLOWED);
+    expect(headers['access-control-allow-methods']).toBe('GET');
+  });
+
   // ADR-0111 §1: the widget uploads a customer's file before the message that carries it; without CORS the browser blocks the upload as a network failure.
   describe('a customer upload (POST /v1/me/attachments)', () => {
     it('is a customer route: the preflight allows POST from an allowed origin', async () => {

@@ -53,6 +53,68 @@ const ooxml = (main: string, contentType: string, extra: ReadonlyArray<readonly 
 const odf = (mimetype: string, extra: ReadonlyArray<readonly [string, string]> = []): Buffer =>
   zipOf([['mimetype', mimetype], ['content.xml', '<office:document-content/>'], ['META-INF/manifest.xml', '<manifest/>'], ...extra], { storedFirst: true });
 
+/**
+ * A compound file ([MS-CFB]) with these entries at its root: a name that starts with three spaces is a storage, any other a stream. `fillerSectors`: sectors of
+ * 512 bytes before the directory; past about 7 MB the file allocation table no longer fits in the header, as in a large project.
+ */
+export const compoundOf = (names: readonly string[], fillerSectors = 0): Buffer => {
+  const SECTOR = 512;
+  const [FREE, END, FAT, DIFAT] = [0xffffffff, 0xfffffffe, 0xfffffffd, 0xfffffffc];
+  const directorySectors = Math.ceil((names.length + 1) / 4);
+  let [fatSectors, difatSectors] = [1, 0];
+  for (;;) {
+    const needed = Math.ceil((fillerSectors + directorySectors + fatSectors + difatSectors) / 128);
+    const extra = Math.max(0, Math.ceil((needed - 109) / 127));
+    if (needed === fatSectors && extra === difatSectors) break;
+    [fatSectors, difatSectors] = [needed, extra];
+  }
+  const firstFat = fillerSectors + directorySectors;
+  const firstDifat = firstFat + fatSectors;
+  const file = Buffer.alloc((1 + firstDifat + difatSectors) * SECTOR);
+  const sector = (index: number): number => (index + 1) * SECTOR;
+
+  Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]).copy(file);
+  file.writeUInt16LE(0x3e, 24);
+  file.writeUInt16LE(3, 26);
+  file.writeUInt16LE(0xfffe, 28);
+  file.writeUInt16LE(9, 30);
+  file.writeUInt16LE(6, 32);
+  file.writeUInt32LE(fatSectors, 44);
+  file.writeUInt32LE(fillerSectors, 48);
+  file.writeUInt32LE(4096, 56);
+  file.writeUInt32LE(END, 60);
+  file.writeUInt32LE(difatSectors === 0 ? END : firstDifat, 68);
+  file.writeUInt32LE(difatSectors, 72);
+  for (let i = 0; i < 109; i += 1) file.writeUInt32LE(i < fatSectors ? firstFat + i : FREE, 76 + i * 4);
+  for (let d = 0; d < difatSectors; d += 1) {
+    const at = sector(firstDifat + d);
+    for (let i = 0; i < 127; i += 1) {
+      const index = 109 + d * 127 + i;
+      file.writeUInt32LE(index < fatSectors ? firstFat + index : FREE, at + i * 4);
+    }
+    file.writeUInt32LE(d + 1 < difatSectors ? firstDifat + d + 1 : END, at + 127 * 4);
+  }
+  for (let i = 0; i < fatSectors * 128; i += 1) {
+    const next = i < fillerSectors ? END : i < firstFat ? (i + 1 < firstFat ? i + 1 : END) : i < firstDifat ? FAT : i < firstDifat + difatSectors ? DIFAT : FREE;
+    file.writeUInt32LE(next, sector(firstFat) + i * 4);
+  }
+  const entry = (index: number, name: string, type: number, right: number, child: number): void => {
+    const at = sector(fillerSectors) + index * 128;
+    file.write(name, at, 'utf16le');
+    file.writeUInt16LE((name.length + 1) * 2, at + 64);
+    file.writeUInt8(type, at + 66);
+    file.writeUInt32LE(FREE, at + 68);
+    file.writeUInt32LE(right, at + 72);
+    file.writeUInt32LE(child, at + 76);
+  };
+  entry(0, 'Root Entry', 5, FREE, names.length === 0 ? FREE : 1);
+  names.forEach((name, i) => entry(i + 1, name, name.startsWith('   ') ? 1 : 2, i + 1 < names.length ? i + 2 : FREE, FREE));
+  return file;
+};
+
+/** What Microsoft Project writes at the root of an .mpp: 9 is Project 2000-2003, 12 is 2007 and 14 is 2010 and later. */
+export const projectEntries = (version: 9 | 12 | 14): readonly string[] => ['\u0001CompObj', '\u0005SummaryInformation', '\u0005DocumentSummaryInformation', `   1${version}`, `   2${version}`, `Props${version}`];
+
 /** The smallest files of each kind a test needs: the signature (or the structure) is what counts, not a renderable picture. */
 export const FILES = {
   png: Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from('IHDR fake png body')]),

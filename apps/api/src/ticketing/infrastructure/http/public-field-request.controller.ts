@@ -5,6 +5,7 @@ import type { FieldRequestPageQuery } from '@tasuke/contracts';
 import { CompleteFieldRequest } from '../../application/complete-field-request.js';
 import { GetFieldRequestPage } from '../../application/get-field-request-page.js';
 import type { GetFieldRequestPageQuery } from '../../application/get-field-request-page.js';
+import { customerLimitsOf } from '../../domain/attachment.js';
 import { DEFAULT_ATTACHMENT_TYPES } from '../../domain/attachment-type.js';
 import { attachmentsConfig } from '../attachments/attachments.config.js';
 import { FieldRequestBodyInterceptor } from './field-request-body.interceptor.js';
@@ -77,7 +78,7 @@ export class PublicFieldRequestController {
     this.protect(response);
     response.setHeader('Content-Type', 'text/html; charset=utf-8');
     const { limits, extraTypes } = this.attachments;
-    return renderFieldRequestPage(view, { action: addressOf(token), allowedTypes: [...DEFAULT_ATTACHMENT_TYPES, ...extraTypes], maxFileBytes: limits.maxFileBytes, ...options });
+    return renderFieldRequestPage(view, { action: addressOf(token), allowedTypes: [...DEFAULT_ATTACHMENT_TYPES, ...extraTypes], maxFileBytes: customerLimitsOf(limits).maxFileBytes, ...options });
   }
 
   private protect(response: ResponseSink): void {

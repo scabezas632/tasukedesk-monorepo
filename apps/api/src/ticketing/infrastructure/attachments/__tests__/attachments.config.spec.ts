@@ -42,6 +42,16 @@ describe('the attachment store configuration (P10: ATTACHMENT_STORE=gridfs|s3)',
     expect(config.extraTypes).toEqual(['zip']);
   });
 
+  it('takes a limit of its own for the files a customer sends (ADR-0162 §1), above what a reply may send', () => {
+    expect(parseAttachmentsEnv({}).limits).not.toHaveProperty('maxCustomerBytes');
+    expect(parseAttachmentsEnv({ ATTACHMENT_MAX_CUSTOMER_BYTES: '36700160' }).limits).toEqual({ ...defaults.limits, maxCustomerBytes: 35 * MIB });
+  });
+
+  it('takes the Microsoft Project files as an extra type (ADR-0162 §2)', () => {
+    expect(parseAttachmentsEnv({ ATTACHMENT_EXTRA_TYPES: 'mpp' }).extraTypes).toEqual(['mpp']);
+    expect(parseAttachmentsEnv({ ATTACHMENT_EXTRA_TYPES: 'zip, MPP' }).extraTypes).toEqual(['zip', 'mpp']);
+  });
+
   describe('a previous store during a change of store (ADR-0072 §4: ATTACHMENT_STORE_PREVIOUS)', () => {
     const previousS3 = { ATTACHMENT_STORE_PREVIOUS: 's3', ATTACHMENT_PREVIOUS_S3_BUCKET: 'acme-old-attachments', ATTACHMENT_PREVIOUS_S3_REGION: 'us-east-1' };
 
@@ -75,6 +85,9 @@ describe('the attachment store configuration (P10: ATTACHMENT_STORE=gridfs|s3)',
     ['a field quota of more files than a field form may give', { ATTACHMENT_MAX_FIELD_FILES: '101' }, ['ATTACHMENT_MAX_FIELD_FILES']],
     ['a field quota that is not a whole number of bytes', { ATTACHMENT_MAX_FIELD_BYTES: '25MB' }, ['ATTACHMENT_MAX_FIELD_BYTES']],
     ['a file larger than what a reply may send', { ATTACHMENT_MAX_FILE_BYTES: String(20 * MIB) }, ['ATTACHMENT_MAX_FILE_BYTES']],
+    ['a customer limit that is not a whole number of bytes', { ATTACHMENT_MAX_CUSTOMER_BYTES: '35MB' }, ['ATTACHMENT_MAX_CUSTOMER_BYTES']],
+    ['a customer limit under the one of any message that comes in', { ATTACHMENT_MAX_CUSTOMER_BYTES: String(20 * MIB) }, ['ATTACHMENT_MAX_CUSTOMER_BYTES']],
+    ['a customer limit over what a mailbox receives', { ATTACHMENT_MAX_CUSTOMER_BYTES: String(50 * MIB + 1) }, ['ATTACHMENT_MAX_CUSTOMER_BYTES']],
     ['an extra type that is always denied', { ATTACHMENT_EXTRA_TYPES: 'zip,exe' }, ['ATTACHMENT_EXTRA_TYPES']],
     ['an unknown store', { ATTACHMENT_STORE: 'disk' }, ['ATTACHMENT_STORE']],
     ['S3 without a bucket nor a region', { ATTACHMENT_STORE: 's3' }, ['ATTACHMENT_S3_BUCKET', 'ATTACHMENT_S3_REGION']],

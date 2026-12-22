@@ -3,6 +3,7 @@ import { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import type { DomainContextFactory } from '../../shared/kernel/domain-context.js';
 import { Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
+import { customerLimitsOf } from '../domain/attachment.js';
 import { attachmentCategoryOf } from '../domain/attachment-category.js';
 import type { AttachmentType } from '../domain/attachment-type.js';
 import { CustomFieldEditor, customFieldValuesAfter, emptyCustomerFields } from '../domain/ticket-custom-fields.js';
@@ -163,7 +164,8 @@ export class CompleteFieldRequest {
     const fields = settled.form.fields.filter((entry) => entry.type === 'FILE' && values.has(entry.key));
     if (fields.length === 0) return values;
 
-    const { attachments, limits } = this.deps.files;
+    const { attachments } = this.deps.files;
+    const limits = customerLimitsOf(this.deps.files.limits);
     const held = await attachments.findInFields(open.ticket.id);
     let count = held.length;
     let bytes = held.reduce((sum, file) => sum + file.size, 0);
@@ -202,7 +204,7 @@ export class CompleteFieldRequest {
   private problemOf(entry: CustomFieldFormEntry, file: FieldRequestFile): FieldAnswerProblem | undefined {
     if (file.content === 'TOO_LARGE') return 'FILE_TOO_LARGE';
     if (file.content === 'OVER_TOTAL') return 'FILES_QUOTA';
-    const checked = checkUpload(file.filename, file.content, { limits: this.deps.files.limits, allowedTypes: this.deps.allowedTypes });
+    const checked = checkUpload(file.filename, file.content, { limits: customerLimitsOf(this.deps.files.limits), allowedTypes: this.deps.allowedTypes });
     if (checked.isErr()) return uploadProblemOf(checked.unwrapErr());
     const accepts = entry.definition?.accepts ?? [];
     return accepts.length > 0 && !accepts.includes(attachmentCategoryOf(checked.unwrap().type)) ? 'FILE_TYPE' : undefined;

@@ -39,6 +39,8 @@ export interface AttachmentLimitsConfig {
   /** The files of a reply that goes out, together: an e-mail of at most 25 MB once encoded in base64. */
   readonly maxOutboundMessageBytes: number;
   readonly maxFilesPerMessage: number;
+  /** ADR-0162 §1: the files a customer sends in one message (an e-mail, the widget, the page of the missing fields), together, and so each of them. Unset, the limits above. */
+  readonly maxCustomerBytes?: number;
   /** ADR-0143 §5: the files in the file fields of one ticket, all fields together; apart from the limits of a message. */
   readonly maxFieldFiles: number;
   /** ADR-0143 §5: the bytes of those files together. */
@@ -48,6 +50,10 @@ export interface AttachmentLimitsConfig {
 export const AttachmentLimits = {
   DEFAULTS: Object.freeze({ maxFileBytes: 10 * MIB, maxInboundMessageBytes: 25 * MIB, maxOutboundMessageBytes: 18 * MIB, maxFilesPerMessage: 10, maxFieldFiles: 10, maxFieldBytes: 25 * MIB }) as AttachmentLimitsConfig,
 } as const;
+
+/** ADR-0162 §1: the limits of the files a customer sends, by any channel. They may be over what an agent uploads or a reply carries. Never under the quota of the fields. */
+export const customerLimitsOf = (limits: AttachmentLimitsConfig): AttachmentLimitsConfig =>
+  limits.maxCustomerBytes === undefined ? limits : { ...limits, maxFileBytes: limits.maxCustomerBytes, maxInboundMessageBytes: limits.maxCustomerBytes, maxFieldBytes: Math.max(limits.maxFieldBytes, limits.maxCustomerBytes) };
 
 /** How long an upload waits for its message before the cleanup deletes it (ADR-0049 §1). */
 export const PENDING_ATTACHMENT_TTL_MS = 24 * 60 * 60 * 1000;
@@ -201,7 +207,7 @@ export class Attachment {
     if (!isCanonicalUuid(ownerId)) return Err(new InvalidAttachmentError('ID'));
     // The ticket is fixed when it is linked: the id of the product (or of the group) only stands in for it in the checks of an upload.
     const { id, contactId, filename, type, size, sha256, scanStatus, uploadedAt } = input;
-    const uploaded = Attachment.upload({ id, filename, type, size, sha256, scanStatus, uploadedAt, ticketId: ownerId, agentId: contactId }, limits);
+    const uploaded = Attachment.upload({ id, filename, type, size, sha256, scanStatus, uploadedAt, ticketId: ownerId, agentId: contactId }, customerLimitsOf(limits));
     if (uploaded.isErr()) return uploaded;
     const pending = uploaded.unwrap().state;
     if (pending.state === AttachmentState.EXPIRED) throw new Error('A new upload is never expired');
@@ -469,9 +475,9 @@ export function checkMessageAttachments(attachments: readonly Attachment[], dire
 
 /**
  * ADR-0143 §5: what the `FILE` fields of one ticket may hold together, all of them: at most `maxFieldFiles` files and `maxFieldBytes` bytes. Apart from the limits
- * of a message, which keeps its own. `attachments` are the files that ARE in the fields once the change is made (those already there and those it adds).
+ * of a message, which keeps its own. What a customer may send fits, whoever changes the fields later (ADR-0162 §1). `attachments` are the files that ARE in the fields once the change is made (those already there and those it adds).
  */
 export function checkFieldAttachments(attachments: readonly Attachment[], limits: AttachmentLimitsConfig): Result<void, TooManyAttachmentsError | AttachmentTooLargeError> {
   if (attachments.length > limits.maxFieldFiles) return Err(new TooManyAttachmentsError());
-  return attachments.reduce((sum, attachment) => sum + attachment.size, 0) > limits.maxFieldBytes ? Err(new AttachmentTooLargeError('FIELDS')) : Ok(undefined);
+  return attachments.reduce((sum, attachment) => sum + attachment.size, 0) > customerLimitsOf(limits).maxFieldBytes ? Err(new AttachmentTooLargeError('FIELDS')) : Ok(undefined);
 }

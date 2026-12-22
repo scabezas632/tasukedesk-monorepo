@@ -4,6 +4,7 @@ import type { ConfigType } from '@nestjs/config';
 import { FileInterceptor } from '@nestjs/platform-express';
 import type { Observable } from 'rxjs';
 import { DomainProblemException } from '../../../shared/infrastructure/http/problem-exceptions.js';
+import { customerLimitsOf } from '../../domain/attachment.js';
 import { AttachmentTooLargeError } from '../../domain/ticketing.errors.js';
 import { attachmentsConfig } from '../attachments/attachments.config.js';
 
@@ -38,5 +39,13 @@ export class AttachmentUploadInterceptor implements NestInterceptor {
       if (error instanceof PayloadTooLargeException) throw new DomainProblemException(new AttachmentTooLargeError('FILE'));
       throw error;
     }
+  }
+}
+
+/** The same reading for a customer's upload, which stops at the limit of what a customer sends (ADR-0162 §1). */
+@Injectable()
+export class CustomerAttachmentUploadInterceptor extends AttachmentUploadInterceptor {
+  constructor(@Inject(attachmentsConfig.KEY) config: ConfigType<typeof attachmentsConfig>) {
+    super({ ...config, limits: customerLimitsOf(config.limits) });
   }
 }

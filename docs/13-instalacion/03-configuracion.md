@@ -129,9 +129,10 @@ bucket S3 privado, en `api.env`:
 | `ATTACHMENT_S3_KMS_KEY_ID` | Opcional: cifrado SSE-KMS con esa clave; sin ella, SSE-S3 |
 | `ATTACHMENT_S3_ENDPOINT` | Opcional: un almacén compatible con S3 (MinIO u otro), con direcciones por ruta |
 | `ATTACHMENT_MAX_FILE_BYTES`, `ATTACHMENT_MAX_INBOUND_MESSAGE_BYTES`, `ATTACHMENT_MAX_OUTBOUND_MESSAGE_BYTES`, `ATTACHMENT_MAX_FILES_PER_MESSAGE` | Opcionales: los límites (10 MB, 25 MB, 18 MB y 10 por defecto) |
+| `ATTACHMENT_MAX_CUSTOMER_BYTES` | Opcional: el tamaño total de los archivos que manda un cliente en un mensaje, por correo, desde el widget o en la página de los campos que faltan, y el máximo de cada uno ([ADR-0162](../adr/0162-archivos-grandes-de-los-clientes-y-archivos-de-project.md)); sin ella, los límites de los demás mensajes. Recomendado: `36700160` (35 MB), con al menos 1,5 GiB de memoria para la API. No puede ser menor que `ATTACHMENT_MAX_INBOUND_MESSAGE_BYTES` ni mayor que 50 MB |
 | `ATTACHMENT_MAX_FIELD_FILES` | Opcional: cuántos archivos tienen entre todos los campos de archivo de un ticket (ADR-0143); 10 por defecto, 100 como máximo. Es aparte del límite de un mensaje |
 | `ATTACHMENT_MAX_FIELD_BYTES` | Opcional: el tamaño total de esos archivos; 25 MiB por defecto. Es aparte de los límites de un mensaje. El proxy de la API tiene que aceptar envíos de ese tamaño, para la página donde el cliente completa los campos (ADR-0145) |
-| `ATTACHMENT_EXTRA_TYPES` | Opcional: `zip` para aceptar archivos comprimidos, bajo la responsabilidad de la instalación |
+| `ATTACHMENT_EXTRA_TYPES` | Opcional, bajo la responsabilidad de la instalación: `zip` para aceptar archivos comprimidos y `mpp` para aceptar archivos de Microsoft Project, que pueden llevar macros (ADR-0162). Con los dos: `zip,mpp` |
 | `CUSTOMER_UPLOAD_RATE_LIMIT`, `CUSTOMER_UPLOAD_RATE_LIMIT_WINDOW_SECONDS` | Opcionales: cuántos archivos puede subir un contacto desde el widget en cada ventana (30 cada 600 segundos por defecto, contados en MongoDB para todas las réplicas; pasado el límite responde 429) ([ADR-0111](../adr/0111-adjuntos-del-cliente-desde-el-widget.md)) |
 | `CUSTOMER_MAX_PENDING_UPLOADS` | Opcional: cuántos archivos puede tener un contacto subidos y todavía sin enviar con un mensaje (20 por defecto; pasado el límite responde 422) |
 

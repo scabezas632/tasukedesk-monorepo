@@ -1,7 +1,7 @@
 import { FileCategory } from '../../shared/kernel/file-category.js';
 import { AttachmentType } from './attachment-type.js';
 
-/** ADR-0143 §2: the category of each type of the list of ADR-0049 §3 that is not `OTHER`. Anything else (`eml`, `log`, `zip`, a type added later) is `OTHER`. */
+/** ADR-0143 §2: the category of each type of the list of ADR-0049 §3 that is not `OTHER`. Anything else (`eml`, `log`, `zip`, `mpp`, a type added later) is `OTHER`. */
 const CATEGORY_OF: Readonly<Partial<Record<AttachmentType, FileCategory>>> = Object.freeze({
   [AttachmentType.PNG]: FileCategory.IMAGE,
   [AttachmentType.JPEG]: FileCategory.IMAGE,

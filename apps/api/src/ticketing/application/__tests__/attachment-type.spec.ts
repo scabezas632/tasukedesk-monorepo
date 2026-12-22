@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { FILES } from '../../../../test/support/files.js';
+import { compoundOf, FILES, projectEntries } from '../../../../test/support/files.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
-import { AttachmentType, classifyAttachment, DEFAULT_ATTACHMENT_TYPES, INLINE_ATTACHMENT_TYPES, MEDIA_TYPE_OF, PLAYABLE_ATTACHMENT_TYPES } from '../../domain/attachment-type.js';
+import { AttachmentType, classifyAttachment, DEFAULT_ATTACHMENT_TYPES, EXTRA_ATTACHMENT_TYPES, INLINE_ATTACHMENT_TYPES, MEDIA_TYPE_OF, PLAYABLE_ATTACHMENT_TYPES } from '../../domain/attachment-type.js';
 import { AttachmentTypeNotAllowedError } from '../../domain/ticketing.errors.js';
 import { sniffAttachment } from '../sniff-attachment.js';
 
@@ -143,5 +143,58 @@ describe('a video attachment, by its content (ADR-0123 §4)', () => {
     expect(MEDIA_TYPE_OF.mp4).toBe('video/mp4');
     expect(PLAYABLE_ATTACHMENT_TYPES).toEqual([AttachmentType.WEBM, AttachmentType.MP4]);
     expect(INLINE_ATTACHMENT_TYPES).toEqual([AttachmentType.PNG, AttachmentType.JPEG, AttachmentType.GIF, AttachmentType.WEBP]);
+  });
+});
+
+describe('a Microsoft Project file, by its content (ADR-0162 §2)', () => {
+  const withProject = [...DEFAULT_ATTACHMENT_TYPES, AttachmentType.MPP];
+  const project = compoundOf(projectEntries(14));
+
+  it.each<[string, Buffer, string]>([
+    ['Project 2000-2003', compoundOf(projectEntries(9)), 'obra.mpp'],
+    ['Project 2007', compoundOf(projectEntries(12)), 'obra.mpp'],
+    ['Project 2010 and later', project, 'Programa Consolidado (21-12-26).MPP'],
+    ['a large project, whose allocation table does not fit in the header', compoundOf(projectEntries(14), 16_000), 'obra.mpp'],
+  ])('accepts %s once the installation adds it', (_, bytes, filename) => {
+    expect(expectOk(typeOf(bytes, filename, withProject))).toBe(AttachmentType.MPP);
+  });
+
+  it('is an extra type: refused (NOT_ALLOWED) until the installation adds it', () => {
+    expect(EXTRA_ATTACHMENT_TYPES).toEqual([AttachmentType.ZIP, AttachmentType.MPP]);
+    expect(DEFAULT_ATTACHMENT_TYPES).not.toContain(AttachmentType.MPP);
+    expect(reasonOf(project, 'obra.mpp')).toBe('NOT_ALLOWED');
+  });
+
+  it('is served as a download: never inline and never played', () => {
+    expect(MEDIA_TYPE_OF.mpp).toBe('application/vnd.ms-project');
+    expect(INLINE_ATTACHMENT_TYPES).not.toContain(AttachmentType.MPP);
+    expect(PLAYABLE_ATTACHMENT_TYPES).not.toContain(AttachmentType.MPP);
+  });
+
+  it.each<[string, Buffer]>([
+    ['an installer', compoundOf(['\u0005SummaryInformation', '\u4840\u3b3f\u43f2'])],
+    ['a Word document of before 2007', compoundOf(['\u0001CompObj', 'WordDocument', '1Table'])],
+    ['an Excel workbook of before 2007', compoundOf(['\u0001CompObj', 'Workbook'])],
+    ['a compound file with the properties of a project and nothing else of it', compoundOf(['Props14'])],
+    ['a project whose parts are of two versions', compoundOf(['\u0001CompObj', '   112', 'Props14'])],
+    ['a compound file cut short', project.subarray(0, 600)],
+    ['a compound file with only its signature', FILES.msi],
+  ])('still denies %s named .mpp (DENIED)', (_, bytes) => {
+    expect(reasonOf(bytes, 'obra.mpp', withProject)).toBe('DENIED');
+  });
+
+  it('denies one whose directory never ends, without hanging', () => {
+    const looped = Buffer.from(compoundOf(['\u0001CompObj', 'a', 'b']));
+    looped.writeUInt32LE(1, 512 + 3 * 128 + 72); // the last entry points back at the first
+    const chain = Buffer.from(project);
+    chain.writeUInt32LE(0, 512 + 2 * 512); // the sector of the directory is followed by itself
+    expect(reasonOf(looped, 'obra.mpp', withProject)).toBe('DENIED');
+    expect(reasonOf(chain, 'obra.mpp', withProject)).toBe('DENIED');
+  });
+
+  it('refuses a project named as something else (MISMATCH), and one named as an executable (DENIED)', () => {
+    expect(reasonOf(project, 'factura.pdf', withProject)).toBe('MISMATCH');
+    expect(reasonOf(FILES.pdf, 'obra.mpp', withProject)).toBe('MISMATCH');
+    expect(reasonOf(project, 'obra.msi', withProject)).toBe('DENIED');
   });
 });

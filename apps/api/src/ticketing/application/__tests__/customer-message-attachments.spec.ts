@@ -51,7 +51,7 @@ describe('customer messages with files (ADR-0111)', () => {
   const clock = new FakeClock(new Date('2026-11-12T12:00:00.000Z'));
   const ids = new FakeIdGenerator();
   const contexts = new DefaultDomainContextFactory(clock, ids);
-  const limits = AttachmentLimits.DEFAULTS;
+  const limits = { ...AttachmentLimits.DEFAULTS };
   let tickets: InMemoryTicketRepository;
   let messages: InMemoryMessageRepository;
   let attachments: InMemoryAttachmentRepository;
@@ -64,6 +64,7 @@ describe('customer messages with files (ADR-0111)', () => {
   let sequence = 0;
 
   beforeEach(() => {
+    Object.assign(limits, { maxCustomerBytes: undefined });
     tickets = new InMemoryTicketRepository();
     messages = new InMemoryMessageRepository();
     attachments = new InMemoryAttachmentRepository();
@@ -177,6 +178,14 @@ describe('customer messages with files (ADR-0111)', () => {
       const heavy = await Promise.all(Array.from({ length: 3 }, () => uploaded(JANE, { size: 9 * MIB })));
       expectErr(await open.execute({ actor: customer(), body: 'x', attachmentIds: heavy }), AttachmentTooLargeError);
       expectOk(await open.execute({ actor: customer(), body: 'x', attachmentIds: heavy.slice(0, 2) }));
+    });
+
+    it('carries together what the installation lets a customer send (ADR-0162 §1), whether it opens a ticket or replies', async () => {
+      Object.assign(limits, { maxCustomerBytes: 35 * MIB });
+      const files = (): Promise<string[]> => Promise.all([20 * MIB, 15 * MIB].map((size) => uploaded(JANE, { size })));
+      const opened = expectOk(await open.execute({ actor: customer(), body: 'x', attachmentIds: await files() }));
+      expectOk(await write.execute({ actor: customer(), ticketId: opened.ticketId, body: 'x', attachmentIds: await files() }));
+      expectErr(await open.execute({ actor: customer(), body: 'x', attachmentIds: [...(await files()), await uploaded()] }), AttachmentTooLargeError);
     });
   });
 

@@ -6,6 +6,7 @@ import { AnyFilesInterceptor } from '@nestjs/platform-express';
 import { EMPTY } from 'rxjs';
 import type { Observable } from 'rxjs';
 import type { FieldRequestFile } from '../../application/complete-field-request.js';
+import { customerLimitsOf } from '../../domain/attachment.js';
 import { attachmentsConfig } from '../attachments/attachments.config.js';
 import { fieldKeyOf } from './field-request.http.js';
 import type { FieldRequestBody, FieldRequestHttpRequest } from './field-request.http.js';
@@ -71,7 +72,7 @@ export class FieldRequestBodyInterceptor implements NestInterceptor {
   private readonly multer: NestInterceptor;
 
   constructor(@Inject(attachmentsConfig.KEY) config: ConfigType<typeof attachmentsConfig>) {
-    const Multer = AnyFilesInterceptor({ storage: new CappedMemoryStorage(config.limits), limits: FORM_LIMITS, defParamCharset: 'utf8' });
+    const Multer = AnyFilesInterceptor({ storage: new CappedMemoryStorage(customerLimitsOf(config.limits)), limits: FORM_LIMITS, defParamCharset: 'utf8' });
     this.multer = new Multer();
   }
 

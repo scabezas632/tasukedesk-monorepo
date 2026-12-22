@@ -2,7 +2,7 @@ import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import type { FileCategory } from '../../shared/kernel/file-category.js';
-import { checkFieldAttachments, checkMessageAttachments } from '../domain/attachment.js';
+import { checkFieldAttachments, checkMessageAttachments, customerLimitsOf } from '../domain/attachment.js';
 import type { Attachment, AttachmentLimitsConfig, CustomerMessageTarget } from '../domain/attachment.js';
 import type { AttachmentRepository } from '../domain/attachment.repository.js';
 import { checkFieldFileCategories } from '../domain/custom-field-files.js';
@@ -49,7 +49,7 @@ export async function linkAttachments(
  * ADR-0111 §1-§2: links the pending uploads `attachmentIds` of the contact `contactId` to their message `messageId`, PUBLIC and inbound, on the ticket
  * `ticketId` that received it (the one written on, or its follow-up), in the unit of work that saves the message. Each file must exist (else "not found") and
  * be a pending upload of THIS contact in THIS product (or through THIS group, ADR-0116 §9) that the scanner did not hold back (else "not available": nobody learns whose it is), and together they
- * keep within the inbound count and total of an e-mail.
+ * keep within the inbound count and total of an e-mail (ADR-0162 §1).
  */
 export async function linkCustomerAttachments(
   files: MessageAttachments,
@@ -57,7 +57,7 @@ export async function linkCustomerAttachments(
   target: CustomerMessageTarget & { readonly messageId: string },
 ): Promise<Result<readonly Attachment[], LinkAttachmentsError>> {
   const { messageId, ...by } = target;
-  return linkEach(files, attachmentIds, 'INBOUND', (attachment) => attachment.linkToCustomerMessage(messageId, by));
+  return linkEach({ ...files, limits: customerLimitsOf(files.limits) }, attachmentIds, 'INBOUND', (attachment) => attachment.linkToCustomerMessage(messageId, by));
 }
 
 /** ADR-0143 §6: the files a customer gives one `FILE` field of the ticket they open: the field, its key (what an error names), the ids (canonical, distinct) and its categories. */

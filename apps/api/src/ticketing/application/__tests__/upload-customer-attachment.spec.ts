@@ -58,6 +58,7 @@ describe('UploadCustomerAttachment (ADR-0111 §1-§3)', () => {
   let scheduler: InMemoryScheduler;
   let rateLimiter: BudgetRateLimiter;
   let maxPendingPerContact: number;
+  let limits = AttachmentLimits.DEFAULTS;
 
   beforeEach(() => {
     attachments = new InMemoryAttachmentRepository();
@@ -66,10 +67,11 @@ describe('UploadCustomerAttachment (ADR-0111 §1-§3)', () => {
     scheduler = new InMemoryScheduler(ids);
     rateLimiter = new BudgetRateLimiter(30, 120);
     maxPendingPerContact = 20;
+    limits = AttachmentLimits.DEFAULTS;
   });
 
   const upload = (actor: ActorRef = jane, filename = 'captura.png', content: Uint8Array | null = FILES.png) =>
-    new UploadCustomerAttachment({ attachments, store, scanner, scheduler, contexts, limits: AttachmentLimits.DEFAULTS, allowedTypes: DEFAULT_ATTACHMENT_TYPES, rateLimiter, maxPendingPerContact }).execute({
+    new UploadCustomerAttachment({ attachments, store, scanner, scheduler, contexts, limits, allowedTypes: DEFAULT_ATTACHMENT_TYPES, rateLimiter, maxPendingPerContact }).execute({
       actor,
       filename,
       content: content ?? undefined, // null: a request without a file
@@ -83,6 +85,14 @@ describe('UploadCustomerAttachment (ADR-0111 §1-§3)', () => {
     ]);
     expect(store.size()).toBe(1);
     expect(scheduler.tasks.map((task) => task.type).sort()).toEqual([EXPIRE_ATTACHMENTS_TASK, PURGE_PENDING_ATTACHMENTS_TASK].sort());
+  });
+
+  it('takes a file as large as the installation lets a customer send, and no larger (ADR-0162 §1)', async () => {
+    const pdfOf = (size: number): Uint8Array => Buffer.concat([FILES.pdf, Buffer.alloc(size - FILES.pdf.length)]);
+    expectErr(await upload(jane, 'obra.pdf', pdfOf(10 * MIB + 1)), AttachmentTooLargeError);
+    limits = { ...limits, maxCustomerBytes: 35 * MIB };
+    expect(expectOk(await upload(jane, 'obra.pdf', pdfOf(35 * MIB))).size).toBe(35 * MIB);
+    expectErr(await upload(jane, 'obra.pdf', pdfOf(35 * MIB + 1)), AttachmentTooLargeError);
   });
 
   // ADR-0116 §9: a group's widget names no product; the upload is owned by the contact and the group until the message that carries it lands on a ticket.

@@ -321,6 +321,20 @@ export const attachmentSchema = z
   .refine((file) => (file.filename === null) === (file.expiredAt !== null), { message: 'filename is null exactly when the file expired', path: ['filename'] })
   .meta({ id: 'Attachment' });
 
+/** `GET /v1/me/attachments/rules` (ADR-0162 §3): what the installation takes from a customer, for the widget to check before it uploads. Configuration, not personal data. */
+export const customerAttachmentRulesSchema = z
+  .object({
+    /** One file, in bytes. */
+    maxFileBytes: z.int().positive(),
+    maxFilesPerMessage: z.int().positive(),
+    /** The files of one message together, in bytes. */
+    maxMessageBytes: z.int().positive(),
+    /** The extensions a file may have, lower case and without the dot; the types the installation added come last. */
+    extensions: z.array(z.string()),
+  })
+  .meta({ id: 'CustomerAttachmentRules' });
+export type CustomerAttachmentRules = z.infer<typeof customerAttachmentRulesSchema>;
+
 /**
  * What the agents read of a message that came by e-mail (ADR-0048 §4, §6): whether its sender passed SPF or DKIM aligned with From (the panel marks it «not
  * verified» otherwise), where the quoted history starts in the body (folded by the panel), whether the body was cut at 20,000 characters (the whole text is a

@@ -2,7 +2,7 @@ import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { AttachmentTypeNotAllowedError } from './ticketing.errors.js';
 
-/** The types a file of a message may have (ADR-0049 §3), detected by their content. `zip` only when the installation adds it (`ATTACHMENT_EXTRA_TYPES`). */
+/** The types a file of a message may have (ADR-0049 §3), detected by their content. `zip` and `mpp` (ADR-0162) only when the installation adds them (`ATTACHMENT_EXTRA_TYPES`). */
 export const AttachmentType = {
   PNG: 'png',
   JPEG: 'jpeg',
@@ -23,16 +23,17 @@ export const AttachmentType = {
   WEBM: 'webm',
   MP4: 'mp4',
   ZIP: 'zip',
+  MPP: 'mpp',
 } as const;
 export type AttachmentType = (typeof AttachmentType)[keyof typeof AttachmentType];
 export const ATTACHMENT_TYPES: readonly AttachmentType[] = Object.freeze(Object.values(AttachmentType));
 
-/** The allowlist of every installation (ADR-0049 §3): images, PDF, text, Office and OpenDocument without macros, attached e-mail, and webm and mp4 videos (ADR-0123 §4). */
-export const DEFAULT_ATTACHMENT_TYPES: readonly AttachmentType[] = Object.freeze(ATTACHMENT_TYPES.filter((type) => type !== AttachmentType.ZIP));
-
-/** What an installation may add to the allowlist, under its own responsibility. */
-export const EXTRA_ATTACHMENT_TYPES = [AttachmentType.ZIP] as const;
+/** What an installation may add to the allowlist, under its own responsibility: archives, and Microsoft Project files, which may carry macros (ADR-0162 §2). */
+export const EXTRA_ATTACHMENT_TYPES = [AttachmentType.ZIP, AttachmentType.MPP] as const;
 export type ExtraAttachmentType = (typeof EXTRA_ATTACHMENT_TYPES)[number];
+
+/** The allowlist of every installation (ADR-0049 §3): images, PDF, text, Office and OpenDocument without macros, attached e-mail, and webm and mp4 videos (ADR-0123 §4). */
+export const DEFAULT_ATTACHMENT_TYPES: readonly AttachmentType[] = Object.freeze(ATTACHMENT_TYPES.filter((type) => !(EXTRA_ATTACHMENT_TYPES as readonly AttachmentType[]).includes(type)));
 
 /** The media type each one is served as. Text types are served as text: never HTML, whatever a browser would guess (`nosniff`). */
 export const MEDIA_TYPE_OF: Readonly<Record<AttachmentType, string>> = Object.freeze({
@@ -55,6 +56,7 @@ export const MEDIA_TYPE_OF: Readonly<Record<AttachmentType, string>> = Object.fr
   webm: 'video/webm',
   mp4: 'video/mp4',
   zip: 'application/zip',
+  mpp: 'application/vnd.ms-project',
 });
 
 /** The raster images a browser shows: the only ones the panel previews inline (ADR-0049 §4). HEIC is kept as a file (few browsers draw it). */
@@ -87,6 +89,7 @@ export const ATTACHMENT_EXTENSIONS: Readonly<Record<AttachmentType, readonly str
   webm: ['webm'],
   mp4: ['mp4', 'm4v'],
   zip: ['zip'],
+  mpp: ['mpp'],
 };
 
 /**

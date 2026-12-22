@@ -1,6 +1,7 @@
 import { inflateRawSync } from 'node:zlib';
 import { AttachmentType } from '../domain/attachment-type.js';
 import type { SniffedContent } from '../domain/attachment-type.js';
+import { compoundRootNames, isCompoundFile } from './compound-file.js';
 
 const TYPE = (type: AttachmentType): SniffedContent => ({ kind: 'TYPE', type });
 const DENIED: SniffedContent = { kind: 'DENIED' };
@@ -31,6 +32,7 @@ export function sniffAttachment(bytes: Uint8Array): SniffedContent {
   if (startsWith(bytes, [0x1a, 0x45, 0xdf, 0xa3])) return sniffEbml(bytes);
   if (ascii(bytes, 0, 5) === '%PDF-') return TYPE(AttachmentType.PDF);
   if (startsWith(bytes, [0x50, 0x4b, 0x03, 0x04]) || startsWith(bytes, [0x50, 0x4b, 0x05, 0x06])) return sniffZip(bytes);
+  if (isCompoundFile(bytes)) return sniffCompound(bytes);
   if (isExecutable(bytes)) return DENIED;
   return sniffText(bytes);
 }
@@ -88,13 +90,22 @@ function sniffEbml(bytes: Uint8Array): SniffedContent {
   return UNKNOWN;
 }
 
+/**
+ * A compound file: an installer (msi) or an Office document of before 2007, denied, unless its root is the one of a Microsoft Project file (ADR-0162 §2): the
+ * properties and the data of one version (9: Project 2000-2003, 12: 2007, 14: 2010 and later). A project may carry macros: that is why it is an extra type.
+ */
+function sniffCompound(bytes: Uint8Array): SniffedContent {
+  const names = compoundRootNames(bytes);
+  const isProject = names.has('\u0001CompObj') && ['9', '12', '14'].some((version) => names.has(`Props${version}`) && names.has(`   1${version}`));
+  return isProject ? TYPE(AttachmentType.MPP) : DENIED;
+}
+
 function isExecutable(bytes: Uint8Array): boolean {
   return (
     ascii(bytes, 0, 2) === 'MZ' || // Windows: exe, dll, scr, com of today
     startsWith(bytes, [0x7f, 0x45, 0x4c, 0x46]) || // ELF
     startsWith(bytes, [0xfe, 0xed, 0xfa, 0xce]) || startsWith(bytes, [0xfe, 0xed, 0xfa, 0xcf]) || startsWith(bytes, [0xce, 0xfa, 0xed, 0xfe]) || startsWith(bytes, [0xcf, 0xfa, 0xed, 0xfe]) || // Mach-O
     startsWith(bytes, [0xca, 0xfe, 0xba, 0xbe]) || // Mach-O universal, Java class
-    startsWith(bytes, [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]) || // compound file: msi, and the Office formats of before 2007 (which carry macros)
     (bytes.length >= 512 && ascii(bytes, bytes.length - 512, bytes.length - 508) === 'koly') // dmg
   );
 }

@@ -3979,6 +3979,25 @@ export interface CustomerAliasList {
   items: CustomerAlias[];
 }
 
+export interface CustomerAttachmentRules {
+  extensions: string[];
+  /**
+     * @maximum 9007199254740991
+     * @exclusiveMinimum 0
+     */
+  maxFileBytes: number;
+  /**
+     * @maximum 9007199254740991
+     * @exclusiveMinimum 0
+     */
+  maxFilesPerMessage: number;
+  /**
+     * @maximum 9007199254740991
+     * @exclusiveMinimum 0
+     */
+  maxMessageBytes: number;
+}
+
 export type CustomerEditableCustomFieldOptionsItem = {
   label: string;
   value: string;

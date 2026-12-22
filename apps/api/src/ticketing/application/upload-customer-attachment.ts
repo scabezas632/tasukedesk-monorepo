@@ -6,7 +6,7 @@ import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import type { DomainContextFactory } from '../../shared/kernel/domain-context.js';
 import { Err } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
-import { Attachment, ScanStatus } from '../domain/attachment.js';
+import { Attachment, customerLimitsOf, ScanStatus } from '../domain/attachment.js';
 import type { AttachmentLimitsConfig } from '../domain/attachment.js';
 import type { AttachmentRepository } from '../domain/attachment.repository.js';
 import type { AttachmentType } from '../domain/attachment-type.js';
@@ -57,7 +57,7 @@ export type UploadCustomerAttachmentError =
  * contact and the product of their token (the group, for a group's widget: ADR-0116 §9), with no ticket until `OpenTicket` or `AddCustomerMessage` links it, and deleted a day later otherwise. Only a
  * customer may (golden rule 9: the guard only authenticates); an agent uploads on a ticket (`UploadAttachment`) and a service does not upload at all.
  *
- * The checks are an agent's upload's (ADR-0049 §2-§3). After them, the abuse brakes of §3: the contact's rate limit (429) and the cap of their pending
+ * The checks are an agent's upload's (ADR-0049 §2-§3), with the limits of what a customer sends (ADR-0162 §1). After them, the abuse brakes of §3: the contact's rate limit (429) and the cap of their pending
  * uploads (422 `TOO_MANY_ATTACHMENTS`). The optional scanner runs before anything is stored: a file it found infected is refused with nothing kept, and a
  * scanner that cannot answer fails the upload closed (503, to retry). Nothing here logs the file's name.
  */
@@ -70,7 +70,7 @@ export class UploadCustomerAttachment {
     const { attachments, store, scanner, scheduler, contexts, limits, allowedTypes, rateLimiter, maxPendingPerContact } = this.deps;
 
     // The file is checked first: a refused file costs nothing to check (the interceptor already bounded its read) and spends no slot of the customer's budget.
-    const checked = checkUpload(command.filename, command.content, { limits, allowedTypes });
+    const checked = checkUpload(command.filename, command.content, { limits: customerLimitsOf(limits), allowedTypes });
     if (checked.isErr()) return checked;
     const { content, type } = checked.unwrap();
 

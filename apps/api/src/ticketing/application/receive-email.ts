@@ -6,7 +6,7 @@ import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import type { TenantId } from '../../shared/kernel/tenant-id.js';
-import { Attachment, attachmentNameOf } from '../domain/attachment.js';
+import { Attachment, attachmentNameOf, customerLimitsOf } from '../domain/attachment.js';
 import type { AttachmentLimitsConfig, ScanStatus } from '../domain/attachment.js';
 import type { AttachmentRepository } from '../domain/attachment.repository.js';
 import { AttachmentType, classifyAttachment, MEDIA_TYPE_OF } from '../domain/attachment-type.js';
@@ -353,7 +353,8 @@ export class ReceiveEmail {
 
   /** What is written with the message, in its unit of work: the rows of its files and the conversation of the ticket that received it. */
   private linker(command: ReceiveEmailCommand, ctx: DomainContext, kept: readonly KeptFile[], options: { readonly joinConversation: boolean } = { joinConversation: true }): ReceivedFiles {
-    const { attachments, limits } = this.deps.files;
+    const { attachments } = this.deps.files;
+    const limits = customerLimitsOf(this.deps.files.limits);
     return {
       attachmentIds: kept.map((file) => file.id),
       link: async ({ messageId, ticketId }) => {
@@ -378,7 +379,7 @@ export class ReceiveEmail {
   }
 
   /**
-   * The files of the e-mail (ADR-0048 §6, ADR-0049 §2-3): each checked on its own (count, size, the total of an inbound message, type by content; a derived
+   * The files of the e-mail (ADR-0048 §6, ADR-0049 §2-3): each checked on its own (count, size, the total of an e-mail (ADR-0162 §1), type by content; a derived
    * file is ours and plain text) and its bytes stored, before the message is written. A refused file never stops the message.
    */
   private async storeFiles(command: ReceiveEmailCommand, ctx: DomainContext): Promise<{ kept: KeptFile[]; rejected: RejectedAttachment[] }> {
@@ -394,7 +395,8 @@ export class ReceiveEmail {
   }
 
   private async checkAndStore(command: ReceiveEmailCommand, ctx: DomainContext, kept: KeptFile[], rejected: RejectedAttachment[]): Promise<void> {
-    const { store, scanner, limits, allowedTypes } = this.deps.files;
+    const { store, scanner, allowedTypes } = this.deps.files;
+    const limits = customerLimitsOf(this.deps.files.limits);
     let total = 0;
     for (const file of command.files) {
       const filename = attachmentNameOf(file.filename) ?? (file.derived ? 'mensaje.txt' : 'adjunto');

@@ -29,6 +29,8 @@ export const CUSTOMER_ROUTES: readonly CustomerRoute[] = [
   { path: /^\/v1\/tickets\/[^/]+\/attachments\/[^/]+\/?$/, methods: ['GET'] },
   // A file the customer uploads before the message that carries it (ADR-0111 §1).
   { path: /^\/v1\/me\/attachments\/?$/, methods: ['POST'] },
+  // ADR-0162 §3: the limits and types the widget checks before it uploads.
+  { path: /^\/v1\/me\/attachments\/rules\/?$/, methods: ['GET'] },
   // The appearance the widget paints before anyone signs in, by its product-key alone (ADR-0107 §18): public, but only to the product's own origins.
   { path: /^\/v1\/widget\/appearance\/?$/, methods: ['GET'] },
 ];

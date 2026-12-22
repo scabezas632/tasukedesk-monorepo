@@ -30,6 +30,7 @@ describe('attachmentCategoryOf (ADR-0143 §2: the category of a file comes from 
     ['eml', 'OTHER'],
     ['log', 'OTHER'],
     ['zip', 'OTHER'],
+    ['mpp', 'OTHER'],
   ])('puts %s in %s', (type, category) => {
     expect(attachmentCategoryOf(type)).toBe(category);
   });

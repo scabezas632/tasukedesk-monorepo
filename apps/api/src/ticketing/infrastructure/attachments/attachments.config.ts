@@ -32,13 +32,16 @@ export interface AttachmentsConfig {
    * content goes to the current store only; what it does not have yet is read from this one. Unset, no transition. Never the current store itself.
    */
   readonly previous?: AttachmentStoreConfig;
-  /** `ATTACHMENT_MAX_FILE_BYTES`, `ATTACHMENT_MAX_INBOUND_MESSAGE_BYTES`, `ATTACHMENT_MAX_OUTBOUND_MESSAGE_BYTES`, `ATTACHMENT_MAX_FILES_PER_MESSAGE`, and the quota of the file fields of a ticket (ADR-0143 §5): `ATTACHMENT_MAX_FIELD_FILES`, `ATTACHMENT_MAX_FIELD_BYTES`. */
+  /** `ATTACHMENT_MAX_FILE_BYTES`, `ATTACHMENT_MAX_INBOUND_MESSAGE_BYTES`, `ATTACHMENT_MAX_OUTBOUND_MESSAGE_BYTES`, `ATTACHMENT_MAX_FILES_PER_MESSAGE`, `ATTACHMENT_MAX_CUSTOMER_BYTES` (ADR-0162 §1), and the quota of the file fields of a ticket (ADR-0143 §5): `ATTACHMENT_MAX_FIELD_FILES`, `ATTACHMENT_MAX_FIELD_BYTES`. */
   readonly limits: AttachmentLimitsConfig;
-  /** `ATTACHMENT_EXTRA_TYPES`: types the installation adds to the allowlist, under its own responsibility (only `zip` exists). */
+  /** `ATTACHMENT_EXTRA_TYPES`: types the installation adds to the allowlist, under its own responsibility (`zip`, `mpp`). */
   readonly extraTypes: readonly ExtraAttachmentType[];
 }
 
 export const DEFAULT_ATTACHMENTS_CONFIG: AttachmentsConfig = { store: 'gridfs', limits: AttachmentLimits.DEFAULTS, extraTypes: [] };
+
+/** ADR-0162 §1: about what Gmail receives in one e-mail; an e-mail and an upload are read whole in memory, so an installation cannot go over it. */
+const MAX_CUSTOMER_BYTES = 50 * 1024 * 1024;
 
 const read = (env: NodeJS.ProcessEnv, variable: string): string => env[variable]?.trim() ?? '';
 
@@ -53,6 +56,7 @@ function wholeNumber(env: NodeJS.ProcessEnv, variable: string, fallback: number,
 
 function limitsOf(env: NodeJS.ProcessEnv): AttachmentLimitsConfig {
   const defaults = AttachmentLimits.DEFAULTS;
+  const maxCustomerBytes = read(env, 'ATTACHMENT_MAX_CUSTOMER_BYTES') === '' ? undefined : wholeNumber(env, 'ATTACHMENT_MAX_CUSTOMER_BYTES', MAX_CUSTOMER_BYTES, MAX_CUSTOMER_BYTES);
   const limits: AttachmentLimitsConfig = {
     maxFileBytes: wholeNumber(env, 'ATTACHMENT_MAX_FILE_BYTES', defaults.maxFileBytes),
     maxInboundMessageBytes: wholeNumber(env, 'ATTACHMENT_MAX_INBOUND_MESSAGE_BYTES', defaults.maxInboundMessageBytes),
@@ -60,9 +64,12 @@ function limitsOf(env: NodeJS.ProcessEnv): AttachmentLimitsConfig {
     maxFilesPerMessage: wholeNumber(env, 'ATTACHMENT_MAX_FILES_PER_MESSAGE', defaults.maxFilesPerMessage, 100),
     maxFieldFiles: wholeNumber(env, 'ATTACHMENT_MAX_FIELD_FILES', defaults.maxFieldFiles, 100),
     maxFieldBytes: wholeNumber(env, 'ATTACHMENT_MAX_FIELD_BYTES', defaults.maxFieldBytes),
+    ...(maxCustomerBytes === undefined ? {} : { maxCustomerBytes }),
   };
   // A file that no message could carry would be uploaded for nothing.
   if (limits.maxFileBytes > Math.min(limits.maxInboundMessageBytes, limits.maxOutboundMessageBytes)) throw new InvalidEnvironmentError(['ATTACHMENT_MAX_FILE_BYTES']);
+  // It raises the limit of what comes in, never lowers it.
+  if (maxCustomerBytes !== undefined && maxCustomerBytes < limits.maxInboundMessageBytes) throw new InvalidEnvironmentError(['ATTACHMENT_MAX_CUSTOMER_BYTES']);
   return limits;
 }
 

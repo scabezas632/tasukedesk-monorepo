@@ -19,6 +19,7 @@ import { None, Some } from '../../../shared/kernel/result.js';
 import type { Option } from '../../../shared/kernel/result.js';
 import { StatusCategory } from '../../../shared/kernel/status-category.js';
 import { AttachmentLimits, ScanStatus } from '../../domain/attachment.js';
+import type { AttachmentLimitsConfig } from '../../domain/attachment.js';
 import { DEFAULT_ATTACHMENT_TYPES } from '../../domain/attachment-type.js';
 import { EXPIRE_ATTACHMENTS_TASK } from '../attachment-expiry.js';
 import { Message } from '../../domain/message.js';
@@ -69,6 +70,7 @@ describe('ReceiveEmail (ADR-0048 §3-7: an e-mail becomes a ticket, a customer m
   let statuses: FakeStatusDirectory;
   let logger: FakeAppLogger;
   let receive: ReceiveEmail;
+  let limits: AttachmentLimitsConfig;
   let ids: FakeIdGenerator;
   let clock: FakeClock;
   let scheduler: InMemoryScheduler;
@@ -105,9 +107,10 @@ describe('ReceiveEmail (ADR-0048 §3-7: an e-mail becomes a ticket, a customer m
     const addCustomerMessage = new AddCustomerMessage(tickets, messages, statuses, access, unitOfWork, contexts, workflows, logger, { intake, numbers, contacts, scheduler }, slaKeeper(slaTerms));
     const recordAgentEmail = new RecordAgentEmail({ tickets, messages, conversations, statuses, internalSenders: senders, unitOfWork, contexts });
     effects = new ApplyReplyDeliveredEffects({ tickets, messages, statuses, workflows, unitOfWork, contexts, sla: slaKeeper(slaTerms), escalations: new FakeOpenEscalationsReader(), conversations, events: { record: () => Promise.resolve() } });
+    limits = { ...AttachmentLimits.DEFAULTS };
     receive = new ReceiveEmail({
       tickets, messages, conversations, intake, activity, numbers, contacts, internalSenders: senders, addCustomerMessage, recordAgentEmail, unitOfWork, contexts, logger,
-      files: { attachments, store, scanner: { scan: () => Promise.resolve(ScanStatus.NOT_SCANNED) }, limits: AttachmentLimits.DEFAULTS, allowedTypes: DEFAULT_ATTACHMENT_TYPES, scheduler },
+      files: { attachments, store, scanner: { scan: () => Promise.resolve(ScanStatus.NOT_SCANNED) }, limits, allowedTypes: DEFAULT_ATTACHMENT_TYPES, scheduler },
       sla: slaKeeper(slaTerms),
     });
   });
@@ -273,6 +276,30 @@ describe('ReceiveEmail (ADR-0048 §3-7: an e-mail becomes a ticket, a customer m
       const big = new Uint8Array(AttachmentLimits.DEFAULTS.maxFileBytes + 1).fill(0x41);
       const { messageId } = await opened({ files: [{ filename: 'grande.txt', content: big, derived: false, contentId: null, inline: false }] });
       expect((await messages.findById(messageId)).unwrap().toSnapshot().email?.rejectedAttachments).toEqual([{ filename: 'grande.txt', size: big.length, reason: 'TOO_LARGE' }]);
+    });
+
+    describe('with a limit of its own for the e-mail (ADR-0162 §1)', () => {
+      const MIB = 1024 * 1024;
+      const text = (filename: string, size: number) => ({ filename, content: new Uint8Array(size).fill(0x41), derived: false, contentId: null, inline: false });
+      const filesOf = async (messageId: string) => {
+        const message = (await messages.findById(messageId)).unwrap().toSnapshot();
+        const kept = await Promise.all(message.attachmentIds.map(async (id) => (await attachments.findById(id)).unwrap().toSnapshot()));
+        return { kept: kept.map((file) => [file.size, file.messageId]), rejected: message.email?.rejectedAttachments.map(({ filename, reason }) => [filename, reason]) };
+      };
+
+      beforeEach(() => {
+        Object.assign(limits, { maxCustomerBytes: 35 * MIB });
+      });
+
+      it('keeps a file over the limit of an upload, up to the limit of the e-mail', async () => {
+        const { messageId } = await opened({ files: [text('programa.txt', 35 * MIB)] });
+        expect(await filesOf(messageId)).toEqual({ kept: [[35 * MIB, messageId]], rejected: [] });
+      });
+
+      it('refuses the file that takes the e-mail over it, and keeps the rest', async () => {
+        const { messageId } = await opened({ files: [text('a.txt', 30 * MIB), text('b.txt', 5 * MIB + 1), text('c.txt', 5 * MIB)] });
+        expect(await filesOf(messageId)).toEqual({ kept: [[30 * MIB, messageId], [5 * MIB, messageId]], rejected: [['b.txt', 'TOO_LARGE']] });
+      });
     });
 
     it('is received once: the same Message-ID polled again, or delivered to another mailbox, writes nothing more (ADR-0034 §1)', async () => {
