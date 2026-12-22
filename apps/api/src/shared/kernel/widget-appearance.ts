@@ -52,6 +52,14 @@ export interface WidgetAppearanceOptions {
   readonly logo?: { readonly [P in WidgetPalette]?: WidgetLogoRef };
 }
 
+/** ADR-0163 §1: the options of the look that belong to the company. The widget and the public pages take them from the brand, and each may replace them. */
+export const BRAND_OPTIONS = ['colors', 'radius', 'logo'] as const;
+export type BrandOption = (typeof BRAND_OPTIONS)[number];
+/** One level of the brand (organization or product). A field left out inherits. */
+export type BrandOptions = Pick<WidgetAppearanceOptions, BrandOption>;
+/** The brand with every option decided. */
+export type ResolvedBrand = Pick<ResolvedWidgetAppearance, BrandOption>;
+
 /** Every option decided: what the public read hands the widget (ADR-0107 §18). `null` logo: none at any level. */
 export interface ResolvedWidgetAppearance {
   readonly colors: { readonly [P in WidgetPalette]: ResolvedWidgetColors };
@@ -147,10 +155,19 @@ const OPTIONS = Object.keys(OPTION_PARSERS) as (keyof typeof OPTION_PARSERS)[];
  * (`contrastWarnings`), never here, since a pair can mix two levels (§22).
  */
 export function parseWidgetAppearance(input: unknown): Result<WidgetAppearanceOptions, WidgetAppearanceProblem> {
-  const record = recordAt(input, 'appearance', OPTIONS);
+  return parseOptions(input, 'appearance', OPTIONS);
+}
+
+/** ADR-0163 §1: one level of the brand, with the formats and limits of the widget appearance; an option of a surface (font, theme...) is refused. */
+export function parseBrand(input: unknown): Result<BrandOptions, WidgetAppearanceProblem> {
+  return parseOptions(input, 'brand', BRAND_OPTIONS);
+}
+
+function parseOptions(input: unknown, name: string, options: readonly (keyof typeof OPTION_PARSERS)[]): Result<WidgetAppearanceOptions, WidgetAppearanceProblem> {
+  const record = recordAt(input, name, options);
   if (record.isErr()) return record;
   const parsed: Record<string, unknown> = {};
-  for (const option of OPTIONS) {
+  for (const option of options) {
     const value = record.unwrap()[option];
     if (value === undefined) continue;
     const result: Parsed<unknown> = OPTION_PARSERS[option](value, option);
@@ -184,6 +201,25 @@ const DEFAULT_OPTIONS = {
   theme: WidgetTheme.LIGHT,
 } as const;
 
+/** The levels a surface of a product resolves from (ADR-0163 §3). A group has no brand: its own options take the place of `product`. */
+export interface AppearanceLevels {
+  readonly product: WidgetAppearanceOptions;
+  readonly productBrand?: BrandOptions;
+  readonly organization: WidgetAppearanceOptions;
+  readonly organizationBrand?: BrandOptions;
+}
+
+/** A surface over the brand of its own level: option by option, and within the colours and the logos entry by entry. */
+export function overBrand(surface: WidgetAppearanceOptions, brandOptions: BrandOptions = {}): WidgetAppearanceOptions {
+  const light = { ...brandOptions.colors?.light, ...surface.colors?.light };
+  const dark = { ...brandOptions.colors?.dark, ...surface.colors?.dark };
+  const colors = { ...(isEmpty(light) ? {} : { light }), ...(isEmpty(dark) ? {} : { dark }) };
+  const logo = { ...brandOptions.logo, ...surface.logo };
+  return { ...brandOptions, ...surface, ...(isEmpty(colors) ? {} : { colors }), ...(isEmpty(logo) ? {} : { logo }) };
+}
+
+const isEmpty = (group: object): boolean => Object.keys(group).length === 0;
+
 type Levels = { readonly product: WidgetAppearanceOptions; readonly organization: WidgetAppearanceOptions };
 
 function resolveColors(palette: WidgetPalette, { product, organization }: Levels): ResolvedWidgetColors {
@@ -207,11 +243,12 @@ function resolveColors(palette: WidgetPalette, { product, organization }: Levels
 }
 
 /**
- * ADR-0107 §22: product > organization > Tasuke default, option by option; within the colours, role by role. The edge and the header colours left
+ * ADR-0163 §3 over ADR-0107 §22: the surface of the product > its brand > the surface of the organization > its brand > Tasuke default, option by option; within the colours, role by role. The edge and the header colours left
  * unset derive from the resolved colours of the same palette, and a missing dark logo falls back to the light one (§21). What the host page sets
  * (§19) is applied by the widget, never here.
  */
-export function resolveWidgetAppearance(levels: Levels): ResolvedWidgetAppearance {
+export function resolveWidgetAppearance(appearance: AppearanceLevels): ResolvedWidgetAppearance {
+  const levels: Levels = { product: overBrand(appearance.product, appearance.productBrand), organization: overBrand(appearance.organization, appearance.organizationBrand) };
   const { product, organization } = levels;
   const lightLogo = product.logo?.light ?? organization.logo?.light ?? null;
   return {
@@ -224,6 +261,27 @@ export function resolveWidgetAppearance(levels: Levels): ResolvedWidgetAppearanc
     theme: product.theme ?? organization.theme ?? DEFAULT_OPTIONS.theme,
     logo: { light: lightLogo, dark: product.logo?.dark ?? organization.logo?.dark ?? lightLogo },
   };
+}
+
+/** ADR-0163 §3: the brand of a product over the organization's over the Tasuke default; with `product` empty, the organization's own. */
+export function resolveBrand({ product, organization }: { readonly product: BrandOptions; readonly organization: BrandOptions }): ResolvedBrand {
+  const { colors, radius, logo } = resolveWidgetAppearance({ product, organization });
+  return { colors, radius, logo };
+}
+
+/** ADR-0163: an appearance saved before the brand existed, as the brand and the options of the widget it becomes. Together they resolve to the same look. */
+export function splitBrand({ colors, radius, logo, ...widget }: WidgetAppearanceOptions): { readonly brand: BrandOptions; readonly widget: WidgetAppearanceOptions } {
+  return { brand: { ...(colors === undefined ? {} : { colors }), ...(radius === undefined ? {} : { radius }), ...(logo === undefined ? {} : { logo }) }, widget };
+}
+
+/** Which options of the brand differ between two levels: what the audit trail names, never their values. */
+export function changedBrandOptions(before: BrandOptions, after: BrandOptions): BrandOption[] {
+  return BRAND_OPTIONS.filter((option) => canonicalJson({ value: before[option] }) !== canonicalJson({ value: after[option] }));
+}
+
+/** The logos a level names, in either theme. */
+export function logosOf(options: BrandOptions): WidgetLogoRef[] {
+  return [options.logo?.light, options.logo?.dark].filter((ref) => ref !== undefined);
 }
 
 /**
@@ -311,7 +369,7 @@ function pairsOf(colors: ResolvedWidgetColors): readonly (readonly [WidgetContra
  * ADR-0107 §20, §22 with ADR-0119: the resolved pairs that miss their ratio, light palette first, each with its editable field and a passing suggestion; empty when
  * every pair passes. Warnings only: whatever they say, the appearance is saved.
  */
-export function contrastWarnings(resolved: ResolvedWidgetAppearance): WidgetContrastWarning[] {
+export function contrastWarnings(resolved: Pick<ResolvedWidgetAppearance, 'colors'>): WidgetContrastWarning[] {
   return PALETTES.flatMap((theme) =>
     pairsOf(resolved.colors[theme]).flatMap(([pair, role, foreground, background, required]) => {
       const ratio = contrastRatio(foreground, background);
