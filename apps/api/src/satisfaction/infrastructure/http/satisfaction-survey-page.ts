@@ -13,6 +13,7 @@ function layout(body: string, view: SatisfactionSurveyPageView): string {
   <title>${escapeHtml(title)}</title>
   <style>
     :root { --accent: ${escapeHtml(view.accentColor)}; }
+    * { box-sizing: border-box; }
     body { font-family: system-ui, sans-serif; margin: 2rem auto; max-width: 32rem; padding: 0 1rem; color: #1c1917; }
     h1 { font-size: 1.35rem; margin-bottom: 0.25rem; }
     .product { color: #57534e; margin-bottom: 1.5rem; }
@@ -50,9 +51,9 @@ export function renderSatisfactionSurveyPage(view: SatisfactionSurveyPageView, f
     })
     .join('');
   const error = view.invalidRating ? `<p class="error">${escapeHtml(copy.invalidRating)}</p>` : '';
-  const form = `<h1>${escapeHtml(copy.title)}</h1>${ticketLine(view)}${error}
+  const form = `<h1 id="question">${escapeHtml(copy.title)}</h1>${ticketLine(view)}${error}
 <form method="post" action="${escapeHtml(formAction)}">
-  <fieldset class="ratings">${ratings}</fieldset>
+  <fieldset class="ratings" aria-labelledby="question">${ratings}</fieldset>
   ${view.showReasons ? reasonsFieldset(view) : ''}
   ${commentField(view)}
   <p><button type="submit">${escapeHtml(copy.submit)}</button></p>

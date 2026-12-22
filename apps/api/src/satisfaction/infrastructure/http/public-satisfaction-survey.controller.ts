@@ -5,6 +5,7 @@ import {
   satisfactionSurveyTokenPathSchema,
 } from '@tasuke/contracts';
 import type { SatisfactionSurveyPageQuery, SatisfactionSurveySubmitBody } from '@tasuke/contracts';
+import { PublicPageHeaders } from '../../../shared/infrastructure/http/public-page-headers.js';
 import { CLOCK } from '../../../shared/shared.tokens.js';
 import type { Clock } from '../../../shared/kernel/clock.js';
 import { GetSatisfactionSurveyPage } from '../../application/get-satisfaction-survey-page.js';
@@ -31,8 +32,7 @@ export class PublicSatisfactionSurveyController {
 
   @Get(':token')
   @Header('Content-Type', 'text/html; charset=utf-8')
-  @Header('Cache-Control', 'no-store')
-  @Header('X-Content-Type-Options', 'nosniff')
+  @PublicPageHeaders()
   async show(
     @Param({ schema: satisfactionSurveyTokenPathSchema }) path: { token: string },
     @Query({ schema: satisfactionSurveyPageQuerySchema }) query: SatisfactionSurveyPageQuery,
@@ -52,8 +52,7 @@ export class PublicSatisfactionSurveyController {
   @Post(':token')
   // A POST that renders a page (the optional reasons after a low rating, or the page again for an invalid or expired link or a refused rating) is a 200: nothing is created. A recorded rating is the 303 to the thanks page.
   @HttpCode(200)
-  @Header('Cache-Control', 'no-store')
-  @Header('X-Content-Type-Options', 'nosniff')
+  @PublicPageHeaders()
   async post(
     @Param({ schema: satisfactionSurveyTokenPathSchema }) path: { token: string },
     @Body({ schema: satisfactionSurveySubmitBodySchema }) body: SatisfactionSurveySubmitBody,

@@ -2,6 +2,7 @@ import { Controller, Get, Header, HttpCode, Inject, Param, Post, Query, Req, Res
 import type { ConfigType } from '@nestjs/config';
 import { fieldRequestPageQuerySchema, fieldRequestTokenPathSchema } from '@tasuke/contracts';
 import type { FieldRequestPageQuery } from '@tasuke/contracts';
+import { PUBLIC_PAGE_HEADERS } from '../../../shared/infrastructure/http/public-page-headers.js';
 import { CompleteFieldRequest } from '../../application/complete-field-request.js';
 import { GetFieldRequestPage } from '../../application/get-field-request-page.js';
 import type { GetFieldRequestPageQuery } from '../../application/get-field-request-page.js';
@@ -15,15 +16,6 @@ import { FieldRequestAddressGuard, FieldRequestTokenGuard } from './field-reques
 import type { FieldRequestHttpRequest } from './field-request.http.js';
 
 type ResponseSink = { status(code: number): void; setHeader(name: string, value: string): void };
-
-/** ADR-0145 §9: the address carries the token, so it stays out of caches, referrers and search engines; and the page runs nothing, loads only the logo of the product (from this API) and is in no frame. */
-const PAGE_HEADERS: Readonly<Record<string, string>> = {
-  'Cache-Control': 'no-store',
-  'Referrer-Policy': 'no-referrer',
-  'X-Content-Type-Options': 'nosniff',
-  'X-Robots-Tag': 'noindex',
-  'Content-Security-Policy': "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
-};
 
 /** ADR-0145 §6: the page where a customer completes the fields their ticket misses, opened from the link of an e-mail. Opening it saves nothing. */
 @Controller({ path: 'public/field-requests', version: '1' })
@@ -82,7 +74,7 @@ export class PublicFieldRequestController {
   }
 
   private protect(response: ResponseSink): void {
-    for (const [name, value] of Object.entries(PAGE_HEADERS)) response.setHeader(name, value);
+    for (const [name, value] of Object.entries(PUBLIC_PAGE_HEADERS)) response.setHeader(name, value);
   }
 }
 

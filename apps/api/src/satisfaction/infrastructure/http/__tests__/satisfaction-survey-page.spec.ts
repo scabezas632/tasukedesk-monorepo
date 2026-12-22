@@ -61,4 +61,16 @@ describe('renderSatisfactionSurveyPage (ADR-0086 §3)', () => {
     expect(html).toContain('<input type="hidden" name="reasonsOffered" value="1">');
     expect(renderSatisfactionSurveyPage({ ...reasonsView, state: 'form', showReasons: false, comment: null }, '/t')).not.toContain('reasonsOffered');
   });
+
+  it('names the group of ratings after the question, for a screen reader (ADR-0163)', () => {
+    const html = renderSatisfactionSurveyPage({ ...reasonsView, state: 'form', showReasons: false }, '/v1/public/satisfaction-surveys/token');
+    const id = /<fieldset class="ratings" aria-labelledby="([^"]+)"/.exec(html)?.[1];
+    expect(id).toBeDefined();
+    expect(html).toContain(`<h1 id="${String(id)}">How did we help you?</h1>`);
+  });
+
+  it('counts the padding in the width of the comment, so it never passes the edge of a phone (ADR-0163)', () => {
+    const html = renderSatisfactionSurveyPage(reasonsView, '/v1/public/satisfaction-surveys/token');
+    expect(html).toMatch(/\* \{ box-sizing: border-box; \}/);
+  });
 });
