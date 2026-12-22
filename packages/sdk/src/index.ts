@@ -58,3 +58,5 @@ export { TagColor } from './generated/models.js';
 export type * from './generated/models.js';
 export { DEFAULT_WIDGET_APPEARANCE, MAX_WIDGET_RADIUS, MIN_WIDGET_RADIUS, WIDGET_COLOR_ROLES, WIDGET_PALETTES, resolveWidgetAppearance } from './widget-appearance.js';
 export type { WidgetAppearanceLevels, WidgetColorRole, WidgetPalette } from './widget-appearance.js';
+export { DEFAULT_PUBLIC_PAGES, MAX_PUBLIC_PAGE_TEXT, MAX_PUBLIC_PAGE_TITLE, PUBLIC_PAGE_TEXT_LIMITS, resolvePublicPages } from './public-pages.js';
+export type { PublicPageLevels, PublicPageText } from './public-pages.js';

@@ -73,8 +73,9 @@ const BINARY_OPERATIONS: ReadonlyArray<{ readonly method: string; readonly path:
   // ADR-0102 §2.5: the image of an agent (`agentAvatarsGet`).
   { method: 'GET', path: /^\/v1\/agents\/[^/?#]+\/avatar(?:\?.*)?$/ },
   // ADR-0107 §21, ADR-0116 §5: a widget logo of a product, a product group or the organization, for the panel's preview (`productWidgetLogosRead`,
-  // `productGroupWidgetLogosRead`, `organizationWidgetAppearanceReadLogo`); ADR-0163 §4: a logo of the brand (`productBrandReadLogo`, `organizationBrandReadLogo`).
-  { method: 'GET', path: /^\/v1\/(?:products\/[^/?#]+|product-groups\/[^/?#]+|installation)\/(?:widget-appearance|brand)\/logos\/[^/?#]+(?:\?.*)?$/ },
+  // `productGroupWidgetLogosRead`, `organizationWidgetAppearanceReadLogo`); ADR-0163 §4: a logo of the brand (`productBrandReadLogo`, `organizationBrandReadLogo`)
+  // or of the public pages (`productPublicPagesReadLogo`, `organizationPublicPagesReadLogo`).
+  { method: 'GET', path: /^\/v1\/(?:products\/[^/?#]+|product-groups\/[^/?#]+|installation)\/(?:widget-appearance|brand|public-pages)\/logos\/[^/?#]+(?:\?.*)?$/ },
 ];
 
 const answersAFile = (path: string, method: string | undefined): boolean => BINARY_OPERATIONS.some((operation) => operation.method === (method ?? 'GET').toUpperCase() && operation.path.test(path));

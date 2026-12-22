@@ -101,7 +101,8 @@ export function resolveWidgetAppearance(levels: WidgetAppearanceLevels): Resolve
   };
 }
 
-function deepFreeze<T extends object>(value: T): T {
+/** Internal to the SDK. */
+export function deepFreeze<T extends object>(value: T): T {
   for (const nested of Object.values(value)) if (typeof nested === 'object' && nested !== null) deepFreeze(nested as object);
   return Object.freeze(value);
 }

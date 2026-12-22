@@ -43,6 +43,15 @@ describe('the widget logos an admin previews (ADR-0107 §21)', () => {
     expect(fetch.mock.calls.map(([url]) => url)).toEqual(['https://desk.example.com/v1/products/p1/brand/logos/dark', 'https://desk.example.com/v1/installation/brand/logos/light']);
   });
 
+  it('answers the logo of the public pages as a Blob with its exact bytes (ADR-0163 §5)', async () => {
+    const { client, fetch } = clientAnswering(webp, 'image/webp');
+    for (const blob of [await client.productPublicPagesReadLogo('p1', 'dark'), await client.organizationPublicPagesReadLogo('light')]) {
+      expect(blob).toBeInstanceOf(Blob);
+      expect(new Uint8Array(await blob.arrayBuffer())).toEqual(webp);
+    }
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual(['https://desk.example.com/v1/products/p1/public-pages/logos/dark', 'https://desk.example.com/v1/installation/public-pages/logos/light']);
+  });
+
   it('keeps reading the upload and the removal of a logo as the JSON view they answer', async () => {
     const { client } = clientAnswering(VIEW, 'application/json');
     await expect(client.productWidgetLogosRemove('p1', 'light')).resolves.toEqual({ options: {}, organization: {}, resolved: {} });
