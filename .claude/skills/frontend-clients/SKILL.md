@@ -113,6 +113,9 @@ clients are thin.
   frame, a grid whose last column is `var(--panel-width, <first width>)`. The handle draws `--panel-width` on that frame, keeps 30rem for the
   content and stores the width per browser (`tasuke.panel-width.<name>`, `utils/panel-width.ts`). Place the content, the handle and the panel
   in their columns explicitly, and show the handle only where the panel is beside the content.
+- Brand (ADR-0163): `/product/brand` and `/platform/brand` edit the logo, colours and radius that the widget and the public pages share; the
+  «Widget» pages edit what only the widget has, plus its overrides of the brand. Both are `WidgetAppearancePanel` (`kind`), framed by
+  `ProductAppearance` / `OrganizationAppearance`. Previews resolve with the SDK's `resolveWidgetAppearance` and its brand levels, never by hand.
 - «Cambios recientes» (`/changelog`, opened by the version at the foot of the rail): the releases live in
   `app/changelog/releases.ts` (`{ version, date, changes: [{ title: { es, en }, text: { es, en } }] }`, newest first), baked into
   the image. Every release adds its entry in plain words (no API, migrations or configuration), with the day of its heading in

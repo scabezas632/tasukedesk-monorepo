@@ -1,7 +1,7 @@
 # ADR-0163: Marca de la organización y del producto, y páginas públicas configurables
 
 - Estado: Aceptada (2026-12-22)
-- Implementación: Parcial (solo la etapa 1; faltan la marca, las páginas públicas configurables y lo que se hace después de enviar)
+- Implementación: Parcial (etapas 1 y 2: la marca, su migración, las páginas «Marca», y el widget y la encuesta con la marca; faltan las páginas públicas configurables, que hasta entonces usan el tema del widget, y lo que se hace después de enviar)
 - Fecha: 2026-12-22
 - Decidido por el dueño del producto, 2026-12-22: una página de configuración de marca, con el logotipo y los colores
   principales, que hereden el widget y las páginas públicas; la marca de confirmación verde al terminar el formulario, y
@@ -234,7 +234,9 @@ actualizar.**
    vea igual. Se puede repetir sin efecto y no pisa una marca ya guardada.
 3. Los grupos no se migran: siguen usando su campo.
 4. Mientras conviven las dos versiones, la anterior sigue leyendo el campo de siempre. Un cambio de apariencia que guarde la
-   versión anterior después de migrar se pierde; las notas de versión piden no editarla durante la actualización.
+   versión anterior después de migrar se pierde. Si ese cambio reemplaza o quita un logotipo, la versión anterior borra
+   además el archivo que la marca ya nombra, y hay que subirlo de nuevo. Las notas de versión piden no editar la apariencia
+   durante la actualización.
 5. El campo viejo se borra en una versión posterior.
 
 **Por qué el resultado es el mismo:** los valores pasan de «producto, luego organización» en el widget a «producto, luego
