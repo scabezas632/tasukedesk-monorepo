@@ -361,6 +361,8 @@ const linkTo = (item: T) => ({ path: `/${props.view}/${item.id}`, query: props.q
 
 .column--strip .column__toggle {
   position: absolute;
+  /* Out of the head's grid: the column is a grid too, and the area of the head would place the button past its edge, over the next strip. */
+  grid-area: auto;
   inset: 0;
   width: 100%;
   height: 100%;
