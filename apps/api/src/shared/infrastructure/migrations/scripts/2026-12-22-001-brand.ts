@@ -17,8 +17,10 @@ function split({ colors, radius, logo, ...widget }: Appearance): { readonly bran
   return { brand, widget };
 }
 
-/** Neither new field written yet: a brand somebody saved is never replaced, and a second run finds nothing. */
-const NOT_SPLIT = { brand: { $exists: false }, widget: { $exists: false } } as const;
+/** The two new fields, each filled on its own. A save of the new version before this migration leaves `null` in the one nobody set; a value somebody saved is never replaced. */
+const LEVELS = ['brand', 'widget'] as const;
+/** `null` also matches a field that is not there. */
+const UNFILLED = { $or: LEVELS.map((level) => ({ [level]: null })) };
 
 /**
  * ADR-0163, migration: copies the look of every product and of every organization of the location into its two new fields: the colours, the radius and the logos to
@@ -31,14 +33,15 @@ export const brand: Migration = {
   target: 'organization',
   async up(db: MigrationDb): Promise<void> {
     const products = db.collection(PRODUCTS);
-    for await (const doc of products.find({ widgetAppearance: { $type: 'object' }, ...NOT_SPLIT }, { projection: { widgetAppearance: 1 } })) {
-      await products.updateOne({ _id: doc._id, ...NOT_SPLIT }, { $set: split(doc['widgetAppearance'] as Appearance) });
+    for await (const doc of products.find({ widgetAppearance: { $type: 'object' }, ...UNFILLED }, { projection: { widgetAppearance: 1 } })) {
+      const levels = split(doc['widgetAppearance'] as Appearance);
+      for (const level of LEVELS) await products.updateOne({ _id: doc._id, [level]: null }, { $set: { [level]: levels[level] } });
     }
     const settings = db.collection(SETTINGS);
-    for await (const doc of settings.find({ appearance: { $type: 'object' }, configuredAt: { $exists: true }, configuredBy: { $exists: true }, ...NOT_SPLIT })) {
+    for await (const doc of settings.find({ appearance: { $type: 'object' }, configuredAt: { $exists: true }, configuredBy: { $exists: true }, ...UNFILLED })) {
       const saved = { configuredAt: doc['configuredAt'] as Date, configuredBy: doc['configuredBy'] as unknown };
       const levels = split(doc['appearance'] as Appearance);
-      await settings.updateOne({ _id: doc._id, ...NOT_SPLIT }, { $set: { brand: { options: levels.brand, ...saved }, widget: { options: levels.widget, ...saved } } });
+      for (const level of LEVELS) await settings.updateOne({ _id: doc._id, [level]: null }, { $set: { [level]: { options: levels[level], ...saved } } });
     }
   },
 };

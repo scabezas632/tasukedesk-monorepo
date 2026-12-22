@@ -12,6 +12,8 @@ const LOOKS: Readonly<Record<string, unknown>> = {
   nothing: {},
   brandOnly: { colors: { light: { accent: '#0f766e', headerInk: '#fefefe' } }, radius: 0, logo: { light: 'sun' } },
   widgetOnly: { theme: 'dark', seal: false, variant: 'chat' },
+  darkLogoOnly: { logo: { dark: 'moon' } },
+  emptyGroups: { colors: { light: {} }, logo: {} },
   both: { colors: { light: { ink: '#222222' }, dark: { surface: '#101010' } }, radius: 6, font: 'host', tasu: false, theme: 'auto', logo: { light: 'a', dark: 'b' } },
 };
 
@@ -50,7 +52,7 @@ describe('migration 2026-12-22-001-brand', () => {
 
     const settings = new Map((await all('widget_appearance_settings')).map((doc) => [doc['tenantId'], doc as { appearance: unknown; revision: number; brand: { options: unknown; configuredAt: Date; configuredBy: string }; widget: { options: unknown } }]));
     const products = await all('products');
-    expect(products).toHaveLength(20);
+    expect(products).toHaveLength(names.length * (names.length + 1));
     for (const doc of products) {
       const own = settings.get(doc['tenantId']);
       const after = resolveWidgetAppearance({
@@ -74,7 +76,15 @@ describe('migration 2026-12-22-001-brand', () => {
     const once = [await all('products'), await all('widget_appearance_settings')];
     await brand.up(db);
     expect([await all('products'), await all('widget_appearance_settings')]).toEqual(once);
-    expect(once).toMatchObject([[{ brand: { radius: 12 } }, { brand: { radius: 1 }, widget: null }, { _id: 'p3' }], [{ _id: 's1', revision: 2 }]]);
+    expect(once).toMatchObject([[{ brand: { radius: 12 } }, { brand: { radius: 1 }, widget: { theme: 'auto', font: 'host' } }, { _id: 'p3' }], [{ _id: 's1', revision: 2 }]]);
+  });
+
+  it('fills what the new version saved as unset before it ran, level by level', async () => {
+    await seed('products', [{ _id: 'renamed', widgetAppearance: LOOKS['both'], brand: null, widget: null }]);
+    await seed('widget_appearance_settings', [{ _id: 's1', appearance: LOOKS['both'], configuredAt: AT, configuredBy: 'ada', brand: { options: { radius: 1 }, configuredAt: AT, configuredBy: 'bob' } }]);
+    await brand.up(db);
+    expect((await all('products'))[0]).toMatchObject({ brand: { radius: 6 }, widget: { font: 'host', tasu: false, theme: 'auto' } });
+    expect((await all('widget_appearance_settings'))[0]).toMatchObject({ brand: { options: { radius: 1 }, configuredBy: 'bob' }, widget: { options: { font: 'host', theme: 'auto' }, configuredBy: 'ada' } });
   });
 
   it('leaves the product groups alone: they keep their field and have no brand', async () => {
