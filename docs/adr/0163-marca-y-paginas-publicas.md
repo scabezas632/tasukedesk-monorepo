@@ -1,7 +1,7 @@
 # ADR-0163: Marca de la organización y del producto, y páginas públicas configurables
 
 - Estado: Aceptada (2026-12-22)
-- Implementación: Parcial (etapas 1 y 2: la marca, su migración, las páginas «Marca», y el widget y la encuesta con la marca; faltan las páginas públicas configurables, que hasta entonces usan el tema del widget, y lo que se hace después de enviar)
+- Implementación: Parcial (etapas 1, 2 y 3: la marca y las páginas públicas configurables, con sus migraciones, sus páginas del panel, la encuesta y el formulario rediseñados; falta la etapa 4: agregar y reemplazar lo enviado de §8, con el plazo también al terminar, y el JavaScript opcional de §9)
 - Fecha: 2026-12-22
 - Decidido por el dueño del producto, 2026-12-22: una página de configuración de marca, con el logotipo y los colores
   principales, que hereden el widget y las páginas públicas; la marca de confirmación verde al terminar el formulario, y
@@ -101,7 +101,8 @@ Opción por opción, y en los colores, color por color. Gana el primero que teng
 | Páginas públicas | `TENANT_ADMIN` | `PRODUCT_ADMIN` |
 
 - «Marca» tiene entrada propia en el menú del producto y en el de la organización: viste varias superficies, así que no
-  pertenece a «Canales» ni a «Productos». «Widget» sigue en su lugar.
+  pertenece a «Canales» ni a «Productos». «Widget» sigue en su lugar. «Páginas públicas» va junto a «Marca», en la misma
+  entrada.
 - «Marca» muestra una vista previa del widget, la encuesta y el formulario. «Páginas públicas», la de las dos páginas, en
   computador y teléfono, con sus estados.
 - «Widget» deja de mostrar los colores y el logotipo como lo principal: muestra de qué marca vienen, con un enlace a
@@ -155,8 +156,8 @@ Al terminar, las dos muestran la misma confirmación: una marca verde, un títul
 
 - **Plazo a la vista**, al abrirlo y al terminar: «Tienes hasta el 5 de enero, o hasta que se resuelva tu ticket». Es el
   vencimiento de 14 días que ya existe (ADR-0145 §9). No se agrega un ajuste.
-- La fecha, aquí y en la encuesta, se escribe en la zona horaria del calendario del producto. Sin calendario, en UTC y
-  con la zona escrita.
+- La fecha, aquí y en la encuesta, se escribe con la hora («5 de enero a las 14:32») y en la zona horaria del calendario
+  del producto, para que el último día no engañe a nadie. Sin calendario, en UTC y con la zona escrita.
 - Los obligatorios van bajo «Datos necesarios», en lugar de una marca en cada campo. Cada uno sigue anunciado como
   obligatorio a un lector de pantalla.
 - **Agregar archivos después de enviar.** Un campo de archivo que se le pide al cliente y tiene lugar se sigue ofreciendo

@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import type { WidgetAppearanceOptions } from '@tasuke/sdk';
 import { WIDGET_COLOR_ROLES } from '@tasuke/sdk';
 import type { WidgetColorRole, WidgetPalette } from '@tasuke/sdk';
 import { problemCode, problemMessageKey } from '../../utils/problem';
@@ -17,14 +16,20 @@ import {
   isDraftDirty,
   optionState,
   optionValue,
+  resolvedPages,
   resolvedPreview,
   saveBodyOf,
   setOption,
+  textPathOf,
   widgetAppearanceRefusal,
   widgetContrastAdvice,
   widgetProductWarnings,
 } from '../../utils/widget-appearance';
 import type {
+  AppearanceOptions,
+  PageLanguage,
+  PageOptionKey,
+  PageTextKey,
   WidgetAppearanceDraft,
   WidgetAppearanceRefusal,
   WidgetAppearanceView,
@@ -45,6 +50,8 @@ import UiTabs from '../ui/UiTabs.vue';
 import BrandPreview from './BrandPreview.vue';
 import ConfigCard from './ConfigCard.vue';
 import ConfigPageAction from './ConfigPageAction.vue';
+import PublicPageCards from './PublicPageCards.vue';
+import PublicPagesPreview from './PublicPagesPreview.vue';
 import WidgetLogoField from './WidgetLogoField.vue';
 import WidgetOption from './WidgetOption.vue';
 import WidgetPreview from './WidgetPreview.vue';
@@ -56,8 +63,9 @@ interface ContrastLine {
   readonly text: string;
 }
 /**
- * ADR-0163 §4: with `kind="brand"` it edits a brand (logos, colours and radius) and previews every surface that wears it; the «Widget» pages lead with what is only
- * the widget's, then say which brand it wears and let it be replaced there.
+ * ADR-0163 §4: with `kind="brand"` it edits a brand (logos, colours and radius) and previews every surface that wears it; with `kind="publicPages"`, the survey and the
+ * form of the missing fields. The «Widget» and «Páginas públicas» pages lead with what is only
+ * theirs, then say which brand they wear and let it be replaced there.
  *
  * ADR-0107 §17, §20–§22, the product «Widget» page and the organization's «Apariencia del widget»: one level's own options as a draft over what it inherits,
  * summary cards, the live preview and «Guardar cambios» in the page header. The draft lives here (`utils/widget-appearance.ts`); the page passes the calls
@@ -73,17 +81,20 @@ const props = defineProps<{
   productName: string;
   view: WidgetAppearanceView;
   logoUrl: (theme: Theme, ref: string) => string;
-  save: (body: WidgetAppearanceOptions) => Promise<WidgetAppearanceView>;
+  save: (body: AppearanceOptions) => Promise<WidgetAppearanceView>;
   uploadLogo: (theme: Theme, file: File) => Promise<WidgetAppearanceView>;
   removeLogo: (theme: Theme) => Promise<WidgetAppearanceView>;
   /** Whose options these are: the organization's have nothing above them but the Tasuke defaults, which their way back says. */
   level?: 'product' | 'organization';
-  /** What is edited: the options of the widget, or a brand (ADR-0163 §1). */
-  kind?: 'widget' | 'brand';
-  /** The page of the brand the widget wears, for its link; a brand has none. */
+  /** What is edited: the options of the widget, those of the public pages, or a brand (ADR-0163 §1, §5). */
+  kind?: 'widget' | 'publicPages' | 'brand';
+  /** The page of the brand this surface wears, for its link; a brand has none. */
   brandPage?: string;
 }>();
 const isBrand = computed(() => props.kind === 'brand');
+const isPages = computed(() => props.kind === 'publicPages');
+/** The words that name what is edited: its own when it has them, else the widget's. */
+const words = (path: string): string => t(`config.${props.kind ?? 'widget'}.${path}`);
 const { t, te, locale } = useI18n();
 
 /** The themes of a view with a colour below its contrast, light first. */
@@ -102,6 +113,9 @@ const logoBusy = ref<Theme>();
 const logoErrors = ref<Partial<Record<Theme, string>>>({});
 
 const preview = computed(() => resolvedPreview(draft.value, current.value));
+const pages = computed(() => resolvedPages(draft.value, current.value));
+/** The language of the texts being written, which the preview of the public pages speaks. */
+const language = ref<PageLanguage>('es');
 const dirty = computed(() => isDraftDirty(draft.value, current.value));
 
 /**
@@ -145,6 +159,8 @@ function set<K extends WidgetOptionKey>(key: K, value: WidgetDraftValue<K>): voi
   draft.value = setOption(draft.value, key, value);
   forget(key);
 }
+/** A choice of the cards of the public pages, whose controls only offer the values of their option. */
+const setPage = (key: PageOptionKey | 'theme', value: string): void => set(key, value);
 const customize = (key: WidgetOptionKey): void => {
   draft.value = customizeOption(draft.value, key, current.value);
 };
@@ -220,6 +236,9 @@ const variantOptions = computed(() => (['case', 'chat'] as const).map((value) =>
 const themeOptions = computed(() => (['light', 'dark', 'auto'] as const).map((value) => ({ value, label: t(`config.widget.mode.themeOption.${value}`) })));
 const shown = (value: boolean): string => t(value ? 'config.widget.brand.shown' : 'config.widget.brand.hidden');
 
+/** The ground a logo is shown on: the header's, or the card's when the pages have no band. */
+const logoGround = (theme: Theme): string => (isPages.value && pages.value.header !== 'band' ? pages.value.colors[theme].surface : preview.value.colors[theme].headerBackground);
+
 // The logo the widget shows in a theme, through the BFF: a missing dark one is the light one (§21), which only the light route serves.
 function logoSrc(theme: Theme): string | null {
   const ref = current.value.resolved.logo[theme];
@@ -250,7 +269,10 @@ async function submit(): Promise<void> {
   if (saving.value || !dirty.value) return;
   attempted.value = true;
   const body = saveBodyOf(draft.value);
-  if (!body.ok) return;
+  if (!body.ok) {
+    openLanguageOf(Object.keys(body.errors));
+    return;
+  }
   saving.value = true;
   refusal.value = undefined;
   try {
@@ -262,14 +284,20 @@ async function submit(): Promise<void> {
     // A colour saved below its contrast is saved: its theme opens, unless the open one has a warning too, so the warning is in sight.
     const themes = warnedThemes(saved);
     if (themes.length > 0 && !themes.includes(colorTab.value)) colorTab.value = themes[0] ?? colorTab.value;
-    pushToast({ kind: 'success', message: t(isBrand.value ? 'config.brand.saved' : 'config.widget.saved') });
+    pushToast({ kind: 'success', message: words('saved') });
   } catch (error) {
     refusal.value = widgetAppearanceRefusal(error);
     const refusedTheme = Object.keys(refusal.value.fields).find((key) => key.startsWith('colors.'))?.split('.')[1];
     if (refusedTheme === 'light' || refusedTheme === 'dark') colorTab.value = refusedTheme;
+    openLanguageOf(Object.keys(refusal.value.fields));
   } finally {
     saving.value = false;
   }
+}
+/** Opens the language of the first text to fix, unless the open one has one too, so the problem is in sight. */
+function openLanguageOf(keys: readonly string[]): void {
+  const languages = keys.filter((key): key is PageTextKey => key.startsWith('texts.')).map((key) => textPathOf(key)[0]);
+  if (languages.length > 0 && !languages.includes(language.value)) language.value = languages[0] ?? language.value;
 }
 const fixFirst = computed(() => Object.keys(invalid.value).length > 0);
 
@@ -317,7 +345,7 @@ const warnedPairs = (warnings: readonly { readonly theme: string; readonly pair:
         tone="warning"
         data-part="widget-contrast-warnings"
       >
-        {{ t(isBrand ? 'config.brand.warnings' : 'config.widget.colors.warnings') }}
+        {{ t(isBrand ? 'config.brand.warnings' : isPages ? 'config.publicPages.warnings' : 'config.widget.colors.warnings') }}
       </UiNotice>
       <UiNotice
         v-if="productWarnings.length > 0"
@@ -339,7 +367,19 @@ const warnedPairs = (warnings: readonly { readonly theme: string; readonly pair:
         </ul>
       </UiNotice>
 
-      <template v-if="!isBrand">
+      <PublicPageCards
+        v-if="isPages"
+        v-model:language="language"
+        :level="level ?? 'product'"
+        :draft="draft"
+        :view="current"
+        :invalid="invalid"
+        :problems="refusal?.fields ?? {}"
+        @set="setPage"
+        @customize="customize"
+        @inherit="inherit"
+      />
+      <template v-else-if="!isBrand">
         <div data-card="mode">
           <ConfigCard
             :title="t('config.widget.mode.title')"
@@ -448,30 +488,34 @@ const warnedPairs = (warnings: readonly { readonly theme: string; readonly pair:
           </ConfigCard>
         </div>
 
-        <div data-card="worn-brand">
-          <ConfigCard
-            :title="t('config.widget.worn.title')"
-            :purpose="t('config.widget.worn.purpose', { brand: wornBrand })"
-          >
-            <div
-              v-if="brandPage"
-              class="cfg-card__foot"
-            >
-              <NuxtLink
-                :to="brandPage"
-                data-part="brand-link"
-              >
-                {{ t('config.widget.worn.link') }}
-              </NuxtLink>
-            </div>
-          </ConfigCard>
-        </div>
       </template>
+
+      <div
+        v-if="!isBrand"
+        data-card="worn-brand"
+      >
+        <ConfigCard
+          :title="words('worn.title')"
+          :purpose="t(isPages ? 'config.publicPages.worn.purpose' : 'config.widget.worn.purpose', { brand: wornBrand })"
+        >
+          <div
+            v-if="brandPage"
+            class="cfg-card__foot"
+          >
+            <NuxtLink
+              :to="brandPage"
+              data-part="brand-link"
+            >
+              {{ t('config.widget.worn.link') }}
+            </NuxtLink>
+          </div>
+        </ConfigCard>
+      </div>
 
       <div data-card="brand">
         <ConfigCard
           :title="t('config.widget.brand.title')"
-          :purpose="t(isBrand ? 'config.brand.logoPurpose' : 'config.widget.brand.purpose')"
+          :purpose="t(isBrand ? 'config.brand.logoPurpose' : isPages ? 'config.publicPages.logoPurpose' : 'config.widget.brand.purpose')"
           :state="brandState"
         >
           <div class="wpanel__grid">
@@ -481,7 +525,7 @@ const warnedPairs = (warnings: readonly { readonly theme: string; readonly pair:
               :theme="theme"
               :label="t(`config.widget.brand.logo.${theme}`)"
               :url="logoSrc(theme)"
-              :background="preview.colors[theme].headerBackground"
+              :background="logoGround(theme)"
               :own="ownLogo(theme)"
               :source="inheritedLogoSource(current, theme)"
               :busy="logoBusy === theme"
@@ -492,7 +536,7 @@ const warnedPairs = (warnings: readonly { readonly theme: string; readonly pair:
             />
           </div>
           <p class="wpanel__fact">
-            {{ t('config.widget.brand.logoHint') }}
+            {{ t(isPages ? 'config.publicPages.logoHint' : 'config.widget.brand.logoHint') }}
           </p>
         </ConfigCard>
       </div>
@@ -635,13 +679,21 @@ const warnedPairs = (warnings: readonly { readonly theme: string; readonly pair:
     <aside class="wpanel__preview">
       <ConfigCard
         :title="t('config.widget.preview.title')"
-        :purpose="t(isBrand ? 'config.brand.preview.purpose' : 'config.widget.preview.purpose')"
+        :purpose="words('preview.purpose')"
       >
         <div data-part="widget-preview">
           <BrandPreview
             v-if="isBrand"
             :appearance="preview"
             :theme="colorTab"
+            :logo-url="logoSrc(colorTab)"
+            :product-name="productName"
+          />
+          <PublicPagesPreview
+            v-else-if="isPages"
+            :appearance="pages"
+            :theme="colorTab"
+            :language="language"
             :logo-url="logoSrc(colorTab)"
             :product-name="productName"
           />
@@ -780,7 +832,7 @@ const warnedPairs = (warnings: readonly { readonly theme: string; readonly pair:
 
   .wpanel__preview {
     position: sticky;
-    top: var(--space-4);
+    top: calc(var(--pinned-row, 0px) + var(--space-4)); /* under the pinned row of the section */
   }
 }
 </style>

@@ -464,6 +464,21 @@ export const widgetAppearanceBody = z
   })
   .partial()
   .strict();
+const publicPageTitle = z.string().trim().min(1).max(120);
+const publicPageText = z.string().trim().min(1).max(300);
+const publicPageTexts = z.object({ surveyQuestion: publicPageTitle, surveyThanks: publicPageText, formTitle: publicPageTitle, formIntro: publicPageText, footer: publicPageText }).partial().strict();
+/** ADR-0163 §5: one level's own options of the public pages, plain texts in each language included; an option or a text left out inherits, and the logos have their own routes. */
+export const publicPagesBody = z
+  .object({
+    ...brandShape,
+    theme: z.enum(['light', 'dark', 'auto']),
+    header: z.enum(['band', 'logo', 'name']),
+    background: z.enum(['tint', 'surface', 'brand']),
+    rating: z.enum(['faces', 'numbers']),
+    texts: z.object({ es: publicPageTexts, en: publicPageTexts }).partial().strict(),
+  })
+  .partial()
+  .strict();
 /** ADR-0107 §21: the logo of one theme of a product's widget. */
 export const widgetLogoParams = z.object({ productId: uuid, theme: z.enum(['light', 'dark']) });
 /** ADR-0107 §21, §22: the logo of one theme of the organization's widget, which every product inherits. */

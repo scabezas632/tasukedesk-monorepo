@@ -1,10 +1,20 @@
 import type {
   BrandLevel,
   OrganizationBrand,
+  OrganizationPublicPages,
   OrganizationWidgetAppearance,
   ProductBrand,
   ProductContrastWarnings,
+  ProductPublicPages,
   ProductWidgetAppearance,
+  PublicPageBackground,
+  PublicPageHeader,
+  PublicPageLevel,
+  PublicPageOptions,
+  PublicPageRating,
+  PublicPageText,
+  PublicPageTextLevel,
+  ResolvedPublicPages,
   ResolvedWidgetAppearance,
   WidgetAppearanceLevel,
   WidgetAppearanceOptions,
@@ -15,22 +25,28 @@ import type {
   WidgetTheme,
   WidgetVariant,
 } from '@tasuke/sdk';
-import { DEFAULT_WIDGET_APPEARANCE, MAX_WIDGET_RADIUS, MIN_WIDGET_RADIUS, WIDGET_COLOR_ROLES, WIDGET_PALETTES, resolveWidgetAppearance } from '@tasuke/sdk';
+import { DEFAULT_WIDGET_APPEARANCE, MAX_WIDGET_RADIUS, MIN_WIDGET_RADIUS, PUBLIC_PAGE_TEXT_LIMITS, WIDGET_COLOR_ROLES, WIDGET_PALETTES, resolvePublicPages, resolveWidgetAppearance } from '@tasuke/sdk';
 import { problemCode, problemFieldErrors } from './problem';
 import type { ProblemFieldError } from './problem';
 
 /**
  * The state of the product «Widget» page and of the organization's «Apariencia del widget» (ADR-0107 §17, §20, §22, ADR-0119): a draft of one level's own
  * options, whether each one is inherited or custom, the preview of the draft, the contrast warnings of the saved view and the refusals of a save mapped to their
- * fields. No UI here. The API stays the authority: it resolves, validates and measures the contrast; a pair below its contrast is a warning, never a refusal.
+ * fields. ADR-0163: a brand and the public pages are edited by the same state, each with its own options. No UI here. The API stays the authority: it resolves, validates and measures the contrast; a pair below its contrast is a warning, never a refusal.
  */
+
+/** One level's own options, of the widget, of a brand or of the public pages: each page only ever holds those of what it edits. */
+export type AppearanceLevel = WidgetAppearanceLevel & PublicPageLevel;
+export type AppearanceOptions = WidgetAppearanceOptions & PublicPageOptions;
 
 /**
  * A view as the page state reads it: one level's own options, the level above it, the result and the pairs of that result below their contrast. The product's
  * view is the API's as it is; the organization's has no level above it but the Tasuke defaults, and lists the products that inherit it below their contrast
  * (`organizationWidgetView`).
  */
-export type WidgetAppearanceView = Pick<ProductWidgetAppearance, 'options' | 'organization' | 'resolved' | 'contrastWarnings'> & {
+export type WidgetAppearanceView = Pick<ProductWidgetAppearance, 'resolved' | 'contrastWarnings'> & {
+  readonly options: AppearanceLevel;
+  readonly organization: AppearanceLevel;
   /** ADR-0163 §3: the brand of the product, under its own options; a group and the organization have none here. */
   readonly brand?: BrandLevel;
   /** The brand of the organization, under everything but the Tasuke defaults. */
@@ -57,6 +73,13 @@ export const brandView = (view: ProductBrand | OrganizationBrand): WidgetAppeara
   contrastWarnings: view.contrastWarnings,
   ...('productContrastWarnings' in view ? { productContrastWarnings: view.productContrastWarnings } : {}),
 });
+
+/** The public pages as the same page state reads them (ADR-0163 §5): the options of the widget show their defaults, which these pages never offer. */
+export const publicPagesView = (view: ProductPublicPages | OrganizationPublicPages): WidgetAppearanceView => {
+  const { colors, radius, logo, theme } = view.resolved;
+  const above = 'organization' in view ? { organization: view.organization, brand: view.brand, organizationBrand: view.organizationBrand } : { organization: {}, organizationBrand: view.brand };
+  return { options: view.options, ...above, resolved: { ...DEFAULT_WIDGET_APPEARANCE, colors, radius, logo, theme }, contrastWarnings: view.contrastWarnings };
+};
 
 /**
  * «Reintentar» on a widget appearance page reads the workspace and the view again, each on its own: one failing never stops the other. It never rejects; it
@@ -95,11 +118,24 @@ export function latestWidgetRetry(workspace: () => Promise<unknown>, view: () =>
 export type WidgetColorKey = `colors.${WidgetPalette}.${WidgetColorRole}`;
 export const WIDGET_SCALAR_KEYS = ['theme', 'variant', 'font', 'radius', 'tasu', 'seal'] as const;
 export type WidgetScalarKey = (typeof WIDGET_SCALAR_KEYS)[number];
+/** ADR-0163 §5: what only the public pages have. */
+const PAGE_SCALAR_KEYS = ['header', 'background', 'rating'] as const;
+export type PageScalarKey = (typeof PAGE_SCALAR_KEYS)[number];
+export const PAGE_LANGUAGES = ['es', 'en'] as const;
+export type PageLanguage = (typeof PAGE_LANGUAGES)[number];
+/** The texts of a page, in the order the API lists them. */
+export const PAGE_TEXTS = Object.keys(PUBLIC_PAGE_TEXT_LIMITS) as readonly PublicPageText[];
+/** One text in one language: each inherits on its own. */
+export type PageTextKey = `texts.${PageLanguage}.${PublicPageText}`;
+export type PageOptionKey = PageScalarKey | PageTextKey;
 /** One option of the page: what can be inherited or customized on its own. The logos are not options: they change through their own routes (§21). */
-export type WidgetOptionKey = WidgetScalarKey | WidgetColorKey;
+export type WidgetOptionKey = WidgetScalarKey | WidgetColorKey | PageOptionKey;
 
 export const WIDGET_COLOR_KEYS: readonly WidgetColorKey[] = WIDGET_PALETTES.flatMap((palette) => WIDGET_COLOR_ROLES.map((role): WidgetColorKey => `colors.${palette}.${role}`));
 export const WIDGET_OPTION_KEYS: readonly WidgetOptionKey[] = [...WIDGET_SCALAR_KEYS, ...WIDGET_COLOR_KEYS];
+const PAGE_TEXT_KEYS: readonly PageTextKey[] = PAGE_LANGUAGES.flatMap((language) => PAGE_TEXTS.map((text): PageTextKey => `texts.${language}.${text}`));
+/** Every option a page of this state may edit. */
+const ALL_OPTION_KEYS: readonly WidgetOptionKey[] = [...WIDGET_OPTION_KEYS, ...PAGE_SCALAR_KEYS, ...PAGE_TEXT_KEYS];
 
 interface ScalarDraftValues {
   readonly theme: WidgetTheme;
@@ -110,8 +146,13 @@ interface ScalarDraftValues {
   readonly tasu: boolean;
   readonly seal: boolean;
 }
-/** The value of an option in the draft: a colour as typed (`#rrggbb` once valid), the radius as typed, the other options as the API names them. */
-export type WidgetDraftValue<K extends WidgetOptionKey> = K extends WidgetColorKey ? string : K extends WidgetScalarKey ? ScalarDraftValues[K] : never;
+interface PageDraftValues {
+  readonly header: PublicPageHeader;
+  readonly background: PublicPageBackground;
+  readonly rating: PublicPageRating;
+}
+/** The value of an option in the draft: a colour as typed (`#rrggbb` once valid), the radius and a text as typed, the other options as the API names them. */
+export type WidgetDraftValue<K extends WidgetOptionKey> = K extends WidgetColorKey | PageTextKey ? string : K extends WidgetScalarKey ? ScalarDraftValues[K] : K extends PageScalarKey ? PageDraftValues[K] : never;
 
 /** The product's own options, one key per option: a key that is absent is inherited (from the organization, else the Tasuke default). */
 export type WidgetAppearanceDraft = { readonly [K in WidgetOptionKey]?: WidgetDraftValue<K> };
@@ -121,19 +162,32 @@ export type WidgetOptionState = 'inherited' | 'custom';
 const isColorKey = (key: WidgetOptionKey): key is WidgetColorKey => key.startsWith('colors.');
 const colorPathOf = (key: WidgetColorKey): readonly [WidgetPalette, WidgetColorRole] => key.split('.').slice(1) as unknown as readonly [WidgetPalette, WidgetColorRole];
 
+const isTextKey = (key: WidgetOptionKey): key is PageTextKey => key.startsWith('texts.');
+const isPageKey = (key: WidgetOptionKey): key is PageOptionKey => isTextKey(key) || (PAGE_SCALAR_KEYS as readonly string[]).includes(key);
+export const textPathOf = (key: PageTextKey): readonly [PageLanguage, PublicPageText] => key.split('.').slice(1) as unknown as readonly [PageLanguage, PublicPageText];
+
 /** What a level sets for an option, as a draft value; `undefined` when the level leaves it out. */
-function levelValue<K extends WidgetOptionKey>(level: WidgetAppearanceLevel, key: K): WidgetDraftValue<K> | undefined {
+function levelValue<K extends WidgetOptionKey>(level: AppearanceLevel, key: K): WidgetDraftValue<K> | undefined {
   if (isColorKey(key)) {
     const [palette, role] = colorPathOf(key);
     return level.colors?.[palette]?.[role] as WidgetDraftValue<K> | undefined;
   }
-  const scalar: WidgetScalarKey = key;
+  if (isTextKey(key)) {
+    const [language, text] = textPathOf(key);
+    return level.texts?.[language]?.[text] as WidgetDraftValue<K> | undefined;
+  }
+  const scalar: WidgetScalarKey | PageScalarKey = key;
   const value = level[scalar];
   return (key === 'radius' && typeof value === 'number' ? String(value) : value) as WidgetDraftValue<K> | undefined;
 }
 
-/** The value an option takes in a resolved appearance, as a draft value. */
-function resolvedValue<K extends WidgetOptionKey>(resolved: ResolvedWidgetAppearance, key: K): WidgetDraftValue<K> {
+/** The value an option takes with this draft saved, as a draft value. */
+function resolvedValue<K extends WidgetOptionKey>(draft: WidgetAppearanceDraft, view: WidgetAppearanceView, key: K): WidgetDraftValue<K> {
+  if (isPageKey(key)) {
+    const { header, background, rating, texts } = resolvedPages(draft, view);
+    return levelValue({ header, background, rating, texts }, key) as WidgetDraftValue<K>;
+  }
+  const resolved = resolvedPreview(draft, view);
   if (isColorKey(key)) {
     const [palette, role] = colorPathOf(key);
     return resolved.colors[palette][role] as WidgetDraftValue<K>;
@@ -145,7 +199,7 @@ function resolvedValue<K extends WidgetOptionKey>(resolved: ResolvedWidgetAppear
 
 /** The draft of a loaded view: the product's own options only, so each absent one shows as inherited. */
 export function widgetDraftOf(view: WidgetAppearanceView): WidgetAppearanceDraft {
-  const entries = WIDGET_OPTION_KEYS.flatMap((key) => {
+  const entries = ALL_OPTION_KEYS.flatMap((key) => {
     const value = levelValue(view.options, key);
     return value === undefined ? [] : [[key, value] as const];
   });
@@ -177,7 +231,7 @@ export function inheritOption(draft: WidgetAppearanceDraft, key: WidgetOptionKey
 
 /** «Personalizar»: the option joins the draft at the value it shows now (the preview's), so nothing on screen changes; a custom option keeps its value. */
 export function customizeOption(draft: WidgetAppearanceDraft, key: WidgetOptionKey, view: WidgetAppearanceView): WidgetAppearanceDraft {
-  return draft[key] === undefined ? setOption(draft, key, resolvedValue(resolvedPreview(draft, view), key)) : draft;
+  return draft[key] === undefined ? setOption(draft, key, resolvedValue(draft, view, key)) : draft;
 }
 
 /**
@@ -194,7 +248,7 @@ export function customizePalette(draft: WidgetAppearanceDraft, palette: WidgetPa
 
 /** The value an option shows: its own as typed when custom, else the value it resolves to. */
 export function optionValue<K extends WidgetOptionKey>(draft: WidgetAppearanceDraft, view: WidgetAppearanceView, key: K): WidgetDraftValue<K> {
-  return (draft[key] as WidgetDraftValue<K> | undefined) ?? resolvedValue(resolvedPreview(draft, view), key);
+  return (draft[key] as WidgetDraftValue<K> | undefined) ?? resolvedValue(draft, view, key);
 }
 
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;
@@ -207,9 +261,15 @@ const radiusOf = (value: string): number | undefined => {
   return radius >= MIN_WIDGET_RADIUS && radius <= MAX_WIDGET_RADIUS ? radius : undefined;
 };
 
-export type WidgetDraftError = 'INVALID_COLOR' | 'INVALID_RADIUS';
+/** What is wrong with a text as typed; the spaces around it are never saved. */
+const textErrorOf = (key: PageTextKey, value: string): 'EMPTY_TEXT' | 'TEXT_TOO_LONG' | undefined => {
+  const { length } = value.trim();
+  return length === 0 ? 'EMPTY_TEXT' : length > PUBLIC_PAGE_TEXT_LIMITS[textPathOf(key)[1]] ? 'TEXT_TOO_LONG' : undefined;
+};
 
-/** The options that cannot be sent as they are: a colour that is not `#rrggbb`, a radius that is not a whole number from 0 to 24. Empty when the draft can be saved. */
+export type WidgetDraftError = 'INVALID_COLOR' | 'INVALID_RADIUS' | 'EMPTY_TEXT' | 'TEXT_TOO_LONG';
+
+/** The options that cannot be sent as they are: a colour that is not `#rrggbb`, a radius that is not a whole number from 0 to 24, a text that is empty or too long. Empty when the draft can be saved. */
 export function draftErrors(draft: WidgetAppearanceDraft): Partial<Record<WidgetOptionKey, WidgetDraftError>> {
   const errors: Partial<Record<WidgetOptionKey, WidgetDraftError>> = {};
   for (const key of WIDGET_COLOR_KEYS) {
@@ -217,17 +277,29 @@ export function draftErrors(draft: WidgetAppearanceDraft): Partial<Record<Widget
     if (value !== undefined && !HEX_COLOR.test(value.trim())) errors[key] = 'INVALID_COLOR';
   }
   if (draft.radius !== undefined && radiusOf(draft.radius) === undefined) errors.radius = 'INVALID_RADIUS';
+  for (const key of PAGE_TEXT_KEYS) {
+    const value = draft[key];
+    const error = value === undefined ? undefined : textErrorOf(key, value);
+    if (error !== undefined) errors[key] = error;
+  }
   return errors;
 }
 
 /** The draft as one level of the API, with only its valid values (an invalid one is left out, so it inherits). */
-function levelOf(draft: WidgetAppearanceDraft): WidgetAppearanceOptions {
+function levelOf(draft: WidgetAppearanceDraft): AppearanceOptions {
   const colors: Partial<Record<WidgetPalette, Partial<Record<WidgetColorRole, string>>>> = {};
   for (const key of WIDGET_COLOR_KEYS) {
     const value = draft[key];
     if (value === undefined || !HEX_COLOR.test(value.trim())) continue;
     const [palette, role] = colorPathOf(key);
     colors[palette] = { ...colors[palette], [role]: normalizedColor(value) };
+  }
+  const texts: Partial<Record<PageLanguage, PublicPageTextLevel>> = {};
+  for (const key of PAGE_TEXT_KEYS) {
+    const value = draft[key];
+    if (value === undefined || textErrorOf(key, value) !== undefined) continue;
+    const [language, text] = textPathOf(key);
+    texts[language] = { ...texts[language], [text]: value.trim() };
   }
   const radius = draft.radius === undefined ? undefined : radiusOf(draft.radius);
   return {
@@ -238,6 +310,10 @@ function levelOf(draft: WidgetAppearanceDraft): WidgetAppearanceOptions {
     ...(draft.tasu === undefined ? {} : { tasu: draft.tasu }),
     ...(draft.seal === undefined ? {} : { seal: draft.seal }),
     ...(Object.keys(colors).length === 0 ? {} : { colors }),
+    ...(draft.header === undefined ? {} : { header: draft.header }),
+    ...(draft.background === undefined ? {} : { background: draft.background }),
+    ...(draft.rating === undefined ? {} : { rating: draft.rating }),
+    ...(Object.keys(texts).length === 0 ? {} : { texts }),
   };
 }
 
@@ -245,18 +321,24 @@ function levelOf(draft: WidgetAppearanceDraft): WidgetAppearanceOptions {
  * The appearance the widget would show with this draft saved: the draft over the organization over the Tasuke defaults, as the API resolves it (the SDK's
  * resolver). A value still being typed shows the inherited one. The logos are the saved ones: they change only through their own routes.
  */
-export function resolvedPreview(draft: WidgetAppearanceDraft, view: WidgetAppearanceView): ResolvedWidgetAppearance {
-  const product: WidgetAppearanceLevel = { ...levelOf(draft), ...(view.options.logo === undefined ? {} : { logo: view.options.logo }) };
-  return resolveWidgetAppearance({ product, productBrand: view.brand ?? {}, organization: view.organization, organizationBrand: view.organizationBrand ?? {} });
-}
+export const resolvedPreview = (draft: WidgetAppearanceDraft, view: WidgetAppearanceView): ResolvedWidgetAppearance => resolveWidgetAppearance(levelsOf(draft, view));
+/** The same for the public pages (ADR-0163 §5), with their header, background, rating and texts. */
+export const resolvedPages = (draft: WidgetAppearanceDraft, view: WidgetAppearanceView): ResolvedPublicPages => resolvePublicPages(levelsOf(draft, view));
+
+const levelsOf = (draft: WidgetAppearanceDraft, view: WidgetAppearanceView): Record<'product' | 'organization', AppearanceLevel> & Record<'productBrand' | 'organizationBrand', BrandLevel> => ({
+  product: { ...levelOf(draft), ...(view.options.logo === undefined ? {} : { logo: view.options.logo }) },
+  productBrand: view.brand ?? {},
+  organization: view.organization,
+  organizationBrand: view.organizationBrand ?? {},
+});
 
 /** One canonical text per draft: colours in lower case, values trimmed, keys sorted, so a draft that would save the same options reads the same. */
 function canonicalDraft(draft: WidgetAppearanceDraft): string {
-  const entries = WIDGET_OPTION_KEYS.flatMap((key): Array<readonly [WidgetOptionKey, string | number | boolean]> => {
+  const entries = ALL_OPTION_KEYS.flatMap((key): Array<readonly [WidgetOptionKey, string | number | boolean]> => {
     const value = draft[key];
     if (value === undefined) return [];
     if (typeof value !== 'string') return [[key, value]];
-    return [[key, isColorKey(key) ? normalizedColor(value) : (radiusOf(value) ?? value.trim())]];
+    return [[key, isColorKey(key) ? normalizedColor(value) : key === 'radius' ? (radiusOf(value) ?? value.trim()) : value.trim()]];
   });
   return JSON.stringify(entries.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
 }
@@ -264,7 +346,7 @@ function canonicalDraft(draft: WidgetAppearanceDraft): string {
 /** Whether the draft would change what the product has saved: compared canonically, so case, spaces and key order do not count. */
 export const isDraftDirty = (draft: WidgetAppearanceDraft, view: WidgetAppearanceView): boolean => canonicalDraft(draft) !== canonicalDraft(widgetDraftOf(view));
 
-export type WidgetSaveBody = { readonly ok: true; readonly body: WidgetAppearanceOptions } | { readonly ok: false; readonly errors: Partial<Record<WidgetOptionKey, WidgetDraftError>> };
+export type WidgetSaveBody = { readonly ok: true; readonly body: AppearanceOptions } | { readonly ok: false; readonly errors: Partial<Record<WidgetOptionKey, WidgetDraftError>> };
 
 /** The body of the PUT (the product's own options, replacing the saved ones), or the options to fix first. The page never sends an invalid colour or radius. */
 export function saveBodyOf(draft: WidgetAppearanceDraft): WidgetSaveBody {
@@ -355,7 +437,7 @@ export interface WidgetFieldProblems {
   readonly unplaced: boolean;
 }
 
-const OPTION_KEYS: ReadonlySet<string> = new Set(WIDGET_OPTION_KEYS);
+const OPTION_KEYS: ReadonlySet<string> = new Set(ALL_OPTION_KEYS);
 const isOptionKey = (value: string): value is WidgetOptionKey => OPTION_KEYS.has(value);
 
 /** `#/colors/light/accent` (or `/colors/light/accent`) as `colors.light.accent`; `undefined` for a pointer to anything that is not an option of the page. */

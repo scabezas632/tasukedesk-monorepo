@@ -1,21 +1,23 @@
 // @vitest-environment happy-dom
 import { flushPromises, mount } from '@vue/test-utils';
 import type { VueWrapper } from '@vue/test-utils';
-import { resolveWidgetAppearance } from '@tasuke/sdk';
+import { resolvePublicPages, resolveWidgetAppearance } from '@tasuke/sdk';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Component } from 'vue';
 import { ref } from 'vue';
 import { i18n } from '../../test-support/setup';
 import OrganizationBrandPage from '../platform/brand.vue';
+import OrganizationPublicPagesPage from '../platform/public-pages.vue';
 import ProductBrandPage from '../product/brand.vue';
+import ProductPublicPagesPage from '../product/public-pages.vue';
 
-/** The «Marca» pages outside Nuxt (ADR-0163 §4): each reads and saves its own route; the panel they share has its own tests. */
+/** The «Marca» and «Páginas públicas» pages outside Nuxt (ADR-0163 §4): each reads and saves its own route; the panel they share has its own tests. */
 const t = (key: string): string => i18n.global.t(key);
 const { colors, radius, logo } = resolveWidgetAppearance({ product: { radius: 4 }, organization: {} });
 const VIEW = { options: { radius: 4 }, organization: {}, resolved: { colors, radius, logo }, contrastWarnings: [], productContrastWarnings: [] };
 
-function stub(platformAdmin = true): ReturnType<typeof vi.fn> {
-  const api = vi.fn(() => Promise.resolve(VIEW));
+function stub(platformAdmin = true, view: unknown = VIEW): ReturnType<typeof vi.fn> {
+  const api = vi.fn(() => Promise.resolve(view));
   const answered = { status: ref('success'), error: ref(undefined), refresh: vi.fn(() => Promise.resolve()) };
   Object.assign(globalThis, {
     useApi: () => api,
@@ -54,6 +56,27 @@ describe.each([
     save?.click();
     await flushPromises();
     expect(api).toHaveBeenCalledWith(route, { method: 'PUT', body: { radius: 8 } });
+    wrapper.unmount();
+  });
+});
+
+describe.each([
+  ['a product', ProductPublicPagesPage, '/api/products/p1/public-pages', 'config.publicPages', '/product/brand'],
+  ['the organization', OrganizationPublicPagesPage, '/api/installation/public-pages', 'config.orgPublicPages', '/platform/brand'],
+])('the «Páginas públicas» page of %s', (_, page, route, copy, brandPage) => {
+  it('reads and saves its own options, and leads to the brand it wears', async () => {
+    const options = { rating: 'numbers' } as const;
+    const api = stub(true, { options, organization: {}, brand: {}, organizationBrand: {}, resolved: resolvePublicPages({ product: options, organization: {} }), contrastWarnings: [] });
+    const wrapper = await mountPage(page);
+    expect(wrapper.get('h1').text()).toBe(t(`${copy}.title`));
+    expect(wrapper.text()).toContain(t(`${copy}.description`));
+    expect(api).toHaveBeenCalledWith(route);
+    expect(wrapper.get('[data-part="brand-link"]').attributes('href')).toBe(brandPage);
+    await wrapper.get('[data-option="rating"] input[value="faces"]').setValue(true);
+    const save = [...document.querySelectorAll('button')].find((button) => button.textContent?.includes(t('config.widget.save')));
+    save?.click();
+    await flushPromises();
+    expect(api).toHaveBeenCalledWith(route, { method: 'PUT', body: { rating: 'faces' } });
     wrapper.unmount();
   });
 });

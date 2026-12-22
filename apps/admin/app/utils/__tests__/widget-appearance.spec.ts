@@ -1,5 +1,5 @@
-import type { ProductWidgetAppearance } from '@tasuke/sdk';
-import { resolveWidgetAppearance } from '@tasuke/sdk';
+import type { ProductPublicPages, ProductWidgetAppearance } from '@tasuke/sdk';
+import { DEFAULT_PUBLIC_PAGES, resolvePublicPages, resolveWidgetAppearance } from '@tasuke/sdk';
 import { describe, expect, it, vi } from 'vitest';
 import {
   brandView,
@@ -13,6 +13,8 @@ import {
   inheritedSource,
   isDraftDirty,
   organizationWidgetView,
+  publicPagesView,
+  resolvedPages,
   optionState,
   optionValue,
   resolvedPreview,
@@ -268,6 +270,57 @@ describe('the brand under the options of the widget (ADR-0163 §3)', () => {
     expect([inheritedSource(state, 'colors.light.accent'), inheritedSource(state, 'radius')]).toEqual(['organizationBrand', 'default']);
     expect(resolvedPreview(widgetDraftOf(state), state)).toEqual(state.resolved);
     expect(saveBodyOf(setOption(widgetDraftOf(state), 'colors.dark.accent', '#A5B4FC'))).toEqual({ ok: true, body: { radius: 3, colors: { dark: { accent: '#a5b4fc' } } } });
+  });
+});
+
+describe('the public pages, read by the same page state (ADR-0163 §5)', () => {
+  const pagesOf = (options: ProductPublicPages['options'], above: Partial<Pick<ProductPublicPages, 'brand' | 'organization' | 'organizationBrand'>> = {}): ProductPublicPages => {
+    const { brand = {}, organization = {}, organizationBrand = {} } = above;
+    return { options, brand, organization, organizationBrand, resolved: resolvePublicPages({ product: options, productBrand: brand, organization, organizationBrand }), contrastWarnings: [] };
+  };
+  const view = publicPagesView(
+    pagesOf(
+      { header: 'logo', radius: 4, texts: { es: { footer: 'Escríbenos.' } } },
+      { brand: { colors: { light: { accent: '#0f766e' } } }, organization: { rating: 'numbers', texts: { es: { footer: 'De la organización', formTitle: 'Tus datos' } } }, organizationBrand: { radius: 6 } },
+    ),
+  );
+
+  it('holds each option and each text of each language on its own, and says where the rest come from', () => {
+    const draft = widgetDraftOf(view);
+    expect(draft).toEqual({ header: 'logo', radius: '4', 'texts.es.footer': 'Escríbenos.' });
+    expect((['rating', 'texts.es.formTitle', 'colors.light.accent', 'background', 'texts.en.footer'] as const).map((key) => inheritedSource(view, key))).toEqual(['organization', 'organization', 'brand', 'default', 'default']);
+    expect(optionValue(draft, view, 'texts.es.formTitle')).toBe('Tus datos');
+    expect(optionValue(inheritOption(draft, 'texts.es.footer'), view, 'texts.es.footer')).toBe('De la organización');
+    expect(customizeOption(draft, 'rating', view).rating).toBe('numbers');
+  });
+
+  it('previews the draft as the API resolves it, a text still empty showing the inherited one', () => {
+    const draft = setOption(setOption(widgetDraftOf(view), 'background', 'brand'), 'texts.en.surveyQuestion', '  How was it? ');
+    const pages = resolvedPages(draft, view);
+    expect(pages).toMatchObject({ header: 'logo', background: 'brand', rating: 'numbers', radius: 4 });
+    expect([pages.texts.en.surveyQuestion, pages.texts.es.footer, pages.colors.light.accent]).toEqual(['How was it?', 'Escríbenos.', '#0f766e']);
+    expect(resolvedPages(setOption(draft, 'texts.es.footer', ' '), view).texts.es.footer).toBe('De la organización');
+    expect(resolvedPages({}, publicPagesView(pagesOf({})))).toEqual(DEFAULT_PUBLIC_PAGES);
+  });
+
+  it('saves only its own options, the texts trimmed, and refuses one that is empty or too long', () => {
+    const draft = setOption(setOption(widgetDraftOf(view), 'texts.en.formTitle', ' Your details '), 'theme', 'auto');
+    expect(saveBodyOf(draft)).toEqual({ ok: true, body: { header: 'logo', radius: 4, theme: 'auto', texts: { es: { footer: 'Escríbenos.' }, en: { formTitle: 'Your details' } } } });
+    const wrong = setOption(setOption(draft, 'texts.es.footer', ' '), 'texts.es.surveyQuestion', 'x'.repeat(121));
+    expect(saveBodyOf(wrong)).toEqual({ ok: false, errors: { 'texts.es.footer': 'EMPTY_TEXT', 'texts.es.surveyQuestion': 'TEXT_TOO_LONG' } });
+  });
+
+  it('compares a text as it would be saved: spaces around it do not count, and digits are text', () => {
+    const saved = publicPagesView(pagesOf({ texts: { es: { footer: '07' } } }));
+    expect(isDraftDirty(setOption(widgetDraftOf(saved), 'texts.es.footer', ' 07 '), saved)).toBe(false);
+    expect(isDraftDirty(setOption(widgetDraftOf(saved), 'texts.es.footer', '7'), saved)).toBe(true);
+  });
+
+  it('puts a refusal of the API on its text, and reads the organization with only its brand above', () => {
+    expect(widgetFieldProblems({ fieldErrors: [{ pointer: '#/texts/es/footer', code: 'too_big' }] })).toEqual({ fields: { 'texts.es.footer': { kind: 'invalid', code: 'too_big' } }, unplaced: false });
+    const { options, resolved, contrastWarnings } = pagesOf({ rating: 'numbers' });
+    const organization = publicPagesView({ options, brand: { radius: 9 }, resolved, contrastWarnings });
+    expect([inheritedSource(organization, 'radius'), inheritedSource(organization, 'header')]).toEqual(['organizationBrand', 'default']);
   });
 });
 

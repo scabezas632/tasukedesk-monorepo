@@ -319,3 +319,41 @@ describe.each([
     expect((await mutate(jar, 'DELETE', `${route}/logos/dark`)).status).toBe(200);
   });
 });
+
+/** ADR-0163 §4, §5: the public pages, with the routes of the «Páginas públicas» pages of a product and of the organization. */
+describe.each([
+  ['a product', `/v1/products/${PRODUCT}/public-pages`, `/api/products/${PRODUCT}/public-pages`],
+  ['the organization', '/v1/installation/public-pages', '/api/installation/public-pages'],
+])('the public pages of %s', (_, upstream, route) => {
+  const PAGES_VIEW = { options: { radius: 4 }, resolved: { colors: VIEW.resolved.colors, radius: 4, logo: VIEW.resolved.logo }, contrastWarnings: [] };
+
+  it('reads and saves it as the agent, and answers the view of the API as it is', async () => {
+    api.stub('GET', upstream, { status: 200, body: PAGES_VIEW });
+    api.stub('PUT', upstream, { status: 200, body: PAGES_VIEW });
+    expect(await (await send(jar, route)).json()).toEqual(PAGES_VIEW);
+    const body = { radius: 4, theme: 'auto', header: 'logo', background: 'brand', rating: 'numbers', colors: { dark: { accent: '#A5B4FC' } }, texts: { es: { surveyQuestion: '¿Qué tal?', footer: 'Escríbenos.' }, en: { formTitle: 'Your details' } } };
+    expect(await (await mutate(jar, 'PUT', route, body)).json()).toEqual(PAGES_VIEW);
+    expect(callTo('PUT', upstream)?.body).toEqual(body);
+    expect(callTo('PUT', upstream)?.headers.authorization).toMatch(/^Bearer /);
+  });
+
+  it('refuses what the pages do not have, a value or a text the API would refuse, and a logo in the options, without asking the API', async () => {
+    const bodies = [{ font: 'host' }, { tasu: true }, { logo: { light: 'abc' } }, { radius: 30 }, { header: 'none' }, { background: '#ffffff' }, { rating: 'stars' }, { texts: { fr: { footer: 'Bonjour' } } }];
+    const texts = [{ title: 'x' }, { footer: ' ' }, { footer: null }, { surveyQuestion: 'x'.repeat(121) }, { formIntro: 'x'.repeat(301) }];
+    for (const body of [...bodies, ...texts.map((es) => ({ texts: { es } }))]) expect((await mutate(jar, 'PUT', route, body)).status, JSON.stringify(body)).toBe(422);
+    expect(api.calls).toHaveLength(0);
+  });
+
+  it('uploads, streams and removes its logos', async () => {
+    api.stub('PUT', `${upstream}/logos/dark`, { status: 200, body: PAGES_VIEW });
+    api.stub('GET', `${upstream}/logos/dark`, { status: 200, body: WEBP, contentType: 'image/webp' });
+    api.stub('DELETE', `${upstream}/logos/dark`, { status: 200, body: PAGES_VIEW });
+    const form = new FormData();
+    form.append('file', new Blob([new Uint8Array(WEBP)], { type: 'image/png' }), 'logo.png');
+    expect((await send(jar, `${route}/logos/dark`, { method: 'PUT', headers: { origin: panelOrigin(), 'x-tasuke-csrf': '1' }, body: form })).status).toBe(200);
+    const image = await send(jar, `${route}/logos/dark`);
+    expect([image.headers.get('content-security-policy'), image.headers.get('cache-control')]).toEqual(["default-src 'none'; sandbox", 'private, no-store']);
+    expect(Buffer.from(await image.arrayBuffer())).toEqual(WEBP);
+    expect((await mutate(jar, 'DELETE', `${route}/logos/dark`)).status).toBe(200);
+  });
+});

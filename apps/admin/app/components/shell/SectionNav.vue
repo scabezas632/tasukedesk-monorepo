@@ -19,7 +19,7 @@ const options = computed(() => props.section.pages.map((page) => ({ value: page.
 
 /**
  * The pinned row takes the top of the window, and it wraps when its links do not fit, so what the window keeps free for a focused control follows the row's real height. The window is
- * the scroller, so this goes on the root; a row that is not pinned (a phone) reserves nothing.
+ * the scroller, so this goes on the root; a row that is not pinned (a phone) reserves nothing. `--pinned-row` says the same to what a page pins under the row.
  */
 const row = useTemplateRef<HTMLElement>('row');
 let observer: ResizeObserver | undefined;
@@ -28,7 +28,9 @@ function reserveRoom(): void {
   const element = row.value;
   if (!element) return;
   const style = getComputedStyle(element);
-  document.documentElement.style.scrollPaddingTop = style.position === 'sticky' ? `calc(${String(Number.parseFloat(style.top) + element.offsetHeight)}px + var(--space-2))` : '';
+  const pinned = style.position === 'sticky' ? `${String(Number.parseFloat(style.top) + element.offsetHeight)}px` : '';
+  document.documentElement.style.scrollPaddingTop = pinned === '' ? '' : `calc(${pinned} + var(--space-2))`;
+  document.documentElement.style.setProperty('--pinned-row', pinned);
 }
 
 onMounted(() => {
@@ -41,6 +43,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   observer?.disconnect();
   document.documentElement.style.scrollPaddingTop = '';
+  document.documentElement.style.removeProperty('--pinned-row');
 });
 </script>
 

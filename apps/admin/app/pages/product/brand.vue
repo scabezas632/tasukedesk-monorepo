@@ -5,5 +5,8 @@ import ProductAppearance from '../../components/config/ProductAppearance.vue';
 </script>
 
 <template>
-  <ProductAppearance kind="brand" />
+  <ProductAppearance
+    kind="brand"
+    section="brand"
+  />
 </template>

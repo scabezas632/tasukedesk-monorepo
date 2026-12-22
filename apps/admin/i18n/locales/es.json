@@ -1632,6 +1632,7 @@
       "slack": "Slack",
       "linear": "Linear",
       "brand": "Marca",
+      "publicPages": "Páginas públicas",
       "widget": "Widget",
       "quickReplies": "Respuestas rápidas",
       "tags": "Etiquetas",
@@ -1647,6 +1648,7 @@
       "products": "Productos",
       "productGroups": "Grupos",
       "organizationBrand": "Marca",
+      "organizationPublicPages": "Páginas públicas",
       "widgetAppearance": "Apariencia del widget",
       "organizationFields": "Campos de la organización",
       "agents": "Agentes",
@@ -4653,21 +4655,118 @@
           "widget": "Widget",
           "survey": "Encuesta de satisfacción",
           "form": "Formulario de datos"
-        },
-        "summary": "Vista previa: {page}, en tema {theme}, con encabezado {header}, acento {accent} y esquinas de {radius} px.",
-        "sample": {
-          "ticket": "Ticket #1042",
-          "surveyTitle": "¿Cómo te atendimos?",
-          "comment": "Comentario (opcional)",
-          "sendRating": "Enviar calificación",
-          "formTitle": "Completa tu solicitud",
-          "invoice": "Número de factura",
-          "copy": "Copia de la factura",
-          "required": "Obligatorio",
-          "choose": "Elegir archivos",
-          "send": "Enviar"
         }
       }
+    },
+    "publicPages": {
+      "title": "Páginas públicas",
+      "description": "Cómo ven tus clientes la encuesta de satisfacción y el formulario de datos. Lo que no personalices viene de la marca o de la organización.",
+      "saved": "Páginas públicas guardadas.",
+      "warnings": "Algunos colores no llegan al contraste recomendado, y las páginas pueden leerse con dificultad. Se guardan igual; junto a cada uno está el color sugerido.",
+      "logoPurpose": "Reemplaza al de la marca, solo en estas páginas.",
+      "logoHint": "PNG, WebP o JPEG, hasta 256 KB. Se muestra a 32 px de alto como máximo en la franja, y a 56 px cuando va centrado. No se aceptan SVG.",
+      "worn": {
+        "title": "La marca en las páginas",
+        "purpose": "Las páginas usan {brand}. Lo que personalices debajo cambia solo la encuesta y el formulario, no el widget."
+      },
+      "layout": {
+        "title": "Diseño",
+        "purpose": "Lo que comparten la encuesta y el formulario.",
+        "header": "Encabezado",
+        "headerOption": {
+          "band": {
+            "label": "Franja de color",
+            "hint": "Con el logotipo y el nombre del producto."
+          },
+          "logo": {
+            "label": "Logotipo centrado",
+            "hint": "Sin logotipo, muestra el nombre."
+          },
+          "name": {
+            "label": "Solo el nombre",
+            "hint": "Sin franja ni logotipo."
+          }
+        },
+        "background": "Fondo",
+        "backgroundOption": {
+          "tint": {
+            "label": "Tono suave",
+            "hint": "Un toque del acento. En el teléfono, la página ocupa toda la pantalla."
+          },
+          "surface": {
+            "label": "Superficie",
+            "hint": "El mismo color de la página, con un borde."
+          },
+          "brand": {
+            "label": "Color de la marca",
+            "hint": "El acento, también en el teléfono."
+          }
+        },
+        "theme": "Tema",
+        "themeOption": {
+          "light": "Claro",
+          "dark": "Oscuro",
+          "auto": "Automático (según el dispositivo del cliente)"
+        }
+      },
+      "rating": {
+        "title": "Calificación",
+        "purpose": "Cómo se elige la nota en la encuesta. La escala y los motivos se configuran en «Encuesta de satisfacción».",
+        "label": "Notas",
+        "option": {
+          "faces": {
+            "label": "Caras",
+            "hint": "De la más triste a la más contenta."
+          },
+          "numbers": {
+            "label": "Números",
+            "hint": "En las escalas de 1 a 3 y de 1 a 5. Bueno o malo siempre usa caras."
+          }
+        }
+      },
+      "texts": {
+        "title": "Textos",
+        "purpose": "Texto simple, sin enlaces ni datos del ticket. La página usa el idioma del navegador del cliente, y cada idioma se hereda por separado.",
+        "languages": "Idioma de los textos",
+        "es": "Español",
+        "en": "Inglés",
+        "field": {
+          "surveyQuestion": "Pregunta de la encuesta",
+          "surveyThanks": "Agradecimiento de la encuesta",
+          "formTitle": "Título del formulario",
+          "formIntro": "Introducción del formulario",
+          "footer": "Pie de página"
+        },
+        "limit": "Hasta {max} caracteres.",
+        "empty": "Este texto no puede quedar vacío.",
+        "invalid": "Escribe un texto de hasta {max} caracteres."
+      },
+      "preview": {
+        "purpose": "Así las verán tus clientes, con los cambios sin guardar.",
+        "pages": "Página de la vista previa",
+        "page": {
+          "survey": "Encuesta",
+          "form": "Formulario"
+        },
+        "state": "Estado",
+        "states": {
+          "open": "Al abrirla",
+          "low": "Con una nota baja",
+          "errors": "Con errores",
+          "done": "Al terminar",
+          "closed": "Vencida"
+        },
+        "device": "Pantalla",
+        "devices": {
+          "phone": "Teléfono",
+          "computer": "Computador"
+        },
+        "summary": "Vista previa: {page}, {state}, en {device} y tema {theme}, con encabezado de {header}, fondo de {background}, acento {accent} y esquinas de {radius} px."
+      }
+    },
+    "orgPublicPages": {
+      "title": "Páginas públicas",
+      "description": "Cómo se ven la encuesta de satisfacción y el formulario de datos de todos los productos. Cada producto puede personalizar lo suyo en su propia página «Páginas públicas»."
     },
     "orgBrand": {
       "title": "Marca",

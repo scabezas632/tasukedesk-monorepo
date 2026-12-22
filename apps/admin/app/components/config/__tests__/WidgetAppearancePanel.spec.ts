@@ -2,9 +2,11 @@
 import { flushPromises, mount } from '@vue/test-utils';
 import type { VueWrapper } from '@vue/test-utils';
 import type { ProductWidgetAppearance } from '@tasuke/sdk';
-import { resolveWidgetAppearance } from '@tasuke/sdk';
+import { resolvePublicPages, resolveWidgetAppearance } from '@tasuke/sdk';
 import { describe, expect, it, vi } from 'vitest';
 import { i18n } from '../../../test-support/setup';
+import { PUBLIC_PAGE_SAMPLE } from '../../../utils/public-page-sample';
+import { publicPagesView } from '../../../utils/widget-appearance';
 import WidgetAppearancePanel from '../WidgetAppearancePanel.vue';
 
 /** The «Widget» panel on its own (ADR-0107 §22): a new view of the level it edits keeps an unsaved draft, a view of another level or product never does. */
@@ -144,9 +146,59 @@ describe('the widget appearance panel', () => {
     await wrapper.get('[data-option="radius"] input').setValue('8');
     expect(wrapper.get('[data-part="page-drawing"]').attributes('style')).toContain('--p-radius: 8px');
     await wrapper.get('[data-part="widget-preview"] select').setValue('form');
-    expect(wrapper.get('[data-part="page-drawing"]').text()).toContain(t('config.brand.preview.sample.formTitle'));
+    expect(wrapper.get('[data-part="page-drawing"]').text()).toContain('Completa tu solicitud');
+    expect(wrapper.get('[data-part="page-drawing"]').text()).toContain(PUBLIC_PAGE_SAMPLE.es.requiredTitle);
     saveButton(wrapper).click();
     await flushPromises();
     expect(save).toHaveBeenCalledWith({ radius: 8 });
+  });
+
+  it('edits the design, the rating and the texts of the public pages, and previews both with their states, their language and their screen (ADR-0163 §4, §5)', async () => {
+    const options = { texts: { es: { footer: 'Escríbenos.' } } };
+    const view = publicPagesView({ options, brand: { radius: 6 }, organization: { rating: 'numbers' }, organizationBrand: {}, resolved: resolvePublicPages({ product: options, productBrand: { radius: 6 }, organization: { rating: 'numbers' } }), contrastWarnings: [] });
+    const save = vi.fn(() => Promise.resolve(view as ProductWidgetAppearance));
+    const wrapper = mountPanel('product:a', view as ProductWidgetAppearance, { save });
+    await wrapper.setProps({ kind: 'publicPages', brandPage: '/product/brand' });
+    expect(wrapper.findAll('[data-card]').map((card) => card.attributes('data-card'))).toEqual(['layout', 'rating', 'texts', 'worn-brand', 'brand', 'colors', 'shape']);
+    expect(wrapper.find('[data-option="font"]').exists()).toBe(false);
+    expect(wrapper.get('[data-option="rating"] [data-part="inherit-source"]').text()).toContain(t('config.widget.inherit.organization'));
+
+    const drawing = () => wrapper.get('[data-part="page-drawing"]');
+    expect(drawing().text()).toContain('Escríbenos.');
+    await wrapper.get('[data-option="background"] [data-part="customize"]').trigger('click');
+    await wrapper.get('[data-option="background"] input[value="brand"]').setValue(true);
+    expect(drawing().attributes('data-background')).toBe('brand');
+
+    await wrapper.findAll('[data-part="text-languages"] [role="tab"]')[1]?.trigger('click');
+    await wrapper.get('[data-option="texts.en.surveyQuestion"] [data-part="customize"]').trigger('click');
+    await wrapper.get('[data-option="texts.en.surveyQuestion"] input').setValue('How was it?');
+    expect(drawing().text()).toContain('How was it?');
+    expect(drawing().text()).toContain(PUBLIC_PAGE_SAMPLE.en.submit);
+    await wrapper.get('[data-part="preview-state"] select').setValue('done');
+    expect(drawing().text()).toContain(PUBLIC_PAGE_SAMPLE.en.thanks);
+    await wrapper.findAll('[data-part="preview-pages"] [role="tab"]')[1]?.trigger('click');
+    expect([drawing().attributes('data-page'), drawing().attributes('data-state')]).toEqual(['form', 'open']);
+    await wrapper.get('[data-part="preview-device"] select').setValue('computer');
+    expect(drawing().attributes('data-device')).toBe('computer');
+
+    saveButton(wrapper).click();
+    await flushPromises();
+    expect(save).toHaveBeenCalledWith({ background: 'brand', texts: { es: { footer: 'Escríbenos.' }, en: { surveyQuestion: 'How was it?' } } });
+  });
+
+  it('says beside a text that it cannot be saved empty, opens its language, and saves nothing', async () => {
+    const options = { texts: { en: { footer: 'Write to us.' } } };
+    const view = publicPagesView({ options, brand: {}, organization: {}, organizationBrand: {}, resolved: resolvePublicPages({ product: options, organization: {} }), contrastWarnings: [] });
+    const save = vi.fn();
+    const wrapper = mountPanel('product:a', view as ProductWidgetAppearance, { save });
+    await wrapper.setProps({ kind: 'publicPages' });
+    const languages = () => wrapper.findAll('[data-part="text-languages"] [role="tab"]');
+    await languages()[1]?.trigger('click');
+    await wrapper.get('[data-option="texts.en.footer"] textarea').setValue(' ');
+    await languages()[0]?.trigger('click');
+    saveButton(wrapper).click();
+    await flushPromises();
+    expect(save).not.toHaveBeenCalled();
+    expect(wrapper.get('[data-option="texts.en.footer"]').text()).toContain(t('config.publicPages.texts.empty'));
   });
 });

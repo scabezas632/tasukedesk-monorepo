@@ -1,27 +1,30 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import type { ProductBrand, ProductWidgetAppearance, WidgetAppearanceOptions } from '@tasuke/sdk';
+import type { ProductBrand, ProductPublicPages, ProductWidgetAppearance } from '@tasuke/sdk';
 import ConfigPage from './ConfigPage.vue';
 import WidgetAppearancePanel from './WidgetAppearancePanel.vue';
 import { problemCode } from '../../utils/problem';
-import { brandView, latestWidgetRetry } from '../../utils/widget-appearance';
-import type { WidgetAppearanceView } from '../../utils/widget-appearance';
+import { brandView, latestWidgetRetry, publicPagesView } from '../../utils/widget-appearance';
+import type { AppearanceOptions, WidgetAppearanceView } from '../../utils/widget-appearance';
 import type { SectionId } from '../../utils/navigation';
 
 /**
- * ADR-0163 §4: the «Marca» and the «Widget» pages of a product, which differ in what they edit and in the route that keeps it.
+ * ADR-0163 §4: the «Marca», the «Páginas públicas» and the «Widget» pages of a product, which differ in what they edit and in the route that keeps it.
  *
  * ADR-0107 §17, §21, §22: the product «Widget» page (Producto › Canales). It reads the product's view (its own options, the organization's and the result) and
  * hands the panel the calls to the BFF: the save of the options and the change of a logo, each answering the new view. The API decides who may do either.
  */
-const props = defineProps<{ kind: 'brand' | 'widget'; section?: SectionId }>();
+const props = defineProps<{ kind: 'brand' | 'publicPages' | 'widget'; section?: SectionId }>();
 const { t } = useI18n();
 const api = useApi();
 const { productId, productName, state: baseState, code: baseCode, retry } = useConfigScreen();
-const route = (): string => `/api/products/${productId.value ?? ''}/${props.kind === 'brand' ? 'brand' : 'widget-appearance'}`;
-/** Every call answers the view of what the page edits; a brand is read as the same page state (`brandView`). */
-const read = async (...call: [path: string, options?: { method: 'PUT' | 'DELETE'; body?: WidgetAppearanceOptions | FormData }]): Promise<WidgetAppearanceView> =>
-  props.kind === 'brand' ? brandView(await api<ProductBrand>(...call)) : api<ProductWidgetAppearance>(...call);
+const PATHS = { brand: 'brand', publicPages: 'public-pages', widget: 'widget-appearance' } as const;
+const route = (): string => `/api/products/${productId.value ?? ''}/${PATHS[props.kind]}`;
+/** Every call answers the view of what the page edits, read as the same page state. */
+const read = async (...call: [path: string, options?: { method: 'PUT' | 'DELETE'; body?: AppearanceOptions | FormData }]): Promise<WidgetAppearanceView> => {
+  if (props.kind === 'brand') return brandView(await api<ProductBrand>(...call));
+  return props.kind === 'publicPages' ? publicPagesView(await api<ProductPublicPages>(...call)) : api<ProductWidgetAppearance>(...call);
+};
 const appearance = useAsyncData(
   () => `${props.kind}-appearance-${productId.value ?? 'none'}`,
   () => (productId.value === undefined ? Promise.resolve(null) : read(route())),
@@ -55,7 +58,7 @@ watch(
   { flush: 'sync' },
 );
 
-const save = (body: WidgetAppearanceOptions): Promise<WidgetAppearanceView> => read(route(), { method: 'PUT', body });
+const save = (body: AppearanceOptions): Promise<WidgetAppearanceView> => read(route(), { method: 'PUT', body });
 function uploadLogo(theme: 'light' | 'dark', file: File): Promise<WidgetAppearanceView> {
   const form = new FormData();
   form.append('file', file, file.name);
@@ -82,7 +85,7 @@ useHead({ title: () => t(`config.${props.kind}.title`) });
       :key="productId"
       :subject="`product:${productId ?? ''}`"
       :kind="kind"
-      :brand-page="kind === 'widget' ? '/product/brand' : undefined"
+      :brand-page="kind === 'brand' ? undefined : '/product/brand'"
       :product-name="productName"
       :view="appearance.data.value"
       :logo-url="logoUrl"

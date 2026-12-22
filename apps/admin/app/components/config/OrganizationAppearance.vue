@@ -1,34 +1,36 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import type { OrganizationBrand, OrganizationWidgetAppearance, WidgetAppearanceOptions } from '@tasuke/sdk';
+import type { OrganizationBrand, OrganizationPublicPages, OrganizationWidgetAppearance } from '@tasuke/sdk';
 import ConfigPage from './ConfigPage.vue';
 import WidgetAppearancePanel from './WidgetAppearancePanel.vue';
 import { platformScreenState } from '../../utils/platform-screen';
 import { problemCode } from '../../utils/problem';
-import { brandView, latestWidgetRetry, organizationWidgetView } from '../../utils/widget-appearance';
-import type { WidgetAppearanceView } from '../../utils/widget-appearance';
+import { brandView, latestWidgetRetry, organizationWidgetView, publicPagesView } from '../../utils/widget-appearance';
+import type { AppearanceOptions, WidgetAppearanceView } from '../../utils/widget-appearance';
 import type { SectionId } from '../../utils/navigation';
 
 /**
- * ADR-0163 §4: the «Marca» and the «Apariencia del widget» pages of the organization, which differ in what they edit and in the route that keeps it.
+ * ADR-0163 §4: the «Marca», the «Páginas públicas» and the «Apariencia del widget» pages of the organization, which differ in what they edit and in the route that keeps it.
  *
  * ADR-0107 §22: Organización › Productos › «Apariencia del widget», the appearance every product inherits option by option. Its administrator (TENANT_ADMIN, the
  * platform mark) edits it in single and hosted mode alike; nothing is asked of the API for anyone else, and the API still decides every read and write. It is the
  * product «Widget» page's panel over the organization's view, which has nothing above it but the Tasuke defaults; a change that leaves a product that inherits
  * it below the recommended contrast is saved, and those products are listed in a warning (ADR-0119).
  */
-const props = defineProps<{ kind: 'brand' | 'widget'; section?: SectionId }>();
+const props = defineProps<{ kind: 'brand' | 'publicPages' | 'widget'; section?: SectionId }>();
 const { t } = useI18n();
 const api = useApi();
 
-const ROUTE = `/api/installation/${props.kind === 'brand' ? 'brand' : 'widget-appearance'}`;
-const copy = `config.${props.kind === 'brand' ? 'orgBrand' : 'orgWidget'}`;
+const ROUTE = `/api/installation/${{ brand: 'brand', publicPages: 'public-pages', widget: 'widget-appearance' }[props.kind]}`;
+const copy = `config.${{ brand: 'orgBrand', publicPages: 'orgPublicPages', widget: 'orgWidget' }[props.kind]}`;
 useHead({ title: () => t(`${copy}.title`) });
 const { me, agent, organizationPending } = useWorkspace();
 const entitled = computed(() => agent.value?.platformAdmin === true);
-/** Every call answers the view of what the page edits; both are read as the same page state. */
-const read = async (...call: [path: string, options?: { method: 'PUT' | 'DELETE'; body?: WidgetAppearanceOptions | FormData }]): Promise<WidgetAppearanceView> =>
-  props.kind === 'brand' ? brandView(await api<OrganizationBrand>(...call)) : organizationWidgetView(await api<OrganizationWidgetAppearance>(...call));
+/** Every call answers the view of what the page edits; read as the same page state. */
+const read = async (...call: [path: string, options?: { method: 'PUT' | 'DELETE'; body?: AppearanceOptions | FormData }]): Promise<WidgetAppearanceView> => {
+  if (props.kind === 'brand') return brandView(await api<OrganizationBrand>(...call));
+  return props.kind === 'publicPages' ? publicPagesView(await api<OrganizationPublicPages>(...call)) : organizationWidgetView(await api<OrganizationWidgetAppearance>(...call));
+};
 const appearance = useAsyncData(`organization-${props.kind}-appearance`, () => (entitled.value ? read(ROUTE) : Promise.resolve(null)), { watch: [entitled] });
 
 /** A retry of the workspace that rejected: the page stays in its error state until a later retry answers. */
@@ -58,7 +60,7 @@ watch(
   { flush: 'sync' },
 );
 
-const save = (body: WidgetAppearanceOptions): Promise<WidgetAppearanceView> => read(ROUTE, { method: 'PUT', body });
+const save = (body: AppearanceOptions): Promise<WidgetAppearanceView> => read(ROUTE, { method: 'PUT', body });
 function uploadLogo(theme: 'light' | 'dark', file: File): Promise<WidgetAppearanceView> {
   const form = new FormData();
   form.append('file', file, file.name);
@@ -86,7 +88,7 @@ const logoUrl = (theme: 'light' | 'dark', ref: string): string => `${ROUTE}/logo
       subject="organization"
       level="organization"
       :kind="kind"
-      :brand-page="kind === 'widget' ? '/platform/brand' : undefined"
+      :brand-page="kind === 'brand' ? undefined : '/platform/brand'"
       :product-name="t('config.orgWidget.previewName')"
       :view="appearance.data.value"
       :logo-url="logoUrl"

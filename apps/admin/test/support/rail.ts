@@ -18,10 +18,11 @@ const SECTION_OF: Readonly<Record<string, string>> = {
   mailboxes: 'integrations',
   zendeskImport: 'migration',
   widgetAppearance: 'products',
+  publicPages: 'brand', organizationPublicPages: 'organizationBrand',
 };
 
-/** The sections named as their first page is («Productos»), not under `shell.<area>.sections`. */
-const SECTION_LABEL: Readonly<Record<string, string>> = { products: 'shell.platform.products' };
+/** The sections named as their first page is («Productos», «Marca»), not under `shell.<area>.sections`. */
+const SECTION_LABEL: Readonly<Record<string, string>> = { products: 'shell.platform.products', brand: 'shell.product.brand', organizationBrand: 'shell.platform.organizationBrand' };
 
 /**
  * Goes to a configuration page from the rail: its section's link, then the page in the section's sub-navigation. For an agent who sees one page of the section there is no

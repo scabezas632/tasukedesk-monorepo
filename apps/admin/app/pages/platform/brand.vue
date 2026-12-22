@@ -5,5 +5,8 @@ import OrganizationAppearance from '../../components/config/OrganizationAppearan
 </script>
 
 <template>
-  <OrganizationAppearance kind="brand" />
+  <OrganizationAppearance
+    kind="brand"
+    section="organizationBrand"
+  />
 </template>

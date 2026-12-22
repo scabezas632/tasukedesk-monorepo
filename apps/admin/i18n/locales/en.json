@@ -1632,6 +1632,7 @@
       "slack": "Slack",
       "linear": "Linear",
       "brand": "Brand",
+      "publicPages": "Public pages",
       "widget": "Widget",
       "quickReplies": "Quick replies",
       "tags": "Tags",
@@ -1647,6 +1648,7 @@
       "products": "Products",
       "productGroups": "Groups",
       "organizationBrand": "Brand",
+      "organizationPublicPages": "Public pages",
       "widgetAppearance": "Widget appearance",
       "organizationFields": "Organization fields",
       "agents": "Agents",
@@ -4653,21 +4655,118 @@
           "widget": "Widget",
           "survey": "Satisfaction survey",
           "form": "Details form"
-        },
-        "summary": "Preview: {page}, in the {theme} theme, with header {header}, accent {accent} and corners of {radius} px.",
-        "sample": {
-          "ticket": "Ticket #1042",
-          "surveyTitle": "How did we help you?",
-          "comment": "Comment (optional)",
-          "sendRating": "Send rating",
-          "formTitle": "Complete your request",
-          "invoice": "Invoice number",
-          "copy": "Copy of the invoice",
-          "required": "Required",
-          "choose": "Choose files",
-          "send": "Send"
         }
       }
+    },
+    "publicPages": {
+      "title": "Public pages",
+      "description": "How your customers see the satisfaction survey and the details form. What you do not customize comes from the brand or the organization.",
+      "saved": "Public pages saved.",
+      "warnings": "Some colors do not reach the recommended contrast, and the pages may be hard to read. They are saved anyway; the suggested color is beside each one.",
+      "logoPurpose": "Replaces the brand's, only on these pages.",
+      "logoHint": "PNG, WebP or JPEG, up to 256 KB. It is shown at most 32 px high in the band, and 56 px when centered. SVG files are not accepted.",
+      "worn": {
+        "title": "The brand on the pages",
+        "purpose": "The pages use {brand}. What you customize below changes only the survey and the form, not the widget."
+      },
+      "layout": {
+        "title": "Design",
+        "purpose": "What the survey and the form share.",
+        "header": "Header",
+        "headerOption": {
+          "band": {
+            "label": "Color band",
+            "hint": "With the logo and the product name."
+          },
+          "logo": {
+            "label": "Centered logo",
+            "hint": "Without a logo, it shows the name."
+          },
+          "name": {
+            "label": "Name only",
+            "hint": "No band and no logo."
+          }
+        },
+        "background": "Background",
+        "backgroundOption": {
+          "tint": {
+            "label": "Soft tint",
+            "hint": "A touch of the accent. On a phone, the page fills the screen."
+          },
+          "surface": {
+            "label": "Surface",
+            "hint": "The same color as the page, with a border."
+          },
+          "brand": {
+            "label": "Brand color",
+            "hint": "The accent, on a phone too."
+          }
+        },
+        "theme": "Theme",
+        "themeOption": {
+          "light": "Light",
+          "dark": "Dark",
+          "auto": "Automatic (follows the customer's device)"
+        }
+      },
+      "rating": {
+        "title": "Rating",
+        "purpose": "How a rating is chosen in the survey. The scale and the reasons are set in “Satisfaction survey”.",
+        "label": "Ratings",
+        "option": {
+          "faces": {
+            "label": "Faces",
+            "hint": "From the saddest to the happiest."
+          },
+          "numbers": {
+            "label": "Numbers",
+            "hint": "On the 1 to 3 and 1 to 5 scales. Good or bad always uses faces."
+          }
+        }
+      },
+      "texts": {
+        "title": "Texts",
+        "purpose": "Plain text, with no links or ticket data. The page uses the language of the customer's browser, and each language is inherited on its own.",
+        "languages": "Language of the texts",
+        "es": "Spanish",
+        "en": "English",
+        "field": {
+          "surveyQuestion": "Survey question",
+          "surveyThanks": "Survey thanks",
+          "formTitle": "Form title",
+          "formIntro": "Form introduction",
+          "footer": "Footer"
+        },
+        "limit": "Up to {max} characters.",
+        "empty": "This text cannot be empty.",
+        "invalid": "Write a text of up to {max} characters."
+      },
+      "preview": {
+        "purpose": "This is how your customers will see them, with the unsaved changes.",
+        "pages": "Page of the preview",
+        "page": {
+          "survey": "Survey",
+          "form": "Form"
+        },
+        "state": "State",
+        "states": {
+          "open": "When opened",
+          "low": "With a low rating",
+          "errors": "With errors",
+          "done": "When finished",
+          "closed": "Expired"
+        },
+        "device": "Screen",
+        "devices": {
+          "phone": "Phone",
+          "computer": "Computer"
+        },
+        "summary": "Preview: {page}, {state}, on a {device} in the {theme} theme, with header {header}, background {background}, accent {accent} and {radius} px corners."
+      }
+    },
+    "orgPublicPages": {
+      "title": "Public pages",
+      "description": "How the satisfaction survey and the details form look for every product. Each product can customize its own on its “Public pages” page."
     },
     "orgBrand": {
       "title": "Brand",

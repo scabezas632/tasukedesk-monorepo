@@ -1,13 +1,16 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import type { ResolvedWidgetAppearance } from '@tasuke/sdk';
+import type { ResolvedPublicPages, ResolvedWidgetAppearance } from '@tasuke/sdk';
+import { DEFAULT_PUBLIC_PAGES } from '@tasuke/sdk';
 import UiSelect from '../ui/UiSelect.vue';
 import PublicPagePreview from './PublicPagePreview.vue';
 import WidgetPreview from './WidgetPreview.vue';
 
 /** ADR-0163 §4: what wears the brand, one surface at a time: the widget, the satisfaction survey and the form of the missing fields, with the unsaved changes. */
-defineProps<{ appearance: ResolvedWidgetAppearance; theme: 'light' | 'dark'; logoUrl: string | null; productName: string }>();
-const { t } = useI18n();
+const props = defineProps<{ appearance: ResolvedWidgetAppearance; theme: 'light' | 'dark'; logoUrl: string | null; productName: string }>();
+const { t, locale } = useI18n();
+/** The pages in this brand and in nothing else: their own options are on «Páginas públicas». */
+const pages = computed((): ResolvedPublicPages => ({ ...DEFAULT_PUBLIC_PAGES, colors: props.appearance.colors, radius: props.appearance.radius, logo: props.appearance.logo }));
 const SURFACES = ['widget', 'survey', 'form'] as const;
 type Surface = (typeof SURFACES)[number];
 const surface = ref<Surface>('widget');
@@ -36,7 +39,8 @@ const select = (value: string): void => {
     <PublicPagePreview
       v-else
       :page="surface"
-      :appearance="appearance"
+      :language="locale === 'en' ? 'en' : 'es'"
+      :appearance="pages"
       :theme="theme"
       :logo-url="logoUrl"
       :product-name="productName"
