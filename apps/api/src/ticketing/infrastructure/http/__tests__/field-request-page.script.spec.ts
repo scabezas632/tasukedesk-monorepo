@@ -160,12 +160,13 @@ describe('the script of the form', () => {
   it.each<[string, (request: FakeRequest) => void]>([
     ['the connection breaks', (request) => request.onerror?.()],
     ['the server fails', (request) => request.answer(503, ADDRESS, 'x')],
+    ['a proxy takes less than the page', (request) => request.answer(413, ADDRESS, '<html><body>413</body></html>')],
     ['what comes is not the page', (request) => request.answer(200, ADDRESS, '<p>proxy</p>')],
   ])('keeps the form and its files to try again when %s', (_, happen) => {
     pick([file('a.png')]);
     submit();
     happen((sent as [FakeRequest])[0]);
-    expect(told()).toBe('No pudimos enviarlo. Revisa tu conexión e inténtalo de nuevo.');
+    expect(told()).toBe('No pudimos enviarlo. Revisa tu conexión e inténtalo de nuevo, o envía menos archivos a la vez.');
     expect(names()).toEqual(['a.png']);
     expect(button()?.hasAttribute('aria-disabled')).toBe(false);
     submit();

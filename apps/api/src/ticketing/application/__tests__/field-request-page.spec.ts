@@ -428,6 +428,22 @@ describe('the page of a field request (ADR-0145 §6-§7)', () => {
       expect(await values()).toEqual({ invoice: 'F-1', kind: 'other' });
     });
 
+    it('takes nothing from forged replacements of what it did not give, or of fields it does not ask for', async () => {
+      await change({ customFields: [value(INVOICE, 'F-AGENT'), value(KIND, 'other'), value(AMOUNT, 5)] });
+      tickets.outbox.length = 0;
+      const forged = { invoice: ['x'], amount: [''], nope: ['x'], projectId: ['x'], companyId: ['x'] };
+      expect(await complete.execute({ claims, answers: { amount: ['9'] }, replacements: forged, files: [] })).toEqual({ kind: 'ANSWERED', saved: false, problems: { invoice: 'CHANGED' } });
+      expect(await values()).toEqual({ invoice: 'F-AGENT', kind: 'other', amount: 5 });
+      expect(tickets.outbox).toEqual([]);
+    });
+
+    it('answers again a field an agent emptied while the customer wrote: it is empty, so the link may fill it', async () => {
+      await send({ invoice: ['F-1'], kind: ['other'] });
+      await change({ customFields: [value(KIND, 'other')] });
+      expect(await replace({ invoice: ['F-2'] })).toEqual({ kind: 'ANSWERED', saved: true, problems: {} });
+      expect(await values()).toEqual({ invoice: 'F-2', kind: 'other' });
+    });
+
     it('replaces an answer as the same change of the customer through the link, with the value it had, as many times as they need', async () => {
       await send({ invoice: ['F-1'], kind: ['other'] });
       tickets.outbox.length = 0;
