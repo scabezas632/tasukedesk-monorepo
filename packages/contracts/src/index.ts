@@ -831,6 +831,29 @@ export type { AutomationNoticePlaceholder } from './automation-notice-placeholde
 export { MESSAGE_BODY_FORMATS } from './message-markdown.js';
 export type { MessageBodyFormat } from './message-markdown.js';
 export {
+  MAX_PUBLIC_PAGE_TEXT,
+  MAX_PUBLIC_PAGE_TITLE,
+  organizationPublicPagesSchema,
+  productPublicPagesSchema,
+  publicPageBackgroundSchema,
+  publicPageHeaderSchema,
+  publicPageLevelSchema,
+  publicPageOptionSchema,
+  publicPageOptionsSchema,
+  publicPageRatingSchema,
+  resolvedPublicPagesSchema,
+} from './public-pages.js';
+export type {
+  OrganizationPublicPages,
+  ProductPublicPages,
+  PublicPageBackground,
+  PublicPageHeader,
+  PublicPageLevel,
+  PublicPageOptions,
+  PublicPageRating,
+  ResolvedPublicPages,
+} from './public-pages.js';
+export {
   brandLevelSchema,
   brandOptionSchema,
   brandOptionsSchema,

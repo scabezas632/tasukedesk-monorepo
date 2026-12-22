@@ -33,6 +33,7 @@ const valid = {
   'products.satisfaction-survey-configured': { productId: ID },
   'products.widget-appearance-configured': { productId: ID },
   'products.brand-configured': { productId: ID, options: ['colors', 'logo'] },
+  'products.public-pages-configured': { productId: ID, options: ['header', 'texts'] },
   'products.internal-requests-configured': { productId: ID },
   'products.mcp-actions-configured': { productId: ID, reply: true },
   'products.mcp-content-configured': { productId: ID, conversation: true, internalNotes: false, escalationDialogue: false, ticketData: true, attachments: true },

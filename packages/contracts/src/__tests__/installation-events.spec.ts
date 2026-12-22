@@ -5,13 +5,19 @@ import {
 
 describe('installationEventSchemas (outbox payload contracts, ADR-0021, ADR-0070 §5)', () => {
   it('declares exactly the events the installation context records', () => {
-    expect(Object.keys(installationEventSchemas)).toEqual(['installation.integration-content-configured', 'installation.attachment-retention-configured', 'installation.mcp-clients-configured', 'installation.mcp-content-delegation-configured', 'installation.mcp-actions-delegation-configured', 'installation.mcp-reply-limit-configured', 'installation.mcp-action-limit-configured', 'installation.personal-access-tokens-configured', 'installation.slack-direct-messages-changed', 'installation.widget-appearance-configured', 'installation.brand-configured']);
+    expect(Object.keys(installationEventSchemas)).toEqual(['installation.integration-content-configured', 'installation.attachment-retention-configured', 'installation.mcp-clients-configured', 'installation.mcp-content-delegation-configured', 'installation.mcp-actions-delegation-configured', 'installation.mcp-reply-limit-configured', 'installation.mcp-action-limit-configured', 'installation.personal-access-tokens-configured', 'installation.slack-direct-messages-changed', 'installation.widget-appearance-configured', 'installation.brand-configured', 'installation.public-pages-configured']);
   });
 
   it('names the options of the brand that changed, never their values (ADR-0163 §4)', () => {
     const schema = installationEventSchemas['installation.brand-configured'];
     expect([schema.safeParse({ options: ['colors', 'radius'] }).success, schema.safeParse({ options: [] }).success, schema.safeParse({ options: ['theme'] }).success]).toEqual([true, false, false]);
     expect(schema.safeParse({ options: ['radius'], radius: 4 }).success).toBe(false);
+  });
+
+  it('names the options of the public pages that changed, never a text (ADR-0163 §4)', () => {
+    const schema = installationEventSchemas['installation.public-pages-configured'];
+    expect([schema.safeParse({ options: ['theme', 'texts'] }).success, schema.safeParse({ options: [] }).success, schema.safeParse({ options: ['variant'] }).success]).toEqual([true, false, false]);
+    expect(schema.safeParse({ options: ['texts'], texts: { es: { footer: 'Hola' } } }).success).toBe(false);
   });
 
   it('records whether the organization turned Slack direct messages on, and nothing else (ADR-0140 §5)', () => {

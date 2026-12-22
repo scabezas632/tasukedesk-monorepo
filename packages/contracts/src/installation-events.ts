@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { publicPageOptionSchema } from './public-pages.js';
 import { brandOptionSchema } from './widget-appearance.js';
 import { mcpContentDelegationConfiguredPayloadSchema } from './mcp-content.js';
 import { mcpActionLimitConfiguredPayloadSchema, mcpActionsDelegationConfiguredPayloadSchema, mcpReplyLimitConfiguredPayloadSchema } from './mcp-actions.js';
@@ -35,4 +36,6 @@ export const installationEventSchemas = {
   'installation.widget-appearance-configured': z.strictObject({}),
   /** ADR-0163 §4: a TENANT_ADMIN changed the organization's brand: which options, never the values; the actor on the envelope. */
   'installation.brand-configured': z.strictObject({ options: z.array(brandOptionSchema).min(1) }),
+  /** ADR-0163 §4: a TENANT_ADMIN changed the organization's public pages: which options, never the values nor a text. */
+  'installation.public-pages-configured': z.strictObject({ options: z.array(publicPageOptionSchema).min(1) }),
 } as const;

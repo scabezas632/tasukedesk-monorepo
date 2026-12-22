@@ -81,7 +81,9 @@ export type WidgetAppearanceProblemReason =
   | 'INVALID_VARIANT'
   | 'INVALID_FLAG'
   | 'INVALID_THEME'
-  | 'INVALID_LOGO';
+  | 'INVALID_LOGO'
+  | 'INVALID_OPTION'
+  | 'INVALID_TEXT';
 
 /** The dotted path of the refused input (`colors.light.accent`; `appearance` for the whole body). Never a value or a key the client sent (golden rule 7). */
 export interface WidgetAppearanceProblem {
@@ -89,8 +91,8 @@ export interface WidgetAppearanceProblem {
   readonly reason: WidgetAppearanceProblemReason;
 }
 
-type Parsed<T> = Result<T, WidgetAppearanceProblem>;
-const problem = (field: string, reason: WidgetAppearanceProblemReason): Parsed<never> => Err({ field, reason });
+export type Parsed<T> = Result<T, WidgetAppearanceProblem>;
+export const problem = (field: string, reason: WidgetAppearanceProblemReason): Parsed<never> => Err({ field, reason });
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
@@ -102,7 +104,7 @@ function recordAt(value: unknown, field: string, allowed: readonly string[]): Pa
 }
 
 /** Copies the present, parsed entries of a group; a group left empty is dropped. */
-function parseGroup<K extends string, V>(raw: unknown, field: string, keys: readonly K[], parseEntry: (value: unknown, field: string) => Parsed<V | undefined>): Parsed<Partial<Record<K, V>> | undefined> {
+export function parseGroup<K extends string, V>(raw: unknown, field: string, keys: readonly K[], parseEntry: (value: unknown, field: string) => Parsed<V | undefined>): Parsed<Partial<Record<K, V>> | undefined> {
   const record = recordAt(raw, field, keys);
   if (record.isErr()) return record;
   const group: Partial<Record<K, V>> = {};
@@ -127,7 +129,7 @@ const parseLogo = (value: unknown, field: string): Parsed<WidgetLogoRef> =>
 
 const parseColors = (value: unknown, field: string): Parsed<WidgetColorOptions | undefined> => parseGroup(value, field, WIDGET_COLOR_ROLES, parseColor);
 
-function parseOneOf<T extends string>(allowed: Readonly<Record<string, T>>, reason: WidgetAppearanceProblemReason) {
+export function parseOneOf<T extends string>(allowed: Readonly<Record<string, T>>, reason: WidgetAppearanceProblemReason) {
   const values: readonly string[] = Object.values(allowed);
   return (value: unknown, field: string): Parsed<T> => (typeof value === 'string' && values.includes(value) ? Ok(value as T) : problem(field, reason));
 }
@@ -137,7 +139,8 @@ const parseFlag = (value: unknown, field: string): Parsed<boolean> => (typeof va
 const parseRadius = (value: unknown, field: string): Parsed<number> =>
   typeof value === 'number' && Number.isInteger(value) && value >= MIN_WIDGET_RADIUS && value <= MAX_WIDGET_RADIUS ? Ok(value) : problem(field, 'INVALID_RADIUS');
 
-const OPTION_PARSERS = {
+/** The parser of each option, by its name: the public pages take some of them too (ADR-0163 §5). */
+export const OPTION_PARSERS = {
   colors: (value: unknown, field: string) => parseGroup(value, field, PALETTES, parseColors),
   radius: parseRadius,
   font: parseOneOf(WidgetFont, 'INVALID_FONT'),
@@ -147,7 +150,6 @@ const OPTION_PARSERS = {
   theme: parseOneOf(WidgetTheme, 'INVALID_THEME'),
   logo: (value: unknown, field: string) => parseGroup(value, field, PALETTES, parseLogo),
 } as const;
-const OPTIONS = Object.keys(OPTION_PARSERS) as (keyof typeof OPTION_PARSERS)[];
 
 /**
  * Normalises and validates one level of the appearance from untrusted input (ADR-0107 §15, §21): strict keys, `#rrggbb` colours in lower case, a whole
@@ -155,26 +157,30 @@ const OPTIONS = Object.keys(OPTION_PARSERS) as (keyof typeof OPTION_PARSERS)[];
  * (`contrastWarnings`), never here, since a pair can mix two levels (§22).
  */
 export function parseWidgetAppearance(input: unknown): Result<WidgetAppearanceOptions, WidgetAppearanceProblem> {
-  return parseOptions(input, 'appearance', OPTIONS);
+  return parseLevel(input, 'appearance', OPTION_PARSERS);
 }
 
 /** ADR-0163 §1: one level of the brand, with the formats and limits of the widget appearance; an option of a surface (font, theme...) is refused. */
 export function parseBrand(input: unknown): Result<BrandOptions, WidgetAppearanceProblem> {
-  return parseOptions(input, 'brand', BRAND_OPTIONS);
+  const { colors, radius, logo } = OPTION_PARSERS;
+  return parseLevel(input, 'brand', { colors, radius, logo });
 }
 
-function parseOptions(input: unknown, name: string, options: readonly (keyof typeof OPTION_PARSERS)[]): Result<WidgetAppearanceOptions, WidgetAppearanceProblem> {
+/** One level of a look, called `name` in a problem: only the options that have a parser, each parsed by its own. An option its parser leaves empty sets nothing. */
+export function parseLevel<T extends object>(input: unknown, name: string, parsers: { readonly [K in keyof T]-?: (value: unknown, field: string) => Parsed<T[K] | undefined> }): Parsed<T> {
+  const options = Object.keys(parsers) as (keyof T & string)[];
   const record = recordAt(input, name, options);
   if (record.isErr()) return record;
-  const parsed: Record<string, unknown> = {};
+  const parsed: Partial<T> = {};
   for (const option of options) {
     const value = record.unwrap()[option];
     if (value === undefined) continue;
-    const result: Parsed<unknown> = OPTION_PARSERS[option](value, option);
+    const result = parsers[option](value, option);
     if (result.isErr()) return result;
-    if (result.unwrap() !== undefined) parsed[option] = result.unwrap();
+    const entry = result.unwrap();
+    if (entry !== undefined) parsed[option] = entry;
   }
-  return Ok(parsed as WidgetAppearanceOptions);
+  return Ok(parsed as T);
 }
 
 const color = (value: string): HexColor => parseHexColor(value).unwrap();
@@ -276,7 +282,12 @@ export function splitBrand({ colors, radius, logo, ...widget }: WidgetAppearance
 
 /** Which options of the brand differ between two levels: what the audit trail names, never their values. */
 export function changedBrandOptions(before: BrandOptions, after: BrandOptions): BrandOption[] {
-  return BRAND_OPTIONS.filter((option) => canonicalJson({ value: before[option] }) !== canonicalJson({ value: after[option] }));
+  return changedOptions(BRAND_OPTIONS, before, after);
+}
+
+/** Which of these options differ between two levels, whatever the order of their keys. */
+export function changedOptions<K extends string>(options: readonly K[], before: { readonly [O in K]?: unknown }, after: { readonly [O in K]?: unknown }): K[] {
+  return options.filter((option) => canonicalJson({ value: before[option] }) !== canonicalJson({ value: after[option] }));
 }
 
 /** The logos a level names, in either theme. */
@@ -305,7 +316,7 @@ export function sameWidgetAppearance(a: WidgetAppearanceOptions, b: WidgetAppear
 }
 
 /** Freezes a plain value and every object inside it: a shared constant no caller can change by reaching into a group. */
-function deepFreeze<T extends object>(value: T): T {
+export function deepFreeze<T extends object>(value: T): T {
   for (const nested of Object.values(value)) if (typeof nested === 'object' && nested !== null) deepFreeze(nested as object);
   return Object.freeze(value);
 }

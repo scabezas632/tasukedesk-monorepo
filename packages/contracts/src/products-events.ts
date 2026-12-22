@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { publicPageOptionSchema } from './public-pages.js';
 import { brandOptionSchema } from './widget-appearance.js';
 import { optionalMcpTicketActionsShape } from './mcp-actions.js';
 
@@ -43,6 +44,8 @@ export const productsEventSchemas = {
   'products.widget-appearance-configured': z.strictObject({ productId: id }),
   /** ADR-0163 §4: a PRODUCT_ADMIN changed the product's brand: which options, never the values. */
   'products.brand-configured': z.strictObject({ productId: id, options: z.array(brandOptionSchema).min(1) }),
+  /** ADR-0163 §4: a PRODUCT_ADMIN changed the product's public pages: which options, never the values nor a text. */
+  'products.public-pages-configured': z.strictObject({ productId: id, options: z.array(publicPageOptionSchema).min(1) }),
   /** ADR-0110 §1: a PRODUCT_ADMIN turned on or off whether the product receives internal requests: that it changed, as every setting of a product. */
   'products.internal-requests-configured': z.strictObject({ productId: id }),
   /** ADR-0153 §5: a TENANT_ADMIN, or a PRODUCT_ADMIN the organization delegates it to, changed whether MCP clients may reply to the tickets of the product and (ADR-0156 §8) whether they may edit them, add internal notes, escalate them and create their Linear issue: the five switches as they are now (the four of ADR-0156 are absent in an event of before it, which reads as off). */

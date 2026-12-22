@@ -24,12 +24,12 @@ function colorsShape<T extends z.ZodType>(color: T) {
   return { accent: color, accentInk: color, ink: color, surface: color, edge: color, headerBackground: color, headerInk: color };
 }
 
-const widgetColorOptionsSchema = z.strictObject(colorsShape(hexColorInput.optional())).meta({ id: 'WidgetColorOptions' });
+export const widgetColorOptionsSchema = z.strictObject(colorsShape(hexColorInput.optional())).meta({ id: 'WidgetColorOptions' });
 
 const resolvedWidgetColorsSchema = z.object(colorsShape(hexColor)).meta({ id: 'ResolvedWidgetColors' });
 
 /** The entries of a group that are set; `undefined` when none is, so an empty group sets nothing (the API's parser drops it the same way). */
-function setEntriesOf<T extends object>(group: T | undefined): T | undefined {
+export function setEntriesOf<T extends object>(group: T | undefined): T | undefined {
   if (group === undefined) return undefined;
   const entries = Object.entries(group).filter(([, value]) => value !== undefined);
   return entries.length === 0 ? undefined : (Object.fromEntries(entries) as T);
