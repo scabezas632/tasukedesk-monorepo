@@ -1631,6 +1631,7 @@
       "mailbox": "Casilla de correo",
       "slack": "Slack",
       "linear": "Linear",
+      "brand": "Marca",
       "widget": "Widget",
       "quickReplies": "Respuestas rápidas",
       "tags": "Etiquetas",
@@ -1645,6 +1646,7 @@
       },
       "products": "Productos",
       "productGroups": "Grupos",
+      "organizationBrand": "Marca",
       "widgetAppearance": "Apariencia del widget",
       "organizationFields": "Campos de la organización",
       "agents": "Agentes",
@@ -3558,13 +3560,13 @@
       },
       "save": "Guardar encuesta"
     },
-      "timeInStatusReport": {
-        "label": "Quién ve el informe de tiempo en cada estado",
-        "hint": "El rol mínimo en el producto para ver este informe. Es un ajuste aparte del informe de satisfacción.",
-        "AGENT": "Todos los agentes del producto",
-        "SUPERVISOR": "Supervisores y administradores",
-        "PRODUCT_ADMIN": "Solo administradores del producto"
-      },
+    "timeInStatusReport": {
+      "label": "Quién ve el informe de tiempo en cada estado",
+      "hint": "El rol mínimo en el producto para ver este informe. Es un ajuste aparte del informe de satisfacción.",
+      "AGENT": "Todos los agentes del producto",
+      "SUPERVISOR": "Supervisores y administradores",
+      "PRODUCT_ADMIN": "Solo administradores del producto"
+    },
     "satisfactionReport": {
       "title": "Informe de satisfacción",
       "description": "Cómo valoran los clientes la atención: las encuestas enviadas en el periodo y lo que respondieron, cuando sea que respondieran.",
@@ -4066,11 +4068,13 @@
         "resetOf": "Volver a heredar: {label}",
         "useDefault": "Usar el valor de Tasuke",
         "useDefaultOf": "Usar el valor de Tasuke: {label}",
-        "custom": "Personalizado para este producto"
+        "custom": "Personalizado para este producto",
+        "brand": "De la marca del producto",
+        "organizationBrand": "De la marca de la organización"
       },
       "brand": {
-        "title": "Marca",
-        "purpose": "El logotipo que aparece en el encabezado y las piezas de la marca Tasuke.",
+        "title": "Logotipo",
+        "purpose": "Reemplaza al de la marca, solo en el widget.",
         "logoHint": "PNG, WebP o JPEG, hasta 256 KB. Se muestra a 32 px de alto como máximo. No se aceptan SVG.",
         "logo": {
           "light": "Logotipo para tema claro",
@@ -4151,11 +4155,13 @@
           "ink/customerTint": "el texto sobre los mensajes del cliente",
           "edge/surface": "el borde sobre la superficie"
         },
-        "recheck": "Al guardar se vuelven a comprobar todos los pares: el acento también pinta el encabezado, el tinte de estado y los mensajes del cliente."
+        "recheck": "Al guardar se vuelven a comprobar todos los pares: el acento también pinta el encabezado, el tinte de estado y los mensajes del cliente.",
+        "resetToBrand": "Volver a los colores de la marca",
+        "resetToOrganization": "Volver a los colores de la organización"
       },
       "shape": {
-        "title": "Forma y texto",
-        "purpose": "Esquinas y tipografía del widget.",
+        "title": "Esquinas",
+        "purpose": "Qué tan redondeados se ven los botones, los campos y las tarjetas.",
         "radius": "Radio de las esquinas",
         "radiusHint": "En px, de 0 a 24.",
         "radiusValue": "{value} px",
@@ -4238,6 +4244,17 @@
           "solvedAgentText": "Listo: ya agregamos el usuario a la cuenta.",
           "writeAgain": "Volver a escribir sobre esto"
         }
+      },
+      "pieces": {
+        "title": "Tipografía y piezas de Tasuke",
+        "purpose": "Lo que solo tiene el widget: su letra, la mascota Tasu y el sello 済."
+      },
+      "worn": {
+        "title": "La marca en el widget",
+        "purpose": "El widget usa {brand}. Lo que personalices debajo cambia solo el widget, no la encuesta ni el formulario.",
+        "product": "la marca del producto",
+        "organization": "la marca de la organización",
+        "link": "Editar la marca"
       }
     },
     "orgWidget": {
@@ -4622,6 +4639,39 @@
           "text": "Muestra un campo o lo vuelve obligatorio según otro campo; nunca lo oculta ni afloja lo que fija el tema."
         }
       }
+    },
+    "brand": {
+      "title": "Marca",
+      "description": "El logotipo, los colores y las esquinas que comparten el widget, la encuesta de satisfacción y el formulario de datos. Lo que no personalices viene de la organización.",
+      "saved": "Marca guardada.",
+      "logoPurpose": "Aparece en el encabezado del widget, de la encuesta y del formulario.",
+      "warnings": "Algunos colores no llegan al contraste recomendado, y el widget y las páginas pueden leerse con dificultad. Se guardan igual; junto a cada uno está el color sugerido.",
+      "preview": {
+        "purpose": "Así se verá la marca, con los cambios sin guardar.",
+        "surfaces": "Dónde se ve",
+        "surface": {
+          "widget": "Widget",
+          "survey": "Encuesta de satisfacción",
+          "form": "Formulario de datos"
+        },
+        "summary": "Vista previa: {page}, en tema {theme}, con encabezado {header}, acento {accent} y esquinas de {radius} px.",
+        "sample": {
+          "ticket": "Ticket #1042",
+          "surveyTitle": "¿Cómo te atendimos?",
+          "comment": "Comentario (opcional)",
+          "sendRating": "Enviar calificación",
+          "formTitle": "Completa tu solicitud",
+          "invoice": "Número de factura",
+          "copy": "Copia de la factura",
+          "required": "Obligatorio",
+          "choose": "Elegir archivos",
+          "send": "Enviar"
+        }
+      }
+    },
+    "orgBrand": {
+      "title": "Marca",
+      "description": "El logotipo, los colores y las esquinas que heredan el widget y las páginas públicas de todos los productos. Cada producto puede personalizar los suyos en Canales › Marca."
     }
   },
   "platform": {

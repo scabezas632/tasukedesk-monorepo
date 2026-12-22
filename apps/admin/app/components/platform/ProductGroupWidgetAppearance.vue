@@ -60,6 +60,7 @@ provide(CONFIG_PAGE_ACTIONS, '');
     <WidgetAppearancePanel
       v-else-if="view"
       :subject="`group:${groupId}`"
+      brand-page="/platform/brand"
       :product-name="groupName"
       :view="view"
       :logo-url="logoUrl"

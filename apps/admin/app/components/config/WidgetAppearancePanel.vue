@@ -12,6 +12,7 @@ import {
   draftErrors,
   widgetDraftOf,
   inheritOption,
+  inheritedLogoSource,
   inheritedSource,
   isDraftDirty,
   optionState,
@@ -41,6 +42,7 @@ import UiOptionCards from '../ui/UiOptionCards.vue';
 import UiSelect from '../ui/UiSelect.vue';
 import UiSwitch from '../ui/UiSwitch.vue';
 import UiTabs from '../ui/UiTabs.vue';
+import BrandPreview from './BrandPreview.vue';
 import ConfigCard from './ConfigCard.vue';
 import ConfigPageAction from './ConfigPageAction.vue';
 import WidgetLogoField from './WidgetLogoField.vue';
@@ -54,8 +56,11 @@ interface ContrastLine {
   readonly text: string;
 }
 /**
+ * ADR-0163 §4: with `kind="brand"` it edits a brand (logos, colours and radius) and previews every surface that wears it; the «Widget» pages lead with what is only
+ * the widget's, then say which brand it wears and let it be replaced there.
+ *
  * ADR-0107 §17, §20–§22, the product «Widget» page and the organization's «Apariencia del widget»: one level's own options as a draft over what it inherits,
- * four summary cards, the live preview and «Guardar cambios» in the page header. The draft lives here (`utils/widget-appearance.ts`); the page passes the calls
+ * summary cards, the live preview and «Guardar cambios» in the page header. The draft lives here (`utils/widget-appearance.ts`); the page passes the calls
  * to the BFF, each answering the new view (the organization's read through `organizationWidgetView`, with nothing above it but the Tasuke defaults). A logo goes
  * at once and keeps the draft; a save replaces the level's options. ADR-0119: a save is never refused for contrast. Every view (read or saved) carries the pairs
  * below their recommended contrast, which show as warnings beside their colours while those colours keep their saved value, and the organization's view lists the
@@ -73,7 +78,12 @@ const props = defineProps<{
   removeLogo: (theme: Theme) => Promise<WidgetAppearanceView>;
   /** Whose options these are: the organization's have nothing above them but the Tasuke defaults, which their way back says. */
   level?: 'product' | 'organization';
+  /** What is edited: the options of the widget, or a brand (ADR-0163 §1). */
+  kind?: 'widget' | 'brand';
+  /** The page of the brand the widget wears, for its link; a brand has none. */
+  brandPage?: string;
 }>();
+const isBrand = computed(() => props.kind === 'brand');
 const { t, te, locale } = useI18n();
 
 /** The themes of a view with a colour below its contrast, light first. */
@@ -161,9 +171,10 @@ function customizeTab(): void {
  */
 const cardState = (keys: readonly WidgetOptionKey[], extra = false): 'configured' | undefined => (extra || keys.some((key) => stateOf(key) === 'custom') ? 'configured' : undefined);
 const ownLogo = (theme: Theme): boolean => current.value.options.logo?.[theme] !== undefined;
-const brandState = computed(() => cardState(['tasu', 'seal'], ownLogo('light') || ownLogo('dark')));
+const brandState = computed(() => cardState([], ownLogo('light') || ownLogo('dark')));
+const piecesState = computed(() => cardState(['font', 'tasu', 'seal']));
 const colorsState = computed(() => cardState(WIDGET_COLOR_KEYS));
-const shapeState = computed(() => cardState(['radius', 'font']));
+const shapeState = computed(() => cardState(['radius']));
 const modeState = computed(() => cardState(['variant', 'theme']));
 
 // The colours of the open tab.
@@ -213,10 +224,13 @@ const shown = (value: boolean): string => t(value ? 'config.widget.brand.shown' 
 function logoSrc(theme: Theme): string | null {
   const ref = current.value.resolved.logo[theme];
   if (ref === null) return null;
-  const ownTheme = theme === 'light' || current.value.options.logo?.dark !== undefined || current.value.organization.logo?.dark !== undefined ? theme : 'light';
+  const ownTheme = theme === 'light' || current.value.options.logo?.dark !== undefined || inheritedLogoSource(current.value, 'dark') !== undefined ? theme : 'light';
   return props.logoUrl(ownTheme, ref);
 }
-const inheritsLogo = (theme: Theme): boolean => !ownLogo(theme) && current.value.organization.logo?.[theme] !== undefined;
+/** What takes every colour back: to the brand on a «Widget» page, to the organization's on a product's brand, to the Tasuke palette on the organization's. */
+const resetLabel = computed(() => t(`config.widget.colors.${!isBrand.value ? 'resetToBrand' : props.level === 'organization' ? 'reset' : 'resetToOrganization'}`));
+/** The brand the widget wears: the product's once it sets something, else the organization's. */
+const wornBrand = computed(() => t(`config.widget.worn.${Object.keys(current.value.brand ?? {}).length > 0 ? 'product' : 'organization'}`));
 
 async function changeLogo(theme: Theme, change: () => Promise<WidgetAppearanceView>, done: string): Promise<void> {
   if (logoBusy.value !== undefined) return;
@@ -248,7 +262,7 @@ async function submit(): Promise<void> {
     // A colour saved below its contrast is saved: its theme opens, unless the open one has a warning too, so the warning is in sight.
     const themes = warnedThemes(saved);
     if (themes.length > 0 && !themes.includes(colorTab.value)) colorTab.value = themes[0] ?? colorTab.value;
-    pushToast({ kind: 'success', message: t('config.widget.saved') });
+    pushToast({ kind: 'success', message: t(isBrand.value ? 'config.brand.saved' : 'config.widget.saved') });
   } catch (error) {
     refusal.value = widgetAppearanceRefusal(error);
     const refusedTheme = Object.keys(refusal.value.fields).find((key) => key.startsWith('colors.'))?.split('.')[1];
@@ -303,7 +317,7 @@ const warnedPairs = (warnings: readonly { readonly theme: string; readonly pair:
         tone="warning"
         data-part="widget-contrast-warnings"
       >
-        {{ t('config.widget.colors.warnings') }}
+        {{ t(isBrand ? 'config.brand.warnings' : 'config.widget.colors.warnings') }}
       </UiNotice>
       <UiNotice
         v-if="productWarnings.length > 0"
@@ -325,10 +339,139 @@ const warnedPairs = (warnings: readonly { readonly theme: string; readonly pair:
         </ul>
       </UiNotice>
 
+      <template v-if="!isBrand">
+        <div data-card="mode">
+          <ConfigCard
+            :title="t('config.widget.mode.title')"
+            :purpose="t('config.widget.mode.purpose')"
+            :state="modeState"
+          >
+            <WidgetOption
+              :level="level ?? 'product'"
+              option-key="variant"
+              :label="t('config.widget.mode.variant')"
+              :state="stateOf('variant')"
+              :source="sourceOf('variant')"
+              :value="t(`config.widget.mode.variantOption.${valueOf('variant')}.label`)"
+              @customize="customize('variant')"
+              @inherit="inherit('variant')"
+            >
+              <UiOptionCards
+                name="widget-variant"
+                :legend="t('config.widget.mode.variant')"
+                :options="variantOptions"
+                :model-value="valueOf('variant')"
+                @update:model-value="(value) => set('variant', value)"
+              >
+                <template #preview="{ option }">
+                  <span
+                    class="wpanel__variant"
+                    :data-variant="option.value"
+                  >
+                    <span /><span /><span />
+                  </span>
+                </template>
+              </UiOptionCards>
+            </WidgetOption>
+            <WidgetOption
+              :level="level ?? 'product'"
+              option-key="theme"
+              :label="t('config.widget.mode.theme')"
+              :state="stateOf('theme')"
+              :source="sourceOf('theme')"
+              :value="t(`config.widget.mode.themeOption.${valueOf('theme')}`)"
+              @customize="customize('theme')"
+              @inherit="inherit('theme')"
+            >
+              <UiSelect
+                :label="t('config.widget.mode.theme')"
+                :options="themeOptions"
+                :model-value="valueOf('theme')"
+                @update:model-value="(value) => set('theme', value === 'dark' ? 'dark' : value === 'auto' ? 'auto' : 'light')"
+              />
+            </WidgetOption>
+          </ConfigCard>
+        </div>
+
+        <div data-card="pieces">
+          <ConfigCard
+            :title="t('config.widget.pieces.title')"
+            :purpose="t('config.widget.pieces.purpose')"
+            :state="piecesState"
+          >
+            <WidgetOption
+              :level="level ?? 'product'"
+              option-key="font"
+              :label="t('config.widget.shape.font')"
+              :state="stateOf('font')"
+              :source="sourceOf('font')"
+              :value="t(`config.widget.shape.fontOption.${valueOf('font')}.label`)"
+              @customize="customize('font')"
+              @inherit="inherit('font')"
+            >
+              <UiOptionCards
+                name="widget-font"
+                :legend="t('config.widget.shape.font')"
+                :options="fontOptions"
+                :model-value="valueOf('font')"
+                @update:model-value="(value) => set('font', value)"
+              >
+                <template #preview="{ option }">
+                  <span
+                    class="wpanel__font"
+                    :data-font="option.value"
+                  >{{ t('config.widget.shape.fontSample') }}</span>
+                </template>
+              </UiOptionCards>
+            </WidgetOption>
+            <div class="wpanel__grid">
+              <WidgetOption
+                :level="level ?? 'product'"
+                v-for="key in SWITCHES"
+                :key="key"
+                :option-key="key"
+                :label="t(`config.widget.brand.${key}.label`)"
+                :state="stateOf(key)"
+                :source="sourceOf(key)"
+                :value="shown(valueOf(key))"
+                @customize="customize(key)"
+                @inherit="inherit(key)"
+              >
+                <UiSwitch
+                  :label="t(`config.widget.brand.${key}.label`)"
+                  :hint="t(`config.widget.brand.${key}.hint`)"
+                  :model-value="valueOf(key)"
+                  @update:model-value="(value) => set(key, value)"
+                />
+              </WidgetOption>
+            </div>
+          </ConfigCard>
+        </div>
+
+        <div data-card="worn-brand">
+          <ConfigCard
+            :title="t('config.widget.worn.title')"
+            :purpose="t('config.widget.worn.purpose', { brand: wornBrand })"
+          >
+            <div
+              v-if="brandPage"
+              class="cfg-card__foot"
+            >
+              <NuxtLink
+                :to="brandPage"
+                data-part="brand-link"
+              >
+                {{ t('config.widget.worn.link') }}
+              </NuxtLink>
+            </div>
+          </ConfigCard>
+        </div>
+      </template>
+
       <div data-card="brand">
         <ConfigCard
           :title="t('config.widget.brand.title')"
-          :purpose="t('config.widget.brand.purpose')"
+          :purpose="t(isBrand ? 'config.brand.logoPurpose' : 'config.widget.brand.purpose')"
           :state="brandState"
         >
           <div class="wpanel__grid">
@@ -340,7 +483,7 @@ const warnedPairs = (warnings: readonly { readonly theme: string; readonly pair:
               :url="logoSrc(theme)"
               :background="preview.colors[theme].headerBackground"
               :own="ownLogo(theme)"
-              :inherited="inheritsLogo(theme)"
+              :source="inheritedLogoSource(current, theme)"
               :busy="logoBusy === theme"
               :error="logoErrors[theme]"
               :hint="theme === 'dark' && current.resolved.logo.dark === current.resolved.logo.light ? t('config.widget.brand.logo.darkFallback') : undefined"
@@ -351,27 +494,6 @@ const warnedPairs = (warnings: readonly { readonly theme: string; readonly pair:
           <p class="wpanel__fact">
             {{ t('config.widget.brand.logoHint') }}
           </p>
-          <div class="wpanel__grid">
-            <WidgetOption
-              :level="level ?? 'product'"
-              v-for="key in SWITCHES"
-              :key="key"
-              :option-key="key"
-              :label="t(`config.widget.brand.${key}.label`)"
-              :state="stateOf(key)"
-              :source="sourceOf(key)"
-              :value="shown(valueOf(key))"
-              @customize="customize(key)"
-              @inherit="inherit(key)"
-            >
-              <UiSwitch
-                :label="t(`config.widget.brand.${key}.label`)"
-                :hint="t(`config.widget.brand.${key}.hint`)"
-                :model-value="valueOf(key)"
-                @update:model-value="(value) => set(key, value)"
-              />
-            </WidgetOption>
-          </div>
         </ConfigCard>
       </div>
 
@@ -472,7 +594,7 @@ const warnedPairs = (warnings: readonly { readonly theme: string; readonly pair:
               :disabled="colorsState === undefined"
               @click="restorePalette"
             >
-              {{ t('config.widget.colors.reset') }}
+              {{ resetLabel }}
             </UiButton>
           </div>
         </ConfigCard>
@@ -506,84 +628,6 @@ const warnedPairs = (warnings: readonly { readonly theme: string; readonly pair:
               @update:model-value="(value) => set('radius', value)"
             />
           </WidgetOption>
-          <WidgetOption
-            :level="level ?? 'product'"
-            option-key="font"
-            :label="t('config.widget.shape.font')"
-            :state="stateOf('font')"
-            :source="sourceOf('font')"
-            :value="t(`config.widget.shape.fontOption.${valueOf('font')}.label`)"
-            @customize="customize('font')"
-            @inherit="inherit('font')"
-          >
-            <UiOptionCards
-              name="widget-font"
-              :legend="t('config.widget.shape.font')"
-              :options="fontOptions"
-              :model-value="valueOf('font')"
-              @update:model-value="(value) => set('font', value)"
-            >
-              <template #preview="{ option }">
-                <span
-                  class="wpanel__font"
-                  :data-font="option.value"
-                >{{ t('config.widget.shape.fontSample') }}</span>
-              </template>
-            </UiOptionCards>
-          </WidgetOption>
-        </ConfigCard>
-      </div>
-
-      <div data-card="mode">
-        <ConfigCard
-          :title="t('config.widget.mode.title')"
-          :purpose="t('config.widget.mode.purpose')"
-          :state="modeState"
-        >
-          <WidgetOption
-            :level="level ?? 'product'"
-            option-key="variant"
-            :label="t('config.widget.mode.variant')"
-            :state="stateOf('variant')"
-            :source="sourceOf('variant')"
-            :value="t(`config.widget.mode.variantOption.${valueOf('variant')}.label`)"
-            @customize="customize('variant')"
-            @inherit="inherit('variant')"
-          >
-            <UiOptionCards
-              name="widget-variant"
-              :legend="t('config.widget.mode.variant')"
-              :options="variantOptions"
-              :model-value="valueOf('variant')"
-              @update:model-value="(value) => set('variant', value)"
-            >
-              <template #preview="{ option }">
-                <span
-                  class="wpanel__variant"
-                  :data-variant="option.value"
-                >
-                  <span /><span /><span />
-                </span>
-              </template>
-            </UiOptionCards>
-          </WidgetOption>
-          <WidgetOption
-            :level="level ?? 'product'"
-            option-key="theme"
-            :label="t('config.widget.mode.theme')"
-            :state="stateOf('theme')"
-            :source="sourceOf('theme')"
-            :value="t(`config.widget.mode.themeOption.${valueOf('theme')}`)"
-            @customize="customize('theme')"
-            @inherit="inherit('theme')"
-          >
-            <UiSelect
-              :label="t('config.widget.mode.theme')"
-              :options="themeOptions"
-              :model-value="valueOf('theme')"
-              @update:model-value="(value) => set('theme', value === 'dark' ? 'dark' : value === 'auto' ? 'auto' : 'light')"
-            />
-          </WidgetOption>
         </ConfigCard>
       </div>
     </div>
@@ -591,10 +635,18 @@ const warnedPairs = (warnings: readonly { readonly theme: string; readonly pair:
     <aside class="wpanel__preview">
       <ConfigCard
         :title="t('config.widget.preview.title')"
-        :purpose="t('config.widget.preview.purpose')"
+        :purpose="t(isBrand ? 'config.brand.preview.purpose' : 'config.widget.preview.purpose')"
       >
         <div data-part="widget-preview">
+          <BrandPreview
+            v-if="isBrand"
+            :appearance="preview"
+            :theme="colorTab"
+            :logo-url="logoSrc(colorTab)"
+            :product-name="productName"
+          />
           <WidgetPreview
+            v-else
             :appearance="preview"
             :theme="colorTab"
             :logo-url="logoSrc(colorTab)"

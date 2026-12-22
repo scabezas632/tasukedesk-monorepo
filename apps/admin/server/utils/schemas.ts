@@ -445,6 +445,9 @@ const widgetColors = z
   .object({ accent: widgetColor, accentInk: widgetColor, ink: widgetColor, surface: widgetColor, edge: widgetColor, headerBackground: widgetColor, headerInk: widgetColor })
   .partial()
   .strict();
+const brandShape = { colors: z.object({ light: widgetColors, dark: widgetColors }).partial().strict(), radius: z.number().int().min(0).max(24) };
+/** ADR-0163 §1: the brand of a product or of the organization: colours and radius; its logos have their own routes, and what belongs to a surface is refused. */
+export const brandBody = z.object(brandShape).partial().strict();
 /**
  * ADR-0107 §17, §22: one level's own widget options, as the API takes them for a product or the organization; an option left out inherits (a product's from the
  * organization, the organization's from the Tasuke defaults; `null` is not "inherit": refused).
@@ -452,8 +455,7 @@ const widgetColors = z
  */
 export const widgetAppearanceBody = z
   .object({
-    colors: z.object({ light: widgetColors, dark: widgetColors }).partial().strict(),
-    radius: z.number().int().min(0).max(24),
+    ...brandShape,
     font: z.enum(['brand', 'host']),
     variant: z.enum(['case', 'chat']),
     tasu: z.boolean(),

@@ -1,5 +1,8 @@
 import type {
+  BrandLevel,
+  OrganizationBrand,
   OrganizationWidgetAppearance,
+  ProductBrand,
   ProductContrastWarnings,
   ProductWidgetAppearance,
   ResolvedWidgetAppearance,
@@ -12,7 +15,7 @@ import type {
   WidgetTheme,
   WidgetVariant,
 } from '@tasuke/sdk';
-import { MAX_WIDGET_RADIUS, MIN_WIDGET_RADIUS, WIDGET_COLOR_ROLES, WIDGET_PALETTES, resolveWidgetAppearance } from '@tasuke/sdk';
+import { DEFAULT_WIDGET_APPEARANCE, MAX_WIDGET_RADIUS, MIN_WIDGET_RADIUS, WIDGET_COLOR_ROLES, WIDGET_PALETTES, resolveWidgetAppearance } from '@tasuke/sdk';
 import { problemCode, problemFieldErrors } from './problem';
 import type { ProblemFieldError } from './problem';
 
@@ -27,15 +30,32 @@ import type { ProblemFieldError } from './problem';
  * view is the API's as it is; the organization's has no level above it but the Tasuke defaults, and lists the products that inherit it below their contrast
  * (`organizationWidgetView`).
  */
-export type WidgetAppearanceView = ProductWidgetAppearance & { readonly productContrastWarnings?: readonly ProductContrastWarnings[] };
+export type WidgetAppearanceView = Pick<ProductWidgetAppearance, 'options' | 'organization' | 'resolved' | 'contrastWarnings'> & {
+  /** ADR-0163 §3: the brand of the product, under its own options; a group and the organization have none here. */
+  readonly brand?: BrandLevel;
+  /** The brand of the organization, under everything but the Tasuke defaults. */
+  readonly organizationBrand?: BrandLevel;
+  readonly productContrastWarnings?: readonly ProductContrastWarnings[];
+};
 
-/** The organization's view as the page state reads it: nothing above it, so every option it leaves out is the Tasuke default. */
+/** The organization's view as the page state reads it: nothing above it but its own brand, so an option neither sets is the Tasuke default. */
 export const organizationWidgetView = (view: OrganizationWidgetAppearance): WidgetAppearanceView => ({
   options: view.options,
   organization: {},
+  organizationBrand: view.brand,
   resolved: view.resolved,
   contrastWarnings: view.contrastWarnings,
   productContrastWarnings: view.productContrastWarnings,
+});
+
+/** A brand as the same page state reads it (ADR-0163 §1): the brand of the organization is all a product's inherits; the options of a surface show their defaults. */
+export const brandView = (view: ProductBrand | OrganizationBrand): WidgetAppearanceView => ({
+  options: view.options,
+  organization: {},
+  organizationBrand: 'organization' in view ? view.organization : {},
+  resolved: { ...DEFAULT_WIDGET_APPEARANCE, ...view.resolved },
+  contrastWarnings: view.contrastWarnings,
+  ...('productContrastWarnings' in view ? { productContrastWarnings: view.productContrastWarnings } : {}),
 });
 
 /**
@@ -134,9 +154,17 @@ export function widgetDraftOf(view: WidgetAppearanceView): WidgetAppearanceDraft
 
 export const optionState = (draft: WidgetAppearanceDraft, key: WidgetOptionKey): WidgetOptionState => (draft[key] === undefined ? 'inherited' : 'custom');
 
-/** Where an inherited option comes from: «Heredado de la organización» when the organization sets it, else the Tasuke default. */
-export const inheritedSource = (view: WidgetAppearanceView, key: WidgetOptionKey): 'organization' | 'default' =>
-  levelValue(view.organization, key) === undefined ? 'default' : 'organization';
+/** The levels an option may be inherited from, the closest first (ADR-0163 §3). */
+const INHERITED_LEVELS = ['brand', 'organization', 'organizationBrand'] as const;
+export type WidgetInheritSource = (typeof INHERITED_LEVELS)[number] | 'default';
+
+/** Where an inherited option comes from: the closest level that sets it, else the Tasuke default. */
+export const inheritedSource = (view: WidgetAppearanceView, key: WidgetOptionKey): WidgetInheritSource =>
+  INHERITED_LEVELS.find((level) => levelValue(view[level] ?? {}, key) !== undefined) ?? 'default';
+
+/** Where a logo the level does not set comes from; `undefined` when no level has one. */
+export const inheritedLogoSource = (view: WidgetAppearanceView, theme: WidgetPalette): WidgetInheritSource | undefined =>
+  INHERITED_LEVELS.find((level) => view[level]?.logo?.[theme] !== undefined);
 
 export function setOption<K extends WidgetOptionKey>(draft: WidgetAppearanceDraft, key: K, value: WidgetDraftValue<K>): WidgetAppearanceDraft {
   return { ...draft, [key]: value };
@@ -219,7 +247,7 @@ function levelOf(draft: WidgetAppearanceDraft): WidgetAppearanceOptions {
  */
 export function resolvedPreview(draft: WidgetAppearanceDraft, view: WidgetAppearanceView): ResolvedWidgetAppearance {
   const product: WidgetAppearanceLevel = { ...levelOf(draft), ...(view.options.logo === undefined ? {} : { logo: view.options.logo }) };
-  return resolveWidgetAppearance({ product, organization: view.organization });
+  return resolveWidgetAppearance({ product, productBrand: view.brand ?? {}, organization: view.organization, organizationBrand: view.organizationBrand ?? {} });
 }
 
 /** One canonical text per draft: colours in lower case, values trimmed, keys sorted, so a draft that would save the same options reads the same. */

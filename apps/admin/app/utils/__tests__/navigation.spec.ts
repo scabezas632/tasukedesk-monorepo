@@ -32,7 +32,7 @@ describe('the entries a role is entitled to', () => {
     const admin = me({ memberships: [{ productId: P1, role: 'AGENT' }, { productId: P2, role: 'PRODUCT_ADMIN' }] });
     expect(entitledEntries(admin, P1).product.map((item) => item.id)).toEqual(['sla', 'quickReplies']);
     expect(entitledEntries(me({ memberships: [{ productId: P2, role: 'AGENT' }] }), P1).product).toEqual([]);
-    expect(entitledEntries(admin, P2).product.map((item) => item.id)).toEqual(['teams', 'statuses', 'workflow', 'topics', 'form', 'tags', 'sla', 'satisfactionSurvey', 'satisfactionReport', 'timeInStatus', 'identity', 'replies', 'automations', 'quickReplies', 'mailbox', 'slack', 'linear', 'widget']);
+    expect(entitledEntries(admin, P2).product.map((item) => item.id)).toEqual(['teams', 'statuses', 'workflow', 'topics', 'form', 'tags', 'sla', 'satisfactionSurvey', 'satisfactionReport', 'timeInStatus', 'identity', 'replies', 'automations', 'quickReplies', 'mailbox', 'slack', 'linear', 'brand', 'widget']);
   });
 
   // ADR-0089 §3: the product chooses the least role that sees its CSAT report (PRODUCT_ADMIN by default); a member below it, or a minimum not yet read, gets no entry.
@@ -72,7 +72,7 @@ describe('the entries a role is entitled to', () => {
   });
 
   it('give the platform entries to the platform admin, whatever the product', () => {
-    expect(entitledEntries(me({ platformAdmin: true }), P1).platform.map((item) => item.id)).toEqual(['products', 'productGroups', 'widgetAppearance', 'organizationFields', 'agents', 'apiKeys', 'personalAccessTokens', 'identityProviders', 'mailboxes', 'zendeskImport', 'search', 'aiAssistants', 'linearConnection']);
+    expect(entitledEntries(me({ platformAdmin: true }), P1).platform.map((item) => item.id)).toEqual(['products', 'productGroups', 'organizationBrand', 'widgetAppearance', 'organizationFields', 'agents', 'apiKeys', 'personalAccessTokens', 'identityProviders', 'mailboxes', 'zendeskImport', 'search', 'aiAssistants', 'linearConnection']);
   });
 
   it('keep «Tokens de acceso personal» for the platform admin: a product admin, an agent and an agent with no role do not see it', () => {
@@ -86,8 +86,8 @@ describe('the entries a role is entitled to', () => {
 
   it('point each entry at the page that has it: the address is kebab-case, the id is not', () => {
     const entries = entitledEntries(me({ platformAdmin: true, memberships: [{ productId: P1, role: 'PRODUCT_ADMIN' }] }), P1);
-    expect(entries.platform.map((item) => item.to)).toEqual(['/platform/products', '/platform/product-groups', '/platform/widget-appearance', '/platform/organization-fields', '/platform/agents', '/platform/api-keys', '/platform/personal-access-tokens', '/platform/identity-providers', '/platform/mailboxes', '/platform/import/zendesk', '/platform/search', '/platform/ai-assistants', '/platform/linear']);
-    expect(entries.product.map((item) => item.to)).toEqual(['/product/teams', '/product/statuses', '/product/workflow', '/product/topics', '/product/form', '/product/tags', '/product/sla', '/product/satisfaction-survey', '/product/satisfaction-report', '/product/time-in-status', '/product/identity', '/product/replies', '/product/automations', '/product/quick-replies', '/product/mailbox', '/product/slack', '/product/linear', '/product/widget']);
+    expect(entries.platform.map((item) => item.to)).toEqual(['/platform/products', '/platform/product-groups', '/platform/brand', '/platform/widget-appearance', '/platform/organization-fields', '/platform/agents', '/platform/api-keys', '/platform/personal-access-tokens', '/platform/identity-providers', '/platform/mailboxes', '/platform/import/zendesk', '/platform/search', '/platform/ai-assistants', '/platform/linear']);
+    expect(entries.product.map((item) => item.to)).toEqual(['/product/teams', '/product/statuses', '/product/workflow', '/product/topics', '/product/form', '/product/tags', '/product/sla', '/product/satisfaction-survey', '/product/satisfaction-report', '/product/time-in-status', '/product/identity', '/product/replies', '/product/automations', '/product/quick-replies', '/product/mailbox', '/product/slack', '/product/linear', '/product/brand', '/product/widget']);
   });
 
   // ADR-0079 §1: the Zendesk import belongs to the organization, in single and hosted mode alike, and only its administrator (TENANT_ADMIN) runs it.
@@ -136,7 +136,7 @@ describe('the entries a role is entitled to', () => {
     expect(entitledEntries(me({ platformAdmin: true }), P1, { installation: true }).platform).toContainEqual(entry);
     expect(entitledEntries(me({ memberships: [{ productId: P1, role: 'PRODUCT_ADMIN' }] }), P1, { installation: true }).platform.map((item) => item.id)).not.toContain('widgetAppearance');
     const products = navigationSections(me({ platformAdmin: true }), P1).platform?.find((section) => section.id === 'products');
-    expect(products?.pages.map((page) => page.id)).toEqual(['products', 'productGroups', 'widgetAppearance', 'organizationFields']);
+    expect(products?.pages.map((page) => page.id)).toEqual(['products', 'productGroups', 'organizationBrand', 'widgetAppearance', 'organizationFields']);
     expect(products?.to).toBe('/platform/products');
   });
 
@@ -263,7 +263,7 @@ describe('the sections of the navigation', () => {
       ['identity', ['identity']],
       ['tickets', ['statuses', 'workflow', 'topics', 'form', 'tags', 'sla', 'automations']],
       ['replies', ['replies', 'quickReplies']],
-      ['channels', ['mailbox', 'slack', 'linear', 'widget']],
+      ['channels', ['mailbox', 'slack', 'linear', 'brand', 'widget']],
       ['satisfaction', ['satisfactionSurvey', 'satisfactionReport']],
       ['reports', ['timeInStatus']],
     ]);
@@ -300,7 +300,7 @@ describe('the sections of the navigation', () => {
   it('split the organization into Productos, Agentes, Acceso, Integraciones, Migración and Retención de datos on a self-hosted installation', () => {
     const platform = navigationSections(everything, P1, undefined, { installation: true }).platform;
     expect(outline(platform)).toEqual([
-      ['products', ['products', 'productGroups', 'widgetAppearance', 'organizationFields']],
+      ['products', ['products', 'productGroups', 'organizationBrand', 'widgetAppearance', 'organizationFields']],
       ['agents', ['agents']],
       ['access', ['identityProviders', 'apiKeys', 'personalAccessTokens']],
       ['integrations', ['installation-general', 'mailboxes', 'aiAssistants', 'linearConnection', 'installation-slack', 'installation-gmail']],

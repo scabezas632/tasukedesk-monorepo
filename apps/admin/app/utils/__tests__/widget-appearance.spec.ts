@@ -2,6 +2,8 @@ import type { ProductWidgetAppearance } from '@tasuke/sdk';
 import { resolveWidgetAppearance } from '@tasuke/sdk';
 import { describe, expect, it, vi } from 'vitest';
 import {
+  brandView,
+  inheritedLogoSource,
   WIDGET_OPTION_KEYS,
   customizeOption,
   customizePalette,
@@ -26,7 +28,7 @@ import {
 
 /** A view as `GET /api/products/:productId/widget-appearance` answers it: the product's own options, the organization's and the result. */
 function viewOf(options: ProductWidgetAppearance['options'], organization: ProductWidgetAppearance['organization'] = {}): ProductWidgetAppearance {
-  return { options, organization, resolved: resolveWidgetAppearance({ product: options, organization }), contrastWarnings: [] };
+  return { options, organization, brand: {}, organizationBrand: {}, resolved: resolveWidgetAppearance({ product: options, organization }), contrastWarnings: [] };
 }
 
 const VIEW = viewOf(
@@ -240,11 +242,41 @@ describe('a refused save, mapped to its fields', () => {
   });
 });
 
+describe('the brand under the options of the widget (ADR-0163 §3)', () => {
+  const view = {
+    ...viewOf({ radius: 1 }, { font: 'host', colors: { light: { ink: '#222222' } } }),
+    brand: { colors: { light: { accent: '#0f766e' } } },
+    organizationBrand: { radius: 9, colors: { light: { ink: '#333333', edge: '#767676' } }, logo: { light: 'org-sun' } },
+  };
+
+  it('says which level an inherited option comes from, the closest one that sets it', () => {
+    expect(inheritedSource(view, 'colors.light.accent')).toBe('brand');
+    expect(inheritedSource(view, 'colors.light.ink')).toBe('organization');
+    expect(inheritedSource(view, 'colors.light.edge')).toBe('organizationBrand');
+    expect(inheritedSource(view, 'theme')).toBe('default');
+    expect([inheritedLogoSource(view, 'light'), inheritedLogoSource(view, 'dark')]).toEqual(['organizationBrand', undefined]);
+  });
+
+  it('previews the draft over every level, and goes back to the brand when an option inherits again', () => {
+    expect(resolvedPreview(widgetDraftOf(view), view)).toMatchObject({ radius: 1, font: 'host', colors: { light: { accent: '#0f766e', ink: '#222222', edge: '#767676' } }, logo: { light: 'org-sun' } });
+    expect(resolvedPreview(inheritOption(widgetDraftOf(view), 'radius'), view).radius).toBe(9);
+  });
+
+  it('reads a brand as the same page state: the organization\'s brand above a product\'s, and nothing of a surface saved', () => {
+    const { colors, radius, logo } = resolveWidgetAppearance({ product: { radius: 3 }, organization: { colors: { light: { accent: '#0f766e' } } } });
+    const state = brandView({ options: { radius: 3 }, organization: { colors: { light: { accent: '#0f766e' } } }, resolved: { colors, radius, logo }, contrastWarnings: [] });
+    expect([inheritedSource(state, 'colors.light.accent'), inheritedSource(state, 'radius')]).toEqual(['organizationBrand', 'default']);
+    expect(resolvedPreview(widgetDraftOf(state), state)).toEqual(state.resolved);
+    expect(saveBodyOf(setOption(widgetDraftOf(state), 'colors.dark.accent', '#A5B4FC'))).toEqual({ ok: true, body: { radius: 3, colors: { dark: { accent: '#a5b4fc' } } } });
+  });
+});
+
 describe('the organization view, read by the same page state (ADR-0107 §22)', () => {
   const options = { radius: 6, colors: { dark: { accent: '#c4b5fd' } } };
   const warning = { theme: 'dark', pair: 'accent/surface', ratio: 3.68, required: 4.5, field: 'colors.dark.accent', suggestion: '#a5b0e6' } as const;
   const organization = {
     options,
+    brand: {},
     resolved: resolveWidgetAppearance({ product: options, organization: {} }),
     contrastWarnings: [warning],
     productContrastWarnings: [{ productId: 'p-1', productName: 'Billing', contrastWarnings: [warning] }],
@@ -252,7 +284,7 @@ describe('the organization view, read by the same page state (ADR-0107 §22)', (
 
   it('has nothing above it but the Tasuke defaults, so every option it leaves out is the default, and keeps its warnings', () => {
     const view = organizationWidgetView(organization);
-    expect(view).toEqual({ options, organization: {}, resolved: organization.resolved, contrastWarnings: [warning], productContrastWarnings: organization.productContrastWarnings });
+    expect(view).toEqual({ options, organization: {}, organizationBrand: {}, resolved: organization.resolved, contrastWarnings: [warning], productContrastWarnings: organization.productContrastWarnings });
     expect(widgetDraftOf(view)).toEqual({ radius: '6', 'colors.dark.accent': '#c4b5fd' });
     expect(inheritedSource(view, 'colors.dark.accent')).toBe('default');
     expect(inheritedSource(view, 'font')).toBe('default');

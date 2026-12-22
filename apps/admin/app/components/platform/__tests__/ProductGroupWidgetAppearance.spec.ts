@@ -9,7 +9,7 @@ import GroupWidgetAppearance from '../ProductGroupWidgetAppearance.vue';
 /** The widget appearance section of a group's page (ADR-0116 §5): the group's own logos and options, and a failed read said in the section only. */
 const view = (logo?: { light: string }, contrastWarnings: ProductGroupWidgetAppearance['contrastWarnings'] = []): ProductGroupWidgetAppearance => {
   const options = logo === undefined ? {} : { logo };
-  return { options, organization: {}, resolved: resolveWidgetAppearance({ product: options, organization: {} }), contrastWarnings };
+  return { options, organization: {}, organizationBrand: {}, resolved: resolveWidgetAppearance({ product: options, organization: {} }), contrastWarnings };
 };
 const calls = () => ({ save: vi.fn(), uploadLogo: vi.fn(() => Promise.resolve(view({ light: 'own' }))), removeLogo: vi.fn(() => Promise.resolve(view())) });
 const mountSection = (props: { view: ProductGroupWidgetAppearance | null; error?: string; retry?: () => void } & Partial<ReturnType<typeof calls>>) =>
@@ -31,7 +31,7 @@ describe('the widget appearance section of a product group', () => {
   });
 
   it('removes the group\'s own logo through the group, and the preview shows the organization\'s it inherits again', async () => {
-    const inheriting: ProductGroupWidgetAppearance = { options: {}, organization: { logo: { light: 'org' } }, resolved: resolveWidgetAppearance({ product: {}, organization: { logo: { light: 'org' } } }), contrastWarnings: [] };
+    const inheriting: ProductGroupWidgetAppearance = { options: {}, organization: { logo: { light: 'org' } }, organizationBrand: {}, resolved: resolveWidgetAppearance({ product: {}, organization: { logo: { light: 'org' } } }), contrastWarnings: [] };
     const own = { ...calls(), removeLogo: vi.fn(() => Promise.resolve(inheriting)) };
     const wrapper = mountSection({ view: view({ light: 'own' }), ...own });
     const previewLogo = () => wrapper.get('[data-part="widget-preview"] img').attributes('src');

@@ -15,7 +15,7 @@ function viewOf(
   organization: ProductWidgetAppearance['organization'] = {},
   contrastWarnings: ProductWidgetAppearance['contrastWarnings'] = [],
 ): ProductWidgetAppearance {
-  return { options, organization, resolved: resolveWidgetAppearance({ product: options, organization }), contrastWarnings };
+  return { options, organization, brand: {}, organizationBrand: {}, resolved: resolveWidgetAppearance({ product: options, organization }), contrastWarnings };
 }
 
 const mountPanel = (subject: string, view: ProductWidgetAppearance, calls: { save?: () => Promise<ProductWidgetAppearance>; uploadLogo?: () => Promise<ProductWidgetAppearance> } = {}) =>
@@ -119,5 +119,34 @@ describe('the widget appearance panel', () => {
     expect(wrapper.find('[data-logo="light"] [data-part="logo-error"]').exists()).toBe(false);
     await wrapper.get('[data-option="radius"] input').setValue('30'); // checked only on the next save, not as typed
     expect(wrapper.get('[data-option="radius"]').text()).not.toContain(t('config.widget.shape.radiusInvalid'));
+  });
+
+  it('leads with what is only the widget\'s, says which brand it wears with a link to it, and lets it be replaced after (ADR-0163 §4)', async () => {
+    const view = { ...viewOf({}), brand: { colors: { light: { accent: '#0f766e' } } }, organizationBrand: { radius: 6 } };
+    const wrapper = mountPanel('product:a', view);
+    await wrapper.setProps({ brandPage: '/product/brand' });
+    expect(wrapper.findAll('[data-card]').map((card) => card.attributes('data-card'))).toEqual(['mode', 'pieces', 'worn-brand', 'brand', 'colors', 'shape']);
+    expect(wrapper.get('[data-card="worn-brand"]').text()).toContain(t('config.widget.worn.product'));
+    expect(wrapper.find('[data-card="worn-brand"] [data-part="brand-link"]').exists()).toBe(true);
+    expect(wrapper.get('[data-option="colors.light.accent"] [data-part="inherit-source"]').text()).toContain(t('config.widget.inherit.brand'));
+    expect(wrapper.get('[data-option="radius"] [data-part="inherit-source"]').text()).toContain(t('config.widget.inherit.organizationBrand'));
+    expect(wrapper.get('[data-part="colors-reset"]').text()).toBe(t('config.widget.colors.resetToBrand'));
+  });
+
+  it('edits only the logos, the colours and the radius of a brand, and previews every surface that wears it (ADR-0163 §4)', async () => {
+    const save = vi.fn(() => Promise.resolve(viewOf({ radius: 8 })));
+    const wrapper = mountPanel('organization', viewOf({ radius: 4 }), { save });
+    await wrapper.setProps({ kind: 'brand', level: 'organization' });
+    expect(wrapper.findAll('[data-card]').map((card) => card.attributes('data-card'))).toEqual(['brand', 'colors', 'shape']);
+    expect(wrapper.find('[data-option="theme"]').exists()).toBe(false);
+    await wrapper.get('[data-part="widget-preview"] select').setValue('survey');
+    expect(wrapper.get('[data-part="page-drawing"]').attributes('data-page')).toBe('survey');
+    await wrapper.get('[data-option="radius"] input').setValue('8');
+    expect(wrapper.get('[data-part="page-drawing"]').attributes('style')).toContain('--p-radius: 8px');
+    await wrapper.get('[data-part="widget-preview"] select').setValue('form');
+    expect(wrapper.get('[data-part="page-drawing"]').text()).toContain(t('config.brand.preview.sample.formTitle'));
+    saveButton(wrapper).click();
+    await flushPromises();
+    expect(save).toHaveBeenCalledWith({ radius: 8 });
   });
 });

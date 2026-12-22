@@ -1,20 +1,22 @@
 <script setup lang="ts">
-import { nextTick, useTemplateRef } from 'vue';
+import { computed, nextTick, useTemplateRef } from 'vue';
+import type { WidgetInheritSource } from '../../utils/widget-appearance';
 import UiButton from '../ui/UiButton.vue';
 
 /**
  * One option of the product «Widget» page and its inheritance (ADR-0107 §22). Inherited, it is one quiet line under its label: the value, where it comes from
  * («Heredado de la organización» or «Valor de Tasuke») and a quiet «Personalizar» named after the option; the `problem` slot says a refusal of the API about it
  * there too. Customized, it shows the control of the caller (the default slot) and a quiet «Volver a heredar». The focus follows the change, to the control or
- * back to «Personalizar». On the organization's page (`level="organization"`) nothing sits above the option, so its way back reads «Usar el valor de Tasuke».
+ * back to «Personalizar». On the organization's page (`level="organization"`) an option its brand does not set has nothing above it, so its way back reads «Usar el valor de Tasuke».
  */
 const props = withDefaults(
-  defineProps<{ optionKey: string; label: string; state: 'inherited' | 'custom'; source: 'organization' | 'default'; value: string; swatch?: string; level?: 'product' | 'organization' }>(),
+  defineProps<{ optionKey: string; label: string; state: 'inherited' | 'custom'; source: WidgetInheritSource; value: string; swatch?: string; level?: 'product' | 'organization' }>(),
   { swatch: undefined, level: 'product' },
 );
 const emit = defineEmits<{ customize: []; inherit: [] }>();
 const { t } = useI18n();
 const root = useTemplateRef<HTMLElement>('root');
+const toDefault = computed(() => props.level === 'organization' && props.source === 'default');
 
 async function change(event: 'customize' | 'inherit'): Promise<void> {
   if (event === 'customize') emit('customize');
@@ -73,10 +75,10 @@ async function change(event: 'customize' | 'inherit'): Promise<void> {
           variant="quiet"
           class="wopt__action"
           data-part="inherit"
-          :aria-label="t(level === 'organization' ? 'config.widget.inherit.useDefaultOf' : 'config.widget.inherit.resetOf', { label })"
+          :aria-label="t(toDefault ? 'config.widget.inherit.useDefaultOf' : 'config.widget.inherit.resetOf', { label })"
           @click="change('inherit')"
         >
-          {{ t(level === 'organization' ? 'config.widget.inherit.useDefault' : 'config.widget.inherit.reset') }}
+          {{ t(toDefault ? 'config.widget.inherit.useDefault' : 'config.widget.inherit.reset') }}
         </UiButton>
       </div>
     </template>

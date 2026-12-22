@@ -21,7 +21,7 @@ function viewOf(
   organization: ProductWidgetAppearance['organization'] = {},
   contrastWarnings: ProductWidgetAppearance['contrastWarnings'] = [],
 ): ProductWidgetAppearance {
-  return { options, organization, resolved: resolveWidgetAppearance({ product: options, organization }), contrastWarnings };
+  return { options, organization, brand: {}, organizationBrand: {}, resolved: resolveWidgetAppearance({ product: options, organization }), contrastWarnings };
 }
 
 const INITIAL = viewOf({ radius: 4, logo: { light: 'own-light' } }, { colors: { light: { accent: '#0f766e' } } });

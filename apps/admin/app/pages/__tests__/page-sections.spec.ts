@@ -16,6 +16,11 @@ const FILES: Readonly<Record<string, readonly string[]>> = {
   aiAssistants: ['platform/ai-assistants/index.vue', 'platform/ai-assistants/[client].vue'],
   linearConnection: ['platform/linear.vue'],
   productGroups: ['platform/product-groups/index.vue', 'platform/product-groups/[groupId].vue'],
+  // The «Marca» and the widget appearance pages share one frame per level.
+  brand: ['../components/config/ProductAppearance.vue'],
+  widget: ['../components/config/ProductAppearance.vue'],
+  organizationBrand: ['../components/config/OrganizationAppearance.vue'],
+  widgetAppearance: ['../components/config/OrganizationAppearance.vue'],
   // One page, a panel per scope, each with its frame.
   quickReplies: ['../components/quick-replies/ProductQuickRepliesPanel.vue', '../components/quick-replies/TeamQuickRepliesPanel.vue', '../components/quick-replies/PersonalQuickRepliesPanel.vue'],
 };

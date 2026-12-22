@@ -6,13 +6,5 @@
 export default defineEventHandler(async (event) => {
   const { theme } = parseShape(organizationWidgetLogoParams, getRouterParams(event));
   const file: unknown = await callApi(event, (client, options) => client.organizationWidgetAppearanceReadLogo(theme, options));
-  if (!(file instanceof Blob)) throw createError({ statusCode: 502, data: { code: 'UNKNOWN' } });
-  setResponseHeaders(event, {
-    'content-type': file.type === '' ? 'application/octet-stream' : file.type,
-    'content-length': file.size,
-    'x-content-type-options': 'nosniff',
-    'content-security-policy': "default-src 'none'; sandbox",
-    'cache-control': 'private, no-store',
-  });
-  return new Uint8Array(await file.arrayBuffer());
+  return sendLogo(event, file);
 });

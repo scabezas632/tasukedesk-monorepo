@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useTemplateRef } from 'vue';
+import type { WidgetInheritSource } from '../../utils/widget-appearance';
 import UiButton from '../ui/UiButton.vue';
 
 /**
@@ -7,7 +8,8 @@ import UiButton from '../ui/UiButton.vue';
  * where it comes from when the product has none of its own; «Subir logotipo» or «Reemplazar» and, for the product's own, «Quitar» (then it inherits again). A file
  * goes to the page at once (logos are not part of the draft); a refusal is said under the logo. The API judges the type by content, the size and the dimensions.
  */
-const props = withDefaults(defineProps<{ theme: 'light' | 'dark'; label: string; url: string | null; background: string; own: boolean; inherited: boolean; busy?: boolean; error?: string; hint?: string }>(), {
+const props = withDefaults(defineProps<{ theme: 'light' | 'dark'; label: string; url: string | null; background: string; own: boolean; source?: WidgetInheritSource; busy?: boolean; error?: string; hint?: string }>(), {
+  source: undefined,
   busy: false,
   error: undefined,
   hint: undefined,
@@ -48,11 +50,11 @@ function picked(event: Event): void {
       >{{ t('config.widget.brand.logo.none') }}</span>
     </div>
     <p
-      v-if="!own && inherited"
+      v-if="!own && source"
       class="wlogo__fact"
       data-part="logo-source"
     >
-      {{ t('config.widget.inherit.organization') }}
+      {{ t(`config.widget.inherit.${source}`) }}
     </p>
     <p
       v-if="hint"

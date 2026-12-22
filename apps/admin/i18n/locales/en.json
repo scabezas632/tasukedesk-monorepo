@@ -1631,6 +1631,7 @@
       "mailbox": "Mailbox",
       "slack": "Slack",
       "linear": "Linear",
+      "brand": "Brand",
       "widget": "Widget",
       "quickReplies": "Quick replies",
       "tags": "Tags",
@@ -1645,6 +1646,7 @@
       },
       "products": "Products",
       "productGroups": "Groups",
+      "organizationBrand": "Brand",
       "widgetAppearance": "Widget appearance",
       "organizationFields": "Organization fields",
       "agents": "Agents",
@@ -3558,13 +3560,13 @@
       },
       "save": "Save survey settings"
     },
-      "timeInStatusReport": {
-        "label": "Who sees the time in status report",
-        "hint": "The least role in the product that sees this report. It is a setting apart from the satisfaction report.",
-        "AGENT": "All agents of the product",
-        "SUPERVISOR": "Supervisors and administrators",
-        "PRODUCT_ADMIN": "Product administrators only"
-      },
+    "timeInStatusReport": {
+      "label": "Who sees the time in status report",
+      "hint": "The least role in the product that sees this report. It is a setting apart from the satisfaction report.",
+      "AGENT": "All agents of the product",
+      "SUPERVISOR": "Supervisors and administrators",
+      "PRODUCT_ADMIN": "Product administrators only"
+    },
     "satisfactionReport": {
       "title": "Satisfaction report",
       "description": "How customers rate the support: the surveys sent in the period and what they answered, whenever they answered.",
@@ -4066,11 +4068,13 @@
         "resetOf": "Inherit again: {label}",
         "useDefault": "Use the Tasuke value",
         "useDefaultOf": "Use the Tasuke value: {label}",
-        "custom": "Customized for this product"
+        "custom": "Customized for this product",
+        "brand": "From the product's brand",
+        "organizationBrand": "From the organization's brand"
       },
       "brand": {
-        "title": "Brand",
-        "purpose": "The logo in the header and the pieces of the Tasuke brand.",
+        "title": "Logo",
+        "purpose": "Replaces the brand's, only in the widget.",
         "logoHint": "PNG, WebP or JPEG, up to 256 KB. Shown at most 32 px high. SVG is not accepted.",
         "logo": {
           "light": "Logo for the light theme",
@@ -4151,11 +4155,13 @@
           "ink/customerTint": "the text on the customer's messages",
           "edge/surface": "the edge on the surface"
         },
-        "recheck": "Saving checks every pair again: the accent also paints the header, the status tint and the customer's messages."
+        "recheck": "Saving checks every pair again: the accent also paints the header, the status tint and the customer's messages.",
+        "resetToBrand": "Go back to the brand's colours",
+        "resetToOrganization": "Go back to the organization's colours"
       },
       "shape": {
-        "title": "Shape and type",
-        "purpose": "Corners and typeface of the widget.",
+        "title": "Corners",
+        "purpose": "How round the buttons, the fields and the cards look.",
         "radius": "Corner radius",
         "radiusHint": "In px, from 0 to 24.",
         "radiusValue": "{value} px",
@@ -4238,6 +4244,17 @@
           "solvedAgentText": "Done: we added the user to the account.",
           "writeAgain": "Write again about this"
         }
+      },
+      "pieces": {
+        "title": "Typeface and Tasuke pieces",
+        "purpose": "What only the widget has: its typeface, the Tasu mascot and the 済 seal."
+      },
+      "worn": {
+        "title": "The brand in the widget",
+        "purpose": "The widget uses {brand}. What you customize below changes only the widget, not the survey or the form.",
+        "product": "the product's brand",
+        "organization": "the organization's brand",
+        "link": "Edit the brand"
       }
     },
     "orgWidget": {
@@ -4622,6 +4639,39 @@
           "text": "Shows a field or makes it required depending on another field; it never hides it or loosens what the topic sets."
         }
       }
+    },
+    "brand": {
+      "title": "Brand",
+      "description": "The logo, colours and corners shared by the widget, the satisfaction survey and the details form. What you do not customize comes from the organization.",
+      "saved": "Brand saved.",
+      "logoPurpose": "Shown in the header of the widget, the survey and the form.",
+      "warnings": "Some colours are below the recommended contrast, so the widget and the pages may be hard to read. They are saved anyway; the suggested colour is beside each one.",
+      "preview": {
+        "purpose": "How the brand will look, with the unsaved changes.",
+        "surfaces": "Where it shows",
+        "surface": {
+          "widget": "Widget",
+          "survey": "Satisfaction survey",
+          "form": "Details form"
+        },
+        "summary": "Preview: {page}, in the {theme} theme, with header {header}, accent {accent} and corners of {radius} px.",
+        "sample": {
+          "ticket": "Ticket #1042",
+          "surveyTitle": "How did we help you?",
+          "comment": "Comment (optional)",
+          "sendRating": "Send rating",
+          "formTitle": "Complete your request",
+          "invoice": "Invoice number",
+          "copy": "Copy of the invoice",
+          "required": "Required",
+          "choose": "Choose files",
+          "send": "Send"
+        }
+      }
+    },
+    "orgBrand": {
+      "title": "Brand",
+      "description": "The logo, colours and corners that the widget and the public pages of every product inherit. Each product can customize its own in Channels › Brand."
     }
   },
   "platform": {
@@ -7667,7 +7717,7 @@
       "title": "Linear",
       "issue": "Issue",
       "previousLabel": "Previous issue:",
-        "detached": "(detached)",
+      "detached": "(detached)",
       "opensInLinear": "(opens in Linear)",
       "create": "Create Linear issue",
       "created": "Issue created in Linear."

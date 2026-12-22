@@ -22,7 +22,7 @@ function viewOf(
   options: OrganizationWidgetAppearance['options'],
   warnings: Partial<Pick<OrganizationWidgetAppearance, 'contrastWarnings' | 'productContrastWarnings'>> = {},
 ): OrganizationWidgetAppearance {
-  return { options, resolved: resolveWidgetAppearance({ product: options, organization: {} }), contrastWarnings: [], productContrastWarnings: [], ...warnings };
+  return { options, brand: {}, resolved: resolveWidgetAppearance({ product: options, organization: {} }), contrastWarnings: [], productContrastWarnings: [], ...warnings };
 }
 
 const INITIAL = viewOf({ radius: 6, logo: { light: 'org-light' } });
