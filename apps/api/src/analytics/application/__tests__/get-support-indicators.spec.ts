@@ -66,7 +66,8 @@ describe('GetSupportIndicators: the support counts of a finished day (ADR-0164)'
       clock,
       maxFacts,
     );
-  const read = (actor: ActorRef = service(), date = '2026-12-21') => indicators().execute({ actor, date });
+  const DEFAULTS = { targetHours: 24, olderThanDays: 7 };
+  const read = (actor: ActorRef = service(), date = '2026-12-21', limits = DEFAULTS) => indicators().execute({ actor, date, ...limits });
 
   const entered = (n: number, version: number, hours: number, category: StatusCategory) =>
     statuses.recordMark(id(n), { version, at: at(hours), kind: 'STATUS', productId: PRODUCT, statusId: STATUS, statusCategory: category, final: false });
@@ -124,17 +125,17 @@ describe('GetSupportIndicators: the support counts of a finished day (ADR-0164)'
     it('is refused, never answered in part, when it holds more facts than the read takes', async () => {
       await solved(1, 1, 2);
       await solved(2, 1, 2);
-      expectErr(await indicators(1).execute({ actor: service(), date: '2026-12-21' }), SupportDayTooLargeError);
+      expectErr(await indicators(1).execute({ actor: service(), date: '2026-12-21', ...DEFAULTS }), SupportDayTooLargeError);
       await solved(3, -200, -100); // resolved before the day and never closed: it does not take room in the read
-      expectOk(await indicators(2).execute({ actor: service(), date: '2026-12-21' }));
+      expectOk(await indicators(2).execute({ actor: service(), date: '2026-12-21', ...DEFAULTS }));
       expect(MAX_SUPPORT_DAY_FACTS).toBeGreaterThan(1_000);
     });
   });
 
   it('answers zeros for a day with nothing', async () => {
-    const none = { resolvedCount: 0, resolvedWithin24hCount: 0 };
+    const none = { resolvedCount: 0, resolvedWithinTargetCount: 0 };
     expect(expectOk(await read())).toMatchObject({
-      backlog: { openCount: 0, olderThan7DaysCount: 0 },
+      backlog: { openCount: 0, olderCount: 0 },
       satisfaction: { sentCount: 0, respondedCount: 0, positiveCount: 0 },
       helpDesk: none,
       escalations: none,
@@ -146,8 +147,25 @@ describe('GetSupportIndicators: the support counts of a finished day (ADR-0164)'
     imported = { openCount: 10, olderCount: 4 };
     await entered(1, 1, 1, StatusCategory.OPEN);
     await entered(2, 1, -145, StatusCategory.OPEN);
-    expect(expectOk(await read())).toMatchObject({ createdCount: 7, backlog: { openCount: 12, olderThan7DaysCount: 5 } });
+    expect(expectOk(await read())).toMatchObject({ createdCount: 7, backlog: { openCount: 12, olderCount: 5 } });
     expect(asked.imported).toEqual([[PRODUCT, TO, at(-144)]]); // 7 days before the end of the day
+  });
+
+  it('takes the target of the resolutions and the age of the old backlog from the consumer, and says which it used', async () => {
+    await solved(1, -28, 2); // 30 hours
+    resolvedEscalations = [{ openedAt: at(-30), resolvedAt: at(1) }];
+    await requested(1, 2, -30);
+    await requested(1, 2, 2, 'RESOLVED', 2);
+    await entered(3, 1, -40, StatusCategory.OPEN); // 2.7 days old when the day ends
+    const countsWith = async (targetHours: number, olderThanDays: number) => {
+      const view = expectOk(await read(service(), '2026-12-21', { targetHours, olderThanDays }));
+      const { helpDesk, escalations, internalRequests } = view;
+      const within = [helpDesk, escalations, internalRequests, internalRequests.byProduct[0]].map((row) => row?.resolvedWithinTargetCount);
+      return { targetHours: view.targetHours, olderThanDays: view.olderThanDays, within, olderCount: view.backlog.olderCount };
+    };
+    expect(await countsWith(24, 7)).toEqual({ targetHours: 24, olderThanDays: 7, within: [0, 0, 0, 0], olderCount: 0 });
+    expect(await countsWith(48, 2)).toEqual({ targetHours: 48, olderThanDays: 2, within: [1, 1, 1, 1], olderCount: 1 });
+    expect(asked.imported.at(-1)).toEqual([PRODUCT, TO, at(-24)]);
   });
 
   it('counts in N1 only what the help desk resolved alone: no escalation and no internal request before the resolution', async () => {
@@ -161,14 +179,14 @@ describe('GetSupportIndicators: the support counts of a finished day (ADR-0164)'
     await solved(5, 1, 2); // escalated and requested after its resolution (reopened): the day it was resolved does not change
     escalated.set(id(5), at(30));
     await requested(2, 5, 31);
-    expect(expectOk(await read()).helpDesk).toEqual({ resolvedCount: 3, resolvedWithin24hCount: 2 });
+    expect(expectOk(await read()).helpDesk).toEqual({ resolvedCount: 3, resolvedWithinTargetCount: 2 });
   });
 
   it('leaves out of N1 a ticket whose internal request was resolved days before', async () => {
     await solved(1, -100, 2);
     await requested(1, 1, -90);
     await requested(1, 1, -80, 'RESOLVED', 2);
-    expect(expectOk(await read()).helpDesk).toEqual({ resolvedCount: 0, resolvedWithin24hCount: 0 });
+    expect(expectOk(await read()).helpDesk).toEqual({ resolvedCount: 0, resolvedWithinTargetCount: 0 });
   });
 
   it('counts a ticket escalated and requested in both rows, each with its own clock', async () => {
@@ -178,8 +196,8 @@ describe('GetSupportIndicators: the support counts of a finished day (ADR-0164)'
     await requested(1, 1, 2);
     await requested(1, 1, 4, 'RESOLVED', 2);
     const view = expectOk(await read());
-    expect(view.escalations).toEqual({ resolvedCount: 1, resolvedWithin24hCount: 0 });
-    expect(view.internalRequests).toMatchObject({ resolvedCount: 1, resolvedWithin24hCount: 1 });
+    expect(view.escalations).toEqual({ resolvedCount: 1, resolvedWithinTargetCount: 0 });
+    expect(view.internalRequests).toMatchObject({ resolvedCount: 1, resolvedWithinTargetCount: 1 });
     expect(view.helpDesk.resolvedCount).toBe(0);
     expect(asked.escalations).toEqual([[PRODUCT, FROM, TO]]);
   });

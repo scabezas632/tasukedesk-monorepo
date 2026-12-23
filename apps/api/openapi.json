@@ -16302,7 +16302,7 @@
             "additionalProperties": false,
             "description": "The tickets open when the day ended. It is a level, not a flow: never add days.",
             "properties": {
-              "olderThan7DaysCount": {
+              "olderCount": {
                 "maximum": 9007199254740991,
                 "minimum": 0,
                 "type": "integer"
@@ -16315,7 +16315,7 @@
             },
             "required": [
               "openCount",
-              "olderThan7DaysCount"
+              "olderCount"
             ],
             "type": "object"
           },
@@ -16375,7 +16375,7 @@
                 "minimum": 0,
                 "type": "integer"
               },
-              "resolvedWithin24hCount": {
+              "resolvedWithinTargetCount": {
                 "maximum": 9007199254740991,
                 "minimum": 0,
                 "type": "integer"
@@ -16389,12 +16389,18 @@
             "required": [
               "openedCount",
               "resolvedCount",
-              "resolvedWithin24hCount",
+              "resolvedWithinTargetCount",
               "pendingCount",
               "waitingSeconds",
               "byProduct"
             ],
             "type": "object"
+          },
+          "olderThanDays": {
+            "description": "The age the old backlog was counted from: the one asked for, or the default.",
+            "maximum": 3650,
+            "minimum": 1,
+            "type": "integer"
           },
           "productId": {
             "format": "uuid",
@@ -16428,6 +16434,12 @@
             ],
             "type": "object"
           },
+          "targetHours": {
+            "description": "The target the resolutions were counted against: the one asked for, or the default.",
+            "maximum": 8760,
+            "minimum": 1,
+            "type": "integer"
+          },
           "timeZone": {
             "type": "string"
           },
@@ -16443,6 +16455,8 @@
           "timeZone",
           "from",
           "to",
+          "targetHours",
+          "olderThanDays",
           "createdCount",
           "backlog",
           "satisfaction",
@@ -16479,7 +16493,7 @@
             "minimum": 0,
             "type": "integer"
           },
-          "resolvedWithin24hCount": {
+          "resolvedWithinTargetCount": {
             "maximum": 9007199254740991,
             "minimum": 0,
             "type": "integer"
@@ -16495,7 +16509,7 @@
           "name",
           "openedCount",
           "resolvedCount",
-          "resolvedWithin24hCount",
+          "resolvedWithinTargetCount",
           "pendingCount",
           "waitingSeconds"
         ],
@@ -16509,7 +16523,7 @@
             "minimum": 0,
             "type": "integer"
           },
-          "resolvedWithin24hCount": {
+          "resolvedWithinTargetCount": {
             "maximum": 9007199254740991,
             "minimum": 0,
             "type": "integer"
@@ -16517,7 +16531,7 @@
         },
         "required": [
           "resolvedCount",
-          "resolvedWithin24hCount"
+          "resolvedWithinTargetCount"
         ],
         "type": "object"
       },
@@ -54296,6 +54310,32 @@
               "format": "date",
               "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
               "type": "string"
+            }
+          },
+          {
+            "description": "The target of a resolution, in calendar hours: the answer counts how many took less.",
+            "in": "query",
+            "name": "targetHours",
+            "required": false,
+            "schema": {
+              "default": 24,
+              "description": "The target of a resolution, in calendar hours: the answer counts how many took less.",
+              "maximum": 8760,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The age, in days of 24 hours, that a ticket of the backlog passes to be counted apart.",
+            "in": "query",
+            "name": "olderThanDays",
+            "required": false,
+            "schema": {
+              "default": 7,
+              "description": "The age, in days of 24 hours, that a ticket of the backlog passes to be counted apart.",
+              "maximum": 3650,
+              "minimum": 1,
+              "type": "integer"
             }
           }
         ],

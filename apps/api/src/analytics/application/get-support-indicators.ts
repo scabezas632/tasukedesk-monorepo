@@ -20,9 +20,6 @@ import type { InternalRequestCounts, InternalRequestCountsByProduct, ResolutionT
 
 const REQUIRED_SCOPES: readonly Scope[] = ['analytics:read'];
 
-/** The age a ticket of the backlog passes to be counted apart. */
-const OLD_BACKLOG_DAYS = 7;
-
 /**
  * The most tickets of the status projection one day reads: the ones open or not closed yet, and the ones closed that day. Above it the day is refused, never
  * counted in part. The arithmetic is wall-clock, so the cost is the read: `mongo-ticket-status-fact.store.report.mongo.spec.ts` measured 20 000 documents in well
@@ -34,6 +31,10 @@ export interface GetSupportIndicatorsQuery {
   readonly actor: ActorRef;
   /** A calendar day, `YYYY-MM-DD`, in the time zone of the product. */
   readonly date: string;
+  /** The target of the resolutions, in calendar hours. */
+  readonly targetHours: number;
+  /** The age, in days of 24 hours, a ticket of the backlog passes to be counted apart. */
+  readonly olderThanDays: number;
 }
 
 export type GetSupportIndicatorsError = InsufficientScopeError | ProductNotFoundError | SupportDayNotFinishedError | SupportDayTooLargeError;
@@ -44,8 +45,10 @@ export interface SupportIndicatorsView {
   readonly timeZone: string;
   readonly from: string;
   readonly to: string;
+  readonly targetHours: number;
+  readonly olderThanDays: number;
   readonly createdCount: number;
-  readonly backlog: { readonly openCount: number; readonly olderThan7DaysCount: number };
+  readonly backlog: { readonly openCount: number; readonly olderCount: number };
   readonly satisfaction: { readonly sentCount: number; readonly respondedCount: number; readonly positiveCount: number };
   /** N1: what the help desk resolved alone. */
   readonly helpDesk: ResolutionTally;
@@ -74,7 +77,7 @@ export class GetSupportIndicators {
     private readonly maxFacts: number = MAX_SUPPORT_DAY_FACTS,
   ) {}
 
-  async execute({ actor, date }: GetSupportIndicatorsQuery): Promise<Result<SupportIndicatorsView, GetSupportIndicatorsError>> {
+  async execute({ actor, date, targetHours, olderThanDays }: GetSupportIndicatorsQuery): Promise<Result<SupportIndicatorsView, GetSupportIndicatorsError>> {
     if (actor.type !== 'SERVICE') return Err(new InsufficientScopeError(REQUIRED_SCOPES));
     const scoped = requireScopes(actor, REQUIRED_SCOPES);
     if (scoped.isErr()) return Err(scoped.unwrapErr());
@@ -90,7 +93,7 @@ export class GetSupportIndicators {
     const facts = await this.statusFactsOf(productId, from, to);
     if (facts === undefined) return Err(new SupportDayTooLargeError());
 
-    const olderThan = new Date(to.getTime() - OLD_BACKLOG_DAYS * MS_PER_DAY);
+    const olderThan = new Date(to.getTime() - olderThanDays * MS_PER_DAY);
     const [createdCount, imported, surveys, helpDesk, escalations, requests] = await Promise.all([
       this.tickets.createdBetween(productId, from, to),
       this.tickets.importedOpenAt(productId, to, olderThan),
@@ -101,7 +104,7 @@ export class GetSupportIndicators {
     ]);
     const open = openTicketsAt(facts, productId, to, olderThan, now);
     const { sentCount, respondedCount, positiveCount } = computeSatisfactionSurveyMetrics(surveys, productId, from, to);
-    const internal = internalRequestsOfDay(requests, productId, from, to, now);
+    const internal = internalRequestsOfDay(requests, productId, from, to, now, targetHours);
     const names = await this.names.namesOf(internal.byProduct.map((row) => row.productId));
 
     return Ok({
@@ -110,11 +113,13 @@ export class GetSupportIndicators {
       timeZone,
       from: from.toISOString(),
       to: to.toISOString(),
+      targetHours,
+      olderThanDays,
       createdCount,
-      backlog: { openCount: open.openCount + imported.openCount, olderThan7DaysCount: open.olderCount + imported.olderCount },
+      backlog: { openCount: open.openCount + imported.openCount, olderCount: open.olderCount + imported.olderCount },
       satisfaction: { sentCount, respondedCount, positiveCount },
-      helpDesk: resolutionTally(helpDesk),
-      escalations: resolutionTally(escalations.map(({ openedAt, resolvedAt }) => ({ startedAt: openedAt, resolvedAt }))),
+      helpDesk: resolutionTally(helpDesk, targetHours),
+      escalations: resolutionTally(escalations.map(({ openedAt, resolvedAt }) => ({ startedAt: openedAt, resolvedAt })), targetHours),
       internalRequests: { ...internal, byProduct: internal.byProduct.map((row) => ({ ...row, name: names.get(row.productId) ?? null })) },
     });
   }

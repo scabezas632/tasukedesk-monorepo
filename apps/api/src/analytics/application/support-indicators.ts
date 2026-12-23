@@ -6,8 +6,7 @@ import type { TicketStatusMeasuredFact } from './ports/ticket-status-fact.store.
 import { statusIntervalsOf } from './ticket-status-intervals.js';
 import type { StatusInterval } from './ticket-status-intervals.js';
 
-/** The target of the resolutions, in calendar hours (ADR-0164 §3): never the business hours of the product. */
-const TARGET_MS = 24 * 3_600_000;
+const MS_PER_HOUR = 3_600_000;
 
 /** Something that was resolved: when its clock started and when it was resolved. */
 export interface Resolution {
@@ -21,7 +20,7 @@ export interface TicketResolution extends Resolution {
 
 export interface ResolutionTally {
   readonly resolvedCount: number;
-  readonly resolvedWithin24hCount: number;
+  readonly resolvedWithinTargetCount: number;
 }
 
 export interface OpenTickets {
@@ -71,10 +70,10 @@ export const firstResolutionsBetween = (facts: readonly TicketStatusMeasuredFact
     return [{ ticketId: fact.ticketId, startedAt: created.enteredAt, resolvedAt: resolution.enteredAt }];
   });
 
-/** How many resolutions there are and how many took less than 24 calendar hours. */
-export const resolutionTally = (resolutions: readonly Resolution[]): ResolutionTally => ({
+/** How many resolutions there are and how many took less than the target, in calendar hours (ADR-0164 §3): never the business hours of the product. */
+export const resolutionTally = (resolutions: readonly Resolution[], targetHours: number): ResolutionTally => ({
   resolvedCount: resolutions.length,
-  resolvedWithin24hCount: resolutions.filter(({ startedAt, resolvedAt }) => resolvedAt.getTime() - startedAt.getTime() < TARGET_MS).length,
+  resolvedWithinTargetCount: resolutions.filter(({ startedAt, resolvedAt }) => resolvedAt.getTime() - startedAt.getTime() < targetHours * MS_PER_HOUR).length,
 });
 
 /** The tickets that were in an open status of the product when `instant` came, and how many of them were created before `olderThan`. */
@@ -92,13 +91,13 @@ export const openTicketsAt = (facts: readonly TicketStatusMeasuredFact[], produc
 };
 
 /** The counts of some requests, without the waiting time. Opened and resolved are the first time each; pending is open when the day ends, reopened or not. */
-const countsOf = (facts: readonly TicketDependencyFact[], from: Date, to: Date): Omit<InternalRequestCounts, 'waitingSeconds'> => {
+const countsOf = (facts: readonly TicketDependencyFact[], from: Date, to: Date, targetHours: number): Omit<InternalRequestCounts, 'waitingSeconds'> => {
   const intervals = facts.map((fact) => openIntervalsOf(fact.transitions));
   const firsts = intervals.flatMap(([first]) => first ?? []);
   const resolutions = firsts.flatMap(({ start, end }) => (end !== null && within(end, from, to) ? [{ startedAt: start, resolvedAt: end }] : []));
   return {
     openedCount: firsts.filter(({ start }) => within(start, from, to)).length,
-    ...resolutionTally(resolutions),
+    ...resolutionTally(resolutions, targetHours),
     pendingCount: intervals.filter((spans) => spans.some(({ start, end }) => start < to && (end === null || end >= to))).length,
   };
 };
@@ -108,17 +107,17 @@ const countsOf = (facts: readonly TicketDependencyFact[], from: Date, to: Date):
  * internal request metrics (ADR-0110 §6), clipped to the day: a ticket that waits on two products at once counts once in the total, so the sum by product may
  * exceed it. A destination with nothing in the day is left out.
  */
-export const internalRequestsOfDay = (facts: readonly TicketDependencyFact[], productId: string, from: Date, to: Date, now: Date): InternalRequestsOfDay => {
+export const internalRequestsOfDay = (facts: readonly TicketDependencyFact[], productId: string, from: Date, to: Date, now: Date, targetHours: number): InternalRequestsOfDay => {
   const own = facts.filter((fact) => fact.originProductId === productId);
   const waiting = computeInternalRequestMetrics(own, productId, from, to, now);
   const waitingOf = new Map(waiting.byProduct.map((row) => [row.productId, row.waitingSeconds]));
   const byProduct = [...new Set(own.map((fact) => fact.dependentProductId))]
     .map((destination) => ({
       productId: destination,
-      ...countsOf(own.filter((fact) => fact.dependentProductId === destination), from, to),
+      ...countsOf(own.filter((fact) => fact.dependentProductId === destination), from, to, targetHours),
       waitingSeconds: waitingOf.get(destination) ?? 0,
     }))
     .filter((row) => row.openedCount + row.resolvedCount + row.pendingCount + row.waitingSeconds > 0)
     .sort((a, b) => b.waitingSeconds - a.waitingSeconds || (a.productId < b.productId ? -1 : 1));
-  return { ...countsOf(own, from, to), waitingSeconds: waiting.waitingSeconds, byProduct };
+  return { ...countsOf(own, from, to, targetHours), waitingSeconds: waiting.waitingSeconds, byProduct };
 };

@@ -5,14 +5,15 @@
 - Fecha: 2026-12-22
 - Decidido por el dueño del producto, 2026-12-22: el portal de indicadores de iBuilder lee de Tasuke los datos de su
   sección «Soporte»; además de N1 y N2, quiere la misma estadística para las solicitudes internas, y las 24 horas son
-  **horas corridas**. Los puntos de «Valores por defecto» los propuso la implementación y se revisan en su pull request.
+  **horas corridas**. Tasuke sirve a cualquier empresa, así que el objetivo de 24 horas y el límite de 7 días del backlog no
+  quedan fijos: los elige quien consulta. Los puntos de «Valores por defecto» los propuso la implementación y se revisan en su pull request.
 - Implementa: [ADR-0016](0016-api-first-y-consumidores.md) («Indicadores agregados»: el alcance `analytics:read`)
 - Relacionada con: [ADR-0078](0078-importador-de-tickets-desde-zendesk.md) (tickets importados),
   [ADR-0089](0089-metricas-csat-en-analytics-y-visibilidad-del-informe.md) (CSAT y proyecciones de `analytics`),
   [ADR-0110](0110-solicitudes-internas-a-otro-producto.md) (solicitudes internas),
   [ADR-0114](0114-tiempo-en-cada-estado.md) (marcas de estado)
 
-**En resumen:** `GET /v1/support-indicators?date=AAAA-MM-DD`, con una API key que tenga `analytics:read`, responde los
+**En resumen:** `GET /v1/support-indicators?date=AAAA-MM-DD&targetHours=24&olderThanDays=7`, con una API key que tenga `analytics:read`, responde los
 conteos de soporte de un día terminado del producto de esa clave.
 
 ## Contexto
@@ -29,6 +30,10 @@ resolvió en menos de 24 horas en cada nivel.
 ### 1. Un endpoint, con el producto de la clave
 
 - `GET /v1/support-indicators?date=AAAA-MM-DD` con la cabecera `X-API-Key`.
+- Dos parámetros opcionales fijan contra qué se mide, porque cada empresa tiene sus objetivos. La respuesta repite los valores que
+  usó:
+  - `targetHours`: el objetivo de una resolución, en horas corridas (de 1 a 8760; por defecto, 24).
+  - `olderThanDays`: la antigüedad del backlog que se cuenta aparte, en días (de 1 a 3650; por defecto, 7).
 - El producto es **el de la clave**, como al abrir un ticket con API key. No es un parámetro, así que una clave no puede
   pedir los datos de otro producto.
 - El guard y el caso de uso exigen `analytics:read` (regla de oro 9). Un agente, un cliente o un navegador reciben 401.
@@ -41,13 +46,14 @@ resolvió en menos de 24 horas en cada nivel.
 
 ### 3. Qué se cuenta
 
-Se responden **conteos, nunca porcentajes**: sumar porcentajes de días distintos da un resultado incorrecto. Las 24 horas
-son corridas, no hábiles, y exactamente 24 horas ya no es «menos de 24».
+Se responden **conteos, nunca porcentajes**: sumar porcentajes de días distintos da un resultado incorrecto. De lo
+resuelto, `resolvedWithinTargetCount` dice cuánto tardó menos que `targetHours`. Son horas corridas, no hábiles, y tardar
+exactamente el objetivo ya no es menos.
 
 | Dato | Qué cuenta | Reloj |
 |---|---|---|
 | `createdCount` | Tickets creados ese día, sin los descartados | — |
-| `backlog` | Tickets abiertos al terminar el día y, aparte, los creados más de 7 días antes | — |
+| `backlog` | Tickets abiertos al terminar el día y, aparte, los creados más de `olderThanDays` días antes | — |
 | `satisfaction` | Encuestas **enviadas** ese día: enviadas, respondidas y positivas (la cohorte de ADR-0089 §1) | — |
 | `helpDesk` (N1) | Tickets resueltos ese día sin derivación ni solicitud interna abierta antes de resolverse | Creación → resolución |
 | `escalations` (N2) | Derivaciones que un equipo especialista resolvió ese día. Una devuelta no es resuelta | Derivación → resolución |
@@ -112,4 +118,7 @@ active esa regla, y se acumularían hasta superarlo.
   pertenece a un solo producto.
 - **Una proyección de derivaciones en `analytics`:** exige eventos, carga inicial y otra colección para dos consultas que ya
   tienen índice.
+- **Fijar las 24 horas y los 7 días:** son los objetivos de una empresa, no reglas de Tasuke. Con el número en el nombre del
+  campo, cambiarlo después rompería el contrato.
+- **Horas hábiles como opción:** nadie las pidió. Pueden agregarse después sin romper el contrato.
 - **Aceptar un rango de fechas:** el backlog es de un instante y las cohortes son por día. El consumidor guarda días.

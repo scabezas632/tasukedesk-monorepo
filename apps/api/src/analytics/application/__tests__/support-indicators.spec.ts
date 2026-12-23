@@ -68,12 +68,15 @@ describe('the tickets resolved in a day', () => {
   });
 });
 
-describe('the resolutions under 24 hours', () => {
-  it('counts calendar hours, and exactly 24 is not less than 24', () => {
+describe('the resolutions under the target', () => {
+  it('counts calendar hours, and exactly the target is not less than it', () => {
     const took = (hours: number) => ({ startedAt: at(0), resolvedAt: at(hours) });
     const justUnder = { startedAt: at(0), resolvedAt: new Date(at(24).getTime() - 1) };
-    expect(resolutionTally([took(1), justUnder, took(24), took(30)])).toEqual({ resolvedCount: 4, resolvedWithin24hCount: 2 });
-    expect(resolutionTally([])).toEqual({ resolvedCount: 0, resolvedWithin24hCount: 0 });
+    const all = [took(1), justUnder, took(24), took(30)];
+    expect(resolutionTally(all, 24)).toEqual({ resolvedCount: 4, resolvedWithinTargetCount: 2 });
+    expect(resolutionTally(all, 1)).toEqual({ resolvedCount: 4, resolvedWithinTargetCount: 0 });
+    expect(resolutionTally(all, 48)).toEqual({ resolvedCount: 4, resolvedWithinTargetCount: 4 });
+    expect(resolutionTally([], 24)).toEqual({ resolvedCount: 0, resolvedWithinTargetCount: 0 });
   });
 });
 
@@ -112,8 +115,8 @@ describe('the internal requests of a day', () => {
   const request = (transitions: TicketDependencyTransition[], dependentProductId = TI, originTicketId = `origin-${++next}`): TicketDependencyFact => ({
     dependencyId: `dependency-${++next}`, originTicketId, originProductId: PRODUCT, dependentTicketId: `dependent-${next}`, dependentProductId, transitions,
   });
-  const day = (...facts: TicketDependencyFact[]) => internalRequestsOfDay(facts, PRODUCT, FROM, TO, NOW);
-  const none = { openedCount: 0, resolvedCount: 0, resolvedWithin24hCount: 0, pendingCount: 0, waitingSeconds: 0 };
+  const day = (...facts: TicketDependencyFact[]) => internalRequestsOfDay(facts, PRODUCT, FROM, TO, NOW, 24);
+  const none = { openedCount: 0, resolvedCount: 0, resolvedWithinTargetCount: 0, pendingCount: 0, waitingSeconds: 0 };
 
   it('counts what was opened, resolved and still pending, with the time waited inside the day', () => {
     const computed = day(
@@ -121,7 +124,7 @@ describe('the internal requests of a day', () => {
       request([step('OPENED', -30, 1), step('RESOLVED', 1, 2)]),
       request([step('OPENED', 20, 1)]),
     );
-    expect(computed).toMatchObject({ openedCount: 2, resolvedCount: 2, resolvedWithin24hCount: 1, pendingCount: 1, waitingSeconds: 7 * 3600 });
+    expect(computed).toMatchObject({ openedCount: 2, resolvedCount: 2, resolvedWithinTargetCount: 1, pendingCount: 1, waitingSeconds: 7 * 3600 });
   });
 
   it('counts as pending one that was resolved after the day ended', () => {
@@ -132,8 +135,8 @@ describe('the internal requests of a day', () => {
   it('breaks them down by destination, the longest wait first', () => {
     const { byProduct } = day(request([step('OPENED', 1, 1), step('RESOLVED', 2, 2)], OTHER), request([step('OPENED', 1, 1), step('RESOLVED', 5, 2)]));
     expect(byProduct).toEqual([
-      { productId: TI, openedCount: 1, resolvedCount: 1, resolvedWithin24hCount: 1, pendingCount: 0, waitingSeconds: 4 * 3600 },
-      { productId: OTHER, openedCount: 1, resolvedCount: 1, resolvedWithin24hCount: 1, pendingCount: 0, waitingSeconds: 3600 },
+      { productId: TI, openedCount: 1, resolvedCount: 1, resolvedWithinTargetCount: 1, pendingCount: 0, waitingSeconds: 4 * 3600 },
+      { productId: OTHER, openedCount: 1, resolvedCount: 1, resolvedWithinTargetCount: 1, pendingCount: 0, waitingSeconds: 3600 },
     ]);
   });
 
@@ -143,7 +146,7 @@ describe('the internal requests of a day', () => {
   });
 
   it('counts one resolved at the very start of the day, and drops the destinations with nothing that day', () => {
-    expect(day(request([step('OPENED', -5, 1), step('RESOLVED', 0, 2)])).byProduct).toEqual([{ productId: TI, ...none, resolvedCount: 1, resolvedWithin24hCount: 1 }]);
+    expect(day(request([step('OPENED', -5, 1), step('RESOLVED', 0, 2)])).byProduct).toEqual([{ productId: TI, ...none, resolvedCount: 1, resolvedWithinTargetCount: 1 }]);
     expect(day(request([step('OPENED', -50, 1), step('RESOLVED', -40, 2), step('REOPENED', 30, 3)]))).toEqual({ ...none, byProduct: [] });
   });
 

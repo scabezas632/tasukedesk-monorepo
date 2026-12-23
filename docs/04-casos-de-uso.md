@@ -651,7 +651,7 @@ servidor con una API key que tenga `analytics:read`, nunca un agente ni un naveg
 
 | Endpoint | Respuesta | Reglas |
 |---|---|---|
-| `GET /v1/support-indicators?date=AAAA-MM-DD` | 200, conteos del día | El producto es el de la clave. El día es de calendario, en la zona horaria del producto, desde 2000-01-01, y debe haber terminado: 422 `SUPPORT_DAY_NOT_FINISHED`. Creados, backlog al terminar el día (y con más de 7 días), encuestas, y lo que resolvieron la mesa (N1), los equipos especialistas (N2) y otros productos, con cuánto tardó menos de 24 horas corridas. Conteos, nunca porcentajes ni contenido de tickets. Sin el alcance, 403 `INSUFFICIENT_SCOPE`; con más de 20 000 tickets abiertos o con cambios ese día, 422 `SUPPORT_DAY_TOO_LARGE` |
+| `GET /v1/support-indicators?date=AAAA-MM-DD&targetHours&olderThanDays` | 200, conteos del día | El producto es el de la clave. El día es de calendario, en la zona horaria del producto, desde 2000-01-01, y debe haber terminado: 422 `SUPPORT_DAY_NOT_FINISHED`. Creados, backlog al terminar el día (y con más de `olderThanDays` días, 7 por defecto), encuestas, y lo que resolvieron la mesa (N1), los equipos especialistas (N2) y otros productos, con cuánto tardó menos de `targetHours` horas corridas (24 por defecto). Conteos, nunca porcentajes ni contenido de tickets. Sin el alcance, 403 `INSUFFICIENT_SCOPE`; con más de 20 000 tickets abiertos o con cambios ese día, 422 `SUPPORT_DAY_TOO_LARGE` |
 
 ## Casillas de correo (ADR-0048)
 

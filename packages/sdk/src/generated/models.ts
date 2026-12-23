@@ -8469,7 +8469,7 @@ export type SupportIndicatorsBacklog = {
      * @minimum 0
      * @maximum 9007199254740991
      */
-  olderThan7DaysCount: number;
+  olderCount: number;
   /**
      * @minimum 0
      * @maximum 9007199254740991
@@ -8501,7 +8501,7 @@ export interface SupportInternalRequestsProduct {
      * @minimum 0
      * @maximum 9007199254740991
      */
-  resolvedWithin24hCount: number;
+  resolvedWithinTargetCount: number;
   /**
      * @minimum 0
      * @maximum 9007199254740991
@@ -8533,7 +8533,7 @@ export type SupportIndicatorsInternalRequests = {
      * @minimum 0
      * @maximum 9007199254740991
      */
-  resolvedWithin24hCount: number;
+  resolvedWithinTargetCount: number;
   /**
      * @minimum 0
      * @maximum 9007199254740991
@@ -8572,7 +8572,7 @@ export interface SupportResolutions {
      * @minimum 0
      * @maximum 9007199254740991
      */
-  resolvedWithin24hCount: number;
+  resolvedWithinTargetCount: number;
 }
 
 export interface SupportIndicators {
@@ -8593,10 +8593,22 @@ export interface SupportIndicators {
   helpDesk: SupportResolutions;
   /** The requests of the product to other products. waitingSeconds is the time its tickets waited inside the day; a stretch waiting on two products counts in both, so the sum by product may exceed the total. */
   internalRequests: SupportIndicatorsInternalRequests;
+  /**
+     * The age the old backlog was counted from: the one asked for, or the default.
+     * @minimum 1
+     * @maximum 3650
+     */
+  olderThanDays: number;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   productId: string;
   /** The surveys sent that day; an answer counts on the day its survey was sent, so a past day grows while its surveys are answered. */
   satisfaction: SupportIndicatorsSatisfaction;
+  /**
+     * The target the resolutions were counted against: the one asked for, or the default.
+     * @minimum 1
+     * @maximum 8760
+     */
+  targetHours: number;
   timeZone: string;
   /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
   to: string;
@@ -12708,6 +12720,18 @@ export type SupportIndicatorsReadParams = {
  * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$
  */
 date: string;
+/**
+ * The target of a resolution, in calendar hours: the answer counts how many took less.
+ * @minimum 1
+ * @maximum 8760
+ */
+targetHours?: number;
+/**
+ * The age, in days of 24 hours, that a ticket of the backlog passes to be counted apart.
+ * @minimum 1
+ * @maximum 3650
+ */
+olderThanDays?: number;
 };
 
 export type TicketMoveTargetsListParams = {
