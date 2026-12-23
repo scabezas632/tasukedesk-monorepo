@@ -307,6 +307,8 @@ import type {
   ReplyToInternalRequestRequest,
   RequestCustomFieldUnificationRequest,
   RequestEscalationInformationRequest,
+  ResolutionIndicators,
+  ResolutionIndicatorsReadParams,
   ResolveEscalationRequest,
   ReturnEscalationRequest,
   RevokeSessionRequest,
@@ -9961,6 +9963,42 @@ return tasukeFetch<void>(getPublicSatisfactionSurveyPostUrl(token),
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
     body: JSON.stringify(publicSatisfactionSurveyPostBody)
+  }
+);}
+
+
+
+export const getResolutionIndicatorsReadUrl = (params: ResolutionIndicatorsReadParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    const explodeParameters = ["tag"];
+
+    if (Array.isArray(value) && explodeParameters.includes(key)) {
+      value.forEach((v) => {
+        normalizedParams.append(key, v === null ? 'null' : String(v));
+      });
+      return;
+    }
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/v1/resolution-indicators?${stringifiedParams}` : `/v1/resolution-indicators`
+}
+
+export const resolutionIndicatorsRead = async (params: ResolutionIndicatorsReadParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<ResolutionIndicators> => {
+
+  return tasukeFetch<ResolutionIndicators>(getResolutionIndicatorsReadUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
   }
 );}
 

@@ -653,6 +653,13 @@ servidor con una API key que tenga `analytics:read`, nunca un agente ni un naveg
 |---|---|---|
 | `GET /v1/support-indicators?date=AAAA-MM-DD&targetHours&olderThanDays` | 200, conteos del día | El producto es el de la clave. El día es de calendario, en la zona horaria del producto, desde 2000-01-01, y debe haber terminado: 422 `SUPPORT_DAY_NOT_FINISHED`. Creados, backlog al terminar el día (y con más de `olderThanDays` días, 7 por defecto), encuestas, y lo que resolvieron la mesa (N1), los equipos especialistas (N2) y otros productos, con cuánto tardó menos de `targetHours` horas corridas (24 por defecto). Conteos, nunca porcentajes ni contenido de tickets. Sin el alcance, 403 `INSUFFICIENT_SCOPE`; con más de 20 000 tickets abiertos o con cambios ese día, 422 `SUPPORT_DAY_TOO_LARGE` |
 
+Indicadores de resolución por tema para otro sistema ([ADR-0165](adr/0165-indicadores-de-resolucion-por-tema-para-un-servidor.md)),
+con la misma API key y el mismo alcance.
+
+| Endpoint | Respuesta | Reglas |
+|---|---|---|
+| `GET /v1/resolution-indicators?date=AAAA-MM-DD&tag&excludeRequestsTo` | 200, conteos del día en total y por tema | El producto es el de la clave y el día sigue las reglas de `support-indicators`, con los mismos 422. Cuenta los tickets resueltos por primera vez ese día, sin los descartados ni los importados: cuántos son, cuántos cumplieron el SLA de resolución o lo vencieron y cuántos segundos pasaron en cada categoría de estado hasta resolverse. `tag` (repetible, hasta 20 nombres exactos) deja los que hoy tienen alguna de esas etiquetas: un nombre que no es del producto es 422 `RESOLUTION_TAG_NOT_FOUND`. `excludeRequestsTo` (id de producto) deja fuera los que abrieron una solicitud interna a ese producto. Conteos, nunca contenido de tickets |
+
 ## Casillas de correo (ADR-0048)
 
 Las administra el administrador de la organización (todas, y la casilla por defecto) y el `PRODUCT_ADMIN` de la casilla

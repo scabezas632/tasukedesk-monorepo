@@ -4,10 +4,12 @@ import { EscalationStoreModule } from '../escalations/escalation-store.module.js
 import { IdentityModule } from '../identity/identity.module.js';
 import { ApiKeyGuard } from '../identity/infrastructure/http/api-key.guard.js';
 import { ProductsModule } from '../products/products.module.js';
-import { PRODUCT_REPOSITORY, PRODUCT_SLA_READER, STATUS_CATALOG_REPOSITORY, TICKET_STATUS_DIRECTORY } from '../products/products.tokens.js';
+import { PRODUCT_REPOSITORY, PRODUCT_SLA_READER, STATUS_CATALOG_REPOSITORY, TAG_CATALOG_REPOSITORY, TICKET_STATUS_DIRECTORY, TOPIC_TREE_REPOSITORY } from '../products/products.tokens.js';
 import type { ProductSlaReader } from '../products/application/ports/product-sla.reader.js';
 import type { StatusCatalogRepository } from '../products/domain/status-catalog.repository.js';
 import type { ProductRepository } from '../products/domain/product.repository.js';
+import type { TagCatalogRepository } from '../products/domain/tag-catalog.repository.js';
+import type { TopicTreeRepository } from '../products/domain/topic-tree.repository.js';
 import { EventingModule } from '../shared/infrastructure/eventing.module.js';
 import type { EventHandlerRegistry } from '../shared/infrastructure/messaging/event-handler-registry.js';
 import { EVENT_HANDLER_REGISTRY } from '../shared/infrastructure/messaging/messaging.tokens.js';
@@ -26,12 +28,14 @@ import { TicketStoreModule } from '../ticketing/ticket-store.module.js';
 import { TICKET_REPOSITORY } from '../ticketing/ticketing.tokens.js';
 import { CLOCK } from '../shared/shared.tokens.js';
 import { GetInternalRequestMetrics } from './application/get-internal-request-metrics.js';
+import { GetResolutionIndicators } from './application/get-resolution-indicators.js';
 import { GetSatisfactionSurveyBreakdown } from './application/get-satisfaction-survey-breakdown.js';
 import { GetSatisfactionSurveyMetrics } from './application/get-satisfaction-survey-metrics.js';
 import { GetSupportIndicators } from './application/get-support-indicators.js';
 import { GetTicketTimeInStatus } from './application/get-ticket-time-in-status.js';
 import { GetTimeInStatusMetrics } from './application/get-time-in-status-metrics.js';
 import type { CsatSurveyFactStore } from './application/ports/csat-survey-fact.store.js';
+import type { ResolutionTicketsReader } from './application/ports/resolution-tickets.reader.js';
 import type { StatusCategoryLookup } from './application/ports/status-category.lookup.js';
 import type { SupportEscalationsReader } from './application/ports/support-escalations.reader.js';
 import type { SupportTicketCountsReader } from './application/ports/support-ticket-counts.reader.js';
@@ -39,6 +43,7 @@ import type { TicketDependencyFactStore } from './application/ports/ticket-depen
 import type { TicketStatusFactStore } from './application/ports/ticket-status-fact.store.js';
 import { SatisfactionReportPolicy } from './application/satisfaction-report.policy.js';
 import { InternalRequestMetricsController } from './infrastructure/http/internal-request-metrics.controller.js';
+import { ResolutionIndicatorsController } from './infrastructure/http/resolution-indicators.controller.js';
 import { SupportIndicatorsController } from './infrastructure/http/support-indicators.controller.js';
 import { TicketTimeInStatusController } from './infrastructure/http/ticket-time-in-status.controller.js';
 import { TimeInStatusMetricsController } from './infrastructure/http/time-in-status-metrics.controller.js';
@@ -47,6 +52,7 @@ import { ProductCalendarReaderOverSla } from './infrastructure/products/product-
 import { ProductsStatusNamesReader } from './infrastructure/products/status-names.reader.js';
 import { RepositoryProductNameReader } from './infrastructure/products/repository-product-name.reader.js';
 import { RepositoryProductReportAccessReader } from './infrastructure/products/repository-product-report-access.reader.js';
+import { RepositoryResolutionCatalogReader } from './infrastructure/products/repository-resolution-catalog.reader.js';
 import { RepositoryTimeInStatusReportAccessReader } from './infrastructure/products/repository-time-in-status-report-access.reader.js';
 import { RepositoryTicketTimeInStatusAccess } from './infrastructure/ticketing/repository-ticket-time-in-status.access.js';
 import { CsatSurveyFactsHandler } from './infrastructure/messaging/csat-survey-facts.handler.js';
@@ -61,7 +67,7 @@ import { TicketDependencyFactSchema } from './infrastructure/persistence/ticket-
 import type { TicketDependencyFactDoc } from './infrastructure/persistence/ticket-dependency-fact.schema.js';
 import { TicketStatusFactSchema } from './infrastructure/persistence/ticket-status-fact.schema.js';
 import type { TicketStatusFactDoc } from './infrastructure/persistence/ticket-status-fact.schema.js';
-import { CSAT_SURVEY_FACT_MODEL, CSAT_SURVEY_FACT_STORE, SUPPORT_ESCALATIONS_READER, SUPPORT_TICKET_COUNTS_READER, TICKET_DEPENDENCY_FACT_MODEL, TICKET_DEPENDENCY_FACT_STORE, TICKET_STATUS_FACT_STORE, STATUS_CATEGORY_LOOKUP } from './analytics.tokens.js';
+import { CSAT_SURVEY_FACT_MODEL, CSAT_SURVEY_FACT_STORE, RESOLUTION_TICKETS_READER, SUPPORT_ESCALATIONS_READER, SUPPORT_TICKET_COUNTS_READER, TICKET_DEPENDENCY_FACT_MODEL, TICKET_DEPENDENCY_FACT_STORE, TICKET_STATUS_FACT_STORE, STATUS_CATEGORY_LOOKUP } from './analytics.tokens.js';
 
 @Injectable()
 class AnalyticsHandlerRegistration implements OnModuleInit {
@@ -88,7 +94,7 @@ class AnalyticsHandlerRegistration implements OnModuleInit {
  */
 @Module({
   imports: [MongoModule, EventingModule, SharedModule, ProductsModule, IdentityModule, TicketStoreModule, EscalationStoreModule],
-  controllers: [InternalRequestMetricsController, SupportIndicatorsController, TicketTimeInStatusController, TimeInStatusMetricsController],
+  controllers: [InternalRequestMetricsController, ResolutionIndicatorsController, SupportIndicatorsController, TicketTimeInStatusController, TimeInStatusMetricsController],
   providers: [
     { provide: CSAT_SURVEY_FACT_MODEL, useFactory: (models: TenantModels) => models.model<CsatSurveyFactDoc>('CsatSurveyFact', CsatSurveyFactSchema), inject: [TENANT_MODELS] },
     {
@@ -162,6 +168,20 @@ class AnalyticsHandlerRegistration implements OnModuleInit {
         clock: Clock,
       ) => new GetSupportIndicators(statuses, requests, surveys, tickets, escalations, new ProductCalendarReaderOverSla(sla), new RepositoryProductNameReader(products), clock),
       inject: [TICKET_STATUS_FACT_STORE, TICKET_DEPENDENCY_FACT_STORE, CSAT_SURVEY_FACT_STORE, SUPPORT_TICKET_COUNTS_READER, SUPPORT_ESCALATIONS_READER, PRODUCT_SLA_READER, PRODUCT_REPOSITORY, CLOCK],
+    },
+    // ADR-0165: the first resolutions of a day by topic. The tickets answer through a port of their context; tags and topics come through `products`.
+    {
+      provide: GetResolutionIndicators,
+      useFactory: (
+        statuses: TicketStatusFactStore,
+        requests: TicketDependencyFactStore,
+        tickets: ResolutionTicketsReader,
+        tags: TagCatalogRepository,
+        topics: TopicTreeRepository,
+        sla: ProductSlaReader,
+        clock: Clock,
+      ) => new GetResolutionIndicators(statuses, requests, tickets, new RepositoryResolutionCatalogReader(tags, topics), new ProductCalendarReaderOverSla(sla), clock),
+      inject: [TICKET_STATUS_FACT_STORE, TICKET_DEPENDENCY_FACT_STORE, RESOLUTION_TICKETS_READER, TAG_CATALOG_REPOSITORY, TOPIC_TREE_REPOSITORY, PRODUCT_SLA_READER, CLOCK],
     },
     AnalyticsHandlerRegistration,
   ],

@@ -390,6 +390,8 @@ export { ticketTimeInStatusSchema, timeInStatusIntervalSchema, timeInStatusMetri
 export type { TicketTimeInStatus, TimeInStatusInterval, TimeInStatusMetrics, TimeInStatusMetricsQuery, TimeInStatusReportSettings, UpdateTimeInStatusReportSettingsRequest } from './time-in-status.js';
 export { MIN_SUPPORT_INDICATORS_DATE, supportIndicatorsQuerySchema, supportIndicatorsSchema, supportInternalRequestsProductSchema, supportResolutionsSchema } from './support-indicators.js';
 export type { SupportIndicators, SupportIndicatorsQuery } from './support-indicators.js';
+export { MAX_RESOLUTION_TAGS, resolutionIndicatorsQuerySchema, resolutionIndicatorsSchema, resolutionTallySchema, resolutionTimeInStatusSchema, resolutionTopicSchema } from './resolution-indicators.js';
+export type { ResolutionIndicators, ResolutionIndicatorsQuery } from './resolution-indicators.js';
 export { ticketMoveTargetListSchema, ticketMoveTargetSchema, ticketMoveTargetsQuerySchema, ticketMoveTargetTopicSchema } from './ticket-move-targets.js';
 export type { TicketMoveTarget, TicketMoveTargetList, TicketMoveTargetsQuery, TicketMoveTargetTopic } from './ticket-move-targets.js';
 export { addTopicRequestSchema, customerAliasListSchema, customerAliasSchema, customerTopicListSchema, customerTopicSchema, listTopicsQuerySchema, MAX_TOPIC_DEPTH, moveTopicRequestSchema, productAliasListSchema, productAliasSchema, renameTopicRequestSchema, topicCreatedSchema, topicListSchema, topicSchema, topicUsagesSchema } from './topics.js';
