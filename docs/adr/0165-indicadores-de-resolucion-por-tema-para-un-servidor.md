@@ -73,7 +73,8 @@ Como Tasuke sirve a cualquier empresa, el contrato no puede fijar etiquetas ni p
 
 - El consumidor suma los días y calcula porcentajes y promedios.
 - **Un día pasado puede cambiar.** Etiquetas, tema, descarte y SLA son los de ahora: conviene volver a pedir los últimos
-  días. Un ticket que cumplió el plazo al resolverse y venció después de reabrirse pasa a contar como vencido.
+  días. Un ticket reabierto deja de contar como cumplido; si su plazo vence mientras está abierto, cuenta como vencido
+  desde el siguiente cambio de su reloj (por ejemplo, al resolverlo de nuevo), que es cuando se guarda el vencimiento.
 - No hay proyección, migración ni índice nuevos.
 
 ## Alternativas consideradas
