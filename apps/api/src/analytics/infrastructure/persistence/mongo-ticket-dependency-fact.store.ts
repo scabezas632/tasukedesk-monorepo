@@ -36,6 +36,13 @@ export const openedOfTicketsFilter = (originProductId: string, originTicketIds: 
   originTicketId: { $in: originTicketIds.map(toBinary) },
 });
 
+/** The dependencies of some tickets of a product on another one, served by the same index through its `originProductId` prefix. */
+export const requestedToFilter = (originProductId: string, originTicketIds: readonly string[], dependentProductId: string): Record<string, unknown> => ({
+  originProductId: toBinary(originProductId),
+  originTicketId: { $in: originTicketIds.map(toBinary) },
+  dependentProductId: toBinary(dependentProductId),
+});
+
 /** `ticket_dependency_facts` (ADR-0110 §6). Every write is keyed by the dependency id and a transition by its version, so a redelivered or reordered event converges on the same row. */
 export class MongoTicketDependencyFactStore implements TicketDependencyFactStore {
   constructor(private readonly facts: TenantScopedCollection<TicketDependencyFactDoc>) {}
@@ -88,5 +95,14 @@ export class MongoTicketDependencyFactStore implements TicketDependencyFactStore
       if (known === undefined || openedAt < known) first.set(ticketId, openedAt);
     }
     return first;
+  }
+
+  async requestedTo(originProductId: string, originTicketIds: readonly string[], dependentProductId: string): Promise<ReadonlySet<string>> {
+    const origin = canonicalUuid(originProductId);
+    const dependent = canonicalUuid(dependentProductId);
+    const tickets = originTicketIds.flatMap((ticketId) => canonicalUuid(ticketId) ?? []);
+    if (origin === undefined || dependent === undefined || tickets.length === 0) return new Set();
+    const docs = await this.facts.find(requestedToFilter(origin, tickets, dependent), { projection: { originTicketId: 1 } });
+    return new Set(docs.map((doc) => fromBinary(doc.originTicketId)));
   }
 }

@@ -14,3 +14,5 @@ export const STATUS_CATEGORY_LOOKUP = Symbol('StatusCategoryLookup');
 export const SUPPORT_TICKET_COUNTS_READER = Symbol('SupportTicketCountsReader');
 /** `SupportEscalationsReader`: what the support indicators ask of the escalations, implemented by the escalations context (ADR-0164). */
 export const SUPPORT_ESCALATIONS_READER = Symbol('SupportEscalationsReader');
+/** `ResolutionTicketsReader`: what the resolution indicators ask of the tickets, implemented by ticketing (ADR-0165). */
+export const RESOLUTION_TICKETS_READER = Symbol('ResolutionTicketsReader');
