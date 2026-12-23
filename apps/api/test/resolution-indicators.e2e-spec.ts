@@ -120,6 +120,20 @@ describe('the resolution indicators through the app (ADR-0165)', () => {
     expect((await indicators(`date=${TODAY}&tag=Billing&tag=Access`)).total.resolvedCount).toBe(2);
   });
 
+  it('takes the name of a tag exactly, accents and case included, and keeps counting an archived one', async () => {
+    const ticketId = await openTicket();
+    const tagId = await tag('Migración');
+    await tagTicket(ticketId, tagId);
+    await w.as(w.http.post(`/v1/tags/${tagId}/archive`), productAdmin).expect(204);
+    await solve(ticketId);
+    await w.dispatcher.drain();
+    endTheDay();
+
+    const asked = (name: string) => `date=${TODAY}&tag=${encodeURIComponent(name)}`;
+    expect((await indicators(asked('Migración'))).total.resolvedCount).toBe(1);
+    for (const other of ['migración', 'Migracion', 'Migración'.normalize('NFD')]) expect(w.problem(await read(asked(other)).expect(422)).code, other).toBe('RESOLUTION_TAG_NOT_FOUND');
+  });
+
   it('refuses a tag that is not one of the product (422 RESOLUTION_TAG_NOT_FOUND), without repeating it', async () => {
     endTheDay();
     const res = await read(`date=${TODAY}&tag=Canary`).expect(422);
