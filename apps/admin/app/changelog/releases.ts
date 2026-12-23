@@ -8,6 +8,19 @@ import type { ChangelogRelease } from '../utils/changelog';
 
 export const RELEASES: readonly ChangelogRelease[] = [
   {
+    version: '0.37.0',
+    date: '2026-12-23',
+    changes: [
+      {
+        title: { es: 'Los indicadores de soporte, en otros sistemas', en: 'Support indicators in other systems' },
+        text: {
+          es: 'Con una clave de API que tenga «Leer métricas», otro sistema de tu empresa puede leer cada día los tickets creados, los pendientes, la satisfacción y cuánto se resuelve a tiempo en la mesa de ayuda, en las derivaciones y en las solicitudes internas. Solo recibe conteos, nunca el contenido de un ticket.',
+          en: 'With an API key that has “Read metrics”, another system of your company can read every day the tickets created, the ones pending, satisfaction and how much is resolved on time by the help desk, in escalations and in internal requests. It only gets counts, never the content of a ticket.',
+        },
+      },
+    ],
+  },
+  {
     version: '0.36.0',
     date: '2026-12-22',
     changes: [

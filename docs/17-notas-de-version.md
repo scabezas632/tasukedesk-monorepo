@@ -12,6 +12,64 @@ sidebar:
 Cada versión se publica con un tag `vX.Y.Z` (ver [Versiones y publicación](16-versiones-y-publicacion.md)). Mientras
 Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; se indica siempre en su sección.
 
+## 0.37.0 — 2026-12-23
+
+Publicada desde la etiqueta `v0.37.0` (commit `PENDIENTE`). Las referencias de las imágenes y del chart están en
+«Artefactos», al final de esta sección.
+
+Otro sistema puede leer con una API key los indicadores de soporte de un producto, un día a la vez y sin contenido de los
+tickets. Sin migraciones, sin variables nuevas y sin cambios en el chart; `/v1` solo suma una ruta y el widget no cambia.
+
+### Qué trae
+
+- **Indicadores de soporte para un servidor** ([ADR-0164](adr/0164-indicadores-de-soporte-para-un-servidor.md)).
+  `GET /v1/support-indicators?date=AAAA-MM-DD`, con una API key que tenga «Leer métricas» (`analytics:read`), responde los
+  conteos de un día terminado del producto de esa clave:
+  - **Tickets creados y backlog,** con los que ya tienen más de cierta antigüedad aparte.
+  - **Resoluciones de la mesa de ayuda, de las derivaciones y de las solicitudes internas,** y cuántas tardaron menos que el
+    objetivo, en horas corridas. Las solicitudes internas vienen además por producto de destino.
+  - **Encuestas de satisfacción** enviadas ese día, respondidas y positivas.
+- **Cada empresa elige sus objetivos.** `targetHours` (24 por defecto) y `olderThanDays` (7 por defecto) se piden en la
+  consulta, y la respuesta repite los que usó.
+- **Conteos, nunca porcentajes:** así quien consulta puede sumar varios días y calcular el porcentaje al final.
+
+### Cambios que rompen
+
+Ninguno. `/v1` solo suma `GET /v1/support-indicators`. El alcance `analytics:read` ya existía, pero ninguna ruta lo aceptaba:
+una clave que ya lo tenga puede leer los indicadores de su producto desde esta versión.
+
+### Actualizar desde 0.36.0
+
+Con el procedimiento habitual ([Operación, «Actualizar»](14-operacion/01-actualizar.md);
+[Kubernetes](15-despliegue-en-kubernetes/06-actualizar-y-volver-atras.md)). Sin variables nuevas, migraciones ni cambios en
+el chart.
+
+- **Actualización progresiva:** sirve (`rolling`). Mientras conviven las dos versiones, una API 0.36.0 responde 404 a la
+  ruta nueva.
+- **Para usar los indicadores,** crear una API key del producto con «Leer métricas» cuando todas las réplicas tengan esta
+  versión, y pedir solo días terminados en la zona horaria del producto.
+- **El archivo del widget** de esta versión es el de `<api-url>/v1/widget/0.37.0/tasuke-widget.js` (con SRI, cambiar la
+  dirección y el `integrity`). Un widget anterior sigue funcionando igual.
+- **Desde 0.35.0 o antes:** vale además lo de [«Actualizar desde 0.35.0»](#actualizar-desde-0350).
+- **Volver a 0.36.0:** sin pasos especiales. La ruta nueva deja de existir.
+
+### Limitaciones conocidas (0.37.0)
+
+- Los días anteriores a una importación de tickets no son fiables: esos tickets no traen todas las fechas de origen.
+- Los conteos de un día pasado pueden cambiar un poco, por ejemplo cuando un cliente responde una encuesta. Conviene volver a
+  pedir los últimos días.
+- Un día con más de 20 000 tickets se rechaza (`SUPPORT_DAY_TOO_LARGE`) en lugar de responder un conteo parcial.
+- Siguen las [limitaciones de 0.36.0](#limitaciones-conocidas-0360).
+
+### Artefactos
+
+| Artefacto | Referencia |
+|---|---|
+| Imagen de la API | `ghcr.io/scabezas632/tasuke-api:0.37.0` (`sha256:PENDIENTE`) |
+| Imagen del panel | `ghcr.io/scabezas632/tasuke-panel:0.37.0` (`sha256:PENDIENTE`) |
+| Chart de Helm | `oci://ghcr.io/scabezas632/charts/tasuke-desk` versión `0.37.0` (`sha256:PENDIENTE`) |
+| Archivo del widget | `tasuke-widget.js`, `tasuke-widget.js.sha384` y `tasuke-widget.js.map`, adjuntos a la GitHub Release `v0.37.0` |
+
 ## 0.36.0 — 2026-12-22
 
 Publicada desde la etiqueta `v0.36.0` (commit `e6ca1171`). Las referencias de las imágenes y del chart están en
