@@ -96,6 +96,38 @@ describe('the ticket list store', () => {
     expect(store.state.hasMore).toBe(true);
   });
 
+  // The list grows as the agent scrolls: a refresh that kept only its first pages would take away the rows they are reading, every 30 seconds.
+  it('keeps every row on screen through a refresh, however far the agent scrolled, in as few requests as the API allows', async () => {
+    const all = Array.from({ length: 400 }, (_, index) => `t${index}`);
+    const fetchPage = vi.fn((cursor?: string, rows = 30) => {
+      const start = Number(cursor ?? 0);
+      return Promise.resolve({ items: page(...all.slice(start, start + rows)), nextCursor: start + rows < all.length ? String(start + rows) : null });
+    });
+    const store = createTicketListStore<Item>(fetchPage);
+    await store.load();
+    for (let more = 0; more < 8; more += 1) await store.loadMore();
+    expect(store.state.items).toHaveLength(270);
+    fetchPage.mockClear();
+    all.splice(3, 1); // a ticket left the list
+    await store.refresh();
+    expect(store.state.items.map((item) => item.id)).toEqual(all.slice(0, 270));
+    expect(fetchPage.mock.calls).toEqual([[undefined, 100], ['100', 100], ['200', 70]]);
+    await store.loadMore();
+    expect(store.state.items.map((item) => item.id)).toEqual(all.slice(0, 300));
+  });
+
+  it('asks for a page of the usual size when no more than that is on screen, so a list that was short can grow', async () => {
+    const all = ['a'];
+    const { fetchPage } = server(all, 30);
+    const store = createTicketListStore<Item>(fetchPage);
+    await store.load();
+    all.push('b', 'c');
+    fetchPage.mockClear();
+    await store.refresh();
+    expect(store.state.items.map((item) => item.id)).toEqual(['a', 'b', 'c']);
+    expect(fetchPage).toHaveBeenCalledExactlyOnceWith(undefined, undefined);
+  });
+
   it('keeps what is on screen when a refresh fails, and says so', async () => {
     const { fetchPage } = server(['a', 'b', 'c']);
     const store = createTicketListStore<Item>(fetchPage);

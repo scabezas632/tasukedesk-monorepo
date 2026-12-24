@@ -1,5 +1,5 @@
 <script setup lang="ts" generic="T extends { readonly id: string } = TicketListItem">
-import { computed, useId } from 'vue';
+import { computed, useId, useTemplateRef } from 'vue';
 import type { StatusCategory, TicketListItem } from '@tasuke/sdk';
 import type { LocationQueryRaw } from 'vue-router';
 import type { Lookup } from '../../utils/directory';
@@ -11,12 +11,13 @@ import UiButton from '../ui/UiButton.vue';
 import UiIcon from '../ui/UiIcon.vue';
 import UiState from '../ui/UiState.vue';
 import UiNotice from '../ui/UiNotice.vue';
+import QueueMore from '../queue/QueueMore.vue';
 import StatusSeal from '../tickets/StatusSeal.vue';
 import KanbanCard from './KanbanCard.vue';
 
 /**
  * One column of the kanban board (ADR-0064 §2, §3), presentational: a region named by its status, with the count in its header («1000+» when the API stopped counting), the cards
- * as a named list, «Ver más» while there is a next page, and a button that collapses or opens it. A collapsed column is only its header, with the count when the board holds a fresh
+ * as a named list whose next page comes as the column scrolls (`QueueMore`), and a button that collapses or opens it. A collapsed column is only its header, with the count when the board holds a fresh
  * one for it (an archived column), and no cards.
  * For the moves (ADR-0064 §4): the region carries `data-status-id` and `data-archived` (an archived status is never a destination), attributes such as drop listeners fall through to it,
  * and the `card` slot lets the board draw each card (with its menu, which changes the status, and its drag handlers).
@@ -53,6 +54,8 @@ defineSlots<{ card?: (props: { item: T; to: { path: string; query: LocationQuery
 const { t } = useI18n();
 const headingId = useId();
 const bodyId = useId();
+/** The column scrolls by itself: its next page is asked for by its own scroll, not the page's. */
+const body = useTemplateRef<HTMLElement>('body');
 
 const name = computed(() => props.name ?? props.column.status.name ?? props.column.status.id);
 const word = (key: string, params?: Record<string, unknown>): string => t(`${props.scope}.${key}`, params ?? {});
@@ -129,6 +132,7 @@ const linkTo = (item: T) => ({ path: `/${props.view}/${item.id}`, query: props.q
     <div
       v-if="!column.collapsed"
       :id="bodyId"
+      ref="body"
       class="column__body"
     >
       <UiNotice
@@ -188,22 +192,13 @@ const linkTo = (item: T) => ({ path: `/${props.view}/${item.id}`, query: props.q
           </slot>
         </li>
       </ol>
-      <template v-if="list !== undefined && list.status === 'ready'">
-        <UiState
-          v-if="list.loadMoreError"
-          kind="error"
-          :code="problemCode(list.loadMoreError)"
-        />
-        <UiButton
-          v-if="list.hasMore"
-          class="column__more"
-          variant="secondary"
-          :busy="list.loadingMore"
-          @click="$emit('load-more')"
-        >
-          {{ word('loadMore') }}
-        </UiButton>
-      </template>
+      <QueueMore
+        v-if="list !== undefined && list.status === 'ready'"
+        class="column__more"
+        :list="list"
+        :scroller="body"
+        @load-more="$emit('load-more')"
+      />
     </div>
   </section>
 </template>
@@ -311,9 +306,8 @@ const linkTo = (item: T) => ({ path: `/${props.view}/${item.id}`, query: props.q
   text-align: center;
 }
 
-/* The cards below may be old: their refresh failed. */
 .column__more {
-  justify-self: center;
+  padding: var(--space-2) 0;
 }
 
 .column__body :deep(.state) {

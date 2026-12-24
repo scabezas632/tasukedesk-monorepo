@@ -178,7 +178,7 @@ describe('the columns of the kanban board', () => {
     await flushPromises();
     statuses.value = [...STATUSES, status('s-wait', 'Esperando', 'WAITING_CUSTOMER')];
     await flushPromises();
-    expect(fetchPage).toHaveBeenCalledWith('s-wait', undefined);
+    expect(fetchPage).toHaveBeenCalledWith('s-wait', undefined, undefined);
     expect(wrapper.get('section[data-status-id="s-wait"]').find('[data-ticket-id="t8"]').exists()).toBe(true);
   });
 });

@@ -120,6 +120,9 @@ clients are thin.
   frame, a grid whose last column is `var(--panel-width, <first width>)`. The handle draws `--panel-width` on that frame, keeps 30rem for the
   content and stores the width per browser (`tasuke.panel-width.<name>`, `utils/panel-width.ts`). Place the content, the handle and the panel
   in their columns explicitly, and show the handle only where the panel is beside the content.
+- Queues load as the agent scrolls (ADR-0171): the inbox, the escalations, triage and each kanban column end in `QueueMore` (`list`, the paging state of
+  `createTicketListStore`; `scroller` when an element scrolls instead of the window), never in a button. A store's `fetchPage(cursor, rows)` passes `rows` on as
+  the `limit`: the 30-second refresh reads every row on screen again. Specs move the scroll with `reach` (`app/test-support/intersection.ts`).
 - Brand (ADR-0163): `/product/brand` and `/platform/brand` edit the logo, colours and radius that the widget and the public pages share; the
   «Widget» pages edit what only the widget has, plus its overrides of the brand, and the «Páginas públicas» ones (`/product/public-pages`,
   `/platform/public-pages`, beside «Marca») do the same for the satisfaction survey and the missing-fields form. All are `WidgetAppearancePanel`

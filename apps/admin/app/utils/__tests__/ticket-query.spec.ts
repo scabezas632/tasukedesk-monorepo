@@ -212,6 +212,10 @@ describe('the request to the BFF for a view', () => {
     expect(listParams('inbox', { ...DEFAULT_FILTERS, priorities: [] }, productId)).not.toHaveProperty('priority');
   });
 
+  it('asks for more rows than the usual page when a refresh reads a long list again', () => {
+    expect(listParams('inbox', DEFAULT_FILTERS, productId, 'next', 100)).toMatchObject({ limit: 100, cursor: 'next' });
+  });
+
   it('asks for the tickets of the customer of the history', () => {
     expect(listParams('inbox', { ...DEFAULT_FILTERS, contactId: ID }, productId)).toEqual({ productId, sort: 'triage', limit: 30, contactId: ID });
   });

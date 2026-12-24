@@ -1,21 +1,27 @@
 import { reactive } from 'vue';
 
-type FetchPage<T> = (cursor?: string) => Promise<{ readonly items: readonly T[]; readonly nextCursor: string | null }>;
+/** A page after `cursor`. `rows` is set when a refresh wants more than the usual page; a list that cannot give that many gives its own page, and the refresh asks again. */
+type FetchPage<T> = (cursor?: string, rows?: number) => Promise<{ readonly items: readonly T[]; readonly nextCursor: string | null }>;
 
-/** More than this many pages on screen are not all refreshed at once: the refresh keeps to the first ones. */
-const REFRESH_PAGES = 5;
+/** The rows of a usual page, and the most the API gives in one. */
+const USUAL_ROWS = 30;
+const MOST_ROWS = 100;
 
-export interface TicketListState<T> {
-  items: T[];
-  status: 'idle' | 'loading' | 'ready' | 'error';
+/** Where the pages of a list are: what its foot (`QueueMore`) needs to know to ask for the next one. */
+export interface ListPaging {
   hasMore: boolean;
   loadingMore: boolean;
   refreshing: boolean;
+  /** The next page could not be added: the rows on screen are fine, and loading stops until the agent tries again. Cleared by any later success. */
+  loadMoreError: unknown;
+}
+
+export interface TicketListState<T> extends ListPaging {
+  items: T[];
+  status: 'idle' | 'loading' | 'ready' | 'error';
   /** The last refresh failed: what is on screen is older than it looks. */
   refreshFailed: boolean;
   error: unknown;
-  /** The next page could not be added: the rows on screen are fine, and the "load more" button is the way to try again. Cleared by any later success. */
-  loadMoreError: unknown;
 }
 
 /**
@@ -40,13 +46,13 @@ export interface RefreshOptions {
 }
 
 /**
- * The list on screen. `load` starts over; `loadMore` adds the next page; `refresh` fetches again as many pages as are shown and swaps the rows in one go, so selection and scroll stay put.
+ * The list on screen. `load` starts over; `loadMore` adds the next page; `refresh` fetches again every row that is shown and swaps them in one go, so selection and scroll stay put
+ * however far the agent scrolled (ADR-0171).
  * A failed refresh keeps the rows and says so. Only one request runs at a time, and the answer of a load that a newer load replaced is dropped.
  */
 export function createTicketListStore<T extends { readonly id: string }>(fetchPage: FetchPage<T>) {
   const state = reactive<TicketListState<T>>({ items: [], status: 'idle', hasMore: false, loadingMore: false, refreshing: false, refreshFailed: false, error: undefined, loadMoreError: undefined }) as TicketListState<T>;
   let cursor: string | null = null;
-  let pages = 0;
   let generation = 0;
   const busy = (): boolean => state.status === 'loading' || state.loadingMore || state.refreshing;
   /** The refresh queued while the list was busy, and how to tell its callers that it ran. */
@@ -81,7 +87,6 @@ export function createTicketListStore<T extends { readonly id: string }>(fetchPa
       if (mine !== generation) return;
       state.items = [...result.items];
       cursor = result.nextCursor;
-      pages = 1;
       state.hasMore = cursor !== null;
       state.refreshFailed = false;
       state.status = 'ready';
@@ -103,7 +108,6 @@ export function createTicketListStore<T extends { readonly id: string }>(fetchPa
       if (mine !== generation) return;
       state.items = withPage(state.items, result.items);
       cursor = result.nextCursor;
-      pages += 1;
       state.hasMore = cursor !== null;
       state.loadMoreError = undefined;
     } catch (error) {
@@ -121,19 +125,17 @@ export function createTicketListStore<T extends { readonly id: string }>(fetchPa
     state.refreshing = true;
     try {
       const items: T[] = [];
+      const shown = state.items.length;
       let next: string | null = null;
-      let fetched = 0;
-      for (let page = 0; page < Math.min(pages, REFRESH_PAGES); page += 1) {
-        const result: Awaited<ReturnType<FetchPage<T>>> = await fetchPage(next ?? undefined);
+      do {
+        const left = shown - items.length;
+        const result: Awaited<ReturnType<FetchPage<T>>> = await fetchPage(next ?? undefined, left > USUAL_ROWS ? Math.min(left, MOST_ROWS) : undefined);
         items.splice(0, items.length, ...withPage(items, result.items));
         next = result.nextCursor;
-        fetched += 1;
-        if (next === null) break;
-      }
+      } while (next !== null && items.length < shown);
       if (mine !== generation) return;
       state.items = items;
       cursor = next;
-      pages = fetched;
       state.hasMore = cursor !== null;
       state.refreshFailed = false;
       state.loadMoreError = undefined;

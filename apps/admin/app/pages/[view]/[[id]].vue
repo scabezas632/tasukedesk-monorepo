@@ -16,6 +16,7 @@ import StatusTabs from '../../components/inbox/StatusTabs.vue';
 import TicketDetail from '../../components/tickets/TicketDetail.vue';
 import OpenDependenciesDialog from '../../components/internal-requests/OpenDependenciesDialog.vue';
 import QueueHead from '../../components/queue/QueueHead.vue';
+import QueueMore from '../../components/queue/QueueMore.vue';
 import UiButton from '../../components/ui/UiButton.vue';
 import UiIcon from '../../components/ui/UiIcon.vue';
 import UiState from '../../components/ui/UiState.vue';
@@ -206,7 +207,7 @@ watch(
       board.value = createKanbanBoard<TicketListItem>({
         statuses: () => directory.value.statuses,
         categories: shown.statuses,
-        fetchPage: (statusId, cursor) => api<TicketList>('/api/tickets', { query: columnParams(current, shown, product, statusId, cursor) }),
+        fetchPage: (statusId, cursor, rows) => api<TicketList>('/api/tickets', { query: columnParams(current, shown, product, statusId, cursor, rows) }),
         fetchCounts: async (statusIds) => (await api<TicketStatusCounts>('/api/tickets/status-counts', { query: countParams(current, shown, product, statusIds) })).counts,
       });
       const created = board.value;
@@ -223,7 +224,7 @@ watch(
     }
     const list = createTicketListStore<TicketListItem>(
       text === undefined
-        ? (cursor) => api<TicketList>('/api/tickets', { query: listParams(current, selected, product, cursor) })
+        ? (cursor, rows) => api<TicketList>('/api/tickets', { query: listParams(current, selected, product, cursor, rows) })
         : async (cursor) => {
             // ADR-0082 §5: the text goes in the body of a POST, never in a URL.
             const page = await api<TicketSearchPage>('/api/tickets/search', { method: 'POST', body: searchBody(current, selected, product, text, cursor) });
@@ -822,32 +823,12 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
             />
           </template>
         </InboxTable>
-        <template v-if="tableShown">
-          <div
-            v-if="store && !listLoading"
-            class="queue__more"
-          >
-            <UiState
-              v-if="store.state.loadMoreError"
-              kind="error"
-              :code="problemCode(store.state.loadMoreError)"
-            />
-            <UiButton
-              v-if="store.state.hasMore"
-              variant="secondary"
-              :busy="store.state.loadingMore"
-              @click="store.loadMore()"
-            >
-              {{ t('inbox.loadMore') }}
-            </UiButton>
-            <p
-              v-else
-              class="queue__end"
-            >
-              {{ t('inbox.end') }}
-            </p>
-          </div>
-        </template>
+        <QueueMore
+          v-if="tableShown && store && !listLoading"
+          :list="store.state"
+          :end="t('inbox.end')"
+          @load-more="store.loadMore()"
+        />
       </template>
     </template>
   </div>
@@ -1093,17 +1074,6 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
 
 .queue__stale {
   margin: var(--space-3) var(--space-4);
-}
-
-.queue__more {
-  display: grid;
-  justify-items: center;
-  padding: var(--space-4);
-}
-
-.queue__end {
-  color: var(--color-ink-muted);
-  font-size: var(--text-sm);
 }
 
 .queue :deep(.state) {

@@ -1583,6 +1583,7 @@
     "close": "Close",
     "dismiss": "Dismiss notice",
     "loading": "Loading…",
+    "loadingMore": "Loading more…",
     "retry": "Try again",
     "cancel": "Cancel",
     "save": "Save",
@@ -1909,7 +1910,6 @@
       "collapse": "Hide {name}",
       "empty": "No tickets",
       "loading": "Loading tickets…",
-      "loadMore": "Show more",
       "staleCounts": "The totals could not be updated: they may be out of date.",
       "staleColumn": "Couldn't refresh this column. You're seeing older data.",
       "noColumns": "There are no statuses to show with this filter.",
@@ -2078,7 +2078,6 @@
     "title": "Triage",
     "description": "Tickets that arrived without a product. Send each one to the product it belongs to, or discard it.",
     "count": "{count} to classify",
-    "loadMore": "Load more",
     "received": "Received {date}",
     "back": "Back to triage",
     "empty": {
@@ -6776,7 +6775,6 @@
     "queue": {
       "title": "Escalations",
       "loading": "Loading the escalations…",
-      "loadMore": "Load more",
       "unknownTicket": "Ticket not available",
       "topic": "Topic",
       "noTeams": {
@@ -6849,7 +6847,6 @@
       "collapse": "Hide {name}",
       "empty": "No escalations",
       "loading": "Loading escalations…",
-      "loadMore": "Show more",
       "staleCounts": "The totals could not be updated: they may be out of date.",
       "staleColumn": "Couldn't refresh this column. You're seeing older data.",
       "menu": {

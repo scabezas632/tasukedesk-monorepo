@@ -1,8 +1,10 @@
 // @vitest-environment happy-dom
 import { mount } from '@vue/test-utils';
 import { describe, expect, it } from 'vitest';
+import { nextTick } from 'vue';
 import type { Status, TicketListItem } from '@tasuke/sdk';
 import es from '../../../../i18n/locales/es.json';
+import { observerOf, reach } from '../../../test-support/intersection';
 import { createLookup } from '../../../utils/directory';
 import type { BoardColumn } from '../../../utils/kanban';
 import type { TicketListState } from '../../../utils/ticket-list-store';
@@ -100,12 +102,14 @@ describe('a column of the kanban board', () => {
     expect(wrapper.text()).toContain(es.inbox.kanban.empty);
   });
 
-  it('offers «Ver más» while there is a next page, and asks for it', async () => {
+  it('asks for its next page as its own scroll nears the last card, while there is one', async () => {
     const wrapper = mountColumn({ list: listState({ items: [item('t1', 'UNO-1')], hasMore: true }) });
-    const more = wrapper.findAll('button').find((button) => button.text() === es.inbox.kanban.loadMore);
-    await more!.trigger('click');
+    await nextTick(); // the column hands its own scroll over once it is on the page
+    const foot = wrapper.get('[data-part="load-more"]').element;
+    expect(observerOf(foot)?.options.root).toBe(wrapper.get('.column__body').element);
+    reach(foot);
     expect(wrapper.emitted('load-more')).toHaveLength(1);
-    expect(mountColumn().findAll('button').some((button) => button.text() === es.inbox.kanban.loadMore)).toBe(false);
+    expect(mountColumn().find('[data-part="load-more"]').exists()).toBe(false);
   });
 
   it('says why its page could not be read, and reads it again on retry', async () => {

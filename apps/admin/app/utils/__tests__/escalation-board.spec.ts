@@ -46,11 +46,11 @@ describe('the loading of the escalations board', () => {
     expect(board.columns.value[3]?.count).toBeUndefined();
   });
 
-  it('adds «Ver más» per column', async () => {
+  it('adds the next page per column', async () => {
     const { board, fetchPage } = setup({ pages: { PENDING: page(['e1'], 'c2'), 'PENDING@c2': page(['e2']) } });
     await board.start();
     await board.loadMore('PENDING');
-    expect(fetchPage).toHaveBeenCalledWith('PENDING', 'c2');
+    expect(fetchPage).toHaveBeenCalledWith('PENDING', 'c2', undefined);
     expect(board.list('PENDING')?.state.items.map((card) => card.id)).toEqual(['e1', 'e2']);
     expect(board.list('IN_PROGRESS')?.state.items).toEqual([]);
   });
@@ -60,7 +60,7 @@ describe('the loading of the escalations board', () => {
     const { board, fetchPage, fetchCounts } = setup({ pages: { RESOLVED: page(['e5']) }, counts: [count('RESOLVED', 1000, true)] });
     await board.start();
     await board.toggle('RESOLVED');
-    expect(fetchPage).toHaveBeenCalledWith('RESOLVED', undefined);
+    expect(fetchPage).toHaveBeenCalledWith('RESOLVED', undefined, undefined);
     expect(fetchCounts.mock.calls.every(([states]) => !states.includes('RESOLVED'))).toBe(true);
     expect(board.columns.value.find((column) => column.status.id === 'RESOLVED')).toMatchObject({ collapsed: false, count: undefined });
   });

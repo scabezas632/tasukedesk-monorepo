@@ -1,14 +1,15 @@
 <script setup lang="ts">
 import type { TriageTicketListItem } from '@tasuke/sdk';
 import { formatDate } from '../../utils/format';
+import type { ListPaging } from '../../utils/ticket-list-store';
+import QueueMore from '../queue/QueueMore.vue';
 import PriorityTape from '../tickets/PriorityTape.vue';
-import UiButton from '../ui/UiButton.vue';
 
 /**
  * The triage queue (ADR-0018), one line per ticket that arrived without a product: the priority tape with the wait, the `TRI-` number that opens it, what it is about and who wrote.
  * The order is the API's (URGENT first, then the longest wait). Presentational: the page fetches and pages.
  */
-defineProps<{ items: readonly TriageTicketListItem[]; now: number; hasMore: boolean; loadingMore: boolean }>();
+defineProps<{ items: readonly TriageTicketListItem[]; now: number; paging: ListPaging }>();
 defineEmits<{ 'load-more': [] }>();
 const { t, locale } = useI18n();
 </script>
@@ -48,14 +49,10 @@ const { t, locale } = useI18n();
         </div>
       </li>
     </ul>
-    <UiButton
-      v-if="hasMore"
-      variant="secondary"
-      :busy="loadingMore"
-      @click="$emit('load-more')"
-    >
-      {{ t('triageQueue.loadMore') }}
-    </UiButton>
+    <QueueMore
+      :list="paging"
+      @load-more="$emit('load-more')"
+    />
   </div>
 </template>
 

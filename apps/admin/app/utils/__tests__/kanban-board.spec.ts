@@ -35,7 +35,7 @@ describe('the kanban board', () => {
     const { board, fetchPage } = setup({ counts: [count('old', 4)], pages: { old: page(['t9']) } });
     await board.start();
     expect(shown(board)).toEqual(['new', 'open', 'old', 'solved']);
-    expect(fetchPage).toHaveBeenCalledWith('old', undefined);
+    expect(fetchPage).toHaveBeenCalledWith('old', undefined, undefined);
     expect(board.list('old')?.state.items).toEqual([{ id: 't9' }]);
   });
 
@@ -49,7 +49,7 @@ describe('the kanban board', () => {
     const { board, fetchPage, fetchCounts } = setup({ pages: { solved: page(['t5']) }, counts: [count('solved', 1500, true)] });
     await board.start();
     await board.toggle('solved');
-    expect(fetchPage).toHaveBeenCalledWith('solved', undefined);
+    expect(fetchPage).toHaveBeenCalledWith('solved', undefined, undefined);
     expect(fetchCounts).toHaveBeenLastCalledWith(['new', 'open', 'old', 'solved']);
     expect(board.columns.value.find((column) => column.status.id === 'solved')).toMatchObject({ collapsed: false, count: { count: 1500, capped: true } });
     await board.toggle('solved');
@@ -62,7 +62,7 @@ describe('the kanban board', () => {
     await board.start();
     expect(fetchCounts).toHaveBeenCalledWith(['new', 'open', 'old', 'solved-old']);
     expect(board.columns.value.find((column) => column.status.id === 'solved-old')).toMatchObject({ collapsed: true, count: { count: 1000, capped: true } });
-    expect(fetchPage).not.toHaveBeenCalledWith('solved-old', undefined);
+    expect(fetchPage).not.toHaveBeenCalledWith('solved-old', undefined, undefined);
   });
 
   it('hides the count of an active column collapsed again, and stops counting it', async () => {
@@ -79,7 +79,7 @@ describe('the kanban board', () => {
     const { board, fetchPage } = setup({ pages: { open: page(['t1'], 'c2'), 'open@c2': page(['t1', 't3']) } });
     await board.start();
     await board.loadMore('open');
-    expect(fetchPage).toHaveBeenLastCalledWith('open', 'c2');
+    expect(fetchPage).toHaveBeenLastCalledWith('open', 'c2', undefined);
     expect(board.list('open')?.state.items.map((card) => card.id)).toEqual(['t1', 't3']);
     expect(board.list('open')?.state.hasMore).toBe(false);
   });
@@ -139,7 +139,7 @@ describe('the kanban board', () => {
     expect(fetchCounts).not.toHaveBeenCalled();
     statuses.value = [...STATUSES, status('waiting', 'WAITING_CUSTOMER')];
     await board.syncColumns();
-    expect(fetchPage).toHaveBeenCalledWith('waiting', undefined);
+    expect(fetchPage).toHaveBeenCalledWith('waiting', undefined, undefined);
     expect(board.list('waiting')?.state.items).toEqual([{ id: 't7' }]);
     expect(fetchCounts).toHaveBeenCalledTimes(1);
     expect(board.columns.value.find((column) => column.status.id === 'waiting')?.count?.count).toBe(1);

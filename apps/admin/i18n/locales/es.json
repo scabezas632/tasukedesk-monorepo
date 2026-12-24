@@ -1583,6 +1583,7 @@
     "close": "Cerrar",
     "dismiss": "Descartar aviso",
     "loading": "Cargando…",
+    "loadingMore": "Cargando más…",
     "retry": "Reintentar",
     "cancel": "Cancelar",
     "save": "Guardar",
@@ -1909,7 +1910,6 @@
       "collapse": "Ocultar {name}",
       "empty": "Sin tickets",
       "loading": "Cargando tickets…",
-      "loadMore": "Ver más",
       "staleCounts": "No se pudieron actualizar los totales: pueden estar desactualizados.",
       "staleColumn": "No se pudo actualizar esta columna. Estás viendo datos anteriores.",
       "noColumns": "No hay estados para mostrar con este filtro.",
@@ -2078,7 +2078,6 @@
     "title": "Triage",
     "description": "Tickets que llegaron sin producto. Asigna cada uno al producto que corresponde o descártalo.",
     "count": "{count} por clasificar",
-    "loadMore": "Cargar más",
     "received": "Recibido el {date}",
     "back": "Volver a triage",
     "empty": {
@@ -6776,7 +6775,6 @@
     "queue": {
       "title": "Derivaciones",
       "loading": "Cargando las derivaciones…",
-      "loadMore": "Cargar más",
       "unknownTicket": "Ticket no disponible",
       "topic": "Tema",
       "noTeams": {
@@ -6849,7 +6847,6 @@
       "collapse": "Ocultar {name}",
       "empty": "Sin derivaciones",
       "loading": "Cargando derivaciones…",
-      "loadMore": "Ver más",
       "staleCounts": "No se pudieron actualizar los totales: pueden estar desactualizados.",
       "staleColumn": "No se pudo actualizar esta columna. Estás viendo datos anteriores.",
       "menu": {

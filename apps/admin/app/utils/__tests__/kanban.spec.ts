@@ -109,6 +109,7 @@ describe('the requests of the board', () => {
     const filters = { ...DEFAULT_FILTERS, sort: 'newest' as const, priorities: ['URGENT' as const] };
     expect(columnParams('assigned', filters, 'p1', 'open-a')).toEqual({ productId: 'p1', sort: 'newest', limit: 30, assignee: ['me'], priority: ['URGENT'], statusId: 'open-a' });
     expect(columnParams('inbox', DEFAULT_FILTERS, 'p1', 'open-a', 'c2')).toMatchObject({ statusId: 'open-a', cursor: 'c2' });
+    expect(columnParams('inbox', DEFAULT_FILTERS, 'p1', 'open-a', undefined, 60)).toMatchObject({ statusId: 'open-a', limit: 60 });
   });
 
   it('asks for the counts with the same filters, without sort, limit or cursor, and the statuses comma-joined', () => {

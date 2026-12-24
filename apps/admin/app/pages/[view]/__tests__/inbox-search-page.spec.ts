@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { reactive, ref } from 'vue';
 import type { Ref } from 'vue';
 import es from '../../../../i18n/locales/es.json';
+import { reach } from '../../../test-support/intersection';
 import { createLookup } from '../../../utils/directory';
 import type { Directory } from '../../../utils/directory';
 import QueuePage from '../[[id]].vue';
@@ -176,13 +177,13 @@ describe('the text search of the inbox', () => {
     const wrapper = mountPage();
     await flushPromises();
     await search(wrapper, TEXT);
-    await wrapper.findAll('.queue__more button').find((button) => button.text() === es.inbox.loadMore)!.trigger('click');
+    reach(wrapper.get('[data-part="load-more"]').element);
     await flushPromises();
 
     expect(searchCalls().map((call) => call.body?.cursor)).toEqual([undefined, 'c2']);
     expect(searchCalls()[1]?.body).toMatchObject({ q: TEXT });
     expect(rows(wrapper)).toEqual(['tk9', 'tk8']);
-    expect(wrapper.find('.queue__end').exists()).toBe(true);
+    expect(wrapper.get('[data-part="list-end"]').text()).toBe(es.inbox.end);
     wrapper.unmount();
   });
 

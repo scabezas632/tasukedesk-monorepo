@@ -64,7 +64,7 @@ export function countedStatusIds(statuses: readonly Status[], options: { readonl
 }
 
 /** The page of one column: the same view, filters and sort as the table, plus the column's status. */
-export const columnParams = (view: View, filters: Filters, productId: string, statusId: string, cursor?: string): TicketsListParams => ({ ...listParams(view, filters, productId, cursor), statusId });
+export const columnParams = (view: View, filters: Filters, productId: string, statusId: string, cursor?: string, rows?: number): TicketsListParams => ({ ...listParams(view, filters, productId, cursor, rows), statusId });
 
 /** `customFieldColumn`: the values of the columns of a row (ADR-0118 §10); a count has no rows. */
 const NOT_COUNTED: ReadonlySet<string> = new Set(['sort', 'limit', 'cursor', 'discarded', 'customFieldColumn']);

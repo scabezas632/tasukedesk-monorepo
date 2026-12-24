@@ -21,7 +21,7 @@ export interface ColumnBoardOptions<T, C extends ColumnLike> {
   readonly columnsOf: (counts: Counts, open: OpenColumns) => readonly C[];
   /** The ids the board counts: the open columns, and whatever else the board always counts. */
   readonly countedIds: (open: OpenColumns) => readonly string[];
-  readonly fetchPage: (columnId: string, cursor?: string) => Promise<Page<T>>;
+  readonly fetchPage: (columnId: string, cursor?: string, rows?: number) => Promise<Page<T>>;
   readonly fetchCounts: (columnIds: readonly string[]) => Promise<readonly TicketStatusCount[]>;
 }
 
@@ -30,7 +30,7 @@ export interface KanbanBoardOptions<T> {
   readonly statuses: () => readonly Status[];
   /** The category filter of the table (one category or several): only their columns. */
   readonly categories: readonly StatusCategory[] | undefined;
-  readonly fetchPage: (statusId: string, cursor?: string) => Promise<Page<T>>;
+  readonly fetchPage: (statusId: string, cursor?: string, rows?: number) => Promise<Page<T>>;
   readonly fetchCounts: (statusIds: readonly string[]) => Promise<readonly TicketStatusCount[]>;
 }
 
@@ -43,7 +43,7 @@ export interface KanbanBoardState {
 }
 
 /**
- * The board of a set of columns (ADR-0064 §3, which ADR-0129 §4 repeats for the escalations): one list per open column, each with its own page of 30, cursor and «Ver más» (the same store as the table, which shows a ticket once
+ * The board of a set of columns (ADR-0064 §3, which ADR-0129 §4 repeats for the escalations): one list per open column, each with its own pages of 30, which come as the column scrolls, and cursor (the same store as the table, which shows a ticket once
  * by its id), and the counts of the open columns and the archived statuses in requests of at most 50. A collapsed column reads nothing until it is opened. The answer of a count request
  * that a newer one replaced is dropped. Moving a card is not here (`kanban-moves`): after a move, `refreshColumns` reads the two columns again.
  */
@@ -61,7 +61,7 @@ export function createColumnBoard<T extends { readonly id: string }, C extends C
     for (const column of columns.value) {
       if (column.collapsed || lists.has(column.status.id)) continue;
       const statusId = column.status.id;
-      const list = createTicketListStore<T>((cursor) => options.fetchPage(statusId, cursor));
+      const list = createTicketListStore<T>((cursor, rows) => options.fetchPage(statusId, cursor, rows));
       lists.set(statusId, list);
       loads.push(list.load());
     }

@@ -81,8 +81,8 @@ export function useEscalationScreen(screen: EscalationScreen) {
 
   /** The tickets of the rows, named by the BFF, page after page. */
   const tickets = reactive<Record<string, QueueTicket | null>>({});
-  async function readPage(query: Record<string, string>, cursor: string | undefined): Promise<Page> {
-    const page = await api<Page>(ROUTES[screen], { query: { ...query, ...(cursor === undefined ? {} : { cursor }) } });
+  async function readPage(query: Record<string, string>, cursor: string | undefined, rows: number | undefined): Promise<Page> {
+    const page = await api<Page>(ROUTES[screen], { query: { ...query, ...(rows === undefined ? {} : { limit: rows }), ...(cursor === undefined ? {} : { cursor }) } });
     Object.assign(tickets, page.tickets ?? {});
     return page;
   }
@@ -109,14 +109,14 @@ export function useEscalationScreen(screen: EscalationScreen) {
       const asked = { ...askedOf(filters.value), ...escalationApiOrder(sort.value) };
       const { state } = filters.value;
       if (table.value) {
-        const list = createTicketListStore<EscalationSummary>((cursor) => readPage({ ...asked, state }, cursor));
+        const list = createTicketListStore<EscalationSummary>((cursor, rows) => readPage({ ...asked, state }, cursor, rows));
         store.value = list;
         moves.value = movesWith(() => list.refresh({ queue: true })); // after any read in flight, which may predate the move
         void list.load();
         return;
       }
       const columns = createEscalationBoard<EscalationSummary>({
-        fetchPage: (column, cursor) => readPage({ ...asked, state: column }, cursor),
+        fetchPage: (column, cursor, rows) => readPage({ ...asked, state: column }, cursor, rows),
         fetchCounts: async (states) => readCounts(filters.value, states),
       });
       board.value = columns;

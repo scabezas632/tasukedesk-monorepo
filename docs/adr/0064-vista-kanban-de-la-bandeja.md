@@ -7,6 +7,8 @@
   «Cambiar estado» en el menú del ticket)
 - Modificada por: [ADR-0159](0159-rediseno-de-la-tabla-el-kanban-y-los-filtros-de-la-bandeja.md) (§2 y §6: una columna vacía se pliega y sigue siendo
   destino; la tarjeta pierde el borde de color)
+- Modificada por: [ADR-0171](0171-las-bandejas-cargan-mas-al-desplazarse.md) (§3: la columna carga más al
+  desplazarse, sin «Ver más»)
 - Relacionada con: [ADR-0027](0027-estados-flujo-y-temas-del-producto.md) (estados, flujo y sus versiones),
   [08](../08-roadmap.md) (Fase 2: vista kanban de la bandeja), [11](../11-oportunidades-y-paridad.md) (paridad con
   Zendesk, Freshdesk y JSM)
@@ -52,6 +54,9 @@ Lo que existe hoy en el código:
   roadmap sugiere usar las categorías, y se decidirá cuando exista una bandeja de varios productos.
 
 ### 3. Carga por columna
+> Modificado por [ADR-0171](0171-las-bandejas-cargan-mas-al-desplazarse.md): «Ver más» ya no existe; la
+> página siguiente llega al desplazar la columna.
+
 - Cada columna pide su propia página de 30 tarjetas a `GET /v1/tickets`, con los filtros de la tabla más `statusId`, y
   ofrece «Ver más» con el cursor de esa columna.
 - Cada encabezado muestra el total de tickets de la columna, que se obtiene con un endpoint de conteos (§5). El conteo

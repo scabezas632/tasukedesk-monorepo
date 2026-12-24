@@ -6,7 +6,8 @@
   de la cola, `assignee=me`) y [ADR-0155](0155-tema-y-etiquetas-en-la-tabla-y-el-kanban-de-las-derivaciones.md) (§6 y §7:
   el tema y las etiquetas del ticket en la fila y en la tarjeta). También por
   [ADR-0161](0161-derivaciones-con-el-diseno-de-la-bandeja-y-orden-por-columna.md) (§2, §3, §4 y §7: las pantallas abren en
-  «Abiertas», con una pestaña por estado y orden por columna, y cambian la fila, las columnas plegadas y la tarjeta)
+  «Abiertas», con una pestaña por estado y orden por columna, y cambian la fila, las columnas plegadas y la tarjeta) y por
+  [ADR-0171](0171-las-bandejas-cargan-mas-al-desplazarse.md) (§4: la columna carga más al desplazarse, sin «Ver más»)
 - Fecha: 2026-12-01
 - Modifica a: [ADR-0055](0055-reglas-de-las-derivaciones-del-piloto.md) (§1: la cola se lee de un equipo o de todos
   los del agente, y en todos los estados por defecto), [ADR-0056](0056-notas-y-avisos-de-la-derivacion.md) (§5) y
@@ -76,6 +77,9 @@ pregunta, resolver pide la resolución y devolver pide el motivo (`packages/cont
 - Dentro de cada columna, el orden es el de la tabla para ese estado.
 
 ### 4. Carga por columna
+
+> Modificado por [ADR-0171](0171-las-bandejas-cargan-mas-al-desplazarse.md): «Ver más» ya no existe; la
+> página siguiente llega al desplazar la columna.
 
 - Igual que la bandeja (ADR-0064 §3): cada columna pide su propia página de 30 con los filtros más su `state`, con
   «Ver más» por columna, refresco cada 30 s y una columna colapsada que no lee nada hasta que se expande.

@@ -30,7 +30,7 @@ function boardColumns(counts: Counts, open: OpenColumns): EscalationColumn[] {
 type Page<T> = { readonly items: readonly T[]; readonly nextCursor: string | null };
 
 export interface EscalationBoardOptions<T> {
-  readonly fetchPage: (state: string, cursor?: string) => Promise<Page<T>>;
+  readonly fetchPage: (state: string, cursor?: string, rows?: number) => Promise<Page<T>>;
   readonly fetchCounts: (states: readonly string[]) => Promise<ReadonlyArray<{ readonly state: string; readonly count: number; readonly capped: boolean }>>;
 }
 

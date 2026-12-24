@@ -307,13 +307,13 @@ function searchParam(search: string | undefined): { number?: string; zendeskNumb
  * The query of `GET /api/tickets` for a view of the queue: the parameters of the API, each multi-value filter as a list (the BFF passes it on as the parameter repeated,
  * `?priority=HIGH&priority=URGENT`). The views that are about the assignee fix it; the discarded view lists the discarded tickets instead.
  */
-export function listParams(view: View, filters: Filters, productId: string, cursor?: string): TicketsListParams {
+export function listParams(view: View, filters: Filters, productId: string, cursor?: string, rows: number = PAGE_SIZE): TicketsListParams {
   const assignees = view === 'assigned' ? ['me'] : view === 'unassigned' ? ['unassigned'] : filters.assignees;
   const sla = slaFlag(view, filters);
   return {
     productId,
     ...apiOrder(filters.sort),
-    limit: PAGE_SIZE,
+    limit: rows,
     ...(on(filters.statuses) ? { statusCategory: [...filters.statuses] } : {}),
     ...(on(assignees) ? { assignee: [...assignees] } : {}),
     ...(on(filters.priorities) ? { priority: [...filters.priorities] } : {}),

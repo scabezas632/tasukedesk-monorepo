@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { reactive, ref } from 'vue';
 import type { AgentMe, Escalation } from '@tasuke/sdk';
 import es from '../../../i18n/locales/es.json';
+import { reach } from '../../test-support/intersection';
 import { createLookup } from '../../utils/directory';
 import { toasts } from '../../utils/toasts';
 import type { Directory } from '../../utils/directory';
@@ -48,6 +49,7 @@ let replace: ReturnType<typeof vi.fn>;
 let navigate: ReturnType<typeof vi.fn>;
 let productId: ReturnType<typeof ref<string>>;
 let selectProduct: ReturnType<typeof vi.fn>;
+let poll: () => void;
 let productList: ReturnType<typeof ref<Array<{ id: string; name: string }>>>;
 
 beforeEach(() => {
@@ -73,7 +75,9 @@ beforeEach(() => {
     useRouter: () => ({ replace }),
     useApi: () => api,
     useHead: () => undefined,
-    usePolling: () => undefined,
+    usePolling: (callback: () => void) => {
+      poll = callback;
+    },
     useNow: () => ref(NOW),
     navigateTo: navigate,
     useWorkspace: () => ({ agent: me, productId, productList, selectProduct }),
@@ -247,10 +251,19 @@ describe('the queue of escalations', () => {
     wrapper.unmount();
   });
 
-  it('adds the next page under the rows', async () => {
+  it('reads again every row on screen on the 30-second refresh', async () => {
+    answers['GET /api/escalations'] = () => page(Array.from({ length: 45 }, (_, index) => summary(`e${index}`)));
+    const wrapper = await mountQueue();
+    poll();
+    await flushPromises();
+    expect(lists().map((call) => (call.query as { limit?: number }).limit)).toEqual([undefined, 45]);
+    wrapper.unmount();
+  });
+
+  it('adds the next page under the rows as the agent nears the last one', async () => {
     answers['GET /api/escalations'] = () => ((calls.at(-1)?.query as Record<string, string>).cursor === undefined ? page([summary('e1')], 'next') : page([summary('e2')]));
     const wrapper = await mountQueue();
-    await wrapper.get('[data-part="load-more"]').trigger('click');
+    reach(wrapper.get('[data-part="load-more"]').element);
     await flushPromises();
     expect(lists().at(-1)?.query).toEqual({ productId: 'p', state: 'open', cursor: 'next' });
     expect(wrapper.findAll('[data-escalation-id]').map((row) => row.attributes('data-escalation-id'))).toEqual(['e1', 'e2']);

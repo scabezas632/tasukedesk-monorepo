@@ -2,6 +2,7 @@ import { ref } from 'vue';
 import { createI18n } from 'vue-i18n';
 import es from '../../i18n/locales/es.json';
 import en from '../../i18n/locales/en.json';
+import { FakeIntersectionObserver } from './intersection';
 
 /**
  * Component specs run outside Nuxt, so the auto-imported `useI18n` is a global here: the real vue-i18n over the real catalogs (Spanish first, like the product),
@@ -17,3 +18,5 @@ export function setLocale(locale: 'es' | 'en'): void {
 Object.defineProperty(i18n.global, 'locales', { value: ref([{ code: 'es', name: 'Español' }, { code: 'en', name: 'English' }]) });
 
 (globalThis as Record<string, unknown>).useI18n = () => i18n.global;
+
+(globalThis as Record<string, unknown>).IntersectionObserver = FakeIntersectionObserver;

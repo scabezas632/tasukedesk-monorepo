@@ -13,7 +13,9 @@ const now = useNow();
 const summary = useTriageSummary();
 useHead({ title: () => t('triageQueue.title') });
 
-const store = createTicketListStore<TriageTicketListItem>((cursor) => api<TriageTicketList>('/api/triage/tickets', { query: cursor === undefined ? {} : { cursor } }));
+const store = createTicketListStore<TriageTicketListItem>((cursor, rows) =>
+  api<TriageTicketList>('/api/triage/tickets', { query: { ...(rows === undefined ? {} : { limit: rows }), ...(cursor === undefined ? {} : { cursor }) } }),
+);
 void store.load();
 usePolling(() => {
   void store.refresh();
@@ -65,8 +67,7 @@ const pending = computed(() => summary.data.value?.pending ?? null);
       v-else
       :items="store.state.items"
       :now="now"
-      :has-more="store.state.hasMore"
-      :loading-more="store.state.loadingMore"
+      :paging="store.state"
       @load-more="store.loadMore()"
     />
   </section>

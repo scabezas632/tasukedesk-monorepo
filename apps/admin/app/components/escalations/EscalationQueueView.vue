@@ -15,6 +15,7 @@ import LayoutToggle from '../inbox/LayoutToggle.vue';
 import SortSelect from '../inbox/SortSelect.vue';
 import ViewMenu from '../inbox/ViewMenu.vue';
 import QueueFrame from '../queue/QueueFrame.vue';
+import QueueMore from '../queue/QueueMore.vue';
 import QueueTabs from '../queue/QueueTabs.vue';
 import UiButton from '../ui/UiButton.vue';
 import UiNotice from '../ui/UiNotice.vue';
@@ -249,25 +250,11 @@ watch(tableShown, async (now) => {
               />
             </template>
           </EscalationTable>
-          <div
-            v-if="tableShown && store && (store.state.hasMore || store.state.loadMoreError)"
-            class="escalation-view__more"
-          >
-            <UiState
-              v-if="store.state.loadMoreError"
-              kind="error"
-              :code="problemCode(store.state.loadMoreError)"
-            />
-            <UiButton
-              v-if="store.state.hasMore"
-              variant="secondary"
-              data-part="load-more"
-              :busy="store.state.loadingMore"
-              @click="store.loadMore()"
-            >
-              {{ t('escalations.queue.loadMore') }}
-            </UiButton>
-          </div>
+          <QueueMore
+            v-if="tableShown && store"
+            :list="store.state"
+            @load-more="store.loadMore()"
+          />
         </template>
       </template>
     </QueueFrame>
@@ -288,11 +275,5 @@ watch(tableShown, async (now) => {
 
 .escalation-view__stale {
   margin: var(--space-3) var(--space-4);
-}
-
-.escalation-view__more {
-  display: grid;
-  justify-items: center;
-  padding: var(--space-4);
 }
 </style>
