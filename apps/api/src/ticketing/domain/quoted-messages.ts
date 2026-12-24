@@ -33,8 +33,9 @@ export function quotedMessagesOf(marks: readonly QuotedMessageSpan[] | undefined
   return next === body.length ? kept : [];
 }
 
-/** The marks as a field to spread: none when empty, like every field a message rarely has. */
-export const quotedMessagesField = (marks: readonly QuotedMessageSpan[]): { quotedMessages?: readonly QuotedMessageSpan[] } => (marks.length === 0 ? {} : { quotedMessages: marks });
+/** The marks as fields to spread, with whether the e-mail forwards them: none when empty, like every field a message rarely has. */
+export const quotedMessagesField = (marks: readonly QuotedMessageSpan[], forwarded?: boolean): { quotedMessages?: readonly QuotedMessageSpan[]; forwardsQuoted?: boolean } =>
+  marks.length === 0 ? {} : { quotedMessages: marks, ...(forwarded === true ? { forwardsQuoted: true } : {}) };
 
 /** A copy of the marks nobody else can change. */
 export const copyQuotedMessages = (marks: readonly QuotedMessageSpan[] | undefined): QuotedMessageSpan[] =>

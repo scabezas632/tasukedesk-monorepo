@@ -89,6 +89,8 @@ export interface ReceiveEmailCommand {
   readonly tables?: ReadonlyArray<{ readonly start: number; readonly length: number }>;
   /** ADR-0167 §1: the messages the body quotes, from the first one to its end; none by default. */
   readonly quotedMessages?: readonly QuotedMessageSpan[];
+  /** ADR-0167 §2: the e-mail forwards them; a reply by default. */
+  readonly forwardsQuoted?: boolean;
   readonly truncated: boolean;
   readonly files: readonly InboundFile[];
   readonly correlationId?: string;
@@ -190,6 +192,7 @@ export class ReceiveEmail {
       links: original ? (command.links ?? []) : [],
       tables: original ? (command.tables ?? []) : [],
       quotedMessages: original ? (command.quotedMessages ?? []) : [],
+      forwardsQuoted: command.forwardsQuoted === true,
     };
     let outcome: Result<ReceiveEmailOutcome, ReceiveEmailError>;
     try {

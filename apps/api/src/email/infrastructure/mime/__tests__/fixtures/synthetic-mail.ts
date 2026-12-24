@@ -125,8 +125,8 @@ export const appleMail = (): Uint8Array =>
   ]);
 
 /** Plain text only. */
-export const plainMail = (lines: readonly string[]): Uint8Array =>
-  crlf(['From: Pedro <pedro@acme.example>', 'Subject: x', 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: 8bit', '', ...lines]);
+export const plainMail = (lines: readonly string[], subject = 'x'): Uint8Array =>
+  crlf(['From: Pedro <pedro@acme.example>', `Subject: ${subject}`, 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: 8bit', '', ...lines]);
 
 /** `multipart/alternative` with the given text/plain lines and HTML, both UTF-8: the shape of a Gmail or Outlook mail without files. */
 export const alternativeMail = (lines: readonly string[], html: string): Uint8Array =>

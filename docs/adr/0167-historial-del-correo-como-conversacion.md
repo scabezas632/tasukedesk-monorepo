@@ -39,8 +39,9 @@ empieza y termina, dónde empieza su texto, su nivel de cita, y qué parte del c
 ### 2. Dónde empieza el historial
 
 - En una **respuesta**, `quoteStart` pasa al inicio del primer mensaje citado, con su línea separadora.
-- En un **reenvío** (lo dice su título, o no hay texto propio antes), `quoteStart` queda como estaba: lo reenviado es el
-  contenido del correo, no el historial de una respuesta.
+- En un **reenvío**, `quoteStart` queda como estaba: lo reenviado es el contenido del correo, no el historial de una
+  respuesta. Lo dice el título sobre lo reenviado («Forwarded message»), el asunto (`RV:`, `FW:`, `Fwd:`, `ENC:`, `TR:`, `WG:`;
+  Outlook no lo dice en otro lugar) o que no haya texto propio antes. Se guarda en `email.forwardsQuoted`.
 - En ambos casos, la firma se busca solo en el texto propio, antes del historial.
 
 ### 3. El cuerpo sale del HTML si solo el HTML separa la cadena
@@ -51,7 +52,8 @@ imágenes en su lugar, como ya hace ADR-0137 con las tablas.
 ### 4. Qué sale del ticket
 
 - **Respuesta:** el historial no va a Slack, ni a Linear, ni a un asistente. Linear y los asistentes ya cortaban en
-  `quoteStart`. Slack mostraba la cita de Gmail y, por el error de la firma, no la de Outlook; desde ahora omite ambas. Es
+  `quoteStart`. Slack mostraba la cita de Gmail y, por el error de la firma, no la de Outlook; desde ahora omite ambas. Slack
+  corta en el primer mensaje separado, no en `quoteStart`: lo que el cliente responde entre las líneas de una cita sigue. Es
   lo que ADR-0073 §2 buscaba («Slack muestra solo lo que escribió el cliente») y reduce los datos de terceros que salen.
 - **Correo de un agente que responde al cliente** ([ADR-0150](0150-correo-de-un-agente-en-el-hilo-de-un-ticket.md) §5): el cliente ya
   no recibía la cita; ahora tampoco el historial de Outlook.
@@ -59,9 +61,9 @@ imágenes en su lugar, como ya hace ADR-0137 con las tablas.
 
 ### 5. Si no se puede separar, nada cambia
 
-Respuestas escritas entre las líneas de la cita, una cita sin autor o un formato desconocido no llevan marcas: el mensaje se
-ve como siempre. Si una marca no calza con el cuerpo, se descartan todas; nunca se rechaza un correo por ellas. Solo rige
-para correo nuevo: los mensajes guardados no se vuelven a procesar.
+Una cita con respuestas entre sus líneas, una cita sin autor o un formato desconocido no llevan marcas: se ven como siempre.
+Si debajo hay mensajes que sí se separan, solo esos van al historial. Si una marca no calza con el cuerpo, se descartan
+todas; nunca se rechaza un correo por ellas. Solo rige para correo nuevo: los mensajes guardados no se vuelven a procesar.
 
 ### 6. El panel
 
@@ -73,8 +75,9 @@ autores y las fechas vienen del texto del correo, sin verificar: cualquiera pued
 
 - Quien atiende lee la cadena sin descargar un archivo. El HTML original se sigue guardando como adjunto.
 - Un correo de texto simple con HTML puede tener ahora el cuerpo del HTML; las palabras son las mismas.
-- Un bloque que imite los encabezados de un correo se puede tomar por un mensaje citado. Para acotarlo se exige remitente,
-  fecha y asunto, o una dirección de correo; el texto completo sigue a la vista en la sección.
+- Un bloque que imite los encabezados de un correo se puede tomar por un mensaje citado. Para acotarlo se exige remitente y
+  fecha, y además una dirección de correo con asunto o destinatario, o bien un asunto con la hora de envío. Un formulario
+  «De / Fecha / Asunto» sin hora ni dirección no lo es. El texto completo sigue a la vista en la sección.
 
 ## Alternativas consideradas
 

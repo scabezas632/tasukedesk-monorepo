@@ -57,13 +57,16 @@ function tablesIn(text: string, tables: readonly string[], boundaries: ReadonlyA
  * ADR-0167 §2: where the quoted history starts and where what the sender wrote ends. The history of a reply starts at the first message told apart, or at the
  * quote found before it. A forward keeps the quote it had: what it brings is what the e-mail says, so only the signature is looked for before it.
  */
-function historyOf(text: string, chain: QuotedChain): { readonly quoteStart: number | null; readonly ownEnd: number | null } {
+function historyOf(text: string, chain: QuotedChain, forwarded: boolean): { readonly quoteStart: number | null; readonly ownEnd: number | null } {
   const quote = text === '' ? null : quoteStartOf(text);
   const [first] = chain.messages;
   if (first === undefined) return { quoteStart: quote, ownEnd: quote };
   const ownEnd = Math.min(quote ?? first.start, first.start);
-  return { quoteStart: chain.forwarded ? quote : ownEnd, ownEnd };
+  return { quoteStart: forwarded ? quote : ownEnd, ownEnd };
 }
+
+/** The subject of a forward, in the languages of `quotedChainOf`, maybe after the label a mail server adds (`[EXTERNO] RV: …`). Outlook says it nowhere else once a comment is above it. */
+const FORWARD_SUBJECT = /^\s{0,5}(?:\[[^\]]{0,40}\]\s{0,5}){0,3}(?:rv|fw|fwd|enc|tr|wg)\s?:/i;
 
 const bareIds = (value: string | undefined): string[] => (value === undefined ? [] : [...value.matchAll(/<([^<>\s]+)>/g)].map((match) => match[1] ?? '').filter((id) => id !== ''));
 type RawAddress = { address?: string | undefined; name?: string | undefined; group?: ReadonlyArray<{ address?: string | undefined; name?: string | undefined }> | undefined };
@@ -93,7 +96,7 @@ export class PostalMimeEmailParser implements InboundEmailParser {
       };
     });
     const source = this.source(plain, html, attachments);
-    const body = this.body(source, html, attachments);
+    const body = this.body(source, html, attachments, FORWARD_SUBJECT.test(mail.subject ?? ''));
     const from = addressesOf(mail.from === undefined ? [] : [mail.from])[0] ?? null;
     return {
       messageId: bareIds(mail.messageId)[0] ?? null,
@@ -117,6 +120,7 @@ export class PostalMimeEmailParser implements InboundEmailParser {
       links: body.links,
       tables: body.tables,
       quotedMessages: body.quotedMessages,
+      forwardsQuoted: body.forwardsQuoted,
       cleaning: body.cleaning,
     };
   }
@@ -163,7 +167,7 @@ export class PostalMimeEmailParser implements InboundEmailParser {
    * rule 3 needs), the image markers, and last `quoteStart`, `signatureStart`, the quoted messages (ADR-0167) and the link marks (ADR-0108 §4), measured on exactly the text returned. The
    * marks cross that text with the links of the HTML, which an HTML-only body comes from too.
    */
-  private body(source: BodySource, html: string | null, files: readonly ParsedAttachment[]): Pick<ParsedEmail, 'text' | 'quoteStart' | 'attachments' | 'signatureStart' | 'signatureSource' | 'inlineImages' | 'links' | 'tables' | 'quotedMessages' | 'cleaning'> {
+  private body(source: BodySource, html: string | null, files: readonly ParsedAttachment[], forward: boolean): Pick<ParsedEmail, 'text' | 'quoteStart' | 'attachments' | 'signatureStart' | 'signatureSource' | 'inlineImages' | 'links' | 'tables' | 'quotedMessages' | 'forwardsQuoted' | 'cleaning'> {
     const normalized = normalizedText(source.text);
     const references = html === null ? [] : cidImagesOf(html);
     const head = html === null ? null : (signatureHeadOf(html, source.inColumns ? EMAIL_TEXT_OPTIONS : undefined)?.normalize('NFC') ?? null);
@@ -175,12 +179,13 @@ export class PostalMimeEmailParser implements InboundEmailParser {
       const file = attachments.find((candidate) => candidate.contentId?.toLowerCase() === contentId);
       return file?.contentId == null ? [] : [{ alt, filename: file.filename, contentId: file.contentId }];
     });
-    const own = historyOf(pasted.text, quotedChainOf(pasted.text)).ownEnd; // ADR-0167 §2: a rule above the history opens no signature
+    const own = historyOf(pasted.text, quotedChainOf(pasted.text), forward).ownEnd; // ADR-0167 §2: a rule above the history opens no signature
     const signature = findSignature(pasted.text, own, head);
     const markers = processImageMarkers(pasted.text, { signatureStart: signature?.start ?? null, quoteStart: own, images, located: pasted.located });
     const text = markers.text.replace(/\s+$/, '');
     const chain = quotedChainOf(text);
-    const { quoteStart, ownEnd } = historyOf(text, chain);
+    const forwarded = forward || chain.forwarded;
+    const { quoteStart, ownEnd } = historyOf(text, chain, forwarded);
     const signatureStart = signature === null ? null : markers.map(signature.start);
     const folds = signature !== null && signatureStart !== null && signatureStart < (ownEnd ?? text.length);
     return {
@@ -193,6 +198,7 @@ export class PostalMimeEmailParser implements InboundEmailParser {
       links: html === null ? [] : linkMarksOf(text, anchorsOf(html)),
       tables: tablesIn(text, source.tables.map(normalizedText), [ownEnd, folds ? signatureStart : null]),
       quotedMessages: chain.messages,
+      forwardsQuoted: forwarded && chain.messages.length > 0,
       cleaning: { links: linked.links, phones: linked.phones, images: markers.removed },
     };
   }

@@ -87,7 +87,7 @@ const toAggregate = (doc: MessageDoc): Message =>
               rejectedAttachments: (doc.pii.rejectedAttachments ?? []).map((file) => ({ filename: file.filename, size: file.size, reason: file.reason as RejectedAttachmentReason })),
               signatureStart: doc.email.signatureStart ?? null, // none before ADR-0073
               inlineImages: (doc.email.inlineImages ?? []).map((marker) => ({ start: marker.start, length: marker.length, attachmentId: fromBinary(marker.attachmentId) })),
-              ...quotedMessagesField((doc.email.quotedMessages ?? []).map(({ start, length, textStart, depth, author, date }) => ({ start, length, textStart, depth, author: spanOf(author), date: spanOf(date) }))), // none before ADR-0167
+              ...quotedMessagesField((doc.email.quotedMessages ?? []).map(({ start, length, textStart, depth, author, date }) => ({ start, length, textStart, depth, author: spanOf(author), date: spanOf(date) })), doc.email.forwardsQuoted), // none before ADR-0167
             },
           }),
       ...(typeof doc.externalId === 'string' ? { externalId: doc.externalId } : {}),
@@ -177,6 +177,7 @@ export class MongoMessageRepository implements MessageRepository {
               ...(s.email.signatureStart === null ? {} : { signatureStart: s.email.signatureStart }),
               ...(s.email.inlineImages.length === 0 ? {} : { inlineImages: s.email.inlineImages.map((marker) => ({ start: marker.start, length: marker.length, attachmentId: toBinary(marker.attachmentId) })) }),
               ...(s.email.quotedMessages === undefined ? {} : { quotedMessages: s.email.quotedMessages.map(({ author, date, ...offsets }) => ({ ...offsets, ...(author === null ? {} : { author }), ...(date === null ? {} : { date }) })) }),
+              ...(s.email.forwardsQuoted === true ? { forwardsQuoted: true } : {}),
             },
           }),
       pii: {

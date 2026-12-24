@@ -195,11 +195,26 @@ describe('the messages an e-mail quotes (ADR-0167)', () => {
     expect(build(REPLY, { quoteStart, signatureStart: 6 }).textWithoutQuoteOrSignature()).toBe('Hola');
   });
 
+  it('keeps for Slack the answers written between the lines of a quote above the history (§4)', () => {
+    const answered = `Buenas\n\n> ¿Qué error sale?\nSale el error 500 al guardar.\n\n${HISTORY}`;
+    const message = build(answered, { quoteStart: answered.indexOf('> ¿') });
+    expect(message.textWithoutSignature()).toBe('Buenas\n\n> ¿Qué error sale?\nSale el error 500 al guardar.');
+    expect(message.textWithoutQuoteOrSignature()).toBe('Buenas');
+  });
+
+  it('keeps what a forward brings although its quote starts with it, for whom it was not cut before (§4)', () => {
+    const quoteStart = REPLY.indexOf('El lun');
+    const message = build(REPLY, { quoteStart, signatureStart: 6, forwardsQuoted: true });
+    expect(message.textWithoutSignature()).toBe(`Hola\n\n${HISTORY}`);
+    expect(message.textWithoutQuoteOrSignature()).toBe('Hola');
+    expect(build(REPLY, { quotedMessages: [], forwardsQuoted: true }).toSnapshot().email).not.toHaveProperty('forwardsQuoted');
+  });
+
   it('keeps what a forward brings, without the signature before it (§4)', () => {
     const forwarded = `Hola\n\n${HISTORY}`;
-    expect(build(REPLY, { signatureStart: 6 }).textWithoutSignature()).toBe(forwarded);
-    expect(build(REPLY, { signatureStart: 6 }).textWithoutQuoteOrSignature()).toBe(forwarded);
-    expect(build(REPLY).textWithoutQuoteOrSignature()).toBe(REPLY);
+    expect(build(REPLY, { signatureStart: 6, forwardsQuoted: true }).textWithoutSignature()).toBe(forwarded);
+    expect(build(REPLY, { signatureStart: 6, forwardsQuoted: true }).textWithoutQuoteOrSignature()).toBe(forwarded);
+    expect(build(REPLY, { forwardsQuoted: true }).textWithoutQuoteOrSignature()).toBe(REPLY);
   });
 
   it('moves with the text when a file of the body expires', () => {

@@ -53,6 +53,7 @@ const parsedOf = (overrides: Partial<ParsedEmail> = {}): ParsedEmail => ({
   links: [],
   tables: [],
   quotedMessages: [],
+  forwardsQuoted: false,
   cleaning: { links: 2, phones: 1, images: 1 },
   ...overrides,
 });
@@ -199,9 +200,9 @@ describe('ProcessInboundEmail: the signature and the inline images of an e-mail 
 
     it('hands them to ticketing as they were measured', async () => {
       const text = 'Hola\n\nEl lun escribió:\n> hi\n\nEl dom escribió:\n> yo';
-      parsed = parsedOf({ text, quoteStart: 6, signatureStart: null, inlineImages: [], quotedMessages: chain(text) });
+      parsed = parsedOf({ text, quoteStart: 6, signatureStart: null, inlineImages: [], quotedMessages: chain(text), forwardsQuoted: true });
       await process.execute(context, 'g1');
-      expect(received[0]?.quotedMessages).toEqual(chain(text));
+      expect(received[0]).toMatchObject({ quotedMessages: chain(text), forwardsQuoted: true });
     });
 
     it('keeps the ones that start before the cut of a long body, the last one to its end, and none when the cut comes first', async () => {

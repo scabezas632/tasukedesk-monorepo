@@ -36,7 +36,7 @@ export interface MessageDoc extends VersionedDoc {
   attachmentIds?: Binary[];
   /** ADR-0048: the e-mail facts of the message; its `Message-ID` is unique in the organization. Absent for a message that never was an e-mail. */
   /** ADR-0073: `signatureStart` and `inlineImages` are offsets and file ids, never text; absent on an e-mail stored before them. ADR-0167: so are `quotedMessages`. */
-  email?: { messageId: string; senderAuthenticated: boolean; quoteStart: number | null; truncated: boolean; signatureStart?: number | null; inlineImages?: Array<{ start: number; length: number; attachmentId: Binary }>; quotedMessages?: QuotedMessageDoc[] };
+  email?: { messageId: string; senderAuthenticated: boolean; quoteStart: number | null; truncated: boolean; signatureStart?: number | null; inlineImages?: Array<{ start: number; length: number; attachmentId: Binary }>; quotedMessages?: QuotedMessageDoc[]; forwardsQuoted?: boolean };
   /**
    * `signature` and `senderName` belong to a reply only: they may name the agent, so they live with the body. `rejectedAttachments`: the files of an e-mail that
    * were not kept, with their names (ADR-0048 §6).
@@ -191,6 +191,7 @@ const EmailSchema = new Schema<NonNullable<MessageDoc['email']>>(
       default: undefined,
     },
     quotedMessages: { type: [QuotedMessageSchema], required: false, default: undefined },
+    forwardsQuoted: { type: Boolean, required: false, default: undefined },
   },
   { _id: false },
 );

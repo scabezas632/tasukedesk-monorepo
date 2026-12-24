@@ -237,6 +237,7 @@ export class ProcessInboundEmail {
       links,
       tables,
       quotedMessages,
+      forwardsQuoted: parsed.forwardsQuoted,
       truncated,
       files: [...parsed.attachments.map((file) => ({ filename: file.filename, content: file.content, derived: false, contentId: file.contentId, inline: file.inline })), ...derived],
     };

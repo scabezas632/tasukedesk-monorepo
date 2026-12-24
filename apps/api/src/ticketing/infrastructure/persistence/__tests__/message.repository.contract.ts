@@ -442,14 +442,16 @@ export function messageRepositoryContract(make: () => Promise<MessageRepositoryW
       const quotedMessages = [{ start: 5, length: body.length - 5, textStart: 27, depth: 1, author: { start: 13, length: 3 }, date: null }];
       const quoting = expectOk(
         Message.customerMessage(
-          { ticketId: TICKET, productId: PRODUCT, contactId: CONTACT, body, email: { messageId: 'quoting@mail.example.org', senderAuthenticated: true, quoteStart: 5, truncated: false, rejectedAttachments: [], quotedMessages } },
+          { ticketId: TICKET, productId: PRODUCT, contactId: CONTACT, body, email: { messageId: 'quoting@mail.example.org', senderAuthenticated: true, quoteStart: 5, truncated: false, rejectedAttachments: [], quotedMessages, forwardsQuoted: true } },
           contextOfCurrentTenant(ctx()),
         ),
       );
       const plain = emailed('plain@mail.example.org');
       for (const message of [quoting, plain]) expectOk(await world.repository.saveReceived(message));
-      expect((await world.repository.findById(quoting.id)).unwrap().toSnapshot().email?.quotedMessages).toEqual(quotedMessages);
-      expect((await world.repository.findById(plain.id)).unwrap().toSnapshot().email).not.toHaveProperty('quotedMessages');
+      expect((await world.repository.findById(quoting.id)).unwrap().toSnapshot().email).toMatchObject({ quotedMessages, forwardsQuoted: true });
+      const none = (await world.repository.findById(plain.id)).unwrap().toSnapshot().email;
+      expect(none).not.toHaveProperty('quotedMessages');
+      expect(none).not.toHaveProperty('forwardsQuoted');
     });
 
     it('keeps the e-mail details and finds the message by its Message-ID, the first of several in the order asked', async () => {

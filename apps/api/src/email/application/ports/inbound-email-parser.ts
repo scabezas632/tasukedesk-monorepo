@@ -49,6 +49,8 @@ export interface ParsedEmail {
    * cannot be told apart. The history of a reply starts at `quoteStart`; what a forward brings does not move it.
    */
   readonly quotedMessages: readonly QuotedMessageMarker[];
+  /** ADR-0167 §2: the e-mail forwards those messages, so they are what it says and not the history of a reply. False without any. */
+  readonly forwardsQuoted: boolean;
   /** How many repeated links and phones and remote-image markers the cleaning removed (ADR-0073 §5: counters only, never the text). */
   readonly cleaning: { readonly links: number; readonly phones: number; readonly images: number };
 }

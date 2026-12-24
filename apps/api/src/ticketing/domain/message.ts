@@ -190,6 +190,8 @@ export interface EmailDetails {
    * when they could not be told apart and on every e-mail stored before them. Their authors and dates are what the e-mail wrote: never verified.
    */
   readonly quotedMessages?: readonly QuotedMessageSpan[];
+  /** ADR-0167 §2: the e-mail forwards those messages: they are what it says, not the history of a reply. Absent for a reply and without any. */
+  readonly forwardsQuoted?: boolean;
 }
 
 /** An `[image: X]` marker of the body (ADR-0073 §1): its offset and length, and the id of the attachment of the message it stands for. */
@@ -233,7 +235,7 @@ function cleanEmailDetails(details: EmailDetailsInput, body: string, attachmentI
   if (rejected.some((file) => typeof file.filename !== 'string' || file.filename.trim() === '' || !Number.isSafeInteger(file.size) || file.size < 0 || !REJECTED_ATTACHMENT_REASONS.includes(file.reason))) return undefined;
   const quotedMessages = quotedMessagesOf(details.quotedMessages, body);
   const signatureStart = signatureStartOf(details.signatureStart, quotedMessages[0] === undefined ? quoteStart : Math.min(quoteStart ?? body.length, quotedMessages[0].start), body);
-  return { messageId, senderAuthenticated, quoteStart, truncated, rejectedAttachments: rejected, signatureStart, inlineImages: inlineImagesOf(details.inlineImages, body, attachmentIds), ...quotedMessagesField(quotedMessages) };
+  return { messageId, senderAuthenticated, quoteStart, truncated, rejectedAttachments: rejected, signatureStart, inlineImages: inlineImagesOf(details.inlineImages, body, attachmentIds), ...quotedMessagesField(quotedMessages, details.forwardsQuoted) };
 }
 
 /**
@@ -915,10 +917,10 @@ export class Message extends AggregateRoot<string> {
    * history of a reply whose messages were told apart either, and what a forward brings stays.
    */
   textWithoutSignature(): string {
-    const { quoteStart = null, quotedMessages } = this.state.email ?? {};
-    const start = quotedMessages?.[0]?.start;
-    const history = start !== undefined && quoteStart !== null && quoteStart <= start ? quoteStart : null;
-    return this.forwardWithoutSignature(null) ?? bodyBeforeCuts(this.state.body, [this.state.email?.signatureStart ?? null, history], 'SLICE');
+    const { signatureStart = null, quotedMessages, forwardsQuoted } = this.state.email ?? {};
+    // Where the messages start, not `quoteStart`: an answer written between the lines of a quote above them is what the customer wrote.
+    const history = forwardsQuoted === true ? null : (quotedMessages?.[0]?.start ?? null);
+    return this.forwardWithoutSignature(null) ?? bodyBeforeCuts(this.state.body, [signatureStart, history], 'SLICE');
   }
 
   /**
@@ -928,9 +930,9 @@ export class Message extends AggregateRoot<string> {
   private forwardWithoutSignature(end: number | null): string | undefined {
     const { body, email } = this.state;
     const start = email?.quotedMessages?.[0]?.start;
-    if (email === undefined || start === undefined || email.signatureStart === null) return undefined;
-    const { signatureStart, quoteStart } = email;
-    if (!Number.isSafeInteger(signatureStart) || signatureStart < 0 || signatureStart >= start || (quoteStart !== null && quoteStart <= start)) return undefined;
+    if (email?.forwardsQuoted !== true || start === undefined || email.signatureStart === null || (end !== null && end <= start)) return undefined;
+    const { signatureStart } = email;
+    if (!Number.isSafeInteger(signatureStart) || signatureStart < 0 || signatureStart >= start) return undefined;
     return `${body.slice(0, signatureStart).trimEnd()}\n\n${body.slice(start, end ?? body.length)}`.trim();
   }
 
@@ -1037,8 +1039,10 @@ export class Message extends AggregateRoot<string> {
     if (out.tables === undefined || out.tables.length === 0) delete this.state.tables;
     else this.state.tables = [...out.tables];
     if (email !== undefined) {
-      const { quotedMessages: _, ...details } = email;
-      this.state.email = { ...details, quoteStart: out.quoteStart, signatureStart: out.signatureStart, inlineImages: [...out.markers], ...quotedMessagesField(quotedMessagesOf(out.quoted, out.body)) };
+      const details = { ...email };
+      delete details.quotedMessages;
+      delete details.forwardsQuoted;
+      this.state.email = { ...details, quoteStart: out.quoteStart, signatureStart: out.signatureStart, inlineImages: [...out.markers], ...quotedMessagesField(quotedMessagesOf(out.quoted, out.body), email.forwardsQuoted) };
     }
     this.searchForm = undefined;
     return 'CHANGED';

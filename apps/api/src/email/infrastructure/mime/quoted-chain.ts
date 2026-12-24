@@ -17,6 +17,8 @@ const MAX_QUOTED_MESSAGES = 50;
 const MAX_ATTRIBUTION_LINES = 4;
 const MAX_ATTRIBUTION_LENGTH = 500;
 const MAX_HEADER_LINES = 25;
+/** The recipients of the last header, one per line. */
+const MAX_RECIPIENT_LINES = 100;
 
 interface Line {
   /** Where its words start, after the `>` marks of its level. */
@@ -91,10 +93,16 @@ function spanOf(words: string, from: number, to: number, positionOf: (index: num
 
 /** Where a name ends: at its address (`<…>`, `(<…>)`, `[mailto:…]`). An address alone is the name. */
 function nameEnd(words: string, from: number): number {
-  const address = /\s*[([]?\s*(?:<|\[?mailto:)/i.exec(words.slice(from));
-  return address === null || address.index === 0 ? words.length : from + address.index;
+  const address = words.slice(from).search(/<|mailto:/i);
+  if (address === -1) return words.length;
+  // Back over what opens the address, never a pattern that starts at every blank: a run of them would be read once per blank.
+  let end = from + address;
+  while (end > from && /[\s([]/.test(words[end - 1] as string)) end -= 1;
+  return end === from ? words.length : end;
 }
 
+/** `9:15`, `9.15` or `9 h 15`, as the programs of these languages write it. */
+const TIME_OF_DAY = /\d\s?[:.h]\s?\d{2}(?!\d)/i;
 const RULE = /^[_\-–—=*]{5,}$/;
 const ORIGINAL = /^-{2,}\s?(?:original message|mensaje original|mensagem original|message d'origine|ursprüngliche nachricht)\s?-{2,}$/i;
 const FORWARDED = /^(?:-{2,}\s?(?:forwarded message|mensaje reenviado|mensagem encaminhada|message transféré|weitergeleitete nachricht)\s?-{2,}|(?:begin forwarded message|inicio del mensaje reenviado|início da mensagem encaminhada|début du message réexpédié)\s?:)$/i;
@@ -121,11 +129,12 @@ function headerBlockAt(lines: readonly Line[], index: number, floor: number): Op
     last = at;
   }
   const sent = found.get('SENT');
-  // «De: Santiago / Para: Concepción / Fecha: 12-10» is a request, not a message: a block says a subject, or the address of somebody.
+  if (sent === undefined) return undefined;
+  // «De: Bodega / Para: Tienda / Fecha: 12-10 / Asunto: Pedido» is a form, not a message: a block says the address of somebody, or a subject and the time it was sent.
   const saysAddress = [found.get('FROM'), found.get('TO')].some((header) => header?.line.words.includes('@') === true);
-  if (sent === undefined || !(found.has('SUBJECT') || (found.has('TO') && saysAddress))) return undefined;
+  if (saysAddress ? !found.has('SUBJECT') && !found.has('TO') : !found.has('SUBJECT') || !TIME_OF_DAY.test(sent.line.words)) return undefined;
   // The recipients may be the last header, and go on in the next lines.
-  while (/[,;]$/.test(lines[last]?.words ?? '') && (lines[last + 1]?.words ?? '').includes('@')) last += 1;
+  for (const end = last + MAX_RECIPIENT_LINES; last < end && /[,;]$/.test(lines[last]?.words ?? '') && (lines[last + 1]?.words ?? '').includes('@'); ) last += 1;
   let first = index;
   let forwarded = false;
   for (let at = index - 1, titles = 0; at >= floor && titles < 2; at -= 1) {

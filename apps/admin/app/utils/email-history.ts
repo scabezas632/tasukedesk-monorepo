@@ -21,7 +21,8 @@ export interface HistoryMessage {
 
 /** A piece of the body on one line: a long header wraps, maybe with the `>` of its level. */
 function wordsOf(body: string, span: { readonly start: number; readonly length: number } | null): string | null {
-  const words = span === null ? '' : body.slice(span.start, span.start + span.length).replace(/\s*\n[\s>]*/g, ' ').trim();
+  const lines = span === null ? [] : body.slice(span.start, span.start + span.length).split('\n');
+  const words = lines.map((line, index) => (index === 0 ? line : line.replace(/^[\s>]+/, '')).trim()).filter((line) => line !== '').join(' ');
   return words === '' ? null : words;
 }
 

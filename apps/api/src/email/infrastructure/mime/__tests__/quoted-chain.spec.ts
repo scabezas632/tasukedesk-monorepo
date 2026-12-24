@@ -70,6 +70,7 @@ describe('quotedChainOf (ADR-0167 §1)', () => {
     ['a quote that names nobody', lines('Sí.', '', '> ¿Lo probaste?')],
     ['a sentence that ends like the line of a reply', lines('On Monday 12 the client wrote:', 'please call me back')],
     ['a request that lists from, to and a date', lines('Cotizar envío:', 'De: Santiago', 'Para: Concepción', 'Fecha: 12-10-2026', 'Gracias')],
+    ['a form with a date and a subject that name no message', lines('Pedido nuevo', '', 'De: Bodega central', 'Fecha: 12-10-2026', 'Asunto: Reposición', 'Faltan 20 cajas.')],
     ['a line with «De:» alone', lines('De: Santiago', 'Para: Concepción', '¿Cuánto cuesta el envío?')],
   ])('answers nothing for %s: the message stays as it was (§5)', (_, text) => {
     expect(quotedChainOf(text).messages).toEqual([]);
@@ -87,6 +88,20 @@ describe('quotedChainOf (ADR-0167 §1)', () => {
     ['a reply', lines('Ok', '', 'De: A <a@x.example>', 'Enviado: 1/10/2026', 'Asunto: x', '', 'uno'), false],
   ])('says whether it is forwarded: %s', (_, text, forwarded) => {
     expect(quotedChainOf(text).forwarded).toBe(forwarded);
+  });
+
+  it('takes a sender without an address when the date says the time, as Outlook writes a colleague', () => {
+    expect(read(lines('Ok', '', 'De: Pedro Soto', 'Enviado: martes, 13 de octubre de 2026 9:15', 'Para: Juan Perez', 'Asunto: Reporte', '', 'Lo reviso.'))).toMatchObject([{ author: 'Pedro Soto', text: 'Lo reviso.' }]);
+  });
+
+  it.each<[string, string]>([
+    ['a sender with a run of blanks', `hola\n\nDe: a${' '.repeat(200_000)}b\nEnviado: 1/10/2026 10:00\nAsunto: y\n\nz`],
+    ['recipients that never end, over a quote that is not the end', `${'De: x@a.example,\nEnviado: 1/10/2026,@\nAsunto: @,\n'.repeat(40_000)}`.replaceAll(/^/gm, '> ') + '\nfin'],
+    ['a date with a run of digits', `De: a\nEnviado: ${'1 '.repeat(200_000)}\nAsunto: y\n\nz`],
+  ])('reads %s without going back over it', (_, text) => {
+    const started = performance.now();
+    quotedChainOf(text);
+    expect(performance.now() - started).toBeLessThan(1500);
   });
 
   it('stays linear on a body of megabytes, and splits at most 50 messages', () => {

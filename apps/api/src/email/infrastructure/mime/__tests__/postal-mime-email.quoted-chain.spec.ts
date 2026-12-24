@@ -35,7 +35,21 @@ describe('PostalMimeEmailParser: the messages an e-mail quotes (ADR-0167)', () =
     const parsed = await parser.parse(plainMail(['Para su gestión.', '', 'Saludos,', 'Pedro Soto', '+56 9 8765 4321', '', '---------- Forwarded message ---------', 'De: Jane Doe <jane@acme.example>', 'Date: lun, 12 oct 2026 a las 10:00', 'Subject: Factura', 'To: Pedro', '', 'Adjunto la factura.']));
     expect(chainOf(parsed)).toEqual([['Jane Doe', 'lun, 12 oct 2026 a las 10:00', 'Adjunto la factura.']]);
     expect(parsed.quoteStart).toBeNull();
+    expect(parsed.forwardsQuoted).toBe(true);
     expect(parsed.signatureStart).toBe(parsed.text.indexOf('Pedro Soto'));
+  });
+
+  it.each<[string, string, boolean]>([
+    ['RV: Reporte', 'a forward of Outlook', true],
+    ['FW: Reporte', 'a forward in English', true],
+    ['[EXTERNO] Fwd: Reporte', 'a forward a mail server labelled', true],
+    ['RE: RV: Reporte', 'a reply to a forward', false],
+    ['Reporte', 'a subject that says nothing', false],
+  ])('reads in the subject «%s» %s, which a comment above the history does not tell', async (subject, _, forwarded) => {
+    const parsed = await parser.parse(plainMail(['Para su gestión.', '', ...OUTLOOK_HISTORY], subject));
+    expect(parsed.forwardsQuoted).toBe(forwarded);
+    expect(chainOf(parsed)).toHaveLength(1);
+    expect(parsed.quoteStart === parsed.text.indexOf('____')).toBe(!forwarded);
   });
 
   it('takes the body from the HTML when only it tells the messages apart (S9)', async () => {
