@@ -40,8 +40,8 @@ Tasuke Desk sigue [SemVer 2.0](https://semver.org/lang/es/): `MAYOR.MENOR.PARCHE
 ## Qué publica una versión
 
 Al subir la etiqueta `vX.Y.Z`, el flujo `.github/workflows/release.yml` corre las mismas comprobaciones que CI
-(lint, tipos, pruebas unitarias, de integración y de extremo a extremo, construcción de imágenes, chart) y, si pasan,
-publica en GitHub Container Registry (GHCR):
+(lint, tipos, pruebas unitarias, de integración y de extremo a extremo, construcción de imágenes, chart), salvo que ya
+hayan pasado sobre ese mismo commit («Integración continua»), y, si pasan, publica en GitHub Container Registry (GHCR):
 
 | Artefacto | Dónde | Etiquetas |
 |---|---|---|
@@ -80,16 +80,22 @@ conciencia.
 
 ## Integración continua
 
-El flujo de CI (`.github/workflows/ci.yml`) **no corre en cada push a `main`**: corre en cada pull request, como
-comprobación previa de cada versión (el flujo de publicación lo llama antes de publicar nada) y a mano. Para correrlo
-sobre `main` en cualquier momento:
+El flujo de CI (`.github/workflows/ci.yml`) corre en cada pull request, en cada push a `main`, como comprobación previa
+de cada versión (el flujo de publicación lo llama antes de publicar nada) y a mano. En `main` corre siempre todo: una
+falla aparece con el cambio que la causó y no recién al publicar. Un push nuevo cancela la ejecución del anterior, porque
+solo importa el último commit. Para correrlo a mano sobre cualquier rama:
 
 ```bash
-gh workflow run ci.yml --ref main
+gh workflow run ci.yml --ref <rama>
 ```
 
-Por eso, lo que llega a `main` sin pull request se verifica antes **en local, completo**: es la condición para
-integrarlo.
+**Una versión no repite lo que ya pasó.** El trabajo `checked` del flujo de publicación busca una ejecución de CI que
+haya terminado bien sobre el mismo commit de la etiqueta. Si la encuentra, solo vuelve a correr la compatibilidad de la
+API, que depende de cuál es la versión anterior y no solo del commit. Si esa ejecución todavía no terminó, la espera
+(hasta 30 minutos). Si no hay ninguna, falló o fue cancelada, corre todo. La ejecución de una pull request nunca sirve
+para esto, porque es parcial.
+
+Lo que llega a `main` sin pull request se verifica antes **en local, completo**: es la condición para integrarlo.
 
 ```bash
 corepack pnpm check:boundaries
@@ -101,20 +107,19 @@ corepack pnpm test:e2e
 corepack pnpm turbo run generate:check   # el documento OpenAPI y el SDK coinciden con los del repositorio
 ```
 
-En una pull request corre solo lo que sus cambios pueden afectar: el trabajo `changes` compara con la rama base y
-elige los paquetes con `turbo ls --affected` (más el sitio de documentación si cambia `docs/`) y el resto de los
-trabajos (imágenes, scripts de Compose, chart de Helm, compatibilidad de la API) por las rutas modificadas. Un cambio en
-los flujos de `.github/workflows/` o en la configuración común (`turbo.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, el
-`package.json` raíz, `tsconfig.base.json`, la configuración de eslint, `.nvmrc`) corre todo. En una versión y en una
-ejecución a mano corre siempre todo. Un trabajo que no corre aparece como omitido («skipped») y no bloquea nada. El lint
-y las pruebas unitarias de la API y del panel, las tareas más largas, corren en trabajos propios (`api-lint`,
-`api-tests`, `admin-lint`, `admin-tests`), en paralelo con `verify`. Las pruebas unitarias del panel (2 partes) y las
-pruebas de punta a punta de la API (3 partes) y del panel (4 partes) se reparten en partes (*shards*), cada una en su
-propio trabajo.
+En una pull request corre solo lo que sus cambios pueden afectar: el trabajo `changes` compara con la rama base y elige
+los paquetes con `turbo ls --affected` (más el sitio de documentación si cambia `docs/`) y el resto de los trabajos
+(imágenes, scripts de Compose, chart de Helm, compatibilidad de la API) por las rutas modificadas. Un cambio en los
+flujos de `.github/workflows/` o en la configuración común (`turbo.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, el
+`package.json` raíz, `tsconfig.base.json`, la configuración de eslint, `.nvmrc`) corre todo. Un trabajo que no corre
+aparece como omitido («skipped») y no bloquea nada. El lint y las pruebas unitarias de la API y del panel, las tareas
+más largas, corren en trabajos propios (`api-lint`, `api-tests`, `admin-lint`, `admin-tests`), en paralelo con `verify`.
+Las pruebas unitarias del panel (2 partes) y las pruebas de punta a punta de la API (3 partes) y del panel (4 partes) se
+reparten en partes (*shards*), cada una en su propio trabajo.
 
-En una versión o una ejecución a mano, la comprobación de compatibilidad de la API compara el documento OpenAPI con el
-de la versión anterior (la etiqueta `v*` más reciente), porque la compatibilidad se promete entre versiones publicadas;
-en una pull request, con su rama base. Si la base es una etiqueta con un archivo
+En `main`, en una versión y en una ejecución a mano, la comprobación de compatibilidad de la API compara el documento
+OpenAPI con el de la versión anterior (la etiqueta `v*` más reciente), porque la compatibilidad se promete entre
+versiones publicadas; en una pull request, con su rama base. Si la base es una etiqueta con un archivo
 `.github/oasdiff/accepted-breaks-<etiqueta>.txt`, se ignoran solo los cambios incompatibles listados en él (permitido
 durante `0.x`, ADR-0016); cualquier otro sigue haciendo fallar la comprobación.
 

@@ -4,9 +4,9 @@ For maintainers. What a release publishes, the version policy and how installers
 [docs/16-versiones-y-publicacion.md](docs/16-versiones-y-publicacion.md) (Spanish).
 
 A release is a `vX.Y.Z` tag on a commit of `main`. Pushing the tag runs
-[`.github/workflows/release.yml`](.github/workflows/release.yml): the full CI, then both images (linux/amd64) and
-the Helm chart pushed to GHCR. The packages are **private** until the core licence is decided (ADR-0029); never
-change their visibility as part of a release.
+[`.github/workflows/release.yml`](.github/workflows/release.yml): the full CI, unless a run already passed on that same
+commit, then both images (linux/amd64) and the Helm chart pushed to GHCR. The packages are **private** until the core
+licence is decided (ADR-0029); never change their visibility as part of a release.
 
 ## One-time repository setup
 
@@ -22,8 +22,10 @@ change their visibility as part of a release.
 
 ## Before tagging
 
-1. `main` contains everything for the release and is green in CI. CI does not run on a push to `main`: start it by hand
-   (`gh workflow run ci.yml --ref main`) and wait for the result.
+1. `main` contains everything for the release and its last commit is green in CI, which runs on every push to `main`
+   (`gh run list --workflow ci.yml --branch main --limit 1`). The release reuses that run: it only repeats the API
+   compatibility check. A tag pushed while the run is still going waits for it, up to 30 minutes; if it does not pass
+   (a newer push to `main` cancels it), the release runs every job itself.
    `pnpm check:openapi-compat` (needs Docker) runs the gate's `/v1` comparison locally in seconds and prints every
    finding, while GitHub cuts the job's annotations at 10. An accepted break is a product owner's decision (ADR-0016).
 2. Pick the version (docs/16): patch for fixes, minor for compatible features (data migrations included), major for
@@ -44,7 +46,8 @@ Use `vX.Y.Z-rc.N` for a release candidate: it publishes only its own tag (never 
 
 ## Verify the run
 
-1. The Release run is green: `prepare`, `ci`, `images (api)`, `images (panel)`, `chart`.
+1. The Release run is green: `prepare`, `checked`, `ci`, `images (api)`, `images (panel)`, `widget`, `chart`. Most jobs
+   of `ci` show as skipped when `checked` found a run to reuse; its log links to it.
 2. The run summary lists each image digest and the chart digest. Check the tags exist and point to one index with
    both platforms:
 

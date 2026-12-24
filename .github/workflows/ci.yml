@@ -2,22 +2,34 @@ name: CI
 
 on:
   pull_request:
-  # No run on every push to main: the minutes of a private repository are limited, and main is verified locally before it
-  # lands. The release workflow (release.yml) runs these same jobs as its gate before publishing anything, and a run can be
-  # started by hand at any time (`gh workflow run ci.yml --ref main`).
+  # Every push to main runs every job (ADR-0022): a failure shows up with the change that caused it, not at the release
+  # tag, and the release of that commit reuses the run instead of repeating it. A newer push cancels the run of the
+  # previous one (`concurrency`, below): only the last commit of main matters. A run can also be started by hand
+  # (`gh workflow run ci.yml --ref <branch>`).
+  push:
+    branches: [main]
+  # The release workflow (release.yml) runs these same jobs as its gate before publishing anything.
   workflow_call:
+    inputs:
+      checked-run:
+        description: A run of this workflow that already passed every job on this commit. Only what depends on more than the commit runs again.
+        type: string
+        default: ''
   workflow_dispatch:
 #
-# A pull request runs only what its changes can affect (the `changes` job decides, see there); a release (workflow_call)
-# and a run by hand always run every job, since they are the gate before publishing and have no base to compare with.
+# A pull request runs only what its changes can affect (the `changes` job decides, see there); a push to main, a run by
+# hand and a release (workflow_call) run every job, since they are the gate before publishing. A release whose commit
+# already passed one of those runs (`checked-run`) only repeats the API compatibility.
 # The lint and the unit tests of the API and of the panel, the longest tasks, run in their own jobs (`api-lint`,
 # `api-tests`, `admin-lint`, `admin-tests`), in parallel with `verify`; the panel's unit tests and the API's and the
 # panel's end-to-end suites are split into shards, one job each. With every job selected, 20 jobs run at once after
 # `changes` (GitHub's concurrency limit on the Free plan): a new job or shard past that waits for a free runner. A job
 # skipped for "nothing changed" reports "skipped", which never blocks a merge.
 
+# The name in the group is that of the workflow that was started: Release when it calls this one. Without it, a release
+# tried from `main` and the CI of a push to `main` would cancel each other.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -32,7 +44,8 @@ jobs:
   # - A change to the workflows or to the repository-wide configuration (turbo.json, the lockfile, the workspace and root
   #   package manifests, tsconfig.base.json, the root eslint config, .nvmrc) runs everything: turbo sees some of them
   #   (tsconfig.base.json, the lockfile) but not the root package.json or the eslint config.
-  # A release (workflow_call), a run by hand or a base commit that cannot be read runs everything.
+  # A push to main, a release (workflow_call), a run by hand or a base commit that cannot be read runs everything, except
+  # in a release that names the run that already did (`checked-run`).
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -66,10 +79,19 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          CHECKED_RUN: ${{ inputs.checked-run }}
           TURBO_TELEMETRY_DISABLED: '1' # nothing but the JSON on stdout
         run: |
           set -euo pipefail
           out="${GITHUB_OUTPUT:-/dev/stdout}"
+
+          # The API compatibility compares with the newest release tag, so it depends on more than the commit: a version
+          # published after that run would go unnoticed. Every other output stays empty, which skips its job.
+          if [ -n "$CHECKED_RUN" ]; then
+            echo "::notice::$CHECKED_RUN already passed every job on this commit: only the API compatibility runs again."
+            { echo 'packages=[]'; echo 'e2e-suites=[]'; echo 'openapi-compatibility=true'; } | tee -a "$out"
+            exit 0
+          fi
 
           # End-to-end suites, one matrix job each: every package that defines `test:e2e` must be listed. Timeouts: setup
           # takes about 1 min (install, browser), plus the builds on a turbo cache miss; the suites took: widget 1 min,
@@ -146,8 +168,9 @@ jobs:
             echo "openapi-compatibility=$(changed '^(apps/api/openapi\.json$|\.github/oasdiff/)')"
           } | tee -a "$out"
 
-  # Typecheck, unit tests, build and lint of the packages `changes` selected (every package on a release or a run by hand),
-  # except the lint and unit tests of the API and of the panel, which run in their own jobs.
+  # Typecheck, unit tests, build and lint of the packages `changes` selected (every package on a push to `main`, a run by
+  # hand and a release with no run to reuse), except the lint and unit tests of the API and of the panel, which run in
+  # their own jobs.
   verify:
     needs: changes
     if: needs.changes.outputs.packages != '[]'
@@ -718,8 +741,9 @@ jobs:
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           # Pull request: its base (the merge commit being tested has it as first parent).
-          # A release or a run by hand: the previous release, the newest `v*` tag reachable from the parent commit (so a
-          # release tag is never compared with itself). Compatibility is promised between published versions.
+          # A push to `main`, a run by hand or a release: the previous release, the newest `v*` tag reachable from the
+          # parent commit (so a release tag is never compared with itself). Compatibility is promised between published
+          # versions.
           if [ "$EVENT_NAME" = "pull_request" ]; then
             base_sha="$PR_BASE_SHA"
           else

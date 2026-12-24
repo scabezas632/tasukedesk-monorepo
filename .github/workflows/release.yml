@@ -111,15 +111,51 @@ jobs:
           } >> "$GITHUB_OUTPUT"
           echo "::notice::Version $version (prerelease: $prerelease, push: $push)"
 
+  # Looks for a CI run that already passed every job on this commit: main runs them on every push, so a release does not
+  # repeat them. tools/ci-run.mjs holds the rules: a pull request's run never counts (it is partial), and a run still
+  # going (main and the tag pushed together) is waited for, instead of starting the same jobs twice. This job only saves
+  # time: when it finds nothing or fails, `ci` runs every job.
+  checked:
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 40 # the script waits up to 30
+    permissions:
+      contents: read
+      actions: read # list the runs of ci.yml
+    outputs:
+      run: ${{ steps.find.outputs.run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
+        with:
+          node-version-file: .nvmrc
+
+      - name: Find a CI run of this commit
+        id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node tools/find-ci-run.mjs
+
   # The same jobs as for a pull request (lint, typecheck, tests, e2e, image builds, chart checks, API compatibility),
-  # all of them: outside a pull request ci.yml never skips a job for lack of changes.
+  # all of them: outside a pull request ci.yml never skips a job for lack of changes. With a run found by `checked`, only
+  # the API compatibility.
   ci:
+    needs: [prepare, checked]
+    if: ${{ !cancelled() && needs.prepare.result == 'success' }}
     uses: ./.github/workflows/ci.yml
+    with:
+      checked-run: ${{ needs.checked.outputs.run }}
     permissions:
       contents: read
 
+  # The jobs from here on name the results they need: without a condition, GitHub skips a job when any job before it in
+  # the chain failed (`checked`) or was skipped (the jobs of `ci` that `checked-run` already passed).
   images:
     needs: [prepare, ci]
+    if: ${{ !cancelled() && needs.prepare.result == 'success' && needs.ci.result == 'success' }}
     runs-on: ubuntu-latest
     # linux/amd64 only while the pilot runs on amd64 nodes: the arm64 half, built under QEMU emulation, took most of
     # this job's minutes (docs/16). Adding it back means a native arm64 runner per platform, not QEMU again.
@@ -254,6 +290,7 @@ jobs:
   # one inside the published API image: the hash the Release publishes is the one the versioned URL serves.
   widget:
     needs: [prepare, images]
+    if: ${{ !cancelled() && needs.images.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -330,6 +367,7 @@ jobs:
 
   chart:
     needs: [prepare, images]
+    if: ${{ !cancelled() && needs.images.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
