@@ -20,7 +20,8 @@ cada ticket. Un ticket en `ON_HOLD` seguía contando, y el tiempo que ya había 
 1. Al guardar el SLA del producto, la tarea `ticketing.recompute-sla-due` recorre sus tickets **abiertos** con reloj
    (categorías `NEW`, `OPEN`, `WAITING_CUSTOMER` y `ON_HOLD`) que aún no siguen el valor vigente. Los resueltos,
    cerrados y descartados no se tocan. Cada reloj recuerda el valor que ya sigue (`pauseOnHoldFollowed`; ausente es
-   `false`), así que repetir la tarea no cambia nada.
+   `false`), así que repetir la tarea no cambia nada. Un ticket que la tarea saltó por estar resuelto o descartado al
+   apagarla deja de recordarla en su siguiente cambio, y así la próxima activación también lo alcanza.
 2. **Al activarla**, un ticket en `ON_HOLD` se pausa de inmediato, y cada reloj que no está cumplido ni detenido queda con
    `min(tiempo contado, minutos hábiles pasados en NEW y OPEN desde que empezó el reloj)`, con el calendario vigente en
    cada momento. La fórmula nunca agrega tiempo, es idempotente y no devuelve dos veces lo que ya había excluido la pausa

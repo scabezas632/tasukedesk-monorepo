@@ -135,6 +135,16 @@ describe('Ticket.followHoldPause (ADR-0168)', () => {
     expect(ticket.slaClocks).toMatchObject({ pauseOnHoldFollowed: false, resolution: { state: 'RUNNING', elapsedMinutes: 60, since: at('13:00') } });
   });
 
+  it('reaches a ticket solved while the pause was turned off and reopened after it, when it is turned on again (S10)', () => {
+    // The walk that turned it off never touched the solved ticket, which still says it follows the pause.
+    const ticket = aTicketIn(StatusCategory.ON_HOLD, '11:00', (snapshot) => ({ sla: { ...snapshot.sla!, pauseOnHoldFollowed: true } }));
+    ticket.keepSlaClocks(OFF, ctxAt('11:00')); // reopened, and put on hold: its clock runs there
+    expect(ticket.slaClocks).toMatchObject({ pauseOnHoldFollowed: false, resolution: { state: 'RUNNING' } });
+    const history = [opened, moved('10:00', StatusCategory.NEW, StatusCategory.SOLVED), moved('10:30', StatusCategory.SOLVED, StatusCategory.OPEN), moved('11:00', StatusCategory.OPEN, StatusCategory.ON_HOLD)];
+    expect(ticket.followHoldPause(ON, history, ctxAt('12:00'))).toBe('CHANGED');
+    expect(ticket.slaClocks).toMatchObject({ pauseOnHoldFollowed: true, resolution: { state: 'PAUSED', elapsedMinutes: 90 } });
+  });
+
   it('keeps what a met first response had (S13)', () => {
     const ticket = aTicketIn(StatusCategory.ON_HOLD, '10:00');
     const snapshot = ticket.toSnapshot();

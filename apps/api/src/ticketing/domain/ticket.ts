@@ -1479,10 +1479,14 @@ export class Ticket extends AggregateRoot<string> {
    * the clocks depend on calls it before it saves the ticket, so they change in the ticket's own unit of work. Nothing for a ticket without clocks.
    */
   keepSlaClocks(terms: TicketSlaTerms, ctx: DomainContext): void {
-    const sla = this.state.sla;
-    if (sla === null) return;
+    if (this.state.sla === null) return;
     const place = this.state.state;
     if (place.type === TicketStateType.PENDING_TRIAGE) return; // never had a product: no clock
+    // ADR-0168: a ticket the walk passed by (solved, discarded) while the pause was turned off stops saying it follows it, so turning it on reaches it. The
+    // other way is only for the walk, which gives the time on hold back.
+    if (!terms.pauseOnHold && this.state.sla.pauseOnHoldFollowed === true) this.state = { ...this.state, sla: { ...this.state.sla, pauseOnHoldFollowed: false } };
+    const { sla } = this.state;
+    if (sla === null) return;
     const goal = place.type === TicketStateType.DISCARDED ? 'PAUSE' : slaGoalOf(place.statusCategory, terms.pauseOnHold, sla.pausedForCustomerReply);
     const calendar = clockCalendarOf(terms);
 
