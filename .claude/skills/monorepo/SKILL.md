@@ -114,7 +114,7 @@ See the template for details; behavior to remember:
 | `test:e2e` | `build` | **no** | supertest and Playwright; needs ports/DB |
 | `dev` | `^build` | no, persistent | |
 | `openapi` | `^build` | yes | api writes `openapi.json` without starting a server. Its script compiles into its own `.openapi-build/` first, so the document always reflects the current sources (never a stale `dist/`) and does not race `build`; it needs no database (`MONGODB_URI` is a placeholder) |
-| `generate` | `api#openapi` | yes | sdk generates `src/generated/**` and copies `src/message-markdown.ts` from contracts |
+| `generate` | `api#openapi` | yes | sdk generates `src/generated/**` and copies `src/message-markdown.ts` and `src/article-markdown.ts` from contracts |
 | `generate:check` | `api#openapi` | no | regenerates and fails on `git diff` (stale SDK) |
 
 - Tasks are declared under `tasks` (the old `pipeline` key no longer exists). `$TURBO_DEFAULT$`
@@ -140,7 +140,7 @@ See the template for details; behavior to remember:
    real Mongo/RabbitMQ (override those infrastructure providers for this entry point).
 2. `sdk#generate` runs **orval** (exact version pin, `client: 'fetch'`, ADR-0013) and writes
    per-operation functions under `src/generated/`, with no runtime package; then
-   `scripts/generate-message-markdown.mjs` writes `src/message-markdown.ts` from `packages/contracts`. orval's `mutator`
+   `scripts/generate-markdown.mjs` writes `src/message-markdown.ts` and `src/article-markdown.ts` from `packages/contracts`. orval's `mutator`
    points to the hand-written fetch function that adds auth (`bearer` with async `getToken`,
    `apiKey`) and turns error responses into `TasukeApiError`: `application/problem+json` bodies
    (RFC 9457) are parsed into `status`, `code`, `type`, `title`, `detail`, `instance`, `traceId`

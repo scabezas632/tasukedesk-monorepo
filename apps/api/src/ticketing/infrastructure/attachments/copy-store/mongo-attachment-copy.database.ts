@@ -61,6 +61,8 @@ const signatureFilesWithBytes = (states: readonly string[]) => ({ sha256: { $typ
  * It answers the registry of the tenants' locations too, so the GridFS store finds each organization's database the way the API does.
  */
 export class MongoAttachmentCopyDatabase implements AttachmentCopySource, AttachmentCopyCheckpoints, TenantLocationDirectory {
+  /** The organization whose work is in progress, for a step that reads through the models: this class reads each organization by its id. */
+  readonly tenants = new TenantContext();
   private readonly models: TenantModels;
 
   constructor(
@@ -68,16 +70,16 @@ export class MongoAttachmentCopyDatabase implements AttachmentCopySource, Attach
     private readonly directory: Connection,
     private readonly clock: Clock,
   ) {
-    this.models = new TenantModels(shared, directory, new TenantContext(), this);
+    this.models = new TenantModels(shared, directory, this.tenants, this);
   }
 
-  /** Opens its own connection to `uri` (no models, no indexes, no migrations): the command changes nothing but its checkpoints and the current store. */
+  /** Opens its own connection to `uri` (no indexes, no empty collections, no migrations): the command changes nothing but its checkpoints and the current store. */
   static async open(uri: string, options: { readonly serverSelectionTimeoutMs: number; readonly clock: Clock }): Promise<MongoAttachmentCopyDatabase> {
-    const shared = await mongoose.createConnection(uri, { serverSelectionTimeoutMS: options.serverSelectionTimeoutMs, autoIndex: false }).asPromise();
+    const shared = await mongoose.createConnection(uri, { serverSelectionTimeoutMS: options.serverSelectionTimeoutMs, autoIndex: false, autoCreate: false }).asPromise();
     return new MongoAttachmentCopyDatabase(shared, shared.useDb(directoryDatabaseOf(uri), { useCache: true }), options.clock);
   }
 
-  /** The registry of the tenants' locations over this connection, for the GridFS store. */
+  /** The registry of the tenants' locations over this connection, for the GridFS store and the steps of other contexts. */
   tenantModels(): TenantModels {
     return this.models;
   }

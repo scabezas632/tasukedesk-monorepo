@@ -17,7 +17,9 @@ import { isAllowedLink } from '../../utils/rich-text';
  * words and the file its name. A body that does not parse (it never should: the API refuses one) is shown as its plain text.
  */
 const props = defineProps<{
-  body: string;
+  body?: string;
+  /** The text already read, in place of `body` (the blocks of an article between its tables). */
+  blocks?: readonly MarkdownBlock[];
   /** The preview address of an inline image of this body; `undefined` shows its words instead. */
   imageSource: (attachmentId: string) => string | undefined;
   /** The download address of an inline file; `undefined` shows its name, not a link. */
@@ -29,9 +31,10 @@ const props = defineProps<{
 }>();
 const { t, te } = useI18n();
 
-const document = computed(() => {
-  const parsed = parseMessageMarkdown(props.body);
-  return parsed.ok ? parsed.document : undefined;
+const blocks = computed((): readonly MarkdownBlock[] | undefined => {
+  if (props.blocks !== undefined) return props.blocks;
+  const parsed = parseMessageMarkdown(props.body ?? '');
+  return parsed.ok ? parsed.document.blocks : undefined;
 });
 
 const broken = reactive(new Set<string>());
@@ -145,7 +148,7 @@ function block(node: MarkdownBlock, key: number): VNode {
   }
 }
 
-const Body = (): VNode | VNode[] => (document.value === undefined ? h('p', { class: 'markdown__plain' }, [words(props.body, 0)]) : document.value.blocks.map(block));
+const Body = (): VNode | VNode[] => (blocks.value === undefined ? h('p', { class: 'markdown__plain' }, [words(props.body ?? '', 0)]) : blocks.value.map(block));
 </script>
 
 <template>

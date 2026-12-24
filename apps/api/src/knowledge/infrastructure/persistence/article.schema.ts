@@ -6,13 +6,15 @@ export const ARTICLES_COLLECTION = 'articles';
 export const ARTICLE_VERSIONS_COLLECTION = 'article_versions';
 export const ARTICLE_EDITORS_COLLECTION = 'article_editors';
 
-/** What was written. `text` is Markdown of the subset, checked when it was written. Never in a log, an event or the audit trail. */
+/** What was written. `text` is Markdown of the subset of the articles, checked when it was written. Never in a log, an event or the audit trail. */
 export interface ArticleContentDoc {
   title: string;
   summary: string;
   text: string;
   topicIds: Binary[];
   language: 'es' | 'en';
+  /** The images `text` shows, derived from it on every write: what answers who may see an image and which ones nobody names, without reading a text. */
+  imageIds: Binary[];
 }
 
 export interface PublishedArticleDoc {
@@ -63,6 +65,7 @@ const ContentSchema = new Schema<ArticleContentDoc>(
     text: { type: String, default: '' },
     topicIds: { type: [{ type: Schema.Types.UUID }], default: [] },
     language: { type: String, required: true },
+    imageIds: { type: [{ type: Schema.Types.UUID }], default: [] },
   },
   { _id: false },
 );
@@ -87,11 +90,12 @@ export const ArticleSchema = new Schema<ArticleDoc>(
 );
 // Every index of a tenant-scoped collection starts with the tenant (ADR-0030). The list of a product, the last changed first; its count; and the articles that name a topic.
 ArticleSchema.index({ tenantId: 1, productId: 1, updatedAt: -1, _id: -1 });
+ArticleSchema.index({ tenantId: 1, productId: 1, 'published.content.imageIds': 1 }); // whether an image is shown to the readers of the product: asked for every image they load
 
 export const ArticleVersionSchema = new Schema<ArticleVersionDoc>({ tenantId: uuid, articleId: uuid, productId: uuid, ...published }, { collection: ARTICLE_VERSIONS_COLLECTION, versionKey: false, timestamps: false, minimize: false });
 // Unique: a number is one version. It also serves the list of an article, the last one first.
 ArticleVersionSchema.index({ tenantId: 1, articleId: 1, number: -1 }, { unique: true });
-ArticleVersionSchema.index({ tenantId: 1, productId: 1 }); // the versions a deleted product takes with it
+ArticleVersionSchema.index({ tenantId: 1, productId: 1, 'content.imageIds': 1 }); // the versions a deleted product takes with it, and those that name an image
 
 export const ArticleEditorSchema = new Schema<ArticleEditorDoc>({ tenantId: uuid, articleId: uuid, productId: uuid, agentId: uuid, until: { type: Date, required: true } }, { collection: ARTICLE_EDITORS_COLLECTION, versionKey: false, timestamps: false });
 ArticleEditorSchema.index({ tenantId: 1, articleId: 1, agentId: 1 }, { unique: true });

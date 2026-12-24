@@ -74,7 +74,10 @@ const unsaved = useUnsavedChanges(dirty, (to, from) => to.params.id !== from.par
         class="reading"
       >
         <section class="cfg-card">
-          <ArticleBody :content="content" />
+          <ArticleBody
+            :content="content"
+            :product-id="shown.productId"
+          />
         </section>
         <ArticleFacts
           :article="shown"

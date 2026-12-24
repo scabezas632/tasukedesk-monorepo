@@ -1,3 +1,4 @@
+import { ArticleImageNotFoundError, ArticleImageTooLargeError, InvalidArticleImageError, UnsupportedArticleImageTypeError } from '../../../../knowledge/domain/article-image.errors.js';
 import {
   ArticleArchivedError,
   ArticleLimitReachedError,
@@ -206,6 +207,10 @@ describe('DOMAIN_ERROR_PROBLEMS', () => {
     [new ArticleNotArchivedError(), 409, 'Article not archived', 'ARTICLE_NOT_ARCHIVED'],
     [new ArticleWithoutChangesError(), 409, 'Article without changes', 'ARTICLE_WITHOUT_CHANGES'],
     [new ArticleLimitReachedError(1000), 409, 'Article limit reached', 'ARTICLE_LIMIT_REACHED'],
+    [new ArticleImageTooLargeError(), 413, 'Article image too large', 'ARTICLE_IMAGE_TOO_LARGE'],
+    [new UnsupportedArticleImageTypeError(), 415, 'Unsupported article image type', 'UNSUPPORTED_ARTICLE_IMAGE_TYPE'],
+    [new InvalidArticleImageError('ANIMATED'), 422, 'Invalid article image', 'INVALID_ARTICLE_IMAGE'],
+    [new ArticleImageNotFoundError(), 404, 'Article image not found', 'ARTICLE_IMAGE_NOT_FOUND'],
     [new TeamOwnsTicketsError('00000000-0000-7000-8000-0000000000bb'), 409, 'Team owns tickets', 'TEAM_OWNS_TICKETS'],
     [new ProductPrefixTakenError('IBU'), 409, 'Product prefix taken', 'PRODUCT_PREFIX_TAKEN'],
     [new ProductOwnerUnavailableError(), 409, 'Product owner unavailable', 'PRODUCT_OWNER_UNAVAILABLE'],

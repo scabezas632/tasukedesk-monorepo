@@ -487,8 +487,6 @@ export const publicPagesBody = z
 export const widgetLogoParams = z.object({ productId: uuid, theme: z.enum(['light', 'dark']) });
 /** ADR-0107 §21, §22: the logo of one theme of the organization's widget, which every product inherits. */
 export const organizationWidgetLogoParams = z.object({ theme: z.enum(['light', 'dark']) });
-/** The BFF refuses a logo far over the API's limit (256 KB, plus room for the multipart envelope) before reading it; the API enforces the real limit. */
-export const MAX_WIDGET_LOGO_REQUEST_BYTES = 256 * 1024 + 16 * 1024;
 /** The largest logo file the API keeps (ADR-0107 §21): a part over it is refused before it is passed on. */
 export const MAX_WIDGET_LOGO_BYTES = 256 * 1024;
 /** ADR-0087 §5: one of the signature's own files, by its product. */
@@ -529,6 +527,9 @@ export const updateCannedResponseBody = z
 // The articles of Dojo (ADR-0170 §1). Coarse bounds, the API's on the wire: the API counts characters and names the field it refuses.
 export const knowledgeProductParams = z.object({ productId: uuid });
 export const articleParams = z.object({ id: uuid });
+export const articleImageParams = z.object({ productId: uuid, imageId: uuid });
+/** One image of an article as it is uploaded: the API stores a lighter copy. */
+export const MAX_ARTICLE_IMAGE_BYTES = 5 * 1024 * 1024;
 export const articleVersionParams = z.object({ id: uuid, number: z.coerce.number().int().min(1) });
 export const articleListQuery = z.object({ productId: uuid }).strict();
 const articleContent = z.object({ title: z.string().max(480), summary: z.string().max(1200), text: z.string().max(50_000), topicIds: z.array(uuid).max(20), language: z.enum(['es', 'en']) });

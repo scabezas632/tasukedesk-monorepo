@@ -433,7 +433,11 @@
     "ARTICLE_ARCHIVED": "The article is archived: restore it to change it.",
     "ARTICLE_NOT_ARCHIVED": "The article is no longer archived.",
     "ARTICLE_WITHOUT_CHANGES": "The article has no unpublished changes.",
-    "ARTICLE_LIMIT_REACHED": "The product reached the limit of 1000 articles, archived ones included."
+    "ARTICLE_LIMIT_REACHED": "The product reached the limit of 1000 articles, archived ones included.",
+    "ARTICLE_IMAGE_TOO_LARGE": "The image is too heavy: up to 5 MB.",
+    "UNSUPPORTED_ARTICLE_IMAGE_TYPE": "An article takes PNG, JPEG or WebP images only.",
+    "INVALID_ARTICLE_IMAGE": "We could not use that image: try another one, not animated.",
+    "ARTICLE_IMAGE_NOT_FOUND": "That image is no longer there."
   },
   "errorPage": {
     "notFound": {
@@ -3347,8 +3351,14 @@
         "add": "Add condition",
         "addAny": "Add an alternative",
         "none": "No conditions here.",
-        "row": { "all": "Condition {n}", "any": "Alternative {n}" },
-        "removeLabel": { "all": "Remove condition {n}", "any": "Remove alternative {n}" },
+        "row": {
+          "all": "Condition {n}",
+          "any": "Alternative {n}"
+        },
+        "removeLabel": {
+          "all": "Remove condition {n}",
+          "any": "Remove alternative {n}"
+        },
         "slaField": "SLA for {clock}",
         "fieldLabel": "Field",
         "operatorLabel": "Operator",
@@ -8051,7 +8061,16 @@
       "reasons": {
         "REQUIRED": "This is missing.",
         "TOO_LONG": "It is too long.",
-        "INVALID": "It cannot be used: check it."
+        "INVALID": "It cannot be used: check it.",
+        "TABLE_NOT_ALLOWED": "It has a malformed table, or one inside a list or a quote.",
+        "TABLE_ROW_LENGTH": "It has a table with rows of different lengths.",
+        "TABLE_TOO_WIDE": "It has a table of more than 8 columns: split it.",
+        "TABLE_ALIGNMENT_NOT_ALLOWED": "It has a table with aligned columns, which is not allowed.",
+        "UNKNOWN_CALLOUT": "It has a callout of a kind that does not exist.",
+        "EMPTY_CALLOUT": "It has an empty callout.",
+        "FILE_NOT_ALLOWED": "It has a file: an article takes images only.",
+        "TOO_MANY_IMAGES": "It has too many images: up to 50.",
+        "IMAGE_NOT_FOUND": "It has an image that is not of this product or is no longer there: remove it and upload it again."
       },
       "topicsReasons": {
         "REQUIRED": "Choose at least one topic to publish.",
@@ -8104,6 +8123,29 @@
         "current": "Current",
         "read": "Read version {number}",
         "loading": "Loading the version…"
+      },
+      "uploading": "Uploading the image… | Uploading {count} images…",
+      "textOver": "The text is over {max} characters with its formatting: shorten it to save it.",
+      "remoteImages": "An image from another page was left out of the pasted text: upload it from your computer. | {count} images from other pages were left out of the pasted text: upload them from your computer.",
+      "table": {
+        "insert": "Table",
+        "change": "Change the table",
+        "rowAfter": "Add row below",
+        "columnAfter": "Add column to the right",
+        "deleteRow": "Remove row",
+        "deleteColumn": "Remove column",
+        "deleteTable": "Remove table",
+        "widest": "A table has at most {max} columns."
+      },
+      "callout": {
+        "NOTE": "Note",
+        "TIP": "Tip",
+        "WARNING": "Warning"
+      },
+      "calloutTool": {
+        "NOTE": "Callout: note",
+        "TIP": "Callout: tip",
+        "WARNING": "Callout: warning"
       }
     }
   }

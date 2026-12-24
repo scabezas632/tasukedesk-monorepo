@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { Schema } from 'mongoose';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { InMemoryAttachmentStore } from '../../../../../../test/in-memory/in-memory-attachment.store.js';
 import { openTestDatabase } from '../../../../../../test/support/mongo.js';
@@ -105,6 +106,24 @@ describe('MongoAttachmentCopyDatabase (the rows and checkpoints of attachments c
   beforeEach(async () => {
     await Promise.all([ACME, GLOBEX].flatMap((tenantId) => [attachmentsOf(tenantId).deleteMany({}), cannedFilesOf(tenantId).deleteMany({}), signatureFilesOf(tenantId).deleteMany({})]));
     await Promise.all([db.connection, db.connection.useDb(globexDatabase, { useCache: true })].map((connection) => connection.collection(ATTACHMENT_STORE_COPIES_COLLECTION).deleteMany({})));
+  });
+
+  it('creates neither a collection nor an index for the models a step reads through', async () => {
+    const uri = new URL(db.uri);
+    uri.pathname = `/${db.dbName}`;
+    const opened = await MongoAttachmentCopyDatabase.open(uri.toString(), { serverSelectionTimeoutMs: 5000, clock: new FakeClock() });
+    try {
+      const model = opened.tenantModels().model('Untouched', new Schema({ name: { type: String, index: true } }, { collection: 'untouched' }));
+      for (const tenantId of [ACME, GLOBEX]) {
+        await opened.tenants.run(tenantId, async () => {
+          await opened.tenantModels().ready();
+          await model.init();
+        });
+      }
+      for (const connection of [db.connection, db.connection.useDb(globexDatabase, { useCache: true })]) expect((await connection.listCollections()).map(({ name }) => name)).not.toContain('untouched');
+    } finally {
+      await opened.close();
+    }
   });
 
   it('lists every organization of the directory, in id order', async () => {

@@ -22,7 +22,7 @@ Para recorrer el caso más común paso a paso, de GridFS a Amazon S3 y con la cr
 | Paso | Qué se hace | Resultado |
 |---|---|---|
 | 1. Transición | El almacén nuevo pasa a ser el vigente y el actual se declara como **anterior** | Las subidas nuevas van al vigente; lo viejo se sigue descargando del anterior |
-| 2. Copia | `attachments copy-store` copia del anterior al vigente y compara el SHA-256 de cada archivo | Se puede repetir y retoma donde quedó |
+| 2. Copia | `attachments copy-store` copia del anterior al vigente y comprueba cada archivo | Se puede repetir y retoma donde quedó |
 | 3. Verificación | `attachments copy-store --verify` hasta `missing=0 mismatched=0 claimed=0` | El vigente tiene todo |
 | 4. Cierre | Se quitan las variables del anterior | La API solo usa el vigente |
 | 5. Limpieza | Después del siguiente respaldo del vigente, se borra el almacén anterior **a mano** | Nunca es automático |
@@ -35,6 +35,11 @@ La copia y la verificación cubren todo lo que la API guarda en el almacén: los
 las respuestas rápidas y las imágenes de la firma del producto (colección `product_signature_attachments`,
 [ADR-0087](../adr/0087-formato-del-cuerpo-en-la-conversacion-del-ticket.md) §5). Todos se copian, se verifican y se
 cuentan igual.
+
+El mismo comando copia y verifica también las imágenes de los artículos
+([ADR-0170](../adr/0170-academia-para-clientes.md) §1), después de los adjuntos y con sus propias líneas. Están en una
+carpeta propia: el bucket `article_images` de GridFS en la base de cada organización, o
+`<prefijo>/<organización>/article-images/<imagen>` en S3.
 
 ## Antes de empezar
 
@@ -97,6 +102,10 @@ Todos los comandos se ejecutan en la carpeta del kit (por ejemplo `/opt/tasuke`)
    `attachments_copy_organization tenant=… copied=… alreadyPresent=… missing=… mismatched=… claimed=… bytes=…` y, al final,
    `attachments_copy_finished`. `alreadyPresent` cuenta las copias del vigente que miden el SHA-256 de su fila: no se
    reescriben. Si se corta, ver [Reanudar](#reanudar-después-de-un-corte).
+
+   Las imágenes de los artículos escriben `article_images_copy_organization tenant=… copied=… alreadyPresent=… missing=…
+   bytes=…` y, al final, `article_images_copy_finished`. No guardan avance: cada corrida revisa todas y copia las que
+   faltan. Con `--verify` las líneas son `article_images_verify_organization` y `article_images_verify_finished`.
 3. **Verificación.**
 
    ```bash
@@ -177,6 +186,8 @@ nombres `tasuke`.
 - `attachment_copy_claimed` o `attachment_verify_claimed`: la retención reclamó ese archivo (`EXPIRING`). No se copia, y la
   corrida no está completa aunque `missing=0 mismatched=0`, porque un reclamo devuelto deja una fila sin su contenido en el
   vigente. Repetir cuando termine la purga: el archivo habrá expirado o será copiable.
+- `article_image_copy_missing tenant=… image=…` o `article_image_verify_missing`: el vigente no tiene completa la imagen
+  de un artículo; al copiar, tampoco la tiene el anterior. El comando termina con 1.
 - Sin `ATTACHMENT_STORE_PREVIOUS`, el comando termina con 1 y lo explica.
 
 ## Reanudar después de un corte
@@ -211,13 +222,17 @@ Después del cierre ya no hay vuelta atrás automática: las subidas nuevas solo
 El almacén anterior se borra **a mano, después del siguiente respaldo del vigente**, y nunca lo borra la aplicación.
 
 - **De GridFS** (después de pasar a S3, con el versionado del bucket activo): en cada base de organización (`tasuke` por
-  defecto, o el `TASUKE_DATABASE` de la instalación), borrar el bucket `attachment_contents`:
+  defecto, o el `TASUKE_DATABASE` de la instalación), borrar los buckets `attachment_contents` y `article_images`:
 
   ```javascript
   // docker compose exec mongo mongosh -u root -p --authenticationDatabase admin tasuke
   db.attachment_contents.files.drop();
   db.attachment_contents.chunks.drop();
+  db.article_images.files.drop();
+  db.article_images.chunks.drop();
   ```
+
+  La colección `article_images`, sin sufijo, tiene las filas de las imágenes y **no se borra**.
 
   En Atlas, con `mongosh` y un usuario con permiso de escritura en esa base. El espacio se recupera en el disco cuando
   MongoDB lo reutiliza o compacta; los respaldos anteriores siguen conteniendo los adjuntos hasta que rotan.

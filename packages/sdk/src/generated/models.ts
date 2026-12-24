@@ -1649,6 +1649,21 @@ export interface ArticleEditors {
   others: ArticlePerson[];
 }
 
+export interface ArticleImage {
+  /**
+     * @maximum 9007199254740991
+     * @exclusiveMinimum 0
+     */
+  height: number;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  /**
+     * @maximum 9007199254740991
+     * @exclusiveMinimum 0
+     */
+  width: number;
+}
+
 export type ArticleListItemLanguage = typeof ArticleListItemLanguage[keyof typeof ArticleListItemLanguage];
 
 
@@ -12574,6 +12589,11 @@ export type ArticlesListParams = {
  * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
  */
 productId: string;
+};
+
+export type ArticleImagesUploadBody = {
+  /** The image (PNG, JPEG or WebP, not animated), at most 5 MB */
+  file: Blob | File;
 };
 
 export type MyAccountNoticesListParams = {

@@ -1,27 +1,46 @@
 import type { AfterProductErasure, ProductDataCounts, ProductDataEraser, ProductErasureTarget } from '../../products/application/ports/product-data-eraser.js';
+import type { AppLogger } from '../../shared/application/app-logger.js';
 import type { TenantScopedCollection } from '../../shared/infrastructure/persistence/tenant-scoped-collection.js';
-import { toBinary } from '../../shared/infrastructure/persistence/uuid-binary.js';
+import { fromBinary, toBinary } from '../../shared/infrastructure/persistence/uuid-binary.js';
+import type { ArticleImageStore } from '../application/ports/article-images.js';
+import type { ArticleImageDoc } from './persistence/article-image.schema.js';
 import type { ArticleDoc, ArticleEditorDoc, ArticleVersionDoc } from './persistence/article.schema.js';
 
-/** Implements the products port `ProductDataEraser` (ADR-0115 §3) for the academy: the articles of a product, archived ones included, with every version that was published. */
+/**
+ * Implements the products port `ProductDataEraser` (ADR-0115 §3) for the academy: the articles of a product, archived ones included, with every version that was published and the rows of
+ * its images; the bytes of the images go once the deletion committed.
+ */
 export class KnowledgeProductEraser implements ProductDataEraser {
   readonly name = 'knowledge';
 
   constructor(
-    private readonly articles: TenantScopedCollection<ArticleDoc>,
-    private readonly versions: TenantScopedCollection<ArticleVersionDoc>,
-    private readonly editors: TenantScopedCollection<ArticleEditorDoc>,
+    private readonly deps: {
+      readonly articles: TenantScopedCollection<ArticleDoc>;
+      readonly versions: TenantScopedCollection<ArticleVersionDoc>;
+      readonly editors: TenantScopedCollection<ArticleEditorDoc>;
+      readonly images: TenantScopedCollection<ArticleImageDoc>;
+      readonly store: Pick<ArticleImageStore, 'delete'>;
+      readonly logger: AppLogger;
+    },
   ) {}
 
   async count(target: ProductErasureTarget): Promise<ProductDataCounts> {
-    return { articles: await this.articles.countDocuments({ productId: toBinary(target.productId) }) };
+    return { articles: await this.deps.articles.countDocuments({ productId: toBinary(target.productId) }) };
   }
 
   async erase(target: ProductErasureTarget): Promise<AfterProductErasure | undefined> {
+    const { articles, versions, editors, images, store, logger } = this.deps;
     const productId = toBinary(target.productId);
-    await this.editors.deleteMany({ productId });
-    await this.versions.deleteMany({ productId });
-    await this.articles.deleteMany({ productId });
-    return undefined;
+    const imageIds = (await images.find({ productId }, { projection: { _id: 1 } })).map((doc) => fromBinary(doc._id));
+    await editors.deleteMany({ productId });
+    await versions.deleteMany({ productId });
+    await articles.deleteMany({ productId });
+    if (imageIds.length === 0) return undefined;
+    await images.deleteMany({ productId });
+    return async () => {
+      for (const imageId of imageIds) {
+        await store.delete(target.tenantId, imageId).catch(() => logger.warn('article_image_delete_failed', { productId: target.productId, imageId }));
+      }
+    };
   }
 }

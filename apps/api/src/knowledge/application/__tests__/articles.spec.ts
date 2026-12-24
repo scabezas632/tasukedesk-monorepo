@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { InMemoryArticleEditingStore } from '../../../../test/fakes/in-memory-article-editing.store.js';
+import { InMemoryArticleImageRepository } from '../../../../test/fakes/in-memory-article-image.repository.js';
 import { InMemoryArticleRepository, InMemoryArticleVersionRepository } from '../../../../test/fakes/in-memory-article.repository.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
@@ -61,6 +62,7 @@ describe('the articles of a product (ADR-0170 §1, §9)', () => {
     deps = {
       articles,
       versions,
+      images: new InMemoryArticleImageRepository(),
       topics: topicDirectory,
       products: { findMany: (ids) => Promise.resolve(ids.includes(PRODUCT) ? [{ id: PRODUCT, name: 'Mesa de ayuda', active: true }] : []) },
       policy: new KnowledgeAccessPolicy(),

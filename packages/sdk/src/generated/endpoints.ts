@@ -37,6 +37,8 @@ import type {
   Article,
   ArticleCreated,
   ArticleEditors,
+  ArticleImage,
+  ArticleImagesUploadBody,
   ArticleList,
   ArticleSaved,
   ArticleVersionList,
@@ -4642,6 +4644,53 @@ export const getKnowledgeProductsListUrl = () => {
 export const knowledgeProductsList = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<KnowledgeProductList> => {
 
   return tasukeFetch<KnowledgeProductList>(getKnowledgeProductsListUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getArticleImagesUploadUrl = (productId: string,) => {
+
+
+
+
+  return `/v1/knowledge/products/${encodeURIComponent(String(productId))}/images`
+}
+
+export const articleImagesUpload = async (productId: string,
+    articleImagesUploadBody: ArticleImagesUploadBody, options?: Parameters<typeof tasukeFetch>[1]): Promise<ArticleImage> => {
+    const formData = new FormData();
+formData.append(`file`, articleImagesUploadBody.file);
+
+  return tasukeFetch<ArticleImage>(getArticleImagesUploadUrl(productId),
+  {
+    ...options,
+    method: 'POST'
+    ,
+    body: formData
+  }
+);}
+
+
+
+export const getArticleImagesReadUrl = (productId: string,
+    imageId: string,) => {
+
+
+
+
+  return `/v1/knowledge/products/${encodeURIComponent(String(productId))}/images/${encodeURIComponent(String(imageId))}`
+}
+
+export const articleImagesRead = async (productId: string,
+    imageId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<Blob> => {
+
+  return tasukeFetch<Blob>(getArticleImagesReadUrl(productId,imageId),
   {
     ...options,
     method: 'GET'

@@ -6,5 +6,5 @@
 export default defineEventHandler(async (event) => {
   const { productId, theme } = parseShape(widgetLogoParams, getRouterParams(event));
   const file: unknown = await callApi(event, (client, options) => client.productWidgetLogosRead(productId, theme, options));
-  return sendLogo(event, file);
+  return sendImage(event, file);
 });

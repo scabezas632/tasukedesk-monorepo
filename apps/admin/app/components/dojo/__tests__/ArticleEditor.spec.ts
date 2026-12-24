@@ -30,6 +30,7 @@ beforeEach(() => {
     create: vi.fn(() => Promise.resolve({ ok: true as const, id: 'x9', version: 1 })),
     saveDraft: vi.fn(() => Promise.resolve({ ok: true as const, version: 4 })),
     change: vi.fn(() => Promise.resolve({ ok: true as const, version: 5 })),
+    uploadImage: vi.fn(() => Promise.resolve({ ok: true as const, id: 'i1' })),
     announce: vi.fn(() => Promise.resolve([])),
     leave: vi.fn(() => Promise.resolve()),
   };
@@ -168,7 +169,10 @@ describe('editing an article', () => {
     calls.saveDraft.mockResolvedValue({ ok: false, code: 'INVALID_ARTICLE', field: 'text', reason: 'TABLE_NOT_ALLOWED' });
     const wrapper = await make({ article: article() });
     await submit(wrapper);
-    expect(wrapper.get('[data-part="article-text-error"]').text()).toContain(es.tickets.editor.reasons.TABLE_NOT_ALLOWED);
+    expect(wrapper.get('[data-part="article-text-error"]').text()).toContain(copy.reasons.TABLE_NOT_ALLOWED);
+    calls.saveDraft.mockResolvedValue({ ok: false, code: 'INVALID_ARTICLE', field: 'text', reason: 'HTML_NOT_ALLOWED' });
+    await submit(wrapper);
+    expect(wrapper.get('[data-part="article-text-error"]').text()).toContain(es.tickets.editor.reasons.HTML_NOT_ALLOWED);
     calls.saveDraft.mockResolvedValue({ ok: false, code: 'INVALID_ARTICLE', field: 'topicIds', reason: 'INVALID' });
     await submit(wrapper);
     expect(wrapper.get('[data-part="article-topics-error"]').text()).toContain(copy.topicsReasons.INVALID);

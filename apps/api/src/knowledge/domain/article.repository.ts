@@ -23,6 +23,10 @@ export interface ArticleRepository {
   listByProduct(productId: string): Promise<readonly ArticleListRow[]>;
   /** ADR-0115 §2: the articles of the product that name the topic, in the draft or in what is published, archived ones included. */
   idsNamingTopic(productId: string, topicId: string): Promise<readonly string[]>;
+  /** Whether an article of the product that is published now shows the image: what lets somebody who only reads see it. */
+  publishesImage(productId: string, imageId: string): Promise<boolean>;
+  /** Of these images, those an article of the product names, in the draft or in what is published, archived ones included. */
+  imagesNamed(productId: string, imageIds: readonly string[]): Promise<readonly string[]>;
 }
 
 /** One published version of an article, as it was published. */
@@ -38,4 +42,6 @@ export interface ArticleVersionRepository {
   /** The versions of the article without their contents' texts, the last one first. */
   listOf(articleId: string): Promise<ReadonlyArray<Omit<ArticleVersion, 'content'> & { readonly content: ArticleHead }>>;
   find(articleId: string, number: number): Promise<Option<ArticleVersion>>;
+  /** Of these images, those a kept version of the product names. */
+  imagesNamed(productId: string, imageIds: readonly string[]): Promise<readonly string[]>;
 }

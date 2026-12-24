@@ -4,6 +4,7 @@ import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { platformAdminClient } from './support/admin-api';
 import { message } from './support/messages';
+import { png } from './support/png';
 import { agent as administrator } from './support/ports';
 import { seedWorkspace, signIn } from './support/seed';
 import type { Workspace } from './support/seed';
@@ -123,4 +124,62 @@ test('whoever has only Desk reads what is published, never a draft @critical', a
   await expect(part(reader, 'article-body')).toContainText('Cada línea es un cobro.');
   await expect(part(reader, 'article-editor')).toHaveCount(0);
   await picture(reader, 'dojo-article-reader');
+});
+
+test('an article with a table, a callout and an image reads as it was written @critical', async ({ page, browser }) => {
+  test.setTimeout(120_000);
+  const world = await seedWorkspace();
+  await signIn(page, await personOf(world, 'Bruno', 'EDITOR'), /\/dojo$/);
+  await page.goto('/dojo/articles/new');
+  await title(page).fill('Qué trae cada plan');
+  await page.getByLabel(message('dojo.article.summary'), { exact: true }).fill('Los planes, uno al lado del otro.');
+  await page.getByRole('checkbox', { name: 'Facturación' }).check();
+  await text(page).click();
+
+  await page.keyboard.type('Puedes cambiar de plan cuando quieras.');
+  await page.keyboard.press('Enter');
+  await press(page, 'dojo.article.table.insert');
+  for (const cell of ['Plan', 'Usuarios', 'Soporte', 'Básico', '3', 'Por correo', 'Equipo', '25', 'Por correo y chat']) {
+    await page.keyboard.type(cell);
+    if (cell !== 'Por correo y chat') await page.keyboard.press('Tab');
+  }
+  await press(page, 'dojo.article.table.change');
+  await picture(page, 'dojo-article-table-menu');
+  await page.keyboard.press('Escape');
+  await text(page).getByText('Por correo y chat').click();
+  await page.keyboard.press('End');
+  await page.keyboard.press('Enter'); // out of the table from its last row
+  await page.keyboard.type('El cambio rige desde el próximo cobro.');
+  const callout = page.locator('[data-tool="callout-warning"]');
+  if (!(await callout.isVisible())) await page.locator('[data-tool="more"]').click();
+  await callout.click();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter'); // out of the callout from its empty line
+  await page.locator('[data-part="rich-image-input"]').setInputFiles({ name: 'IMG_2034.png', mimeType: 'image/png', buffer: png(900, 420, [196, 214, 236]) });
+  await page.locator('[data-part="image-alt-text"]').fill('La pantalla de planes con el botón «Cambiar»');
+  await picture(page, 'dojo-article-image-words');
+  await page.locator('[data-part="image-alt-text"]').press('Enter');
+  await press(page, 'dojo.article.publish');
+  await expect(part(page, 'article-status')).toHaveText(message('dojo.articles.status.PUBLISHED'));
+  await picture(page, 'dojo-article-blocks-editor');
+
+  // What was saved opens again as it was written.
+  await page.reload();
+  await expect(text(page).locator('table tr')).toHaveCount(3);
+  await expect(text(page).locator('[data-callout="WARNING"]')).toContainText('El cambio rige desde el próximo cobro.');
+
+  const reader = await (await browser.newContext({ locale: 'es-ES', timezoneId: 'UTC' })).newPage();
+  const admin = await platformAdminClient();
+  const subject = `e2e-lector-${world.prefix.toLowerCase()}`;
+  const { id } = await admin.agentsRegister({ displayName: `Lucía ${world.prefix}`, email: `${subject}@example.test` });
+  await admin.agentsLinkIdentity(id, { provider: administrator.provider, subject });
+  await admin.agentsGrantRole(id, world.productId, { role: 'AGENT' });
+  await signIn(reader, { subject, email: `${subject}@example.test` });
+  await reader.goto(new URL(page.url()).pathname);
+  await expect(part(reader, 'article-table').getByRole('columnheader')).toHaveText(['Plan', 'Usuarios', 'Soporte']);
+  await expect(part(reader, 'article-callout')).toContainText(message('dojo.article.callout.WARNING'));
+  await expect(part(reader, 'article-callout').locator('img')).toHaveCount(0);
+  const image = reader.getByRole('img', { name: 'La pantalla de planes con el botón «Cambiar»' });
+  await expect.poll(() => image.evaluate((element: HTMLImageElement) => element.naturalWidth)).toBe(900);
+  await picture(reader, 'dojo-article-blocks-reader');
 });

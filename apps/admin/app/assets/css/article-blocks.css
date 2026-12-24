@@ -1,0 +1,85 @@
+/*
+ * The blocks an article of Dojo has more than a message (ADR-0170 §1), the same in the editor and where it is read. A table scrolls sideways inside its own box, never the page; its first
+ * row is its header. A callout says its kind with a mark and a word, on the ground of a notice, in the normal ink.
+ */
+.article-table {
+  max-inline-size: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+}
+
+.article-table table {
+  inline-size: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+
+.article-table :is(th, td) {
+  min-inline-size: 7rem;
+  padding: var(--space-2) var(--space-3);
+  text-align: start;
+  vertical-align: top;
+  border-block-end: 1px solid var(--color-line);
+}
+
+.article-table :is(th, td) + :is(th, td) {
+  border-inline-start: 1px solid var(--color-line);
+}
+
+.article-table tbody tr:last-child > :is(th, td) {
+  border-block-end: 0;
+}
+
+.article-table tr.article-table__header > :is(th, td),
+.article-table--written tr:first-child > td {
+  font-weight: 700;
+  background: var(--color-surface-sunken);
+  border-block-end-color: var(--color-line-strong);
+}
+
+.article-callout {
+  --callout-ground: var(--color-surface-sunken);
+  --callout-line: var(--color-line-strong);
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  color: var(--color-ink);
+  background: var(--callout-ground);
+  border: 1px solid var(--callout-line);
+  border-radius: var(--radius-sm);
+}
+
+.article-callout--tip {
+  --callout-ground: var(--color-success-bg);
+  --callout-line: var(--color-success-line);
+}
+
+.article-callout--warning {
+  --callout-ground: var(--color-warning-bg);
+  --callout-line: var(--color-warning-line);
+}
+
+.article-callout .article-callout__mark {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 700;
+}
+
+.article-callout__mark svg {
+  flex: none;
+  fill: none;
+  stroke: var(--callout-line);
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.article-callout__text {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}

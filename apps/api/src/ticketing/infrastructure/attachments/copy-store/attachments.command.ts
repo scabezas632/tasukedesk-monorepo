@@ -1,4 +1,5 @@
 import { InvalidEnvironmentError, parseEnv } from '../../../../config/env.js';
+import type { StoreCopyStep } from '../../../../shared/infrastructure/attachment-store/store-copy-step.js';
 import type { TenantModels } from '../../../../shared/infrastructure/persistence/tenant-models.js';
 import { classifyError } from '../../../../shared/infrastructure/safe-error-code.js';
 import { SystemClock } from '../../../../shared/infrastructure/system-clock.js';
@@ -43,10 +44,16 @@ function classified(error: unknown): string {
 /**
  * `node dist/main.js attachments copy-store [--verify]` (the image's `attachments` role, ADR-0072 §4 step 2): with the API's own environment, copies the
  * content of the ticket attachments, the quick replies' files and the product signatures' files from the previous store (`ATTACHMENT_STORE_PREVIOUS`) to the
- * current one, resuming where an earlier run stopped, or with `--verify` counts what the current store still lacks. Answers 0 when nothing is missing nor mismatched, 1 otherwise (or when the configuration, the database
+ * current one, resuming where an earlier run stopped, or with `--verify` counts what the current store still lacks. Then it runs the `steps` of the contexts
+ * this one does not know (the images of the articles, ADR-0170 §1), all of them whatever the others answered. Answers 0 when nothing is missing nor mismatched, 1 otherwise (or when the configuration, the database
  * or a store fails; the checkpoint keeps what was copied), 64 for a usage error. Prints ids, counts and bytes only (golden rule 7).
  */
-export async function runAttachmentsCommand(args: readonly string[], env: NodeJS.ProcessEnv = process.env, out: { write(text: string): unknown } = process.stdout): Promise<number> {
+export async function runAttachmentsCommand(
+  args: readonly string[],
+  env: NodeJS.ProcessEnv = process.env,
+  out: { write(text: string): unknown } = process.stdout,
+  steps: readonly StoreCopyStep[] = [],
+): Promise<number> {
   const [command, ...flags] = args;
   if (command !== 'copy-store' || flags.length > 1 || flags.some((flag) => flag !== VERIFY)) {
     out.write(`attachments: ${USAGE}\n`);
@@ -82,7 +89,12 @@ export async function runAttachmentsCommand(args: readonly string[], env: NodeJS
     line(`attachments_${verify ? 'verify' : 'copy'}_started previous=${stores.pair.previous} current=${stores.pair.current}`);
     const copy = new AttachmentStoreCopy({ ...stores, source: database, checkpoints: database, log: { log: line, warn: line } });
     const report = verify ? await copy.verify() : await copy.copy();
-    return report.complete ? 0 : FAILED;
+    let complete = report.complete;
+    if (steps.length > 0 && config.previous !== undefined) {
+      const run = { organizations: await database.organizations(), tenantModels: database.tenantModels(), tenants: database.tenants, previous: config.previous, current: currentStoreConfigOf(config), verify, line };
+      for (const step of steps) complete = (await step(run)) && complete;
+    }
+    return complete ? 0 : FAILED;
   } catch (error) {
     out.write(`attachments_copy_failed error=${classified(error)}\n`);
     return FAILED;

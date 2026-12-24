@@ -1,6 +1,7 @@
 import { Extension, InputRule, Node } from '@tiptap/core';
 import type { AnyExtension } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
+import type { StarterKitOptions } from '@tiptap/starter-kit';
 import { EDITOR_NODES, emojiFor, isAllowedLink } from './rich-text';
 import type { HeadingLevel } from './rich-text';
 
@@ -25,7 +26,7 @@ const attachmentId = {
 };
 
 /** An image file of the draft, in the flow of the words: never a remote address, which no rule here reads. */
-const AttachmentImage = Node.create<Pick<RichTextSchemaOptions, 'imageSource' | 'imageLabel'>>({
+export const AttachmentImage = Node.create<Pick<RichTextSchemaOptions, 'imageSource' | 'imageLabel'>>({
   name: EDITOR_NODES.image,
   group: 'inline',
   inline: true,
@@ -65,7 +66,7 @@ const AttachmentFile = Node.create({
 });
 
 /** `:name:` becomes its character as the closing colon is typed (ADR-0087 §2: the character is stored, never the short name). Unknown names stay text. */
-const EmojiShortcodes = Extension.create({
+export const EmojiShortcodes = Extension.create({
   name: 'emojiShortcodes',
   addInputRules: () => [
     new InputRule({
@@ -80,7 +81,7 @@ const EmojiShortcodes = Extension.create({
 });
 
 /** Lists nest two levels at most (ADR-0087 §2): Tab in a second-level item does nothing, instead of nesting a third. */
-const TwoListLevels = Extension.create({
+export const TwoListLevels = Extension.create({
   name: 'twoListLevels',
   priority: 1000,
   addKeyboardShortcuts: () => ({
@@ -93,21 +94,24 @@ const TwoListLevels = Extension.create({
   }),
 });
 
+/** The starter kit trimmed to the subset, which every text of the panel shares. */
+export const starterOptions = (options: Pick<RichTextSchemaOptions, 'headingLevels'>): Partial<StarterKitOptions> => ({
+  heading: { levels: [...options.headingLevels] },
+  horizontalRule: false,
+  trailingNode: false,
+  link: {
+    openOnClick: false,
+    autolink: true,
+    linkOnPaste: true,
+    defaultProtocol: 'https',
+    isAllowedUri: (url) => isAllowedLink(url),
+    HTMLAttributes: { rel: 'noopener noreferrer', target: null },
+  },
+});
+
 export function richTextExtensions(options: RichTextSchemaOptions): AnyExtension[] {
   return [
-    StarterKit.configure({
-      heading: { levels: [...options.headingLevels] },
-      horizontalRule: false,
-      trailingNode: false,
-      link: {
-        openOnClick: false,
-        autolink: true,
-        linkOnPaste: true,
-        defaultProtocol: 'https',
-        isAllowedUri: (url) => isAllowedLink(url),
-        HTMLAttributes: { rel: 'noopener noreferrer', target: null },
-      },
-    }),
+    StarterKit.configure(starterOptions(options)),
     AttachmentImage.configure({ imageSource: options.imageSource, imageLabel: options.imageLabel }),
     AttachmentFile,
     EmojiShortcodes,

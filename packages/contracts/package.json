@@ -12,6 +12,10 @@
       "types": "./dist/automation-notice-placeholders.d.ts",
       "import": "./dist/automation-notice-placeholders.js"
     },
+    "./article-markdown": {
+      "types": "./dist/article-markdown.d.ts",
+      "import": "./dist/article-markdown.js"
+    },
     "./message-markdown": {
       "types": "./dist/message-markdown.d.ts",
       "import": "./dist/message-markdown.js"

@@ -7,16 +7,30 @@ import { None, Some } from '../../../shared/kernel/result.js';
 import type { Option, Result } from '../../../shared/kernel/result.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
 import type { ArticleHead, ArticleListRow, ArticleRepository, ArticleVersion, ArticleVersionRepository } from '../../domain/article.repository.js';
-import { Article } from '../../domain/article.js';
+import { Article, articleImageIdsOf } from '../../domain/article.js';
 import type { ArticleContent, ArticleSnapshot, PublishedArticle } from '../../domain/article.js';
 import type { ArticleContentDoc, ArticleDoc, ArticleVersionDoc, PublishedArticleDoc } from './article.schema.js';
 
 const agentToDoc = (agentId: string | null): Binary | null => (agentId === null ? null : toBinary(agentId));
 const agentOf = (value: Binary | null): string | null => (value === null ? null : fromBinary(value));
 
-const headOf = (doc: Omit<ArticleContentDoc, 'text'>): ArticleHead => ({ title: doc.title, summary: doc.summary, topicIds: doc.topicIds.map(fromBinary), language: doc.language });
+const headOf = (doc: Omit<ArticleContentDoc, 'text' | 'imageIds'>): ArticleHead => ({ title: doc.title, summary: doc.summary, topicIds: doc.topicIds.map(fromBinary), language: doc.language });
 const contentOf = (doc: ArticleContentDoc): ArticleContent => ({ ...headOf(doc), text: doc.text });
-const contentToDoc = (content: ArticleContent): ArticleContentDoc => ({ title: content.title, summary: content.summary, text: content.text, topicIds: content.topicIds.map(toBinary), language: content.language });
+const contentToDoc = (content: ArticleContent): ArticleContentDoc => ({
+  title: content.title,
+  summary: content.summary,
+  text: content.text,
+  topicIds: content.topicIds.map(toBinary),
+  language: content.language,
+  imageIds: articleImageIdsOf(content.text).map(toBinary),
+});
+
+/** Of the images asked for, those these contents name. */
+const namedIn = (contents: ReadonlyArray<Pick<ArticleContentDoc, 'imageIds'> | null | undefined>, asked: readonly string[]): readonly string[] => {
+  const named = new Set(contents.flatMap((content) => content?.imageIds ?? []).map(fromBinary));
+  return asked.filter((id) => named.has(id));
+};
+const canonicalIds = (ids: readonly string[]): string[] => ids.map(canonicalUuid).filter((id) => id !== undefined);
 
 const publicationOf = (doc: PublishedArticleDoc): Omit<PublishedArticle, 'content'> => ({ number: doc.number, publishedAt: doc.publishedAt, publishedBy: agentOf(doc.publishedBy) });
 const publishedOf = (doc: PublishedArticleDoc): PublishedArticle => ({ ...publicationOf(doc), content: contentOf(doc.content) });
@@ -95,6 +109,23 @@ export class MongoArticleRepository implements ArticleRepository {
     const docs = await this.articles.find({ productId: toBinary(product), $or: [{ 'draft.topicIds': named }, { 'published.content.topicIds': named }] }, { projection: { _id: 1 } });
     return docs.map((doc) => fromBinary(doc._id));
   }
+
+  async publishesImage(productId: string, imageId: string): Promise<boolean> {
+    const [product, image] = [canonicalUuid(productId), canonicalUuid(imageId)];
+    if (product === undefined || image === undefined) return false;
+    return (await this.articles.findOne({ productId: toBinary(product), 'published.content.imageIds': toBinary(image) }, { projection: { _id: 1 } })) !== null;
+  }
+
+  async imagesNamed(productId: string, imageIds: readonly string[]): Promise<readonly string[]> {
+    const [product, asked] = [canonicalUuid(productId), canonicalIds(imageIds)];
+    if (product === undefined || asked.length === 0) return [];
+    const among = { $in: asked.map(toBinary) };
+    const docs = await this.articles.find(
+      { productId: toBinary(product), $or: [{ 'draft.imageIds': among }, { 'published.content.imageIds': among }] },
+      { projection: { 'draft.imageIds': 1, 'published.content.imageIds': 1 } },
+    );
+    return namedIn(docs.flatMap((doc) => [doc.draft, doc.published?.content]), asked);
+  }
 }
 
 /** `article_versions`: every version that was published. The unique index refuses a number twice, which no use case asks for: a fault. */
@@ -116,5 +147,12 @@ export class MongoArticleVersionRepository implements ArticleVersionRepository {
     const id = canonicalUuid(articleId);
     const doc = id === undefined ? null : await this.versions.findOne({ articleId: toBinary(id), number });
     return doc === null ? None : Some({ articleId: fromBinary(doc.articleId), productId: fromBinary(doc.productId), ...publishedOf(doc) });
+  }
+
+  async imagesNamed(productId: string, imageIds: readonly string[]): Promise<readonly string[]> {
+    const [product, asked] = [canonicalUuid(productId), canonicalIds(imageIds)];
+    if (product === undefined || asked.length === 0) return [];
+    const docs = await this.versions.find({ productId: toBinary(product), 'content.imageIds': { $in: asked.map(toBinary) } }, { projection: { 'content.imageIds': 1 } });
+    return namedIn(docs.map((doc) => doc.content), asked);
   }
 }

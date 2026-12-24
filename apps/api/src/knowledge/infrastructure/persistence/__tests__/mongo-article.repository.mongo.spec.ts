@@ -5,9 +5,8 @@ import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
 import { openTestDatabase } from '../../../../../test/support/mongo.js';
 import type { TestDatabase } from '../../../../../test/support/mongo.js';
-import { copiesLeft, ERASURE_TARGET, looseModel, seedForProducts } from '../../../../../test/support/product-erasure.js';
 import { expectOk } from '../../../../../test/support/result.js';
-import { contextOfCurrentTenant, inTenant, scoped, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { contextOfCurrentTenant, scoped, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 import { AggregateWriter } from '../../../../shared/infrastructure/persistence/aggregate-writer.js';
 import { EventSchemaRegistry } from '../../../../shared/infrastructure/persistence/event-schema-registry.js';
 import { MongoTransactionRunner } from '../../../../shared/infrastructure/persistence/mongo-transaction-runner.js';
@@ -17,7 +16,6 @@ import type { OutboxDoc } from '../../../../shared/infrastructure/persistence/ou
 import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
 import { Article } from '../../../domain/article.js';
 import { ArticleTopicReferences } from '../../article-topic-references.js';
-import { KnowledgeProductEraser } from '../../knowledge-product-eraser.js';
 import { ArticleEditorSchema, ArticleSchema, ArticleVersionSchema } from '../article.schema.js';
 import type { ArticleDoc, ArticleEditorDoc, ArticleVersionDoc } from '../article.schema.js';
 import { MongoArticleEditingStore } from '../mongo-article-editing.store.js';
@@ -83,15 +81,5 @@ describe('the Mongo stores of the articles', () => {
       expect((await articles.findById(one)).unwrap().topicIds).toEqual([]);
       expect((await events()).filter((event) => event.type === 'knowledge.article-updated')).toHaveLength(2);
     });
-  });
-
-  it('erases the articles of a deleted product, their versions and who was editing them; nothing of another product or organization (ADR-0115 §3)', async () => {
-    const COLLECTIONS = ['erased_articles', 'erased_versions', 'erased_editors'];
-    for (const name of COLLECTIONS) await seedForProducts(db.connection, name, (productId) => ({ productId }));
-    const [first, second, third] = COLLECTIONS.map((name) => scoped(looseModel(db.connection, name)) as never);
-    const eraser = new KnowledgeProductEraser(first as never, second as never, third as never);
-    expect(await inTenant(TEST_TENANT_ID, () => eraser.count(ERASURE_TARGET))).toEqual({ articles: 1 });
-    expect(await inTenant(TEST_TENANT_ID, () => eraser.erase(ERASURE_TARGET))).toBeUndefined();
-    for (const name of COLLECTIONS) expect(await copiesLeft(db.connection, name)).toEqual(['kept', 'other-tenant']);
   });
 });

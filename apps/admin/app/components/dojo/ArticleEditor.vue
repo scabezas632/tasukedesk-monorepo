@@ -8,7 +8,6 @@ import {
   articleFormErrors,
   emptyArticleForm,
   MAX_ARTICLE_SUMMARY,
-  MAX_ARTICLE_TEXT,
   MAX_ARTICLE_TITLE,
   MAX_ARTICLE_TOPICS,
   sameArticleForm,
@@ -17,12 +16,12 @@ import {
 import type { ArticleAccess, ArticleActions, ArticleChange, ArticleForm, ArticleFormErrors, ArticleFormField, ArticleRefusal } from '../../utils/articles';
 import { formatDateTime } from '../../utils/format';
 import { problemCode, problemMessageKey } from '../../utils/problem';
-import { bodyReasonKey, contentOfMarkdown } from '../../utils/rich-text';
+import { contentOfArticle } from '../../utils/article-text';
+import { bodyReasonKey } from '../../utils/rich-text';
 import type { RichTextState } from '../../utils/rich-text';
 import { pushToast } from '../../utils/toasts';
 import ConfigDialog from '../config/ConfigDialog.vue';
 import ConfigPageAction from '../config/ConfigPageAction.vue';
-import RichTextEditor from '../editor/RichTextEditor.vue';
 import UiButton from '../ui/UiButton.vue';
 import UiInput from '../ui/UiInput.vue';
 import UiMenu from '../ui/UiMenu.vue';
@@ -30,6 +29,7 @@ import UiNotice from '../ui/UiNotice.vue';
 import UiSelect from '../ui/UiSelect.vue';
 import ArticleBody from './ArticleBody.vue';
 import ArticleFacts from './ArticleFacts.vue';
+import ArticleText from './ArticleText.vue';
 import ArticleTopics from './ArticleTopics.vue';
 import ArticleVersions from './ArticleVersions.vue';
 
@@ -63,7 +63,7 @@ async function created(articleId: string): Promise<void> {
 const editorOpened = ref(0);
 /** The visual editor writes a saved text its own way as it opens: that is the text as saved, not a change of the agent. */
 let opening = true;
-const initialText = shallowRef(contentOfMarkdown(saved.value.text));
+const initialText = shallowRef(contentOfArticle(saved.value.text));
 const tooLong = ref(false);
 function onText(state: RichTextState): void {
   if (opening) {
@@ -95,7 +95,7 @@ function adopt(article: Article): void {
   if (content !== undefined) {
     form.value = copyOf(content);
     saved.value = copyOf(content);
-    initialText.value = contentOfMarkdown(content.text);
+    initialText.value = contentOfArticle(content.text);
   }
   opening = true;
   editorOpened.value += 1;
@@ -290,7 +290,6 @@ const status = computed(() => {
   if (isEditor.value && current.value !== undefined && !publishable.value) return t('dojo.article.nothingToPublish');
   return settled.value ? t('dojo.article.saved') : '';
 });
-const noImage = (): undefined => undefined;
 </script>
 
 <template>
@@ -372,6 +371,7 @@ const noImage = (): undefined => undefined;
           <h2>{{ conflictContent.title }}</h2>
           <ArticleBody
             :content="conflictContent"
+            :product-id="productId"
             :level="3"
           />
         </div>
@@ -400,7 +400,10 @@ const noImage = (): undefined => undefined;
         v-if="archived"
         class="cfg-card"
       >
-        <ArticleBody :content="saved" />
+        <ArticleBody
+          :content="saved"
+          :product-id="productId"
+        />
         <UiNotice
           v-if="formError"
           tone="error"
@@ -443,14 +446,14 @@ const noImage = (): undefined => undefined;
             :id="`${id}-text`"
             class="editor__label"
           >{{ t('dojo.article.text') }}</span>
-          <RichTextEditor
+          <ArticleText
             :key="editorOpened"
+            :product-id="productId"
             :labelledby="`${id}-text`"
             :describedby="fieldError('text') ? `${id}-text-error` : undefined"
-            :max="MAX_ARTICLE_TEXT"
             :content="initialText"
-            :image-source="noImage"
             :invalid="fieldError('text') !== undefined"
+            :actions="actions"
             @change="onText"
           />
           <UiNotice
@@ -529,6 +532,7 @@ const noImage = (): undefined => undefined;
         <ArticleVersions
           v-if="current"
           :article-id="current.id"
+          :product-id="productId"
           :current="current.published?.number"
           :actions="actions"
         />
@@ -582,6 +586,7 @@ const noImage = (): undefined => undefined;
 .editor__columns,
 .editor__side {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-4);
   align-content: start;
   min-width: 0;
@@ -591,6 +596,7 @@ const noImage = (): undefined => undefined;
 .editor__about,
 .editor__text {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-4);
   min-width: 0;
 }
@@ -599,11 +605,6 @@ const noImage = (): undefined => undefined;
   gap: var(--space-1);
 }
 
-/* An article is longer than a message: its field takes most of the screen and then scrolls, with its bar in sight. */
-.editor__text :deep(.rich__field) {
-  min-height: 14rem;
-  max-height: 65dvh;
-}
 
 .editor__label {
   font-size: var(--text-sm);

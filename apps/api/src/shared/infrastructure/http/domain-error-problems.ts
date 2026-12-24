@@ -1,3 +1,4 @@
+import { ArticleImageNotFoundError, ArticleImageTooLargeError, InvalidArticleImageError, UnsupportedArticleImageTypeError } from '../../../knowledge/domain/article-image.errors.js';
 import {
   ArticleArchivedError,
   ArticleLimitReachedError,
@@ -823,6 +824,11 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [ArticleNotArchivedError, 409, 'Article not archived'],
   [ArticleWithoutChangesError, 409, 'Article without changes'],
   [ArticleLimitReachedError, 409, 'Article limit reached'],
+  // ADR-0170 §1: their images. One that is too big, of another type or that cannot be used is refused as an avatar is; one the caller may not see is a 404.
+  [ArticleImageTooLargeError, 413, 'Article image too large'],
+  [UnsupportedArticleImageTypeError, 415, 'Unsupported article image type'],
+  [InvalidArticleImageError, 422, 'Invalid article image'],
+  [ArticleImageNotFoundError, 404, 'Article image not found'],
   // ADR-0085: automation rules. A rule that breaks its own shape, names what its product does not have, or a new order that does not list every rule of the
   // product once is a 422; a rule of another product, or none, a 404.
   [InvalidAutomationRuleError, 422, 'Invalid automation rule'],

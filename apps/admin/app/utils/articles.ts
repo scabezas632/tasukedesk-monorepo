@@ -12,6 +12,8 @@ export const MAX_ARTICLE_TITLE = 120;
 export const MAX_ARTICLE_SUMMARY = 300;
 export const MAX_ARTICLE_TEXT = 25_000;
 export const MAX_ARTICLE_TOPICS = 20;
+export const MAX_ARTICLE_IMAGE_BYTES = 5 * 1024 * 1024;
+export const ARTICLE_IMAGE_TYPES: readonly string[] = ['image/png', 'image/jpeg', 'image/webp'];
 
 const RANK: Readonly<Record<ArticleAccess, number>> = { READER: 0, AUTHOR: 1, EDITOR: 2, ADMIN: 3 };
 /** What is offered; the API refuses the rest whatever the panel shows. */
@@ -82,6 +84,9 @@ function refusalOf(error: unknown): ArticleRefusal {
   return { code: problemCode(error), ...(known === undefined ? {} : { field: known }), ...(reason === undefined ? {} : { reason }) };
 }
 
+/** Where an image of a product's articles is read; the API decides who reads it. */
+export const articleImageUrl = (productId: string, imageId: string): string => `/api/knowledge/products/${encodeURIComponent(productId)}/images/${encodeURIComponent(imageId)}`;
+
 export type ArticleChange = 'publish' | 'archive' | 'restore' | 'discard-draft';
 type Api = (url: string, options?: { method: string; body?: unknown }) => Promise<unknown>;
 const urlOf = (id: string): string => `/api/knowledge/articles/${encodeURIComponent(id)}`;
@@ -102,6 +107,14 @@ export function articleActions(api: Api) {
     create: (productId: string, form: ArticleForm) => attempt<{ readonly id: string; readonly version: number }>(api('/api/knowledge/articles', { method: 'POST', body: { productId, ...form } })),
     saveDraft: (id: string, expectedVersion: number, form: ArticleForm) => attempt<{ readonly version: number }>(api(`${urlOf(id)}/draft`, { method: 'PUT', body: { ...form, expectedVersion } })),
     change: (id: string, change: ArticleChange, expectedVersion: number) => attempt<{ readonly version: number }>(api(`${urlOf(id)}/${change}`, { method: 'POST', body: { expectedVersion } })),
+    /** An image for the articles of the product; what the API would refuse by its size or type is refused before it travels. */
+    uploadImage: async (productId: string, file: File): Promise<ArticleOutcome<{ readonly id: string }>> => {
+      if (!ARTICLE_IMAGE_TYPES.includes(file.type)) return { ok: false, code: 'UNSUPPORTED_ARTICLE_IMAGE_TYPE' };
+      if (file.size > MAX_ARTICLE_IMAGE_BYTES) return { ok: false, code: 'ARTICLE_IMAGE_TOO_LARGE' };
+      const body = new FormData();
+      body.append('file', file, 'image'); // the name of the file stays here: the API has no use for it
+      return attempt(api(`/api/knowledge/products/${encodeURIComponent(productId)}/images`, { method: 'POST', body }));
+    },
     /** Who else is editing. A failure says nobody: the notice is a courtesy, never a reason to stop writing. */
     announce: async (id: string): Promise<ArticleEditors['others']> => {
       try {

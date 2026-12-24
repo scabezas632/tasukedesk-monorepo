@@ -1,4 +1,4 @@
-import { Article } from '../../src/knowledge/domain/article.js';
+import { Article, articleImageIdsOf } from '../../src/knowledge/domain/article.js';
 import type { ArticleContent, ArticleSnapshot } from '../../src/knowledge/domain/article.js';
 import type { ArticleHead, ArticleListRow, ArticleRepository, ArticleVersion, ArticleVersionRepository } from '../../src/knowledge/domain/article.repository.js';
 import { ConcurrencyError } from '../../src/shared/kernel/domain-error.js';
@@ -9,6 +9,12 @@ import { canonicalUuid } from '../../src/shared/kernel/uuid.js';
 import { TenantRows } from '../in-memory/tenant-rows.js';
 
 const headOf = ({ title, summary, topicIds, language }: ArticleContent): ArticleHead => ({ title, summary, topicIds: [...topicIds], language });
+
+/** Of the images asked for, those these contents name. */
+const namedIn = (contents: ReadonlyArray<ArticleContent | null | undefined>, asked: readonly string[]): readonly string[] => {
+  const named = new Set(contents.flatMap((content) => articleImageIdsOf(content?.text ?? '')));
+  return asked.filter((id) => named.has(id));
+};
 
 /** Same contract as the Mongo repository: a write conditional on the version. */
 export class InMemoryArticleRepository implements ArticleRepository {
@@ -52,6 +58,14 @@ export class InMemoryArticleRepository implements ArticleRepository {
     return Promise.resolve(this.of(productId).filter((row) => [row.draft, row.published?.content].some((content) => content?.topicIds.includes(topic))).map((row) => row.id));
   }
 
+  publishesImage(productId: string, imageId: string): Promise<boolean> {
+    return Promise.resolve(namedIn(this.of(productId).map((row) => row.published?.content), [canonicalUuid(imageId) ?? '']).length > 0);
+  }
+
+  imagesNamed(productId: string, imageIds: readonly string[]): Promise<readonly string[]> {
+    return Promise.resolve(namedIn(this.of(productId).flatMap((row) => [row.draft, row.published?.content]), imageIds));
+  }
+
   private of(productId: string): ArticleSnapshot[] {
     const product = canonicalUuid(productId);
     return this.rows.values().filter((row) => row.productId === product);
@@ -77,5 +91,10 @@ export class InMemoryArticleVersionRepository implements ArticleVersionRepositor
   find(articleId: string, number: number): Promise<Option<ArticleVersion>> {
     const row = this.rows.get(`${canonicalUuid(articleId) ?? ''}/${number}`);
     return Promise.resolve(row === undefined ? None : Some(row));
+  }
+
+  imagesNamed(productId: string, imageIds: readonly string[]): Promise<readonly string[]> {
+    const rows = this.rows.values().filter((row) => row.productId === canonicalUuid(productId));
+    return Promise.resolve(namedIn(rows.map((row) => row.content), imageIds));
   }
 }

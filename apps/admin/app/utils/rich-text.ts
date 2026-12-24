@@ -147,7 +147,8 @@ const withoutEdgeBreaks = (runs: readonly Run[]): readonly Run[] => {
   return runs.slice(from, trailing < 0 ? runs.length : last + 1 + trailing);
 };
 
-const inlinesOf = (nodes: readonly JSONContent[]): MarkdownInline[] => nest(withoutEdgeBreaks(runsOf(nodes)));
+/** The words of a text block of the editor as the inline text of the subset. */
+export const inlinesOf = (nodes: readonly JSONContent[]): MarkdownInline[] => nest(withoutEdgeBreaks(runsOf(nodes)));
 
 const isBlankInline = (nodes: readonly MarkdownInline[]): boolean =>
   nodes.every((node) => (node.type === 'text' ? node.value.trim() === '' : node.type === 'break' ? true : node.type === 'code' ? node.value === '' : 'children' in node ? isBlankInline(node.children) : false));
@@ -193,7 +194,8 @@ const startOf = (list: JSONContent): number => {
 
 const LANGUAGE = /^[A-Za-z0-9_+#.-]*$/;
 
-const blocksOf = (nodes: readonly JSONContent[], inQuote: boolean): MarkdownBlock[] =>
+/** The blocks of the editor as those of the subset; `inQuote`: they already sit in a quote, which holds no other. */
+export const blocksOf = (nodes: readonly JSONContent[], inQuote: boolean): MarkdownBlock[] =>
   nodes.flatMap((node): MarkdownBlock[] => {
     switch (node.type) {
       case 'paragraph': {
@@ -292,11 +294,13 @@ const readsBack = (block: MarkdownBlock): boolean => {
   return parsed.ok && toMessageMarkdown(parsed.document) === markdown;
 };
 
-const FALLBACKS: ReadonlyArray<(nodes: readonly MarkdownInline[]) => MarkdownInline[]> = [punctuationOutside, (nodes) => outermostMarks(punctuationOutside(nodes)), withoutMarks];
+/** What an inline text loses, from the least to the most, until it reads back as written. */
+export const INLINE_FALLBACKS: ReadonlyArray<(nodes: readonly MarkdownInline[]) => MarkdownInline[]> = [punctuationOutside, (nodes) => outermostMarks(punctuationOutside(nodes)), withoutMarks];
 
-const steady = (block: MarkdownBlock): MarkdownBlock => {
+/** The block, or the closest one whose markdown reads back as written. */
+export const steady = (block: MarkdownBlock): MarkdownBlock => {
   if (readsBack(block)) return block;
-  for (const fallback of FALLBACKS) {
+  for (const fallback of INLINE_FALLBACKS) {
     const next = mapInlines(block, fallback);
     if (readsBack(next)) return next;
   }
@@ -326,7 +330,8 @@ export function editorMarkdown(content: JSONContent, panelOrigin?: string): Edit
 const MARK_NAME: Readonly<Record<MarkdownMark, string>> = { strong: 'bold', emphasis: 'italic', underline: 'underline', strike: 'strike' };
 type EditorMark = NonNullable<JSONContent['marks']>[number];
 
-const contentOfInlines = (nodes: readonly MarkdownInline[], marks: readonly EditorMark[] = []): JSONContent[] =>
+/** The inline text of the subset as the editor's. */
+export const contentOfInlines = (nodes: readonly MarkdownInline[], marks: readonly EditorMark[] = []): JSONContent[] =>
   nodes.flatMap((node): JSONContent[] => {
     const marked = (json: JSONContent): JSONContent => (marks.length === 0 ? json : { ...json, marks: [...marks] });
     switch (node.type) {
@@ -368,7 +373,8 @@ const levelFor = (level: HeadingLevel, levels: readonly HeadingLevel[]): Heading
   return sorted.find((candidate) => candidate >= level) ?? sorted[sorted.length - 1];
 };
 
-const contentOfBlocks = (blocks: readonly MarkdownBlock[], options: ContentOptions): JSONContent[] =>
+/** The blocks of the subset as the editor's. */
+export const contentOfBlocks = (blocks: readonly MarkdownBlock[], options: ContentOptions): JSONContent[] =>
   blocks.map((block): JSONContent => {
     switch (block.type) {
       case 'paragraph':

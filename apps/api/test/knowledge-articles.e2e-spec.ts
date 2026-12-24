@@ -1,5 +1,6 @@
-import { articleEditorsSchema, articleListSchema, articleSchema, articleVersionListSchema, knowledgeTopicListSchema, publishedArticleSchema } from '@tasuke/contracts';
+import { articleEditorsSchema, articleImageSchema, articleListSchema, MAX_ARTICLE_IMAGE_BYTES, articleSchema, articleVersionListSchema, knowledgeTopicListSchema, publishedArticleSchema } from '@tasuke/contracts';
 import type { Article } from '@tasuke/contracts';
+import sharp from 'sharp';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { AgentTokenIssuer } from '../src/identity/application/ports/agent-tokens.js';
 import { GrantKnowledgeRole } from '../src/identity/application/grant-knowledge-role.js';
@@ -8,6 +9,10 @@ import { AGENT_TOKENS } from '../src/identity/identity.tokens.js';
 import { AddTopic } from '../src/products/application/add-topic.js';
 import { DeleteTopic } from '../src/products/application/delete-topic.js';
 import { GetTopicUsages } from '../src/products/application/get-topic-usages.js';
+import { SweepUnusedArticleImages } from '../src/knowledge/application/sweep-unused-article-images.js';
+import { TENANT_CONTEXT } from '../src/shared/infrastructure/tenancy/tenancy.tokens.js';
+import type { TenantContext } from '../src/shared/infrastructure/tenancy/tenant-context.js';
+import { FILES } from './support/files.js';
 import { expectOk } from './support/result.js';
 import { TEST_TENANT_ID } from './support/tenant.js';
 import { UNKNOWN, admin, adminOf, ticketingWorld } from './support/ticketing-world.js';
@@ -29,7 +34,7 @@ describe('the articles of Dojo through the app (ADR-0170 §1)', () => {
     return { Authorization: `Bearer ${(await w.app.get<AgentTokenIssuer>(AGENT_TOKENS).issue(agentId, TEST_TENANT_ID)).accessToken}` };
   };
   beforeEach(async () => {
-    await Promise.all(['articles', 'article_versions', 'article_editors'].map((name) => w.connection.collection(name).deleteMany({})));
+    await Promise.all(['articles', 'article_versions', 'article_editors', 'article_images', 'article_images.files', 'article_images.chunks'].map((name) => w.connection.collection(name).deleteMany({})));
     author = await somebody('Wanda Writer', 'AUTHOR');
     editor = await somebody('Edith Editor', 'EDITOR');
     topicId = expectOk(await w.app.get(AddTopic).execute({ actor: adminOf(w.productA), productId: w.productA, name: 'Acceso' })).topicId;
@@ -132,5 +137,101 @@ describe('the articles of Dojo through the app (ADR-0170 §1)', () => {
     expect(audited.map((entry) => entry['eventType'] as string).sort()).toEqual(['knowledge.article-created', 'knowledge.article-published', 'knowledge.article-updated']);
     const events = await w.connection.collection('outbox').find({ type: /^knowledge\./ }).toArray();
     for (const said of [JSON.stringify(audited), JSON.stringify(events)]) for (const secret of [TITLE, 'Canary article', 'Los pasos']) expect(said).not.toContain(secret);
+  });
+
+  describe('its images (ADR-0170 §1)', () => {
+    const picture = (width = 40, height = 20) => sharp({ create: { width, height, channels: 3, background: '#3355aa' } });
+    const upload = (who: Headers, bytes: Buffer, productId = w.productA) => w.as(w.http.post(`/v1/knowledge/products/${productId}/images`), who).attach('file', bytes, 'Canary file name.png');
+    const uploaded = async (): Promise<string> => articleImageSchema.parse((await upload(author, await picture().png().toBuffer()).expect(201)).body).id;
+    const see = (who: Headers, id: string, productId = w.productA) => w.as(w.http.get(`/v1/knowledge/products/${productId}/images/${id}`), who);
+    const showing = (...ids: string[]) => ({ text: ids.map((id) => `![Foto](attachment:${id})`).join('\n\n') });
+
+    it('keeps an upload as a light WebP without metadata, and serves it so that it is only ever an image', async () => {
+      const photo = await picture(3000, 1000).withExif({ IFD0: { Copyright: 'Canary owner' } }).jpeg().toBuffer();
+      const image = articleImageSchema.parse((await upload(author, photo).expect(201)).body);
+      expect(image).toMatchObject({ width: 2000, height: 667 });
+      const answer = await see(author, image.id).buffer().parse((response, done) => {
+        const parts: Buffer[] = [];
+        response.on('data', (part: Buffer) => parts.push(part));
+        response.on('end', () => done(null, Buffer.concat(parts)));
+      }).expect(200);
+      const kept = await sharp(answer.body as Buffer).metadata();
+      expect([kept.format, kept.width, kept.height, kept.exif]).toEqual(['webp', 2000, 667, undefined]);
+      expect(answer.headers).toMatchObject({
+        'content-type': 'image/webp',
+        'content-length': String((answer.body as Buffer).length),
+        'x-content-type-options': 'nosniff',
+        'content-disposition': 'inline',
+        'content-security-policy': "default-src 'none'",
+        'cache-control': 'private, max-age=31536000, immutable',
+      });
+    });
+
+    it('takes a PNG, a JPEG or a WebP of at most 5 MB, from whoever writes in the product', async () => {
+      const png = await picture().png().toBuffer();
+      expect(w.problem(await upload(author, Buffer.concat([png, Buffer.alloc(MAX_ARTICLE_IMAGE_BYTES)])).expect(413)).code).toBe('ARTICLE_IMAGE_TOO_LARGE');
+      for (const other of [FILES.pdf, Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>')]) expect(w.problem(await upload(author, other).expect(415)).code).toBe('UNSUPPORTED_ARTICLE_IMAGE_TYPE');
+      const moving = await sharp(await Promise.all([picture(8, 8).png().toBuffer(), picture(8, 8).negate().png().toBuffer()]), { join: { animated: true } }).webp().toBuffer();
+      expect(w.problem(await upload(author, moving).expect(422))).toMatchObject({ code: 'INVALID_ARTICLE_IMAGE', field: 'file', reason: 'ANIMATED' });
+      expect(w.problem(await upload(author, FILES.png).expect(422))).toMatchObject({ code: 'INVALID_ARTICLE_IMAGE', reason: 'UNREADABLE' });
+      await w.as(w.http.post(`/v1/knowledge/products/${w.productA}/images`), author).expect(422);
+      await w.as(w.http.post(`/v1/knowledge/products/${w.productA}/images`), author).attach('file', png, 'a.png').attach('other', png, 'b.png').expect(400);
+
+      for (const outsider of [w.agent(w.ada), w.agent(w.bob)]) expect(w.problem(await upload(outsider, png).expect(403)).code).toBe('ARTICLE_NOT_ALLOWED');
+      await upload(await w.customer(), png).expect(401);
+      await upload(w.service(w.serviceKeyA), png).expect(401);
+      expect(await w.connection.collection('article_images').countDocuments()).toBe(0);
+    });
+
+    it('shows a reader what is published now, and says the same of a draft\'s image, of one nobody names and of one that never existed', async () => {
+      const [shown, drafted, unnamed] = [await uploaded(), await uploaded(), await uploaded()];
+      const reader = w.agent(w.ada);
+      const hidden = async (id: string) => {
+        const { body, headers } = await see(reader, id).expect(404);
+        expect(headers['cache-control'] ?? '').not.toContain('immutable');
+        return Object.fromEntries(Object.entries(body as Record<string, unknown>).filter(([key]) => !['instance', 'traceId', 'correlationId', 'requestId'].includes(key)));
+      };
+      const id = await created(showing(shown));
+      const never = await hidden(UNKNOWN);
+      expect(never).toMatchObject({ code: 'ARTICLE_IMAGE_NOT_FOUND', status: 404 });
+      expect(await hidden(shown)).toEqual(never);
+      await act(editor, id, 'publish', 1).expect(200);
+      await see(reader, shown).expect(200);
+
+      await save(author, id, 2, showing(shown, drafted)).expect(200);
+      for (const other of [drafted, unnamed, 'not-an-id']) expect(await hidden(other)).toEqual(never);
+      for (const mine of [shown, drafted, unnamed]) await see(author, mine).expect(200);
+      for (const outsider of [w.agent(w.bob), w.agent(w.root)]) await see(outsider, shown).expect(404);
+      await see(await w.customer(), shown).expect(401);
+
+      await act(editor, id, 'publish', 3).expect(200);
+      await see(reader, drafted).expect(200);
+      await act(editor, id, 'archive', 4).expect(200);
+      expect(await hidden(shown)).toEqual(never);
+    });
+
+    it('takes in an article only the images of its product, and keeps from the sweep the ones it names', async () => {
+      const [named, unnamed] = [await uploaded(), await uploaded()];
+      const refused = { code: 'INVALID_ARTICLE', field: 'text', reason: 'IMAGE_NOT_FOUND' };
+      expect(w.problem(await create(author, showing(named, UNKNOWN)).expect(422))).toMatchObject(refused);
+      const id = await created(showing(named));
+      expect(w.problem(await save(author, id, 1, showing(UNKNOWN)).expect(422))).toMatchObject(refused);
+      expect((await article(author, id)).version).toBe(1);
+
+      await w.connection.collection('article_images').updateMany({}, { $set: { usedAt: new Date(0) } });
+      await w.app.get<TenantContext>(TENANT_CONTEXT).run(TEST_TENANT_ID, () => w.app.get(SweepUnusedArticleImages).execute(TEST_TENANT_ID));
+      await see(author, named).expect(200);
+      await see(author, unnamed).expect(404);
+      expect(await w.connection.collection('article_images.files').countDocuments()).toBe(1);
+    });
+
+    it('is told in no event nor audit entry', async () => {
+      const image = await uploaded();
+      const id = await created(showing(image));
+      await act(editor, id, 'publish', 1).expect(200);
+      await w.dispatcher.drain();
+      const said = JSON.stringify(await Promise.all(['outbox', 'audit_entries', 'article_images', 'article_images.files'].map((name) => w.connection.collection(name).find({}).toArray())));
+      for (const secret of ['Canary file name', 'attachment:', 'Foto']) expect(said).not.toContain(secret);
+    });
   });
 });

@@ -1,11 +1,11 @@
+import type { ArticleMarkdownRejection } from '@tasuke/contracts/article-markdown';
 import { DomainError } from '../../shared/kernel/domain-error.js';
-import type { MarkdownBodyRejection } from '../../shared/kernel/message-body.js';
 
 /** The input of an article the API names when it refuses it (ADR-0170 §1). */
 export type ArticleField = 'productId' | 'title' | 'summary' | 'text' | 'topicIds' | 'language';
 
-/** Why: missing, too long, not of the allowed form and, for the text, the rule of the markdown subset it breaks (ADR-0087 §2). */
-export type ArticleFieldReason = 'REQUIRED' | 'TOO_LONG' | 'INVALID' | MarkdownBodyRejection;
+/** Why: missing, too long, not of the allowed form and, for the text, the rule of the markdown subset it breaks (ADR-0170 §1), too many images, or one the product does not have. */
+export type ArticleFieldReason = 'REQUIRED' | 'TOO_LONG' | 'INVALID' | 'TOO_MANY_IMAGES' | 'IMAGE_NOT_FOUND' | ArticleMarkdownRejection;
 
 /** ADR-0170 §1: an article breaks a rule of its content. Names the field and a fixed reason, never what was written. */
 export class InvalidArticleError extends DomainError {

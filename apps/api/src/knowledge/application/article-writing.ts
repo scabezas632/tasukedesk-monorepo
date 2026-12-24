@@ -7,6 +7,7 @@ import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import { ArticleLimitReachedError, ArticleNotAllowedError, InvalidArticleError } from '../domain/article.errors.js';
 import type { ArticleArchivedError, ArticleNotArchivedError, ArticleWithoutChangesError } from '../domain/article.errors.js';
+import type { ArticleImageRepository } from '../domain/article-image.repository.js';
 import type { ArticleRepository, ArticleVersionRepository } from '../domain/article.repository.js';
 import { Article, MAX_ARTICLES } from '../domain/article.js';
 import type { ArticleContent } from '../domain/article.js';
@@ -19,6 +20,7 @@ import type { KnowledgeTopicDirectory } from './ports/knowledge-topic.directory.
 export interface ArticleWritingDeps {
   readonly articles: ArticleRepository;
   readonly versions: ArticleVersionRepository;
+  readonly images: ArticleImageRepository;
   readonly topics: KnowledgeTopicDirectory;
   /** Whether the product exists in the organization: a role naming a product is not proof of it. */
   readonly products: KnowledgeProductDirectory;
@@ -64,6 +66,18 @@ async function checkTopics(deps: ArticleWritingDeps, article: Article, before: r
   return added.every((id) => active.has(id)) ? Ok(undefined) : Err(new InvalidArticleError('topicIds', 'INVALID'));
 }
 
+/**
+ * The images an article names are images of its product, and are marked as used in the unit of work that saves it, so the sweep of the unused ones and the save never both win. The ones it
+ * named `before` are marked too: an image that was dropped stays for a while, for whoever puts it back.
+ */
+async function takeImages(deps: ArticleWritingDeps, article: Article, before: readonly string[], at: Date): Promise<Result<void, InvalidArticleError>> {
+  const named = article.imageIds;
+  const touched = [...new Set([...named, ...before])];
+  if (touched.length === 0) return Ok(undefined);
+  const missing = await deps.images.use(article.productId, touched, at);
+  return named.some((id) => missing.includes(id)) ? Err(new InvalidArticleError('text', 'IMAGE_NOT_FOUND')) : Ok(undefined);
+}
+
 /** ADR-0170 §1, §9: a new draft of a product, by whoever writes in it. */
 export class CreateArticle {
   constructor(private readonly deps: ArticleWritingDeps) {}
@@ -71,7 +85,8 @@ export class CreateArticle {
   async execute(command: CreateArticleCommand): Promise<Result<ArticleSaved & { readonly articleId: string }, CreateArticleError>> {
     const productId = canonicalUuid(command.productId) ?? command.productId;
     if (!this.deps.policy.allows(command.actor, productId, 'AUTHOR')) return Err(new ArticleNotAllowedError());
-    const created = Article.create({ productId, content: command.content }, this.deps.contexts.create({ actor: command.actor, correlationId: command.correlationId }));
+    const ctx = this.deps.contexts.create({ actor: command.actor, correlationId: command.correlationId });
+    const created = Article.create({ productId, content: command.content }, ctx);
     if (created.isErr()) return created;
     const article = created.unwrap();
     return this.deps.unitOfWork.run(async (): Promise<Result<ArticleSaved & { readonly articleId: string }, CreateArticleError>> => {
@@ -79,10 +94,20 @@ export class CreateArticle {
       if ((await this.deps.articles.countByProduct(productId)) >= MAX_ARTICLES) return Err(new ArticleLimitReachedError(MAX_ARTICLES));
       const checked = await checkTopics(this.deps, article, []);
       if (checked.isErr()) return checked;
+      const taken = await takeImages(this.deps, article, [], ctx.now);
+      if (taken.isErr()) return taken;
       const saved = await this.deps.articles.save(article);
       return saved.isErr() ? saved : Ok({ articleId: article.id, version: article.version + 1 });
     });
   }
+}
+
+/** A change that was decided and is not saved yet. */
+interface DecidedChange {
+  readonly article: Article;
+  /** What the article named before the change. */
+  readonly before: { readonly topicIds: readonly string[]; readonly imageIds: readonly string[] };
+  readonly at: Date;
 }
 
 /**
@@ -95,8 +120,8 @@ abstract class ArticleChange<C extends ArticleCommand, E> {
   protected abstract readonly needed: KnowledgeAccess;
   protected abstract decide(article: Article, command: C, ctx: DomainContext): Result<void, E>;
 
-  /** What the change needs checked against the other contexts before it is saved; `before` are the topics the article had. */
-  protected check?(article: Article, before: readonly string[]): Promise<Result<void, E>>;
+  /** What the change needs read, or marked, outside the article before it is saved. */
+  protected check?(change: DecidedChange): Promise<Result<void, E>>;
 
   /** What else the change writes in the same unit of work, once the article is saved. */
   protected saved?(article: Article): Promise<void>;
@@ -108,11 +133,11 @@ abstract class ArticleChange<C extends ArticleCommand, E> {
       if (loaded.isErr()) return loaded;
       const article = loaded.unwrap();
       if (article.version !== command.expectedVersion) return Err(new ConcurrencyError('Article', article.id));
-      const before = article.topicIds;
+      const before = { topicIds: article.topicIds, imageIds: article.imageIds };
       const decided = this.decide(article, command, ctx);
       if (decided.isErr()) return decided;
       if (article.peekEvents().length === 0) return Ok({ version: article.version });
-      const checked = await this.check?.(article, before);
+      const checked = await this.check?.({ article, before, at: ctx.now });
       if (checked?.isErr()) return checked;
       const written = await this.deps.articles.save(article);
       if (written.isErr()) return written;
@@ -130,8 +155,9 @@ export class SaveArticleDraft extends ArticleChange<SaveArticleDraftCommand, Inv
     return article.saveDraft(command.content, ctx);
   }
 
-  protected override check(article: Article, before: readonly string[]): Promise<Result<void, InvalidArticleError>> {
-    return checkTopics(this.deps, article, before);
+  protected override async check({ article, before, at }: DecidedChange): Promise<Result<void, InvalidArticleError>> {
+    const topics = await checkTopics(this.deps, article, before.topicIds);
+    return topics.isErr() ? topics : takeImages(this.deps, article, before.imageIds, at);
   }
 }
 
@@ -140,6 +166,12 @@ export class DiscardArticleDraft extends ArticleChange<ArticleCommand, ArticleWi
 
   protected decide(article: Article, _command: ArticleCommand, ctx: DomainContext): Result<void, ArticleWithoutChangesError> {
     return article.discardDraft(ctx);
+  }
+
+  /** The images the draft showed stay for a while too; one that is gone does not keep the draft. */
+  protected override async check({ article, before, at }: DecidedChange): Promise<Result<void, never>> {
+    if (before.imageIds.length > 0) await this.deps.images.use(article.productId, before.imageIds, at);
+    return Ok(undefined);
   }
 }
 
@@ -152,10 +184,9 @@ export class PublishArticle extends ArticleChange<ArticleCommand, InvalidArticle
   }
 
   /** The topic is what orders the suggestions (ADR-0170 §4): an article needs one, unless the product has none to choose. */
-  protected override async check(article: Article): Promise<Result<void, InvalidArticleError>> {
-    if (article.topicIds.length > 0) return Ok(undefined);
-    const topics = await this.deps.topics.topicsOf(article.productId);
-    return topics.some((topic) => !topic.archived) ? Err(new InvalidArticleError('topicIds', 'REQUIRED')) : Ok(undefined);
+  protected override async check({ article, at }: DecidedChange): Promise<Result<void, InvalidArticleError>> {
+    if (article.topicIds.length === 0 && (await this.deps.topics.topicsOf(article.productId)).some((topic) => !topic.archived)) return Err(new InvalidArticleError('topicIds', 'REQUIRED'));
+    return takeImages(this.deps, article, [], at);
   }
 
   protected override async saved(article: Article): Promise<void> {

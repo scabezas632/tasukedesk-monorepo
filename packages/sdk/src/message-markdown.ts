@@ -153,6 +153,16 @@ export const parseMessageMarkdown = (source: string): MarkdownParseResult => {
   }
 };
 
+/** One run of inline text of the subset (no blocks), for who reads blocks of its own: the cells of an article's table (`article-markdown`). */
+export const parseInlineMarkdown = (source: string): { readonly ok: true; readonly children: readonly MarkdownInline[] } | { readonly ok: false; readonly reason: MarkdownRejection } => {
+  try {
+    return { ok: true, children: parseInlines(source, 1) };
+  } catch (error) {
+    if (error instanceof Rejected) return { ok: false, reason: error.reason };
+    throw error;
+  }
+};
+
 const parseBlocks = (lines: readonly Line[], quoteDepth: number): MarkdownBlock[] => {
   const blocks: MarkdownBlock[] = [];
   let index = 0;
@@ -753,6 +763,9 @@ const plainOfInlines = (nodes: readonly MarkdownInline[], options: PlainTextOpti
     })
     .join('');
 
+/** The plain text of inline nodes, as `toPlainText` writes them. */
+export const inlinePlainText = (nodes: readonly MarkdownInline[], options: PlainTextOptions = {}): string => plainOfInlines(nodes, options);
+
 export interface EmailHtmlOptions {
   /** The `src` of an inline image (a `cid:` URL of its MIME part), or undefined when it does not go with the email: then its label is written. */
   readonly imageSource: (attachmentId: string) => string | undefined;
@@ -907,6 +920,9 @@ const markdownOfList = (list: MarkdownList): string =>
       return `${marker}${text === '' ? '' : ` ${text}`}${nested}`;
     })
     .join('\n');
+
+/** Inline text written in the subset, without what only means something at the start of a line. `parseInlineMarkdown` reads it back. */
+export const toInlineMarkdown = (nodes: readonly MarkdownInline[]): string => markdownOfInlines(nodes);
 
 const MARKS: Record<MarkdownMark, string> = { strong: '**', emphasis: '*', underline: '++', strike: '~~' };
 

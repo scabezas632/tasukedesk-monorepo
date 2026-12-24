@@ -324,6 +324,11 @@ const RAW_ACCESS_EXCEPTIONS: ReadonlyArray<{ readonly file: string; readonly cla
     reason: 'GridFS needs the raw database of the location (ADR-0102 §2.4); every avatar file carries metadata.tenantId and every read and delete filters on it.',
   },
   {
+    file: 'knowledge/infrastructure/article-images/gridfs-article-image.store.ts',
+    classes: ['GridFsArticleImageStore'],
+    reason: 'GridFS needs the raw database of the location (ADR-0170 §1); every image file carries metadata.tenantId and every read and delete filters on it.',
+  },
+  {
     file: 'products/infrastructure/widget-logos/gridfs-widget-logo.store.ts',
     classes: ['GridFsWidgetLogoStore'],
     reason: 'GridFS needs the raw database of the location (ADR-0107 §21); every logo file carries metadata.tenantId and every read and delete filters on it.',

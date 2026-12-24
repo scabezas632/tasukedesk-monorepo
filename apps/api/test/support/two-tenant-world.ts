@@ -2,6 +2,7 @@ import { createHash, generateKeyPairSync, randomUUID } from 'node:crypto';
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from 'jose';
 import type { CryptoKey, JWK, JWTVerifyGetKey } from 'jose';
 import type { Connection } from 'mongoose';
+import sharp from 'sharp';
 import request from 'supertest';
 import { afterAll, beforeAll } from 'vitest';
 import { JoseCustomerTokenVerifier } from '../../src/contacts/infrastructure/jose-customer-token.verifier.js';
@@ -101,6 +102,8 @@ export interface Tenant {
   readonly cannedResponseId: string;
   /** ADR-0170: a draft of the academy. */
   readonly articleId: string;
+  /** An image that draft shows. */
+  readonly articleImageId: string;
   /** A file of that quick reply (ADR-0080 §7), uploaded by the boss as `canary-<label>.pdf`. */
   readonly cannedResponseAttachmentId: string;
   /** An image of the product's signature (ADR-0087 §5), uploaded by the boss as `canary-<label>-logo.png`. */
@@ -251,8 +254,10 @@ export function twoTenantWorld(options: { readonly b?: WorldLocation } = {}) {
       const cannedResponseId = await created(
         http.post('/v1/canned-responses').set(boss).send({ productId: ids.productId, scope: 'TEAM', teamId: ids.helpDeskId, usage: 'ANY', title: `Canary Quick Reply ${label}`, text: `Canary quick reply text of ${label}` }),
       );
+      const image = await sharp({ create: { width: 8, height: 8, channels: 3, background: '#3355aa' } }).png().toBuffer();
+      const articleImageId = await created(http.post(`/v1/knowledge/products/${ids.productId}/images`).set(boss).attach('file', image, 'image.png'));
       const articleId = await created(
-        http.post('/v1/knowledge/articles').set(boss).send({ productId: ids.productId, title: `Canary Article ${label}`, summary: `Canary article summary of ${label}`, text: `Canary article text of ${label}`, topicIds: [], language: 'es' }),
+        http.post('/v1/knowledge/articles').set(boss).send({ productId: ids.productId, title: `Canary Article ${label}`, summary: `Canary article summary of ${label}`, text: `Canary article text of ${label}\n\n![Image](attachment:${articleImageId})`, topicIds: [], language: 'es' }),
       );
       const cannedResponseAttachmentId = await created(http.post(`/v1/canned-responses/${cannedResponseId}/attachments`).set(boss).attach('file', FILES.pdf, `canary-${label.toLowerCase()}.pdf`));
       const signatureAttachmentId = await created(http.post(`/v1/products/${ids.productId}/reply-settings/signature-attachments`).set(boss).attach('file', FILES.png, `canary-${label.toLowerCase()}-logo.png`));
@@ -300,6 +305,7 @@ export function twoTenantWorld(options: { readonly b?: WorldLocation } = {}) {
         commonReplyId,
         cannedResponseId,
         articleId,
+        articleImageId,
         cannedResponseAttachmentId,
         signatureAttachmentId,
         detachedSignatureAttachmentId,
@@ -317,7 +323,7 @@ export function twoTenantWorld(options: { readonly b?: WorldLocation } = {}) {
         subjectToken,
         secrets: [
           ids.productId, ids.helpDeskId, ids.specialistsId, ids.bossId, ids.bobId, ids.apiKeyId, ids.providerId, `Staff of canary-${label.toLowerCase()}`, mailboxId, `canary-${label.toLowerCase()}@mail.example.com`, companyId, contactId, ticketId, messageId, escalationId, statusId, topicId, tagId,
-          relatedTicketId, commonReplyId, articleId, `Canary Article ${label}`, `Canary article summary of ${label}`, `Canary article text of ${label}`, cannedResponseId, cannedResponseAttachmentId, signatureAttachmentId, `canary-${label.toLowerCase()}-logo.png`, detachedSignatureAttachmentId, `canary-${label.toLowerCase()}-old-logo.png`, automationRuleId, `Canary Rule ${label}`, `Canary rule note of ${label}`, `canary-${label.toLowerCase()}.pdf`, `Canary Quick Reply ${label}`, `Canary quick reply text of ${label}`, `Canary Related Subject ${label}`, `Canary related body of ${label}`, `Canary common reply of ${label}`,
+          relatedTicketId, commonReplyId, articleId, articleImageId, `Canary Article ${label}`, `Canary article summary of ${label}`, `Canary article text of ${label}`, cannedResponseId, cannedResponseAttachmentId, signatureAttachmentId, `canary-${label.toLowerCase()}-logo.png`, detachedSignatureAttachmentId, `canary-${label.toLowerCase()}-old-logo.png`, automationRuleId, `Canary Rule ${label}`, `Canary rule note of ${label}`, `canary-${label.toLowerCase()}.pdf`, `Canary Quick Reply ${label}`, `Canary quick reply text of ${label}`, `Canary Related Subject ${label}`, `Canary related body of ${label}`, `Canary common reply of ${label}`,
           `Canary reason ${label}`, `Canary summary ${label}`,
           `Canary Product ${label}`, `Canary Help Desk ${label}`, `Canary Boss ${label}`, `Canary Bob ${label}`, `Canary Company ${label}`, `Canary Status ${label}`,
           `Canary Topic ${label}`, `Canary Tag ${label}`, productGroupId, aliasId, `Canary Group ${label}`, `Canary Alias ${label}`, `Canary Subject ${label}`, `Canary body of ${label}`, `Canary Customer ${label}`, `canary.${label.toLowerCase()}@customer.example.com`,

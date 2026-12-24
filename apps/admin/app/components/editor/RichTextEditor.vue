@@ -9,6 +9,7 @@ import { EditorContent, useEditor } from '@tiptap/vue-3';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue';
 import { EDITOR_NODES, INLINE_IMAGE_TYPES, editorMarkdown, emojisMatching, fileOfDataUrl, isAllowedLink, pastedHtmlForSubset, pastedImageSources } from '../../utils/rich-text';
 import type { HeadingLevel, RichTextState, UploadedFile } from '../../utils/rich-text';
+import type { RichTextDialect, RichTextTool, RichTextToolGroup } from '../../utils/rich-text-dialect';
 import { richTextExtensions } from '../../utils/rich-text-extensions';
 import UiIcon from '../ui/UiIcon.vue';
 import type { IconName } from '../ui/icons';
@@ -23,6 +24,9 @@ import { toolsThatFit } from './toolbar';
  * Pasted HTML (Gmail, Outlook, Docs) is read through the editor's schema, which keeps only the subset (tables become lines of text); a pasted or dropped image is
  * uploaded as a pending file of the draft (`upload`, the composer's attachment picker) and put where it fell; a remote image in pasted HTML is dropped with a
  * notice and never fetched. Images and files of the draft show through `imageSource`.
+ *
+ * A surface that writes more than a message (an article of Dojo, ADR-0170 §1) gives its own schema, markdown and tools as a `dialect`; the bar, the panels, the keys and the counter stay
+ * these. It takes images only, and asks for the words of each one as it goes in.
  */
 const props = withDefaults(
   defineProps<{
@@ -51,6 +55,8 @@ const props = withDefaults(
     activeDescendant?: string;
     /** The parent says the text is refused (a field it does not know, a refusal of the API): the field says so to assistive technology. */
     invalid?: boolean;
+    /** What the surface writes beyond a message: its schema, markdown and tools (an article of Dojo). Read once, when the field is made. */
+    dialect?: RichTextDialect;
     /** What the field starts with (a saved signature or quick reply, ADR-0087 §5-§6), read once when it is made; the focus stays where it is. */
     content?: JSONContent;
   }>(),
@@ -68,6 +74,7 @@ const props = withDefaults(
     controls: undefined,
     activeDescendant: undefined,
     content: undefined,
+    dialect: undefined,
     invalid: false,
   },
 );
@@ -76,6 +83,7 @@ const { t, n } = useI18n();
 
 const id = useId();
 const state = ref<RichTextState>({ markdown: '', length: 0, over: false, blank: true });
+const imagesOnly = props.dialect !== undefined;
 /** Remote images left out of the last paste. */
 const droppedRemote = ref(0);
 
@@ -106,6 +114,23 @@ function stripUnknownAttachments(fragment: Fragment): Fragment {
 // `.png` has no base, and a name may be blank: an image's text is never empty (ADR-0087 §8).
 const baseName = (name: string): string => name.replace(/\.[^.]+$/, '').trim() || name.trim() || t('tickets.editor.image');
 
+/** A surface of images only: the image is selected and its words asked for, unless the agent went on to something else while it uploaded. */
+function askForWords(attachmentId: string): void {
+  const current = editor.value;
+  if (current === undefined) return;
+  let at: number | undefined;
+  current.state.doc.descendants((node, position) => {
+    if (node.type.name === EDITOR_NODES.image && node.attrs.attachmentId === attachmentId) at = position;
+  });
+  const focused = document.activeElement;
+  if (at === undefined || (focused !== null && focused !== document.body && root.value?.contains(focused) !== true)) return;
+  current.commands.setNodeSelection(at);
+  closePanels();
+  describing.value = { at, alt: String(current.state.doc.nodeAt(at)?.attrs.alt ?? '') };
+  opened('imageAlt');
+  void nextTick(() => dock.value?.querySelector<HTMLInputElement>('[data-part="image-alt-text"]')?.select());
+}
+
 /** Uploads the files and puts each where it fell (`at`), or at the caret: a raster image the API shows inline as an image, any other file as a chip. */
 async function insertFiles(files: readonly File[], at?: number, kind: 'auto' | 'file' = 'auto'): Promise<void> {
   if (props.upload === undefined) return;
@@ -114,11 +139,12 @@ async function insertFiles(files: readonly File[], at?: number, kind: 'auto' | '
     const uploaded = await props.upload(file);
     const current = editor.value;
     if (uploaded === undefined || current === undefined || current.isDestroyed) continue;
-    const image = kind === 'auto' && INLINE_IMAGE_TYPES.has(uploaded.contentType || file.type);
+    const image = imagesOnly || (kind === 'auto' && INLINE_IMAGE_TYPES.has(uploaded.contentType || file.type));
     const node: JSONContent = image ? { type: EDITOR_NODES.image, attrs: { attachmentId: uploaded.id, alt: baseName(uploaded.name) } } : { type: EDITOR_NODES.file, attrs: { attachmentId: uploaded.id, name: uploaded.name } };
     const where = position === undefined ? current.state.selection.from : Math.min(position, current.state.doc.content.size);
     current.chain().insertContentAt(where, node).run();
     if (position !== undefined) position = where + 1;
+    if (imagesOnly && files.length === 1) askForWords(uploaded.id);
   }
 }
 
@@ -164,20 +190,20 @@ const editorProps = () => ({
   handleKeyDown: (_view: EditorView, event: KeyboardEvent): boolean => props.keydown?.(event) === true,
   handlePaste: onPaste,
   handleDrop: onDrop,
-  transformPastedHTML: pastedHtmlForSubset,
+  transformPastedHTML: props.dialect?.pastedHtml ?? pastedHtmlForSubset,
   transformPasted: (slice: Slice): Slice => new Slice(stripUnknownAttachments(slice.content), slice.openStart, slice.openEnd),
 });
 
 function refresh(): void {
   const current = editor.value;
   if (current === undefined) return;
-  const { markdown, document } = editorMarkdown(current.getJSON(), window.location.origin);
+  const { markdown, document } = (props.dialect?.write ?? editorMarkdown)(current.getJSON(), window.location.origin);
   state.value = { markdown, length: markdown.length, over: markdown.length > props.max, blank: document.blocks.length === 0 };
   emit('change', state.value);
 }
 
 const editor = useEditor({
-  extensions: richTextExtensions({ headingLevels: props.headingLevels, imageSource: (attachmentId) => props.imageSource(attachmentId), imageLabel: (alt) => t('tickets.markdown.image', { alt }) }),
+  extensions: (props.dialect?.extensions ?? richTextExtensions)({ headingLevels: props.headingLevels, imageSource: (attachmentId) => props.imageSource(attachmentId), imageLabel: (alt) => t('tickets.markdown.image', { alt }) }),
   editable: !props.disabled,
   ...(props.content === undefined ? {} : { content: props.content }),
   editorProps: editorProps(),
@@ -207,61 +233,64 @@ onBeforeUnmount(() => editor.value?.destroy());
  * paint, the same bar it keeps once the editor exists. The parent puts its send button at the end of the bar (`send`) and its files between the text and the bar
  * (`attachments`); a surface without either keeps the same bar.
  */
-interface Tool {
-  readonly key: string;
-  readonly label: string;
-  readonly icon: IconName;
-  /** A format: whether it applies where the caret is. */
-  readonly pressed?: boolean;
-  /** A tool that opens a panel: whether it is open. */
-  readonly expanded?: boolean;
-  readonly disabled: boolean;
-  /** Why a disabled tool cannot be used, as its title and its accessible description. */
-  readonly note?: string;
-  readonly run: () => void;
-}
-/** The tools of one mode of the bar: `primary` in the bar while they fit, `extra` always in ⋯. */
-interface ToolGroup {
-  readonly primary: readonly Tool[];
-  readonly extra: readonly Tool[];
-}
+type Tool = RichTextTool;
 const quiet = { scrollIntoView: false } as const;
 const chain = () => editor.value?.chain().focus(undefined, quiet);
 /** The tools work from the first paint: a command waits for nothing but the editor, and does nothing without it. */
 const ready = computed(() => !props.disabled);
 const formatting = ref(false);
 
-const formatTools = computed((): ToolGroup => {
+const formatTools = computed((): RichTextToolGroup => {
   const current = editor.value;
-  const format = (key: string, icon: IconName, name: string, run: () => void, attributes?: Record<string, unknown>): Tool => ({
+  const format = (key: string, icon: IconName, name: string, run: () => void, attributes?: Record<string, unknown>, ofBlock = false): Tool => ({
     key,
     label: t(`tickets.editor.${key}`),
     icon,
     pressed: current?.isActive(name, attributes) === true,
-    disabled: !ready.value,
+    disabled: !ready.value || (ofBlock && inLine.value),
     run,
   });
+  const block = (key: string, icon: IconName, name: string, run: () => void, attributes?: Record<string, unknown>): Tool => format(key, icon, name, run, attributes, true);
   return {
     primary: [
       format('bold', 'bold', 'bold', () => chain()?.toggleBold().run()),
       format('italic', 'italic', 'italic', () => chain()?.toggleItalic().run()),
-      format('bulletList', 'bullet-list', 'bulletList', () => chain()?.toggleBulletList().run()),
-      format('orderedList', 'ordered-list', 'orderedList', () => chain()?.toggleOrderedList().run()),
+      block('bulletList', 'bullet-list', 'bulletList', () => chain()?.toggleBulletList().run()),
+      block('orderedList', 'ordered-list', 'orderedList', () => chain()?.toggleOrderedList().run()),
     ],
     extra: [
-      ...props.headingLevels.map((level) => ({ ...format(`h${String(level)}`, 'heading', 'heading', () => chain()?.toggleHeading({ level }).run(), { level }), label: t('tickets.editor.heading', { level }) })),
+      ...props.headingLevels.map((level) => ({ ...block(`h${String(level)}`, 'heading', 'heading', () => chain()?.toggleHeading({ level }).run(), { level }), label: t('tickets.editor.heading', { level }) })),
       format('underline', 'underline', 'underline', () => chain()?.toggleUnderline().run()),
       format('strike', 'strike', 'strike', () => chain()?.toggleStrike().run()),
-      format('quote', 'quote', 'blockquote', () => chain()?.toggleBlockquote().run()),
+      block('quote', 'quote', 'blockquote', () => chain()?.toggleBlockquote().run()),
       format('code', 'code', 'code', () => chain()?.toggleCode().run()),
-      format('codeBlock', 'code-block', 'codeBlock', () => chain()?.toggleCodeBlock().run()),
+      block('codeBlock', 'code-block', 'codeBlock', () => chain()?.toggleCodeBlock().run()),
     ],
   };
 });
 
+const imageTypes = props.dialect?.imageTypes.join(',') ?? 'image/png,image/jpeg,image/gif,image/webp';
 const imageInput = ref<HTMLInputElement>();
 const fileInput = ref<HTMLInputElement>();
-const insertTools = computed((): ToolGroup => ({
+/** The caret is where only words go (a cell of a table): the formats of a whole block do not apply. */
+const inLine = computed(() => {
+  const parent = editor.value?.state.selection.$from.parent;
+  return parent?.isTextblock === true && !(parent.type.spec.group ?? '').split(' ').includes('block');
+});
+const ownTools = computed((): RichTextToolGroup => {
+  const own = props.dialect?.tools(editor.value) ?? { primary: [], extra: [] };
+  const wired = (tool: Tool): Tool => ({ ...tool, disabled: tool.disabled || !ready.value, ...(tool.menu === undefined ? {} : { expanded: menuKey.value === tool.key, run: () => void toggleMenu(tool.key) }) });
+  return { primary: own.primary.map(wired), extra: own.extra.map(wired) };
+});
+const fileTool = computed((): Tool => ({
+  key: 'file',
+  label: props.attach === undefined ? t('tickets.editor.file') : t('tickets.attachments.add'),
+  icon: 'paperclip',
+  disabled: !ready.value || (props.attach !== undefined && props.attachBlocked !== undefined),
+  ...(props.attach !== undefined && props.attachBlocked !== undefined ? { note: props.attachBlocked } : {}),
+  run: () => (props.attach ?? (() => fileInput.value?.click()))(),
+}));
+const insertTools = computed((): RichTextToolGroup => ({
   primary: [
     { key: 'link', label: t('tickets.editor.link'), icon: 'link', expanded: linking.value !== undefined, disabled: !ready.value, run: openLink },
     { key: 'emoji', label: t('tickets.editor.emoji'), icon: 'smile', expanded: picking.value, disabled: !ready.value, run: toggleEmojis },
@@ -269,18 +298,12 @@ const insertTools = computed((): ToolGroup => ({
       ? []
       : [
           { key: 'image', label: t('tickets.editor.image'), icon: 'image', disabled: !ready.value, run: () => imageInput.value?.click() },
-          {
-            key: 'file',
-            label: props.attach === undefined ? t('tickets.editor.file') : t('tickets.attachments.add'),
-            icon: 'paperclip',
-            disabled: !ready.value || (props.attach !== undefined && props.attachBlocked !== undefined),
-            ...(props.attach !== undefined && props.attachBlocked !== undefined ? { note: props.attachBlocked } : {}),
-            run: () => (props.attach ?? (() => fileInput.value?.click()))(),
-          },
+          ...(imagesOnly ? [] : [fileTool.value]),
           { key: 'imageAlt', label: t('tickets.editor.imageAlt'), icon: 'image-text', expanded: describing.value !== undefined, disabled: !ready.value || selectedImage.value === undefined, run: openImageAlt },
         ] satisfies Tool[]),
+    ...ownTools.value.primary,
   ],
-  extra: [],
+  extra: ownTools.value.extra,
 }));
 
 /** The width the tools have (the bar less `Aa` and what the parent puts at its end), measured as it changes; unknown until then, which keeps every tool. */
@@ -308,32 +331,51 @@ function toggleFormatting(): void {
   formatting.value = !formatting.value;
 }
 
-// ⋯: the tools that did not fit, as a menu over the text. Escape closes it and gives the focus back to ⋯.
-const moreOpen = ref(false);
+// ⋯ (the tools that did not fit) and the menu of a tool that has one, over the text. Escape closes it and gives the focus back to what opened it.
+const MORE = 'more';
+const menuKey = ref<string>();
+const menuTools = computed((): readonly Tool[] => {
+  if (menuKey.value === MORE) return shown.value.more;
+  return [...shown.value.bar, ...shown.value.more].find((tool) => tool.key === menuKey.value)?.menu ?? [];
+});
+const menuName = computed(() => (menuKey.value === MORE ? t('tickets.editor.more') : [...shown.value.bar, ...shown.value.more].find((tool) => tool.key === menuKey.value)?.label));
 const moreButton = ref<HTMLButtonElement>();
-const moreMenu = ref<HTMLElement>();
-const menuItems = (): HTMLButtonElement[] => [...(moreMenu.value?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? [])];
-async function toggleMore(): Promise<void> {
-  const open = !moreOpen.value;
+const menu = ref<HTMLElement>();
+const menuItems = (): HTMLButtonElement[] => [...(menu.value?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? [])];
+const triggerOf = (tool: string | undefined): HTMLElement | null => (tool === undefined ? null : (root.value?.querySelector<HTMLElement>(`[role="toolbar"] [data-tool="${tool}"]`) ?? null));
+async function toggleMenu(key: string): Promise<void> {
+  const open = menuKey.value !== key;
   closePanels();
-  moreOpen.value = open;
   if (!open) return;
+  menuKey.value = key;
   await nextTick();
+  placeMenu(key);
   menuItems()[0]?.focus();
 }
-function closeMore(): void {
-  moreOpen.value = false;
-  moreButton.value?.focus();
+/** The menu of a tool opens over its button, as far to the end as the frame lets it; ⋯ keeps the end of the bar. */
+const menuStart = ref<string>();
+function placeMenu(key: string): void {
+  const [box, trigger, frame] = [menu.value, triggerOf(key), menu.value?.offsetParent];
+  menuStart.value = undefined;
+  if (key === MORE || box === undefined || trigger === null || frame === null || frame === undefined) return;
+  const start = trigger.getBoundingClientRect().left - frame.getBoundingClientRect().left;
+  menuStart.value = `max(0px, min(${String(start)}px, 100% - ${String(box.offsetWidth + 4)}px))`;
 }
-function chooseMore(tool: Tool): void {
-  moreOpen.value = false;
+function closeMenu(): void {
+  const key = menuKey.value;
+  menuKey.value = undefined;
+  (triggerOf(key) ?? moreButton.value)?.focus();
+}
+function chooseInMenu(tool: Tool): void {
+  menuKey.value = undefined;
+  editor.value?.view.focus(); // at once: what is typed right after goes in the text, not to a menu that is gone
   tool.run();
 }
 function onMenuKey(event: KeyboardEvent): void {
   if (event.key === 'Escape') {
     event.preventDefault();
     event.stopPropagation();
-    closeMore();
+    closeMenu();
     return;
   }
   const items = menuItems();
@@ -430,10 +472,7 @@ function opened(tool: string): void {
 function dismiss(): void {
   const tool = opener;
   closePanels();
-  void nextTick(() => {
-    const trigger = tool === undefined ? null : root.value?.querySelector<HTMLElement>(`[role="toolbar"] [data-tool="${tool}"]`);
-    (trigger ?? moreButton.value)?.focus();
-  });
+  void nextTick(() => (triggerOf(tool) ?? moreButton.value)?.focus());
 }
 function onPopKey(event: KeyboardEvent): void {
   if (event.key !== 'Escape') return;
@@ -443,7 +482,7 @@ function onPopKey(event: KeyboardEvent): void {
 }
 const onOutside = (event: Event): void => {
   if (event.target instanceof Node && root.value?.contains(event.target)) return;
-  if (linking.value !== undefined || describing.value !== undefined || picking.value || moreOpen.value) closePanels();
+  if (linking.value !== undefined || describing.value !== undefined || picking.value || menuKey.value !== undefined) closePanels();
 };
 onMounted(() => document.addEventListener('pointerdown', onOutside));
 onBeforeUnmount(() => document.removeEventListener('pointerdown', onOutside));
@@ -476,7 +515,7 @@ function closePanels(): void {
   linking.value = undefined;
   describing.value = undefined;
   picking.value = false;
-  moreOpen.value = false;
+  menuKey.value = undefined;
   opener = undefined;
 }
 
@@ -609,6 +648,7 @@ defineExpose({
               :title="tool.note ?? tool.label"
               :aria-describedby="tool.note === undefined ? undefined : `${id}-note-${tool.key}`"
               :aria-pressed="tool.pressed"
+              :aria-haspopup="tool.menu === undefined ? undefined : 'menu'"
               :aria-expanded="tool.expanded"
               :disabled="tool.disabled"
               @mousedown.prevent
@@ -625,11 +665,11 @@ defineExpose({
               :aria-label="t('tickets.editor.more')"
               :title="t('tickets.editor.more')"
               aria-haspopup="menu"
-              :aria-expanded="moreOpen ? 'true' : 'false'"
-              :aria-controls="moreOpen ? `${id}-more` : undefined"
+              :aria-expanded="menuKey === MORE ? 'true' : 'false'"
+              :aria-controls="menuKey === MORE ? `${id}-menu` : undefined"
               :disabled="!ready"
               @mousedown.prevent
-              @click="toggleMore"
+              @click="toggleMenu(MORE)"
             >
               <UiIcon name="more" :size="18" />
             </button>
@@ -784,17 +824,18 @@ defineExpose({
           class="sr-only"
         >{{ tool.note }}</span>
         <div
-          v-if="moreOpen"
-          :id="`${id}-more`"
-          ref="moreMenu"
+          v-if="menuKey !== undefined"
+          :id="`${id}-menu`"
+          ref="menu"
           class="rich__pop rich__menu"
           role="menu"
-          :aria-label="t('tickets.editor.more')"
-          data-part="more-menu"
+          :style="menuStart === undefined ? undefined : { insetInline: `${menuStart} auto` }"
+          :aria-label="menuName"
+          :data-part="menuKey === MORE ? 'more-menu' : 'tool-menu'"
           @keydown="onMenuKey"
         >
           <button
-            v-for="tool in shown.more"
+            v-for="tool in menuTools"
             :key="tool.key"
             type="button"
             class="rich__menu-item"
@@ -806,7 +847,7 @@ defineExpose({
             :disabled="tool.disabled"
             tabindex="-1"
             @mousedown.prevent
-            @click="chooseMore(tool)"
+            @click="chooseInMenu(tool)"
           >
             <UiIcon :name="tool.icon" :size="18" />
             <span>{{ tool.label }}</span>
@@ -817,7 +858,7 @@ defineExpose({
             ref="imageInput"
             class="rich__input"
             type="file"
-            accept="image/png,image/jpeg,image/gif,image/webp"
+            :accept="imageTypes"
             multiple
             tabindex="-1"
             :aria-label="t('tickets.editor.image')"
@@ -825,6 +866,7 @@ defineExpose({
             @change="onChoose($event, 'auto')"
           >
           <input
+            v-if="!imagesOnly"
             ref="fileInput"
             class="rich__input"
             type="file"
@@ -843,7 +885,7 @@ defineExpose({
       role="status"
       data-part="remote-image-dropped"
     >
-      {{ t('tickets.editor.remoteImageDropped', droppedRemote) }}
+      {{ dialect?.remoteImagesDropped(droppedRemote) ?? t('tickets.editor.remoteImageDropped', droppedRemote) }}
     </p>
     <p
       :id="`${id}-counter`"
@@ -852,7 +894,7 @@ defineExpose({
       data-part="markdown-counter"
       :role="state.over ? 'alert' : undefined"
     >
-      {{ state.over ? t('tickets.editor.counterOver', { max: n(max) }) : t('tickets.editor.counter', { length: n(state.length), max: n(max) }) }}
+      {{ state.over ? (dialect?.overLimit(n(max)) ?? t('tickets.editor.counterOver', { max: n(max) })) : t('tickets.editor.counter', { length: n(state.length), max: n(max) }) }}
     </p>
   </div>
 </template>
@@ -860,12 +902,14 @@ defineExpose({
 <style scoped>
 .rich {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-1);
 }
 
 /* One frame: the text on top, the bar under it. The frame, not the field, wears the edge, so the bar reads as part of what is written. */
 .rich__frame {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   background: var(--color-surface);
   border: 1px solid var(--color-line-strong);
   border-radius: var(--radius-md);
@@ -1062,6 +1106,12 @@ defineExpose({
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-1);
+}
+
+/* The buttons of a panel say words: as wide as they are, not the square of an icon. */
+.rich__panel-actions .rich__tool {
+  inline-size: auto;
+  padding-inline: var(--space-2);
 }
 
 .rich__emoji {

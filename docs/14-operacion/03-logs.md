@@ -83,7 +83,11 @@ docker compose logs caddy mongo
 - **Almacén:** `attachment_store_probe_failed` nombra el permiso que falta en la prueba del almacén. Los logs del
   comando `attachments copy-store` (`attachments_copy_organization`, `attachments_copy_finished`,
   `attachments_copy_failed`, `attachment_copy_missing`, `attachment_copy_mismatch`, `attachment_verify_mismatch`) se
-  explican en [Cambiar el almacén de adjuntos](06-cambiar-el-almacen-de-adjuntos.md).
+  explican en [Cambiar el almacén de adjuntos](06-cambiar-el-almacen-de-adjuntos.md). Las imágenes de los artículos
+  escriben `unused_article_images_swept` (con `checked` y `deleted`) cuando se borran las que ningún artículo usa,
+  `article_image_content_missing` (con el id) si una fila no tiene contenido en el almacén, `article_image_read_forbidden`
+  si S3 niega la lectura y `article_image_delete_failed` (con los ids del producto y de la imagen) si no se pudo borrar una.
+  La limpieza lo intenta de nuevo al día siguiente; la imagen de un producto eliminado hay que borrarla a mano.
 
 ## Respuesta común
 

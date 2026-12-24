@@ -167,6 +167,12 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   // The academy (ADR-0170): B's article names nothing in A, and B's product, which the attacker's forged memberships name, has nothing to show or to write in.
   'GET /v1/knowledge/products': () => [probe('attacker', 'GET', '/v1/knowledge/products', 200)],
   'GET /v1/knowledge/products/{productId}/topics': (_, b) => [answering(probe('attacker', 'GET', `/v1/knowledge/products/${b.productId}/topics`, 200), { items: [] })],
+  // B's product takes no image from A, and an image of B is none under B's product nor under A's own.
+  'POST /v1/knowledge/products/{productId}/images': (_, b) => [probe('attacker', 'POST', `/v1/knowledge/products/${b.productId}/images`, UNKNOWN_REFERENCE)],
+  'GET /v1/knowledge/products/{productId}/images/{imageId}': (a, b) => [
+    probe('attacker', 'GET', `/v1/knowledge/products/${b.productId}/images/${b.articleImageId}`, NOT_FOUND),
+    probe('attacker', 'GET', `/v1/knowledge/products/${a.productId}/images/${b.articleImageId}`, NOT_FOUND),
+  ],
   'GET /v1/knowledge/articles': (_, b) => [answering(probe('attacker', 'GET', `/v1/knowledge/articles?productId=${b.productId}`, 200), { items: [] })],
   'POST /v1/knowledge/articles': (_, b) => [probe('attacker', 'POST', '/v1/knowledge/articles', UNKNOWN_REFERENCE, { ...ARTICLE_BODY, productId: b.productId })],
   'GET /v1/knowledge/articles/{id}': (_, b) => [probe('attacker', 'GET', `/v1/knowledge/articles/${b.articleId}`, NOT_FOUND)],

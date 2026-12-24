@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { setup } from '@nuxt/test-utils/e2e';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import { login, mutate, send } from './support/browser';
+import { login, mutate, panelOrigin, send } from './support/browser';
 import type { Jar } from './support/browser';
 import { startFakeApi } from './support/fake-api';
 import { PANEL_SETUP_TIMEOUT_MS, panelTestEnv } from './support/panel-env';
@@ -98,5 +98,65 @@ describe('the articles of Dojo (ADR-0170 §1)', () => {
     const response = await mutate(jar, 'POST', `/api/knowledge/articles/${ARTICLE}/publish`, { expectedVersion: 1 });
     expect(response.status).toBe(status);
     expect(await response.json()).toMatchObject({ data: { code, field: 'summary', reason: 'REQUIRED' } });
+  });
+});
+
+describe('the images of the articles (ADR-0170 §1)', () => {
+  const ROUTE = `/api/knowledge/products/${PRODUCT}/images`;
+  const UPSTREAM = `/v1/knowledge/products/${PRODUCT}/images`;
+  const upload = (parts: ReadonlyArray<{ name: string; filename?: string; bytes: Uint8Array<ArrayBuffer> }>): Promise<Response> => {
+    const form = new FormData();
+    for (const { name, filename, bytes } of parts) form.append(name, new Blob([bytes], { type: 'image/png' }), filename);
+    return send(jar, ROUTE, { method: 'POST', headers: { origin: panelOrigin(), 'x-tasuke-csrf': '1' }, body: form });
+  };
+
+  it('passes one image on with its bytes and type, without its name, and answers its id', async () => {
+    const image = { id: ARTICLE, width: 640, height: 480 };
+    api.stub('POST', UPSTREAM, { status: 201, body: image });
+    const response = await upload([{ name: 'file', filename: 'cliente-acme.png', bytes: new TextEncoder().encode('PNG-BYTES-intact') }]);
+    expect([response.status, await response.json()]).toEqual([201, image]);
+    const forwarded = String(callTo('POST', UPSTREAM)?.body);
+    expect(forwarded).toMatch(/name="file"/);
+    expect(forwarded).toMatch(/Content-Type: image\/png\r\n\r\nPNG-BYTES-intact\r\n/);
+    expect(forwarded).not.toContain('acme');
+  });
+
+  it('refuses what is not one file, and a file over 5 MB, without asking the API', async () => {
+    const bytes = new Uint8Array([1]);
+    for (const parts of [[{ name: 'other', filename: 'a.png', bytes }], [{ name: 'file', filename: 'a.png', bytes }, { name: 'extra', filename: 'b.png', bytes }]]) {
+      const response = await upload(parts);
+      expect([response.status, await response.json()]).toMatchObject([422, { data: { code: 'INVALID_ARTICLE_IMAGE' } }]);
+    }
+    const heavy = await upload([{ name: 'file', filename: 'a.png', bytes: new Uint8Array(5 * 1024 * 1024 + 1) }]);
+    expect([heavy.status, await heavy.json()]).toMatchObject([413, { data: { code: 'ARTICLE_IMAGE_TOO_LARGE' } }]);
+    expect(api.calls).toHaveLength(0);
+  });
+
+  it('forwards the refusal of the API with its code', async () => {
+    api.stub('POST', UPSTREAM, { status: 415, code: 'UNSUPPORTED_ARTICLE_IMAGE_TYPE' });
+    const response = await upload([{ name: 'file', filename: 'a.png', bytes: new Uint8Array([1]) }]);
+    expect([response.status, await response.json()]).toMatchObject([415, { data: { code: 'UNSUPPORTED_ARTICLE_IMAGE_TYPE' } }]);
+  });
+
+  it('shows an image that can neither run nor be sniffed, kept by the browser of the agent only', async () => {
+    const bytes = Buffer.from([0x52, 0x49, 0x46, 0x46, 0x00, 0xff]);
+    api.stub('GET', `${UPSTREAM}/${ARTICLE}`, { status: 200, body: bytes, contentType: 'image/webp' });
+    const response = await send(jar, `${ROUTE}/${ARTICLE}`);
+    expect(response.status).toBe(200);
+    expect(Object.fromEntries(['content-type', 'x-content-type-options', 'content-security-policy', 'cache-control'].map((name) => [name, response.headers.get(name)]))).toEqual({
+      'content-type': 'image/webp',
+      'x-content-type-options': 'nosniff',
+      'content-security-policy': "default-src 'none'; sandbox",
+      'cache-control': 'private, max-age=31536000, immutable',
+    });
+    expect(Buffer.from(await response.arrayBuffer())).toEqual(bytes);
+  });
+
+  it('forwards an image that is not there, never kept, and refuses an id that is none', async () => {
+    api.stub('GET', `${UPSTREAM}/${ARTICLE}`, { status: 404, code: 'ARTICLE_IMAGE_NOT_FOUND' });
+    const missing = await send(jar, `${ROUTE}/${ARTICLE}`);
+    expect([missing.status, await missing.json()]).toMatchObject([404, { data: { code: 'ARTICLE_IMAGE_NOT_FOUND' } }]);
+    expect(missing.headers.get('cache-control') ?? '').not.toContain('immutable');
+    expect((await send(jar, `${ROUTE}/menu`)).status).toBe(422);
   });
 });

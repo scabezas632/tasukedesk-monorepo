@@ -1,8 +1,11 @@
 import { Inject, Injectable, Module } from '@nestjs/common';
 import type { OnModuleInit } from '@nestjs/common';
+import { ConfigModule } from '@nestjs/config';
+import type { ConfigType } from '@nestjs/config';
 import { knowledgeEventSchemas } from '@tasuke/contracts';
 import type { Model } from 'mongoose';
 import { TOPIC_ARTICLE_REFERENCES } from '../products/products.tokens.js';
+import { attachmentStoreConfig } from '../shared/infrastructure/attachment-store/attachment-store.config.js';
 import { EventingModule } from '../shared/infrastructure/eventing.module.js';
 import { AGGREGATE_WRITER, EVENT_SCHEMA_REGISTRY } from '../shared/infrastructure/messaging/messaging.tokens.js';
 import type { AggregateWriter } from '../shared/infrastructure/persistence/aggregate-writer.js';
@@ -14,12 +17,26 @@ import { TenantScopedCollection } from '../shared/infrastructure/persistence/ten
 import { TENANT_CONTEXT } from '../shared/infrastructure/tenancy/tenancy.tokens.js';
 import type { TenantContext } from '../shared/infrastructure/tenancy/tenant-context.js';
 import type { ArticleRepository } from './domain/article.repository.js';
+import { articleImageStoreOf } from './infrastructure/article-images/article-image-store.factory.js';
 import { ArticleTopicReferences } from './infrastructure/article-topic-references.js';
+import { ArticleImageSchema } from './infrastructure/persistence/article-image.schema.js';
+import type { ArticleImageDoc } from './infrastructure/persistence/article-image.schema.js';
 import { ArticleEditorSchema, ArticleSchema, ArticleVersionSchema } from './infrastructure/persistence/article.schema.js';
 import type { ArticleDoc, ArticleEditorDoc, ArticleVersionDoc } from './infrastructure/persistence/article.schema.js';
 import { MongoArticleEditingStore } from './infrastructure/persistence/mongo-article-editing.store.js';
+import { MongoArticleImageRepository } from './infrastructure/persistence/mongo-article-image.repository.js';
 import { MongoArticleRepository, MongoArticleVersionRepository } from './infrastructure/persistence/mongo-article.repository.js';
-import { ARTICLE_EDITING_STORE, ARTICLE_EDITOR_MODEL, ARTICLE_MODEL, ARTICLE_REPOSITORY, ARTICLE_VERSION_MODEL, ARTICLE_VERSION_REPOSITORY } from './knowledge.tokens.js';
+import {
+  ARTICLE_EDITING_STORE,
+  ARTICLE_EDITOR_MODEL,
+  ARTICLE_IMAGE_MODEL,
+  ARTICLE_IMAGE_REPOSITORY,
+  ARTICLE_IMAGE_STORE,
+  ARTICLE_MODEL,
+  ARTICLE_REPOSITORY,
+  ARTICLE_VERSION_MODEL,
+  ARTICLE_VERSION_REPOSITORY,
+} from './knowledge.tokens.js';
 
 /** Registers the payload contract of every knowledge event before the dispatcher starts (ADR-0021): an event without one is refused by the outbox mapper. */
 @Injectable()
@@ -33,7 +50,7 @@ class KnowledgeEventRegistration implements OnModuleInit {
 
 /** The articles store (ADR-0170 §1): a module of its own, like the other stores, so products reads its topic references without a cycle. */
 @Module({
-  imports: [MongoModule, EventingModule],
+  imports: [MongoModule, EventingModule, ConfigModule.forFeature(attachmentStoreConfig)],
   providers: [
     { provide: ARTICLE_MODEL, useFactory: (models: TenantModels) => models.model<ArticleDoc>('Article', ArticleSchema), inject: [TENANT_MODELS] },
     { provide: ARTICLE_VERSION_MODEL, useFactory: (models: TenantModels) => models.model<ArticleVersionDoc>('ArticleVersion', ArticleVersionSchema), inject: [TENANT_MODELS] },
@@ -53,10 +70,29 @@ class KnowledgeEventRegistration implements OnModuleInit {
       useFactory: (model: Model<ArticleEditorDoc>, tenants: TenantContext) => new MongoArticleEditingStore(new TenantScopedCollection(model, tenants)),
       inject: [ARTICLE_EDITOR_MODEL, TENANT_CONTEXT],
     },
+    { provide: ARTICLE_IMAGE_MODEL, useFactory: (models: TenantModels) => models.model<ArticleImageDoc>('ArticleImage', ArticleImageSchema), inject: [TENANT_MODELS] },
+    {
+      provide: ARTICLE_IMAGE_REPOSITORY,
+      useFactory: (model: Model<ArticleImageDoc>, tenants: TenantContext) => new MongoArticleImageRepository(new TenantScopedCollection(model, tenants)),
+      inject: [ARTICLE_IMAGE_MODEL, TENANT_CONTEXT],
+    },
+    // ADR-0170 §1: a store of its own, in the same place (`ATTACHMENT_STORE`) as the attachments, the logos and the avatars.
+    { provide: ARTICLE_IMAGE_STORE, useFactory: (config: ConfigType<typeof attachmentStoreConfig>, models: TenantModels) => articleImageStoreOf(config, models), inject: [attachmentStoreConfig.KEY, TENANT_MODELS] },
     // ADR-0115 §2: what products asks of the articles when a topic is deleted (how many name it, and their cleanup).
     { provide: TOPIC_ARTICLE_REFERENCES, useFactory: (articles: ArticleRepository) => new ArticleTopicReferences(articles), inject: [ARTICLE_REPOSITORY] },
     KnowledgeEventRegistration,
   ],
-  exports: [ARTICLE_MODEL, ARTICLE_VERSION_MODEL, ARTICLE_EDITOR_MODEL, ARTICLE_REPOSITORY, ARTICLE_VERSION_REPOSITORY, ARTICLE_EDITING_STORE, TOPIC_ARTICLE_REFERENCES],
+  exports: [
+    ARTICLE_MODEL,
+    ARTICLE_VERSION_MODEL,
+    ARTICLE_EDITOR_MODEL,
+    ARTICLE_IMAGE_MODEL,
+    ARTICLE_REPOSITORY,
+    ARTICLE_VERSION_REPOSITORY,
+    ARTICLE_EDITING_STORE,
+    ARTICLE_IMAGE_REPOSITORY,
+    ARTICLE_IMAGE_STORE,
+    TOPIC_ARTICLE_REFERENCES,
+  ],
 })
 export class KnowledgeStoreModule {}

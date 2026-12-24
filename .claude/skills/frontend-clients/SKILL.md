@@ -130,6 +130,9 @@ clients are thin.
 - Articles of Dojo (ADR-0170 §1): `utils/articles.ts` holds the form, its checks and the calls (`articleActions`); `components/dojo/ArticleEditor.vue` owns
   the article from the moment it opens. Every change sends the `version` it read; on `CONCURRENT_MODIFICATION` it reads the latest and keeps what was typed
   beside it, never over it. Who else is editing is a notice renewed every 20 s, never a lock. Topics come from `useDojoTopics`, not from the Desk directory.
+- The text of an article is a message's markdown plus tables and callouts (`parseArticleMarkdown` of the SDK). `ArticleText.vue` writes it with the one
+  `RichTextEditor`, which takes a surface's own schema, markdown and tools as a `RichTextDialect` (`utils/rich-text-dialect.ts`); `ArticleBody.vue` reads it.
+  Both share `assets/css/article-blocks.css`. A new block goes into all of them, never into the editor of the messages.
 - Brand (ADR-0163): `/product/brand` and `/platform/brand` edit the logo, colours and radius that the widget and the public pages share; the
   «Widget» pages edit what only the widget has, plus its overrides of the brand, and the «Páginas públicas» ones (`/product/public-pages`,
   `/platform/public-pages`, beside «Marca») do the same for the satisfaction survey and the missing-fields form. All are `WidgetAppearancePanel`

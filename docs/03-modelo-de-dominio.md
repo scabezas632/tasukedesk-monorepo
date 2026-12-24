@@ -879,6 +879,13 @@ rutas están en [04](04-casos-de-uso.md).
   (`ArticleVersionRepository`). Se leen con permiso de Autor.
 - **Qué hace falta.** Un borrador solo necesita título. Publicar pide resumen, texto y, si el producto tiene temas activos, al
   menos uno. Máximos: título 120 caracteres, resumen 300 en una línea, texto 25.000, 20 temas y 1000 artículos por producto.
+- **Texto.** El mismo Markdown cerrado de los mensajes, más dos bloques: tablas (hasta 8 columnas, sin alinear, con la primera
+  fila como encabezado) y avisos (`> [!NOTE]`, `> [!TIP]` y `> [!WARNING]`: Nota, Consejo y Atención). Los dos van solos, nunca
+  dentro de una lista, una cita u otro aviso. Un artículo no lleva archivos.
+- **Imágenes (`ArticleImage`).** Son del producto: un artículo las nombra por su id y cada una lleva un texto que dice qué
+  muestra. PNG, JPEG o WebP sin animación, hasta 5 MB, y hasta 50 por artículo. Se guarda una copia en WebP, sin los metadatos
+  del archivo. Con lectura solo se ve la que muestra un artículo publicado. La que ningún borrador, publicación ni versión
+  nombra se borra a los 7 días.
 - **Temas.** Solo se agregan temas activos del producto; uno que se archiva después se conserva. Eliminar un tema lo quita de los
   artículos, sin publicarlos ni cambiar quién los editó, y el diálogo dice en cuántos está.
 - **Dos personas a la vez.** Cada cambio lleva la versión que la persona leyó: si el artículo cambió, 409
@@ -1016,6 +1023,8 @@ Decisiones donde los documentos no decían. Ninguna cambia un ADR vigente, salvo
 | Tasuke Dojo (la academia, en el panel) | `knowledge` (contexto); en el panel, la aplicación `dojo` |
 | Autor / Editor (rol en Dojo) | `AUTHOR` / `EDITOR` (`Agent.knowledgeMemberships`; `GrantKnowledgeRole`, `RevokeKnowledgeRole`) |
 | Artículo (de Tasuke Dojo) | `Article`; sus versiones publicadas, `ArticleVersion` |
+| Aviso (dentro de un artículo: Nota, Consejo, Atención) | callout (`NOTE`, `TIP`, `WARNING`) |
+| Imagen de un artículo | `ArticleImage` |
 | Quién llama | `GetMe` (`GET /v1/me`) |
 | Perfil del agente (la página «Mi perfil», [ADR-0102](adr/0102-perfil-del-agente.md)) | agent profile (`GetOwnProfile`, `GET /v1/me/profile`) |
 | Nombre visible (del agente; lo manda el proveedor confiable) | `Agent.displayName` (`SyncAgentDisplayName` al ingresar, `RenameAgent`; evento `identity.agent-renamed`) |

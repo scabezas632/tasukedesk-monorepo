@@ -10,7 +10,7 @@ import UiNotice from '../ui/UiNotice.vue';
 import ArticleBody from './ArticleBody.vue';
 
 /** ADR-0170 §1: every version of the article that was published, the last one first, each open to read as the customers saw it. `current` is the one they read now, if any. */
-const props = defineProps<{ articleId: string; current: number | undefined; actions: Pick<ArticleActions, 'versions' | 'version'> }>();
+const props = defineProps<{ articleId: string; productId: string; current: number | undefined; actions: Pick<ArticleActions, 'versions' | 'version'> }>();
 const { t, te, locale } = useI18n();
 
 type VersionItem = ArticleVersionList['items'][number];
@@ -118,6 +118,7 @@ const title = computed(() => t('dojo.article.versions.version', { number: readin
         <h3>{{ read.content.title }}</h3>
         <ArticleBody
           :content="read.content"
+          :product-id="productId"
           :level="4"
         />
       </div>

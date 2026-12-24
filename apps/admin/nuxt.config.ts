@@ -51,6 +51,7 @@ export default defineNuxtConfig({
     '~/assets/css/tokens.css',
     '~/assets/css/base.css',
     '~/assets/css/config.css',
+    '~/assets/css/article-blocks.css',
   ],
   app: {
     head: {

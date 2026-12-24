@@ -29,10 +29,13 @@ export const MAX_ARTICLE_TITLE = 120;
 export const MAX_ARTICLE_SUMMARY = 300;
 export const MAX_ARTICLE_TEXT = 25_000;
 export const MAX_ARTICLE_TOPICS = 20;
+/** One image as it is uploaded; the API stores a lighter copy of it. */
+export const MAX_ARTICLE_IMAGE_BYTES = 5 * 1024 * 1024;
+export const MAX_ARTICLE_IMAGES = 50;
 
 /**
- * What an author writes (ADR-0170 §1). The wire takes a coarse length: the domain counts characters and names the field it refuses. `text` is markdown of the closed subset
- * (`message-markdown`). A draft needs a title only; publishing needs the rest. STRICT.
+ * What an author writes (ADR-0170 §1). The wire takes a coarse length: the domain counts characters and names the field it refuses. `text` is markdown of the articles' subset
+ * (`article-markdown`), whose images are ids of `POST /v1/knowledge/products/:productId/images`. A draft needs a title only; publishing needs the rest. STRICT.
  */
 export const articleContentRequestSchema = z.strictObject({
   title: z.string().max(4 * MAX_ARTICLE_TITLE),
@@ -95,7 +98,7 @@ export type ArticleContent = z.infer<typeof articleContentSchema>;
 export const publishedArticleSchema = z.object({ number: z.int().min(1), content: articleContentSchema, publishedAt: instant, publishedBy: articlePersonSchema.nullable() }).meta({ id: 'PublishedArticle' });
 export type PublishedArticle = z.infer<typeof publishedArticleSchema>;
 
-/** `GET /v1/knowledge/articles/:id`. `draft` is `null` when there are no changes pending, and always for whoever only reads; `published` is there while the customers read it. */
+/** `GET /v1/knowledge/articles/:id`. `draft` is `null` when there are no changes pending, and always for whoever only reads, whose `version` is the number of the publication: it does not move when somebody saves a draft. `published` is there while the customers read it. */
 export const articleSchema = z
   .object({
     id,
@@ -123,3 +126,7 @@ export type ArticleEditors = z.infer<typeof articleEditorsSchema>;
 /** `GET /v1/knowledge/products/:productId/topics`: every topic of the product, archived ones flagged, for anybody who opens the product in Dojo. */
 export const knowledgeTopicListSchema = z.object({ items: z.array(topicSchema) }).meta({ id: 'KnowledgeTopicList' });
 export type KnowledgeTopicList = z.infer<typeof knowledgeTopicListSchema>;
+
+/** An image uploaded to a product, ready to be named by the text of its articles (`![words](attachment:<id>)`). Its size in pixels, as it is stored. */
+export const articleImageSchema = z.object({ id, width: z.number().int().positive(), height: z.number().int().positive() }).meta({ id: 'ArticleImage' });
+export type ArticleImage = z.infer<typeof articleImageSchema>;

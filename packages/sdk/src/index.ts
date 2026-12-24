@@ -36,6 +36,15 @@ export type {
   MarkdownRejection,
   PlainTextOptions,
 } from './message-markdown.js';
+export {
+  ARTICLE_CALLOUT_KINDS,
+  ARTICLE_MARKDOWN_REJECTIONS,
+  MAX_ARTICLE_TABLE_COLUMNS,
+  articleImagesOf,
+  parseArticleMarkdown,
+  toArticleMarkdown,
+} from './article-markdown.js';
+export type { ArticleBlock, ArticleCallout, ArticleCalloutKind, ArticleDocument, ArticleMarkdownRejection, ArticleParseResult, ArticleTable, ArticleTableCell } from './article-markdown.js';
 export { MAX_CUSTOM_FIELD_TEXT, checkCustomFieldValue, formTopicsOf, resolveCustomFieldForm } from './custom-field-form.js';
 export type {
   CheckedCustomFieldValue,

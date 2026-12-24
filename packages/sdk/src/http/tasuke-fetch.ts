@@ -59,8 +59,8 @@ export const tasukeResponse = async (path: string, options: RequestInit = {}): P
 
 /**
  * The operations whose answer is a file (ADR-0049: `GET /v1/tickets/{id}/attachments/{attachmentId}`, `attachmentsDownload`; ADR-0080 §7: a quick reply's own file,
- * `cannedResponsesDownloadAttachment`; ADR-0087 §5: a signature image; ADR-0102 §2.5: an agent's image, `agentAvatarsGet`; ADR-0107 §21: a widget logo): their body is read as a `Blob`,
- * whatever its type, so the bytes come back intact. Every other operation keeps the rule it always had: JSON parsed, anything else as text.
+ * `cannedResponsesDownloadAttachment`; ADR-0087 §5: a signature image; ADR-0102 §2.5: an agent's image, `agentAvatarsGet`; ADR-0107 §21: a widget logo; ADR-0170 §1: an image of an
+ * article): their body is read as a `Blob`, whatever its type, so the bytes come back intact. Every other operation keeps the rule it always had: JSON parsed, anything else as text.
  */
 const BINARY_OPERATIONS: ReadonlyArray<{ readonly method: string; readonly path: RegExp }> = [
   { method: 'GET', path: /^\/v1\/tickets\/[^/?#]+\/attachments\/[^/?#]+(?:\?.*)?$/ },
@@ -76,6 +76,8 @@ const BINARY_OPERATIONS: ReadonlyArray<{ readonly method: string; readonly path:
   // `productGroupWidgetLogosRead`, `organizationWidgetAppearanceReadLogo`); ADR-0163 §4: a logo of the brand (`productBrandReadLogo`, `organizationBrandReadLogo`)
   // or of the public pages (`productPublicPagesReadLogo`, `organizationPublicPagesReadLogo`).
   { method: 'GET', path: /^\/v1\/(?:products\/[^/?#]+|product-groups\/[^/?#]+|installation)\/(?:widget-appearance|brand|public-pages)\/logos\/[^/?#]+(?:\?.*)?$/ },
+  // ADR-0170 §1: an image of an article of Dojo (`articleImagesRead`).
+  { method: 'GET', path: /^\/v1\/knowledge\/products\/[^/?#]+\/images\/[^/?#]+(?:\?.*)?$/ },
 ];
 
 const answersAFile = (path: string, method: string | undefined): boolean => BINARY_OPERATIONS.some((operation) => operation.method === (method ?? 'GET').toUpperCase() && operation.path.test(path));
