@@ -54,6 +54,24 @@ describe('the identity erasers of a deleted product', () => {
     expect((await db.connection.collection(AGENTS).findOne({ seedCopy: 'both' }))?.['version']).toBe(3);
   });
 
+  // ADR-0170 §9: a role in Dojo is a role in the product too: it is named before the delete and goes with it, whether or not the person has one in Desk.
+  it('names the people with only a Dojo role in the product, and takes that role away too', async () => {
+    const writer = '00000000-0000-7000-8000-00000000a9a2';
+    await db.connection.collection(AGENTS).insertOne({
+      _id: toBinary(writer), tenantId: toBinary(TEST_TENANT_ID), version: 4, displayName: 'Writer', seedCopy: 'writer', memberships: [],
+      knowledgeMemberships: [{ productId: toBinary(ERASED_PRODUCT), role: 'AUTHOR' }, { productId: toBinary(KEPT_PRODUCT), role: 'EDITOR' }],
+    } as never);
+    // Desk's list stays Desk's (the MCP offers it as assignees); the delete dialog asks for whoever holds a role in either application.
+    expect((await inTenant(TEST_TENANT_ID, () => roles.listWithRole(ERASED_PRODUCT))).map((member) => member.name).sort()).toEqual(['Ada', 'Grace']);
+    expect((await inTenant(TEST_TENANT_ID, () => roles.listWithAnyRole(ERASED_PRODUCT))).map((member) => member.name).sort()).toEqual(['Ada', 'Grace', 'Writer']);
+
+    await inTenant(TEST_TENANT_ID, () => roles.erase(ERASURE_TARGET));
+
+    const stored = await db.connection.collection(AGENTS).findOne({ seedCopy: 'writer' });
+    expect((stored?.['knowledgeMemberships'] as Array<{ productId: Binary }>).map((m) => fromBinary(m.productId))).toEqual([KEPT_PRODUCT]);
+    expect(stored?.['version']).toBe(5);
+  });
+
   it('counts and erases the keys of the product, forgetting their directory entries by hash, in its tenant only', async () => {
     expect(await inTenant(TEST_TENANT_ID, () => keys.count(ERASURE_TARGET))).toEqual({ apiKeys: 1 });
     await inTenant(TEST_TENANT_ID, () => keys.erase(ERASURE_TARGET));

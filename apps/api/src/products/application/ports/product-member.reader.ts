@@ -9,5 +9,8 @@ export interface ProductMember {
  * (`AgentProductMembers`, bound through its `AgentStoreModule`). Ids are canonical text.
  */
 export interface ProductMemberReader {
+  /** The agents with a role in the product in Desk: who can work its tickets. */
   listWithRole(productId: string): Promise<readonly ProductMember[]>;
+  /** The people with a role in the product in Desk or in Dojo (ADR-0170 §9): everybody who loses one with it. */
+  listWithAnyRole(productId: string): Promise<readonly ProductMember[]>;
 }

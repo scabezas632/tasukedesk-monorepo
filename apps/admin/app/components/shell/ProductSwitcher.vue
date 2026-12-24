@@ -16,9 +16,9 @@ const query = ref('');
 const current = computed(() => props.products.find((product) => product.id === props.current));
 /** What the block says: the product in use, or the platform on the screens that belong to no product. */
 const name = computed(() => current.value?.name ?? t('shell.switcher.platform'));
-/** The rail is narrow: a product is shown by its prefix (two to five capitals, `IBU`), its full name kept as the tooltip, the accessible name and in the list. The platform keeps its words. */
+/** The rail is narrow: a product is shown by its prefix (two to five capitals, `IBU`), its full name kept as the tooltip, the accessible name and in the list. The platform keeps its words, and so does a product read without its prefix (Dojo, ADR-0170 §9). */
 const short = computed(() => current.value?.prefix ?? name.value);
-const title = computed(() => (current.value === undefined ? undefined : current.value.name));
+const title = computed(() => (current.value?.prefix === undefined ? undefined : current.value.name));
 const found = computed(() => searchProducts(props.products, query.value));
 
 function onToggle(next: boolean): void {
@@ -74,7 +74,10 @@ function choose(id: string, close: () => void): void {
           data-part="switcher-name"
           :title="title"
         >{{ short }}</span>
-        <span class="switcher__change">{{ t('shell.switcher.change') }}</span>
+        <span
+          v-if="title !== undefined || current === undefined"
+          class="switcher__change"
+        >{{ t('shell.switcher.change') }}</span>
         <UiIcon
           name="chevron-down"
           :size="16"
@@ -107,7 +110,10 @@ function choose(id: string, close: () => void): void {
               :aria-selected="product.id === current?.id ? 'true' : 'false'"
               @click="choose(product.id, close)"
             >
-              <span>{{ product.name }}</span> <span class="switcher__prefix">{{ product.prefix }}</span>
+              <span>{{ product.name }}</span> <span
+                v-if="product.prefix"
+                class="switcher__prefix"
+              >{{ product.prefix }}</span>
             </button>
           </li>
         </ul>

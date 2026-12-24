@@ -855,6 +855,17 @@ rutas están en [04](04-casos-de-uso.md).
   (el texto de un UUID no distingue) y un valor que no es un id nunca llega al almacén, cuyos ids son UUID BSON: es «no existe» (o
   el error de datos del caso) sin repetir lo escrito, que puede ser un correo. Es lo que ya hacían `loadCompany` y `loadContact`.
 
+### Roles en Tasuke Dojo ([ADR-0170](adr/0170-academia-para-clientes.md) §9)
+
+- **Un rol por aplicación en cada producto.** `Agent.memberships` guarda el de Desk y `Agent.knowledgeMemberships` el de Dojo
+  (`AUTHOR` o `EDITOR`). Son dos listas, no un rol más en la primera: así ninguna regla de Desk puede leer por error un rol de
+  Dojo, y quien solo tiene Dojo nunca ve un ticket.
+- **Qué puede hacer cada uno en Dojo** (`access`): sin rol en Dojo pero con uno en Desk, lee (`READER`); Autor escribe
+  borradores; Editor también publica y archiva; el `PRODUCT_ADMIN` de Desk es `ADMIN` en Dojo sin otro rol.
+- **Se otorgan y se quitan aparte.** Quitar el rol de Desk no toca el de Dojo, ni al revés, y borrar un producto quita los dos.
+  Cada cambio queda en la auditoría (`identity.knowledge-role-granted`, `identity.knowledge-role-changed`,
+  `identity.knowledge-role-revoked`).
+
 ## Sesión del panel (ADR-0040)
 
 `AgentSession` es un agregado del contexto de identidad que respalda el refresh token del BFF del panel. Guarda solo hashes de los tokens (el vigente y los retirados), la
@@ -979,6 +990,8 @@ Decisiones donde los documentos no decían. Ninguna cambia un ADR vigente, salvo
 | Lista de tickets (bandeja, cola) | `ListTickets` |
 | Listar / ver agentes | `ListAgents` / `GetAgent` (`GET /v1/agents`, `GET /v1/agents/:id`) |
 | Listar claves de API | `ListApiKeys` (`GET /v1/api-keys`) |
+| Tasuke Dojo (la academia, en el panel) | `knowledge` (contexto); en el panel, la aplicación `dojo` |
+| Autor / Editor (rol en Dojo) | `AUTHOR` / `EDITOR` (`Agent.knowledgeMemberships`; `GrantKnowledgeRole`, `RevokeKnowledgeRole`) |
 | Quién llama | `GetMe` (`GET /v1/me`) |
 | Perfil del agente (la página «Mi perfil», [ADR-0102](adr/0102-perfil-del-agente.md)) | agent profile (`GetOwnProfile`, `GET /v1/me/profile`) |
 | Nombre visible (del agente; lo manda el proveedor confiable) | `Agent.displayName` (`SyncAgentDisplayName` al ingresar, `RenameAgent`; evento `identity.agent-renamed`) |

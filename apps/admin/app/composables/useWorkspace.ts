@@ -55,6 +55,8 @@ export function useWorkspace() {
     agent,
     productList,
     productId,
+    /** The product the agent chose, or the one in use while they chose none: what another application starts from (ADR-0170 §8), which has its own list of products. */
+    chosenProductId: computed(() => chosen.value ?? productId.value),
     navigation: nav,
     selfHosted,
     mcpUrl,

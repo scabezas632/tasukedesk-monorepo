@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { actorSummary, hasAtLeast, isGroupContact, isProductRole, isScope, isTenantAdmin, isWorkingProductRole, roleIn, SCOPES, WORKING_PRODUCT_ROLES } from '../actor-ref.js';
+import { actorSummary, hasAtLeast, isGroupContact, isProductRole, isScope, isTenantAdmin, isWorkingProductRole, knowledgeRoleIn, roleIn, SCOPES, WORKING_PRODUCT_ROLES } from '../actor-ref.js';
 import type { ActorRef, ProductRole } from '../actor-ref.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
@@ -140,5 +140,24 @@ describe('actorSummary of an INTEGRATION actor', () => {
 
     expect(actorSummary(integration)).toEqual({ type: 'INTEGRATION', id: '00000000-0000-7000-8000-00000000c0c1' });
     expect(isTenantAdmin(integration)).toBe(false);
+  });
+});
+
+// ADR-0170 §9: the roles of Dojo are a list of their own, so no rule of the tickets (which all read `memberships`) ever sees them.
+describe('knowledgeRoleIn', () => {
+  const base = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: 'a', tenantAdmin: false, teamIds: [] } as const;
+
+  it('finds the Dojo role of the agent in the product, and only there', () => {
+    const actor = { ...base, memberships: [], knowledgeMemberships: [{ productId: 'p-1', role: 'AUTHOR' as const }] };
+    expect(knowledgeRoleIn(actor, 'p-1').unwrap()).toBe('AUTHOR');
+    expect(knowledgeRoleIn(actor, 'p-2').isNone()).toBe(true);
+  });
+
+  it('is None for an actor that carries no Dojo role, whatever its Desk role: absent means none', () => {
+    expect(knowledgeRoleIn({ ...base, memberships: [{ productId: 'p-1', role: 'PRODUCT_ADMIN' }] }, 'p-1').isNone()).toBe(true);
+  });
+
+  it('is never a Desk role: `roleIn` does not see it', () => {
+    expect(roleIn({ ...base, memberships: [], knowledgeMemberships: [{ productId: 'p-1', role: 'EDITOR' }] }, 'p-1').isNone()).toBe(true);
   });
 });

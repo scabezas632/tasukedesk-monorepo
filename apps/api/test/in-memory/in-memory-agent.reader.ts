@@ -10,9 +10,14 @@ const rowOf = (s: AgentSnapshot): AgentRow => ({
   active: s.active,
   tenantAdmin: s.tenantAdmin,
   memberships: s.memberships.map((m) => ({ productId: m.productId, role: m.role })),
+  knowledgeMemberships: s.knowledgeMemberships.map((m) => ({ productId: m.productId, role: m.role })),
   identities: s.identities.map((i) => ({ provider: i.provider })), // the subject and the e-mail are not part of what is read
   avatar: s.avatar === null ? null : { ...s.avatar },
 });
+
+/** The roles that count for the application: in Dojo, its own and the PRODUCT_ADMIN of Desk (ADR-0170 §9). */
+const rolesIn = (s: AgentSnapshot, application: AgentListCriteria['application']): ReadonlyArray<{ readonly productId: string }> =>
+  application === 'KNOWLEDGE' ? [...s.knowledgeMemberships, ...s.memberships.filter((m) => m.role === 'PRODUCT_ADMIN')] : s.memberships;
 
 /** Same contract as the Mongo reader, over the rows of an in-memory repository. */
 export class InMemoryAgentReader implements AgentReader {
@@ -24,7 +29,7 @@ export class InMemoryAgentReader implements AgentReader {
     if ((criteria.productId !== undefined && productId === undefined) || (criteria.after !== undefined && after === undefined)) return Promise.resolve([]);
     const rows = this.source
       .snapshots()
-      .filter((s) => productId === undefined || s.memberships.some((m) => m.productId === productId))
+      .filter((s) => productId === undefined || rolesIn(s, criteria.application).some((m) => m.productId === productId))
       .filter((s) => after === undefined || s.id < after)
       .sort((a, b) => (a.id < b.id ? 1 : a.id > b.id ? -1 : 0))
       .slice(0, criteria.limit);

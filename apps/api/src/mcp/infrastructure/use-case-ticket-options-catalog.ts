@@ -22,7 +22,7 @@ export interface UseCaseTicketOptionsCatalogDeps {
   readonly topics: Pick<ListTopics, 'execute'>;
   readonly teams: Pick<ListTeams, 'execute'>;
   /** The agents that hold a role in a product (any role, active or not), and what `AssignTicket` asks to accept one: the role of an active agent. */
-  readonly members: ProductMemberReader;
+  readonly members: Pick<ProductMemberReader, 'listWithRole'>;
   readonly roles: { roleIn(agentId: string, productId: string): Promise<Option<ProductRole>> };
 }
 

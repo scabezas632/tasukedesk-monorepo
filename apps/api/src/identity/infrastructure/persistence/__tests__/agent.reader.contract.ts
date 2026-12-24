@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
 import { expectOk } from '../../../../../test/support/result.js';
-import type { ProductRole } from '../../../../shared/kernel/actor-ref.js';
+import type { KnowledgeRole, ProductRole } from '../../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
 import type { DomainContext } from '../../../../shared/kernel/domain-context.js';
 import type { AgentReader } from '../../../application/ports/agent.reader.js';
@@ -25,6 +25,7 @@ interface Seed {
   readonly tenantAdmin?: boolean;
   readonly active?: boolean;
   readonly roles?: ReadonlyArray<readonly [string, ProductRole]>;
+  readonly knowledgeRoles?: ReadonlyArray<readonly [string, KnowledgeRole]>;
   readonly identities?: ReadonlyArray<readonly [string, string]>;
   readonly avatar?: boolean;
 }
@@ -44,12 +45,13 @@ export function agentReaderContract(make: () => Promise<AgentReaderWorld>): void
     const agent = expectOk(Agent.register({ displayName: name, email: SECRET_EMAIL, ...(options.tenantAdmin === true ? { tenantAdmin: true } : {}) }, ctx));
     for (const [provider, subject] of options.identities ?? []) expectOk(agent.linkIdentity({ provider, subject }, ctx));
     for (const [productId, role] of options.roles ?? []) expectOk(agent.grantProductRole(productId, role, ctx));
+    for (const [productId, role] of options.knowledgeRoles ?? []) expectOk(agent.grantKnowledgeRole(productId, role, ctx));
     if (options.avatar === true) expectOk(agent.changeAvatar({ kind: 'UPLOAD' }, ctx));
     if (options.active === false) expectOk(agent.deactivate(ctx));
     expectOk(await world.repository.save(agent));
     return agent.id;
   };
-  const idsOf = async (criteria: { productId?: string; after?: string; limit: number }): Promise<string[]> => (await world.reader.page(criteria)).map((row) => row.id);
+  const idsOf = async (criteria: { productId?: string; application?: 'DESK' | 'KNOWLEDGE'; after?: string; limit: number }): Promise<string[]> => (await world.reader.page(criteria)).map((row) => row.id);
 
   describe('AgentReader contract', () => {
     it('lists the agents newest first, a page at a time, each one once', async () => {
@@ -80,6 +82,22 @@ export function agentReaderContract(make: () => Promise<AgentReaderWorld>): void
       expect(await idsOf({ productId: '00000000-0000-7000-8000-0000000000cc', limit: 10 })).toEqual([]);
     });
 
+    // ADR-0170 §9: «Personas» asks for the people of one application. A product alone keeps asking for Desk, as before Dojo existed.
+    it('narrows to the people with a Dojo role in a product only when it is asked for that application', async () => {
+      const desk = await seed('Desk', { roles: [[PRODUCT_A, 'AGENT']] });
+      const both = await seed('Both', { roles: [[PRODUCT_A, 'SUPERVISOR']], knowledgeRoles: [[PRODUCT_A, 'EDITOR']] });
+      const writer = await seed('Writer', { knowledgeRoles: [[PRODUCT_A, 'AUTHOR']] });
+      const elsewhere = await seed('Elsewhere', { knowledgeRoles: [[PRODUCT_B, 'AUTHOR']] });
+      // A Desk PRODUCT_ADMIN administers both applications, so they are of the people of Dojo there, and only there.
+      const owner = await seed('Owner', { roles: [[PRODUCT_A, 'PRODUCT_ADMIN'], [PRODUCT_B, 'AGENT']] });
+      expect(await idsOf({ productId: PRODUCT_A, limit: 10 })).toEqual([owner, both, desk]);
+      expect(await idsOf({ productId: PRODUCT_A, application: 'DESK', limit: 10 })).toEqual([owner, both, desk]);
+      expect(await idsOf({ productId: PRODUCT_A, application: 'KNOWLEDGE', limit: 10 })).toEqual([owner, writer, both]);
+      expect(await idsOf({ productId: PRODUCT_A, application: 'KNOWLEDGE', limit: 1, after: writer })).toEqual([both]);
+      expect(await idsOf({ productId: PRODUCT_B, application: 'KNOWLEDGE', limit: 10 })).toEqual([elsewhere]);
+      expect((await world.reader.findById(both)).unwrap()).toMatchObject({ memberships: [{ productId: PRODUCT_A, role: 'SUPERVISOR' }], knowledgeMemberships: [{ productId: PRODUCT_A, role: 'EDITOR' }] });
+    });
+
     it('lists the inactive agents too, and says so', async () => {
       const gone = await seed('Gone', { active: false });
       const rows = await world.reader.page({ limit: 10 });
@@ -89,9 +107,9 @@ export function agentReaderContract(make: () => Promise<AgentReaderWorld>): void
     it('says who the agent is, the platform mark, the role in each product and the providers, and nothing personal', async () => {
       const id = await seed('Ada Lovelace', { tenantAdmin: true, roles: [[PRODUCT_A, 'SUPERVISOR']], identities: [['google', SECRET_SUBJECT], ['product-bridge', 'u-9']] });
       const [row] = await world.reader.page({ limit: 1 });
-      expect(row).toEqual({ id, displayName: 'Ada Lovelace', active: true, tenantAdmin: true, memberships: [{ productId: PRODUCT_A, role: 'SUPERVISOR' }], identities: [{ provider: 'google' }, { provider: 'product-bridge' }], avatar: null });
+      expect(row).toEqual({ id, displayName: 'Ada Lovelace', active: true, tenantAdmin: true, memberships: [{ productId: PRODUCT_A, role: 'SUPERVISOR' }], knowledgeMemberships: [], identities: [{ provider: 'google' }, { provider: 'product-bridge' }], avatar: null });
       expect(JSON.stringify(row)).not.toMatch(new RegExp(`${SECRET_EMAIL}|${SECRET_SUBJECT}|u-9`));
-      expect(Object.keys(row ?? {}).sort()).toEqual(['active', 'avatar', 'displayName', 'id', 'identities', 'memberships', 'tenantAdmin']);
+      expect(Object.keys(row ?? {}).sort()).toEqual(['active', 'avatar', 'displayName', 'id', 'identities', 'knowledgeMemberships', 'memberships', 'tenantAdmin']);
     });
 
     // ADR-0102 §8: the lists that name an agent show its image, by the avatar the agent holds (version and the storage id of its bytes).

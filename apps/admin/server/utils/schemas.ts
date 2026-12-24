@@ -366,9 +366,13 @@ export const linkIdentityBody = z.object({ provider: z.string().min(1).max(32), 
 /** ADR-0069: the provider an invitation is bound to, by slug (the API decides which are allowed: usable, of the code flow). */
 export const issueInvitationBody = z.object({ provider: z.string().min(1).max(32) }).strict();
 export const grantRoleBody = z.object({ role: z.enum(PRODUCT_ROLES) }).strict();
+/** ADR-0170 §9: the roles of Dojo, granted apart from the ones of Desk. */
+export const grantKnowledgeRoleBody = z.object({ role: z.enum(['AUTHOR', 'EDITOR']) }).strict();
 export const API_KEY_SCOPES = ['tickets:create', 'tickets:read', 'analytics:read'] as const;
 export const createApiKeyBody = z.object({ label: z.string().min(1).max(100), productId: uuid, scopes: z.array(z.enum(API_KEY_SCOPES)).min(1).max(3).refine((scopes) => new Set(scopes).size === scopes.length, { message: 'DUPLICATE_SCOPE' }) }).strict();
 export const platformListQuery = z.object({ productId: uuid.optional(), limit: z.coerce.number().int().min(1).max(100).optional(), cursor: z.string().min(1).max(200).optional() }).strict();
+/** ADR-0170 §9: the same page of agents, by a role of Dojo in the product when asked for (`KNOWLEDGE`). */
+export const agentListQuery = platformListQuery.extend({ application: z.enum(['DESK', 'KNOWLEDGE']).optional() }).strict();
 export const agentParams = z.object({ id: uuid });
 export const agentRoleParams = z.object({ id: uuid, productId: uuid });
 export const apiKeyParams = z.object({ id: uuid });

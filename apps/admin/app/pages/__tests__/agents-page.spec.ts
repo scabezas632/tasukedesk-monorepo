@@ -114,3 +114,17 @@ describe('inviting an agent from the agents page (ADR-0069 §10)', () => {
     wrapper.unmount();
   });
 });
+
+// ADR-0170 §9: Desk or Dojo is chosen under the title, where the choice stays while the list is read.
+describe('the application of the people', () => {
+  it('starts in Desk and shows the people of Dojo when it is chosen', async () => {
+    const wrapper = mount(AgentsPage, { attachTo: document.body });
+    await flushPromises();
+    expect(wrapper.get('h1').text()).toBe('Personas');
+    const tabs = wrapper.get('[data-part="controls"] [role="tablist"]');
+    expect(tabs.findAll('[role="tab"]').map((tab) => [tab.text(), tab.attributes('aria-selected')])).toEqual([['Desk', 'true'], ['Dojo', 'false']]);
+    await tabs.findAll('[role="tab"]')[1]!.trigger('click');
+    expect(wrapper.get('[data-part="no-roles"]').text()).toBe(es.platform.agents.noRolesDojo);
+    wrapper.unmount();
+  });
+});

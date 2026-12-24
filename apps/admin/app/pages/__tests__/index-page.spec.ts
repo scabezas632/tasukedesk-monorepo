@@ -16,7 +16,7 @@ beforeEach(() => {
   navigateTo.mockClear();
   refresh.mockClear();
   vi.stubGlobal('navigateTo', navigateTo);
-  vi.stubGlobal('useWorkspace', () => ({ me: { status, refresh }, agent: computed(() => (status.value === 'success' ? { kind: 'AGENT', id: 'a1', preferences: { initialView } } : undefined)) }));
+  vi.stubGlobal('useWorkspace', () => ({ me: { status, refresh }, agent: computed(() => (status.value === 'success' ? { kind: 'AGENT', id: 'a1', platformAdmin: false, memberships: [{ productId: 'p1', role: 'AGENT' }], preferences: { initialView } } : undefined)) }));
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -70,5 +70,16 @@ describe('the root of the panel', () => {
     await flushPromises();
     expect(navigateTo).toHaveBeenCalledTimes(1);
     wrapper.unmount();
+  });
+});
+
+// ADR-0170 §9: with only a role in Dojo there is no inbox to land on.
+describe('the root of the panel for who only has Dojo', () => {
+  it('lands on Dojo', async () => {
+    vi.stubGlobal('useWorkspace', () => ({ me: { status, refresh }, agent: computed(() => ({ kind: 'AGENT', id: 'a1', platformAdmin: false, memberships: [], knowledgeMemberships: [{ productId: 'p1', role: 'AUTHOR' }] })) }));
+    status.value = 'success';
+    mount(IndexPage).unmount();
+    await flushPromises();
+    expect(navigateTo).toHaveBeenCalledWith('/dojo', { replace: true });
   });
 });

@@ -4,6 +4,8 @@ import { pageCursorSchema, pageLimitSchema } from './pagination.js';
 const id = z.uuid();
 /** The roles of a product, from the least to the most privileged (`ProductRole`); VIEWER is the read-only one (ADR-0121). */
 const productRole = z.enum(['VIEWER', 'AGENT', 'SUPERVISOR', 'PRODUCT_ADMIN']);
+/** ADR-0170 §9: the roles of the academy («Dojo») in a product (`KnowledgeRole`), apart from the ones of Desk. */
+const knowledgeRole = z.enum(['AUTHOR', 'EDITOR']);
 const instant = z.iso.datetime();
 /** The closed catalog of scopes an API key can carry (auth-and-identity); `apps/api/test/identity-contract-limits.spec.ts` ties it to the kernel's `SCOPES`. */
 const apiKeyScope = z.enum(['tickets:create', 'tickets:read', 'analytics:read']);
@@ -35,6 +37,8 @@ export const agentSchema = z
     active: z.boolean(),
     platformAdmin: z.boolean(),
     memberships: z.array(z.object({ productId: id, role: productRole })),
+    /** ADR-0170 §9: the role in Dojo in each product. Always answered; optional in the schema only so that clients written before it keep compiling. */
+    knowledgeMemberships: z.array(z.object({ productId: id, role: knowledgeRole })).optional(),
     identities: z.array(z.object({ provider: z.string() })),
     /**
      * ADR-0102 §8: the agent's image (the URLs carry its version), `null` for the initials. Always answered; optional in the schema only so that clients written before
@@ -48,10 +52,10 @@ export const agentSchema = z
 export type Agent = z.infer<typeof agentSchema>;
 
 /**
- * The filter and the page of `GET /v1/agents`: the agents that hold a role in a product, newest first, a page at a time. STRICT: a parameter nobody declared is
- * refused, not ignored.
+ * The filter and the page of `GET /v1/agents`: the agents that hold a role in a product, newest first, a page at a time. `application` says in which one the role of that product
+ * is held (ADR-0170 §9): `DESK`, the default, or `KNOWLEDGE` (Dojo, where a `PRODUCT_ADMIN` of Desk counts too). STRICT: a parameter nobody declared is refused, not ignored.
  */
-export const listAgentsQuerySchema = z.strictObject({ productId: id.optional(), limit: pageLimitSchema, cursor: pageCursorSchema }); // no component of its own: the document expands the properties of a query schema into the parameters
+export const listAgentsQuerySchema = z.strictObject({ productId: id.optional(), application: z.enum(['DESK', 'KNOWLEDGE']).optional(), limit: pageLimitSchema, cursor: pageCursorSchema }); // no component of its own: the document expands the properties of a query schema into the parameters
 export type ListAgentsQuery = z.infer<typeof listAgentsQuerySchema>;
 
 /** One page of `GET /v1/agents`: the agents, newest first, and where the next page begins (`null` when this one was the last). */
@@ -114,6 +118,10 @@ export type AgentCreated = z.infer<typeof agentCreatedSchema>;
  */
 export const grantProductRoleRequestSchema = z.strictObject({ role: productRole }).meta({ id: 'GrantProductRoleRequest' });
 export type GrantProductRoleRequest = z.infer<typeof grantProductRoleRequestSchema>;
+
+/** `PUT /v1/agents/:id/knowledge-roles/:productId` (ADR-0170 §9): the role the person holds in Dojo in the product of the path. It never changes their role in Desk. STRICT, as above. */
+export const grantKnowledgeRoleRequestSchema = z.strictObject({ role: knowledgeRole }).meta({ id: 'GrantKnowledgeRoleRequest' });
+export type GrantKnowledgeRoleRequest = z.infer<typeof grantKnowledgeRoleRequestSchema>;
 
 /**
  * `POST /v1/agents/:id/identities`: who the agent is at an identity provider (ADR-0016): the provider's name (the one configured for the deployment) and the subject at it,
@@ -390,6 +398,8 @@ export const agentMeSchema = z
     platformAdmin: z.boolean(),
     active: z.boolean(),
     memberships: z.array(z.object({ productId: id, role: productRole })),
+    /** ADR-0170 §9: their role in Dojo in each product. Always answered; optional in the schema only so that clients written before it keep compiling. */
+    knowledgeMemberships: z.array(z.object({ productId: id, role: knowledgeRole })).optional(),
     teamIds: z.array(id),
     tenant: meTenantSchema,
     /** ADR-0102 §8: always answered; optional in the schema only so that clients written before it keep compiling. */

@@ -44,6 +44,21 @@ describe('ActorRefAssembler', () => {
     expect(teams.asked).toEqual([agent.id]);
   });
 
+  it('carries the Dojo roles apart from the Desk ones, for the panel, an external identity and a personal access token (ADR-0170 §9)', async () => {
+    const agent = anAgent();
+    expectOk(agent.grantKnowledgeRole(PRODUCT, 'EDITOR', ctx));
+    const assembler = new ActorRefAssembler(new FixedTeams([]));
+    const { id, memberships, knowledgeMemberships } = agent.toSnapshot();
+    const actors = [
+      await assembler.forAgent(agent, TEST_TENANT_ID),
+      await assembler.forPersonalAccessToken(agent, TEST_TENANT_ID),
+      await assembler.forActiveAccess({ agentId: id, tenantAdmin: false, memberships, knowledgeMemberships }, TEST_TENANT_ID),
+    ];
+    for (const actor of actors) {
+      expect(actor.unwrap()).toMatchObject({ memberships: [{ productId: PRODUCT, role: 'SUPERVISOR' }], knowledgeMemberships: [{ productId: PRODUCT, role: 'EDITOR' }] });
+    }
+  });
+
   it('carries ids and roles only: no name, e-mail or subject (golden rule 7)', async () => {
     const actor = (await new ActorRefAssembler(new FixedTeams([])).forAgent(anAgent(), TEST_TENANT_ID)).unwrap();
     const text = JSON.stringify(actor);

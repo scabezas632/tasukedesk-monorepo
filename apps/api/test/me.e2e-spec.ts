@@ -48,6 +48,7 @@ describe('who is calling through the app: GET /v1/me', () => {
         platformAdmin: false,
         active: true,
         memberships: [{ productId: w.productA, role: 'AGENT' }],
+        knowledgeMemberships: [],
         teamIds: [w.helpDeskA],
         // Q7 (ADR-0030): the organization of the agent; in single mode the default one, under its default name.
         tenant: { id: TEST_TENANT_ID, slug: 'default', name: 'Default organization' },

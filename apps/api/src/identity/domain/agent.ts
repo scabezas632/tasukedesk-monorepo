@@ -1,5 +1,5 @@
 import { AggregateRoot } from '../../shared/kernel/aggregate-root.js';
-import type { ProductMembership, ProductRole } from '../../shared/kernel/actor-ref.js';
+import type { KnowledgeMembership, KnowledgeRole, ProductMembership, ProductRole } from '../../shared/kernel/actor-ref.js';
 import type { DomainContext } from '../../shared/kernel/domain-context.js';
 import { eventOf } from '../../shared/kernel/event-factory.js';
 import { Err, None, Ok, Some } from '../../shared/kernel/result.js';
@@ -34,14 +34,20 @@ export interface AgentSnapshot {
   tenantAdmin: boolean;
   identities: LinkedIdentity[];
   memberships: ProductMembership[];
+  /** ADR-0170 §9: the roles in Dojo, one per product, apart from the ones in Desk. */
+  knowledgeMemberships: KnowledgeMembership[];
   /** ADR-0102 §2: the version of the agent's own image, `null` for the initials. The bytes are in `AgentAvatarStore`. */
   avatar: AgentAvatar | null;
   /** ADR-0102 §5, §6: never in an event (only the keys that changed). */
   preferences: AgentPreferences;
 }
 
-/** A snapshot as a store may hold it: documents written before ADR-0102 have no avatar and no preferences, and read as the defaults. */
-export type StoredAgentSnapshot = Omit<AgentSnapshot, 'avatar' | 'preferences'> & { avatar?: AgentAvatar | null | undefined; preferences?: unknown };
+/** A snapshot as a store may hold it: documents written before ADR-0102 have no avatar and no preferences, and before ADR-0170 no Dojo roles: they read as the defaults. */
+export type StoredAgentSnapshot = Omit<AgentSnapshot, 'avatar' | 'preferences' | 'knowledgeMemberships'> & {
+  avatar?: AgentAvatar | null | undefined;
+  preferences?: unknown;
+  knowledgeMemberships?: KnowledgeMembership[] | undefined;
+};
 
 /** Who renamed the agent (ADR-0102 §3): a TENANT_ADMIN (§3.3) or a sign-in through a trusted provider (§3.2). */
 export type RenameOrigin = { readonly renamedBy: string } | { readonly provider: string };
@@ -65,6 +71,10 @@ export const IDENTITY_UNLINKED = 'identity.identity-unlinked';
 export const PRODUCT_ROLE_GRANTED = 'identity.product-role-granted';
 export const PRODUCT_ROLE_CHANGED = 'identity.product-role-changed';
 export const PRODUCT_ROLE_REVOKED = 'identity.product-role-revoked';
+// ADR-0170 §9: events of their own, because `product-role-*` makes the products context take the agent out of the product's teams.
+export const KNOWLEDGE_ROLE_GRANTED = 'identity.knowledge-role-granted';
+export const KNOWLEDGE_ROLE_CHANGED = 'identity.knowledge-role-changed';
+export const KNOWLEDGE_ROLE_REVOKED = 'identity.knowledge-role-revoked';
 export const TENANT_ADMIN_GRANTED = 'identity.platform-admin-granted';
 export const TENANT_ADMIN_REVOKED = 'identity.platform-admin-revoked';
 export const AGENT_DEACTIVATED = 'identity.agent-deactivated';
@@ -116,8 +126,8 @@ export function isValidDisplayName(name: string): boolean {
 }
 
 /**
- * Aggregate of the identity context (ADR-0017): linked identities, one role per product and the platform
- * admin mark. Events carry ids, roles and provider names only; the e-mail and the subject stay in the aggregate.
+ * Aggregate of the identity context (ADR-0017): linked identities, one role per product and application (Desk and
+ * Dojo, ADR-0170 §9) and the platform admin mark. Events carry ids, roles and provider names only; the e-mail and the subject stay in the aggregate.
  */
 export class Agent extends AggregateRoot<string> {
   /** The newest avatar version this instance has seen, removed ones included: a version is never handed out twice, not even before a save. */
@@ -135,7 +145,7 @@ export class Agent extends AggregateRoot<string> {
     if (email !== null && (!EMAIL.test(email) || email.length > MAX_TEXT)) return Err(new InvalidAgentDataError('email'));
     const tenantAdmin = input.tenantAdmin === true;
     const agent = new Agent({
-      id: ctx.nextId(), version: 0, displayName, email, active: true, tenantAdmin, identities: [], memberships: [], avatar: null, preferences: DEFAULT_AGENT_PREFERENCES,
+      id: ctx.nextId(), version: 0, displayName, email, active: true, tenantAdmin, identities: [], memberships: [], knowledgeMemberships: [], avatar: null, preferences: DEFAULT_AGENT_PREFERENCES,
     });
     agent.emit(AGENT_REGISTERED, { platformAdmin: tenantAdmin }, ctx); // the published payload key keeps its name (ADR-0030)
     return Ok(agent);
@@ -164,6 +174,7 @@ export class Agent extends AggregateRoot<string> {
       ...snapshot,
       identities: [...snapshot.identities],
       memberships: [...snapshot.memberships],
+      knowledgeMemberships: [...(snapshot.knowledgeMemberships ?? [])],
       avatar: snapshot.avatar ?? null,
       preferences: restorePreferences(snapshot.preferences),
     });
@@ -297,6 +308,30 @@ export class Agent extends AggregateRoot<string> {
     return Ok(undefined);
   }
 
+  grantKnowledgeRole(productId: string, role: KnowledgeRole, ctx: DomainContext): Result<void, MembershipAlreadyExistsError> {
+    if (this.knowledgeMembershipOf(productId) !== undefined) return Err(new MembershipAlreadyExistsError(productId));
+    this.state = { ...this.state, knowledgeMemberships: [...this.state.knowledgeMemberships, { productId, role }] };
+    this.emit(KNOWLEDGE_ROLE_GRANTED, { productId, role }, ctx, productId);
+    return Ok(undefined);
+  }
+
+  changeKnowledgeRole(productId: string, role: KnowledgeRole, ctx: DomainContext): Result<void, MembershipNotFoundError> {
+    const current = this.knowledgeMembershipOf(productId);
+    if (current === undefined) return Err(new MembershipNotFoundError(productId));
+    if (current.role === role) return Ok(undefined);
+    this.state = { ...this.state, knowledgeMemberships: this.state.knowledgeMemberships.map((m) => (m.productId === productId ? { productId, role } : m)) };
+    this.emit(KNOWLEDGE_ROLE_CHANGED, { productId, from: current.role, to: role }, ctx, productId);
+    return Ok(undefined);
+  }
+
+  revokeKnowledgeRole(productId: string, ctx: DomainContext): Result<void, MembershipNotFoundError> {
+    const current = this.knowledgeMembershipOf(productId);
+    if (current === undefined) return Err(new MembershipNotFoundError(productId));
+    this.state = { ...this.state, knowledgeMemberships: this.state.knowledgeMemberships.filter((m) => m.productId !== productId) };
+    this.emit(KNOWLEDGE_ROLE_REVOKED, { productId, role: current.role }, ctx, productId);
+    return Ok(undefined);
+  }
+
   grantTenantAdmin(ctx: DomainContext): Result<void, never> {
     return this.setFlag('tenantAdmin', true, TENANT_ADMIN_GRANTED, ctx);
   }
@@ -322,7 +357,7 @@ export class Agent extends AggregateRoot<string> {
   }
 
   toSnapshot(): AgentSnapshot {
-    return { ...this.state, version: this.version, identities: [...this.state.identities], memberships: [...this.state.memberships] };
+    return { ...this.state, version: this.version, identities: [...this.state.identities], memberships: [...this.state.memberships], knowledgeMemberships: [...this.state.knowledgeMemberships] };
   }
 
   /** Idempotent: setting a flag to its current value changes nothing and records nothing. */
@@ -339,6 +374,10 @@ export class Agent extends AggregateRoot<string> {
 
   private membershipOf(productId: string): ProductMembership | undefined {
     return this.state.memberships.find((m) => m.productId === productId);
+  }
+
+  private knowledgeMembershipOf(productId: string): KnowledgeMembership | undefined {
+    return this.state.knowledgeMemberships.find((m) => m.productId === productId);
   }
 
   private emit(type: string, payload: Record<string, unknown>, ctx: DomainContext, productId: string | null = null): void {

@@ -1,4 +1,5 @@
 import type { Model } from 'mongoose';
+import type { AgentListCriteria } from '../../../application/ports/agent.reader.js';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { identityEventSchemas } from '@tasuke/contracts';
 import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
@@ -52,6 +53,23 @@ describe('MongoAgentReader', () => {
 
   agentReaderContract(() => Promise.resolve({ reader, repository, reset }));
 
+  it('loads, saves and lists an agent stored before Dojo existed, as one without a role in it (ADR-0170 §9)', async () => {
+    await reset();
+    const ctx = contextOfCurrentTenant(new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } }));
+    const agent = expectOk(Agent.register({ displayName: 'Ada' }, ctx));
+    expectOk(agent.linkIdentity({ provider: 'google', subject: 'ada' }, ctx));
+    expectOk(await repository.save(agent));
+    await agents.collection.updateMany({}, { $unset: { knowledgeMemberships: '' } });
+
+    expect((await reader.page({ limit: 5 })).map((row) => row.knowledgeMemberships)).toEqual([[]]);
+    expect((await repository.findActive('google', 'ada')).unwrap()).toMatchObject({ agentId: agent.id, knowledgeMemberships: [] }); // the sign-in
+    const stored = (await repository.findById(agent.id)).unwrap();
+    expect(stored.toSnapshot().knowledgeMemberships).toEqual([]);
+    expectOk(stored.grantKnowledgeRole(PRODUCT_A, 'AUTHOR', ctx));
+    expectOk(await repository.save(stored));
+    expect((await reader.page({ limit: 5 })).map((row) => row.knowledgeMemberships)).toEqual([[{ productId: PRODUCT_A, role: 'AUTHOR' }]]);
+  });
+
   describe('what it asks the store', () => {
     it('does not read the e-mail nor the subject at a provider: the projection leaves them out', async () => {
       await reset();
@@ -71,6 +89,9 @@ describe('MongoAgentReader', () => {
       expect(agentListFilter({ limit: 5 })).toEqual({});
       expect(agentListFilter({ limit: 5, productId: 'ada' })).toBeUndefined();
       expect(agentListFilter({ limit: 5, after: 'x' })).toBeUndefined();
+      expect(agentListFilter({ limit: 5, productId: PRODUCT_A, application: 'KNOWLEDGE' })).toEqual({
+        $or: [{ 'knowledgeMemberships.productId': toBinary(PRODUCT_A) }, { memberships: { $elemMatch: { productId: toBinary(PRODUCT_A), role: 'PRODUCT_ADMIN' } } }],
+      });
       expect(agentListFilter({ limit: 5, productId: PRODUCT_A, after: '00000000-0000-7000-8000-000000000100' })).toEqual({
         'memberships.productId': toBinary(PRODUCT_A),
         _id: { $lt: toBinary('00000000-0000-7000-8000-000000000100') },
@@ -89,10 +110,12 @@ describe('MongoAgentReader', () => {
         const agent = expectOk(Agent.register({ displayName: `Agent ${i}` }, ctx));
         if (i % 12 === 0) expectOk(agent.grantProductRole(PRODUCT_A, 'AGENT', ctx)); // a few agents hold a role in A, among many that hold none
         if (i % 5 === 0) expectOk(agent.grantProductRole(PRODUCT_B, 'AGENT', ctx));
+        if (i % 10 === 0) expectOk(agent.grantKnowledgeRole(PRODUCT_A, 'AUTHOR', ctx));
+        if (i === 7) expectOk(agent.grantProductRole(PRODUCT_A, 'PRODUCT_ADMIN', ctx));
         expectOk(await repository.save(agent));
       }
     };
-    const plan = async (criteria: { productId?: string; after?: string; limit: number }): Promise<{ text: string; examined: number; returned: number }> => {
+    const plan = async (criteria: AgentListCriteria): Promise<{ text: string; examined: number; returned: number }> => {
       const filter = agentListFilter(criteria);
       expect(filter).toBeDefined();
       // What the chokepoint sends: the filter of the page within the tenant.
@@ -103,10 +126,12 @@ describe('MongoAgentReader', () => {
       return { text: JSON.stringify(explained.queryPlanner.winningPlan), examined: explained.executionStats.totalDocsExamined, returned: explained.executionStats.nReturned };
     };
 
-    it.each<[string, { productId?: string; after?: string; limit: number }]>([
+    it.each<[string, AgentListCriteria]>([
       ['the whole list', { limit: 26 }],
       ['the second page of the whole list', { limit: 26, after: '00000000-0000-7000-8000-000000000040' }],
       ['one product', { productId: PRODUCT_A, limit: 26 }],
+      ['one product in Dojo', { productId: PRODUCT_A, application: 'KNOWLEDGE', limit: 26 }],
+      ['the second page of one product in Dojo', { productId: PRODUCT_A, application: 'KNOWLEDGE', limit: 26, after: '00000000-0000-7000-8000-000000000040' }],
       ['the second page of one product', { productId: PRODUCT_A, limit: 26, after: '00000000-0000-7000-8000-000000000040' }],
     ])('%s: an index scan, no collection scan and no sort stage', async (_, criteria) => {
       await seedMany();
@@ -120,7 +145,16 @@ describe('MongoAgentReader', () => {
       await seedMany();
       const { text, examined, returned } = await plan({ productId: PRODUCT_A, limit: 26 });
       expect(text).toContain('tenantId_1_memberships.productId_1__id_-1');
-      expect([examined, returned]).toEqual([5, 5]); // 5 of the 60 hold a role in A
+      expect([examined, returned]).toEqual([6, 6]); // 6 of the 60 hold a role in A
+    });
+
+    it('reads only the agents with a role in the product for the people of Dojo, by the index of each kind of role', async () => {
+      await seedMany();
+      const { text, examined, returned } = await plan({ productId: PRODUCT_A, application: 'KNOWLEDGE', limit: 26 });
+      expect(text).toContain('tenantId_1_knowledgeMemberships.productId_1__id_-1');
+      expect(text).toContain('tenantId_1_memberships.productId_1__id_-1');
+      expect(returned).toBe(7); // 6 authors and the product administrator
+      expect(examined).toBeLessThan(20); // of 60: only the roles in the product, one index entry of each kind
     });
 
     it('has the indexes that serve the pages of a tenant, starting with the tenant and ending in the order of the list', async () => {

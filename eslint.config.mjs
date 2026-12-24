@@ -46,6 +46,30 @@ const applicationPatterns = [
   { group: ['**/infrastructure/**'], message: 'application must not import infrastructure.' },
 ];
 
+// ADR-0170 §11: the academy (`knowledge`) and `ticketing` never import each other, in any layer. The published events of a context (@tasuke/contracts) are a contract, not the context.
+const separateContexts = [['knowledge', 'ticketing'], ['ticketing', 'knowledge']];
+
+/** `no-restricted-imports` reads import and export statements only: `import('…')`, as a value or as a type, is refused here. Nothing else in apps/api sets this rule. */
+function separateDynamicImports(root, banned, message) {
+  const path = `/(^|\\/)${banned}\\//`;
+  const selectors = [`ImportExpression > Literal[value=${path}]`, `ImportExpression > TemplateLiteral > TemplateElement[value.raw=${path}]`, `TSImportType Literal[value=${path}]`];
+  return { files: [`${root}/**/*.ts`], rules: { 'no-restricted-syntax': ['error', ...selectors.map((selector) => ({ selector, message }))] } };
+}
+
+/** The layer rules of one context plus the ban of another: repeated per layer because a later block replaces an earlier one. */
+function separateContext([context, banned]) {
+  const root = `apps/api/src/${context}`;
+  const message = `${context} never imports ${banned} (ADR-0170 §11): use a port, an event or the panel.`;
+  const ban = { group: [`**/${banned}/**`], message };
+  return [
+    separateDynamicImports(root, banned, message),
+    restrict({ files: [`${root}/**/*.ts`], patterns: [ban] }),
+    restrict({ files: [`${root}/domain/**/*.ts`], patterns: [...domainPatterns, ...contractsEntryPatterns, ban] }),
+    restrict({ files: [`${root}/domain/**/__tests__/**/*.ts`], patterns: [...domainPatterns, ban] }),
+    restrict({ files: [`${root}/application/**/*.ts`], patterns: [...applicationPatterns, ban] }),
+  ];
+}
+
 export default tseslint.config(
   { ignores: ['**/dist/**', '**/.openapi-build/**', '**/coverage/**', '**/.turbo/**', '**/.nuxt/**', '**/.output/**', '**/node_modules/**', '**/src/generated/**', '**/playwright-report/**', '**/test-results/**'] },
   js.configs.recommended,
@@ -76,6 +100,7 @@ export default tseslint.config(
   // Domain and kernel tests may validate events against the contract schemas.
   restrict({ files: ['apps/api/src/*/domain/**/__tests__/**/*.ts', 'apps/api/src/shared/kernel/**/__tests__/**/*.ts'], patterns: domainPatterns }),
   restrict({ files: ['apps/api/src/*/application/**/*.ts'], patterns: applicationPatterns }),
+  ...separateContexts.flatMap(separateContext),
   // Declared LAST so it wins for this single file: the kernel rules without the oxide ban.
   restrict({ files: ['apps/api/src/shared/kernel/result.ts'], patterns: domainPatterns, allowOxide: true }),
 );

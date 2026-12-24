@@ -26,6 +26,7 @@ const TOKEN = { id: '3b9f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a77', name: 'ci', prefix: 
 const SUBSCRIPTION = { target: 'COMPANY', targetId: '8c7f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a09', name: 'Acme Ltda.', companyName: null, createdAt: '2026-12-03T10:00:00.000Z' };
 const refusal = (status: number, code: string) => Object.assign(new Error(code), { statusCode: status, data: { data: { code } } });
 
+let roles: Record<string, unknown>;
 let api: ReturnType<typeof vi.fn<(url: string, options?: { method?: string; body?: unknown }) => Promise<unknown>>>;
 let answers: Record<string, (options?: { method?: string; body?: unknown }) => Promise<unknown>>;
 let query: Record<string, unknown>;
@@ -63,12 +64,13 @@ beforeEach(() => {
     void refresh();
     return { data, error, refresh, status: ref('success') };
   };
+  roles = { memberships: [{ productId: 'p1', role: 'AGENT' }] };
   Object.assign(globalThis, {
     useApi: () => api,
     useHead: () => undefined,
     useRoute: () => ({ query }),
     useRouter: () => ({ replace }),
-    useWorkspace: () => ({ me: { status: ref('success'), refresh: meRefresh }, agent: ref({ kind: 'AGENT', id: 'a1', displayName: 'Ana Rivas', preferences }) }),
+    useWorkspace: () => ({ me: { status: ref('success'), refresh: meRefresh }, agent: ref({ kind: 'AGENT', id: 'a1', displayName: 'Ana Rivas', platformAdmin: false, ...roles, preferences }) }),
     useAsyncData: (_key: string, handler: () => Promise<unknown>) => fetched(handler),
     useFetch: (url: string, options: { default?: () => unknown }) => fetched(() => api(url), options.default),
   });
@@ -89,6 +91,17 @@ describe('the profile page', () => {
     expect(wrapper.get('[data-part="context"]').text()).toBe('Tu cuenta');
     expect(wrapper.get('h1').text()).toBe('Mi perfil');
     expect(wrapper.findAll('section.profile-card').map((card) => card.attributes('data-part'))).toEqual(['identity', 'access', 'connected-ais', 'personal-access-tokens', 'preferences', 'subscriptions', 'notifications']);
+  });
+
+  // ADR-0170 §9: who only has Dojo has no inbox to lay out, no SLA, nothing followed and no ticket to be told about.
+  it('leaves out what is about tickets for who only has Dojo', async () => {
+    roles = { memberships: [], knowledgeMemberships: [{ productId: 'p1', role: 'AUTHOR' }] };
+    const wrapper = await mountPage();
+    expect(wrapper.findAll('section.profile-card').map((card) => card.attributes('data-part'))).toEqual(['identity', 'access', 'connected-ais', 'personal-access-tokens', 'preferences']);
+    const preferences = wrapper.get('section[data-part="preferences"]');
+    for (const part of ['theme', 'locale', 'time-zone']) expect(preferences.find(`[data-part="${part}"]`).exists()).toBe(true);
+    for (const part of ['density', 'layout', 'initial-view', 'sla-time-format']) expect(preferences.find(`[data-part="${part}"]`).exists()).toBe(false);
+    expect(preferences.text()).not.toContain('SLA');
   });
 
   it('shows the name read-only with the provider that manages it, and the e-mail read-only', async () => {

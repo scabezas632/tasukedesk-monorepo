@@ -104,6 +104,8 @@ import { ProductsCannedResponseProductDirectory, ProductsCannedResponseTeamDirec
 import { AUTOMATION_PRODUCT_DIRECTORY, AUTOMATION_PRODUCT_LIST, AUTOMATION_PRODUCT_NOTICES } from '../automations/automations.tokens.js';
 import { ProductsAutomationDirectory } from './infrastructure/automation-directories.js';
 import { CANNED_RESPONSE_PRODUCT_DIRECTORY, CANNED_RESPONSE_TEAM_DIRECTORY, CANNED_RESPONSE_TOPIC_DIRECTORY } from '../canned-responses/canned-responses.tokens.js';
+import { KNOWLEDGE_PRODUCT_DIRECTORY } from '../knowledge/knowledge.tokens.js';
+import { ProductsKnowledgeProductDirectory } from './infrastructure/products-knowledge-product.directory.js';
 import { ProductsStatusBoardDirectory, TICKET_STATUS_BOARD_DIRECTORY } from './infrastructure/ticketing-status-board.directory.js';
 import { ProductsActivityDirectory, ProductsAliasDirectory, ProductsCompanyTagDirectory, ProductsCustomFieldFormDirectory, ProductsIntakeDirectory, ProductsInternalRequestTargetDirectory, ProductsStatusDirectory, ProductsReplySettingsDirectory, ProductsTagDirectory, ProductsTeamDirectory, ProductsTopicDirectory, ProductsWidgetOriginDirectory, ProductsWorkflowDirectory, ProductsWorkflowMigrationDirectory } from './infrastructure/ticketing-directories.js';
 import { TeamMembershipDirectory } from './infrastructure/team-membership.directory.js';
@@ -503,6 +505,8 @@ class ProductsTaskRegistration implements OnModuleInit {
     { provide: CANNED_RESPONSE_TEAM_DIRECTORY, useFactory: (teams: TeamRepository) => new ProductsCannedResponseTeamDirectory(teams), inject: [TEAM_REPOSITORY] },
     { provide: CANNED_RESPONSE_TOPIC_DIRECTORY, useFactory: (trees: TopicTreeRepository) => new ProductsCannedResponseTopicDirectory(trees), inject: [TOPIC_TREE_REPOSITORY] },
     { provide: CANNED_RESPONSE_PRODUCT_DIRECTORY, useFactory: (products: ProductRepository) => new ProductsCannedResponseProductDirectory(products), inject: [PRODUCT_REPOSITORY] },
+    // ADR-0170 §9: the names of the products somebody opens in Dojo, maybe without a role in Desk.
+    { provide: KNOWLEDGE_PRODUCT_DIRECTORY, useFactory: (products: ProductReader) => new ProductsKnowledgeProductDirectory(products), inject: [PRODUCT_READER] },
     // ADR-0085: what the automation rules ask of products (the topics, statuses and teams a rule names; ADR-0091 §5: the tags; ADR-0116 §14: the aliases).
     {
       provide: AUTOMATION_PRODUCT_DIRECTORY,
@@ -587,6 +591,7 @@ class ProductsTaskRegistration implements OnModuleInit {
     ...SLA_POLICY_EXPORTS,
     TICKET_TRIAGE_DIRECTORY,
     CANNED_RESPONSE_TEAM_DIRECTORY, CANNED_RESPONSE_TOPIC_DIRECTORY, CANNED_RESPONSE_PRODUCT_DIRECTORY,
+    KNOWLEDGE_PRODUCT_DIRECTORY,
     AUTOMATION_PRODUCT_DIRECTORY, AUTOMATION_PRODUCT_NOTICES, AUTOMATION_PRODUCT_LIST,
     PRODUCT_GROUP_REPOSITORY, ...PRODUCT_GROUP_USE_CASES,
   ],

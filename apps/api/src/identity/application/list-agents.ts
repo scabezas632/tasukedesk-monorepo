@@ -8,12 +8,14 @@ import { InsufficientRoleError, InvalidListQueryError } from '../domain/identity
 import type { AgentAdministrationPolicy } from './agent-administration.policy.js';
 import type { AgentInvitationStore } from './ports/agent-invitations.js';
 import { withInvitations } from './ports/agent.reader.js';
-import type { AdministeredAgentRow, AgentReader } from './ports/agent.reader.js';
+import type { AdministeredAgentRow, AgentReader, RoleApplication } from './ports/agent.reader.js';
 
 export interface ListAgentsQuery {
   readonly actor: ActorRef;
   /** Only the agents that hold a role in this product. A PRODUCT_ADMIN must give it, and it must be a product they administer. */
   readonly productId?: string;
+  /** ADR-0170 §9: the application that role is held in; DESK when it is not given. */
+  readonly application?: RoleApplication;
   /** Rows per page, 1 to 100; 25 when it is not given. */
   readonly limit?: number;
   /** Where the previous page ended: the `nextCursor` it answered. */
@@ -60,6 +62,7 @@ export class ListAgents {
       limit: bounds.limit + 1,
       ...(bounds.after === undefined ? {} : { after: bounds.after }),
       ...(productId === undefined ? {} : { productId }),
+      ...(query.application === undefined ? {} : { application: query.application }),
     });
     const page = pageOf(rows, bounds.limit);
     const items = page.items.map((row) => readable.view(row));

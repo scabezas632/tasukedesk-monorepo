@@ -42,6 +42,15 @@ export interface ProductMembership {
   readonly role: ProductRole;
 }
 
+/** ADR-0170 §9: the roles of the academy («Dojo») in a product. EDITOR includes what AUTHOR may; a Desk PRODUCT_ADMIN administers both applications. */
+export const KnowledgeRole = { AUTHOR: 'AUTHOR', EDITOR: 'EDITOR' } as const;
+export type KnowledgeRole = (typeof KnowledgeRole)[keyof typeof KnowledgeRole];
+
+export interface KnowledgeMembership {
+  readonly productId: string;
+  readonly role: KnowledgeRole;
+}
+
 /** ADR-0126 §1: the integrations that act through an `INTEGRATION` actor. Another one needs its own ADR saying what it may do. */
 export type IntegrationName = 'LINEAR';
 
@@ -83,6 +92,11 @@ export type ActorRef =
       /** The administrator of the organization (ADR-0030 section 4, `TENANT_ADMIN`; ADR-0017 called it PLATFORM_ADMIN): a flag of the agent, not a product role. */
       readonly tenantAdmin: boolean;
       readonly memberships: ReadonlyArray<ProductMembership>;
+      /**
+       * ADR-0170 §9: the roles in Dojo, apart from `memberships` because any role there lets the agent read the product's tickets. Absent: none. Read it with
+       * `knowledgeRoleIn`; no policy of Desk looks at it.
+       */
+      readonly knowledgeMemberships?: ReadonlyArray<KnowledgeMembership>;
       readonly teamIds: readonly string[];
       /**
        * ADR-0131 §1: present only when the agent came through a personal access token (then `tenantAdmin` is always false). Absent for the panel session and the token
@@ -133,6 +147,12 @@ export function roleIn(
   productId: string,
 ): Option<ProductRole> {
   const membership = actor.memberships.find((m) => m.productId === productId);
+  return membership ? Some(membership.role) : None;
+}
+
+/** ADR-0170 §9: the role the agent holds in Dojo for the product. Never a Desk role, and `roleIn` never answers it. */
+export function knowledgeRoleIn(actor: Extract<ActorRef, { type: 'AGENT' }>, productId: string): Option<KnowledgeRole> {
+  const membership = actor.knowledgeMemberships?.find((m) => m.productId === productId);
   return membership ? Some(membership.role) : None;
 }
 

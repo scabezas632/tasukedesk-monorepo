@@ -20,8 +20,8 @@ export class ActorRefAssembler {
   constructor(private readonly teams: TeamMembershipReader) {}
 
   forAgent(agent: Agent, tenantId: TenantId): Promise<Option<AgentActorRef>> {
-    const { id, active, tenantAdmin, memberships } = agent.toSnapshot();
-    return active ? this.assemble({ agentId: id, tenantAdmin, memberships }, tenantId) : Promise.resolve(None);
+    const { id, active, tenantAdmin, memberships, knowledgeMemberships } = agent.toSnapshot();
+    return active ? this.assemble({ agentId: id, tenantAdmin, memberships, knowledgeMemberships }, tenantId) : Promise.resolve(None);
   }
 
   /**
@@ -29,9 +29,9 @@ export class ActorRefAssembler {
    * is never the administrator of the organization, whatever the agent is, and it carries the credential marker so the policies of ADR-0131 §5 can refuse it.
    */
   async forPersonalAccessToken(agent: Agent, tenantId: TenantId): Promise<Option<AgentActorRef>> {
-    const { id, active, memberships } = agent.toSnapshot();
+    const { id, active, memberships, knowledgeMemberships } = agent.toSnapshot();
     if (!active) return None;
-    const actor = await this.assemble({ agentId: id, tenantAdmin: false, memberships }, tenantId);
+    const actor = await this.assemble({ agentId: id, tenantAdmin: false, memberships, knowledgeMemberships }, tenantId);
     return actor.map((assembled): AgentActorRef => ({ ...assembled, credential: 'PERSONAL_ACCESS_TOKEN' }));
   }
 
@@ -42,6 +42,15 @@ export class ActorRefAssembler {
 
   private async assemble(access: ActiveAgentAccess, tenantId: TenantId): Promise<Option<AgentActorRef>> {
     const teamIds = await this.teams.teamIdsOf(access.agentId);
-    return Some({ type: 'AGENT', tenantId, agentId: access.agentId, tenantAdmin: access.tenantAdmin, memberships: [...access.memberships], teamIds: [...teamIds] });
+    const knowledgeMemberships = access.knowledgeMemberships ?? [];
+    return Some({
+      type: 'AGENT',
+      tenantId,
+      agentId: access.agentId,
+      tenantAdmin: access.tenantAdmin,
+      memberships: [...access.memberships],
+      ...(knowledgeMemberships.length === 0 ? {} : { knowledgeMemberships: [...knowledgeMemberships] }), // absent: no role in Dojo
+      teamIds: [...teamIds],
+    });
   }
 }

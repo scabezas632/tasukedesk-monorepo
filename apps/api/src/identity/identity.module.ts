@@ -49,6 +49,7 @@ import { RefreshAgentSession } from './application/refresh-agent-session.js';
 import { RevokeAgentSession } from './application/revoke-agent-session.js';
 import { GetAgent } from './application/get-agent.js';
 import { GetMe } from './application/get-me.js';
+import { GrantKnowledgeRole } from './application/grant-knowledge-role.js';
 import { GrantProductRole } from './application/grant-product-role.js';
 import { LinkAgentIdentity } from './application/link-agent-identity.js';
 import { ListAgents } from './application/list-agents.js';
@@ -61,6 +62,7 @@ import type { ProductExistenceQuery } from './application/ports/product-existenc
 import type { AgentTokenIssuer, ExternalTokenVerifier } from './application/ports/agent-tokens.js';
 import type { TeamMembershipReader } from './application/ports/team-membership.reader.js';
 import { RegisterAgent } from './application/register-agent.js';
+import { RevokeKnowledgeRole } from './application/revoke-knowledge-role.js';
 import { RevokeProductRole } from './application/revoke-product-role.js';
 import { SetTenantAdmin } from './application/set-tenant-admin.js';
 import type { AgentRepository } from './domain/agent.repository.js';
@@ -146,10 +148,12 @@ class IdentityEventRegistration implements OnModuleInit {
   }
 }
 
-/** The administration use cases that need only the agents, the policy and the unit of work. `GrantProductRole` also asks the products context (below). */
-type AgentOnlyUseCase = typeof RegisterAgent | typeof RevokeProductRole;
-const AGENT_ONLY_USE_CASES: readonly AgentOnlyUseCase[] = [RegisterAgent, RevokeProductRole];
-const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, LinkAgentIdentity, SetTenantAdmin, GrantProductRole, DeactivateAgent, ReactivateAgent] as const;
+/** The administration use cases that need only the agents, the policy and the unit of work. The grants of a role also ask the products context (below). */
+type AgentOnlyUseCase = typeof RegisterAgent | typeof RevokeProductRole | typeof RevokeKnowledgeRole;
+const AGENT_ONLY_USE_CASES: readonly AgentOnlyUseCase[] = [RegisterAgent, RevokeProductRole, RevokeKnowledgeRole];
+/** A role in Desk and a role in Dojo (ADR-0170 §9): granted apart, with the same collaborators. */
+const ROLE_GRANTS: ReadonlyArray<typeof GrantProductRole | typeof GrantKnowledgeRole> = [GrantProductRole, GrantKnowledgeRole];
+const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, ...ROLE_GRANTS, LinkAgentIdentity, SetTenantAdmin, DeactivateAgent, ReactivateAgent] as const;
 
 /**
  * Identity context (ADR-0017): agents, their identities, roles and the tenant admin mark, plus agent
@@ -200,12 +204,12 @@ const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, LinkAgentIdentity, Se
         new LinkAgentIdentity(agents, policy, uow, contexts, invitations, events),
       inject: [AGENT_REPOSITORY, AgentAdministrationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, AGENT_INVITATION_STORE, EVENT_RECORDER],
     },
-    {
-      provide: GrantProductRole,
+    ...ROLE_GRANTS.map((useCase) => ({
+      provide: useCase,
       useFactory: (agents: AgentRepository, products: ProductExistenceQuery, policy: AgentAdministrationPolicy, uow: UnitOfWork, contexts: DomainContextFactory) =>
-        new GrantProductRole(agents, products, policy, uow, contexts),
+        new useCase(agents, products, policy, uow, contexts),
       inject: [AGENT_REPOSITORY, PRODUCT_EXISTENCE_QUERY, AgentAdministrationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
-    },
+    })),
     // The panel sessions (ADR-0040): the store, and offboarding, which revokes the sessions of the agent it deactivates in the same unit of work.
     // Both in the directory database (ADR-0030 §3): a refresh finds the tenant of its session there, and a used provider token is refused in every tenant.
     { provide: AGENT_SESSION_MODEL, useFactory: (directory: Connection) => directory.model<AgentSessionDoc>('AgentSession', AgentSessionSchema), inject: [DIRECTORY_CONNECTION] },

@@ -104,3 +104,24 @@ describe('the product switcher', () => {
     wrapper.unmount();
   });
 });
+
+// ADR-0170 §9: Dojo reads only the name of a product, so the switcher there has no prefix to show.
+describe('the product switcher without prefixes', () => {
+  const named = [{ id: 'p1', name: 'Mesa de ayuda' }, { id: 'p2', name: 'Pagos' }];
+
+  it('shows the name whole, once, on the block and in the list, and finds by it', async () => {
+    const wrapper = mount(ProductSwitcher, { props: { products: named, current: 'p1' }, attachTo: document.body });
+    expect(wrapper.get('[data-part="trigger"]').text()).toBe('Mesa de ayuda');
+    expect(wrapper.get('[data-part="trigger"]').attributes('aria-label')).toBe(es.shell.switcher.label.replace('{product}', 'Mesa de ayuda'));
+    await wrapper.get('[data-part="trigger"]').trigger('click');
+    await wrapper.get('input[type="search"]').setValue('pag');
+    expect(wrapper.findAll('[role="option"]').map((option) => option.text())).toEqual(['Pagos']);
+    wrapper.unmount();
+  });
+
+  it('is only its name when there is one', () => {
+    const wrapper = mount(ProductSwitcher, { props: { products: [named[0]!], current: 'p1' } });
+    expect(wrapper.text()).toBe('Mesa de ayuda');
+    expect(wrapper.get('[data-part="switcher-name"]').attributes('aria-hidden')).toBeUndefined();
+  });
+});

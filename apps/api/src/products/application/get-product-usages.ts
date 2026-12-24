@@ -52,7 +52,7 @@ export class GetProductUsages {
   constructor(
     private readonly products: ProductRepository,
     private readonly references: DeleteProductReferences,
-    private readonly members: ProductMemberReader,
+    private readonly members: Pick<ProductMemberReader, 'listWithAnyRole'>,
     private readonly policy: ProductCreationPolicy,
   ) {}
 
@@ -67,7 +67,7 @@ export class GetProductUsages {
     const [relations, counts, agentsLosingRole, groupAliases] = await Promise.all([
       relationsOf(this.references, productId, PRODUCT_USAGE_LIMIT + 1),
       Promise.all(this.references.erasers.all().map((eraser) => eraser.count(target))),
-      this.members.listWithRole(productId),
+      this.members.listWithAnyRole(productId),
       aliasCountOfProduct(this.references.groups, productId),
     ]);
     const toDelete = Object.fromEntries(PRODUCT_DATA_KINDS.map((kind) => [kind, counts.reduce((sum, of) => sum + (of[kind] ?? 0), 0)])) as Record<ProductDataKind, number>;

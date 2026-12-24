@@ -11,6 +11,7 @@ import ProfilePersonalAccessTokensCard from '../components/profile/ProfilePerson
 import ProfilePreferencesCard from '../components/profile/ProfilePreferencesCard.vue';
 import ProfileSubscriptionsCard from '../components/profile/ProfileSubscriptionsCard.vue';
 import { mcpClientDisplayName } from '../utils/ai-assistants';
+import { applicationsOf } from '../utils/applications';
 import { VIEWS } from '../utils/navigation';
 import { problemCode } from '../utils/problem';
 import { createPersonalAccessToken } from '../utils/personal-access-tokens';
@@ -31,7 +32,7 @@ const { t, te } = useI18n();
 const api = useApi();
 const route = useRoute();
 const router = useRouter();
-const { me, mcpUrl } = useWorkspace();
+const { me, agent, mcpUrl } = useWorkspace();
 useHead({ title: () => t('profile.title') });
 
 const read = useAsyncData('profile', () => api<AgentProfile>('/api/me/profile'));
@@ -66,6 +67,8 @@ if (outcome.value !== undefined) {
   void router.replace({ query: Object.fromEntries(Object.entries(route.query).filter(([name]) => name !== 'link')) });
 }
 
+/** ADR-0170 §9: who only has a role in Dojo is offered nothing about tickets. */
+const hasDesk = computed(() => agent.value === undefined || applicationsOf(agent.value).includes('desk'));
 const views = computed(() => VIEWS.map((view) => ({ value: view, label: t(`shell.queue.${view}`) })));
 const browserZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const timeZones = (() => {
@@ -232,6 +235,7 @@ const code = computed(() => (read.error.value ? problemCode(read.error.value) : 
         @retry="tokens.refresh()"
       />
       <ProfilePreferencesCard
+        :desk="hasDesk"
         :preferences="profile.preferences"
         :errors="store.errors.value"
         :status="store.status.value.preferences"
@@ -242,6 +246,7 @@ const code = computed(() => (read.error.value ? problemCode(read.error.value) : 
         @retry="retry"
       />
       <ProfileSubscriptionsCard
+        v-if="hasDesk"
         :items="subscriptions.status.value === 'ready' ? subscriptions.items.value : undefined"
         :failed="subscriptions.status.value === 'error'"
         :status="subscriptionsStatus"
@@ -249,6 +254,7 @@ const code = computed(() => (read.error.value ? problemCode(read.error.value) : 
         @retry="subscriptions.load()"
       />
       <ProfileNotificationsCard
+        v-if="hasDesk"
         :notifications="profile.preferences.notifications"
         :errors="store.errors.value"
         :status="store.status.value.notifications"

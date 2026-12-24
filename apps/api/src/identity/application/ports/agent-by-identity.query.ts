@@ -1,4 +1,4 @@
-import type { ProductMembership } from '../../../shared/kernel/actor-ref.js';
+import type { KnowledgeMembership, ProductMembership } from '../../../shared/kernel/actor-ref.js';
 import type { Option } from '../../../shared/kernel/result.js';
 
 /** What authentication needs of an agent: ids, roles and the tenant admin mark. No name, no e-mail. */
@@ -6,6 +6,8 @@ export interface ActiveAgentAccess {
   readonly agentId: string;
   readonly tenantAdmin: boolean;
   readonly memberships: readonly ProductMembership[];
+  /** ADR-0170 §9: the roles in Dojo; absent: none. */
+  readonly knowledgeMemberships?: readonly KnowledgeMembership[];
 }
 
 /** Read port for the guards of slice 4b: who is the ACTIVE agent behind an external identity? */

@@ -1,4 +1,4 @@
-import type { ProductMembership } from '../../../shared/kernel/actor-ref.js';
+import type { KnowledgeMembership, ProductMembership } from '../../../shared/kernel/actor-ref.js';
 import type { Option } from '../../../shared/kernel/result.js';
 import type { AgentAvatar } from '../../domain/agent-avatar.js';
 
@@ -13,6 +13,8 @@ export interface AgentRow {
   readonly active: boolean;
   readonly tenantAdmin: boolean;
   readonly memberships: readonly ProductMembership[];
+  /** ADR-0170 §9: their role in Dojo in each product. */
+  readonly knowledgeMemberships: readonly KnowledgeMembership[];
   readonly identities: ReadonlyArray<{ readonly provider: string }>;
   /** ADR-0102 §8: the image the agent holds, as the agent stores it (version and storage id); `null` for the initials. The URLs carry the version only. */
   readonly avatar: AgentAvatar | null;
@@ -33,9 +35,14 @@ export const withInvitations = (rows: readonly AgentRow[], expiries: ReadonlyMap
     return { ...row, invitation: expiresAt === undefined ? null : { expiresAt } };
   });
 
+/** ADR-0170 §9: where a role is held: Desk, or Dojo (the `knowledge` context), where the PRODUCT_ADMIN of Desk counts too. */
+export type RoleApplication = 'DESK' | 'KNOWLEDGE';
+
 export interface AgentListCriteria {
-  /** Only the agents that hold a role in this product. */
+  /** Only the agents that hold a role in this product, in `application`. */
   readonly productId?: string;
+  /** The application the role in `productId` is held in: DESK when it is not given. Without a product it narrows nothing. */
+  readonly application?: RoleApplication;
   /** Where the previous page ended: the id of its last row; the first page has none. */
   readonly after?: string;
   /** The most rows to answer, newest first. */

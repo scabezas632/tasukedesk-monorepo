@@ -1,7 +1,8 @@
 # ADR-0170: Academia para clientes: artículos, rutas, examen y certificado
 
 - Estado: Aceptada (2026-12-24)
-- Implementación: Pendiente (ninguna etapa empezada)
+- Implementación: Parcial (de la etapa 1 está Tasuke Dojo en el panel, con el selector de aplicación y los roles
+  Autor y Editor; falta el resto de esa etapa y las etapas 2 a 5)
 - Fecha: 2026-12-24
 - Decidido por el dueño del producto, 2026-12-24:
   - Tasuke Desk tendrá una academia para clientes, hecha desde cero. La documentación interna sigue en Notion.

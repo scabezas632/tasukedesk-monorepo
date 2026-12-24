@@ -2,7 +2,7 @@ import { Schema } from 'mongoose';
 import type { Connection, Model } from 'mongoose';
 import type { VersionedDoc } from '../../../shared/infrastructure/persistence/aggregate-writer.js';
 import type { Binary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
-import { ProductRole } from '../../../shared/kernel/actor-ref.js';
+import { KnowledgeRole, ProductRole } from '../../../shared/kernel/actor-ref.js';
 
 export const AGENTS_COLLECTION = 'agents';
 
@@ -15,6 +15,8 @@ export interface AgentDoc extends VersionedDoc {
   tenantAdmin: boolean;
   identities: Array<{ provider: string; subject: string }>;
   memberships: Array<{ productId: Binary; role: string }>;
+  /** ADR-0170 §9: absent on agents written before Dojo existed (read as none). */
+  knowledgeMemberships?: Array<{ productId: Binary; role: string }>;
   /** ADR-0102 §2: absent on agents written before the profile existed (read as no avatar). */
   avatar?: { version: number; storageId?: string } | null;
   /** ADR-0102 §5, §6: absent on agents written before the profile existed (read as the defaults). Read leniently by the domain (`restorePreferences`). */
@@ -24,6 +26,11 @@ export interface AgentDoc extends VersionedDoc {
 const IdentitySchema = new Schema({ provider: { type: String, required: true }, subject: { type: String, required: true } }, { _id: false });
 const MembershipSchema = new Schema(
   { productId: { type: Schema.Types.UUID, required: true }, role: { type: String, required: true, enum: Object.values(ProductRole) } },
+  { _id: false },
+);
+
+const KnowledgeMembershipSchema = new Schema(
+  { productId: { type: Schema.Types.UUID, required: true }, role: { type: String, required: true, enum: Object.values(KnowledgeRole) } },
   { _id: false },
 );
 
@@ -38,6 +45,8 @@ export const AgentSchema = new Schema<AgentDoc>(
     tenantAdmin: { type: Boolean, required: true },
     identities: { type: [IdentitySchema], default: [] },
     memberships: { type: [MembershipSchema], default: [] },
+    // Optional, no default: an older document keeps no field it never had, and reads as no role (no migration, ADR-0170 §9).
+    knowledgeMemberships: { type: [KnowledgeMembershipSchema], default: undefined },
     // Optional, no default: an older document keeps no field it never had, and the mapper reads its absence as the defaults (no migration, ADR-0102).
     avatar: { type: new Schema({ version: { type: Number, required: true }, storageId: { type: String, required: false } }, { _id: false }), default: undefined },
     preferences: { type: Schema.Types.Mixed, default: undefined },
@@ -56,6 +65,8 @@ AgentSchema.index({ tenantId: 1, tenantAdmin: 1 }, { partialFilterExpression: { 
 // product start from their role and end in the same order, so the planner reads in order and stops at the limit instead of sorting what it found.
 AgentSchema.index({ tenantId: 1, _id: -1 });
 AgentSchema.index({ tenantId: 1, 'memberships.productId': 1, _id: -1 });
+// ADR-0170 §9: the same for the people of a product in Dojo. Not partial, though most agents hold no role there: MongoDB takes no partial index for one side of the list's `$or`.
+AgentSchema.index({ tenantId: 1, 'knowledgeMemberships.productId': 1, _id: -1 });
 // ADR-0048 §4: an e-mail from an agent of the organization in a customer thread is their internal note: the sender is looked up by address.
 AgentSchema.index({ tenantId: 1, email: 1 }, { partialFilterExpression: { email: { $type: 'string' } } });
 

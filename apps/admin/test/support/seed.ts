@@ -96,11 +96,12 @@ export async function neverClosing(world: Workspace): Promise<void> {
 }
 
 /** Signs in through the development provider as this agent and waits for the workspace. */
-export async function signIn(page: Page, person: { subject: string; email: string }): Promise<void> {
+/** Signs in and waits for the page the agent lands on: the inbox, unless `landing` names another (who only has Dojo). */
+export async function signIn(page: Page, person: { subject: string; email: string }, landing: RegExp = /\/inbox$/): Promise<void> {
   await page.goto('/login');
   await page.getByRole('link', { name: message('auth.login.continueWith', { provider: 'Development' }) }).click();
   await page.getByLabel('Subject').fill(person.subject);
   await page.getByLabel('Email').fill(person.email);
   await page.getByRole('button', { name: 'Sign in' }).click();
-  await page.waitForURL(/\/inbox$/);
+  await page.waitForURL(landing);
 }

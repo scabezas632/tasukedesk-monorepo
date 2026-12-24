@@ -15,8 +15,9 @@ type Key = Exclude<keyof AgentPreferences, 'notifications'>;
  * ADR-0102 §5: the agent's own preferences, kept in their account. Each change is saved at once (`save` with the words of the status line); a refused one comes back as an
  * error under its field with a retry, its value put back. Density and layout are visual, so they are option cards with a preview (DESIGN.md); the rest are selects. This card
  * only stores them: the panel follows them in T7 (the theme and the language of the rail keep their own copy meanwhile).
+ * `desk` false leaves out the ones about tickets, for who only has Dojo (ADR-0170 §9).
  */
-const props = defineProps<{ preferences: AgentPreferences; errors: Readonly<Record<string, string | undefined>>; status?: string | undefined; views: ReadonlyArray<{ readonly value: string; readonly label: string }>; timeZones: readonly string[]; browserZone: string }>();
+const props = withDefaults(defineProps<{ desk?: boolean; preferences: AgentPreferences; errors: Readonly<Record<string, string | undefined>>; status?: string | undefined; views: ReadonlyArray<{ readonly value: string; readonly label: string }>; timeZones: readonly string[]; browserZone: string }>(), { desk: true, status: undefined });
 const emit = defineEmits<{ save: [key: Key, value: AgentPreferences[Key], said: string]; retry: [field: string] }>();
 const { t } = useI18n();
 const slaHint = `sla-hint-${useId()}`;
@@ -53,7 +54,7 @@ const nullable = (value: string): string | null => (value === NONE ? null : valu
     :status="status"
   >
     <div class="preferences">
-      <div>
+      <div v-if="desk">
         <UiOptionCards
           name="inbox-density"
           :legend="t('profile.preferences.density.legend')"
@@ -71,7 +72,7 @@ const nullable = (value: string): string | null => (value === NONE ? null : valu
           @retry="emit('retry', 'inboxDensity')"
         />
       </div>
-      <div>
+      <div v-if="desk">
         <UiOptionCards
           name="inbox-layout"
           :legend="t('profile.preferences.layout.legend')"
@@ -122,10 +123,11 @@ const nullable = (value: string): string | null => (value === NONE ? null : valu
             :label="t('profile.preferences.timeZone')"
             :model-value="preferences.timeZone ?? NONE"
             :options="zoneOptions"
-            :described-by="slaHint"
+            :described-by="desk ? slaHint : undefined"
             @update:model-value="(value) => choose('timeZone', nullable(value), t('profile.preferences.timeZone'), labelOf(zoneOptions, value))"
           />
           <p
+            v-if="desk"
             :id="slaHint"
             class="preferences__hint"
           >
@@ -136,7 +138,10 @@ const nullable = (value: string): string | null => (value === NONE ? null : valu
             @retry="emit('retry', 'timeZone')"
           />
         </div>
-        <div data-part="initial-view">
+        <div
+          v-if="desk"
+          data-part="initial-view"
+        >
           <UiSelect
             controlled
             :label="t('profile.preferences.initialView')"
@@ -149,7 +154,10 @@ const nullable = (value: string): string | null => (value === NONE ? null : valu
             @retry="emit('retry', 'initialView')"
           />
         </div>
-        <div data-part="sla-time-format">
+        <div
+          v-if="desk"
+          data-part="sla-time-format"
+        >
           <UiSelect
             controlled
             :label="t('profile.preferences.slaTimeFormat')"

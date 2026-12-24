@@ -254,3 +254,21 @@ describe('the personal access token events (ADR-0131 §7)', () => {
     expect(revoked.safeParse({ personalAccessTokenId: id, agentId: id, secretHash: 'x' }).success).toBe(false);
   });
 });
+
+// ADR-0170 §9: the Dojo roles have events of their own: `identity.product-role-*` makes the products context take the agent out of its teams.
+describe('identity.knowledge-role-* (a role in Dojo)', () => {
+  const PRODUCT = '00000000-0000-7000-8000-0000000000c1';
+
+  it('carries the agent, the product and the role', () => {
+    const granted = { agentId: AGENT, productId: PRODUCT, role: 'AUTHOR' };
+    expect(identityEventSchemas['identity.knowledge-role-granted'].parse(granted)).toEqual(granted);
+    expect(identityEventSchemas['identity.knowledge-role-revoked'].parse(granted)).toEqual(granted);
+    const changed = { agentId: AGENT, productId: PRODUCT, from: 'AUTHOR', to: 'EDITOR' };
+    expect(identityEventSchemas['identity.knowledge-role-changed'].parse(changed)).toEqual(changed);
+  });
+
+  it('refuses a Desk role and a name', () => {
+    expect(identityEventSchemas['identity.knowledge-role-granted'].safeParse({ agentId: AGENT, productId: PRODUCT, role: 'AGENT' }).success).toBe(false);
+    expect(identityEventSchemas['identity.knowledge-role-granted'].safeParse({ agentId: AGENT, productId: PRODUCT, role: 'AUTHOR', displayName: 'Ada' }).success).toBe(false);
+  });
+});

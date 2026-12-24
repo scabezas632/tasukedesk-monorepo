@@ -973,6 +973,7 @@ describe('the platform: products, agents and API keys', () => {
     it.each([
       ['agents', `/api/agents?productId=${PRODUCT}&limit=30&cursor=c1`, `/v1/agents?productId=${PRODUCT}&limit=30&cursor=c1`],
       ['agents with no filter', '/api/agents', '/v1/agents'],
+      ['the people of a product in Dojo (ADR-0170 §9)', `/api/agents?productId=${PRODUCT}&application=KNOWLEDGE`, `/v1/agents?productId=${PRODUCT}&application=KNOWLEDGE`],
       ['API keys', `/api/api-keys?productId=${PRODUCT}&limit=30`, `/v1/api-keys?productId=${PRODUCT}&limit=30`],
       ['API keys with no filter', '/api/api-keys', '/v1/api-keys'],
     ])('%s: the API gets the filters and the cursor as the agent sent them, and the page comes back as it is', async (_label, path, apiPath) => {
@@ -984,7 +985,7 @@ describe('the platform: products, agents and API keys', () => {
       expect(callTo('GET', apiPath)?.headers.authorization).toMatch(/^Bearer /);
     });
 
-    it.each(['/api/agents?productId=not-an-id', '/api/agents?surprise=1', '/api/agents?limit=0', '/api/api-keys?limit=101', '/api/api-keys?cursor='])('refuses %s before it reaches the API', async (path) => {
+    it.each(['/api/agents?application=ACADEMY', '/api/api-keys?application=KNOWLEDGE', '/api/agents?productId=not-an-id', '/api/agents?surprise=1', '/api/agents?limit=0', '/api/api-keys?limit=101', '/api/api-keys?cursor='])('refuses %s before it reaches the API', async (path) => {
       const response = await send(jar, path);
       expect(response.status).toBe(422);
       expect(await response.json()).toMatchObject({ data: { code: 'VALIDATION_FAILED' } });
@@ -998,6 +999,8 @@ describe('the platform: products, agents and API keys', () => {
     ['links an identity', 'POST', `/api/agents/${AGENT}/identities`, { provider: 'dev-idp', subject: 'barbara' }, `/v1/agents/${AGENT}/identities`, 204, undefined],
     ['grants a role in a product', 'PUT', `/api/agents/${AGENT}/roles/${PRODUCT}`, { role: 'SUPERVISOR' }, `/v1/agents/${AGENT}/roles/${PRODUCT}`, 204, undefined],
     ['revokes a role in a product', 'DELETE', `/api/agents/${AGENT}/roles/${PRODUCT}`, undefined, `/v1/agents/${AGENT}/roles/${PRODUCT}`, 204, undefined],
+    ['grants a role in Dojo', 'PUT', `/api/agents/${AGENT}/knowledge-roles/${PRODUCT}`, { role: 'EDITOR' }, `/v1/agents/${AGENT}/knowledge-roles/${PRODUCT}`, 204, undefined],
+    ['revokes a role in Dojo', 'DELETE', `/api/agents/${AGENT}/knowledge-roles/${PRODUCT}`, undefined, `/v1/agents/${AGENT}/knowledge-roles/${PRODUCT}`, 204, undefined],
     ['marks a platform admin', 'PUT', `/api/agents/${AGENT}/platform-admin`, undefined, `/v1/agents/${AGENT}/platform-admin`, 204, undefined],
     ['unmarks a platform admin', 'DELETE', `/api/agents/${AGENT}/platform-admin`, undefined, `/v1/agents/${AGENT}/platform-admin`, 204, undefined],
     ['deactivates an agent', 'POST', `/api/agents/${AGENT}/deactivation`, undefined, `/v1/agents/${AGENT}/deactivation`, 204, undefined],
@@ -1040,6 +1043,7 @@ describe('the platform: products, agents and API keys', () => {
     ['an identity with no provider', 'POST', `/api/agents/${AGENT}/identities`, { provider: '', subject: 'x' }],
     ['an identity provider over 32 characters', 'POST', `/api/agents/${AGENT}/identities`, { provider: 'x'.repeat(33), subject: 'x' }],
     ['an identity subject over 255 characters', 'POST', `/api/agents/${AGENT}/identities`, { provider: 'dev-idp', subject: 'x'.repeat(256) }],
+    ['a role of Desk given in Dojo', 'PUT', `/api/agents/${AGENT}/knowledge-roles/${PRODUCT}`, { role: 'SUPERVISOR' }],
     ['a role that does not exist', 'PUT', `/api/agents/${AGENT}/roles/${PRODUCT}`, { role: 'OWNER' }],
     ['an agent that is not an id', 'POST', '/api/agents/ada/deactivation', undefined],
     ['an agent that is not an id, to reactivate', 'POST', '/api/agents/ada/reactivation', undefined],

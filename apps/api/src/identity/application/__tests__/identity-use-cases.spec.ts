@@ -30,9 +30,11 @@ import {
 import { AgentAdministrationPolicy } from '../agent-administration.policy.js';
 import { DeactivateAgent } from '../deactivate-agent.js';
 import { ReactivateAgent } from '../reactivate-agent.js';
+import { GrantKnowledgeRole } from '../grant-knowledge-role.js';
 import { GrantProductRole } from '../grant-product-role.js';
 import { LinkAgentIdentity } from '../link-agent-identity.js';
 import { RegisterAgent } from '../register-agent.js';
+import { RevokeKnowledgeRole } from '../revoke-knowledge-role.js';
 import { RevokeProductRole } from '../revoke-product-role.js';
 import { SetTenantAdmin } from '../set-tenant-admin.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
@@ -58,6 +60,8 @@ describe('identity use cases', () => {
       link: new LinkAgentIdentity(...args, invitations, recorded),
       grant: new GrantProductRole(repo, products, args[1], args[2], args[3]),
       revoke: new RevokeProductRole(...args),
+      grantKnowledge: new GrantKnowledgeRole(repo, products, args[1], args[2], args[3]),
+      revokeKnowledge: new RevokeKnowledgeRole(...args),
       setAdmin: new SetTenantAdmin(...args, providers),
       deactivate: new DeactivateAgent(...args, sessions, providers, invitations, recorded, new InMemoryPersonalAccessTokenRepository()),
       reactivate: new ReactivateAgent(...args, { discard: () => Promise.resolve() }), // the image bytes: agent-profile-use-cases.spec.ts
@@ -223,6 +227,45 @@ describe('identity use cases', () => {
     await uses.grant.execute({ actor: admin, agentId: id, productId: PRODUCT, role: 'AGENT' });
     expectOk(await uses.revoke.execute({ actor: admin, agentId: id, productId: PRODUCT }));
     expect(eventTypes().at(-1)).toBe('identity.product-role-revoked');
+  });
+
+  // ADR-0170 §9: a role per application, granted apart by the organization's administrator.
+  describe('the Dojo role of a product', () => {
+    it('is granted, changed and revoked without touching the Desk role, each with its event', async () => {
+      const id = await registerAgent();
+      expectOk(await uses.grant.execute({ actor: admin, agentId: id, productId: PRODUCT, role: 'AGENT' }));
+      expectOk(await uses.grantKnowledge.execute({ actor: admin, agentId: id, productId: PRODUCT.toUpperCase(), role: 'AUTHOR' }));
+      expectOk(await uses.grantKnowledge.execute({ actor: admin, agentId: id, productId: PRODUCT, role: 'EDITOR' }));
+      expect((await agents.findById(id)).unwrap().toSnapshot()).toMatchObject({ memberships: [{ productId: PRODUCT, role: 'AGENT' }], knowledgeMemberships: [{ productId: PRODUCT, role: 'EDITOR' }] });
+      expectOk(await uses.revokeKnowledge.execute({ actor: admin, agentId: id, productId: PRODUCT }));
+      expect((await agents.findById(id)).unwrap().toSnapshot()).toMatchObject({ memberships: [{ productId: PRODUCT, role: 'AGENT' }], knowledgeMemberships: [] });
+      expect(eventTypes().slice(2)).toEqual(['identity.knowledge-role-granted', 'identity.knowledge-role-changed', 'identity.knowledge-role-revoked']);
+    });
+
+    it('needs a product that exists, an agent that exists and a role to take away, writing nothing otherwise', async () => {
+      const id = await registerAgent();
+      const before = agents.outbox.length;
+      for (const productId of ['00000000-0000-7000-8000-0000000000bb', 'ada@example.test', '']) {
+        expect(expectErr(await uses.grantKnowledge.execute({ actor: admin, agentId: id, productId, role: 'AUTHOR' }), InvalidAgentDataError).field).toBe('productId');
+        expect(expectErr(await uses.revokeKnowledge.execute({ actor: admin, agentId: id, productId }), MembershipNotFoundError).message).not.toContain('ada@example.test');
+      }
+      expectErr(await uses.revokeKnowledge.execute({ actor: admin, agentId: id, productId: PRODUCT }), MembershipNotFoundError);
+      expectErr(await uses.grantKnowledge.execute({ actor: admin, agentId: 'missing', productId: PRODUCT, role: 'AUTHOR' }), AgentNotFoundError);
+      expectErr(await uses.revokeKnowledge.execute({ actor: admin, agentId: 'missing', productId: PRODUCT }), AgentNotFoundError);
+      expect(agents.outbox).toHaveLength(before);
+    });
+
+    it('is the organization administrator\'s to give, never a PRODUCT_ADMIN\'s nor one\'s own', async () => {
+      const id = await registerAgent('Root');
+      const before = agents.outbox.length;
+      const productAdmin: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: 'pa', tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }], teamIds: [] };
+      const self: ActorRef = { ...(admin as Extract<ActorRef, { type: 'AGENT' }>), agentId: id };
+      expectErr(await uses.grantKnowledge.execute({ actor: productAdmin, agentId: id, productId: PRODUCT, role: 'AUTHOR' }), InsufficientRoleError);
+      expectErr(await uses.revokeKnowledge.execute({ actor: productAdmin, agentId: id, productId: PRODUCT }), InsufficientRoleError);
+      expectErr(await uses.grantKnowledge.execute({ actor: self, agentId: id, productId: PRODUCT, role: 'EDITOR' }), SelfAdministrationNotAllowedError);
+      expectErr(await uses.revokeKnowledge.execute({ actor: self, agentId: id, productId: PRODUCT }), SelfAdministrationNotAllowedError);
+      expect(agents.outbox).toHaveLength(before);
+    });
   });
 
   it('SetTenantAdmin grants and revokes the mark', async () => {

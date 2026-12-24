@@ -50,7 +50,10 @@ consumen Tasuke Desk; servicios en otros lenguajes usan la API REST (ver ADR-001
 ## Backend: hexagonal + DDD
 
 Bounded contexts: `ticketing`, `escalations`, `products`, `contacts`, `identity`,
-`canned-responses`, `automations`, `analytics`, `audit`, `scheduling`, `shared`.
+`canned-responses`, `automations`, `analytics`, `audit`, `scheduling`, `knowledge`, `shared`.
+
+`knowledge` es la academia para clientes ([ADR-0170](adr/0170-academia-para-clientes.md) §11), que en el panel se llama
+Tasuke Dojo. `knowledge` y `ticketing` no se importan entre sí, en ninguna capa: lo comprueba una regla de lint.
 
 `identity` agrupa al agente (identidades vinculadas, membresías por producto y marca de
 administrador de plataforma), las API keys, el almacén de `jti` usados y el intercambio de

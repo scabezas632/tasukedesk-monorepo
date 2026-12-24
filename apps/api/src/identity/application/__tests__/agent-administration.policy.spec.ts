@@ -15,7 +15,7 @@ const agent = (agentId: string, tenantAdmin: boolean, role?: 'AGENT' | 'SUPERVIS
   teamIds: [],
 });
 const OTHER = 'target-agent';
-const SELF_ACTIONS: readonly AdministrationAction[] = ['GRANT_PRODUCT_ROLE', 'REVOKE_PRODUCT_ROLE', 'SET_TENANT_ADMIN', 'DEACTIVATE_AGENT', 'REACTIVATE_AGENT'];
+const SELF_ACTIONS: readonly AdministrationAction[] = ['GRANT_PRODUCT_ROLE', 'REVOKE_PRODUCT_ROLE', 'GRANT_KNOWLEDGE_ROLE', 'REVOKE_KNOWLEDGE_ROLE', 'SET_TENANT_ADMIN', 'DEACTIVATE_AGENT', 'REACTIVATE_AGENT'];
 
 describe('AgentAdministrationPolicy (role x action)', () => {
   const policy = new AgentAdministrationPolicy();
@@ -81,7 +81,7 @@ describe('AgentAdministrationPolicy (role x action)', () => {
   describe('reading the agents (readScope)', () => {
     const P1 = '00000000-0000-7000-8000-0000000000a1';
     const P2 = '00000000-0000-7000-8000-0000000000a2';
-    const row = (memberships: Array<{ productId: string; role: 'AGENT' | 'SUPERVISOR' | 'PRODUCT_ADMIN' }>) => ({ id: 'x', displayName: 'X', active: true, tenantAdmin: false, memberships, identities: [], avatar: null });
+    const row = (memberships: Array<{ productId: string; role: 'AGENT' | 'SUPERVISOR' | 'PRODUCT_ADMIN' }>, knowledgeMemberships: Array<{ productId: string; role: 'AUTHOR' | 'EDITOR' }> = []) => ({ id: 'x', displayName: 'X', active: true, tenantAdmin: false, memberships, knowledgeMemberships, identities: [], avatar: null });
     const productAdmin = (...productIds: string[]): ActorRef => ({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: 'pa', tenantAdmin: false, memberships: productIds.map((productId) => ({ productId, role: 'PRODUCT_ADMIN' as const })), teamIds: [] });
 
     it('is not an administration action any more, and it is no self-administration: a read adds no privilege', () => {
@@ -101,6 +101,19 @@ describe('AgentAdministrationPolicy (role x action)', () => {
       const both = row([{ productId: P1, role: 'AGENT' }, { productId: P2, role: 'SUPERVISOR' }]);
       expect([scope.sees(both), scope.sees(row([{ productId: P2, role: 'AGENT' }])), scope.sees(row([]))]).toEqual([true, false, false]);
       expect(scope.view(both).memberships).toEqual([{ productId: P1, role: 'AGENT' }]);
+    });
+
+    // ADR-0170 §9: «Administrador del producto» counts for both applications, so who only writes articles in the product is theirs to see too.
+    it('lets a PRODUCT_ADMIN read who holds only a Dojo role in their product, and only the Dojo roles in it', () => {
+      const scope = expectOk(policy.readScope(productAdmin(P1)));
+      const writer = row([], [{ productId: P1, role: 'AUTHOR' }, { productId: P2, role: 'EDITOR' }]);
+      expect([scope.sees(writer), scope.sees(row([], [{ productId: P2, role: 'EDITOR' }]))]).toEqual([true, false]);
+      expect(scope.view(writer)).toMatchObject({ memberships: [], knowledgeMemberships: [{ productId: P1, role: 'AUTHOR' }] });
+    });
+
+    it('gives nothing to read to a Dojo role: it administers nobody', () => {
+      const editor: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: 'e', tenantAdmin: false, memberships: [], knowledgeMemberships: [{ productId: P1, role: 'EDITOR' }], teamIds: [] };
+      expectErr(policy.readScope(editor), InsufficientRoleError);
     });
 
     it('does not take a role in the product to be the administration of it: only PRODUCT_ADMIN counts', () => {

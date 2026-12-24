@@ -24,6 +24,8 @@ apps/api/src/
   analytics/          Read models / projections for statistics
   audit/              Audit trail: append-only projection of outbox events (ADR-0021)
   scheduling/         Mongo-backed scheduler for time-based work
+  knowledge/          Customer academy (ADR-0170), «Tasuke Dojo» in the panel. It and ticketing never import each other,
+                      in any layer (lint: `separateContexts` in eslint.config.mjs); published events are the contract
   shared/             Kernel (shared/kernel): Result/Option, DomainEvent, Clock, ids, base errors
 ```
 

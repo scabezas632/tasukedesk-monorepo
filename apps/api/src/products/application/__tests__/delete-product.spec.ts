@@ -94,7 +94,7 @@ describe('deleting a product without tickets (ADR-0115 §3)', () => {
       erasers,
       groups,
     };
-    const members = { listWithRole: () => Promise.resolve([{ id: PRODUCT_ADMIN_ID, name: 'Pat Admin' }]) };
+    const members = { listWithAnyRole: () => Promise.resolve([{ id: PRODUCT_ADMIN_ID, name: 'Pat Admin' }]) };
     deleteProduct = new DeleteProduct(products, references, new ProductCreationPolicy(), new InMemoryUnitOfWork(), contexts);
     usages = new GetProductUsages(products, references, members, new ProductCreationPolicy());
     const ctx = contexts.create({ actor: tenantAdmin });

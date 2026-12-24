@@ -16,6 +16,7 @@ import { OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../test/support/tenant
 import type { TenantProfileReader } from '../ports/tenant-profile.reader.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
+const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000ab';
 const TEAM = '00000000-0000-7000-8000-0000000000b1';
 const CONTACT = '00000000-0000-7000-8000-0000000000c9';
 const SECRET_EMAIL = 'canary.me@example.test';
@@ -56,7 +57,7 @@ describe('GetMe (GET /v1/me: who is calling)', () => {
     return agent.id;
   };
   const asAgent = (agentId: string, options: { tenantAdmin?: boolean } = {}): ActorRef => ({
-    type: 'AGENT', tenantId: TEST_TENANT_ID, agentId, tenantAdmin: options.tenantAdmin ?? false, memberships: [{ productId: PRODUCT, role: 'SUPERVISOR' }], teamIds: [TEAM],
+    type: 'AGENT', tenantId: TEST_TENANT_ID, agentId, tenantAdmin: options.tenantAdmin ?? false, memberships: [{ productId: PRODUCT, role: 'SUPERVISOR' }], knowledgeMemberships: [{ productId: OTHER_PRODUCT, role: 'AUTHOR' }], teamIds: [TEAM],
   });
 
   describe('an agent', () => {
@@ -71,6 +72,7 @@ describe('GetMe (GET /v1/me: who is calling)', () => {
         tenantAdmin: true,
         active: true,
         memberships: [{ productId: PRODUCT, role: 'SUPERVISOR' }],
+        knowledgeMemberships: [{ productId: OTHER_PRODUCT, role: 'AUTHOR' }],
         teamIds: [TEAM],
         tenant: { id: TEST_TENANT_ID, slug: 'default', name: 'Default organization' }, // Q7: the organization of the actor, for agents only
         avatar: null, // ADR-0102 §8

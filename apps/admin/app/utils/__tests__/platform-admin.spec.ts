@@ -30,8 +30,8 @@ describe('the rows of the agents', () => {
       'me',
     );
     expect(row?.roles).toEqual([
-      { productId: 'p2', productName: 'Alfa', role: 'PRODUCT_ADMIN' },
-      { productId: 'p1', productName: 'iBuilder', role: 'AGENT' },
+      { productId: 'p2', productName: 'Alfa', role: 'PRODUCT_ADMIN', inherited: false },
+      { productId: 'p1', productName: 'iBuilder', role: 'AGENT', inherited: false },
     ]);
     expect(row?.providers).toEqual(['dev-idp']);
   });
@@ -45,7 +45,7 @@ describe('the rows of the agents', () => {
 
   it('never name a product the list does not know: a dash, not the id', () => {
     const [row] = agentRows([agent({ memberships: [{ productId: 'gone', role: 'AGENT' }] })], products, 'me');
-    expect(row?.roles).toEqual([{ productId: 'gone', productName: '—', role: 'AGENT' }]);
+    expect(row?.roles).toEqual([{ productId: 'gone', productName: '—', role: 'AGENT', inherited: false }]);
   });
 
   it('mark the agent who is looking: no self administration, whatever the row says', () => {
@@ -98,5 +98,34 @@ describe('the rows of the API keys', () => {
 describe('the scopes of a key', () => {
   it('are the three the API has, in the order of the API', () => {
     expect(scopeChoices).toEqual(['tickets:create', 'tickets:read', 'analytics:read']);
+  });
+});
+
+// ADR-0170 §9: one role per application and product; «Personas» shows those of the application chosen.
+describe('the people of an application', () => {
+  const both = agent({ memberships: [{ productId: 'p1', role: 'AGENT' }, { productId: 'p2', role: 'PRODUCT_ADMIN' }], knowledgeMemberships: [{ productId: 'p1', role: 'EDITOR' }] });
+
+  it('shows the roles of Desk by default, none of them inherited', () => {
+    expect(agentRows([both], products, 'me')[0]!.roles.map((role) => [role.productId, role.role, role.inherited])).toEqual(expect.arrayContaining([['p1', 'AGENT', false], ['p2', 'PRODUCT_ADMIN', false]]));
+  });
+
+  it('shows in Dojo its own roles, and the product administrators of Desk, whose role is not changed there', () => {
+    const [row] = agentRows([both], products, 'me', 'dojo');
+    expect(row!.roles).toHaveLength(2);
+    expect(row!.roles.map((role) => [role.productId, role.role, role.inherited])).toEqual(expect.arrayContaining([['p1', 'EDITOR', false], ['p2', 'PRODUCT_ADMIN', true]]));
+  });
+
+  it('gives no role in Dojo to who only has one in Desk, and offers every active product they do not administer', () => {
+    const [row] = agentRows([agent({ memberships: [{ productId: 'p1', role: 'AGENT' }] })], products, 'me', 'dojo');
+    expect(row!.roles).toEqual([]);
+    expect(grantableProducts(row!, products).map((product) => product.id)).toContain('p1');
+    const [admin] = agentRows([both], products, 'me', 'dojo');
+    expect(grantableProducts(admin!, products)).toEqual([]);
+  });
+
+  it('reads an API of before Dojo as nobody having a role there', () => {
+    const before = { ...both };
+    delete before.knowledgeMemberships;
+    expect(agentRows([{ ...before, memberships: [] }], products, 'me', 'dojo')[0]!.roles).toEqual([]);
   });
 });

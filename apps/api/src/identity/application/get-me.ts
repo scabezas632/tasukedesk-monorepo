@@ -1,5 +1,5 @@
 import { isGroupContact, isTenantAdmin } from '../../shared/kernel/actor-ref.js';
-import type { ActorRef, ProductMembership } from '../../shared/kernel/actor-ref.js';
+import type { ActorRef, KnowledgeMembership, ProductMembership } from '../../shared/kernel/actor-ref.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { AuthenticationFailedError } from '../domain/identity.errors.js';
@@ -22,6 +22,8 @@ export type Me =
       readonly tenantAdmin: boolean;
       readonly active: boolean;
       readonly memberships: readonly ProductMembership[];
+      /** ADR-0170 §9: their role in Dojo in each product. */
+      readonly knowledgeMemberships: readonly KnowledgeMembership[];
       readonly teamIds: readonly string[];
       /** Q7 of ADR-0030: the organization of the agent. A customer is never told it. */
       readonly tenant: TenantProfile;
@@ -66,6 +68,7 @@ export class GetMe {
           tenantAdmin: isTenantAdmin(actor),
           active: true,
           memberships: actor.memberships,
+          knowledgeMemberships: actor.knowledgeMemberships ?? [],
           teamIds: actor.teamIds,
           tenant: tenant.unwrap(),
           avatar: agent.avatar,

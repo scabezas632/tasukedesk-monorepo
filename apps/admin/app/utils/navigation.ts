@@ -221,10 +221,14 @@ export const pagePath = (path: string): string => path.replace(/[?#].*$/, '').re
 /** Whether one of these entries is the page at `path`, or holds it (a page below its address). */
 export const holdsPath = (items: readonly NavItem[], path: string): boolean => items.some((item) => path === item.to || path.startsWith(`${item.to}/`));
 
+/** The menu of Dojo (ADR-0170 §8), apart from the one of Desk. Each entry is added here when its screen lands. */
+export const DOJO_ENTRIES = [{ id: 'articles', labelKey: 'shell.dojo.articles', to: '/dojo' }] as const satisfies readonly NavItem[];
+
 export interface ProductRef {
   readonly id: string;
   readonly name: string;
-  readonly prefix: string;
+  /** The letters of its tickets' numbers. Dojo has none to give: it reads only the name of a product (ADR-0170 §9). */
+  readonly prefix?: string;
 }
 
 /** The product in use: the last one the agent chose if they still have it, else the first, else none. */
@@ -237,5 +241,5 @@ const plain = (text: string): string => text.normalize('NFD').replace(/\p{M}/gu,
 /** Finds products by name or prefix, ignoring case and accents. */
 export function searchProducts<T extends ProductRef>(products: readonly T[], query: string): T[] {
   const needle = plain(query.trim());
-  return needle === '' ? [...products] : products.filter((product) => plain(product.name).includes(needle) || plain(product.prefix).includes(needle));
+  return needle === '' ? [...products] : products.filter((product) => plain(product.name).includes(needle) || plain(product.prefix ?? '').includes(needle));
 }

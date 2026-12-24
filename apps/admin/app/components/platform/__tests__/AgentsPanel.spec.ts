@@ -74,7 +74,7 @@ describe('the agents of the platform', () => {
 
   it('labels every cell for the phone layout', () => {
     const { wrapper } = make();
-    expect(row(wrapper, 'Barbara').findAll('td').map((cell) => cell.attributes('data-label'))).toEqual(['Agente', 'Roles', 'Identidades', 'Acciones']);
+    expect(row(wrapper, 'Barbara').findAll('td').map((cell) => cell.attributes('data-label'))).toEqual(['Persona', 'Roles', 'Identidades', 'Acciones']);
     wrapper.unmount();
   });
 
@@ -926,6 +926,59 @@ describe('inviting an agent to link their account', () => {
   it('shows no invitation on a row without one', () => {
     const { wrapper } = make();
     expect(row(wrapper, 'Barbara').find('[data-part="invitation"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+});
+
+// ADR-0170 §9: «Personas» gives the roles of one application at a time.
+describe('the people of Dojo', () => {
+  const people: Agent[] = [
+    agent({ id: 'a2', displayName: 'Barbara', memberships: [{ productId: 'p1', role: 'SUPERVISOR' }], knowledgeMemberships: [{ productId: 'p1', role: 'AUTHOR' }], identities: [{ provider: 'dev-idp' }] }),
+    agent({ id: 'a4', displayName: 'Olga', memberships: [{ productId: 'p1', role: 'PRODUCT_ADMIN' }], identities: [{ provider: 'dev-idp' }] }),
+    agent({ id: 'a5', displayName: 'Sofia', memberships: [{ productId: 'p1', role: 'AGENT' }], identities: [{ provider: 'dev-idp' }] }),
+  ];
+  const inDojo = (submit?: (action: ConfigAction) => Promise<ConfigOutcome>) => make({ list: people, ...(submit === undefined ? {} : { submit }), props: { application: 'dojo' } });
+
+  it('shows the role each one has in Dojo, never the one in Desk but the product administrator, whose role is not changed here', () => {
+    const { wrapper } = inDojo();
+    expect(row(wrapper, 'Barbara').findAll('[data-part="role"]').map((chip) => chip.get('.chip__text').text())).toEqual(['iBuilder · Autor']);
+    expect(row(wrapper, 'Olga').get('[data-part="role"]').text()).toContain('Administrador del producto');
+    expect(row(wrapper, 'Olga').find('[data-part="change-role"], [data-part="revoke-role"]').exists()).toBe(false);
+    expect(row(wrapper, 'Sofia').get('[data-part="no-roles"]').text()).toBe(es.platform.agents.noRolesDojo);
+    expect(wrapper.get('[data-part="dojo-help"]').text()).toBe(es.platform.agents.dojoHelp);
+    wrapper.unmount();
+  });
+
+  it('gives a role of Dojo, Author unless another is chosen', async () => {
+    const { wrapper, submit } = inDojo();
+    await press(row(wrapper, 'Sofia'), 'grant-role');
+    const dialog = dialogOf(wrapper, 'Dar un rol en Dojo a Sofia');
+    expect(dialog.get('[data-part="role"] select').findAll('option').map((option) => option.text())).toEqual(['Autor', 'Editor']);
+    await dialog.get('[data-part="product"] select').setValue('p1');
+    await submitForm(dialog);
+    expect(submit).toHaveBeenCalledWith({ kind: 'agent.grantKnowledgeRole', agentId: 'a5', productId: 'p1', role: 'AUTHOR' });
+    wrapper.unmount();
+  });
+
+  it('changes and removes a role of Dojo, and says the one in Desk stays', async () => {
+    const { wrapper, submit } = inDojo();
+    await press(row(wrapper, 'Barbara'), 'change-role');
+    const change = dialogOf(wrapper, 'Cambiar el rol de Barbara en iBuilder');
+    await change.get('[data-part="role"] select').setValue('EDITOR');
+    await submitForm(change);
+    expect(submit).toHaveBeenCalledWith({ kind: 'agent.changeKnowledgeRole', agentId: 'a2', productId: 'p1', role: 'EDITOR' });
+    await press(row(wrapper, 'Barbara'), 'revoke-role');
+    const revoke = dialogOf(wrapper, 'Quitar el rol de Barbara');
+    expect(revoke.text()).toContain('Barbara dejará de ser Autor en Dojo para iBuilder.');
+    await submitForm(revoke);
+    expect(submit).toHaveBeenLastCalledWith({ kind: 'agent.revokeKnowledgeRole', agentId: 'a2', productId: 'p1' });
+    wrapper.unmount();
+  });
+
+  it('says nothing of Dojo while Desk is chosen', () => {
+    const { wrapper } = make({ list: people });
+    expect(row(wrapper, 'Barbara').findAll('[data-part="role"]').map((chip) => chip.get('.chip__text').text())).toEqual(['iBuilder · Supervisor']);
+    expect(wrapper.find('[data-part="dojo-help"]').exists()).toBe(false);
     wrapper.unmount();
   });
 });

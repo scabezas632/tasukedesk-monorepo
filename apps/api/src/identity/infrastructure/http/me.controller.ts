@@ -21,6 +21,7 @@ const toWire = (me: Me): WireMe => {
     ...rest,
     platformAdmin: tenantAdmin,
     memberships: me.memberships.map((m) => ({ ...m })),
+    knowledgeMemberships: me.knowledgeMemberships.map((m) => ({ ...m })),
     teamIds: [...me.teamIds],
     avatar: avatarWireOf(me.id, avatar),
     preferences: preferencesWireOf(preferences),

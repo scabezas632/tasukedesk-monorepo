@@ -123,6 +123,10 @@ clients are thin.
 - Queues load as the agent scrolls (ADR-0171): the inbox, the escalations, triage and each kanban column end in `QueueMore` (`list`, the paging state of
   `createTicketListStore`; `scroller` when an element scrolls instead of the window), never in a button. A store's `fetchPage(cursor, rows)` passes `rows` on as
   the `limit`: the 30-second refresh reads every row on screen again. Specs move the scroll with `reach` (`app/test-support/intersection.ts`).
+- Two applications (ADR-0170 §8, §9): Desk and Dojo (`/dojo`). `utils/applications.ts` says which ones an agent has (`applicationsOf`: any Desk role gives
+  both, only Dojo gives Dojo alone) and where each address belongs; `usePanelApplication` keeps the open one, and its `detour` takes back who types an
+  address of an application they do not have. A page of Dojo lives under `pages/dojo/`, takes its product from `useDojo()` and its menu entry from
+  `DOJO_ENTRIES`. Never read `useWorkspace()`'s products there: who only has Dojo has none. The API stays the authority.
 - Brand (ADR-0163): `/product/brand` and `/platform/brand` edit the logo, colours and radius that the widget and the public pages share; the
   «Widget» pages edit what only the widget has, plus its overrides of the brand, and the «Páginas públicas» ones (`/product/public-pages`,
   `/platform/public-pages`, beside «Marca») do the same for the satisfaction survey and the missing-fields form. All are `WidgetAppearancePanel`

@@ -4,13 +4,14 @@ import {
   agentInvitationIssuedSchema,
   agentListSchema,
   agentSchema,
+  grantKnowledgeRoleRequestSchema,
   grantProductRoleRequestSchema,
   issueAgentInvitationRequestSchema,
   linkIdentityRequestSchema,
   listAgentsQuerySchema,
   registerAgentRequestSchema,
 } from '@tasuke/contracts';
-import type { Agent, AgentCreated, AgentInvitationIssued, AgentList, GrantProductRoleRequest, IssueAgentInvitationRequest, LinkIdentityRequest, ListAgentsQuery, RegisterAgentRequest } from '@tasuke/contracts';
+import type { Agent, AgentCreated, AgentInvitationIssued, AgentList, GrantKnowledgeRoleRequest, GrantProductRoleRequest, IssueAgentInvitationRequest, LinkIdentityRequest, ListAgentsQuery, RegisterAgentRequest } from '@tasuke/contracts';
 import { z } from 'zod';
 import { ApiNoContent } from '../../../shared/infrastructure/http/openapi/api-no-content.decorator.js';
 import { ApiOk } from '../../../shared/infrastructure/http/openapi/api-ok.decorator.js';
@@ -20,12 +21,14 @@ import type { AgentActorRef } from '../../application/actor-ref.assembler.js';
 import { GetAgent } from '../../application/get-agent.js';
 import { DeactivateAgent } from '../../application/deactivate-agent.js';
 import { ReactivateAgent } from '../../application/reactivate-agent.js';
+import { GrantKnowledgeRole } from '../../application/grant-knowledge-role.js';
 import { GrantProductRole } from '../../application/grant-product-role.js';
 import { IssueAgentInvitation, RevokeAgentInvitation } from '../../application/agent-invitations.js';
 import { LinkAgentIdentity } from '../../application/link-agent-identity.js';
 import { ListAgents } from '../../application/list-agents.js';
 import type { AdministeredAgentRow } from '../../application/ports/agent.reader.js';
 import { RegisterAgent } from '../../application/register-agent.js';
+import { RevokeKnowledgeRole } from '../../application/revoke-knowledge-role.js';
 import { RevokeProductRole } from '../../application/revoke-product-role.js';
 import { SetTenantAdmin } from '../../application/set-tenant-admin.js';
 import { AgentAuthGuard, CurrentActor } from './agent-auth.guard.js';
@@ -49,6 +52,7 @@ const toWire = ({ tenantAdmin, invitation, avatar, ...row }: AdministeredAgentRo
   avatar: avatarWireOf(row.id, avatar),
   platformAdmin: tenantAdmin,
   memberships: row.memberships.map((m) => ({ ...m })),
+  knowledgeMemberships: row.knowledgeMemberships.map((m) => ({ ...m })),
   identities: row.identities.map((i) => ({ ...i })),
   invitation: invitation === null ? null : { expiresAt: invitation.expiresAt.toISOString() },
 });
@@ -67,6 +71,8 @@ export class AgentsController {
     private readonly linkAgentIdentity: LinkAgentIdentity,
     private readonly grantProductRole: GrantProductRole,
     private readonly revokeProductRole: RevokeProductRole,
+    private readonly grantPersonKnowledgeRole: GrantKnowledgeRole,
+    private readonly revokePersonKnowledgeRole: RevokeKnowledgeRole,
     private readonly setTenantAdmin: SetTenantAdmin,
     private readonly deactivateAgent: DeactivateAgent,
     private readonly reactivateAgent: ReactivateAgent,
@@ -123,7 +129,7 @@ export class AgentsController {
     orProblem(await this.revokeAgentInvitation.execute({ actor, agentId: path.id }));
   }
 
-  /** The agents, newest first, a page at a time, optionally those that hold a role in a product. A tenant admin reads them all; a PRODUCT_ADMIN must name a product they administer (422 without one, 403 for another) and reads the agents that hold a role there (ADR-0036). 403 for any other agent. */
+  /** The agents, newest first, a page at a time, optionally those that hold a role in a product, in Desk or, with `application=KNOWLEDGE`, in Dojo (ADR-0170 §9). A tenant admin reads them all; a PRODUCT_ADMIN must name a product they administer (422 without one, 403 for another) and reads the agents that hold a role there (ADR-0036). 403 for any other agent. */
   @Get()
   @UseGuards(AgentAuthGuard)
   @ApiOk(agentListSchema)
@@ -133,6 +139,7 @@ export class AgentsController {
       await this.listAgents.execute({
         actor,
         ...(query.productId === undefined ? {} : { productId: query.productId }),
+        ...(query.application === undefined ? {} : { application: query.application }),
         ...(query.limit === undefined ? {} : { limit: query.limit }),
         ...(query.cursor === undefined ? {} : { cursor: query.cursor }),
       }),
@@ -172,6 +179,27 @@ export class AgentsController {
   @ApiProblems(401, 403, 404, 409, 422, 500)
   async revokeRole(@Param({ schema: rolePath }) path: RolePath, @CurrentActor() actor: AgentActorRef): Promise<void> {
     orProblem(await this.revokeProductRole.execute({ actor, agentId: path.id, productId: path.productId }));
+  }
+
+  /**
+   * ADR-0170 §9: the role the person holds in Dojo (the academy) in a product: granted, changed or a no-op as the one in Desk, which it never touches: with a role here and none in
+   * Desk they read no ticket. Same rules as `PUT :id/roles/:productId`: tenant admins only, never on oneself, 422 for a product that does not exist.
+   */
+  @Put(':id/knowledge-roles/:productId')
+  @UseGuards(AgentAuthGuard)
+  @ApiNoContent({ description: 'The person holds that role in Dojo in the product' })
+  @ApiProblems(401, 403, 404, 409, 422, 500)
+  async grantKnowledgeRole(@Param({ schema: rolePath }) path: RolePath, @Body({ schema: grantKnowledgeRoleRequestSchema }) body: GrantKnowledgeRoleRequest, @CurrentActor() actor: AgentActorRef): Promise<void> {
+    orProblem(await this.grantPersonKnowledgeRole.execute({ actor, agentId: path.id, productId: path.productId, role: body.role }));
+  }
+
+  /** ADR-0170 §9: the person holds no role in Dojo in the product any more; their role in Desk and their teams stay. 404 when they held none. Same rules as the grant. */
+  @Delete(':id/knowledge-roles/:productId')
+  @UseGuards(AgentAuthGuard)
+  @ApiNoContent({ description: 'The person holds no role in Dojo in the product' })
+  @ApiProblems(401, 403, 404, 409, 422, 500)
+  async revokeKnowledgeRole(@Param({ schema: rolePath }) path: RolePath, @CurrentActor() actor: AgentActorRef): Promise<void> {
+    orProblem(await this.revokePersonKnowledgeRole.execute({ actor, agentId: path.id, productId: path.productId }));
   }
 
   /**

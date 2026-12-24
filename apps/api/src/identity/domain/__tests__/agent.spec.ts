@@ -33,7 +33,7 @@ describe('Agent', () => {
     it('starts active, without identities, memberships or platform admin, and records one event without personal data', () => {
       const agent = expectOk(Agent.register({ displayName: ' Ada ', email: 'Ada@Example.test' }, ctx));
       expect(agent.toSnapshot()).toEqual({
-        id: agent.id, version: 0, displayName: 'Ada', email: 'ada@example.test', active: true, tenantAdmin: false, identities: [], memberships: [],
+        id: agent.id, version: 0, displayName: 'Ada', email: 'ada@example.test', active: true, tenantAdmin: false, identities: [], memberships: [], knowledgeMemberships: [],
         avatar: null, preferences: DEFAULT_AGENT_PREFERENCES,
       });
       expect(events(agent)).toEqual([['identity.agent-registered', { agentId: agent.id, platformAdmin: false }]]);
@@ -114,6 +114,45 @@ describe('Agent', () => {
       agent.acknowledgeEvents(agent.peekEvents());
       expectOk(agent.changeProductRole(PRODUCT, 'AGENT', ctx));
       expect(agent.peekEvents()).toEqual([]);
+    });
+  });
+
+  // ADR-0170 §9: one role per application and product; the ones of Dojo are a separate list with events of their own.
+  describe('Dojo roles', () => {
+    it('grants, changes and revokes a role with its own events, scoped to the product, and never touches the Desk roles', () => {
+      const agent = registered();
+      expectOk(agent.grantProductRole(PRODUCT, 'AGENT', ctx));
+      agent.acknowledgeEvents(agent.peekEvents());
+      expectOk(agent.grantKnowledgeRole(PRODUCT, 'AUTHOR', ctx));
+      expect(agent.toSnapshot()).toMatchObject({ memberships: [{ productId: PRODUCT, role: 'AGENT' }], knowledgeMemberships: [{ productId: PRODUCT, role: 'AUTHOR' }] });
+      expectOk(agent.changeKnowledgeRole(PRODUCT, 'EDITOR', ctx));
+      expect(agent.toSnapshot().knowledgeMemberships).toEqual([{ productId: PRODUCT, role: 'EDITOR' }]);
+      expectOk(agent.revokeKnowledgeRole(PRODUCT, ctx));
+      expect(agent.toSnapshot()).toMatchObject({ memberships: [{ productId: PRODUCT, role: 'AGENT' }], knowledgeMemberships: [] });
+      expect(events(agent)).toEqual([
+        ['identity.knowledge-role-granted', { agentId: agent.id, productId: PRODUCT, role: 'AUTHOR' }],
+        ['identity.knowledge-role-changed', { agentId: agent.id, productId: PRODUCT, from: 'AUTHOR', to: 'EDITOR' }],
+        ['identity.knowledge-role-revoked', { agentId: agent.id, productId: PRODUCT, role: 'EDITOR' }],
+      ]);
+      expect(agent.peekEvents().every((event) => event.productId === PRODUCT)).toBe(true);
+    });
+
+    it('keeps one role per product, and cannot change or revoke one that does not exist, not even with a Desk role there', () => {
+      const agent = registered();
+      expectOk(agent.grantProductRole(PRODUCT, 'PRODUCT_ADMIN', ctx));
+      expectErr(agent.changeKnowledgeRole(PRODUCT, 'EDITOR', ctx), MembershipNotFoundError);
+      expectErr(agent.revokeKnowledgeRole(PRODUCT, ctx), MembershipNotFoundError);
+      expectOk(agent.grantKnowledgeRole(PRODUCT, 'AUTHOR', ctx));
+      agent.acknowledgeEvents(agent.peekEvents());
+      expectErr(agent.grantKnowledgeRole(PRODUCT, 'EDITOR', ctx), MembershipAlreadyExistsError);
+      expectOk(agent.changeKnowledgeRole(PRODUCT, 'AUTHOR', ctx)); // the same role changes and records nothing
+      expect(events(agent)).toEqual([]);
+    });
+
+    it('reads an agent stored before Dojo existed as one without a role in it', () => {
+      const before: Partial<ReturnType<Agent['toSnapshot']>> = { ...registered().toSnapshot() };
+      delete before.knowledgeMemberships;
+      expect(Agent.fromSnapshot(before as ReturnType<Agent['toSnapshot']>).toSnapshot().knowledgeMemberships).toEqual([]);
     });
   });
 

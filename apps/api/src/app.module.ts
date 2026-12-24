@@ -40,6 +40,7 @@ import { McpAuthorizationModule } from './mcp/mcp-authorization.module.js';
 import { ZendeskImportHttpModule } from './ticketing/infrastructure/import/zendesk-import-http.module.js';
 import { ZendeskImportModule } from './ticketing/infrastructure/import/zendesk-import.module.js';
 import { LinearModule } from './linear/linear.module.js';
+import { KnowledgeModule } from './knowledge/knowledge.module.js';
 import { SatisfactionModule } from './satisfaction/satisfaction.module.js';
 import { AnalyticsModule } from './analytics/analytics.module.js';
 
@@ -67,6 +68,7 @@ import { AnalyticsModule } from './analytics/analytics.module.js';
     AnalyticsModule,
     EscalationsModule,
     CannedResponsesModule,
+    KnowledgeModule,
     // ADR-0085: the administration of automation rules. Nothing runs a rule yet.
     AutomationsModule,
     AutomationEngineModule,

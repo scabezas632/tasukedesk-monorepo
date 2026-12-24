@@ -12,6 +12,9 @@ export const ADMINISTRATION_ACTIONS = [
   'INVITE_IDENTITY',
   'GRANT_PRODUCT_ROLE',
   'REVOKE_PRODUCT_ROLE',
+  // ADR-0170 §9: a role in Dojo, granted apart from the one in Desk and by the same administrator.
+  'GRANT_KNOWLEDGE_ROLE',
+  'REVOKE_KNOWLEDGE_ROLE',
   'SET_TENANT_ADMIN',
   'DEACTIVATE_AGENT',
   'REACTIVATE_AGENT',
@@ -25,6 +28,8 @@ type TargetlessAction = 'REGISTER_AGENT';
 const NO_SELF_ACTIONS: ReadonlySet<AdministrationAction> = new Set([
   'GRANT_PRODUCT_ROLE',
   'REVOKE_PRODUCT_ROLE',
+  'GRANT_KNOWLEDGE_ROLE',
+  'REVOKE_KNOWLEDGE_ROLE',
   'SET_TENANT_ADMIN',
   'DEACTIVATE_AGENT',
   'REACTIVATE_AGENT',

@@ -44,6 +44,9 @@ export type ConfigAction =
   | { readonly kind: 'agent.grantRole'; readonly agentId: string; readonly productId: string; readonly role: 'VIEWER' | 'AGENT' | 'SUPERVISOR' | 'PRODUCT_ADMIN' }
   | { readonly kind: 'agent.changeRole'; readonly agentId: string; readonly productId: string; readonly role: 'VIEWER' | 'AGENT' | 'SUPERVISOR' | 'PRODUCT_ADMIN' }
   | { readonly kind: 'agent.revokeRole'; readonly agentId: string; readonly productId: string }
+  | { readonly kind: 'agent.grantKnowledgeRole'; readonly agentId: string; readonly productId: string; readonly role: 'AUTHOR' | 'EDITOR' }
+  | { readonly kind: 'agent.changeKnowledgeRole'; readonly agentId: string; readonly productId: string; readonly role: 'AUTHOR' | 'EDITOR' }
+  | { readonly kind: 'agent.revokeKnowledgeRole'; readonly agentId: string; readonly productId: string }
   | { readonly kind: 'agent.platformAdmin'; readonly agentId: string; readonly platformAdmin: boolean }
   | { readonly kind: 'agent.deactivate'; readonly agentId: string }
   | { readonly kind: 'agent.revokeInvitation'; readonly agentId: string }
@@ -187,6 +190,13 @@ export function requestOf(action: ConfigAction): ConfigRequest {
       return { method: 'PUT', url: `/api/agents/${id(action.agentId)}/roles/${id(action.productId)}`, body: { role: action.role }, successKey: 'platform.toast.roleChanged' };
     case 'agent.revokeRole':
       return { method: 'DELETE', url: `/api/agents/${id(action.agentId)}/roles/${id(action.productId)}`, successKey: 'platform.toast.roleRevoked' };
+    // ADR-0170 §9: the roles of Dojo, a list of their own; granting and changing are the same request too.
+    case 'agent.grantKnowledgeRole':
+      return { method: 'PUT', url: `/api/agents/${id(action.agentId)}/knowledge-roles/${id(action.productId)}`, body: { role: action.role }, successKey: 'platform.toast.roleGranted' };
+    case 'agent.changeKnowledgeRole':
+      return { method: 'PUT', url: `/api/agents/${id(action.agentId)}/knowledge-roles/${id(action.productId)}`, body: { role: action.role }, successKey: 'platform.toast.roleChanged' };
+    case 'agent.revokeKnowledgeRole':
+      return { method: 'DELETE', url: `/api/agents/${id(action.agentId)}/knowledge-roles/${id(action.productId)}`, successKey: 'platform.toast.roleRevoked' };
     case 'agent.platformAdmin':
       return {
         method: action.platformAdmin ? 'PUT' : 'DELETE',

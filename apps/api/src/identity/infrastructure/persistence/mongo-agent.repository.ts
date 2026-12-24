@@ -4,7 +4,7 @@ import { AggregateWriter } from '../../../shared/infrastructure/persistence/aggr
 import { isDuplicateKey } from '../../../shared/infrastructure/persistence/mongo-errors.js';
 import type { TenantScopedCollection } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
-import type { ProductRole } from '../../../shared/kernel/actor-ref.js';
+import type { KnowledgeRole, ProductRole } from '../../../shared/kernel/actor-ref.js';
 import type { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import { Err, None, Ok, Some } from '../../../shared/kernel/result.js';
 import type { Option, Result } from '../../../shared/kernel/result.js';
@@ -15,6 +15,8 @@ import { TENANT_ADMIN_GUARD_ID } from './agent.schema.js';
 import type { AgentDoc, TenantAdminGuardDoc } from './agent.schema.js';
 
 const memberships = (doc: AgentDoc) => doc.memberships.map((m) => ({ productId: fromBinary(m.productId), role: m.role as ProductRole }));
+
+const knowledgeMemberships = (doc: AgentDoc) => (doc.knowledgeMemberships ?? []).map((m) => ({ productId: fromBinary(m.productId), role: m.role as KnowledgeRole }));
 
 /** Duplicate key on the identity index (and no other): the provider is safe to report, the subject is not. */
 function identityConflict(error: unknown): IdentityAlreadyLinkedError | undefined {
@@ -51,7 +53,7 @@ export class MongoAgentRepository implements AgentRepository, AgentByIdentityQue
     const doc = await this.agents.findOne({ _id: toBinary(id) });
     if (doc === null) return None;
     return Some(Agent.fromSnapshot({
-      id, version: doc.version, displayName: doc.displayName, email: doc.email, active: doc.active, tenantAdmin: doc.tenantAdmin, identities: doc.identities, memberships: memberships(doc),
+      id, version: doc.version, displayName: doc.displayName, email: doc.email, active: doc.active, tenantAdmin: doc.tenantAdmin, identities: doc.identities, memberships: memberships(doc), knowledgeMemberships: knowledgeMemberships(doc),
       avatar: doc.avatar == null ? null : { version: doc.avatar.version, ...(doc.avatar.storageId == null ? {} : { storageId: doc.avatar.storageId }) },
       preferences: doc.preferences, // the domain restores it leniently: absent or unknown values read as the defaults
     }));
@@ -63,7 +65,7 @@ export class MongoAgentRepository implements AgentRepository, AgentByIdentityQue
 
   async findActive(provider: string, subject: string): Promise<Option<ActiveAgentAccess>> {
     const doc = await this.agents.findOne({ active: true, identities: { $elemMatch: { provider, subject } } });
-    return doc === null ? None : Some({ agentId: fromBinary(doc._id), tenantAdmin: doc.tenantAdmin, memberships: memberships(doc) });
+    return doc === null ? None : Some({ agentId: fromBinary(doc._id), tenantAdmin: doc.tenantAdmin, memberships: memberships(doc), knowledgeMemberships: knowledgeMemberships(doc) });
   }
 
   async save(agent: Agent): Promise<Result<void, ConcurrencyError | IdentityAlreadyLinkedError>> {
@@ -76,6 +78,7 @@ export class MongoAgentRepository implements AgentRepository, AgentByIdentityQue
       tenantAdmin: s.tenantAdmin,
       identities: s.identities.map((i) => ({ provider: i.provider, subject: i.subject })),
       memberships: s.memberships.map((m) => ({ productId: toBinary(m.productId), role: m.role })),
+      knowledgeMemberships: s.knowledgeMemberships.map((m) => ({ productId: toBinary(m.productId), role: m.role })),
       avatar: s.avatar === null ? null : { version: s.avatar.version, ...(s.avatar.storageId === undefined ? {} : { storageId: s.avatar.storageId }) },
       // A plain copy (the domain's objects are frozen); the notification choices are sparse, only what differs from the default.
       preferences: JSON.parse(JSON.stringify(s.preferences)) as Record<string, unknown>,

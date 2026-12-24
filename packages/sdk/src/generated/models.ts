@@ -463,6 +463,20 @@ export type AgentInvitation = {
   expiresAt: string;
 } | null;
 
+export type AgentKnowledgeMembershipsItemRole = typeof AgentKnowledgeMembershipsItemRole[keyof typeof AgentKnowledgeMembershipsItemRole];
+
+
+export const AgentKnowledgeMembershipsItemRole = {
+  AUTHOR: 'AUTHOR',
+  EDITOR: 'EDITOR',
+} as const;
+
+export type AgentKnowledgeMembershipsItem = {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  productId: string;
+  role: AgentKnowledgeMembershipsItemRole;
+};
+
 export type AgentMembershipsItemRole = typeof AgentMembershipsItemRole[keyof typeof AgentMembershipsItemRole];
 
 
@@ -498,6 +512,7 @@ export interface Agent {
   identities: AgentIdentitiesItem[];
   /** @nullable */
   invitation: AgentInvitation;
+  knowledgeMemberships?: AgentKnowledgeMembershipsItem[];
   memberships: AgentMembershipsItem[];
   platformAdmin: boolean;
 }
@@ -525,6 +540,20 @@ export type AgentMeKind = typeof AgentMeKind[keyof typeof AgentMeKind];
 export const AgentMeKind = {
   AGENT: 'AGENT',
 } as const;
+
+export type AgentMeKnowledgeMembershipsItemRole = typeof AgentMeKnowledgeMembershipsItemRole[keyof typeof AgentMeKnowledgeMembershipsItemRole];
+
+
+export const AgentMeKnowledgeMembershipsItemRole = {
+  AUTHOR: 'AUTHOR',
+  EDITOR: 'EDITOR',
+} as const;
+
+export type AgentMeKnowledgeMembershipsItem = {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  productId: string;
+  role: AgentMeKnowledgeMembershipsItemRole;
+};
 
 export type AgentMeMembershipsItemRole = typeof AgentMeMembershipsItemRole[keyof typeof AgentMeMembershipsItemRole];
 
@@ -618,6 +647,7 @@ export interface AgentMe {
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
   kind: AgentMeKind;
+  knowledgeMemberships?: AgentMeKnowledgeMembershipsItem[];
   memberships: AgentMeMembershipsItem[];
   platformAdmin: boolean;
   preferences?: AgentPreferences;
@@ -4934,6 +4964,18 @@ export interface GmailClientConfigured {
   disconnectedMailboxes: number;
 }
 
+export type GrantKnowledgeRoleRequestRole = typeof GrantKnowledgeRoleRequestRole[keyof typeof GrantKnowledgeRoleRequestRole];
+
+
+export const GrantKnowledgeRoleRequestRole = {
+  AUTHOR: 'AUTHOR',
+  EDITOR: 'EDITOR',
+} as const;
+
+export interface GrantKnowledgeRoleRequest {
+  role: GrantKnowledgeRoleRequestRole;
+}
+
 export type GrantProductRoleRequestRole = typeof GrantProductRoleRequestRole[keyof typeof GrantProductRoleRequestRole];
 
 
@@ -5257,6 +5299,28 @@ export interface IssueAgentInvitationRequest {
 
 export interface JustInTimeEnabled {
   domain: string;
+}
+
+export type KnowledgeProductAccess = typeof KnowledgeProductAccess[keyof typeof KnowledgeProductAccess];
+
+
+export const KnowledgeProductAccess = {
+  READER: 'READER',
+  AUTHOR: 'AUTHOR',
+  EDITOR: 'EDITOR',
+  ADMIN: 'ADMIN',
+} as const;
+
+export interface KnowledgeProduct {
+  access: KnowledgeProductAccess;
+  active: boolean;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  name: string;
+}
+
+export interface KnowledgeProductList {
+  items: KnowledgeProduct[];
 }
 
 export interface LinearAuthorization {
@@ -11866,6 +11930,7 @@ export type AgentsListParams = {
  * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
  */
 productId?: string;
+application?: AgentsListApplication;
 /**
  * @minimum 1
  * @maximum 100
@@ -11877,6 +11942,14 @@ limit?: number;
  */
 cursor?: string;
 };
+
+export type AgentsListApplication = typeof AgentsListApplication[keyof typeof AgentsListApplication];
+
+
+export const AgentsListApplication = {
+  DESK: 'DESK',
+  KNOWLEDGE: 'KNOWLEDGE',
+} as const;
 
 export type AgentAvatarsGetParams = {
 size: AgentAvatarsGetSize;

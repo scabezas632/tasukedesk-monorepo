@@ -1,16 +1,22 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import type { Agent, IdentityProvider } from '@tasuke/sdk';
 import AgentsPanel from '../../components/platform/AgentsPanel.vue';
 import ConfigPage from '../../components/config/ConfigPage.vue';
+import UiTabs from '../../components/ui/UiTabs.vue';
 import { invitationProvidersOf, issueAgentInvitation } from '../../utils/agent-invitations';
+import type { ApplicationId } from '../../utils/applications';
 import { problemCode } from '../../utils/problem';
 
 const { t } = useI18n();
 const api = useApi();
 useHead({ title: () => t('platform.agents.title') });
 
-const { agent, list, filter, products, screen, submit, retry, loadMoreError, stale } = usePlatformScreen<Agent>('/api/agents');
+// ADR-0170 §9: a person has one role in Desk and another in Dojo; the screen shows and gives those of the application chosen.
+const application = ref<ApplicationId>('desk');
+const applicationTabs = computed(() => (['desk', 'dojo'] as const).map((id) => ({ id, label: t(`shell.applications.${id}`) })));
+const chooseApplication = (id: string): void => void (application.value = id === 'dojo' ? 'dojo' : 'desk');
+const { agent, list, filter, products, screen, submit, retry, loadMoreError, stale } = usePlatformScreen<Agent>('/api/agents', application);
 // The sign-in providers the panel offers are the ones an identity can be linked for.
 const providers = useAsyncData('platform-providers', () => api<Array<{ name: string; label: string }>>('/api/auth/providers'));
 // ADR-0069 §2: an invitation is bound to a usable code-flow provider of the organization, the ones the API accepts, read from the organization's own list.
@@ -31,8 +37,18 @@ const issueInvitation = (agentId: string, provider: string) => issueAgentInvitat
     :code="screen.state === 'error' ? screen.code : undefined"
     @retry="retry"
   >
+    <template #controls>
+      <UiTabs
+        data-part="application"
+        :model-value="application"
+        :label="t('platform.agents.application')"
+        :tabs="applicationTabs"
+        @update:model-value="chooseApplication"
+      />
+    </template>
     <AgentsPanel
       v-model:filter="filter"
+      :application="application"
       :agents="list.state.items"
       :products="products"
       :providers="providers.data.value ?? []"

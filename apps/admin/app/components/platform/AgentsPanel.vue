@@ -8,7 +8,8 @@ import type { InvitationProvider, IssuedInvitation } from '../../utils/agent-inv
 import { formatDate } from '../../utils/format';
 import { problemMessageKey } from '../../utils/problem';
 import { agentRows, AVATAR_REMOVAL_REASONS, cleanAgentName, cleanEmail, cleanSubject, grantableProducts, isAvatarRemovalReason } from '../../utils/platform-admin';
-import type { AgentRow, ProductChoice } from '../../utils/platform-admin';
+import type { AgentRow, DeskRole, DojoRole, ProductChoice } from '../../utils/platform-admin';
+import type { ApplicationId } from '../../utils/applications';
 import ConfigDialog from '../config/ConfigDialog.vue';
 import UiButton from '../ui/UiButton.vue';
 import ConfigPageAction from '../config/ConfigPageAction.vue';
@@ -25,7 +26,7 @@ import { initialsOf } from '../../utils/select-marks';
 import InvitationLinkDialog from './InvitationLinkDialog.vue';
 
 /**
- * The agents of the platform and what a platform administrator does to them: register one, link the identity they sign in with, give or remove a role per product, make or unmake a platform
+ * The people of the organization («Personas», ADR-0170 §9) and what its administrator does to them: register one, link the identity they sign in with, give or remove a role per product, make or unmake a platform
  * administrator, deactivate, and hand them a one-time link to link the account they sign in with themselves (ADR-0069). On your own account no role is given, changed or removed,
  * the platform mark is not toggled and it is not deactivated; linking an identity and inviting to link one are offered on it as on any active agent
  * (ADR-0069 §1). The image of another active agent can be removed, never replaced, with a reason the agent is told (ADR-0102 §2.10); your own is removed from your
@@ -35,6 +36,8 @@ import InvitationLinkDialog from './InvitationLinkDialog.vue';
 const props = withDefaults(defineProps<{
   agents: readonly Agent[];
   products: readonly ProductChoice[];
+  /** The application whose roles are shown and given: a person has one in Desk and another in Dojo. */
+  application?: ApplicationId;
   providers: ReadonlyArray<{ readonly name: string; readonly label: string }>;
   meId: string | undefined;
   submit: SubmitAction;
@@ -53,16 +56,19 @@ const props = withDefaults(defineProps<{
   inviteProviders?: readonly InvitationProvider[];
   inviteProvidersStatus?: 'ready' | 'loading' | 'error';
   inviteProvidersError?: string;
-}>(), { loadMoreError: undefined, stale: false, providersStatus: 'ready', providersError: undefined, inviteProviders: () => [], inviteProvidersStatus: 'ready', inviteProvidersError: undefined });
+}>(), { application: 'desk', loadMoreError: undefined, stale: false, providersStatus: 'ready', providersError: undefined, inviteProviders: () => [], inviteProvidersStatus: 'ready', inviteProvidersError: undefined });
 const emit = defineEmits<{ 'update:filter': [productId: string]; 'load-more': []; reload: []; 'retry-providers': []; 'retry-invite-providers': []; invited: [] }>();
 const { t, te, locale } = useI18n();
 
-const rows = computed(() => agentRows(props.agents, props.products, props.meId));
+const rows = computed(() => agentRows(props.agents, props.products, props.meId, props.application));
 const filterOptions = computed(() => [...props.products].sort((a, b) => a.name.localeCompare(b.name)).map((product) => ({ value: product.id, label: product.name })));
 const roleLabel = (role: string): string => t(`platform.roles.${role}`);
-// ADR-0121 §1: from the least role, the read-only «Lector», up; a new role still starts as AGENT.
-const ROLES = ['VIEWER', 'AGENT', 'SUPERVISOR', 'PRODUCT_ADMIN'] as const;
-const roleOptions = ROLES.map((value) => ({ value, label: roleLabel(value) }));
+// ADR-0121 §1: from the least role, the read-only «Lector», up; a new role still starts as AGENT. ADR-0170 §9: Dojo has two of its own, and a new one starts as the least.
+const DESK_ROLES: readonly DeskRole[] = ['VIEWER', 'AGENT', 'SUPERVISOR', 'PRODUCT_ADMIN'];
+const DOJO_ROLES: readonly DojoRole[] = ['AUTHOR', 'EDITOR'];
+const isDojoRole = (role: DeskRole | DojoRole): role is DojoRole => (DOJO_ROLES as readonly string[]).includes(role);
+const inDojo = computed(() => props.application === 'dojo');
+const roleOptions = computed(() => (inDojo.value ? DOJO_ROLES : DESK_ROLES).map((value) => ({ value, label: roleLabel(value) })));
 
 // Registering.
 const registering = ref(false);
@@ -98,14 +104,14 @@ async function register(): Promise<void> {
 const granting = ref<AgentRow>();
 const grantAction = useDialogAction(props.submit);
 const grantProduct = ref('');
-const grantRole = ref<(typeof ROLES)[number]>('AGENT');
+const grantRole = ref<DeskRole | DojoRole>('AGENT');
 const grantError = ref<string>();
 const grantChoices = computed(() => (granting.value === undefined ? [] : grantableProducts(granting.value, props.products).map((product) => ({ value: product.id, label: product.name }))));
 function openGrant(row: AgentRow): void {
   openMenu.value = undefined;
   granting.value = row;
   grantProduct.value = '';
-  grantRole.value = 'AGENT';
+  grantRole.value = inDojo.value ? 'AUTHOR' : 'AGENT';
   grantError.value = undefined;
   grantAction.reset();
 }
@@ -114,13 +120,14 @@ async function grant(): Promise<void> {
   if (row === undefined || grantChoices.value.length === 0) return;
   if (grantProduct.value === '') return void (grantError.value = t('platform.agents.productRequired'));
   grantError.value = undefined;
-  if (await grantAction.run({ kind: 'agent.grantRole', agentId: row.id, productId: grantProduct.value, role: grantRole.value })) granting.value = undefined;
+  const [role, target] = [grantRole.value, { agentId: row.id, productId: grantProduct.value }];
+  if (await grantAction.run(isDojoRole(role) ? { kind: 'agent.grantKnowledgeRole', ...target, role } : { kind: 'agent.grantRole', ...target, role })) granting.value = undefined;
 }
 
 // Changing a role (the same request as giving one: the API changes the role when there is one).
 const changing = ref<{ readonly row: AgentRow; readonly role: AgentRow['roles'][number] }>();
 const changeAction = useDialogAction(props.submit);
-const changeTo = ref<(typeof ROLES)[number]>('AGENT');
+const changeTo = ref<DeskRole | DojoRole>('AGENT');
 function openChange(row: AgentRow, role: AgentRow['roles'][number]): void {
   changing.value = { row, role };
   changeTo.value = role.role;
@@ -130,7 +137,8 @@ async function changeRole(): Promise<void> {
   const current = changing.value;
   if (current === undefined) return;
   if (changeTo.value === current.role.role) return void (changing.value = undefined);
-  if (await changeAction.run({ kind: 'agent.changeRole', agentId: current.row.id, productId: current.role.productId, role: changeTo.value })) changing.value = undefined;
+  const [role, target] = [changeTo.value, { agentId: current.row.id, productId: current.role.productId }];
+  if (await changeAction.run(isDojoRole(role) ? { kind: 'agent.changeKnowledgeRole', ...target, role } : { kind: 'agent.changeRole', ...target, role })) changing.value = undefined;
 }
 
 // Linking an identity.
@@ -254,7 +262,7 @@ function confirm(next: Confirmation): void {
 }
 function askRevoke(row: AgentRow, role: AgentRow['roles'][number]): void {
   const params = { name: row.name, role: roleLabel(role.role), product: role.productName };
-  confirm({ title: t('platform.agents.revokeTitle', params), text: t('platform.agents.revokeText', params), submitLabel: t('platform.agents.revokeSubmit'), action: { kind: 'agent.revokeRole', agentId: row.id, productId: role.productId } });
+  confirm({ title: t('platform.agents.revokeTitle', params), text: t(isDojoRole(role.role) ? 'platform.agents.revokeTextDojo' : 'platform.agents.revokeText', params), submitLabel: t('platform.agents.revokeSubmit'), action: { kind: isDojoRole(role.role) ? 'agent.revokeKnowledgeRole' : 'agent.revokeRole', agentId: row.id, productId: role.productId } });
 }
 function askPlatformAdmin(row: AgentRow): void {
   const prefix = row.platformAdmin ? 'unmark' : 'mark';
@@ -306,6 +314,14 @@ async function runConfirmed(): Promise<void> {
         </UiButton>
       </ConfigPageAction>
     </div>
+
+    <p
+      v-if="inDojo"
+      class="cfg-muted panel__help"
+      data-part="dojo-help"
+    >
+      {{ t('platform.agents.dojoHelp') }}
+    </p>
 
     <UiNotice
       v-if="stale"
@@ -396,10 +412,10 @@ async function runConfirmed(): Promise<void> {
             >
               <UiChip
                 v-for="role in row.roles"
-                :key="role.productId"
+                :key="`${role.productId}-${role.role}`"
                 data-part="role"
-                :edit-label="row.canAdminister ? t('platform.agents.changeRoleOf', { name: row.name, product: role.productName, role: roleLabel(role.role) }) : undefined"
-                :remove-label="row.canAdminister ? t('platform.agents.revokeRoleOf', { name: row.name, role: roleLabel(role.role), product: role.productName }) : undefined"
+                :edit-label="row.canAdminister && !role.inherited ? t('platform.agents.changeRoleOf', { name: row.name, product: role.productName, role: roleLabel(role.role) }) : undefined"
+                :remove-label="row.canAdminister && !role.inherited ? t('platform.agents.revokeRoleOf', { name: row.name, role: roleLabel(role.role), product: role.productName }) : undefined"
                 edit-part="change-role"
                 remove-part="revoke-role"
                 @edit="openChange(row, role)"
@@ -412,7 +428,7 @@ async function runConfirmed(): Promise<void> {
               v-else
               class="cfg-muted"
               data-part="no-roles"
-            >{{ t('platform.agents.noRoles') }}</span>
+            >{{ t(inDojo ? 'platform.agents.noRolesDojo' : 'platform.agents.noRoles') }}</span>
           </td>
           <td role="cell" :data-label="t('platform.agents.columns.identities')">
             <ul
@@ -651,7 +667,7 @@ async function runConfirmed(): Promise<void> {
 
     <ConfigDialog
       :open="granting !== undefined"
-      :title="t('platform.agents.grantTitle', { name: granting?.name ?? '' })"
+      :title="t(inDojo ? 'platform.agents.grantTitleDojo' : 'platform.agents.grantTitle', { name: granting?.name ?? '' })"
       :submit-label="t('platform.agents.grantSubmit')"
       :busy="grantAction.busy.value"
       :error="grantAction.error.value"
@@ -914,6 +930,11 @@ async function runConfirmed(): Promise<void> {
   align-items: end;
   justify-content: space-between;
   gap: var(--space-3);
+}
+
+.panel__help {
+  margin: 0;
+  max-width: 65ch;
 }
 
 .panel__filter {

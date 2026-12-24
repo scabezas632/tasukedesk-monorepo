@@ -30,6 +30,11 @@ equipos y productos de un agente siempre vienen de Tasuke Desk, nunca de un toke
 - Roles: membresía por producto (`AGENT`, `SUPERVISOR`, `PRODUCT_ADMIN`) y marca global
   `PLATFORM_ADMIN`, almacenadas en el agregado `Agent`; la pertenencia a equipos, en `Team`.
   Ver ADR-0017.
+- Roles en Tasuke Dojo ([ADR-0170](adr/0170-academia-para-clientes.md) §9): aparte de los anteriores, un agente puede ser
+  Autor (`AUTHOR`) o Editor (`EDITOR`) de un producto en la academia. Se guardan en `Agent.knowledgeMemberships`, los otorga
+  el mismo `PLATFORM_ADMIN` y no dan nada en Desk: quien solo tiene un rol en Dojo no ve tickets, contactos ni
+  configuración, y del producto lee, a lo sumo, su nombre, sus temas y su marca. El `PRODUCT_ADMIN` lo es en las dos aplicaciones, y
+  cualquier rol en Desk permite leer Dojo.
 - Baja: **desactivar al agente** corta de inmediato el acceso por panel (revoca sus sesiones y su token deja de servir), por intercambio y por Slack
   (por correo verificado), y siempre debe hacerse. Deshabilitar solo la identidad en el proveedor corta el intercambio de token y la
   apertura de sesiones, pero **no** una sesión del panel ya abierta, que puede durar hasta 10 horas (ADR-0040).

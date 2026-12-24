@@ -10,7 +10,7 @@ module.exports = {
       'always',
       [
         'ticketing', 'escalations', 'products', 'contacts', 'identity', 'audit', 'canned-responses',
-        'automations', 'analytics', 'scheduling', 'shared',
+        'automations', 'analytics', 'knowledge', 'scheduling', 'shared',
         'slack', 'email', 'linear', 'messaging',
         'sdk', 'widget', 'admin', 'contracts',
         'infra', 'docs', 'deps', 'tools', 'notifications',

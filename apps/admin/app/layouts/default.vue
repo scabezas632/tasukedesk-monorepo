@@ -12,6 +12,7 @@ import { leavePanel } from '../utils/logout';
 import AppRail from '../components/shell/AppRail.vue';
 import SectionNav from '../components/shell/SectionNav.vue';
 import { currentSection, SECTION_ROW_SHOWN } from '../utils/navigation';
+import type { ProductRef } from '../utils/navigation';
 import NotificationBellContainer from '../components/shell/NotificationBellContainer.vue';
 import { listAvatarOf } from '../utils/agent-avatar';
 import ChangelogAnnouncement from '../components/changelog/ChangelogAnnouncement.vue';
@@ -27,6 +28,14 @@ const { data: versionInfo } = useFetch<{ version: string }>('/api/version', { ke
 const version = computed(() => versionInfo.value?.version);
 const { fetch: refreshSession } = useUserSession();
 const { me, products, agent, productList, productId, navigation, view, selectProduct } = useWorkspace();
+// ADR-0170 §8: Desk and Dojo, each with its menu and its products over the same product in use.
+const { applications, application, detour, remember } = usePanelApplication();
+remember();
+followDetour(detour, (to) => navigateTo(to, { replace: true }));
+const dojo = useDojo();
+const inDojo = computed(() => application.value === 'dojo');
+const shownProducts = computed<readonly ProductRef[]>(() => (inDojo.value ? dojo.products.value : productList.value));
+const shownProductId = computed(() => (inDojo.value ? dojo.productId.value : productId.value));
 const triage = useTriageSummary();
 const { directory } = useDirectory();
 /** ADR-0055: the escalation queue is in the rail of whoever has one in the product in use (a specialist team, or a supervisor of the product). */
@@ -48,7 +57,7 @@ selectProductFromAddressOnClient(
 );
 
 /** The product chosen in the rail: a ticket or an escalation open then goes back to its list first, and a list drops the filters of the product left behind (`switchProduct`). */
-const chooseProduct = (id: string): Promise<void> => switchProduct(id, productId.value, route, { select: selectProduct, navigate: (to) => router.push(to), replace: (to) => router.replace(to) });
+const chooseProduct = (id: string): Promise<void> => switchProduct(id, shownProductId.value, route, { select: selectProduct, navigate: (to) => router.push(to), replace: (to) => router.replace(to) });
 
 // Another agent in this window (or none) means the data of the one before must go. When another agent shows up, who they are goes with it (it is keyed data too), so it is read again.
 const agentTracker = trackAgent(forgetAgentData, () => refreshNuxtData());
@@ -85,7 +94,7 @@ const section = computed(() => {
   return found !== undefined && found.pages.length > 1 ? found : undefined;
 });
 
-const currentProductName = computed(() => productList.value.find((product) => product.id === productId.value)?.name ?? '');
+const currentProductName = computed(() => shownProducts.value.find((product) => product.id === shownProductId.value)?.name ?? '');
 /** What the row names at its end: the product, or the organization for a section of the organization, which is about no product. */
 const sectionScope = computed(() => (navigation.value.platform?.some((entry) => entry.id === section.value?.id) === true ? t('shell.platform.title') : currentProductName.value));
 provide(SECTION_ROW_SHOWN, computed(() => section.value !== undefined));
@@ -138,8 +147,10 @@ function openChangelog(): void {
       :class="{ 'shell__rail--open': menuOpen, 'shell__rail--animated': railAnimated }"
     >
       <AppRail
-        :products="productList"
-        :product-id="productId ?? ''"
+        :application="application"
+        :applications="applications"
+        :products="shownProducts"
+        :product-id="shownProductId ?? ''"
         :view="view"
         :agent-name="agent?.displayName ?? ''"
         :agent-avatar="agent === undefined ? undefined : listAvatarOf(agent)"
@@ -180,7 +191,7 @@ function openChangelog(): void {
         @retry="retryWorkspace"
       />
       <FirstStepsCard
-        v-if="firstSteps.data.value && route.path !== '/platform/first-steps'"
+        v-if="!inDojo && firstSteps.data.value && route.path !== '/platform/first-steps'"
         :steps="firstSteps.data.value"
       />
       <SectionNav

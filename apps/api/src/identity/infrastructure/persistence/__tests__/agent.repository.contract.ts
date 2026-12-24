@@ -47,6 +47,15 @@ export function agentRepositoryContract(make: () => Promise<AgentRepositoryWorld
       expect((await stored(agent)).toSnapshot().memberships).toEqual([{ productId: PRODUCT, role: 'VIEWER' }]);
     });
 
+    it('persists and reloads the Dojo roles apart from the Desk ones, and gives them to the guards (ADR-0170 §9)', async () => {
+      const agent = anAgent();
+      expectOk(agent.linkIdentity({ provider: 'google', subject: 's-dojo' }, ctx));
+      expectOk(agent.grantKnowledgeRole(PRODUCT, 'AUTHOR', ctx));
+      expectOk(await world.repository.save(agent));
+      expect((await stored(agent)).toSnapshot()).toMatchObject({ memberships: [], knowledgeMemberships: [{ productId: PRODUCT, role: 'AUTHOR' }] });
+      expect((await world.query.findActive('google', 's-dojo')).unwrap()).toMatchObject({ memberships: [], knowledgeMemberships: [{ productId: PRODUCT, role: 'AUTHOR' }] });
+    });
+
     it('persists and reloads the profile of ADR-0102: the avatar version and the preferences, notification choices included', async () => {
       const agent = anAgent();
       expectOk(await world.repository.save(agent));
@@ -146,7 +155,7 @@ export function agentRepositoryContract(make: () => Promise<AgentRepositoryWorld
       expectOk(agent.grantProductRole(PRODUCT, 'AGENT', ctx));
       await world.repository.save(agent);
       const access = (await world.query.findActive('google', 'a')).unwrap();
-      expect(access).toEqual({ agentId: agent.id, tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }] });
+      expect(access).toEqual({ agentId: agent.id, tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }], knowledgeMemberships: [] });
       expect((await world.query.findActive('google', 'other')).isNone()).toBe(true);
       expect((await world.query.findActive('product-bridge', 'a')).isNone()).toBe(true);
 

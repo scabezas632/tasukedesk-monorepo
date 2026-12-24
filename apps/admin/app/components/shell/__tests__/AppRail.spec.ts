@@ -50,7 +50,7 @@ describe('the rail', () => {
 
   it('shows the platform section only when the navigation has one', () => {
     const wrapper = mountRail({ ...base, navigation: { ...empty, platform: [section('agents', 'shell.platform.agents', [page('agents', 'shell.platform.agents', '/platform/agents')])] } });
-    expect(wrapper.get('[data-part="platform-section"]').text()).toContain('Agentes');
+    expect(wrapper.get('[data-part="platform-section"]').text()).toContain('Personas');
   });
 
   it('shows the directory section, after the product and platform ones, with its link', () => {
@@ -182,5 +182,28 @@ describe('the rail', () => {
     await wrapper.get('[data-part="trigger"]').trigger('click');
     await wrapper.findAll('[role="option"]')[1]!.trigger('click');
     expect(wrapper.emitted('select-product')).toEqual([['p2']]);
+  });
+});
+
+// ADR-0170 §8: the same rail, with the menu of the application that is open.
+describe('the rail in Dojo', () => {
+  const dojo = { ...base, view: undefined, products: [{ id: 'p1', name: 'Mesa de ayuda' }], application: 'dojo', applications: ['desk', 'dojo'], currentPath: '/dojo' };
+
+  it('shows the menu of Dojo and nothing of Desk: no queue, no sections, no triage or escalations', () => {
+    const wrapper = mountRail({ ...dojo, triage: { member: true, pending: 3 }, escalations: true, myEscalations: true, navigation: { ...empty, directory: [page('contacts', 'shell.directory.contacts', '/contacts')] } });
+    const nav = wrapper.get('nav[aria-label="Principal"]');
+    expect(nav.findAll('a').map((link) => [link.text(), link.attributes('href'), link.attributes('aria-current')])).toEqual([['Artículos', '/dojo', 'page']]);
+    expect(wrapper.get('.rail__brand').attributes('href')).toBe('/dojo');
+  });
+
+  it('names the product, which has no prefix here', () => {
+    expect(mountRail(dojo).get('[data-part="switcher-name"]').text()).toBe('Mesa de ayuda');
+  });
+
+  it('offers the other application, from both, only to who has both', () => {
+    expect(mountRail(dojo).get('nav[aria-label="Aplicaciones"]').text()).toContain('Desk');
+    expect(mountRail({ ...base, applications: ['desk', 'dojo'] }).get('nav[aria-label="Aplicaciones"]').text()).toContain('Dojo');
+    expect(mountRail(base).find('nav[aria-label="Aplicaciones"]').exists()).toBe(false);
+    expect(mountRail({ ...dojo, applications: ['dojo'] }).find('nav[aria-label="Aplicaciones"]').exists()).toBe(false);
   });
 });

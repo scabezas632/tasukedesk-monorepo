@@ -2,6 +2,8 @@ import { z } from 'zod';
 
 const agentId = z.uuid();
 const productRole = z.enum(['VIEWER', 'AGENT', 'SUPERVISOR', 'PRODUCT_ADMIN']);
+/** ADR-0170 §9: the roles of the academy («Dojo») in a product, apart from the ones of Desk. */
+const knowledgeRole = z.enum(['AUTHOR', 'EDITOR']);
 /** An identity provider name (a slug). The subject at the provider and the e-mail are never in an event. */
 const provider = z.string().regex(/^[a-z][a-z0-9-]{1,31}$/);
 const providerId = z.uuid();
@@ -45,6 +47,10 @@ export const identityEventSchemas = {
   'identity.product-role-granted': z.strictObject({ agentId, productId: z.uuid(), role: productRole }),
   'identity.product-role-changed': z.strictObject({ agentId, productId: z.uuid(), from: productRole, to: productRole }),
   'identity.product-role-revoked': z.strictObject({ agentId, productId: z.uuid(), role: productRole }),
+  /** ADR-0170 §9: the role of a person in the academy («Dojo») of a product. Apart from `product-role-*`, whose consumers change the teams of the product. */
+  'identity.knowledge-role-granted': z.strictObject({ agentId, productId: z.uuid(), role: knowledgeRole }),
+  'identity.knowledge-role-changed': z.strictObject({ agentId, productId: z.uuid(), from: knowledgeRole, to: knowledgeRole }),
+  'identity.knowledge-role-revoked': z.strictObject({ agentId, productId: z.uuid(), role: knowledgeRole }),
   'identity.platform-admin-granted': z.strictObject({ agentId }),
   'identity.platform-admin-revoked': z.strictObject({ agentId }),
   'identity.agent-deactivated': z.strictObject({ agentId }),

@@ -215,6 +215,10 @@ describe('generateOpenApi', { timeout: 60_000 }, () => {
       ['/v1/agents/{id}/identities', 'post', 'agentsLinkIdentity', '204', null, ['401', '403', '404', '409', '422', '500']],
       ['/v1/agents/{id}/roles/{productId}', 'put', 'agentsGrantRole', '204', null, ['401', '403', '404', '409', '422', '500']],
       ['/v1/agents/{id}/roles/{productId}', 'delete', 'agentsRevokeRole', '204', null, ['401', '403', '404', '409', '422', '500']],
+      // ADR-0170 §9: a role in Dojo, granted apart from the one in Desk.
+      ['/v1/agents/{id}/knowledge-roles/{productId}', 'put', 'agentsGrantKnowledgeRole', '204', null, ['401', '403', '404', '409', '422', '500']],
+      ['/v1/agents/{id}/knowledge-roles/{productId}', 'delete', 'agentsRevokeKnowledgeRole', '204', null, ['401', '403', '404', '409', '422', '500']],
+      ['/v1/knowledge/products', 'get', 'knowledgeProductsList', '200', 'KnowledgeProductList', ['401', '403', '500']],
       ['/v1/agents/{id}/platform-admin', 'put', 'agentsMarkPlatformAdmin', '204', null, ['401', '403', '404', '409', '422', '500']],
       ['/v1/agents/{id}/platform-admin', 'delete', 'agentsUnmarkPlatformAdmin', '204', null, ['401', '403', '404', '409', '422', '500']],
       ['/v1/agents/{id}/deactivation', 'post', 'agentsDeactivate', '204', null, ['401', '403', '404', '409', '422', '500']],
@@ -245,7 +249,7 @@ describe('generateOpenApi', { timeout: 60_000 }, () => {
 
     it('documents the filter and the page of the list as query parameters, all of them optional', async () => {
       const operation = (await documentOf()).paths['/v1/agents']?.['get'] as unknown as { parameters: Array<{ in: string; name: string; required?: boolean }> };
-      expect(operation.parameters.filter((p) => p.in === 'query').map((p) => [p.name, p.required ?? false]).sort()).toEqual([['cursor', false], ['limit', false], ['productId', false]]);
+      expect(operation.parameters.filter((p) => p.in === 'query').map((p) => [p.name, p.required ?? false]).sort()).toEqual([['application', false], ['cursor', false], ['limit', false], ['productId', false]]);
     });
 
     // Golden rule 10: the plaintext key is in ONE response (the 201 of the creation), and what a key is, as listed, has no secret, no hash and no plaintext.
@@ -268,7 +272,7 @@ describe('generateOpenApi', { timeout: 60_000 }, () => {
       const { components } = await documentOf();
       // ADR-0116 §9: a customer of a group's widget is a third shape, with the group of their token in place of a product.
       expect((components.schemas['Me'] as { oneOf: unknown[]; discriminator?: unknown }).oneOf).toEqual([{ $ref: '#/components/schemas/AgentMe' }, { $ref: '#/components/schemas/ContactMe' }, { $ref: '#/components/schemas/GroupContactMe' }]);
-      expect(Object.keys((components.schemas['AgentMe'] as { properties: Record<string, unknown> }).properties).sort()).toEqual(['active', 'avatar', 'displayName', 'id', 'kind', 'memberships', 'platformAdmin', 'preferences', 'teamIds', 'tenant']); // ADR-0102 §8: avatar, preferences
+      expect(Object.keys((components.schemas['AgentMe'] as { properties: Record<string, unknown> }).properties).sort()).toEqual(['active', 'avatar', 'displayName', 'id', 'kind', 'knowledgeMemberships', 'memberships', 'platformAdmin', 'preferences', 'teamIds', 'tenant']); // ADR-0102 §8: avatar, preferences
       // Q7 (ADR-0030): the organization of an agent, never of a customer.
       expect(Object.keys((components.schemas['MeTenant'] as { properties: Record<string, unknown> }).properties).sort()).toEqual(['id', 'name', 'slug']);
       expect(Object.keys((components.schemas['ContactMe'] as { properties: Record<string, unknown> }).properties).sort()).toEqual(['displayName', 'id', 'kind', 'productId']);
@@ -277,7 +281,7 @@ describe('generateOpenApi', { timeout: 60_000 }, () => {
 
     it('never declares the e-mail or the subject at a provider in what an agent is', async () => {
       const agent = (await documentOf()).components.schemas['Agent'] as { properties: Record<string, unknown> };
-      expect(Object.keys(agent.properties).sort()).toEqual(['active', 'avatar', 'displayName', 'id', 'identities', 'invitation', 'memberships', 'platformAdmin']);
+      expect(Object.keys(agent.properties).sort()).toEqual(['active', 'avatar', 'displayName', 'id', 'identities', 'invitation', 'knowledgeMemberships', 'memberships', 'platformAdmin']);
     });
   });
 
