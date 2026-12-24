@@ -36,4 +36,9 @@ export interface TicketDependencyFactStore {
   listWaitingBetween(originProductId: string, from: Date, to: Date): Promise<readonly TicketDependencyFact[]>;
   /** For each of these tickets of the origin product that has a dependency, resolved or not, when the first of them was opened (ADR-0164). A ticket without one is absent. */
   firstOpenedAtOf(originProductId: string, originTicketIds: readonly string[]): Promise<ReadonlyMap<string, Date>>;
+  /**
+   * The ones of these tickets of the origin product that have a dependency on the dependent product, whenever it was opened and resolved or not (ADR-0165).
+   * A product that is not an id answers nothing.
+   */
+  requestedTo(originProductId: string, originTicketIds: readonly string[], dependentProductId: string): Promise<ReadonlySet<string>>;
 }

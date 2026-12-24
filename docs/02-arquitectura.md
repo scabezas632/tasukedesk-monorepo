@@ -431,5 +431,6 @@ contadores entre réplicas es una decisión de despliegue que no está tomada.
 
 Las estadísticas se calculan sobre proyecciones (CQRS liviano) alimentadas por eventos
 de dominio, no con agregaciones sobre los tickets en cada request. La excepción son los indicadores
-de soporte para otro sistema ([ADR-0164](adr/0164-indicadores-de-soporte-para-un-servidor.md) §4): lo que ninguna proyección
+para otro sistema, los de soporte ([ADR-0164](adr/0164-indicadores-de-soporte-para-un-servidor.md) §4) y los de resolución
+([ADR-0165](adr/0165-indicadores-de-resolucion-por-tema-para-un-servidor.md) §4): lo que ninguna proyección
 tiene se pide, con consultas indexadas, al contexto dueño por un puerto de `analytics`.

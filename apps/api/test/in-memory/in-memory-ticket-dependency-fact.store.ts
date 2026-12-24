@@ -46,4 +46,12 @@ export class InMemoryTicketDependencyFactStore implements TicketDependencyFactSt
     }
     return Promise.resolve(first);
   }
+
+  requestedTo(originProductId: string, originTicketIds: readonly string[], dependentProductId: string): Promise<ReadonlySet<string>> {
+    const origin = canonicalUuid(originProductId);
+    const dependent = canonicalUuid(dependentProductId);
+    const tickets = new Set(originTicketIds.flatMap((ticketId) => canonicalUuid(ticketId) ?? []));
+    const asked = this.rows.values().filter((fact) => fact.originProductId === origin && fact.dependentProductId === dependent && tickets.has(fact.originTicketId));
+    return Promise.resolve(new Set(asked.map((fact) => fact.originTicketId)));
+  }
 }

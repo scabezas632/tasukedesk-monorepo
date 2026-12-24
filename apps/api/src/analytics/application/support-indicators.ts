@@ -50,7 +50,7 @@ export const localDayOf = (timeZone: string, date: string): { readonly from: Dat
   return { from: new Date(firstInstantAtOrAfter(timeZone, wall)), to: new Date(firstInstantAtOrAfter(timeZone, wall + MS_PER_DAY)) };
 };
 
-const isResolution = (interval: StatusInterval): boolean =>
+export const isResolution = (interval: StatusInterval): boolean =>
   interval.kind === 'STATUS' && (interval.statusCategory === StatusCategory.SOLVED || interval.statusCategory === StatusCategory.CLOSED);
 
 /** A status of a known category that still asks for work. A status whose category could not be resolved is not counted (ADR-0114 §4). */

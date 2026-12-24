@@ -8,7 +8,7 @@ const originTicket = (n: number): string => `00000000-0000-7000-8000-000000000a$
 const dependentTicket = (n: number): string => `00000000-0000-7000-8000-000000000b${hex(n)}`;
 export const ORIGIN_PRODUCT = '00000000-0000-7000-8000-0000000008f1';
 const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000008f2';
-const TI = '00000000-0000-7000-8000-0000000008f3';
+export const TI = '00000000-0000-7000-8000-0000000008f3';
 const AT = new Date('2026-10-20T10:00:00.000Z');
 export const hoursAfter = (n: number): Date => new Date(AT.getTime() + n * 3_600_000);
 
@@ -88,5 +88,21 @@ export function ticketDependencyFactStoreContract(make: () => Promise<{ readonly
     expect([...(await store.firstOpenedAtOf(ORIGIN_PRODUCT, [...asked, 'not-an-id']))]).toEqual([[originTicket(1), hoursAfter(2)]]);
     expect(await store.firstOpenedAtOf(ORIGIN_PRODUCT, [])).toEqual(new Map());
     expect(await store.firstOpenedAtOf('not-an-id', asked)).toEqual(new Map());
+  });
+
+  it('answers which of the tickets opened a request to a product, whenever it was and resolved or not, in its origin product and tenant only', async () => {
+    await store.record(dependencyIds(1), openedAt(500));
+    await store.record(dependencyIds(2), openedAt(1));
+    await store.record(dependencyIds(2), resolvedAt(3, 2));
+    await store.record(dependencyIds(3), resolvedAt(3, 2)); // its opening has not arrived: the request exists all the same
+    await store.record(dependencyIds(4, { dependentProductId: OTHER_PRODUCT }), openedAt(1));
+    await store.record(dependencyIds(5, { originProductId: OTHER_PRODUCT }), openedAt(1));
+    await store.record(dependencyIds(6), openedAt(1)); // not asked for
+    await inTenant(OTHER_TENANT_ID, () => store.record(dependencyIds(7), openedAt(1)));
+    const asked = [1, 2, 3, 4, 5, 7, 8].map(originTicket);
+    expect([...(await store.requestedTo(ORIGIN_PRODUCT, [...asked, 'not-an-id'], TI))].sort()).toEqual([1, 2, 3].map(originTicket));
+    expect(await store.requestedTo(ORIGIN_PRODUCT, asked, 'not-an-id')).toEqual(new Set());
+    expect(await store.requestedTo('not-an-id', asked, TI)).toEqual(new Set());
+    expect(await store.requestedTo(ORIGIN_PRODUCT, [], TI)).toEqual(new Set());
   });
 }

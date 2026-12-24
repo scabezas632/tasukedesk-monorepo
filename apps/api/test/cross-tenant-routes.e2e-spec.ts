@@ -435,6 +435,8 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   ],
   // ADR-0164: the product is the one of the key, so the request names nothing of B. A's counts name A's product only.
   'GET /v1/support-indicators': (a) => [answering(probe('service', 'GET', '/v1/support-indicators?date=2026-01-05', 200), expect.objectContaining({ productId: a.productId, createdCount: 0 }))],
+  // ADR-0165: the same: the product is the one of the key, and the counts name A's product only.
+  'GET /v1/resolution-indicators': (a) => [answering(probe('service', 'GET', '/v1/resolution-indicators?date=2026-01-05', 200), expect.objectContaining({ productId: a.productId, byTopic: [] }))],
   'PUT /v1/products/{productId}/widget-appearance': (_, b) => [probe('attacker', 'PUT', `/v1/products/${b.productId}/widget-appearance`, NOT_FOUND, { radius: 4 })],
   'PUT /v1/products/{productId}/brand': (_, b) => [probe('attacker', 'PUT', `/v1/products/${b.productId}/brand`, NOT_FOUND, { radius: 4 })],
   'PUT /v1/products/{productId}/public-pages': (_, b) => [probe('attacker', 'PUT', `/v1/products/${b.productId}/public-pages`, NOT_FOUND, { header: 'name' })],
@@ -1265,6 +1267,7 @@ describe.each<[string, WorldLocation]>([
       ['the agent token of B\'s platform admin, on a ticket of A', (b) => world.tokenOf('b', b.bossId), 'GET', (a) => `/v1/tickets/${a.ticketId}`, undefined, 404],
       ['the API key of B, opening a ticket', (b) => Promise.resolve(b.service), 'POST', () => '/v1/tickets', { body: 'From B', requester: { email: 'b@customer.example.com' } }, 201],
       ['the API key of B, on the support indicators', (b) => Promise.resolve(b.service), 'GET', () => '/v1/support-indicators?date=2026-01-05', undefined, 200],
+      ['the API key of B, on the resolution indicators', (b) => Promise.resolve(b.service), 'GET', () => '/v1/resolution-indicators?date=2026-01-05', undefined, 200],
       ['the token of B\'s customer with B\'s product key, on their tickets', (b) => b.customer(), 'GET', () => '/v1/me/tickets', undefined, 200],
       ['the token of B\'s customer with B\'s product key, on a ticket of A', (b) => b.customer(), 'GET', (a) => `/v1/tickets/${a.ticketId}`, undefined, 404],
     ])('%s is resolved to B: nothing of A is read or written', async (_, credential, method, path, body, status) => {

@@ -7657,6 +7657,108 @@ export interface RequestEscalationInformationRequest {
   question: string;
 }
 
+export type ResolutionTimeInStatusCategory = typeof ResolutionTimeInStatusCategory[keyof typeof ResolutionTimeInStatusCategory];
+
+
+export const ResolutionTimeInStatusCategory = {
+  NEW: 'NEW',
+  OPEN: 'OPEN',
+  WAITING_CUSTOMER: 'WAITING_CUSTOMER',
+  ON_HOLD: 'ON_HOLD',
+} as const;
+
+export interface ResolutionTimeInStatus {
+  category: ResolutionTimeInStatusCategory;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  seconds: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  ticketCount: number;
+}
+
+/**
+ * Against the resolution clock of the ticket. One with no clock, a suspended SLA, or reopened without having breached is in neither count.
+ */
+export type ResolutionTopicSla = {
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  breachedCount: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  onTimeCount: number;
+};
+
+export interface ResolutionTopic {
+  /** @nullable */
+  name: string | null;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  resolvedCount: number;
+  /** Against the resolution clock of the ticket. One with no clock, a suspended SLA, or reopened without having breached is in neither count. */
+  sla: ResolutionTopicSla;
+  /** Wall-clock seconds in each status category from creation until the first resolution, and how many tickets were in it. A category without tickets is left out. */
+  timeInStatus: ResolutionTimeInStatus[];
+  /**
+     * @nullable
+     * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  topicId: string | null;
+}
+
+/**
+ * Against the resolution clock of the ticket. One with no clock, a suspended SLA, or reopened without having breached is in neither count.
+ */
+export type ResolutionTallySla = {
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  breachedCount: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  onTimeCount: number;
+};
+
+export interface ResolutionTally {
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  resolvedCount: number;
+  /** Against the resolution clock of the ticket. One with no clock, a suspended SLA, or reopened without having breached is in neither count. */
+  sla: ResolutionTallySla;
+  /** Wall-clock seconds in each status category from creation until the first resolution, and how many tickets were in it. A category without tickets is left out. */
+  timeInStatus: ResolutionTimeInStatus[];
+}
+
+export interface ResolutionIndicators {
+  /** The rows add up to the total, the topic with most resolutions first. */
+  byTopic: ResolutionTopic[];
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$ */
+  date: string;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  from: string;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  productId: string;
+  timeZone: string;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  to: string;
+  total: ResolutionTally;
+}
+
 export interface ResolveEscalationRequest {
   /**
      * @minLength 1
@@ -12713,6 +12815,26 @@ export type PublicSatisfactionSurveyPostBody = {
   rating: number;
   reasonId?: string | string[];
   reasonsOffered?: PublicSatisfactionSurveyPostBodyReasonsOffered;
+};
+
+export type ResolutionIndicatorsReadParams = {
+/**
+ * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$
+ */
+date: string;
+/**
+ * Exact names of tags of the product: only the tickets that have any of them now are counted. Repeat the parameter for several.
+ * @minItems 1
+ * @maxItems 20
+ * @items.minLength 1
+ * @items.maxLength 200
+ */
+tag?: string[];
+/**
+ * A product id: the tickets that opened an internal request to it, at any moment, are not counted.
+ * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+ */
+excludeRequestsTo?: string;
 };
 
 export type SupportIndicatorsReadParams = {
