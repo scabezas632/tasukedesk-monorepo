@@ -28,14 +28,20 @@ export default tseslint.config(
     files: ['**/*.vue'],
     languageOptions: {
       parser: vueParser,
-      parserOptions: { parser: tseslint.parser, projectService: true, extraFileExtensions: ['.vue'], tsconfigRootDir: import.meta.dirname },
+      parserOptions: { parser: tseslint.parser },
     },
   },
   {
     // Nuxt auto-imports (defineEventHandler, useRuntimeConfig, ...) are typed by .nuxt/ (run `nuxt prepare`), which TypeScript checks; `no-undef` cannot see them.
     files: ['**/*.vue', '**/*.ts'],
     languageOptions: {
-      parserOptions: { tsconfigRootDir: import.meta.dirname, projectService: { allowDefaultProject: ['vitest.config.ts', 'playwright.config.ts'], defaultProject: 'test/tsconfig.json' } },
+      parserOptions: {
+        tsconfigRootDir: import.meta.dirname,
+        // For the .ts files too: typescript-eslint reloads the whole TypeScript project each time two files in a row differ in this option, and keeps the previous one in memory
+        // (typescript-eslint.io/troubleshooting/typed-linting/performance). Declared only for the .vue files, the lint took up to 16 minutes in CI and ran out of a 4 GB heap locally.
+        extraFileExtensions: ['.vue'],
+        projectService: { allowDefaultProject: ['vitest.config.ts', 'playwright.config.ts'], defaultProject: 'test/tsconfig.json' },
+      },
     },
     rules: { 'no-undef': 'off', 'vue/multi-word-component-names': 'off' },
   },
