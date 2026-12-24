@@ -69,7 +69,13 @@ orden. Cada `[image: X]` registrado se reemplaza en su lugar por la imagen, solo
 autorizada de los adjuntos ([ADR-0049](adr/0049-adjuntos.md) §4); si el adjunto se rechazó, falta o expiró, se ve el
 texto `[image: X]`. Una firma mal detectada (sobre todo por la heurística) queda a un clic.
 
-**Slack.** El reflejo de un correo del cliente en los hilos internos omite lo que va desde `signatureStart`: muestra
+**Historial del correo** ([ADR-0167](adr/0167-historial-del-correo-como-conversacion.md)). Si el correo trae una cadena
+anterior y sus mensajes se pueden separar, el panel los muestra encima del mensaje en la sección «Historial del correo»,
+del más antiguo al más nuevo, cada uno con el autor y la fecha que dice el correo, sin verificar. Nace abierta en el mensaje
+que abrió el ticket y cerrada en los siguientes. Si no se pueden separar, queda la cita plegada de siempre.
+
+**Slack.** El reflejo de un correo del cliente en los hilos internos omite el historial de una respuesta (ADR-0167 §4) y lo
+que va desde `signatureStart`: muestra
 solo lo que escribió el cliente. Un mensaje sin firma detectada se refleja como antes. El reemplazo del correo y el
 teléfono del contacto ([ADR-0070](adr/0070-contenido-de-los-mensajes-en-las-integraciones.md) §6) se sigue aplicando
 al texto que queda.

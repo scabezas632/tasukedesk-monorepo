@@ -4,6 +4,7 @@ import { EMAIL_TEXT_OPTIONS, type HtmlImage, htmlToEmailText, htmlToText } from 
 import { withoutFieldRequestLinks } from '../../../shared/kernel/field-request-link.js';
 import { anchorsOf, cidImagesOf, signatureHeadOf } from './html-marks.js';
 import { type CidImage, findSignature, isWritableLabel, linkMarksOf, placeCidMarkers, processImageMarkers, quoteStartOf, removeRepeatedLinks } from './inbound-body.js';
+import { type QuotedChain, quotedChainOf } from './quoted-chain.js';
 
 /** The body as it is kept (ADR-0034 §4): line ends, no NUL, NFC. */
 const normalizedText = (text: string): string => text.replace(/\r\n?/g, '\n').replaceAll('\u0000', '').normalize('NFC');
@@ -50,6 +51,18 @@ function tablesIn(text: string, tables: readonly string[], boundaries: ReadonlyA
     marks.push({ start, length: table.length });
   }
   return marks;
+}
+
+/**
+ * ADR-0167 §2: where the quoted history starts and where what the sender wrote ends. The history of a reply starts at the first message told apart, or at the
+ * quote found before it. A forward keeps the quote it had: what it brings is what the e-mail says, so only the signature is looked for before it.
+ */
+function historyOf(text: string, chain: QuotedChain): { readonly quoteStart: number | null; readonly ownEnd: number | null } {
+  const quote = text === '' ? null : quoteStartOf(text);
+  const [first] = chain.messages;
+  if (first === undefined) return { quoteStart: quote, ownEnd: quote };
+  const ownEnd = Math.min(quote ?? first.start, first.start);
+  return { quoteStart: chain.forwarded ? quote : ownEnd, ownEnd };
 }
 
 const bareIds = (value: string | undefined): string[] => (value === undefined ? [] : [...value.matchAll(/<([^<>\s]+)>/g)].map((match) => match[1] ?? '').filter((id) => id !== ''));
@@ -103,6 +116,7 @@ export class PostalMimeEmailParser implements InboundEmailParser {
       inlineImages: body.inlineImages,
       links: body.links,
       tables: body.tables,
+      quotedMessages: body.quotedMessages,
       cleaning: body.cleaning,
     };
   }
@@ -111,10 +125,22 @@ export class PostalMimeEmailParser implements InboundEmailParser {
    * Where the body comes from (ADR-0048 §6, ADR-0137 §1): the HTML when it has a data table (ADR-0137 §2), even if there is a `text/plain` part, whose
    * table the customer's mail program writes one cell per line; else the `text/plain` part; else the HTML. Only the first reads the tables of the HTML
    * (ADR-0137 §3); in any other case the body is exactly what it was, the `text/plain` part or the HTML converted as before (layout tables included).
+   * ADR-0167 §3: the HTML too when only it tells apart the messages the e-mail quotes.
    */
   private source(plain: string | null, html: string | null, files: readonly ParsedAttachment[]): BodySource {
     if (html === null) return { text: plain ?? '', inColumns: false, tables: [] };
-    return this.inColumns(html, files) ?? { text: plain ?? htmlToText(html), inColumns: false, tables: [] };
+    return this.inColumns(html, files) ?? this.withChain(plain, html, files) ?? { text: plain ?? htmlToText(html), inColumns: false, tables: [] };
+  }
+
+  /** ADR-0167 §3: the HTML when the `text/plain` part does not tell the quoted messages apart and it does; `undefined` otherwise, or when its conversion fails. */
+  private withChain(plain: string | null, html: string, files: readonly ParsedAttachment[]): BodySource | undefined {
+    if (plain === null || quotedChainOf(normalizedText(plain)).messages.length > 0) return undefined;
+    try {
+      const { text } = htmlToEmailText(html, (image) => imageMarkerOf(image, files));
+      return quotedChainOf(normalizedText(text)).messages.length === 0 ? undefined : { text, inColumns: true, tables: [] };
+    } catch {
+      return undefined; // html-to-text failed on this HTML: the text part
+    }
   }
 
   /**
@@ -134,10 +160,10 @@ export class PostalMimeEmailParser implements InboundEmailParser {
 
   /**
    * ADR-0073 §1-2, in this order: the usual normalization (ADR-0034 §4: line ends, no NUL, NFC), the repeated links, the pictures Outlook writes as `[cid:X]` (ADR-0166 §3), the signature on that text (which
-   * rule 3 needs), the image markers, and last `quoteStart`, `signatureStart` and the link marks (ADR-0108 §4), measured on exactly the text returned. The
+   * rule 3 needs), the image markers, and last `quoteStart`, `signatureStart`, the quoted messages (ADR-0167) and the link marks (ADR-0108 §4), measured on exactly the text returned. The
    * marks cross that text with the links of the HTML, which an HTML-only body comes from too.
    */
-  private body(source: BodySource, html: string | null, files: readonly ParsedAttachment[]): Pick<ParsedEmail, 'text' | 'quoteStart' | 'attachments' | 'signatureStart' | 'signatureSource' | 'inlineImages' | 'links' | 'tables' | 'cleaning'> {
+  private body(source: BodySource, html: string | null, files: readonly ParsedAttachment[]): Pick<ParsedEmail, 'text' | 'quoteStart' | 'attachments' | 'signatureStart' | 'signatureSource' | 'inlineImages' | 'links' | 'tables' | 'quotedMessages' | 'cleaning'> {
     const normalized = normalizedText(source.text);
     const references = html === null ? [] : cidImagesOf(html);
     const head = html === null ? null : (signatureHeadOf(html, source.inColumns ? EMAIL_TEXT_OPTIONS : undefined)?.normalize('NFC') ?? null);
@@ -149,13 +175,14 @@ export class PostalMimeEmailParser implements InboundEmailParser {
       const file = attachments.find((candidate) => candidate.contentId?.toLowerCase() === contentId);
       return file?.contentId == null ? [] : [{ alt, filename: file.filename, contentId: file.contentId }];
     });
-    const pastedQuote = quoteStartOf(pasted.text);
-    const signature = findSignature(pasted.text, pastedQuote, head);
-    const markers = processImageMarkers(pasted.text, { signatureStart: signature?.start ?? null, quoteStart: pastedQuote, images, located: pasted.located });
+    const own = historyOf(pasted.text, quotedChainOf(pasted.text)).ownEnd; // ADR-0167 §2: a rule above the history opens no signature
+    const signature = findSignature(pasted.text, own, head);
+    const markers = processImageMarkers(pasted.text, { signatureStart: signature?.start ?? null, quoteStart: own, images, located: pasted.located });
     const text = markers.text.replace(/\s+$/, '');
-    const quoteStart = text === '' ? null : quoteStartOf(text);
+    const chain = quotedChainOf(text);
+    const { quoteStart, ownEnd } = historyOf(text, chain);
     const signatureStart = signature === null ? null : markers.map(signature.start);
-    const folds = signature !== null && signatureStart !== null && signatureStart < (quoteStart ?? text.length);
+    const folds = signature !== null && signatureStart !== null && signatureStart < (ownEnd ?? text.length);
     return {
       text,
       quoteStart,
@@ -164,7 +191,8 @@ export class PostalMimeEmailParser implements InboundEmailParser {
       signatureSource: folds ? signature.source : null,
       inlineImages: markers.inlineImages.filter((marker) => marker.start + marker.length <= text.length),
       links: html === null ? [] : linkMarksOf(text, anchorsOf(html)),
-      tables: tablesIn(text, source.tables.map(normalizedText), [quoteStart, folds ? signatureStart : null]),
+      tables: tablesIn(text, source.tables.map(normalizedText), [ownEnd, folds ? signatureStart : null]),
+      quotedMessages: chain.messages,
       cleaning: { links: linked.links, phones: linked.phones, images: markers.removed },
     };
   }

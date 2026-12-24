@@ -6,9 +6,10 @@ import { eventOf } from '../../shared/kernel/event-factory.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { checkMarkdownBody, documentOf, inlineReferencesOf, MAX_MARKDOWN_BODY, plainTextOf, plainTextWithoutReferencesOf, searchTextOf, imageMarkerLabelOf, withoutAttachmentReferences, withoutImageMarkers } from '../../shared/kernel/message-body.js';
-import type { InlineReferences, MessageBodyFormat } from '../../shared/kernel/message-body.js';
+import type { InlineReferences, MessageBodyFormat, QuotedMessageSpan } from '../../shared/kernel/message-body.js';
 import { characterCount } from '../../shared/kernel/text.js';
 import { isCanonicalUuid } from '../../shared/kernel/uuid.js';
+import { copyQuotedMessages, quotedMessagesField, quotedMessagesOf } from './quoted-messages.js';
 import { cleanExternalId } from './ticket.js';
 import { isMessageVisibility, MessageVisibility } from './ticket-vocabulary.js';
 import { InvalidMessageDataError, InvalidMessageMarkdownError, ReplyCancelNotAllowedError, ReplyDeliveryStateError, ReplyInCommonReplyError, ReplySendNowNotAllowedError } from './ticketing.errors.js';
@@ -184,6 +185,11 @@ export interface EmailDetails {
   readonly rejectedAttachments: readonly RejectedAttachment[];
   readonly signatureStart: number | null;
   readonly inlineImages: readonly InlineImage[];
+  /**
+   * ADR-0167 §1: the messages the body quotes, as offsets into it, in its order (the newest first), from the first one to its end. Absent when it quotes none,
+   * when they could not be told apart and on every e-mail stored before them. Their authors and dates are what the e-mail wrote: never verified.
+   */
+  readonly quotedMessages?: readonly QuotedMessageSpan[];
 }
 
 /** An `[image: X]` marker of the body (ADR-0073 §1): its offset and length, and the id of the attachment of the message it stands for. */
@@ -225,8 +231,9 @@ function cleanEmailDetails(details: EmailDetailsInput, body: string, attachmentI
   const listed: readonly RejectedAttachment[] = rejectedAttachments;
   const rejected = listed.map((file) => ({ filename: file.filename, size: file.size, reason: file.reason }));
   if (rejected.some((file) => typeof file.filename !== 'string' || file.filename.trim() === '' || !Number.isSafeInteger(file.size) || file.size < 0 || !REJECTED_ATTACHMENT_REASONS.includes(file.reason))) return undefined;
-  const signatureStart = signatureStartOf(details.signatureStart, quoteStart, body);
-  return { messageId, senderAuthenticated, quoteStart, truncated, rejectedAttachments: rejected, signatureStart, inlineImages: inlineImagesOf(details.inlineImages, body, attachmentIds) };
+  const quotedMessages = quotedMessagesOf(details.quotedMessages, body);
+  const signatureStart = signatureStartOf(details.signatureStart, quotedMessages[0] === undefined ? quoteStart : Math.min(quoteStart ?? body.length, quotedMessages[0].start), body);
+  return { messageId, senderAuthenticated, quoteStart, truncated, rejectedAttachments: rejected, signatureStart, inlineImages: inlineImagesOf(details.inlineImages, body, attachmentIds), ...quotedMessagesField(quotedMessages) };
 }
 
 /**
@@ -904,18 +911,37 @@ export class Message extends AggregateRoot<string> {
 
   /**
    * ADR-0073 §2: the text the customer wrote, without the signature: the body cut where the detected signature starts (the quote after it goes too), with the
-   * blanks before the cut. The whole body, as it is, when no signature was detected (a message of another channel never has one).
+   * blanks before the cut. The whole body, as it is, when no signature was detected (a message of another channel never has one). ADR-0167 §4: without the
+   * history of a reply whose messages were told apart either, and what a forward brings stays.
    */
   textWithoutSignature(): string {
-    return bodyBeforeCuts(this.state.body, [this.state.email?.signatureStart ?? null], 'SLICE');
+    const { quoteStart = null, quotedMessages } = this.state.email ?? {};
+    const start = quotedMessages?.[0]?.start;
+    const history = start !== undefined && quoteStart !== null && quoteStart <= start ? quoteStart : null;
+    return this.forwardWithoutSignature(null) ?? bodyBeforeCuts(this.state.body, [this.state.email?.signatureStart ?? null, history], 'SLICE');
+  }
+
+  /**
+   * ADR-0167 §4: a forward without the signature of who forwards it, up to `end` (`null`: all of it): what it brings is after the signature, and it is what the
+   * e-mail says. `undefined` for anything else, a position that cannot be trusted included: the usual cuts decide.
+   */
+  private forwardWithoutSignature(end: number | null): string | undefined {
+    const { body, email } = this.state;
+    const start = email?.quotedMessages?.[0]?.start;
+    if (email === undefined || start === undefined || email.signatureStart === null) return undefined;
+    const { signatureStart, quoteStart } = email;
+    if (!Number.isSafeInteger(signatureStart) || signatureStart < 0 || signatureStart >= start || (quoteStart !== null && quoteStart <= start)) return undefined;
+    return `${body.slice(0, signatureStart).trimEnd()}\n\n${body.slice(start, end ?? body.length)}`.trim();
   }
 
   /**
    * ADR-0104 §4 (1), ADR-0073 §2: only what the customer wrote: the body cut at the first of the detected signature and the quoted history, with the blanks
-   * before the cut. The whole body when neither was detected (a message of another channel never has them). PERSONAL DATA, like the body.
+   * before the cut. The whole body when neither was detected (a message of another channel never has them). ADR-0167 §4: what a forward brings is not quoted
+   * history. PERSONAL DATA, like the body.
    */
   textWithoutQuoteOrSignature(): string {
-    return bodyBeforeCuts(this.state.body, [this.state.email?.signatureStart ?? null, this.state.email?.quoteStart ?? null], 'FAIL_CLOSED');
+    const quoteStart = this.state.email?.quoteStart ?? null;
+    return this.forwardWithoutSignature(quoteStart) ?? bodyBeforeCuts(this.state.body, [this.state.email?.signatureStart ?? null, quoteStart], 'FAIL_CLOSED');
   }
 
   /** The files of the message (ADR-0049), in the order they were given. */
@@ -1003,14 +1029,17 @@ export class Message extends AggregateRoot<string> {
   private forgetMarkers(attachmentIds: ReadonlySet<string>, names: ReadonlySet<string>): 'CHANGED' | 'UNCHANGED' {
     const { body, email, links, tables } = this.state;
     const markers = email?.inlineImages ?? [];
-    const out = withoutImageMarkers({ body, quoteStart: email?.quoteStart ?? null, signatureStart: email?.signatureStart ?? null, markers, links: links ?? [], tables: tables ?? [] }, (marker) => attachmentIds.has(marker.attachmentId), names);
+    const out = withoutImageMarkers({ body, quoteStart: email?.quoteStart ?? null, signatureStart: email?.signatureStart ?? null, markers, links: links ?? [], tables: tables ?? [], quoted: email?.quotedMessages ?? [] }, (marker) => attachmentIds.has(marker.attachmentId), names);
     if (out.body === body && out.markers.length === markers.length) return 'UNCHANGED';
     this.state.body = out.body;
     if (out.links === undefined || out.links.length === 0) delete this.state.links;
     else this.state.links = [...out.links];
     if (out.tables === undefined || out.tables.length === 0) delete this.state.tables;
     else this.state.tables = [...out.tables];
-    if (email !== undefined) this.state.email = { ...email, quoteStart: out.quoteStart, signatureStart: out.signatureStart, inlineImages: [...out.markers] };
+    if (email !== undefined) {
+      const { quotedMessages: _, ...details } = email;
+      this.state.email = { ...details, quoteStart: out.quoteStart, signatureStart: out.signatureStart, inlineImages: [...out.markers], ...quotedMessagesField(quotedMessagesOf(out.quoted, out.body)) };
+    }
     this.searchForm = undefined;
     return 'CHANGED';
   }
@@ -1329,6 +1358,7 @@ function copy(snapshot: StoredMessageSnapshot): MessageSnapshot {
             rejectedAttachments: snapshot.email.rejectedAttachments.map((file) => ({ ...file })),
             signatureStart: snapshot.email.signatureStart ?? null, // none before ADR-0073
             inlineImages: (snapshot.email.inlineImages ?? []).map((marker) => ({ ...marker })),
+            ...(snapshot.email.quotedMessages === undefined ? {} : { quotedMessages: copyQuotedMessages(snapshot.email.quotedMessages) }), // none before ADR-0167
           },
         }),
     author: { ...snapshot.author },

@@ -502,6 +502,8 @@ export {
   customFieldsProblemSchema,
   customerEditableCustomFieldSchema,
 } from './tickets.js';
+export { quotedMessageSchema } from './tickets.js';
+export type { MessageEmail, QuotedMessage } from './tickets.js';
 export { copiedMessageLinkSchema, ticketLinkSchema, ticketOriginCustomerSchema, ticketOriginLinkSchema } from './tickets.js';
 export type { CopiedMessageLink, TicketLink, TicketOriginCustomer, TicketOriginLink } from './tickets.js';
 export type {

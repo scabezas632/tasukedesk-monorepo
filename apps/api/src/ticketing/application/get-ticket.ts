@@ -1,6 +1,6 @@
 import type { McpOAuthClientId } from '@tasuke/contracts/mcp-client-ids';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
-import type { MessageBodyFormat } from '../../shared/kernel/message-body.js';
+import type { MessageBodyFormat, QuotedMessageSpan } from '../../shared/kernel/message-body.js';
 import { DEFAULT_REPLY_SETTINGS, imageLabelOf } from '../../shared/kernel/reply-settings.js';
 import type { CustomerLanguage } from '../../shared/kernel/reply-settings.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
@@ -11,6 +11,7 @@ import type { AttachmentRepository } from '../domain/attachment.repository.js';
 import { isFileOfField } from '../domain/custom-field-files.js';
 import type { BounceCode, DeliveryStatus, Message, RejectedAttachmentReason, ReplyFailureReason } from '../domain/message.js';
 import type { MessageRepository } from '../domain/message.repository.js';
+import { copyQuotedMessages, quotedMessagesField } from '../domain/quoted-messages.js';
 import type { SystemContext } from '../domain/system-context.js';
 import { customerEditableCustomFields, customerVisibleCustomFields, customFieldValuesAfter } from '../domain/ticket-custom-fields.js';
 import type { CustomerEditableCustomField, TicketCustomFieldValue } from '../domain/ticket-custom-fields.js';
@@ -233,6 +234,8 @@ export interface AgentTicketView extends Partial<ImportedSource> {
       /** ADR-0073: where the customer's signature starts (folded by the panel), and the `[image: X]` markers with the attachment each stands for. */
       readonly signatureStart: number | null;
       readonly inlineImages: ReadonlyArray<{ readonly start: number; readonly length: number; readonly attachmentId: string }>;
+      /** ADR-0167 §1: the messages the body quotes, in its order; absent for most e-mails. PERSONAL DATA, like the body, and never verified. */
+      readonly quotedMessages?: readonly QuotedMessageSpan[];
     } | null;
     /** ADR-0108 §4, §5: where the links of a PLAIN body stand (its text, and the address after it the panel hides); empty for most messages (always set here; optional so a view built elsewhere needs none). PERSONAL DATA, like the body. */
     readonly links?: ReadonlyArray<{ readonly start: number; readonly length: number; readonly hiddenStart: number; readonly hiddenLength: number; readonly href: string }>;
@@ -575,6 +578,7 @@ export class GetTicket {
                   rejectedAttachments: email.rejectedAttachments.map((file) => ({ ...file })),
                   signatureStart: email.signatureStart,
                   inlineImages: email.inlineImages.map((marker) => ({ ...marker })),
+                  ...quotedMessagesField(copyQuotedMessages(email.quotedMessages)),
                 },
           links: (marks ?? []).map((link) => ({ ...link })),
           tables: (tableMarks ?? []).map((table) => ({ ...table })),

@@ -152,3 +152,62 @@ describe('the signature and the inline images of an e-mail (ADR-0073 §1-2)', ()
     });
   });
 });
+
+describe('the messages an e-mail quotes (ADR-0167)', () => {
+  const HISTORY = 'El lun, Ana escribió:\n> [image: Logo]\n> uno\n\nEl dom, Bo escribió:\n> dos';
+  const chainAt = (body: string) => {
+    const [first, second] = [body.indexOf('El lun'), body.indexOf('El dom')];
+    return [
+      { start: first, length: second - first, textStart: first + 22, depth: 1, author: { start: first + 8, length: 3 }, date: { start: first + 3, length: 3 } },
+      { start: second, length: body.length - second, textStart: second + 21, depth: 1, author: { start: second + 8, length: 2 }, date: null },
+    ];
+  };
+  const build = (body: string, overrides: Partial<EmailDetails> = {}) =>
+    expectOk(Message.customerMessage({ ticketId: TICKET, productId: PRODUCT, contactId: JANE, body, email: email({ quotedMessages: chainAt(body), ...overrides }), attachmentIds: [LOGO] }, system()));
+  const REPLY = `Hola\n\n-- \nJane\n\n${HISTORY}`;
+
+  it('keeps the marks that cover the body to its end, and a message without them says nothing', () => {
+    expect(build(REPLY).toSnapshot().email?.quotedMessages).toEqual(chainAt(REPLY));
+    expect(build(REPLY, { quotedMessages: [] }).toSnapshot().email).not.toHaveProperty('quotedMessages');
+  });
+
+  it.each<[string, (marks: ReturnType<typeof chainAt>) => unknown]>([
+    ['one that ends before the body', ([first]) => [first]],
+    ['a gap between two', ([first, second]) => [{ ...first, length: 5 }, second]],
+    ['a text that starts outside its message', ([first, second]) => [{ ...first, textStart: 0 }, second]],
+    ['an author outside its header', ([first, second]) => [{ ...first, author: { start: 0, length: 4 } }, second]],
+    ['an offset that is not a whole number', ([first, second]) => [first, { ...second, start: 1.5 }]],
+    ['something that is not a list', () => 'chain'],
+  ])('drops them all with %s, never the message (§5)', (_, broken) => {
+    const message = build(REPLY, { quotedMessages: broken(chainAt(REPLY)) as EmailDetails['quotedMessages'] & object });
+    expect(message.toSnapshot()).toMatchObject({ body: REPLY });
+    expect(message.toSnapshot().email).not.toHaveProperty('quotedMessages');
+  });
+
+  it('drops a signature that starts inside them', () => {
+    expect(build(REPLY, { signatureStart: REPLY.indexOf('> uno') }).toSnapshot().email?.signatureStart).toBeNull();
+  });
+
+  it('leaves the history of a reply out of what leaves the ticket (§4)', () => {
+    const quoteStart = REPLY.indexOf('El lun');
+    expect(build(REPLY, { quoteStart }).textWithoutSignature()).toBe('Hola\n\n-- \nJane');
+    expect(build(REPLY, { quoteStart, signatureStart: 6 }).textWithoutSignature()).toBe('Hola');
+    expect(build(REPLY, { quoteStart, signatureStart: 6 }).textWithoutQuoteOrSignature()).toBe('Hola');
+  });
+
+  it('keeps what a forward brings, without the signature before it (§4)', () => {
+    const forwarded = `Hola\n\n${HISTORY}`;
+    expect(build(REPLY, { signatureStart: 6 }).textWithoutSignature()).toBe(forwarded);
+    expect(build(REPLY, { signatureStart: 6 }).textWithoutQuoteOrSignature()).toBe(forwarded);
+    expect(build(REPLY).textWithoutQuoteOrSignature()).toBe(REPLY);
+  });
+
+  it('moves with the text when a file of the body expires', () => {
+    const start = REPLY.indexOf('[image: Logo]');
+    const message = build(REPLY, { inlineImages: [{ start, length: 13, attachmentId: LOGO }] });
+    expect(message.forgetFiles(new Set([LOGO]))).toBe('CHANGED');
+    const { body, email: details } = message.toSnapshot();
+    expect(body).toBe(REPLY.replace('> [image: Logo]\n', ''));
+    expect(details?.quotedMessages).toEqual(chainAt(body));
+  });
+});

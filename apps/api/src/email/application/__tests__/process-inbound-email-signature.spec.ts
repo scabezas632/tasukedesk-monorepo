@@ -52,6 +52,7 @@ const parsedOf = (overrides: Partial<ParsedEmail> = {}): ParsedEmail => ({
   inlineImages: [{ start: TEXT.indexOf(LOGO), length: LOGO.length, contentId: 'ii_logo01' }],
   links: [],
   tables: [],
+  quotedMessages: [],
   cleaning: { links: 2, phones: 1, images: 1 },
   ...overrides,
 });
@@ -185,5 +186,34 @@ describe('ProcessInboundEmail: the signature and the inline images of an e-mail 
     parsed = parsedOf({ text: 'Hola', quoteStart: null, signatureStart: null, inlineImages: [] });
     await process.execute(context, 'g2');
     expect(received.map((command) => command.tables)).toEqual([[mark], []]);
+  });
+
+  describe('the messages the e-mail quotes (ADR-0167 §1)', () => {
+    const chain = (text: string) => {
+      const [first, second] = [text.indexOf('El lun'), text.indexOf('El dom')];
+      return [
+        { start: first, length: second - first, textStart: first + 17, depth: 1, author: null, date: { start: first + 3, length: 3 } },
+        { start: second, length: text.length - second, textStart: second + 17, depth: 1, author: null, date: null },
+      ];
+    };
+
+    it('hands them to ticketing as they were measured', async () => {
+      const text = 'Hola\n\nEl lun escribió:\n> hi\n\nEl dom escribió:\n> yo';
+      parsed = parsedOf({ text, quoteStart: 6, signatureStart: null, inlineImages: [], quotedMessages: chain(text) });
+      await process.execute(context, 'g1');
+      expect(received[0]?.quotedMessages).toEqual(chain(text));
+    });
+
+    it('keeps the ones that start before the cut of a long body, the last one to its end, and none when the cut comes first', async () => {
+      const text = `Hola\n\nEl lun escribió:\n> ${'x'.repeat(MAX_BODY)}\n\nEl dom escribió:\n> yo`;
+      parsed = parsedOf({ text, quoteStart: 6, signatureStart: null, inlineImages: [], quotedMessages: chain(text) });
+      await process.execute(context, 'g1');
+      const body = received[0]?.body ?? '';
+      expect(received[0]?.quotedMessages).toEqual([{ ...chain(text)[0], length: body.length - 6 }]);
+      const late = `${'x'.repeat(MAX_BODY)}\n\nEl lun escribió:\n> hi\n\nEl dom escribió:\n> yo`;
+      parsed = parsedOf({ text: late, quoteStart: null, signatureStart: null, inlineImages: [], quotedMessages: chain(late) });
+      await process.execute(context, 'g2');
+      expect(received[1]?.quotedMessages).toEqual([]);
+    });
   });
 });

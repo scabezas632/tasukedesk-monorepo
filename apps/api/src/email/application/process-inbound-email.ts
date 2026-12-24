@@ -209,6 +209,9 @@ export class ProcessInboundEmail {
     const inlineImages = parsed.inlineImages.filter((marker) => marker.start + marker.length <= kept).map((marker) => ({ start: marker.start, length: marker.length, contentId: marker.contentId }));
     const links = parsed.links.filter((link) => link.hiddenStart + link.hiddenLength <= kept).map(({ start, length, hiddenStart, hiddenLength, href }) => ({ start, length, hiddenStart, hiddenLength, href }));
     const tables = parsed.tables.filter((table) => table.start + table.length <= kept).map(({ start, length }) => ({ start, length })); // ADR-0137 §5: one the cut reaches goes, the text stays
+    // ADR-0167 §1: they cover the body to its end, so the last one the cut leaves runs to it.
+    const quoted = parsed.quotedMessages.filter((message) => message.textStart <= kept);
+    const quotedMessages = quoted.map((message, index) => (index === quoted.length - 1 ? { ...message, length: body.length - message.start } : message));
     const derived = [
       ...(parsed.html === null ? [] : [{ filename: ORIGINAL_HTML_FILENAME, content: new TextEncoder().encode(parsed.html), derived: true, contentId: null, inline: false }]),
       ...(truncated ? [{ filename: FULL_TEXT_FILENAME, content: new TextEncoder().encode(parsed.text), derived: true, contentId: null, inline: false }] : []),
@@ -233,6 +236,7 @@ export class ProcessInboundEmail {
       inlineImages,
       links,
       tables,
+      quotedMessages,
       truncated,
       files: [...parsed.attachments.map((file) => ({ filename: file.filename, content: file.content, derived: false, contentId: file.contentId, inline: file.inline })), ...derived],
     };

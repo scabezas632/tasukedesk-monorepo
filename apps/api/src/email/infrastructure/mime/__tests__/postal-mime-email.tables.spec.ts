@@ -123,7 +123,7 @@ describe('PostalMimeEmailParser: the ADR-0073 cleaning on a body from the HTML (
     const parsed = await parser.parse(alternativeMail(BROKEN_TEXT, html));
     expect(parsed.signatureSource).toBe('html');
     expect(parsed.signatureStart).toBe(parsed.text.indexOf('Juan Pérez'));
-    expect(parsed.quoteStart).toBe(parsed.text.indexOf('De: Soporte'));
+    expect(parsed.quoteStart).toBe(parsed.text.indexOf('-----')); // the rule above the headers is of the history (ADR-0167 §2)
     expect(marked(parsed)).toEqual([ALIGNED]);
     const [mark] = parsed.tables;
     expect((mark?.start ?? 0) + (mark?.length ?? 0)).toBeLessThanOrEqual(parsed.signatureStart ?? 0);

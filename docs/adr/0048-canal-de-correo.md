@@ -23,7 +23,8 @@
   antes sigue solo en `text/plain`), [ADR-0108](0108-enlaces-del-panel-con-pagina-de-redireccion.md) (§6: el enlace se
   sigue guardando como texto visible con su URL, pero el panel lo muestra con su texto y sale por `/redirect`),
   [ADR-0137](0137-tablas-del-correo-entrante-en-columnas.md) (§6: si el HTML trae una tabla de datos, el cuerpo sale
-  del HTML aunque haya parte `text/plain`, con las columnas alineadas)
+  del HTML aunque haya parte `text/plain`, con las columnas alineadas), [ADR-0167](0167-historial-del-correo-como-conversacion.md)
+  (§6: el historial citado se separa en mensajes y el panel los muestra como conversación)
 - Resuelve: conflicto C9 de [11](../11-oportunidades-y-paridad.md) para el buzón de correo de este adaptador, y
   conflicto C10
 - Fecha: 2026-10-11
@@ -168,6 +169,8 @@ configurada en el directorio, para que Tasuke nunca se responda a sí mismo.
 - **Cita del mensaje anterior:** el cuerpo guarda el texto completo. El adaptador marca dónde empieza la cita
   (`quoteStart`) con una biblioteca de recorte de respuestas, y el panel la oculta tras «Mostrar texto citado». El
   original nunca se pierde y un recorte equivocado se corrige mirando la cita.
+  > Modificado por [ADR-0167](0167-historial-del-correo-como-conversacion.md): si los mensajes citados se pueden separar, el
+  > panel los muestra en la sección «Historial del correo».
 - **Cuerpo largo:** si el texto supera `MAX_MESSAGE_BODY` (20.000 caracteres, el límite de ADR-0034 §4), el cuerpo se
   trunca en ese límite, sin partir un carácter, con una marca de truncado, y el texto completo se guarda como adjunto
   derivado `.txt`. El correo nunca se rechaza por largo.

@@ -939,6 +939,65 @@ export interface CopiedMessageLink {
   ticketId: string | null;
 }
 
+/**
+ * @nullable
+ */
+export type QuotedMessageAuthor = {
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     */
+  length: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  start: number;
+} | null;
+
+/**
+ * @nullable
+ */
+export type QuotedMessageDate = {
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     */
+  length: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  start: number;
+} | null;
+
+export interface QuotedMessage {
+  /** @nullable */
+  author: QuotedMessageAuthor;
+  /** @nullable */
+  date: QuotedMessageDate;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  depth: number;
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     */
+  length: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  start: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  textStart: number;
+}
+
 export type MessageEmailRejectedAttachmentsItemReason = typeof MessageEmailRejectedAttachmentsItemReason[keyof typeof MessageEmailRejectedAttachmentsItemReason];
 
 
@@ -982,6 +1041,7 @@ export interface MessageEmail {
      * @nullable
      */
   quoteStart: number | null;
+  quotedMessages?: QuotedMessage[];
   rejectedAttachments: MessageEmailRejectedAttachmentsItem[];
   senderAuthenticated: boolean;
   /**

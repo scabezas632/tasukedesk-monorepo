@@ -439,6 +439,16 @@ describe('GetTicket (docs/04: the customer sees their own ticket and its PUBLIC 
       });
     });
 
+    it('tells the agents where the messages a customer e-mail quotes stand (ADR-0167)', async () => {
+      const body = 'Hola\nEl lun, Ana escribió:\n> uno';
+      const quotedMessages = [{ start: 5, length: body.length - 5, textStart: 27, depth: 1, author: { start: 13, length: 3 }, date: null }];
+      const email = { messageId: 'quoting@mail.example.org', senderAuthenticated: true, quoteStart: 5, truncated: false, rejectedAttachments: [], quotedMessages };
+      const stored = expectOk(Message.customerMessage({ ticketId, productId: PRODUCT, contactId: JANE, body, email }, contexts.create({ actor: customer() })));
+      expectOk(await messages.save(stored));
+      const view = expectOk(await get.execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId }));
+      expect(view.viewer === 'AGENT' && view.messages.find((m) => m.id === stored.id)?.email).toMatchObject({ quoteStart: 5, quotedMessages });
+    });
+
     it('tells the agents where the links of a body stand (ADR-0108 §4), and none for a message without them', async () => {
       const body = 'Usa el enlace <https://acme.example.com/r>';
       const link = { start: 7, length: 6, hiddenStart: 13, hiddenLength: 29, href: 'https://acme.example.com/r' };

@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Header, HttpCode, Param, Patch, Post, Put, Query, Res, UseGuards } from '@nestjs/common';
 import { assignTicketRequestSchema, changeTicketPriorityRequestSchema, changeTicketSubjectRequestSchema, changeTicketTopicRequestSchema, changeTicketTagsRequestSchema, changeTicketParticipantsRequestSchema, ticketTagsSchema, setTicketSatisfactionSurveySuppressedRequestSchema, customerMessageCreatedSchema, customerOpenTicketsSchema, ticketParticipantsSchema, linkTicketCustomerCompanyRequestSchema, discardTicketRequestSchema, moveTicketToProductRequestSchema, splitTicketRequestSchema, ticketMovedToProductSchema, listTicketsQuerySchema, messageCreatedSchema, openTicketRequestSchema, ticketAssignmentSchema, ticketDiscardSchema, ticketListSchema, ticketStatusCountsQuerySchema, ticketStatusCountsSchema, noteRequestSchema, ticketMessageRequestSchema, ticketOpenedSchema, ticketTransitionSchema, ticketViewSchema, transitionTicketRequestSchema, listTicketActivityQuerySchema, ticketActivityPageSchema, searchTicketsRequestSchema, ticketSearchPageSchema } from '@tasuke/contracts';
-import type { Attachment, AssignTicketRequest, ChangeTicketPriorityRequest, ChangeTicketSubjectRequest, ChangeTicketTopicRequest, ChangeTicketTagsRequest, ChangeTicketParticipantsRequest, TicketTags, SetTicketSatisfactionSurveySuppressedRequest, CustomerMessageCreated, CustomerOpenTickets, TicketParticipants, LinkTicketCustomerCompanyRequest, DiscardTicketRequest, MoveTicketToProductRequest, SplitTicketRequest, TicketMovedToProduct, ListTicketsQuery as WireListTicketsQuery, MessageCreated, NoteRequest, OpenTicketRequest, TicketAssignment, TicketDiscard, TicketList as WireTicketList, TicketStatusCounts, TicketStatusCountsQuery, TicketMessageRequest, TicketOpened, TicketTransition, TicketView as WireTicketView, TransitionTicketRequest, AgentTicketView as WireAgentTicketView, ListTicketActivityQuery, TicketActivityPage, SearchTicketsRequest, TicketSearchPage as WireTicketSearchPage } from '@tasuke/contracts';
+import type { Attachment, MessageEmail, AssignTicketRequest, ChangeTicketPriorityRequest, ChangeTicketSubjectRequest, ChangeTicketTopicRequest, ChangeTicketTagsRequest, ChangeTicketParticipantsRequest, TicketTags, SetTicketSatisfactionSurveySuppressedRequest, CustomerMessageCreated, CustomerOpenTickets, TicketParticipants, LinkTicketCustomerCompanyRequest, DiscardTicketRequest, MoveTicketToProductRequest, SplitTicketRequest, TicketMovedToProduct, ListTicketsQuery as WireListTicketsQuery, MessageCreated, NoteRequest, OpenTicketRequest, TicketAssignment, TicketDiscard, TicketList as WireTicketList, TicketStatusCounts, TicketStatusCountsQuery, TicketMessageRequest, TicketOpened, TicketTransition, TicketView as WireTicketView, TransitionTicketRequest, AgentTicketView as WireAgentTicketView, ListTicketActivityQuery, TicketActivityPage, SearchTicketsRequest, TicketSearchPage as WireTicketSearchPage } from '@tasuke/contracts';
 import { problemDetailsSchema, ticketHasOpenDependenciesProblemSchema, changeTicketCustomFieldsRequestSchema, ticketCustomFieldsSchema } from '@tasuke/contracts';
 import type { ChangeTicketCustomFieldsRequest, TicketCustomFields } from '@tasuke/contracts';
 import { ApiBody, ApiResponse } from '@nestjs/swagger';
@@ -91,6 +91,14 @@ const participantsToWire = (view: TicketParticipantsView): TicketParticipants =>
 
 const attachmentToWire = (file: AttachmentView): Attachment => ({ ...file, expiredAt: file.expiredAt === null ? null : iso(file.expiredAt) });
 
+/** What the e-mail channel knows of a message (ADR-0048 §4), with the messages it quotes when they were told apart (ADR-0167). */
+const emailToWire = ({ quotedMessages, ...email }: NonNullable<AgentTicketView['messages'][number]['email']>): MessageEmail => ({
+  ...email,
+  rejectedAttachments: email.rejectedAttachments.map((file) => ({ ...file })),
+  inlineImages: email.inlineImages.map((marker) => ({ ...marker })),
+  ...(quotedMessages === undefined ? {} : { quotedMessages: quotedMessages.map((message) => ({ ...message })) }),
+});
+
 /** A row of the list or of a search (ADR-0082 §5: the same item) on the wire: its instants as ISO text. */
 const rowToWire = ({ sla, customFields, ...row }: TicketListItem): WireTicketList['items'][number] => ({
   ...row,
@@ -130,7 +138,7 @@ function toWire(view: TicketView): WireTicketView {
       ...m,
       createdAt: iso(m.createdAt),
       attachments: m.attachments.map(attachmentToWire),
-      email: m.email === null ? null : { ...m.email, rejectedAttachments: m.email.rejectedAttachments.map((file) => ({ ...file })), inlineImages: m.email.inlineImages.map((marker) => ({ ...marker })) },
+      email: m.email === null ? null : emailToWire(m.email),
       links: (m.links ?? []).map((link) => ({ ...link })),
       tables: (m.tables ?? []).map((table) => ({ ...table })),
       reply:

@@ -44,6 +44,11 @@ export interface ParsedEmail {
   readonly links: readonly LinkMarker[];
   /** ADR-0137 §5: where the data tables of `text` stand (aligned columns, as the HTML's table is written), in text order; none for a body that did not come from an HTML with a data table. */
   readonly tables: readonly TableMarker[];
+  /**
+   * ADR-0167 §1: the messages `text` quotes, in its order (the newest first): they cover it from the first one to its end. Empty when it quotes none, or when they
+   * cannot be told apart. The history of a reply starts at `quoteStart`; what a forward brings does not move it.
+   */
+  readonly quotedMessages: readonly QuotedMessageMarker[];
   /** How many repeated links and phones and remote-image markers the cleaning removed (ADR-0073 §5: counters only, never the text). */
   readonly cleaning: { readonly links: number; readonly phones: number; readonly images: number };
 }
@@ -81,6 +86,23 @@ export interface LinkMarker {
 export interface TableMarker {
   readonly start: number;
   readonly length: number;
+}
+
+/** A piece of a text: its offset and length, UTF-16 code units. */
+export interface TextSpan {
+  readonly start: number;
+  readonly length: number;
+}
+
+/**
+ * A message that `text` quotes (ADR-0167 §1): the whole of it from the line that announces it (`start`, `length`), where its own words start (`textStart`) and how
+ * many `>` each of its lines carries (`depth`), and its author and date as the e-mail wrote them, `null` when it does not say. PERSONAL DATA, and never verified.
+ */
+export interface QuotedMessageMarker extends TextSpan {
+  readonly textStart: number;
+  readonly depth: number;
+  readonly author: TextSpan | null;
+  readonly date: TextSpan | null;
 }
 
 /** Reads an e-mail from its bytes. A message that cannot be read at all throws: it is a fault of that message, which the caller logs by id and skips. */

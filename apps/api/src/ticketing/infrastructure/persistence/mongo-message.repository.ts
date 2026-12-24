@@ -16,6 +16,7 @@ import { EmailAlreadyReceivedError } from '../../domain/ticketing.errors.js';
 import { isDuplicateKeyOn } from '../../../shared/infrastructure/persistence/mongo-errors.js';
 import { Err } from '../../../shared/kernel/result.js';
 import type { MessageRepository } from '../../domain/message.repository.js';
+import { quotedMessagesField } from '../../domain/quoted-messages.js';
 import { MessageVisibility } from '../../domain/ticket-vocabulary.js';
 import type { LinkMarkDoc, MessageDoc, TableMarkDoc } from './message.schema.js';
 import type { TicketDoc } from './ticket.schema.js';
@@ -86,6 +87,7 @@ const toAggregate = (doc: MessageDoc): Message =>
               rejectedAttachments: (doc.pii.rejectedAttachments ?? []).map((file) => ({ filename: file.filename, size: file.size, reason: file.reason as RejectedAttachmentReason })),
               signatureStart: doc.email.signatureStart ?? null, // none before ADR-0073
               inlineImages: (doc.email.inlineImages ?? []).map((marker) => ({ start: marker.start, length: marker.length, attachmentId: fromBinary(marker.attachmentId) })),
+              ...quotedMessagesField((doc.email.quotedMessages ?? []).map(({ start, length, textStart, depth, author, date }) => ({ start, length, textStart, depth, author: spanOf(author), date: spanOf(date) }))), // none before ADR-0167
             },
           }),
       ...(typeof doc.externalId === 'string' ? { externalId: doc.externalId } : {}),
@@ -123,6 +125,7 @@ const linksOf = (links: readonly LinkMarkDoc[]): { links?: LinkMark[] } =>
   links.length === 0 ? {} : { links: links.map((link) => ({ start: link.start, length: link.length, hiddenStart: link.hiddenStart, hiddenLength: link.hiddenLength, href: link.href })) };
 
 /** ADR-0137: the stored table marks as the field of a snapshot, none when the list is empty. */
+const spanOf = (span: { start: number; length: number } | null | undefined): { start: number; length: number } | null => (span === null || span === undefined ? null : { start: span.start, length: span.length });
 const tablesOf = (tables: readonly TableMarkDoc[]): { tables?: TableMark[] } => (tables.length === 0 ? {} : { tables: tables.map((table) => ({ start: table.start, length: table.length })) });
 
 export class MongoMessageRepository implements MessageRepository {
@@ -173,6 +176,7 @@ export class MongoMessageRepository implements MessageRepository {
               truncated: s.email.truncated,
               ...(s.email.signatureStart === null ? {} : { signatureStart: s.email.signatureStart }),
               ...(s.email.inlineImages.length === 0 ? {} : { inlineImages: s.email.inlineImages.map((marker) => ({ start: marker.start, length: marker.length, attachmentId: toBinary(marker.attachmentId) })) }),
+              ...(s.email.quotedMessages === undefined ? {} : { quotedMessages: s.email.quotedMessages.map(({ author, date, ...offsets }) => ({ ...offsets, ...(author === null ? {} : { author }), ...(date === null ? {} : { date }) })) }),
             },
           }),
       pii: {

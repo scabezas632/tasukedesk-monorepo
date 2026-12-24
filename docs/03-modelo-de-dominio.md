@@ -569,7 +569,8 @@ Un mensaje que llegó (o salió) por correo guarda su `email`: el `Message-ID` (
 ingreso idempotente y del hilado), si el remitente pasó SPF o DKIM alineado (`senderAuthenticated`), dónde empieza la
 cita (`quoteStart`), dónde empieza la firma del cliente (`signatureStart`, antes de la cita, o `null`) y dónde va cada
 imagen en línea guardada (`inlineImages`: desplazamiento, largo e id del adjunto), estos dos solo en el correo recibido
-desde [ADR-0073](adr/0073-firma-y-limpieza-del-correo-entrante.md), si el cuerpo se truncó a 20.000 caracteres y los
+desde [ADR-0073](adr/0073-firma-y-limpieza-del-correo-entrante.md), los mensajes citados que se pudieron separar
+(`quotedMessages`, solo posiciones del cuerpo, [ADR-0167](adr/0167-historial-del-correo-como-conversacion.md)), si el cuerpo se truncó a 20.000 caracteres y los
 archivos que no se guardaron con su motivo. Cada
 ticket de correo tiene su `EmailConversation`: los participantes (bajo `pii`), si el remitente que lo abrió estaba
 autenticado y el hilo de Gmail en cada casilla. Un adjunto `derived` lo generó Tasuke del correo (HTML original, texto

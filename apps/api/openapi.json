@@ -10700,6 +10700,12 @@
             "nullable": true,
             "type": "integer"
           },
+          "quotedMessages": {
+            "items": {
+              "$ref": "#/components/schemas/QuotedMessage"
+            },
+            "type": "array"
+          },
           "rejectedAttachments": {
             "items": {
               "additionalProperties": false,
@@ -13684,6 +13690,82 @@
           "LAST_CUSTOMER_MESSAGE"
         ],
         "type": "string"
+      },
+      "QuotedMessage": {
+        "additionalProperties": false,
+        "properties": {
+          "author": {
+            "additionalProperties": false,
+            "nullable": true,
+            "properties": {
+              "length": {
+                "maximum": 9007199254740991,
+                "minimum": 1,
+                "type": "integer"
+              },
+              "start": {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "start",
+              "length"
+            ],
+            "type": "object"
+          },
+          "date": {
+            "additionalProperties": false,
+            "nullable": true,
+            "properties": {
+              "length": {
+                "maximum": 9007199254740991,
+                "minimum": 1,
+                "type": "integer"
+              },
+              "start": {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "start",
+              "length"
+            ],
+            "type": "object"
+          },
+          "depth": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "length": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "start": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "textStart": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "start",
+          "length",
+          "textStart",
+          "depth",
+          "author",
+          "date"
+        ],
+        "type": "object"
       },
       "ReadinessStatus": {
         "additionalProperties": false,

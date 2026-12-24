@@ -35,8 +35,8 @@ export interface MessageDoc extends VersionedDoc {
   /** ADR-0049: the files of the message, in order (ids only; what each one is lives in `attachments`). Absent on a message stored before them. */
   attachmentIds?: Binary[];
   /** ADR-0048: the e-mail facts of the message; its `Message-ID` is unique in the organization. Absent for a message that never was an e-mail. */
-  /** ADR-0073: `signatureStart` and `inlineImages` are offsets and file ids, never text; absent on an e-mail stored before them. */
-  email?: { messageId: string; senderAuthenticated: boolean; quoteStart: number | null; truncated: boolean; signatureStart?: number | null; inlineImages?: Array<{ start: number; length: number; attachmentId: Binary }> };
+  /** ADR-0073: `signatureStart` and `inlineImages` are offsets and file ids, never text; absent on an e-mail stored before them. ADR-0167: so are `quotedMessages`. */
+  email?: { messageId: string; senderAuthenticated: boolean; quoteStart: number | null; truncated: boolean; signatureStart?: number | null; inlineImages?: Array<{ start: number; length: number; attachmentId: Binary }>; quotedMessages?: QuotedMessageDoc[] };
   /**
    * `signature` and `senderName` belong to a reply only: they may name the agent, so they live with the body. `rejectedAttachments`: the files of an e-mail that
    * were not kept, with their names (ADR-0048 §6).
@@ -155,6 +155,29 @@ const PiiSchema = new Schema<MessageDoc['pii']>(
   { _id: false },
 );
 
+/** ADR-0167 §1: a message the e-mail quotes, as offsets of the body; `author` and `date` are absent when it does not say them. */
+export interface QuotedMessageDoc {
+  start: number;
+  length: number;
+  textStart: number;
+  depth: number;
+  author?: { start: number; length: number } | null;
+  date?: { start: number; length: number } | null;
+}
+
+const SpanSchema = new Schema({ start: { type: Number, required: true }, length: { type: Number, required: true } }, { _id: false });
+const QuotedMessageSchema = new Schema<QuotedMessageDoc>(
+  {
+    start: { type: Number, required: true },
+    length: { type: Number, required: true },
+    textStart: { type: Number, required: true },
+    depth: { type: Number, required: true },
+    author: { type: SpanSchema, required: false, default: undefined },
+    date: { type: SpanSchema, required: false, default: undefined },
+  },
+  { _id: false },
+);
+
 const EmailSchema = new Schema<NonNullable<MessageDoc['email']>>(
   {
     messageId: { type: String, required: true },
@@ -167,6 +190,7 @@ const EmailSchema = new Schema<NonNullable<MessageDoc['email']>>(
       required: false,
       default: undefined,
     },
+    quotedMessages: { type: [QuotedMessageSchema], required: false, default: undefined },
   },
   { _id: false },
 );

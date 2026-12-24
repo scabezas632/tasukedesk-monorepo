@@ -174,7 +174,24 @@ export interface TableSpan {
   readonly length: number;
 }
 
-/** A PLAIN body with the offsets measured on it: the quote, the signature, the markers the intake registered and, when given, its link and table marks. */
+/** A piece of a body: its offset and length, UTF-16 code units. */
+export interface TextSpan {
+  readonly start: number;
+  readonly length: number;
+}
+
+/**
+ * Where a message that an e-mail quotes stands in a PLAIN body (ADR-0167 §1): the whole of it, where its own words start, how many `>` its lines carry, and its
+ * author and date as the e-mail wrote them, `null` when it does not say. Offsets only: who and when are read from the body, never stored apart.
+ */
+export interface QuotedMessageSpan extends TextSpan {
+  readonly textStart: number;
+  readonly depth: number;
+  readonly author: TextSpan | null;
+  readonly date: TextSpan | null;
+}
+
+/** A PLAIN body with the offsets measured on it: the quote, the signature, the markers the intake registered and, when given, its link and table marks and the messages it quotes. */
 export interface PlainBodyLayout<M extends ImageMarker, L extends LinkSpan = LinkSpan, T extends TableSpan = TableSpan> {
   readonly body: string;
   readonly quoteStart: number | null;
@@ -182,6 +199,7 @@ export interface PlainBodyLayout<M extends ImageMarker, L extends LinkSpan = Lin
   readonly markers: readonly M[];
   readonly links?: readonly L[];
   readonly tables?: readonly T[];
+  readonly quoted?: readonly QuotedMessageSpan[];
 }
 
 const LINE_PREFIX = /^[\s>]*$/;
@@ -270,6 +288,7 @@ export function withoutImageMarkers<M extends ImageMarker, L extends LinkSpan = 
   let markers = [...staying];
   let links = layout.links === undefined ? undefined : [...layout.links];
   let tables = layout.tables === undefined ? undefined : [...layout.tables];
+  let quoted = layout.quoted === undefined ? undefined : [...layout.quoted];
   // From the last: a cut moves nothing before it, so the offsets of the next one still hold.
   for (const { start, end } of cuts.reverse()) {
     const cut = markerCutOf(body, start, end);
@@ -282,10 +301,13 @@ export function withoutImageMarkers<M extends ImageMarker, L extends LinkSpan = 
     links = links?.filter((link) => !(link.start < cut.end && cut.start < link.hiddenStart + link.hiddenLength)).map((link) => ({ ...link, start: moved(link.start), hiddenStart: moved(link.hiddenStart) }));
     // ADR-0137 §5: a table the cut reaches goes, because its columns would no longer line up; the ones before and after it keep their place.
     tables = tables?.filter((table) => !(table.start < cut.end && cut.start < table.start + table.length)).map((table) => ({ ...table, start: moved(table.start) }));
+    // ADR-0167 §1: the messages the body quotes still cover it to its end; a name or a date the cut reaches is not said any more.
+    const movedSpan = (span: TextSpan | null): TextSpan | null => (span === null || (span.start < cut.end && cut.start < span.start + span.length) ? null : { ...span, start: moved(span.start) });
+    quoted = quoted?.map((message) => ({ ...message, start: moved(message.start), length: moved(message.start + message.length) - moved(message.start), textStart: moved(message.textStart), author: movedSpan(message.author), date: movedSpan(message.date) }));
   }
   const ownEnd = quoteStart ?? body.length;
   if (signatureStart !== null && (signatureStart >= ownEnd || body.slice(signatureStart, ownEnd).trim() === '')) signatureStart = null;
-  return { body, quoteStart, signatureStart, markers, ...(links === undefined ? {} : { links }), ...(tables === undefined ? {} : { tables }) };
+  return { body, quoteStart, signatureStart, markers, ...(links === undefined ? {} : { links }), ...(tables === undefined ? {} : { tables }), ...(quoted === undefined ? {} : { quoted }) };
 }
 
 /**

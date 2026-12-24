@@ -12,6 +12,7 @@ import type { AttachmentRepository } from '../domain/attachment.repository.js';
 import { AttachmentType, claimedTypeOf, classifyAttachment, MEDIA_TYPE_OF } from '../domain/attachment-type.js';
 import { EmailConversation } from '../domain/email-conversation.js';
 import type { EmailConversationRepository } from '../domain/email-conversation.repository.js';
+import type { QuotedMessageSpan } from '../../shared/kernel/message-body.js';
 import { Message, RejectedAttachmentReason } from '../domain/message.js';
 import type { EmailDetailsInput, InlineImage, LinkMark, RejectedAttachment } from '../domain/message.js';
 import type { MessageRepository } from '../domain/message.repository.js';
@@ -86,6 +87,8 @@ export interface ReceiveEmailCommand {
   readonly links?: readonly LinkMark[];
   /** ADR-0137 §5: where the data tables of the body stand, in columns of spaces; none by default. */
   readonly tables?: ReadonlyArray<{ readonly start: number; readonly length: number }>;
+  /** ADR-0167 §1: the messages the body quotes, from the first one to its end; none by default. */
+  readonly quotedMessages?: readonly QuotedMessageSpan[];
   readonly truncated: boolean;
   readonly files: readonly InboundFile[];
   readonly correlationId?: string;
@@ -186,6 +189,7 @@ export class ReceiveEmail {
       inlineImages: original ? inlineImagesOf(command.inlineImages, kept) : [],
       links: original ? (command.links ?? []) : [],
       tables: original ? (command.tables ?? []) : [],
+      quotedMessages: original ? (command.quotedMessages ?? []) : [],
     };
     let outcome: Result<ReceiveEmailOutcome, ReceiveEmailError>;
     try {

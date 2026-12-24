@@ -44,6 +44,7 @@ describe('PostalMimeEmailParser (ADR-0048 §6)', () => {
       signatureStart: null,
       signatureSource: null,
       inlineImages: [],
+      quotedMessages: [],
       cleaning: { links: 0, phones: 0, images: 0 },
     });
   });
