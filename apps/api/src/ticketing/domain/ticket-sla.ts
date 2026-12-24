@@ -72,6 +72,11 @@ export interface TicketSlaSnapshot {
    * no notice for it and no list filter or order reads it. `false` for a ticket stored without it.
    */
   readonly firstResponseSuspended: boolean;
+  /**
+   * ADR-0168: the value of the product's `pauseOnHold` the ticket already follows, what the recompute walk reads. Absent reads as `false`, like a ticket stored
+   * before it.
+   */
+  readonly pauseOnHoldFollowed?: boolean;
 }
 
 /** The two customer clocks of a ticket (ADR-0058 §1), as notices and the API name them. */
@@ -205,5 +210,54 @@ export function slaBreachAtOf(sla: TicketSlaSnapshot | null): Date | null {
 export function copyTicketSla(sla: TicketSlaSnapshot | null): TicketSlaSnapshot | null {
   return sla === null
     ? null
-    : { policyId: sla.policyId, pausedForCustomerReply: sla.pausedForCustomerReply, firstResponse: sla.firstResponse === null ? null : copyClock(sla.firstResponse), resolution: copyClock(sla.resolution), noticesSent: [...sla.noticesSent], suspended: sla.suspended, firstResponseSuspended: sla.firstResponseSuspended };
+    : { policyId: sla.policyId, pausedForCustomerReply: sla.pausedForCustomerReply, firstResponse: sla.firstResponse === null ? null : copyClock(sla.firstResponse), resolution: copyClock(sla.resolution), noticesSent: [...sla.noticesSent], suspended: sla.suspended, firstResponseSuspended: sla.firstResponseSuspended, ...(sla.pauseOnHoldFollowed === undefined ? {} : { pauseOnHoldFollowed: sla.pauseOnHoldFollowed }) };
+}
+
+/** One step of a ticket's history that says where it was (ADR-0067), as the refund of the on-hold time reads it (ADR-0168). */
+export type SlaStatusStep =
+  | { readonly type: 'OPENED' | 'TRIAGED' | 'DISCARDED' | 'RESTORED' | 'IMPORTED'; readonly at: Date }
+  | { readonly type: 'MOVED'; readonly at: Date; readonly from: StatusCategory; readonly to: StatusCategory };
+
+/** The steps of a ticket, oldest first; `null` when there are too many to read. */
+export type SlaStatusHistory = readonly SlaStatusStep[] | null;
+
+/** What the ticket says of itself now, which its history must agree with. */
+export interface SlaHistorySubject {
+  readonly createdAt: Date;
+  readonly statusChangedAt: Date;
+  readonly statusCategory: StatusCategory;
+}
+
+/**
+ * ADR-0168: the business minutes the ticket spent in the NEW and OPEN categories from its creation (where its clocks start) to `at`, the time in triage included
+ * and the time discarded left out. `LAGGING` when the history has not caught up with the last change of place; `INCOMPLETE` when it cannot be trusted: it does
+ * not reach the creation, has a gap, is of an imported ticket or is too long.
+ */
+export function newAndOpenMinutes(history: SlaStatusHistory, ticket: SlaHistorySubject, at: Date, calendar: ClockCalendar): number | 'LAGGING' | 'INCOMPLETE' {
+  if (history === null || history.some((step) => step.type === 'IMPORTED')) return 'INCOMPLETE';
+  const last = history.at(-1);
+  if (last === undefined || last.at < ticket.statusChangedAt) return 'LAGGING';
+  if (history[0]?.type !== 'OPENED') return 'INCOMPLETE';
+  let category: StatusCategory = StatusCategory.NEW; // every ticket opened here starts in it
+  let discarded = false;
+  let from = ticket.createdAt;
+  let minutes = 0;
+  const countUntil = (until: Date): void => {
+    if (!discarded && (category === StatusCategory.NEW || category === StatusCategory.OPEN)) minutes += calendar.businessMinutesBetween(from, until);
+    from = until;
+  };
+  for (const step of history.slice(1)) {
+    if (step.type === 'MOVED') {
+      if (discarded || step.from !== category) return 'INCOMPLETE';
+      countUntil(step.at);
+      category = step.to;
+    } else if (step.type === 'DISCARDED' || step.type === 'RESTORED') {
+      if (discarded !== (step.type === 'RESTORED')) return 'INCOMPLETE';
+      countUntil(step.at);
+      discarded = step.type === 'DISCARDED';
+    }
+  }
+  if (discarded || category !== ticket.statusCategory) return 'INCOMPLETE';
+  countUntil(at);
+  return minutes;
 }

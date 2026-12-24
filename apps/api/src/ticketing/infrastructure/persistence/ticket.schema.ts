@@ -98,7 +98,7 @@ export interface TicketDoc extends VersionedDoc {
    */
   /** `noticesSent` is absent on a ticket stored before the SLA notices (ADR-0058 §5): none handled. */
   /** `policyId` (ADR-0060) is absent on a ticket stored before the SLA policies: no policy known. */
-  sla?: { policyId?: Binary | null; pausedForCustomerReply: boolean; firstResponse?: SlaClockDoc | null; resolution: SlaClockDoc; noticesSent?: string[]; suspended?: boolean; firstResponseSuspended?: boolean } | null;
+  sla?: { policyId?: Binary | null; pausedForCustomerReply: boolean; firstResponse?: SlaClockDoc | null; resolution: SlaClockDoc; noticesSent?: string[]; suspended?: boolean; firstResponseSuspended?: boolean; pauseOnHoldFollowed?: boolean } | null;
   /** ADR-0058 §4: the nearest due instant of a running clock, or `NO_SLA_DUE` (the `triage` order). Derived from `sla` on every save. */
   slaDueKey?: Date;
   /** ADR-0058 §4: when the ticket is or will be breached (`slaBreachAtOf`), `null` when no clock runs or waits (the «Vencidos» filter). Derived from `sla`. */
@@ -313,6 +313,7 @@ const SlaSchema = new Schema<NonNullable<TicketDoc['sla']>>(
     noticesSent: { type: [String], required: false, default: undefined },
     suspended: { type: Boolean, required: false, default: false },
     firstResponseSuspended: { type: Boolean, required: false, default: false },
+    pauseOnHoldFollowed: { type: Boolean, required: false, default: false },
   },
   { _id: false },
 );

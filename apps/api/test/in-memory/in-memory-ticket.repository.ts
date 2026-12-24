@@ -116,6 +116,19 @@ export class InMemoryTicketRepository implements TicketRepository, TicketSplitsR
     return Promise.resolve(ids.filter((rowId) => afterId === undefined || rowId > afterId).sort().slice(0, limit));
   }
 
+  findIdsWithHoldPauseSwitchPending(productId: string, pauseOnHold: boolean, limit: number, afterId?: string): Promise<readonly string[]> {
+    const id = canonicalUuid(productId);
+    const pending = (r: TicketSnapshot): boolean => {
+      const sla = r.sla;
+      if (sla === null || r.state.type !== 'PRODUCT' || r.state.statusCategory === 'SOLVED' || r.state.statusCategory === 'CLOSED') return false;
+      if (pauseOnHold) return sla.pauseOnHoldFollowed !== true;
+      const paused = sla.firstResponse?.state === 'PAUSED' || sla.resolution.state === 'PAUSED';
+      return sla.pauseOnHoldFollowed === true || (r.state.statusCategory === 'ON_HOLD' && !sla.pausedForCustomerReply && paused);
+    };
+    const ids = [...this.rows.values()].filter((r) => r.productId === id && pending(r)).map((r) => r.id);
+    return Promise.resolve(ids.filter((rowId) => afterId === undefined || rowId > afterId).sort().slice(0, limit));
+  }
+
   findIdsOfContactWithoutCompany(contactId: string, limit: number, afterId?: string): Promise<readonly string[]> {
     const id = canonicalUuid(contactId);
     const after = afterId === undefined ? undefined : canonicalUuid(afterId);

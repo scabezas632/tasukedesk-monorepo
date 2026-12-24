@@ -16,6 +16,8 @@ import { Ticket } from '../../domain/ticket.js';
 import { TicketNumber } from '../../domain/ticket-number.js';
 import { InMemoryScheduler } from '../../../../test/in-memory/in-memory-scheduler.js';
 import { RecomputeSlaDueInstants } from '../recompute-sla-due-instants.js';
+import { InMemoryTicketActivity } from '../../../../test/in-memory/in-memory-ticket-activity.js';
+import { InMemoryTicketStatusHistoryReader } from '../../../../test/in-memory/in-memory-ticket-status-history.reader.js';
 import { SLA_NOTICE_TASK, SlaNoticeTasks } from '../sla-notice-tasks.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
@@ -71,7 +73,7 @@ describe('RecomputeSlaDueInstants (ADR-0059 §3)', () => {
     terms.configure(PRODUCT, slaOn());
     logger = new FakeAppLogger();
     scheduler = new InMemoryScheduler(ids);
-    recompute = new RecomputeSlaDueInstants({ tickets, terms, unitOfWork: new InMemoryUnitOfWork(), contexts, logger, notices: new SlaNoticeTasks(scheduler), pageSize: 2 });
+    recompute = new RecomputeSlaDueInstants({ tickets, terms, unitOfWork: new InMemoryUnitOfWork(), contexts, logger, notices: new SlaNoticeTasks(scheduler), history: new InMemoryTicketStatusHistoryReader(new InMemoryTicketActivity()), pageSize: 2 });
   });
 
   it('moves the due instant of every running clock of the product with the new calendar from now, page after page, keeping the time counted', async () => {
@@ -198,7 +200,7 @@ describe('RecomputeSlaDueInstants (ADR-0059 §3)', () => {
         return Promise.resolve(Some(slaOn({ calendar: office, calendarHistory: [{ calendar: slaOn().calendar, until: new Date(at('2026-10-15T12:00:00Z').getTime() + changes) }] })));
       },
     };
-    const restless = new RecomputeSlaDueInstants({ tickets, terms: moving, unitOfWork: new InMemoryUnitOfWork(), contexts, logger, notices: new SlaNoticeTasks(scheduler), pageSize: 2 });
+    const restless = new RecomputeSlaDueInstants({ tickets, terms: moving, unitOfWork: new InMemoryUnitOfWork(), contexts, logger, notices: new SlaNoticeTasks(scheduler), history: new InMemoryTicketStatusHistoryReader(new InMemoryTicketActivity()), pageSize: 2 });
     expect(await restless.execute({ tenantId: TEST_TENANT_ID, productId: PRODUCT })).toEqual({ rescheduled: 1, complete: false });
     expect(changes).toBeGreaterThan(2); // it started over
     expect((await clocksOf(ticketId))?.resolution.since).toEqual(clock.now());
@@ -211,7 +213,7 @@ describe('RecomputeSlaDueInstants (ADR-0059 §3)', () => {
         return Promise.resolve(Some(slaOn({ calendar: office, calendarHistory: [{ calendar: slaOn().calendar, until: at(asked <= 2 ? '2026-10-15T12:00:00Z' : '2026-10-15T12:00:01Z') }] })));
       },
     };
-    const settled = new RecomputeSlaDueInstants({ tickets, terms: settling, unitOfWork: new InMemoryUnitOfWork(), contexts, logger, notices: new SlaNoticeTasks(scheduler), pageSize: 2 });
+    const settled = new RecomputeSlaDueInstants({ tickets, terms: settling, unitOfWork: new InMemoryUnitOfWork(), contexts, logger, notices: new SlaNoticeTasks(scheduler), history: new InMemoryTicketStatusHistoryReader(new InMemoryTicketActivity()), pageSize: 2 });
     expect((await settled.execute({ tenantId: TEST_TENANT_ID, productId: PRODUCT })).complete).toBe(true);
   });
 });

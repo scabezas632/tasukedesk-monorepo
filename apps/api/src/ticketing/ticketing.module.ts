@@ -250,6 +250,7 @@ import { RefreshTicketCompanyTags } from './application/refresh-ticket-company-t
 import type { CompanyTagDirectory } from './application/ports/company-tag.directory.js';
 import { MongoTicketCompanyTagsStore } from './infrastructure/persistence/mongo-ticket-company-tags.store.js';
 import { MongoTicketActivityStore } from './infrastructure/persistence/mongo-ticket-activity.store.js';
+import { MongoTicketStatusHistoryReader } from './infrastructure/persistence/mongo-ticket-status-history.reader.js';
 import { TicketActivitySchema } from './infrastructure/persistence/ticket-activity.schema.js';
 import type { TicketActivityDoc } from './infrastructure/persistence/ticket-activity.schema.js';
 import { MongoTicketRelationRepository } from './infrastructure/persistence/mongo-ticket-relation.repository.js';
@@ -675,9 +676,9 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
     },
     {
       provide: RecomputeSlaDueInstants,
-      useFactory: (tickets: TicketRepository, terms: SlaTermsDirectory, unitOfWork: UnitOfWork, contexts: DomainContextFactory, notices: SlaNoticeTasks) =>
-        new RecomputeSlaDueInstants({ tickets, terms, unitOfWork, contexts, notices, logger: new NestAppLogger(RecomputeSlaDueInstants.name) }),
-      inject: [TICKET_REPOSITORY, TICKET_SLA_TERMS_DIRECTORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, SlaNoticeTasks],
+      useFactory: (tickets: TicketRepository, terms: SlaTermsDirectory, unitOfWork: UnitOfWork, contexts: DomainContextFactory, notices: SlaNoticeTasks, activity: Model<TicketActivityDoc>, tenants: TenantContext) =>
+        new RecomputeSlaDueInstants({ tickets, terms, unitOfWork, contexts, notices, history: new MongoTicketStatusHistoryReader(new TenantScopedCollection(activity, tenants)), logger: new NestAppLogger(RecomputeSlaDueInstants.name) }),
+      inject: [TICKET_REPOSITORY, TICKET_SLA_TERMS_DIRECTORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, SlaNoticeTasks, TICKET_ACTIVITY_MODEL, TENANT_CONTEXT],
     },
     {
       provide: UnassignDeactivatedAgentTickets,

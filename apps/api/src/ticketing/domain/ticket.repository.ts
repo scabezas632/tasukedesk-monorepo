@@ -87,6 +87,12 @@ export interface TicketRepository {
    */
   findIdsWithFirstResponseSwitchPending(productId: string, measured: boolean, limit: number, afterId?: string): Promise<readonly string[]>;
   /**
+   * ADR-0168: the ids of the product's OPEN tickets with clocks (NEW, OPEN, WAITING_CUSTOMER or ON_HOLD) that do not follow its `pauseOnHold` value yet, in id
+   * order, at most `limit`, after `afterId`. Off, it also answers an ON_HOLD ticket with a clock paused and no marked reply, which a change of the ticket paused
+   * while the setting was on without the ticket ever following it.
+   */
+  findIdsWithHoldPauseSwitchPending(productId: string, pauseOnHold: boolean, limit: number, afterId?: string): Promise<readonly string[]>;
+  /**
    * ADR-0065 §1: up to `limit` positions of the tickets assigned to the agent that are neither CLOSED nor discarded (the ones a deactivation unassigns), newest
    * first by creation and then by id, after `after` when given (a cursor: a ticket the walk passes by is never read again). A value that is not an id answers
    * nothing. Ids and instants only; each ticket is loaded and saved in its own unit of work.

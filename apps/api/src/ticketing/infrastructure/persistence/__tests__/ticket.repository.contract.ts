@@ -186,6 +186,25 @@ export function ticketRepositoryContract(make: () => Promise<TicketRepositoryWor
       expect(await world.repository.findIdsWithSlaSwitchPending(PRODUCT, false, 10)).toEqual([on.id, suspended.id, none.id].sort()); // the whole-SLA switch is untouched by it
     });
 
+    it('finds the open tickets that do not follow the on-hold pause yet, and off also the ones paused without following it (ADR-0168)', async () => {
+      const slaTerms: TicketSlaTerms = { policyId: null, calendar: BusinessCalendar.defaultIn('UTC').unwrap(), pauseOnHold: false, measureFirstResponse: true, targets: { URGENT: { firstResponseMinutes: 60, resolutionMinutes: 480 }, HIGH: { firstResponseMinutes: 240, resolutionMinutes: 1080 }, NORMAL: { firstResponseMinutes: 480, resolutionMinutes: 1620 }, LOW: { firstResponseMinutes: 1080, resolutionMinutes: 2700 } } };
+      const [open, following, onHold, solved, without, elsewhere] = [aTicket(), aTicket(), aTicket(), aTicket(), aTicket(), aTicket({ productId: OTHER_PRODUCT })];
+      for (const ticket of [open, onHold, solved, elsewhere]) ticket.startSlaClocks(slaTerms, ctx);
+      following.startSlaClocks({ ...slaTerms, pauseOnHold: true }, ctx);
+      const inCategory = (ticket: Ticket, statusCategory: 'ON_HOLD' | 'SOLVED', paused: boolean): Ticket => {
+        const snapshot = ticket.toSnapshot();
+        const sla = snapshot.sla!;
+        const resolution = paused ? { ...sla.resolution, state: 'PAUSED' as const, dueAt: null } : sla.resolution;
+        return Ticket.fromSnapshot({ ...snapshot, state: { ...(snapshot.state as Extract<typeof snapshot.state, { type: 'PRODUCT' }>), statusCategory }, sla: { ...sla, resolution } });
+      };
+      const [held, done] = [inCategory(onHold, 'ON_HOLD', true), inCategory(solved, 'SOLVED', false)];
+      for (const ticket of [open, following, held, done, without, elsewhere]) expectOk(await world.repository.save(ticket));
+      expect(await world.repository.findIdsWithHoldPauseSwitchPending(PRODUCT, true, 10)).toEqual([open.id, held.id].sort());
+      expect(await world.repository.findIdsWithHoldPauseSwitchPending(PRODUCT, false, 10)).toEqual([following.id, held.id].sort());
+      expect(await world.repository.findIdsWithHoldPauseSwitchPending(PRODUCT, false, 10, [following.id, held.id].sort()[1])).toEqual([]);
+      expect((await stored(following)).slaClocks?.pauseOnHoldFollowed).toBe(true);
+    });
+
     it('persists that the clocks of a ticket are suspended while its product has the SLA off (ADR-0058 §8)', async () => {
       const slaTerms: TicketSlaTerms = { policyId: null, calendar: BusinessCalendar.defaultIn('UTC').unwrap(), pauseOnHold: false, measureFirstResponse: true, targets: { URGENT: { firstResponseMinutes: 60, resolutionMinutes: 480 }, HIGH: { firstResponseMinutes: 240, resolutionMinutes: 1080 }, NORMAL: { firstResponseMinutes: 480, resolutionMinutes: 1620 }, LOW: { firstResponseMinutes: 1080, resolutionMinutes: 2700 } } };
       const ticket = aTicket();

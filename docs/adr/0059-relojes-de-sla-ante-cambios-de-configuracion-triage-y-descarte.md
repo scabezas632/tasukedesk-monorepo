@@ -8,6 +8,8 @@
   para el SLA)
 - Modificada por: [ADR-0060](0060-politicas-de-sla-por-empresa.md) (§2: el cambio de empresa de un ticket
   abierto también recalcula sus relojes y los de sus derivaciones abiertas, como el cambio de prioridad)
+- Modificada por: [ADR-0168](0168-la-pausa-en-espera-interna-alcanza-los-tickets-abiertos.md) (§3: el tiempo ya
+  contado puede reducirse al activar la pausa en `ON_HOLD`)
 - Relacionada con: [ADR-0006](0006-scheduler-en-mongo.md) (planificador en MongoDB),
   [ADR-0018](0018-triage-y-numeracion.md) (el reloj cuenta desde la creación del ticket),
   [ADR-0019](0019-sla-por-nivel.md) (metas del cliente y metas por nivel),

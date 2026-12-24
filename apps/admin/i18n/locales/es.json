@@ -3688,7 +3688,7 @@
       "measurementPurpose": "Los tickets creados con el SLA activado reciben reloj.",
       "enabled": "Medir el SLA de este producto",
       "pauseOnHold": "Pausar en espera interna",
-      "pauseOnHoldHint": "Detiene el reloj del cliente mientras el ticket está en un estado de categoría «En pausa», por ejemplo mientras está derivado a otro equipo. Viene desactivado: así la demora de una derivación sigue contando para el cliente.",
+      "pauseOnHoldHint": "Detiene el reloj del cliente mientras el ticket está en un estado de categoría «En pausa», por ejemplo mientras está derivado a otro equipo. Viene desactivado: así la demora de una derivación sigue contando para el cliente. Al cambiarlo se aplica también a los tickets abiertos; al activarlo, recuperan el tiempo que ya pasaron en espera interna.",
       "measureFirstResponse": "Medir la primera respuesta",
       "measureFirstResponseHint": "Apágalo si la mesa de ayuda de este producto no le responde al cliente por un canal público. La primera respuesta solo se cumple con una respuesta pública entregada.",
       "takeTeams": {

@@ -5,11 +5,12 @@ import { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import type { TenantId } from '../../shared/kernel/tenant-id.js';
-import type { Ticket } from '../domain/ticket.js';
+import type { HoldPauseOutcome, Ticket } from '../domain/ticket.js';
 import type { TicketRepository } from '../domain/ticket.repository.js';
 import { clockCalendarOf, lastCalendarChangeOf } from '../domain/ticket-sla.js';
 import type { ProductSlaTerms, SlaTermsDirectory } from './ports/sla-terms.directory.js';
 import type { SlaNoticeTasks } from './sla-notice-tasks.js';
+import type { TicketStatusHistoryReader } from './ports/ticket-status-history.reader.js';
 
 export interface RecomputeSlaDueInstantsCommand {
   readonly tenantId: TenantId;
@@ -24,6 +25,8 @@ export interface RecomputeSlaDueInstantsDeps {
   readonly logger: AppLogger;
   /** ADR-0058 §5: the at-risk and breach tasks of a rebased clock move with its due instant, in the ticket's unit of work. */
   readonly notices: SlaNoticeTasks;
+  /** ADR-0168: where each ticket has been, what turning the on-hold pause on gives back. */
+  readonly history: TicketStatusHistoryReader;
   /** How many tickets are read at a time; 100 by default. */
   readonly pageSize?: number;
 }
@@ -33,6 +36,15 @@ const PAGE_SIZE = 100;
 const MAX_ATTEMPTS = 3;
 /** A calendar changed again while this ran: it starts over with the newest change, a few times at most (the next task covers the rest). */
 const MAX_ROUNDS = 3;
+/** ADR-0168: how long the task waits for the histories still on their way before it looks again. */
+const HISTORY_RETRY_MS = 30_000;
+
+export interface RecomputeSlaDueInstantsResult {
+  readonly rescheduled: number;
+  readonly complete: boolean;
+  /** How long to wait before running again; absent, at once. */
+  readonly retryAfterMs?: number;
+}
 
 /**
  * ADR-0059 §3: after a change of a product's calendar, every clock of its tickets that has been running since before the change counts the time still to run
@@ -48,11 +60,18 @@ export class RecomputeSlaDueInstants {
 
   /**
    * `complete` is false when the calendar was still changing after the last round: the task runs again (`RESCHEDULED`, keeping its per-product key) rather than
-   * report a success it did not reach.
+   * report a success it did not reach. The same when the history of a ticket has not caught up with it (ADR-0168), after `retryAfterMs`.
    */
-  async execute(command: RecomputeSlaDueInstantsCommand): Promise<{ rescheduled: number; complete: boolean }> {
-    let rescheduled = await this.switchAll(command);
-    rescheduled += await this.switchFirstResponseAll(command);
+  async execute(command: RecomputeSlaDueInstantsCommand): Promise<RecomputeSlaDueInstantsResult> {
+    let switched = await this.switchAll(command);
+    switched += await this.switchFirstResponseAll(command);
+    const hold = await this.switchHoldPauseAll(command);
+    const calendar = await this.rebaseAll(command, switched + hold.switched);
+    return hold.waiting ? { rescheduled: calendar.rescheduled, complete: false, retryAfterMs: HISTORY_RETRY_MS } : calendar;
+  }
+
+  private async rebaseAll(command: RecomputeSlaDueInstantsCommand, done: number): Promise<RecomputeSlaDueInstantsResult> {
+    let rescheduled = done;
     for (let round = 0; round < MAX_ROUNDS; round += 1) {
       const terms = await this.termsWithChange(command.productId);
       if (terms === undefined) return { rescheduled, complete: true };
@@ -100,6 +119,34 @@ export class RecomputeSlaDueInstants {
     }
   }
 
+  /**
+   * ADR-0168: the product's `pauseOnHold` changed, so every open ticket that does not follow it yet does (`Ticket.followHoldPause`), with its notices; turned
+   * on, from its history. Idempotent and paged like the switches above. `waiting` when a ticket is left for later because its history is still on its way.
+   */
+  private async switchHoldPauseAll(command: RecomputeSlaDueInstantsCommand): Promise<{ switched: number; waiting: boolean }> {
+    const found = await this.deps.terms.termsOf(command.productId, null); // the pause is the product's: every policy shares it
+    if (found.isNone()) return { switched: 0, waiting: false };
+    const terms = found.unwrap();
+    let switched = 0;
+    let waiting = false;
+    let after: string | undefined;
+    for (;;) {
+      const ids = await this.deps.tickets.findIdsWithHoldPauseSwitchPending(command.productId, terms.pauseOnHold, this.deps.pageSize ?? PAGE_SIZE, after);
+      if (ids.length === 0) return { switched, waiting };
+      for (const id of ids) {
+        let outcome: HoldPauseOutcome = 'UNCHANGED';
+        const changed = await this.changeOne(command.tenantId, id, terms, async (ticket, ctx) => {
+          outcome = ticket.followHoldPause(terms, terms.pauseOnHold ? await this.deps.history.stepsOf(ticket.id) : [], ctx);
+          return outcome === 'CHANGED' || outcome === 'CHANGED_NO_REFUND';
+        });
+        if (changed) switched += 1;
+        if ((outcome as HoldPauseOutcome) === 'HISTORY_LAGGING') waiting = true;
+        if (changed && (outcome as HoldPauseOutcome) === 'CHANGED_NO_REFUND') this.deps.logger.warn('sla_hold_refund_skipped', { ticketId: id, productId: command.productId });
+      }
+      after = ids.at(-1);
+    }
+  }
+
   private async termsWithChange(productId: string): Promise<ProductSlaTerms | undefined> {
     const found = await this.deps.terms.termsOf(productId, null);
     return found.isSome() && lastCalendarChangeOf(found.unwrap()) !== null ? found.unwrap() : undefined;
@@ -122,7 +169,7 @@ export class RecomputeSlaDueInstants {
   }
 
   /** One ticket in a unit of work of its own: `change` answers whether it changed it; then it is saved and its notices follow its clocks. */
-  private async changeOne(tenantId: TenantId, ticketId: string, terms: ProductSlaTerms, change: (ticket: Ticket, ctx: DomainContext) => boolean): Promise<boolean> {
+  private async changeOne(tenantId: TenantId, ticketId: string, terms: ProductSlaTerms, change: (ticket: Ticket, ctx: DomainContext) => boolean | Promise<boolean>): Promise<boolean> {
     for (let attempt = 1; ; attempt += 1) {
       const ctx = this.deps.contexts.create({ actor: { type: 'SYSTEM', tenantId, reason: 'sla-calendar-change' } });
       const outcome = await this.deps.unitOfWork.run(async (): Promise<Result<boolean, ConcurrencyError>> => {
@@ -130,7 +177,7 @@ export class RecomputeSlaDueInstants {
         if (found.isNone()) return Ok(false);
         const ticket = found.unwrap();
         const before = ticket.slaClocks;
-        if (!change(ticket, ctx)) return Ok(false);
+        if (!(await change(ticket, ctx))) return Ok(false);
         const saved = await this.deps.tickets.save(ticket);
         if (saved.isOk()) {
           await this.deps.notices.follow(ticket.id, before, ticket.slaClocks, clockCalendarOf(terms));

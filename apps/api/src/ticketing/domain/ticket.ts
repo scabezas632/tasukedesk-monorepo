@@ -6,14 +6,14 @@ import type { Result } from '../../shared/kernel/result.js';
 import { isStatusCategory, StatusCategory } from '../../shared/kernel/status-category.js';
 import { characterCount } from '../../shared/kernel/text.js';
 import { isCanonicalUuid } from '../../shared/kernel/uuid.js';
-import { meetClock, rebaseClock, retargetStoppedClock, SlaStanding, standingOf, startedClock, steerClock } from './sla-clock.js';
-import type { SlaClockGoal, SlaClockSnapshot, SlaClockState } from './sla-clock.js';
+import { capClock, meetClock, rebaseClock, retargetStoppedClock, SlaStanding, standingOf, startedClock, steerClock } from './sla-clock.js';
+import type { ClockCalendar, SlaClockGoal, SlaClockSnapshot, SlaClockState } from './sla-clock.js';
 import type { SystemContext } from './system-context.js';
 import { copyCustomFieldValues, customFieldChangesBetween } from './ticket-custom-fields.js';
 import type { CustomFieldChange, TicketCustomFieldValue } from './ticket-custom-fields.js';
 import type { TicketNumber } from './ticket-number.js';
-import { clockCalendarOf, copyTicketSla, rearmedNotices, lastCalendarChangeOf, liveSlaClockOf, slaGoalOf, SlaNoticeKind, slaNoticeInstantOf, slaNoticeKeyOf } from './ticket-sla.js';
-import type { SlaNotice, TicketSlaSnapshot, TicketSlaTerms } from './ticket-sla.js';
+import { clockCalendarOf, copyTicketSla, rearmedNotices, lastCalendarChangeOf, liveSlaClockOf, newAndOpenMinutes, slaGoalOf, SlaNoticeKind, slaNoticeInstantOf, slaNoticeKeyOf } from './ticket-sla.js';
+import type { SlaNotice, SlaStatusHistory, TicketSlaSnapshot, TicketSlaTerms } from './ticket-sla.js';
 import { DEFAULT_PRIORITY, DiscardReason, isDiscardRequestReason, isImportSystem, isTicketPriority, isTicketSource, TicketOriginKind, TicketSource, TicketStateType } from './ticket-vocabulary.js';
 import type { ImportSystem, ProductPlace, TicketOrigin, TicketPriority, TicketState } from './ticket-vocabulary.js';
 import { TicketNotInTriageError } from './triage.errors.js';
@@ -338,6 +338,12 @@ export const TICKET_TAGS_CHANGED = 'ticketing.ticket-tags-changed';
 export const TICKET_CUSTOM_FIELDS_CHANGED = 'ticketing.ticket-custom-fields-changed';
 export const TICKET_TRIAGED = 'ticketing.ticket-triaged';
 /** ADR-0058 §5: a clock of the ticket entered its last quarter, or reached its target. Ids and the clock only (golden rule 7). */
+/** What `Ticket.followHoldPause` did (ADR-0168): nothing, a change (with the on-hold time given back when it applies, or without it), or a wait for the history. */
+export type HoldPauseOutcome = 'UNCHANGED' | 'CHANGED' | 'CHANGED_NO_REFUND' | 'HISTORY_LAGGING';
+
+/** How long after its last change of place a ticket's history may still be on its way (the outbox projects it): past it, the history is taken as incomplete. */
+const HISTORY_LAG_GRACE_MS = 5 * 60_000;
+
 export const SLA_AT_RISK = 'ticketing.sla-at-risk';
 export const SLA_BREACHED = 'ticketing.sla-breached';
 /** ADR-0053 §4, ADR-0085 §1: the ticket went from no open escalation to one; `escalationId` opened that window. Ids only. */
@@ -1458,6 +1464,7 @@ export class Ticket extends AggregateRoot<string> {
         noticesSent: [],
         suspended: false,
         firstResponseSuspended: false,
+        ...(terms.pauseOnHold ? { pauseOnHoldFollowed: true } : {}), // ADR-0168: absent reads as false
       },
     };
     this.keepSlaClocks(terms, ctx);
@@ -1516,6 +1523,48 @@ export class Ticket extends AggregateRoot<string> {
     if (sla === null || sla.firstResponse === null || sla.firstResponseSuspended === !measured) return false;
     this.state = { ...this.state, sla: { ...sla, firstResponseSuspended: !measured } };
     return true;
+  }
+
+  /**
+   * ADR-0168: the product's `pauseOnHold` changed and this OPEN ticket does not follow it yet. The clocks are kept as usual, so an ON_HOLD ticket pauses or runs
+   * again at once. Turned on, each clock not met and not stopped also keeps at most the business time the ticket spent in NEW and OPEN (`history`): the time on
+   * hold is given back once, nothing is ever added, and a history that cannot be trusted gives nothing back (`CHANGED_NO_REFUND`). Turned off, nothing is taken
+   * back. `HISTORY_LAGGING` changes nothing: try again. A solved, closed or discarded ticket, or one without clocks, is never touched.
+   */
+  followHoldPause(terms: TicketSlaTerms, history: SlaStatusHistory, ctx: DomainContext): HoldPauseOutcome {
+    const sla = this.state.sla;
+    const place = this.state.state;
+    if (sla === null || place.type !== TicketStateType.PRODUCT || slaGoalOf(place.statusCategory, false, false) === 'STOP') return 'UNCHANGED';
+    const followed = sla.pauseOnHoldFollowed === true;
+    const calendar = clockCalendarOf(terms);
+    let spent: number | null = null;
+    let refundMissed = false;
+    if (terms.pauseOnHold && !followed) {
+      const subject = { createdAt: this.state.createdAt, statusChangedAt: this.state.statusChangedAt, statusCategory: place.statusCategory };
+      const read = this.state.importedFrom === undefined ? newAndOpenMinutes(history, subject, ctx.now, calendar) : 'INCOMPLETE';
+      if (read === 'LAGGING' && ctx.now.getTime() - this.state.statusChangedAt.getTime() < HISTORY_LAG_GRACE_MS) return 'HISTORY_LAGGING';
+      if (typeof read === 'number') spent = read;
+      else refundMissed = true;
+    }
+    if (followed !== terms.pauseOnHold) this.state = { ...this.state, sla: { ...sla, pauseOnHoldFollowed: terms.pauseOnHold } };
+    this.keepSlaClocks(terms, ctx);
+    if (spent !== null) this.capSlaClocks(spent, ctx.now, calendar);
+    if (this.state.sla === sla) return 'UNCHANGED';
+    return refundMissed ? 'CHANGED_NO_REFUND' : 'CHANGED';
+  }
+
+  /** ADR-0168: each clock keeps at most `cap` minutes, and the notices of the ones that got time back are armed again for where they stand now. */
+  private capSlaClocks(cap: number, at: Date, calendar: ClockCalendar): void {
+    const sla = this.state.sla;
+    if (sla === null) return;
+    const firstResponse = sla.firstResponse === null ? null : capClock(sla.firstResponse, cap, at, calendar);
+    const resolution = capClock(sla.resolution, cap, at, calendar);
+    if (firstResponse === sla.firstResponse && resolution === sla.resolution) return;
+    const capped = { ...sla, firstResponse, resolution };
+    // A paused clock keeps its notices whatever it counted; one that got time back is judged as if it ran from now.
+    const asRunning = (clock: SlaClockSnapshot, before: SlaClockSnapshot | null): SlaClockSnapshot => (clock === before ? clock : { ...clock, state: 'RUNNING', since: at });
+    const judged = { ...capped, firstResponse: firstResponse === null ? null : asRunning(firstResponse, sla.firstResponse), resolution: asRunning(resolution, sla.resolution) };
+    this.state = { ...this.state, sla: { ...capped, noticesSent: rearmedNotices(judged, at, calendar) } };
   }
 
   /**

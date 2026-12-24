@@ -464,7 +464,7 @@ Cada producto define sus estados, pero cada uno pertenece a una categoría fija:
 | `NEW` | Recién creado | Corre |
 | `OPEN` | En trabajo | Corre |
 | `WAITING_CUSTOMER` | Esperando al cliente | Pausado |
-| `ON_HOLD` | Esperando terceros / interno | Corre por defecto; pausa configurable por producto (ADR-0058) |
+| `ON_HOLD` | Esperando terceros / interno | Corre por defecto; pausa configurable por producto (ADR-0058), que al cambiar alcanza a los tickets abiertos (ADR-0168) |
 | `SOLVED` | Resuelto, reabrible | Detenido |
 | `CLOSED` | Terminal, inmutable | Detenido |
 

@@ -378,6 +378,13 @@ Las reglas leen categorías, nunca nombres (regla de oro 5).
    un ticket que el agente dejó en otra categoría (por ejemplo, en revisión interna) sigue ahí.
 3. Las derivaciones no cambian el estado que ve el cliente por esta vía.
 
+## Pausar en espera interna ([ADR-0168](adr/0168-la-pausa-en-espera-interna-alcanza-los-tickets-abiertos.md))
+
+Al activar «Pausar en espera interna» en el SLA del producto, sus tickets abiertos en `ON_HOLD` pausan los relojes de
+inmediato, y todos los abiertos recuperan el tiempo hábil que ya habían pasado en `ON_HOLD`. Si el historial de un
+ticket no está completo (por ejemplo, uno importado), solo se pausa desde ese momento. Al desactivarlo, los relojes
+pausados vuelven a correr desde ese momento, sin quitar tiempo. Los tickets resueltos, cerrados y descartados no cambian.
+
 ## Editar el flujo del producto ([ADR-0027](adr/0027-estados-flujo-y-temas-del-producto.md), [ADR-0088](adr/0088-editor-visual-del-flujo-estilo-pizarra.md), [ADR-0093](adr/0093-pizarra-del-flujo-en-modal-con-posiciones-guardadas.md), [ADR-0094](adr/0094-anclajes-y-forma-de-las-flechas-de-la-pizarra.md), [ADR-0099](adr/0099-borrador-sellos-y-etiquetas-de-la-pizarra.md))
 
 En «Flujo» del producto, la pestaña «Editar» prepara la próxima versión a partir de la vigente. El borrador es uno solo:

@@ -22,9 +22,10 @@ export class RecomputeSlaDueTaskHandler implements ScheduledTaskHandler {
 
   async handle(run: ScheduledTaskRun): Promise<TaskOutcome> {
     const productId = productIdOf(run);
-    const { complete } = await this.recompute.execute({ tenantId: run.tenantId, productId });
-    // The calendar kept changing while it ran: run again at once, as the same task (its per-product key stays), instead of reporting it done.
-    return complete ? TaskOutcome.completed() : TaskOutcome.rescheduled(this.clock.now());
+    const { complete, retryAfterMs = 0 } = await this.recompute.execute({ tenantId: run.tenantId, productId });
+    // The calendar kept changing while it ran (run again at once), or a ticket's history is still on its way (ADR-0168, run again later): the same task, so its
+    // per-product key stays, instead of reporting it done.
+    return complete ? TaskOutcome.completed() : TaskOutcome.rescheduled(new Date(this.clock.now().getTime() + retryAfterMs));
   }
 }
 

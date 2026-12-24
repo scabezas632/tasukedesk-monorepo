@@ -117,6 +117,21 @@ export function rebaseClock(clock: SlaClockSnapshot, at: Date, calendar: ClockCa
 }
 
 /**
+ * ADR-0168: a RUNNING or PAUSED clock keeps at most `cap` of the minutes it counted by `at`. It never adds time. A clock that is no longer past its target loses
+ * its breach, and a RUNNING one computes its due instant again from `at`. The same object when it counted no more than `cap`, or is stopped or met.
+ */
+export function capClock(clock: SlaClockSnapshot, cap: number, at: Date, calendar: ClockCalendar): SlaClockSnapshot {
+  if (clock.metAt !== null || clock.state === SlaClockState.STOPPED) return clock;
+  if (elapsedAt(clock, at, calendar) - cap <= MINUTE_TOLERANCE) return clock; // sums over several stretches are not exact
+  const breachedAt = cap >= clock.targetMinutes ? (clock.breachedAt ?? breachInstant(clock, at)) : null;
+  if (clock.state === SlaClockState.PAUSED) return { ...clock, elapsedMinutes: cap, breachedAt };
+  return { ...clock, elapsedMinutes: cap, since: new Date(at), dueAt: breachedAt ?? dueFrom(at, cap, clock.targetMinutes, calendar), breachedAt };
+}
+
+/** A thousandth of a minute: below it, two sums of business time are the same. */
+const MINUTE_TOLERANCE = 0.001;
+
+/**
  * The target (the one in force now, by default the clock's) is met at `metAt`: the clock counts up to then, never past it, and stops. The effects of a delivery
  * run after it, so the clock may have changed in between (its `since` is later than `metAt`):
  * - it RUNS again since then: it was paused across the delivery, so it counted nothing after it and keeps what it had;
