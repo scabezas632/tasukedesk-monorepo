@@ -181,3 +181,24 @@ export type CustomerArticleQuery = z.infer<typeof customerArticleQuerySchema>;
 /** `GET /v1/me/articles/:id`: what is published of an article, as a customer reads it. `text` is markdown of the articles' subset; its images are ids of `GET /v1/me/article-images/:id`. */
 export const customerArticleSchema = z.object({ id, title: z.string(), summary: z.string(), text: z.string(), language: articleLanguageSchema }).meta({ id: 'CustomerArticle' });
 export type CustomerArticle = z.infer<typeof customerArticleSchema>;
+
+/** ADR-0170 §4: the customer opened an article, or answered «¿Resolvió tu consulta?» (`resolved`). `aliasId` as when reading it. */
+export const recordArticleReadingRequestSchema = z.strictObject({ aliasId, resolved: z.boolean().optional() }).meta({ id: 'RecordArticleReadingRequest' });
+export type RecordArticleReadingRequest = z.infer<typeof recordArticleReadingRequestSchema>;
+
+/**
+ * What the customer read in the day before a ticket. `resolved` is their answer to «¿Resolvió tu consulta?», and `null` when they gave none. An article that is not `published` any more
+ * keeps the title they read, and opens for nobody but who writes in Dojo.
+ */
+export const ticketArticleReadingSchema = z.object({ articleId: id, title: z.string(), readAt: instant, resolved: z.boolean().nullable(), published: z.boolean() }).meta({ id: 'TicketArticleReading' });
+export type TicketArticleReading = z.infer<typeof ticketArticleReadingSchema>;
+
+export const ticketArticleReadingListSchema = z.object({ items: z.array(ticketArticleReadingSchema) }).meta({ id: 'TicketArticleReadingList' });
+export type TicketArticleReadingList = z.infer<typeof ticketArticleReadingListSchema>;
+
+/** ADR-0170 §10: how much the academy of a product keeps of a person. */
+export const readerDataSchema = z.object({ productId: id, readings: z.int().min(1) }).meta({ id: 'ReaderData' });
+export type ReaderData = z.infer<typeof readerDataSchema>;
+
+export const readerDataListSchema = z.object({ items: z.array(readerDataSchema) }).meta({ id: 'ReaderDataList' });
+export type ReaderDataList = z.infer<typeof readerDataListSchema>;

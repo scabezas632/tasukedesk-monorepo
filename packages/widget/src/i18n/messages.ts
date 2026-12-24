@@ -140,6 +140,8 @@ export const es = {
     title: 'Quizás esto te sirva',
     foundOne: '1 artículo que podría servirte',
     foundMany: '{count} artículos que podrían servirte',
+    /** ADR-0170 §10: said before anything is opened. */
+    note: 'El equipo de soporte puede ver cuáles abres.',
     /** The header of the panel while an article is open. */
     view: 'Artículo',
     back: 'Volver a tu consulta',
@@ -397,6 +399,7 @@ export const en: Catalog<typeof es> = {
     title: 'This may help',
     foundOne: '1 article that may help',
     foundMany: '{count} articles that may help',
+    note: 'The support team can see which ones you open.',
     view: 'Article',
     back: 'Back to your request',
     table: 'Table',

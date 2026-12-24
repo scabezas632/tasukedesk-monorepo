@@ -14,6 +14,8 @@ export const ARTICLE_VERSION_REPOSITORY = Symbol('ArticleVersionRepository');
 export const ARTICLE_EDITING_STORE = Symbol('ArticleEditingStore');
 export const KNOWLEDGE_SETTINGS_MODEL = Symbol('KnowledgeSettingsModel');
 export const KNOWLEDGE_SETTINGS_REPOSITORY = Symbol('KnowledgeSettingsRepository');
+export const ARTICLE_READING_MODEL = Symbol('ArticleReadingModel');
+export const ARTICLE_READING_STORE = Symbol('ArticleReadingStore');
 export const ARTICLE_IMAGE_MODEL = Symbol('ArticleImageModel');
 export const ARTICLE_IMAGE_REPOSITORY = Symbol('ArticleImageRepository');
 /** `ArticleImageStore`: the bytes of the images, where the installation keeps its files. */

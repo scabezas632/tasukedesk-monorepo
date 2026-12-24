@@ -62,6 +62,7 @@ beforeEach(() => {
       return Promise.resolve(undefined);
     }
     if (url === '/api/me/slack-direct-messages') return Promise.resolve({ status: 'ORGANIZATION_OFF' });
+    if (url === `/api/knowledge/readers/${CONTACT}`) return Promise.resolve({ items: [{ productId: 'p1', readings: 2 }] });
     const queue = url === '/api/tickets' ? listOutcome : contactOutcome;
     const next = queue.shift();
     return Promise.resolve().then(() => (next === undefined ? (url === '/api/tickets' ? { items: [], nextCursor: null } : jane) : next()));
@@ -131,6 +132,20 @@ describe('the page of a contact', () => {
     expect(wrapper.find('[data-part="email"]').exists()).toBe(false);
     expect(wrapper.text()).not.toContain(es.contacts.detail.email);
     expect(wrapper.html()).not.toMatch(/@/);
+    wrapper.unmount();
+  });
+
+  it('tells what the academy keeps of the contact to who administers a product, and asks nothing for the rest (ADR-0170 §10)', async () => {
+    const asked = () => calls.filter((call) => call.url === `/api/knowledge/readers/${CONTACT}`);
+    const member = mountPage();
+    await flushPromises();
+    expect(asked()).toEqual([]);
+    member.unmount();
+    agent.value = { platformAdmin: false, memberships: [{ productId: 'p1', role: 'PRODUCT_ADMIN' }] };
+    const wrapper = mountPage();
+    await flushPromises();
+    expect(asked()).toHaveLength(1);
+    expect(wrapper.get('[data-part="contact-article-readings"]').text()).toContain('Producto Uno');
     wrapper.unmount();
   });
 

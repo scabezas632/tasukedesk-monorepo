@@ -3,7 +3,7 @@
 - Estado: Aceptada (2026-12-24)
 - Implementación: Parcial (de la etapa 1 están Tasuke Dojo en el panel, con el selector de aplicación y los roles
   Autor y Editor, y los artículos con sus estados, versiones, temas, tablas, avisos, imágenes y vigencia, y las
-  sugerencias del widget; faltan lo que el agente ve de cada lectura, los indicadores y las etapas 2 a 5)
+  sugerencias del widget, con lo que el agente ve de cada lectura y su borrado; faltan los indicadores y las etapas 2 a 5)
 - Fecha: 2026-12-24
 - Decidido por el dueño del producto, 2026-12-24:
   - Tasuke Desk tendrá una academia para clientes, hecha desde cero. La documentación interna sigue en Notion.
@@ -180,7 +180,9 @@ Tiene título, resumen, texto, uno o varios temas del producto, idioma, responsa
   para no cortar el avance de nadie.
 - El panel muestra al responsable lo que tiene por revisar. Si esa persona se desactiva o pierde su rol en Dojo, el
   artículo queda «Sin responsable» y a la vista de los editores.
-- «¿Te sirvió?» se responde con sí o no, solo con cuenta. El editor ve la proporción de cada artículo.
+- «¿Te sirvió?» se responde con sí o no, solo con cuenta. El editor ve la proporción de cada artículo. *(Decidido por el
+  dueño del producto, 2026-12-24)* En la etapa 1 hay una sola pregunta, «¿Resolvió tu consulta?» (§4), y la proporción sale
+  de ella. «¿Te sirvió?» llega con `<tasuke-academy>`, en la etapa 2.
 
 ### 4. Sugerencias antes del ticket
 
@@ -199,7 +201,8 @@ elige el tema → hasta 3 artículos → escribe → se afinan con el texto → 
 - **Nunca bloquean:** no hay un paso obligatorio ni una condición para ver «Enviar».
 - **Lo que el cliente todavía no envió** viaja a la API solo para buscar. No se guarda, ni aparece en registros o
   trazas.
-- **El agente ve qué leyó el cliente** antes de escribir, junto al ticket, para no recomendarle lo mismo.
+- **El agente ve qué leyó el cliente** antes de escribir, junto al ticket, para no recomendarle lo mismo. Al implementarlo
+  se fijó que cuenta lo que abrió en las 24 horas anteriores.
 - **El agente también las usa:** «Insertar artículo» en el editor de la respuesta pone un enlace con su título.
 - **Indicadores:** sugerencias mostradas, abiertas, con «Sí», y tickets abiertos después de leer. Quien cierra sin
   responder cuenta como abandono, **nunca como resuelto**. El panel muestra también los temas con más tickets que no
@@ -353,6 +356,8 @@ La academia suma datos nuevos de cada persona: avance, intentos, votos y certifi
 - **El panel no muestra las respuestas de nadie.** De cada pregunta dice cuánta gente la falla, sin nombres.
 - **Borrado desde la primera versión:** el administrador del producto puede eliminar todo lo que la academia guarda de
   una persona. Hace falta por la Ley 21.719 y porque Tasuke Desk todavía no sabe borrar un contacto.
+- **Lo que leyó antes de un ticket se borra a los 12 meses** *(decidido por el dueño del producto, 2026-12-24)*. En la
+  etapa 1 el aviso va bajo las sugerencias, antes de abrir un artículo: dice que el equipo de soporte puede verlo.
 - **Los intentos se borran a los 12 meses** *(propuesto)*. El avance y los certificados quedan hasta que se pida
   borrarlos.
 - **Eventos, registros y auditoría** llevan ids y hechos; nunca nombres, respuestas ni texto buscado.

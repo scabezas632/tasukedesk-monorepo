@@ -23,6 +23,8 @@ export const knowledgeEventSchemas = {
   'knowledge.article-review-changed': z.strictObject({ articleId: id, productId: id, ownerId: id, reviewOn: z.iso.date().nullable() }),
   /** ADR-0170 §4: whether the widget of the product offers articles before a ticket. */
   'knowledge.settings-changed': z.strictObject({ productId: id, suggestsArticles: z.boolean() }),
+  /** ADR-0170 §10: everything the academy of the product kept of a person was erased. That somebody read an article is no event: this trail is never purged. */
+  'knowledge.reader-erased': z.strictObject({ productId: id, contactId: id }),
 } as const;
 
 export type KnowledgeEventType = keyof typeof knowledgeEventSchemas;

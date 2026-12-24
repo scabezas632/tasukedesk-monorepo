@@ -1,4 +1,4 @@
-import { articleImageSchema, articleSuggestionListSchema, customerArticleSchema, customerFormSchema, knowledgeSettingsSchema } from '@tasuke/contracts';
+import { articleImageSchema, articleSuggestionListSchema, customerArticleSchema, customerFormSchema, knowledgeSettingsSchema, readerDataListSchema, ticketArticleReadingListSchema } from '@tasuke/contracts';
 import sharp from 'sharp';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GrantKnowledgeRole } from '../src/identity/application/grant-knowledge-role.js';
@@ -7,6 +7,7 @@ import { RegisterAgent } from '../src/identity/application/register-agent.js';
 import { AGENT_TOKENS } from '../src/identity/identity.tokens.js';
 import type { AgentTokenIssuer } from '../src/identity/application/ports/agent-tokens.js';
 import { AddTopic } from '../src/products/application/add-topic.js';
+import { fromBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
 import { captureLogs } from './support/log-capture.js';
 import { expectOk } from './support/result.js';
 import { TEST_TENANT_ID } from './support/tenant.js';
@@ -26,7 +27,7 @@ describe('the articles suggested in the widget (ADR-0170 §4)', () => {
 
   const tokenOf = async (agentId: string): Promise<Headers> => ({ Authorization: `Bearer ${(await w.app.get<AgentTokenIssuer>(AGENT_TOKENS).issue(agentId, TEST_TENANT_ID)).accessToken}` });
   beforeEach(async () => {
-    await Promise.all(['articles', 'article_versions', 'article_images', 'article_images.files', 'article_images.chunks', 'knowledge_settings'].map((name) => w.connection.collection(name).deleteMany({})));
+    await Promise.all(['articles', 'article_versions', 'article_images', 'article_images.files', 'article_images.chunks', 'article_readings', 'knowledge_settings'].map((name) => w.connection.collection(name).deleteMany({})));
     const { agentId } = expectOk(await w.app.get(RegisterAgent).execute({ actor: admin, displayName: 'Edith Editor' }));
     expectOk(await w.app.get(GrantKnowledgeRole).execute({ actor: admin, agentId, productId: w.productA, role: 'EDITOR' }));
     editor = await tokenOf(agentId);
@@ -139,5 +140,75 @@ describe('the articles suggested in the widget (ADR-0170 §4)', () => {
     expect(await suggested(customer, { topicId: aliasTopic })).toEqual([]);
     await w.as(w.http.get(`/v1/me/articles/${id}`).query({ aliasId }), customer).expect(200);
     await w.as(w.http.get(`/v1/me/articles/${id}`), customer).expect(404);
+  });
+
+  describe('what a customer read (ADR-0170 §4, §10)', () => {
+    const reading = (who: Headers, articleId: string, body: object = {}) => w.as(w.http.put(`/v1/me/articles/${articleId}/reading`), who).send(body);
+    const ofTicket = async (who: Headers, ticketId: string) => ticketArticleReadingListSchema.parse((await w.as(w.http.get(`/v1/knowledge/tickets/${ticketId}/readings`), who).expect(200)).body).items;
+    const kept = async (who: Headers, contactId: string) => readerDataListSchema.parse((await w.as(w.http.get(`/v1/knowledge/readers/${contactId}`), who).expect(200)).body).items;
+    const erase = (who: Headers, contactId: string, productId = w.productA) => w.as(w.http.delete(`/v1/knowledge/products/${productId}/readers/${contactId}`), who);
+    /** Opens a ticket as the customer, lets the academy hear of it, and answers its id and the contact's. */
+    const opens = async (who: Headers): Promise<{ ticketId: string; contactId: string }> => {
+      const ticketId = ((await w.as(w.http.post('/v1/tickets'), who).send({ topicId, body: 'Sigo sin entrar' }).expect(201)).body as { id: string }).id;
+      await w.dispatcher.drain();
+      return { ticketId, contactId: fromBinary((await w.stored(ticketId))?.['contactId'] as never) };
+    };
+
+    it('is next to the ticket they open, for whoever reads the ticket, and never for a role in Dojo alone', async () => {
+      await turn(true);
+      const [keys, invite, unread] = [await published(), await published({ title: 'Invitar a alguien' }), await published({ title: 'Sin leer' })];
+      const [customer, other] = [await w.customer(), await w.customer({ sub: 'other-1', email: 'other@example.test' })];
+      await reading(customer, keys).expect(204);
+      await reading(customer, keys, { resolved: false }).expect(204);
+      await reading(customer, invite).expect(204);
+      await reading(other, unread, { resolved: true }).expect(204);
+      const { ticketId } = await opens(customer);
+
+      expect((await ofTicket(w.agent(w.ada), ticketId)).map(({ articleId, title, resolved, published: still }) => ({ articleId, title, resolved, published: still })).sort((a, b) => a.title.localeCompare(b.title))).toEqual([
+        { articleId: keys, title: 'Cambiar la clave', resolved: false, published: true },
+        { articleId: invite, title: 'Invitar a alguien', resolved: null, published: true },
+      ]);
+      for (const outsider of [editor, w.agent(w.bob)]) expect(await ofTicket(outsider, ticketId)).toEqual([]);
+      expect(await ofTicket(w.agent(w.ada), UNKNOWN)).toEqual([]);
+      await w.as(w.http.get(`/v1/knowledge/tickets/${ticketId}/readings`), customer).expect(401);
+    });
+
+    it('is kept only while the product offers its articles, and only of what they could read', async () => {
+      const [id, draft] = [await published(), await drafted()];
+      const customer = await w.customer();
+      expect(w.problem(await reading(customer, id).expect(404)).code).toBe('ARTICLE_NOT_FOUND');
+      await turn(true);
+      for (const hidden of [draft, UNKNOWN, 'nada']) await reading(customer, hidden).expect(404);
+      await reading(customer, id, { resolved: 'sí' }).expect(422);
+      await reading(customer, id, { text: CANARY }).expect(422);
+      for (const who of [w.agent(w.ada), editor, w.service(w.serviceKeyA)]) await reading(who, id).expect(401);
+      expect(await w.count('article_readings')).toBe(0);
+    });
+
+    it('is no event, and the administrator of the product erases all of it', async () => {
+      await turn(true);
+      const id = await published();
+      const [customer, other] = [await w.customer(), await w.customer({ sub: 'other-1', email: 'other@example.test' })];
+      for (const who of [customer, other]) await reading(who, id).expect(204);
+      const { ticketId, contactId } = await opens(customer);
+      expect(await w.connection.collection('outbox').countDocuments({ type: /reading|read/ })).toBe(0);
+
+      expect(await kept(boss, contactId)).toEqual([{ productId: w.productA, readings: 1 }]);
+      for (const outsider of [editor, w.agent(w.ada)]) {
+        expect(await kept(outsider, contactId)).toEqual([]);
+        expect(w.problem(await erase(outsider, contactId).expect(403)).code).toBe('ARTICLE_NOT_ALLOWED');
+      }
+      await erase(boss, contactId, w.productB).expect(403);
+      expect(await kept(boss, contactId)).toHaveLength(1);
+
+      await erase(boss, contactId).expect(204);
+      await erase(boss, contactId).expect(204);
+      expect(await kept(boss, contactId)).toEqual([]);
+      expect(await ofTicket(w.agent(w.ada), ticketId)).toEqual([]);
+      expect(await w.count('article_readings')).toBe(1); // the other customer's
+      await w.dispatcher.drain();
+      const audited = await w.connection.collection('audit_entries').find({ eventType: 'knowledge.reader-erased' }).toArray();
+      expect(audited).toHaveLength(1);
+    });
   });
 });

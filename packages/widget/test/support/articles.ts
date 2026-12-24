@@ -31,6 +31,7 @@ export async function serveArticles(page: Page): Promise<unknown[]> {
     return json(route, { items: body.text === undefined ? offered.slice(0, 2) : offered });
   });
   await page.route('**/v1/me/articles/*', (route) => json(route, { ...offered[0], text }));
+  await page.route('**/v1/me/articles/*/reading', (route) => route.fulfill({ status: 204 }));
   await page.route('**/v1/me/article-images/*', (route) => route.fulfill({ status: 200, contentType: 'image/svg+xml', body: picture }));
   return asked;
 }

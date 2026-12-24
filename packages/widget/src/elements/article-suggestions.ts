@@ -54,6 +54,8 @@ export class ArticleSuggestions implements ReactiveController {
   private about = '';
   private request = 0;
   private timer: ReturnType<typeof setTimeout> | undefined;
+  /** What the API was told of the open article, one thing after another: an answer never arrives before the opening it answers. */
+  private told: Promise<unknown> = Promise.resolve();
 
   constructor(host: SuggestionsHost) {
     this.host = host;
@@ -126,6 +128,18 @@ export class ArticleSuggestions implements ReactiveController {
     void this.load();
   }
 
+  /** The customer answered «¿Resolvió tu consulta?». Leaving without an answer tells nothing: it is never taken for a yes. */
+  answer(resolved: boolean): void {
+    this.tell(resolved);
+  }
+
+  /** Tells the API what was read (ADR-0170 §4). It is for the agent who answers next, so nothing waits for it and a failure says nothing. */
+  private tell(resolved?: boolean): void {
+    const [api, article] = [this.host.api, this.open];
+    if (api === undefined || article?.body.kind !== 'ready') return;
+    this.told = this.told.then(() => api.recordArticleReading(article.id, article.aliasId, resolved)).catch(() => undefined);
+  }
+
   /** Leaves the open article. The articles offered stay as they were. */
   close(): void {
     this.show(undefined);
@@ -156,6 +170,7 @@ export class ArticleSuggestions implements ReactiveController {
     }
     if (this.open !== reading) return; // the customer went on
     this.show(next);
+    this.tell();
     this.loadImages();
   }
 

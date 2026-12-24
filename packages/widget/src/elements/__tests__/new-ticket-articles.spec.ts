@@ -42,12 +42,14 @@ describe('<tasuke-new-ticket> with the articles of the product', () => {
     'POST /v1/me/article-suggestions': respond.json({ items: [suggestion(), suggestion(OTHER, 'Invite someone', 'en')] }),
     [`GET /v1/me/articles/${ARTICLE}`]: respond.json(article),
     [`GET /v1/me/article-images/${IMAGE}`]: () => new Response(new Blob(['x'], { type: 'image/webp' }), { status: 200, headers: { 'content-type': 'image/webp' } }),
+    [`PUT /v1/me/articles/${ARTICLE}/reading`]: () => new Response(null, { status: 204 }),
     'POST /v1/tickets': respond.json({ id: ids.a, number: 'OBR-1050' }, 201),
     ...overrides,
   });
   const part = (element: Element, name: string) => shadow(element).querySelector<HTMLElement>(`[part~="${name}"]`);
   const parts = (element: Element, name: string) => [...shadow(element).querySelectorAll<HTMLElement>(`[part~="${name}"]`)];
   const asked = (calls: readonly StubbedCall[]) => calls.filter((call) => call.path.includes('article-suggestions')).map((call) => call.body);
+  const readings = (calls: readonly StubbedCall[]) => calls.filter((call) => call.path.includes('/reading')).map((call) => call.body);
   const choose = async (element: TasukeNewTicket, id: string, value: string) => {
     const select = shadow(element).querySelector<HTMLSelectElement>(`#${id}`);
     if (select === null) throw new Error(`No #${id}`);
@@ -183,7 +185,7 @@ describe('<tasuke-new-ticket> with the articles of the product', () => {
   it('opens an article in place of the form: its words, table, notice, image and links, in its own language', async () => {
     const events = recordEvents('tasuke:article-opened');
     const { api, element } = await opened();
-    expect(api.calls.at(-2)).toEqual({ method: 'GET', path: `/v1/me/articles/${ARTICLE}`, body: undefined });
+    expect(api.calls).toContainEqual({ method: 'GET', path: `/v1/me/articles/${ARTICLE}`, body: undefined });
     expect(events).toEqual([{ type: 'tasuke:article-opened', detail: { articleId: ARTICLE } }]);
     expect(shadow(element).querySelector<HTMLElement>('form')?.hidden).toBe(true);
     const view = part(element, 'article');
@@ -242,6 +244,41 @@ describe('<tasuke-new-ticket> with the articles of the product', () => {
     expect(part(element, 'articles')).toBeNull();
   });
 
+  it('says who sees what they open before they open it', async () => {
+    stubApi(routes());
+    const element = await mount<TasukeNewTicket>('tasuke-new-ticket');
+    await choose(element, 'topic-1', ids.a);
+    expect(text(part(element, 'articles-note'))).toBe('El equipo de soporte puede ver cuáles abres.');
+  });
+
+  it.each([
+    ['article-resolved', { resolved: true }],
+    ['article-continue', { resolved: false }],
+  ])('tells the API that it was opened, and then the answer of %s', async (name, answer) => {
+    const { api, element } = await opened();
+    expect(readings(api.calls)).toEqual([{}]);
+    await click(element, part(element, name));
+    expect(readings(api.calls)).toEqual([{}, answer]);
+  });
+
+  it('takes leaving without an answer for none, and an article that could not be read for unread', async () => {
+    const { api, element } = await opened();
+    await click(element, part(element, 'article-back'));
+    expect(readings(api.calls)).toEqual([{}]);
+    document.body.replaceChildren();
+    const failed = await opened({ [`GET /v1/me/articles/${ARTICLE}`]: respond.problem(404, 'ARTICLE_NOT_FOUND') });
+    await click(failed.element, part(failed.element, 'article-back'));
+    expect(readings(failed.api.calls)).toEqual([]);
+  });
+
+  it('says nothing when the API does not take it', async () => {
+    const { api, element } = await opened({ [`PUT /v1/me/articles/${ARTICLE}/reading`]: respond.problem(500, 'INTERNAL_ERROR') });
+    expect(part(element, 'error')).toBeNull();
+    await click(element, part(element, 'article-resolved'));
+    expect(readings(api.calls)).toHaveLength(2);
+    expect(text(part(element, 'resolved')?.querySelector('h2'))).toBe('Nos alegra que lo hayas resuelto');
+  });
+
   it('says when an article is no longer there or could not be read, with the way back', async () => {
     const { element } = await opened({ [`GET /v1/me/articles/${ARTICLE}`]: respond.problem(404, 'ARTICLE_NOT_FOUND') });
     expect(text(part(element, 'error'))).toContain('Este artículo ya no está disponible.');
@@ -275,6 +312,7 @@ describe('<tasuke-new-ticket> with the articles of the product', () => {
     await choose(element, 'alias', 'alias-1');
     expect(asked(api.calls)).toEqual([{ aliasId: 'alias-1', language: 'es' }]);
     await click(element, parts(element, 'article-button')[0]);
+    expect(readings(api.calls)).toEqual([{ aliasId: 'alias-1' }]);
     expect(api.calls.map((call) => call.path)).toEqual(expect.arrayContaining([`/v1/me/articles/${ARTICLE}?aliasId=alias-1`, `/v1/me/article-images/${IMAGE}?aliasId=alias-1`]));
     await click(element, part(element, 'article-back'));
     await choose(element, 'alias', 'alias-2');

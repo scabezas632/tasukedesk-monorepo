@@ -1055,7 +1055,12 @@ export {
   MAX_SUGGESTION_TEXT,
   publishedArticleSchema,
   saveArticleDraftRequestSchema,
+  readerDataListSchema,
+  readerDataSchema,
+  recordArticleReadingRequestSchema,
   suggestArticlesRequestSchema,
+  ticketArticleReadingListSchema,
+  ticketArticleReadingSchema,
 } from './knowledge.js';
 export type {
   Article,
@@ -1083,6 +1088,11 @@ export type {
   KnowledgeTopicList,
   ListArticlesQuery,
   PublishedArticle,
+  ReaderData,
+  ReaderDataList,
+  RecordArticleReadingRequest,
   SaveArticleDraftRequest,
   SuggestArticlesRequest,
+  TicketArticleReading,
+  TicketArticleReadingList,
 } from './knowledge.js';

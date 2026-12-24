@@ -68,6 +68,28 @@ describe('the articles of Dojo (ADR-0170 §1)', () => {
     expect(callTo('PUT', path)).toBeUndefined();
   });
 
+  it('reads what a customer read before a ticket and how much is kept of them, and erases it', async () => {
+    const [ticket, contact] = [ARTICLE, '3d2f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a04'];
+    const read = { items: [{ articleId: ARTICLE, title: 'Cambiar la clave', readAt: '2026-12-24T12:00:00.000Z', resolved: false, published: true }] };
+    api.stub('GET', `/v1/knowledge/tickets/${ticket}/readings`, { status: 200, body: read });
+    expect(await (await send(jar, `/api/knowledge/tickets/${ticket}/readings`)).json()).toEqual(read);
+
+    const kept = { items: [{ productId: PRODUCT, readings: 3 }] };
+    api.stub('GET', `/v1/knowledge/readers/${contact}`, { status: 200, body: kept });
+    expect(await (await send(jar, `/api/knowledge/readers/${contact}`)).json()).toEqual(kept);
+
+    const path = `/v1/knowledge/products/${PRODUCT}/readers/${contact}`;
+    api.stub('DELETE', path, { status: 204 });
+    expect((await mutate(jar, 'DELETE', `/api/knowledge/products/${PRODUCT}/readers/${contact}`)).status).toBe(204);
+    expect(callTo('DELETE', path)).toBeDefined();
+
+    api.clearCalls();
+    expect((await send(jar, '/api/knowledge/tickets/OBR-1/readings')).status).toBe(422);
+    expect((await send(jar, '/api/knowledge/readers/ana@example.test')).status).toBe(422);
+    expect((await mutate(jar, 'DELETE', `/api/knowledge/products/${PRODUCT}/readers/ana`)).status).toBe(422);
+    expect(api.calls).toHaveLength(0);
+  });
+
   it('changes who is in charge and the day of the review, and refuses what is not a day', async () => {
     const review = { expectedVersion: 3, ownerId: PRODUCT, reviewOn: '2027-06-24' };
     api.stub('PUT', `/v1/knowledge/articles/${ARTICLE}/review`, { status: 200, body: { version: 4 } });

@@ -579,7 +579,17 @@
       "customerHistory": "Otros tickets de este cliente",
       "expand": "Ampliar",
       "reduce": "Reducir",
-      "priority": "Prioridad"
+      "priority": "Prioridad",
+      "articleReadings": {
+        "title": "Artículos que leyó antes de escribir",
+        "answer": {
+          "yes": "Dijo que resolvió su consulta",
+          "no": "Dijo que no resolvió su consulta",
+          "none": "No dijo si le sirvió"
+        },
+        "unpublished": "Ya no está publicado",
+        "opensInNewTab": "(se abre en otra pestaña)"
+      }
     },
     "actions": {
       "label": "Acciones del ticket",
@@ -2222,6 +2232,17 @@
         "title": "No hay tickets que puedas ver",
         "text": "Aquí aparecen los tickets de este contacto que puedes leer."
       }
+    },
+    "articleReadings": {
+      "title": "Artículos que leyó",
+      "text": "Los que abrió en el widget y si le sirvieron. Cada lectura se borra sola a los 12 meses.",
+      "count": "{count} lectura | {count} lecturas",
+      "erase": "Borrar",
+      "eraseOf": "Borrar lo que leyó en {product}",
+      "question": "Se borra para siempre todo lo que la academia de {product} guarda de {name}: los artículos que abrió y sus respuestas. También deja de verse junto a sus tickets, que no cambian.",
+      "confirm": "Borrar para siempre",
+      "erased": "Se borró lo que la academia de {product} guardaba de {name}.",
+      "failed": "No pudimos leer qué guarda la academia de este contacto."
     }
   },
   "config": {

@@ -909,6 +909,15 @@ rutas están en [04](04-casos-de-uso.md).
   petición, se compara y se olvida.
 - **Qué lee un cliente.** Lo publicado en el producto de su token, o en el del alias elegido en un grupo, y las imágenes que eso
   muestra. Con el ajuste apagado, y para un borrador, un archivado o un artículo de otro producto, es el mismo 404.
+- **Lo que leyó (`ArticleReading`, §4).** Abrir un artículo sugerido guarda quién, cuál, cuándo y su respuesta a «¿Resolvió tu
+  consulta?», si la dio. Cerrarlo sin responder no es una respuesta. Volver a abrirlo dentro de las 24 horas, sin un ticket de
+  por medio, actualiza la misma lectura.
+- **Junto al ticket.** Cuando el cliente abre uno, `knowledge` lo sabe por `ticketing.ticket-opened` y lo une a lo que leyó en
+  las 24 horas anteriores en ese producto. Vale para cualquier canal y para un ticket de seguimiento, no para una solicitud
+  interna ni para el que nace al mover o dividir otro. Lo ve quien puede leer el ticket; un rol solo en Dojo, nunca.
+- **Cuánto se guarda (§10).** 12 meses, con un índice TTL. Antes, el administrador del producto borra todo lo de una persona
+  desde su ficha en Contactos. Una lectura no es un evento, porque el outbox y la auditoría no se purgan. Solo el borrado deja
+  uno, `knowledge.reader-erased`, con los ids del producto y del contacto.
 - **Eventos** (`knowledge.article-created`, `-updated`, `-draft-discarded`, `-published`, `-archived`, `-restored`, `-renewed`,
   `-review-changed`): ids, número de versión, día de revisión y quién actuó. Nunca el título ni el texto. El ajuste del producto
   registra `knowledge.settings-changed`, con su valor.
@@ -1045,6 +1054,7 @@ Decisiones donde los documentos no decían. Ninguna cambia un ADR vigente, salvo
 | Aviso (dentro de un artículo: Nota, Consejo, Atención) | callout (`NOTE`, `TIP`, `WARNING`) |
 | Imagen de un artículo | `ArticleImage` |
 | Sugerir artículos en el widget | `KnowledgeSettings.suggestsArticles`; `SuggestArticles` (`POST /v1/me/article-suggestions`) |
+| Lectura (de un artículo, por un cliente) | `ArticleReading`; `RecordArticleReading` (`PUT /v1/me/articles/:id/reading`), `ListTicketReadings`, `EraseReader` |
 | Quién llama | `GetMe` (`GET /v1/me`) |
 | Perfil del agente (la página «Mi perfil», [ADR-0102](adr/0102-perfil-del-agente.md)) | agent profile (`GetOwnProfile`, `GET /v1/me/profile`) |
 | Nombre visible (del agente; lo manda el proveedor confiable) | `Agent.displayName` (`SyncAgentDisplayName` al ingresar, `RenameAgent`; evento `identity.agent-renamed`) |

@@ -300,8 +300,10 @@ import type {
   PublicWidgetAppearance,
   PublishWorkflowVersionRequest,
   PublishedArticle,
+  ReaderDataList,
   ReadinessStatus,
   RecolorTagRequest,
+  RecordArticleReadingRequest,
   RedirectEscalationRequest,
   RefreshSessionRequest,
   RegisterAgentRequest,
@@ -380,6 +382,7 @@ import type {
   TeamList,
   TeamsListParams,
   TicketActivityPage,
+  TicketArticleReadingList,
   TicketAssignment,
   TicketBulkActionRequest,
   TicketBulkActionResults,
@@ -4802,6 +4805,29 @@ export const articleImagesRead = async (productId: string,
 
 
 
+export const getArticleReadingsEraseUrl = (productId: string,
+    contactId: string,) => {
+
+
+
+
+  return `/v1/knowledge/products/${encodeURIComponent(String(productId))}/readers/${encodeURIComponent(String(contactId))}`
+}
+
+export const articleReadingsErase = async (productId: string,
+    contactId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getArticleReadingsEraseUrl(productId,contactId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
 export const getKnowledgeProductsSettingsUrl = (productId: string,) => {
 
 
@@ -4870,6 +4896,48 @@ export const getKnowledgeProductsTopicsUrl = (productId: string,) => {
 export const knowledgeProductsTopics = async (productId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<KnowledgeTopicList> => {
 
   return tasukeFetch<KnowledgeTopicList>(getKnowledgeProductsTopicsUrl(productId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getArticleReadingsReaderUrl = (contactId: string,) => {
+
+
+
+
+  return `/v1/knowledge/readers/${encodeURIComponent(String(contactId))}`
+}
+
+export const articleReadingsReader = async (contactId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<ReaderDataList> => {
+
+  return tasukeFetch<ReaderDataList>(getArticleReadingsReaderUrl(contactId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getArticleReadingsOfTicketUrl = (ticketId: string,) => {
+
+
+
+
+  return `/v1/knowledge/tickets/${encodeURIComponent(String(ticketId))}/readings`
+}
+
+export const articleReadingsOfTicket = async (ticketId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<TicketArticleReadingList> => {
+
+  return tasukeFetch<TicketArticleReadingList>(getArticleReadingsOfTicketUrl(ticketId),
   {
     ...options,
     method: 'GET'
@@ -5556,6 +5624,42 @@ export const customerArticlesRead = async (id: string,
     method: 'GET'
 
 
+  }
+);}
+
+
+
+export const getCustomerArticlesRecordReadingUrl = (id: string,) => {
+
+
+
+
+  return `/v1/me/articles/${encodeURIComponent(String(id))}/reading`
+}
+
+export const customerArticlesRecordReading = async (id: string,
+    recordArticleReadingRequest: RecordArticleReadingRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<void>(getCustomerArticlesRecordReadingUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(recordArticleReadingRequest)
   }
 );}
 

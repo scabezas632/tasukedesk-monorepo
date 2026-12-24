@@ -254,6 +254,14 @@ export class WidgetApi {
     return this.call(() => this.client.customerArticlesRead(articleId, aliasId === undefined ? {} : { aliasId }));
   }
 
+  /**
+   * ADR-0170 §4: the customer opened the article or, with `resolved`, said whether it solved their request. The agents who read the ticket they open next see it, which the
+   * widget says before anything is opened.
+   */
+  async recordArticleReading(articleId: string, aliasId?: string, resolved?: boolean): Promise<void> {
+    await this.call(() => this.client.customerArticlesRecordReading(articleId, { ...(aliasId === undefined ? {} : { aliasId }), ...(resolved === undefined ? {} : { resolved }) }));
+  }
+
   /** The bytes of an image an article shows: like a file of a request, the route asks for the token, so the caller turns the `Blob` into an object URL. */
   articleImage(imageId: string, aliasId?: string): Promise<Blob> {
     return this.call(() => this.client.customerArticlesImage(imageId, aliasId === undefined ? {} : { aliasId }));

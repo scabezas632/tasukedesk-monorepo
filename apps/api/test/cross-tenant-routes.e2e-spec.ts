@@ -169,6 +169,10 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'GET /v1/knowledge/products/{productId}/topics': (_, b) => [answering(probe('attacker', 'GET', `/v1/knowledge/products/${b.productId}/topics`, 200), { items: [] })],
   'GET /v1/knowledge/products/{productId}/settings': (_, b) => [answering(probe('attacker', 'GET', `/v1/knowledge/products/${b.productId}/settings`, 200), { suggestsArticles: false })], // the attacker's forged role names B's id; B has them on
   'PUT /v1/knowledge/products/{productId}/settings': (_, b) => [probe('attacker', 'PUT', `/v1/knowledge/products/${b.productId}/settings`, 403, { suggestsArticles: false })],
+  // ADR-0170 §4, §10: what B's customer read is neither told, counted nor erased from A, whose attacker's forged role names B's product.
+  'GET /v1/knowledge/tickets/{ticketId}/readings': (_, b) => [answering(probe('attacker', 'GET', `/v1/knowledge/tickets/${b.ticketId}/readings`, 200), { items: [] })],
+  'GET /v1/knowledge/readers/{contactId}': (_, b) => [answering(probe('attacker', 'GET', `/v1/knowledge/readers/${b.contactId}`, 200), { items: [] })],
+  'DELETE /v1/knowledge/products/{productId}/readers/{contactId}': (_, b) => [probe('attacker', 'DELETE', `/v1/knowledge/products/${b.productId}/readers/${b.contactId}`, 403)],
   'GET /v1/knowledge/products/{productId}/authors': (_, b) => [answering(probe('attacker', 'GET', `/v1/knowledge/products/${b.productId}/authors`, 200), { items: [{ agentId: expect.any(String) as unknown, displayName: 'Canary Boss A' }] })], // A's agents only: the attacker, whose forged role names B's id
   // B's product takes no image from A, and an image of B is none under B's product nor under A's own.
   'POST /v1/knowledge/products/{productId}/images': (_, b) => [probe('attacker', 'POST', `/v1/knowledge/products/${b.productId}/images`, UNKNOWN_REFERENCE)],
@@ -343,6 +347,10 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
     answering(probe('groupCustomer', 'POST', '/v1/me/article-suggestions', 200, { topicId: b.topicId, text: 'canary' }), { items: [] }),
   ],
   'GET /v1/me/articles/{id}': (_, b) => [probe('customer', 'GET', `/v1/me/articles/${b.articleId}`, NOT_FOUND), probe('groupCustomer', 'GET', `/v1/me/articles/${b.articleId}`, NOT_FOUND)],
+  'PUT /v1/me/articles/{id}/reading': (_, b) => [
+    probe('customer', 'PUT', `/v1/me/articles/${b.articleId}/reading`, NOT_FOUND, { resolved: true }),
+    probe('groupCustomer', 'PUT', `/v1/me/articles/${b.articleId}/reading`, NOT_FOUND, { resolved: true }),
+  ],
   'GET /v1/me/article-images/{id}': (_, b) => [probe('customer', 'GET', `/v1/me/article-images/${b.articleImageId}`, NOT_FOUND), probe('groupCustomer', 'GET', `/v1/me/article-images/${b.articleImageId}`, NOT_FOUND)],
   // ADR-0118 §10: B's ticket is not A's customer's: "not found" for a customer of A's product and of A's group.
   'PUT /v1/me/tickets/{id}/custom-fields': (_, b) => [
@@ -994,6 +1002,16 @@ async function storeLinearOfB(world: ReturnType<typeof twoTenantWorld>): Promise
     linkedBy: null,
     updatedAt: now,
     updatedBy: null,
+  } as never);
+  await data.collection('article_readings').insertOne({
+    _id: toBinary('00000000-0000-7000-8000-0000000000a9'),
+    tenantId: toBinary(b.tenantId),
+    productId: toBinary(b.productId),
+    contactId: toBinary(b.contactId),
+    articleId: toBinary(b.articleId),
+    readAt: now,
+    resolved: false,
+    ticketIds: [toBinary(b.ticketId)],
   } as never);
   await data.collection('linear_ticket_issues').insertOne({
     _id: toBinary(B_LINEAR.issueRowId),

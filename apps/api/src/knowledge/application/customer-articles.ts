@@ -24,14 +24,14 @@ export interface CustomerArticlesDeps {
   readonly clock: Clock;
 }
 
-interface CustomerQuery {
+export interface CustomerQuery {
   readonly actor: ActorRef;
   /** The caller's text: the alias chosen in the widget of a group (ADR-0116 §9). */
   readonly aliasId?: string | undefined;
 }
 
 /** The product whose articles the customer is offered. None while it has the suggestions off: in this stage the form is the only place where a customer meets them. */
-async function offeringTo(deps: Pick<CustomerArticlesDeps, 'customers' | 'settings'>, { actor, aliasId }: CustomerQuery): ReturnType<KnowledgeCustomerSource['sourceOf']> {
+export async function offeringTo(deps: Pick<CustomerArticlesDeps, 'customers' | 'settings'>, { actor, aliasId }: CustomerQuery): ReturnType<KnowledgeCustomerSource['sourceOf']> {
   const source = await deps.customers.sourceOf(actor, aliasId);
   return source.isSome() && (await deps.settings.of(source.unwrap().productId)).suggestsArticles ? source : None;
 }

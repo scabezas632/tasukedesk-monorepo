@@ -579,7 +579,17 @@
       "customerHistory": "Other tickets of this customer",
       "expand": "Expand",
       "reduce": "Reduce",
-      "priority": "Priority"
+      "priority": "Priority",
+      "articleReadings": {
+        "title": "Articles they read before writing",
+        "answer": {
+          "yes": "Said it solved their request",
+          "no": "Said it did not solve their request",
+          "none": "Did not say whether it helped"
+        },
+        "unpublished": "No longer published",
+        "opensInNewTab": "(opens in another tab)"
+      }
     },
     "actions": {
       "label": "Ticket actions",
@@ -2222,6 +2232,17 @@
         "title": "No tickets you can see",
         "text": "The tickets of this contact that you can read appear here."
       }
+    },
+    "articleReadings": {
+      "title": "Articles they read",
+      "text": "The ones they opened in the widget and whether they helped. Each reading is erased by itself after 12 months.",
+      "count": "{count} reading | {count} readings",
+      "erase": "Erase",
+      "eraseOf": "Erase what they read in {product}",
+      "question": "Everything the academy of {product} keeps of {name} is erased for good: the articles they opened and their answers. It also stops showing beside their tickets, which do not change.",
+      "confirm": "Erase for good",
+      "erased": "What the academy of {product} kept of {name} was erased.",
+      "failed": "We could not read what the academy keeps of this contact."
     }
   },
   "config": {

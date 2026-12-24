@@ -456,7 +456,9 @@ Los elementos son:
   cliente escribió y no envió va en el cuerpo, nunca en la dirección, sirve solo para comparar y no se guarda ni se
   registra. El artículo (`GET /v1/me/articles/:id`) se abre en lugar del formulario, que conserva todo lo escrito, y
   termina en «¿Resolvió tu consulta?»: «Sí» cierra el formulario sin enviar nada y «No, continuar» vuelve a él. Las
-  sugerencias nunca bloquean «Enviar consulta»: si tardan o fallan, el widget no dice nada.
+  sugerencias nunca bloquean «Enviar consulta»: si tardan o fallan, el widget no dice nada. Bajo las sugerencias, el
+  widget avisa «El equipo de soporte puede ver cuáles abres.»: cada artículo abierto, y la respuesta si la hay, se
+  registran con `PUT /v1/me/articles/:id/reading`. Nada espera ese registro, y si falla el widget no dice nada.
 - **Opciones y contexto del producto (ADR-0118 §7, §8):** el token del cliente puede traer dos claims opcionales, con
   claves planas también en el token de un grupo:
 

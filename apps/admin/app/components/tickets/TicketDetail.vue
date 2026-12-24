@@ -46,6 +46,7 @@ import { readActivityView, storeActivityView } from '../../utils/ticket-activity
 import type { ActivityView } from '../../utils/ticket-activity';
 import EscalationsPanel from '../escalations/EscalationsPanel.vue';
 import RelatedTicketsSection from './RelatedTicketsSection.vue';
+import TicketArticleReadings from './TicketArticleReadings.vue';
 import TicketLinearIssue from './TicketLinearIssue.vue';
 import TicketTimeInStatus from './TicketTimeInStatus.vue';
 import TicketSystemContext from './TicketSystemContext.vue';
@@ -1026,6 +1027,11 @@ const onTouchEnd = (event: TouchEvent): void => {
         :ticket-id="ticket.id"
         :can-create="worksInProduct(me, ticket.productId ?? undefined)"
         :revision="`${ticket.productId ?? ''}|${ticket.statusId}|${ticket.discard ? 'discarded' : ''}`"
+      />
+      <!-- ADR-0170 §4: what the customer read before they wrote; nothing for a ticket without readings. -->
+      <TicketArticleReadings
+        :ticket-id="ticket.id"
+        :now="clock"
       />
       <!-- ADR-0118 §6, §10: the custom field values, by their labels, editable by the agents who change the topic; nothing for a ticket and product without them. -->
       <TicketCustomFields

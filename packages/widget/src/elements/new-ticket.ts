@@ -629,6 +629,12 @@ export class TasukeNewTicket extends TasukeElement {
     return articleId;
   }
 
+  /** ADR-0170 §4: the answer to «¿Resolvió tu consulta?»; «No, continuar» goes back to where they were. */
+  private async answerArticle(resolved: boolean): Promise<void> {
+    this.articles.answer(resolved);
+    await (resolved ? this.resolve() : this.closeArticle());
+  }
+
   /** ADR-0170 §4: «Sí» closes the form. Nothing was sent, and the view says so; the draft stays until the customer leaves, in case they pressed it by mistake. */
   private async resolve(): Promise<void> {
     this.leaveArticle();
@@ -780,7 +786,7 @@ export class TasukeNewTicket extends TasukeElement {
   override render(): TemplateResult {
     if (this.sent !== undefined) return this.renderSent(this.sent);
     if (this.resolved) return this.renderResolved();
-    return html`${this.renderForm()}${renderArticle(this, this.articles, this.inPanel, { resolved: () => void this.resolve(), back: () => void this.closeArticle() })}`;
+    return html`${this.renderForm()}${renderArticle(this, this.articles, this.inPanel, { answer: (resolved) => void this.answerArticle(resolved), back: () => void this.closeArticle() })}`;
   }
 
   /** The form stays in the page, hidden, while an article is open: nothing of it is lost. */

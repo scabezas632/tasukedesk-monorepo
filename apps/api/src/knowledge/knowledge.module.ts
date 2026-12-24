@@ -1,12 +1,16 @@
-import { Module } from '@nestjs/common';
-import type { FactoryProvider, Type } from '@nestjs/common';
+import { Inject, Injectable, Module } from '@nestjs/common';
+import type { FactoryProvider, OnModuleInit, Type } from '@nestjs/common';
 import type { Model } from 'mongoose';
 import { ContactsModule } from '../contacts/contacts.module.js';
 import { IdentityModule } from '../identity/identity.module.js';
 import { productEraserRegistration, ProductErasureModule } from '../products/product-erasure.module.js';
 import { ProductsModule } from '../products/products.module.js';
+import type { EventRecorder } from '../shared/application/event-recorder.js';
 import type { Scheduler } from '../shared/application/scheduler.js';
 import type { UnitOfWork } from '../shared/application/unit-of-work.js';
+import { EventingModule } from '../shared/infrastructure/eventing.module.js';
+import type { EventHandlerRegistry } from '../shared/infrastructure/messaging/event-handler-registry.js';
+import { EVENT_HANDLER_REGISTRY, EVENT_RECORDER } from '../shared/infrastructure/messaging/messaging.tokens.js';
 import { NestAppLogger } from '../shared/infrastructure/nest-app-logger.js';
 import { MongoModule } from '../shared/infrastructure/persistence/mongo.module.js';
 import { UNIT_OF_WORK } from '../shared/infrastructure/persistence/persistence.tokens.js';
@@ -17,12 +21,14 @@ import { TENANT_CONTEXT } from '../shared/infrastructure/tenancy/tenancy.tokens.
 import type { TenantContext } from '../shared/infrastructure/tenancy/tenant-context.js';
 import type { Clock } from '../shared/kernel/clock.js';
 import type { DomainContextFactory } from '../shared/kernel/domain-context.js';
+import type { IdGenerator } from '../shared/kernel/id-generator.js';
 import { SharedModule } from '../shared/shared.module.js';
-import { CLOCK, DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
+import { CLOCK, DOMAIN_CONTEXT_FACTORY, ID_GENERATOR } from '../shared/shared.tokens.js';
 import { AnnounceArticleEditing, LeaveArticleEditing } from './application/article-editing.js';
 import { ReadArticleImage, UploadArticleImage } from './application/article-images.js';
 import { GetArticle, GetArticleVersion, ListArticles, ListArticleVersions, ListKnowledgeTopics } from './application/article-reading.js';
 import type { ArticleReadingDeps } from './application/article-reading.js';
+import { EraseReader, LinkReadingsToTicket, ListReaderData, ListTicketReadings, RecordArticleReading } from './application/article-readings.js';
 import { ChangeArticleReview, ListKnowledgeAuthors, RenewArticle } from './application/article-review.js';
 import { ArchiveArticle, CreateArticle, DiscardArticleDraft, PublishArticle, RestoreArticle, SaveArticleDraft } from './application/article-writing.js';
 import type { ArticleWritingDeps } from './application/article-writing.js';
@@ -33,6 +39,7 @@ import { ChangeKnowledgeSettings, GetKnowledgeSettings } from './application/kno
 import { ListKnowledgeProducts } from './application/list-knowledge-products.js';
 import type { ArticleImageNormalizer, ArticleImageStore } from './application/ports/article-images.js';
 import type { ArticleEditingStore } from './application/ports/article-editing.store.js';
+import type { ArticleReadingStore } from './application/ports/article-reading.store.js';
 import type { KnowledgeAgentNames } from './application/ports/knowledge-agent-names.js';
 import type { KnowledgeAuthorDirectory } from './application/ports/knowledge-author.directory.js';
 import type { KnowledgeCustomerSource } from './application/ports/knowledge-customer.source.js';
@@ -44,11 +51,14 @@ import type { ArticleRepository, ArticleVersionRepository } from './domain/artic
 import type { KnowledgeSettingsRepository } from './domain/knowledge-settings.repository.js';
 import { SharpArticleImageNormalizer } from './infrastructure/article-images/sharp-article-image.normalizer.js';
 import { ArticleImagesController } from './infrastructure/http/article-images.controller.js';
+import { ArticleReadingsController } from './infrastructure/http/article-readings.controller.js';
 import { ArticlesController } from './infrastructure/http/articles.controller.js';
 import { CustomerArticlesController } from './infrastructure/http/customer-articles.controller.js';
 import { KnowledgeProductsController } from './infrastructure/http/knowledge-products.controller.js';
 import { KnowledgeProductEraser } from './infrastructure/knowledge-product-eraser.js';
+import { ArticleReadingsHandler } from './infrastructure/messaging/article-readings.handler.js';
 import type { ArticleImageDoc } from './infrastructure/persistence/article-image.schema.js';
+import type { ArticleReadingDoc } from './infrastructure/persistence/article-reading.schema.js';
 import type { ArticleDoc, ArticleEditorDoc, ArticleVersionDoc } from './infrastructure/persistence/article.schema.js';
 import type { KnowledgeSettingsDoc } from './infrastructure/persistence/knowledge-settings.schema.js';
 import { KnowledgeTaskRegistration } from './infrastructure/scheduling/sweep-unused-images.task-handler.js';
@@ -61,6 +71,8 @@ import {
   ARTICLE_IMAGE_REPOSITORY,
   ARTICLE_IMAGE_STORE,
   ARTICLE_MODEL,
+  ARTICLE_READING_MODEL,
+  ARTICLE_READING_STORE,
   ARTICLE_REPOSITORY,
   ARTICLE_VERSION_MODEL,
   ARTICLE_VERSION_REPOSITORY,
@@ -103,13 +115,26 @@ const reading = <T>(useCase: Type<T> & (new (deps: ArticleReadingDeps) => T)): F
   inject: [ARTICLE_REPOSITORY, ARTICLE_VERSION_REPOSITORY, KNOWLEDGE_TOPIC_DIRECTORY, KNOWLEDGE_AGENT_NAMES, KNOWLEDGE_AUTHOR_DIRECTORY, CLOCK, KnowledgeAccessPolicy],
 });
 
+/** The academy listens to one event of the tickets, published by `ticketing`: that a customer opened one (ADR-0170 §4, §11). */
+@Injectable()
+class KnowledgeHandlerRegistration implements OnModuleInit {
+  constructor(
+    @Inject(EVENT_HANDLER_REGISTRY) private readonly registry: EventHandlerRegistry,
+    @Inject(LinkReadingsToTicket) private readonly link: LinkReadingsToTicket,
+  ) {}
+
+  onModuleInit(): void {
+    this.registry.register(new ArticleReadingsHandler(this.link));
+  }
+}
+
 /**
  * The knowledge context (ADR-0170 §11): the academy the panel calls «Dojo». Nest wiring only. It and `ticketing` never import each other (a lint rule checks it): what one needs of
  * the other goes through a published event or the panel. What it asks of a product and of an agent comes through ports those contexts implement.
  */
 @Module({
-  imports: [MongoModule, SharedModule, ProductsModule, IdentityModule, ContactsModule, ProductErasureModule, SchedulingModule, KnowledgeStoreModule],
-  controllers: [KnowledgeProductsController, ArticlesController, ArticleImagesController, CustomerArticlesController],
+  imports: [MongoModule, SharedModule, ProductsModule, IdentityModule, ContactsModule, ProductErasureModule, SchedulingModule, EventingModule, KnowledgeStoreModule],
+  controllers: [KnowledgeProductsController, ArticlesController, ArticleImagesController, ArticleReadingsController, CustomerArticlesController],
   providers: [
     { provide: KnowledgeAccessPolicy, useFactory: () => new KnowledgeAccessPolicy() },
     {
@@ -184,21 +209,43 @@ const reading = <T>(useCase: Type<T> & (new (deps: ArticleReadingDeps) => T)): F
       useFactory: (images: ReadArticleImage, settings: KnowledgeSettingsRepository, customers: KnowledgeCustomerSource) => new ReadCustomerArticleImage({ images, settings, customers }),
       inject: [ReadArticleImage, KNOWLEDGE_SETTINGS_REPOSITORY, KNOWLEDGE_CUSTOMER_SOURCE],
     },
+    // ADR-0170 §4, §10: what a customer read, for the agent who answers them, and its erasure.
+    {
+      provide: RecordArticleReading,
+      useFactory: (articles: ArticleRepository, settings: KnowledgeSettingsRepository, customers: KnowledgeCustomerSource, readings: ArticleReadingStore, clock: Clock, ids: IdGenerator) =>
+        new RecordArticleReading({ articles, settings, customers, readings, clock, ids }),
+      inject: [ARTICLE_REPOSITORY, KNOWLEDGE_SETTINGS_REPOSITORY, KNOWLEDGE_CUSTOMER_SOURCE, ARTICLE_READING_STORE, CLOCK, ID_GENERATOR],
+    },
+    { provide: LinkReadingsToTicket, useFactory: (readings: ArticleReadingStore) => new LinkReadingsToTicket(readings), inject: [ARTICLE_READING_STORE] },
+    {
+      provide: ListTicketReadings,
+      useFactory: (readings: ArticleReadingStore, articles: ArticleRepository, versions: ArticleVersionRepository) => new ListTicketReadings({ readings, articles, versions }),
+      inject: [ARTICLE_READING_STORE, ARTICLE_REPOSITORY, ARTICLE_VERSION_REPOSITORY],
+    },
+    { provide: ListReaderData, useFactory: (readings: ArticleReadingStore, policy: KnowledgeAccessPolicy) => new ListReaderData({ readings, policy }), inject: [ARTICLE_READING_STORE, KnowledgeAccessPolicy] },
+    {
+      provide: EraseReader,
+      useFactory: (readings: ArticleReadingStore, products: KnowledgeProductDirectory, policy: KnowledgeAccessPolicy, events: EventRecorder, unitOfWork: UnitOfWork, contexts: DomainContextFactory) =>
+        new EraseReader({ readings, products, policy, events, unitOfWork, contexts }),
+      inject: [ARTICLE_READING_STORE, KNOWLEDGE_PRODUCT_DIRECTORY, KnowledgeAccessPolicy, EVENT_RECORDER, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+    },
+    KnowledgeHandlerRegistration,
     KnowledgeTaskRegistration,
     // ADR-0115 §3: what the academy keeps of a product that is deleted.
     productEraserRegistration(
       'knowledge',
-      (articles: Model<ArticleDoc>, versions: Model<ArticleVersionDoc>, editors: Model<ArticleEditorDoc>, images: Model<ArticleImageDoc>, settings: Model<KnowledgeSettingsDoc>, store: ArticleImageStore, tenants: TenantContext) =>
+      (articles: Model<ArticleDoc>, versions: Model<ArticleVersionDoc>, editors: Model<ArticleEditorDoc>, images: Model<ArticleImageDoc>, settings: Model<KnowledgeSettingsDoc>, readings: Model<ArticleReadingDoc>, store: ArticleImageStore, tenants: TenantContext) =>
         new KnowledgeProductEraser({
           articles: new TenantScopedCollection(articles, tenants),
           versions: new TenantScopedCollection(versions, tenants),
           editors: new TenantScopedCollection(editors, tenants),
           images: new TenantScopedCollection(images, tenants),
           settings: new TenantScopedCollection(settings, tenants),
+          readings: new TenantScopedCollection(readings, tenants),
           store,
           logger: new NestAppLogger(KnowledgeProductEraser.name),
         }),
-      [ARTICLE_MODEL, ARTICLE_VERSION_MODEL, ARTICLE_EDITOR_MODEL, ARTICLE_IMAGE_MODEL, KNOWLEDGE_SETTINGS_MODEL, ARTICLE_IMAGE_STORE, TENANT_CONTEXT],
+      [ARTICLE_MODEL, ARTICLE_VERSION_MODEL, ARTICLE_EDITOR_MODEL, ARTICLE_IMAGE_MODEL, KNOWLEDGE_SETTINGS_MODEL, ARTICLE_READING_MODEL, ARTICLE_IMAGE_STORE, TENANT_CONTEXT],
     ),
   ],
 })

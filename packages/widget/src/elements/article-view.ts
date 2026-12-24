@@ -59,6 +59,11 @@ export const articleStyles = css`
     font-size: 0.8125rem;
     overflow-wrap: anywhere;
   }
+  .articles-note {
+    padding: var(--_space-1) var(--_space-2);
+    color: var(--_muted);
+    font-size: 0.8125rem;
+  }
   .article-button svg {
     grid-column: 2;
     grid-row: 1 / span 2;
@@ -154,7 +159,10 @@ export const articleStyles = css`
   }
 `;
 
-/** The articles offered for the request: the title is what is pressed, one or two lines say what each is about. Parts `articles` and `article-button`. */
+/**
+ * The articles offered for the request: the title is what is pressed, one or two lines say what each is about. Under them, who sees
+ * what is opened (ADR-0170 §10), said before anything is. Parts `articles`, `article-button` and `articles-note`.
+ */
 export function renderArticles(element: TasukeElement, items: readonly ArticleSuggestion[], open: (article: ArticleSuggestion) => void): TemplateResult {
   return html`<section class="card articles" part="articles" aria-labelledby="articles-title">
     <h3 id="articles-title">${element.t('articles.title')}</h3>
@@ -168,12 +176,15 @@ export function renderArticles(element: TasukeElement, items: readonly ArticleSu
           </li>`,
       )}
     </ul>
+    <p class="articles-note" part="articles-note">${element.t('articles.note')}</p>
   </section>`;
 }
 
 /** What the reader of an article does next. */
 export interface ArticleActions {
-  readonly resolved: () => void;
+  /** «Sí» or «No, continuar». */
+  readonly answer: (resolved: boolean) => void;
+  /** Back to the form without an answer. */
   readonly back: () => void;
 }
 
@@ -200,8 +211,8 @@ export function renderArticle(element: TasukeElement, articles: ArticleSuggestio
       ? html`<section class="card question" part="article-question" aria-labelledby="question-title">
           <h3 id="question-title">${element.t('articles.question')}</h3>
           <div class="question-actions">
-            <button type="button" class="secondary" part="article-resolved" @click=${actions.resolved}>${element.t('articles.yes')}</button>
-            <button type="button" class="secondary" part="article-continue" @click=${actions.back}>${element.t('articles.no')}</button>
+            <button type="button" class="secondary" part="article-resolved" @click=${() => actions.answer(true)}>${element.t('articles.yes')}</button>
+            <button type="button" class="secondary" part="article-continue" @click=${() => actions.answer(false)}>${element.t('articles.no')}</button>
           </div>
         </section>`
       : nothing}

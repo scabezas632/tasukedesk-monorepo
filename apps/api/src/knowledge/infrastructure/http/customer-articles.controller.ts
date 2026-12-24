@@ -1,14 +1,16 @@
-import { Body, Controller, Get, HttpCode, Param, Post, Query, Res, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Post, Put, Query, Res, UseGuards } from '@nestjs/common';
 import type { StreamableFile } from '@nestjs/common';
 import { ApiResponse } from '@nestjs/swagger';
-import { articleSuggestionListSchema, customerArticleQuerySchema, customerArticleSchema, suggestArticlesRequestSchema } from '@tasuke/contracts';
-import type { ArticleSuggestionList, CustomerArticle, CustomerArticleQuery, SuggestArticlesRequest } from '@tasuke/contracts';
+import { articleSuggestionListSchema, customerArticleQuerySchema, customerArticleSchema, recordArticleReadingRequestSchema, suggestArticlesRequestSchema } from '@tasuke/contracts';
+import type { ArticleSuggestionList, CustomerArticle, CustomerArticleQuery, RecordArticleReadingRequest, SuggestArticlesRequest } from '@tasuke/contracts';
 import { z } from 'zod';
 import { ContactAuthGuard, CurrentContact } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
 import type { ContactActor } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
+import { ApiNoContent } from '../../../shared/infrastructure/http/openapi/api-no-content.decorator.js';
 import { ApiOk } from '../../../shared/infrastructure/http/openapi/api-ok.decorator.js';
 import { ApiProblems } from '../../../shared/infrastructure/http/openapi/api-problems.decorator.js';
 import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
+import { RecordArticleReading } from '../../application/article-readings.js';
 import { GetCustomerArticle, ReadCustomerArticleImage, SuggestArticles } from '../../application/customer-articles.js';
 import { ARTICLE_IMAGE_CONTENT_TYPE } from '../../application/ports/article-images.js';
 import { articleImageResponse } from './article-image.response.js';
@@ -25,6 +27,7 @@ export class CustomerArticlesController {
     private readonly suggestArticles: SuggestArticles,
     private readonly getArticle: GetCustomerArticle,
     private readonly readImage: ReadCustomerArticleImage,
+    private readonly recordReadingOf: RecordArticleReading,
   ) {}
 
   /**
@@ -46,6 +49,18 @@ export class CustomerArticlesController {
   @ApiProblems(401, 403, 404, 422, 500, 503)
   async read(@Param({ schema: articlePath }) path: ArticlePath, @Query({ schema: customerArticleQuerySchema }) query: CustomerArticleQuery, @CurrentContact() actor: ContactActor): Promise<CustomerArticle> {
     return { ...orProblem(await this.getArticle.execute({ actor, articleId: path.id, aliasId: query.aliasId })) };
+  }
+
+  /**
+   * The customer opened the article, or said whether it solved their request. The agents who read the ticket they open in the next day see it next to it; it is forgotten after twelve
+   * months. Said again it is the same reading, and without `resolved` it keeps the answer it had. 404 `ARTICLE_NOT_FOUND` as for reading it.
+   */
+  @Put('articles/:id/reading')
+  @HttpCode(204)
+  @ApiNoContent({ description: 'The reading is kept' })
+  @ApiProblems(400, 401, 403, 404, 422, 500, 503)
+  async recordReading(@Param({ schema: articlePath }) path: ArticlePath, @Body({ schema: recordArticleReadingRequestSchema }) body: RecordArticleReadingRequest, @CurrentContact() actor: ContactActor): Promise<void> {
+    orProblem(await this.recordReadingOf.execute({ actor, articleId: path.id, ...body }));
   }
 
   /** An image that a published article of the customer's product shows now, as WebP. Anything else is the same 404 `ARTICLE_IMAGE_NOT_FOUND`. */

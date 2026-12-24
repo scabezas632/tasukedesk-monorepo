@@ -96,6 +96,12 @@
 - Lo que un cliente escribe en el widget y todavía no envió se usa solo para comparar con los artículos del producto, si este
   los ofrece: viaja en el cuerpo de la petición y no se guarda ni aparece en registros, trazas o eventos
   ([ADR-0170](adr/0170-academia-para-clientes.md) §4).
+- La academia guarda de cada cliente qué artículo abrió, cuándo y si le sirvió, durante **12 meses**. El widget se lo avisa
+  antes de que abra uno. Lo ve quien puede leer el ticket que abrió después. El administrador del producto puede borrarlo
+  antes, desde la ficha del contacto, y la auditoría guarda ese borrado solo con ids
+  ([ADR-0170](adr/0170-academia-para-clientes.md) §10).
+  - **Límite conocido:** quien entró por el widget de un grupo y nunca abrió un ticket en el producto no aparece en Contactos
+    ([ADR-0057](adr/0057-lectura-de-contactos-en-el-panel.md)). Lo que leyó se borra por la API, con su id, o al cumplir los 12 meses.
 
 ### Registro de terceros que procesan datos (versión alojada)
 

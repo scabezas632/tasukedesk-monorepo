@@ -98,7 +98,7 @@ test.describe('the widget against the real API', () => {
   });
 
   // ADR-0170 §4 on the real API: an article written in Dojo reaches the form of a product that turned the suggestions on, its image included, across origins; nothing before.
-  test('offers a published article for the topic once the product turns it on, and opens it with its image @critical', async ({ host, realStack }) => {
+  test('offers a published article for the topic once the product turns it on, and opens it with its image, and tells the agent what was read @critical', async ({ host, realStack }) => {
     const agent = createClient({ baseUrl: realStack.apiUrl, auth: { type: 'bearer', getToken: () => realStack.agentToken } });
     const { launcher, panel } = host;
     const openTopic = async (): Promise<void> => {
@@ -135,6 +135,15 @@ test.describe('the widget against the real API', () => {
       await expect.poll(() => image.evaluate((element: HTMLImageElement) => element.naturalWidth)).toBe(200);
       await panel.getByRole('button', { name: copy('articles.no') }).click();
       await expect(panel.getByRole('button', { name: /Recuperar el acceso/ })).toBeFocused();
+
+      // And the agent who reads the request sees what the customer had read, with their answer.
+      await panel.getByLabel(copy('newTicket.message')).fill('Sigo sin poder entrar');
+      const sent = host.page.waitForResponse((response) => new URL(response.url()).pathname === '/v1/tickets' && response.request().method() === 'POST');
+      await panel.getByRole('button', { name: copy('newTicket.submit') }).click();
+      const { id: ticketId } = (await (await sent).json()) as { id: string };
+      await expect
+        .poll(async () => (await agent.articleReadingsOfTicket(ticketId)).items.map(({ articleId, title, resolved }) => ({ articleId, title, resolved })), { timeout: 15_000 })
+        .toEqual([{ articleId: id, title: 'Recuperar el acceso', resolved: false }]);
     } finally {
       await agent.knowledgeProductsChangeSettings(realStack.productId, { suggestsArticles: false });
     }
