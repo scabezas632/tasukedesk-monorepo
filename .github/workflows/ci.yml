@@ -295,7 +295,8 @@ jobs:
         run: pnpm turbo run test --filter=api
 
   # The lint of apps/admin, apart from `verify` and in parallel with it: inside `verify` it took about 14.5 minutes in run
-  # 47863079847, racing the panel's unit tests, and was the longest task of that job. Type-aware eslint over the panel
+  # 47863079847, racing the panel's unit tests, and was the longest task of that job. Most of that time went into
+  # reloading the TypeScript project, which apps/admin/eslint.config.mjs now avoids. Type-aware eslint over the panel
   # outgrows the runner's default V8 heap (about 2 GB): the release run 39245902878 died there with "JavaScript heap out
   # of memory", so it keeps a 4 GB ceiling (a ceiling, not a reservation). The builds it depends on (`^build`: the SDK and
   # the contracts) come from the turbo cache `verify` saved on an earlier run, since this run's `verify` is still running;
