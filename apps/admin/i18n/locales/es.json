@@ -820,6 +820,17 @@
       "unverified": "Remitente no verificado",
       "unverifiedHint": "El correo no pasó SPF ni DKIM alineados con su remitente: puede no ser de quien dice.",
       "showQuoted": "Mostrar texto citado",
+      "history": {
+        "title": "Historial del correo",
+        "before": "{count} mensaje anterior a este ticket | {count} mensajes anteriores a este ticket",
+        "quoted": "{count} mensaje citado en este correo | {count} mensajes citados en este correo",
+        "show": "Mostrar",
+        "hide": "Ocultar",
+        "mark": "citado",
+        "unknownAuthor": "Autor sin identificar",
+        "unverified": "Autores y fechas vienen del texto del correo, sin verificar.",
+        "only": "Solo reenvió el historial, sin agregar texto."
+      },
       "table": "Tabla del correo",
       "signature": "Firma",
       "truncated": "El correo era más largo: el texto completo está en el adjunto «mensaje-completo.txt».",

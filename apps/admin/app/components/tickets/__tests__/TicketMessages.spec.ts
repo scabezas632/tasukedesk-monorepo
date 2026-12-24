@@ -895,3 +895,69 @@ describe('an agent\'s e-mail recorded as a reply (ADR-0150 §5)', () => {
     expect(article.find('[data-part="agent-email"]').exists()).toBe(false);
   });
 });
+
+describe('the history an e-mail brings (ADR-0167 §6)', () => {
+  const HISTORY = '________________________________\nDe: Marco Díaz <marco@acme.example>\nEnviado: 17 dic 2026 11:40\nAsunto: Factura\n\nSe envió una sola vez.\n\nDe: Ana Rojas <ana@acme.example>\nEnviado: 17 dic 2026 9:12\nAsunto: Factura\n\nAparece dos veces.';
+  const emailed = (id: string, own: string, overrides: Record<string, unknown> = {}) => {
+    const body = `${own}${HISTORY}`;
+    const span = (words: string) => ({ start: body.indexOf(words), length: words.length });
+    const [marco, ana] = [own.length, body.indexOf('De: Ana')];
+    const quotedMessages = [
+      { start: marco, length: ana - marco, textStart: body.indexOf('\nSe envió'), depth: 0, author: span('Marco Díaz'), date: span('17 dic 2026 11:40') },
+      { start: ana, length: body.length - ana, textStart: body.indexOf('\nAparece'), depth: 0, author: span('Ana Rojas'), date: span('17 dic 2026 9:12') },
+    ];
+    return { ...ticket().messages[0]!, id, body, email: { senderAuthenticated: true, quoteStart: own === '' ? null : marco, truncated: false, rejectedAttachments: [], signatureStart: null, inlineImages: [], quotedMessages, ...overrides } };
+  };
+  const histories = (wrapper: ReturnType<typeof make>) => wrapper.findAll('[data-part="email-history"]');
+
+  it('shows it open above the message that opened the ticket, oldest first, saying each is quoted and not verified', () => {
+    const wrapper = make({ messages: [emailed('m1', 'Sumo a soporte.\n\n')] });
+    const [history] = histories(wrapper);
+    expect(history!.get('[data-part="history-title"]').text()).toBe('Historial del correo');
+    expect(history!.get('[data-part="history-count"]').text()).toBe('2 mensajes anteriores a este ticket');
+    expect(history!.findAll('[data-part="quoted-message"]').map((item) => ['quoted-author', 'quoted-mark', 'quoted-date', 'quoted-body'].map((part) => item.get(`[data-part="${part}"]`).text()))).toEqual([
+      ['Ana Rojas', 'citado', '17 dic 2026 9:12', 'Aparece dos veces.'],
+      ['Marco Díaz', 'citado', '17 dic 2026 11:40', 'Se envió una sola vez.'],
+    ]);
+    expect(history!.text()).toContain('Autores y fechas vienen del texto del correo, sin verificar.');
+    expect(history!.element.compareDocumentPosition(wrapper.get('article.message').element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('leaves the message with its own words: no quote and no history folded under it', () => {
+    const article = make({ messages: [emailed('m1', 'Sumo a soporte.\n\n')] }).get('article.message');
+    expect(article.get('[data-part="body"]').text()).toBe('Sumo a soporte.');
+    expect(article.find('[data-part="quoted"]').exists()).toBe(false);
+    expect(article.find('[data-part="customer-signature"]').exists()).toBe(false);
+  });
+
+  it('folds the signature of the message before its history', () => {
+    const own = 'Sumo a soporte.\n\nAna Rojas\nComercial\n\n';
+    const article = make({ messages: [emailed('m1', own, { signatureStart: own.indexOf('Ana') })] }).get('article.message');
+    expect(article.get('[data-part="customer-signature"] .message__body').text()).toBe('Ana Rojas\nComercial');
+  });
+
+  it('is closed on the next messages, whose history is usually in the ticket, and opens and closes with its button', async () => {
+    const wrapper = make({ messages: [{ ...ticket().messages[0]!, id: 'm0' }, emailed('m1', 'Sigue igual.\n\n')] });
+    const [history] = histories(wrapper);
+    expect(history!.get('[data-part="history-count"]').text()).toBe('2 mensajes citados en este correo');
+    const button = history!.get('button');
+    expect([button.text(), button.attributes('aria-expanded'), history!.findAll('[data-part="quoted-message"]').length]).toEqual(['Mostrar', 'false', 0]);
+    await button.trigger('click');
+    expect([button.text(), button.attributes('aria-expanded'), history!.findAll('[data-part="quoted-message"]').length]).toEqual(['Ocultar', 'true', 2]);
+  });
+
+  it('says so when the e-mail only forwards the history, and names an author it does not know', () => {
+    const base = emailed('m1', '');
+    const quotedMessages = base.email.quotedMessages.map((message) => ({ ...message, author: null, date: null }));
+    const wrapper = make({ messages: [{ ...base, email: { ...base.email, quotedMessages } }] });
+    expect(wrapper.get('article.message [data-part="body"]').text()).toBe('Solo reenvió el historial, sin agregar texto.');
+    expect(wrapper.get('[data-part="quoted-author"]').text()).toBe('Autor sin identificar');
+    expect(wrapper.find('[data-part="quoted-date"]').exists()).toBe(false);
+  });
+
+  it('draws an e-mail without separated messages as before', () => {
+    const wrapper = make({ messages: [emailed('m1', 'Hola\n\n', { quotedMessages: undefined })] });
+    expect(histories(wrapper)).toHaveLength(0);
+    expect(wrapper.get('[data-part="quoted"] summary').text()).toBe('Mostrar texto citado');
+  });
+});

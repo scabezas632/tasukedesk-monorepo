@@ -820,6 +820,17 @@
       "unverified": "Unverified sender",
       "unverifiedHint": "The e-mail did not pass SPF or DKIM aligned with its sender: it may not be from who it says.",
       "showQuoted": "Show quoted text",
+      "history": {
+        "title": "E-mail history",
+        "before": "{count} message before this ticket | {count} messages before this ticket",
+        "quoted": "{count} message quoted in this e-mail | {count} messages quoted in this e-mail",
+        "show": "Show",
+        "hide": "Hide",
+        "mark": "quoted",
+        "unknownAuthor": "Unknown author",
+        "unverified": "Authors and dates come from the text of the e-mail and are not verified.",
+        "only": "Only forwarded the history, with no text of its own."
+      },
       "table": "E-mail table",
       "signature": "Signature",
       "truncated": "The e-mail was longer: the whole text is in the attachment «mensaje-completo.txt».",

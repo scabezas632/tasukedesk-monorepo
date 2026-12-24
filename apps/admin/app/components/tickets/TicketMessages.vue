@@ -13,6 +13,7 @@ import { signatureFileUrl } from '../../utils/reply-settings';
 import { inlineAttachmentIds } from '../../utils/rich-text';
 import { type BodyRun, bodyRuns, splitEmailBody } from '../../utils/email-message';
 import type { BodySegment } from '../../utils/email-message';
+import { emailHistoryOf, type HistoryMessage } from '../../utils/email-history';
 import { mergeTimeline } from '../../utils/ticket-activity';
 import { listAvatarOf } from '../../utils/agent-avatar';
 import { agentMark, type SelectMark } from '../../utils/select-marks';
@@ -20,6 +21,7 @@ import UiButton from '../ui/UiButton.vue';
 import UiIcon from '../ui/UiIcon.vue';
 import type { IconName } from '../ui/icons';
 import ActivityFact from './ActivityFact.vue';
+import EmailHistory from './EmailHistory.vue';
 import EmailTable from './EmailTable.vue';
 import EmailText from './EmailText.vue';
 import InternalNote from './InternalNote.vue';
@@ -180,11 +182,14 @@ function heldText(commonReplyId: string): string {
 const timeline = computed(() => mergeTimeline(props.messages, props.facts));
 /**
  * The body of a public message in its parts (ADR-0048 §6, ADR-0073 §1-§2): the text with its inline images, the signature folded behind «Firma» and the quote
- * folded as before. A message without e-mail offsets is all text.
+ * folded as before. A message without e-mail offsets is all text. ADR-0167 §6: when the messages of the quote were told apart, they are the `history` above the
+ * message, and the parts are those of its own text.
  */
-interface MessageBody { readonly text: readonly BodyRun[]; readonly signature: readonly BodyRun[]; readonly quote: readonly BodyRun[] }
+interface MessageBody { readonly text: readonly BodyRun[]; readonly signature: readonly BodyRun[]; readonly quote: readonly BodyRun[]; readonly history: readonly HistoryMessage[] }
 const bodyOf = (message: Message): MessageBody => {
-  const parts = splitEmailBody(message.body, { signatureStart: message.email?.signatureStart, quoteStart: message.email?.quoteStart });
+  const { messages: history, ownEnd } = emailHistoryOf(message);
+  const own = message.body.slice(0, ownEnd);
+  const parts = splitEmailBody(own, { signatureStart: message.email?.signatureStart, quoteStart: message.email?.quoteStart });
   const images = message.email?.inlineImages ?? [];
   // ADR-0108 §4-§5: the link marks of an e-mail or an imported message, in every part; the quote keeps its image markers as text, as before.
   const links = message.links ?? [];
@@ -193,7 +198,8 @@ const bodyOf = (message: Message): MessageBody => {
   return {
     text: bodyRuns(parts.text, 0, images, message.attachments, links, tables),
     signature: parts.signature === '' ? [] : bodyRuns(parts.signature, parts.signatureStart, images, message.attachments, links, tables),
-    quote: parts.quote === '' ? [] : bodyRuns(parts.quote, message.body.length - parts.quote.length, [], message.attachments, links, tables),
+    quote: parts.quote === '' ? [] : bodyRuns(parts.quote, own.length - parts.quote.length, [], message.attachments, links, tables),
+    history,
   };
 };
 const hasTable = (runs: readonly BodyRun[]): boolean => runs.some((run) => run.kind === 'table');
@@ -295,8 +301,15 @@ const markOf = (message: Message, name: string): SelectMark => {
         :file-names-of="fileNamesOf"
       />
     </li>
+    <template v-else>
+    <EmailHistory
+      v-if="bodyText(item.message).history.length > 0"
+      class="thread__item"
+      :ticket-id="ticketId"
+      :messages="bodyText(item.message).history"
+      :opening="item.message.id === messages[0]?.id"
+    />
     <ThreadEntry
-      v-else
       class="thread__item"
       :lane="laneOf(item.message)"
       :mark="markOf(item.message, author(item.message, contactName, lookup))"
@@ -371,6 +384,13 @@ const markOf = (message: Message, name: string): SelectMark => {
             :file-href="fileHrefOf(item.message)"
           />
         </div>
+        <p
+          v-else-if="bodyText(item.message).history.length > 0 && bodyText(item.message).text.length === 0"
+          class="message__note"
+          data-part="body"
+        >
+          {{ t('tickets.email.history.only') }}
+        </p>
         <p
           v-else-if="!hasTable(bodyText(item.message).text)"
           class="message__body"
@@ -608,6 +628,7 @@ const markOf = (message: Message, name: string): SelectMark => {
         :marks="messageLinkMarks(item.message)"
       />
     </ThreadEntry>
+    </template>
     </template>
   </ol>
 </template>
