@@ -1,4 +1,8 @@
 import { z } from 'zod';
+import { topicSchema } from './topics.js';
+
+const id = z.uuid();
+const instant = z.iso.datetime();
 
 /**
  * The academy («Dojo» in the panel, `knowledge` everywhere else: ADR-0170 §8). What an agent may do with the articles of a product, each including the one before: `READER` reads what
@@ -14,3 +18,108 @@ export type KnowledgeProduct = z.infer<typeof knowledgeProductSchema>;
 /** `GET /v1/knowledge/products`: the products the caller opens in Dojo, by name. As many as their roles, so there is no page. */
 export const knowledgeProductListSchema = z.object({ items: z.array(knowledgeProductSchema) }).meta({ id: 'KnowledgeProductList' });
 export type KnowledgeProductList = z.infer<typeof knowledgeProductListSchema>;
+
+/** ADR-0170 §1: `DRAFT` was never shown to a customer, `PUBLISHED` is what they read, `ARCHIVED` is kept and shown to nobody. */
+export const articleStatusSchema = z.enum(['DRAFT', 'PUBLISHED', 'ARCHIVED']);
+/** The languages an article is written in: those of the widget. */
+export const articleLanguageSchema = z.enum(['es', 'en']);
+
+/** Bounds of an article that the editor shows. `apps/api/test/knowledge-contract-limits.spec.ts` ties them to the domain's. */
+export const MAX_ARTICLE_TITLE = 120;
+export const MAX_ARTICLE_SUMMARY = 300;
+export const MAX_ARTICLE_TEXT = 25_000;
+export const MAX_ARTICLE_TOPICS = 20;
+
+/**
+ * What an author writes (ADR-0170 §1). The wire takes a coarse length: the domain counts characters and names the field it refuses. `text` is markdown of the closed subset
+ * (`message-markdown`). A draft needs a title only; publishing needs the rest. STRICT.
+ */
+export const articleContentRequestSchema = z.strictObject({
+  title: z.string().max(4 * MAX_ARTICLE_TITLE),
+  summary: z.string().max(4 * MAX_ARTICLE_SUMMARY),
+  text: z.string().max(2 * MAX_ARTICLE_TEXT),
+  topicIds: z.array(id).max(MAX_ARTICLE_TOPICS),
+  language: articleLanguageSchema,
+});
+
+/** `POST /v1/knowledge/articles`: a new draft of a product. */
+export const createArticleRequestSchema = articleContentRequestSchema.extend({ productId: id }).meta({ id: 'CreateArticleRequest' });
+export type CreateArticleRequest = z.infer<typeof createArticleRequestSchema>;
+
+const expectedVersion = z.int().min(1);
+/** `PUT /v1/knowledge/articles/:id/draft`. `expectedVersion` is the version the caller read: the article changed since is a 409 `CONCURRENT_MODIFICATION`, and nothing is written. */
+export const saveArticleDraftRequestSchema = articleContentRequestSchema.extend({ expectedVersion }).meta({ id: 'SaveArticleDraftRequest' });
+export type SaveArticleDraftRequest = z.infer<typeof saveArticleDraftRequestSchema>;
+
+/** `POST /v1/knowledge/articles/:id/publish`, `archive`, `restore` and `discard-draft`. */
+export const changeArticleRequestSchema = z.strictObject({ expectedVersion }).meta({ id: 'ChangeArticleRequest' });
+export type ChangeArticleRequest = z.infer<typeof changeArticleRequestSchema>;
+
+/** The version the article is left with: what the next change names. */
+export const articleSavedSchema = z.object({ version: z.int() }).meta({ id: 'ArticleSaved' });
+export type ArticleSaved = z.infer<typeof articleSavedSchema>;
+export const articleCreatedSchema = z.object({ id, version: z.int() }).meta({ id: 'ArticleCreated' });
+export type ArticleCreated = z.infer<typeof articleCreatedSchema>;
+
+/** Somebody of the team, by name; never an e-mail. */
+export const articlePersonSchema = z.object({ agentId: id, displayName: z.string() }).meta({ id: 'ArticlePerson' });
+export type ArticlePerson = z.infer<typeof articlePersonSchema>;
+
+export const listArticlesQuerySchema = z.strictObject({ productId: id });
+export type ListArticlesQuery = z.infer<typeof listArticlesQuerySchema>;
+
+/** One row of `GET /v1/knowledge/articles`. The title, the topics and the language are the draft's when the caller writes and there is one, else those of what is published. */
+export const articleListItemSchema = z
+  .object({
+    id,
+    status: articleStatusSchema,
+    title: z.string(),
+    topicIds: z.array(id),
+    language: articleLanguageSchema,
+    /** There are changes the customers do not read. Always `false` for whoever only reads. */
+    hasDraft: z.boolean(),
+    publishedAt: instant.nullable(),
+    updatedAt: instant,
+    updatedBy: articlePersonSchema.nullable(),
+  })
+  .meta({ id: 'ArticleListItem' });
+export type ArticleListItem = z.infer<typeof articleListItemSchema>;
+/** The articles of a product, the last changed first. A product keeps at most 1000, so there are no pages. */
+export const articleListSchema = z.object({ items: z.array(articleListItemSchema) }).meta({ id: 'ArticleList' });
+export type ArticleList = z.infer<typeof articleListSchema>;
+
+export const articleContentSchema = z.object({ title: z.string(), summary: z.string(), text: z.string(), topicIds: z.array(id), language: articleLanguageSchema }).meta({ id: 'ArticleContent' });
+export type ArticleContent = z.infer<typeof articleContentSchema>;
+
+/** A content as it was published; `number` counts the publications of the article from 1. */
+export const publishedArticleSchema = z.object({ number: z.int().min(1), content: articleContentSchema, publishedAt: instant, publishedBy: articlePersonSchema.nullable() }).meta({ id: 'PublishedArticle' });
+export type PublishedArticle = z.infer<typeof publishedArticleSchema>;
+
+/** `GET /v1/knowledge/articles/:id`. `draft` is `null` when there are no changes pending, and always for whoever only reads; `published` is there while the customers read it. */
+export const articleSchema = z
+  .object({
+    id,
+    productId: id,
+    version: z.int(),
+    status: articleStatusSchema,
+    draft: articleContentSchema.nullable(),
+    published: publishedArticleSchema.nullable(),
+    updatedAt: instant,
+    updatedBy: articlePersonSchema.nullable(),
+  })
+  .meta({ id: 'Article' });
+export type Article = z.infer<typeof articleSchema>;
+
+/** `GET /v1/knowledge/articles/:id/versions`: what was published, the last one first, without the texts. */
+export const articleVersionListSchema = z
+  .object({ items: z.array(z.object({ number: z.int().min(1), title: z.string(), publishedAt: instant, publishedBy: articlePersonSchema.nullable() }).meta({ id: 'ArticleVersionListItem' })) })
+  .meta({ id: 'ArticleVersionList' });
+export type ArticleVersionList = z.infer<typeof articleVersionListSchema>;
+
+/** `PUT /v1/knowledge/articles/:id/editing`: who else has the article open to edit it now. A notice, never a lock. */
+export const articleEditorsSchema = z.object({ others: z.array(articlePersonSchema) }).meta({ id: 'ArticleEditors' });
+export type ArticleEditors = z.infer<typeof articleEditorsSchema>;
+
+/** `GET /v1/knowledge/products/:productId/topics`: every topic of the product, archived ones flagged, for anybody who opens the product in Dojo. */
+export const knowledgeTopicListSchema = z.object({ items: z.array(topicSchema) }).meta({ id: 'KnowledgeTopicList' });
+export type KnowledgeTopicList = z.infer<typeof knowledgeTopicListSchema>;

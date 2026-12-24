@@ -57,6 +57,13 @@ describe('deleting a product', () => {
     wrapper.unmount();
   });
 
+  it('counts the articles of Dojo that go with it (ADR-0170)', async () => {
+    const { wrapper } = make({ toDelete: { ...none, articles: 1 } });
+    await flushPromises();
+    expect(wrapper.findAll('[data-part="to-delete"] li').map((item) => item.text())).toEqual(['1 artículo de Tasuke Dojo']);
+    wrapper.unmount();
+  });
+
   it('counts the aliases of product groups that go with it (ADR-0116 §10)', async () => {
     const { wrapper } = make({ toDelete: { ...none, teams: 1 }, groupAliases: 3 });
     await flushPromises();

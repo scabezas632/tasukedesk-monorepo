@@ -1015,5 +1015,51 @@ export type {
 export { mySubscriptionListSchema, mySubscriptionSchema, subscriptionPathSchema, subscriptionTargetSchema } from './subscriptions.js';
 export type { MySubscription, MySubscriptionList, SubscriptionPath, SubscriptionTarget } from './subscriptions.js';
 export { NOTIFICATIONS_AGENT_NOTIFIED, NOTIFICATIONS_SUBSCRIPTION_ADDED, NOTIFICATIONS_SUBSCRIPTION_REMOVED, notificationsEventSchemas, type NotificationsEventType } from './notifications-events.js';
-export { knowledgeAccessSchema, knowledgeProductListSchema, knowledgeProductSchema } from './knowledge.js';
-export type { KnowledgeProduct, KnowledgeProductList } from './knowledge.js';
+export { knowledgeEventSchemas } from './knowledge-events.js';
+export type { KnowledgeEventType } from './knowledge-events.js';
+export {
+  articleContentRequestSchema,
+  articleContentSchema,
+  articleCreatedSchema,
+  articleEditorsSchema,
+  articleLanguageSchema,
+  articleListItemSchema,
+  articleListSchema,
+  articlePersonSchema,
+  articleSavedSchema,
+  articleSchema,
+  articleStatusSchema,
+  articleVersionListSchema,
+  changeArticleRequestSchema,
+  createArticleRequestSchema,
+  knowledgeAccessSchema,
+  knowledgeProductListSchema,
+  knowledgeProductSchema,
+  knowledgeTopicListSchema,
+  listArticlesQuerySchema,
+  MAX_ARTICLE_SUMMARY,
+  MAX_ARTICLE_TEXT,
+  MAX_ARTICLE_TITLE,
+  MAX_ARTICLE_TOPICS,
+  publishedArticleSchema,
+  saveArticleDraftRequestSchema,
+} from './knowledge.js';
+export type {
+  Article,
+  ArticleContent,
+  ArticleCreated,
+  ArticleEditors,
+  ArticleList,
+  ArticleListItem,
+  ArticlePerson,
+  ArticleSaved,
+  ArticleVersionList,
+  ChangeArticleRequest,
+  CreateArticleRequest,
+  KnowledgeProduct,
+  KnowledgeProductList,
+  KnowledgeTopicList,
+  ListArticlesQuery,
+  PublishedArticle,
+  SaveArticleDraftRequest,
+} from './knowledge.js';

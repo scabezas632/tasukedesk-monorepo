@@ -12,6 +12,7 @@ import type { TopicTreeRepository } from '../domain/topic-tree.repository.js';
 import type { ProductGroupRepository } from '../domain/product-group.repository.js';
 import { forgetRulesOfAliases, removeAliasesOfTopic } from './group-alias-cascade.js';
 import { loadTreeOfTopic } from './load-topic-tree.js';
+import type { TopicArticleReferences } from './ports/topic-article-references.js';
 import type { TopicAutomationRuleReferences } from './ports/topic-automation-rule-references.js';
 import type { TopicCannedResponseReferences } from './ports/topic-canned-response-references.js';
 import type { TopicTicketUsageReader } from './ports/topic-ticket-usage.reader.js';
@@ -38,13 +39,14 @@ export type DeleteTopicError =
 export interface DeleteTopicReferences {
   readonly tickets: TopicTicketUsageReader;
   readonly cannedResponses: TopicCannedResponseReferences;
+  readonly articles: TopicArticleReferences;
   readonly automationRules: TopicAutomationRuleReferences;
   readonly groups: ProductGroupRepository;
 }
 
 /**
  * ADR-0115 §2: the PRODUCT_ADMIN of the topic's product deletes a topic, active or archived, that no ticket has (any state) and that has no children (archived ones
- * included). In ONE unit of work, so a reference is never left behind: the topic leaves its tree, the survey's excluded topics, the quick replies that name it,
+ * included). In ONE unit of work, so a reference is never left behind: the topic leaves its tree, the survey's excluded topics, the quick replies and the articles (ADR-0170 §1) that name it,
  * the automation rules that name it (paused) and the aliases of the product groups that point at it (ADR-0116 §10; their ids are answered), with the rules that
  * name those aliases (paused, §14). The ticket check runs in that same unit of work. A conflict on any of them retries the whole attempt.
  */
@@ -76,6 +78,8 @@ export class DeleteTopic {
       if (survey.isErr()) return survey;
       const replies = await this.references.cannedResponses.forget(productId, topicId, ctx);
       if (replies.isErr()) return replies;
+      const articles = await this.references.articles.forget(productId, topicId, ctx);
+      if (articles.isErr()) return articles;
       const rules = await this.references.automationRules.forget(productId, topicId, ctx);
       if (rules.isErr()) return rules;
       const aliases = await removeAliasesOfTopic(this.references.groups, topicId, ctx);

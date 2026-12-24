@@ -10,7 +10,7 @@ import { isAllowedLink } from '../../utils/rich-text';
 
 /**
  * A body written in the closed markdown subset (ADR-0087 §8): parsed with the SDK's parser and drawn as Vue nodes, one per element of the subset, so no HTML
- * is ever interpreted. Headings are real headings, below the ticket's own outline (`#` is an `h4`); lists, quotes and code are the elements a screen reader
+ * is ever interpreted. Headings are real headings, below the ticket's own outline (`#` is an `h4`; `headingLevel` where the text sits in another); lists, quotes and code are the elements a screen reader
  * expects; a link shows its words and opens in a new tab with no way back to the panel, through `/redirect` when it leads to another site (ADR-0108 §2), and a bare
  * web address of the text is such a link too (never inside another link, nor in code). An inline image takes its address from `imageSource`, an inline file is
  * a download chip through `fileHref`; without one (a file the message does not carry, or a signature image where the product is not known) the image shows its alt in
@@ -24,6 +24,8 @@ const props = defineProps<{
   fileHref?: (attachmentId: string) => string | undefined;
   /** In a signature an image is a logo or a badge: kept to the height of a few lines. */
   compact?: boolean;
+  /** The heading `#` becomes: an `h4` unless the text sits in another outline (an article of Dojo). */
+  headingLevel?: 2 | 3 | 4;
 }>();
 const { t, te } = useI18n();
 
@@ -126,14 +128,14 @@ const list = (node: MarkdownList, key: number): VNode =>
     node.items.map((item, index) => h('li', { key: index }, [...inlines(item.children), ...(item.list === null ? [] : [list(item.list, -1)])])),
   );
 
-const HEADINGS = { 1: 'h4', 2: 'h5', 3: 'h6' } as const;
+const headingTag = (level: 1 | 2 | 3): string => `h${(props.headingLevel ?? 4) + level - 1}`;
 
 function block(node: MarkdownBlock, key: number): VNode {
   switch (node.type) {
     case 'paragraph':
       return h('p', { key }, inlines(node.children));
     case 'heading':
-      return h(HEADINGS[node.level], { key, class: 'markdown__heading' }, inlines(node.children));
+      return h(headingTag(node.level), { key, class: 'markdown__heading' }, inlines(node.children));
     case 'list':
       return list(node, key);
     case 'quote':

@@ -60,6 +60,7 @@ const HOLDS_ANYWHERE: ReadonlySet<string> = new Set([
 ]);
 const ANYONE: readonly unknown[] = ['me', 'unassigned'];
 const OPEN_ESCALATION = /^\/escalations\/[^/]+$/;
+const OPEN_ARTICLE = /^\/dojo\/articles\/[^/]+$/;
 
 /**
  * The address of a list without the filters of the product left behind. Topics, teams, people, tags, custom fields and ticket numbers belong to a product: in another one they
@@ -77,14 +78,15 @@ function withoutFiltersOfProduct<T>(query: Readonly<Record<string, T>>): Record<
   );
 }
 
-/** The list of the record an address opens: the view of a ticket, or the queue of an escalation. A record of no single product (a contact, a company, a ticket in triage) has none here. */
+/** The list of the record an address opens: the view of a ticket, the queue of an escalation, or the articles of Dojo. A record of no single product (a contact, a company, a ticket in triage) has none here. */
 function listPathOf({ path, params }: PanelAddress<unknown>): string | undefined {
   if (isView(params.view) && typeof params.id === 'string' && params.id !== '') return `/${params.view}`;
+  if (OPEN_ARTICLE.test(path)) return '/dojo';
   return OPEN_ESCALATION.test(path) ? '/escalations' : undefined;
 }
 
 /**
- * The list the open ticket or escalation goes back to when the agent chooses another product: the one it was opened from, shown the same way, without the filters of the product left
+ * The list the open ticket, escalation or article goes back to when the agent chooses another product: the one it was opened from, shown the same way, without the filters of the product left
  * behind. `undefined` when no record of a product is open.
  */
 export function listOfOpenRecord<T>(address: PanelAddress<T>): { path: string; query: Record<string, T> } | undefined {

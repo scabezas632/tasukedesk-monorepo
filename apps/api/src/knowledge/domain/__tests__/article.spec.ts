@@ -1,0 +1,248 @@
+import { knowledgeEventSchemas } from '@tasuke/contracts';
+import { describe, expect, it } from 'vitest';
+import { FakeClock } from '../../../../test/fakes/fake-clock.js';
+import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { expectErr, expectOk } from '../../../../test/support/result.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
+import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
+import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { ArticleArchivedError, ArticleNotArchivedError, ArticleWithoutChangesError, InvalidArticleError } from '../article.errors.js';
+import {
+  ARTICLE_ARCHIVED,
+  ARTICLE_CREATED,
+  ARTICLE_DRAFT_DISCARDED,
+  ARTICLE_PUBLISHED,
+  ARTICLE_RESTORED,
+  ARTICLE_UPDATED,
+  Article,
+  MAX_ARTICLE_SUMMARY,
+  MAX_ARTICLE_TEXT,
+  MAX_ARTICLE_TITLE,
+  MAX_ARTICLE_TOPICS,
+} from '../article.js';
+import type { ArticleContent } from '../article.js';
+
+const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
+const ANA = '00000000-0000-7000-8000-0000000000e1';
+const LUIS = '00000000-0000-7000-8000-0000000000e2';
+const TOPIC_A = '00000000-0000-7000-8000-0000000000c1';
+const TOPIC_B = '00000000-0000-7000-8000-0000000000c2';
+
+const agent = (agentId: string): ActorRef => ({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId, tenantAdmin: false, memberships: [], knowledgeMemberships: [{ productId: PRODUCT, role: 'EDITOR' }], teamIds: [] });
+const clock = new FakeClock(new Date('2026-12-24T12:00:00.000Z'));
+const contexts = new DefaultDomainContextFactory(clock, new FakeIdGenerator());
+const ctx = (agentId = ANA) => contexts.create({ actor: agent(agentId), correlationId: 'corr-1' });
+
+const content = (overrides: Partial<ArticleContent> = {}): ArticleContent => ({
+  title: 'Cómo cambiar la clave',
+  summary: 'Los pasos para cambiar la clave de la cuenta.',
+  text: '# Pasos\n\n1. Abre **Mi cuenta**.',
+  topicIds: [TOPIC_A],
+  language: 'es',
+  ...overrides,
+});
+const created = (overrides: Partial<ArticleContent> = {}): Article => {
+  const article = expectOk(Article.create({ productId: PRODUCT, content: content(overrides) }, ctx()));
+  article.pullEvents();
+  return article;
+};
+const published = (overrides: Partial<ArticleContent> = {}): Article => {
+  const article = created(overrides);
+  expectOk(article.publish(ctx()));
+  article.pullEvents();
+  return article;
+};
+const typesOf = (article: Article): string[] => article.pullEvents().map((event) => event.type);
+
+/** ADR-0170 §1: an article of one product, written as a draft and read by the customers only once published. */
+describe('Article', () => {
+  describe('create', () => {
+    it('starts as a draft nobody but its authors sees, and records who wrote it', () => {
+      const article = expectOk(Article.create({ productId: PRODUCT, content: content() }, ctx()));
+      expect(article.toSnapshot()).toMatchObject({ productId: PRODUCT, status: 'DRAFT', draft: content(), published: null, lastNumber: 0, createdBy: ANA, updatedBy: ANA, updatedAt: clock.now() });
+      const [event] = article.pullEvents();
+      expect(event).toMatchObject({ type: ARTICLE_CREATED, aggregateType: 'Article', aggregateId: article.id, productId: PRODUCT, payload: { articleId: article.id, productId: PRODUCT } });
+      expect(knowledgeEventSchemas[ARTICLE_CREATED].safeParse(event?.payload).success).toBe(true);
+    });
+
+    it('keeps an unfinished draft: only the title is needed to save it', () => {
+      expect(created({ summary: ' ', text: '', topicIds: [] }).toSnapshot().draft).toEqual({ title: 'Cómo cambiar la clave', summary: '', text: '', topicIds: [], language: 'es' });
+    });
+
+    it('trims the title and the summary, and names each topic once', () => {
+      expect(created({ title: '  Clave ', summary: ' Uno ', topicIds: [TOPIC_A, TOPIC_A.toUpperCase(), TOPIC_B] }).toSnapshot().draft).toMatchObject({ title: 'Clave', summary: 'Uno', topicIds: [TOPIC_A, TOPIC_B] });
+    });
+
+    it.each<[string, Partial<ArticleContent>, string, string]>([
+      ['no title', { title: '  ' }, 'title', 'REQUIRED'],
+      ['a title that is too long', { title: 'a'.repeat(MAX_ARTICLE_TITLE + 1) }, 'title', 'TOO_LONG'],
+      ['a title of two lines', { title: 'Uno\nDos' }, 'title', 'INVALID'],
+      ['a summary that is too long', { summary: 'a'.repeat(MAX_ARTICLE_SUMMARY + 1) }, 'summary', 'TOO_LONG'],
+      ['a text that is too long', { text: 'a'.repeat(MAX_ARTICLE_TEXT + 1) }, 'text', 'TOO_LONG'],
+      ['a text outside the subset', { text: '<b>Hola</b>' }, 'text', 'HTML_NOT_ALLOWED'],
+      ['a file it does not have', { text: `![Foto](attachment:${TOPIC_A})` }, 'text', 'ATTACHMENT_NOT_LISTED'],
+      ['a topic that is not an id', { topicIds: ['clave'] }, 'topicIds', 'INVALID'],
+      ['too many topics', { topicIds: Array.from({ length: MAX_ARTICLE_TOPICS + 1 }, (_, i) => `00000000-0000-7000-8000-${String(i).padStart(12, '0')}`) }, 'topicIds', 'TOO_LONG'],
+      ['a language it does not know', { language: 'xx' as 'es' }, 'language', 'INVALID'],
+    ])('refuses %s, naming the field and never what was written', (_name, overrides, field, reason) => {
+      const error = expectErr(Article.create({ productId: PRODUCT, content: content(overrides) }, ctx()), InvalidArticleError);
+      expect(error).toMatchObject({ field, reason });
+      expect(error.message).not.toContain('Hola');
+    });
+
+    it('refuses a product that is not an id', () => {
+      expect(expectErr(Article.create({ productId: 'mesa', content: content() }, ctx()), InvalidArticleError)).toMatchObject({ field: 'productId', reason: 'INVALID' });
+    });
+  });
+
+  describe('publish', () => {
+    it('shows the draft to the customers as version 1 and leaves no draft', () => {
+      const article = created();
+      clock.advance({ seconds: 60 });
+      expectOk(article.publish(ctx(LUIS)));
+      expect(article.toSnapshot()).toMatchObject({ status: 'PUBLISHED', draft: null, lastNumber: 1, published: { number: 1, content: content(), publishedAt: clock.now(), publishedBy: LUIS } });
+      const [event] = article.pullEvents();
+      expect(event).toMatchObject({ type: ARTICLE_PUBLISHED, payload: { articleId: article.id, productId: PRODUCT, number: 1 } });
+      expect(knowledgeEventSchemas[ARTICLE_PUBLISHED].safeParse(event?.payload).success).toBe(true);
+    });
+
+    it.each<[string, Partial<ArticleContent>, string]>([
+      ['a summary', { summary: '' }, 'summary'],
+      ['a text', { text: '  \n ' }, 'text'],
+    ])('needs %s', (_name, overrides, field) => {
+      const article = created(overrides);
+      expect(expectErr(article.publish(ctx()), InvalidArticleError)).toMatchObject({ field, reason: 'REQUIRED' });
+      expect(article.toSnapshot().status).toBe('DRAFT');
+      expect(article.pullEvents()).toEqual([]);
+    });
+
+    it('refuses to publish again what is already published', () => {
+      expectErr(published().publish(ctx()), ArticleWithoutChangesError);
+    });
+
+    it('refuses an archived article: it is restored first', () => {
+      const article = published();
+      expectOk(article.archive(ctx()));
+      expectErr(article.publish(ctx()), ArticleArchivedError);
+    });
+  });
+
+  describe('saveDraft', () => {
+    it('leaves the published version as the customers read it until the new one is published', () => {
+      const article = published();
+      expectOk(article.saveDraft(content({ title: 'Cambiar tu clave' }), ctx(LUIS)));
+      expect(article.toSnapshot()).toMatchObject({ status: 'PUBLISHED', draft: { title: 'Cambiar tu clave' }, published: { number: 1, content: { title: 'Cómo cambiar la clave' } }, updatedBy: LUIS });
+      expect(typesOf(article)).toEqual([ARTICLE_UPDATED]);
+      expectOk(article.publish(ctx()));
+      expect(article.toSnapshot()).toMatchObject({ draft: null, lastNumber: 2, published: { number: 2, content: { title: 'Cambiar tu clave' } } });
+    });
+
+    it('records nothing when nothing changed', () => {
+      const article = created();
+      expectOk(article.saveDraft(content(), ctx(LUIS)));
+      expect(article.pullEvents()).toEqual([]);
+      expect(article.toSnapshot().updatedBy).toBe(ANA);
+    });
+
+    it('leaves no draft when it is written back as it is published', () => {
+      const article = published();
+      expectOk(article.saveDraft(content({ title: 'Otro' }), ctx()));
+      expectOk(article.saveDraft(content(), ctx()));
+      expect(article.toSnapshot().draft).toBeNull();
+    });
+
+    it('refuses a content that breaks a rule, and an archived article', () => {
+      const article = published();
+      expect(expectErr(article.saveDraft(content({ title: '' }), ctx()), InvalidArticleError)).toMatchObject({ field: 'title' });
+      expectOk(article.archive(ctx()));
+      expectErr(article.saveDraft(content({ title: 'Otro' }), ctx()), ArticleArchivedError);
+    });
+  });
+
+  describe('discardDraft', () => {
+    it('goes back to what the customers read', () => {
+      const article = published();
+      expectOk(article.saveDraft(content({ title: 'Otro' }), ctx()));
+      article.pullEvents();
+      expectOk(article.discardDraft(ctx()));
+      expect(article.toSnapshot()).toMatchObject({ status: 'PUBLISHED', draft: null });
+      expect(typesOf(article)).toEqual([ARTICLE_DRAFT_DISCARDED]);
+    });
+
+    it('refuses an article with nothing to go back to: never published, or without changes', () => {
+      expectErr(created().discardDraft(ctx()), ArticleWithoutChangesError);
+      expectErr(published().discardDraft(ctx()), ArticleWithoutChangesError);
+    });
+  });
+
+  describe('archive and restore', () => {
+    it('takes the article away from the customers and keeps its content as the draft', () => {
+      const article = published();
+      expectOk(article.archive(ctx()));
+      expect(article.toSnapshot()).toMatchObject({ status: 'ARCHIVED', published: null, draft: content(), lastNumber: 1 });
+      expect(typesOf(article)).toEqual([ARTICLE_ARCHIVED]);
+    });
+
+    it('keeps the unpublished changes when there are any', () => {
+      const article = published();
+      expectOk(article.saveDraft(content({ title: 'Otro' }), ctx()));
+      expectOk(article.archive(ctx()));
+      expect(article.toSnapshot().draft).toMatchObject({ title: 'Otro' });
+    });
+
+    it('comes back as a draft, so an editor reads it before the customers do, and its versions go on counting', () => {
+      const article = published();
+      expectOk(article.archive(ctx()));
+      article.pullEvents();
+      expectOk(article.restore(ctx()));
+      expect(article.toSnapshot()).toMatchObject({ status: 'DRAFT', published: null, draft: content() });
+      expect(typesOf(article)).toEqual([ARTICLE_RESTORED]);
+      expectOk(article.publish(ctx()));
+      expect(article.toSnapshot().published?.number).toBe(2);
+    });
+
+    it('refuses to archive twice, and to restore what is not archived', () => {
+      const article = created();
+      expectErr(article.restore(ctx()), ArticleNotArchivedError);
+      expectOk(article.archive(ctx()));
+      expectErr(article.archive(ctx()), ArticleArchivedError);
+    });
+  });
+
+  describe('forgetTopic (ADR-0115 §2: a deleted topic leaves the articles that name it)', () => {
+    it('leaves the published version and the draft, without publishing anything', () => {
+      const article = published({ topicIds: [TOPIC_A, TOPIC_B] });
+      expectOk(article.saveDraft(content({ title: 'Otro', topicIds: [TOPIC_B, TOPIC_A] }), ctx()));
+      article.pullEvents();
+      article.forgetTopic(TOPIC_A.toUpperCase(), ctx(LUIS));
+      expect(article.toSnapshot()).toMatchObject({ draft: { topicIds: [TOPIC_B] }, published: { number: 1, content: { topicIds: [TOPIC_B] } }, lastNumber: 1, updatedBy: ANA });
+      expect(typesOf(article)).toEqual([ARTICLE_UPDATED]);
+    });
+
+    it('leaves no pending changes when the topic was all the draft changed', () => {
+      const article = published({ topicIds: [TOPIC_B] });
+      expectOk(article.saveDraft(content({ topicIds: [TOPIC_B, TOPIC_A] }), ctx()));
+      article.forgetTopic(TOPIC_A, ctx(LUIS));
+      expect(article.toSnapshot()).toMatchObject({ status: 'PUBLISHED', draft: null, published: { number: 1, content: { topicIds: [TOPIC_B] } } });
+    });
+
+    it('records nothing for a topic it does not name', () => {
+      const article = published();
+      article.forgetTopic(TOPIC_B, ctx());
+      expect(article.pullEvents()).toEqual([]);
+    });
+  });
+
+  it('puts nothing that was written in its events', () => {
+    const article = expectOk(Article.create({ productId: PRODUCT, content: content() }, ctx()));
+    expectOk(article.publish(ctx()));
+    expectOk(article.archive(ctx()));
+    const events = JSON.stringify(article.pullEvents().map((event) => event.payload));
+    expect(events).not.toContain('clave');
+  });
+
+  it('reads back what it stored', () => {
+    const article = published();
+    expect(Article.fromSnapshot(article.toSnapshot()).toSnapshot()).toEqual(article.toSnapshot());
+  });
+});

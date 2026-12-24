@@ -130,7 +130,7 @@ const role = computed(() => (props.silent ? undefined : props.tone === 'error' ?
 
 .notice__actions {
   display: flex;
-  flex: none;
+  flex: 0 1 auto; /* on a line of its own in a narrow screen, several actions wrap instead of leaving the box */
   flex-wrap: wrap;
   gap: var(--space-2);
 }

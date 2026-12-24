@@ -426,7 +426,14 @@
     "CUSTOM_FIELD_UNIFICATION_INELIGIBLE": "Estos campos no se pueden unificar: no son del mismo tipo o faltan opciones en el campo de la organización.",
     "CUSTOM_FIELD_UNIFICATION_NOT_FOUND": "No encontramos esa unificación.",
     "CUSTOMER_FORM_REQUIRES_ALIAS": "El formulario de un grupo de productos necesita que el cliente elija primero de qué se trata.",
-    "ALIAS_NOT_AVAILABLE": "Esa opción del grupo de productos ya no está disponible."
+    "ALIAS_NOT_AVAILABLE": "Esa opción del grupo de productos ya no está disponible.",
+    "INVALID_ARTICLE": "El artículo no se pudo guardar: revisa los campos.",
+    "ARTICLE_NOT_FOUND": "Ese artículo no existe o no está a tu alcance.",
+    "ARTICLE_NOT_ALLOWED": "Tu rol en Tasuke Dojo no permite hacer eso en este producto.",
+    "ARTICLE_ARCHIVED": "El artículo está archivado: restáuralo para cambiarlo.",
+    "ARTICLE_NOT_ARCHIVED": "El artículo ya no está archivado.",
+    "ARTICLE_WITHOUT_CHANGES": "El artículo no tiene cambios sin publicar.",
+    "ARTICLE_LIMIT_REACHED": "El producto llegó al máximo de 1000 artículos, contando los archivados."
   },
   "errorPage": {
     "notFound": {
@@ -2346,7 +2353,7 @@
       "deleteTitle": "Eliminar {topic}",
       "deleteDialog": {
         "loading": "Buscando dónde se usa el tema…",
-        "unused": "No se usa en ningún ticket, respuesta rápida ni regla.",
+        "unused": "No se usa en ningún ticket, respuesta rápida, regla ni artículo.",
         "tickets": "Lo tiene {count} ticket. | Lo tienen {count} tickets.",
         "ticketsCapped": "Lo tienen más de {count} tickets.",
         "ticketsBlock": "Un tema con tickets no se elimina: archívalo para dejar de ofrecerlo.",
@@ -2363,7 +2370,8 @@
         "groupAlias": "«{label}», del grupo {group}",
         "text": "El tema se elimina para siempre. No se puede deshacer.",
         "submit": "Eliminar tema",
-        "archive": "Archivar en su lugar"
+        "archive": "Archivar en su lugar",
+        "articles": "Lo tiene {count} artículo de Tasuke Dojo, que deja de tenerlo. | Lo tienen {count} artículos de Tasuke Dojo, que dejan de tenerlo."
       },
       "fieldRules": "Campos: {rules}",
       "fieldRule": "{field} ({rule})",
@@ -5077,7 +5085,8 @@
           "apiKeys": "{count} clave de servicio | {count} claves de servicio",
           "signatureFiles": "{count} archivo de firma | {count} archivos de firma",
           "widgetLogos": "{count} logo del widget | {count} logos del widget",
-          "groupAliases": "{count} alias de un grupo de productos | {count} alias de grupos de productos"
+          "groupAliases": "{count} alias de un grupo de productos | {count} alias de grupos de productos",
+          "articles": "{count} artículo de Tasuke Dojo | {count} artículos de Tasuke Dojo"
         }
       }
     },
@@ -7986,7 +7995,115 @@
       "description": "Lo que el equipo escribe para que los clientes encuentren la respuesta por su cuenta.",
       "empty": {
         "title": "Aún no hay artículos",
-        "text": "Aquí estarán los artículos de {product}."
+        "text": "Cuando se publique un artículo de {product}, estará aquí.",
+        "write": "Escribe el primero de {product}: queda como borrador hasta que se publique."
+      },
+      "add": "Nuevo artículo",
+      "table": "Artículos de {product}",
+      "search": "Buscar por título",
+      "noMatch": "Ningún artículo coincide",
+      "state": "Estado",
+      "topic": "Tema",
+      "anyTopic": "Todos los temas",
+      "noTopic": "Sin tema",
+      "pending": "Cambios sin publicar",
+      "updatedBy": "{date}, {name}",
+      "states": {
+        "CURRENT": "Sin archivar",
+        "DRAFT": "Borradores",
+        "PUBLISHED": "Publicados",
+        "ARCHIVED": "Archivados"
+      },
+      "status": {
+        "DRAFT": "Borrador",
+        "PUBLISHED": "Publicado",
+        "ARCHIVED": "Archivado"
+      },
+      "columns": {
+        "article": "Artículo",
+        "state": "Estado",
+        "topics": "Temas",
+        "updated": "Última edición"
+      },
+      "language": {
+        "es": "Español",
+        "en": "Inglés"
+      }
+    },
+    "article": {
+      "title": "Título",
+      "summary": "Resumen",
+      "summaryHint": "Una o dos frases que digan qué resuelve. El cliente las lee antes de abrirlo.",
+      "text": "Texto",
+      "topics": "Temas",
+      "topicsHint": "Los clientes encuentran el artículo por estos temas.",
+      "topicsSearch": "Buscar un tema",
+      "topicsNoMatch": "Ningún tema coincide.",
+      "noTopics": "{product} no tiene temas activos.",
+      "language": "Idioma",
+      "details": "Estado del artículo",
+      "save": "Guardar borrador",
+      "publish": "Publicar",
+      "nothingToPublish": "No hay cambios sin publicar.",
+      "unsaved": "Cambios sin guardar",
+      "saved": "Guardado",
+      "fixErrors": "Revisa los campos marcados.",
+      "reasons": {
+        "REQUIRED": "Falta este dato.",
+        "TOO_LONG": "Es demasiado largo.",
+        "INVALID": "No se puede usar: revísalo."
+      },
+      "topicsReasons": {
+        "REQUIRED": "Elige al menos un tema para publicar.",
+        "TOO_LONG": "Elige como máximo {max} temas.",
+        "INVALID": "Uno de los temas ya no está activo: elige otro."
+      },
+      "publishedAt": "Publicado: {date}, {name}",
+      "publishedOn": "Publicado: {date}",
+      "editedAt": "Última edición: {date}, {name}",
+      "editedOn": "Última edición: {date}",
+      "draftNote": "Los clientes no lo ven hasta que se publique.",
+      "pendingNote": "Los clientes siguen viendo la versión publicada hasta que se publiquen los cambios.",
+      "archivedNote": "Está archivado: los clientes no lo ven y no se puede editar.",
+      "editorPublishes": "Lo publica un editor.",
+      "more": "Más acciones",
+      "archive": "Archivar",
+      "restore": "Restaurar",
+      "discard": "Descartar cambios sin publicar",
+      "archiveDialog": {
+        "title": "Archivar «{title}»",
+        "published": "Los clientes dejan de verlo.",
+        "text": "El artículo se guarda y se puede restaurar como borrador."
+      },
+      "discardDialog": {
+        "title": "Descartar los cambios sin publicar",
+        "text": "El artículo vuelve al texto publicado. No se puede deshacer.",
+        "submit": "Descartar cambios"
+      },
+      "losesUnsaved": "También se pierde lo que escribiste y no guardaste.",
+      "done": {
+        "publish": "Artículo publicado.",
+        "archive": "Artículo archivado.",
+        "restore": "Artículo restaurado como borrador.",
+        "discard-draft": "Cambios descartados."
+      },
+      "conflict": {
+        "title": "Este artículo cambió mientras escribías",
+        "text": "Lo que escribiste sigue aquí, sin guardar.",
+        "archived": "Se archivó, así que ya no se puede guardar. Copia lo que necesites.",
+        "see": "Ver lo que está guardado",
+        "keepMine": "Guardar mi texto encima",
+        "useSaved": "Usar lo guardado",
+        "updated": "Este artículo cambió mientras lo tenías abierto. Ya ves lo último: revísalo y vuelve a intentarlo."
+      },
+      "editing": "{names} está editando este artículo. | {names} están editando este artículo.",
+      "editingHint": "Si guardan a la vez, el segundo recibe un aviso y conserva su texto.",
+      "versions": {
+        "title": "Versiones publicadas",
+        "version": "Versión {number}",
+        "current": "Actual",
+        "read": "Leer la versión {number}",
+        "loading": "Cargando la versión…"
       }
     }
   }

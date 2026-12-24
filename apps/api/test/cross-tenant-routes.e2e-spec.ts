@@ -85,6 +85,9 @@ const SLA_POLICY_BODY = { name: 'Hijack', customerTargets: SLA_TARGETS, defaultL
 /** A well-formed automation rule (ADR-0085), so a write reaches the use case and its tenant check. */
 const AUTOMATION_RULE_BODY = { name: 'Hijack', trigger: { type: 'EVENT', event: 'TICKET_CREATED' }, conditions: { all: [], any: [] }, actions: [{ type: 'SET_PRIORITY', priority: 'URGENT' }], stopProcessing: false };
 
+/** A well-formed article (ADR-0170 §1), so a write reaches the use case and its tenant check. */
+const ARTICLE_BODY = { title: 'Hijack', summary: 'Hijack', text: 'Hijack', topicIds: [], language: 'es' };
+
 const SATISFACTION_SURVEY_PUT = {
   enabled: false,
   delayHours: 24,
@@ -161,6 +164,26 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
     probe('attacker', 'GET', `/v1/canned-responses/${b.cannedResponseId}/attachments/${b.cannedResponseAttachmentId}`, NOT_FOUND),
     probe('attacker', 'GET', `/v1/canned-responses/${a.cannedResponseId}/attachments/${b.cannedResponseAttachmentId}`, NOT_FOUND),
   ],
+  // The academy (ADR-0170): B's article names nothing in A, and B's product, which the attacker's forged memberships name, has nothing to show or to write in.
+  'GET /v1/knowledge/products': () => [probe('attacker', 'GET', '/v1/knowledge/products', 200)],
+  'GET /v1/knowledge/products/{productId}/topics': (_, b) => [answering(probe('attacker', 'GET', `/v1/knowledge/products/${b.productId}/topics`, 200), { items: [] })],
+  'GET /v1/knowledge/articles': (_, b) => [answering(probe('attacker', 'GET', `/v1/knowledge/articles?productId=${b.productId}`, 200), { items: [] })],
+  'POST /v1/knowledge/articles': (_, b) => [probe('attacker', 'POST', '/v1/knowledge/articles', UNKNOWN_REFERENCE, { ...ARTICLE_BODY, productId: b.productId })],
+  'GET /v1/knowledge/articles/{id}': (_, b) => [probe('attacker', 'GET', `/v1/knowledge/articles/${b.articleId}`, NOT_FOUND)],
+  'PUT /v1/knowledge/articles/{id}/draft': (_, b) => [probe('attacker', 'PUT', `/v1/knowledge/articles/${b.articleId}/draft`, NOT_FOUND, { ...ARTICLE_BODY, expectedVersion: 1 })],
+  'POST /v1/knowledge/articles/{id}/discard-draft': (_, b) => [probe('attacker', 'POST', `/v1/knowledge/articles/${b.articleId}/discard-draft`, NOT_FOUND, { expectedVersion: 1 })],
+  'POST /v1/knowledge/articles/{id}/publish': (_, b) => [probe('attacker', 'POST', `/v1/knowledge/articles/${b.articleId}/publish`, NOT_FOUND, { expectedVersion: 1 })],
+  'POST /v1/knowledge/articles/{id}/archive': (_, b) => [probe('attacker', 'POST', `/v1/knowledge/articles/${b.articleId}/archive`, NOT_FOUND, { expectedVersion: 1 })],
+  'POST /v1/knowledge/articles/{id}/restore': (_, b) => [probe('attacker', 'POST', `/v1/knowledge/articles/${b.articleId}/restore`, NOT_FOUND, { expectedVersion: 1 })],
+  'GET /v1/knowledge/articles/{id}/versions': (_, b) => [probe('attacker', 'GET', `/v1/knowledge/articles/${b.articleId}/versions`, NOT_FOUND)],
+  'GET /v1/knowledge/articles/{id}/versions/{number}': (_, b) => [probe('attacker', 'GET', `/v1/knowledge/articles/${b.articleId}/versions/1`, NOT_FOUND)],
+  'PUT /v1/knowledge/articles/{id}/editing': (_, b) => [probe('attacker', 'PUT', `/v1/knowledge/articles/${b.articleId}/editing`, NOT_FOUND)],
+  'DELETE /v1/knowledge/articles/{id}/editing': (_, b) => [probe('attacker', 'DELETE', `/v1/knowledge/articles/${b.articleId}/editing`, NOT_FOUND)],
+  'PUT /v1/agents/{id}/knowledge-roles/{productId}': (a, b) => [
+    probe('attacker', 'PUT', `/v1/agents/${b.bobId}/knowledge-roles/${b.productId}`, NOT_FOUND, { role: 'EDITOR' }),
+    probe('attacker', 'PUT', `/v1/agents/${a.bobId}/knowledge-roles/${b.productId}`, UNKNOWN_REFERENCE, { role: 'EDITOR' }), // an agent of A into B's product
+  ],
+  'DELETE /v1/agents/{id}/knowledge-roles/{productId}': (_, b) => [probe('attacker', 'DELETE', `/v1/agents/${b.bobId}/knowledge-roles/${b.productId}`, NOT_FOUND)],
   'GET /v1/canned-responses/{id}/history': (_, b) => [probe('attacker', 'GET', `/v1/canned-responses/${b.cannedResponseId}/history`, NOT_FOUND)],
   // The Zendesk import (ADR-0079), the organization administrator's: B is connected, mapped and running (see storeZendeskImport); A has no connection and a
   // finished setup. A reads and writes only its own: B's run is not found, B's connection and active run neither show nor block A, and nothing of B changes.

@@ -1,3 +1,12 @@
+import {
+  ArticleArchivedError,
+  ArticleLimitReachedError,
+  ArticleNotAllowedError,
+  ArticleNotArchivedError,
+  ArticleNotFoundError,
+  ArticleWithoutChangesError,
+  InvalidArticleError,
+} from '../../../../knowledge/domain/article.errors.js';
 import { globSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -190,6 +199,13 @@ describe('DOMAIN_ERROR_PROBLEMS', () => {
     [new CannedResponseTargetNotFoundError(), 404, 'Canned response target not found', 'CANNED_RESPONSE_TARGET_NOT_FOUND'],
     [new CannedResponseInternalOnlyError(), 409, 'Canned response internal only', 'CANNED_RESPONSE_INTERNAL_ONLY'],
     [new InvalidCannedResponseQueryError('teamId', 'REQUIRED'), 422, 'Invalid canned response query', 'INVALID_CANNED_RESPONSE_QUERY'],
+    [new InvalidArticleError('summary', 'REQUIRED'), 422, 'Invalid article', 'INVALID_ARTICLE'],
+    [new ArticleNotFoundError(), 404, 'Article not found', 'ARTICLE_NOT_FOUND'],
+    [new ArticleNotAllowedError(), 403, 'Article not allowed', 'ARTICLE_NOT_ALLOWED'],
+    [new ArticleArchivedError(), 409, 'Article archived', 'ARTICLE_ARCHIVED'],
+    [new ArticleNotArchivedError(), 409, 'Article not archived', 'ARTICLE_NOT_ARCHIVED'],
+    [new ArticleWithoutChangesError(), 409, 'Article without changes', 'ARTICLE_WITHOUT_CHANGES'],
+    [new ArticleLimitReachedError(1000), 409, 'Article limit reached', 'ARTICLE_LIMIT_REACHED'],
     [new TeamOwnsTicketsError('00000000-0000-7000-8000-0000000000bb'), 409, 'Team owns tickets', 'TEAM_OWNS_TICKETS'],
     [new ProductPrefixTakenError('IBU'), 409, 'Product prefix taken', 'PRODUCT_PREFIX_TAKEN'],
     [new ProductOwnerUnavailableError(), 409, 'Product owner unavailable', 'PRODUCT_OWNER_UNAVAILABLE'],

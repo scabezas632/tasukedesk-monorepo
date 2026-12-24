@@ -526,6 +526,17 @@ export const updateCannedResponseBody = z
   .object({ usage: cannedResponseUsage.optional(), title: cannedResponseTitle.optional(), shortcut: cannedResponseShortcut.optional(), topicIds: cannedResponseTopics.optional(), text: cannedResponseText.optional() })
   .strict();
 
+// The articles of Dojo (ADR-0170 §1). Coarse bounds, the API's on the wire: the API counts characters and names the field it refuses.
+export const knowledgeProductParams = z.object({ productId: uuid });
+export const articleParams = z.object({ id: uuid });
+export const articleVersionParams = z.object({ id: uuid, number: z.coerce.number().int().min(1) });
+export const articleListQuery = z.object({ productId: uuid }).strict();
+const articleContent = z.object({ title: z.string().max(480), summary: z.string().max(1200), text: z.string().max(50_000), topicIds: z.array(uuid).max(20), language: z.enum(['es', 'en']) });
+export const createArticleBody = articleContent.extend({ productId: uuid }).strict();
+/** `expectedVersion` is the version the agent read: the API refuses to write over a later one. */
+export const changeArticleBody = z.object({ expectedVersion: z.number().int().min(1) }).strict();
+export const saveArticleDraftBody = articleContent.extend(changeArticleBody.shape).strict();
+
 const cannedResponseComposer = z.enum(['CUSTOMER_REPLY', 'INTERNAL_NOTE', 'ESCALATION_NOTE']);
 /** `GET /api/canned-responses`: the replies a composer's picker offers (ADR-0080 §6); which of `ticketId` / `escalationId` goes with which composer is the API's to judge. */
 export const cannedResponseOfferedQuery = z

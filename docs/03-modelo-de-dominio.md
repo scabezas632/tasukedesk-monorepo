@@ -866,6 +866,29 @@ rutas están en [04](04-casos-de-uso.md).
   Cada cambio queda en la auditoría (`identity.knowledge-role-granted`, `identity.knowledge-role-changed`,
   `identity.knowledge-role-revoked`).
 
+### Artículos de Tasuke Dojo ([ADR-0170](adr/0170-academia-para-clientes.md) §1)
+
+- **`Article`** es de un producto y tiene un contenido (`title`, `summary`, `text` en Markdown, `topicIds`, `language`: `es` o
+  `en`) en dos lugares: `draft`, lo que se escribe, y `published`, lo que leen los clientes. `published` existe solo en estado
+  `PUBLISHED`; `draft` falta solo en un publicado sin cambios pendientes.
+- **Estados.** `DRAFT` → `PUBLISHED` → `ARCHIVED`. Archivar guarda el contenido y los clientes dejan de verlo; restaurar vuelve a
+  `DRAFT`, nunca directo a publicado. Un artículo no se elimina: solo se va con su producto.
+- **Editar lo publicado crea un borrador al lado.** Los clientes siguen leyendo la versión publicada hasta que un editor publica
+  el borrador. Descartarlo deja el artículo como está publicado.
+- **Versiones.** Cada publicación guarda su contenido con un número que no se repite, tampoco después de archivar
+  (`ArticleVersionRepository`). Se leen con permiso de Autor.
+- **Qué hace falta.** Un borrador solo necesita título. Publicar pide resumen, texto y, si el producto tiene temas activos, al
+  menos uno. Máximos: título 120 caracteres, resumen 300 en una línea, texto 25.000, 20 temas y 1000 artículos por producto.
+- **Temas.** Solo se agregan temas activos del producto; uno que se archiva después se conserva. Eliminar un tema lo quita de los
+  artículos, sin publicarlos ni cambiar quién los editó, y el diálogo dice en cuántos está.
+- **Dos personas a la vez.** Cada cambio lleva la versión que la persona leyó: si el artículo cambió, 409
+  `CONCURRENT_MODIFICATION`, y el panel conserva lo escrito y muestra lo guardado. Quién más lo tiene abierto es un aviso que
+  dura 60 segundos sin renovarse, nunca un bloqueo.
+- **Quién lee.** Con lectura (`READER`) solo existen los publicados: un borrador o un archivado es un 404, y nada dice que hay
+  cambios pendientes.
+- **Eventos** (`knowledge.article-created`, `-updated`, `-draft-discarded`, `-published`, `-archived`, `-restored`): ids, número
+  de versión y quién actuó. Nunca el título ni el texto.
+
 ## Sesión del panel (ADR-0040)
 
 `AgentSession` es un agregado del contexto de identidad que respalda el refresh token del BFF del panel. Guarda solo hashes de los tokens (el vigente y los retirados), la
@@ -992,6 +1015,7 @@ Decisiones donde los documentos no decían. Ninguna cambia un ADR vigente, salvo
 | Listar claves de API | `ListApiKeys` (`GET /v1/api-keys`) |
 | Tasuke Dojo (la academia, en el panel) | `knowledge` (contexto); en el panel, la aplicación `dojo` |
 | Autor / Editor (rol en Dojo) | `AUTHOR` / `EDITOR` (`Agent.knowledgeMemberships`; `GrantKnowledgeRole`, `RevokeKnowledgeRole`) |
+| Artículo (de Tasuke Dojo) | `Article`; sus versiones publicadas, `ArticleVersion` |
 | Quién llama | `GetMe` (`GET /v1/me`) |
 | Perfil del agente (la página «Mi perfil», [ADR-0102](adr/0102-perfil-del-agente.md)) | agent profile (`GetOwnProfile`, `GET /v1/me/profile`) |
 | Nombre visible (del agente; lo manda el proveedor confiable) | `Agent.displayName` (`SyncAgentDisplayName` al ingresar, `RenameAgent`; evento `identity.agent-renamed`) |

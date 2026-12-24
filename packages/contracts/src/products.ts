@@ -95,6 +95,8 @@ export const productUsagesSchema = z
       slaPolicies: erasedCount,
       automationRules: erasedCount,
       cannedResponses: erasedCount,
+      /** ADR-0170 §1: the articles of the academy, with their versions. Optional for a reader of an older API. */
+      articles: erasedCount.optional(),
       contacts: erasedCount,
       mailboxes: erasedCount,
       apiKeys: erasedCount,

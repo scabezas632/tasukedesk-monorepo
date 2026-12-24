@@ -238,7 +238,7 @@ describe('deleting a product without tickets (ADR-0115 §3)', () => {
         active: false,
         tickets: { count: 2, capped: false },
         escalations: { count: 0, capped: false },
-        toDelete: { teams: 1, statuses: 5, topics: 0, tags: 0, workflowVersions: 0, slaPolicies: 0, automationRules: 0, cannedResponses: 0, contacts: 3, mailboxes: 0, apiKeys: 0, signatureFiles: 0, widgetLogos: 2 },
+        toDelete: { teams: 1, statuses: 5, topics: 0, tags: 0, workflowVersions: 0, slaPolicies: 0, automationRules: 0, cannedResponses: 0, articles: 0, contacts: 3, mailboxes: 0, apiKeys: 0, signatureFiles: 0, widgetLogos: 2 },
         groupAliases: 0,
         agentsLosingRole: [{ id: PRODUCT_ADMIN_ID, name: 'Pat Admin' }],
       });

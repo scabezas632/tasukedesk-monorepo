@@ -55,6 +55,10 @@ describe('the list an open record goes back to when the agent chooses another pr
     expect(listOfOpenRecord({ path: '/escalations/e-1', params: { id: 'e-1' }, query: { teamId: 't-1' } })).toEqual({ path: '/escalations', query: {} });
   });
 
+  it.each(['a-1', 'new'])('is the articles of Dojo for an article (%s)', (id) => {
+    expect(listOfOpenRecord({ path: `/dojo/articles/${id}`, params: { id }, query: {} })).toEqual({ path: '/dojo', query: {} });
+  });
+
   it.each([
     ['the list of tickets', { path: '/inbox', params: { view: 'inbox' }, query: { topic: 'tp-1' } }],
     ['the list of tickets, its optional id empty', { path: '/inbox', params: { view: 'inbox', id: '' }, query: {} }],

@@ -1,5 +1,6 @@
 import { computed, onMounted, watch } from 'vue';
 import type { Ref } from 'vue';
+import { isNavigationFailure } from 'vue-router';
 import type { AgentMe, Me, Product } from '@tasuke/sdk';
 import { administersProduct, BUILT_ENTRIES, isView, memberOfProduct, navigationSections } from '../utils/navigation';
 import type { ProductRef, ProductRole } from '../utils/navigation';
@@ -84,8 +85,9 @@ export async function switchProduct<T>(
   if (chosen === inUse) return;
   const closed = listOfOpenRecord(address);
   const list = listForAnotherProduct(address);
-  if (closed !== undefined) await act.navigate(closed);
-  else if (list !== undefined) await act.replace(list);
+  // The agent chose to stay with what they had not saved: the product stays too.
+  if (closed !== undefined && isNavigationFailure(await act.navigate(closed))) return;
+  if (closed === undefined && list !== undefined) await act.replace(list);
   act.select(chosen);
 }
 

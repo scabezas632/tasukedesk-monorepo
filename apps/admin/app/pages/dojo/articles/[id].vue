@@ -1,0 +1,108 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue';
+import type { Article } from '@tasuke/sdk';
+import ConfigPage from '../../../components/config/ConfigPage.vue';
+import UnsavedChangesDialog from '../../../components/config/UnsavedChangesDialog.vue';
+import ArticleBody from '../../../components/dojo/ArticleBody.vue';
+import ArticleEditor from '../../../components/dojo/ArticleEditor.vue';
+import ArticleFacts from '../../../components/dojo/ArticleFacts.vue';
+import { useUnsavedChanges } from '../../../composables/useUnsavedChanges';
+import { articleAccessAllows, articleActions, writtenContent } from '../../../utils/articles';
+import { problemCode } from '../../../utils/problem';
+
+const UUID = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+definePageMeta({ validate: (route) => typeof route.params.id === 'string' && UUID.test(route.params.id) });
+
+/** ADR-0170 §1, §9: one article: its editor for whoever writes in its product, and what the customers see for whoever only reads. What the agent may do is of the article's product, not of the one in use. */
+const { t } = useI18n();
+const route = useRoute();
+const api = useApi();
+const { me } = useWorkspace();
+const { catalog, products } = useDojo();
+const actions = articleActions((url, options) => api(url, options as Parameters<typeof api>[1]));
+
+const articleId = computed(() => String(route.params.id));
+const article = useAsyncData(() => `dojo-article-${articleId.value}`, () => actions.read(articleId.value), { watch: [articleId] });
+/** The article on screen is the one the address names: a page reused from one to the next shows nothing of the first while the second loads. */
+const shown = computed(() => (article.data.value?.id.toLowerCase() === articleId.value.toLowerCase() ? article.data.value : undefined));
+const productId = computed(() => shown.value?.productId);
+const product = computed(() => products.value.find((candidate) => candidate.id === productId.value));
+const topics = useDojoTopics(productId);
+const content = computed(() => (shown.value === undefined ? undefined : writtenContent(shown.value)));
+const title = computed(() => content.value?.title ?? t('dojo.articles.columns.article'));
+useHead({ title: () => title.value });
+
+const failure = computed<unknown>(() => me.error.value ?? catalog.error.value ?? article.error.value ?? topics.error.value);
+const state = computed(() => {
+  if (failure.value !== undefined && failure.value !== null) return 'error';
+  if (catalog.data.value === undefined || catalog.data.value === null || shown.value === undefined) return 'loading';
+  if (product.value === undefined) return 'noProduct';
+  return topics.data.value === undefined || topics.data.value === null ? 'loading' : 'ready';
+});
+const retry = (): Promise<unknown> => Promise.all([me.refresh(), catalog.refresh(), article.refresh(), topics.refresh()]);
+
+const writes = computed(() => articleAccessAllows(product.value?.access, 'AUTHOR'));
+const changed = (next: Article): void => void (article.data.value = next);
+const dirty = ref(false);
+const unsaved = useUnsavedChanges(dirty, (to, from) => to.params.id !== from.params.id);
+</script>
+
+<template>
+  <ConfigPage
+    :title="title"
+    :product-name="product?.name ?? ''"
+    :breadcrumb="{ label: t('dojo.articles.title'), to: '/dojo' }"
+    :state="state"
+    :code="state === 'error' ? problemCode(failure) : undefined"
+    @retry="retry"
+  >
+    <template v-if="shown && product && content">
+      <ArticleEditor
+        v-if="writes"
+        :key="shown.id"
+        :article="shown"
+        :product-id="product.id"
+        :product-name="product.name"
+        :access="product.access"
+        :topics="topics.data.value ?? []"
+        :actions="actions"
+        @dirty="dirty = $event"
+        @changed="changed"
+      />
+      <div
+        v-else
+        class="reading"
+      >
+        <section class="cfg-card">
+          <ArticleBody :content="content" />
+        </section>
+        <ArticleFacts
+          :article="shown"
+          :access="product.access"
+          :topics="topics.data.value ?? []"
+          content
+        />
+      </div>
+    </template>
+    <UnsavedChangesDialog
+      :open="unsaved.asking.value"
+      @stay="unsaved.stay"
+      @leave="unsaved.leave"
+    />
+  </ConfigPage>
+</template>
+
+<style scoped>
+.reading {
+  display: grid;
+  gap: var(--space-4);
+  align-items: start;
+  min-width: 0;
+}
+
+@media (min-width: 72rem) {
+  .reading {
+    grid-template-columns: minmax(0, 1fr) minmax(16rem, 20rem);
+  }
+}
+</style>

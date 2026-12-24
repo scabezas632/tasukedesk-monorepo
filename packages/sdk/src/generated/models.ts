@@ -1573,6 +1573,146 @@ export interface ApiKeyList {
   nextCursor: string | null;
 }
 
+export type ArticleStatus = typeof ArticleStatus[keyof typeof ArticleStatus];
+
+
+export const ArticleStatus = {
+  DRAFT: 'DRAFT',
+  PUBLISHED: 'PUBLISHED',
+  ARCHIVED: 'ARCHIVED',
+} as const;
+
+export type ArticleContentLanguage = typeof ArticleContentLanguage[keyof typeof ArticleContentLanguage];
+
+
+export const ArticleContentLanguage = {
+  es: 'es',
+  en: 'en',
+} as const;
+
+export interface ArticleContent {
+  language: ArticleContentLanguage;
+  summary: string;
+  text: string;
+  title: string;
+  /** @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  topicIds: string[];
+}
+
+export interface ArticlePerson {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  agentId: string;
+  displayName: string;
+}
+
+export interface PublishedArticle {
+  content: ArticleContent;
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     */
+  number: number;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  publishedAt: string;
+  publishedBy: ArticlePerson | null;
+}
+
+export interface Article {
+  draft: ArticleContent | null;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  productId: string;
+  published: PublishedArticle | null;
+  status: ArticleStatus;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  updatedAt: string;
+  updatedBy: ArticlePerson | null;
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  version: number;
+}
+
+export interface ArticleCreated {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  version: number;
+}
+
+export interface ArticleEditors {
+  others: ArticlePerson[];
+}
+
+export type ArticleListItemLanguage = typeof ArticleListItemLanguage[keyof typeof ArticleListItemLanguage];
+
+
+export const ArticleListItemLanguage = {
+  es: 'es',
+  en: 'en',
+} as const;
+
+export type ArticleListItemStatus = typeof ArticleListItemStatus[keyof typeof ArticleListItemStatus];
+
+
+export const ArticleListItemStatus = {
+  DRAFT: 'DRAFT',
+  PUBLISHED: 'PUBLISHED',
+  ARCHIVED: 'ARCHIVED',
+} as const;
+
+export interface ArticleListItem {
+  hasDraft: boolean;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  language: ArticleListItemLanguage;
+  /**
+     * @nullable
+     * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+     */
+  publishedAt: string | null;
+  status: ArticleListItemStatus;
+  title: string;
+  /** @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  topicIds: string[];
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  updatedAt: string;
+  updatedBy: ArticlePerson | null;
+}
+
+export interface ArticleList {
+  items: ArticleListItem[];
+}
+
+export interface ArticleSaved {
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  version: number;
+}
+
+export interface ArticleVersionListItem {
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     */
+  number: number;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  publishedAt: string;
+  publishedBy: ArticlePerson | null;
+  title: string;
+}
+
+export interface ArticleVersionList {
+  items: ArticleVersionListItem[];
+}
+
 export interface AssignCompanySlaPolicyRequest {
   /**
      * @minLength 1
@@ -2401,6 +2541,14 @@ export const CannedResponseSkipReason = {
   UPLOAD_NOT_ALLOWED: 'UPLOAD_NOT_ALLOWED',
   NOT_AVAILABLE: 'NOT_AVAILABLE',
 } as const;
+
+export interface ChangeArticleRequest {
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     */
+  expectedVersion: number;
+}
 
 export type ChangeCustomFieldRequestDefaultRule = typeof ChangeCustomFieldRequestDefaultRule[keyof typeof ChangeCustomFieldRequestDefaultRule];
 
@@ -3294,6 +3442,31 @@ export interface CreateApiKeyRequest {
      * @maxItems 3
      */
   scopes: CreateApiKeyRequestScopesItem[];
+}
+
+export type CreateArticleRequestLanguage = typeof CreateArticleRequestLanguage[keyof typeof CreateArticleRequestLanguage];
+
+
+export const CreateArticleRequestLanguage = {
+  es: 'es',
+  en: 'en',
+} as const;
+
+export interface CreateArticleRequest {
+  language: CreateArticleRequestLanguage;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  productId: string;
+  /** @maxLength 1200 */
+  summary: string;
+  /** @maxLength 50000 */
+  text: string;
+  /** @maxLength 480 */
+  title: string;
+  /**
+     * @maxItems 20
+     * @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  topicIds: string[];
 }
 
 export interface CreateAutomationRuleRequest {
@@ -5323,6 +5496,29 @@ export interface KnowledgeProductList {
   items: KnowledgeProduct[];
 }
 
+export interface Topic {
+  archived: boolean;
+  /**
+     * @minimum 1
+     * @maximum 3
+     */
+  depth: number;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  name: string;
+  /**
+     * @nullable
+     * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  parentTopicId: string | null;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  productId: string;
+}
+
+export interface KnowledgeTopicList {
+  items: Topic[];
+}
+
 export interface LinearAuthorization {
   authorizationUrl: string;
   /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
@@ -7151,6 +7347,11 @@ export type ProductUsagesToDelete = {
      * @minimum 0
      * @maximum 9007199254740991
      */
+  articles?: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
   automationRules: number;
   /**
      * @minimum 0
@@ -7958,6 +8159,34 @@ export interface SatisfactionSurveySettings {
   scale: SatisfactionScale;
   /** @nullable */
   template: string | null;
+}
+
+export type SaveArticleDraftRequestLanguage = typeof SaveArticleDraftRequestLanguage[keyof typeof SaveArticleDraftRequestLanguage];
+
+
+export const SaveArticleDraftRequestLanguage = {
+  es: 'es',
+  en: 'en',
+} as const;
+
+export interface SaveArticleDraftRequest {
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     */
+  expectedVersion: number;
+  language: SaveArticleDraftRequestLanguage;
+  /** @maxLength 1200 */
+  summary: string;
+  /** @maxLength 50000 */
+  text: string;
+  /** @maxLength 480 */
+  title: string;
+  /**
+     * @maxItems 20
+     * @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  topicIds: string[];
 }
 
 export type ZendeskMappingBrands = {[key: string]: {
@@ -10505,25 +10734,6 @@ export interface TimeInStatusReportSettings {
   minimumRole: TimeInStatusReportSettingsMinimumRole;
 }
 
-export interface Topic {
-  archived: boolean;
-  /**
-     * @minimum 1
-     * @maximum 3
-     */
-  depth: number;
-  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
-  id: string;
-  name: string;
-  /**
-     * @nullable
-     * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
-     */
-  parentTopicId: string | null;
-  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
-  productId: string;
-}
-
 export interface TopicCreated {
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
@@ -10585,6 +10795,11 @@ export type TopicUsagesTickets = {
 };
 
 export interface TopicUsages {
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  articles?: number;
   automationRules: TopicUsagesAutomationRulesItem[];
   cannedResponses: TopicUsagesCannedResponsesItem[];
   children: TopicUsagesChildrenItem[];
@@ -12352,6 +12567,13 @@ export type OrganizationPublicPagesUploadLogoBody = {
 export type OrganizationWidgetAppearanceUploadLogoBody = {
   /** The logo (PNG, WebP or JPEG; never SVG), at most 256 KB and 1024 px on its longer side */
   file: Blob | File;
+};
+
+export type ArticlesListParams = {
+/**
+ * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+ */
+productId: string;
 };
 
 export type MyAccountNoticesListParams = {

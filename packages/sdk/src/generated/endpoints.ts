@@ -34,6 +34,13 @@ import type {
   ApiKeyCreated,
   ApiKeyList,
   ApiKeysListParams,
+  Article,
+  ArticleCreated,
+  ArticleEditors,
+  ArticleList,
+  ArticleSaved,
+  ArticleVersionList,
+  ArticlesListParams,
   AssignCompanySlaPolicyRequest,
   AssignEscalationRequest,
   AssignTicketRequest,
@@ -64,6 +71,7 @@ import type {
   CannedResponsesDownloadAttachmentParams,
   CannedResponsesManagedParams,
   CannedResponsesOfferedParams,
+  ChangeArticleRequest,
   ChangeCustomFieldRequest,
   ChangeOrganizationCustomFieldRequest,
   ChangeTeamLevelRequest,
@@ -123,6 +131,7 @@ import type {
   ContactDirectoryListParams,
   ContactList,
   CreateApiKeyRequest,
+  CreateArticleRequest,
   CreateAutomationRuleRequest,
   CreateCannedResponseRequest,
   CreateCompanyRequest,
@@ -183,6 +192,7 @@ import type {
   IssueAgentInvitationRequest,
   JustInTimeEnabled,
   KnowledgeProductList,
+  KnowledgeTopicList,
   LinearAuthorization,
   LinearConnection,
   LinearConnectionState,
@@ -280,6 +290,7 @@ import type {
   PublicTenant,
   PublicWidgetAppearance,
   PublishWorkflowVersionRequest,
+  PublishedArticle,
   ReadinessStatus,
   RecolorTagRequest,
   RedirectEscalationRequest,
@@ -315,6 +326,7 @@ import type {
   ReturnEscalationRequest,
   RevokeSessionRequest,
   SatisfactionSurveySettings,
+  SaveArticleDraftRequest,
   SaveZendeskImportSetupRequest,
   SearchContactsRequest,
   SearchTicketsRequest,
@@ -4269,6 +4281,356 @@ export const internalRequestTargetsList = async ( options?: Parameters<typeof ta
 
 
 
+export const getArticlesListUrl = (params: ArticlesListParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/v1/knowledge/articles?${stringifiedParams}` : `/v1/knowledge/articles`
+}
+
+export const articlesList = async (params: ArticlesListParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<ArticleList> => {
+
+  return tasukeFetch<ArticleList>(getArticlesListUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getArticlesCreateUrl = () => {
+
+
+
+
+  return `/v1/knowledge/articles`
+}
+
+export const articlesCreate = async (createArticleRequest: CreateArticleRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<ArticleCreated> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<ArticleCreated>(getArticlesCreateUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(createArticleRequest)
+  }
+);}
+
+
+
+export const getArticlesReadUrl = (id: string,) => {
+
+
+
+
+  return `/v1/knowledge/articles/${encodeURIComponent(String(id))}`
+}
+
+export const articlesRead = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<Article> => {
+
+  return tasukeFetch<Article>(getArticlesReadUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getArticlesArchiveUrl = (id: string,) => {
+
+
+
+
+  return `/v1/knowledge/articles/${encodeURIComponent(String(id))}/archive`
+}
+
+export const articlesArchive = async (id: string,
+    changeArticleRequest: ChangeArticleRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<ArticleSaved> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<ArticleSaved>(getArticlesArchiveUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(changeArticleRequest)
+  }
+);}
+
+
+
+export const getArticlesDiscardDraftUrl = (id: string,) => {
+
+
+
+
+  return `/v1/knowledge/articles/${encodeURIComponent(String(id))}/discard-draft`
+}
+
+export const articlesDiscardDraft = async (id: string,
+    changeArticleRequest: ChangeArticleRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<ArticleSaved> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<ArticleSaved>(getArticlesDiscardDraftUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(changeArticleRequest)
+  }
+);}
+
+
+
+export const getArticlesSaveDraftUrl = (id: string,) => {
+
+
+
+
+  return `/v1/knowledge/articles/${encodeURIComponent(String(id))}/draft`
+}
+
+export const articlesSaveDraft = async (id: string,
+    saveArticleDraftRequest: SaveArticleDraftRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<ArticleSaved> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<ArticleSaved>(getArticlesSaveDraftUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(saveArticleDraftRequest)
+  }
+);}
+
+
+
+export const getArticlesLeaveEditingUrl = (id: string,) => {
+
+
+
+
+  return `/v1/knowledge/articles/${encodeURIComponent(String(id))}/editing`
+}
+
+export const articlesLeaveEditing = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getArticlesLeaveEditingUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+export const getArticlesAnnounceEditingUrl = (id: string,) => {
+
+
+
+
+  return `/v1/knowledge/articles/${encodeURIComponent(String(id))}/editing`
+}
+
+export const articlesAnnounceEditing = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<ArticleEditors> => {
+
+  return tasukeFetch<ArticleEditors>(getArticlesAnnounceEditingUrl(id),
+  {
+    ...options,
+    method: 'PUT'
+
+
+  }
+);}
+
+
+
+export const getArticlesPublishUrl = (id: string,) => {
+
+
+
+
+  return `/v1/knowledge/articles/${encodeURIComponent(String(id))}/publish`
+}
+
+export const articlesPublish = async (id: string,
+    changeArticleRequest: ChangeArticleRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<ArticleSaved> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<ArticleSaved>(getArticlesPublishUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(changeArticleRequest)
+  }
+);}
+
+
+
+export const getArticlesRestoreUrl = (id: string,) => {
+
+
+
+
+  return `/v1/knowledge/articles/${encodeURIComponent(String(id))}/restore`
+}
+
+export const articlesRestore = async (id: string,
+    changeArticleRequest: ChangeArticleRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<ArticleSaved> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<ArticleSaved>(getArticlesRestoreUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(changeArticleRequest)
+  }
+);}
+
+
+
+export const getArticlesVersionsUrl = (id: string,) => {
+
+
+
+
+  return `/v1/knowledge/articles/${encodeURIComponent(String(id))}/versions`
+}
+
+export const articlesVersions = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<ArticleVersionList> => {
+
+  return tasukeFetch<ArticleVersionList>(getArticlesVersionsUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getArticlesVersionUrl = (id: string,
+    number: number,) => {
+
+
+
+
+  return `/v1/knowledge/articles/${encodeURIComponent(String(id))}/versions/${encodeURIComponent(String(number))}`
+}
+
+export const articlesVersion = async (id: string,
+    number: number, options?: Parameters<typeof tasukeFetch>[1]): Promise<PublishedArticle> => {
+
+  return tasukeFetch<PublishedArticle>(getArticlesVersionUrl(id,number),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
 export const getKnowledgeProductsListUrl = () => {
 
 
@@ -4280,6 +4642,27 @@ export const getKnowledgeProductsListUrl = () => {
 export const knowledgeProductsList = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<KnowledgeProductList> => {
 
   return tasukeFetch<KnowledgeProductList>(getKnowledgeProductsListUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getKnowledgeProductsTopicsUrl = (productId: string,) => {
+
+
+
+
+  return `/v1/knowledge/products/${encodeURIComponent(String(productId))}/topics`
+}
+
+export const knowledgeProductsTopics = async (productId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<KnowledgeTopicList> => {
+
+  return tasukeFetch<KnowledgeTopicList>(getKnowledgeProductsTopicsUrl(productId),
   {
     ...options,
     method: 'GET'

@@ -1,0 +1,177 @@
+import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
+import {
+  articleCreatedSchema,
+  articleEditorsSchema,
+  articleListSchema,
+  articleSavedSchema,
+  articleSchema,
+  articleVersionListSchema,
+  changeArticleRequestSchema,
+  createArticleRequestSchema,
+  listArticlesQuerySchema,
+  publishedArticleSchema,
+  saveArticleDraftRequestSchema,
+} from '@tasuke/contracts';
+import type {
+  Article,
+  ArticleContent as ArticleContentView,
+  ArticleCreated,
+  ArticleEditors,
+  ArticleList,
+  ArticleSaved,
+  ArticleVersionList,
+  ChangeArticleRequest,
+  CreateArticleRequest,
+  ListArticlesQuery,
+  PublishedArticle,
+  SaveArticleDraftRequest,
+} from '@tasuke/contracts';
+import { z } from 'zod';
+import type { AgentActorRef } from '../../../identity/application/actor-ref.assembler.js';
+import { AgentAuthGuard, CurrentActor } from '../../../identity/infrastructure/http/agent-auth.guard.js';
+import { ApiNoContent } from '../../../shared/infrastructure/http/openapi/api-no-content.decorator.js';
+import { ApiOk } from '../../../shared/infrastructure/http/openapi/api-ok.decorator.js';
+import { ApiProblems } from '../../../shared/infrastructure/http/openapi/api-problems.decorator.js';
+import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
+import { AnnounceArticleEditing, LeaveArticleEditing } from '../../application/article-editing.js';
+import { GetArticle, GetArticleVersion, ListArticles, ListArticleVersions } from '../../application/article-reading.js';
+import type { PublishedArticleView } from '../../application/article-reading.js';
+import { ArchiveArticle, CreateArticle, DiscardArticleDraft, PublishArticle, RestoreArticle, SaveArticleDraft } from '../../application/article-writing.js';
+import type { ArticleContent } from '../../domain/article.js';
+
+/** The id of an article in a path: any text up to a bound; what is not an id is a 404, the same as an id that does not exist. */
+const articlePath = z.object({ id: z.string().min(1).max(100) });
+type ArticlePath = z.infer<typeof articlePath>;
+const versionPath = z.object({ id: z.string().min(1).max(100), number: z.coerce.number().int().min(1).max(1_000_000) });
+type VersionPath = z.infer<typeof versionPath>;
+
+const contentOf = ({ title, summary, text, topicIds, language }: ArticleContent): ArticleContentView => ({ title, summary, text, topicIds: [...topicIds], language });
+const publishedOf = ({ number, content, publishedAt, publishedBy }: PublishedArticleView): PublishedArticle => ({ number, content: contentOf(content), publishedAt: publishedAt.toISOString(), publishedBy });
+
+/**
+ * The articles of the academy over HTTP (ADR-0170 §1, §9): an adapter that turns a request into a command with an identified actor (golden rule 3) and an `Err` into a problem. Agents
+ * only: never a customer token nor a product API key. Who may do what is the use cases' (golden rule 9); an article the caller may not see is a 404.
+ */
+@Controller({ path: 'knowledge/articles', version: '1' })
+@UseGuards(AgentAuthGuard)
+export class ArticlesController {
+  constructor(
+    private readonly listArticles: ListArticles,
+    private readonly getArticle: GetArticle,
+    private readonly listArticleVersions: ListArticleVersions,
+    private readonly getArticleVersion: GetArticleVersion,
+    private readonly createArticle: CreateArticle,
+    private readonly saveArticleDraft: SaveArticleDraft,
+    private readonly discardArticleDraft: DiscardArticleDraft,
+    private readonly publishArticle: PublishArticle,
+    private readonly archiveArticle: ArchiveArticle,
+    private readonly restoreArticle: RestoreArticle,
+    private readonly announceArticleEditing: AnnounceArticleEditing,
+    private readonly leaveArticleEditing: LeaveArticleEditing,
+  ) {}
+
+  /** The articles of a product, the last changed first, without their texts. Whoever writes sees all of them, archived ones included; whoever only reads, the published ones. */
+  @Get()
+  @ApiOk(articleListSchema)
+  @ApiProblems(401, 403, 422, 500)
+  async list(@Query({ schema: listArticlesQuerySchema }) query: ListArticlesQuery, @CurrentActor() actor: AgentActorRef): Promise<ArticleList> {
+    const items = orProblem(await this.listArticles.execute({ actor, productId: query.productId }));
+    return { items: items.map((item) => ({ ...item, topicIds: [...item.topicIds], publishedAt: item.publishedAt?.toISOString() ?? null, updatedAt: item.updatedAt.toISOString() })) };
+  }
+
+  /** A new draft, by an author of the product or above. It needs a title only. 422 `INVALID_ARTICLE` names the field; 409 `ARTICLE_LIMIT_REACHED`. */
+  @Post()
+  @ApiOk(articleCreatedSchema, { status: 201, description: 'The draft was created' })
+  @ApiProblems(401, 403, 409, 422, 500)
+  async create(@Body({ schema: createArticleRequestSchema }) body: CreateArticleRequest, @CurrentActor() actor: AgentActorRef): Promise<ArticleCreated> {
+    const { productId, ...content } = body;
+    const { articleId, version } = orProblem(await this.createArticle.execute({ actor, productId, content }));
+    return { id: articleId, version };
+  }
+
+  /** The article with its text. Whoever only reads gets it while it is published, and never learns that it has changes pending. */
+  @Get(':id')
+  @ApiOk(articleSchema)
+  @ApiProblems(401, 403, 404, 500)
+  async read(@Param({ schema: articlePath }) path: ArticlePath, @CurrentActor() actor: AgentActorRef): Promise<Article> {
+    const { draft, published, updatedAt, ...article } = orProblem(await this.getArticle.execute({ actor, articleId: path.id }));
+    return { ...article, draft: draft === null ? null : contentOf(draft), published: published === null ? null : publishedOf(published), updatedAt: updatedAt.toISOString() };
+  }
+
+  /** Replaces the draft; the customers go on reading what is published. 409 `CONCURRENT_MODIFICATION` when somebody changed the article since `expectedVersion`. */
+  @Put(':id/draft')
+  @ApiOk(articleSavedSchema)
+  @ApiProblems(401, 403, 404, 409, 422, 500)
+  async saveDraft(@Param({ schema: articlePath }) path: ArticlePath, @Body({ schema: saveArticleDraftRequestSchema }) body: SaveArticleDraftRequest, @CurrentActor() actor: AgentActorRef): Promise<ArticleSaved> {
+    const { expectedVersion, ...content } = body;
+    return orProblem(await this.saveArticleDraft.execute({ actor, articleId: path.id, expectedVersion, content }));
+  }
+
+  /** Throws away the changes of a published article. 409 `ARTICLE_WITHOUT_CHANGES` without any, or when it is not published. */
+  @Post(':id/discard-draft')
+  @HttpCode(200)
+  @ApiOk(articleSavedSchema)
+  @ApiProblems(401, 403, 404, 409, 422, 500)
+  async discardDraft(@Param({ schema: articlePath }) path: ArticlePath, @Body({ schema: changeArticleRequestSchema }) body: ChangeArticleRequest, @CurrentActor() actor: AgentActorRef): Promise<ArticleSaved> {
+    return orProblem(await this.discardArticleDraft.execute({ actor, articleId: path.id, expectedVersion: body.expectedVersion }));
+  }
+
+  /** Shows the draft to the customers, by an editor or above, and keeps it as a version. 422 `INVALID_ARTICLE` names what is missing: a summary, a text or a topic. */
+  @Post(':id/publish')
+  @HttpCode(200)
+  @ApiOk(articleSavedSchema)
+  @ApiProblems(401, 403, 404, 409, 422, 500)
+  async publish(@Param({ schema: articlePath }) path: ArticlePath, @Body({ schema: changeArticleRequestSchema }) body: ChangeArticleRequest, @CurrentActor() actor: AgentActorRef): Promise<ArticleSaved> {
+    return orProblem(await this.publishArticle.execute({ actor, articleId: path.id, expectedVersion: body.expectedVersion }));
+  }
+
+  /** Takes the article away from the customers and keeps it, by an editor or above. */
+  @Post(':id/archive')
+  @HttpCode(200)
+  @ApiOk(articleSavedSchema)
+  @ApiProblems(401, 403, 404, 409, 422, 500)
+  async archive(@Param({ schema: articlePath }) path: ArticlePath, @Body({ schema: changeArticleRequestSchema }) body: ChangeArticleRequest, @CurrentActor() actor: AgentActorRef): Promise<ArticleSaved> {
+    return orProblem(await this.archiveArticle.execute({ actor, articleId: path.id, expectedVersion: body.expectedVersion }));
+  }
+
+  /** Brings an archived article back as a draft, by an editor or above: nothing goes back to the customers without being published. */
+  @Post(':id/restore')
+  @HttpCode(200)
+  @ApiOk(articleSavedSchema)
+  @ApiProblems(401, 403, 404, 409, 422, 500)
+  async restore(@Param({ schema: articlePath }) path: ArticlePath, @Body({ schema: changeArticleRequestSchema }) body: ChangeArticleRequest, @CurrentActor() actor: AgentActorRef): Promise<ArticleSaved> {
+    return orProblem(await this.restoreArticle.execute({ actor, articleId: path.id, expectedVersion: body.expectedVersion }));
+  }
+
+  /** What was published, the last one first, for whoever writes in the product. */
+  @Get(':id/versions')
+  @ApiOk(articleVersionListSchema)
+  @ApiProblems(401, 403, 404, 500)
+  async versions(@Param({ schema: articlePath }) path: ArticlePath, @CurrentActor() actor: AgentActorRef): Promise<ArticleVersionList> {
+    const items = orProblem(await this.listArticleVersions.execute({ actor, articleId: path.id }));
+    return { items: items.map((item) => ({ ...item, publishedAt: item.publishedAt.toISOString() })) };
+  }
+
+  /** One published version with its text. */
+  @Get(':id/versions/:number')
+  @ApiOk(publishedArticleSchema)
+  @ApiProblems(401, 403, 404, 422, 500)
+  async version(@Param({ schema: versionPath }) path: VersionPath, @CurrentActor() actor: AgentActorRef): Promise<PublishedArticle> {
+    return publishedOf(orProblem(await this.getArticleVersion.execute({ actor, articleId: path.id, number: path.number })));
+  }
+
+  /** The caller has the article open to edit it, for a minute since the last time they said so, and learns who else does. It blocks nobody. */
+  @Put(':id/editing')
+  @ApiOk(articleEditorsSchema)
+  @ApiProblems(401, 403, 404, 500)
+  async announceEditing(@Param({ schema: articlePath }) path: ArticlePath, @CurrentActor() actor: AgentActorRef): Promise<ArticleEditors> {
+    return { others: [...orProblem(await this.announceArticleEditing.execute({ actor, articleId: path.id }))] };
+  }
+
+  @Delete(':id/editing')
+  @ApiNoContent({ description: 'The caller is no longer editing the article' })
+  @ApiProblems(401, 403, 404, 500)
+  async leaveEditing(@Param({ schema: articlePath }) path: ArticlePath, @CurrentActor() actor: AgentActorRef): Promise<void> {
+    orProblem(await this.leaveArticleEditing.execute({ actor, articleId: path.id }));
+  }
+}

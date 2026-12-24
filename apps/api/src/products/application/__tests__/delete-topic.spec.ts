@@ -101,6 +101,15 @@ class FakeCannedResponseReferences extends FakeReferences<TopicCannedResponseRef
   }
 }
 
+/** The articles of the knowledge context (ADR-0170 §1): only how many name a topic. */
+class FakeArticleReferences extends FakeReferences<never> {
+  readonly counts = new Map<string, number>();
+
+  countNaming(productId: string, topicId: string): Promise<number> {
+    return Promise.resolve(this.counts.get(`${productId}|${topicId}`) ?? 0);
+  }
+}
+
 /**
  * The trees as a transaction keeps them: a save waits for the unit of work and is dropped when it answers Err, as the Mongo transaction does
  * (the shared in-memory unit of work rolls nothing back). Only for the retry tests, where a later attempt must find what the earlier one left.
@@ -157,6 +166,7 @@ describe('DeleteTopic and GetTopicUsages (ADR-0115 §2)', () => {
   let contexts: DomainContextFactory;
   let trees: InMemoryTopicTreeRepository;
   let tickets: FakeTopicTickets;
+  let articles: FakeArticleReferences;
   let replies: FakeCannedResponseReferences & TopicCannedResponseReferences;
   let rules: FakeAutomationRuleReferences;
   let add: AddTopic;
@@ -188,9 +198,10 @@ describe('DeleteTopic and GetTopicUsages (ADR-0115 §2)', () => {
     groups = new InMemoryProductGroupRepository();
     trees = new InMemoryTopicTreeRepository();
     tickets = new FakeTopicTickets();
+    articles = new FakeArticleReferences();
     replies = new FakeCannedResponseReferences();
     rules = new FakeAutomationRuleReferences();
-    const references: DeleteTopicReferences = { tickets, cannedResponses: replies, automationRules: rules, groups };
+    const references: DeleteTopicReferences = { tickets, cannedResponses: replies, articles, automationRules: rules, groups };
     contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
     const [policy, uow] = [new ProductConfigurationPolicy(), new InMemoryUnitOfWork()];
     add = new AddTopic(products, trees, policy, uow, contexts);
@@ -215,6 +226,7 @@ describe('DeleteTopic and GetTopicUsages (ADR-0115 §2)', () => {
       expect(trees.outbox.map((e) => [e.actor, e.correlationId])).toEqual([[{ type: 'AGENT', id: ADMIN_ID }, 'corr-1']]);
       expect(tickets.asked).toEqual([{ productId, topicId: leaf, limit: 1 }]);
       expect(replies.forgotten).toEqual([{ productId, topicId: leaf, actor: admin }]);
+      expect(articles.forgotten).toEqual([{ productId, topicId: leaf, actor: admin }]);
       expect(rules.forgotten).toEqual([{ productId, topicId: leaf, actor: admin }]);
     });
 
@@ -232,7 +244,7 @@ describe('DeleteTopic and GetTopicUsages (ADR-0115 §2)', () => {
       expectErr(await remove.execute({ actor: admin, topicId: topic }), TopicHasTicketsError);
       expect((await trees.findByProduct(productId)).unwrap().topic(topic)).toBeDefined();
       expect(trees.outbox).toEqual([]);
-      expect([replies.forgotten, rules.forgotten]).toEqual([[], []]);
+      expect([replies.forgotten, articles.forgotten, rules.forgotten]).toEqual([[], [], []]);
     });
 
     it('refuses a topic with children, archived ones included, before asking for its tickets', async () => {
@@ -315,7 +327,7 @@ describe('DeleteTopic and GetTopicUsages (ADR-0115 §2)', () => {
       const transactional = (): DeleteTopic => {
         const staged = new TransactionalTrees(trees);
         const fresh = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
-        return new DeleteTopic(staged, products, { tickets, cannedResponses: replies, automationRules: rules, groups }, new ProductConfigurationPolicy(), staged.unitOfWork(), fresh);
+        return new DeleteTopic(staged, products, { tickets, cannedResponses: replies, articles, automationRules: rules, groups }, new ProductConfigurationPolicy(), staged.unitOfWork(), fresh);
       };
 
       it.each([
@@ -346,7 +358,7 @@ describe('DeleteTopic and GetTopicUsages (ADR-0115 §2)', () => {
         };
         const staged = new TransactionalTrees(trees);
         const fresh = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
-        const remove = new DeleteTopic(staged, products, { tickets, cannedResponses: replies, automationRules: rules, groups: racing }, new ProductConfigurationPolicy(), staged.unitOfWork(), fresh);
+        const remove = new DeleteTopic(staged, products, { tickets, cannedResponses: replies, articles, automationRules: rules, groups: racing }, new ProductConfigurationPolicy(), staged.unitOfWork(), fresh);
         const { removedAliasIds } = expectOk(await remove.execute({ actor: admin, topicId: topic }));
         expect(removedAliasIds).toEqual([aliasIds[0], addedMeanwhile]);
         expect(await aliasIdsOf(groupId)).toEqual([]);
@@ -375,6 +387,7 @@ describe('DeleteTopic and GetTopicUsages (ADR-0115 §2)', () => {
       tickets.counts.set(`${productId}|${parent}`, 2);
       replies.naming.set(`${productId}|${parent}`, [{ id: REPLY, title: 'Reembolso', scope: 'PRODUCT' }]);
       replies.personal.set(`${productId}|${parent}`, 3);
+      articles.counts.set(`${productId}|${parent}`, 4);
       rules.naming.set(`${productId}|${parent}`, [{ id: RULE, name: 'Urgentes', enabled: true, byCondition: true, byAction: false }]);
       expectOk(await survey.execute(surveyExcluding([parent])));
       expect(expectOk(await usages.execute({ actor: admin, topicId: parent.toUpperCase() }))).toEqual({
@@ -384,6 +397,7 @@ describe('DeleteTopic and GetTopicUsages (ADR-0115 §2)', () => {
         children: [{ id: child, name: 'Problema de Login', archived: true }],
         cannedResponses: [{ id: REPLY, title: 'Reembolso', scope: 'PRODUCT' }],
         personalCannedResponses: 3,
+        articles: 4,
         automationRules: [{ id: RULE, name: 'Urgentes', enabled: true, byCondition: true, byAction: false }],
         excludedFromSatisfactionSurvey: true,
         groupAliases: [],
@@ -433,7 +447,7 @@ describe('DeleteTopic and GetTopicUsages (ADR-0115 §2)', () => {
         },
       };
       rules.namingAliases.set(`${productId}|${portal.aliasIds[0]}`, [{ id: RULE, name: 'Por alias', enabled: true }]);
-      const shifted = new GetTopicUsages(trees, products, { tickets, cannedResponses: replies, automationRules: rules, groups: shifting }, new ProductConfigurationPolicy());
+      const shifted = new GetTopicUsages(trees, products, { tickets, cannedResponses: replies, articles, automationRules: rules, groups: shifting }, new ProductConfigurationPolicy());
       const answered = expectOk(await shifted.execute({ actor: admin, topicId: topic }));
       expect(reads).toBe(1);
       expect(answered.groupAliases.map((alias) => alias.aliasId)).toEqual([portal.aliasIds[0]]);
@@ -442,7 +456,7 @@ describe('DeleteTopic and GetTopicUsages (ADR-0115 §2)', () => {
 
     it('answers a topic used nowhere, and caps the ticket count', async () => {
       const topic = await addTopic('Facturación');
-      expect(expectOk(await usages.execute({ actor: admin, topicId: topic }))).toMatchObject({ tickets: { count: 0, capped: false }, children: [], cannedResponses: [], personalCannedResponses: 0, automationRules: [], excludedFromSatisfactionSurvey: false, groupAliases: [] });
+      expect(expectOk(await usages.execute({ actor: admin, topicId: topic }))).toMatchObject({ tickets: { count: 0, capped: false }, children: [], cannedResponses: [], personalCannedResponses: 0, articles: 0, automationRules: [], excludedFromSatisfactionSurvey: false, groupAliases: [] });
       tickets.counts.set(`${productId}|${topic}`, TOPIC_USAGE_TICKET_LIMIT + 50);
       expect(expectOk(await usages.execute({ actor: admin, topicId: topic })).tickets).toEqual({ count: TOPIC_USAGE_TICKET_LIMIT, capped: true });
     });

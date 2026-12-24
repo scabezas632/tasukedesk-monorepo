@@ -10,7 +10,8 @@ import UiNotice from '../ui/UiNotice.vue';
 
 /**
  * ADR-0115 §2: deleting a topic. It opens by reading where the topic is used: tickets and subtopics block it (then it only closes, or goes on to archive an active topic); quick replies,
- * rules, the survey and the aliases of product groups (ADR-0116 §10) lose it, and the rules that do are paused, which it says before anything is sent. The API decides; its refusal is said in words.
+ * rules, the survey, the aliases of product groups (ADR-0116 §10) and the articles of Dojo (ADR-0170 §1) lose it, and the rules that do are paused, which it says before anything is sent. The API
+ * decides; its refusal is said in words.
  */
 const props = defineProps<{ topic: Topic | undefined; loadUsages: (topicId: string) => Promise<TopicUsages>; submit: SubmitAction }>();
 const emit = defineEmits<{ close: []; archive: [topic: Topic] }>();
@@ -43,9 +44,11 @@ watch(
 // ADR-0116 §10: the aliases of product groups that point to the topic go with it; the rules that name them come in `automationRules` and are paused too.
 const groupAliases = computed(() => usages.value?.groupAliases ?? []);
 const blocked = computed(() => usages.value !== undefined && (usages.value.tickets.count > 0 || usages.value.children.length > 0));
+/** ADR-0170 §1: how many articles name it; an API from before the articles says nothing. */
+const articles = computed(() => usages.value?.articles ?? 0);
 const unused = computed(() => {
   const read = usages.value;
-  return read !== undefined && !blocked.value && read.cannedResponses.length === 0 && read.personalCannedResponses === 0 && read.automationRules.length === 0 && groupAliases.value.length === 0 && !read.excludedFromSatisfactionSurvey;
+  return read !== undefined && !blocked.value && read.cannedResponses.length === 0 && read.personalCannedResponses === 0 && read.automationRules.length === 0 && groupAliases.value.length === 0 && articles.value === 0 && !read.excludedFromSatisfactionSurvey;
 });
 const ruleKey = (rule: TopicUsages['automationRules'][number]): string =>
   rule.byCondition && rule.byAction ? 'config.topics.deleteDialog.byBoth' : rule.byAction ? 'config.topics.deleteDialog.byAction' : 'config.topics.deleteDialog.byCondition';
@@ -163,6 +166,12 @@ async function confirm(): Promise<void> {
               </li>
             </ul>
           </div>
+          <p
+            v-if="articles > 0"
+            data-part="usage-articles"
+          >
+            {{ t('config.topics.deleteDialog.articles', { count: articles }, articles) }}
+          </p>
           <p
             v-if="usages.excludedFromSatisfactionSurvey"
             data-part="usage-survey"

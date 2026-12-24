@@ -426,7 +426,14 @@
     "CUSTOM_FIELD_UNIFICATION_INELIGIBLE": "These fields cannot be unified: they are not of the same kind, or the organization field lacks options.",
     "CUSTOM_FIELD_UNIFICATION_NOT_FOUND": "That unification was not found.",
     "CUSTOMER_FORM_REQUIRES_ALIAS": "The form of a product group needs the customer to choose first what it is about.",
-    "ALIAS_NOT_AVAILABLE": "That option of the product group is no longer available."
+    "ALIAS_NOT_AVAILABLE": "That option of the product group is no longer available.",
+    "INVALID_ARTICLE": "The article could not be saved: check the fields.",
+    "ARTICLE_NOT_FOUND": "That article does not exist or is out of your reach.",
+    "ARTICLE_NOT_ALLOWED": "Your role in Tasuke Dojo does not allow that in this product.",
+    "ARTICLE_ARCHIVED": "The article is archived: restore it to change it.",
+    "ARTICLE_NOT_ARCHIVED": "The article is no longer archived.",
+    "ARTICLE_WITHOUT_CHANGES": "The article has no unpublished changes.",
+    "ARTICLE_LIMIT_REACHED": "The product reached the limit of 1000 articles, archived ones included."
   },
   "errorPage": {
     "notFound": {
@@ -2346,7 +2353,7 @@
       "deleteTitle": "Delete {topic}",
       "deleteDialog": {
         "loading": "Looking for where the topic is used…",
-        "unused": "No ticket, quick reply or rule uses it.",
+        "unused": "No ticket, quick reply, rule or article uses it.",
         "tickets": "{count} ticket has it. | {count} tickets have it.",
         "ticketsCapped": "More than {count} tickets have it.",
         "ticketsBlock": "A topic with tickets is not deleted: archive it to stop offering it.",
@@ -2363,7 +2370,8 @@
         "groupAlias": "«{label}», of the group {group}",
         "text": "The topic is deleted for good. This cannot be undone.",
         "submit": "Delete topic",
-        "archive": "Archive instead"
+        "archive": "Archive instead",
+        "articles": "{count} article of Tasuke Dojo has it and will no longer have it. | {count} articles of Tasuke Dojo have it and will no longer have it."
       },
       "fieldRules": "Fields: {rules}",
       "fieldRule": "{field} ({rule})",
@@ -5077,7 +5085,8 @@
           "apiKeys": "{count} service key | {count} service keys",
           "signatureFiles": "{count} signature file | {count} signature files",
           "widgetLogos": "{count} widget logo | {count} widget logos",
-          "groupAliases": "{count} alias of a product group | {count} aliases of product groups"
+          "groupAliases": "{count} alias of a product group | {count} aliases of product groups",
+          "articles": "{count} article of Tasuke Dojo | {count} articles of Tasuke Dojo"
         }
       }
     },
@@ -7986,7 +7995,115 @@
       "description": "What the team writes so customers find the answer on their own.",
       "empty": {
         "title": "No articles yet",
-        "text": "The articles of {product} will be here."
+        "text": "When an article of {product} is published, it will be here.",
+        "write": "Write the first one of {product}: it stays a draft until it is published."
+      },
+      "add": "New article",
+      "table": "Articles of {product}",
+      "search": "Search by title",
+      "noMatch": "No article matches",
+      "state": "State",
+      "topic": "Topic",
+      "anyTopic": "All topics",
+      "noTopic": "No topic",
+      "pending": "Unpublished changes",
+      "updatedBy": "{date}, {name}",
+      "states": {
+        "CURRENT": "Not archived",
+        "DRAFT": "Drafts",
+        "PUBLISHED": "Published",
+        "ARCHIVED": "Archived"
+      },
+      "status": {
+        "DRAFT": "Draft",
+        "PUBLISHED": "Published",
+        "ARCHIVED": "Archived"
+      },
+      "columns": {
+        "article": "Article",
+        "state": "State",
+        "topics": "Topics",
+        "updated": "Last edit"
+      },
+      "language": {
+        "es": "Spanish",
+        "en": "English"
+      }
+    },
+    "article": {
+      "title": "Title",
+      "summary": "Summary",
+      "summaryHint": "One or two sentences that say what it solves. Customers read them before opening it.",
+      "text": "Text",
+      "topics": "Topics",
+      "topicsHint": "Customers find the article through these topics.",
+      "topicsSearch": "Search a topic",
+      "topicsNoMatch": "No topic matches.",
+      "noTopics": "{product} has no active topics.",
+      "language": "Language",
+      "details": "State of the article",
+      "save": "Save draft",
+      "publish": "Publish",
+      "nothingToPublish": "There are no unpublished changes.",
+      "unsaved": "Unsaved changes",
+      "saved": "Saved",
+      "fixErrors": "Check the marked fields.",
+      "reasons": {
+        "REQUIRED": "This is missing.",
+        "TOO_LONG": "It is too long.",
+        "INVALID": "It cannot be used: check it."
+      },
+      "topicsReasons": {
+        "REQUIRED": "Choose at least one topic to publish.",
+        "TOO_LONG": "Choose at most {max} topics.",
+        "INVALID": "One of the topics is no longer active: choose another."
+      },
+      "publishedAt": "Published: {date}, {name}",
+      "publishedOn": "Published: {date}",
+      "editedAt": "Last edit: {date}, {name}",
+      "editedOn": "Last edit: {date}",
+      "draftNote": "Customers do not see it until it is published.",
+      "pendingNote": "Customers keep seeing the published version until the changes are published.",
+      "archivedNote": "It is archived: customers do not see it and it cannot be edited.",
+      "editorPublishes": "An editor publishes it.",
+      "more": "More actions",
+      "archive": "Archive",
+      "restore": "Restore",
+      "discard": "Discard unpublished changes",
+      "archiveDialog": {
+        "title": "Archive “{title}”",
+        "published": "Customers stop seeing it.",
+        "text": "The article is kept and can be restored as a draft."
+      },
+      "discardDialog": {
+        "title": "Discard the unpublished changes",
+        "text": "The article goes back to the published text. This cannot be undone.",
+        "submit": "Discard changes"
+      },
+      "losesUnsaved": "What you wrote and did not save is lost too.",
+      "done": {
+        "publish": "Article published.",
+        "archive": "Article archived.",
+        "restore": "Article restored as a draft.",
+        "discard-draft": "Changes discarded."
+      },
+      "conflict": {
+        "title": "This article changed while you were writing",
+        "text": "What you wrote is still here, unsaved.",
+        "archived": "It was archived, so it can no longer be saved. Copy what you need.",
+        "see": "See what is saved",
+        "keepMine": "Save my text over it",
+        "useSaved": "Use what is saved",
+        "updated": "This article changed while you had it open. You now see the latest: check it and try again."
+      },
+      "editing": "{names} is editing this article. | {names} are editing this article.",
+      "editingHint": "If both save, the second one is told and keeps their text.",
+      "versions": {
+        "title": "Published versions",
+        "version": "Version {number}",
+        "current": "Current",
+        "read": "Read version {number}",
+        "loading": "Loading the version…"
       }
     }
   }

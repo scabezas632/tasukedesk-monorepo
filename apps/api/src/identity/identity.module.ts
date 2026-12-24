@@ -97,6 +97,7 @@ import type { TenantRepository } from '../tenancy/domain/tenant.repository.js';
 import { TenantProfileDirectory } from './infrastructure/tenant-profile.directory.js';
 import { IdentityAgentNoticeProfiles } from './infrastructure/agent-notice-profiles.js';
 import { TicketAgentDirectory } from './infrastructure/ticket-agent.directory.js';
+import { KNOWLEDGE_AGENT_NAMES } from '../knowledge/knowledge.tokens.js';
 import { TICKET_LIST_AGENT_NAMES, TicketListAgentNames } from './infrastructure/ticket-list-agent-names.js';
 import { DefaultTenantSeeder } from '../tenancy/infrastructure/default-tenant.seeder.js';
 import { TENANT_CONTEXT } from '../shared/infrastructure/tenancy/tenancy.tokens.js';
@@ -171,6 +172,8 @@ const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, ...ROLE_GRANTS, LinkA
     { provide: TICKET_AGENT_DIRECTORY, useFactory: (agents: AgentRepository) => new TicketAgentDirectory(agents), inject: [AGENT_REPOSITORY] },
     // ADR-0161 §5: the names of many agents in one read, for the ticket list's order by assignee (a port of its own: the one-name directory stays narrow).
     { provide: TICKET_LIST_AGENT_NAMES, useFactory: (agents: AgentRepository) => new TicketListAgentNames(agents), inject: [AGENT_REPOSITORY] },
+    // ADR-0170 §1: who wrote or published an article, by the same read.
+    { provide: KNOWLEDGE_AGENT_NAMES, useExisting: TICKET_LIST_AGENT_NAMES },
     // ADR-0140 §3: the Slack context asks the e-mail, language and notification preferences of an agent to send them a notice as a direct message.
     { provide: AGENT_NOTICE_PROFILES, useFactory: (agents: AgentRepository) => new IdentityAgentNoticeProfiles(agents), inject: [AGENT_REPOSITORY] },
     {
@@ -411,6 +414,7 @@ const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, ...ROLE_GRANTS, LinkA
     IdentifyBridgeAgent, // ADR-0103 §2: the MCP authorization binds a bridge sign-in to its transaction
     TICKET_AGENT_DIRECTORY,
     TICKET_LIST_AGENT_NAMES,
+    KNOWLEDGE_AGENT_NAMES,
     AGENT_NOTICE_PROFILES,
     TICKET_INTERNAL_SENDER_DIRECTORY,
     ...ADMINISTRATION_USE_CASES,

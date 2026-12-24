@@ -1,0 +1,672 @@
+<script setup lang="ts">
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useId, useTemplateRef, watch } from 'vue';
+import type { Article, ArticleContent, ArticleEditors, Topic } from '@tasuke/sdk';
+import { usePolling } from '../../composables/usePolling';
+import {
+  articleAccessAllows,
+  articleForm,
+  articleFormErrors,
+  emptyArticleForm,
+  MAX_ARTICLE_SUMMARY,
+  MAX_ARTICLE_TEXT,
+  MAX_ARTICLE_TITLE,
+  MAX_ARTICLE_TOPICS,
+  sameArticleForm,
+  writtenContent,
+} from '../../utils/articles';
+import type { ArticleAccess, ArticleActions, ArticleChange, ArticleForm, ArticleFormErrors, ArticleFormField, ArticleRefusal } from '../../utils/articles';
+import { formatDateTime } from '../../utils/format';
+import { problemCode, problemMessageKey } from '../../utils/problem';
+import { bodyReasonKey, contentOfMarkdown } from '../../utils/rich-text';
+import type { RichTextState } from '../../utils/rich-text';
+import { pushToast } from '../../utils/toasts';
+import ConfigDialog from '../config/ConfigDialog.vue';
+import ConfigPageAction from '../config/ConfigPageAction.vue';
+import RichTextEditor from '../editor/RichTextEditor.vue';
+import UiButton from '../ui/UiButton.vue';
+import UiInput from '../ui/UiInput.vue';
+import UiMenu from '../ui/UiMenu.vue';
+import UiNotice from '../ui/UiNotice.vue';
+import UiSelect from '../ui/UiSelect.vue';
+import ArticleBody from './ArticleBody.vue';
+import ArticleFacts from './ArticleFacts.vue';
+import ArticleTopics from './ArticleTopics.vue';
+import ArticleVersions from './ArticleVersions.vue';
+
+/**
+ * ADR-0170 §1, §9: writing an article. An author saves drafts; an editor also publishes, archives and restores. The customers keep reading what was published until the draft is.
+ *
+ * Every change names the version the agent read, so nobody writes over somebody else's text unseen: when the article moved on, what was typed stays and the agent chooses between it and what
+ * is saved. Who else has it open is only told, never locked. The editor holds the article from the moment it opens (`article` is read once) and tells its page what it became (`changed`).
+ */
+const props = defineProps<{ article?: Article | undefined; productId: string; productName: string; access: ArticleAccess; topics: readonly Topic[]; actions: ArticleActions }>();
+const emit = defineEmits<{ created: [id: string]; changed: [article: Article]; dirty: [dirty: boolean] }>();
+const { t, te, locale } = useI18n();
+const id = useId();
+const root = useTemplateRef<HTMLElement>('root');
+
+const copyOf = (content: ArticleContent): ArticleForm => articleForm(content);
+const current = shallowRef<Article | undefined>(props.article);
+/** The version the next change names: the one the text on screen was read at. */
+let version = props.article?.version ?? 0;
+const opened = props.article === undefined ? undefined : writtenContent(props.article);
+const form = ref<ArticleForm>(opened === undefined ? emptyArticleForm(locale.value) : copyOf(opened));
+const saved = ref<ArticleForm>(copyOf(form.value));
+const dirty = computed(() => !sameArticleForm(form.value, saved.value));
+watch(dirty, (value) => emit('dirty', value), { immediate: true });
+/** The page of the new article takes over, once it knows there is nothing left to save: it asks before a navigation loses anything. */
+async function created(articleId: string): Promise<void> {
+  await nextTick();
+  emit('created', articleId);
+}
+
+const editorOpened = ref(0);
+/** The visual editor writes a saved text its own way as it opens: that is the text as saved, not a change of the agent. */
+let opening = true;
+const initialText = shallowRef(contentOfMarkdown(saved.value.text));
+const tooLong = ref(false);
+function onText(state: RichTextState): void {
+  if (opening) {
+    opening = false;
+    if (form.value.text === saved.value.text) saved.value.text = state.markdown;
+  }
+  form.value.text = state.markdown;
+  tooLong.value = state.over;
+}
+
+const localErrors = ref<ArticleFormErrors>({});
+const refusal = ref<ArticleRefusal>();
+const conflict = shallowRef<Article>();
+const movedOn = ref(false);
+const settled = ref(false);
+const busy = ref<'save' | ArticleChange>();
+function forget(): void {
+  localErrors.value = {};
+  refusal.value = undefined;
+  conflict.value = undefined;
+  movedOn.value = false;
+}
+/** Shows an article as the API has it, in place of what was on screen. */
+function adopt(article: Article): void {
+  forget();
+  const content = writtenContent(article);
+  current.value = article;
+  version = article.version;
+  if (content !== undefined) {
+    form.value = copyOf(content);
+    saved.value = copyOf(content);
+    initialText.value = contentOfMarkdown(content.text);
+  }
+  opening = true;
+  editorOpened.value += 1;
+  emit('changed', article);
+}
+
+const isEditor = computed(() => articleAccessAllows(props.access, 'EDITOR'));
+const archived = computed(() => current.value?.status === 'ARCHIVED');
+const hasDraft = computed(() => current.value === undefined || current.value.draft !== null);
+const publishable = computed(() => dirty.value || (current.value !== undefined && hasDraft.value));
+const discardable = computed(() => current.value?.status === 'PUBLISHED' && current.value.draft !== null);
+const hasTopics = computed(() => props.topics.some((topic) => !topic.archived));
+
+/** Says what is wrong with the form and takes the agent to the first of it. */
+function checks(publishing: boolean): boolean {
+  forget();
+  localErrors.value = articleFormErrors(form.value, { publishing, hasTopics: hasTopics.value });
+  if (Object.keys(localErrors.value).length === 0 && !tooLong.value) return true;
+  void nextTick(() => root.value?.querySelector<HTMLElement>('[aria-invalid="true"], [data-invalid="true"]')?.focus());
+  return false;
+}
+const said = (code: string): string => t(problemMessageKey(code, (key) => te(key)));
+function fieldError(field: ArticleFormField): string | undefined {
+  const reason = localErrors.value[field] ?? (refusal.value?.field === field ? refusal.value.reason : undefined);
+  if (field === 'text' && tooLong.value && reason === undefined && Object.keys(localErrors.value).length > 0) return t('dojo.article.reasons.TOO_LONG');
+  if (reason === undefined) return refusal.value?.field === field ? said(refusal.value.code) : undefined;
+  const key = field === 'topicIds' ? `dojo.article.topicsReasons.${reason}` : bodyReasonKey(reason, 'dojo.article.reasons', (candidate) => te(candidate));
+  return key !== undefined && te(key) ? t(key, { max: MAX_ARTICLE_TOPICS }) : said(refusal.value?.code ?? 'INVALID_ARTICLE');
+}
+const formError = computed(() => {
+  if (Object.keys(localErrors.value).length > 0) return t('dojo.article.fixErrors');
+  return refusal.value === undefined || refusal.value.field !== undefined ? undefined : said(refusal.value.code);
+});
+
+/** The API refused a change. When the article moved on, what is saved is read: beside what the agent wrote, or in its place when they had written nothing. */
+async function refused(outcome: ArticleRefusal): Promise<void> {
+  const articleId = current.value?.id;
+  if (outcome.code !== 'CONCURRENT_MODIFICATION' || articleId === undefined) {
+    refusal.value = outcome;
+    // A topic deleted since is not on screen to be unchecked: it leaves here, or no other save would pass.
+    if (outcome.field === 'topicIds') form.value.topicIds = form.value.topicIds.filter((topicId) => props.topics.some((topic) => topic.id === topicId));
+    return;
+  }
+  try {
+    const latest = await props.actions.read(articleId);
+    if (dirty.value) {
+      conflict.value = latest;
+      return;
+    }
+    adopt(latest);
+    movedOn.value = true;
+  } catch (error) {
+    refusal.value = { code: problemCode(error) };
+  }
+}
+
+/** Sends the draft; answers the id of the article it is saved in, or nothing when it was not. */
+async function send(): Promise<string | undefined> {
+  const sent = copyOf(form.value);
+  const article = current.value;
+  if (article === undefined) {
+    const outcome = await props.actions.create(props.productId, sent);
+    if (!outcome.ok) {
+      await refused(outcome);
+      return undefined;
+    }
+    version = outcome.version;
+    saved.value = sent;
+    return outcome.id;
+  }
+  const outcome = await props.actions.saveDraft(article.id, version, sent);
+  if (!outcome.ok) {
+    await refused(outcome);
+    return undefined;
+  }
+  version = outcome.version;
+  saved.value = sent;
+  settled.value = true;
+  current.value = { ...article, version, draft: sent };
+  void readFacts(article.id);
+  return article.id;
+}
+/** Who edited it last, and when, after a save. A later version is left for the next change to find: what is on screen was not written over it. */
+async function readFacts(articleId: string): Promise<void> {
+  try {
+    const read = await props.actions.read(articleId);
+    if (read.version !== version) return;
+    current.value = read;
+    emit('changed', read);
+  } catch {
+    // The draft is saved: only the line that says when is left as it was.
+  }
+}
+async function doing(what: 'save' | ArticleChange, work: () => Promise<void>): Promise<void> {
+  if (busy.value !== undefined) return;
+  busy.value = what;
+  try {
+    await work();
+  } finally {
+    busy.value = undefined;
+  }
+}
+const save = (): Promise<void> =>
+  doing('save', async () => {
+    if (!checks(false)) return;
+    const isNew = current.value === undefined;
+    const articleId = await send();
+    if (articleId !== undefined && isNew) await created(articleId);
+  });
+
+/** Changes the state of the saved article, and shows it as it became. */
+async function change(articleId: string, what: ArticleChange): Promise<boolean> {
+  const outcome = await props.actions.change(articleId, what, version);
+  if (!outcome.ok) {
+    await refused(outcome);
+    return false;
+  }
+  version = outcome.version;
+  pushToast({ kind: 'success', message: t(`dojo.article.done.${what}`) });
+  return true;
+}
+async function show(articleId: string): Promise<void> {
+  try {
+    adopt(await props.actions.read(articleId));
+  } catch (error) {
+    refusal.value = { code: problemCode(error) };
+  }
+}
+const publish = (): Promise<void> =>
+  doing('publish', async () => {
+    if (!checks(true)) return;
+    const isNew = current.value === undefined;
+    const articleId = isNew || dirty.value ? await send() : current.value?.id;
+    if (articleId === undefined) return;
+    const published = await change(articleId, 'publish');
+    if (isNew) {
+      if (!published && refusal.value !== undefined) pushToast({ kind: 'error', message: said(refusal.value.code) });
+      await created(articleId);
+    } else if (published) await show(articleId);
+  });
+
+const asking = ref<'archive' | 'discard-draft'>();
+const apply = (what: ArticleChange): Promise<void> =>
+  doing(what, async () => {
+    const articleId = current.value?.id;
+    if (articleId === undefined) return;
+    forget();
+    const changed = await change(articleId, what);
+    asking.value = undefined;
+    if (changed) await show(articleId);
+  });
+
+function useSaved(): void {
+  if (conflict.value !== undefined) adopt(conflict.value);
+}
+async function keepMine(): Promise<void> {
+  const latest = conflict.value;
+  if (latest === undefined) return;
+  current.value = latest;
+  version = latest.version;
+  await save();
+}
+const conflictContent = computed(() => (conflict.value === undefined ? undefined : writtenContent(conflict.value)));
+const lastEdit = computed(() => {
+  if (conflict.value === undefined) return '';
+  const { updatedAt, updatedBy } = conflict.value;
+  const date = formatDateTime(updatedAt, locale.value);
+  return updatedBy === null ? t('dojo.article.editedOn', { date }) : t('dojo.article.editedAt', { date, name: updatedBy.displayName });
+});
+
+/** ADR-0170 §1: the agent has the article open to edit it; the API forgets it a minute after the last word. */
+const PRESENCE_MS = 20_000;
+const others = shallowRef<ArticleEditors['others']>([]);
+async function announce(): Promise<void> {
+  if (current.value !== undefined && !archived.value) others.value = await props.actions.announce(current.value.id);
+}
+onMounted(() => void announce());
+usePolling(() => void announce(), PRESENCE_MS);
+onBeforeUnmount(() => {
+  if (current.value !== undefined) void props.actions.leave(current.value.id);
+});
+const editing = computed(() =>
+  others.value.length === 0
+    ? undefined
+    : t('dojo.article.editing', { names: new Intl.ListFormat(locale.value, { type: 'conjunction' }).format(others.value.map((person) => person.displayName)) }, others.value.length),
+);
+
+const languages = computed(() => (['es', 'en'] as const).map((value) => ({ value, label: t(`dojo.articles.language.${value}`) })));
+/** What the foot says of the draft; for an editor, also why there is nothing to publish. */
+const status = computed(() => {
+  if (dirty.value) return t('dojo.article.unsaved');
+  if (isEditor.value && current.value !== undefined && !publishable.value) return t('dojo.article.nothingToPublish');
+  return settled.value ? t('dojo.article.saved') : '';
+});
+const noImage = (): undefined => undefined;
+</script>
+
+<template>
+  <div
+    ref="root"
+    class="editor"
+    data-part="article-editor"
+  >
+    <ConfigPageAction v-if="isEditor || discardable">
+      <UiButton
+        v-if="archived"
+        :busy="busy === 'restore'"
+        data-part="article-restore"
+        @click="apply('restore')"
+      >
+        {{ t('dojo.article.restore') }}
+      </UiButton>
+      <UiMenu
+        v-else-if="current !== undefined"
+        :label="t('dojo.article.more')"
+        variant="secondary"
+        align="end"
+        layer
+        part="article-more"
+      >
+        <template #trigger>
+          {{ t('dojo.article.more') }}
+        </template>
+        <template #default="{ choose }">
+          <div class="menu__items">
+            <UiButton
+              v-if="discardable"
+              variant="quiet"
+              data-part="article-discard"
+              @click="choose(() => (asking = 'discard-draft'))"
+            >
+              {{ t('dojo.article.discard') }}
+            </UiButton>
+            <UiButton
+              v-if="isEditor"
+              variant="quiet"
+              data-part="article-archive"
+              @click="choose(() => (asking = 'archive'))"
+            >
+              {{ t('dojo.article.archive') }}
+            </UiButton>
+          </div>
+        </template>
+      </UiMenu>
+    </ConfigPageAction>
+
+    <UiNotice
+      v-if="editing && !archived"
+      tone="info"
+      data-part="article-editing"
+    >
+      {{ editing }} {{ t('dojo.article.editingHint') }}
+    </UiNotice>
+    <UiNotice
+      v-if="movedOn"
+      tone="warning"
+      data-part="article-moved-on"
+    >
+      {{ t('dojo.article.conflict.updated') }}
+    </UiNotice>
+    <UiNotice
+      v-if="conflict"
+      tone="warning"
+      :title="t('dojo.article.conflict.title')"
+      data-part="article-conflict"
+    >
+      <p>{{ t('dojo.article.conflict.text') }} {{ lastEdit }}.</p>
+      <p v-if="conflict.status === 'ARCHIVED'">
+        {{ t('dojo.article.conflict.archived') }}
+      </p>
+      <details v-if="conflictContent">
+        <summary>{{ t('dojo.article.conflict.see') }}</summary>
+        <div class="editor__saved">
+          <h2>{{ conflictContent.title }}</h2>
+          <ArticleBody
+            :content="conflictContent"
+            :level="3"
+          />
+        </div>
+      </details>
+      <template #actions>
+        <UiButton
+          v-if="conflict.status !== 'ARCHIVED'"
+          variant="secondary"
+          data-part="article-keep-mine"
+          @click="keepMine"
+        >
+          {{ t('dojo.article.conflict.keepMine') }}
+        </UiButton>
+        <UiButton
+          variant="quiet"
+          data-part="article-use-saved"
+          @click="useSaved"
+        >
+          {{ t('dojo.article.conflict.useSaved') }}
+        </UiButton>
+      </template>
+    </UiNotice>
+
+    <div class="editor__columns">
+      <section
+        v-if="archived"
+        class="cfg-card"
+      >
+        <ArticleBody :content="saved" />
+        <UiNotice
+          v-if="formError"
+          tone="error"
+          data-part="article-error"
+        >
+          {{ formError }}
+        </UiNotice>
+      </section>
+      <form
+        v-else
+        class="cfg-card editor__form"
+        novalidate
+        @submit.prevent="save"
+      >
+        <UiInput
+          v-model="form.title"
+          :label="t('dojo.article.title')"
+          :error="fieldError('title')"
+          :maxlength="MAX_ARTICLE_TITLE"
+          required
+          data-part="article-title"
+        />
+        <!-- One line for the API: a line break typed or pasted is a space. -->
+        <UiInput
+          :model-value="form.summary"
+          :label="t('dojo.article.summary')"
+          :hint="t('dojo.article.summaryHint')"
+          :error="fieldError('summary')"
+          :maxlength="MAX_ARTICLE_SUMMARY"
+          :rows="2"
+          multiline
+          data-part="article-summary"
+          @update:model-value="form.summary = $event.replace(/[\r\n]+/g, ' ')"
+        />
+        <div
+          class="editor__text"
+          data-part="article-text"
+        >
+          <span
+            :id="`${id}-text`"
+            class="editor__label"
+          >{{ t('dojo.article.text') }}</span>
+          <RichTextEditor
+            :key="editorOpened"
+            :labelledby="`${id}-text`"
+            :describedby="fieldError('text') ? `${id}-text-error` : undefined"
+            :max="MAX_ARTICLE_TEXT"
+            :content="initialText"
+            :image-source="noImage"
+            :invalid="fieldError('text') !== undefined"
+            @change="onText"
+          />
+          <UiNotice
+            v-if="fieldError('text')"
+            :id="`${id}-text-error`"
+            tone="error"
+            compact
+            data-part="article-text-error"
+          >
+            {{ fieldError('text') }}
+          </UiNotice>
+        </div>
+        <div class="editor__bar">
+          <UiNotice
+            v-if="formError"
+            class="editor__error"
+            tone="error"
+            compact
+            data-part="article-error"
+          >
+            {{ formError }}
+          </UiNotice>
+          <span
+            class="editor__status"
+            role="status"
+            data-part="article-save-state"
+          >{{ status }}</span>
+          <UiButton
+            type="submit"
+            :variant="isEditor ? 'secondary' : 'action'"
+            :busy="busy === 'save'"
+            :disabled="busy !== undefined && busy !== 'save'"
+            data-part="article-save"
+          >
+            {{ t('dojo.article.save') }}
+          </UiButton>
+          <UiButton
+            v-if="isEditor"
+            :busy="busy === 'publish'"
+            :disabled="busy !== undefined && busy !== 'publish'"
+            :blocked="current !== undefined && !publishable"
+            data-part="article-publish"
+            @click="publish"
+          >
+            {{ t('dojo.article.publish') }}
+          </UiButton>
+        </div>
+      </form>
+
+      <div class="editor__side">
+        <ArticleFacts
+          v-if="current"
+          :article="current"
+          :access="access"
+          :topics="topics"
+          :content="archived"
+        />
+        <section
+          v-if="!archived"
+          class="cfg-card editor__about"
+        >
+          <ArticleTopics
+            v-model="form.topicIds"
+            :topics="topics"
+            :product-name="productName"
+            :error="fieldError('topicIds')"
+          />
+          <UiSelect
+            :label="t('dojo.article.language')"
+            :model-value="form.language"
+            :options="languages"
+            data-part="article-language"
+            @update:model-value="form.language = $event === 'en' ? 'en' : 'es'"
+          />
+        </section>
+        <ArticleVersions
+          v-if="current"
+          :article-id="current.id"
+          :current="current.published?.number"
+          :actions="actions"
+        />
+      </div>
+    </div>
+
+    <ConfigDialog
+      :open="asking === 'archive'"
+      :title="t('dojo.article.archiveDialog.title', { title: saved.title })"
+      :submit-label="t('dojo.article.archive')"
+      :busy="busy === 'archive'"
+      @submit="apply('archive')"
+      @close="asking = undefined"
+    >
+      <p data-part="article-archive-text">
+        <template v-if="current?.status === 'PUBLISHED'">
+          {{ t('dojo.article.archiveDialog.published') }}
+        </template>
+        {{ t('dojo.article.archiveDialog.text') }}
+        <template v-if="dirty">
+          {{ t('dojo.article.losesUnsaved') }}
+        </template>
+      </p>
+    </ConfigDialog>
+    <ConfigDialog
+      :open="asking === 'discard-draft'"
+      :title="t('dojo.article.discardDialog.title')"
+      :submit-label="t('dojo.article.discardDialog.submit')"
+      :busy="busy === 'discard-draft'"
+      @submit="apply('discard-draft')"
+      @close="asking = undefined"
+    >
+      <p data-part="article-discard-text">
+        {{ t('dojo.article.discardDialog.text') }}
+        <template v-if="dirty">
+          {{ t('dojo.article.losesUnsaved') }}
+        </template>
+      </p>
+    </ConfigDialog>
+  </div>
+</template>
+
+<style scoped>
+.editor {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+  container: article-editor / inline-size;
+}
+
+.editor__columns,
+.editor__side {
+  display: grid;
+  gap: var(--space-4);
+  align-content: start;
+  min-width: 0;
+}
+
+.editor__form,
+.editor__about,
+.editor__text {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.editor__text {
+  gap: var(--space-1);
+}
+
+/* An article is longer than a message: its field takes most of the screen and then scrolls, with its bar in sight. */
+.editor__text :deep(.rich__field) {
+  min-height: 14rem;
+  max-height: 65dvh;
+}
+
+.editor__label {
+  font-size: var(--text-sm);
+  font-weight: 700;
+}
+
+.editor__saved {
+  display: grid;
+  gap: var(--space-2);
+  max-height: 24rem;
+  padding-block: var(--space-2);
+  overflow-y: auto;
+}
+
+.editor__saved h2 {
+  margin: 0;
+  font-size: var(--text-md);
+}
+
+.editor summary {
+  padding-block: var(--space-3);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* In sight at the foot of the screen while a long text scrolls behind it. */
+.editor__bar {
+  position: sticky;
+  inset-block-end: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  align-items: center;
+  justify-content: flex-end;
+  margin: 0 calc(-1 * var(--space-5)) calc(-1 * var(--space-4));
+  padding: var(--space-3) var(--space-5);
+  background: var(--color-surface);
+  border-block-start: 1px solid var(--color-line);
+  border-end-start-radius: var(--radius-card);
+  border-end-end-radius: var(--radius-card);
+}
+
+.editor__error {
+  flex: 1 1 100%;
+}
+
+.editor__status {
+  margin-inline-end: auto;
+  font-size: var(--text-sm);
+  color: var(--color-ink-muted);
+}
+
+@container article-editor (min-width: 60rem) {
+  .editor__columns {
+    grid-template-columns: minmax(0, 1fr) minmax(16rem, 20rem);
+  }
+}
+
+@media (max-width: 47.99rem) {
+  .editor__bar {
+    margin: 0 calc(-1 * var(--space-4)) calc(-1 * var(--space-3));
+    padding: var(--space-3) var(--space-4);
+  }
+}
+</style>

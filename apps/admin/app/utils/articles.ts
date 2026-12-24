@@ -1,0 +1,118 @@
+import type { Article, ArticleContent, ArticleEditors, ArticleListItem, ArticleVersionList, KnowledgeProduct, PublishedArticle, Topic } from '@tasuke/sdk';
+import type { ConfigState } from '../components/ui/UiStateTag.vue';
+import { problemCode, problemField, problemReason } from './problem';
+import { nameMatches, topicSubtree } from './topic-tree';
+
+/** The articles of Dojo (ADR-0170 §1, §9): what a form holds and checks, what the list shows, and the calls through the BFF. The API judges the rest. */
+export type ArticleAccess = KnowledgeProduct['access'];
+export type ArticleStatus = Article['status'];
+
+// The limits of the API, written again: the panel only imports the SDK.
+export const MAX_ARTICLE_TITLE = 120;
+export const MAX_ARTICLE_SUMMARY = 300;
+export const MAX_ARTICLE_TEXT = 25_000;
+export const MAX_ARTICLE_TOPICS = 20;
+
+const RANK: Readonly<Record<ArticleAccess, number>> = { READER: 0, AUTHOR: 1, EDITOR: 2, ADMIN: 3 };
+/** What is offered; the API refuses the rest whatever the panel shows. */
+export const articleAccessAllows = (access: ArticleAccess | undefined, needed: ArticleAccess): boolean => access !== undefined && RANK[access] >= RANK[needed];
+
+/** The mark of each state (DESIGN.md, the Word-And-Mark State Rule): published is on, a draft is off, an archived one is out of use. */
+export const ARTICLE_STATE_MARK: Readonly<Record<ArticleStatus, ConfigState>> = { PUBLISHED: 'on', DRAFT: 'off', ARCHIVED: 'unavailable' };
+
+export type ArticleForm = { -readonly [K in keyof ArticleContent]: ArticleContent[K] };
+export type ArticleFormField = keyof ArticleForm;
+export const ARTICLE_FORM_FIELDS: readonly ArticleFormField[] = ['title', 'summary', 'text', 'topicIds', 'language'];
+
+export const emptyArticleForm = (language: string): ArticleForm => ({ title: '', summary: '', text: '', topicIds: [], language: language.startsWith('en') ? 'en' : 'es' });
+/** What is written of an article: its draft, or what is published when there are no changes. */
+export const writtenContent = (article: Pick<Article, 'draft' | 'published'>): ArticleContent | undefined => article.draft ?? article.published?.content;
+export const articleForm = ({ title, summary, text, topicIds, language }: ArticleContent): ArticleForm => ({ title, summary, text, topicIds: [...topicIds], language });
+
+const sameTopics = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((id) => b.includes(id));
+export const sameArticleForm = (a: ArticleForm, b: ArticleForm): boolean => a.title === b.title && a.summary === b.summary && a.text === b.text && a.language === b.language && sameTopics(a.topicIds, b.topicIds);
+
+/** A reason of the API (`REQUIRED`, `TOO_LONG`), found here first so that the agent need not wait for it. */
+export type ArticleFormErrors = Partial<Record<ArticleFormField, 'REQUIRED' | 'TOO_LONG'>>;
+const length = (text: string): number => [...text.trim()].length;
+/** A draft needs a title; publishing needs a summary, a text and, where the product has topics to choose, one of them. */
+export function articleFormErrors(form: ArticleForm, options: { readonly publishing: boolean; readonly hasTopics: boolean }): ArticleFormErrors {
+  const errors: ArticleFormErrors = {};
+  if (length(form.title) === 0) errors.title = 'REQUIRED';
+  else if (length(form.title) > MAX_ARTICLE_TITLE) errors.title = 'TOO_LONG';
+  if (length(form.summary) > MAX_ARTICLE_SUMMARY) errors.summary = 'TOO_LONG';
+  if (length(form.text) > MAX_ARTICLE_TEXT) errors.text = 'TOO_LONG';
+  if (form.topicIds.length > MAX_ARTICLE_TOPICS) errors.topicIds = 'TOO_LONG';
+  if (!options.publishing) return errors;
+  if (length(form.summary) === 0) errors.summary = 'REQUIRED';
+  if (length(form.text) === 0) errors.text = 'REQUIRED';
+  if (options.hasTopics && form.topicIds.length === 0) errors.topicIds = 'REQUIRED';
+  return errors;
+}
+
+/** What the list is asked to show: `CURRENT` is everything but the archived ones. */
+export const ARTICLE_STATES = ['CURRENT', 'DRAFT', 'PUBLISHED', 'ARCHIVED'] as const;
+export type ArticleStateFilter = (typeof ARTICLE_STATES)[number];
+export interface ArticleFilters {
+  readonly query: string;
+  readonly state: ArticleStateFilter;
+  /** A topic takes its subtopics with it; empty for any. */
+  readonly topicId: string;
+}
+export function shownArticles(articles: readonly ArticleListItem[], topics: readonly Topic[], filters: ArticleFilters): ArticleListItem[] {
+  const wanted = filters.topicId === '' ? undefined : new Set(topicSubtree(topics, filters.topicId));
+  return articles.filter(
+    (article) =>
+      (filters.state === 'CURRENT' ? article.status !== 'ARCHIVED' : article.status === filters.state) &&
+      nameMatches(article.title, filters.query) &&
+      (wanted === undefined || article.topicIds.some((id) => wanted.has(id))),
+  );
+}
+
+export interface ArticleRefusal {
+  readonly code: string;
+  readonly field?: ArticleFormField;
+  readonly reason?: string;
+}
+export type ArticleOutcome<T extends object = object> = ({ readonly ok: true } & T) | ({ readonly ok: false } & ArticleRefusal);
+
+function refusalOf(error: unknown): ArticleRefusal {
+  const [field, reason] = [problemField(error), problemReason(error)];
+  const known = ARTICLE_FORM_FIELDS.find((name) => name === field);
+  return { code: problemCode(error), ...(known === undefined ? {} : { field: known }), ...(reason === undefined ? {} : { reason }) };
+}
+
+export type ArticleChange = 'publish' | 'archive' | 'restore' | 'discard-draft';
+type Api = (url: string, options?: { method: string; body?: unknown }) => Promise<unknown>;
+const urlOf = (id: string): string => `/api/knowledge/articles/${encodeURIComponent(id)}`;
+
+/** The articles through the BFF; a refusal of a change is an answer, never a rejection. The reads reject, as every read of the panel does. */
+export function articleActions(api: Api) {
+  const attempt = async <T extends object>(call: Promise<unknown>): Promise<ArticleOutcome<T>> => {
+    try {
+      return { ok: true, ...((await call) as T) };
+    } catch (error) {
+      return { ok: false, ...refusalOf(error) };
+    }
+  };
+  return {
+    read: async (id: string): Promise<Article> => (await api(urlOf(id))) as Article,
+    versions: async (id: string): Promise<ArticleVersionList['items']> => ((await api(`${urlOf(id)}/versions`)) as ArticleVersionList).items,
+    version: async (id: string, number: number): Promise<PublishedArticle> => (await api(`${urlOf(id)}/versions/${number}`)) as PublishedArticle,
+    create: (productId: string, form: ArticleForm) => attempt<{ readonly id: string; readonly version: number }>(api('/api/knowledge/articles', { method: 'POST', body: { productId, ...form } })),
+    saveDraft: (id: string, expectedVersion: number, form: ArticleForm) => attempt<{ readonly version: number }>(api(`${urlOf(id)}/draft`, { method: 'PUT', body: { ...form, expectedVersion } })),
+    change: (id: string, change: ArticleChange, expectedVersion: number) => attempt<{ readonly version: number }>(api(`${urlOf(id)}/${change}`, { method: 'POST', body: { expectedVersion } })),
+    /** Who else is editing. A failure says nobody: the notice is a courtesy, never a reason to stop writing. */
+    announce: async (id: string): Promise<ArticleEditors['others']> => {
+      try {
+        return ((await api(`${urlOf(id)}/editing`, { method: 'PUT' })) as ArticleEditors).others;
+      } catch {
+        return [];
+      }
+    },
+    leave: async (id: string): Promise<void> => {
+      await attempt(api(`${urlOf(id)}/editing`, { method: 'DELETE' })); // whoever closes the page is forgotten in a minute anyway
+    },
+  };
+}
+export type ArticleActions = ReturnType<typeof articleActions>;

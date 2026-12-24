@@ -3,6 +3,7 @@ import { nextTick, ref } from 'vue';
 import type { ProductRef } from '../../utils/navigation';
 import { productInUse, requestedProduct } from '../../utils/product-address';
 import type { AgentMe } from '@tasuke/sdk';
+import { createMemoryHistory, createRouter } from 'vue-router';
 import { readReportMinimumRole, readTimeInStatusMinimumRole, replaceQueryOf, selectProductFromAddress, selectProductFromAddressOnClient, switchProduct } from '../useWorkspace';
 
 const PRODUCTS: ProductRef[] = [
@@ -218,6 +219,14 @@ describe('another product chosen in the rail', () => {
     await switchProduct('p-pay', 'p-ibu', { path: '/inbox', params: { view: 'inbox' }, query: { topic: 'tp-1', priority: 'URGENT' } }, { select, navigate, replace });
     expect(done).toEqual(['replace /inbox', 'select p-pay']);
     expect(replace).toHaveBeenCalledExactlyOnceWith({ path: '/inbox', query: { priority: 'URGENT' } });
+  });
+
+  it('keeps the product when the agent stays with what they had not saved in an article', async () => {
+    const { done, select, replace } = arrange();
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:all(.*)*', component: {} }] });
+    router.beforeEach(() => false);
+    await switchProduct('p-pay', 'p-ibu', { path: '/dojo/articles/a-1', params: { id: 'a-1' }, query: {} }, { select, navigate: ({ path }) => router.push(path), replace });
+    expect(done).toEqual([]);
   });
 
   it('leaves the open ticket alone when the product chosen is the one in use', async () => {

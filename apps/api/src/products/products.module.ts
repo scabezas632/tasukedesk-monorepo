@@ -104,8 +104,9 @@ import { ProductsCannedResponseProductDirectory, ProductsCannedResponseTeamDirec
 import { AUTOMATION_PRODUCT_DIRECTORY, AUTOMATION_PRODUCT_LIST, AUTOMATION_PRODUCT_NOTICES } from '../automations/automations.tokens.js';
 import { ProductsAutomationDirectory } from './infrastructure/automation-directories.js';
 import { CANNED_RESPONSE_PRODUCT_DIRECTORY, CANNED_RESPONSE_TEAM_DIRECTORY, CANNED_RESPONSE_TOPIC_DIRECTORY } from '../canned-responses/canned-responses.tokens.js';
-import { KNOWLEDGE_PRODUCT_DIRECTORY } from '../knowledge/knowledge.tokens.js';
-import { ProductsKnowledgeProductDirectory } from './infrastructure/products-knowledge-product.directory.js';
+import { KnowledgeStoreModule } from '../knowledge/knowledge-store.module.js';
+import { KNOWLEDGE_PRODUCT_DIRECTORY, KNOWLEDGE_TOPIC_DIRECTORY } from '../knowledge/knowledge.tokens.js';
+import { ProductsKnowledgeProductDirectory, ProductsKnowledgeTopicDirectory } from './infrastructure/products-knowledge-product.directory.js';
 import { ProductsStatusBoardDirectory, TICKET_STATUS_BOARD_DIRECTORY } from './infrastructure/ticketing-status-board.directory.js';
 import { ProductsActivityDirectory, ProductsAliasDirectory, ProductsCompanyTagDirectory, ProductsCustomFieldFormDirectory, ProductsIntakeDirectory, ProductsInternalRequestTargetDirectory, ProductsStatusDirectory, ProductsReplySettingsDirectory, ProductsTagDirectory, ProductsTeamDirectory, ProductsTopicDirectory, ProductsWidgetOriginDirectory, ProductsWorkflowDirectory, ProductsWorkflowMigrationDirectory } from './infrastructure/ticketing-directories.js';
 import { TeamMembershipDirectory } from './infrastructure/team-membership.directory.js';
@@ -329,7 +330,7 @@ class ProductsTaskRegistration implements OnModuleInit {
  */
 @Module({
   // ConfigModule: the attachments' store choice, which the widget logos follow (ADR-0107 §21), and the public URL their addresses start with
-  imports: [MongoModule, EventingModule, SharedModule, SchedulingModule, AgentStoreModule, TicketStoreModule, EscalationStoreModule, ProductErasureModule, CannedResponseStoreModule, AutomationRuleStoreModule, WidgetAppearanceSettingsModule, IntegrationSettingsModule, ConfigModule.forFeature(attachmentsConfig), ConfigModule.forFeature(apiPublicUrlConfig)],
+  imports: [MongoModule, EventingModule, SharedModule, SchedulingModule, AgentStoreModule, TicketStoreModule, EscalationStoreModule, ProductErasureModule, CannedResponseStoreModule, KnowledgeStoreModule, AutomationRuleStoreModule, WidgetAppearanceSettingsModule, IntegrationSettingsModule, ConfigModule.forFeature(attachmentsConfig), ConfigModule.forFeature(apiPublicUrlConfig)],
   providers: [
     { provide: PRODUCT_MODEL, useFactory: (models: TenantModels) => models.model<ProductDoc>('Product', ProductSchema), inject: [TENANT_MODELS] },
     { provide: TEAM_MODEL, useFactory: (models: TenantModels) => models.model<TeamDoc>('Team', TeamSchema), inject: [TENANT_MODELS] },
@@ -382,7 +383,7 @@ class ProductsTaskRegistration implements OnModuleInit {
     // Implemented by the ticketing context (its `TicketStoreModule`): a help desk that owns tickets cannot change level (ADR-0025).
     { provide: TEAM_TICKET_OWNERSHIP_READER, useExisting: TICKET_TEAM_OWNERSHIP_READER },
     // Implemented by the ticketing context (its `TicketStoreModule`): a topic some ticket has is not deleted (ADR-0115). The quick replies and the rules that name
-    // a topic come from their store modules (`TOPIC_CANNED_RESPONSE_REFERENCES`, `TOPIC_AUTOMATION_RULE_REFERENCES`).
+    // a topic come from their store modules (`TOPIC_CANNED_RESPONSE_REFERENCES`, `TOPIC_ARTICLE_REFERENCES`, `TOPIC_AUTOMATION_RULE_REFERENCES`).
     { provide: TOPIC_TICKET_USAGE_READER, useExisting: TICKET_TOPIC_USAGE_READER },
     { provide: TEAM_MEMBERSHIP_DIRECTORY, useFactory: (teams: TeamRepository) => new TeamMembershipDirectory(teams), inject: [TEAM_REPOSITORY] },
     // ADR-0116 §13: the current members of a group, for the destinations of a ticket that entered through it (ticketing's move and split, and their list).
@@ -507,6 +508,7 @@ class ProductsTaskRegistration implements OnModuleInit {
     { provide: CANNED_RESPONSE_PRODUCT_DIRECTORY, useFactory: (products: ProductRepository) => new ProductsCannedResponseProductDirectory(products), inject: [PRODUCT_REPOSITORY] },
     // ADR-0170 §9: the names of the products somebody opens in Dojo, maybe without a role in Desk.
     { provide: KNOWLEDGE_PRODUCT_DIRECTORY, useFactory: (products: ProductReader) => new ProductsKnowledgeProductDirectory(products), inject: [PRODUCT_READER] },
+    { provide: KNOWLEDGE_TOPIC_DIRECTORY, useFactory: (trees: TopicTreeRepository) => new ProductsKnowledgeTopicDirectory(trees), inject: [TOPIC_TREE_REPOSITORY] },
     // ADR-0085: what the automation rules ask of products (the topics, statuses and teams a rule names; ADR-0091 §5: the tags; ADR-0116 §14: the aliases).
     {
       provide: AUTOMATION_PRODUCT_DIRECTORY,
@@ -591,7 +593,7 @@ class ProductsTaskRegistration implements OnModuleInit {
     ...SLA_POLICY_EXPORTS,
     TICKET_TRIAGE_DIRECTORY,
     CANNED_RESPONSE_TEAM_DIRECTORY, CANNED_RESPONSE_TOPIC_DIRECTORY, CANNED_RESPONSE_PRODUCT_DIRECTORY,
-    KNOWLEDGE_PRODUCT_DIRECTORY,
+    KNOWLEDGE_PRODUCT_DIRECTORY, KNOWLEDGE_TOPIC_DIRECTORY,
     AUTOMATION_PRODUCT_DIRECTORY, AUTOMATION_PRODUCT_NOTICES, AUTOMATION_PRODUCT_LIST,
     PRODUCT_GROUP_REPOSITORY, ...PRODUCT_GROUP_USE_CASES,
   ],

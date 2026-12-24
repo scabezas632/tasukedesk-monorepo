@@ -157,4 +157,12 @@ describe('deleting a topic', () => {
     expect(wrapper.find('[data-part="usage-none"]').exists()).toBe(true);
     wrapper.unmount();
   });
+
+  it('says how many articles of Dojo lose the topic (ADR-0170 §1)', async () => {
+    const { wrapper } = make({ articles: 2 });
+    await flushPromises();
+    expect(wrapper.get('[data-part="usage-articles"]').text()).toBe('Lo tienen 2 artículos de Tasuke Dojo, que dejan de tenerlo.');
+    expect(wrapper.find('[data-part="usage-none"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
 });

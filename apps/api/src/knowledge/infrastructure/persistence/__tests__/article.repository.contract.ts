@@ -1,0 +1,165 @@
+import { beforeEach, expect, it } from 'vitest';
+import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
+import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
+import { expectErr, expectOk } from '../../../../../test/support/result.js';
+import { contextOfCurrentTenant, inTenant, OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
+import { ConcurrencyError } from '../../../../shared/kernel/domain-error.js';
+import type { DomainEvent } from '../../../../shared/kernel/domain-event.js';
+import type { ArticleEditingStore } from '../../../application/ports/article-editing.store.js';
+import type { ArticleRepository, ArticleVersionRepository } from '../../../domain/article.repository.js';
+import { ARTICLE_CREATED, ARTICLE_PUBLISHED, Article } from '../../../domain/article.js';
+import type { ArticleContent } from '../../../domain/article.js';
+
+export interface ArticleStoreWorld {
+  readonly articles: ArticleRepository;
+  readonly versions: ArticleVersionRepository;
+  readonly editing: ArticleEditingStore;
+  reset(): Promise<void>;
+  /** The events written with the articles, oldest first. */
+  events(): Promise<readonly Pick<DomainEvent, 'type' | 'payload'>[]>;
+}
+
+const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
+const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000ab';
+const TOPIC = '00000000-0000-7000-8000-0000000000c1';
+const OTHER_TOPIC = '00000000-0000-7000-8000-0000000000c2';
+const ANA = '00000000-0000-7000-8000-0000000000e1';
+const LUIS = '00000000-0000-7000-8000-0000000000e2';
+
+/** The suite the in-memory and the Mongo stores of the articles must pass (ADR-0170 §1). */
+export function articleStoreContract(make: () => Promise<ArticleStoreWorld>): void {
+  let world: ArticleStoreWorld;
+  let clock: FakeClock;
+  const ids = new FakeIdGenerator();
+  const ctx = () =>
+    contextOfCurrentTenant(
+      new DefaultDomainContextFactory(clock, ids).create({ actor: { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ANA, tenantAdmin: false, memberships: [], knowledgeMemberships: [{ productId: PRODUCT, role: 'EDITOR' }], teamIds: [] } }),
+    );
+  beforeEach(async () => {
+    clock = new FakeClock(new Date('2026-12-24T12:00:00.000Z'));
+    world = await make();
+    await world.reset();
+  });
+
+  const content = (overrides: Partial<ArticleContent> = {}): ArticleContent => ({ title: 'Cambiar la clave', summary: 'Los pasos.', text: '# Pasos', topicIds: [TOPIC], language: 'es', ...overrides });
+  const stored = async (overrides: Partial<ArticleContent> = {}, change?: (article: Article) => void, productId = PRODUCT): Promise<string> => {
+    const article = expectOk(Article.create({ productId, content: content(overrides) }, ctx()));
+    change?.(article);
+    expectOk(await world.articles.save(article));
+    return article.id;
+  };
+  const load = async (id: string): Promise<Article> => (await world.articles.findById(id)).unwrap();
+
+  it('stores a draft with its event and reads it back', async () => {
+    const article = expectOk(Article.create({ productId: PRODUCT, content: content({ summary: '', text: '' }) }, ctx()));
+    expectOk(await world.articles.save(article));
+    expect((await load(article.id.toUpperCase())).toSnapshot()).toEqual({ ...article.toSnapshot(), version: 1 });
+    expect(await world.events()).toEqual([{ type: ARTICLE_CREATED, payload: { articleId: article.id, productId: PRODUCT } }]);
+  });
+
+  it('stores what is published beside the draft, and takes each away when it goes', async () => {
+    const id = await stored({}, (article) => expectOk(article.publish(ctx())));
+    const article = await load(id);
+    expect(article.toSnapshot()).toMatchObject({ status: 'PUBLISHED', draft: null, lastNumber: 1, published: { number: 1, content: content(), publishedAt: clock.now(), publishedBy: ANA } });
+    expectOk(article.saveDraft(content({ title: 'Otra', language: 'en' }), ctx()));
+    expectOk(await world.articles.save(article));
+    const changed = await load(id);
+    expect(changed.toSnapshot()).toMatchObject({ version: 2, draft: { title: 'Otra', language: 'en' }, published: { content: { title: 'Cambiar la clave' } } });
+    expectOk(changed.archive(ctx()));
+    expectOk(await world.articles.save(changed));
+    expect((await load(id)).toSnapshot()).toMatchObject({ status: 'ARCHIVED', published: null, draft: { title: 'Otra' } });
+    expect((await world.events()).map((event) => event.type)).toContain(ARTICLE_PUBLISHED);
+  });
+
+  it('refuses a stale write and writes nothing of it', async () => {
+    const id = await stored();
+    const [first, second] = [await load(id), await load(id)];
+    expectOk(first.saveDraft(content({ title: 'La primera' }), ctx()));
+    expectOk(await world.articles.save(first));
+    expectOk(second.saveDraft(content({ title: 'La segunda' }), ctx()));
+    expectErr(await world.articles.save(second), ConcurrencyError);
+    expect((await load(id)).toSnapshot().draft?.title).toBe('La primera');
+    expect(await world.events()).toHaveLength(2);
+  });
+
+  it('finds nothing for an unknown id, a value that is not an id, or the article of another organization', async () => {
+    const id = await stored();
+    for (const unknown of [PRODUCT, 'nada', '']) expect((await world.articles.findById(unknown)).isNone()).toBe(true);
+    await inTenant(OTHER_TENANT_ID, async () => {
+      expect((await world.articles.findById(id)).isNone()).toBe(true);
+      expect(await world.articles.listByProduct(PRODUCT)).toEqual([]);
+      expect(await world.articles.countByProduct(PRODUCT)).toBe(0);
+      expect(await world.articles.idsNamingTopic(PRODUCT, TOPIC)).toEqual([]);
+    });
+  });
+
+  it('lists the articles of the product without their texts, the last changed first, archived ones included', async () => {
+    const first = await stored({ title: 'Uno' }, (article) => expectOk(article.publish(ctx())));
+    clock.advance({ seconds: 1 });
+    const second = await stored({ title: 'Dos' }, (article) => expectOk(article.archive(ctx())));
+    await stored({ title: 'De otro' }, undefined, OTHER_PRODUCT);
+    const head = { summary: 'Los pasos.', topicIds: [TOPIC], language: 'es' };
+    expect(await world.articles.listByProduct(PRODUCT.toUpperCase())).toEqual([
+      { id: second, productId: PRODUCT, status: 'ARCHIVED', draft: { title: 'Dos', ...head }, published: null, updatedAt: clock.now(), updatedBy: ANA },
+      {
+        id: first, productId: PRODUCT, status: 'PUBLISHED', draft: null, updatedAt: new Date('2026-12-24T12:00:00.000Z'), updatedBy: ANA,
+        published: { number: 1, publishedAt: new Date('2026-12-24T12:00:00.000Z'), publishedBy: ANA, content: { title: 'Uno', ...head } },
+      },
+    ]);
+    expect(await world.articles.countByProduct(PRODUCT)).toBe(2);
+    expect(await world.articles.listByProduct('nada')).toEqual([]);
+    expect(await world.articles.countByProduct('nada')).toBe(0);
+  });
+
+  it('finds the articles that name a topic in the draft or in what is published (ADR-0115 §2)', async () => {
+    const drafted = await stored({ title: 'Borrador' });
+    const archived = await stored({ title: 'Archivado' }, (article) => expectOk(article.archive(ctx())));
+    const changing = await stored({ title: 'Publicado' }, (article) => {
+      expectOk(article.publish(ctx()));
+      expectOk(article.saveDraft(content({ topicIds: [OTHER_TOPIC] }), ctx()));
+    });
+    await stored({ topicIds: [OTHER_TOPIC] });
+    await stored({}, undefined, OTHER_PRODUCT);
+    expect([...(await world.articles.idsNamingTopic(PRODUCT, TOPIC.toUpperCase()))].sort()).toEqual([drafted, archived, changing].sort());
+    expect(await world.articles.idsNamingTopic(PRODUCT, 'nada')).toEqual([]);
+  });
+
+  it('keeps every published version, each once, and lists them without their texts, the last one first', async () => {
+    const articleId = await stored();
+    const version = (number: number, title: string) => ({ articleId, productId: PRODUCT, number, content: content({ title }), publishedAt: clock.now(), publishedBy: number === 1 ? ANA : null });
+    await world.versions.add(version(1, 'Una'));
+    await world.versions.add(version(2, 'Dos'));
+    await expect((async () => world.versions.add(version(2, 'Otra vez')))()).rejects.toThrow();
+    const head = { summary: 'Los pasos.', topicIds: [TOPIC], language: 'es' };
+    expect(await world.versions.listOf(articleId.toUpperCase())).toEqual([
+      { ...version(2, 'Dos'), content: { title: 'Dos', ...head } },
+      { ...version(1, 'Una'), content: { title: 'Una', ...head } },
+    ]);
+    expect((await world.versions.find(articleId, 1)).unwrap()).toEqual(version(1, 'Una'));
+    expect((await world.versions.find(articleId, 3)).isNone()).toBe(true);
+    expect((await world.versions.find('nada', 1)).isNone()).toBe(true);
+    expect(await world.versions.listOf('nada')).toEqual([]);
+    await inTenant(OTHER_TENANT_ID, async () => {
+      expect((await world.versions.find(articleId, 1)).isNone()).toBe(true);
+      expect(await world.versions.listOf(articleId)).toEqual([]);
+    });
+  });
+
+  it('says who is editing an article until they leave or their time passes', async () => {
+    const [articleId, other] = [await stored(), await stored()];
+    const at = (seconds: number): Date => new Date(clock.now().getTime() + seconds * 1000);
+    const mark = (agentId: string, seconds: number, article = articleId) => world.editing.mark({ articleId: article, productId: PRODUCT, agentId, until: at(seconds) });
+    await mark(LUIS, 10);
+    await mark(ANA, 10);
+    await mark(ANA, 60); // says it again
+    await mark(LUIS, 60, other);
+    expect(await world.editing.editorsOf(articleId.toUpperCase(), at(5))).toEqual([ANA, LUIS]);
+    expect(await world.editing.editorsOf(articleId, at(10))).toEqual([ANA]);
+    await world.editing.clear(articleId, ANA);
+    await world.editing.clear(articleId, ANA);
+    expect(await world.editing.editorsOf(articleId, at(5))).toEqual([LUIS]);
+    expect(await world.editing.editorsOf('nada', at(5))).toEqual([]);
+    await inTenant(OTHER_TENANT_ID, async () => expect(await world.editing.editorsOf(articleId, at(5))).toEqual([]));
+  });
+}

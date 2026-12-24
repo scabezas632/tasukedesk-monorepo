@@ -1,0 +1,126 @@
+import { mkdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { expect, test } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { platformAdminClient } from './support/admin-api';
+import { message } from './support/messages';
+import { agent as administrator } from './support/ports';
+import { seedWorkspace, signIn } from './support/seed';
+import type { Workspace } from './support/seed';
+
+/** ADR-0170 §1, §9: an article from its first draft to the customers, and two people in it. With `E2E_SCREENSHOTS=1` it also writes pictures for design review (git-ignored). */
+const directory = fileURLToPath(new URL('../.impeccable/review/', import.meta.url));
+async function picture(page: Page, name: string): Promise<void> {
+  if (process.env.E2E_SCREENSHOTS !== '1') return;
+  mkdirSync(directory, { recursive: true });
+  for (const [suffix, viewport] of [['', { width: 1440, height: 900 }], ['-mobile', { width: 390, height: 844 }], ['-narrow', { width: 320, height: 720 }]] as const) {
+    await page.setViewportSize(viewport);
+    await page.screenshot({ path: `${directory}${name}${suffix}.png`, fullPage: true });
+    // Nothing is wider than the screen, whatever its size.
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  }
+  await page.setViewportSize({ width: 1280, height: 720 });
+}
+
+const part = (page: Page, name: string) => page.locator(`[data-part="${name}"]`);
+const title = (page: Page) => page.getByLabel(message('dojo.article.title'), { exact: true });
+const text = (page: Page) => page.getByRole('textbox', { name: message('dojo.article.text'), exact: true });
+const press = (page: Page, key: string) => page.getByRole('button', { name: message(key), exact: true }).click();
+const saveState = (page: Page) => part(page, 'article-save-state');
+
+/** Somebody with a role only in Dojo, in the product of `world`. */
+async function personOf(world: Workspace, name: string, role: 'AUTHOR' | 'EDITOR'): Promise<{ subject: string; email: string; name: string }> {
+  const admin = await platformAdminClient();
+  const subject = `e2e-${name.toLowerCase()}-${world.prefix.toLowerCase()}`;
+  const person = { subject, email: `${subject}@example.test`, name: `${name} ${world.prefix}` };
+  const { id } = await admin.agentsRegister({ displayName: person.name, email: person.email });
+  await admin.agentsLinkIdentity(id, { provider: administrator.provider, subject });
+  await admin.agentsGrantKnowledgeRole(id, world.productId, { role });
+  return person;
+}
+
+test('an author writes an article and an editor publishes it; its changes wait until they are published @critical', async ({ page, browser }) => {
+  test.setTimeout(120_000);
+  const world = await seedWorkspace();
+  await signIn(page, await personOf(world, 'Marta', 'AUTHOR'), /\/dojo$/);
+  await expect(page.getByText(message('dojo.articles.empty.title'))).toBeVisible();
+  await picture(page, 'dojo-articles-empty');
+
+  await press(page, 'dojo.articles.add');
+  await title(page).fill('Cambiar la clave de acceso');
+  await text(page).click();
+  await page.keyboard.type('# Desde tu perfil\nEntra a tu perfil y elige **Seguridad**.');
+  await press(page, 'dojo.article.save');
+  await expect(page).toHaveURL(/\/dojo\/articles\/[0-9a-f-]{36}$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Cambiar la clave de acceso' })).toBeVisible();
+  await expect(part(page, 'article-publish')).toHaveCount(0);
+  const address = page.url();
+
+  const editorPage = await (await browser.newContext({ locale: 'es-ES', timezoneId: 'UTC' })).newPage();
+  await signIn(editorPage, await personOf(world, 'Bruno', 'EDITOR'), /\/dojo$/);
+  await editorPage.getByRole('link', { name: 'Cambiar la clave de acceso' }).click();
+  await expect(part(editorPage, 'article-editing')).toContainText(`Marta ${world.prefix}`);
+  await press(editorPage, 'dojo.article.publish');
+  await expect(part(editorPage, 'article-summary')).toContainText(message('dojo.article.reasons.REQUIRED'));
+  await picture(editorPage, 'dojo-article-errors');
+  await editorPage.getByLabel(message('dojo.article.summary'), { exact: true }).fill('Los pasos para elegir otra clave cuando olvidaste la tuya.');
+  await editorPage.getByRole('checkbox', { name: 'Acceso › Problema de Login' }).check();
+  await press(editorPage, 'dojo.article.publish');
+  await expect(part(editorPage, 'article-status')).toHaveText(message('dojo.articles.status.PUBLISHED'));
+  await expect(part(editorPage, 'article-version')).toHaveCount(1);
+  await picture(editorPage, 'dojo-article-published');
+
+  // The author still has the text from before: saving it does not write over what was published.
+  await title(page).fill('Mi otro título');
+  await expect(saveState(page)).toHaveText(message('dojo.article.unsaved'));
+  await press(page, 'dojo.article.save');
+  await expect(part(page, 'article-conflict')).toContainText(message('dojo.article.conflict.title'));
+  await expect(title(page)).toHaveValue('Mi otro título');
+  await picture(page, 'dojo-article-conflict');
+  await press(page, 'dojo.article.conflict.keepMine');
+  await expect(saveState(page)).toHaveText(message('dojo.article.saved'));
+  await expect(part(page, 'article-pending')).toBeVisible();
+
+  // Leaving with something unsaved asks first.
+  await title(page).fill('Un tercer título');
+  await page.getByRole('link', { name: message('dojo.articles.title') }).first().click();
+  await press(page, 'config.unsavedChanges.stay');
+  await expect(page).toHaveURL(address);
+  await page.getByRole('link', { name: message('dojo.articles.title') }).first().click();
+  await press(page, 'config.unsavedChanges.leave');
+  await expect(page).toHaveURL(/\/dojo$/);
+  await expect(part(page, 'article')).toContainText('Mi otro título');
+  await expect(part(page, 'article-pending')).toBeVisible();
+  await picture(page, 'dojo-articles');
+});
+
+test('whoever has only Desk reads what is published, never a draft @critical', async ({ page, browser }) => {
+  test.setTimeout(120_000);
+  const world = await seedWorkspace();
+  await signIn(page, await personOf(world, 'Bruno', 'EDITOR'), /\/dojo$/);
+  for (const [name, publish] of [['Leer una factura', true], ['Borrador secreto', false]] as const) {
+    await page.goto('/dojo/articles/new');
+    await title(page).fill(name);
+    await page.getByLabel(message('dojo.article.summary'), { exact: true }).fill('Qué dice cada parte.');
+    await text(page).click();
+    await page.keyboard.type('Cada línea es un cobro.');
+    await page.getByRole('checkbox', { name: 'Facturación' }).check();
+    await press(page, publish ? 'dojo.article.publish' : 'dojo.article.save');
+    await expect(page).toHaveURL(/\/dojo\/articles\/[0-9a-f-]{36}$/);
+  }
+
+  const admin = await platformAdminClient();
+  const subject = `e2e-lector-${world.prefix.toLowerCase()}`;
+  const { id } = await admin.agentsRegister({ displayName: `Lucía ${world.prefix}`, email: `${subject}@example.test` });
+  await admin.agentsLinkIdentity(id, { provider: administrator.provider, subject });
+  await admin.agentsGrantRole(id, world.productId, { role: 'AGENT' });
+  const reader = await (await browser.newContext({ locale: 'es-ES', timezoneId: 'UTC' })).newPage();
+  await signIn(reader, { subject, email: `${subject}@example.test` });
+  await reader.goto('/dojo');
+  await expect(part(reader, 'article-title')).toHaveText(['Leer una factura']);
+  await expect(part(reader, 'article-add')).toHaveCount(0);
+  await reader.getByRole('link', { name: 'Leer una factura' }).click();
+  await expect(part(reader, 'article-body')).toContainText('Cada línea es un cobro.');
+  await expect(part(reader, 'article-editor')).toHaveCount(0);
+  await picture(reader, 'dojo-article-reader');
+});

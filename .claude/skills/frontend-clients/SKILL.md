@@ -127,6 +127,9 @@ clients are thin.
   both, only Dojo gives Dojo alone) and where each address belongs; `usePanelApplication` keeps the open one, and its `detour` takes back who types an
   address of an application they do not have. A page of Dojo lives under `pages/dojo/`, takes its product from `useDojo()` and its menu entry from
   `DOJO_ENTRIES`. Never read `useWorkspace()`'s products there: who only has Dojo has none. The API stays the authority.
+- Articles of Dojo (ADR-0170 §1): `utils/articles.ts` holds the form, its checks and the calls (`articleActions`); `components/dojo/ArticleEditor.vue` owns
+  the article from the moment it opens. Every change sends the `version` it read; on `CONCURRENT_MODIFICATION` it reads the latest and keeps what was typed
+  beside it, never over it. Who else is editing is a notice renewed every 20 s, never a lock. Topics come from `useDojoTopics`, not from the Desk directory.
 - Brand (ADR-0163): `/product/brand` and `/platform/brand` edit the logo, colours and radius that the widget and the public pages share; the
   «Widget» pages edit what only the widget has, plus its overrides of the brand, and the «Páginas públicas» ones (`/product/public-pages`,
   `/platform/public-pages`, beside «Marca») do the same for the satisfaction survey and the missing-fields form. All are `WidgetAppearancePanel`

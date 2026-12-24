@@ -1,0 +1,66 @@
+import { DomainError } from '../../shared/kernel/domain-error.js';
+import type { MarkdownBodyRejection } from '../../shared/kernel/message-body.js';
+
+/** The input of an article the API names when it refuses it (ADR-0170 §1). */
+export type ArticleField = 'productId' | 'title' | 'summary' | 'text' | 'topicIds' | 'language';
+
+/** Why: missing, too long, not of the allowed form and, for the text, the rule of the markdown subset it breaks (ADR-0087 §2). */
+export type ArticleFieldReason = 'REQUIRED' | 'TOO_LONG' | 'INVALID' | MarkdownBodyRejection;
+
+/** ADR-0170 §1: an article breaks a rule of its content. Names the field and a fixed reason, never what was written. */
+export class InvalidArticleError extends DomainError {
+  readonly code = 'INVALID_ARTICLE';
+  constructor(
+    readonly field: ArticleField,
+    readonly reason: ArticleFieldReason,
+  ) {
+    super(`Invalid article: ${field} (${reason})`, { problemField: { field, reason } });
+  }
+}
+
+/** No such article, or one the caller may not see (a 404 either way: whoever only reads never learns that a draft exists, ADR-0170 §2). */
+export class ArticleNotFoundError extends DomainError {
+  readonly code = 'ARTICLE_NOT_FOUND';
+  constructor() {
+    super('No such article');
+  }
+}
+
+/** ADR-0170 §9: the caller has no role in Dojo that lets them do this in the product. */
+export class ArticleNotAllowedError extends DomainError {
+  readonly code = 'ARTICLE_NOT_ALLOWED';
+  constructor() {
+    super('The actor cannot do this with the articles of the product');
+  }
+}
+
+/** An archived article is neither edited nor published: it is restored first. */
+export class ArticleArchivedError extends DomainError {
+  readonly code = 'ARTICLE_ARCHIVED';
+  constructor() {
+    super('The article is archived');
+  }
+}
+
+export class ArticleNotArchivedError extends DomainError {
+  readonly code = 'ARTICLE_NOT_ARCHIVED';
+  constructor() {
+    super('The article is not archived');
+  }
+}
+
+/** There is no draft to publish, or none to discard: the article is as the customers read it, or was never published. */
+export class ArticleWithoutChangesError extends DomainError {
+  readonly code = 'ARTICLE_WITHOUT_CHANGES';
+  constructor() {
+    super('The article has no draft for this');
+  }
+}
+
+/** The product already keeps the most articles it may (`MAX_ARTICLES`). */
+export class ArticleLimitReachedError extends DomainError {
+  readonly code = 'ARTICLE_LIMIT_REACHED';
+  constructor(readonly limit: number) {
+    super(`The product already keeps ${limit} articles`);
+  }
+}

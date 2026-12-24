@@ -91,6 +91,8 @@ export const topicUsagesSchema = z
     cannedResponses: z.array(z.object({ id, title: z.string(), scope: z.enum(['PRODUCT', 'TEAM']) })),
     /** The personal quick replies of any agent that name the topic, archived ones included: only how many (ADR-0080: nobody but the owner sees one). */
     personalCannedResponses: z.int().min(0),
+    /** ADR-0170 §1: how many articles of the academy name the topic, whatever their state; a delete takes it out of them. Optional for a reader of an older API. */
+    articles: z.int().min(0).optional(),
     automationRules: z.array(z.object({ id, name: z.string(), enabled: z.boolean(), byCondition: z.boolean(), byAction: z.boolean() })),
     excludedFromSatisfactionSurvey: z.boolean(),
     /** ADR-0116 §10: the aliases of the product groups that point at the topic, with their group; a delete removes them. Optional for a reader of an older API. */

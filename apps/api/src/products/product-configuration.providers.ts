@@ -20,6 +20,7 @@ import type { DeleteTopicReferences } from './application/delete-topic.js';
 import { GetTopicUsages } from './application/get-topic-usages.js';
 import type { TeamReader } from './application/ports/team.reader.js';
 import type { TopicAutomationRuleReferences } from './application/ports/topic-automation-rule-references.js';
+import type { TopicArticleReferences } from './application/ports/topic-article-references.js';
 import type { TopicCannedResponseReferences } from './application/ports/topic-canned-response-references.js';
 import type { TopicTicketUsageReader } from './application/ports/topic-ticket-usage.reader.js';
 import { MoveTopic } from './application/move-topic.js';
@@ -102,6 +103,7 @@ import {
   TEAM_REPOSITORY,
   TOPIC_AUTOMATION_RULE_REFERENCES,
   WORKFLOW_AUTOMATION_RULES,
+  TOPIC_ARTICLE_REFERENCES,
   TOPIC_CANNED_RESPONSE_REFERENCES,
   TOPIC_TICKET_USAGE_READER,
   TOPIC_TREE_MODEL,
@@ -114,9 +116,10 @@ import {
 
 type Config = { policy: ProductConfigurationPolicy; uow: UnitOfWork; contexts: DomainContextFactory };
 const COMMON = [ProductConfigurationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY];
-const topicReferences = (tickets: TopicTicketUsageReader, cannedResponses: TopicCannedResponseReferences, automationRules: TopicAutomationRuleReferences, groups: ProductGroupRepository): DeleteTopicReferences => ({
+const topicReferences = (tickets: TopicTicketUsageReader, cannedResponses: TopicCannedResponseReferences, articles: TopicArticleReferences, automationRules: TopicAutomationRuleReferences, groups: ProductGroupRepository): DeleteTopicReferences => ({
   tickets,
   cannedResponses,
+  articles,
   automationRules,
   groups,
 });
@@ -325,13 +328,14 @@ export const PRODUCT_CONFIGURATION_PROVIDERS: readonly Provider[] = [
       products: ProductRepository,
       tickets: TopicTicketUsageReader,
       replies: TopicCannedResponseReferences,
+      articles: TopicArticleReferences,
       rules: TopicAutomationRuleReferences,
       groups: ProductGroupRepository,
       policy: Config['policy'],
       uow: Config['uow'],
       contexts: Config['contexts'],
-    ) => new DeleteTopic(trees, products, topicReferences(tickets, replies, rules, groups), policy, uow, contexts),
-    inject: [TOPIC_TREE_REPOSITORY, PRODUCT_REPOSITORY, TOPIC_TICKET_USAGE_READER, TOPIC_CANNED_RESPONSE_REFERENCES, TOPIC_AUTOMATION_RULE_REFERENCES, PRODUCT_GROUP_REPOSITORY, ...COMMON],
+    ) => new DeleteTopic(trees, products, topicReferences(tickets, replies, articles, rules, groups), policy, uow, contexts),
+    inject: [TOPIC_TREE_REPOSITORY, PRODUCT_REPOSITORY, TOPIC_TICKET_USAGE_READER, TOPIC_CANNED_RESPONSE_REFERENCES, TOPIC_ARTICLE_REFERENCES, TOPIC_AUTOMATION_RULE_REFERENCES, PRODUCT_GROUP_REPOSITORY, ...COMMON],
   },
   {
     provide: GetTopicUsages,
@@ -340,11 +344,12 @@ export const PRODUCT_CONFIGURATION_PROVIDERS: readonly Provider[] = [
       products: ProductRepository,
       tickets: TopicTicketUsageReader,
       replies: TopicCannedResponseReferences,
+      articles: TopicArticleReferences,
       rules: TopicAutomationRuleReferences,
       groups: ProductGroupRepository,
       policy: Config['policy'],
-    ) => new GetTopicUsages(trees, products, topicReferences(tickets, replies, rules, groups), policy),
-    inject: [TOPIC_TREE_REPOSITORY, PRODUCT_REPOSITORY, TOPIC_TICKET_USAGE_READER, TOPIC_CANNED_RESPONSE_REFERENCES, TOPIC_AUTOMATION_RULE_REFERENCES, PRODUCT_GROUP_REPOSITORY, ProductConfigurationPolicy],
+    ) => new GetTopicUsages(trees, products, topicReferences(tickets, replies, articles, rules, groups), policy),
+    inject: [TOPIC_TREE_REPOSITORY, PRODUCT_REPOSITORY, TOPIC_TICKET_USAGE_READER, TOPIC_CANNED_RESPONSE_REFERENCES, TOPIC_ARTICLE_REFERENCES, TOPIC_AUTOMATION_RULE_REFERENCES, PRODUCT_GROUP_REPOSITORY, ProductConfigurationPolicy],
   },
   // ADR-0091 §1: the tag catalog of a product, one document per product like the topic tree.
   { provide: TAG_CATALOG_MODEL, useFactory: (models: TenantModels) => models.model<TagCatalogDoc>('TagCatalog', TagCatalogSchema), inject: [TENANT_MODELS] },

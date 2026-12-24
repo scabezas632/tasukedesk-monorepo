@@ -1,4 +1,13 @@
 import {
+  ArticleArchivedError,
+  ArticleLimitReachedError,
+  ArticleNotAllowedError,
+  ArticleNotArchivedError,
+  ArticleNotFoundError,
+  ArticleWithoutChangesError,
+  InvalidArticleError,
+} from '../../../knowledge/domain/article.errors.js';
+import {
   LinearClientRejectedError,
   LinearCommentLinkInvalidError,
   LinearConnectionFailedError,
@@ -806,6 +815,14 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [CannedResponseTargetNotFoundError, 404, 'Canned response target not found'],
   [CannedResponseInternalOnlyError, 409, 'Canned response internal only'],
   [InvalidCannedResponseQueryError, 422, 'Invalid canned response query'],
+  // ADR-0170: the articles of the academy. One the caller may not see is a 404; a state that does not allow the change, or no room for another, a 409.
+  [InvalidArticleError, 422, 'Invalid article'],
+  [ArticleNotFoundError, 404, 'Article not found'],
+  [ArticleNotAllowedError, 403, 'Article not allowed'],
+  [ArticleArchivedError, 409, 'Article archived'],
+  [ArticleNotArchivedError, 409, 'Article not archived'],
+  [ArticleWithoutChangesError, 409, 'Article without changes'],
+  [ArticleLimitReachedError, 409, 'Article limit reached'],
   // ADR-0085: automation rules. A rule that breaks its own shape, names what its product does not have, or a new order that does not list every rule of the
   // product once is a 422; a rule of another product, or none, a 404.
   [InvalidAutomationRuleError, 422, 'Invalid automation rule'],

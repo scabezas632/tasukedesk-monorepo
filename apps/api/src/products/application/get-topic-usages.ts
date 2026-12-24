@@ -32,6 +32,8 @@ export interface TopicUsages {
   readonly cannedResponses: readonly TopicCannedResponseReference[];
   /** The personal quick replies of any agent that name it: only how many, since nobody but the owner sees one (ADR-0080), not even the PRODUCT_ADMIN. */
   readonly personalCannedResponses: number;
+  /** ADR-0170 §1: how many articles of the academy name it, whatever their state. */
+  readonly articles: number;
   readonly automationRules: readonly TopicAutomationRuleReference[];
   readonly excludedFromSatisfactionSurvey: boolean;
   /** ADR-0116 §10: the aliases of the product groups that point at it, which a delete removes (and pauses the rules that name them). */
@@ -60,10 +62,11 @@ export class GetTopicUsages {
     const allowed = this.policy.check(query.actor, productId); // the product comes from the topic, so the topic is read first
     if (allowed.isErr()) return allowed;
     const groupAliases = await aliasesOfTopic(this.references.groups, topicId); // read once: the rules listed name exactly the aliases listed
-    const [count, cannedResponses, personalCannedResponses, automationRules, product] = await Promise.all([
+    const [count, cannedResponses, personalCannedResponses, articles, automationRules, product] = await Promise.all([
       this.references.tickets.countWithTopic(productId, topicId, TOPIC_USAGE_TICKET_LIMIT + 1),
       this.references.cannedResponses.listNaming(productId, topicId),
       this.references.cannedResponses.countPersonalNaming(productId, topicId),
+      this.references.articles.countNaming(productId, topicId),
       this.rulesNaming(productId, topicId, groupAliases.map((alias) => alias.aliasId)),
       this.products.findById(productId),
     ]);
@@ -74,6 +77,7 @@ export class GetTopicUsages {
       children: tree.topics().filter((t) => t.parentTopicId === topicId).map((t) => ({ id: t.id, name: t.name, archived: t.archived })),
       cannedResponses,
       personalCannedResponses,
+      articles,
       automationRules,
       excludedFromSatisfactionSurvey: product.isSome() && product.unwrap().satisfactionSurvey.excludedTopicIds.includes(topicId),
       groupAliases,

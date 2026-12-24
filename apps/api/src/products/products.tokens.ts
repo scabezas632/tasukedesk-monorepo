@@ -48,6 +48,8 @@ export const TEAM_TICKET_OWNERSHIP_READER = Symbol('TeamTicketOwnershipReader');
 export const TOPIC_TICKET_USAGE_READER = Symbol('TopicTicketUsageReader');
 /** `TopicCannedResponseReferences` (ADR-0115): implemented by the canned-responses context (`CannedResponseTopicReferences`), bound by its `CannedResponseStoreModule`. */
 export const TOPIC_CANNED_RESPONSE_REFERENCES = Symbol('TopicCannedResponseReferences');
+/** `TopicArticleReferences` (ADR-0170 §1): implemented by the knowledge context (`ArticleTopicReferences`), bound by its `KnowledgeStoreModule`. */
+export const TOPIC_ARTICLE_REFERENCES = Symbol('TopicArticleReferences');
 /** `TopicAutomationRuleReferences` (ADR-0115): implemented by the automations context (`AutomationRuleTopicReferences`), bound by its `AutomationRuleStoreModule`. */
 export const TOPIC_AUTOMATION_RULE_REFERENCES = Symbol('TopicAutomationRuleReferences');
 /** `AliasAutomationRuleReferences` (ADR-0116 §14): the same automations adapter, bound by its `AutomationRuleStoreModule`, for the group use cases that remove aliases. */

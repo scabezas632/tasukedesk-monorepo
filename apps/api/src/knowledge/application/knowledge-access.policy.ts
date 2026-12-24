@@ -9,6 +9,8 @@ import type { Option } from '../../shared/kernel/result.js';
  */
 export type KnowledgeAccess = 'READER' | 'AUTHOR' | 'EDITOR' | 'ADMIN';
 
+const RANK: Readonly<Record<KnowledgeAccess, number>> = { READER: 0, AUTHOR: 1, EDITOR: 2, ADMIN: 3 };
+
 export interface KnowledgeProductAccess {
   readonly productId: string;
   readonly access: KnowledgeAccess;
@@ -26,6 +28,11 @@ export class KnowledgeAccessPolicy {
     const dojo = knowledgeRoleIn(actor, productId);
     if (dojo.isSome()) return Some(dojo.unwrap());
     return desk.isSome() ? Some('READER') : None;
+  }
+
+  /** Whether the actor may do at least what `needed` does with the articles of the product. */
+  allows(actor: ActorRef, productId: string, needed: KnowledgeAccess): boolean {
+    return this.accessIn(actor, productId).map((access) => RANK[access] >= RANK[needed]).unwrapOr(false);
   }
 
   /** The products the agent opens in Dojo, each once. */

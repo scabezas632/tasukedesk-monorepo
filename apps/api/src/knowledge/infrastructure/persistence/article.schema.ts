@@ -1,0 +1,100 @@
+import { Schema } from 'mongoose';
+import type { VersionedDoc } from '../../../shared/infrastructure/persistence/aggregate-writer.js';
+import type { Binary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
+
+export const ARTICLES_COLLECTION = 'articles';
+export const ARTICLE_VERSIONS_COLLECTION = 'article_versions';
+export const ARTICLE_EDITORS_COLLECTION = 'article_editors';
+
+/** What was written. `text` is Markdown of the subset, checked when it was written. Never in a log, an event or the audit trail. */
+export interface ArticleContentDoc {
+  title: string;
+  summary: string;
+  text: string;
+  topicIds: Binary[];
+  language: 'es' | 'en';
+}
+
+export interface PublishedArticleDoc {
+  number: number;
+  content: ArticleContentDoc;
+  publishedAt: Date;
+  publishedBy: Binary | null;
+}
+
+/** One article (ADR-0170 §1). A new collection: nothing existing changes shape. */
+export interface ArticleDoc extends VersionedDoc {
+  /** ADR-0030: stamped by the TenantScopedCollection. */
+  tenantId: Binary;
+  productId: Binary;
+  status: 'DRAFT' | 'PUBLISHED' | 'ARCHIVED';
+  draft: ArticleContentDoc | null;
+  published: PublishedArticleDoc | null;
+  lastNumber: number;
+  createdAt: Date;
+  createdBy: Binary | null;
+  updatedAt: Date;
+  updatedBy: Binary | null;
+}
+
+/** One published version, as it was published. Only added to. */
+export interface ArticleVersionDoc extends PublishedArticleDoc {
+  tenantId: Binary;
+  articleId: Binary;
+  productId: Binary;
+}
+
+/** Somebody has the article open to edit it, until `until`. */
+export interface ArticleEditorDoc {
+  tenantId: Binary;
+  articleId: Binary;
+  productId: Binary;
+  agentId: Binary;
+  until: Date;
+}
+
+const uuid = { type: Schema.Types.UUID, required: true } as const;
+const agent = { type: Schema.Types.UUID, default: null } as const;
+
+const ContentSchema = new Schema<ArticleContentDoc>(
+  {
+    title: { type: String, required: true },
+    summary: { type: String, default: '' }, // a draft may be left half written
+    text: { type: String, default: '' },
+    topicIds: { type: [{ type: Schema.Types.UUID }], default: [] },
+    language: { type: String, required: true },
+  },
+  { _id: false },
+);
+const published = { number: { type: Number, required: true }, content: { type: ContentSchema, required: true }, publishedAt: { type: Date, required: true }, publishedBy: agent } as const;
+
+export const ArticleSchema = new Schema<ArticleDoc>(
+  {
+    _id: uuid,
+    version: { type: Number, required: true },
+    tenantId: uuid,
+    productId: uuid,
+    status: { type: String, required: true },
+    draft: { type: ContentSchema, default: null },
+    published: { type: new Schema<PublishedArticleDoc>(published, { _id: false }), default: null },
+    lastNumber: { type: Number, required: true },
+    createdAt: { type: Date, required: true },
+    createdBy: agent,
+    updatedAt: { type: Date, required: true },
+    updatedBy: agent,
+  },
+  { collection: ARTICLES_COLLECTION, versionKey: false, timestamps: false, minimize: false },
+);
+// Every index of a tenant-scoped collection starts with the tenant (ADR-0030). The list of a product, the last changed first; its count; and the articles that name a topic.
+ArticleSchema.index({ tenantId: 1, productId: 1, updatedAt: -1, _id: -1 });
+
+export const ArticleVersionSchema = new Schema<ArticleVersionDoc>({ tenantId: uuid, articleId: uuid, productId: uuid, ...published }, { collection: ARTICLE_VERSIONS_COLLECTION, versionKey: false, timestamps: false, minimize: false });
+// Unique: a number is one version. It also serves the list of an article, the last one first.
+ArticleVersionSchema.index({ tenantId: 1, articleId: 1, number: -1 }, { unique: true });
+ArticleVersionSchema.index({ tenantId: 1, productId: 1 }); // the versions a deleted product takes with it
+
+export const ArticleEditorSchema = new Schema<ArticleEditorDoc>({ tenantId: uuid, articleId: uuid, productId: uuid, agentId: uuid, until: { type: Date, required: true } }, { collection: ARTICLE_EDITORS_COLLECTION, versionKey: false, timestamps: false });
+ArticleEditorSchema.index({ tenantId: 1, articleId: 1, agentId: 1 }, { unique: true });
+ArticleEditorSchema.index({ tenantId: 1, productId: 1 });
+// Who closed the browser without saying so is forgotten; the read compares `until` itself, since MongoDB removes expired rows about once a minute.
+ArticleEditorSchema.index({ until: 1 }, { expireAfterSeconds: 0 });

@@ -1,0 +1,81 @@
+import { Article } from '../../src/knowledge/domain/article.js';
+import type { ArticleContent, ArticleSnapshot } from '../../src/knowledge/domain/article.js';
+import type { ArticleHead, ArticleListRow, ArticleRepository, ArticleVersion, ArticleVersionRepository } from '../../src/knowledge/domain/article.repository.js';
+import { ConcurrencyError } from '../../src/shared/kernel/domain-error.js';
+import type { DomainEvent } from '../../src/shared/kernel/domain-event.js';
+import { Err, None, Ok, Some } from '../../src/shared/kernel/result.js';
+import type { Option, Result } from '../../src/shared/kernel/result.js';
+import { canonicalUuid } from '../../src/shared/kernel/uuid.js';
+import { TenantRows } from '../in-memory/tenant-rows.js';
+
+const headOf = ({ title, summary, topicIds, language }: ArticleContent): ArticleHead => ({ title, summary, topicIds: [...topicIds], language });
+
+/** Same contract as the Mongo repository: a write conditional on the version. */
+export class InMemoryArticleRepository implements ArticleRepository {
+  private readonly rows = new TenantRows<ArticleSnapshot>();
+  readonly outbox: DomainEvent[] = [];
+
+  findById(id: string): Promise<Option<Article>> {
+    const canonical = canonicalUuid(id);
+    const row = canonical === undefined ? undefined : this.rows.get(canonical);
+    return Promise.resolve(row === undefined ? None : Some(Article.fromSnapshot(row)));
+  }
+
+  save(article: Article): Promise<Result<void, ConcurrencyError>> {
+    const snapshot = article.toSnapshot();
+    if ((this.rows.get(snapshot.id)?.version ?? 0) !== snapshot.version) return Promise.resolve(Err(new ConcurrencyError('Article', snapshot.id)));
+    this.rows.set(snapshot.id, { ...snapshot, version: snapshot.version + 1 });
+    this.outbox.push(...article.pullEvents());
+    return Promise.resolve(Ok(undefined));
+  }
+
+  countByProduct(productId: string): Promise<number> {
+    return Promise.resolve(this.of(productId).length);
+  }
+
+  listByProduct(productId: string): Promise<readonly ArticleListRow[]> {
+    const rows = this.of(productId).map(({ id, productId: product, status, updatedAt, updatedBy, draft, published }): ArticleListRow => ({
+      id,
+      productId: product,
+      status,
+      updatedAt,
+      updatedBy,
+      draft: draft === null ? null : headOf(draft),
+      published: published === null ? null : { ...published, content: headOf(published.content) },
+    }));
+    return Promise.resolve(rows.sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime() || (a.id < b.id ? 1 : -1)));
+  }
+
+  idsNamingTopic(productId: string, topicId: string): Promise<readonly string[]> {
+    const topic = canonicalUuid(topicId);
+    if (topic === undefined) return Promise.resolve([]);
+    return Promise.resolve(this.of(productId).filter((row) => [row.draft, row.published?.content].some((content) => content?.topicIds.includes(topic))).map((row) => row.id));
+  }
+
+  private of(productId: string): ArticleSnapshot[] {
+    const product = canonicalUuid(productId);
+    return this.rows.values().filter((row) => row.productId === product);
+  }
+}
+
+export class InMemoryArticleVersionRepository implements ArticleVersionRepository {
+  private readonly rows = new TenantRows<ArticleVersion>();
+
+  add(version: ArticleVersion): Promise<void> {
+    const key = `${version.articleId}/${version.number}`;
+    if (this.rows.get(key) !== undefined) throw new Error(`Version ${key} is already kept`);
+    this.rows.set(key, version);
+    return Promise.resolve();
+  }
+
+  listOf(articleId: string): ReturnType<ArticleVersionRepository['listOf']> {
+    const id = canonicalUuid(articleId);
+    const rows = this.rows.values().filter((row) => row.articleId === id);
+    return Promise.resolve(rows.sort((a, b) => b.number - a.number).map((row) => ({ ...row, content: headOf(row.content) })));
+  }
+
+  find(articleId: string, number: number): Promise<Option<ArticleVersion>> {
+    const row = this.rows.get(`${canonicalUuid(articleId) ?? ''}/${number}`);
+    return Promise.resolve(row === undefined ? None : Some(row));
+  }
+}

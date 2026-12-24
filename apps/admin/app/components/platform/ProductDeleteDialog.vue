@@ -19,7 +19,7 @@ const emit = defineEmits<{ close: [] }>();
 const { t, te } = useI18n();
 
 /** The kinds of what is deleted with the product, in the order they are said. */
-const KINDS: ReadonlyArray<keyof ProductUsagesToDelete> = ['teams', 'statuses', 'topics', 'tags', 'workflowVersions', 'slaPolicies', 'automationRules', 'cannedResponses', 'contacts', 'mailboxes', 'apiKeys', 'signatureFiles', 'widgetLogos'];
+const KINDS: ReadonlyArray<keyof ProductUsagesToDelete> = ['teams', 'statuses', 'topics', 'tags', 'workflowVersions', 'slaPolicies', 'automationRules', 'cannedResponses', 'contacts', 'mailboxes', 'apiKeys', 'signatureFiles', 'widgetLogos', 'articles'];
 
 const usages = ref<ProductUsages>();
 const loadError = ref<string>();
@@ -54,7 +54,9 @@ const confirmed = computed(() => props.product !== undefined && typed.value.trim
 const toDelete = computed(() => {
   const counts = usages.value?.toDelete;
   if (counts === undefined) return [];
-  const listed: Array<{ kind: string; text: string }> = KINDS.filter((kind) => counts[kind] > 0).map((kind) => ({ kind, text: t(`platform.products.deleteDialog.kinds.${kind}`, { count: counts[kind] }, counts[kind]) }));
+  const listed: Array<{ kind: string; text: string }> = KINDS.map((kind) => ({ kind, count: counts[kind] ?? 0 }))
+    .filter(({ count }) => count > 0)
+    .map(({ kind, count }) => ({ kind, text: t(`platform.products.deleteDialog.kinds.${kind}`, { count }, count) }));
   // ADR-0116 §10: the product leaves its groups, and its aliases in them go too.
   const groupAliases = usages.value?.groupAliases ?? 0;
   return groupAliases > 0 ? [...listed, { kind: 'groupAliases', text: t('platform.products.deleteDialog.kinds.groupAliases', { count: groupAliases }, groupAliases) }] : listed;

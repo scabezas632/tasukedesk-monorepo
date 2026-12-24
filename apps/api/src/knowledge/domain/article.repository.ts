@@ -1,0 +1,41 @@
+import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
+import type { Option, Result } from '../../shared/kernel/result.js';
+import type { Article, ArticleContent, ArticleSnapshot, PublishedArticle } from './article.js';
+
+/** What a list says of a content: everything but its text. */
+export type ArticleHead = Omit<ArticleContent, 'text'>;
+
+/** An article in the list of its product: its texts are not read. */
+export interface ArticleListRow extends Pick<ArticleSnapshot, 'id' | 'productId' | 'status' | 'updatedAt' | 'updatedBy'> {
+  readonly draft: ArticleHead | null;
+  readonly published: (Omit<PublishedArticle, 'content'> & { readonly content: ArticleHead }) | null;
+}
+
+/** The `articles` collection (ADR-0170 §1), in the organization of the context. */
+export interface ArticleRepository {
+  /** Any letter case of the id finds it; a value that is not an id finds nothing. */
+  findById(id: string): Promise<Option<Article>>;
+  /** Writes the article with its events (ADR-0021), conditional on the version it was loaded with: a stale write is `Err(ConcurrencyError)` and writes nothing. */
+  save(article: Article): Promise<Result<void, ConcurrencyError>>;
+  /** How many articles the product keeps, archived ones included. */
+  countByProduct(productId: string): Promise<number>;
+  /** The articles of the product, archived ones included, the last changed first. */
+  listByProduct(productId: string): Promise<readonly ArticleListRow[]>;
+  /** ADR-0115 §2: the articles of the product that name the topic, in the draft or in what is published, archived ones included. */
+  idsNamingTopic(productId: string, topicId: string): Promise<readonly string[]>;
+}
+
+/** One published version of an article, as it was published. */
+export interface ArticleVersion extends PublishedArticle {
+  readonly articleId: string;
+  readonly productId: string;
+}
+
+/** The `article_versions` collection: every version that was ever published (ADR-0170 §1). Only added to; a deleted product takes them with it. */
+export interface ArticleVersionRepository {
+  /** Joins the unit of work it is called in, so a publication and its version are written together. */
+  add(version: ArticleVersion): Promise<void>;
+  /** The versions of the article without their contents' texts, the last one first. */
+  listOf(articleId: string): Promise<ReadonlyArray<Omit<ArticleVersion, 'content'> & { readonly content: ArticleHead }>>;
+  find(articleId: string, number: number): Promise<Option<ArticleVersion>>;
+}

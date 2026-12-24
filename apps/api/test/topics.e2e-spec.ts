@@ -440,6 +440,7 @@ describe('topics through the app: /v1/products/:productId/topics and /v1/topics/
         children: [],
         cannedResponses: [{ id: reply, title: SECRET_REPLY_TITLE, scope: 'PRODUCT' }],
         personalCannedResponses: 1,
+        articles: 0,
         automationRules: [{ id: rule, name: SECRET_RULE_NAME, enabled: true, byCondition: true, byAction: true }],
         excludedFromSatisfactionSurvey: true,
         groupAliases: [], // ADR-0116 §10: no group points at it (product-groups.e2e-spec.ts deletes one that does)
