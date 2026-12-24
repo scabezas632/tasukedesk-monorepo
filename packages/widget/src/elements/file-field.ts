@@ -4,7 +4,7 @@
  * type from the content and decides.
  */
 const CATEGORY_EXTENSIONS: Readonly<Record<string, readonly string[]>> = {
-  IMAGE: ['png', 'jpg', 'jpeg', 'jpe', 'jfif', 'gif', 'webp', 'heic', 'heif'],
+  IMAGE: ['png', 'jpg', 'jpeg', 'jpe', 'jfif', 'gif', 'webp', 'heic', 'heif', 'bmp', 'dib', 'tif', 'tiff', 'avif'],
   PDF: ['pdf'],
   DOCUMENT: ['docx', 'odt', 'txt', 'text'],
   SPREADSHEET: ['xlsx', 'ods', 'csv'],

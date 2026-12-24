@@ -46,6 +46,7 @@ Al ingresar, el adaptador limpia el cuerpo con reglas fijas (sin modelos) y marc
 |---|---|
 | Enlace repetido | `texto <url>` (o `texto [url]` en un correo que solo trae HTML) queda como `texto` cuando el texto ya es esa URL (sin esquema ni barra final) o el mismo teléfono (mismos dígitos). Si el texto visible es otro, la URL se conserva |
 | `[image: X]` de una imagen en línea guardada (`cid:`) | Se conserva y se registra su posición (`inlineImages`). La imagen se elige por su `alt` o, si no, por el nombre del archivo, cada una una sola vez y en orden |
+| `[cid:X]` (una imagen pegada en Outlook) | Si es un archivo del correo, se escribe como `[image: <nombre>]` y se registra con ese archivo, por su `Content-ID` ([ADR-0166](adr/0166-imagenes-estandar-por-su-contenido.md) §3). Si no, se deja como está |
 | `[image: X]` sin imagen guardada (una imagen remota) | Dentro de la firma se quita (la línea entera si está sola). Fuera de la firma se conserva: su texto alternativo puede decir algo |
 | Imágenes remotas | Nunca se descargan |
 | HTML original | Sigue guardado como adjunto derivado, solo para agentes: es la referencia si la limpieza se equivoca. La retención de [ADR-0072](adr/0072-almacenamiento-s3-y-retencion-de-adjuntos.md) también lo borra |

@@ -71,7 +71,7 @@ describe('<tasuke-new-ticket> FILE custom field (ADR-0143 §6, §12)', () => {
     expect(text(box?.querySelector('[part~="attach"]'))).toBe('Subir archivos'); // a labelled button, not the composer's icon with a tooltip
     expect(box?.querySelector('[part~="attach"] .tip')).toBeNull();
     expect(box?.querySelector('[part~="attach"]')?.getAttribute('aria-describedby')).toBe(box?.querySelector('[part~="attachments-hint"]')?.id);
-    expect(box?.querySelector('input[type="file"]')?.getAttribute('accept')).toBe('.png,.jpg,.jpeg,.jpe,.jfif,.gif,.webp,.heic,.heif,.pdf');
+    expect(box?.querySelector('input[type="file"]')?.getAttribute('accept')).toBe('.png,.jpg,.jpeg,.jpe,.jfif,.gif,.webp,.heic,.heif,.bmp,.dib,.tif,.tiff,.avif,.pdf');
     expect(box?.querySelector('[part~="capture"], [part~="record"], [part~="record-voice"]')).toBeNull();
     expect(field(element, 'note')?.querySelector('input[type="file"]')).toBeNull(); // the other types are as before
   });

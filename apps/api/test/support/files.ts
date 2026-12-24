@@ -123,6 +123,8 @@ export const FILES = {
   webp: Buffer.concat([Buffer.from('RIFF'), Buffer.from([0x10, 0, 0, 0]), Buffer.from('WEBPVP8 fake')]),
   heic: Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from('ftypheic'), Buffer.from('fake heic body')]),
   avif: Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from('ftypavif'), Buffer.from('fake avif body')]),
+  bmp: Buffer.concat([Buffer.from('BM'), Buffer.from([0x46, 0, 0, 0, 0, 0, 0, 0, 0x36, 0, 0, 0, 0x28, 0, 0, 0]), Buffer.from('fake bitmap body')]),
+  tiff: Buffer.concat([Buffer.from('II'), Buffer.from([0x2a, 0, 8, 0, 0, 0]), Buffer.from('fake tiff body')]),
   pdf: Buffer.from('%PDF-1.7\n1 0 obj << >> endobj\n%%EOF\n'),
   text: Buffer.from('Order 1042 failed at checkout.\nRetry did not help.\n'),
   csv: Buffer.from('order,amount\n1042,19.990\n'),

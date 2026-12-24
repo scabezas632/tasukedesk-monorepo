@@ -13,7 +13,8 @@
 - Fecha: 2026-12-11
 - Modificada por: [ADR-0145](0145-pedir-por-correo-los-campos-que-faltan.md) (§11: un campo de archivo cuenta para la
   condición «Campos obligatorios del cliente»; «Fuera de alcance»: pedirle el archivo al cliente),
-  [ADR-0163](0163-marca-y-paginas-publicas.md) (§5 y §7: tope de lo que el cliente da a los campos)
+  [ADR-0163](0163-marca-y-paginas-publicas.md) (§5 y §7: tope de lo que el cliente da a los campos),
+  [ADR-0166](0166-imagenes-estandar-por-su-contenido.md) (§2: más tipos en `IMAGE`)
 - Modifica a: [ADR-0118](0118-campos-personalizados-del-ticket.md) (§2: un tipo nuevo, `FILE`; §3: su valor; §6:
   dónde se exige; §10: la edición del cliente; §11: mover y dividir; §12 y §13: integraciones, automatizaciones y
   analítica), [ADR-0111](0111-adjuntos-del-cliente-desde-el-widget.md) (§1 y §2: la subida pendiente de un contacto
@@ -80,7 +81,7 @@ Falta un campo que pida un archivo, diga qué tipos acepta y que `OpenTicket` pu
 
   | Categoría | En el panel | Tipos |
   |---|---|---|
-  | `IMAGE` | Imágenes | `png`, `jpeg`, `gif`, `webp`, `heic` |
+  | `IMAGE` | Imágenes | `png`, `jpeg`, `gif`, `webp`, `heic`, `bmp`, `tiff`, `avif` ([ADR-0166](0166-imagenes-estandar-por-su-contenido.md) §2) |
   | `PDF` | PDF | `pdf` |
   | `DOCUMENT` | Documentos | `docx`, `odt`, `txt` |
   | `SPREADSHEET` | Hojas de cálculo | `xlsx`, `ods`, `csv` |

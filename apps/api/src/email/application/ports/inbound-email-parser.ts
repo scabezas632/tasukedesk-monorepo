@@ -48,7 +48,7 @@ export interface ParsedEmail {
   readonly cleaning: { readonly links: number; readonly phones: number; readonly images: number };
 }
 
-/** A file of the e-mail. `contentId` without angle brackets (`null` without one); `inline` when the HTML shows it through a `cid:` reference. */
+/** A file of the e-mail. `contentId` without angle brackets (`null` without one); `inline` when the HTML shows it through a `cid:` reference, or the text through a `[cid:X]` marker (ADR-0166 §3). */
 export interface ParsedAttachment {
   readonly filename: string;
   readonly content: Uint8Array;

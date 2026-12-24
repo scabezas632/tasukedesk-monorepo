@@ -147,3 +147,36 @@ export const alternativeMail = (lines: readonly string[], html: string): Uint8Ar
     html,
     '--alt--',
   ]);
+
+/** Outlook on the web: two pasted pictures, both named `image.png`, which its text/plain writes as `[cid:<Content-ID>]` (ADR-0166 §3). */
+export const outlookPastedImagesMail = (text: readonly string[]): Uint8Array =>
+  crlf([
+    'From: Juan Perez <juan@acme.example>',
+    'Subject: Error al firmar',
+    'Content-Type: multipart/related; boundary=related',
+    '',
+    '--related',
+    'Content-Type: multipart/alternative; boundary=alt',
+    '',
+    '--alt',
+    'Content-Type: text/plain; charset=UTF-8',
+    'Content-Transfer-Encoding: 8bit',
+    '',
+    ...text,
+    '--alt',
+    'Content-Type: text/html; charset=UTF-8',
+    'Content-Transfer-Encoding: 8bit',
+    '',
+    '<html><body><div><img src="cid:E8EEF733-09bc-459b-8e43-d188bcb01c15"><img src="cid:05c2b502-d5e8-46de-85a2-ba3a35d3054b"></div></body></html>',
+    '--alt--',
+    ...['e8eef733-09bc-459b-8e43-d188bcb01c15', '05c2b502-d5e8-46de-85a2-ba3a35d3054b'].flatMap((contentId) => [
+      '--related',
+      'Content-Type: image/png; name="image.png"',
+      'Content-Disposition: inline; filename="image.png"',
+      `Content-ID: <${contentId}>`,
+      'Content-Transfer-Encoding: base64',
+      '',
+      base64Png,
+    ]),
+    '--related--',
+  ]);

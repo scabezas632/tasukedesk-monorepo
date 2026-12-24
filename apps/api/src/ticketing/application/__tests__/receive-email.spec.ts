@@ -11,6 +11,7 @@ import { InMemoryMessageRepository } from '../../../../test/in-memory/in-memory-
 import { InMemoryTicketNumberSequence } from '../../../../test/in-memory/in-memory-ticket-number-sequence.js';
 import { InMemoryTicketRepository } from '../../../../test/in-memory/in-memory-ticket.repository.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
+import { FILES } from '../../../../test/support/files.js';
 import { expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { AgentActorRef } from '../../../identity/application/actor-ref.assembler.js';
@@ -192,6 +193,27 @@ describe('ReceiveEmail (ADR-0048 §3-7: an e-mail becomes a ticket, a customer m
         ['mensaje-original.html.txt', 'txt', true, 'LINKED'],
       ]);
       expect(message.attachmentIds).toEqual(files.map((file) => file.id));
+    });
+
+    it('keeps an image by what its bytes are when its name says another image, under a name that says it (ADR-0166)', async () => {
+      const { messageId } = await opened({ files: [{ filename: 'image.png', content: FILES.jpeg, derived: false, contentId: null, inline: false }] });
+      const files = await attachments.findByMessages([messageId]);
+      expect(files.map((file) => [file.toSnapshot().filename, file.toSnapshot().type])).toEqual([['image.jpg', 'jpeg']]);
+      expect((await messages.findById(messageId)).unwrap().toSnapshot().email?.rejectedAttachments).toEqual([]);
+    });
+
+    it('says in the log why a type was refused, with closed codes and never the name (ADR-0166)', async () => {
+      await opened({
+        files: [
+          { filename: 'contrato-jane.png', content: FILES.pdf, derived: false, contentId: null, inline: false },
+          { filename: 'jane-doe.xyz', content: FILES.binary, derived: false, contentId: null, inline: false },
+        ],
+      });
+      const refused = logger.infos.filter((line) => line.event === 'email_file_refused');
+      expect(refused.map((line) => line.fields)).toEqual([
+        { mailboxId: expect.any(String) as string, reason: 'MISMATCH', content: 'pdf', named: 'png' },
+        { mailboxId: expect.any(String) as string, reason: 'NOT_ALLOWED', content: 'UNKNOWN', named: 'OTHER' },
+      ]);
     });
 
     describe('the signature and the inline images (ADR-0073 §1-2)', () => {

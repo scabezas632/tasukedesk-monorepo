@@ -6,7 +6,8 @@
   [ADR-0108](0108-enlaces-del-panel-con-pagina-de-redireccion.md) (§1: el correo entrante registra dónde está cada
   enlace, para que el panel lo muestre con su texto), [ADR-0137](0137-tablas-del-correo-entrante-en-columnas.md)
   (§1-2: la misma limpieza corre sobre el texto que sale del HTML cuando el correo trae una tabla de datos, y la marca
-  de una tabla nunca cruza el inicio de la cita ni de la firma)
+  de una tabla nunca cruza el inicio de la cita ni de la firma), [ADR-0166](0166-imagenes-estandar-por-su-contenido.md) (§1:
+  la marca `[cid:…]` de Outlook se escribe como `[image: X]`)
 - Modifica a: [ADR-0048](0048-canal-de-correo.md) (§6: el cuerpo se limpia de artefactos de Gmail y se marca dónde
   empieza la firma; §8: la cita del último mensaje del cliente pasa a ser configurable por producto, por defecto sin
   cita)

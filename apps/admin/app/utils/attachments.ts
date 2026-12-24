@@ -10,8 +10,8 @@ export const MAX_FILES = 10;
 /** The total of the files of a reply that goes out (the API's `ATTACHMENT_MAX_OUTBOUND_MESSAGE_BYTES`). */
 export const MAX_OUTBOUND_MESSAGE_BYTES = 18 * 1024 * 1024;
 
-/** The raster images the API shows inline (ADR-0049 §4): the only ones the panel previews. */
-const PREVIEWABLE = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
+/** The raster images the API shows inline (ADR-0049 §4, ADR-0166 §2): the only ones the panel previews. */
+const PREVIEWABLE = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/bmp', 'image/avif']);
 export const isPreviewable = (attachment: Pick<Attachment, 'contentType' | 'scanStatus' | 'copying'>): boolean => PREVIEWABLE.has(attachment.contentType) && isDownloadable(attachment);
 
 /** The videos the API takes (ADR-0123 §4): played in the page from a blob of the whole download (ADR-0123 §5), never as a preview. */

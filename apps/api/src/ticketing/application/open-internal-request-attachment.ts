@@ -4,7 +4,7 @@ import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import { AttachmentState } from '../domain/attachment.js';
 import type { AttachmentRepository } from '../domain/attachment.repository.js';
-import { INLINE_ATTACHMENT_TYPES } from '../domain/attachment-type.js';
+import { PREVIEWABLE_ATTACHMENT_TYPES } from '../domain/attachment-type.js';
 import type { MessageRepository } from '../domain/message.repository.js';
 import type { TicketDependencyRepository } from '../domain/ticket-dependency.repository.js';
 import type { TicketRepository } from '../domain/ticket.repository.js';
@@ -67,6 +67,6 @@ export class OpenInternalRequestAttachment {
 
     const content = await store.open({ tenantId: query.actor.tenantId, attachmentId: file.id });
     if (content.isNone()) throw new Error('The store has no content for an attachment it should hold'); // a lost object, not an outcome: 500
-    return Ok({ filename: file.filename, contentType: attachment.contentType, size: file.size, inlinable: INLINE_ATTACHMENT_TYPES.includes(file.type), content: content.unwrap() });
+    return Ok({ filename: file.filename, contentType: attachment.contentType, size: file.size, inlinable: PREVIEWABLE_ATTACHMENT_TYPES.includes(file.type), content: content.unwrap() });
   }
 }

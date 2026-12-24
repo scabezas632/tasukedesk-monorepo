@@ -141,6 +141,13 @@ describe('OpenAttachment: a file goes to whoever may read its message (ADR-0049 
     expect(expectOk(await open(ada, file)).inlinable).toBe(true);
   });
 
+  it('previews a bitmap inline, and offers a TIFF only as a download (ADR-0166 §2)', async () => {
+    const files = [await upload(ada, FILES.bmp, 'captura.bmp'), await upload(ada, FILES.tiff, 'escaneo.tif')] as const;
+    await note([...files]);
+    expect(expectOk(await open(ada, files[0]))).toMatchObject({ contentType: 'image/bmp', inlinable: true });
+    expect(expectOk(await open(ada, files[1]))).toMatchObject({ contentType: 'image/tiff', inlinable: false });
+  });
+
   it('never hands the customer a file of an internal note: not found (golden rule 2)', async () => {
     const file = await upload();
     await note([file]);

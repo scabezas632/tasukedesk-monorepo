@@ -8,7 +8,7 @@ import type { MalwareScanner } from '../application/ports/malware.scanner.js';
 import { sniffAttachment } from '../application/sniff-attachment.js';
 import { attachmentNameOf } from '../domain/attachment.js';
 import type { AttachmentLimitsConfig } from '../domain/attachment.js';
-import { ATTACHMENT_TYPES, classifyAttachment, INLINE_ATTACHMENT_TYPES, MEDIA_TYPE_OF } from '../domain/attachment-type.js';
+import { ATTACHMENT_TYPES, attachmentNameOfType, classifyAttachment, INLINE_ATTACHMENT_TYPES, MEDIA_TYPE_OF } from '../domain/attachment-type.js';
 import type { AttachmentType } from '../domain/attachment-type.js';
 
 /**
@@ -35,7 +35,7 @@ export class TicketingCannedResponseFiles implements CannedResponseFileStore {
     const scanStatus = await this.scanner.scan(content);
     const contentType = MEDIA_TYPE_OF[type.unwrap()];
     const stored = await this.store.put({ tenantId, attachmentId: id }, [content], { contentType });
-    return Ok({ filename: name, type: type.unwrap(), contentType, size: stored.size, sha256: stored.sha256, scanStatus });
+    return Ok({ filename: attachmentNameOf(attachmentNameOfType(name, type.unwrap())) ?? name, type: type.unwrap(), contentType, size: stored.size, sha256: stored.sha256, scanStatus });
   }
 
   /** The bytes under `id`, typed as detected at upload; a type ticketing no longer knows is plain bytes, never inline (ADR-0049 §4). */

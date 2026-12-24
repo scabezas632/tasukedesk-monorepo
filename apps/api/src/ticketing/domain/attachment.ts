@@ -5,7 +5,7 @@ import type { Result } from '../../shared/kernel/result.js';
 import type { FileCategory } from '../../shared/kernel/file-category.js';
 import { isCanonicalUuid } from '../../shared/kernel/uuid.js';
 import { attachmentCategoryOf } from './attachment-category.js';
-import { INLINE_ATTACHMENT_TYPES, MEDIA_TYPE_OF } from './attachment-type.js';
+import { attachmentNameOfType, INLINE_ATTACHMENT_TYPES, MEDIA_TYPE_OF } from './attachment-type.js';
 import type { AttachmentType } from './attachment-type.js';
 import { cleanExternalId } from './ticket.js';
 import { AttachmentNotAvailableError, AttachmentTooLargeError, InvalidAttachmentError, TooManyAttachmentsError } from './ticketing.errors.js';
@@ -174,7 +174,8 @@ export class Attachment {
     limits: AttachmentLimitsConfig,
   ): Result<Attachment, InvalidAttachmentError | AttachmentTooLargeError> {
     if (!isCanonicalUuid(input.id) || !isCanonicalUuid(input.ticketId) || !isCanonicalUuid(input.agentId)) return Err(new InvalidAttachmentError('ID'));
-    const filename = attachmentNameOf(input.filename);
+    const cleaned = attachmentNameOf(input.filename);
+    const filename = cleaned === undefined ? undefined : (attachmentNameOf(attachmentNameOfType(cleaned, input.type)) ?? cleaned); // ADR-0166 §1; one too long with its new extension keeps the old one
     if (filename === undefined) return Err(new InvalidAttachmentError('FILENAME'));
     if (!Number.isSafeInteger(input.size) || input.size <= 0) return Err(new InvalidAttachmentError('EMPTY'));
     if (input.size > limits.maxFileBytes) return Err(new AttachmentTooLargeError('FILE'));
@@ -301,7 +302,7 @@ export class Attachment {
     return attachmentCategoryOf(this.state.type);
   }
 
-  /** A raster image a browser draws (ADR-0049 §4): the only kind a markdown body may show inline (ADR-0087 §2). */
+  /** A raster image a markdown body may show inline (ADR-0087 §2): the kinds the mail programs that receive it draw. */
   get showsInline(): boolean {
     return INLINE_ATTACHMENT_TYPES.includes(this.state.type);
   }

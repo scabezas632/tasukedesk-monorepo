@@ -4,7 +4,10 @@ import { attachmentUrl, downloadAttachment, fetchAttachmentBlob, formatBytes, is
 describe('attachments in the panel (ADR-0049)', () => {
   it('previews only the raster images the API shows inline, and only when they may be downloaded', () => {
     expect(isPreviewable({ contentType: 'image/png', scanStatus: 'NOT_SCANNED' })).toBe(true);
+    expect(isPreviewable({ contentType: 'image/bmp', scanStatus: 'CLEAN' })).toBe(true);
+    expect(isPreviewable({ contentType: 'image/avif', scanStatus: 'CLEAN' })).toBe(true);
     expect(isPreviewable({ contentType: 'image/heic', scanStatus: 'CLEAN' })).toBe(false);
+    expect(isPreviewable({ contentType: 'image/tiff', scanStatus: 'CLEAN' })).toBe(false);
     expect(isPreviewable({ contentType: 'application/pdf', scanStatus: 'CLEAN' })).toBe(false);
     expect(isPreviewable({ contentType: 'image/png', scanStatus: 'INFECTED' })).toBe(false);
     expect(isDownloadable({ scanStatus: 'PENDING' })).toBe(false);

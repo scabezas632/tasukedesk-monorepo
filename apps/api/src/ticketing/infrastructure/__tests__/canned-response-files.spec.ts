@@ -39,6 +39,12 @@ describe('TicketingCannedResponseFiles (ADR-0080 §7, the rules of ADR-0049)', (
     expect((await store.open(key)).isNone()).toBe(true);
   });
 
+  it('names an image by what its bytes are, and never draws a bitmap in place: mail programs would not (ADR-0166)', async () => {
+    const { files } = make();
+    expect(expectOk(await files.put(TEST_TENANT_ID, ID, 'image.png', FILES.bmp))).toMatchObject({ filename: 'image.bmp', type: 'bmp', contentType: 'image/bmp' });
+    expect((await files.open(TEST_TENANT_ID, ID, 'bmp')).unwrap()).toMatchObject({ contentType: 'image/bmp', inlinable: false });
+  });
+
   it('deletes the bytes, idempotently', async () => {
     const { store, files } = make();
     expectOk(await files.put(TEST_TENANT_ID, ID, 'a.pdf', FILES.pdf));

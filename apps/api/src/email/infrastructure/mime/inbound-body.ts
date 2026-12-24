@@ -270,17 +270,49 @@ export interface CidImage {
 }
 
 const MARKER = /\[image: ([^\]\n]*)\]/g;
+/** How Outlook writes a pasted picture in its text/plain part: by the `Content-ID` of the file. */
+const CID_MARKER = /\[cid:([^\]\s]+)\]/gi;
+
+/** A marker already known to stand for one file: where it starts and the `Content-ID` of the file. */
+export interface LocatedImage {
+  readonly start: number;
+  readonly contentId: string;
+}
+
+/**
+ * ADR-0166 §3: each `[cid:X]` of a file of the e-mail written as `[image: <file name>]`, the one marker the rest of the system knows, with where it stands in the
+ * new text: the `Content-ID` says which file it is, when several share a name. One of no file of the e-mail, or whose name cannot be written, stays as it is.
+ */
+export function placeCidMarkers(text: string, files: ReadonlyArray<{ readonly filename: string; readonly contentId: string | null }>): { readonly text: string; readonly located: readonly LocatedImage[] } {
+  const located: LocatedImage[] = [];
+  let out = '';
+  let last = 0;
+  for (const match of text.matchAll(CID_MARKER)) {
+    const file = files.find((candidate) => candidate.contentId !== null && candidate.contentId.toLowerCase() === (match[1] ?? '').toLowerCase());
+    if (file?.contentId == null || !isWritableLabel(file.filename)) continue;
+    out += text.slice(last, match.index);
+    located.push({ start: out.length, contentId: file.contentId });
+    out += `[image: ${file.filename}]`;
+    last = match.index + match[0].length;
+  }
+  return { text: out + text.slice(last), located };
+}
+
+/** Whether a label may be the X of an `[image: X]` marker: something, on one line and without the bracket that ends it. */
+export const isWritableLabel = (label: string): boolean => label !== '' && !/[\]\n\r]/.test(label);
 
 /**
  * Rules 2 and 3 (ADR-0073 §1): an `[image: X]` marker that matches a stored `cid:` image (by `alt` first, else by its file name; each image once, in
  * document order) stays and is recorded; one without a stored image is removed only inside the signature (`[signatureStart, quoteStart)`), the
- * whole line when it stands alone. `map` turns an offset of the input into one of the output.
+ * whole line when it stands alone. A marker of `located` is that file's, whatever its label (ADR-0166 §3). `map` turns an offset of the input into one of the output.
  */
 export function processImageMarkers(
   text: string,
-  options: { readonly signatureStart: number | null; readonly quoteStart?: number | null; readonly images: readonly CidImage[] },
+  options: { readonly signatureStart: number | null; readonly quoteStart?: number | null; readonly images: readonly CidImage[]; readonly located?: readonly LocatedImage[] },
 ): { text: string; removed: number; inlineImages: InlineImageMarker[]; map: (offset: number) => number } {
-  const available = [...options.images];
+  const located = new Map((options.located ?? []).map((image) => [image.start, image.contentId]));
+  const placed = new Set(located.values());
+  const available = options.images.filter((image) => !placed.has(image.contentId));
   const take = (label: string): CidImage | undefined => {
     const byAlt = available.findIndex((image) => image.alt === label);
     const index = byAlt >= 0 ? byAlt : available.findIndex((image) => image.filename === label);
@@ -292,8 +324,8 @@ export function processImageMarkers(
   for (const match of text.matchAll(MARKER)) {
     const start = match.index;
     const end = start + match[0].length;
-    const image = take(match[1] ?? '');
-    if (image !== undefined) kept.push({ start, length: match[0].length, contentId: image.contentId });
+    const contentId = located.get(start) ?? take(match[1] ?? '')?.contentId;
+    if (contentId !== undefined) kept.push({ start, length: match[0].length, contentId });
     else if (options.signatureStart !== null && start >= options.signatureStart && start < signatureEnd) cuts.push(cutFor(text, start, end));
   }
   const map = (offset: number): number => {

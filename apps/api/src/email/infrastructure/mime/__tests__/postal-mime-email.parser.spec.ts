@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PostalMimeEmailParser } from '../postal-mime-email.parser.js';
-import { alternativeMail, appleMail, gmailHtmlOnlyMail, gmailMail, outlookMail, plainMail } from './fixtures/synthetic-mail.js';
+import { alternativeMail, appleMail, gmailHtmlOnlyMail, gmailMail, outlookMail, outlookPastedImagesMail, plainMail } from './fixtures/synthetic-mail.js';
 
 const parser = new PostalMimeEmailParser();
 const bytes = (lines: readonly string[]): Uint8Array => new TextEncoder().encode(lines.join('\r\n'));
@@ -173,6 +173,36 @@ describe('PostalMimeEmailParser: cleaning and signature (ADR-0073 §1, §2)', ()
   it('leaves a message without signature alone', async () => {
     const parsed = await parser.parse(plainMail(['Hola.', '', 'El error aparece en https://app.acme.example/reports cuando filtro por fecha y luego la página queda en blanco.']));
     expect(parsed).toMatchObject({ signatureStart: null, signatureSource: null, cleaning: { links: 0, phones: 0, images: 0 } });
+  });
+});
+
+describe('PostalMimeEmailParser: the pictures Outlook pastes (ADR-0166 §3)', () => {
+  it('writes each `[cid:…]` of a file of the mail as the marker the ticket knows, resolved to that very file', async () => {
+    // The second picture first: the Content-ID decides, never the order nor the name, which both share.
+    const parsed = await parser.parse(outlookPastedImagesMail(['Sale este error:', '[cid:05c2b502-d5e8-46de-85a2-ba3a35d3054b][cid:e8eef733-09bc-459b-8e43-d188bcb01c15]', 'Gracias']));
+    expect(parsed.text).toBe('Sale este error:\n[image: image.png][image: image.png]\nGracias');
+    const first = parsed.text.indexOf('[image:');
+    expect(parsed.inlineImages).toEqual([
+      { start: first, length: 18, contentId: '05c2b502-d5e8-46de-85a2-ba3a35d3054b' },
+      { start: first + 18, length: 18, contentId: 'e8eef733-09bc-459b-8e43-d188bcb01c15' },
+    ]);
+  });
+
+  it('leaves a `[cid:…]` of no file of the mail as the text it is', async () => {
+    const parsed = await parser.parse(outlookPastedImagesMail(['Mira [cid:image009.png@01DA0000] aquí']));
+    expect(parsed.text).toBe('Mira [cid:image009.png@01DA0000] aquí');
+    expect(parsed.inlineImages).toEqual([]);
+  });
+
+  it('locates the picture in a mail with no HTML too, and measures the signature and the quote on the text as it is left', async () => {
+    const mail = new TextEncoder().encode(
+      ['From: juan@acme.example', 'Content-Type: multipart/related; boundary=r', '', '--r', 'Content-Type: text/plain; charset=UTF-8', '', 'Sale esto: [cid:Shot@1]', '', '-- ', 'Juan', '', '> Hola Juan', '--r', 'Content-Type: image/png; name="shot.png"', 'Content-ID: <shot@1>', '', 'x', '--r--'].join('\r\n'),
+    );
+    const parsed = await parser.parse(mail);
+    expect(parsed.text).toBe('Sale esto: [image: shot.png]\n\n-- \nJuan\n\n> Hola Juan');
+    expect(parsed.inlineImages).toEqual([{ start: 11, length: 17, contentId: 'shot@1' }]);
+    expect(parsed.attachments[0]?.inline).toBe(true);
+    expect([parsed.signatureStart, parsed.quoteStart]).toEqual([parsed.text.indexOf('-- '), parsed.text.indexOf('> Hola')]);
   });
 });
 

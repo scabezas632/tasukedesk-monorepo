@@ -12,6 +12,12 @@ const ascii = (bytes: Uint8Array, from: number, to: number): string => String.fr
 
 /** The brands of an ISO-BMFF `ftyp` box that are HEIF/HEIC images. */
 const HEIF_BRANDS = new Set(['heic', 'heix', 'hevc', 'hevx', 'heim', 'heis', 'mif1', 'msf1']);
+/** The brands of an `ftyp` box that are AVIF images (ADR-0166 §2): the same container as HEIF, with other compression. */
+const AVIF_BRANDS = new Set(['avif', 'avis']);
+/** The HEIF brands that name no compression: the compatible brands say whether the image is a HEIC or an AVIF. */
+const GENERIC_HEIF_BRANDS = new Set(['mif1', 'msf1']);
+/** The sizes of the header a bitmap has after its 14-byte file header, one per version of the format: `BM` alone is also how a text may start. */
+const BMP_HEADER_SIZES = new Set([12, 40, 52, 56, 64, 108, 124]);
 /** The ISO video brands of an `ftyp` box that make an mp4 (ADR-0123 §4); QuickTime (`qt  `) is not one. */
 const MP4_BRANDS = new Set(['isom', 'iso2', 'iso3', 'iso4', 'iso5', 'iso6', 'mp41', 'mp42', 'avc1', 'dash']);
 /** How far the header of a Matroska family file is read for its `DocType`: a recorder writes it in the first few dozen bytes. */
@@ -28,6 +34,8 @@ export function sniffAttachment(bytes: Uint8Array): SniffedContent {
   if (startsWith(bytes, [0xff, 0xd8, 0xff])) return TYPE(AttachmentType.JPEG);
   if (ascii(bytes, 0, 6) === 'GIF87a' || ascii(bytes, 0, 6) === 'GIF89a') return TYPE(AttachmentType.GIF);
   if (ascii(bytes, 0, 4) === 'RIFF' && ascii(bytes, 8, 12) === 'WEBP') return TYPE(AttachmentType.WEBP);
+  if (isBitmap(bytes)) return TYPE(AttachmentType.BMP);
+  if (startsWith(bytes, [0x49, 0x49, 0x2a, 0x00]) || startsWith(bytes, [0x4d, 0x4d, 0x00, 0x2a])) return TYPE(AttachmentType.TIFF);
   if (ascii(bytes, 4, 8) === 'ftyp') return sniffFtyp(bytes);
   if (startsWith(bytes, [0x1a, 0x45, 0xdf, 0xa3])) return sniffEbml(bytes);
   if (ascii(bytes, 0, 5) === '%PDF-') return TYPE(AttachmentType.PDF);
@@ -37,17 +45,21 @@ export function sniffAttachment(bytes: Uint8Array): SniffedContent {
   return sniffText(bytes);
 }
 
+const isBitmap = (bytes: Uint8Array): boolean =>
+  ascii(bytes, 0, 2) === 'BM' && bytes.length >= 18 && BMP_HEADER_SIZES.has(new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(14, true));
+
 /**
- * An ISO-BMFF file by the brands of its `ftyp` box: HEIC when its major brand is HEIF (as before ADR-0123), mp4 when its major or a compatible brand is an ISO
- * video one, and nothing else. A file that lists a HEIF brand among its compatible ones is an image of another kind (AVIF), never an mp4; QuickTime is refused.
+ * An ISO-BMFF file by the brands of its `ftyp` box: AVIF when its major brand is one, or a generic one with AVIF among the compatible ones (ADR-0166 §2); HEIC when its major brand is HEIF (as before ADR-0123), mp4 when its major or a compatible brand is an ISO
+ * video one, and nothing else. A file that lists a HEIF brand among its compatible ones is an image of another kind, never an mp4; QuickTime is refused.
  */
 function sniffFtyp(bytes: Uint8Array): SniffedContent {
   const major = ascii(bytes, 8, 12);
-  if (HEIF_BRANDS.has(major)) return TYPE(AttachmentType.HEIC);
-  if (major === 'qt  ') return UNKNOWN;
   const boxSize = bytes.length >= 4 ? new DataView(bytes.buffer, bytes.byteOffset, 4).getUint32(0) : 0;
   const compatible: string[] = [];
   for (let at = 16; at + 4 <= Math.min(boxSize, bytes.length, 16 + 4 * 64); at += 4) compatible.push(ascii(bytes, at, at + 4));
+  if (AVIF_BRANDS.has(major) || (GENERIC_HEIF_BRANDS.has(major) && compatible.some((brand) => AVIF_BRANDS.has(brand)))) return TYPE(AttachmentType.AVIF);
+  if (HEIF_BRANDS.has(major)) return TYPE(AttachmentType.HEIC);
+  if (major === 'qt  ') return UNKNOWN;
   if (compatible.some((brand) => HEIF_BRANDS.has(brand))) return UNKNOWN;
   return MP4_BRANDS.has(major) || compatible.some((brand) => MP4_BRANDS.has(brand)) ? TYPE(AttachmentType.MP4) : UNKNOWN;
 }

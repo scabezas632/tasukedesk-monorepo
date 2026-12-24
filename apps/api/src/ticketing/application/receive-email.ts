@@ -9,7 +9,7 @@ import type { TenantId } from '../../shared/kernel/tenant-id.js';
 import { Attachment, attachmentNameOf, customerLimitsOf } from '../domain/attachment.js';
 import type { AttachmentLimitsConfig, ScanStatus } from '../domain/attachment.js';
 import type { AttachmentRepository } from '../domain/attachment.repository.js';
-import { AttachmentType, classifyAttachment, MEDIA_TYPE_OF } from '../domain/attachment-type.js';
+import { AttachmentType, claimedTypeOf, classifyAttachment, MEDIA_TYPE_OF } from '../domain/attachment-type.js';
 import { EmailConversation } from '../domain/email-conversation.js';
 import type { EmailConversationRepository } from '../domain/email-conversation.repository.js';
 import { Message, RejectedAttachmentReason } from '../domain/message.js';
@@ -406,10 +406,14 @@ export class ReceiveEmail {
       else if (kept.length >= limits.maxFilesPerMessage) refuse(RejectedAttachmentReason.TOO_MANY);
       else if (size > limits.maxFileBytes || total + size > limits.maxInboundMessageBytes) refuse(RejectedAttachmentReason.TOO_LARGE);
       else {
-        const classified = file.derived ? undefined : classifyAttachment(sniffAttachment(file.content), filename, allowedTypes);
-        const type = file.derived ? AttachmentType.TXT : classified?.isOk() === true ? classified.unwrap() : undefined;
-        if (type === undefined) refuse(RejectedAttachmentReason.TYPE_NOT_ALLOWED);
-        else {
+        const sniffed = sniffAttachment(file.content);
+        const classified = file.derived ? Ok(AttachmentType.TXT) : classifyAttachment(sniffed, filename, allowedTypes);
+        if (classified.isErr()) {
+          refuse(RejectedAttachmentReason.TYPE_NOT_ALLOWED);
+          // ADR-0166 §4: why, by closed codes: the name and the bytes are personal data.
+          this.deps.logger.info('email_file_refused', { mailboxId: command.mailboxId, reason: classified.unwrapErr().reason, content: sniffed.kind === 'TYPE' ? sniffed.type : sniffed.kind, named: claimedTypeOf(filename) });
+        } else {
+          const type = classified.unwrap();
           const id = ctx.nextId();
           const scanStatus = await scanner.scan(file.content);
           const stored = await store.put({ tenantId: command.tenantId, attachmentId: id }, [file.content], { contentType: MEDIA_TYPE_OF[type] });

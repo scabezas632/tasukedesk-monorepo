@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { compoundOf, FILES, projectEntries } from '../../../../test/support/files.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
-import { AttachmentType, classifyAttachment, DEFAULT_ATTACHMENT_TYPES, EXTRA_ATTACHMENT_TYPES, INLINE_ATTACHMENT_TYPES, MEDIA_TYPE_OF, PLAYABLE_ATTACHMENT_TYPES } from '../../domain/attachment-type.js';
+import { AttachmentType, attachmentNameOfType, classifyAttachment, DEFAULT_ATTACHMENT_TYPES, EXTRA_ATTACHMENT_TYPES, INLINE_ATTACHMENT_TYPES, MEDIA_TYPE_OF, PLAYABLE_ATTACHMENT_TYPES, PREVIEWABLE_ATTACHMENT_TYPES } from '../../domain/attachment-type.js';
 import { AttachmentTypeNotAllowedError } from '../../domain/ticketing.errors.js';
 import { sniffAttachment } from '../sniff-attachment.js';
 
@@ -63,7 +63,6 @@ describe('the type of an attachment, by its content (ADR-0049 §3)', () => {
 
   it.each<[string, Buffer, string]>([
     ['binary data of no known type', FILES.binary, 'data.bin'],
-    ['an AVIF image (not on the list)', FILES.avif, 'photo.avif'],
     ['text of another kind', FILES.text, 'notes.md'],
     ['a plain zip, which an installation must add', FILES.zip, 'logs.zip'],
   ])('refuses %s (NOT_ALLOWED)', (_, bytes, filename) => {
@@ -81,6 +80,71 @@ describe('the type of an attachment, by its content (ADR-0049 §3)', () => {
   });
 });
 
+/** An ISO-BMFF file: its `ftyp` box with these brands, then a media box. */
+const ftyp = (major: string, ...compatible: string[]): Buffer => {
+  const body = Buffer.concat([Buffer.from('ftyp'), Buffer.from(major), Buffer.from([0, 0, 2, 0]), ...compatible.map((brand) => Buffer.from(brand))]);
+  const size = Buffer.alloc(4);
+  size.writeUInt32BE(body.length + 4);
+  return Buffer.concat([size, body, Buffer.from([0, 0, 0, 0x10]), Buffer.from('mdat'), Buffer.from('fake samples')]);
+};
+
+describe('a standard image, by its content (ADR-0166)', () => {
+  it.each<[string, Buffer, string, AttachmentType]>([
+    ['a bitmap', FILES.bmp, 'captura.bmp', AttachmentType.BMP],
+    ['a little-endian TIFF', FILES.tiff, 'escaneo.tif', AttachmentType.TIFF],
+    ['a big-endian TIFF', Buffer.concat([Buffer.from('MM'), Buffer.from([0, 0x2a, 0, 0, 0, 8]), Buffer.from('fake')]), 'escaneo.TIFF', AttachmentType.TIFF],
+    ['an AVIF', FILES.avif, 'foto.avif', AttachmentType.AVIF],
+    ['an AVIF whose major brand is the generic one of HEIF', ftyp('mif1', 'mif1', 'avif', 'miaf'), 'foto.avif', AttachmentType.AVIF],
+    ['a HEIC whose major brand is the generic one', ftyp('mif1', 'mif1', 'heic'), 'foto.heic', AttachmentType.HEIC],
+  ])('accepts %s', (_, bytes, filename, type) => {
+    expect(expectOk(typeOf(bytes, filename))).toBe(type);
+  });
+
+  it.each<[string, Buffer, string, AttachmentType]>([
+    ['a JPEG', FILES.jpeg, 'image.png', AttachmentType.JPEG],
+    ['a bitmap', FILES.bmp, 'image.png', AttachmentType.BMP],
+    ['a PNG', FILES.png, 'image001.jpg', AttachmentType.PNG],
+    ['a GIF', FILES.gif, 'image.PNG', AttachmentType.GIF],
+    ['a TIFF', FILES.tiff, 'image.jpeg', AttachmentType.TIFF],
+    ['a HEIC photo', FILES.heic, 'IMG_0001.JPG', AttachmentType.HEIC],
+  ])('takes %s named as another image for what its bytes are', (_, bytes, filename, type) => {
+    expect(expectOk(typeOf(bytes, filename))).toBe(type);
+  });
+
+  it.each<[string, Buffer, string, string]>([
+    ['a bitmap named as a PDF', FILES.bmp, 'factura.pdf', 'MISMATCH'],
+    ['text that starts like a bitmap named as an image', Buffer.from('BMW quote for the fleet, due on Friday.\n'), 'image.png', 'MISMATCH'],
+    ['SVG named as a PNG', FILES.svg, 'image.png', 'DENIED'],
+    ['a PNG named as an SVG', FILES.png, 'image.svg', 'DENIED'],
+    ['a PNG where the installation does not take PNG', FILES.png, 'image.jpg', 'NOT_ALLOWED'],
+  ])('still refuses %s', (_, bytes, filename, reason) => {
+    expect(reasonOf(bytes, filename, reason === 'NOT_ALLOWED' ? [AttachmentType.JPEG] : DEFAULT_ATTACHMENT_TYPES)).toBe(reason);
+  });
+
+  it('keeps text that starts like a bitmap as the text it is', () => {
+    expect(expectOk(typeOf(Buffer.from('BMW quote for the fleet, due on Friday.\n'), 'nota.txt'))).toBe(AttachmentType.TXT);
+  });
+
+  it.each<[string, AttachmentType, string]>([
+    ['image.png', AttachmentType.JPEG, 'image.jpg'],
+    ['Captura del error.PNG', AttachmentType.BMP, 'Captura del error.bmp'],
+    ['image001.jpg', AttachmentType.PNG, 'image001.png'],
+    ['foto.JPEG', AttachmentType.JPEG, 'foto.JPEG'],
+    ['escaneo.tiff', AttachmentType.TIFF, 'escaneo.tiff'],
+    ['captura', AttachmentType.PNG, 'captura'],
+    ['server.log', AttachmentType.LOG, 'server.log'],
+    ['correo-original.html.txt', AttachmentType.TXT, 'correo-original.html.txt'],
+  ])('names %s, a %s, as %s', (filename, type, named) => {
+    expect(attachmentNameOfType(filename, type)).toBe(named);
+  });
+
+  it('previews what a browser draws, and keeps the images of a written message to the four every mail program draws', () => {
+    expect(PREVIEWABLE_ATTACHMENT_TYPES).toEqual([...INLINE_ATTACHMENT_TYPES, AttachmentType.BMP, AttachmentType.AVIF]);
+    expect(INLINE_ATTACHMENT_TYPES).toEqual([AttachmentType.PNG, AttachmentType.JPEG, AttachmentType.GIF, AttachmentType.WEBP]);
+    expect([MEDIA_TYPE_OF.bmp, MEDIA_TYPE_OF.tiff, MEDIA_TYPE_OF.avif]).toEqual(['image/bmp', 'image/tiff', 'image/avif']);
+  });
+});
+
 /** The EBML header of a Matroska family file (`1A 45 DF A3`) with this `DocType`, then the start of its segment: what a browser's MediaRecorder writes first. */
 const ebml = (docType: string): Buffer => {
   const element = (id: number[], data: Buffer): Buffer => Buffer.concat([Buffer.from(id), Buffer.from([0x80 | data.length]), data]);
@@ -94,14 +158,6 @@ const ebml = (docType: string): Buffer => {
     element([0x42, 0x85], Buffer.from([2])), // DocTypeReadVersion
   ]);
   return Buffer.concat([Buffer.from([0x1a, 0x45, 0xdf, 0xa3, 0x80 | header.length]), header, Buffer.from([0x18, 0x53, 0x80, 0x67, 0x01, 0xff]), Buffer.from('fake clusters')]);
-};
-
-/** An ISO-BMFF file: its `ftyp` box with these brands, then a media box. */
-const ftyp = (major: string, ...compatible: string[]): Buffer => {
-  const body = Buffer.concat([Buffer.from('ftyp'), Buffer.from(major), Buffer.from([0, 0, 2, 0]), ...compatible.map((brand) => Buffer.from(brand))]);
-  const size = Buffer.alloc(4);
-  size.writeUInt32BE(body.length + 4);
-  return Buffer.concat([size, body, Buffer.from([0, 0, 0, 0x10]), Buffer.from('mdat'), Buffer.from('fake samples')]);
 };
 
 describe('a video attachment, by its content (ADR-0123 §4)', () => {
@@ -124,7 +180,7 @@ describe('a video attachment, by its content (ADR-0123 §4)', () => {
     ['a QuickTime movie', ftyp('qt  ', 'qt  '), 'clip.mov'],
     ['a QuickTime movie named as an mp4', ftyp('qt  ', 'qt  '), 'clip.mp4'],
     ['an ISO-BMFF file of no video brand', ftyp('3gp4', '3gp4'), 'clip.mp4'],
-    ['an image that lists HEIF only after its major brand', ftyp('avif', 'mif1', 'isom'), 'photo.mp4'],
+    ['an image that lists HEIF only after its major brand', ftyp('miaf', 'mif1', 'isom'), 'photo.mp4'],
   ])('refuses %s (NOT_ALLOWED)', (_, bytes, filename) => {
     expect(reasonOf(bytes, filename)).toBe('NOT_ALLOWED');
   });

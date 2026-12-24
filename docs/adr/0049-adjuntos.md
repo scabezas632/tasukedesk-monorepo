@@ -10,7 +10,8 @@
   retención de los adjuntos), [ADR-0143](0143-campo-de-archivo-en-el-formulario.md) (§2: un cupo propio para los
   archivos de los campos; §4: el cliente también descarga los archivos de sus campos),
   [ADR-0162](0162-archivos-grandes-de-los-clientes-y-archivos-de-project.md) (§2: un límite propio para lo que manda el cliente;
-  §3: `mpp` como tipo que la instalación puede agregar)
+  §3: `mpp` como tipo que la instalación puede agregar), [ADR-0166](0166-imagenes-estandar-por-su-contenido.md) (§3: `bmp`,
+  `tiff` y `avif`, y una imagen con el nombre de otra se acepta por su contenido; §4: `bmp` y `avif` en línea)
 - Fecha: 2026-10-11
 
 ## Contexto
@@ -49,14 +50,14 @@ Gmail acepta como máximo 25 MB por correo enviado, contando la codificación ba
 la salida, el panel no deja enviar.
 
 ### 3. Tipos permitidos
-- **Lista de permitidos**, no de prohibidos: imágenes (`png`, `jpeg`, `gif`, `webp`, `heic`), PDF, texto (`txt`,
-  `csv`, `log`), documentos de Office y OpenDocument sin macros (`docx`, `xlsx`, `pptx`, `odt`, `ods`, `odp`), correo
+- **Lista de permitidos**, no de prohibidos: imágenes (`png`, `jpeg`, `gif`, `webp`, `heic`; y `bmp`, `tiff` y
+  `avif` desde ADR-0166), PDF, texto (`txt`, `csv`, `log`), documentos de Office y OpenDocument sin macros (`docx`, `xlsx`, `pptx`, `odt`, `ods`, `odp`), correo
   adjunto (`eml`) y video (`webm`, `mp4`; ADR-0123). La instalación puede agregar tipos (por ejemplo `zip`), bajo su responsabilidad.
 - Siempre prohibidos, aunque la instalación los agregue: ejecutables y scripts (`exe`, `msi`, `bat`, `cmd`, `com`,
   `scr`, `ps1`, `vbs`, `js`, `jar`, `apk`, `dmg`, `sh`), documentos con macros (`docm`, `xlsm`, `pptm`), `html` y `svg`
   (pueden ejecutar código en un navegador).
 - El tipo se detecta por el contenido (firma de bytes), no por la extensión ni por el tipo declarado; si no coinciden,
-  se rechaza.
+  se rechaza. Entre dos imágenes de la lista decide el contenido ([ADR-0166](0166-imagenes-estandar-por-su-contenido.md) §1).
 - Los adjuntos derivados de ADR-0048 (HTML original, texto completo) los genera Tasuke, no pasan por esta lista y se
   sirven siempre como `text/plain`.
 

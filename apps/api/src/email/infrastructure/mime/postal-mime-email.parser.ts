@@ -3,7 +3,7 @@ import type { InboundEmailParser, ParsedAddress, ParsedAttachment, ParsedEmail }
 import { EMAIL_TEXT_OPTIONS, type HtmlImage, htmlToEmailText, htmlToText } from '../../../shared/infrastructure/text/html-to-text.js';
 import { withoutFieldRequestLinks } from '../../../shared/kernel/field-request-link.js';
 import { anchorsOf, cidImagesOf, signatureHeadOf } from './html-marks.js';
-import { type CidImage, findSignature, linkMarksOf, processImageMarkers, quoteStartOf, removeRepeatedLinks } from './inbound-body.js';
+import { type CidImage, findSignature, isWritableLabel, linkMarksOf, placeCidMarkers, processImageMarkers, quoteStartOf, removeRepeatedLinks } from './inbound-body.js';
 
 /** The body as it is kept (ADR-0034 §4): line ends, no NUL, NFC. */
 const normalizedText = (text: string): string => text.replace(/\r\n?/g, '\n').replaceAll('\u0000', '').normalize('NFC');
@@ -30,8 +30,7 @@ function imageMarkerOf(image: HtmlImage, files: readonly ParsedAttachment[]): st
   }
   const file = files.find((candidate) => candidate.contentId?.toLowerCase() === contentId.toLowerCase());
   if (file === undefined) return '';
-  const writable = (label: string): boolean => label !== '' && !/[\]\n\r]/.test(label);
-  const label = writable(image.alt) ? image.alt : writable(file.filename) ? file.filename : '';
+  const label = isWritableLabel(image.alt) ? image.alt : isWritableLabel(file.filename) ? file.filename : '';
   return label === '' ? '' : `[image: ${label}]`;
 }
 
@@ -134,7 +133,7 @@ export class PostalMimeEmailParser implements InboundEmailParser {
   }
 
   /**
-   * ADR-0073 §1-2, in this order: the usual normalization (ADR-0034 §4: line ends, no NUL, NFC), the repeated links, the signature on that text (which
+   * ADR-0073 §1-2, in this order: the usual normalization (ADR-0034 §4: line ends, no NUL, NFC), the repeated links, the pictures Outlook writes as `[cid:X]` (ADR-0166 §3), the signature on that text (which
    * rule 3 needs), the image markers, and last `quoteStart`, `signatureStart` and the link marks (ADR-0108 §4), measured on exactly the text returned. The
    * marks cross that text with the links of the HTML, which an HTML-only body comes from too.
    */
@@ -142,16 +141,17 @@ export class PostalMimeEmailParser implements InboundEmailParser {
     const normalized = normalizedText(source.text);
     const references = html === null ? [] : cidImagesOf(html);
     const head = html === null ? null : (signatureHeadOf(html, source.inColumns ? EMAIL_TEXT_OPTIONS : undefined)?.normalize('NFC') ?? null);
-    const referenced = new Set(references.map((image) => image.contentId));
+    const linked = removeRepeatedLinks(normalized);
+    const pasted = placeCidMarkers(linked.text, files);
+    const referenced = new Set([...references.map((image) => image.contentId), ...pasted.located.map((image) => image.contentId.toLowerCase())]);
     const attachments = files.map((file) => ({ ...file, inline: file.contentId !== null && referenced.has(file.contentId.toLowerCase()) }));
     const images: CidImage[] = references.flatMap(({ contentId, alt }) => {
       const file = attachments.find((candidate) => candidate.contentId?.toLowerCase() === contentId);
       return file?.contentId == null ? [] : [{ alt, filename: file.filename, contentId: file.contentId }];
     });
-    const linked = removeRepeatedLinks(normalized);
-    const linkedQuote = quoteStartOf(linked.text);
-    const signature = findSignature(linked.text, linkedQuote, head);
-    const markers = processImageMarkers(linked.text, { signatureStart: signature?.start ?? null, quoteStart: linkedQuote, images });
+    const pastedQuote = quoteStartOf(pasted.text);
+    const signature = findSignature(pasted.text, pastedQuote, head);
+    const markers = processImageMarkers(pasted.text, { signatureStart: signature?.start ?? null, quoteStart: pastedQuote, images, located: pasted.located });
     const text = markers.text.replace(/\s+$/, '');
     const quoteStart = text === '' ? null : quoteStartOf(text);
     const signatureStart = signature === null ? null : markers.map(signature.start);

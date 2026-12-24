@@ -247,6 +247,6 @@ const typesOf = ({ accepts = [] }: CustomFieldDefinition, copy: FieldRequestPage
 function extensionsOf(accepts: readonly string[], allowedTypes: readonly AttachmentType[]): string {
   return allowedTypes
     .filter((type) => accepts.length === 0 || accepts.includes(attachmentCategoryOf(type)))
-    .flatMap((type) => (type === AttachmentType.JPEG ? ['.jpg', '.jpeg'] : [`.${type}`]))
+    .flatMap((type) => (type === AttachmentType.JPEG ? ['.jpg', '.jpeg'] : type === AttachmentType.TIFF ? ['.tif', '.tiff'] : [`.${type}`]))
     .join(',');
 }

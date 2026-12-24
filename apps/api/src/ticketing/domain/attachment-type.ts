@@ -2,13 +2,16 @@ import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { AttachmentTypeNotAllowedError } from './ticketing.errors.js';
 
-/** The types a file of a message may have (ADR-0049 §3), detected by their content. `zip` and `mpp` (ADR-0162) only when the installation adds them (`ATTACHMENT_EXTRA_TYPES`). */
+/** The types a file of a message may have (ADR-0049 §3; the images, ADR-0166), detected by their content. `zip` and `mpp` (ADR-0162) only when the installation adds them (`ATTACHMENT_EXTRA_TYPES`). */
 export const AttachmentType = {
   PNG: 'png',
   JPEG: 'jpeg',
   GIF: 'gif',
   WEBP: 'webp',
   HEIC: 'heic',
+  BMP: 'bmp',
+  TIFF: 'tiff',
+  AVIF: 'avif',
   PDF: 'pdf',
   TXT: 'txt',
   CSV: 'csv',
@@ -42,6 +45,9 @@ export const MEDIA_TYPE_OF: Readonly<Record<AttachmentType, string>> = Object.fr
   gif: 'image/gif',
   webp: 'image/webp',
   heic: 'image/heic',
+  bmp: 'image/bmp',
+  tiff: 'image/tiff',
+  avif: 'image/avif',
   pdf: 'application/pdf',
   txt: 'text/plain; charset=utf-8',
   csv: 'text/csv; charset=utf-8',
@@ -59,8 +65,14 @@ export const MEDIA_TYPE_OF: Readonly<Record<AttachmentType, string>> = Object.fr
   mpp: 'application/vnd.ms-project',
 });
 
-/** The raster images a browser shows: the only ones the panel previews inline (ADR-0049 §4). HEIC is kept as a file (few browsers draw it). */
+/** The raster images a message we write, a signature or a quick reply may show in place (ADR-0087 §2): the ones the mail programs that receive them draw. */
 export const INLINE_ATTACHMENT_TYPES: readonly AttachmentType[] = Object.freeze([AttachmentType.PNG, AttachmentType.JPEG, AttachmentType.GIF, AttachmentType.WEBP]);
+
+/** The raster images a browser shows: the only ones served inline, for the previews of the panel (ADR-0049 §4, ADR-0166 §2). HEIC and TIFF are kept as files (few browsers draw them). */
+export const PREVIEWABLE_ATTACHMENT_TYPES: readonly AttachmentType[] = Object.freeze([...INLINE_ATTACHMENT_TYPES, AttachmentType.BMP, AttachmentType.AVIF]);
+
+/** The images of the list. ADR-0166 §1: a name that says another one of them does not refuse the file; the content says which one it is. */
+const IMAGE_ATTACHMENT_TYPES: readonly AttachmentType[] = Object.freeze([...PREVIEWABLE_ATTACHMENT_TYPES, AttachmentType.HEIC, AttachmentType.TIFF]);
 
 /**
  * The videos the panel and the widget play in the page (ADR-0123 §5): from a blob of the whole download, never served inline, so they stay apart from the inline
@@ -68,13 +80,16 @@ export const INLINE_ATTACHMENT_TYPES: readonly AttachmentType[] = Object.freeze(
  */
 export const PLAYABLE_ATTACHMENT_TYPES: readonly AttachmentType[] = Object.freeze([AttachmentType.WEBM, AttachmentType.MP4]);
 
-/** The extensions a file of each type may carry: a name that says another type is refused (ADR-0049 §3). */
+/** The extensions a file of each type may carry, the usual one first: a name that says another type is refused (ADR-0049 §3), unless both are images (ADR-0166 §1). */
 export const ATTACHMENT_EXTENSIONS: Readonly<Record<AttachmentType, readonly string[]>> = {
   png: ['png'],
   jpeg: ['jpg', 'jpeg', 'jpe', 'jfif'],
   gif: ['gif'],
   webp: ['webp'],
   heic: ['heic', 'heif'],
+  bmp: ['bmp', 'dib'],
+  tiff: ['tif', 'tiff'],
+  avif: ['avif'],
   pdf: ['pdf'],
   txt: ['txt', 'text'],
   csv: ['csv'],
@@ -121,12 +136,29 @@ export const attachmentExtensionOf = (filename: string): string | undefined => {
 };
 const extensionOf = attachmentExtensionOf;
 
+/** ADR-0166 §1: whether the content is an image and the name claims another image of the list (`image.png` with the bytes of a JPEG, as some mail programs send them). */
+const isImageUnderAnotherName = (type: AttachmentType, extension: string): boolean =>
+  IMAGE_ATTACHMENT_TYPES.includes(type) && !ATTACHMENT_EXTENSIONS[type].includes(extension) && IMAGE_ATTACHMENT_TYPES.some((image) => ATTACHMENT_EXTENSIONS[image].includes(extension));
+
+/** ADR-0166 §1: the name a file is kept under: an image whose name says another image takes the usual extension of what it is; any other name is kept as it came. */
+export function attachmentNameOfType(filename: string, type: AttachmentType): string {
+  const extension = extensionOf(filename);
+  if (extension === undefined || !isImageUnderAnotherName(type, extension)) return filename;
+  return `${filename.slice(0, -extension.length)}${ATTACHMENT_EXTENSIONS[type][0] ?? extension}`;
+}
+
 const TEXT_TYPES: Readonly<Record<string, AttachmentType>> = { txt: 'txt', text: 'txt', csv: 'csv', log: 'log', eml: 'eml' };
+
+/** What a name claims, for the logs: the type of the list its extension belongs to, `NONE` without an extension, `OTHER` for any other (never the extension itself). */
+export function claimedTypeOf(filename: string): AttachmentType | 'NONE' | 'OTHER' {
+  const extension = extensionOf(filename);
+  return extension === undefined ? 'NONE' : (ATTACHMENT_TYPES.find((type) => ATTACHMENT_EXTENSIONS[type].includes(extension)) ?? 'OTHER');
+}
 
 /**
  * The type of a file (ADR-0049 §3): by its content, checked against its name, on the allowlist of the installation. Refused (`ATTACHMENT_TYPE_NOT_ALLOWED`)
  * when the content is denied, when the name has an always-denied extension, when the name says another type than the content (`MISMATCH`), and when the type is
- * not allowed. A text file takes its type from its extension (the bytes of a CSV and of a log are the same kind); without one it is plain text.
+ * not allowed. An image whose name says another image is taken for what its bytes are (ADR-0166 §1; `attachmentNameOfType` names it). A text file takes its type from its extension (the bytes of a CSV and of a log are the same kind); without one it is plain text.
  */
 export function classifyAttachment(sniffed: SniffedContent, filename: string, allowed: readonly AttachmentType[]): Result<AttachmentType, AttachmentTypeNotAllowedError> {
   const extension = extensionOf(filename);
@@ -136,7 +168,7 @@ export function classifyAttachment(sniffed: SniffedContent, filename: string, al
     case 'UNKNOWN':
       return Err(new AttachmentTypeNotAllowedError('NOT_ALLOWED'));
     case 'TYPE':
-      if (extension !== undefined && !ATTACHMENT_EXTENSIONS[sniffed.type].includes(extension)) return Err(new AttachmentTypeNotAllowedError('MISMATCH'));
+      if (extension !== undefined && !ATTACHMENT_EXTENSIONS[sniffed.type].includes(extension) && !isImageUnderAnotherName(sniffed.type, extension)) return Err(new AttachmentTypeNotAllowedError('MISMATCH'));
       type = sniffed.type;
       break;
     case 'TEXT': {
