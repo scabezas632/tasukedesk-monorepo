@@ -5,7 +5,8 @@ import ConfigPage from '../../components/config/ConfigPage.vue';
 import ConfigPageAction from '../../components/config/ConfigPageAction.vue';
 import ArticleList from '../../components/dojo/ArticleList.vue';
 import UiButton from '../../components/ui/UiButton.vue';
-import { articleAccessAllows, EVERY_ARTICLE } from '../../utils/articles';
+import { articleAccessAllows } from '../../utils/article-access';
+import { EVERY_ARTICLE } from '../../utils/articles';
 import type { ArticleFilters } from '../../utils/articles';
 import { problemCode } from '../../utils/problem';
 

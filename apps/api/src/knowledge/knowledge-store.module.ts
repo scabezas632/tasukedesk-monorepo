@@ -4,7 +4,7 @@ import { ConfigModule } from '@nestjs/config';
 import type { ConfigType } from '@nestjs/config';
 import { knowledgeEventSchemas } from '@tasuke/contracts';
 import type { Model } from 'mongoose';
-import { TOPIC_ARTICLE_REFERENCES } from '../products/products.tokens.js';
+import { ARTICLE_SUGGESTION_SWITCH, TOPIC_ARTICLE_REFERENCES } from '../products/products.tokens.js';
 import { attachmentStoreConfig } from '../shared/infrastructure/attachment-store/attachment-store.config.js';
 import { EventingModule } from '../shared/infrastructure/eventing.module.js';
 import { AGGREGATE_WRITER, EVENT_SCHEMA_REGISTRY } from '../shared/infrastructure/messaging/messaging.tokens.js';
@@ -17,15 +17,20 @@ import { TenantScopedCollection } from '../shared/infrastructure/persistence/ten
 import { TENANT_CONTEXT } from '../shared/infrastructure/tenancy/tenancy.tokens.js';
 import type { TenantContext } from '../shared/infrastructure/tenancy/tenant-context.js';
 import type { ArticleRepository } from './domain/article.repository.js';
+import type { KnowledgeSettingsRepository } from './domain/knowledge-settings.repository.js';
 import { articleImageStoreOf } from './infrastructure/article-images/article-image-store.factory.js';
 import { ArticleTopicReferences } from './infrastructure/article-topic-references.js';
+import { KnowledgeArticleSuggestionSwitch } from './infrastructure/knowledge-article-suggestion.switch.js';
 import { ArticleImageSchema } from './infrastructure/persistence/article-image.schema.js';
 import type { ArticleImageDoc } from './infrastructure/persistence/article-image.schema.js';
 import { ArticleEditorSchema, ArticleSchema, ArticleVersionSchema } from './infrastructure/persistence/article.schema.js';
 import type { ArticleDoc, ArticleEditorDoc, ArticleVersionDoc } from './infrastructure/persistence/article.schema.js';
+import { KnowledgeSettingsSchema } from './infrastructure/persistence/knowledge-settings.schema.js';
+import type { KnowledgeSettingsDoc } from './infrastructure/persistence/knowledge-settings.schema.js';
 import { MongoArticleEditingStore } from './infrastructure/persistence/mongo-article-editing.store.js';
 import { MongoArticleImageRepository } from './infrastructure/persistence/mongo-article-image.repository.js';
 import { MongoArticleRepository, MongoArticleVersionRepository } from './infrastructure/persistence/mongo-article.repository.js';
+import { MongoKnowledgeSettingsRepository } from './infrastructure/persistence/mongo-knowledge-settings.repository.js';
 import {
   ARTICLE_EDITING_STORE,
   ARTICLE_EDITOR_MODEL,
@@ -36,6 +41,8 @@ import {
   ARTICLE_REPOSITORY,
   ARTICLE_VERSION_MODEL,
   ARTICLE_VERSION_REPOSITORY,
+  KNOWLEDGE_SETTINGS_MODEL,
+  KNOWLEDGE_SETTINGS_REPOSITORY,
 } from './knowledge.tokens.js';
 
 /** Registers the payload contract of every knowledge event before the dispatcher starts (ADR-0021): an event without one is refused by the outbox mapper. */
@@ -48,7 +55,7 @@ class KnowledgeEventRegistration implements OnModuleInit {
   }
 }
 
-/** The articles store (ADR-0170 §1): a module of its own, like the other stores, so products reads its topic references without a cycle. */
+/** The articles store (ADR-0170 §1): a module of its own, like the other stores, so products reads its topic references and its suggestions setting without a cycle. */
 @Module({
   imports: [MongoModule, EventingModule, ConfigModule.forFeature(attachmentStoreConfig)],
   providers: [
@@ -80,6 +87,14 @@ class KnowledgeEventRegistration implements OnModuleInit {
     { provide: ARTICLE_IMAGE_STORE, useFactory: (config: ConfigType<typeof attachmentStoreConfig>, models: TenantModels) => articleImageStoreOf(config, models), inject: [attachmentStoreConfig.KEY, TENANT_MODELS] },
     // ADR-0115 §2: what products asks of the articles when a topic is deleted (how many name it, and their cleanup).
     { provide: TOPIC_ARTICLE_REFERENCES, useFactory: (articles: ArticleRepository) => new ArticleTopicReferences(articles), inject: [ARTICLE_REPOSITORY] },
+    { provide: KNOWLEDGE_SETTINGS_MODEL, useFactory: (models: TenantModels) => models.model<KnowledgeSettingsDoc>('KnowledgeSettings', KnowledgeSettingsSchema), inject: [TENANT_MODELS] },
+    {
+      provide: KNOWLEDGE_SETTINGS_REPOSITORY,
+      useFactory: (model: Model<KnowledgeSettingsDoc>, writer: AggregateWriter, tenants: TenantContext) => new MongoKnowledgeSettingsRepository(new TenantScopedCollection(model, tenants), writer),
+      inject: [KNOWLEDGE_SETTINGS_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT],
+    },
+    // ADR-0170 §4: what the customer's form says of the suggestions of its product.
+    { provide: ARTICLE_SUGGESTION_SWITCH, useFactory: (settings: KnowledgeSettingsRepository) => new KnowledgeArticleSuggestionSwitch(settings), inject: [KNOWLEDGE_SETTINGS_REPOSITORY] },
     KnowledgeEventRegistration,
   ],
   exports: [
@@ -93,6 +108,9 @@ class KnowledgeEventRegistration implements OnModuleInit {
     ARTICLE_IMAGE_REPOSITORY,
     ARTICLE_IMAGE_STORE,
     TOPIC_ARTICLE_REFERENCES,
+    KNOWLEDGE_SETTINGS_MODEL,
+    KNOWLEDGE_SETTINGS_REPOSITORY,
+    ARTICLE_SUGGESTION_SWITCH,
   ],
 })
 export class KnowledgeStoreModule {}

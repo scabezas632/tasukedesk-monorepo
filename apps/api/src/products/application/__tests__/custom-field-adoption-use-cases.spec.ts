@@ -22,6 +22,7 @@ import { TopicTree } from '../../domain/topic-tree.js';
 import { AdoptOrganizationCustomField, AdoptOrganizationCustomFieldInProducts, StopUsingOrganizationCustomField } from '../custom-field-adoption.js';
 import { AddCustomField, ChangeCustomField, ReorderCustomFields } from '../custom-field-administration.js';
 import { GetCustomerForm, GetCustomFieldCatalog } from '../custom-field-reads.js';
+import { CustomerProductSource } from '../customer-product-source.js';
 import { OrganizationCustomFieldPolicy } from '../organization-custom-field-administration.js';
 import { ProductConfigurationPolicy } from '../product-configuration.policy.js';
 import { ProductMemberReadPolicy } from '../product-member-read.policy.js';
@@ -181,7 +182,7 @@ describe('adopting organization custom fields in a product (ADR-0120 §2-§4, §
 
     it('shows an adopted field in the customer form with the organization label, and never once the organization archived it', async () => {
       expectOk(await adopt.execute({ actor: admin, productId, fieldId: plan, defaultRule: 'REQUIRED' }));
-      const form = new GetCustomerForm(catalogs, trees, new InMemoryProductGroupRepository(), products, organizations);
+      const form = new GetCustomerForm(catalogs, trees, new CustomerProductSource(new InMemoryProductGroupRepository(), products, trees), organizations, { suggestsArticles: () => Promise.resolve(false) });
       expect(expectOk(await form.execute({ actor: contact() })).fields).toEqual([
         { id: plan, key: 'plan', label: 'Plan', help: null, type: 'SELECT', fill: 'MANUAL', source: 'STATIC', options: [{ value: 'basic', label: 'Básico' }, { value: 'enterprise', label: 'Enterprise' }], defaultRule: 'REQUIRED', visibleToCustomer: true, condition: null },
       ]);

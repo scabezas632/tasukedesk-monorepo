@@ -121,3 +121,29 @@ test('the administrator gives, changes and removes a role of Dojo in Â«PersonasÂ
   await expect(row.locator('[data-part="role"]')).toContainText(message('platform.roles.AGENT'));
   await picture(page, 'personas-desk');
 });
+
+test('the administrator of the product turns the suggestions of the widget on, and nobody else has that page @critical', async ({ page, browser }) => {
+  test.setTimeout(90_000);
+  const world = await seedWorkspace();
+  await signIn(page, world.agent);
+  await page.goto('/dojo');
+  await menu(page).getByRole('link', { name: message('shell.dojo.settings') }).click();
+  await expect(page).toHaveURL(/\/dojo\/settings$/);
+  await expect(menu(page).locator('[aria-current="page"]')).toHaveText([message('shell.dojo.settings')]);
+  const suggestions = page.getByRole('switch', { name: message('dojo.settings.suggestions.label') });
+  await expect(suggestions).not.toBeChecked();
+  await picture(page, 'dojo-settings');
+  await suggestions.click();
+  await expect(page.getByText(message('dojo.settings.suggestions.on'))).toBeVisible();
+  await expect(suggestions).toBeChecked();
+  await page.reload();
+  await expect(suggestions).toBeChecked();
+  await picture(page, 'dojo-settings-on');
+
+  const other = await (await browser.newContext({ locale: 'es-ES', timezoneId: 'UTC' })).newPage();
+  await signIn(other, await writerOf(world), /\/dojo$/);
+  await expect(menu(other).getByRole('link')).toHaveText([message('shell.dojo.articles')]);
+  await other.goto('/dojo/settings');
+  await expect(other.getByText(message('config.forbidden.title'))).toBeVisible();
+  await expect(other.getByRole('switch')).toHaveCount(0);
+});

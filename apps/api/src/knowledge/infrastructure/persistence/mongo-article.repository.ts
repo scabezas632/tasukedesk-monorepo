@@ -6,7 +6,7 @@ import type { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import { None, Some } from '../../../shared/kernel/result.js';
 import type { Option, Result } from '../../../shared/kernel/result.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
-import type { ArticleHead, ArticleListRow, ArticleRepository, ArticleVersion, ArticleVersionRepository } from '../../domain/article.repository.js';
+import type { ArticleHead, ArticleListRow, ArticleRepository, ArticleVersion, ArticleVersionRepository, SuggestableArticle } from '../../domain/article.repository.js';
 import { Article, articleImageIdsOf } from '../../domain/article.js';
 import type { ArticleContent, ArticleSnapshot, PublishedArticle } from '../../domain/article.js';
 import type { ArticleContentDoc, ArticleDoc, ArticleVersionDoc, PublishedArticleDoc } from './article.schema.js';
@@ -106,6 +106,20 @@ export class MongoArticleRepository implements ArticleRepository {
       updatedAt: doc.updatedAt,
       updatedBy: agentOf(doc.updatedBy),
     }));
+  }
+
+  async listPublished(productId: string): Promise<readonly SuggestableArticle[]> {
+    const product = canonicalUuid(productId);
+    if (product === undefined) return [];
+    const docs = await this.articles.find({ productId: toBinary(product), status: 'PUBLISHED' }, { projection: { reviewOn: 1, 'published.number': 1, 'published.publishedAt': 1, 'published.content.title': 1, 'published.content.summary': 1, 'published.content.topicIds': 1, 'published.content.language': 1 } });
+    return docs.flatMap(({ _id, published, reviewOn }) => (published === null || reviewOn === null ? [] : [{ id: fromBinary(_id), number: published.number, ...headOf(published.content), publishedAt: published.publishedAt, reviewOn }]));
+  }
+
+  async publishedContents(productId: string, articleIds: readonly string[]): ReturnType<ArticleRepository['publishedContents']> {
+    const [product, asked] = [canonicalUuid(productId), canonicalIds(articleIds)];
+    if (product === undefined || asked.length === 0) return [];
+    const docs = await this.articles.find({ _id: { $in: asked.map(toBinary) }, productId: toBinary(product), status: 'PUBLISHED' }, { projection: { published: 1 } });
+    return docs.flatMap(({ _id, published }) => (published === null ? [] : [{ id: fromBinary(_id), number: published.number, content: contentOf(published.content) }]));
   }
 
   async idsNamingTopic(productId: string, topicId: string): Promise<readonly string[]> {

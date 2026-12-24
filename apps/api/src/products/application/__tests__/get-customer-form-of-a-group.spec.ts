@@ -9,6 +9,7 @@ import { CustomFieldCatalog } from '../../domain/custom-field-catalog.js';
 import { CustomerFormAliasNotAvailableError, CustomerFormRequiresAliasError } from '../../domain/custom-field.errors.js';
 import type { ProductGroup } from '../../domain/product-group.js';
 import { GetCustomerForm } from '../custom-field-reads.js';
+import { CustomerProductSource } from '../customer-product-source.js';
 
 const CONTACT = '00000000-0000-7000-8000-0000000000c9';
 const UNKNOWN_ALIAS = '00000000-0000-7000-8000-0000000000e1';
@@ -44,7 +45,7 @@ describe('GetCustomerForm for a group', () => {
   beforeEach(async () => {
     world = new ProductGroupWorld();
     catalogs = new InMemoryCustomFieldCatalogRepository();
-    form = new GetCustomerForm(catalogs, world.trees, world.groups, world.products, new InMemoryOrganizationCustomFieldCatalogRepository());
+    form = new GetCustomerForm(catalogs, world.trees, new CustomerProductSource(world.groups, world.products, world.trees), new InMemoryOrganizationCustomFieldCatalogRepository(), { suggestsArticles: (id) => Promise.resolve(id === billingId) });
     helpDeskId = (await world.aProduct('Mesa de Ayuda', 'MDA')).id;
     billingId = (await world.aProduct('Facturaciones', 'FAC')).id;
     help = await world.topicsOf(helpDeskId, [
@@ -70,6 +71,12 @@ describe('GetCustomerForm for a group', () => {
   it('reads the form of each product through its own alias', async () => {
     const aliasId = await aliasOf(billingId, billing['Baja de Proyecto'], 'Dar de baja un proyecto');
     expect(expectOk(await form.execute({ actor: groupCustomer(group.id), aliasId })).fields.map((field) => field.key)).toEqual(['invoiceNumber']);
+  });
+
+  it("says whether the alias's product suggests articles (ADR-0170 §4)", async () => {
+    const [helping, invoicing] = [await aliasOf(helpDeskId, help['Capacitación'], 'Aprender'), await aliasOf(billingId, billing['Baja de Proyecto'], 'Dar de baja un proyecto')];
+    expect(expectOk(await form.execute({ actor: groupCustomer(group.id), aliasId: helping })).suggestsArticles).toBe(false);
+    expect(expectOk(await form.execute({ actor: groupCustomer(group.id), aliasId: invoicing })).suggestsArticles).toBe(true);
   });
 
   it('refuses a group customer that names no alias', async () => {

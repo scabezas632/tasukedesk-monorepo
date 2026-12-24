@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import type { TriageSummary } from '@tasuke/sdk';
-import { currentSection, DOJO_ENTRIES, holdsPath, pagePath, VIEWS } from '../../utils/navigation';
-import type { NavItem, NavSection, ProductRef, SectionNavigation, View } from '../../utils/navigation';
+import type { ArticleAccess } from '../../utils/article-access';
+import { currentPage, currentSection, dojoEntries, holdsPath, pagePath, VIEWS } from '../../utils/navigation';
+import type { DojoEntry, NavItem, NavSection, ProductRef, SectionNavigation, View } from '../../utils/navigation';
 import UiButton from '../ui/UiButton.vue';
 import UiIcon from '../ui/UiIcon.vue';
 import type { IconName } from '../ui/UiIcon.vue';
@@ -20,7 +21,8 @@ import { initialsOf } from '../../utils/select-marks';
  * who work it (any agent with a team), with the number of tickets waiting that the API gives them. The escalations (ADR-0055) show to the agents with a queue of them: a specialist team
  * of the product, or its supervisors.
  * ADR-0170 §8: in Dojo the menu is Dojo's own and nothing of Desk shows: no queue, no triage or escalations, no section of the product or the organization. The brand, the product and
- * the foot are the same in both applications; the switcher between them shows only to who has the two.
+ * the foot are the same in both applications; the switcher between them shows only to who has the two. `dojoAccess` is what the agent may do in the product in use there: it decides
+ * their menu.
  * The foot holds the agent's name (their profile), the sign-out and the version; the language and the theme are set only in the agent's preferences, at /profile (ADR-0102 §1.1, amended 2026-11-13).
  * The foot stays in view: with the height for it the navigation scrolls on its own above the foot; with little height or heavy zoom everything scrolls together (DESIGN.md, Navigation).
  * `agentId` gives the agent's mark in the foot the tone of their id (ADR-0102 §2.6); without it the mark keeps the neutral tone.
@@ -28,10 +30,11 @@ import { initialsOf } from '../../utils/select-marks';
  * It opens «Cambios recientes» (`/changelog`), what each version brought in plain words; `versionNews` adds «Nuevo» while there is a release the agent has not seen there.
  */
 const props = withDefaults(
-  defineProps<{ application?: ApplicationId; applications?: readonly ApplicationId[]; products: readonly ProductRef[]; productId: string; view: View | undefined; agentName: string; agentAvatar?: string | undefined; agentId?: string | undefined; navigation: SectionNavigation; currentPath?: string; triage?: TriageSummary | null; triageActive?: boolean; escalations?: boolean; escalationsActive?: boolean; myEscalations?: boolean; myEscalationsTo?: string; myEscalationsActive?: boolean; version?: string | undefined; versionNews?: boolean }>(),
+  defineProps<{ application?: ApplicationId; applications?: readonly ApplicationId[]; dojoAccess?: ArticleAccess | undefined; products: readonly ProductRef[]; productId: string; view: View | undefined; agentName: string; agentAvatar?: string | undefined; agentId?: string | undefined; navigation: SectionNavigation; currentPath?: string; triage?: TriageSummary | null; triageActive?: boolean; escalations?: boolean; escalationsActive?: boolean; myEscalations?: boolean; myEscalationsTo?: string; myEscalationsActive?: boolean; version?: string | undefined; versionNews?: boolean }>(),
   {
     application: 'desk',
     applications: () => [],
+    dojoAccess: undefined,
     currentPath: '',
     triage: null,
     triageActive: false,
@@ -60,7 +63,8 @@ const areas = computed(() =>
   ] as const).flatMap((area) => (area.links === null ? [] : [{ id: area.id, links: area.links }])),
 );
 const isCurrent = (link: NavItem | NavSection): boolean => ('pages' in link ? current.value?.id === link.id : holdsPath([link], page.value));
-const DOJO_ICONS: Record<(typeof DOJO_ENTRIES)[number]['id'], IconName> = { articles: 'note' };
+const dojoMenu = computed(() => dojoEntries(props.dojoAccess));
+const DOJO_ICONS: Record<DojoEntry['id'], IconName> = { articles: 'note', settings: 'sliders' };
 const ICONS: Record<View, IconName> = { inbox: 'inbox', assigned: 'user', unassigned: 'unassigned', discarded: 'trash' };
 </script>
 
@@ -100,14 +104,14 @@ const ICONS: Record<View, IconName> = { inbox: 'inbox', assigned: 'user', unassi
     >
       <ul class="rail__list">
         <li
-          v-for="entry in DOJO_ENTRIES"
+          v-for="entry in dojoMenu"
           :key="entry.id"
         >
           <NuxtLink
             class="rail__link"
             :to="entry.to"
             :data-part="`dojo-${entry.id}`"
-            :aria-current="holdsPath([entry], page) ? 'page' : undefined"
+            :aria-current="currentPage(dojoMenu, page)?.id === entry.id ? 'page' : undefined"
           >
             <UiIcon :name="DOJO_ICONS[entry.id]" />
             <span>{{ t(entry.labelKey) }}</span>

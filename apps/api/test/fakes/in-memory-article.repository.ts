@@ -20,6 +20,8 @@ const namedIn = (contents: ReadonlyArray<ArticleContent | null | undefined>, ask
 export class InMemoryArticleRepository implements ArticleRepository {
   private readonly rows = new TenantRows<ArticleSnapshot>();
   readonly outbox: DomainEvent[] = [];
+  /** Every article whose published text was asked for, in order. */
+  readonly textsRead: string[] = [];
 
   findById(id: string): Promise<Option<Article>> {
     const canonical = canonicalUuid(id);
@@ -52,6 +54,18 @@ export class InMemoryArticleRepository implements ArticleRepository {
       published: published === null ? null : { ...published, content: headOf(published.content) },
     }));
     return Promise.resolve(rows.sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime() || (a.id < b.id ? 1 : -1)));
+  }
+
+  listPublished(productId: string): ReturnType<ArticleRepository['listPublished']> {
+    return Promise.resolve(
+      this.of(productId).flatMap(({ id, published, reviewOn }) => (published === null || reviewOn === null ? [] : [{ id, number: published.number, ...headOf(published.content), publishedAt: published.publishedAt, reviewOn }])),
+    );
+  }
+
+  publishedContents(productId: string, articleIds: readonly string[]): ReturnType<ArticleRepository['publishedContents']> {
+    const asked = new Set(articleIds.map((id) => canonicalUuid(id)));
+    this.textsRead.push(...this.of(productId).filter((row) => asked.has(row.id)).map((row) => row.id));
+    return Promise.resolve(this.of(productId).flatMap(({ id, published }) => (published !== null && asked.has(id) ? [{ id, number: published.number, content: published.content }] : [])));
   }
 
   idsNamingTopic(productId: string, topicId: string): Promise<readonly string[]> {

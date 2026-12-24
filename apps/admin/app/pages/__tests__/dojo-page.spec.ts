@@ -9,6 +9,7 @@ import { useDojoTopics } from '../../composables/useDojoTopics';
 import ArticlePage from '../dojo/articles/[id].vue';
 import NewArticlePage from '../dojo/articles/new.vue';
 import DojoPage from '../dojo/index.vue';
+import SettingsPage from '../dojo/settings.vue';
 
 /** The pages of Dojo (ADR-0170 §1, §8, §9), outside Nuxt. */
 const ID = '0199a1b2-0000-7000-8000-000000000001';
@@ -23,6 +24,9 @@ let catalog: { data: Ref<unknown>; error: Ref<unknown>; refresh: ReturnType<type
 let products: Ref<KnowledgeProduct[]>;
 let productId: Ref<string | undefined>;
 let answers: Record<string, unknown>;
+/** The changes the settings send, and the code they are refused with, if any. */
+let sent: unknown[];
+let refused: string | undefined;
 let api: ReturnType<typeof vi.fn>;
 const router = { push: vi.fn(), replace: vi.fn() };
 const me = { error: ref<unknown>(), refresh: vi.fn(() => Promise.resolve()) };
@@ -48,7 +52,10 @@ beforeEach(() => {
   products = ref([HELP]);
   productId = ref('p1');
   catalog = { data: ref({ items: products.value }), error: ref(undefined), refresh: vi.fn(() => Promise.resolve()) };
+  sent = [];
+  refused = undefined;
   answers = {
+    '/api/knowledge/products/p1/settings': { suggestsArticles: false },
     '/api/knowledge/articles': { items: [listed] },
     '/api/knowledge/products/p1/topics': { items: [{ id: 't1', productId: 'p1', name: 'Cuenta', parentTopicId: null, depth: 1, archived: false }] },
     [`/api/knowledge/articles/${ID}`]: article,
@@ -65,6 +72,13 @@ beforeEach(() => {
     useApi: () => api,
     useAsyncData: asyncData,
     useDojoTopics,
+    useConfigSubmit: (refresh: () => Promise<unknown>) => async (action: unknown) => {
+      sent.push(action);
+      if (refused !== undefined) return { ok: false, code: refused };
+      answers['/api/knowledge/products/p1/settings'] = { suggestsArticles: true };
+      await refresh();
+      return { ok: true };
+    },
     useRouter: () => router,
     useRoute: () => reactive({ params: { id: ID } }),
     useState: (key: string, make: () => unknown) => states.get(key) ?? states.set(key, ref(make())).get(key),
@@ -156,5 +170,41 @@ describe('the page of a new article', () => {
     const refused = await open(NewArticlePage);
     expect(refused.find('[data-part="article-editor"]').exists()).toBe(false);
     expect(refused.text()).toContain(es.errors.ARTICLE_NOT_ALLOWED);
+  });
+});
+
+// ADR-0170 §4: «Sugerir artículos en el widget», off by default in every product, and its administrator's to turn on.
+describe('the settings of Dojo', () => {
+  const administered = (): void => void (products.value = [{ ...HELP, access: 'ADMIN' }]);
+  const toggle = (wrapper: Awaited<ReturnType<typeof open>>) => wrapper.get('[data-part="article-suggestions"] [role="switch"]');
+
+  it('says what the setting does and shows it as it is saved, then changed', async () => {
+    administered();
+    const wrapper = await open(SettingsPage);
+    expect(wrapper.get('h1').text()).toBe(es.dojo.settings.title);
+    expect(toggle(wrapper).text()).toBe(es.dojo.settings.suggestions.label);
+    expect(toggle(wrapper).attributes('aria-checked')).toBe('false');
+    expect(wrapper.text()).toContain('nunca se guarda');
+    await toggle(wrapper).trigger('click');
+    await flushPromises();
+    expect(sent).toEqual([{ kind: 'dojo.suggestions', productId: 'p1', suggestsArticles: true }]);
+    expect(toggle(wrapper).attributes('aria-checked')).toBe('true');
+  });
+
+  it('says why the API refused the change, and keeps showing what is saved', async () => {
+    administered();
+    refused = 'ARTICLE_NOT_ALLOWED';
+    const wrapper = await open(SettingsPage);
+    await toggle(wrapper).trigger('click');
+    await flushPromises();
+    expect(wrapper.get('[data-part="article-suggestions-error"]').text()).toContain(es.errors.ARTICLE_NOT_ALLOWED);
+    expect(toggle(wrapper).attributes('aria-checked')).toBe('false');
+  });
+
+  it('is not for who does not administer the product: nothing is read, and the page says whose it is', async () => {
+    const wrapper = await open(SettingsPage); // an editor
+    expect(wrapper.find('[role="switch"]').exists()).toBe(false);
+    expect(wrapper.text()).toContain(es.config.forbidden.title);
+    expect(api.mock.calls.map(([url]) => url as string)).not.toContain('/api/knowledge/products/p1/settings');
   });
 });

@@ -1828,7 +1828,8 @@
     },
     "dojo": {
       "brand": "Tasuke Dojo, ir a los artículos",
-      "articles": "Artículos"
+      "articles": "Artículos",
+      "settings": "Configuración"
     }
   },
   "inbox": {
@@ -8001,6 +8002,17 @@
     }
   },
   "dojo": {
+    "settings": {
+      "title": "Configuración",
+      "description": "Lo que se decide para los artículos de este producto.",
+      "suggestions": {
+        "title": "Sugerencias en el widget",
+        "label": "Sugerir artículos en el widget",
+        "hint": "Mientras un cliente escribe su consulta a {product}, el widget le ofrece hasta tres artículos publicados que podrían servirle. Siempre puede enviarla igual. Lo que escribe y no envía nunca se guarda.",
+        "on": "El widget ahora sugiere artículos.",
+        "off": "El widget ya no sugiere artículos."
+      }
+    },
     "articles": {
       "title": "Artículos",
       "description": "Lo que el equipo escribe para que los clientes encuentren la respuesta por su cuenta.",

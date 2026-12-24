@@ -526,6 +526,8 @@ export const updateCannedResponseBody = z
 
 // The articles of Dojo (ADR-0170 §1). Coarse bounds, the API's on the wire: the API counts characters and names the field it refuses.
 export const knowledgeProductParams = z.object({ productId: uuid });
+/** ADR-0170 §4: what the administrator of a product decides of its academy. */
+export const knowledgeSettingsBody = z.object({ suggestsArticles: z.boolean() }).strict();
 export const articleParams = z.object({ id: uuid });
 export const articleImageParams = z.object({ productId: uuid, imageId: uuid });
 /** One image of an article as it is uploaded: the API stores a lighter copy. */

@@ -1,10 +1,9 @@
-import type { Article, ArticleContent, ArticleEditors, ArticleListItem, ArticlePerson, ArticleReview, ArticleVersionList, KnowledgeAuthorList, KnowledgeProduct, PublishedArticle, Topic } from '@tasuke/sdk';
+import type { Article, ArticleContent, ArticleEditors, ArticleListItem, ArticlePerson, ArticleReview, ArticleVersionList, KnowledgeAuthorList, PublishedArticle, Topic } from '@tasuke/sdk';
 import type { ConfigState } from '../components/ui/UiStateTag.vue';
 import { problemCode, problemField, problemReason } from './problem';
 import { nameMatches, topicSubtree } from './topic-tree';
 
 /** The articles of Dojo (ADR-0170 §1, §9): what a form holds and checks, what the list shows, and the calls through the BFF. The API judges the rest. */
-export type ArticleAccess = KnowledgeProduct['access'];
 export type ArticleStatus = Article['status'];
 
 // The limits of the API, written again: the panel only imports the SDK.
@@ -14,10 +13,6 @@ export const MAX_ARTICLE_TEXT = 25_000;
 export const MAX_ARTICLE_TOPICS = 20;
 export const MAX_ARTICLE_IMAGE_BYTES = 5 * 1024 * 1024;
 export const ARTICLE_IMAGE_TYPES: readonly string[] = ['image/png', 'image/jpeg', 'image/webp'];
-
-const RANK: Readonly<Record<ArticleAccess, number>> = { READER: 0, AUTHOR: 1, EDITOR: 2, ADMIN: 3 };
-/** What is offered; the API refuses the rest whatever the panel shows. */
-export const articleAccessAllows = (access: ArticleAccess | undefined, needed: ArticleAccess): boolean => access !== undefined && RANK[access] >= RANK[needed];
 
 /** The mark of each state (DESIGN.md, the Word-And-Mark State Rule): published is on, a draft is off, an archived one is out of use. */
 export const ARTICLE_STATE_MARK: Readonly<Record<ArticleStatus, ConfigState>> = { PUBLISHED: 'on', DRAFT: 'off', ARCHIVED: 'unavailable' };

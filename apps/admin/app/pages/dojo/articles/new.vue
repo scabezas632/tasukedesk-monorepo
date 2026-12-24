@@ -4,7 +4,8 @@ import ConfigPage from '../../../components/config/ConfigPage.vue';
 import UnsavedChangesDialog from '../../../components/config/UnsavedChangesDialog.vue';
 import ArticleEditor from '../../../components/dojo/ArticleEditor.vue';
 import { useUnsavedChanges } from '../../../composables/useUnsavedChanges';
-import { articleAccessAllows, articleActions } from '../../../utils/articles';
+import { articleAccessAllows } from '../../../utils/article-access';
+import { articleActions } from '../../../utils/articles';
 import { problemCode } from '../../../utils/problem';
 
 /** ADR-0170 §1: a new article of the product in use. Nothing exists until its first draft is saved; then the page is the article's. */

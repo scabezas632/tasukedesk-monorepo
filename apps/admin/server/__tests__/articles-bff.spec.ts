@@ -53,6 +53,21 @@ describe('the articles of Dojo (ADR-0170 §1)', () => {
     }
   });
 
+  it('reads and changes whether the widget of the product suggests articles, and refuses what is neither on nor off', async () => {
+    const path = `/v1/knowledge/products/${PRODUCT}/settings`;
+    const route = `/api/knowledge/products/${PRODUCT}/settings`;
+    api.stub('GET', path, { status: 200, body: { suggestsArticles: false } });
+    expect(await (await send(jar, route)).json()).toEqual({ suggestsArticles: false });
+
+    api.stub('PUT', path, { status: 204 });
+    expect((await mutate(jar, 'PUT', route, { suggestsArticles: true })).status).toBe(204);
+    expect(callTo('PUT', path)?.body).toEqual({ suggestsArticles: true });
+
+    api.clearCalls();
+    for (const body of [{}, { suggestsArticles: 'yes' }, { suggestsArticles: true, other: 1 }]) expect((await mutate(jar, 'PUT', route, body)).status).toBe(422);
+    expect(callTo('PUT', path)).toBeUndefined();
+  });
+
   it('changes who is in charge and the day of the review, and refuses what is not a day', async () => {
     const review = { expectedVersion: 3, ownerId: PRODUCT, reviewOn: '2027-06-24' };
     api.stub('PUT', `/v1/knowledge/articles/${ARTICLE}/review`, { status: 200, body: { version: 4 } });

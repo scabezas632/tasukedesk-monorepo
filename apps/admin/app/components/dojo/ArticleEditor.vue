@@ -2,19 +2,10 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useId, useTemplateRef, watch } from 'vue';
 import type { Article, ArticleContent, ArticleEditors, Topic } from '@tasuke/sdk';
 import { usePolling } from '../../composables/usePolling';
-import {
-  articleAccessAllows,
-  articleForm,
-  articleFormErrors,
-  emptyArticleForm,
-  MAX_ARTICLE_SUMMARY,
-  MAX_ARTICLE_TITLE,
-  MAX_ARTICLE_TOPICS,
-  sameArticleForm,
-  sameWriting,
-  writtenContent,
-} from '../../utils/articles';
-import type { ArticleAccess, ArticleActions, ArticleChange, ArticleForm, ArticleFormErrors, ArticleFormField, ArticleOutcome, ArticleRefusal } from '../../utils/articles';
+import { articleAccessAllows } from '../../utils/article-access';
+import { articleForm, articleFormErrors, emptyArticleForm, MAX_ARTICLE_SUMMARY, MAX_ARTICLE_TITLE, MAX_ARTICLE_TOPICS, sameArticleForm, sameWriting, writtenContent } from '../../utils/articles';
+import type { ArticleAccess } from '../../utils/article-access';
+import type { ArticleActions, ArticleChange, ArticleForm, ArticleFormErrors, ArticleFormField, ArticleOutcome, ArticleRefusal } from '../../utils/articles';
 import { formatDateTime } from '../../utils/format';
 import { problemCode, problemMessageKey } from '../../utils/problem';
 import { contentOfArticle } from '../../utils/article-text';

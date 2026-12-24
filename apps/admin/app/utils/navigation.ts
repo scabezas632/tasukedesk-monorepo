@@ -1,3 +1,5 @@
+import { articleAccessAllows } from './article-access';
+import type { ArticleAccess } from './article-access';
 import type { AgentMe } from '@tasuke/sdk';
 import type { ComputedRef, InjectionKey } from 'vue';
 
@@ -222,7 +224,14 @@ export const pagePath = (path: string): string => path.replace(/[?#].*$/, '').re
 export const holdsPath = (items: readonly NavItem[], path: string): boolean => items.some((item) => path === item.to || path.startsWith(`${item.to}/`));
 
 /** The menu of Dojo (ADR-0170 §8), apart from the one of Desk. Each entry is added here when its screen lands. */
-export const DOJO_ENTRIES = [{ id: 'articles', labelKey: 'shell.dojo.articles', to: '/dojo' }] as const satisfies readonly NavItem[];
+const DOJO_ENTRIES = [
+  { id: 'articles', labelKey: 'shell.dojo.articles', to: '/dojo' },
+  { id: 'settings', labelKey: 'shell.dojo.settings', to: '/dojo/settings' },
+] as const satisfies readonly NavItem[];
+export type DojoEntry = (typeof DOJO_ENTRIES)[number];
+
+/** What a person finds in the menu of Dojo for the product in use: its settings are its administrator's (ADR-0170 §9). */
+export const dojoEntries = (access: ArticleAccess | undefined): readonly DojoEntry[] => DOJO_ENTRIES.filter((entry) => entry.id !== 'settings' || articleAccessAllows(access, 'ADMIN'));
 
 export interface ProductRef {
   readonly id: string;

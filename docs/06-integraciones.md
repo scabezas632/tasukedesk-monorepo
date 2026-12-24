@@ -408,7 +408,7 @@ Los elementos son:
 | `<tasuke-launcher>` | Botón flotante que abre «Soporte» en un panel de unos 380 px (pantalla completa en teléfonos) con las tres vistas de abajo. Escape o «Cerrar» lo cierran y el foco vuelve al botón. |
 | `<tasuke-my-tickets>` | «Mis consultas»: las consultas del cliente en ese producto (o en los productos del grupo, cada una con la etiqueta de su alias), de la más reciente a la más antigua, cada una con su asunto y su estado, con las anteriores a pedido. |
 | `<tasuke-ticket-thread>` | Una consulta como correspondencia: su número, estado y asunto (con el sello de resuelto), las cartas de «Tú» y de «Soporte» con su fecha, y la caja de respuesta. |
-| `<tasuke-new-ticket>` | «Nueva consulta»: tema opcional del producto (en cascada, hasta tres niveles, cualquier nivel), los campos personalizados del producto para ese tema, asunto opcional de una línea y mensaje. En el widget de un grupo, primero un alias obligatorio («Elige un tema») y después, opcionales, hasta dos niveles de temas bajo él. |
+| `<tasuke-new-ticket>` | «Nueva consulta»: tema opcional del producto (en cascada, hasta tres niveles, cualquier nivel), los campos personalizados del producto para ese tema, asunto opcional de una línea y mensaje. En el widget de un grupo, primero un alias obligatorio («Elige un tema») y después, opcionales, hasta dos niveles de temas bajo él. Si el producto lo activó, ofrece hasta tres artículos que podrían servir (ver «Artículos sugeridos»). |
 
 - **Qué ve el cliente:** solo lo que la vista de cliente de la API devuelve: número, fecha de apertura, origen, su asunto
   en sus propias palabras, una etiqueta fija por categoría de estado (Recibido, En curso, Esperamos tu respuesta, En pausa,
@@ -448,6 +448,15 @@ Los elementos son:
   vacíos) y «Editar datos» los cambia con las mismas validaciones, mientras la consulta no esté resuelta, cerrada ni
   descartada. Los errores de la API se muestran junto al campo que nombran. Una selección múltiple se muestra como un
   grupo de casillas. Solo los campos con `sharedWithIntegrations` llegan a Slack, como se describe arriba (regla de oro 7).
+- **Artículos sugeridos (ADR-0170 §4):** apagados por defecto en cada producto; los activa su administrador en Tasuke Dojo,
+  «Sugerir artículos en el widget». `GET /v1/me/form` dice en `suggestsArticles` si el producto los ofrece: mientras diga
+  `false`, el widget no pide nada y se ve igual que siempre. Con el ajuste activo, al elegir un tema muestra «Quizás esto
+  te sirva» con hasta tres artículos publicados y los vuelve a ordenar con lo que el cliente escribe, tras una pausa. Los
+  pide a `POST /v1/me/article-suggestions` con el tema, el idioma y, en el widget de un grupo, el alias. El texto que el
+  cliente escribió y no envió va en el cuerpo, nunca en la dirección, sirve solo para comparar y no se guarda ni se
+  registra. El artículo (`GET /v1/me/articles/:id`) se abre en lugar del formulario, que conserva todo lo escrito, y
+  termina en «¿Resolvió tu consulta?»: «Sí» cierra el formulario sin enviar nada y «No, continuar» vuelve a él. Las
+  sugerencias nunca bloquean «Enviar consulta»: si tardan o fallan, el widget no dice nada.
 - **Opciones y contexto del producto (ADR-0118 §7, §8):** el token del cliente puede traer dos claims opcionales, con
   claves planas también en el token de un grupo:
 

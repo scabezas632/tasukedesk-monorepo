@@ -149,6 +149,7 @@ function openChangelog(): void {
       <AppRail
         :application="application"
         :applications="applications"
+        :dojo-access="dojo.product.value?.access"
         :products="shownProducts"
         :product-id="shownProductId ?? ''"
         :view="view"

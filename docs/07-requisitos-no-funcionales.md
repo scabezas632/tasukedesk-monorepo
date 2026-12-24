@@ -93,6 +93,9 @@
   vuelven a codificar al subirlas, sin los metadatos del archivo original (por ejemplo, el lugar de una foto). Quien solo
   lee recibe únicamente las que muestra un artículo publicado; una imagen que ningún artículo usa se borra a los siete
   días ([ADR-0170](adr/0170-academia-para-clientes.md) §1).
+- Lo que un cliente escribe en el widget y todavía no envió se usa solo para comparar con los artículos del producto, si este
+  los ofrece: viaja en el cuerpo de la petición y no se guarda ni aparece en registros, trazas o eventos
+  ([ADR-0170](adr/0170-academia-para-clientes.md) §4).
 
 ### Registro de terceros que procesan datos (versión alojada)
 

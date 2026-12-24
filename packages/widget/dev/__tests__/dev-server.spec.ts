@@ -124,13 +124,13 @@ describe('the fake customer API', () => {
 
   // ADR-0118 §7: the form a test gives a customer, with the options of a HOST field read from the customer's token, as the real API answers `GET /v1/me/form`.
   it("answers the customer's form, with a HOST field's options from the token, and an empty form by default", async () => {
-    expect(await apiAs('ana').customerForm()).toEqual({ fields: [], topics: [] });
+    expect(await apiAs('ana').customerForm()).toEqual({ fields: [], topics: [], suggestsArticles: false });
     const host = { id: '0198f0c1-7b2e-7c3a-9d41-5a6e2f8b1f01', key: 'projectId', label: 'Obra', help: null, type: 'SELECT', fill: 'SUGGESTED', source: 'HOST', options: [], defaultRule: 'OPTIONAL', visibleToCustomer: true, condition: null };
     const unsigned = { ...host, id: '0198f0c1-7b2e-7c3a-9d41-5a6e2f8b1f02', key: 'contractId', label: 'Contrato' };
     expect((await control('/form', { customer: 'ana', form: { fields: [host, unsigned], topics: [] } })).status).toBe(204);
     const form = await apiAs('ana').customerForm();
     expect(form.fields.map((field) => [field.key, field.options])).toEqual([['projectId', DEMO_PROJECTS]]); // the token signs no contracts: left out
-    expect(await apiAs('bruno').customerForm()).toEqual({ fields: [], topics: [] });
+    expect(await apiAs('bruno').customerForm()).toEqual({ fields: [], topics: [], suggestsArticles: false });
   });
 
   // ADR-0118 §8: the product's context travels as the contracts bound it; a malformed one is refused like the real API refuses it.

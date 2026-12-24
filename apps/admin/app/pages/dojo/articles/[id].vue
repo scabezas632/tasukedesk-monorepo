@@ -7,7 +7,8 @@ import ArticleBody from '../../../components/dojo/ArticleBody.vue';
 import ArticleEditor from '../../../components/dojo/ArticleEditor.vue';
 import ArticleFacts from '../../../components/dojo/ArticleFacts.vue';
 import { useUnsavedChanges } from '../../../composables/useUnsavedChanges';
-import { articleAccessAllows, articleActions, writtenContent } from '../../../utils/articles';
+import { articleAccessAllows } from '../../../utils/article-access';
+import { articleActions, writtenContent } from '../../../utils/articles';
 import { problemCode } from '../../../utils/problem';
 
 const UUID = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;

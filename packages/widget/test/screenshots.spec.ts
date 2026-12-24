@@ -1,5 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { serveArticles } from './support/articles.ts';
 import { copy, expect, test } from './support/fixtures.ts';
 import type { Page, Route } from '@playwright/test';
 import { DEFAULT_APPEARANCE } from '../dev/fake-api.ts';
@@ -155,6 +156,40 @@ test('desktop and phone, chat variant: the thread as bubbles and the composer, w
       await launcher.getByLabel(copy('thread.replyLabel')).fill('Tengo la versión 4.12.0 en el celular. Ya probé cerrando sesión y vuelve a quedarse cargando.');
       await launcher.getByLabel(copy('thread.replyLabel')).focus();
       await page.screenshot({ path: `${directory}/${device}-chat-${scheme}-reply.png` });
+    }
+  }
+});
+
+test('the articles offered before a request, one open and the request it solved, in both variants and themes', async ({ page }) => {
+  test.setTimeout(90_000);
+  await serveArticles(page);
+  const launcher = page.locator('tasuke-launcher');
+  const sizes = { desktop: viewports.desktop, phone: viewports.phone, narrow: { width: 320, height: 640 } };
+  for (const [device, viewport] of Object.entries(sizes)) {
+    for (const [scheme, variant] of [
+      ['light', 'case'],
+      ['dark', 'chat'],
+    ] as const) {
+      const shot = (name: string) => page.screenshot({ path: `${directory}/${device}-${scheme}-${variant}-${name}.png` });
+      await page.setViewportSize(viewport);
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto('/?customer=nobody-yet-articles');
+      await launcher.evaluate((element, values) => values.forEach(([name, value]) => element.setAttribute(name, value)), [['variant', variant], ['theme', scheme]] as const);
+      await launcher.getByRole('button', { name: copy('launcher.open') }).click();
+      await launcher.getByRole('button', { name: copy('myTickets.newTicket') }).click();
+      await launcher.getByLabel(copy('newTicket.topic')).selectOption({ label: 'Aplicación móvil' });
+      await expect(launcher.locator('[part~="article-button"]')).toHaveCount(2);
+      await page.waitForTimeout(300);
+      await shot('articles');
+      await launcher.locator('[part~="article-button"]').first().click();
+      await expect(launcher.locator('[part~="inline-image"]')).toBeVisible();
+      await shot('article');
+      await launcher.locator('[part~="article-table"]').scrollIntoViewIfNeeded();
+      await launcher.locator('[part~="article-question"]').scrollIntoViewIfNeeded();
+      await shot('article-end');
+      await launcher.getByRole('button', { name: copy('articles.yes'), exact: true }).click();
+      await expect(launcher.locator('[part~="resolved"]')).toBeVisible();
+      await shot('article-resolved');
     }
   }
 });

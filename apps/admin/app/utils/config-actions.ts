@@ -11,6 +11,7 @@ export type ConfigAction =
   | { readonly kind: 'team.rename'; readonly teamId: string; readonly name: string }
   | { readonly kind: 'product.rename'; readonly productId: string; readonly name: string }
   | { readonly kind: 'product.internalRequests'; readonly productId: string; readonly receivesInternalRequests: boolean }
+  | { readonly kind: 'dojo.suggestions'; readonly productId: string; readonly suggestsArticles: boolean }
   | { readonly kind: 'timeInStatusReport.configure'; readonly productId: string; readonly minimumRole: UpdateTimeInStatusReportSettingsRequest['minimumRole'] }
   | { readonly kind: 'team.addMember'; readonly teamId: string; readonly agentId: string }
   | { readonly kind: 'team.removeMember'; readonly teamId: string; readonly agentId: string }
@@ -119,6 +120,14 @@ export function requestOf(action: ConfigAction): ConfigRequest {
         url: `/api/products/${id(action.productId)}/internal-requests`,
         body: { receivesInternalRequests: action.receivesInternalRequests },
         successKey: action.receivesInternalRequests ? 'config.toast.internalRequestsOn' : 'config.toast.internalRequestsOff',
+      };
+    // ADR-0170 §4: whether the widget of the product suggests its articles, decided in Dojo.
+    case 'dojo.suggestions':
+      return {
+        method: 'PUT',
+        url: `/api/knowledge/products/${id(action.productId)}/settings`,
+        body: { suggestsArticles: action.suggestsArticles },
+        successKey: action.suggestsArticles ? 'dojo.settings.suggestions.on' : 'dojo.settings.suggestions.off',
       };
     case 'team.addMember':
       return { method: 'POST', url: `/api/teams/${id(action.teamId)}/members`, body: { agentId: action.agentId }, successKey: 'config.toast.memberAdded' };

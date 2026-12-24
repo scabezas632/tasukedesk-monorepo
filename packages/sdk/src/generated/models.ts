@@ -1737,6 +1737,26 @@ export interface ArticleSaved {
   version: number;
 }
 
+export type ArticleSuggestionLanguage = typeof ArticleSuggestionLanguage[keyof typeof ArticleSuggestionLanguage];
+
+
+export const ArticleSuggestionLanguage = {
+  es: 'es',
+  en: 'en',
+} as const;
+
+export interface ArticleSuggestion {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  language: ArticleSuggestionLanguage;
+  summary: string;
+  title: string;
+}
+
+export interface ArticleSuggestionList {
+  items: ArticleSuggestion[];
+}
+
 export interface ArticleVersionListItem {
   /**
      * @minimum 1
@@ -4392,6 +4412,23 @@ export interface CustomerAliasList {
   items: CustomerAlias[];
 }
 
+export type CustomerArticleLanguage = typeof CustomerArticleLanguage[keyof typeof CustomerArticleLanguage];
+
+
+export const CustomerArticleLanguage = {
+  es: 'es',
+  en: 'en',
+} as const;
+
+export interface CustomerArticle {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  language: CustomerArticleLanguage;
+  summary: string;
+  text: string;
+  title: string;
+}
+
 export interface CustomerAttachmentRules {
   extensions: string[];
   /**
@@ -4561,6 +4598,7 @@ export interface CustomerFormTopic {
 
 export interface CustomerForm {
   fields: CustomerFormField[];
+  suggestsArticles: boolean;
   topics: CustomerFormTopic[];
 }
 
@@ -5553,6 +5591,10 @@ export interface KnowledgeProduct {
 
 export interface KnowledgeProductList {
   items: KnowledgeProduct[];
+}
+
+export interface KnowledgeSettings {
+  suggestsArticles: boolean;
 }
 
 export interface Topic {
@@ -8973,6 +9015,27 @@ export interface StyleWorkflowCanvasEdgeRequest {
   fromAnchor?: WorkflowCanvasAnchor | null;
   shape: WorkflowCanvasEdgeShape;
   toAnchor?: WorkflowCanvasAnchor | null;
+}
+
+export type SuggestArticlesRequestLanguage = typeof SuggestArticlesRequestLanguage[keyof typeof SuggestArticlesRequestLanguage];
+
+
+export const SuggestArticlesRequestLanguage = {
+  es: 'es',
+  en: 'en',
+} as const;
+
+export interface SuggestArticlesRequest {
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  aliasId?: string;
+  language?: SuggestArticlesRequestLanguage;
+  /** @maxLength 4000 */
+  text?: string;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  topicId?: string;
 }
 
 /**
@@ -12651,6 +12714,22 @@ limit?: number;
  * @maxLength 200
  */
 cursor?: string;
+};
+
+export type CustomerArticlesImageParams = {
+/**
+ * @minLength 1
+ * @maxLength 100
+ */
+aliasId?: string;
+};
+
+export type CustomerArticlesReadParams = {
+/**
+ * @minLength 1
+ * @maxLength 100
+ */
+aliasId?: string;
 };
 
 export type MyAttachmentsUploadBody = {

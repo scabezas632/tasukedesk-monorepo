@@ -1,0 +1,248 @@
+import type { ArticleBlock, ArticleCallout, ArticleCalloutKind, ArticleSuggestion, ArticleTable } from '@tasuke/sdk';
+import { css, html, nothing } from 'lit';
+import type { TemplateResult } from 'lit';
+import type { ArticleSuggestions } from './article-suggestions.js';
+import { bulb, chevron, info, warning } from './icons.js';
+import { inlines, renderMarkdown } from './message-body.js';
+import type { BodyFiles } from './message-body.js';
+import { renderState } from './state-view.js';
+import type { TasukeElement } from './tasuke-element.js';
+
+export const articleStyles = css`
+  .card.articles {
+    display: grid;
+    gap: var(--_space-1);
+    padding: var(--_space-4) var(--_space-2) var(--_space-2);
+  }
+  .articles h3 {
+    padding-inline: var(--_space-2);
+    font-size: 0.875rem;
+  }
+  .articles ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .articles li + li {
+    border-top: 1px solid var(--_line);
+  }
+  .article-button {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: var(--_space-2);
+    width: 100%;
+    min-height: var(--_tap);
+    padding: var(--_space-2);
+    border: 0;
+    border-radius: var(--_radius-sm);
+    background: none;
+    text-align: start;
+    cursor: pointer;
+  }
+  .article-button:hover {
+    background: var(--_hover);
+  }
+  .article-title {
+    color: var(--_accent);
+    font-weight: 700;
+    overflow-wrap: anywhere;
+  }
+  /* Two lines say what an article is about; the rest is read inside. */
+  .article-summary {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    grid-column: 1;
+    overflow: hidden;
+    color: var(--_muted);
+    font-size: 0.8125rem;
+    overflow-wrap: anywhere;
+  }
+  .article-button svg {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    color: var(--_edge);
+  }
+  .article-view {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--_space-4);
+    padding: var(--_space-4);
+  }
+  .article-view > .quiet {
+    align-self: start;
+    margin-inline-start: calc(-1 * var(--_space-2));
+  }
+  .article-view h2 {
+    font-size: 1.1875rem;
+    overflow-wrap: anywhere;
+  }
+  .article-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--_space-3);
+    max-width: 70ch;
+    overflow-wrap: anywhere;
+  }
+  .article-body .plain {
+    white-space: pre-wrap;
+  }
+  /* An image explains a step: as wide as the article, never taller than a panel shows. */
+  .article-body .inline-image {
+    display: block;
+    max-block-size: 24rem;
+  }
+  /* A table wider than the panel moves inside its own frame, by keyboard too. */
+  .article-table {
+    overflow-x: auto;
+    border: 1px solid var(--_line);
+    border-radius: var(--_radius-sm);
+  }
+  .article-table table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.875rem;
+    overflow-wrap: break-word; /* a column is as wide as its longest word: the frame moves, words are not cut */
+  }
+  .article-table th,
+  .article-table td {
+    min-width: 6rem;
+    padding: var(--_space-2) var(--_space-3);
+    text-align: start;
+    vertical-align: top;
+  }
+  .article-table th {
+    background: var(--_sunken);
+    font-weight: 700;
+  }
+  .article-table tbody tr {
+    border-top: 1px solid var(--_line);
+  }
+  .article-callout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--_space-1);
+    padding: var(--_space-3);
+    border-radius: var(--_radius-control);
+    background: var(--_sunken);
+  }
+  .callout-mark {
+    display: flex;
+    align-items: center;
+    gap: var(--_space-2);
+    font-size: 0.875rem;
+    font-weight: 700;
+  }
+  .callout-mark svg {
+    flex: none;
+    width: 1.125rem;
+    height: 1.125rem;
+  }
+  .question {
+    margin-top: auto;
+  }
+  .question h3 {
+    font-size: 0.875rem;
+  }
+  .question-actions {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr));
+    gap: var(--_space-2);
+  }
+`;
+
+/** The articles offered for the request: the title is what is pressed, one or two lines say what each is about. Parts `articles` and `article-button`. */
+export function renderArticles(element: TasukeElement, items: readonly ArticleSuggestion[], open: (article: ArticleSuggestion) => void): TemplateResult {
+  return html`<section class="card articles" part="articles" aria-labelledby="articles-title">
+    <h3 id="articles-title">${element.t('articles.title')}</h3>
+    <ul>
+      ${items.map(
+        (article) =>
+          html`<li>
+            <button type="button" class="article-button" part="article-button" data-article=${article.id} lang=${article.language} @click=${() => open(article)}>
+              <span class="article-title">${article.title}</span> <span class="article-summary">${article.summary}</span>${chevron('')}
+            </button>
+          </li>`,
+      )}
+    </ul>
+  </section>`;
+}
+
+/** What the reader of an article does next. */
+export interface ArticleActions {
+  readonly resolved: () => void;
+  readonly back: () => void;
+}
+
+/**
+ * The open article, in place of the form: its title, its words and, at the end, «¿Resolvió tu consulta?». Neither answer weighs more than the other. In the launcher's
+ * panel its header has the way back, so the article has none of its own. Parts: `article-back`, `article`, `article-body`, `article-table`, `article-callout`,
+ * `article-question`, `article-resolved`, `article-continue`.
+ */
+export function renderArticle(element: TasukeElement, articles: ArticleSuggestions, inPanel: boolean, actions: ArticleActions): TemplateResult | typeof nothing {
+  const article = articles.open;
+  if (article === undefined) return nothing;
+  const { body } = article;
+  return html`<div class="article-view">
+    ${inPanel ? nothing : html`<button type="button" class="quiet" part="article-back" @click=${actions.back}>${element.t('articles.back')}</button>`}
+    <article class="card" part="article" lang=${article.language} aria-labelledby="article-title">
+      <h2 id="article-title" tabindex="-1">${article.title}</h2>
+      ${body.kind === 'ready'
+        ? html`<div class="article-body markdown" part="article-body">
+            ${body.document === undefined ? html`<p class="plain">${body.text}</p>` : body.document.blocks.map((block) => renderBlock(element, block, filesOf(element, articles)))}
+          </div>`
+        : renderState(element, body.kind === 'loading' ? body : { kind: 'error', textKey: body.reason, retry: () => articles.retry() })}
+    </article>
+    ${body.kind === 'ready'
+      ? html`<section class="card question" part="article-question" aria-labelledby="question-title">
+          <h3 id="question-title">${element.t('articles.question')}</h3>
+          <div class="question-actions">
+            <button type="button" class="secondary" part="article-resolved" @click=${actions.resolved}>${element.t('articles.yes')}</button>
+            <button type="button" class="secondary" part="article-continue" @click=${actions.back}>${element.t('articles.no')}</button>
+          </div>
+        </section>`
+      : nothing}
+  </div>`;
+}
+
+/** An article names images only, never files (`FILE_NOT_ALLOWED`). */
+const filesOf = (element: TasukeElement, articles: ArticleSuggestions): BodyFiles => ({
+  imageSource: (imageId) => articles.images.get(imageId),
+  canDownload: () => false,
+  download: () => undefined,
+  failure: () => undefined,
+  imageLabel: (alt) => element.t('thread.image', { alt }),
+});
+
+function renderBlock(element: TasukeElement, block: ArticleBlock, files: BodyFiles): TemplateResult {
+  if (block.type === 'table') return renderTable(element, block, files);
+  if (block.type === 'callout') return renderCallout(element, block, files);
+  return renderMarkdown({ blocks: [block] }, files, 3);
+}
+
+function renderTable(element: TasukeElement, table: ArticleTable, files: BodyFiles): TemplateResult {
+  return html`<div class="article-table" part="article-table" role="group" tabindex="0" lang=${element.language} aria-label=${element.t('articles.table')}>
+    <table>
+      <thead>
+        <tr>
+          ${table.header.map((cell) => html`<th scope="col">${inlines(cell, files)}</th>`)}
+        </tr>
+      </thead>
+      <tbody>
+        ${table.rows.map((row) => html`<tr>${row.map((cell) => html`<td>${inlines(cell, files)}</td>`)}</tr>`)}
+      </tbody>
+    </table>
+  </div>`;
+}
+
+const CALLOUT_ICON: Readonly<Record<ArticleCalloutKind, (className: string) => TemplateResult>> = { NOTE: info, TIP: bulb, WARNING: warning };
+
+function renderCallout(element: TasukeElement, callout: ArticleCallout, files: BodyFiles): TemplateResult {
+  return html`<div class="article-callout" part="article-callout" role="note">
+    <p class="callout-mark" lang=${element.language}>${CALLOUT_ICON[callout.kind]('')}<span>${element.t(`articles.callout.${callout.kind}`)}</span></p>
+    ${renderMarkdown({ blocks: callout.children }, files, 3)}
+  </div>`;
+}

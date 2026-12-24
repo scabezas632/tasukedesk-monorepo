@@ -1,5 +1,5 @@
 import { checkCustomFieldValue, customFieldErrorsOf, formTopicsOf, resolveCustomFieldForm, TasukeApiError } from '@tasuke/sdk';
-import type { CustomerAlias, CustomerForm, CustomerFormField, CustomerTopic } from '@tasuke/sdk';
+import type { ArticleSuggestion, CustomerAlias, CustomerForm, CustomerFormField, CustomerTopic } from '@tasuke/sdk';
 import { css, html, nothing } from 'lit';
 import type { PropertyValues, TemplateResult } from 'lit';
 import { live } from 'lit/directives/live.js';
@@ -8,6 +8,8 @@ import type { WidgetApi } from '../api/widget-api.js';
 import { currentSystemContext } from '../context/system-context.js';
 import type { MessageKey } from '../i18n/messages.js';
 import { theme } from '../theme/theme.js';
+import { ArticleSuggestions } from './article-suggestions.js';
+import { articleStyles, renderArticle, renderArticles } from './article-view.js';
 import { AttachmentDraft, attachmentStyles, renderAttachmentPicker } from './attachment-draft.js';
 import { customFieldStyles, problemKeyOf, renderCustomField, valueOf } from './custom-field-control.js';
 import { isFileField, maxFilesOf } from './file-field.js';
@@ -15,8 +17,14 @@ import type { FieldInput } from './custom-field-control.js';
 import { contextOf, hostValuesAttribute, hostValuesOf, suggestedInputOf } from './host-values.js';
 import type { HostValues } from './host-values.js';
 import { check } from './icons.js';
+import { markdownStyles } from './message-body.js';
 import type { TicketSelectedDetail } from './my-tickets.js';
 import { TasukeElement } from './tasuke-element.js';
+
+/** Detail of `tasuke:article-opened` and `tasuke:article-closed` (ADR-0170 §4): the article the customer reads, never what they wrote. */
+export interface ArticleReadDetail {
+  readonly articleId: string;
+}
 
 /** Detail of `tasuke:ticket-created`: ids only, never what the customer wrote. */
 export interface TicketCreatedDetail {
@@ -78,17 +86,25 @@ const FIELD_ERROR: Readonly<Record<Field, MessageKey>> = { subject: 'newTicket.i
  * beside the fields they name. Parts: `custom-fields`, `custom-field`, `custom-field-<key>` and `custom-field-input`.
  * The host may preselect fields (`field-values` or `setFieldValues`, §7) and give the product's context (`context` or `setContext`, §8): JSON objects by key.
  *
+ * A product that turned it on offers its articles before the request goes (ADR-0170 §4): as soon as there is a topic, under it, and ordered again with what the
+ * customer writes; when only their words bring them, under the message. One opens in place of the form, which stays as it is underneath, and ends in «¿Resolvió tu
+ * consulta?»: «Sí» closes the form, saying that nothing was sent, and «No, continuar» (or `closeArticle()`) goes back to it. They never hold «Enviar consulta»: a
+ * read that is slow or fails says nothing. While the form does not say `suggestsArticles`, nothing is asked for and nothing changes.
+ *
  * `layout="panel"` is the launcher's: its header names the view, so the form's heading is for assistive technology only, and the submit stays docked at the foot of
  * the panel. Files (ADR-0111 §6) are chosen under the message, uploaded one by one with their progress, and sent with the request; «Enviar consulta» waits while
  * one uploads or a refused one is still listed, and the request still needs its text. Parts: `form`, `topic-card`, `topic`, `topic-1`, `topic-2`, `topic-3`,
  * `topic-path`, `message-card`, `subject`, `message`, the parts of the picker (`attachments`, `attach`, `capture`, `record`, `attachment`... see `renderAttachmentPicker`), `foot`,
- * `submit`, `sent`, `sent-check`, `sent-text`, `sent-summary`, `sent-actions`, `view-ticket`, `home`.
+ * `submit`, `sent`, `sent-check`, `sent-text`, `sent-summary`, `sent-actions`, `view-ticket`, `home`, `resolved`, `keep-writing`, and those of the articles (`renderArticles`,
+ * `renderArticle`).
  */
 export class TasukeNewTicket extends TasukeElement {
   static override styles = [
     theme,
     attachmentStyles,
     customFieldStyles,
+    markdownStyles,
+    articleStyles,
     css`
       /* In the launcher the view fills the panel's body, so the foot sits at its bottom even when the form is short. */
       :host([layout='panel']) {
@@ -103,6 +119,13 @@ export class TasukeNewTicket extends TasukeElement {
         flex-direction: column;
         gap: var(--_space-4);
         padding: var(--_space-4);
+      }
+      form[hidden] {
+        display: none;
+      }
+      /* While the customer writes, what changes above the message scrolls away instead of pushing it: the browser holds on to the message only. */
+      form:has([part~='message-card']:focus-within) > :not([part~='message-card']) {
+        overflow-anchor: none;
       }
       h2 {
         font-size: 1.25rem;
@@ -249,6 +272,7 @@ export class TasukeNewTicket extends TasukeElement {
     invalid: { state: true },
     formError: { state: true },
     sent: { state: true },
+    resolved: { state: true },
     form: { state: true },
     fieldInputs: { state: true },
     fieldErrors: { state: true },
@@ -295,6 +319,8 @@ export class TasukeNewTicket extends TasukeElement {
   declare private formError: MessageKey | undefined;
   /** The request just sent, while its confirmation shows. */
   declare private sent: SentRequest | undefined;
+  /** An article solved the request before it was sent, while the view that says so shows; what was written waits for «Seguir con mi consulta». */
+  declare private resolved: boolean;
   /** The custom fields of the product (for a group, of the chosen alias's product) and the rules of its topics; none until read, or when it cannot be read. */
   declare private form: CustomerForm | undefined;
   /** What the customer put in each custom field, by key: kept while a field hides, never sent while hidden (ADR-0118 §4). */
@@ -305,6 +331,8 @@ export class TasukeNewTicket extends TasukeElement {
   private formRead: object | undefined;
   /** The files of the request being written (ADR-0111 §6). */
   private readonly files = new AttachmentDraft(this);
+  /** The articles offered for the request, and the one open (ADR-0170 §4). */
+  private readonly articles = new ArticleSuggestions(this);
   /** The files of each FILE custom field (ADR-0143 §12), by key: their own uploads, apart from the message's; kept while a field hides, never sent while hidden. */
   private readonly fieldFiles = new Map<string, AttachmentDraft>();
   /** The uploaded files each FILE field held at the last update, to tell when its value changed. */
@@ -319,6 +347,7 @@ export class TasukeNewTicket extends TasukeElement {
     this.subject = '';
     this.message = '';
     this.sending = false;
+    this.resolved = false;
     this.invalid = {};
     this.fieldInputs = {};
     this.fieldErrors = {};
@@ -336,6 +365,7 @@ export class TasukeNewTicket extends TasukeElement {
     this.topicPath = [];
     this.catalog = { kind: 'none' };
     this.resetFields();
+    this.articles.reset();
     if (api === undefined) return;
     if (this.forGroup) {
       const known = api.knownAliases;
@@ -467,6 +497,7 @@ export class TasukeNewTicket extends TasukeElement {
       delete errors[key];
     }
     if (errors !== this.fieldErrors) this.fieldErrors = errors;
+    this.articles.follow(this.form?.suggestsArticles === true ? { aliasId: this.aliasId, topicId: this.topicPath.at(-1), text: `${this.subject.trim()}\n${this.message.trim()}` } : undefined);
   }
 
   /** The uploads of a FILE field, followed to the field as the form last said it (its maximum and categories). */
@@ -559,10 +590,57 @@ export class TasukeNewTicket extends TasukeElement {
     this.topicPath = [...this.topicPath.slice(0, level - 1), ...(topicId === '' ? [] : [topicId])];
   }
 
-  /** Moves focus to the first field (to the heading of the confirmation while it shows), for a host or the launcher that just showed the view. */
+  /** Moves focus to the first field (to the heading of the confirmation, or of the open article, while it shows), for a host or the launcher that just showed the view. */
   override focus(options?: FocusOptions): void {
-    const target = this.sent !== undefined ? '#sent-title' : this.aliasesFailed !== undefined ? '[part~="aliases-retry"]' : this.aliases.length > 0 ? '#alias' : this.topics.length > 0 ? '#topic-1' : '#subject';
-    this.renderRoot.querySelector<HTMLElement>(target)?.focus(options);
+    this.renderRoot.querySelector<HTMLElement>(this.firstTarget)?.focus(options);
+  }
+
+  private get firstTarget(): string {
+    if (this.sent !== undefined) return '#sent-title';
+    if (this.resolved) return '#resolved-title';
+    if (this.articles.open !== undefined) return '#article-title';
+    if (this.aliasesFailed !== undefined) return '[part~="aliases-retry"]';
+    if (this.aliases.length > 0) return '#alias';
+    return this.topics.length > 0 ? '#topic-1' : '#subject';
+  }
+
+  /** Opens an article offered, in place of the form, with focus on its title. */
+  private async openArticle(article: ArticleSuggestion): Promise<void> {
+    this.articles.read(article, this.aliasId);
+    this.emit<ArticleReadDetail>('tasuke:article-opened', { articleId: article.id });
+    await this.updateComplete;
+    this.focus();
+  }
+
+  /** Leaves the open article, if any, and goes back to the form as it was, with focus on the article that was pressed. */
+  async closeArticle(): Promise<void> {
+    const articleId = this.leaveArticle();
+    if (articleId === undefined) return;
+    await this.updateComplete;
+    const pressed = this.renderRoot.querySelector<HTMLElement>(`[data-article="${articleId}"]`);
+    (pressed ?? this.renderRoot.querySelector<HTMLElement>('#message'))?.focus();
+  }
+
+  private leaveArticle(): string | undefined {
+    const articleId = this.articles.open?.id;
+    if (articleId === undefined) return undefined;
+    this.articles.close();
+    this.emit<ArticleReadDetail>('tasuke:article-closed', { articleId });
+    return articleId;
+  }
+
+  /** ADR-0170 §4: «Sí» closes the form. Nothing was sent, and the view says so; the draft stays until the customer leaves, in case they pressed it by mistake. */
+  private async resolve(): Promise<void> {
+    this.leaveArticle();
+    this.resolved = true;
+    await this.updateComplete;
+    this.focus();
+  }
+
+  private async keepWriting(): Promise<void> {
+    this.resolved = false;
+    await this.updateComplete;
+    this.renderRoot.querySelector<HTMLElement>('#message')?.focus();
   }
 
   private get inPanel(): boolean {
@@ -582,11 +660,26 @@ export class TasukeNewTicket extends TasukeElement {
    * empty again, with focus on its first field.
    */
   private async goHome(): Promise<void> {
+    if (this.resolved) {
+      this.clearDraft();
+      this.files.clear();
+    }
     this.sent = undefined;
+    this.resolved = false;
     this.emit('tasuke:home-requested', {});
     if (this.inPanel) return;
     await this.updateComplete;
     this.focus();
+  }
+
+  /** Empties the form, but for the files of the message. */
+  private clearDraft(): void {
+    this.chooseAlias('');
+    this.fieldInputs = {};
+    this.fieldErrors = {};
+    this.subject = '';
+    this.message = '';
+    for (const draft of this.fieldFiles.values()) draft.clear();
   }
 
   private async submit(event: Event): Promise<void> {
@@ -637,13 +730,8 @@ export class TasukeNewTicket extends TasukeElement {
       const path = this.pathNames;
       const topic = path.length === 0 ? undefined : path.join(' › ');
       this.sent = { ticketId: opened.id, number: opened.number, topic, subject: subject === '' ? undefined : subject, excerpt: excerptOf(body) };
-      this.chooseAlias('');
-      this.fieldInputs = {};
-      this.fieldErrors = {};
-      this.subject = '';
-      this.message = '';
+      this.clearDraft();
       this.files.forget(attachmentIds);
-      for (const draft of this.fieldFiles.values()) draft.clear();
       this.emit<TicketCreatedDetail>('tasuke:ticket-created', { ticketId: opened.id, number: opened.number });
       await this.updateComplete;
       this.renderRoot.querySelector<HTMLElement>('#sent-title')?.focus();
@@ -691,9 +779,15 @@ export class TasukeNewTicket extends TasukeElement {
 
   override render(): TemplateResult {
     if (this.sent !== undefined) return this.renderSent(this.sent);
-    return html`<form part="form" novalidate aria-labelledby="title" @submit=${(event: Event) => void this.submit(event)}>
+    if (this.resolved) return this.renderResolved();
+    return html`${this.renderForm()}${renderArticle(this, this.articles, this.inPanel, { resolved: () => void this.resolve(), back: () => void this.closeArticle() })}`;
+  }
+
+  /** The form stays in the page, hidden, while an article is open: nothing of it is lost. */
+  private renderForm(): TemplateResult {
+    return html`<form part="form" novalidate aria-labelledby="title" ?hidden=${this.articles.open !== undefined} @submit=${(event: Event) => void this.submit(event)}>
       <h2 id="title" class=${this.inPanel ? 'visually-hidden' : ''}>${this.t('newTicket.title')}</h2>
-      ${this.renderTopic()} ${this.renderCustomFields()}
+      ${this.renderFound()} ${this.renderTopic()} ${this.renderArticlesAt('topic')} ${this.renderCustomFields()}
       <section class="card" part="message-card">
         <div class="field">
           <label for="subject">${this.t('newTicket.subject')} <span class="optional">${this.t('newTicket.optional')}</span></label>
@@ -729,6 +823,7 @@ export class TasukeNewTicket extends TasukeElement {
         </div>
         ${renderAttachmentPicker(this, this.files, 'new-ticket', { locked: this.sending })}
       </section>
+      ${this.renderArticlesAt('message')}
       <p class="field-error" role="alert">${this.api === undefined ? this.t(this.configError) : this.formError === undefined ? nothing : this.t(this.formError)}</p>
       <div class="foot" part="foot">
         <button type="submit" class="action wide" part="submit" aria-disabled=${this.sending || this.api === undefined || this.fileFieldsBusy(this.shownFields) || this.aliasesFailed !== undefined ? 'true' : 'false'}>
@@ -761,6 +856,33 @@ export class TasukeNewTicket extends TasukeElement {
       <div class="actions" part="sent-actions">
         <button type="button" class="action wide" part="view-ticket" @click=${() => this.viewTicket(sent)}>${this.t('newTicket.sent.view')}</button>
         <button type="button" class="secondary wide" part="home" @click=${() => void this.goHome()}>${this.t('newTicket.sent.home')}</button>
+      </div>
+    </div>`;
+  }
+
+  /** How many articles there are, for assistive technology: said again only when the number changes, not at every pause. */
+  private renderFound(): TemplateResult | typeof nothing {
+    if (this.form?.suggestsArticles !== true) return nothing;
+    const count = this.articles.items.length;
+    return html`<p class="articles-found visually-hidden" role="status">${count === 0 ? nothing : count === 1 ? this.t('articles.foundOne') : this.t('articles.foundMany', { count: String(count) })}</p>`;
+  }
+
+  private renderArticlesAt(place: ArticleSuggestions['place']): TemplateResult | typeof nothing {
+    const { items } = this.articles;
+    return items.length === 0 || this.articles.place !== place ? nothing : renderArticles(this, items, (article) => void this.openArticle(article));
+  }
+
+  /** ADR-0170 §4: an article solved it; announced as a status, with focus on its heading. */
+  private renderResolved(): TemplateResult {
+    return html`<div class="sent-view">
+      <section class="card raised sent" part="resolved" role="status" aria-labelledby="resolved-title">
+        <span class="check" part="sent-check" aria-hidden="true">${check('')}</span>
+        <h2 id="resolved-title" tabindex="-1">${this.t('articles.resolvedTitle')}</h2>
+        <p class="sent-text" part="sent-text">${this.t('articles.resolvedText')}</p>
+      </section>
+      <div class="actions" part="sent-actions">
+        <button type="button" class="action wide" part="home" @click=${() => void this.goHome()}>${this.t('newTicket.sent.home')}</button>
+        <button type="button" class="secondary wide" part="keep-writing" @click=${() => void this.keepWriting()}>${this.t('articles.keepWriting')}</button>
       </div>
     </div>`;
   }

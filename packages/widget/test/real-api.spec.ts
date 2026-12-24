@@ -96,4 +96,47 @@ test.describe('the widget against the real API', () => {
     await expect(row.locator('[part~="ticket-subject"]')).toHaveText('No puedo entrar con mi correo');
     await expect(row.locator('[part~="status"]')).toHaveText(copy('status.NEW'));
   });
+
+  // ADR-0170 §4 on the real API: an article written in Dojo reaches the form of a product that turned the suggestions on, its image included, across origins; nothing before.
+  test('offers a published article for the topic once the product turns it on, and opens it with its image @critical', async ({ host, realStack }) => {
+    const agent = createClient({ baseUrl: realStack.apiUrl, auth: { type: 'bearer', getToken: () => realStack.agentToken } });
+    const { launcher, panel } = host;
+    const openTopic = async (): Promise<void> => {
+      await host.open({ api: { url: realStack.apiUrl, productId: realStack.productId } });
+      await launcher.getByRole('button', { name: copy('launcher.open') }).click();
+      const form = host.page.waitForResponse((response) => new URL(response.url()).pathname === '/v1/me/form' && response.request().method() === 'GET');
+      await panel.getByRole('button', { name: copy('myTickets.newTicket') }).click();
+      await (await form).finished();
+      await panel.getByLabel(copy('newTicket.topic')).selectOption({ label: 'Aplicación móvil' });
+    };
+    await host.page.goto('/');
+    const png = await host.page.screenshot({ clip: { x: 0, y: 0, width: 200, height: 100 } });
+    const { id: imageId } = await agent.articleImagesUpload(realStack.productId, { file: new File([new Uint8Array(png)], 'perfil.png', { type: 'image/png' }) });
+    const { id, version } = await agent.articlesCreate({
+      productId: realStack.productId,
+      title: 'Recuperar el acceso',
+      summary: 'Cuando la aplicación pide iniciar sesión otra vez.',
+      text: `Abre tu perfil.\n\n![La pantalla de Perfil](attachment:${imageId})`,
+      topicIds: [realStack.topics.app],
+      language: 'es',
+    });
+    await agent.articlesPublish(id, { expectedVersion: version });
+
+    await openTopic();
+    await expect(panel.getByLabel(copy('newTicket.subtopic', { name: 'Aplicación móvil' }))).toBeVisible();
+    await expect(panel.locator('[part~="articles"]')).toHaveCount(0); // off by default
+
+    await agent.knowledgeProductsChangeSettings(realStack.productId, { suggestsArticles: true });
+    try {
+      await openTopic();
+      await panel.getByRole('button', { name: /Recuperar el acceso/ }).click();
+      const image = panel.getByRole('img', { name: 'La pantalla de Perfil' });
+      await expect(image).toBeVisible();
+      await expect.poll(() => image.evaluate((element: HTMLImageElement) => element.naturalWidth)).toBe(200);
+      await panel.getByRole('button', { name: copy('articles.no') }).click();
+      await expect(panel.getByRole('button', { name: /Recuperar el acceso/ })).toBeFocused();
+    } finally {
+      await agent.knowledgeProductsChangeSettings(realStack.productId, { suggestsArticles: false });
+    }
+  });
 });

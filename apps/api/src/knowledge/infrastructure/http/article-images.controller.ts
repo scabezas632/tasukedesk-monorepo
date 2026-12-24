@@ -1,5 +1,5 @@
-import { Readable } from 'node:stream';
-import { Controller, Get, Param, Post, Res, StreamableFile, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
+import { Controller, Get, Param, Post, Res, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
+import type { StreamableFile } from '@nestjs/common';
 import { ApiBody, ApiConsumes, ApiResponse } from '@nestjs/swagger';
 import { articleImageSchema } from '@tasuke/contracts';
 import type { ArticleImage } from '@tasuke/contracts';
@@ -11,6 +11,8 @@ import { ApiProblems } from '../../../shared/infrastructure/http/openapi/api-pro
 import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
 import { ReadArticleImage, UploadArticleImage } from '../../application/article-images.js';
 import { ARTICLE_IMAGE_CONTENT_TYPE } from '../../application/ports/article-images.js';
+import { articleImageResponse } from './article-image.response.js';
+import type { HeaderSink } from './article-image.response.js';
 import { ARTICLE_IMAGE_UPLOAD_FIELD, ArticleImageUploadInterceptor } from './article-image-upload.interceptor.js';
 import type { UploadedArticleImagePart } from './article-image-upload.interceptor.js';
 
@@ -18,11 +20,6 @@ const productPath = z.object({ productId: z.string().min(1).max(100) });
 type ProductPath = z.infer<typeof productPath>;
 const imagePath = productPath.extend({ imageId: z.string().min(1).max(100) });
 type ImagePath = z.infer<typeof imagePath>;
-
-/** The one response header sink this controller needs, so it does not depend on the HTTP server's types. */
-interface HeaderSink {
-  setHeader(name: string, value: string): unknown;
-}
 
 /** The images of the articles over HTTP (ADR-0170 §1). Agents only; the use cases decide (golden rule 9). */
 @Controller({ path: 'knowledge/products', version: '1' })
@@ -59,20 +56,12 @@ export class ArticleImagesController {
 
   /**
    * An image of a product, as WebP: any of them for whoever writes in the product, and for whoever only reads, one that an article published now shows. Anything else is the same 404
-   * `ARTICLE_IMAGE_NOT_FOUND`, an image only a draft names included. The bytes of an id never change, so the browser of the reader keeps it. `nosniff`, `inline` and a CSP that loads
-   * nothing keep it an image wherever it is opened.
+   * `ARTICLE_IMAGE_NOT_FOUND`, an image only a draft names included.
    */
   @Get(':productId/images/:imageId')
   @ApiResponse({ status: 200, description: 'The image, as WebP', content: { [ARTICLE_IMAGE_CONTENT_TYPE]: { schema: { type: 'string', format: 'binary' } } } })
   @ApiProblems(401, 403, 404, 422, 500)
   async read(@Param({ schema: imagePath }) path: ImagePath, @CurrentActor() actor: AgentActorRef, @Res({ passthrough: true }) response: HeaderSink): Promise<StreamableFile> {
-    const { size, content } = orProblem(await this.readImage.execute({ actor, productId: path.productId, imageId: path.imageId }));
-    response.setHeader('Content-Type', ARTICLE_IMAGE_CONTENT_TYPE);
-    response.setHeader('Content-Length', String(size));
-    response.setHeader('X-Content-Type-Options', 'nosniff');
-    response.setHeader('Content-Disposition', 'inline');
-    response.setHeader('Content-Security-Policy', "default-src 'none'");
-    response.setHeader('Cache-Control', 'private, max-age=31536000, immutable');
-    return new StreamableFile(content instanceof Readable ? content : Readable.from(content));
+    return articleImageResponse(orProblem(await this.readImage.execute({ actor, productId: path.productId, imageId: path.imageId })), response);
   }
 }

@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import type { Article, ArticlePerson, Topic } from '@tasuke/sdk';
-import { ARTICLE_STATE_MARK, articleAccessAllows, writtenContent } from '../../utils/articles';
-import type { ArticleAccess } from '../../utils/articles';
+import { articleAccessAllows } from '../../utils/article-access';
+import { ARTICLE_STATE_MARK, writtenContent } from '../../utils/articles';
+import type { ArticleAccess } from '../../utils/article-access';
 import { formatDateTime } from '../../utils/format';
 import { topicPath } from '../../utils/topic-tree';
 import UiStateTag from '../ui/UiStateTag.vue';

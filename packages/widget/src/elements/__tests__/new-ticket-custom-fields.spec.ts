@@ -53,6 +53,7 @@ const form: CustomerForm = {
     { topicId: login, parentTopicId: incident, fieldRules: [] },
     { topicId: billing, parentTopicId: null, fieldRules: [{ fieldId: f.project, rule: 'HIDDEN' }] },
   ],
+  suggestsArticles: false,
 };
 const topics = {
   items: [
@@ -212,6 +213,7 @@ describe('<tasuke-new-ticket> custom fields (ADR-0118 §4-§5, §10)', () => {
         field(m.sheet, 'sheet', 'Lámina', 'TEXT', { defaultRule: 'HIDDEN', condition: { fieldId: m.modules, values: ['planos'], raiseTo: 'REQUIRED' } }),
       ],
       topics: [{ topicId: incident, parentTopicId: null, fieldRules: [{ fieldId: m.modules, rule: 'REQUIRED' }] }],
+      suggestsArticles: false,
     };
     const boxes = (element: TasukeNewTicket) => [...root(element).querySelectorAll<HTMLInputElement>('[part~="custom-field-modules"] input[type="checkbox"]')];
     async function tick(element: TasukeNewTicket, value: string): Promise<void> {
@@ -279,6 +281,7 @@ describe('<tasuke-new-ticket> custom fields (ADR-0118 §4-§5, §10)', () => {
     const longForm = (rule: 'OPTIONAL' | 'REQUIRED' = 'OPTIONAL'): CustomerForm => ({
       fields: [field(s.project, 'project', 'Proyecto', 'SELECT', { fill: 'SUGGESTED', source: 'HOST', options: projects, defaultRule: rule, help: 'El proyecto de tu consulta.' })],
       topics: [],
+      suggestsArticles: false,
     });
     const box = (element: TasukeNewTicket) => root(element).querySelector<HTMLInputElement>('#cf-project') as HTMLInputElement;
     const shownOptions = (element: TasukeNewTicket) => [...root(element).querySelectorAll('#cf-project-listbox [role="option"]')].map(text);
@@ -418,7 +421,7 @@ describe('<tasuke-new-ticket> custom fields (ADR-0118 §4-§5, §10)', () => {
         { id: ids.b, label: 'Facturas', topics: [{ id: billing, name: 'Facturación', parentTopicId: null, depth: 1 }] },
       ],
     };
-    const billingForm: CustomerForm = { fields: [field(f.seats, 'invoice', 'Factura', 'TEXT')], topics: [{ topicId: billing, parentTopicId: null, fieldRules: [] }] };
+    const billingForm: CustomerForm = { fields: [field(f.seats, 'invoice', 'Factura', 'TEXT')], topics: [{ topicId: billing, parentTopicId: null, fieldRules: [] }], suggestsArticles: false };
     async function chooseAlias(element: TasukeNewTicket, aliasId: string): Promise<void> {
       const select = root(element).querySelector<HTMLSelectElement>('#alias') as HTMLSelectElement;
       select.value = aliasId;

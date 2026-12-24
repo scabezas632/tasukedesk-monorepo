@@ -197,7 +197,8 @@ export type CustomerFormQuery = z.infer<typeof customerFormQuerySchema>;
  * `GET /v1/me/form` (ADR-0118 §4-§5, §7, §10): what the widget needs to evaluate the form of a new ticket locally: the ACTIVE MANUAL and SUGGESTED fields of the product
  * of the customer's token (for a group, of the alias's product, with only the topics under the alias) in form order, a `HOST` SELECT with the options the token of this
  * request signed for its key (flat keys, also for a group) and left out when it signed none; never a `CONTEXT` field; and every ACTIVE topic with where it hangs and the rules it fixes (rules for archived fields never appear). The widget resolves the rule of each
- * field as the API does: nearest topic rule, else `defaultRule`; a condition only raises and needs a visible controller.
+ * field as the API does: nearest topic rule, else `defaultRule`; a condition only raises and needs a visible controller. `suggestsArticles` (ADR-0170 §4): whether to ask
+ * `POST /v1/me/article-suggestions` for articles before the ticket; while it is `false` nothing else is asked for.
  */
-export const customerFormSchema = z.object({ fields: z.array(customerFormFieldSchema), topics: z.array(customerFormTopicSchema) }).meta({ id: 'CustomerForm' });
+export const customerFormSchema = z.object({ fields: z.array(customerFormFieldSchema), topics: z.array(customerFormTopicSchema), suggestsArticles: z.boolean() }).meta({ id: 'CustomerForm' });
 export type CustomerForm = z.infer<typeof customerFormSchema>;

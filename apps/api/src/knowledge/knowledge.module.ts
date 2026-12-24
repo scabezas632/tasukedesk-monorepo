@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import type { FactoryProvider, Type } from '@nestjs/common';
 import type { Model } from 'mongoose';
+import { ContactsModule } from '../contacts/contacts.module.js';
 import { IdentityModule } from '../identity/identity.module.js';
 import { productEraserRegistration, ProductErasureModule } from '../products/product-erasure.module.js';
 import { ProductsModule } from '../products/products.module.js';
@@ -25,24 +26,31 @@ import type { ArticleReadingDeps } from './application/article-reading.js';
 import { ChangeArticleReview, ListKnowledgeAuthors, RenewArticle } from './application/article-review.js';
 import { ArchiveArticle, CreateArticle, DiscardArticleDraft, PublishArticle, RestoreArticle, SaveArticleDraft } from './application/article-writing.js';
 import type { ArticleWritingDeps } from './application/article-writing.js';
+import { ArticleTermIndex } from './application/article-term-index.js';
+import { GetCustomerArticle, ReadCustomerArticleImage, SuggestArticles } from './application/customer-articles.js';
 import { KnowledgeAccessPolicy } from './application/knowledge-access.policy.js';
+import { ChangeKnowledgeSettings, GetKnowledgeSettings } from './application/knowledge-settings.js';
 import { ListKnowledgeProducts } from './application/list-knowledge-products.js';
 import type { ArticleImageNormalizer, ArticleImageStore } from './application/ports/article-images.js';
 import type { ArticleEditingStore } from './application/ports/article-editing.store.js';
 import type { KnowledgeAgentNames } from './application/ports/knowledge-agent-names.js';
 import type { KnowledgeAuthorDirectory } from './application/ports/knowledge-author.directory.js';
+import type { KnowledgeCustomerSource } from './application/ports/knowledge-customer.source.js';
 import type { KnowledgeProductDirectory } from './application/ports/knowledge-product.directory.js';
 import type { KnowledgeTopicDirectory } from './application/ports/knowledge-topic.directory.js';
 import { SweepUnusedArticleImages } from './application/sweep-unused-article-images.js';
 import type { ArticleImageRepository } from './domain/article-image.repository.js';
 import type { ArticleRepository, ArticleVersionRepository } from './domain/article.repository.js';
+import type { KnowledgeSettingsRepository } from './domain/knowledge-settings.repository.js';
 import { SharpArticleImageNormalizer } from './infrastructure/article-images/sharp-article-image.normalizer.js';
 import { ArticleImagesController } from './infrastructure/http/article-images.controller.js';
 import { ArticlesController } from './infrastructure/http/articles.controller.js';
+import { CustomerArticlesController } from './infrastructure/http/customer-articles.controller.js';
 import { KnowledgeProductsController } from './infrastructure/http/knowledge-products.controller.js';
 import { KnowledgeProductEraser } from './infrastructure/knowledge-product-eraser.js';
 import type { ArticleImageDoc } from './infrastructure/persistence/article-image.schema.js';
 import type { ArticleDoc, ArticleEditorDoc, ArticleVersionDoc } from './infrastructure/persistence/article.schema.js';
+import type { KnowledgeSettingsDoc } from './infrastructure/persistence/knowledge-settings.schema.js';
 import { KnowledgeTaskRegistration } from './infrastructure/scheduling/sweep-unused-images.task-handler.js';
 import { KnowledgeStoreModule } from './knowledge-store.module.js';
 import {
@@ -58,7 +66,10 @@ import {
   ARTICLE_VERSION_REPOSITORY,
   KNOWLEDGE_AGENT_NAMES,
   KNOWLEDGE_AUTHOR_DIRECTORY,
+  KNOWLEDGE_CUSTOMER_SOURCE,
   KNOWLEDGE_PRODUCT_DIRECTORY,
+  KNOWLEDGE_SETTINGS_MODEL,
+  KNOWLEDGE_SETTINGS_REPOSITORY,
   KNOWLEDGE_TOPIC_DIRECTORY,
 } from './knowledge.tokens.js';
 
@@ -97,8 +108,8 @@ const reading = <T>(useCase: Type<T> & (new (deps: ArticleReadingDeps) => T)): F
  * the other goes through a published event or the panel. What it asks of a product and of an agent comes through ports those contexts implement.
  */
 @Module({
-  imports: [MongoModule, SharedModule, ProductsModule, IdentityModule, ProductErasureModule, SchedulingModule, KnowledgeStoreModule],
-  controllers: [KnowledgeProductsController, ArticlesController, ArticleImagesController],
+  imports: [MongoModule, SharedModule, ProductsModule, IdentityModule, ContactsModule, ProductErasureModule, SchedulingModule, KnowledgeStoreModule],
+  controllers: [KnowledgeProductsController, ArticlesController, ArticleImagesController, CustomerArticlesController],
   providers: [
     { provide: KnowledgeAccessPolicy, useFactory: () => new KnowledgeAccessPolicy() },
     {
@@ -145,20 +156,49 @@ const reading = <T>(useCase: Type<T> & (new (deps: ArticleReadingDeps) => T)): F
         new SweepUnusedArticleImages({ images, articles, versions, store, clock, logger: new NestAppLogger(SweepUnusedArticleImages.name) }),
       inject: [ARTICLE_IMAGE_REPOSITORY, ARTICLE_REPOSITORY, ARTICLE_VERSION_REPOSITORY, ARTICLE_IMAGE_STORE, CLOCK],
     },
+    {
+      provide: GetKnowledgeSettings,
+      useFactory: (settings: KnowledgeSettingsRepository, policy: KnowledgeAccessPolicy) => new GetKnowledgeSettings({ settings, policy }),
+      inject: [KNOWLEDGE_SETTINGS_REPOSITORY, KnowledgeAccessPolicy],
+    },
+    {
+      provide: ChangeKnowledgeSettings,
+      useFactory: (settings: KnowledgeSettingsRepository, products: KnowledgeProductDirectory, policy: KnowledgeAccessPolicy, contexts: DomainContextFactory) => new ChangeKnowledgeSettings({ settings, products, policy, contexts }),
+      inject: [KNOWLEDGE_SETTINGS_REPOSITORY, KNOWLEDGE_PRODUCT_DIRECTORY, KnowledgeAccessPolicy, DOMAIN_CONTEXT_FACTORY],
+    },
+    // ADR-0170 §4: what a customer gets of the academy. The words of the articles stay in this process, so what they write is never searched for in the database.
+    { provide: ArticleTermIndex, useFactory: (articles: ArticleRepository) => new ArticleTermIndex(articles), inject: [ARTICLE_REPOSITORY] },
+    {
+      provide: SuggestArticles,
+      useFactory: (articles: ArticleRepository, settings: KnowledgeSettingsRepository, customers: KnowledgeCustomerSource, topics: KnowledgeTopicDirectory, terms: ArticleTermIndex, clock: Clock) =>
+        new SuggestArticles({ articles, settings, customers, topics, terms, clock }),
+      inject: [ARTICLE_REPOSITORY, KNOWLEDGE_SETTINGS_REPOSITORY, KNOWLEDGE_CUSTOMER_SOURCE, KNOWLEDGE_TOPIC_DIRECTORY, ArticleTermIndex, CLOCK],
+    },
+    {
+      provide: GetCustomerArticle,
+      useFactory: (articles: ArticleRepository, settings: KnowledgeSettingsRepository, customers: KnowledgeCustomerSource) => new GetCustomerArticle({ articles, settings, customers }),
+      inject: [ARTICLE_REPOSITORY, KNOWLEDGE_SETTINGS_REPOSITORY, KNOWLEDGE_CUSTOMER_SOURCE],
+    },
+    {
+      provide: ReadCustomerArticleImage,
+      useFactory: (images: ReadArticleImage, settings: KnowledgeSettingsRepository, customers: KnowledgeCustomerSource) => new ReadCustomerArticleImage({ images, settings, customers }),
+      inject: [ReadArticleImage, KNOWLEDGE_SETTINGS_REPOSITORY, KNOWLEDGE_CUSTOMER_SOURCE],
+    },
     KnowledgeTaskRegistration,
     // ADR-0115 §3: what the academy keeps of a product that is deleted.
     productEraserRegistration(
       'knowledge',
-      (articles: Model<ArticleDoc>, versions: Model<ArticleVersionDoc>, editors: Model<ArticleEditorDoc>, images: Model<ArticleImageDoc>, store: ArticleImageStore, tenants: TenantContext) =>
+      (articles: Model<ArticleDoc>, versions: Model<ArticleVersionDoc>, editors: Model<ArticleEditorDoc>, images: Model<ArticleImageDoc>, settings: Model<KnowledgeSettingsDoc>, store: ArticleImageStore, tenants: TenantContext) =>
         new KnowledgeProductEraser({
           articles: new TenantScopedCollection(articles, tenants),
           versions: new TenantScopedCollection(versions, tenants),
           editors: new TenantScopedCollection(editors, tenants),
           images: new TenantScopedCollection(images, tenants),
+          settings: new TenantScopedCollection(settings, tenants),
           store,
           logger: new NestAppLogger(KnowledgeProductEraser.name),
         }),
-      [ARTICLE_MODEL, ARTICLE_VERSION_MODEL, ARTICLE_EDITOR_MODEL, ARTICLE_IMAGE_MODEL, ARTICLE_IMAGE_STORE, TENANT_CONTEXT],
+      [ARTICLE_MODEL, ARTICLE_VERSION_MODEL, ARTICLE_EDITOR_MODEL, ARTICLE_IMAGE_MODEL, KNOWLEDGE_SETTINGS_MODEL, ARTICLE_IMAGE_STORE, TENANT_CONTEXT],
     ),
   ],
 })

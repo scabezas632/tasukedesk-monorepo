@@ -2,8 +2,8 @@
 
 - Estado: Aceptada (2026-12-24)
 - Implementación: Parcial (de la etapa 1 están Tasuke Dojo en el panel, con el selector de aplicación y los roles
-  Autor y Editor, y los artículos con sus estados, versiones, temas, tablas, avisos, imágenes y vigencia; faltan las
-  sugerencias del widget y sus indicadores, y las etapas 2 a 5)
+  Autor y Editor, y los artículos con sus estados, versiones, temas, tablas, avisos, imágenes y vigencia, y las
+  sugerencias del widget; faltan lo que el agente ve de cada lectura, los indicadores y las etapas 2 a 5)
 - Fecha: 2026-12-24
 - Decidido por el dueño del producto, 2026-12-24:
   - Tasuke Desk tendrá una academia para clientes, hecha desde cero. La documentación interna sigue en Notion.
@@ -371,7 +371,9 @@ Ninguna regla de oro cambia.
 - **Una regla de lint comprueba ese límite.** Hoy está escrita en la guía del monorepo, pero `eslint.config.mjs` solo
   separa capas, no contextos. Este contexto sería el primero con la regla aplicada.
 - **La búsqueda tiene su propio puerto e índice**, con el motor que ya eligió la organización (ADR-0082). `TicketSearch`
-  conoce los filtros y permisos de los tickets, así que no se reutiliza.
+  conoce los filtros y permisos de los tickets, así que no se reutiliza. *(Aprobado por el dueño del producto,
+  2026-12-24)* En la etapa 1 las sugerencias se ordenan en la memoria de la API, sin índice: son hasta 1000 artículos por
+  producto. El índice del motor elegido llega con la búsqueda de `<tasuke-academy>`, en la etapa 2.
 - **Una plataforma aparte no trae independencia todavía:** la academia necesita la identidad del cliente, los productos,
   los temas, la marca, el SDK y las versiones de Tasuke Desk. Convendría separarla si se ofrece sin Desk, o si tiene un
   equipo con su propio ritmo de versiones. Con el límite comprobado, se puede extraer.

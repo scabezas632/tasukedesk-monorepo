@@ -1,13 +1,16 @@
 import { createClient, GROUP_KEY_HEADER, PRODUCT_KEY_HEADER, TasukeApiError, TasukeNetworkError, toApiError } from '@tasuke/sdk';
 import type {
+  ArticleSuggestion,
   Attachment,
   CustomerAliasList,
+  CustomerArticle,
   CustomerAttachmentRules,
   CustomerForm,
   CustomerMessageCreated,
   CustomerTicketList,
   CustomerTicketView,
   CustomerTopicList,
+  SuggestArticlesRequest,
   SystemContextRequest,
   TicketCustomFields,
   TasukeClient,
@@ -62,6 +65,9 @@ export interface OpenTicketInput {
 
 /** How much of a file went out, from 0 to 1. */
 export type UploadProgress = (fraction: number) => void;
+
+/** The most the API takes of what the customer is writing (`MAX_SUGGESTION_TEXT` of the contracts): what is longer is cut, never refused. */
+const MAX_SUGGESTION_TEXT = 4000;
 
 /** Tickets per page of «Mis consultas». */
 export const PAGE_SIZE = 20;
@@ -232,6 +238,25 @@ export class WidgetApi {
   /** Forgets the form read for this alias, so the next `customerForm` reads it again. */
   forgetCustomerForm(aliasId?: string): void {
     this.forms.delete(aliasId ?? '');
+  }
+
+  /**
+   * ADR-0170 §4: at most three articles for the request being written, the best first. What the customer has written and not sent goes in the body, only to be
+   * compared: the API neither keeps nor logs it. Asked only while the form says `suggestsArticles`.
+   */
+  async suggestArticles(request: SuggestArticlesRequest): Promise<readonly ArticleSuggestion[]> {
+    const text = request.text?.slice(0, MAX_SUGGESTION_TEXT);
+    return (await this.call(() => this.client.customerArticlesSuggest({ ...request, ...(text === undefined ? {} : { text }) }))).items;
+  }
+
+  /** What is published of an article of the customer's product (for a group, of the alias's product). */
+  article(articleId: string, aliasId?: string): Promise<CustomerArticle> {
+    return this.call(() => this.client.customerArticlesRead(articleId, aliasId === undefined ? {} : { aliasId }));
+  }
+
+  /** The bytes of an image an article shows: like a file of a request, the route asks for the token, so the caller turns the `Blob` into an object URL. */
+  articleImage(imageId: string, aliasId?: string): Promise<Blob> {
+    return this.call(() => this.client.customerArticlesImage(imageId, aliasId === undefined ? {} : { aliasId }));
   }
 
   /**

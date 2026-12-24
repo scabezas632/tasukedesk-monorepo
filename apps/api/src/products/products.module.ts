@@ -77,6 +77,7 @@ import type { TeamRepository } from './domain/team.repository.js';
 import type { WorkflowRepository } from './domain/workflow.repository.js';
 import { IntegrationSettingsModule } from '../installation/integration-settings.module.js';
 import { PRODUCT_CONFIGURATION_EXPORTS, PRODUCT_CONFIGURATION_PROVIDERS } from './product-configuration.providers.js';
+import { CustomerProductSource } from './application/customer-product-source.js';
 import { CUSTOM_FIELD_EXPORTS, CUSTOM_FIELD_PROVIDERS } from './custom-field.providers.js';
 import { PRODUCT_READ_EXPORTS, PRODUCT_READ_PROVIDERS } from './product-read.providers.js';
 import { AgentDeactivatedHandler } from './infrastructure/messaging/agent-deactivated.handler.js';
@@ -105,7 +106,8 @@ import { AUTOMATION_PRODUCT_DIRECTORY, AUTOMATION_PRODUCT_LIST, AUTOMATION_PRODU
 import { ProductsAutomationDirectory } from './infrastructure/automation-directories.js';
 import { CANNED_RESPONSE_PRODUCT_DIRECTORY, CANNED_RESPONSE_TEAM_DIRECTORY, CANNED_RESPONSE_TOPIC_DIRECTORY } from '../canned-responses/canned-responses.tokens.js';
 import { KnowledgeStoreModule } from '../knowledge/knowledge-store.module.js';
-import { KNOWLEDGE_PRODUCT_DIRECTORY, KNOWLEDGE_TOPIC_DIRECTORY } from '../knowledge/knowledge.tokens.js';
+import { KNOWLEDGE_CUSTOMER_SOURCE, KNOWLEDGE_PRODUCT_DIRECTORY, KNOWLEDGE_TOPIC_DIRECTORY } from '../knowledge/knowledge.tokens.js';
+import { ProductsKnowledgeCustomerSource } from './infrastructure/products-knowledge-customer.source.js';
 import { ProductsKnowledgeProductDirectory, ProductsKnowledgeTopicDirectory } from './infrastructure/products-knowledge-product.directory.js';
 import { ProductsStatusBoardDirectory, TICKET_STATUS_BOARD_DIRECTORY } from './infrastructure/ticketing-status-board.directory.js';
 import { ProductsActivityDirectory, ProductsAliasDirectory, ProductsCompanyTagDirectory, ProductsCustomFieldFormDirectory, ProductsIntakeDirectory, ProductsInternalRequestTargetDirectory, ProductsStatusDirectory, ProductsReplySettingsDirectory, ProductsTagDirectory, ProductsTeamDirectory, ProductsTopicDirectory, ProductsWidgetOriginDirectory, ProductsWorkflowDirectory, ProductsWorkflowMigrationDirectory } from './infrastructure/ticketing-directories.js';
@@ -508,6 +510,8 @@ class ProductsTaskRegistration implements OnModuleInit {
     { provide: CANNED_RESPONSE_PRODUCT_DIRECTORY, useFactory: (products: ProductRepository) => new ProductsCannedResponseProductDirectory(products), inject: [PRODUCT_REPOSITORY] },
     // ADR-0170 §9: the names of the products somebody opens in Dojo, maybe without a role in Desk.
     { provide: KNOWLEDGE_PRODUCT_DIRECTORY, useFactory: (products: ProductReader) => new ProductsKnowledgeProductDirectory(products), inject: [PRODUCT_READER] },
+    // ADR-0170 §2, §4: the articles a customer reads are those of the product their form is of.
+    { provide: KNOWLEDGE_CUSTOMER_SOURCE, useFactory: (source: CustomerProductSource) => new ProductsKnowledgeCustomerSource(source), inject: [CustomerProductSource] },
     { provide: KNOWLEDGE_TOPIC_DIRECTORY, useFactory: (trees: TopicTreeRepository) => new ProductsKnowledgeTopicDirectory(trees), inject: [TOPIC_TREE_REPOSITORY] },
     // ADR-0085: what the automation rules ask of products (the topics, statuses and teams a rule names; ADR-0091 §5: the tags; ADR-0116 §14: the aliases).
     {
@@ -593,7 +597,7 @@ class ProductsTaskRegistration implements OnModuleInit {
     ...SLA_POLICY_EXPORTS,
     TICKET_TRIAGE_DIRECTORY,
     CANNED_RESPONSE_TEAM_DIRECTORY, CANNED_RESPONSE_TOPIC_DIRECTORY, CANNED_RESPONSE_PRODUCT_DIRECTORY,
-    KNOWLEDGE_PRODUCT_DIRECTORY, KNOWLEDGE_TOPIC_DIRECTORY,
+    KNOWLEDGE_PRODUCT_DIRECTORY, KNOWLEDGE_TOPIC_DIRECTORY, KNOWLEDGE_CUSTOMER_SOURCE,
     AUTOMATION_PRODUCT_DIRECTORY, AUTOMATION_PRODUCT_NOTICES, AUTOMATION_PRODUCT_LIST,
     PRODUCT_GROUP_REPOSITORY, ...PRODUCT_GROUP_USE_CASES,
   ],

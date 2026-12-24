@@ -21,6 +21,8 @@ export const knowledgeEventSchemas = {
   'knowledge.article-renewed': z.strictObject({ articleId: id, productId: id, reviewOn: z.iso.date() }),
   /** An editor named the person in charge or the day of its review; no day while it is not published. */
   'knowledge.article-review-changed': z.strictObject({ articleId: id, productId: id, ownerId: id, reviewOn: z.iso.date().nullable() }),
+  /** ADR-0170 §4: whether the widget of the product offers articles before a ticket. */
+  'knowledge.settings-changed': z.strictObject({ productId: id, suggestsArticles: z.boolean() }),
 } as const;
 
 export type KnowledgeEventType = keyof typeof knowledgeEventSchemas;

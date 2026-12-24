@@ -1,0 +1,284 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import '../new-ticket.js';
+import type { TasukeNewTicket } from '../new-ticket.js';
+import { ids, mount, recordEvents, respond, settle, shadow, stubApi, text } from './support.js';
+import type { StubbedCall } from './support.js';
+
+const ARTICLE = '0198f0c1-7b2e-7c3a-9d41-5a6e2f8b1e01';
+const OTHER = '0198f0c1-7b2e-7c3a-9d41-5a6e2f8b1e02';
+const IMAGE = '0198f0c1-7b2e-7c3a-9d41-5a6e2f8b1e11';
+const topics = [
+  { id: ids.a, name: 'Acceso', parentTopicId: null, depth: 1 },
+  { id: ids.b, name: 'Clave', parentTopicId: ids.a, depth: 2 },
+];
+const suggestion = (id = ARTICLE, title = 'Cambiar la clave', language = 'es') => ({ id, title, summary: 'Los pasos para cambiarla.', language });
+const article = { ...suggestion(), text: ['Abre **tu perfil**.', `![Pantalla de perfil](attachment:${IMAGE})`, '| Rol | Puede |\n| --- | --- |\n| Autor | `Escribir` |', '> [!WARNING]\n> Guarda antes de salir.', '[La guía](https://example.test/guia)'].join('\n\n') };
+const form = (suggestsArticles: boolean) => ({ fields: [], topics: [], suggestsArticles });
+
+/** ADR-0170 §4: a product that suggests articles before a request. */
+describe('<tasuke-new-ticket> with the articles of the product', () => {
+  const created: string[] = [];
+  const revoked: string[] = [];
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
+    vi.spyOn(URL, 'createObjectURL').mockImplementation(() => {
+      created.push(`blob:${created.length}`);
+      return created.at(-1) as string;
+    });
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation((url) => void revoked.push(url));
+  });
+  afterEach(() => {
+    document.body.replaceChildren();
+    created.length = 0;
+    revoked.length = 0;
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  const routes = (overrides: Parameters<typeof stubApi>[0] = {}) => ({
+    'GET /v1/me/topics': respond.json({ items: topics }),
+    'GET /v1/me/form': respond.json(form(true)),
+    'POST /v1/me/article-suggestions': respond.json({ items: [suggestion(), suggestion(OTHER, 'Invite someone', 'en')] }),
+    [`GET /v1/me/articles/${ARTICLE}`]: respond.json(article),
+    [`GET /v1/me/article-images/${IMAGE}`]: () => new Response(new Blob(['x'], { type: 'image/webp' }), { status: 200, headers: { 'content-type': 'image/webp' } }),
+    'POST /v1/tickets': respond.json({ id: ids.a, number: 'OBR-1050' }, 201),
+    ...overrides,
+  });
+  const part = (element: Element, name: string) => shadow(element).querySelector<HTMLElement>(`[part~="${name}"]`);
+  const parts = (element: Element, name: string) => [...shadow(element).querySelectorAll<HTMLElement>(`[part~="${name}"]`)];
+  const asked = (calls: readonly StubbedCall[]) => calls.filter((call) => call.path.includes('article-suggestions')).map((call) => call.body);
+  const choose = async (element: TasukeNewTicket, id: string, value: string) => {
+    const select = shadow(element).querySelector<HTMLSelectElement>(`#${id}`);
+    if (select === null) throw new Error(`No #${id}`);
+    select.value = value;
+    select.dispatchEvent(new Event('change'));
+    await settle(element);
+  };
+  const write = async (element: TasukeNewTicket, id: 'subject' | 'message', value: string) => {
+    const control = shadow(element).querySelector<HTMLInputElement>(`#${id}`);
+    if (control === null) throw new Error(`No #${id}`);
+    control.value = value;
+    control.dispatchEvent(new Event('input'));
+    await element.updateComplete;
+  };
+  const pause = async (element: TasukeNewTicket) => {
+    await vi.advanceTimersByTimeAsync(700);
+    await settle(element);
+  };
+  const click = async (element: TasukeNewTicket, target: HTMLElement | null | undefined) => {
+    if (target === null || target === undefined) throw new Error('Nothing to click');
+    target.click();
+    await settle(element);
+  };
+  const opened = async (overrides: Parameters<typeof stubApi>[0] = {}) => {
+    const api = stubApi(routes(overrides));
+    const element = await mount<TasukeNewTicket>('tasuke-new-ticket');
+    await choose(element, 'topic-1', ids.a);
+    await write(element, 'message', 'No encuentro mi clave');
+    await pause(element);
+    await click(element, parts(element, 'article-button')[0]);
+    return { api, element };
+  };
+
+  it.each([
+    ['says no', respond.json(form(false))],
+    ['is older and says nothing', respond.json({ fields: [], topics: [] })],
+    ['cannot be read', respond.problem(500, 'INTERNAL_ERROR')],
+  ])('asks for nothing more and draws what it always did while the form %s', async (_, answer) => {
+    const api = stubApi(routes({ 'GET /v1/me/form': answer }));
+    const element = await mount<TasukeNewTicket>('tasuke-new-ticket');
+    await choose(element, 'topic-1', ids.a);
+    await write(element, 'message', 'No encuentro mi clave');
+    await pause(element);
+    expect(api.calls.map((call) => call.path).sort()).toEqual(['/v1/me/form', '/v1/me/topics']);
+    expect(shadow(element).innerHTML).not.toContain('article');
+  });
+
+  it('offers articles as soon as there is a topic, above the message, and says how many to assistive technology', async () => {
+    const api = stubApi(routes());
+    const element = await mount<TasukeNewTicket>('tasuke-new-ticket');
+    expect(asked(api.calls)).toEqual([]);
+    expect(part(element, 'articles')).toBeNull();
+    await choose(element, 'topic-1', ids.a);
+    expect(asked(api.calls)).toEqual([{ topicId: ids.a, language: 'es' }]);
+    const card = part(element, 'articles');
+    expect(text(card?.querySelector('h3'))).toBe('Quizás esto te sirva');
+    expect(parts(element, 'article-button').map(text)).toEqual(['Cambiar la clave Los pasos para cambiarla.', 'Invite someone Los pasos para cambiarla.']);
+    expect(parts(element, 'article-button').map((button) => button.getAttribute('lang'))).toEqual(['es', 'en']);
+    expect(text(shadow(element).querySelector('.articles-found'))).toBe('2 artículos que podrían servirte');
+    expect(card?.compareDocumentPosition(part(element, 'message-card') as Node)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    await choose(element, 'topic-2', ids.b);
+    expect(asked(api.calls)).toHaveLength(2);
+    expect(asked(api.calls)[1]).toEqual({ topicId: ids.b, language: 'es' });
+  });
+
+  it('refines them with the subject and the message once the customer pauses, never twice for the same words', async () => {
+    const api = stubApi(routes({ 'POST /v1/me/article-suggestions': [respond.json({ items: [suggestion()] }), respond.json({ items: [suggestion(OTHER, 'Otro')] })] }));
+    const element = await mount<TasukeNewTicket>('tasuke-new-ticket');
+    await choose(element, 'topic-1', ids.a);
+    await write(element, 'subject', 'Clave');
+    await write(element, 'message', 'No la');
+    await write(element, 'message', 'No la encuentro ');
+    expect(asked(api.calls)).toHaveLength(1);
+    await pause(element);
+    expect(asked(api.calls)).toEqual([{ topicId: ids.a, language: 'es' }, { topicId: ids.a, text: 'Clave\nNo la encuentro', language: 'es' }]);
+    expect(parts(element, 'article-button').map(text)).toEqual(['Otro Los pasos para cambiarla.']);
+    await write(element, 'message', 'No la encuentro');
+    await pause(element);
+    expect(asked(api.calls)).toHaveLength(2);
+  });
+
+  it('cuts a long text instead of being refused', async () => {
+    const api = stubApi(routes());
+    const element = await mount<TasukeNewTicket>('tasuke-new-ticket');
+    await write(element, 'message', 'clave '.repeat(2000));
+    await pause(element);
+    expect((asked(api.calls)[0] as { text: string }).text).toHaveLength(4000);
+  });
+
+  it('offers them under the message when only the words brought them, so what is being written does not move', async () => {
+    const api = stubApi(routes({ 'GET /v1/me/topics': respond.json({ items: [] }) }));
+    const element = await mount<TasukeNewTicket>('tasuke-new-ticket');
+    await write(element, 'message', 'No');
+    await pause(element);
+    expect(asked(api.calls)).toEqual([]); // two letters say nothing
+    await write(element, 'message', 'No encuentro mi clave');
+    await pause(element);
+    expect(asked(api.calls)).toEqual([{ text: 'No encuentro mi clave', language: 'es' }]);
+    expect(part(element, 'articles')?.compareDocumentPosition(part(element, 'message-card') as Node)).toBe(Node.DOCUMENT_POSITION_PRECEDING);
+  });
+
+  it('stays as it was when they cannot be read, and never waits for them to send', async () => {
+    let release: (response: Response) => void = () => undefined;
+    const slow = () => new Promise<Response>((resolve) => (release = resolve)) as unknown as Response;
+    const api = stubApi(routes({ 'POST /v1/me/article-suggestions': [respond.problem(500, 'INTERNAL_ERROR'), slow] }));
+    const element = await mount<TasukeNewTicket>('tasuke-new-ticket');
+    await choose(element, 'topic-1', ids.a);
+    expect(part(element, 'articles')).toBeNull();
+    expect(text(shadow(element).querySelector('[role="alert"]'))).toBe('');
+    await write(element, 'message', 'No encuentro mi clave');
+    await pause(element);
+    expect(asked(api.calls)).toHaveLength(2);
+    expect(part(element, 'submit')?.getAttribute('aria-disabled')).toBe('false');
+    await click(element, part(element, 'submit'));
+    expect(text(part(element, 'sent')?.querySelector('h2'))).toBe('Enviamos tu consulta OBR-1050');
+    release(respond.json({ items: [suggestion()] }));
+    await click(element, part(element, 'home')); // the empty form again
+    expect(part(element, 'articles')).toBeNull();
+    expect(asked(api.calls)).toHaveLength(2);
+  });
+
+  it('forgets those of a topic when another one brings none or cannot be read', async () => {
+    stubApi(routes({ 'POST /v1/me/article-suggestions': [respond.json({ items: [suggestion()] }), respond.problem(503, 'UNAVAILABLE')] }));
+    const element = await mount<TasukeNewTicket>('tasuke-new-ticket');
+    await choose(element, 'topic-1', ids.a);
+    expect(parts(element, 'article-button')).toHaveLength(1);
+    await choose(element, 'topic-2', ids.b);
+    expect(part(element, 'articles')).toBeNull();
+    await choose(element, 'topic-1', '');
+    expect(part(element, 'articles')).toBeNull();
+  });
+
+  it('opens an article in place of the form: its words, table, notice, image and links, in its own language', async () => {
+    const events = recordEvents('tasuke:article-opened');
+    const { api, element } = await opened();
+    expect(api.calls.at(-2)).toEqual({ method: 'GET', path: `/v1/me/articles/${ARTICLE}`, body: undefined });
+    expect(events).toEqual([{ type: 'tasuke:article-opened', detail: { articleId: ARTICLE } }]);
+    expect(shadow(element).querySelector<HTMLElement>('form')?.hidden).toBe(true);
+    const view = part(element, 'article');
+    expect(view?.getAttribute('lang')).toBe('es');
+    expect(text(view?.querySelector('h2'))).toBe('Cambiar la clave');
+    expect(shadow(element).activeElement).toBe(view?.querySelector('h2'));
+    expect(view?.querySelector('strong')?.textContent).toBe('tu perfil');
+    expect([...(view?.querySelectorAll('th') ?? [])].map(text)).toEqual(['Rol', 'Puede']);
+    expect([...(view?.querySelectorAll('td') ?? [])].map(text)).toEqual(['Autor', 'Escribir']);
+    const scroller = view?.querySelector('[part~="article-table"]');
+    expect([scroller?.getAttribute('tabindex'), scroller?.getAttribute('role'), scroller?.getAttribute('aria-label')]).toEqual(['0', 'group', 'Tabla']);
+    expect(text(view?.querySelector('[part~="article-callout"]'))).toBe('Atención Guarda antes de salir.');
+    expect(view?.querySelector('img')?.getAttribute('src')).toBe('blob:0');
+    expect(view?.querySelector('img')?.getAttribute('alt')).toBe('Pantalla de perfil');
+    expect([view?.querySelector('a')?.getAttribute('target'), view?.querySelector('a')?.getAttribute('rel')]).toEqual(['_blank', 'noopener noreferrer']);
+    expect(text(part(element, 'article-question')?.querySelector('h3'))).toBe('¿Resolvió tu consulta?');
+  });
+
+  it.each(['article-continue', 'article-back'])('goes back to the form as it was with %s', async (name) => {
+    const events = recordEvents('tasuke:article-closed');
+    const { api, element } = await opened();
+    await click(element, part(element, name));
+    expect(events).toEqual([{ type: 'tasuke:article-closed', detail: { articleId: ARTICLE } }]);
+    expect(part(element, 'article')).toBeNull();
+    expect(shadow(element).querySelector<HTMLElement>('form')?.hidden).toBe(false);
+    expect(shadow(element).querySelector<HTMLTextAreaElement>('#message')?.value).toBe('No encuentro mi clave');
+    expect(shadow(element).querySelector<HTMLSelectElement>('#topic-1')?.value).toBe(ids.a);
+    expect(shadow(element).activeElement).toBe(parts(element, 'article-button')[0]);
+    expect(revoked).toEqual(created);
+    expect(asked(api.calls)).toHaveLength(2);
+  });
+
+  it('closes the form on «Sí», says that nothing was sent, and lets the customer take it back', async () => {
+    const { api, element } = await opened();
+    await click(element, part(element, 'article-resolved'));
+    const view = part(element, 'resolved');
+    expect(view?.getAttribute('role')).toBe('status');
+    expect(text(view?.querySelector('h2'))).toBe('Nos alegra que lo hayas resuelto');
+    expect(text(view)).toContain('No enviamos ninguna consulta.');
+    expect(shadow(element).activeElement).toBe(view?.querySelector('h2'));
+    expect(api.calls.some((call) => call.path === '/v1/tickets')).toBe(false);
+    await click(element, part(element, 'keep-writing'));
+    expect(part(element, 'resolved')).toBeNull();
+    expect(shadow(element).querySelector<HTMLTextAreaElement>('#message')?.value).toBe('No encuentro mi clave');
+    expect(shadow(element).activeElement?.id).toBe('message');
+  });
+
+  it('offers an empty form after «Volver al inicio», and tells the host', async () => {
+    const { element } = await opened();
+    await click(element, part(element, 'article-resolved'));
+    const events = recordEvents('tasuke:home-requested', 'tasuke:ticket-created');
+    await click(element, part(element, 'home'));
+    expect(events).toEqual([{ type: 'tasuke:home-requested', detail: {} }]);
+    expect(shadow(element).querySelector<HTMLTextAreaElement>('#message')?.value).toBe('');
+    expect(shadow(element).querySelector<HTMLSelectElement>('#topic-1')?.value).toBe('');
+    expect(part(element, 'articles')).toBeNull();
+  });
+
+  it('says when an article is no longer there or could not be read, with the way back', async () => {
+    const { element } = await opened({ [`GET /v1/me/articles/${ARTICLE}`]: respond.problem(404, 'ARTICLE_NOT_FOUND') });
+    expect(text(part(element, 'error'))).toContain('Este artículo ya no está disponible.');
+    expect(part(element, 'article-question')).toBeNull();
+    await click(element, part(element, 'article-back'));
+    expect(shadow(element).querySelector<HTMLTextAreaElement>('#message')?.value).toBe('No encuentro mi clave');
+  });
+
+  it('reads it again on «Reintentar»', async () => {
+    const { element } = await opened({ [`GET /v1/me/articles/${ARTICLE}`]: [respond.problem(500, 'INTERNAL_ERROR'), respond.json(article)] });
+    await click(element, part(element, 'error')?.querySelector('button'));
+    expect(text(part(element, 'article')?.querySelector('h2'))).toBe('Cambiar la clave');
+  });
+
+  it('keeps the words of an image that cannot be read', async () => {
+    const { element } = await opened({ [`GET /v1/me/article-images/${IMAGE}`]: respond.problem(404, 'ARTICLE_IMAGE_NOT_FOUND') });
+    expect(part(element, 'article')?.querySelector('img')).toBeNull();
+    expect(text(part(element, 'inline-image-label'))).toBe('[imagen: Pantalla de perfil]');
+  });
+
+  it('asks a group for those of the alias the customer chose', async () => {
+    const aliases = [{ id: 'alias-1', label: 'Mi cuenta', topics }, { id: 'alias-2', label: 'Otra', topics: [] }];
+    const api = stubApi(
+      routes({
+        'GET /v1/me/aliases': respond.json({ items: aliases }),
+        'GET /v1/me/form?aliasId=alias-1': respond.json(form(true)),
+        'GET /v1/me/form?aliasId=alias-2': respond.json(form(false)),
+      }),
+    );
+    const element = await mount<TasukeNewTicket>('tasuke-new-ticket', { 'group-key': 'group-1' });
+    await choose(element, 'alias', 'alias-1');
+    expect(asked(api.calls)).toEqual([{ aliasId: 'alias-1', language: 'es' }]);
+    await click(element, parts(element, 'article-button')[0]);
+    expect(api.calls.map((call) => call.path)).toEqual(expect.arrayContaining([`/v1/me/articles/${ARTICLE}?aliasId=alias-1`, `/v1/me/article-images/${IMAGE}?aliasId=alias-1`]));
+    await click(element, part(element, 'article-back'));
+    await choose(element, 'alias', 'alias-2');
+    expect(part(element, 'articles')).toBeNull();
+    expect(asked(api.calls)).toHaveLength(1);
+  });
+});

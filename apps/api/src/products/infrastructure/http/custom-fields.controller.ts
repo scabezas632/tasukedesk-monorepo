@@ -46,6 +46,7 @@ const catalogToWire = (view: CustomFieldCatalogView): CustomFieldCatalog => ({
 const formToWire = (view: CustomerFormView): CustomerForm => ({
   fields: view.fields.map((f) => ({ ...f, options: f.options.map((o) => ({ ...o })), condition: f.condition === null ? null : { ...f.condition, values: [...f.condition.values] } })),
   topics: view.topics.map((t) => ({ ...t, fieldRules: t.fieldRules.map((r) => ({ ...r })) })),
+  suggestsArticles: view.suggestsArticles,
 });
 
 /**
@@ -179,7 +180,7 @@ export class CustomFieldsController {
    * token (a HOST one with the options this request's token signed, left out without them) and the rules of
    * its active topics, so the widget evaluates the form locally with the API's resolver. Only a customer gets in (`ContactAuthGuard`). A group's widget (ADR-0116) names
    * the alias the customer chose (`aliasId`) and reads that alias's product's form; 422 `CUSTOMER_FORM_REQUIRES_ALIAS` without one, and 422 `ALIAS_NOT_AVAILABLE` for one
-   * the group does not offer now or one sent through a product's widget. The use case decides who reads which form (golden rule 9).
+   * the group does not offer now or one sent through a product's widget. `suggestsArticles` (ADR-0170 §4) says whether the widget offers articles before the ticket. The use case decides who reads which form (golden rule 9).
    */
   @Get('me/form')
   @UseGuards(ContactAuthGuard)

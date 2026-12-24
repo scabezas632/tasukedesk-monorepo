@@ -1,14 +1,16 @@
-import { Controller, Get, Param, UseGuards } from '@nestjs/common';
-import { knowledgeAuthorListSchema, knowledgeProductListSchema, knowledgeTopicListSchema } from '@tasuke/contracts';
-import type { KnowledgeAuthorList, KnowledgeProductList, KnowledgeTopicList } from '@tasuke/contracts';
+import { Body, Controller, Get, HttpCode, Param, Put, UseGuards } from '@nestjs/common';
+import { knowledgeAuthorListSchema, knowledgeProductListSchema, knowledgeSettingsSchema, knowledgeTopicListSchema } from '@tasuke/contracts';
+import type { KnowledgeAuthorList, KnowledgeProductList, KnowledgeSettings, KnowledgeTopicList } from '@tasuke/contracts';
 import { z } from 'zod';
 import type { AgentActorRef } from '../../../identity/application/actor-ref.assembler.js';
 import { AgentAuthGuard, CurrentActor } from '../../../identity/infrastructure/http/agent-auth.guard.js';
+import { ApiNoContent } from '../../../shared/infrastructure/http/openapi/api-no-content.decorator.js';
 import { ApiOk } from '../../../shared/infrastructure/http/openapi/api-ok.decorator.js';
 import { ApiProblems } from '../../../shared/infrastructure/http/openapi/api-problems.decorator.js';
 import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
 import { ListKnowledgeTopics } from '../../application/article-reading.js';
 import { ListKnowledgeAuthors } from '../../application/article-review.js';
+import { ChangeKnowledgeSettings, GetKnowledgeSettings } from '../../application/knowledge-settings.js';
 import { ListKnowledgeProducts } from '../../application/list-knowledge-products.js';
 
 const productPath = z.object({ productId: z.string().min(1).max(100) });
@@ -21,6 +23,8 @@ export class KnowledgeProductsController {
     private readonly listProducts: ListKnowledgeProducts,
     private readonly listTopics: ListKnowledgeTopics,
     private readonly listAuthors: ListKnowledgeAuthors,
+    private readonly getSettings: GetKnowledgeSettings,
+    private readonly configure: ChangeKnowledgeSettings,
   ) {}
 
   /** The products the caller opens in Dojo, by name, and what they may do in each: `READER`, `AUTHOR`, `EDITOR` or `ADMIN`. Empty without a role in any product. */
@@ -48,5 +52,24 @@ export class KnowledgeProductsController {
   @ApiProblems(401, 403, 500)
   async authors(@Param({ schema: productPath }) path: ProductPath, @CurrentActor() actor: AgentActorRef): Promise<KnowledgeAuthorList> {
     return { items: orProblem(await this.listAuthors.execute({ actor, productId: path.productId })).map((author) => ({ ...author })) };
+  }
+
+  /** What the product decided of its academy (ADR-0170 §4), for who administers it. Everything is off until they turn it on. */
+  @Get(':productId/settings')
+  @UseGuards(AgentAuthGuard)
+  @ApiOk(knowledgeSettingsSchema)
+  @ApiProblems(401, 403, 500)
+  async settings(@Param({ schema: productPath }) path: ProductPath, @CurrentActor() actor: AgentActorRef): Promise<KnowledgeSettings> {
+    return { ...orProblem(await this.getSettings.execute({ actor, productId: path.productId })) };
+  }
+
+  /** Whoever administers the product turns «Sugerir artículos en el widget» on and off. The widgets that are open take it with the next form they read. */
+  @Put(':productId/settings')
+  @HttpCode(204)
+  @UseGuards(AgentAuthGuard)
+  @ApiNoContent({ description: 'The settings are the ones sent' })
+  @ApiProblems(400, 401, 403, 409, 422, 500)
+  async changeSettings(@Param({ schema: productPath }) path: ProductPath, @Body({ schema: knowledgeSettingsSchema }) body: KnowledgeSettings, @CurrentActor() actor: AgentActorRef): Promise<void> {
+    orProblem(await this.configure.execute({ actor, productId: path.productId, ...body }));
   }
 }

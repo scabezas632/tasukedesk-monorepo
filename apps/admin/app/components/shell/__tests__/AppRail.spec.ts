@@ -196,6 +196,12 @@ describe('the rail in Dojo', () => {
     expect(wrapper.get('.rail__brand').attributes('href')).toBe('/dojo');
   });
 
+  it('has the settings of the product for who administers it, and only the page that is open is current', () => {
+    const links = (props: object) => mountRail({ ...dojo, ...props }).get('nav[aria-label="Principal"]').findAll('a').map((link) => [link.text(), link.attributes('href'), link.attributes('aria-current')]);
+    expect(links({ dojoAccess: 'ADMIN', currentPath: '/dojo/settings' })).toEqual([['Artículos', '/dojo', undefined], ['Configuración', '/dojo/settings', 'page']]);
+    expect(links({ dojoAccess: 'EDITOR' })).toEqual([['Artículos', '/dojo', 'page']]);
+  });
+
   it('names the product, which has no prefix here', () => {
     expect(mountRail(dojo).get('[data-part="switcher-name"]').text()).toBe('Mesa de ayuda');
   });

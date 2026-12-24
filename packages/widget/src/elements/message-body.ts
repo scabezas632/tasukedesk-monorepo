@@ -1,7 +1,74 @@
-import { html, nothing } from 'lit';
+import { css, html, nothing } from 'lit';
 import type { TemplateResult } from 'lit';
 import { attachmentReferencesOf, isAllowedHref, parseMessageMarkdown } from '@tasuke/sdk';
 import type { CustomerTicketViewMessagesItem, MarkdownBlock, MarkdownDocument, MarkdownInline, MarkdownList } from '@tasuke/sdk';
+
+/** What a body of the markdown subset looks like, in a letter and in an article: its container has the class `markdown` and lays its blocks out. */
+export const markdownStyles = css`
+  .markdown p,
+  .markdown li,
+  .markdown h3,
+  .markdown h4,
+  .markdown h5,
+  .markdown h6 {
+    margin: 0;
+    white-space: pre-wrap;
+  }
+  .markdown h3,
+  .markdown h4,
+  .markdown h5,
+  .markdown h6 {
+    font-family: var(--_font-heading);
+    font-size: 1rem;
+    font-weight: 700;
+    line-height: 1.3;
+  }
+  .markdown ul,
+  .markdown ol {
+    margin: 0;
+    padding-inline-start: var(--_space-5);
+  }
+  .markdown blockquote {
+    display: grid;
+    gap: var(--_space-2);
+    margin: 0;
+    padding-inline-start: var(--_space-3);
+    border-inline-start: 3px solid var(--_line);
+    color: var(--_muted);
+  }
+  .markdown code,
+  .markdown pre {
+    font-family: monospace;
+    font-size: 0.875em;
+    background: var(--_sunken);
+    border-radius: var(--_radius-sm);
+  }
+  .markdown code {
+    padding: 0 var(--_space-1);
+  }
+  .markdown pre {
+    margin: 0;
+    padding: var(--_space-2) var(--_space-3);
+    overflow-x: auto;
+    white-space: pre;
+  }
+  .markdown pre code {
+    padding: 0;
+    background: none;
+  }
+  .markdown a {
+    color: var(--_accent);
+    text-underline-offset: 2px;
+  }
+  /* An image in the flow of the words: no wider than the letter. */
+  .inline-image {
+    display: inline-block;
+    max-inline-size: 100%;
+    height: auto;
+    vertical-align: middle;
+    border-radius: var(--_radius-sm);
+  }
+`;
 
 /** What a drawn body needs from its letter: the files of that message only, never another's. */
 export interface BodyFiles {
@@ -45,27 +112,36 @@ export const inlineImageIdsOf = (document: MarkdownDocument): readonly string[] 
 
 /**
  * A body in the closed subset of ADR-0087, drawn with Lit templates only: every text is bound as text, so no HTML of the message is ever interpreted. Headings
- * sit below the letter's own `h3` (`#` is an `h4`, as in the panel); a link shows its words and opens in a new tab with no way back to the page.
+ * sit below the letter's own `h3` (`#` is an `h4`, as in the panel), or below the `h2` of an article (`top` 3); a link shows its words and opens in a new tab
+ * with no way back to the page.
  */
-export function renderMarkdown(document: MarkdownDocument, files: BodyFiles): TemplateResult {
-  return html`${document.blocks.map((node) => block(node, files))}`;
+export function renderMarkdown(document: MarkdownDocument, files: BodyFiles, top: HeadingLevel = 4): TemplateResult {
+  return html`${document.blocks.map((node) => block(node, files, top))}`;
 }
 
-function block(node: MarkdownBlock, files: BodyFiles): TemplateResult {
+/** The level a `#` is drawn at. */
+export type HeadingLevel = 3 | 4;
+
+function block(node: MarkdownBlock, files: BodyFiles, top: HeadingLevel): TemplateResult {
   switch (node.type) {
     case 'paragraph':
       return html`<p>${inlines(node.children, files)}</p>`;
     case 'heading':
-      if (node.level === 1) return html`<h4>${inlines(node.children, files)}</h4>`;
-      if (node.level === 2) return html`<h5>${inlines(node.children, files)}</h5>`;
-      return html`<h6>${inlines(node.children, files)}</h6>`;
+      return heading(top + node.level - 1, inlines(node.children, files));
     case 'list':
       return list(node, files);
     case 'quote':
-      return html`<blockquote>${node.children.map((child) => block(child, files))}</blockquote>`;
+      return html`<blockquote>${node.children.map((child) => block(child, files, top))}</blockquote>`;
     case 'codeBlock':
       return html`<pre><code>${node.value}</code></pre>`;
   }
+}
+
+function heading(level: number, content: Array<TemplateResult | string>): TemplateResult {
+  if (level === 3) return html`<h3>${content}</h3>`;
+  if (level === 4) return html`<h4>${content}</h4>`;
+  if (level === 5) return html`<h5>${content}</h5>`;
+  return html`<h6>${content}</h6>`;
 }
 
 function list(node: MarkdownList, files: BodyFiles): TemplateResult {
@@ -73,7 +149,7 @@ function list(node: MarkdownList, files: BodyFiles): TemplateResult {
   return node.ordered ? html`<ol start=${node.start === 1 ? nothing : node.start}>${items}</ol>` : html`<ul>${items}</ul>`;
 }
 
-const inlines = (nodes: readonly MarkdownInline[], files: BodyFiles): Array<TemplateResult | string> => nodes.map((node) => inline(node, files));
+export const inlines = (nodes: readonly MarkdownInline[], files: BodyFiles): Array<TemplateResult | string> => nodes.map((node) => inline(node, files));
 
 function inline(node: MarkdownInline, files: BodyFiles): TemplateResult | string {
   switch (node.type) {

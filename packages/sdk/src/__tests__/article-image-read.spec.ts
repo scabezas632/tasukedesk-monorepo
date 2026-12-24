@@ -18,6 +18,16 @@ describe('the images of an article (ADR-0170 §1)', () => {
     expect(fetch.mock.calls[0]?.[0]).toBe('https://desk.example.com/v1/knowledge/products/p1/images/i1');
   });
 
+  it('answers a customer the image of an article they read as a Blob too, with or without the alias of a group (ADR-0170 §4)', async () => {
+    const { client, fetch } = clientAnswering(webp, 'image/webp');
+    for (const params of [{}, { aliasId: 'a1' }]) {
+      const blob = await client.customerArticlesImage('i1', params);
+      expect(blob).toBeInstanceOf(Blob);
+      expect(new Uint8Array(await blob.arrayBuffer())).toEqual(webp);
+    }
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual(['https://desk.example.com/v1/me/article-images/i1', 'https://desk.example.com/v1/me/article-images/i1?aliasId=a1']);
+  });
+
   it('keeps reading an upload as the JSON it answers', async () => {
     const { client } = clientAnswering('{"id":"i1","width":10,"height":20}', 'application/json');
     await expect(client.articleImagesUpload('p1', { file: new Blob([webp]) })).resolves.toEqual({ id: 'i1', width: 10, height: 20 });

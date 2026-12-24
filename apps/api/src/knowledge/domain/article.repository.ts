@@ -1,5 +1,6 @@
 import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import type { Option, Result } from '../../shared/kernel/result.js';
+import type { ReviewDay } from './article-review.js';
 import type { Article, ArticleContent, ArticleSnapshot, PublishedArticle } from './article.js';
 
 /** What a list says of a content: everything but its text. */
@@ -9,6 +10,15 @@ export type ArticleHead = Omit<ArticleContent, 'text'>;
 export interface ArticleListRow extends Pick<ArticleSnapshot, 'id' | 'productId' | 'status' | 'ownerId' | 'reviewOn' | 'updatedAt' | 'updatedBy'> {
   readonly draft: ArticleHead | null;
   readonly published: (Omit<PublishedArticle, 'content'> & { readonly content: ArticleHead }) | null;
+}
+
+/** An article the customers read now, as it is offered to them (ADR-0170 §4): what is published of it, without its text. */
+export interface SuggestableArticle extends ArticleHead {
+  readonly id: string;
+  /** Which publication it is: what an article says never changes under the same number. */
+  readonly number: number;
+  readonly publishedAt: Date;
+  readonly reviewOn: ReviewDay;
 }
 
 /** The `articles` collection (ADR-0170 §1), in the organization of the context. */
@@ -21,6 +31,10 @@ export interface ArticleRepository {
   countByProduct(productId: string): Promise<number>;
   /** The articles of the product, archived ones included, the last changed first. */
   listByProduct(productId: string): Promise<readonly ArticleListRow[]>;
+  /** The articles of the product that are published now, in no order. Their texts are not read. */
+  listPublished(productId: string): Promise<readonly SuggestableArticle[]>;
+  /** What is published now of these articles, with its text. One that is not published, or not of the product, is left out. */
+  publishedContents(productId: string, articleIds: readonly string[]): Promise<ReadonlyArray<Pick<SuggestableArticle, 'id' | 'number'> & { readonly content: ArticleContent }>>;
   /** ADR-0115 §2: the articles of the product that name the topic, in the draft or in what is published, archived ones included. */
   idsNamingTopic(productId: string, topicId: string): Promise<readonly string[]>;
   /** Whether an article of the product that is published now shows the image: what lets somebody who only reads see it. */

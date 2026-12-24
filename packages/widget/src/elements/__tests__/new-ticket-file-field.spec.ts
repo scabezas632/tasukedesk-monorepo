@@ -33,7 +33,7 @@ const fileField = (more: Partial<FormField> = {}): FormField => ({
 const noteField: FormField = { ...fileField({ id: noteId, key: 'note', label: 'Nota', type: 'TEXT', defaultRule: 'OPTIONAL' }) };
 delete noteField.maxFiles;
 delete noteField.accepts;
-const formOf = (fields: FormField[], topics: CustomerForm['topics'] = []): CustomerForm => ({ fields, topics });
+const formOf = (fields: FormField[], topics: CustomerForm['topics'] = []): CustomerForm => ({ fields, topics, suggestsArticles: false });
 const upload = (id: string, filename: string, size = 2048) => respond.json({ id, filename, contentType: 'application/pdf', size, scanStatus: 'NOT_SCANNED', expiredAt: null }, 201);
 const pdf = (name = 'factura.pdf', size = 2048) => new File([new Uint8Array(size)], name, { type: 'application/pdf' });
 const opened = respond.json({ id: '0198f0c1-7b2e-7c3a-9d41-5a6e2f8b1a01', number: 'OBR-9' }, 201);

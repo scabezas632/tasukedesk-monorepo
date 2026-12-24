@@ -167,6 +167,8 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   // The academy (ADR-0170): B's article names nothing in A, and B's product, which the attacker's forged memberships name, has nothing to show or to write in.
   'GET /v1/knowledge/products': () => [probe('attacker', 'GET', '/v1/knowledge/products', 200)],
   'GET /v1/knowledge/products/{productId}/topics': (_, b) => [answering(probe('attacker', 'GET', `/v1/knowledge/products/${b.productId}/topics`, 200), { items: [] })],
+  'GET /v1/knowledge/products/{productId}/settings': (_, b) => [answering(probe('attacker', 'GET', `/v1/knowledge/products/${b.productId}/settings`, 200), { suggestsArticles: false })], // the attacker's forged role names B's id; B has them on
+  'PUT /v1/knowledge/products/{productId}/settings': (_, b) => [probe('attacker', 'PUT', `/v1/knowledge/products/${b.productId}/settings`, 403, { suggestsArticles: false })],
   'GET /v1/knowledge/products/{productId}/authors': (_, b) => [answering(probe('attacker', 'GET', `/v1/knowledge/products/${b.productId}/authors`, 200), { items: [{ agentId: expect.any(String) as unknown, displayName: 'Canary Boss A' }] })], // A's agents only: the attacker, whose forged role names B's id
   // B's product takes no image from A, and an image of B is none under B's product nor under A's own.
   'POST /v1/knowledge/products/{productId}/images': (_, b) => [probe('attacker', 'POST', `/v1/knowledge/products/${b.productId}/images`, UNKNOWN_REFERENCE)],
@@ -335,6 +337,13 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'GET /v1/me/topics': () => [probe('customer', 'GET', '/v1/me/topics', 200)],
   // ADR-0118 §10: the form of A's customer is A's product's; a group's customer is refused (422).
   'GET /v1/me/form': () => [probe('customer', 'GET', '/v1/me/form', 200), probe('groupCustomer', 'GET', '/v1/me/form', 422)],
+  // ADR-0170 §4: a customer is offered, and reads, the articles of their own product; B's are not there, whatever they name.
+  'POST /v1/me/article-suggestions': (_, b) => [
+    answering(probe('customer', 'POST', '/v1/me/article-suggestions', 200, { topicId: b.topicId, text: 'canary' }), { items: [] }),
+    answering(probe('groupCustomer', 'POST', '/v1/me/article-suggestions', 200, { topicId: b.topicId, text: 'canary' }), { items: [] }),
+  ],
+  'GET /v1/me/articles/{id}': (_, b) => [probe('customer', 'GET', `/v1/me/articles/${b.articleId}`, NOT_FOUND), probe('groupCustomer', 'GET', `/v1/me/articles/${b.articleId}`, NOT_FOUND)],
+  'GET /v1/me/article-images/{id}': (_, b) => [probe('customer', 'GET', `/v1/me/article-images/${b.articleImageId}`, NOT_FOUND), probe('groupCustomer', 'GET', `/v1/me/article-images/${b.articleImageId}`, NOT_FOUND)],
   // ADR-0118 §10: B's ticket is not A's customer's: "not found" for a customer of A's product and of A's group.
   'PUT /v1/me/tickets/{id}/custom-fields': (_, b) => [
     probe('customer', 'PUT', `/v1/me/tickets/${b.ticketId}/custom-fields`, NOT_FOUND, { values: { hijack: 'x' } }),

@@ -125,6 +125,27 @@ export function articleStoreContract(make: () => Promise<ArticleStoreWorld>): vo
     expect(await world.articles.countByProduct('nada')).toBe(0);
   });
 
+  it('lists what the customers of the product read now, and gives its texts apart (ADR-0170 §4)', async () => {
+    const id = await stored({ title: 'Uno' }, (article) => {
+      expectOk(article.publish(ctx()));
+      expectOk(article.saveDraft(content({ title: 'Un cambio', text: 'Otro texto' }), ctx()));
+    });
+    const draft = await stored({ title: 'Borrador' });
+    const archived = await stored({ title: 'Archivado' }, (article) => {
+      expectOk(article.publish(ctx()));
+      expectOk(article.archive(ctx()));
+    });
+    const other = await stored({ title: 'De otro' }, (article) => expectOk(article.publish(ctx())), OTHER_PRODUCT);
+    expect(await world.articles.listPublished(PRODUCT.toUpperCase())).toEqual([{ id, number: 1, title: 'Uno', summary: 'Los pasos.', topicIds: [TOPIC], language: 'es', publishedAt: clock.now(), reviewOn: '2027-06-24' }]);
+    expect(await world.articles.publishedContents(PRODUCT, [id.toUpperCase(), draft, archived, other, 'nada'])).toEqual([{ id, number: 1, content: content({ title: 'Uno' }) }]);
+    expect(await world.articles.publishedContents(PRODUCT, [])).toEqual([]);
+    expect(await world.articles.listPublished('nada')).toEqual([]);
+    await inTenant(OTHER_TENANT_ID, async () => {
+      expect(await world.articles.listPublished(PRODUCT)).toEqual([]);
+      expect(await world.articles.publishedContents(PRODUCT, [id])).toEqual([]);
+    });
+  });
+
   it('finds the articles that name a topic in the draft or in what is published (ADR-0115 §2)', async () => {
     const drafted = await stored({ title: 'Borrador' });
     const archived = await stored({ title: 'Archivado' }, (article) => expectOk(article.archive(ctx())));

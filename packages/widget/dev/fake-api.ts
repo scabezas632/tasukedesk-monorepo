@@ -473,7 +473,7 @@ export class FakeApi {
 
   /** ADR-0118 §7: the customer's form, a HOST field with the options of the caller's token, and left out when the token signs none, as the real API answers it. */
   private form({ customer, hostOptions }: Caller): CustomerForm {
-    const form = this.forms.get(customer) ?? { fields: [], topics: [] };
+    const form = this.forms.get(customer) ?? { fields: [], topics: [], suggestsArticles: false };
     const fields = form.fields.flatMap((field) => {
       if (field.source !== 'HOST') return [field];
       const options = Object.hasOwn(hostOptions, field.key) ? (hostOptions[field.key] ?? []) : [];

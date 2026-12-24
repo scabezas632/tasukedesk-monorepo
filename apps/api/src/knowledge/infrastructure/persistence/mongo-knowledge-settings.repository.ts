@@ -1,0 +1,34 @@
+import type { AggregateWriter } from '../../../shared/infrastructure/persistence/aggregate-writer.js';
+import type { TenantScopedCollection } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
+import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
+import type { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
+import type { Result } from '../../../shared/kernel/result.js';
+import { canonicalUuid } from '../../../shared/kernel/uuid.js';
+import { KnowledgeSettings } from '../../domain/knowledge-settings.js';
+import type { KnowledgeSettingsRepository } from '../../domain/knowledge-settings.repository.js';
+import type { KnowledgeSettingsDoc } from './knowledge-settings.schema.js';
+
+/** `knowledge_settings` (ADR-0170 §4) behind the tenant chokepoint, written with its events through the AggregateWriter (ADR-0021), conditional on the version. */
+export class MongoKnowledgeSettingsRepository implements KnowledgeSettingsRepository {
+  constructor(
+    private readonly settings: TenantScopedCollection<KnowledgeSettingsDoc>,
+    private readonly writer: AggregateWriter,
+  ) {}
+
+  async of(productId: string): Promise<KnowledgeSettings> {
+    const id = canonicalUuid(productId);
+    const doc = id === undefined ? null : await this.settings.findOne({ _id: toBinary(id) }); // BSON UUIDs would throw on what is not one
+    if (doc === null) return KnowledgeSettings.initial(id ?? productId);
+    const { version, suggestsArticles, updatedAt, updatedBy } = doc;
+    return KnowledgeSettings.fromSnapshot({ productId: fromBinary(doc._id), version, suggestsArticles, updatedAt, updatedBy: updatedBy === null ? null : fromBinary(updatedBy) });
+  }
+
+  save(settings: KnowledgeSettings): Promise<Result<void, ConcurrencyError>> {
+    const { productId, suggestsArticles, updatedAt, updatedBy } = settings.toSnapshot();
+    if (updatedAt === null) throw new Error('Nobody changed these settings: there is nothing to keep');
+    return this.writer.saveAggregate(this.settings, settings, {
+      aggregateType: 'KnowledgeSettings',
+      document: { _id: toBinary(productId), suggestsArticles, updatedAt, updatedBy: updatedBy === null ? null : toBinary(updatedBy) },
+    });
+  }
+}

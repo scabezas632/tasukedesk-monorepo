@@ -11,7 +11,7 @@ import { theme } from '../theme/theme.js';
 import { AttachmentDraft, attachmentStyles, renderAttachmentPicker } from './attachment-draft.js';
 import { VisiblePoller } from './visible-poller.js';
 import { send as sendIcon } from './icons.js';
-import { inlineIdsOf, inlineImageIdsOf, markdownOf, renderMarkdown } from './message-body.js';
+import { inlineIdsOf, inlineImageIdsOf, markdownOf, markdownStyles, renderMarkdown } from './message-body.js';
 import { saveFile } from './save-file.js';
 import { renderSeal } from './seal.js';
 import { renderState } from './state-view.js';
@@ -69,6 +69,7 @@ export const THREAD_REFRESH_INTERVAL_MS = 10_000;
 export class TasukeTicketThread extends TasukeElement {
   static override styles = [
     theme,
+    markdownStyles,
     attachmentStyles,
     ...ticketFieldsStyles,
     css`
@@ -207,67 +208,6 @@ export class TasukeTicketThread extends TasukeElement {
         display: grid;
         gap: var(--_space-2);
         white-space: normal;
-      }
-      .markdown p,
-      .markdown li,
-      .markdown h4,
-      .markdown h5,
-      .markdown h6 {
-        margin: 0;
-        white-space: pre-wrap;
-      }
-      .markdown h4,
-      .markdown h5,
-      .markdown h6 {
-        font-family: var(--_font-heading);
-        font-size: 1rem;
-        font-weight: 700;
-        line-height: 1.3;
-      }
-      .markdown ul,
-      .markdown ol {
-        margin: 0;
-        padding-inline-start: var(--_space-5);
-      }
-      .markdown blockquote {
-        display: grid;
-        gap: var(--_space-2);
-        margin: 0;
-        padding-inline-start: var(--_space-3);
-        border-inline-start: 3px solid var(--_line);
-        color: var(--_muted);
-      }
-      .markdown code,
-      .markdown pre {
-        font-family: monospace;
-        font-size: 0.875em;
-        background: var(--_sunken);
-        border-radius: var(--_radius-sm);
-      }
-      .markdown code {
-        padding: 0 var(--_space-1);
-      }
-      .markdown pre {
-        margin: 0;
-        padding: var(--_space-2) var(--_space-3);
-        overflow-x: auto;
-        white-space: pre;
-      }
-      .markdown pre code {
-        padding: 0;
-        background: none;
-      }
-      .markdown a {
-        color: var(--_accent);
-        text-underline-offset: 2px;
-      }
-      /* An image in the flow of the words: no wider than the letter. */
-      .inline-image {
-        display: inline-block;
-        max-inline-size: 100%;
-        height: auto;
-        vertical-align: middle;
-        border-radius: var(--_radius-sm);
       }
       .image-label,
       .inline-file.absent {

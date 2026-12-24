@@ -1,0 +1,61 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { FakeClock } from '../../../../test/fakes/fake-clock.js';
+import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { InMemoryKnowledgeSettingsRepository } from '../../../../test/fakes/in-memory-knowledge-settings.repository.js';
+import { expectErr, expectOk } from '../../../../test/support/result.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
+import type { ActorRef, KnowledgeRole, ProductRole } from '../../../shared/kernel/actor-ref.js';
+import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { ArticleNotAllowedError } from '../../domain/article.errors.js';
+import { KNOWLEDGE_SETTINGS_CHANGED } from '../../domain/knowledge-settings.js';
+import { KnowledgeAccessPolicy } from '../knowledge-access.policy.js';
+import { ChangeKnowledgeSettings, GetKnowledgeSettings } from '../knowledge-settings.js';
+
+const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
+const GHOST = '00000000-0000-7000-8000-0000000000af';
+const ANA = '00000000-0000-7000-8000-0000000000e1';
+const dojo = (role: KnowledgeRole): ActorRef => ({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ANA, tenantAdmin: true, memberships: [], knowledgeMemberships: [{ productId: PRODUCT, role }], teamIds: [] });
+const desk = (role: ProductRole, productId = PRODUCT): ActorRef => ({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ANA, tenantAdmin: false, memberships: [{ productId, role }], teamIds: [] });
+const customer: ActorRef = { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: ANA, productId: PRODUCT, companyScope: false };
+
+/** ADR-0170 §4, §9: «Sugerir artículos en el widget» is turned on by who administers the product. */
+describe('the settings of the academy of a product', () => {
+  let settings: InMemoryKnowledgeSettingsRepository;
+  let change: ChangeKnowledgeSettings;
+  let read: GetKnowledgeSettings;
+
+  beforeEach(() => {
+    settings = new InMemoryKnowledgeSettingsRepository();
+    const policy = new KnowledgeAccessPolicy();
+    const products = { findMany: (ids: readonly string[]) => Promise.resolve(ids.includes(PRODUCT) ? [{ id: PRODUCT, name: 'Mesa de ayuda', active: true }] : []) };
+    change = new ChangeKnowledgeSettings({ settings, products, policy, contexts: new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()) });
+    read = new GetKnowledgeSettings({ settings, policy });
+  });
+
+  it('are off until the administrator of the product turns them on, and back', async () => {
+    const admin = desk('PRODUCT_ADMIN');
+    expect(expectOk(await read.execute({ actor: admin, productId: PRODUCT }))).toEqual({ suggestsArticles: false });
+    expectOk(await change.execute({ actor: admin, productId: PRODUCT.toUpperCase(), suggestsArticles: true }));
+    expect(expectOk(await read.execute({ actor: admin, productId: PRODUCT }))).toEqual({ suggestsArticles: true });
+    expectOk(await change.execute({ actor: admin, productId: PRODUCT, suggestsArticles: true })); // as it was: nothing is written
+    expectOk(await change.execute({ actor: admin, productId: PRODUCT, suggestsArticles: false }));
+    expect(settings.outbox.map((event) => [event.type, event.payload])).toEqual([
+      [KNOWLEDGE_SETTINGS_CHANGED, { productId: PRODUCT, suggestsArticles: true }],
+      [KNOWLEDGE_SETTINGS_CHANGED, { productId: PRODUCT, suggestsArticles: false }],
+    ]);
+  });
+
+  it.each<[string, ActorRef]>([['an editor', dojo('EDITOR')], ['an author', dojo('AUTHOR')], ['a supervisor', desk('SUPERVISOR')], ['the administrator of another product', desk('PRODUCT_ADMIN', GHOST)], ['a customer', customer]])(
+    'are neither read nor changed by %s',
+    async (_name, actor) => {
+      expectErr(await read.execute({ actor, productId: PRODUCT }), ArticleNotAllowedError);
+      expectErr(await change.execute({ actor, productId: PRODUCT, suggestsArticles: true }), ArticleNotAllowedError);
+      expect(settings.outbox).toEqual([]);
+    },
+  );
+
+  it('are kept for no product that does not exist', async () => {
+    expectErr(await change.execute({ actor: desk('PRODUCT_ADMIN', GHOST), productId: GHOST, suggestsArticles: true }), ArticleNotAllowedError);
+    expect(settings.outbox).toEqual([]);
+  });
+});

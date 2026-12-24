@@ -11,6 +11,7 @@ import type { DragStart, PanelSize } from './panel-size.js';
 import { SCREEN_CAPTURE_EVENT, SCREEN_CAPTURE_MAX_MS } from './screen-capture.js';
 import type { ScreenCaptureDetail } from './screen-capture.js';
 import { TasukeElement } from './tasuke-element.js';
+import type { TasukeNewTicket } from './new-ticket.js';
 import type { ReplySentDetail, TasukeTicketThread } from './ticket-thread.js';
 import './my-tickets.js';
 import './new-ticket.js';
@@ -20,8 +21,8 @@ import './ticket-thread.js';
 type Entry = 'home' | 'list';
 type View =
   | { readonly kind: Entry }
-  /** `sent` while the form shows the confirmation of the request it sent. */
-  | { readonly kind: 'new'; readonly from: Entry; readonly sent: boolean }
+  /** `sent` while the form shows the confirmation of the request it sent; `reading` while it shows an article in its place (ADR-0170 §4). */
+  | { readonly kind: 'new'; readonly from: Entry; readonly sent: boolean; readonly reading: boolean }
   /** `replying` while the request shows its reply view (ADR-0107 point 5). */
   | { readonly kind: 'thread'; readonly ticketId: string; readonly from: Entry; readonly replying: boolean };
 
@@ -641,12 +642,18 @@ export class TasukeLauncher extends TasukeElement {
       this.renderRoot.querySelector<TasukeTicketThread>('tasuke-ticket-thread')?.closeReply();
       return;
     }
+    if (view.kind === 'new' && view.reading) {
+      // Back from an article returns to the form as it was, which moves focus to the article pressed and tells the launcher (`tasuke:article-closed`).
+      void this.renderRoot.querySelector<TasukeNewTicket>('tasuke-new-ticket')?.closeArticle();
+      return;
+    }
     this.go({ kind: view.kind === 'new' || view.kind === 'thread' ? view.from : 'home' }, 'title');
   }
 
   private titleOf(view: View): string {
     switch (view.kind) {
       case 'new':
+        if (view.reading) return this.t('articles.view');
         return view.sent ? this.t('launcher.sentTitle') : this.t('newTicket.title');
       case 'thread':
         return view.replying ? this.t('thread.reply') : this.t('launcher.title');
@@ -758,7 +765,7 @@ export class TasukeLauncher extends TasukeElement {
           layout=${from === 'home' ? 'home' : nothing}
           .getToken=${this.getToken}
           @tasuke:ticket-selected=${(event: CustomEvent<TicketSelectedDetail>) => this.go({ kind: 'thread', ticketId: event.detail.ticketId, from, replying: false }, 'back')}
-          @tasuke:new-ticket-requested=${() => this.go({ kind: 'new', from, sent: false }, 'form')}
+          @tasuke:new-ticket-requested=${() => this.go({ kind: 'new', from, sent: false, reading: false }, 'form')}
           @tasuke:all-tickets-requested=${() => this.go({ kind: 'list' }, 'back')}
         ></tasuke-my-tickets>`;
       }
@@ -780,6 +787,8 @@ export class TasukeLauncher extends TasukeElement {
           .context=${this.context}
           .getToken=${this.getToken}
           @tasuke:ticket-created=${() => (this.view = { ...view, sent: true })}
+          @tasuke:article-opened=${() => (this.view = { ...view, reading: true })}
+          @tasuke:article-closed=${() => (this.view = { ...view, reading: false })}
           @tasuke:ticket-selected=${(event: CustomEvent<TicketSelectedDetail>) => this.go({ kind: 'thread', ticketId: event.detail.ticketId, from: view.from, replying: false }, 'back')}
           @tasuke:home-requested=${() => this.go({ kind: 'home' }, 'title')}
         ></tasuke-new-ticket>`;

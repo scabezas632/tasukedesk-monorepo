@@ -147,6 +147,7 @@ describe('custom fields through the app: /v1/products/:productId/custom-fields a
       expect(res.body).toEqual({
         fields: [{ id: field, key: 'projectId', label: 'Obra', help: null, type: 'TEXT', fill: 'MANUAL', source: 'STATIC', options: [], defaultRule: 'OPTIONAL', visibleToCustomer: true, condition: null }],
         topics: [{ topicId: incident, parentTopicId: null, fieldRules: [{ fieldId: field, rule: 'REQUIRED' }] }],
+        suggestsArticles: false, // ADR-0170 §4: off until the product turns it on
       });
     });
 

@@ -28,3 +28,7 @@ export const stop = (className: string): TemplateResult => icon(className, svg`<
 const microphonePaths = svg`<rect x="7.5" y="2.5" width="5" height="9" rx="2.5" /><path d="M4.75 9.25a5.25 5.25 0 0 0 10.5 0M10 14.5v3M7.5 17.5h5" />`;
 export const microphone = (className: string): TemplateResult => icon(className, microphonePaths);
 export const microphoneOff = (className: string): TemplateResult => icon(className, svg`${microphonePaths}<path d="M3.5 3.5l13 13" />`);
+export const info = (className: string): TemplateResult => icon(className, svg`<circle cx="10" cy="10" r="7.25" /><path d="M10 9.25v4.25M10 6.5v.01" />`);
+export const bulb = (className: string): TemplateResult =>
+  icon(className, svg`<path d="M7.5 13.5a5 5 0 1 1 5 0c-.5.35-.75.8-.75 1.5h-3.5c0-.7-.25-1.15-.75-1.5zM8.5 17.5h3" />`);
+export const warning = (className: string): TemplateResult => icon(className, svg`<path d="M10 3.25l7.25 13H2.75zM10 8v4M10 14.25v.01" />`);

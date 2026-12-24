@@ -1,0 +1,26 @@
+import { Schema } from 'mongoose';
+import type { VersionedDoc } from '../../../shared/infrastructure/persistence/aggregate-writer.js';
+import type { Binary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
+
+export const KNOWLEDGE_SETTINGS_COLLECTION = 'knowledge_settings';
+
+/** What a product decided of its academy (ADR-0170 §4), under the id of the product: at most one each. */
+export interface KnowledgeSettingsDoc extends VersionedDoc {
+  /** ADR-0030: stamped by the TenantScopedCollection. */
+  tenantId: Binary;
+  suggestsArticles: boolean;
+  updatedAt: Date;
+  updatedBy: Binary | null;
+}
+
+export const KnowledgeSettingsSchema = new Schema<KnowledgeSettingsDoc>(
+  {
+    _id: { type: Schema.Types.UUID, required: true },
+    version: { type: Number, required: true },
+    tenantId: { type: Schema.Types.UUID, required: true },
+    suggestsArticles: { type: Boolean, required: true },
+    updatedAt: { type: Date, required: true },
+    updatedBy: { type: Schema.Types.UUID, default: null },
+  },
+  { collection: KNOWLEDGE_SETTINGS_COLLECTION, versionKey: false, timestamps: false },
+);

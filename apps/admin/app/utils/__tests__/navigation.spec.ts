@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { currentPage, currentSection, entitledEntries, holdsPath, navigationSections, pickProduct, searchProducts, SECTIONS, VIEWS, worksInProduct } from '../navigation';
+import { currentPage, currentSection, dojoEntries, entitledEntries, holdsPath, navigationSections, pickProduct, searchProducts, SECTIONS, VIEWS, worksInProduct } from '../navigation';
 import type { NavSection } from '../navigation';
 import type { AgentMe } from '@tasuke/sdk';
 
@@ -376,5 +376,25 @@ describe('the page and the section an address is on', () => {
     expect(currentSection(sections.product ?? [], '/product/sla')?.id).toBe('tickets');
     expect(currentSection(sections.platform ?? [], '/platform/import/zendesk')?.id).toBe('migration');
     expect(currentSection([...(sections.product ?? []), ...(sections.platform ?? [])], '/inbox')).toBeUndefined();
+  });
+});
+
+// ADR-0170 §8, §9: what is decided for a product is its administrator's; everybody else in Dojo has the articles.
+describe('the menu of Dojo', () => {
+  it.each([
+    ['READER', ['articles']],
+    ['AUTHOR', ['articles']],
+    ['EDITOR', ['articles']],
+    ['ADMIN', ['articles', 'settings']],
+    [undefined, ['articles']],
+  ] as const)('of a person with the access %s', (access, ids) => {
+    expect(dojoEntries(access).map((entry) => entry.id)).toEqual(ids);
+  });
+
+  it('has one page for each address: the settings are not under the articles, an article is', () => {
+    const entries = dojoEntries('ADMIN');
+    expect(currentPage(entries, '/dojo')?.id).toBe('articles');
+    expect(currentPage(entries, '/dojo/articles/1')?.id).toBe('articles');
+    expect(currentPage(entries, '/dojo/settings')?.id).toBe('settings');
   });
 });

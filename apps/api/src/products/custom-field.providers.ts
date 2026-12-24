@@ -14,6 +14,8 @@ import { AddCustomField, ArchiveCustomField, ChangeCustomField, ReorderCustomFie
 import { AdoptOrganizationCustomField, AdoptOrganizationCustomFieldInProducts, StopUsingOrganizationCustomField } from './application/custom-field-adoption.js';
 import { PromoteCustomFieldToOrganization } from './application/organization-custom-field-promotion.js';
 import { GetCustomerForm, GetCustomFieldCatalog } from './application/custom-field-reads.js';
+import { CustomerProductSource } from './application/customer-product-source.js';
+import type { ArticleSuggestionSwitch } from './application/ports/article-suggestion-switch.js';
 import {
   AddOrganizationCustomField,
   ArchiveOrganizationCustomField,
@@ -42,6 +44,7 @@ import { MongoOrganizationCustomFieldCatalogRepository } from './infrastructure/
 import { OrganizationCustomFieldCatalogSchema } from './infrastructure/persistence/organization-custom-field-catalog.schema.js';
 import type { OrganizationCustomFieldCatalogDoc } from './infrastructure/persistence/organization-custom-field-catalog.schema.js';
 import {
+  ARTICLE_SUGGESTION_SWITCH,
   CUSTOM_FIELD_CATALOG_MODEL,
   CUSTOM_FIELD_CATALOG_REPOSITORY,
   CUSTOM_FIELD_UNIFICATION_MODEL,
@@ -152,10 +155,15 @@ export const CUSTOM_FIELD_PROVIDERS: readonly Provider[] = [
     inject: [PRODUCT_REPOSITORY, CUSTOM_FIELD_CATALOG_REPOSITORY, TOPIC_TREE_REPOSITORY, ProductMemberReadPolicy, ORGANIZATION_CUSTOM_FIELD_CATALOG_REPOSITORY],
   },
   {
+    provide: CustomerProductSource,
+    useFactory: (groups: ProductGroupRepository, products: ProductRepository, trees: TopicTreeRepository) => new CustomerProductSource(groups, products, trees),
+    inject: [PRODUCT_GROUP_REPOSITORY, PRODUCT_REPOSITORY, TOPIC_TREE_REPOSITORY],
+  },
+  {
     provide: GetCustomerForm,
-    useFactory: (catalogs: CustomFieldCatalogRepository, trees: TopicTreeRepository, groups: ProductGroupRepository, products: ProductRepository, organizations: OrganizationCustomFieldCatalogRepository) =>
-      new GetCustomerForm(catalogs, trees, groups, products, organizations),
-    inject: [CUSTOM_FIELD_CATALOG_REPOSITORY, TOPIC_TREE_REPOSITORY, PRODUCT_GROUP_REPOSITORY, PRODUCT_REPOSITORY, ORGANIZATION_CUSTOM_FIELD_CATALOG_REPOSITORY],
+    useFactory: (catalogs: CustomFieldCatalogRepository, trees: TopicTreeRepository, source: CustomerProductSource, organizations: OrganizationCustomFieldCatalogRepository, suggestions: ArticleSuggestionSwitch) =>
+      new GetCustomerForm(catalogs, trees, source, organizations, suggestions),
+    inject: [CUSTOM_FIELD_CATALOG_REPOSITORY, TOPIC_TREE_REPOSITORY, CustomerProductSource, ORGANIZATION_CUSTOM_FIELD_CATALOG_REPOSITORY, ARTICLE_SUGGESTION_SWITCH],
   },
 ];
 

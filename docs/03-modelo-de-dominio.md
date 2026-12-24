@@ -900,8 +900,18 @@ rutas están en [04](04-casos-de-uso.md).
   dura 60 segundos sin renovarse, nunca un bloqueo. Si solo cambió la vigencia, el panel guarda igual, porque nadie escribió nada.
 - **Quién lee.** Con lectura (`READER`) solo existen los publicados: un borrador o un archivado es un 404, y nada dice que hay
   cambios pendientes.
+- **Sugerencias en el widget (§4).** Cada producto decide si las ofrece (`KnowledgeSettings.suggestsArticles`, apagado por
+  defecto; lo cambia su administrador). Son hasta tres artículos publicados cuya revisión no venció. Van siempre primero los del
+  tema elegido y los de los temas que lo contienen; lo que el cliente escribe los ordena, y trae otros del producto solo si el
+  título o el resumen dicen una de sus palabras, o el texto dos. Se comparan sin acentos, mayúsculas ni terminaciones, hasta 300
+  palabras por artículo y 60 de lo que escribe el cliente, en la memoria de la API y sin IA.
+- **Lo que el cliente todavía no envió** no se guarda, ni aparece en un registro, una traza o un evento: viaja en el cuerpo de la
+  petición, se compara y se olvida.
+- **Qué lee un cliente.** Lo publicado en el producto de su token, o en el del alias elegido en un grupo, y las imágenes que eso
+  muestra. Con el ajuste apagado, y para un borrador, un archivado o un artículo de otro producto, es el mismo 404.
 - **Eventos** (`knowledge.article-created`, `-updated`, `-draft-discarded`, `-published`, `-archived`, `-restored`, `-renewed`,
-  `-review-changed`): ids, número de versión, día de revisión y quién actuó. Nunca el título ni el texto.
+  `-review-changed`): ids, número de versión, día de revisión y quién actuó. Nunca el título ni el texto. El ajuste del producto
+  registra `knowledge.settings-changed`, con su valor.
 
 ## Sesión del panel (ADR-0040)
 
@@ -1034,6 +1044,7 @@ Decisiones donde los documentos no decían. Ninguna cambia un ADR vigente, salvo
 | Sigue vigente (un artículo) | `RenewArticle` |
 | Aviso (dentro de un artículo: Nota, Consejo, Atención) | callout (`NOTE`, `TIP`, `WARNING`) |
 | Imagen de un artículo | `ArticleImage` |
+| Sugerir artículos en el widget | `KnowledgeSettings.suggestsArticles`; `SuggestArticles` (`POST /v1/me/article-suggestions`) |
 | Quién llama | `GetMe` (`GET /v1/me`) |
 | Perfil del agente (la página «Mi perfil», [ADR-0102](adr/0102-perfil-del-agente.md)) | agent profile (`GetOwnProfile`, `GET /v1/me/profile`) |
 | Nombre visible (del agente; lo manda el proveedor confiable) | `Agent.displayName` (`SyncAgentDisplayName` al ingresar, `RenameAgent`; evento `identity.agent-renamed`) |

@@ -56,6 +56,7 @@ const form: CustomerForm = {
     { topicId: incident, parentTopicId: null, fieldRules: [{ fieldId: f.module, rule: 'OPTIONAL' }] },
     { topicId: billing, parentTopicId: null, fieldRules: [] },
   ],
+  suggestsArticles: false,
 };
 const topics = {
   items: [

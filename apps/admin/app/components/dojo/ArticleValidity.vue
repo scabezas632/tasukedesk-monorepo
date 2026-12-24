@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef } from 'vue';
 import type { Article, ArticlePerson, ArticleReview } from '@tasuke/sdk';
-import { articleAccessAllows, needsReview, reviewDays } from '../../utils/articles';
-import type { ArticleAccess, ArticleActions, ArticleRefusal } from '../../utils/articles';
+import { articleAccessAllows } from '../../utils/article-access';
+import { needsReview, reviewDays } from '../../utils/articles';
+import type { ArticleAccess } from '../../utils/article-access';
+import type { ArticleActions, ArticleRefusal } from '../../utils/articles';
 import { formatDate } from '../../utils/format';
 import { problemCode, problemMessageKey } from '../../utils/problem';
 import ConfigDialog from '../config/ConfigDialog.vue';

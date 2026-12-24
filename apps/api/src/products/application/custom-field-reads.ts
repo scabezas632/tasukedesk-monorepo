@@ -1,4 +1,3 @@
-import { isGroupContact } from '../../shared/kernel/actor-ref.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import type { FileCategory } from '../../shared/kernel/file-category.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
@@ -9,13 +8,13 @@ import type { CustomFieldCondition, CustomFieldDefinitionSnapshot, CustomFieldRu
 import type { HostOption } from '../domain/custom-field-form.js';
 import type { CustomFieldCatalogRepository } from '../domain/custom-field-catalog.repository.js';
 import type { OrganizationCustomFieldCatalogRepository } from '../domain/organization-custom-field-catalog.repository.js';
-import { CustomerFormAliasNotAvailableError, CustomerFormNotAllowedError, CustomerFormRequiresAliasError } from '../domain/custom-field.errors.js';
 import { ProductNotFoundError } from '../domain/product.errors.js';
 import type { ProductAdministrationNotAllowedError } from '../domain/product.errors.js';
 import type { ProductRepository } from '../domain/product.repository.js';
-import type { ProductGroupRepository } from '../domain/product-group.repository.js';
 import type { TopicTree } from '../domain/topic-tree.js';
 import type { TopicTreeRepository } from '../domain/topic-tree.repository.js';
+import type { CustomerProductQuery, CustomerProductSource, CustomerProductSourceError } from './customer-product-source.js';
+import type { ArticleSuggestionSwitch } from './ports/article-suggestion-switch.js';
 import type { ProductMemberReadPolicy } from './product-member-read.policy.js';
 
 export interface GetCustomFieldCatalogQuery {
@@ -66,24 +65,12 @@ export class GetCustomFieldCatalog {
   }
 }
 
-export interface GetCustomerFormQuery {
-  /** A customer: the token their product or their group signed. The product is the token's, or the alias's for a group; never a parameter. */
-  readonly actor: ActorRef;
-  /** The caller's text (a query): the alias a group's customer chose (ADR-0116 §9). Required by a group's widget, refused by a product's. */
-  readonly aliasId?: string | undefined;
+export interface GetCustomerFormQuery extends CustomerProductQuery {
   /**
    * ADR-0118 §7: the options the verified token of THIS request signed for its HOST fields, by key (flat, also for a group: Q3). Data, never authorization (golden
    * rule 9): it only fills the options of HOST fields the product declares. Absent: the token brought none.
    */
   readonly hostOptions?: Readonly<Record<string, readonly HostOption[]>> | undefined;
-}
-
-export type GetCustomerFormError = CustomerFormNotAllowedError | CustomerFormRequiresAliasError | CustomerFormAliasNotAvailableError;
-
-/** Where a customer's form comes from: a product, and for a group's alias the level-1 topic whose subtree is all the customer may choose under it. */
-interface FormSource {
-  readonly productId: string;
-  readonly aliasTopicId?: string;
 }
 
 /** One field of the customer's form: what the widget shows and evaluates (ADR-0118 §10), never whether it is shared with integrations. */
@@ -116,6 +103,8 @@ export interface CustomerFormTopicView {
 export interface CustomerFormView {
   readonly fields: readonly CustomerFormFieldView[];
   readonly topics: readonly CustomerFormTopicView[];
+  /** ADR-0170 §4: whether the widget offers articles before the ticket. It asks for none while this is off. */
+  readonly suggestsArticles: boolean;
 }
 
 /**
@@ -129,17 +118,22 @@ export class GetCustomerForm {
   constructor(
     private readonly catalogs: CustomFieldCatalogRepository,
     private readonly trees: TopicTreeRepository,
-    private readonly groups: ProductGroupRepository,
-    private readonly products: ProductRepository,
+    private readonly source: CustomerProductSource,
     /** ADR-0120 §2: the label, help and options of the adopted fields; one the organization archived is not in the form. */
     private readonly organizations: Pick<OrganizationCustomFieldCatalogRepository, 'currentDefinitions'>,
+    private readonly suggestions: ArticleSuggestionSwitch,
   ) {}
 
-  async execute(query: GetCustomerFormQuery): Promise<Result<CustomerFormView, GetCustomerFormError>> {
-    const source = await this.sourceOf(query);
+  async execute(query: GetCustomerFormQuery): Promise<Result<CustomerFormView, CustomerProductSourceError>> {
+    const source = await this.source.of(query);
     if (source.isErr()) return source;
     const { productId, aliasTopicId } = source.unwrap();
-    const [catalog, tree, organization] = await Promise.all([this.catalogs.findByProduct(productId), this.trees.findByProduct(productId), this.organizations.currentDefinitions()]);
+    const [catalog, tree, organization, suggestsArticles] = await Promise.all([
+      this.catalogs.findByProduct(productId),
+      this.trees.findByProduct(productId),
+      this.organizations.currentDefinitions(),
+      this.suggestions.suggestsArticles(productId),
+    ]);
     const fields = (catalog.isSome() ? catalog.unwrap().fields(organization) : []).flatMap((f) => customerFormFieldOf(f, query.hostOptions ?? {}));
     const ids = new Set(fields.map((f) => f.id));
     const topics = tree.isSome()
@@ -147,27 +141,7 @@ export class GetCustomerForm {
           .filter((t) => !t.archived)
           .map((t) => ({ topicId: t.id, parentTopicId: t.parentTopicId, fieldRules: (t.fieldRules ?? []).filter((r) => ids.has(r.fieldId)) }))
       : [];
-    return Ok({ fields, topics });
-  }
-
-  /**
-   * Golden rule 9: who reads which product's form is decided here, not in the guard. A product's customer reads their product's, and an alias sent with them is refused,
-   * as `POST /v1/tickets` refuses it. A group's customer names an alias the group offers now (ADR-0116 §10: its product active, its level-1 topic active); the alias
-   * being in the group is what makes its product a member (removing a product from a group removes its aliases).
-   */
-  private async sourceOf(query: GetCustomerFormQuery): Promise<Result<FormSource, GetCustomerFormError>> {
-    const { actor } = query;
-    if (actor.type !== 'CONTACT') return Err(new CustomerFormNotAllowedError());
-    if (!isGroupContact(actor)) return query.aliasId === undefined ? Ok({ productId: actor.productId }) : Err(new CustomerFormAliasNotAvailableError());
-    if (query.aliasId === undefined) return Err(new CustomerFormRequiresAliasError());
-    const [groupId, aliasId] = [canonicalUuid(actor.groupId), canonicalUuid(query.aliasId)];
-    if (groupId === undefined || aliasId === undefined) return Err(new CustomerFormAliasNotAvailableError());
-    const group = await this.groups.findById(groupId);
-    const alias = group.isSome() ? group.unwrap().aliases.find((candidate) => candidate.id === aliasId) : undefined;
-    if (alias === undefined) return Err(new CustomerFormAliasNotAvailableError());
-    const [product, tree] = await Promise.all([this.products.findById(alias.productId), this.trees.findByProduct(alias.productId)]);
-    const offered = product.isSome() && product.unwrap().active && tree.isSome() && tree.unwrap().isActive(alias.topicId) && tree.unwrap().depthOf(alias.topicId) === 1;
-    return offered ? Ok({ productId: alias.productId, aliasTopicId: alias.topicId }) : Err(new CustomerFormAliasNotAvailableError());
+    return Ok({ fields, topics, suggestsArticles });
   }
 }
 

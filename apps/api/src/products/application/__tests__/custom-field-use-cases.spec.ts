@@ -21,6 +21,7 @@ import { TopicArchivedError, TopicNotFoundError } from '../../domain/topic.error
 import { TopicTree } from '../../domain/topic-tree.js';
 import { AddCustomField, ArchiveCustomField, ChangeCustomField, ReorderCustomFields, RestoreCustomField } from '../custom-field-administration.js';
 import { GetCustomerForm, GetCustomFieldCatalog } from '../custom-field-reads.js';
+import { CustomerProductSource } from '../customer-product-source.js';
 import { ProductConfigurationPolicy } from '../product-configuration.policy.js';
 import { ProductMemberReadPolicy } from '../product-member-read.policy.js';
 import { ClearTopicFieldRule, SetTopicFieldRule } from '../topic-field-rules.js';
@@ -54,6 +55,8 @@ describe('custom field use cases (ADR-0118 §2, §4, §9-§10)', () => {
   let clearRule: ClearTopicFieldRule;
   let read: GetCustomFieldCatalog;
   let form: GetCustomerForm;
+  /** The products whose widget suggests articles. */
+  let suggesting: Set<string>;
   let uow: InMemoryUnitOfWork;
 
   const addText = async (key: string, more: Record<string, unknown> = {}): Promise<string> =>
@@ -86,7 +89,8 @@ describe('custom field use cases (ADR-0118 §2, §4, §9-§10)', () => {
     setRule = new SetTopicFieldRule(products, catalogs, organizations, trees, policy, uow, contexts);
     clearRule = new ClearTopicFieldRule(products, catalogs, organizations, trees, policy, uow, contexts);
     read = new GetCustomFieldCatalog(products, catalogs, trees, new ProductMemberReadPolicy(), organizations);
-    form = new GetCustomerForm(catalogs, trees, new InMemoryProductGroupRepository(), products, organizations);
+    suggesting = new Set();
+    form = new GetCustomerForm(catalogs, trees, new CustomerProductSource(new InMemoryProductGroupRepository(), products, trees), organizations, { suggestsArticles: (id) => Promise.resolve(suggesting.has(id)) });
     const product = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU', timeZone: 'America/Santiago' }, ctx));
     expectOk(await products.save(product));
     productId = product.id;
@@ -311,8 +315,15 @@ describe('custom field use cases (ADR-0118 §2, §4, §9-§10)', () => {
       }
     });
 
+    it('says whether the product suggests articles before a ticket (ADR-0170 §4)', async () => {
+      suggesting.add(OTHER_PRODUCT);
+      expect(expectOk(await form.execute({ actor: contactOf(productId) })).suggestsArticles).toBe(false);
+      suggesting.add(productId);
+      expect(expectOk(await form.execute({ actor: contactOf(productId) })).suggestsArticles).toBe(true);
+    });
+
     it('answers a customer of a product without fields or topics an empty form, and refuses agents and group customers that name no alias', async () => {
-      expect(expectOk(await form.execute({ actor: contactOf(productId) }))).toEqual({ fields: [], topics: [] });
+      expect(expectOk(await form.execute({ actor: contactOf(productId) }))).toEqual({ fields: [], topics: [], suggestsArticles: false });
       expectErr(await form.execute({ actor: admin }), CustomerFormNotAllowedError);
       const group: ActorRef = { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: '00000000-0000-7000-8000-00000000c001', companyScope: false, groupId: '00000000-0000-7000-8000-00000000a001' };
       expectErr(await form.execute({ actor: group }), CustomerFormRequiresAliasError);

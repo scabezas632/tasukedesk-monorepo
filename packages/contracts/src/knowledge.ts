@@ -149,3 +149,35 @@ export type KnowledgeAuthorList = z.infer<typeof knowledgeAuthorListSchema>;
 /** An image uploaded to a product, ready to be named by the text of its articles (`![words](attachment:<id>)`). Its size in pixels, as it is stored. */
 export const articleImageSchema = z.object({ id, width: z.number().int().positive(), height: z.number().int().positive() }).meta({ id: 'ArticleImage' });
 export type ArticleImage = z.infer<typeof articleImageSchema>;
+
+/** `GET` and `PUT /v1/knowledge/products/:productId/settings` (ADR-0170 §4): what a product decides of its academy. `suggestsArticles`: its widget offers articles before a ticket. STRICT. */
+export const knowledgeSettingsSchema = z.strictObject({ suggestsArticles: z.boolean() }).meta({ id: 'KnowledgeSettings' });
+export type KnowledgeSettings = z.infer<typeof knowledgeSettingsSchema>;
+
+/** The most a widget sends of what the customer has written. It cuts what is longer: a request is never refused for being long. */
+export const MAX_SUGGESTION_TEXT = 4000;
+/** A group's widget (ADR-0116 §9) names the alias the customer chose, as in `GET /v1/me/form`; a product's widget names none. */
+const aliasId = z.string().min(1).max(100).optional();
+
+/**
+ * `POST /v1/me/article-suggestions` (ADR-0170 §4): what a request that is being written says so far, to be offered articles before it is sent. A POST that changes nothing: `text` is what the
+ * customer has not sent, so it travels in the body only, and is neither kept nor logged. `language`: that of the form. STRICT.
+ */
+export const suggestArticlesRequestSchema = z
+  .strictObject({ topicId: id.optional(), text: z.string().max(MAX_SUGGESTION_TEXT).optional(), language: articleLanguageSchema.optional(), aliasId })
+  .meta({ id: 'SuggestArticlesRequest' });
+export type SuggestArticlesRequest = z.infer<typeof suggestArticlesRequestSchema>;
+
+export const articleSuggestionSchema = z.object({ id, title: z.string(), summary: z.string(), language: articleLanguageSchema }).meta({ id: 'ArticleSuggestion' });
+export type ArticleSuggestion = z.infer<typeof articleSuggestionSchema>;
+/** At most three, the best first; none while the product has the suggestions off. */
+export const articleSuggestionListSchema = z.object({ items: z.array(articleSuggestionSchema) }).meta({ id: 'ArticleSuggestionList' });
+export type ArticleSuggestionList = z.infer<typeof articleSuggestionListSchema>;
+
+/** The query of `GET /v1/me/articles/:id` and `GET /v1/me/article-images/:id`. STRICT. */
+export const customerArticleQuerySchema = z.strictObject({ aliasId });
+export type CustomerArticleQuery = z.infer<typeof customerArticleQuerySchema>;
+
+/** `GET /v1/me/articles/:id`: what is published of an article, as a customer reads it. `text` is markdown of the articles' subset; its images are ids of `GET /v1/me/article-images/:id`. */
+export const customerArticleSchema = z.object({ id, title: z.string(), summary: z.string(), text: z.string(), language: articleLanguageSchema }).meta({ id: 'CustomerArticle' });
+export type CustomerArticle = z.infer<typeof customerArticleSchema>;

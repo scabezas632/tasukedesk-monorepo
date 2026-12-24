@@ -135,6 +135,23 @@ export const es = {
     invalidMessage: 'Revisa el mensaje: puede tener hasta 20 000 caracteres.',
   },
   /** ADR-0111 §6: the files of a new request or a reply. */
+  /** ADR-0170 §4: the articles of the product, offered while a request is written. */
+  articles: {
+    title: 'Quizás esto te sirva',
+    foundOne: '1 artículo que podría servirte',
+    foundMany: '{count} artículos que podrían servirte',
+    /** The header of the panel while an article is open. */
+    view: 'Artículo',
+    back: 'Volver a tu consulta',
+    table: 'Tabla',
+    callout: { NOTE: 'Nota', TIP: 'Consejo', WARNING: 'Atención' },
+    question: '¿Resolvió tu consulta?',
+    yes: 'Sí',
+    no: 'No, continuar',
+    resolvedTitle: 'Nos alegra que lo hayas resuelto',
+    resolvedText: 'No enviamos ninguna consulta. Si necesitas algo más, escríbenos cuando quieras.',
+    keepWriting: 'Seguir con mi consulta',
+  },
   /** ADR-0118 §10: the custom fields of a request, in «Nueva consulta» and on the request itself. */
   customFields: {
     title: 'Datos de tu consulta',
@@ -241,6 +258,7 @@ export const es = {
     TOPIC_NOT_AVAILABLE: 'Ese tema ya no está disponible. Elige otro.',
     RATE_LIMITED: 'Enviaste muchas solicitudes seguidas. Espera un momento e inténtalo otra vez.',
     ATTACHMENT_UNAVAILABLE: 'Este archivo ya no está disponible.',
+    ARTICLE_NOT_FOUND: 'Este artículo ya no está disponible.',
     ATTACHMENTS_LIMIT: 'Los archivos superan lo que podemos recibir en un mensaje. Quita alguno e inténtalo otra vez.',
     NETWORK: 'No pudimos conectarnos. Revisa tu conexión e inténtalo otra vez.',
     /** ADR-0118 §3: custom field values the API refused that the form does not show (it changed since it was read). */
@@ -375,6 +393,21 @@ export const en: Catalog<typeof es> = {
     invalidSubject: 'Check the subject: a single line of up to 200 characters.',
     invalidMessage: 'Check the message: it can have up to 20,000 characters.',
   },
+  articles: {
+    title: 'This may help',
+    foundOne: '1 article that may help',
+    foundMany: '{count} articles that may help',
+    view: 'Article',
+    back: 'Back to your request',
+    table: 'Table',
+    callout: { NOTE: 'Note', TIP: 'Tip', WARNING: 'Warning' },
+    question: 'Did this solve your request?',
+    yes: 'Yes',
+    no: 'No, continue',
+    resolvedTitle: 'We are glad you solved it',
+    resolvedText: 'We sent no request. If you need anything else, write to us any time.',
+    keepWriting: 'Continue with my request',
+  },
   customFields: {
     title: 'About your request',
     required: '(required)',
@@ -466,6 +499,7 @@ export const en: Catalog<typeof es> = {
     TOPIC_NOT_AVAILABLE: 'That topic is no longer available. Choose another.',
     RATE_LIMITED: 'You sent many requests in a row. Wait a moment and try again.',
     ATTACHMENT_UNAVAILABLE: 'This file is no longer available.',
+    ARTICLE_NOT_FOUND: 'This article is no longer available.',
     ATTACHMENTS_LIMIT: 'The files are more than we can take in one message. Remove one and try again.',
     NETWORK: 'We could not connect. Check your connection and try again.',
     CUSTOM_FIELD_INVALID: 'Check the details of your request and try again.',

@@ -78,6 +78,8 @@ const BINARY_OPERATIONS: ReadonlyArray<{ readonly method: string; readonly path:
   { method: 'GET', path: /^\/v1\/(?:products\/[^/?#]+|product-groups\/[^/?#]+|installation)\/(?:widget-appearance|brand|public-pages)\/logos\/[^/?#]+(?:\?.*)?$/ },
   // ADR-0170 §1: an image of an article of Dojo (`articleImagesRead`).
   { method: 'GET', path: /^\/v1\/knowledge\/products\/[^/?#]+\/images\/[^/?#]+(?:\?.*)?$/ },
+  // ADR-0170 §4: the same image, for the customer who reads the article in the widget (`customerArticlesImage`).
+  { method: 'GET', path: /^\/v1\/me\/article-images\/[^/?#]+(?:\?.*)?$/ },
 ];
 
 const answersAFile = (path: string, method: string | undefined): boolean => BINARY_OPERATIONS.some((operation) => operation.method === (method ?? 'GET').toUpperCase() && operation.path.test(path));

@@ -411,4 +411,42 @@ describe('<tasuke-launcher>', () => {
     await settle(element);
     expect((thread.shadowRoot?.querySelector('textarea') as HTMLTextAreaElement).value).toBe('Tengo la 4.12.0');
   });
+
+  // ADR-0170 §4: an article opens inside the form, so the header names it and its back button returns to the form, not to the home.
+  it('names the article that is open, and its back button returns to the request being written', async () => {
+    const article = { id: ids.b, title: 'Cambiar la clave', summary: 'Los pasos', language: 'es' };
+    stubApi({
+      'GET /v1/me/tickets': respond.json({ items: [], nextCursor: null }),
+      'GET /v1/me/topics': respond.json({ items: [{ id: ids.a, name: 'Acceso', parentTopicId: null, depth: 1 }] }),
+      'GET /v1/me/form': respond.json({ fields: [], topics: [], suggestsArticles: true }),
+      'POST /v1/me/article-suggestions': respond.json({ items: [article] }),
+      [`GET /v1/me/articles/${ids.b}`]: respond.json({ ...article, text: 'Abre tu perfil.' }),
+    });
+    const element = await mount<TasukeLauncher>('tasuke-launcher');
+    await open(element);
+    await fire(element, 'tasuke:new-ticket-requested', {});
+    const form = view(element) as HTMLElement;
+    const topic = shadow(form).querySelector<HTMLSelectElement>('#topic-1') as HTMLSelectElement;
+    const title = () => text(dialog(element).querySelector('[part~="title"]'));
+    topic.value = ids.a;
+    topic.dispatchEvent(new Event('change'));
+    await settle(element);
+    shadow(form).querySelector<HTMLButtonElement>('[part~="article-button"]')?.click();
+    await settle(element);
+    expect(title()).toBe('Artículo');
+    expect(shadow(form).querySelector('[part~="article-back"]')).toBeNull(); // the header has the way back
+    dialog(element).querySelector<HTMLButtonElement>('[part~="back"]')?.click();
+    await settle(element);
+    expect(title()).toBe('Nueva consulta');
+    expect(view(element)).toBe(form);
+    expect(shadow(form).querySelector<HTMLSelectElement>('#topic-1')?.value).toBe(ids.a);
+    shadow(form).querySelector<HTMLButtonElement>('[part~="article-button"]')?.click();
+    await settle(element);
+    shadow(form).querySelector<HTMLButtonElement>('[part~="article-resolved"]')?.click();
+    await settle(element);
+    expect(title()).toBe('Nueva consulta');
+    shadow(form).querySelector<HTMLButtonElement>('[part~="home"]')?.click();
+    await settle(element);
+    expect(view(element)?.tagName).toBe('TASUKE-MY-TICKETS');
+  });
 });

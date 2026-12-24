@@ -3,7 +3,8 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Article, ArticleReview } from '@tasuke/sdk';
 import es from '../../../../i18n/locales/es.json';
-import type { ArticleAccess, ArticleRefusal } from '../../../utils/articles';
+import type { ArticleAccess } from '../../../utils/article-access';
+import type { ArticleRefusal } from '../../../utils/articles';
 import ArticleValidity from '../ArticleValidity.vue';
 
 const copy = es.dojo.article.validity;

@@ -50,6 +50,8 @@ export const TOPIC_TICKET_USAGE_READER = Symbol('TopicTicketUsageReader');
 export const TOPIC_CANNED_RESPONSE_REFERENCES = Symbol('TopicCannedResponseReferences');
 /** `TopicArticleReferences` (ADR-0170 §1): implemented by the knowledge context (`ArticleTopicReferences`), bound by its `KnowledgeStoreModule`. */
 export const TOPIC_ARTICLE_REFERENCES = Symbol('TopicArticleReferences');
+/** `ArticleSuggestionSwitch` (ADR-0170 §4): implemented by the knowledge context (`KnowledgeArticleSuggestionSwitch`), bound by its `KnowledgeStoreModule`. */
+export const ARTICLE_SUGGESTION_SWITCH = Symbol('ArticleSuggestionSwitch');
 /** `TopicAutomationRuleReferences` (ADR-0115): implemented by the automations context (`AutomationRuleTopicReferences`), bound by its `AutomationRuleStoreModule`. */
 export const TOPIC_AUTOMATION_RULE_REFERENCES = Symbol('TopicAutomationRuleReferences');
 /** `AliasAutomationRuleReferences` (ADR-0116 §14): the same automations adapter, bound by its `AutomationRuleStoreModule`, for the group use cases that remove aliases. */

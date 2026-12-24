@@ -11,6 +11,8 @@ import { TenantId } from '../../../shared/kernel/tenant-id.js';
 import { KnowledgeProductEraser } from '../knowledge-product-eraser.js';
 
 const COLLECTIONS = ['articles', 'article_versions', 'article_editors', 'article_images'];
+/** One document per product, under its id. */
+const SETTINGS = 'knowledge_settings';
 
 describe('what a deleted product takes with it from the academy (ADR-0115 §3)', () => {
   let db: TestDatabase;
@@ -32,6 +34,8 @@ describe('what a deleted product takes with it from the academy (ADR-0115 §3)',
       await db.connection.collection(name).deleteMany({});
       await seedForProducts(db.connection, name, (productId) => ({ productId }));
     }
+    await db.connection.collection(SETTINGS).deleteMany({});
+    await seedForProducts(db.connection, SETTINGS, (productId) => ({ _id: productId }), { onePerProduct: true });
     images = new Map();
     for (const doc of await db.connection.collection('article_images').find({}).toArray()) {
       const [id, productId, tenantId] = [doc['_id'], doc['productId'], doc['tenantId']].map((value) => fromBinary(value as unknown as Binary)) as [string, string, string];
@@ -39,14 +43,15 @@ describe('what a deleted product takes with it from the academy (ADR-0115 §3)',
       await store.put(TenantId(tenantId), id, Uint8Array.of(1));
     }
     const [articles, versions, editors, rows] = COLLECTIONS.map((name) => scoped(looseModel(db.connection, name)) as never) as [never, never, never, never];
-    eraser = new KnowledgeProductEraser({ articles, versions, editors, images: rows, store, logger });
+    eraser = new KnowledgeProductEraser({ articles, versions, editors, images: rows, settings: scoped(looseModel(db.connection, SETTINGS)) as never, store, logger });
   });
   const erased = (): string => images.get(`${TEST_TENANT_ID}/${ERASED_PRODUCT}`) ?? '';
 
-  it('erases its articles, their versions, who was editing them and its images; nothing of another product or organization', async () => {
+  it('erases its articles, their versions, who was editing them, its images and its settings; nothing of another product or organization', async () => {
     expect(await inTenant(TEST_TENANT_ID, () => eraser.count(ERASURE_TARGET))).toEqual({ articles: 1 });
     const after = await inTenant(TEST_TENANT_ID, () => eraser.erase(ERASURE_TARGET));
     for (const name of COLLECTIONS) expect(await copiesLeft(db.connection, name)).toEqual(['kept', 'other-tenant']);
+    expect(await copiesLeft(db.connection, SETTINGS)).toEqual(['kept']);
 
     expect(store.keys()).toContain(`${TEST_TENANT_ID}/${erased()}`); // the transaction may still roll back
     await after?.();

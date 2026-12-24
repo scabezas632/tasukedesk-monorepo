@@ -70,7 +70,7 @@ What the page must provide:
 | `<tasuke-launcher>` | A floating pill «Ayuda» (with the count of requests waiting for the customer) that opens «Soporte» as a modal panel (about 380 px by default, resizable by the customer; the whole screen below 480 px): a header in the product's colours with its logo, then the home, the full list, a request, its reply view, «Nueva consulta» and its confirmation. Escape, a click outside or the close button closes it and focus returns to the pill. |
 | `<tasuke-my-tickets>` | «Tus consultas»: the first page grouped in «Esperan tu respuesta», «En curso» and «Resueltas y cerradas», older pages below in «Consultas anteriores». With `layout="home"` (the launcher's home): a card with the request waiting for the customer and «Nueva consulta», then up to three recent requests. Reopening the launcher reads it again. |
 | `<tasuke-ticket-thread ticket-id="…">` | One request as a case: a case card (number, opening day, subject, a status block that says what is expected of the customer, the hanko seal when solved), then the messages and «Responder». In `variant="case"` the messages are cards («Tú escribiste», «Soporte respondió») and «Responder» opens a reply view; in `variant="chat"` they are bubbles with a reply box always open. Shows only what the API returns to the customer (public messages, never agent names). Each message lists its files (name and size; an expired file is named «Adjunto expirado» and offers no download), downloaded through the API with the customer's token. A reply that Support wrote with formatting (ADR-0087) is drawn with its headings, lists, quotes, code, emphasis, links (`https` and `mailto` only, in a new tab) and inline images. Under the case card, «Datos de tu consulta» shows the request's custom fields the customer may edit (see [Custom fields](#custom-fields)). |
-| `<tasuke-new-ticket>` | «Nueva consulta»: an optional topic of the product (a cascade of up to three levels, any level may be chosen), the product's custom fields for that topic (see [Custom fields](#custom-fields)), an optional one-line subject and the message; once sent, a confirmation with the number, «Ver la consulta» and «Volver al inicio». |
+| `<tasuke-new-ticket>` | «Nueva consulta»: an optional topic of the product (a cascade of up to three levels, any level may be chosen), the product's custom fields for that topic (see [Custom fields](#custom-fields)), an optional one-line subject and the message; once sent, a confirmation with the number, «Ver la consulta» and «Volver al inicio». When the product offers its articles, up to three that may help, which open in place of the form (see [Articles](#articles)). |
 
 The status label is fixed per status category (ADR-0043): Recibido, En curso, Esperamos tu respuesta, En pausa, Resuelto,
 Cerrado (English: Received, In progress, Waiting for your reply, On hold, Solved, Closed). «Esperamos tu respuesta», the one
@@ -148,6 +148,16 @@ for them.
   `customFieldErrors`, and the widget puts the message beside that field (or above the form when the field is no longer shown).
 - Events carry no values (ids only). Only fields marked as shared with integrations reach Slack, in internal channels (ADR-0118 §12).
 
+### Articles
+
+A product may offer its published articles before a request is sent (ADR-0170 §4). It is off by default: an administrator turns it on in Tasuke Dojo, and until then
+the widget asks for nothing and looks as it always did. Once on, «Nueva consulta» shows up to three articles for the topic, ordered again with what the customer writes
+(after a pause). One opens in place of the form and ends in «¿Resolvió tu consulta?»: «Sí» closes the form without sending anything, «No, continuar» returns to it as it
+was. They never hold «Enviar consulta», and a read that is slow or fails says nothing.
+
+What the customer has written and not sent travels in the body of `POST /v1/me/article-suggestions`, only to be compared: the API neither keeps nor logs it, and no event
+of the widget carries it.
+
 ### Values and context from the page
 
 ADR-0118 §7-§8. Both are unsigned: they are suggestions and diagnostics, never authorization. Invalid JSON, or anything but an object,
@@ -183,6 +193,7 @@ what the customer wrote or who they are.
 | `tasuke:new-ticket-requested` | `<tasuke-my-tickets>` («Nueva consulta») | `{}` |
 | `tasuke:all-tickets-requested` | `<tasuke-my-tickets layout="home">` («Ver todas tus consultas») | `{}` |
 | `tasuke:home-requested` | `<tasuke-new-ticket>` («Volver al inicio») | `{}` |
+| `tasuke:article-opened` / `tasuke:article-closed` | `<tasuke-new-ticket>` (an article opens over the form, or is left) | `{ articleId }` |
 | `tasuke:reply-sent` | `<tasuke-ticket-thread>` | `{ ticketId, followUp }`: `followUp` is true when the request was closed and the reply opened a new one (ADR-0035) |
 | `tasuke:reply-opened` / `tasuke:reply-closed` | `<tasuke-ticket-thread>` (the reply view of `case`) | `{ ticketId }` |
 
@@ -260,7 +271,7 @@ Style what the properties do not reach with `::part(...)` on the element that ow
 | `tasuke-launcher` | `launcher-button`, `launcher-count`, `panel`, `panel-header`, `brand`, `logo`, `product-name`, `title`, `greeting`, `expectation`, `close`, `back`, `panel-body`, `resize-handle` |
 | `tasuke-my-tickets` | `header`, `new-ticket`, `home-card`, `waiting-ticket`, `recent`, `all-tickets`, `ticket-group`, `older-tickets`, `ticket-list`, `ticket`, `ticket-button`, `ticket-number`, `ticket-subject`, `ticket-meta`, `status`, `load-more`, `how-it-works`, `state`, `skeleton`, `error`, `tasu` |
 | `tasuke-ticket-thread` | `header`, `case-card`, `case-meta`, `ticket-number`, `case-status`, `case-status-text`, `status`, `seal`, `letters`, `notice`, `send`, `letter-files`, `letter-file`, `file-download`, `file-size`, `file-expired`, `file-error`, `file-play`, `file-video`, `file-video-error`, `link`, `inline-image`, `inline-image-label`, `inline-file`, `state`, `skeleton`, `error`, `tasu`; in `case`: `letter`, `letter-customer`, `letter-support`, `letter-body`, `thread-foot`, `reply-button`, `reply`, `reply-head`, `reply-context`, `reply-quote`, `reply-quote-head`, `reply-quote-body`, `reply-input`, `reply-actions`, `cancel`; in `chat`: `bubble-row`, `bubble`, `bubble-customer`, `bubble-support`, `bubble-body`, `bubble-time`, `day`, `composer`, `composer-input`; custom fields: `ticket-fields`, `ticket-fields-list`, `ticket-field`, `ticket-field-<key>`, `ticket-fields-edit`, `ticket-fields-form`, `ticket-fields-cancel`, `ticket-fields-save`, `custom-field`, `custom-field-<key>`, `custom-field-input`, `custom-field-options`, `custom-field-option`, `custom-field-no-results` |
-| `tasuke-new-ticket` | `form`, `topic-card`, `topic`, `topic-1`, `topic-2`, `topic-3`, `topic-path`, `custom-fields`, `custom-field`, `custom-field-<key>`, `custom-field-input`, `custom-field-options`, `custom-field-option`, `custom-field-no-results`, `message-card`, `subject`, `message`, `foot`, `submit`, `sent`, `sent-check`, `sent-text`, `sent-summary`, `sent-actions`, `view-ticket`, `home` |
+| `tasuke-new-ticket` | `form`, `topic-card`, `topic`, `topic-1`, `topic-2`, `topic-3`, `topic-path`, `custom-fields`, `custom-field`, `custom-field-<key>`, `custom-field-input`, `custom-field-options`, `custom-field-option`, `custom-field-no-results`, `message-card`, `subject`, `message`, `foot`, `submit`, `sent`, `sent-check`, `sent-text`, `sent-summary`, `sent-actions`, `view-ticket`, `home`, `resolved`, `keep-writing`, `articles`, `article-button`, `article`, `article-body`, `article-back`, `article-table`, `article-callout`, `article-question`, `article-resolved`, `article-continue`, `link`, `inline-image`, `inline-image-label` |
 
 The attachment picker of `tasuke-new-ticket` and of the reply in `tasuke-ticket-thread` has the parts `attachments`,
 `attachment-toolbar` (one row of icon buttons, each named by its tooltip on hover and focus), `attach`,
