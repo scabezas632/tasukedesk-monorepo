@@ -14,7 +14,7 @@ Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; s
 
 ## 0.38.0 — 2026-12-24
 
-Publicada desde la etiqueta `v0.38.0` (commit `PENDIENTE`). Las referencias de las imágenes y del chart están en
+Publicada desde la etiqueta `v0.38.0` (commit `e96f27c6`). Las referencias de las imágenes y del chart están en
 «Artefactos», al final de esta sección.
 
 Otro sistema puede leer con una API key qué se resolvió cada día en un producto, por tema, por etiqueta y contra el SLA. Sin
@@ -70,9 +70,9 @@ el chart.
 
 | Artefacto | Referencia |
 |---|---|
-| Imagen de la API | `ghcr.io/scabezas632/tasuke-api:0.38.0` (`sha256:PENDIENTE`) |
-| Imagen del panel | `ghcr.io/scabezas632/tasuke-panel:0.38.0` (`sha256:PENDIENTE`) |
-| Chart de Helm | `oci://ghcr.io/scabezas632/charts/tasuke-desk` versión `0.38.0` (`sha256:PENDIENTE`) |
+| Imagen de la API | `ghcr.io/scabezas632/tasuke-api:0.38.0` (`sha256:9758b5ce1368da39f3035b5c43872fe0d998801891092921af8d88c420e6b690`) |
+| Imagen del panel | `ghcr.io/scabezas632/tasuke-panel:0.38.0` (`sha256:fee3125ea98d67bc964b627ac39aabac5ce5c2042e4cbd6c5aa0f6d921e356f0`) |
+| Chart de Helm | `oci://ghcr.io/scabezas632/charts/tasuke-desk` versión `0.38.0` (`sha256:345ccd79223ba5f5922a8593c33797705546fd30187e60a1e8f7f0461f4c789d`) |
 | Archivo del widget | `tasuke-widget.js`, `tasuke-widget.js.sha384` y `tasuke-widget.js.map`, adjuntos a la GitHub Release `v0.38.0` |
 
 ## 0.37.0 — 2026-12-23
