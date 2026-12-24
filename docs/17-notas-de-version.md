@@ -12,6 +12,75 @@ sidebar:
 Cada versión se publica con un tag `vX.Y.Z` (ver [Versiones y publicación](16-versiones-y-publicacion.md)). Mientras
 Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; se indica siempre en su sección.
 
+## 0.39.0 — 2026-12-24
+
+Publicada desde la etiqueta `v0.39.0` (commit `PENDIENTE`). Las referencias de las imágenes y del chart están en
+«Artefactos», al final de esta sección.
+
+El historial que trae un correo se lee como una conversación dentro del ticket, entran las imágenes que se rechazaban por su
+nombre o su formato, y la pausa del SLA en espera interna alcanza a los tickets abiertos. Sin migraciones, sin variables nuevas
+y sin cambios en el chart; `/v1` solo suma un campo opcional.
+
+### Qué trae
+
+- **Historial del correo como conversación** ([ADR-0167](adr/0167-historial-del-correo-como-conversacion.md)). Cuando un
+  correo trae una cadena anterior, el ticket la muestra en «Historial del correo», mensaje por mensaje, con su autor y su
+  fecha. Reconoce los formatos de Gmail, Apple Mail, Thunderbird y Outlook, en español, inglés, portugués, francés y alemán.
+  - **Los mensajes citados no son mensajes del ticket:** no crean contactos ni cuentan en las métricas. Sus autores y fechas
+    vienen del texto del correo, sin verificar, y la sección lo dice.
+  - **La cadena de Outlook ya no queda escondida detrás de «Firma»,** y Slack deja de recibirla cuando el correo es una
+    respuesta. Lo que un correo reenvía sigue saliendo como antes.
+- **Imágenes estándar** ([ADR-0166](adr/0166-imagenes-estandar-por-su-contenido.md)).
+  - Una imagen permitida se acepta aunque su nombre diga otro formato de imagen: un JPEG llamado `image.png` se guarda como
+    `image.jpg`.
+  - Entran BMP, TIFF y AVIF. BMP y AVIF se ven en el panel; TIFF se descarga. SVG sigue sin permitirse.
+  - Las imágenes que Outlook pega en el texto se ven en su lugar, en vez de `[cid:…]`.
+- **La pausa del SLA en espera interna alcanza a los tickets abiertos**
+  ([ADR-0168](adr/0168-la-pausa-en-espera-interna-alcanza-los-tickets-abiertos.md)). Al activar «Pausar en espera interna», los
+  tickets abiertos recuperan el tiempo que ya pasaron en ese estado. Al desactivarla, sus relojes vuelven a correr desde ese
+  momento. Los tickets resueltos no cambian.
+- **Un correo armado para trabar la lectura ya no detiene la API.** Uno con decenas de miles de espacios o de líneas vacías la
+  ocupaba durante minutos; ahora, unos segundos, y el mensaje conserva su texto completo.
+
+### Cambios que rompen
+
+Ninguno. En `/v1`, `email` suma `quotedMessages`, opcional, en los mensajes que ve un agente.
+
+### Actualizar desde 0.38.0
+
+Con el procedimiento habitual ([Operación, «Actualizar»](14-operacion/01-actualizar.md);
+[Kubernetes](15-despliegue-en-kubernetes/06-actualizar-y-volver-atras.md)). Sin variables nuevas, migraciones ni cambios en
+el chart.
+
+- **Actualización progresiva:** sirve (`rolling`).
+- **Si un producto ya tenía activada «Pausar en espera interna»,** desactivarla, guardar, volver a activarla y guardar, cuando
+  todas las réplicas tengan esta versión. Solo así la pausa alcanza a sus tickets abiertos.
+- **El archivo del widget** de esta versión es el de `<api-url>/v1/widget/0.39.0/tasuke-widget.js` (con SRI, cambiar la
+  dirección y el `integrity`). Un widget anterior sigue funcionando, sin los formatos de imagen nuevos.
+- **Desde 0.35.0 o antes:** vale además lo de [«Actualizar desde 0.35.0»](#actualizar-desde-0350).
+- **Volver a 0.38.0:** los correos vuelven a mostrarse con la cita plegada. Un BMP, TIFF o AVIF ya guardado tiene un tipo que
+  esa versión no conoce y puede no descargarse hasta volver a esta.
+
+### Limitaciones conocidas (0.39.0)
+
+- El historial y las imágenes solo cambian en lo que llega desde esta versión. Un archivo rechazado antes no se guardó: hay
+  que pedirlo de nuevo.
+- Una cita con respuestas entre sus líneas, sin autor o en un formato desconocido se ve como antes, sin separar.
+- Un ticket resuelto cuando se activa la pausa, y que se reabre después, no recupera el tiempo hasta el siguiente cambio del
+  SLA de su producto.
+- Un ticket importado, o con un historial de estados incompleto, no recupera tiempo: solo se pausa desde ese momento.
+- Un ticket con el SLA suspendido por un tiempo puede recuperar menos del que pasó en espera interna.
+- Siguen las [limitaciones de 0.38.0](#limitaciones-conocidas-0380).
+
+### Artefactos
+
+| Artefacto | Referencia |
+|---|---|
+| Imagen de la API | `ghcr.io/scabezas632/tasuke-api:0.39.0` (`sha256:PENDIENTE`) |
+| Imagen del panel | `ghcr.io/scabezas632/tasuke-panel:0.39.0` (`sha256:PENDIENTE`) |
+| Chart de Helm | `oci://ghcr.io/scabezas632/charts/tasuke-desk` versión `0.39.0` (`sha256:PENDIENTE`) |
+| Archivo del widget | `tasuke-widget.js`, `tasuke-widget.js.sha384` y `tasuke-widget.js.map`, adjuntos a la GitHub Release `v0.39.0` |
+
 ## 0.38.0 — 2026-12-24
 
 Publicada desde la etiqueta `v0.38.0` (commit `e96f27c6`). Las referencias de las imágenes y del chart están en

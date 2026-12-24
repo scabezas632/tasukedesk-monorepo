@@ -8,6 +8,33 @@ import type { ChangelogRelease } from '../utils/changelog';
 
 export const RELEASES: readonly ChangelogRelease[] = [
   {
+    version: '0.39.0',
+    date: '2026-12-24',
+    changes: [
+      {
+        title: { es: 'El historial del correo, como conversación', en: 'The history of an e-mail, as a conversation' },
+        text: {
+          es: 'Cuando un correo trae una cadena anterior, el ticket la muestra en «Historial del correo», mensaje por mensaje, con quién escribió y cuándo. Ya no hace falta descargar un archivo para leerla. Los autores y las fechas vienen del texto del correo, sin verificar.',
+          en: 'When an e-mail brings an earlier thread, the ticket shows it in “E-mail history”, message by message, with who wrote and when. There is no need to download a file to read it. Authors and dates come from the text of the e-mail, not verified.',
+        },
+      },
+      {
+        title: { es: 'Más imágenes, y en su lugar', en: 'More images, and in their place' },
+        text: {
+          es: 'Se aceptan las imágenes cuyo nombre dice otro formato, como las que pega Outlook, y también BMP, TIFF y AVIF. Las imágenes pegadas en un correo de Outlook se ven en su lugar del mensaje. Vale para los correos y archivos que lleguen desde ahora.',
+          en: 'Images whose name says another format are accepted, like the ones Outlook pastes, and so are BMP, TIFF and AVIF. The images pasted in an Outlook e-mail show in their place in the message. It applies to the e-mails and files that arrive from now on.',
+        },
+      },
+      {
+        title: { es: 'La pausa en espera interna alcanza a los tickets abiertos', en: 'The on-hold pause reaches open tickets' },
+        text: {
+          es: 'Al activar «Pausar en espera interna» en el SLA de un producto, los tickets abiertos recuperan el tiempo que ya pasaron en espera, por ejemplo mientras estaban derivados. Si tu producto ya la tenía activada, un administrador tiene que desactivarla y volver a activarla una vez.',
+          en: 'When you turn on “Pause while on internal hold” in the SLA of a product, open tickets get back the time they already spent on hold, for example while they were escalated. If your product already had it on, an administrator has to turn it off and on again once.',
+        },
+      },
+    ],
+  },
+  {
     version: '0.38.0',
     date: '2026-12-24',
     changes: [
