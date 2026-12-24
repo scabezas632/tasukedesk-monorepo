@@ -6,7 +6,8 @@
   [ADR-0030](0030-workspace-multi-tenant.md) (administrador de la organización y operador del servicio),
   [ADR-0036](0036-lectura-de-agentes-y-empresas-para-product-admin.md) (un `PRODUCT_ADMIN` lee los agentes de su producto),
   [ADR-0052](0052-instalacion-sin-friccion.md) (el primer administrador de la instalación propia, con un código de configuración),
-  [ADR-0063](0063-tema-prioridad-y-asignado-para-los-agentes-del-producto.md) (todo agente con un rol en el producto ve sus tickets y los asigna; reasignar ya no exige `SUPERVISOR`)
+  [ADR-0063](0063-tema-prioridad-y-asignado-para-los-agentes-del-producto.md) (todo agente con un rol en el producto ve sus tickets y los asigna; reasignar ya no exige `SUPERVISOR`),
+  [ADR-0170](0170-academia-para-clientes.md) («Roles de producto»: un rol aparte en Tasuke Dojo)
 - Fecha: 2026-10-03
 - Actualizada: 2026-10-29, para describir lo que hace hoy el código. La tabla completa de permisos por acción
   está en la guía [18 — Roles y permisos](../18-roles-y-permisos.md).

@@ -12,6 +12,8 @@
     [12](../12-modelo-de-producto.md): la IA deja de ser «solo sugerencias que un humano confirma» para este caso
   - [ADR-0107](0107-rediseno-del-widget-marca-propia-con-ritmo-de-caso.md) (§6: el inicio del widget)
   - el registro de terceros de [07](../07-requisitos-no-funcionales.md)
+- Modificada por: [ADR-0170](0170-academia-para-clientes.md) (§1: el modo «Sugerencias» pasa a ese ADR; §2: los
+  artículos se escriben en Tasuke Desk, sin llegar de Notion ni de un producto; §10: las etapas 0 y 1 pasan a ese ADR)
 - Relacionada con: [ADR-0016](0016-api-first-y-consumidores.md) (API keys y alcances),
   [ADR-0017](0017-roles-y-permisos.md) (roles), [ADR-0021](0021-outbox-y-auditoria-desde-la-fase-1.md) (eventos y
   auditoría), [ADR-0023](0023-identidad-del-cliente-en-el-widget.md) (identidad del cliente),

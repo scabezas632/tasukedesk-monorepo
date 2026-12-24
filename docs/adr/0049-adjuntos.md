@@ -11,7 +11,8 @@
   archivos de los campos; §4: el cliente también descarga los archivos de sus campos),
   [ADR-0162](0162-archivos-grandes-de-los-clientes-y-archivos-de-project.md) (§2: un límite propio para lo que manda el cliente;
   §3: `mpp` como tipo que la instalación puede agregar), [ADR-0166](0166-imagenes-estandar-por-su-contenido.md) (§3: `bmp`,
-  `tiff` y `avif`, y una imagen con el nombre de otra se acepta por su contenido; §4: `bmp` y `avif` en línea)
+  `tiff` y `avif`, y una imagen con el nombre de otra se acepta por su contenido; §4: `bmp` y `avif` en línea),
+  [ADR-0170](0170-academia-para-clientes.md) (§4: direcciones temporales, solo para los videos de la academia)
 - Fecha: 2026-10-11
 
 ## Contexto

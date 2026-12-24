@@ -3,7 +3,9 @@
 - Estado: Aceptada (2026-11-16)
 - Implementación: Completa
 - Modificada por: [ADR-0116](0116-grupos-de-productos-en-el-widget.md) (§2 y §3: los alias cuentan como uso de un tema y se borran
-  con el tema o el producto)
+  con el tema o el producto),
+  [ADR-0170](0170-academia-para-clientes.md) (§2: el diálogo dice cuántos artículos usan el tema; §3: la academia se
+  elimina con el producto)
 - Numeración: durante el desarrollo fue ADR-0114; los commits anteriores a `23946202` la nombran así.
 - Decidida por: el dueño del producto, 2026-11-16: un producto o un tema se puede eliminar solo si no tiene ningún
   ticket relacionado; el mismo día pidió que el diálogo diga dónde se relaciona y ofrezca eliminar o no, y que se agregue desactivar un producto, con el correo a un producto inactivo a triage, enlazado al ticket original.

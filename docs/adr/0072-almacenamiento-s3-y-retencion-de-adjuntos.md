@@ -5,7 +5,8 @@
 - Modifica a: [ADR-0049](0049-adjuntos.md) (§1: cambio de almacén con datos; §8: retención de los adjuntos)
 - Modificada por: [ADR-0087](0087-formato-del-cuerpo-en-la-conversacion-del-ticket.md) (§5: la copia entre almacenes y
   la retención alcanzan a los archivos de la firma del producto), [ADR-0096](0096-enmiendas-tras-la-revision-del-2026-11-01.md)
-  (§4: la copia no pasa de largo un archivo reclamado y mide lo presente; §8: el nombre de un expirado sale de lo guardado)
+  (§4: la copia no pasa de largo un archivo reclamado y mide lo presente; §8: el nombre de un expirado sale de lo guardado),
+  [ADR-0170](0170-academia-para-clientes.md) (§3: direcciones temporales, solo para los videos de la academia)
 - Relacionada con: [ADR-0006](0006-scheduler-en-mongo.md) (scheduler en Mongo),
   [ADR-0021](0021-outbox-y-auditoria-desde-la-fase-1.md) (auditoría, retención y anonimización),
   [ADR-0030](0030-workspace-multi-tenant.md) (organizaciones), [ADR-0031](0031-perfiles-de-instalacion.md) (perfiles de

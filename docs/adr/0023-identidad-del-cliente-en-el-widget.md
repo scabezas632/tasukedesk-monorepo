@@ -3,7 +3,9 @@
 - Estado: Aceptada
 - Implementación: Completa
 - Modificada por: [ADR-0030](0030-workspace-multi-tenant.md) (emisor único en toda la instalación, en el directorio global),
-  [ADR-0116](0116-grupos-de-productos-en-el-widget.md) (el widget también se monta con la clave de un grupo, cuyo emisor verifica el token)
+  [ADR-0116](0116-grupos-de-productos-en-el-widget.md) (el widget también se monta con la clave de un grupo, cuyo emisor verifica el token),
+  [ADR-0170](0170-academia-para-clientes.md) («Token»: `companyScope` también deja ver el avance de la empresa
+  en la academia, si el producto lo enciende)
 - Fecha: 2026-10-03
 
 ## Contexto

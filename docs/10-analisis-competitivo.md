@@ -4,7 +4,7 @@ Investigación del 2026-10-04 sobre lo que a los usuarios les gusta y les duele 
 principales mesas de ayuda. Fuentes: Reddit y Lemmy (directo o vía agregadores), foros de
 feedback de Zendesk, tracker público de Atlassian, HubSpot Ideas, comunidades de
 Freshworks, Zammad y Deskpro, reseñas de G2 y Capterra, y comparativas de herramientas
-nativas de Slack.
+nativas de Slack. La sección «Centros de ayuda y academias» es del 2026-12-24.
 
 Las conclusiones para Tasuke Desk están en [11 Oportunidades y paridad](11-oportunidades-y-paridad.md)
 y el modelo de producto en [12 Modelo de producto](12-modelo-de-producto.md).
@@ -286,3 +286,72 @@ Fuentes:
 [Git-Zen](https://git-zen.com/blog/closing-the-loop-zendesk-engineering) ·
 [Console](https://www.console.com/blog/zendesk-jira-integration-how-support-tickets-become-engineering-issues/) ·
 [tray.ai](https://tray.ai/connectors/zendesk-jira-integrations/)
+
+## Centros de ayuda y academias (transversal)
+
+Investigación del 2026-12-24 para [ADR-0170](adr/0170-academia-para-clientes.md). Cada afirmación se leyó en la página
+enlazada; lo marcado como "proveedor" lo dice quien vende. Reddit no permite el acceso automático y no se consultó.
+
+**Gusta**
+- Help Scout: el widget sugiere artículos según la página, los abre sin salir de ella y deja el contacto a mano.
+- Slite: cada documento tiene una verificación que vence; lo desactualizado baja en las respuestas de la IA.
+- Intercom: separa quién lee un artículo de si su IA puede usarlo.
+- LearnUpon: un curso se incrusta en el producto con un fragmento de código (proveedor).
+
+**Duele**
+- El mismo artículo en dos lugares: en Intercom va en una sola colección, y hay quien lo duplica en ocho idiomas; en
+  Chatwoot, usarlo en varios portales sigue pendiente.
+- Publicar sin querer: en Notion, publicar una página publica sus subpáginas, y sus metadatos llevan el nombre y el
+  correo de quienes la editaron. En Document360, lo que está en un espacio que pasa a ser público también pasa a serlo,
+  salvo que se marque privado. En ServiceNow, una empresa de seguridad encontró más de 1.000 instancias con artículos
+  expuestos.
+- Contenido viejo: en Zendesk, el responsable y la verificación son del plan Enterprise. Tampoco separa aprobar de
+  publicar, un pedido de 2021.
+- Permisos: en Confluence con Jira Service Management no se puede limitar un artículo a una organización (229 votos
+  desde 2019).
+- Los artículos no aparecen al crear el ticket: en Zammad se pidió en 2019 y otra vez en 2026.
+- Buscador: quien usa Docebo contaba en 2025 que no encuentra lo que hay dentro de un curso.
+- Notion no importa lo mismo que exporta, según un usuario de Hacker News.
+- Intercom cobra como resuelta una conversación que el cliente deja sin pedir más ayuda.
+
+**Cómo conviven con la mesa de ayuda**
+- Atlassian: una sola dirección por empresa y una ruta por aplicación (`acme.atlassian.net/jira` y `/wiki`).
+- Zendesk: un menú en la barra superior cambia de producto, y muestra solo aquellos a los que la persona tiene acceso.
+
+**Qué dice la evidencia**
+- No se encontró ningún experimento publicado sobre sugerir artículos antes de un ticket.
+- Una aseguradora de Estados Unidos (estudio de 2012, revisado por pares): con la web de autoservicio, las llamadas
+  subieron 14%; donde la información era clara y fácil de encontrar, bajaron 29%.
+- Gartner (2024, 5.728 personas): solo el 14% de los problemas se resolvió por completo en autoservicio.
+- Videos de cuatro cursos de edX (2014): la mediana de lo que se mira no pasa de 6 minutos, dure lo que dure el video.
+- Cursos masivos en línea (2017-18): los terminó el 3,13% de los participantes, y el 46% de quienes pagaron la modalidad
+  verificada. No prueba que el certificado haga terminar: quien paga ya llega más decidido.
+- Las bajas de tickets del 15% (Absorb) y del 18% (gWorks, cliente de LearnUpon) las publican quienes venden la
+  academia.
+
+Fuentes:
+[Help Scout — Beacon](https://docs.helpscout.com/article/1605-beacon-docs) ·
+[Help Scout — modos](https://docs.helpscout.com/article/1296-working-with-beacon-modes) ·
+[Slite](https://slite.com/help/F9erHftuXmOHY0/Doc-Verification) ·
+[Intercom — artículos](https://www.intercom.com/help/en/articles/9357931-create-and-manage-public-articles) ·
+[Intercom — colecciones](https://community.intercom.com/knowledge-base-6/how-can-i-add-an-article-to-several-collections-2118) ·
+[Intercom — resoluciones](https://www.intercom.com/help/en/articles/8205718-fin-ai-agent-resolutions) ·
+[LearnUpon Anywhere](https://www.learnupon.com/platform/learnupon-anywhere/) (proveedor) ·
+[Chatwoot #11319](https://github.com/chatwoot/chatwoot/issues/11319) ·
+[Notion — publicar](https://www.notion.com/help/public-pages-and-web-publishing) ·
+[Hacker News — Notion](https://news.ycombinator.com/item?id=40964418) ·
+[Document360](https://docs.document360.com/docs/mixed-access) ·
+[AppOmni — ServiceNow](https://appomni.com/ao-labs/servicenow-knowledge-bases-data-exposures-uncovered/) (proveedor) ·
+[Zendesk — verificación](https://support.zendesk.com/hc/en-us/articles/4408822044186) ·
+[Zendesk — aprobar y publicar](https://community.zendesk.com/ideas/separate-permissions-for-approve-and-publish-in-guide-7225) ·
+[Atlassian JSDCLOUD-8006](https://jira.atlassian.com/browse/JSDCLOUD-8006) ·
+[Zammad, 2019](https://community.zammad.org/t/2609/1) · [Zammad, 2026](https://community.zammad.org/t/21439/1) ·
+[Docebo](https://community.docebo.com/product-q-a-7/search-for-content-within-a-course-13823) ·
+[Atlassian — direcciones](https://support.atlassian.com/organization-administration/docs/update-your-product-and-site-url/) ·
+[Zendesk — cambiar de producto](https://support.zendesk.com/hc/en-us/articles/4408838272410-Switching-among-Zendesk-products) ·
+[Kumar y Telang, 2012](https://econpapers.repec.org/RePEc:inm:orisre:v:23:y:2012:i:3-part-1:p:721-737) ·
+[Gartner, en CX Today](https://www.cxtoday.com/contact-centre/only-1-in-7-customer-service-queries-resolved-with-self-service-gartner-study-finds/) ·
+[edX — videos](https://up.csail.mit.edu/other-pubs/las2014-pguo-engagement.pdf) ·
+[Inside Higher Ed](https://insidehighered.com/digital-learning/article/2019/01/16/study-offers-data-show-moocs-didnt-achieve-their-goals) ·
+[Absorb](https://www.absorblms.com/blog/how-customer-education-increases-retention-and-lowers-support-costs) (proveedor) ·
+[LearnUpon — gWorks](https://www.learnupon.com/blog/keeping-customers-engaged-how-education-in-drives-retention-and-reduces-support-demand/) (proveedor)

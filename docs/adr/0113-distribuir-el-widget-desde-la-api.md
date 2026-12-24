@@ -6,6 +6,8 @@
 - Decidida por: el dueño del producto, 2026-11-13. Cerró las siete preguntas abiertas de la propuesta (ver
   «Decisiones al aceptar»).
 - Fecha: 2026-11-13
+- Modificada por: [ADR-0170](0170-academia-para-clientes.md) (§1 y §3: la API sirve un segundo archivo, el de la
+  academia)
 - Reemplaza a: [ADR-0090](0090-bundle-del-widget-servido-por-la-api.md) (propuesta del 2026-10-29, sin aceptar)
 - Modifica a: [ADR-0044](0044-origenes-permitidos-del-widget.md) (§2, «CORS solo en las rutas del cliente»: las dos
   rutas del archivo del widget responden CORS propio, `Access-Control-Allow-Origin: *`, sin `product-key`)

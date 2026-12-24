@@ -1,0 +1,509 @@
+# ADR-0170: Academia para clientes: artículos, rutas, examen y certificado
+
+- Estado: Aceptada (2026-12-24)
+- Implementación: Pendiente (ninguna etapa empezada)
+- Fecha: 2026-12-24
+- Decidido por el dueño del producto, 2026-12-24:
+  - Tasuke Desk tendrá una academia para clientes, hecha desde cero. La documentación interna sigue en Notion.
+  - El examen y el certificado son opcionales: no todos los artículos los tienen.
+  - Las rutas de aprendizaje se arman con artículos, y un artículo puede estar en varias.
+  - Cada producto configura si muestra algo en público.
+  - Todo lo publicado lo ven todos los clientes del producto. No hay artículos para algunos en la primera versión (§2).
+  - Desk y Dojo son dos aplicaciones de un mismo sistema, con un selector para el equipo. La dirección `academy.…` es
+    para los clientes (§8).
+  - La aplicación del equipo se llama **Tasuke Dojo**. El cliente ve «la academia» (§8).
+  - Cada persona tiene un rol por aplicación en cada producto: uno en Desk y otro en Dojo (§9).
+  - Los videos se guardan en el almacén de la instalación, y no en YouTube ni Vimeo. S3 es el primer adaptador, para
+    poder sumar después otras nubes o el almacenamiento propio (§1).
+  - Cada video tiene varias calidades, y el reproductor elige según la conexión (§1).
+  - Solo los videos de la academia usan direcciones temporales, como excepción a ADR-0049 (§1).
+  - La empresa de un cliente podrá ver el avance de su gente, y el aviso lo dice desde el primer día (§10).
+  - Se empieza por la mesa de ayuda, el producto al que llega todo lo que piden los clientes. Una persona de ese equipo
+    revisa los artículos, los publica y los mantiene al día (§13).
+  - Al aceptarlo confirmó también el resto, con los valores marcados *(propuesto)*.
+- Modifica a:
+  - [ADR-0015](0015-panel-exclusivo-de-tasuke.md): el panel suma una segunda aplicación (§8 y §11)
+  - [ADR-0017](0017-roles-y-permisos.md): un rol por aplicación en cada producto (§9)
+  - [ADR-0023](0023-identidad-del-cliente-en-el-widget.md): `companyScope` también deja ver el avance de la empresa, si
+    el producto lo enciende (§10)
+  - [ADR-0038](0038-lectura-de-la-configuracion-para-los-miembros-de-un-producto.md): qué lee de un producto quien
+    solo tiene un rol en Dojo (§9)
+  - [ADR-0049](0049-adjuntos.md) (§4) y [ADR-0072](0072-almacenamiento-s3-y-retencion-de-adjuntos.md) (§3): direcciones
+    temporales, solo para los videos de la academia (§1)
+  - [ADR-0052](0052-instalacion-sin-friccion.md) (§1): una segunda dirección, opcional y solo para páginas públicas (§8)
+  - [ADR-0113](0113-distribuir-el-widget-desde-la-api.md): un segundo archivo servido por la API (§8)
+  - [ADR-0115](0115-eliminar-productos-y-temas-sin-tickets.md): qué pasa con la academia al eliminar un tema o un
+    producto (§1 y §7)
+  - [ADR-0163](0163-marca-y-paginas-publicas.md) (§2): dos páginas públicas más, que no recogen nada (§2 y §7)
+  - [ADR-0169](0169-asistente-con-ia-en-el-widget.md) (Propuesta; §1, §2 y §10): de dónde sale el conocimiento (§12)
+- Al implementar cada etapa se actualizan: [03](../03-modelo-de-dominio.md) (glosario),
+  [07](../07-requisitos-no-funcionales.md) (datos personales y direcciones temporales),
+  [13](../13-instalacion.md) (la segunda dirección y el almacén de videos), [18](../18-roles-y-permisos.md) (roles) y el
+  módulo de Terraform del bucket (la regla CORS)
+- Relacionada con: [ADR-0016](0016-api-first-y-consumidores.md) (API primero),
+  [ADR-0030](0030-workspace-multi-tenant.md) (varias organizaciones),
+  [ADR-0042](0042-temas-jerarquicos.md) (temas), [ADR-0044](0044-origenes-permitidos-del-widget.md) (orígenes),
+  [ADR-0082](0082-busqueda-de-texto-en-tickets.md) (búsqueda),
+  [ADR-0087](0087-formato-del-cuerpo-en-la-conversacion-del-ticket.md) (formato del texto),
+  [ADR-0110](0110-solicitudes-internas-a-otro-producto.md) (solicitudes internas),
+  [ADR-0116](0116-grupos-de-productos-en-el-widget.md) (grupos de productos)
+
+**En resumen:** el equipo suma una segunda aplicación, Tasuke Dojo, donde cada artículo se escribe una sola vez. El
+widget lo sugiere antes de abrir un ticket, la academia lo ordena en rutas dentro del propio producto y el agente lo
+enlaza en su respuesta. Un artículo o una ruta puede pedir un examen y entregar un certificado.
+
+| Tema | Decisión |
+|---|---|
+| Artículo | Texto siempre; video propio opcional, en varias calidades y con transcripción (§1) |
+| Quién lo ve | Los clientes del producto; cualquiera, solo si el producto y el artículo lo permiten (§2) |
+| Vigencia | Responsable y fecha de revisión; vencido, deja de sugerirse (§3) |
+| Antes del ticket | Hasta tres sugerencias en el formulario, que nunca lo bloquean (§4) |
+| Rutas | Una lista ordenada de artículos; lo completado cuenta en todas (§5) |
+| Examen y certificado | Opcionales, por artículo o por ruta (§6 y §7) |
+| Dónde se escribe | En Tasuke Dojo, junto a Desk en el mismo panel, con un selector (§8) |
+| Quién escribe | Autor o Editor, roles propios de Dojo que no dan acceso a los tickets (§9) |
+| Dónde se lee | Dentro del producto y en el widget; lo público, en una dirección propia (§8) |
+| Sistema | Uno solo: mismas cuentas, datos, instalación y repositorio (§11) |
+
+## Contexto
+
+El widget solo permite abrir una consulta y seguirla. Quien tiene una duda que ya se respondió abre un ticket igual,
+porque Tasuke Desk no tiene dónde escribir esa respuesta ni cómo mostrarla.
+
+Lo que más se repite como falla en otros productos, y cómo se evita aquí. Las fuentes están en
+[10](../10-analisis-competitivo.md), «Centros de ayuda y academias».
+
+| Falla | Dónde se ve | Cómo se evita |
+|---|---|---|
+| Se copia el mismo artículo, porque solo admite una colección o un portal | Intercom, Chatwoot | Varios temas y rutas, sin copias (§1 y §5) |
+| Contenido que se publica sin querer, por un permiso heredado o por defecto | ServiceNow, Document360, Notion | No hay artículos internos; lo público se marca uno por uno (§2) |
+| Artículos viejos que nadie revisa | Zendesk, fuera del plan Enterprise | Responsable y fecha de revisión (§3) |
+| Los artículos no aparecen al crear el ticket | Zammad | El formulario los sugiere (§4) |
+| El buscador no encuentra lo que hay dentro de un curso | Docebo (2025) | Busca en el texto y en la transcripción (§1) |
+| Se cuenta como resuelta la consulta de quien se fue | Intercom | Un abandono nunca cuenta como resuelto (§4) |
+
+La evidencia tiene dos límites que condicionan las etapas (§13):
+
+- **No se encontró un experimento publicado que mida cuántos tickets evita sugerir artículos.** Las bajas que se
+  anuncian, del 15% al 18%, las publican empresas que venden academias.
+- **El autoservicio también puede aumentar el contacto.** En una aseguradora de Estados Unidos las llamadas subieron
+  14%, y solo bajaron, 29%, donde la información era clara y fácil de encontrar. Pesa más el contenido que la función.
+
+## Decisión
+
+Lo marcado *(propuesto)* no existe en el código. Los nombres pueden cambiar al implementarse.
+
+### 1. El artículo
+
+Tiene título, resumen, texto, uno o varios temas del producto, idioma, responsable y fecha de revisión.
+
+- **El texto es obligatorio, también cuando hay video.** Es lo que se busca, lo que lee un lector de pantalla y lo que
+  cabe en el widget.
+- **Editor:** el de las respuestas (ADR-0087), con tres agregados solo para artículos: tablas, avisos destacados y
+  video. Se guarda como Markdown, así que se puede exportar y leer fuera de Tasuke Desk.
+- **Imágenes:** pasan por la API y se guardan en GridFS o en S3, como los adjuntos (ADR-0049), así que funcionan en toda
+  instalación.
+- **Video:** se sube al artículo, con la transcripción pegada en el texto, y dura hasta 30 minutos *(propuesto)*. El
+  reproductor se carga solo cuando la persona lo pide. Si pasa de 6 minutos, el editor lo avisa y deja publicar: en un
+  estudio de cursos en línea, la mediana de lo que se mira de un video no supera ese tiempo.
+- **Estados:** `DRAFT`, `PUBLISHED` y `ARCHIVED` *(propuestos)*. Editar un artículo publicado crea un borrador, y los
+  clientes siguen viendo la versión publicada hasta que se publica la nueva. Toda versión publicada queda guardada.
+- **Dos personas a la vez:** el panel avisa «Ana está editando este artículo». Si las dos guardan, la segunda recibe el
+  aviso y conserva su texto. No hay edición simultánea.
+- **Temas:** al eliminar un tema (ADR-0115), el diálogo dice cuántos artículos lo usan, y el tema sale de ellos.
+
+**Las calidades de un video**
+- **El navegador de quien lo sube arma tres versiones:** 1080p (5 Mbps), 720p (2,5 Mbps) y 480p (1,2 Mbps)
+  *(propuesto)*, sin agrandar el original. Son MP4 con H.264, que reproducen los navegadores principales. No hace falta
+  un servidor que convierta.
+- **Solo se suben esas versiones.** El original no sale del equipo de quien lo tiene, así que no importa cuánto pese.
+  Conviene guardarlo: para sumar una calidad habría que convertirlo de nuevo.
+- **«Automática» elige según la velocidad de la conexión.** Si el video se corta, pasa a una versión más liviana y sigue
+  en el mismo segundo. La persona también puede elegir la calidad.
+- **La pestaña tiene que seguir abierta mientras convierte.** El editor muestra el avance. Si el navegador no puede
+  convertir, lo dice y no sube nada.
+- **Se probó el 2026-12-24** en Chrome 157, con clips cortos y sin audio. Pasar a las tres versiones llevó 18 segundos
+  para 30 de video en 1080p, y 28 para 10 en 4K. Con la conexión frenada, el cambio de versión hizo una pausa de 0,6 a
+  1,1 segundos.
+
+**Dónde se guardan: un puerto y sus adaptadores**
+- **El puerto es `ArticleVideoStore`** *(propuesto)*, del contexto `knowledge` (§11), con un adaptador por servicio,
+  como `AttachmentStore` (ADR-0049, §1). El primero es el de **S3 y los servicios compatibles**.
+- **Entrega direcciones, no archivos:** una para subir y otra para ver, cada una con su método, sus encabezados y su
+  vencimiento. También comprueba el tipo y el tamaño de lo que llegó, y lo borra cuando ya no se usa. El editor y el
+  reproductor siguen la dirección sin saber de qué servicio es.
+- **Sumar otra nube es escribir otro adaptador**, que pasa la misma prueba de contrato.
+  [Google Cloud](https://cloud.google.com/storage/docs/access-control/signed-urls) y
+  [Azure](https://learn.microsoft.com/en-us/azure/storage/common/storage-sas-overview) también dan direcciones
+  temporales.
+- **Una instalación propia puede empezar con el primer adaptador** y un servicio compatible con S3, como MinIO
+  (ADR-0072). Para guardarlos sin uno, en el disco del servidor, haría falta otro, con direcciones de la propia API.
+- **El artículo guarda el id del video**, nunca una dirección ni el nombre del servicio. Cambiar de almacén copia los
+  archivos y no toca los artículos.
+- **Se configura aparte del almacén de los adjuntos**, y puede usar el mismo bucket en una carpeta propia. La retención
+  de adjuntos no alcanza a los videos: se conservan mientras una versión guardada los use.
+- **Sin un adaptador configurado no se suben videos.** Una instalación que solo usa GridFS puede poner un enlace común
+  en el texto, que abre en otra pestaña.
+
+**Cómo se suben y se ven**
+- **Van directo entre el navegador y el almacén.** La API comprueba el permiso y da una dirección temporal, de una hora
+  como máximo *(propuesto)*. Si vence, el reproductor pide otra y sigue donde estaba. El almacén sigue privado.
+- **Es una excepción a ADR-0049 (§4) y ADR-0072 (§3).** Descartan esas direcciones porque un enlace reenviado abre el
+  archivo sin autorización, y porque los 10 MB de un adjunto no cargan a la API. Un video de 6 minutos pesa unos 220 MB
+  en 1080p, y lo que se podría reenviar es una capacitación que ya ven todos los clientes del producto. Los adjuntos de
+  los tickets siguen pasando por la API.
+- **Lo propio de S3 queda en su adaptador:** la firma, el cifrado y la regla
+  [CORS](https://docs.aws.amazon.com/AmazonS3/latest/userguide/cors.html) del bucket, que permite subir desde la
+  dirección del panel. Un servicio propio necesita una dirección a la que llegue el navegador.
+
+### 2. Quién lo ve
+
+| Alcance | Quién lee | Condición |
+|---|---|---|
+| Clientes del producto (por defecto) | Quien entra con el token del producto, o con el de un grupo que lo incluye (ADR-0116) | El artículo está publicado |
+| Cualquiera | Quien tenga la dirección, sin cuenta | Además, el producto encendió «Academia pública» y el artículo está marcado como público |
+
+- **No hay artículos internos.** Lo interno sigue en Notion, así que un error de permisos no puede mostrar algo que
+  nunca fue para clientes.
+- **No hay artículos para algunos clientes del producto.** Lo que no puedan ver todos queda fuera de la academia.
+- **Lo público nunca se hereda** de una ruta, de un tema ni del producto. Un artículo nuevo no es público.
+- «Academia pública» está apagada por defecto. Apagarla retira todas las páginas al instante y conserva las marcas.
+- **Una página pública no recoge nada:** ni votos, ni avance, ni examen. Por eso no toca la regla de oro 1.
+- Un artículo que no es público responde igual que uno que no existe.
+
+### 3. Vigencia
+
+- La fecha de revisión se propone a los **6 meses** *(propuesto)*, y «Sigue vigente» la renueva sin volver a publicar.
+- **Vencido, deja de sugerirse** antes de un ticket y baja en el buscador. Sigue legible en la academia y en sus rutas,
+  para no cortar el avance de nadie.
+- El panel muestra al responsable lo que tiene por revisar. Si esa persona se desactiva o pierde su rol en Dojo, el
+  artículo queda «Sin responsable» y a la vista de los editores.
+- «¿Te sirvió?» se responde con sí o no, solo con cuenta. El editor ve la proporción de cada artículo.
+
+### 4. Sugerencias antes del ticket
+
+Se encienden por producto, «Sugerir artículos en el widget», y están apagadas por defecto. No usan IA.
+
+```
+elige el tema → hasta 3 artículos → escribe → se afinan con el texto → «Enviar», siempre visible
+```
+
+- **El tema ordena:** el formulario ya lo pide primero (ADR-0042), así que hay sugerencias antes de que el cliente
+  escriba. Van delante los artículos de ese tema y de los que lo contienen. Un producto sin temas sugiere solo con el
+  texto.
+- En el widget de un grupo (ADR-0116) son los artículos del producto al que apunta el alias elegido.
+- **El artículo se abre dentro del widget** y lo escrito no se pierde. Al final pregunta «¿Resolvió tu consulta?»: «Sí»
+  cierra el formulario y «No, continuar» vuelve a donde estaba.
+- **Nunca bloquean:** no hay un paso obligatorio ni una condición para ver «Enviar».
+- **Lo que el cliente todavía no envió** viaja a la API solo para buscar. No se guarda, ni aparece en registros o
+  trazas.
+- **El agente ve qué leyó el cliente** antes de escribir, junto al ticket, para no recomendarle lo mismo.
+- **El agente también las usa:** «Insertar artículo» en el editor de la respuesta pone un enlace con su título.
+- **Indicadores:** sugerencias mostradas, abiertas, con «Sí», y tickets abiertos después de leer. Quien cierra sin
+  responder cuenta como abandono, **nunca como resuelto**. El panel muestra también los temas con más tickets que no
+  tienen un artículo.
+
+### 5. Rutas y avance
+
+- Una ruta *(propuesto: `LearningPath`)* tiene título, descripción y una lista ordenada de artículos.
+- **Un artículo puede estar en varias rutas**, sin copiarse. Completarlo una vez cuenta en todas.
+- El orden guía, no bloquea.
+- Un artículo sin examen se completa con «Marcar como leído»; con examen, al aprobarlo.
+- **Editar no borra el avance.** Si el cambio importa, quien publica lo marca, y quien ya lo había completado ve
+  «Actualizado desde que lo leíste».
+- Un artículo que se suma a una ruta lo ve quien todavía no la terminó. Quien la terminó la conserva terminada.
+
+### 6. Examen
+
+- Opcional, en un artículo o al final de una ruta. Siempre pide una cuenta.
+- Preguntas de una o varias respuestas correctas, o de verdadero y falso. Nada que deba corregir una persona.
+- Configurable: nota mínima (80%), intentos por día (3) y orden al azar *(valores propuestos)*.
+- **Se corrige en la API.** Las respuestas correctas nunca llegan al navegador. Quien no aprueba ve qué preguntas falló
+  y el artículo donde repasarlas.
+- Cada intento guarda la versión del examen. Cambiar el examen no le quita la aprobación a nadie.
+
+### 7. Certificado
+
+Opcional, en un artículo con examen o en una ruta. Dice «Aprobó» si hubo examen y «Completó» si no lo hubo.
+
+- **Contiene** el nombre de la persona, lo que aprobó, el nombre de la academia (§8) con la marca del producto, la fecha
+  y la versión. Nunca el correo ni la nota. El nombre de la persona es el que envía el producto; si está mal, se corrige
+  ahí y se vuelve a emitir.
+- **Prueba que esa cuenta aprobó**, no quién estaba frente a la pantalla. No hay supervisión, y el panel lo dice.
+- **Tiene dos llaves para ser público:**
+
+  | Llave | Quién la tiene | Por defecto |
+  |---|---|---|
+  | «Certificados con enlace público» | El producto | Apagada |
+  | «Hacer público mi certificado» | La persona, para cada uno | Apagada: lleva su nombre |
+
+- **La página pública** muestra lo mismo que el certificado y permite comprobar que es verdadero. Su dirección lleva un
+  código al azar, pide no aparecer en buscadores y deja de responder si cualquiera de las dos llaves se apaga.
+- **LinkedIn:** la persona comparte ese enlace como publicación, y LinkedIn arma la vista previa con las etiquetas `og:`
+  de la página. Para agregarlo a su perfil escribe los datos a mano, porque
+  [LinkedIn no los completa](https://www.linkedin.com/help/linkedin/answer/a523318); la academia se los muestra listos
+  para copiar. Tasuke Desk no se conecta con LinkedIn ni le envía nada.
+- Un editor puede anularlo con un motivo. La página dice entonces que fue anulado, sin el nombre.
+- Eliminar un producto (ADR-0115) elimina su academia. Antes, el diálogo dice cuántos certificados dejarán de poder
+  comprobarse.
+
+### 8. Dos aplicaciones, un solo sistema
+
+Desk y Dojo se ven como dos aplicaciones, cada una con su nombre y su menú. Por debajo comparten cuentas, base de datos
+e instalación. «Tasuke Dojo» nombra la aplicación del equipo; «la academia» es lo que ve el cliente.
+
+| Dirección (ejemplo) | Quién entra | Qué ve |
+|---|---|---|
+| `desk.tuempresa.com` | El equipo | Desk, y Dojo en `/dojo` *(propuesto)*, con el selector |
+| El producto, con la academia incrustada | El cliente, con su cuenta | Buscador, artículos por tema, rutas con su avance, exámenes y «Mis certificados» |
+| `academy.tuempresa.com` | Cualquiera | Artículos públicos y páginas de certificados |
+
+**El nombre**
+- *Tasuke* es «ayuda» y *dojo*, literalmente, [«lugar del camino»](https://en.wikipedia.org/wiki/Dojo), que va con las
+  rutas de aprendizaje.
+- El selector dice «Desk» y «Dojo». En público se escribe completo, «Tasuke Dojo», porque la palabra sola ya la usan
+  otros: [Planhat](https://help.planhat.com/en/articles/12708387-the-planhat-dojo) para su centro de cursos, rutas y
+  certificaciones, y [ClassDojo](https://www.classdojo.com/) en varios productos para escuelas.
+- **Vive solo en el panel.** El contexto es `knowledge`, la etiqueta `<tasuke-academy>` y la dirección `academy.…`, que
+  describen lo que son. Si el nombre cambia, cambian los textos y la ruta del panel; lo que usan los productos, no.
+- **Falta revisar los registros de marcas** antes de usarlo en público.
+
+**El selector de aplicación**
+- Está en el menú de las dos aplicaciones. Al cambiar de una a otra se conserva el producto elegido, si la persona
+  también lo ve en la otra.
+- Muestra solo las aplicaciones a las que la persona tiene acceso (§9). Con una sola, no aparece.
+- No se llama «selector de producto» porque ese ya existe: elige entre los productos de la empresa.
+
+**La academia dentro del producto**
+- El producto agrega una página con una etiqueta, `<tasuke-academy>` *(propuesto)*, que usa el mismo token y los mismos
+  orígenes permitidos que el widget.
+- **Se monta con `product-key` o con `group-key`**, como el widget. Con un grupo (ADR-0116) reúne los artículos y las
+  rutas de sus productos, igual que «Mis consultas» reúne sus tickets. Se recorre por los alias del grupo; un artículo
+  sin un alias que lleve a su tema aparece solo en el buscador y en sus rutas.
+- **El nombre que ve el cliente se configura.** El del producto puede ser el de un equipo, y «Mesa de Ayuda» no dice
+  mucho en un certificado. Cada producto define el «Nombre de la academia» *(propuesto)*, que va en el certificado y en
+  la dirección para clientes. Sin él no se emite el primero ni se enciende la segunda.
+- Va en un archivo aparte, servido por la API como el del widget (ADR-0113), para que el botón de ayuda no pese más en
+  cada página.
+- El panel guarda la dirección de esa página. Con ella, el enlace de una respuesta abre el artículo ahí. Sin ella, el
+  agente solo puede enlazar artículos públicos.
+
+**La dirección para clientes**
+- Es opcional y sirve solo páginas públicas. Sin ella, esas páginas responden en la dirección de la instalación, que
+  sigue siendo una sola (ADR-0052).
+- Es una por organización. La portada lista las academias de los productos que encendieron «Academia pública», cada una
+  con su nombre y su marca (ADR-0163).
+- **Se define antes de emitir el primer certificado con enlace público:** un enlace ya compartido no se puede corregir.
+  Si la dirección cambia, la anterior tiene que redirigir.
+- Deja el contenido público en otro origen que la sesión del equipo.
+- En el servicio alojado espera a que una organización pueda usar dominios propios (ADR-0030, §7).
+
+La academia pública es lo único que aparece en buscadores. Todo pasa por `/v1` y `@tasuke/sdk` (ADR-0016), así que un
+producto puede construir su propia pantalla.
+
+### 9. Un rol por aplicación
+
+Cada persona tiene una sola cuenta y, en cada producto, **un rol en Desk y otro en Dojo**, que se otorgan por separado:
+
+| Ejemplo | Rol en Desk | Rol en Dojo |
+|---|---|---|
+| Mesa de ayuda que escribe artículos | Agente | Editor |
+| Otro producto, que conoce la respuesta | Ninguno aquí: atiende el suyo | Autor |
+| Marketing | Ninguno: no ve tickets | Autor |
+| Supervisión | Supervisor | Ninguno: solo lee lo publicado |
+
+Los roles de Desk no cambian. Dojo tiene dos, y «Administrador del producto» vale para las dos aplicaciones:
+
+| Acción | Autor *(propuesto)* | Editor *(propuesto)* | Admin. producto |
+|---|---|---|---|
+| Escribir y editar borradores | ✅ | ✅ | ✅ |
+| Publicar, archivar y marcar como público | ❌ | ✅ | ✅ |
+| Armar rutas, exámenes y certificados; anular un certificado | ❌ | ✅ | ✅ |
+| Ver quién completó y quién aprobó | ❌ | ✅ | ✅ |
+| Definir el nombre de la academia; encender sugerencias, academia pública, certificados públicos y avance por empresa | ❌ | ❌ | ✅ |
+
+- **Uno por aplicación y producto.** Dos en la misma no suman nada: Editor incluye lo que puede Autor, igual que cada
+  rol de Desk incluye al anterior. Los otorga el administrador de la organización, como hoy.
+- **Qué aplicación ve cada uno:** con un rol en Desk, las dos, porque todo miembro lee lo publicado y puede enlazarlo.
+  Con un rol solo en Dojo, nunca Desk.
+- **Quien solo usa Dojo lee del producto el nombre, los temas y la marca.** Los tickets y el resto de la configuración
+  (estados, equipos, flujo) siguen pidiendo un rol en Desk.
+- **Los roles de Dojo van en una lista aparte**, `knowledgeMemberships` *(propuesto)*. Hoy cualquier rol en un producto,
+  incluso «Lector», alcanza para ver todos sus tickets, así que una lista única se los mostraría a quien solo escribe
+  artículos. Con dos listas, ninguna regla de los tickets cambia y no hay datos que migrar.
+- **«Personas»** *(propuesto)* **reemplaza a la pantalla «Agentes».** Se elige Desk o Dojo, y la lista muestra el rol de
+  cada persona en esa aplicación. Cambia de nombre porque quien solo escribe artículos no es un agente.
+- **En la auditoría** (ADR-0021) quedan otorgar y quitar un rol, publicar, archivar, cambiar un alcance, y emitir o
+  anular un certificado.
+
+### 10. Datos personales
+
+La academia suma datos nuevos de cada persona: avance, intentos, votos y certificados.
+
+- **Ella ve todo lo suyo, y sabe quién más.** Antes de guardar su primer avance, la academia le avisa que el equipo del
+  producto y su empresa pueden ver qué completó y qué aprobó.
+- **Su empresa ve qué completó o aprobó, y cuándo.** Nunca sus respuestas, su nota ni los intentos que no aprobó, y solo
+  de quienes hoy pertenecen a esa empresa. Llega en la etapa 3:
+  - Lo ve, dentro de la academia, quien el producto marca en su token con `companyScope` (ADR-0023). Hoy esa marca no
+    cambia nada en Tasuke Desk.
+  - Cada producto lo enciende con «Las empresas ven el avance de su gente» *(propuesto)*, apagado por defecto. Así nadie
+    gana ese acceso por una marca que su producto ya enviaba.
+- **El panel no muestra las respuestas de nadie.** De cada pregunta dice cuánta gente la falla, sin nombres.
+- **Borrado desde la primera versión:** el administrador del producto puede eliminar todo lo que la academia guarda de
+  una persona. Hace falta por la Ley 21.719 y porque Tasuke Desk todavía no sabe borrar un contacto.
+- **Los intentos se borran a los 12 meses** *(propuesto)*. El avance y los certificados quedan hasta que se pida
+  borrarlos.
+- **Eventos, registros y auditoría** llevan ids y hechos; nunca nombres, respuestas ni texto buscado.
+- **Los videos no suman terceros:** salen del almacén de la instalación.
+- **Sin correos al cliente** en la primera versión: un aviso nuevo exigiría ampliar la regla de oro 1.
+
+Ninguna regla de oro cambia.
+
+### 11. Un contexto aparte, en el mismo repositorio
+
+- **En el panel, Dojo es una sección con su propio menú**, no otro despliegue. ADR-0015 dejó fuera el backoffice porque
+  opera sobre datos y sistemas de cada producto. La academia usa los de Tasuke Desk: clientes, temas, marca y widget.
+- El contexto `knowledge` *(propuesto)* tiene artículos, rutas, exámenes, avance y certificados. **Ni importa
+  `ticketing` ni `ticketing` lo importa.** El panel junta las dos cosas en la pantalla del ticket.
+- Pide por puertos los temas, la marca y los grupos a `products`, y la persona a `contacts`.
+- **Una regla de lint comprueba ese límite.** Hoy está escrita en la guía del monorepo, pero `eslint.config.mjs` solo
+  separa capas, no contextos. Este contexto sería el primero con la regla aplicada.
+- **La búsqueda tiene su propio puerto e índice**, con el motor que ya eligió la organización (ADR-0082). `TicketSearch`
+  conoce los filtros y permisos de los tickets, así que no se reutiliza.
+- **Una plataforma aparte no trae independencia todavía:** la academia necesita la identidad del cliente, los productos,
+  los temas, la marca, el SDK y las versiones de Tasuke Desk. Convendría separarla si se ofrece sin Desk, o si tiene un
+  equipo con su propio ritmo de versiones. Con el límite comprobado, se puede extraer.
+- **El CI puede separarse por ese límite:** una pull request que solo toca la academia corre sus pruebas y un arranque
+  de la API. En `main` corre todo.
+
+### 12. Qué cambia de ADR-0169
+
+| ADR-0169 (Propuesta) | Con este ADR |
+|---|---|
+| El conocimiento llega de Notion y de los productos (§2) | Se escribe en Tasuke Desk: sin conexión a Notion, sin envíos de productos ni `knowledge:write` en la primera versión |
+| Alguien aprueba cada elemento (§2) | Publicar es aprobar: el asistente usa solo artículos publicados y vigentes |
+| Modo «Sugerencias» (§1) | Es el §4 de este ADR |
+| Etapas 0 y 1 (§10) | Las reemplaza la etapa 1 de este ADR |
+
+El resto de ADR-0169 (citas, datos, límites, paso a una persona y reglas de oro) queda igual.
+
+### 13. Etapas
+
+| Etapa | Entrega | Condición para seguir |
+|---|---|---|
+| 1. Artículos y sugerencias | Tasuke Dojo en el panel, con el selector y sus roles; editor con texto e imágenes, vigencia, búsqueda y sugerencias en el formulario | Un producto con 20 artículos vigentes *(propuesto)*, y clientes que los abren y responden «Sí» |
+| 2. Academia | `<tasuke-academy>`, «Insertar artículo», videos, rutas, avance, examen, dirección para clientes, certificado y su enlace público | Un producto con una ruta en uso |
+| 3. Avance por empresa | Lo que ve quien sigue la capacitación de su empresa (§10) | Una empresa que lo use |
+| 4. Academia pública | Lectura sin cuenta y presencia en buscadores | Un producto que la pida |
+| 5. Asistente con IA | ADR-0169, si se acepta | La evaluación de su §8 |
+
+Cada etapa sirve sola. Si la 1 muestra que las sugerencias no ayudan, la 2 sigue teniendo sentido como academia.
+
+**Se empieza por la mesa de ayuda**
+- **Es el producto al que llega todo lo que piden los clientes.** Lo demás sigue por dentro, en derivaciones y
+  solicitudes internas (ADR-0110) en las que el cliente no participa. Los otros productos no necesitan una academia para
+  empezar.
+- **Los primeros artículos se eligen por tema:** los que más se repiten y se contestan con una explicación. Si la
+  respuesta necesita que otro equipo haga algo, un artículo no evita el ticket.
+- **Escribe quien conoce la respuesta, aunque sea de otro equipo.** Como todo le llega, la mesa de ayuda puede no tener
+  tiempo para escribir. Con el rol de Autor, alguien de otro producto deja el borrador sin tener acceso a los tickets.
+- **Una persona de la mesa de ayuda, como Editor,** lo revisa, lo publica y renueva su vigencia.
+
+## Consecuencias
+
+**A favor**
+- Una respuesta se escribe una vez y sirve en el widget, en la academia y en la respuesta del agente.
+- El cliente aprende dentro del producto, con la cuenta que ya tiene.
+- El asistente de ADR-0169 parte de contenido propio y revisado, sin dos integraciones que mantener.
+- La mesa ve qué temas generan tickets y no tienen un artículo (§4).
+- Cambiar de nube, o pasar al almacenamiento propio, no toca los artículos (§1).
+
+**En contra**
+- A quien usa las dos aplicaciones hay que darle dos roles.
+- Mantener artículos es trabajo continuo. Sin alguien a cargo vencen, y las sugerencias se apagan solas.
+- Tasuke Desk deja de ser solo una mesa de ayuda: suma un contexto, un segundo archivo para los productos y pantallas.
+- Desk y Dojo se publican juntas, y una caída puede afectar a las dos.
+- Quien quiera la dirección para clientes suma un nombre DNS y su certificado TLS a la instalación.
+- Guarda datos personales nuevos, que hay que poder entregar y borrar.
+- Quien no tiene cuenta en el producto no puede hacer un examen.
+- En un grupo, dos productos pueden explicar lo mismo de forma distinta, y el cliente ve las dos explicaciones.
+- Saber que su empresa lo ve puede frenar a alguien de dar un examen. Por eso ve lo aprobado, no los intentos.
+
+**En contra, por los videos**
+- La dirección temporal de un video se puede reenviar mientras dura (§1).
+- Quien sube un video espera con la pestaña abierta: al ritmo de la prueba, unos 4 minutos para uno de 6 en 1080p y unos
+  17 si está en 4K (§1).
+- El cliente ve hasta 1080p, y el cambio de calidad hace una pausa. Un cambio sin pausa pide partir el video en
+  segmentos y firmar cada uno; se puede sumar después.
+- Los videos se pagan por lo que se miran. Con los [precios de AWS](https://aws.amazon.com/s3/pricing/) en `us-east-1`
+  (2026-12-24), guardar 100 videos de 6 minutos en sus tres versiones cuesta unos USD 0,90 al mes, y mirar uno completo
+  1.000 veces, unos USD 20 en 1080p y USD 10 en 720p.
+- Un producto con una política de seguridad de contenido estricta tiene que permitir la dirección del almacén; si no lo
+  hace, el video abre en otra pestaña.
+
+**Por comprobar en la etapa 2**
+- Que LinkedIn arma la vista previa de una página que pide no aparecer en buscadores.
+- La conversión en Firefox y en Safari, con audio y con un video de 30 minutos. En la prueba, Chrome en Linux no pudo
+  crear audio AAC, el más común en un MP4; el que ya viene en AAC se copia sin convertir.
+- Que un video sigue cuando vence su dirección. En S3 la firma el rol temporal del pod, así que
+  [vence con él](https://docs.aws.amazon.com/AmazonS3/latest/userguide/using-presigned-url.html) aunque se pida más.
+
+## Alternativas consideradas
+
+- **Una plataforma aparte, con sus cuentas, su base de datos y su repositorio.** Descartada por ahora (§11): habría que
+  duplicar identidad, marca, permisos y versiones antes de tener un solo artículo. Chatwoot y Zammad tienen sus
+  artículos en el repositorio de la mesa.
+- **Que el equipo entre a Dojo por una dirección propia, `academy.…` o `dojo.…`.** Descartada: la sesión del panel vale
+  solo en su dirección, así que habría dos inicios de sesión, y toda instalación necesitaría un segundo nombre, que
+  ADR-0052 quitó a propósito. Atlassian también usa una dirección con una ruta por aplicación.
+- **Otros nombres para la aplicación.** «Academy» se entiende sin explicación, pero es genérico y se confunde con la
+  academia del cliente. Los demás ya se usan en el mismo rubro: «Sensei» es la
+  [plataforma de cursos](https://wordpress.org/plugins/sensei-lms/) de Automattic, «Tebiki» es un producto japonés de
+  [manuales en video](https://tebiki.jp/) y «Manabi» se confunde con
+  [Manabie](https://apps.apple.com/vn/app/manabie-learner/id1584861765).
+- **Traer los artículos de Notion.** Descartada: compartir una página comparte sus subpáginas, así que un descuido
+  expone documentación interna. Copiar y pegar desde Notion alcanza para empezar.
+- **Una academia por grupo de productos.** Descartada: los temas, los roles y el responsable son de un producto, y un
+  producto puede estar en varios grupos, así que habría que copiar cada artículo. El grupo solo reúne lo que ya tienen
+  sus productos.
+- **Artículos solo para algunos clientes, por plan o por empresa.** Descartada en la primera versión: hoy no hay un
+  caso, y el filtro tendría que respetarse en el buscador, las sugerencias, las rutas, los exámenes y los enlaces. Puede
+  hacer falta más adelante (en Jira Service Management ese pedido lleva 229 votos desde 2019). Las etiquetas de empresa
+  por producto (ADR-0091) servirían para eso sin tocar los artículos ya escritos.
+- **Bases de datos y edición simultánea, como Notion.** Descartadas: son lo más caro de construir, y lo que se necesita
+  (ordenar por tema, ruta, estado y vencimiento) se resuelve con campos fijos.
+- **Que el cliente entre con su cuenta en `academy.…`, en lugar de la etiqueta.** Descartada para empezar: Tasuke Desk
+  no tiene ingreso para clientes. Más adelante el producto podría abrirla con un pase firmado, con su propio ADR.
+- **Reutilizar los roles de la mesa.** Descartada: quien solo escribe artículos vería todos los tickets del producto
+  (§9).
+- **Roles combinados, como «Agente y editor».** Descartada: para cubrir las mezclas harían falta 12 roles en lugar de 6,
+  y cada rol nuevo en una aplicación multiplicaría los de la otra.
+  [Zendesk](https://support.zendesk.com/hc/en-us/articles/4408832171034) y
+  [Atlassian](https://support.atlassian.com/user-management/docs/give-users-access-to-products/) también dan el rol por
+  aplicación.
+- **Enlazar los videos desde YouTube o Vimeo.** Descartada: el dueño del producto prefiere guardarlos en el almacén de
+  la instalación. Además, un video «no listado» lo ve cualquiera que tenga el enlace, y el reproductor le da la
+  dirección IP del cliente a un tercero.
+- **Subir el video como está, con un límite de peso.** Descartada: sin conversión, el cliente baja el mismo archivo que
+  se subió. Con la calidad que [recomienda YouTube](https://support.google.com/youtube/answer/1722171) para subir, 6
+  minutos pesan unos 380 MB en 1080p y de 1,6 a 2 GB en 4K, que se corta con menos de 35 Mbps.
+- **Convertir los videos en un servidor.** Descartada para empezar: uno propio suma un servicio a cada instalación o les
+  quita procesador a los tickets. [El de AWS](https://aws.amazon.com/mediaconvert/pricing/) cuesta centavos por video,
+  pero deja fuera a las demás instalaciones.
+- **Pasar los videos por la API, como los adjuntos.** Descartada como único camino: cada subida ocupa su memoria entera
+  (ADR-0162, §4), y la descarga no admite pedidos parciales, así que no se podría adelantar un video (ADR-0123). Un
+  adaptador que guarde en el disco del servidor tendría que resolver las dos cosas.
+- **Contratar una academia (Docebo, LearnUpon).** Descartada: el widget no podría sugerir sus artículos de forma nativa,
+  y sumaría otro tercero con datos de los clientes.
+
+## Fuera de alcance
+
+- Artículos internos, comentarios y traducciones.
+- Artículos solo para algunas empresas o planes.
+- Adaptadores de video para otras nubes o para el disco del servidor, y videos en 4K.
+- Vencimiento del certificado, clases en vivo, tareas que corrige una persona y contenido SCORM.
+- Avisos por correo, e ingreso con cuenta en la dirección para clientes.
+
+## Preguntas abiertas
+
+Ninguna. El dueño del producto las resolvió el 2026-12-24; sus respuestas están en el encabezado.

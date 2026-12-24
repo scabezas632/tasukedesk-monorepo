@@ -3,6 +3,8 @@
 - Estado: Aceptada (2026-12-22)
 - Implementación: Completa
 - Fecha: 2026-12-22
+- Modificada por: [ADR-0170](0170-academia-para-clientes.md) (§2: dos páginas públicas más, la academia y la del
+  certificado)
 - Decidido por el dueño del producto, 2026-12-22: una página de configuración de marca, con el logotipo y los colores
   principales, que hereden el widget y las páginas públicas; la marca de confirmación verde al terminar el formulario, y
   decirle al cliente el plazo que tiene. El mismo día pidió que el cliente pueda corregir lo que envió, y aprobó hacerlo

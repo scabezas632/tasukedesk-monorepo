@@ -2,7 +2,8 @@
 
 - Estado: Aceptada
 - Implementación: Completa
-- Modificada por: [ADR-0030](0030-workspace-multi-tenant.md) (modelo de varias organizaciones)
+- Modificada por: [ADR-0030](0030-workspace-multi-tenant.md) (modelo de varias organizaciones),
+  [ADR-0170](0170-academia-para-clientes.md) (el panel suma una segunda aplicación, Tasuke Dojo)
 - Fecha: 2026-10-03
 
 ## Contexto
