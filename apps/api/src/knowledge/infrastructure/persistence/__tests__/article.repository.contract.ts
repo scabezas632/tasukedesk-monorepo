@@ -8,7 +8,7 @@ import { ConcurrencyError } from '../../../../shared/kernel/domain-error.js';
 import type { DomainEvent } from '../../../../shared/kernel/domain-event.js';
 import type { ArticleEditingStore } from '../../../application/ports/article-editing.store.js';
 import type { ArticleRepository, ArticleVersionRepository } from '../../../domain/article.repository.js';
-import { ARTICLE_CREATED, ARTICLE_PUBLISHED, Article } from '../../../domain/article.js';
+import { ARTICLE_CREATED, ARTICLE_PUBLISHED, ARTICLE_REVIEW_CHANGED, Article } from '../../../domain/article.js';
 import type { ArticleContent } from '../../../domain/article.js';
 
 export interface ArticleStoreWorld {
@@ -60,6 +60,17 @@ export function articleStoreContract(make: () => Promise<ArticleStoreWorld>): vo
     expect(await world.events()).toEqual([{ type: ARTICLE_CREATED, payload: { articleId: article.id, productId: PRODUCT } }]);
   });
 
+  it('stores who is in charge and the day of the review, and lists both', async () => {
+    const id = await stored({}, (article) => expectOk(article.publish(ctx())));
+    const article = await load(id);
+    expect(article.toSnapshot()).toMatchObject({ ownerId: ANA, reviewOn: '2027-06-24' });
+    expectOk(article.changeReview({ ownerId: LUIS, reviewOn: '2027-01-15' }, ctx()));
+    expectOk(await world.articles.save(article));
+    expect((await load(id)).toSnapshot()).toMatchObject({ ownerId: LUIS, reviewOn: '2027-01-15' });
+    expect(await world.articles.listByProduct(PRODUCT)).toMatchObject([{ id, ownerId: LUIS, reviewOn: '2027-01-15' }]);
+    expect((await world.events()).at(-1)).toEqual({ type: ARTICLE_REVIEW_CHANGED, payload: { articleId: id, productId: PRODUCT, ownerId: LUIS, reviewOn: '2027-01-15' } });
+  });
+
   it('stores what is published beside the draft, and takes each away when it goes', async () => {
     const id = await stored({}, (article) => expectOk(article.publish(ctx())));
     const article = await load(id);
@@ -103,9 +114,9 @@ export function articleStoreContract(make: () => Promise<ArticleStoreWorld>): vo
     await stored({ title: 'De otro' }, undefined, OTHER_PRODUCT);
     const head = { summary: 'Los pasos.', topicIds: [TOPIC], language: 'es' };
     expect(await world.articles.listByProduct(PRODUCT.toUpperCase())).toEqual([
-      { id: second, productId: PRODUCT, status: 'ARCHIVED', draft: { title: 'Dos', ...head }, published: null, updatedAt: clock.now(), updatedBy: ANA },
+      { id: second, productId: PRODUCT, status: 'ARCHIVED', ownerId: ANA, reviewOn: null, draft: { title: 'Dos', ...head }, published: null, updatedAt: clock.now(), updatedBy: ANA },
       {
-        id: first, productId: PRODUCT, status: 'PUBLISHED', draft: null, updatedAt: new Date('2026-12-24T12:00:00.000Z'), updatedBy: ANA,
+        id: first, productId: PRODUCT, status: 'PUBLISHED', ownerId: ANA, reviewOn: '2027-06-24', draft: null, updatedAt: new Date('2026-12-24T12:00:00.000Z'), updatedBy: ANA,
         published: { number: 1, publishedAt: new Date('2026-12-24T12:00:00.000Z'), publishedBy: ANA, content: { title: 'Uno', ...head } },
       },
     ]);

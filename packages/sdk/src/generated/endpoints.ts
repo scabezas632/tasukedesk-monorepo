@@ -74,6 +74,7 @@ import type {
   CannedResponsesManagedParams,
   CannedResponsesOfferedParams,
   ChangeArticleRequest,
+  ChangeArticleReviewRequest,
   ChangeCustomFieldRequest,
   ChangeOrganizationCustomFieldRequest,
   ChangeTeamLevelRequest,
@@ -193,6 +194,7 @@ import type {
   InternalRequestsAttachmentParams,
   IssueAgentInvitationRequest,
   JustInTimeEnabled,
+  KnowledgeAuthorList,
   KnowledgeProductList,
   KnowledgeTopicList,
   LinearAuthorization,
@@ -4553,6 +4555,42 @@ return tasukeFetch<ArticleSaved>(getArticlesPublishUrl(id),
 
 
 
+export const getArticlesRenewUrl = (id: string,) => {
+
+
+
+
+  return `/v1/knowledge/articles/${encodeURIComponent(String(id))}/renew`
+}
+
+export const articlesRenew = async (id: string,
+    changeArticleRequest: ChangeArticleRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<ArticleSaved> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<ArticleSaved>(getArticlesRenewUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(changeArticleRequest)
+  }
+);}
+
+
+
 export const getArticlesRestoreUrl = (id: string,) => {
 
 
@@ -4584,6 +4622,42 @@ return tasukeFetch<ArticleSaved>(getArticlesRestoreUrl(id),
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
     body: JSON.stringify(changeArticleRequest)
+  }
+);}
+
+
+
+export const getArticlesChangeReviewUrl = (id: string,) => {
+
+
+
+
+  return `/v1/knowledge/articles/${encodeURIComponent(String(id))}/review`
+}
+
+export const articlesChangeReview = async (id: string,
+    changeArticleReviewRequest: ChangeArticleReviewRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<ArticleSaved> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<ArticleSaved>(getArticlesChangeReviewUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(changeArticleReviewRequest)
   }
 );}
 
@@ -4644,6 +4718,27 @@ export const getKnowledgeProductsListUrl = () => {
 export const knowledgeProductsList = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<KnowledgeProductList> => {
 
   return tasukeFetch<KnowledgeProductList>(getKnowledgeProductsListUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getKnowledgeProductsAuthorsUrl = (productId: string,) => {
+
+
+
+
+  return `/v1/knowledge/products/${encodeURIComponent(String(productId))}/authors`
+}
+
+export const knowledgeProductsAuthors = async (productId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<KnowledgeAuthorList> => {
+
+  return tasukeFetch<KnowledgeAuthorList>(getKnowledgeProductsAuthorsUrl(productId),
   {
     ...options,
     method: 'GET'

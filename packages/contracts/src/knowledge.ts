@@ -54,9 +54,13 @@ const expectedVersion = z.int().min(1);
 export const saveArticleDraftRequestSchema = articleContentRequestSchema.extend({ expectedVersion }).meta({ id: 'SaveArticleDraftRequest' });
 export type SaveArticleDraftRequest = z.infer<typeof saveArticleDraftRequestSchema>;
 
-/** `POST /v1/knowledge/articles/:id/publish`, `archive`, `restore` and `discard-draft`. */
+/** `POST /v1/knowledge/articles/:id/publish`, `archive`, `restore`, `discard-draft` and `renew`. */
 export const changeArticleRequestSchema = z.strictObject({ expectedVersion }).meta({ id: 'ChangeArticleRequest' });
 export type ChangeArticleRequest = z.infer<typeof changeArticleRequestSchema>;
+
+/** `PUT /v1/knowledge/articles/:id/review` (ADR-0170 §3): the person in charge, one of `GET /v1/knowledge/products/:productId/authors`, and the day of the review, `null` while it is not published. */
+export const changeArticleReviewRequestSchema = z.strictObject({ expectedVersion, ownerId: id, reviewOn: z.iso.date().nullable() }).meta({ id: 'ChangeArticleReviewRequest' });
+export type ChangeArticleReviewRequest = z.infer<typeof changeArticleReviewRequestSchema>;
 
 /** The version the article is left with: what the next change names. */
 export const articleSavedSchema = z.object({ version: z.int() }).meta({ id: 'ArticleSaved' });
@@ -67,6 +71,13 @@ export type ArticleCreated = z.infer<typeof articleCreatedSchema>;
 /** Somebody of the team, by name; never an e-mail. */
 export const articlePersonSchema = z.object({ agentId: id, displayName: z.string() }).meta({ id: 'ArticlePerson' });
 export type ArticlePerson = z.infer<typeof articlePersonSchema>;
+
+/**
+ * ADR-0170 §3: until when an article is taken as valid. `owner` is `null` when nobody of the team who writes in the product now is in charge. `on` (a day, in UTC) and `state` are there while the
+ * customers read it: `DUE` from two weeks before that day, `OVERDUE` once it passed, when it is no longer suggested.
+ */
+export const articleReviewSchema = z.object({ owner: articlePersonSchema.nullable(), on: z.iso.date().nullable(), state: z.enum(['CURRENT', 'DUE', 'OVERDUE']).nullable() }).meta({ id: 'ArticleReview' });
+export type ArticleReview = z.infer<typeof articleReviewSchema>;
 
 export const listArticlesQuerySchema = z.strictObject({ productId: id });
 export type ListArticlesQuery = z.infer<typeof listArticlesQuerySchema>;
@@ -84,6 +95,8 @@ export const articleListItemSchema = z
     publishedAt: instant.nullable(),
     updatedAt: instant,
     updatedBy: articlePersonSchema.nullable(),
+    /** `null` for whoever only reads. */
+    review: articleReviewSchema.nullable(),
   })
   .meta({ id: 'ArticleListItem' });
 export type ArticleListItem = z.infer<typeof articleListItemSchema>;
@@ -109,6 +122,8 @@ export const articleSchema = z
     published: publishedArticleSchema.nullable(),
     updatedAt: instant,
     updatedBy: articlePersonSchema.nullable(),
+    /** `null` for whoever only reads. */
+    review: articleReviewSchema.nullable(),
   })
   .meta({ id: 'Article' });
 export type Article = z.infer<typeof articleSchema>;
@@ -126,6 +141,10 @@ export type ArticleEditors = z.infer<typeof articleEditorsSchema>;
 /** `GET /v1/knowledge/products/:productId/topics`: every topic of the product, archived ones flagged, for anybody who opens the product in Dojo. */
 export const knowledgeTopicListSchema = z.object({ items: z.array(topicSchema) }).meta({ id: 'KnowledgeTopicList' });
 export type KnowledgeTopicList = z.infer<typeof knowledgeTopicListSchema>;
+
+/** `GET /v1/knowledge/products/:productId/authors`: who may be in charge of an article of the product, by name: the active people who write in it. For its editors. */
+export const knowledgeAuthorListSchema = z.object({ items: z.array(articlePersonSchema) }).meta({ id: 'KnowledgeAuthorList' });
+export type KnowledgeAuthorList = z.infer<typeof knowledgeAuthorListSchema>;
 
 /** An image uploaded to a product, ready to be named by the text of its articles (`![words](attachment:<id>)`). Its size in pixels, as it is stored. */
 export const articleImageSchema = z.object({ id, width: z.number().int().positive(), height: z.number().int().positive() }).meta({ id: 'ArticleImage' });

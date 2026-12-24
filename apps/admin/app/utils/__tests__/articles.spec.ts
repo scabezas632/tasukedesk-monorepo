@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { ArticleListItem, Topic } from '@tasuke/sdk';
-import { articleAccessAllows, articleActions, articleFormErrors, emptyArticleForm, sameArticleForm, shownArticles, writtenContent } from '../articles';
+import type { ArticleListItem, ArticleReview, Topic } from '@tasuke/sdk';
+import { articleAccessAllows, articleActions, articleFormErrors, articleOwners, emptyArticleForm, EVERY_ARTICLE, NO_OWNER, reviewDays, sameArticleForm, sameWriting, shownArticles, writtenContent } from '../articles';
 import type { ArticleForm } from '../articles';
 
 const form = (overrides: Partial<ArticleForm> = {}): ArticleForm => ({ title: 'Cambiar la clave', summary: 'Los pasos', text: 'Texto', topicIds: ['t1'], language: 'es', ...overrides });
@@ -35,10 +35,10 @@ describe('the form of an article (ADR-0170 §1)', () => {
 });
 
 describe('the list of articles (ADR-0170 §9)', () => {
-  const item = (id: string, overrides: Partial<ArticleListItem> = {}): ArticleListItem => ({ id, status: 'PUBLISHED', title: id, topicIds: [], language: 'es', hasDraft: false, publishedAt: null, updatedAt: '', updatedBy: null, ...overrides });
+  const item = (id: string, overrides: Partial<ArticleListItem> = {}): ArticleListItem => ({ id, status: 'PUBLISHED', title: id, topicIds: [], language: 'es', hasDraft: false, publishedAt: null, updatedAt: '', updatedBy: null, review: null, ...overrides });
   const all = [item('Contraseña', { topicIds: ['t2'] }), item('Factura', { status: 'DRAFT', topicIds: ['t1'] }), item('Vieja', { status: 'ARCHIVED', topicIds: ['t3'] })];
   const topics = [topic('t1'), topic('t2', 't1'), topic('t3')];
-  const shown = (filters: object): string[] => shownArticles(all, topics, { query: '', state: 'CURRENT', topicId: '', ...filters }).map((article) => article.id);
+  const shown = (filters: object): string[] => shownArticles(all, topics, { ...EVERY_ARTICLE, ...filters }).map((article) => article.id);
 
   it('leaves the archived ones out unless they are asked for, and finds a title without its accents', () => {
     expect(shown({})).toEqual(['Contraseña', 'Factura']);
@@ -53,12 +53,49 @@ describe('the list of articles (ADR-0170 §9)', () => {
     expect(shown({ topicId: 't2' })).toEqual(['Contraseña']);
   });
 
+  it('finds those to review, the most overdue first, and those of a person or of nobody', () => {
+    const ana = { agentId: 'a1', displayName: 'Ana' };
+    const luis = { agentId: 'a2', displayName: 'Luis' };
+    const of = (owner: ArticleReview['owner'], on: string, state: ArticleReview['state']) => ({ review: { owner, on, state } });
+    const some = [item('due', of(luis, '2027-01-02', 'DUE')), item('late', of(ana, '2026-12-01', 'OVERDUE')), item('fine', of(null, '2027-06-24', 'CURRENT')), item('mine', of(ana, '2027-06-24', 'CURRENT'))];
+    const found = (filters: object): string[] => shownArticles(some, [], { ...EVERY_ARTICLE, ...filters }).map((article) => article.id);
+    expect(found({ state: 'REVIEW' })).toEqual(['late', 'due']);
+    expect(found({ ownerId: 'a1' })).toEqual(['late', 'mine']);
+    expect(found({ ownerId: NO_OWNER })).toEqual(['fine']);
+    expect(articleOwners(some)).toEqual([ana, luis]);
+  });
+
   it('offers what the access of the agent includes', () => {
     expect([articleAccessAllows('READER', 'AUTHOR'), articleAccessAllows('AUTHOR', 'AUTHOR'), articleAccessAllows('AUTHOR', 'EDITOR'), articleAccessAllows('ADMIN', 'EDITOR'), articleAccessAllows(undefined, 'READER')]).toEqual([false, true, false, true, false]);
   });
 });
 
+describe('until when an article is valid (ADR-0170 §3)', () => {
+  it('may be reviewed from tomorrow to two years ahead, in UTC', () => {
+    expect(reviewDays(Date.parse('2026-12-24T23:30:00.000Z'))).toEqual({ first: '2026-12-25', last: '2028-12-24' });
+    expect(reviewDays(Date.parse('2028-02-29T10:00:00.000Z'))).toEqual({ first: '2028-03-01', last: '2030-02-28' });
+  });
+
+  it('tells a change of its validity from one of what is written', () => {
+    const published = { number: 2, content: form(), publishedAt: '', publishedBy: null };
+    const read = { status: 'PUBLISHED' as const, draft: form({ title: 'Borrador' }), published };
+    expect(sameWriting(read, { ...read, draft: form({ title: 'Borrador' }) })).toBe(true);
+    for (const change of [{ draft: null }, { draft: form() }, { status: 'ARCHIVED' as const }, { published: { ...published, number: 3 } }]) expect(sameWriting(read, { ...read, ...change })).toBe(false);
+  });
+});
+
 describe('the calls of an article', () => {
+  it('renews it, changes its review, and reads who may be in charge', async () => {
+    const api = vi.fn((url: string): Promise<unknown> => Promise.resolve(url.endsWith('/authors') ? { items: [{ agentId: 'a1', displayName: 'Ana' }] } : { version: 3 }));
+    const actions = articleActions(api);
+    expect(await actions.renew('x1', 2)).toMatchObject({ ok: true, version: 3 });
+    expect(api).toHaveBeenLastCalledWith('/api/knowledge/articles/x1/renew', { method: 'POST', body: { expectedVersion: 2 } });
+    expect(await actions.changeReview('x1', 3, { ownerId: 'a1', reviewOn: '2027-03-01' })).toMatchObject({ ok: true });
+    expect(api).toHaveBeenLastCalledWith('/api/knowledge/articles/x1/review', { method: 'PUT', body: { ownerId: 'a1', reviewOn: '2027-03-01', expectedVersion: 3 } });
+    expect(await actions.authors('p1')).toEqual([{ agentId: 'a1', displayName: 'Ana' }]);
+    expect(api).toHaveBeenLastCalledWith('/api/knowledge/products/p1/authors');
+  });
+
   it('names the version it changes, and answers a refusal with its field instead of rejecting', async () => {
     const api = vi.fn((url: string, options?: { method: string; body?: unknown }): Promise<unknown> => (url.endsWith('/publish') ? Promise.reject(Object.assign(new Error('refused'), { data: { data: { code: 'INVALID_ARTICLE', field: 'summary', reason: 'REQUIRED' } } })) : Promise.resolve({ version: 3, options })));
     const actions = articleActions(api);

@@ -1,7 +1,10 @@
+import type { Clock } from '../../shared/kernel/clock.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
+import { reviewStateOf } from '../domain/article-review.js';
+import type { ArticleReviewState, ReviewDay } from '../domain/article-review.js';
 import { ArticleNotAllowedError, ArticleNotFoundError } from '../domain/article.errors.js';
 import type { ArticleListRow, ArticleRepository, ArticleVersionRepository } from '../domain/article.repository.js';
 import type { ArticleContent, ArticleLanguage, ArticleSnapshot, ArticleStatus, PublishedArticle } from '../domain/article.js';
@@ -9,6 +12,7 @@ import type { KnowledgeAccessPolicy } from './knowledge-access.policy.js';
 import { loadArticle } from './load-article.js';
 import type { ArticleAccessError } from './load-article.js';
 import type { KnowledgeAgentNames } from './ports/knowledge-agent-names.js';
+import type { KnowledgeAuthor, KnowledgeAuthorDirectory } from './ports/knowledge-author.directory.js';
 import type { KnowledgeTopic, KnowledgeTopicDirectory } from './ports/knowledge-topic.directory.js';
 
 export interface ArticleReadingDeps {
@@ -16,6 +20,8 @@ export interface ArticleReadingDeps {
   readonly versions: ArticleVersionRepository;
   readonly topics: KnowledgeTopicDirectory;
   readonly names: KnowledgeAgentNames;
+  readonly authors: KnowledgeAuthorDirectory;
+  readonly clock: Clock;
   readonly policy: KnowledgeAccessPolicy;
 }
 
@@ -23,6 +29,15 @@ export interface ArticleReadingDeps {
 export interface ArticlePerson {
   readonly agentId: string;
   readonly displayName: string;
+}
+
+/** ADR-0170 §3: until when the article is taken as valid, as those who write see it. */
+export interface ArticleReviewView {
+  /** `null`, «Sin responsable»: nobody was named, or who was does not write in the product now. */
+  readonly owner: ArticlePerson | null;
+  /** Neither is there while the customers do not read it. */
+  readonly on: ReviewDay | null;
+  readonly state: ArticleReviewState | null;
 }
 
 export interface ArticleListItem {
@@ -38,6 +53,8 @@ export interface ArticleListItem {
   readonly updatedAt: Date;
   /** `null` when nobody of the organization is known to have done it. */
   readonly updatedBy: ArticlePerson | null;
+  /** `null` for whoever only reads. */
+  readonly review: ArticleReviewView | null;
 }
 
 export type PublishedArticleView = Omit<PublishedArticle, 'publishedBy'> & { readonly publishedBy: ArticlePerson | null };
@@ -51,6 +68,8 @@ export interface ArticleView {
   readonly published: PublishedArticleView | null;
   readonly updatedAt: Date;
   readonly updatedBy: ArticlePerson | null;
+  /** `null` for whoever only reads. */
+  readonly review: ArticleReviewView | null;
 }
 
 export interface ArticleVersionListItem {
@@ -71,25 +90,36 @@ async function peopleOf(names: KnowledgeAgentNames, agentIds: ReadonlyArray<stri
   };
 }
 
+type ReviewOf = (article: Pick<ArticleSnapshot, 'ownerId' | 'reviewOn'>) => ArticleReviewView | null;
+
+/** The validity of articles of one product. Who writes in it is asked now: a person who was deactivated or lost the role is in charge of nothing, whatever an article names (ADR-0170 §3). */
+async function reviewsIn(deps: { readonly authors: KnowledgeAuthorDirectory; readonly clock: Clock }, productId: string): Promise<ReviewOf> {
+  const [authors, now] = [await deps.authors.authorsOf(productId), deps.clock.now()];
+  const known = new Map<string, KnowledgeAuthor>(authors.map((author) => [author.agentId, author]));
+  return ({ ownerId, reviewOn }) => ({ owner: (ownerId === null ? undefined : known.get(ownerId)) ?? null, on: reviewOn, state: reviewOn === null ? null : reviewStateOf(reviewOn, now) });
+}
+const noReview: ReviewOf = () => null;
+
 /** What whoever only reads is told of a published article: nothing says that somebody is changing it (ADR-0170 §2). */
 const asPublished = <T extends Pick<ArticleSnapshot, 'updatedAt' | 'updatedBy'> & { readonly draft: unknown; readonly published: Pick<PublishedArticle, 'publishedAt' | 'publishedBy'> | null }>(row: T): T =>
   row.published === null ? row : { ...row, draft: null, updatedAt: row.published.publishedAt, updatedBy: row.published.publishedBy };
 
 /** ADR-0170 §9: the articles of a product, the last changed first. Those who write see all of them; whoever only reads, the published ones as the customers read them. */
 export class ListArticles {
-  constructor(private readonly deps: Pick<ArticleReadingDeps, 'articles' | 'names' | 'policy'>) {}
+  constructor(private readonly deps: Pick<ArticleReadingDeps, 'articles' | 'names' | 'authors' | 'clock' | 'policy'>) {}
 
   async execute(query: { readonly actor: ActorRef; readonly productId: string }): Promise<Result<readonly ArticleListItem[], ArticleNotAllowedError>> {
     const productId = canonicalUuid(query.productId) ?? query.productId;
     if (!this.deps.policy.allows(query.actor, productId, 'READER')) return Err(new ArticleNotAllowedError());
     const all = await this.deps.articles.listByProduct(productId);
-    const rows = this.deps.policy.allows(query.actor, productId, 'AUTHOR') ? all : all.filter((row) => row.published !== null).map(asPublished).sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
-    const personOf = await peopleOf(this.deps.names, rows.map((row) => row.updatedBy));
-    return Ok(rows.flatMap((row) => itemOf(row, personOf)));
+    const writes = this.deps.policy.allows(query.actor, productId, 'AUTHOR');
+    const rows = writes ? all : all.filter((row) => row.published !== null).map(asPublished).sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
+    const [personOf, reviewOf] = await Promise.all([peopleOf(this.deps.names, rows.map((row) => row.updatedBy)), writes ? reviewsIn(this.deps, productId) : noReview]);
+    return Ok(rows.flatMap((row) => itemOf(row, personOf, reviewOf)));
   }
 }
 
-function itemOf(row: ArticleListRow, personOf: PersonOf): ArticleListItem[] {
+function itemOf(row: ArticleListRow, personOf: PersonOf, reviewOf: ReviewOf): ArticleListItem[] {
   const head = row.draft ?? row.published?.content;
   if (head === undefined) return []; // an article always has one of the two
   return [
@@ -103,23 +133,33 @@ function itemOf(row: ArticleListRow, personOf: PersonOf): ArticleListItem[] {
       publishedAt: row.published?.publishedAt ?? null,
       updatedAt: row.updatedAt,
       updatedBy: personOf(row.updatedBy),
+      review: reviewOf(row),
     },
   ];
 }
 
 export class GetArticle {
-  constructor(private readonly deps: Pick<ArticleReadingDeps, 'articles' | 'names' | 'policy'>) {}
+  constructor(private readonly deps: Pick<ArticleReadingDeps, 'articles' | 'names' | 'authors' | 'clock' | 'policy'>) {}
 
   async execute(query: { readonly actor: ActorRef; readonly articleId: string }): Promise<Result<ArticleView, ArticleAccessError>> {
     const loaded = await loadArticle(this.deps, query.actor, query.articleId, 'READER');
     if (loaded.isErr()) return loaded;
     const snapshot = loaded.unwrap().toSnapshot();
     // The version moves with every saved draft: whoever only reads is given the number of the publication, and names no version in any change.
-    const { id, productId, version, status, draft, published, updatedAt, updatedBy } = this.deps.policy.allows(query.actor, snapshot.productId, 'AUTHOR')
-      ? snapshot
-      : asPublished({ ...snapshot, version: snapshot.published?.number ?? 0 });
-    const personOf = await peopleOf(this.deps.names, [updatedBy, published?.publishedBy]);
-    return Ok({ id, productId, version, status, draft, published: published === null ? null : { ...published, publishedBy: personOf(published.publishedBy) }, updatedAt, updatedBy: personOf(updatedBy) });
+    const writes = this.deps.policy.allows(query.actor, snapshot.productId, 'AUTHOR');
+    const { id, productId, version, status, draft, published, updatedAt, updatedBy } = writes ? snapshot : asPublished({ ...snapshot, version: snapshot.published?.number ?? 0 });
+    const [personOf, reviewOf] = await Promise.all([peopleOf(this.deps.names, [updatedBy, published?.publishedBy]), writes ? reviewsIn(this.deps, productId) : noReview]);
+    return Ok({
+      id,
+      productId,
+      version,
+      status,
+      draft,
+      published: published === null ? null : { ...published, publishedBy: personOf(published.publishedBy) },
+      updatedAt,
+      updatedBy: personOf(updatedBy),
+      review: reviewOf(snapshot),
+    });
   }
 }
 

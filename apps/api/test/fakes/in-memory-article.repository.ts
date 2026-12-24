@@ -40,10 +40,12 @@ export class InMemoryArticleRepository implements ArticleRepository {
   }
 
   listByProduct(productId: string): Promise<readonly ArticleListRow[]> {
-    const rows = this.of(productId).map(({ id, productId: product, status, updatedAt, updatedBy, draft, published }): ArticleListRow => ({
+    const rows = this.of(productId).map(({ id, productId: product, status, ownerId, reviewOn, updatedAt, updatedBy, draft, published }): ArticleListRow => ({
       id,
       productId: product,
       status,
+      ownerId,
+      reviewOn,
       updatedAt,
       updatedBy,
       draft: draft === null ? null : headOf(draft),

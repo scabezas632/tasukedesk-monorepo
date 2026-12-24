@@ -7,7 +7,9 @@ import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { characterCount } from '../../shared/kernel/text.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
-import { ArticleArchivedError, ArticleNotArchivedError, ArticleWithoutChangesError, InvalidArticleError } from './article.errors.js';
+import { isReviewDay, REVIEW_MONTHS, reviewDayAfter } from './article-review.js';
+import type { ReviewDay } from './article-review.js';
+import { ArticleArchivedError, ArticleNotArchivedError, ArticleNotPublishedError, ArticleWithoutChangesError, InvalidArticleError } from './article.errors.js';
 import type { ArticleField, ArticleFieldReason } from './article.errors.js';
 
 /** ADR-0170 §1. Customers read an article only while it is `PUBLISHED`. */
@@ -38,6 +40,8 @@ export const ARTICLE_DRAFT_DISCARDED = 'knowledge.article-draft-discarded';
 export const ARTICLE_PUBLISHED = 'knowledge.article-published';
 export const ARTICLE_ARCHIVED = 'knowledge.article-archived';
 export const ARTICLE_RESTORED = 'knowledge.article-restored';
+export const ARTICLE_RENEWED = 'knowledge.article-renewed';
+export const ARTICLE_REVIEW_CHANGED = 'knowledge.article-review-changed';
 
 /** What an author writes. Never in an event, a log or the audit trail. */
 export interface ArticleContent {
@@ -57,6 +61,13 @@ export interface PublishedArticle {
   readonly publishedBy: string | null;
 }
 
+/** ADR-0170 §3: who answers for an article, and the day they look at it again. */
+export interface ArticleReview {
+  readonly ownerId: string;
+  /** `null` while the customers do not read it. */
+  readonly reviewOn: ReviewDay | null;
+}
+
 export interface ArticleSnapshot {
   id: string;
   version: number;
@@ -68,6 +79,10 @@ export interface ArticleSnapshot {
   published: PublishedArticle | null;
   /** The number of its last publication, 0 for none: archiving it does not start the count again. */
   lastNumber: number;
+  /** ADR-0170 §3: the person in charge, whoever wrote it first unless an editor names another. They may have left since: who reads it asks whether they still write in the product. */
+  ownerId: string | null;
+  /** There if, and only if, the article is `PUBLISHED`. */
+  reviewOn: ReviewDay | null;
   createdAt: Date;
   createdBy: string | null;
   /** The last time a person changed the article, and who. */
@@ -164,6 +179,8 @@ export class Article extends AggregateRoot<string> {
       draft: draft.unwrap(),
       published: null,
       lastNumber: 0,
+      ownerId: agentId,
+      reviewOn: null,
       createdAt: ctx.now,
       createdBy: agentId,
       updatedAt: ctx.now,
@@ -188,6 +205,11 @@ export class Article extends AggregateRoot<string> {
   /** What the customers read now, if they read anything. */
   get published(): PublishedArticle | null {
     return this.state.published === null ? null : copyPublished(this.state.published);
+  }
+
+  /** The person in charge as it is stored. */
+  get ownerId(): string | null {
+    return this.state.ownerId;
   }
 
   /** The topics it is, or would be, published with: those of the draft when there is one. */
@@ -222,7 +244,7 @@ export class Article extends AggregateRoot<string> {
     return Ok(undefined);
   }
 
-  /** The draft becomes what the customers read, as the next version. It needs a summary and a text (ADR-0170 §1); whether it needs a topic depends on the product's tree. */
+  /** The draft becomes what the customers read, as the next version, to be reviewed in six months (ADR-0170 §3). It needs a summary and a text (ADR-0170 §1); whether it needs a topic depends on the product's tree. */
   publish(ctx: DomainContext): Result<void, InvalidArticleError | ArticleArchivedError | ArticleWithoutChangesError> {
     if (this.state.status === ArticleStatus.ARCHIVED) return Err(new ArticleArchivedError());
     const { draft } = this.state;
@@ -230,7 +252,7 @@ export class Article extends AggregateRoot<string> {
     if (draft.summary === '') return invalid('summary', 'REQUIRED');
     if (draft.text === '') return invalid('text', 'REQUIRED');
     const number = this.state.lastNumber + 1;
-    this.change({ status: ArticleStatus.PUBLISHED, draft: null, published: { number, content: draft, publishedAt: ctx.now, publishedBy: agentOf(ctx) }, lastNumber: number }, ctx);
+    this.change({ status: ArticleStatus.PUBLISHED, draft: null, published: { number, content: draft, publishedAt: ctx.now, publishedBy: agentOf(ctx) }, lastNumber: number, reviewOn: reviewDayAfter(ctx.now, REVIEW_MONTHS) }, ctx);
     this.emit(ARTICLE_PUBLISHED, ctx, { number });
     return Ok(undefined);
   }
@@ -238,7 +260,7 @@ export class Article extends AggregateRoot<string> {
   /** The customers stop reading it. What it says stays as its draft: the changes that were pending, or what was published. */
   archive(ctx: DomainContext): Result<void, ArticleArchivedError> {
     if (this.state.status === ArticleStatus.ARCHIVED) return Err(new ArticleArchivedError());
-    this.change({ status: ArticleStatus.ARCHIVED, draft: this.state.draft ?? this.state.published?.content ?? null, published: null }, ctx);
+    this.change({ status: ArticleStatus.ARCHIVED, draft: this.state.draft ?? this.state.published?.content ?? null, published: null, reviewOn: null }, ctx);
     this.emit(ARTICLE_ARCHIVED, ctx);
     return Ok(undefined);
   }
@@ -248,6 +270,32 @@ export class Article extends AggregateRoot<string> {
     if (this.state.status !== ArticleStatus.ARCHIVED) return Err(new ArticleNotArchivedError());
     this.change({ status: ArticleStatus.DRAFT }, ctx);
     this.emit(ARTICLE_RESTORED, ctx);
+    return Ok(undefined);
+  }
+
+  /** ADR-0170 §3, «still valid»: what the customers read stays as it is, to be reviewed again in six months. Nobody wrote anything, so who changed the article last, and when, stay. */
+  renew(ctx: DomainContext): Result<void, ArticleNotPublishedError> {
+    if (this.state.status !== ArticleStatus.PUBLISHED) return Err(new ArticleNotPublishedError());
+    const reviewOn = reviewDayAfter(ctx.now, REVIEW_MONTHS);
+    if (reviewOn === this.state.reviewOn) return Ok(undefined);
+    this.state = { ...this.state, reviewOn };
+    this.emit(ARTICLE_RENEWED, ctx, { reviewOn });
+    return Ok(undefined);
+  }
+
+  /** ADR-0170 §3: another person in charge, another day. Whether that person writes in the product is the use case's to ask. */
+  changeReview(review: ArticleReview, ctx: DomainContext): Result<void, InvalidArticleError | ArticleArchivedError> {
+    if (this.state.status === ArticleStatus.ARCHIVED) return Err(new ArticleArchivedError());
+    const ownerId = canonicalUuid(review.ownerId);
+    if (ownerId === undefined) return invalid('ownerId', 'INVALID');
+    const { reviewOn } = review;
+    if (this.state.status !== ArticleStatus.PUBLISHED) {
+      if (reviewOn !== null) return invalid('reviewOn', 'INVALID');
+    } else if (reviewOn === null) return invalid('reviewOn', 'REQUIRED');
+    else if (reviewOn !== this.state.reviewOn && !isReviewDay(reviewOn, ctx.now)) return invalid('reviewOn', 'INVALID'); // a day that passed stays while only the person changes
+    if (ownerId === this.state.ownerId && reviewOn === this.state.reviewOn) return Ok(undefined);
+    this.state = { ...this.state, ownerId, reviewOn };
+    this.emit(ARTICLE_REVIEW_CHANGED, ctx, { ownerId, reviewOn });
     return Ok(undefined);
   }
 
@@ -269,11 +317,11 @@ export class Article extends AggregateRoot<string> {
     return copyOf({ ...this.state, version: this.version });
   }
 
-  private change(next: Partial<Pick<ArticleSnapshot, 'status' | 'draft' | 'published' | 'lastNumber'>>, ctx: DomainContext): void {
+  private change(next: Partial<Pick<ArticleSnapshot, 'status' | 'draft' | 'published' | 'lastNumber' | 'reviewOn'>>, ctx: DomainContext): void {
     this.state = { ...this.state, ...next, updatedAt: ctx.now, updatedBy: agentOf(ctx) };
   }
 
-  private emit(type: string, ctx: DomainContext, facts: Readonly<Record<string, number>> = {}): void {
+  private emit(type: string, ctx: DomainContext, facts: Readonly<Record<string, number | string | null>> = {}): void {
     this.record(eventOf(type, { type: 'Article', id: this.id, productId: this.state.productId }, { articleId: this.id, productId: this.state.productId, ...facts }, ctx));
   }
 }

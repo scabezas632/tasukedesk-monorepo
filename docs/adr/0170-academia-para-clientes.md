@@ -2,7 +2,7 @@
 
 - Estado: Aceptada (2026-12-24)
 - Implementación: Parcial (de la etapa 1 están Tasuke Dojo en el panel, con el selector de aplicación y los roles
-  Autor y Editor, y los artículos con sus estados, versiones, temas, tablas, avisos e imágenes; faltan la vigencia, las
+  Autor y Editor, y los artículos con sus estados, versiones, temas, tablas, avisos, imágenes y vigencia; faltan las
   sugerencias del widget y sus indicadores, y las etapas 2 a 5)
 - Fecha: 2026-12-24
 - Decidido por el dueño del producto, 2026-12-24:

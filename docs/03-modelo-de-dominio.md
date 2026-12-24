@@ -888,13 +888,20 @@ rutas están en [04](04-casos-de-uso.md).
   nombra se borra a los 7 días.
 - **Temas.** Solo se agregan temas activos del producto; uno que se archiva después se conserva. Eliminar un tema lo quita de los
   artículos, sin publicarlos ni cambiar quién los editó, y el diálogo dice en cuántos está.
+- **Vigencia (§3).** Un artículo tiene una persona a cargo (`ownerId`; al crearlo, quien lo escribe) y, mientras está publicado,
+  un día de revisión (`reviewOn`, `YYYY-MM-DD` en UTC). Publicar lo fija a 6 meses, y «Sigue vigente» (`RenewArticle`) también,
+  sin crear otra versión ni cambiar quién lo editó: lo hace la persona a cargo o un editor. Un editor cambia la persona, entre
+  quienes escriben en el producto, y el día, desde mañana y hasta dos años (`ChangeArticleReview`). Archivar quita el día.
+- **Estado de la revisión.** `CURRENT`, `DUE` desde 14 días antes y `OVERDUE` pasado el día. Se calcula al leer, igual que «Sin
+  responsable»: la persona a cargo se desactivó o ya no escribe en ese producto, y si recupera el rol vuelve a figurar. El panel
+  avisa a cada persona lo que tiene por revisar, y a los editores, lo que no tiene responsable. Con lectura no se ve nada de esto.
 - **Dos personas a la vez.** Cada cambio lleva la versión que la persona leyó: si el artículo cambió, 409
   `CONCURRENT_MODIFICATION`, y el panel conserva lo escrito y muestra lo guardado. Quién más lo tiene abierto es un aviso que
-  dura 60 segundos sin renovarse, nunca un bloqueo.
+  dura 60 segundos sin renovarse, nunca un bloqueo. Si solo cambió la vigencia, el panel guarda igual, porque nadie escribió nada.
 - **Quién lee.** Con lectura (`READER`) solo existen los publicados: un borrador o un archivado es un 404, y nada dice que hay
   cambios pendientes.
-- **Eventos** (`knowledge.article-created`, `-updated`, `-draft-discarded`, `-published`, `-archived`, `-restored`): ids, número
-  de versión y quién actuó. Nunca el título ni el texto.
+- **Eventos** (`knowledge.article-created`, `-updated`, `-draft-discarded`, `-published`, `-archived`, `-restored`, `-renewed`,
+  `-review-changed`): ids, número de versión, día de revisión y quién actuó. Nunca el título ni el texto.
 
 ## Sesión del panel (ADR-0040)
 
@@ -1023,6 +1030,8 @@ Decisiones donde los documentos no decían. Ninguna cambia un ADR vigente, salvo
 | Tasuke Dojo (la academia, en el panel) | `knowledge` (contexto); en el panel, la aplicación `dojo` |
 | Autor / Editor (rol en Dojo) | `AUTHOR` / `EDITOR` (`Agent.knowledgeMemberships`; `GrantKnowledgeRole`, `RevokeKnowledgeRole`) |
 | Artículo (de Tasuke Dojo) | `Article`; sus versiones publicadas, `ArticleVersion` |
+| Responsable y fecha de revisión de un artículo | `Article.ownerId`, `Article.reviewOn`; su estado, `ArticleReviewState` |
+| Sigue vigente (un artículo) | `RenewArticle` |
 | Aviso (dentro de un artículo: Nota, Consejo, Atención) | callout (`NOTE`, `TIP`, `WARNING`) |
 | Imagen de un artículo | `ArticleImage` |
 | Quién llama | `GetMe` (`GET /v1/me`) |

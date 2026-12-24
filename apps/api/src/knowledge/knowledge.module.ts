@@ -22,6 +22,7 @@ import { AnnounceArticleEditing, LeaveArticleEditing } from './application/artic
 import { ReadArticleImage, UploadArticleImage } from './application/article-images.js';
 import { GetArticle, GetArticleVersion, ListArticles, ListArticleVersions, ListKnowledgeTopics } from './application/article-reading.js';
 import type { ArticleReadingDeps } from './application/article-reading.js';
+import { ChangeArticleReview, ListKnowledgeAuthors, RenewArticle } from './application/article-review.js';
 import { ArchiveArticle, CreateArticle, DiscardArticleDraft, PublishArticle, RestoreArticle, SaveArticleDraft } from './application/article-writing.js';
 import type { ArticleWritingDeps } from './application/article-writing.js';
 import { KnowledgeAccessPolicy } from './application/knowledge-access.policy.js';
@@ -29,6 +30,7 @@ import { ListKnowledgeProducts } from './application/list-knowledge-products.js'
 import type { ArticleImageNormalizer, ArticleImageStore } from './application/ports/article-images.js';
 import type { ArticleEditingStore } from './application/ports/article-editing.store.js';
 import type { KnowledgeAgentNames } from './application/ports/knowledge-agent-names.js';
+import type { KnowledgeAuthorDirectory } from './application/ports/knowledge-author.directory.js';
 import type { KnowledgeProductDirectory } from './application/ports/knowledge-product.directory.js';
 import type { KnowledgeTopicDirectory } from './application/ports/knowledge-topic.directory.js';
 import { SweepUnusedArticleImages } from './application/sweep-unused-article-images.js';
@@ -55,6 +57,7 @@ import {
   ARTICLE_VERSION_MODEL,
   ARTICLE_VERSION_REPOSITORY,
   KNOWLEDGE_AGENT_NAMES,
+  KNOWLEDGE_AUTHOR_DIRECTORY,
   KNOWLEDGE_PRODUCT_DIRECTORY,
   KNOWLEDGE_TOPIC_DIRECTORY,
 } from './knowledge.tokens.js';
@@ -66,19 +69,27 @@ const writing = <T>(useCase: Type<T> & (new (deps: ArticleWritingDeps) => T)): F
     versions: ArticleVersionRepository,
     images: ArticleImageRepository,
     topics: KnowledgeTopicDirectory,
+    authors: KnowledgeAuthorDirectory,
     products: KnowledgeProductDirectory,
     policy: KnowledgeAccessPolicy,
     unitOfWork: UnitOfWork,
     contexts: DomainContextFactory,
-  ) => new useCase({ articles, versions, images, topics, products, policy, unitOfWork, contexts }),
-  inject: [ARTICLE_REPOSITORY, ARTICLE_VERSION_REPOSITORY, ARTICLE_IMAGE_REPOSITORY, KNOWLEDGE_TOPIC_DIRECTORY, KNOWLEDGE_PRODUCT_DIRECTORY, KnowledgeAccessPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+  ) => new useCase({ articles, versions, images, topics, authors, products, policy, unitOfWork, contexts }),
+  inject: [ARTICLE_REPOSITORY, ARTICLE_VERSION_REPOSITORY, ARTICLE_IMAGE_REPOSITORY, KNOWLEDGE_TOPIC_DIRECTORY, KNOWLEDGE_AUTHOR_DIRECTORY, KNOWLEDGE_PRODUCT_DIRECTORY, KnowledgeAccessPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
 });
 
 const reading = <T>(useCase: Type<T> & (new (deps: ArticleReadingDeps) => T)): FactoryProvider<T> => ({
   provide: useCase,
-  useFactory: (articles: ArticleRepository, versions: ArticleVersionRepository, topics: KnowledgeTopicDirectory, names: KnowledgeAgentNames, policy: KnowledgeAccessPolicy) =>
-    new useCase({ articles, versions, topics, names, policy }),
-  inject: [ARTICLE_REPOSITORY, ARTICLE_VERSION_REPOSITORY, KNOWLEDGE_TOPIC_DIRECTORY, KNOWLEDGE_AGENT_NAMES, KnowledgeAccessPolicy],
+  useFactory: (
+    articles: ArticleRepository,
+    versions: ArticleVersionRepository,
+    topics: KnowledgeTopicDirectory,
+    names: KnowledgeAgentNames,
+    authors: KnowledgeAuthorDirectory,
+    clock: Clock,
+    policy: KnowledgeAccessPolicy,
+  ) => new useCase({ articles, versions, topics, names, authors, clock, policy }),
+  inject: [ARTICLE_REPOSITORY, ARTICLE_VERSION_REPOSITORY, KNOWLEDGE_TOPIC_DIRECTORY, KNOWLEDGE_AGENT_NAMES, KNOWLEDGE_AUTHOR_DIRECTORY, CLOCK, KnowledgeAccessPolicy],
 });
 
 /**
@@ -95,8 +106,8 @@ const reading = <T>(useCase: Type<T> & (new (deps: ArticleReadingDeps) => T)): F
       useFactory: (products: KnowledgeProductDirectory, policy: KnowledgeAccessPolicy) => new ListKnowledgeProducts(products, policy),
       inject: [KNOWLEDGE_PRODUCT_DIRECTORY, KnowledgeAccessPolicy],
     },
-    ...[CreateArticle, SaveArticleDraft, DiscardArticleDraft, PublishArticle, ArchiveArticle, RestoreArticle].map((useCase) => writing<unknown>(useCase)),
-    ...[ListArticles, GetArticle, ListArticleVersions, GetArticleVersion, ListKnowledgeTopics].map((useCase) => reading<unknown>(useCase)),
+    ...[CreateArticle, SaveArticleDraft, DiscardArticleDraft, PublishArticle, ArchiveArticle, RestoreArticle, RenewArticle, ChangeArticleReview].map((useCase) => writing<unknown>(useCase)),
+    ...[ListArticles, GetArticle, ListArticleVersions, GetArticleVersion, ListKnowledgeTopics, ListKnowledgeAuthors].map((useCase) => reading<unknown>(useCase)),
     {
       provide: AnnounceArticleEditing,
       useFactory: (articles: ArticleRepository, editing: ArticleEditingStore, names: KnowledgeAgentNames, policy: KnowledgeAccessPolicy, clock: Clock) => new AnnounceArticleEditing({ articles, editing, names, policy, clock }),

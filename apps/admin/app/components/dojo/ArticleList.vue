@@ -1,20 +1,23 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import type { ArticleListItem, Topic } from '@tasuke/sdk';
-import { ARTICLE_STATE_MARK, ARTICLE_STATES, shownArticles } from '../../utils/articles';
+import { ARTICLE_STATE_MARK, ARTICLE_STATES, articleOwners, EVERY_ARTICLE, needsReview, NO_OWNER, shownArticles } from '../../utils/articles';
 import type { ArticleFilters } from '../../utils/articles';
-import { formatDateTime } from '../../utils/format';
+import { formatDate, formatDateTime } from '../../utils/format';
 import { topicPath, topicRows } from '../../utils/topic-tree';
+import UiButton from '../ui/UiButton.vue';
 import UiInput from '../ui/UiInput.vue';
+import UiNotice from '../ui/UiNotice.vue';
 import UiSelect from '../ui/UiSelect.vue';
 import UiState from '../ui/UiState.vue';
 import UiStateTag from '../ui/UiStateTag.vue';
 
 /**
  * ADR-0170 §9: the articles of a product. Whoever writes sees them all, by state; whoever only reads gets the published ones from the API, so there is no state to choose. The filters are the
- * parent's, which keeps them while the agent goes into an article and back.
+ * parent's, which keeps them while the agent goes into an article and back. Above the list, what waits for the agent (§3): the articles in their charge to review and, for an editor, those of
+ * nobody.
  */
-const props = defineProps<{ articles: readonly ArticleListItem[]; topics: readonly Topic[]; productName: string; writes: boolean }>();
+const props = defineProps<{ articles: readonly ArticleListItem[]; topics: readonly Topic[]; productName: string; writes: boolean; edits?: boolean; agentId?: string | undefined }>();
 const filters = defineModel<ArticleFilters>('filters', { required: true });
 const { t, locale } = useI18n();
 
@@ -22,6 +25,22 @@ const set = (change: Partial<ArticleFilters>): void => void (filters.value = { .
 const shown = computed(() => shownArticles(props.articles, props.topics, filters.value));
 const states = computed(() => ARTICLE_STATES.map((value) => ({ value, label: t(`dojo.articles.states.${value}`) })));
 const topicOptions = computed(() => [{ value: '', label: t('dojo.articles.anyTopic') }, ...topicRows(props.topics).map((row) => ({ value: row.topic.id, label: row.path.join(t('common.pathSeparator')) }))]);
+const owners = computed(() => articleOwners(props.articles));
+const unowned = computed(() => props.articles.filter((article) => article.status !== 'ARCHIVED' && article.review?.owner === null).length);
+const ownerOptions = computed(() => [
+  { value: '', label: t('dojo.articles.anyOwner') },
+  ...(unowned.value > 0 || filters.value.ownerId === NO_OWNER ? [{ value: NO_OWNER, label: t('dojo.articles.noOwner') }] : []),
+  ...owners.value.map((person) => ({ value: person.agentId, label: person.displayName })),
+]);
+/** What waits for the agent, each with the filters that show it; none while the list shows exactly that. */
+const waiting = computed(() => {
+  const mine = props.articles.filter((article) => needsReview(article.review) && article.review?.owner?.agentId === props.agentId).length;
+  const all = [
+    { key: 'mine', count: mine, show: { ...EVERY_ARTICLE, state: 'REVIEW', ownerId: props.agentId ?? '' } },
+    { key: 'unowned', count: props.edits ? unowned.value : 0, show: { ...EVERY_ARTICLE, ownerId: NO_OWNER } },
+  ] as const;
+  return all.filter(({ count, show }) => count > 0 && (filters.value.state !== show.state || filters.value.ownerId !== show.ownerId));
+});
 /** The language is said only where the product writes in more than one. */
 const languages = computed(() => new Set(props.articles.map((article) => article.language)));
 const topicNames = (article: ArticleListItem): string[] => article.topicIds.flatMap((id) => topicPath(props.topics, id)?.join(t('common.pathSeparator')) ?? []);
@@ -29,6 +48,7 @@ const edited = ({ updatedAt, updatedBy }: ArticleListItem): string => {
   const date = formatDateTime(updatedAt, locale.value);
   return updatedBy === null ? date : t('dojo.articles.updatedBy', { date, name: updatedBy.displayName });
 };
+const reviewed = ({ review }: ArticleListItem): string => (review?.on == null || review.state === null ? '' : t(`dojo.articles.review.${review.state}`, { date: formatDate(review.on, locale.value, 'UTC') }));
 </script>
 
 <template>
@@ -40,6 +60,23 @@ const edited = ({ updatedAt, updatedBy }: ArticleListItem): string => {
       :description="t(writes ? 'dojo.articles.empty.write' : 'dojo.articles.empty.text', { product: productName })"
     />
     <template v-else>
+      <UiNotice
+        v-for="notice in waiting"
+        :key="notice.key"
+        :tone="notice.key === 'mine' ? 'warning' : 'info'"
+        silent
+        :data-part="`articles-${notice.key}`"
+      >
+        {{ t(`dojo.articles.review.${notice.key}`, { count: notice.count }, notice.count) }}
+        <template #actions>
+          <UiButton
+            variant="secondary"
+            @click="filters = notice.show"
+          >
+            {{ t('dojo.articles.review.see') }}
+          </UiButton>
+        </template>
+      </UiNotice>
       <div class="articles__filters">
         <UiInput
           class="articles__search"
@@ -56,6 +93,14 @@ const edited = ({ updatedAt, updatedBy }: ArticleListItem): string => {
           :options="states"
           data-part="articles-state"
           @update:model-value="set({ state: ARTICLE_STATES.find((state) => state === $event) ?? 'CURRENT' })"
+        />
+        <UiSelect
+          v-if="writes"
+          :label="t('dojo.articles.owner')"
+          :model-value="filters.ownerId"
+          :options="ownerOptions"
+          data-part="articles-owner"
+          @update:model-value="set({ ownerId: $event })"
         />
         <UiSelect
           v-if="topics.length > 0"
@@ -100,6 +145,13 @@ const edited = ({ updatedAt, updatedBy }: ArticleListItem): string => {
               role="columnheader"
             >
               {{ t('dojo.articles.columns.topics') }}
+            </th>
+            <th
+              v-if="writes"
+              scope="col"
+              role="columnheader"
+            >
+              {{ t('dojo.articles.columns.owner') }}
             </th>
             <th
               scope="col"
@@ -148,6 +200,11 @@ const edited = ({ updatedAt, updatedBy }: ArticleListItem): string => {
                 :state="ARTICLE_STATE_MARK[article.status]"
                 :label="t(`dojo.articles.status.${article.status}`)"
               />
+              <span
+                v-if="needsReview(article.review)"
+                class="articles__review"
+                data-part="article-review"
+              >{{ reviewed(article) }}</span>
             </td>
             <td
               role="cell"
@@ -168,6 +225,20 @@ const edited = ({ updatedAt, updatedBy }: ArticleListItem): string => {
                 v-else
                 class="cfg-muted"
               >{{ t('dojo.articles.noTopic') }}</span>
+            </td>
+            <td
+              v-if="writes"
+              role="cell"
+              :data-label="t('dojo.articles.columns.owner')"
+              data-part="article-owner"
+            >
+              <template v-if="article.review?.owner">
+                {{ article.review.owner.displayName }}
+              </template>
+              <span
+                v-else
+                class="cfg-strong"
+              >{{ t('dojo.articles.noOwner') }}</span>
             </td>
             <td
               role="cell"
@@ -213,8 +284,15 @@ const edited = ({ updatedAt, updatedBy }: ArticleListItem): string => {
   color: var(--color-ink-muted);
 }
 
+.articles__review {
+  display: block;
+  margin-block-start: var(--space-1);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
 .articles__when {
-  width: 16rem;
+  width: 14rem;
 }
 
 .articles__topics {

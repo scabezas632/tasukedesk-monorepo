@@ -1,4 +1,4 @@
-import type { Article, ArticleContent, ArticleEditors, ArticleListItem, ArticleVersionList, KnowledgeProduct, PublishedArticle, Topic } from '@tasuke/sdk';
+import type { Article, ArticleContent, ArticleEditors, ArticleListItem, ArticlePerson, ArticleReview, ArticleVersionList, KnowledgeAuthorList, KnowledgeProduct, PublishedArticle, Topic } from '@tasuke/sdk';
 import type { ConfigState } from '../components/ui/UiStateTag.vue';
 import { problemCode, problemField, problemReason } from './problem';
 import { nameMatches, topicSubtree } from './topic-tree';
@@ -34,6 +34,25 @@ export const articleForm = ({ title, summary, text, topicIds, language }: Articl
 const sameTopics = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((id) => b.includes(id));
 export const sameArticleForm = (a: ArticleForm, b: ArticleForm): boolean => a.title === b.title && a.summary === b.summary && a.text === b.text && a.language === b.language && sameTopics(a.topicIds, b.topicIds);
 
+type Written = Pick<Article, 'status' | 'draft' | 'published'>;
+/** Whether nobody wrote, published or archived anything from one read of an article to the other: only who is in charge, or the day of its review, may be another (ADR-0170 §3). */
+export function sameWriting(a: Written, b: Written): boolean {
+  const [before, after] = [writtenContent(a), writtenContent(b)];
+  if (a.status !== b.status || a.published?.number !== b.published?.number || (a.draft === null) !== (b.draft === null)) return false;
+  return before !== undefined && after !== undefined && sameArticleForm(articleForm(before), articleForm(after));
+}
+
+/** The days an editor may choose for a review, as the API counts them: from tomorrow to two years ahead, in UTC. */
+export function reviewDays(now: number): { readonly first: string; readonly last: string } {
+  const today = new Date(now);
+  const last = new Date(Date.UTC(today.getUTCFullYear() + 2, today.getUTCMonth(), today.getUTCDate()));
+  if (last.getUTCMonth() !== today.getUTCMonth()) last.setUTCDate(0); // February 29th
+  return { first: new Date(now + 24 * 60 * 60 * 1000).toISOString().slice(0, 10), last: last.toISOString().slice(0, 10) };
+}
+
+/** ADR-0170 §3: it is time to look at the article again, or it was. */
+export const needsReview = (review: ArticleReview | null): boolean => review?.state === 'DUE' || review?.state === 'OVERDUE';
+
 /** A reason of the API (`REQUIRED`, `TOO_LONG`), found here first so that the agent need not wait for it. */
 export type ArticleFormErrors = Partial<Record<ArticleFormField, 'REQUIRED' | 'TOO_LONG'>>;
 const length = (text: string): number => [...text.trim()].length;
@@ -52,23 +71,40 @@ export function articleFormErrors(form: ArticleForm, options: { readonly publish
   return errors;
 }
 
-/** What the list is asked to show: `CURRENT` is everything but the archived ones. */
-export const ARTICLE_STATES = ['CURRENT', 'DRAFT', 'PUBLISHED', 'ARCHIVED'] as const;
+/** What the list is asked to show: `CURRENT` is everything but the archived ones, and `REVIEW` the published ones whose review is near or passed. */
+export const ARTICLE_STATES = ['CURRENT', 'DRAFT', 'PUBLISHED', 'REVIEW', 'ARCHIVED'] as const;
 export type ArticleStateFilter = (typeof ARTICLE_STATES)[number];
 export interface ArticleFilters {
   readonly query: string;
   readonly state: ArticleStateFilter;
   /** A topic takes its subtopics with it; empty for any. */
   readonly topicId: string;
+  /** The person in charge, by id; `NO_OWNER` for the articles of nobody, empty for any. */
+  readonly ownerId: string;
 }
+export const NO_OWNER = 'NONE';
+export const EVERY_ARTICLE: ArticleFilters = { query: '', state: 'CURRENT', topicId: '', ownerId: '' };
+const inState = (article: ArticleListItem, state: ArticleStateFilter): boolean => {
+  if (state === 'CURRENT') return article.status !== 'ARCHIVED';
+  return state === 'REVIEW' ? needsReview(article.review) : article.status === state;
+};
+const ofOwner = ({ review }: ArticleListItem, ownerId: string): boolean => ownerId === '' || (review !== null && (ownerId === NO_OWNER ? review.owner === null : review.owner?.agentId === ownerId));
+
+/** Everybody in charge of an article of the list, by name. */
+export const articleOwners = (articles: readonly ArticleListItem[]): ArticlePerson[] =>
+  [...new Map(articles.flatMap(({ review }) => (review?.owner ? [[review.owner.agentId, review.owner] as const] : []))).values()].sort((a, b) => a.displayName.localeCompare(b.displayName));
+
+/** The articles asked for, in the order of the API; those to review, the most overdue first. */
 export function shownArticles(articles: readonly ArticleListItem[], topics: readonly Topic[], filters: ArticleFilters): ArticleListItem[] {
   const wanted = filters.topicId === '' ? undefined : new Set(topicSubtree(topics, filters.topicId));
-  return articles.filter(
+  const shown = articles.filter(
     (article) =>
-      (filters.state === 'CURRENT' ? article.status !== 'ARCHIVED' : article.status === filters.state) &&
+      inState(article, filters.state) &&
+      ofOwner(article, filters.ownerId) &&
       nameMatches(article.title, filters.query) &&
       (wanted === undefined || article.topicIds.some((id) => wanted.has(id))),
   );
+  return filters.state === 'REVIEW' ? shown.sort((a, b) => (a.review?.on ?? '').localeCompare(b.review?.on ?? '')) : shown;
 }
 
 export interface ArticleRefusal {
@@ -107,6 +143,12 @@ export function articleActions(api: Api) {
     create: (productId: string, form: ArticleForm) => attempt<{ readonly id: string; readonly version: number }>(api('/api/knowledge/articles', { method: 'POST', body: { productId, ...form } })),
     saveDraft: (id: string, expectedVersion: number, form: ArticleForm) => attempt<{ readonly version: number }>(api(`${urlOf(id)}/draft`, { method: 'PUT', body: { ...form, expectedVersion } })),
     change: (id: string, change: ArticleChange, expectedVersion: number) => attempt<{ readonly version: number }>(api(`${urlOf(id)}/${change}`, { method: 'POST', body: { expectedVersion } })),
+    /** ADR-0170 §3, «Sigue vigente»: six months more for what the customers read. */
+    renew: (id: string, expectedVersion: number) => attempt<{ readonly version: number }>(api(`${urlOf(id)}/renew`, { method: 'POST', body: { expectedVersion } })),
+    changeReview: (id: string, expectedVersion: number, review: { readonly ownerId: string; readonly reviewOn: string | null }) =>
+      attempt<{ readonly version: number }>(api(`${urlOf(id)}/review`, { method: 'PUT', body: { ...review, expectedVersion } })),
+    /** Who may be in charge of an article of the product. */
+    authors: async (productId: string): Promise<ArticlePerson[]> => ((await api(`/api/knowledge/products/${encodeURIComponent(productId)}/authors`)) as KnowledgeAuthorList).items,
     /** An image for the articles of the product; what the API would refuse by its size or type is refused before it travels. */
     uploadImage: async (productId: string, file: File): Promise<ArticleOutcome<{ readonly id: string }>> => {
       if (!ARTICLE_IMAGE_TYPES.includes(file.type)) return { ok: false, code: 'UNSUPPORTED_ARTICLE_IMAGE_TYPE' };

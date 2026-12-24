@@ -1,6 +1,6 @@
 import { Controller, Get, Param, UseGuards } from '@nestjs/common';
-import { knowledgeProductListSchema, knowledgeTopicListSchema } from '@tasuke/contracts';
-import type { KnowledgeProductList, KnowledgeTopicList } from '@tasuke/contracts';
+import { knowledgeAuthorListSchema, knowledgeProductListSchema, knowledgeTopicListSchema } from '@tasuke/contracts';
+import type { KnowledgeAuthorList, KnowledgeProductList, KnowledgeTopicList } from '@tasuke/contracts';
 import { z } from 'zod';
 import type { AgentActorRef } from '../../../identity/application/actor-ref.assembler.js';
 import { AgentAuthGuard, CurrentActor } from '../../../identity/infrastructure/http/agent-auth.guard.js';
@@ -8,6 +8,7 @@ import { ApiOk } from '../../../shared/infrastructure/http/openapi/api-ok.decora
 import { ApiProblems } from '../../../shared/infrastructure/http/openapi/api-problems.decorator.js';
 import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
 import { ListKnowledgeTopics } from '../../application/article-reading.js';
+import { ListKnowledgeAuthors } from '../../application/article-review.js';
 import { ListKnowledgeProducts } from '../../application/list-knowledge-products.js';
 
 const productPath = z.object({ productId: z.string().min(1).max(100) });
@@ -19,6 +20,7 @@ export class KnowledgeProductsController {
   constructor(
     private readonly listProducts: ListKnowledgeProducts,
     private readonly listTopics: ListKnowledgeTopics,
+    private readonly listAuthors: ListKnowledgeAuthors,
   ) {}
 
   /** The products the caller opens in Dojo, by name, and what they may do in each: `READER`, `AUTHOR`, `EDITOR` or `ADMIN`. Empty without a role in any product. */
@@ -37,5 +39,14 @@ export class KnowledgeProductsController {
   @ApiProblems(401, 403, 500)
   async topics(@Param({ schema: productPath }) path: ProductPath, @CurrentActor() actor: AgentActorRef): Promise<KnowledgeTopicList> {
     return { items: orProblem(await this.listTopics.execute({ actor, productId: path.productId })).map((topic) => ({ ...topic })) };
+  }
+
+  /** Who may be in charge of an article of the product (ADR-0170 §3), by name: the active people who write in it. For an editor or above, who names them. */
+  @Get(':productId/authors')
+  @UseGuards(AgentAuthGuard)
+  @ApiOk(knowledgeAuthorListSchema)
+  @ApiProblems(401, 403, 500)
+  async authors(@Param({ schema: productPath }) path: ProductPath, @CurrentActor() actor: AgentActorRef): Promise<KnowledgeAuthorList> {
+    return { items: orProblem(await this.listAuthors.execute({ actor, productId: path.productId })).map((author) => ({ ...author })) };
   }
 }

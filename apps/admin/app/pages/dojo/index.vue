@@ -5,7 +5,7 @@ import ConfigPage from '../../components/config/ConfigPage.vue';
 import ConfigPageAction from '../../components/config/ConfigPageAction.vue';
 import ArticleList from '../../components/dojo/ArticleList.vue';
 import UiButton from '../../components/ui/UiButton.vue';
-import { articleAccessAllows } from '../../utils/articles';
+import { articleAccessAllows, EVERY_ARTICLE } from '../../utils/articles';
 import type { ArticleFilters } from '../../utils/articles';
 import { problemCode } from '../../utils/problem';
 
@@ -15,7 +15,7 @@ useHead({ title: () => t('dojo.articles.title') });
 
 const api = useApi();
 const router = useRouter();
-const { me } = useWorkspace();
+const { me, agent } = useWorkspace();
 const { catalog, product, productId } = useDojo();
 const topics = useDojoTopics(productId);
 const articles = useAsyncData(
@@ -34,9 +34,9 @@ const state = computed(() => {
 const retry = (): Promise<unknown> => Promise.all([me.refresh(), catalog.refresh(), articles.refresh(), topics.refresh()]);
 
 const writes = computed(() => articleAccessAllows(product.value?.access, 'AUTHOR'));
-/** Kept while the agent goes into an article and back; a topic is of one product. */
-const filters = useState<ArticleFilters>('dojo-article-filters', () => ({ query: '', state: 'CURRENT', topicId: '' }));
-watch(productId, () => (filters.value = { ...filters.value, topicId: '' }));
+/** Kept while the agent goes into an article and back; a topic is of one product, and so are the people in charge. */
+const filters = useState<ArticleFilters>('dojo-article-filters', () => EVERY_ARTICLE);
+watch(productId, () => (filters.value = { ...filters.value, topicId: '', ownerId: '' }));
 </script>
 
 <template>
@@ -62,6 +62,8 @@ watch(productId, () => (filters.value = { ...filters.value, topicId: '' }));
       :topics="topics.data.value ?? []"
       :product-name="product?.name ?? ''"
       :writes="writes"
+      :edits="articleAccessAllows(product?.access, 'EDITOR')"
+      :agent-id="agent?.id"
     />
   </ConfigPage>
 </template>

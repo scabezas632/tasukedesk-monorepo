@@ -2,7 +2,7 @@ import type { ArticleMarkdownRejection } from '@tasuke/contracts/article-markdow
 import { DomainError } from '../../shared/kernel/domain-error.js';
 
 /** The input of an article the API names when it refuses it (ADR-0170 §1). */
-export type ArticleField = 'productId' | 'title' | 'summary' | 'text' | 'topicIds' | 'language';
+export type ArticleField = 'productId' | 'title' | 'summary' | 'text' | 'topicIds' | 'language' | 'ownerId' | 'reviewOn';
 
 /** Why: missing, too long, not of the allowed form and, for the text, the rule of the markdown subset it breaks (ADR-0170 §1), too many images, or one the product does not have. */
 export type ArticleFieldReason = 'REQUIRED' | 'TOO_LONG' | 'INVALID' | 'TOO_MANY_IMAGES' | 'IMAGE_NOT_FOUND' | ArticleMarkdownRejection;
@@ -46,6 +46,14 @@ export class ArticleNotArchivedError extends DomainError {
   readonly code = 'ARTICLE_NOT_ARCHIVED';
   constructor() {
     super('The article is not archived');
+  }
+}
+
+/** ADR-0170 §3: only what the customers read is reviewed. */
+export class ArticleNotPublishedError extends DomainError {
+  readonly code = 'ARTICLE_NOT_PUBLISHED';
+  constructor() {
+    super('The article is not published');
   }
 }
 

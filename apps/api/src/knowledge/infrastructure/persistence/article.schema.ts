@@ -33,6 +33,9 @@ export interface ArticleDoc extends VersionedDoc {
   draft: ArticleContentDoc | null;
   published: PublishedArticleDoc | null;
   lastNumber: number;
+  /** ADR-0170 §3: the person in charge, and the day of the review (`YYYY-MM-DD`) while it is published. */
+  ownerId: Binary | null;
+  reviewOn: string | null;
   createdAt: Date;
   createdBy: Binary | null;
   updatedAt: Date;
@@ -81,6 +84,8 @@ export const ArticleSchema = new Schema<ArticleDoc>(
     draft: { type: ContentSchema, default: null },
     published: { type: new Schema<PublishedArticleDoc>(published, { _id: false }), default: null },
     lastNumber: { type: Number, required: true },
+    ownerId: agent,
+    reviewOn: { type: String, default: null },
     createdAt: { type: Date, required: true },
     createdBy: agent,
     updatedAt: { type: Date, required: true },

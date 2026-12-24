@@ -6,13 +6,15 @@ import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
-import { ArticleArchivedError, ArticleNotArchivedError, ArticleWithoutChangesError, InvalidArticleError } from '../article.errors.js';
+import { ArticleArchivedError, ArticleNotArchivedError, ArticleNotPublishedError, ArticleWithoutChangesError, InvalidArticleError } from '../article.errors.js';
 import {
   ARTICLE_ARCHIVED,
   ARTICLE_CREATED,
   ARTICLE_DRAFT_DISCARDED,
   ARTICLE_PUBLISHED,
+  ARTICLE_RENEWED,
   ARTICLE_RESTORED,
+  ARTICLE_REVIEW_CHANGED,
   ARTICLE_UPDATED,
   Article,
   articleImageIdsOf,
@@ -22,6 +24,7 @@ import {
   MAX_ARTICLE_TITLE,
   MAX_ARTICLE_TOPICS,
 } from '../article.js';
+import { reviewStateOf } from '../article-review.js';
 import type { ArticleContent } from '../article.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
@@ -232,6 +235,97 @@ describe('Article', () => {
       expectErr(article.restore(ctx()), ArticleNotArchivedError);
       expectOk(article.archive(ctx()));
       expectErr(article.archive(ctx()), ArticleArchivedError);
+    });
+  });
+
+  describe('validity (ADR-0170 §3)', () => {
+    it('is in the charge of whoever wrote it first, and has nothing to review until the customers read it', () => {
+      expect(created().toSnapshot()).toMatchObject({ ownerId: ANA, reviewOn: null });
+    });
+
+    it('is reviewed six months after each publication', () => {
+      const article = created();
+      expectOk(article.publish(ctx(LUIS)));
+      expect(article.toSnapshot()).toMatchObject({ ownerId: ANA, reviewOn: '2027-06-24' });
+      expectOk(article.changeReview({ ownerId: LUIS, reviewOn: '2027-01-10' }, ctx()));
+      expectOk(article.saveDraft(content({ title: 'Otra' }), ctx()));
+      expectOk(article.publish(ctx()));
+      expect(article.toSnapshot()).toMatchObject({ ownerId: LUIS, reviewOn: '2027-06-24' });
+    });
+
+    it('goes on for six months from the day somebody says it is still valid, without a new version nor an edit', () => {
+      const article = published();
+      const before = article.toSnapshot();
+      const later = new DefaultDomainContextFactory(new FakeClock(new Date('2027-08-31T10:00:00.000Z')), new FakeIdGenerator()).create({ actor: agent(LUIS) });
+      expectOk(article.renew(later));
+      expect(article.toSnapshot()).toEqual({ ...before, reviewOn: '2028-02-29' });
+      const [event] = article.pullEvents();
+      expect(event).toMatchObject({ type: ARTICLE_RENEWED, payload: { articleId: article.id, productId: PRODUCT, reviewOn: '2028-02-29' } });
+      expect(knowledgeEventSchemas[ARTICLE_RENEWED].safeParse(event?.payload).success).toBe(true);
+    });
+
+    it('records nothing when it is renewed twice on the same day', () => {
+      const article = published();
+      expectOk(article.renew(ctx()));
+      expect(typesOf(article)).toEqual([]);
+    });
+
+    it('renews only what the customers read', () => {
+      expectErr(created().renew(ctx()), ArticleNotPublishedError);
+      const archived = published();
+      expectOk(archived.archive(ctx()));
+      expect(archived.toSnapshot()).toMatchObject({ ownerId: ANA, reviewOn: null });
+      expectErr(archived.renew(ctx()), ArticleNotPublishedError);
+    });
+
+    it('takes another person in charge and another date, and records both without touching who edited it', () => {
+      const article = published();
+      const { updatedAt, updatedBy } = article.toSnapshot();
+      expectOk(article.changeReview({ ownerId: LUIS.toUpperCase(), reviewOn: '2027-03-01' }, ctx(LUIS)));
+      expect(article.toSnapshot()).toMatchObject({ ownerId: LUIS, reviewOn: '2027-03-01', updatedAt, updatedBy });
+      const [event] = article.pullEvents();
+      expect(event).toMatchObject({ type: ARTICLE_REVIEW_CHANGED, payload: { articleId: article.id, productId: PRODUCT, ownerId: LUIS, reviewOn: '2027-03-01' } });
+      expect(knowledgeEventSchemas[ARTICLE_REVIEW_CHANGED].safeParse(event?.payload).success).toBe(true);
+      expectOk(article.changeReview({ ownerId: LUIS, reviewOn: '2027-03-01' }, ctx()));
+      expect(typesOf(article)).toEqual([]);
+    });
+
+    it('gives a draft a person in charge and no date', () => {
+      const article = created();
+      expectOk(article.changeReview({ ownerId: LUIS, reviewOn: null }, ctx()));
+      expect(article.toSnapshot()).toMatchObject({ ownerId: LUIS, reviewOn: null });
+      expect(expectErr(article.changeReview({ ownerId: LUIS, reviewOn: '2027-03-01' }, ctx()), InvalidArticleError)).toMatchObject({ field: 'reviewOn', reason: 'INVALID' });
+    });
+
+    it.each([
+      ['no date', null, 'REQUIRED'],
+      ['today', '2026-12-24', 'INVALID'],
+      ['a day that passed', '2026-12-01', 'INVALID'],
+      ['more than two years', '2028-12-25', 'INVALID'],
+      ['a day that does not exist', '2027-02-30', 'INVALID'],
+      ['what is not a day', 'mañana', 'INVALID'],
+    ])('refuses %s for a published article', (_name, reviewOn, reason) => {
+      expect(expectErr(published().changeReview({ ownerId: ANA, reviewOn }, ctx()), InvalidArticleError)).toMatchObject({ field: 'reviewOn', reason });
+    });
+
+    it('takes tomorrow and two years from now', () => {
+      for (const reviewOn of ['2026-12-25', '2028-12-24']) expectOk(published().changeReview({ ownerId: ANA, reviewOn }, ctx()));
+    });
+
+    it('refuses a person that is not an id, and an archived article', () => {
+      expect(expectErr(published().changeReview({ ownerId: 'Ana', reviewOn: '2027-03-01' }, ctx()), InvalidArticleError)).toMatchObject({ field: 'ownerId', reason: 'INVALID' });
+      const archived = published();
+      expectOk(archived.archive(ctx()));
+      expectErr(archived.changeReview({ ownerId: ANA, reviewOn: null }, ctx()), ArticleArchivedError);
+    });
+
+    it.each([
+      ['2027-06-25', '2027-06-24', 'OVERDUE'],
+      ['2027-06-24', '2027-06-24', 'DUE'],
+      ['2027-06-10', '2027-06-24', 'DUE'],
+      ['2027-06-09', '2027-06-24', 'CURRENT'],
+    ])('on %s, a review on %s is %s', (today, reviewOn, state) => {
+      expect(reviewStateOf(reviewOn, new Date(`${today}T12:00:00.000Z`))).toBe(state);
     });
   });
 

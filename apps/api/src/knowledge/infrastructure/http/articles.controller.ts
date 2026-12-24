@@ -7,6 +7,7 @@ import {
   articleSchema,
   articleVersionListSchema,
   changeArticleRequestSchema,
+  changeArticleReviewRequestSchema,
   createArticleRequestSchema,
   listArticlesQuerySchema,
   publishedArticleSchema,
@@ -21,6 +22,7 @@ import type {
   ArticleSaved,
   ArticleVersionList,
   ChangeArticleRequest,
+  ChangeArticleReviewRequest,
   CreateArticleRequest,
   ListArticlesQuery,
   PublishedArticle,
@@ -36,6 +38,7 @@ import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
 import { AnnounceArticleEditing, LeaveArticleEditing } from '../../application/article-editing.js';
 import { GetArticle, GetArticleVersion, ListArticles, ListArticleVersions } from '../../application/article-reading.js';
 import type { PublishedArticleView } from '../../application/article-reading.js';
+import { ChangeArticleReview, RenewArticle } from '../../application/article-review.js';
 import { ArchiveArticle, CreateArticle, DiscardArticleDraft, PublishArticle, RestoreArticle, SaveArticleDraft } from '../../application/article-writing.js';
 import type { ArticleContent } from '../../domain/article.js';
 
@@ -66,6 +69,8 @@ export class ArticlesController {
     private readonly publishArticle: PublishArticle,
     private readonly archiveArticle: ArchiveArticle,
     private readonly restoreArticle: RestoreArticle,
+    private readonly renewArticle: RenewArticle,
+    private readonly changeArticleReview: ChangeArticleReview,
     private readonly announceArticleEditing: AnnounceArticleEditing,
     private readonly leaveArticleEditing: LeaveArticleEditing,
   ) {}
@@ -141,6 +146,23 @@ export class ArticlesController {
   @ApiProblems(401, 403, 404, 409, 422, 500)
   async restore(@Param({ schema: articlePath }) path: ArticlePath, @Body({ schema: changeArticleRequestSchema }) body: ChangeArticleRequest, @CurrentActor() actor: AgentActorRef): Promise<ArticleSaved> {
     return orProblem(await this.restoreArticle.execute({ actor, articleId: path.id, expectedVersion: body.expectedVersion }));
+  }
+
+  /** ADR-0170 §3: what the customers read is still valid, for six months more, and no version is published. By the person in charge or an editor. 409 `ARTICLE_NOT_PUBLISHED`. */
+  @Post(':id/renew')
+  @HttpCode(200)
+  @ApiOk(articleSavedSchema)
+  @ApiProblems(401, 403, 404, 409, 422, 500)
+  async renew(@Param({ schema: articlePath }) path: ArticlePath, @Body({ schema: changeArticleRequestSchema }) body: ChangeArticleRequest, @CurrentActor() actor: AgentActorRef): Promise<ArticleSaved> {
+    return orProblem(await this.renewArticle.execute({ actor, articleId: path.id, expectedVersion: body.expectedVersion }));
+  }
+
+  /** ADR-0170 §3: the person in charge and the day of the review, from tomorrow to two years ahead, by an editor or above. 422 `INVALID_ARTICLE` names `ownerId` or `reviewOn`. */
+  @Put(':id/review')
+  @ApiOk(articleSavedSchema)
+  @ApiProblems(401, 403, 404, 409, 422, 500)
+  async changeReview(@Param({ schema: articlePath }) path: ArticlePath, @Body({ schema: changeArticleReviewRequestSchema }) body: ChangeArticleReviewRequest, @CurrentActor() actor: AgentActorRef): Promise<ArticleSaved> {
+    return orProblem(await this.changeArticleReview.execute({ actor, articleId: path.id, ...body }));
   }
 
   /** What was published, the last one first, for whoever writes in the product. */

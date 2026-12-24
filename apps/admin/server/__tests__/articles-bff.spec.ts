@@ -37,19 +37,30 @@ beforeEach(async () => {
 const callTo = (method: string, path: string) => api.calls.find((call) => call.method === method && call.path === path);
 
 describe('the articles of Dojo (ADR-0170 §1)', () => {
-  it('reads the list, an article, its versions and the topics of the product', async () => {
+  it('reads the list, an article, its versions, and the topics and the authors of the product', async () => {
     const answers: Array<[string, string]> = [
       [`/api/knowledge/articles?productId=${PRODUCT}`, `/v1/knowledge/articles?productId=${PRODUCT}`],
       [`/api/knowledge/articles/${ARTICLE}`, `/v1/knowledge/articles/${ARTICLE}`],
       [`/api/knowledge/articles/${ARTICLE}/versions`, `/v1/knowledge/articles/${ARTICLE}/versions`],
       [`/api/knowledge/articles/${ARTICLE}/versions/2`, `/v1/knowledge/articles/${ARTICLE}/versions/2`],
       [`/api/knowledge/products/${PRODUCT}/topics`, `/v1/knowledge/products/${PRODUCT}/topics`],
+      [`/api/knowledge/products/${PRODUCT}/authors`, `/v1/knowledge/products/${PRODUCT}/authors`],
     ];
     for (const [route, path] of answers) {
       api.stub('GET', path, { status: 200, body: { from: path } });
       const response = await send(jar, route);
       expect([route, response.status, await response.json()]).toEqual([route, 200, { from: path }]);
     }
+  });
+
+  it('changes who is in charge and the day of the review, and refuses what is not a day', async () => {
+    const review = { expectedVersion: 3, ownerId: PRODUCT, reviewOn: '2027-06-24' };
+    api.stub('PUT', `/v1/knowledge/articles/${ARTICLE}/review`, { status: 200, body: { version: 4 } });
+    const change = (body: object) => mutate(jar, 'PUT', `/api/knowledge/articles/${ARTICLE}/review`, body);
+    expect(await (await change(review)).json()).toEqual({ version: 4 });
+    expect(callTo('PUT', `/v1/knowledge/articles/${ARTICLE}/review`)?.body).toEqual(review);
+    expect((await change({ ...review, reviewOn: null })).status).toBe(200);
+    for (const wrong of [{ reviewOn: 'mañana' }, { ownerId: 'Ana' }, { state: 'CURRENT' }]) expect((await change({ ...review, ...wrong })).status).toBe(422);
   });
 
   it('creates a draft and saves it with the version the agent read', async () => {
@@ -62,7 +73,7 @@ describe('the articles of Dojo (ADR-0170 §1)', () => {
     expect(callTo('PUT', `/v1/knowledge/articles/${ARTICLE}/draft`)?.body).toEqual({ ...content, expectedVersion: 1 });
   });
 
-  it.each(['publish', 'archive', 'restore', 'discard-draft'])('asks the API to %s the version the agent read', async (action) => {
+  it.each(['publish', 'archive', 'restore', 'discard-draft', 'renew'])('asks the API to %s the version the agent read', async (action) => {
     api.stub('POST', `/v1/knowledge/articles/${ARTICLE}/${action}`, { status: 200, body: { version: 4 } });
     const response = await mutate(jar, 'POST', `/api/knowledge/articles/${ARTICLE}/${action}`, { expectedVersion: 3 });
     expect([response.status, await response.json()]).toEqual([200, { version: 4 }]);

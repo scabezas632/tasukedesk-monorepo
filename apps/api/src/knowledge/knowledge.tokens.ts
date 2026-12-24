@@ -2,6 +2,7 @@
 export const KNOWLEDGE_PRODUCT_DIRECTORY = Symbol('KnowledgeProductDirectory');
 export const KNOWLEDGE_TOPIC_DIRECTORY = Symbol('KnowledgeTopicDirectory');
 export const KNOWLEDGE_AGENT_NAMES = Symbol('KnowledgeAgentNames');
+export const KNOWLEDGE_AUTHOR_DIRECTORY = Symbol('KnowledgeAuthorDirectory');
 
 /** Its own store, bound by `KnowledgeStoreModule`. */
 export const ARTICLE_MODEL = Symbol('ArticleModel');

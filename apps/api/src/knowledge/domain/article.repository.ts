@@ -6,7 +6,7 @@ import type { Article, ArticleContent, ArticleSnapshot, PublishedArticle } from 
 export type ArticleHead = Omit<ArticleContent, 'text'>;
 
 /** An article in the list of its product: its texts are not read. */
-export interface ArticleListRow extends Pick<ArticleSnapshot, 'id' | 'productId' | 'status' | 'updatedAt' | 'updatedBy'> {
+export interface ArticleListRow extends Pick<ArticleSnapshot, 'id' | 'productId' | 'status' | 'ownerId' | 'reviewOn' | 'updatedAt' | 'updatedBy'> {
   readonly draft: ArticleHead | null;
   readonly published: (Omit<PublishedArticle, 'content'> & { readonly content: ArticleHead }) | null;
 }

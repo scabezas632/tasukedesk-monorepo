@@ -183,3 +183,46 @@ test('an article with a table, a callout and an image reads as it was written @c
   await expect.poll(() => image.evaluate((element: HTMLImageElement) => element.naturalWidth)).toBe(900);
   await picture(reader, 'dojo-article-blocks-reader');
 });
+
+test('an article is reviewed in time by who is in charge @critical', async ({ page, browser }) => {
+  test.setTimeout(120_000);
+  const world = await seedWorkspace();
+  const author = await personOf(world, 'Marta', 'AUTHOR');
+  await signIn(page, await personOf(world, 'Bruno', 'EDITOR'), /\/dojo$/);
+  await page.goto('/dojo/articles/new');
+  await title(page).fill('Descargar una factura');
+  await page.getByLabel(message('dojo.article.summary'), { exact: true }).fill('Dónde está cada factura y cómo guardarla.');
+  await text(page).click();
+  await page.keyboard.type('Abre **Facturación** y elige el mes.');
+  await page.getByRole('checkbox', { name: 'Facturación' }).check();
+  await press(page, 'dojo.article.publish');
+  await expect(part(page, 'article-status')).toHaveText(message('dojo.articles.status.PUBLISHED'));
+  await expect(part(page, 'article-owner')).toContainText(`Bruno ${world.prefix}`);
+  await expect(part(page, 'article-validity').locator('.notice')).toHaveCount(0);
+
+  // The editor leaves it to the author, for tomorrow.
+  const address = new URL(page.url()).pathname;
+  const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  await press(page, 'dojo.article.validity.change');
+  await page.getByLabel(message('dojo.article.validity.dialog.owner'), { exact: true }).selectOption({ label: author.name });
+  await page.getByLabel(message('dojo.article.validity.dialog.date'), { exact: true }).fill(tomorrow);
+  await picture(page, 'dojo-article-validity-dialog');
+  await press(page, 'dojo.article.validity.dialog.submit');
+  await expect(part(page, 'article-owner')).toContainText(author.name);
+  await expect(part(page, 'article-validity').locator('.notice')).toHaveCount(1);
+  await picture(page, 'dojo-article-validity-due');
+
+  const authorPage = await (await browser.newContext({ locale: 'es-ES', timezoneId: 'America/Santiago' })).newPage();
+  await signIn(authorPage, author, /\/dojo$/);
+  await expect(part(authorPage, 'articles-mine')).toBeVisible();
+  await picture(authorPage, 'dojo-articles-to-review');
+  await part(authorPage, 'articles-mine').getByRole('button').click();
+  await authorPage.getByRole('link', { name: 'Descargar una factura' }).click();
+  await expect(authorPage).toHaveURL(new RegExp(`${address}$`));
+  await expect(part(authorPage, 'article-review-change')).toHaveCount(0);
+  await part(authorPage, 'article-renew').click();
+  await expect(part(authorPage, 'article-validity').locator('.notice')).toHaveCount(0);
+  await authorPage.goto('/dojo');
+  await expect(part(authorPage, 'article')).toContainText('Descargar una factura');
+  await expect(part(authorPage, 'articles-mine')).toHaveCount(0);
+});

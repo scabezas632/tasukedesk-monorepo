@@ -5,6 +5,7 @@ import {
   ArticleNotAllowedError,
   ArticleNotArchivedError,
   ArticleNotFoundError,
+  ArticleNotPublishedError,
   ArticleWithoutChangesError,
   InvalidArticleError,
 } from '../../../../knowledge/domain/article.errors.js';
@@ -206,6 +207,7 @@ describe('DOMAIN_ERROR_PROBLEMS', () => {
     [new ArticleArchivedError(), 409, 'Article archived', 'ARTICLE_ARCHIVED'],
     [new ArticleNotArchivedError(), 409, 'Article not archived', 'ARTICLE_NOT_ARCHIVED'],
     [new ArticleWithoutChangesError(), 409, 'Article without changes', 'ARTICLE_WITHOUT_CHANGES'],
+    [new ArticleNotPublishedError(), 409, 'Article not published', 'ARTICLE_NOT_PUBLISHED'],
     [new ArticleLimitReachedError(1000), 409, 'Article limit reached', 'ARTICLE_LIMIT_REACHED'],
     [new ArticleImageTooLargeError(), 413, 'Article image too large', 'ARTICLE_IMAGE_TOO_LARGE'],
     [new UnsupportedArticleImageTypeError(), 415, 'Unsupported article image type', 'UNSUPPORTED_ARTICLE_IMAGE_TYPE'],

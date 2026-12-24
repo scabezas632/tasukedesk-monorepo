@@ -10,14 +10,16 @@ import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { ActorRef, KnowledgeRole, ProductRole } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
-import { ArticleLimitReachedError, ArticleNotAllowedError, ArticleNotFoundError, ArticleWithoutChangesError, InvalidArticleError } from '../../domain/article.errors.js';
+import { ArticleLimitReachedError, ArticleNotAllowedError, ArticleNotFoundError, ArticleNotPublishedError, ArticleWithoutChangesError, InvalidArticleError } from '../../domain/article.errors.js';
 import { ARTICLE_CREATED, ARTICLE_PUBLISHED, MAX_ARTICLES } from '../../domain/article.js';
 import type { ArticleContent } from '../../domain/article.js';
 import { AnnounceArticleEditing, LeaveArticleEditing } from '../article-editing.js';
 import { GetArticle, GetArticleVersion, ListArticles, ListArticleVersions, ListKnowledgeTopics } from '../article-reading.js';
+import { ChangeArticleReview, ListKnowledgeAuthors, RenewArticle } from '../article-review.js';
 import { ArchiveArticle, CreateArticle, DiscardArticleDraft, PublishArticle, RestoreArticle, SaveArticleDraft } from '../article-writing.js';
 import type { ArticleWritingDeps } from '../article-writing.js';
 import { KnowledgeAccessPolicy } from '../knowledge-access.policy.js';
+import type { KnowledgeAuthor } from '../ports/knowledge-author.directory.js';
 import type { KnowledgeTopic } from '../ports/knowledge-topic.directory.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
@@ -27,6 +29,7 @@ const OLD_TOPIC = '00000000-0000-7000-8000-0000000000c2';
 const UNKNOWN = '00000000-0000-7000-8000-0000000000ff';
 const ANA = '00000000-0000-7000-8000-0000000000e1';
 const LUIS = '00000000-0000-7000-8000-0000000000e2';
+const DAY = 24 * 60; // minutes
 
 const dojo = (role: KnowledgeRole, agentId = ANA, productId = PRODUCT): ActorRef => ({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId, tenantAdmin: false, memberships: [], knowledgeMemberships: [{ productId, role }], teamIds: [] });
 const desk = (role: ProductRole, agentId = ANA): ActorRef => ({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId, tenantAdmin: false, memberships: [{ productId: PRODUCT, role }], teamIds: [] });
@@ -46,8 +49,10 @@ describe('the articles of a product (ADR-0170 §1, §9)', () => {
   let editing: InMemoryArticleEditingStore;
   let clock: FakeClock;
   let topics: KnowledgeTopic[];
+  let authors: KnowledgeAuthor[];
   let deps: ArticleWritingDeps;
   const names = { displayNamesOf: (ids: readonly string[]) => Promise.resolve(new Map([[ANA, 'Ana Rivas'], [LUIS, 'Luis Mora']].filter(([id]) => ids.includes(id as string)) as Array<[string, string]>)) };
+  const authorDirectory = { authorsOf: (productId: string) => Promise.resolve(productId === PRODUCT ? authors : []) };
   const topicDirectory = { topicsOf: (productId: string) => Promise.resolve(topics.filter((topic) => topic.productId === productId)) };
 
   beforeEach(() => {
@@ -59,11 +64,13 @@ describe('the articles of a product (ADR-0170 §1, §9)', () => {
       { id: TOPIC, productId: PRODUCT, name: 'Cuenta', parentTopicId: null, depth: 1, archived: false },
       { id: OLD_TOPIC, productId: PRODUCT, name: 'Antiguo', parentTopicId: null, depth: 1, archived: true },
     ];
+    authors = [{ agentId: ANA, displayName: 'Ana Rivas' }, { agentId: LUIS, displayName: 'Luis Mora' }];
     deps = {
       articles,
       versions,
       images: new InMemoryArticleImageRepository(),
       topics: topicDirectory,
+      authors: authorDirectory,
       products: { findMany: (ids) => Promise.resolve(ids.includes(PRODUCT) ? [{ id: PRODUCT, name: 'Mesa de ayuda', active: true }] : []) },
       policy: new KnowledgeAccessPolicy(),
       unitOfWork: new InMemoryUnitOfWork(),
@@ -71,7 +78,7 @@ describe('the articles of a product (ADR-0170 §1, §9)', () => {
     };
   });
 
-  const reading = () => ({ articles, versions, topics: topicDirectory, names, policy: new KnowledgeAccessPolicy() });
+  const reading = () => ({ articles, versions, topics: topicDirectory, authors: authorDirectory, names, clock, policy: new KnowledgeAccessPolicy() });
   const presence = () => ({ articles, editing, names, clock, policy: new KnowledgeAccessPolicy() });
   const create = async (overrides: Partial<ArticleContent> = {}): Promise<string> => expectOk(await new CreateArticle(deps).execute({ actor: author, productId: PRODUCT, content: content(overrides) })).articleId;
   const versionOf = async (articleId: string): Promise<number> => (await articles.findById(articleId)).unwrap().version;
@@ -211,6 +218,70 @@ describe('the articles of a product (ADR-0170 §1, §9)', () => {
     });
   });
 
+  describe('validity (ADR-0170 §3)', () => {
+    const get = async (actor: ActorRef, articleId: string) => expectOk(await new GetArticle(reading()).execute({ actor, articleId }));
+    const renew = async (actor: ActorRef, articleId: string) => new RenewArticle(deps).execute({ actor, articleId, expectedVersion: await versionOf(articleId) });
+    const review = async (actor: ActorRef, articleId: string, ownerId: string, reviewOn: string | null) => new ChangeArticleReview(deps).execute({ actor, articleId, expectedVersion: await versionOf(articleId), ownerId, reviewOn });
+
+    it('tells those who write who is in charge and when it is reviewed, and whoever only reads nothing of it', async () => {
+      const articleId = await create();
+      expect((await get(author, articleId)).review).toEqual({ owner: { agentId: ANA, displayName: 'Ana Rivas' }, on: null, state: null });
+      await publish(articleId);
+      expect((await get(author, articleId)).review).toEqual({ owner: { agentId: ANA, displayName: 'Ana Rivas' }, on: '2027-06-24', state: 'CURRENT' });
+      expect((await get(reader, articleId)).review).toBeNull();
+      const list = async (actor: ActorRef) => expectOk(await new ListArticles(reading()).execute({ actor, productId: PRODUCT }));
+      clock.advance({ minutes: 200 * DAY });
+      expect(await list(author)).toMatchObject([{ review: { owner: { agentId: ANA }, on: '2027-06-24', state: 'OVERDUE' } }]);
+      expect(await list(reader)).toMatchObject([{ id: articleId, review: null }]);
+    });
+
+    it('is of nobody while the person in charge does not write in the product, and theirs again when they do', async () => {
+      const articleId = await create();
+      authors = authors.filter((person) => person.agentId !== ANA);
+      expect((await get(editor, articleId)).review).toMatchObject({ owner: null });
+      expect(expectOk(await new ListArticles(reading()).execute({ actor: editor, productId: PRODUCT }))).toMatchObject([{ review: { owner: null } }]);
+      authors = [...authors, { agentId: ANA, displayName: 'Ana Rivas' }];
+      expect((await get(editor, articleId)).review).toMatchObject({ owner: { agentId: ANA } });
+    });
+
+    it('lets the person in charge and any editor say it is still valid, and no other author', async () => {
+      const articleId = await create();
+      await publish(articleId);
+      clock.advance({ minutes: 200 * DAY });
+      const other = dojo('AUTHOR', LUIS);
+      expectErr(await renew(other, articleId), ArticleNotAllowedError);
+      expectErr(await renew(reader, articleId), ArticleNotAllowedError);
+      expect(expectOk(await renew(author, articleId))).toEqual({ version: 3 });
+      expect((await get(author, articleId)).review).toMatchObject({ on: '2028-01-12', state: 'CURRENT' });
+      clock.advance({ minutes: DAY });
+      expect(expectOk(await renew(editor, articleId))).toEqual({ version: 4 });
+      expect(await new ListArticleVersions(reading()).execute({ actor: author, articleId }).then((result) => expectOk(result))).toHaveLength(1);
+    });
+
+    it('refuses to renew what is not published, and what somebody changed since it was read', async () => {
+      const articleId = await create();
+      expectErr(await renew(author, articleId), ArticleNotPublishedError);
+      await publish(articleId);
+      expectErr(await new RenewArticle(deps).execute({ actor: author, articleId, expectedVersion: 1 }), ConcurrencyError);
+    });
+
+    it('lets an editor name another person and another day, who has to write in the product', async () => {
+      const articleId = await create();
+      await publish(articleId);
+      expectErr(await review(author, articleId, ANA, '2027-02-01'), ArticleNotAllowedError);
+      expectOk(await review(editor, articleId, LUIS, '2027-02-01'));
+      expect((await get(author, articleId)).review).toEqual({ owner: { agentId: LUIS, displayName: 'Luis Mora' }, on: '2027-02-01', state: 'CURRENT' });
+      expect(expectErr(await review(editor, articleId, UNKNOWN, '2027-02-01'), InvalidArticleError)).toMatchObject({ field: 'ownerId', reason: 'INVALID' });
+      expect(expectErr(await review(editor, articleId, LUIS, '2026-12-01'), InvalidArticleError)).toMatchObject({ field: 'reviewOn', reason: 'INVALID' });
+    });
+
+    it('gives an editor the people they may choose, and nobody else', async () => {
+      const list = (actor: ActorRef) => new ListKnowledgeAuthors({ authors: authorDirectory, policy: new KnowledgeAccessPolicy() }).execute({ actor, productId: PRODUCT.toUpperCase() });
+      expect(expectOk(await list(editor))).toEqual(authors);
+      for (const actor of [author, reader, outsider, organizationAdmin, customer]) expectErr(await list(actor), ArticleNotAllowedError);
+    });
+  });
+
   describe('what each one reads', () => {
     it('shows drafts, changes and archived articles to those who write, the last changed first', async () => {
       const first = await create({ title: 'Publicado' });
@@ -235,7 +306,7 @@ describe('the articles of a product (ADR-0170 §1, §9)', () => {
       const at = new Date('2026-12-24T12:00:00.000Z');
       const by = { agentId: LUIS, displayName: 'Luis Mora' };
       expect(expectOk(await new ListArticles(reading()).execute({ actor: reader, productId: PRODUCT }))).toEqual([
-        { id: articleId, status: 'PUBLISHED', title: 'Cambiar la clave', topicIds: [TOPIC], language: 'es', hasDraft: false, publishedAt: at, updatedAt: at, updatedBy: by },
+        { id: articleId, status: 'PUBLISHED', title: 'Cambiar la clave', topicIds: [TOPIC], language: 'es', hasDraft: false, publishedAt: at, updatedAt: at, updatedBy: by, review: null },
       ]);
       expect(expectOk(await new GetArticle(reading()).execute({ actor: reader, articleId }))).toMatchObject({ draft: null, published: { number: 1, content: content(), publishedBy: by }, updatedAt: at, updatedBy: by });
       expect(expectOk(await new GetArticle(reading()).execute({ actor: author, articleId }))).toMatchObject({ version: 3, draft: { title: 'Secreto' }, published: { number: 1 }, updatedBy: { displayName: 'Ana Rivas' } });

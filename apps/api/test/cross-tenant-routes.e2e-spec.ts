@@ -167,6 +167,7 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   // The academy (ADR-0170): B's article names nothing in A, and B's product, which the attacker's forged memberships name, has nothing to show or to write in.
   'GET /v1/knowledge/products': () => [probe('attacker', 'GET', '/v1/knowledge/products', 200)],
   'GET /v1/knowledge/products/{productId}/topics': (_, b) => [answering(probe('attacker', 'GET', `/v1/knowledge/products/${b.productId}/topics`, 200), { items: [] })],
+  'GET /v1/knowledge/products/{productId}/authors': (_, b) => [answering(probe('attacker', 'GET', `/v1/knowledge/products/${b.productId}/authors`, 200), { items: [{ agentId: expect.any(String) as unknown, displayName: 'Canary Boss A' }] })], // A's agents only: the attacker, whose forged role names B's id
   // B's product takes no image from A, and an image of B is none under B's product nor under A's own.
   'POST /v1/knowledge/products/{productId}/images': (_, b) => [probe('attacker', 'POST', `/v1/knowledge/products/${b.productId}/images`, UNKNOWN_REFERENCE)],
   'GET /v1/knowledge/products/{productId}/images/{imageId}': (a, b) => [
@@ -181,6 +182,8 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'POST /v1/knowledge/articles/{id}/publish': (_, b) => [probe('attacker', 'POST', `/v1/knowledge/articles/${b.articleId}/publish`, NOT_FOUND, { expectedVersion: 1 })],
   'POST /v1/knowledge/articles/{id}/archive': (_, b) => [probe('attacker', 'POST', `/v1/knowledge/articles/${b.articleId}/archive`, NOT_FOUND, { expectedVersion: 1 })],
   'POST /v1/knowledge/articles/{id}/restore': (_, b) => [probe('attacker', 'POST', `/v1/knowledge/articles/${b.articleId}/restore`, NOT_FOUND, { expectedVersion: 1 })],
+  'POST /v1/knowledge/articles/{id}/renew': (_, b) => [probe('attacker', 'POST', `/v1/knowledge/articles/${b.articleId}/renew`, NOT_FOUND, { expectedVersion: 1 })],
+  'PUT /v1/knowledge/articles/{id}/review': (_, b) => [probe('attacker', 'PUT', `/v1/knowledge/articles/${b.articleId}/review`, NOT_FOUND, { expectedVersion: 1, ownerId: b.bobId, reviewOn: null })],
   'GET /v1/knowledge/articles/{id}/versions': (_, b) => [probe('attacker', 'GET', `/v1/knowledge/articles/${b.articleId}/versions`, NOT_FOUND)],
   'GET /v1/knowledge/articles/{id}/versions/{number}': (_, b) => [probe('attacker', 'GET', `/v1/knowledge/articles/${b.articleId}/versions/1`, NOT_FOUND)],
   'PUT /v1/knowledge/articles/{id}/editing': (_, b) => [probe('attacker', 'PUT', `/v1/knowledge/articles/${b.articleId}/editing`, NOT_FOUND)],

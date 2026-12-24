@@ -433,6 +433,7 @@
     "ARTICLE_ARCHIVED": "El artículo está archivado: restáuralo para cambiarlo.",
     "ARTICLE_NOT_ARCHIVED": "El artículo ya no está archivado.",
     "ARTICLE_WITHOUT_CHANGES": "El artículo no tiene cambios sin publicar.",
+    "ARTICLE_NOT_PUBLISHED": "El artículo no está publicado.",
     "ARTICLE_LIMIT_REACHED": "El producto llegó al máximo de 1000 artículos, contando los archivados.",
     "ARTICLE_IMAGE_TOO_LARGE": "La imagen pesa demasiado: hasta 5 MB.",
     "UNSUPPORTED_ARTICLE_IMAGE_TYPE": "Un artículo solo lleva imágenes PNG, JPEG o WebP.",
@@ -8022,6 +8023,7 @@
         "CURRENT": "Sin archivar",
         "DRAFT": "Borradores",
         "PUBLISHED": "Publicados",
+        "REVIEW": "Por revisar",
         "ARCHIVED": "Archivados"
       },
       "status": {
@@ -8033,11 +8035,22 @@
         "article": "Artículo",
         "state": "Estado",
         "topics": "Temas",
+        "owner": "Responsable",
         "updated": "Última edición"
       },
       "language": {
         "es": "Español",
         "en": "Inglés"
+      },
+      "owner": "Responsable",
+      "anyOwner": "Cualquiera",
+      "noOwner": "Sin responsable",
+      "review": {
+        "DUE": "Revisar hasta el {date}",
+        "OVERDUE": "Revisión vencida: {date}",
+        "mine": "Tienes un artículo por revisar. | Tienes {count} artículos por revisar.",
+        "unowned": "Hay un artículo sin responsable. | Hay {count} artículos sin responsable.",
+        "see": "Ver"
       }
     },
     "article": {
@@ -8104,7 +8117,9 @@
         "publish": "Artículo publicado.",
         "archive": "Artículo archivado.",
         "restore": "Artículo restaurado como borrador.",
-        "discard-draft": "Cambios descartados."
+        "discard-draft": "Cambios descartados.",
+        "renew": "Sigue vigente: se revisa en 6 meses.",
+        "review": "Vigencia actualizada."
       },
       "conflict": {
         "title": "Este artículo cambió mientras escribías",
@@ -8146,6 +8161,28 @@
         "NOTE": "Aviso: nota",
         "TIP": "Aviso: consejo",
         "WARNING": "Aviso: atención"
+      },
+      "validity": {
+        "title": "Vigencia",
+        "owner": "Responsable: {name}",
+        "noOwner": "Sin responsable",
+        "noOwnerHint": "Quien estaba a cargo ya no escribe en {product}.",
+        "CURRENT": "Próxima revisión: {date}",
+        "DUE": "Revísalo hasta el {date}: confirma que sigue vigente o publica una versión nueva.",
+        "OVERDUE": "La revisión venció el {date}: confirma que sigue vigente o publica una versión nueva.",
+        "draft": "La revisión se fija al publicarlo, a 6 meses.",
+        "renew": "Sigue vigente",
+        "change": "Cambiar",
+        "dialog": {
+          "title": "Responsable y revisión",
+          "owner": "Responsable",
+          "choose": "Elige una persona",
+          "ownerMissing": "Elige quién queda a cargo.",
+          "date": "Fecha de revisión",
+          "dateHint": "Desde mañana y hasta dos años.",
+          "dateMissing": "Elige una fecha desde mañana y hasta dos años.",
+          "submit": "Guardar"
+        }
       }
     }
   }

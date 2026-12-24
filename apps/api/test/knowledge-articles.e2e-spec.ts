@@ -1,9 +1,10 @@
-import { articleEditorsSchema, articleImageSchema, articleListSchema, MAX_ARTICLE_IMAGE_BYTES, articleSchema, articleVersionListSchema, knowledgeTopicListSchema, publishedArticleSchema } from '@tasuke/contracts';
+import { articleEditorsSchema, articleImageSchema, articleListSchema, MAX_ARTICLE_IMAGE_BYTES, articleSchema, articleVersionListSchema, knowledgeAuthorListSchema, knowledgeTopicListSchema, publishedArticleSchema } from '@tasuke/contracts';
 import type { Article } from '@tasuke/contracts';
 import sharp from 'sharp';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { AgentTokenIssuer } from '../src/identity/application/ports/agent-tokens.js';
 import { GrantKnowledgeRole } from '../src/identity/application/grant-knowledge-role.js';
+import { RevokeKnowledgeRole } from '../src/identity/application/revoke-knowledge-role.js';
 import { RegisterAgent } from '../src/identity/application/register-agent.js';
 import { AGENT_TOKENS } from '../src/identity/identity.tokens.js';
 import { AddTopic } from '../src/products/application/add-topic.js';
@@ -98,6 +99,38 @@ describe('the articles of Dojo through the app (ADR-0170 §1)', () => {
     expect(w.problem(await act(author, id, 'discard-draft', 2).expect(409)).code).toBe('ARTICLE_WITHOUT_CHANGES');
     expect(w.problem(await create(author, { topicIds: [UNKNOWN] }).expect(422)).code).toBe('INVALID_ARTICLE');
     await create(author, { status: 'PUBLISHED' }).expect(422);
+  });
+
+  it('is reviewed in time by who is in charge, who is nobody once they lose their role (ADR-0170 §3)', async () => {
+    const id = await created();
+    await act(editor, id, 'publish', 1).expect(200);
+    const authorsOf = (who: Headers) => w.as(w.http.get(`/v1/knowledge/products/${w.productA}/authors`), who);
+    const people = knowledgeAuthorListSchema.parse((await authorsOf(editor).expect(200)).body).items;
+    const [edith, wanda] = ['Edith Editor', 'Wanda Writer'].map((name) => people.find((person) => person.displayName === name));
+    await authorsOf(author).expect(403);
+    const { review } = await article(author, id);
+    expect(review).toEqual({ owner: wanda, on: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) as string, state: 'CURRENT' });
+    expect((await article(w.agent(w.ada), id)).review).toBeNull();
+    expect((await list(w.agent(w.ada)))[0]?.review).toBeNull();
+
+    const change = (who: Headers, expectedVersion: number, body: object) => w.as(w.http.put(`/v1/knowledge/articles/${id}/review`), who).send({ expectedVersion, ownerId: edith?.agentId, reviewOn: review?.on, ...body });
+    expect(w.problem(await change(author, 2, {}).expect(403)).code).toBe('ARTICLE_NOT_ALLOWED');
+    expect(w.problem(await change(editor, 2, { ownerId: UNKNOWN }).expect(422))).toMatchObject({ code: 'INVALID_ARTICLE', field: 'ownerId', reason: 'INVALID' });
+    expect(w.problem(await change(editor, 2, { reviewOn: '2001-01-01' }).expect(422))).toMatchObject({ field: 'reviewOn', reason: 'INVALID' });
+    expect((await change(editor, 2, {}).expect(200)).body).toEqual({ version: 3 });
+    expect((await list(author))[0]?.review).toEqual({ owner: edith, on: review?.on, state: 'CURRENT' });
+    expect(w.problem(await act(author, id, 'renew', 3).expect(403)).code).toBe('ARTICLE_NOT_ALLOWED'); // it is not in their charge now
+
+    await w.connection.collection('articles').updateMany({}, { $set: { reviewOn: '2001-01-01' } });
+    expect((await list(author))[0]?.review?.state).toBe('OVERDUE');
+    expect(await article(w.agent(w.ada), id)).toMatchObject({ published: { content: { title: TITLE } } }); // it is read all the same
+    expect((await act(editor, id, 'renew', 3).expect(200)).body).toEqual({ version: 4 });
+    expect((await article(author, id)).review).toEqual({ owner: edith, on: review?.on, state: 'CURRENT' });
+
+    expectOk(await w.app.get(RevokeKnowledgeRole).execute({ actor: admin, agentId: edith?.agentId ?? '', productId: w.productA }));
+    expect((await article(author, id)).review?.owner).toBeNull();
+    const draft = await created();
+    expect(w.problem(await act(author, draft, 'renew', 1).expect(409)).code).toBe('ARTICLE_NOT_PUBLISHED');
   });
 
   it('is only for whoever has a role in Dojo or Desk: never a customer, an API key or an agent of another product', async () => {

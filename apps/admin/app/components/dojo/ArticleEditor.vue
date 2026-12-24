@@ -11,9 +11,10 @@ import {
   MAX_ARTICLE_TITLE,
   MAX_ARTICLE_TOPICS,
   sameArticleForm,
+  sameWriting,
   writtenContent,
 } from '../../utils/articles';
-import type { ArticleAccess, ArticleActions, ArticleChange, ArticleForm, ArticleFormErrors, ArticleFormField, ArticleRefusal } from '../../utils/articles';
+import type { ArticleAccess, ArticleActions, ArticleChange, ArticleForm, ArticleFormErrors, ArticleFormField, ArticleOutcome, ArticleRefusal } from '../../utils/articles';
 import { formatDateTime } from '../../utils/format';
 import { problemCode, problemMessageKey } from '../../utils/problem';
 import { contentOfArticle } from '../../utils/article-text';
@@ -31,6 +32,7 @@ import ArticleBody from './ArticleBody.vue';
 import ArticleFacts from './ArticleFacts.vue';
 import ArticleText from './ArticleText.vue';
 import ArticleTopics from './ArticleTopics.vue';
+import ArticleValidity from './ArticleValidity.vue';
 import ArticleVersions from './ArticleVersions.vue';
 
 /**
@@ -39,7 +41,7 @@ import ArticleVersions from './ArticleVersions.vue';
  * Every change names the version the agent read, so nobody writes over somebody else's text unseen: when the article moved on, what was typed stays and the agent chooses between it and what
  * is saved. Who else has it open is only told, never locked. The editor holds the article from the moment it opens (`article` is read once) and tells its page what it became (`changed`).
  */
-const props = defineProps<{ article?: Article | undefined; productId: string; productName: string; access: ArticleAccess; topics: readonly Topic[]; actions: ArticleActions }>();
+const props = defineProps<{ article?: Article | undefined; productId: string; productName: string; access: ArticleAccess; topics: readonly Topic[]; agentId?: string | undefined; actions: ArticleActions }>();
 const emit = defineEmits<{ created: [id: string]; changed: [article: Article]; dirty: [dirty: boolean] }>();
 const { t, te, locale } = useI18n();
 const id = useId();
@@ -152,6 +154,24 @@ async function refused(outcome: ArticleRefusal): Promise<void> {
   }
 }
 
+/**
+ * A change of the article, at the version on screen. When only who is in charge or the day of its review moved on (ADR-0170 §3), nobody wrote anything the agent has not seen: it goes again
+ * at the version it is at.
+ */
+async function attempt(articleId: string, call: (at: number) => Promise<ArticleOutcome<{ readonly version: number }>>): Promise<ArticleOutcome<{ readonly version: number }>> {
+  const outcome = await call(version);
+  if (outcome.ok || outcome.code !== 'CONCURRENT_MODIFICATION' || current.value === undefined) return outcome;
+  try {
+    const latest = await props.actions.read(articleId);
+    if (!sameWriting(latest, current.value)) return outcome;
+    current.value = latest;
+    version = latest.version;
+  } catch {
+    return outcome;
+  }
+  return call(version);
+}
+
 /** Sends the draft; answers the id of the article it is saved in, or nothing when it was not. */
 async function send(): Promise<string | undefined> {
   const sent = copyOf(form.value);
@@ -166,7 +186,7 @@ async function send(): Promise<string | undefined> {
     saved.value = sent;
     return outcome.id;
   }
-  const outcome = await props.actions.saveDraft(article.id, version, sent);
+  const outcome = await attempt(article.id, (at) => props.actions.saveDraft(article.id, at, sent));
   if (!outcome.ok) {
     await refused(outcome);
     return undefined;
@@ -174,7 +194,7 @@ async function send(): Promise<string | undefined> {
   version = outcome.version;
   saved.value = sent;
   settled.value = true;
-  current.value = { ...article, version, draft: sent };
+  current.value = { ...(current.value ?? article), version, draft: sent };
   void readFacts(article.id);
   return article.id;
 }
@@ -208,7 +228,7 @@ const save = (): Promise<void> =>
 
 /** Changes the state of the saved article, and shows it as it became. */
 async function change(articleId: string, what: ArticleChange): Promise<boolean> {
-  const outcome = await props.actions.change(articleId, what, version);
+  const outcome = await attempt(articleId, (at) => props.actions.change(articleId, what, at));
   if (!outcome.ok) {
     await refused(outcome);
     return false;
@@ -236,6 +256,21 @@ const publish = (): Promise<void> =>
       await created(articleId);
     } else if (published) await show(articleId);
   });
+
+/** ADR-0170 §3: the validity changes beside what the agent is writing, which stays as it is. */
+async function changeValidity(what: 'renew' | 'review', call: (articleId: string, at: number) => Promise<ArticleOutcome<{ readonly version: number }>>): Promise<ArticleRefusal | undefined> {
+  const articleId = current.value?.id;
+  if (articleId === undefined) return undefined;
+  const outcome = await attempt(articleId, (at) => call(articleId, at));
+  if (!outcome.ok) return outcome;
+  version = outcome.version;
+  pushToast({ kind: 'success', message: t(`dojo.article.done.${what}`) });
+  await readFacts(articleId);
+  return undefined;
+}
+const renew = (): Promise<ArticleRefusal | undefined> => changeValidity('renew', (articleId, at) => props.actions.renew(articleId, at));
+const changeReview = (review: { ownerId: string; reviewOn: string | null }): Promise<ArticleRefusal | undefined> =>
+  changeValidity('review', (articleId, at) => props.actions.changeReview(articleId, at, review));
 
 const asking = ref<'archive' | 'discard-draft'>();
 const apply = (what: ArticleChange): Promise<void> =>
@@ -511,6 +546,17 @@ const status = computed(() => {
           :topics="topics"
           :content="archived"
         />
+        <ArticleValidity
+          v-if="current?.review && !archived"
+          :article="current"
+          :review="current.review"
+          :access="access"
+          :product-name="productName"
+          :agent-id="agentId"
+          :actions="actions"
+          :renew="renew"
+          :change="changeReview"
+        />
         <section
           v-if="!archived"
           class="cfg-card editor__about"
@@ -661,6 +707,7 @@ const status = computed(() => {
 @container article-editor (min-width: 60rem) {
   .editor__columns {
     grid-template-columns: minmax(0, 1fr) minmax(16rem, 20rem);
+    align-items: start;
   }
 }
 

@@ -64,6 +64,7 @@ describe('the images of the articles (ADR-0170 §1)', () => {
       versions,
       images,
       topics: { topicsOf: () => Promise.resolve([]) },
+      authors: { authorsOf: () => Promise.resolve([]) },
       products: { findMany: (asked) => Promise.resolve([PRODUCT, OTHER_PRODUCT].filter((id) => asked.includes(id)).map((id) => ({ id, name: 'Mesa', active: true }))) },
       policy,
       unitOfWork: new InMemoryUnitOfWork(),

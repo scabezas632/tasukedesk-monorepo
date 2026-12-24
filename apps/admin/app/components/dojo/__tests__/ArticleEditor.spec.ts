@@ -18,7 +18,7 @@ const TOPICS: Topic[] = [
 const ANA = { agentId: 'a1', displayName: 'Ana' };
 const content = (overrides: Partial<ArticleContent> = {}): ArticleContent => ({ title: 'Cambiar la clave', summary: 'Los pasos', text: 'Entra a tu perfil.', topicIds: ['t1'], language: 'es', ...overrides });
 const published = (overrides: Partial<ArticleContent> = {}): PublishedArticle => ({ number: 1, content: content(overrides), publishedAt: '2026-12-20T12:00:00.000Z', publishedBy: ANA });
-const article = (overrides: Partial<Article> = {}): Article => ({ id: 'x1', productId: 'p1', status: 'DRAFT', version: 3, draft: content(), published: null, updatedAt: '2026-12-24T12:00:00.000Z', updatedBy: ANA, ...overrides });
+const article = (overrides: Partial<Article> = {}): Article => ({ id: 'x1', productId: 'p1', status: 'DRAFT', version: 3, draft: content(), published: null, updatedAt: '2026-12-24T12:00:00.000Z', updatedBy: ANA, review: { owner: ANA, on: null, state: null }, ...overrides });
 
 let calls: { [K in keyof ArticleActions]: ReturnType<typeof vi.fn<ArticleActions[K]>> };
 beforeEach(() => {
@@ -30,6 +30,9 @@ beforeEach(() => {
     create: vi.fn(() => Promise.resolve({ ok: true as const, id: 'x9', version: 1 })),
     saveDraft: vi.fn(() => Promise.resolve({ ok: true as const, version: 4 })),
     change: vi.fn(() => Promise.resolve({ ok: true as const, version: 5 })),
+    renew: vi.fn(() => Promise.resolve({ ok: true as const, version: 4 })),
+    changeReview: vi.fn(() => Promise.resolve({ ok: true as const, version: 4 })),
+    authors: vi.fn(() => Promise.resolve([ANA])),
     uploadImage: vi.fn(() => Promise.resolve({ ok: true as const, id: 'i1' })),
     announce: vi.fn(() => Promise.resolve([])),
     leave: vi.fn(() => Promise.resolve()),
@@ -337,5 +340,45 @@ describe('the published versions (ADR-0170 §1)', () => {
     const read = wrapper.get('[data-part="article-version-read"]');
     expect(read.get('h3').text()).toBe('Como era');
     expect(read.get('h4').text()).toBe('Antes');
+  });
+});
+
+describe('the validity of the article on screen (ADR-0170 §3)', () => {
+  const valid = (overrides: Partial<Article> = {}): Article => article({ status: 'PUBLISHED', draft: null, published: published(), review: { owner: ANA, on: '2027-01-02', state: 'DUE' }, ...overrides });
+
+  it('renews it without touching what is being written, which is then saved over the version it left', async () => {
+    const wrapper = await make({ article: valid() });
+    await field(wrapper, 'article-title').setValue('Otro título');
+    calls.read.mockResolvedValue(valid({ version: 4, review: { owner: ANA, on: '2027-06-24', state: 'CURRENT' } }));
+    await press(wrapper, 'article-renew');
+    expect(calls.renew).toHaveBeenCalledWith('x1', 3);
+    expect(toasts.value.map((toast) => toast.message)).toEqual([copy.done.renew]);
+    expect(wrapper.get('[data-part="article-review"]').text()).toContain('24 jun 2027');
+    expect(field(wrapper, 'article-title').element.value).toBe('Otro título');
+    calls.saveDraft.mockResolvedValue({ ok: true, version: 5 });
+    await submit(wrapper);
+    expect(calls.saveDraft).toHaveBeenCalledWith('x1', 4, expect.objectContaining({ title: 'Otro título' }));
+  });
+
+  it('saves again by itself when somebody only changed the validity meanwhile, and still asks when they wrote', async () => {
+    const wrapper = await make({ article: valid() });
+    await field(wrapper, 'article-title').setValue('Otro título');
+    calls.saveDraft.mockResolvedValueOnce({ ok: false, code: 'CONCURRENT_MODIFICATION' });
+    calls.read.mockResolvedValue(valid({ version: 7, review: { owner: ANA, on: '2027-06-24', state: 'CURRENT' } }));
+    await submit(wrapper);
+    expect(calls.saveDraft.mock.calls.map(([, version]) => version)).toEqual([3, 7]);
+    expect(wrapper.find('[data-part="article-conflict"]').exists()).toBe(false);
+
+    calls.saveDraft.mockReset().mockResolvedValue({ ok: false, code: 'CONCURRENT_MODIFICATION' });
+    calls.read.mockResolvedValue(valid({ version: 9, draft: content({ title: 'De otra persona' }) }));
+    await field(wrapper, 'article-title').setValue('Tercero');
+    await submit(wrapper);
+    expect(calls.saveDraft).toHaveBeenCalledOnce();
+    expect(wrapper.find('[data-part="article-conflict"]').exists()).toBe(true);
+  });
+
+  it('has none for an article that is archived or not saved yet', async () => {
+    expect((await make({ article: article({ status: 'ARCHIVED' }) })).find('[data-part="article-validity"]').exists()).toBe(false);
+    expect((await make()).find('[data-part="article-validity"]').exists()).toBe(false);
   });
 });

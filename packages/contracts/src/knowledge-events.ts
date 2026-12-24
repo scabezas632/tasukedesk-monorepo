@@ -17,6 +17,10 @@ export const knowledgeEventSchemas = {
   'knowledge.article-published': z.strictObject({ articleId: id, productId: id, number: z.int().min(1) }),
   'knowledge.article-archived': articleFacts,
   'knowledge.article-restored': articleFacts,
+  /** ADR-0170 §3: somebody said it is still valid; the day of its next review. */
+  'knowledge.article-renewed': z.strictObject({ articleId: id, productId: id, reviewOn: z.iso.date() }),
+  /** An editor named the person in charge or the day of its review; no day while it is not published. */
+  'knowledge.article-review-changed': z.strictObject({ articleId: id, productId: id, ownerId: id, reviewOn: z.iso.date().nullable() }),
 } as const;
 
 export type KnowledgeEventType = keyof typeof knowledgeEventSchemas;

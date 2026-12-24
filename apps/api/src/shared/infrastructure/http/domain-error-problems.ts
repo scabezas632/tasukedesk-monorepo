@@ -5,6 +5,7 @@ import {
   ArticleNotAllowedError,
   ArticleNotArchivedError,
   ArticleNotFoundError,
+  ArticleNotPublishedError,
   ArticleWithoutChangesError,
   InvalidArticleError,
 } from '../../../knowledge/domain/article.errors.js';
@@ -823,6 +824,7 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [ArticleArchivedError, 409, 'Article archived'],
   [ArticleNotArchivedError, 409, 'Article not archived'],
   [ArticleWithoutChangesError, 409, 'Article without changes'],
+  [ArticleNotPublishedError, 409, 'Article not published'],
   [ArticleLimitReachedError, 409, 'Article limit reached'],
   // ADR-0170 §1: their images. One that is too big, of another type or that cannot be used is refused as an avatar is; one the caller may not see is a 404.
   [ArticleImageTooLargeError, 413, 'Article image too large'],

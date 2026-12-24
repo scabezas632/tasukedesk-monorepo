@@ -433,6 +433,7 @@
     "ARTICLE_ARCHIVED": "The article is archived: restore it to change it.",
     "ARTICLE_NOT_ARCHIVED": "The article is no longer archived.",
     "ARTICLE_WITHOUT_CHANGES": "The article has no unpublished changes.",
+    "ARTICLE_NOT_PUBLISHED": "The article is not published.",
     "ARTICLE_LIMIT_REACHED": "The product reached the limit of 1000 articles, archived ones included.",
     "ARTICLE_IMAGE_TOO_LARGE": "The image is too heavy: up to 5 MB.",
     "UNSUPPORTED_ARTICLE_IMAGE_TYPE": "An article takes PNG, JPEG or WebP images only.",
@@ -8022,6 +8023,7 @@
         "CURRENT": "Not archived",
         "DRAFT": "Drafts",
         "PUBLISHED": "Published",
+        "REVIEW": "To review",
         "ARCHIVED": "Archived"
       },
       "status": {
@@ -8033,11 +8035,22 @@
         "article": "Article",
         "state": "State",
         "topics": "Topics",
+        "owner": "In charge",
         "updated": "Last edit"
       },
       "language": {
         "es": "Spanish",
         "en": "English"
+      },
+      "owner": "In charge",
+      "anyOwner": "Anyone",
+      "noOwner": "Nobody in charge",
+      "review": {
+        "DUE": "Review by {date}",
+        "OVERDUE": "Review overdue: {date}",
+        "mine": "You have one article to review. | You have {count} articles to review.",
+        "unowned": "One article has nobody in charge. | {count} articles have nobody in charge.",
+        "see": "View"
       }
     },
     "article": {
@@ -8104,7 +8117,9 @@
         "publish": "Article published.",
         "archive": "Article archived.",
         "restore": "Article restored as a draft.",
-        "discard-draft": "Changes discarded."
+        "discard-draft": "Changes discarded.",
+        "renew": "Still valid: it is reviewed in 6 months.",
+        "review": "Validity updated."
       },
       "conflict": {
         "title": "This article changed while you were writing",
@@ -8146,6 +8161,28 @@
         "NOTE": "Callout: note",
         "TIP": "Callout: tip",
         "WARNING": "Callout: warning"
+      },
+      "validity": {
+        "title": "Validity",
+        "owner": "In charge: {name}",
+        "noOwner": "Nobody in charge",
+        "noOwnerHint": "Whoever was in charge no longer writes in {product}.",
+        "CURRENT": "Next review: {date}",
+        "DUE": "Review it by {date}: confirm it is still valid or publish a new version.",
+        "OVERDUE": "Its review was due on {date}: confirm it is still valid or publish a new version.",
+        "draft": "Its review is set when it is published, 6 months ahead.",
+        "renew": "Still valid",
+        "change": "Change",
+        "dialog": {
+          "title": "Person in charge and review",
+          "owner": "In charge",
+          "choose": "Choose a person",
+          "ownerMissing": "Choose who is in charge.",
+          "date": "Review date",
+          "dateHint": "From tomorrow and up to two years.",
+          "dateMissing": "Choose a date from tomorrow and up to two years.",
+          "submit": "Save"
+        }
       }
     }
   }

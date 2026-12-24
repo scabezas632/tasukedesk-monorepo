@@ -17,7 +17,7 @@ definePageMeta({ validate: (route) => typeof route.params.id === 'string' && UUI
 const { t } = useI18n();
 const route = useRoute();
 const api = useApi();
-const { me } = useWorkspace();
+const { me, agent } = useWorkspace();
 const { catalog, products } = useDojo();
 const actions = articleActions((url, options) => api(url, options as Parameters<typeof api>[1]));
 
@@ -65,6 +65,7 @@ const unsaved = useUnsavedChanges(dirty, (to, from) => to.params.id !== from.par
         :product-name="product.name"
         :access="product.access"
         :topics="topics.data.value ?? []"
+        :agent-id="agent?.id"
         :actions="actions"
         @dirty="dirty = $event"
         @changed="changed"

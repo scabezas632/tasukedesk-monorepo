@@ -14,6 +14,7 @@ import type { ArticleContent } from '../domain/article.js';
 import type { KnowledgeAccess, KnowledgeAccessPolicy } from './knowledge-access.policy.js';
 import { loadArticle } from './load-article.js';
 import type { ArticleAccessError } from './load-article.js';
+import type { KnowledgeAuthorDirectory } from './ports/knowledge-author.directory.js';
 import type { KnowledgeProductDirectory } from './ports/knowledge-product.directory.js';
 import type { KnowledgeTopicDirectory } from './ports/knowledge-topic.directory.js';
 
@@ -22,6 +23,8 @@ export interface ArticleWritingDeps {
   readonly versions: ArticleVersionRepository;
   readonly images: ArticleImageRepository;
   readonly topics: KnowledgeTopicDirectory;
+  /** Who may be in charge of an article (ADR-0170 §3). */
+  readonly authors: KnowledgeAuthorDirectory;
   /** Whether the product exists in the organization: a role naming a product is not proof of it. */
   readonly products: KnowledgeProductDirectory;
   readonly policy: KnowledgeAccessPolicy;
@@ -103,7 +106,7 @@ export class CreateArticle {
 }
 
 /** A change that was decided and is not saved yet. */
-interface DecidedChange {
+export interface DecidedChange {
   readonly article: Article;
   /** What the article named before the change. */
   readonly before: { readonly topicIds: readonly string[]; readonly imageIds: readonly string[] };
@@ -114,7 +117,7 @@ interface DecidedChange {
  * The one shape of every change to an article: load it for whoever may make the change, refuse it when it is no longer the one the caller read, let the aggregate decide, check what needs a
  * read, and save it with its events. A change that records nothing saves nothing.
  */
-abstract class ArticleChange<C extends ArticleCommand, E> {
+export abstract class ArticleChange<C extends ArticleCommand, E> {
   constructor(protected readonly deps: ArticleWritingDeps) {}
 
   protected abstract readonly needed: KnowledgeAccess;

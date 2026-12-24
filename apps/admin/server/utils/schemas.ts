@@ -537,6 +537,7 @@ export const createArticleBody = articleContent.extend({ productId: uuid }).stri
 /** `expectedVersion` is the version the agent read: the API refuses to write over a later one. */
 export const changeArticleBody = z.object({ expectedVersion: z.number().int().min(1) }).strict();
 export const saveArticleDraftBody = articleContent.extend(changeArticleBody.shape).strict();
+export const changeArticleReviewBody = changeArticleBody.extend({ ownerId: uuid, reviewOn: z.iso.date().nullable() }).strict();
 
 const cannedResponseComposer = z.enum(['CUSTOMER_REPLY', 'INTERNAL_NOTE', 'ESCALATION_NOTE']);
 /** `GET /api/canned-responses`: the replies a composer's picker offers (ADR-0080 §6); which of `ticketId` / `escalationId` goes with which composer is the API's to judge. */
