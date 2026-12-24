@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findSignature, heuristicSignatureStart, linkMarksOf, processImageMarkers, quoteStartOf, removeRepeatedLinks, repeatedLinkKind } from '../inbound-body.js';
+import { findSignature, heuristicSignatureStart, linkMarksOf, processImageMarkers, quoteStartOf, removeRepeatedLinks, repeatedLinkKind, placeCidMarkers } from '../inbound-body.js';
 
 describe('removeRepeatedLinks (ADR-0073 §1)', () => {
   it.each([
@@ -191,6 +191,16 @@ describe('findSignature (ADR-0073 §2)', () => {
 
   it('finds nothing in a plain message', () => {
     expect(findSignature('Hola, no funciona.', null, null)).toBeNull();
+  });
+});
+
+describe('placeCidMarkers (ADR-0166 §3)', () => {
+  it('writes the marks Outlook leaves by the name of their file, and reads megabytes of broken ones without going back over them', () => {
+    const files = [{ filename: 'image.png', contentId: 'A1@acme' }];
+    expect(placeCidMarkers('[cid:[cid:a1@ACME] [cid:otro]', files)).toEqual({ text: '[cid:[image: image.png] [cid:otro]', located: [{ start: 5, contentId: 'A1@acme' }] });
+    const started = performance.now();
+    placeCidMarkers('[cid:'.repeat(400_000), files);
+    expect(performance.now() - started).toBeLessThan(1500);
   });
 });
 

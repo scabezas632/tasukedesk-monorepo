@@ -271,7 +271,7 @@ export interface CidImage {
 
 const MARKER = /\[image: ([^\]\n]*)\]/g;
 /** How Outlook writes a pasted picture in its text/plain part: by the `Content-ID` of the file. */
-const CID_MARKER = /\[cid:([^\]\s]+)\]/gi;
+const CID_MARKER = /\[cid:([^[\]\s]+)\]/gi;
 
 /** A marker already known to stand for one file: where it starts and the `Content-ID` of the file. */
 export interface LocatedImage {
@@ -287,8 +287,9 @@ export function placeCidMarkers(text: string, files: ReadonlyArray<{ readonly fi
   const located: LocatedImage[] = [];
   let out = '';
   let last = 0;
+  const byId = new Map(files.toReversed().map((file) => [file.contentId?.toLowerCase(), file])); // the first file of an id
   for (const match of text.matchAll(CID_MARKER)) {
-    const file = files.find((candidate) => candidate.contentId !== null && candidate.contentId.toLowerCase() === (match[1] ?? '').toLowerCase());
+    const file = byId.get((match[1] ?? '').toLowerCase());
     if (file?.contentId == null || !isWritableLabel(file.filename)) continue;
     out += text.slice(last, match.index);
     located.push({ start: out.length, contentId: file.contentId });
