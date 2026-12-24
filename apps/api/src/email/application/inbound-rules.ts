@@ -97,7 +97,7 @@ export function plusNumbersOf(recipients: readonly string[], mailboxAddresses: r
   }))];
 }
 
-const REPLY_PREFIX = /^\s*(?:(?:re|fwd?|fw|rv|res|enc|aw|wg|tr|sv|vs)\s*(?:\[\d+\])?\s*:\s*|\[[A-Za-z]{2,5}-\d+\]\s*)+/i;
+const REPLY_PREFIX = /^\s*(?:(?:re|fwd?|fw|rv|res|enc|aw|wg|tr|sv|vs)(?:\s*\[\d+\])?\s*:\s*|\[[A-Za-z]{2,5}-\d+\]\s*)+/i;
 
 /** The subject of the ticket (ADR-0048 §6): without `Re:`/`Fwd:` prefixes (in the common languages) and without a ticket number in brackets; `null` when nothing is left. */
 export function cleanEmailSubject(raw: string | null): string | null {

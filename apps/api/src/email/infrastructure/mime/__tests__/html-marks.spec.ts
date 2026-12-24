@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { anchorsOf } from '../html-marks.js';
+import { anchorsOf, signatureHeadOf } from '../html-marks.js';
 
 describe('anchorsOf (ADR-0108 §4)', () => {
   it('lists the http and https links of the HTML in document order, with their visible text, whitespace collapsed', () => {
@@ -24,5 +24,15 @@ describe('anchorsOf (ADR-0108 §4)', () => {
   it('normalizes the text to NFC, like the body', () => {
     const decomposed = 'recuperacio\u0301n';
     expect(anchorsOf(`<a href="https://x.example/a">${decomposed}</a>`)).toEqual([{ text: 'recuperación', href: 'https://x.example/a' }]);
+  });
+});
+
+describe('signatureHeadOf (ADR-0073 §2)', () => {
+  it('is the first line of the block without its address, whatever run of blanks the line has', () => {
+    const run = '&nbsp;'.repeat(100_000);
+    const started = performance.now();
+    expect(signatureHeadOf(`<div class="gmail_signature">Jane${run}<a href="https://acme.example">Doe</a><br>Acme</div>`)).toBe(`Jane${'\u00a0'.repeat(56)}`);
+    expect(signatureHeadOf(`<div class="gmail_signature"><a href="https://acme.example">Jane Doe</a>${run}</div>`)).toBe('Jane Doe');
+    expect(performance.now() - started).toBeLessThan(1500);
   });
 });

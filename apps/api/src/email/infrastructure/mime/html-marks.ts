@@ -12,7 +12,8 @@ const SIGNATURE_BLOCKS = ['div.gmail_signature', '#Signature', 'div[id^="Signatu
 export function signatureHeadOf(html: string, options: HtmlToTextOptions = HTML_TEXT_OPTIONS): string | null {
   const text = convert(html, { ...options, baseElements: { selectors: SIGNATURE_BLOCKS, orderBy: 'occurrence', returnDomByDefault: false } });
   const line = withoutTableBrackets(text).split('\n').find((candidate) => candidate.trim() !== '') ?? '';
-  const head = line.replace(/\s*\[.*$/, '').trim().slice(0, 60);
+  const address = line.indexOf('[');
+  const head = (address < 0 ? line : line.slice(0, address)).trim().slice(0, 60);
   return head === '' ? null : head;
 }
 

@@ -182,7 +182,7 @@ export class PostalMimeEmailParser implements InboundEmailParser {
     const own = historyOf(pasted.text, quotedChainOf(pasted.text), forward).ownEnd; // ADR-0167 §2: a rule above the history opens no signature
     const signature = findSignature(pasted.text, own, head);
     const markers = processImageMarkers(pasted.text, { signatureStart: signature?.start ?? null, quoteStart: own, images, located: pasted.located });
-    const text = markers.text.replace(/\s+$/, '');
+    const text = markers.text.trimEnd();
     const chain = quotedChainOf(text);
     const forwarded = forward || chain.forwarded;
     const { quoteStart, ownEnd } = historyOf(text, chain, forwarded);

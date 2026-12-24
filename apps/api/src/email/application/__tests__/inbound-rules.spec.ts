@@ -98,6 +98,14 @@ describe('the content of an inbound e-mail (ADR-0048 §6)', () => {
     expect(cleanEmailSubject(raw)).toBe(expected);
   });
 
+  it('cleans a subject with a prefix, its count and long runs of blanks in a moment', () => {
+    const run = '\u00a0'.repeat(100_000);
+    const started = performance.now();
+    expect(cleanEmailSubject(`Re${run}x`)).toBe(`Re${run}x`);
+    expect(cleanEmailSubject(`Re${run}[2]${run}:${run}Mi pedido`)).toBe('Mi pedido');
+    expect(performance.now() - started).toBeLessThan(1500);
+  });
+
   it('keeps a body under 20,000 characters as it is', () => {
     expect(truncatedBody('Hello')).toEqual({ body: 'Hello', truncated: false });
   });

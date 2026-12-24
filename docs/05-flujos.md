@@ -64,6 +64,10 @@ siempre antes de la cita. La primera fuente que encuentra una firma gana:
    3 líneas o más. Una frase que menciona un enlace no cuenta. Si el bloque tiene números que no son teléfonos (un
    número de pedido o de factura, un código de seguimiento, un monto), no se pliega: es contenido del cliente.
 
+**Límite de tiempo.** `email-reply-parser` tiene medio segundo por lectura para buscar la cita y la firma `delimiter`. Un
+correo normal, aun con una cadena muy larga, usa una fracción; uno armado para trabar la lectura (decenas de miles de
+líneas vacías) queda sin cita ni firma plegadas por esa vía, con su texto completo, y no detiene al resto del sistema.
+
 **Panel.** Muestra el texto, la firma plegada tras **«Firma»** y la cita plegada tras «Mostrar texto citado», en ese
 orden. Cada `[image: X]` registrado se reemplaza en su lugar por la imagen, solo si es raster, descargada por la ruta
 autorizada de los adjuntos ([ADR-0049](adr/0049-adjuntos.md) §4); si el adjunto se rechazó, falta o expiró, se ve el

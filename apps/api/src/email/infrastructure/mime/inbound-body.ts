@@ -1,5 +1,5 @@
-import EmailReplyParser from 'email-reply-parser';
 import type { InlineImageMarker, SignatureSource } from '../../application/ports/inbound-email-parser.js';
+import { replyFragmentsOf } from './reply-fragments.js';
 
 /**
  * The deterministic cleaning and signature detection of an inbound body (ADR-0073 §1, §2): pure functions over the text, no models, no network.
@@ -8,7 +8,7 @@ import type { InlineImageMarker, SignatureSource } from '../../application/ports
 
 /** Where the quote of the previous message starts (the first quoted fragment `email-reply-parser` finds), as an offset in `text`; `null` when there is none. */
 export function quoteStartOf(text: string): number | null {
-  const fragments = new EmailReplyParser().read(text).getFragments();
+  const fragments = replyFragmentsOf(text);
   const index = fragments.findIndex((fragment) => fragment.isQuoted());
   if (index <= 0) return null; // no quote, or nothing but a quote: nothing to fold
   const quoted = (fragments[index]?.getContent() ?? '').trimStart();
@@ -18,9 +18,10 @@ export function quoteStartOf(text: string): number | null {
 
 /**
  * A link written as `text <target>` (Gmail's text/plain) or `text [target]` (html-to-text, for HTML-only mail): the spaces before it and the target,
- * a URL, `mailto:`, `tel:` or (between angle brackets) a bare phone number.
+ * a URL, `mailto:`, `tel:` or (between angle brackets) a bare phone number. It starts only where a run of blanks does: tried at each blank, a long run would be
+ * read once per blank.
  */
-const LINK = /[ \t]*(?:<((?:https?:\/\/|mailto:|tel:)[^\s<>]+|\+?\d[\d ().-]{4,}\d)>|\[((?:https?:\/\/|mailto:|tel:)[^\s[\]]+)\])/gi;
+const LINK = /(?<![ \t])[ \t]*(?:<((?:https?:\/\/|mailto:|tel:)[^\s<>]+|\+?\d[\d ().-]{4,}\d)>|\[((?:https?:\/\/|mailto:|tel:)[^\s[\]]+)\])/gi;
 const PHONE_CHAR = /[\d ().-]/;
 const BOUNDARY_BEFORE = /[\s(["'¿¡:;,]/;
 const digitsOf = (value: string): string => value.replace(/\D/g, '');
@@ -145,12 +146,17 @@ function labelStart(text: string, lineStart: number, end: number, label: string)
 export function linkMarksOf(text: string, anchors: readonly LinkAnchor[]): Array<{ start: number; length: number; hiddenStart: number; hiddenLength: number; href: string }> {
   if (anchors.length === 0) return [];
   const marks: Array<{ start: number; length: number; hiddenStart: number; hiddenLength: number; href: string }> = [];
+  const labelsOf = new Map<string, Set<string>>();
+  for (const anchor of anchors) labelsOf.set(anchor.href, (labelsOf.get(anchor.href) ?? new Set()).add(anchor.text));
+  let lineStart = 0;
+  let read = 0;
   for (const match of text.matchAll(LINK)) {
+    const newline = text.slice(read, match.index).lastIndexOf('\n');
+    if (newline >= 0) lineStart = read + newline + 1;
+    read = match.index;
     const href = match[1] ?? match[2] ?? '';
     if (!WEB_ADDRESS.test(href)) continue;
-    const lineStart = text.lastIndexOf('\n', match.index - 1) + 1;
-    const labels = new Set(anchors.filter((anchor) => anchor.href === href).map((anchor) => anchor.text));
-    const starts = new Set([...labels].map((label) => labelStart(text, lineStart, match.index, label)).filter((start): start is number => start !== null && start < match.index));
+    const starts = new Set([...(labelsOf.get(href) ?? [])].map((label) => labelStart(text, lineStart, match.index, label)).filter((start): start is number => start !== null && start < match.index));
     const [start] = starts;
     if (starts.size !== 1 || start === undefined) continue;
     marks.push({ start, length: match.index - start, hiddenStart: match.index, hiddenLength: match[0].length, href });
@@ -171,19 +177,24 @@ const linesOf = (text: string): Array<{ text: string; start: number }> => {
 /** Rule 4a: the start of the HTML-marked block, at the beginning of a line of `own`; a `-- ` line above it (blank lines between) belongs to it too. */
 function htmlSignatureStart(own: string, head: string | null): number | null {
   if (head === null || head === '') return null;
-  for (let at = own.lastIndexOf(head); at > 0; at = own.lastIndexOf(head, at - 1)) {
+  // Only the first time a line says it may have nothing before: the search goes back line by line, not once per time.
+  let at = own.lastIndexOf(head);
+  while (at > 0) {
     const lineStart = own.lastIndexOf('\n', at - 1) + 1;
-    if (!isBlank(own.slice(lineStart, at))) continue;
-    const above = own.slice(0, lineStart).replace(/\s+$/, '');
-    const previousStart = above.lastIndexOf('\n') + 1;
-    return /^--\s*$/.test(above.slice(previousStart)) ? previousStart : lineStart;
+    const first = own.indexOf(head, lineStart);
+    if (first > 0 && isBlank(own.slice(lineStart, first))) {
+      const above = own.slice(0, lineStart).trimEnd();
+      const previousStart = above.lastIndexOf('\n') + 1;
+      return /^--\s*$/.test(above.slice(previousStart)) ? previousStart : lineStart;
+    }
+    at = lineStart === 0 ? -1 : own.lastIndexOf(head, lineStart - 1);
   }
   return null;
 }
 
 /** Rule 4b: the signature fragment of `email-reply-parser` (`--`, «Enviado desde…», «Sent from…»). */
 function delimiterSignatureStart(own: string): number | null {
-  const signature = new EmailReplyParser().read(own).getFragments().find((fragment) => fragment.isSignature() && !fragment.isQuoted());
+  const signature = replyFragmentsOf(own).find((fragment) => fragment.isSignature() && !fragment.isQuoted());
   const content = (signature?.getContent() ?? '').trim();
   if (content === '') return null;
   const at = own.lastIndexOf(content.slice(0, 60));
@@ -231,7 +242,7 @@ function digitsReadAsPhones(text: string): boolean {
  * A sentence that mentions a link or a phone is not a contact line, so an ordinary last paragraph does not fold. Returns the block's first line offset.
  */
 export function heuristicSignatureStart(own: string): number | null {
-  const lines = linesOf(own.replace(/\s+$/, ''));
+  const lines = linesOf(own.trimEnd());
   let first = lines.length;
   while (first > 0 && !isBlank(lines[first - 1]?.text ?? '')) first -= 1;
   const paragraph = lines.slice(first);
@@ -269,7 +280,25 @@ export interface CidImage {
   readonly contentId: string;
 }
 
-const MARKER = /\[image: ([^\]\n]*)\]/g;
+const MARKER_OPEN = '[image: ';
+
+/**
+ * The `[image: X]` markers of a text, X on one line. When a line ends before the bracket that closes one, no other of that line has it either: the search goes on
+ * in the next line, so a text of nothing but broken ones is read once.
+ */
+function* imageMarkersOf(text: string): Generator<{ readonly start: number; readonly end: number; readonly label: string }> {
+  const close = /[\]\n]/g;
+  let start = text.indexOf(MARKER_OPEN);
+  while (start >= 0) {
+    close.lastIndex = start + MARKER_OPEN.length;
+    const closing = close.exec(text);
+    if (closing === null) return;
+    const end = closing.index + 1;
+    if (closing[0] === ']') yield { start, end, label: text.slice(start + MARKER_OPEN.length, closing.index) };
+    start = text.indexOf(MARKER_OPEN, end);
+  }
+}
+
 /** How Outlook writes a pasted picture in its text/plain part: by the `Content-ID` of the file. */
 const CID_MARKER = /\[cid:([^[\]\s]+)\]/gi;
 
@@ -322,11 +351,9 @@ export function processImageMarkers(
   const signatureEnd = options.quoteStart ?? text.length;
   const kept: Array<{ start: number; length: number; contentId: string }> = [];
   const cuts: Array<{ start: number; end: number }> = [];
-  for (const match of text.matchAll(MARKER)) {
-    const start = match.index;
-    const end = start + match[0].length;
-    const contentId = located.get(start) ?? take(match[1] ?? '')?.contentId;
-    if (contentId !== undefined) kept.push({ start, length: match[0].length, contentId });
+  for (const { start, end, label } of imageMarkersOf(text)) {
+    const contentId = located.get(start) ?? take(label)?.contentId;
+    if (contentId !== undefined) kept.push({ start, length: end - start, contentId });
     else if (options.signatureStart !== null && start >= options.signatureStart && start < signatureEnd) cuts.push(cutFor(text, start, end));
   }
   const map = (offset: number): number => {
@@ -350,11 +377,14 @@ export function processImageMarkers(
 
 /** What removing the marker at `[start, end)` removes: its whole line when it stands alone on it, else the marker and one space before it. */
 function cutFor(text: string, start: number, end: number): { start: number; end: number } {
-  const lineStart = text.lastIndexOf('\n', start - 1) + 1;
-  const newline = text.indexOf('\n', end);
-  const lineEnd = newline < 0 ? text.length : newline;
-  if (isBlank(text.slice(lineStart, start)) && isBlank(text.slice(end, lineEnd))) {
-    return newline < 0 ? { start: Math.max(lineStart - 1, 0), end: lineEnd } : { start: lineStart, end: lineEnd + 1 };
+  // Over the blanks around it, never to the ends of its line: a line of megabytes may have one marker after another.
+  const blankAt = (index: number): boolean => index >= 0 && index < text.length && text[index] !== '\n' && isBlank(text[index] as string);
+  let lineStart = start;
+  while (blankAt(lineStart - 1)) lineStart -= 1;
+  let lineEnd = end;
+  while (blankAt(lineEnd)) lineEnd += 1;
+  if ((lineStart === 0 || text[lineStart - 1] === '\n') && (lineEnd === text.length || text[lineEnd] === '\n')) {
+    return lineEnd === text.length ? { start: Math.max(lineStart - 1, 0), end: lineEnd } : { start: lineStart, end: lineEnd + 1 };
   }
   return { start: text[start - 1] === ' ' ? start - 1 : start, end };
 }

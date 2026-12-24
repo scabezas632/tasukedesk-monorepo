@@ -314,3 +314,25 @@ describe('the link of a field request in the quote of an answer', () => {
     expect(parsed.text.slice(0, parsed.quoteStart ?? 0)).not.toContain('Complétalos');
   });
 });
+
+describe('PostalMimeEmailParser: a body written to be slow to read', () => {
+  const HTML = (text: string): string => `<div>${text.replaceAll('\n', '<br>')}</div>`;
+
+  it.each<[string, string]>([
+    ['spaces', ' '.repeat(100_000)],
+    ['tabs', '\t'.repeat(100_000)],
+    ['no-break spaces', '\u00a0'.repeat(100_000)],
+    ['empty lines', '\n'.repeat(30_000)],
+    ['blank lines', ' \n'.repeat(30_000)],
+    ['starts of a quote line', '\nOp schreef'.repeat(20_000)],
+  ])('reads %s by the tens of thousands in a few seconds, and keeps what surrounds them', async (_, run) => {
+    const text = `Hola, no funciona.${run}Gracias`;
+    for (const mail of [plainMail([text]), alternativeMail([text], HTML(text))]) {
+      const started = performance.now();
+      const parsed = await new PostalMimeEmailParser().parse(mail);
+      expect(performance.now() - started).toBeLessThan(4000);
+      expect(parsed.text).toBe(text);
+      expect(parsed.quoteStart).toBeNull();
+    }
+  });
+});

@@ -302,3 +302,76 @@ describe('linkMarksOf (ADR-0108 §4)', () => {
     expect(linkMarksOf(text, [{ text: 'aquí', href: URL_A }, { text: 'aquí', href: URL_A }])).toEqual([markOf(text, 'aquí', URL_A)]);
   });
 });
+
+describe('the image markers of a long body', () => {
+  it('reads megabytes of broken ones without going back over them, and the whole ones after them', () => {
+    const images = [{ alt: 'Logo', filename: 'logo.png', contentId: 'a1@acme' }];
+    const broken = '[image: '.repeat(100_000);
+    const text = `${broken}\n[image: Logo] [image: [image: Logo]`;
+    const started = performance.now();
+    const { inlineImages, text: kept } = processImageMarkers(text, { signatureStart: null, images });
+    expect(performance.now() - started).toBeLessThan(1500);
+    expect(inlineImages).toEqual([{ start: broken.length + 1, length: '[image: Logo]'.length, contentId: 'a1@acme' }]);
+    expect(kept).toBe(text);
+  });
+});
+
+describe('a body of megabytes on one line', () => {
+  const TIMES = 100_000;
+  const quickly = <T>(read: () => T): T => {
+    const started = performance.now();
+    const value = read();
+    expect(performance.now() - started).toBeLessThan(2500);
+    return value;
+  };
+
+  it('looks for the signature the HTML marks once per line, not once per time its words are in it', () => {
+    expect(quickly(() => findSignature(`Hola\n${'y Jane '.repeat(TIMES * 2)}`, null, 'Jane'))).toBeNull();
+    const text = `Hola Jane\n  Jane Doe, Jane\ny Jane${' Jane'.repeat(TIMES)}`;
+    expect(quickly(() => findSignature(text, null, 'Jane'))).toEqual({ start: text.indexOf('  Jane'), source: 'html' });
+  });
+
+  it('removes the markers without a stored image of a signature', () => {
+    const { text, removed } = quickly(() => processImageMarkers(`Hola\nx${' [image: Logo]'.repeat(TIMES)}`, { signatureStart: 5, images: [] }));
+    expect({ text, removed }).toEqual({ text: 'Hola\nx', removed: TIMES });
+  });
+
+  it('marks the links, each with the texts of its own address', () => {
+    const links = Array.from({ length: TIMES / 5 }, (_, index) => ({ text: `n${index}`, href: `https://acme.example/${index}` }));
+    const marks = quickly(() => linkMarksOf(links.map(({ text, href }) => `${text} <${href}>`).join(' '), links));
+    expect(marks.map((mark) => mark.href)).toEqual(links.map((link) => link.href));
+  });
+});
+
+describe('long runs of blanks', () => {
+  const RUN = 200_000;
+  const quickly = <T>(read: () => T): T => {
+    const started = performance.now();
+    const value = read();
+    expect(performance.now() - started).toBeLessThan(1500);
+    return value;
+  };
+
+  it.each([[' '], ['\t'], [' \t']])('finds the links before and after a run of %j, with the blanks before a link', (blank) => {
+    const run = blank.repeat(RUN / blank.length);
+    const text = `Web${run}x${run}<https://acme.example/a> y acme.example${run}<https://acme.example>`;
+    expect(quickly(() => removeRepeatedLinks(text))).toEqual({ text: `Web${run}x${run}<https://acme.example/a> y acme.example`, links: 1, phones: 0 });
+    const [mark, ...others] = quickly(() => linkMarksOf(text, [{ text: 'x', href: 'https://acme.example/a' }]));
+    expect(others).toEqual([]);
+    expect(mark).toMatchObject({ start: 3 + RUN, length: 1, hiddenStart: 4 + RUN, hiddenLength: RUN + '<https://acme.example/a>'.length });
+  });
+
+  it('finds the signature the HTML marks, and the closing block, after a run of them', () => {
+    const run = '\u00a0'.repeat(RUN);
+    const marked = `Hola${run}x\n-- \nJane Doe\nAcme`;
+    expect(quickly(() => findSignature(marked, null, 'Jane Doe'))).toEqual({ start: marked.indexOf('-- '), source: 'html' });
+    const closing = `Hola${run}x\n\nSaludos,\nJane Doe\njane@acme.example`;
+    expect(quickly(() => heuristicSignatureStart(closing))).toBe(closing.indexOf('Jane Doe'));
+  });
+
+  it('gives up on the quote of a text the reply parser cannot read in time, and finds the ones of the next text', () => {
+    expect(quickly(() => quoteStartOf(`Hola${'\n'.repeat(RUN)}x`))).toBeNull();
+    const text = 'Listo, gracias.\n\nOn Mon, 12 Oct 2026, Support <support@help.example> wrote:\n\n> Hola';
+    expect(quoteStartOf(text)).toBe(text.indexOf('On Mon'));
+  });
+});
