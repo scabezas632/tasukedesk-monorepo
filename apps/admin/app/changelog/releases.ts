@@ -8,6 +8,19 @@ import type { ChangelogRelease } from '../utils/changelog';
 
 export const RELEASES: readonly ChangelogRelease[] = [
   {
+    version: '0.38.0',
+    date: '2026-12-24',
+    changes: [
+      {
+        title: { es: 'Lo que se resuelve por tema, en otros sistemas', en: 'What is resolved by topic in other systems' },
+        text: {
+          es: 'Con una clave de API que tenga «Leer métricas», otro sistema de tu empresa puede leer cuántos tickets se resolvieron cada día por tema, cuántos cumplieron el SLA y cuánto tiempo pasaron en cada estado. También puede contar solo los que tengan ciertas etiquetas. Solo recibe conteos y nombres de temas, nunca el contenido de un ticket.',
+          en: 'With an API key that has “Read metrics”, another system of your company can read how many tickets were resolved each day by topic, how many met the SLA and how long they spent in each status. It can also count only the ones with certain tags. It only gets counts and topic names, never the content of a ticket.',
+        },
+      },
+    ],
+  },
+  {
     version: '0.37.0',
     date: '2026-12-23',
     changes: [

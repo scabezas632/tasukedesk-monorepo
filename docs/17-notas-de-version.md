@@ -12,6 +12,69 @@ sidebar:
 Cada versión se publica con un tag `vX.Y.Z` (ver [Versiones y publicación](16-versiones-y-publicacion.md)). Mientras
 Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; se indica siempre en su sección.
 
+## 0.38.0 — 2026-12-24
+
+Publicada desde la etiqueta `v0.38.0` (commit `PENDIENTE`). Las referencias de las imágenes y del chart están en
+«Artefactos», al final de esta sección.
+
+Otro sistema puede leer con una API key qué se resolvió cada día en un producto, por tema, por etiqueta y contra el SLA. Sin
+migraciones, sin variables nuevas y sin cambios en el chart; `/v1` solo suma una ruta y el widget no cambia.
+
+### Qué trae
+
+- **Indicadores de resolución por tema para un servidor**
+  ([ADR-0165](adr/0165-indicadores-de-resolucion-por-tema-para-un-servidor.md)).
+  `GET /v1/resolution-indicators?date=AAAA-MM-DD`, con una API key que tenga «Leer métricas» (`analytics:read`), responde,
+  en total y por tema, los conteos de los tickets del producto de esa clave que se resolvieron por primera vez en un día
+  terminado:
+  - **Resueltos,** sin los descartados ni los importados.
+  - **A tiempo y vencidos,** según el SLA de resolución de cada ticket.
+  - **Tiempo en cada categoría de estado** hasta resolverse, en segundos corridos.
+- **Quien consulta elige qué contar.** `tag` (repetible, hasta 20 nombres exactos) deja solo los tickets con alguna de esas
+  etiquetas, y `excludeRequestsTo` deja fuera los que abrieron una solicitud interna a ese producto.
+- **Conteos, ids y nombres de tema:** nunca el contenido de un ticket ni datos de personas.
+
+### Cambios que rompen
+
+Ninguno. `/v1` solo suma `GET /v1/resolution-indicators`. Una clave que ya tenga `analytics:read` puede leer también estos
+indicadores de su producto desde esta versión, con los nombres de sus temas.
+
+### Actualizar desde 0.37.0
+
+Con el procedimiento habitual ([Operación, «Actualizar»](14-operacion/01-actualizar.md);
+[Kubernetes](15-despliegue-en-kubernetes/06-actualizar-y-volver-atras.md)). Sin variables nuevas, migraciones ni cambios en
+el chart.
+
+- **Actualización progresiva:** sirve (`rolling`). Mientras conviven las dos versiones, una API 0.37.0 responde 404 a la
+  ruta nueva.
+- **Para usar los indicadores,** sirve una API key del producto con «Leer métricas». Conviene empezar cuando todas las
+  réplicas tengan esta versión, y pedir solo días terminados en la zona horaria del producto.
+- **El archivo del widget** de esta versión es el de `<api-url>/v1/widget/0.38.0/tasuke-widget.js` (con SRI, cambiar la
+  dirección y el `integrity`). Un widget anterior sigue funcionando igual.
+- **Desde 0.35.0 o antes:** vale además lo de [«Actualizar desde 0.35.0»](#actualizar-desde-0350).
+- **Volver a 0.37.0:** sin pasos especiales. La ruta nueva deja de existir.
+
+### Limitaciones conocidas (0.38.0)
+
+- Las etiquetas, el tema, el descarte y el SLA son los que el ticket tiene ahora, así que los conteos de un día pasado pueden
+  cambiar. Conviene volver a pedir los últimos días.
+- Un ticket sin SLA de resolución, con el SLA suspendido, o reabierto sin haber vencido cuenta como resuelto, pero no como a
+  tiempo ni como vencido.
+- Un ticket reabierto que pasa su plazo cuenta como vencido desde el siguiente cambio de su reloj, por ejemplo al resolverlo
+  de nuevo.
+- Si se renombra una etiqueta, la consulta que usa el nombre anterior se rechaza (`RESOLUTION_TAG_NOT_FOUND`) en lugar de
+  responder cero.
+- Siguen las [limitaciones de 0.37.0](#limitaciones-conocidas-0370).
+
+### Artefactos
+
+| Artefacto | Referencia |
+|---|---|
+| Imagen de la API | `ghcr.io/scabezas632/tasuke-api:0.38.0` (`sha256:PENDIENTE`) |
+| Imagen del panel | `ghcr.io/scabezas632/tasuke-panel:0.38.0` (`sha256:PENDIENTE`) |
+| Chart de Helm | `oci://ghcr.io/scabezas632/charts/tasuke-desk` versión `0.38.0` (`sha256:PENDIENTE`) |
+| Archivo del widget | `tasuke-widget.js`, `tasuke-widget.js.sha384` y `tasuke-widget.js.map`, adjuntos a la GitHub Release `v0.38.0` |
+
 ## 0.37.0 — 2026-12-23
 
 Publicada desde la etiqueta `v0.37.0` (commit `407d36ba`). Las referencias de las imágenes y del chart están en
