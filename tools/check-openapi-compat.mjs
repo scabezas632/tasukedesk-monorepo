@@ -1,6 +1,6 @@
-// The release gate's openapi-compatibility job, to run before tagging: CI does not run on a push to main, so a break of
-// /v1 would otherwise appear only after the tag. It also prints every finding, while GitHub cuts the job's annotations
-// at 10. Usage: pnpm check:openapi-compat [base tag], which defaults to the newest v* tag before HEAD. Needs Docker.
+// The release gate's openapi-compatibility job, to run before pushing to main or tagging: a break of /v1 shows up here
+// in seconds. It also prints every finding, while GitHub cuts the job's annotations at 10.
+// Usage: pnpm check:openapi-compat [base tag], which defaults to the newest v* tag before HEAD. Needs Docker.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
