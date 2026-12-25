@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GrantKnowledgeRole } from '../src/identity/application/grant-knowledge-role.js';
 import { GrantProductRole } from '../src/identity/application/grant-product-role.js';
 import { RegisterAgent } from '../src/identity/application/register-agent.js';
+import { SetTenantAdmin } from '../src/identity/application/set-tenant-admin.js';
 import { AGENT_TOKENS } from '../src/identity/identity.tokens.js';
 import type { AgentTokenIssuer } from '../src/identity/application/ports/agent-tokens.js';
 import { AddTopic } from '../src/products/application/add-topic.js';
@@ -238,6 +239,25 @@ describe('the articles suggested in the widget (ADR-0170 §4)', () => {
       await erase(boss, contactId).expect(204);
       expect(await kept(boss, contactId)).toEqual([]);
       expect((await contacts(boss)).map((contact) => contact.id)).toEqual([contactId]); // what they read is gone, the contact is not
+    });
+
+    it('is all that ties them to the product: they go when it is deleted, and are a contact again when they come back through the group', async () => {
+      await turn(true);
+      const group = await w.group();
+      const { aliasId } = await w.groupAlias(group, w.productA, 'Mi cuenta');
+      const other = await w.groupAlias(group, w.productB, 'Mi otra cuenta');
+      const claims = { sub: 'gina-1', name: 'Gina Grupo', email: 'gina@example.test' };
+      await reading(await w.groupCustomer(group, claims), await published(), { aliasId }).expect(204);
+
+      expectOk(await w.app.get(SetTenantAdmin).execute({ actor: admin, agentId: w.root, tenantAdmin: true })); // who may delete a product (ADR-0115)
+      const root = w.agent(w.root);
+      await w.as(w.http.post(`/v1/products/${w.productA}/deactivate`), root).expect(204);
+      expect((await w.as(w.http.get(`/v1/products/${w.productA}/usages`), root).expect(200)).body).toMatchObject({ toDelete: { contacts: 1 } });
+      await w.as(w.http.delete(`/v1/products/${w.productA}`), root).expect(204);
+      expect([await w.count('contacts'), await w.count('article_readings')]).toEqual([0, 0]);
+
+      await w.as(w.http.get('/v1/me/form').query({ aliasId: other.aliasId }), await w.groupCustomer(group, claims)).expect(200);
+      expect(await w.count('contacts', { 'pii.email': claims.email, knownInProductIds: [] })).toBe(1);
     });
   });
 

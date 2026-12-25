@@ -369,6 +369,8 @@ La academia suma datos nuevos de cada persona: avance, intentos, votos y certifi
     lo nombra en lo que escribió, en vez de decir «Cliente» (ADR-0141 §5).
   - Un agente que lo ve lo puede seguir (ADR-0140).
   - Para vincularlo a una empresa sigue haciendo falta un token del producto o un ticket en él (ADR-0032).
+  - Al eliminar ese producto, su ficha se elimina con él si ningún otro producto lo conoce y no tiene tickets (ADR-0115
+    §3). Si vuelve a entrar por el grupo, se crea otra.
 - **Lo que leyó antes de un ticket se borra a los 12 meses** *(decidido por el dueño del producto, 2026-12-24)*. En la
   etapa 1 el aviso va bajo las sugerencias, antes de abrir un artículo: dice que el equipo de soporte puede verlo.
 - **Los intentos se borran a los 12 meses** *(propuesto)*. El avance y los certificados quedan hasta que se pida
