@@ -1,5 +1,5 @@
-import { academySchema, companyPersonListSchema, companyPersonSchema, knowledgeSettingsSchema, learningPathCreatedSchema } from '@tasuke/contracts';
-import type { CompanyPerson, CompanyPersonList } from '@tasuke/contracts';
+import { academySchema, companyPersonListSchema, companyPersonSchema, companySubjectListSchema, companySubjectSchema, knowledgeSettingsSchema, learningPathCreatedSchema } from '@tasuke/contracts';
+import type { CompanyPerson, CompanyPersonList, CompanySubject, CompanySubjectList } from '@tasuke/contracts';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { AddCompanyDomain } from '../src/contacts/application/add-company-domain.js';
 import { CreateCompany } from '../src/contacts/application/create-company.js';
@@ -12,6 +12,7 @@ import type { Headers } from './support/ticketing-world.js';
 
 const [ACME, BETA] = ['Constructora Acme', 'Inmobiliaria Beta'];
 const PEOPLE = '/v1/me/company-progress/people';
+const SUBJECTS = '/v1/me/company-progress/subjects';
 
 /** ADR-0170 §10 through the real app: whoever follows the training of a company sees what its people completed and passed. */
 describe('the progress of a company (ADR-0170 §10)', () => {
@@ -53,6 +54,8 @@ describe('the progress of a company (ADR-0170 §10)', () => {
   const names = async (who: Headers) => (await seen(who)).items.map(({ name }) => name);
   const idOf = async (who: Headers): Promise<string> => ((await get('/v1/me', who).expect(200)).body as { id: string }).id;
   const person = async (who: Headers, id: string): Promise<CompanyPerson> => companyPersonSchema.strict().parse((await get(`${PEOPLE}/${id}`, who).expect(200)).body);
+  const done = async (who: Headers): Promise<CompanySubjectList['items']> => companySubjectListSchema.strict().parse((await get(SUBJECTS, who).expect(200)).body).items;
+  const subject = async (who: Headers, id: string, query = ''): Promise<CompanySubject> => companySubjectSchema.strict().parse((await get(`${SUBJECTS}/${id}${query}`, who).expect(200)).body);
   const refused = async (who: Headers, path = PEOPLE, status = 403) => w.problem(await get(path, who).expect(status)).code;
   const offered = async (who: Headers) => academySchema.strict().parse((await get('/v1/me/academy', who).expect(200)).body).companyProgress;
 
@@ -61,7 +64,10 @@ describe('the progress of a company (ADR-0170 §10)', () => {
     await complete(await beto(), enter);
     const theirs = `${PEOPLE}/${await idOf(await beto())}`;
     const nobody = async () => {
-      for (const who of [await ana(), await beto()]) expect([await offered(who), await refused(who), await refused(who, theirs)]).toEqual([false, 'COMPANY_PROGRESS_NOT_ALLOWED', 'COMPANY_PROGRESS_NOT_ALLOWED']);
+      for (const who of [await ana(), await beto()]) {
+        expect(await offered(who)).toBe(false);
+        for (const path of [PEOPLE, theirs, SUBJECTS, `${SUBJECTS}/${enter}`]) expect(await refused(who, path)).toBe('COMPANY_PROGRESS_NOT_ALLOWED');
+      }
     };
     await nobody(); // the mark alone gives nothing: products were already sending it
     await show(true, editor).expect(403);
@@ -69,8 +75,9 @@ describe('the progress of a company (ADR-0170 §10)', () => {
 
     await show(true).expect(204);
     expect(knowledgeSettingsSchema.parse((await settings(boss).expect(200)).body)).toMatchObject({ showsCompanyProgress: true, sharesCertificates: false, suggestsArticles: false });
-    expect([await offered(await ana()), await names(await ana())]).toEqual([true, ['Beto Díaz']]);
-    expect([await offered(await beto()), await refused(await beto()), await refused(await beto(), theirs)]).toEqual([false, 'COMPANY_PROGRESS_NOT_ALLOWED', 'COMPANY_PROGRESS_NOT_ALLOWED']);
+    expect([await offered(await ana()), await names(await ana()), (await done(await ana())).map(({ title }) => title)]).toEqual([true, ['Beto Díaz'], ['Entrar']]);
+    expect(await offered(await beto())).toBe(false);
+    for (const path of [PEOPLE, theirs, SUBJECTS, `${SUBJECTS}/${enter}`]) expect(await refused(await beto(), path)).toBe('COMPANY_PROGRESS_NOT_ALLOWED');
 
     await show(false).expect(204);
     await nobody();
@@ -110,6 +117,88 @@ describe('the progress of a company (ADR-0170 §10)', () => {
       articles: [{ id: invite, title: 'Invitar', completedAt: second, passedAt: second }, { id: enter, title: 'Entrar', completedAt: first, passedAt: null }],
     });
     for (const told of [answered.text, (await get(PEOPLE, await ana()).expect(200)).text]) expect(told).not.toMatch(/@|mark|attempt|answer|question|chosen/i);
+  });
+
+  it('is the same by path and by article: how many did each, who and when, and nothing else of what they did', async () => {
+    const [enter, invite, pay] = [await published({ title: 'Entrar' }), await published({ title: 'Invitar' }), await published({ title: 'Pagar' })];
+    const start = await pathOf([enter, invite]);
+    await examOf('article', invite, null);
+    await examOf('article', pay, null);
+    await show(true).expect(204);
+
+    const day = () => w.clock.now().toISOString();
+    const first = day();
+    await complete(await beto(), enter);
+    await answer(await beto(), invite, 'FALSE');
+    w.clock.advance({ minutes: 24 * 60 });
+    const second = day();
+    await complete(await ana(), enter); // who is in the middle of the path
+    await answer(await ana(), pay, 'TRUE'); // an exam she did not pass
+    await complete(await carla(), enter); // of another company
+
+    const [anaId, betoId] = [await idOf(await ana()), await idOf(await beto())];
+    expect(await done(await ana())).toEqual([
+      { kind: 'PATH', id: start, title: 'Primeros pasos', completedCount: 1, passedCount: 0, lastAt: first },
+      { kind: 'ARTICLE', id: enter, title: 'Entrar', completedCount: 2, passedCount: 0, lastAt: second },
+      { kind: 'ARTICLE', id: invite, title: 'Invitar', completedCount: 1, passedCount: 1, lastAt: first },
+    ]);
+    const answered = await get(`${SUBJECTS}/${enter.toUpperCase()}`, await ana()).expect(200);
+    expect(companySubjectSchema.strict().parse(answered.body)).toEqual({
+      kind: 'ARTICLE',
+      id: enter,
+      title: 'Entrar',
+      completedCount: 2,
+      passedCount: 0,
+      lastAt: second,
+      items: [{ id: anaId, name: 'Ana Rivas', completedAt: second, passedAt: null }, { id: betoId, name: 'Beto Díaz', completedAt: first, passedAt: null }],
+      nextCursor: null,
+    });
+    expect((await subject(await ana(), invite)).items).toEqual([{ id: betoId, name: 'Beto Díaz', completedAt: first, passedAt: first }]);
+    expect((await subject(await carla(), enter)).items.map(({ name }) => name)).toEqual(['Carla Núñez']);
+    for (const told of [answered.text, (await get(SUBJECTS, await ana()).expect(200)).text]) expect(told).not.toMatch(/@|mark|attempt|answer|question|chosen/i);
+    for (const [who, id] of [[await ana(), pay], [await carla(), invite], [await carla(), start], [await ana(), betoId], [await ana(), 'nada']] as const) expect(await refused(who, `${SUBJECTS}/${id}`, 404)).toBe('COMPANY_SUBJECT_NOT_FOUND');
+  });
+
+  it('says the same both ways, also of what changed since and of an exam of something not completed, and nothing of what is no longer read', async () => {
+    const [enter, invite, pay, gone] = [await published({ title: 'Entrar' }), await published({ title: 'Invitar' }), await published({ title: 'Pagar' }), await published({ title: 'Vender' })];
+    const [start, charge] = [await pathOf([enter, invite]), await pathOf([pay], 'Cobrar')];
+    await examOf('article', invite, null);
+    await examOf('path', charge, pay);
+    await show(true).expect(204);
+    await complete(await beto(), enter);
+    await answer(await beto(), invite, 'FALSE'); // with which they finish the path
+    await complete(await beto(), gone);
+    w.clock.advance({ minutes: 5 });
+    await answer(await ana(), charge, 'FALSE'); // the exam of a path she did not walk
+    await complete(await ana(), enter);
+    const changed = await put(`/v1/knowledge/articles/${enter}/draft`, editor).send({ title: 'Entrar', summary: 'Los pasos', text: 'Ahora con código', topicIds: [people().topicId], language: 'es', expectedVersion: 2 }).expect(200);
+    await w.as(w.http.post(`/v1/knowledge/articles/${enter}/publish`), editor).send({ expectedVersion: (changed.body as { version: number }).version, changeMatters: true }).expect(200);
+
+    const sum = (counts: readonly number[]): number => counts.reduce((total, count) => total + count, 0);
+    const bothWays = async (): Promise<readonly string[]> => {
+      const follower = await ana();
+      const [{ items: everybody }, everything] = [await seen(follower), await done(follower)];
+      const fact = (personId: string, subjectId: string, { completedAt, passedAt }: { readonly completedAt: string | null; readonly passedAt: string | null }) => [personId, subjectId, completedAt, passedAt].join(' ');
+      const byPerson: string[] = [];
+      for (const { id } of everybody) {
+        const { paths, articles } = await person(follower, id);
+        byPerson.push(...[...paths, ...articles].map((one) => fact(id, one.id, one)));
+      }
+      const bySubject: string[] = [];
+      for (const { id } of everything) bySubject.push(...(await subject(follower, id)).items.map((one) => fact(one.id, id, one)));
+      expect(bySubject.sort()).toEqual(byPerson.sort());
+      expect([sum(everybody.map(({ pathCount }) => pathCount)), sum(everybody.map(({ articleCount }) => articleCount)), sum(everybody.map(({ examCount }) => examCount))]).toEqual([
+        sum(everything.filter(({ kind }) => kind === 'PATH').map(({ completedCount }) => completedCount)),
+        sum(everything.filter(({ kind }) => kind === 'ARTICLE').map(({ completedCount }) => completedCount)),
+        sum(everything.map(({ passedCount }) => passedCount)),
+      ]);
+      return everything.map(({ title, completedCount, passedCount }) => `${title} ${String(completedCount)} ${String(passedCount)}`);
+    };
+    expect(await bothWays()).toEqual(['Cobrar 0 1', 'Primeros pasos 1 0', 'Entrar 2 0', 'Invitar 1 1', 'Vender 1 0']);
+    await w.as(w.http.post(`/v1/knowledge/articles/${gone}/archive`), editor).send({ expectedVersion: 2 }).expect(200);
+    await w.as(w.http.post(`/v1/knowledge/learning-paths/${start}/archive`), editor).send({ expectedVersion: 2 }).expect(200);
+    expect(await bothWays()).toEqual(['Cobrar 0 1', 'Entrar 2 0', 'Invitar 1 1']);
+    for (const id of [gone, start]) expect(await refused(await ana(), `${SUBJECTS}/${id}`, 404)).toBe('COMPANY_SUBJECT_NOT_FOUND');
   });
 
   it('is of the people who belong to that company now, and of nobody else', async () => {
@@ -179,19 +268,22 @@ describe('the progress of a company (ADR-0170 §10)', () => {
     const first = await seen(await ana(), '?limit=2');
     expect([first.total, first.items.map(({ name }) => name)]).toEqual([3, ['Persona 1', 'Persona 2']]);
     expect(await seen(await ana(), `?limit=2&cursor=${first.nextCursor ?? ''}`)).toMatchObject({ total: 3, items: [{ name: 'Persona 3' }], nextCursor: null });
-    for (const query of ['?limit=0', '?limit=101', '?cursor=nada', '?company=Beta']) await get(`${PEOPLE}${query}`, await ana()).expect(422);
+    const three = await subject(await ana(), enter, '?limit=2');
+    expect([three.completedCount, three.items.map(({ name }) => name)]).toEqual([3, ['Persona 1', 'Persona 2']]);
+    expect(await subject(await ana(), enter, `?limit=2&cursor=${three.nextCursor ?? ''}`)).toMatchObject({ completedCount: 3, items: [{ name: 'Persona 3' }], nextCursor: null });
+    for (const path of [PEOPLE, `${SUBJECTS}/${enter}`]) for (const query of ['?limit=0', '?limit=101', '?cursor=nada', '?company=Beta']) await get(`${path}${query}`, await ana()).expect(422);
   });
 
   it('is only for customers, and the log says who was asked for by their id', async () => {
-    await complete(await beto(), await published({ title: 'Entrar' }));
+    const enter = await published({ title: 'Entrar' });
+    await complete(await beto(), enter);
     await show(true).expect(204);
-    const theirs = `${PEOPLE}/${await idOf(await beto())}`;
-    for (const who of [w.agent(w.ada), editor, boss, w.service(w.serviceKeyA)]) for (const path of [PEOPLE, theirs]) await get(path, who).expect(401);
+    const everything = [PEOPLE, `${PEOPLE}/${await idOf(await beto())}`, SUBJECTS, `${SUBJECTS}/${enter}`];
+    for (const who of [w.agent(w.ada), editor, boss, w.service(w.serviceKeyA)]) for (const path of everything) await get(path, who).expect(401);
     const follower = await ana();
     logs.start();
     logs.expectLive();
-    await get(PEOPLE, follower).expect(200);
-    await get(theirs, follower).expect(200);
+    for (const path of everything) await get(path, follower).expect(200);
     for (const line of logs.lines) expect(line).not.toMatch(/Beto|Díaz|Rivas|@example\.test|Acme/);
   });
 });

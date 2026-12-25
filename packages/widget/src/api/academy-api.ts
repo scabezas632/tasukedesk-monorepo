@@ -1,4 +1,18 @@
-import type { Academy, AcademyArticle, AcademyPath, AcademySection, AnswerExamRequest, ArticleCompletion, CompanyPerson, CompanyPersonList, CustomerCertificate, CustomerExam, OfferedCertificateList } from '@tasuke/sdk';
+import type {
+  Academy,
+  AcademyArticle,
+  AcademyPath,
+  AcademySection,
+  AnswerExamRequest,
+  ArticleCompletion,
+  CompanyPerson,
+  CompanyPersonList,
+  CompanySubject,
+  CompanySubjectList,
+  CustomerCertificate,
+  CustomerExam,
+  OfferedCertificateList,
+} from '@tasuke/sdk';
 import type { Locale } from '../i18n/messages.js';
 import type { WidgetApi } from './widget-api.js';
 
@@ -34,15 +48,20 @@ export const correctCertificate = (api: WidgetApi, id: string): Promise<Customer
 /** «Hacer público mi certificado» (§7), or private again. */
 export const shareCertificate = (api: WidgetApi, id: string, shared: boolean): Promise<CustomerCertificate> => api.request((client) => client.customerCertificatesShare(id, { shared }));
 
-/** As many as the API gives at once: most companies fit. */
-const PEOPLE_IN_PAGE = 100;
+/** A page of people, as many as the API gives at once: most companies fit. `cursor`: the one of the page before. */
+const peopleAfter = (cursor: string | undefined): { readonly limit: number; readonly cursor?: string } => ({ limit: 100, ...(cursor === undefined ? {} : { cursor }) });
 
-/** «Avance de tu empresa» (ADR-0170 §10): who of the customer's company completed or passed something, by name. `cursor`: the one of the page before. */
-export const readCompanyPeople = (api: WidgetApi, cursor?: string): Promise<CompanyPersonList> =>
-  api.request((client) => client.customerCompanyProgressPeople({ limit: PEOPLE_IN_PAGE, ...(cursor === undefined ? {} : { cursor }) }));
+/** «Avance de tu empresa» (ADR-0170 §10): who of the customer's company completed or passed something, by name. */
+export const readCompanyPeople = (api: WidgetApi, cursor?: string): Promise<CompanyPersonList> => api.request((client) => client.customerCompanyProgressPeople(peopleAfter(cursor)));
 
 /** What one of them completed and passed, and when. */
 export const readCompanyPerson = (api: WidgetApi, id: string): Promise<CompanyPerson> => api.request((client) => client.customerCompanyProgressPerson(id));
+
+/** The same by path and by article: each that somebody of them completed or passed. */
+export const readCompanySubjects = (api: WidgetApi): Promise<CompanySubjectList> => api.request((client) => client.customerCompanyProgressSubjects());
+
+/** Who completed or passed one of those, and when, by name. */
+export const readCompanySubject = (api: WidgetApi, id: string, cursor?: string): Promise<CompanySubject> => api.request((client) => client.customerCompanyProgressSubject(id, peopleAfter(cursor)));
 
 /** The articles that have the words, the best first. The words go in the body: the API neither keeps nor logs them. */
 export const searchArticles = async (api: WidgetApi, words: string, language: Locale): Promise<readonly AcademyArticle[]> =>

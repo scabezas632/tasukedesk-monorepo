@@ -6,8 +6,8 @@ import type { AcademyKey } from '../i18n/academy-messages.js';
 import type { Locale } from '../i18n/messages.js';
 import { award, check, info } from './icons.js';
 
-/** The element these are drawn in: its texts, its language, and whether Tasu shows. */
-export interface AcademyHost {
+/** The element these are drawn in: its texts, its language, whether Tasu shows, and what is drawn now. */
+export interface AcademyHost extends Pick<HTMLElement, 'shadowRoot'> {
   readonly language: Locale;
   readonly tasuOn: boolean;
   t(key: AcademyKey, params?: Readonly<Record<string, string>>): string;

@@ -562,10 +562,13 @@ export class FakeApi {
   private company(route: string, { followsCompany }: Caller, response: ServerResponse, query: URLSearchParams): void {
     if (!followsCompany) throw new Problem(403, 'COMPANY_PROGRESS_NOT_ALLOWED');
     const { company } = this.academy;
-    if (route === 'GET /v1/me/company-progress/people') return send(response, 200, company.list(Number(query.get('limit') ?? 25), query.get('cursor') ?? undefined));
-    const person = company.person(decodeURIComponent(/^GET \/v1\/me\/company-progress\/people\/([^/]+)$/.exec(route)?.[1] ?? ''));
-    if (person === undefined) throw new Problem(404, 'COMPANY_PERSON_NOT_FOUND');
-    return send(response, 200, person);
+    const page = [Number(query.get('limit') ?? 25), query.get('cursor') ?? undefined] as const;
+    if (route === 'GET /v1/me/company-progress/people') return send(response, 200, company.list(...page));
+    if (route === 'GET /v1/me/company-progress/subjects') return send(response, 200, company.subjects());
+    const [, of, encoded = ''] = /^GET \/v1\/me\/company-progress\/(people|subjects)\/([^/]+)$/.exec(route) ?? [];
+    const one = of === 'subjects' ? company.subject(decodeURIComponent(encoded), ...page) : company.person(decodeURIComponent(encoded));
+    if (one === undefined) throw new Problem(404, of === 'subjects' ? 'COMPANY_SUBJECT_NOT_FOUND' : 'COMPANY_PERSON_NOT_FOUND');
+    return send(response, 200, one);
   }
 
   private find(id: string): FakeTicket {

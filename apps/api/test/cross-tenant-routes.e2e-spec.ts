@@ -436,6 +436,14 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
     probe('customer', 'GET', `/v1/me/company-progress/people/${b.contactId}`, NOT_FOUND),
     probe('groupCustomer', 'GET', `/v1/me/company-progress/people/${b.contactId}`, NOT_FOUND),
   ],
+  'GET /v1/me/company-progress/subjects': () => [
+    answering(probe('customer', 'GET', '/v1/me/company-progress/subjects', 200), { items: [] }),
+    answering(probe('groupCustomer', 'GET', '/v1/me/company-progress/subjects', 200), { items: [] }),
+  ],
+  'GET /v1/me/company-progress/subjects/{id}': (_, b) => [
+    probe('customer', 'GET', `/v1/me/company-progress/subjects/${b.learningPathId}`, NOT_FOUND),
+    probe('groupCustomer', 'GET', `/v1/me/company-progress/subjects/${b.learningPathId}`, NOT_FOUND),
+  ],
   // ADR-0170 §7: B's customer finished B's path and has its certificate; A's customer finished none.
   'GET /v1/me/certificates': () => [answering(probe('customer', 'GET', '/v1/me/certificates', 200), { items: [] }), answering(probe('groupCustomer', 'GET', '/v1/me/certificates', 200), { items: [] })],
   'PUT /v1/me/certificates/{id}': (_, b) => [

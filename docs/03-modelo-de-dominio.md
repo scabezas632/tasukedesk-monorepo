@@ -987,7 +987,8 @@ rutas están en [04](04-casos-de-uso.md).
       persona todavía puede volverlo privado.
     - Un enlace que no responde es siempre la misma página 404, sin el motivo.
 - **Avance por empresa (§10).** Quien sigue la capacitación de su empresa ve en la academia, por nombre, qué completó o aprobó
-  cada persona de ella, y cuándo (`ListCompanyPeople`, `GetCompanyPerson`).
+  cada persona de ella, y cuándo (`ListCompanyPeople`, `GetCompanyPerson`). Los mismos hechos se ven por ruta y por artículo:
+  quiénes hicieron cada uno (`ListCompanySubjects`, `GetCompanySubject`).
   - **Hacen falta dos cosas:** que su producto lo diga en el token (`companyScope`, ADR-0023, que solo vale con una empresa) y que
     el administrador del producto encienda «Las empresas ven el avance de su gente» (`KnowledgeSettings.showsCompanyProgress`,
     apagado por defecto). Con el token de un grupo, ve lo de cada producto activo que lo encendió. Si el token nombra una empresa
@@ -998,7 +999,10 @@ rutas están en [04](04-casos-de-uso.md).
     capacitación. A quien no hizo nada no se lo nombra: la lista no dice quién falta.
   - **Cuenta todo lo que hizo esa persona,** también antes de encenderlo o de llegar a esa empresa. Si cambia de empresa, deja de
     verlo la anterior desde que Tasuke Desk tiene la nueva: un token que nombra una que no está registrada no la cambia (ADR-0032).
-  - Una persona de otra empresa, una que no hizo nada y una que no existe son el mismo 404.
+  - **Por ruta y por artículo,** aparecen los que alguien de esa empresa completó o aprobó, con cuántas personas lo completaron,
+    cuántas aprobaron su examen y el último día. El que nadie hizo no aparece.
+  - Una persona de otra empresa, una que no hizo nada y una que no existe son el mismo 404. También lo son un artículo que nadie
+    de esa empresa hizo y uno que no existe.
   - Encenderlo o apagarlo queda en la auditoría; leerlo, no.
 - **Dirección para clientes (`CUSTOMER_PUBLIC_URL`, §8).** Opcional, una por instalación, con un nombre distinto del de esta. Ahí
   responden solo las páginas de los certificados, con el logotipo que muestran, y un enlace que empieza con la dirección de la
@@ -1210,7 +1214,8 @@ Decisiones donde los documentos no decían. Ninguna cambia un ADR vigente, salvo
 | Certificados con enlace público (la llave del producto) | `KnowledgeSettings.sharesCertificates` |
 | Hacer público mi certificado (la llave de la persona) | `ShareCertificate` (`PUT /v1/me/certificates/:id/public-link`); `CertificateLink` |
 | Página pública de un certificado | `GetCertificatePage` (`GET /v1/public/certificates/:code`) |
-| Avance por empresa; «Avance de tu empresa» | company progress; `ListCompanyPeople`, `GetCompanyPerson` (`GET /v1/me/company-progress/people` y `/people/:id`) |
+| Avance por empresa; «Avance de tu empresa», «Por persona» | company progress; `ListCompanyPeople`, `GetCompanyPerson` (`GET /v1/me/company-progress/people` y `/people/:id`) |
+| «Por ruta y artículo» | `CompletedSubject`; `ListCompanySubjects`, `GetCompanySubject` (`GET /v1/me/company-progress/subjects` y `/subjects/:id`) |
 | Las empresas ven el avance de su gente (la llave del producto) | `KnowledgeSettings.showsCompanyProgress` |
 | Quien sigue la capacitación de su empresa | `companyScope` en el token del producto (ADR-0023) |
 | Dirección para clientes | `CUSTOMER_PUBLIC_URL` (en el chart, `customerPublicUrl`) |

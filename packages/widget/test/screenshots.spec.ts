@@ -353,7 +353,7 @@ for (const [device, viewport] of Object.entries({ ...viewports, narrow: { width:
   }
 }
 
-// ADR-0170 §10: the people of the company, for whoever follows them: the button beside «Mis certificados», the list, by pages too, and what some of them did.
+// ADR-0170 §10: the progress of the company, for whoever follows it: the button beside «Mis certificados», its people, by pages too, with what some of them did, and the same by path and by article.
 for (const [device, viewport] of Object.entries({ ...viewports, narrow: { width: 320, height: 640 } })) {
   for (const theme of device === 'narrow' ? ['light'] : ['light', 'dark']) {
     test(`academy company, ${device}, ${theme}: offered, listed, by pages, and what each did`, async ({ page }) => {
@@ -389,8 +389,18 @@ for (const [device, viewport] of Object.entries({ ...viewports, narrow: { width:
       await part('person-button').nth(5).click();
       await expect(part('person-paths')).toBeVisible();
       await shoot('person-exam-only');
+      await part('back').click();
+      await part('company-way').last().click();
+      await expect(part('done-articles')).toBeVisible();
+      await shoot('by-subject');
+      for (const [title, view] of [['Primeros pasos en la obra', 'subject-path'], ['por 4 personas', 'subject-article'], ['Examen aprobado por 2 personas', 'subject-exam']] as const) {
+        await part('subject-button').filter({ hasText: title }).last().click();
+        await expect(part('subject-people')).toBeVisible();
+        await shoot(view);
+        await part('back').click();
+      }
 
-      await page.route('**/company-progress/people?*', (route: Route) => route.continue({ url: route.request().url().replace('limit=100', 'limit=3') }));
+      await page.route(/\/company-progress\/[^?]+\?/, (route: Route) => route.continue({ url: route.request().url().replace('limit=100', 'limit=3') }));
       await open();
       await part('company-progress').click();
       await expect(part('more-people')).toBeVisible();
@@ -399,6 +409,10 @@ for (const [device, viewport] of Object.entries({ ...viewports, narrow: { width:
       await part('more-people').click();
       await expect(part('more-error')).toBeVisible();
       await shoot('page-failed');
+      await part('company-way').last().click();
+      await part('subject-button').filter({ hasText: 'por 4 personas' }).click();
+      await expect(part('more-people')).toBeVisible();
+      await shoot('subject-pages');
 
       await page.route('**/company-progress/people?*', (route: Route) => route.fulfill({ json: { total: 0, items: [], nextCursor: null } }));
       await open();

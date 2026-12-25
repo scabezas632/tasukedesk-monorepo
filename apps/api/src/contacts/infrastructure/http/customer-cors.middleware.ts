@@ -35,8 +35,8 @@ export const CUSTOMER_ROUTES: readonly CustomerRoute[] = [
   // ADR-0170 §7: the customer's certificates, one of them, and its name corrected.
   { path: /^\/v1\/me\/certificates\/?$/, methods: ['GET'] },
   { path: /^\/v1\/me\/certificates\/[^/]+(\/(name|public-link))?\/?$/, methods: ['PUT'] },
-  // ADR-0170 §10: what the people of the customer's company completed and passed, and what one of them did.
-  { path: /^\/v1\/me\/company-progress\/people(\/[^/]+)?\/?$/, methods: ['GET'] },
+  // ADR-0170 §10: what the people of the customer's company completed and passed, by person and by path and article, and one of each.
+  { path: /^\/v1\/me\/company-progress\/(people|subjects)(\/[^/]+)?\/?$/, methods: ['GET'] },
   // ADR-0170 §1, §4: the articles offered before a ticket and that they were shown; one of them with its images and where to watch its videos, and that it was read.
   { path: /^\/v1\/me\/article-suggestions(\/shown)?\/?$/, methods: ['POST'] },
   { path: /^\/v1\/me\/articles\/[^/]+(\/(images|videos)\/[^/]+)?\/?$/, methods: ['GET'] },

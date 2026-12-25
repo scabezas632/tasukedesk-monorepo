@@ -181,8 +181,9 @@ describe('<tasuke-academy>', () => {
       expect(text(part(gone.element, 'error'))).toContain('Este tema ya no está disponible.');
       expect(part(gone.element, 'error')?.querySelector('button')).toBeNull();
       const failed = await opened({ [`GET /v1/me/academy/sections/${ACCESS}`]: [respond.problem(500, 'INTERNAL_ERROR'), respond.json(section)] });
+      part(failed.element, 'error')?.querySelector('button')?.focus();
       await click(failed.element, part(failed.element, 'error')?.querySelector('button'));
-      expect(headings(failed.element)).toHaveLength(4);
+      expect([headings(failed.element).length, focused(failed.element)?.tagName]).toEqual([4, 'H2']); // the button went
     });
 
     it('is not drawn by an answer that arrives after the customer left it', async () => {
@@ -628,8 +629,9 @@ describe('<tasuke-academy>', () => {
       expect(text(part(gone.element, 'error'))).toContain('Esta ruta ya no está disponible.');
       expect(part(gone.element, 'error')?.querySelector('button')).toBeNull();
       const failed = await opened({ [GET]: [respond.problem(500, 'INTERNAL_ERROR'), respond.json(path())] });
+      part(failed.element, 'error')?.querySelector('button')?.focus();
       await click(failed.element, part(failed.element, 'error')?.querySelector('button'));
-      expect(parts(failed.element, 'article-button')).toHaveLength(3);
+      expect([parts(failed.element, 'article-button').length, focused(failed.element)?.tagName]).toEqual([3, 'H2']);
     });
 
     it.each([

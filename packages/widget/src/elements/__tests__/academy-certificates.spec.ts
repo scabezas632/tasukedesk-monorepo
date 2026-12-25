@@ -179,8 +179,10 @@ describe('<tasuke-academy>: the certificates', () => {
       const loading = await seeing({ [OPEN]: never });
       expect([text(shadow(loading.element).querySelector('h2')), part(loading.element, 'skeleton') === null]).toEqual(['Tu certificado', false]);
       const { element } = await seeing({ [OPEN]: [respond.problem(500, 'INTERNAL'), respond.json(certificate())] });
+      shadow(element).querySelector<HTMLElement>('.state-error button')?.focus();
       await click(element, shadow(element).querySelector<HTMLElement>('.state-error button'));
       expect(said(element)).toContain('Ana Pérez');
+      expect(focused(element)?.tagName).toBe('H2'); // the button went
     });
 
     it('says what to do when the account has no name, and when there is nothing to open any more', async () => {

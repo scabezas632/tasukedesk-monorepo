@@ -497,8 +497,8 @@ Los elementos son:
     abre LinkedIn con ese enlace, y los datos que pide su perfil. Ni la academia ni la API le mandan nada a LinkedIn. Dentro de
     un `<iframe>` de otro origen, los botones de copiar necesitan `allow="clipboard-write"`; sin él, avisan que no pudieron.
   - **El avance de una empresa** lo ve, en «Avance de tu empresa», quien sigue la capacitación de su gente
-    (`GET /v1/me/company-progress/people`). Hacen falta tres cosas: que el administrador del producto encienda «Las empresas ven
-    el avance de su gente» en Tasuke Dojo; que el token traiga `companyScope: true`
+    (`GET /v1/me/company-progress/people`, y `/subjects` por ruta y artículo). Hacen falta tres cosas: que el administrador del
+    producto encienda «Las empresas ven el avance de su gente» en Tasuke Dojo; que el token traiga `companyScope: true`
     ([ADR-0023](adr/0023-identidad-del-cliente-en-el-widget.md)), y que esa persona tenga una empresa en Tasuke Desk, por el claim
     `company`, por el dominio de su correo o porque alguien la vinculó
     ([ADR-0032](adr/0032-contactos-resolucion-y-administracion.md)). Si el token trae `company`, tiene que ser el nombre de una

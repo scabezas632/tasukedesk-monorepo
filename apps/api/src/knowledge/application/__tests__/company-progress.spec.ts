@@ -13,9 +13,9 @@ import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { InvalidListQueryError } from '../../../shared/kernel/domain-error.js';
 import { Article } from '../../domain/article.js';
-import { CompanyPersonNotFoundError, CompanyProgressNotAllowedError } from '../../domain/company-progress.errors.js';
+import { CompanyPersonNotFoundError, CompanyProgressNotAllowedError, CompanySubjectNotFoundError } from '../../domain/company-progress.errors.js';
 import { LearningPath } from '../../domain/learning-path.js';
-import { GetCompanyPerson, ListCompanyPeople } from '../company-progress.js';
+import { GetCompanyPerson, GetCompanySubject, ListCompanyPeople, ListCompanySubjects } from '../company-progress.js';
 
 const id = (suffix: string): string => `00000000-0000-7000-8000-0000000000${suffix}`;
 const [HELP, BILLING, GROUP, EDITH] = [id('aa'), id('ab'), id('b1'), id('e0')];
@@ -36,6 +36,8 @@ describe('the progress of a company', () => {
   let company: Map<string, string>;
   let list: ListCompanyPeople;
   let person: GetCompanyPerson;
+  let subjects: ListCompanySubjects;
+  let subject: GetCompanySubject;
   let enter: string;
   let pay: string;
   let start: string;
@@ -70,7 +72,7 @@ describe('the progress of a company', () => {
       customers: new FakeKnowledgeCustomers({ productIds: [HELP, BILLING], aliases: [] }),
       people: { colleaguesOf: (contactId: string) => Promise.resolve<ReadonlyMap<string, string>>(company.has(contactId) ? company : new Map()) },
     };
-    [list, person] = [new ListCompanyPeople(deps), new GetCompanyPerson(deps)];
+    [list, person, subjects, subject] = [new ListCompanyPeople(deps), new GetCompanyPerson(deps), new ListCompanySubjects(deps), new GetCompanySubject(deps)];
     [enter, pay] = [await published('Entrar'), await published('Pagar', BILLING)];
     const path = expectOk(LearningPath.create({ productId: HELP, content: { title: 'Primeros pasos', description: 'd', articleIds: [enter], certificate: false } }, ctx()));
     expectOk(path.publish(ctx()));
@@ -87,6 +89,8 @@ describe('the progress of a company', () => {
       await complete(BETO, enter, 3);
       expectErr(await list.execute({ actor }), CompanyProgressNotAllowedError);
       expectErr(await person.execute({ actor, personId: BETO }), CompanyProgressNotAllowedError);
+      expectErr(await subjects.execute({ actor }), CompanyProgressNotAllowedError);
+      expectErr(await subject.execute({ actor, subjectId: enter }), CompanyProgressNotAllowedError);
     });
 
     it('where the product turned it on, and no longer once it turns it off', async () => {
@@ -95,6 +99,8 @@ describe('the progress of a company', () => {
       await turn(HELP, false);
       expectErr(await list.execute({ actor: follower() }), CompanyProgressNotAllowedError);
       expectErr(await person.execute({ actor: follower(), personId: BETO }), CompanyProgressNotAllowedError);
+      expectErr(await subjects.execute({ actor: follower() }), CompanyProgressNotAllowedError);
+      expectErr(await subject.execute({ actor: follower(), subjectId: enter }), CompanyProgressNotAllowedError);
     });
 
     it('with the token of a group, of its products that turned it on', async () => {
@@ -113,6 +119,8 @@ describe('the progress of a company', () => {
       await complete(EVA, enter, 3);
       expect(await people({}, follower({ contactId: EVA }))).toEqual({ total: 0, people: [], nextCursor: null });
       expectErr(await person.execute({ actor: follower({ contactId: EVA }), personId: EVA }), CompanyPersonNotFoundError);
+      expect(expectOk(await subjects.execute({ actor: follower({ contactId: EVA }) }))).toEqual([]);
+      expectErr(await subject.execute({ actor: follower({ contactId: EVA }), subjectId: enter }), CompanySubjectNotFoundError);
     });
   });
 
@@ -192,6 +200,75 @@ describe('the progress of a company', () => {
       await complete(EVA, enter, 3);
       await complete(CARLA, pay, 3, BILLING);
       for (const personId of [EVA, DANI, CARLA, id('ff'), 'nada', '']) expectErr(await person.execute({ actor: follower(), personId }), CompanyPersonNotFoundError);
+    });
+  });
+
+  describe('by path and by article', () => {
+    const did = async (actor = follower()) => expectOk(await subjects.execute({ actor }));
+    const who = async (subjectId: string, page: { readonly limit?: number; readonly cursor?: string } = {}, actor = follower()) => expectOk(await subject.execute({ actor, subjectId, ...page }));
+
+    it('is what somebody of the company completed or passed, with how many of them did and the last day', async () => {
+      await complete(ANA, enter, 3); // which is all the path has
+      await complete(BETO, enter, 4);
+      await pass(CARLA, start, 6);
+      await complete(EVA, enter, 7); // of another company
+      expect(await did()).toEqual([
+        { kind: 'PATH', id: start, title: 'Primeros pasos', completedCount: 2, passedCount: 1, lastAt: day(6) },
+        { kind: 'ARTICLE', id: enter, title: 'Entrar', completedCount: 2, passedCount: 0, lastAt: day(4) },
+      ]);
+    });
+
+    it('is of the products that show it', async () => {
+      await complete(BETO, enter, 3);
+      await complete(BETO, pay, 4, BILLING);
+      expect((await did(ofGroup)).map(({ title }) => title)).toEqual(['Primeros pasos', 'Entrar']);
+      expectErr(await subject.execute({ actor: ofGroup, subjectId: pay }), CompanySubjectNotFoundError);
+      await turn(BILLING, true);
+      expect((await did(ofGroup)).map(({ title }) => title)).toEqual(['Primeros pasos', 'Entrar', 'Pagar']);
+      expect((await who(pay, {}, ofGroup)).people.map(({ name }) => name)).toEqual(['Beto Díaz']);
+    });
+
+    it('of one of them is who completed it or passed its exam, and when, by name, with whoever has no name to show at the end', async () => {
+      company = new Map([[CARLA, 'carla@acme.example.com'], [BETO, 'Beto Díaz'], [ANA, 'Ana Rivas'], [DANI, 'Dani Soto']]);
+      await complete(BETO, enter, 4);
+      await complete(ANA, enter, 3);
+      await pass(ANA, start, 9);
+      await pass(CARLA, start, 6);
+      expect(await who(start.toUpperCase())).toEqual({
+        kind: 'PATH',
+        id: start,
+        title: 'Primeros pasos',
+        completedCount: 2,
+        passedCount: 2,
+        lastAt: day(9),
+        people: [
+          { id: ANA, name: 'Ana Rivas', completedAt: day(3), passedAt: day(9) },
+          { id: BETO, name: 'Beto Díaz', completedAt: day(4), passedAt: null },
+          { id: CARLA, name: null, completedAt: null, passedAt: day(6) },
+        ],
+        nextCursor: null,
+      });
+      expect((await who(enter)).people.map(({ name }) => name)).toEqual(['Ana Rivas', 'Beto Díaz']);
+    });
+
+    it('comes a page of people at a time, and counts them all', async () => {
+      for (const contactId of company.keys()) await complete(contactId, enter, 3);
+      const first = await who(enter, { limit: 3 });
+      expect([first.completedCount, first.people.map(({ name }) => name)]).toEqual([4, ['Ana Rivas', 'Beto Díaz', 'Carla Núñez']]);
+      expect(await who(enter, { limit: 3, cursor: first.nextCursor ?? '' })).toMatchObject({ completedCount: 4, people: [{ name: 'Dani Soto' }], nextCursor: null });
+      expect(Buffer.from(first.nextCursor ?? '', 'base64url').toString('utf8')).not.toMatch(/carla|núñez/i);
+      company.delete(CARLA); // whoever the page ended with left: nobody is missed
+      expect((await who(enter, { limit: 3, cursor: first.nextCursor ?? '' })).people.map(({ name }) => name)).toEqual(['Ana Rivas', 'Beto Díaz', 'Dani Soto']);
+    });
+
+    it.each([['limit', { limit: 0 }], ['limit', { limit: 101 }], ['cursor', { cursor: 'nada' }]] as const)('refuses a page nobody could ask for: %s', async (field, page) => {
+      expect(expectErr(await subject.execute({ actor: follower(), subjectId: enter, ...page }), InvalidListQueryError)).toMatchObject({ field });
+    });
+
+    it('is the same not found for what nobody of the company did, for what others did, for what is no longer read and for what is nothing', async () => {
+      await complete(EVA, enter, 3);
+      await complete(BETO, pay, 3, BILLING);
+      for (const subjectId of [enter, start, pay, BETO, id('ff'), 'nada', '']) expectErr(await subject.execute({ actor: follower(), subjectId }), CompanySubjectNotFoundError);
     });
   });
 });

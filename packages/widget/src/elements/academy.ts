@@ -1,9 +1,22 @@
-import type { Academy, AcademyArticle, AcademyPath, AcademyPathSummary, AcademySection, AcademySectionSummary, AcademyTopic, CustomerExam, OfferedCertificateList, OfferedExam } from '@tasuke/sdk';
+import type {
+  Academy,
+  AcademyArticle,
+  AcademyPath,
+  AcademyPathSummary,
+  AcademySection,
+  AcademySectionSummary,
+  AcademyTopic,
+  CompanyPersonList,
+  CompanySubjectList,
+  CustomerExam,
+  OfferedCertificateList,
+  OfferedExam,
+} from '@tasuke/sdk';
 import { css, html, nothing } from 'lit';
 import type { PropertyValues, TemplateResult } from 'lit';
 import { cache } from 'lit/directives/cache.js';
 import { live } from 'lit/directives/live.js';
-import { completeArticle, readAcademy, readCertificates, readCompanyPeople, readPath, readSection, searchArticles } from '../api/academy-api.js';
+import { completeArticle, readAcademy, readCertificates, readCompanyPeople, readCompanySubjects, readPath, readSection, searchArticles } from '../api/academy-api.js';
 import type { WidgetApi } from '../api/widget-api.js';
 import { formatDay } from '../format/dates.js';
 import { translateAcademy } from '../i18n/academy-messages.js';
@@ -11,12 +24,12 @@ import type { AcademyKey } from '../i18n/academy-messages.js';
 import { theme } from '../theme/theme.js';
 import { certificateStyles, CertificateViewer, renderCertificate, renderCertificateList, renderSeeCertificate } from './academy-certificates.js';
 import type { OpenCertificate } from './academy-certificates.js';
-import { companyStyles, PersonViewer, renderCompanyPeople, renderPerson, startOf, withPage } from './academy-company.js';
-import type { CompanyPeople, OpenPerson } from './academy-company.js';
+import { companyStyles, PersonViewer, renderCompanyPeople, renderCompanySubjects, renderPerson, renderSubject, renderWays, seeMore, startOf, SubjectViewer } from './academy-company.js';
+import type { CompanyWay, Paged } from './academy-company.js';
 import { examStyles, ExamTaker, renderExam, renderExamOffer, renderExamStep } from './academy-exam.js';
 import type { OpenExam } from './academy-exam.js';
 import { countOf, inPlace, isDue, isStarted, nextOf, pathStyles, renderMark, renderProgress, renderStep } from './academy-paths.js';
-import { isGone, LatestRead, LOADING, settled } from './academy-read.js';
+import { isGone, LatestRead, LOADING, renderUnread, settled } from './academy-read.js';
 import type { Read } from './academy-read.js';
 import { ArticleReader } from './article-reader.js';
 import type { ArticleReadDetail, ArticleToRead, OpenArticle } from './article-reader.js';
@@ -40,8 +53,8 @@ const ACADEMY = ['apiUrl', 'productKey', 'groupKey'] as const;
 /** How many paths the home shows until it is asked for all of them. */
 const PATHS_SHOWN = 5;
 
-/** What is open in place of the home, a section, a path, «Mis certificados» or «Avance de tu empresa»: its name is known from there. */
-interface OpenList<K extends 'section' | 'path' | 'certificates' | 'company', T> {
+/** What is open in place of the home, a section, a path, «Mis certificados» or «Avance de tu empresa», in one of its two ways: its name is known from there. */
+interface OpenList<K extends 'section' | 'path' | 'certificates' | CompanyWay, T> {
   readonly kind: K;
   readonly id: string;
   readonly label: string | null;
@@ -50,19 +63,24 @@ interface OpenList<K extends 'section' | 'path' | 'certificates' | 'company', T>
 type OpenSection = OpenList<'section', AcademySection>;
 type OpenPath = OpenList<'path', AcademyPath>;
 type OpenCertificates = OpenList<'certificates', OfferedCertificateList>;
-type OpenCompany = OpenList<'company', CompanyPeople>;
-type OpenListed = OpenSection | OpenPath | OpenCertificates | OpenCompany;
+type OpenPeople = OpenList<'people', Paged<CompanyPersonList>>;
+type OpenSubjects = OpenList<'subjects', CompanySubjectList>;
+type OpenListed = OpenSection | OpenPath | OpenCertificates | OpenPeople | OpenSubjects;
+
+/** «Avance de tu empresa», seen one way or the other: it is the same place, so going from one to the other leaves the focus on what was pressed. */
+const companyBy = (kind: CompanyWay): OpenListed => ({ kind, id: 'company', label: null, content: LOADING });
+const isOfCompany = (list: OpenListed): list is OpenPeople | OpenSubjects => list.kind === 'people' || list.kind === 'subjects';
 
 /**
- * Where the customer is. A list lies over the home, an article over either, somebody of their company over the list of its people, an exam over its article or its path, and a certificate over
- * whichever it was opened from.
+ * Where the customer is. A list lies over the home, an article over either, a row of «Avance de tu empresa» over it, an exam over its article or its path, and a certificate over whichever it was
+ * opened from.
  */
 interface Place {
-  readonly kind: 'home' | 'list' | 'person' | 'article' | 'exam' | 'certificate';
+  readonly kind: 'home' | 'list' | 'row' | 'article' | 'exam' | 'certificate';
   readonly id: string;
 }
 
-const DEPTH: Readonly<Record<Place['kind'], number>> = { home: 0, list: 1, person: 2, article: 2, exam: 3, certificate: 4 };
+const DEPTH: Readonly<Record<Place['kind'], number>> = { home: 0, list: 1, row: 2, article: 2, exam: 3, certificate: 4 };
 
 /** The topics of a section, which the API lists each before those inside it, by branch. */
 const branchesOf = (topics: readonly AcademyTopic[]): AcademyTopic[][] =>
@@ -81,7 +99,7 @@ const withContent = <K extends OpenListed['kind'], T>(list: OpenList<K, T>, cont
 /**
  * The academy of a product, or of a group of them (ADR-0170 §8), in a page of the product: its paths with how far the customer is in each (§5), its published articles by section
  * (a first-level topic, or an alias of the group), a search, each article with «¿Te sirvió?» and «Marcar como leído», or its exam (§6), and «Mis certificados» (§7). Whoever follows the training
- * of their company also sees what its people completed or passed (§10).
+ * of their company also sees what its people completed or passed, by person and by path and article (§10).
  *
  * `article-id` is the article open, whoever opened it: the customer (it is reflected), the page, or `?tasuke-article=<id>` in the page's address, read once. The page takes it
  * off to go back. The element never writes the page's address: a page with a router does, from `tasuke:article-opened` and `tasuke:article-closed` ({ articleId }), which
@@ -91,7 +109,7 @@ const withContent = <K extends OpenListed['kind'], T>(list: OpenList<K, T>, cont
  * Parts: `header`, `note`, `my-certificates`, `company-progress`, `search`, `search-field`, `found`, `results`, `paths`, `path-button`, `progress`, `all-paths`, `section`, `all-articles`, `topic`, `back`,
  * `path-description`, `path-progress`, `path-continue`, `path-articles`, `article-button`, `updated`, those of `renderArticleCard`, `article-question`, `article-resolved`,
  * `article-unresolved`, `thanks`, `completion`, `completed`, `complete`, `complete-note`, `complete-error`, `see-certificate`, `next`, `path-done`, `to-path`, `certificates`,
- * `certificate-button`, those of an exam (`academy-exam.ts`), of a certificate (`academy-certificates.ts`) and of the people of the company (`academy-company.ts`), `state`, `skeleton`, `tasu`.
+ * `certificate-button`, those of an exam (`academy-exam.ts`), of a certificate (`academy-certificates.ts`) and of the progress of the company (`academy-company.ts`), `state`, `skeleton`, `tasu`.
  */
 export class TasukeAcademy extends TasukeElement {
   static override styles = [
@@ -227,10 +245,11 @@ export class TasukeAcademy extends TasukeElement {
       .results {
         max-width: calc(70ch + 2 * var(--_space-4));
       }
-      .question .secondary[aria-pressed='true'] {
+      /* The one of several that is chosen, which also carries a check. */
+      .secondary[aria-pressed='true'] {
         border-color: var(--_accent);
       }
-      .question .secondary svg {
+      .secondary[aria-pressed] svg {
         flex: none;
         color: var(--_accent);
       }
@@ -264,6 +283,7 @@ export class TasukeAcademy extends TasukeElement {
   private readonly exams = new ExamTaker(this, (exam) => this.examPassed(exam));
   private readonly certificates = new CertificateViewer(this);
   private readonly person = new PersonViewer(this);
+  private readonly subject = new SubjectViewer(this);
   /** What the open certificate was opened from. */
   private under: Place | undefined;
   /** The article last pressed: it opens under its title before it is read. */
@@ -320,8 +340,9 @@ export class TasukeAcademy extends TasukeElement {
     this.followArticle();
     // An exam is open over its article or its path: without it under, it is not.
     if (this.exams.open !== undefined && this.exams.open.id !== (this.reader.open ?? this.list)?.id) this.exams.close();
-    // Somebody of the company is open over the list of its people, unless the page opened an article.
-    if (this.person.open !== undefined && (this.list?.kind !== 'company' || this.reader.open !== undefined)) this.person.close();
+    // A row of «Avance de tu empresa» is open over its list, unless the page opened an article.
+    if (this.person.open !== undefined && (this.list?.kind !== 'people' || this.reader.open !== undefined)) this.person.close();
+    if (this.subject.open !== undefined && (this.list?.kind !== 'subjects' || this.reader.open !== undefined)) this.subject.close();
     // So is a certificate over what it was opened from.
     if (this.certificates.open !== undefined && !isSame(this.below, this.under)) this.certificates.close();
   }
@@ -392,7 +413,7 @@ export class TasukeAcademy extends TasukeElement {
   private get below(): Place {
     if (this.exams.open !== undefined) return { kind: 'exam', id: this.exams.open.id };
     if (this.reader.open !== undefined) return { kind: 'article', id: this.reader.open.id };
-    if (this.person.open !== undefined) return { kind: 'person', id: this.person.open.id };
+    if (this.row !== undefined) return { kind: 'row', id: this.row.row.id };
     return this.list === undefined ? { kind: 'home', id: '' } : { kind: 'list', id: this.list.id };
   }
 
@@ -423,6 +444,7 @@ export class TasukeAcademy extends TasukeElement {
   }
 
   private loadList(list: OpenListed): void {
+    this.peopleRead.drop();
     this.list = { ...list, content: LOADING };
     void this.readList();
   }
@@ -440,29 +462,15 @@ export class TasukeAcademy extends TasukeElement {
   private async readAgain(api: WidgetApi, list: OpenListed): Promise<OpenListed | undefined> {
     if (list.kind === 'section') return withContent(list, await this.listRead.of(readSection(api, list.id)));
     if (list.kind === 'path') return withContent(list, await this.listRead.of(readPath(api, list.id)));
-    if (list.kind === 'company') return withContent(list, await this.listRead.of(readCompanyPeople(api).then(startOf)));
+    if (list.kind === 'people') return withContent(list, await this.listRead.of(readCompanyPeople(api).then(startOf)));
+    if (list.kind === 'subjects') return withContent(list, await this.listRead.of(readCompanySubjects(api)));
     return withContent(list, await this.listRead.of(readCertificates(api)));
   }
 
-  /** «Ver más personas»: the next page goes under those there are. */
-  private async morePeople(): Promise<void> {
+  private morePeople(): void {
     const { api, list } = this;
-    if (api === undefined || list?.kind !== 'company' || list.content.kind !== 'ready') return;
-    const people = list.content.value;
-    if (people.nextCursor === null || people.loadingMore) return;
-    const show = (value: CompanyPeople): void => void (this.list = { ...list, content: { kind: 'ready', value } });
-    show({ ...people, loadingMore: true, moreError: undefined });
-    const page = await this.peopleRead.of(readCompanyPeople(api, people.nextCursor));
-    if (page === undefined || page.kind === 'loading') return; // they left, or the list was read again
-    if (page.kind === 'error' && !isGone(page.reason)) return show({ ...people, moreError: page.reason });
-    // The button goes with the last page, and with a progress that is no longer shown: the focus it had goes on to the first of those who came, stays with the last there is, or goes to the title.
-    const held = this.shadowRoot?.activeElement?.matches('[part~="more-people"]') === true;
-    if (page.kind === 'error') this.list = { ...list, content: page };
-    else show(withPage(people, page.value));
-    await this.updateComplete;
-    if (!held || this.renderRoot.querySelector('[part~="more-people"]') !== null) return;
-    const rows = this.renderRoot.querySelectorAll<HTMLElement>('[part~="person-button"]');
-    (rows[Math.min(people.items.length, rows.length - 1)] ?? this.renderRoot.querySelector('h2'))?.focus();
+    if (api === undefined || list?.kind !== 'people' || list.content.kind !== 'ready') return;
+    void seeMore({ host: this, read: this.peopleRead, people: list.content.value, ask: (cursor) => readCompanyPeople(api, cursor), show: (content) => (this.list = { ...list, content }) });
   }
 
   private closeList(): void {
@@ -476,15 +484,24 @@ export class TasukeAcademy extends TasukeElement {
     this.moved = true;
   }
 
-  private seePerson(person: Pick<OpenPerson, 'id' | 'name'>, origin: Element): void {
-    this.origins.set('person', origin);
-    this.moved = true;
-    this.person.see(person);
+  /** The row of «Avance de tu empresa» that is open. */
+  private get row(): (typeof this.person | typeof this.subject)['open'] {
+    return this.person.open ?? this.subject.open;
   }
 
-  private closePerson(): void {
-    this.person.close();
+  private seeRow(origin: Element, see: () => void): void {
+    this.origins.set('row', origin);
     this.moved = true;
+    see();
+  }
+
+  private leaveRow(): void {
+    const { row, list } = this;
+    this.person.close();
+    this.subject.close();
+    this.moved = true;
+    // The list still has what is no longer there.
+    if (list !== undefined && row?.content.kind === 'error' && isGone(row.content.reason)) this.loadList(list);
   }
 
   private openArticle(article: ArticleToRead, origin?: Element): void {
@@ -624,7 +641,9 @@ export class TasukeAcademy extends TasukeElement {
     if (this.certificates.open !== undefined) return this.renderCertificate(this.certificates.open);
     if (this.exams.open !== undefined) return this.renderExam(this.exams.open);
     if (this.reader.open !== undefined) return this.renderArticle(this.reader.open);
-    if (this.person.open !== undefined) return renderPerson(this, this.person, this.person.open, { text: this.backText, leave: () => this.closePerson() });
+    const back = { text: this.backText, leave: () => this.leaveRow() };
+    if (this.person.open !== undefined) return renderPerson(this, this.person, this.person.open, back);
+    if (this.subject.open !== undefined) return renderSubject(this, this.subject, this.subject.open, back);
     if (this.list !== undefined) return this.renderList(this.list);
     return this.renderHome(this.home);
   }
@@ -682,8 +701,7 @@ export class TasukeAcademy extends TasukeElement {
 
   /** ADR-0170 §10: for whoever follows the training of their company, where their product shows it. */
   private renderCompanyProgress(): TemplateResult {
-    const open = (origin: Element): void => this.openList({ kind: 'company', id: 'company', label: null, content: LOADING }, origin);
-    return html`<button type="button" class="secondary" part="company-progress" @click=${(event: Event) => open(event.currentTarget as Element)}>${this.t('academy.companyProgress')}</button>`;
+    return html`<button type="button" class="secondary" part="company-progress" @click=${(event: Event) => this.openList(companyBy('people'), event.currentTarget as Element)}>${this.t('academy.companyProgress')}</button>`;
   }
 
   /** What the search is doing, or how much it found. When it found nothing the view says so by itself, so here it is only said to assistive technology. */
@@ -758,7 +776,7 @@ export class TasukeAcademy extends TasukeElement {
   }
 
   private nameOf(list: OpenListed): string {
-    if (list.kind === 'company') return this.t('academy.companyProgress');
+    if (isOfCompany(list)) return this.t('academy.companyProgress');
     return list.kind === 'certificates' ? this.t('academy.myCertificates') : this.labelOf(list);
   }
 
@@ -766,17 +784,25 @@ export class TasukeAcademy extends TasukeElement {
     const title = this.nameOf(list);
     return html`<div class="view">
       <button type="button" class="quiet back" part="back" @click=${() => this.leaveList()}>${this.t('academy.back')}</button>
-      ${list.kind === 'certificates' || list.kind === 'company' ? html`<header class="head" part="header"><h2 tabindex="-1">${title}</h2></header>` : this.renderHead(title)} ${this.renderListContent(list)}
+      ${list.kind === 'certificates' || isOfCompany(list) ? html`<header class="head" part="header"><h2 tabindex="-1">${title}</h2></header>` : this.renderHead(title)}
+      ${isOfCompany(list) ? renderWays(this, list.kind, (way) => this.loadList(companyBy(way))) : nothing} ${this.renderListContent(list)}
     </div>`;
   }
 
   private renderListContent(list: OpenListed): TemplateResult {
-    const { content } = list;
-    if (content.kind === 'loading') return renderState<AcademyKey>(this, { kind: 'loading', shape: 'list' });
-    if (content.kind === 'error') return renderState<AcademyKey>(this, { kind: 'error', textKey: content.reason, ...(isGone(content.reason) ? { pose: 'searching' } : { retry: () => this.loadList(list) }) });
-    if ('total' in content.value) return renderCompanyPeople(this, content.value, { see: (person, row) => this.seePerson(person, row), more: () => void this.morePeople() });
-    if ('items' in content.value) return renderCertificateList(this, content.value.items, (id, row) => this.seeCertificate(id, row));
-    return 'topics' in content.value ? this.renderSection(content.value) : this.renderPath(content.value);
+    if (list.content.kind !== 'ready') return renderUnread(this, list.content, () => this.loadList(list));
+    switch (list.kind) {
+      case 'section':
+        return this.renderSection(list.content.value);
+      case 'path':
+        return this.renderPath(list.content.value);
+      case 'certificates':
+        return renderCertificateList(this, list.content.value.items, (id, row) => this.seeCertificate(id, row));
+      case 'people':
+        return renderCompanyPeople(this, list.content.value, { see: (person, row) => this.seeRow(row, () => this.person.see(person)), more: () => this.morePeople() });
+      case 'subjects':
+        return renderCompanySubjects(this, list.content.value, (subject, row) => this.seeRow(row, () => this.subject.see(subject)));
+    }
   }
 
   private renderPath(path: AcademyPath): TemplateResult {

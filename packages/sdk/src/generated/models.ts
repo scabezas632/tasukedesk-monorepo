@@ -3438,6 +3438,84 @@ export interface CompanySlaPolicies {
   items: CompanySlaPoliciesItemsItem[];
 }
 
+export type CompanySubjectKind = typeof CompanySubjectKind[keyof typeof CompanySubjectKind];
+
+
+export const CompanySubjectKind = {
+  ARTICLE: 'ARTICLE',
+  PATH: 'PATH',
+} as const;
+
+export interface SubjectPerson {
+  /**
+     * @nullable
+     * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+     */
+  completedAt: string | null;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  /** @nullable */
+  name: string | null;
+  /**
+     * @nullable
+     * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+     */
+  passedAt: string | null;
+}
+
+export interface CompanySubject {
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  completedCount: number;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  items: SubjectPerson[];
+  kind: CompanySubjectKind;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  lastAt: string;
+  /** @nullable */
+  nextCursor: string | null;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  passedCount: number;
+  title: string;
+}
+
+export type CompanySubjectSummaryKind = typeof CompanySubjectSummaryKind[keyof typeof CompanySubjectSummaryKind];
+
+
+export const CompanySubjectSummaryKind = {
+  ARTICLE: 'ARTICLE',
+  PATH: 'PATH',
+} as const;
+
+export interface CompanySubjectSummary {
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  completedCount: number;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  kind: CompanySubjectSummaryKind;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  lastAt: string;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  passedCount: number;
+  title: string;
+}
+
+export interface CompanySubjectList {
+  items: CompanySubjectSummary[];
+}
+
 export interface CompanySuggestion {
   /**
      * @minimum 1
@@ -13971,6 +14049,19 @@ export type ProfileUploadAvatarBody = {
 };
 
 export type CustomerCompanyProgressPeopleParams = {
+/**
+ * @minimum 1
+ * @maximum 100
+ */
+limit?: number;
+/**
+ * @minLength 1
+ * @maxLength 200
+ */
+cursor?: string;
+};
+
+export type CustomerCompanyProgressSubjectParams = {
 /**
  * @minimum 1
  * @maximum 100

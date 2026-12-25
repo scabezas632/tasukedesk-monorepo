@@ -45,7 +45,7 @@ import { ArticleTermIndex } from './application/article-term-index.js';
 import { AddressArticleVideoUpload, CompleteArticleVideo, StartArticleVideo, WatchArticleVideo } from './application/article-videos.js';
 import type { ArticleVideoDeps } from './application/article-videos.js';
 import { AnnulCertificate } from './application/certificate-annulment.js';
-import { GetCompanyPerson, ListCompanyPeople } from './application/company-progress.js';
+import { GetCompanyPerson, GetCompanySubject, ListCompanyPeople, ListCompanySubjects } from './application/company-progress.js';
 import type { CompanyProgressDeps } from './application/company-progress.js';
 import { GetAcademy, GetAcademySection, SearchArticles } from './application/customer-academy.js';
 import type { AcademyDeps } from './application/customer-academy.js';
@@ -406,7 +406,7 @@ class KnowledgeHandlerRegistration implements OnModuleInit {
       inject: [ARTICLE_REPOSITORY, KNOWLEDGE_SETTINGS_REPOSITORY, KNOWLEDGE_CUSTOMER_SOURCE, KNOWLEDGE_TOPIC_DIRECTORY, ArticleTermIndex, CLOCK],
     },
     ...[GetAcademy, GetAcademySection].map((useCase) => browsing<unknown>(useCase)),
-    ...[ListCompanyPeople, GetCompanyPerson].map((useCase) => followingCompany<unknown>(useCase)),
+    ...[ListCompanyPeople, GetCompanyPerson, ListCompanySubjects, GetCompanySubject].map((useCase) => followingCompany<unknown>(useCase)),
     { provide: ARTICLE_SEARCH, useFactory: (articles: ArticleRepository, terms: ArticleTermIndex): ArticleSearch => new MemoryArticleSearch(articles, terms), inject: [ARTICLE_REPOSITORY, ArticleTermIndex] },
     {
       provide: SearchArticles,

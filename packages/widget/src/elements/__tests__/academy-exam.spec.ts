@@ -403,8 +403,9 @@ describe('<tasuke-academy>: the exam', () => {
       await click(gone.element, part(gone.element, 'back'));
       expect(part(gone.element, 'article')).not.toBeNull();
       const { element } = await taking({ [GET]: [respond.problem(500, 'INTERNAL_ERROR'), respond.json(exam())] });
+      part(element, 'state')?.querySelector('button')?.focus();
       await click(element, part(element, 'state')?.querySelector('button'));
-      expect(parts(element, 'question')).toHaveLength(3);
+      expect([parts(element, 'question').length, focused(element)?.tagName]).toEqual([3, 'H2']); // the button went
       const loading = await taking({ [GET]: never });
       expect(part(loading.element, 'skeleton')).not.toBeNull();
       const off = await taking({ [POST]: respond.problem(404, 'EXAM_NOT_FOUND') });

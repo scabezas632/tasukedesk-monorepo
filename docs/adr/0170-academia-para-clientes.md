@@ -1,14 +1,14 @@
 # ADR-0170: Academia para clientes: artículos, rutas, examen y certificado
 
 - Estado: Aceptada (2026-12-24)
-- Implementación: Parcial (las etapas 1 y 2 están completas. De la 1: Tasuke Dojo en el panel, con el selector de
+- Implementación: Parcial (las etapas 1, 2 y 3 están completas. De la 1: Tasuke Dojo en el panel, con el selector de
   aplicación y los roles Autor y Editor; los artículos con sus estados, versiones, temas, tablas, avisos, imágenes y
   vigencia; las sugerencias del widget; lo que el agente ve de cada lectura y su borrado, y los indicadores. De la 2:
   `<tasuke-academy>` con los artículos por tema, el buscador, «¿Te sirvió?» y el nombre de la academia; «Insertar
   artículo» en la respuesta, con la dirección de la página; las rutas con el avance de cada cliente; los videos con su
   almacén; el examen; el certificado en «Mis certificados», con su enlace público, y la dirección para clientes, que por
-  ahora sirve solo las páginas de los certificados. De la 3: «Avance de tu empresa», persona por persona. Faltan verlo por
-  ruta y por artículo, y las etapas 4 y 5)
+  ahora sirve solo las páginas de los certificados. De la 3: «Avance de tu empresa», por persona y por ruta y artículo.
+  Faltan las etapas 4 y 5)
 - Fecha: 2026-12-24
 - Decidido por el dueño del producto, 2026-12-24:
   - Tasuke Desk tendrá una academia para clientes, hecha desde cero. La documentación interna sigue en Notion.
@@ -467,6 +467,8 @@ La academia suma datos nuevos de cada persona: avance, intentos, votos y certifi
   - Al implementarlo se fijó que:
     - **Aparece quien completó o aprobó algo** de lo que hoy está publicado, también quien sigue la capacitación. A quien no
       hizo nada no se lo nombra, así que la lista no dice quién falta.
+    - **Se ve por persona, o por ruta y artículo.** Son los mismos hechos: de cada ruta y de cada artículo, cuántas personas
+      lo completaron, cuántas aprobaron su examen, quiénes son y cuándo. El que nadie hizo no aparece.
     - **Cuenta todo lo que hizo esa persona,** también antes de encenderlo o de llegar a esa empresa. Si cambia de empresa,
       deja de verlo la anterior desde que Tasuke Desk tiene la nueva: un token que nombra una que no está registrada no la
       cambia ([ADR-0032](0032-contactos-resolucion-y-administracion.md)).

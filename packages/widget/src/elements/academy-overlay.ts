@@ -1,7 +1,7 @@
 import type { ReactiveController, ReactiveControllerHost } from 'lit';
 import type { WidgetApi } from '../api/widget-api.js';
 
-interface OverlayHost extends ReactiveControllerHost, HTMLElement {
+export interface OverlayHost extends ReactiveControllerHost, HTMLElement {
   readonly api: WidgetApi | undefined;
 }
 

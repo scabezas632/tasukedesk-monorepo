@@ -1,7 +1,23 @@
 // @vitest-environment node
 import { createClient, TasukeApiError } from '@tasuke/sdk';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { answerExam, completeArticle, correctCertificate, openCertificate, readAcademy, readCertificates, readCompanyPeople, readCompanyPerson, readExam, readPath, readSection, searchArticles, shareCertificate } from '../../src/api/academy-api.ts';
+import {
+  answerExam,
+  completeArticle,
+  correctCertificate,
+  openCertificate,
+  readAcademy,
+  readCertificates,
+  readCompanyPeople,
+  readCompanyPerson,
+  readCompanySubject,
+  readCompanySubjects,
+  readExam,
+  readPath,
+  readSection,
+  searchArticles,
+  shareCertificate,
+} from '../../src/api/academy-api.ts';
 import { WidgetApi } from '../../src/api/widget-api.ts';
 import { startDevServer } from '../dev-server.ts';
 import { DEMO_ACADEMY, DEMO_ARTICLES, DEMO_EXAMS, DEMO_IMAGE, DEMO_PATHS, DEMO_VIDEO } from '../demo-articles.ts';
@@ -285,8 +301,10 @@ describe('the fake customer API', () => {
     await expect(shareCertificate(ana, path.id, true)).rejects.toMatchObject({ status: 409, code: 'CERTIFICATE_ANNULLED' });
   });
 
+  const follower = (): WidgetApi => new WidgetApi({ apiUrl: server.url, productKey: server.productKey, getToken: () => tokenFor('boss', undefined, true) });
+
   it('says what the people of the company did, by name and by pages, only to whoever follows them', async () => {
-    const [ana, boss] = [apiAs('ana'), new WidgetApi({ apiUrl: server.url, productKey: server.productKey, getToken: () => tokenFor('boss', undefined, true) })];
+    const [ana, boss] = [apiAs('ana'), follower()];
     expect([(await readAcademy(ana)).companyProgress, (await readAcademy(boss)).companyProgress]).toEqual([false, true]);
     const { total, items, nextCursor } = await readCompanyPeople(boss);
     expect([total, nextCursor, items.map(({ name }) => name)]).toEqual([DEMO_PEOPLE.length, null, DEMO_PEOPLE.map(({ name }) => name)]);
@@ -298,7 +316,42 @@ describe('the fake customer API', () => {
     const walker = items.find(({ name }) => name === 'Íñigo Paredes')?.id ?? '';
     expect(await readCompanyPerson(boss, walker)).toMatchObject({ name: 'Íñigo Paredes', paths: [{ title: DEMO_PATHS[0]?.title, completedAt: null, passedAt: '2026-11-30T15:00:00.000Z' }], articles: [{ completedAt: '2026-11-30T15:00:00.000Z' }, {}, {}] });
     await expect(readCompanyPerson(boss, 'nobody')).rejects.toMatchObject({ status: 404, code: 'COMPANY_PERSON_NOT_FOUND' });
-    for (const refused of [readCompanyPeople(ana), readCompanyPerson(ana, walker)]) await expect(refused).rejects.toMatchObject({ status: 403, code: 'COMPANY_PROGRESS_NOT_ALLOWED' });
+    for (const read of [() => readCompanyPeople(ana), () => readCompanyPerson(ana, walker)]) await expect(read()).rejects.toMatchObject({ status: 403, code: 'COMPANY_PROGRESS_NOT_ALLOWED' });
+  });
+
+  it('says who of them did each path and each article, the paths first and each kind by title', async () => {
+    const [ana, boss] = [apiAs('ana'), follower()];
+    const { items } = await readCompanySubjects(boss);
+    expect(items.map(({ kind, title, completedCount, passedCount }) => [kind, title, completedCount, passedCount])).toEqual([
+      ['PATH', 'Presupuestos de principio a fin', 2, 0],
+      ['PATH', 'Primeros pasos en la obra', 1, 2],
+      ['ARTICLE', 'Cambiar los datos de facturación', 2, 2],
+      ['ARTICLE', 'Cómo leer el avance financiero', 1, 0],
+      ['ARTICLE', 'Crear un presupuesto desde una plantilla', 2, 0],
+      ['ARTICLE', 'Exportar un presupuesto a Excel sin perder los decimales', 2, 0],
+      ['ARTICLE', 'Instalar la aplicación en tu teléfono', 4, 0],
+      ['ARTICLE', 'Recuperar el acceso a la aplicación', 3, 0],
+      ['ARTICLE', 'Subir el libro de obra desde el celular', 1, 0],
+      ['ARTICLE', 'Trabajar sin conexión en la obra', 2, 0],
+    ]);
+    const [, start] = items;
+    expect(start).toEqual({ kind: 'PATH', id: DEMO_PATHS[0]?.id, title: DEMO_PATHS[0]?.title, completedCount: 1, passedCount: 2, lastAt: '2026-12-18T15:00:00.000Z' });
+    expect(await readCompanySubject(boss, start?.id ?? '')).toEqual({
+      ...start,
+      items: [
+        { id: DEMO_PEOPLE[0]?.id, name: 'Andrea Muñoz', completedAt: '2026-12-18T15:00:00.000Z', passedAt: '2026-12-18T15:00:00.000Z' },
+        { id: DEMO_PEOPLE[5]?.id, name: 'Íñigo Paredes', completedAt: null, passedAt: '2026-11-30T15:00:00.000Z' },
+      ],
+      nextCursor: null,
+    });
+
+    const popular = items.find(({ completedCount }) => completedCount === 4)?.id ?? '';
+    const everybody = await readCompanySubject(boss, popular);
+    const first = await boss.request((client) => client.customerCompanyProgressSubject(popular, { limit: 3 }));
+    const rest = await readCompanySubject(boss, popular, first.nextCursor ?? '');
+    expect([first.items.length, [...first.items, ...rest.items], rest.nextCursor]).toEqual([3, everybody.items, null]);
+    await expect(readCompanySubject(boss, 'nothing')).rejects.toMatchObject({ status: 404, code: 'COMPANY_SUBJECT_NOT_FOUND' });
+    for (const read of [() => readCompanySubjects(ana), () => readCompanySubject(ana, popular)]) await expect(read()).rejects.toMatchObject({ status: 403, code: 'COMPANY_PROGRESS_NOT_ALLOWED' });
   });
 
   it('refuses a token for another product', async () => {

@@ -9,10 +9,9 @@ import type { AcademyKey } from '../i18n/academy-messages.js';
 import { renderSeeCertificate } from './academy-certificates.js';
 import { Overlay } from './academy-overlay.js';
 import type { AcademyHost } from './academy-paths.js';
-import { isGone, LatestRead, LOADING, reasonOf } from './academy-read.js';
+import { isGone, LatestRead, LOADING, reasonOf, renderUnread } from './academy-read.js';
 import type { Read } from './academy-read.js';
 import { check, chevron } from './icons.js';
-import { renderState } from './state-view.js';
 
 export const examStyles = css`
   .exam,
@@ -335,8 +334,7 @@ function renderAbout(host: AcademyHost, content: Read<CustomerExam>): TemplateRe
 
 function renderContent(host: AcademyHost, taker: ExamTaker, open: OpenExam, ways: ExamWays): TemplateResult {
   const { content } = open;
-  if (content.kind === 'loading') return renderState<AcademyKey>(host, { kind: 'loading', shape: 'list' });
-  if (content.kind === 'error') return renderState<AcademyKey>(host, { kind: 'error', textKey: content.reason, ...(isGone(content.reason) ? { pose: 'searching' } : { retry: () => taker.retry() }) });
+  if (content.kind !== 'ready') return renderUnread(host, content, () => taker.retry());
   return open.asking ? renderQuestions(host, taker, open, content.value) : renderResult(host, taker, open, content.value, ways);
 }
 

@@ -116,8 +116,8 @@
     lecturas, los intentos, el avance y los certificados.
   - **Su empresa ve lo que completó o aprobó, y cuándo, solo si el producto lo enciende** (viene apagado). Lo lee quien el
     producto marca en su token con `companyScope`, y solo de quienes hoy pertenecen a esa empresa: el nombre, los títulos y los
-    días; nunca el correo, la nota, los intentos ni lo que respondió (§10). El mismo aviso ya nombra a la empresa, esté encendido
-    o no.
+    días; nunca el correo, la nota, los intentos ni lo que respondió (§10). Lo ve por persona, o por ruta y artículo: son los
+    mismos datos. El mismo aviso ya nombra a la empresa, esté encendido o no.
   - **Un certificado guarda el nombre de la persona**, tal como lo mandaba su producto el día en que lo abrió, hasta que se pida
     borrarlo. Nunca su correo ni su nota (§7). Lo ven ella y los editores del producto. Emitirlo, corregirlo y anularlo queda en
     la auditoría solo con ids: ni el nombre ni el motivo.

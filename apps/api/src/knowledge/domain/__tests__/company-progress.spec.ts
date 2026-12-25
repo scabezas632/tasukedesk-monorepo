@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SuggestableArticle } from '../article.repository.js';
-import { accomplishmentsOf, lastDayOf } from '../company-progress.js';
+import { accomplishmentsOf, lastDayOf, subjectsOf } from '../company-progress.js';
 import type { OfferedAcademy } from '../company-progress.js';
 import type { PublishedPath } from '../learning-path.repository.js';
 import { NO_PROGRESS } from '../learning-progress.js';
@@ -57,5 +57,29 @@ describe('what a person did, as their company sees it', () => {
     expect(lastDayOf(accomplishmentsOf(academy(), did({ enter: 2, pay: 4 }, { path: 3 }, { path: 9 })))).toEqual(day(9));
     expect(lastDayOf(accomplishmentsOf(academy(), did({ enter: 2 })))).toEqual(day(2));
     expect(lastDayOf(accomplishmentsOf(academy(), NO_PROGRESS))).toBeNull();
+  });
+});
+
+/** ADR-0170 §10: the same facts by path and by article, for whoever wants to know how one of them goes. */
+describe('what the people of a company did, by path and by article', () => {
+  const of = (...everybody: readonly LearningProgress[]) => subjectsOf(everybody.map((progress) => accomplishmentsOf(academy(), progress)));
+
+  it('is each thing once, with how many completed it, how many passed its exam and the last day any of them did', () => {
+    expect(of(did({ enter: 2, keys: 5 }), did({ enter: 4 }, {}, { enter: 4, path: 8 }), did({ enter: 3 }))).toEqual([
+      { kind: 'PATH', id: 'path', title: 'Primeros pasos', completedCount: 1, passedCount: 1, lastAt: day(8) },
+      { kind: 'ARTICLE', id: 'enter', title: 'Sobre enter', completedCount: 3, passedCount: 1, lastAt: day(4) },
+      { kind: 'ARTICLE', id: 'keys', title: 'Sobre keys', completedCount: 1, passedCount: 0, lastAt: day(5) },
+    ]);
+  });
+
+  it('is the paths first, each kind by title, whoever did more and whenever they did', () => {
+    const paths = [path({ id: 'z', title: 'Ventas', articleIds: ['pay'] }), path({ id: 'a', title: 'Álbum', articleIds: ['pay'] }), path({ id: 'm', title: 'Mesa', articleIds: ['pay'] })];
+    const everybody = [did({ pay: 2, enter: 9 }), did({ pay: 3 })].map((progress) => accomplishmentsOf(academy({ paths }), progress));
+    expect(subjectsOf(everybody).map(({ id }) => id)).toEqual(['a', 'm', 'z', 'enter', 'pay']);
+  });
+
+  it('is nothing that nobody did', () => {
+    expect(of()).toEqual([]);
+    expect(of(NO_PROGRESS, did({ gone: 3 }))).toEqual([]);
   });
 });

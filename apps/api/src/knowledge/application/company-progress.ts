@@ -1,14 +1,14 @@
 import { pageBounds, pageOf } from '../../shared/application/page-query.js';
-import type { PageQuery } from '../../shared/application/page-query.js';
+import type { PageBounds, PageQuery } from '../../shared/application/page-query.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import { InvalidListQueryError } from '../../shared/kernel/domain-error.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import type { ArticleRepository } from '../domain/article.repository.js';
-import { CompanyPersonNotFoundError, CompanyProgressNotAllowedError } from '../domain/company-progress.errors.js';
-import { accomplishmentsOf, lastDayOf } from '../domain/company-progress.js';
-import type { Accomplishments } from '../domain/company-progress.js';
+import { CompanyPersonNotFoundError, CompanyProgressNotAllowedError, CompanySubjectNotFoundError } from '../domain/company-progress.errors.js';
+import { accomplishmentsOf, lastDayOf, subjectsOf } from '../domain/company-progress.js';
+import type { Accomplishment, Accomplishments, CompletedSubject } from '../domain/company-progress.js';
 import type { ExamRepository } from '../domain/exam.repository.js';
 import type { KnowledgeSettingsRepository } from '../domain/knowledge-settings.repository.js';
 import type { LearningPathRepository } from '../domain/learning-path.repository.js';
@@ -83,6 +83,12 @@ export interface CompanyPeoplePage {
 const words = new Intl.Collator('es', { sensitivity: 'base', numeric: true });
 const byName = (a: Colleague, b: Colleague): number => Number(a.name === null) - Number(b.name === null) || words.compare(a.name ?? '', b.name ?? '') || (a.id < b.id ? -1 : 1);
 
+/**
+ * A company fits in memory, where it is put in order, so the cursor only says who the page ended with, and never their name. When they are no longer there the next page is the first one again:
+ * nobody is missed.
+ */
+const pageAfter = <T extends { readonly id: string }>(everybody: readonly T[], { after, limit }: Extract<PageBounds, { readonly ok: true }>) => pageOf(everybody.slice(everybody.findIndex(({ id }) => id === after) + 1), limit);
+
 const summaryOf = ({ id, name, lastAt, paths, articles }: Colleague): CompanyPersonSummary => ({
   id,
   name,
@@ -92,10 +98,7 @@ const summaryOf = ({ id, name, lastAt, paths, articles }: Colleague): CompanyPer
   lastAt,
 });
 
-/**
- * ADR-0170 §10: who of the company of the customer completed or passed something; who did nothing is not named. A company fits in memory, where it is put in order, so the cursor only says who the
- * page ended with, and never their name. When they are no longer there the next page is the first one again: nobody is missed.
- */
+/** ADR-0170 §10: who of the company of the customer completed or passed something; who did nothing is not named. */
 export class ListCompanyPeople {
   constructor(private readonly deps: CompanyProgressDeps) {}
 
@@ -105,7 +108,7 @@ export class ListCompanyPeople {
     const company = await companyOf(this.deps, actor);
     if (company.isErr()) return Err(company.unwrapErr());
     const everybody = [...company.unwrap()].sort(byName);
-    const { items, nextCursor } = pageOf(everybody.slice(everybody.findIndex(({ id }) => id === bounds.after) + 1), bounds.limit);
+    const { items, nextCursor } = pageAfter(everybody, bounds);
     return Ok({ total: everybody.length, people: items.map(summaryOf), nextCursor });
   }
 }
@@ -126,5 +129,43 @@ export class GetCompanyPerson {
     if (person === undefined) return Err(new CompanyPersonNotFoundError());
     const { id, name, paths, articles } = person;
     return Ok({ id, name, paths, articles });
+  }
+}
+
+/** ADR-0170 §10: the articles and the paths that somebody of the company completed or passed, with how many of them did. What nobody did is not said. */
+export class ListCompanySubjects {
+  constructor(private readonly deps: CompanyProgressDeps) {}
+
+  async execute({ actor }: { readonly actor: ActorRef }): Promise<Result<readonly CompletedSubject[], CompanyProgressNotAllowedError>> {
+    return (await companyOf(this.deps, actor)).map(subjectsOf);
+  }
+}
+
+/** Somebody who completed it or passed its exam, and when. */
+export interface SubjectPerson extends Pick<Colleague, 'id' | 'name'>, Pick<Accomplishment, 'completedAt' | 'passedAt'> {}
+
+export interface CompanySubjectView extends CompletedSubject {
+  /** In the order of `CompanyPeoplePage`. */
+  readonly people: readonly SubjectPerson[];
+  readonly nextCursor: string | null;
+}
+
+/** ADR-0170 §10: who of the company completed one of them or passed its exam, and when. Whatever none of them did is the same not found. */
+export class GetCompanySubject {
+  constructor(private readonly deps: CompanyProgressDeps) {}
+
+  async execute({ actor, subjectId, ...page }: PageQuery & { readonly actor: ActorRef; readonly subjectId: string }): Promise<Result<CompanySubjectView, CompanyProgressNotAllowedError | CompanySubjectNotFoundError | InvalidListQueryError>> {
+    const bounds = pageBounds(page);
+    if (!bounds.ok) return Err(new InvalidListQueryError(bounds.field));
+    const company = await companyOf(this.deps, actor);
+    if (company.isErr()) return Err(company.unwrapErr());
+    const id = canonicalUuid(subjectId) ?? subjectId;
+    const subject = subjectsOf(company.unwrap()).find((one) => one.id === id);
+    if (subject === undefined) return Err(new CompanySubjectNotFoundError());
+    const people = [...company.unwrap()].sort(byName).flatMap(({ id: personId, name, paths, articles }): readonly SubjectPerson[] =>
+      [...paths, ...articles].filter((one) => one.id === id).map(({ completedAt, passedAt }) => ({ id: personId, name, completedAt, passedAt })),
+    );
+    const { items, nextCursor } = pageAfter(people, bounds);
+    return Ok({ ...subject, people: items, nextCursor });
   }
 }

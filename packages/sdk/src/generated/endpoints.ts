@@ -116,6 +116,8 @@ import type {
   CompanyPersonList,
   CompanySlaAssignmentList,
   CompanySlaPolicies,
+  CompanySubject,
+  CompanySubjectList,
   CompanySuggestionList,
   CompanySuggestionsListParams,
   CompanyTagAssignmentList,
@@ -175,6 +177,7 @@ import type {
   CustomerAttachmentRules,
   CustomerCertificate,
   CustomerCompanyProgressPeopleParams,
+  CustomerCompanyProgressSubjectParams,
   CustomerExam,
   CustomerForm,
   CustomerMessageCreated,
@@ -6714,6 +6717,57 @@ export const getCustomerCompanyProgressPersonUrl = (id: string,) => {
 export const customerCompanyProgressPerson = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<CompanyPerson> => {
 
   return tasukeFetch<CompanyPerson>(getCustomerCompanyProgressPersonUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getCustomerCompanyProgressSubjectsUrl = () => {
+
+
+
+
+  return `/v1/me/company-progress/subjects`
+}
+
+export const customerCompanyProgressSubjects = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<CompanySubjectList> => {
+
+  return tasukeFetch<CompanySubjectList>(getCustomerCompanyProgressSubjectsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getCustomerCompanyProgressSubjectUrl = (id: string,
+    params?: CustomerCompanyProgressSubjectParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/v1/me/company-progress/subjects/${encodeURIComponent(String(id))}?${stringifiedParams}` : `/v1/me/company-progress/subjects/${encodeURIComponent(String(id))}`
+}
+
+export const customerCompanyProgressSubject = async (id: string,
+    params?: CustomerCompanyProgressSubjectParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<CompanySubject> => {
+
+  return tasukeFetch<CompanySubject>(getCustomerCompanyProgressSubjectUrl(id,params),
   {
     ...options,
     method: 'GET'

@@ -266,6 +266,17 @@ test.describe('the widget against the real API', () => {
     await expect(academy.locator('[part~="person-articles"]')).toContainText(/Firmar un documento\s+Completado el /);
     await expect(academy).not.toContainText('@');
 
+    await academy.locator('[part~="back"]').click();
+    await academy.getByRole('button', { name: copy('academy.bySubject') }).click();
+    const signing = academy.locator('[part~="subject-button"]').filter({ hasText: 'Firmar un documento' });
+    await expect(signing).toContainText(/Completado por 1 persona\s+Último avance: /);
+    await signing.click();
+    await expect(academy.locator('[part~="accomplishment"]')).toHaveText(/^\s*Elisa Prado\s+Completado el [^@]+$/);
+    await academy.locator('[part~="back"]').click();
+    await academy.getByRole('button', { name: copy('academy.byPerson') }).click();
+    await elisa.click();
+    await expect(academy.locator('[part~="person-articles"]')).toBeVisible();
+
     await agent.knowledgeProductsChangeSettings(realStack.productId, { showsCompanyProgress: false });
     await academy.locator('[part~="back"]').click();
     await elisa.click();

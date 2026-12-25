@@ -447,7 +447,7 @@ export const customerCertificateSchema = z
   .meta({ id: 'CustomerCertificate' });
 export type CustomerCertificate = z.infer<typeof customerCertificateSchema>;
 
-/** `GET /v1/me/company-progress/people` (ADR-0170 §10). STRICT. */
+/** A page of people, at `GET /v1/me/company-progress/people` and at `GET /v1/me/company-progress/subjects/:id` (ADR-0170 §10). STRICT. */
 export const listCompanyPeopleQuerySchema = z.strictObject({ limit: pageLimitSchema, cursor: pageCursorSchema });
 export type ListCompanyPeopleQuery = z.infer<typeof listCompanyPeopleQuerySchema>;
 /** `null` when their product sends none that others may read, as an address in its place. */
@@ -467,6 +467,21 @@ export type Accomplishment = z.infer<typeof accomplishmentSchema>;
 /** `GET /v1/me/company-progress/people/:id`: one of them, with what they did, the last one first. */
 export const companyPersonSchema = z.object({ id, name: personName, paths: z.array(accomplishmentSchema), articles: z.array(accomplishmentSchema) }).meta({ id: 'CompanyPerson' });
 export type CompanyPerson = z.infer<typeof companyPersonSchema>;
+/**
+ * ADR-0170 §10: an article or a path that somebody of the company completed or passed the exam of: how many people did each, and the last day any of them did. What nobody did is not said, nor who
+ * is missing.
+ */
+export const companySubjectSummarySchema = z.object({ kind: z.enum(['ARTICLE', 'PATH']), id, title: z.string(), completedCount: z.int().min(0), passedCount: z.int().min(0), lastAt: instant }).meta({ id: 'CompanySubjectSummary' });
+export type CompanySubjectSummary = z.infer<typeof companySubjectSummarySchema>;
+/** `GET /v1/me/company-progress/subjects`: the paths first, each kind by title. */
+export const companySubjectListSchema = z.object({ items: z.array(companySubjectSummarySchema) }).meta({ id: 'CompanySubjectList' });
+export type CompanySubjectList = z.infer<typeof companySubjectListSchema>;
+/** Somebody who completed it, passed its exam or both, and when. One of the two days is always there. */
+export const subjectPersonSchema = z.object({ id, name: personName, completedAt: instant.nullable(), passedAt: instant.nullable() }).meta({ id: 'SubjectPerson' });
+export type SubjectPerson = z.infer<typeof subjectPersonSchema>;
+/** `GET /v1/me/company-progress/subjects/:id`: one of them, with a page of who did it, in the order of `CompanyPersonList` and with the same care: a person may come twice. */
+export const companySubjectSchema = companySubjectSummarySchema.extend({ items: z.array(subjectPersonSchema), nextCursor: z.string().nullable() }).meta({ id: 'CompanySubject' });
+export type CompanySubject = z.infer<typeof companySubjectSchema>;
 /** `PUT /v1/me/certificates/:id/public-link`, «Hacer público mi certificado»: whether anybody with its link may read it. STRICT. */
 export const shareCertificateRequestSchema = z.strictObject({ shared: z.boolean() }).meta({ id: 'ShareCertificateRequest' });
 export type ShareCertificateRequest = z.infer<typeof shareCertificateRequestSchema>;

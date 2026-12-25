@@ -10,7 +10,7 @@ import { certificateLinkStyles, renderCertificateLink } from './academy-certific
 import type { LinkNews } from './academy-certificate-link.js';
 import { Overlay } from './academy-overlay.js';
 import type { AcademyHost } from './academy-paths.js';
-import { isGone, LatestRead, LOADING, reasonOf } from './academy-read.js';
+import { LatestRead, LOADING, reasonOf, renderUnread } from './academy-read.js';
 import type { Read } from './academy-read.js';
 import { check, chevron, info } from './icons.js';
 import { renderState } from './state-view.js';
@@ -236,8 +236,7 @@ export function renderCertificate(host: AcademyHost, viewer: CertificateViewer, 
 
 function renderContent(host: AcademyHost, viewer: CertificateViewer, open: OpenCertificate): TemplateResult {
   const { content } = open;
-  if (content.kind === 'loading') return renderState<AcademyKey>(host, { kind: 'loading', shape: 'list' });
-  if (content.kind === 'error') return renderState<AcademyKey>(host, { kind: 'error', textKey: content.reason, ...(isGone(content.reason) ? { pose: 'searching' } : { retry: () => viewer.retry() }) });
+  if (content.kind !== 'ready') return renderUnread(host, content, () => viewer.retry());
   const { title, annulledAt, name, currentName } = content.value;
   const link = renderLink(host, viewer, open, content.value);
   if (annulledAt !== null) {
