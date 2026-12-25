@@ -8,6 +8,54 @@ import type { ChangelogRelease } from '../utils/changelog';
 
 export const RELEASES: readonly ChangelogRelease[] = [
   {
+    version: '0.40.0',
+    date: '2026-12-25',
+    changes: [
+      {
+        title: { es: 'Tasuke Dojo, la academia para tus clientes', en: 'Tasuke Dojo, the academy for your customers' },
+        text: {
+          es: 'El menú tiene un selector nuevo, Desk y Dojo. En Dojo el equipo escribe artículos para los clientes, con imágenes y videos, y los ordena en rutas que pueden terminar en un examen y un certificado. Quien tiene un rol en un producto puede leer lo publicado. Para escribir hace falta ser Autor, y para publicar, Editor: esos roles los da el administrador de la organización.',
+          en: 'The menu has a new switch, Desk and Dojo. In Dojo the team writes articles for customers, with images and videos, and puts them in order in learning paths that can end in an exam and a certificate. Whoever has a role in a product can read what is published. Writing takes the Author role and publishing, the Editor one: the administrator of the organization gives them.',
+        },
+      },
+      {
+        title: { es: 'Artículos sugeridos antes de abrir un ticket', en: 'Articles suggested before a ticket is opened' },
+        text: {
+          es: 'Mientras un cliente escribe su consulta en el widget, puede ver hasta tres artículos que quizás la resuelvan. Siempre puede enviarla igual. Viene apagado: lo enciende el administrador del producto en la Configuración de Dojo.',
+          en: 'While a customer writes their request in the widget, they can see up to three articles that may solve it. They can always send it anyway. It is off by default: the product administrator turns it on in the Settings of Dojo.',
+        },
+      },
+      {
+        title: { es: 'Qué leyó el cliente, junto a su ticket', en: 'What the customer read, next to their ticket' },
+        text: {
+          es: 'El ticket muestra los artículos que el cliente abrió en las 24 horas anteriores y si dijo que le sirvieron, para no recomendarle lo mismo. Y con «Insertar artículo» puedes enlazar uno en tu respuesta, cuando el producto tiene una página para su academia.',
+          en: 'The ticket shows the articles the customer opened in the 24 hours before it and whether they said they helped, so that you do not recommend the same again. And with “Insert article” you can link one in your reply, when the product has a page for its academy.',
+        },
+      },
+      {
+        title: { es: 'La academia dentro de tu producto', en: 'The academy inside your product' },
+        text: {
+          es: 'Un producto puede tener una página con todos sus artículos, un buscador y las rutas, donde cada cliente ve su avance y sus certificados. Si el administrador lo enciende, quien sigue la capacitación de una empresa ve también qué completó su gente. La página la agrega quien desarrolla el producto.',
+          en: 'A product can have a page with all its articles, a search and the learning paths, where each customer sees their progress and their certificates. If the administrator turns it on, whoever follows the training of a company also sees what its people completed. Whoever develops the product adds the page.',
+        },
+      },
+      {
+        title: { es: 'Las bandejas cargan más al bajar', en: 'Queues load more as you scroll' },
+        text: {
+          es: 'La bandeja, las derivaciones, el triage y cada columna del kanban ya no tienen un botón para ver más: lo que sigue aparece solo mientras bajas. Y la lista ya no se acorta cuando se actualiza.',
+          en: 'The inbox, the escalations, the triage queue and each kanban column no longer have a button to see more: what follows appears by itself as you scroll down. And the list no longer gets shorter when it refreshes.',
+        },
+      },
+      {
+        title: { es: '«Agentes» ahora es «Personas»', en: '“Agents” is now “People”' },
+        text: {
+          es: 'El administrador de la organización da ahí los roles de cada persona, uno en Desk y otro en Dojo. Quien solo tiene un rol en Dojo nunca ve un ticket.',
+          en: 'The administrator of the organization gives there the roles of each person, one in Desk and another in Dojo. Whoever only has a role in Dojo never sees a ticket.',
+        },
+      },
+    ],
+  },
+  {
     version: '0.39.0',
     date: '2026-12-24',
     changes: [
