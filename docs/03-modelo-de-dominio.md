@@ -1206,7 +1206,7 @@ Decisiones donde los documentos no decían. Ninguna cambia un ADR vigente, salvo
 | Nombre de la academia | `KnowledgeSettings.academyName` |
 | Dirección de la academia (la página del producto donde está) | `KnowledgeSettings.academyUrl` |
 | Insertar artículo (en una respuesta) | `ListArticleLinks` (`POST /v1/knowledge/products/:id/article-links`); `ArticleLink` |
-| Sección de la academia (un tema de primer nivel, o un alias en un grupo) | academy section; `GetAcademySection` (`GET /v1/me/academy/sections/:id`) |
+| Sección de la academia (un tema de primer nivel, o un alias en un grupo) | academy section; `GetAcademySection` (`GET /v1/me/academy/sections/:id`). El artículo que abre el cliente dice en cuál está (`section` de `GET /v1/me/articles/:id`) |
 | Buscador de la academia | `ArticleSearch` (puerto); `SearchArticles` (`POST /v1/me/article-search`) |
 | Ruta (de aprendizaje) | `LearningPath`; la que abre el cliente, `GetCustomerPath` (`GET /v1/me/learning-paths/:id`) |
 | Avance (lo que completó una persona) | `LearningProgress` (`learning_progress`) |

@@ -65,55 +65,6 @@ export const pathStyles = css`
   progress::-moz-progress-bar {
     background: var(--_muted);
   }
-  /* The place of an article in its path, or that it was completed. */
-  .articles ol .article-button {
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    align-items: start;
-  }
-  .articles ol .article-button > * {
-    grid-column: 2;
-  }
-  .articles ol .article-button > svg {
-    grid-column: 3;
-    align-self: center;
-  }
-  .articles ol .article-button > .step {
-    grid-column: 1;
-    grid-row: 1 / span 3;
-    display: grid;
-    place-items: center;
-    width: 1.5rem;
-    height: 1.5rem;
-    border: 1px solid var(--_edge);
-    border-radius: 50%;
-    color: var(--_muted);
-    font-size: 0.75rem;
-    font-weight: 700;
-  }
-  .step svg {
-    width: 1rem;
-    height: 1rem;
-  }
-  /* A phone with its text at twice the size has no room for it beside the title. */
-  .articles ol li {
-    container-type: inline-size;
-  }
-  @container (width < 12rem) {
-    .articles ol .article-button {
-      grid-template-columns: minmax(0, 1fr) auto;
-    }
-    .articles ol .article-button > *,
-    .articles ol .article-button > .step {
-      grid-area: auto / 1;
-    }
-    .articles ol .article-button > svg {
-      grid-area: 1 / 2 / span 4;
-    }
-  }
-  /* The place of a completed article is a check already. */
-  .step ~ .article-mark svg {
-    display: none;
-  }
 `;
 
 /** «1 artículo», «5 artículos». */
@@ -159,10 +110,6 @@ export function renderMark(host: AcademyHost, { completion }: Pick<AcademyArticl
   if (completion === null) return nothing;
   return html`<span class="article-mark">${completion.updated ? html`${info('')}${host.t('academy.updated')}` : html`${check('')}${host.t('academy.completed')}`}</span>`;
 }
-
-/** The place of an article in its path; a check once it is completed. Only drawn: the list has its own order for whoever hears it. */
-export const renderStep = ({ completion }: Pick<AcademyArticle, 'completion'>, index: number): TemplateResult =>
-  html`<span class="step" aria-hidden="true">${completion === null ? index + 1 : check('')}</span>`;
 
 /** Where to go on in a path from the article at `at`, or from before the first (−1): the next one that is not completed, and then the ones that were skipped. */
 export const nextOf = (articles: readonly AcademyArticle[], at: number): AcademyArticle | undefined =>

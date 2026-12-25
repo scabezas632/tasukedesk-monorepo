@@ -455,7 +455,7 @@ describe('<tasuke-academy>: the progress of the company', () => {
     const { element } = await opened({ [`GET /v1/me/articles/${KEY}`]: respond.json({ ...article, text: 'Abre tu perfil.', number: 1, exam: null, givesCertificate: false, videos: [] }) });
     element.articleId = KEY;
     await settle(element);
-    expect([title(element), text(part(element, 'back'))]).toEqual(['Cambiar la clave', 'Volver a Avance de tu empresa']);
+    expect([title(element), text(part(element, 'back'))]).toEqual(['Cambiar la clave', 'Avance de tu empresa']);
     await click(element, part(element, 'back'));
     expect([title(element), listed(element)]).toEqual(['Avance de tu empresa', rows]);
   });

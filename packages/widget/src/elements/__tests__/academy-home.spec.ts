@@ -104,18 +104,18 @@ describe('<tasuke-academy>: its home', () => {
       await click(element, part(element, 'next-step-button'));
       expect(api.calls.map(({ path }) => path)).toContain(`/v1/me/articles/${KEY}`);
       expect(focused(element)).toBe(shadow(element).querySelector('#article-title'));
-      expect(text(part(element, 'back'))).toBe('Volver a Primeros pasos');
-      expect(text(part(element, 'next'))).toBe('Siguiente: Invite someone');
+      expect(text(part(element, 'back'))).toBe('Primeros pasos');
+      expect(text(part(element, 'complete'))).toBe('Marcar como leído y seguir');
     });
 
     it('goes back through its path, and then to the button that was pressed', async () => {
       const { api, element } = await academy(going(walk()));
       await click(element, part(element, 'next-step-button'));
       await click(element, part(element, 'back'));
-      expect(headings(element)).toEqual(['H2 Primeros pasos']);
+      expect(headings(element)).toEqual(['H2 Primeros pasos', 'H3 Cambiar la clave']); // the next step, open
       expect(focused(element)).toBe(shadow(element).querySelector(`[data-article="${KEY}"]`));
       expect(api.calls.map(({ path }) => path)).not.toContain(`/v1/me/learning-paths/${FIRST_STEPS}`); // the home had brought it whole
-      expect(text(part(element, 'back'))).toBe('Volver a la academia');
+      expect(text(part(element, 'back'))).toBe('Academia');
       await click(element, part(element, 'back'));
       expect(focused(element)).toBe(part(element, 'next-step-button'));
     });
@@ -138,7 +138,7 @@ describe('<tasuke-academy>: its home', () => {
       await click(element, part(element, 'next-step-button'));
       expect(headings(element)[0]).toBe('H2 Examen: Primeros pasos');
       await click(element, part(element, 'back'));
-      expect(headings(element)).toEqual(['H2 Primeros pasos']);
+      expect(headings(element)).toEqual(['H2 Primeros pasos', 'H3 Examen']);
     });
 
     it('is not there when every path is finished, or there is none', async () => {

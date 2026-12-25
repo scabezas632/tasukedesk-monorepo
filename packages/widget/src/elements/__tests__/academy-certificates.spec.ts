@@ -426,16 +426,17 @@ describe('<tasuke-academy>: the certificates', () => {
       });
       await click(element, parts(element, 'menu-item')[1]); // «Rutas»
       await click(element, part(element, 'path-button'));
-      expect(text(part(element, 'path-progress'))).toBe('1 artículo Con certificado');
+      expect(text(part(element, 'path-receives')?.querySelector('h3'))).toBe('Lo que recibes al terminar');
       expect(part(element, 'see-certificate')).toBeNull();
       await click(element, part(element, 'back'));
+      await click(element, parts(element, 'menu-item')[1]);
       expect(parts(element, 'path-button').map((button) => text(button.querySelector('.progress')))).toEqual(['2 artículos Con certificado', '2 artículos']);
     });
 
     it('is what a finished path leads to', async () => {
       const { element } = await walking();
       expect(text(part(element, 'path-progress'))).toBe('Completada el 3 ene 2027');
-      expect([text(part(element, 'see-certificate')), part(element, 'see-certificate')?.className]).toEqual(['Ver certificado', 'action']);
+      expect([text(part(element, 'see-certificate')), part(element, 'see-certificate')?.className]).toEqual(['Tu certificado Ver certificado', 'card row']);
       await click(element, part(element, 'see-certificate'));
       expect(said(element)).toContain('Primeros pasos');
       expect(text(part(element, 'back'))).toBe('Volver a Primeros pasos');
@@ -448,8 +449,8 @@ describe('<tasuke-academy>: the certificates', () => {
     it('is offered at the end of the last article, before the way back to the path', async () => {
       const { element } = await walking();
       await click(element, row(element, INVITE));
-      expect([text(part(element, 'see-certificate')), part(element, 'see-certificate')?.className]).toEqual(['Ver certificado de la ruta', 'action']);
-      expect(part(element, 'to-path')?.className).toBe('secondary');
+      expect([text(part(element, 'see-certificate')), part(element, 'see-certificate')?.className]).toEqual(['Ver certificado de la ruta', 'secondary']); // the bar holds the one primary button
+      expect(text(part(element, 'read-next'))).toBe('Volver a la ruta');
       await click(element, part(element, 'see-certificate'));
       expect(said(element)).toContain('Primeros pasos');
       expect(text(part(element, 'back'))).toBe('Volver a Invitar a alguien');

@@ -421,9 +421,9 @@ class KnowledgeHandlerRegistration implements OnModuleInit {
     },
     {
       provide: GetCustomerArticle,
-      useFactory: (articles: ArticleRepository, customers: KnowledgeCustomerSource, progress: LearningProgressStore, exams: ExamRepository, settings: KnowledgeSettingsRepository, videos: ArticleVideoRepository) =>
-        new GetCustomerArticle({ articles, customers, progress, exams, settings, videos }),
-      inject: [ARTICLE_REPOSITORY, KNOWLEDGE_CUSTOMER_SOURCE, LEARNING_PROGRESS_STORE, EXAM_REPOSITORY, KNOWLEDGE_SETTINGS_REPOSITORY, ARTICLE_VIDEO_REPOSITORY],
+      useFactory: (articles: ArticleRepository, customers: KnowledgeCustomerSource, progress: LearningProgressStore, exams: ExamRepository, settings: KnowledgeSettingsRepository, videos: ArticleVideoRepository, topics: KnowledgeTopicDirectory) =>
+        new GetCustomerArticle({ articles, customers, progress, exams, settings, videos, topics }),
+      inject: [ARTICLE_REPOSITORY, KNOWLEDGE_CUSTOMER_SOURCE, LEARNING_PROGRESS_STORE, EXAM_REPOSITORY, KNOWLEDGE_SETTINGS_REPOSITORY, ARTICLE_VIDEO_REPOSITORY, KNOWLEDGE_TOPIC_DIRECTORY],
     },
     {
       provide: ReadCustomerArticleImage,

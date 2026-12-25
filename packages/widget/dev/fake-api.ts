@@ -542,7 +542,7 @@ export class FakeApi {
       return send(response, 200, this.academy.search(customer, q));
     }
     if (!(match = /^(?:GET|PUT) \/v1\/me\/articles\/([^/]+)(?:\/(images\/[^/]+|videos\/[^/]+|reading|completion))?$/.exec(route))) throw new Problem(404, 'NOT_FOUND');
-    const article = this.academy.read(customer, decodeURIComponent(match[1] ?? ''));
+    const article = this.academy.read(customer, decodeURIComponent(match[1] ?? ''), ...browse);
     if (article === undefined) throw new Problem(404, 'ARTICLE_NOT_FOUND');
     if (match[2] === undefined) return send(response, 200, article);
     if (match[2] === 'completion') {

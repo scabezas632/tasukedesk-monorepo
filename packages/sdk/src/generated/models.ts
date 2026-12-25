@@ -115,6 +115,12 @@ export interface Academy {
   sections: AcademySectionSummary[];
 }
 
+export interface AcademyPlace {
+  id: string;
+  /** @nullable */
+  label: string | null;
+}
+
 export interface AcademyTopic {
   articles: AcademyArticle[];
   /**
@@ -5028,6 +5034,7 @@ export interface CustomerArticle {
      * @maximum 9007199254740991
      */
   number: number;
+  section: AcademyPlace | null;
   summary: string;
   text: string;
   title: string;

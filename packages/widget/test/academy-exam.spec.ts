@@ -72,7 +72,7 @@ test.describe('the exams of <tasuke-academy> (ADR-0170 §6)', () => {
   test('a path ends with its exam, whose questions lead to where they are reviewed', async ({ page }) => {
     const academy = await openAcademy(page, '', newcomer());
     await openPath(academy);
-    await expect(academy.getByRole('listitem')).toHaveCount(5);
+    await expect(part(academy, 'path-articles').getByRole('listitem')).toHaveCount(6); // four articles, the exam and the certificate
     await part(academy, 'path-exam').click();
     await answer(academy, PATH, false);
     await send(academy).click();

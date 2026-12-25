@@ -11,7 +11,6 @@ import { Overlay } from './academy-overlay.js';
 import type { AcademyHost } from './academy-paths.js';
 import { isGone, LatestRead, LOADING, reasonOf, renderUnread } from './academy-read.js';
 import type { Read } from './academy-read.js';
-import { check, chevron } from './icons.js';
 
 export const examStyles = css`
   .exam,
@@ -285,17 +284,6 @@ export function renderExamOffer(host: AcademyHost, exam: OfferedExam, certifies:
     <p id="exam-takes">${aboutExam(host, exam)} ${certifies ? host.t('academy.examCertificate') : nothing}</p>
     <button type="button" class=${weight} part="take-exam" aria-describedby="exam-takes" @click=${(event: Event) => take(event.currentTarget as Element)}>${host.t('academy.takeExam')}</button>
   </section>`;
-}
-
-/** The exam of a path as its last step. Part `path-exam`. */
-export function renderExamStep(host: AcademyHost, exam: OfferedExam, place: number, take: (origin: Element) => void): TemplateResult {
-  const passed = exam.passedAt !== null;
-  return html`<li>
-    <button type="button" class="article-button" part="path-exam" @click=${(event: Event) => take(event.currentTarget as Element)}>
-      <span class="step" aria-hidden="true">${passed ? check('') : place}</span> <span class="article-title">${host.t('academy.exam')}</span> <span class="article-summary">${aboutExam(host, exam)}</span>
-      ${passed ? html`<span class="article-mark">${check('')}${host.t('academy.passed')}</span>` : nothing}${chevron('')}
-    </button>
-  </li>`;
 }
 
 /** What the customer can do from an exam that only the academy knows how to. */

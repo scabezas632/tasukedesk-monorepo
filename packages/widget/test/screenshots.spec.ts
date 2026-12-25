@@ -252,14 +252,12 @@ for (const [device, viewport] of Object.entries({ ...viewports, narrow: { width:
       await academy.locator('[part~="path-continue"]').click();
       await expect(academy.locator('[part~="complete"]')).toBeVisible();
       await shoot('path-article');
-      await academy.locator('[part~="complete"]').click();
-      await expect(academy.locator('[part~="completed"]')).toBeFocused();
-      await academy.locator('[part~="next"]').click();
-      await academy.locator('[part~="complete"]').click();
-      await expect(academy.locator('[part~="completed"]')).toBeFocused();
-      await shoot('path-article-completed');
+      await page.screenshot({ path: `${directory}/academy-${device}-${theme}-path-article-window.png` }); // the bar where it sticks
+      await academy.locator('[part~="complete"]').click(); // it goes on to the next article
+      await expect(academy.locator('[part~="step-count"]')).toContainText('2');
+      await shoot('path-article-second');
       await academy.locator('[part~="back"]').click();
-      await expect(academy.locator('[part~="path-progress"]')).toContainText('2');
+      await expect(academy.locator('[part~="path-continue"]')).toBeVisible();
       await shoot('path');
       await academy.locator('[part~="back"]').click();
       await goTo(academy, copy('academy.home'), copy('academy.homeTitle'));
@@ -267,13 +265,13 @@ for (const [device, viewport] of Object.entries({ ...viewports, narrow: { width:
       await goTo(academy, copy('academy.paths'));
       await academy.locator('[part~="path-button"]').last().click();
       await academy.locator('[part~="path-continue"]').click();
-      for (const onwards of ['next', 'to-path']) {
-        await academy.locator('[part~="complete"]').click();
-        await expect(academy.locator('[part~="completed"]')).toBeFocused();
-        await academy.locator(`[part~="${onwards}"]`).click();
-      }
+      await academy.locator('[part~="complete"]').click();
+      await expect(academy.locator('[part~="step-count"]')).toContainText('2');
+      await academy.locator('[part~="complete"]').click();
       await expect(academy.locator('[part~="path-progress"]')).toContainText('Completada');
-      await academy.locator('[part~="back"]').click();
+      await shoot('path-finished');
+      await academy.locator('[part~="back"]').click(); // «Academia»
+      await goTo(academy, copy('academy.paths'));
       await expect(academy.locator('[part~="path-button"]').last()).toContainText('Completada');
       await shoot('paths-with-progress');
       await goTo(academy, copy('academy.home'), copy('academy.homeTitle'));

@@ -196,6 +196,23 @@
         ],
         "type": "object"
       },
+      "AcademyPlace": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label"
+        ],
+        "type": "object"
+      },
       "AcademySection": {
         "additionalProperties": false,
         "properties": {
@@ -8846,6 +8863,14 @@
             "minimum": 1,
             "type": "integer"
           },
+          "section": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AcademyPlace"
+              }
+            ],
+            "nullable": true
+          },
           "summary": {
             "type": "string"
           },
@@ -8872,7 +8897,8 @@
           "completion",
           "exam",
           "givesCertificate",
-          "videos"
+          "videos",
+          "section"
         ],
         "type": "object"
       },

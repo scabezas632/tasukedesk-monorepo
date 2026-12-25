@@ -479,6 +479,9 @@ Los elementos son:
     el administrador del producto en Tasuke Dojo.
   - **El menú** queda a la vista mientras la página se mueve. Si la página tiene un encabezado fijo arriba, dice su alto en la
     propiedad CSS `--tasuke-academy-top` (por ejemplo, `3.5rem`) para que no lo tape.
+  - **Al pie de un artículo de una ruta** queda una barra pegada al borde de lo que se desplaza. Mientras se ve, el botón
+    «Ayuda» de la misma página sube sobre ella. La academia pide el tema del artículo con el artículo mismo
+    (`section`, o `null` si la academia no lo ofrece en ningún tema), para decir dónde está y ofrecer otros del mismo.
   - **El buscador** manda lo que el cliente escribe en el cuerpo de `POST /v1/me/article-search`. Sirve solo para comparar:
     no se guarda ni se registra, y tampoco aparece en la dirección de la página ni en un evento de la academia.
   - **Qué se registra:** cada artículo abierto y la respuesta a «¿Te sirvió?», con `PUT /v1/me/articles/:id/reading` y

@@ -65,7 +65,7 @@ describe('the articles suggested in the widget (ADR-0170 §4)', () => {
     await w.as(w.http.put(`/v1/knowledge/articles/${id}/draft`), editor).send({ title: 'Sin publicar', summary: 's', text: `![Otra](attachment:${pending})`, topicIds: [topicId], language: 'es', expectedVersion: 2 }).expect(200);
     const customer = await w.customer();
     const { body } = await w.as(w.http.get(`/v1/me/articles/${id}`), customer).expect(200);
-    expect(customerArticleSchema.strict().parse(body)).toEqual({ id, title: 'Cambiar la clave', summary: 'Los pasos', text: `Mira:\n\n![Pantalla](attachment:${shown})`, language: 'es', number: 1, completion: null, exam: null, givesCertificate: false, videos: [] });
+    expect(customerArticleSchema.strict().parse(body)).toEqual({ id, title: 'Cambiar la clave', summary: 'Los pasos', text: `Mira:\n\n![Pantalla](attachment:${shown})`, language: 'es', number: 1, completion: null, exam: null, givesCertificate: false, videos: [], section: { id: topicId, label: 'Acceso' } });
 
     const imageOf = (articleId: string, imageId: string) => w.as(w.http.get(`/v1/me/articles/${articleId}/images/${imageId}`), customer);
     const image = await imageOf(id, shown).expect(200);

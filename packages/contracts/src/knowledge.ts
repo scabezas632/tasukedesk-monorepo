@@ -349,13 +349,15 @@ export type ArticleLink = z.infer<typeof articleLinkSchema>;
 export const articleLinkListSchema = z.object({ items: z.array(articleLinkSchema) }).meta({ id: 'ArticleLinkList' });
 export type ArticleLinkList = z.infer<typeof articleLinkListSchema>;
 
+const academyPlaceSchema = z.object({ id: z.string(), label: z.string().nullable() }).meta({ id: 'AcademyPlace' });
+
 /**
  * `GET /v1/me/articles/:id`: what is published of an article, as a customer reads it. `text` is markdown of the articles' subset; its images are at `GET /v1/me/articles/:id/images/:imageId`, and
  * its videos at `.../videos/:videoId`, asked for when the customer wants to watch one: `videos` says how long each lasts, in seconds. `number`: which publication of it this is, the one they
- * complete. With an `exam`, passing it is what completes it.
+ * complete. With an `exam`, passing it is what completes it. `section`: the one of the academy where it is, with the `id` and `label` of `Academy.sections`; `null` when the academy does not offer it there.
  */
 export const customerArticleSchema = z
-  .object({ id, title: z.string(), summary: z.string(), text: z.string(), language: articleLanguageSchema, number: z.int().min(1), completion, exam, givesCertificate, videos: z.array(articleVideoLengthSchema) })
+  .object({ id, title: z.string(), summary: z.string(), text: z.string(), language: articleLanguageSchema, number: z.int().min(1), completion, exam, givesCertificate, videos: z.array(articleVideoLengthSchema), section: academyPlaceSchema.nullable() })
   .meta({ id: 'CustomerArticle' });
 export type CustomerArticle = z.infer<typeof customerArticleSchema>;
 

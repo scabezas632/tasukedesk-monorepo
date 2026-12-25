@@ -529,11 +529,10 @@ describe('<tasuke-academy>: the exam', () => {
 
     it('is counted with its articles, and is the last of its steps', async () => {
       const { element } = await opened();
-      expect(text(part(element, 'path-progress'))).toBe('2 artículos y un examen');
       expect([...(part(element, 'path-articles')?.querySelectorAll('ol > li') ?? [])].map(text)).toEqual([
-        '1 Cambiar la clave Los pasos para cambiarla.',
-        '2 Invitar a alguien Los pasos para cambiarla.',
-        '3 Examen 3 preguntas. Se aprueba con el 80 % de respuestas correctas.',
+        '1 Lo que sigue Cambiar la clave Los pasos para cambiarla. Iniciar',
+        '2 Invitar a alguien',
+        '3 Examen 3 preguntas, se aprueba con 3',
       ]);
       expect(text(part(element, 'path-continue'))).toBe('Iniciar');
       await click(element, part(element, 'path-exam')); // the order guides, it does not block
@@ -545,15 +544,14 @@ describe('<tasuke-academy>: the exam', () => {
     it('says how many articles are left, not what the path has, to who passed it before any of them', async () => {
       const passedFirst = { exam: passedOffer };
       const { element } = await opened({ 'GET /v1/me/academy': respond.json(home({ paths: [summary(passedFirst)] })), [PATH_GET]: respond.json(path([null, null], passedFirst)) });
-      expect(text(part(element, 'path-progress'))).toBe('0 de 2 artículos');
       expect(text(part(element, 'path-continue'))).toBe('Seguir');
       await click(element, part(element, 'back'));
+      await click(element, parts(element, 'menu-item')[1]);
       expect(text(part(element, 'path-button'))).toContain('0 de 2 artículos');
     });
 
     it('is what is left once its articles are completed', async () => {
       const { api, element } = await opened({ 'GET /v1/me/academy': respond.json(home({ paths: [summary({ completedCount: 2 })] })), [PATH_GET]: respond.json(path([read, read])) });
-      expect(text(part(element, 'path-progress'))).toBe('Falta el examen');
       expect(text(part(element, 'path-continue'))).toBe('Hacer el examen');
       await click(element, part(element, 'path-continue'));
       expect(reads(api.calls, `/v1/me/exams/${PATH}`)).toBe(1);
@@ -563,11 +561,7 @@ describe('<tasuke-academy>: the exam', () => {
     it('comes after the last article of the path', async () => {
       const { element } = await opened({ [PATH_GET]: [respond.json(path([read, null])), respond.json(path([read, read]))], [`PUT /v1/me/articles/${INVITE}/completion`]: respond.json(read) });
       await click(element, row(element, INVITE));
-      expect(part(element, 'next')?.textContent).toContain('Examen de la ruta');
       await click(element, part(element, 'complete'));
-      expect(text(part(element, 'next'))).toBe('Siguiente: Examen de la ruta');
-      expect(part(element, 'next')?.classList.contains('action')).toBe(true);
-      await click(element, part(element, 'next'));
       expect(text(shadow(element).querySelector('h2'))).toBe('Examen: Primeros pasos');
       expect(text(part(element, 'back'))).toBe('Volver a Primeros pasos');
     });
@@ -587,7 +581,7 @@ describe('<tasuke-academy>: the exam', () => {
     it('finishes the path once passed, says so and leads back to it', async () => {
       const finished = path([read, read], { finishedAt: DAY, exam: passedOffer });
       const { element } = await opened({ [PATH_GET]: [respond.json(path([read, read])), respond.json(finished)], [`POST /v1/me/exams/${PATH}/attempts`]: respond.json(afterPassing({ id: PATH, kind: 'PATH', title: 'Primeros pasos' })) });
-      await click(element, part(element, 'path-exam'));
+      await click(element, part(element, 'path-continue'));
       await answerAll(element);
       await click(element, part(element, 'send-answers'));
       expect(text(focused(element))).toBe('Aprobaste el examen');
@@ -595,7 +589,7 @@ describe('<tasuke-academy>: the exam', () => {
       await click(element, part(element, 'to-path'));
       expect(text(part(element, 'path-progress'))).toBe('Completada el 3 ene 2027');
       expect(part(element, 'path-continue')).toBeNull();
-      expect(text(part(element, 'path-exam'))).toBe('Examen 3 preguntas. Se aprueba con el 80 % de respuestas correctas. Aprobado');
+      expect(text(part(element, 'path-exam'))).toBe('Examen 3 preguntas, se aprueba con 3 Aprobado');
     });
 
     it('leads on to what is left when it is passed before the articles', async () => {

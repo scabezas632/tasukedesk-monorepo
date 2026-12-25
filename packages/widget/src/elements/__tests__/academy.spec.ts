@@ -212,7 +212,7 @@ describe('<tasuke-academy>', () => {
     it('is where its articles go back to', async () => {
       const { element } = await opened();
       await click(element, row(element, KEY));
-      expect(text(part(element, 'back'))).toBe('Volver a Acceso');
+      expect(text(part(element, 'back'))).toBe('Acceso');
       await click(element, part(element, 'back'));
       expect(headings(element)[0]).toBe('H2 Acceso');
       expect(focused(element)).toBe(row(element, KEY));
@@ -340,7 +340,7 @@ describe('<tasuke-academy>', () => {
       const { api, element } = await academy();
       await search(element, 'clave');
       await click(element, row(element, KEY));
-      expect(text(part(element, 'back'))).toBe('Volver a los resultados');
+      expect(text(part(element, 'back'))).toBe('Resultados');
       await click(element, part(element, 'back'));
       expect(field(element)?.value).toBe('clave');
       expect(focused(element)).toBe(row(element, KEY));
@@ -381,7 +381,7 @@ describe('<tasuke-academy>', () => {
     it('goes back to where the customer was, and tells the page', async () => {
       const { element } = await opened();
       const events = recordEvents('tasuke:article-closed');
-      expect(text(part(element, 'back'))).toBe('Volver a Acceso');
+      expect(text(part(element, 'back'))).toBe('Acceso');
       await click(element, part(element, 'back'));
       expect(events).toEqual([{ type: 'tasuke:article-closed', detail: { articleId: KEY } }]);
       expect(element.hasAttribute('article-id')).toBe(false);
@@ -653,27 +653,26 @@ describe('<tasuke-academy>', () => {
     it('open with their articles in order, those completed marked, and focus on the title', async () => {
       const { api, element } = await opened({ [GET]: respond.json(path([read, { ...read, updated: true }, null])) });
       expect(paths(api.calls)).toEqual(['/v1/me/academy', `/v1/me/learning-paths/${FIRST_STEPS}`]);
-      expect(headings(element)).toEqual(['H2 Primeros pasos']);
+      expect(headings(element)).toEqual(['H2 Primeros pasos', 'H3 Invite someone']); // the next step is open
       expect(focused(element)).toBe(shadow(element).querySelector('h2'));
       expect(text(part(element, 'path-description'))).toBe('Lo que conviene saber el primer día.');
-      expect(text(part(element, 'path-progress'))).toBe('2 de 3 artículos');
       expect(part(element, 'note')).not.toBeNull();
       const list = part(element, 'path-articles')?.querySelector('ol');
       expect([...(list?.querySelectorAll('li') ?? [])].map(text)).toEqual([
-        'Exportar a Excel Los pasos para cambiarla. Completado',
-        'Cambiar la clave Los pasos para cambiarla. Actualizado desde que lo leíste', // still completed: a check in place of its number
-        '3 Invite someone Los pasos para cambiarla.',
+        'Exportar a Excel Completado',
+        'Cambiar la clave Actualizado desde que lo leíste', // still completed: a check in place of its number
+        '3 Lo que sigue Invite someone Los pasos para cambiarla. Seguir',
       ]);
-      expect([...(list?.querySelectorAll('.step') ?? [])].every((step) => step.getAttribute('aria-hidden') === 'true')).toBe(true); // the list numbers them for whoever hears it
-      expect(parts(element, 'article-button').map((button) => button.getAttribute('lang'))).toEqual(['es', 'es', 'en']);
+      expect([...(list?.querySelectorAll('.stage-mark') ?? [])].every((mark) => mark.getAttribute('aria-hidden') === 'true')).toBe(true); // the list numbers them for whoever hears it
+      expect(parts(element, 'article-button').map((button) => button.getAttribute('lang'))).toEqual(['es', 'es']);
     });
 
-    it('go back to «Rutas», with focus on the path', async () => {
+    it('lead home by «Academia», from where «Rutas» has them', async () => {
       const { element } = await opened();
-      expect(text(part(element, 'back'))).toBe('Volver a Rutas');
+      expect(text(part(element, 'back'))).toBe('Academia');
       await click(element, part(element, 'back'));
-      expect(headings(element)[0]).toBe('H2 Rutas');
-      expect(focused(element)).toBe(pathRow(element));
+      expect(headings(element)[0]).toBe(HOME);
+      expect(focused(element)).toBe(shadow(element).querySelector('h2'));
     });
 
     it('are named while they load, and say when they are gone or could not be read', async () => {
@@ -686,7 +685,7 @@ describe('<tasuke-academy>', () => {
       const failed = await opened({ [GET]: [respond.problem(500, 'INTERNAL_ERROR'), respond.json(path())] });
       part(failed.element, 'error')?.querySelector('button')?.focus();
       await click(failed.element, part(failed.element, 'error')?.querySelector('button'));
-      expect([parts(failed.element, 'article-button').length, focused(failed.element)?.tagName]).toEqual([3, 'H2']);
+      expect([shadow(failed.element).querySelectorAll('[data-article]').length, focused(failed.element)?.tagName]).toEqual([3, 'H2']);
     });
 
     it.each([
@@ -698,7 +697,7 @@ describe('<tasuke-academy>', () => {
       expect(text(part(element, 'path-continue'))).toBe(label);
       await click(element, part(element, 'path-continue'));
       expect(headings(element)[0]).toBe(`H2 ${title}`);
-      expect(text(part(element, 'back'))).toBe('Volver a Primeros pasos');
+      expect(text(part(element, 'back'))).toBe('Primeros pasos');
     });
 
     it('stay finished, with nothing left to lead to', async () => {
@@ -707,44 +706,40 @@ describe('<tasuke-academy>', () => {
       expect(part(element, 'path-continue')).toBeNull();
     });
 
-    it('offer the next article at the end of each, and go back to the row of the last one read', async () => {
-      const { element } = await opened();
+    it('go back to the row of the last one read, however many were read in a row', async () => {
+      const { element } = await opened({ [`PUT /v1/me/articles/${KEY}/completion`]: respond.json(read) });
       await click(element, row(element, KEY));
-      expect(text(part(element, 'next'))).toBe('Siguiente: Invite someone');
-      expect(part(element, 'next')?.classList).toContain('secondary'); // completing this one comes first, and does not block
-      await click(element, part(element, 'next'));
+      await click(element, part(element, 'complete'));
       expect(headings(element)[0]).toBe('H2 Invite someone');
       expect(focused(element)).toBe(shadow(element).querySelector('#article-title'));
-      expect(text(part(element, 'next'))).toBe('Siguiente: Cambiar la clave'); // the one that was skipped
       await click(element, part(element, 'back'));
       expect(headings(element)[0]).toBe('H2 Primeros pasos');
       expect(focused(element)).toBe(row(element, INVITE));
     });
 
-    it('are finished with their last article, which says so and leads back', async () => {
+    it('are finished with their last article, which leads back to the path that says so', async () => {
       const finished = { finishedAt: read.completedAt };
       const { element } = await opened({
-        'GET /v1/me/academy': [withPaths(summary(INVOICING, { title: 'Facturación al día', completedCount: 0 }), summary(FIRST_STEPS, { completedCount: 2 })), withPaths(summary(INVOICING, { title: 'Facturación al día', completedCount: 0 }), summary(FIRST_STEPS, { completedCount: 3, ...finished }))],
+        'GET /v1/me/academy': [withPaths(summary(FIRST_STEPS, { completedCount: 2 })), withPaths(summary(FIRST_STEPS, { completedCount: 3, ...finished }))],
         [GET]: [respond.json(path([read, null, read])), respond.json(path([read, read, read], finished))],
         [`PUT /v1/me/articles/${KEY}/completion`]: respond.json(read),
       });
       await click(element, row(element, KEY));
-      expect([part(element, 'next'), part(element, 'to-path')]).toEqual([null, null]);
       expect([part(element, 'path-done')?.getAttribute('role'), text(part(element, 'path-done'))]).toEqual(['status', '']);
       await click(element, part(element, 'complete'));
-      expect(text(part(element, 'path-done'))).toBe('Completaste la ruta «Primeros pasos».');
-      await click(element, part(element, 'to-path'));
       expect(headings(element)).toEqual(['H2 Primeros pasos']);
       expect(text(part(element, 'path-progress'))).toBe('Completada el 3 ene 2027');
-      await click(element, part(element, 'back'));
-      expect(text(pathRow(element))).toContain('Completada el 3 ene 2027');
     });
 
     it('lead only back once finished, and an article that changed since is still the first thing to complete', async () => {
-      const { element } = await opened({ [GET]: respond.json(path([read, { ...read, updated: true }, read], { finishedAt: read.completedAt })), [`GET /v1/me/articles/${KEY}`]: respond.json({ ...article, completion: { ...read, updated: true } }) });
+      const { element } = await opened({
+        [GET]: respond.json(path([read, { ...read, updated: true }, read], { finishedAt: read.completedAt })),
+        [`GET /v1/me/articles/${KEY}`]: respond.json({ ...article, completion: { ...read, updated: true } }),
+        [`GET /v1/me/articles/${INVITE}`]: respond.json({ ...offered(INVITE, 'Invite someone', 'en', read), text: 'Open your team.', number: 1, exam: null }),
+      });
       await click(element, row(element, INVITE));
-      expect([part(element, 'next'), text(part(element, 'path-done')), text(part(element, 'to-path'))]).toEqual([null, 'Completaste la ruta «Primeros pasos».', 'Volver a Primeros pasos']);
-      await click(element, part(element, 'to-path'));
+      expect([part(element, 'next'), text(part(element, 'path-done')), text(part(element, 'read-next'))]).toEqual([null, 'Completaste la ruta «Primeros pasos».', 'Volver a la ruta']);
+      await click(element, part(element, 'read-next'));
       await click(element, row(element, KEY));
       expect([...shadow(element).querySelectorAll('.action')].map((button) => button.getAttribute('part'))).toEqual(['complete']);
     });
@@ -757,10 +752,10 @@ describe('<tasuke-academy>', () => {
       });
       await click(element, row(element, KEY));
       await click(element, part(element, 'complete'));
-      await click(element, part(element, 'back'));
-      await click(element, part(element, 'back'));
+      await click(element, part(element, 'back')); // to the path
+      await click(element, part(element, 'back')); // home
+      await click(element, parts(element, 'menu-item')[1]);
       expect(parts(element, 'path-button').map((button) => button.dataset['path'])).toEqual([INVOICING, FIRST_STEPS, TEAM]);
-      expect(focused(element)).toBe(pathRow(element));
     });
 
     it('say nothing of an article opened from elsewhere', async () => {
@@ -776,13 +771,12 @@ describe('<tasuke-academy>', () => {
       await settle(element);
       await click(element, row(element, KEY));
       await click(element, part(element, 'complete'));
-      await click(element, part(element, 'next'));
       await click(element, part(element, 'complete'));
       waiting[2]?.(respond.json(path([read, read, read], { finishedAt: read.completedAt })));
       await settle(element);
       waiting[1]?.(respond.json(path([read, read, null])));
       await settle(element);
-      expect(text(part(element, 'path-done'))).toBe('Completaste la ruta «Primeros pasos».');
+      expect(text(part(element, 'path-progress'))).toBe('Completada el 3 ene 2027');
     });
   });
 
@@ -794,7 +788,7 @@ describe('<tasuke-academy>', () => {
       expect(focused(element)).toBeNull();
       expect(events).toEqual([{ type: 'tasuke:article-opened', detail: { articleId: KEY } }]);
       expect(readings(api.calls)).toEqual([{ place: 'ACADEMY' }]);
-      expect(text(part(element, 'back'))).toBe('Volver a la academia');
+      expect(text(part(element, 'back'))).toBe('Academia');
       await click(element, part(element, 'back'));
       expect(headings(element)[0]).toBe(HOME);
     });

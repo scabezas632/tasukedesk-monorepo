@@ -11,7 +11,7 @@ const PATH = DEMO_PATHS[1] as DemoPath;
 /** Who the customer of the demo is, as their product calls them. */
 const NAME = 'Cliente de demostración';
 
-const see = (academy: Locator) => academy.getByRole('button', { name: copy('academy.seeCertificate'), exact: true });
+const see = (academy: Locator) => part(academy, 'see-certificate');
 /** «Mis certificados», of the menu. */
 const mine = (academy: Locator) => part(academy, 'my-certificates');
 const seeMine = (academy: Locator) => goTo(academy, copy('academy.myCertificates'));
@@ -23,10 +23,9 @@ async function finishPath(academy: Locator): Promise<void> {
   await goTo(academy, copy('academy.paths'));
   await part(academy, 'path-button').filter({ hasText: PATH.title }).click();
   await part(academy, 'path-continue').click();
-  for (const onwards of ['next', 'to-path']) {
-    await part(academy, 'complete').click();
-    await part(academy, onwards).click();
-  }
+  await part(academy, 'complete').click(); // it goes on to the next article
+  await expect(part(academy, 'step-count')).toContainText('2');
+  await part(academy, 'complete').click(); // and, after the last one, to the path
   await expect(titled(academy, PATH.title)).toBeVisible();
 }
 

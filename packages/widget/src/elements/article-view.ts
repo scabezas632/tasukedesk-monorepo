@@ -23,7 +23,7 @@ export const articleStyles = css`
     padding-inline: var(--_space-2);
     font-size: 0.875rem;
   }
-  .articles :is(ul, ol) {
+  .articles ul {
     margin: 0;
     padding: 0;
     list-style: none;
@@ -345,16 +345,12 @@ export interface ArticleListOptions<T extends OfferedArticle> {
   readonly open: (article: T, row: Element) => void;
   /** Said of an article under its summary. */
   readonly mark?: (article: T) => TemplateResult | typeof nothing;
-  /** Drawn before its title, in a list whose order matters. */
-  readonly step?: (article: T, index: number) => TemplateResult;
-  /** What comes after them, in the same list. */
-  readonly last?: TemplateResult | typeof nothing;
 }
 
 /** Articles to choose from: the title is what is pressed, one or two lines say what each is about. Part `article-button`. */
-export function renderArticleList<T extends OfferedArticle>(items: readonly T[], { locked = false, open, mark, step, last = nothing }: ArticleListOptions<T>): TemplateResult {
+export function renderArticleList<T extends OfferedArticle>(items: readonly T[], { locked = false, open, mark }: ArticleListOptions<T>): TemplateResult {
   const rows = items.map(
-      (article, index) =>
+      (article) =>
         html`<li>
           <button
             type="button"
@@ -365,11 +361,11 @@ export function renderArticleList<T extends OfferedArticle>(items: readonly T[],
             aria-disabled=${locked ? 'true' : 'false'}
             @click=${(event: Event) => (locked ? undefined : open(article, event.currentTarget as Element))}
           >
-            ${step?.(article, index) ?? nothing} <span class="article-title">${article.title}</span> <span class="article-summary">${article.summary}</span> ${mark?.(article) ?? nothing}${chevron('')}
+            <span class="article-title">${article.title}</span> <span class="article-summary">${article.summary}</span> ${mark?.(article) ?? nothing}${chevron('')}
           </button>
         </li>`,
   );
-  return step === undefined ? html`<ul>${rows}${last}</ul>` : html`<ol>${rows}${last}</ol>`;
+  return html`<ul>${rows}</ul>`;
 }
 
 /** How many articles may help, as the row that offers them says it. */

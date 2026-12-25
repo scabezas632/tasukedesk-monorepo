@@ -266,6 +266,10 @@ elige el tema → hasta 3 artículos, sobre «Enviar» → escribe → se afinan
     vuelve a marcar como leído deja de ver «Actualizado desde que lo leíste», y la fecha pasa a ser la nueva.
   - **Dónde están:** en «Rutas», del menú de la academia (§8), primero las empezadas y al final las terminadas. El inicio
     lleva, con su nombre, al paso que sigue de la primera sin terminar. En un grupo son las de todos sus productos activos.
+  - **La página de una ruta** muestra sus pasos en orden y deja abierto el que sigue. Cuando da certificado, muestra al
+    lado uno pequeño, que al terminar es el de la persona.
+  - **Leer en una ruta:** junto al artículo va la ruta con sus pasos, y al pie queda una barra con «¿Te sirvió?» y un solo
+    botón, que completa el artículo y abre el paso que sigue.
 
 ### 6. Examen
 
@@ -406,6 +410,10 @@ e instalación. «Tasuke Dojo» nombra la aplicación del equipo; «la academia�
   - **Un tema archivado no se muestra.** Sus artículos suben al tema activo que lo contiene. Si no queda ninguno, van en
     «Otros artículos»; en un grupo, solo los encuentra el buscador.
   - **Sin «Nombre de la academia» dice «Academia»**, y también para un grupo, que reúne varios productos.
+  - **Dice siempre dónde está el cliente** («Academia › {ruta} › Paso 2», o «Academia › {tema} › {título}») y por ahí se
+    vuelve. Fuera de una ruta, un artículo no tiene barra al pie: termina en una tarjeta con «¿Te sirvió?» y «Marcar como
+    leído», y al lado ofrece otros del mismo tema.
+  - **El botón de ayuda no tapa la barra de una ruta:** mientras la barra se ve, el botón sube sobre ella.
   - **El enlace a un artículo** es la dirección de la página con `?tasuke-article=<id>`. La etiqueta lo lee y avisa con un
     evento cuando el cliente abre otro; quien cambia la dirección es la página, no la etiqueta.
   - **La dirección de la página** la guarda el administrador del producto en Tasuke Dojo. Es `https`, sin usuario ni clave,

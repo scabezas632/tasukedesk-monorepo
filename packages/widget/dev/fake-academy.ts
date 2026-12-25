@@ -172,11 +172,13 @@ export class FakeAcademy {
     return { items: found.slice(0, 20).map((article) => ({ ...offer(article), excerpt: excerptOf(article, words) })) } satisfies FoundArticleList;
   }
 
-  read(customer: string, id: string): CustomerArticle | undefined {
+  read(customer: string, id: string, topics: readonly CustomerTopic[] = [], aliases?: readonly CustomerAlias[]): CustomerArticle | undefined {
     const article = this.articles.find((candidate) => candidate.id === id);
     if (article === undefined) return undefined;
+    const found = this.sections(topics, aliases).find((candidate) => this.under(candidate).includes(article));
+    const section = found === undefined ? null : { id: found.id, label: found.label };
     const videos = article.text.includes(`(video:${DEMO_VIDEO.id})`) ? [DEMO_VIDEO] : [];
-    return { ...offers(this.progressOf(customer))(article), text: article.text, number: NUMBER, exam: this.exams.offered(customer, id), givesCertificate: this.exams.certifies(id), videos } satisfies CustomerArticle;
+    return { ...offers(this.progressOf(customer))(article), text: article.text, number: NUMBER, exam: this.exams.offered(customer, id), givesCertificate: this.exams.certifies(id), videos, section } satisfies CustomerArticle;
   }
 
   /** The versions of the one video, as heavy as real ones would be, at the addresses the development server serves them from. */

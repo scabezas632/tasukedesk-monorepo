@@ -4,26 +4,23 @@ import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import { AcademySectionNotFoundError } from '../domain/article.errors.js';
-import type { ArticleRepository, SuggestableArticle } from '../domain/article.repository.js';
+import type { ArticleRepository } from '../domain/article.repository.js';
 import type { ArticleLanguage } from '../domain/article.js';
 import type { CertificateRepository } from '../domain/certificate.repository.js';
 import { earnedCertificates } from '../domain/earned-certificates.js';
 import type { ExamRepository } from '../domain/exam.repository.js';
 import type { KnowledgeSettingsRepository } from '../domain/knowledge-settings.repository.js';
 import type { LearningPathRepository } from '../domain/learning-path.repository.js';
-import { articlesOn, shelvesOf } from '../domain/topic-shelves.js';
-import type { TopicShelf, TopicShelves } from '../domain/topic-shelves.js';
+import { articlesOn } from '../domain/topic-shelves.js';
+import { librariesOf, sectionsOf } from './academy-sections.js';
 import { showingCompanyTo } from './company-progress.js';
 import { heldBy } from './customer-certificates.js';
 import { inAcademy, offeredPaths, progressOf } from './customer-paths.js';
 import type { AcademyArticle, CustomerPathView, OfferedPath } from './customer-paths.js';
 import type { ArticleSearch, QuotedArticle } from './ports/article-search.js';
-import type { CustomerAcademy, KnowledgeCustomerSource } from './ports/knowledge-customer.source.js';
+import type { KnowledgeCustomerSource } from './ports/knowledge-customer.source.js';
 import type { KnowledgeTopicDirectory } from './ports/knowledge-topic.directory.js';
 import type { LearningProgressStore } from './ports/learning-progress.store.js';
-
-/** The section of what no topic leads to. A group has none: what no alias leads to is found by searching. */
-export const LOOSE_SECTION = 'other';
 
 export interface AcademyDeps {
   readonly articles: Pick<ArticleRepository, 'listPublished'>;
@@ -34,42 +31,6 @@ export interface AcademyDeps {
   readonly exams: Pick<ExamRepository, 'askedOfPaths' | 'certifyingArticles'>;
   readonly progress: Pick<LearningProgressStore, 'of'>;
   readonly certificates: Pick<CertificateRepository, 'listOf'>;
-}
-
-/** What the customers read now of a product, and how they go through it. */
-interface Library {
-  readonly articles: readonly SuggestableArticle[];
-  readonly shelves: TopicShelves;
-}
-
-async function librariesOf({ articles, topics }: Pick<AcademyDeps, 'articles' | 'topics'>, productIds: readonly string[]): Promise<ReadonlyMap<string, Library>> {
-  return new Map(
-    await Promise.all(
-      productIds.map(async (productId) => {
-        const [published, tree] = await Promise.all([articles.listPublished(productId), topics.topicsOf(productId)]);
-        return [productId, { articles: published, shelves: shelvesOf(tree, published) }] as const;
-      }),
-    ),
-  );
-}
-
-/** What a customer goes through the academy by: a topic nothing contains, an alias of their group, or what no topic leads to, which has no name. */
-interface Section {
-  readonly id: string;
-  readonly label: string | null;
-  /** The section itself and, after it, the topics inside. */
-  readonly shelves: readonly TopicShelf[];
-}
-
-function sectionsOf(libraries: ReadonlyMap<string, Library>, { aliases }: CustomerAcademy): readonly Section[] {
-  const sections =
-    aliases === undefined
-      ? [...libraries.values()].flatMap(({ shelves: { roots, under, loose } }): readonly Section[] => [
-          ...roots.map(({ id, name }) => ({ id, label: name, shelves: under(id) })),
-          { id: LOOSE_SECTION, label: null, shelves: loose.length === 0 ? [] : [{ id: LOOSE_SECTION, name: '', depth: 1, articles: loose }] },
-        ])
-      : aliases.map(({ id, label, productId, topicId }) => ({ id, label, shelves: libraries.get(productId)?.shelves.under(topicId) ?? [] }));
-  return sections.filter((section) => section.shelves.length > 0);
 }
 
 export interface AcademyView {

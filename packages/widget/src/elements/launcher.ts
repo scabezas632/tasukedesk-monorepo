@@ -75,7 +75,8 @@ export class TasukeLauncher extends TasukeElement {
       .fab {
         position: fixed;
         right: var(--_edge);
-        bottom: var(--_edge);
+        /* It rises over the bar an article of the academy keeps at the foot of the page. */
+        bottom: calc(var(--_edge) + var(--_tasuke-bottom-bar, 0px));
         z-index: 2147483000;
         display: inline-flex;
         align-items: center;
@@ -115,9 +116,9 @@ export class TasukeLauncher extends TasukeElement {
       }
       dialog {
         position: fixed;
-        inset: auto var(--_edge) calc(var(--_edge) + var(--_fab) + 0.75rem) auto;
+        inset: auto var(--_edge) calc(var(--_edge) + var(--_tasuke-bottom-bar, 0px) + var(--_fab) + 0.75rem) auto;
         width: min(var(--_panel-width), calc(100vw - 2 * var(--_edge)));
-        height: min(var(--_panel-height), calc(100dvh - var(--_fab) - 3 * var(--_edge)));
+        height: min(var(--_panel-height), calc(100dvh - var(--_tasuke-bottom-bar, 0px) - var(--_fab) - 3 * var(--_edge)));
         max-width: none;
         max-height: none;
         margin: 0;

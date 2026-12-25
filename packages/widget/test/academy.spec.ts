@@ -41,7 +41,7 @@ test.describe('<tasuke-academy> (ADR-0170 §8)', () => {
     await expect(academy.getByRole('button', { name: copy('academy.yes'), exact: true })).toHaveAttribute('aria-pressed', 'true');
     await expect(academy.locator('[part~="thanks"]')).toHaveText(copy('academy.thanks'));
 
-    await academy.getByRole('button', { name: copy('academy.backTo', { place: 'Aplicación móvil' }) }).click();
+    await academy.getByRole('button', { name: 'Aplicación móvil', exact: true }).click(); // the crumb
     await expect(row(academy, 'Recuperar el acceso')).toBeFocused();
     expect(await events(page)).toEqual([
       { type: 'tasuke:article-opened', detail: { articleId: RECOVER } },
@@ -113,36 +113,22 @@ test.describe('<tasuke-academy> (ADR-0170 §8)', () => {
     await expect(path(academy, BUDGETS)).toContainText(copy('academy.manyArticles', { count: '2' }));
     await path(academy, BUDGETS).press('Enter');
     await expect(academy.getByRole('heading', { level: 2, name: BUDGETS })).toBeFocused();
-    await expect(academy.getByRole('listitem')).toHaveCount(2);
+    await expect(part(academy, 'path-articles').getByRole('listitem')).toHaveCount(3); // its two articles and its certificate
 
     await academy.getByRole('button', { name: copy('academy.pathStart'), exact: true }).press('Enter');
     await expect(academy.getByRole('heading', { level: 2, name: 'Crear un presupuesto desde una plantilla' })).toBeFocused();
-    const complete = academy.getByRole('button', { name: copy('academy.complete') });
-    const completed = academy.locator('[part~="completed"]');
+    const complete = academy.getByRole('button', { name: copy('academy.completeAndGo') });
     await expect(complete).toHaveAccessibleDescription(copy('academy.completeNote')); // said before anything is kept
-    await expect(academy.locator('[part~="next"]')).toBeVisible(); // the order guides, it does not block
     await complete.press('Enter');
-    await expect(completed).toHaveText(/^Completado el \d{1,2} [a-z]{3} \d{4}\.$/);
-    await expect(completed).toBeFocused();
-    await expect(complete).toHaveCount(0);
-    await page.keyboard.press('Tab');
-    await expect(academy.getByRole('button', { name: /^Siguiente: Exportar un presupuesto/ })).toBeFocused();
-    await page.keyboard.press('Enter');
 
     const last = academy.getByRole('heading', { level: 2, name: /^Exportar un presupuesto/ });
     await expect(last).toBeFocused();
     await expect(last).toBeInViewport();
     await complete.press('Enter');
-    await expect(academy.locator('[part~="path-done"]')).toHaveText(copy('academy.pathDone', { path: BUDGETS }));
-    await expect(completed).toBeFocused();
-    await page.keyboard.press('Tab');
-    await expect(academy.getByRole('button', { name: copy('academy.seePathCertificate') })).toBeFocused();
-    await page.keyboard.press('Tab');
-    await expect(academy.locator('[part~="to-path"]')).toBeFocused();
-    await page.keyboard.press('Enter');
-    await expect(row(academy, 'Exportar un presupuesto')).toBeFocused();
-    await expect(academy.locator('[part~="path-progress"]')).toHaveText(/^Completada el /);
-    await expect(academy.locator('[part~="path-continue"]')).toHaveCount(0);
+    await expect(titled(academy, BUDGETS)).toBeVisible();
+    await expect(row(academy, 'Exportar un presupuesto')).toBeFocused(); // the way back from the last one read
+    await expect(part(academy, 'path-progress')).toHaveText(/^Completada el /);
+    await expect(part(academy, 'path-continue')).toHaveCount(0);
 
     await openAcademy(page, '', customer);
     await expect(part(academy, 'finished-paths')).toContainText(BUDGETS);
@@ -156,10 +142,10 @@ test.describe('<tasuke-academy> (ADR-0170 §8)', () => {
     await expect(part(academy, 'next-step')).toContainText(copy('academy.startWith', { path: FIRST_STEPS }));
     await academy.getByRole('searchbox').fill('sin señal');
     await row(academy, 'Trabajar sin conexión').click();
-    await expect(academy.locator('[part~="next"], [part~="path-done"]')).toHaveCount(0);
+    await expect(part(academy, 'read-bar')).toHaveCount(0);
     await academy.getByRole('button', { name: copy('academy.complete') }).click();
-    await expect(academy.locator('[part~="completed"]')).toBeFocused();
-    await academy.getByRole('button', { name: copy('academy.backToResults') }).click();
+    await expect(part(academy, 'completed')).toBeFocused();
+    await academy.getByRole('button', { name: copy('academy.results'), exact: true }).click();
     await expect(row(academy, 'Trabajar sin conexión')).toContainText(copy('academy.completed'));
     await part(academy, 'clear-search').click();
     await expect(academy.getByRole('searchbox')).toBeFocused();
@@ -167,8 +153,71 @@ test.describe('<tasuke-academy> (ADR-0170 §8)', () => {
     await expect(part(academy, 'step').filter({ hasText: copy('academy.completed') })).toHaveText(/Trabajar sin conexión/);
     await academy.getByRole('button', { name: copy('academy.pathContinue'), exact: true }).click();
     await expect(titled(academy, 'Instalar la aplicación en tu teléfono')).toBeFocused();
-    await academy.getByRole('button', { name: copy('academy.backTo', { place: FIRST_STEPS }) }).click();
-    await expect(part(academy, 'path-progress')).toContainText(copy('academy.pathProgress', { done: '1', count: '4' }));
+    await part(academy, 'back').click();
+    await expect(part(academy, 'path-articles')).toContainText(copy('academy.completed'));
+  });
+
+  test('the bar at the foot of an article of a path covers neither what takes the focus nor the «Ayuda» button, which never covers it @critical', async ({ page }) => {
+    for (const size of [phone, { width: 1280, height: 520 }]) {
+      await page.setViewportSize(size);
+      await page.goto(`/demo/academy.html?customer=${newcomer()}`);
+      const academy = page.locator('tasuke-academy');
+      await academy.locator('[part~="next-step-button"]').click();
+      const button = part(academy, 'complete');
+      await expect(button).toBeInViewport();
+      const pill = page.locator('tasuke-launcher [part~="launcher-button"]');
+      const bar = part(academy, size === phone ? 'read-actions' : 'read-bar');
+      await expect
+        .poll(async () => {
+          const [above, below] = [await pill.boundingBox(), await bar.boundingBox()];
+          return above !== null && below !== null && (above.y + above.height <= below.y || above.y >= below.y + below.height);
+        })
+        .toBe(true);
+      for (let presses = 0; presses < 30; presses += 1) {
+        await page.keyboard.press('Shift+Tab');
+        await page.keyboard.press('Tab');
+        await page.keyboard.press('Tab');
+        const hidden = await academy.evaluate((element) => {
+          const focused = element.shadowRoot?.activeElement;
+          if (!focused || focused.closest('.read-foot') !== null || focused.closest('.reading-page') === null) return false;
+          const limit = element.shadowRoot?.querySelector(innerWidth < 800 ? '.read-actions' : '.read-foot')?.getBoundingClientRect().top ?? innerHeight;
+          return focused.getBoundingClientRect().bottom > limit + 0.5 && focused.getBoundingClientRect().height < limit;
+        });
+        expect(hidden).toBe(false);
+      }
+      await part(academy, 'back').click(); // the bar goes with the article, and the button comes back down
+      await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue('--_tasuke-bottom-bar'))).toBe('');
+    }
+  });
+
+  test('the «Ayuda» button leaves both answers in sight at the end of an article of a path, on the narrowest phone', async ({ page }) => {
+    const pill = page.locator('tasuke-launcher [part~="launcher-button"]');
+    const covered = async (answer: Locator): Promise<boolean> => {
+      const [over, under] = [await pill.boundingBox(), await answer.boundingBox()];
+      return over !== null && under !== null && over.x < under.x + under.width && over.x + over.width > under.x && over.y < under.y + under.height && over.y + over.height > under.y;
+    };
+    for (const height of [480, 568, 712]) {
+      await page.setViewportSize({ width: 320, height });
+      await page.goto(`/demo/academy.html?customer=${newcomer()}`);
+      const academy = page.locator('tasuke-academy');
+      await part(academy, 'next-step-button').click();
+      await part(academy, 'article-resolved').click(); // the one given is wider, for its check
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      await expect(part(academy, 'article-unresolved')).toBeInViewport({ ratio: 1 });
+      await expect.poll(async () => [await covered(part(academy, 'article-resolved')), await covered(part(academy, 'article-unresolved'))]).toEqual([false, false]);
+    }
+  });
+
+  test('every step of a path is a card, the next one and the others alike', async ({ page }) => {
+    const academy = await openAcademy(page, '', newcomer());
+    await goTo(academy, copy('academy.paths'));
+    await path(academy, FIRST_STEPS).click();
+    await expect(part(academy, 'path-continue')).toBeVisible();
+    const fills = await part(academy, 'path-articles')
+      .locator('.card')
+      .evaluateAll((cards) => cards.map((card) => getComputedStyle(card).backgroundColor));
+    expect(fills.length).toBeGreaterThan(4);
+    expect(new Set(fills).size).toBe(1);
   });
 
   test('searches while the customer writes, and tells their words to nobody but the search', async ({ page }) => {
@@ -185,7 +234,7 @@ test.describe('<tasuke-academy> (ADR-0170 §8)', () => {
     expect(seen.filter((request) => request.includes('/v1/me/article-search'))).toHaveLength(1);
 
     await row(academy, 'Usuario no encontrado').click();
-    await academy.getByRole('button', { name: copy('academy.backToResults') }).click();
+    await academy.getByRole('button', { name: copy('academy.results'), exact: true }).click();
     await expect(field).toHaveValue('correo');
     await expect(row(academy, 'Usuario no encontrado')).toBeFocused();
 
@@ -202,8 +251,8 @@ test.describe('<tasuke-academy> (ADR-0170 §8)', () => {
     const academy = page.locator('tasuke-academy');
     await expect(academy.getByRole('heading', { level: 2, name: 'Recuperar el acceso a la aplicación' })).toBeVisible();
     await expect(academy.getByText(copy('academy.note'))).toBeInViewport({ ratio: 1 }); // nothing before the article said it (§10)
-    await academy.locator('[part~="back"]').click();
-    await expect(titled(academy, HOME)).toBeFocused();
+    await academy.locator('[part~="back"]').click(); // where the article is
+    await expect(titled(academy, 'Aplicación móvil')).toBeFocused();
     expect(page.url()).not.toContain('tasuke-article');
     await goTo(academy, 'Facturación');
     await row(academy, 'Descargar una factura').click();
@@ -269,13 +318,14 @@ test.describe('<tasuke-academy> (ADR-0170 §8)', () => {
       await row(academy, 'Recuperar el acceso').click();
       await expect(academy.locator('[part~="inline-image"]')).toBeVisible();
       await expectNoSidewaysScroll(page);
-      await academy.getByRole('button', { name: copy('academy.complete') }).click();
-      await expect(academy.locator('[part~="completed"]')).toBeFocused();
+      await part(academy, 'complete').click(); // it goes on to the next step
+      await expect(part(academy, 'step-count')).toContainText('3');
       await expectNoSidewaysScroll(page);
       await academy.locator('[part~="back"]').click();
-      await expect(academy.locator('[part~="path-progress"] progress')).toBeVisible();
+      await expect(part(academy, 'path-articles')).toBeVisible();
       await expectNoSidewaysScroll(page);
       await academy.locator('[part~="back"]').click();
+      await goTo(academy, copy('academy.paths'));
       await expect(path(academy, FIRST_STEPS).locator('progress')).toBeVisible();
       await expectNoSidewaysScroll(page);
     });
@@ -299,7 +349,7 @@ test.describe('<tasuke-academy> (ADR-0170 §8)', () => {
     expect(await smallTargets(academy)).toEqual([]);
     await row(academy, 'Recuperar el acceso').click();
     await expect(academy.locator('[part~="complete"]')).toBeVisible();
-    await expect(academy.locator('[part~="next"]')).toBeVisible();
+    await expect(part(academy, 'read-bar').or(part(academy, 'read-actions')).first()).toBeAttached();
     expect(await smallTargets(academy)).toEqual([]);
   });
 });

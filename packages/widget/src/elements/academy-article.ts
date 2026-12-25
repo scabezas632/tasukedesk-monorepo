@@ -1,0 +1,341 @@
+import type { AcademyArticle, AcademyPath, AcademySection } from '@tasuke/sdk';
+import { css, html, nothing } from 'lit';
+import type { TemplateResult } from 'lit';
+import { WIDE } from './academy-menu.js';
+import { countOf } from './academy-paths.js';
+import type { AcademyHost } from './academy-paths.js';
+import { check } from './icons.js';
+
+export const articlePageStyles = css`
+  .reading-page {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+  }
+  .view.article-view.reading {
+    width: 100%;
+    max-width: calc(70ch + 4 * var(--_space-4));
+    margin-inline: auto;
+    align-content: start;
+    align-items: start;
+  }
+  .reading-main,
+  .reading-aside {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--_space-4);
+    min-width: 0;
+  }
+  .reading-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--_space-1) var(--_space-4);
+  }
+  .step-count {
+    color: var(--_muted);
+    font-size: 0.875rem;
+    font-weight: 600;
+  }
+  .reading-main > .card,
+  .reading-main > .closing > * {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: var(--_space-3);
+    min-width: 0;
+    padding: var(--_space-4);
+  }
+  /* Nothing to say yet: it takes no room, not even the space between two cards. */
+  .reading-main > .bare {
+    margin-top: calc(-1 * var(--_space-4));
+  }
+  .reading-main > .closing {
+    gap: 0;
+    padding: 0;
+  }
+  /* One card in two halves: neither half is a card of its own. */
+  .reading-main > .closing > .question,
+  .reading-main > .closing > .completion {
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
+  .reading-main > .closing > .question + .completion {
+    border-top: 1px solid var(--_line);
+  }
+  .closing .question,
+  .read-foot .question {
+    margin: 0;
+  }
+  .closing .due,
+  .due {
+    display: grid;
+    gap: var(--_space-2);
+    justify-items: start;
+  }
+  .closing .question-actions,
+  .read-foot .question-actions {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  /* As wide as they may be with «Ayuda» beside them on the narrowest phone. */
+  .question-actions .secondary {
+    min-width: 3.5rem;
+  }
+  /* The path beside the article; where there is no room the crumbs and the step say it. Two classes and the view's, as the article's own cards are laid out by it. */
+  .view.reading > .path-card {
+    display: none;
+    gap: 0;
+    padding: var(--_space-3) var(--_space-2);
+  }
+  .path-card > .quiet {
+    justify-self: start;
+    text-align: start;
+    text-decoration: none;
+    font-weight: 700;
+  }
+  .path-card-progress {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--_space-2);
+    margin-bottom: var(--_space-3);
+    padding-inline: var(--_space-2);
+    color: var(--_muted);
+    font-size: 0.875rem;
+    font-weight: 600;
+  }
+  .path-card ol {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .side-step {
+    --_mark: 1.75rem;
+    display: grid;
+    grid-template-columns: var(--_mark) minmax(0, 1fr);
+    align-items: center;
+    gap: var(--_space-3);
+    width: 100%;
+    min-height: var(--_tap);
+    padding: var(--_space-1) var(--_space-3);
+    border: 0;
+    border-radius: var(--_radius-control);
+    background: none;
+    text-align: start;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+  }
+  .side-step:hover {
+    background: var(--_hover);
+  }
+  .side-step[aria-current] {
+    background: var(--_status-tint);
+    font-weight: 700;
+  }
+  .side-step[aria-current] .stage-mark {
+    border-color: var(--_ink);
+    background: var(--_ink);
+    color: var(--_card);
+  }
+  .view.reading > .more-of {
+    gap: 0;
+    padding: 0;
+    overflow: hidden;
+  }
+  .more-of h3 {
+    padding: var(--_space-3) var(--_space-4);
+    font-size: 1rem;
+    border-bottom: 1px solid var(--_line);
+  }
+  .more-of ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .more-of li {
+    border-bottom: 1px solid var(--_line);
+  }
+  .more-of .article-button {
+    border-radius: 0;
+    padding-inline: var(--_space-4);
+  }
+  .more-of .quiet {
+    margin: var(--_space-1) var(--_space-4);
+    padding: 0;
+  }
+  /* What takes the focus is never left behind the bar. */
+  .reading-page .reading :is(a, button, input, video, [tabindex]) {
+    scroll-margin-block-end: 11rem;
+  }
+  /* Where the academy is narrow the question closes the article, and only the button sticks. */
+  .read-foot {
+    display: contents;
+  }
+  .read-foot .question {
+    display: grid;
+    gap: var(--_space-2);
+    margin: 0 var(--_space-4) var(--_space-4);
+    padding: var(--_space-4);
+  }
+  .read-actions {
+    position: sticky;
+    inset-block-end: max(var(--_space-2), env(safe-area-inset-bottom, 0px));
+    z-index: 1;
+    display: flex;
+    flex-direction: column-reverse;
+    gap: var(--_space-2);
+    padding: var(--_space-3) var(--_space-4);
+    border-radius: var(--_radius-card);
+    background: var(--_card);
+    box-shadow: var(--_elevation-raised), var(--_elevation-flat);
+  }
+  .read-actions .action {
+    width: 100%;
+  }
+  .read-actions .note {
+    text-align: center;
+  }
+  @container ${WIDE} {
+    .view.article-view.reading.with-aside {
+      grid-template-columns: minmax(0, 1fr) 19.5rem;
+      max-width: 72rem;
+      column-gap: 2rem;
+    }
+    .view.reading h2 {
+      font-size: 1.625rem;
+    }
+    .reading-main > article.card {
+      padding: 2rem;
+    }
+    .view.reading > .path-card {
+      display: grid;
+    }
+    .reading-main > .closing {
+      grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr));
+      align-items: stretch;
+    }
+    .reading-main > .closing > .question + .completion {
+      border-top: 0;
+      border-inline-start: 1px solid var(--_line);
+    }
+    .read-foot {
+      position: sticky;
+      inset-block-end: max(var(--_space-2), env(safe-area-inset-bottom, 0px));
+      z-index: 1;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--_space-3) var(--_space-5);
+      padding: var(--_space-3) max(var(--_space-4), (100% - 68rem) / 2);
+      border-radius: var(--_radius-card);
+      background: var(--_card);
+      box-shadow: var(--_elevation-raised), var(--_elevation-flat);
+    }
+    .read-foot .question {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--_space-3);
+      margin: 0;
+      padding: 0;
+      box-shadow: none;
+    }
+    .read-actions {
+      position: static;
+      flex: 1;
+      flex-direction: row-reverse;
+      flex-wrap: wrap;
+      align-items: center;
+      padding: 0;
+      background: none;
+      box-shadow: none;
+    }
+    .question-actions .secondary {
+      min-width: 5.5rem;
+    }
+    .read-actions .action {
+      width: auto;
+    }
+    .read-actions .note {
+      flex: 0 1 17rem;
+      text-align: end;
+    }
+  }
+`;
+
+/** The step of a path that is on screen, by its place in it, from 1. */
+export interface PathCard {
+  readonly path: AcademyPath;
+  readonly articleId: string;
+  /** To the page of the path, to another of its articles, or to its exam. */
+  readonly see: () => void;
+  readonly open: (article: AcademyArticle) => void;
+  readonly take: (origin: Element) => void;
+}
+
+/** The path of the article, beside it: how far the customer is and every step, which the order guides and never blocks. Parts `path-card`, `path-link` and `path-step`. */
+export function renderPathCard(host: AcademyHost, { path, articleId, see, open, take }: PathCard): TemplateResult {
+  const { title, articles, completedCount, exam } = path;
+  const step = (mark: TemplateResult | number, name: TemplateResult, current: boolean, go: (origin: Element) => void, article?: string): TemplateResult =>
+    html`<li>
+      <button type="button" class="side-step" part="path-step" data-article=${article ?? nothing} aria-current=${current ? 'step' : nothing} @click=${(event: Event) => go(event.currentTarget as Element)}>
+        <span class="stage-mark" aria-hidden="true">${mark}</span> <span>${name}</span>
+      </button>
+    </li>`;
+  const done = html`<span class="visually-hidden">${host.t('academy.completed')}</span>`;
+  return html`<aside class="card path-card reading-aside" part="path-card" aria-label=${title}>
+    <button type="button" class="quiet" part="path-link" @click=${see}>${title}</button>
+    <p class="path-card-progress">
+      <progress part="progress" aria-hidden="true" value=${completedCount} max=${articles.length}></progress> ${host.t('academy.pathProgress', { done: String(completedCount), count: String(articles.length) })}
+    </p>
+    <ol>
+      ${articles.map((article, index) => {
+        const current = article.id === articleId;
+        const completed = article.completion !== null;
+        return step(
+          completed && !current ? check('') : index + 1,
+          html`<span lang=${article.language}>${article.title}</span> ${completed && !current ? done : nothing}`,
+          current,
+          () => open(article),
+          article.id,
+        );
+      })}
+      ${exam === null ? nothing : step(exam.passedAt === null ? articles.length + 1 : check(''), html`${host.t('academy.exam')} ${exam.passedAt === null ? nothing : done}`, false, take)}
+    </ol>
+  </aside>`;
+}
+
+/** How many other articles of its topic are offered beside one that is read outside a path. */
+const OTHERS_SHOWN = 4;
+
+/** Whether a section has an article. */
+export const hasArticle = (section: AcademySection, articleId: string): boolean => [section.articles, ...section.topics.map(({ articles }) => articles)].some((list) => list.some(({ id }) => id === articleId));
+
+/** «Más de {topic}»: other articles of the topic of the one read, those of its own subtopic first, and the way to all of them. Parts `more`, `article-button` and `see-topic`. */
+export function renderMore(host: AcademyHost, section: AcademySection, articleId: string, label: string, open: (article: AcademyArticle, row: Element) => void, see: () => void): TemplateResult | typeof nothing {
+  const lists = [section.articles, ...section.topics.map(({ articles }) => articles)];
+  const own = lists.find((list) => list.some(({ id }) => id === articleId)) ?? [];
+  const all = new Map([own, ...lists].flat().map((article) => [article.id, article]));
+  const count = all.size;
+  all.delete(articleId);
+  if (all.size === 0) return nothing;
+  return html`<aside class="card more-of reading-aside" part="more" aria-labelledby="more-title">
+    <h3 id="more-title">${host.t('academy.moreOf', { topic: label })}</h3>
+    <ul>
+      ${[...all.values()].slice(0, OTHERS_SHOWN).map(
+        (article) =>
+          html`<li>
+            <button type="button" class="article-button" part="article-button" data-article=${article.id} lang=${article.language} @click=${(event: Event) => open(article, event.currentTarget as Element)}>
+              <span class="article-title">${article.title}</span>
+            </button>
+          </li>`,
+      )}
+    </ul>
+    <button type="button" class="quiet" part="see-topic" @click=${see}>${host.t('academy.seeAll', { articles: countOf(host, count) })}</button>
+  </aside>`;
+}

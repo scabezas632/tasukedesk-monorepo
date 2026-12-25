@@ -15,6 +15,7 @@ import type { ExamRepository } from '../domain/exam.repository.js';
 import type { KnowledgeSettingsRepository } from '../domain/knowledge-settings.repository.js';
 import { completionOf } from '../domain/learning-progress.js';
 import type { CompletionState } from '../domain/learning-progress.js';
+import { librariesOf, sectionsOf } from './academy-sections.js';
 import type { ReadArticleImage } from './article-images.js';
 import type { ArticleTermIndex } from './article-term-index.js';
 import { videoLengthsIn } from './article-videos.js';
@@ -95,12 +96,15 @@ export type CustomerArticle = Pick<ArticleContent, 'title' | 'summary' | 'text' 
   readonly givesCertificate: boolean;
   /** How long each video of the text lasts. */
   readonly videos: readonly ArticleVideoLength[];
+  /** Where the academy offers it: the first of its sections that has it, as `Academy.sections` says it. `null` when none does. */
+  readonly section: { readonly id: string; readonly label: string | null } | null;
 };
 
 /** ADR-0170 §2, §3: what is published of an article, also after its review passed. Any other case is the same not found, so nobody learns that somebody is writing one. */
 export class GetCustomerArticle {
   constructor(
-    private readonly deps: Pick<CustomerArticlesDeps, 'articles' | 'customers'> & {
+    private readonly deps: Pick<CustomerArticlesDeps, 'articles' | 'topics'> & {
+      readonly customers: Pick<KnowledgeCustomerSource, 'reads' | 'academyOf'>;
       readonly progress: Pick<LearningProgressStore, 'of'>;
       readonly exams: Pick<ExamRepository, 'findById'>;
       readonly settings: Pick<KnowledgeSettingsRepository, 'academyNames'>;
@@ -121,7 +125,15 @@ export class GetCustomerArticle {
       exam: offerOfExam(exam?.offer, progress),
       givesCertificate: await givesCertificate(this.deps.settings, productId, exam?.certifies ?? false),
       videos: lengthsOf(text),
+      section: await this.sectionOf(actor, productId, id),
     });
+  }
+
+  private async sectionOf(actor: ActorRef, productId: string, articleId: string): Promise<CustomerArticle['section']> {
+    const [academy, libraries] = await Promise.all([this.deps.customers.academyOf(actor), librariesOf(this.deps, [productId])]);
+    if (academy.isNone()) return null;
+    const section = sectionsOf(libraries, academy.unwrap()).find(({ shelves }) => shelves.some(({ articles }) => articles.some(({ id }) => id === articleId)));
+    return section === undefined ? null : { id: section.id, label: section.label };
   }
 }
 

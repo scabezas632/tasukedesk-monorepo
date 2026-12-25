@@ -220,12 +220,10 @@ test.describe('the widget against the real API', () => {
     await open();
     await expect(academy.locator('[part~="next-step"]')).toContainText(copy('academy.startWith', { path: 'Empezar una obra' }));
     await academy.getByRole('button', { name: copy('academy.pathStart'), exact: true }).click();
-    await academy.getByRole('button', { name: copy('academy.complete') }).click();
-    await expect(academy.locator('[part~="completed"]')).toBeFocused();
-    await academy.locator('[part~="next"]').click();
+    await academy.getByRole('button', { name: copy('academy.completeAndGo') }).click();
     await expect(academy.getByRole('heading', { level: 2, name: 'Invitar a tu equipo' })).toBeFocused();
-    await academy.getByRole('button', { name: copy('academy.complete') }).click();
-    await expect(academy.locator('[part~="path-done"]')).toHaveText(copy('academy.pathDone', { path: 'Empezar una obra' }));
+    await academy.getByRole('button', { name: copy('academy.completeAndGo') }).click();
+    await expect(academy.locator('[part~="path-progress"]')).toHaveText(/^Completada el /);
 
     await open();
     await expect(academy.locator('[part~="finished-paths"]')).toContainText(/Empezar una obra\s+El /);

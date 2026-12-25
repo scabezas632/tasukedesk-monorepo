@@ -1,4 +1,4 @@
-import { academySchema, academySectionSchema, articleLinkListSchema, foundArticleListSchema, knowledgeSettingsSchema } from '@tasuke/contracts';
+import { academySchema, academySectionSchema, articleLinkListSchema, customerArticleSchema, foundArticleListSchema, knowledgeSettingsSchema } from '@tasuke/contracts';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { ArchiveTopic } from '../src/products/application/archive-topic.js';
 import { academyWorld } from './support/academy-world.js';
@@ -45,6 +45,8 @@ describe('the academy of a customer (ADR-0170 §2, §8)', () => {
     });
     expect(await section(customer, topicId)).toEqual({ id: topicId, label: 'Acceso', articles: [offered(enter, 'Entrar')], topics: [{ id: keys, name: 'Claves', depth: 1, articles: [offered(change, 'Cambiar la clave')] }] });
     expect(await section(customer, 'other')).toMatchObject({ label: null, articles: [{ id: loose }] });
+    const placeOf = async (id: string) => customerArticleSchema.strict().parse((await w.as(w.http.get(`/v1/me/articles/${id}`), customer).expect(200)).body).section;
+    expect([await placeOf(change), await placeOf(loose)]).toEqual([{ id: topicId, label: 'Acceso' }, { id: 'other', label: null }]);
     for (const id of [keys, gone, 'nada']) expect(w.problem(await askSection(customer, id).expect(404)).code).toBe('ACADEMY_SECTION_NOT_FOUND');
   });
 
@@ -75,6 +77,7 @@ describe('the academy of a customer (ADR-0170 §2, §8)', () => {
     const customer = await w.groupCustomer(group);
     expect(await academy(customer)).toEqual({ name: null, paths: [], current: null, sections: [{ id: learn.aliasId, label: 'Quiero aprender', articleCount: 1 }], certificateCount: 0, companyProgress: false });
     expect(await section(customer, learn.aliasId)).toMatchObject({ label: 'Quiero aprender', articles: [{ id: guide }], topics: [] });
+    expect((await w.as(w.http.get(`/v1/me/articles/${guide}`), customer).expect(200)).body.section).toEqual({ id: learn.aliasId, label: 'Quiero aprender' });
     await askSection(customer, learn.topicId).expect(404);
     expect(await found(customer, 'clave')).toEqual(['Cambiar la clave']);
     expect(await academy(await w.groupCustomer(await w.group()))).toEqual({ name: null, paths: [], current: null, sections: [], certificateCount: 0, companyProgress: false });

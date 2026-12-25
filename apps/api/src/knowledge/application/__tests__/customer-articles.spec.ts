@@ -155,9 +155,20 @@ describe('the articles of a customer', () => {
   describe('opened', () => {
     const read = (articleId: string, actor: ActorRef = customer) => new GetCustomerArticle({ ...deps, settings, progress, videos, exams }).execute({ actor, articleId });
 
+    it('says in which section of the academy it is: the topic nothing contains, or what no topic leads to, which has no name', async () => {
+      expect(expectOk(await read(await published({ topicIds: [PASSWORDS] }))).section).toEqual({ id: ACCESS, label: 'Acceso' });
+      expect(expectOk(await read(await published({ topicIds: [] }))).section).toEqual({ id: 'other', label: null });
+    });
+
+    it('says for a group the alias that leads to it, and none when the academy offers it nowhere', async () => {
+      const id = await published({}, OTHER_PRODUCT);
+      expect(expectOk(await read(id, ofGroup)).section).toEqual({ id: ALIAS, label: 'Entrar' });
+      expect(expectOk(await read(await published({ topicIds: [] }, OTHER_PRODUCT), ofGroup)).section).toBeNull();
+    });
+
     it('says what is published, and nothing of who wrote it', async () => {
       const id = await published();
-      expect(expectOk(await read(id.toUpperCase()))).toEqual({ id, title: 'Cambiar la clave', summary: 'Los pasos.', text: 'Abre **tu perfil**.', language: 'es', number: 1, completion: null, exam: null, givesCertificate: false, videos: [] });
+      expect(expectOk(await read(id.toUpperCase()))).toEqual({ id, title: 'Cambiar la clave', summary: 'Los pasos.', text: 'Abre **tu perfil**.', language: 'es', number: 1, completion: null, exam: null, givesCertificate: false, videos: [], section: { id: ACCESS, label: 'Acceso' } });
     });
 
     it('says how long the videos of its text last (ADR-0170 §1)', async () => {
