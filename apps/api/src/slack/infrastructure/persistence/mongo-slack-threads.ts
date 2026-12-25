@@ -58,8 +58,9 @@ export class MongoSlackThreads implements SlackThreads {
     return docs.flatMap((doc) => (doc.ts ? [{ channelId: doc.channelId, ts: doc.ts }] : []));
   }
 
+  /** Asked for every message of a connected channel that answers a thread. The filter repeats the type its index is partial by: without it the index does not serve it. */
   async ticketAt(channelId: string, ts: string): Promise<string | undefined> {
-    const doc = await this.threads.findOne({ channelId, ts });
+    const doc = await this.threads.findOne({ channelId, ts: { $eq: ts, $type: 'string' } });
     return doc === null ? undefined : fromBinary(doc.ticketId);
   }
 

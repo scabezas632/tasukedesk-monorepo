@@ -33,3 +33,23 @@ export async function openTestDatabase(): Promise<TestDatabase> {
     },
   };
 }
+
+/**
+ * How many documents the store reads in a collection while `run` works, as its own profiler counts them. It measures the very queries the code sends: a filter copied
+ * into a test for its plan can use an index the real one does not. It throws when nothing was asked, so a check never passes for free.
+ */
+export async function documentsRead({ connection }: TestDatabase, collection: string, run: () => Promise<unknown>): Promise<number> {
+  const db = connection.db;
+  if (db === undefined) throw new Error('Not connected');
+  await db.command({ profile: 2 });
+  try {
+    await run();
+  } finally {
+    await db.command({ profile: 0 });
+  }
+  const profile = db.collection('system.profile');
+  const asked = await profile.find({ ns: `${db.databaseName}.${collection}` }).toArray();
+  await profile.drop();
+  if (asked.length === 0) throw new Error(`Nothing was asked of ${collection}`);
+  return asked.reduce((total, query) => total + Number(query['docsExamined'] ?? 0), 0);
+}

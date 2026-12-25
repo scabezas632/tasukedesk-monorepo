@@ -92,11 +92,11 @@ export class MongoContactReader implements ContactReader {
     return (await this.contacts.driver.find({ _id: { $in: asked } }, { projection: CONTACT_LIST_PROJECTION })).map(rowOf);
   }
 
-  /** One query on the address index (`tenantId, pii.email`). */
+  /** One query on the address index (`tenantId, pii.email`), which serves it only because the filter repeats the type the index is partial by. */
   async findByEmails(emails: readonly string[]): Promise<readonly ContactRow[]> {
     const normalized = [...new Set(emails.slice(0, MAX_EMAIL_LOOKUP).map(normalizeEmail).filter((email): email is string => email !== undefined))];
     if (normalized.length === 0) return [];
-    const docs = await this.contacts.driver.find({ 'pii.email': { $in: normalized } }, { projection: CONTACT_LIST_PROJECTION, limit: normalized.length });
+    const docs = await this.contacts.driver.find({ 'pii.email': { $in: normalized, $type: 'string' } }, { projection: CONTACT_LIST_PROJECTION, limit: normalized.length });
     return docs.map(rowOf);
   }
 }

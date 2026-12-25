@@ -3,7 +3,7 @@ import type { Model } from 'mongoose';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
-import { openTestDatabase } from '../../../../../test/support/mongo.js';
+import { documentsRead, openTestDatabase } from '../../../../../test/support/mongo.js';
 import type { TestDatabase } from '../../../../../test/support/mongo.js';
 import { expectOk } from '../../../../../test/support/result.js';
 import { contextOfCurrentTenant, scoped, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
@@ -92,6 +92,11 @@ describe('MongoContactReader', () => {
       expect(plan).not.toContain('COLLSCAN');
       expect(plan).not.toContain('"stage":"SORT"');
       expect(JSON.parse(plan).examined).toBeLessThanOrEqual(5);
+    });
+
+    it('names the contacts of some addresses reading only them, however many the organization has', async () => {
+      await fill();
+      expect(await documentsRead(db, 'contacts', () => reader.findByEmails(['person-4@acme.example.com', 'nobody@acme.example.com']))).toBe(1);
     });
 
     it('searches a name and an address through indexes, never a scan', async () => {

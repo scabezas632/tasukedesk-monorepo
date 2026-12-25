@@ -1,6 +1,6 @@
 import type { Model } from 'mongoose';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { openTestDatabase } from '../../../../../test/support/mongo.js';
+import { documentsRead, openTestDatabase } from '../../../../../test/support/mongo.js';
 import type { TestDatabase } from '../../../../../test/support/mongo.js';
 import { inTenant, OTHER_TENANT_ID, scoped, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 import { MongoSlackThreads, SlackThreadSchema } from '../mongo-slack-threads.js';
@@ -38,6 +38,21 @@ describe('MongoSlackThreads', () => {
     const claims = await inTenant(TEST_TENANT_ID, () => Promise.all(['a', 'b', 'c', 'd'].map((who) => threads.claim(TICKET, 'C1', who, T0))));
 
     expect(claims.filter((claim) => claim.kind === 'CLAIMED')).toHaveLength(1);
+  });
+
+  it('finds the ticket of a thread reading only that thread, however many the channel has', async () => {
+    await model.deleteMany({});
+    const threads = new MongoSlackThreads(scoped(model));
+    const ticketOf = (n: number): string => `00000000-0000-7000-8000-0000000001${String(n).padStart(2, '0')}`;
+    await inTenant(TEST_TENANT_ID, async () => {
+      for (let n = 0; n < 20; n += 1) {
+        await threads.claim(ticketOf(n), 'C1', 'a', T0);
+        await threads.complete(ticketOf(n), 'C1', 'a', `1.00${String(n).padStart(2, '0')}`, T0);
+      }
+      expect(await threads.ticketAt('C1', '1.0007')).toBe(ticketOf(7));
+      expect(await documentsRead(db, model.collection.collectionName, () => threads.ticketAt('C1', '1.0007'))).toBe(1);
+      expect(await documentsRead(db, model.collection.collectionName, () => threads.ticketAt('C1', '9.9999'))).toBe(0); // a thread that is no ticket's
+    });
   });
 
   it('keeps each organization apart', async () => {

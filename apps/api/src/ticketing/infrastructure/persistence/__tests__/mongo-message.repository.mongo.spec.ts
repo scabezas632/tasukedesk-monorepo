@@ -4,7 +4,7 @@ import type { Model } from 'mongoose';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
-import { openTestDatabase } from '../../../../../test/support/mongo.js';
+import { documentsRead, openTestDatabase } from '../../../../../test/support/mongo.js';
 import type { TestDatabase } from '../../../../../test/support/mongo.js';
 import { expectOk } from '../../../../../test/support/result.js';
 import { AggregateWriter } from '../../../../shared/infrastructure/persistence/aggregate-writer.js';
@@ -394,6 +394,18 @@ describe('MongoMessageRepository', () => {
         .explain('executionStats')) as unknown as { executionStats: { nReturned: number; totalDocsExamined: number } };
       expect(JSON.stringify(plan)).toContain('tenantId_1_knownMessageIds_1');
       expect(plan.executionStats).toMatchObject({ nReturned: 1, totalDocsExamined: 1 });
+    });
+
+    it('reads only the messages the Message-IDs asked for name, received or imported, however many the organization has', async () => {
+      await reset();
+      for (let n = 0; n < 20; n += 1) {
+        const email = { messageId: `m-${n}@mail.example.org`, senderAuthenticated: true, quoteStart: null, truncated: false, rejectedAttachments: [] };
+        expectOk(await repository.saveReceived(expectOk(Message.customerMessage({ ticketId: TICKET, productId: PRODUCT, contactId: CONTACT, body: 'x', email }, system()))));
+        expectOk(await repository.save(imported(`zendesk:${2000 + n}`, TICKET, [`zd-${n}@acme.zendesk.com`])));
+      }
+      const read = (...ids: string[]) => documentsRead(db, 'messages', () => repository.findByEmailMessageId(ids));
+      expect(await read('m-7@mail.example.org', 'zd-9@acme.zendesk.com', 'none@x')).toBe(2);
+      expect(await read('none@x')).toBe(0); // every e-mail that is not a replay
     });
   });
 
