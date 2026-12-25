@@ -208,6 +208,15 @@ test.describe('<tasuke-academy> (ADR-0170 §8)', () => {
     }
   });
 
+  test('the question of an article of a path comes after it as any card after another, on a phone', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const academy = await openAcademy(page, '', newcomer());
+    await part(academy, 'next-step-button').click();
+    await expect(part(academy, 'article-question')).toBeVisible();
+    const [article, question] = [await academy.locator('article.card').boundingBox(), await academy.locator('.read-foot .question').boundingBox()];
+    expect(Math.round((question?.y ?? 0) - (article?.y ?? 0) - (article?.height ?? 0))).toBe(16);
+  });
+
   test('every step of a path is a card, the next one and the others alike', async ({ page }) => {
     const academy = await openAcademy(page, '', newcomer());
     await goTo(academy, copy('academy.paths'));

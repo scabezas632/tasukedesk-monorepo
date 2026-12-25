@@ -47,9 +47,9 @@ export const articlePageStyles = css`
     min-width: 0;
     padding: var(--_space-4);
   }
-  /* Nothing to say yet: it takes no room, not even the space between two cards. */
+  /* Nothing to say yet: it is there for what it will announce, and takes no room, not even the space between two cards. */
   .reading-main > .bare {
-    margin-top: calc(-1 * var(--_space-4));
+    position: absolute;
   }
   .reading-main > .closing {
     gap: 0;
