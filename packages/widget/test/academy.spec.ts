@@ -1,5 +1,5 @@
 import { DEMO_ACADEMY, DEMO_ARTICLES, DEMO_PATHS } from '../dev/demo-articles.ts';
-import { expectNoSidewaysScroll, newcomer, openAcademy, phone, smallTargets } from './support/academy.ts';
+import { expectNoSidewaysScroll, goTo, newcomer, openAcademy, part, phone, searchField, smallTargets, titled } from './support/academy.ts';
 import { copy, expect, test } from './support/fixtures.ts';
 import type { Locator, Page } from '@playwright/test';
 
@@ -8,25 +8,24 @@ const RECOVER = idOf('Recuperar el acceso a la aplicación');
 const INVOICE = idOf('Descargar una factura');
 const [FIRST_STEPS, BUDGETS] = DEMO_PATHS.map(({ title }) => title) as [string, string];
 
-const row = (academy: Locator, title: string | RegExp) => academy.locator('[part~="article-button"]').filter({ hasText: title });
-const path = (academy: Locator, title: string) => academy.locator('[part~="path-button"]').filter({ hasText: title });
+const row = (academy: Locator, title: string | RegExp) => part(academy, 'article-button').filter({ hasText: title });
+const path = (academy: Locator, title: string) => part(academy, 'path-button').filter({ hasText: title });
+const HOME = copy('academy.homeTitle');
 const events = (page: Page) => page.evaluate(() => (window as unknown as { __events: Array<{ type: string; detail: unknown }> }).__events);
 
 test.describe('<tasuke-academy> (ADR-0170 §8)', () => {
-  test('goes from a section to an article and back with the keyboard, focus and all @critical', async ({ page }) => {
+  test('goes from a topic to an article and back with the keyboard, focus and all @critical', async ({ page }) => {
     await page.setViewportSize(phone);
     const academy = await openAcademy(page);
-    await expect(academy.getByRole('heading', { level: 2, name: DEMO_ACADEMY })).toBeVisible();
-    await expect(academy.getByRole('heading', { level: 3 })).toHaveText([copy('academy.paths'), 'Aplicación móvil', 'Facturación', 'Presupuestos', copy('academy.other')]);
-    await expect(academy.getByText(copy('academy.note'))).toBeVisible();
+    await expect(titled(academy, HOME)).toBeVisible();
+    await expect(part(academy, 'topic-button')).toHaveText([/^\s*Aplicación móvil\s+7 artículos/, /^\s*Facturación\s+2 artículos/, /^\s*Presupuestos\s+2 artículos/, /^\s*Otros artículos\s+1 artículo/]);
+    await expect(academy.getByText(copy('academy.note')).filter({ visible: true })).toHaveCount(1); // the menu, folded, has it too
 
-    const all = academy.getByRole('button', { name: copy('academy.all', { count: '7' }) });
-    await all.focus();
+    await part(academy, 'topic-button').first().focus();
     await page.keyboard.press('Enter');
-    const section = academy.getByRole('heading', { level: 2, name: 'Aplicación móvil' });
-    await expect(section).toBeFocused();
-    await expect(academy.getByRole('heading', { level: 3 })).toHaveText(['Problema de inicio de sesión', 'Subir archivos']);
-    await expect(academy.locator('[part~="article-button"]')).toHaveCount(7);
+    await expect(titled(academy, 'Aplicación móvil')).toBeFocused();
+    await expect(academy.getByRole('heading', { level: 3 })).toHaveText([copy('academy.general'), 'Problema de inicio de sesión', 'Subir archivos']);
+    await expect(part(academy, 'article-button')).toHaveCount(7);
 
     await row(academy, 'Recuperar el acceso').focus();
     await page.keyboard.press('Enter');
@@ -44,13 +43,65 @@ test.describe('<tasuke-academy> (ADR-0170 §8)', () => {
 
     await academy.getByRole('button', { name: copy('academy.backTo', { place: 'Aplicación móvil' }) }).click();
     await expect(row(academy, 'Recuperar el acceso')).toBeFocused();
-    await academy.getByRole('button', { name: copy('academy.back') }).click();
-    await expect(all).toBeFocused();
-    await expect(all).toBeInViewport();
     expect(await events(page)).toEqual([
       { type: 'tasuke:article-opened', detail: { articleId: RECOVER } },
       { type: 'tasuke:article-closed', detail: { articleId: RECOVER } },
     ]);
+  });
+
+  test('on a phone the menu is folded over the page, opens in its place and leads from a page to another with the keyboard @critical', async ({ page }) => {
+    await page.setViewportSize(phone);
+    const academy = await openAcademy(page);
+    const [button, menu] = [part(academy, 'menu-button'), academy.getByRole('navigation', { name: DEMO_ACADEMY })];
+    await expect(button).toHaveAccessibleName(`${copy('academy.menu')}: ${copy('academy.home')}`);
+    await expect(menu).toBeHidden();
+    await button.press('Enter');
+    await expect(menu).toBeVisible();
+    await expect(part(academy, 'menu-item').first()).toHaveAttribute('aria-current', 'page');
+    await expect(academy.getByText(copy('academy.note')).filter({ visible: true })).toHaveCount(1);
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Tab');
+    await expect(part(academy, 'menu-item').first()).toBeFocused(); // after the button of the search
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeHidden();
+    await expect(button).toBeFocused();
+    await button.press('Enter');
+    await part(academy, 'menu-item').filter({ hasText: 'Facturación' }).press('Enter');
+    await expect(titled(academy, 'Facturación')).toBeFocused();
+    await expect(titled(academy, 'Facturación')).toBeInViewport();
+    await expect(menu).toBeHidden();
+    await expect(button).toHaveAccessibleName(`${copy('academy.menu')}: Facturación`);
+  });
+
+  test('beside the page the menu stays while the customer goes from a topic to another, under the header of the product @critical', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 640 });
+    const academy = await openAcademy(page);
+    const menu = academy.getByRole('navigation', { name: DEMO_ACADEMY });
+    await expect(part(academy, 'menu-bar')).toBeHidden();
+    await expect(menu).toBeVisible();
+    await expect(academy.getByRole('searchbox')).toBeVisible();
+    await goTo(academy, 'Aplicación móvil');
+    await academy.evaluate((element) => {
+      element.style.setProperty('--tasuke-academy-top', '56px');
+      element.shadowRoot?.querySelector<HTMLElement>('.page')?.style.setProperty('min-height', '120rem'); // as a topic with many articles
+    });
+    await page.evaluate(() => scrollTo(0, 600));
+    expect(Math.round((await part(academy, 'menu').boundingBox())?.y ?? 0)).toBeGreaterThanOrEqual(56);
+    await expect(part(academy, 'menu-name')).toBeInViewport({ ratio: 1 });
+    await expect(part(academy, 'menu').locator('[part~="note"]')).toBeInViewport({ ratio: 1 });
+    await goTo(academy, 'Presupuestos');
+    await expect(part(academy, 'menu-item').and(academy.locator('[aria-current="page"]'))).toHaveText(/^\s*Presupuestos\s+2/);
+    await expect(part(academy, 'article-button')).toHaveCount(2);
+  });
+
+  test('the menu goes by the room of the academy, not by that of the window', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const academy = await openAcademy(page);
+    await expect(part(academy, 'menu-bar')).toBeHidden();
+    await academy.evaluate((element) => (element.style.width = '44rem'));
+    await expect(part(academy, 'menu-bar')).toBeVisible();
+    await expect(part(academy, 'menu')).toBeHidden();
+    await expect(academy.getByRole('searchbox')).toBeHidden();
   });
 
   // ADR-0170 §5 and §10.
@@ -58,6 +109,7 @@ test.describe('<tasuke-academy> (ADR-0170 §8)', () => {
     await page.setViewportSize(phone);
     const customer = newcomer();
     const academy = await openAcademy(page, '', customer);
+    await goTo(academy, copy('academy.paths'));
     await expect(path(academy, BUDGETS)).toContainText(copy('academy.manyArticles', { count: '2' }));
     await path(academy, BUDGETS).press('Enter');
     await expect(academy.getByRole('heading', { level: 2, name: BUDGETS })).toBeFocused();
@@ -93,13 +145,15 @@ test.describe('<tasuke-academy> (ADR-0170 §8)', () => {
     await expect(academy.locator('[part~="path-continue"]')).toHaveCount(0);
 
     await openAcademy(page, '', customer);
-    await expect(path(academy, BUDGETS)).toContainText(/Completada el /);
-    await expect(path(academy, FIRST_STEPS)).toContainText(copy('academy.manyArticles', { count: '4' }));
+    await expect(part(academy, 'finished-paths')).toContainText(BUDGETS);
+    await expect(part(academy, 'next-step')).toContainText(copy('academy.startWith', { path: FIRST_STEPS }));
+    await goTo(academy, 'Presupuestos');
     await expect(row(academy, 'Crear un presupuesto')).toContainText(copy('academy.completed'));
   });
 
   test('completing an article counts in its path, wherever it was opened from', async ({ page }) => {
     const academy = await openAcademy(page, '', newcomer());
+    await expect(part(academy, 'next-step')).toContainText(copy('academy.startWith', { path: FIRST_STEPS }));
     await academy.getByRole('searchbox').fill('sin señal');
     await row(academy, 'Trabajar sin conexión').click();
     await expect(academy.locator('[part~="next"], [part~="path-done"]')).toHaveCount(0);
@@ -107,11 +161,14 @@ test.describe('<tasuke-academy> (ADR-0170 §8)', () => {
     await expect(academy.locator('[part~="completed"]')).toBeFocused();
     await academy.getByRole('button', { name: copy('academy.backToResults') }).click();
     await expect(row(academy, 'Trabajar sin conexión')).toContainText(copy('academy.completed'));
-    await academy.getByRole('searchbox').fill('');
-    await expect(path(academy, FIRST_STEPS)).toContainText(copy('academy.pathProgress', { done: '1', count: '4' }));
-    await path(academy, FIRST_STEPS).click();
+    await part(academy, 'clear-search').click();
+    await expect(academy.getByRole('searchbox')).toBeFocused();
+    await expect(part(academy, 'next-step')).toContainText(copy('academy.goOnWith', { path: FIRST_STEPS }));
+    await expect(part(academy, 'step').filter({ hasText: copy('academy.completed') })).toHaveText(/Trabajar sin conexión/);
     await academy.getByRole('button', { name: copy('academy.pathContinue'), exact: true }).click();
-    await expect(academy.getByRole('heading', { level: 2, name: 'Instalar la aplicación en tu teléfono' })).toBeFocused();
+    await expect(titled(academy, 'Instalar la aplicación en tu teléfono')).toBeFocused();
+    await academy.getByRole('button', { name: copy('academy.backTo', { place: FIRST_STEPS }) }).click();
+    await expect(part(academy, 'path-progress')).toContainText(copy('academy.pathProgress', { done: '1', count: '4' }));
   });
 
   test('searches while the customer writes, and tells their words to nobody but the search', async ({ page }) => {
@@ -120,8 +177,10 @@ test.describe('<tasuke-academy> (ADR-0170 §8)', () => {
     const academy = await openAcademy(page);
     const field = academy.getByRole('searchbox', { name: copy('academy.search') });
     await field.pressSequentially('correo', { delay: 30 });
-    await expect(academy.getByRole('status')).toHaveText(copy('academy.manyArticles', { count: '2' }));
-    await expect(academy.locator('[part~="section"]')).toHaveCount(0);
+    await expect(academy.getByRole('status')).toHaveText(copy('academy.foundMany', { count: '2', words: 'correo' }));
+    await expect(titled(academy, copy('academy.foundMany', { count: '2', words: 'correo' }))).toBeVisible();
+    await expect(row(academy, 'Usuario no encontrado').locator('strong')).toHaveText('correo');
+    await expect(part(academy, 'topics')).toHaveCount(0);
     await expect(field).toBeFocused();
     expect(seen.filter((request) => request.includes('/v1/me/article-search'))).toHaveLength(1);
 
@@ -131,7 +190,7 @@ test.describe('<tasuke-academy> (ADR-0170 §8)', () => {
     await expect(row(academy, 'Usuario no encontrado')).toBeFocused();
 
     await field.fill('');
-    await expect(academy.locator('[part~="section"]')).toHaveCount(4);
+    await expect(part(academy, 'topic-button')).toHaveCount(4);
     await field.fill('grúa torre');
     await expect(academy.getByText(copy('academy.noneText'))).toBeVisible();
     expect([...seen, page.url(), await academy.evaluate((element) => element.outerHTML), JSON.stringify(await events(page))].join('\n')).not.toMatch(/correo|gr(ú|%C3%BA)a/i);
@@ -144,16 +203,17 @@ test.describe('<tasuke-academy> (ADR-0170 §8)', () => {
     await expect(academy.getByRole('heading', { level: 2, name: 'Recuperar el acceso a la aplicación' })).toBeVisible();
     await expect(academy.getByText(copy('academy.note'))).toBeInViewport({ ratio: 1 }); // nothing before the article said it (§10)
     await academy.locator('[part~="back"]').click();
-    await expect(academy.getByRole('heading', { level: 2, name: DEMO_ACADEMY })).toBeFocused();
+    await expect(titled(academy, HOME)).toBeFocused();
     expect(page.url()).not.toContain('tasuke-article');
+    await goTo(academy, 'Facturación');
     await row(academy, 'Descargar una factura').click();
     await expect(page).toHaveURL(new RegExp(`tasuke-article=${INVOICE}`));
     await page.goBack();
-    await expect(academy.getByRole('heading', { level: 2, name: DEMO_ACADEMY })).toBeVisible();
+    await expect(titled(academy, 'Facturación')).toBeVisible();
     await page.goBack();
     await expect(academy.getByRole('heading', { level: 2, name: 'Recuperar el acceso a la aplicación' })).toBeVisible();
     await page.goForward();
-    await expect(academy.getByRole('heading', { level: 2, name: DEMO_ACADEMY })).toBeVisible();
+    await expect(titled(academy, 'Facturación')).toBeVisible();
   });
 
   test('a link to an article that is gone says so and leads to the rest', async ({ page }) => {
@@ -161,7 +221,7 @@ test.describe('<tasuke-academy> (ADR-0170 §8)', () => {
     const academy = page.locator('tasuke-academy');
     await expect(academy.getByRole('alert')).toContainText(copy('errors.ARTICLE_NOT_FOUND'));
     await academy.locator('[part~="back"]').click();
-    await expect(academy.getByRole('heading', { level: 2, name: DEMO_ACADEMY })).toBeVisible();
+    await expect(titled(academy, HOME)).toBeVisible();
   });
 
   test('lives with the widget on a page: each file defines its own elements, and the font is added once', async ({ page }) => {
@@ -170,6 +230,7 @@ test.describe('<tasuke-academy> (ADR-0170 §8)', () => {
     page.on('console', (message) => message.type() === 'error' && problems.push(message.text()));
     const academy = await openAcademy(page, '&widget=1');
     const launcher = page.locator('tasuke-launcher');
+    await goTo(academy, 'Facturación');
     await row(academy, 'Descargar una factura').click();
     await expect(academy.getByRole('heading', { level: 2, name: 'Descargar una factura' })).toBeVisible();
     await launcher.getByRole('button', { name: copy('launcher.open') }).click();
@@ -183,8 +244,8 @@ test.describe('<tasuke-academy> (ADR-0170 §8)', () => {
 
   test('the academy of a group goes by its aliases', async ({ page }) => {
     const academy = await openAcademy(page, '&group=1');
-    await expect(academy.getByRole('heading', { level: 2, name: copy('academy.title') })).toBeVisible();
-    await expect(academy.getByRole('heading', { level: 3 })).toHaveText([copy('academy.paths'), 'Facturas', 'App de obra']);
+    await expect(academy.getByRole('navigation', { name: copy('academy.title') })).toBeVisible();
+    await expect(part(academy, 'topic-button')).toHaveText([/^\s*Facturas/, /^\s*App de obra/]);
   });
 
   for (const zoom of ['100%', '200%']) {
@@ -192,15 +253,18 @@ test.describe('<tasuke-academy> (ADR-0170 §8)', () => {
       await page.setViewportSize({ width: 320, height: 640 });
       const academy = await openAcademy(page, '', newcomer());
       await page.evaluate((size) => (document.documentElement.style.fontSize = size), zoom);
+      await expect(part(academy, 'steps')).toBeVisible();
       await expectNoSidewaysScroll(page);
-      await academy.getByRole('searchbox').fill('correo');
+      await part(academy, 'menu-button').click();
+      await expect(part(academy, 'menu')).toBeVisible();
+      await expectNoSidewaysScroll(page);
+      await (await searchField(academy)).fill('correo');
       await expect(academy.locator('[part~="results"]')).toBeVisible();
       await expectNoSidewaysScroll(page);
-      await academy.getByRole('searchbox').fill('');
-      await academy.locator('[part~="all-articles"]').click();
+      await goTo(academy, 'Aplicación móvil');
       await expect(academy.locator('[part~="topic"]')).toHaveCount(3);
       await expectNoSidewaysScroll(page);
-      await academy.locator('[part~="back"]').click();
+      await goTo(academy, copy('academy.paths'));
       await path(academy, FIRST_STEPS).click();
       await row(academy, 'Recuperar el acceso').click();
       await expect(academy.locator('[part~="inline-image"]')).toBeVisible();
@@ -221,6 +285,15 @@ test.describe('<tasuke-academy> (ADR-0170 §8)', () => {
     await page.setViewportSize(phone);
     const academy = await openAcademy(page);
     expect(await smallTargets(academy)).toEqual([]);
+    await part(academy, 'menu-button').click();
+    expect(await smallTargets(academy)).toEqual([]);
+    await (await searchField(academy)).fill('correo');
+    await expect(part(academy, 'results')).toBeVisible();
+    expect(await smallTargets(academy)).toEqual([]);
+    await goTo(academy, 'Aplicación móvil');
+    await expect(part(academy, 'topic')).toHaveCount(3);
+    expect(await smallTargets(academy)).toEqual([]);
+    await goTo(academy, copy('academy.paths'));
     await path(academy, FIRST_STEPS).click();
     await expect(academy.locator('[part~="path-continue"]')).toBeVisible();
     expect(await smallTargets(academy)).toEqual([]);

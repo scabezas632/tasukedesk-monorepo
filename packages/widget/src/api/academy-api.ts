@@ -1,6 +1,5 @@
 import type {
   Academy,
-  AcademyArticle,
   AcademyPath,
   AcademySection,
   AnswerExamRequest,
@@ -11,6 +10,7 @@ import type {
   CompanySubjectList,
   CustomerCertificate,
   CustomerExam,
+  FoundArticle,
   OfferedCertificateList,
 } from '@tasuke/sdk';
 import type { Locale } from '../i18n/messages.js';
@@ -18,7 +18,7 @@ import type { WidgetApi } from './widget-api.js';
 
 // What only `<tasuke-academy>` asks for (ADR-0170 §8), apart from `WidgetApi` so that the widget's file does not carry it.
 
-/** The academy of the customer's product or group: its name, its paths and, by section, the first articles of each. */
+/** The academy of the customer's product or group: its name, its paths, the one they go on with, and its sections with how many articles each has. */
 export const readAcademy = (api: WidgetApi): Promise<Academy> => api.request((client) => client.customerAcademyHome());
 
 /** All the articles of a section, by topic. */
@@ -63,6 +63,6 @@ export const readCompanySubjects = (api: WidgetApi): Promise<CompanySubjectList>
 /** Who completed or passed one of those, and when, by name. */
 export const readCompanySubject = (api: WidgetApi, id: string, cursor?: string): Promise<CompanySubject> => api.request((client) => client.customerCompanyProgressSubject(id, peopleAfter(cursor)));
 
-/** The articles that have the words, the best first. The words go in the body: the API neither keeps nor logs them. */
-export const searchArticles = async (api: WidgetApi, words: string, language: Locale): Promise<readonly AcademyArticle[]> =>
+/** The articles that have the words, the best first, each with the piece of it that says them. The words go in the body: the API neither keeps nor logs them. */
+export const searchArticles = async (api: WidgetApi, words: string, language: Locale): Promise<readonly FoundArticle[]> =>
   (await api.request((client) => client.customerAcademySearch({ q: words, language }))).items;

@@ -14,7 +14,7 @@ describe('the search of the academy', () => {
   const shelf = (written: Readonly<Record<string, Written>>) => {
     const articles = Object.entries(written).map(([id, { title = id, summary = '', language = 'es', reviewOn = '2027-06-24' }]): SuggestableArticle => ({ id, number: 1, mattersSince: 0, title, summary, topicIds: [], language, reviewOn, publishedAt: NOW }));
     const terms = new Map(articles.map(({ id, title, summary }) => [id, articleTermsOf({ title, summary, text: written[id]?.text ?? '' })]));
-    return (text: string, language?: 'es' | 'en') => searchArticles({ articles, text, articleTerms: (id) => terms.get(id), language, at: NOW }).map(({ id }) => id);
+    return (text: string, language?: 'es' | 'en') => searchArticles({ articles, text, articleTerms: (id) => terms.get(id), language, at: NOW }).map(({ article }) => article.id);
   };
 
   it('finds what says it in the title, the summary or anywhere in the text, in that order', () => {

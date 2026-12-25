@@ -47,20 +47,26 @@ export interface OfferedPath extends Omit<PathWalk, 'articles'> {
 }
 
 /** What the customer is in the middle of goes first, and what they finished last. */
-const stageOf = ({ completedCount, finishedAt, exam }: OfferedPath): number => (finishedAt !== null ? 2 : completedCount > 0 || (exam !== null && exam.passedAt !== null) ? 0 : 1);
+const stageOf = ({ completedCount, finishedAt, exam }: Pick<OfferedPath, 'completedCount' | 'finishedAt' | 'exam'>): number => (finishedAt !== null ? 2 : completedCount > 0 || (exam !== null && exam.passedAt !== null) ? 0 : 1);
 
-/** ADR-0170 §5: the paths with something to read, by how far the customer is and then by title. */
-export function offeredPaths({ paths, articles, exams, names }: Omit<CertifyingAcademy, 'certifying'>, progress: LearningProgress): readonly OfferedPath[] {
+/** ADR-0170 §5: the paths with something to read, by how far the customer is and then by title. `current`: the one they go on with, whole; `null` when they finished them all. */
+export function offeredPaths({ paths, articles, exams, names }: Omit<CertifyingAcademy, 'certifying'>, progress: LearningProgress): { readonly paths: readonly OfferedPath[]; readonly current: CustomerPathView | null } {
   const readable = new Map([...articles.values()].flat().map((article) => [article.id, article]));
-  return paths
-    .flatMap((path): OfferedPath[] => {
+  const walked = paths
+    .flatMap((path) => {
       const exam = exams.get(path.id);
       const walk = walkOf({ ...path, asksForExam: exam !== undefined }, readable, progress);
       if (walk === null) return [];
       const { id, title, description, certificate, productId } = path;
-      return [{ id, title, description, articleCount: walk.articles.length, completedCount: walk.completedCount, finishedAt: walk.finishedAt, exam: offerOfExam(exam, progress), givesCertificate: certificate && names.has(productId) }];
+      const offered = { id, title, description, completedCount: walk.completedCount, finishedAt: walk.finishedAt, exam: offerOfExam(exam, progress), givesCertificate: certificate && names.has(productId) };
+      return [{ offered, read: walk.articles }];
     })
-    .sort((a, b) => stageOf(a) - stageOf(b) || byTitle(a, b));
+    .sort((a, b) => stageOf(a.offered) - stageOf(b.offered) || byTitle(a.offered, b.offered));
+  const next = walked.find(({ offered }) => offered.finishedAt === null);
+  return {
+    paths: walked.map(({ offered, read }) => ({ ...offered, articleCount: read.length })),
+    current: next === undefined ? null : { ...next.offered, articles: next.read.map(inAcademy(progress)) },
+  };
 }
 
 export interface CustomerPathsDeps {

@@ -15,9 +15,8 @@ import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-conte
 import { AcademySectionNotFoundError } from '../../domain/article.errors.js';
 import { Article } from '../../domain/article.js';
 import type { ArticleContent } from '../../domain/article.js';
-import type { SuggestableArticle } from '../../domain/article.repository.js';
 import { GetAcademy, GetAcademySection, SearchArticles } from '../customer-academy.js';
-import type { ArticleSearchText } from '../ports/article-search.js';
+import type { ArticleSearchText, QuotedArticle } from '../ports/article-search.js';
 
 const id = (suffix: string): string => `00000000-0000-7000-8000-0000000000${suffix}`;
 const [HELP, BILLING, FOREIGN, GROUP, ANA, EDITH] = [id('aa'), id('ab'), id('ac'), id('b1'), id('e1'), id('e0')];
@@ -39,7 +38,7 @@ describe('the academy of a customer', () => {
   let search: SearchArticles;
   /** What the search was asked, and what it answers. */
   let asked: ArticleSearchText[];
-  let found: readonly SuggestableArticle[];
+  let found: readonly QuotedArticle[];
   const ids = new FakeIdGenerator();
   const ctx = () => new DefaultDomainContextFactory(clock, ids).create({ actor: agent });
 
@@ -49,7 +48,9 @@ describe('the academy of a customer', () => {
     expectOk(await articles.save(article));
     return article.id;
   };
-  const titles = (heads: ReadonlyArray<{ readonly title: string }>): readonly string[] => heads.map(({ title }) => title);
+  /** What the search finds of all that the product publishes. */
+  const excerpt = [{ text: 'Le llega una ', found: false }, { text: 'invitación', found: true }];
+  const findAll = async (): Promise<void> => void (found = (await articles.listPublished(HELP)).map((article) => ({ article, excerpt })));
 
   beforeEach(() => {
     [articles, settings, progress, clock] = [new InMemoryArticleRepository(), new InMemoryKnowledgeSettingsRepository(), new InMemoryLearningProgressStore(), new FakeClock(new Date('2026-12-24T12:00:00.000Z'))];
@@ -75,21 +76,22 @@ describe('the academy of a customer', () => {
     const deps = { articles, settings, customers, topics, progress, exams: new InMemoryExamRepository(), paths: new InMemoryLearningPathRepository(), certificates: new InMemoryCertificateRepository() };
     [academy, section] = [new GetAcademy(deps), new GetAcademySection(deps)];
     [asked, found] = [[], []];
-    search = new SearchArticles({ customers, progress, search: { find: (query) => (asked.push(query), Promise.resolve(found)) }, clock });
+    search = new SearchArticles({ customers, progress, search: { quote: (query) => (asked.push(query), Promise.resolve(found)) }, clock });
   });
 
   describe('opened', () => {
     it('is the topics of the product that have something to read, by name, and at the end what no topic leads to', async () => {
       await published('Cambiar la clave', [PASSWORDS]);
-      const enter = await published('Entrar', [ACCESS]);
+      await published('Entrar', [ACCESS]);
       await published('Suelto', []);
       await published('De un tema archivado', [OLD]);
       expect(await academy.execute({ actor: customer })).toEqual({
         name: null,
         paths: [],
+        current: null,
         sections: [
-          { id: ACCESS, label: 'Acceso', articleCount: 2, articles: [expect.objectContaining({ title: 'Cambiar la clave' }), { id: enter, title: 'Entrar', summary: 'Sobre Entrar', language: 'es', completion: null }] },
-          { id: 'other', label: null, articleCount: 2, articles: [expect.objectContaining({ title: 'De un tema archivado' }), expect.objectContaining({ title: 'Suelto' })] },
+          { id: ACCESS, label: 'Acceso', articleCount: 2 },
+          { id: 'other', label: null, articleCount: 2 },
         ],
         certificateCount: 0,
         companyProgress: false,
@@ -106,10 +108,9 @@ describe('the academy of a customer', () => {
       expect([await shown(follows(customer)), await shown(follows(ofGroup)), await shown(ofGroup)]).toEqual([false, true, false]);
     });
 
-    it('says how many articles a topic has, and shows the first five', async () => {
+    it('says how many articles a topic has, each once', async () => {
       for (let n = 7; n > 0; n -= 1) await published(`Paso ${n}`, n % 2 === 0 ? [ACCESS] : [ACCESS, PASSWORDS]);
-      const [only] = (await academy.execute({ actor: customer })).sections;
-      expect([only?.articleCount, titles(only?.articles ?? [])]).toEqual([7, ['Paso 1', 'Paso 2', 'Paso 3', 'Paso 4', 'Paso 5']]);
+      expect((await academy.execute({ actor: customer })).sections).toEqual([{ id: ACCESS, label: 'Acceso', articleCount: 7 }]);
     });
 
     it('has the name the product gave it, whether it suggests articles or not', async () => {
@@ -126,16 +127,16 @@ describe('the academy of a customer', () => {
       await published('Anular', [INVOICES], {}, BILLING);
       await published('Aprender a usarlo', [LEARN]);
       await published('Suelto', []);
-      expect((await academy.execute({ actor: ofGroup })).sections.map(({ id: alias, label, articles: heads }) => [alias, label, titles(heads)])).toEqual([
-        [INVOICES_ALIAS, 'Mis facturas', ['Anular']],
-        [ENTER_ALIAS, 'Entrar', ['Entrar']],
+      expect((await academy.execute({ actor: ofGroup })).sections).toEqual([
+        { id: INVOICES_ALIAS, label: 'Mis facturas', articleCount: 1 },
+        { id: ENTER_ALIAS, label: 'Entrar', articleCount: 1 },
       ]);
     });
 
     it('is empty with nothing published, and for whoever is not a customer', async () => {
       expectOk(await articles.save(expectOk(Article.create({ productId: HELP, content: { title: 'Borrador', summary: '', text: '', topicIds: [ACCESS], language: 'es' } }, ctx()))));
       await published('De otro producto', [], {}, FOREIGN);
-      for (const actor of [customer, ofGroup, agent]) expect(await academy.execute({ actor })).toEqual({ name: null, paths: [], sections: [], certificateCount: 0, companyProgress: false });
+      for (const actor of [customer, ofGroup, agent]) expect(await academy.execute({ actor })).toEqual({ name: null, paths: [], current: null, sections: [], certificateCount: 0, companyProgress: false });
     });
   });
 
@@ -190,23 +191,23 @@ describe('the academy of a customer', () => {
     it.each<[string, ActorRef, readonly string[]]>([
       ['their product', customer, [HELP]],
       ['every product of their group', ofGroup, [HELP, BILLING]],
-    ])('looks in %s for what they wrote, and offers what it finds', async (_name, actor, productIds) => {
+    ])('looks in %s for what they wrote, and offers what it finds with what it says of that', async (_name, actor, productIds) => {
       const invite = await published('Invitar a alguien', [ACCESS]);
-      found = await articles.listPublished(HELP);
-      expect(await search.execute({ actor, text: 'invitacion', language: 'es' })).toEqual([{ id: invite, title: 'Invitar a alguien', summary: 'Sobre Invitar a alguien', language: 'es', completion: null }]);
+      await findAll();
+      expect(await search.execute({ actor, text: 'invitacion', language: 'es' })).toEqual([{ id: invite, title: 'Invitar a alguien', summary: 'Sobre Invitar a alguien', language: 'es', completion: null, excerpt }]);
       expect(asked).toEqual([{ productIds, text: 'invitacion', language: 'es', at: clock.now() }]);
     });
 
     it('says which of them the customer completed', async () => {
       const invite = await published('Invitar a alguien', [ACCESS]);
-      found = await articles.listPublished(HELP);
+      await findAll();
       await progress.complete({ id: ids.next(), contactId: ANA, productId: HELP, articleId: invite, number: 1, at: clock.now() });
       expect(await search.execute({ actor: customer, text: 'invitacion' })).toMatchObject([{ id: invite, completion: { completedAt: clock.now(), updated: false } }]);
     });
 
     it('looks for nothing for whoever is not a customer', async () => {
       await published('Clave', []);
-      found = await articles.listPublished(HELP);
+      await findAll();
       expect(await search.execute({ actor: agent, text: 'clave' })).toEqual([]);
       expect(asked).toEqual([]);
     });

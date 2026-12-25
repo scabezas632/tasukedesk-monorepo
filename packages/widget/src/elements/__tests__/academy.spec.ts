@@ -12,13 +12,18 @@ const [FIRST_STEPS, INVOICING, TEAM] = [id('3a01'), id('3a02'), id('3a03')];
 const read = { completedAt: '2027-01-03T15:00:00.000Z', updated: false };
 const offered = (articleId = KEY, title = 'Cambiar la clave', language = 'es', completion: object | null = null) => ({ id: articleId, title, summary: 'Los pasos para cambiarla.', language, completion });
 const article = { ...offered(), text: `Abre **tu perfil**.\n\n![Pantalla de perfil](attachment:${IMAGE})`, number: 4, exam: null };
+/** What the search gives of an article: the piece of it that says the words, with them marked. */
+const found = (item: object = offered(), ...excerpt: ReadonlyArray<{ readonly text: string; readonly found: boolean }>) => ({ ...item, excerpt: excerpt.length === 0 ? [{ text: 'Los pasos para cambiarla.', found: false }] : excerpt });
 const home = (overrides: Record<string, unknown> = {}) => ({
   name: 'Academia Obralia',
   paths: [],
+  current: null,
   sections: [
-    { id: ACCESS, label: 'Acceso', articleCount: 7, articles: [offered(), offered(INVITE, 'Invite someone', 'en')] },
-    { id: 'other', label: null, articleCount: 1, articles: [offered(EXPORT, 'Exportar a Excel')] },
+    { id: ACCESS, label: 'Acceso', articleCount: 3 },
+    { id: 'other', label: null, articleCount: 1 },
   ],
+  certificateCount: 0,
+  companyProgress: false,
   ...overrides,
 });
 const section = {
@@ -57,7 +62,7 @@ describe('<tasuke-academy>', () => {
   const routes = (overrides: Parameters<typeof stubApi>[0] = {}) => ({
     'GET /v1/me/academy': respond.json(home()),
     [`GET /v1/me/academy/sections/${ACCESS}`]: respond.json(section),
-    'POST /v1/me/article-search': respond.json({ items: [offered(), offered(EXPORT, 'Exportar a Excel')] }),
+    'POST /v1/me/article-search': respond.json({ items: [found(), found(offered(EXPORT, 'Exportar a Excel'))] }),
     [`GET /v1/me/articles/${KEY}`]: respond.json(article),
     [`GET /v1/me/articles/${INVITE}`]: respond.json({ ...offered(INVITE, 'Invite someone', 'en'), text: 'Open your team.', number: 1, exam: null }),
     [`GET /v1/me/articles/${KEY}/images/${IMAGE}`]: () => new Response(new Blob(['x'], { type: 'image/webp' }), { status: 200, headers: { 'content-type': 'image/webp' } }),
@@ -94,45 +99,27 @@ describe('<tasuke-academy>', () => {
     const element = await mount<TasukeAcademy>('tasuke-academy', attributes);
     return { api, element };
   };
+  const HOME = 'H2 ¿Qué necesitas resolver?';
+  const openTopic = (element: TasukeAcademy) => click(element, part(element, 'topic-button'));
+  /** Opens an article from the topic it is in. */
+  const openArticle = async (element: TasukeAcademy, articleId = KEY) => {
+    await openTopic(element);
+    await click(element, row(element, articleId));
+  };
 
+  // What it shows is in `academy-home.spec.ts` and `academy-menu.spec.ts`.
   describe('home', () => {
-    it('shows the articles by section under the name of the academy, and who sees what is opened', async () => {
-      const { api, element } = await academy();
-      expect(paths(api.calls)).toEqual(['/v1/me/academy']);
-      expect(headings(element)).toEqual(['H2 Academia Obralia', 'H3 Acceso', 'H3 Otros artículos']);
-      expect(parts(element, 'article-button').map(text)).toEqual(['Cambiar la clave Los pasos para cambiarla.', 'Invite someone Los pasos para cambiarla.', 'Exportar a Excel Los pasos para cambiarla.']);
-      expect(parts(element, 'article-button').map((button) => button.getAttribute('lang'))).toEqual(['es', 'en', 'es']);
-      expect(text(part(element, 'note'))).toBe('El equipo de soporte puede ver qué artículos abres y si te sirvieron.');
-      expect(parts(element, 'section').map((card) => card.getAttribute('aria-labelledby'))).toEqual([`section-${ACCESS}`, 'section-other']);
-    });
-
-    it('is called «Academia» until the product names it, and speaks English when the page does', async () => {
-      const { element } = await academy({ 'GET /v1/me/academy': respond.json(home({ name: null })) });
-      expect(text(shadow(element).querySelector('h2'))).toBe('Academia');
-      const english = await academy({ 'GET /v1/me/academy': respond.json(home({ name: null })) }, { lang: 'en' });
-      expect(headings(english.element)).toEqual(['H2 Academy', 'H3 Acceso', 'H3 Other articles']);
-    });
-
-    it('offers the way to all of a section only when some are left out', async () => {
-      const { element } = await academy();
-      expect(parts(element, 'all-articles').map(text)).toEqual(['Ver los 7 artículos']);
-    });
-
-    it('draws its outline while it loads, and says when there is nothing published yet', async () => {
-      const loading = await academy({ 'GET /v1/me/academy': never });
-      expect(part(loading.element, 'skeleton')).not.toBeNull();
-      expect(field(loading.element)).toBeNull();
-      const { element } = await academy({ 'GET /v1/me/academy': respond.json(home({ sections: [] })) });
-      expect(text(part(element, 'state'))).toBe('Todavía no hay artículos Cuando publiquemos alguno, lo encontrarás aquí.');
-      expect(headings(element)).toEqual(['H2 Academia Obralia']);
-      expect(field(element)).toBeNull(); // nothing to search in
+    it('draws its outline while it loads', async () => {
+      const { element } = await academy({ 'GET /v1/me/academy': never });
+      expect(part(element, 'skeleton')).not.toBeNull();
+      expect([field(element), part(element, 'menu')]).toEqual([null, null]);
     });
 
     it('says why it could not be read, and reads it again on «Reintentar»', async () => {
       const { element } = await academy({ 'GET /v1/me/academy': [respond.problem(503, 'CUSTOMER_IDENTITY_UNAVAILABLE'), respond.json(home())] });
       expect(text(part(element, 'error'))).toContain('No pudimos confirmar tu sesión en este momento.');
       await click(element, part(element, 'error')?.querySelector('button'));
-      expect(headings(element)[0]).toBe('H2 Academia Obralia');
+      expect(headings(element)[0]).toBe(HOME);
     });
 
     it('asks for nothing until the page gives it all of the connection', async () => {
@@ -146,31 +133,58 @@ describe('<tasuke-academy>', () => {
     });
   });
 
-  describe('a section', () => {
-    const opened = async (overrides: Parameters<typeof stubApi>[0] = {}) => {
-      const mounted = await academy(overrides);
-      await click(mounted.element, part(mounted.element, 'all-articles'));
+  describe('a topic', () => {
+    const opened = async (overrides: Parameters<typeof stubApi>[0] = {}, attributes: Record<string, string> = {}) => {
+      const mounted = await academy(overrides, attributes);
+      await openTopic(mounted.element);
       return mounted;
     };
+    const about = (element: Element) => text(part(element, 'about'));
 
-    it('shows all of its articles, those of its topics under their names, with focus on its title', async () => {
+    it('shows all of its articles by subtopic, each with how many it has, and focus on its title', async () => {
       const { api, element } = await opened();
       expect(paths(api.calls)).toEqual(['/v1/me/academy', `/v1/me/academy/sections/${ACCESS}`]);
-      expect(headings(element)).toEqual(['H2 Acceso', 'H3 Claves', 'H3 Seguridad', 'H4 Verificación en dos pasos']);
+      // What is in none of its subtopics is «General». A topic inside a subtopic goes in its card, which counts it.
+      expect(headings(element)).toEqual(['H2 Acceso', 'H3 General', 'H3 Claves', 'H3 Seguridad', 'H4 Verificación en dos pasos']);
+      expect(parts(element, 'topic').map(text)).toEqual(['General 1 Invite someone En inglés', 'Claves 1 Cambiar la clave', 'Seguridad 1 Verificación en dos pasos Activarla']);
       expect(parts(element, 'article-button').map((button) => button.dataset['article'])).toEqual([INVITE, KEY, EXPORT]);
-      expect(parts(element, 'topic').map((card) => card.getAttribute('aria-label') ?? card.getAttribute('aria-labelledby'))).toEqual(['Acceso', `topic-${PASSWORDS}`, `topic-${BILLING}`]);
+      expect(parts(element, 'topic').map((card) => card.getAttribute('aria-labelledby'))).toEqual(['topic-general', `topic-${PASSWORDS}`, `topic-${BILLING}`]);
       expect(focused(element)).toBe(shadow(element).querySelector('h2'));
-      expect(field(element)).toBeNull();
-      expect(part(element, 'note')).not.toBeNull();
+      expect(field(element)).not.toBeNull();
+      expect(part(element, 'back')).toBeNull(); // its menu stays
     });
 
-    it('goes back to the academy, with focus where the customer was', async () => {
-      const { api, element } = await opened();
-      expect(text(part(element, 'back'))).toBe('Volver a la academia');
-      await click(element, part(element, 'back'));
-      expect(headings(element)[0]).toBe('H2 Academia Obralia');
-      expect(focused(element)).toBe(part(element, 'all-articles'));
-      expect(paths(api.calls)).toHaveLength(2); // nothing is read again
+    it('is one card without a name when it has no subtopics', async () => {
+      const { element } = await opened({ [`GET /v1/me/academy/sections/${ACCESS}`]: respond.json({ ...section, topics: [] }) });
+      expect(headings(element)).toEqual(['H2 Acceso']);
+      expect(parts(element, 'topic').map((card) => [card.getAttribute('aria-label'), text(card)])).toEqual([['Acceso', 'Invite someone En inglés']]);
+    });
+
+    it.each([
+      ['none', [null, null, null], '3 artículos'],
+      ['one', [read, null, null], '3 artículos, 1 completado'],
+      ['some, also one that changed since', [read, null, { ...read, updated: true }], '3 artículos, 2 completados'],
+    ])('says how many of its articles the customer completed: %s', async (_, [first, second, third], expected) => {
+      const [passwords, , steps] = section.topics;
+      const topics = [{ ...passwords, articles: [offered(KEY, 'Cambiar la clave', 'es', second)] }, { ...steps, articles: [offered(EXPORT, 'Activarla', 'es', third)] }];
+      const { element } = await opened({ [`GET /v1/me/academy/sections/${ACCESS}`]: respond.json({ ...section, articles: [offered(INVITE, 'Invite someone', 'en', first)], topics }) });
+      expect(about(element)).toBe(expected);
+    });
+
+    it('counts once an article that is in two of its subtopics', async () => {
+      const twice = section.topics.slice(0, 1).flatMap((topic) => [topic, { ...topic, id: INVOICES, name: 'Otra vez' }]);
+      const { element } = await opened({ [`GET /v1/me/academy/sections/${ACCESS}`]: respond.json({ ...section, articles: [], topics: twice }) });
+      expect([about(element), parts(element, 'article-button').length]).toEqual(['1 artículo', 2]);
+    });
+
+    it('says of an article that it is in another language, and what became of it, in that of the page', async () => {
+      const articles = [offered(INVITE, 'Invite someone', 'en', read), offered(KEY, 'Cambiar la clave', 'es', { ...read, updated: true })];
+      const answer = { [`GET /v1/me/academy/sections/${ACCESS}`]: respond.json({ ...section, articles, topics: [] }) };
+      const { element } = await opened(answer);
+      expect(parts(element, 'article-button').map(text)).toEqual(['Invite someone En inglés Completado', 'Cambiar la clave Actualizado desde que lo leíste']);
+      expect(parts(element, 'article-button').map((button) => [button.getAttribute('lang'), button.querySelector('[lang]')?.getAttribute('lang')])).toEqual([[null, 'en'], [null, 'es']]);
+      const english = await opened(answer, { lang: 'en' });
+      expect(parts(english.element, 'article-button').map(text)).toEqual(['Invite someone Completed', 'Cambiar la clave In Spanish Updated since you read it']);
     });
 
     it('is named while it loads, and says when it is gone or could not be read', async () => {
@@ -183,16 +197,16 @@ describe('<tasuke-academy>', () => {
       const failed = await opened({ [`GET /v1/me/academy/sections/${ACCESS}`]: [respond.problem(500, 'INTERNAL_ERROR'), respond.json(section)] });
       part(failed.element, 'error')?.querySelector('button')?.focus();
       await click(failed.element, part(failed.element, 'error')?.querySelector('button'));
-      expect([headings(failed.element).length, focused(failed.element)?.tagName]).toEqual([4, 'H2']); // the button went
+      expect([headings(failed.element).length, focused(failed.element)?.tagName]).toEqual([5, 'H2']); // the button went
     });
 
     it('is not drawn by an answer that arrives after the customer left it', async () => {
       const { answer, waiting } = held();
       const { element } = await opened({ [`GET /v1/me/academy/sections/${ACCESS}`]: answer });
-      await click(element, part(element, 'back'));
+      await click(element, part(element, 'menu-item'));
       waiting[0]?.(respond.json(section));
       await settle(element);
-      expect(headings(element)[0]).toBe('H2 Academia Obralia');
+      expect(headings(element)[0]).toBe(HOME);
     });
 
     it('is where its articles go back to', async () => {
@@ -208,7 +222,8 @@ describe('<tasuke-academy>', () => {
   describe('search', () => {
     it('looks for the words after a pause, from two letters, in the language of the page', async () => {
       const { api, element } = await academy();
-      expect(text(shadow(element).querySelector('label[for="search"]'))).toBe('Buscar en la academia');
+      const field = part(element, 'search-field') as HTMLInputElement;
+      expect([text(field.labels?.[0]), field.placeholder]).toEqual(['Buscar en la academia', 'Buscar en la academia']);
       await search(element, 'c');
       expect(searched(api.calls)).toEqual([]);
       await type(element, 'cla');
@@ -220,17 +235,50 @@ describe('<tasuke-academy>', () => {
       expect(searched(api.calls)).toHaveLength(1); // the same words
     });
 
-    it('shows what it found in place of the sections, says how many, and leaves focus in the field', async () => {
+    it('shows what it found in place of the page, says how many, and leaves focus in the field', async () => {
       const { element } = await academy();
       expect([part(element, 'found')?.getAttribute('role'), text(part(element, 'found'))]).toEqual(['status', '']);
+      const input = field(element);
       await search(element, 'clave');
-      expect(parts(element, 'section')).toEqual([]);
+      expect(part(element, 'topics')).toBeNull();
+      expect(headings(element)).toEqual(['H2 2 artículos con «clave»']);
+      expect(text(part(element, 'about'))).toBe('En toda la academia');
       expect(parts(element, 'article-button').map((button) => button.dataset['article'])).toEqual([KEY, EXPORT]);
-      expect(text(part(element, 'found'))).toBe('2 artículos');
-      expect(focused(element)).toBe(field(element));
+      expect(text(part(element, 'found'))).toBe('2 artículos con «clave»'); // said to who does not see the page
+      expect([focused(element), field(element)]).toEqual([input, input]); // the title went from over the field to under it
       await type(element, '');
-      expect(parts(element, 'section')).toHaveLength(2); // at once
+      expect(headings(element)[0]).toBe(HOME); // at once
       expect(text(part(element, 'found'))).toBe('');
+    });
+
+    it('goes over the topic it was made from, which is there again without the words', async () => {
+      const { api, element } = await academy();
+      await openTopic(element);
+      await search(element, 'clave');
+      expect(headings(element)).toEqual(['H2 2 artículos con «clave»']);
+      expect(part(element, 'topic')).toBeNull();
+      await type(element, '');
+      expect(headings(element)[0]).toBe('H2 Acceso');
+      expect(paths(api.calls)).toHaveLength(2); // the topic is not read again
+    });
+
+    it('quotes of each article what says the words, with them marked, in its own language', async () => {
+      const item = found(offered(INVITE, 'Invite someone', 'en', read), { text: 'Use the ', found: false }, { text: 'e-mail', found: true }, { text: ' they were invited with.', found: false });
+      const { element } = await academy({ 'POST /v1/me/article-search': respond.json({ items: [item] }) });
+      await search(element, 'e-mail');
+      expect(text(row(element, INVITE))).toBe('Invite someone Use the e-mail they were invited with. En inglés Completado');
+      const excerpt = part(element, 'excerpt');
+      expect([excerpt?.getAttribute('lang'), [...(excerpt?.querySelectorAll('strong') ?? [])].map(text)]).toEqual(['en', ['e-mail']]);
+    });
+
+    it('is cleared by its own button, which leaves the focus in the field', async () => {
+      const { element } = await academy();
+      expect(part(element, 'clear-search')).toBeNull();
+      await search(element, 'clave');
+      expect(part(element, 'clear-search')?.getAttribute('aria-label')).toBe('Borrar la búsqueda');
+      await click(element, part(element, 'clear-search'));
+      expect([headings(element)[0], field(element)?.value, part(element, 'clear-search')]).toEqual([HOME, '', null]);
+      expect(focused(element)).toBe(field(element));
     });
 
     it('looks at once on Enter, and never sends the page anywhere', async () => {
@@ -253,9 +301,9 @@ describe('<tasuke-academy>', () => {
     });
 
     it('says one article in the singular', async () => {
-      const { element } = await academy({ 'POST /v1/me/article-search': respond.json({ items: [offered()] }) });
+      const { element } = await academy({ 'POST /v1/me/article-search': respond.json({ items: [found()] }) });
       await search(element, 'clave');
-      expect(text(part(element, 'found'))).toBe('1 artículo');
+      expect(text(part(element, 'found'))).toBe('1 artículo con «clave»');
     });
 
     it('says that it is looking, keeps what it had found meanwhile, and drops an answer for other words', async () => {
@@ -263,27 +311,29 @@ describe('<tasuke-academy>', () => {
       const { element } = await academy({ 'POST /v1/me/article-search': answer });
       await search(element, 'clave');
       expect(text(part(element, 'found'))).toBe('Buscando…');
-      expect(parts(element, 'section')).toHaveLength(2);
+      expect(headings(element)[0]).toBe(HOME);
       await search(element, 'excel');
-      waiting[1]?.(respond.json({ items: [offered(EXPORT, 'Exportar a Excel')] }));
+      waiting[1]?.(respond.json({ items: [found(offered(EXPORT, 'Exportar a Excel'))] }));
       await settle(element);
-      waiting[0]?.(respond.json({ items: [offered()] }));
+      waiting[0]?.(respond.json({ items: [found()] }));
       await settle(element);
       expect(parts(element, 'article-button').map((button) => button.dataset['article'])).toEqual([EXPORT]);
       await search(element, 'excel dos');
-      expect(text(part(element, 'found'))).toBe('1 artículo');
+      expect(headings(element)).toEqual(['H2 1 artículo con «excel»']); // those are the words it was found with
       await type(element, '');
-      waiting[2]?.(respond.json({ items: [offered()] }));
+      waiting[2]?.(respond.json({ items: [found()] }));
       await settle(element);
-      expect(parts(element, 'section')).toHaveLength(2);
+      expect(headings(element)[0]).toBe(HOME);
     });
 
-    it('says why it failed, and looks again on «Reintentar»', async () => {
-      const { element } = await academy({ 'POST /v1/me/article-search': [respond.problem(429, 'RATE_LIMITED'), respond.json({ items: [offered()] })] });
+    it('says why it failed, and looks again on «Reintentar», which leaves the focus in the field', async () => {
+      const { element } = await academy({ 'POST /v1/me/article-search': [respond.problem(429, 'RATE_LIMITED'), respond.json({ items: [found()] })] });
       await search(element, 'clave');
       expect(text(part(element, 'error'))).toContain('Espera un momento');
+      part(element, 'error')?.querySelector('button')?.focus();
       await click(element, part(element, 'error')?.querySelector('button'));
       expect(parts(element, 'article-button')).toHaveLength(1);
+      expect(focused(element)).toBe(field(element)); // the button went
     });
 
     it('keeps the words and what was found for the way back from an article', async () => {
@@ -311,7 +361,7 @@ describe('<tasuke-academy>', () => {
   describe('an article', () => {
     const opened = async (overrides: Parameters<typeof stubApi>[0] = {}) => {
       const mounted = await academy(overrides);
-      await click(mounted.element, row(mounted.element, KEY));
+      await openArticle(mounted.element);
       return mounted;
     };
 
@@ -324,25 +374,26 @@ describe('<tasuke-academy>', () => {
       expect(text(part(element, 'article')?.querySelector('strong'))).toBe('tu perfil');
       expect(part(element, 'article')?.querySelector('img')?.getAttribute('src')).toBe('blob:0');
       expect(focused(element)).toBe(shadow(element).querySelector('#article-title'));
-      expect(paths(api.calls)).toEqual(['/v1/me/academy', `/v1/me/articles/${KEY}`, `/v1/me/articles/${KEY}/images/${IMAGE}`]);
+      expect(paths(api.calls)).toEqual(['/v1/me/academy', `/v1/me/academy/sections/${ACCESS}`, `/v1/me/articles/${KEY}`, `/v1/me/articles/${KEY}/images/${IMAGE}`]);
       expect(readings(api.calls)).toEqual([{ place: 'ACADEMY' }]);
     });
 
     it('goes back to where the customer was, and tells the page', async () => {
       const { element } = await opened();
       const events = recordEvents('tasuke:article-closed');
-      expect(text(part(element, 'back'))).toBe('Volver a la academia');
+      expect(text(part(element, 'back'))).toBe('Volver a Acceso');
       await click(element, part(element, 'back'));
       expect(events).toEqual([{ type: 'tasuke:article-closed', detail: { articleId: KEY } }]);
       expect(element.hasAttribute('article-id')).toBe(false);
-      expect(headings(element)[0]).toBe('H2 Academia Obralia');
+      expect(headings(element)[0]).toBe('H2 Acceso');
       expect(focused(element)).toBe(row(element, KEY));
       expect(revoked).toEqual(created);
     });
 
-    it('goes back to the very row that was pressed when an article is in two sections', async () => {
-      const twice = home({ sections: [{ id: ACCESS, label: 'Acceso', articleCount: 1, articles: [offered()] }, { id: BILLING, label: 'Facturación', articleCount: 1, articles: [offered()] }] });
-      const { element } = await academy({ 'GET /v1/me/academy': respond.json(twice) });
+    it('goes back to the very row that was pressed when an article is in two topics', async () => {
+      const [passwords] = section.topics;
+      const { element } = await academy({ [`GET /v1/me/academy/sections/${ACCESS}`]: respond.json({ ...section, articles: [], topics: [passwords, { ...passwords, id: INVOICES, name: 'Otra vez' }] }) });
+      await openTopic(element);
       await click(element, parts(element, 'article-button')[1]);
       await click(element, part(element, 'back'));
       expect(focused(element)).toBe(parts(element, 'article-button')[1]);
@@ -385,7 +436,7 @@ describe('<tasuke-academy>', () => {
       expect(part(element, 'article-question')).toBeNull();
       expect(readings(api.calls)).toEqual([]);
       await click(element, part(element, 'back'));
-      expect(headings(element)[0]).toBe('H2 Academia Obralia');
+      expect(headings(element)[0]).toBe('H2 Acceso');
     });
 
     it('is read again on «Reintentar»', async () => {
@@ -399,7 +450,7 @@ describe('<tasuke-academy>', () => {
     const PUT = `PUT /v1/me/articles/${KEY}/completion`;
     const opened = async (overrides: Parameters<typeof stubApi>[0] = {}) => {
       const mounted = await academy({ [PUT]: respond.json(read), ...overrides });
-      await click(mounted.element, row(mounted.element, KEY));
+      await openArticle(mounted.element);
       return mounted;
     };
     const completions = (calls: readonly StubbedCall[]) => calls.filter((call) => call.path.endsWith('/completion')).map((call) => call.body);
@@ -427,17 +478,19 @@ describe('<tasuke-academy>', () => {
     });
 
     it('is said in the lists on the way back, which are read again', async () => {
-      const { api, element } = await opened({ 'GET /v1/me/academy': [respond.json(home()), respond.json(home({ sections: [{ id: ACCESS, label: 'Acceso', articleCount: 1, articles: [offered(KEY, 'Cambiar la clave', 'es', read)] }] }))] });
+      const done = { ...section, topics: [{ ...section.topics[0], articles: [offered(KEY, 'Cambiar la clave', 'es', read)] }] };
+      const { api, element } = await opened({ [`GET /v1/me/academy/sections/${ACCESS}`]: [respond.json(section), respond.json(done)] });
       await click(element, part(element, 'complete'));
       await click(element, part(element, 'back'));
-      expect(paths(api.calls).filter((path) => path === '/v1/me/academy')).toHaveLength(2);
-      expect(text(row(element, KEY))).toBe('Cambiar la clave Los pasos para cambiarla. Completado');
+      expect(['/v1/me/academy', `/v1/me/academy/sections/${ACCESS}`].map((of) => paths(api.calls).filter((path) => path === of).length)).toEqual([2, 2]);
+      expect(text(row(element, KEY))).toBe('Cambiar la clave Completado');
+      expect(text(part(element, 'about'))).toBe('2 artículos, 1 completado');
       expect(focused(element)).toBe(row(element, KEY));
     });
 
     it('is said in what a search had found too', async () => {
-      const found = (completion: object | null) => respond.json({ items: [offered(KEY, 'Cambiar la clave', 'es', completion)] });
-      const { api, element } = await academy({ [PUT]: respond.json(read), 'POST /v1/me/article-search': [found(null), found(read)] });
+      const answer = (completion: object | null) => respond.json({ items: [found(offered(KEY, 'Cambiar la clave', 'es', completion))] });
+      const { api, element } = await academy({ [PUT]: respond.json(read), 'POST /v1/me/article-search': [answer(null), answer(read)] });
       await search(element, 'clave');
       expect(text(row(element, KEY))).not.toContain('Completado');
       await click(element, row(element, KEY));
@@ -448,10 +501,14 @@ describe('<tasuke-academy>', () => {
     });
 
     it('keeps the lists as they were when they cannot be read again', async () => {
-      const { element } = await opened({ 'GET /v1/me/academy': [respond.json(home()), respond.problem(500, 'INTERNAL_ERROR')] });
+      const failing = (first: object) => [respond.json(first), respond.problem(500, 'INTERNAL_ERROR')];
+      const { element } = await opened({ 'GET /v1/me/academy': failing(home()), [`GET /v1/me/academy/sections/${ACCESS}`]: failing(section) });
       await click(element, part(element, 'complete'));
       await click(element, part(element, 'back'));
-      expect(headings(element)).toEqual(['H2 Academia Obralia', 'H3 Acceso', 'H3 Otros artículos']);
+      expect(headings(element)[0]).toBe('H2 Acceso');
+      expect(focused(element)).toBe(row(element, KEY));
+      await click(element, part(element, 'menu-item'));
+      expect(headings(element)).toEqual([HOME, 'H3 Temas']);
     });
 
     it('is not asked again of an article that was completed', async () => {
@@ -542,14 +599,21 @@ describe('<tasuke-academy>', () => {
     });
     const GET = `GET /v1/me/learning-paths/${FIRST_STEPS}`;
     const pathRow = (element: Element, pathId = FIRST_STEPS) => shadow(element).querySelector<HTMLElement>(`[data-path="${pathId}"]`);
-    const opened = async (overrides: Parameters<typeof stubApi>[0] = {}) => {
+    /** With «Rutas» open. */
+    const listed = async (overrides: Parameters<typeof stubApi>[0] = {}) => {
       const mounted = await academy({ 'GET /v1/me/academy': withPaths(summary()), [GET]: respond.json(path()), ...overrides });
+      await click(mounted.element, parts(mounted.element, 'menu-item')[1]);
+      return mounted;
+    };
+    /** With the path open from there. */
+    const opened = async (overrides: Parameters<typeof stubApi>[0] = {}) => {
+      const mounted = await listed(overrides);
       await click(mounted.element, pathRow(mounted.element));
       return mounted;
     };
 
-    it('come first in the home, each with how far the customer is, in words', async () => {
-      const { element } = await academy({
+    it('are all in «Rutas», each with how far the customer is, in words, and nothing more is read for them', async () => {
+      const { api, element } = await listed({
         'GET /v1/me/academy': withPaths(
           summary(),
           summary(INVOICING, { title: 'Facturación al día', completedCount: 0 }),
@@ -557,7 +621,9 @@ describe('<tasuke-academy>', () => {
           summary(id('3a04'), { title: 'Un solo paso', articleCount: 1, completedCount: 0 }),
         ),
       });
-      expect(headings(element)).toEqual(['H2 Academia Obralia', 'H3 Rutas', 'H3 Acceso', 'H3 Otros artículos']);
+      expect(headings(element)).toEqual(['H2 Rutas']);
+      expect(focused(element)).toBe(shadow(element).querySelector('h2'));
+      expect(paths(api.calls)).toEqual(['/v1/me/academy']);
       expect(parts(element, 'path-button').map(text)).toEqual([
         'Primeros pasos Lo que conviene saber el primer día. 1 de 3 artículos',
         'Facturación al día Lo que conviene saber el primer día. 3 artículos',
@@ -569,26 +635,15 @@ describe('<tasuke-academy>', () => {
       expect(others).toEqual([]);
     });
 
-    it('shows five of them, and the rest when it is asked to, with focus on the first of those', async () => {
-      const seven = Array.from({ length: 7 }, (_, index) => summary(id(`3b0${index}`), { title: `Ruta ${index}` }));
-      const { element } = await academy({ 'GET /v1/me/academy': withPaths(...seven) });
-      expect(parts(element, 'path-button')).toHaveLength(5);
-      expect(text(part(element, 'all-paths'))).toBe('Ver las 7 rutas');
-      await click(element, part(element, 'all-paths'));
-      expect(parts(element, 'path-button')).toHaveLength(7);
-      expect(part(element, 'all-paths')).toBeNull();
-      expect(focused(element)).toBe(parts(element, 'path-button')[5]);
-    });
-
-    it('are there also when no section has anything to read, as in a group whose aliases lead to none', async () => {
-      const { element } = await academy({ 'GET /v1/me/academy': respond.json(home({ paths: [summary()], sections: [] })) });
-      expect(headings(element)).toEqual(['H2 Academia Obralia', 'H3 Rutas']);
+    it('are there also when no topic has anything to read, as in a group whose aliases lead to none', async () => {
+      const { element } = await listed({ 'GET /v1/me/academy': respond.json(home({ paths: [summary()], sections: [] })) });
+      expect(parts(element, 'path-button')).toHaveLength(1);
       expect(field(element)).not.toBeNull();
       expect(part(element, 'state')).toBeNull();
     });
 
     it('make way for what a search finds', async () => {
-      const { element } = await academy({ 'GET /v1/me/academy': withPaths(summary()) });
+      const { element } = await listed();
       await search(element, 'clave');
       expect(part(element, 'paths')).toBeNull();
       await type(element, '');
@@ -613,11 +668,11 @@ describe('<tasuke-academy>', () => {
       expect(parts(element, 'article-button').map((button) => button.getAttribute('lang'))).toEqual(['es', 'es', 'en']);
     });
 
-    it('go back to the academy, with focus on the path', async () => {
+    it('go back to «Rutas», with focus on the path', async () => {
       const { element } = await opened();
-      expect(text(part(element, 'back'))).toBe('Volver a la academia');
+      expect(text(part(element, 'back'))).toBe('Volver a Rutas');
       await click(element, part(element, 'back'));
-      expect(headings(element)[0]).toBe('H2 Academia Obralia');
+      expect(headings(element)[0]).toBe('H2 Rutas');
       expect(focused(element)).toBe(pathRow(element));
     });
 
@@ -635,9 +690,9 @@ describe('<tasuke-academy>', () => {
     });
 
     it.each([
-      ['nothing completed', [null, null, null], 'Empezar', 'Exportar a Excel'],
-      ['the first completed', [read, null, null], 'Continuar', 'Cambiar la clave'],
-      ['one skipped', [null, read, null], 'Continuar', 'Exportar a Excel'],
+      ['nothing completed', [null, null, null], 'Iniciar', 'Exportar a Excel'],
+      ['the first completed', [read, null, null], 'Seguir', 'Cambiar la clave'],
+      ['one skipped', [null, read, null], 'Seguir', 'Exportar a Excel'],
     ])('lead to the first article to complete: with %s', async (_, completions, label, title) => {
       const { element } = await opened({ [GET]: respond.json(path(completions)), [`GET /v1/me/articles/${EXPORT}`]: respond.json({ ...article, ...offered(EXPORT, 'Exportar a Excel') }) });
       expect(text(part(element, 'path-continue'))).toBe(label);
@@ -694,7 +749,7 @@ describe('<tasuke-academy>', () => {
       expect([...shadow(element).querySelectorAll('.action')].map((button) => button.getAttribute('part'))).toEqual(['complete']);
     });
 
-    it('stay where they were in the home, however far the customer goes', async () => {
+    it('stay where they were in «Rutas», however far the customer goes', async () => {
       const [ahead, behind] = [summary(INVOICING, { title: 'Facturación al día', completedCount: 0 }), summary(FIRST_STEPS, { completedCount: 0 })];
       const { element } = await opened({
         'GET /v1/me/academy': [withPaths(ahead, behind), withPaths(summary(TEAM, { title: 'Recién publicada' }), { ...behind, completedCount: 1 }, ahead)],
@@ -710,7 +765,7 @@ describe('<tasuke-academy>', () => {
 
     it('say nothing of an article opened from elsewhere', async () => {
       const { element } = await academy({ 'GET /v1/me/academy': withPaths(summary()) });
-      await click(element, row(element, KEY));
+      await openArticle(element);
       expect([part(element, 'next'), part(element, 'path-done'), part(element, 'to-path')]).toEqual([null, null, null]);
     });
 
@@ -739,8 +794,9 @@ describe('<tasuke-academy>', () => {
       expect(focused(element)).toBeNull();
       expect(events).toEqual([{ type: 'tasuke:article-opened', detail: { articleId: KEY } }]);
       expect(readings(api.calls)).toEqual([{ place: 'ACADEMY' }]);
+      expect(text(part(element, 'back'))).toBe('Volver a la academia');
       await click(element, part(element, 'back'));
-      expect(headings(element)[0]).toBe('H2 Academia Obralia');
+      expect(headings(element)[0]).toBe(HOME);
     });
 
     it('is named by its kind until its title is known', async () => {
@@ -752,14 +808,14 @@ describe('<tasuke-academy>', () => {
 
     it('changes and leaves with the property, as when the customer uses the buttons of the browser', async () => {
       const { element } = await academy();
-      await click(element, row(element, KEY));
+      await openArticle(element);
       const events = recordEvents('tasuke:article-opened', 'tasuke:article-closed');
       element.articleId = INVITE;
       await settle(element);
       expect(headings(element)[0]).toBe('H2 Invite someone');
       element.articleId = undefined;
       await settle(element);
-      expect(headings(element)[0]).toBe('H2 Academia Obralia');
+      expect(headings(element)[0]).toBe('H2 Acceso');
       expect(focused(element)).toBe(row(element, KEY)); // the focus was inside: it goes back to what the customer had pressed
       expect(events.map(({ type, detail }) => [type, detail])).toEqual([
         ['tasuke:article-closed', { articleId: KEY }],
@@ -777,7 +833,7 @@ describe('<tasuke-academy>', () => {
       element.remove();
       document.body.append(element);
       await settle(element);
-      expect(headings(element)[0]).toBe('H2 Academia Obralia');
+      expect(headings(element)[0]).toBe(HOME);
     });
 
     it('says who sees what is opened over the article, also over one that a link opens (§10)', async () => {
@@ -802,7 +858,7 @@ describe('<tasuke-academy>', () => {
       const { api, element } = await academy();
       expect(paths(api.calls)).toEqual(['/v1/me/academy']);
       if (value.trim() !== '') expect(text(part(element, 'error'))).toContain('Este artículo ya no está disponible.');
-      else expect(headings(element)[0]).toBe('H2 Academia Obralia');
+      else expect(headings(element)[0]).toBe(HOME);
     });
   });
 
@@ -814,7 +870,7 @@ describe('<tasuke-academy>', () => {
       const events = recordEvents('tasuke:article-closed');
       element.setAttribute('product-key', 'prod-2');
       await settle(element);
-      expect(headings(element)[0]).toBe('H2 Academia Obralia');
+      expect(headings(element)[0]).toBe(HOME);
       expect(field(element)?.value).toBe('');
       expect(events).toEqual([{ type: 'tasuke:article-closed', detail: { articleId: KEY } }]);
       expect(paths(api.calls).filter((path) => path === '/v1/me/academy')).toHaveLength(2);
@@ -822,7 +878,7 @@ describe('<tasuke-academy>', () => {
 
     it('opens the article the page names together with the other product', async () => {
       const { element } = await academy();
-      await click(element, row(element, KEY));
+      await openArticle(element);
       element.productKey = 'prod-2';
       element.articleId = INVITE;
       await settle(element);
@@ -831,7 +887,7 @@ describe('<tasuke-academy>', () => {
 
     it('reads the open article again for another customer of the same product', async () => {
       const { api, element } = await academy();
-      await click(element, row(element, KEY));
+      await openArticle(element);
       element.getToken = () => 'another-token';
       await settle(element);
       expect(headings(element)[0]).toBe('H2 Cambiar la clave');
@@ -845,22 +901,22 @@ describe('<tasuke-academy>', () => {
       await settle(element);
       waiting[0]?.(respond.json(home()));
       await settle(element);
-      expect(headings(element)[0]).toBe('H2 La otra');
+      expect(text(part(element, 'menu-name'))).toBe('La otra');
     });
 
     it('works for a group of products with its key', async () => {
       const { api, element } = await academy({}, { 'group-key': 'group-1' });
-      expect(headings(element)[0]).toBe('H2 Academia Obralia');
+      expect(headings(element)[0]).toBe(HOME);
       const [, init] = api.fetch.mock.calls[api.calls.findIndex(({ path }) => path === '/v1/me/academy')] ?? [];
       expect(new Headers(init?.headers).get('group-key')).toBe('group-1');
-      await click(element, row(element, KEY));
+      await openArticle(element);
       expect(readings(api.calls)).toEqual([{ place: 'ACADEMY' }]);
     });
   });
 
-  it('gives the sections and topics it draws ids of their own', async () => {
+  it('gives the topics it draws ids of their own', async () => {
     const { element } = await academy({ [`GET /v1/me/academy/sections/${ACCESS}`]: respond.json({ ...section, topics: [...section.topics, { id: INVOICES, name: 'Facturas', depth: 1, articles: [offered()] }] }) });
-    await click(element, part(element, 'all-articles'));
+    await openTopic(element);
     const seen = [...shadow(element).querySelectorAll('[id]')].map((node) => node.id);
     expect(new Set(seen).size).toBe(seen.length);
   });

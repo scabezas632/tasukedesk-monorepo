@@ -4,6 +4,29 @@
  * Tasuke Desk API
  * OpenAPI spec version: 1
  */
+export interface ArticleCompletion {
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  completedAt: string;
+  updated: boolean;
+}
+
+export type AcademyArticleLanguage = typeof AcademyArticleLanguage[keyof typeof AcademyArticleLanguage];
+
+
+export const AcademyArticleLanguage = {
+  es: 'es',
+  en: 'en',
+} as const;
+
+export interface AcademyArticle {
+  completion: ArticleCompletion | null;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  language: AcademyArticleLanguage;
+  summary: string;
+  title: string;
+}
+
 export interface OfferedExam {
   /**
      * @minimum 1
@@ -20,6 +43,27 @@ export interface OfferedExam {
      * @maximum 9007199254740991
      */
   questionCount: number;
+}
+
+export interface AcademyPath {
+  /** @minItems 1 */
+  articles: AcademyArticle[];
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  completedCount: number;
+  description: string;
+  exam: OfferedExam | null;
+  /**
+     * @nullable
+     * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+     */
+  finishedAt: string | null;
+  givesCertificate: boolean;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  title: string;
 }
 
 export interface AcademyPathSummary {
@@ -46,36 +90,12 @@ export interface AcademyPathSummary {
   title: string;
 }
 
-export interface ArticleCompletion {
-  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
-  completedAt: string;
-  updated: boolean;
-}
-
-export type AcademyArticleLanguage = typeof AcademyArticleLanguage[keyof typeof AcademyArticleLanguage];
-
-
-export const AcademyArticleLanguage = {
-  es: 'es',
-  en: 'en',
-} as const;
-
-export interface AcademyArticle {
-  completion: ArticleCompletion | null;
-  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
-  id: string;
-  language: AcademyArticleLanguage;
-  summary: string;
-  title: string;
-}
-
 export interface AcademySectionSummary {
   /**
      * @minimum 1
      * @maximum 9007199254740991
      */
   articleCount: number;
-  articles: AcademyArticle[];
   id: string;
   /** @nullable */
   label: string | null;
@@ -88,35 +108,11 @@ export interface Academy {
      */
   certificateCount: number;
   companyProgress: boolean;
+  current: AcademyPath | null;
   /** @nullable */
   name: string | null;
   paths: AcademyPathSummary[];
   sections: AcademySectionSummary[];
-}
-
-export interface AcademyArticleList {
-  items: AcademyArticle[];
-}
-
-export interface AcademyPath {
-  /** @minItems 1 */
-  articles: AcademyArticle[];
-  /**
-     * @minimum 0
-     * @maximum 9007199254740991
-     */
-  completedCount: number;
-  description: string;
-  exam: OfferedExam | null;
-  /**
-     * @nullable
-     * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-     */
-  finishedAt: string | null;
-  givesCertificate: boolean;
-  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
-  id: string;
-  title: string;
 }
 
 export interface AcademyTopic {
@@ -5981,6 +5977,11 @@ export interface ExamSaved {
   version: number;
 }
 
+export interface ExcerptPiece {
+  found: boolean;
+  text: string;
+}
+
 export interface ExchangeTokenRequest {
   /**
      * @minLength 1
@@ -6049,6 +6050,28 @@ export interface FirstSteps {
   dismissed: boolean;
   justInTime: FirstStepsJustInTime;
   steps: FirstStepsStepsItem[];
+}
+
+export type FoundArticleLanguage = typeof FoundArticleLanguage[keyof typeof FoundArticleLanguage];
+
+
+export const FoundArticleLanguage = {
+  es: 'es',
+  en: 'en',
+} as const;
+
+export interface FoundArticle {
+  completion: ArticleCompletion | null;
+  excerpt: ExcerptPiece[];
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  language: FoundArticleLanguage;
+  summary: string;
+  title: string;
+}
+
+export interface FoundArticleList {
+  items: FoundArticle[];
 }
 
 export type GmailClientSource = typeof GmailClientSource[keyof typeof GmailClientSource];

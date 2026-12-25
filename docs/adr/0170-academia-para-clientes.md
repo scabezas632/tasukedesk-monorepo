@@ -260,8 +260,8 @@ elige el tema → hasta 3 artículos → escribe → se afinan con el texto → 
     de lo que se sume después. Si todo lo que completó se archivó, ve la ruta como está hoy.
   - **La marca «El cambio importa»** se pide al publicar, y solo si alguien ya completó el artículo. Viene apagada. Quien lo
     vuelve a marcar como leído deja de ver «Actualizado desde que lo leíste», y la fecha pasa a ser la nueva.
-  - **Dónde están:** «Rutas» va arriba de las secciones de la academia, primero las empezadas y al final las terminadas. En
-    un grupo son las de todos sus productos activos.
+  - **Dónde están:** en «Rutas», del menú de la academia (§8), primero las empezadas y al final las terminadas. El inicio
+    lleva, con su nombre, al paso que sigue de la primera sin terminar. En un grupo son las de todos sus productos activos.
 
 ### 6. Examen
 
@@ -383,8 +383,14 @@ e instalación. «Tasuke Dojo» nombra la aplicación del equipo; «la academia�
   - **Se ve también con las sugerencias apagadas.** Ese ajuste es del formulario (§4); lo publicado lo lee cualquier
     cliente del producto (§2).
   - **Las secciones son los temas de primer nivel**, por nombre, o los alias del grupo, en el orden que les dio su
-    administrador. Cada una muestra sus primeros cinco artículos y, al abrirla, todos, separados por subtema. Una sin
-    artículos no aparece.
+    administrador. De cada una se ve cuántos artículos tiene y, al abrirla, todos, separados por subtema. Una sin artículos
+    no aparece.
+  - **Tiene un menú propio** *(diseño elegido por el dueño del producto, 2026-12-25)*. Queda fijo junto a la página, para
+    pasar de un tema a otro sin volver atrás: «Inicio», «Rutas», los temas, «Mis certificados» y «Avance de tu empresa», cada
+    uno solo si hay algo que mostrar. En un teléfono se pliega arriba. El inicio empieza por el buscador y el paso que sigue;
+    después van los temas y las rutas que la persona completó.
+  - **El buscador muestra por qué está cada artículo:** bajo su título va un fragmento con las palabras buscadas en negrita.
+    Es el resumen o, si alguna solo está en el texto, la línea que la dice.
   - **Un tema archivado no se muestra.** Sus artículos suben al tema activo que lo contiene. Si no queda ninguno, van en
     «Otros artículos»; en un grupo, solo los encuentra el buscador.
   - **Sin «Nombre de la academia» dice «Academia»**, y también para un grupo, que reúne varios productos.
@@ -498,7 +504,8 @@ La academia suma datos nuevos de cada persona: avance, intentos, votos y certifi
   auditoría se purgan.
 - **Lo que leyó antes de un ticket se borra a los 12 meses** *(decidido por el dueño del producto, 2026-12-24)*. En la
   etapa 1 el aviso va bajo las sugerencias, antes de abrir un artículo: dice que el equipo de soporte puede verlo. Lo que
-  abre en la academia se guarda por el mismo tiempo, y el aviso está en su inicio y arriba de cada artículo.
+  abre en la academia se guarda por el mismo tiempo, y el aviso está al pie de su menú y arriba de cada artículo. En un
+  teléfono, donde el menú está plegado, también está en el inicio.
 - **Los intentos se borran a los 12 meses** *(propuesto)*. El avance y los certificados quedan hasta que se pida
   borrarlos. Al implementarlos se fijó que de cada uno queda el día, cuántas acertó y cuáles falló, nunca qué respondió.
 - **Eventos, registros y auditoría** llevan ids y hechos; nunca nombres, respuestas ni texto buscado.

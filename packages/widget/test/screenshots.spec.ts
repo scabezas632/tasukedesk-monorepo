@@ -1,5 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { goTo, searchField } from './support/academy.ts';
 import { serveArticles } from './support/articles.ts';
 import { copy, expect, test } from './support/fixtures.ts';
 import type { Page, Route } from '@playwright/test';
@@ -200,24 +201,29 @@ test('the articles offered before a request, one open and the request it solved,
 // ADR-0170 §8: the academy in a page of the host.
 for (const [device, viewport] of Object.entries({ ...viewports, narrow: { width: 320, height: 640 } })) {
   for (const theme of device === 'narrow' ? ['light'] : ['light', 'dark']) {
-    test(`academy, ${device}, ${theme}: its home, what a search finds, a section, an article and a path`, async ({ page }) => {
+    test(`academy, ${device}, ${theme}: its home, its menu, what a search finds, a topic, an article and a path`, async ({ page }) => {
       await page.setViewportSize(viewport);
       await page.goto(`/demo/academy.html?customer=academy-${device}-${theme}&theme=${theme}`); // a customer each: they complete articles
       const academy = page.locator('tasuke-academy');
-      await expect(academy.locator('[part~="section"]')).toHaveCount(4);
+      await expect(academy.locator('[part~="topic-button"]')).toHaveCount(4);
       await page.evaluate(() => document.fonts.ready);
       const shoot = (view: string) => page.screenshot({ path: `${directory}/academy-${device}-${theme}-${view}.png`, fullPage: true });
       await shoot('home');
-      await academy.getByRole('searchbox').fill('correo');
+      if (device !== 'desktop') {
+        await academy.locator('[part~="menu-button"]').click();
+        await shoot('menu');
+      }
+      const field = await searchField(academy);
+      await field.fill('correo');
       await expect(academy.locator('[part~="results"]')).toBeVisible();
       await shoot('results');
-      await academy.getByRole('searchbox').fill('grúa torre');
+      await field.fill('grúa torre');
       await expect(academy.locator('[part~="state"]')).toBeVisible();
       await shoot('nothing');
-      await academy.getByRole('searchbox').fill('');
-      await academy.locator('[part~="all-articles"]').click();
+      await field.fill('');
+      await goTo(academy, 'Aplicación móvil');
       await expect(academy.locator('[part~="topic"]')).toHaveCount(3);
-      await shoot('section');
+      await shoot('topic');
       await academy.getByRole('button', { name: /Recuperar el acceso/ }).click();
       await expect(academy.locator('[part~="inline-image"]')).toBeVisible();
       await academy.getByRole('button', { name: copy('academy.yes'), exact: true }).click();
@@ -236,7 +242,8 @@ for (const [device, viewport] of Object.entries({ ...viewports, narrow: { width:
       await expect(academy.locator('[part~="article-video-error"]')).toBeVisible();
       await shoot('video-failed');
       await academy.locator('[part~="back"]').click();
-      await academy.locator('[part~="back"]').click();
+      await goTo(academy, copy('academy.paths'));
+      await shoot('paths');
       await academy.locator('[part~="path-button"]').first().click();
       await academy.locator('[part~="path-continue"]').click();
       await expect(academy.locator('[part~="complete"]')).toBeVisible();
@@ -251,6 +258,9 @@ for (const [device, viewport] of Object.entries({ ...viewports, narrow: { width:
       await expect(academy.locator('[part~="path-progress"]')).toContainText('2');
       await shoot('path');
       await academy.locator('[part~="back"]').click();
+      await goTo(academy, copy('academy.home'), copy('academy.homeTitle'));
+      await shoot('home-going-on');
+      await goTo(academy, copy('academy.paths'));
       await academy.locator('[part~="path-button"]').last().click();
       await academy.locator('[part~="path-continue"]').click();
       for (const onwards of ['next', 'to-path']) {
@@ -261,7 +271,12 @@ for (const [device, viewport] of Object.entries({ ...viewports, narrow: { width:
       await expect(academy.locator('[part~="path-progress"]')).toContainText('Completada');
       await academy.locator('[part~="back"]').click();
       await expect(academy.locator('[part~="path-button"]').last()).toContainText('Completada');
+      await shoot('paths-with-progress');
+      await goTo(academy, copy('academy.home'), copy('academy.homeTitle'));
+      await expect(academy.locator('[part~="finished-paths"]')).toBeVisible();
       await shoot('home-with-progress');
+      await goTo(academy, 'Aplicación móvil');
+      await shoot('topic-with-progress');
     });
   }
 }
@@ -278,10 +293,12 @@ for (const [device, viewport] of Object.entries({ ...viewports, narrow: { width:
       const shoot = (view: string) => page.screenshot({ path: `${directory}/academy-${device}-${theme}-certificate-${view}.png`, fullPage: true });
       const open = async (query = '') => {
         await page.goto(`/demo/academy.html?customer=${customer}&theme=${theme}${query}`);
-        await expect(part('section')).toHaveCount(4);
+        await expect(part('topic-button')).toHaveCount(4);
         await page.evaluate(() => document.fonts.ready);
       };
+      const seeMine = () => goTo(academy, copy('academy.myCertificates'));
       await open();
+      await goTo(academy, 'Facturación');
       await academy.getByRole('button', { name: 'Cambiar los datos de facturación' }).click();
       await expect(part('take-exam')).toBeVisible();
       await part('take-exam').click();
@@ -310,8 +327,9 @@ for (const [device, viewport] of Object.entries({ ...viewports, narrow: { width:
       await part('back').click();
       await expect(part('see-certificate')).toBeVisible();
       await shoot('in-article');
-      await part('back').click();
 
+      await part('back').click();
+      await goTo(academy, copy('academy.paths'));
       await part('path-button').last().click();
       await part('path-continue').click();
       await part('complete').click();
@@ -323,9 +341,9 @@ for (const [device, viewport] of Object.entries({ ...viewports, narrow: { width:
       await expect(part('see-certificate')).toBeVisible();
       await shoot('in-path');
       await part('back').click();
-      await expect(part('my-certificates')).toBeVisible();
+      await goTo(academy, copy('academy.home'), copy('academy.homeTitle'));
       await shoot('home');
-      await part('my-certificates').click();
+      await seeMine();
       await expect(part('certificate-button')).toHaveCount(2);
       await shoot('list');
 
@@ -336,7 +354,7 @@ for (const [device, viewport] of Object.entries({ ...viewports, narrow: { width:
         return route.fulfill({ response: answered, json: { ...((await answered.json()) as object), logo: { light: `${origin}/logos/light`, dark: `${origin}/logos/dark` } } });
       });
       await open(`&name=${encodeURIComponent('María José Fernández Ossandón')}`);
-      await part('my-certificates').click();
+      await seeMine();
       await part('certificate-button').last().click(); // the one issued before, with the other name
       await expect(part('name-changed')).toBeVisible();
       await shoot('name-changed');
@@ -353,7 +371,7 @@ for (const [device, viewport] of Object.entries({ ...viewports, narrow: { width:
   }
 }
 
-// ADR-0170 §10: the progress of the company, for whoever follows it: the button beside «Mis certificados», its people, by pages too, with what some of them did, and the same by path and by article.
+// ADR-0170 §10: the progress of the company, for whoever follows it: its place in the menu, its people, by pages too, with what some of them did, and the same by path and by article.
 for (const [device, viewport] of Object.entries({ ...viewports, narrow: { width: 320, height: 640 } })) {
   for (const theme of device === 'narrow' ? ['light'] : ['light', 'dark']) {
     test(`academy company, ${device}, ${theme}: offered, listed, by pages, and what each did`, async ({ page }) => {
@@ -363,11 +381,13 @@ for (const [device, viewport] of Object.entries({ ...viewports, narrow: { width:
       const shoot = (view: string) => page.screenshot({ path: `${directory}/academy-${device}-${theme}-company-${view}.png`, fullPage: true });
       const open = async () => {
         await page.goto(`/demo/academy.html?customer=follower-${device}-${theme}&theme=${theme}&follows=1`);
-        await expect(part('section')).toHaveCount(4);
+        await expect(part('topic-button')).toHaveCount(4);
         await page.evaluate(() => document.fonts.ready);
       };
+      const follow = () => goTo(academy, copy('academy.companyProgress'));
       await open();
       await shoot('home');
+      await goTo(academy, copy('academy.paths'));
       await part('path-button').last().click();
       await part('path-continue').click();
       for (const onwards of ['next', 'to-path']) {
@@ -375,9 +395,12 @@ for (const [device, viewport] of Object.entries({ ...viewports, narrow: { width:
         await part(onwards).click();
       }
       await part('back').click();
+      await goTo(academy, copy('academy.home'), copy('academy.homeTitle'));
+      if (device !== 'desktop') await part('menu-button').click();
       await expect(part('my-certificates')).toBeVisible();
       await shoot('home-with-certificates');
-      await part('company-progress').click();
+      if (device !== 'desktop') await part('menu-button').click();
+      await follow();
       await expect(part('person-button')).toHaveCount(DEMO_PEOPLE.length);
       await shoot('list');
       for (const [at, view] of ['person', 'person-few', 'person-long-name'].entries()) {
@@ -402,7 +425,7 @@ for (const [device, viewport] of Object.entries({ ...viewports, narrow: { width:
 
       await page.route(/\/company-progress\/[^?]+\?/, (route: Route) => route.continue({ url: route.request().url().replace('limit=100', 'limit=3') }));
       await open();
-      await part('company-progress').click();
+      await follow();
       await expect(part('more-people')).toBeVisible();
       await shoot('pages');
       await page.route('**/company-progress/people?*cursor=*', (route: Route) => route.abort());
@@ -416,12 +439,12 @@ for (const [device, viewport] of Object.entries({ ...viewports, narrow: { width:
 
       await page.route('**/company-progress/people?*', (route: Route) => route.fulfill({ json: { total: 0, items: [], nextCursor: null } }));
       await open();
-      await part('company-progress').click();
+      await follow();
       await expect(academy.getByText(copy('academy.noPeopleTitle'))).toBeVisible();
       await shoot('nobody');
       await page.route('**/company-progress/people?*', (route: Route) => route.fulfill({ status: 403, contentType: 'application/problem+json', json: { type: 'about:blank', title: 'Not allowed', status: 403, code: 'COMPANY_PROGRESS_NOT_ALLOWED' } }));
       await open();
-      await part('company-progress').click();
+      await follow();
       await expect(academy.getByText(copy('academy.companyGone'))).toBeVisible();
       await shoot('gone');
     });
@@ -437,7 +460,7 @@ for (const [device, viewport] of Object.entries({ ...viewports, narrow: { width:
       const academy = page.locator('tasuke-academy');
       const [part, choose] = [(name: string) => academy.locator(`[part~="${name}"]`), (label: string) => academy.getByLabel(label, { exact: true }).check()];
       const falses = () => academy.getByLabel(copy('academy.isFalse'), { exact: true });
-      await expect(part('section')).toHaveCount(4);
+      await expect(part('topic-button')).toHaveCount(4);
       await page.evaluate(() => document.fonts.ready);
       const shoot = (view: string) => page.screenshot({ path: `${directory}/academy-${device}-${theme}-exam-${view}.png`, fullPage: true });
       const sent = async (view: string) => {
@@ -446,6 +469,7 @@ for (const [device, viewport] of Object.entries({ ...viewports, narrow: { width:
         await shoot(view);
       };
 
+      await goTo(academy, 'Facturación');
       await academy.getByRole('button', { name: 'Cambiar los datos de facturación' }).click();
       await expect(part('take-exam')).toBeVisible();
       await shoot('offered');
@@ -458,6 +482,7 @@ for (const [device, viewport] of Object.entries({ ...viewports, narrow: { width:
       await shoot('article-passed');
       await part('back').click();
 
+      await goTo(academy, copy('academy.paths'));
       await part('path-button').first().click();
       await expect(part('path-exam')).toBeVisible();
       await shoot('path');

@@ -59,6 +59,35 @@ describe('MemoryArticleSearch', () => {
   it('reads nothing with nothing to look for', async () => {
     await published('Clave');
     expect(await find(' ¿? ')).toEqual([]);
+    expect(await search.quote({ productIds: [HELP], text: ' ¿? ', at: clock.now() })).toEqual([]);
     expect(articles.textsRead).toEqual([]);
+  });
+
+  describe('quoting what it finds', () => {
+    const quote = async (text: string, productIds: readonly string[] = [HELP]) =>
+      (await search.quote({ productIds, text, language: 'es', at: clock.now() })).map(({ article, excerpt }) => [article.title, excerpt.map((piece) => (piece.found ? `[${piece.text}]` : piece.text)).join('')]);
+
+    it('gives the same articles, each with its summary or with what its text says', async () => {
+      await published('Cambiar el correo');
+      await published('Entrar', '1. Revisa el **correo** con el que te invitaron.');
+      await published('Correo de facturas', 'Se cambia en tu perfil.', BILLING);
+      expect(await quote('correo', [HELP, BILLING])).toEqual([
+        ['Cambiar el correo', 'Sobre Cambiar el [correo]'],
+        ['Correo de facturas', 'Sobre [Correo] de facturas'],
+        ['Entrar', 'Revisa el [correo] con el que te invitaron.'],
+      ]);
+      expect((await search.quote({ productIds: [HELP], text: 'correo', at: clock.now() })).map(({ article }) => article)).toEqual(await search.find({ productIds: [HELP], text: 'correo', at: clock.now() }));
+    });
+
+    it('reads again only the texts that it quotes, by their id', async () => {
+      await published('Cambiar el correo', 'El correo se cambia en tu perfil.');
+      const said = await published('Entrar', 'Revisa el correo.');
+      await find('correo');
+      articles.textsRead.length = 0;
+      await find('correo');
+      expect(articles.textsRead).toEqual([]);
+      await quote('correo');
+      expect(articles.textsRead).toEqual([said]);
+    });
   });
 });

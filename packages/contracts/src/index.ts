@@ -1024,7 +1024,6 @@ export { NOTIFICATIONS_AGENT_NOTIFIED, NOTIFICATIONS_SUBSCRIPTION_ADDED, NOTIFIC
 export { knowledgeEventSchemas } from './knowledge-events.js';
 export type { KnowledgeEventType } from './knowledge-events.js';
 export {
-  academyArticleListSchema,
   academyArticleSchema,
   academyPathSchema,
   academyPathSummarySchema,
@@ -1083,6 +1082,9 @@ export {
   examResultSchema,
   examSavedSchema,
   examSchema,
+  excerptPieceSchema,
+  foundArticleListSchema,
+  foundArticleSchema,
   issuedCertificateSchema,
   knowledgeAccessSchema,
   knowledgeAuthorListSchema,
@@ -1152,7 +1154,6 @@ export type {
   Accomplishment,
   Academy,
   AcademyArticle,
-  AcademyArticleList,
   AcademyPath,
   AcademyPathSummary,
   AcademySection,
@@ -1200,6 +1201,9 @@ export type {
   Exam,
   ExamResult,
   ExamSaved,
+  ExcerptPiece,
+  FoundArticle,
+  FoundArticleList,
   IssuedCertificate,
   KnowledgeAuthorList,
   KnowledgeProduct,

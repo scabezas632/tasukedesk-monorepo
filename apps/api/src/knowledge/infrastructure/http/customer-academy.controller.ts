@@ -1,6 +1,6 @@
 import { Body, Controller, Get, HttpCode, Param, Post, UseGuards } from '@nestjs/common';
-import { academyArticleListSchema, academyPathSchema, academySchema, academySectionSchema, searchArticlesRequestSchema } from '@tasuke/contracts';
-import type { Academy, AcademyArticleList, AcademyPath, AcademySection, SearchArticlesRequest } from '@tasuke/contracts';
+import { academyPathSchema, academySchema, academySectionSchema, foundArticleListSchema, searchArticlesRequestSchema } from '@tasuke/contracts';
+import type { Academy, AcademyPath, AcademySection, FoundArticleList, SearchArticlesRequest } from '@tasuke/contracts';
 import { z } from 'zod';
 import { ContactAuthGuard, CurrentContact } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
 import type { ContactActor } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
@@ -9,7 +9,7 @@ import { ApiProblems } from '../../../shared/infrastructure/http/openapi/api-pro
 import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
 import { GetAcademy, GetAcademySection, SearchArticles } from '../../application/customer-academy.js';
 import { GetCustomerPath } from '../../application/customer-paths.js';
-import { academyArticles, offeredExamOrNull } from './completion.views.js';
+import { academyArticle, academyArticles, academyPath, offeredExamOrNull } from './completion.views.js';
 
 const placePath = z.object({ id: z.string().min(1).max(100) });
 type PlacePath = z.infer<typeof placePath>;
@@ -26,20 +26,19 @@ export class CustomerAcademyController {
   ) {}
 
   /**
-   * What the customer finds when they open the academy: its name, if the product gave it one, its paths, with how far they are in each, its sections with something to read, each with its first
-   * articles, how many certificates they have, and whether they see the progress of their company.
+   * What the customer finds when they open the academy: its name, if the product gave it one, its paths, with how far they are in each, the one they go on with, whole, its sections with
+   * something to read, how many certificates they have, and whether they see the progress of their company.
    */
   @Get('academy')
   @ApiOk(academySchema)
   @ApiProblems(401, 403, 500, 503)
   async home(@CurrentContact() actor: ContactActor): Promise<Academy> {
-    const { name, paths, sections, certificateCount, companyProgress } = await this.getAcademy.execute({ actor });
+    const { paths, current, sections, ...rest } = await this.getAcademy.execute({ actor });
     return {
-      name,
+      ...rest,
       paths: paths.map(({ finishedAt, exam, ...path }) => ({ ...path, finishedAt: finishedAt?.toISOString() ?? null, exam: offeredExamOrNull(exam) })),
-      sections: sections.map(({ articles, ...section }) => ({ ...section, articles: academyArticles(articles) })),
-      certificateCount,
-      companyProgress,
+      current: current === null ? null : academyPath(current),
+      sections: [...sections],
     };
   }
 
@@ -57,19 +56,19 @@ export class CustomerAcademyController {
   @ApiOk(academyPathSchema)
   @ApiProblems(401, 403, 404, 422, 500, 503)
   async path(@Param({ schema: placePath }) path: PlacePath, @CurrentContact() actor: ContactActor): Promise<AcademyPath> {
-    const { articles, finishedAt, exam, ...view } = orProblem(await this.getPath.execute({ actor, pathId: path.id }));
-    return { ...view, finishedAt: finishedAt?.toISOString() ?? null, exam: offeredExamOrNull(exam), articles: academyArticles(articles) };
+    return academyPath(orProblem(await this.getPath.execute({ actor, pathId: path.id })));
   }
 
   /**
-   * At most twenty published articles that say what the customer looks for, the ones that say the most of it first. The last word may be half written. It changes nothing. What they write
-   * travels in the body: it is neither kept, nor logged, nor searched for in the database.
+   * At most twenty published articles that say what the customer looks for, the ones that say the most of it first, each with a piece of it that says so. The last word may be half written. It
+   * changes nothing. What they write travels in the body: it is neither kept, nor logged, nor searched for in the database.
    */
   @Post('article-search')
   @HttpCode(200)
-  @ApiOk(academyArticleListSchema)
+  @ApiOk(foundArticleListSchema)
   @ApiProblems(400, 401, 403, 422, 500, 503)
-  async search(@Body({ schema: searchArticlesRequestSchema }) { q, language }: SearchArticlesRequest, @CurrentContact() actor: ContactActor): Promise<AcademyArticleList> {
-    return { items: academyArticles(await this.searchArticles.execute({ actor, text: q, language })) };
+  async search(@Body({ schema: searchArticlesRequestSchema }) { q, language }: SearchArticlesRequest, @CurrentContact() actor: ContactActor): Promise<FoundArticleList> {
+    const found = await this.searchArticles.execute({ actor, text: q, language });
+    return { items: found.map(({ excerpt, ...article }) => ({ ...academyArticle(article), excerpt: [...excerpt] })) };
   }
 }

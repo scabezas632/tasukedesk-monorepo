@@ -16,7 +16,8 @@ const offer = { questionCount: 3, passMark: 80, passedAt: null as string | null 
 const passedOffer = { ...offer, passedAt: DAY };
 const offered = (articleId = KEY, title = 'Cambiar la clave', completion: object | null = null) => ({ id: articleId, title, summary: 'Los pasos para cambiarla.', language: 'es', completion });
 const article = (overrides: object = {}) => ({ ...offered(), text: 'Abre tu perfil.', number: 4, exam: offer, videos: [], ...overrides });
-const home = (overrides: object = {}) => ({ name: 'Academia Obralia', paths: [], sections: [{ id: ACCESS, label: 'Acceso', articleCount: 2, articles: [offered(), offered(INVITE, 'Invitar a alguien')] }], ...overrides });
+const home = (overrides: object = {}) => ({ name: 'Academia Obralia', paths: [], current: null, sections: [{ id: ACCESS, label: 'Acceso', articleCount: 2 }], certificateCount: 0, companyProgress: false, ...overrides });
+const topic = (...articles: readonly object[]) => ({ id: ACCESS, label: 'Acceso', topics: [], articles });
 const questions = [
   { id: WHERE, kind: 'ONE', text: '¿Dónde se cambia la clave?', options: [{ id: PROFILE, text: 'En tu perfil' }, { id: HOME, text: 'En el inicio' }] },
   { id: WHICH, kind: 'SEVERAL', text: '¿Qué puede llevar?', options: [{ id: LETTERS, text: 'Letras' }, { id: NUMBERS, text: 'Números' }, { id: NAME, text: 'Tu nombre completo' }] },
@@ -30,6 +31,7 @@ const failed = { answeredAt: DAY, right: 2, total: 3, needed: 3, passed: false, 
 const afterFailing = (overrides: object = {}) => exam({ attempt: 2, attemptsLeft: 2, last: failed, ...overrides });
 const afterPassing = (overrides: object = {}) => exam({ attempt: 2, attemptsLeft: 2, questions: [], passedAt: DAY, last: { ...failed, right: 3, passed: true, missed: [] }, ...overrides });
 
+const TOPIC = `GET /v1/me/academy/sections/${ACCESS}`;
 const GET = `GET /v1/me/exams/${KEY}`;
 const POST = `POST /v1/me/exams/${KEY}/attempts`;
 
@@ -50,6 +52,7 @@ describe('<tasuke-academy>: the exam', () => {
   };
   const routes = (overrides: Parameters<typeof stubApi>[0] = {}) => ({
     'GET /v1/me/academy': respond.json(home()),
+    [TOPIC]: respond.json(topic(offered(), offered(INVITE, 'Invitar a alguien'))),
     [`GET /v1/me/articles/${KEY}`]: respond.json(article()),
     [`GET /v1/me/articles/${INVITE}`]: respond.json({ ...offered(INVITE, 'Invitar a alguien'), text: 'Abre tu equipo.', number: 1, exam: null, videos: [] }),
     [`PUT /v1/me/articles/${KEY}/reading`]: () => new Response(null, { status: 204 }),
@@ -63,10 +66,15 @@ describe('<tasuke-academy>: the exam', () => {
     const element = await mount<TasukeAcademy>('tasuke-academy', attributes);
     return { api, element };
   };
+  /** From the home to an article, through its topic. */
+  const openFromTopic = async (element: TasukeAcademy, articleId = KEY) => {
+    await click(element, part(element, 'topic-button'));
+    await click(element, row(element, articleId));
+  };
   /** With the article open. */
   const reading = async (overrides: Parameters<typeof stubApi>[0] = {}, attributes: Record<string, string> = {}) => {
     const mounted = await academy(overrides, attributes);
-    await click(mounted.element, row(mounted.element, KEY));
+    await openFromTopic(mounted.element);
     return mounted;
   };
   /** With its exam open. */
@@ -178,7 +186,7 @@ describe('<tasuke-academy>: the exam', () => {
     });
 
     it('once passed says so, completes the article and is said in the lists', async () => {
-      const { api, element } = await taking({ [POST]: respond.json(afterPassing()), 'GET /v1/me/academy': [respond.json(home()), respond.json(home({ sections: [{ id: ACCESS, label: 'Acceso', articleCount: 1, articles: [offered(KEY, 'Cambiar la clave', read)] }] }))] });
+      const { api, element } = await taking({ [POST]: respond.json(afterPassing()), [TOPIC]: [respond.json(topic(offered())), respond.json(topic(offered(KEY, 'Cambiar la clave', read)))] });
       await answerAll(element);
       await click(element, part(element, 'send-answers'));
       expect([focused(element)?.tagName, text(focused(element))]).toEqual(['H3', 'Aprobaste el examen']);
@@ -464,13 +472,13 @@ describe('<tasuke-academy>: the exam', () => {
       await click(element, part(element, 'take-exam'));
       element.articleId = undefined;
       await settle(element);
-      expect([part(element, 'send-answers'), text(shadow(element).querySelector('h2'))]).toEqual([null, 'Academia Obralia']);
+      expect([part(element, 'send-answers'), text(shadow(element).querySelector('h2'))]).toEqual([null, 'Acceso']); // the topic it was opened from
     });
 
     it('tells what was chosen to nobody but the API: not in an address, not in an event, not in an attribute', async () => {
       const { api, element } = await academy({ [POST]: respond.json(afterFailing()) });
       const events = recordEvents('tasuke:article-opened', 'tasuke:article-closed');
-      await click(element, row(element, KEY));
+      await openFromTopic(element);
       await click(element, part(element, 'take-exam'));
       await answerAll(element);
       await click(element, part(element, 'send-answers'));
@@ -514,6 +522,7 @@ describe('<tasuke-academy>: the exam', () => {
         [`GET /v1/me/exams/${PATH}`]: respond.json(pathExam()),
         ...overrides,
       });
+      await click(mounted.element, parts(mounted.element, 'menu-item')[1]); // «Rutas»
       await click(mounted.element, part(mounted.element, 'path-button'));
       return mounted;
     };
@@ -526,7 +535,7 @@ describe('<tasuke-academy>: the exam', () => {
         '2 Invitar a alguien Los pasos para cambiarla.',
         '3 Examen 3 preguntas. Se aprueba con el 80 % de respuestas correctas.',
       ]);
-      expect(text(part(element, 'path-continue'))).toBe('Empezar');
+      expect(text(part(element, 'path-continue'))).toBe('Iniciar');
       await click(element, part(element, 'path-exam')); // the order guides, it does not block
       expect(text(shadow(element).querySelector('h2'))).toBe('Examen: Primeros pasos');
       await click(element, part(element, 'back'));
@@ -537,7 +546,7 @@ describe('<tasuke-academy>: the exam', () => {
       const passedFirst = { exam: passedOffer };
       const { element } = await opened({ 'GET /v1/me/academy': respond.json(home({ paths: [summary(passedFirst)] })), [PATH_GET]: respond.json(path([null, null], passedFirst)) });
       expect(text(part(element, 'path-progress'))).toBe('0 de 2 artículos');
-      expect(text(part(element, 'path-continue'))).toBe('Continuar');
+      expect(text(part(element, 'path-continue'))).toBe('Seguir');
       await click(element, part(element, 'back'));
       expect(text(part(element, 'path-button'))).toContain('0 de 2 artículos');
     });

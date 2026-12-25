@@ -1,6 +1,8 @@
 import type { ArticleTermIndex } from '../../application/article-term-index.js';
-import type { ArticleSearch, ArticleSearchText } from '../../application/ports/article-search.js';
+import type { ArticleSearch, ArticleSearchText, QuotedArticle } from '../../application/ports/article-search.js';
+import { excerptOf } from '../../domain/article-excerpt.js';
 import { searchArticles } from '../../domain/article-search.js';
+import type { FoundArticle } from '../../domain/article-search.js';
 import { lastWordOf } from '../../domain/article-terms.js';
 import type { ArticleTerms } from '../../domain/article-terms.js';
 import type { ArticleRepository, SuggestableArticle } from '../../domain/article.repository.js';
@@ -8,11 +10,22 @@ import type { ArticleRepository, SuggestableArticle } from '../../domain/article
 /** ADR-0170 §11: the search over the words that the process already keeps for the suggestions. Nothing of what is looked for leaves it. */
 export class MemoryArticleSearch implements ArticleSearch {
   constructor(
-    private readonly articles: Pick<ArticleRepository, 'listPublished'>,
+    private readonly articles: Pick<ArticleRepository, 'listPublished' | 'publishedContents'>,
     private readonly terms: Pick<ArticleTermIndex, 'termsOf'>,
   ) {}
 
-  async find({ productIds, text, language, at }: ArticleSearchText): Promise<readonly SuggestableArticle[]> {
+  async find(query: ArticleSearchText): Promise<readonly SuggestableArticle[]> {
+    return (await this.look(query)).map(({ article }) => article);
+  }
+
+  /** The process keeps the words of the articles, not their texts: it reads the ones it quotes, by their ids alone. */
+  async quote(query: ArticleSearchText): Promise<readonly QuotedArticle[]> {
+    const found = await this.look(query);
+    const texts = await this.textsOf(query.productIds, found.filter(({ words }) => words.some(({ onlyInText }) => onlyInText)).map(({ article }) => article.id));
+    return found.map(({ article, words }) => ({ article, excerpt: excerptOf({ summary: article.summary, text: texts.get(article.id), words }) }));
+  }
+
+  private async look({ productIds, text, language, at }: ArticleSearchText): Promise<readonly FoundArticle[]> {
     if (lastWordOf(text) === undefined) return []; // not a word in it
     const shelves = await Promise.all(
       productIds.map(async (productId) => {
@@ -22,5 +35,11 @@ export class MemoryArticleSearch implements ArticleSearch {
     );
     const said = new Map<string, ArticleTerms>(shelves.flatMap(({ terms }) => [...terms]));
     return searchArticles({ articles: shelves.flatMap(({ articles }) => articles), text, articleTerms: (id) => said.get(id), language, at });
+  }
+
+  private async textsOf(productIds: readonly string[], articleIds: readonly string[]): Promise<ReadonlyMap<string, string>> {
+    if (articleIds.length === 0) return new Map();
+    const read = await Promise.all(productIds.map((productId) => this.articles.publishedContents(productId, articleIds)));
+    return new Map(read.flat().map(({ id, content }) => [id, content.text]));
   }
 }

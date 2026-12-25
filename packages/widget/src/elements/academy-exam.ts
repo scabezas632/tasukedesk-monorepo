@@ -275,7 +275,7 @@ export class ExamTaker extends Overlay<OpenExam> {
 }
 
 /** What an exam takes, said before it is opened. */
-const aboutExam = (host: AcademyHost, { questionCount, passMark }: OfferedExam): string =>
+export const aboutExam = (host: AcademyHost, { questionCount, passMark }: OfferedExam): string =>
   host.t('academy.examAbout', { questions: questionCount === 1 ? host.t('academy.oneQuestion') : host.t('academy.manyQuestions', { count: String(questionCount) }), mark: String(passMark) });
 
 /** The exam of the article they read, where «Marcar como leído» is in the others, and whether passing it gives a certificate (§7). Parts `exam` and `take-exam`. */

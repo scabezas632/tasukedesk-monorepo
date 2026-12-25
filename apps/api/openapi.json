@@ -12,6 +12,14 @@
           "companyProgress": {
             "type": "boolean"
           },
+          "current": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AcademyPath"
+              }
+            ],
+            "nullable": true
+          },
           "name": {
             "nullable": true,
             "type": "string"
@@ -32,6 +40,7 @@
         "required": [
           "name",
           "paths",
+          "current",
           "sections",
           "certificateCount",
           "companyProgress"
@@ -74,21 +83,6 @@
           "summary",
           "language",
           "completion"
-        ],
-        "type": "object"
-      },
-      "AcademyArticleList": {
-        "additionalProperties": false,
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/AcademyArticle"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "items"
         ],
         "type": "object"
       },
@@ -241,12 +235,6 @@
             "minimum": 1,
             "type": "integer"
           },
-          "articles": {
-            "items": {
-              "$ref": "#/components/schemas/AcademyArticle"
-            },
-            "type": "array"
-          },
           "id": {
             "type": "string"
           },
@@ -258,8 +246,7 @@
         "required": [
           "id",
           "label",
-          "articleCount",
-          "articles"
+          "articleCount"
         ],
         "type": "object"
       },
@@ -10848,6 +10835,22 @@
         ],
         "type": "object"
       },
+      "ExcerptPiece": {
+        "additionalProperties": false,
+        "properties": {
+          "found": {
+            "type": "boolean"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "found"
+        ],
+        "type": "object"
+      },
       "ExchangeTokenRequest": {
         "properties": {
           "subjectToken": {
@@ -10982,6 +10985,67 @@
           "dismissed",
           "steps",
           "justInTime"
+        ],
+        "type": "object"
+      },
+      "FoundArticle": {
+        "additionalProperties": false,
+        "properties": {
+          "completion": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ArticleCompletion"
+              }
+            ],
+            "nullable": true
+          },
+          "excerpt": {
+            "items": {
+              "$ref": "#/components/schemas/ExcerptPiece"
+            },
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "language": {
+            "enum": [
+              "es",
+              "en"
+            ],
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "summary",
+          "language",
+          "completion",
+          "excerpt"
+        ],
+        "type": "object"
+      },
+      "FoundArticleList": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FoundArticle"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
         ],
         "type": "object"
       },
@@ -45828,7 +45892,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AcademyArticleList"
+                  "$ref": "#/components/schemas/FoundArticleList"
                 }
               }
             },

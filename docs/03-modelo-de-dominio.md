@@ -914,8 +914,12 @@ rutas están en [04](04-casos-de-uso.md).
 - **La academia dentro del producto (`<tasuke-academy>`, §2 y §8).** Muestra a cada cliente lo publicado en su producto, o en
   los productos activos de su grupo, tenga o no encendidas las sugerencias.
   - **Secciones** (`GetAcademy`, `GetAcademySection`): los temas de primer nivel, por nombre, o los alias que el grupo ofrece,
-    en su orden. Una sin artículos no aparece. Un artículo está en cada tema que nombra, salvo en el que contiene a otro que
-    también nombra.
+    en su orden, con cuántos artículos tiene cada una; los artículos llegan al abrirla. Una sin artículos no aparece. Un
+    artículo está en cada tema que nombra, salvo en el que contiene a otro que también nombra.
+  - **Por dónde sigue** (`current` de `GetAcademy`): la primera ruta sin terminar, entera, con las empezadas antes que las
+    demás. El inicio lleva a su primer artículo sin completar o, si solo falta eso, a su examen.
+  - **Lo que encuentra el buscador** (`SearchArticles`) trae un fragmento de cada artículo, de hasta 160 caracteres, que separa
+    las palabras buscadas del resto (`excerptOf`). Es el resumen o, si alguna solo está en el texto, la línea que la dice.
   - **Tema archivado:** sus artículos suben al tema activo más cercano que lo contiene. Si no hay ninguno, van en «Otros
     artículos» (`LOOSE_SECTION`); en un grupo, solo se encuentran buscando.
   - **Nombre de la academia** (`KnowledgeSettings.academyName`): opcional, de hasta 80 caracteres en una línea. Lo cambia el

@@ -410,7 +410,7 @@ Los elementos son:
 | `<tasuke-my-tickets>` | «Mis consultas»: las consultas del cliente en ese producto (o en los productos del grupo, cada una con la etiqueta de su alias), de la más reciente a la más antigua, cada una con su asunto y su estado, con las anteriores a pedido. |
 | `<tasuke-ticket-thread>` | Una consulta como correspondencia: su número, estado y asunto (con el sello de resuelto), las cartas de «Tú» y de «Soporte» con su fecha, y la caja de respuesta. |
 | `<tasuke-new-ticket>` | «Nueva consulta»: tema opcional del producto (en cascada, hasta tres niveles, cualquier nivel), los campos personalizados del producto para ese tema, asunto opcional de una línea y mensaje. En el widget de un grupo, primero un alias obligatorio («Elige un tema») y después, opcionales, hasta dos niveles de temas bajo él. Si el producto lo activó, ofrece hasta tres artículos que podrían servir (ver «Artículos sugeridos»). |
-| `<tasuke-academy>` | La academia, desde su propio archivo: su nombre, un buscador, las rutas con el avance del cliente, los artículos por tema (por alias, en un grupo) y «Mis certificados». Un artículo se abre en lugar de la lista y termina en «¿Te sirvió?» y «Marcar como leído», o en su examen si tiene uno. |
+| `<tasuke-academy>` | La academia, desde su propio archivo, con su propio menú: un inicio con el buscador y el paso que sigue, las rutas con el avance del cliente, los artículos por tema (por alias, en un grupo) y «Mis certificados». Un artículo se abre en lugar de la lista y termina en «¿Te sirvió?» y «Marcar como leído», o en su examen si tiene uno. |
 
 - **Qué ve el cliente:** solo lo que la vista de cliente de la API devuelve: número, fecha de apertura, origen, su asunto
   en sus propias palabras, una etiqueta fija por categoría de estado (Recibido, En curso, Esperamos tu respuesta, En pausa,
@@ -477,10 +477,12 @@ Los elementos son:
   - **Lo que muestra** es todo lo publicado en el producto, o en los productos del grupo, tenga o no encendido «Sugerir
     artículos en el widget» (`GET /v1/me/academy` y `GET /v1/me/academy/sections/:id`). El «Nombre de la academia» lo pone
     el administrador del producto en Tasuke Dojo.
+  - **El menú** queda a la vista mientras la página se mueve. Si la página tiene un encabezado fijo arriba, dice su alto en la
+    propiedad CSS `--tasuke-academy-top` (por ejemplo, `3.5rem`) para que no lo tape.
   - **El buscador** manda lo que el cliente escribe en el cuerpo de `POST /v1/me/article-search`. Sirve solo para comparar:
     no se guarda ni se registra, y tampoco aparece en la dirección de la página ni en un evento de la academia.
   - **Qué se registra:** cada artículo abierto y la respuesta a «¿Te sirvió?», con `PUT /v1/me/articles/:id/reading` y
-    `place: "ACADEMY"`. La academia lo dice en su inicio y arriba de cada artículo, porque un enlace puede abrir uno
+    `place: "ACADEMY"`. La academia lo dice al pie de su menú y arriba de cada artículo, porque un enlace puede abrir uno
     directamente: «El equipo de soporte puede ver qué artículos abres y si te sirvieron.».
   - **El avance** se guarda cuando el cliente pulsa «Marcar como leído» (`PUT /v1/me/articles/:id/completion`). Junto al
     botón, antes de la primera vez, la academia le avisa que el equipo del producto y su empresa pueden ver qué completó. Es

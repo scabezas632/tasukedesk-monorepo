@@ -1,4 +1,4 @@
-import { academyArticleListSchema, academyPathSchema, academySchema, academySectionSchema, articleCompletionSchema, articleSavedSchema, completerListSchema, customerArticleSchema, learningPathCreatedSchema, learningPathListSchema, learningPathSavedSchema, learningPathSchema, readerDataListSchema } from '@tasuke/contracts';
+import { academyPathSchema, academySchema, academySectionSchema, articleCompletionSchema, articleSavedSchema, completerListSchema, customerArticleSchema, foundArticleListSchema, learningPathCreatedSchema, learningPathListSchema, learningPathSavedSchema, learningPathSchema, readerDataListSchema } from '@tasuke/contracts';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { SetTenantAdmin } from '../src/identity/application/set-tenant-admin.js';
 import { fromBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
@@ -25,7 +25,8 @@ describe('the learning paths of a product (ADR-0170 §5)', () => {
   };
   const complete = (who: Headers, articleId: string, number = 1) => w.as(w.http.put(`/v1/me/articles/${articleId}/completion`), who).send({ number });
   const completed = async (who: Headers, articleId: string, number = 1) => articleCompletionSchema.strict().parse((await complete(who, articleId, number).expect(200)).body);
-  const pathsOf = async (who: Headers) => academySchema.strict().parse((await get('/v1/me/academy', who).expect(200)).body).paths;
+  const academyOf = async (who: Headers) => academySchema.strict().parse((await get('/v1/me/academy', who).expect(200)).body);
+  const pathsOf = async (who: Headers) => (await academyOf(who)).paths;
   const askPath = (who: Headers, id: string) => get(`/v1/me/learning-paths/${id}`, who);
   const pathOf = async (who: Headers, id: string) => academyPathSchema.strict().parse((await askPath(who, id).expect(200)).body);
   const completers = async (path: string, who = editor) => completerListSchema.strict().parse((await get(`${path}/completions`, who).expect(200)).body);
@@ -51,17 +52,18 @@ describe('the learning paths of a product (ADR-0170 §5)', () => {
     w.clock.advance({ minutes: 1 });
     expect(await completed(customer, keys)).toEqual(first);
     expect(await pathsOf(customer)).toEqual([{ ...summary, completedCount: 1 }]);
-    const { sections } = academySchema.parse((await get('/v1/me/academy', customer).expect(200)).body);
+    expect((await academyOf(customer)).current).toEqual(await pathOf(customer, id)); // the one they go on with, whole
     const listed = [
-      sections[0]?.articles ?? [],
+      (await pathOf(customer, id)).articles,
       academySectionSchema.parse((await get(`/v1/me/academy/sections/${topicId}`, customer).expect(200)).body).articles,
-      academyArticleListSchema.strict().parse((await w.as(w.http.post('/v1/me/article-search'), customer).send({ q: 'tu perfil' }).expect(200)).body).items,
+      foundArticleListSchema.strict().parse((await w.as(w.http.post('/v1/me/article-search'), customer).send({ q: 'tu perfil' }).expect(200)).body).items,
     ];
     for (const articles of listed) expect(Object.fromEntries(articles.map((article) => [article.id, article.completion]))).toEqual({ [enter]: null, [keys]: first });
     expect(customerArticleSchema.strict().parse((await get(`/v1/me/articles/${keys}`, customer).expect(200)).body)).toMatchObject({ number: 1, completion: first });
 
     const { completedAt: finishedAt } = await completed(customer, enter);
     expect(await pathOf(customer, id)).toMatchObject({ completedCount: 2, finishedAt });
+    expect((await academyOf(customer)).current).toBeNull();
 
     // What is added to it later is for whoever did not finish it: this customer keeps it finished, with what they completed.
     await post(`/v1/knowledge/articles/${later}/publish`, { expectedVersion: 1 }).expect(200);

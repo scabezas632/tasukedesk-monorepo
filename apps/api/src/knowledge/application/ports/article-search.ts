@@ -1,3 +1,4 @@
+import type { ExcerptPiece } from '../../domain/article-excerpt.js';
 import type { SuggestableArticle } from '../../domain/article.repository.js';
 import type { ArticleLanguage } from '../../domain/article.js';
 
@@ -11,8 +12,17 @@ export interface ArticleSearchText {
   readonly at: Date;
 }
 
+/** An article that was found, and what it says of what was looked for. */
+export interface QuotedArticle {
+  readonly article: SuggestableArticle;
+  /** Its summary, or a piece of its text. */
+  readonly excerpt: readonly ExcerptPiece[];
+}
+
 /** ADR-0170 §11: the search of the academy, behind a port of its own so that an engine may take its place. */
 export interface ArticleSearch {
   /** The articles these products publish now that say what is looked for, the ones that say the most of it first. */
   find(query: ArticleSearchText): Promise<readonly SuggestableArticle[]>;
+  /** The same ones, for whoever is to choose among them by what they say. */
+  quote(query: ArticleSearchText): Promise<readonly QuotedArticle[]>;
 }

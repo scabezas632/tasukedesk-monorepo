@@ -249,13 +249,13 @@ export const articleWriteRejectionOf = (document: ArticleDocument): ArticleMarkd
   return rejection;
 };
 
-/** The words of an article without marks nor addresses, an image by its words and a video by its title: what the search reads. */
+/** The words of an article without marks nor addresses, an image by its words, a video by its title and the cells of a row told apart: what the search reads and quotes. */
 export const toArticlePlainText = (document: ArticleDocument): string => {
   const options = { linkAddresses: false, image: (alt: string): string => alt };
   const plain = (value: MarkdownDocument): string => toPlainText(value, options);
   return document.blocks
     .map((block) => {
-      if (block.type === 'table') return [block.header, ...block.rows].map((row) => row.map((cell) => inlinePlainText(cell, options)).join(' ')).join('\n');
+      if (block.type === 'table') return [block.header, ...block.rows].map((row) => row.map((cell) => inlinePlainText(cell, options)).filter((cell) => cell !== '').join(' · ')).join('\n');
       if (block.type === 'video') return block.title;
       return plain({ blocks: block.type === 'callout' ? block.children : [block] });
     })

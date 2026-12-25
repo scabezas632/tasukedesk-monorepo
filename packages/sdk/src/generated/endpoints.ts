@@ -6,7 +6,6 @@
  */
 import type {
   Academy,
-  AcademyArticleList,
   AcademyPath,
   AcademySection,
   AccessToken,
@@ -205,6 +204,7 @@ import type {
   ExamsPassesParams,
   ExchangeTokenRequest,
   FirstSteps,
+  FoundArticleList,
   GmailClient,
   GmailClientConfigured,
   GrantKnowledgeRoleRequest,
@@ -6270,7 +6270,7 @@ export const getCustomerAcademySearchUrl = () => {
   return `/v1/me/article-search`
 }
 
-export const customerAcademySearch = async (searchArticlesRequest: SearchArticlesRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<AcademyArticleList> => {
+export const customerAcademySearch = async (searchArticlesRequest: SearchArticlesRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<FoundArticleList> => {
 
     const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
     if (!h) return {};
@@ -6286,7 +6286,7 @@ export const customerAcademySearch = async (searchArticlesRequest: SearchArticle
     }
     return headers;
   };
-return tasukeFetch<AcademyArticleList>(getCustomerAcademySearchUrl(),
+return tasukeFetch<FoundArticleList>(getCustomerAcademySearchUrl(),
   {
     ...options,
     method: 'POST',

@@ -1,6 +1,6 @@
-import type { AcademyArticle as AcademyArticleView, ArticleCompletion, CompleterList, IssuedCertificate as IssuedCertificateView, OfferedExam as OfferedExamView } from '@tasuke/contracts';
+import type { AcademyArticle as AcademyArticleView, AcademyPath, ArticleCompletion, CompleterList, IssuedCertificate as IssuedCertificateView, OfferedExam as OfferedExamView } from '@tasuke/contracts';
 import type { IssuedCertificate } from '../../application/certificate-annulment.js';
-import type { AcademyArticle } from '../../application/customer-paths.js';
+import type { AcademyArticle, CustomerPathView } from '../../application/customer-paths.js';
 import type { CompleterPage } from '../../application/learning-path-reading.js';
 import type { OfferedExam } from '../../application/offered-exam.js';
 import type { CompletionState } from '../../domain/learning-progress.js';
@@ -10,8 +10,17 @@ export const completionOrNull = (completion: CompletionState | null): ArticleCom
 
 export const offeredExamOrNull = (exam: OfferedExam | null): OfferedExamView | null => (exam === null ? null : { ...exam, passedAt: exam.passedAt?.toISOString() ?? null });
 
-/** The articles of a list of the academy, each with whether the customer completed it. */
-export const academyArticles = (articles: readonly AcademyArticle[]): AcademyArticleView[] => articles.map(({ completion, ...article }) => ({ ...article, completion: completionOrNull(completion) }));
+/** An article in a list of the academy, with whether the customer completed it. */
+export const academyArticle = ({ completion, ...article }: AcademyArticle): AcademyArticleView => ({ ...article, completion: completionOrNull(completion) });
+export const academyArticles = (articles: readonly AcademyArticle[]): AcademyArticleView[] => articles.map(academyArticle);
+
+/** A path as a customer goes through it, whole. */
+export const academyPath = ({ articles, finishedAt, exam, ...path }: CustomerPathView): AcademyPath => ({
+  ...path,
+  finishedAt: finishedAt?.toISOString() ?? null,
+  exam: offeredExamOrNull(exam),
+  articles: academyArticles(articles),
+});
 
 /** The certificate of somebody, for the editors (ADR-0170 §7). */
 export const issuedCertificate = ({ id, issuedAt, annulment }: IssuedCertificate): IssuedCertificateView => ({

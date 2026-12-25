@@ -179,12 +179,15 @@ test.describe('the widget against the real API', () => {
       const query = new URLSearchParams({ customer: host.customer, api: realStack.apiUrl, product: realStack.productId });
       await page.goto(`/harness/academy.html?${query.toString()}`);
       const academy = page.locator('tasuke-academy');
-      await expect(academy.getByRole('heading', { level: 2, name: 'Academia de prueba' })).toBeVisible();
-      await expect(academy.locator('[part~="section"]').filter({ hasText: 'Aplicación móvil' }).getByRole('button', { name: /Trabajar sin conexión/ })).toBeVisible();
+      await expect(academy.getByRole('navigation', { name: 'Academia de prueba' })).toBeVisible();
+      await academy.locator('[part~="topic-button"]').filter({ hasText: 'Aplicación móvil' }).click();
+      await expect(academy.getByRole('button', { name: /Trabajar sin conexión/ })).toBeVisible();
 
       await academy.getByRole('searchbox', { name: copy('academy.search') }).fill('libreta');
-      await expect(academy.locator('[part~="found"]')).toHaveText(copy('academy.oneArticle'));
-      await academy.getByRole('button', { name: /Trabajar sin conexión/ }).click();
+      await expect(academy.locator('[part~="found"]')).toHaveText(copy('academy.foundOne', { words: 'libreta' }));
+      const found = academy.locator('[part~="results"]').getByRole('button', { name: /Trabajar sin conexión/ });
+      await expect(found.locator('strong')).toHaveText('libreta'); // where the text of the article says it
+      await found.click();
       const image = academy.getByRole('img', { name: 'La pantalla de Perfil' });
       await expect(image).toBeVisible();
       await expect.poll(() => image.evaluate((element: HTMLImageElement) => element.naturalWidth)).toBe(200);
@@ -206,16 +209,15 @@ test.describe('the widget against the real API', () => {
     const open = async () => {
       const query = new URLSearchParams({ customer: host.customer, api: realStack.apiUrl, product: realStack.productId });
       await page.goto(`/harness/academy.html?${query.toString()}`);
-      await expect(academy.locator('[part~="section"]').first()).toBeVisible();
+      await expect(academy.locator('[part~="topic-button"]').first()).toBeVisible();
     };
     const academy = page.locator('tasuke-academy');
-    const path = academy.locator('[part~="path-button"]').filter({ hasText: 'Empezar una obra' });
     await open();
-    await expect(path).toHaveCount(0); // a draft is the editors'
+    await expect(academy).not.toContainText('Empezar una obra'); // a draft is the editors'
 
     await agent.learningPathsPublish(created.id, { expectedVersion: created.version });
     await open();
-    await path.click();
+    await expect(academy.locator('[part~="next-step"]')).toContainText(copy('academy.startWith', { path: 'Empezar una obra' }));
     await academy.getByRole('button', { name: copy('academy.pathStart'), exact: true }).click();
     await academy.getByRole('button', { name: copy('academy.complete') }).click();
     await expect(academy.locator('[part~="completed"]')).toBeFocused();
@@ -225,7 +227,7 @@ test.describe('the widget against the real API', () => {
     await expect(academy.locator('[part~="path-done"]')).toHaveText(copy('academy.pathDone', { path: 'Empezar una obra' }));
 
     await open();
-    await expect(path).toContainText(/Completada el /);
+    await expect(academy.locator('[part~="finished-paths"]')).toContainText(/Empezar una obra\s+El /);
     await expect
       .poll(async () => {
         const { total, items } = await agent.learningPathsCompletions(created.id);
@@ -250,12 +252,12 @@ test.describe('the widget against the real API', () => {
     await academy.getByRole('button', { name: copy('academy.complete') }).click();
     await expect(academy.locator('[part~="completed"]')).toBeFocused();
     await follow();
-    await expect(academy.locator('[part~="section"]').first()).toBeVisible();
+    await expect(academy.locator('[part~="topic-button"]').first()).toBeVisible();
     await expect(following).toHaveCount(0); // nobody turned it on yet
 
     await agent.knowledgeProductsChangeSettings(realStack.productId, { showsCompanyProgress: true });
     await open(host.customer, 'Elisa Prado');
-    await expect(academy.locator('[part~="section"]').first()).toBeVisible();
+    await expect(academy.locator('[part~="topic-button"]').first()).toBeVisible();
     await expect(following).toHaveCount(0); // the token does not say that she follows it
     await follow();
     await following.click();

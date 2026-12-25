@@ -44,7 +44,7 @@ export class ListArticleLinks {
       readonly settings: Pick<KnowledgeSettingsRepository, 'of'>;
       readonly products: KnowledgeProductDirectory;
       readonly topics: KnowledgeTopicDirectory;
-      readonly search: ArticleSearch;
+      readonly search: Pick<ArticleSearch, 'find'>;
       readonly policy: KnowledgeAccessPolicy;
       readonly clock: Clock;
     },

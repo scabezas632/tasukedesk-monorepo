@@ -197,7 +197,7 @@ describe('the markdown of an article (ADR-0170 §1)', () => {
   });
 
   it('gives its words without marks, for the search', () => {
-    expect(toArticlePlainText(parsed(`# T\n\n| a | **b** |\n| - | - |\n| c | |\n\n> [!NOTE]\n> [d](https://example.test) ![e](attachment:${IMAGE})`))).toBe('T\n\na b\nc \n\nd e');
+    expect(toArticlePlainText(parsed(`# T\n\n| a | **b** |\n| - | - |\n| c | |\n\n> [!NOTE]\n> [d](https://example.test) ![e](attachment:${IMAGE})`))).toBe('T\n\na · b\nc\n\nd e');
   });
 
   it('reads the longest text allowed in little time, whatever it is made of', { timeout: 30_000 }, () => {

@@ -6,22 +6,39 @@ import { textOf, translate } from './translate.js';
 
 export const academyEs = {
   academy: {
-    /** The heading while the product gives its academy no name. */
+    /** Its name while the product gives it none. */
     title: 'Academia',
-    /** ADR-0170 §10: said over the lists and over each article. */
+    /** The bar of a phone says it before the page the menu is on. */
+    menu: 'Menú',
+    home: 'Inicio',
+    homeTitle: '¿Qué necesitas resolver?',
+    topics: 'Temas',
+    /** ADR-0170 §10: said at the foot of the menu, in the home where the menu is folded, and over each article. */
     note: 'El equipo de soporte puede ver qué artículos abres y si te sirvieron.',
     search: 'Buscar en la academia',
+    clearSearch: 'Borrar la búsqueda',
     searching: 'Buscando…',
-    /** How many a search found, or a path has. */
+    /** What was searched for goes only on screen. */
+    foundOne: '1 artículo con «{words}»',
+    foundMany: '{count} artículos con «{words}»',
+    everywhere: 'En toda la academia',
+    /** How many a topic or a path has. */
     oneArticle: '1 artículo',
     manyArticles: '{count} artículos',
+    oneCompleted: '1 completado',
+    manyCompleted: '{count} completados',
+    topicProgress: '{articles}, {completed}',
     noneTitle: 'No encontramos artículos',
     noneText: 'Prueba con otras palabras.',
     emptyTitle: 'Todavía no hay artículos',
     emptyText: 'Cuando publiquemos alguno, lo encontrarás aquí.',
     /** The section of the articles whose topics are all archived. */
     other: 'Otros artículos',
-    all: 'Ver los {count} artículos',
+    /** The articles of a topic that are in none of its subtopics. */
+    general: 'General',
+    /** Said of an article that is not in the language of the page. */
+    inEnglish: 'En inglés',
+    inSpanish: 'En español',
     back: 'Volver a la academia',
     backToResults: 'Volver a los resultados',
     backTo: 'Volver a {place}',
@@ -30,8 +47,15 @@ export const academyEs = {
     allPaths: 'Ver las {count} rutas',
     pathProgress: '{done} de {count} artículos',
     pathFinished: 'Completada el {date}',
-    pathStart: 'Empezar',
-    pathContinue: 'Continuar',
+    pathStart: 'Iniciar',
+    pathContinue: 'Seguir',
+    /** Over the next step of the customer: the path it is in, whether they are in the middle of it or not. */
+    startWith: 'Empieza con {path}',
+    goOnWith: 'Sigue con {path}',
+    /** The articles after the next step, when they are too many to name. */
+    stepsLeft: '{count} más',
+    finishedPaths: 'Rutas que completaste',
+    finishedOn: 'El {date}',
     pathDone: 'Completaste la ruta «{path}».',
     pathGone: 'Esta ruta ya no está disponible.',
     /** The title of the article follows it. */
@@ -172,17 +196,30 @@ export const academyEs = {
 export const academyEn: typeof academyEs = {
   academy: {
     title: 'Academy',
+    menu: 'Menu',
+    home: 'Home',
+    homeTitle: 'What do you need to solve?',
+    topics: 'Topics',
     note: 'The support team can see which articles you open and whether they were of use.',
     search: 'Search the academy',
+    clearSearch: 'Clear the search',
     searching: 'Searching…',
+    foundOne: '1 article with “{words}”',
+    foundMany: '{count} articles with “{words}”',
+    everywhere: 'In the whole academy',
     oneArticle: '1 article',
     manyArticles: '{count} articles',
+    oneCompleted: '1 completed',
+    manyCompleted: '{count} completed',
+    topicProgress: '{articles}, {completed}',
     noneTitle: 'We found no articles',
     noneText: 'Try other words.',
     emptyTitle: 'There are no articles yet',
     emptyText: 'When we publish one, you will find it here.',
     other: 'Other articles',
-    all: 'See all {count} articles',
+    general: 'General',
+    inEnglish: 'In English',
+    inSpanish: 'In Spanish',
     back: 'Back to the academy',
     backToResults: 'Back to the results',
     backTo: 'Back to {place}',
@@ -193,6 +230,11 @@ export const academyEn: typeof academyEs = {
     pathFinished: 'Completed on {date}',
     pathStart: 'Start',
     pathContinue: 'Continue',
+    startWith: 'Start with {path}',
+    goOnWith: 'Continue with {path}',
+    stepsLeft: '{count} more',
+    finishedPaths: 'Paths you completed',
+    finishedOn: 'On {date}',
     pathDone: 'You have completed the path “{path}”.',
     pathGone: 'This path is no longer available.',
     next: 'Next:',

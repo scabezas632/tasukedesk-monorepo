@@ -2,7 +2,7 @@
 // (`apps/api/src/knowledge/application/customer-academy.ts` and `customer-paths.ts`): sections by first-level topic, or by alias for a group, only with something to read, and what no
 // topic leads to; paths with how far each customer is, in memory until the server stops, the exams (`fake-exams.ts`), the certificates (`fake-certificates.ts`) and the people of the company
 // (`fake-company.ts`).
-import type { Academy, AcademyArticle, AcademyArticleList, AcademyPath, AcademyPathSummary, AcademySection, AcademyTopic, AnswerExamRequest, ArticleCompletion, ArticleVideo, CustomerAlias, CustomerArticle, CustomerCertificate, CustomerExam, CustomerTopic, OfferedCertificateList } from '@tasuke/sdk';
+import type { Academy, AcademyArticle, AcademyPath, AcademyPathSummary, AcademySection, AcademyTopic, AnswerExamRequest, ArticleCompletion, ArticleVideo, CustomerAlias, CustomerArticle, CustomerCertificate, CustomerExam, CustomerTopic, ExcerptPiece, FoundArticleList, OfferedCertificateList } from '@tasuke/sdk';
 import { DEMO_VIDEO } from './demo-articles.ts';
 import type { DemoArticle, DemoExam, DemoPath } from './demo-articles.ts';
 import type { DemoPerson } from './demo-people.ts';
@@ -18,8 +18,6 @@ interface Section {
   readonly topics: readonly CustomerTopic[];
 }
 
-/** How many articles of a section the home shows (`ARTICLES_SHOWN_IN_SECTION`). */
-const SHOWN = 5;
 /** The one publication of every article, and the one version of every exam. */
 const NUMBER = 1;
 /** What a customer completed: the day, by article. */
@@ -30,6 +28,16 @@ const offers =
 const plain = (text: string): string => text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
 
 const summaryOf = ({ articles, ...path }: AcademyPath): AcademyPathSummary => ({ ...path, articleCount: articles.length });
+
+/** Its summary, or the line of its text that has one of the words when nothing else does, with them told apart. The real one also cuts a long line and knows the forms of a word (`article-excerpt.ts`). */
+function excerptOf({ title, summary, text }: DemoArticle, words: readonly string[]): ExcerptPiece[] {
+  const has = (line: string, word: string): boolean => plain(line).includes(word);
+  const onlyInText = words.filter((word) => !has(`${title} ${summary}`, word));
+  const line = text.split('\n').find((one) => !one.startsWith('![') && onlyInText.some((word) => has(one, word))) ?? summary;
+  const said = line.startsWith('|') ? line.split('|').map((cell) => cell.trim()).filter((cell) => cell !== '').join(' · ') : line.replace(/^[-#>\d.\s]+/, '');
+  const pieces = said.replaceAll('**', '').split(/([\p{L}\p{N}\p{M}]+)/u);
+  return pieces.filter((piece) => piece !== '').map((piece) => ({ text: piece, found: words.some((word) => has(piece, word)) }));
+}
 
 export class FakeAcademy {
   /** The one image of every article, an SVG. */
@@ -55,14 +63,12 @@ export class FakeAcademy {
 
   /** `aliases` for a group: its academy has no name, and what no alias leads to is only found by searching. */
   home(customer: string, followsCompany: boolean, topics: readonly CustomerTopic[], aliases?: readonly CustomerAlias[]): Academy {
-    const offer = offers(this.progressOf(customer));
+    const paths = this.paths.flatMap(({ id }) => this.path(customer, id) ?? []);
     return {
       name: aliases === undefined ? this.name : null,
-      paths: this.paths.map(({ id }) => this.path(customer, id)).flatMap((path) => (path === undefined ? [] : [summaryOf(path)])),
-      sections: this.sections(topics, aliases).map((section) => {
-        const articles = this.under(section);
-        return { id: section.id, label: section.label, articleCount: articles.length, articles: articles.slice(0, SHOWN).map(offer) };
-      }),
+      paths: paths.map(summaryOf),
+      current: paths.find(({ finishedAt }) => finishedAt === null) ?? null,
+      sections: this.sections(topics, aliases).map((section) => ({ id: section.id, label: section.label, articleCount: this.under(section).length })),
       certificateCount: this.earnedBy(customer).length,
       companyProgress: followsCompany,
     } satisfies Academy;
@@ -159,10 +165,11 @@ export class FakeAcademy {
     return { id, label: section.label, articles: (root === undefined ? this.loose : this.directlyIn(root)).map(offer), topics: inside } satisfies AcademySection;
   }
 
-  search(customer: string, q: string): AcademyArticleList {
+  search(customer: string, q: string): FoundArticleList {
     const offer = offers(this.progressOf(customer));
     const words = plain(q).split(/\s+/).filter((word) => word.length > 1);
-    return { items: this.articles.filter(({ title, summary, text }) => words.every((word) => plain(`${title} ${summary} ${text}`).includes(word))).slice(0, 20).map(offer) } satisfies AcademyArticleList;
+    const found = this.articles.filter(({ title, summary, text }) => words.every((word) => plain(`${title} ${summary} ${text}`).includes(word)));
+    return { items: found.slice(0, 20).map((article) => ({ ...offer(article), excerpt: excerptOf(article, words) })) } satisfies FoundArticleList;
   }
 
   read(customer: string, id: string): CustomerArticle | undefined {

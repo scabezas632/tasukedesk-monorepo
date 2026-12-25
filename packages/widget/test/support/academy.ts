@@ -18,6 +18,22 @@ export async function openAcademy(page: Page, query = '', customer = 'reader'): 
 export const part = (academy: Locator, name: string): Locator => academy.locator(`[part~="${name}"]`);
 export const titled = (academy: Locator, name: string): Locator => academy.getByRole('heading', { level: 2, name });
 
+/** To a page of the menu, which a phone has folded, with the keyboard. `title`: what the page is titled, when it is not its name in the menu. */
+export async function goTo(academy: Locator, name: string, title = name): Promise<void> {
+  const [folded, item] = [part(academy, 'menu-button'), part(academy, 'menu-item').filter({ hasText: name })];
+  if ((await folded.isVisible()) && !(await item.isVisible())) await folded.press('Enter');
+  await item.press('Enter');
+  await expect(titled(academy, title)).toBeFocused();
+}
+
+/** The search, which a phone has behind its button. */
+export async function searchField(academy: Locator): Promise<Locator> {
+  const [button, field] = [part(academy, 'search-button'), academy.getByRole('searchbox', { name: copy('academy.search') })];
+  if (!(await field.isVisible())) await button.click();
+  await expect(field).toBeVisible();
+  return field;
+}
+
 const saidOf = (answer: string): string => (answer === 'TRUE' ? copy('academy.isTrue') : answer === 'FALSE' ? copy('academy.isFalse') : answer);
 
 /** Answers what an exam asks: everything right, or everything wrong. */
@@ -41,6 +57,10 @@ export async function expectNoSidewaysScroll(page: Page): Promise<void> {
   expect(outside).toEqual({ page: 0, wide: [] });
 }
 
-/** What there is to press that is less than 44 px tall, by its part. */
+/** What there is to press on screen that is less than 44 px tall, by its part. */
 export const smallTargets = (academy: Locator, targets = 'button, input'): Promise<Array<string | null>> =>
-  academy.evaluate((element, of) => [...(element.shadowRoot?.querySelectorAll(of) ?? [])].filter((target) => target.getBoundingClientRect().height < 44).map((target) => target.getAttribute('part')), targets);
+  academy.evaluate(
+    (element, of) =>
+      [...(element.shadowRoot?.querySelectorAll(of) ?? [])].filter((target) => target.getClientRects().length > 0 && target.getBoundingClientRect().height < 44).map((target) => target.getAttribute('part')),
+    targets,
+  );

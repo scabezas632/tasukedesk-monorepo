@@ -35,3 +35,12 @@ export const bulb = (className: string): TemplateResult =>
 export const warning = (className: string): TemplateResult => icon(className, svg`<path d="M10 3.25l7.25 13H2.75zM10 8v4M10 14.25v.01" />`);
 export const award = (className: string): TemplateResult => icon(className, svg`<circle cx="10" cy="7.5" r="4.75" /><path d="M7.1 11.4L6 17.25l4-2.25 4 2.25-1.1-5.85" />`);
 export const magnifier = (className: string): TemplateResult => icon(className, svg`<circle cx="8.75" cy="8.75" r="5.25" /><path d="M12.6 12.6l4.15 4.15" />`);
+export const down = (className: string): TemplateResult => icon(className, svg`<path d="M5 8l5 5 5-5" />`);
+export const menu = (className: string): TemplateResult => icon(className, svg`<path d="M3.5 5.75h13M3.5 10h13M3.5 14.25h13" />`);
+export const more = (className: string): TemplateResult =>
+  icon(className, svg`<circle cx="4.75" cy="10" r=".6" fill="currentColor" /><circle cx="10" cy="10" r=".6" fill="currentColor" /><circle cx="15.25" cy="10" r=".6" fill="currentColor" />`);
+export const house = (className: string): TemplateResult => icon(className, svg`<path d="M3.25 9.25L10 3.25l6.75 6M5.25 7.75v8.75h9.5V7.75M8.25 16.5v-4.25h3.5v4.25" />`);
+export const steps = (className: string): TemplateResult =>
+  icon(className, svg`<path d="M8.75 5h8M8.75 10h8M8.75 15h8M3.25 3.75l1.25-.5V7.5M3.25 7.5h2.5M3.25 12a1.25 1.25 0 0 1 2.5.4c0 1.25-2.5 1.6-2.5 2.9h2.5" />`);
+export const book = (className: string): TemplateResult => icon(className, svg`<path d="M10 5.75C8.2 4.4 5.75 3.95 2.9 4.2V15c2.85-.25 5.3.15 7.1 1.5 1.8-1.35 4.25-1.75 7.1-1.5V4.2c-2.85-.25-5.3.2-7.1 1.55zM10 5.75V16.5" />`);
+export const building = (className: string): TemplateResult => icon(className, svg`<path d="M4.25 16.5V4.25h7.5V16.5M11.75 8.25h4v8.25M2.5 16.5h15M7 7.4h2M7 10.4h2M7 13.4h2" />`);

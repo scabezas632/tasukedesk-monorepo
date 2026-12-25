@@ -16,16 +16,14 @@ import type { TopicShelf, TopicShelves } from '../domain/topic-shelves.js';
 import { showingCompanyTo } from './company-progress.js';
 import { heldBy } from './customer-certificates.js';
 import { inAcademy, offeredPaths, progressOf } from './customer-paths.js';
-import type { AcademyArticle, OfferedPath } from './customer-paths.js';
-import type { ArticleSearch } from './ports/article-search.js';
+import type { AcademyArticle, CustomerPathView, OfferedPath } from './customer-paths.js';
+import type { ArticleSearch, QuotedArticle } from './ports/article-search.js';
 import type { CustomerAcademy, KnowledgeCustomerSource } from './ports/knowledge-customer.source.js';
 import type { KnowledgeTopicDirectory } from './ports/knowledge-topic.directory.js';
 import type { LearningProgressStore } from './ports/learning-progress.store.js';
 
 /** The section of what no topic leads to. A group has none: what no alias leads to is found by searching. */
 export const LOOSE_SECTION = 'other';
-/** A bound ADR-0170 does not fix: how many articles of each section are seen before going into it. */
-export const ARTICLES_SHOWN_IN_SECTION = 5;
 
 export interface AcademyDeps {
   readonly articles: Pick<ArticleRepository, 'listPublished'>;
@@ -79,20 +77,22 @@ export interface AcademyView {
   readonly name: string | null;
   /** Those of every product they read. */
   readonly paths: readonly OfferedPath[];
-  readonly sections: ReadonlyArray<{ readonly id: string; readonly label: string | null; readonly articleCount: number; readonly articles: readonly AcademyArticle[] }>;
+  /** The one of them they go on with, whole; `null` when none is left. */
+  readonly current: CustomerPathView | null;
+  readonly sections: ReadonlyArray<{ readonly id: string; readonly label: string | null; readonly articleCount: number }>;
   /** How many there are in «Mis certificados» (§8), which is not told of while it is empty. */
   readonly certificateCount: number;
   /** Whether they see what the people of their company completed and passed (§10). */
   readonly companyProgress: boolean;
 }
 
-/** ADR-0170 §2, §5, §8: what a customer finds when they open the academy: its paths, its sections with something to read, and the first articles of each. */
+/** ADR-0170 §2, §5, §8: what a customer finds when they open the academy: its paths, the one they go on with, and its sections with something to read. */
 export class GetAcademy {
   constructor(private readonly deps: AcademyDeps) {}
 
   async execute({ actor }: { readonly actor: ActorRef }): Promise<AcademyView> {
     const found = await this.deps.customers.academyOf(actor);
-    if (found.isNone()) return { name: null, paths: [], sections: [], certificateCount: 0, companyProgress: false };
+    if (found.isNone()) return { name: null, paths: [], current: null, sections: [], certificateCount: 0, companyProgress: false };
     const academy = found.unwrap();
     const { productIds, aliases } = academy;
     const [productId] = aliases === undefined ? productIds : [];
@@ -109,11 +109,8 @@ export class GetAcademy {
     const giving = { names, articles: new Map([...libraries].map(([id, { articles }]) => [id, articles])), certifying, paths, exams };
     return {
       name: productId === undefined ? null : (names.get(productId) ?? null),
-      paths: offeredPaths(giving, progress),
-      sections: sectionsOf(libraries, academy).map(({ id, label, shelves }) => {
-        const articles = articlesOn(shelves);
-        return { id, label, articleCount: articles.length, articles: articles.slice(0, ARTICLES_SHOWN_IN_SECTION).map(inAcademy(progress)) };
-      }),
+      ...offeredPaths(giving, progress),
+      sections: sectionsOf(libraries, academy).map(({ id, label, shelves }) => ({ id, label, articleCount: articlesOn(shelves).length })),
       certificateCount: heldBy(issued, earnedCertificates(giving, progress)).length,
       companyProgress: showingCompany.length > 0,
     };
@@ -156,15 +153,18 @@ export interface SearchArticlesQuery {
   readonly language?: ArticleLanguage | undefined;
 }
 
+/** What a search finds: an article of the academy, and a piece of it that says what was looked for. */
+export type FoundAcademyArticle = AcademyArticle & Pick<QuotedArticle, 'excerpt'>;
+
 /** ADR-0170 §8, §11: the articles that say what a customer looks for, of every product they read. It answers nothing, never an error, to whoever reads none. */
 export class SearchArticles {
-  constructor(private readonly deps: { readonly customers: Pick<KnowledgeCustomerSource, 'academyOf'>; readonly progress: Pick<LearningProgressStore, 'of'>; readonly search: ArticleSearch; readonly clock: Clock }) {}
+  constructor(private readonly deps: { readonly customers: Pick<KnowledgeCustomerSource, 'academyOf'>; readonly progress: Pick<LearningProgressStore, 'of'>; readonly search: Pick<ArticleSearch, 'quote'>; readonly clock: Clock }) {}
 
-  async execute({ actor, text, language }: SearchArticlesQuery): Promise<readonly AcademyArticle[]> {
+  async execute({ actor, text, language }: SearchArticlesQuery): Promise<readonly FoundAcademyArticle[]> {
     const academy = await this.deps.customers.academyOf(actor);
     if (academy.isNone()) return [];
     const { productIds } = academy.unwrap();
-    const [found, progress] = await Promise.all([this.deps.search.find({ productIds, text, language, at: this.deps.clock.now() }), progressOf(this.deps.progress, actor, productIds)]);
-    return found.map(inAcademy(progress));
+    const [found, progress] = await Promise.all([this.deps.search.quote({ productIds, text, language, at: this.deps.clock.now() }), progressOf(this.deps.progress, actor, productIds)]);
+    return found.map(({ article, excerpt }) => ({ ...inAcademy(progress)(article), excerpt }));
   }
 }

@@ -10,8 +10,8 @@ const [ANA, BRUNO, CARLA, DANTE, KEY, INVITE, PATH] = [id('9a01'), id('9a02'), i
 /** Noon in Santiago, so it is the same day wherever the tests run. */
 const [DAY, BEFORE] = ['2027-01-03T15:00:00.000Z', '2026-12-30T15:00:00.000Z'];
 const article = { id: KEY, title: 'Cambiar la clave', summary: 'Los pasos para cambiarla.', language: 'es', completion: null };
-const section = { id: id('2a01'), label: 'Acceso', articleCount: 1, articles: [article] };
-const home = (overrides: object = {}) => ({ name: 'Academia Obralia', paths: [], sections: [section], certificateCount: 0, companyProgress: true, ...overrides });
+const section = { id: id('2a01'), label: 'Acceso', articleCount: 1 };
+const home = (overrides: object = {}) => ({ name: 'Academia Obralia', paths: [], current: null, sections: [section], certificateCount: 0, companyProgress: true, ...overrides });
 
 const ana = { id: ANA, name: 'Ana Pérez' as string | null, pathCount: 1, articleCount: 4, examCount: 2, lastAt: DAY };
 const bruno = { ...ana, id: BRUNO, name: 'Bruno Soto', pathCount: 0, articleCount: 1, examCount: 0, lastAt: BEFORE };
@@ -99,18 +99,16 @@ describe('<tasuke-academy>: the progress of the company', () => {
       const others = await academy({ 'GET /v1/me/academy': respond.json(home({ companyProgress: false })) });
       expect(part(others.element, 'company-progress')).toBeNull();
       const empty = await academy({ 'GET /v1/me/academy': respond.json(home({ sections: [], certificateCount: 1 })) });
-      expect([part(empty.element, 'company-progress'), text(part(empty.element, 'my-certificates'))]).toEqual([null, 'Mis certificados']);
+      expect([part(empty.element, 'company-progress'), text(part(empty.element, 'my-certificates'))]).toEqual([null, 'Mis certificados 1']);
     });
 
-    it('opens in place of the home, with what each did and the day of the last thing, and goes back to where the customer was', async () => {
+    it('opens in place of the home, with what each did and the day of the last thing, and nothing to search in', async () => {
       const { api, element } = await following();
       expect([focused(element)?.tagName, text(focused(element))]).toEqual(['H2', 'Avance de tu empresa']);
       expect(asked(api.calls, PEOPLE)).toEqual([`${PEOPLE}?limit=100`]);
       expect(parts(element, 'person-button').map(text)).toEqual(['Ana Pérez Completó 1 ruta y 4 artículos · Aprobó 2 exámenes Último avance: 3 ene 2027', 'Bruno Soto Completó 1 artículo Último avance: 30 dic 2026']);
-      expect(part(element, 'note')).toBeNull(); // that of who sees what is opened is of the articles
-      expect(text(part(element, 'back'))).toBe('Volver a la academia');
-      await click(element, part(element, 'back'));
-      expect(focused(element)).toBe(part(element, 'company-progress'));
+      expect(part(element, 'company-progress')?.getAttribute('aria-current')).toBe('page');
+      expect([part(element, 'back'), part(element, 'search')?.classList.contains('aside')]).toEqual([null, true]); // the menu is how to leave it
     });
 
     it('says how many they are, and that who did nothing is not among them', async () => {
@@ -173,7 +171,7 @@ describe('<tasuke-academy>: the progress of the company', () => {
       expect([text(part(element, 'more-people')), part(element, 'more-people')?.getAttribute('aria-disabled')]).toEqual(['Cargando…', 'true']);
       await more(element);
       expect(asked(api.calls, PEOPLE)).toHaveLength(2);
-      await click(element, part(element, 'back'));
+      await click(element, part(element, 'menu-item')); // «Inicio»
       waiting[0]?.(respond.json(people([carla], { total: 4 })));
       await settle(element);
       expect(part(element, 'company-people')).toBeNull();
@@ -309,8 +307,7 @@ describe('<tasuke-academy>: the progress of the company', () => {
 
     it('start by person each time it is opened', async () => {
       const { element } = await bySubject();
-      await press(element, part(element, 'back'));
-      expect(focused(element)).toBe(part(element, 'company-progress'));
+      await press(element, part(element, 'menu-item')); // «Inicio»
       await press(element, part(element, 'company-progress'));
       expect([names(element), titles(element)]).toEqual([['Ana Pérez', 'Bruno Soto'], []]);
     });
@@ -498,7 +495,7 @@ describe('<tasuke-academy>: the progress of the company', () => {
     const { element } = await opened({ 'GET /v1/me/academy': [respond.json(home()), respond.json(home({ companyProgress: false }))] });
     (element as TasukeAcademy & { getToken: () => string }).getToken = () => 'another-token';
     await settle(element);
-    expect([title(element), part(element, 'company-progress')]).toEqual(['Academia Obralia', null]);
+    expect([title(element), part(element, 'company-progress')]).toEqual(['¿Qué necesitas resolver?', null]);
     expect(shadow(element).textContent).not.toContain('Ana Pérez');
   });
 

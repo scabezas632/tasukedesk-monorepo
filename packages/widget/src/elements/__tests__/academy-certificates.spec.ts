@@ -16,7 +16,7 @@ const article = (overrides: object = {}) => ({ ...offered(KEY, 'Cambiar la clave
 const walked = { id: PATH, title: 'Primeros pasos', description: 'Lo que hay que saber.', completedCount: 2, finishedAt: DAY, exam: null, givesCertificate: true };
 const summary = (overrides: object = {}) => ({ ...walked, articleCount: 2, ...overrides });
 const path = (overrides: object = {}) => ({ ...walked, articles: [offered(KEY, 'Cambiar la clave', read), offered(INVITE, 'Invitar a alguien', read)], ...overrides });
-const home = (overrides: object = {}) => ({ name: 'Academia Obralia', paths: [summary()], sections: [{ id: ACCESS, label: 'Acceso', articleCount: 1, articles: [offered()] }], certificateCount: 2, ...overrides });
+const home = (overrides: object = {}) => ({ name: 'Academia Obralia', paths: [summary()], current: null, sections: [{ id: ACCESS, label: 'Acceso', articleCount: 1 }], certificateCount: 2, companyProgress: false, ...overrides });
 const ofPath = { id: PATH, kind: 'PATH', title: 'Primeros pasos', academyName: 'Academia Obralia', examNumber: null as number | null, earnedOn: '2027-01-03', annulledAt: null as string | null };
 const ofArticle = { ...ofPath, id: KEY, kind: 'ARTICLE', title: 'Cambiar la clave', examNumber: 2, earnedOn: '2026-12-30' };
 const certificate = (overrides: object = {}) => ({ ...ofPath, name: 'Ana Pérez', currentName: 'Ana Pérez', logo: { light: null, dark: null }, issuedAt: DAY, publicLink: null as object | null, ...overrides });
@@ -48,6 +48,7 @@ describe('<tasuke-academy>: the certificates', () => {
   const said = (element: Element) => [...(part(element, 'certificate')?.querySelectorAll('p') ?? [])].map(text);
   const routes = (overrides: Parameters<typeof stubApi>[0] = {}) => ({
     'GET /v1/me/academy': respond.json(home()),
+    [`GET /v1/me/academy/sections/${ACCESS}`]: respond.json({ id: ACCESS, label: 'Acceso', topics: [], articles: [offered()] }),
     [`GET /v1/me/learning-paths/${PATH}`]: respond.json(path()),
     [`GET /v1/me/articles/${KEY}`]: respond.json(article()),
     [`GET /v1/me/articles/${INVITE}`]: respond.json({ ...offered(INVITE, 'Invitar a alguien', read), text: 'Abre tu equipo.', number: 1, exam: null, givesCertificate: false, videos: [] }),
@@ -76,38 +77,37 @@ describe('<tasuke-academy>: the certificates', () => {
     await click(mounted.element, parts(mounted.element, 'certificate-button')[0]);
     return mounted;
   };
-  /** With the path open. */
+  /** With the path open, which the home has among those they finished. */
   const walking = async (overrides: Parameters<typeof stubApi>[0] = {}) => {
     const mounted = await academy(overrides);
     await click(mounted.element, part(mounted.element, 'path-button'));
     return mounted;
   };
-  /** With the article open. */
+  /** With the article open, from its topic. */
   const reading = async (overrides: Parameters<typeof stubApi>[0] = {}, attributes: Record<string, string> = {}) => {
     const mounted = await academy(overrides, attributes);
+    await click(mounted.element, part(mounted.element, 'topic-button'));
     await click(mounted.element, row(mounted.element, KEY));
     return mounted;
   };
 
   describe('«Mis certificados»', () => {
-    it('are offered in the home once there is one, also when nothing is published any more', async () => {
+    it('are in the menu once there is one, with how many, also when nothing is published any more', async () => {
       const { api, element } = await academy();
-      expect(text(part(element, 'my-certificates'))).toBe('Mis certificados');
+      expect(text(part(element, 'my-certificates'))).toBe('Mis certificados 2');
       expect(asked(api.calls, 'GET', '/v1/me/certificates')).toBe(0);
       const none = await academy({ 'GET /v1/me/academy': respond.json(home({ certificateCount: 0 })) });
       expect(part(none.element, 'my-certificates')).toBeNull();
       const empty = await academy({ 'GET /v1/me/academy': respond.json(home({ paths: [], sections: [] })) });
-      expect([text(shadow(empty.element).querySelector('.state-title')), text(part(empty.element, 'my-certificates'))]).toEqual(['Todavía no hay artículos', 'Mis certificados']);
+      expect([text(shadow(empty.element).querySelector('.state-title')), text(part(empty.element, 'my-certificates'))]).toEqual(['Todavía no hay artículos', 'Mis certificados 2']);
     });
 
-    it('open in place of the home, each with the day it was earned, and go back to where the customer was', async () => {
+    it('open in place of the home, each with the day it was earned, and nothing to search in', async () => {
       const { element } = await listing();
       expect([focused(element)?.tagName, text(focused(element))]).toEqual(['H2', 'Mis certificados']);
       expect(parts(element, 'certificate-button').map(text)).toEqual(['Primeros pasos Obtenido el 3 ene 2027', 'Cambiar la clave Obtenido el 30 dic 2026']);
-      expect(part(element, 'note')).toBeNull(); // that of who sees what is opened is of the articles
-      expect(text(part(element, 'back'))).toBe('Volver a la academia');
-      await click(element, part(element, 'back'));
-      expect(focused(element)).toBe(part(element, 'my-certificates'));
+      expect(part(element, 'my-certificates')?.getAttribute('aria-current')).toBe('page');
+      expect([part(element, 'back'), part(element, 'search')?.classList.contains('aside')]).toEqual([null, true]); // the menu is how to leave them
     });
 
     it('say which academy gave each only when more than one did, and which were annulled', async () => {
@@ -418,12 +418,14 @@ describe('<tasuke-academy>: the certificates', () => {
   });
 
   describe('of a path', () => {
-    it('is announced until the path is finished, in the home and in it', async () => {
+    it('is announced until the path is finished, among the paths and in it', async () => {
       const unfinished = { completedCount: 0, finishedAt: null };
-      const { element } = await walking({
+      const { element } = await academy({
         'GET /v1/me/academy': respond.json(home({ paths: [summary(unfinished), summary({ ...unfinished, id: id('3a02'), title: 'Facturar', givesCertificate: false })] })),
         [`GET /v1/me/learning-paths/${PATH}`]: respond.json(path({ ...unfinished, articles: [offered()] })),
       });
+      await click(element, parts(element, 'menu-item')[1]); // «Rutas»
+      await click(element, part(element, 'path-button'));
       expect(text(part(element, 'path-progress'))).toBe('1 artículo Con certificado');
       expect(part(element, 'see-certificate')).toBeNull();
       await click(element, part(element, 'back'));
@@ -524,7 +526,7 @@ describe('<tasuke-academy>: the certificates', () => {
     const { element } = await seeing();
     element.getToken = () => 'another-token';
     await settle(element);
-    expect([part(element, 'certificate'), text(shadow(element).querySelector('h2'))]).toEqual([null, 'Academia Obralia']);
+    expect([part(element, 'certificate'), text(shadow(element).querySelector('h2'))]).toEqual([null, '¿Qué necesitas resolver?']);
   });
 
   it('tells nobody of a certificate: not in an address, not in an attribute, not in an event', async () => {

@@ -17,7 +17,7 @@ import { Article } from '../../domain/article.js';
 import { Exam } from '../../domain/exam.js';
 import { LearningPathNotFoundError } from '../../domain/learning-path.errors.js';
 import { LearningPath } from '../../domain/learning-path.js';
-import { GetAcademy } from '../customer-academy.js';
+import { GetAcademy, GetAcademySection } from '../customer-academy.js';
 import { CompleteArticle, GetCustomerPath, SettleLearningPaths } from '../customer-paths.js';
 
 const id = (suffix: string): string => `00000000-0000-7000-8000-0000000000${suffix}`;
@@ -36,6 +36,7 @@ describe('the paths of a customer', () => {
   let settings: InMemoryKnowledgeSettingsRepository;
   let clock: FakeClock;
   let academy: GetAcademy;
+  let section: GetAcademySection;
   let page: GetCustomerPath;
   let complete: CompleteArticle;
   let settle: SettleLearningPaths;
@@ -53,7 +54,9 @@ describe('the paths of a customer', () => {
     readers = { markKnownIn: (contactId, productId) => Promise.resolve(void known.push(`${contactId} in ${productId}`)) };
     [exams, settings] = [new InMemoryExamRepository(), new InMemoryKnowledgeSettingsRepository()];
     const deps = { articles, paths, progress, exams, settings, customers, clock, ids };
-    academy = new GetAcademy({ ...deps, certificates: new InMemoryCertificateRepository(), topics: { topicsOf: () => Promise.resolve([]) } });
+    const topics = { topicsOf: () => Promise.resolve([]) };
+    academy = new GetAcademy({ ...deps, certificates: new InMemoryCertificateRepository(), topics });
+    section = new GetAcademySection({ ...deps, topics });
     page = new GetCustomerPath(deps);
     complete = new CompleteArticle({ ...deps, readers });
     settle = new SettleLearningPaths(deps);
@@ -101,6 +104,8 @@ describe('the paths of a customer', () => {
     const { articles: heads, completedCount, finishedAt } = expectOk(await page.execute({ actor, pathId }));
     return [heads.map(({ title }) => title), completedCount, finishedAt];
   };
+  /** What the academy says of each article that no topic has. */
+  const completions = async (actor: ActorRef = customer()) => expectOk(await section.execute({ actor, sectionId: 'other' })).articles.map(({ title, completion }) => [title, completion]);
   const at = (minute: number): Date => new Date(Date.UTC(2027, 0, 3, 12, minute));
 
   describe('in the academy', () => {
@@ -156,12 +161,26 @@ describe('the paths of a customer', () => {
       expect(await seen(agent)).toEqual(new Set());
     });
 
+    it('have one to go on with, whole: the first that is not finished', async () => {
+      const [enter, keys, invite] = [await article('Entrar'), await article('Claves'), await article('Invitar')];
+      const [first, begun] = [await path('Avanzado', [invite]), await path('Primeros pasos', [enter, keys])];
+      const current = async (actor: ActorRef = customer()) => (await academy.execute({ actor })).current;
+      const opened = async (pathId: string) => expectOk(await page.execute({ actor: customer(), pathId }));
+      expect([(await current())?.id, await current()]).toEqual([first, await opened(first)]);
+      await completed(enter);
+      expect([(await current())?.id, await current()]).toEqual([begun, await opened(begun)]);
+      await completed(keys);
+      expect((await current())?.id).toBe(first);
+      await completed(invite);
+      expect(await current()).toBeNull();
+      expect((await current(customer(BETO)))?.id).toBe(first);
+    });
+
     it('say of each article whether the customer completed it, wherever it is', async () => {
       const [enter] = [await article('Entrar'), await article('Claves')];
       await completed(enter);
-      const [section] = (await academy.execute({ actor: customer() })).sections;
-      expect(section?.articles.map(({ title, completion }) => [title, completion])).toEqual([['Claves', null], ['Entrar', { completedAt: at(0), updated: false }]]);
-      expect((await academy.execute({ actor: customer(BETO) })).sections[0]?.articles.map(({ completion }) => completion)).toEqual([null, null]);
+      expect(await completions()).toEqual([['Claves', null], ['Entrar', { completedAt: at(0), updated: false }]]);
+      expect(await completions(customer(BETO))).toEqual([['Claves', null], ['Entrar', null]]);
     });
   });
 
@@ -261,7 +280,7 @@ describe('the paths of a customer', () => {
       const enter = await article('Entrar');
       await completed(enter, customer(), 99);
       await republish(enter, true);
-      expect((await academy.execute({ actor: customer() })).sections[0]?.articles[0]?.completion).toEqual({ completedAt: at(0), updated: true });
+      expect(await completions()).toEqual([['Entrar con tu correo', { completedAt: at(0), updated: true }]]);
     });
 
     it('is only of what they can read, and makes its product know them first', async () => {

@@ -39,7 +39,7 @@ describe('the videos of an article', () => {
 
   const reading = async (overrides: Parameters<typeof stubApi>[0] = {}, attributes: Record<string, string> = {}) => {
     const api = stubApi({
-      'GET /v1/me/academy': respond.json({ name: null, paths: [], sections: [] }),
+      'GET /v1/me/academy': respond.json({ name: null, paths: [], current: null, sections: [], certificateCount: 0, companyProgress: false }),
       [`GET /v1/me/articles/${ARTICLE}`]: respond.json(article()),
       [`GET /v1/me/articles/${OTHER}`]: respond.json({ ...article(), id: OTHER, title: 'Otro', text: 'Sin videos.', videos: [] }),
       [`PUT /v1/me/articles/${ARTICLE}/reading`]: () => new Response(null, { status: 204 }),

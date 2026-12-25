@@ -98,7 +98,12 @@ const AROUND_NOW = `from=${new Date(Date.now() - DAY_MS).toISOString()}&to=${new
 const articleOf = (tenant: Tenant) => ({ id: tenant.articleId, title: `Canary Article ${tenant.label}`, summary: `Canary article summary of ${tenant.label}`, language: 'es' });
 /** The same article in its academy, which its customer did not complete, and the path it is in (ADR-0170 §5). */
 const academyArticleOf = (tenant: Tenant) => ({ ...articleOf(tenant), completion: null });
-const pathOf = (tenant: Tenant) => ({ id: tenant.learningPathId, title: `Canary Path ${tenant.label}`, description: `Canary path description of ${tenant.label}`, articleCount: 1, completedCount: 0, finishedAt: null, exam: { questionCount: 1, passMark: 80, passedAt: null }, givesCertificate: true });
+const walkOf = (tenant: Tenant) => ({ id: tenant.learningPathId, title: `Canary Path ${tenant.label}`, description: `Canary path description of ${tenant.label}`, completedCount: 0, finishedAt: null, exam: { questionCount: 1, passMark: 80, passedAt: null }, givesCertificate: true });
+const pathOf = (tenant: Tenant) => ({ ...walkOf(tenant), articleCount: 1 });
+/** That path whole, which is the one its customer goes on with. */
+const currentOf = (tenant: Tenant) => ({ ...walkOf(tenant), articles: [academyArticleOf(tenant)] });
+/** The article as the search finds it for `canary`, which its summary says. */
+const foundOf = (tenant: Tenant) => ({ ...academyArticleOf(tenant), excerpt: [{ text: 'Canary', found: true }, { text: ` article summary of ${tenant.label}`, found: false }] });
 const NO_INDICATORS = { suggestsArticles: false, totals: { shown: 0, opened: 0, resolved: 0, unresolved: 0, tickets: 0, academy: { opened: 0, resolved: 0, unresolved: 0 } }, items: [] };
 
 const SATISFACTION_SURVEY_PUT = {
@@ -405,16 +410,16 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'GET /v1/me/form': () => [probe('customer', 'GET', '/v1/me/form', 200), probe('groupCustomer', 'GET', '/v1/me/form', 422)],
   // ADR-0170 §2, §4: a customer goes through, searches, is offered and reads the articles of their own product; B's, which say the same words, are not there, whatever they name.
   'GET /v1/me/academy': (a) => [
-    answering(probe('customer', 'GET', '/v1/me/academy', 200), { name: `Canary academy ${a.label}`, paths: [pathOf(a)], sections: [{ id: a.topicId, label: `Canary Topic ${a.label}`, articleCount: 1, articles: [academyArticleOf(a)] }], certificateCount: 0, companyProgress: true }),
-    answering(probe('groupCustomer', 'GET', '/v1/me/academy', 200), { name: null, paths: [pathOf(a)], sections: [{ id: a.aliasId, label: `Canary Alias ${a.label}`, articleCount: 1, articles: [academyArticleOf(a)] }], certificateCount: 0, companyProgress: true }),
+    answering(probe('customer', 'GET', '/v1/me/academy', 200), { name: `Canary academy ${a.label}`, paths: [pathOf(a)], current: currentOf(a), sections: [{ id: a.topicId, label: `Canary Topic ${a.label}`, articleCount: 1 }], certificateCount: 0, companyProgress: true }),
+    answering(probe('groupCustomer', 'GET', '/v1/me/academy', 200), { name: null, paths: [pathOf(a)], current: currentOf(a), sections: [{ id: a.aliasId, label: `Canary Alias ${a.label}`, articleCount: 1 }], certificateCount: 0, companyProgress: true }),
   ],
   'GET /v1/me/academy/sections/{id}': (_, b) => [
     probe('customer', 'GET', `/v1/me/academy/sections/${b.topicId}`, NOT_FOUND),
     probe('groupCustomer', 'GET', `/v1/me/academy/sections/${b.aliasId}`, NOT_FOUND),
   ],
   'POST /v1/me/article-search': (a) => [
-    answering(probe('customer', 'POST', '/v1/me/article-search', 200, { q: 'canary' }), { items: [academyArticleOf(a)] }),
-    answering(probe('groupCustomer', 'POST', '/v1/me/article-search', 200, { q: 'canary' }), { items: [academyArticleOf(a)] }),
+    answering(probe('customer', 'POST', '/v1/me/article-search', 200, { q: 'canary' }), { items: [foundOf(a)] }),
+    answering(probe('groupCustomer', 'POST', '/v1/me/article-search', 200, { q: 'canary' }), { items: [foundOf(a)] }),
   ],
   'GET /v1/me/learning-paths/{id}': (_, b) => [
     probe('customer', 'GET', `/v1/me/learning-paths/${b.learningPathId}`, NOT_FOUND),

@@ -4,7 +4,7 @@ import type { TemplateResult } from 'lit';
 import { formatDay } from '../format/dates.js';
 import type { AcademyKey } from '../i18n/academy-messages.js';
 import type { Locale } from '../i18n/messages.js';
-import { award, check, info } from './icons.js';
+import { award, check, chevron, info } from './icons.js';
 
 /** The element these are drawn in: its texts, its language, whether Tasu shows, and what is drawn now. */
 export interface AcademyHost extends Pick<HTMLElement, 'shadowRoot'> {
@@ -135,6 +135,23 @@ export function renderProgress(host: AcademyHost, { articleCount, completedCount
   if (!isStarted({ completedCount, exam })) return html`${exam === null ? countOf(host, articleCount) : host.t('academy.articlesAndExam', { articles: countOf(host, articleCount) })}${gives}`;
   const words = completedCount === articleCount && isDue(exam) ? host.t('academy.examLeft') : host.t('academy.pathProgress', { done: String(completedCount), count: String(articleCount) });
   return html`<progress part="progress" aria-hidden="true" value=${completedCount} max=${articleCount}></progress>${words}${gives}`;
+}
+
+/** «Rutas» (ADR-0170 §5): all of them, with how far the customer is in each. The API says first the ones they are in the middle of. Parts `paths`, `path-button` and `progress`. */
+export function renderPaths(host: AcademyHost, paths: readonly AcademyPathSummary[], open: (path: AcademyPathSummary, row: Element) => void): TemplateResult | typeof nothing {
+  if (paths.length === 0) return nothing;
+  return html`<section class="card articles untitled" part="paths" aria-label=${host.t('academy.paths')}>
+    <ul>
+      ${paths.map(
+        (path) =>
+          html`<li>
+            <button type="button" class="article-button" part="path-button" data-path=${path.id} @click=${(event: Event) => open(path, event.currentTarget as Element)}>
+              <span class="article-title">${path.title}</span> <span class="article-summary">${path.description}</span> <span class="progress">${renderProgress(host, path)}</span>${chevron('')}
+            </button>
+          </li>`,
+      )}
+    </ul>
+  </section>`;
 }
 
 /** «Completado», or that the article changed since; nothing of one the customer did not complete. */

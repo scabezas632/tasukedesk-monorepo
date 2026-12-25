@@ -183,7 +183,7 @@ describe('the fake customer API', () => {
     const ana = apiAs('ana');
     const { name, sections } = await readAcademy(ana);
     expect(name).toBe(DEMO_ACADEMY);
-    expect(sections.map(({ label, articleCount, articles }) => [label, articleCount, articles.length])).toEqual([['Aplicación móvil', 7, 5], ['Facturación', 2, 2], ['Presupuestos', 2, 2], [null, 1, 1]]);
+    expect(sections.map(({ label, articleCount }) => [label, articleCount])).toEqual([['Aplicación móvil', 7], ['Facturación', 2], ['Presupuestos', 2], [null, 1]]);
     const app = await readSection(ana, sections[0]?.id ?? '');
     expect([app.articles.length, ...app.topics.map((topic) => [topic.name, topic.depth, topic.articles.length])]).toEqual([2, ['Problema de inicio de sesión', 1, 3], ['Subir archivos', 1, 2]]);
     expect(await readSection(ana, 'other')).toMatchObject({ label: null, topics: [], articles: [{ title: 'Cómo leer el avance financiero' }] });

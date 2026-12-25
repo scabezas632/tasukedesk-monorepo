@@ -1,6 +1,6 @@
 import { DEMO_ACADEMY, DEMO_ARTICLES, DEMO_EXAMS, DEMO_PATHS } from '../dev/demo-articles.ts';
 import type { DemoExam, DemoPath } from '../dev/demo-articles.ts';
-import { answer, expectNoSidewaysScroll, newcomer, openAcademy, part, phone, smallTargets, titled } from './support/academy.ts';
+import { answer, expectNoSidewaysScroll, goTo, newcomer, openAcademy, part, phone, smallTargets, titled } from './support/academy.ts';
 import { copy, expect, test } from './support/fixtures.ts';
 import type { Locator, Route } from '@playwright/test';
 
@@ -12,12 +12,15 @@ const PATH = DEMO_PATHS[1] as DemoPath;
 const NAME = 'Cliente de demostración';
 
 const see = (academy: Locator) => academy.getByRole('button', { name: copy('academy.seeCertificate'), exact: true });
-const mine = (academy: Locator) => academy.getByRole('button', { name: copy('academy.myCertificates') });
+/** «Mis certificados», of the menu. */
+const mine = (academy: Locator) => part(academy, 'my-certificates');
+const seeMine = (academy: Locator) => goTo(academy, copy('academy.myCertificates'));
 const certificate = (academy: Locator) => titled(academy, copy('academy.yourCertificate'));
 const sharing = (academy: Locator) => academy.getByRole('switch', { name: copy('academy.share') });
 
 /** Walks the path to its end, and stays in it. */
 async function finishPath(academy: Locator): Promise<void> {
+  await goTo(academy, copy('academy.paths'));
   await part(academy, 'path-button').filter({ hasText: PATH.title }).click();
   await part(academy, 'path-continue').click();
   for (const onwards of ['next', 'to-path']) {
@@ -32,6 +35,7 @@ test.describe('the certificates of <tasuke-academy> (ADR-0170 §7)', () => {
     await page.setViewportSize(phone);
     const academy = await openAcademy(page, '', newcomer());
     await expect(mine(academy)).toHaveCount(0);
+    await goTo(academy, 'Facturación');
     await academy.getByRole('button', { name: ARTICLE }).press('Enter');
     await expect(academy.getByRole('button', { name: copy('academy.takeExam'), exact: true })).toHaveAccessibleDescription(new RegExp(`${copy('academy.examCertificate').replace('.', '\\.')}$`));
     await academy.getByRole('button', { name: copy('academy.takeExam'), exact: true }).press('Enter');
@@ -51,21 +55,20 @@ test.describe('the certificates of <tasuke-academy> (ADR-0170 §7)', () => {
     await expect(see(academy)).toBeVisible(); // in the article too, from now on
     await part(academy, 'back').press('Enter');
 
-    await mine(academy).press('Enter');
-    await expect(titled(academy, copy('academy.myCertificates'))).toBeFocused();
+    await seeMine(academy);
     const row = part(academy, 'certificate-button');
     await expect(row).toHaveText(new RegExp(`${ARTICLE}\\s+Obtenido el \\d{1,2} [a-z]{3} \\d{4}`));
     await row.press('Enter');
     await expect(certificate(academy)).toBeFocused();
     await academy.getByRole('button', { name: copy('academy.backTo', { place: copy('academy.myCertificates') }) }).press('Enter');
     await expect(row).toBeFocused();
-    await part(academy, 'back').press('Enter');
-    await expect(mine(academy)).toBeFocused();
+    await expect(mine(academy)).toHaveText(/^\s*Mis certificados\s+1\s*$/);
   });
 
   test('a name corrected in the product is put in the certificate when they ask for it', async ({ page }) => {
     const customer = newcomer();
     const before = await openAcademy(page, '', customer);
+    await goTo(before, copy('academy.paths'));
     await expect(part(before, 'path-button').filter({ hasText: PATH.title })).toContainText(copy('academy.withCertificate'));
     await finishPath(before);
     await see(before).click();
@@ -73,7 +76,7 @@ test.describe('the certificates of <tasuke-academy> (ADR-0170 §7)', () => {
     await expect(part(before, 'certificate-note')).toBeVisible();
 
     const academy = await openAcademy(page, `&name=${encodeURIComponent('Ana Pérez')}`, customer);
-    await mine(academy).click();
+    await seeMine(academy);
     await part(academy, 'certificate-button').click();
     await expect(part(academy, 'certificate-name')).toHaveText(NAME);
     await expect(part(academy, 'name-changed')).toContainText(copy('academy.nameChanged', { name: 'Ana Pérez' }));
@@ -97,7 +100,7 @@ test.describe('the certificates of <tasuke-academy> (ADR-0170 §7)', () => {
     await expect(academy).not.toContainText(NAME);
     await part(academy, 'back').click();
     await part(academy, 'back').click();
-    await mine(academy).click();
+    await seeMine(academy);
     await expect(part(academy, 'certificate-button')).toHaveText(/Anulado el \d{1,2} [a-z]{3} \d{4}/);
   });
 
@@ -191,9 +194,9 @@ test.describe('the certificates of <tasuke-academy> (ADR-0170 §7)', () => {
 
       const academy = await openAcademy(page, `&name=${encodeURIComponent('Maximiliano Aristegui-Goyenechea')}`, customer);
       await larger();
-      await expect(mine(academy)).toBeVisible();
+      await expect(part(academy, 'finished-paths')).toBeVisible();
       await expectNoSidewaysScroll(page);
-      await mine(academy).click();
+      await seeMine(academy);
       await expect(part(academy, 'certificate-button')).toBeVisible();
       await expectNoSidewaysScroll(page);
       await part(academy, 'certificate-button').click();
@@ -219,9 +222,10 @@ test.describe('the certificates of <tasuke-academy> (ADR-0170 §7)', () => {
     await expect(part(before, 'certificate')).toBeVisible();
 
     const academy = await openAcademy(page, `&name=${encodeURIComponent('Ana Pérez')}`, customer);
-    await expect(mine(academy)).toBeVisible();
+    await expect(part(academy, 'finished-paths')).toBeVisible();
     expect(await smallTargets(academy)).toEqual([]);
-    await mine(academy).click();
+    await seeMine(academy);
+    expect(await smallTargets(academy)).toEqual([]);
     await part(academy, 'certificate-button').click();
     await expect(part(academy, 'correct-name')).toBeVisible();
     await sharing(academy).click();

@@ -1,4 +1,4 @@
-import { academyArticleListSchema, academySchema, academySectionSchema, articleLinkListSchema, knowledgeSettingsSchema } from '@tasuke/contracts';
+import { academySchema, academySectionSchema, articleLinkListSchema, foundArticleListSchema, knowledgeSettingsSchema } from '@tasuke/contracts';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { ArchiveTopic } from '../src/products/application/archive-topic.js';
 import { academyWorld } from './support/academy-world.js';
@@ -19,7 +19,10 @@ describe('the academy of a customer (ADR-0170 §2, §8)', () => {
   const askSection = (who: Headers, id: string) => w.as(w.http.get(`/v1/me/academy/sections/${id}`), who);
   const section = async (who: Headers, id: string) => academySectionSchema.strict().parse((await askSection(who, id).expect(200)).body);
   const search = (who: Headers, body: object) => w.as(w.http.post('/v1/me/article-search'), who).send(body);
-  const found = async (who: Headers, q: string) => academyArticleListSchema.strict().parse((await search(who, { q, language: 'es' }).expect(200)).body).items.map(({ title }) => title);
+  const items = async (who: Headers, q: string) => foundArticleListSchema.strict().parse((await search(who, { q, language: 'es' }).expect(200)).body).items;
+  const found = async (who: Headers, q: string) => (await items(who, q)).map(({ title }) => title);
+  /** What is quoted of each article found, with the words that were looked for between brackets. */
+  const quoted = async (who: Headers, q: string) => (await items(who, q)).map(({ excerpt }) => excerpt.map((piece) => (piece.found ? `[${piece.text}]` : piece.text)).join('')).join('|');
 
   it('is gone through by the topics of the product, with its suggestions off', async () => {
     const [keys, gone] = [await topic('Claves', topicId), await topic('Lo que ya no está')];
@@ -32,9 +35,10 @@ describe('the academy of a customer (ADR-0170 §2, §8)', () => {
     expect(await academy(customer)).toEqual({
       name: null,
       paths: [],
+      current: null,
       sections: [
-        { id: topicId, label: 'Acceso', articleCount: 2, articles: [offered(change, 'Cambiar la clave'), offered(enter, 'Entrar')] },
-        { id: 'other', label: null, articleCount: 1, articles: [offered(loose, 'Suelto')] },
+        { id: topicId, label: 'Acceso', articleCount: 2 },
+        { id: 'other', label: null, articleCount: 1 },
       ],
       certificateCount: 0,
       companyProgress: false,
@@ -44,18 +48,21 @@ describe('the academy of a customer (ADR-0170 §2, §8)', () => {
     for (const id of [keys, gone, 'nada']) expect(w.problem(await askSection(customer, id).expect(404)).code).toBe('ACADEMY_SECTION_NOT_FOUND');
   });
 
-  it('is searched for what its articles say, which reaches neither the database nor the log', async () => {
+  it('is searched for what its articles say, and quotes it, which reaches neither the database nor the log', async () => {
     await published({ title: 'Invitar a alguien', text: `Le llega un ${CANARY}` });
     await published();
     const customer = await w.customer();
     await leavesNoTrace(CANARY, async () => {
       expect(await found(customer, `mi ${CANARY}`)).toEqual(['Invitar a alguien']);
+      expect(await quoted(customer, CANARY)).toBe(`Le llega un [${CANARY}]`);
       expect(await found(customer, CANARY.slice(0, 9))).toEqual(['Invitar a alguien']); // half written
       await search(customer, { q: CANARY.repeat(20) }).expect(422);
       await search(customer, { q: CANARY, sort: CANARY }).expect(422);
       await search(customer, { q: '' }).expect(422);
     });
     expect(await found(customer, 'clave')).toEqual(['Cambiar la clave']);
+    expect(await quoted(customer, 'clave')).toBe('Los pasos'); // its title says it
+    expect(await quoted(customer, 'pasos')).toBe('Los [pasos]|Los [pasos]');
     expect(await found(customer, 'nadie lo dice')).toEqual([]);
   });
 
@@ -66,17 +73,17 @@ describe('the academy of a customer (ADR-0170 §2, §8)', () => {
     const guide = await published({ title: 'Primeros pasos', topicIds: [learn.topicId] });
     await published(); // of a topic no alias leads to
     const customer = await w.groupCustomer(group);
-    expect(await academy(customer)).toEqual({ name: null, paths: [], sections: [{ id: learn.aliasId, label: 'Quiero aprender', articleCount: 1, articles: [expect.objectContaining({ id: guide })] }], certificateCount: 0, companyProgress: false });
+    expect(await academy(customer)).toEqual({ name: null, paths: [], current: null, sections: [{ id: learn.aliasId, label: 'Quiero aprender', articleCount: 1 }], certificateCount: 0, companyProgress: false });
     expect(await section(customer, learn.aliasId)).toMatchObject({ label: 'Quiero aprender', articles: [{ id: guide }], topics: [] });
     await askSection(customer, learn.topicId).expect(404);
     expect(await found(customer, 'clave')).toEqual(['Cambiar la clave']);
-    expect(await academy(await w.groupCustomer(await w.group()))).toEqual({ name: null, paths: [], sections: [], certificateCount: 0, companyProgress: false });
+    expect(await academy(await w.groupCustomer(await w.group()))).toEqual({ name: null, paths: [], current: null, sections: [], certificateCount: 0, companyProgress: false });
   });
 
   it('is only for customers, each of their own product', async () => {
     await published();
     const foreigner = await w.customer({}, w.productB, 'B');
-    expect(await academy(foreigner)).toEqual({ name: null, paths: [], sections: [], certificateCount: 0, companyProgress: false });
+    expect(await academy(foreigner)).toEqual({ name: null, paths: [], current: null, sections: [], certificateCount: 0, companyProgress: false });
     await askSection(foreigner, topicId).expect(404);
     expect(await found(foreigner, 'clave')).toEqual([]);
     for (const who of [w.agent(w.ada), editor, w.service(w.serviceKeyA)]) {

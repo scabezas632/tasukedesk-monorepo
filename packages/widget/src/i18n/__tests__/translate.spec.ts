@@ -42,7 +42,7 @@ describe('translate', () => {
 
   // ADR-0170 §8: the academy has a catalog of its own, which the widget's file does not carry, and reads the shared one too.
   it("answers the academy with its own copy and with everybody's", () => {
-    expect(translateAcademy('es', 'academy.all', { count: '12' })).toBe('Ver los 12 artículos');
+    expect(translateAcademy('es', 'academy.allPaths', { count: '12' })).toBe('Ver las 12 rutas');
     expect(translateAcademy('en', 'academy.search')).toBe('Search the academy');
     expect(translateAcademy('en', 'common.retry')).toBe(translate('en', 'common.retry'));
     expect(keysOf(academyEs).filter((key) => keysOf(es).includes(key))).toEqual([]);

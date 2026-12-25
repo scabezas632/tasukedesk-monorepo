@@ -270,9 +270,15 @@ const completion = articleCompletionSchema.nullable();
 /** What a customer sees of an article in the academy and in its search, before opening it. */
 export const academyArticleSchema = offeredArticleSchema.extend({ completion }).meta({ id: 'AcademyArticle' });
 export type AcademyArticle = z.infer<typeof academyArticleSchema>;
+/** A piece of what is quoted of an article, in plain text and in order. `found`: it is a word that was looked for. */
+export const excerptPieceSchema = z.object({ text: z.string(), found: z.boolean() }).meta({ id: 'ExcerptPiece' });
+export type ExcerptPiece = z.infer<typeof excerptPieceSchema>;
+/** An article that the search of the academy found. `excerpt`: its summary, or the piece of its text that says what the summary does not, cut when it is long. */
+export const foundArticleSchema = academyArticleSchema.extend({ excerpt: z.array(excerptPieceSchema) }).meta({ id: 'FoundArticle' });
+export type FoundArticle = z.infer<typeof foundArticleSchema>;
 /** At most twenty, the best first. */
-export const academyArticleListSchema = z.object({ items: z.array(academyArticleSchema) }).meta({ id: 'AcademyArticleList' });
-export type AcademyArticleList = z.infer<typeof academyArticleListSchema>;
+export const foundArticleListSchema = z.object({ items: z.array(foundArticleSchema) }).meta({ id: 'FoundArticleList' });
+export type FoundArticleList = z.infer<typeof foundArticleListSchema>;
 
 const wholeFromOne = z.int().min(1);
 /** ADR-0170 §6: an exam before the customer opens it, at `GET /v1/me/exams/:id` under the id of its article or its path. `passMark`: which part of it has to be right, in percent. `passedAt`: when they passed it, for good. */
@@ -295,15 +301,17 @@ export type AcademyPath = z.infer<typeof academyPathSchema>;
 
 /**
  * `GET /v1/me/academy` (ADR-0170 §2, §5, §8): what a customer finds when they open the academy. `name`: the one its product gave it; `null` while it has none, and for a group, which has
- * several. `paths`: those the customer is in the middle of first, and the ones they finished last. Its sections are the topics of the product that nothing contains, by name, and at the end,
- * under the id `other` and without a `label`, what no topic leads to; for a group, the aliases it offers, in its order. A path or a section with nothing to read is not there. `articles`: the
- * first five of each section, by title. `certificateCount`: how many `GET /v1/me/certificates` has. `companyProgress`: whether `GET /v1/me/company-progress/people` answers this customer.
+ * several. `paths`: those the customer is in the middle of first, and the ones they finished last. `current`: the first of them that is not finished, whole, which is the one they go on with;
+ * `null` when none is left. Its sections are the topics of the product that nothing contains, by name, and at the end, under the id `other` and without a `label`, what no topic leads to; for a
+ * group, the aliases it offers, in its order. A path or a section with nothing to read is not there. `certificateCount`: how many `GET /v1/me/certificates` has. `companyProgress`: whether
+ * `GET /v1/me/company-progress/people` answers this customer.
  */
 export const academySchema = z
   .object({
     name: z.string().nullable(),
     paths: z.array(academyPathSummarySchema),
-    sections: z.array(z.object({ id: z.string(), label: z.string().nullable(), articleCount, articles: z.array(academyArticleSchema) }).meta({ id: 'AcademySectionSummary' })),
+    current: academyPathSchema.nullable(),
+    sections: z.array(z.object({ id: z.string(), label: z.string().nullable(), articleCount }).meta({ id: 'AcademySectionSummary' })),
     certificateCount: z.int().min(0),
     companyProgress: z.boolean(),
   })
