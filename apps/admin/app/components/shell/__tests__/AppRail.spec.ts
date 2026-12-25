@@ -117,7 +117,7 @@ describe('the rail', () => {
 
   it('is visibly a switcher when there is more than one product', () => {
     const wrapper = mountRail({ ...base, products: [...products, { id: 'p2', name: 'Alfa', prefix: 'ALF' }] });
-    expect(wrapper.get('[data-part="trigger"]').text()).toContain('Cambiar');
+    expect(wrapper.get('[data-part="trigger"]').text()).toBe('iBuilder');
     expect(wrapper.find('[data-part="trigger"] svg').exists()).toBe(true);
   });
 
@@ -193,7 +193,6 @@ describe('the rail in Dojo', () => {
     const wrapper = mountRail({ ...dojo, triage: { member: true, pending: 3 }, escalations: true, myEscalations: true, navigation: { ...empty, directory: [page('contacts', 'shell.directory.contacts', '/contacts')] } });
     const nav = wrapper.get('nav[aria-label="Principal"]');
     expect(nav.findAll('a').map((link) => [link.text(), link.attributes('href'), link.attributes('aria-current')])).toEqual([['Artículos', '/dojo', 'page']]);
-    expect(wrapper.get('.rail__brand').attributes('href')).toBe('/dojo');
   });
 
   it('has the settings of the product for who administers it, and only the page that is open is current', () => {
@@ -207,10 +206,21 @@ describe('the rail in Dojo', () => {
     expect(mountRail(dojo).get('[data-part="switcher-name"]').text()).toBe('Mesa de ayuda');
   });
 
-  it('offers the other application, from both, only to who has both', () => {
-    expect(mountRail(dojo).get('nav[aria-label="Aplicaciones"]').text()).toContain('Desk');
-    expect(mountRail({ ...base, applications: ['desk', 'dojo'] }).get('nav[aria-label="Aplicaciones"]').text()).toContain('Dojo');
-    expect(mountRail(base).find('nav[aria-label="Aplicaciones"]').exists()).toBe(false);
-    expect(mountRail({ ...dojo, applications: ['dojo'] }).find('nav[aria-label="Aplicaciones"]').exists()).toBe(false);
+  it('makes the brand the switcher of who has both applications, saying the product they stay in', async () => {
+    const wrapper = mountRail({ ...dojo, keptProduct: 'Mesa de ayuda' });
+    expect(wrapper.find('.rail__brand').exists()).toBe(false);
+    await wrapper.get('[data-part="application-switcher"]').trigger('click');
+    expect(wrapper.get('nav[aria-label="Aplicaciones"]').text()).toContain('Desk');
+    expect(wrapper.text()).toContain('Al cambiar sigues en Mesa de ayuda.');
+    expect(mountRail({ ...base, applications: ['desk', 'dojo'] }).get('[data-part="application-switcher"]').text()).toContain('Desk');
+  });
+
+  it.each([
+    ['desk', base, '/inbox', 'Tasuke Desk, ir a la bandeja'],
+    ['dojo', { ...dojo, applications: ['dojo'] }, '/dojo', 'Tasuke Dojo, ir a los artículos'],
+  ])('keeps the brand a link home for who only has %s', (_, props, home, name) => {
+    const wrapper = mountRail(props);
+    expect(wrapper.find('[data-part="application-switcher"]').exists()).toBe(false);
+    expect([wrapper.get('.rail__brand').attributes('href'), wrapper.get('.rail__brand').attributes('aria-label')]).toEqual([home, name]);
   });
 });

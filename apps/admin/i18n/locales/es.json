@@ -1851,7 +1851,6 @@
       "search": "Buscar producto",
       "products": "Productos",
       "none": "Ningún producto coincide",
-      "change": "Cambiar",
       "platform": "Tasuke Desk · Organización"
     },
     "skip": "Saltar al contenido",
@@ -1870,7 +1869,13 @@
     "applications": {
       "label": "Aplicaciones",
       "desk": "Desk",
-      "dojo": "Dojo"
+      "dojo": "Dojo",
+      "switch": "Tasuke {application}. Cambiar de aplicación",
+      "lines": {
+        "desk": "Tickets y respuestas a los clientes",
+        "dojo": "Artículos, rutas y certificados"
+      },
+      "stays": "Al cambiar sigues en {product}."
     },
     "dojo": {
       "brand": "Tasuke Dojo, ir a los artículos",

@@ -66,10 +66,9 @@ test.describe('the products of the organization', () => {
 
     await test.step('the product switcher has it, as the product in use', async () => {
       const shown = page.locator('[data-part="switcher-name"]');
-      await expect(shown).toHaveText(prefix); // the rail shows the prefix, whole, and keeps the name as its tooltip
-      await expect(shown).toHaveAttribute('title', name);
+      await expect(shown).toHaveText(name);
       const clipped = await shown.evaluate((element) => element.scrollWidth > element.clientWidth || element.scrollHeight > element.clientHeight + 1);
-      expect(clipped, 'the prefix is cut').toBe(false);
+      expect(clipped, 'the name is cut').toBe(false);
       const trigger = page.locator('[data-part="trigger"]');
       const crowded = await trigger.evaluate((element) => element.scrollWidth > element.clientWidth);
       expect(crowded, 'the switcher overflows the rail').toBe(false);

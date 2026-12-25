@@ -15,13 +15,13 @@ import type { ApplicationId } from '../../utils/applications';
 import { initialsOf } from '../../utils/select-marks';
 
 /**
- * The indigo rail: the torii mark, the product in use, the views of the queue and the work entries, then the areas that depend on role (Producto, Organización: one link per section,
+ * The indigo rail: the brand (the torii mark), the product in use, the views of the queue and the work entries, then the areas that depend on role (Producto, Organización: one link per section,
  * DESIGN.md, Target layout; Directorio). A section appears only with pages whose screens exist; its pages are listed on the section's own page, never here.
  * The queue views carry no counts: the API has no count to give, and the rail does not invent one. The triage queue (ADR-0018, ADR-0051) is the exception: its link shows to the agents
  * who work it (any agent with a team), with the number of tickets waiting that the API gives them. The escalations (ADR-0055) show to the agents with a queue of them: a specialist team
  * of the product, or its supervisors.
- * ADR-0170 §8: in Dojo the menu is Dojo's own and nothing of Desk shows: no queue, no triage or escalations, no section of the product or the organization. The brand, the product and
- * the foot are the same in both applications; the switcher between them shows only to who has the two. `dojoAccess` is what the agent may do in the product in use there: it decides
+ * ADR-0170 §8: in Dojo the menu is Dojo's own and nothing of Desk shows: no queue, no triage or escalations, no section of the product or the organization. The product and the foot are
+ * the same in both applications; who has the two changes between them with the brand, and `keptProduct` is the product they would stay in. `dojoAccess` is what the agent may do in the product in use there: it decides
  * their menu.
  * The foot holds the agent's name (their profile), the sign-out and the version; the language and the theme are set only in the agent's preferences, at /profile (ADR-0102 §1.1, amended 2026-11-13).
  * The foot stays in view: with the height for it the navigation scrolls on its own above the foot; with little height or heavy zoom everything scrolls together (DESIGN.md, Navigation).
@@ -30,11 +30,12 @@ import { initialsOf } from '../../utils/select-marks';
  * It opens «Cambios recientes» (`/changelog`), what each version brought in plain words; `versionNews` adds «Nuevo» while there is a release the agent has not seen there.
  */
 const props = withDefaults(
-  defineProps<{ application?: ApplicationId; applications?: readonly ApplicationId[]; dojoAccess?: ArticleAccess | undefined; products: readonly ProductRef[]; productId: string; view: View | undefined; agentName: string; agentAvatar?: string | undefined; agentId?: string | undefined; navigation: SectionNavigation; currentPath?: string; triage?: TriageSummary | null; triageActive?: boolean; escalations?: boolean; escalationsActive?: boolean; myEscalations?: boolean; myEscalationsTo?: string; myEscalationsActive?: boolean; version?: string | undefined; versionNews?: boolean }>(),
+  defineProps<{ application?: ApplicationId; applications?: readonly ApplicationId[]; dojoAccess?: ArticleAccess | undefined; keptProduct?: string | undefined; products: readonly ProductRef[]; productId: string; view: View | undefined; agentName: string; agentAvatar?: string | undefined; agentId?: string | undefined; navigation: SectionNavigation; currentPath?: string; triage?: TriageSummary | null; triageActive?: boolean; escalations?: boolean; escalationsActive?: boolean; myEscalations?: boolean; myEscalationsTo?: string; myEscalationsActive?: boolean; version?: string | undefined; versionNews?: boolean }>(),
   {
     application: 'desk',
     applications: () => [],
     dojoAccess: undefined,
+    keptProduct: undefined,
     currentPath: '',
     triage: null,
     triageActive: false,
@@ -71,25 +72,27 @@ const ICONS: Record<View, IconName> = { inbox: 'inbox', assigned: 'user', unassi
 <template>
   <div class="rail">
     <div class="rail__top">
-      <NuxtLink
-        class="rail__brand"
-        :to="application === 'dojo' ? '/dojo' : '/inbox'"
-        :aria-label="t(application === 'dojo' ? 'shell.dojo.brand' : 'shell.brand')"
+      <ApplicationSwitcher
+        :applications="applications"
+        :current="application"
+        :product="keptProduct"
       >
-        <img
-          src="/brand/logo-mark-on-dark.webp"
-          width="144"
-          height="87"
-          alt=""
+        <NuxtLink
+          class="rail__brand"
+          :to="application === 'dojo' ? '/dojo' : '/inbox'"
+          :aria-label="t(application === 'dojo' ? 'shell.dojo.brand' : 'shell.brand')"
         >
-      </NuxtLink>
+          <img
+            src="/brand/logo-mark-on-dark.webp"
+            width="144"
+            height="87"
+            alt=""
+          >
+        </NuxtLink>
+      </ApplicationSwitcher>
       <!-- SP-17: the bell of the agent's notices, beside the mark where the rail is the shell (the layout puts it in the top bar on a phone). -->
       <slot name="notifications" />
     </div>
-    <ApplicationSwitcher
-      :applications="applications"
-      :current="application"
-    />
     <!-- Dojo names only its own products: while they are being read there is nothing to name yet. -->
     <ProductSwitcher
       v-if="application === 'desk' || products.length > 0"
@@ -270,11 +273,11 @@ const ICONS: Record<View, IconName> = { inbox: 'inbox', assigned: 'user', unassi
   --color-focus: var(--color-focus-on-rail);
 }
 
+/* No gap: the application switcher and the bell share a rail of 200 px. */
 .rail__top {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-2);
 }
 
 .rail__brand {

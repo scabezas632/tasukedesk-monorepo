@@ -360,9 +360,10 @@ e instalación. «Tasuke Dojo» nombra la aplicación del equipo; «la academia�
 - **Falta revisar los registros de marcas** antes de usarlo en público.
 
 **El selector de aplicación**
-- Está en el menú de las dos aplicaciones. Al cambiar de una a otra se conserva el producto elegido, si la persona
-  también lo ve en la otra.
-- Muestra solo las aplicaciones a las que la persona tiene acceso (§9). Con una sola, no aparece.
+- Es la marca, en las dos aplicaciones: el botón con el logotipo y el nombre de la aplicación abre una lista que dice
+  para qué es cada una. En un teléfono está en la barra de arriba.
+- Al cambiar de una a otra se conserva el producto elegido, si la persona también lo ve en la otra; la lista lo avisa.
+- Muestra solo las aplicaciones a las que la persona tiene acceso (§9). Con una sola, la marca lleva al inicio.
 - No se llama «selector de producto» porque ese ya existe: elige entre los productos de la empresa.
 
 **La academia dentro del producto**

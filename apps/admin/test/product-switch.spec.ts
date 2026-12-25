@@ -26,7 +26,7 @@ async function chooseProduct(page: Page, world: Workspace): Promise<void> {
   await page.locator('[data-part="trigger"]').click();
   await page.getByRole('searchbox', { name: message('shell.switcher.search') }).fill(`Producto ${world.prefix}`);
   await page.getByRole('listbox', { name: message('shell.switcher.products') }).getByRole('option').first().click();
-  await expect(productInUse(page)).toHaveText(world.prefix);
+  await expect(productInUse(page)).toHaveText(`Producto ${world.prefix}`);
 }
 
 /** An escalation of a new ticket of `world` to its team «Tecnología», which `worker` works too, so its queue is in their rail. */
@@ -48,7 +48,7 @@ test.describe('the product in use and the ticket on screen', () => {
     await signIn(page, first.agent);
     await page.goto(`/inbox/${ticket.id}?product=${first.productId}&topic=${first.topics.access}`);
     await expect(detail(page).locator('[data-part="number"]')).toHaveText(ticket.number);
-    await expect(productInUse(page)).toHaveText(first.prefix);
+    await expect(productInUse(page)).toHaveText(`Producto ${first.prefix}`);
 
     await chooseProduct(page, second);
 
@@ -64,12 +64,12 @@ test.describe('the product in use and the ticket on screen', () => {
     const other = await second.openTicket({ body: 'No veo mis pagos', subject: 'Pagos' });
     await signIn(page, first.agent);
     await page.goto(`/inbox?product=${first.productId}`);
-    await expect(productInUse(page)).toHaveText(first.prefix);
+    await expect(productInUse(page)).toHaveText(`Producto ${first.prefix}`);
 
     await page.goto(`/inbox/${other.id}`);
 
     await expect(detail(page).locator('[data-part="number"]')).toHaveText(other.number);
-    await expect(productInUse(page)).toHaveText(second.prefix);
+    await expect(productInUse(page)).toHaveText(`Producto ${second.prefix}`);
     await expect(assignee(page).locator('option', { hasText: colleague })).toHaveCount(1);
   });
 
@@ -79,7 +79,7 @@ test.describe('the product in use and the ticket on screen', () => {
     const other = await second.openTicket({ body: 'No veo mis pagos', subject: 'Pagos' });
     await signIn(page, first.agent);
     await page.goto(`/inbox?product=${first.productId}&topic=${first.topics.access}&priority=NORMAL`);
-    await expect(productInUse(page)).toHaveText(first.prefix);
+    await expect(productInUse(page)).toHaveText(`Producto ${first.prefix}`);
 
     await chooseProduct(page, second);
 
@@ -94,7 +94,7 @@ test.describe('the product in use and the ticket on screen', () => {
     await signIn(page, first.agent);
     await page.goto(`/escalations/${open.id}?product=${first.productId}`);
     await expect(escalationHeading(page, open.teamName)).toBeVisible();
-    await expect(productInUse(page)).toHaveText(first.prefix);
+    await expect(productInUse(page)).toHaveText(`Producto ${first.prefix}`);
 
     await chooseProduct(page, second);
 
@@ -109,11 +109,11 @@ test.describe('the product in use and the ticket on screen', () => {
     const other = await escalationIn(second, first.agent.id);
     await signIn(page, first.agent);
     await page.goto(`/inbox?product=${first.productId}`);
-    await expect(productInUse(page)).toHaveText(first.prefix);
+    await expect(productInUse(page)).toHaveText(`Producto ${first.prefix}`);
 
     await page.goto(`/escalations/${other.id}`);
 
-    await expect(productInUse(page)).toHaveText(second.prefix);
+    await expect(productInUse(page)).toHaveText(`Producto ${second.prefix}`);
     await expect(escalationHeading(page, other.teamName)).toBeVisible();
   });
 
@@ -123,18 +123,18 @@ test.describe('the product in use and the ticket on screen', () => {
     const ticket = await first.openTicket({ body: 'No puedo entrar', subject: 'Acceso' });
     await signIn(page, first.agent);
     await page.goto(`/inbox/${ticket.id}?product=${first.productId}`);
-    await expect(productInUse(page)).toHaveText(first.prefix);
+    await expect(productInUse(page)).toHaveText(`Producto ${first.prefix}`);
 
     const tab = await context.newPage();
     await tab.goto('/inbox');
-    await expect(productInUse(tab), 'a new tab opens in the product chosen last').toHaveText(first.prefix);
+    await expect(productInUse(tab), 'a new tab opens in the product chosen last').toHaveText(`Producto ${first.prefix}`);
     await chooseProduct(tab, second);
 
     // Used again after the choice made in the other tab, so a change that came from it would already show.
     await page.bringToFront();
     await page.locator('[data-part="trigger"]').click();
     await expect(page.getByRole('searchbox', { name: message('shell.switcher.search') })).toBeVisible();
-    await expect(productInUse(page)).toHaveText(first.prefix);
+    await expect(productInUse(page)).toHaveText(`Producto ${first.prefix}`);
     await expect(detail(page).locator('[data-part="number"]')).toHaveText(ticket.number);
     await expect(assignee(page).locator('option', { hasText: colleague })).toHaveCount(0);
   });

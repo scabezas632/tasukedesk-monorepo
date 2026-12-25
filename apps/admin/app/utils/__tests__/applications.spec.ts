@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AgentMe } from '@tasuke/sdk';
-import { applicationAt, applicationsOf, applicationInUse, landingPath, redirectFor } from '../applications';
+import { applicationAt, applicationsOf, applicationInUse, landingPath, redirectFor, staysInProduct } from '../applications';
 
 const me = (overrides: Partial<AgentMe>): AgentMe =>
   ({ kind: 'AGENT', id: 'a', displayName: 'Ada', active: true, platformAdmin: false, memberships: [], knowledgeMemberships: [], teamIds: [], ...overrides }) as AgentMe;
@@ -68,5 +68,27 @@ describe('where an agent goes', () => {
     expect(landingPath(me({ memberships: desk.memberships, preferences: { initialView: 'assigned' } as AgentMe['preferences'] }))).toBe('/assigned');
     expect(landingPath(both)).toBe('/inbox');
     expect(landingPath(undefined)).toBe('/inbox');
+  });
+});
+
+// What the switcher promises («Al cambiar sigues en…»): only when the other application shows the same product.
+describe('the product kept when the application changes', () => {
+  it.each<[string, AgentMe, string, string, boolean]>([
+    ['Desk to Dojo with a role in Desk in it: every member reads what is published', desk, 'desk', 'p1', true],
+    ['Desk to Dojo with a role in Dojo in it', both, 'desk', 'p2', true],
+    ['Desk to Dojo with no role in it, as the administrator of the organization', ownerWriter, 'desk', 'p9', false],
+  ])('%s', (_, agent, from, productId, kept) => {
+    expect(staysInProduct({ me: agent, from: from as 'desk', productId, deskProductId: productId })).toBe(kept);
+  });
+
+  it('keeps it from Dojo to Desk only when Desk would show that same product', () => {
+    expect(staysInProduct({ me: both, from: 'dojo', productId: 'p1', deskProductId: 'p1' })).toBe(true);
+    expect(staysInProduct({ me: both, from: 'dojo', productId: 'p2', deskProductId: 'p1' })).toBe(false);
+  });
+
+  it('promises nothing without a product or without knowing who the agent is', () => {
+    expect(staysInProduct({ me: both, from: 'desk', productId: undefined, deskProductId: undefined })).toBe(false);
+    expect(staysInProduct({ me: undefined, from: 'desk', productId: 'p1', deskProductId: 'p1' })).toBe(false);
+    expect(staysInProduct({ me: both, from: 'dojo', productId: undefined, deskProductId: undefined })).toBe(false);
   });
 });

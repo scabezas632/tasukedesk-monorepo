@@ -13,12 +13,10 @@ const products = [
 const make = (current = 'p1') => mount(ProductSwitcher, { props: { products, current }, attachTo: document.body });
 
 describe('the product switcher', () => {
-  it('shows the prefix of the product in use, with its full name as the accessible name and the tooltip, and keeps the list closed', () => {
+  it('shows the whole name of the product in use, says what pressing it does and keeps the list closed', () => {
     const wrapper = make();
     const trigger = wrapper.get('[data-part="trigger"]');
-    const name = wrapper.get('[data-part="switcher-name"]');
-    expect(name.text()).toBe('IBU');
-    expect(name.attributes('title')).toBe('iBuilder');
+    expect(trigger.text()).toBe('iBuilder');
     expect(trigger.attributes('aria-label')).toBe(es.shell.switcher.label.replace('{product}', 'iBuilder'));
     expect(trigger.attributes('aria-expanded')).toBe('false');
     expect(wrapper.find('[role="listbox"]').exists()).toBe(false);
@@ -63,13 +61,10 @@ describe('the product switcher', () => {
     wrapper.unmount();
   });
 
-  it('is only a label when there is one product: nothing to switch to, its prefix shown and its full name said', () => {
+  it('is only a label when there is one product: nothing to switch to', () => {
     const wrapper = mount(ProductSwitcher, { props: { products: [products[0]!], current: 'p1' } });
     expect(wrapper.find('button').exists()).toBe(false);
-    const name = wrapper.get('[data-part="switcher-name"]');
-    expect(name.text()).toBe('IBU');
-    expect(name.attributes('title')).toBe('iBuilder');
-    expect(wrapper.get('.sr-only').text()).toBe('iBuilder');
+    expect(wrapper.text()).toBe('iBuilder');
   });
 
   it('names the platform instead of leaving an empty block when no product is in use', () => {
@@ -105,23 +100,16 @@ describe('the product switcher', () => {
   });
 });
 
-// ADR-0170 §9: Dojo reads only the name of a product, so the switcher there has no prefix to show.
+// ADR-0170 §9: Dojo reads only the name of a product, without its prefix.
 describe('the product switcher without prefixes', () => {
   const named = [{ id: 'p1', name: 'Mesa de ayuda' }, { id: 'p2', name: 'Pagos' }];
 
-  it('shows the name whole, once, on the block and in the list, and finds by it', async () => {
+  it('shows the name in use and finds by name in the list', async () => {
     const wrapper = mount(ProductSwitcher, { props: { products: named, current: 'p1' }, attachTo: document.body });
     expect(wrapper.get('[data-part="trigger"]').text()).toBe('Mesa de ayuda');
-    expect(wrapper.get('[data-part="trigger"]').attributes('aria-label')).toBe(es.shell.switcher.label.replace('{product}', 'Mesa de ayuda'));
     await wrapper.get('[data-part="trigger"]').trigger('click');
     await wrapper.get('input[type="search"]').setValue('pag');
     expect(wrapper.findAll('[role="option"]').map((option) => option.text())).toEqual(['Pagos']);
     wrapper.unmount();
-  });
-
-  it('is only its name when there is one', () => {
-    const wrapper = mount(ProductSwitcher, { props: { products: [named[0]!], current: 'p1' } });
-    expect(wrapper.text()).toBe('Mesa de ayuda');
-    expect(wrapper.get('[data-part="switcher-name"]').attributes('aria-hidden')).toBeUndefined();
   });
 });

@@ -16,9 +16,6 @@ const query = ref('');
 const current = computed(() => props.products.find((product) => product.id === props.current));
 /** What the block says: the product in use, or the platform on the screens that belong to no product. */
 const name = computed(() => current.value?.name ?? t('shell.switcher.platform'));
-/** The rail is narrow: a product is shown by its prefix (two to five capitals, `IBU`), its full name kept as the tooltip, the accessible name and in the list. The platform keeps its words, and so does a product read without its prefix (Dojo, ADR-0170 §9). */
-const short = computed(() => current.value?.prefix ?? name.value);
-const title = computed(() => (current.value?.prefix === undefined ? undefined : current.value.name));
 const found = computed(() => searchProducts(props.products, query.value));
 
 function onToggle(next: boolean): void {
@@ -40,15 +37,8 @@ function choose(id: string, close: () => void): void {
     >
       <span
         class="switcher__name"
-        :class="{ 'switcher__name--prefix': title !== undefined }"
         data-part="switcher-name"
-        :title="title"
-        :aria-hidden="title === undefined ? undefined : 'true'"
-      >{{ short }}</span>
-      <span
-        v-if="title !== undefined"
-        class="sr-only"
-      >{{ title }}</span>
+      >{{ name }}</span>
     </p>
     <UiMenu
       v-else
@@ -64,23 +54,13 @@ function choose(id: string, close: () => void): void {
       @update:open="onToggle"
     >
       <template #trigger>
-        <UiIcon
-          name="swap"
-          :size="16"
-        />
         <span
           class="switcher__name"
-          :class="{ 'switcher__name--prefix': title !== undefined }"
           data-part="switcher-name"
-          :title="title"
-        >{{ short }}</span>
-        <span
-          v-if="title !== undefined || current === undefined"
-          class="switcher__change"
-        >{{ t('shell.switcher.change') }}</span>
+        >{{ name }}</span>
         <UiIcon
           name="chevron-down"
-          :size="16"
+          :size="18"
         />
       </template>
       <template #default="{ close }">
@@ -134,64 +114,41 @@ function choose(id: string, close: () => void): void {
   position: relative;
 }
 
-.switcher__single {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
+/* A plain row of the rail, the same in both applications: the name, the chevron and a line under it. */
+.switcher__single,
+.switcher :deep(.switcher__trigger) {
   width: 100%;
   min-height: var(--tap);
   padding: var(--space-2) var(--space-3);
-  font-weight: 600;
+  font-weight: 700;
   color: var(--color-rail-ink);
+  border: 0;
+  border-bottom: 1px solid var(--color-rail-divider);
+  border-radius: 0;
 }
 
-/*
- * The trigger is the rail (12.5rem) less its padding: 142px inside a 16px padding, 150px inside this 12px one. A five-letter prefix (the domain's longest,
- * `^[A-Z]{2,5}$`) is about 56px, «Cambiar» 46px, the two icons 32px and the three 4px gaps 12px: 146px. The prefix never shrinks; «Cambiar» is the
- * one part that gives way, cut with an ellipsis, when a wide prefix (WMWMW) or a longer translation still does not fit.
- */
-.switcher :deep(.switcher__trigger) {
-  padding-inline: var(--space-3);
-  background: var(--color-rail-hover);
-  border: 1px solid var(--color-rail-edge);
-  font-weight: 600;
+.switcher__single {
+  display: flex;
+  align-items: center;
+  margin: 0;
 }
 
 .switcher :deep(.switcher__trigger .btn__label) {
   justify-content: space-between;
-  gap: var(--space-1);
+  gap: var(--space-2);
   width: 100%;
   min-width: 0;
 }
 
 .switcher :deep(.switcher__trigger svg) {
   flex-shrink: 0;
-}
-
-.switcher__change {
-  flex: 0 1 auto;
-  min-width: 0;
-  margin-inline-start: auto;
-  overflow: hidden;
-  font-size: var(--text-xs);
-  font-weight: 500;
   color: var(--color-rail-muted);
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .switcher__name {
   min-width: 0;
   overflow-wrap: anywhere; /* a long name ("Tasuke Desk · Plataforma") goes to a second line: it is the name of where the agent is, not something to cut */
   text-align: start;
-}
-
-.switcher__name--prefix {
-  font-family: var(--font-title);
-  letter-spacing: 0.06em;
-  flex-shrink: 0;
-  white-space: nowrap; /* a prefix is at most five capitals: it fits the rail whole, never cut or wrapped */
 }
 
 .switcher :deep(.switcher__panel) {

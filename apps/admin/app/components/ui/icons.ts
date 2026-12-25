@@ -1,6 +1,7 @@
 /** The icons of the panel: drawn here on a 24 px grid with one 1.75 px round stroke, so they all weigh the same. Kept in a module of their own so TypeScript code can name them (`IconName`). */
 export const ICON_PATHS = {
   inbox: 'M3 13l2.6-7.2A1 1 0 0 1 6.5 5.2h11a1 1 0 0 1 .9.6L21 13v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z M3 13h5.5l1 2.5h5l1-2.5H21',
+  book: 'M12 6.8C9.8 5.2 6.9 4.7 3.5 5v13c3.4-.3 6.3.2 8.5 1.8 2.2-1.6 5.1-2.1 8.5-1.8V5c-3.4-.3-6.3.2-8.5 1.8z M12 6.8v13',
   user: 'M12 4.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z M5 20c0-3.5 3.1-6 7-6s7 2.5 7 6',
   unassigned: 'M12 4.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z M5 20c0-3.5 3.1-6 7-6s7 2.5 7 6 M17.5 4l3 3 M20.5 4l-3 3',
   trash: 'M4 7h16 M9 7V4.5h6V7 M6 7l1 13h10l1-13 M10 11v6 M14 11v6',

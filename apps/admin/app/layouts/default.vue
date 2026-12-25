@@ -11,8 +11,10 @@ import { redirectToLogin } from '../utils/login-redirect';
 import { leavePanel } from '../utils/logout';
 import AppRail from '../components/shell/AppRail.vue';
 import SectionNav from '../components/shell/SectionNav.vue';
+import { staysInProduct } from '../utils/applications';
 import { currentSection, SECTION_ROW_SHOWN } from '../utils/navigation';
 import type { ProductRef } from '../utils/navigation';
+import ApplicationSwitcher from '../components/shell/ApplicationSwitcher.vue';
 import NotificationBellContainer from '../components/shell/NotificationBellContainer.vue';
 import { listAvatarOf } from '../utils/agent-avatar';
 import ChangelogAnnouncement from '../components/changelog/ChangelogAnnouncement.vue';
@@ -95,6 +97,10 @@ const section = computed(() => {
 });
 
 const currentProductName = computed(() => shownProducts.value.find((product) => product.id === shownProductId.value)?.name ?? '');
+/** ADR-0170 §8: the product the switcher of applications says the agent stays in; none when they would not. */
+const keptProduct = computed(() =>
+  staysInProduct({ me: agent.value, from: application.value, productId: shownProductId.value, deskProductId: productId.value }) ? currentProductName.value : undefined,
+);
 /** What the row names at its end: the product, or the organization for a section of the organization, which is about no product. */
 const sectionScope = computed(() => (navigation.value.platform?.some((entry) => entry.id === section.value?.id) === true ? t('shell.platform.title') : currentProductName.value));
 provide(SECTION_ROW_SHOWN, computed(() => section.value !== undefined));
@@ -134,7 +140,18 @@ function openChangelog(): void {
       >
         <UiIcon name="menu" />
       </button>
-      <span class="topbar__product">{{ currentProductName }}</span>
+      <ApplicationSwitcher
+        v-if="compact && applications.length > 1"
+        class="topbar__apps"
+        bar
+        :applications="applications"
+        :current="application"
+        :product="keptProduct"
+      />
+      <span
+        class="topbar__product"
+        :title="currentProductName"
+      >{{ currentProductName }}</span>
       <NotificationBellContainer
         v-if="compact && agent"
         class="topbar__bell"
@@ -148,7 +165,8 @@ function openChangelog(): void {
     >
       <AppRail
         :application="application"
-        :applications="applications"
+        :applications="compact ? [] : applications"
+        :kept-product="keptProduct"
         :dojo-access="dojo.product.value?.access"
         :products="shownProducts"
         :product-id="shownProductId ?? ''"
@@ -349,7 +367,18 @@ function openChangelog(): void {
     margin-inline-start: auto;
   }
 
+  .topbar__apps {
+    flex: none;
+  }
+
+  /* Beside the switcher the product ends the bar, before the bell, and is what gives way when the bar is narrow. */
+  .topbar__apps ~ .topbar__product {
+    flex: 1;
+    text-align: end;
+  }
+
   .topbar__product {
+    min-width: 0;
     font-weight: 600;
     overflow: hidden;
     text-overflow: ellipsis;

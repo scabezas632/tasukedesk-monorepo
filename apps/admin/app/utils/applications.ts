@@ -45,6 +45,16 @@ export function redirectFor(me: AgentMe, path: string): string | undefined {
   return APPLICATION_HOME[applications[0] ?? 'desk'];
 }
 
+/**
+ * Whether going to the other application leaves the agent in the product they are in: what the switcher may promise. Dojo opens every product the agent has a role in, of either
+ * application; Desk opens the one `useWorkspace` resolves (`deskProductId`), which is another when the one in use in Dojo is not of Desk.
+ */
+export function staysInProduct({ me, from, productId, deskProductId }: { me: AgentMe | undefined; from: ApplicationId; productId: string | undefined; deskProductId: string | undefined }): boolean {
+  if (me === undefined || productId === undefined) return false;
+  if (from === 'dojo') return productId === deskProductId;
+  return [...me.memberships, ...(me.knowledgeMemberships ?? [])].some((membership) => membership.productId === productId);
+}
+
 /** Where a visit to `/` lands: the agent's initial view (ADR-0102 §5.2), or Dojo for who has nothing else. An agent not known (the read failed) lands on the inbox. */
 export const landingPath = (me: AgentMe | undefined): string =>
   me === undefined || applicationsOf(me).includes('desk') ? initialViewPath(me?.preferences?.initialView) : APPLICATION_HOME.dojo;

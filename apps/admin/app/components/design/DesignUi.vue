@@ -96,7 +96,7 @@ const tabs = computed(() => [
 
 /** Typed over every icon name: an icon added to UiIcon without a place here fails the type check. */
 const ICONS: Record<IconName, true> = {
-  inbox: true, user: true, unassigned: true, trash: true, search: true, 'chevron-down': true, 'chevron-up': true, 'chevron-left': true, 'chevron-right': true, calendar: true, 'arrow-up': true, 'arrow-down': true, 'arrow-left': true, x: true, menu: true, refresh: true, check: true, box: true,
+  inbox: true, book: true, user: true, unassigned: true, trash: true, search: true, 'chevron-down': true, 'chevron-up': true, 'chevron-left': true, 'chevron-right': true, calendar: true, 'arrow-up': true, 'arrow-down': true, 'arrow-left': true, x: true, menu: true, refresh: true, check: true, box: true,
   chart: true, sliders: true, shield: true, note: true, split: true, edit: true, clock: true, logout: true, info: true, swap: true, bell: true, funnel: true, 'swap-user': true,
   'triangle-alert': true, 'octagon-x': true, plus: true, minus: true, bold: true, italic: true, underline: true, strike: true, 'bullet-list': true,
   'ordered-list': true, heading: true, quote: true, code: true, 'code-block': true, link: true, smile: true, image: true, paperclip: true, 'image-text': true, expand: true, reduce: true, more: true, message: true, mail: true, send: true, sparkle: true, plug: true,

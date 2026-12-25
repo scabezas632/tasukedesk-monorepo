@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { platformAdminClient } from './support/admin-api';
@@ -9,6 +10,15 @@ import { seedWorkspace, signIn } from './support/seed';
 
 /** ADR-0170 §8, §9: Tasuke Dojo beside Desk, and who sees which. With `E2E_SCREENSHOTS=1` it also writes pictures for design review (git-ignored). */
 const switcher = (page: Page) => page.getByRole('navigation', { name: message('shell.applications.label') });
+const brand = (page: Page, application: 'desk' | 'dojo') => page.getByRole('button', { name: message('shell.applications.switch', { application: message(`shell.applications.${application}`) }), exact: true });
+/** A picture of the screen as it is, menu open included: `picture` resizes, which closes it. */
+const shot = async (page: Page, name: string) => {
+  if (process.env.E2E_SCREENSHOTS === '1') await page.screenshot({ path: fileURLToPath(new URL(`../.impeccable/review/${name}.png`, import.meta.url)), animations: 'disabled' });
+};
+const change = async (page: Page, from: 'desk' | 'dojo', to: 'desk' | 'dojo') => {
+  await brand(page, from).click();
+  await switcher(page).locator(`[data-part="application-${to}"]`).click();
+};
 const menu = (page: Page) => page.getByRole('navigation', { name: message('shell.nav.label') });
 const productInUse = (page: Page) => page.locator('[data-part="switcher-name"]');
 const articles = (page: Page) => page.getByRole('heading', { level: 1, name: message('dojo.articles.title') });
@@ -22,7 +32,7 @@ test('who only has Dojo lands there, sees nothing of Desk and is taken back from
   await expect(articles(page)).toBeVisible();
   await expect(productInUse(page)).toHaveText(`Producto ${world.prefix}`);
   await expect(menu(page).getByRole('link')).toHaveText([message('shell.dojo.articles')]);
-  await expect(switcher(page)).toHaveCount(0);
+  await expect(page.locator('[data-part="applications"]')).toHaveCount(0);
   await picture(page, 'dojo-writer');
 
   for (const address of ['/inbox', `/inbox/${ticket.id}`, '/contacts', '/product/topics', '/platform/agents']) {
@@ -44,18 +54,67 @@ test('who has Desk goes from one application to the other and keeps the product 
   for (const world of [first, second]) {
     await page.locator('[data-part="trigger"]').click();
     await page.getByRole('option', { name: `Producto ${world.prefix}` }).click();
-    await expect(productInUse(page)).toHaveText(world.prefix);
-    await switcher(page).getByRole('link', { name: message('shell.applications.dojo') }).click();
+    await expect(productInUse(page)).toHaveText(`Producto ${world.prefix}`);
+    await brand(page, 'desk').click();
+    await expect(switcher(page)).toContainText(message('shell.applications.stays', { product: `Producto ${world.prefix}` }));
+    await switcher(page).locator('[data-part="application-dojo"]').click();
     await expect(articles(page)).toBeVisible();
     await expect(productInUse(page)).toHaveText(`Producto ${world.prefix}`);
-    await switcher(page).getByRole('link', { name: message('shell.applications.desk') }).click();
+    await change(page, 'dojo', 'desk');
     await expect(page).toHaveURL(/\/inbox$/);
-    await expect(productInUse(page)).toHaveText(world.prefix);
+    await expect(productInUse(page)).toHaveText(`Producto ${world.prefix}`);
   }
   await picture(page, 'desk-with-switcher');
   await page.goto('/dojo');
   await expect(articles(page)).toBeVisible();
   await picture(page, 'dojo');
+});
+
+test('the brand opens the applications at a desk and in the bar of a phone, fits at 320 px and gives the focus back @critical', async ({ page }) => {
+  test.setTimeout(90_000);
+  const world = await seedWorkspace();
+  await signIn(page, world.agent);
+  await page.goto('/dojo');
+  await expect(articles(page)).toBeVisible();
+  for (const theme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: theme });
+    await brand(page, 'dojo').click();
+    await expect(switcher(page).getByRole('link')).toHaveCount(2);
+    await expect(switcher(page)).toBeInViewport({ ratio: 1 });
+    // Above the page and out of the rail, which scrolls and is narrower than it.
+    const onTop = await switcher(page).evaluate((menu) => {
+      const box = menu.getBoundingClientRect();
+      return menu.contains(document.elementFromPoint(box.right - 24, box.top + box.height / 2));
+    });
+    expect(onTop, 'the menu is not clipped by the rail').toBe(true);
+    await shot(page, `switcher-desk-${theme}`);
+    await page.keyboard.press('Escape');
+    await expect(switcher(page)).toHaveCount(0);
+    await expect(brand(page, 'dojo')).toBeFocused();
+  }
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await shot(page, 'switcher-closed-dark');
+  await page.emulateMedia({ colorScheme: 'light' });
+  await shot(page, 'switcher-closed');
+
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 700 });
+    const bar = page.locator('header');
+    await expect(brand(page, 'dojo')).toBeInViewport({ ratio: 1 });
+    await expect(bar.locator('[data-part="bell"], .topbar__bell').first()).toBeInViewport({ ratio: 1 });
+    await expect(bar.locator(`[title="Producto ${world.prefix}"]`)).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `no sideways scroll at ${width}`).toBe(0);
+    await shot(page, `switcher-bar-${width}`);
+    await brand(page, 'dojo').click();
+    await expect(switcher(page)).toBeInViewport({ ratio: 1 });
+    await shot(page, `switcher-phone-${width}`);
+    await page.locator('[data-part="application-ground"]').click({ position: { x: 5, y: 500 } });
+    await expect(switcher(page)).toHaveCount(0);
+  }
+  await page.getByRole('button', { name: message('shell.menu') }).click();
+  await expect(menu(page)).toBeVisible();
+  await expect(brand(page, 'dojo'), 'the drawer does not repeat the switcher').toHaveCount(1);
+  await shot(page, 'switcher-drawer');
 });
 
 test('the administrator gives, changes and removes a role of Dojo in «Personas», and the one of Desk stays @critical', async ({ page }) => {

@@ -180,7 +180,7 @@ test.describe('the rail with room to pin its foot', () => {
 
     await search.fill(`Segundo ${second}`);
     await options.first().click();
-    await expect(page.locator('[data-part="switcher-name"]')).toHaveText(second);
+    await expect(page.locator('[data-part="switcher-name"]')).toHaveText(`Segundo ${second}`);
   });
 });
 
