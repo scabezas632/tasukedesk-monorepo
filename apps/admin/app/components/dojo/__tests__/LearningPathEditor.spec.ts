@@ -12,7 +12,7 @@ const copy = es.dojo.path;
 const ANA = { agentId: 'a1', displayName: 'Ana' };
 const article = (id: string, title: string, status: ArticleListItem['status'] = 'PUBLISHED'): ArticleListItem => ({ id, title, status, topicIds: [], language: 'es', hasDraft: false, publishedAt: null, updatedAt: '', updatedBy: null, review: null });
 const ARTICLES = [article('x1', 'Entrar'), article('x2', 'Tu perfil'), article('x3', 'Cobros', 'DRAFT'), article('x4', 'Vieja', 'ARCHIVED')];
-const path = (overrides: Partial<LearningPath> = {}): LearningPath => ({ id: 'r1', productId: 'p1', status: 'DRAFT', title: 'Primeros pasos', description: 'Para empezar', articleIds: ['x1', 'x2'], version: 3, updatedAt: '2026-12-24T12:00:00.000Z', updatedBy: ANA, ...overrides });
+const path = (overrides: Partial<LearningPath> = {}): LearningPath => ({ id: 'r1', productId: 'p1', status: 'DRAFT', title: 'Primeros pasos', description: 'Para empezar', articleIds: ['x1', 'x2'], certificate: false, version: 3, updatedAt: '2026-12-24T12:00:00.000Z', updatedBy: ANA, ...overrides });
 
 let calls: { [K in keyof LearningPathActions]: ReturnType<typeof vi.fn<LearningPathActions[K]>> };
 /** What the cards beside the path read by themselves: who completed it, and its exam. */
@@ -36,8 +36,8 @@ afterEach(() => {
 });
 
 const NuxtLink = { props: ['to'], template: '<a :href="String(to)"><slot /></a>' };
-async function make(open?: LearningPath, articles: ArticleListItem[] = ARTICLES) {
-  const wrapper = mount(LearningPathEditor, { props: { path: open, productId: 'p1', productName: 'Mesa de ayuda', articles, actions: calls }, global: { stubs: { NuxtLink } }, attachTo: document.body });
+async function make(open?: LearningPath, articles: ArticleListItem[] = ARTICLES, academyName: string | null = 'Academia') {
+  const wrapper = mount(LearningPathEditor, { props: { path: open, productId: 'p1', productName: 'Mesa de ayuda', academyName, articles, actions: calls }, global: { stubs: { NuxtLink } }, attachTo: document.body });
   mounted.push(wrapper);
   await flushPromises();
   return wrapper;
@@ -72,7 +72,7 @@ describe('building a new learning path (ADR-0170 §5)', () => {
     await field(wrapper, 'path-title').setValue('Primeros pasos');
     expect(wrapper.emitted('dirty')!.at(-1)).toEqual([true]);
     await submit(wrapper);
-    expect(calls.create).toHaveBeenCalledExactlyOnceWith('p1', { title: 'Primeros pasos', description: '', articleIds: [] });
+    expect(calls.create).toHaveBeenCalledExactlyOnceWith('p1', { title: 'Primeros pasos', description: '', articleIds: [], certificate: false });
     expect(wrapper.emitted('dirty')!.at(-1)).toEqual([false]);
     expect(wrapper.emitted('created')).toEqual([['r9']]);
   });
@@ -88,7 +88,7 @@ describe('building a new learning path (ADR-0170 §5)', () => {
     await on(wrapper, 'addOf', 'Cobros');
     await on(wrapper, 'addOf', 'Entrar');
     await press(wrapper, 'path-publish');
-    expect(calls.create).toHaveBeenCalledExactlyOnceWith('p1', { title: 'Primeros pasos', description: 'Para empezar', articleIds: ['x3', 'x1'] });
+    expect(calls.create).toHaveBeenCalledExactlyOnceWith('p1', { title: 'Primeros pasos', description: 'Para empezar', articleIds: ['x3', 'x1'], certificate: false });
     expect(calls.change).toHaveBeenCalledExactlyOnceWith('r9', 'publish', 1);
     expect(wrapper.emitted('created')).toEqual([['r9']]);
   });
@@ -105,6 +105,27 @@ describe('building a new learning path (ADR-0170 §5)', () => {
   });
 });
 
+describe('the certificate of whoever completes it (ADR-0170 §7)', () => {
+  it('is offered with what it proves, and saved with the rest', async () => {
+    const wrapper = await make(path());
+    expect(field(wrapper, 'certificate').element.checked).toBe(false);
+    expect(wrapper.get('[data-part="certificate"]').text()).toBe(es.dojo.certificate.label.path);
+    expect(wrapper.get('[data-part="certificate-option"]').text()).toContain(es.dojo.certificate.hint.path);
+    await field(wrapper, 'certificate').setValue(true);
+    expect(wrapper.emitted('dirty')!.at(-1)).toEqual([true]);
+    await submit(wrapper);
+    expect(calls.save).toHaveBeenCalledExactlyOnceWith('r1', 3, { title: 'Primeros pasos', description: 'Para empezar', articleIds: ['x1', 'x2'], certificate: true });
+  });
+
+  it('says that nobody gets one while the academy has no name', async () => {
+    const wrapper = await make(path({ certificate: true }), ARTICLES, null);
+    expect(wrapper.get('[data-part="certificate-no-name"]').text()).toBe(es.dojo.certificate.noName);
+    await field(wrapper, 'certificate').setValue(false);
+    expect(has(wrapper, 'certificate-no-name')).toBe(false);
+    expect(has(await make(path({ certificate: true })), 'certificate-no-name')).toBe(false);
+  });
+});
+
 describe('the articles of a path, in their order', () => {
   it('moves them one place, says where each went, and keeps the focus on the article that moved', async () => {
     const wrapper = await make(path({ articleIds: ['x1', 'x2', 'x3'] }));
@@ -118,7 +139,7 @@ describe('the articles of a path, in their order', () => {
     expect(wrapper.get('button[aria-label="Subir «Cobros»"]').attributes('disabled')).toBeDefined();
     expect(wrapper.get('button[aria-label="Bajar «Tu perfil»"]').attributes('disabled')).toBeDefined();
     await submit(wrapper);
-    expect(calls.save).toHaveBeenCalledExactlyOnceWith('r1', 3, { title: 'Primeros pasos', description: 'Para empezar', articleIds: ['x3', 'x1', 'x2'] });
+    expect(calls.save).toHaveBeenCalledExactlyOnceWith('r1', 3, { title: 'Primeros pasos', description: 'Para empezar', articleIds: ['x3', 'x1', 'x2'], certificate: false });
   });
 
   it('removes one without losing the focus, and offers it again', async () => {
@@ -226,7 +247,7 @@ describe('a learning path as it goes', () => {
     expect(calls.save).not.toHaveBeenCalled();
     await field(wrapper, 'path-description').setValue('Otra');
     await submit(wrapper);
-    expect(calls.save).toHaveBeenCalledExactlyOnceWith('r1', 5, { title: 'Primeros pasos', description: 'Otra', articleIds: ['x1', 'x2'] });
+    expect(calls.save).toHaveBeenCalledExactlyOnceWith('r1', 5, { title: 'Primeros pasos', description: 'Otra', articleIds: ['x1', 'x2'], certificate: false });
     expect(wrapper.get('[data-part="path-save-state"]').text()).toBe(copy.savedLive);
   });
 
@@ -234,7 +255,7 @@ describe('a learning path as it goes', () => {
     const wrapper = await make(path());
     await field(wrapper, 'path-title').setValue('Otro título');
     await press(wrapper, 'path-publish');
-    expect(calls.save).toHaveBeenCalledExactlyOnceWith('r1', 3, { title: 'Otro título', description: 'Para empezar', articleIds: ['x1', 'x2'] });
+    expect(calls.save).toHaveBeenCalledExactlyOnceWith('r1', 3, { title: 'Otro título', description: 'Para empezar', articleIds: ['x1', 'x2'], certificate: false });
     expect(calls.change).toHaveBeenCalledExactlyOnceWith('r1', 'publish', 4);
   });
 
@@ -252,17 +273,17 @@ describe('a learning path as it goes', () => {
     expect(wrapper.get('[data-part="path-status"]').text()).toBe(es.dojo.paths.status.PUBLISHED);
     expect(wrapper.emitted('dirty')!.at(-1)).toEqual([true]);
     await submit(wrapper);
-    expect(calls.save).toHaveBeenCalledExactlyOnceWith('r1', 5, { title: 'Primer día', description: 'Para empezar', articleIds: ['x2'] });
+    expect(calls.save).toHaveBeenCalledExactlyOnceWith('r1', 5, { title: 'Primer día', description: 'Para empezar', articleIds: ['x2'], certificate: false });
   });
 
   it('asks before archiving, and says that the customers stop seeing it and their progress stays', async () => {
     const wrapper = await make(path({ status: 'PUBLISHED' }));
     await press(wrapper, 'path-archive');
-    expect(wrapper.get('dialog').text()).toContain(copy.archiveDialog.published);
-    expect(wrapper.get('dialog').text()).toContain(copy.archiveDialog.text);
+    expect(wrapper.get('dialog[open]').text()).toContain(copy.archiveDialog.published);
+    expect(wrapper.get('dialog[open]').text()).toContain(copy.archiveDialog.text);
     expect(calls.change).not.toHaveBeenCalled();
     calls.read.mockResolvedValue(path({ status: 'ARCHIVED', version: 6 }));
-    await wrapper.get('dialog form').trigger('submit');
+    await wrapper.get('dialog[open] form').trigger('submit');
     await flushPromises();
     expect(calls.change).toHaveBeenCalledExactlyOnceWith('r1', 'archive', 3);
     expect(wrapper.find('dialog[open]').exists()).toBe(false);
@@ -295,7 +316,7 @@ describe('a learning path as it goes', () => {
 });
 
 describe('two people in one path', () => {
-  const theirs = () => path({ version: 9, title: 'El de ellos', articleIds: ['x2'], updatedBy: { agentId: 'a2', displayName: 'Luis' } });
+  const theirs = () => path({ version: 9, title: 'El de ellos', articleIds: ['x2'], certificate: true, updatedBy: { agentId: 'a2', displayName: 'Luis' } });
   const stale = { ok: false as const, code: 'CONCURRENT_MODIFICATION' };
 
   it('keeps what the second one changed beside what is saved, and saves it over only when they say so', async () => {
@@ -309,9 +330,10 @@ describe('two people in one path', () => {
     expect(notice.text()).toContain('Luis');
     expect(notice.get('details').text()).toContain('El de ellos');
     expect(notice.get('details').text()).toContain('Tu perfil');
+    expect(notice.get('details').text()).toContain(copy.conflict.certificate);
     expect(field(wrapper, 'path-title').element.value).toBe('El mío');
     await press(wrapper, 'path-keep-mine');
-    expect(calls.save).toHaveBeenLastCalledWith('r1', 9, { title: 'El mío', description: 'Para empezar', articleIds: ['x1', 'x2'] });
+    expect(calls.save).toHaveBeenLastCalledWith('r1', 9, { title: 'El mío', description: 'Para empezar', articleIds: ['x1', 'x2'], certificate: false });
     expect(has(wrapper, 'path-conflict')).toBe(false);
   });
 
@@ -324,6 +346,7 @@ describe('two people in one path', () => {
     await press(wrapper, 'path-use-saved');
     expect(field(wrapper, 'path-title').element.value).toBe('El de ellos');
     expect(order(wrapper)).toEqual(['Tu perfil']);
+    expect(field(wrapper, 'certificate').element.checked).toBe(true);
     expect(wrapper.emitted('dirty')!.at(-1)).toEqual([false]);
   });
 

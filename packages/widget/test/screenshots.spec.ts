@@ -3,6 +3,8 @@ import { fileURLToPath } from 'node:url';
 import { serveArticles } from './support/articles.ts';
 import { copy, expect, test } from './support/fixtures.ts';
 import type { Page, Route } from '@playwright/test';
+import { DEMO_EXAMS } from '../dev/demo-articles.ts';
+import type { DemoExam } from '../dev/demo-articles.ts';
 import { DEFAULT_APPEARANCE } from '../dev/fake-api.ts';
 
 /**
@@ -259,6 +261,79 @@ for (const [device, viewport] of Object.entries({ ...viewports, narrow: { width:
       await academy.locator('[part~="back"]').click();
       await expect(academy.locator('[part~="path-button"]').last()).toContainText('Completada');
       await shoot('home-with-progress');
+    });
+  }
+}
+
+// ADR-0170 §7: the certificates of a customer, and one of them as it was issued, with another name in the account, with the logo of the product, and annulled.
+for (const [device, viewport] of Object.entries({ ...viewports, narrow: { width: 320, height: 640 } })) {
+  for (const theme of device === 'narrow' ? ['light'] : ['light', 'dark']) {
+    test(`academy certificates, ${device}, ${theme}: offered, listed, issued and annulled`, async ({ page, request }) => {
+      const customer = `certified-${device}-${theme}`;
+      await page.setViewportSize(viewport);
+      const academy = page.locator('tasuke-academy');
+      const part = (name: string) => academy.locator(`[part~="${name}"]`);
+      const shoot = (view: string) => page.screenshot({ path: `${directory}/academy-${device}-${theme}-certificate-${view}.png`, fullPage: true });
+      const open = async (query = '') => {
+        await page.goto(`/demo/academy.html?customer=${customer}&theme=${theme}${query}`);
+        await expect(part('section')).toHaveCount(4);
+        await page.evaluate(() => document.fonts.ready);
+      };
+      await open();
+      await academy.getByRole('button', { name: 'Cambiar los datos de facturación' }).click();
+      await expect(part('take-exam')).toBeVisible();
+      await part('take-exam').click();
+      await academy.getByLabel('Desde la próxima factura', { exact: true }).check();
+      await academy.getByLabel(copy('academy.isFalse'), { exact: true }).check();
+      await part('send-answers').click();
+      await expect(part('see-certificate')).toBeVisible();
+      await shoot('of-exam');
+      await part('see-certificate').click();
+      await expect(part('certificate')).toBeVisible();
+      await shoot('passed');
+      await part('back').click();
+      await part('back').click();
+      await expect(part('see-certificate')).toBeVisible();
+      await shoot('in-article');
+      await part('back').click();
+
+      await part('path-button').last().click();
+      await part('path-continue').click();
+      await part('complete').click();
+      await part('next').click();
+      await part('complete').click();
+      await expect(part('to-path')).toBeVisible();
+      await shoot('end-of-path');
+      await part('to-path').click();
+      await expect(part('see-certificate')).toBeVisible();
+      await shoot('in-path');
+      await part('back').click();
+      await expect(part('my-certificates')).toBeVisible();
+      await shoot('home');
+      await part('my-certificates').click();
+      await expect(part('certificate-button')).toHaveCount(2);
+      await shoot('list');
+
+      await page.route('**/logos/*', (route: Route) => route.fulfill({ status: 200, contentType: 'image/svg+xml', body: route.request().url().endsWith('dark') ? wordmark('#12172b', '#12172b') : wordmark('#ffffff', '#ffffff') }));
+      await page.route('**/v1/me/certificates/**', async (route: Route) => {
+        const { origin } = new URL(page.url());
+        const answered = await route.fetch();
+        return route.fulfill({ response: answered, json: { ...((await answered.json()) as object), logo: { light: `${origin}/logos/light`, dark: `${origin}/logos/dark` } } });
+      });
+      await open(`&name=${encodeURIComponent('María José Fernández Ossandón')}`);
+      await part('my-certificates').click();
+      await part('certificate-button').last().click(); // the one issued before, with the other name
+      await expect(part('name-changed')).toBeVisible();
+      await shoot('name-changed');
+      await part('correct-name').click();
+      await expect(part('certificate-news')).toBeFocused();
+      await shoot('corrected');
+      const { of: id } = DEMO_EXAMS[1] as DemoExam;
+      expect((await request.post('/__fake/certificates/annul', { data: { customer, id } })).status()).toBe(204);
+      await part('back').click();
+      await part('certificate-button').last().click();
+      await expect(part('annulled')).toBeVisible();
+      await shoot('annulled');
     });
   }
 }

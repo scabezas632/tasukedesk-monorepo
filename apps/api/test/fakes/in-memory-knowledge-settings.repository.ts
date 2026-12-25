@@ -19,6 +19,10 @@ export class InMemoryKnowledgeSettingsRepository implements KnowledgeSettingsRep
     return Promise.resolve(row === undefined ? KnowledgeSettings.initial(id) : KnowledgeSettings.fromSnapshot(row));
   }
 
+  academyNames(productIds: readonly string[]): Promise<ReadonlyMap<string, string>> {
+    return Promise.resolve(new Map(this.rows.values().flatMap(({ productId, academyName }) => (academyName === null || !productIds.includes(productId) ? [] : [[productId, academyName] as const]))));
+  }
+
   save(settings: KnowledgeSettings): Promise<Result<void, ConcurrencyError>> {
     const snapshot = settings.toSnapshot();
     if ((this.rows.get(snapshot.productId)?.version ?? 0) !== snapshot.version) return Promise.resolve(Err(new ConcurrencyError('KnowledgeSettings', snapshot.productId)));

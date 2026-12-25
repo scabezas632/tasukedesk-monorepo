@@ -80,6 +80,9 @@ const unreviewed = computed(() => (exam.value === undefined ? 0 : exam.value.que
         />
       </p>
       <p>{{ count === 0 ? t('dojo.exam.card.none') : t('dojo.exam.card.summary', { count: n(count), passMark: n(exam.passMark) }, count) }}</p>
+      <p v-if="exam.enabled && exam.certificate">
+        {{ t('dojo.exam.card.certificate') }}
+      </p>
       <UiNotice
         v-if="unreviewed > 0"
         tone="warning"

@@ -2,7 +2,7 @@ import type { TenantId } from '../../../shared/kernel/tenant-id.js';
 
 /** What a product deletion counts for the delete dialog (ADR-0115 §3), by kind: the keys of `toDelete` in `GET /v1/products/:productId/usages`. */
 export const PRODUCT_DATA_KINDS = [
-  'teams', 'statuses', 'topics', 'tags', 'workflowVersions', 'slaPolicies', 'automationRules', 'cannedResponses', 'articles', 'learningPaths', 'contacts', 'mailboxes', 'apiKeys', 'signatureFiles', 'widgetLogos',
+  'teams', 'statuses', 'topics', 'tags', 'workflowVersions', 'slaPolicies', 'automationRules', 'cannedResponses', 'articles', 'learningPaths', 'certificates', 'contacts', 'mailboxes', 'apiKeys', 'signatureFiles', 'widgetLogos',
 ] as const;
 export type ProductDataKind = (typeof PRODUCT_DATA_KINDS)[number];
 /** Counts only: never a name, a title or an address (golden rule 7). A kind an eraser does not count is left out. */

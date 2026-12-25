@@ -40,6 +40,7 @@ export interface AcademyPathSummary {
      * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
      */
   finishedAt: string | null;
+  givesCertificate: boolean;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
   title: string;
@@ -81,6 +82,11 @@ export interface AcademySectionSummary {
 }
 
 export interface Academy {
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  certificateCount: number;
   /** @nullable */
   name: string | null;
   paths: AcademyPathSummary[];
@@ -106,6 +112,7 @@ export interface AcademyPath {
      * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
      */
   finishedAt: string | null;
+  givesCertificate: boolean;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
   title: string;
@@ -1653,6 +1660,11 @@ export interface AgentTicketView {
      * @maximum 9007199254740991
      */
   workflowVersion: number;
+}
+
+export interface AnnulCertificateRequest {
+  /** @maxLength 1200 */
+  reason: string;
 }
 
 export type AnswerExamRequestAnswersItem = {
@@ -3466,7 +3478,26 @@ export interface CompleteOidcSignInRequest {
   state: string;
 }
 
+/**
+ * @nullable
+ */
+export type IssuedCertificateAnnulment = {
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  at: string;
+  reason: string;
+} | null;
+
+export interface IssuedCertificate {
+  /** @nullable */
+  annulment: IssuedCertificateAnnulment;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  issuedAt: string;
+}
+
 export interface Completer {
+  certificate: IssuedCertificate | null;
   /** @nullable */
   company: string | null;
   /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
@@ -4082,6 +4113,7 @@ export interface CreateLearningPathRequest {
      * @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
      */
   articleIds: string[];
+  certificate: boolean;
   /** @maxLength 1200 */
   description: string;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
@@ -4830,6 +4862,7 @@ export const CustomerArticleLanguage = {
 export interface CustomerArticle {
   completion: ArticleCompletion | null;
   exam: OfferedExam | null;
+  givesCertificate: boolean;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
   language: CustomerArticleLanguage;
@@ -4861,6 +4894,48 @@ export interface CustomerAttachmentRules {
      * @exclusiveMinimum 0
      */
   maxMessageBytes: number;
+}
+
+export type CustomerCertificateKind = typeof CustomerCertificateKind[keyof typeof CustomerCertificateKind];
+
+
+export const CustomerCertificateKind = {
+  ARTICLE: 'ARTICLE',
+  PATH: 'PATH',
+} as const;
+
+export type CustomerCertificateLogo = {
+  /** @nullable */
+  dark: string | null;
+  /** @nullable */
+  light: string | null;
+};
+
+export interface CustomerCertificate {
+  academyName: string;
+  /**
+     * @nullable
+     * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+     */
+  annulledAt: string | null;
+  /** @nullable */
+  currentName: string | null;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$ */
+  earnedOn: string;
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     * @nullable
+     */
+  examNumber: number | null;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  issuedAt: string;
+  kind: CustomerCertificateKind;
+  logo: CustomerCertificateLogo;
+  name: string;
+  title: string;
 }
 
 export type CustomerEditableCustomFieldOptionsItem = {
@@ -4961,6 +5036,7 @@ export interface CustomerExam {
      * @maximum 9007199254740991
      */
   attemptsPerDay: number;
+  hasCertificate: boolean;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
   kind: CustomerExamKind;
@@ -5706,6 +5782,7 @@ export interface Exam {
      * @maximum 9007199254740991
      */
   attemptsPerDay: number;
+  certificate: boolean;
   enabled: boolean;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
@@ -6204,6 +6281,8 @@ export const KnowledgeProductAccess = {
 } as const;
 
 export interface KnowledgeProduct {
+  /** @nullable */
+  academyName: string | null;
   access: KnowledgeProductAccess;
   active: boolean;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
@@ -6259,6 +6338,7 @@ export const LearningPathStatus = {
 export interface LearningPath {
   /** @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   articleIds: string[];
+  certificate: boolean;
   description: string;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
@@ -6939,6 +7019,39 @@ export interface OfferedCannedResponse {
 
 export interface OfferedCannedResponseList {
   items: OfferedCannedResponse[];
+}
+
+export type OfferedCertificateKind = typeof OfferedCertificateKind[keyof typeof OfferedCertificateKind];
+
+
+export const OfferedCertificateKind = {
+  ARTICLE: 'ARTICLE',
+  PATH: 'PATH',
+} as const;
+
+export interface OfferedCertificate {
+  academyName: string;
+  /**
+     * @nullable
+     * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+     */
+  annulledAt: string | null;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$ */
+  earnedOn: string;
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     * @nullable
+     */
+  examNumber: number | null;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  kind: OfferedCertificateKind;
+  title: string;
+}
+
+export interface OfferedCertificateList {
+  items: OfferedCertificate[];
 }
 
 export interface OidcAuthorization {
@@ -8187,6 +8300,11 @@ export type ProductUsagesToDelete = {
      * @minimum 0
      * @maximum 9007199254740991
      */
+  certificates?: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
   contacts: number;
   /**
      * @minimum 0
@@ -8458,6 +8576,11 @@ export interface ReaderData {
      * @maximum 9007199254740991
      */
   attempts: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  certificates: number;
   /**
      * @minimum 0
      * @maximum 9007199254740991
@@ -9110,6 +9233,7 @@ export interface SaveExamRequest {
      * @maximum 9007199254740991
      */
   attemptsPerDay: number;
+  certificate: boolean;
   enabled: boolean;
   /**
      * @minimum 0
@@ -9132,6 +9256,7 @@ export interface SaveLearningPathRequest {
      * @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
      */
   articleIds: string[];
+  certificate: boolean;
   /** @maxLength 1200 */
   description: string;
   /**

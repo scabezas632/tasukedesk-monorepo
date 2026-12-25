@@ -6,11 +6,14 @@ import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import { AcademySectionNotFoundError } from '../domain/article.errors.js';
 import type { ArticleRepository, SuggestableArticle } from '../domain/article.repository.js';
 import type { ArticleLanguage } from '../domain/article.js';
+import type { CertificateRepository } from '../domain/certificate.repository.js';
+import { earnedCertificates } from '../domain/earned-certificates.js';
 import type { ExamRepository } from '../domain/exam.repository.js';
 import type { KnowledgeSettingsRepository } from '../domain/knowledge-settings.repository.js';
 import type { LearningPathRepository } from '../domain/learning-path.repository.js';
 import { articlesOn, shelvesOf } from '../domain/topic-shelves.js';
 import type { TopicShelf, TopicShelves } from '../domain/topic-shelves.js';
+import { heldBy } from './customer-certificates.js';
 import { inAcademy, offeredPaths, progressOf } from './customer-paths.js';
 import type { AcademyArticle, OfferedPath } from './customer-paths.js';
 import type { ArticleSearch } from './ports/article-search.js';
@@ -25,12 +28,13 @@ export const ARTICLES_SHOWN_IN_SECTION = 5;
 
 export interface AcademyDeps {
   readonly articles: Pick<ArticleRepository, 'listPublished'>;
-  readonly settings: Pick<KnowledgeSettingsRepository, 'of'>;
+  readonly settings: Pick<KnowledgeSettingsRepository, 'academyNames'>;
   readonly customers: Pick<KnowledgeCustomerSource, 'academyOf'>;
   readonly topics: KnowledgeTopicDirectory;
   readonly paths: Pick<LearningPathRepository, 'listPublished'>;
-  readonly exams: Pick<ExamRepository, 'askedOfPaths'>;
+  readonly exams: Pick<ExamRepository, 'askedOfPaths' | 'certifyingArticles'>;
   readonly progress: Pick<LearningProgressStore, 'of'>;
+  readonly certificates: Pick<CertificateRepository, 'listOf'>;
 }
 
 /** What the customers read now of a product, and how they go through it. */
@@ -75,6 +79,8 @@ export interface AcademyView {
   /** Those of every product they read. */
   readonly paths: readonly OfferedPath[];
   readonly sections: ReadonlyArray<{ readonly id: string; readonly label: string | null; readonly articleCount: number; readonly articles: readonly AcademyArticle[] }>;
+  /** How many there are in «Mis certificados» (§8), which is not told of while it is empty. */
+  readonly certificateCount: number;
 }
 
 /** ADR-0170 §2, §5, §8: what a customer finds when they open the academy: its paths, its sections with something to read, and the first articles of each. */
@@ -83,24 +89,28 @@ export class GetAcademy {
 
   async execute({ actor }: { readonly actor: ActorRef }): Promise<AcademyView> {
     const found = await this.deps.customers.academyOf(actor);
-    if (found.isNone()) return { name: null, paths: [], sections: [] };
+    if (found.isNone()) return { name: null, paths: [], sections: [], certificateCount: 0 };
     const academy = found.unwrap();
     const { productIds, aliases } = academy;
     const [productId] = aliases === undefined ? productIds : [];
-    const [name, libraries, paths, exams, progress] = await Promise.all([
-      productId === undefined ? null : this.deps.settings.of(productId).then(({ values }) => values.academyName),
+    const [names, libraries, paths, exams, certifying, progress, issued] = await Promise.all([
+      this.deps.settings.academyNames(productIds),
       librariesOf(this.deps, productIds),
       this.deps.paths.listPublished(productIds),
       this.deps.exams.askedOfPaths(productIds),
+      this.deps.exams.certifyingArticles(productIds),
       progressOf(this.deps.progress, actor, productIds),
+      actor.type === 'CONTACT' ? this.deps.certificates.listOf(actor.contactId, productIds) : [],
     ]);
+    const giving = { names, articles: new Map([...libraries].map(([id, { articles }]) => [id, articles])), certifying, paths, exams };
     return {
-      name,
-      paths: offeredPaths(paths, [...libraries.values()].flatMap(({ articles }) => articles), exams, progress),
+      name: productId === undefined ? null : (names.get(productId) ?? null),
+      paths: offeredPaths(giving, progress),
       sections: sectionsOf(libraries, academy).map(({ id, label, shelves }) => {
         const articles = articlesOn(shelves);
         return { id, label, articleCount: articles.length, articles: articles.slice(0, ARTICLES_SHOWN_IN_SECTION).map(inAcademy(progress)) };
       }),
+      certificateCount: heldBy(issued, earnedCertificates(giving, progress)).length,
     };
   }
 }

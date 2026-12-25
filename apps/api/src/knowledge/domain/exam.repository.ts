@@ -10,4 +10,6 @@ export interface ExamRepository {
   save(exam: Exam): Promise<Result<void, ConcurrencyError>>;
   /** Those that are on now at the end of a path of these products, by the id of the path. */
   askedOfPaths(productIds: readonly string[]): Promise<ReadonlyMap<string, AskedExam>>;
+  /** The articles of these products whose exam is on now and gives a certificate (ADR-0170 §7). */
+  certifyingArticles(productIds: readonly string[]): Promise<ReadonlySet<string>>;
 }

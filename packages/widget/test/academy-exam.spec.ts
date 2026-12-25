@@ -1,53 +1,22 @@
-import { randomBytes } from 'node:crypto';
 import { DEMO_ARTICLES, DEMO_EXAMS, DEMO_PATHS } from '../dev/demo-articles.ts';
 import type { DemoExam } from '../dev/demo-articles.ts';
+import { answer, expectNoSidewaysScroll, newcomer, openAcademy, part, phone, smallTargets, titled } from './support/academy.ts';
 import { copy, expect, test } from './support/fixtures.ts';
-import type { Locator, Page } from '@playwright/test';
+import type { Locator } from '@playwright/test';
 
-const phone = { width: 390, height: 844 };
 const [PATH, ARTICLE] = DEMO_EXAMS as [DemoExam, DemoExam];
 const PATH_TITLE = DEMO_PATHS.find(({ id }) => id === PATH.of)?.title ?? '';
 const ARTICLE_TITLE = DEMO_ARTICLES.find(({ id }) => id === ARTICLE.of)?.title ?? '';
 
-/** The academy as somebody who did nothing in it yet: what a customer does stays for as long as the host runs. */
-async function openAcademy(page: Page): Promise<Locator> {
-  const academy = page.locator('tasuke-academy');
-  await page.goto(`/harness/academy.html?customer=examined-${randomBytes(4).toString('hex')}`);
-  await expect(academy.locator('h2').first()).toBeVisible();
-  return academy;
-}
-const part = (academy: Locator, name: string) => academy.locator(`[part~="${name}"]`);
-const titled = (academy: Locator, name: string) => academy.getByRole('heading', { level: 2, name });
 const takeExam = (academy: Locator) => academy.getByRole('button', { name: copy('academy.takeExam'), exact: true });
 const send = (academy: Locator) => academy.getByRole('button', { name: copy('academy.sendAnswers') });
-const saidOf = (answer: string): string => (answer === 'TRUE' ? copy('academy.isTrue') : answer === 'FALSE' ? copy('academy.isFalse') : answer);
-
-/** Answers what is asked: everything right, or everything wrong. */
-async function answer(academy: Locator, { questions }: DemoExam, right: boolean): Promise<void> {
-  for (const [at, question] of questions.entries()) {
-    const labels = (question.options.length === 0 ? ['TRUE', 'FALSE'] : question.options).filter((option) => question.right.includes(option) === right).map(saidOf);
-    const group = academy.getByRole('group').nth(at);
-    for (const label of question.kind === 'SEVERAL' ? labels : labels.slice(0, 1)) await group.getByLabel(label, { exact: true }).check();
-  }
-}
-
-/** Neither the page nor anything in the element is wider than the window. */
-async function expectNoSidewaysScroll(page: Page): Promise<void> {
-  const outside = await page.evaluate(() => {
-    const root = document.documentElement;
-    const inside = [...(document.querySelector('tasuke-academy')?.shadowRoot?.querySelectorAll<HTMLElement>('*') ?? [])];
-    const wide = inside.filter((element) => element.getClientRects().length > 0 && element.getBoundingClientRect().right > root.clientWidth + 0.5);
-    return { page: root.scrollWidth - root.clientWidth, wide: wide.map((element) => element.getAttribute('part') ?? element.tagName) };
-  });
-  expect(outside).toEqual({ page: 0, wide: [] });
-}
 
 test.describe('the exams of <tasuke-academy> (ADR-0170 §6)', () => {
   test('an article is completed by passing its exam, with the keyboard alone @critical', async ({ page }) => {
     await page.setViewportSize(phone);
-    const academy = await openAcademy(page);
+    const academy = await openAcademy(page, '', newcomer());
     await academy.getByRole('button', { name: ARTICLE_TITLE }).press('Enter');
-    await expect(takeExam(academy)).toHaveAccessibleDescription(copy('academy.examAbout', { questions: copy('academy.manyQuestions', { count: '2' }), mark: '100' }));
+    await expect(takeExam(academy)).toHaveAccessibleDescription(`${copy('academy.examAbout', { questions: copy('academy.manyQuestions', { count: '2' }), mark: '100' })} ${copy('academy.examCertificate')}`);
     await expect(academy.getByRole('button', { name: copy('academy.complete') })).toHaveCount(0);
     await takeExam(academy).press('Enter');
     const title = titled(academy, `${copy('academy.examOf')} ${ARTICLE_TITLE}`);
@@ -92,7 +61,7 @@ test.describe('the exams of <tasuke-academy> (ADR-0170 §6)', () => {
   });
 
   test('a path ends with its exam, whose questions lead to where they are reviewed', async ({ page }) => {
-    const academy = await openAcademy(page);
+    const academy = await openAcademy(page, '', newcomer());
     await part(academy, 'path-button').filter({ hasText: PATH_TITLE }).click();
     await expect(academy.getByRole('listitem')).toHaveCount(5);
     await part(academy, 'path-exam').click();
@@ -118,7 +87,7 @@ test.describe('the exams of <tasuke-academy> (ADR-0170 §6)', () => {
   test('what was chosen stays while they look at the article again, and goes nowhere but to its correction', async ({ page }) => {
     const seen: string[] = [];
     page.on('request', (request) => seen.push(`${request.url()} ${new URL(request.url()).pathname.endsWith('/attempts') ? '' : (request.postData() ?? '')}`));
-    const academy = await openAcademy(page);
+    const academy = await openAcademy(page, '', newcomer());
     await academy.getByRole('button', { name: ARTICLE_TITLE }).click();
     await takeExam(academy).click();
     const chosen = academy.getByLabel(ARTICLE.questions[0]?.options[0] ?? '', { exact: true });
@@ -134,7 +103,7 @@ test.describe('the exams of <tasuke-academy> (ADR-0170 §6)', () => {
   });
 
   test('says until when once no attempt is left', async ({ page }) => {
-    const academy = await openAcademy(page);
+    const academy = await openAcademy(page, '', newcomer());
     await academy.getByRole('button', { name: ARTICLE_TITLE }).click();
     await takeExam(academy).click();
     for (const attempt of [1, 2, 3]) {
@@ -152,7 +121,7 @@ test.describe('the exams of <tasuke-academy> (ADR-0170 §6)', () => {
   for (const zoom of ['100%', '200%']) {
     test(`320 px wide, text at ${zoom}: the exam reflows without scrolling sideways`, async ({ page }) => {
       await page.setViewportSize({ width: 320, height: 640 });
-      const academy = await openAcademy(page);
+      const academy = await openAcademy(page, '', newcomer());
       await page.evaluate((size) => (document.documentElement.style.fontSize = size), zoom);
       await part(academy, 'path-button').filter({ hasText: PATH_TITLE }).click();
       await expect(part(academy, 'path-exam')).toBeVisible();
@@ -175,15 +144,14 @@ test.describe('the exams of <tasuke-academy> (ADR-0170 §6)', () => {
 
   test('everything to press is at least 44 px tall', async ({ page }) => {
     await page.setViewportSize(phone);
-    const academy = await openAcademy(page);
-    const small = () => academy.evaluate((element) => [...(element.shadowRoot?.querySelectorAll('button, label') ?? [])].filter((target) => target.getBoundingClientRect().height < 44).map((target) => target.getAttribute('part')));
+    const academy = await openAcademy(page, '', newcomer());
     await part(academy, 'path-button').filter({ hasText: PATH_TITLE }).click();
     await part(academy, 'path-exam').click();
     await expect(send(academy)).toBeVisible();
-    expect(await small()).toEqual([]);
+    expect(await smallTargets(academy, 'button, label')).toEqual([]);
     await answer(academy, PATH, false);
     await send(academy).click();
     await expect(part(academy, 'review').first()).toBeVisible();
-    expect(await small()).toEqual([]);
+    expect(await smallTargets(academy, 'button, label')).toEqual([]);
   });
 });

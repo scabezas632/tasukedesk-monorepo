@@ -120,7 +120,7 @@ describe('the articles of a customer', () => {
       expect(await suggest({ topicId: ACCESS })).toEqual([id]);
       clock.advance({ minutes: 1 });
       expect(await suggest({ topicId: ACCESS })).toEqual([]);
-      expect(expectOk(await new GetCustomerArticle({ ...deps, progress, videos, exams }).execute({ actor: customer, articleId: id })).id).toBe(id); // still readable
+      expect(expectOk(await new GetCustomerArticle({ ...deps, settings, progress, videos, exams }).execute({ actor: customer, articleId: id })).id).toBe(id); // still readable
     });
 
     it('come from the product of the alias a customer of a group chose, and start with its topic', async () => {
@@ -153,11 +153,11 @@ describe('the articles of a customer', () => {
   });
 
   describe('opened', () => {
-    const read = (articleId: string, actor: ActorRef = customer) => new GetCustomerArticle({ ...deps, progress, videos, exams }).execute({ actor, articleId });
+    const read = (articleId: string, actor: ActorRef = customer) => new GetCustomerArticle({ ...deps, settings, progress, videos, exams }).execute({ actor, articleId });
 
     it('says what is published, and nothing of who wrote it', async () => {
       const id = await published();
-      expect(expectOk(await read(id.toUpperCase()))).toEqual({ id, title: 'Cambiar la clave', summary: 'Los pasos.', text: 'Abre **tu perfil**.', language: 'es', number: 1, completion: null, exam: null, videos: [] });
+      expect(expectOk(await read(id.toUpperCase()))).toEqual({ id, title: 'Cambiar la clave', summary: 'Los pasos.', text: 'Abre **tu perfil**.', language: 'es', number: 1, completion: null, exam: null, givesCertificate: false, videos: [] });
     });
 
     it('says how long the videos of its text last (ADR-0170 §1)', async () => {
@@ -179,13 +179,13 @@ describe('the articles of a customer', () => {
       expect(expectOk(await read(id, ofGroup))).toMatchObject({ number: 2, completion: { completedAt: at, updated: true } });
     });
 
-    it('says the exam that completes it, while it is on, and that they passed it (ADR-0170 §6)', async () => {
+    it('says the exam that completes it, while it is on, that they passed it, and whether that gives a certificate (ADR-0170 §6, §7)', async () => {
       const id = await published();
       const exam = Exam.initial({ kind: 'ARTICLE', id, productId: PRODUCT });
       const question = { id: FILE, kind: 'TRUE_FALSE' as const, text: '¿Se cierra solo?', options: [], answer: false, reviewArticleId: null };
-      const write = async (enabled: boolean): Promise<void> => {
+      const write = async (enabled: boolean, certificate = false): Promise<void> => {
         const current = (await exams.findById(id)).unwrapOr(exam);
-        expectOk(current.change({ enabled, passMark: 60, attemptsPerDay: 3, shuffled: false, questions: [question] }, ctx()));
+        expectOk(current.change({ enabled, passMark: 60, attemptsPerDay: 3, shuffled: false, certificate, questions: [question] }, ctx()));
         expectOk(await exams.save(current));
       };
       await write(true);
@@ -193,8 +193,17 @@ describe('the articles of a customer', () => {
       const at = clock.now();
       await progress.pass({ id: ids.next(), contactId: ANA, productId: PRODUCT, examId: id, number: 1, at });
       expect(expectOk(await read(id)).exam).toEqual({ questionCount: 1, passMark: 60, passedAt: at });
-      await write(false);
-      expect(expectOk(await read(id)).exam).toBeNull();
+      const gives = async () => expectOk(await read(id)).givesCertificate;
+      await write(true, true);
+      expect(await gives()).toBe(false); // the academy has no name yet (§8)
+      const current = await settings.of(PRODUCT);
+      expectOk(current.change({ academyName: 'Academia' }, ctx()));
+      expectOk(await settings.save(current));
+      expect(await gives()).toBe(true);
+      await write(true);
+      expect(await gives()).toBe(false);
+      await write(false, true);
+      expect(expectOk(await read(id))).toMatchObject({ exam: null, givesCertificate: false });
     });
 
     it('is read whether the product suggests articles or not: that it is published is all it takes', async () => {

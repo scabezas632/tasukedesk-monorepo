@@ -13,7 +13,7 @@ import type { LearningPathDoc } from './learning-path.schema.js';
 
 const agentToDoc = (agentId: string | null): Binary | null => (agentId === null ? null : toBinary(agentId));
 const agentOf = (value: Binary | null): string | null => (value === null ? null : fromBinary(value));
-const contentOf = ({ title, description, articleIds }: Pick<LearningPathDoc, 'title' | 'description' | 'articleIds'>): LearningPathContent => ({ title, description, articleIds: articleIds.map(fromBinary) });
+const contentOf = ({ title, description, articleIds, certificate }: Pick<LearningPathDoc, keyof LearningPathContent>): LearningPathContent => ({ title, description, articleIds: articleIds.map(fromBinary), certificate });
 
 const snapshotOf = (doc: LearningPathDoc): LearningPathSnapshot => ({
   id: fromBinary(doc._id),
@@ -34,6 +34,7 @@ const toDocument = ({ content, ...s }: LearningPathSnapshot): Omit<LearningPathD
   title: content.title,
   description: content.description,
   articleIds: content.articleIds.map(toBinary),
+  certificate: content.certificate,
   createdAt: s.createdAt,
   createdBy: agentToDoc(s.createdBy),
   updatedAt: s.updatedAt,

@@ -33,4 +33,5 @@ export const info = (className: string): TemplateResult => icon(className, svg`<
 export const bulb = (className: string): TemplateResult =>
   icon(className, svg`<path d="M7.5 13.5a5 5 0 1 1 5 0c-.5.35-.75.8-.75 1.5h-3.5c0-.7-.25-1.15-.75-1.5zM8.5 17.5h3" />`);
 export const warning = (className: string): TemplateResult => icon(className, svg`<path d="M10 3.25l7.25 13H2.75zM10 8v4M10 14.25v.01" />`);
+export const award = (className: string): TemplateResult => icon(className, svg`<circle cx="10" cy="7.5" r="4.75" /><path d="M7.1 11.4L6 17.25l4-2.25 4 2.25-1.1-5.85" />`);
 export const magnifier = (className: string): TemplateResult => icon(className, svg`<circle cx="8.75" cy="8.75" r="5.25" /><path d="M12.6 12.6l4.15 4.15" />`);

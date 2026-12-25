@@ -4,7 +4,7 @@ import { emptyPathForm, EVERY_PATH, learningPathActions, pathFormErrors, samePat
 import type { KnowledgeApi } from '../articles';
 import type { LearningPathForm } from '../learning-paths';
 
-const form = (overrides: Partial<LearningPathForm> = {}): LearningPathForm => ({ title: 'Primeros pasos', description: 'Para empezar', articleIds: ['x1', 'x2'], ...overrides });
+const form = (overrides: Partial<LearningPathForm> = {}): LearningPathForm => ({ title: 'Primeros pasos', description: 'Para empezar', articleIds: ['x1', 'x2'], certificate: false, ...overrides });
 const path = (id: string, overrides: Partial<LearningPathListItem> = {}): LearningPathListItem => ({ id, title: id, status: 'PUBLISHED', articleIds: ['x1'], finishers: 0, updatedAt: '', updatedBy: null, ...overrides });
 
 describe('the form of a learning path (ADR-0170 §5)', () => {
@@ -21,9 +21,9 @@ describe('the form of a learning path (ADR-0170 §5)', () => {
     expect(pathFormErrors(long, false)).toEqual({ title: 'TOO_LONG', description: 'TOO_LONG', articleIds: 'TOO_LONG' });
   });
 
-  it('is another one with its articles in another order', () => {
+  it('is another one with its articles in another order, or once it gives a certificate', () => {
     expect(samePathForm(form(), form())).toBe(true);
-    for (const change of [{ title: 'x' }, { description: 'x' }, { articleIds: ['x2', 'x1'] }, { articleIds: ['x1'] }]) expect(samePathForm(form(), form(change))).toBe(false);
+    for (const change of [{ title: 'x' }, { description: 'x' }, { articleIds: ['x2', 'x1'] }, { articleIds: ['x1'] }, { certificate: true }]) expect(samePathForm(form(), form(change))).toBe(false);
   });
 });
 

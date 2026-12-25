@@ -5,8 +5,9 @@
   Autor y Editor; los artículos con sus estados, versiones, temas, tablas, avisos, imágenes y vigencia; las sugerencias
   del widget; lo que el agente ve de cada lectura y su borrado, y los indicadores. De la etapa 2 están `<tasuke-academy>`
   con los artículos por tema, el buscador, «¿Te sirvió?» y el nombre de la academia; «Insertar artículo» en la respuesta,
-  con la dirección de la página; las rutas con el avance de cada cliente; los videos con su almacén, y el examen. Faltan el
-  certificado y la dirección para clientes de la etapa 2, y las etapas 3 a 5)
+  con la dirección de la página; las rutas con el avance de cada cliente; los videos con su almacén; el examen, y el
+  certificado en «Mis certificados». Faltan el enlace público del certificado y la dirección para clientes de la etapa 2,
+  y las etapas 3 a 5)
 - Fecha: 2026-12-24
 - Decidido por el dueño del producto, 2026-12-24:
   - Tasuke Desk tendrá una academia para clientes, hecha desde cero. La documentación interna sigue en Notion.
@@ -305,6 +306,19 @@ Opcional, en un artículo con examen o en una ruta. Dice «Aprobó» si hubo exa
 - Un editor puede anularlo con un motivo. La página dice entonces que fue anulado, sin el nombre.
 - Eliminar un producto (ADR-0115) elimina su academia. Antes, el diálogo dice cuántos certificados dejarán de poder
   comprobarse.
+- Al implementarlo se fijó que:
+  - **Lo pide un editor y viene apagado:** en el examen de un artículo o en una ruta. Sirve también para quien ya había
+    aprobado o terminado.
+  - **Se emite cuando la persona lo abre,** no antes. Mientras tanto figura en «Mis certificados», y si se apaga deja de
+    ofrecerse. Si falta el nombre de la academia, el panel lo advierte junto a la opción.
+  - **La versión es la del examen que aprobó.** Una ruta sin examen no lleva ninguna y dice «Completó». La fecha es el día en
+    que aprobó o terminó, en la zona horaria del producto.
+  - **Queda como se emitió,** aunque después cambie el título, se apague la opción o se archive el artículo o la ruta.
+  - **Volver a emitirlo cambia solo el nombre.** Lo decide la persona, con un botón que aparece cuando su producto manda
+    otro. Si el producto no manda un nombre, o manda un correo en su lugar, no se emite.
+  - **Anularlo es para siempre.** El motivo lo lee solo el equipo. La persona ve que se anuló y cuándo, y no puede obtener
+    otro por lo mismo.
+  - **Lleva el logotipo del producto, no su nombre,** para no mostrárselo a quien entra por un grupo (ADR-0116 §6).
 
 ### 8. Dos aplicaciones, un solo sistema
 
@@ -434,9 +448,10 @@ La academia suma datos nuevos de cada persona: avance, intentos, votos y certifi
   - Para vincularlo a una empresa sigue haciendo falta un token del producto o un ticket en él (ADR-0032).
   - Al eliminar ese producto, su ficha se elimina con él si ningún otro producto lo conoce y no tiene tickets (ADR-0115
     §3). Si vuelve a entrar por el grupo, se crea otra.
-- **Lo que completó lo ven los editores del producto**, con su nombre, su empresa y el día. El aviso está junto a «Marcar
-  como leído», antes de pulsarlo, y en cada examen. Borrar lo que se guarda de una persona borra también su avance. Completar
-  algo o hacer un examen no es un evento, porque ni el outbox ni la auditoría se purgan.
+- **Lo que completó lo ven los editores del producto**, con su nombre, su empresa, el día y el certificado que abrió. El
+  aviso está junto a «Marcar como leído», antes de pulsarlo, y en cada examen. Borrar lo que se guarda de una persona borra
+  también su avance y sus certificados. Completar algo o hacer un examen no es un evento, porque ni el outbox ni la
+  auditoría se purgan.
 - **Lo que leyó antes de un ticket se borra a los 12 meses** *(decidido por el dueño del producto, 2026-12-24)*. En la
   etapa 1 el aviso va bajo las sugerencias, antes de abrir un artículo: dice que el equipo de soporte puede verlo. Lo que
   abre en la academia se guarda por el mismo tiempo, y el aviso está en su inicio y arriba de cada artículo.

@@ -442,6 +442,9 @@
     "LEARNING_PATH_NOT_ARCHIVED": "The learning path is no longer archived.",
     "LEARNING_PATH_LIMIT_REACHED": "The product has reached the limit of 100 learning paths, archived ones included.",
     "INVALID_EXAM": "The exam could not be saved: check its questions.",
+    "CERTIFICATE_NOT_FOUND": "That certificate no longer exists or is out of your reach.",
+    "CERTIFICATE_ANNULLED": "That certificate was already annulled.",
+    "INVALID_ANNULMENT": "It could not be annulled: check the reason.",
     "ARTICLE_IMAGE_TOO_LARGE": "The image is too heavy: up to 5 MB.",
     "UNSUPPORTED_ARTICLE_IMAGE_TYPE": "An article takes PNG, JPEG or WebP images only.",
     "INVALID_ARTICLE_IMAGE": "We could not use that image: try another one, not animated.",
@@ -2270,14 +2273,15 @@
     },
     "articleReadings": {
       "title": "What they read, completed and passed",
-      "text": "The articles they opened in the widget or the academy, whether they helped, which they completed, and the exams they took. Each reading and each attempt at an exam is erased after 12 months; what they completed and passed stays until you erase it.",
+      "text": "The articles they opened in the widget or the academy, whether they helped, which they completed, the exams they took and their certificates. Each reading and each attempt at an exam is erased after 12 months; the rest stays until you erase it.",
       "count": "{count} reading | {count} readings",
       "completed": "{count} completed | {count} completed",
       "attempts": "{count} exam attempt | {count} exam attempts",
       "passed": "{count} exam passed | {count} exams passed",
+      "certificates": "{count} certificate | {count} certificates",
       "erase": "Erase",
       "eraseOf": "Erase what they read, completed and passed in {product}",
-      "question": "Everything the academy of {product} keeps of {name} is erased for good: the articles they opened, their answers, what they completed, their learning paths and their exams. What they read is also gone from their tickets, which do not change.",
+      "question": "Everything the academy of {product} keeps of {name} is erased for good: the articles they opened, their answers, what they completed, their learning paths, their exams and their certificates. What they read is also gone from their tickets, which do not change.",
       "confirm": "Erase for good",
       "erased": "What the academy of {product} kept of {name} was erased.",
       "failed": "We could not read what the academy keeps of this contact."
@@ -5158,7 +5162,8 @@
           "widgetLogos": "{count} widget logo | {count} widget logos",
           "groupAliases": "{count} alias of a product group | {count} aliases of product groups",
           "articles": "{count} article of Tasuke Dojo | {count} articles of Tasuke Dojo",
-          "learningPaths": "{count} Tasuke Dojo learning path | {count} Tasuke Dojo learning paths"
+          "learningPaths": "{count} Tasuke Dojo learning path | {count} Tasuke Dojo learning paths",
+          "certificates": "{count} Tasuke Dojo certificate, which can no longer be checked | {count} Tasuke Dojo certificates, which can no longer be checked"
         }
       }
     },
@@ -8076,7 +8081,7 @@
         "title": "Academy",
         "text": "It gathers the published articles by topic, with a search. Customers see it on the page of {product} that has the {tag} tag.",
         "label": "Name of the academy",
-        "hint": "The heading customers read. If you leave it blank, they read «Academy».",
+        "hint": "The heading customers read, and the name on the certificates. If you leave it blank, they read «Academy» and no certificates are issued.",
         "url": "Address of the academy",
         "urlHint": "The page of {product} that has the tag. With it, the team can insert articles in their replies and the link opens them there.",
         "urlInvalid": "Write the whole address of the page, starting with https://.",
@@ -8416,7 +8421,20 @@
         "count": "{count} person passed it. | {count} people passed it.",
         "none": "Nobody passed it yet."
       },
-      "more": "See more"
+      "more": "See more",
+      "certificate": {
+        "issued": "Certificate issued on {date}.",
+        "annulled": "Certificate annulled on {date}. Reason: {reason}",
+        "annul": "Annul",
+        "annulOf": "Annul the certificate of {name}",
+        "done": "Certificate annulled.",
+        "dialog": {
+          "text": "It stops being valid for good: that person will see that it was annulled and cannot get another one. This cannot be undone.",
+          "reason": "Reason",
+          "reasonHint": "Only the team reads it.",
+          "submit": "Annul certificate"
+        }
+      }
     },
     "paths": {
       "title": "Learning paths",
@@ -8507,6 +8525,7 @@
         "title": "This learning path changed while you were editing it",
         "text": "What you changed is still here, unsaved.",
         "archived": "It was archived, so it can no longer be saved. Copy what you need.",
+        "certificate": "It gives a certificate to whoever completes it.",
         "see": "See what is saved",
         "keepMine": "Save mine over it",
         "useSaved": "Use what is saved",
@@ -8605,6 +8624,7 @@
       "card": {
         "summary": "{count} question. It takes {passMark}% to pass. | {count} questions. It takes {passMark}% to pass.",
         "none": "It has no questions yet.",
+        "certificate": "Whoever passes it gets a certificate.",
         "unreviewed": "{count} question was reviewed in an article that is no longer in the learning path: choose another one. | {count} questions were reviewed in an article that is no longer in the learning path: choose another one.",
         "open": "Edit the exam",
         "create": "Create the exam"
@@ -8617,6 +8637,17 @@
         "useSaved": "Use what is saved",
         "updated": "This exam changed while you had it open. You now see the latest: check it and try again."
       }
+    },
+    "certificate": {
+      "label": {
+        "article": "Give a certificate to whoever passes it",
+        "path": "Give a certificate to whoever completes it"
+      },
+      "hint": {
+        "article": "Each customer gets it in the academy, in their name; also whoever had already passed it. It proves that their account passed it, not who was at the screen.",
+        "path": "Each customer gets it in the academy, in their name; also whoever had already completed it. It proves that their account completed it, not who was at the screen."
+      },
+      "noName": "Nobody gets it yet: it carries the name of the academy, which is still missing. Whoever administers the product sets it, in Settings."
     }
   }
 }

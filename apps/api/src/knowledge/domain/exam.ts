@@ -53,6 +53,8 @@ export interface ExamContent {
   readonly attemptsPerDay: number;
   /** Whether each customer gets the questions, and the options of each, in random order. */
   readonly shuffled: boolean;
+  /** Whether passing it gives a certificate (ADR-0170 §7). Never at the end of a path: finishing the path is what gives it. */
+  readonly certificate: boolean;
   readonly questions: readonly ExamQuestion[];
 }
 
@@ -136,7 +138,7 @@ function parseQuestion(raw: ExamQuestion, of: ExamKind): Result<ExamQuestion, Ex
   return Ok({ id, kind, text: text.unwrap(), options: options.unwrap(), answer: kind === 'TRUE_FALSE' ? raw.answer : null, reviewArticleId });
 }
 
-function parseContent({ enabled, passMark, attemptsPerDay, shuffled, questions: raw }: ExamContent, of: ExamKind): Result<ExamContent, InvalidExamError> {
+function parseContent({ enabled, passMark, attemptsPerDay, shuffled, certificate, questions: raw }: ExamContent, of: ExamKind): Result<ExamContent, InvalidExamError> {
   if (!isWholeUpTo(100, passMark)) return Err(new InvalidExamError('passMark', 'INVALID'));
   if (!isWholeUpTo(MAX_ATTEMPTS_PER_DAY, attemptsPerDay)) return Err(new InvalidExamError('attemptsPerDay', 'INVALID'));
   if (raw.length > MAX_EXAM_QUESTIONS) return Err(new InvalidExamError('questions', 'TOO_MANY'));
@@ -148,7 +150,7 @@ function parseContent({ enabled, passMark, attemptsPerDay, shuffled, questions: 
     if (questions.some(({ id }) => id === question.id)) return Err(new InvalidExamError('questions', 'INVALID', index + 1));
     questions.push(question);
   }
-  return Ok({ enabled, passMark, attemptsPerDay, shuffled, questions });
+  return Ok({ enabled, passMark, attemptsPerDay, shuffled, certificate: certificate && of === 'ARTICLE', questions });
 }
 
 /** What a question lacks before a customer can answer it. */
@@ -181,6 +183,7 @@ const sameContent = (a: ExamContent, b: ExamContent): boolean =>
   a.passMark === b.passMark &&
   a.attemptsPerDay === b.attemptsPerDay &&
   a.shuffled === b.shuffled &&
+  a.certificate === b.certificate &&
   a.questions.length === b.questions.length &&
   a.questions.every((question, index) => {
     const other = b.questions[index];
@@ -223,6 +226,7 @@ export class Exam extends AggregateRoot<string> {
       passMark: DEFAULT_PASS_MARK,
       attemptsPerDay: DEFAULT_ATTEMPTS_PER_DAY,
       shuffled: true,
+      certificate: false,
       questions: [],
       updatedAt: null,
       updatedBy: null,
@@ -253,6 +257,11 @@ export class Exam extends AggregateRoot<string> {
   get offer(): AskedExam | undefined {
     const { id, enabled, questions, passMark } = this.state;
     return enabled ? { id, questionCount: questions.length, passMark } : undefined;
+  }
+
+  /** Whether whoever passes it now is given a certificate, once the academy has a name. */
+  get certifies(): boolean {
+    return this.state.enabled && this.state.certificate;
   }
 
   /** How many right answers it takes to pass. */

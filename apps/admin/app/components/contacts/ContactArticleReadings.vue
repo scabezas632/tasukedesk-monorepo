@@ -32,14 +32,15 @@ const rows = computed(() =>
     return product === undefined ? [] : [{ product, counts }];
   }),
 );
-/** What there is of each kind: readings and attempts at exams are erased with time, and what was completed or passed is not. */
-const said = ({ readings, completed, attempts, passed }: Omit<ReaderData, 'productId'>): string =>
+/** What there is of each kind: readings and attempts at exams are erased with time, and the rest is not. */
+const said = ({ readings, completed, attempts, passed, certificates }: Omit<ReaderData, 'productId'>): string =>
   (
     [
       ['count', readings],
       ['completed', completed],
       ['attempts', attempts],
       ['passed', passed],
+      ['certificates', certificates],
     ] as const
   )
     .flatMap(([kind, count]) => (count > 0 ? [t(`contacts.articleReadings.${kind}`, { count }, count)] : []))

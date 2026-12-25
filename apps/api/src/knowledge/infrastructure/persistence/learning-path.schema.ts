@@ -15,6 +15,8 @@ export interface LearningPathDoc extends VersionedDoc {
   description: string;
   /** In the order they are read. */
   articleIds: Binary[];
+  /** Whether finishing it gives a certificate. */
+  certificate: boolean;
   createdAt: Date;
   createdBy: Binary | null;
   updatedAt: Date;
@@ -34,6 +36,7 @@ export const LearningPathSchema = new Schema<LearningPathDoc>(
     title: { type: String, required: true },
     description: { type: String, default: '' }, // a draft may be left half written
     articleIds: { type: [{ type: Schema.Types.UUID }], default: [] },
+    certificate: { type: Boolean, required: true },
     createdAt: { type: Date, required: true },
     createdBy: agent,
     updatedAt: { type: Date, required: true },

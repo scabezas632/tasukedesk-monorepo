@@ -6,15 +6,15 @@ import type { ExamForm, QuestionForm } from '../exams';
 
 const option = (id: string, text: string, right = false) => ({ id, text, right });
 const question = (overrides: Partial<QuestionForm> = {}): QuestionForm => ({ id: 'q1', kind: 'ONE', text: '¿Quién invita?', options: [option('o1', 'El administrador', true), option('o2', 'Cualquiera')], answer: null, reviewArticleId: null, ...overrides });
-const form = (overrides: Partial<ExamForm> = {}): ExamForm => ({ enabled: true, passMark: '80', attemptsPerDay: '3', shuffled: true, questions: [question()], ...overrides });
+const form = (overrides: Partial<ExamForm> = {}): ExamForm => ({ enabled: true, passMark: '80', attemptsPerDay: '3', shuffled: true, certificate: false, questions: [question()], ...overrides });
 const articles: ExamArticle[] = [{ id: 'x1', title: 'Entrar', published: true }, { id: 'x2', title: 'Cobros', published: false }];
 
 describe('the form of an exam (ADR-0170 §6)', () => {
   it('is what the API has, as it is typed, and goes back whole', () => {
-    const exam = { id: 'x1', kind: 'ARTICLE', enabled: false, passMark: 75, attemptsPerDay: 2, shuffled: false, questions: [{ ...question(), asked: 4, missed: 1 }] } as unknown as Exam;
+    const exam = { id: 'x1', kind: 'ARTICLE', enabled: false, passMark: 75, attemptsPerDay: 2, shuffled: false, certificate: true, questions: [{ ...question(), asked: 4, missed: 1 }] } as unknown as Exam;
     const read = examForm(exam);
-    expect(read).toEqual(form({ enabled: false, passMark: '75', attemptsPerDay: '2', shuffled: false }));
-    expect(examContent(read)).toEqual({ enabled: false, passMark: 75, attemptsPerDay: 2, shuffled: false, questions: [question()] });
+    expect(read).toEqual(form({ enabled: false, passMark: '75', attemptsPerDay: '2', shuffled: false, certificate: true }));
+    expect(examContent(read)).toEqual({ enabled: false, passMark: 75, attemptsPerDay: 2, shuffled: false, certificate: true, questions: [question()] });
     read.questions[0]!.options[0]!.text = 'Otra cosa';
     expect(exam.questions[0]!.options[0]!.text).toBe('El administrador'); // what the page read stays as it was
   });
@@ -32,6 +32,7 @@ describe('the form of an exam (ADR-0170 §6)', () => {
       { passMark: '' },
       { attemptsPerDay: '1' },
       { shuffled: false },
+      { certificate: true },
       { questions: [] },
       { questions: [question({ text: 'x' })] },
       { questions: [question({ options: [option('o2', 'Cualquiera'), option('o1', 'El administrador', true)] })] },

@@ -50,6 +50,7 @@ const unsaved = useUnsavedChanges(dirty, () => false);
       :key="product.id"
       :product-id="product.id"
       :product-name="product.name"
+      :academy-name="product.academyName"
       :articles="articles.data.value ?? []"
       :actions="actions"
       @dirty="dirty = $event"

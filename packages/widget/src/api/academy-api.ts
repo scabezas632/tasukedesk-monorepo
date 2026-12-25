@@ -1,4 +1,4 @@
-import type { Academy, AcademyArticle, AcademyPath, AcademySection, AnswerExamRequest, ArticleCompletion, CustomerExam } from '@tasuke/sdk';
+import type { Academy, AcademyArticle, AcademyPath, AcademySection, AnswerExamRequest, ArticleCompletion, CustomerCertificate, CustomerExam, OfferedCertificateList } from '@tasuke/sdk';
 import type { Locale } from '../i18n/messages.js';
 import type { WidgetApi } from './widget-api.js';
 
@@ -21,6 +21,15 @@ export const readExam = (api: WidgetApi, id: string): Promise<CustomerExam> => a
 
 /** Sends an attempt, which the API corrects: the exam as it is left. */
 export const answerExam = (api: WidgetApi, id: string, attempt: AnswerExamRequest): Promise<CustomerExam> => api.request((client) => client.customerExamsAnswer(id, attempt));
+
+/** «Mis certificados» (ADR-0170 §7), the last one first. */
+export const readCertificates = (api: WidgetApi): Promise<OfferedCertificateList> => api.request((client) => client.customerCertificatesList());
+
+/** The certificate of an article, or of a path, by the id of either. The first time issues it. */
+export const openCertificate = (api: WidgetApi, id: string): Promise<CustomerCertificate> => api.request((client) => client.customerCertificatesOpen(id));
+
+/** Issues it again with the name their product sends now. */
+export const correctCertificate = (api: WidgetApi, id: string): Promise<CustomerCertificate> => api.request((client) => client.customerCertificatesCorrect(id));
 
 /** The articles that have the words, the best first. The words go in the body: the API neither keeps nor logs them. */
 export const searchArticles = async (api: WidgetApi, words: string, language: Locale): Promise<readonly AcademyArticle[]> =>

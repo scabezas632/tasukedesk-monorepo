@@ -10,9 +10,13 @@ import type { ExamAttempt } from '../domain/exam-attempt.js';
 import { ExamAlreadyAnsweredError, ExamAttemptsExhaustedError, ExamChangedError, ExamNotFoundError } from '../domain/exam.errors.js';
 import type { ExamRepository } from '../domain/exam.repository.js';
 import type { AskedQuestion, Exam, ExamKind, QuestionAnswer } from '../domain/exam.js';
+import type { KnowledgeSettingsRepository } from '../domain/knowledge-settings.repository.js';
 import type { LearningPathRepository } from '../domain/learning-path.repository.js';
+import { walkOf } from '../domain/learning-progress.js';
+import type { LearningProgress } from '../domain/learning-progress.js';
 import { readableBy } from './customer-articles.js';
 import { endingsOf, readablePath } from './customer-paths.js';
+import { givesCertificate } from './given-certificate.js';
 import type { ExamAttemptStore } from './ports/exam-attempt.store.js';
 import type { KnowledgeCustomerSource } from './ports/knowledge-customer.source.js';
 import type { KnowledgeReaderDirectory } from './ports/knowledge-reader.directory.js';
@@ -25,6 +29,7 @@ export interface CustomerExamsDeps {
   readonly customers: Pick<KnowledgeCustomerSource, 'reads'>;
   readonly attempts: Pick<ExamAttemptStore, 'lastOf' | 'record'>;
   readonly progress: Pick<LearningProgressStore, 'of' | 'pass' | 'complete' | 'finish'>;
+  readonly settings: Pick<KnowledgeSettingsRepository, 'academyNames'>;
   readonly clock: Clock;
   /** From 0 up to 1, without 1: the order each customer gets the questions in. Nothing secret depends on it. */
   readonly random: () => number;
@@ -42,6 +47,8 @@ interface OpenedExam {
   readonly title: string;
   /** Where a question is reviewed, while the customer reads it. */
   readonly reviewIn: (articleId: string | null) => ArticleToReview | null;
+  /** Whether they did all it takes to have the certificate of the article or the path; never of one whose editor asked for none (§7). */
+  readonly certified: (progress: LearningProgress) => boolean;
   /** The article it completes, as it is published now; none at the end of a path. */
   readonly article?: { readonly id: string; readonly number: number };
 }
@@ -56,7 +63,7 @@ async function openExam(deps: Pick<CustomerExamsDeps, 'exams' | 'articles' | 'pa
     const published = article.isSome() ? article.unwrap().toSnapshot().published : null;
     if (published === null) return None;
     const review = { id: exam.id, title: published.content.title };
-    return Some({ exam, contactId, title: review.title, reviewIn: () => review, article: { id: exam.id, number: published.number } });
+    return Some({ exam, contactId, title: review.title, reviewIn: () => review, certified: ({ exams }) => exam.certifies && exams.has(exam.id), article: { id: exam.id, number: published.number } });
   }
   const opened = await readablePath(deps, actor, exam.id);
   if (opened.isNone()) return None;
@@ -65,7 +72,9 @@ async function openExam(deps: Pick<CustomerExamsDeps, 'exams' | 'articles' | 'pa
     const article = articleId === null ? undefined : readable.get(articleId);
     return article === undefined ? null : { id: article.id, title: article.title };
   };
-  return Some({ exam, contactId, title: path.toSnapshot().content.title, reviewIn });
+  const { title, articleIds, certificate } = path.toSnapshot().content;
+  const certified = (progress: LearningProgress): boolean => certificate && (walkOf({ id: path.id, articleIds, asksForExam: true }, readable, progress)?.finishedAt ?? null) !== null;
+  return Some({ exam, contactId, title, reviewIn, certified });
 }
 
 export interface CustomerExam {
@@ -80,6 +89,8 @@ export interface CustomerExam {
   readonly needed: number;
   /** Once they passed it, for good. */
   readonly passedAt: Date | null;
+  /** Whether they have a certificate by now (§7): at the end of a path, once nothing is left of it. */
+  readonly hasCertificate: boolean;
   /** Which of their attempts comes next. */
   readonly attempt: number;
   readonly attemptsPerDay: number;
@@ -92,10 +103,10 @@ export interface CustomerExam {
   readonly last: (Pick<ExamAttempt, 'answeredAt' | 'right' | 'total' | 'needed' | 'passed'> & { readonly missed: ReadonlyArray<{ readonly text: string; readonly article: ArticleToReview | null }> }) | null;
 }
 
-async function viewOf(deps: Pick<CustomerExamsDeps, 'attempts' | 'progress' | 'clock' | 'random'>, { exam, contactId, title, reviewIn }: OpenedExam): Promise<CustomerExam> {
+async function viewOf(deps: Pick<CustomerExamsDeps, 'attempts' | 'progress' | 'settings' | 'clock' | 'random'>, { exam, contactId, title, reviewIn, certified }: OpenedExam): Promise<CustomerExam> {
   const { id, kind, productId, number, attemptsPerDay, questions } = exam.toSnapshot();
-  const [attempts, { exams: passed }] = await Promise.all([deps.attempts.lastOf(id, contactId), deps.progress.of(contactId, [productId])]);
-  const [turn, passedAt, last] = [turnOf(attempts, attemptsPerDay, deps.clock.now()), passed.get(id)?.passedAt ?? null, attempts[0]];
+  const [attempts, progress] = await Promise.all([deps.attempts.lastOf(id, contactId), deps.progress.of(contactId, [productId])]);
+  const [turn, passedAt, last] = [turnOf(attempts, attemptsPerDay, deps.clock.now()), progress.exams.get(id)?.passedAt ?? null, attempts[0]];
   const missedIn = (attempt: ExamAttempt) => questions.filter((question) => attempt.missed.includes(question.id) && question.since <= attempt.number);
   return {
     id,
@@ -105,6 +116,7 @@ async function viewOf(deps: Pick<CustomerExamsDeps, 'attempts' | 'progress' | 'c
     questionCount: questions.length,
     needed: exam.needed,
     passedAt,
+    hasCertificate: await givesCertificate(deps.settings, productId, certified(progress)),
     attempt: turn.attempt,
     attemptsPerDay,
     attemptsLeft: turn.left,

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { InMemoryArticleRepository } from '../../../../test/fakes/in-memory-article.repository.js';
+import { InMemoryCertificateRepository } from '../../../../test/fakes/in-memory-certificate.repository.js';
 import { InMemoryLearningPathRepository } from '../../../../test/fakes/in-memory-learning-path.repository.js';
 import { InMemoryLearningProgressStore } from '../../../../test/fakes/in-memory-learning-progress.store.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
@@ -12,6 +13,8 @@ import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-conte
 import { ConcurrencyError, InvalidListQueryError } from '../../../shared/kernel/domain-error.js';
 import { ArticleNotAllowedError, ArticleNotFoundError } from '../../domain/article.errors.js';
 import { Article } from '../../domain/article.js';
+import { Certificate } from '../../domain/certificate.js';
+import type { CertificateKind } from '../../domain/certificate.js';
 import { InvalidLearningPathError, LearningPathArchivedError, LearningPathLimitReachedError, LearningPathNotFoundError } from '../../domain/learning-path.errors.js';
 import { LEARNING_PATH_CREATED, LEARNING_PATH_PUBLISHED, LEARNING_PATH_UPDATED, MAX_PATHS } from '../../domain/learning-path.js';
 import type { LearningPathContent } from '../../domain/learning-path.js';
@@ -34,16 +37,17 @@ describe('the learning paths of a product', () => {
   let articles: InMemoryArticleRepository;
   let paths: InMemoryLearningPathRepository;
   let progress: InMemoryLearningProgressStore;
+  let certificates: InMemoryCertificateRepository;
   let clock: FakeClock;
   let deps: LearningPathWritingDeps;
   let ids: FakeIdGenerator;
   const policy = new KnowledgeAccessPolicy();
   const contexts = () => new DefaultDomainContextFactory(clock, ids);
-  const reading = () => ({ articles, paths, progress, policy, names: { displayNamesOf: () => Promise.resolve(new Map([[EDITH, 'Edith Paz']])) } });
+  const reading = () => ({ articles, paths, progress, certificates, policy, names: { displayNamesOf: () => Promise.resolve(new Map([[EDITH, 'Edith Paz']])) } });
   const people = { namesOf: () => Promise.resolve(new Map([[ANA, { name: 'Ana Rivas', company: 'Constructora Uno' }], [BETO, { name: 'Beto Sosa', company: null }]])) };
 
   beforeEach(() => {
-    [articles, paths, progress] = [new InMemoryArticleRepository(), new InMemoryLearningPathRepository(), new InMemoryLearningProgressStore()];
+    [articles, paths, progress, certificates] = [new InMemoryArticleRepository(), new InMemoryLearningPathRepository(), new InMemoryLearningProgressStore(), new InMemoryCertificateRepository()];
     [clock, ids] = [new FakeClock(new Date('2027-01-03T12:00:00.000Z')), new FakeIdGenerator()];
     const products = { findMany: (wanted: readonly string[]) => Promise.resolve([PRODUCT, OTHER_PRODUCT].filter((product) => wanted.includes(product)).map((product) => ({ id: product, name: product, active: true }))) };
     deps = { articles, paths, products, policy, unitOfWork: new InMemoryUnitOfWork(), contexts: contexts() };
@@ -57,7 +61,7 @@ describe('the learning paths of a product', () => {
     expectOk(await articles.save(written));
     return written.id;
   };
-  const content = (articleIds: readonly string[] = [], overrides: Partial<LearningPathContent> = {}): LearningPathContent => ({ title: 'Primeros pasos', description: 'Para empezar.', articleIds, ...overrides });
+  const content = (articleIds: readonly string[] = [], overrides: Partial<LearningPathContent> = {}): LearningPathContent => ({ title: 'Primeros pasos', description: 'Para empezar.', articleIds, certificate: false, ...overrides });
   const create = async (articleIds: readonly string[] = [], overrides: Partial<LearningPathContent> = {}): Promise<string> => expectOk(await new CreateLearningPath(deps).execute({ actor: editor, productId: PRODUCT, content: content(articleIds, overrides) })).pathId;
   const published = async (articleIds: readonly string[], overrides: Partial<LearningPathContent> = {}): Promise<string> => {
     const pathId = await create(articleIds, overrides);
@@ -155,7 +159,7 @@ describe('the learning paths of a product', () => {
         { id: first, status: 'PUBLISHED', title: 'Primeros pasos', articleIds: [keys], finishers: 2, updatedAt: new Date('2027-01-03T12:00:00.000Z'), updatedBy: by },
       ]);
       expect(expectOk(await new GetLearningPath(reading()).execute({ actor: editor, pathId: first.toUpperCase() }))).toEqual({
-        id: first, productId: PRODUCT, version: 2, status: 'PUBLISHED', title: 'Primeros pasos', description: 'Para empezar.', articleIds: [keys], updatedAt: new Date('2027-01-03T12:00:00.000Z'), updatedBy: by,
+        id: first, productId: PRODUCT, version: 2, status: 'PUBLISHED', title: 'Primeros pasos', description: 'Para empezar.', articleIds: [keys], certificate: false, updatedAt: new Date('2027-01-03T12:00:00.000Z'), updatedBy: by,
       });
     });
   });
@@ -177,12 +181,28 @@ describe('the learning paths of a product', () => {
     const at = (minute: number): Date => new Date(Date.UTC(2027, 0, 3, 12, minute));
 
     it('is told to an editor by name and company, the last one first, a page at a time', async () => {
-      expect(expectOk(await ofPath().execute({ actor: editor, pathId: pathId.toUpperCase() }))).toEqual({ total: 1, people: [{ contactId: ANA, name: 'Ana Rivas', company: 'Constructora Uno', completedAt: at(3) }], nextCursor: null });
+      expect(expectOk(await ofPath().execute({ actor: editor, pathId: pathId.toUpperCase() }))).toEqual({ total: 1, people: [{ contactId: ANA, name: 'Ana Rivas', company: 'Constructora Uno', completedAt: at(3), certificate: null }], nextCursor: null });
       const first = expectOk(await ofArticle().execute({ actor: editor, articleId: keys.toUpperCase(), limit: 2 }));
       // Somebody the contacts do not name any more is counted, and not told.
-      expect(first).toEqual({ total: 3, people: [{ contactId: BETO, name: 'Beto Sosa', company: null, completedAt: at(2) }], nextCursor: expect.any(String) as unknown });
+      expect(first).toEqual({ total: 3, people: [{ contactId: BETO, name: 'Beto Sosa', company: null, completedAt: at(2), certificate: null }], nextCursor: expect.any(String) as unknown });
       const second = expectOk(await ofArticle().execute({ actor: editor, articleId: keys, limit: 2, cursor: first.nextCursor ?? '' }));
-      expect(second).toEqual({ total: 3, people: [{ contactId: ANA, name: 'Ana Rivas', company: 'Constructora Uno', completedAt: at(1) }], nextCursor: null });
+      expect(second).toEqual({ total: 3, people: [{ contactId: ANA, name: 'Ana Rivas', company: 'Constructora Uno', completedAt: at(1), certificate: null }], nextCursor: null });
+    });
+
+    it('says the certificate each one has of it, and why it was annulled (ADR-0170 §7)', async () => {
+      const issue = async (contactId: string, kind: CertificateKind, subjectId: string, reason?: string): Promise<string> => {
+        const facts = { productId: PRODUCT, contactId, kind, subjectId, name: 'Ana Rivas', title: 'Entrar', academyName: 'Academia', examNumber: null, earnedAt: at(1) };
+        const certificate = expectOk(Certificate.issue(facts, contexts().create({ actor: customer })));
+        if (reason !== undefined) expectOk(certificate.annul(reason, contexts().create({ actor: editor })));
+        expectOk(await certificates.save(certificate));
+        return certificate.id;
+      };
+      const [ofAna, ofBeto, finished] = [await issue(ANA, 'ARTICLE', keys), await issue(BETO, 'ARTICLE', keys, 'Se emitió por error.'), await issue(ANA, 'PATH', pathId)];
+      expect(expectOk(await ofArticle().execute({ actor: editor, articleId: keys })).people.map(({ contactId, certificate }) => [contactId, certificate])).toEqual([
+        [BETO, { id: ofBeto, issuedAt: at(3), annulment: { at: at(3), reason: 'Se emitió por error.' } }],
+        [ANA, { id: ofAna, issuedAt: at(3), annulment: null }],
+      ]);
+      expect(expectOk(await ofPath().execute({ actor: editor, pathId })).people.map(({ certificate }) => certificate?.id)).toEqual([finished]);
     });
 
     it('is not told to who only writes, nor to who has no role in it', async () => {

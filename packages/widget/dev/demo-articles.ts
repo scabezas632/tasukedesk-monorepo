@@ -62,11 +62,13 @@ export interface DemoPath {
   readonly title: string;
   readonly description: string;
   readonly articles: readonly string[];
+  /** Whether finishing it gives a certificate (§7). */
+  readonly certificate: boolean;
 }
 
 export const DEMO_PATHS: readonly DemoPath[] = [
-  { id: id('f001'), title: 'Primeros pasos en la obra', description: 'Instala la aplicación y registra tu primer día, también sin señal.', articles: ['e006', 'e001', 'e007', 'e004'] },
-  { id: id('f002'), title: 'Presupuestos de principio a fin', description: 'Desde la plantilla hasta el archivo que recibe tu cliente.', articles: ['e010', 'e011'] },
+  { id: id('f001'), title: 'Primeros pasos en la obra', description: 'Instala la aplicación y registra tu primer día, también sin señal.', articles: ['e006', 'e001', 'e007', 'e004'], certificate: true },
+  { id: id('f002'), title: 'Presupuestos de principio a fin', description: 'Desde la plantilla hasta el archivo que recibe tu cliente.', articles: ['e010', 'e011'], certificate: true },
 ];
 
 /** A question of an exam (ADR-0170 §6), with what is right in it. */
@@ -83,6 +85,8 @@ export interface DemoExam {
   /** The article it completes, or the path it ends. */
   readonly of: string;
   readonly passMark: number;
+  /** Whether passing that of an article gives a certificate (§7). */
+  readonly certificate: boolean;
   readonly questions: readonly DemoQuestion[];
 }
 
@@ -92,6 +96,7 @@ export const DEMO_EXAMS: readonly DemoExam[] = [
   {
     of: id('f001'),
     passMark: 75,
+    certificate: false,
     questions: [
       {
         kind: 'ONE',
@@ -108,6 +113,7 @@ export const DEMO_EXAMS: readonly DemoExam[] = [
   {
     of: id('e009'),
     passMark: 100,
+    certificate: true,
     questions: [
       { kind: 'ONE', text: '¿Desde cuándo valen los datos nuevos?', options: ['Desde el mismo día', 'Desde la próxima factura', 'Desde el año siguiente'], right: ['Desde la próxima factura'], review: 'e009' },
       trueOrFalse('Las facturas anteriores se corrigen solas.', 'FALSE', 'e009'),

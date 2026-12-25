@@ -35,6 +35,7 @@ import type {
   AgentProfile,
   AgentSession,
   AgentsListParams,
+  AnnulCertificateRequest,
   AnswerExamRequest,
   ApiKeyCreated,
   ApiKeyList,
@@ -170,6 +171,7 @@ import type {
   CustomerAliasList,
   CustomerArticle,
   CustomerAttachmentRules,
+  CustomerCertificate,
   CustomerExam,
   CustomerForm,
   CustomerMessageCreated,
@@ -215,6 +217,7 @@ import type {
   InternalRequestTargetList,
   InternalRequestsAttachmentParams,
   IssueAgentInvitationRequest,
+  IssuedCertificate,
   JustInTimeEnabled,
   KnowledgeAuthorList,
   KnowledgeProductList,
@@ -271,6 +274,7 @@ import type {
   NoteRequest,
   OfferedArticleList,
   OfferedCannedResponseList,
+  OfferedCertificateList,
   OidcAuthorization,
   OpenInternalRequestRequest,
   OpenSessionRequest,
@@ -4782,6 +4786,42 @@ export const articlesVersion = async (id: string,
 
 
 
+export const getCertificatesAnnulUrl = (id: string,) => {
+
+
+
+
+  return `/v1/knowledge/certificates/${encodeURIComponent(String(id))}/annulment`
+}
+
+export const certificatesAnnul = async (id: string,
+    annulCertificateRequest: AnnulCertificateRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<IssuedCertificate> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<IssuedCertificate>(getCertificatesAnnulUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(annulCertificateRequest)
+  }
+);}
+
+
+
 export const getExamsReadUrl = (kind: 'article' | 'path',
     id: string,) => {
 
@@ -6525,6 +6565,69 @@ export const profileAvatarFromProvider = async ( options?: Parameters<typeof tas
   {
     ...options,
     method: 'POST'
+
+
+  }
+);}
+
+
+
+export const getCustomerCertificatesListUrl = () => {
+
+
+
+
+  return `/v1/me/certificates`
+}
+
+export const customerCertificatesList = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<OfferedCertificateList> => {
+
+  return tasukeFetch<OfferedCertificateList>(getCustomerCertificatesListUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getCustomerCertificatesOpenUrl = (id: string,) => {
+
+
+
+
+  return `/v1/me/certificates/${encodeURIComponent(String(id))}`
+}
+
+export const customerCertificatesOpen = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<CustomerCertificate> => {
+
+  return tasukeFetch<CustomerCertificate>(getCustomerCertificatesOpenUrl(id),
+  {
+    ...options,
+    method: 'PUT'
+
+
+  }
+);}
+
+
+
+export const getCustomerCertificatesCorrectUrl = (id: string,) => {
+
+
+
+
+  return `/v1/me/certificates/${encodeURIComponent(String(id))}/name`
+}
+
+export const customerCertificatesCorrect = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<CustomerCertificate> => {
+
+  return tasukeFetch<CustomerCertificate>(getCustomerCertificatesCorrectUrl(id),
+  {
+    ...options,
+    method: 'PUT'
 
 
   }

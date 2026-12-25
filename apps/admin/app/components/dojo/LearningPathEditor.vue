@@ -13,6 +13,7 @@ import UiButton from '../ui/UiButton.vue';
 import UiInput from '../ui/UiInput.vue';
 import UiNotice from '../ui/UiNotice.vue';
 import UiStateTag from '../ui/UiStateTag.vue';
+import CertificateOption from './CertificateOption.vue';
 import CompleterList from './CompleterList.vue';
 import EditorBar from './EditorBar.vue';
 import EditorColumns from './EditorColumns.vue';
@@ -26,7 +27,7 @@ import LearningPathArticles from './LearningPathArticles.vue';
  * saved. The editor holds the path from the moment it opens (`path` is read once) and tells its page what it became (`changed`), and when it names an article the page does not have
  * (`outdated`).
  */
-const props = defineProps<{ path?: LearningPath | undefined; productId: string; productName: string; articles: readonly ArticleListItem[]; contacts?: boolean; actions: LearningPathActions }>();
+const props = defineProps<{ path?: LearningPath | undefined; productId: string; productName: string; academyName: string | null; articles: readonly ArticleListItem[]; contacts?: boolean; actions: LearningPathActions }>();
 const emit = defineEmits<{ created: [id: string]; changed: [path: LearningPath]; dirty: [dirty: boolean]; outdated: [] }>();
 const { t, te, n, locale } = useI18n();
 const root = useTemplateRef<HTMLElement>('root');
@@ -288,6 +289,9 @@ const saveState = computed(() => {
               {{ titleOf(articleId) }}
             </li>
           </ol>
+          <p v-if="conflict.certificate">
+            {{ t('dojo.path.conflict.certificate') }}
+          </p>
         </div>
       </details>
       <template #actions>
@@ -362,6 +366,11 @@ const saveState = computed(() => {
           :articles="articles"
           :product-name="productName"
           :error="fieldError('articleIds')"
+        />
+        <CertificateOption
+          v-model="form.certificate"
+          of="path"
+          :academy-name="academyName"
         />
         <EditorBar
           part="path"

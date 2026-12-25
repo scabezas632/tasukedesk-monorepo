@@ -6,6 +6,8 @@ import type { KnowledgeSettings } from './knowledge-settings.js';
 export interface KnowledgeSettingsRepository {
   /** Those of the product, or the initial ones while nobody changed them. */
   of(productId: string): Promise<KnowledgeSettings>;
+  /** What each of these products calls its academy (ADR-0170 §8); one that did not name it is left out. */
+  academyNames(productIds: readonly string[]): Promise<ReadonlyMap<string, string>>;
   /** Writes them with their events (ADR-0021), conditional on the version they were loaded with. */
   save(settings: KnowledgeSettings): Promise<Result<void, ConcurrencyError>>;
 }

@@ -12,8 +12,9 @@ const instant = z.iso.datetime();
  */
 export const knowledgeAccessSchema = z.enum(['READER', 'AUTHOR', 'EDITOR', 'ADMIN']);
 
+/** `academyName`: «Nombre de la academia» (§8); `null` while the product gave it none, and then it gives no certificate (§7). */
 export const knowledgeProductSchema = z
-  .object({ id: z.uuid(), name: z.string(), active: z.boolean(), access: knowledgeAccessSchema })
+  .object({ id: z.uuid(), name: z.string(), active: z.boolean(), access: knowledgeAccessSchema, academyName: z.string().nullable() })
   .meta({ id: 'KnowledgeProduct' });
 export type KnowledgeProduct = z.infer<typeof knowledgeProductSchema>;
 
@@ -262,8 +263,11 @@ export type OfferedExam = z.infer<typeof offeredExamSchema>;
 /** `null` while it asks for none. */
 const exam = offeredExamSchema.nullable();
 
+/** ADR-0170 §7: whether completing it gives the customer a certificate, at `/v1/me/certificates/:id` under the id of the article or the path. */
+const givesCertificate = z.boolean();
+
 /** How far the customer is in a path: it counts the articles they read now, `articleCount`. `exam`: the one it ends with. `finishedAt` is for good, also when an article or an exam is added later. */
-const walked = { completedCount: z.int().min(0), finishedAt: instant.nullable(), exam };
+const walked = { completedCount: z.int().min(0), finishedAt: instant.nullable(), exam, givesCertificate };
 const articleCount = wholeFromOne;
 export const academyPathSummarySchema = z.object({ id, title: z.string(), description: z.string(), articleCount, ...walked }).meta({ id: 'AcademyPathSummary' });
 export type AcademyPathSummary = z.infer<typeof academyPathSummarySchema>;
@@ -275,13 +279,14 @@ export type AcademyPath = z.infer<typeof academyPathSchema>;
  * `GET /v1/me/academy` (ADR-0170 §2, §5, §8): what a customer finds when they open the academy. `name`: the one its product gave it; `null` while it has none, and for a group, which has
  * several. `paths`: those the customer is in the middle of first, and the ones they finished last. Its sections are the topics of the product that nothing contains, by name, and at the end,
  * under the id `other` and without a `label`, what no topic leads to; for a group, the aliases it offers, in its order. A path or a section with nothing to read is not there. `articles`: the
- * first five of each section, by title.
+ * first five of each section, by title. `certificateCount`: how many `GET /v1/me/certificates` has.
  */
 export const academySchema = z
   .object({
     name: z.string().nullable(),
     paths: z.array(academyPathSummarySchema),
     sections: z.array(z.object({ id: z.string(), label: z.string().nullable(), articleCount, articles: z.array(academyArticleSchema) }).meta({ id: 'AcademySectionSummary' })),
+    certificateCount: z.int().min(0),
   })
   .meta({ id: 'Academy' });
 export type Academy = z.infer<typeof academySchema>;
@@ -323,7 +328,7 @@ export type ArticleLinkList = z.infer<typeof articleLinkListSchema>;
  * complete. With an `exam`, passing it is what completes it.
  */
 export const customerArticleSchema = z
-  .object({ id, title: z.string(), summary: z.string(), text: z.string(), language: articleLanguageSchema, number: z.int().min(1), completion, exam, videos: z.array(articleVideoLengthSchema) })
+  .object({ id, title: z.string(), summary: z.string(), text: z.string(), language: articleLanguageSchema, number: z.int().min(1), completion, exam, givesCertificate, videos: z.array(articleVideoLengthSchema) })
   .meta({ id: 'CustomerArticle' });
 export type CustomerArticle = z.infer<typeof customerArticleSchema>;
 
@@ -360,7 +365,7 @@ export type ExamResult = z.infer<typeof examResultSchema>;
 /**
  * `GET /v1/me/exams/:id` (ADR-0170 §6): the exam of an article or of a path, as the customer has it now; also what answers an attempt. `number`: which exam it is, and `attempt`: which of
  * their attempts comes next, both named when they answer it. `needed`: how many right answers pass it. `questions`: without what is right, and none once they passed it (`passedAt`) or while
- * they have no attempt left, until `nextAttemptAt`. `last`: how their last attempt went.
+ * they have no attempt left, until `nextAttemptAt`. `last`: how their last attempt went. `hasCertificate`: they did all it takes for the certificate of this article or path (§7).
  */
 export const customerExamSchema = z
   .object({
@@ -371,6 +376,7 @@ export const customerExamSchema = z
     questionCount: wholeFromOne,
     needed: wholeFromOne,
     passedAt: instant.nullable(),
+    hasCertificate: z.boolean(),
     attempt: wholeFromOne,
     attemptsPerDay: wholeFromOne,
     attemptsLeft: z.int().min(0),
@@ -394,6 +400,25 @@ export const answerExamRequestSchema = z
   .meta({ id: 'AnswerExamRequest' });
 export type AnswerExamRequest = z.infer<typeof answerExamRequestSchema>;
 
+/**
+ * ADR-0170 §7: what a certificate says of what the customer did, under the `id` of the article or the path it is of. `examNumber`: which exam they passed, the version of the certificate; `null`
+ * when they completed a path that asked for none. `earnedOn`: the day it was where the product is. `annulledAt`: when it was annulled, for good; `null` while it is valid.
+ */
+const earned = { id, kind: examKindSchema, title: z.string(), academyName: z.string(), examNumber: wholeFromOne.nullable(), earnedOn: z.iso.date(), annulledAt: instant.nullable() };
+export const offeredCertificateSchema = z.object(earned).meta({ id: 'OfferedCertificate' });
+export type OfferedCertificate = z.infer<typeof offeredCertificateSchema>;
+/** `GET /v1/me/certificates`, «Mis certificados»: the last one first. The ones the customer earned are here also before they open them, which is what issues them. */
+export const offeredCertificateListSchema = z.object({ items: z.array(offeredCertificateSchema) }).meta({ id: 'OfferedCertificateList' });
+export type OfferedCertificateList = z.infer<typeof offeredCertificateListSchema>;
+/**
+ * `PUT /v1/me/certificates/:id` and `PUT .../name`: a certificate as it was issued. `name`: that of the person. `currentName`: what their product calls them now; when it is another one, the
+ * certificate can be issued again with it; `null` while it sends none. `logo`: the absolute public URL of that of the product for each theme.
+ */
+export const customerCertificateSchema = z
+  .object({ ...earned, name: z.string(), currentName: z.string().nullable(), logo: z.object({ light: z.string().nullable(), dark: z.string().nullable() }), issuedAt: instant })
+  .meta({ id: 'CustomerCertificate' });
+export type CustomerCertificate = z.infer<typeof customerCertificateSchema>;
+
 /** Where a customer opened an article: in the request they were writing, which offered it to them, or in the academy. */
 export const articlePlaceSchema = z.enum(['REQUEST', 'ACADEMY']);
 /** `PUT /v1/me/articles/:id/reading` (ADR-0170 §3, §4): the customer opened an article, or answered «¿Resolvió tu consulta?», in a request, or «¿Te sirvió?», in the academy (`resolved`). STRICT. */
@@ -413,9 +438,9 @@ export type TicketArticleReadingList = z.infer<typeof ticketArticleReadingListSc
 const tally = z.int().min(0);
 /**
  * ADR-0170 §10: how much the academy of a product keeps of a person: what they opened (`readings`) and the `attempts` they made at exams, each forgotten after twelve months; and the articles
- * they `completed` and the exams they `passed`, which stay until they are erased.
+ * they `completed`, the exams they `passed` and the `certificates` they were issued, which stay until they are erased.
  */
-export const readerDataSchema = z.object({ productId: id, readings: tally, completed: tally, passed: tally, attempts: tally }).meta({ id: 'ReaderData' });
+export const readerDataSchema = z.object({ productId: id, readings: tally, completed: tally, passed: tally, attempts: tally, certificates: tally }).meta({ id: 'ReaderData' });
 export type ReaderData = z.infer<typeof readerDataSchema>;
 
 /** A product that keeps nothing of them is not named. */
@@ -452,9 +477,15 @@ export const MAX_PATH_ARTICLES = 50;
 
 /**
  * What an editor puts together (ADR-0170 §5): `articleIds` in the order the customers are guided through them, each once. The wire takes a coarse length: the domain counts characters and names
- * the field it refuses. A draft needs a title only; publishing needs a description and an article the customers read now. STRICT.
+ * the field it refuses. A draft needs a title only; publishing needs a description and an article the customers read now. `certificate`: whoever finishes it is given one (§7), once the academy
+ * has a name. STRICT.
  */
-const learningPathContentSchema = z.strictObject({ title: z.string().max(4 * MAX_PATH_TITLE), description: z.string().max(4 * MAX_PATH_DESCRIPTION), articleIds: z.array(id).max(MAX_PATH_ARTICLES) });
+const learningPathContentSchema = z.strictObject({
+  title: z.string().max(4 * MAX_PATH_TITLE),
+  description: z.string().max(4 * MAX_PATH_DESCRIPTION),
+  articleIds: z.array(id).max(MAX_PATH_ARTICLES),
+  certificate: z.boolean(),
+});
 
 /** `POST /v1/knowledge/learning-paths`: a new draft of a product. */
 export const createLearningPathRequestSchema = learningPathContentSchema.extend({ productId: id }).meta({ id: 'CreateLearningPathRequest' });
@@ -494,6 +525,7 @@ export const learningPathSchema = z
     title: z.string(),
     description: z.string(),
     articleIds: z.array(id),
+    certificate: z.boolean(),
     updatedAt: instant,
     updatedBy: articlePersonSchema.nullable(),
   })
@@ -503,8 +535,16 @@ export type LearningPath = z.infer<typeof learningPathSchema>;
 export const listCompletersQuerySchema = z.strictObject({ limit: pageLimitSchema, cursor: pageCursorSchema });
 export type ListCompletersQuery = z.infer<typeof listCompletersQuerySchema>;
 
-/** Somebody who completed an article, finished a path or passed an exam (ADR-0170 §9), with their company now; never their e-mail. */
-export const completerSchema = z.object({ contactId: id, name: z.string(), company: z.string().nullable(), completedAt: instant }).meta({ id: 'Completer' });
+/** ADR-0170 §7: the certificate somebody was issued, for the editors. `annulment`: when it was annulled, for good, and why, which only the team reads; `null` while it is valid. */
+export const issuedCertificateSchema = z.object({ id, issuedAt: instant, annulment: z.object({ at: instant, reason: z.string() }).nullable() }).meta({ id: 'IssuedCertificate' });
+export type IssuedCertificate = z.infer<typeof issuedCertificateSchema>;
+export const MAX_ANNULMENT_REASON = 300;
+/** `POST /v1/knowledge/certificates/:id/annulment` (ADR-0170 §7). The wire takes a coarse length: the domain counts characters. STRICT. */
+export const annulCertificateRequestSchema = z.strictObject({ reason: z.string().max(4 * MAX_ANNULMENT_REASON) }).meta({ id: 'AnnulCertificateRequest' });
+export type AnnulCertificateRequest = z.infer<typeof annulCertificateRequestSchema>;
+
+/** Somebody who completed an article, finished a path or passed an exam (ADR-0170 §9), with their company now; never their e-mail. `certificate`: the one they were issued of it; `null` while they never opened one. */
+export const completerSchema = z.object({ contactId: id, name: z.string(), company: z.string().nullable(), completedAt: instant, certificate: issuedCertificateSchema.nullable() }).meta({ id: 'Completer' });
 export type Completer = z.infer<typeof completerSchema>;
 /**
  * `GET /v1/knowledge/articles/:id/completions`, `GET /v1/knowledge/learning-paths/:id/completions` and `GET /v1/knowledge/exams/:kind/:id/passes`: who did, the last one first. `total` counts
@@ -520,8 +560,9 @@ const question = { id, kind: questionKindSchema, answer: z.boolean().nullable(),
 
 /**
  * `PUT /v1/knowledge/exams/:kind/:id` (ADR-0170 §6, §9): the whole exam of an article or of a path. `enabled`: the customers are asked for it, as it is saved; while it is off it may be half
- * written. `expectedVersion` is the version the caller read, 0 while nobody wrote it. The ids of the questions and of their options are the caller's, and what keeps its id is the same one. The
- * wire takes a coarse length and any number: the domain names the field, and the question, it refuses. STRICT.
+ * written. `certificate`: whoever passes that of an article is given one (§7), once the academy has a name; that of a path has none of its own. `expectedVersion` is the version the caller read,
+ * 0 while nobody wrote it. The ids of the questions and of their options are the caller's, and what keeps its id is the same one. The wire takes a coarse length and any number: the domain names
+ * the field, and the question, it refuses. STRICT.
  */
 export const saveExamRequestSchema = z
   .strictObject({
@@ -530,6 +571,7 @@ export const saveExamRequestSchema = z
     passMark: z.int(),
     attemptsPerDay: z.int(),
     shuffled: z.boolean(),
+    certificate: z.boolean(),
     questions: z
       .array(z.strictObject({ ...question, text: z.string().max(4 * MAX_QUESTION_TEXT), options: z.array(z.strictObject({ ...questionOption, text: z.string().max(4 * MAX_OPTION_TEXT) })).max(MAX_QUESTION_OPTIONS) }))
       .max(MAX_EXAM_QUESTIONS),
@@ -557,6 +599,7 @@ export const examSchema = z
     passMark: wholeFromOne.max(100),
     attemptsPerDay: wholeFromOne,
     shuffled: z.boolean(),
+    certificate: z.boolean(),
     questions: z.array(z.object({ ...question, text: z.string(), options: z.array(z.object(questionOption).meta({ id: 'ExamQuestionOption' })), asked: tally, missed: tally }).meta({ id: 'ExamQuestion' })),
     articles: z.array(z.object({ id, title: z.string(), published: z.boolean() }).meta({ id: 'ExamArticle' })),
     answered: tally,

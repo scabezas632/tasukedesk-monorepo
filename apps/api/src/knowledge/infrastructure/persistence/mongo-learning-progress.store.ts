@@ -77,6 +77,10 @@ export class MongoLearningProgressStore implements LearningProgressStore {
     return new Map(docs.filter(({ articles, exams }) => articles.length + exams.length > 0).map(({ productId, articles, exams }) => [fromBinary(productId), { completed: articles.length, passed: exams.length }]));
   }
 
+  async hold(contactId: string, productId: string): Promise<boolean> {
+    return (await this.progress.updateOne({ contactId: toBinary(contactId), productId: toBinary(productId) }, { $inc: { holds: 1 } })).matchedCount > 0;
+  }
+
   async erase(contactId: string, productId: string): Promise<boolean> {
     const [contact, product] = [canonicalUuid(contactId), canonicalUuid(productId)];
     if (contact === undefined || product === undefined) return false;

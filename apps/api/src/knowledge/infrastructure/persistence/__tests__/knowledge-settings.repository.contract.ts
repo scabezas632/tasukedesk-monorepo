@@ -41,6 +41,17 @@ export function knowledgeSettingsContract(make: () => Promise<KnowledgeSettingsW
     expect(await world.events()).toEqual([{ type: KNOWLEDGE_SETTINGS_CHANGED, payload: { productId: PRODUCT, keys: ['suggestsArticles', 'academyName', 'academyUrl'], suggestsArticles: true } }]);
   });
 
+  it('tells the names of the academies that have one', async () => {
+    for (const [productId, academyName] of [[PRODUCT, 'Academia iBuilder'], [OTHER_PRODUCT, null]] as const) {
+      const settings = await world.settings.of(productId);
+      expectOk(settings.change({ suggestsArticles: true, academyName }, ctx()));
+      expectOk(await world.settings.save(settings));
+    }
+    expect(await world.settings.academyNames([PRODUCT, OTHER_PRODUCT, ANA])).toEqual(new Map([[PRODUCT, 'Academia iBuilder']]));
+    expect([await world.settings.academyNames([OTHER_PRODUCT]), await world.settings.academyNames([])]).toEqual([new Map(), new Map()]);
+    expect(await inTenant(OTHER_TENANT_ID, () => world.settings.academyNames([PRODUCT]))).toEqual(new Map());
+  });
+
   it('forgets the name and the page of an academy that has none any more', async () => {
     for (const changes of [{ academyName: 'Academia iBuilder', academyUrl: 'https://app.example.com/academia' }, { academyName: null, academyUrl: null }]) {
       const settings = await world.settings.of(PRODUCT);

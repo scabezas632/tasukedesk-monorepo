@@ -4,6 +4,11 @@
       "Academy": {
         "additionalProperties": false,
         "properties": {
+          "certificateCount": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
           "name": {
             "nullable": true,
             "type": "string"
@@ -24,7 +29,8 @@
         "required": [
           "name",
           "paths",
-          "sections"
+          "sections",
+          "certificateCount"
         ],
         "type": "object"
       },
@@ -114,6 +120,9 @@
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
             "type": "string"
           },
+          "givesCertificate": {
+            "type": "boolean"
+          },
           "id": {
             "format": "uuid",
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
@@ -130,6 +139,7 @@
           "completedCount",
           "finishedAt",
           "exam",
+          "givesCertificate",
           "articles"
         ],
         "type": "object"
@@ -164,6 +174,9 @@
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
             "type": "string"
           },
+          "givesCertificate": {
+            "type": "boolean"
+          },
           "id": {
             "format": "uuid",
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
@@ -180,7 +193,8 @@
           "articleCount",
           "completedCount",
           "finishedAt",
-          "exam"
+          "exam",
+          "givesCertificate"
         ],
         "type": "object"
       },
@@ -1969,6 +1983,19 @@
           "groupId",
           "aliasLabel",
           "messages"
+        ],
+        "type": "object"
+      },
+      "AnnulCertificateRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "maxLength": 1200,
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
         ],
         "type": "object"
       },
@@ -6330,6 +6357,14 @@
       "Completer": {
         "additionalProperties": false,
         "properties": {
+          "certificate": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/IssuedCertificate"
+              }
+            ],
+            "nullable": true
+          },
           "company": {
             "nullable": true,
             "type": "string"
@@ -6352,7 +6387,8 @@
           "contactId",
           "name",
           "company",
-          "completedAt"
+          "completedAt",
+          "certificate"
         ],
         "type": "object"
       },
@@ -7371,6 +7407,9 @@
             "maxItems": 50,
             "type": "array"
           },
+          "certificate": {
+            "type": "boolean"
+          },
           "description": {
             "maxLength": 1200,
             "type": "string"
@@ -7389,6 +7428,7 @@
           "title",
           "description",
           "articleIds",
+          "certificate",
           "productId"
         ],
         "type": "object"
@@ -8489,6 +8529,9 @@
             ],
             "nullable": true
           },
+          "givesCertificate": {
+            "type": "boolean"
+          },
           "id": {
             "format": "uuid",
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
@@ -8531,6 +8574,7 @@
           "number",
           "completion",
           "exam",
+          "givesCertificate",
           "videos"
         ],
         "type": "object"
@@ -8568,6 +8612,90 @@
           "maxFilesPerMessage",
           "maxMessageBytes",
           "extensions"
+        ],
+        "type": "object"
+      },
+      "CustomerCertificate": {
+        "additionalProperties": false,
+        "properties": {
+          "academyName": {
+            "type": "string"
+          },
+          "annulledAt": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "currentName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "earnedOn": {
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+            "type": "string"
+          },
+          "examNumber": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "nullable": true,
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "issuedAt": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "ARTICLE",
+              "PATH"
+            ],
+            "type": "string"
+          },
+          "logo": {
+            "additionalProperties": false,
+            "properties": {
+              "dark": {
+                "nullable": true,
+                "type": "string"
+              },
+              "light": {
+                "nullable": true,
+                "type": "string"
+              }
+            },
+            "required": [
+              "light",
+              "dark"
+            ],
+            "type": "object"
+          },
+          "name": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "academyName",
+          "examNumber",
+          "earnedOn",
+          "annulledAt",
+          "name",
+          "currentName",
+          "logo",
+          "issuedAt"
         ],
         "type": "object"
       },
@@ -8665,6 +8793,9 @@
             "minimum": 1,
             "type": "integer"
           },
+          "hasCertificate": {
+            "type": "boolean"
+          },
           "id": {
             "format": "uuid",
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
@@ -8730,6 +8861,7 @@
           "questionCount",
           "needed",
           "passedAt",
+          "hasCertificate",
           "attempt",
           "attemptsPerDay",
           "attemptsLeft",
@@ -10165,6 +10297,9 @@
             "minimum": 1,
             "type": "integer"
           },
+          "certificate": {
+            "type": "boolean"
+          },
           "enabled": {
             "type": "boolean"
           },
@@ -10243,6 +10378,7 @@
           "passMark",
           "attemptsPerDay",
           "shuffled",
+          "certificate",
           "questions",
           "articles",
           "answered",
@@ -11329,6 +11465,46 @@
         ],
         "type": "object"
       },
+      "IssuedCertificate": {
+        "additionalProperties": false,
+        "properties": {
+          "annulment": {
+            "additionalProperties": false,
+            "nullable": true,
+            "properties": {
+              "at": {
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "at",
+              "reason"
+            ],
+            "type": "object"
+          },
+          "id": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "issuedAt": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "issuedAt",
+          "annulment"
+        ],
+        "type": "object"
+      },
       "JustInTimeEnabled": {
         "additionalProperties": false,
         "properties": {
@@ -11359,6 +11535,10 @@
       "KnowledgeProduct": {
         "additionalProperties": false,
         "properties": {
+          "academyName": {
+            "nullable": true,
+            "type": "string"
+          },
           "access": {
             "enum": [
               "READER",
@@ -11384,7 +11564,8 @@
           "id",
           "name",
           "active",
-          "access"
+          "access",
+          "academyName"
         ],
         "type": "object"
       },
@@ -11473,6 +11654,9 @@
             },
             "type": "array"
           },
+          "certificate": {
+            "type": "boolean"
+          },
           "description": {
             "type": "string"
           },
@@ -11524,6 +11708,7 @@
           "title",
           "description",
           "articleIds",
+          "certificate",
           "updatedAt",
           "updatedBy"
         ],
@@ -13292,6 +13477,71 @@
           "items": {
             "items": {
               "$ref": "#/components/schemas/OfferedCannedResponse"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "OfferedCertificate": {
+        "additionalProperties": false,
+        "properties": {
+          "academyName": {
+            "type": "string"
+          },
+          "annulledAt": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "earnedOn": {
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+            "type": "string"
+          },
+          "examNumber": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "nullable": true,
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "ARTICLE",
+              "PATH"
+            ],
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "academyName",
+          "examNumber",
+          "earnedOn",
+          "annulledAt"
+        ],
+        "type": "object"
+      },
+      "OfferedCertificateList": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/OfferedCertificate"
             },
             "type": "array"
           }
@@ -15241,6 +15491,11 @@
                 "minimum": 0,
                 "type": "integer"
               },
+              "certificates": {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
               "contacts": {
                 "maximum": 9007199254740991,
                 "minimum": 0,
@@ -16044,6 +16299,11 @@
             "minimum": 0,
             "type": "integer"
           },
+          "certificates": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
           "completed": {
             "maximum": 9007199254740991,
             "minimum": 0,
@@ -16070,7 +16330,8 @@
           "readings",
           "completed",
           "passed",
-          "attempts"
+          "attempts",
+          "certificates"
         ],
         "type": "object"
       },
@@ -17603,6 +17864,9 @@
             "minimum": -9007199254740991,
             "type": "integer"
           },
+          "certificate": {
+            "type": "boolean"
+          },
           "enabled": {
             "type": "boolean"
           },
@@ -17698,6 +17962,7 @@
           "passMark",
           "attemptsPerDay",
           "shuffled",
+          "certificate",
           "questions"
         ],
         "type": "object"
@@ -17713,6 +17978,9 @@
             },
             "maxItems": 50,
             "type": "array"
+          },
+          "certificate": {
+            "type": "boolean"
           },
           "description": {
             "maxLength": 1200,
@@ -17732,6 +18000,7 @@
           "title",
           "description",
           "articleIds",
+          "certificate",
           "expectedVersion"
         ],
         "type": "object"
@@ -40999,6 +41268,118 @@
         ]
       }
     },
+    "/v1/knowledge/certificates/{id}/annulment": {
+      "post": {
+        "operationId": "certificatesAnnul",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnnulCertificateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssuedCertificate"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "Certificates"
+        ]
+      }
+    },
     "/v1/knowledge/exams/{kind}/{id}": {
       "get": {
         "operationId": "examsRead",
@@ -46248,6 +46629,271 @@
         },
         "tags": [
           "Profile"
+        ]
+      }
+    },
+    "/v1/me/certificates": {
+      "get": {
+        "operationId": "customerCertificatesList",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfferedCertificateList"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "tags": [
+          "CustomerCertificates"
+        ]
+      }
+    },
+    "/v1/me/certificates/{id}": {
+      "put": {
+        "operationId": "customerCertificatesOpen",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerCertificate"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "tags": [
+          "CustomerCertificates"
+        ]
+      }
+    },
+    "/v1/me/certificates/{id}/name": {
+      "put": {
+        "operationId": "customerCertificatesCorrect",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerCertificate"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "tags": [
+          "CustomerCertificates"
         ]
       }
     },

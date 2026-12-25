@@ -107,7 +107,7 @@ import { AUTOMATION_PRODUCT_DIRECTORY, AUTOMATION_PRODUCT_LIST, AUTOMATION_PRODU
 import { ProductsAutomationDirectory } from './infrastructure/automation-directories.js';
 import { CANNED_RESPONSE_PRODUCT_DIRECTORY, CANNED_RESPONSE_TEAM_DIRECTORY, CANNED_RESPONSE_TOPIC_DIRECTORY } from '../canned-responses/canned-responses.tokens.js';
 import { KnowledgeStoreModule } from '../knowledge/knowledge-store.module.js';
-import { KNOWLEDGE_CUSTOMER_SOURCE, KNOWLEDGE_PRODUCT_DIRECTORY, KNOWLEDGE_TOPIC_DIRECTORY } from '../knowledge/knowledge.tokens.js';
+import { KNOWLEDGE_APPEARANCE_DIRECTORY, KNOWLEDGE_CUSTOMER_SOURCE, KNOWLEDGE_PRODUCT_DIRECTORY, KNOWLEDGE_TOPIC_DIRECTORY } from '../knowledge/knowledge.tokens.js';
 import { ProductsKnowledgeCustomerSource } from './infrastructure/products-knowledge-customer.source.js';
 import { ProductsKnowledgeProductDirectory, ProductsKnowledgeTopicDirectory } from './infrastructure/products-knowledge-product.directory.js';
 import { ProductsStatusBoardDirectory, TICKET_STATUS_BOARD_DIRECTORY } from './infrastructure/ticketing-status-board.directory.js';
@@ -556,6 +556,7 @@ class ProductsTaskRegistration implements OnModuleInit {
         new ProductsPublicPageAppearanceDirectory(appearances, new WidgetLogoUrls(config.publicUrl), sla),
       inject: [GetPublicWidgetAppearance, apiPublicUrlConfig.KEY, PRODUCT_SLA_READER],
     },
+    { provide: KNOWLEDGE_APPEARANCE_DIRECTORY, useExisting: TICKET_PUBLIC_PAGE_APPEARANCE_DIRECTORY }, // ADR-0170 §7: the logo of a certificate and the zone of its date
     { provide: TICKET_REPLY_SETTINGS_DIRECTORY, useFactory: (products: ProductRepository) => new ProductsReplySettingsDirectory(products), inject: [PRODUCT_REPOSITORY] },
     ...SLA_POLICY_PROVIDERS, // ADR-0060: the policies, the assignments of companies and the SLA readers (`PRODUCT_SLA_READER`, `PRODUCT_POLICY_SLA_READER`)
     {
@@ -603,7 +604,7 @@ class ProductsTaskRegistration implements OnModuleInit {
     ...SLA_POLICY_EXPORTS,
     TICKET_TRIAGE_DIRECTORY,
     CANNED_RESPONSE_TEAM_DIRECTORY, CANNED_RESPONSE_TOPIC_DIRECTORY, CANNED_RESPONSE_PRODUCT_DIRECTORY,
-    KNOWLEDGE_PRODUCT_DIRECTORY, KNOWLEDGE_TOPIC_DIRECTORY, KNOWLEDGE_CUSTOMER_SOURCE,
+    KNOWLEDGE_PRODUCT_DIRECTORY, KNOWLEDGE_TOPIC_DIRECTORY, KNOWLEDGE_CUSTOMER_SOURCE, KNOWLEDGE_APPEARANCE_DIRECTORY,
     AUTOMATION_PRODUCT_DIRECTORY, AUTOMATION_PRODUCT_NOTICES, AUTOMATION_PRODUCT_LIST,
     PRODUCT_GROUP_REPOSITORY, ...PRODUCT_GROUP_USE_CASES,
   ],

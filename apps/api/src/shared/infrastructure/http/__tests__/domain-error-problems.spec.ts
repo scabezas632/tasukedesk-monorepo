@@ -12,6 +12,7 @@ import {
   InvalidArticleError,
   InvalidKnowledgeSettingsError,
 } from '../../../../knowledge/domain/article.errors.js';
+import { CertificateAnnulledError, CertificateNameMissingError, CertificateNotFoundError, InvalidAnnulmentError } from '../../../../knowledge/domain/certificate.errors.js';
 import { ExamAlreadyAnsweredError, ExamAttemptsExhaustedError, ExamChangedError, ExamNotFoundError, ExamRequiredError, InvalidExamError } from '../../../../knowledge/domain/exam.errors.js';
 import { InvalidLearningPathError, LearningPathArchivedError, LearningPathLimitReachedError, LearningPathNotArchivedError, LearningPathNotFoundError } from '../../../../knowledge/domain/learning-path.errors.js';
 import { globSync } from 'node:fs';
@@ -226,6 +227,10 @@ describe('DOMAIN_ERROR_PROBLEMS', () => {
     [new ExamAlreadyAnsweredError(), 409, 'Exam already answered', 'EXAM_ALREADY_ANSWERED'],
     [new ExamAttemptsExhaustedError(), 409, 'Exam attempts exhausted', 'EXAM_ATTEMPTS_EXHAUSTED'],
     [new ExamRequiredError(), 409, 'Exam required', 'EXAM_REQUIRED'],
+    [new CertificateNotFoundError(), 404, 'Certificate not found', 'CERTIFICATE_NOT_FOUND'],
+    [new CertificateNameMissingError(), 409, 'Certificate name missing', 'CERTIFICATE_NAME_MISSING'],
+    [new CertificateAnnulledError(), 409, 'Certificate annulled', 'CERTIFICATE_ANNULLED'],
+    [new InvalidAnnulmentError('REQUIRED'), 422, 'Invalid annulment', 'INVALID_ANNULMENT'],
     [new InvalidKnowledgeSettingsError('academyName', 'TOO_LONG'), 422, 'Invalid academy settings', 'INVALID_KNOWLEDGE_SETTINGS'],
     [new ArticleImageTooLargeError(), 413, 'Article image too large', 'ARTICLE_IMAGE_TOO_LARGE'],
     [new UnsupportedArticleImageTypeError(), 415, 'Unsupported article image type', 'UNSUPPORTED_ARTICLE_IMAGE_TYPE'],

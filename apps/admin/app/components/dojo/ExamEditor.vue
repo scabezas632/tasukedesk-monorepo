@@ -10,6 +10,7 @@ import UiCheckbox from '../ui/UiCheckbox.vue';
 import UiInput from '../ui/UiInput.vue';
 import UiNotice from '../ui/UiNotice.vue';
 import UiStateTag from '../ui/UiStateTag.vue';
+import CertificateOption from './CertificateOption.vue';
 import CompleterList from './CompleterList.vue';
 import EditorBar from './EditorBar.vue';
 import EditorColumns from './EditorColumns.vue';
@@ -22,7 +23,7 @@ import ExamQuestions from './ExamQuestions.vue';
  * Every change names the version the agent read, so nobody writes over somebody else's: when the exam moved on, what was changed here stays and the agent chooses between it and what is saved.
  * The editor holds the exam from the moment it opens (`exam` is read once) and tells its page what it became (`changed`).
  */
-const props = defineProps<{ exam: Exam; contacts?: boolean; actions: ExamActions }>();
+const props = defineProps<{ exam: Exam; academyName: string | null; contacts?: boolean; actions: ExamActions }>();
 const emit = defineEmits<{ changed: [exam: Exam]; dirty: [dirty: boolean] }>();
 const { t, te, n, locale } = useI18n();
 const root = useTemplateRef<HTMLElement>('root');
@@ -251,6 +252,12 @@ const saveState = computed(() => (dirty.value ? t('dojo.article.unsaved') : sett
             v-model="form.shuffled"
             :label="t('dojo.exam.shuffled')"
             data-part="exam-shuffled"
+          />
+          <CertificateOption
+            v-if="subject === 'article'"
+            v-model="form.certificate"
+            of="article"
+            :academy-name="academyName"
           />
         </section>
         <ExamQuestions

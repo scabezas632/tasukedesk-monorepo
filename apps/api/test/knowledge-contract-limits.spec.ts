@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { answerExamRequestSchema, articleLanguageSchema, articlePlaceSchema, articleStatusSchema, articleVideoQualitySchema, changeKnowledgeSettingsRequestSchema, createArticleRequestSchema, createLearningPathRequestSchema, examKindSchema, MAX_ACADEMY_NAME, MAX_ACADEMY_URL, MAX_ARTICLE_IMAGE_BYTES, MAX_ARTICLE_IMAGES, MAX_ARTICLE_SUMMARY, MAX_ARTICLE_TEXT, MAX_ARTICLE_TITLE, MAX_ARTICLE_TOPICS, MAX_ARTICLE_VIDEO_BYTES, MAX_ARTICLE_VIDEO_SECONDS, MAX_ARTICLE_VIDEOS, MAX_ATTEMPTS_PER_DAY, MAX_EXAM_QUESTIONS, MAX_OPTION_TEXT, MAX_PATH_ARTICLES, MAX_PATH_DESCRIPTION, MAX_PATH_TITLE, MAX_QUESTION_OPTIONS, MAX_QUESTION_TEXT, MAX_SUGGESTED_ARTICLES, MIN_QUESTION_OPTIONS, questionKindSchema, saveExamRequestSchema } from '@tasuke/contracts';
+import { annulCertificateRequestSchema, answerExamRequestSchema, articleLanguageSchema, articlePlaceSchema, articleStatusSchema, articleVideoQualitySchema, changeKnowledgeSettingsRequestSchema, createArticleRequestSchema, createLearningPathRequestSchema, examKindSchema, MAX_ACADEMY_NAME, MAX_ACADEMY_URL, MAX_ANNULMENT_REASON, MAX_ARTICLE_IMAGE_BYTES, MAX_ARTICLE_IMAGES, MAX_ARTICLE_SUMMARY, MAX_ARTICLE_TEXT, MAX_ARTICLE_TITLE, MAX_ARTICLE_TOPICS, MAX_ARTICLE_VIDEO_BYTES, MAX_ARTICLE_VIDEO_SECONDS, MAX_ARTICLE_VIDEOS, MAX_ATTEMPTS_PER_DAY, MAX_EXAM_QUESTIONS, MAX_OPTION_TEXT, MAX_PATH_ARTICLES, MAX_PATH_DESCRIPTION, MAX_PATH_TITLE, MAX_QUESTION_OPTIONS, MAX_QUESTION_TEXT, MAX_SUGGESTED_ARTICLES, MIN_QUESTION_OPTIONS, questionKindSchema, saveExamRequestSchema } from '@tasuke/contracts';
 import type { SaveExamRequest } from '@tasuke/contracts';
 import { describe, expect, it } from 'vitest';
 import { ARTICLE_PARAMETER, MAX_ACADEMY_URL as MAX_KEPT_ACADEMY_URL } from '../src/knowledge/domain/academy-page.js';
@@ -9,6 +9,7 @@ import { MAX_SUGGESTIONS } from '../src/knowledge/domain/article-suggestions.js'
 import * as videos from '../src/knowledge/domain/article-video.js';
 import * as domain from '../src/knowledge/domain/article.js';
 import type { ArticleContent } from '../src/knowledge/domain/article.js';
+import * as certificates from '../src/knowledge/domain/certificate.js';
 import * as exams from '../src/knowledge/domain/exam.js';
 import type { ExamKind, QuestionKind } from '../src/knowledge/domain/exam.js';
 import * as settings from '../src/knowledge/domain/knowledge-settings.js';
@@ -40,6 +41,7 @@ describe('the limits of the article contracts are the limits of the domain', () 
       exams.MAX_EXAM_QUESTIONS, exams.MAX_QUESTION_TEXT, exams.MIN_QUESTION_OPTIONS, exams.MAX_QUESTION_OPTIONS, exams.MAX_OPTION_TEXT, exams.MAX_ATTEMPTS_PER_DAY,
     ]);
     expect(examKindSchema.options).toEqual(['ARTICLE', 'PATH'] satisfies ExamKind[]);
+    expect(MAX_ANNULMENT_REASON).toBe(certificates.MAX_ANNULMENT_REASON);
     expect(questionKindSchema.options).toEqual(['ONE', 'SEVERAL', 'TRUE_FALSE'] satisfies QuestionKind[]);
   });
 
@@ -49,6 +51,7 @@ describe('the limits of the article contracts are the limits of the domain', () 
     passMark: 80,
     attemptsPerDay: 3,
     shuffled: true,
+    certificate: false,
     questions: Array.from({ length: change.questions ?? MAX_EXAM_QUESTIONS }, (_, index) => ({
       id: topic(index),
       kind: 'SEVERAL',
@@ -88,9 +91,18 @@ describe('the limits of the article contracts are the limits of the domain', () 
     [{ articleIds: Array.from({ length: MAX_PATH_ARTICLES }, (_, index) => topic(index)) }, true, true],
     [{ articleIds: Array.from({ length: MAX_PATH_ARTICLES + 1 }, (_, index) => topic(index)) }, false, false],
   ] as const)('lets the domain judge what a path has, up to as many articles as it takes (%#)', (change, sent, accepted) => {
-    const draft = { title: 'Uno', description: '', articleIds: [], ...change };
+    const draft = { title: 'Uno', description: '', articleIds: [], certificate: false, ...change };
     expect(createLearningPathRequestSchema.safeParse({ ...draft, productId }).success).toBe(sent);
     expect(paths.LearningPath.create({ productId, content: draft }, ctx).isOk()).toBe(accepted);
+  });
+
+  it.each([
+    ['😀'.repeat(MAX_ANNULMENT_REASON), true],
+    ['x'.repeat(MAX_ANNULMENT_REASON + 1), false],
+  ] as const)('lets the domain judge why a certificate is annulled (%#)', (reason, accepted) => {
+    expect(annulCertificateRequestSchema.safeParse({ reason }).success).toBe(true);
+    const facts = { productId, contactId: topic(1), kind: 'PATH' as const, subjectId: topic(2), name: 'Ana Pérez', title: 'Uno', academyName: 'Academia', examNumber: null, earnedAt: new Date() };
+    expect(certificates.Certificate.issue(facts, ctx).unwrap().annul(reason, ctx).isOk()).toBe(accepted);
   });
 
   /** The API answers which field is too long, so the contract lets through whatever the domain may still accept: a character may take several units on the wire. */

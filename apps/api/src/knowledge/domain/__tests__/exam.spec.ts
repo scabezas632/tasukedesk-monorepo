@@ -32,7 +32,7 @@ const several = (overrides: Partial<ExamQuestion> = {}): ExamQuestion => ({
 });
 const trueOrFalse = (overrides: Partial<ExamQuestion> = {}): ExamQuestion => ({ id: Q3, kind: 'TRUE_FALSE', text: 'El libro se cierra solo.', options: [], answer: false, reviewArticleId: null, ...overrides });
 
-const content = (overrides: Partial<ExamContent> = {}): ExamContent => ({ enabled: true, passMark: 80, attemptsPerDay: 3, shuffled: false, questions: [one(), several(), trueOrFalse()], ...overrides });
+const content = (overrides: Partial<ExamContent> = {}): ExamContent => ({ enabled: true, passMark: 80, attemptsPerDay: 3, shuffled: false, certificate: false, questions: [one(), several(), trueOrFalse()], ...overrides });
 const initial = (kind: ExamKind = 'ARTICLE'): Exam => Exam.initial({ kind, id: kind === 'ARTICLE' ? ARTICLE : PATH, productId: PRODUCT });
 const written = (overrides: Partial<ExamContent> = {}): Exam => {
   const exam = initial();
@@ -49,7 +49,7 @@ const refusal = (overrides: Partial<ExamContent>, kind: ExamKind = 'ARTICLE') =>
 describe('Exam', () => {
   it('asks nothing until somebody writes it, and starts with the values of the decision', () => {
     expect(initial().toSnapshot()).toEqual({
-      kind: 'ARTICLE', id: ARTICLE, productId: PRODUCT, version: 0, number: 1, asked: false, enabled: false, passMark: 80, attemptsPerDay: 3, shuffled: true, questions: [], updatedAt: null, updatedBy: null,
+      kind: 'ARTICLE', id: ARTICLE, productId: PRODUCT, version: 0, number: 1, asked: false, enabled: false, passMark: 80, attemptsPerDay: 3, shuffled: true, certificate: false, questions: [], updatedAt: null, updatedBy: null,
     });
     expect(initial('PATH').id).toBe(PATH); // one each: it has the id of what it is of
   });
@@ -75,6 +75,12 @@ describe('Exam', () => {
   it('keeps of each question only what its kind has, and in an article no place to review it: it is that article', () => {
     const { questions } = written({ questions: [one({ answer: true, reviewArticleId: PATH }), trueOrFalse({ options: [right(YES)] })] }).toSnapshot();
     expect(questions).toEqual([{ ...one(), since: 1 }, { ...trueOrFalse(), since: 1 }]);
+  });
+
+  it('gives a certificate only in an article: at the end of a path it is the path that gives it', () => {
+    const [ofArticle, ofPath] = [initial(), initial('PATH')];
+    for (const exam of [ofArticle, ofPath]) expectOk(exam.change(content({ certificate: true, questions: [one({ reviewArticleId: ARTICLE })] }), ctx()));
+    expect([ofArticle.toSnapshot().certificate, ofPath.toSnapshot().certificate]).toEqual([true, false]);
   });
 
   it('keeps a question half written while it is off', () => {
@@ -142,12 +148,13 @@ describe('Exam', () => {
       expect(numbered(exam)).toEqual([5, 2, 1, 5]); // the one that came back was not asked meanwhile
     });
 
-    it('is the same one when only its order, how it is taken or where it is reviewed changes', () => {
+    it('is the same one when only its order, how it is taken, what it gives or where it is reviewed changes', () => {
       const exam = written();
+      expectOk(exam.change(content({ certificate: true }), ctx()));
       expectOk(exam.change(content({ attemptsPerDay: 5, shuffled: true, questions: [trueOrFalse(), several({ options: [...several().options].reverse() }), one()] }), ctx()));
       expectOk(exam.change(content({ enabled: false }), ctx()));
       expect(numbered(exam)).toEqual([1, 1, 1, 1]);
-      expect(exam.pullEvents().map(({ payload }) => payload)).toMatchObject([{ enabled: true, number: 1 }, { enabled: false, number: 1 }]);
+      expect(exam.pullEvents().map(({ payload }) => payload)).toMatchObject([{ enabled: true, number: 1 }, { enabled: true, number: 1 }, { enabled: false, number: 1 }]);
     });
 
     it('spends no number while nobody was asked', () => {

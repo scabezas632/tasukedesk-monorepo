@@ -88,8 +88,8 @@ const AUTOMATION_RULE_BODY = { name: 'Hijack', trigger: { type: 'EVENT', event: 
 
 /** A well-formed article (ADR-0170 §1), so a write reaches the use case and its tenant check. */
 const ARTICLE_BODY = { title: 'Hijack', summary: 'Hijack', text: 'Hijack', topicIds: [], language: 'es' };
-const LEARNING_PATH_BODY = { title: 'Hijack', description: 'Hijack', articleIds: [] };
-const EXAM_BODY = { expectedVersion: 0, enabled: false, passMark: 80, attemptsPerDay: 3, shuffled: true, questions: [] };
+const LEARNING_PATH_BODY = { title: 'Hijack', description: 'Hijack', articleIds: [], certificate: false };
+const EXAM_BODY = { expectedVersion: 0, enabled: false, passMark: 80, attemptsPerDay: 3, shuffled: true, certificate: false, questions: [] };
 const EXAM_ANSWER = { number: 1, attempt: 1, answers: [{ questionId: QUESTION_ID, chosen: ['TRUE'] }] };
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** The period every row of the worlds is in. */
@@ -98,7 +98,7 @@ const AROUND_NOW = `from=${new Date(Date.now() - DAY_MS).toISOString()}&to=${new
 const articleOf = (tenant: Tenant) => ({ id: tenant.articleId, title: `Canary Article ${tenant.label}`, summary: `Canary article summary of ${tenant.label}`, language: 'es' });
 /** The same article in its academy, which its customer did not complete, and the path it is in (ADR-0170 §5). */
 const academyArticleOf = (tenant: Tenant) => ({ ...articleOf(tenant), completion: null });
-const pathOf = (tenant: Tenant) => ({ id: tenant.learningPathId, title: `Canary Path ${tenant.label}`, description: `Canary path description of ${tenant.label}`, articleCount: 1, completedCount: 0, finishedAt: null, exam: { questionCount: 1, passMark: 80, passedAt: null } });
+const pathOf = (tenant: Tenant) => ({ id: tenant.learningPathId, title: `Canary Path ${tenant.label}`, description: `Canary path description of ${tenant.label}`, articleCount: 1, completedCount: 0, finishedAt: null, exam: { questionCount: 1, passMark: 80, passedAt: null }, givesCertificate: true });
 const NO_INDICATORS = { suggestsArticles: false, totals: { shown: 0, opened: 0, resolved: 0, unresolved: 0, tickets: 0, academy: { opened: 0, resolved: 0, unresolved: 0 } }, items: [] };
 
 const SATISFACTION_SURVEY_PUT = {
@@ -245,12 +245,14 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'PUT /v1/knowledge/exams/{kind}/{id}': (a, b) => [
     probe('attacker', 'PUT', `/v1/knowledge/exams/path/${b.learningPathId}`, NOT_FOUND, { ...EXAM_BODY, expectedVersion: 1 }),
     probe('attacker', 'PUT', `/v1/knowledge/exams/article/${b.articleId}`, NOT_FOUND, EXAM_BODY),
-    // B's article is no place to review a question of A's path.
+    // B's article is no place to review a question of A's path, once its customers are asked.
     probe('attacker', 'PUT', `/v1/knowledge/exams/path/${a.learningPathId}`, UNKNOWN_REFERENCE, {
-      ...EXAM_BODY, expectedVersion: 1, questions: [{ id: QUESTION_ID, kind: 'TRUE_FALSE', text: 'Hijack', options: [], answer: true, reviewArticleId: b.articleId }],
+      ...EXAM_BODY, enabled: true, expectedVersion: 1, questions: [{ id: QUESTION_ID, kind: 'TRUE_FALSE', text: 'Hijack', options: [], answer: true, reviewArticleId: b.articleId }],
     }),
   ],
   'GET /v1/knowledge/exams/{kind}/{id}/passes': (_, b) => [probe('attacker', 'GET', `/v1/knowledge/exams/path/${b.learningPathId}/passes`, NOT_FOUND)],
+  // ADR-0170 §7: the certificate that B's customer was issued.
+  'POST /v1/knowledge/certificates/{id}/annulment': () => [probe('attacker', 'POST', `/v1/knowledge/certificates/${B_CERTIFICATE}/annulment`, NOT_FOUND, { reason: 'Hijack' })],
   'PUT /v1/agents/{id}/knowledge-roles/{productId}': (a, b) => [
     probe('attacker', 'PUT', `/v1/agents/${b.bobId}/knowledge-roles/${b.productId}`, NOT_FOUND, { role: 'EDITOR' }),
     probe('attacker', 'PUT', `/v1/agents/${a.bobId}/knowledge-roles/${b.productId}`, UNKNOWN_REFERENCE, { role: 'EDITOR' }), // an agent of A into B's product
@@ -400,8 +402,8 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'GET /v1/me/form': () => [probe('customer', 'GET', '/v1/me/form', 200), probe('groupCustomer', 'GET', '/v1/me/form', 422)],
   // ADR-0170 §2, §4: a customer goes through, searches, is offered and reads the articles of their own product; B's, which say the same words, are not there, whatever they name.
   'GET /v1/me/academy': (a) => [
-    answering(probe('customer', 'GET', '/v1/me/academy', 200), { name: `Canary academy ${a.label}`, paths: [pathOf(a)], sections: [{ id: a.topicId, label: `Canary Topic ${a.label}`, articleCount: 1, articles: [academyArticleOf(a)] }] }),
-    answering(probe('groupCustomer', 'GET', '/v1/me/academy', 200), { name: null, paths: [pathOf(a)], sections: [{ id: a.aliasId, label: `Canary Alias ${a.label}`, articleCount: 1, articles: [academyArticleOf(a)] }] }),
+    answering(probe('customer', 'GET', '/v1/me/academy', 200), { name: `Canary academy ${a.label}`, paths: [pathOf(a)], sections: [{ id: a.topicId, label: `Canary Topic ${a.label}`, articleCount: 1, articles: [academyArticleOf(a)] }], certificateCount: 0 }),
+    answering(probe('groupCustomer', 'GET', '/v1/me/academy', 200), { name: null, paths: [pathOf(a)], sections: [{ id: a.aliasId, label: `Canary Alias ${a.label}`, articleCount: 1, articles: [academyArticleOf(a)] }], certificateCount: 0 }),
   ],
   'GET /v1/me/academy/sections/{id}': (_, b) => [
     probe('customer', 'GET', `/v1/me/academy/sections/${b.topicId}`, NOT_FOUND),
@@ -422,6 +424,16 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'POST /v1/me/exams/{id}/attempts': (_, b) => [
     probe('customer', 'POST', `/v1/me/exams/${b.learningPathId}/attempts`, NOT_FOUND, EXAM_ANSWER),
     probe('groupCustomer', 'POST', `/v1/me/exams/${b.learningPathId}/attempts`, NOT_FOUND, EXAM_ANSWER),
+  ],
+  // ADR-0170 §7: B's customer finished B's path and has its certificate; A's customer finished none.
+  'GET /v1/me/certificates': () => [answering(probe('customer', 'GET', '/v1/me/certificates', 200), { items: [] }), answering(probe('groupCustomer', 'GET', '/v1/me/certificates', 200), { items: [] })],
+  'PUT /v1/me/certificates/{id}': (_, b) => [
+    probe('customer', 'PUT', `/v1/me/certificates/${b.learningPathId}`, NOT_FOUND),
+    probe('groupCustomer', 'PUT', `/v1/me/certificates/${b.learningPathId}`, NOT_FOUND),
+  ],
+  'PUT /v1/me/certificates/{id}/name': (_, b) => [
+    probe('customer', 'PUT', `/v1/me/certificates/${b.learningPathId}/name`, NOT_FOUND),
+    probe('groupCustomer', 'PUT', `/v1/me/certificates/${b.learningPathId}/name`, NOT_FOUND),
   ],
   'POST /v1/me/article-suggestions': (a, b) => [
     answering(probe('customer', 'POST', '/v1/me/article-suggestions', 200, { topicId: b.topicId, text: 'canary' }), { items: [articleOf(a)] }),
@@ -1053,6 +1065,8 @@ const LINEAR_NOT_CONFIGURED = 409;
 const NOTHING_TO_REMOVE = 204;
 /** A has no Linear connection (B's is invisible to it): what needs one is refused as not connected (409 `LINEAR_NOT_CONNECTED`). */
 const LINEAR_NOT_CONNECTED = 409;
+/** The certificate that the customer of B was issued of its path (ADR-0170 §7). */
+const B_CERTIFICATE = '00000000-0000-7000-8000-0000000000ad';
 /** B's Linear (ADR-0124): its workspace, its product's team and its ticket's issue. Canaries: no answer to A may carry them. */
 const B_LINEAR = {
   connectionId: '019a0000-0000-7000-8000-00000000b0d1',
@@ -1145,6 +1159,22 @@ async function storeLinearOfB(world: ReturnType<typeof twoTenantWorld>): Promise
     needed: 1,
     passed: true,
     missed: [],
+  } as never);
+  await data.collection('certificates').insertOne({
+    _id: toBinary(B_CERTIFICATE),
+    version: 1,
+    tenantId: toBinary(b.tenantId),
+    productId: toBinary(b.productId),
+    contactId: toBinary(b.contactId),
+    kind: 'PATH',
+    subjectId: toBinary(b.learningPathId),
+    title: `Canary Path ${b.label}`,
+    academyName: `Canary academy ${b.label}`,
+    examNumber: 1,
+    earnedAt: now,
+    issuedAt: now,
+    pii: { name: `Canary Customer ${b.label}` },
+    annulment: null,
   } as never);
   await data.collection('linear_ticket_issues').insertOne({
     _id: toBinary(B_LINEAR.issueRowId),

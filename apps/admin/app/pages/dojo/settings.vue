@@ -21,7 +21,14 @@ const settings = useAsyncData(
     productId.value === undefined || !administers.value ? null : api<KnowledgeSettings>(`/api/knowledge/products/${encodeURIComponent(productId.value)}/settings`),
   { watch: [productId, administers] },
 );
-const submit = useConfigSubmit(() => settings.refresh());
+const submit = useConfigSubmit(async () => {
+  const saved = productId.value;
+  await settings.refresh();
+  const [listed, academyName] = [catalog.data.value, settings.data.value?.academyName];
+  if (saved !== productId.value || academyName === undefined || listed === undefined || listed === null) return;
+  // The products are read once, and what gives a certificate asks them for the name of the academy: it is the one just saved.
+  catalog.data.value = { ...listed, items: listed.items.map((item) => (item.id === saved ? { ...item, academyName } : item)) };
+});
 
 const failure = computed<unknown>(() => me.error.value ?? catalog.error.value ?? settings.error.value);
 const state = computed(() => {

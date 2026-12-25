@@ -32,6 +32,8 @@ describe('factsOf (allowlist: only ids and the known state facts survive)', () =
     expect(factsOf({ productId: product, suggestsArticles: 'jane wrote' }, 'knowledge.settings-changed')).toEqual({ productId: product });
     const exam = { articleId: article, productId: product, enabled: true, number: 2 };
     expect(factsOf({ ...exam, questions: ['¿Se cierra solo?'], ...texts }, 'knowledge.exam-changed')).toEqual(exam);
+    const certificate = { certificateId: owner, productId: product, contactId: '00000000-0000-7000-8000-0000000000a4', articleId: article };
+    for (const type of ['issued', 'reissued', 'annulled']) expect(factsOf({ ...certificate, name: 'Ana Pérez', ...texts }, `knowledge.certificate-${type}`)).toEqual(certificate);
     expect(factsOf({ productId: product, number: 'IBU-1', reviewOn: '2027-06-24', suggestsArticles: true }, 'ticketing.ticket-opened')).toEqual({ productId: product });
   });
 

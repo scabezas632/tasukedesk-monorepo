@@ -11,7 +11,7 @@ const copy = es.dojo.exam;
 const option = (id: string, text: string, right = false) => ({ id, text, right });
 const question = (id: string, overrides: Partial<ExamQuestion> = {}): ExamQuestion => ({ id, kind: 'ONE', text: `¿${id}?`, options: [option(`${id}-a`, 'Sí', true), option(`${id}-b`, 'No')], answer: null, reviewArticleId: null, asked: 0, missed: 0, ...overrides });
 const exam = (overrides: Partial<Exam> = {}): Exam => ({
-  id: 'x1', kind: 'ARTICLE', productId: 'p1', title: 'Entrar', version: 3, number: 1, enabled: true, passMark: 80, attemptsPerDay: 3, shuffled: true,
+  id: 'x1', kind: 'ARTICLE', productId: 'p1', title: 'Entrar', version: 3, number: 1, enabled: true, passMark: 80, attemptsPerDay: 3, shuffled: true, certificate: false,
   questions: [question('q1'), question('q2'), question('q3')], articles: [], answered: 0, passed: 0, updatedAt: '2026-12-24T12:00:00.000Z', updatedBy: { agentId: 'a1', displayName: 'Ana' }, ...overrides,
 });
 const blank = (overrides: Partial<Exam> = {}): Exam => exam({ version: 0, enabled: false, questions: [], updatedAt: null, updatedBy: null, ...overrides });
@@ -31,8 +31,8 @@ afterEach(() => {
 });
 
 const NuxtLink = { props: ['to'], template: '<a :href="String(to)"><slot /></a>' };
-async function make(open: Exam = exam()) {
-  const wrapper = mount(ExamEditor, { props: { exam: open, actions: calls }, global: { stubs: { NuxtLink } }, attachTo: document.body });
+async function make(open: Exam = exam(), academyName: string | null = 'Academia') {
+  const wrapper = mount(ExamEditor, { props: { exam: open, academyName, actions: calls }, global: { stubs: { NuxtLink } }, attachTo: document.body });
   mounted.push(wrapper);
   await flushPromises();
   return wrapper;
@@ -86,6 +86,34 @@ describe('an exam as it is saved (ADR-0170 §6)', () => {
     const path = await make(blank({ kind: 'PATH' }));
     expect(path.get(part('exam-note')).text()).toBe(copy.notes.off.path);
     expect(path.text()).toContain(copy.enabled.path);
+  });
+});
+
+describe('the certificate of whoever passes it (ADR-0170 §7)', () => {
+  it('is offered with what it proves, and saved with the rest', async () => {
+    const wrapper = await make();
+    expect(field(wrapper, 'certificate').element.checked).toBe(false);
+    expect(wrapper.get(part('certificate')).text()).toBe(es.dojo.certificate.label.article);
+    expect(wrapper.get(part('certificate-option')).text()).toContain(es.dojo.certificate.hint.article);
+    await field(wrapper, 'certificate').setValue(true);
+    expect(wrapper.emitted('dirty')!.at(-1)).toEqual([true]);
+    await submit(wrapper);
+    expect(sent()).toMatchObject({ certificate: true });
+  });
+
+  it('is not of the exam of a path: finishing the path is what gives it', async () => {
+    const wrapper = await make(ofPath());
+    expect(has(wrapper, 'certificate-option')).toBe(false);
+    await submit(wrapper);
+    expect(sent()).toMatchObject({ certificate: false });
+  });
+
+  it('says that nobody gets one while the academy has no name', async () => {
+    const wrapper = await make(exam({ certificate: true }), null);
+    expect(wrapper.get(part('certificate-no-name')).text()).toBe(es.dojo.certificate.noName);
+    await field(wrapper, 'certificate').setValue(false);
+    expect(has(wrapper, 'certificate-no-name')).toBe(false);
+    expect(has(await make(exam({ certificate: true })), 'certificate-no-name')).toBe(false);
   });
 });
 

@@ -23,6 +23,11 @@ export class MongoKnowledgeSettingsRepository implements KnowledgeSettingsReposi
     return KnowledgeSettings.fromSnapshot({ productId: fromBinary(doc._id), version, suggestsArticles, academyName, academyUrl, updatedAt, updatedBy: updatedBy === null ? null : fromBinary(updatedBy) });
   }
 
+  async academyNames(productIds: readonly string[]): Promise<ReadonlyMap<string, string>> {
+    const docs = await this.settings.find({ _id: { $in: productIds.map(toBinary) } }, { projection: { academyName: 1 } });
+    return new Map(docs.flatMap(({ _id, academyName }) => (academyName === null ? [] : [[fromBinary(_id), academyName] as const])));
+  }
+
   save(settings: KnowledgeSettings): Promise<Result<void, ConcurrencyError>> {
     const { productId, suggestsArticles, academyName, academyUrl, updatedAt, updatedBy } = settings.toSnapshot();
     if (updatedAt === null) throw new Error('Nobody changed these settings: there is nothing to keep');

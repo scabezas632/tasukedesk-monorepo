@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { InMemoryArticleRepository } from '../../../../test/fakes/in-memory-article.repository.js';
+import { InMemoryCertificateRepository } from '../../../../test/fakes/in-memory-certificate.repository.js';
 import { InMemoryExamAttemptStore } from '../../../../test/fakes/in-memory-exam-attempt.store.js';
 import { InMemoryExamRepository } from '../../../../test/fakes/in-memory-exam.repository.js';
 import { InMemoryLearningPathRepository } from '../../../../test/fakes/in-memory-learning-path.repository.js';
@@ -14,6 +15,7 @@ import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-conte
 import { ConcurrencyError, DomainError, InvalidListQueryError } from '../../../shared/kernel/domain-error.js';
 import { ArticleNotFoundError } from '../../domain/article.errors.js';
 import { Article } from '../../domain/article.js';
+import { Certificate } from '../../domain/certificate.js';
 import { InvalidExamError } from '../../domain/exam.errors.js';
 import { EXAM_CHANGED } from '../../domain/exam.js';
 import type { ExamContent, ExamKind, ExamQuestion } from '../../domain/exam.js';
@@ -37,6 +39,7 @@ describe('the exam as its editors see it', () => {
   let exams: InMemoryExamRepository;
   let attempts: InMemoryExamAttemptStore;
   let progress: InMemoryLearningProgressStore;
+  let certificates: InMemoryCertificateRepository;
   let clock: FakeClock;
   let ids: FakeIdGenerator;
   let get: GetExam;
@@ -46,13 +49,13 @@ describe('the exam as its editors see it', () => {
 
   beforeEach(() => {
     [articles, paths, exams] = [new InMemoryArticleRepository(), new InMemoryLearningPathRepository(), new InMemoryExamRepository()];
-    [attempts, progress] = [new InMemoryExamAttemptStore(), new InMemoryLearningProgressStore()];
+    [attempts, progress, certificates] = [new InMemoryExamAttemptStore(), new InMemoryLearningProgressStore(), new InMemoryCertificateRepository()];
     [clock, ids] = [new FakeClock(new Date('2027-01-03T12:00:00.000Z')), new FakeIdGenerator()];
     const people = { namesOf: () => Promise.resolve(new Map([[ANA, { name: 'Ana Rivas', company: 'Constructora Uno' }], [BETO, { name: 'Beto Sosa', company: null }]])) };
     const deps = { articles, paths, exams, policy: new KnowledgeAccessPolicy() };
     get = new GetExam({ ...deps, attempts, names: { displayNamesOf: () => Promise.resolve(new Map([[EDITH, 'Edith Paz']])) } });
     save = new SaveExam({ ...deps, unitOfWork: new InMemoryUnitOfWork(), contexts: contexts() });
-    passers = new ListExamPassers({ ...deps, progress, people });
+    passers = new ListExamPassers({ ...deps, progress, people, certificates });
   });
 
   const article = async (title: string, { published = true, productId = PRODUCT } = {}): Promise<string> => {
@@ -63,7 +66,7 @@ describe('the exam as its editors see it', () => {
     return written.id;
   };
   const path = async (articleIds: readonly string[]): Promise<string> => {
-    const written = expectOk(LearningPath.create({ productId: PRODUCT, content: { title: 'Primeros pasos', description: 'd', articleIds } }, contexts().create({ actor: editor })));
+    const written = expectOk(LearningPath.create({ productId: PRODUCT, content: { title: 'Primeros pasos', description: 'd', articleIds, certificate: false } }, contexts().create({ actor: editor })));
     expectOk(await paths.save(written));
     return written.id;
   };
@@ -71,13 +74,13 @@ describe('the exam as its editors see it', () => {
     id: Q1, kind: 'ONE', text: '¿Qué se sube primero?', options: [{ id: YES, text: 'El plano', right: true }, { id: NO, text: 'La foto', right: false }], answer: null, reviewArticleId,
   });
   const statement = (reviewArticleId: string | null = null): ExamQuestion => ({ id: Q2, kind: 'TRUE_FALSE', text: 'El libro se cierra solo.', options: [], answer: false, reviewArticleId });
-  const content = (overrides: Partial<ExamContent> = {}): ExamContent => ({ enabled: true, passMark: 80, attemptsPerDay: 3, shuffled: true, questions: [choice(), statement()], ...overrides });
+  const content = (overrides: Partial<ExamContent> = {}): ExamContent => ({ enabled: true, passMark: 80, attemptsPerDay: 3, shuffled: true, certificate: false, questions: [choice(), statement()], ...overrides });
   const saved = async (kind: ExamKind, examId: string, expectedVersion = 0, overrides: Partial<ExamContent> = {}) => expectOk(await save.execute({ actor: editor, kind, id: examId, expectedVersion, content: content(overrides) }));
 
   it('has the values of the decision while nobody wrote it', async () => {
     const articleId = await article('Entrar');
     expect(expectOk(await get.execute({ actor: editor, kind: 'ARTICLE', id: articleId.toUpperCase() }))).toEqual({
-      id: articleId, kind: 'ARTICLE', productId: PRODUCT, title: 'Entrar', version: 0, number: 1, enabled: false, passMark: 80, attemptsPerDay: 3, shuffled: true, questions: [], articles: [], answered: 0, passed: 0, updatedAt: null, updatedBy: null,
+      id: articleId, kind: 'ARTICLE', productId: PRODUCT, title: 'Entrar', version: 0, number: 1, enabled: false, passMark: 80, attemptsPerDay: 3, shuffled: true, certificate: false, questions: [], articles: [], answered: 0, passed: 0, updatedAt: null, updatedBy: null,
     });
     expect(exams.outbox).toEqual([]);
   });
@@ -87,12 +90,21 @@ describe('the exam as its editors see it', () => {
     const pathId = await path([keys, draft, enter]);
     expect(await saved('PATH', pathId.toUpperCase(), 0, { questions: [choice(keys), statement(draft)] })).toEqual({ version: 1 });
     expect(expectOk(await get.execute({ actor: editor, kind: 'PATH', id: pathId }))).toEqual({
-      id: pathId, kind: 'PATH', productId: PRODUCT, title: 'Primeros pasos', version: 1, number: 1, enabled: true, passMark: 80, attemptsPerDay: 3, shuffled: true,
+      id: pathId, kind: 'PATH', productId: PRODUCT, title: 'Primeros pasos', version: 1, number: 1, enabled: true, passMark: 80, attemptsPerDay: 3, shuffled: true, certificate: false,
       questions: [{ ...choice(keys), asked: 0, missed: 0 }, { ...statement(draft), asked: 0, missed: 0 }],
       articles: [{ id: keys, title: 'Claves', published: true }, { id: draft, title: 'Invitar', published: false }, { id: enter, title: 'Entrar', published: true }],
       answered: 0, passed: 0, updatedAt: clock.now(), updatedBy: { agentId: EDITH, displayName: 'Edith Paz' },
     });
     expect(exams.outbox.map(({ type, payload }) => [type, payload])).toEqual([[EXAM_CHANGED, { pathId, productId: PRODUCT, enabled: true, number: 1 }]]);
+  });
+
+  it('says whether passing it gives a certificate, which only that of an article does (ADR-0170 §7)', async () => {
+    const articleId = await article('Entrar');
+    const pathId = await path([articleId]);
+    await saved('ARTICLE', articleId, 0, { certificate: true });
+    await saved('PATH', pathId, 0, { certificate: true, questions: [choice(articleId)] });
+    const gives = async (kind: ExamKind, examId: string) => expectOk(await get.execute({ actor: editor, kind, id: examId })).certificate;
+    expect([await gives('ARTICLE', articleId), await gives('PATH', pathId)]).toEqual([true, false]);
   });
 
   it('gives a conflict to whoever changes what somebody else changed, and answers the same version when nothing changes', async () => {
@@ -186,9 +198,12 @@ describe('the exam as its editors see it', () => {
     }
     const at = (minute: number): Date => new Date(Date.UTC(2027, 0, 3, 12, minute));
     const first = expectOk(await passers.execute({ actor: editor, kind: 'ARTICLE', id: articleId.toUpperCase(), limit: 1 }));
-    expect(first).toEqual({ total: 2, people: [{ contactId: BETO, name: 'Beto Sosa', company: null, completedAt: at(2) }], nextCursor: expect.any(String) as unknown });
-    expect(expectOk(await passers.execute({ actor: editor, kind: 'ARTICLE', id: articleId, limit: 1, cursor: first.nextCursor ?? '' })).people).toEqual([{ contactId: ANA, name: 'Ana Rivas', company: 'Constructora Uno', completedAt: at(1) }]);
-    expect(expectOk(await passers.execute({ actor: editor, kind: 'PATH', id: pathId }))).toMatchObject({ total: 1, people: [{ contactId: ANA, completedAt: at(3) }] });
+    expect(first).toEqual({ total: 2, people: [{ contactId: BETO, name: 'Beto Sosa', company: null, completedAt: at(2), certificate: null }], nextCursor: expect.any(String) as unknown });
+    expect(expectOk(await passers.execute({ actor: editor, kind: 'ARTICLE', id: articleId, limit: 1, cursor: first.nextCursor ?? '' })).people).toEqual([{ contactId: ANA, name: 'Ana Rivas', company: 'Constructora Uno', completedAt: at(1), certificate: null }]);
+    const facts = { productId: PRODUCT, contactId: ANA, kind: 'PATH' as const, subjectId: pathId, name: 'Ana Rivas', title: 'Primeros pasos', academyName: 'Academia', examNumber: 1, earnedAt: at(3) };
+    const certificate = expectOk(Certificate.issue(facts, contexts().create({ actor: customer })));
+    expectOk(await certificates.save(certificate));
+    expect(expectOk(await passers.execute({ actor: editor, kind: 'PATH', id: pathId }))).toMatchObject({ total: 1, people: [{ contactId: ANA, completedAt: at(3), certificate: { id: certificate.id, issuedAt: at(3), annulment: null } }] });
     expectErr(await passers.execute({ actor: editor, kind: 'PATH', id: pathId, cursor: 'nada' }), InvalidListQueryError);
   });
 });

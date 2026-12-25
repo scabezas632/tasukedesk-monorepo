@@ -1,16 +1,19 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef, watch } from 'vue';
-import type { Completer, CompleterList } from '@tasuke/sdk';
+import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from 'vue';
+import type { Completer, CompleterList, IssuedCertificate } from '@tasuke/sdk';
 import { formatDate } from '../../utils/format';
 import { createKeyedPagedList } from '../../utils/paged-list';
 import type { KeyedPagedList } from '../../utils/paged-list';
 import { problemCode, problemMessageKey } from '../../utils/problem';
+import { pushToast } from '../../utils/toasts';
 import UiButton from '../ui/UiButton.vue';
 import UiNotice from '../ui/UiNotice.vue';
+import CertificateAnnulment from './CertificateAnnulment.vue';
 
 /**
  * ADR-0170 §9: who completed an article, or a learning path, or who passed its exam (`exam`), the last one first, for whoever publishes in its product. A contact is a page of Desk: only
- * somebody with a role there in the product is taken to it (`contacts`). Whoever the contacts no longer name still counts, and is not listed.
+ * somebody with a role there in the product is taken to it (`contacts`). Whoever the contacts no longer name still counts, and is not listed. Beside each one, the certificate they opened, if
+ * any, and its annulment (§7).
  */
 const props = defineProps<{ kind: 'article' | 'path'; id: string; exam?: boolean; contacts?: boolean }>();
 const { t, te, locale } = useI18n();
@@ -41,15 +44,48 @@ watch(
 );
 const said = (error: unknown): string => t(problemMessageKey(problemCode(error), (key) => te(key)));
 const about = ({ company, completedAt }: Completer): string => [company, formatDate(completedAt, locale.value)].filter(Boolean).join(', ');
+
+const root = useTemplateRef<HTMLElement>('root');
+const heading = useTemplateRef<HTMLElement>('heading');
+const certificateState = ({ issuedAt, annulment }: IssuedCertificate): string =>
+  annulment === null
+    ? t('dojo.completers.certificate.issued', { date: formatDate(issuedAt, locale.value) })
+    : t('dojo.completers.certificate.annulled', { date: formatDate(annulment.at, locale.value), reason: annulment.reason });
+/** The certificate the open question is about, and whose it is. */
+const asking = shallowRef<{ id: string; name: string }>();
+function ask({ name, certificate }: Completer): void {
+  if (certificate !== null) asking.value = { id: certificate.id, name };
+}
+/** Closes the question. Once the certificate is annulled the button that opened it is gone, and the focus goes to what the list says in its place. */
+async function close(): Promise<void> {
+  const id = asking.value?.id;
+  asking.value = undefined;
+  await nextTick();
+  const line = root.value?.querySelector<HTMLElement>(`[data-certificate="${id}"]`);
+  if (line?.parentElement?.querySelector('button') === null) line.focus();
+  else if (line === null) heading.value?.focus();
+}
+function annulled(certificate: IssuedCertificate): void {
+  const rows = list.value?.state;
+  if (rows !== undefined) rows.items = rows.items.map((row) => (row.certificate?.id === certificate.id ? { ...row, certificate } : row));
+  pushToast({ kind: 'success', message: t('dojo.completers.certificate.done') });
+  if (asking.value?.id === certificate.id) void close();
+}
 </script>
 
 <template>
   <section
     v-if="list"
+    ref="root"
     class="cfg-card completers"
     data-part="completers"
   >
-    <h2>{{ t(`${words}.title`) }}</h2>
+    <h2
+      ref="heading"
+      tabindex="-1"
+    >
+      {{ t(`${words}.title`) }}
+    </h2>
     <p
       v-if="list.state.status === 'loading'"
       class="cfg-muted"
@@ -103,6 +139,27 @@ const about = ({ company, completedAt }: Completer): string => [company, formatD
             data-part="completer-name"
           >{{ person.name }}</span>
           <span class="completers__about">{{ about(person) }}</span>
+          <div
+            v-if="person.certificate"
+            class="completers__certificate"
+          >
+            <span
+              class="completers__about"
+              tabindex="-1"
+              data-part="completer-certificate"
+              :data-certificate="person.certificate.id"
+            >{{ certificateState(person.certificate) }}</span>
+            <UiButton
+              v-if="person.certificate.annulment === null"
+              class="completers__annul"
+              variant="quiet"
+              :aria-label="t('dojo.completers.certificate.annulOf', { name: person.name })"
+              data-part="completer-annul"
+              @click="ask(person)"
+            >
+              {{ t('dojo.completers.certificate.annul') }}
+            </UiButton>
+          </div>
         </li>
       </ul>
       <UiNotice
@@ -123,6 +180,12 @@ const about = ({ company, completedAt }: Completer): string => [company, formatD
         </UiButton>
       </div>
     </template>
+    <CertificateAnnulment
+      :of="asking"
+      @annulled="annulled"
+      @outdated="list.reload()"
+      @close="close"
+    />
   </section>
 </template>
 
@@ -161,6 +224,18 @@ const about = ({ company, completedAt }: Completer): string => [company, formatD
   display: inline-flex;
   align-items: center;
   min-height: var(--tap);
+}
+
+/* The button stays whole beside what it is about; where both do not fit, it goes under it, at the end. */
+.completers__certificate {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-2);
+}
+
+.completers__annul {
+  margin-inline-start: auto;
 }
 
 .completers__about {

@@ -3,6 +3,7 @@ import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { FakeKnowledgeCustomers } from '../../../../test/fakes/fake-knowledge-customers.js';
 import { InMemoryArticleRepository } from '../../../../test/fakes/in-memory-article.repository.js';
+import { InMemoryCertificateRepository } from '../../../../test/fakes/in-memory-certificate.repository.js';
 import { InMemoryExamRepository } from '../../../../test/fakes/in-memory-exam.repository.js';
 import { InMemoryKnowledgeSettingsRepository } from '../../../../test/fakes/in-memory-knowledge-settings.repository.js';
 import { InMemoryLearningPathRepository } from '../../../../test/fakes/in-memory-learning-path.repository.js';
@@ -32,6 +33,7 @@ describe('the paths of a customer', () => {
   let paths: InMemoryLearningPathRepository;
   let progress: InMemoryLearningProgressStore;
   let exams: InMemoryExamRepository;
+  let settings: InMemoryKnowledgeSettingsRepository;
   let clock: FakeClock;
   let academy: GetAcademy;
   let page: GetCustomerPath;
@@ -49,9 +51,9 @@ describe('the paths of a customer', () => {
     const customers = new FakeKnowledgeCustomers({ productIds: [HELP, BILLING], aliases: [] });
     known = [];
     readers = { markKnownIn: (contactId, productId) => Promise.resolve(void known.push(`${contactId} in ${productId}`)) };
-    exams = new InMemoryExamRepository();
-    const deps = { articles, paths, progress, exams, customers, clock, ids };
-    academy = new GetAcademy({ ...deps, settings: new InMemoryKnowledgeSettingsRepository(), topics: { topicsOf: () => Promise.resolve([]) } });
+    [exams, settings] = [new InMemoryExamRepository(), new InMemoryKnowledgeSettingsRepository()];
+    const deps = { articles, paths, progress, exams, settings, customers, clock, ids };
+    academy = new GetAcademy({ ...deps, certificates: new InMemoryCertificateRepository(), topics: { topicsOf: () => Promise.resolve([]) } });
     page = new GetCustomerPath(deps);
     complete = new CompleteArticle({ ...deps, readers });
     settle = new SettleLearningPaths(deps);
@@ -73,15 +75,15 @@ describe('the paths of a customer', () => {
       expectOk(found.saveDraft({ title: 'Entrar con tu correo', summary: 's', text: `Cambio ${found.version}`, topicIds: [], language: 'es' }, ctx()));
       expectOk(found.publish(ctx(), { changeMatters }));
     });
-  const path = async (title: string, articleIds: readonly string[], productId = HELP): Promise<string> => {
-    const written = expectOk(LearningPath.create({ productId, content: { title, description: `Sobre ${title}`, articleIds } }, ctx()));
+  const path = async (title: string, articleIds: readonly string[], productId = HELP, certificate = false): Promise<string> => {
+    const written = expectOk(LearningPath.create({ productId, content: { title, description: `Sobre ${title}`, articleIds, certificate } }, ctx()));
     expectOk(written.publish(ctx()));
     expectOk(await paths.save(written));
     return written.id;
   };
   const changePath = async (pathId: string, articleIds: readonly string[]): Promise<void> => {
     const found = (await paths.findById(pathId)).unwrap();
-    expectOk(found.change({ title: 'Primeros pasos', description: 'd', articleIds }, ctx()));
+    expectOk(found.change({ title: 'Primeros pasos', description: 'd', articleIds, certificate: false }, ctx()));
     expectOk(await paths.save(found));
   };
   /** The path ends with an exam of one question, or its exam is turned off. */
@@ -89,7 +91,7 @@ describe('the paths of a customer', () => {
     const found = await exams.findById(pathId);
     const exam = found.isSome() ? found.unwrap() : Exam.initial({ kind: 'PATH', id: pathId, productId: HELP });
     const question = { id: id('f1'), kind: 'TRUE_FALSE' as const, text: '¿Se cierra solo?', options: [], answer: false, reviewArticleId: articleId };
-    expectOk(exam.change({ enabled, passMark: 80, attemptsPerDay: 3, shuffled: false, questions: [question] }, ctx()));
+    expectOk(exam.change({ enabled, passMark: 80, attemptsPerDay: 3, shuffled: false, certificate: false, questions: [question] }, ctx()));
     expectOk(await exams.save(exam));
   };
   const passed = (pathId: string, contactId = ANA): Promise<void> => progress.pass({ id: ids.next(), contactId, productId: HELP, examId: pathId, number: 1, at: clock.now() });
@@ -107,10 +109,10 @@ describe('the paths of a customer', () => {
       const [finished, untouched, half, other] = [await path('Básico', [enter]), await path('Zonas', [invite]), await path('Primeros pasos', [enter, keys]), await path('ábaco', [keys])];
       await completed(enter);
       expect((await academy.execute({ actor: customer() })).paths).toEqual([
-        { id: half, title: 'Primeros pasos', description: 'Sobre Primeros pasos', articleCount: 2, completedCount: 1, finishedAt: null, exam: null },
+        { id: half, title: 'Primeros pasos', description: 'Sobre Primeros pasos', articleCount: 2, completedCount: 1, finishedAt: null, exam: null, givesCertificate: false },
         expect.objectContaining({ id: other, completedCount: 0, finishedAt: null }),
         expect.objectContaining({ id: untouched, completedCount: 0, finishedAt: null }),
-        { id: finished, title: 'Básico', description: 'Sobre Básico', articleCount: 1, completedCount: 1, finishedAt: at(0), exam: null },
+        { id: finished, title: 'Básico', description: 'Sobre Básico', articleCount: 1, completedCount: 1, finishedAt: at(0), exam: null, givesCertificate: false },
       ]);
     });
 
@@ -125,6 +127,20 @@ describe('the paths of a customer', () => {
         [untouched, null, { questionCount: 1, passMark: 80, passedAt: null }],
         [off, null, null],
       ]);
+    });
+
+    it('say whether finishing them gives a certificate: they say so, and their academy has a name (ADR-0170 §7, §8)', async () => {
+      const enter = await article('Entrar');
+      const pathIds = [await path('Con certificado', [enter], HELP, true), await path('Sin certificado', [enter])];
+      const given = async () => [
+        (await academy.execute({ actor: customer() })).paths.map(({ givesCertificate }) => givesCertificate),
+        await Promise.all(pathIds.map(async (pathId) => expectOk(await page.execute({ actor: customer(), pathId })).givesCertificate)),
+      ];
+      expect(await given()).toEqual([[false, false], [false, false]]);
+      const current = await settings.of(HELP);
+      expectOk(current.change({ academyName: 'Academia' }, ctx()));
+      expectOk(await settings.save(current));
+      expect(await given()).toEqual([[true, false], [true, false]]);
     });
 
     it('are those of the products the customer reads, that have something to read', async () => {
@@ -161,6 +177,7 @@ describe('the paths of a customer', () => {
         completedCount: 1,
         finishedAt: null,
         exam: null,
+        givesCertificate: false,
         articles: [
           { id: keys, title: 'Claves', summary: 'Sobre Claves', language: 'es', completion: null },
           { id: enter, title: 'Entrar', summary: 'Sobre Entrar', language: 'es', completion: { completedAt: at(0), updated: false } },
@@ -184,7 +201,7 @@ describe('the paths of a customer', () => {
 
     it('are not found when they are not published, not of the customer, or empty', async () => {
       const [enter, empty] = [await article('Entrar'), await article('Archivado')];
-      const draft = expectOk(LearningPath.create({ productId: HELP, content: { title: 'Borrador', description: '', articleIds: [enter] } }, ctx()));
+      const draft = expectOk(LearningPath.create({ productId: HELP, content: { title: 'Borrador', description: '', articleIds: [enter], certificate: false } }, ctx()));
       expectOk(await paths.save(draft));
       const [mine, foreign, nothing] = [await path('Uno', [enter]), await path('Dos', [await article('Ajeno', FOREIGN)], FOREIGN), await path('Vacía', [empty])];
       await change(empty, (found) => expectOk(found.archive(ctx())));

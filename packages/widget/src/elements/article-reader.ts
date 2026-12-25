@@ -44,6 +44,8 @@ export class ArticleReader implements ReactiveController {
   completion: ArticleCompletion | null = null;
   /** The exam that completes the open article (§6), if it has one: of the academy alone too. */
   exam: OfferedExam | null = null;
+  /** Whether passing that exam gives a certificate (§7): the same. */
+  givesCertificate = false;
   /** The images of the open article that arrived, as object URLs. */
   images: ReadonlyMap<string, string> = new Map();
   /** The videos of the open article, by the block that shows each. */
@@ -72,6 +74,7 @@ export class ArticleReader implements ReactiveController {
     this.answered = undefined;
     this.completion = null;
     this.exam = null;
+    this.givesCertificate = false;
     this.show({ id, ...(title === undefined ? {} : { title }), ...(language === undefined ? {} : { language }), body: { kind: 'loading' } });
     void this.load();
   }
@@ -113,17 +116,17 @@ export class ArticleReader implements ReactiveController {
     if (api === undefined || reading === undefined) return;
     if (!ARTICLE_ID.test(reading.id)) return this.show({ ...reading, body: { kind: 'error', reason: 'errors.ARTICLE_NOT_FOUND' } });
     let next: OpenArticle;
-    let progress: Pick<ArticleReader, 'completion' | 'exam'> = { completion: null, exam: null };
+    let progress: Pick<ArticleReader, 'completion' | 'exam' | 'givesCertificate'> = { completion: null, exam: null, givesCertificate: false };
     try {
-      const { title, language, text, number, completion, exam, videos } = await api.article(reading.id);
+      const { title, language, text, number, completion, exam, givesCertificate, videos } = await api.article(reading.id);
       const parsed = parseArticleMarkdown(text);
       next = { ...reading, title, language, body: { kind: 'ready', number, text, document: parsed.ok ? parsed.document : undefined, videos } };
-      progress = { completion, exam };
+      progress = { completion, exam, givesCertificate };
     } catch (error) {
       next = { ...reading, body: { kind: 'error', reason: errorKeyOf(error) } };
     }
     if (this.open !== reading) return; // the customer went on
-    ({ completion: this.completion, exam: this.exam } = progress);
+    ({ completion: this.completion, exam: this.exam, givesCertificate: this.givesCertificate } = progress);
     this.show(next);
     this.videos = this.videosOf(api, next);
     this.tell();

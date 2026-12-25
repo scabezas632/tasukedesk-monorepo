@@ -24,6 +24,7 @@ import type { ArticleShowingStore } from './application/ports/article-showing.st
 import type { ExamAttemptStore } from './application/ports/exam-attempt.store.js';
 import type { LearningProgressStore } from './application/ports/learning-progress.store.js';
 import type { ArticleRepository } from './domain/article.repository.js';
+import type { CertificateRepository } from './domain/certificate.repository.js';
 import type { ExamRepository } from './domain/exam.repository.js';
 import type { KnowledgeSettingsRepository } from './domain/knowledge-settings.repository.js';
 import type { LearningPathRepository } from './domain/learning-path.repository.js';
@@ -41,6 +42,8 @@ import { ArticleVideoSchema } from './infrastructure/persistence/article-video.s
 import type { ArticleVideoDoc } from './infrastructure/persistence/article-video.schema.js';
 import { ArticleEditorSchema, ArticleSchema, ArticleVersionSchema } from './infrastructure/persistence/article.schema.js';
 import type { ArticleDoc, ArticleEditorDoc, ArticleVersionDoc } from './infrastructure/persistence/article.schema.js';
+import { CertificateSchema } from './infrastructure/persistence/certificate.schema.js';
+import type { CertificateDoc } from './infrastructure/persistence/certificate.schema.js';
 import { ExamAttemptSchema } from './infrastructure/persistence/exam-attempt.schema.js';
 import type { ExamAttemptDoc } from './infrastructure/persistence/exam-attempt.schema.js';
 import { ExamSchema } from './infrastructure/persistence/exam.schema.js';
@@ -57,6 +60,7 @@ import { MongoArticleReadingStore } from './infrastructure/persistence/mongo-art
 import { MongoArticleShowingStore } from './infrastructure/persistence/mongo-article-showing.store.js';
 import { MongoArticleVideoRepository } from './infrastructure/persistence/mongo-article-video.repository.js';
 import { MongoArticleRepository, MongoArticleVersionRepository } from './infrastructure/persistence/mongo-article.repository.js';
+import { MongoCertificateRepository } from './infrastructure/persistence/mongo-certificate.repository.js';
 import { MongoExamAttemptStore } from './infrastructure/persistence/mongo-exam-attempt.store.js';
 import { MongoExamRepository } from './infrastructure/persistence/mongo-exam.repository.js';
 import { MongoKnowledgeSettingsRepository } from './infrastructure/persistence/mongo-knowledge-settings.repository.js';
@@ -79,6 +83,8 @@ import {
   ARTICLE_VIDEO_MODEL,
   ARTICLE_VIDEO_REPOSITORY,
   ARTICLE_VIDEO_STORE,
+  CERTIFICATE_MODEL,
+  CERTIFICATE_REPOSITORY,
   EXAM_ATTEMPT_MODEL,
   EXAM_ATTEMPT_STORE,
   EXAM_MODEL,
@@ -185,6 +191,13 @@ class KnowledgeEventRegistration implements OnModuleInit {
       useFactory: (model: Model<ExamAttemptDoc>, tenants: TenantContext): ExamAttemptStore => new MongoExamAttemptStore(new TenantScopedCollection(model, tenants)),
       inject: [EXAM_ATTEMPT_MODEL, TENANT_CONTEXT],
     },
+    // ADR-0170 §7: the certificates its customers were issued.
+    { provide: CERTIFICATE_MODEL, useFactory: (models: TenantModels) => models.model<CertificateDoc>('Certificate', CertificateSchema), inject: [TENANT_MODELS] },
+    {
+      provide: CERTIFICATE_REPOSITORY,
+      useFactory: (model: Model<CertificateDoc>, writer: AggregateWriter, tenants: TenantContext): CertificateRepository => new MongoCertificateRepository(new TenantScopedCollection(model, tenants), writer),
+      inject: [CERTIFICATE_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT],
+    },
     // ADR-0170 §4: what the customer's form says of the suggestions of its product.
     { provide: ARTICLE_SUGGESTION_SWITCH, useFactory: (settings: KnowledgeSettingsRepository) => new KnowledgeArticleSuggestionSwitch(settings), inject: [KNOWLEDGE_SETTINGS_REPOSITORY] },
     KnowledgeEventRegistration,
@@ -217,6 +230,8 @@ class KnowledgeEventRegistration implements OnModuleInit {
     EXAM_REPOSITORY,
     EXAM_ATTEMPT_MODEL,
     EXAM_ATTEMPT_STORE,
+    CERTIFICATE_MODEL,
+    CERTIFICATE_REPOSITORY,
     ARTICLE_SUGGESTION_SWITCH,
   ],
 })

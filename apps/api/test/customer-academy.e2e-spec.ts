@@ -36,6 +36,7 @@ describe('the academy of a customer (ADR-0170 §2, §8)', () => {
         { id: topicId, label: 'Acceso', articleCount: 2, articles: [offered(change, 'Cambiar la clave'), offered(enter, 'Entrar')] },
         { id: 'other', label: null, articleCount: 1, articles: [offered(loose, 'Suelto')] },
       ],
+      certificateCount: 0,
     });
     expect(await section(customer, topicId)).toEqual({ id: topicId, label: 'Acceso', articles: [offered(enter, 'Entrar')], topics: [{ id: keys, name: 'Claves', depth: 1, articles: [offered(change, 'Cambiar la clave')] }] });
     expect(await section(customer, 'other')).toMatchObject({ label: null, articles: [{ id: loose }] });
@@ -64,17 +65,17 @@ describe('the academy of a customer (ADR-0170 §2, §8)', () => {
     const guide = await published({ title: 'Primeros pasos', topicIds: [learn.topicId] });
     await published(); // of a topic no alias leads to
     const customer = await w.groupCustomer(group);
-    expect(await academy(customer)).toEqual({ name: null, paths: [], sections: [{ id: learn.aliasId, label: 'Quiero aprender', articleCount: 1, articles: [expect.objectContaining({ id: guide })] }] });
+    expect(await academy(customer)).toEqual({ name: null, paths: [], sections: [{ id: learn.aliasId, label: 'Quiero aprender', articleCount: 1, articles: [expect.objectContaining({ id: guide })] }], certificateCount: 0 });
     expect(await section(customer, learn.aliasId)).toMatchObject({ label: 'Quiero aprender', articles: [{ id: guide }], topics: [] });
     await askSection(customer, learn.topicId).expect(404);
     expect(await found(customer, 'clave')).toEqual(['Cambiar la clave']);
-    expect(await academy(await w.groupCustomer(await w.group()))).toEqual({ name: null, paths: [], sections: [] });
+    expect(await academy(await w.groupCustomer(await w.group()))).toEqual({ name: null, paths: [], sections: [], certificateCount: 0 });
   });
 
   it('is only for customers, each of their own product', async () => {
     await published();
     const foreigner = await w.customer({}, w.productB, 'B');
-    expect(await academy(foreigner)).toEqual({ name: null, paths: [], sections: [] });
+    expect(await academy(foreigner)).toEqual({ name: null, paths: [], sections: [], certificateCount: 0 });
     await askSection(foreigner, topicId).expect(404);
     expect(await found(foreigner, 'clave')).toEqual([]);
     for (const who of [w.agent(w.ada), editor, w.service(w.serviceKeyA)]) {

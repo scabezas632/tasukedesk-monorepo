@@ -16,14 +16,16 @@ export interface LearningPathForm {
   description: string;
   /** In the order somebody learns best. */
   articleIds: string[];
+  /** Whether finishing it gives a certificate (ADR-0170 §7). */
+  certificate: boolean;
 }
-export type LearningPathFormField = keyof LearningPathForm;
+export type LearningPathFormField = Exclude<keyof LearningPathForm, 'certificate'>;
 const PATH_FORM_FIELDS: readonly LearningPathFormField[] = ['title', 'description', 'articleIds'];
 
-export const emptyPathForm = (): LearningPathForm => ({ title: '', description: '', articleIds: [] });
-export const pathForm = ({ title, description, articleIds }: Pick<LearningPath, LearningPathFormField>): LearningPathForm => ({ title, description, articleIds: [...articleIds] });
+export const emptyPathForm = (): LearningPathForm => ({ title: '', description: '', articleIds: [], certificate: false });
+export const pathForm = ({ title, description, articleIds, certificate }: Pick<LearningPath, keyof LearningPathForm>): LearningPathForm => ({ title, description, articleIds: [...articleIds], certificate });
 export const samePathForm = (a: LearningPathForm, b: LearningPathForm): boolean =>
-  a.title === b.title && a.description === b.description && a.articleIds.length === b.articleIds.length && a.articleIds.every((id, at) => id === b.articleIds[at]);
+  a.title === b.title && a.description === b.description && a.certificate === b.certificate && a.articleIds.length === b.articleIds.length && a.articleIds.every((id, at) => id === b.articleIds[at]);
 
 /** A reason of the API (`REQUIRED`, `TOO_LONG`), found here first so that the agent need not wait for it. */
 export type LearningPathFormErrors = Partial<Record<LearningPathFormField, 'REQUIRED' | 'TOO_LONG'>>;

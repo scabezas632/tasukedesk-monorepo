@@ -63,6 +63,10 @@ export class InMemoryLearningProgressStore implements LearningProgressStore {
     return Promise.resolve(new Map(counts.filter(([, { completed, passed }]) => completed + passed > 0)));
   }
 
+  hold(contactId: string, productId: string): Promise<boolean> {
+    return Promise.resolve(this.rows.get(keyOf(contactId, productId)) !== undefined);
+  }
+
   erase(contactId: string, productId: string): Promise<boolean> {
     const key = keyOf(canonicalUuid(contactId) ?? '', canonicalUuid(productId) ?? '');
     const kept = this.rows.get(key) !== undefined;

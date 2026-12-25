@@ -66,6 +66,11 @@ export interface LearningProgressStore {
   finishersByPath(productId: string): Promise<ReadonlyMap<string, number>>;
   /** How many articles the person completed in each of these products, and how many exams they passed; a product where they did neither is not named. */
   countByProduct(contactId: string, productIds: readonly string[]): Promise<ReadonlyMap<string, { readonly completed: number; readonly passed: number }>>;
+  /**
+   * Whether the product keeps anything of the person. Called in a unit of work it stays so until the end of it: an erasure at the same moment, of which nothing may be left (ADR-0170 §10),
+   * comes wholly before, and this says no, or wholly after.
+   */
+  hold(contactId: string, productId: string): Promise<boolean>;
   /** Erases what the product keeps of the person, and says whether there was anything. Joins the unit of work it is called in. */
   erase(contactId: string, productId: string): Promise<boolean>;
 }

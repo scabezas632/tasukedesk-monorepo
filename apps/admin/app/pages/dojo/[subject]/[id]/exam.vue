@@ -64,6 +64,7 @@ const unsaved = useUnsavedChanges(dirty, (to, from) => to.path !== from.path);
       v-if="shown && product"
       :key="`${subject}-${shown.id}`"
       :exam="shown"
+      :academy-name="product.academyName"
       :contacts="agent !== undefined && memberOfProduct(agent, product.id)"
       :actions="actions"
       @dirty="dirty = $event"

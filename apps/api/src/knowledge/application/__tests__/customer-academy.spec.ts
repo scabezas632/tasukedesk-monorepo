@@ -3,6 +3,7 @@ import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { FakeKnowledgeCustomers } from '../../../../test/fakes/fake-knowledge-customers.js';
 import { InMemoryArticleRepository } from '../../../../test/fakes/in-memory-article.repository.js';
+import { InMemoryCertificateRepository } from '../../../../test/fakes/in-memory-certificate.repository.js';
 import { InMemoryExamRepository } from '../../../../test/fakes/in-memory-exam.repository.js';
 import { InMemoryKnowledgeSettingsRepository } from '../../../../test/fakes/in-memory-knowledge-settings.repository.js';
 import { InMemoryLearningPathRepository } from '../../../../test/fakes/in-memory-learning-path.repository.js';
@@ -71,7 +72,7 @@ describe('the academy of a customer', () => {
           ].filter((topic) => topic.productId === productId),
         ),
     };
-    const deps = { articles, settings, customers, topics, progress, exams: new InMemoryExamRepository(), paths: new InMemoryLearningPathRepository() };
+    const deps = { articles, settings, customers, topics, progress, exams: new InMemoryExamRepository(), paths: new InMemoryLearningPathRepository(), certificates: new InMemoryCertificateRepository() };
     [academy, section] = [new GetAcademy(deps), new GetAcademySection(deps)];
     [asked, found] = [[], []];
     search = new SearchArticles({ customers, progress, search: { find: (query) => (asked.push(query), Promise.resolve(found)) }, clock });
@@ -90,6 +91,7 @@ describe('the academy of a customer', () => {
           { id: ACCESS, label: 'Acceso', articleCount: 2, articles: [expect.objectContaining({ title: 'Cambiar la clave' }), { id: enter, title: 'Entrar', summary: 'Sobre Entrar', language: 'es', completion: null }] },
           { id: 'other', label: null, articleCount: 2, articles: [expect.objectContaining({ title: 'De un tema archivado' }), expect.objectContaining({ title: 'Suelto' })] },
         ],
+        certificateCount: 0,
       });
     });
 
@@ -122,7 +124,7 @@ describe('the academy of a customer', () => {
     it('is empty with nothing published, and for whoever is not a customer', async () => {
       expectOk(await articles.save(expectOk(Article.create({ productId: HELP, content: { title: 'Borrador', summary: '', text: '', topicIds: [ACCESS], language: 'es' } }, ctx()))));
       await published('De otro producto', [], {}, FOREIGN);
-      for (const actor of [customer, ofGroup, agent]) expect(await academy.execute({ actor })).toEqual({ name: null, paths: [], sections: [] });
+      for (const actor of [customer, ofGroup, agent]) expect(await academy.execute({ actor })).toEqual({ name: null, paths: [], sections: [], certificateCount: 0 });
     });
   });
 

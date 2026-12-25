@@ -76,7 +76,7 @@ test('whoever completed an article is told that it changed only when the editor 
   test.setTimeout(90_000);
   const world = await seedWorkspace();
   const id = await written(world, 'Crear tu cuenta');
-  const path = await world.asAgent.learningPathsCreate({ productId: world.productId, title: 'Primeros pasos', description: 'Lo del primer día.', articleIds: [id] });
+  const path = await world.asAgent.learningPathsCreate({ productId: world.productId, title: 'Primeros pasos', description: 'Lo del primer día.', articleIds: [id], certificate: false });
   await world.asAgent.learningPathsPublish(path.id, { expectedVersion: path.version });
   const customer = await customerOf(world, 'Ana Rojas');
   await customer.customerArticlesComplete(id, { number: 1 });

@@ -19,7 +19,8 @@ import type { ReadArticleImage } from './article-images.js';
 import type { ArticleTermIndex } from './article-term-index.js';
 import { videoLengthsIn } from './article-videos.js';
 import type { ArticleVideoLength, WatchableVideo, WatchArticleVideo } from './article-videos.js';
-import { askedExamOf, offerOfExam } from './offered-exam.js';
+import { givesCertificate } from './given-certificate.js';
+import { offerOfExam } from './offered-exam.js';
 import type { OfferedExam } from './offered-exam.js';
 import type { ArticleImageContent } from './ports/article-images.js';
 import type { KnowledgeCustomerSource } from './ports/knowledge-customer.source.js';
@@ -90,6 +91,8 @@ export type CustomerArticle = Pick<ArticleContent, 'title' | 'summary' | 'text' 
   readonly completion: CompletionState | null;
   /** What completes it instead of saying that they read it (§6); `null` when it asks for none. */
   readonly exam: OfferedExam | null;
+  /** Whether passing that exam gives a certificate (§7). */
+  readonly givesCertificate: boolean;
   /** How long each video of the text lasts. */
   readonly videos: readonly ArticleVideoLength[];
 };
@@ -100,6 +103,7 @@ export class GetCustomerArticle {
     private readonly deps: Pick<CustomerArticlesDeps, 'articles' | 'customers'> & {
       readonly progress: Pick<LearningProgressStore, 'of'>;
       readonly exams: Pick<ExamRepository, 'findById'>;
+      readonly settings: Pick<KnowledgeSettingsRepository, 'academyNames'>;
       readonly videos: Pick<ArticleVideoRepository, 'ready'>;
     },
   ) {}
@@ -109,8 +113,15 @@ export class GetCustomerArticle {
     const article = found.isSome() ? found.unwrap().toSnapshot() : undefined;
     if (actor.type !== 'CONTACT' || article === undefined || article.published === null) return Err(new ArticleNotFoundError());
     const { id, productId, published: { number, content: { title, summary, text, language } } } = article;
-    const [progress, exam, lengthsOf] = await Promise.all([this.deps.progress.of(actor.contactId, [productId]), askedExamOf(this.deps.exams, id), videoLengthsIn(this.deps.videos, productId, [text])]);
-    return Ok({ id, title, summary, text, language, number, completion: completionOf(article, progress), exam: offerOfExam(exam, progress), videos: lengthsOf(text) });
+    const [progress, written, lengthsOf] = await Promise.all([this.deps.progress.of(actor.contactId, [productId]), this.deps.exams.findById(id), videoLengthsIn(this.deps.videos, productId, [text])]);
+    const exam = written.isSome() ? written.unwrap() : undefined;
+    return Ok({
+      id, title, summary, text, language, number,
+      completion: completionOf(article, progress),
+      exam: offerOfExam(exam?.offer, progress),
+      givesCertificate: await givesCertificate(this.deps.settings, productId, exam?.certifies ?? false),
+      videos: lengthsOf(text),
+    });
   }
 }
 

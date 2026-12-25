@@ -4,7 +4,7 @@ import type { TemplateResult } from 'lit';
 import { formatDay } from '../format/dates.js';
 import type { AcademyKey } from '../i18n/academy-messages.js';
 import type { Locale } from '../i18n/messages.js';
-import { check, info } from './icons.js';
+import { award, check, info } from './icons.js';
 
 /** The element these are drawn in: its texts, its language, and whether Tasu shows. */
 export interface AcademyHost {
@@ -30,6 +30,11 @@ export const pathStyles = css`
   .progress {
     flex-wrap: wrap;
     column-gap: var(--_space-2);
+  }
+  .gives {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--_space-1);
   }
   .article-button :is(.progress, .article-mark) {
     margin-top: var(--_space-1);
@@ -120,12 +125,16 @@ export const isDue = (exam: OfferedExam | null): exam is OfferedExam => exam !==
 /** Whether the customer did something of a path: its articles may come after its exam. */
 export const isStarted = ({ completedCount, exam }: Pick<AcademyPathSummary, 'completedCount' | 'exam'>): boolean => completedCount > 0 || (exam !== null && exam.passedAt !== null);
 
-/** How far the customer is in a path: what it has, how many of its articles they completed, that only its exam is left, or the day they finished it. The bar only repeats the words. */
-export function renderProgress(host: AcademyHost, { articleCount, completedCount, finishedAt, exam }: Pick<AcademyPathSummary, 'articleCount' | 'completedCount' | 'finishedAt' | 'exam'>): TemplateResult {
+/**
+ * How far the customer is in a path: what it has, how many of its articles they completed, that only its exam is left, or the day they finished it. The bar only repeats the words. Until then
+ * it says that it gives a certificate, when it does (§7).
+ */
+export function renderProgress(host: AcademyHost, { articleCount, completedCount, finishedAt, exam, givesCertificate }: Pick<AcademyPathSummary, 'articleCount' | 'completedCount' | 'finishedAt' | 'exam' | 'givesCertificate'>): TemplateResult {
   if (finishedAt !== null) return html`${check('')}${host.t('academy.pathFinished', { date: formatDay(finishedAt, host.language) })}`;
-  if (!isStarted({ completedCount, exam })) return html`${exam === null ? countOf(host, articleCount) : host.t('academy.articlesAndExam', { articles: countOf(host, articleCount) })}`;
+  const gives = givesCertificate ? html` <span class="gives">${award('')}${host.t('academy.withCertificate')}</span>` : nothing;
+  if (!isStarted({ completedCount, exam })) return html`${exam === null ? countOf(host, articleCount) : host.t('academy.articlesAndExam', { articles: countOf(host, articleCount) })}${gives}`;
   const words = completedCount === articleCount && isDue(exam) ? host.t('academy.examLeft') : host.t('academy.pathProgress', { done: String(completedCount), count: String(articleCount) });
-  return html`<progress part="progress" aria-hidden="true" value=${completedCount} max=${articleCount}></progress>${words}`;
+  return html`<progress part="progress" aria-hidden="true" value=${completedCount} max=${articleCount}></progress>${words}${gives}`;
 }
 
 /** «Completado», or that the article changed since; nothing of one the customer did not complete. */

@@ -216,7 +216,7 @@ describe('the articles of Dojo (ADR-0170 §1)', () => {
 
 describe('the learning paths of Dojo (ADR-0170 §5)', () => {
   const PATH = '4e3f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a05';
-  const path = { title: 'Primeros pasos', description: 'Para empezar', articleIds: [ARTICLE] };
+  const path = { title: 'Primeros pasos', description: 'Para empezar', articleIds: [ARTICLE], certificate: true };
 
   it('lists those of a product and reads one', async () => {
     for (const [route, of] of [[`/api/knowledge/learning-paths?productId=${PRODUCT}`, `/v1/knowledge/learning-paths?productId=${PRODUCT}`], [`/api/knowledge/learning-paths/${PATH}`, `/v1/knowledge/learning-paths/${PATH}`]] as const) {
@@ -247,10 +247,11 @@ describe('the learning paths of Dojo (ADR-0170 §5)', () => {
       send(jar, '/api/knowledge/learning-paths/ana'),
       mutate(jar, 'POST', '/api/knowledge/learning-paths', path),
       mutate(jar, 'POST', '/api/knowledge/learning-paths', { ...path, productId: PRODUCT, articleIds: tooMany }),
+      mutate(jar, 'POST', '/api/knowledge/learning-paths', { ...path, productId: PRODUCT, certificate: 'yes' }),
       mutate(jar, 'PUT', `/api/knowledge/learning-paths/${PATH}`, path),
       mutate(jar, 'POST', `/api/knowledge/learning-paths/${PATH}/publish`, {}),
     ]);
-    expect(refused.map(({ status }) => status)).toEqual([422, 422, 422, 422, 422, 422]);
+    expect(refused.map(({ status }) => status)).toEqual([422, 422, 422, 422, 422, 422, 422]);
     expect(api.calls).toHaveLength(0);
     api.stub('POST', `/v1/knowledge/learning-paths/${PATH}/publish`, { status: 422, code: 'INVALID_LEARNING_PATH', field: 'articleIds', reason: 'NONE_PUBLISHED' });
     const response = await mutate(jar, 'POST', `/api/knowledge/learning-paths/${PATH}/publish`, { expectedVersion: 1 });
@@ -261,7 +262,7 @@ describe('the learning paths of Dojo (ADR-0170 §5)', () => {
 
 describe('the exams of Dojo (ADR-0170 §6)', () => {
   const question = { id: '5f4f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a06', kind: 'ONE', text: '¿Quién invita?', options: [{ id: ARTICLE, text: 'El administrador', right: true }, { id: PRODUCT, text: 'Cualquiera', right: false }], answer: null, reviewArticleId: null };
-  const exam = { expectedVersion: 0, enabled: true, passMark: 80, attemptsPerDay: 3, shuffled: true, questions: [question] };
+  const exam = { expectedVersion: 0, enabled: true, passMark: 80, attemptsPerDay: 3, shuffled: true, certificate: true, questions: [question] };
 
   it.each(['article', 'path'])('reads that of an %s, saves it at the version the agent read, and says who passed it', async (kind) => {
     const [route, path] = [`/api/knowledge/exams/${kind}/${ARTICLE}`, `/v1/knowledge/exams/${kind}/${ARTICLE}`];
@@ -291,11 +292,12 @@ describe('the exams of Dojo (ADR-0170 §6)', () => {
       mutate(jar, 'PUT', route, { ...exam, expectedVersion: undefined }),
       mutate(jar, 'PUT', route, { ...exam, passMark: 80.5 }),
       mutate(jar, 'PUT', route, { ...exam, passed: 3 }),
+      mutate(jar, 'PUT', route, { ...exam, certificate: undefined }),
       mutate(jar, 'PUT', route, { ...exam, questions: Array.from({ length: 41 }, () => question) }),
       mutate(jar, 'PUT', route, { ...exam, questions: [{ ...question, asked: 3 }] }),
       mutate(jar, 'PUT', route, { ...exam, questions: [{ ...question, options: Array.from({ length: 7 }, () => question.options[0]) }] }),
     ]);
-    expect(refused.map(({ status }) => status)).toEqual(Array.from({ length: 9 }, () => 422));
+    expect(refused.map(({ status }) => status)).toEqual(Array.from({ length: 10 }, () => 422));
     expect(api.calls).toHaveLength(0);
   });
 
@@ -305,6 +307,34 @@ describe('the exams of Dojo (ADR-0170 §6)', () => {
     const response = await mutate(jar, 'PUT', `/api/knowledge/exams/path/${ARTICLE}`, exam);
     expect(response.status).toBe(422);
     expect(await response.json()).toMatchObject({ data: { code: 'INVALID_EXAM', field: 'questions', reason: 'REVIEW', question: 3 } });
+  });
+});
+
+describe('the certificates (ADR-0170 §7)', () => {
+  const CERTIFICATE = '6a5b6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a07';
+  const [route, path] = [`/api/knowledge/certificates/${CERTIFICATE}/annulment`, `/v1/knowledge/certificates/${CERTIFICATE}/annulment`];
+
+  it('annuls one with its reason, and answers it as it is left', async () => {
+    const annulled = { id: CERTIFICATE, issuedAt: '2026-12-24T12:00:00.000Z', annulment: { at: '2026-12-25T12:00:00.000Z', reason: 'No era su cuenta' } };
+    api.stub('POST', path, { status: 200, body: annulled });
+    const response = await mutate(jar, 'POST', route, { reason: 'No era su cuenta' });
+    expect([response.status, await response.json()]).toEqual([200, annulled]);
+    expect(callTo('POST', path)?.body).toEqual({ reason: 'No era su cuenta' });
+  });
+
+  it('refuses a shape it does not know before it reaches the API, and forwards what the API refuses with its reason', async () => {
+    const refused = await Promise.all([
+      mutate(jar, 'POST', '/api/knowledge/certificates/ana/annulment', { reason: 'x' }),
+      mutate(jar, 'POST', route, {}),
+      mutate(jar, 'POST', route, { reason: 'x'.repeat(1201) }),
+      mutate(jar, 'POST', route, { reason: 'x', notify: true }),
+    ]);
+    expect(refused.map(({ status }) => status)).toEqual([422, 422, 422, 422]);
+    expect(api.calls).toHaveLength(0);
+    api.stub('POST', path, { status: 422, code: 'INVALID_ANNULMENT', field: 'reason', reason: 'REQUIRED' });
+    const response = await mutate(jar, 'POST', route, { reason: ' ' });
+    expect(response.status).toBe(422);
+    expect(await response.json()).toMatchObject({ data: { code: 'INVALID_ANNULMENT', field: 'reason', reason: 'REQUIRED' } });
   });
 });
 

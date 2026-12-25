@@ -6,6 +6,7 @@ import { InMemoryArticleReadingStore } from '../../../../test/fakes/in-memory-ar
 import { InMemoryArticleRepository, InMemoryArticleVersionRepository } from '../../../../test/fakes/in-memory-article.repository.js';
 import { InMemoryExamAttemptStore } from '../../../../test/fakes/in-memory-exam-attempt.store.js';
 import { InMemoryLearningProgressStore } from '../../../../test/fakes/in-memory-learning-progress.store.js';
+import { InMemoryCertificateRepository } from '../../../../test/fakes/in-memory-certificate.repository.js';
 import { InMemoryEventRecorder } from '../../../../test/in-memory/in-memory-event-recorder.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
@@ -14,6 +15,7 @@ import type { ActorRef, KnowledgeRole, ProductRole } from '../../../shared/kerne
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { ArticleNotAllowedError, ArticleNotFoundError } from '../../domain/article.errors.js';
 import { Article } from '../../domain/article.js';
+import { Certificate } from '../../domain/certificate.js';
 import { EraseReader, LinkReadingsToTicket, ListReaderData, ListTicketReadings, READER_ERASED, RecordArticleReading } from '../article-readings.js';
 import { KnowledgeAccessPolicy } from '../knowledge-access.policy.js';
 
@@ -32,6 +34,7 @@ describe('what the customers read', () => {
   let readings: InMemoryArticleReadingStore;
   let progress: InMemoryLearningProgressStore;
   let attempts: InMemoryExamAttemptStore;
+  let certificates: InMemoryCertificateRepository;
   let events: InMemoryEventRecorder;
   let clock: FakeClock;
   let record: RecordArticleReading;
@@ -68,7 +71,7 @@ describe('what the customers read', () => {
   beforeEach(() => {
     [articles, versions, readings, progress, events] = [new InMemoryArticleRepository(), new InMemoryArticleVersionRepository(), new InMemoryArticleReadingStore(), new InMemoryLearningProgressStore(), new InMemoryEventRecorder()];
     clock = new FakeClock(new Date('2026-12-24T12:00:00.000Z'));
-    attempts = new InMemoryExamAttemptStore();
+    [attempts, certificates] = [new InMemoryExamAttemptStore(), new InMemoryCertificateRepository()];
     const policy = new KnowledgeAccessPolicy();
     const products = { findMany: (wanted: readonly string[]) => Promise.resolve([PRODUCT, OTHER_PRODUCT].filter((product) => wanted.includes(product)).map((product) => ({ id: product, name: product, active: true }))) };
     known = [];
@@ -76,8 +79,8 @@ describe('what the customers read', () => {
     record = new RecordArticleReading({ articles, customers: new FakeKnowledgeCustomers({ productIds: [PRODUCT], aliases: [] }), readers, readings, clock, ids });
     link = new LinkReadingsToTicket(readings);
     list = new ListTicketReadings({ readings, articles, versions });
-    kept = new ListReaderData({ readings, progress, attempts, policy });
-    erase = new EraseReader({ readings, progress, attempts, products, policy, events, unitOfWork: new InMemoryUnitOfWork(), contexts: contexts() });
+    kept = new ListReaderData({ readings, progress, attempts, certificates, policy });
+    erase = new EraseReader({ readings, progress, attempts, certificates, products, policy, events, unitOfWork: new InMemoryUnitOfWork(), contexts: contexts() });
   });
 
   describe('next to the ticket', () => {
@@ -177,7 +180,7 @@ describe('what the customers read', () => {
 
   describe('kept of a person', () => {
     const completes = (articleId: string, contactId = ANA, productId = PRODUCT): Promise<void> => progress.complete({ id: ids.next(), contactId, productId, articleId, number: 1, at: clock.now() });
-    const none = { completed: 0, passed: 0, attempts: 0 };
+    const none = { completed: 0, passed: 0, attempts: 0, certificates: 0 };
 
     beforeEach(async () => {
       await recorded({ articleId: (await published('Uno')).id });
@@ -211,6 +214,19 @@ describe('what the customers read', () => {
       expect(await seen()).toEqual([[{ productId: PRODUCT, readings: 0, ...none, passed: 1 }], [{ productId: PRODUCT, readings: 0, ...none, attempts: 2 }]]);
       for (const contactId of [dora, elio]) expectOk(await erase.execute({ actor: desk('PRODUCT_ADMIN'), productId: PRODUCT, contactId }));
       expect([await seen(), events.events.map(({ payload }) => payload)]).toEqual([[[], []], [dora, elio].map((contactId) => ({ productId: PRODUCT, contactId }))]);
+    });
+
+    it('tells the certificates they were issued, annulled ones too, and erases them (ADR-0170 §7, §10)', async () => {
+      const [flor, facts] = [id('e6'), { kind: 'ARTICLE' as const, name: 'Flor Díaz', title: 'Uno', academyName: 'Academia', examNumber: 1, earnedAt: clock.now() }];
+      for (const [subjectId, productId] of [[id('c1'), PRODUCT], [id('c2'), PRODUCT], [id('c3'), OTHER_PRODUCT]] as const) {
+        const certificate = expectOk(Certificate.issue({ ...facts, productId, contactId: flor, subjectId }, ctx()));
+        if (subjectId === id('c2')) expectOk(certificate.annul('Se emitió por error.', ctx()));
+        expectOk(await certificates.save(certificate));
+      }
+      expect(await kept.execute({ actor: desk('PRODUCT_ADMIN'), contactId: flor })).toEqual([{ productId: PRODUCT, readings: 0, ...none, certificates: 2 }]);
+      expectOk(await erase.execute({ actor: desk('PRODUCT_ADMIN'), productId: PRODUCT, contactId: flor }));
+      expect(await kept.execute({ actor: desk('PRODUCT_ADMIN'), contactId: flor })).toEqual([]);
+      expect([await certificates.countByProduct(flor, [PRODUCT, OTHER_PRODUCT]), events.events.map(({ payload }) => payload)]).toEqual([new Map([[OTHER_PRODUCT, 1]]), [{ productId: PRODUCT, contactId: flor }]]);
     });
 
     it('is erased with what they completed, and told in the trail also when that is all there was', async () => {

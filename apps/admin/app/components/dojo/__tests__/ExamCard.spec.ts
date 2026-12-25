@@ -9,7 +9,7 @@ import ExamCard from '../ExamCard.vue';
 const copy = es.dojo.exam;
 const NuxtLink = { props: ['to'], template: '<a :href="String(to)"><slot /></a>' };
 const asked = (id: string, reviewArticleId: string | null = null): Exam['questions'][number] => ({ id, kind: 'TRUE_FALSE', text: id, options: [], answer: true, reviewArticleId, asked: 0, missed: 0 });
-const exam = (overrides: Partial<Exam> = {}): Exam => ({ id: 'x1', kind: 'ARTICLE', productId: 'p1', title: 'Entrar', version: 2, number: 1, enabled: true, passMark: 80, attemptsPerDay: 3, shuffled: true, questions: [asked('q1'), asked('q2')], articles: [], answered: 0, passed: 0, updatedAt: null, updatedBy: null, ...overrides });
+const exam = (overrides: Partial<Exam> = {}): Exam => ({ id: 'x1', kind: 'ARTICLE', productId: 'p1', title: 'Entrar', version: 2, number: 1, enabled: true, passMark: 80, attemptsPerDay: 3, shuffled: true, certificate: false, questions: [asked('q1'), asked('q2')], articles: [], answered: 0, passed: 0, updatedAt: null, updatedBy: null, ...overrides });
 let api: ReturnType<typeof vi.fn<(url: string) => Promise<Exam>>>;
 beforeEach(() => {
   api = vi.fn((url: string) => Promise.resolve(url.endsWith('/article/x1') ? exam() : exam({ kind: 'PATH' })));
@@ -32,6 +32,14 @@ describe('the exam beside its article or its path', () => {
     expect(wrapper.get('a').attributes('href')).toBe('/dojo/articles/x1/exam');
     expect((await make({ kind: 'path', id: 'r1' })).get('a').attributes('href')).toBe('/dojo/paths/r1/exam');
     expect(api.mock.calls.map(([url]) => url)).toEqual(['/api/knowledge/exams/article/x1', '/api/knowledge/exams/path/r1']);
+  });
+
+  it('says that it gives a certificate, while it is asked for (ADR-0170 §7)', async () => {
+    expect((await make()).text()).not.toContain(copy.card.certificate);
+    api.mockResolvedValue(exam({ certificate: true }));
+    expect((await make()).text()).toContain(copy.card.certificate);
+    api.mockResolvedValue(exam({ certificate: true, enabled: false }));
+    expect((await make()).text()).not.toContain(copy.card.certificate);
   });
 
   it('offers to write the first one', async () => {

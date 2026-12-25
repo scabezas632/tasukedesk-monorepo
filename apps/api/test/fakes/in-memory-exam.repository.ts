@@ -30,4 +30,8 @@ export class InMemoryExamRepository implements ExamRepository {
     const asked = this.rows.values().filter(({ kind, enabled, productId }) => kind === 'PATH' && enabled && productIds.includes(productId));
     return Promise.resolve(new Map(asked.map(({ id, questions, passMark }) => [id, { id, questionCount: questions.length, passMark }])));
   }
+
+  certifyingArticles(productIds: readonly string[]): Promise<ReadonlySet<string>> {
+    return Promise.resolve(new Set(this.rows.values().filter(({ kind, enabled, certificate, productId }) => kind === 'ARTICLE' && enabled && certificate && productIds.includes(productId)).map(({ id }) => id)));
+  }
 }

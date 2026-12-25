@@ -28,7 +28,7 @@ const clock = new FakeClock(new Date('2026-12-25T12:00:00.000Z'));
 const contexts = new DefaultDomainContextFactory(clock, new FakeIdGenerator());
 const ctx = (agentId = ANA) => contexts.create({ actor: agent(agentId), correlationId: 'corr-1' });
 
-const content = (overrides: Partial<LearningPathContent> = {}): LearningPathContent => ({ title: 'Primeros pasos', description: 'Lo que hace falta para empezar.', articleIds: [ENTER, KEYS], ...overrides });
+const content = (overrides: Partial<LearningPathContent> = {}): LearningPathContent => ({ title: 'Primeros pasos', description: 'Lo que hace falta para empezar.', articleIds: [ENTER, KEYS], certificate: false, ...overrides });
 const created = (overrides: Partial<LearningPathContent> = {}): LearningPath => {
   const path = expectOk(LearningPath.create({ productId: PRODUCT, content: content(overrides) }, ctx()));
   path.pullEvents();
@@ -55,11 +55,11 @@ describe('LearningPath', () => {
     });
 
     it('keeps an unfinished one: only the title is needed to save it', () => {
-      expect(created({ description: ' ', articleIds: [] }).toSnapshot().content).toEqual({ title: 'Primeros pasos', description: '', articleIds: [] });
+      expect(created({ description: ' ', articleIds: [] }).toSnapshot().content).toEqual({ title: 'Primeros pasos', description: '', articleIds: [], certificate: false });
     });
 
     it('trims what is written, and names each article once, in its order', () => {
-      expect(created({ title: '  Primeros pasos ', description: ' Para empezar. ', articleIds: [KEYS.toUpperCase(), ENTER, KEYS] }).toSnapshot().content).toEqual({ title: 'Primeros pasos', description: 'Para empezar.', articleIds: [KEYS, ENTER] });
+      expect(created({ title: '  Primeros pasos ', description: ' Para empezar. ', articleIds: [KEYS.toUpperCase(), ENTER, KEYS] }).toSnapshot().content).toEqual({ title: 'Primeros pasos', description: 'Para empezar.', articleIds: [KEYS, ENTER], certificate: false });
     });
 
     it.each<[string, Partial<LearningPathContent>, string, string]>([
@@ -119,6 +119,12 @@ describe('LearningPath', () => {
       const path = published();
       expectOk(path.change(content({ articleIds: [KEYS, ENTER] }), ctx()));
       expect([path.articleIds, typesOf(path)]).toEqual([[KEYS, ENTER], [LEARNING_PATH_UPDATED]]);
+    });
+
+    it('is whether finishing it gives a certificate (ADR-0170 §7)', () => {
+      const path = published();
+      expectOk(path.change(content({ certificate: true }), ctx()));
+      expect([path.toSnapshot().content.certificate, typesOf(path)]).toEqual([true, [LEARNING_PATH_UPDATED]]);
     });
 
     it('records nothing when it is what was already there', () => {

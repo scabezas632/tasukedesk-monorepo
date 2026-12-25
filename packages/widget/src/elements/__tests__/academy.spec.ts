@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../academy.js';
 import type { TasukeAcademy } from '../academy.js';
-import { mount, recordEvents, respond, settle, shadow, stubApi, text } from './support.js';
+import { click, focused, held, mount, never, part, parts, recordEvents, respond, settle, shadow, stubApi, text } from './support.js';
 import type { StubbedCall } from './support.js';
 
 const id = (last: string) => `0198f0c1-7b2e-7c3a-9d41-5a6e2f8b${last}`;
@@ -65,20 +65,12 @@ describe('<tasuke-academy>', () => {
     [`PUT /v1/me/articles/${INVITE}/reading`]: () => new Response(null, { status: 204 }),
     ...overrides,
   });
-  const part = (element: Element, name: string) => shadow(element).querySelector<HTMLElement>(`[part~="${name}"]`);
-  const parts = (element: Element, name: string) => [...shadow(element).querySelectorAll<HTMLElement>(`[part~="${name}"]`)];
   const headings = (element: Element) => [...shadow(element).querySelectorAll('h1, h2, h3, h4, h5, h6')].map((heading) => `${heading.tagName} ${text(heading)}`);
   const row = (element: Element, articleId: string) => shadow(element).querySelector<HTMLElement>(`[data-article="${articleId}"]`);
   const field = (element: Element) => shadow(element).querySelector<HTMLInputElement>('input[type="search"]');
   const paths = (calls: readonly StubbedCall[], method = 'GET') => calls.filter((call) => call.method === method).map((call) => call.path);
   const searched = (calls: readonly StubbedCall[]) => calls.filter((call) => call.path === '/v1/me/article-search').map((call) => call.body);
   const readings = (calls: readonly StubbedCall[]) => calls.filter((call) => call.path.endsWith('/reading')).map((call) => call.body);
-  const focused = (element: Element) => shadow(element).activeElement;
-  const click = async (element: TasukeAcademy, target: HTMLElement | null | undefined) => {
-    if (target === null || target === undefined) throw new Error('Nothing to click');
-    target.click();
-    await settle(element);
-  };
   const type = async (element: TasukeAcademy, value: string) => {
     const input = field(element);
     if (input === null) throw new Error('No search field');
@@ -101,12 +93,6 @@ describe('<tasuke-academy>', () => {
     const api = stubApi(routes(overrides));
     const element = await mount<TasukeAcademy>('tasuke-academy', attributes);
     return { api, element };
-  };
-  const never = () => new Promise<Response>(() => undefined) as unknown as Response;
-  /** An answer given later, when the test says. */
-  const held = () => {
-    const waiting: Array<(response: Response) => void> = [];
-    return { answer: () => new Promise<Response>((resolve) => waiting.push(resolve)) as unknown as Response, waiting };
   };
 
   describe('home', () => {

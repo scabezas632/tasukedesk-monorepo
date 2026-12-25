@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import '../academy.js';
 import type { TasukeAcademy } from '../academy.js';
 import { formatDayTime } from '../../format/dates.js';
-import { mount, recordEvents, respond, settle, shadow, stubApi, text } from './support.js';
+import { click, focused, held, mount, never, part, parts, recordEvents, respond, settle, shadow, stubApi, text } from './support.js';
 import type { StubbedCall } from './support.js';
 
 const id = (last: string) => `0198f0c1-7b2e-7c3a-9d41-5a6e2f8b${last}`;
@@ -40,26 +40,13 @@ describe('<tasuke-academy>: the exam', () => {
     vi.unstubAllGlobals();
   });
 
-  const part = (element: Element, name: string) => shadow(element).querySelector<HTMLElement>(`[part~="${name}"]`);
-  const parts = (element: Element, name: string) => [...shadow(element).querySelectorAll<HTMLElement>(`[part~="${name}"]`)];
-  const focused = (element: Element) => shadow(element).activeElement;
   const row = (element: Element, articleId: string) => shadow(element).querySelector<HTMLElement>(`[data-article="${articleId}"]`);
   const sent = (calls: readonly StubbedCall[]) => calls.filter(({ method }) => method === 'POST').map(({ body }) => body);
   const reads = (calls: readonly StubbedCall[], path: string) => calls.filter((call) => call.method === 'GET' && call.path === path).length;
-  const click = async (element: TasukeAcademy, target: HTMLElement | null | undefined) => {
-    if (target === null || target === undefined) throw new Error('Nothing to click');
-    target.click();
-    await settle(element);
-  };
   const option = (element: Element, label: string) => parts(element, 'option').find((candidate) => text(candidate) === label)?.querySelector('input') ?? null;
   const checked = (element: Element) => parts(element, 'option').filter((candidate) => candidate.querySelector('input')?.checked === true).map(text);
   const answerAll = async (element: TasukeAcademy) => {
     for (const label of ['En tu perfil', 'Letras', 'Números', 'Falso']) await click(element, option(element, label));
-  };
-  const never = () => new Promise<Response>(() => undefined) as unknown as Response;
-  const held = () => {
-    const waiting: Array<(response: Response) => void> = [];
-    return { answer: () => new Promise<Response>((resolve) => waiting.push(resolve)) as unknown as Response, waiting };
   };
   const routes = (overrides: Parameters<typeof stubApi>[0] = {}) => ({
     'GET /v1/me/academy': respond.json(home()),

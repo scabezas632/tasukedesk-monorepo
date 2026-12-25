@@ -27,24 +27,28 @@ export interface ExamForm {
   passMark: string;
   attemptsPerDay: string;
   shuffled: boolean;
+  /** Whether passing it gives a certificate. Never at the end of a path, where finishing the path is what gives it. */
+  certificate: boolean;
   questions: QuestionForm[];
 }
 export type ExamContent = Omit<SaveExamRequest, 'expectedVersion'>;
 
 const copyOf = ({ id, kind, text, options, answer, reviewArticleId }: QuestionForm): QuestionForm => ({ id, kind, text, options: options.map((option) => ({ ...option })), answer, reviewArticleId });
 /** The form of a saved exam, or a copy of one being written. */
-export const examForm = ({ enabled, passMark, attemptsPerDay, shuffled, questions }: Pick<Exam, keyof ExamForm> | ExamForm): ExamForm => ({
+export const examForm = ({ enabled, passMark, attemptsPerDay, shuffled, certificate, questions }: Pick<Exam, keyof ExamForm> | ExamForm): ExamForm => ({
   enabled,
   passMark: String(passMark),
   attemptsPerDay: String(attemptsPerDay),
   shuffled,
+  certificate,
   questions: questions.map(copyOf),
 });
-export const examContent = ({ enabled, passMark, attemptsPerDay, shuffled, questions }: ExamForm): ExamContent => ({
+export const examContent = ({ enabled, passMark, attemptsPerDay, shuffled, certificate, questions }: ExamForm): ExamContent => ({
   enabled,
   passMark: Number(passMark),
   attemptsPerDay: Number(attemptsPerDay),
   shuffled,
+  certificate,
   questions: questions.map((question) => {
     const isTrueOrFalse = question.kind === 'TRUE_FALSE';
     return { ...copyOf(question), ...(isTrueOrFalse ? { options: [] } : { answer: null }) };

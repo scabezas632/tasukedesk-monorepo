@@ -31,6 +31,8 @@ export interface ExamDoc extends VersionedDoc {
   passMark: number;
   attemptsPerDay: number;
   shuffled: boolean;
+  /** Whether passing it gives a certificate; only that of an article does. */
+  certificate: boolean;
   questions: ExamQuestionDoc[];
   updatedAt: Date;
   updatedBy: Binary | null;
@@ -68,10 +70,11 @@ export const ExamSchema = new Schema<ExamDoc>(
     passMark: whole,
     attemptsPerDay: whole,
     shuffled: flag,
+    certificate: flag,
     questions: { type: [question], default: [] },
     updatedAt: { type: Date, required: true },
     updatedBy: { type: Schema.Types.UUID, default: null },
   },
   { collection: EXAMS_COLLECTION, versionKey: false, timestamps: false },
 );
-ExamSchema.index({ tenantId: 1, productId: 1, kind: 1, enabled: 1 }); // the ones the paths of a product ask for; and everything of a product, for its deletion
+ExamSchema.index({ tenantId: 1, productId: 1, kind: 1, enabled: 1 }); // the ones the paths of a product ask for, and those of its articles that give a certificate; and everything of a product, for its deletion

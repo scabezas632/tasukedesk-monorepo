@@ -13,11 +13,12 @@ const stored: KnowledgeProduct[] = [{ id: A, name: 'Mesa de ayuda', active: true
 const setup = () => {
   const asked: Array<readonly string[]> = [];
   const products = { findMany: (ids: readonly string[]) => Promise.resolve((asked.push(ids), stored.filter((product) => ids.includes(product.id)))) };
-  return { asked, list: new ListKnowledgeProducts(products, new KnowledgeAccessPolicy(), true) };
+  const settings = { academyNames: (ids: readonly string[]) => Promise.resolve(new Map([[A, 'Academia de la mesa'], [GONE, 'Perdida']].filter(([id]) => ids.includes(id ?? '')) as Array<[string, string]>)) };
+  return { asked, list: new ListKnowledgeProducts(products, settings, new KnowledgeAccessPolicy(), true) };
 };
 
 describe('ListKnowledgeProducts (the products an agent opens in Dojo)', () => {
-  it('answers the products of either application by name, with what the agent may do in each, and drops one that no longer exists', async () => {
+  it('answers the products of either application by name, with what the agent may do in each and what its academy is called, and drops one that no longer exists', async () => {
     const { asked, list } = setup();
     const actor: ActorRef = {
       type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: 'a', tenantAdmin: false, teamIds: [],
@@ -25,8 +26,8 @@ describe('ListKnowledgeProducts (the products an agent opens in Dojo)', () => {
     };
     expect(await list.execute({ actor })).toEqual({
       items: [
-        { id: B, name: 'Bodega', active: false, access: 'EDITOR' },
-        { id: A, name: 'Mesa de ayuda', active: true, access: 'READER' },
+        { id: B, name: 'Bodega', active: false, access: 'EDITOR', academyName: null },
+        { id: A, name: 'Mesa de ayuda', active: true, access: 'READER', academyName: 'Academia de la mesa' },
       ],
       videos: true,
     });

@@ -32,6 +32,9 @@ export const CUSTOMER_ROUTES: readonly CustomerRoute[] = [
   // ADR-0170 §6: the exam of an article or of a path, and an attempt at it.
   { path: /^\/v1\/me\/exams\/[^/]+\/?$/, methods: ['GET'] },
   { path: /^\/v1\/me\/exams\/[^/]+\/attempts\/?$/, methods: ['POST'] },
+  // ADR-0170 §7: the customer's certificates, one of them, and its name corrected.
+  { path: /^\/v1\/me\/certificates\/?$/, methods: ['GET'] },
+  { path: /^\/v1\/me\/certificates\/[^/]+(\/name)?\/?$/, methods: ['PUT'] },
   // ADR-0170 §1, §4: the articles offered before a ticket and that they were shown; one of them with its images and where to watch its videos, and that it was read.
   { path: /^\/v1\/me\/article-suggestions(\/shown)?\/?$/, methods: ['POST'] },
   { path: /^\/v1\/me\/articles\/[^/]+(\/(images|videos)\/[^/]+)?\/?$/, methods: ['GET'] },

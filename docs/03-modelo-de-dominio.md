@@ -919,7 +919,7 @@ rutas están en [04](04-casos-de-uso.md).
   - **Tema archivado:** sus artículos suben al tema activo más cercano que lo contiene. Si no hay ninguno, van en «Otros
     artículos» (`LOOSE_SECTION`); en un grupo, solo se encuentran buscando.
   - **Nombre de la academia** (`KnowledgeSettings.academyName`): opcional, de hasta 80 caracteres en una línea. Lo cambia el
-    administrador del producto. Sin él, y para un grupo, la academia dice «Academia».
+    administrador del producto. Sin él, y para un grupo, la academia dice «Academia», y sin él no se emite un certificado.
   - **Dirección de la academia** (`KnowledgeSettings.academyUrl`): la página del producto que tiene la etiqueta. Es opcional,
     `https`, sin usuario ni clave y de hasta 500 caracteres. También la guarda el administrador del producto.
 - **Rutas (`LearningPath`, §5).** Una ruta es de un producto y tiene título, descripción y una lista ordenada de artículos.
@@ -960,9 +960,22 @@ rutas están en [04](04-casos-de-uso.md).
   - **«Actualizado desde que lo leíste».** Quien publica dice si el cambio importa (`changeMatters`), y el artículo guarda
     desde qué publicación (`mattersSince`). Lo ve quien completó una anterior, que lo conserva completado.
   - **Quién lo ve:** la persona, lo suyo; y los editores del producto, quién completó cada artículo, quién terminó cada ruta y
-    quién aprobó cada examen, con su nombre, su empresa y el día (`ListArticleCompleters`, `ListPathCompleters`,
-    `ListExamPassers`).
+    quién aprobó cada examen, con su nombre, su empresa, el día y el certificado que abrió (`ListArticleCompleters`,
+    `ListPathCompleters`, `ListExamPassers`).
   - **Queda hasta que se pida borrarlo**, sin vencer. Completar no es un evento, por la misma razón que una lectura.
+- **Certificado (`Certificate`, §7).** Opcional: un editor lo pide en el examen de un artículo o en una ruta, y viene apagado.
+  Cada persona tiene como máximo uno de cada cosa. Prueba que su cuenta lo aprobó, no quién estaba frente a la pantalla.
+  - **Qué dice:** el nombre de la persona, el título, el nombre de la academia, el día en que lo aprobó o lo terminó, en la zona
+    horaria del producto, y el número del examen (`examNumber`). Sin examen no hay número, y dice «Completó» en vez de
+    «Aprobó». Nunca lleva el correo, la nota ni el nombre del producto; sí su logotipo.
+  - **Se emite al abrirlo** (`OpenCertificate`). Antes se ofrece a quien ya hizo lo que lo da, también si lo hizo cuando la
+    opción estaba apagada (`earnedCertificates`). Hacen falta la opción encendida y el nombre de la academia.
+  - **Queda como se emitió**, aunque cambie el título, se apague la opción o se archive lo que lo dio.
+  - **El nombre lo manda el producto.** Si manda otro, la persona puede volver a emitirlo, y cambia solo eso
+    (`CorrectCertificateName`). Sin un nombre, o con un correo en su lugar, no se emite (409 `CERTIFICATE_NAME_MISSING`).
+  - **Anularlo (`AnnulCertificate`) es para siempre.** Lo hace un editor, con un motivo de hasta 300 caracteres en una línea que
+    solo lee el equipo. La persona ve que se anuló y cuándo, y no puede obtener otro por lo mismo.
+  - **Queda hasta que se pida borrarlo**, con el avance de esa persona o con el producto.
 - **«Insertar artículo» en una respuesta (§4 y §8).** `ListArticleLinks` da hasta 20 artículos publicados, cada uno con la
   dirección que lo abre en la academia del producto.
   - Van primero los del tema del ticket y los de los temas que lo contienen, y al final los que tienen la revisión vencida.
@@ -1002,16 +1015,18 @@ rutas están en [04](04-casos-de-uso.md).
     los contiene no alcanza. Los tickets los cuenta `ticketing`, solo los que esa persona ve en la bandeja, y el panel junta
     las dos cosas: quien no tiene un rol en Desk en ese producto no ve esta parte.
 - **Cuánto se guarda (§10).** 12 meses, con un índice TTL, las lecturas, los intentos de examen y la cuenta de lo mostrado.
-  Antes, el administrador del producto borra todo lo de una persona, también su avance, desde su ficha en Contactos. Quien abre
-  o completa un artículo, o hace un examen, aparece ahí aunque no abra ningún ticket: ese producto pasa a conocerlo (`knownInProductIds`,
-  ADR-0057) antes de que se guarde nada. Una lectura no es un evento, porque el outbox y la auditoría no se purgan. Solo el borrado deja
-  uno, `knowledge.reader-erased`, con los ids del producto y del contacto.
+  Antes, el administrador del producto borra todo lo de una persona, también su avance y sus certificados, desde su ficha en
+  Contactos. Quien abre o completa un artículo, o hace un examen, aparece ahí aunque no abra ningún ticket: ese producto pasa a
+  conocerlo (`knownInProductIds`, ADR-0057) antes de que se guarde nada. Una lectura no es un evento, porque el outbox y la
+  auditoría no se purgan. El borrado sí deja uno, `knowledge.reader-erased`, con los ids del producto y del contacto.
 - **Eventos** (`knowledge.article-created`, `-updated`, `-draft-discarded`, `-published`, `-archived`, `-restored`, `-renewed`,
   `-review-changed`): ids, número de versión, día de revisión y quién actuó. Nunca el título ni el texto. Los de una ruta
   (`knowledge.learning-path-created`, `-updated`, `-published`, `-archived`, `-restored`) llevan solo los ids de la ruta y del
   producto. El de un examen (`knowledge.exam-changed`) lleva los ids del producto y de su artículo o su ruta, su número y si
-  está encendido, nunca una pregunta; responderlo no es un evento. Los ajustes del producto registran `knowledge.settings-changed`: cuáles cambiaron (`keys`) y si el widget sugiere artículos, nunca el nombre
-  de la academia.
+  está encendido, nunca una pregunta; responderlo no es un evento. Los de un certificado (`knowledge.certificate-issued`,
+  `-reissued`, `-annulled`) llevan los ids del certificado, del producto, del contacto y de su artículo o su ruta, nunca el nombre
+  ni el motivo. Los ajustes del producto registran `knowledge.settings-changed`: cuáles cambiaron (`keys`) y si el widget sugiere
+  artículos, nunca el nombre de la academia.
 
 ## Sesión del panel (ADR-0040)
 
@@ -1161,6 +1176,9 @@ Decisiones donde los documentos no decían. Ninguna cambia un ADR vigente, salvo
 | Hacer un examen; un intento | `AnswerExam` (`POST /v1/me/exams/:id/attempts`); `ExamAttempt` |
 | Nota mínima; intentos por día | `passMark`; `attemptsPerDay` |
 | Quién lo aprobó | `ListExamPassers` (`GET /v1/knowledge/exams/:kind/:id/passes`) |
+| Certificado; «Mis certificados» | `Certificate`; `ListCustomerCertificates` (`GET /v1/me/certificates`) |
+| Emitir un certificado (al abrirlo); corregir su nombre | `OpenCertificate` (`PUT /v1/me/certificates/:id`); `CorrectCertificateName` |
+| Anular un certificado | `AnnulCertificate` (`POST /v1/knowledge/certificates/:id/annulment`) |
 | Sugerir artículos en el widget | `KnowledgeSettings.suggestsArticles`; `SuggestArticles` (`POST /v1/me/article-suggestions`) |
 | Lectura (de un artículo, por un cliente) | `ArticleReading`; `RecordArticleReading` (`PUT /v1/me/articles/:id/reading`), `ListTicketReadings`, `EraseReader` |
 | Dónde se leyó (en una consulta que se escribía, o en la academia) | `ReadingPlace` (`REQUEST`, `ACADEMY`) |

@@ -1,9 +1,11 @@
 // The academy of the in-memory fake (ADR-0170 §8). DEVELOPMENT AND TESTS ONLY, as `fake-api.ts`. It answers with the shapes and the rules a customer can see of the real one
 // (`apps/api/src/knowledge/application/customer-academy.ts` and `customer-paths.ts`): sections by first-level topic, or by alias for a group, only with something to read, and what no
-// topic leads to; paths with how far each customer is, in memory until the server stops, and the exams (`fake-exams.ts`).
-import type { Academy, AcademyArticle, AcademyArticleList, AcademyPath, AcademyPathSummary, AcademySection, AcademyTopic, AnswerExamRequest, ArticleCompletion, ArticleVideo, CustomerAlias, CustomerArticle, CustomerExam, CustomerTopic } from '@tasuke/sdk';
+// topic leads to; paths with how far each customer is, in memory until the server stops, the exams (`fake-exams.ts`) and the certificates (`fake-certificates.ts`).
+import type { Academy, AcademyArticle, AcademyArticleList, AcademyPath, AcademyPathSummary, AcademySection, AcademyTopic, AnswerExamRequest, ArticleCompletion, ArticleVideo, CustomerAlias, CustomerArticle, CustomerCertificate, CustomerExam, CustomerTopic, OfferedCertificateList } from '@tasuke/sdk';
 import { DEMO_VIDEO } from './demo-articles.ts';
 import type { DemoArticle, DemoExam, DemoPath } from './demo-articles.ts';
+import { FakeCertificates } from './fake-certificates.ts';
+import type { Earned, Refusal } from './fake-certificates.ts';
 import { FakeExams } from './fake-exams.ts';
 import type { Examined } from './fake-exams.ts';
 
@@ -15,7 +17,7 @@ interface Section {
 
 /** How many articles of a section the home shows (`ARTICLES_SHOWN_IN_SECTION`). */
 const SHOWN = 5;
-/** The one publication of every article. */
+/** The one publication of every article, and the one version of every exam. */
 const NUMBER = 1;
 /** What a customer completed: the day, by article. */
 type Progress = ReadonlyMap<string, ArticleCompletion>;
@@ -33,6 +35,7 @@ export class FakeAcademy {
   private readonly articles: readonly DemoArticle[];
   private readonly paths: readonly DemoPath[];
   private readonly exams: FakeExams;
+  private readonly certificates: FakeCertificates;
   private readonly progress = new Map<string, Map<string, ArticleCompletion>>();
 
   constructor(name: string, articles: readonly DemoArticle[], picture: string, paths: readonly DemoPath[] = [], exams: readonly DemoExam[] = []) {
@@ -40,6 +43,7 @@ export class FakeAcademy {
     this.picture = picture;
     this.paths = paths;
     this.exams = new FakeExams(exams);
+    this.certificates = new FakeCertificates(name);
     this.articles = [...articles].sort((a, b) => a.title.localeCompare(b.title, 'es'));
   }
 
@@ -53,6 +57,7 @@ export class FakeAcademy {
         const articles = this.under(section);
         return { id: section.id, label: section.label, articleCount: articles.length, articles: articles.slice(0, SHOWN).map(offer) };
       }),
+      certificateCount: this.earnedBy(customer).length,
     } satisfies Academy;
   }
 
@@ -62,12 +67,45 @@ export class FakeAcademy {
     const articles = path.articles.flatMap((last) => this.articles.filter((article) => article.id.endsWith(last))).map(offers(this.progressOf(customer)));
     const [days, exam] = [articles.flatMap(({ completion }) => completion?.completedAt ?? []), this.exams.offered(customer, id)];
     const finished = days.length === articles.length && exam?.passedAt !== null;
-    return { id, title: path.title, description: path.description, completedCount: days.length, finishedAt: finished ? ([...days, exam?.passedAt ?? ''].sort().at(-1) ?? null) : null, exam, articles };
+    return { id, title: path.title, description: path.description, completedCount: days.length, finishedAt: finished ? ([...days, exam?.passedAt ?? ''].sort().at(-1) ?? null) : null, exam, givesCertificate: path.certificate, articles };
   }
 
   exam(customer: string, id: string, now: Date): CustomerExam | undefined {
     const examined = this.examined(id);
-    return examined === undefined ? undefined : this.exams.view(customer, id, examined, now);
+    return examined === undefined ? undefined : this.exams.view(customer, id, examined, now, this.earned(customer, id) !== undefined);
+  }
+
+  certificatesOf(customer: string): OfferedCertificateList {
+    return this.certificates.list(customer, this.earnedBy(customer));
+  }
+
+  /** `name`: that of the customer in their token. */
+  openCertificate(customer: string, id: string, name: string, now: Date): CustomerCertificate | Refusal {
+    return this.certificates.open(customer, this.earned(customer, id), name, now);
+  }
+
+  correctCertificate(customer: string, id: string, name: string, now: Date): CustomerCertificate | Refusal {
+    return this.certificates.correct(customer, id, name, now);
+  }
+
+  annulCertificate(customer: string, id: string, now: Date): void {
+    this.certificates.annul(customer, id, now);
+  }
+
+  private earned(customer: string, id: string): Earned | undefined {
+    return this.earnedBy(customer).find((one) => one.id === id);
+  }
+
+  private earnedBy(customer: string): readonly Earned[] {
+    const paths = this.paths.flatMap(({ id, certificate }): Earned[] => {
+      const path = this.path(customer, id);
+      return !certificate || path === undefined || path.finishedAt === null ? [] : [{ id, kind: 'PATH', title: path.title, examNumber: path.exam === null ? null : NUMBER, at: path.finishedAt }];
+    });
+    const articles = this.articles.flatMap(({ id, title }): Earned[] => {
+      const passedAt = this.exams.certifies(id) ? this.exams.offered(customer, id)?.passedAt : null;
+      return passedAt == null ? [] : [{ id, kind: 'ARTICLE', title, examNumber: NUMBER, at: passedAt }];
+    });
+    return [...paths, ...articles];
   }
 
   /** Passing the exam of an article completes it. */
@@ -116,7 +154,7 @@ export class FakeAcademy {
     const article = this.articles.find((candidate) => candidate.id === id);
     if (article === undefined) return undefined;
     const videos = article.text.includes(`(video:${DEMO_VIDEO.id})`) ? [DEMO_VIDEO] : [];
-    return { ...offers(this.progressOf(customer))(article), text: article.text, number: NUMBER, exam: this.exams.offered(customer, id), videos } satisfies CustomerArticle;
+    return { ...offers(this.progressOf(customer))(article), text: article.text, number: NUMBER, exam: this.exams.offered(customer, id), givesCertificate: this.exams.certifies(id), videos } satisfies CustomerArticle;
   }
 
   /** The versions of the one video, as heavy as real ones would be, at the addresses the development server serves them from. */

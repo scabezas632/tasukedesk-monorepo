@@ -108,6 +108,7 @@ export class GetExam {
       passMark: exam.passMark,
       attemptsPerDay: exam.attemptsPerDay,
       shuffled: exam.shuffled,
+      certificate: exam.certificate,
       questions: exam.questions.map(({ id, kind: questionKind, text, options, answer, reviewArticleId }) => ({ id, kind: questionKind, text, options, answer, reviewArticleId, ...(results.questions.get(id) ?? { asked: 0, missed: 0 }) })),
       articles,
       answered: results.answered,

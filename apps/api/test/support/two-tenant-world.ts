@@ -62,7 +62,7 @@ const TENANT_COLLECTIONS = [
   'support_mailboxes', 'mailbox_connection_attempts', 'mailbox_sync', 'email_conversations', 'email_sent_replies', 'email_intake_failures',
   'agent_notifications', 'company_sla_policies', 'company_tags', 'ticket_relations', 'ticket_dependencies', 'common_replies',
   'zendesk_import_connections', 'zendesk_import_setups', 'zendesk_import_runs', 'zendesk_import_items', 'mcp_signing_key_rings', 'mcp_grants',
-  'articles', 'article_versions', 'article_editors', 'article_images', 'article_videos', 'article_readings', 'article_showings', 'learning_paths', 'learning_progress', 'exams', 'exam_attempts',
+  'articles', 'article_versions', 'article_editors', 'article_images', 'article_videos', 'article_readings', 'article_showings', 'learning_paths', 'learning_progress', 'exams', 'exam_attempts', 'certificates',
   'knowledge_settings',
 ] as const;
 
@@ -112,7 +112,7 @@ export interface Tenant {
   readonly articleVideoId: string;
   /** Announced, and not sent yet. */
   readonly sendingVideoId: string;
-  /** ADR-0170 §5, §6: a published path of the academy, with that article, and an exam at its end that its customers are asked for. */
+  /** ADR-0170 §5 to §7: a published path of the academy, with that article, an exam at its end that its customers are asked for and a certificate for who passes it. */
   readonly learningPathId: string;
   /** A file of that quick reply (ADR-0080 §7), uploaded by the boss as `canary-<label>.pdf`. */
   readonly cannedResponseAttachmentId: string;
@@ -276,10 +276,10 @@ export function twoTenantWorld(options: { readonly b?: WorldLocation } = {}) {
       );
       // ADR-0170 §2, §4: its customers read the article, and its widget offers it, so a refusal is of the tenant and neither of a draft nor of the setting.
       await http.post(`/v1/knowledge/articles/${articleId}/publish`).set(boss).send({ expectedVersion: 1 }).expect(200);
-      const learningPathId = await created(http.post('/v1/knowledge/learning-paths').set(boss).send({ productId: ids.productId, title: `Canary Path ${label}`, description: `Canary path description of ${label}`, articleIds: [articleId] }));
+      const learningPathId = await created(http.post('/v1/knowledge/learning-paths').set(boss).send({ productId: ids.productId, title: `Canary Path ${label}`, description: `Canary path description of ${label}`, articleIds: [articleId], certificate: true }));
       await http.post(`/v1/knowledge/learning-paths/${learningPathId}/publish`).set(boss).send({ expectedVersion: 1 }).expect(200);
       const question = { id: QUESTION_ID, kind: 'TRUE_FALSE', text: `Canary question of ${label}`, options: [], answer: true, reviewArticleId: articleId };
-      await http.put(`/v1/knowledge/exams/path/${learningPathId}`).set(boss).send({ expectedVersion: 0, enabled: true, passMark: 80, attemptsPerDay: 3, shuffled: false, questions: [question] }).expect(200);
+      await http.put(`/v1/knowledge/exams/path/${learningPathId}`).set(boss).send({ expectedVersion: 0, enabled: true, passMark: 80, attemptsPerDay: 3, shuffled: false, certificate: false, questions: [question] }).expect(200);
       await http.patch(`/v1/knowledge/products/${ids.productId}/settings`).set(boss).send({ suggestsArticles: true, academyName: `Canary academy ${label}`, academyUrl: `https://canary-${label.toLowerCase()}.example.com/academy` }).expect(204);
       const cannedResponseAttachmentId = await created(http.post(`/v1/canned-responses/${cannedResponseId}/attachments`).set(boss).attach('file', FILES.pdf, `canary-${label.toLowerCase()}.pdf`));
       const signatureAttachmentId = await created(http.post(`/v1/products/${ids.productId}/reply-settings/signature-attachments`).set(boss).attach('file', FILES.png, `canary-${label.toLowerCase()}-logo.png`));

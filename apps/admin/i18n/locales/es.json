@@ -442,6 +442,9 @@
     "LEARNING_PATH_NOT_ARCHIVED": "La ruta ya no está archivada.",
     "LEARNING_PATH_LIMIT_REACHED": "El producto llegó al máximo de 100 rutas, contando las archivadas.",
     "INVALID_EXAM": "El examen no se pudo guardar: revisa las preguntas.",
+    "CERTIFICATE_NOT_FOUND": "Ese certificado ya no existe o no está a tu alcance.",
+    "CERTIFICATE_ANNULLED": "Ese certificado ya estaba anulado.",
+    "INVALID_ANNULMENT": "No se pudo anular: revisa el motivo.",
     "ARTICLE_IMAGE_TOO_LARGE": "La imagen pesa demasiado: hasta 5 MB.",
     "UNSUPPORTED_ARTICLE_IMAGE_TYPE": "Un artículo solo lleva imágenes PNG, JPEG o WebP.",
     "INVALID_ARTICLE_IMAGE": "No pudimos usar esa imagen: prueba con otra, sin animación.",
@@ -2270,14 +2273,15 @@
     },
     "articleReadings": {
       "title": "Lo que leyó, completó y aprobó",
-      "text": "Los artículos que abrió en el widget o en la academia, si le sirvieron, cuáles completó y los exámenes que hizo. Cada lectura y cada intento de examen se borran solos a los 12 meses; lo que completó y lo que aprobó quedan hasta que los borres.",
+      "text": "Los artículos que abrió en el widget o en la academia, si le sirvieron, cuáles completó, los exámenes que hizo y sus certificados. Cada lectura y cada intento de examen se borran solos a los 12 meses; lo demás queda hasta que lo borres.",
       "count": "{count} lectura | {count} lecturas",
       "completed": "{count} completado | {count} completados",
       "attempts": "{count} intento de examen | {count} intentos de examen",
       "passed": "{count} examen aprobado | {count} exámenes aprobados",
+      "certificates": "{count} certificado | {count} certificados",
       "erase": "Borrar",
       "eraseOf": "Borrar lo que leyó, completó y aprobó en {product}",
-      "question": "Se borra para siempre todo lo que la academia de {product} guarda de {name}: los artículos que abrió, sus respuestas, lo que completó, sus rutas y sus exámenes. Lo que leyó también deja de verse junto a sus tickets, que no cambian.",
+      "question": "Se borra para siempre todo lo que la academia de {product} guarda de {name}: los artículos que abrió, sus respuestas, lo que completó, sus rutas, sus exámenes y sus certificados. Lo que leyó también deja de verse junto a sus tickets, que no cambian.",
       "confirm": "Borrar para siempre",
       "erased": "Se borró lo que la academia de {product} guardaba de {name}.",
       "failed": "No pudimos leer qué guarda la academia de este contacto."
@@ -5158,7 +5162,8 @@
           "widgetLogos": "{count} logo del widget | {count} logos del widget",
           "groupAliases": "{count} alias de un grupo de productos | {count} alias de grupos de productos",
           "articles": "{count} artículo de Tasuke Dojo | {count} artículos de Tasuke Dojo",
-          "learningPaths": "{count} ruta de Tasuke Dojo | {count} rutas de Tasuke Dojo"
+          "learningPaths": "{count} ruta de Tasuke Dojo | {count} rutas de Tasuke Dojo",
+          "certificates": "{count} certificado de Tasuke Dojo, que ya no se podrá comprobar | {count} certificados de Tasuke Dojo, que ya no se podrán comprobar"
         }
       }
     },
@@ -8076,7 +8081,7 @@
         "title": "Academia",
         "text": "Reúne por tema los artículos publicados, con un buscador. Los clientes la ven en la página de {product} que tenga la etiqueta {tag}.",
         "label": "Nombre de la academia",
-        "hint": "Es el título que leen los clientes. Si lo dejas vacío, leen «Academia».",
+        "hint": "Es el título que leen los clientes, y el nombre que llevan los certificados. Si lo dejas vacío, leen «Academia» y no se emiten certificados.",
         "url": "Dirección de la academia",
         "urlHint": "La página de {product} que tiene la etiqueta. Con ella, el equipo puede insertar artículos en sus respuestas y el enlace los abre ahí.",
         "urlInvalid": "Escribe la dirección completa de la página, que empiece con https://.",
@@ -8416,7 +8421,20 @@
         "count": "{count} persona lo aprobó. | {count} personas lo aprobaron.",
         "none": "Nadie lo aprobó todavía."
       },
-      "more": "Ver más"
+      "more": "Ver más",
+      "certificate": {
+        "issued": "Certificado emitido el {date}.",
+        "annulled": "Certificado anulado el {date}. Motivo: {reason}",
+        "annul": "Anular",
+        "annulOf": "Anular el certificado de {name}",
+        "done": "Certificado anulado.",
+        "dialog": {
+          "text": "Deja de ser válido para siempre: esa persona verá que se anuló y no podrá obtener otro. No se puede deshacer.",
+          "reason": "Motivo",
+          "reasonHint": "Solo lo lee el equipo.",
+          "submit": "Anular certificado"
+        }
+      }
     },
     "paths": {
       "title": "Rutas",
@@ -8507,6 +8525,7 @@
         "title": "Esta ruta cambió mientras la editabas",
         "text": "Lo que cambiaste sigue aquí, sin guardar.",
         "archived": "Se archivó, así que ya no se puede guardar. Copia lo que necesites.",
+        "certificate": "Da un certificado a quien la completa.",
         "see": "Ver lo que está guardado",
         "keepMine": "Guardar lo mío encima",
         "useSaved": "Usar lo guardado",
@@ -8605,6 +8624,7 @@
       "card": {
         "summary": "{count} pregunta. Se aprueba con {passMark} %. | {count} preguntas. Se aprueba con {passMark} %.",
         "none": "Aún no tiene preguntas.",
+        "certificate": "Quien lo aprueba obtiene un certificado.",
         "unreviewed": "{count} pregunta se repasaba en un artículo que ya no está en la ruta: elige otro. | {count} preguntas se repasaban en un artículo que ya no está en la ruta: elige otro.",
         "open": "Editar el examen",
         "create": "Crear el examen"
@@ -8617,6 +8637,17 @@
         "useSaved": "Usar lo guardado",
         "updated": "Este examen cambió mientras lo tenías abierto. Ya ves lo último: revísalo y vuelve a intentarlo."
       }
+    },
+    "certificate": {
+      "label": {
+        "article": "Dar un certificado a quien lo apruebe",
+        "path": "Dar un certificado a quien la complete"
+      },
+      "hint": {
+        "article": "Cada cliente lo obtiene en la academia, con su nombre; también quien ya lo había aprobado. Prueba que lo aprobó su cuenta, no quién estaba frente a la pantalla.",
+        "path": "Cada cliente lo obtiene en la academia, con su nombre; también quien ya la había completado. Prueba que la completó su cuenta, no quién estaba frente a la pantalla."
+      },
+      "noName": "Nadie lo obtiene todavía: lleva el nombre de la academia, y falta ponerlo. Lo hace quien administra el producto, en Configuración."
     }
   }
 }

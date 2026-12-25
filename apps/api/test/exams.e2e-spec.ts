@@ -22,7 +22,7 @@ describe('the exam of an article or of a path (ADR-0170 §6)', () => {
     id: Q1, kind: 'ONE', text: '¿Qué se sube primero?', options: [{ id: PLAN, text: 'El plano', right: true }, { id: PHOTO, text: 'La foto', right: false }], answer: null, reviewArticleId: null, ...overrides,
   });
   const statement = (overrides: Partial<Question> = {}): Question => ({ id: Q2, kind: 'TRUE_FALSE', text: 'El libro se cierra solo.', options: [], answer: false, reviewArticleId: null, ...overrides });
-  const content = (overrides: Partial<Content> = {}): Content => ({ enabled: true, passMark: 100, attemptsPerDay: 3, shuffled: false, questions: [choice(), statement()], ...overrides });
+  const content = (overrides: Partial<Content> = {}): Content => ({ enabled: true, passMark: 100, attemptsPerDay: 3, shuffled: false, certificate: false, questions: [choice(), statement()], ...overrides });
 
   const get = (path: string, who: Headers) => w.as(w.http.get(path), who);
   const ofEditors = (kind: 'article' | 'path', examId: string): string => `/v1/knowledge/exams/${kind}/${examId}`;
@@ -35,7 +35,7 @@ describe('the exam of an article or of a path (ADR-0170 §6)', () => {
     return articleId;
   };
   const publishedPath = async (articleIds: readonly string[]): Promise<string> => {
-    const { id: pathId } = learningPathCreatedSchema.parse((await w.as(w.http.post('/v1/knowledge/learning-paths'), editor).send({ productId: w.productA, title: 'Primeros pasos', description: 'Para empezar', articleIds }).expect(201)).body);
+    const { id: pathId } = learningPathCreatedSchema.parse((await w.as(w.http.post('/v1/knowledge/learning-paths'), editor).send({ productId: w.productA, title: 'Primeros pasos', description: 'Para empezar', articleIds, certificate: false }).expect(201)).body);
     await w.as(w.http.post(`/v1/knowledge/learning-paths/${pathId}/publish`), editor).send({ expectedVersion: 1 }).expect(200);
     return pathId;
   };
@@ -54,7 +54,7 @@ describe('the exam of an article or of a path (ADR-0170 §6)', () => {
   it('is written by an editor, half written while it is off, and says which question lacks what before it is on', async () => {
     const path = ofEditors('article', await published());
     expect(await written(path)).toMatchObject({
-      kind: 'ARTICLE', productId: w.productA, title: 'Cambiar la clave', version: 0, number: 1, enabled: false, passMark: 80, attemptsPerDay: 3, shuffled: true, questions: [], articles: [], answered: 0, passed: 0, updatedAt: null, updatedBy: null,
+      kind: 'ARTICLE', productId: w.productA, title: 'Cambiar la clave', version: 0, number: 1, enabled: false, passMark: 80, attemptsPerDay: 3, shuffled: true, certificate: false, questions: [], articles: [], answered: 0, passed: 0, updatedAt: null, updatedBy: null,
     });
     const halfWritten = content({ enabled: false, questions: [choice({ text: '' }), statement({ answer: null })] });
     const version = await saved(path, halfWritten);
@@ -83,7 +83,7 @@ describe('the exam of an article or of a path (ADR-0170 §6)', () => {
 
     const { body } = await ask(customer, articleId).expect(200);
     expect(customerExamSchema.strict().parse(body)).toEqual({
-      id: articleId, kind: 'ARTICLE', title: 'Cambiar la clave', number: 1, questionCount: 2, needed: 2, passedAt: null, attempt: 1, attemptsPerDay: 3, attemptsLeft: 3, nextAttemptAt: null, last: null,
+      id: articleId, kind: 'ARTICLE', title: 'Cambiar la clave', number: 1, questionCount: 2, needed: 2, passedAt: null, hasCertificate: false, attempt: 1, attemptsPerDay: 3, attemptsLeft: 3, nextAttemptAt: null, last: null,
       questions: [{ id: Q1, kind: 'ONE', text: '¿Qué se sube primero?', options: [{ id: PLAN, text: 'El plano' }, { id: PHOTO, text: 'La foto' }] }, { id: Q2, kind: 'TRUE_FALSE', text: 'El libro se cierra solo.', options: [] }],
     });
     expect(JSON.stringify(body)).not.toMatch(/"(right|answer|reviewArticleId)"/);
@@ -237,7 +237,7 @@ describe('the exam of an article or of a path (ADR-0170 §6)', () => {
     await answered(beto, articleId, 1, half);
     const contactId = completerListSchema.parse((await get(`${ofEditors('article', articleId)}/passes`, editor).expect(200)).body).items[0]?.contactId ?? '';
     const kept = async () => readerDataListSchema.strict().parse((await get(`/v1/knowledge/readers/${contactId}`, boss).expect(200)).body).items;
-    expect(await kept()).toEqual([{ productId: w.productA, readings: 0, completed: 1, passed: 1, attempts: 2 }]);
+    expect(await kept()).toEqual([{ productId: w.productA, readings: 0, completed: 1, passed: 1, attempts: 2, certificates: 0 }]);
     await w.as(w.http.delete(`/v1/knowledge/products/${w.productA}/readers/${contactId}`), boss).expect(204);
     expect(await kept()).toEqual([]);
     expect(await opened(ana, articleId)).toMatchObject({ passedAt: null, attempt: 1, last: null });

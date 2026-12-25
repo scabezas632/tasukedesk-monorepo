@@ -7,6 +7,13 @@ const articleFacts = z.strictObject({ articleId: id, productId: id });
 /** And every event of a learning path (ADR-0170 §5). Which articles are in it is not said: whoever needs them reads the path as it is now. */
 const pathFacts = z.strictObject({ pathId: id, productId: id });
 
+/** What an exam or a certificate is of: an article or a path, said by the one id it has. */
+const subject = { articleId: id.optional(), pathId: id.optional() };
+const namesOne = ({ articleId, pathId }: { articleId?: string | undefined; pathId?: string | undefined }): boolean => (articleId === undefined) !== (pathId === undefined);
+
+/** And every event of a certificate (ADR-0170 §7): whose it is, by id. Neither the name it shows nor why it was annulled is said. */
+const certificateFacts = z.strictObject({ certificateId: id, productId: id, contactId: id, ...subject }).refine(namesOne);
+
 /**
  * Payload contract of the knowledge events (outbox, ADR-0021, ADR-0170 §10). Ids and facts only: never the title, the summary nor the text of an article, nor the title of a path, which a
  * strict object refuses. Who changed it is the envelope's actor.
@@ -33,12 +40,15 @@ export const knowledgeEventSchemas = {
   'knowledge.learning-path-archived': pathFacts,
   'knowledge.learning-path-restored': pathFacts,
   /**
-   * ADR-0170 §6: the exam of an article or of a path changed, which is said by the one id it has. Whether the customers are asked for it now, and which exam it is (`number`); never what it asks
-   * nor what is right.
+   * ADR-0170 §6: the exam of an article or of a path changed. Whether the customers are asked for it now, and which exam it is (`number`); never what it asks nor what is right.
    */
-  'knowledge.exam-changed': z
-    .strictObject({ articleId: id.optional(), pathId: id.optional(), productId: id, enabled: z.boolean(), number: z.int().min(1) })
-    .refine(({ articleId, pathId }) => (articleId === undefined) !== (pathId === undefined)),
+  'knowledge.exam-changed': z.strictObject({ ...subject, productId: id, enabled: z.boolean(), number: z.int().min(1) }).refine(namesOne),
+  /** ADR-0170 §7: a person opened a certificate they had earned, and it was issued. */
+  'knowledge.certificate-issued': certificateFacts,
+  /** It was issued again with the name the product sends now. */
+  'knowledge.certificate-reissued': certificateFacts,
+  /** An editor annulled it, for good. */
+  'knowledge.certificate-annulled': certificateFacts,
   /** ADR-0170 §10: everything the academy of the product kept of a person was erased. That somebody read or completed an article is no event: this trail is never purged. */
   'knowledge.reader-erased': z.strictObject({ productId: id, contactId: id }),
 } as const;

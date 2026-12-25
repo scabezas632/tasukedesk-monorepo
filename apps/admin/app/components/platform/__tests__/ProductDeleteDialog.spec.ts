@@ -57,10 +57,10 @@ describe('deleting a product', () => {
     wrapper.unmount();
   });
 
-  it('counts the articles and the learning paths of Dojo that go with it (ADR-0170)', async () => {
-    const { wrapper } = make({ toDelete: { ...none, articles: 1, learningPaths: 2 } });
+  it('counts the articles and the learning paths of Dojo that go with it, and the certificates nobody will be able to check (ADR-0170 §7)', async () => {
+    const { wrapper } = make({ toDelete: { ...none, articles: 1, learningPaths: 2, certificates: 3 } });
     await flushPromises();
-    expect(wrapper.findAll('[data-part="to-delete"] li').map((item) => item.text())).toEqual(['1 artículo de Tasuke Dojo', '2 rutas de Tasuke Dojo']);
+    expect(wrapper.findAll('[data-part="to-delete"] li').map((item) => item.text())).toEqual(['1 artículo de Tasuke Dojo', '2 rutas de Tasuke Dojo', '3 certificados de Tasuke Dojo, que ya no se podrán comprobar']);
     wrapper.unmount();
   });
 

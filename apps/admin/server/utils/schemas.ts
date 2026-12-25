@@ -562,7 +562,7 @@ export const changeArticleReviewBody = changeArticleBody.extend({ ownerId: uuid,
 // The learning paths of Dojo (ADR-0170 §5), in the same coarse bounds as the articles.
 export const learningPathParams = z.object({ id: uuid });
 export const learningPathListQuery = z.object({ productId: uuid }).strict();
-const learningPathContent = z.object({ title: z.string().max(480), description: z.string().max(1200), articleIds: z.array(uuid).max(50) });
+const learningPathContent = z.object({ title: z.string().max(480), description: z.string().max(1200), articleIds: z.array(uuid).max(50), certificate: z.boolean() });
 export const createLearningPathBody = learningPathContent.extend({ productId: uuid }).strict();
 export const saveLearningPathBody = learningPathContent.extend(changeArticleBody.shape).strict();
 /** Publishes, archives or restores it, at the version the agent read. */
@@ -581,8 +581,20 @@ const examQuestion = z
   })
   .strict();
 export const saveExamBody = z
-  .object({ expectedVersion: z.number().int().min(0), enabled: z.boolean(), passMark: z.number().int(), attemptsPerDay: z.number().int(), shuffled: z.boolean(), questions: z.array(examQuestion).max(40) })
+  .object({
+    expectedVersion: z.number().int().min(0),
+    enabled: z.boolean(),
+    passMark: z.number().int(),
+    attemptsPerDay: z.number().int(),
+    shuffled: z.boolean(),
+    certificate: z.boolean(),
+    questions: z.array(examQuestion).max(40),
+  })
   .strict();
+
+/** ADR-0170 §7: annulling the certificate of somebody, with its reason. */
+export const certificateParams = z.object({ id: uuid });
+export const annulCertificateBody = z.object({ reason: z.string().max(1200) }).strict();
 
 const cannedResponseComposer = z.enum(['CUSTOMER_REPLY', 'INTERNAL_NOTE', 'ESCALATION_NOTE']);
 /** `GET /api/canned-responses`: the replies a composer's picker offers (ADR-0080 §6); which of `ticketId` / `escalationId` goes with which composer is the API's to judge. */

@@ -34,7 +34,7 @@ export function examRepositoryContract(make: () => Promise<ExamWorld>): void {
 
   const choice: ExamQuestion = { id: Q1, kind: 'ONE', text: '¿Qué se sube primero?', options: [{ id: YES, text: 'El plano', right: true }, { id: NO, text: 'La foto', right: false }], answer: null, reviewArticleId: ARTICLE };
   const statement: ExamQuestion = { id: Q2, kind: 'TRUE_FALSE', text: 'El libro se cierra solo.', options: [], answer: false, reviewArticleId: ARTICLE };
-  const content = (overrides: Partial<ExamContent> = {}): ExamContent => ({ enabled: true, passMark: 70, attemptsPerDay: 2, shuffled: false, questions: [choice, statement], ...overrides });
+  const content = (overrides: Partial<ExamContent> = {}): ExamContent => ({ enabled: true, passMark: 70, attemptsPerDay: 2, shuffled: false, certificate: false, questions: [choice, statement], ...overrides });
   const stored = async (kind: ExamKind, examId: string, overrides: Partial<ExamContent> = {}, productId = PRODUCT): Promise<Exam> => {
     const exam = Exam.initial({ kind, id: examId, productId });
     expectOk(exam.change(content(overrides), ctx()));
@@ -52,6 +52,18 @@ export function examRepositoryContract(make: () => Promise<ExamWorld>): void {
   it('stores one half written, of an article', async () => {
     const exam = await stored('ARTICLE', ARTICLE, { enabled: false, questions: [{ ...choice, text: '', options: [] }, { ...statement, answer: null }] });
     expect((await load(ARTICLE)).toSnapshot()).toEqual({ ...exam.toSnapshot(), version: 1 });
+  });
+
+  it('tells which articles of these products have one that is on and gives a certificate', async () => {
+    const [other, off, without] = [id('a2'), id('a3'), id('a4')];
+    await stored('ARTICLE', ARTICLE, { certificate: true });
+    await stored('ARTICLE', other, { certificate: true }, OTHER_PRODUCT);
+    await stored('ARTICLE', off, { certificate: true, enabled: false });
+    await stored('ARTICLE', without);
+    await stored('PATH', PATH, { certificate: true });
+    expect((await load(ARTICLE)).toSnapshot().certificate).toBe(true);
+    expect([await world.exams.certifyingArticles([PRODUCT]), await world.exams.certifyingArticles([PRODUCT, OTHER_PRODUCT]), await world.exams.certifyingArticles([])]).toEqual([new Set([ARTICLE]), new Set([ARTICLE, other]), new Set()]);
+    expect(await inTenant(OTHER_TENANT_ID, () => world.exams.certifyingArticles([PRODUCT]))).toEqual(new Set());
   });
 
   it('refuses a stale write and writes nothing of it, the first one included', async () => {

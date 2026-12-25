@@ -116,7 +116,7 @@ test('the exam of a path names where each question is reviewed, and says so when
   test.setTimeout(90_000);
   const world = await seedWorkspace();
   const [account, team] = [await written(world, 'Crear tu cuenta'), await written(world, 'Invitar a tu equipo')];
-  const path = await world.asAgent.learningPathsCreate({ productId: world.productId, title: 'Primeros pasos', description: 'Lo del primer día.', articleIds: [account, team] });
+  const path = await world.asAgent.learningPathsCreate({ productId: world.productId, title: 'Primeros pasos', description: 'Lo del primer día.', articleIds: [account, team], certificate: false });
   await world.asAgent.learningPathsPublish(path.id, { expectedVersion: path.version });
   await signIn(page, world.agent);
   await page.goto(`/dojo/paths/${path.id}/exam`);
@@ -175,7 +175,7 @@ test('two people in one exam lose nothing of what either wrote', async ({ page }
   test.setTimeout(90_000);
   const world = await seedWorkspace();
   const id = await written(world, 'Invitar a tu equipo');
-  const content: SaveExamRequest = { expectedVersion: 0, enabled: true, passMark: 80, attemptsPerDay: 3, shuffled: true, questions: [trueOrFalse('La invitación vence.', true)] };
+  const content: SaveExamRequest = { expectedVersion: 0, enabled: true, passMark: 80, attemptsPerDay: 3, shuffled: true, certificate: false, questions: [trueOrFalse('La invitación vence.', true)] };
   const { version } = await world.asAgent.examsSave('article', id, content);
   await signIn(page, await dojoPersonOf(world, 'Bruno', 'EDITOR'), /\/dojo$/);
   await page.goto(`/dojo/articles/${id}/exam`);

@@ -7,9 +7,14 @@ export type Read<T> = { readonly kind: 'loading' } | { readonly kind: 'error'; r
 
 export const LOADING = { kind: 'loading' } as const;
 
-const GONE: Readonly<Partial<Record<string, AcademyKey>>> = { ACADEMY_SECTION_NOT_FOUND: 'academy.sectionGone', LEARNING_PATH_NOT_FOUND: 'academy.pathGone', EXAM_NOT_FOUND: 'academy.examGone' };
+const GONE: Readonly<Partial<Record<string, AcademyKey>>> = {
+  ACADEMY_SECTION_NOT_FOUND: 'academy.sectionGone',
+  LEARNING_PATH_NOT_FOUND: 'academy.pathGone',
+  EXAM_NOT_FOUND: 'academy.examGone',
+  CERTIFICATE_NOT_FOUND: 'academy.certificateGone',
+};
 /** What only the academy has words for. */
-const OWN: Readonly<Partial<Record<string, AcademyKey>>> = { ...GONE, EXAM_REQUIRED: 'academy.examRequired' };
+const OWN: Readonly<Partial<Record<string, AcademyKey>>> = { ...GONE, EXAM_REQUIRED: 'academy.examRequired', CERTIFICATE_NAME_MISSING: 'academy.nameMissing' };
 
 /** What is not there would not be there again. */
 export const isGone = (reason: AcademyKey): boolean => Object.values(GONE).includes(reason);

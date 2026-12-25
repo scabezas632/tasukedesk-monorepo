@@ -42,6 +42,7 @@ const examOf = ({ _id, productId, questions, updatedBy, ...doc }: ExamDoc): Exam
     passMark: doc.passMark,
     attemptsPerDay: doc.attemptsPerDay,
     shuffled: doc.shuffled,
+    certificate: doc.certificate,
     questions: questions.map(questionOf),
     updatedAt: doc.updatedAt,
     updatedBy: fromDocOrNull(updatedBy),
@@ -62,16 +63,21 @@ export class MongoExamRepository implements ExamRepository {
   }
 
   save(exam: Exam): Promise<Result<void, ConcurrencyError>> {
-    const { id, productId, questions, updatedAt, updatedBy, kind, number, asked, enabled, passMark, attemptsPerDay, shuffled } = exam.toSnapshot();
+    const { id, productId, questions, updatedAt, updatedBy, kind, number, asked, enabled, passMark, attemptsPerDay, shuffled, certificate } = exam.toSnapshot();
     if (updatedAt === null) throw new Error('Nobody wrote this exam: there is nothing to keep');
     return this.writer.saveAggregate(this.exams, exam, {
       aggregateType: 'Exam',
-      document: { _id: toBinary(id), productId: toBinary(productId), kind, number, asked, enabled, passMark, attemptsPerDay, shuffled, questions: questions.map(questionToDoc), updatedAt, updatedBy: toDocOrNull(updatedBy) },
+      document: { _id: toBinary(id), productId: toBinary(productId), kind, number, asked, enabled, passMark, attemptsPerDay, shuffled, certificate, questions: questions.map(questionToDoc), updatedAt, updatedBy: toDocOrNull(updatedBy) },
     });
   }
 
   async askedOfPaths(productIds: readonly string[]): Promise<ReadonlyMap<string, AskedExam>> {
     const docs = await this.exams.find({ productId: { $in: productIds.map(toBinary) }, kind: 'PATH', enabled: true }, { projection: { passMark: 1, 'questions.questionId': 1 } });
     return new Map(docs.map(({ _id, passMark, questions }) => [fromBinary(_id), { id: fromBinary(_id), questionCount: questions.length, passMark }]));
+  }
+
+  async certifyingArticles(productIds: readonly string[]): Promise<ReadonlySet<string>> {
+    const docs = await this.exams.find({ productId: { $in: productIds.map(toBinary) }, kind: 'ARTICLE', enabled: true, certificate: true }, { projection: { _id: 1 } });
+    return new Set(docs.map(({ _id }) => fromBinary(_id)));
   }
 }

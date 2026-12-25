@@ -22,7 +22,7 @@ import SettingsPage from '../dojo/settings.vue';
 /** The pages of Dojo (ADR-0170 §1, §8, §9), outside Nuxt. */
 const ID = '0199a1b2-0000-7000-8000-000000000001';
 const SETTINGS = '/api/knowledge/products/p1/settings';
-const HELP: KnowledgeProduct = { id: 'p1', name: 'Mesa de ayuda', active: true, access: 'EDITOR' };
+const HELP: KnowledgeProduct = { id: 'p1', name: 'Mesa de ayuda', active: true, access: 'EDITOR', academyName: 'Academia' };
 const content = { title: 'Cambiar la clave', summary: 'Los pasos', text: '# Entra', topicIds: ['t1'], language: 'es' as const, videos: [] };
 const listed: ArticleListItem = { id: ID, title: content.title, status: 'PUBLISHED', topicIds: ['t1'], language: 'es', hasDraft: false, publishedAt: null, updatedAt: '2026-12-24T12:00:00.000Z', updatedBy: null, review: null };
 const article: Article = {
@@ -203,12 +203,12 @@ describe('the page of a new article', () => {
 // ADR-0170 §5, §9: the learning paths of a product, for whoever publishes its articles.
 describe('the learning paths of Dojo', () => {
   const PATHS = '/api/knowledge/learning-paths';
-  const path: LearningPath = { id: ID, productId: 'p1', status: 'PUBLISHED', title: 'Primeros pasos', description: 'Para empezar', articleIds: [ID], version: 2, updatedAt: '2026-12-24T12:00:00.000Z', updatedBy: null };
+  const path: LearningPath = { id: ID, productId: 'p1', status: 'PUBLISHED', title: 'Primeros pasos', description: 'Para empezar', articleIds: [ID], certificate: true, version: 2, updatedAt: '2026-12-24T12:00:00.000Z', updatedBy: null };
   const asked = (): string[] => api.mock.calls.map(([url]) => url as string);
   beforeEach(() => {
     answers[PATHS] = { items: [{ ...path, finishers: 4 }] };
     answers[`${PATHS}/${ID}`] = path;
-    for (const kind of ['learning-paths', 'articles']) answers[`/api/knowledge/${kind}/${ID}/completions?limit=20`] = { total: 1, items: [{ contactId: 'c1', name: 'Ana Rojas', company: null, completedAt: '2026-12-24T12:00:00.000Z' }], nextCursor: null };
+    for (const kind of ['learning-paths', 'articles']) answers[`/api/knowledge/${kind}/${ID}/completions?limit=20`] = { total: 1, items: [{ contactId: 'c1', name: 'Ana Rojas', company: null, completedAt: '2026-12-24T12:00:00.000Z', certificate: null }], nextCursor: null };
   });
 
   it('are listed for the product in use, and a new one is offered', async () => {
@@ -261,6 +261,17 @@ describe('the learning paths of Dojo', () => {
     expect(wrapper.get('[data-part="path-article-title"]').text()).toBe('Con otro nombre');
   });
 
+  it('say that nobody gets their certificate while the academy of their product has no name (ADR-0170 §7)', async () => {
+    const warns = async (page: Component): Promise<boolean> => {
+      const wrapper = await open(page);
+      await wrapper.get('[data-part="certificate"] input').setValue(true);
+      return wrapper.find('[data-part="certificate-no-name"]').exists();
+    };
+    expect([await warns(LearningPathPage), await warns(NewLearningPathPage)]).toEqual([false, false]);
+    products.value = [{ ...HELP, academyName: null }];
+    expect([await warns(LearningPathPage), await warns(NewLearningPathPage)]).toEqual([true, true]);
+  });
+
   it('start empty, with the articles of the product to choose from', async () => {
     const wrapper = await open(NewLearningPathPage);
     expect(wrapper.get('h1').text()).toBe(es.dojo.paths.add);
@@ -278,7 +289,7 @@ describe('the page of an exam', () => {
   beforeEach(() => {
     params.subject = 'articles';
     answers[EXAM] = exam;
-    answers[`${EXAM}/passes?limit=20`] = { total: 1, items: [{ contactId: 'c1', name: 'Ana Rojas', company: null, completedAt: '2026-12-24T12:00:00.000Z' }], nextCursor: null };
+    answers[`${EXAM}/passes?limit=20`] = { total: 1, items: [{ contactId: 'c1', name: 'Ana Rojas', company: null, completedAt: '2026-12-24T12:00:00.000Z', certificate: null }], nextCursor: null };
   });
 
   it('is the exam of the article its address names, whichever the product in use, with the way back to it', async () => {
@@ -294,6 +305,13 @@ describe('the page of an exam', () => {
     expect(wrapper.get('[data-part="completer-name"]').element.tagName).not.toBe('A');
     desk = ['p1'];
     expect((await open(ExamPage)).get('[data-part="completer-name"]').attributes('href')).toBe('/contacts/c1');
+  });
+
+  it('says that nobody gets the certificate while the academy of its product has no name (ADR-0170 §7)', async () => {
+    answers[EXAM] = { ...exam, certificate: true };
+    expect((await open(ExamPage)).find('[data-part="certificate-no-name"]').exists()).toBe(false);
+    products.value = [{ ...HELP, academyName: null }];
+    expect((await open(ExamPage)).find('[data-part="certificate-no-name"]').exists()).toBe(true);
   });
 
   it('is the one of a path at the address of paths', async () => {
@@ -393,6 +411,15 @@ describe('the settings of Dojo', () => {
       change('Academia Obralia', 'https://app.obralia.example/academia?tasuke-article=2'),
       change(null, null),
     ]);
+  });
+
+  it('tells the rest of Dojo the name the academy was just given, which the certificates need (ADR-0170 §7)', async () => {
+    products.value = [{ ...HELP, access: 'ADMIN', academyName: null }, { ...HELP, id: 'p2', academyName: 'Otra' }];
+    catalog.data.value = { items: products.value, videos: true };
+    const wrapper = await open(SettingsPage);
+    expect(card(wrapper).text()).toContain(es.dojo.settings.academy.hint);
+    await save(wrapper, { name: 'Academia Obralia' });
+    expect(catalog.data.value).toEqual({ items: [{ ...HELP, access: 'ADMIN', academyName: 'Academia Obralia' }, { ...HELP, id: 'p2', academyName: 'Otra' }], videos: true });
   });
 
   it('says beside the page, before asking the API, that it is not an address a reply may link', async () => {

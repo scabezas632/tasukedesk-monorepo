@@ -5,6 +5,7 @@ import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js'
 import { FakeKnowledgeCustomers } from '../../../../../test/fakes/fake-knowledge-customers.js';
 import { InMemoryArticleRepository } from '../../../../../test/fakes/in-memory-article.repository.js';
 import { InMemoryExamRepository } from '../../../../../test/fakes/in-memory-exam.repository.js';
+import { InMemoryKnowledgeSettingsRepository } from '../../../../../test/fakes/in-memory-knowledge-settings.repository.js';
 import { InMemoryLearningPathRepository } from '../../../../../test/fakes/in-memory-learning-path.repository.js';
 import { openTestDatabase } from '../../../../../test/support/mongo.js';
 import type { TestDatabase } from '../../../../../test/support/mongo.js';
@@ -57,13 +58,13 @@ describe('an exam that is sent several times at once', () => {
     [articles, paths, exams] = [new InMemoryArticleRepository(), new InMemoryLearningPathRepository(), new InMemoryExamRepository()];
     const customers = new FakeKnowledgeCustomers({ productIds: [PRODUCT], aliases: [] });
     const readers = { markKnownIn: () => Promise.resolve() };
-    answer = new AnswerExam({ articles, paths, exams, attempts, progress, customers, readers, clock, ids, unitOfWork: new MongoTransactionRunner(db.connection), random: () => 0 });
+    answer = new AnswerExam({ articles, paths, exams, attempts, progress, settings: new InMemoryKnowledgeSettingsRepository(), customers, readers, clock, ids, unitOfWork: new MongoTransactionRunner(db.connection), random: () => 0 });
   });
 
   const exam = async (kind: ExamKind, examId: string, reviewArticleId: string | null): Promise<void> => {
     const written = Exam.initial({ kind, id: examId, productId: PRODUCT });
     const question = { id: QUESTION, kind: 'TRUE_FALSE' as const, text: 'El libro se cierra solo.', options: [], answer: false, reviewArticleId };
-    expectOk(written.change({ enabled: true, passMark: 100, attemptsPerDay: 3, shuffled: false, questions: [question] }, ctx()));
+    expectOk(written.change({ enabled: true, passMark: 100, attemptsPerDay: 3, shuffled: false, certificate: false, questions: [question] }, ctx()));
     expectOk(await exams.save(written));
   };
   /** An article with an exam, as published. */
@@ -75,7 +76,7 @@ describe('an exam that is sent several times at once', () => {
     return written.id;
   };
   const path = async (articleIds: readonly string[]): Promise<string> => {
-    const written = expectOk(LearningPath.create({ productId: PRODUCT, content: { title: 'Primeros pasos', description: 'd', articleIds } }, ctx()));
+    const written = expectOk(LearningPath.create({ productId: PRODUCT, content: { title: 'Primeros pasos', description: 'd', articleIds, certificate: false } }, ctx()));
     expectOk(written.publish(ctx()));
     expectOk(await paths.save(written));
     return written.id;

@@ -71,8 +71,8 @@ interface FakeTicket {
 /** The options of HOST fields a customer's token signs (ADR-0118 §7), by field key. */
 export type FakeHostOptions = Readonly<Record<string, readonly { readonly value: string; readonly label: string }[]>>;
 
-/** Who is calling, as the fake reads it from a token, with the HOST options it signs; `undefined` refuses the call with the generic 401. */
-export type VerifyCustomer = (token: string) => Promise<{ readonly customer: string; readonly hostOptions?: FakeHostOptions } | undefined>;
+/** Who is calling, as the fake reads it from a token, with their name and the HOST options it signs; `undefined` refuses the call with the generic 401. */
+export type VerifyCustomer = (token: string) => Promise<{ readonly customer: string; readonly name?: string; readonly hostOptions?: FakeHostOptions } | undefined>;
 
 export interface FakeApiOptions {
   /** The only `product-key` the fake accepts. */
@@ -96,6 +96,8 @@ export interface FakeApiOptions {
 /** Who is calling and through which key: a product's widget, or a group's. */
 interface Caller {
   readonly customer: string;
+  /** Empty when the token has none. */
+  readonly name: string;
   readonly group: boolean;
   readonly hostOptions: FakeHostOptions;
 }
@@ -254,7 +256,7 @@ export class FakeApi {
         if (!caller.group) throw new Problem(401, 'CUSTOMER_AUTHENTICATION_FAILED');
         return send(response, 200, { items: [...(this.options.aliases ?? [])] } satisfies CustomerAliasList);
       }
-      if (/ \/v1\/me\/(?:academy|article|exams|learning-paths)/.test(route)) return await this.articles(route, caller, request, response);
+      if (/ \/v1\/me\/(?:academy|article|certificates|exams|learning-paths)/.test(route)) return await this.articles(route, caller, request, response);
       if (route === 'GET /v1/me/form') return send(response, 200, this.form(caller));
       if (route === 'GET /v1/me/attachments/rules') {
         const { extensions, ...limits } = CUSTOMER_ATTACHMENT_RULES;
@@ -305,6 +307,10 @@ export class FakeApi {
       const customer = body['customer'];
       if (typeof customer !== 'string') return send(response, 422);
       this.forms.set(customer, body['form'] as CustomerForm);
+      return send(response, 204);
+    }
+    if (url.pathname === '/__fake/certificates/annul') {
+      this.academy.annulCertificate(String(body['customer']), String(body['id']), this.now());
       return send(response, 204);
     }
     if (url.pathname === '/__fake/revoke-tokens') {
@@ -361,7 +367,7 @@ export class FakeApi {
     const caller = await this.options.verify(token);
     if (caller === undefined || this.revokedTokens.has(token)) throw new Problem(401, 'CUSTOMER_AUTHENTICATION_FAILED');
     this.seenTokens.add(token);
-    return { customer: caller.customer, group, hostOptions: caller.hostOptions ?? {} };
+    return { customer: caller.customer, name: caller.name ?? '', group, hostOptions: caller.hostOptions ?? {} };
   }
 
   private list(customer: string, query: URLSearchParams): CustomerTicketList {
@@ -491,7 +497,7 @@ export class FakeApi {
   }
 
   /** ADR-0170 §8: what the academy asks for. The form of this fake offers no articles: its `suggestsArticles` is false unless a test sets the form. */
-  private async articles(route: string, { customer, group }: Caller, request: IncomingMessage, response: ServerResponse): Promise<void> {
+  private async articles(route: string, { customer, name, group }: Caller, request: IncomingMessage, response: ServerResponse): Promise<void> {
     const browse = [this.options.topics ?? [], group ? (this.options.aliases ?? []) : undefined] as const;
     let match: RegExpMatchArray | null;
     if (route === 'GET /v1/me/academy') return send(response, 200, this.academy.home(customer, ...browse));
@@ -511,6 +517,13 @@ export class FakeApi {
       const refused = sent ? this.academy.answer(customer, id, (await readJson(request)) as AnswerExamRequest, this.now()) : undefined;
       if (refused !== undefined) throw new Problem(409, refused);
       return send(response, 200, this.academy.exam(customer, id, this.now()));
+    }
+    if (route === 'GET /v1/me/certificates') return send(response, 200, this.academy.certificatesOf(customer));
+    if ((match = /^PUT \/v1\/me\/certificates\/([^/]+)(\/name)?$/.exec(route))) {
+      const [id, now] = [decodeURIComponent(match[1] ?? ''), this.now()];
+      const certificate = match[2] === undefined ? this.academy.openCertificate(customer, id, name, now) : this.academy.correctCertificate(customer, id, name, now);
+      if (typeof certificate === 'string') throw new Problem(certificate === 'CERTIFICATE_NOT_FOUND' ? 404 : 409, certificate);
+      return send(response, 200, certificate);
     }
     if (route === 'POST /v1/me/article-search') {
       const { q } = record(await readJson(request));

@@ -35,6 +35,8 @@ export interface LearningPathContent {
   readonly description: string;
   /** Each once, in the order they are read: it guides, it does not block (ADR-0170 §5). An article may be in several paths. */
   readonly articleIds: readonly string[];
+  /** Whether finishing it gives a certificate (ADR-0170 §7). */
+  readonly certificate: boolean;
 }
 
 export interface LearningPathSnapshot {
@@ -70,7 +72,7 @@ function parseContent(content: LearningPathContent): Result<LearningPathContent,
   const description = parseLine(content.description, MAX_PATH_DESCRIPTION);
   if (description.isErr()) return invalid('description', description.unwrapErr());
   const articleIds = parseArticleIds(content.articleIds);
-  return articleIds.isErr() ? articleIds : Ok({ title: title.unwrap(), description: description.unwrap(), articleIds: articleIds.unwrap() });
+  return articleIds.isErr() ? articleIds : Ok({ title: title.unwrap(), description: description.unwrap(), articleIds: articleIds.unwrap(), certificate: content.certificate });
 }
 
 /** What the customers need of it. */
@@ -80,7 +82,7 @@ function checkComplete({ description, articleIds }: LearningPathContent): Result
 }
 
 const sameContent = (a: LearningPathContent, b: LearningPathContent): boolean =>
-  a.title === b.title && a.description === b.description && a.articleIds.length === b.articleIds.length && a.articleIds.every((id, i) => b.articleIds[i] === id);
+  a.title === b.title && a.description === b.description && a.certificate === b.certificate && a.articleIds.length === b.articleIds.length && a.articleIds.every((id, i) => b.articleIds[i] === id);
 
 const copyOf = (state: LearningPathSnapshot): LearningPathSnapshot => ({ ...state, content: { ...state.content, articleIds: [...state.content.articleIds] } });
 const agentOf = (ctx: DomainContext): string | null => (ctx.actor.type === 'AGENT' ? ctx.actor.agentId : null);

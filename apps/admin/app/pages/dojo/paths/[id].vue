@@ -60,6 +60,7 @@ const unsaved = useUnsavedChanges(dirty, (to, from) => to.params.id !== from.par
       :path="shown"
       :product-id="product.id"
       :product-name="product.name"
+      :academy-name="product.academyName"
       :articles="articles.data.value ?? []"
       :contacts="agent !== undefined && memberOfProduct(agent, product.id)"
       :actions="actions"

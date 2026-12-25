@@ -1,37 +1,16 @@
-import { randomBytes } from 'node:crypto';
 import { DEMO_ACADEMY, DEMO_ARTICLES, DEMO_PATHS } from '../dev/demo-articles.ts';
+import { expectNoSidewaysScroll, newcomer, openAcademy, phone, smallTargets } from './support/academy.ts';
 import { copy, expect, test } from './support/fixtures.ts';
 import type { Locator, Page } from '@playwright/test';
 
-const phone = { width: 390, height: 844 };
 const idOf = (title: string) => DEMO_ARTICLES.find((article) => article.title === title)?.id;
 const RECOVER = idOf('Recuperar el acceso a la aplicación');
 const INVOICE = idOf('Descargar una factura');
 const [FIRST_STEPS, BUDGETS] = DEMO_PATHS.map(({ title }) => title) as [string, string];
-/** Somebody who completed nothing yet: what a customer completes stays for as long as the host runs. */
-const newcomer = () => `walker-${randomBytes(4).toString('hex')}`;
 
-async function openAcademy(page: Page, query = '', customer = 'reader'): Promise<Locator> {
-  const academy = page.locator('tasuke-academy');
-  await page.goto(`/harness/academy.html?customer=${customer}${query}`);
-  await expect(academy.locator('h2').first()).toBeVisible();
-  return academy;
-}
 const row = (academy: Locator, title: string | RegExp) => academy.locator('[part~="article-button"]').filter({ hasText: title });
 const path = (academy: Locator, title: string) => academy.locator('[part~="path-button"]').filter({ hasText: title });
 const events = (page: Page) => page.evaluate(() => (window as unknown as { __events: Array<{ type: string; detail: unknown }> }).__events);
-
-/** Neither the page nor anything in the element is wider than the window. */
-async function expectNoSidewaysScroll(page: Page): Promise<void> {
-  const outside = await page.evaluate(() => {
-    const root = document.documentElement;
-    const inside = [...(document.querySelector('tasuke-academy')?.shadowRoot?.querySelectorAll<HTMLElement>('*') ?? [])];
-    // The table scrolls inside its own box (`article-table`), which does fit.
-    const wide = inside.filter((element) => element.closest('[part~="article-table"] *') === null && element.getClientRects().length > 0 && element.getBoundingClientRect().right > root.clientWidth + 0.5);
-    return { page: root.scrollWidth - root.clientWidth, wide: wide.map((element) => element.getAttribute('part') ?? element.tagName) };
-  });
-  expect(outside).toEqual({ page: 0, wide: [] });
-}
 
 test.describe('<tasuke-academy> (ADR-0170 §8)', () => {
   test('goes from a section to an article and back with the keyboard, focus and all @critical', async ({ page }) => {
@@ -104,6 +83,8 @@ test.describe('<tasuke-academy> (ADR-0170 §8)', () => {
     await complete.press('Enter');
     await expect(academy.locator('[part~="path-done"]')).toHaveText(copy('academy.pathDone', { path: BUDGETS }));
     await expect(completed).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(academy.getByRole('button', { name: copy('academy.seePathCertificate') })).toBeFocused();
     await page.keyboard.press('Tab');
     await expect(academy.locator('[part~="to-path"]')).toBeFocused();
     await page.keyboard.press('Enter');
@@ -239,17 +220,13 @@ test.describe('<tasuke-academy> (ADR-0170 §8)', () => {
   test('everything to press is at least 44 px tall', async ({ page }) => {
     await page.setViewportSize(phone);
     const academy = await openAcademy(page);
-    const small = () =>
-      academy.evaluate((element) =>
-        [...(element.shadowRoot?.querySelectorAll('button, input') ?? [])].filter((target) => target.getBoundingClientRect().height < 44).map((target) => target.getAttribute('part')),
-      );
-    expect(await small()).toEqual([]);
+    expect(await smallTargets(academy)).toEqual([]);
     await path(academy, FIRST_STEPS).click();
     await expect(academy.locator('[part~="path-continue"]')).toBeVisible();
-    expect(await small()).toEqual([]);
+    expect(await smallTargets(academy)).toEqual([]);
     await row(academy, 'Recuperar el acceso').click();
     await expect(academy.locator('[part~="complete"]')).toBeVisible();
     await expect(academy.locator('[part~="next"]')).toBeVisible();
-    expect(await small()).toEqual([]);
+    expect(await smallTargets(academy)).toEqual([]);
   });
 });

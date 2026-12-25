@@ -47,10 +47,10 @@ describe('a role in Dojo through the app (ADR-0170 §9)', () => {
     expect((desk.body as { items: Array<{ id: string }> }).items.map((item) => item.id)).not.toContain(writer);
 
     const products = await w.as(w.http.get('/v1/knowledge/products'), as).expect(200);
-    expect(knowledgeProductListSchema.parse(products.body)).toEqual({ items: [{ id: w.productA, name: 'Product AAA', active: true, access: 'EDITOR' }] });
+    expect(knowledgeProductListSchema.parse(products.body)).toEqual({ items: [{ id: w.productA, name: 'Product AAA', active: true, access: 'EDITOR', academyName: null }], videos: false });
 
     await revoke(owner).expect(204);
-    expect((await w.as(w.http.get('/v1/knowledge/products'), as).expect(200)).body).toEqual({ items: [] });
+    expect((await w.as(w.http.get('/v1/knowledge/products'), as).expect(200)).body).toEqual({ items: [], videos: false });
     expect(w.problem(await revoke(owner).expect(404)).code).toBe('MEMBERSHIP_NOT_FOUND');
 
     await w.dispatcher.drain();

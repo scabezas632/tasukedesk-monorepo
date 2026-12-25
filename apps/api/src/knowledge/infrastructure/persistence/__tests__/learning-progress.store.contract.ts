@@ -146,6 +146,14 @@ export function learningProgressStoreContract(make: () => Promise<LearningProgre
     expect(await world.progress.countByProduct('nada', [PRODUCT])).toEqual(new Map());
   });
 
+  it('says whether it keeps anything of the person there, and changes none of it', async () => {
+    await complete(ENTER, 1);
+    const before = await world.progress.of(ANA, [PRODUCT]);
+    expect([await world.progress.hold(ANA, PRODUCT), await world.progress.hold(ANA, OTHER_PRODUCT), await world.progress.hold(BETO, PRODUCT)]).toEqual([true, false, false]);
+    expect(await inTenant(OTHER_TENANT_ID, () => world.progress.hold(ANA, PRODUCT))).toBe(false);
+    expect([await world.progress.of(ANA, [PRODUCT]), await world.progress.of(BETO, [PRODUCT])]).toEqual([before, NO_PROGRESS]);
+  });
+
   it('never crosses an organization', async () => {
     await complete(ENTER, 1);
     await inTenant(OTHER_TENANT_ID, async () => {

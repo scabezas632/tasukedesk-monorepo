@@ -1,12 +1,13 @@
 import { TasukeApiError } from '@tasuke/sdk';
 import type { AskedQuestion, CustomerExam, OfferedExam } from '@tasuke/sdk';
 import { css, html, nothing } from 'lit';
-import type { ReactiveController, ReactiveControllerHost, TemplateResult } from 'lit';
+import type { TemplateResult } from 'lit';
 import { live } from 'lit/directives/live.js';
 import { answerExam, readExam } from '../api/academy-api.js';
-import type { WidgetApi } from '../api/widget-api.js';
 import { formatDay, formatDayTime } from '../format/dates.js';
 import type { AcademyKey } from '../i18n/academy-messages.js';
+import { renderSeeCertificate } from './academy-certificates.js';
+import { Overlay } from './academy-overlay.js';
 import type { AcademyHost } from './academy-paths.js';
 import { isGone, LatestRead, LOADING, reasonOf } from './academy-read.js';
 import type { Read } from './academy-read.js';
@@ -155,35 +156,19 @@ function chosenFor({ attempt, questions }: CustomerExam, draft: Draft | undefine
   }));
 }
 
-interface ExamHost extends ReactiveControllerHost, HTMLElement {
-  readonly api: WidgetApi | undefined;
-}
-
 /**
  * The exam a customer takes (ADR-0170 §6). The API corrects it, and says what is asked, how many attempts are left and how each one went. What they choose lives here alone until they send it, also
  * while they go back to the article or open another exam. `passed` is told of every exam that arrives passed, also when it was before.
  */
-export class ExamTaker implements ReactiveController {
-  open: OpenExam | undefined;
-
-  private readonly host: ExamHost;
+export class ExamTaker extends Overlay<OpenExam> {
   private readonly passed: (exam: CustomerExam) => void;
   private readonly read = new LatestRead();
   /** By the id of each exam: the answer to one may arrive once another is open. */
   private readonly drafts = new Map<string, Draft>();
-  /** What takes the focus once it is drawn. */
-  private target: string | undefined;
 
-  constructor(host: ExamHost, passed: (exam: CustomerExam) => void) {
-    this.host = host;
+  constructor(host: Overlay<OpenExam>['host'], passed: (exam: CustomerExam) => void) {
+    super(host);
     this.passed = passed;
-    host.addController(this);
-  }
-
-  hostUpdated(): void {
-    const { target } = this;
-    this.target = undefined;
-    if (target !== undefined) this.host.shadowRoot?.querySelector<HTMLElement>(target)?.focus();
   }
 
   take({ id, title, language }: ExamToTake): void {
@@ -211,7 +196,7 @@ export class ExamTaker implements ReactiveController {
   /** «Intentar de nuevo». */
   tryAgain(): void {
     if (this.open === undefined) return;
-    this.target = '.exam-form input';
+    this.focusOn('.exam-form input');
     this.show({ ...this.open, ...QUIET, asking: true });
   }
 
@@ -242,7 +227,7 @@ export class ExamTaker implements ReactiveController {
     const [{ api }, { open }] = [this.host, this];
     if (api === undefined || open?.content.kind !== 'ready' || open.sending) return;
     if (this.unanswered.length > 0) {
-      this.target = '.exam-form [aria-invalid="true"]';
+      this.focusOn('.exam-form [aria-invalid="true"]');
       return this.show({ ...open, ...QUIET, checked: true });
     }
     this.show({ ...open, ...QUIET, sending: true });
@@ -288,27 +273,17 @@ export class ExamTaker implements ReactiveController {
     if (open.sending) this.moveTo(asks ? 'h2' : '#exam-result');
     this.show({ ...open, ...QUIET, content: { kind: 'ready', value: exam }, asking: asks, news });
   }
-
-  /** What they pressed goes with what they sent: the focus goes to what comes in its place, unless they went on with the page. */
-  private moveTo(target: string): void {
-    if (this.host.shadowRoot?.activeElement != null || document.activeElement === document.body) this.target = target;
-  }
-
-  private show(open: OpenExam | undefined): void {
-    this.open = open;
-    this.host.requestUpdate();
-  }
 }
 
 /** What an exam takes, said before it is opened. */
 const aboutExam = (host: AcademyHost, { questionCount, passMark }: OfferedExam): string =>
   host.t('academy.examAbout', { questions: questionCount === 1 ? host.t('academy.oneQuestion') : host.t('academy.manyQuestions', { count: String(questionCount) }), mark: String(passMark) });
 
-/** The exam of the article they read, where «Marcar como leído» is in the others. Parts `exam` and `take-exam`. */
-export function renderExamOffer(host: AcademyHost, exam: OfferedExam, weight: 'action' | 'secondary', take: (origin: Element) => void): TemplateResult {
+/** The exam of the article they read, where «Marcar como leído» is in the others, and whether passing it gives a certificate (§7). Parts `exam` and `take-exam`. */
+export function renderExamOffer(host: AcademyHost, exam: OfferedExam, certifies: boolean, weight: 'action' | 'secondary', take: (origin: Element) => void): TemplateResult {
   return html`<section class="exam" part="exam" aria-labelledby="exam-title">
     <h3 id="exam-title">${host.t('academy.exam')}</h3>
-    <p id="exam-takes">${aboutExam(host, exam)}</p>
+    <p id="exam-takes">${aboutExam(host, exam)} ${certifies ? host.t('academy.examCertificate') : nothing}</p>
     <button type="button" class=${weight} part="take-exam" aria-describedby="exam-takes" @click=${(event: Event) => take(event.currentTarget as Element)}>${host.t('academy.takeExam')}</button>
   </section>`;
 }
@@ -329,13 +304,14 @@ export interface ExamWays {
   readonly back: () => void;
   /** To the article where a question of the exam of a path is reviewed. */
   readonly review: (article: { readonly id: string; readonly title: string }) => void;
-  /** Where they go on from it once they passed it. */
-  readonly onwards: () => TemplateResult | typeof nothing;
+  readonly certificate: (origin: Element) => void;
+  /** Where they go on from it once they passed it; `second` when there is something to do first. */
+  readonly onwards: (second: boolean) => TemplateResult | typeof nothing;
 }
 
 /**
  * The exam, in place of its article or its path: its questions, or how the last attempt went. Parts: `back`, `header`, `exam-about`, `exam-news`, `question`, `option`, `send-answers`,
- * `exam-note`, `exam-error`, `exam-result`, `exam-score`, `missed`, `review`, `exam-wait`, `try-again`.
+ * `exam-note`, `exam-error`, `exam-result`, `exam-score`, `missed`, `review`, `exam-wait`, `see-certificate`, `try-again`.
  */
 export function renderExam(host: AcademyHost, taker: ExamTaker, open: OpenExam, ways: ExamWays): TemplateResult {
   return html`<div class="view article-view">
@@ -411,7 +387,7 @@ function renderQuestion(host: AcademyHost, taker: ExamTaker, question: AskedQues
   </li>`;
 }
 
-function renderResult(host: AcademyHost, taker: ExamTaker, open: OpenExam, { kind, last, passedAt, attemptsLeft, nextAttemptAt }: CustomerExam, ways: ExamWays): TemplateResult {
+function renderResult(host: AcademyHost, taker: ExamTaker, open: OpenExam, { kind, last, passedAt, attemptsLeft, nextAttemptAt, hasCertificate }: CustomerExam, ways: ExamWays): TemplateResult {
   const passed = passedAt !== null;
   const missed = last?.missed ?? [];
   const canTry = !passed && attemptsLeft > 0;
@@ -438,7 +414,7 @@ function renderResult(host: AcademyHost, taker: ExamTaker, open: OpenExam, { kin
             )}
           </ul>`}
     ${nextAttemptAt === null || passed ? nothing : html`<p part="exam-wait">${host.t('academy.noAttempts', { date: formatDayTime(nextAttemptAt, host.language) })}</p>`}
-    ${passed ? ways.onwards() : nothing}
+    ${passed && hasCertificate ? renderSeeCertificate(host, 'action', ways.certificate) : nothing} ${passed ? ways.onwards(hasCertificate) : nothing}
     ${canTry || reviewed
       ? html`<div class="exam-actions">
           ${canTry ? html`<button type="button" class="action" part="try-again" @click=${() => taker.tryAgain()}>${host.t('academy.tryAgain')}</button>` : nothing}

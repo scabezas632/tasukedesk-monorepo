@@ -202,7 +202,7 @@ test.describe('the widget against the real API', () => {
     const agent = agentOf(realStack);
     const first = await publishArticle(page, realStack, { title: 'Crear una obra', summary: 'Lo primero de todo.', opening: 'Abre **Obras**.' });
     const second = await publishArticle(page, realStack, { title: 'Invitar a tu equipo', summary: 'Quién puede invitar.', opening: 'Abre **Personas**.' });
-    const created = await agent.learningPathsCreate({ productId: realStack.productId, title: 'Empezar una obra', description: 'De la obra vacía al equipo dentro.', articleIds: [first, second] });
+    const created = await agent.learningPathsCreate({ productId: realStack.productId, title: 'Empezar una obra', description: 'De la obra vacía al equipo dentro.', articleIds: [first, second], certificate: false });
     const open = async () => {
       const query = new URLSearchParams({ customer: host.customer, api: realStack.apiUrl, product: realStack.productId });
       await page.goto(`/harness/academy.html?${query.toString()}`);
@@ -235,8 +235,9 @@ test.describe('the widget against the real API', () => {
     expect(await agent.articlesCompletions(second)).toMatchObject({ total: 1 });
   });
 
-  // ADR-0170 §6 on the real API: the exam an editor writes is corrected there, says what to review, completes its article once passed, and the editor sees who passed it.
-  test('asks the exam of an article, corrects it and completes the article once it is passed @critical', async ({ page, host, realStack }) => {
+  // ADR-0170 §6 and §7 on the real API: the exam an editor writes is corrected there, says what to review, completes its article once passed, gives its certificate, and the editor sees
+  // who passed it and annuls it.
+  test('asks the exam of an article, corrects it, completes the article once it is passed and gives its certificate @critical', async ({ page, host, realStack }) => {
     const agent = agentOf(realStack);
     const article = await publishArticle(page, realStack, { title: 'Cerrar una obra', summary: 'Lo último de todo.', opening: 'Abre **Obras** y elige **Cerrar**.' });
     const [question, closes, erases] = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
@@ -246,6 +247,7 @@ test.describe('the widget against the real API', () => {
       passMark: 100,
       attemptsPerDay: 2,
       shuffled: true,
+      certificate: true,
       questions: [
         {
           id: question,
@@ -260,6 +262,7 @@ test.describe('the widget against the real API', () => {
         },
       ],
     });
+    await agent.knowledgeProductsChangeSettings(realStack.productId, { academyName: 'Academia de prueba' });
     const academy = page.locator('tasuke-academy');
     const answer = async (option: string) => {
       await academy.getByLabel(option, { exact: true }).check();
@@ -274,11 +277,22 @@ test.describe('the widget against the real API', () => {
     await academy.getByRole('button', { name: copy('academy.tryAgain'), exact: true }).click();
     await answer('Los conserva');
     await expect(academy.getByRole('heading', { name: copy('academy.examPassed') })).toBeFocused();
+    await academy.getByRole('button', { name: copy('academy.seeCertificate'), exact: true }).click();
+    await expect(academy.locator('[part~="certificate"]')).toContainText(/Academia de prueba.*Cliente de demostración.*Aprobó.*Cerrar una obra.*Versión 1 del examen/s);
+    await academy.locator('[part~="back"]').click();
     await academy.locator('[part~="back"]').click();
     await expect(academy.locator('[part~="completed"]')).toContainText(/Aprobado el /);
 
     expect(await agent.examsPasses('article', article)).toMatchObject({ total: 1, items: [{ name: 'Cliente de demostración' }] });
     expect(await agent.examsRead('article', article)).toMatchObject({ answered: 1, passed: 1, questions: [{ asked: 1, missed: 1 }] }); // people, not attempts
-    expect(await agent.articlesCompletions(article)).toMatchObject({ total: 1 });
+    const { items } = await agent.articlesCompletions(article);
+    expect(items).toMatchObject([{ certificate: { annulment: null } }]);
+
+    await agent.certificatesAnnul(items[0]?.certificate?.id ?? '', { reason: 'Se publicó con un error.' });
+    await academy.getByRole('button', { name: copy('academy.seeCertificate'), exact: true }).click();
+    await expect(academy.locator('[part~="annulled"]')).toContainText('Cerrar una obra');
+    await expect(academy).not.toContainText('Cliente de demostración');
+    await expect(academy).not.toContainText('Se publicó con un error.'); // the reason is the team's
+    await agent.knowledgeProductsChangeSettings(realStack.productId, { academyName: null });
   });
 });

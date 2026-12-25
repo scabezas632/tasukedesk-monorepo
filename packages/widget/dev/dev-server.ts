@@ -156,7 +156,8 @@ export async function startDevServer(options: DevServerOptions): Promise<DevServ
           verify: async (token) => {
             try {
               const { payload } = await jwtVerify(token, publicKey, { issuer: issuer(), audience: 'tasuke-contact', algorithms: ['EdDSA'] });
-              return payload.sub === undefined ? undefined : { customer: payload.sub, hostOptions: hostOptionsOf(payload['tasuke_fields']) };
+              const name = typeof payload['name'] === 'string' ? payload['name'] : '';
+              return payload.sub === undefined ? undefined : { customer: payload.sub, name, hostOptions: hostOptionsOf(payload['tasuke_fields']) };
             } catch {
               return undefined;
             }
@@ -176,8 +177,10 @@ export async function startDevServer(options: DevServerOptions): Promise<DevServ
       // What the host product's backend does for a signed-in user (ADR-0023): a short-lived token for the audience tasuke-contact.
       const customer = url.searchParams.get('customer') ?? 'demo-customer';
       if (!CUSTOMER.test(customer)) return void response.writeHead(400).end();
+      // `name`: another one than that of the demo, as when the customer corrects it in the product (ADR-0170 §7).
+      const name = url.searchParams.get('name') ?? 'Cliente de demostración';
       // ADR-0118 §7: the customer's projects, the options of a HOST field keyed `projectId`.
-      const claims = { email: `${customer}@example.test`, name: 'Cliente de demostración', company: 'Constructora Ficticia', tasuke_fields: { projectId: { options: DEMO_PROJECTS } } };
+      const claims = { email: `${customer}@example.test`, name, company: 'Constructora Ficticia', tasuke_fields: { projectId: { options: DEMO_PROJECTS } } };
       const token = await new SignJWT(claims)
         .setProtectedHeader({ alg: 'EdDSA', kid: jwk.kid })
         .setIssuer(issuer())

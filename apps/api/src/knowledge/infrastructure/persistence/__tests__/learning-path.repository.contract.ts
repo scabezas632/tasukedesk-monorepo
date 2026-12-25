@@ -35,7 +35,7 @@ export function learningPathRepositoryContract(make: () => Promise<LearningPathW
     await world.reset();
   });
 
-  const content = (overrides: Partial<LearningPathContent> = {}): LearningPathContent => ({ title: 'Primeros pasos', description: 'Para empezar.', articleIds: [KEYS, ENTER], ...overrides });
+  const content = (overrides: Partial<LearningPathContent> = {}): LearningPathContent => ({ title: 'Primeros pasos', description: 'Para empezar.', articleIds: [KEYS, ENTER], certificate: true, ...overrides });
   const stored = async (overrides: Partial<LearningPathContent> = {}, change?: (path: LearningPath) => void, productId = PRODUCT): Promise<string> => {
     const path = expectOk(LearningPath.create({ productId, content: content(overrides) }, ctx()));
     change?.(path);
@@ -53,7 +53,7 @@ export function learningPathRepositoryContract(make: () => Promise<LearningPathW
   });
 
   it('stores one that is not finished', async () => {
-    expect((await load(await stored({ description: '', articleIds: [] }))).toSnapshot().content).toEqual({ title: 'Primeros pasos', description: '', articleIds: [] });
+    expect((await load(await stored({ description: '', articleIds: [], certificate: false }))).toSnapshot().content).toEqual({ title: 'Primeros pasos', description: '', articleIds: [], certificate: false });
   });
 
   it('refuses a stale write and writes nothing of it', async () => {

@@ -43,7 +43,12 @@ export class FakeExams {
     return exam === undefined ? null : { questionCount: exam.questions.length, passMark: exam.passMark, passedAt: this.passedAt(customer, exam) };
   }
 
-  view(customer: string, id: string, { kind, title, articles }: Examined, now: Date): CustomerExam | undefined {
+  /** Whether passing the exam of an article gives a certificate (§7). */
+  certifies(id: string): boolean {
+    return this.find(id)?.certificate === true;
+  }
+
+  view(customer: string, id: string, { kind, title, articles }: Examined, now: Date, hasCertificate: boolean): CustomerExam | undefined {
     const exam = this.find(id);
     if (exam === undefined) return undefined;
     const [made, passedAt, total, turn] = [this.madeBy(customer, exam), this.passedAt(customer, exam), exam.questions.length, this.turnOf(customer, exam, now)];
@@ -57,6 +62,7 @@ export class FakeExams {
       questionCount: total,
       needed,
       passedAt,
+      hasCertificate,
       attemptsPerDay: PER_DAY,
       ...turn,
       questions: passedAt !== null || turn.attemptsLeft === 0 ? [] : exam.questions.map((question, at): AskedQuestion => ({ id: idOf(exam, at), kind: question.kind, text: question.text, options: question.options.map((text, option) => ({ id: idOf(exam, at, option), text })) })),

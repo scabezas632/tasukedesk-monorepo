@@ -1,0 +1,374 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { FakeClock } from '../../../../test/fakes/fake-clock.js';
+import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { FakeKnowledgeCustomers } from '../../../../test/fakes/fake-knowledge-customers.js';
+import { InMemoryArticleRepository } from '../../../../test/fakes/in-memory-article.repository.js';
+import { InMemoryCertificateRepository } from '../../../../test/fakes/in-memory-certificate.repository.js';
+import { InMemoryExamRepository } from '../../../../test/fakes/in-memory-exam.repository.js';
+import { InMemoryKnowledgeSettingsRepository } from '../../../../test/fakes/in-memory-knowledge-settings.repository.js';
+import { InMemoryLearningPathRepository } from '../../../../test/fakes/in-memory-learning-path.repository.js';
+import { InMemoryLearningProgressStore } from '../../../../test/fakes/in-memory-learning-progress.store.js';
+import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
+import { expectErr, expectOk } from '../../../../test/support/result.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
+import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
+import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
+import { DEFAULT_PUBLIC_PAGE_APPEARANCE } from '../../../shared/kernel/public-page-appearance.js';
+import { Article } from '../../domain/article.js';
+import { CertificateAnnulledError, CertificateNameMissingError, CertificateNotFoundError, InvalidAnnulmentError } from '../../domain/certificate.errors.js';
+import { Certificate, CERTIFICATE_ANNULLED, CERTIFICATE_ISSUED, CERTIFICATE_REISSUED } from '../../domain/certificate.js';
+import { Exam } from '../../domain/exam.js';
+import { LearningPath } from '../../domain/learning-path.js';
+import { AnnulCertificate } from '../certificate-annulment.js';
+import { GetAcademy } from '../customer-academy.js';
+import { CorrectCertificateName, ListCustomerCertificates, OpenCertificate } from '../customer-certificates.js';
+import type { CustomerCertificatesDeps } from '../customer-certificates.js';
+import { KnowledgeAccessPolicy } from '../knowledge-access.policy.js';
+
+const id = (suffix: string): string => `00000000-0000-7000-8000-0000000000${suffix}`;
+const [HELP, BILLING, FOREIGN, GROUP, EDITH, ANA, BETO] = [id('aa'), id('ab'), id('ac'), id('b1'), id('e0'), id('e1'), id('e2')];
+
+const customer = (contactId = ANA, productId = HELP): ActorRef => ({ type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId, productId, companyScope: false });
+const ofGroup: ActorRef = { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: ANA, groupId: GROUP, companyScope: false };
+const dojo = (role: 'AUTHOR' | 'EDITOR', productId = HELP): ActorRef => ({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: EDITH, tenantAdmin: false, memberships: [], knowledgeMemberships: [{ productId, role }], teamIds: [] });
+const admin: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: EDITH, tenantAdmin: false, memberships: [{ productId: HELP, role: 'PRODUCT_ADMIN' }], teamIds: [] };
+
+/** ADR-0170 §7: the certificates as the person they are of has them, and as an editor annuls one. */
+describe('the certificates of a customer', () => {
+  let articles: InMemoryArticleRepository;
+  let paths: InMemoryLearningPathRepository;
+  let exams: InMemoryExamRepository;
+  let progress: InMemoryLearningProgressStore;
+  let settings: InMemoryKnowledgeSettingsRepository;
+  let certificates: InMemoryCertificateRepository;
+  let clock: FakeClock;
+  let deps: CustomerCertificatesDeps;
+  let list: ListCustomerCertificates;
+  let open: OpenCertificate;
+  let correct: CorrectCertificateName;
+  let annul: AnnulCertificate;
+  /** What the products call each person now. */
+  let names: Map<string, string>;
+  let ids: FakeIdGenerator;
+  const contexts = () => new DefaultDomainContextFactory(clock, ids);
+  const ctx = (actor: ActorRef = admin) => contexts().create({ actor });
+
+  beforeEach(async () => {
+    ids = new FakeIdGenerator();
+    [articles, paths, exams, progress] = [new InMemoryArticleRepository(), new InMemoryLearningPathRepository(), new InMemoryExamRepository(), new InMemoryLearningProgressStore()];
+    [settings, certificates, clock] = [new InMemoryKnowledgeSettingsRepository(), new InMemoryCertificateRepository(), new FakeClock(new Date('2027-01-03T02:00:00.000Z'))];
+    names = new Map([[ANA, 'Ana Pérez'], [BETO, 'Beto Sosa']]);
+    deps = {
+      articles, paths, exams, progress, settings, certificates,
+      customers: new FakeKnowledgeCustomers({ productIds: [HELP, BILLING], aliases: [] }),
+      people: { namesOf: (contactIds) => Promise.resolve(new Map(contactIds.flatMap((contactId) => (names.has(contactId) ? [[contactId, { name: names.get(contactId) ?? '', company: null }] as const] : [])))) },
+      appearances: { appearanceOf: (productId) => Promise.resolve({ ...DEFAULT_PUBLIC_PAGE_APPEARANCE, logo: { light: `https://api.example/${productId}.png`, dark: null }, timeZone: productId === HELP ? 'America/Santiago' : 'UTC' }) },
+      unitOfWork: new InMemoryUnitOfWork(),
+      contexts: contexts(),
+    };
+    [list, open, correct] = [new ListCustomerCertificates(deps), new OpenCertificate(deps), new CorrectCertificateName(deps)];
+    annul = new AnnulCertificate({ certificates, policy: new KnowledgeAccessPolicy(), contexts: contexts() });
+    await call('Academia Libro de Obra');
+  });
+
+  /** What the product calls its academy. */
+  const call = async (academyName: string | null, productId = HELP): Promise<void> => {
+    const current = await settings.of(productId);
+    expectOk(current.change({ academyName }, ctx()));
+    if (current.peekEvents().length > 0) expectOk(await settings.save(current));
+  };
+  const article = async (title = 'Entrar a la obra', productId = HELP): Promise<string> => {
+    const written = expectOk(Article.create({ productId, content: { title, summary: 's', text: 't', topicIds: [], language: 'es' } }, ctx()));
+    expectOk(written.publish(ctx()));
+    expectOk(await articles.save(written));
+    return written.id;
+  };
+  const changeArticle = async (articleId: string, change: (article: Article) => void): Promise<void> => {
+    const found = (await articles.findById(articleId)).unwrap();
+    change(found);
+    expectOk(await articles.save(found));
+  };
+  /** The article asks for an exam that gives a certificate, or not. */
+  const examOf = async (articleId: string, { certificate = true, enabled = true, productId = HELP } = {}): Promise<void> => {
+    const found = await exams.findById(articleId);
+    const exam = found.isSome() ? found.unwrap() : Exam.initial({ kind: 'ARTICLE', id: articleId, productId });
+    const question = { id: id('f1'), kind: 'TRUE_FALSE' as const, text: '¿Se cierra solo?', options: [], answer: false, reviewArticleId: null };
+    expectOk(exam.change({ enabled, passMark: 80, attemptsPerDay: 3, shuffled: false, certificate, questions: [question] }, ctx()));
+    expectOk(await exams.save(exam));
+  };
+  const path = async (articleIds: readonly string[], { certificate = true, title = 'Primeros pasos' } = {}): Promise<string> => {
+    const written = expectOk(LearningPath.create({ productId: HELP, content: { title, description: 'd', articleIds, certificate } }, ctx()));
+    expectOk(written.publish(ctx()));
+    expectOk(await paths.save(written));
+    return written.id;
+  };
+  const who = (contactId = ANA, productId = HELP) => ({ id: ids.next(), contactId, productId, at: clock.now() });
+  const passed = (examId: string, contactId = ANA, productId = HELP): Promise<void> => progress.pass({ ...who(contactId, productId), examId, number: 2 });
+  const completed = (articleId: string): Promise<void> => progress.complete({ ...who(), articleId, number: 1 });
+  /** An article whose exam gives a certificate, which the person passed. */
+  const earned = async (title?: string, contactId = ANA): Promise<string> => {
+    const articleId = await article(title);
+    await examOf(articleId);
+    await passed(articleId, contactId);
+    return articleId;
+  };
+  const listed = async (actor: ActorRef = customer()): Promise<readonly string[]> => (await list.execute({ actor })).map(({ title }) => title);
+  const opened = async (subjectId: string, actor: ActorRef = customer()) => expectOk(await open.execute({ actor, certificateId: subjectId }));
+  const issuedOf = async (subjectId: string): Promise<Certificate> => (await certificates.findOf(ANA, subjectId)).unwrap();
+  const events = (): readonly string[] => certificates.outbox.map(({ type }) => type);
+
+  describe('are listed', () => {
+    it('from the moment they are earned, the last one first, on the day it was where the product is', async () => {
+      const entered = await earned();
+      clock.advance({ minutes: 180 });
+      const keys = await article('Claves');
+      await completed(keys);
+      const walked = await path([keys]);
+      expect(await list.execute({ actor: customer() })).toEqual([
+        { id: walked, kind: 'PATH', title: 'Primeros pasos', academyName: 'Academia Libro de Obra', examNumber: null, earnedOn: '2027-01-03', annulledAt: null },
+        { id: entered, kind: 'ARTICLE', title: 'Entrar a la obra', academyName: 'Academia Libro de Obra', examNumber: 2, earnedOn: '2027-01-02', annulledAt: null },
+      ]);
+      expect(events()).toEqual([]); // reading the list issues none
+    });
+
+    it('and stay as they were issued, whatever becomes of the article, its exam and the name of the academy', async () => {
+      const [kept, left] = [await earned('Entrar'), await earned('Salir')];
+      await opened(kept);
+      await call('Otra academia');
+      for (const articleId of [kept, left]) await changeArticle(articleId, (found) => expectOk(found.archive(ctx())));
+      expect((await list.execute({ actor: customer() })).map(({ title, academyName }) => [title, academyName])).toEqual([['Entrar', 'Academia Libro de Obra']]);
+      expect(await opened(kept)).toMatchObject({ title: 'Entrar', academyName: 'Academia Libro de Obra' });
+      expectErr(await open.execute({ actor: customer(), certificateId: left }), CertificateNotFoundError);
+    });
+
+    it.each<[string, (articleId: string) => Promise<void>]>([
+      ['the academy has no name', () => call(null)],
+      ['the exam gives none', (articleId) => examOf(articleId, { certificate: false })],
+      ['the exam is off', (articleId) => examOf(articleId, { enabled: false })],
+    ])('not while %s, and again when it does', async (_, change) => {
+      const articleId = await earned();
+      await change(articleId);
+      expect(await listed()).toEqual([]);
+      expectErr(await open.execute({ actor: customer(), certificateId: articleId }), CertificateNotFoundError);
+      await call('Academia Libro de Obra');
+      await examOf(articleId);
+      expect(await listed()).toEqual(['Entrar a la obra']);
+    });
+
+    it('of every product a group reads, each with the name of its academy, and only their own', async () => {
+      await earned('Entrar');
+      await earned('De otra persona', BETO);
+      for (const [productId, name, title] of [[BILLING, 'Escuela de facturas', 'Emitir'], [FOREIGN, 'Ajena', 'Ajeno']] as const) {
+        await call(name, productId);
+        const articleId = await article(title, productId);
+        await examOf(articleId, { productId });
+        await passed(articleId, ANA, productId);
+      }
+      expect((await list.execute({ actor: ofGroup })).map(({ title, academyName }) => [title, academyName])).toEqual([['Emitir', 'Escuela de facturas'], ['Entrar', 'Academia Libro de Obra']]);
+      expect([await listed(), await listed(customer(BETO)), await listed(customer(ANA, FOREIGN))]).toEqual([['Entrar'], ['De otra persona'], ['Ajeno']]);
+      expect(await listed(admin)).toEqual([]);
+    });
+  });
+
+  it('are counted in the academy, which leads to them, as many as the list has', async () => {
+    const academy = new GetAcademy({ ...deps, topics: { topicsOf: () => Promise.resolve([]) } });
+    const seen = async (actor: ActorRef = customer()) => [(await academy.execute({ actor })).certificateCount, (await listed(actor)).length];
+    expect(await seen()).toEqual([0, 0]);
+    const [kept, left] = [await earned('Entrar'), await earned('Salir')];
+    await opened(kept);
+    expect([await seen(), await seen(ofGroup), await seen(customer(BETO))]).toEqual([[2, 2], [2, 2], [0, 0]]);
+    for (const articleId of [kept, left]) await examOf(articleId, { certificate: false });
+    expect(await seen()).toEqual([1, 1]);
+    expectOk(await annul.execute({ actor: admin, certificateId: (await issuedOf(kept)).id, reason: 'Error.' }));
+    expect(await seen()).toEqual([1, 1]); // that it was annulled is told there too
+  });
+
+  describe('are opened', () => {
+    it('which issues them once, with the name the product sends, and never says their address nor how many they had right', async () => {
+      const articleId = await earned();
+      clock.advance({ minutes: 5 });
+      const at = clock.now();
+      const certificate = await opened(articleId.toUpperCase());
+      expect(certificate).toEqual({
+        id: articleId, kind: 'ARTICLE', title: 'Entrar a la obra', academyName: 'Academia Libro de Obra', examNumber: 2, earnedOn: '2027-01-02', annulledAt: null,
+        name: 'Ana Pérez', currentName: 'Ana Pérez', logo: { light: `https://api.example/${HELP}.png`, dark: null }, issuedAt: at,
+      });
+      clock.advance({ minutes: 5 });
+      expect(await opened(articleId)).toEqual(certificate);
+      expect([events(), await listed()]).toEqual([[CERTIFICATE_ISSUED], ['Entrar a la obra']]);
+    });
+
+    it('also by whoever earned them before there was a certificate', async () => {
+      const articleId = await article();
+      await examOf(articleId, { certificate: false });
+      await passed(articleId);
+      await examOf(articleId);
+      expect(await opened(articleId)).toMatchObject({ examNumber: 2, earnedOn: '2027-01-02' });
+    });
+
+    it('from a group, in the zone and with the look of the product they are of', async () => {
+      await call('Escuela de facturas', BILLING);
+      const articleId = await article('Emitir', BILLING);
+      await examOf(articleId, { productId: BILLING });
+      await passed(articleId, ANA, BILLING);
+      expect(await opened(articleId, ofGroup)).toMatchObject({ academyName: 'Escuela de facturas', earnedOn: '2027-01-03', logo: { light: `https://api.example/${BILLING}.png` } });
+    });
+
+    it('by nobody who did not earn them', async () => {
+      const [articleId, unread] = [await earned(), await article('Sin leer')];
+      await examOf(unread);
+      const walked = await path([unread]);
+      for (const [actor, certificateId] of [[customer(BETO), articleId], [customer(ANA, FOREIGN), articleId], [admin, articleId], [customer(), unread], [customer(), walked], [customer(), id('ff')], [customer(), 'nada'], [customer(), '']] as const) {
+        expectErr(await open.execute({ actor, certificateId }), CertificateNotFoundError);
+      }
+      await opened(articleId);
+      expectErr(await open.execute({ actor: customer(ANA, FOREIGN), certificateId: articleId }), CertificateNotFoundError); // of a product they do not read now
+    });
+
+    it.each([['no name', undefined], ['an address in its place', 'ana@constructora.example']])('not while the product sends %s', async (_, name) => {
+      const articleId = await earned();
+      if (name === undefined) names.delete(ANA);
+      else names.set(ANA, name);
+      expectErr(await open.execute({ actor: customer(), certificateId: articleId }), CertificateNameMissingError);
+      expect([events(), await listed()]).toEqual([[], ['Entrar a la obra']]);
+    });
+
+    it('as the other tab issued them, when both open them at once', async () => {
+      const articleId = await earned();
+      const save = certificates.save.bind(certificates);
+      let first: string | undefined;
+      certificates.save = async (certificate) => {
+        if (first === undefined) {
+          const other = expectOk(Certificate.issue({ ...certificate.toSnapshot(), name: 'Ana, en la otra pestaña' }, ctx(customer())));
+          first = other.id;
+          expectOk(await save(other));
+        }
+        return save(certificate);
+      };
+      expect(await opened(articleId)).toMatchObject({ name: 'Ana, en la otra pestaña', currentName: 'Ana Pérez' });
+      expect([(await issuedOf(articleId)).id, events()]).toEqual([first, [CERTIFICATE_ISSUED]]);
+    });
+
+    it('never of somebody whose progress is being erased', async () => {
+      const articleId = await earned();
+      const erased = new OpenCertificate({ ...deps, progress: { of: (contactId, productIds) => progress.of(contactId, productIds), hold: () => Promise.resolve(false) } });
+      expectErr(await erased.execute({ actor: customer(), certificateId: articleId }), CertificateNotFoundError);
+      expect((await certificates.findOf(ANA, articleId)).isNone()).toBe(true);
+    });
+  });
+
+  describe('are issued again', () => {
+    const again = (certificateId: string, actor: ActorRef = customer()) => correct.execute({ actor, certificateId });
+
+    it('with the name the product sends now, and all the rest as it was, also when it gives none any more', async () => {
+      names.set(ANA, 'Ana Peres');
+      const articleId = await earned();
+      const before = await opened(articleId);
+      names.set(ANA, 'Ana Pérez');
+      expect(await opened(articleId)).toEqual({ ...before, currentName: 'Ana Pérez' });
+      clock.advance({ minutes: 5 });
+      await examOf(articleId, { enabled: false });
+      expect(expectOk(await again(articleId.toUpperCase()))).toEqual({ ...before, name: 'Ana Pérez', currentName: 'Ana Pérez', issuedAt: clock.now() });
+      expect(events()).toEqual([CERTIFICATE_ISSUED, CERTIFICATE_REISSUED]);
+    });
+
+    it('only when the name is another one', async () => {
+      const articleId = await earned();
+      const before = await opened(articleId);
+      clock.advance({ minutes: 5 });
+      expect([expectOk(await again(articleId)), events()]).toEqual([before, [CERTIFICATE_ISSUED]]);
+    });
+
+    it('never without a name to put on them, nor what was never issued', async () => {
+      const articleId = await earned();
+      expectErr(await again(articleId), CertificateNotFoundError);
+      await opened(articleId);
+      names.set(ANA, 'ana@constructora.example');
+      expect((await opened(articleId)).currentName).toBeNull();
+      expectErr(await again(articleId), CertificateNameMissingError);
+      for (const [actor, certificateId] of [[customer(BETO), articleId], [customer(ANA, FOREIGN), articleId], [admin, articleId], [customer(), 'nada']] as const) expectErr(await again(certificateId, actor), CertificateNotFoundError);
+    });
+  });
+
+  describe('are annulled', () => {
+    const annulled = async (certificateId: string, actor: ActorRef = dojo('EDITOR'), reason = 'Se emitió por error.') => annul.execute({ actor, certificateId, reason });
+
+    it.each([['an editor', dojo('EDITOR')], ['the administrator of the product', admin]])('by %s, with a reason; whoever had it sees when, and never why', async (_, actor) => {
+      const articleId = await earned();
+      await opened(articleId);
+      const { id: certificateId } = await issuedOf(articleId);
+      clock.advance({ minutes: 5 });
+      expect(expectOk(await annulled(certificateId.toUpperCase(), actor))).toEqual({ id: certificateId, issuedAt: new Date('2027-01-03T02:00:00.000Z'), annulment: { at: clock.now(), reason: 'Se emitió por error.' } });
+      const shown = await opened(articleId);
+      expect([shown.annulledAt, JSON.stringify([shown, await list.execute({ actor: customer() })])]).toEqual([clock.now(), expect.not.stringContaining('por error')]);
+      expect((await list.execute({ actor: customer() }))[0]?.annulledAt).toEqual(clock.now());
+      expect(events()).toEqual([CERTIFICATE_ISSUED, CERTIFICATE_ANNULLED]);
+    });
+
+    it('for good: neither annulled again, nor issued again', async () => {
+      const articleId = await earned();
+      await opened(articleId);
+      const { id: certificateId } = await issuedOf(articleId);
+      expectOk(await annulled(certificateId));
+      names.set(ANA, 'Ana María Pérez');
+      expectErr(await annulled(certificateId), CertificateAnnulledError);
+      expectErr(await correct.execute({ actor: customer(), certificateId: articleId }), CertificateAnnulledError);
+      expect(await opened(articleId)).toMatchObject({ name: 'Ana Pérez', annulledAt: clock.now() });
+    });
+
+    /** Another change gets in before each of the first `times` that is saved. */
+    const interrupted = (times: number, other: () => Promise<unknown>): void => {
+      const save = certificates.save.bind(certificates);
+      let left = times;
+      certificates.save = async (certificate) => {
+        if (left > 0) {
+          left -= 1;
+          certificates.save = save;
+          await other();
+          if (left > 0) interrupted(left, other);
+        }
+        return save(certificate);
+      };
+    };
+
+    it('at the same moment that the name is corrected, whichever comes first', async () => {
+      const [one, other] = [await earned('Entrar'), await earned('Salir')];
+      for (const articleId of [one, other]) await opened(articleId);
+      names.set(ANA, 'Ana María Pérez');
+      interrupted(1, () => correct.execute({ actor: customer(), certificateId: one }));
+      expectOk(await annulled((await issuedOf(one)).id));
+      expect(await opened(one)).toMatchObject({ name: 'Ana María Pérez', annulledAt: clock.now() });
+      const { id: certificateId } = await issuedOf(other);
+      interrupted(1, () => annulled(certificateId));
+      expectErr(await correct.execute({ actor: customer(), certificateId: other }), CertificateAnnulledError);
+      expect(await opened(other)).toMatchObject({ name: 'Ana Pérez', annulledAt: clock.now() });
+    });
+
+    it('or not at all when it never stops changing', async () => {
+      const articleId = await earned();
+      await opened(articleId);
+      let turn = 0;
+      interrupted(3, () => {
+        names.set(ANA, `Ana ${++turn}`);
+        return correct.execute({ actor: customer(), certificateId: articleId });
+      });
+      expectErr(await annulled((await issuedOf(articleId)).id), ConcurrencyError);
+      expect(await opened(articleId)).toMatchObject({ name: 'Ana 3', annulledAt: null });
+    });
+
+    it('not without a reason', async () => {
+      const articleId = await earned();
+      await opened(articleId);
+      expect(expectErr(await annulled((await issuedOf(articleId)).id, admin, ' '), InvalidAnnulmentError).reason).toBe('REQUIRED');
+    });
+
+    it.each<[string, ActorRef]>([['an author', dojo('AUTHOR')], ['an editor of another product', dojo('EDITOR', BILLING)], ['whoever it is of', customer()]])('not by %s, who is told nothing of it', async (_, actor) => {
+      const articleId = await earned();
+      await opened(articleId);
+      expectErr(await annulled((await issuedOf(articleId)).id, actor), CertificateNotFoundError);
+      for (const unknown of [id('ff'), 'nada']) expectErr(await annulled(unknown), CertificateNotFoundError);
+      expect(events()).toEqual([CERTIFICATE_ISSUED]);
+    });
+  });
+});

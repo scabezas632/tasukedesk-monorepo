@@ -1,19 +1,19 @@
 // @vitest-environment node
 import { createClient, TasukeApiError } from '@tasuke/sdk';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { answerExam, completeArticle, readAcademy, readExam, readPath, readSection, searchArticles } from '../../src/api/academy-api.ts';
+import { answerExam, completeArticle, correctCertificate, openCertificate, readAcademy, readCertificates, readExam, readPath, readSection, searchArticles } from '../../src/api/academy-api.ts';
 import { WidgetApi } from '../../src/api/widget-api.ts';
 import { startDevServer } from '../dev-server.ts';
 import { DEMO_ACADEMY, DEMO_ARTICLES, DEMO_EXAMS, DEMO_IMAGE, DEMO_PATHS, DEMO_VIDEO } from '../demo-articles.ts';
-import type { DemoExam } from '../demo-articles.ts';
+import type { DemoExam, DemoPath } from '../demo-articles.ts';
 import { DEMO_ALIASES, DEMO_PROJECTS } from '../demo-seed.ts';
 import { DEFAULT_APPEARANCE, GROUP_NAME } from '../fake-api.ts';
 import { rightAnswers } from '../fake-exams.ts';
 import type { DevServer } from '../dev-server.ts';
 
 let server: DevServer;
-const tokenFor = async (customer: string): Promise<string> =>
-  ((await (await fetch(`${server.url}/demo/token?customer=${customer}`)).json()) as { token: string }).token;
+const tokenFor = async (customer: string, name?: string): Promise<string> =>
+  ((await (await fetch(`${server.url}/demo/token?${new URLSearchParams({ customer, ...(name === undefined ? {} : { name }) }).toString()}`)).json()) as { token: string }).token;
 const apiAs = (customer: string, productKey = server.productKey) =>
   new WidgetApi({ apiUrl: server.url, productKey, getToken: () => tokenFor(customer) });
 const control = (path: string, body: unknown = {}) =>
@@ -234,6 +234,29 @@ describe('the fake customer API', () => {
     for (const article of articles) await completeArticle(ana, article.id, 1);
     expect(await readPath(ana, id)).toMatchObject({ finishedAt: expect.any(String), exam: { passedAt: expect.any(String) } });
     expect((await readAcademy(ana)).paths.map(({ exam }) => exam !== null)).toEqual([true, false]);
+  });
+
+  // ADR-0170 §7: as `customer-certificates.ts` of the real API gives them.
+  it('gives a certificate of what was earned, with the name of the account, and issues it again with another', async () => {
+    const [ana, renamed] = [apiAs('ana-certified'), new WidgetApi({ apiUrl: server.url, productKey: server.productKey, getToken: () => tokenFor('ana-certified', 'Ana Pérez') })];
+    const [exam, path] = [DEMO_EXAMS.find(({ of }) => DEMO_ARTICLES.some((article) => article.id === of)) as DemoExam, DEMO_PATHS[1] as DemoPath];
+    expect((await readAcademy(ana)).certificateCount).toBe(0);
+    expect([(await readPath(ana, path.id)).givesCertificate, (await ana.article(exam.of)).givesCertificate, (await readExam(ana, exam.of)).hasCertificate]).toEqual([true, true, false]);
+    await expect(openCertificate(ana, path.id)).rejects.toMatchObject({ status: 404, code: 'CERTIFICATE_NOT_FOUND' });
+
+    for (const { id } of (await readPath(ana, path.id)).articles) await completeArticle(ana, id, 1);
+    expect((await answerExam(ana, exam.of, { number: 1, attempt: 1, answers: rightAnswers(exam) })).hasCertificate).toBe(true);
+    expect((await readAcademy(ana)).certificateCount).toBe(2);
+    expect((await readCertificates(ana)).items).toMatchObject([{ id: exam.of, kind: 'ARTICLE', academyName: DEMO_ACADEMY, examNumber: 1, annulledAt: null }, { id: path.id, kind: 'PATH', title: path.title, examNumber: null, earnedOn: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) }]);
+
+    expect(await openCertificate(ana, path.id)).toMatchObject({ id: path.id, name: 'Cliente de demostración', currentName: 'Cliente de demostración' });
+    expect(await openCertificate(renamed, path.id)).toMatchObject({ name: 'Cliente de demostración', currentName: 'Ana Pérez' });
+    expect(await correctCertificate(renamed, path.id)).toMatchObject({ name: 'Ana Pérez', currentName: 'Ana Pérez' });
+
+    expect((await control('/certificates/annul', { customer: 'ana-certified', id: path.id })).status).toBe(204);
+    expect(await openCertificate(ana, path.id)).toMatchObject({ annulledAt: expect.any(String) });
+    await expect(correctCertificate(ana, path.id)).rejects.toMatchObject({ status: 409, code: 'CERTIFICATE_ANNULLED' });
+    expect((await readCertificates(apiAs('bruno'))).items).toEqual([]);
   });
 
   it('refuses a token for another product', async () => {

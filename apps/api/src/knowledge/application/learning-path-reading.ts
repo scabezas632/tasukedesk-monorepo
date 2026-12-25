@@ -7,11 +7,14 @@ import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import { ArticleNotAllowedError } from '../domain/article.errors.js';
 import type { ArticleRepository } from '../domain/article.repository.js';
+import type { CertificateRepository } from '../domain/certificate.repository.js';
 import type { LearningPathNotFoundError } from '../domain/learning-path.errors.js';
 import type { LearningPathRepository } from '../domain/learning-path.repository.js';
 import type { LearningPathContent, LearningPathStatus } from '../domain/learning-path.js';
 import { peopleOf } from './article-reading.js';
 import type { ArticlePerson } from './article-reading.js';
+import { issuedCertificateOf } from './certificate-annulment.js';
+import type { IssuedCertificate } from './certificate-annulment.js';
 import type { KnowledgeAccessPolicy } from './knowledge-access.policy.js';
 import { loadLearningPath } from './learning-path-writing.js';
 import { loadArticle } from './load-article.js';
@@ -72,6 +75,8 @@ export class GetLearningPath {
 export interface CompleterView extends Completer {
   readonly name: string;
   readonly company: string | null;
+  /** The one they were issued of it (§7); `null` while they never opened one. */
+  readonly certificate: IssuedCertificate | null;
 }
 
 export interface CompleterPage {
@@ -104,9 +109,10 @@ function decodeCursor(text: string): Completer | undefined {
 export interface CompletersDeps {
   readonly progress: Pick<LearningProgressStore, 'completersOf'>;
   readonly people: KnowledgeReaderNames;
+  readonly certificates: Pick<CertificateRepository, 'ofPeople'>;
 }
 
-export async function completerPage({ progress, people }: CompletersDeps, what: Completable, { limit: asked, cursor }: PageQuery): Promise<Result<CompleterPage, InvalidListQueryError>> {
+export async function completerPage({ progress, people, certificates }: CompletersDeps, what: Completable, { limit: asked, cursor }: PageQuery): Promise<Result<CompleterPage, InvalidListQueryError>> {
   const bounds = pageBounds({ limit: asked });
   if (!bounds.ok) return Err(new InvalidListQueryError(bounds.field));
   const after = cursor === undefined ? undefined : decodeCursor(cursor);
@@ -114,12 +120,13 @@ export async function completerPage({ progress, people }: CompletersDeps, what: 
   const limit = asked ?? DEFAULT_PAGE_SIZE;
   const { total, completers } = await progress.completersOf(what, { limit: limit + 1, after });
   const shown = completers.slice(0, limit);
-  const [names, last] = [shown.length === 0 ? new Map<string, never>() : await people.namesOf(shown.map(({ contactId }) => contactId)), shown.at(-1)];
+  const [contactIds, last] = [shown.map(({ contactId }) => contactId), shown.at(-1)];
+  const [names, issued] = shown.length === 0 ? [new Map<string, never>(), new Map<string, never>()] : await Promise.all([people.namesOf(contactIds), certificates.ofPeople(what.id, contactIds)]);
   return Ok({
     total,
     people: shown.flatMap((completer) => {
-      const known = names.get(completer.contactId);
-      return known === undefined ? [] : [{ ...completer, ...known }];
+      const [known, certificate] = [names.get(completer.contactId), issued.get(completer.contactId)];
+      return known === undefined ? [] : [{ ...completer, ...known, certificate: certificate === undefined ? null : issuedCertificateOf(certificate) }];
     }),
     nextCursor: completers.length > limit && last !== undefined ? encodeCursor(last) : null,
   });

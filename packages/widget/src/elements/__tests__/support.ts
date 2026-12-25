@@ -111,6 +111,24 @@ export async function settle(element: { updateComplete: Promise<boolean> }): Pro
 
 export const shadow = (element: Element): ShadowRoot => element.shadowRoot as ShadowRoot;
 export const text = (element: Element | null | undefined): string => (element?.textContent ?? '').replace(/\s+/g, ' ').trim();
+export const part = (element: Element, name: string): HTMLElement | null => shadow(element).querySelector<HTMLElement>(`[part~="${name}"]`);
+export const parts = (element: Element, name: string): HTMLElement[] => [...shadow(element).querySelectorAll<HTMLElement>(`[part~="${name}"]`)];
+export const focused = (element: Element): Element | null => shadow(element).activeElement;
+
+export async function click(element: HTMLElement & { updateComplete: Promise<boolean> }, target: HTMLElement | null | undefined): Promise<void> {
+  if (target === null || target === undefined) throw new Error('Nothing to click');
+  target.click();
+  await settle(element);
+}
+
+/** An answer that never comes. */
+export const never = (): Response => new Promise<Response>(() => undefined) as unknown as Response;
+
+/** Answers given later, when the test says. */
+export function held(): { readonly answer: () => Response; readonly waiting: Array<(response: Response) => void> } {
+  const waiting: Array<(response: Response) => void> = [];
+  return { answer: () => new Promise<Response>((resolve) => waiting.push(resolve)) as unknown as Response, waiting };
+}
 
 /** Records `tasuke:*` events seen on the document. */
 export function recordEvents(...names: string[]): Array<{ type: string; detail: unknown }> {

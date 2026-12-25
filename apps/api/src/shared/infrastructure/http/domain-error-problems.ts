@@ -12,6 +12,7 @@ import {
   InvalidArticleError,
   InvalidKnowledgeSettingsError,
 } from '../../../knowledge/domain/article.errors.js';
+import { CertificateAnnulledError, CertificateNameMissingError, CertificateNotFoundError, InvalidAnnulmentError } from '../../../knowledge/domain/certificate.errors.js';
 import { ExamAlreadyAnsweredError, ExamAttemptsExhaustedError, ExamChangedError, ExamNotFoundError, ExamRequiredError, InvalidExamError } from '../../../knowledge/domain/exam.errors.js';
 import { InvalidLearningPathError, LearningPathArchivedError, LearningPathLimitReachedError, LearningPathNotArchivedError, LearningPathNotFoundError } from '../../../knowledge/domain/learning-path.errors.js';
 import {
@@ -843,6 +844,10 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [ExamAlreadyAnsweredError, 409, 'Exam already answered'],
   [ExamAttemptsExhaustedError, 409, 'Exam attempts exhausted'],
   [ExamRequiredError, 409, 'Exam required'],
+  [CertificateNotFoundError, 404, 'Certificate not found'],
+  [CertificateNameMissingError, 409, 'Certificate name missing'],
+  [CertificateAnnulledError, 409, 'Certificate annulled'],
+  [InvalidAnnulmentError, 422, 'Invalid annulment'],
   [InvalidKnowledgeSettingsError, 422, 'Invalid academy settings'],
   // ADR-0170 §1: their images. One that is too big, of another type or that cannot be used is refused as an avatar is; one the caller may not see is a 404.
   [ArticleImageTooLargeError, 413, 'Article image too large'],
