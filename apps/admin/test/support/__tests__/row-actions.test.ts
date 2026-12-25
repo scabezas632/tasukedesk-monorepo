@@ -7,10 +7,12 @@ const yieldTurn = (): Promise<void> => new Promise((resolve) => setImmediate(res
 
 /**
  * A table row as Playwright's locators see it, re-read on every call: it shows nothing while it loads (for `loadingTurns` turns of the event loop), then its actions in sight, and the
- * others once its «⋯» menu is open. A click waits for its button as Playwright's does; `presses` records what was pressed.
+ * others once its «⋯» menu is open. A click waits for its button as Playwright's does; `presses` records what was pressed. The row is out of sight: a press on its menu before it is
+ * brought into sight scrolls the page, which closes the menu at once.
  */
 function fakeRow({ inSight, inMenu, loadingTurns }: { inSight: string[]; inMenu: string[]; loadingTurns: number }) {
   let turns = 0;
+  let menuInSight = false;
   let menuOpen = false;
   const presses: string[] = [];
   const ready = (): boolean => turns >= loadingTurns;
@@ -27,11 +29,15 @@ function fakeRow({ inSight, inMenu, loadingTurns }: { inSight: string[]; inMenu:
       waitFor: async () => until(() => names.some(visible)),
       first: () => self,
       or: (other: { names: string[] }) => button([...names, ...other.names]),
+      scrollIntoViewIfNeeded: async () => {
+        await until(() => names.some(visible));
+        if (names.includes(MENU)) menuInSight = true;
+      },
       click: async () => {
         await until(() => names.some(visible));
         const name = names.find(visible) ?? '';
         presses.push(name);
-        if (name === MENU) menuOpen = true;
+        if (name === MENU) menuOpen = menuInSight;
       },
       names,
     };
