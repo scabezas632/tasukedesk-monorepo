@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../test/fakes/fake-clock.js';
 import type { ProviderDiscovery } from '../../identity/application/ports/provider-discovery.js';
-import { Ok, Some } from '../../shared/kernel/result.js';
+import { None, Ok, Some } from '../../shared/kernel/result.js';
 import { DOCTOR_CHECKS } from '../doctor-finding.js';
 import type { DoctorDatabase, MongoServerInfo, PublicUrlProbe } from '../doctor-ports.js';
 import { runDoctor } from '../run-doctor.js';
@@ -135,5 +135,15 @@ describe('runDoctor', () => {
     expect(findings.find((item) => item.check === 'databases')).toEqual({ check: 'databases', status: 'fail', code: 'CHECK_CRASHED', facts: { error: 'TypeError' } });
     expect(findings.find((item) => item.check === 'public-url')?.status).toBe('ok');
     expect(JSON.stringify(findings)).not.toContain('hunter2');
+  });
+});
+
+describe('runDoctor and the files of the widget', () => {
+  it('checks both and warns about the one that is missing (ADR-0170 §8)', async () => {
+    const findings = await runDoctor(installationEnv(), adapters({ widgetBundle: (_, file) => (file === 'tasuke-widget.js' ? Some({ identity: new Uint8Array([1]), encoded: {}, hash: 'h' }) : None) }));
+    expect(findings.filter((found) => found.check === 'widget')).toMatchObject([
+      { code: 'WIDGET_BUNDLE_READY', facts: { file: 'tasuke-widget.js' } },
+      { status: 'warn', code: 'WIDGET_BUNDLE_MISSING', facts: { file: 'tasuke-academy.js' } },
+    ]);
   });
 });

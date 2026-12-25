@@ -1,14 +1,15 @@
 import { randomBytes } from 'node:crypto';
 import { expect, test as base } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
-import { translate } from '../../src/i18n/translate.ts';
+import { translateAcademy } from '../../src/i18n/academy-messages.ts';
+import type { AcademyMessageKey } from '../../src/i18n/academy-messages.ts';
 import type { RealStack } from './real-stack.ts';
 import { stackPorts } from './ports.ts';
 import { startRealStack } from './stack.ts';
 import type { Locale, MessageKey } from '../../src/i18n/messages.ts';
 
-/** Copy from the production catalog, so a change of wording does not break the tests (playwright skill). */
-export const copy = (key: MessageKey, params?: Record<string, string>, locale: Locale = 'es'): string => translate(locale, key, params);
+/** Copy from the production catalogs, so a change of wording does not break the tests (playwright skill). */
+export const copy = (key: MessageKey | AcademyMessageKey, params?: Record<string, string>, locale: Locale = 'es'): string => translateAcademy(locale, key, params);
 
 export interface HostOptions {
   readonly lang?: Locale;

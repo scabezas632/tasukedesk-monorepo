@@ -151,8 +151,13 @@ export type KnowledgeAuthorList = z.infer<typeof knowledgeAuthorListSchema>;
 export const articleImageSchema = z.object({ id, width: z.number().int().positive(), height: z.number().int().positive() }).meta({ id: 'ArticleImage' });
 export type ArticleImage = z.infer<typeof articleImageSchema>;
 
-/** `GET` and `PUT /v1/knowledge/products/:productId/settings` (ADR-0170 §4): what a product decides of its academy. `suggestsArticles`: its widget offers articles before a ticket. STRICT. */
-export const knowledgeSettingsSchema = z.strictObject({ suggestsArticles: z.boolean() }).meta({ id: 'KnowledgeSettings' });
+/** `apps/api/test/knowledge-contract-limits.spec.ts` ties it to the domain's. */
+export const MAX_ACADEMY_NAME = 80;
+/**
+ * `GET` and `PUT /v1/knowledge/products/:productId/settings` (ADR-0170 §4, §8): what a product decides of its academy. `suggestsArticles`: its widget offers articles before a ticket.
+ * `academyName`: what the customers see over it; `null`, or left blank, while it has no name of its own. STRICT.
+ */
+export const knowledgeSettingsSchema = z.strictObject({ suggestsArticles: z.boolean(), academyName: z.string().max(4 * MAX_ACADEMY_NAME).nullable() }).meta({ id: 'KnowledgeSettings' });
 export type KnowledgeSettings = z.infer<typeof knowledgeSettingsSchema>;
 
 /** The most a widget sends of what the customer has written. It cuts what is longer: a request is never refused for being long. */
@@ -169,11 +174,12 @@ export const suggestArticlesRequestSchema = z
   .meta({ id: 'SuggestArticlesRequest' });
 export type SuggestArticlesRequest = z.infer<typeof suggestArticlesRequestSchema>;
 
-export const articleSuggestionSchema = z.object({ id, title: z.string(), summary: z.string(), language: articleLanguageSchema }).meta({ id: 'ArticleSuggestion' });
-export type ArticleSuggestion = z.infer<typeof articleSuggestionSchema>;
-/** At most three, the best first; none while the product has the suggestions off. */
-export const articleSuggestionListSchema = z.object({ items: z.array(articleSuggestionSchema) }).meta({ id: 'ArticleSuggestionList' });
-export type ArticleSuggestionList = z.infer<typeof articleSuggestionListSchema>;
+/** What a customer sees of an article before opening it: in a request they are writing, in the academy and in its search. */
+export const offeredArticleSchema = z.object({ id, title: z.string(), summary: z.string(), language: articleLanguageSchema }).meta({ id: 'OfferedArticle' });
+export type OfferedArticle = z.infer<typeof offeredArticleSchema>;
+/** For a request, at most three and none while the product has the suggestions off; for a search, at most twenty. The best first. */
+export const offeredArticleListSchema = z.object({ items: z.array(offeredArticleSchema) }).meta({ id: 'OfferedArticleList' });
+export type OfferedArticleList = z.infer<typeof offeredArticleListSchema>;
 
 /** The most articles a request is offered at once. `apps/api/test/knowledge-contract-limits.spec.ts` ties it to the domain's. */
 export const MAX_SUGGESTED_ARTICLES = 3;
@@ -181,23 +187,49 @@ export const MAX_SUGGESTED_ARTICLES = 3;
 export const shownArticlesRequestSchema = z.strictObject({ articleIds: z.array(id).min(1).max(MAX_SUGGESTED_ARTICLES), aliasId }).meta({ id: 'ShownArticlesRequest' });
 export type ShownArticlesRequest = z.infer<typeof shownArticlesRequestSchema>;
 
-/** The query of `GET /v1/me/articles/:id` and `GET /v1/me/article-images/:id`. STRICT. */
-export const customerArticleQuerySchema = z.strictObject({ aliasId });
-export type CustomerArticleQuery = z.infer<typeof customerArticleQuerySchema>;
+const articleCount = z.int().min(1);
+/**
+ * `GET /v1/me/academy` (ADR-0170 §2, §8): what a customer finds when they open the academy. `name`: the one its product gave it; `null` while it has none, and for a group, which has several.
+ * Its sections are the topics of the product that nothing contains, by name, and at the end, under the id `other` and without a `label`, what no topic leads to; for a group, the aliases it
+ * offers, in its order. One with nothing to read is not there. `articles`: the first five of each, by title.
+ */
+export const academySchema = z
+  .object({ name: z.string().nullable(), sections: z.array(z.object({ id: z.string(), label: z.string().nullable(), articleCount, articles: z.array(offeredArticleSchema) }).meta({ id: 'AcademySectionSummary' })) })
+  .meta({ id: 'Academy' });
+export type Academy = z.infer<typeof academySchema>;
 
-/** `GET /v1/me/articles/:id`: what is published of an article, as a customer reads it. `text` is markdown of the articles' subset; its images are ids of `GET /v1/me/article-images/:id`. */
+/** `GET /v1/me/academy/sections/:id`: a section whole. `articles`: those directly in it. `topics`: the ones inside it, each after the one that contains it; `depth` is 1 for those directly in the section. */
+export const academySectionSchema = z
+  .object({
+    id: z.string(),
+    label: z.string().nullable(),
+    articles: z.array(offeredArticleSchema),
+    topics: z.array(z.object({ id, name: z.string(), depth: z.int().min(1), articles: z.array(offeredArticleSchema) }).meta({ id: 'AcademyTopic' })),
+  })
+  .meta({ id: 'AcademySection' });
+export type AcademySection = z.infer<typeof academySectionSchema>;
+
+/** The most a customer may write in the search of the academy. */
+export const MAX_ACADEMY_SEARCH = 200;
+/** `POST /v1/me/article-search` (ADR-0170 §8, §11). A POST that changes nothing: what a customer looks for travels in the body only, and is neither kept nor logged. `language`: that of the page. STRICT. */
+export const searchArticlesRequestSchema = z.strictObject({ q: z.string().min(1).max(MAX_ACADEMY_SEARCH), language: articleLanguageSchema.optional() }).meta({ id: 'SearchArticlesRequest' });
+export type SearchArticlesRequest = z.infer<typeof searchArticlesRequestSchema>;
+
+/** `GET /v1/me/articles/:id`: what is published of an article, as a customer reads it. `text` is markdown of the articles' subset; its images are at `GET /v1/me/articles/:id/images/:imageId`. */
 export const customerArticleSchema = z.object({ id, title: z.string(), summary: z.string(), text: z.string(), language: articleLanguageSchema }).meta({ id: 'CustomerArticle' });
 export type CustomerArticle = z.infer<typeof customerArticleSchema>;
 
-/** ADR-0170 §4: the customer opened an article, or answered «¿Resolvió tu consulta?» (`resolved`). `aliasId` as when reading it. */
-export const recordArticleReadingRequestSchema = z.strictObject({ aliasId, resolved: z.boolean().optional() }).meta({ id: 'RecordArticleReadingRequest' });
+/** Where a customer opened an article: in the request they were writing, which offered it to them, or in the academy. */
+export const articlePlaceSchema = z.enum(['REQUEST', 'ACADEMY']);
+/** `PUT /v1/me/articles/:id/reading` (ADR-0170 §3, §4): the customer opened an article, or answered «¿Resolvió tu consulta?», in a request, or «¿Te sirvió?», in the academy (`resolved`). STRICT. */
+export const recordArticleReadingRequestSchema = z.strictObject({ place: articlePlaceSchema, resolved: z.boolean().optional() }).meta({ id: 'RecordArticleReadingRequest' });
 export type RecordArticleReadingRequest = z.infer<typeof recordArticleReadingRequestSchema>;
 
 /**
- * What the customer read in the day before a ticket. `resolved` is their answer to «¿Resolvió tu consulta?», and `null` when they gave none. An article that is not `published` any more
- * keeps the title they read, and opens for nobody but who writes in Dojo.
+ * What the customer read in the day before a ticket, each article once, as they read it last. `resolved` is their answer to what that `place` asks, and `null` when they gave none. An
+ * article that is not `published` any more keeps the title they read, and opens for nobody but who writes in Dojo.
  */
-export const ticketArticleReadingSchema = z.object({ articleId: id, title: z.string(), readAt: instant, resolved: z.boolean().nullable(), published: z.boolean() }).meta({ id: 'TicketArticleReading' });
+export const ticketArticleReadingSchema = z.object({ articleId: id, title: z.string(), place: articlePlaceSchema, readAt: instant, resolved: z.boolean().nullable(), published: z.boolean() }).meta({ id: 'TicketArticleReading' });
 export type TicketArticleReading = z.infer<typeof ticketArticleReadingSchema>;
 
 export const ticketArticleReadingListSchema = z.object({ items: z.array(ticketArticleReadingSchema) }).meta({ id: 'TicketArticleReadingList' });
@@ -211,12 +243,13 @@ export const readerDataListSchema = z.object({ items: z.array(readerDataSchema) 
 export type ReaderDataList = z.infer<typeof readerDataListSchema>;
 
 const tally = z.int().min(0);
+/** `opened`: the times somebody opened an article; the same person again within a day is the same time. `resolved` and `unresolved`: what they answered; whoever left without answering is in `opened` alone, and is no yes. */
+export const articleAnswerTallySchema = z.object({ opened: tally, resolved: tally, unresolved: tally }).meta({ id: 'ArticleAnswerTally' });
 /**
- * ADR-0170 §4: what the indicators count. `shown`: the requests being written it was shown in. `opened`: the times somebody opened it; the same person again within a day is the same time.
- * `resolved` and `unresolved`: what they answered to «¿Resolvió tu consulta?»; whoever left without answering is in `opened` alone, and is no yes. `tickets`: those its readers opened in the
- * day after, each counted once.
+ * ADR-0170 §4: what the indicators count. `shown`: the requests being written it was shown in; `opened`, `resolved` and `unresolved`, in those requests, to «¿Resolvió tu consulta?»;
+ * `tickets`: those its readers opened in the day after, each counted once. `academy` is apart, what was opened in the academy and answered to «¿Te sirvió?» (§3).
  */
-export const articleTallySchema = z.object({ shown: tally, opened: tally, resolved: tally, unresolved: tally, tickets: tally }).meta({ id: 'ArticleTally' });
+export const articleTallySchema = z.object({ shown: tally, ...articleAnswerTallySchema.shape, tickets: tally, academy: articleAnswerTallySchema }).meta({ id: 'ArticleTally' });
 export type ArticleTally = z.infer<typeof articleTallySchema>;
 
 /** `topicIds`: those the customers find it by now, so none when it is not `published`. */
@@ -228,7 +261,7 @@ export const articleIndicatorsQuerySchema = reportPeriodQuerySchema;
 export type ArticleIndicatorsQuery = z.infer<typeof articleIndicatorsQuerySchema>;
 
 /**
- * How the articles offered before a ticket did in the period, the most shown first. Every published article is there, and of the rest those with something to count. In `totals`, a ticket
+ * How the articles did in the period, the most shown first. Every published article is there, and of the rest those with something to count. In `totals`, a ticket
  * opened after reading several articles counts once. `suggestsArticles`: whether the widget offers them now.
  */
 export const articleIndicatorsSchema = z.object({ suggestsArticles: z.boolean(), totals: articleTallySchema, items: z.array(articleIndicatorSchema) }).meta({ id: 'ArticleIndicators' });

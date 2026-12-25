@@ -185,6 +185,7 @@ Every colour, font and radius is written in `src/theme/theme.ts`. The colour tes
 - Radii derive from one value, so a square product (radius 0) stays square.
 - Two variants: `case` (message cards and a reply view) and `chat` (bubbles and an always-open composer). Only messages and reply differ.
 - A pill launcher «Ayuda» with the count of requests waiting for the customer.
+- An academy (`tasuke-academy`, ADR-0170 §8) that a product puts in a page of its own, with the same cards, type and accent and no panel around it.
 
 ## Named Rules
 
@@ -244,10 +245,10 @@ Dark defaults: ink `#e8eaf4`, surface `#12172b`, accent `#a5b4fc`, accent ink `#
 ### Hierarchy
 
 - **Greeting** (800, 1.375rem): «Hola, ¿en qué te podemos ayudar?» in the home header.
-- **Headline** (800, 1.25rem): «Tus consultas», «Nueva consulta», «Responder» outside the launcher, the sent confirmation.
-- **Case title** (800, 1.1875rem): the customer's subject (the number when it is empty).
+- **Headline** (800, 1.25rem): «Tus consultas», «Nueva consulta», «Responder» outside the launcher, the sent confirmation, the academy's name and the name of the topic open in it.
+- **Case title** (800, 1.1875rem): the customer's subject (the number when it is empty), and the title of an article.
 - **Panel title** (800, 1rem): the header title («Soporte», «Nueva consulta», «Consulta enviada», «Responder»).
-- **Section title** (800, 0.875rem): «Tus consultas recientes», «Historial de la consulta»; list groups at 0.8125rem.
+- **Section title** (800, 0.875rem): «Tus consultas recientes», «Historial de la consulta», the topics of the academy; list groups at 0.8125rem.
 - **Message name** (700, 0.875rem): «Tú escribiste» / «Soporte respondió», Support's in the accent.
 - **Body** (400, 0.9375rem / 1.5, tabular figures): message bodies, at most 70ch, `pre-wrap`.
 - **Meta** (0.8125rem, muted): dates, the case meta line, hints.
@@ -262,6 +263,7 @@ Dark defaults: ink `#e8eaf4`, surface `#12172b`, accent `#a5b4fc`, accent ink `#
 - **Panel:** a modal `<dialog>` `min(var(--tasuke-panel-width, 23.75rem), 100vw − 3rem)` wide and `min(var(--tasuke-panel-height, 40rem), 100dvh − 3rem − 4.5rem)` tall, anchored above the pill. Rows: the header, then a scrolling body on the ground with `overscroll-behavior: contain`. On the home the header grows and the home card climbs 2.5rem over it.
 - **Panel size (ADR-0117):** the customer drags the `resize-handle` at the panel's top-left corner (0.75rem, as wide as the header's left padding, so it never covers Back), from 20rem × 24rem to the window less its edges and the space above the pill. Arrows resize per axis by 1rem (Shift 4rem; up and left grow), Home or a double click restore the initial size, a cancelled gesture restores the size before it. The size is kept in `localStorage` (`tasuke.widget.panel-size:<product-key>`, `…:group:<group-key>`) and fitted to the window on opening and on resize (`test/panel-resize.spec.ts`).
 - **Phone (`max-width: 479.98px`):** the panel fills the screen with no radius and has no resize handle.
+- **Academy:** as wide as the space the page gives it, on the page's own ground (it paints none). Its cards sit in as many columns of at least 20rem as fit, one on a phone; what a search finds and an article keep the 70ch measure of the text, aligned to the start.
 - **Docked foot:** in the launcher (`layout="panel"`), the submit of «Nueva consulta», the thread's «Responder» foot and the chat composer stay at the foot of the panel with a line above them.
 - **Reflow at 320 px and at 200 % text:** message headers wrap the date under the name, status labels wrap (`overflow-wrap: anywhere`), the product name in the header cuts with an ellipsis. Nothing scrolls sideways (`test/layout.spec.ts`, `test/launcher.spec.ts`).
 
@@ -269,14 +271,14 @@ Dark defaults: ink `#e8eaf4`, surface `#12172b`, accent `#a5b4fc`, accent ink `#
 
 - **Float:** the launcher pill and the panel only.
 - **Raised:** the home card, the case card, Support's message cards in `case`.
-- **Flat (1 px line):** list rows, the topic and message cards of the form, the reply card, the quoted question, the customer's message cards (transparent), Support's chat bubbles, the chat day pill.
+- **Flat (1 px line):** list rows, the topic and message cards of the form, the reply card, the quoted question, the customer's message cards (transparent), Support's chat bubbles, the chat day pill, every card of the academy (nothing leads it).
 - **Radii** derive from `r` (`--tasuke-radius`, else the product's 0–24, else 10px):
   - **card:** `min(r × 1.6, r + 6px)`: the panel, cards, list rows (16 at the default);
   - **control:** `min(r × 1.2, r + 2px)`: buttons, fields, selects, the status block, the Tasuke mark (12 at the default);
   - **sm:** `min(r, 6px)`: status labels, quiet links, code blocks, inline images.
   - A radius of 0 squares everything except the round things: the pill, the count, the seal, the chat send button and the day pill.
 - **Drawings, not elevation:** the seal's double ring (`inset 0 0 0 2.5px seal, inset 0 0 0 4px surface, inset 0 0 0 5px seal`).
-- **Icons:** inline SVG on a 20 grid, `currentColor`, `aria-hidden`: chevron, back, close, speech, plus, clock, check, send.
+- **Icons:** inline SVG on a 20 grid, `currentColor`, `aria-hidden`: chevron, back, close, speech, plus, clock, check, send; info, bulb and warning in the notices of an article; magnifier in the academy's search field.
 
 ## Host theming contract (public API)
 
@@ -354,7 +356,7 @@ The header mark, in order:
 
 ## Views
 
-All views live in the launcher's panel, or stand alone as elements the host wires through events.
+The views of a request live in the launcher's panel, or stand alone as elements the host wires through events. The academy lives in a page of the product.
 
 | View | Element | What it shows |
 |---|---|---|
@@ -369,6 +371,10 @@ All views live in the launcher's panel, or stand alone as elements the host wire
 | **Articles** (ADR-0170 §4) | `tasuke-new-ticket` | Only while the product offers its articles. A flat card «Quizás esto te sirva» with at most three: the title in the accent (it is what is pressed), one or two muted lines, a chevron. Under the topic card when a topic brings them; under the message card when only the customer's words do, so what is being written never moves. Under them, one muted line says who sees what is opened, before anything is: «El equipo de soporte puede ver cuáles abres.» (§10). No spinner and no error: a read that is slow or fails says nothing. While the request is being sent none opens: the titles turn muted until the answer arrives. |
 | **Article** (ADR-0170 §4) | `tasuke-new-ticket` | In place of the form, which stays as it was underneath. A flat card with the title and the article (headings, lists, images as wide as the card, tables that move inside their own frame, notices on the sunken fill with an icon and their name in words), then a flat card «¿Resolvió tu consulta?» with «Sí» and «No, continuar», both secondary: neither answer weighs more. In the launcher the header says «Artículo» and its back button returns to the form; standalone, «Volver a tu consulta» sits above. |
 | **Solved by an article** (ADR-0170 §4) | `tasuke-new-ticket` | The raised card of the confirmation: the check, «Nos alegra que lo hayas resuelto» and that no request was sent; then «Volver al inicio» and, for a press by mistake, «Seguir con mi consulta». |
+| **Academy** (ADR-0170 §8) | `tasuke-academy` | In a page of the product. The academy's name, one muted line that says who sees what is opened (§10), the search, and a flat card per topic: its name, up to five articles (the rows of **Articles**) and «Ver los {count} artículos». No mark: the page around it already says whose it is. |
+| **Academy, search** | `tasuke-academy` | How many were found, then one flat card with them, the most useful first, in place of the topics. What was found stays until the next answer, so nothing flickers while the customer writes. With none: Tasu (searching), «No encontramos artículos», «Prueba con otras palabras.» |
+| **Academy, topic** | `tasuke-academy` | «Volver a la academia», the topic's name and a flat card per subtopic. A topic inside a subtopic is a list group of the same card (0.8125rem, muted). |
+| **Academy, article** | `tasuke-academy` | The way back, named after where it leads («Volver a {section}», «Volver a los resultados», «Volver a la academia»), the muted line that says who sees what is opened (a link opens an article before any list is seen), the card of **Article**, then a flat card «¿Te sirvió?» with «Sí» and «No», both secondary. The answer given carries a check and an accent edge, not the tint, and can be changed. |
 | **Sent** | `tasuke-new-ticket` | `role="status"`: a check in the tint, «Enviamos tu consulta {number}», what happens next, «Lo que nos enviaste», then «Ver la consulta» and «Volver al inicio». The header says «Consulta enviada». Focus goes to the heading. |
 | **Thread** | `tasuke-ticket-thread` | The raised case card («Consulta {number} · abierta el {day}», subject, status block with the label and a line per category, the seal when solved), then the history, then the foot with «Responder» and «Puedes cerrar esta ventana; la respuesta quedará aquí.». A request waiting for the customer opens on its last message. |
 | **Reply** (`case`) | `tasuke-ticket-thread` | «Responder» and the request's number and subject; Support's last message quoted («Soporte preguntó · {date}»); a labelled 16 px box «Tu respuesta»; «Cancelar» (keeps the draft) and «Enviar respuesta». The header says «Responder» and Back returns to the request. |
@@ -406,6 +412,7 @@ A 3.5rem vermilion double ring with 済 in Tasuke Seal 600 at 1.625rem, rotated 
 | `tasuke-ticket-thread` (`case`) | `letter`, `letter-customer`, `letter-support`, `letter-body`, `thread-foot`, `reply-button`, `reply`, `reply-head`, `reply-context`, `reply-quote`, `reply-quote-head`, `reply-quote-body`, `reply-input`, `reply-actions`, `cancel` |
 | `tasuke-ticket-thread` (`chat`) | `bubble-row`, `bubble`, `bubble-customer`, `bubble-support`, `bubble-body`, `bubble-time`, `day`, `composer`, `composer-input` |
 | `tasuke-new-ticket` | `form`, `topic-card`, `topic`, `topic-1`, `topic-2`, `topic-3`, `topic-path`, `message-card`, `subject`, `message`, `foot`, `submit`, `sent`, `sent-check`, `sent-text`, `sent-summary`, `sent-actions`, `view-ticket`, `home`, `resolved`, `keep-writing`, `articles`, `article-button`, `articles-note`, `article`, `article-body`, `article-back`, `article-table`, `article-callout`, `article-question`, `article-resolved`, `article-continue`, `link`, `inline-image`, `inline-image-label` |
+| `tasuke-academy` | `header`, `note`, `search`, `search-field`, `found`, `results`, `section`, `all-articles`, `topic`, `back`, `article-button`, `article`, `article-body`, `article-table`, `article-callout`, `article-question`, `article-resolved`, `article-unresolved`, `thanks`, `link`, `inline-image`, `inline-image-label`, `state`, `skeleton`, `error`, `tasu` |
 
 Every status label also exposes `status-new | status-open | status-waiting-customer | status-on-hold | status-solved | status-closed`. The views inside the launcher have their own shadow roots, so their parts are styled through the view tags.
 
@@ -420,7 +427,7 @@ All bubble and are `composed`. Details carry ids only.
 | `tasuke:new-ticket-requested` | `tasuke-my-tickets` | `{}` |
 | `tasuke:all-tickets-requested` | `tasuke-my-tickets layout="home"` | `{}` |
 | `tasuke:home-requested` | `tasuke-new-ticket` («Volver al inicio») | `{}` |
-| `tasuke:article-opened`, `tasuke:article-closed` | `tasuke-new-ticket` (an article opens over the form, or is left) | `{ articleId }` |
+| `tasuke:article-opened`, `tasuke:article-closed` | `tasuke-new-ticket` (an article opens over the form, or is left), `tasuke-academy` (an article opens, or is left, whoever does it) | `{ articleId }` |
 | `tasuke:reply-sent` | `tasuke-ticket-thread` | `{ ticketId, followUp }` |
 | `tasuke:reply-opened` / `tasuke:reply-closed` | `tasuke-ticket-thread` (`case` reply view) | `{ ticketId }` |
 
@@ -429,10 +436,10 @@ Methods: `TasukeLauncher.show()` / `hide()`, `TasukeMyTickets.reload()`, `Tasuke
 ## Accessibility contract
 
 - Target WCAG 2.2 AA. Every action, row, input and icon button has a 2.75rem target.
-- Focus is a 3 px accent outline at 2 px offset (inputs at 0; in the header the outline takes the header ink). Focus moves on view change: to the header title, the back button, the first form field, the sent heading or the reply box. On close it returns to the pill.
+- Focus is a 3 px accent outline at 2 px offset (inputs at 0; in the header the outline takes the header ink). Focus moves on view change: to the header title, the back button, the first form field, the sent heading or the reply box. On close it returns to the pill. In the academy it moves to the title of what the customer opens and, on the way back, to the very row or button they had pressed; a change the page makes moves it only when it was inside.
 - The panel is a modal `<dialog>`, so the page behind is inert. Escape, close or a click outside closes it. The views stay mounted while it is closed, so drafts and a request in flight survive.
 - Message headings are `h4` under the history's `h3` (the case title is the `h2`). In `chat` the author heading is visually hidden.
-- Live regions: loading, the sent view and reply notices are `role="status"`; errors are `role="alert"`.
+- Live regions: loading, the sent view, reply notices, how much a search of the academy found and its «Gracias por tu respuesta.» are `role="status"`; errors are `role="alert"`.
 - Every input is 16 px. The pill's count is `aria-hidden`; the accessible name says it in words.
 - The seal, icons, Tasu, the Tasuke mark and a nameless logo are decorative and hidden. Words carry every state, the waiting status included.
 - Under `prefers-reduced-motion: reduce`, every transition and animation is off, the skeleton included.

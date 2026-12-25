@@ -1,5 +1,6 @@
 import { ArticleImageNotFoundError, ArticleImageTooLargeError, InvalidArticleImageError, UnsupportedArticleImageTypeError } from '../../../knowledge/domain/article-image.errors.js';
 import {
+  AcademySectionNotFoundError,
   ArticleArchivedError,
   ArticleLimitReachedError,
   ArticleNotAllowedError,
@@ -8,6 +9,7 @@ import {
   ArticleNotPublishedError,
   ArticleWithoutChangesError,
   InvalidArticleError,
+  InvalidKnowledgeSettingsError,
 } from '../../../knowledge/domain/article.errors.js';
 import {
   LinearClientRejectedError,
@@ -826,6 +828,8 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [ArticleWithoutChangesError, 409, 'Article without changes'],
   [ArticleNotPublishedError, 409, 'Article not published'],
   [ArticleLimitReachedError, 409, 'Article limit reached'],
+  [AcademySectionNotFoundError, 404, 'Academy section not found'],
+  [InvalidKnowledgeSettingsError, 422, 'Invalid academy settings'],
   // ADR-0170 §1: their images. One that is too big, of another type or that cannot be used is refused as an avatar is; one the caller may not see is a 404.
   [ArticleImageTooLargeError, 413, 'Article image too large'],
   [UnsupportedArticleImageTypeError, 415, 'Unsupported article image type'],

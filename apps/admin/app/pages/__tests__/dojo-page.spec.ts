@@ -15,6 +15,7 @@ import SettingsPage from '../dojo/settings.vue';
 
 /** The pages of Dojo (ADR-0170 §1, §8, §9), outside Nuxt. */
 const ID = '0199a1b2-0000-7000-8000-000000000001';
+const SETTINGS = '/api/knowledge/products/p1/settings';
 const HELP: KnowledgeProduct = { id: 'p1', name: 'Mesa de ayuda', active: true, access: 'EDITOR' };
 const content = { title: 'Cambiar la clave', summary: 'Los pasos', text: '# Entra', topicIds: ['t1'], language: 'es' as const };
 const listed: ArticleListItem = { id: ID, title: content.title, status: 'PUBLISHED', topicIds: ['t1'], language: 'es', hasDraft: false, publishedAt: null, updatedAt: '2026-12-24T12:00:00.000Z', updatedBy: null, review: null };
@@ -29,6 +30,8 @@ let answers: Record<string, unknown>;
 /** The changes the settings send, and the code they are refused with, if any. */
 let sent: unknown[];
 let refused: string | undefined;
+/** What a change of the settings waits for before it is answered. */
+let saved: Promise<void>;
 let api: ReturnType<typeof vi.fn>;
 const router = { push: vi.fn(), replace: vi.fn() };
 const me = { error: ref<unknown>(), refresh: vi.fn(() => Promise.resolve()) };
@@ -60,9 +63,10 @@ beforeEach(() => {
   catalog = { data: ref({ items: products.value }), error: ref(undefined), refresh: vi.fn(() => Promise.resolve()) };
   sent = [];
   refused = undefined;
+  saved = Promise.resolve();
   desk = [];
   answers = {
-    '/api/knowledge/products/p1/settings': { suggestsArticles: false },
+    [SETTINGS]: { suggestsArticles: false, academyName: null },
     '/api/knowledge/articles': { items: [listed] },
     '/api/knowledge/products/p1/topics': { items: [{ id: 't1', productId: 'p1', name: 'Cuenta', parentTopicId: null, depth: 1, archived: false }] },
     [`/api/knowledge/articles/${ID}`]: article,
@@ -81,8 +85,9 @@ beforeEach(() => {
     useDojoTopics,
     useConfigSubmit: (refresh: () => Promise<unknown>) => async (action: unknown) => {
       sent.push(action);
+      await saved;
       if (refused !== undefined) return { ok: false, code: refused };
-      answers['/api/knowledge/products/p1/settings'] = { suggestsArticles: true };
+      answers[SETTINGS] = (action as { settings: unknown }).settings;
       await refresh();
       return { ok: true };
     },
@@ -180,10 +185,17 @@ describe('the page of a new article', () => {
   });
 });
 
-// ADR-0170 §4: «Sugerir artículos en el widget», off by default in every product, and its administrator's to turn on.
+// ADR-0170 §4, §8: «Sugerir artículos en el widget», off by default in every product, and the name of its academy: its administrator's to decide.
 describe('the settings of Dojo', () => {
+  type Wrapper = Awaited<ReturnType<typeof open>>;
   const administered = (): void => void (products.value = [{ ...HELP, access: 'ADMIN' }]);
-  const toggle = (wrapper: Awaited<ReturnType<typeof open>>) => wrapper.get('[data-part="article-suggestions"] [role="switch"]');
+  const toggle = (wrapper: Wrapper) => wrapper.get('[data-part="article-suggestions"] [role="switch"]');
+  const nameField = (wrapper: Wrapper) => wrapper.get<HTMLInputElement>('[data-part="academy-name"] input');
+  async function name(wrapper: Wrapper, value: string): Promise<void> {
+    await nameField(wrapper).setValue(value);
+    await wrapper.get('[data-part="academy-name"] form').trigger('submit');
+    await flushPromises();
+  }
 
   it('says what the setting does and shows it as it is saved, then changed', async () => {
     administered();
@@ -194,7 +206,7 @@ describe('the settings of Dojo', () => {
     expect(wrapper.text()).toContain('nunca se guarda');
     await toggle(wrapper).trigger('click');
     await flushPromises();
-    expect(sent).toEqual([{ kind: 'dojo.suggestions', productId: 'p1', suggestsArticles: true }]);
+    expect(sent).toEqual([{ kind: 'dojo.suggestions', productId: 'p1', settings: { suggestsArticles: true, academyName: null } }]);
     expect(toggle(wrapper).attributes('aria-checked')).toBe('true');
   });
 
@@ -208,11 +220,58 @@ describe('the settings of Dojo', () => {
     expect(toggle(wrapper).attributes('aria-checked')).toBe('false');
   });
 
+  it('gives the academy its name, or takes it away, and leaves the suggestions as they are', async () => {
+    administered();
+    answers[SETTINGS] = { suggestsArticles: true, academyName: null };
+    const wrapper = await open(SettingsPage);
+    expect(wrapper.get('[data-part="academy-name"]').text()).toContain('<tasuke-academy>'); // what puts it in the product
+    expect(nameField(wrapper).element.value).toBe('');
+    await name(wrapper, '  Academia Obralia ');
+    expect(nameField(wrapper).element.value).toBe('Academia Obralia');
+    await name(wrapper, ' ');
+    expect(nameField(wrapper).element.value).toBe('');
+    expect(sent).toEqual(['Academia Obralia', null].map((academyName) => ({ kind: 'dojo.academyName', productId: 'p1', settings: { suggestsArticles: true, academyName } })));
+  });
+
+  it('turns the suggestions on with the name that is saved, and leaves alone the one being written', async () => {
+    administered();
+    answers[SETTINGS] = { suggestsArticles: false, academyName: 'Academia' };
+    const wrapper = await open(SettingsPage);
+    await nameField(wrapper).setValue('Academia Obr');
+    await toggle(wrapper).trigger('click');
+    await flushPromises();
+    expect(sent).toEqual([{ kind: 'dojo.suggestions', productId: 'p1', settings: { suggestsArticles: true, academyName: 'Academia' } }]);
+    expect(nameField(wrapper).element.value).toBe('Academia Obr');
+  });
+
+  it('takes one change at a time: they travel together, so one sent before the other is saved would undo it', async () => {
+    administered();
+    let answer: () => void = () => undefined;
+    saved = new Promise((resolve) => (answer = resolve));
+    const wrapper = await open(SettingsPage);
+    await name(wrapper, 'Academia');
+    expect(toggle(wrapper).attributes('disabled')).toBeDefined();
+    answer();
+    await flushPromises();
+    await toggle(wrapper).trigger('click');
+    await flushPromises();
+    expect(sent.at(-1)).toEqual({ kind: 'dojo.suggestions', productId: 'p1', settings: { suggestsArticles: true, academyName: 'Academia' } });
+  });
+
+  it('says why the API refused the name, and keeps what was written', async () => {
+    administered();
+    refused = 'ARTICLE_NOT_ALLOWED';
+    const wrapper = await open(SettingsPage);
+    await name(wrapper, 'Academia Obralia');
+    expect(wrapper.get('[data-part="academy-name-error"]').text()).toContain(es.errors.ARTICLE_NOT_ALLOWED);
+    expect(nameField(wrapper).element.value).toBe('Academia Obralia');
+  });
+
   it('is not for who does not administer the product: nothing is read, and the page says whose it is', async () => {
     const wrapper = await open(SettingsPage); // an editor
     expect(wrapper.find('[role="switch"]').exists()).toBe(false);
     expect(wrapper.text()).toContain(es.config.forbidden.title);
-    expect(api.mock.calls.map(([url]) => url as string)).not.toContain('/api/knowledge/products/p1/settings');
+    expect(api.mock.calls.map(([url]) => url as string)).not.toContain(SETTINGS);
   });
 });
 
@@ -220,7 +279,7 @@ describe('the settings of Dojo', () => {
 describe('the indicators of Dojo', () => {
   const INDICATORS = '/api/knowledge/products/p1/indicators';
   const COUNTS = '/api/tickets/topic-counts';
-  const did = { shown: 4, opened: 3, resolved: 1, unresolved: 1, tickets: 1 };
+  const did = { shown: 4, opened: 3, resolved: 1, unresolved: 1, tickets: 1, academy: { opened: 2, resolved: 1, unresolved: 0 } };
   const copy = es.dojo.indicators;
   /** Local midnights, as the API is given them: the first day's and the one after the last. */
   const days = (from: Date, to: Date): { from: string; to: string } => ({ from: from.toISOString(), to: to.toISOString() });
@@ -244,6 +303,7 @@ describe('the indicators of Dojo', () => {
     expect(asked(COUNTS)).toEqual([{ productId: 'p1', createdFrom: from, createdTo: to }]);
     expect(rangeText(wrapper, 'indicators-range')).toBe('25 nov 2026 – 24 dic 2026');
     expect(wrapper.get('[data-part="indicators-shown"]').text()).toContain('4');
+    expect(wrapper.get('[data-part="academy-opened"]').text()).toContain('2');
     expect(wrapper.get('[data-part="uncovered-topic"]').text()).toContain('Cuenta');
   });
 
@@ -303,7 +363,8 @@ describe('the indicators of Dojo', () => {
   });
 
   it('take only the administrator of the product to the setting that turns the suggestions on', async () => {
-    answers[INDICATORS] = { suggestsArticles: false, totals: { shown: 0, opened: 0, resolved: 0, unresolved: 0, tickets: 0 }, items: [] };
+    const none = { opened: 0, resolved: 0, unresolved: 0 };
+    answers[INDICATORS] = { suggestsArticles: false, totals: { shown: 0, ...none, tickets: 0, academy: none }, items: [] };
     const editor = await open(IndicatorsPage);
     expect(editor.text()).toContain(copy.off.title);
     expect(editor.find('a[href="/dojo/settings"]').exists()).toBe(false);

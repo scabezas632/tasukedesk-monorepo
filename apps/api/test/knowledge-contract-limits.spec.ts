@@ -1,9 +1,11 @@
-import { articleLanguageSchema, articleStatusSchema, createArticleRequestSchema, MAX_ARTICLE_IMAGE_BYTES, MAX_ARTICLE_IMAGES, MAX_ARTICLE_SUMMARY, MAX_ARTICLE_TEXT, MAX_ARTICLE_TITLE, MAX_ARTICLE_TOPICS, MAX_SUGGESTED_ARTICLES } from '@tasuke/contracts';
+import { articleLanguageSchema, articlePlaceSchema, articleStatusSchema, createArticleRequestSchema, knowledgeSettingsSchema, MAX_ACADEMY_NAME, MAX_ARTICLE_IMAGE_BYTES, MAX_ARTICLE_IMAGES, MAX_ARTICLE_SUMMARY, MAX_ARTICLE_TEXT, MAX_ARTICLE_TITLE, MAX_ARTICLE_TOPICS, MAX_SUGGESTED_ARTICLES } from '@tasuke/contracts';
 import { describe, expect, it } from 'vitest';
 import * as images from '../src/knowledge/domain/article-image.js';
+import { ReadingPlace } from '../src/knowledge/domain/article-reading.js';
 import { MAX_SUGGESTIONS } from '../src/knowledge/domain/article-suggestions.js';
 import * as domain from '../src/knowledge/domain/article.js';
 import type { ArticleContent } from '../src/knowledge/domain/article.js';
+import * as settings from '../src/knowledge/domain/knowledge-settings.js';
 import { DefaultDomainContextFactory } from '../src/shared/kernel/domain-context.js';
 import { FakeClock } from './fakes/fake-clock.js';
 import { FakeIdGenerator } from './fakes/fake-id-generator.js';
@@ -19,7 +21,8 @@ describe('the limits of the article contracts are the limits of the domain', () 
   it('writes the same numbers, states and languages', () => {
     expect([MAX_ARTICLE_TITLE, MAX_ARTICLE_SUMMARY, MAX_ARTICLE_TEXT, MAX_ARTICLE_TOPICS]).toEqual([domain.MAX_ARTICLE_TITLE, domain.MAX_ARTICLE_SUMMARY, domain.MAX_ARTICLE_TEXT, domain.MAX_ARTICLE_TOPICS]);
     expect([MAX_ARTICLE_IMAGES, MAX_ARTICLE_IMAGE_BYTES]).toEqual([domain.MAX_ARTICLE_IMAGES, images.MAX_ARTICLE_IMAGE_BYTES]);
-    expect(MAX_SUGGESTED_ARTICLES).toBe(MAX_SUGGESTIONS);
+    expect([MAX_SUGGESTED_ARTICLES, MAX_ACADEMY_NAME]).toEqual([MAX_SUGGESTIONS, settings.MAX_ACADEMY_NAME]);
+    expect(articlePlaceSchema.options).toEqual(Object.values(ReadingPlace));
     expect(articleLanguageSchema.options).toEqual([...domain.ARTICLE_LANGUAGES]);
     expect(articleStatusSchema.options).toEqual(['DRAFT', 'PUBLISHED', 'ARCHIVED'] satisfies domain.ArticleStatus[]);
   });
@@ -37,6 +40,14 @@ describe('the limits of the article contracts are the limits of the domain', () 
     const draft = content({ [field]: value });
     expect(createArticleRequestSchema.safeParse({ ...draft, productId }).success).toBe(true);
     expect(domain.Article.create({ productId, content: draft }, ctx).isOk()).toBe(accepted);
+  });
+
+  it.each([
+    ['😀'.repeat(MAX_ACADEMY_NAME), true],
+    ['x'.repeat(MAX_ACADEMY_NAME + 1), false],
+  ] as const)('lets the domain judge the length of the name of the academy (%#)', (academyName, accepted) => {
+    expect(knowledgeSettingsSchema.safeParse({ suggestsArticles: false, academyName }).success).toBe(true);
+    expect(settings.KnowledgeSettings.initial(productId).change({ suggestsArticles: false, academyName }, ctx).isOk()).toBe(accepted);
   });
 
   it('takes as many topics as the domain, and not one more', () => {

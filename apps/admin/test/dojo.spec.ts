@@ -122,7 +122,7 @@ test('the administrator gives, changes and removes a role of Dojo in Â«PersonasÂ
   await picture(page, 'personas-desk');
 });
 
-test('the administrator of the product turns the suggestions of the widget on, and nobody else has that page @critical', async ({ page, browser }) => {
+test('the administrator of the product turns the suggestions of the widget on and names its academy, and nobody else has that page @critical', async ({ page, browser }) => {
   test.setTimeout(90_000);
   const world = await seedWorkspace();
   await signIn(page, world.agent);
@@ -136,8 +136,13 @@ test('the administrator of the product turns the suggestions of the widget on, a
   await suggestions.click();
   await expect(page.getByText(message('dojo.settings.suggestions.on'))).toBeVisible();
   await expect(suggestions).toBeChecked();
+  const name = page.getByLabel(message('dojo.settings.academy.label'));
+  await name.fill('Academia Obralia');
+  await name.press('Enter');
+  await expect(page.getByText(message('dojo.settings.academy.named'))).toBeVisible();
   await page.reload();
   await expect(suggestions).toBeChecked();
+  await expect(name).toHaveValue('Academia Obralia');
   await picture(page, 'dojo-settings-on');
 
   const other = await (await browser.newContext({ locale: 'es-ES', timezoneId: 'UTC' })).newPage();

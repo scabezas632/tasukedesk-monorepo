@@ -6,7 +6,7 @@ import { parseAppVersion } from '../../../config/app-version.config.js';
 export const DEFAULT_WIDGET_BUNDLE_DIR = '/app/widget';
 
 export interface WidgetBundleConfig {
-  /** `WIDGET_BUNDLE_DIR` (default `/app/widget`): the directory that holds `tasuke-widget.js` and its `.br`/`.gz` forms, resolved against the working directory. */
+  /** `WIDGET_BUNDLE_DIR` (default `/app/widget`): the directory that holds `tasuke-widget.js`, `tasuke-academy.js` and their `.br`/`.gz` forms, resolved against the working directory. */
   readonly directory: string;
   /** `TASUKE_VERSION`: the version the versioned URL serves (ADR-0113 §1); absent in a local build, which has the stable URL only (decision 7). */
   readonly version?: string;

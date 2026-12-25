@@ -1,11 +1,13 @@
-import type { ArticleBlock, ArticleCallout, ArticleCalloutKind, ArticleSuggestion, ArticleTable } from '@tasuke/sdk';
+import type { ArticleBlock, ArticleCallout, ArticleCalloutKind, ArticleTable, OfferedArticle } from '@tasuke/sdk';
 import { css, html, nothing } from 'lit';
 import type { TemplateResult } from 'lit';
-import type { ArticleSuggestions } from './article-suggestions.js';
+import type { ArticleReader, OpenArticle } from './article-reader.js';
+import type { MessageKey } from '../i18n/messages.js';
 import { bulb, chevron, info, warning } from './icons.js';
 import { inlines, renderMarkdown } from './message-body.js';
 import type { BodyFiles } from './message-body.js';
 import { renderState } from './state-view.js';
+import type { StateView } from './state-view.js';
 import type { TasukeElement } from './tasuke-element.js';
 
 export const articleStyles = css`
@@ -88,6 +90,12 @@ export const articleStyles = css`
     align-self: start;
     margin-inline-start: calc(-1 * var(--_space-2));
   }
+  .article-view > .card {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--_space-4);
+    padding: var(--_space-4);
+  }
   .article-view h2 {
     font-size: 1.1875rem;
     overflow-wrap: anywhere;
@@ -166,37 +174,42 @@ export const articleStyles = css`
   }
 `;
 
-/** What pressing an article does; nothing while `locked` (the request is being sent). */
+/** What pressing an article does, and the row pressed; nothing while `locked` (the request is being sent). */
 export interface ArticleListOptions {
-  readonly locked: boolean;
-  readonly open: (article: ArticleSuggestion) => void;
+  readonly locked?: boolean;
+  readonly open: (article: OfferedArticle, row: Element) => void;
+}
+
+/** Articles to choose from: the title is what is pressed, one or two lines say what each is about. Part `article-button`. */
+export function renderArticleList(items: readonly OfferedArticle[], { locked = false, open }: ArticleListOptions): TemplateResult {
+  return html`<ul>
+    ${items.map(
+      (article) =>
+        html`<li>
+          <button
+            type="button"
+            class="article-button"
+            part="article-button"
+            data-article=${article.id}
+            lang=${article.language}
+            aria-disabled=${locked ? 'true' : 'false'}
+            @click=${(event: Event) => (locked ? undefined : open(article, event.currentTarget as Element))}
+          >
+            <span class="article-title">${article.title}</span> <span class="article-summary">${article.summary}</span>${chevron('')}
+          </button>
+        </li>`,
+    )}
+  </ul>`;
 }
 
 /**
- * The articles offered for the request: the title is what is pressed, one or two lines say what each is about. Under them, who sees
- * what is opened (ADR-0170 §10), said before anything is. Parts `articles`, `article-button` and `articles-note`.
+ * The articles offered for the request. Under them, who sees what is opened (ADR-0170 §10), said before anything is. Parts `articles`, `article-button` and
+ * `articles-note`.
  */
-export function renderArticles(element: TasukeElement, items: readonly ArticleSuggestion[], { locked, open }: ArticleListOptions): TemplateResult {
+export function renderArticles(element: TasukeElement, items: readonly OfferedArticle[], options: ArticleListOptions): TemplateResult {
   return html`<section class="card articles" part="articles" aria-labelledby="articles-title">
     <h3 id="articles-title">${element.t('articles.title')}</h3>
-    <ul>
-      ${items.map(
-        (article) =>
-          html`<li>
-            <button
-              type="button"
-              class="article-button"
-              part="article-button"
-              data-article=${article.id}
-              lang=${article.language}
-              aria-disabled=${locked ? 'true' : 'false'}
-              @click=${() => (locked ? undefined : open(article))}
-            >
-              <span class="article-title">${article.title}</span> <span class="article-summary">${article.summary}</span>${chevron('')}
-            </button>
-          </li>`,
-      )}
-    </ul>
+    ${renderArticleList(items, options)}
     <p class="articles-note" part="articles-note">${element.t('articles.note')}</p>
   </section>`;
 }
@@ -210,25 +223,16 @@ export interface ArticleActions {
 }
 
 /**
- * The open article, in place of the form: its title, its words and, at the end, «¿Resolvió tu consulta?». Neither answer weighs more than the other. In the launcher's
- * panel its header has the way back, so the article has none of its own. Parts: `article-back`, `article`, `article-body`, `article-table`, `article-callout`,
- * `article-question`, `article-resolved`, `article-continue`.
+ * The open article, in place of the form, and at the end «¿Resolvió tu consulta?». Neither answer weighs more than the other. In the launcher's panel its header has the way
+ * back, so the article has none of its own. Parts: `article-back`, those of `renderArticleCard`, `article-question`, `article-resolved`, `article-continue`.
  */
-export function renderArticle(element: TasukeElement, articles: ArticleSuggestions, inPanel: boolean, actions: ArticleActions): TemplateResult | typeof nothing {
-  const article = articles.open;
+export function renderArticle(element: TasukeElement, reader: ArticleReader, inPanel: boolean, actions: ArticleActions): TemplateResult | typeof nothing {
+  const article = reader.open;
   if (article === undefined) return nothing;
-  const { body } = article;
   return html`<div class="article-view">
     ${inPanel ? nothing : html`<button type="button" class="quiet" part="article-back" @click=${actions.back}>${element.t('articles.back')}</button>`}
-    <article class="card" part="article" lang=${article.language} aria-labelledby="article-title">
-      <h2 id="article-title" tabindex="-1">${article.title}</h2>
-      ${body.kind === 'ready'
-        ? html`<div class="article-body markdown" part="article-body">
-            ${body.document === undefined ? html`<p class="plain">${body.text}</p>` : body.document.blocks.map((block) => renderBlock(element, block, filesOf(element, articles)))}
-          </div>`
-        : renderState(element, body.kind === 'loading' ? body : { kind: 'error', textKey: body.reason, retry: () => articles.retry() })}
-    </article>
-    ${body.kind === 'ready'
+    ${renderArticleCard(element, reader, article)}
+    ${article.body.kind === 'ready'
       ? html`<section class="card question" part="article-question" aria-labelledby="question-title">
           <h3 id="question-title">${element.t('articles.question')}</h3>
           <div class="question-actions">
@@ -240,9 +244,26 @@ export function renderArticle(element: TasukeElement, articles: ArticleSuggestio
   </div>`;
 }
 
+/** An article: its title, once known, and its words, or why they are not here. Parts `article`, `article-body`, `article-table`, `article-callout`. */
+export function renderArticleCard(element: TasukeElement, reader: ArticleReader, { title, language, body }: OpenArticle): TemplateResult {
+  const named = title !== undefined;
+  return html`<article class="card" part="article" lang=${language ?? nothing} aria-labelledby=${named ? 'article-title' : nothing} aria-label=${named ? nothing : element.t('articles.view')}>
+    ${named ? html`<h2 id="article-title" tabindex="-1">${title}</h2>` : nothing}
+    ${body.kind === 'ready'
+      ? html`<div class="article-body markdown" part="article-body">
+          ${body.document === undefined ? html`<p class="plain">${body.text}</p>` : body.document.blocks.map((block) => renderBlock(element, block, filesOf(element, reader)))}
+        </div>`
+      : html`<div lang=${element.language}>${renderState(element, body.kind === 'loading' ? body : errorOf(body.reason, reader))}</div>`}
+  </article>`;
+}
+
+/** An article that is not there would not be there again. */
+const errorOf = (reason: MessageKey, reader: ArticleReader): StateView =>
+  reason === 'errors.ARTICLE_NOT_FOUND' ? { kind: 'error', textKey: reason, pose: 'searching' } : { kind: 'error', textKey: reason, retry: () => reader.retry() };
+
 /** An article names images only, never files (`FILE_NOT_ALLOWED`). */
-const filesOf = (element: TasukeElement, articles: ArticleSuggestions): BodyFiles => ({
-  imageSource: (imageId) => articles.images.get(imageId),
+const filesOf = (element: TasukeElement, reader: ArticleReader): BodyFiles => ({
+  imageSource: (imageId) => reader.images.get(imageId),
   canDownload: () => false,
   download: () => undefined,
   failure: () => undefined,

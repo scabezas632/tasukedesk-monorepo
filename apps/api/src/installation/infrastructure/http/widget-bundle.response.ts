@@ -79,4 +79,4 @@ export function sendWidgetBundle(
 
 /** The OpenAPI description of a bundle answer: one ES module, as JavaScript text. */
 export const ApiWidgetBundle = (description: string): MethodDecorator =>
-  ApiResponse({ status: 200, description, content: { 'text/javascript': { schema: { type: 'string', description: 'The widget bundle: one ES module with Lit and the SDK inside' } } } });
+  ApiResponse({ status: 200, description, content: { 'text/javascript': { schema: { type: 'string', description: 'A widget bundle: one ES module with Lit and the SDK inside' } } } });

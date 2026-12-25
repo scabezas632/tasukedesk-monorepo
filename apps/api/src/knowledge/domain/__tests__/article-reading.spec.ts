@@ -7,9 +7,9 @@ const at = (iso: string) => new Date(iso);
 describe('the articles a customer read', () => {
   it('are told once each, as they were read last, the newest first', () => {
     const readings = [
-      { articleId: 'a', readAt: at('2026-12-24T09:00:00Z'), resolved: false },
-      { articleId: 'b', readAt: at('2026-12-24T10:00:00Z'), resolved: null },
-      { articleId: 'a', readAt: at('2026-12-24T11:00:00Z'), resolved: true },
+      { articleId: 'a', place: 'REQUEST' as const, readAt: at('2026-12-24T09:00:00Z'), resolved: false },
+      { articleId: 'b', place: 'ACADEMY' as const, readAt: at('2026-12-24T10:00:00Z'), resolved: null },
+      { articleId: 'a', place: 'REQUEST' as const, readAt: at('2026-12-24T11:00:00Z'), resolved: true },
     ];
     expect(latestPerArticle(readings)).toEqual([readings[2], readings[1]]);
     expect(latestPerArticle([])).toEqual([]);

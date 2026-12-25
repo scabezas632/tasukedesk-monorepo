@@ -1,6 +1,5 @@
 import { createClient, GROUP_KEY_HEADER, PRODUCT_KEY_HEADER, TasukeApiError, TasukeNetworkError, toApiError } from '@tasuke/sdk';
 import type {
-  ArticleSuggestion,
   Attachment,
   CustomerAliasList,
   CustomerArticle,
@@ -10,6 +9,8 @@ import type {
   CustomerTicketList,
   CustomerTicketView,
   CustomerTopicList,
+  OfferedArticle,
+  RecordArticleReadingRequestPlace,
   SuggestArticlesRequest,
   SystemContextRequest,
   TicketCustomFields,
@@ -244,7 +245,7 @@ export class WidgetApi {
    * ADR-0170 §4: at most three articles for the request being written, the best first. What the customer has written and not sent goes in the body, only to be
    * compared: the API neither keeps nor logs it. Asked only while the form says `suggestsArticles`.
    */
-  async suggestArticles(request: SuggestArticlesRequest): Promise<readonly ArticleSuggestion[]> {
+  async suggestArticles(request: SuggestArticlesRequest): Promise<readonly OfferedArticle[]> {
     const text = request.text?.slice(0, MAX_SUGGESTION_TEXT);
     return (await this.call(() => this.client.customerArticlesSuggest({ ...request, ...(text === undefined ? {} : { text }) }))).items;
   }
@@ -254,22 +255,22 @@ export class WidgetApi {
     await this.call(() => this.client.customerArticlesShown({ articleIds: [...articleIds], ...(aliasId === undefined ? {} : { aliasId }) }));
   }
 
-  /** What is published of an article of the customer's product (for a group, of the alias's product). */
-  article(articleId: string, aliasId?: string): Promise<CustomerArticle> {
-    return this.call(() => this.client.customerArticlesRead(articleId, aliasId === undefined ? {} : { aliasId }));
+  /** What is published of an article of the customer's product, or of any product of their group. */
+  article(articleId: string): Promise<CustomerArticle> {
+    return this.call(() => this.client.customerArticlesRead(articleId));
   }
 
   /**
-   * ADR-0170 §4: the customer opened the article or, with `resolved`, said whether it solved their request. The agents who read the ticket they open next see it, which the
-   * widget says before anything is opened.
+   * ADR-0170 §4: the customer opened the article or, with `resolved`, answered what `place` asks them: whether it solved their request, or whether it was of use. The agents who
+   * read the ticket they open next see it, which every element says before anything is opened.
    */
-  async recordArticleReading(articleId: string, aliasId?: string, resolved?: boolean): Promise<void> {
-    await this.call(() => this.client.customerArticlesRecordReading(articleId, { ...(aliasId === undefined ? {} : { aliasId }), ...(resolved === undefined ? {} : { resolved }) }));
+  async recordArticleReading(articleId: string, place: RecordArticleReadingRequestPlace, resolved?: boolean): Promise<void> {
+    await this.call(() => this.client.customerArticlesRecordReading(articleId, { place, ...(resolved === undefined ? {} : { resolved }) }));
   }
 
   /** The bytes of an image an article shows: like a file of a request, the route asks for the token, so the caller turns the `Blob` into an object URL. */
-  articleImage(imageId: string, aliasId?: string): Promise<Blob> {
-    return this.call(() => this.client.customerArticlesImage(imageId, aliasId === undefined ? {} : { aliasId }));
+  articleImage(articleId: string, imageId: string): Promise<Blob> {
+    return this.call(() => this.client.customerArticlesImage(articleId, imageId));
   }
 
   /**
@@ -293,6 +294,11 @@ export class WidgetApi {
    */
   downloadAttachment(ticketId: string, attachmentId: string): Promise<Blob> {
     return this.call(() => this.client.attachmentsDownload(ticketId, attachmentId));
+  }
+
+  /** A call that only one element makes (`academy-api.ts`): kept out of this class, which every element carries. */
+  request<T>(ask: (client: TasukeClient) => Promise<T>): Promise<T> {
+    return this.call(() => ask(this.client));
   }
 
   private async call<T>(request: () => Promise<T>): Promise<T> {

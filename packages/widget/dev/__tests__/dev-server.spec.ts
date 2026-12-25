@@ -1,8 +1,10 @@
 // @vitest-environment node
 import { createClient, TasukeApiError } from '@tasuke/sdk';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { readAcademy, readSection, searchArticles } from '../../src/api/academy-api.ts';
 import { WidgetApi } from '../../src/api/widget-api.ts';
 import { startDevServer } from '../dev-server.ts';
+import { DEMO_ACADEMY, DEMO_IMAGE } from '../demo-articles.ts';
 import { DEMO_ALIASES, DEMO_PROJECTS } from '../demo-seed.ts';
 import { DEFAULT_APPEARANCE, GROUP_NAME } from '../fake-api.ts';
 import type { DevServer } from '../dev-server.ts';
@@ -139,6 +141,29 @@ describe('the fake customer API', () => {
     await expect(apiAs('ana').openTicket({ body: 'Hola', context: { nested: { a: 1 } } as never })).rejects.toMatchObject({ status: 422, errors: [{ pointer: '#/context' }] });
   });
 
+  // ADR-0170 §8: the academy, as `customer-academy.ts` of the real API answers it.
+  it('answers the academy of the product by first-level topic, what no topic leads to last, and a section with its topics', async () => {
+    const ana = apiAs('ana');
+    const { name, sections } = await readAcademy(ana);
+    expect(name).toBe(DEMO_ACADEMY);
+    expect(sections.map(({ label, articleCount, articles }) => [label, articleCount, articles.length])).toEqual([['Aplicación móvil', 7, 5], ['Facturación', 2, 2], ['Presupuestos', 2, 2], [null, 1, 1]]);
+    const app = await readSection(ana, sections[0]?.id ?? '');
+    expect([app.articles.length, ...app.topics.map((topic) => [topic.name, topic.depth, topic.articles.length])]).toEqual([2, ['Problema de inicio de sesión', 1, 3], ['Subir archivos', 1, 2]]);
+    expect(await readSection(ana, 'other')).toMatchObject({ label: null, topics: [], articles: [{ title: 'Cómo leer el avance financiero' }] });
+    await expect(readSection(ana, 'nothing')).rejects.toMatchObject({ status: 404, code: 'ACADEMY_SECTION_NOT_FOUND' });
+  });
+
+  it('finds articles by their words, gives one with its image, and takes what the customer says of it', async () => {
+    const ana = apiAs('ana');
+    const [found] = await searchArticles(ana, 'aplicacion SESIÓN', 'es');
+    const { id, text } = await ana.article(found?.id ?? '');
+    expect(text).toContain(`attachment:${DEMO_IMAGE}`);
+    expect((await ana.articleImage(id, DEMO_IMAGE)).type).toBe('image/svg+xml');
+    await expect(ana.recordArticleReading(id, 'ACADEMY', true)).resolves.toBeUndefined();
+    await expect(ana.article('0198f0c1-7b2e-7c3a-9d41-5a6e2f8b1f01')).rejects.toMatchObject({ status: 404, code: 'ARTICLE_NOT_FOUND' });
+    expect(await searchArticles(ana, 'nada de esto', 'es')).toEqual([]);
+  });
+
   it('refuses a token for another product', async () => {
     await expect(apiAs('ana', 'another-product').listMyTickets()).rejects.toMatchObject({ status: 401, code: 'CUSTOMER_AUTHENTICATION_FAILED' });
   });
@@ -166,6 +191,12 @@ describe('the fake customer API', () => {
       expect(await appearance.widgetAppearanceLoad()).toMatchObject({ appearance: { productName: GROUP_NAME } });
       const both = await fetch(`${server.url}/v1/me/tickets`, { headers: { authorization: `Bearer ${await tokenFor('ana')}`, 'product-key': server.productKey, 'group-key': server.groupKey } });
       expect(both.status).toBe(401);
+    });
+
+    it('answers its academy by alias, without a name', async () => {
+      const { name, sections } = await readAcademy(groupAs('ana'));
+      expect([name, ...sections.map(({ id, label, articleCount }) => [id, label, articleCount])]).toEqual([null, [facturas?.id, 'Facturas', 2], [app?.id, 'App de obra', 7]]);
+      expect(await readSection(groupAs('ana'), app?.id ?? '')).toMatchObject({ label: 'App de obra', topics: [{ depth: 1 }, { depth: 1 }] });
     });
 
     it('opens a request through an alias, with a topic under it only, and lists it with the alias label', async () => {

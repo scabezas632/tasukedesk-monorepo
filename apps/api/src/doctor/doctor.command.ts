@@ -48,7 +48,7 @@ export async function diagnoseInstallation(env: NodeJS.ProcessEnv, options: Pick
       publicUrl: new NodePublicUrlProbe(),
       clock,
       migrations: MIGRATIONS,
-      widgetBundle: (directory) => loadWidgetBundle(directory),
+      widgetBundle: (directory, file) => loadWidgetBundle(directory, file),
       ...options, // ADR-0052 §5: the API passes the Gmail client it saved; without it the doctor reads the id from the directory (`runDoctor`)
     });
   } finally {

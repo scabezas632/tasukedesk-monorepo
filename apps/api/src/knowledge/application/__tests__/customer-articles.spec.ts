@@ -2,13 +2,14 @@ import { Readable } from 'node:stream';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { FakeKnowledgeCustomers } from '../../../../test/fakes/fake-knowledge-customers.js';
 import { InMemoryArticleRepository } from '../../../../test/fakes/in-memory-article.repository.js';
 import { InMemoryKnowledgeSettingsRepository } from '../../../../test/fakes/in-memory-knowledge-settings.repository.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
-import { None, Ok, Some } from '../../../shared/kernel/result.js';
+import { Ok } from '../../../shared/kernel/result.js';
 import { ArticleImageNotFoundError } from '../../domain/article-image.errors.js';
 import { ArticleNotFoundError } from '../../domain/article.errors.js';
 import { Article } from '../../domain/article.js';
@@ -19,6 +20,7 @@ import { ArticleTermIndex } from '../article-term-index.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000ab';
+const FOREIGN_PRODUCT = '00000000-0000-7000-8000-0000000000ac';
 const GROUP = '00000000-0000-7000-8000-0000000000b1';
 const ALIAS = '00000000-0000-7000-8000-0000000000b2';
 const ACCESS = '00000000-0000-7000-8000-0000000000c1';
@@ -29,7 +31,7 @@ const ANA = '00000000-0000-7000-8000-0000000000e1';
 const customer: ActorRef = { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: ANA, productId: PRODUCT, companyScope: false };
 const ofGroup: ActorRef = { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: ANA, groupId: GROUP, companyScope: false };
 
-/** ADR-0170 §2, §4: what a customer gets of the academy from the form of the widget. */
+/** ADR-0170 §2, §4: the articles a customer is offered before a ticket, and what they read of one. */
 describe('the articles of a customer', () => {
   let articles: InMemoryArticleRepository;
   let settings: InMemoryKnowledgeSettingsRepository;
@@ -51,7 +53,7 @@ describe('the articles of a customer', () => {
   };
   const turn = async (on: boolean, productId = PRODUCT): Promise<void> => {
     const current = await settings.of(productId);
-    current.suggestArticles(on, ctx());
+    expectOk(current.change({ suggestsArticles: on, academyName: null }, ctx()));
     expectOk(await settings.save(current));
   };
   const suggest = async (query: { topicId?: string; text?: string; aliasId?: string }, actor: ActorRef = customer) => (await new SuggestArticles(deps).execute({ actor, ...query })).map((article) => article.id);
@@ -72,13 +74,7 @@ describe('the articles of a customer', () => {
             { id: PASSWORDS, productId, name: 'Claves', parentTopicId: ACCESS, depth: 2, archived: false },
           ]),
       },
-      customers: {
-        sourceOf: (actor, aliasId) => {
-          if (actor.type !== 'CONTACT') return Promise.resolve(None);
-          if ('productId' in actor) return Promise.resolve(aliasId === undefined ? Some({ productId: actor.productId }) : None);
-          return Promise.resolve(aliasId === ALIAS ? Some({ productId: OTHER_PRODUCT, topicId: ACCESS }) : None);
-        },
-      },
+      customers: new FakeKnowledgeCustomers({ productIds: [PRODUCT, OTHER_PRODUCT], aliases: [{ id: ALIAS, label: 'Entrar', productId: OTHER_PRODUCT, topicId: ACCESS }] }),
     };
     await turn(true);
   });
@@ -144,15 +140,21 @@ describe('the articles of a customer', () => {
     });
   });
 
-  describe('opened in the widget', () => {
-    const read = (articleId: string, actor: ActorRef = customer, aliasId?: string) => new GetCustomerArticle(deps).execute({ actor, articleId, aliasId });
+  describe('opened', () => {
+    const read = (articleId: string, actor: ActorRef = customer) => new GetCustomerArticle(deps).execute({ actor, articleId });
 
     it('says what is published, and nothing of who wrote it', async () => {
       const id = await published();
       expect(expectOk(await read(id.toUpperCase()))).toEqual({ id, title: 'Cambiar la clave', summary: 'Los pasos.', text: 'Abre **tu perfil**.', language: 'es' });
     });
 
-    it.each<[string, () => Promise<[string, ActorRef?, string?]>]>([
+    it('is read whether the product suggests articles or not: that it is published is all it takes', async () => {
+      const id = await published();
+      await turn(false);
+      expect(expectOk(await read(id)).id).toBe(id);
+    });
+
+    it.each<[string, () => Promise<[string, ActorRef?]>]>([
       ['one that does not exist', () => Promise.resolve([IMAGE])],
       ['what is not an id', () => Promise.resolve(['nada'])],
       ['one of another product', async () => [await published({}, OTHER_PRODUCT)]],
@@ -161,22 +163,14 @@ describe('the articles of a customer', () => {
         await change(id, (article) => expectOk(article.archive(ctx())));
         return [id];
       }],
-      ['one of a product that has them off', async () => {
-        const id = await published();
-        await turn(false);
-        return [id];
-      }],
       ['one asked for by an agent', async () => [await published(), { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ANA, tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }], teamIds: [] }]],
-      ['one asked for from a group without its alias', async () => [await published({}, OTHER_PRODUCT), ofGroup]],
+      ['one of a product that is not in the group', async () => [await published({}, FOREIGN_PRODUCT), ofGroup]],
     ])('is the same not found for %s', async (_name, given) => {
-      await turn(true, OTHER_PRODUCT);
       expectErr(await read(...(await given())), ArticleNotFoundError);
     });
 
-    it('is read through the alias of a group', async () => {
-      await turn(true, OTHER_PRODUCT);
-      const id = await published({}, OTHER_PRODUCT);
-      expect(expectOk(await read(id, ofGroup, ALIAS)).id).toBe(id);
+    it('is read from a group when any of its products published it', async () => {
+      for (const id of [await published(), await published({}, OTHER_PRODUCT)]) expect(expectOk(await read(id, ofGroup)).id).toBe(id);
     });
   });
 
@@ -188,18 +182,22 @@ describe('the articles of a customer', () => {
         return Promise.resolve(Ok({ size: 1, content: Readable.from([Uint8Array.of(1)]) }));
       },
     };
-    const read = (actor: ActorRef, aliasId?: string) => new ReadCustomerArticleImage({ ...deps, images }).execute({ actor, imageId: IMAGE, aliasId });
+    const read = (articleId: string, actor: ActorRef = customer) => new ReadCustomerArticleImage({ ...deps, images }).execute({ actor, articleId, imageId: IMAGE });
     beforeEach(() => void asked.splice(0));
 
-    it('are those the product publishes, of the product of the customer', async () => {
-      expectOk(await read(customer));
-      expect(asked).toEqual([`${TEST_TENANT_ID}/${PRODUCT}/${IMAGE}`]);
+    it('are those that the product of the article publishes', async () => {
+      const [own, other] = [await published(), await published({}, OTHER_PRODUCT)];
+      expectOk(await read(own));
+      expectOk(await read(other, ofGroup));
+      expect(asked).toEqual([`${TEST_TENANT_ID}/${PRODUCT}/${IMAGE}`, `${TEST_TENANT_ID}/${OTHER_PRODUCT}/${IMAGE}`]);
     });
 
-    it('are not found while the product has them off, nor without a product', async () => {
-      await turn(false);
-      expectErr(await read(customer), ArticleImageNotFoundError);
-      expectErr(await read(ofGroup), ArticleImageNotFoundError);
+    it('are not found without an article the customer reads', async () => {
+      const archived = await published();
+      await change(archived, (article) => expectOk(article.archive(ctx())));
+      for (const [articleId, actor] of [[await published({}, OTHER_PRODUCT), customer], [await published({}, FOREIGN_PRODUCT), ofGroup], [archived, customer], [IMAGE, customer], ['nada', customer]] as const) {
+        expectErr(await read(articleId, actor), ArticleImageNotFoundError);
+      }
       expect(asked).toEqual([]);
     });
   });

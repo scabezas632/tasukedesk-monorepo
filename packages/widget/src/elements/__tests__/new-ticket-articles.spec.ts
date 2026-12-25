@@ -42,7 +42,7 @@ describe('<tasuke-new-ticket> with the articles of the product', () => {
     'POST /v1/me/article-suggestions': respond.json({ items: [suggestion(), suggestion(OTHER, 'Invite someone', 'en')] }),
     'POST /v1/me/article-suggestions/shown': () => new Response(null, { status: 204 }),
     [`GET /v1/me/articles/${ARTICLE}`]: respond.json(article),
-    [`GET /v1/me/article-images/${IMAGE}`]: () => new Response(new Blob(['x'], { type: 'image/webp' }), { status: 200, headers: { 'content-type': 'image/webp' } }),
+    [`GET /v1/me/articles/${ARTICLE}/images/${IMAGE}`]: () => new Response(new Blob(['x'], { type: 'image/webp' }), { status: 200, headers: { 'content-type': 'image/webp' } }),
     [`PUT /v1/me/articles/${ARTICLE}/reading`]: () => new Response(null, { status: 204 }),
     'POST /v1/tickets': respond.json({ id: ids.a, number: 'OBR-1050' }, 201),
     ...overrides,
@@ -286,19 +286,19 @@ describe('<tasuke-new-ticket> with the articles of the product', () => {
   });
 
   it.each([
-    ['article-resolved', { resolved: true }],
-    ['article-continue', { resolved: false }],
-  ])('tells the API that it was opened, and then the answer of %s', async (name, answer) => {
+    ['article-resolved', true],
+    ['article-continue', false],
+  ])('tells the API that it was opened in a request, and then the answer of %s', async (name, resolved) => {
     const { api, element } = await opened();
-    expect(readings(api.calls)).toEqual([{}]);
+    expect(readings(api.calls)).toEqual([{ place: 'REQUEST' }]);
     await click(element, part(element, name));
-    expect(readings(api.calls)).toEqual([{}, answer]);
+    expect(readings(api.calls)).toEqual([{ place: 'REQUEST' }, { place: 'REQUEST', resolved }]);
   });
 
   it('takes leaving without an answer for none, and an article that could not be read for unread', async () => {
     const { api, element } = await opened();
     await click(element, part(element, 'article-back'));
-    expect(readings(api.calls)).toEqual([{}]);
+    expect(readings(api.calls)).toEqual([{ place: 'REQUEST' }]);
     document.body.replaceChildren();
     const failed = await opened({ [`GET /v1/me/articles/${ARTICLE}`]: respond.problem(404, 'ARTICLE_NOT_FOUND') });
     await click(failed.element, part(failed.element, 'article-back'));
@@ -316,6 +316,7 @@ describe('<tasuke-new-ticket> with the articles of the product', () => {
   it('says when an article is no longer there or could not be read, with the way back', async () => {
     const { element } = await opened({ [`GET /v1/me/articles/${ARTICLE}`]: respond.problem(404, 'ARTICLE_NOT_FOUND') });
     expect(text(part(element, 'error'))).toContain('Este artículo ya no está disponible.');
+    expect(part(element, 'error')?.querySelector('button')).toBeNull(); // asking again would find the same
     expect(part(element, 'article-question')).toBeNull();
     await click(element, part(element, 'article-back'));
     expect(shadow(element).querySelector<HTMLTextAreaElement>('#message')?.value).toBe('No encuentro mi clave');
@@ -328,7 +329,7 @@ describe('<tasuke-new-ticket> with the articles of the product', () => {
   });
 
   it('keeps the words of an image that cannot be read', async () => {
-    const { element } = await opened({ [`GET /v1/me/article-images/${IMAGE}`]: respond.problem(404, 'ARTICLE_IMAGE_NOT_FOUND') });
+    const { element } = await opened({ [`GET /v1/me/articles/${ARTICLE}/images/${IMAGE}`]: respond.problem(404, 'ARTICLE_IMAGE_NOT_FOUND') });
     expect(part(element, 'article')?.querySelector('img')).toBeNull();
     expect(text(part(element, 'inline-image-label'))).toBe('[imagen: Pantalla de perfil]');
   });
@@ -400,9 +401,9 @@ describe('<tasuke-new-ticket> with the articles of the product', () => {
     await choose(element, 'alias', 'alias-1');
     expect(asked(api.calls)).toEqual([{ aliasId: 'alias-1', language: 'es' }]);
     expect(counted(api.calls)).toEqual([{ aliasId: 'alias-1', articleIds: [ARTICLE, OTHER] }]);
-    await click(element, parts(element, 'article-button')[0]);
-    expect(readings(api.calls)).toEqual([{ aliasId: 'alias-1' }]);
-    expect(api.calls.map((call) => call.path)).toEqual(expect.arrayContaining([`/v1/me/articles/${ARTICLE}?aliasId=alias-1`, `/v1/me/article-images/${IMAGE}?aliasId=alias-1`]));
+    await click(element, parts(element, 'article-button')[0]); // opened by its id alone, like in the academy: whoever is in the group reads what its products publish
+    expect(readings(api.calls)).toEqual([{ place: 'REQUEST' }]);
+    expect(api.calls.map((call) => call.path)).toEqual(expect.arrayContaining([`/v1/me/articles/${ARTICLE}`, `/v1/me/articles/${ARTICLE}/images/${IMAGE}`]));
     await click(element, part(element, 'article-back'));
     await choose(element, 'alias', 'alias-2');
     expect(part(element, 'articles')).toBeNull();

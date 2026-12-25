@@ -1,4 +1,5 @@
-import type { ArticleReadingStore, TicketReading } from '../../src/knowledge/application/ports/article-reading.store.js';
+import type { ArticleReadingStore, RecordedReading, TicketReading } from '../../src/knowledge/application/ports/article-reading.store.js';
+import type { AnswerTally } from '../../src/knowledge/domain/article-reading.js';
 import { canonicalUuid } from '../../src/shared/kernel/uuid.js';
 import { TenantRows } from '../in-memory/tenant-rows.js';
 
@@ -8,13 +9,16 @@ interface Row extends TicketReading {
   readonly ticketIds: readonly string[];
 }
 
+const answersOf = (rows: readonly Row[]): AnswerTally => ({ opened: rows.length, resolved: rows.filter((row) => row.resolved === true).length, unresolved: rows.filter((row) => row.resolved === false).length });
+const ticketsOf = (rows: readonly Row[]): number => new Set(rows.flatMap((row) => row.ticketIds)).size;
+
 /** Same contract as the Mongo store. */
 export class InMemoryArticleReadingStore implements ArticleReadingStore {
   private readonly rows = new TenantRows<Row>();
 
-  record({ id, productId, contactId, articleId, at, since, resolved }: Parameters<ArticleReadingStore['record']>[0]): Promise<void> {
-    const same = this.rows.values().find((row) => row.contactId === contactId && row.productId === productId && row.articleId === articleId && row.readAt > since && row.ticketIds.length === 0);
-    const row = same ?? { id, productId, contactId, articleId, readAt: at, resolved: null, ticketIds: [] };
+  record({ id, productId, contactId, articleId, place, at, since, resolved }: RecordedReading): Promise<void> {
+    const same = this.rows.values().find((row) => row.contactId === contactId && row.productId === productId && row.articleId === articleId && row.place === place && row.readAt > since && row.ticketIds.length === 0);
+    const row = same ?? { id, productId, contactId, articleId, place, readAt: at, resolved: null, ticketIds: [] };
     this.rows.set(row.id, { ...row, readAt: at, resolved: resolved ?? row.resolved });
     return Promise.resolve();
   }
@@ -29,19 +33,19 @@ export class InMemoryArticleReadingStore implements ArticleReadingStore {
   ofTicket(ticketId: string): Promise<readonly TicketReading[]> {
     const id = canonicalUuid(ticketId);
     const found = this.rows.values().filter((row) => id !== undefined && row.ticketIds.includes(id));
-    return Promise.resolve(found.sort((a, b) => b.readAt.getTime() - a.readAt.getTime()).map(({ productId, articleId, readAt, resolved }) => ({ productId, articleId, readAt, resolved })));
+    return Promise.resolve(found.sort((a, b) => b.readAt.getTime() - a.readAt.getTime()).map(({ productId, articleId, place, readAt, resolved }) => ({ productId, articleId, place, readAt, resolved })));
   }
 
   tallyOf(productId: string, { from, to }: Parameters<ArticleReadingStore['tallyOf']>[1]): ReturnType<ArticleReadingStore['tallyOf']> {
     const read = this.rows.values().filter((row) => row.productId === productId && row.readAt >= from && row.readAt < to);
-    const ticketsOf = (rows: readonly Row[]): number => new Set(rows.flatMap((row) => row.ticketIds)).size;
+    const inPlace = (place: Row['place'], articleId?: string): readonly Row[] => read.filter((row) => row.place === place && (articleId === undefined || row.articleId === articleId));
     const articles = new Map(
       [...new Set(read.map((row) => row.articleId))].map((articleId) => {
-        const rows = read.filter((row) => row.articleId === articleId);
-        return [articleId, { opened: rows.length, resolved: rows.filter((row) => row.resolved === true).length, unresolved: rows.filter((row) => row.resolved === false).length, tickets: ticketsOf(rows) }] as const;
+        const rows = inPlace('REQUEST', articleId);
+        return [articleId, { ...answersOf(rows), tickets: ticketsOf(rows), academy: answersOf(inPlace('ACADEMY', articleId)) }] as const;
       }),
     );
-    return Promise.resolve({ tickets: ticketsOf(read), articles });
+    return Promise.resolve({ tickets: ticketsOf(inPlace('REQUEST')), articles });
   }
 
   countByProduct(contactId: string, productIds: readonly string[]): Promise<ReadonlyMap<string, number>> {

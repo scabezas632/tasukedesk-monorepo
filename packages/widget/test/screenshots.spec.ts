@@ -193,3 +193,32 @@ test('the articles offered before a request, one open and the request it solved,
     }
   }
 });
+
+// ADR-0170 §8: the academy in a page of the host.
+for (const [device, viewport] of Object.entries({ ...viewports, narrow: { width: 320, height: 640 } })) {
+  for (const theme of device === 'narrow' ? ['light'] : ['light', 'dark']) {
+    test(`academy, ${device}, ${theme}: its home, what a search finds, a section and an article`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      await page.goto(`/demo/academy.html?customer=demo-customer&theme=${theme}`);
+      const academy = page.locator('tasuke-academy');
+      await expect(academy.locator('[part~="section"]')).toHaveCount(4);
+      await page.evaluate(() => document.fonts.ready);
+      const shoot = (view: string) => page.screenshot({ path: `${directory}/academy-${device}-${theme}-${view}.png`, fullPage: true });
+      await shoot('home');
+      await academy.getByRole('searchbox').fill('correo');
+      await expect(academy.locator('[part~="results"]')).toBeVisible();
+      await shoot('results');
+      await academy.getByRole('searchbox').fill('grúa torre');
+      await expect(academy.locator('[part~="state"]')).toBeVisible();
+      await shoot('nothing');
+      await academy.getByRole('searchbox').fill('');
+      await academy.locator('[part~="all-articles"]').click();
+      await expect(academy.locator('[part~="topic"]')).toHaveCount(3);
+      await shoot('section');
+      await academy.getByRole('button', { name: /Recuperar el acceso/ }).click();
+      await expect(academy.locator('[part~="inline-image"]')).toBeVisible();
+      await academy.getByRole('button', { name: copy('academy.yes'), exact: true }).click();
+      await shoot('article');
+    });
+  }
+}

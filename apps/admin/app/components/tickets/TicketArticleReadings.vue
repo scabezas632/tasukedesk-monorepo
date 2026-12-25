@@ -4,8 +4,8 @@ import type { TicketArticleReading, TicketArticleReadingList } from '@tasuke/sdk
 import { formatRecentDateTime } from '../../utils/format';
 
 /**
- * ADR-0170 §4: the articles the customer opened in the day before the ticket, with when and their answer to «¿Resolvió tu consulta?», so the agent does not send them back to what they
- * already read. An article opens in another tab: leaving the ticket would drop the reply being written. One that is not published any more has no link, because it opens only for who
+ * ADR-0170 §4: the articles the customer opened in the day before the ticket, with when and what they answered: in the widget, whether it solved their request; in the academy, where
+ * nobody is asked that, whether it helped. So the agent does not send them back to what they already read. An article opens in another tab: leaving the ticket would drop the reply being written. One that is not published any more has no link, because it opens only for who
  * writes in Dojo. Nothing shows for a ticket without readings.
  */
 const props = defineProps<{ ticketId: string; now: number }>();
@@ -30,7 +30,8 @@ watch(
   { immediate: true },
 );
 
-const answerKey = (resolved: boolean | null): string => (resolved === null ? 'none' : resolved ? 'yes' : 'no');
+const answerKey = ({ place, resolved }: TicketArticleReading): string =>
+  `tickets.detail.articleReadings.${place === 'ACADEMY' ? 'academy' : 'answer'}.${resolved === null ? 'none' : resolved ? 'yes' : 'no'}`;
 </script>
 
 <template>
@@ -69,7 +70,7 @@ const answerKey = (resolved: boolean | null): string => (resolved === null ? 'no
         <span
           class="ticket-readings__answer"
           data-part="article-reading-answer"
-        >{{ formatRecentDateTime(item.readAt, now, locale) }} · {{ t(`tickets.detail.articleReadings.answer.${answerKey(item.resolved)}`) }}</span>
+        >{{ formatRecentDateTime(item.readAt, now, locale) }} · {{ t(answerKey(item)) }}</span>
         <span
           v-if="!item.published"
           class="ticket-readings__answer"

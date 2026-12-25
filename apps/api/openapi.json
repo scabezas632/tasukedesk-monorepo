@@ -1,6 +1,118 @@
 {
   "components": {
     "schemas": {
+      "Academy": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "nullable": true,
+            "type": "string"
+          },
+          "sections": {
+            "items": {
+              "$ref": "#/components/schemas/AcademySectionSummary"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "sections"
+        ],
+        "type": "object"
+      },
+      "AcademySection": {
+        "additionalProperties": false,
+        "properties": {
+          "articles": {
+            "items": {
+              "$ref": "#/components/schemas/OfferedArticle"
+            },
+            "type": "array"
+          },
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "nullable": true,
+            "type": "string"
+          },
+          "topics": {
+            "items": {
+              "$ref": "#/components/schemas/AcademyTopic"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "articles",
+          "topics"
+        ],
+        "type": "object"
+      },
+      "AcademySectionSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "articleCount": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "articles": {
+            "items": {
+              "$ref": "#/components/schemas/OfferedArticle"
+            },
+            "type": "array"
+          },
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "articleCount",
+          "articles"
+        ],
+        "type": "object"
+      },
+      "AcademyTopic": {
+        "additionalProperties": false,
+        "properties": {
+          "articles": {
+            "items": {
+              "$ref": "#/components/schemas/OfferedArticle"
+            },
+            "type": "array"
+          },
+          "depth": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "depth",
+          "articles"
+        ],
+        "type": "object"
+      },
       "AccessToken": {
         "additionalProperties": false,
         "properties": {
@@ -1878,6 +1990,32 @@
         ],
         "type": "object"
       },
+      "ArticleAnswerTally": {
+        "additionalProperties": false,
+        "properties": {
+          "opened": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "resolved": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "unresolved": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "opened",
+          "resolved",
+          "unresolved"
+        ],
+        "type": "object"
+      },
       "ArticleContent": {
         "additionalProperties": false,
         "properties": {
@@ -1981,6 +2119,9 @@
       "ArticleIndicator": {
         "additionalProperties": false,
         "properties": {
+          "academy": {
+            "$ref": "#/components/schemas/ArticleAnswerTally"
+          },
           "articleId": {
             "format": "uuid",
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
@@ -2035,7 +2176,8 @@
           "opened",
           "resolved",
           "unresolved",
-          "tickets"
+          "tickets",
+          "academy"
         ],
         "type": "object"
       },
@@ -2222,54 +2364,12 @@
         ],
         "type": "object"
       },
-      "ArticleSuggestion": {
-        "additionalProperties": false,
-        "properties": {
-          "id": {
-            "format": "uuid",
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-            "type": "string"
-          },
-          "language": {
-            "enum": [
-              "es",
-              "en"
-            ],
-            "type": "string"
-          },
-          "summary": {
-            "type": "string"
-          },
-          "title": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "title",
-          "summary",
-          "language"
-        ],
-        "type": "object"
-      },
-      "ArticleSuggestionList": {
-        "additionalProperties": false,
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/ArticleSuggestion"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "items"
-        ],
-        "type": "object"
-      },
       "ArticleTally": {
         "additionalProperties": false,
         "properties": {
+          "academy": {
+            "$ref": "#/components/schemas/ArticleAnswerTally"
+          },
           "opened": {
             "maximum": 9007199254740991,
             "minimum": 0,
@@ -2301,7 +2401,8 @@
           "opened",
           "resolved",
           "unresolved",
-          "tickets"
+          "tickets",
+          "academy"
         ],
         "type": "object"
       },
@@ -10321,12 +10422,18 @@
       "KnowledgeSettings": {
         "additionalProperties": false,
         "properties": {
+          "academyName": {
+            "maxLength": 320,
+            "nullable": true,
+            "type": "string"
+          },
           "suggestsArticles": {
             "type": "boolean"
           }
         },
         "required": [
-          "suggestsArticles"
+          "suggestsArticles",
+          "academyName"
         ],
         "type": "object"
       },
@@ -11861,6 +11968,51 @@
           "RESOLVE"
         ],
         "type": "string"
+      },
+      "OfferedArticle": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "language": {
+            "enum": [
+              "es",
+              "en"
+            ],
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "summary",
+          "language"
+        ],
+        "type": "object"
+      },
+      "OfferedArticleList": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/OfferedArticle"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
       },
       "OfferedCannedResponse": {
         "additionalProperties": false,
@@ -14708,15 +14860,20 @@
       "RecordArticleReadingRequest": {
         "additionalProperties": false,
         "properties": {
-          "aliasId": {
-            "maxLength": 100,
-            "minLength": 1,
+          "place": {
+            "enum": [
+              "REQUEST",
+              "ACADEMY"
+            ],
             "type": "string"
           },
           "resolved": {
             "type": "boolean"
           }
         },
+        "required": [
+          "place"
+        ],
         "type": "object"
       },
       "RedirectEscalationRequest": {
@@ -16183,6 +16340,27 @@
         },
         "required": [
           "mapping"
+        ],
+        "type": "object"
+      },
+      "SearchArticlesRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "language": {
+            "enum": [
+              "es",
+              "en"
+            ],
+            "type": "string"
+          },
+          "q": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "q"
         ],
         "type": "object"
       },
@@ -20501,6 +20679,13 @@
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
             "type": "string"
           },
+          "place": {
+            "enum": [
+              "REQUEST",
+              "ACADEMY"
+            ],
+            "type": "string"
+          },
           "published": {
             "type": "boolean"
           },
@@ -20520,6 +20705,7 @@
         "required": [
           "articleId",
           "title",
+          "place",
           "readAt",
           "resolved",
           "published"
@@ -41198,6 +41384,159 @@
         ]
       }
     },
+    "/v1/me/academy": {
+      "get": {
+        "operationId": "customerAcademyHome",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Academy"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "tags": [
+          "CustomerAcademy"
+        ]
+      }
+    },
+    "/v1/me/academy/sections/{id}": {
+      "get": {
+        "operationId": "customerAcademySection",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcademySection"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "tags": [
+          "CustomerAcademy"
+        ]
+      }
+    },
     "/v1/me/account-notices": {
       "get": {
         "operationId": "myAccountNoticesList",
@@ -41457,42 +41796,40 @@
         ]
       }
     },
-    "/v1/me/article-images/{id}": {
-      "get": {
-        "operationId": "customerArticlesImage",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "maxLength": 100,
-              "minLength": 1,
-              "type": "string"
+    "/v1/me/article-search": {
+      "post": {
+        "operationId": "customerAcademySearch",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SearchArticlesRequest"
+              }
             }
           },
-          {
-            "in": "query",
-            "name": "aliasId",
-            "required": false,
-            "schema": {
-              "maxLength": 100,
-              "minLength": 1,
-              "type": "string"
-            }
-          }
-        ],
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {
-              "image/webp": {
+              "application/json": {
                 "schema": {
-                  "format": "binary",
-                  "type": "string"
+                  "$ref": "#/components/schemas/OfferedArticleList"
                 }
               }
             },
-            "description": "The image, as WebP"
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Bad Request"
           },
           "401": {
             "content": {
@@ -41513,16 +41850,6 @@
               }
             },
             "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            },
-            "description": "Not Found"
           },
           "422": {
             "content": {
@@ -41556,7 +41883,7 @@
           }
         },
         "tags": [
-          "CustomerArticles"
+          "CustomerAcademy"
         ]
       }
     },
@@ -41579,7 +41906,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ArticleSuggestionList"
+                  "$ref": "#/components/schemas/OfferedArticleList"
                 }
               }
             },
@@ -41748,16 +42075,6 @@
               "minLength": 1,
               "type": "string"
             }
-          },
-          {
-            "in": "query",
-            "name": "aliasId",
-            "required": false,
-            "schema": {
-              "maxLength": 100,
-              "minLength": 1,
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -41770,6 +42087,109 @@
               }
             },
             "description": "Success"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "tags": [
+          "CustomerArticles"
+        ]
+      }
+    },
+    "/v1/me/articles/{id}/images/{imageId}": {
+      "get": {
+        "operationId": "customerArticlesImage",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "imageId",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/webp": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The image, as WebP"
           },
           "401": {
             "content": {
@@ -65830,6 +66250,67 @@
         ]
       }
     },
+    "/v1/widget/tasuke-academy.js": {
+      "get": {
+        "operationId": "widgetBundleAcademy",
+        "parameters": [
+          {
+            "description": "br and gzip are served precompressed (br first); the file as it is otherwise",
+            "in": "header",
+            "name": "Accept-Encoding",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The ETag of the bundle the browser holds: a 304 without a body while it is still current",
+            "in": "header",
+            "name": "If-None-Match",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/javascript": {
+                "schema": {
+                  "description": "A widget bundle: one ES module with Lit and the SDK inside",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The academy bundle of the running version, with its ETag. 304 without a body when If-None-Match names it"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "WidgetBundle"
+        ]
+      }
+    },
     "/v1/widget/tasuke-widget.js": {
       "get": {
         "operationId": "widgetBundleStable",
@@ -65858,12 +66339,82 @@
             "content": {
               "text/javascript": {
                 "schema": {
-                  "description": "The widget bundle: one ES module with Lit and the SDK inside",
+                  "description": "A widget bundle: one ES module with Lit and the SDK inside",
                   "type": "string"
                 }
               }
             },
             "description": "The widget bundle of the running version, with its ETag. 304 without a body when If-None-Match names it"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "WidgetBundle"
+        ]
+      }
+    },
+    "/v1/widget/{version}/tasuke-academy.js": {
+      "get": {
+        "operationId": "widgetBundleVersionedAcademy",
+        "parameters": [
+          {
+            "description": "The version that runs, as released (for example 0.10.0)",
+            "in": "path",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "br and gzip are served precompressed (br first); the file as it is otherwise",
+            "in": "header",
+            "name": "Accept-Encoding",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The ETag of the bundle the browser holds: a 304 without a body while it is still current",
+            "in": "header",
+            "name": "If-None-Match",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/javascript": {
+                "schema": {
+                  "description": "A widget bundle: one ES module with Lit and the SDK inside",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The academy bundle of that version, immutable. 304 without a body when If-None-Match names it"
           },
           "404": {
             "content": {
@@ -65928,7 +66479,7 @@
             "content": {
               "text/javascript": {
                 "schema": {
-                  "description": "The widget bundle: one ES module with Lit and the SDK inside",
+                  "description": "A widget bundle: one ES module with Lit and the SDK inside",
                   "type": "string"
                 }
               }

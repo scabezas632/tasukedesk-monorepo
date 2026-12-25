@@ -6,7 +6,11 @@ import { nameMatches, topicSubtree } from './topic-tree';
 /** The articles of Dojo (ADR-0170 §1, §9): what a form holds and checks, what the list shows, and the calls through the BFF. The API judges the rest. */
 export type ArticleStatus = Article['status'];
 
+/** What puts the academy in a page of a product (ADR-0170 §8). It is a value of the texts that name it: a message holds no HTML. */
+export const ACADEMY_TAG = '<tasuke-academy>';
+
 // The limits of the API, written again: the panel only imports the SDK.
+export const MAX_ACADEMY_NAME = 80;
 export const MAX_ARTICLE_TITLE = 120;
 export const MAX_ARTICLE_SUMMARY = 300;
 export const MAX_ARTICLE_TEXT = 25_000;

@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Academy test host</title>
+    <!-- The academy's file alone: what a page that embeds only the academy loads. -->
+    <script type="module" src="/dist/tasuke-academy.js"></script>
+    <style>
+      /* A careless host: global rules that must not reach inside the element (Shadow DOM). */
+      body {
+        margin: 0;
+        padding: 1rem;
+        font-family: 'Courier New', monospace;
+      }
+      button {
+        text-transform: uppercase;
+        letter-spacing: 0.3em;
+      }
+    </style>
+  </head>
+  <body>
+    <p>Fictional host page for the academy's browser tests.</p>
+    <button id="host-button" type="button">Host action</button>
+    <tasuke-academy></tasuke-academy>
+    <script type="module">
+      const params = new URLSearchParams(location.search);
+      window.__events = [];
+      for (const name of ['tasuke:article-opened', 'tasuke:article-closed']) {
+        document.addEventListener(name, (event) => window.__events.push({ type: event.type, detail: event.detail }));
+      }
+      const academy = document.querySelector('tasuke-academy');
+      for (const name of ['lang', 'theme', 'brand', 'article-id']) if (params.has(name)) academy.setAttribute(name, params.get(name));
+      // ?api= and ?product=: the real API on its own origin; left out, the fake of this host. ?group=1: the fake's group of products.
+      academy.setAttribute('api-url', params.get('api') ?? location.origin);
+      academy.setAttribute(params.has('group') ? 'group-key' : 'product-key', params.has('group') ? 'demo-group' : (params.get('product') ?? 'demo-product'));
+      academy.getToken = async () => (await (await fetch(`/demo/token?customer=${encodeURIComponent(params.get('customer') ?? 'nobody')}`)).json()).token;
+      // ?widget=1: the page has the launcher too, from its own file.
+      if (params.has('widget')) {
+        const launcher = document.createElement('tasuke-launcher');
+        launcher.setAttribute('api-url', location.origin);
+        launcher.setAttribute('product-key', 'demo-product');
+        launcher.getToken = academy.getToken;
+        document.body.append(launcher);
+        await import('/dist/tasuke-widget.js');
+      }
+    </script>
+  </body>
+</html>

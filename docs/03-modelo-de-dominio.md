@@ -900,6 +900,20 @@ rutas están en [04](04-casos-de-uso.md).
   dura 60 segundos sin renovarse, nunca un bloqueo. Si solo cambió la vigencia, el panel guarda igual, porque nadie escribió nada.
 - **Quién lee.** Con lectura (`READER`) solo existen los publicados: un borrador o un archivado es un 404, y nada dice que hay
   cambios pendientes.
+- **La academia dentro del producto (`<tasuke-academy>`, §2 y §8).** Muestra a cada cliente lo publicado en su producto, o en
+  los productos activos de su grupo, tenga o no encendidas las sugerencias.
+  - **Secciones** (`GetAcademy`, `GetAcademySection`): los temas de primer nivel, por nombre, o los alias que el grupo ofrece,
+    en su orden. Una sin artículos no aparece. Un artículo está en cada tema que nombra, salvo en el que contiene a otro que
+    también nombra.
+  - **Tema archivado:** sus artículos suben al tema activo más cercano que lo contiene. Si no hay ninguno, van en «Otros
+    artículos» (`LOOSE_SECTION`); en un grupo, solo se encuentran buscando.
+  - **Nombre de la academia** (`KnowledgeSettings.academyName`): opcional, de hasta 80 caracteres en una línea. Lo cambia el
+    administrador del producto. Sin él, y para un grupo, la academia dice «Academia».
+- **Buscador de la academia (§3 y §11).** `SearchArticles` pregunta al puerto `ArticleSearch`, hoy en la memoria de la API.
+  - Encuentra hasta 20 artículos que dicen al menos la mitad de lo buscado. Pesan más el título y las palabras que pocos
+    artículos dicen, y la última puede estar a medio escribir.
+  - Mira hasta 1000 palabras distintas de cada artículo. Uno con la revisión vencida baja, pero aparece.
+  - Lo que el cliente busca se trata como lo que todavía no envió: se compara y se olvida.
 - **Sugerencias en el widget (§4).** Cada producto decide si las ofrece (`KnowledgeSettings.suggestsArticles`, apagado por
   defecto; lo cambia su administrador). Son hasta tres artículos publicados cuya revisión no venció. Van siempre primero los del
   tema elegido y los de los temas que lo contienen; lo que el cliente escribe los ordena, y trae otros del producto solo si el
@@ -907,19 +921,24 @@ rutas están en [04](04-casos-de-uso.md).
   palabras por artículo y 60 de lo que escribe el cliente, en la memoria de la API y sin IA.
 - **Lo que el cliente todavía no envió** no se guarda, ni aparece en un registro, una traza o un evento: viaja en el cuerpo de la
   petición, se compara y se olvida.
-- **Qué lee un cliente.** Lo publicado en el producto de su token, o en el del alias elegido en un grupo, y las imágenes que eso
-  muestra. Con el ajuste apagado, y para un borrador, un archivado o un artículo de otro producto, es el mismo 404.
-- **Lo que leyó (`ArticleReading`, §4).** Abrir un artículo sugerido guarda quién, cuál, cuándo y su respuesta a «¿Resolvió tu
-  consulta?», si la dio. Cerrarlo sin responder no es una respuesta. Volver a abrirlo dentro de las 24 horas, sin un ticket de
-  por medio, actualiza la misma lectura.
+- **Qué lee un cliente.** Lo publicado en el producto de su token, o en cualquier producto activo de su grupo, con sus imágenes.
+  No depende del ajuste de las sugerencias. Un borrador, un archivado y un artículo de otro producto son el mismo 404.
+- **Lo que leyó (`ArticleReading`, §3 y §4).** Abrir un artículo guarda quién, cuál, dónde, cuándo y qué respondió, si lo hizo.
+  - **Dónde** (`place`): en la consulta que escribía (`REQUEST`), que pregunta «¿Resolvió tu consulta?», o en la academia
+    (`ACADEMY`), que pregunta «¿Te sirvió?».
+  - Cerrarlo sin responder no es una respuesta, y una respuesta nueva reemplaza a la anterior.
+  - Volver a abrirlo en el mismo lugar dentro de las 24 horas, sin un ticket de por medio, actualiza la misma lectura.
 - **Junto al ticket.** Cuando el cliente abre uno, `knowledge` lo sabe por `ticketing.ticket-opened` y lo une a lo que leyó en
   las 24 horas anteriores en ese producto. Vale para cualquier canal y para un ticket de seguimiento, no para una solicitud
-  interna ni para el que nace al mover o dividir otro. Lo ve quien puede leer el ticket; un rol solo en Dojo, nunca.
+  interna ni para el que nace al mover o dividir otro. Lo que leyó en la academia también cuenta, y el ticket dice qué
+  respondió con las palabras de cada pregunta. Lo ve quien puede leer el ticket; un rol solo en Dojo, nunca.
 - **Indicadores (§3 y §4).** Los ve quien publica, desde Editor, por artículo y en total, en un periodo de hasta 366 días:
   - **Mostrado:** cada artículo, una vez por consulta que se escribe. Es una cuenta por artículo y hora
     (`ArticleShowingStore`), que no dice a quién.
   - **Abierto, «Sí» y «No»:** salen de las lecturas. Quien no respondió es la diferencia, y nunca cuenta como un «Sí».
-  - **Tickets después de leer:** uno abierto después de varios artículos cuenta en cada uno, y una sola vez en el total.
+  - **Las dos preguntas no se suman.** Lo abierto en la academia y su «¿Te sirvió?» van aparte (`academy`).
+  - **Tickets después de leer:** los que siguieron a un artículo sugerido. Uno abierto después de varios cuenta en cada uno, y
+    una sola vez en el total.
   - **Temas sin artículo:** los que tienen más tickets y ningún artículo publicado que los nombre. Que lo tenga el tema que
     los contiene no alcanza. Los tickets los cuenta `ticketing`, solo los que esa persona ve en la bandeja, y el panel junta
     las dos cosas: quien no tiene un rol en Desk en ese producto no ve esta parte.
@@ -928,8 +947,9 @@ rutas están en [04](04-casos-de-uso.md).
   (`knownInProductIds`, ADR-0057) antes de que se guarde la lectura. Una lectura no es un evento, porque el outbox y la auditoría no se purgan. Solo el borrado deja
   uno, `knowledge.reader-erased`, con los ids del producto y del contacto.
 - **Eventos** (`knowledge.article-created`, `-updated`, `-draft-discarded`, `-published`, `-archived`, `-restored`, `-renewed`,
-  `-review-changed`): ids, número de versión, día de revisión y quién actuó. Nunca el título ni el texto. El ajuste del producto
-  registra `knowledge.settings-changed`, con su valor.
+  `-review-changed`): ids, número de versión, día de revisión y quién actuó. Nunca el título ni el texto. Los ajustes del
+  producto registran `knowledge.settings-changed`: cuáles cambiaron (`keys`) y si el widget sugiere artículos, nunca el nombre
+  de la academia.
 
 ## Sesión del panel (ADR-0040)
 
@@ -1062,8 +1082,13 @@ Decisiones donde los documentos no decían. Ninguna cambia un ADR vigente, salvo
 | Sigue vigente (un artículo) | `RenewArticle` |
 | Aviso (dentro de un artículo: Nota, Consejo, Atención) | callout (`NOTE`, `TIP`, `WARNING`) |
 | Imagen de un artículo | `ArticleImage` |
+| Academia (la que ve el cliente) | academy; `<tasuke-academy>`, `GetAcademy` (`GET /v1/me/academy`) |
+| Nombre de la academia | `KnowledgeSettings.academyName` |
+| Sección de la academia (un tema de primer nivel, o un alias en un grupo) | academy section; `GetAcademySection` (`GET /v1/me/academy/sections/:id`) |
+| Buscador de la academia | `ArticleSearch` (puerto); `SearchArticles` (`POST /v1/me/article-search`) |
 | Sugerir artículos en el widget | `KnowledgeSettings.suggestsArticles`; `SuggestArticles` (`POST /v1/me/article-suggestions`) |
 | Lectura (de un artículo, por un cliente) | `ArticleReading`; `RecordArticleReading` (`PUT /v1/me/articles/:id/reading`), `ListTicketReadings`, `EraseReader` |
+| Dónde se leyó (en una consulta que se escribía, o en la academia) | `ReadingPlace` (`REQUEST`, `ACADEMY`) |
 | Sugerencia mostrada (una cuenta, sin persona) | `ArticleShowingStore`; `CountShownArticles` (`POST /v1/me/article-suggestions/shown`) |
 | Indicadores (de los artículos) | `GetArticleIndicators` (`GET /v1/knowledge/products/:productId/indicators`) |
 | Tema sin artículo | uncovered topic (`uncoveredTopics`, en el panel, con `GET /v1/tickets/topic-counts`) |

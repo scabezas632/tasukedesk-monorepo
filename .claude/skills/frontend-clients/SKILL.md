@@ -70,6 +70,10 @@ clients are thin.
   by the API anyway), reply, attach files.
 - Embedded in any product (Vue, React, Angular, plain HTML) as custom elements:
   `<tasuke-new-ticket product-key="...">`.
+- Two served files (ADR-0113, ADR-0170 §8): `tasuke-widget.js` (`src/index.ts`) and `tasuke-academy.js` (`src/academy.ts`, only
+  `<tasuke-academy>`), so the help button weighs no more on every page. `scripts/bundle.mjs` lists both, and a test fails when the widget's
+  carries the academy or the academy's defines another element: the academy's copy lives in `src/i18n/academy-messages.ts`. What both show
+  (the article, its reader, the states) is shared from `src/elements/`.
 - Configured by `product-key` and a JWT supplied by the host app, signed by its product with
   audience `tasuke-contact` (ADR-0023); the widget asks the host for a fresh one when it expires
   (SDK `getToken`). The API maps the claims to a contact; there is no user directory lookup.

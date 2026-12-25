@@ -7,18 +7,20 @@ import ArticleIndicatorsReport from '../ArticleIndicators.vue';
 import UncoveredTopics from '../UncoveredTopics.vue';
 
 const NuxtLink = { props: ['to'], template: '<a :href="String(to)"><slot /></a>' };
-const NOTHING = { shown: 0, opened: 0, resolved: 0, unresolved: 0, tickets: 0 };
+const UNREAD = { opened: 0, resolved: 0, unresolved: 0 };
+const NOTHING = { shown: 0, ...UNREAD, tickets: 0, academy: UNREAD };
 const item = (articleId: string, title: string, overrides: Partial<ArticleIndicator> = {}): ArticleIndicator => ({ articleId, title, published: true, topicIds: [], ...NOTHING, ...overrides });
 const KEYS = item('x1', 'Cambiar la clave', { shown: 40, opened: 9, resolved: 2, unresolved: 1, tickets: 3 });
 
 function report(indicators: Partial<ArticleIndicators> = {}, settingsTo?: string) {
-  const value: ArticleIndicators = { suggestsArticles: true, totals: { shown: 42, opened: 10, resolved: 2, unresolved: 1, tickets: 3 }, items: [KEYS, item('x2', 'Factura', { shown: 2, opened: 1 })], ...indicators };
+  const value: ArticleIndicators = { suggestsArticles: true, totals: { ...NOTHING, shown: 42, opened: 10, resolved: 2, unresolved: 1, tickets: 3 }, items: [KEYS, item('x2', 'Factura', { shown: 2, opened: 1 })], ...indicators };
   return mount(ArticleIndicatorsReport, { props: { indicators: value, productName: 'Mesa de ayuda', settingsTo }, global: { stubs: { NuxtLink } } });
 }
 type Wrapper = ReturnType<typeof report>;
 const part = (wrapper: Wrapper, name: string): string => wrapper.get(`[data-part="${name}"]`).text().replace(/\s+/g, ' ');
 const tile = (wrapper: Wrapper, name: string): string[] => wrapper.findAll(`[data-part="${name}"] > *`).map((line) => line.text());
-const rows = (wrapper: Wrapper): string[][] => wrapper.findAll('[data-part="indicators-row"]').map((row) => row.findAll('th, td').map((cell) => cell.text().replace(/\s+/g, ' ')));
+const rows = (wrapper: Wrapper, section: 'suggested' | 'academy' = 'suggested'): string[][] =>
+  wrapper.findAll(`[data-part="indicators-${section}"] [data-part="indicators-row"]`).map((row) => row.findAll('th, td').map((cell) => cell.text().replace(/\s+/g, ' ')));
 const copy = es.dojo.indicators;
 
 describe('the report of the indicators (ADR-0170 §4)', () => {
@@ -72,6 +74,39 @@ describe('the report of the indicators (ADR-0170 §4)', () => {
     expect(part(wrapper, 'indicators-off')).toContain(copy.off.notice.replace('{product}', 'Mesa de ayuda'));
     expect(rows(wrapper)).toHaveLength(2);
     expect(report().find('[data-part="indicators-off"]').exists()).toBe(false);
+  });
+});
+
+describe('what the customers read in the academy (ADR-0170 §3)', () => {
+  const INVOICE = item('x2', 'Factura', { academy: { opened: 2, resolved: 0, unresolved: 0 } });
+  const read = { totals: { ...NOTHING, academy: { opened: 7, resolved: 3, unresolved: 1 } }, items: [INVOICE, item('x1', 'Cambiar la clave', { academy: { opened: 5, resolved: 3, unresolved: 1 } })] };
+
+  it('is counted apart, whether or not the widget suggests articles', () => {
+    const wrapper = report({ suggestsArticles: false, ...read });
+    expect(tile(wrapper, 'academy-opened')).toEqual([copy.academy.tiles.opened.label, '7', copy.academy.tiles.opened.hint]);
+    expect(tile(wrapper, 'academy-resolved')).toEqual([copy.academy.tiles.resolved.label, '75 %', '3 de 4 respuestas']);
+    expect(tile(wrapper, 'academy-unanswered')).toEqual([copy.academy.tiles.unanswered.label, '3', copy.academy.tiles.unanswered.hint]);
+    expect(wrapper.get('[data-part="indicators-suggested"]').text()).toContain(copy.off.title);
+  });
+
+  it('is told of each article too, the most opened first', () => {
+    expect(rows(report(read), 'academy')).toEqual([
+      ['Cambiar la clave', '5', '75 % 3 de 4', '1'],
+      ['Factura', '2', '—Sin datos', '2'],
+    ]);
+  });
+
+  it('is told in words while nobody has opened any, with what puts the academy in the product', () => {
+    const academy = report().get('[data-part="indicators-academy"]');
+    expect(academy.findAll('dl, table')).toHaveLength(0);
+    expect(academy.text()).toContain(copy.academy.empty.title);
+    expect(academy.text()).toContain('<tasuke-academy>');
+  });
+
+  it('lists an article the customers no longer read only where it was read', () => {
+    const [here, there] = [{ ...KEYS, published: false }, { ...INVOICE, published: false }];
+    const wrapper = report({ totals: { ...NOTHING, shown: 40, academy: { opened: 2, resolved: 0, unresolved: 0 } }, items: [here, there] });
+    expect([rows(wrapper), rows(wrapper, 'academy')].map((table) => table.map(([title]) => title))).toEqual([[`Cambiar la clave ${copy.table.unpublished}`], [`Factura ${copy.table.unpublished}`]]);
   });
 });
 

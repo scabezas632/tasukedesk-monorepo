@@ -3,25 +3,26 @@ import type { TemplateResult } from 'lit';
 import { TASU_ART } from '../brand/tasu-art.js';
 import type { TasuPose } from '../brand/tasu-art.js';
 import type { MessageKey } from '../i18n/messages.js';
-import type { TasukeElement } from './tasuke-element.js';
 
 /** The outline a skeleton draws while a view loads (ADR-0107 point 9): the home's card and rows, a list's rows, or plain lines for the other views. */
 export type SkeletonShape = 'home' | 'list' | 'lines';
 
-export type StateView =
+/** `Key` is wider than the shared catalog for an element with texts of its own; `pose` is Tasu's when it is not the usual one of the state. */
+export type StateView<Key extends string = MessageKey> =
   | { readonly kind: 'loading'; readonly shape?: SkeletonShape }
-  | { readonly kind: 'empty'; readonly titleKey: MessageKey; readonly textKey: MessageKey }
-  | { readonly kind: 'error'; readonly textKey: MessageKey; readonly retry?: (() => void) | undefined };
+  | { readonly kind: 'empty'; readonly titleKey: Key; readonly textKey: Key; readonly pose?: TasuPose }
+  | { readonly kind: 'error'; readonly textKey: Key; readonly retry?: (() => void) | undefined; readonly pose?: TasuPose };
 
-const poseOf = (view: StateView): TasuPose | undefined => {
-  switch (view.kind) {
-    case 'loading':
-      return undefined;
-    case 'empty':
-      return 'inboxZero';
-    case 'error':
-      return view.textKey === 'errors.TICKET_NOT_FOUND' ? 'searching' : 'fixing';
-  }
+/** The element a state is drawn in: its texts, and whether Tasu shows. */
+interface StateHost<Key extends string> {
+  readonly tasuOn: boolean;
+  t(key: Key | MessageKey): string;
+}
+
+const poseOf = (view: Exclude<StateView<string>, { kind: 'loading' }>): TasuPose => {
+  if (view.pose !== undefined) return view.pose;
+  if (view.kind === 'empty') return 'inboxZero';
+  return view.textKey === 'errors.TICKET_NOT_FOUND' ? 'searching' : 'fixing';
 };
 
 const bones = (shape: SkeletonShape): TemplateResult => {
@@ -41,7 +42,7 @@ const bones = (shape: SkeletonShape): TemplateResult => {
  * Loading, empty and error states. Loading is a skeleton with the shape of the view, hidden from assistive technology, which hears «Cargando…». Tasu appears only
  * in the empty and error states, and only with the brand layer and `tasu` on; the sentence always says the moment, so the art is decorative (`alt=""`).
  */
-export function renderState(element: TasukeElement, view: StateView): TemplateResult {
+export function renderState<Key extends string = MessageKey>(element: StateHost<Key>, view: StateView<Key>): TemplateResult {
   if (view.kind === 'loading') {
     const shape = view.shape ?? 'lines';
     return html`<div class="state-loading" part="state skeleton" role="status" data-shape=${shape}>

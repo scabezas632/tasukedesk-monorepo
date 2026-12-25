@@ -34,6 +34,25 @@ export class ArticleNotAllowedError extends DomainError {
   }
 }
 
+/** No such section in the academy the caller reads, or one with nothing to read now (ADR-0170 §8). */
+export class AcademySectionNotFoundError extends DomainError {
+  readonly code = 'ACADEMY_SECTION_NOT_FOUND';
+  constructor() {
+    super('No such section of the academy');
+  }
+}
+
+/** ADR-0170 §8: what a product decides of its academy breaks a rule. Names the field and a fixed reason, never what was written. */
+export class InvalidKnowledgeSettingsError extends DomainError {
+  readonly code = 'INVALID_KNOWLEDGE_SETTINGS';
+  constructor(
+    readonly field: 'academyName',
+    readonly reason: 'TOO_LONG' | 'INVALID',
+  ) {
+    super(`Invalid settings: ${field} (${reason})`, { problemField: { field, reason } });
+  }
+}
+
 /** An archived article is neither edited nor published: it is restored first. */
 export class ArticleArchivedError extends DomainError {
   readonly code = 'ARTICLE_ARCHIVED';

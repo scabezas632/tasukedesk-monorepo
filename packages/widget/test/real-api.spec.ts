@@ -1,6 +1,35 @@
 import { createClient } from '@tasuke/sdk';
+import type { Page } from '@playwright/test';
 import { copy, expect, test } from './support/fixtures.ts';
 import { widgetUrl } from './support/ports.ts';
+import type { RealStack } from './support/real-stack.ts';
+
+const agentOf = (stack: RealStack) => createClient({ baseUrl: stack.apiUrl, auth: { type: 'bearer', getToken: () => stack.agentToken } });
+
+/** An article of the topic «Aplicación móvil», written, illustrated (200 pixels wide) and published by an agent, as in Dojo. Answers its id. */
+async function publishArticle(page: Page, stack: RealStack, article: { title: string; summary: string; opening: string }): Promise<string> {
+  const agent = agentOf(stack);
+  await page.goto('/');
+  const png = await page.screenshot({ clip: { x: 0, y: 0, width: 200, height: 100 } });
+  const { id: imageId } = await agent.articleImagesUpload(stack.productId, { file: new File([new Uint8Array(png)], 'perfil.png', { type: 'image/png' }) });
+  const { id, version } = await agent.articlesCreate({
+    productId: stack.productId,
+    title: article.title,
+    summary: article.summary,
+    text: `${article.opening}\n\n![La pantalla de Perfil](attachment:${imageId})`,
+    topicIds: [stack.topics.app],
+    language: 'es',
+  });
+  await agent.articlesPublish(id, { expectedVersion: version });
+  return id;
+}
+
+/** How an article did around now, as who publishes sees it. */
+async function indicatorsOf(stack: RealStack, id: string) {
+  const day = 24 * 60 * 60 * 1000;
+  const { items } = await agentOf(stack).knowledgeProductsIndicators(stack.productId, { from: new Date(Date.now() - day).toISOString(), to: new Date(Date.now() + day).toISOString() });
+  return items.find(({ articleId }) => articleId === id);
+}
 
 /**
  * The widget against the REAL Tasuke Desk API (W5e): the stack of test/support/stack.ts (MongoDB, the API, the development identity provider) with a product that verifies its
@@ -43,7 +72,7 @@ test.describe('the widget against the real API', () => {
     await host.panel.getByRole('button', { name: copy('newTicket.sent.view') }).click(); // from the confirmation (ADR-0107 point 9)
     await expect(host.panel.locator('[part~="letter-customer"]')).toBeVisible();
     const { ticketId, number } = (await host.events()).find((event) => event.type === 'tasuke:ticket-created')?.detail as { ticketId: string; number: string };
-    const agent = createClient({ baseUrl: realStack.apiUrl, auth: { type: 'bearer', getToken: () => realStack.agentToken } });
+    const agent = agentOf(realStack);
     await agent.ticketsAddNote(ticketId, { body: 'Nota interna: revisar los registros' });
     await host.panel.getByRole('button', { name: copy('launcher.back'), exact: true }).click();
     await host.panel.getByRole('button', { name: new RegExp(number) }).click();
@@ -88,7 +117,7 @@ test.describe('the widget against the real API', () => {
     await expect(panel.getByRole('heading', { name: 'No puedo entrar con mi correo' })).toBeVisible();
     await expect(panel.locator('[part~="header"] [part~="status"]')).toHaveText(copy('status.NEW'));
     const { ticketId, number } = (await host.events()).find((event) => event.type === 'tasuke:ticket-created')?.detail as { ticketId: string; number: string };
-    const agent = createClient({ baseUrl: realStack.apiUrl, auth: { type: 'bearer', getToken: () => realStack.agentToken } });
+    const agent = agentOf(realStack);
     expect(await agent.ticketsGet(ticketId)).toMatchObject({ topicId: realStack.topics.login, subject: 'No puedo entrar con mi correo' });
 
     await panel.getByRole('button', { name: copy('launcher.back'), exact: true }).click();
@@ -99,7 +128,7 @@ test.describe('the widget against the real API', () => {
 
   // ADR-0170 §4 on the real API: an article written in Dojo reaches the form of a product that turned the suggestions on, its image included, across origins; nothing before.
   test('offers a published article for the topic once the product turns it on, and opens it with its image, and tells the agent what was read and the editor how it did @critical', async ({ host, realStack }) => {
-    const agent = createClient({ baseUrl: realStack.apiUrl, auth: { type: 'bearer', getToken: () => realStack.agentToken } });
+    const agent = agentOf(realStack);
     const { launcher, panel } = host;
     const openTopic = async (): Promise<void> => {
       await host.open({ api: { url: realStack.apiUrl, productId: realStack.productId } });
@@ -109,24 +138,13 @@ test.describe('the widget against the real API', () => {
       await (await form).finished();
       await panel.getByLabel(copy('newTicket.topic')).selectOption({ label: 'Aplicación móvil' });
     };
-    await host.page.goto('/');
-    const png = await host.page.screenshot({ clip: { x: 0, y: 0, width: 200, height: 100 } });
-    const { id: imageId } = await agent.articleImagesUpload(realStack.productId, { file: new File([new Uint8Array(png)], 'perfil.png', { type: 'image/png' }) });
-    const { id, version } = await agent.articlesCreate({
-      productId: realStack.productId,
-      title: 'Recuperar el acceso',
-      summary: 'Cuando la aplicación pide iniciar sesión otra vez.',
-      text: `Abre tu perfil.\n\n![La pantalla de Perfil](attachment:${imageId})`,
-      topicIds: [realStack.topics.app],
-      language: 'es',
-    });
-    await agent.articlesPublish(id, { expectedVersion: version });
+    const id = await publishArticle(host.page, realStack, { title: 'Recuperar el acceso', summary: 'Cuando la aplicación pide iniciar sesión otra vez.', opening: 'Abre tu perfil.' });
 
     await openTopic();
     await expect(panel.getByLabel(copy('newTicket.subtopic', { name: 'Aplicación móvil' }))).toBeVisible();
     await expect(panel.locator('[part~="articles"]')).toHaveCount(0); // off by default
 
-    await agent.knowledgeProductsChangeSettings(realStack.productId, { suggestsArticles: true });
+    await agent.knowledgeProductsChangeSettings(realStack.productId, { suggestsArticles: true, academyName: null });
     try {
       await openTopic();
       await panel.getByRole('button', { name: /Recuperar el acceso/ }).click();
@@ -146,11 +164,36 @@ test.describe('the widget against the real API', () => {
         .toEqual([{ articleId: id, title: 'Recuperar el acceso', resolved: false }]);
 
       // And who publishes sees how the article did: shown once for the request, however often it was suggested.
-      const day = 24 * 60 * 60 * 1000;
-      const { items } = await agent.knowledgeProductsIndicators(realStack.productId, { from: new Date(Date.now() - day).toISOString(), to: new Date(Date.now() + day).toISOString() });
-      expect(items.find(({ articleId }) => articleId === id)).toMatchObject({ shown: 1, opened: 1, resolved: 0, unresolved: 1, tickets: 1 });
+      expect(await indicatorsOf(realStack, id)).toMatchObject({ shown: 1, opened: 1, resolved: 0, unresolved: 1, tickets: 1, academy: { opened: 0, resolved: 0, unresolved: 0 } });
     } finally {
-      await agent.knowledgeProductsChangeSettings(realStack.productId, { suggestsArticles: false });
+      await agent.knowledgeProductsChangeSettings(realStack.productId, { suggestsArticles: false, academyName: null });
+    }
+  });
+
+  // ADR-0170 §8 on the real API: the academy shows what is published whether or not the widget suggests it, finds it by a word of its text, and what is read there counts apart.
+  test('shows a published article in the academy of the product, finds it by its text and counts what its reader answered @critical', async ({ page, host, realStack }) => {
+    const agent = agentOf(realStack);
+    const id = await publishArticle(page, realStack, { title: 'Trabajar sin conexión', summary: 'Qué puedes registrar sin señal.', opening: 'La libreta guarda tus avances hasta que vuelve la señal.' });
+    await agent.knowledgeProductsChangeSettings(realStack.productId, { suggestsArticles: false, academyName: 'Academia de prueba' });
+    try {
+      const query = new URLSearchParams({ customer: host.customer, api: realStack.apiUrl, product: realStack.productId });
+      await page.goto(`/harness/academy.html?${query.toString()}`);
+      const academy = page.locator('tasuke-academy');
+      await expect(academy.getByRole('heading', { level: 2, name: 'Academia de prueba' })).toBeVisible();
+      await expect(academy.locator('[part~="section"]').filter({ hasText: 'Aplicación móvil' }).getByRole('button', { name: /Trabajar sin conexión/ })).toBeVisible();
+
+      await academy.getByRole('searchbox', { name: copy('academy.search') }).fill('libreta');
+      await expect(academy.getByRole('status')).toHaveText(copy('academy.foundOne'));
+      await academy.getByRole('button', { name: /Trabajar sin conexión/ }).click();
+      const image = academy.getByRole('img', { name: 'La pantalla de Perfil' });
+      await expect(image).toBeVisible();
+      await expect.poll(() => image.evaluate((element: HTMLImageElement) => element.naturalWidth)).toBe(200);
+      await academy.getByRole('button', { name: copy('academy.yes'), exact: true }).click();
+      await expect(academy.getByRole('status')).toHaveText(copy('academy.thanks'));
+
+      await expect.poll(() => indicatorsOf(realStack, id), { timeout: 15_000 }).toMatchObject({ shown: 0, opened: 0, resolved: 0, unresolved: 0, tickets: 0, academy: { opened: 1, resolved: 1, unresolved: 0 } });
+    } finally {
+      await agent.knowledgeProductsChangeSettings(realStack.productId, { suggestsArticles: false, academyName: null });
     }
   });
 });

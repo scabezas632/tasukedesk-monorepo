@@ -11,6 +11,8 @@ export const ARTICLE_MODEL = Symbol('ArticleModel');
 export const ARTICLE_VERSION_MODEL = Symbol('ArticleVersionModel');
 export const ARTICLE_EDITOR_MODEL = Symbol('ArticleEditorModel');
 export const ARTICLE_REPOSITORY = Symbol('ArticleRepository');
+/** `ArticleSearch`: what finds the articles that say what a customer looks for (ADR-0170 §11), today in the memory of the API. */
+export const ARTICLE_SEARCH = Symbol('ArticleSearch');
 export const ARTICLE_VERSION_REPOSITORY = Symbol('ArticleVersionRepository');
 export const ARTICLE_EDITING_STORE = Symbol('ArticleEditingStore');
 export const KNOWLEDGE_SETTINGS_MODEL = Symbol('KnowledgeSettingsModel');

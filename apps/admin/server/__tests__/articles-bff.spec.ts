@@ -56,15 +56,16 @@ describe('the articles of Dojo (ADR-0170 §1)', () => {
   it('reads and changes whether the widget of the product suggests articles, and refuses what is neither on nor off', async () => {
     const path = `/v1/knowledge/products/${PRODUCT}/settings`;
     const route = `/api/knowledge/products/${PRODUCT}/settings`;
-    api.stub('GET', path, { status: 200, body: { suggestsArticles: false } });
-    expect(await (await send(jar, route)).json()).toEqual({ suggestsArticles: false });
+    api.stub('GET', path, { status: 200, body: { suggestsArticles: false, academyName: null } });
+    expect(await (await send(jar, route)).json()).toEqual({ suggestsArticles: false, academyName: null });
 
     api.stub('PUT', path, { status: 204 });
-    expect((await mutate(jar, 'PUT', route, { suggestsArticles: true })).status).toBe(204);
-    expect(callTo('PUT', path)?.body).toEqual({ suggestsArticles: true });
+    const settings = { suggestsArticles: true, academyName: 'Academia Obralia' };
+    expect((await mutate(jar, 'PUT', route, settings)).status).toBe(204);
+    expect(callTo('PUT', path)?.body).toEqual(settings);
 
     api.clearCalls();
-    for (const body of [{}, { suggestsArticles: 'yes' }, { suggestsArticles: true, other: 1 }]) expect((await mutate(jar, 'PUT', route, body)).status).toBe(422);
+    for (const body of [{}, { suggestsArticles: true }, { ...settings, suggestsArticles: 'yes' }, { ...settings, academyName: 'a'.repeat(321) }, { ...settings, other: 1 }]) expect((await mutate(jar, 'PUT', route, body)).status).toBe(422);
     expect(callTo('PUT', path)).toBeUndefined();
   });
 

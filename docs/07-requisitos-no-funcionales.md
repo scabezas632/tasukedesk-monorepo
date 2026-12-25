@@ -95,11 +95,12 @@
   días ([ADR-0170](adr/0170-academia-para-clientes.md) §1).
 - Lo que un cliente escribe en el widget y todavía no envió se usa solo para comparar con los artículos del producto, si este
   los ofrece: viaja en el cuerpo de la petición y no se guarda ni aparece en registros, trazas o eventos
-  ([ADR-0170](adr/0170-academia-para-clientes.md) §4).
-- La academia guarda de cada cliente qué artículo abrió, cuándo y si le sirvió, durante **12 meses**. El widget se lo avisa
-  antes de que abra uno. Lo ve quien puede leer el ticket que abrió después. El administrador del producto puede borrarlo
-  antes, desde la ficha del contacto, y la auditoría guarda ese borrado solo con ids
-  ([ADR-0170](adr/0170-academia-para-clientes.md) §10).
+  ([ADR-0170](adr/0170-academia-para-clientes.md) §4). Vale lo mismo para lo que busca en la academia, que además se resuelve
+  en la memoria de la API: nunca llega a la base de datos, que podría dejar una consulta lenta en su registro (§11).
+- La academia guarda de cada cliente qué artículo abrió, dónde, cuándo y si le sirvió, durante **12 meses**. El widget se lo
+  avisa bajo las sugerencias, y la academia, en su inicio y arriba de cada artículo. Lo ve quien puede leer el ticket que
+  abrió después. El administrador del producto puede borrarlo antes, desde la ficha del contacto, y la auditoría guarda ese
+  borrado solo con ids ([ADR-0170](adr/0170-academia-para-clientes.md) §10).
   - Los indicadores se calculan con esas lecturas, así que lo borrado deja de contar. Cuántas veces se mostró un artículo se
     guarda aparte, como una cuenta por hora sin ningún dato de la persona, y también se borra a los 12 meses.
   - Quien abre un artículo aparece en los Contactos del producto, aunque haya entrado por el widget de un grupo y nunca abra un

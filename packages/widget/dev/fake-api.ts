@@ -3,10 +3,12 @@
 // the shapes of @tasuke/sdk (each answer is checked with `satisfies`), the Problem Details of the real API, and the rules the
 // customer can observe: only PUBLIC messages, follow-up on a CLOSED ticket, CONVERSATION_CLOSED on a discarded one (ADR-0035), and the customer's pending
 // uploads that a new request or a reply carries (ADR-0111): their own only, each once, 10 MB a file. It also answers a product group's widget (ADR-0116): the
-// `group-key` in place of the `product-key` (both at once is a 401), its aliases, a request opened through one, and the alias label in «Mis consultas».
+// `group-key` in place of the `product-key` (both at once is a 401), its aliases, a request opened through one, and the alias label in «Mis consultas»; and the
+// academy (ADR-0170 §8, `fake-academy.ts`).
 // The real API is the authority; when one of its customer contracts changes, this file changes with it.
 import { createHash, randomUUID } from 'node:crypto';
 import { CUSTOMER_ATTACHMENT_RULES } from '@tasuke/sdk';
+import { FakeAcademy } from './fake-academy.ts';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type {
   Attachment,
@@ -86,6 +88,8 @@ export interface FakeApiOptions {
   readonly groupKey?: string;
   /** The aliases of the group, in their order, as `GET /v1/me/aliases` answers them. */
   readonly aliases?: readonly CustomerAlias[];
+  /** What the product publishes for its customers (ADR-0170); left out, an academy with nothing to read. */
+  readonly academy?: FakeAcademy;
 }
 
 /** Who is calling and through which key: a product's widget, or a group's. */
@@ -221,11 +225,13 @@ export class FakeApi {
   /** `/__fake/form`: the form each customer's widget reads (ADR-0118 §10), by customer, so parallel tests never share one; none is an empty form. */
   private readonly forms = new Map<string, CustomerForm>();
   private readonly options: FakeApiOptions;
+  private readonly academy: FakeAcademy;
   private readonly prefix: string;
   private readonly now: () => Date;
 
   constructor(options: FakeApiOptions) {
     this.options = options;
+    this.academy = options.academy ?? new FakeAcademy('', [], '');
     this.prefix = options.prefix ?? 'OBR';
     this.now = options.now ?? (() => new Date());
   }
@@ -247,6 +253,7 @@ export class FakeApi {
         if (!caller.group) throw new Problem(401, 'CUSTOMER_AUTHENTICATION_FAILED');
         return send(response, 200, { items: [...(this.options.aliases ?? [])] } satisfies CustomerAliasList);
       }
+      if (/ \/v1\/me\/(?:academy|article)/.test(route)) return await this.articles(route, caller, request, response);
       if (route === 'GET /v1/me/form') return send(response, 200, this.form(caller));
       if (route === 'GET /v1/me/attachments/rules') {
         const { extensions, ...limits } = CUSTOMER_ATTACHMENT_RULES;
@@ -480,6 +487,31 @@ export class FakeApi {
       return options.length === 0 ? [] : [{ ...field, options: options.map((option) => ({ ...option })) }];
     });
     return { ...form, fields };
+  }
+
+  /** ADR-0170 §8: what the academy asks for. The form of this fake offers no articles: its `suggestsArticles` is false unless a test sets the form. */
+  private async articles(route: string, { group }: Caller, request: IncomingMessage, response: ServerResponse): Promise<void> {
+    const browse = [this.options.topics ?? [], group ? (this.options.aliases ?? []) : undefined] as const;
+    let match: RegExpMatchArray | null;
+    if (route === 'GET /v1/me/academy') return send(response, 200, this.academy.home(...browse));
+    if ((match = /^GET \/v1\/me\/academy\/sections\/([^/]+)$/.exec(route))) {
+      const section = this.academy.section(decodeURIComponent(match[1] ?? ''), ...browse);
+      if (section === undefined) throw new Problem(404, 'ACADEMY_SECTION_NOT_FOUND');
+      return send(response, 200, section);
+    }
+    if (route === 'POST /v1/me/article-search') {
+      const { q } = record(await readJson(request));
+      if (typeof q !== 'string' || q.trim() === '' || q.length > 200) throw new Problem(422, 'VALIDATION_FAILED', [{ pointer: '#/q', detail: 'Invalid text' }]);
+      return send(response, 200, this.academy.search(q));
+    }
+    if (!(match = /^(?:GET|PUT) \/v1\/me\/articles\/([^/]+)(?:\/(images\/[^/]+|reading))?$/.exec(route))) throw new Problem(404, 'NOT_FOUND');
+    const article = this.academy.read(decodeURIComponent(match[1] ?? ''));
+    if (article === undefined) throw new Problem(404, 'ARTICLE_NOT_FOUND');
+    if (match[2] === undefined) return send(response, 200, article);
+    if (match[2] !== 'reading') return void response.writeHead(200, { 'content-type': 'image/svg+xml' }).end(this.academy.picture);
+    const { place } = record(await readJson(request));
+    if (place !== 'REQUEST' && place !== 'ACADEMY') throw new Problem(422, 'VALIDATION_FAILED', [{ pointer: '#/place', detail: 'Invalid place' }]);
+    return send(response, 204);
   }
 
   private find(id: string): FakeTicket {

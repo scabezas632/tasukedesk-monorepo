@@ -90,7 +90,9 @@ const ARTICLE_BODY = { title: 'Hijack', summary: 'Hijack', text: 'Hijack', topic
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** The period every row of the worlds is in. */
 const AROUND_NOW = `from=${new Date(Date.now() - DAY_MS).toISOString()}&to=${new Date(Date.now() + DAY_MS).toISOString()}`;
-const NO_INDICATORS = { suggestsArticles: false, totals: { shown: 0, opened: 0, resolved: 0, unresolved: 0, tickets: 0 }, items: [] };
+/** What a customer of a tenant is given of the only article it publishes (ADR-0170 §2). */
+const articleOf = (tenant: Tenant) => ({ id: tenant.articleId, title: `Canary Article ${tenant.label}`, summary: `Canary article summary of ${tenant.label}`, language: 'es' });
+const NO_INDICATORS = { suggestsArticles: false, totals: { shown: 0, opened: 0, resolved: 0, unresolved: 0, tickets: 0, academy: { opened: 0, resolved: 0, unresolved: 0 } }, items: [] };
 
 const SATISFACTION_SURVEY_PUT = {
   enabled: false,
@@ -171,8 +173,8 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   // The academy (ADR-0170): B's article names nothing in A, and B's product, which the attacker's forged memberships name, has nothing to show or to write in.
   'GET /v1/knowledge/products': () => [probe('attacker', 'GET', '/v1/knowledge/products', 200)],
   'GET /v1/knowledge/products/{productId}/topics': (_, b) => [answering(probe('attacker', 'GET', `/v1/knowledge/products/${b.productId}/topics`, 200), { items: [] })],
-  'GET /v1/knowledge/products/{productId}/settings': (_, b) => [answering(probe('attacker', 'GET', `/v1/knowledge/products/${b.productId}/settings`, 200), { suggestsArticles: false })], // the attacker's forged role names B's id; B has them on
-  'PUT /v1/knowledge/products/{productId}/settings': (_, b) => [probe('attacker', 'PUT', `/v1/knowledge/products/${b.productId}/settings`, 403, { suggestsArticles: false })],
+  'GET /v1/knowledge/products/{productId}/settings': (_, b) => [answering(probe('attacker', 'GET', `/v1/knowledge/products/${b.productId}/settings`, 200), { suggestsArticles: false, academyName: null })], // the attacker's forged role names B's id; B has them on, and a name
+  'PUT /v1/knowledge/products/{productId}/settings': (_, b) => [probe('attacker', 'PUT', `/v1/knowledge/products/${b.productId}/settings`, 403, { suggestsArticles: false, academyName: null })],
   // ADR-0170 §4, §10: what B's customer read is neither told, counted nor erased from A, whose attacker's forged role names B's product.
   'GET /v1/knowledge/tickets/{ticketId}/readings': (_, b) => [answering(probe('attacker', 'GET', `/v1/knowledge/tickets/${b.ticketId}/readings`, 200), { items: [] })],
   'GET /v1/knowledge/readers/{contactId}': (_, b) => [answering(probe('attacker', 'GET', `/v1/knowledge/readers/${b.contactId}`, 200), { items: [] })],
@@ -347,9 +349,21 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'GET /v1/me/topics': () => [probe('customer', 'GET', '/v1/me/topics', 200)],
   // ADR-0118 §10: the form of A's customer is A's product's; a group's customer is refused (422).
   'GET /v1/me/form': () => [probe('customer', 'GET', '/v1/me/form', 200), probe('groupCustomer', 'GET', '/v1/me/form', 422)],
-  // ADR-0170 §4: a customer is offered, and reads, the articles of their own product; B's are not there, whatever they name.
-  'POST /v1/me/article-suggestions': (_, b) => [
-    answering(probe('customer', 'POST', '/v1/me/article-suggestions', 200, { topicId: b.topicId, text: 'canary' }), { items: [] }),
+  // ADR-0170 §2, §4: a customer goes through, searches, is offered and reads the articles of their own product; B's, which say the same words, are not there, whatever they name.
+  'GET /v1/me/academy': (a) => [
+    answering(probe('customer', 'GET', '/v1/me/academy', 200), { name: `Canary academy ${a.label}`, sections: [{ id: a.topicId, label: `Canary Topic ${a.label}`, articleCount: 1, articles: [articleOf(a)] }] }),
+    answering(probe('groupCustomer', 'GET', '/v1/me/academy', 200), { name: null, sections: [{ id: a.aliasId, label: `Canary Alias ${a.label}`, articleCount: 1, articles: [articleOf(a)] }] }),
+  ],
+  'GET /v1/me/academy/sections/{id}': (_, b) => [
+    probe('customer', 'GET', `/v1/me/academy/sections/${b.topicId}`, NOT_FOUND),
+    probe('groupCustomer', 'GET', `/v1/me/academy/sections/${b.aliasId}`, NOT_FOUND),
+  ],
+  'POST /v1/me/article-search': (a) => [
+    answering(probe('customer', 'POST', '/v1/me/article-search', 200, { q: 'canary' }), { items: [articleOf(a)] }),
+    answering(probe('groupCustomer', 'POST', '/v1/me/article-search', 200, { q: 'canary' }), { items: [articleOf(a)] }),
+  ],
+  'POST /v1/me/article-suggestions': (a, b) => [
+    answering(probe('customer', 'POST', '/v1/me/article-suggestions', 200, { topicId: b.topicId, text: 'canary' }), { items: [articleOf(a)] }),
     answering(probe('groupCustomer', 'POST', '/v1/me/article-suggestions', 200, { topicId: b.topicId, text: 'canary' }), { items: [] }),
   ],
   // Named by A's customer, B's article is counted for nobody: it is no article of theirs.
@@ -359,10 +373,13 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   ],
   'GET /v1/me/articles/{id}': (_, b) => [probe('customer', 'GET', `/v1/me/articles/${b.articleId}`, NOT_FOUND), probe('groupCustomer', 'GET', `/v1/me/articles/${b.articleId}`, NOT_FOUND)],
   'PUT /v1/me/articles/{id}/reading': (_, b) => [
-    probe('customer', 'PUT', `/v1/me/articles/${b.articleId}/reading`, NOT_FOUND, { resolved: true }),
-    probe('groupCustomer', 'PUT', `/v1/me/articles/${b.articleId}/reading`, NOT_FOUND, { resolved: true }),
+    probe('customer', 'PUT', `/v1/me/articles/${b.articleId}/reading`, NOT_FOUND, { place: 'ACADEMY', resolved: true }),
+    probe('groupCustomer', 'PUT', `/v1/me/articles/${b.articleId}/reading`, NOT_FOUND, { place: 'ACADEMY', resolved: true }),
   ],
-  'GET /v1/me/article-images/{id}': (_, b) => [probe('customer', 'GET', `/v1/me/article-images/${b.articleImageId}`, NOT_FOUND), probe('groupCustomer', 'GET', `/v1/me/article-images/${b.articleImageId}`, NOT_FOUND)],
+  'GET /v1/me/articles/{id}/images/{imageId}': (_, b) => [
+    probe('customer', 'GET', `/v1/me/articles/${b.articleId}/images/${b.articleImageId}`, NOT_FOUND),
+    probe('groupCustomer', 'GET', `/v1/me/articles/${b.articleId}/images/${b.articleImageId}`, NOT_FOUND),
+  ],
   // ADR-0118 §10: B's ticket is not A's customer's: "not found" for a customer of A's product and of A's group.
   'PUT /v1/me/tickets/{id}/custom-fields': (_, b) => [
     probe('customer', 'PUT', `/v1/me/tickets/${b.ticketId}/custom-fields`, NOT_FOUND, { values: { hijack: 'x' } }),
@@ -381,6 +398,8 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   // ADR-0113: the same file for every page, of no tenant; the test app carries no bundle, so both URLs are the one 404.
   'GET /v1/widget/tasuke-widget.js': () => [probe('anonymous', 'GET', '/v1/widget/tasuke-widget.js', NOT_FOUND), probe('attacker', 'GET', '/v1/widget/tasuke-widget.js', NOT_FOUND)],
   'GET /v1/widget/{version}/tasuke-widget.js': () => [probe('anonymous', 'GET', '/v1/widget/0.10.0/tasuke-widget.js', NOT_FOUND)],
+  'GET /v1/widget/tasuke-academy.js': () => [probe('anonymous', 'GET', '/v1/widget/tasuke-academy.js', NOT_FOUND), probe('attacker', 'GET', '/v1/widget/tasuke-academy.js', NOT_FOUND)],
+  'GET /v1/widget/{version}/tasuke-academy.js': () => [probe('anonymous', 'GET', '/v1/widget/0.10.0/tasuke-academy.js', NOT_FOUND)],
   // SP-17: the attacker's own notices; an id of B is no notice of theirs, and reading all marks only A's.
   'GET /v1/me/notifications': () => [probe('attacker', 'GET', '/v1/me/notifications', 200)],
   'GET /v1/me/notifications/unread-count': () => [probe('attacker', 'GET', '/v1/me/notifications/unread-count', 200)],
@@ -1021,6 +1040,7 @@ async function storeLinearOfB(world: ReturnType<typeof twoTenantWorld>): Promise
     productId: toBinary(b.productId),
     contactId: toBinary(b.contactId),
     articleId: toBinary(b.articleId),
+    place: 'REQUEST',
     readAt: now,
     resolved: false,
     ticketIds: [toBinary(b.ticketId)],

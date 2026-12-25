@@ -34,6 +34,8 @@ import { ChangeArticleReview, ListKnowledgeAuthors, RenewArticle } from './appli
 import { ArchiveArticle, CreateArticle, DiscardArticleDraft, PublishArticle, RestoreArticle, SaveArticleDraft } from './application/article-writing.js';
 import type { ArticleWritingDeps } from './application/article-writing.js';
 import { ArticleTermIndex } from './application/article-term-index.js';
+import { GetAcademy, GetAcademySection, SearchArticles } from './application/customer-academy.js';
+import type { AcademyDeps } from './application/customer-academy.js';
 import { GetCustomerArticle, ReadCustomerArticleImage, SuggestArticles } from './application/customer-articles.js';
 import { KnowledgeAccessPolicy } from './application/knowledge-access.policy.js';
 import { ChangeKnowledgeSettings, GetKnowledgeSettings } from './application/knowledge-settings.js';
@@ -41,6 +43,7 @@ import { ListKnowledgeProducts } from './application/list-knowledge-products.js'
 import type { ArticleImageNormalizer, ArticleImageStore } from './application/ports/article-images.js';
 import type { ArticleEditingStore } from './application/ports/article-editing.store.js';
 import type { ArticleReadingStore } from './application/ports/article-reading.store.js';
+import type { ArticleSearch } from './application/ports/article-search.js';
 import type { ArticleShowingStore } from './application/ports/article-showing.store.js';
 import type { KnowledgeAgentNames } from './application/ports/knowledge-agent-names.js';
 import type { KnowledgeAuthorDirectory } from './application/ports/knowledge-author.directory.js';
@@ -56,6 +59,7 @@ import { SharpArticleImageNormalizer } from './infrastructure/article-images/sha
 import { ArticleImagesController } from './infrastructure/http/article-images.controller.js';
 import { ArticleReadingsController } from './infrastructure/http/article-readings.controller.js';
 import { ArticlesController } from './infrastructure/http/articles.controller.js';
+import { CustomerAcademyController } from './infrastructure/http/customer-academy.controller.js';
 import { CustomerArticlesController } from './infrastructure/http/customer-articles.controller.js';
 import { KnowledgeProductsController } from './infrastructure/http/knowledge-products.controller.js';
 import { KnowledgeProductEraser } from './infrastructure/knowledge-product-eraser.js';
@@ -66,6 +70,7 @@ import type { ArticleShowingDoc } from './infrastructure/persistence/article-sho
 import type { ArticleDoc, ArticleEditorDoc, ArticleVersionDoc } from './infrastructure/persistence/article.schema.js';
 import type { KnowledgeSettingsDoc } from './infrastructure/persistence/knowledge-settings.schema.js';
 import { KnowledgeTaskRegistration } from './infrastructure/scheduling/sweep-unused-images.task-handler.js';
+import { MemoryArticleSearch } from './infrastructure/search/memory-article.search.js';
 import { KnowledgeStoreModule } from './knowledge-store.module.js';
 import {
   ARTICLE_EDITING_STORE,
@@ -78,6 +83,7 @@ import {
   ARTICLE_READING_MODEL,
   ARTICLE_READING_STORE,
   ARTICLE_REPOSITORY,
+  ARTICLE_SEARCH,
   ARTICLE_SHOWING_MODEL,
   ARTICLE_SHOWING_STORE,
   ARTICLE_VERSION_MODEL,
@@ -122,6 +128,12 @@ const reading = <T>(useCase: Type<T> & (new (deps: ArticleReadingDeps) => T)): F
   inject: [ARTICLE_REPOSITORY, ARTICLE_VERSION_REPOSITORY, KNOWLEDGE_TOPIC_DIRECTORY, KNOWLEDGE_AGENT_NAMES, KNOWLEDGE_AUTHOR_DIRECTORY, CLOCK, KnowledgeAccessPolicy],
 });
 
+const browsing = <T>(useCase: Type<T> & (new (deps: AcademyDeps) => T)): FactoryProvider<T> => ({
+  provide: useCase,
+  useFactory: (articles: ArticleRepository, settings: KnowledgeSettingsRepository, customers: KnowledgeCustomerSource, topics: KnowledgeTopicDirectory) => new useCase({ articles, settings, customers, topics }),
+  inject: [ARTICLE_REPOSITORY, KNOWLEDGE_SETTINGS_REPOSITORY, KNOWLEDGE_CUSTOMER_SOURCE, KNOWLEDGE_TOPIC_DIRECTORY],
+});
+
 /** The academy listens to one event of the tickets, published by `ticketing`: that a customer opened one (ADR-0170 §4, §11). */
 @Injectable()
 class KnowledgeHandlerRegistration implements OnModuleInit {
@@ -141,7 +153,7 @@ class KnowledgeHandlerRegistration implements OnModuleInit {
  */
 @Module({
   imports: [MongoModule, SharedModule, ProductsModule, IdentityModule, ContactsModule, ProductErasureModule, SchedulingModule, EventingModule, KnowledgeStoreModule],
-  controllers: [KnowledgeProductsController, ArticlesController, ArticleImagesController, ArticleReadingsController, CustomerArticlesController],
+  controllers: [KnowledgeProductsController, ArticlesController, ArticleImagesController, ArticleReadingsController, CustomerArticlesController, CustomerAcademyController],
   providers: [
     { provide: KnowledgeAccessPolicy, useFactory: () => new KnowledgeAccessPolicy() },
     {
@@ -206,22 +218,29 @@ class KnowledgeHandlerRegistration implements OnModuleInit {
         new SuggestArticles({ articles, settings, customers, topics, terms, clock }),
       inject: [ARTICLE_REPOSITORY, KNOWLEDGE_SETTINGS_REPOSITORY, KNOWLEDGE_CUSTOMER_SOURCE, KNOWLEDGE_TOPIC_DIRECTORY, ArticleTermIndex, CLOCK],
     },
+    ...[GetAcademy, GetAcademySection].map((useCase) => browsing<unknown>(useCase)),
+    { provide: ARTICLE_SEARCH, useFactory: (articles: ArticleRepository, terms: ArticleTermIndex): ArticleSearch => new MemoryArticleSearch(articles, terms), inject: [ARTICLE_REPOSITORY, ArticleTermIndex] },
+    {
+      provide: SearchArticles,
+      useFactory: (customers: KnowledgeCustomerSource, search: ArticleSearch, clock: Clock) => new SearchArticles({ customers, search, clock }),
+      inject: [KNOWLEDGE_CUSTOMER_SOURCE, ARTICLE_SEARCH, CLOCK],
+    },
     {
       provide: GetCustomerArticle,
-      useFactory: (articles: ArticleRepository, settings: KnowledgeSettingsRepository, customers: KnowledgeCustomerSource) => new GetCustomerArticle({ articles, settings, customers }),
-      inject: [ARTICLE_REPOSITORY, KNOWLEDGE_SETTINGS_REPOSITORY, KNOWLEDGE_CUSTOMER_SOURCE],
+      useFactory: (articles: ArticleRepository, customers: KnowledgeCustomerSource) => new GetCustomerArticle({ articles, customers }),
+      inject: [ARTICLE_REPOSITORY, KNOWLEDGE_CUSTOMER_SOURCE],
     },
     {
       provide: ReadCustomerArticleImage,
-      useFactory: (images: ReadArticleImage, settings: KnowledgeSettingsRepository, customers: KnowledgeCustomerSource) => new ReadCustomerArticleImage({ images, settings, customers }),
-      inject: [ReadArticleImage, KNOWLEDGE_SETTINGS_REPOSITORY, KNOWLEDGE_CUSTOMER_SOURCE],
+      useFactory: (articles: ArticleRepository, customers: KnowledgeCustomerSource, images: ReadArticleImage) => new ReadCustomerArticleImage({ articles, customers, images }),
+      inject: [ARTICLE_REPOSITORY, KNOWLEDGE_CUSTOMER_SOURCE, ReadArticleImage],
     },
     // ADR-0170 §4, §10: what a customer read, for the agent who answers them, and its erasure.
     {
       provide: RecordArticleReading,
-      useFactory: (articles: ArticleRepository, settings: KnowledgeSettingsRepository, customers: KnowledgeCustomerSource, readers: KnowledgeReaderDirectory, readings: ArticleReadingStore, clock: Clock, ids: IdGenerator) =>
-        new RecordArticleReading({ articles, settings, customers, readers, readings, clock, ids }),
-      inject: [ARTICLE_REPOSITORY, KNOWLEDGE_SETTINGS_REPOSITORY, KNOWLEDGE_CUSTOMER_SOURCE, KNOWLEDGE_READER_DIRECTORY, ARTICLE_READING_STORE, CLOCK, ID_GENERATOR],
+      useFactory: (articles: ArticleRepository, customers: KnowledgeCustomerSource, readers: KnowledgeReaderDirectory, readings: ArticleReadingStore, clock: Clock, ids: IdGenerator) =>
+        new RecordArticleReading({ articles, customers, readers, readings, clock, ids }),
+      inject: [ARTICLE_REPOSITORY, KNOWLEDGE_CUSTOMER_SOURCE, KNOWLEDGE_READER_DIRECTORY, ARTICLE_READING_STORE, CLOCK, ID_GENERATOR],
     },
     { provide: LinkReadingsToTicket, useFactory: (readings: ArticleReadingStore) => new LinkReadingsToTicket(readings), inject: [ARTICLE_READING_STORE] },
     {

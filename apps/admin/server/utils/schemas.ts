@@ -531,7 +531,7 @@ export const articleIndicatorsQuery = z.object({ from: z.iso.datetime(), to: z.i
 /** ADR-0170 §4: how many tickets of a product each topic has among those created in a period. */
 export const ticketTopicCountsQuery = z.object({ productId: uuid, createdFrom: z.iso.datetime(), createdTo: z.iso.datetime() }).strict();
 /** ADR-0170 §4: what the administrator of a product decides of its academy. */
-export const knowledgeSettingsBody = z.object({ suggestsArticles: z.boolean() }).strict();
+export const knowledgeSettingsBody = z.object({ suggestsArticles: z.boolean(), academyName: z.string().max(320).nullable() }).strict();
 export const productReaderParams = z.object({ productId: uuid, contactId: uuid });
 export const articleParams = z.object({ id: uuid });
 export const articleImageParams = z.object({ productId: uuid, imageId: uuid });

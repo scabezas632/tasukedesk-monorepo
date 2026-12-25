@@ -1,8 +1,8 @@
-import { Body, Controller, Get, HttpCode, Param, Post, Put, Query, Res, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Post, Put, Res, UseGuards } from '@nestjs/common';
 import type { StreamableFile } from '@nestjs/common';
 import { ApiResponse } from '@nestjs/swagger';
-import { articleSuggestionListSchema, customerArticleQuerySchema, customerArticleSchema, recordArticleReadingRequestSchema, shownArticlesRequestSchema, suggestArticlesRequestSchema } from '@tasuke/contracts';
-import type { ArticleSuggestionList, CustomerArticle, CustomerArticleQuery, RecordArticleReadingRequest, ShownArticlesRequest, SuggestArticlesRequest } from '@tasuke/contracts';
+import { customerArticleSchema, offeredArticleListSchema, recordArticleReadingRequestSchema, shownArticlesRequestSchema, suggestArticlesRequestSchema } from '@tasuke/contracts';
+import type { CustomerArticle, OfferedArticleList, RecordArticleReadingRequest, ShownArticlesRequest, SuggestArticlesRequest } from '@tasuke/contracts';
 import { z } from 'zod';
 import { ContactAuthGuard, CurrentContact } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
 import type { ContactActor } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
@@ -19,8 +19,13 @@ import type { HeaderSink } from './article-image.response.js';
 
 const articlePath = z.object({ id: z.string().min(1).max(100) });
 type ArticlePath = z.infer<typeof articlePath>;
+const articleImagePath = articlePath.extend({ imageId: z.string().min(1).max(100) });
+type ArticleImagePath = z.infer<typeof articleImagePath>;
 
-/** The academy as the widget of a customer reads it (ADR-0170 §2, §4), under `/v1/me`. Only a customer gets in; the use cases decide of which product (golden rule 9). */
+/**
+ * What a customer reads of the academy (ADR-0170 §2, §4), under `/v1/me`: the articles offered in the form of a request, and one of them, wherever they found it. Only a customer gets in; the
+ * use cases decide of which product (golden rule 9).
+ */
 @Controller({ path: 'me', version: '1' })
 @UseGuards(ContactAuthGuard)
 export class CustomerArticlesController {
@@ -39,9 +44,9 @@ export class CustomerArticlesController {
    */
   @Post('article-suggestions')
   @HttpCode(200)
-  @ApiOk(articleSuggestionListSchema)
+  @ApiOk(offeredArticleListSchema)
   @ApiProblems(400, 401, 403, 422, 500, 503)
-  async suggest(@Body({ schema: suggestArticlesRequestSchema }) body: SuggestArticlesRequest, @CurrentContact() actor: ContactActor): Promise<ArticleSuggestionList> {
+  async suggest(@Body({ schema: suggestArticlesRequestSchema }) body: SuggestArticlesRequest, @CurrentContact() actor: ContactActor): Promise<OfferedArticleList> {
     return { items: (await this.suggestArticles.execute({ actor, ...body })).map((article) => ({ ...article })) };
   }
 
@@ -57,17 +62,18 @@ export class CustomerArticlesController {
     await this.countShown.execute({ actor, ...body });
   }
 
-  /** What is published of an article of the customer's product, also after its review passed. Anything else is the same 404 `ARTICLE_NOT_FOUND`, a draft and a product with the suggestions off included. */
+  /** What is published of an article of the customer's product, or of a product of their group, also after its review passed. Anything else is the same 404 `ARTICLE_NOT_FOUND`, a draft included. */
   @Get('articles/:id')
   @ApiOk(customerArticleSchema)
   @ApiProblems(401, 403, 404, 422, 500, 503)
-  async read(@Param({ schema: articlePath }) path: ArticlePath, @Query({ schema: customerArticleQuerySchema }) query: CustomerArticleQuery, @CurrentContact() actor: ContactActor): Promise<CustomerArticle> {
-    return { ...orProblem(await this.getArticle.execute({ actor, articleId: path.id, aliasId: query.aliasId })) };
+  async read(@Param({ schema: articlePath }) path: ArticlePath, @CurrentContact() actor: ContactActor): Promise<CustomerArticle> {
+    return { ...orProblem(await this.getArticle.execute({ actor, articleId: path.id })) };
   }
 
   /**
-   * The customer opened the article, or said whether it solved their request. The agents who read the ticket they open in the next day see it next to it; it is forgotten after twelve
-   * months. Said again it is the same reading, and without `resolved` it keeps the answer it had. 404 `ARTICLE_NOT_FOUND` as for reading it.
+   * The customer opened the article, in the request they were writing or in the academy (`place`), or said whether it helped them. The agents who read the ticket they open in the next day see
+   * it next to it; it is forgotten after twelve months. Said again of the same place it is the same reading, and without `resolved` it keeps the answer it had. 404 `ARTICLE_NOT_FOUND` as for
+   * reading it.
    */
   @Put('articles/:id/reading')
   @HttpCode(204)
@@ -77,11 +83,11 @@ export class CustomerArticlesController {
     orProblem(await this.recordReadingOf.execute({ actor, articleId: path.id, ...body }));
   }
 
-  /** An image that a published article of the customer's product shows now, as WebP. Anything else is the same 404 `ARTICLE_IMAGE_NOT_FOUND`. */
-  @Get('article-images/:id')
+  /** An image that the articles of the same product show now, as WebP. Anything else is the same 404 `ARTICLE_IMAGE_NOT_FOUND`, one of an article the customer does not read included. */
+  @Get('articles/:id/images/:imageId')
   @ApiResponse({ status: 200, description: 'The image, as WebP', content: { [ARTICLE_IMAGE_CONTENT_TYPE]: { schema: { type: 'string', format: 'binary' } } } })
   @ApiProblems(401, 403, 404, 422, 500, 503)
-  async image(@Param({ schema: articlePath }) path: ArticlePath, @Query({ schema: customerArticleQuerySchema }) query: CustomerArticleQuery, @CurrentContact() actor: ContactActor, @Res({ passthrough: true }) response: HeaderSink): Promise<StreamableFile> {
-    return articleImageResponse(orProblem(await this.readImage.execute({ actor, imageId: path.id, aliasId: query.aliasId })), response);
+  async image(@Param({ schema: articleImagePath }) path: ArticleImagePath, @CurrentContact() actor: ContactActor, @Res({ passthrough: true }) response: HeaderSink): Promise<StreamableFile> {
+    return articleImageResponse(orProblem(await this.readImage.execute({ actor, articleId: path.id, imageId: path.imageId })), response);
   }
 }

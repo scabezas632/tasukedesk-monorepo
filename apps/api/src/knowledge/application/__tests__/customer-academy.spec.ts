@@ -1,0 +1,182 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { FakeClock } from '../../../../test/fakes/fake-clock.js';
+import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { FakeKnowledgeCustomers } from '../../../../test/fakes/fake-knowledge-customers.js';
+import { InMemoryArticleRepository } from '../../../../test/fakes/in-memory-article.repository.js';
+import { InMemoryKnowledgeSettingsRepository } from '../../../../test/fakes/in-memory-knowledge-settings.repository.js';
+import { expectErr, expectOk } from '../../../../test/support/result.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
+import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
+import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { AcademySectionNotFoundError } from '../../domain/article.errors.js';
+import { Article } from '../../domain/article.js';
+import type { ArticleContent } from '../../domain/article.js';
+import type { SuggestableArticle } from '../../domain/article.repository.js';
+import { GetAcademy, GetAcademySection, SearchArticles } from '../customer-academy.js';
+import type { ArticleSearchText } from '../ports/article-search.js';
+
+const id = (suffix: string): string => `00000000-0000-7000-8000-0000000000${suffix}`;
+const [HELP, BILLING, FOREIGN, GROUP, ANA, EDITH] = [id('aa'), id('ab'), id('ac'), id('b1'), id('e1'), id('e0')];
+const [ACCESS, PASSWORDS, OLD, INVOICES, LEARN] = [id('c1'), id('c2'), id('c3'), id('c4'), id('c5')];
+const [ENTER_ALIAS, INVOICES_ALIAS] = [id('d1'), id('d2')];
+
+const customer: ActorRef = { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: ANA, productId: HELP, companyScope: false };
+const ofGroup: ActorRef = { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: ANA, groupId: GROUP, companyScope: false };
+const agent: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: EDITH, tenantAdmin: false, memberships: [{ productId: HELP, role: 'PRODUCT_ADMIN' }], teamIds: [] };
+
+/** ADR-0170 §2, §8: the academy as a customer goes through it, with the token of a product or of a group. */
+describe('the academy of a customer', () => {
+  let articles: InMemoryArticleRepository;
+  let settings: InMemoryKnowledgeSettingsRepository;
+  let clock: FakeClock;
+  let academy: GetAcademy;
+  let section: GetAcademySection;
+  let search: SearchArticles;
+  /** What the search was asked, and what it answers. */
+  let asked: ArticleSearchText[];
+  let found: readonly SuggestableArticle[];
+  const ids = new FakeIdGenerator();
+  const ctx = () => new DefaultDomainContextFactory(clock, ids).create({ actor: agent });
+
+  const published = async (title: string, topicIds: readonly string[], overrides: Partial<ArticleContent> = {}, productId = HELP): Promise<string> => {
+    const article = expectOk(Article.create({ productId, content: { title, summary: `Sobre ${title}`, text: 'Los pasos.', topicIds, language: 'es', ...overrides } }, ctx()));
+    expectOk(article.publish(ctx()));
+    expectOk(await articles.save(article));
+    return article.id;
+  };
+  const titles = (heads: ReadonlyArray<{ readonly title: string }>): readonly string[] => heads.map(({ title }) => title);
+
+  beforeEach(() => {
+    [articles, settings, clock] = [new InMemoryArticleRepository(), new InMemoryKnowledgeSettingsRepository(), new FakeClock(new Date('2026-12-24T12:00:00.000Z'))];
+    const customers = new FakeKnowledgeCustomers({
+      productIds: [HELP, BILLING],
+      aliases: [
+        { id: INVOICES_ALIAS, label: 'Mis facturas', productId: BILLING, topicId: INVOICES },
+        { id: ENTER_ALIAS, label: 'Entrar', productId: HELP, topicId: ACCESS },
+      ],
+    });
+    const topics = {
+      topicsOf: (productId: string) =>
+        Promise.resolve(
+          [
+            { id: LEARN, productId: HELP, name: 'Aprender', parentTopicId: null, depth: 1, archived: false },
+            { id: ACCESS, productId: HELP, name: 'Acceso', parentTopicId: null, depth: 1, archived: false },
+            { id: PASSWORDS, productId: HELP, name: 'Claves', parentTopicId: ACCESS, depth: 2, archived: false },
+            { id: OLD, productId: HELP, name: 'Viejo', parentTopicId: null, depth: 1, archived: true },
+            { id: INVOICES, productId: BILLING, name: 'Facturas', parentTopicId: null, depth: 1, archived: false },
+          ].filter((topic) => topic.productId === productId),
+        ),
+    };
+    const deps = { articles, settings, customers, topics };
+    [academy, section] = [new GetAcademy(deps), new GetAcademySection(deps)];
+    [asked, found] = [[], []];
+    search = new SearchArticles({ customers, search: { find: (query) => (asked.push(query), Promise.resolve(found)) }, clock });
+  });
+
+  describe('opened', () => {
+    it('is the topics of the product that have something to read, by name, and at the end what no topic leads to', async () => {
+      await published('Cambiar la clave', [PASSWORDS]);
+      const enter = await published('Entrar', [ACCESS]);
+      await published('Suelto', []);
+      await published('De un tema archivado', [OLD]);
+      expect(await academy.execute({ actor: customer })).toEqual({
+        name: null,
+        sections: [
+          { id: ACCESS, label: 'Acceso', articleCount: 2, articles: [expect.objectContaining({ title: 'Cambiar la clave' }), { id: enter, title: 'Entrar', summary: 'Sobre Entrar', language: 'es' }] },
+          { id: 'other', label: null, articleCount: 2, articles: [expect.objectContaining({ title: 'De un tema archivado' }), expect.objectContaining({ title: 'Suelto' })] },
+        ],
+      });
+    });
+
+    it('says how many articles a topic has, and shows the first five', async () => {
+      for (let n = 7; n > 0; n -= 1) await published(`Paso ${n}`, n % 2 === 0 ? [ACCESS] : [ACCESS, PASSWORDS]);
+      const [only] = (await academy.execute({ actor: customer })).sections;
+      expect([only?.articleCount, titles(only?.articles ?? [])]).toEqual([7, ['Paso 1', 'Paso 2', 'Paso 3', 'Paso 4', 'Paso 5']]);
+    });
+
+    it('has the name the product gave it, whether it suggests articles or not', async () => {
+      const current = await settings.of(HELP);
+      expectOk(current.change({ suggestsArticles: false, academyName: 'Academia iBuilder' }, ctx()));
+      expectOk(await settings.save(current));
+      await published('Entrar', [ACCESS]);
+      expect(await academy.execute({ actor: customer })).toMatchObject({ name: 'Academia iBuilder', sections: [{ id: ACCESS }] });
+      expect((await academy.execute({ actor: ofGroup })).name).toBeNull(); // a group has several
+    });
+
+    it('is the aliases of a group in the order of its administrator, and an article no alias leads to is not there', async () => {
+      await published('Entrar', [ACCESS]);
+      await published('Anular', [INVOICES], {}, BILLING);
+      await published('Aprender a usarlo', [LEARN]);
+      await published('Suelto', []);
+      expect((await academy.execute({ actor: ofGroup })).sections.map(({ id: alias, label, articles: heads }) => [alias, label, titles(heads)])).toEqual([
+        [INVOICES_ALIAS, 'Mis facturas', ['Anular']],
+        [ENTER_ALIAS, 'Entrar', ['Entrar']],
+      ]);
+    });
+
+    it('is empty with nothing published, and for whoever is not a customer', async () => {
+      expectOk(await articles.save(expectOk(Article.create({ productId: HELP, content: { title: 'Borrador', summary: '', text: '', topicIds: [ACCESS], language: 'es' } }, ctx()))));
+      await published('De otro producto', [], {}, FOREIGN);
+      for (const actor of [customer, ofGroup, agent]) expect(await academy.execute({ actor })).toEqual({ name: null, sections: [] });
+    });
+  });
+
+  describe('a section of it', () => {
+    it('is what the topic has, and then each topic inside it', async () => {
+      const enter = await published('Entrar', [ACCESS]);
+      await published('Cambiar la clave', [PASSWORDS]);
+      expect(expectOk(await section.execute({ actor: customer, sectionId: ACCESS.toUpperCase() }))).toEqual({
+        id: ACCESS,
+        label: 'Acceso',
+        articles: [{ id: enter, title: 'Entrar', summary: 'Sobre Entrar', language: 'es' }],
+        topics: [{ id: PASSWORDS, name: 'Claves', depth: 1, articles: [expect.objectContaining({ title: 'Cambiar la clave' })] }],
+      });
+    });
+
+    it('is what no topic leads to', async () => {
+      await published('Suelto', []);
+      expect(expectOk(await section.execute({ actor: customer, sectionId: 'other' }))).toMatchObject({ id: 'other', label: null, articles: [{ title: 'Suelto' }], topics: [] });
+    });
+
+    it('is what an alias of a group leads to, under its name', async () => {
+      await published('Cambiar la clave', [PASSWORDS]);
+      expect(expectOk(await section.execute({ actor: ofGroup, sectionId: ENTER_ALIAS }))).toMatchObject({ id: ENTER_ALIAS, label: 'Entrar', articles: [], topics: [{ name: 'Claves' }] });
+    });
+
+    it.each<[string, ActorRef, string]>([
+      ['one with nothing to read', customer, LEARN],
+      ['what no topic leads to, when there is nothing', customer, 'other'],
+      ['a topic inside another', customer, PASSWORDS],
+      ['a topic of another product', customer, INVOICES],
+      ['an archived topic', customer, OLD],
+      ['what is not an id', customer, 'nada'],
+      ['a topic, for a group', ofGroup, ACCESS],
+      ['an alias, for a product', customer, ENTER_ALIAS],
+      ['the articles without a topic, for a group', ofGroup, 'other'],
+      ['any, for whoever is not a customer', agent, ACCESS],
+    ])('is not found: %s', async (_name, actor, sectionId) => {
+      await published('Entrar', [ACCESS]);
+      await published('Viejo', [OLD, ACCESS]);
+      expectErr(await section.execute({ actor, sectionId }), AcademySectionNotFoundError);
+    });
+  });
+
+  describe('searched', () => {
+    it.each<[string, ActorRef, readonly string[]]>([
+      ['their product', customer, [HELP]],
+      ['every product of their group', ofGroup, [HELP, BILLING]],
+    ])('looks in %s for what they wrote, and offers what it finds', async (_name, actor, productIds) => {
+      const invite = await published('Invitar a alguien', [ACCESS]);
+      found = await articles.listPublished(HELP);
+      expect(await search.execute({ actor, text: 'invitacion', language: 'es' })).toEqual([{ id: invite, title: 'Invitar a alguien', summary: 'Sobre Invitar a alguien', language: 'es' }]);
+      expect(asked).toEqual([{ productIds, text: 'invitacion', language: 'es', at: clock.now() }]);
+    });
+
+    it('looks for nothing for whoever is not a customer', async () => {
+      await published('Clave', []);
+      found = await articles.listPublished(HELP);
+      expect(await search.execute({ actor: agent, text: 'clave' })).toEqual([]);
+      expect(asked).toEqual([]);
+    });
+  });
+});

@@ -9,23 +9,31 @@ export const READING_RETENTION_SECONDS = 365 * 24 * 60 * 60;
 /** The start of the hour a moment is in: how many times an article was shown is counted by the hour. */
 export const hourOf = (at: Date): Date => new Date(Math.floor(at.getTime() / HOUR_MS) * HOUR_MS);
 
-/** That a customer opened an article, and what they answered to «¿Resolvió tu consulta?»: `null` while they have not, which is never a yes. */
+/** Where a customer opened an article: in a request they were writing, which offered it to them (ADR-0170 §4), or in the academy (§2). Each asks them something of its own. */
+export const ReadingPlace = { REQUEST: 'REQUEST', ACADEMY: 'ACADEMY' } as const;
+export type ReadingPlace = (typeof ReadingPlace)[keyof typeof ReadingPlace];
+
+/** That a customer opened an article, and what they answered to «¿Resolvió tu consulta?», in a request, or to «¿Te sirvió?», in the academy: `null` while they have not, which is never a yes. */
 export interface ArticleReading {
   readonly articleId: string;
-  /** The last time they opened it before a ticket. */
+  readonly place: ReadingPlace;
+  /** The last time they opened it there before a ticket. */
   readonly readAt: Date;
   readonly resolved: boolean | null;
 }
 
-/** What the indicators count of the readings of an article (ADR-0170 §4). Whoever left it without an answer is in `opened` alone: that is never a yes. */
-export interface ReadingTally {
+/** How often an article was opened and what was answered. Whoever left it without an answer is in `opened` alone: that is never a yes. */
+export interface AnswerTally {
   readonly opened: number;
-  /** They said it solved their request. */
   readonly resolved: number;
-  /** They said it did not. */
   readonly unresolved: number;
-  /** The tickets opened in the day after reading it. */
+}
+
+/** What the indicators count of the readings of an article (ADR-0170 §3, §4): those of the requests, and apart the ones of the academy, which nobody opened to avoid a ticket. */
+export interface ReadingTally extends AnswerTally {
+  /** The tickets opened in the day after reading it in a request. */
   readonly tickets: number;
+  readonly academy: AnswerTally;
 }
 
 /** Each article once, as it was read last; the newest first. */

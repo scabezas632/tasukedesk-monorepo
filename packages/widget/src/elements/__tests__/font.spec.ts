@@ -28,7 +28,7 @@ beforeEach(() => {
   added = [];
   vi.stubGlobal('FontFace', RecordedFontFace);
   // A fresh font set per test, as a new page has: the registration is once per document's set.
-  Object.defineProperty(document, 'fonts', { configurable: true, value: { add: (face: RecordedFontFace) => added.push(face) } });
+  Object.defineProperty(document, 'fonts', { configurable: true, value: { add: (face: RecordedFontFace) => added.push(face), [Symbol.iterator]: () => added[Symbol.iterator]() } });
 });
 afterEach(() => {
   document.body.replaceChildren();
@@ -54,6 +54,14 @@ describe('the bundled face (ADR-0107 point 1)', () => {
     expect(face?.descriptors.unicodeRange).toContain('U+0020-007E');
     expect(Buffer.from(bytesOf(face?.source ?? '')).equals(Buffer.from(BRAND_FONT_WOFF2, 'base64'))).toBe(true);
     expect(appearanceCssOf(shadow(one))).toBeUndefined();
+  });
+
+  // ADR-0170 §8: a page may load the widget's file and the academy's, and each carries the face.
+  it.each(['Tasuke Sans', '"Tasuke Sans"'])('leaves it to the file of Tasuke that added it first, whichever way the browser says its family: %s', async (family) => {
+    added.push(new RecordedFontFace(family, ''));
+    stubApi(noTickets);
+    await mount('tasuke-my-tickets');
+    expect(added).toHaveLength(1);
   });
 
   it('waits for its product before registering the face, so a font="host" set after the element was defined never loads it', async () => {
@@ -134,6 +142,7 @@ describe('the bundled face (ADR-0107 point 1)', () => {
           if (refusals-- > 0) throw new DOMException('busy', 'InvalidStateError');
           added.push(face);
         },
+        [Symbol.iterator]: () => added[Symbol.iterator](),
       },
     });
     const first = await mount('tasuke-my-tickets');

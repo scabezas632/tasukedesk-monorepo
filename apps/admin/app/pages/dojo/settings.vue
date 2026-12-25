@@ -1,12 +1,14 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import type { KnowledgeSettings } from '@tasuke/sdk';
 import ConfigPage from '../../components/config/ConfigPage.vue';
+import AcademyNameSetting from '../../components/dojo/AcademyNameSetting.vue';
 import ArticleSuggestionsSetting from '../../components/dojo/ArticleSuggestionsSetting.vue';
+import type { SubmitAction } from '../../composables/useDialogAction';
 import { articleAccessAllows } from '../../utils/article-access';
 import { problemCode } from '../../utils/problem';
 
-/** ADR-0170 §4: what the administrator of the product in use decides of its academy. Nobody else has it in the menu; at its address the page says whose it is and reads nothing. */
+/** ADR-0170 §4, §8: what the administrator of the product in use decides of its academy. Nobody else has it in the menu; at its address the page says whose it is and reads nothing. */
 const { t } = useI18n();
 useHead({ title: () => t('dojo.settings.title') });
 
@@ -20,7 +22,17 @@ const settings = useAsyncData(
     productId.value === undefined || !administers.value ? null : api<KnowledgeSettings>(`/api/knowledge/products/${encodeURIComponent(productId.value)}/settings`),
   { watch: [productId, administers] },
 );
-const submit = useConfigSubmit(() => settings.refresh());
+const send = useConfigSubmit(() => settings.refresh());
+/** The settings travel together, so one change waits for the other: sent with what was on screen, it would undo it. */
+const saving = ref(false);
+const submit: SubmitAction = async (action) => {
+  saving.value = true;
+  try {
+    return await send(action);
+  } finally {
+    saving.value = false;
+  }
+};
 
 const failure = computed<unknown>(() => me.error.value ?? catalog.error.value ?? settings.error.value);
 const state = computed(() => {
@@ -42,13 +54,32 @@ const retry = (): Promise<unknown> => Promise.all([me.refresh(), catalog.refresh
     :code="state === 'error' ? problemCode(failure) : undefined"
     @retry="retry"
   >
-    <ArticleSuggestionsSetting
+    <div
       v-if="product && settings.data.value"
       :key="product.id"
-      :product-id="product.id"
-      :product-name="product.name"
-      :suggests="settings.data.value.suggestsArticles"
-      :submit="submit"
-    />
+      class="settings"
+    >
+      <ArticleSuggestionsSetting
+        :product-id="product.id"
+        :product-name="product.name"
+        :settings="settings.data.value"
+        :saving="saving"
+        :submit="submit"
+      />
+      <AcademyNameSetting
+        :product-id="product.id"
+        :product-name="product.name"
+        :settings="settings.data.value"
+        :saving="saving"
+        :submit="submit"
+      />
+    </div>
   </ConfigPage>
 </template>
+
+<style scoped>
+.settings {
+  display: grid;
+  gap: var(--space-4);
+}
+</style>

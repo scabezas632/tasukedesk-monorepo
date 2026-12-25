@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { FakeKnowledgeCustomers } from '../../../../test/fakes/fake-knowledge-customers.js';
 import { InMemoryArticleReadingStore } from '../../../../test/fakes/in-memory-article-reading.store.js';
 import { InMemoryArticleShowingStore } from '../../../../test/fakes/in-memory-article-showing.store.js';
 import { InMemoryArticleRepository } from '../../../../test/fakes/in-memory-article.repository.js';
@@ -9,7 +10,6 @@ import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { ActorRef, KnowledgeRole, ProductRole } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
-import { None, Some } from '../../../shared/kernel/result.js';
 import { ArticleNotAllowedError } from '../../domain/article.errors.js';
 import { Article } from '../../domain/article.js';
 import { CountShownArticles, GetArticleIndicators } from '../article-indicators.js';
@@ -18,6 +18,7 @@ import { KnowledgeAccessPolicy } from '../knowledge-access.policy.js';
 
 const id = (suffix: string): string => `00000000-0000-7000-8000-0000000000${suffix}`;
 const [PRODUCT, OTHER_PRODUCT, GROUP, ALIAS, EDITH, ANA, BETO, TICKET, ACCESS, BILLING] = [id('aa'), id('ab'), id('b1'), id('b2'), id('e0'), id('e1'), id('e2'), id('d1'), id('c1'), id('c2')];
+const NOTHING_THERE = { opened: 0, resolved: 0, unresolved: 0 };
 const DAY = { from: new Date('2026-12-24T00:00:00.000Z'), to: new Date('2026-12-25T00:00:00.000Z') };
 
 const customer = (productId = PRODUCT): ActorRef => ({ type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: ANA, productId, companyScope: false });
@@ -51,24 +52,18 @@ describe('the indicators of the articles', () => {
   };
   const turn = async (on: boolean): Promise<void> => {
     const current = await settings.of(PRODUCT);
-    current.suggestArticles(on, ctx());
+    expectOk(current.change({ suggestsArticles: on, academyName: null }, ctx()));
     expectOk(await settings.save(current));
   };
-  const read = (articleId: string, contactId: string, resolved?: boolean): Promise<void> =>
-    readings.record({ id: ids.next(), productId: PRODUCT, contactId, articleId, at: clock.now(), since: DAY.from, resolved });
+  const read = (articleId: string, contactId: string, resolved?: boolean, place: 'REQUEST' | 'ACADEMY' = 'REQUEST'): Promise<void> =>
+    readings.record({ id: ids.next(), productId: PRODUCT, contactId, articleId, place, at: clock.now(), since: DAY.from, resolved });
   const today = async (actor: ActorRef = dojo('EDITOR')): Promise<ArticleIndicators> => expectOk(await indicators.execute({ actor, productId: PRODUCT, ...DAY }));
   const shownOf = async (): Promise<Record<string, number>> => Object.fromEntries((await today()).items.map(({ title, shown }) => [title, shown]));
 
   beforeEach(async () => {
     [articles, settings, readings, showings] = [new InMemoryArticleRepository(), new InMemoryKnowledgeSettingsRepository(), new InMemoryArticleReadingStore(), new InMemoryArticleShowingStore()];
     clock = new FakeClock(new Date('2026-12-24T12:00:00.000Z'));
-    const customers: ConstructorParameters<typeof CountShownArticles>[0]['customers'] = {
-      sourceOf: (actor, aliasId) => {
-        if (actor.type !== 'CONTACT') return Promise.resolve(None);
-        if ('productId' in actor) return Promise.resolve(aliasId === undefined ? Some({ productId: actor.productId }) : None);
-        return Promise.resolve(aliasId === ALIAS ? Some({ productId: PRODUCT }) : None);
-      },
-    };
+    const customers = new FakeKnowledgeCustomers({ productIds: [PRODUCT], aliases: [{ id: ALIAS, label: 'Entrar', productId: PRODUCT, topicId: ACCESS }] });
     show = new CountShownArticles({ articles, settings, customers, showings, clock, ids });
     indicators = new GetArticleIndicators({ articles, settings, readings, showings, policy: new KnowledgeAccessPolicy() });
     await turn(true);
@@ -85,14 +80,30 @@ describe('the indicators of the articles', () => {
     await read(invite.id, BETO, true);
     expect(await today()).toEqual({
       suggestsArticles: true,
-      totals: { shown: 4, opened: 3, resolved: 1, unresolved: 1, tickets: 1 }, // one ticket, whatever was read before it
+      totals: { shown: 4, opened: 3, resolved: 1, unresolved: 1, tickets: 1, academy: NOTHING_THERE }, // one ticket, whatever was read before it
       items: [
-        { articleId: invite.id, title: 'Invitar a alguien', published: true, topicIds: [], shown: 3, opened: 2, resolved: 1, unresolved: 0, tickets: 1 },
-        { articleId: keys.id, title: 'Cambiar la clave', published: true, topicIds: [ACCESS], shown: 1, opened: 1, resolved: 0, unresolved: 1, tickets: 1 },
+        { articleId: invite.id, title: 'Invitar a alguien', published: true, topicIds: [], shown: 3, opened: 2, resolved: 1, unresolved: 0, tickets: 1, academy: NOTHING_THERE },
+        { articleId: keys.id, title: 'Cambiar la clave', published: true, topicIds: [ACCESS], shown: 1, opened: 1, resolved: 0, unresolved: 1, tickets: 1, academy: NOTHING_THERE },
       ],
     });
     const before = { from: new Date('2026-12-23T00:00:00.000Z'), to: DAY.from };
-    expect(expectOk(await indicators.execute({ actor: dojo('EDITOR'), productId: PRODUCT, ...before })).totals).toEqual({ shown: 0, opened: 0, resolved: 0, unresolved: 0, tickets: 0 });
+    expect(expectOk(await indicators.execute({ actor: dojo('EDITOR'), productId: PRODUCT, ...before })).totals).toEqual({ shown: 0, opened: 0, resolved: 0, unresolved: 0, tickets: 0, academy: NOTHING_THERE });
+  });
+
+  it('tells apart what was read in the academy, with the answers to «¿Te sirvió?» (§3)', async () => {
+    const [keys, old] = [await written('Cambiar la clave', true), await written('Archivado, leído en la academia', true)];
+    await read(keys.id, ANA);
+    await read(keys.id, ANA, true, 'ACADEMY');
+    await read(keys.id, BETO, false, 'ACADEMY');
+    await read(old.id, BETO, undefined, 'ACADEMY');
+    await archive(old.id);
+    await readings.linkTicket({ ticketId: TICKET, productId: PRODUCT, contactId: BETO, from: DAY.from, until: clock.now() });
+    const { totals, items } = await today();
+    expect(totals).toEqual({ shown: 0, opened: 1, resolved: 0, unresolved: 0, tickets: 0, academy: { opened: 3, resolved: 1, unresolved: 1 } });
+    expect(items.map(({ title, opened, academy }) => [title, opened, academy])).toEqual([
+      ['Cambiar la clave', 1, { opened: 2, resolved: 1, unresolved: 1 }],
+      ['Archivado, leído en la academia', 0, { opened: 1, resolved: 0, unresolved: 0 }],
+    ]);
   });
 
   it('names every article the customers read, also one nobody was shown, and of the rest only what had readers', async () => {

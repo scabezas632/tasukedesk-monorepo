@@ -10,8 +10,10 @@ import { extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { exportJWK, generateKeyPair, importPKCS8, importSPKI, jwtVerify, SignJWT } from 'jose';
 import type { CryptoKey } from 'jose';
-import { FakeApi } from './fake-api.ts';
+import { DEMO_ACADEMY, DEMO_ARTICLES, DEMO_PICTURE } from './demo-articles.ts';
 import { DEMO_ALIASES, DEMO_PROJECTS, DEMO_TOPICS, seedDemo } from './demo-seed.ts';
+import { FakeAcademy } from './fake-academy.ts';
+import { FakeApi } from './fake-api.ts';
 
 export type DevApi = { readonly kind: 'fake'; readonly seed?: boolean } | { readonly kind: 'proxy'; readonly target: string };
 
@@ -130,6 +132,7 @@ export async function startDevServer(options: DevServerOptions): Promise<DevServ
           groupKey,
           topics: DEMO_TOPICS,
           aliases: DEMO_ALIASES,
+          academy: new FakeAcademy(DEMO_ACADEMY, DEMO_ARTICLES, DEMO_PICTURE),
           verify: async (token) => {
             try {
               const { payload } = await jwtVerify(token, publicKey, { issuer: issuer(), audience: 'tasuke-contact', algorithms: ['EdDSA'] });

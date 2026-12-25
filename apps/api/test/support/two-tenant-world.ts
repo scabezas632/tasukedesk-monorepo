@@ -257,10 +257,11 @@ export function twoTenantWorld(options: { readonly b?: WorldLocation } = {}) {
       const image = await sharp({ create: { width: 8, height: 8, channels: 3, background: '#3355aa' } }).png().toBuffer();
       const articleImageId = await created(http.post(`/v1/knowledge/products/${ids.productId}/images`).set(boss).attach('file', image, 'image.png'));
       const articleId = await created(
-        http.post('/v1/knowledge/articles').set(boss).send({ productId: ids.productId, title: `Canary Article ${label}`, summary: `Canary article summary of ${label}`, text: `Canary article text of ${label}\n\n![Image](attachment:${articleImageId})`, topicIds: [], language: 'es' }),
+        http.post('/v1/knowledge/articles').set(boss).send({ productId: ids.productId, title: `Canary Article ${label}`, summary: `Canary article summary of ${label}`, text: `Canary article text of ${label}\n\n![Image](attachment:${articleImageId})`, topicIds: [topicId], language: 'es' }),
       );
-      // ADR-0170 §4: its widget offers articles, so a refusal is of the tenant and not of the setting.
-      await http.put(`/v1/knowledge/products/${ids.productId}/settings`).set(boss).send({ suggestsArticles: true }).expect(204);
+      // ADR-0170 §2, §4: its customers read the article, and its widget offers it, so a refusal is of the tenant and neither of a draft nor of the setting.
+      await http.post(`/v1/knowledge/articles/${articleId}/publish`).set(boss).send({ expectedVersion: 1 }).expect(200);
+      await http.put(`/v1/knowledge/products/${ids.productId}/settings`).set(boss).send({ suggestsArticles: true, academyName: `Canary academy ${label}` }).expect(204);
       const cannedResponseAttachmentId = await created(http.post(`/v1/canned-responses/${cannedResponseId}/attachments`).set(boss).attach('file', FILES.pdf, `canary-${label.toLowerCase()}.pdf`));
       const signatureAttachmentId = await created(http.post(`/v1/products/${ids.productId}/reply-settings/signature-attachments`).set(boss).attach('file', FILES.png, `canary-${label.toLowerCase()}-logo.png`));
       const detachedSignatureAttachmentId = await created(http.post(`/v1/products/${ids.productId}/reply-settings/signature-attachments`).set(boss).attach('file', FILES.png, `canary-${label.toLowerCase()}-old-logo.png`));

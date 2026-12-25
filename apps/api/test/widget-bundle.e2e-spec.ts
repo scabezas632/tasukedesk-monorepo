@@ -126,6 +126,67 @@ describe('the widget bundle: GET /v1/widget/tasuke-widget.js and /v1/widget/{ver
   });
 });
 
+/** ADR-0170 §8: the academy's file is a second one, served exactly like the widget's (ADR-0113). */
+describe("the academy's bundle: GET /v1/widget/tasuke-academy.js and /v1/widget/{version}/tasuke-academy.js", () => {
+  const ACADEMY = Buffer.from(`var a="academy";export{a};\n${'/* filler */\n'.repeat(200)}`);
+  const ACADEMY_HASH = createHash('sha256').update(ACADEMY).digest('base64url');
+  let directory: string;
+  let app: TestApp;
+
+  beforeAll(async () => {
+    directory = mkdtempSync(join(tmpdir(), 'tasuke-widget-e2e-'));
+    writeFileSync(join(directory, 'tasuke-academy.js'), ACADEMY);
+    writeFileSync(join(directory, 'tasuke-academy.js.br'), brotliCompressSync(ACADEMY));
+    writeFileSync(join(directory, 'tasuke-academy.js.gz'), gzipSync(ACADEMY));
+    app = await createTestApp({ widgetBundle: { directory, version: '0.10.0' } });
+    await app.app.listen(0, '127.0.0.1');
+  });
+
+  afterAll(async () => {
+    await app.close();
+    rmSync(directory, { recursive: true, force: true });
+  });
+
+  it('serves the file to any page at both URLs, each with its cache, and 304 while the ETag is current', async () => {
+    for (const [path, cache] of [
+      ['/v1/widget/tasuke-academy.js', 'public, max-age=300'],
+      ['/v1/widget/0.10.0/tasuke-academy.js', 'public, max-age=31536000, immutable'],
+    ] as const) {
+      const res = await raw(app, 'GET', path, { Origin: PAGE });
+      expect(res.status).toBe(200);
+      expect(res.body.equals(ACADEMY)).toBe(true);
+      expect(res.headers).toMatchObject({
+        'content-type': 'text/javascript; charset=utf-8',
+        'content-length': String(ACADEMY.length),
+        'cache-control': cache,
+        etag: `"${ACADEMY_HASH}"`,
+        'access-control-allow-origin': '*',
+        'cross-origin-resource-policy': 'cross-origin',
+        'x-content-type-options': 'nosniff',
+        vary: 'Accept-Encoding',
+      });
+      const again = await raw(app, 'GET', path, { 'If-None-Match': `"${ACADEMY_HASH}"` });
+      expect(again.status).toBe(304);
+      expect(again.body.length).toBe(0);
+    }
+  });
+
+  it('sends its precompressed forms, and HEAD with the headers and no body', async () => {
+    const br = await raw(app, 'GET', '/v1/widget/tasuke-academy.js', { 'Accept-Encoding': 'gzip, br' });
+    expect(br.headers['content-encoding']).toBe('br');
+    expect(brotliDecompressSync(br.body).equals(ACADEMY)).toBe(true);
+    const head = await raw(app, 'HEAD', '/v1/widget/tasuke-academy.js', { 'Accept-Encoding': 'gzip' });
+    expect(head.status).toBe(200);
+    expect(head.body.length).toBe(0);
+    expect(head.headers).toMatchObject({ 'content-encoding': 'gzip', etag: `"${ACADEMY_HASH}-gzip"` });
+  });
+
+  it('answers 404 WIDGET_BUNDLE_NOT_FOUND for another version, and for the widget file this directory lacks', async () => {
+    expectNotFound(await raw(app, 'GET', '/v1/widget/0.9.1/tasuke-academy.js'));
+    expectNotFound(await raw(app, 'GET', '/v1/widget/tasuke-widget.js'));
+  });
+});
+
 describe('the widget bundle routes without a bundle or a version (decision 7)', () => {
   let app: TestApp;
 
@@ -142,6 +203,8 @@ describe('the widget bundle routes without a bundle or a version (decision 7)', 
   it('answers 404 at both URLs, and the API started anyway', async () => {
     expectNotFound(await raw(app, 'GET', '/v1/widget/tasuke-widget.js'));
     expectNotFound(await raw(app, 'GET', '/v1/widget/0.10.0/tasuke-widget.js'));
+    expectNotFound(await raw(app, 'GET', '/v1/widget/tasuke-academy.js'));
+    expectNotFound(await raw(app, 'GET', '/v1/widget/0.10.0/tasuke-academy.js'));
     expect((await raw(app, 'GET', '/v1/health')).status).toBe(200);
   });
 });

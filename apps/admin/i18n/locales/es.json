@@ -587,6 +587,11 @@
           "no": "Dijo que no resolvió su consulta",
           "none": "No dijo si le sirvió"
         },
+        "academy": {
+          "yes": "Lo leyó en la academia y dijo que le sirvió",
+          "no": "Lo leyó en la academia y dijo que no le sirvió",
+          "none": "Lo leyó en la academia y no dijo si le sirvió"
+        },
         "unpublished": "Ya no está publicado",
         "opensInNewTab": "(se abre en otra pestaña)"
       }
@@ -2236,7 +2241,7 @@
     },
     "articleReadings": {
       "title": "Artículos que leyó",
-      "text": "Los que abrió en el widget y si le sirvieron. Cada lectura se borra sola a los 12 meses.",
+      "text": "Los que abrió en el widget o en la academia, y si le sirvieron. Cada lectura se borra sola a los 12 meses.",
       "count": "{count} lectura | {count} lecturas",
       "erase": "Borrar",
       "eraseOf": "Borrar lo que leyó en {product}",
@@ -8026,23 +8031,32 @@
   "dojo": {
     "settings": {
       "title": "Configuración",
-      "description": "Lo que se decide para los artículos de este producto.",
+      "description": "Lo que se decide para los artículos y la academia de este producto.",
       "suggestions": {
         "title": "Sugerencias en el widget",
         "label": "Sugerir artículos en el widget",
         "hint": "Mientras un cliente escribe su consulta a {product}, el widget le ofrece hasta tres artículos publicados que podrían servirle. Siempre puede enviarla igual. Lo que escribe y no envía nunca se guarda.",
         "on": "El widget ahora sugiere artículos.",
         "off": "El widget ya no sugiere artículos."
+      },
+      "academy": {
+        "title": "Academia",
+        "text": "Reúne por tema los artículos publicados, con un buscador. Los clientes la ven en la página de {product} que tenga la etiqueta {tag}.",
+        "label": "Nombre de la academia",
+        "hint": "Es el título que leen los clientes. Si lo dejas vacío, leen «Academia».",
+        "named": "Se guardó el nombre de la academia.",
+        "unnamed": "La academia ya no tiene un nombre propio."
       }
     },
     "indicators": {
       "title": "Indicadores",
-      "description": "Cómo les va a los artículos que el widget sugiere antes de que un cliente envíe su consulta.",
+      "description": "Cómo les va a los artículos: los que el widget sugiere antes de una consulta y los que los clientes abren en la academia.",
       "rangeHint": "Ambos días incluidos, en tu zona horaria. Se guardan los últimos 12 meses.",
       "forbidden": {
         "title": "Solo para quien publica los artículos",
         "text": "Los indicadores son de los editores de Dojo y de quien administra el producto. Si los necesitas, pide el rol de Editor a quien administra {product}."
       },
+      "suggested": "Sugerencias en el widget",
       "off": {
         "title": "El widget no sugiere artículos",
         "text": "Las sugerencias de {product} están apagadas, así que no hay nada que contar.",
@@ -8051,7 +8065,7 @@
       },
       "unwritten": {
         "title": "Aún no hay artículos publicados",
-        "text": "Cuando se publique un artículo de {product}, el widget podrá sugerirlo."
+        "text": "Cuando se publique un artículo de {product}, los clientes podrán leerlo en la academia y el widget podrá sugerirlo."
       },
       "empty": {
         "title": "No se mostró ningún artículo en este periodo",
@@ -8090,6 +8104,32 @@
         "answers": "{yes} de {count}",
         "unpublished": "Sin publicar",
         "note": "Un ticket abierto después de leer varios artículos cuenta en cada uno, y una sola vez en el total."
+      },
+      "academy": {
+        "title": "En la academia",
+        "empty": {
+          "title": "Nadie abrió un artículo en la academia en este periodo",
+          "text": "Se cuentan cuando un cliente los abre en la página de {product} que tiene la etiqueta {tag}."
+        },
+        "tiles": {
+          "opened": {
+            "label": "Artículos abiertos",
+            "hint": "Cada artículo, una vez al día por persona"
+          },
+          "resolved": {
+            "label": "Les sirvieron",
+            "hint": "{yes} de {count} respuesta | {yes} de {count} respuestas"
+          },
+          "unanswered": {
+            "label": "Sin responder",
+            "hint": "No cuentan como un sí"
+          }
+        },
+        "table": {
+          "opened": "Abierto",
+          "resolved": "Sirvió",
+          "unanswered": "Sin responder"
+        }
       },
       "topics": {
         "title": "Temas sin artículo",

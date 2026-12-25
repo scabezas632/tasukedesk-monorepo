@@ -29,11 +29,13 @@ test('the agent sees what the customer read before writing, and the administrato
     return id;
   };
   const [keys, invite, old] = [await publish('Recuperar el acceso a la aplicación'), await publish('Usuario no encontrado al ingresar'), await publish('Entrar con el correo anterior')];
-  await world.asAgent.knowledgeProductsChangeSettings(world.productId, { suggestsArticles: true });
+  await world.asAgent.knowledgeProductsChangeSettings(world.productId, { suggestsArticles: true, academyName: null });
 
   const customer = await customerOf(world, 'Ana Rojas');
-  for (const id of [old, invite, keys]) await customer.customerArticlesRecordReading(id, {});
-  await customer.customerArticlesRecordReading(keys, { resolved: false });
+  await customer.customerArticlesRecordReading(old, { place: 'REQUEST' });
+  await customer.customerArticlesRecordReading(invite, { place: 'ACADEMY', resolved: true });
+  await customer.customerArticlesRecordReading(keys, { place: 'REQUEST' });
+  await customer.customerArticlesRecordReading(keys, { place: 'REQUEST', resolved: false });
   const { id: ticketId } = await customer.ticketsOpen({ body: 'Sigo sin poder entrar', topicId: world.topics.access });
   await expect.poll(async () => (await world.asAgent.articleReadingsOfTicket(ticketId)).items.length, { message: 'the academy hears of the ticket', timeout: 25_000 }).toBe(3);
   await world.asAgent.articlesArchive(old, { expectedVersion: (await world.asAgent.articlesRead(old)).version });
@@ -44,6 +46,7 @@ test('the agent sees what the customer read before writing, and the administrato
   await expect(readings).toHaveCount(3);
   await expect(readings.first()).toContainText('Recuperar el acceso a la aplicación');
   await expect(readings.first()).toContainText(message('tickets.detail.articleReadings.answer.no'));
+  await expect(readings.nth(1)).toContainText(message('tickets.detail.articleReadings.academy.yes'));
   await expect(readings.last()).toContainText(message('tickets.detail.articleReadings.unpublished'));
   await expect(readings.last().getByRole('link')).toHaveCount(0);
   await part(page, 'ticket-article-readings').scrollIntoViewIfNeeded();

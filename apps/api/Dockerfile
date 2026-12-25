@@ -45,9 +45,11 @@ WORKDIR /app
 COPY --from=build /out/package.json ./package.json
 COPY --from=build /out/node_modules ./node_modules
 COPY --from=build /repo/apps/api/dist ./dist
-# ADR-0113 §3: the widget bundle the API serves at /v1/widget/tasuke-widget.js (WIDGET_BUNDLE_DIR, default /app/widget), without its
-# sourceMappingURL line and precompressed (packages/widget/scripts/served-bundle.mjs). Read once at start; no map is served.
-COPY --from=build /repo/packages/widget/dist/served/tasuke-widget.js /repo/packages/widget/dist/served/tasuke-widget.js.gz /repo/packages/widget/dist/served/tasuke-widget.js.br ./widget/
+# ADR-0113 §3 and ADR-0170 §8: the widget's and the academy's files the API serves at /v1/widget/tasuke-widget.js and /v1/widget/tasuke-academy.js
+# (WIDGET_BUNDLE_DIR, default /app/widget), without their sourceMappingURL line and precompressed (packages/widget/scripts/served-bundle.mjs).
+# Read once at start; no map is served.
+COPY --from=build /repo/packages/widget/dist/served/tasuke-widget.js /repo/packages/widget/dist/served/tasuke-widget.js.gz /repo/packages/widget/dist/served/tasuke-widget.js.br \
+    /repo/packages/widget/dist/served/tasuke-academy.js /repo/packages/widget/dist/served/tasuke-academy.js.gz /repo/packages/widget/dist/served/tasuke-academy.js.br ./widget/
 COPY --chmod=755 <<'EOF' /usr/local/bin/tasuke-entrypoint
 #!/bin/sh
 # Starts the role named by the first argument or by TASUKE_ROLE (default `api`). Any other command runs as given.

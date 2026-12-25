@@ -12,7 +12,7 @@ const OTHER = '00000000-0000-7000-8000-0000000000c2';
 const NOW = Date.parse('2026-12-24T12:30:00.000Z');
 const READ_AT = '2026-12-24T12:00:00.000Z';
 const copy = es.tickets.detail.articleReadings;
-const reading = (articleId: string, title: string, overrides: Partial<TicketArticleReading> = {}): TicketArticleReading => ({ articleId, title, readAt: READ_AT, resolved: null, published: true, ...overrides });
+const reading = (articleId: string, title: string, overrides: Partial<TicketArticleReading> = {}): TicketArticleReading => ({ articleId, title, place: 'REQUEST', readAt: READ_AT, resolved: null, published: true, ...overrides });
 
 let api: ReturnType<typeof vi.fn>;
 let answers: Record<string, () => Promise<TicketArticleReadingList>>;
@@ -39,6 +39,16 @@ describe('TicketArticleReadings', () => {
     expect(document.getElementById(section.attributes('aria-labelledby') ?? '')?.textContent?.trim()).toBe(copy.title);
     const when = formatRecentDateTime(READ_AT, NOW, 'es');
     expect(rows(wrapper).map((row) => row.get('[data-part="article-reading-answer"]').text())).toEqual([`${when} · ${copy.answer.no}`, `${when} · ${copy.answer.none}`, `${when} · ${copy.answer.yes}`]);
+    wrapper.unmount();
+  });
+
+  it('says which ones they read in the academy, where the question was another one', async () => {
+    const answers_ = [true, false, null];
+    answers[address(TICKET)] = () => Promise.resolve({ items: answers_.map((resolved, index) => reading(`a${index}`, 'Cambiar la clave', { place: 'ACADEMY', resolved })) });
+    const wrapper = mountSection();
+    await flushPromises();
+    const when = formatRecentDateTime(READ_AT, NOW, 'es');
+    expect(rows(wrapper).map((row) => row.get('[data-part="article-reading-answer"]').text())).toEqual([copy.academy.yes, copy.academy.no, copy.academy.none].map((answer) => `${when} · ${answer}`));
     wrapper.unmount();
   });
 

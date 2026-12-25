@@ -1,5 +1,6 @@
 import type { ProviderDiscovery } from '../identity/application/ports/provider-discovery.js';
-import type { WidgetBundle } from '../installation/application/ports/widget-bundle.js';
+import { WIDGET_BUNDLE_FILES } from '../installation/application/ports/widget-bundle.js';
+import type { WidgetBundle, WidgetBundleFile } from '../installation/application/ports/widget-bundle.js';
 import { parseWidgetBundleEnv } from '../installation/infrastructure/widget-bundle/widget-bundle.config.js';
 import type { WidgetBundleConfig } from '../installation/infrastructure/widget-bundle/widget-bundle.config.js';
 import type { Migration } from '../shared/infrastructure/migrations/migration.js';
@@ -32,8 +33,8 @@ export interface DoctorAdapters {
   readonly discovery: ProviderDiscovery;
   readonly publicUrl: PublicUrlProbe;
   readonly clock: Clock;
-  /** ADR-0113 §3: the widget bundle of a directory, read as the API reads it at start (`loadWidgetBundle`). */
-  widgetBundle(directory: string): Option<WidgetBundle>;
+  /** ADR-0113 §3: one bundle of a directory, read as the API reads it at start (`loadWidgetBundle`). */
+  widgetBundle(directory: string, file: WidgetBundleFile): Option<WidgetBundle>;
   /** This build's data migrations (`MIGRATIONS`). */
   readonly migrations: readonly Migration[];
   readonly attachmentProbeTimeoutMs?: number;
@@ -160,6 +161,6 @@ export async function runDoctor(env: NodeJS.ProcessEnv, adapters: DoctorAdapters
   );
   findings.push(...(await guarded('public-url', () => checkPublicUrl(config.publicUrl, adapters.publicUrl, adapters.clock))));
   const widget = widgetBundleConfigOf(env);
-  findings.push(...(widget === undefined ? skipped('widget', 'SKIPPED_INVALID_CONFIGURATION') : await guarded('widget', () => checkWidgetBundle(widget, adapters.widgetBundle(widget.directory)))));
+  findings.push(...(widget === undefined ? skipped('widget', 'SKIPPED_INVALID_CONFIGURATION') : await guarded('widget', () => WIDGET_BUNDLE_FILES.flatMap((file) => checkWidgetBundle(widget, file, adapters.widgetBundle(widget.directory, file))))));
   return findings;
 }

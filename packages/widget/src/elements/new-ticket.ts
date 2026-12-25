@@ -1,5 +1,5 @@
 import { checkCustomFieldValue, customFieldErrorsOf, formTopicsOf, resolveCustomFieldForm, TasukeApiError } from '@tasuke/sdk';
-import type { ArticleSuggestion, CustomerAlias, CustomerForm, CustomerFormField, CustomerTopic } from '@tasuke/sdk';
+import type { CustomerAlias, CustomerForm, CustomerFormField, CustomerTopic, OfferedArticle } from '@tasuke/sdk';
 import { css, html, nothing } from 'lit';
 import type { PropertyValues, TemplateResult } from 'lit';
 import { live } from 'lit/directives/live.js';
@@ -8,6 +8,8 @@ import type { WidgetApi } from '../api/widget-api.js';
 import { currentSystemContext } from '../context/system-context.js';
 import type { MessageKey } from '../i18n/messages.js';
 import { theme } from '../theme/theme.js';
+import { ArticleReader } from './article-reader.js';
+import type { ArticleReadDetail } from './article-reader.js';
 import { ArticleSuggestions } from './article-suggestions.js';
 import { articleStyles, renderArticle, renderArticles } from './article-view.js';
 import { AttachmentDraft, attachmentStyles, renderAttachmentPicker } from './attachment-draft.js';
@@ -20,11 +22,6 @@ import { check } from './icons.js';
 import { markdownStyles } from './message-body.js';
 import type { TicketSelectedDetail } from './my-tickets.js';
 import { TasukeElement } from './tasuke-element.js';
-
-/** Detail of `tasuke:article-opened` and `tasuke:article-closed` (ADR-0170 §4): the article the customer reads, never what they wrote. */
-export interface ArticleReadDetail {
-  readonly articleId: string;
-}
 
 /** Detail of `tasuke:ticket-created`: ids only, never what the customer wrote. */
 export interface TicketCreatedDetail {
@@ -332,8 +329,9 @@ export class TasukeNewTicket extends TasukeElement {
   private formRead: object | undefined;
   /** The files of the request being written (ADR-0111 §6). */
   private readonly files = new AttachmentDraft(this);
-  /** The articles offered for the request, and the one open (ADR-0170 §4). */
+  /** The articles offered for the request, and the one open in place of the form (ADR-0170 §4). */
   private readonly articles = new ArticleSuggestions(this);
+  private readonly reader = new ArticleReader(this, 'REQUEST');
   /** The files of each FILE custom field (ADR-0143 §12), by key: their own uploads, apart from the message's; kept while a field hides, never sent while hidden. */
   private readonly fieldFiles = new Map<string, AttachmentDraft>();
   /** The uploaded files each FILE field held at the last update, to tell when its value changed. */
@@ -599,15 +597,15 @@ export class TasukeNewTicket extends TasukeElement {
   private get firstTarget(): string {
     if (this.sent !== undefined) return '#sent-title';
     if (this.resolved) return '#resolved-title';
-    if (this.articles.open !== undefined) return '#article-title';
+    if (this.reader.open !== undefined) return '#article-title';
     if (this.aliasesFailed !== undefined) return '[part~="aliases-retry"]';
     if (this.aliases.length > 0) return '#alias';
     return this.topics.length > 0 ? '#topic-1' : '#subject';
   }
 
   /** Opens an article offered, in place of the form, with focus on its title. */
-  private async openArticle(article: ArticleSuggestion): Promise<void> {
-    this.articles.read(article, this.aliasId);
+  private async openArticle(article: OfferedArticle): Promise<void> {
+    this.reader.read(article);
     this.emit<ArticleReadDetail>('tasuke:article-opened', { articleId: article.id });
     await this.updateComplete;
     this.focus();
@@ -623,9 +621,9 @@ export class TasukeNewTicket extends TasukeElement {
   }
 
   private leaveArticle(): string | undefined {
-    const articleId = this.articles.open?.id;
+    const articleId = this.reader.open?.id;
     if (articleId === undefined) return undefined;
-    this.articles.close();
+    this.reader.close();
     this.emit<ArticleReadDetail>('tasuke:article-closed', { articleId });
     return articleId;
   }
@@ -638,7 +636,7 @@ export class TasukeNewTicket extends TasukeElement {
 
   /** ADR-0170 §4: the answer to «¿Resolvió tu consulta?»; «No, continuar» goes back to where they were. */
   private async answerArticle(resolved: boolean): Promise<void> {
-    this.articles.answer(resolved);
+    this.reader.answer(resolved);
     await (resolved ? this.resolve() : this.closeArticle());
   }
 
@@ -794,12 +792,12 @@ export class TasukeNewTicket extends TasukeElement {
   override render(): TemplateResult {
     if (this.sent !== undefined) return this.renderSent(this.sent);
     if (this.resolved) return this.renderResolved();
-    return html`${this.renderForm()}${renderArticle(this, this.articles, this.inPanel, { answer: (resolved) => void this.answerArticle(resolved), back: () => void this.closeArticle() })}`;
+    return html`${this.renderForm()}${renderArticle(this, this.reader, this.inPanel, { answer: (resolved) => void this.answerArticle(resolved), back: () => void this.closeArticle() })}`;
   }
 
   /** The form stays in the page, hidden, while an article is open: nothing of it is lost. */
   private renderForm(): TemplateResult {
-    return html`<form part="form" novalidate aria-labelledby="title" ?hidden=${this.articles.open !== undefined} @submit=${(event: Event) => void this.submit(event)}>
+    return html`<form part="form" novalidate aria-labelledby="title" ?hidden=${this.reader.open !== undefined} @submit=${(event: Event) => void this.submit(event)}>
       <h2 id="title" class=${this.inPanel ? 'visually-hidden' : ''}>${this.t('newTicket.title')}</h2>
       ${this.renderFound()} ${this.renderTopic()} ${this.renderArticlesAt('topic')} ${this.renderCustomFields()}
       <section class="card" part="message-card">

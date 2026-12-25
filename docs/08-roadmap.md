@@ -220,8 +220,9 @@ compartidos, la sugerencia de derivaciones similares y resolver con derivaciones
   en Tasuke Dojo, una segunda aplicación del panel con sus propios roles):
   1. Artículos y sugerencias (completa): el widget sugiere artículos antes de abrir un ticket, apagado por defecto en cada
      producto; el agente ve qué leyó el cliente, y los editores, cómo le va a cada artículo y qué temas no tienen uno.
-  2. Academia dentro del producto (sin empezar): buscador, videos, rutas, examen y certificado opcionales. Se sigue cuando
-     un producto tenga 20 artículos vigentes y clientes que los abran y respondan «Sí».
+  2. Academia dentro del producto (en curso): ya están la página de la academia, con los artículos por tema, el buscador y
+     «¿Te sirvió?». Faltan «Insertar artículo» en la respuesta, rutas y avance, videos, examen y certificado opcionales, y la
+     dirección para clientes.
   3. Avance por empresa, 4. academia pública y 5. asistente con IA
      ([ADR-0169](adr/0169-asistente-con-ia-en-el-widget.md), Propuesta): sin empezar.
 - Tiempo en cada estado del ticket ([ADR-0114](adr/0114-tiempo-en-cada-estado.md), Completa): en la vista del ticket

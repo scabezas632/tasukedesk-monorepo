@@ -16,8 +16,8 @@ const DAY = 24 * 60 * 60 * 1000;
 export function articleReadingStoreContract(make: () => Promise<ArticleReadingWorld>): void {
   let world: ArticleReadingWorld;
   let next = 0;
-  const read = (articleId: string, time: string, overrides: { contactId?: string; productId?: string; resolved?: boolean } = {}): Promise<void> =>
-    world.readings.record({ id: id(`f${(next++ % 16).toString(16)}`), productId: PRODUCT, contactId: ANA, articleId, at: at(time), since: new Date(at(time).getTime() - DAY), ...overrides });
+  const read = (articleId: string, time: string, overrides: { contactId?: string; productId?: string; place?: 'REQUEST' | 'ACADEMY'; resolved?: boolean } = {}): Promise<void> =>
+    world.readings.record({ id: id(`f${(next++ % 16).toString(16)}`), productId: PRODUCT, contactId: ANA, articleId, place: 'REQUEST', at: at(time), since: new Date(at(time).getTime() - DAY), ...overrides });
   const opened = (ticketId: string, time: string, contactId = ANA): Promise<void> => world.readings.linkTicket({ ticketId, productId: PRODUCT, contactId, from: new Date(at(time).getTime() - DAY), until: at(time) });
 
   beforeEach(async () => {
@@ -29,11 +29,11 @@ export function articleReadingStoreContract(make: () => Promise<ArticleReadingWo
   it('tells what was read before a ticket, the last one first, with the answer', async () => {
     await read(KEYS, '09:00');
     await read(KEYS, '09:01', { resolved: false });
-    await read(INVITE, '09:05');
+    await read(INVITE, '09:05', { place: 'ACADEMY' });
     await opened(TICKET, '09:10');
     expect(await world.readings.ofTicket(TICKET.toUpperCase())).toEqual([
-      { productId: PRODUCT, articleId: INVITE, readAt: at('09:05'), resolved: null },
-      { productId: PRODUCT, articleId: KEYS, readAt: at('09:01'), resolved: false },
+      { productId: PRODUCT, articleId: INVITE, place: 'ACADEMY', readAt: at('09:05'), resolved: null },
+      { productId: PRODUCT, articleId: KEYS, place: 'REQUEST', readAt: at('09:01'), resolved: false },
     ]);
     expect(await world.readings.ofTicket(NEXT_TICKET)).toEqual([]);
     expect(await world.readings.ofTicket('nada')).toEqual([]);
@@ -44,7 +44,16 @@ export function articleReadingStoreContract(make: () => Promise<ArticleReadingWo
     await read(KEYS, '09:30');
     expect((await world.readings.countByProduct(ANA, [PRODUCT])).get(PRODUCT)).toBe(1);
     await opened(TICKET, '10:00');
-    expect(await world.readings.ofTicket(TICKET)).toEqual([{ productId: PRODUCT, articleId: KEYS, readAt: at('09:30'), resolved: true }]);
+    expect(await world.readings.ofTicket(TICKET)).toEqual([{ productId: PRODUCT, articleId: KEYS, place: 'REQUEST', readAt: at('09:30'), resolved: true }]);
+  });
+
+  it('is another reading in the academy, with an answer of its own', async () => {
+    await read(KEYS, '09:00', { resolved: false });
+    await read(KEYS, '09:05', { place: 'ACADEMY' });
+    await read(KEYS, '09:06', { place: 'ACADEMY', resolved: true });
+    expect((await world.readings.countByProduct(ANA, [PRODUCT])).get(PRODUCT)).toBe(2);
+    await opened(TICKET, '09:10');
+    expect((await world.readings.ofTicket(TICKET)).map(({ place, resolved }) => [place, resolved])).toEqual([['ACADEMY', true], ['REQUEST', false]]);
   });
 
   it('is another reading once it led to a ticket, or a day later', async () => {
@@ -52,7 +61,7 @@ export function articleReadingStoreContract(make: () => Promise<ArticleReadingWo
     await opened(TICKET, '09:10');
     await read(KEYS, '09:20');
     expect((await world.readings.countByProduct(ANA, [PRODUCT])).get(PRODUCT)).toBe(2);
-    await world.readings.record({ id: id('b9'), productId: PRODUCT, contactId: ANA, articleId: KEYS, at: new Date(at('09:20').getTime() + DAY + 1), since: new Date(at('09:20').getTime() + 1) });
+    await world.readings.record({ id: id('b9'), productId: PRODUCT, contactId: ANA, articleId: KEYS, place: 'REQUEST', at: new Date(at('09:20').getTime() + DAY + 1), since: new Date(at('09:20').getTime() + 1) });
     expect((await world.readings.countByProduct(ANA, [PRODUCT])).get(PRODUCT)).toBe(3);
   });
 
@@ -96,17 +105,33 @@ export function articleReadingStoreContract(make: () => Promise<ArticleReadingWo
     await opened(id('d3'), '10:20', BETO);
     await read(KEYS, '11:00', { contactId: id('e3') });
     await read(KEYS, '10:30', { productId: OTHER_PRODUCT });
+    const nothing = { opened: 0, resolved: 0, unresolved: 0 };
     const tallied = (from: string, to: string, productId = PRODUCT) => world.readings.tallyOf(productId, { from: at(from), to: at(to) });
     expect(await tallied('09:00', '11:00')).toEqual({
       tickets: 3,
       articles: new Map([
-        [KEYS, { opened: 2, resolved: 1, unresolved: 1, tickets: 3 }],
-        [INVITE, { opened: 2, resolved: 0, unresolved: 0, tickets: 3 }],
+        [KEYS, { opened: 2, resolved: 1, unresolved: 1, tickets: 3, academy: nothing }],
+        [INVITE, { opened: 2, resolved: 0, unresolved: 0, tickets: 3, academy: nothing }],
       ]),
     });
-    expect(await tallied('11:00', '12:00')).toEqual({ tickets: 0, articles: new Map([[KEYS, { opened: 1, resolved: 0, unresolved: 0, tickets: 0 }]]) });
+    expect(await tallied('11:00', '12:00')).toEqual({ tickets: 0, articles: new Map([[KEYS, { opened: 1, resolved: 0, unresolved: 0, tickets: 0, academy: nothing }]]) });
     expect(await tallied('12:00', '13:00')).toEqual({ tickets: 0, articles: new Map() });
     expect(await inTenant(OTHER_TENANT_ID, () => tallied('09:00', '12:00'))).toEqual({ tickets: 0, articles: new Map() });
+  });
+
+  it('counts apart what was read in the academy, whose readers opened no ticket because of it', async () => {
+    await read(KEYS, '09:00');
+    await read(KEYS, '09:01', { place: 'ACADEMY', resolved: true });
+    await read(KEYS, '09:02', { place: 'ACADEMY', resolved: false, contactId: BETO });
+    await read(INVITE, '09:03', { place: 'ACADEMY', contactId: BETO });
+    await opened(TICKET, '09:10', BETO);
+    expect(await world.readings.tallyOf(PRODUCT, { from: at('09:00'), to: at('10:00') })).toEqual({
+      tickets: 0,
+      articles: new Map([
+        [KEYS, { opened: 1, resolved: 0, unresolved: 0, tickets: 0, academy: { opened: 2, resolved: 1, unresolved: 1 } }],
+        [INVITE, { opened: 0, resolved: 0, unresolved: 0, tickets: 0, academy: { opened: 1, resolved: 0, unresolved: 0 } }],
+      ]),
+    });
   });
 
   it('never crosses an organization', async () => {

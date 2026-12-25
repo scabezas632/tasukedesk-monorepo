@@ -284,9 +284,9 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-  # ADR-0113 §4: the widget bundle the API image serves, its integrity value and its source map, for the GitHub Release.
+  # ADR-0113 §4 and ADR-0170 §8: the widget's and the academy's files the API image serves, their integrity values and source maps, for the GitHub Release.
   # The Release is created by hand after this run (RELEASING.md, "Release notes"), so the files are a workflow artifact;
-  # the summary prints the `gh release upload` command. When the images were pushed, the file is checked against the
+  # the summary prints the `gh release upload` command. When the images were pushed, each file is checked against the
   # one inside the published API image: the hash the Release publishes is the one the versioned URL serves.
   widget:
     needs: [prepare, images]
@@ -315,8 +315,8 @@ jobs:
       # The root devDependencies (turbo) and the widget with what it builds on.
       - run: pnpm install --frozen-lockfile --filter tasukedesk-monorepo --filter "@tasuke/widget..."
 
-      # packages/widget/scripts/served-bundle.mjs writes dist/served/ (the file without its sourceMappingURL line, its
-      # .gz/.br forms and tasuke-widget.js.sha384), the same script the image build runs.
+      # packages/widget/scripts/served-bundle.mjs writes dist/served/ (each file without its sourceMappingURL line, its
+      # .gz/.br forms and its .sha384), the same script the image build runs.
       - run: pnpm turbo run build --filter @tasuke/widget
         env:
           # The bundle records the release version in the ticket context it sends (ADR-0118 §8).
@@ -325,10 +325,12 @@ jobs:
       - name: Collect the Release files
         run: |
           mkdir -p release
-          cp packages/widget/dist/served/tasuke-widget.js packages/widget/dist/served/tasuke-widget.js.sha384 release/
-          cp packages/widget/dist/tasuke-widget.js.map release/
-          expected="sha384-$(openssl dgst -sha384 -binary release/tasuke-widget.js | openssl base64 -A)"
-          test "$(cat release/tasuke-widget.js.sha384)" = "$expected"
+          for file in tasuke-widget.js tasuke-academy.js; do
+            cp "packages/widget/dist/served/$file" "packages/widget/dist/served/$file.sha384" release/
+            cp "packages/widget/dist/$file.map" release/
+            expected="sha384-$(openssl dgst -sha384 -binary "release/$file" | openssl base64 -A)"
+            test "$(cat "release/$file.sha384")" = "$expected"
+          done
           ls -l release
 
       - name: Log in to GHCR
@@ -339,13 +341,15 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: The published image serves the same file
+      - name: The published image serves the same files
         if: needs.prepare.outputs.push == 'true'
         run: |
           container="$(docker create "$IMAGE:$VERSION")"
-          docker cp "$container:/app/widget/tasuke-widget.js" image-tasuke-widget.js
+          for file in tasuke-widget.js tasuke-academy.js; do
+            docker cp "$container:/app/widget/$file" "image-$file"
+            cmp "image-$file" "release/$file"
+          done
           docker rm "$container" >/dev/null
-          cmp image-tasuke-widget.js release/tasuke-widget.js
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -357,11 +361,12 @@ jobs:
         run: |
           {
             echo "### Widget bundle"
-            echo "Integrity: \`$(cat release/tasuke-widget.js.sha384)\`  "
+            echo "Integrity of \`tasuke-widget.js\`: \`$(cat release/tasuke-widget.js.sha384)\`  "
+            echo "Integrity of \`tasuke-academy.js\`: \`$(cat release/tasuke-academy.js.sha384)\`  "
             echo "Attach to the GitHub Release (artifact \`tasuke-widget-$VERSION\`):"
             echo '```'
             echo "gh run download $GITHUB_RUN_ID -n tasuke-widget-$VERSION -D tasuke-widget-$VERSION"
-            echo "gh release upload v$VERSION tasuke-widget-$VERSION/tasuke-widget.js tasuke-widget-$VERSION/tasuke-widget.js.sha384 tasuke-widget-$VERSION/tasuke-widget.js.map"
+            echo "gh release upload v$VERSION tasuke-widget-$VERSION/tasuke-widget.js tasuke-widget-$VERSION/tasuke-widget.js.sha384 tasuke-widget-$VERSION/tasuke-widget.js.map tasuke-widget-$VERSION/tasuke-academy.js tasuke-widget-$VERSION/tasuke-academy.js.sha384 tasuke-widget-$VERSION/tasuke-academy.js.map"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 

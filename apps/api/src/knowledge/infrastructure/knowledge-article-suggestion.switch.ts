@@ -6,6 +6,6 @@ export class KnowledgeArticleSuggestionSwitch implements ArticleSuggestionSwitch
   constructor(private readonly settings: Pick<KnowledgeSettingsRepository, 'of'>) {}
 
   async suggestsArticles(productId: string): Promise<boolean> {
-    return (await this.settings.of(productId)).suggestsArticles;
+    return (await this.settings.of(productId)).values.suggestsArticles;
   }
 }

@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Obra Pro · demo de la academia</title>
+    <link rel="stylesheet" href="/demo/host.css" />
+    <script type="module" src="/dist/tasuke-academy.js"></script>
+    <script type="module" src="/dist/tasuke-widget.js"></script>
+  </head>
+  <body>
+    <!-- A page of the FICTIONAL host product of index.html, with the academy in it and the launcher over it. -->
+    <header class="host-bar">
+      <span class="host-logo" aria-hidden="true"></span>
+      <strong>Obra Pro</strong>
+      <span class="host-tagline">gestión de obras</span>
+    </header>
+    <main class="host-main">
+      <h1 class="host-crumbs">Ayuda</h1>
+      <tasuke-academy class="demo-widget"></tasuke-academy>
+    </main>
+    <footer class="host-foot">Producto anfitrión ficticio · demo de desarrollo del widget de Tasuke Desk</footer>
+    <tasuke-launcher class="demo-widget"></tasuke-launcher>
+
+    <script type="module">
+      const params = new URLSearchParams(location.search);
+      const customer = params.get('customer') ?? 'demo-customer';
+      const getToken = async () => (await (await fetch(`/demo/token?customer=${encodeURIComponent(customer)}`)).json()).token;
+      for (const widget of document.querySelectorAll('.demo-widget')) {
+        for (const name of ['lang', 'theme', 'brand']) if (params.has(name)) widget.setAttribute(name, params.get(name));
+        widget.setAttribute('api-url', location.origin);
+        widget.setAttribute(params.has('group') ? 'group-key' : 'product-key', params.has('group') ? 'demo-group' : 'demo-product');
+        widget.getToken = getToken;
+      }
+      if (params.get('theme') === 'dark') document.documentElement.classList.add('theme-night');
+
+      // The recipe of the README: this page keeps the open article in its address, so it can be shared and the buttons of the browser work.
+      const academy = document.querySelector('tasuke-academy');
+      const inAddress = () => new URL(location.href).searchParams.get('tasuke-article') ?? undefined;
+      const goTo = (articleId) => {
+        if (articleId === inAddress()) return;
+        const url = new URL(location.href);
+        if (articleId === undefined) url.searchParams.delete('tasuke-article');
+        else url.searchParams.set('tasuke-article', articleId);
+        history.pushState(null, '', url);
+      };
+      academy.addEventListener('tasuke:article-opened', ({ detail }) => goTo(detail.articleId));
+      academy.addEventListener('tasuke:article-closed', () => goTo(academy.articleId));
+      addEventListener('popstate', () => (academy.articleId = inAddress()));
+    </script>
+  </body>
+</html>

@@ -1,13 +1,14 @@
 import type { Clock } from '../../shared/kernel/clock.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
-import { Err, None, Ok, Some } from '../../shared/kernel/result.js';
+import { Err, None, Ok } from '../../shared/kernel/result.js';
 import type { Option, Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import { ArticleImageNotFoundError } from '../domain/article-image.errors.js';
-import { suggestArticles, termsOf } from '../domain/article-suggestions.js';
+import { suggestArticles } from '../domain/article-suggestions.js';
+import { termsOf } from '../domain/article-terms.js';
 import { ArticleNotFoundError } from '../domain/article.errors.js';
-import type { ArticleRepository } from '../domain/article.repository.js';
-import type { ArticleContent, ArticleLanguage } from '../domain/article.js';
+import type { ArticleHead, ArticleRepository, SuggestableArticle } from '../domain/article.repository.js';
+import type { Article, ArticleContent, ArticleLanguage } from '../domain/article.js';
 import type { KnowledgeSettingsRepository } from '../domain/knowledge-settings.repository.js';
 import type { ReadArticleImage } from './article-images.js';
 import type { ArticleTermIndex } from './article-term-index.js';
@@ -30,10 +31,10 @@ export interface CustomerQuery {
   readonly aliasId?: string | undefined;
 }
 
-/** The product whose articles the customer is offered. None while it has the suggestions off: in this stage the form is the only place where a customer meets them. */
+/** The product whose articles a request is offered while it is being written. None while it has the suggestions off (ADR-0170 §4). */
 export async function offeringTo(deps: Pick<CustomerArticlesDeps, 'customers' | 'settings'>, { actor, aliasId }: CustomerQuery): ReturnType<KnowledgeCustomerSource['sourceOf']> {
   const source = await deps.customers.sourceOf(actor, aliasId);
-  return source.isSome() && (await deps.settings.of(source.unwrap().productId)).suggestsArticles ? source : None;
+  return source.isSome() && (await deps.settings.of(source.unwrap().productId)).values.suggestsArticles ? source : None;
 }
 
 export interface SuggestArticlesQuery extends CustomerQuery {
@@ -45,18 +46,15 @@ export interface SuggestArticlesQuery extends CustomerQuery {
   readonly language?: ArticleLanguage | undefined;
 }
 
-export interface ArticleSuggestion {
-  readonly id: string;
-  readonly title: string;
-  readonly summary: string;
-  readonly language: ArticleLanguage;
-}
+/** What a customer sees of an article before opening it. */
+export type OfferedArticle = Omit<ArticleHead, 'topicIds'> & { readonly id: string };
+export const offerOf = ({ id, title, summary, language }: SuggestableArticle): OfferedArticle => ({ id, title, summary, language });
 
 /** ADR-0170 §4: at most three articles for the request a customer is writing. It answers nothing, never an error, to whoever gets none. */
 export class SuggestArticles {
   constructor(private readonly deps: CustomerArticlesDeps) {}
 
-  async execute(query: SuggestArticlesQuery): Promise<readonly ArticleSuggestion[]> {
+  async execute(query: SuggestArticlesQuery): Promise<readonly OfferedArticle[]> {
     const source = await offeringTo(this.deps, query);
     if (source.isNone()) return [];
     const { productId, topicId: aliasTopicId } = source.unwrap();
@@ -64,38 +62,38 @@ export class SuggestArticles {
     const [articles, topics] = await Promise.all([this.deps.articles.listPublished(productId), this.deps.topics.topicsOf(productId)]);
     const terms = termsOf(query.text ?? '');
     const said = terms.length === 0 ? undefined : await this.deps.terms.termsOf(productId, articles);
-    return suggestArticles({ articles, topics, topicId, terms, articleTerms: (id) => said?.get(id), language: query.language, at: this.deps.clock.now() }).map(({ id, title, summary, language }) => ({ id, title, summary, language }));
+    return suggestArticles({ articles, topics, topicId, terms, articleTerms: (id) => said?.get(id), language: query.language, at: this.deps.clock.now() }).map(offerOf);
   }
+}
+
+/** ADR-0170 §2: the article, while it is published in a product the customer reads. That is all it takes to read it, to see its images and to say it was read. */
+export async function readableBy(deps: Pick<CustomerArticlesDeps, 'articles' | 'customers'>, actor: ActorRef, articleId: string): Promise<Option<Article>> {
+  const found = await deps.articles.findById(articleId);
+  return found.isSome() && found.unwrap().isPublished && (await deps.customers.reads(actor, found.unwrap().productId)) ? found : None;
 }
 
 export type CustomerArticle = Pick<ArticleContent, 'title' | 'summary' | 'text' | 'language'> & { readonly id: string };
 
 /** ADR-0170 §2, §3: what is published of an article, also after its review passed. Any other case is the same not found, so nobody learns that somebody is writing one. */
 export class GetCustomerArticle {
-  constructor(private readonly deps: Pick<CustomerArticlesDeps, 'articles' | 'customers' | 'settings'>) {}
+  constructor(private readonly deps: Pick<CustomerArticlesDeps, 'articles' | 'customers'>) {}
 
-  async execute({ articleId, ...query }: CustomerQuery & { readonly articleId: string }): Promise<Result<CustomerArticle, ArticleNotFoundError>> {
-    const source = await offeringTo(this.deps, query);
-    const published = source.isSome() ? await this.publishedOf(source.unwrap().productId, articleId) : None;
-    return published.isSome() ? Ok(published.unwrap()) : Err(new ArticleNotFoundError());
-  }
-
-  private async publishedOf(productId: string, articleId: string): Promise<Option<CustomerArticle>> {
-    const found = await this.deps.articles.findById(articleId);
-    const article = found.isSome() && found.unwrap().productId === productId ? found.unwrap() : undefined;
+  async execute({ actor, articleId }: { readonly actor: ActorRef; readonly articleId: string }): Promise<Result<CustomerArticle, ArticleNotFoundError>> {
+    const found = await readableBy(this.deps, actor, articleId);
+    const article = found.isSome() ? found.unwrap() : undefined;
     const content = article?.published?.content;
-    if (article === undefined || content === undefined) return None;
+    if (article === undefined || content === undefined) return Err(new ArticleNotFoundError());
     const { title, summary, text, language } = content;
-    return Some({ id: article.id, title, summary, text, language });
+    return Ok({ id: article.id, title, summary, text, language });
   }
 }
 
-/** ADR-0170 §2: the images of what they read. */
+/** ADR-0170 §2: the images of what they read. One of another article of the same product is no secret either: they read that one too. */
 export class ReadCustomerArticleImage {
-  constructor(private readonly deps: Pick<CustomerArticlesDeps, 'customers' | 'settings'> & { readonly images: Pick<ReadArticleImage, 'published'> }) {}
+  constructor(private readonly deps: Pick<CustomerArticlesDeps, 'articles' | 'customers'> & { readonly images: Pick<ReadArticleImage, 'published'> }) {}
 
-  async execute({ imageId, ...query }: CustomerQuery & { readonly imageId: string }): Promise<Result<ArticleImageContent, ArticleImageNotFoundError>> {
-    const source = await offeringTo(this.deps, query);
-    return source.isSome() ? this.deps.images.published(query.actor.tenantId, source.unwrap().productId, imageId) : Err(new ArticleImageNotFoundError());
+  async execute({ actor, articleId, imageId }: { readonly actor: ActorRef; readonly articleId: string; readonly imageId: string }): Promise<Result<ArticleImageContent, ArticleImageNotFoundError>> {
+    const article = await readableBy(this.deps, actor, articleId);
+    return article.isSome() ? this.deps.images.published(actor.tenantId, article.unwrap().productId, imageId) : Err(new ArticleImageNotFoundError());
   }
 }

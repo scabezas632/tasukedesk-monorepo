@@ -1,4 +1,4 @@
-/** The files of dist/served/ (ADR-0113 §3), from the bytes of dist/tasuke-widget.js. */
+/** The files of dist/served/ (ADR-0113 §3), from the bytes of one bundle of dist/. */
 export interface ServedBundle {
   /** The bundle without its trailing sourceMappingURL line. */
   readonly js: Buffer;

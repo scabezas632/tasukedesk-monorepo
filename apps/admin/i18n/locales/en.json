@@ -587,6 +587,11 @@
           "no": "Said it did not solve their request",
           "none": "Did not say whether it helped"
         },
+        "academy": {
+          "yes": "Read it in the academy and said it helped",
+          "no": "Read it in the academy and said it did not help",
+          "none": "Read it in the academy and did not say whether it helped"
+        },
         "unpublished": "No longer published",
         "opensInNewTab": "(opens in another tab)"
       }
@@ -2236,7 +2241,7 @@
     },
     "articleReadings": {
       "title": "Articles they read",
-      "text": "The ones they opened in the widget and whether they helped. Each reading is erased by itself after 12 months.",
+      "text": "The ones they opened in the widget or in the academy, and whether they helped. Each reading is erased by itself after 12 months.",
       "count": "{count} reading | {count} readings",
       "erase": "Erase",
       "eraseOf": "Erase what they read in {product}",
@@ -8026,23 +8031,32 @@
   "dojo": {
     "settings": {
       "title": "Settings",
-      "description": "What is decided for the articles of this product.",
+      "description": "What is decided for the articles and the academy of this product.",
       "suggestions": {
         "title": "Suggestions in the widget",
         "label": "Suggest articles in the widget",
         "hint": "While a customer writes their request to {product}, the widget offers up to three published articles that may help. They can always send it anyway. What they write and do not send is never kept.",
         "on": "The widget now suggests articles.",
         "off": "The widget no longer suggests articles."
+      },
+      "academy": {
+        "title": "Academy",
+        "text": "It gathers the published articles by topic, with a search. Customers see it on the page of {product} that has the {tag} tag.",
+        "label": "Name of the academy",
+        "hint": "The heading customers read. If you leave it blank, they read «Academy».",
+        "named": "The name of the academy was saved.",
+        "unnamed": "The academy no longer has a name of its own."
       }
     },
     "indicators": {
       "title": "Indicators",
-      "description": "How the articles do that the widget suggests before a customer sends their request.",
+      "description": "How the articles do: the ones the widget suggests before a request and the ones customers open in the academy.",
       "rangeHint": "Both days included, in your time zone. The last 12 months are kept.",
       "forbidden": {
         "title": "Only for who publishes the articles",
         "text": "The indicators are for the editors of Dojo and whoever administers the product. If you need them, ask whoever administers {product} for the Editor role."
       },
+      "suggested": "Suggestions in the widget",
       "off": {
         "title": "The widget suggests no articles",
         "text": "The suggestions of {product} are off, so there is nothing to count.",
@@ -8051,7 +8065,7 @@
       },
       "unwritten": {
         "title": "No published articles yet",
-        "text": "Once an article of {product} is published, the widget can suggest it."
+        "text": "Once an article of {product} is published, customers can read it in the academy and the widget can suggest it."
       },
       "empty": {
         "title": "No article was shown in this period",
@@ -8090,6 +8104,32 @@
         "answers": "{yes} of {count}",
         "unpublished": "Not published",
         "note": "A ticket opened after reading several articles counts in each of them, and only once in the total."
+      },
+      "academy": {
+        "title": "In the academy",
+        "empty": {
+          "title": "Nobody opened an article in the academy in this period",
+          "text": "They are counted when a customer opens them on the page of {product} that has the {tag} tag."
+        },
+        "tiles": {
+          "opened": {
+            "label": "Articles opened",
+            "hint": "Each article, once a day per person"
+          },
+          "resolved": {
+            "label": "Helped them",
+            "hint": "{yes} of {count} answer | {yes} of {count} answers"
+          },
+          "unanswered": {
+            "label": "Not answered",
+            "hint": "They do not count as a yes"
+          }
+        },
+        "table": {
+          "opened": "Opened",
+          "resolved": "Helped",
+          "unanswered": "Not answered"
+        }
       },
       "topics": {
         "title": "Topics without an article",

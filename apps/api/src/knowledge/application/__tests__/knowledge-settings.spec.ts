@@ -6,8 +6,9 @@ import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { ActorRef, KnowledgeRole, ProductRole } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
-import { ArticleNotAllowedError } from '../../domain/article.errors.js';
+import { ArticleNotAllowedError, InvalidKnowledgeSettingsError } from '../../domain/article.errors.js';
 import { KNOWLEDGE_SETTINGS_CHANGED } from '../../domain/knowledge-settings.js';
+import type { KnowledgeSettingsValues } from '../../domain/knowledge-settings.js';
 import { KnowledgeAccessPolicy } from '../knowledge-access.policy.js';
 import { ChangeKnowledgeSettings, GetKnowledgeSettings } from '../knowledge-settings.js';
 
@@ -18,7 +19,9 @@ const dojo = (role: KnowledgeRole): ActorRef => ({ type: 'AGENT', tenantId: TEST
 const desk = (role: ProductRole, productId = PRODUCT): ActorRef => ({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ANA, tenantAdmin: false, memberships: [{ productId, role }], teamIds: [] });
 const customer: ActorRef = { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: ANA, productId: PRODUCT, companyScope: false };
 
-/** ADR-0170 §4, §9: «Sugerir artículos en el widget» is turned on by who administers the product. */
+const values = (overrides: Partial<KnowledgeSettingsValues> = {}): KnowledgeSettingsValues => ({ suggestsArticles: false, academyName: null, ...overrides });
+
+/** ADR-0170 §4, §8, §9: «Sugerir artículos en el widget» and «Nombre de la academia» are decided by who administers the product. */
 describe('the settings of the academy of a product', () => {
   let settings: InMemoryKnowledgeSettingsRepository;
   let change: ChangeKnowledgeSettings;
@@ -34,28 +37,36 @@ describe('the settings of the academy of a product', () => {
 
   it('are off until the administrator of the product turns them on, and back', async () => {
     const admin = desk('PRODUCT_ADMIN');
-    expect(expectOk(await read.execute({ actor: admin, productId: PRODUCT }))).toEqual({ suggestsArticles: false });
-    expectOk(await change.execute({ actor: admin, productId: PRODUCT.toUpperCase(), suggestsArticles: true }));
-    expect(expectOk(await read.execute({ actor: admin, productId: PRODUCT }))).toEqual({ suggestsArticles: true });
-    expectOk(await change.execute({ actor: admin, productId: PRODUCT, suggestsArticles: true })); // as it was: nothing is written
-    expectOk(await change.execute({ actor: admin, productId: PRODUCT, suggestsArticles: false }));
+    expect(expectOk(await read.execute({ actor: admin, productId: PRODUCT }))).toEqual(values());
+    expectOk(await change.execute({ actor: admin, productId: PRODUCT.toUpperCase(), values: values({ suggestsArticles: true }) }));
+    expect(expectOk(await read.execute({ actor: admin, productId: PRODUCT }))).toEqual(values({ suggestsArticles: true }));
+    expectOk(await change.execute({ actor: admin, productId: PRODUCT, values: values({ suggestsArticles: true }) })); // as it was: nothing is written
+    expectOk(await change.execute({ actor: admin, productId: PRODUCT, values: values() }));
     expect(settings.outbox.map((event) => [event.type, event.payload])).toEqual([
-      [KNOWLEDGE_SETTINGS_CHANGED, { productId: PRODUCT, suggestsArticles: true }],
-      [KNOWLEDGE_SETTINGS_CHANGED, { productId: PRODUCT, suggestsArticles: false }],
+      [KNOWLEDGE_SETTINGS_CHANGED, { productId: PRODUCT, keys: ['suggestsArticles'], suggestsArticles: true }],
+      [KNOWLEDGE_SETTINGS_CHANGED, { productId: PRODUCT, keys: ['suggestsArticles'], suggestsArticles: false }],
     ]);
+  });
+
+  it('name the academy, which the trail tells without the name', async () => {
+    const admin = desk('PRODUCT_ADMIN');
+    expectOk(await change.execute({ actor: admin, productId: PRODUCT, values: values({ academyName: '  Academia iBuilder ' }) }));
+    expect(expectOk(await read.execute({ actor: admin, productId: PRODUCT })).academyName).toBe('Academia iBuilder');
+    expectErr(await change.execute({ actor: admin, productId: PRODUCT, values: values({ academyName: 'x'.repeat(81) }) }), InvalidKnowledgeSettingsError);
+    expect(settings.outbox.map((event) => event.payload)).toEqual([{ productId: PRODUCT, keys: ['academyName'], suggestsArticles: false }]);
   });
 
   it.each<[string, ActorRef]>([['an editor', dojo('EDITOR')], ['an author', dojo('AUTHOR')], ['a supervisor', desk('SUPERVISOR')], ['the administrator of another product', desk('PRODUCT_ADMIN', GHOST)], ['a customer', customer]])(
     'are neither read nor changed by %s',
     async (_name, actor) => {
       expectErr(await read.execute({ actor, productId: PRODUCT }), ArticleNotAllowedError);
-      expectErr(await change.execute({ actor, productId: PRODUCT, suggestsArticles: true }), ArticleNotAllowedError);
+      expectErr(await change.execute({ actor, productId: PRODUCT, values: values({ suggestsArticles: true }) }), ArticleNotAllowedError);
       expect(settings.outbox).toEqual([]);
     },
   );
 
   it('are kept for no product that does not exist', async () => {
-    expectErr(await change.execute({ actor: desk('PRODUCT_ADMIN', GHOST), productId: GHOST, suggestsArticles: true }), ArticleNotAllowedError);
+    expectErr(await change.execute({ actor: desk('PRODUCT_ADMIN', GHOST), productId: GHOST, values: values({ suggestsArticles: true }) }), ArticleNotAllowedError);
     expect(settings.outbox).toEqual([]);
   });
 });

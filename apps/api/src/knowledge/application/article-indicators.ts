@@ -3,7 +3,7 @@ import type { IdGenerator } from '../../shared/kernel/id-generator.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
-import type { ReadingTally } from '../domain/article-reading.js';
+import type { AnswerTally, ReadingTally } from '../domain/article-reading.js';
 import { ArticleNotAllowedError } from '../domain/article.errors.js';
 import type { ArticleRepository } from '../domain/article.repository.js';
 import type { KnowledgeSettingsRepository } from '../domain/knowledge-settings.repository.js';
@@ -44,9 +44,13 @@ export interface ArticleIndicators {
   readonly items: ReadonlyArray<ArticleTally & { readonly articleId: string; readonly title: string; readonly published: boolean; readonly topicIds: readonly string[] }>;
 }
 
-const NOTHING: ReadingTally = { opened: 0, resolved: 0, unresolved: 0, tickets: 0 };
+const NONE: AnswerTally = { opened: 0, resolved: 0, unresolved: 0 };
+const NOTHING: ReadingTally = { ...NONE, tickets: 0, academy: NONE };
 
-/** ADR-0170 §3, §4: how the articles offered before a ticket did in a period, for who publishes them. */
+const sumOf = (tallies: readonly AnswerTally[]): AnswerTally =>
+  tallies.reduce((sum, { opened, resolved, unresolved }) => ({ opened: sum.opened + opened, resolved: sum.resolved + resolved, unresolved: sum.unresolved + unresolved }), NONE);
+
+/** ADR-0170 §3, §4: how the articles did in a period, those offered before a ticket and those read in the academy, for who publishes them. */
 export class GetArticleIndicators {
   constructor(
     private readonly deps: {
@@ -62,17 +66,18 @@ export class GetArticleIndicators {
     const productId = canonicalUuid(query.productId) ?? query.productId;
     if (!this.deps.policy.allows(actor, productId, 'EDITOR')) return Err(new ArticleNotAllowedError());
     const period = { from, to };
-    const [articles, shown, read, { suggestsArticles }] = await Promise.all([
+    const [articles, shown, read, settings] = await Promise.all([
       this.deps.articles.listByProduct(productId),
       this.deps.showings.countByArticle(productId, period),
       this.deps.readings.tallyOf(productId, period),
       this.deps.settings.of(productId),
     ]);
+    const { suggestsArticles } = settings.values;
     const items = articles
       .map(({ id, draft, published }) => ({ articleId: id, title: (published?.content ?? draft)?.title ?? '', published: published !== null, topicIds: published?.content.topicIds ?? [], shown: shown.get(id) ?? 0, ...(read.articles.get(id) ?? NOTHING) }))
-      .filter((item) => item.published || item.shown + item.opened > 0)
-      .sort((a, b) => b.shown - a.shown || b.opened - a.opened);
-    const sum = (count: Exclude<keyof ArticleTally, 'tickets'>): number => items.reduce((total, item) => total + item[count], 0);
-    return Ok({ suggestsArticles, totals: { shown: sum('shown'), opened: sum('opened'), resolved: sum('resolved'), unresolved: sum('unresolved'), tickets: read.tickets }, items });
+      .filter((item) => item.published || item.shown + item.opened + item.academy.opened > 0)
+      .sort((a, b) => b.shown - a.shown || b.opened - a.opened || b.academy.opened - a.academy.opened);
+    const shownInAll = items.reduce((total, item) => total + item.shown, 0);
+    return Ok({ suggestsArticles, totals: { shown: shownInAll, ...sumOf(items), tickets: read.tickets, academy: sumOf(items.map(({ academy }) => academy)) }, items });
   }
 }

@@ -77,6 +77,7 @@ import type { TeamRepository } from './domain/team.repository.js';
 import type { WorkflowRepository } from './domain/workflow.repository.js';
 import { IntegrationSettingsModule } from '../installation/integration-settings.module.js';
 import { PRODUCT_CONFIGURATION_EXPORTS, PRODUCT_CONFIGURATION_PROVIDERS } from './product-configuration.providers.js';
+import { CustomerAcademySource } from './application/customer-academy-source.js';
 import { CustomerProductSource } from './application/customer-product-source.js';
 import { CUSTOM_FIELD_EXPORTS, CUSTOM_FIELD_PROVIDERS } from './custom-field.providers.js';
 import { PRODUCT_READ_EXPORTS, PRODUCT_READ_PROVIDERS } from './product-read.providers.js';
@@ -510,8 +511,13 @@ class ProductsTaskRegistration implements OnModuleInit {
     { provide: CANNED_RESPONSE_PRODUCT_DIRECTORY, useFactory: (products: ProductRepository) => new ProductsCannedResponseProductDirectory(products), inject: [PRODUCT_REPOSITORY] },
     // ADR-0170 §9: the names of the products somebody opens in Dojo, maybe without a role in Desk.
     { provide: KNOWLEDGE_PRODUCT_DIRECTORY, useFactory: (products: ProductReader) => new ProductsKnowledgeProductDirectory(products), inject: [PRODUCT_READER] },
-    // ADR-0170 §2, §4: the articles a customer reads are those of the product their form is of.
-    { provide: KNOWLEDGE_CUSTOMER_SOURCE, useFactory: (source: CustomerProductSource) => new ProductsKnowledgeCustomerSource(source), inject: [CustomerProductSource] },
+    // ADR-0170 §2, §4: of which product a request is offered articles, and of which ones a customer reads the academy.
+    {
+      provide: KNOWLEDGE_CUSTOMER_SOURCE,
+      useFactory: (source: CustomerProductSource, groups: ProductGroupRepository, products: ProductRepository, trees: TopicTreeRepository) =>
+        new ProductsKnowledgeCustomerSource(source, new CustomerAcademySource(groups, products, trees)),
+      inject: [CustomerProductSource, PRODUCT_GROUP_REPOSITORY, PRODUCT_REPOSITORY, TOPIC_TREE_REPOSITORY],
+    },
     { provide: KNOWLEDGE_TOPIC_DIRECTORY, useFactory: (trees: TopicTreeRepository) => new ProductsKnowledgeTopicDirectory(trees), inject: [TOPIC_TREE_REPOSITORY] },
     // ADR-0085: what the automation rules ask of products (the topics, statuses and teams a rule names; ADR-0091 §5: the tags; ADR-0116 §14: the aliases).
     {

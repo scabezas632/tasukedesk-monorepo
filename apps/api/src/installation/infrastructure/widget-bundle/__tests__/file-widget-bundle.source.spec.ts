@@ -22,7 +22,7 @@ afterEach(() => {
 /** ADR-0113 §3: the bundle the API reads from its directory when it starts. */
 describe('loadWidgetBundle', () => {
   it('reads the file, its brotli and gzip forms and the SHA-256 of the file', () => {
-    const loaded = loadWidgetBundle(directoryWith({ 'tasuke-widget.js': JS, 'tasuke-widget.js.br': brotliCompressSync(JS), 'tasuke-widget.js.gz': gzipSync(JS) }));
+    const loaded = loadWidgetBundle(directoryWith({ 'tasuke-widget.js': JS, 'tasuke-widget.js.br': brotliCompressSync(JS), 'tasuke-widget.js.gz': gzipSync(JS) }), 'tasuke-widget.js');
     expect(loaded.isSome()).toBe(true);
     const bundle = loaded.unwrap();
     expect(Buffer.from(bundle.identity).equals(JS)).toBe(true);
@@ -31,18 +31,26 @@ describe('loadWidgetBundle', () => {
   });
 
   it('is None when the directory has no bundle (a build of the API alone), never a failure', () => {
-    expect(loadWidgetBundle(join(tmpdir(), 'tasuke-no-such-widget-dir')).isNone()).toBe(true);
-    expect(loadWidgetBundle(directoryWith({ 'tasuke-widget.js.gz': gzipSync(JS) })).isNone()).toBe(true);
+    expect(loadWidgetBundle(join(tmpdir(), 'tasuke-no-such-widget-dir'), 'tasuke-widget.js').isNone()).toBe(true);
+    expect(loadWidgetBundle(directoryWith({ 'tasuke-widget.js.gz': gzipSync(JS) }), 'tasuke-widget.js').isNone()).toBe(true);
   });
 
   it('serves the file alone when its compressed forms are missing', () => {
-    const bundle = loadWidgetBundle(directoryWith({ 'tasuke-widget.js': JS })).unwrap();
+    const bundle = loadWidgetBundle(directoryWith({ 'tasuke-widget.js': JS }), 'tasuke-widget.js').unwrap();
     expect(bundle.encoded).toEqual({});
   });
 
   it('leaves out a compressed form that is broken or decodes to another file', () => {
-    const bundle = loadWidgetBundle(directoryWith({ 'tasuke-widget.js': JS, 'tasuke-widget.js.br': Buffer.from('not brotli'), 'tasuke-widget.js.gz': gzipSync(Buffer.from('older bundle')) })).unwrap();
+    const bundle = loadWidgetBundle(directoryWith({ 'tasuke-widget.js': JS, 'tasuke-widget.js.br': Buffer.from('not brotli'), 'tasuke-widget.js.gz': gzipSync(Buffer.from('older bundle')) }), 'tasuke-widget.js').unwrap();
     expect(bundle.encoded).toEqual({});
+  });
+
+  it("reads the academy's file with its own compressed forms, never the widget's (ADR-0170 §8)", () => {
+    const academy = Buffer.from('var b=2;export{b};\n'.repeat(20));
+    const dir = directoryWith({ 'tasuke-widget.js': JS, 'tasuke-widget.js.br': brotliCompressSync(JS), 'tasuke-academy.js': academy, 'tasuke-academy.js.gz': gzipSync(academy) });
+    const bundle = loadWidgetBundle(dir, 'tasuke-academy.js').unwrap();
+    expect(Buffer.from(bundle.identity).equals(academy)).toBe(true);
+    expect(Object.keys(bundle.encoded)).toEqual(['gzip']);
   });
 });
 
@@ -55,8 +63,9 @@ describe('FileWidgetBundleSource', () => {
       throw Object.assign(new Error('missing'), { code: 'ENOENT' });
     });
     const before = reads;
-    expect(source.current().isSome()).toBe(true);
-    expect(source.current().isSome()).toBe(true);
+    expect(source.current('tasuke-widget.js').isSome()).toBe(true);
+    expect(source.current('tasuke-widget.js').isSome()).toBe(true);
+    expect(source.current('tasuke-academy.js').isNone()).toBe(true);
     expect(reads).toBe(before);
   });
 });

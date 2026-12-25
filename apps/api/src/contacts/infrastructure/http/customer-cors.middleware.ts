@@ -14,7 +14,7 @@ interface CustomerRoute {
   readonly methods: readonly string[];
 }
 
-/** The customer routes of ADR-0044: open a ticket, my tickets, read a ticket, write in it, download its files, upload a file, the customer topics or a group's aliases, the customer's form, the articles it offers, and the widget's appearance. */
+/** The customer routes of ADR-0044: open a ticket, my tickets, read a ticket, write in it, download its files, upload a file, the customer topics or a group's aliases, the customer's form, the academy with the articles the form offers, and the widget's appearance. */
 export const CUSTOMER_ROUTES: readonly CustomerRoute[] = [
   { path: /^\/v1\/tickets\/?$/, methods: ['POST'] },
   { path: /^\/v1\/me\/tickets\/?$/, methods: ['GET'] },
@@ -23,11 +23,13 @@ export const CUSTOMER_ROUTES: readonly CustomerRoute[] = [
   { path: /^\/v1\/me\/aliases\/?$/, methods: ['GET'] },
   // ADR-0118 §10: the custom fields of the customer's form (a group's widget names its alias in the query string).
   { path: /^\/v1\/me\/form\/?$/, methods: ['GET'] },
-  // ADR-0170 §4: the articles offered before a ticket, that they were shown, one of them, that it was read, and its images.
+  // ADR-0170 §2: the academy, a section of it, and its search.
+  { path: /^\/v1\/me\/academy(\/sections\/[^/]+)?\/?$/, methods: ['GET'] },
+  { path: /^\/v1\/me\/article-search\/?$/, methods: ['POST'] },
+  // ADR-0170 §4: the articles offered before a ticket and that they were shown; one of them with its images, and that it was read.
   { path: /^\/v1\/me\/article-suggestions(\/shown)?\/?$/, methods: ['POST'] },
-  { path: /^\/v1\/me\/articles\/[^/]+\/?$/, methods: ['GET'] },
+  { path: /^\/v1\/me\/articles\/[^/]+(\/images\/[^/]+)?\/?$/, methods: ['GET'] },
   { path: /^\/v1\/me\/articles\/[^/]+\/reading\/?$/, methods: ['PUT'] },
-  { path: /^\/v1\/me\/article-images\/[^/]+\/?$/, methods: ['GET'] },
   { path: /^\/v1\/tickets\/[^/]+\/?$/, methods: ['GET'] },
   { path: /^\/v1\/tickets\/[^/]+\/messages\/?$/, methods: ['POST'] },
   // A file of the conversation, downloaded by the widget with the customer's token (ADR-0049 §4) and shown inline when it is an image (ADR-0087 §8).

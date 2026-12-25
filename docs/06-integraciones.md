@@ -374,10 +374,10 @@ Lo rigen [ADR-0124](adr/0124-sincronizacion-de-tickets-con-linear.md) y
 
 ### Widget para clientes
 
-El paquete `@tasuke/widget` (detalle técnico en su [README](../packages/widget/README.md)) ofrece cuatro elementos que
-un producto inserta en sus páginas para que su usuario escriba a soporte sin salir del producto. La API sirve el
-archivo del widget en el mismo origen que el producto pone en `api-url`
-([ADR-0113](adr/0113-distribuir-el-widget-desde-la-api.md)):
+El paquete `@tasuke/widget` (detalle técnico en su [README](../packages/widget/README.md)) ofrece cinco elementos que
+un producto inserta en sus páginas: cuatro para que su usuario escriba a soporte sin salir del producto, y la academia,
+con los artículos publicados, que va en un archivo aparte (ver «La academia»). La API sirve el archivo del widget en el
+mismo origen que el producto pone en `api-url` ([ADR-0113](adr/0113-distribuir-el-widget-desde-la-api.md)):
 
 ```html
 <!-- Sigue a la instalación -->
@@ -409,6 +409,7 @@ Los elementos son:
 | `<tasuke-my-tickets>` | «Mis consultas»: las consultas del cliente en ese producto (o en los productos del grupo, cada una con la etiqueta de su alias), de la más reciente a la más antigua, cada una con su asunto y su estado, con las anteriores a pedido. |
 | `<tasuke-ticket-thread>` | Una consulta como correspondencia: su número, estado y asunto (con el sello de resuelto), las cartas de «Tú» y de «Soporte» con su fecha, y la caja de respuesta. |
 | `<tasuke-new-ticket>` | «Nueva consulta»: tema opcional del producto (en cascada, hasta tres niveles, cualquier nivel), los campos personalizados del producto para ese tema, asunto opcional de una línea y mensaje. En el widget de un grupo, primero un alias obligatorio («Elige un tema») y después, opcionales, hasta dos niveles de temas bajo él. Si el producto lo activó, ofrece hasta tres artículos que podrían servir (ver «Artículos sugeridos»). |
+| `<tasuke-academy>` | La academia, desde su propio archivo: su nombre, un buscador y los artículos por tema (por alias, en un grupo). Un artículo se abre en lugar de la lista y termina en «¿Te sirvió?». |
 
 - **Qué ve el cliente:** solo lo que la vista de cliente de la API devuelve: número, fecha de apertura, origen, su asunto
   en sus propias palabras, una etiqueta fija por categoría de estado (Recibido, En curso, Esperamos tu respuesta, En pausa,
@@ -458,9 +459,31 @@ Los elementos son:
   termina en «¿Resolvió tu consulta?»: «Sí» cierra el formulario sin enviar nada y «No, continuar» vuelve a él. Las
   sugerencias nunca bloquean «Enviar consulta»: si tardan o fallan, el widget no dice nada. Bajo las sugerencias, el
   widget avisa «El equipo de soporte puede ver cuáles abres.»: cada artículo abierto, y la respuesta si la hay, se
-  registran con `PUT /v1/me/articles/:id/reading`. También cuenta qué artículos mostró, cada uno una vez por consulta, con
-  `POST /v1/me/article-suggestions/shown`: la API solo suma, sin guardar a quién. Nada espera esos registros, y si fallan
-  el widget no dice nada.
+  registran con `PUT /v1/me/articles/:id/reading` y `place: "REQUEST"`. También cuenta qué artículos mostró, cada uno una
+  vez por consulta, con `POST /v1/me/article-suggestions/shown`: la API solo suma, sin guardar a quién. Nada espera esos
+  registros, y si fallan el widget no dice nada.
+- **La academia (ADR-0170 §8):** el producto le da una página y carga ahí su archivo, aparte para que el botón de ayuda no
+  pese más en las demás:
+
+```html
+<script type="module" src="https://desk.example.com/v1/widget/tasuke-academy.js"></script>
+
+<tasuke-academy api-url="https://desk.example.com" product-key="..." lang="es"></tasuke-academy>
+```
+
+  - **Lo que pide** es lo mismo que el widget: `api-url`, `product-key` o `group-key`, `getToken`, el origen de la página
+    entre los permitidos y la misma CSP. Su archivo tiene también una dirección versionada y su `.sha384`.
+  - **Lo que muestra** es todo lo publicado en el producto, o en los productos del grupo, tenga o no encendido «Sugerir
+    artículos en el widget» (`GET /v1/me/academy` y `GET /v1/me/academy/sections/:id`). El «Nombre de la academia» lo pone
+    el administrador del producto en Tasuke Dojo.
+  - **El buscador** manda lo que el cliente escribe en el cuerpo de `POST /v1/me/article-search`. Sirve solo para comparar:
+    no se guarda ni se registra, y tampoco aparece en la dirección de la página ni en un evento de la academia.
+  - **Qué se registra:** cada artículo abierto y la respuesta a «¿Te sirvió?», con `PUT /v1/me/articles/:id/reading` y
+    `place: "ACADEMY"`. La academia lo dice en su inicio y arriba de cada artículo, porque un enlace puede abrir uno
+    directamente: «El equipo de soporte puede ver qué artículos abres y si te sirvieron.».
+  - **El enlace a un artículo** es la dirección de esa página con `?tasuke-article=<id>`. La academia lo lee al empezar y
+    nunca escribe la dirección: avisa con `tasuke:article-opened` y `tasuke:article-closed`, y la página decide. El README
+    del paquete trae el ejemplo completo.
 - **Opciones y contexto del producto (ADR-0118 §7, §8):** el token del cliente puede traer dos claims opcionales, con
   claves planas también en el token de un grupo:
 

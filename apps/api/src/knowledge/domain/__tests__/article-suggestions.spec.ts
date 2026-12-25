@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { SuggestableArticle } from '../article.repository.js';
-import { articleTermsOf, MAX_ARTICLE_TERMS, MAX_SUGGESTIONS, suggestArticles, termsOf } from '../article-suggestions.js';
-import type { ArticleTerms } from '../article-suggestions.js';
+import { MAX_SUGGESTIONS, suggestArticles } from '../article-suggestions.js';
+import { articleTermsOf, MAX_LEADING_TERMS, termsOf } from '../article-terms.js';
+import type { ArticleTerms } from '../article-terms.js';
 
 const BILLING = 'topic-billing';
 const INVOICES = 'topic-invoices';
@@ -95,6 +96,12 @@ describe('the articles suggested before a ticket', () => {
       expect(suggest({ text: 'anular factura' })).not.toContain('oneWord');
     });
 
+    it('does not look past the beginning of a long text', () => {
+      const start = Array.from({ length: MAX_LEADING_TERMS }, (_, i) => `palabra${i}`).join(' ');
+      const suggest = shelf({ late: { text: `${start} anular facturas` }, soon: { text: `anular facturas ${start}` } });
+      expect(suggest({ text: 'anular factura' })).toEqual(['soon']);
+    });
+
     it('gives more weight to the words that few articles have', () => {
       const suggest = shelf({ a: { title: 'Sistema de obras' }, b: { title: 'Sistema de bodega' }, c: { title: 'Sistema de contratos' }, d: { title: 'Retenciones' } });
       expect(suggest({ text: 'el sistema no muestra las retenciones' })[0]).toBe('d');
@@ -104,38 +111,5 @@ describe('the articles suggested before a ticket', () => {
       const suggest = shelf({ help: { title: 'Hola, buenos días: ayuda para los que necesitan un favor' } });
       expect(suggest({ text: 'Hola, buenos días. Necesito ayuda, por favor, muchas gracias.' })).toEqual([]);
     });
-  });
-});
-
-describe('the words that are compared', () => {
-  it.each([
-    ['facturas', 'factura', 'facturar', 'facturación', 'FACTURACIONES'],
-    ['clave', 'claves'],
-    ['contraseña', 'contraseñas', 'contrasena'],
-    ['sesión', 'sesiones'],
-    ['aprobar', 'aprobado', 'aprobación'],
-    ['nota', 'notas'],
-    ['imagen', 'imágenes'],
-    ['invoice', 'invoices', 'invoicing'],
-  ])('takes %s and its forms for the same word', (...forms) => {
-    expect(new Set(forms.flatMap(termsOf)).size).toBe(1);
-  });
-
-  it.each([['factura', 'fractura'], ['obra', 'obrero'], ['imagen', 'imaginar']])('does not confuse %s with %s', (one, other) => {
-    expect(termsOf(other)).not.toEqual(termsOf(one));
-  });
-
-  it('keeps each word once, in order, and no more than a request needs', () => {
-    expect(termsOf('Error 4040 en la factura: la FACTURA 4040')).toEqual(['error', '4040', 'factur']);
-    expect(termsOf(Array.from({ length: 500 }, (_, i) => `palabra${i}`).join(' '))).toHaveLength(60);
-    expect(termsOf('')).toEqual([]);
-  });
-
-  it('reads the text of an article without its addresses nor its marks, and keeps a bounded number of words', () => {
-    const terms = articleTermsOf({ title: 'Subir planos', summary: '', text: '> [!WARNING]\n> Revisa el [formato](https://ejemplo.test/ayuda)\n\n![Pantalla](attachment:00000000-0000-7000-8000-0000000000f1)' });
-    expect([...terms.keys()]).toEqual(['subir', 'plan', 'revis', 'format', 'pantall']);
-    expect(terms.get('plan')).toBeGreaterThan(terms.get('format') ?? 0);
-    const long = Array.from({ length: 2000 }, (_, i) => `palabra${i}`).join(' ');
-    expect(articleTermsOf({ title: 'Uno largo', summary: '', text: long }).size).toBe(MAX_ARTICLE_TERMS);
   });
 });

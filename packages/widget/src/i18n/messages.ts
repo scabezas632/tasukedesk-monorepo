@@ -513,7 +513,8 @@ export const en: Catalog<typeof es> = {
 
 export type Locale = 'es' | 'en';
 
-type Leaves<T, Prefix extends string = ''> = {
+/** The dotted keys of a catalog. */
+export type Leaves<T, Prefix extends string = ''> = {
   [K in keyof T & string]: T[K] extends string ? `${Prefix}${K}` : Leaves<T[K], `${Prefix}${K}.`>;
 }[keyof T & string];
 

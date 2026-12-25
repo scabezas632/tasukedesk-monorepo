@@ -4,11 +4,13 @@ import type { Binary } from '../../../shared/infrastructure/persistence/uuid-bin
 
 export const KNOWLEDGE_SETTINGS_COLLECTION = 'knowledge_settings';
 
-/** What a product decided of its academy (ADR-0170 §4), under the id of the product: at most one each. */
+/** What a product decided of its academy (ADR-0170 §4, §8), under the id of the product: at most one each. */
 export interface KnowledgeSettingsDoc extends VersionedDoc {
   /** ADR-0030: stamped by the TenantScopedCollection. */
   tenantId: Binary;
   suggestsArticles: boolean;
+  /** `null` while the academy has no name of its own. */
+  academyName: string | null;
   updatedAt: Date;
   updatedBy: Binary | null;
 }
@@ -19,6 +21,7 @@ export const KnowledgeSettingsSchema = new Schema<KnowledgeSettingsDoc>(
     version: { type: Number, required: true },
     tenantId: { type: Schema.Types.UUID, required: true },
     suggestsArticles: { type: Boolean, required: true },
+    academyName: { type: String, default: null },
     updatedAt: { type: Date, required: true },
     updatedBy: { type: Schema.Types.UUID, default: null },
   },

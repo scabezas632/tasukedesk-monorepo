@@ -57,8 +57,8 @@ export class KnowledgeProductsController {
   }
 
   /**
-   * How the articles offered before a ticket did in a period (ADR-0170 §4), for an editor or above: `to` is not in it, and it has 366 days at most. What was shown is counted by the hour. All
-   * of it is forgotten after twelve months, so an older period counts nothing.
+   * How the articles did in a period, those offered before a ticket and, apart, those read in the academy (ADR-0170 §3, §4), for an editor or above: `to` is not in it, and it has 366 days at
+   * most. What was shown is counted by the hour. All of it is forgotten after twelve months, so an older period counts nothing.
    */
   @Get(':productId/indicators')
   @UseGuards(AgentAuthGuard)
@@ -69,7 +69,7 @@ export class KnowledgeProductsController {
     return { ...rest, items: items.map((item) => ({ ...item, topicIds: [...item.topicIds] })) };
   }
 
-  /** What the product decided of its academy (ADR-0170 §4), for who administers it. Everything is off until they turn it on. */
+  /** What the product decided of its academy (ADR-0170 §4, §8), for who administers it. The suggestions are off, and the academy has no name, until they say otherwise. */
   @Get(':productId/settings')
   @UseGuards(AgentAuthGuard)
   @ApiOk(knowledgeSettingsSchema)
@@ -78,13 +78,16 @@ export class KnowledgeProductsController {
     return { ...orProblem(await this.getSettings.execute({ actor, productId: path.productId })) };
   }
 
-  /** Whoever administers the product turns «Sugerir artículos en el widget» on and off. The widgets that are open take it with the next form they read. */
+  /**
+   * Whoever administers the product turns «Sugerir artículos en el widget» on and off, which the open widgets take with the next form they read, and names its academy. A name that is too long,
+   * or of several lines, is a 422 `INVALID_KNOWLEDGE_SETTINGS`.
+   */
   @Put(':productId/settings')
   @HttpCode(204)
   @UseGuards(AgentAuthGuard)
   @ApiNoContent({ description: 'The settings are the ones sent' })
   @ApiProblems(400, 401, 403, 409, 422, 500)
   async changeSettings(@Param({ schema: productPath }) path: ProductPath, @Body({ schema: knowledgeSettingsSchema }) body: KnowledgeSettings, @CurrentActor() actor: AgentActorRef): Promise<void> {
-    orProblem(await this.configure.execute({ actor, productId: path.productId, ...body }));
+    orProblem(await this.configure.execute({ actor, productId: path.productId, values: body }));
   }
 }

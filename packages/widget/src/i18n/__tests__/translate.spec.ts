@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { academyEn, academyEs, translateAcademy } from '../academy-messages.js';
 import { en, es } from '../messages.js';
 import { resolveLocale, translate } from '../translate.js';
 
@@ -36,6 +37,15 @@ describe('translate', () => {
 
   it('has the same keys in both languages', () => {
     expect(keysOf(en).sort()).toEqual(keysOf(es).sort());
+    expect(keysOf(academyEn).sort()).toEqual(keysOf(academyEs).sort());
+  });
+
+  // ADR-0170 §8: the academy has a catalog of its own, which the widget's file does not carry, and reads the shared one too.
+  it("answers the academy with its own copy and with everybody's", () => {
+    expect(translateAcademy('es', 'academy.all', { count: '12' })).toBe('Ver los 12 artículos');
+    expect(translateAcademy('en', 'academy.search')).toBe('Search the academy');
+    expect(translateAcademy('en', 'common.retry')).toBe(translate('en', 'common.retry'));
+    expect(keysOf(academyEs).filter((key) => keysOf(es).includes(key))).toEqual([]);
   });
 
   // The copy is neutral Spanish (tú, never vos): no voseo forms such as «tenés», «escribí» or «mirá». `\b` is ASCII-only in JavaScript, so a form that ends in an
@@ -57,14 +67,13 @@ describe('translate', () => {
   });
 
   it('writes Spanish without voseo', () => {
-    expect(keysOf(es).filter((key) => voseo.test(translate('es', key as Parameters<typeof translate>[1])))).toEqual([]);
+    const written = [...keysOf(es), ...keysOf(academyEs)] as Array<Parameters<typeof translateAcademy>[1]>;
+    expect(written.filter((key) => voseo.test(translateAcademy('es', key)))).toEqual([]);
   });
 
   it('has no empty text in either language', () => {
-    for (const catalog of [es, en]) {
-      for (const key of keysOf(catalog)) {
-        expect(translate(catalog === es ? 'es' : 'en', key as Parameters<typeof translate>[1]).trim(), key).not.toBe('');
-      }
+    for (const key of [...keysOf(es), ...keysOf(academyEs)] as Array<Parameters<typeof translateAcademy>[1]>) {
+      for (const locale of ['es', 'en'] as const) expect(translateAcademy(locale, key).trim(), key).not.toBe('');
     }
   });
 });

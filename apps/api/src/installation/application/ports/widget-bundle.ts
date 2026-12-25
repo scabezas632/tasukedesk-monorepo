@@ -4,7 +4,11 @@ import type { Option } from '../../../shared/kernel/result.js';
 export const WIDGET_BUNDLE_ENCODINGS = ['br', 'gzip'] as const;
 export type WidgetBundleEncoding = (typeof WIDGET_BUNDLE_ENCODINGS)[number];
 
-/** The widget bundle this installation serves (ADR-0113 §3): the same file for every product and every page, with no data of anyone. */
+/** The files of packages/widget this installation serves: the widget's and the academy's (ADR-0170 §8), a closed list. */
+export const WIDGET_BUNDLE_FILES = ['tasuke-widget.js', 'tasuke-academy.js'] as const;
+export type WidgetBundleFile = (typeof WIDGET_BUNDLE_FILES)[number];
+
+/** One bundle this installation serves (ADR-0113 §3): the same file for every product and every page, with no data of anyone. */
 export interface WidgetBundle {
   /** The served file as built: one ES module, without its sourceMappingURL line. */
   readonly identity: Uint8Array;
@@ -14,7 +18,7 @@ export interface WidgetBundle {
   readonly hash: string;
 }
 
-/** Where the bundle comes from: read once when the API starts, then served from memory. `None` when the installation has no bundle. */
+/** Where the bundles come from: read once when the API starts, then served from memory. `None` when the installation lacks that file. */
 export interface WidgetBundleSource {
-  current(): Option<WidgetBundle>;
+  current(file: WidgetBundleFile): Option<WidgetBundle>;
 }

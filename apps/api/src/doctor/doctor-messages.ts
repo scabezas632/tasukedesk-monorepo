@@ -79,8 +79,8 @@ export const NOTES = {
   WIDGET_BUNDLE_READY: {
     text: (f) => {
       const encodings = Array.isArray(f['encodings']) && f['encodings'].length > 0 ? `precomprimido (${show(f, 'encodings')})` : 'sin precomprimir';
-      const versioned = f['version'] === undefined ? 'sin la dirección versionada (falta TASUKE_VERSION con una versión publicada)' : `también en /v1/widget/${show(f, 'version')}/tasuke-widget.js`;
-      return `La API sirve el widget en /v1/widget/tasuke-widget.js desde ${show(f, 'directory')}, ${encodings}, y ${versioned}.`;
+      const versioned = f['version'] === undefined ? 'sin la dirección versionada (falta TASUKE_VERSION con una versión publicada)' : `también en /v1/widget/${show(f, 'version')}/${show(f, 'file')}`;
+      return `La API sirve ${show(f, 'file')} en /v1/widget/${show(f, 'file')} desde ${show(f, 'directory')}, ${encodings}, y ${versioned}.`;
     },
   },
   SKIPPED_NO_DATABASE: { text: fixed('Omitido: necesita una conexión a MongoDB que funcione (ver MongoDB).') },
@@ -218,8 +218,8 @@ export const PROBLEMS = {
     fix: fixed('Búsquelos en Gmail con label:Tasuke/Error y el motivo en el log de la API (email_quarantined).'),
   },
   WIDGET_BUNDLE_MISSING: {
-    text: (f) => `No hay archivo del widget en ${show(f, 'directory')}: /v1/widget/tasuke-widget.js responde 404.`,
-    cause: fixed('La imagen no trae el archivo (una construcción solo de la API) o WIDGET_BUNDLE_DIR apunta a otra carpeta. La API funciona igual; solo las páginas que cargan el widget desde ella no lo muestran.'),
+    text: (f) => `Falta ${show(f, 'file')} en ${show(f, 'directory')}: /v1/widget/${show(f, 'file')} responde 404.`,
+    cause: fixed('La imagen no trae el archivo (una construcción solo de la API) o WIDGET_BUNDLE_DIR apunta a otra carpeta. La API funciona igual; solo las páginas que cargan ese archivo desde ella no lo muestran.'),
     fix: fixed('Use la imagen publicada, que lo trae en /app/widget, o construya el widget (pnpm turbo run build --filter @tasuke/widget) y apunte WIDGET_BUNDLE_DIR a packages/widget/dist/served.'),
   },
   CHECK_TIMED_OUT: {

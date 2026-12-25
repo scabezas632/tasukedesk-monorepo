@@ -95,3 +95,13 @@ body {
   --tasuke-ink: #1c1917;
   --tasuke-surface: #fffdf8;
 }
+/* A page of the host at night, for the widget's dark theme. */
+.theme-night {
+  color-scheme: dark;
+  color: #e8eaf4;
+  background: #0b0f1e;
+}
+.theme-night :is(.host-bar, .host-cards div) {
+  background: #12172b;
+  border-color: #2a3150;
+}

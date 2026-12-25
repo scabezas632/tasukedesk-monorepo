@@ -32,12 +32,15 @@ describe('CORS of the customer routes (ADR-0044)', () => {
       ['/v1/me/aliases', 'GET'],
       // ADR-0118 §10: the custom fields of the customer's form, read by the widget before a new ticket.
       ['/v1/me/form', 'GET'],
-      // ADR-0170 §4: the articles offered before a ticket, that they were shown, one of them, that it was read, and an image of it.
+      // ADR-0170 §2, §4: the academy, a section of it and its search; the articles offered before a ticket and that they were shown; one of them, that it was read, and an image of it.
+      ['/v1/me/academy', 'GET'],
+      ['/v1/me/academy/sections/01a', 'GET'],
+      ['/v1/me/article-search', 'POST'],
       ['/v1/me/article-suggestions', 'POST'],
       ['/v1/me/article-suggestions/shown', 'POST'],
       ['/v1/me/articles/01a', 'GET'],
       ['/v1/me/articles/01a/reading', 'PUT'],
-      ['/v1/me/article-images/01a', 'GET'],
+      ['/v1/me/articles/01a/images/01b', 'GET'],
       // ADR-0107 §18: the appearance the widget reads by its product-key before anyone signs in, revalidated with If-None-Match.
       ['/v1/widget/appearance', 'GET'],
     ])('allows %s %s from an origin a product allows, with the headers the widget sends and for ten minutes', async (path, method) => {

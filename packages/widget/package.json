@@ -8,7 +8,12 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
-    "./bundle": "./dist/tasuke-widget.js"
+    "./bundle": "./dist/tasuke-widget.js",
+    "./academy": {
+      "types": "./dist/academy.d.ts",
+      "import": "./dist/academy.js"
+    },
+    "./academy/bundle": "./dist/tasuke-academy.js"
   },
   "files": [
     "dist"

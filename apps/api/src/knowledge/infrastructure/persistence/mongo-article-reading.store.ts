@@ -2,17 +2,21 @@ import type { TenantScopedCollection } from '../../../shared/infrastructure/pers
 import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import type { Binary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
-import type { ArticleReadingStore, TicketReading } from '../../application/ports/article-reading.store.js';
+import type { ArticleReadingStore, RecordedReading, TicketReading } from '../../application/ports/article-reading.store.js';
+import { ReadingPlace } from '../../domain/article-reading.js';
+import type { AnswerTally } from '../../domain/article-reading.js';
 import type { ArticleReadingDoc } from './article-reading.schema.js';
+
+const NONE: AnswerTally = { opened: 0, resolved: 0, unresolved: 0 };
 
 /** `article_readings` (ADR-0170 §4, §10) behind the tenant chokepoint; its TTL index forgets each row after its term. */
 export class MongoArticleReadingStore implements ArticleReadingStore {
   constructor(private readonly readings: TenantScopedCollection<ArticleReadingDoc>) {}
 
   /** Two answers at the same instant may leave two rows of one reading: whoever reads them takes each article once. */
-  async record({ id, productId, contactId, articleId, at, since, resolved }: Parameters<ArticleReadingStore['record']>[0]): Promise<void> {
+  async record({ id, productId, contactId, articleId, place, at, since, resolved }: RecordedReading): Promise<void> {
     await this.readings.updateOne(
-      { contactId: toBinary(contactId), productId: toBinary(productId), articleId: toBinary(articleId), readAt: { $gt: since }, ticketIds: { $size: 0 } },
+      { contactId: toBinary(contactId), productId: toBinary(productId), articleId: toBinary(articleId), place, readAt: { $gt: since }, ticketIds: { $size: 0 } },
       { $set: { readAt: at, ...(resolved === undefined ? {} : { resolved }) }, $setOnInsert: { _id: toBinary(id), ticketIds: [], ...(resolved === undefined ? { resolved: null } : {}) } },
       { upsert: true },
     );
@@ -26,28 +30,33 @@ export class MongoArticleReadingStore implements ArticleReadingStore {
     const id = canonicalUuid(ticketId); // BSON UUIDs would throw on what is not one
     if (id === undefined) return [];
     const docs = await this.readings.find({ ticketIds: toBinary(id) }, { sort: { readAt: -1, _id: -1 } });
-    return docs.map(({ productId, articleId, readAt, resolved }) => ({ productId: fromBinary(productId), articleId: fromBinary(articleId), readAt, resolved }));
+    return docs.map(({ productId, articleId, place, readAt, resolved }) => ({ productId: fromBinary(productId), articleId: fromBinary(articleId), place, readAt, resolved }));
   }
 
   async tallyOf(productId: string, { from, to }: Parameters<ArticleReadingStore['tallyOf']>[1]): ReturnType<ArticleReadingStore['tallyOf']> {
     const read = { productId: toBinary(productId), readAt: { $gte: from, $lt: to } };
+    const inRequests = { ...read, place: ReadingPlace.REQUEST };
     const eachTicket = { $unwind: '$ticketIds' };
-    const [articles, afterEach, afterAny] = await Promise.all([
-      this.readings.driver.aggregate<{ _id: Binary; opened: number; resolved: number; unresolved: number }>(read, [
-        { $group: { _id: '$articleId', opened: { $sum: 1 }, resolved: { $sum: { $cond: [{ $eq: ['$resolved', true] }, 1, 0] } }, unresolved: { $sum: { $cond: [{ $eq: ['$resolved', false] }, 1, 0] } } } },
+    const [answers, afterEach, afterAny] = await Promise.all([
+      this.readings.driver.aggregate<AnswerTally & { _id: { articleId: Binary; place: ReadingPlace } }>(read, [
+        {
+          $group: {
+            _id: { articleId: '$articleId', place: '$place' },
+            opened: { $sum: 1 },
+            resolved: { $sum: { $cond: [{ $eq: ['$resolved', true] }, 1, 0] } },
+            unresolved: { $sum: { $cond: [{ $eq: ['$resolved', false] }, 1, 0] } },
+          },
+        },
       ]),
-      this.readings.driver.aggregate<{ _id: Binary; tickets: number }>(read, [eachTicket, { $group: { _id: { articleId: '$articleId', ticketId: '$ticketIds' } } }, { $group: { _id: '$_id.articleId', tickets: { $sum: 1 } } }]),
-      this.readings.driver.aggregate<{ tickets: number }>(read, [eachTicket, { $group: { _id: '$ticketIds' } }, { $count: 'tickets' }]),
+      this.readings.driver.aggregate<{ _id: Binary; tickets: number }>(inRequests, [eachTicket, { $group: { _id: { articleId: '$articleId', ticketId: '$ticketIds' } } }, { $group: { _id: '$_id.articleId', tickets: { $sum: 1 } } }]),
+      this.readings.driver.aggregate<{ tickets: number }>(inRequests, [eachTicket, { $group: { _id: '$ticketIds' } }, { $count: 'tickets' }]),
     ]);
     const tickets = new Map(afterEach.map((row) => [fromBinary(row._id), row.tickets]));
+    const inPlace = new Map(answers.map(({ _id, opened, resolved, unresolved }) => [`${fromBinary(_id.articleId)}/${_id.place}`, { opened, resolved, unresolved }]));
+    const articleIds = new Set(answers.map(({ _id }) => fromBinary(_id.articleId)));
     return {
       tickets: afterAny[0]?.tickets ?? 0,
-      articles: new Map(
-        articles.map(({ _id, opened, resolved, unresolved }) => {
-          const articleId = fromBinary(_id);
-          return [articleId, { opened, resolved, unresolved, tickets: tickets.get(articleId) ?? 0 }];
-        }),
-      ),
+      articles: new Map([...articleIds].map((articleId) => [articleId, { ...(inPlace.get(`${articleId}/${ReadingPlace.REQUEST}`) ?? NONE), tickets: tickets.get(articleId) ?? 0, academy: inPlace.get(`${articleId}/${ReadingPlace.ACADEMY}`) ?? NONE }])),
     };
   }
 

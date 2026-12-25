@@ -1,6 +1,6 @@
 import { Schema } from 'mongoose';
 import type { Binary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
-import { READING_RETENTION_SECONDS } from '../../domain/article-reading.js';
+import { READING_RETENTION_SECONDS, ReadingPlace } from '../../domain/article-reading.js';
 
 export const ARTICLE_READINGS_COLLECTION = 'article_readings';
 
@@ -12,8 +12,9 @@ export interface ArticleReadingDoc {
   productId: Binary;
   contactId: Binary;
   articleId: Binary;
+  place: ReadingPlace;
   readAt: Date;
-  /** Their answer to «¿Resolvió tu consulta?». */
+  /** Their answer to «¿Resolvió tu consulta?», or to «¿Te sirvió?» in the academy. */
   resolved: boolean | null;
   /** The tickets they opened in the day after it. */
   ticketIds: Binary[];
@@ -28,6 +29,7 @@ export const ArticleReadingSchema = new Schema<ArticleReadingDoc>(
     productId: uuid,
     contactId: uuid,
     articleId: uuid,
+    place: { type: String, enum: Object.values(ReadingPlace), required: true },
     readAt: { type: Date, required: true },
     resolved: { type: Boolean, default: null },
     ticketIds: { type: [{ type: Schema.Types.UUID }], default: [] },

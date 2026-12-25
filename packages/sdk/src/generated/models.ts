@@ -4,6 +4,60 @@
  * Tasuke Desk API
  * OpenAPI spec version: 1
  */
+export type OfferedArticleLanguage = typeof OfferedArticleLanguage[keyof typeof OfferedArticleLanguage];
+
+
+export const OfferedArticleLanguage = {
+  es: 'es',
+  en: 'en',
+} as const;
+
+export interface OfferedArticle {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  language: OfferedArticleLanguage;
+  summary: string;
+  title: string;
+}
+
+export interface AcademySectionSummary {
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     */
+  articleCount: number;
+  articles: OfferedArticle[];
+  id: string;
+  /** @nullable */
+  label: string | null;
+}
+
+export interface Academy {
+  /** @nullable */
+  name: string | null;
+  sections: AcademySectionSummary[];
+}
+
+export interface AcademyTopic {
+  articles: OfferedArticle[];
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     */
+  depth: number;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  name: string;
+}
+
+export interface AcademySection {
+  articles: OfferedArticle[];
+  id: string;
+  /** @nullable */
+  label: string | null;
+  topics: AcademyTopic[];
+}
+
 export type AccessTokenTokenType = typeof AccessTokenTokenType[keyof typeof AccessTokenTokenType];
 
 
@@ -1659,6 +1713,24 @@ export interface Article {
   version: number;
 }
 
+export interface ArticleAnswerTally {
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  opened: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  resolved: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  unresolved: number;
+}
+
 export interface ArticleCreated {
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
@@ -1689,6 +1761,7 @@ export interface ArticleImage {
 }
 
 export interface ArticleIndicator {
+  academy: ArticleAnswerTally;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   articleId: string;
   /**
@@ -1723,6 +1796,7 @@ export interface ArticleIndicator {
 }
 
 export interface ArticleTally {
+  academy: ArticleAnswerTally;
   /**
      * @minimum 0
      * @maximum 9007199254740991
@@ -1803,26 +1877,6 @@ export interface ArticleSaved {
      * @maximum 9007199254740991
      */
   version: number;
-}
-
-export type ArticleSuggestionLanguage = typeof ArticleSuggestionLanguage[keyof typeof ArticleSuggestionLanguage];
-
-
-export const ArticleSuggestionLanguage = {
-  es: 'es',
-  en: 'en',
-} as const;
-
-export interface ArticleSuggestion {
-  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
-  id: string;
-  language: ArticleSuggestionLanguage;
-  summary: string;
-  title: string;
-}
-
-export interface ArticleSuggestionList {
-  items: ArticleSuggestion[];
 }
 
 export interface ArticleVersionListItem {
@@ -5662,6 +5716,11 @@ export interface KnowledgeProductList {
 }
 
 export interface KnowledgeSettings {
+  /**
+     * @maxLength 320
+     * @nullable
+     */
+  academyName: string | null;
   suggestsArticles: boolean;
 }
 
@@ -6236,6 +6295,10 @@ export interface NoteRequest {
   attachmentIds?: string[];
   /** @maxLength 25000 */
   body: string;
+}
+
+export interface OfferedArticleList {
+  items: OfferedArticle[];
 }
 
 export type OfferedCannedResponseScope = typeof OfferedCannedResponseScope[keyof typeof OfferedCannedResponseScope];
@@ -7811,12 +7874,16 @@ export interface RecolorTagRequest {
   color: TagColor | null;
 }
 
+export type RecordArticleReadingRequestPlace = typeof RecordArticleReadingRequestPlace[keyof typeof RecordArticleReadingRequestPlace];
+
+
+export const RecordArticleReadingRequestPlace = {
+  REQUEST: 'REQUEST',
+  ACADEMY: 'ACADEMY',
+} as const;
+
 export interface RecordArticleReadingRequest {
-  /**
-     * @minLength 1
-     * @maxLength 100
-     */
-  aliasId?: string;
+  place: RecordArticleReadingRequestPlace;
   resolved?: boolean;
 }
 
@@ -8403,6 +8470,23 @@ export interface ZendeskMapping {
 
 export interface SaveZendeskImportSetupRequest {
   mapping: ZendeskMapping;
+}
+
+export type SearchArticlesRequestLanguage = typeof SearchArticlesRequestLanguage[keyof typeof SearchArticlesRequestLanguage];
+
+
+export const SearchArticlesRequestLanguage = {
+  es: 'es',
+  en: 'en',
+} as const;
+
+export interface SearchArticlesRequest {
+  language?: SearchArticlesRequestLanguage;
+  /**
+     * @minLength 1
+     * @maxLength 200
+     */
+  q: string;
 }
 
 export interface SearchContactsRequest {
@@ -10056,9 +10140,18 @@ export interface TicketActivityPage {
   ticketNumbers?: TicketActivityTicketNumber[];
 }
 
+export type TicketArticleReadingPlace = typeof TicketArticleReadingPlace[keyof typeof TicketArticleReadingPlace];
+
+
+export const TicketArticleReadingPlace = {
+  REQUEST: 'REQUEST',
+  ACADEMY: 'ACADEMY',
+} as const;
+
 export interface TicketArticleReading {
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   articleId: string;
+  place: TicketArticleReadingPlace;
   published: boolean;
   /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
   readAt: string;
@@ -12863,22 +12956,6 @@ limit?: number;
  * @maxLength 200
  */
 cursor?: string;
-};
-
-export type CustomerArticlesImageParams = {
-/**
- * @minLength 1
- * @maxLength 100
- */
-aliasId?: string;
-};
-
-export type CustomerArticlesReadParams = {
-/**
- * @minLength 1
- * @maxLength 100
- */
-aliasId?: string;
 };
 
 export type MyAttachmentsUploadBody = {

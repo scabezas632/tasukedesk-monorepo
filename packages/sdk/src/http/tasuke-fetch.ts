@@ -76,10 +76,12 @@ const BINARY_OPERATIONS: ReadonlyArray<{ readonly method: string; readonly path:
   // `productGroupWidgetLogosRead`, `organizationWidgetAppearanceReadLogo`); ADR-0163 §4: a logo of the brand (`productBrandReadLogo`, `organizationBrandReadLogo`)
   // or of the public pages (`productPublicPagesReadLogo`, `organizationPublicPagesReadLogo`).
   { method: 'GET', path: /^\/v1\/(?:products\/[^/?#]+|product-groups\/[^/?#]+|installation)\/(?:widget-appearance|brand|public-pages)\/logos\/[^/?#]+(?:\?.*)?$/ },
+  // The same logo at its public address (`publicWidgetLogoRead`), which a page shows without asking the SDK.
+  { method: 'GET', path: /^\/v1\/widget\/logos\/[^/?#]+\/[^/?#]+(?:\?.*)?$/ },
   // ADR-0170 §1: an image of an article of Dojo (`articleImagesRead`).
   { method: 'GET', path: /^\/v1\/knowledge\/products\/[^/?#]+\/images\/[^/?#]+(?:\?.*)?$/ },
-  // ADR-0170 §4: the same image, for the customer who reads the article in the widget (`customerArticlesImage`).
-  { method: 'GET', path: /^\/v1\/me\/article-images\/[^/?#]+(?:\?.*)?$/ },
+  // ADR-0170 §4: the same image, for the customer who reads the article (`customerArticlesImage`).
+  { method: 'GET', path: /^\/v1\/me\/articles\/[^/?#]+\/images\/[^/?#]+(?:\?.*)?$/ },
 ];
 
 const answersAFile = (path: string, method: string | undefined): boolean => BINARY_OPERATIONS.some((operation) => operation.method === (method ?? 'GET').toUpperCase() && operation.path.test(path));

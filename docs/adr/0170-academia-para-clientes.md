@@ -3,7 +3,9 @@
 - Estado: Aceptada (2026-12-24)
 - Implementación: Parcial (la etapa 1 está completa: Tasuke Dojo en el panel, con el selector de aplicación y los roles
   Autor y Editor; los artículos con sus estados, versiones, temas, tablas, avisos, imágenes y vigencia; las sugerencias
-  del widget; lo que el agente ve de cada lectura y su borrado, y los indicadores. Faltan las etapas 2 a 5)
+  del widget; lo que el agente ve de cada lectura y su borrado, y los indicadores. De la etapa 2 está `<tasuke-academy>`
+  con los artículos por tema, el buscador, «¿Te sirvió?» y el nombre de la academia. Faltan el resto de la etapa 2 y las
+  etapas 3 a 5)
 - Fecha: 2026-12-24
 - Decidido por el dueño del producto, 2026-12-24:
   - Tasuke Desk tendrá una academia para clientes, hecha desde cero. La documentación interna sigue en Notion.
@@ -185,7 +187,8 @@ Tiene título, resumen, texto, uno o varios temas del producto, idioma, responsa
   artículo queda «Sin responsable» y a la vista de los editores.
 - «¿Te sirvió?» se responde con sí o no, solo con cuenta. El editor ve la proporción de cada artículo. *(Decidido por el
   dueño del producto, 2026-12-24)* En la etapa 1 hay una sola pregunta, «¿Resolvió tu consulta?» (§4), y la proporción sale
-  de ella. «¿Te sirvió?» llega con `<tasuke-academy>`, en la etapa 2.
+  de ella. «¿Te sirvió?» llega con `<tasuke-academy>`, en la etapa 2. Al implementarla se fijó que el editor ve las dos por
+  separado: quien entra a la academia a aprender no estaba por abrir un ticket.
 
 ### 4. Sugerencias antes del ticket
 
@@ -297,6 +300,17 @@ e instalación. «Tasuke Dojo» nombra la aplicación del equipo; «la academia�
   cada página.
 - El panel guarda la dirección de esa página. Con ella, el enlace de una respuesta abre el artículo ahí. Sin ella, el
   agente solo puede enlazar artículos públicos.
+- Al implementarla se fijó que:
+  - **Se ve también con las sugerencias apagadas.** Ese ajuste es del formulario (§4); lo publicado lo lee cualquier
+    cliente del producto (§2).
+  - **Las secciones son los temas de primer nivel**, por nombre, o los alias del grupo, en el orden que les dio su
+    administrador. Cada una muestra sus primeros cinco artículos y, al abrirla, todos, separados por subtema. Una sin
+    artículos no aparece.
+  - **Un tema archivado no se muestra.** Sus artículos suben al tema activo que lo contiene. Si no queda ninguno, van en
+    «Otros artículos»; en un grupo, solo los encuentra el buscador.
+  - **Sin «Nombre de la academia» dice «Academia»**, y también para un grupo, que reúne varios productos.
+  - **El enlace a un artículo** es la dirección de la página con `?tasuke-article=<id>`. La etiqueta lo lee y avisa con un
+    evento cuando el cliente abre otro; quien cambia la dirección es la página, no la etiqueta.
 
 **La dirección para clientes**
 - Es opcional y sirve solo páginas públicas. Sin ella, esas páginas responden en la dirección de la instalación, que
@@ -372,7 +386,8 @@ La academia suma datos nuevos de cada persona: avance, intentos, votos y certifi
   - Al eliminar ese producto, su ficha se elimina con él si ningún otro producto lo conoce y no tiene tickets (ADR-0115
     §3). Si vuelve a entrar por el grupo, se crea otra.
 - **Lo que leyó antes de un ticket se borra a los 12 meses** *(decidido por el dueño del producto, 2026-12-24)*. En la
-  etapa 1 el aviso va bajo las sugerencias, antes de abrir un artículo: dice que el equipo de soporte puede verlo.
+  etapa 1 el aviso va bajo las sugerencias, antes de abrir un artículo: dice que el equipo de soporte puede verlo. Lo que
+  abre en la academia se guarda por el mismo tiempo, y el aviso está en su inicio y arriba de cada artículo.
 - **Los intentos se borran a los 12 meses** *(propuesto)*. El avance y los certificados quedan hasta que se pida
   borrarlos.
 - **Eventos, registros y auditoría** llevan ids y hechos; nunca nombres, respuestas ni texto buscado.
@@ -390,10 +405,16 @@ Ninguna regla de oro cambia.
 - Pide por puertos los temas, la marca y los grupos a `products`, y la persona a `contacts`.
 - **Una regla de lint comprueba ese límite.** Hoy está escrita en la guía del monorepo, pero `eslint.config.mjs` solo
   separa capas, no contextos. Este contexto sería el primero con la regla aplicada.
-- **La búsqueda tiene su propio puerto e índice**, con el motor que ya eligió la organización (ADR-0082). `TicketSearch`
-  conoce los filtros y permisos de los tickets, así que no se reutiliza. *(Aprobado por el dueño del producto,
-  2026-12-24)* En la etapa 1 las sugerencias se ordenan en la memoria de la API, sin índice: son hasta 1000 artículos por
-  producto. El índice del motor elegido llega con la búsqueda de `<tasuke-academy>`, en la etapa 2.
+- **La búsqueda tiene su propio puerto**, `ArticleSearch`. `TicketSearch` conoce los filtros y permisos de los tickets, así
+  que no se reutiliza. *(Aprobado por el dueño del producto, 2026-12-24)* Las sugerencias y el buscador de la academia se
+  resuelven en la memoria de la API, sin índice. Este punto preveía uno, con el motor que eligió la organización
+  (ADR-0082), y cambió por tres razones:
+  - Alcanza: son hasta 1000 artículos por producto y, con todos en su largo máximo, una búsqueda tarda entre 1 y 20 ms. La
+    primera después de arrancar la API tarda más, porque lee los textos. Un grupo cuyos productos sumen bastante más que
+    eso los volvería a leer en cada búsqueda.
+  - Lo que un cliente busca nunca llega a la base de datos, que puede dejar en su registro una consulta lenta con sus
+    palabras.
+  - No hay nada que crear ni reparar en cada instalación. Si una crece más que eso, un motor entra detrás del mismo puerto.
 - **Una plataforma aparte no trae independencia todavía:** la academia necesita la identidad del cliente, los productos,
   los temas, la marca, el SDK y las versiones de Tasuke Desk. Convendría separarla si se ofrece sin Desk, o si tiene un
   equipo con su propio ritmo de versiones. Con el límite comprobado, se puede extraer.

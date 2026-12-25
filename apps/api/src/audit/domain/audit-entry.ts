@@ -66,6 +66,8 @@ const KEYS_BY_EVENT_PREFIX: ReadonlyArray<readonly [prefix: string, keys: Readon
   ['products.organization-custom-field-unification-', new Set(['tickets', 'topicRules', 'conditions', 'automationRules'])],
   // ADR-0124 §3: a product's Linear link is audited with what a comment from Linear becomes; its contracts bound it to a closed enum.
   ['linear.product-link', new Set(['commentMode'])],
+  // ADR-0170 §3: which publication of an article it is, a whole number, and the day of its next review; a ticket's `number` stays out.
+  ['knowledge.article-', new Set(['number', 'reviewOn'])],
 ];
 /**
  * Product owner decision 2026-11-25 (ADR-0104 §7): the trail shows which kinds of ticket content were turned on or off. The flags are booleans, opened only on
@@ -90,6 +92,8 @@ const BOOLEAN_KEYS_BY_EVENT_TYPE: ReadonlyMap<string, ReadonlySet<string>> = new
   // ADR-0124 §4, as ADR-0104 §7: the trail shows which of Tasuke's text a product sends to Linear, on the events of its link.
   ['linear.product-linked', LINEAR_CONTENT_FLAGS],
   ['linear.product-link-changed', LINEAR_CONTENT_FLAGS],
+  // ADR-0170 §4: whether the widget of a product offers its articles before a ticket.
+  ['knowledge.settings-changed', new Set(['suggestsArticles'])],
 ]);
 /** ADR-0153 §7: the hourly reply limit, a whole number, opened on its own event only (a text under it, a broken payload, never enters the trail). */
 const MCP_REPLY_LIMIT_CONFIGURED = 'installation.mcp-reply-limit-configured';

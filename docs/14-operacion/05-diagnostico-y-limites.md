@@ -36,7 +36,7 @@ helm test tasuke-desk -n tasuke --logs
 | Ingreso de agentes | El documento de descubrimiento de cada proveedor OIDC o Google, y las direcciones de retorno que hay que autorizar en su cliente OAuth |
 | Casillas de correo | Con el cliente OAuth de Gmail: su ID y la dirección de retorno que hay que autorizar en Google (`<PUBLIC_URL>/mailboxes/callback`), la clave maestra que sella el acceso, las casillas conectadas, sin conectar y desconectadas, y los correos que fallaron 5 veces o más al entrar en la última semana (en cuarentena, `Tasuke/Error`). Solo cuenta: nunca muestra una dirección |
 | Dirección pública | Que el nombre de `PUBLIC_URL` resuelva y que su certificado sea válido para ese nombre y no venza en menos de 14 días (se omite con `http://localhost`) |
-| Widget | Que la API tenga el archivo del widget que sirve en `/v1/widget/tasuke-widget.js` ([ADR-0113](../adr/0113-distribuir-el-widget-desde-la-api.md)), en `WIDGET_BUNDLE_DIR` (por defecto `/app/widget`, donde lo trae la imagen): sus formas precomprimidas y la versión de la dirección versionada. Sin el archivo es un aviso (`WIDGET_BUNDLE_MISSING`): la API funciona igual y esas rutas responden 404 |
+| Widget | Que la API tenga los dos archivos que sirve, el del widget (`/v1/widget/tasuke-widget.js`, [ADR-0113](../adr/0113-distribuir-el-widget-desde-la-api.md)) y el de la academia (`/v1/widget/tasuke-academy.js`, [ADR-0170](../adr/0170-academia-para-clientes.md)), en `WIDGET_BUNDLE_DIR` (por defecto `/app/widget`, donde los trae la imagen): sus formas precomprimidas y la versión de la dirección versionada. Cada archivo que falte es un aviso (`WIDGET_BUNDLE_MISSING`) que lo nombra: la API funciona igual y las rutas de ese archivo responden 404 |
 
 Cada problema trae un código estable (por ejemplo `MONGO_NOT_REPLICA_SET` o `PUBLIC_URL_CERT_INVALID`), su causa en una
 línea y qué hacer en otra. Una comprobación que depende de otra que falló se omite. La última línea es un resumen para
@@ -47,12 +47,13 @@ Código de salida: `0` todo bien, `1` alguna falla, `2` solo avisos. Con `--allo
 dirección pública, la conexión TLS a `PUBLIC_URL` solo da un aviso (`PUBLIC_URL_UNREACHABLE`): conviene probarla desde
 afuera con `curl -I <PUBLIC_URL>/v1/health`.
 
-## El archivo del widget
+## Los archivos del widget y de la academia
 
-La imagen de la API trae el archivo del widget en `/app/widget` y la API lo sirve en `/v1/widget/tasuke-widget.js` y en
-`/v1/widget/<versión>/tasuke-widget.js` ([ADR-0113](../adr/0113-distribuir-el-widget-desde-la-api.md)). El Compose y
-el chart no cambian. La API lo lee una vez al arrancar: si falta, arranca igual, esas dos rutas responden 404
-`WIDGET_BUNDLE_NOT_FOUND` y `doctor` lo avisa.
+La imagen de la API trae en `/app/widget` el archivo del widget (`tasuke-widget.js`) y el de la academia
+(`tasuke-academy.js`), y la API sirve cada uno en `/v1/widget/<archivo>` y en `/v1/widget/<versión>/<archivo>`
+([ADR-0113](../adr/0113-distribuir-el-widget-desde-la-api.md), [ADR-0170](../adr/0170-academia-para-clientes.md)). El
+Compose y el chart no cambian. La API los lee una vez al arrancar: si falta uno, arranca igual, las dos rutas de ese
+archivo responden 404 `WIDGET_BUNDLE_NOT_FOUND` y `doctor` lo avisa.
 
 - **`WIDGET_BUNDLE_DIR`** cambia la carpeta (por defecto `/app/widget`). Solo hace falta fuera de la imagen: al correr
   la API con `pnpm --filter api dev`, construya el widget (`pnpm turbo run build --filter @tasuke/widget`) y ponga
@@ -60,7 +61,7 @@ el chart no cambian. La API lo lee una vez al arrancar: si falta, arranca igual,
 - **La dirección versionada** existe solo para `TASUKE_VERSION` cuando es una versión publicada (`0.10.0`). Durante un
   despliegue gradual, un pod viejo responde 404 a la dirección de la versión nueva y la estable puede entregar
   cualquiera de las dos durante unos minutos.
-- **Un proxy delante de la API** debe dejar pasar `/v1/widget/` sin autenticación. La API ya entrega el archivo con
+- **Un proxy delante de la API** debe dejar pasar `/v1/widget/` sin autenticación. La API ya entrega cada archivo con
   brotli o gzip (`Vary: Accept-Encoding`): el proxy no necesita comprimirlo y no debe quitar `Content-Encoding` ni
   `Vary`.
 
