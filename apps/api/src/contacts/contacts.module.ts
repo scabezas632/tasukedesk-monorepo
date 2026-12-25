@@ -21,6 +21,7 @@ import type { DomainContextFactory } from '../shared/kernel/domain-context.js';
 import { SharedModule } from '../shared/shared.module.js';
 import { CLOCK, DOMAIN_CONTEXT_FACTORY, ID_GENERATOR } from '../shared/shared.tokens.js';
 import type { Clock } from '../shared/kernel/clock.js';
+import { KNOWLEDGE_READER_DIRECTORY } from '../knowledge/knowledge.tokens.js';
 import { ProductsModule } from '../products/products.module.js';
 import { ProductErasureModule, productEraserRegistration } from '../products/product-erasure.module.js';
 import type { ContactTicketHolderReader } from './application/ports/contact-ticket-holder.reader.js';
@@ -249,6 +250,7 @@ class ContactsHandlerRegistration implements OnModuleInit {
       inject: [CONTACT_READER, COMPANY_READER, TICKET_CONTACT_PRESENCE_READER, HELP_DESK_DIRECTORY, ContactReadPolicy],
     },
     { provide: CONTACT_KNOWN_PRODUCTS, useFactory: (model: Model<ContactDoc>, tenants: TenantContext) => new MongoContactKnownProducts(new TenantScopedCollection(model, tenants)), inject: [CONTACT_MODEL, TENANT_CONTEXT] },
+    { provide: KNOWLEDGE_READER_DIRECTORY, useExisting: CONTACT_KNOWN_PRODUCTS },
     {
       provide: FlagBouncedAddress,
       useFactory: (contacts: ContactRepository, tickets: ContactTicketPresenceReader, uow: UnitOfWork, contexts: DomainContextFactory) => new FlagBouncedAddress(contacts, tickets, uow, contexts),
@@ -304,6 +306,7 @@ class ContactsHandlerRegistration implements OnModuleInit {
     CUSTOMER_IDENTITY_LOOKUP, CUSTOMER_TOKEN_VERIFIER, // what `ContactAuthGuard` injects in the module that uses it
     TICKET_CONTACT_DIRECTORY, TICKET_PARTICIPANT_CONTACTS, TICKET_CONTACT_COMPANY_LINKER, CONTACT_PROFILE_DIRECTORY,
     SUBSCRIBABLE_CUSTOMERS, // what notifications injects to let an agent follow a contact or a company (ADR-0140)
+    KNOWLEDGE_READER_DIRECTORY, // what the academy injects so that a product knows who opened its articles (ADR-0170 §10)
   ],
 })
 export class ContactsModule {}

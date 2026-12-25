@@ -17,7 +17,7 @@ export const TICKET_PARTICIPANT_CONTACTS = Symbol('TicketParticipantContacts');
 export const TICKET_CONTACT_COMPANY_LINKER = Symbol('TicketContactCompanyLinker');
 /** `CustomerTokenVerifier` (implemented over jose by `JoseCustomerTokenVerifier`): verifies a customer token with the keys and issuer of the product it was presented for (ADR-0023). */
 export const CUSTOMER_TOKEN_VERIFIER = Symbol('CustomerTokenVerifier');
-/** `ContactKnownProducts`: records the products that know a contact by its tickets (ADR-0057), for the directory's index. */
+/** `ContactKnownProducts`: records the products that know a contact by its tickets (ADR-0057) or by an article they opened (ADR-0170 §10), for the directory's index. */
 export const CONTACT_KNOWN_PRODUCTS = Symbol('ContactKnownProducts');
 /** `ContactReader`: the read side of the directory of contacts (ADR-0057). */
 export const CONTACT_READER = Symbol('ContactReader');

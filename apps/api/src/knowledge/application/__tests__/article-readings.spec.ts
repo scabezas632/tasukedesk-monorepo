@@ -37,6 +37,9 @@ describe('what the customers read', () => {
   let list: ListTicketReadings;
   let kept: ListReaderData;
   let erase: EraseReader;
+  /** Who each product got to know by what they read. */
+  let known: string[];
+  let readers: ConstructorParameters<typeof RecordArticleReading>[0]['readers'];
   const ids = new FakeIdGenerator();
   const contexts = () => new DefaultDomainContextFactory(clock, ids);
   const ctx = () => contexts().create({ actor: desk('PRODUCT_ADMIN') });
@@ -74,7 +77,9 @@ describe('what the customers read', () => {
         return Promise.resolve(aliasId === ALIAS ? Some({ productId: PRODUCT }) : None);
       },
     };
-    record = new RecordArticleReading({ articles, settings, customers, readings, clock, ids });
+    known = [];
+    readers = { markKnownIn: (contactId, productId) => Promise.resolve(void known.push(`${contactId} in ${productId}`)) };
+    record = new RecordArticleReading({ articles, settings, customers, readers, readings, clock, ids });
     link = new LinkReadingsToTicket(readings);
     list = new ListTicketReadings({ readings, articles, versions });
     kept = new ListReaderData({ readings, policy });
@@ -152,6 +157,21 @@ describe('what the customers read', () => {
     expectErr(await record.execute({ actor: desk('PRODUCT_ADMIN'), articleId: article.id }), ArticleNotFoundError);
     await turn(false);
     expectErr(await record.execute({ actor: customer(), articleId: article.id }), ArticleNotFoundError);
+    expect(await kept.execute({ actor: desk('PRODUCT_ADMIN'), contactId: ANA })).toEqual([]);
+    expect(known).toEqual([]);
+  });
+
+  it('make the product of the article know who read it, whatever they entered through', async () => {
+    const article = await published();
+    expectOk(await record.execute({ actor: ofGroup, articleId: article.id, aliasId: ALIAS }));
+    expectOk(await record.execute({ actor: customer(BETO), articleId: article.id }));
+    expect(known).toEqual([`${ANA} in ${PRODUCT}`, `${BETO} in ${PRODUCT}`]);
+  });
+
+  it('are not kept of somebody the product could not get to know: nobody would find them to erase it', async () => {
+    const article = await published();
+    readers.markKnownIn = () => Promise.reject(new Error('The contacts are down'));
+    await expect(record.execute({ actor: ofGroup, articleId: article.id, aliasId: ALIAS })).rejects.toThrow('The contacts are down');
     expect(await kept.execute({ actor: desk('PRODUCT_ADMIN'), contactId: ANA })).toEqual([]);
   });
 

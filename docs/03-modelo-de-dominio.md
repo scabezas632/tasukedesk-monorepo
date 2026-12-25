@@ -924,7 +924,8 @@ rutas están en [04](04-casos-de-uso.md).
     los contiene no alcanza. Los tickets los cuenta `ticketing`, solo los que esa persona ve en la bandeja, y el panel junta
     las dos cosas: quien no tiene un rol en Desk en ese producto no ve esta parte.
 - **Cuánto se guarda (§10).** 12 meses, con un índice TTL, tanto las lecturas como la cuenta de lo mostrado. Antes, el administrador del producto borra todo lo de una persona
-  desde su ficha en Contactos. Una lectura no es un evento, porque el outbox y la auditoría no se purgan. Solo el borrado deja
+  desde su ficha en Contactos. Quien abre un artículo aparece ahí aunque no abra ningún ticket: ese producto pasa a conocerlo
+  (`knownInProductIds`, ADR-0057) antes de que se guarde la lectura. Una lectura no es un evento, porque el outbox y la auditoría no se purgan. Solo el borrado deja
   uno, `knowledge.reader-erased`, con los ids del producto y del contacto.
 - **Eventos** (`knowledge.article-created`, `-updated`, `-draft-discarded`, `-published`, `-archived`, `-restored`, `-renewed`,
   `-review-changed`): ids, número de versión, día de revisión y quién actuó. Nunca el título ni el texto. El ajuste del producto

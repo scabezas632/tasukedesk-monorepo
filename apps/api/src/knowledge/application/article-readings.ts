@@ -17,6 +17,7 @@ import type { CustomerArticlesDeps, CustomerQuery } from './customer-articles.js
 import type { KnowledgeAccessPolicy } from './knowledge-access.policy.js';
 import type { ArticleReadingStore } from './ports/article-reading.store.js';
 import type { KnowledgeProductDirectory } from './ports/knowledge-product.directory.js';
+import type { KnowledgeReaderDirectory } from './ports/knowledge-reader.directory.js';
 
 const dayBefore = (at: Date): Date => new Date(at.getTime() - TICKET_OPENED_AFTER_MS);
 
@@ -26,9 +27,18 @@ export interface RecordArticleReadingCommand extends CustomerQuery {
   readonly resolved?: boolean | undefined;
 }
 
-/** ADR-0170 §4: the customer opened an article offered to them, or said whether it solved their request. What they could not read is the same not found as reading it. */
+/**
+ * ADR-0170 §4: the customer opened an article offered to them, or said whether it solved their request. What they could not read is the same not found as reading it. The product knows
+ * them before anything is kept of them (§10): no reading is ever left of somebody its administrator cannot find to erase it.
+ */
 export class RecordArticleReading {
-  constructor(private readonly deps: Pick<CustomerArticlesDeps, 'articles' | 'customers' | 'settings' | 'clock'> & { readonly readings: Pick<ArticleReadingStore, 'record'>; readonly ids: IdGenerator }) {}
+  constructor(
+    private readonly deps: Pick<CustomerArticlesDeps, 'articles' | 'customers' | 'settings' | 'clock'> & {
+      readonly readers: KnowledgeReaderDirectory;
+      readonly readings: Pick<ArticleReadingStore, 'record'>;
+      readonly ids: IdGenerator;
+    },
+  ) {}
 
   async execute({ articleId, resolved, ...query }: RecordArticleReadingCommand): Promise<Result<void, ArticleNotFoundError>> {
     const source = await offeringTo(this.deps, query);
@@ -37,8 +47,10 @@ export class RecordArticleReading {
     const found = await this.deps.articles.findById(articleId);
     const article = found.isSome() ? found.unwrap() : undefined;
     if (article === undefined || article.productId !== productId || !article.isPublished) return Err(new ArticleNotFoundError());
+    const { contactId } = query.actor;
+    await this.deps.readers.markKnownIn(contactId, productId);
     const at = this.deps.clock.now();
-    await this.deps.readings.record({ id: this.deps.ids.next(), productId, contactId: query.actor.contactId, articleId: article.id, at, since: dayBefore(at), resolved });
+    await this.deps.readings.record({ id: this.deps.ids.next(), productId, contactId, articleId: article.id, at, since: dayBefore(at), resolved });
     return Ok(undefined);
   }
 }

@@ -60,7 +60,7 @@ export class LinkContactToCompany {
       const loaded = await loadContact(this.contacts, command.contactId);
       if (loaded.isErr()) return loaded;
       const contact = loaded.unwrap();
-      // Known by a token of the product, or by a ticket in it (asked only when the token did not settle it).
+      // Known by a token of the product, or by a ticket in it (asked only when the token did not settle it). An article they opened puts them in the directory (ADR-0170 §10), and is not enough here.
       if (!contact.isKnownIn(productId) && !(await this.presence.hasTicketIn(contact.id, productId))) return Err(new ContactNotFoundError(contact.id));
       let companyId: string | null = null;
       if (command.companyId !== null) {

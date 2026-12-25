@@ -398,7 +398,7 @@ externalUserId)`, a company by name and by domain (partial unique indexes; the l
 claims update a contact, a token never takes another contact's address, and a `company` claim only names an existing
 company. Events carry ids only; personal data lives under `pii` and the external user ids so a future anonymizer can clear
 it (Ley 21.719). `CreateCompany`/`RenameCompany`/`AddCompanyDomain`/`RemoveCompanyDomain`: `PLATFORM_ADMIN` (renaming and removing are idempotent: the same name or a domain the company lacks writes nothing; a removed domain frees it and leaves linked contacts linked); `LinkContactToCompany`: `PRODUCT_ADMIN` of a
-product that knows the contact (a token of the product identified them, or they have a ticket in it). From a ticket, `LinkTicketCustomerToCompany` (ADR-0041, ticketing, through the `ContactCompanyLinker` port) links the customer and updates the company in that ticket's snapshot and, on request, in the customer's other open tickets, in one transaction (event `ticketing.ticket-company-changed`, ids only). A product's customer identity (issuer, key set URL, algorithms) is set by
+product that knows the contact (a token of the product identified them, or they have a ticket in it; an article they opened puts them only in the directory of contacts, ADR-0170 §10). From a ticket, `LinkTicketCustomerToCompany` (ADR-0041, ticketing, through the `ContactCompanyLinker` port) links the customer and updates the company in that ticket's snapshot and, on request, in the customer's other open tickets, in one transaction (event `ticketing.ticket-company-changed`, ids only). A product's customer identity (issuer, key set URL, algorithms) is set by
 `ConfigureCustomerIdentity` (`PRODUCT_ADMIN`).
 
 ## Glossary (ES → code)

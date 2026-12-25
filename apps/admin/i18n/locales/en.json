@@ -2213,7 +2213,7 @@
     "end": "No more contacts.",
     "empty": {
       "title": "No contacts yet",
-      "text": "They appear when a customer writes to one of your products."
+      "text": "They appear when a customer writes to one of your products or opens one of its articles."
     },
     "noMatch": {
       "title": "No contact matches",

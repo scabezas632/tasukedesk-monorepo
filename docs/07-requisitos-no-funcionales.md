@@ -102,8 +102,9 @@
   ([ADR-0170](adr/0170-academia-para-clientes.md) §10).
   - Los indicadores se calculan con esas lecturas, así que lo borrado deja de contar. Cuántas veces se mostró un artículo se
     guarda aparte, como una cuenta por hora sin ningún dato de la persona, y también se borra a los 12 meses.
-  - **Límite conocido:** quien entró por el widget de un grupo y nunca abrió un ticket en el producto no aparece en Contactos
-    ([ADR-0057](adr/0057-lectura-de-contactos-en-el-panel.md)). Lo que leyó se borra por la API, con su id, o al cumplir los 12 meses.
+  - Quien abre un artículo aparece en los Contactos del producto, aunque haya entrado por el widget de un grupo y nunca abra un
+    ticket. Ahí ven su nombre y su empresa los agentes del producto, y su correo, solo la mesa de ayuda
+    ([ADR-0057](adr/0057-lectura-de-contactos-en-el-panel.md)). Borrar lo que leyó no lo quita de Contactos.
 
 ### Registro de terceros que procesan datos (versión alojada)
 

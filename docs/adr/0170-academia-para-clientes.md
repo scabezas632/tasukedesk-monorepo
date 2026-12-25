@@ -33,6 +33,8 @@
   - [ADR-0049](0049-adjuntos.md) (§4) y [ADR-0072](0072-almacenamiento-s3-y-retencion-de-adjuntos.md) (§3): direcciones
     temporales, solo para los videos de la academia (§1)
   - [ADR-0052](0052-instalacion-sin-friccion.md) (§1): una segunda dirección, opcional y solo para páginas públicas (§8)
+  - [ADR-0057](0057-lectura-de-contactos-en-el-panel.md) (§2): un producto también conoce a quien abrió uno de sus
+    artículos (§10)
   - [ADR-0113](0113-distribuir-el-widget-desde-la-api.md): un segundo archivo servido por la API (§8)
   - [ADR-0115](0115-eliminar-productos-y-temas-sin-tickets.md): qué pasa con la academia al eliminar un tema o un
     producto (§1 y §7)
@@ -358,6 +360,10 @@ La academia suma datos nuevos de cada persona: avance, intentos, votos y certifi
 - **El panel no muestra las respuestas de nadie.** De cada pregunta dice cuánta gente la falla, sin nombres.
 - **Borrado desde la primera versión:** el administrador del producto puede eliminar todo lo que la academia guarda de
   una persona. Hace falta por la Ley 21.719 y porque Tasuke Desk todavía no sabe borrar un contacto.
+- **Quien abre un artículo aparece en los Contactos de ese producto** *(decidido por el dueño del producto,
+  2026-12-24)*, aunque haya entrado por el widget de un grupo y nunca abra un ticket. Así el administrador lo encuentra y
+  puede borrar lo que leyó. Lo ven los agentes del producto, y su correo, solo la mesa de ayuda (ADR-0057). Borrar lo que
+  leyó no lo quita de Contactos.
 - **Lo que leyó antes de un ticket se borra a los 12 meses** *(decidido por el dueño del producto, 2026-12-24)*. En la
   etapa 1 el aviso va bajo las sugerencias, antes de abrir un artículo: dice que el equipo de soporte puede verlo.
 - **Los intentos se borran a los 12 meses** *(propuesto)*. El avance y los certificados quedan hasta que se pida

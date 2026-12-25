@@ -190,6 +190,9 @@ en Dojo no alcanza.
 | Ver empresas | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Administrar el registro de empresas | ❌ | ❌ | ❌ | ❌ | ✅ |
 
+Son contactos de un producto quienes se identificaron con él, tienen un ticket en él o abrieron uno de sus artículos
+([ADR-0170](adr/0170-academia-para-clientes.md) §10).
+
 ⁴ El correo del contacto solo lo ven los miembros del equipo dueño del producto.
 
 ## Reportes

@@ -5,7 +5,7 @@ import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence
 import type { Binary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import type { ContactDoc } from './contact.schema.js';
 
-/** The contacts no other product knows (ADR-0057: `knownInProductIds` holds the products of its identities and tickets, once the outbox brought them; never triage). */
+/** The contacts no other product knows (ADR-0057: `knownInProductIds` holds the products of its identities, of its tickets once the outbox brought them, never triage, and of the articles they opened). */
 const onlyIn = (productId: Binary) => ({ knownInProductIds: [productId] });
 
 /**

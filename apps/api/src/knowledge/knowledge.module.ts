@@ -46,6 +46,7 @@ import type { KnowledgeAgentNames } from './application/ports/knowledge-agent-na
 import type { KnowledgeAuthorDirectory } from './application/ports/knowledge-author.directory.js';
 import type { KnowledgeCustomerSource } from './application/ports/knowledge-customer.source.js';
 import type { KnowledgeProductDirectory } from './application/ports/knowledge-product.directory.js';
+import type { KnowledgeReaderDirectory } from './application/ports/knowledge-reader.directory.js';
 import type { KnowledgeTopicDirectory } from './application/ports/knowledge-topic.directory.js';
 import { SweepUnusedArticleImages } from './application/sweep-unused-article-images.js';
 import type { ArticleImageRepository } from './domain/article-image.repository.js';
@@ -85,6 +86,7 @@ import {
   KNOWLEDGE_AUTHOR_DIRECTORY,
   KNOWLEDGE_CUSTOMER_SOURCE,
   KNOWLEDGE_PRODUCT_DIRECTORY,
+  KNOWLEDGE_READER_DIRECTORY,
   KNOWLEDGE_SETTINGS_MODEL,
   KNOWLEDGE_SETTINGS_REPOSITORY,
   KNOWLEDGE_TOPIC_DIRECTORY,
@@ -217,9 +219,9 @@ class KnowledgeHandlerRegistration implements OnModuleInit {
     // ADR-0170 §4, §10: what a customer read, for the agent who answers them, and its erasure.
     {
       provide: RecordArticleReading,
-      useFactory: (articles: ArticleRepository, settings: KnowledgeSettingsRepository, customers: KnowledgeCustomerSource, readings: ArticleReadingStore, clock: Clock, ids: IdGenerator) =>
-        new RecordArticleReading({ articles, settings, customers, readings, clock, ids }),
-      inject: [ARTICLE_REPOSITORY, KNOWLEDGE_SETTINGS_REPOSITORY, KNOWLEDGE_CUSTOMER_SOURCE, ARTICLE_READING_STORE, CLOCK, ID_GENERATOR],
+      useFactory: (articles: ArticleRepository, settings: KnowledgeSettingsRepository, customers: KnowledgeCustomerSource, readers: KnowledgeReaderDirectory, readings: ArticleReadingStore, clock: Clock, ids: IdGenerator) =>
+        new RecordArticleReading({ articles, settings, customers, readers, readings, clock, ids }),
+      inject: [ARTICLE_REPOSITORY, KNOWLEDGE_SETTINGS_REPOSITORY, KNOWLEDGE_CUSTOMER_SOURCE, KNOWLEDGE_READER_DIRECTORY, ARTICLE_READING_STORE, CLOCK, ID_GENERATOR],
     },
     { provide: LinkReadingsToTicket, useFactory: (readings: ArticleReadingStore) => new LinkReadingsToTicket(readings), inject: [ARTICLE_READING_STORE] },
     {

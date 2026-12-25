@@ -6,6 +6,8 @@
 - Modifica a: [ADR-0032](0032-contactos-resolucion-y-administracion.md) (Actualización del 2026-10-08: «No hay lista de
   clientes ni lectura de contactos») y [ADR-0055](0055-reglas-de-las-derivaciones-del-piloto.md) (§6: lo que ve el
   especialista, solo para este directorio)
+- Modificada por: [ADR-0170](0170-academia-para-clientes.md) (§10: un producto también conoce a quien abrió uno de sus
+  artículos)
 - Relacionada con: [ADR-0003](0003-mesa-de-ayuda-duena-del-cliente.md) (la mesa de ayuda es dueña del cliente),
   [ADR-0017](0017-roles-y-permisos.md) y [ADR-0030](0030-workspace-multi-tenant.md) §4 (el administrador de la
   organización no tiene una vista propia de los contactos),

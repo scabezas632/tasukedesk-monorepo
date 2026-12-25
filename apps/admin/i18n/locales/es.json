@@ -2213,7 +2213,7 @@
     "end": "No hay más contactos.",
     "empty": {
       "title": "Aún no hay contactos",
-      "text": "Aparecen cuando un cliente escribe a uno de tus productos."
+      "text": "Aparecen cuando un cliente escribe a uno de tus productos o abre uno de sus artículos."
     },
     "noMatch": {
       "title": "Ningún contacto coincide",

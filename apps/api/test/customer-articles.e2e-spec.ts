@@ -1,4 +1,4 @@
-import { articleImageSchema, articleIndicatorsSchema, articleSuggestionListSchema, customerArticleSchema, customerFormSchema, knowledgeSettingsSchema, readerDataListSchema, ticketArticleReadingListSchema } from '@tasuke/contracts';
+import { articleImageSchema, articleIndicatorsSchema, articleSuggestionListSchema, contactListSchema, customerArticleSchema, customerFormSchema, knowledgeSettingsSchema, readerDataListSchema, ticketArticleReadingListSchema } from '@tasuke/contracts';
 import sharp from 'sharp';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GrantKnowledgeRole } from '../src/identity/application/grant-knowledge-role.js';
@@ -209,6 +209,35 @@ describe('the articles suggested in the widget (ADR-0170 §4)', () => {
       await w.dispatcher.drain();
       const audited = await w.connection.collection('audit_entries').find({ eventType: 'knowledge.reader-erased' }).toArray();
       expect(audited).toHaveLength(1);
+    });
+
+    it('puts who read it in the contacts of the product, where it is erased, also through a group and without a ticket', async () => {
+      const contacts = async (who: Headers) => contactListSchema.parse((await w.as(w.http.get('/v1/contacts'), who).expect(200)).body).items;
+      await turn(true);
+      const group = await w.group();
+      const { aliasId } = await w.groupAlias(group, w.productA, 'Mi cuenta');
+      const id = await published();
+      const customer = await w.groupCustomer(group, { sub: 'gina-1', name: 'Gina Grupo', email: 'gina@example.test' });
+      await reading(customer, UNKNOWN, { aliasId }).expect(404);
+      expect(await contacts(boss)).toEqual([]);
+
+      await reading(customer, id, { aliasId }).expect(204);
+      await reading(customer, id, { aliasId, resolved: true }).expect(204);
+      const [reader, ...others] = await contacts(boss);
+      expect(others).toEqual([]);
+      expect(reader).toMatchObject({ displayName: 'Gina Grupo' });
+      const contactId = reader?.id ?? '';
+      expect(reader).not.toHaveProperty('email'); // only the help desk reads it (ADR-0057 §3)
+      expect(await contacts(w.agent(w.ada))).toMatchObject([{ id: contactId, email: 'gina@example.test' }]);
+      for (const outsider of [editor, w.agent(w.bob)]) expect(await contacts(outsider)).toEqual([]);
+      expect(await w.connection.collection('outbox').countDocuments({ type: /reading|read/ })).toBe(0);
+      // To link them to a company still takes a token or a ticket of the product (ADR-0032).
+      expect(w.problem(await w.as(w.http.put(`/v1/products/${w.productA}/contacts/${contactId}/company`), boss).send({ companyId: null }).expect(404)).code).toBe('CONTACT_NOT_FOUND');
+
+      expect(await kept(boss, contactId)).toEqual([{ productId: w.productA, readings: 1 }]);
+      await erase(boss, contactId).expect(204);
+      expect(await kept(boss, contactId)).toEqual([]);
+      expect((await contacts(boss)).map((contact) => contact.id)).toEqual([contactId]); // what they read is gone, the contact is not
     });
   });
 

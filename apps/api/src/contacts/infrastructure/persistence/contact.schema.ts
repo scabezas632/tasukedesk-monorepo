@@ -32,9 +32,10 @@ export interface ContactDoc extends VersionedDoc {
   /** ADR-0116 §3: the identities at product groups; absent on a contact stored before groups (read as none, no migration). */
   groupIdentities?: GroupIdentityDoc[];
   /**
-   * ADR-0057: the products that KNOW the contact (ADR-0032): those of its identities, written with the aggregate, and those where it has a ticket, added by the handler of the
-   * ticket events (`MongoContactKnownProducts`). A read-side column of the directory: a set that only grows (`$addToSet`), never part of the aggregate nor of its version.
-   * Optional in the type because the versioned `$set` of the repository never carries it (it would erase what the tickets added); every stored contact has it.
+   * ADR-0057: the products that KNOW the contact (ADR-0032): those of its identities, written with the aggregate, and those where it has a ticket or opened an article (ADR-0170
+   * §10), added by the handler of the ticket events and by the academy (`MongoContactKnownProducts`). A read-side column of the directory: a set that only grows (`$addToSet`), never
+   * part of the aggregate nor of its version. Optional in the type because the versioned `$set` of the repository never carries it (it would erase what was added); every stored
+   * contact has it.
    */
   knownInProductIds?: Binary[];
   /** ADR-0061 §8: a reply to the current address bounced (the date and the code; the address is under `pii.bouncedEmail`). Absent on contacts stored before it. */
