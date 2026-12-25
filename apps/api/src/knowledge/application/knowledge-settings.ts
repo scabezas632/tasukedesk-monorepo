@@ -7,7 +7,7 @@ import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import { ArticleNotAllowedError } from '../domain/article.errors.js';
 import type { InvalidKnowledgeSettingsError } from '../domain/article.errors.js';
 import type { KnowledgeSettingsRepository } from '../domain/knowledge-settings.repository.js';
-import type { KnowledgeSettingsValues } from '../domain/knowledge-settings.js';
+import type { KnowledgeSettingsChanges, KnowledgeSettingsValues } from '../domain/knowledge-settings.js';
 import type { KnowledgeAccessPolicy } from './knowledge-access.policy.js';
 import type { KnowledgeProductDirectory } from './ports/knowledge-product.directory.js';
 
@@ -25,11 +25,11 @@ export class GetKnowledgeSettings {
 export interface ChangeKnowledgeSettingsCommand {
   readonly actor: ActorRef;
   readonly productId: string;
-  readonly values: KnowledgeSettingsValues;
+  readonly changes: KnowledgeSettingsChanges;
   readonly correlationId?: string | undefined;
 }
 
-/** ADR-0170 §4, §8, §9: who administers the product turns its suggestions on and off and names its academy. Left as they were, nothing is written. */
+/** ADR-0170 §4, §8, §9: who administers the product turns its suggestions on and off, names its academy and says where it is. Left as they were, nothing is written. */
 export class ChangeKnowledgeSettings {
   constructor(
     private readonly deps: {
@@ -41,11 +41,11 @@ export class ChangeKnowledgeSettings {
     },
   ) {}
 
-  async execute({ actor, productId: named, values, correlationId }: ChangeKnowledgeSettingsCommand): Promise<Result<void, ArticleNotAllowedError | InvalidKnowledgeSettingsError | ConcurrencyError>> {
+  async execute({ actor, productId: named, changes, correlationId }: ChangeKnowledgeSettingsCommand): Promise<Result<void, ArticleNotAllowedError | InvalidKnowledgeSettingsError | ConcurrencyError>> {
     const productId = canonicalUuid(named) ?? named;
     if (!this.deps.policy.allows(actor, productId, 'ADMIN') || (await this.deps.products.findMany([productId])).length === 0) return Err(new ArticleNotAllowedError());
     const settings = await this.deps.settings.of(productId);
-    const changed = settings.change(values, this.deps.contexts.create({ actor, correlationId }));
+    const changed = settings.change(changes, this.deps.contexts.create({ actor, correlationId }));
     if (changed.isErr()) return changed;
     return settings.peekEvents().length === 0 ? Ok(undefined) : this.deps.settings.save(settings);
   }

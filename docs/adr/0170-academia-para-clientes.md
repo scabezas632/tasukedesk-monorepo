@@ -3,9 +3,9 @@
 - Estado: Aceptada (2026-12-24)
 - Implementación: Parcial (la etapa 1 está completa: Tasuke Dojo en el panel, con el selector de aplicación y los roles
   Autor y Editor; los artículos con sus estados, versiones, temas, tablas, avisos, imágenes y vigencia; las sugerencias
-  del widget; lo que el agente ve de cada lectura y su borrado, y los indicadores. De la etapa 2 está `<tasuke-academy>`
-  con los artículos por tema, el buscador, «¿Te sirvió?» y el nombre de la academia. Faltan el resto de la etapa 2 y las
-  etapas 3 a 5)
+  del widget; lo que el agente ve de cada lectura y su borrado, y los indicadores. De la etapa 2 están `<tasuke-academy>`
+  con los artículos por tema, el buscador, «¿Te sirvió?» y el nombre de la academia, y «Insertar artículo» en la respuesta,
+  con la dirección de la página. Faltan el resto de la etapa 2 y las etapas 3 a 5)
 - Fecha: 2026-12-24
 - Decidido por el dueño del producto, 2026-12-24:
   - Tasuke Desk tendrá una academia para clientes, hecha desde cero. La documentación interna sigue en Notion.
@@ -209,7 +209,12 @@ elige el tema → hasta 3 artículos → escribe → se afinan con el texto → 
   trazas.
 - **El agente ve qué leyó el cliente** antes de escribir, junto al ticket, para no recomendarle lo mismo. Al implementarlo
   se fijó que cuenta lo que abrió en las 24 horas anteriores.
-- **El agente también las usa:** «Insertar artículo» en el editor de la respuesta pone un enlace con su título.
+- **El agente también las usa:** «Insertar artículo» en el editor de la respuesta pone un enlace con su título. Al
+  implementarlo se fijó que:
+  - Ofrece hasta 20 artículos publicados. Van primero los del tema del ticket y los de los temas que lo contienen, y al
+    final los que tienen la revisión vencida (§3). El agente también puede buscarlos, con el buscador de la academia.
+  - Lo que busca viaja en el cuerpo de la petición y no se guarda, porque puede nombrar a un cliente.
+  - No aparece en un ticket que abrió otro producto (ADR-0110): quien lee esa respuesta es un agente, no un cliente.
 - **Indicadores:** sugerencias mostradas, abiertas, con «Sí», y tickets abiertos después de leer. Quien cierra sin
   responder cuenta como abandono, **nunca como resuelto**. El panel muestra también los temas con más tickets que no
   tienen un artículo. Al implementarlos se fijó que:
@@ -311,6 +316,9 @@ e instalación. «Tasuke Dojo» nombra la aplicación del equipo; «la academia�
   - **Sin «Nombre de la academia» dice «Academia»**, y también para un grupo, que reúne varios productos.
   - **El enlace a un artículo** es la dirección de la página con `?tasuke-article=<id>`. La etiqueta lo lee y avisa con un
     evento cuando el cliente abre otro; quien cambia la dirección es la página, no la etiqueta.
+  - **La dirección de la página** la guarda el administrador del producto en Tasuke Dojo. Es `https`, sin usuario ni clave,
+    y si se copió con un artículo abierto se guarda sin él. Mientras falta, la respuesta no tiene «Insertar artículo».
+  - **Cada producto guarda la suya.** Una página que reúne varios, con `group-key`, se anota en cada uno de ellos.
 
 **La dirección para clientes**
 - Es opcional y sirve solo páginas públicas. Sin ella, esas páginas responden en la dirección de la instalación, que

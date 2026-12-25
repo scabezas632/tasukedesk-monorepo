@@ -1,5 +1,5 @@
 import type { IdentityRequest } from './product-config';
-import type { ConfigureReplySettingsRequest, ConfigureSatisfactionSurveyRequest, KnowledgeSettings, UpdateTimeInStatusReportSettingsRequest } from '@tasuke/sdk';
+import type { ConfigureReplySettingsRequest, ConfigureSatisfactionSurveyRequest, UpdateTimeInStatusReportSettingsRequest } from '@tasuke/sdk';
 import type { ProviderRequest } from './identity-providers';
 import type { AddCustomFieldRequest, AddOrganizationCustomFieldRequest, AdoptCustomFieldRequestDefaultRule, ChangeCustomFieldRequest, ChangeOrganizationCustomFieldRequest, MailboxMode, RemoveAgentAvatarRequestReason, SetTopicFieldRuleRequestRule, StatusCategory, TagColor } from '@tasuke/sdk';
 import { problemCode, problemDependentFieldId, problemField, problemProductIds, problemReason } from './problem';
@@ -11,8 +11,9 @@ export type ConfigAction =
   | { readonly kind: 'team.rename'; readonly teamId: string; readonly name: string }
   | { readonly kind: 'product.rename'; readonly productId: string; readonly name: string }
   | { readonly kind: 'product.internalRequests'; readonly productId: string; readonly receivesInternalRequests: boolean }
-  /** ADR-0170 §4, §8: the settings of the academy travel together; the kind says which one the administrator changed. */
-  | { readonly kind: 'dojo.suggestions' | 'dojo.academyName'; readonly productId: string; readonly settings: KnowledgeSettings }
+  /** ADR-0170 §4, §8: what each card of the settings of Dojo changes; the API leaves the rest as it is. */
+  | { readonly kind: 'dojo.suggestions'; readonly productId: string; readonly suggestsArticles: boolean }
+  | { readonly kind: 'dojo.academy'; readonly productId: string; readonly academyName: string | null; readonly academyUrl: string | null }
   | { readonly kind: 'timeInStatusReport.configure'; readonly productId: string; readonly minimumRole: UpdateTimeInStatusReportSettingsRequest['minimumRole'] }
   | { readonly kind: 'team.addMember'; readonly teamId: string; readonly agentId: string }
   | { readonly kind: 'team.removeMember'; readonly teamId: string; readonly agentId: string }
@@ -97,20 +98,13 @@ export type ConfigAction =
   | { readonly kind: 'fieldRule.clear'; readonly productId: string; readonly topicId: string; readonly fieldId: string };
 
 export interface ConfigRequest {
-  readonly method: 'POST' | 'PUT' | 'DELETE';
+  readonly method: 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   readonly url: string;
   readonly body?: unknown;
   readonly successKey: string;
 }
 
 const id = encodeURIComponent;
-
-/** The API replaces the settings of an academy whole, whichever changed. */
-const academySettings = ({ productId, settings: { suggestsArticles, academyName } }: { readonly productId: string; readonly settings: KnowledgeSettings }): Pick<ConfigRequest, 'method' | 'url' | 'body'> => ({
-  method: 'PUT',
-  url: `/api/knowledge/products/${id(productId)}/settings`,
-  body: { suggestsArticles, academyName },
-});
 
 export function requestOf(action: ConfigAction): ConfigRequest {
   switch (action.kind) {
@@ -130,9 +124,19 @@ export function requestOf(action: ConfigAction): ConfigRequest {
         successKey: action.receivesInternalRequests ? 'config.toast.internalRequestsOn' : 'config.toast.internalRequestsOff',
       };
     case 'dojo.suggestions':
-      return { ...academySettings(action), successKey: action.settings.suggestsArticles ? 'dojo.settings.suggestions.on' : 'dojo.settings.suggestions.off' };
-    case 'dojo.academyName':
-      return { ...academySettings(action), successKey: action.settings.academyName === null ? 'dojo.settings.academy.unnamed' : 'dojo.settings.academy.named' };
+      return {
+        method: 'PATCH',
+        url: `/api/knowledge/products/${id(action.productId)}/settings`,
+        body: { suggestsArticles: action.suggestsArticles },
+        successKey: action.suggestsArticles ? 'dojo.settings.suggestions.on' : 'dojo.settings.suggestions.off',
+      };
+    case 'dojo.academy':
+      return {
+        method: 'PATCH',
+        url: `/api/knowledge/products/${id(action.productId)}/settings`,
+        body: { academyName: action.academyName, academyUrl: action.academyUrl },
+        successKey: 'dojo.settings.academy.saved',
+      };
     case 'team.addMember':
       return { method: 'POST', url: `/api/teams/${id(action.teamId)}/members`, body: { agentId: action.agentId }, successKey: 'config.toast.memberAdded' };
     case 'team.removeMember':

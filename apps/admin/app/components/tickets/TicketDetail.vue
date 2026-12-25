@@ -363,6 +363,12 @@ const replyLabels = computed((): { open: string; heading: string | undefined } =
     heading: t('tickets.replyComposer.headingTo', { product: origin.productName, name: origin.interlocutor.displayName, number: origin.number }),
   };
 });
+/** ADR-0170 §4: a reply being written may link the articles of the academy of the product, which is for its customers: not on an INTERNAL ticket. */
+const linkedArticles = computed(() => {
+  const answered = ticket.value;
+  if (composing.value !== 'reply' || answered === undefined || answered.productId === null || answered.source === 'INTERNAL') return undefined;
+  return { productId: answered.productId, topicId: answered.topicId };
+});
 /**
  * ADR-0110 §3: a change of status that resolves the ticket while the card shows open requests asks first; so does one the API refused for open requests the card did not know of.
  * Once «Resolver de todas formas» is ticked the change is repeated with the confirmation. The warning belongs to the ticket it was opened on.
@@ -1153,6 +1159,7 @@ const onTouchEnd = (event: TouchEvent): void => {
           :copies="participants?.participants"
           :editable-copy="editableCopy"
           :heading="replyLabels.heading"
+          :articles="linkedArticles"
           :busy="store.state.busy"
           @submit="reply"
         />

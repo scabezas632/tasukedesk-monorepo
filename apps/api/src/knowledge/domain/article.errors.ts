@@ -46,7 +46,7 @@ export class AcademySectionNotFoundError extends DomainError {
 export class InvalidKnowledgeSettingsError extends DomainError {
   readonly code = 'INVALID_KNOWLEDGE_SETTINGS';
   constructor(
-    readonly field: 'academyName',
+    readonly field: 'academyName' | 'academyUrl',
     readonly reason: 'TOO_LONG' | 'INVALID',
   ) {
     super(`Invalid settings: ${field} (${reason})`, { problemField: { field, reason } });

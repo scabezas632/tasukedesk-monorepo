@@ -52,7 +52,7 @@ describe('the indicators of the articles', () => {
   };
   const turn = async (on: boolean): Promise<void> => {
     const current = await settings.of(PRODUCT);
-    expectOk(current.change({ suggestsArticles: on, academyName: null }, ctx()));
+    expectOk(current.change({ suggestsArticles: on }, ctx()));
     expectOk(await settings.save(current));
   };
   const read = (articleId: string, contactId: string, resolved?: boolean, place: 'REQUEST' | 'ACADEMY' = 'REQUEST'): Promise<void> =>

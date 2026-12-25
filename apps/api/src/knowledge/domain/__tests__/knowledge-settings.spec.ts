@@ -13,11 +13,11 @@ const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const ANA = '00000000-0000-7000-8000-0000000000e1';
 const ctx = () => new DefaultDomainContextFactory(new FakeClock(new Date('2026-12-24T12:00:00.000Z')), new FakeIdGenerator()).create({ actor: { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ANA, tenantAdmin: false, memberships: [], teamIds: [] } });
 
-const values = (overrides: Partial<KnowledgeSettingsValues> = {}): KnowledgeSettingsValues => ({ suggestsArticles: false, academyName: null, ...overrides });
+const values = (overrides: Partial<KnowledgeSettingsValues> = {}): KnowledgeSettingsValues => ({ suggestsArticles: false, academyName: null, academyUrl: null, ...overrides });
 
-/** ADR-0170 §4, §8: «Sugerir artículos en el widget» and «Nombre de la academia», for each product. */
+/** ADR-0170 §4, §8: «Sugerir artículos en el widget», «Nombre de la academia» and «Dirección de la academia», for each product. */
 describe('the settings of the academy of a product', () => {
-  it('suggest nothing until somebody turns it on, and the academy has no name', () => {
+  it('suggest nothing until somebody turns it on, and the academy has neither name nor page', () => {
     const settings = KnowledgeSettings.initial(PRODUCT);
     expect(settings.values).toEqual(values());
     expect(settings.version).toBe(0);
@@ -25,28 +25,50 @@ describe('the settings of the academy of a product', () => {
 
   it('are changed with an event that says which product and what it is now', () => {
     const settings = KnowledgeSettings.initial(PRODUCT);
-    expectOk(settings.change(values({ suggestsArticles: true, academyName: 'Academia iBuilder' }), ctx()));
-    expect(settings.toSnapshot()).toMatchObject({ productId: PRODUCT, suggestsArticles: true, academyName: 'Academia iBuilder', updatedBy: ANA, updatedAt: new Date('2026-12-24T12:00:00.000Z') });
+    const all = { suggestsArticles: true, academyName: 'Academia iBuilder', academyUrl: 'https://app.example.com/academia' };
+    expectOk(settings.change(all, ctx()));
+    expect(settings.toSnapshot()).toMatchObject({ productId: PRODUCT, ...all, updatedBy: ANA, updatedAt: new Date('2026-12-24T12:00:00.000Z') });
     const [event] = settings.pullEvents();
-    expect(event).toMatchObject({ type: KNOWLEDGE_SETTINGS_CHANGED, aggregateType: 'KnowledgeSettings', aggregateId: PRODUCT, productId: PRODUCT, payload: { productId: PRODUCT, keys: ['suggestsArticles', 'academyName'], suggestsArticles: true } });
+    expect(event).toMatchObject({ type: KNOWLEDGE_SETTINGS_CHANGED, aggregateType: 'KnowledgeSettings', aggregateId: PRODUCT, productId: PRODUCT, payload: { productId: PRODUCT, keys: ['suggestsArticles', 'academyName', 'academyUrl'], suggestsArticles: true } });
     expect(knowledgeEventSchemas['knowledge.settings-changed'].safeParse(event?.payload).success).toBe(true);
   });
 
   it('record nothing when they stay as they were', () => {
     const settings = KnowledgeSettings.initial(PRODUCT);
     expectOk(settings.change(values(), ctx()));
-    expectOk(settings.change(values({ academyName: '  ' }), ctx())); // nothing but spaces is no name
+    expectOk(settings.change({}, ctx()));
+    expectOk(settings.change({ academyName: '  ', academyUrl: ' ' }, ctx())); // nothing but spaces is no name and no page
     expect(settings.pullEvents()).toEqual([]);
-    expect(settings.values.academyName).toBeNull();
+    expect(settings.values).toEqual(values());
+  });
+
+  it('change one by one: who sends one leaves the others as somebody else left them', () => {
+    const settings = KnowledgeSettings.initial(PRODUCT);
+    expectOk(settings.change({ academyName: 'Academia iBuilder' }, ctx()));
+    expectOk(settings.change({ suggestsArticles: true }, ctx()));
+    expectOk(settings.change({ academyUrl: ' https://app.example.com ' }, ctx()));
+    expect(settings.values).toEqual({ suggestsArticles: true, academyName: 'Academia iBuilder', academyUrl: 'https://app.example.com/' });
+    expect(settings.pullEvents().map(({ payload }) => payload)).toEqual([
+      { productId: PRODUCT, keys: ['academyName'], suggestsArticles: false },
+      { productId: PRODUCT, keys: ['suggestsArticles'], suggestsArticles: true },
+      { productId: PRODUCT, keys: ['academyUrl'], suggestsArticles: true },
+    ]);
+  });
+
+  it('change all or nothing', () => {
+    const settings = KnowledgeSettings.initial(PRODUCT);
+    expect(expectErr(settings.change({ suggestsArticles: true, academyName: 'Academia', academyUrl: 'http://app.example.com' }, ctx()), InvalidKnowledgeSettingsError)).toMatchObject({ field: 'academyUrl', reason: 'INVALID' });
+    expect(settings.values).toEqual(values());
+    expect(settings.pullEvents()).toEqual([]);
   });
 
   it('keep the name of the academy on one line, in one Unicode form and with a bounded length', () => {
     const settings = KnowledgeSettings.initial(PRODUCT);
-    expectOk(settings.change(values({ academyName: ' Capacitacio\u0301n ' }), ctx()));
+    expectOk(settings.change({ academyName: ' Capacitacio\u0301n ' }, ctx()));
     expect(settings.values.academyName).toBe('Capacitaci\u00f3n');
-    expectOk(settings.change(values({ academyName: '👋'.repeat(MAX_ACADEMY_NAME) }), ctx()));
+    expectOk(settings.change({ academyName: '👋'.repeat(MAX_ACADEMY_NAME) }, ctx()));
     for (const [academyName, reason] of [['x'.repeat(MAX_ACADEMY_NAME + 1), 'TOO_LONG'], ['Academia\niBuilder', 'INVALID']] as const) {
-      expect(expectErr(settings.change(values({ academyName }), ctx()), InvalidKnowledgeSettingsError)).toMatchObject({ field: 'academyName', reason });
+      expect(expectErr(settings.change({ academyName }, ctx()), InvalidKnowledgeSettingsError)).toMatchObject({ field: 'academyName', reason });
     }
     expect(settings.values.academyName).toBe('👋'.repeat(MAX_ACADEMY_NAME));
   });

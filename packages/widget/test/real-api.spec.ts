@@ -144,7 +144,7 @@ test.describe('the widget against the real API', () => {
     await expect(panel.getByLabel(copy('newTicket.subtopic', { name: 'Aplicación móvil' }))).toBeVisible();
     await expect(panel.locator('[part~="articles"]')).toHaveCount(0); // off by default
 
-    await agent.knowledgeProductsChangeSettings(realStack.productId, { suggestsArticles: true, academyName: null });
+    await agent.knowledgeProductsChangeSettings(realStack.productId, { suggestsArticles: true });
     try {
       await openTopic();
       await panel.getByRole('button', { name: /Recuperar el acceso/ }).click();
@@ -166,7 +166,7 @@ test.describe('the widget against the real API', () => {
       // And who publishes sees how the article did: shown once for the request, however often it was suggested.
       expect(await indicatorsOf(realStack, id)).toMatchObject({ shown: 1, opened: 1, resolved: 0, unresolved: 1, tickets: 1, academy: { opened: 0, resolved: 0, unresolved: 0 } });
     } finally {
-      await agent.knowledgeProductsChangeSettings(realStack.productId, { suggestsArticles: false, academyName: null });
+      await agent.knowledgeProductsChangeSettings(realStack.productId, { suggestsArticles: false });
     }
   });
 
@@ -174,7 +174,7 @@ test.describe('the widget against the real API', () => {
   test('shows a published article in the academy of the product, finds it by its text and counts what its reader answered @critical', async ({ page, host, realStack }) => {
     const agent = agentOf(realStack);
     const id = await publishArticle(page, realStack, { title: 'Trabajar sin conexión', summary: 'Qué puedes registrar sin señal.', opening: 'La libreta guarda tus avances hasta que vuelve la señal.' });
-    await agent.knowledgeProductsChangeSettings(realStack.productId, { suggestsArticles: false, academyName: 'Academia de prueba' });
+    await agent.knowledgeProductsChangeSettings(realStack.productId, { academyName: 'Academia de prueba' });
     try {
       const query = new URLSearchParams({ customer: host.customer, api: realStack.apiUrl, product: realStack.productId });
       await page.goto(`/harness/academy.html?${query.toString()}`);
@@ -193,7 +193,7 @@ test.describe('the widget against the real API', () => {
 
       await expect.poll(() => indicatorsOf(realStack, id), { timeout: 15_000 }).toMatchObject({ shown: 0, opened: 0, resolved: 0, unresolved: 0, tickets: 0, academy: { opened: 1, resolved: 1, unresolved: 0 } });
     } finally {
-      await agent.knowledgeProductsChangeSettings(realStack.productId, { suggestsArticles: false, academyName: null });
+      await agent.knowledgeProductsChangeSettings(realStack.productId, { academyName: null });
     }
   });
 });

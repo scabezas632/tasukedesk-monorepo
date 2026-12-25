@@ -53,20 +53,34 @@ describe('the articles of Dojo (ADR-0170 §1)', () => {
     }
   });
 
-  it('reads and changes whether the widget of the product suggests articles, and refuses what is neither on nor off', async () => {
+  it('reads and changes what the product decided of its academy, one setting or several, and refuses what is none of them', async () => {
     const path = `/v1/knowledge/products/${PRODUCT}/settings`;
     const route = `/api/knowledge/products/${PRODUCT}/settings`;
-    api.stub('GET', path, { status: 200, body: { suggestsArticles: false, academyName: null } });
-    expect(await (await send(jar, route)).json()).toEqual({ suggestsArticles: false, academyName: null });
-
-    api.stub('PUT', path, { status: 204 });
-    const settings = { suggestsArticles: true, academyName: 'Academia Obralia' };
-    expect((await mutate(jar, 'PUT', route, settings)).status).toBe(204);
-    expect(callTo('PUT', path)?.body).toEqual(settings);
-
+    api.stub('GET', path, { status: 200, body: { suggestsArticles: false, academyName: null, academyUrl: null } });
+    expect(await (await send(jar, route)).json()).toEqual({ suggestsArticles: false, academyName: null, academyUrl: null });
+    for (const changes of [{ suggestsArticles: true }, { academyName: 'Academia Obralia', academyUrl: 'https://app.obralia.example/academia' }, { academyName: null, academyUrl: null }]) {
+      api.clearCalls();
+      api.stub('PATCH', path, { status: 204 });
+      expect((await mutate(jar, 'PATCH', route, changes)).status).toBe(204);
+      expect(callTo('PATCH', path)?.body).toEqual(changes);
+    }
     api.clearCalls();
-    for (const body of [{}, { suggestsArticles: true }, { ...settings, suggestsArticles: 'yes' }, { ...settings, academyName: 'a'.repeat(321) }, { ...settings, other: 1 }]) expect((await mutate(jar, 'PUT', route, body)).status).toBe(422);
-    expect(callTo('PUT', path)).toBeUndefined();
+    for (const body of [{ suggestsArticles: 'yes' }, { academyName: 'a'.repeat(321) }, { academyUrl: 'a'.repeat(2001) }, { academyUrl: 1 }, { suggestsArticles: true, other: 1 }]) expect((await mutate(jar, 'PATCH', route, body)).status).toBe(422);
+    expect(api.calls).toEqual([]);
+  });
+
+  it('asks for the articles a reply may link, what is looked for in the body and never in an address (ADR-0170 §4)', async () => {
+    const path = `/v1/knowledge/products/${PRODUCT}/article-links`;
+    const route = `/api/knowledge/products/${PRODUCT}/article-links`;
+    const answer = { items: [{ id: ARTICLE, title: 'Cambiar la clave', summary: 'Los pasos', url: `https://app.obralia.example/?tasuke-article=${ARTICLE}`, matchesTopic: true }] };
+    api.stub('POST', path, { status: 200, body: answer });
+    const asked = { q: 'clave', topicId: ARTICLE };
+    const response = await mutate(jar, 'POST', route, asked);
+    expect([response.status, await response.json()]).toEqual([200, answer]);
+    expect(callTo('POST', path)?.body).toEqual(asked);
+    api.clearCalls();
+    for (const body of [{ q: 'clave' }, { q: 'a'.repeat(201), topicId: null }, { q: '', topicId: 'acceso' }, { q: '', topicId: null, sort: 1 }]) expect((await mutate(jar, 'POST', route, body)).status).toBe(422);
+    expect(api.calls).toEqual([]);
   });
 
   it('reads how the articles did in a period and the tickets of each topic, and refuses what is not a period', async () => {

@@ -174,13 +174,14 @@ solo su nombre, sus temas y su marca.
 | Ver los indicadores de los artículos | ❌ | ❌ | ✅ | ✅ | ❌ |
 | Ver los temas con más tickets que no tienen un artículo | ❌ | ❌ | Si tiene un rol en Desk ¹⁴ | ✅ | ❌ |
 | Sugerir artículos en el widget (apagado por defecto) | ❌ | ❌ | ❌ | ✅ | ❌ |
-| Poner el nombre de la academia | ❌ | ❌ | ❌ | ✅ | ❌ |
+| Poner el nombre y la dirección de la academia | ❌ | ❌ | ❌ | ✅ | ❌ |
 | Borrar lo que se guarda de lo que leyó una persona, desde su ficha en Contactos | ❌ | ❌ | ❌ | ✅ | ❌ |
 
 Lo que un cliente leyó antes de abrir un ticket, en el widget o en la academia, se ve junto al ticket, en Desk: lo ve quien
 puede leer el ticket, y un rol en Dojo no alcanza.
 
-Los clientes del producto leen todo lo publicado, sin otro permiso, en la academia y en las sugerencias del widget.
+Los clientes del producto leen todo lo publicado, sin otro permiso, en la academia y en las sugerencias del widget. Quien
+puede responder a un cliente puede poner en la respuesta el enlace a un artículo publicado, con «Insertar artículo».
 
 ¹⁴ Cuenta los tickets que esa persona ve en la bandeja del producto.
 

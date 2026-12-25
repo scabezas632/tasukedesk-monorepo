@@ -1830,6 +1830,29 @@ export interface ArticleIndicators {
   totals: ArticleTally;
 }
 
+export interface ArticleLink {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  matchesTopic: boolean;
+  summary: string;
+  title: string;
+  url: string;
+}
+
+export interface ArticleLinkList {
+  items: ArticleLink[];
+}
+
+export interface ArticleLinksRequest {
+  /** @maxLength 200 */
+  q: string;
+  /**
+     * @nullable
+     * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  topicId: string | null;
+}
+
 export type ArticleListItemLanguage = typeof ArticleListItemLanguage[keyof typeof ArticleListItemLanguage];
 
 
@@ -2780,6 +2803,20 @@ export interface ChangeCustomFieldRequest {
   options: CustomFieldOption[];
   sharedWithIntegrations: boolean;
   visibleToCustomer: boolean;
+}
+
+export interface ChangeKnowledgeSettingsRequest {
+  /**
+     * @maxLength 320
+     * @nullable
+     */
+  academyName?: string | null;
+  /**
+     * @maxLength 2000
+     * @nullable
+     */
+  academyUrl?: string | null;
+  suggestsArticles?: boolean;
 }
 
 export interface ChangeOrganizationCustomFieldRequest {
@@ -5716,11 +5753,10 @@ export interface KnowledgeProductList {
 }
 
 export interface KnowledgeSettings {
-  /**
-     * @maxLength 320
-     * @nullable
-     */
+  /** @nullable */
   academyName: string | null;
+  /** @nullable */
+  academyUrl: string | null;
   suggestsArticles: boolean;
 }
 

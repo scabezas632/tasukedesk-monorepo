@@ -1,4 +1,4 @@
-import { academySchema, academySectionSchema, knowledgeSettingsSchema, offeredArticleListSchema } from '@tasuke/contracts';
+import { academySchema, academySectionSchema, articleLinkListSchema, knowledgeSettingsSchema, offeredArticleListSchema } from '@tasuke/contracts';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { ArchiveTopic } from '../src/products/application/archive-topic.js';
 import { academyWorld } from './support/academy-world.js';
@@ -84,17 +84,59 @@ describe('the academy of a customer (ADR-0170 §2, §8)', () => {
   });
 
   it('has the name that who administers the product gives it, which stays out of the audit trail', async () => {
-    const name = (academyName: string | null, who = boss) => settings(who, 'put').send({ suggestsArticles: false, academyName });
+    const name = (academyName: string | null, who = boss) => settings(who, 'patch').send({ academyName });
     await name('Academia iBuilder', editor).expect(403);
     await name('  Academia iBuilder ').expect(204);
-    expect(knowledgeSettingsSchema.parse((await settings(boss).expect(200)).body)).toEqual({ suggestsArticles: false, academyName: 'Academia iBuilder' });
+    expect(knowledgeSettingsSchema.parse((await settings(boss).expect(200)).body)).toEqual({ suggestsArticles: false, academyName: 'Academia iBuilder', academyUrl: null });
     expect((await academy(await w.customer())).name).toBe('Academia iBuilder');
     expect(w.problem(await name('x'.repeat(81)).expect(422))).toMatchObject({ code: 'INVALID_KNOWLEDGE_SETTINGS', field: 'academyName', reason: 'TOO_LONG' });
-    await settings(boss, 'put').send({ suggestsArticles: false }).expect(422);
+    await settings(boss, 'patch').send({ academyTitle: 'Academia iBuilder' }).expect(422);
     await name(null).expect(204);
     expect((await academy(await w.customer())).name).toBeNull();
     await w.dispatcher.drain();
     for (const collection of ['audit_entries', 'outbox']) expect(JSON.stringify(await w.connection.collection(collection).find({}).toArray())).not.toContain('Academia');
     expect(await w.count('audit_entries', { eventType: 'knowledge.settings-changed', 'facts.keys': ['academyName'] })).toBe(2);
+  });
+
+  describe('linked in a reply (ADR-0170 §4, §8)', () => {
+    const askLinks = (who: Headers, body: object = { q: '', topicId: null }, productId = w.productA) => w.as(w.http.post(`/v1/knowledge/products/${productId}/article-links`), who).send(body);
+    const links = async (who: Headers, body?: object) => articleLinkListSchema.strict().parse((await askLinks(who, body).expect(200)).body).items;
+    const page = (academyUrl: string | null, who = boss) => settings(who, 'patch').send({ academyUrl });
+
+    it('takes who administers the product saying where it is, and nothing else changes', async () => {
+      const agent = w.agent(w.ada);
+      const [enter, invoice] = [await published({ title: 'Entrar' }), await published({ title: 'Bajar una factura', topicIds: [await topic('Facturas')] })];
+      await drafted({ title: 'Borrador' });
+      expect(await links(agent)).toEqual([]);
+
+      await page('https://app.example.com/academia', editor).expect(403);
+      for (const wrong of ['academia', 'http://app.example.com/academia', 'https://ana:clave@app.example.com']) expect(w.problem(await page(wrong).expect(422))).toMatchObject({ code: 'INVALID_KNOWLEDGE_SETTINGS', field: 'academyUrl', reason: 'INVALID' });
+      await settings(boss, 'patch').send({ academyName: 'Academia iBuilder' }).expect(204);
+      await page(` https://app.example.com/academia?tasuke-article=${enter} `).expect(204);
+      expect((await settings(boss).expect(200)).body).toEqual({ suggestsArticles: false, academyName: 'Academia iBuilder', academyUrl: 'https://app.example.com/academia' });
+
+      const link = (id: string, title: string, matchesTopic: boolean) => ({ id, title, summary: 'Los pasos', url: `https://app.example.com/academia?tasuke-article=${id}`, matchesTopic });
+      expect(await links(agent, { q: '', topicId })).toEqual([link(enter, 'Entrar', true), link(invoice, 'Bajar una factura', false)]);
+      expect(await links(agent)).toEqual([link(invoice, 'Bajar una factura', false), link(enter, 'Entrar', false)]);
+      expect(await links(editor, { q: 'factura', topicId })).toEqual([link(invoice, 'Bajar una factura', false)]);
+
+      await page('').expect(204);
+      expect(await links(agent)).toEqual([]);
+      await w.dispatcher.drain();
+      for (const collection of ['audit_entries', 'outbox']) expect(JSON.stringify(await w.connection.collection(collection).find({}).toArray())).not.toContain('app.example.com');
+      expect(await w.count('audit_entries', { eventType: 'knowledge.settings-changed', 'facts.keys': ['academyUrl'] })).toBe(2);
+    });
+
+    it('is looked for without a trace, and only by who has a role in the product', async () => {
+      await page('https://app.example.com/academia').expect(204);
+      await published({ title: 'Invitar a alguien', text: `Le llega un ${CANARY}` });
+      await leavesNoTrace(CANARY, async () => {
+        expect((await links(w.agent(w.ada), { q: `un ${CANARY}`, topicId: null })).map(({ title }) => title)).toEqual(['Invitar a alguien']);
+        await askLinks(w.agent(w.ada), { q: CANARY.repeat(20), topicId: null }).expect(422);
+        await askLinks(w.agent(w.ada), { q: CANARY }).expect(422);
+      });
+      for (const who of [w.agent(w.bob), w.agent(w.root)]) expect(w.problem(await askLinks(who).expect(403)).code).toBe('ARTICLE_NOT_ALLOWED');
+      for (const who of [await w.customer(), w.service(w.serviceKeyA)]) await askLinks(who).expect(401);
+    });
   });
 });

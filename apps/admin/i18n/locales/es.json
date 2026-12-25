@@ -430,6 +430,7 @@
     "INVALID_ARTICLE": "El artículo no se pudo guardar: revisa los campos.",
     "ARTICLE_NOT_FOUND": "Ese artículo no existe o no está a tu alcance.",
     "ARTICLE_NOT_ALLOWED": "Tu rol en Tasuke Dojo no permite hacer eso en este producto.",
+    "INVALID_KNOWLEDGE_SETTINGS": "No se pudieron guardar los datos de la academia: revisa el nombre y la dirección.",
     "ARTICLE_ARCHIVED": "El artículo está archivado: restáuralo para cambiarlo.",
     "ARTICLE_NOT_ARCHIVED": "El artículo ya no está archivado.",
     "ARTICLE_WITHOUT_CHANGES": "El artículo no tiene cambios sin publicar.",
@@ -1462,6 +1463,16 @@
         "NOT_AVAILABLE": "el archivo ya no está disponible",
         "UNKNOWN": "no se pudo agregar"
       }
+    },
+    "articles": {
+      "open": "Insertar artículo",
+      "label": "Artículos de la academia",
+      "search": "Buscar en los artículos",
+      "results": "Artículos que se pueden insertar",
+      "loading": "Buscando…",
+      "empty": "Ningún artículo coincide.",
+      "topic": "Tema del ticket",
+      "keys": "↑ ↓ para elegir, Enter para insertar, Esc para cerrar."
     },
     "source": {
       "WEB": "Widget",
@@ -8044,8 +8055,10 @@
         "text": "Reúne por tema los artículos publicados, con un buscador. Los clientes la ven en la página de {product} que tenga la etiqueta {tag}.",
         "label": "Nombre de la academia",
         "hint": "Es el título que leen los clientes. Si lo dejas vacío, leen «Academia».",
-        "named": "Se guardó el nombre de la academia.",
-        "unnamed": "La academia ya no tiene un nombre propio."
+        "url": "Dirección de la academia",
+        "urlHint": "La página de {product} que tiene la etiqueta. Con ella, el equipo puede insertar artículos en sus respuestas y el enlace los abre ahí.",
+        "urlInvalid": "Escribe la dirección completa de la página, que empiece con https://.",
+        "saved": "Se guardaron los datos de la academia."
       }
     },
     "indicators": {

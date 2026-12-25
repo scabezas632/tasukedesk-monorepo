@@ -387,6 +387,7 @@ function onMenuKey(event: KeyboardEvent): void {
 }
 
 // The link: its address (https or mailto only) and its visible words, both required (ADR-0087 §2).
+const linkOf = (text: string, href: string): JSONContent => ({ type: 'text', text, marks: [{ type: 'link', attrs: { href } }] });
 const linking = ref<{ from: number; to: number; url: string; text: string; error?: string }>();
 function openLink(): void {
   const current = editor.value;
@@ -405,7 +406,7 @@ function applyLink(): void {
   const url = form.url.trim();
   if (!isAllowedLink(url)) return void (form.error = t('tickets.editor.linkInvalid'));
   if (form.text.trim() === '') return void (form.error = t('tickets.editor.linkTextRequired'));
-  current.chain().focus(undefined, quiet).insertContentAt({ from: form.from, to: form.to }, { type: 'text', text: form.text, marks: [{ type: 'link', attrs: { href: url } }] }).run();
+  current.chain().focus(undefined, quiet).insertContentAt({ from: form.from, to: form.to }, linkOf(form.text, url)).run();
   linking.value = undefined;
 }
 function removeLink(): void {
@@ -561,6 +562,15 @@ defineExpose({
     const where = range ?? { from: current.state.selection.from, to: current.state.selection.to };
     if (only.length === 0) current.chain().focus().deleteRange(where).run(); // an empty quick reply only takes the place of its `/shortcut`
     else current.chain().focus().insertContentAt(where, only).run();
+  },
+  /** Puts a link at the caret, or in place of the selection; what is typed right after it is no part of it. A code block takes no links: the link goes after it, in a line of its own. */
+  insertLink: (text: string, href: string): void => {
+    const current = editor.value;
+    if (current === undefined) return;
+    const { $from, from, to } = current.state.selection;
+    const [link, chain] = [linkOf(text, href), current.chain().focus()];
+    const inserted = $from.parent.type.spec.code === true ? chain.insertContentAt($from.after(), { type: 'paragraph', content: [link] }) : chain.insertContentAt({ from, to }, link);
+    inserted.unsetMark('link').run();
   },
   textBeforeCaret,
   /** Takes the images and files of an attachment out of the text: the agent removed the file from the draft. */

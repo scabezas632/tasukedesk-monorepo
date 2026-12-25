@@ -115,6 +115,7 @@ function installApi(): void {
     if (url.endsWith('/participants') && options?.method === 'PATCH') return participantsChange instanceof Error ? Promise.reject(participantsChange) : Promise.resolve(participantsChange);
     if (url.endsWith('/participants')) return participantsOnServer instanceof Error ? Promise.reject(participantsOnServer) : Promise.resolve(participantsOnServer);
     if (url.endsWith('/dependencies')) return Promise.resolve({ items: dependencies });
+    if (url.endsWith('/article-links')) return Promise.resolve({ items: [] }); // ADR-0170 §4: the product has no page for its academy
     if (url.endsWith('/dependency-origin')) return Promise.resolve({ origin });
     if (url === '/api/internal-request-targets') return Promise.resolve({ items: [] });
     if (url.includes('/workflow-versions/')) return Promise.resolve({ transitions: [] });
@@ -133,7 +134,7 @@ function installApi(): void {
     return Promise.resolve(undefined);
   });
   cache = createTicketCache(async (id: string) => (await api(`/api/tickets/${id}`)) as ReturnType<typeof ticket>, 60_000);
-  Object.assign(globalThis, { useApi: () => api, useTicketCache: () => cache });
+  Object.assign(globalThis, { useApi: () => api, $fetch: api, useTicketCache: () => cache });
 }
 
 const splitDialog = (wrapper: ReturnType<typeof mountDetail>): HTMLDialogElement => wrapper.get('[data-part="confirm-split"]').element.closest('dialog') as HTMLDialogElement;
@@ -1428,6 +1429,26 @@ describe('the composers of the open ticket', () => {
     wrapper.unmount();
   });
 
+  // ADR-0170 §4: «Insertar artículo» is of a reply to a customer; who opened an INTERNAL ticket is an agent of another product.
+  it('asks for the articles a reply may link as the agent opens it, never on a ticket another product opened', async () => {
+    const asked = () => calls.filter((call) => call.url.endsWith('/article-links'));
+    const wrapper = mountDetail('tk1');
+    await flushPromises();
+    expect(asked()).toEqual([]);
+    await wrapper.get('[data-part="open-reply"]').trigger('click');
+    await flushPromises();
+    expect(asked()).toEqual([{ url: '/api/knowledge/products/p/article-links', method: 'POST', body: { q: '', topicId: 't1' } }]);
+    wrapper.unmount();
+    installApi();
+    changedOnServer = { tk1: { source: 'INTERNAL' } };
+    const internal = mountDetail('tk1');
+    await flushPromises();
+    await internal.get('[data-part="open-reply"]').trigger('click');
+    await flushPromises();
+    expect(asked()).toEqual([]);
+    internal.unmount();
+  });
+
   it('closes the open composer with «Cancelar», and sends nothing', async () => {
     const wrapper = mountDetail('tk1');
     await flushPromises();
@@ -1600,7 +1621,7 @@ describe('the composers of the open ticket', () => {
     expect(shown(reply(wrapper))).toBe(true);
     expect(text(reply(wrapper))).toBe('Hola Jane, a medio escribir');
     expect(document.activeElement).toBe(fieldOf(reply(wrapper)).element);
-    expect(calls.filter((call) => call.method === 'POST')).toEqual([]);
+    expect(calls.filter((call) => call.method === 'POST' && !call.url.endsWith('/article-links'))).toEqual([]); // looking for articles sends nothing
     wrapper.unmount();
   });
 

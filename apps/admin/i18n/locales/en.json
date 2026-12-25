@@ -430,6 +430,7 @@
     "INVALID_ARTICLE": "The article could not be saved: check the fields.",
     "ARTICLE_NOT_FOUND": "That article does not exist or is out of your reach.",
     "ARTICLE_NOT_ALLOWED": "Your role in Tasuke Dojo does not allow that in this product.",
+    "INVALID_KNOWLEDGE_SETTINGS": "The details of the academy could not be saved: check the name and the address.",
     "ARTICLE_ARCHIVED": "The article is archived: restore it to change it.",
     "ARTICLE_NOT_ARCHIVED": "The article is no longer archived.",
     "ARTICLE_WITHOUT_CHANGES": "The article has no unpublished changes.",
@@ -1462,6 +1463,16 @@
         "NOT_AVAILABLE": "the file is no longer available",
         "UNKNOWN": "it could not be added"
       }
+    },
+    "articles": {
+      "open": "Insert article",
+      "label": "Articles of the academy",
+      "search": "Search the articles",
+      "results": "Articles you can insert",
+      "loading": "Searching…",
+      "empty": "No article matches.",
+      "topic": "Ticket topic",
+      "keys": "↑ ↓ to choose, Enter to insert, Esc to close."
     },
     "source": {
       "WEB": "Widget",
@@ -8044,8 +8055,10 @@
         "text": "It gathers the published articles by topic, with a search. Customers see it on the page of {product} that has the {tag} tag.",
         "label": "Name of the academy",
         "hint": "The heading customers read. If you leave it blank, they read «Academy».",
-        "named": "The name of the academy was saved.",
-        "unnamed": "The academy no longer has a name of its own."
+        "url": "Address of the academy",
+        "urlHint": "The page of {product} that has the tag. With it, the team can insert articles in their replies and the link opens them there.",
+        "urlInvalid": "Write the whole address of the page, starting with https://.",
+        "saved": "The details of the academy were saved."
       }
     },
     "indicators": {

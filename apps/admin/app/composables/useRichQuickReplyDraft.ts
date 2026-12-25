@@ -43,13 +43,14 @@ export function useRichQuickReplyDraft(field: Readonly<Ref<RichTextHandle | null
     else if (mode.value === 'shortcut') mode.value = undefined;
   }
 
-  function close(): void {
+  /** `refocus`: the caret goes back to the text, unless something else opens in its place. */
+  function close(refocus = true): void {
     if (mode.value === 'shortcut') dismissed = token.value?.start;
     const fromMenu = mode.value === 'menu';
     mode.value = undefined;
     token.value = undefined;
     highlighted.value = undefined;
-    if (fromMenu) field.value?.focus();
+    if (fromMenu && refocus) field.value?.focus();
   }
 
   function toggle(): void {

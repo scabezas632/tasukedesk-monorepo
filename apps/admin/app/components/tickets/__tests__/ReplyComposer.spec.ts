@@ -395,6 +395,125 @@ describe('the reply composer (ADR-0008)', () => {
   });
 });
 
+// ADR-0170 §4, «Insertar artículo»: a link to an article of the academy of the product, with its title.
+describe('the articles of the reply', () => {
+  const LINKS = '/api/knowledge/products/p1/article-links';
+  const keys = { id: 'a1', title: 'Cambiar la clave [paso a paso]', summary: 'Los pasos', url: 'https://app.example.com/academia?vista=(1)&tasuke-article=a1', matchesTopic: true };
+  const quickReply = { id: 'r1', scope: 'PRODUCT', teamId: null, teamName: null, title: 'Reembolso', shortcut: 'reembolso', text: 'Hola', topicIds: [], usage: 'ANY', attachmentCount: 0, matchesTicketTopic: false };
+  const articles = { productId: 'p1', topicId: 't1' };
+  const serve = (items: readonly unknown[]) => {
+    const api = vi.fn((url: string) => Promise.resolve({ items: url === LINKS ? items : [quickReply] }));
+    (globalThis as Record<string, unknown>).$fetch = api;
+    return api;
+  };
+  const open = async (props: Record<string, unknown> = {}) => {
+    const wrapper = mount(ReplyComposer, { props: { busy: false, ticketId: 't1', articles, ...props }, attachTo: document.body });
+    await flushPromises();
+    return wrapper;
+  };
+  const button = '[data-part="open-articles"]';
+  const [articlePicker, quickPicker] = ['[data-part="article-picker"]', '[data-part="quick-reply-picker"]'];
+
+  it('inserts the chosen one at the caret as a link with its title, and what is written next is no part of it', async () => {
+    const api = serve([keys]);
+    const wrapper = await open();
+    expect(api).toHaveBeenCalledExactlyOnceWith(LINKS, { method: 'POST', body: { q: '', topicId: 't1' } });
+    await write(wrapper, 'Mira  y me cuentas', 5);
+    expect(wrapper.get(button).text()).toBe('Insertar artículo');
+    expect(wrapper.get(button).attributes('aria-expanded')).toBe('false');
+    await wrapper.get(button).trigger('click');
+    await flushPromises();
+    expect(wrapper.get(button).attributes('aria-expanded')).toBe('true');
+    await wrapper.get('[role="option"]').trigger('click');
+    await flushPromises();
+    expect(api).toHaveBeenCalledOnce();
+    expect(wrapper.find(articlePicker).exists()).toBe(false);
+    expect(textOf(wrapper)).toBe('Mira Cambiar la clave [paso a paso] y me cuentas');
+    const { view } = editorOf(wrapper);
+    view.dispatch(view.state.tr.insertText(',')); // typed right after it
+    await wrapper.get('form').trigger('submit');
+    expect(wrapper.emitted('submit')).toEqual([['Mira [Cambiar la clave \\[paso a paso\\]](https://app.example.com/academia?vista=%281%29&tasuke-article=a1), y me cuentas', [], false]]);
+    wrapper.unmount();
+  });
+
+  it('goes in a line of its own after a code block, which takes no links and stays as it was', async () => {
+    serve([keys]);
+    const wrapper = await open();
+    const editor = editorOf(wrapper);
+    editor.commands.setContent({ type: 'doc', content: [{ type: 'codeBlock', content: [{ type: 'text', text: 'Error 500' }] }, { type: 'paragraph', content: [{ type: 'text', text: 'Saludos' }] }] }, { emitUpdate: true });
+    editor.commands.setTextSelection({ from: 1, to: 6 }); // «Error»
+    await wrapper.get(button).trigger('click');
+    await flushPromises();
+    await wrapper.get('[role="option"]').trigger('click');
+    editor.view.dispatch(editor.view.state.tr.insertText('.')); // typed right after it
+    await wrapper.get('form').trigger('submit');
+    expect(wrapper.emitted('submit')).toEqual([['```\nError 500\n```\n\n[Cambiar la clave \\[paso a paso\\]](https://app.example.com/academia?vista=%281%29&tasuke-article=a1).\n\nSaludos', [], false]]);
+    wrapper.unmount();
+  });
+
+  it('are asked for when the composer opens, and there is no button when the product has none to link or they could not be read', async () => {
+    const api = serve([]);
+    const wrapper = await open({ articles: undefined });
+    expect(api).not.toHaveBeenCalled();
+    await wrapper.setProps({ articles });
+    await flushPromises();
+    expect(api).toHaveBeenCalledOnce();
+    expect(wrapper.find(button).exists()).toBe(false);
+    api.mockResolvedValue({ items: [keys] });
+    await wrapper.setProps({ articles: { ...articles } }); // the ticket was read again
+    await flushPromises();
+    expect(api).toHaveBeenCalledOnce();
+    await wrapper.setProps({ articles: { ...articles, topicId: 't2' } });
+    await flushPromises();
+    expect(wrapper.find(button).exists()).toBe(true);
+    api.mockRejectedValue(new Error('down'));
+    await wrapper.setProps({ articles: { productId: 'p2', topicId: null } });
+    await flushPromises();
+    expect(wrapper.find(button).exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('and the quick replies are never open at once', async () => {
+    serve([keys]);
+    const wrapper = await open();
+    await wrapper.get('[data-part="open-quick-replies"]').trigger('click');
+    await flushPromises();
+    await wrapper.get(button).trigger('click');
+    await flushPromises();
+    expect([wrapper.find(quickPicker).exists(), wrapper.find(articlePicker).exists()]).toEqual([false, true]);
+    expect(document.activeElement).toBe(wrapper.get(`${articlePicker} input`).element);
+    await wrapper.get('[data-part="open-quick-replies"]').trigger('click');
+    await flushPromises();
+    expect([wrapper.find(quickPicker).exists(), wrapper.find(articlePicker).exists()]).toEqual([true, false]);
+    await write(wrapper, 'Hola /reem');
+    await wrapper.get(button).trigger('click');
+    await flushPromises();
+    expect([wrapper.find(quickPicker).exists(), wrapper.find(articlePicker).exists()]).toEqual([false, true]);
+    await write(wrapper, 'Hola /reem /ree');
+    expect([wrapper.find(quickPicker).exists(), wrapper.find(articlePicker).exists()]).toEqual([true, false]);
+    wrapper.unmount();
+  });
+
+  it('are put away when the reply was sent or left, and cannot be inserted in one that cannot be written', async () => {
+    serve([keys]);
+    const wrapper = await open();
+    await wrapper.get(button).trigger('click');
+    (wrapper.vm as unknown as { clear: () => void }).clear();
+    await nextTick();
+    expect(wrapper.find(articlePicker).exists()).toBe(false);
+    await wrapper.get(button).trigger('click');
+    await wrapper.setProps({ articles: undefined }); // the agent left the reply
+    await wrapper.setProps({ articles });
+    await flushPromises();
+    expect([wrapper.find(button).exists(), wrapper.find(articlePicker).exists()]).toEqual([true, false]);
+    await wrapper.setProps({ busy: true });
+    expect(wrapper.get(button).attributes('disabled')).toBeDefined();
+    await wrapper.setProps({ busy: false, locked: true });
+    expect(wrapper.get(button).attributes('disabled')).toBeDefined();
+    wrapper.unmount();
+  });
+});
+
 // ADR-0127 §2: who the reply goes to, between the composer's title and the editor, as a mail client says it; the editor refers to it.
 describe('the recipients of the reply', () => {
   const copies = [{ address: 'bob@acme.example.com', contactId: 'ct2', displayName: 'Bob Stone' }, { address: 'carol@supplier.example.org' }, { address: 'it@acme.example.com' }, { address: 'boss@acme.example.com' }, { address: 'ops@acme.example.com' }];

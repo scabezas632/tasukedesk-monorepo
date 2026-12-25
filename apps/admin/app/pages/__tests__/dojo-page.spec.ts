@@ -30,8 +30,8 @@ let answers: Record<string, unknown>;
 /** The changes the settings send, and the code they are refused with, if any. */
 let sent: unknown[];
 let refused: string | undefined;
-/** What a change of the settings waits for before it is answered. */
-let saved: Promise<void>;
+/** What the API keeps of a change of the settings, when it is not what was sent. */
+let kept: object;
 let api: ReturnType<typeof vi.fn>;
 const router = { push: vi.fn(), replace: vi.fn() };
 const me = { error: ref<unknown>(), refresh: vi.fn(() => Promise.resolve()) };
@@ -63,10 +63,10 @@ beforeEach(() => {
   catalog = { data: ref({ items: products.value }), error: ref(undefined), refresh: vi.fn(() => Promise.resolve()) };
   sent = [];
   refused = undefined;
-  saved = Promise.resolve();
+  kept = {};
   desk = [];
   answers = {
-    [SETTINGS]: { suggestsArticles: false, academyName: null },
+    [SETTINGS]: { suggestsArticles: false, academyName: null, academyUrl: null },
     '/api/knowledge/articles': { items: [listed] },
     '/api/knowledge/products/p1/topics': { items: [{ id: 't1', productId: 'p1', name: 'Cuenta', parentTopicId: null, depth: 1, archived: false }] },
     [`/api/knowledge/articles/${ID}`]: article,
@@ -85,9 +85,9 @@ beforeEach(() => {
     useDojoTopics,
     useConfigSubmit: (refresh: () => Promise<unknown>) => async (action: unknown) => {
       sent.push(action);
-      await saved;
       if (refused !== undefined) return { ok: false, code: refused };
-      answers[SETTINGS] = (action as { settings: unknown }).settings;
+      const changes = Object.entries(action as object).filter(([key]) => key !== 'kind' && key !== 'productId');
+      answers[SETTINGS] = { ...(answers[SETTINGS] as object), ...Object.fromEntries(changes), ...kept };
       await refresh();
       return { ok: true };
     },
@@ -185,17 +185,21 @@ describe('the page of a new article', () => {
   });
 });
 
-// ADR-0170 §4, §8: «Sugerir artículos en el widget», off by default in every product, and the name of its academy: its administrator's to decide.
+// ADR-0170 §4, §8: «Sugerir artículos en el widget», off by default in every product, and the name and the page of its academy: its administrator's to decide.
 describe('the settings of Dojo', () => {
   type Wrapper = Awaited<ReturnType<typeof open>>;
   const administered = (): void => void (products.value = [{ ...HELP, access: 'ADMIN' }]);
   const toggle = (wrapper: Wrapper) => wrapper.get('[data-part="article-suggestions"] [role="switch"]');
-  const nameField = (wrapper: Wrapper) => wrapper.get<HTMLInputElement>('[data-part="academy-name"] input');
-  async function name(wrapper: Wrapper, value: string): Promise<void> {
-    await nameField(wrapper).setValue(value);
-    await wrapper.get('[data-part="academy-name"] form').trigger('submit');
+  const card = (wrapper: Wrapper) => wrapper.get('[data-part="academy-settings"]');
+  const field = (wrapper: Wrapper, part: 'name' | 'url') => card(wrapper).get<HTMLInputElement>(`[data-part="academy-${part}"] input`);
+  const written = (wrapper: Wrapper) => [field(wrapper, 'name').element.value, field(wrapper, 'url').element.value];
+  async function save(wrapper: Wrapper, values: { name?: string; url?: string }): Promise<void> {
+    if (values.name !== undefined) await field(wrapper, 'name').setValue(values.name);
+    if (values.url !== undefined) await field(wrapper, 'url').setValue(values.url);
+    await card(wrapper).get('form').trigger('submit');
     await flushPromises();
   }
+  const change = (academyName: string | null, academyUrl: string | null) => ({ kind: 'dojo.academy', productId: 'p1', academyName, academyUrl });
 
   it('says what the setting does and shows it as it is saved, then changed', async () => {
     administered();
@@ -206,7 +210,7 @@ describe('the settings of Dojo', () => {
     expect(wrapper.text()).toContain('nunca se guarda');
     await toggle(wrapper).trigger('click');
     await flushPromises();
-    expect(sent).toEqual([{ kind: 'dojo.suggestions', productId: 'p1', settings: { suggestsArticles: true, academyName: null } }]);
+    expect(sent).toEqual([{ kind: 'dojo.suggestions', productId: 'p1', suggestsArticles: true }]);
     expect(toggle(wrapper).attributes('aria-checked')).toBe('true');
   });
 
@@ -220,51 +224,60 @@ describe('the settings of Dojo', () => {
     expect(toggle(wrapper).attributes('aria-checked')).toBe('false');
   });
 
-  it('gives the academy its name, or takes it away, and leaves the suggestions as they are', async () => {
+  it('gives the academy its name and its page, or takes them away', async () => {
     administered();
-    answers[SETTINGS] = { suggestsArticles: true, academyName: null };
     const wrapper = await open(SettingsPage);
-    expect(wrapper.get('[data-part="academy-name"]').text()).toContain('<tasuke-academy>'); // what puts it in the product
-    expect(nameField(wrapper).element.value).toBe('');
-    await name(wrapper, '  Academia Obralia ');
-    expect(nameField(wrapper).element.value).toBe('Academia Obralia');
-    await name(wrapper, ' ');
-    expect(nameField(wrapper).element.value).toBe('');
-    expect(sent).toEqual(['Academia Obralia', null].map((academyName) => ({ kind: 'dojo.academyName', productId: 'p1', settings: { suggestsArticles: true, academyName } })));
+    expect(card(wrapper).text()).toContain('<tasuke-academy>'); // what puts it in the product
+    expect(card(wrapper).text()).toContain(es.dojo.settings.academy.urlHint.replace('{product}', HELP.name));
+    expect(written(wrapper)).toEqual(['', '']);
+    kept = { academyUrl: 'https://app.obralia.example/academia' }; // without the article the address was copied with
+    await save(wrapper, { name: '  Academia Obralia ', url: ' https://app.obralia.example/academia?tasuke-article=1 ' });
+    expect(written(wrapper)).toEqual(['Academia Obralia', 'https://app.obralia.example/academia']);
+    await save(wrapper, { url: 'https://app.obralia.example/academia?tasuke-article=2' });
+    expect(written(wrapper)).toEqual(['Academia Obralia', 'https://app.obralia.example/academia']); // as it is kept, also when nothing changed
+    kept = {};
+    await save(wrapper, { name: ' ', url: ' ' });
+    expect(written(wrapper)).toEqual(['', '']);
+    expect(sent).toEqual([
+      change('Academia Obralia', 'https://app.obralia.example/academia?tasuke-article=1'),
+      change('Academia Obralia', 'https://app.obralia.example/academia?tasuke-article=2'),
+      change(null, null),
+    ]);
   });
 
-  it('turns the suggestions on with the name that is saved, and leaves alone the one being written', async () => {
+  it('says beside the page, before asking the API, that it is not an address a reply may link', async () => {
     administered();
-    answers[SETTINGS] = { suggestsArticles: false, academyName: 'Academia' };
     const wrapper = await open(SettingsPage);
-    await nameField(wrapper).setValue('Academia Obr');
+    for (const wrong of ['academia', 'app.obralia.example/academia', 'http://app.obralia.example', 'mailto:ana@obralia.example', 'https://ana:clave@app.obralia.example']) {
+      await save(wrapper, { url: wrong });
+      expect([wrong, field(wrapper, 'url').attributes('aria-invalid')]).toEqual([wrong, 'true']);
+    }
+    expect(card(wrapper).text()).toContain(es.dojo.settings.academy.urlInvalid);
+    expect(sent).toEqual([]);
+    await save(wrapper, { url: 'https://app.obralia.example' });
+    expect(field(wrapper, 'url').attributes('aria-invalid')).toBeUndefined();
+    expect(sent).toHaveLength(1);
+  });
+
+  it('turns the suggestions on and leaves alone what is being written of the academy', async () => {
+    administered();
+    answers[SETTINGS] = { suggestsArticles: false, academyName: 'Academia', academyUrl: null };
+    const wrapper = await open(SettingsPage);
+    await field(wrapper, 'name').setValue('Academia Obr');
+    await field(wrapper, 'url').setValue('https://app');
     await toggle(wrapper).trigger('click');
     await flushPromises();
-    expect(sent).toEqual([{ kind: 'dojo.suggestions', productId: 'p1', settings: { suggestsArticles: true, academyName: 'Academia' } }]);
-    expect(nameField(wrapper).element.value).toBe('Academia Obr');
+    expect(sent).toEqual([{ kind: 'dojo.suggestions', productId: 'p1', suggestsArticles: true }]);
+    expect(written(wrapper)).toEqual(['Academia Obr', 'https://app']);
   });
 
-  it('takes one change at a time: they travel together, so one sent before the other is saved would undo it', async () => {
+  it('says why the API refused what was written of the academy, and keeps it', async () => {
     administered();
-    let answer: () => void = () => undefined;
-    saved = new Promise((resolve) => (answer = resolve));
+    refused = 'INVALID_KNOWLEDGE_SETTINGS';
     const wrapper = await open(SettingsPage);
-    await name(wrapper, 'Academia');
-    expect(toggle(wrapper).attributes('disabled')).toBeDefined();
-    answer();
-    await flushPromises();
-    await toggle(wrapper).trigger('click');
-    await flushPromises();
-    expect(sent.at(-1)).toEqual({ kind: 'dojo.suggestions', productId: 'p1', settings: { suggestsArticles: true, academyName: 'Academia' } });
-  });
-
-  it('says why the API refused the name, and keeps what was written', async () => {
-    administered();
-    refused = 'ARTICLE_NOT_ALLOWED';
-    const wrapper = await open(SettingsPage);
-    await name(wrapper, 'Academia Obralia');
-    expect(wrapper.get('[data-part="academy-name-error"]').text()).toContain(es.errors.ARTICLE_NOT_ALLOWED);
-    expect(nameField(wrapper).element.value).toBe('Academia Obralia');
+    await save(wrapper, { name: 'Academia Obralia', url: 'https://app.obralia.example' });
+    expect(wrapper.get('[data-part="academy-settings-error"]').text()).toContain(es.errors.INVALID_KNOWLEDGE_SETTINGS);
+    expect(written(wrapper)).toEqual(['Academia Obralia', 'https://app.obralia.example']);
   });
 
   it('is not for who does not administer the product: nothing is read, and the page says whose it is', async () => {

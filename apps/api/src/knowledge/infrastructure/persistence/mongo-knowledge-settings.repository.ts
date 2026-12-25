@@ -19,16 +19,16 @@ export class MongoKnowledgeSettingsRepository implements KnowledgeSettingsReposi
     const id = canonicalUuid(productId);
     const doc = id === undefined ? null : await this.settings.findOne({ _id: toBinary(id) }); // BSON UUIDs would throw on what is not one
     if (doc === null) return KnowledgeSettings.initial(id ?? productId);
-    const { version, suggestsArticles, academyName, updatedAt, updatedBy } = doc;
-    return KnowledgeSettings.fromSnapshot({ productId: fromBinary(doc._id), version, suggestsArticles, academyName, updatedAt, updatedBy: updatedBy === null ? null : fromBinary(updatedBy) });
+    const { version, suggestsArticles, academyName, academyUrl, updatedAt, updatedBy } = doc;
+    return KnowledgeSettings.fromSnapshot({ productId: fromBinary(doc._id), version, suggestsArticles, academyName, academyUrl, updatedAt, updatedBy: updatedBy === null ? null : fromBinary(updatedBy) });
   }
 
   save(settings: KnowledgeSettings): Promise<Result<void, ConcurrencyError>> {
-    const { productId, suggestsArticles, academyName, updatedAt, updatedBy } = settings.toSnapshot();
+    const { productId, suggestsArticles, academyName, academyUrl, updatedAt, updatedBy } = settings.toSnapshot();
     if (updatedAt === null) throw new Error('Nobody changed these settings: there is nothing to keep');
     return this.writer.saveAggregate(this.settings, settings, {
       aggregateType: 'KnowledgeSettings',
-      document: { _id: toBinary(productId), suggestsArticles, academyName, updatedAt, updatedBy: updatedBy === null ? null : toBinary(updatedBy) },
+      document: { _id: toBinary(productId), suggestsArticles, academyName, academyUrl, updatedAt, updatedBy: updatedBy === null ? null : toBinary(updatedBy) },
     });
   }
 }

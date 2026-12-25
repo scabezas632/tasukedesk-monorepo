@@ -100,7 +100,9 @@ academy is. The same page may load the widget too.
   origin among the allowed ones. With `group-key` the academy has a section per alias of the group.
 - **A link to an article** is the address of that page with `?tasuke-article=<id>`. The element reads it once, when it
   starts, and never writes the address of the page: a page with a router of its own does it from the two events, as
-  above, or gives each article a route and sets `article-id`.
+  above, or gives each article a route and sets `article-id`. The team puts such links in its replies once the address of
+  the page is saved in Tasuke Dojo. A customer may arrive from an e-mail without a session, so a page that asks them to
+  sign in has to come back to the whole address, `?tasuke-article` included.
 - **What it shows** needs no setting: every published article of the product, whether or not the widget suggests them. Its
   name is set in Tasuke Dojo. It is as wide as the space the page gives it and has no background of its own.
 

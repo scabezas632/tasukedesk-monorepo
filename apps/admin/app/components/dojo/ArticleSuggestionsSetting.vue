@@ -8,15 +8,14 @@ import UiSwitch from '../ui/UiSwitch.vue';
 
 /**
  * ADR-0170 §4, «Sugerir artículos en el widget» (presentational): off by default in every product. `settings` is what is saved: the switch shows it, and a change is sent through
- * `submit` (the API decides who may: the product's administrator) and read again by the page. A refusal is said under the switch. `saving`: a change of the settings is on its way, this
- * one or another.
+ * `submit` (the API decides who may: the product's administrator) and read again by the page. A refusal is said under the switch.
  */
-const props = defineProps<{ productId: string; productName: string; settings: KnowledgeSettings; saving: boolean; submit: SubmitAction }>();
+const props = defineProps<{ productId: string; productName: string; settings: KnowledgeSettings; submit: SubmitAction }>();
 const { t, te } = useI18n();
 const action = useDialogAction(props.submit);
 
 const change = (value: boolean): void => {
-  void action.run({ kind: 'dojo.suggestions', productId: props.productId, settings: { ...props.settings, suggestsArticles: value } });
+  void action.run({ kind: 'dojo.suggestions', productId: props.productId, suggestsArticles: value });
 };
 </script>
 
@@ -36,7 +35,7 @@ const change = (value: boolean): void => {
       :model-value="settings.suggestsArticles"
       :label="t('dojo.settings.suggestions.label')"
       :hint="t('dojo.settings.suggestions.hint', { product: productName })"
-      :disabled="saving"
+      :disabled="action.busy.value"
       @update:model-value="change"
     />
     <UiNotice

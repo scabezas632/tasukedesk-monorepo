@@ -173,8 +173,9 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   // The academy (ADR-0170): B's article names nothing in A, and B's product, which the attacker's forged memberships name, has nothing to show or to write in.
   'GET /v1/knowledge/products': () => [probe('attacker', 'GET', '/v1/knowledge/products', 200)],
   'GET /v1/knowledge/products/{productId}/topics': (_, b) => [answering(probe('attacker', 'GET', `/v1/knowledge/products/${b.productId}/topics`, 200), { items: [] })],
-  'GET /v1/knowledge/products/{productId}/settings': (_, b) => [answering(probe('attacker', 'GET', `/v1/knowledge/products/${b.productId}/settings`, 200), { suggestsArticles: false, academyName: null })], // the attacker's forged role names B's id; B has them on, and a name
-  'PUT /v1/knowledge/products/{productId}/settings': (_, b) => [probe('attacker', 'PUT', `/v1/knowledge/products/${b.productId}/settings`, 403, { suggestsArticles: false, academyName: null })],
+  'GET /v1/knowledge/products/{productId}/settings': (_, b) => [answering(probe('attacker', 'GET', `/v1/knowledge/products/${b.productId}/settings`, 200), { suggestsArticles: false, academyName: null, academyUrl: null })], // the attacker's forged role names B's id; B has them on, a name and a page
+  'PATCH /v1/knowledge/products/{productId}/settings': (_, b) => [probe('attacker', 'PATCH', `/v1/knowledge/products/${b.productId}/settings`, 403, { suggestsArticles: false, academyName: null, academyUrl: null })],
+  'POST /v1/knowledge/products/{productId}/article-links': (_, b) => [answering(probe('attacker', 'POST', `/v1/knowledge/products/${b.productId}/article-links`, 200, { q: '', topicId: null }), { items: [] })],
   // ADR-0170 §4, §10: what B's customer read is neither told, counted nor erased from A, whose attacker's forged role names B's product.
   'GET /v1/knowledge/tickets/{ticketId}/readings': (_, b) => [answering(probe('attacker', 'GET', `/v1/knowledge/tickets/${b.ticketId}/readings`, 200), { items: [] })],
   'GET /v1/knowledge/readers/{contactId}': (_, b) => [answering(probe('attacker', 'GET', `/v1/knowledge/readers/${b.contactId}`, 200), { items: [] })],

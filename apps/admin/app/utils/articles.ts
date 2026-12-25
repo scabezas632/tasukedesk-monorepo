@@ -11,12 +11,20 @@ export const ACADEMY_TAG = '<tasuke-academy>';
 
 // The limits of the API, written again: the panel only imports the SDK.
 export const MAX_ACADEMY_NAME = 80;
+export const MAX_ACADEMY_URL = 500;
 export const MAX_ARTICLE_TITLE = 120;
 export const MAX_ARTICLE_SUMMARY = 300;
 export const MAX_ARTICLE_TEXT = 25_000;
 export const MAX_ARTICLE_TOPICS = 20;
 export const MAX_ARTICLE_IMAGE_BYTES = 5 * 1024 * 1024;
 export const ARTICLE_IMAGE_TYPES: readonly string[] = ['image/png', 'image/jpeg', 'image/webp'];
+
+/** ADR-0170 §8: whether a reply may link that page as the academy of the product: a whole `https` address, with no user or password. */
+export function isAcademyUrl(text: string): boolean {
+  if (!URL.canParse(text)) return false;
+  const { protocol, username, password } = new URL(text);
+  return protocol === 'https:' && username === '' && password === '';
+}
 
 /** The mark of each state (DESIGN.md, the Word-And-Mark State Rule): published is on, a draft is off, an archived one is out of use. */
 export const ARTICLE_STATE_MARK: Readonly<Record<ArticleStatus, ConfigState>> = { PUBLISHED: 'on', DRAFT: 'off', ARCHIVED: 'unavailable' };

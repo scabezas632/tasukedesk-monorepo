@@ -42,6 +42,8 @@ import type {
   ArticleImage,
   ArticleImagesUploadBody,
   ArticleIndicators,
+  ArticleLinkList,
+  ArticleLinksRequest,
   ArticleList,
   ArticleSaved,
   ArticleVersionList,
@@ -79,6 +81,7 @@ import type {
   ChangeArticleRequest,
   ChangeArticleReviewRequest,
   ChangeCustomFieldRequest,
+  ChangeKnowledgeSettingsRequest,
   ChangeOrganizationCustomFieldRequest,
   ChangeTeamLevelRequest,
   ChangeTicketCustomFieldsRequest,
@@ -4743,6 +4746,42 @@ export const knowledgeProductsList = async ( options?: Parameters<typeof tasukeF
 
 
 
+export const getKnowledgeProductsArticleLinksUrl = (productId: string,) => {
+
+
+
+
+  return `/v1/knowledge/products/${encodeURIComponent(String(productId))}/article-links`
+}
+
+export const knowledgeProductsArticleLinks = async (productId: string,
+    articleLinksRequest: ArticleLinksRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<ArticleLinkList> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<ArticleLinkList>(getKnowledgeProductsArticleLinksUrl(productId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(articleLinksRequest)
+  }
+);}
+
+
+
 export const getKnowledgeProductsAuthorsUrl = (productId: string,) => {
 
 
@@ -4894,7 +4933,7 @@ export const getKnowledgeProductsChangeSettingsUrl = (productId: string,) => {
 }
 
 export const knowledgeProductsChangeSettings = async (productId: string,
-    knowledgeSettings: KnowledgeSettings, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+    changeKnowledgeSettingsRequest: ChangeKnowledgeSettingsRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
 
     const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
     if (!h) return {};
@@ -4913,9 +4952,9 @@ export const knowledgeProductsChangeSettings = async (productId: string,
 return tasukeFetch<void>(getKnowledgeProductsChangeSettingsUrl(productId),
   {
     ...options,
-    method: 'PUT',
+    method: 'PATCH',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(knowledgeSettings)
+    body: JSON.stringify(changeKnowledgeSettingsRequest)
   }
 );}
 

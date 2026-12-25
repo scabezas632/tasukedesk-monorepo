@@ -53,7 +53,7 @@ describe('the articles of a customer', () => {
   };
   const turn = async (on: boolean, productId = PRODUCT): Promise<void> => {
     const current = await settings.of(productId);
-    expectOk(current.change({ suggestsArticles: on, academyName: null }, ctx()));
+    expectOk(current.change({ suggestsArticles: on }, ctx()));
     expectOk(await settings.save(current));
   };
   const suggest = async (query: { topicId?: string; text?: string; aliasId?: string }, actor: ActorRef = customer) => (await new SuggestArticles(deps).execute({ actor, ...query })).map((article) => article.id);

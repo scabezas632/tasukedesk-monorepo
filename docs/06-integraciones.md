@@ -484,6 +484,9 @@ Los elementos son:
   - **El enlace a un artículo** es la dirección de esa página con `?tasuke-article=<id>`. La academia lo lee al empezar y
     nunca escribe la dirección: avisa con `tasuke:article-opened` y `tasuke:article-closed`, y la página decide. El README
     del paquete trae el ejemplo completo.
+  - **El equipo también arma esos enlaces**, con «Insertar artículo» en una respuesta, cuando el administrador del producto
+    guardó la dirección de la página en Tasuke Dojo. El cliente puede llegar desde un correo sin haber iniciado sesión: la
+    página tiene que conservar la dirección completa, con su `?tasuke-article`, después de pedírsela.
 - **Opciones y contexto del producto (ADR-0118 §7, §8):** el token del cliente puede traer dos claims opcionales, con
   claves planas también en el token de un grupo:
 

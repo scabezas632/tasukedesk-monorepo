@@ -25,7 +25,7 @@ export interface TopicShelves {
 }
 
 const words = new Intl.Collator('es', { sensitivity: 'base', numeric: true });
-const byTitle = (a: SuggestableArticle, b: SuggestableArticle): number => words.compare(a.title, b.title) || (a.id < b.id ? -1 : 1);
+export const byTitle = (a: SuggestableArticle, b: SuggestableArticle): number => words.compare(a.title, b.title) || (a.id < b.id ? -1 : 1);
 
 /**
  * ADR-0170 §8: how a customer goes through the articles of a product, by its topics. An article is in every topic it names, by title, except in one that contains another it names. An
@@ -59,3 +59,14 @@ export function shelvesOf(topics: readonly BrowsedTopic[], articles: readonly Su
 
 /** What is read on some shelves, each article once, by title. */
 export const articlesOn = (shelves: readonly TopicShelf[]): readonly SuggestableArticle[] => [...new Set(shelves.flatMap(({ articles }) => articles))].sort(byTitle);
+
+/** How far each topic that contains the chosen one is from it, itself included. */
+export function distancesFrom(topicId: string | undefined, topics: ReadonlyArray<Pick<BrowsedTopic, 'id' | 'parentTopicId'>>): ReadonlyMap<string, number> {
+  const parents = new Map(topics.map((topic) => [topic.id, topic.parentTopicId]));
+  const distances = new Map<string, number>();
+  for (let id = topicId ?? null; id !== null && parents.has(id) && !distances.has(id); id = parents.get(id) ?? null) distances.set(id, distances.size);
+  return distances;
+}
+
+/** How far the nearest topic of an article is, among those: `Infinity` when none is. */
+export const distanceTo = ({ topicIds }: Pick<SuggestableArticle, 'topicIds'>, distances: ReadonlyMap<string, number>): number => Math.min(...topicIds.map((id) => distances.get(id) ?? Infinity));

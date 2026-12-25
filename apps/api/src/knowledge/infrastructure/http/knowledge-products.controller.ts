@@ -1,6 +1,6 @@
-import { Body, Controller, Get, HttpCode, Param, Put, Query, UseGuards } from '@nestjs/common';
-import { articleIndicatorsQuerySchema, articleIndicatorsSchema, knowledgeAuthorListSchema, knowledgeProductListSchema, knowledgeSettingsSchema, knowledgeTopicListSchema } from '@tasuke/contracts';
-import type { ArticleIndicators, ArticleIndicatorsQuery, KnowledgeAuthorList, KnowledgeProductList, KnowledgeSettings, KnowledgeTopicList } from '@tasuke/contracts';
+import { Body, Controller, Get, HttpCode, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { articleIndicatorsQuerySchema, articleIndicatorsSchema, articleLinkListSchema, articleLinksRequestSchema, changeKnowledgeSettingsRequestSchema, knowledgeAuthorListSchema, knowledgeProductListSchema, knowledgeSettingsSchema, knowledgeTopicListSchema } from '@tasuke/contracts';
+import type { ArticleIndicators, ArticleIndicatorsQuery, ArticleLinkList, ArticleLinksRequest, ChangeKnowledgeSettingsRequest, KnowledgeAuthorList, KnowledgeProductList, KnowledgeSettings, KnowledgeTopicList } from '@tasuke/contracts';
 import { z } from 'zod';
 import type { AgentActorRef } from '../../../identity/application/actor-ref.assembler.js';
 import { AgentAuthGuard, CurrentActor } from '../../../identity/infrastructure/http/agent-auth.guard.js';
@@ -9,6 +9,7 @@ import { ApiOk } from '../../../shared/infrastructure/http/openapi/api-ok.decora
 import { ApiProblems } from '../../../shared/infrastructure/http/openapi/api-problems.decorator.js';
 import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
 import { GetArticleIndicators } from '../../application/article-indicators.js';
+import { ListArticleLinks } from '../../application/article-links.js';
 import { ListKnowledgeTopics } from '../../application/article-reading.js';
 import { ListKnowledgeAuthors } from '../../application/article-review.js';
 import { ChangeKnowledgeSettings, GetKnowledgeSettings } from '../../application/knowledge-settings.js';
@@ -27,6 +28,7 @@ export class KnowledgeProductsController {
     private readonly getSettings: GetKnowledgeSettings,
     private readonly configure: ChangeKnowledgeSettings,
     private readonly getIndicators: GetArticleIndicators,
+    private readonly listLinks: ListArticleLinks,
   ) {}
 
   /** The products the caller opens in Dojo, by name, and what they may do in each: `READER`, `AUTHOR`, `EDITOR` or `ADMIN`. Empty without a role in any product. */
@@ -69,7 +71,20 @@ export class KnowledgeProductsController {
     return { ...rest, items: items.map((item) => ({ ...item, topicIds: [...item.topicIds] })) };
   }
 
-  /** What the product decided of its academy (ADR-0170 §4, §8), for who administers it. The suggestions are off, and the academy has no name, until they say otherwise. */
+  /**
+   * «Insertar artículo» (ADR-0170 §4, §8), for whoever has a role in the product, in either application: the articles a reply may link, each with the address that opens it in the academy.
+   * With nothing to look for, those of the topic of the ticket go first. None while the product has no page for its academy, or is off. What is looked for travels in the body and is not kept.
+   */
+  @Post(':productId/article-links')
+  @HttpCode(200)
+  @UseGuards(AgentAuthGuard)
+  @ApiOk(articleLinkListSchema)
+  @ApiProblems(400, 401, 403, 422, 500)
+  async articleLinks(@Param({ schema: productPath }) path: ProductPath, @Body({ schema: articleLinksRequestSchema }) body: ArticleLinksRequest, @CurrentActor() actor: AgentActorRef): Promise<ArticleLinkList> {
+    return { items: orProblem(await this.listLinks.execute({ actor, productId: path.productId, text: body.q, topicId: body.topicId })).map((link) => ({ ...link })) };
+  }
+
+  /** What the product decided of its academy (ADR-0170 §4, §8), for who administers it. The suggestions are off, and the academy has neither name nor page, until they say otherwise. */
   @Get(':productId/settings')
   @UseGuards(AgentAuthGuard)
   @ApiOk(knowledgeSettingsSchema)
@@ -79,15 +94,15 @@ export class KnowledgeProductsController {
   }
 
   /**
-   * Whoever administers the product turns «Sugerir artículos en el widget» on and off, which the open widgets take with the next form they read, and names its academy. A name that is too long,
-   * or of several lines, is a 422 `INVALID_KNOWLEDGE_SETTINGS`.
+   * Whoever administers the product turns «Sugerir artículos en el widget» on and off, which the open widgets take with the next form they read, names its academy and says in which of its
+   * pages it is. Only what is sent changes. A name that is too long, or of several lines, and an address that is not `https` are a 422 `INVALID_KNOWLEDGE_SETTINGS`.
    */
-  @Put(':productId/settings')
+  @Patch(':productId/settings')
   @HttpCode(204)
   @UseGuards(AgentAuthGuard)
-  @ApiNoContent({ description: 'The settings are the ones sent' })
+  @ApiNoContent({ description: 'The settings sent are in force' })
   @ApiProblems(400, 401, 403, 409, 422, 500)
-  async changeSettings(@Param({ schema: productPath }) path: ProductPath, @Body({ schema: knowledgeSettingsSchema }) body: KnowledgeSettings, @CurrentActor() actor: AgentActorRef): Promise<void> {
-    orProblem(await this.configure.execute({ actor, productId: path.productId, values: body }));
+  async changeSettings(@Param({ schema: productPath }) path: ProductPath, @Body({ schema: changeKnowledgeSettingsRequestSchema }) body: ChangeKnowledgeSettingsRequest, @CurrentActor() actor: AgentActorRef): Promise<void> {
+    orProblem(await this.configure.execute({ actor, productId: path.productId, changes: body }));
   }
 }

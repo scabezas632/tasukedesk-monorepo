@@ -96,7 +96,8 @@
 - Lo que un cliente escribe en el widget y todavía no envió se usa solo para comparar con los artículos del producto, si este
   los ofrece: viaja en el cuerpo de la petición y no se guarda ni aparece en registros, trazas o eventos
   ([ADR-0170](adr/0170-academia-para-clientes.md) §4). Vale lo mismo para lo que busca en la academia, que además se resuelve
-  en la memoria de la API: nunca llega a la base de datos, que podría dejar una consulta lenta en su registro (§11).
+  en la memoria de la API: nunca llega a la base de datos, que podría dejar una consulta lenta en su registro (§11). Y para lo
+  que busca un agente con «Insertar artículo», que puede nombrar a un cliente.
 - La academia guarda de cada cliente qué artículo abrió, dónde, cuándo y si le sirvió, durante **12 meses**. El widget se lo
   avisa bajo las sugerencias, y la academia, en su inicio y arriba de cada artículo. Lo ve quien puede leer el ticket que
   abrió después. El administrador del producto puede borrarlo antes, desde la ficha del contacto, y la auditoría guarda ese

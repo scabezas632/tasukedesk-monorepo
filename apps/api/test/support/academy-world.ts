@@ -31,7 +31,7 @@ export function academyWorld() {
   });
   afterEach(() => void vi.restoreAllMocks());
 
-  const settings = (who: Headers, method: 'get' | 'put' = 'get') => w.as(w.http[method](`/v1/knowledge/products/${w.productA}/settings`), who);
+  const settings = (who: Headers, method: 'get' | 'patch' = 'get') => w.as(w.http[method](`/v1/knowledge/products/${w.productA}/settings`), who);
   const drafted = async (overrides: object = {}): Promise<string> =>
     (
       (await w
@@ -46,7 +46,7 @@ export function academyWorld() {
     topic,
     settings,
     /** «Sugerir artículos en el widget» of product A. */
-    turn: (on: boolean) => settings(people.boss, 'put').send({ suggestsArticles: on, academyName: null }).expect(204),
+    turn: (on: boolean) => settings(people.boss, 'patch').send({ suggestsArticles: on }).expect(204),
     drafted,
     published: async (overrides: object = {}): Promise<string> => {
       const id = await drafted(overrides);

@@ -261,7 +261,7 @@ export function twoTenantWorld(options: { readonly b?: WorldLocation } = {}) {
       );
       // ADR-0170 §2, §4: its customers read the article, and its widget offers it, so a refusal is of the tenant and neither of a draft nor of the setting.
       await http.post(`/v1/knowledge/articles/${articleId}/publish`).set(boss).send({ expectedVersion: 1 }).expect(200);
-      await http.put(`/v1/knowledge/products/${ids.productId}/settings`).set(boss).send({ suggestsArticles: true, academyName: `Canary academy ${label}` }).expect(204);
+      await http.patch(`/v1/knowledge/products/${ids.productId}/settings`).set(boss).send({ suggestsArticles: true, academyName: `Canary academy ${label}`, academyUrl: `https://canary-${label.toLowerCase()}.example.com/academy` }).expect(204);
       const cannedResponseAttachmentId = await created(http.post(`/v1/canned-responses/${cannedResponseId}/attachments`).set(boss).attach('file', FILES.pdf, `canary-${label.toLowerCase()}.pdf`));
       const signatureAttachmentId = await created(http.post(`/v1/products/${ids.productId}/reply-settings/signature-attachments`).set(boss).attach('file', FILES.png, `canary-${label.toLowerCase()}-logo.png`));
       const detachedSignatureAttachmentId = await created(http.post(`/v1/products/${ids.productId}/reply-settings/signature-attachments`).set(boss).attach('file', FILES.png, `canary-${label.toLowerCase()}-old-logo.png`));

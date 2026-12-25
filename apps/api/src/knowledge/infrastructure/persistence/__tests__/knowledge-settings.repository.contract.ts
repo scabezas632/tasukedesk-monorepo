@@ -32,31 +32,31 @@ export function knowledgeSettingsContract(make: () => Promise<KnowledgeSettingsW
 
   it('keeps what a product decided, with its event, and nothing for the others', async () => {
     const settings = await world.settings.of(PRODUCT.toUpperCase());
-    expectOk(settings.change({ suggestsArticles: true, academyName: 'Academia iBuilder' }, ctx()));
+    expectOk(settings.change({ suggestsArticles: true, academyName: 'Academia iBuilder', academyUrl: 'https://app.example.com/academia' }, ctx()));
     expectOk(await world.settings.save(settings));
-    expect((await world.settings.of(PRODUCT)).toSnapshot()).toEqual({ productId: PRODUCT, version: 1, suggestsArticles: true, academyName: 'Academia iBuilder', updatedAt: new Date('2026-12-24T12:00:00.000Z'), updatedBy: ANA });
-    expect((await world.settings.of(OTHER_PRODUCT)).values).toEqual({ suggestsArticles: false, academyName: null });
+    expect((await world.settings.of(PRODUCT)).toSnapshot()).toEqual({ productId: PRODUCT, version: 1, suggestsArticles: true, academyName: 'Academia iBuilder', academyUrl: 'https://app.example.com/academia', updatedAt: new Date('2026-12-24T12:00:00.000Z'), updatedBy: ANA });
+    expect((await world.settings.of(OTHER_PRODUCT)).values).toEqual({ suggestsArticles: false, academyName: null, academyUrl: null });
     expect((await world.settings.of('nada')).values.suggestsArticles).toBe(false);
     expect(await inTenant(OTHER_TENANT_ID, async () => (await world.settings.of(PRODUCT)).values.suggestsArticles)).toBe(false);
-    expect(await world.events()).toEqual([{ type: KNOWLEDGE_SETTINGS_CHANGED, payload: { productId: PRODUCT, keys: ['suggestsArticles', 'academyName'], suggestsArticles: true } }]);
+    expect(await world.events()).toEqual([{ type: KNOWLEDGE_SETTINGS_CHANGED, payload: { productId: PRODUCT, keys: ['suggestsArticles', 'academyName', 'academyUrl'], suggestsArticles: true } }]);
   });
 
-  it('forgets the name of an academy that has none any more', async () => {
-    for (const academyName of ['Academia iBuilder', null]) {
+  it('forgets the name and the page of an academy that has none any more', async () => {
+    for (const changes of [{ academyName: 'Academia iBuilder', academyUrl: 'https://app.example.com/academia' }, { academyName: null, academyUrl: null }]) {
       const settings = await world.settings.of(PRODUCT);
-      expectOk(settings.change({ suggestsArticles: false, academyName }, ctx()));
+      expectOk(settings.change(changes, ctx()));
       expectOk(await world.settings.save(settings));
     }
-    expect((await world.settings.of(PRODUCT)).values.academyName).toBeNull();
+    expect((await world.settings.of(PRODUCT)).values).toEqual({ suggestsArticles: false, academyName: null, academyUrl: null });
   });
 
   it('refuses a stale write, also when both were the first', async () => {
     const [first, second] = [await world.settings.of(PRODUCT), await world.settings.of(PRODUCT)];
-    for (const settings of [first, second]) expectOk(settings.change({ suggestsArticles: true, academyName: null }, ctx()));
+    for (const settings of [first, second]) expectOk(settings.change({ suggestsArticles: true }, ctx()));
     expectOk(await world.settings.save(first));
     expectErr(await world.settings.save(second), ConcurrencyError);
     const [third, fourth] = [await world.settings.of(PRODUCT), await world.settings.of(PRODUCT)];
-    for (const settings of [third, fourth]) expectOk(settings.change({ suggestsArticles: false, academyName: null }, ctx()));
+    for (const settings of [third, fourth]) expectOk(settings.change({ suggestsArticles: false }, ctx()));
     expectOk(await world.settings.save(third));
     expectErr(await world.settings.save(fourth), ConcurrencyError);
     expect(await world.events()).toHaveLength(2);

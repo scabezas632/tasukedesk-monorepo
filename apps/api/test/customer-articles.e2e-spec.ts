@@ -26,16 +26,16 @@ describe('the articles suggested in the widget (ADR-0170 §4)', () => {
     const customer = await w.customer();
     for (const other of [editor, w.agent(w.ada), w.agent(w.bob)]) {
       expect(w.problem(await settings(other).expect(403)).code).toBe('ARTICLE_NOT_ALLOWED');
-      await settings(other, 'put').send({ suggestsArticles: true, academyName: null }).expect(403);
+      await settings(other, 'patch').send({ suggestsArticles: true }).expect(403);
     }
     await settings(customer).expect(401);
-    expect(knowledgeSettingsSchema.parse((await settings(boss).expect(200)).body)).toEqual({ suggestsArticles: false, academyName: null });
+    expect(knowledgeSettingsSchema.parse((await settings(boss).expect(200)).body)).toEqual({ suggestsArticles: false, academyName: null, academyUrl: null });
     expect((await form(customer)).suggestsArticles).toBe(false);
     expect(await suggested(customer, { topicId })).toEqual([]);
     await w.as(w.http.get(`/v1/me/articles/${id}`), customer).expect(200); // what is published is read all the same, from the academy
 
     await turn(true);
-    expect(knowledgeSettingsSchema.parse((await settings(boss).expect(200)).body)).toEqual({ suggestsArticles: true, academyName: null });
+    expect(knowledgeSettingsSchema.parse((await settings(boss).expect(200)).body)).toEqual({ suggestsArticles: true, academyName: null, academyUrl: null });
     expect((await form(customer)).suggestsArticles).toBe(true);
     expect((await suggest(customer, { topicId }).expect(200)).body).toEqual({ items: [{ id, title: 'Cambiar la clave', summary: 'Los pasos', language: 'es' }] });
 

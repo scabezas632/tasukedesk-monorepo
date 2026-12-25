@@ -96,7 +96,7 @@ describe('the academy of a customer', () => {
 
     it('has the name the product gave it, whether it suggests articles or not', async () => {
       const current = await settings.of(HELP);
-      expectOk(current.change({ suggestsArticles: false, academyName: 'Academia iBuilder' }, ctx()));
+      expectOk(current.change({ academyName: 'Academia iBuilder' }, ctx()));
       expectOk(await settings.save(current));
       await published('Entrar', [ACCESS]);
       expect(await academy.execute({ actor: customer })).toMatchObject({ name: 'Academia iBuilder', sections: [{ id: ACCESS }] });

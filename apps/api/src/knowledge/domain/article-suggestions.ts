@@ -3,6 +3,8 @@ import { ArticleReviewState, reviewStateOf } from './article-review.js';
 import { leadingWeight, rarityOf, TermWeight } from './article-terms.js';
 import type { ArticleTerms } from './article-terms.js';
 import type { ArticleLanguage } from './article.js';
+import { distanceTo, distancesFrom } from './topic-shelves.js';
+import type { BrowsedTopic } from './topic-shelves.js';
 
 /** ADR-0170 §4: how many articles a customer is offered before they send a request. */
 export const MAX_SUGGESTIONS = 3;
@@ -12,21 +14,13 @@ const ENOUGH = TermWeight.SUMMARY;
 export interface SuggestionQuery {
   /** What the customers of the product read now. */
   readonly articles: readonly SuggestableArticle[];
-  readonly topics: ReadonlyArray<{ readonly id: string; readonly parentTopicId: string | null }>;
+  readonly topics: ReadonlyArray<Pick<BrowsedTopic, 'id' | 'parentTopicId'>>;
   readonly topicId?: string | undefined;
   /** `termsOf` what the customer has written so far. */
   readonly terms: readonly string[];
   readonly articleTerms: (articleId: string) => ArticleTerms | undefined;
   readonly language?: ArticleLanguage | undefined;
   readonly at: Date;
-}
-
-/** How far each topic that contains the chosen one is from it, itself included. */
-function distancesFrom(topicId: string | undefined, topics: SuggestionQuery['topics']): ReadonlyMap<string, number> {
-  const parents = new Map(topics.map((topic) => [topic.id, topic.parentTopicId]));
-  const distances = new Map<string, number>();
-  for (let id = topicId ?? null; id !== null && parents.has(id) && !distances.has(id); id = parents.get(id) ?? null) distances.set(id, distances.size);
-  return distances;
 }
 
 /**
@@ -43,7 +37,7 @@ export function suggestArticles({ articles, topics, topicId, terms, articleTerms
       const said = terms.map((term) => [term, leadingWeight(words.get(article.id), term)] as const);
       return {
         article,
-        distance: Math.min(...article.topicIds.map((id) => distances.get(id) ?? Infinity)),
+        distance: distanceTo(article, distances),
         enough: said.reduce((sum, [, weight]) => sum + weight, 0) >= ENOUGH,
         score: said.reduce((sum, [term, weight]) => sum + weight * (rarity.get(term) ?? 0), 0),
       };

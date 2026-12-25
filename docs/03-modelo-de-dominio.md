@@ -909,6 +909,13 @@ rutas están en [04](04-casos-de-uso.md).
     artículos» (`LOOSE_SECTION`); en un grupo, solo se encuentran buscando.
   - **Nombre de la academia** (`KnowledgeSettings.academyName`): opcional, de hasta 80 caracteres en una línea. Lo cambia el
     administrador del producto. Sin él, y para un grupo, la academia dice «Academia».
+  - **Dirección de la academia** (`KnowledgeSettings.academyUrl`): la página del producto que tiene la etiqueta. Es opcional,
+    `https`, sin usuario ni clave y de hasta 500 caracteres. También la guarda el administrador del producto.
+- **«Insertar artículo» en una respuesta (§4 y §8).** `ListArticleLinks` da hasta 20 artículos publicados, cada uno con la
+  dirección que lo abre en la academia del producto.
+  - Van primero los del tema del ticket y los de los temas que lo contienen, y al final los que tienen la revisión vencida.
+  - Con un texto, son los que encuentra el buscador de la academia. Ese texto se compara y se olvida.
+  - Sin la dirección de la academia, o con el producto desactivado, no hay ninguno, y el panel no muestra el botón.
 - **Buscador de la academia (§3 y §11).** `SearchArticles` pregunta al puerto `ArticleSearch`, hoy en la memoria de la API.
   - Encuentra hasta 20 artículos que dicen al menos la mitad de lo buscado. Pesan más el título y las palabras que pocos
     artículos dicen, y la última puede estar a medio escribir.
@@ -1084,6 +1091,8 @@ Decisiones donde los documentos no decían. Ninguna cambia un ADR vigente, salvo
 | Imagen de un artículo | `ArticleImage` |
 | Academia (la que ve el cliente) | academy; `<tasuke-academy>`, `GetAcademy` (`GET /v1/me/academy`) |
 | Nombre de la academia | `KnowledgeSettings.academyName` |
+| Dirección de la academia (la página del producto donde está) | `KnowledgeSettings.academyUrl` |
+| Insertar artículo (en una respuesta) | `ListArticleLinks` (`POST /v1/knowledge/products/:id/article-links`); `ArticleLink` |
 | Sección de la academia (un tema de primer nivel, o un alias en un grupo) | academy section; `GetAcademySection` (`GET /v1/me/academy/sections/:id`) |
 | Buscador de la academia | `ArticleSearch` (puerto); `SearchArticles` (`POST /v1/me/article-search`) |
 | Sugerir artículos en el widget | `KnowledgeSettings.suggestsArticles`; `SuggestArticles` (`POST /v1/me/article-suggestions`) |

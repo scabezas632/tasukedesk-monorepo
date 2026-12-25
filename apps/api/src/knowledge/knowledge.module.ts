@@ -27,6 +27,7 @@ import { CLOCK, DOMAIN_CONTEXT_FACTORY, ID_GENERATOR } from '../shared/shared.to
 import { AnnounceArticleEditing, LeaveArticleEditing } from './application/article-editing.js';
 import { ReadArticleImage, UploadArticleImage } from './application/article-images.js';
 import { CountShownArticles, GetArticleIndicators } from './application/article-indicators.js';
+import { ListArticleLinks } from './application/article-links.js';
 import { GetArticle, GetArticleVersion, ListArticles, ListArticleVersions, ListKnowledgeTopics } from './application/article-reading.js';
 import type { ArticleReadingDeps } from './application/article-reading.js';
 import { EraseReader, LinkReadingsToTicket, ListReaderData, ListTicketReadings, RecordArticleReading } from './application/article-readings.js';
@@ -224,6 +225,12 @@ class KnowledgeHandlerRegistration implements OnModuleInit {
       provide: SearchArticles,
       useFactory: (customers: KnowledgeCustomerSource, search: ArticleSearch, clock: Clock) => new SearchArticles({ customers, search, clock }),
       inject: [KNOWLEDGE_CUSTOMER_SOURCE, ARTICLE_SEARCH, CLOCK],
+    },
+    {
+      provide: ListArticleLinks,
+      useFactory: (articles: ArticleRepository, settings: KnowledgeSettingsRepository, products: KnowledgeProductDirectory, topics: KnowledgeTopicDirectory, search: ArticleSearch, policy: KnowledgeAccessPolicy, clock: Clock) =>
+        new ListArticleLinks({ articles, settings, products, topics, search, policy, clock }),
+      inject: [ARTICLE_REPOSITORY, KNOWLEDGE_SETTINGS_REPOSITORY, KNOWLEDGE_PRODUCT_DIRECTORY, KNOWLEDGE_TOPIC_DIRECTORY, ARTICLE_SEARCH, KnowledgeAccessPolicy, CLOCK],
     },
     {
       provide: GetCustomerArticle,

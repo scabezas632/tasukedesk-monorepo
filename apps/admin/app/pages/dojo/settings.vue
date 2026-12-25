@@ -1,10 +1,9 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed } from 'vue';
 import type { KnowledgeSettings } from '@tasuke/sdk';
 import ConfigPage from '../../components/config/ConfigPage.vue';
-import AcademyNameSetting from '../../components/dojo/AcademyNameSetting.vue';
+import AcademySettings from '../../components/dojo/AcademySettings.vue';
 import ArticleSuggestionsSetting from '../../components/dojo/ArticleSuggestionsSetting.vue';
-import type { SubmitAction } from '../../composables/useDialogAction';
 import { articleAccessAllows } from '../../utils/article-access';
 import { problemCode } from '../../utils/problem';
 
@@ -22,17 +21,7 @@ const settings = useAsyncData(
     productId.value === undefined || !administers.value ? null : api<KnowledgeSettings>(`/api/knowledge/products/${encodeURIComponent(productId.value)}/settings`),
   { watch: [productId, administers] },
 );
-const send = useConfigSubmit(() => settings.refresh());
-/** The settings travel together, so one change waits for the other: sent with what was on screen, it would undo it. */
-const saving = ref(false);
-const submit: SubmitAction = async (action) => {
-  saving.value = true;
-  try {
-    return await send(action);
-  } finally {
-    saving.value = false;
-  }
-};
+const submit = useConfigSubmit(() => settings.refresh());
 
 const failure = computed<unknown>(() => me.error.value ?? catalog.error.value ?? settings.error.value);
 const state = computed(() => {
@@ -63,14 +52,12 @@ const retry = (): Promise<unknown> => Promise.all([me.refresh(), catalog.refresh
         :product-id="product.id"
         :product-name="product.name"
         :settings="settings.data.value"
-        :saving="saving"
         :submit="submit"
       />
-      <AcademyNameSetting
+      <AcademySettings
         :product-id="product.id"
         :product-name="product.name"
         :settings="settings.data.value"
-        :saving="saving"
         :submit="submit"
       />
     </div>

@@ -139,7 +139,7 @@ test('the administrator of the product turns the suggestions of the widget on an
   const name = page.getByLabel(message('dojo.settings.academy.label'));
   await name.fill('Academia Obralia');
   await name.press('Enter');
-  await expect(page.getByText(message('dojo.settings.academy.named'))).toBeVisible();
+  await expect(page.getByText(message('dojo.settings.academy.saved'))).toBeVisible();
   await page.reload();
   await expect(suggestions).toBeChecked();
   await expect(name).toHaveValue('Academia Obralia');

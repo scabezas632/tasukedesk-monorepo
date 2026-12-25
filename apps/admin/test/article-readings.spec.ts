@@ -29,7 +29,7 @@ test('the agent sees what the customer read before writing, and the administrato
     return id;
   };
   const [keys, invite, old] = [await publish('Recuperar el acceso a la aplicación'), await publish('Usuario no encontrado al ingresar'), await publish('Entrar con el correo anterior')];
-  await world.asAgent.knowledgeProductsChangeSettings(world.productId, { suggestsArticles: true, academyName: null });
+  await world.asAgent.knowledgeProductsChangeSettings(world.productId, { suggestsArticles: true });
 
   const customer = await customerOf(world, 'Ana Rojas');
   await customer.customerArticlesRecordReading(old, { place: 'REQUEST' });

@@ -151,14 +151,21 @@ export type KnowledgeAuthorList = z.infer<typeof knowledgeAuthorListSchema>;
 export const articleImageSchema = z.object({ id, width: z.number().int().positive(), height: z.number().int().positive() }).meta({ id: 'ArticleImage' });
 export type ArticleImage = z.infer<typeof articleImageSchema>;
 
-/** `apps/api/test/knowledge-contract-limits.spec.ts` ties it to the domain's. */
+/** `apps/api/test/knowledge-contract-limits.spec.ts` ties them to the domain's. */
 export const MAX_ACADEMY_NAME = 80;
+export const MAX_ACADEMY_URL = 500;
 /**
- * `GET` and `PUT /v1/knowledge/products/:productId/settings` (ADR-0170 §4, §8): what a product decides of its academy. `suggestsArticles`: its widget offers articles before a ticket.
- * `academyName`: what the customers see over it; `null`, or left blank, while it has no name of its own. STRICT.
+ * `GET /v1/knowledge/products/:productId/settings` (ADR-0170 §4, §8): what a product decided of its academy. `suggestsArticles`: its widget offers articles before a ticket. `academyName`: what
+ * the customers see over it; `null` while it has no name of its own. `academyUrl`: the page of the product where it is; `null` while nobody said it, and then no reply links an article.
  */
-export const knowledgeSettingsSchema = z.strictObject({ suggestsArticles: z.boolean(), academyName: z.string().max(4 * MAX_ACADEMY_NAME).nullable() }).meta({ id: 'KnowledgeSettings' });
+export const knowledgeSettingsSchema = z.object({ suggestsArticles: z.boolean(), academyName: z.string().nullable(), academyUrl: z.string().nullable() }).meta({ id: 'KnowledgeSettings' });
 export type KnowledgeSettings = z.infer<typeof knowledgeSettingsSchema>;
+
+/** `PATCH` of them: only the ones sent change. A name or an address left blank is none. The address is an `https` one. STRICT. */
+export const changeKnowledgeSettingsRequestSchema = z
+  .strictObject({ suggestsArticles: z.boolean().optional(), academyName: z.string().max(4 * MAX_ACADEMY_NAME).nullable().optional(), academyUrl: z.string().max(4 * MAX_ACADEMY_URL).nullable().optional() })
+  .meta({ id: 'ChangeKnowledgeSettingsRequest' });
+export type ChangeKnowledgeSettingsRequest = z.infer<typeof changeKnowledgeSettingsRequestSchema>;
 
 /** The most a widget sends of what the customer has written. It cuts what is longer: a request is never refused for being long. */
 export const MAX_SUGGESTION_TEXT = 4000;
@@ -214,6 +221,20 @@ export const MAX_ACADEMY_SEARCH = 200;
 /** `POST /v1/me/article-search` (ADR-0170 §8, §11). A POST that changes nothing: what a customer looks for travels in the body only, and is neither kept nor logged. `language`: that of the page. STRICT. */
 export const searchArticlesRequestSchema = z.strictObject({ q: z.string().min(1).max(MAX_ACADEMY_SEARCH), language: articleLanguageSchema.optional() }).meta({ id: 'SearchArticlesRequest' });
 export type SearchArticlesRequest = z.infer<typeof searchArticlesRequestSchema>;
+
+/**
+ * `POST /v1/knowledge/products/:productId/article-links` (ADR-0170 §4, §8), «Insertar artículo»: what whoever answers a ticket may link. A POST that changes nothing. `q`: what they look for;
+ * left blank, what the product publishes. `topicId`: that of the ticket, whose articles go first. STRICT.
+ */
+export const articleLinksRequestSchema = z.strictObject({ q: z.string().max(MAX_ACADEMY_SEARCH), topicId: id.nullable() }).meta({ id: 'ArticleLinksRequest' });
+export type ArticleLinksRequest = z.infer<typeof articleLinksRequestSchema>;
+
+/** `url` opens it in the academy of the product. `matchesTopic`: it is about the topic asked for, or about one that contains it. */
+export const articleLinkSchema = z.object({ id, title: z.string(), summary: z.string(), url: z.string(), matchesTopic: z.boolean() }).meta({ id: 'ArticleLink' });
+export type ArticleLink = z.infer<typeof articleLinkSchema>;
+/** At most twenty, and none while the product has no page for its academy. */
+export const articleLinkListSchema = z.object({ items: z.array(articleLinkSchema) }).meta({ id: 'ArticleLinkList' });
+export type ArticleLinkList = z.infer<typeof articleLinkListSchema>;
 
 /** `GET /v1/me/articles/:id`: what is published of an article, as a customer reads it. `text` is markdown of the articles' subset; its images are at `GET /v1/me/articles/:id/images/:imageId`. */
 export const customerArticleSchema = z.object({ id, title: z.string(), summary: z.string(), text: z.string(), language: articleLanguageSchema }).meta({ id: 'CustomerArticle' });

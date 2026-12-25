@@ -23,12 +23,12 @@ describe('factsOf (allowlist: only ids and the known state facts survive)', () =
   // ADR-0170 §10: the trail tells who published which version of an article, when it is reviewed next, and what a product turned on in its academy.
   it('keeps the facts of the academy, on its own events only (never a title, a text nor the name of the academy)', () => {
     const [article, product, owner] = ['00000000-0000-7000-8000-0000000000a1', '00000000-0000-7000-8000-0000000000a2', '00000000-0000-7000-8000-0000000000a3'];
-    const texts = { title: 'Cambiar la clave', academyName: 'Academia iBuilder' };
+    const texts = { title: 'Cambiar la clave', academyName: 'Academia iBuilder', academyUrl: 'https://app.example.com/academia' };
     expect(factsOf({ articleId: article, productId: product, number: 3, ...texts }, 'knowledge.article-published')).toEqual({ articleId: article, productId: product, number: 3 });
     expect(factsOf({ articleId: article, productId: product, ownerId: owner, reviewOn: '2027-06-24', ...texts }, 'knowledge.article-review-changed')).toEqual({ articleId: article, productId: product, ownerId: owner, reviewOn: '2027-06-24' });
     expect(factsOf({ articleId: article, productId: product, reviewOn: '2027-06-24' }, 'knowledge.article-renewed')).toEqual({ articleId: article, productId: product, reviewOn: '2027-06-24' });
-    const settings = { productId: product, keys: ['suggestsArticles', 'academyName'], suggestsArticles: true, ...texts };
-    expect(factsOf(settings, 'knowledge.settings-changed')).toEqual({ productId: product, keys: ['suggestsArticles', 'academyName'], suggestsArticles: true });
+    const settings = { productId: product, keys: ['suggestsArticles', 'academyName', 'academyUrl'], suggestsArticles: true, ...texts };
+    expect(factsOf(settings, 'knowledge.settings-changed')).toEqual({ productId: product, keys: ['suggestsArticles', 'academyName', 'academyUrl'], suggestsArticles: true });
     expect(factsOf({ productId: product, suggestsArticles: 'jane wrote' }, 'knowledge.settings-changed')).toEqual({ productId: product });
     expect(factsOf({ productId: product, number: 'IBU-1', reviewOn: '2027-06-24', suggestsArticles: true }, 'ticketing.ticket-opened')).toEqual({ productId: product });
   });

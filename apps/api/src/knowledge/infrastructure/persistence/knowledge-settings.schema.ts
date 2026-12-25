@@ -11,6 +11,8 @@ export interface KnowledgeSettingsDoc extends VersionedDoc {
   suggestsArticles: boolean;
   /** `null` while the academy has no name of its own. */
   academyName: string | null;
+  /** The page of the product where its academy is; `null` while nobody said it. */
+  academyUrl: string | null;
   updatedAt: Date;
   updatedBy: Binary | null;
 }
@@ -22,6 +24,7 @@ export const KnowledgeSettingsSchema = new Schema<KnowledgeSettingsDoc>(
     tenantId: { type: Schema.Types.UUID, required: true },
     suggestsArticles: { type: Boolean, required: true },
     academyName: { type: String, default: null },
+    academyUrl: { type: String, default: null },
     updatedAt: { type: Date, required: true },
     updatedBy: { type: Schema.Types.UUID, default: null },
   },

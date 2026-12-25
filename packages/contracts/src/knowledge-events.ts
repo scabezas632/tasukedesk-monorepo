@@ -21,8 +21,8 @@ export const knowledgeEventSchemas = {
   'knowledge.article-renewed': z.strictObject({ articleId: id, productId: id, reviewOn: z.iso.date() }),
   /** An editor named the person in charge or the day of its review; no day while it is not published. */
   'knowledge.article-review-changed': z.strictObject({ articleId: id, productId: id, ownerId: id, reviewOn: z.iso.date().nullable() }),
-  /** ADR-0170 §4, §8: which settings of the academy changed, by name (the text of its own name never travels), and whether the widget of the product offers articles before a ticket now. */
-  'knowledge.settings-changed': z.strictObject({ productId: id, keys: z.array(z.enum(['suggestsArticles', 'academyName'])).min(1), suggestsArticles: z.boolean() }),
+  /** ADR-0170 §4, §8: which settings of the academy changed, by name (neither the name of the academy nor its address travels), and whether the widget of the product offers articles before a ticket now. */
+  'knowledge.settings-changed': z.strictObject({ productId: id, keys: z.array(z.enum(['suggestsArticles', 'academyName', 'academyUrl'])).min(1), suggestsArticles: z.boolean() }),
   /** ADR-0170 §10: everything the academy of the product kept of a person was erased. That somebody read an article is no event: this trail is never purged. */
   'knowledge.reader-erased': z.strictObject({ productId: id, contactId: id }),
 } as const;

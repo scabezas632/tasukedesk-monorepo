@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useId, useTemplateRef, watch } from 'vue';
-import type { Attachment, CannedResponseAttachment, ContactAddressBounce, MessageBodyFormat, RenderedCannedResponse, ReplyCopyChange, TicketParticipant } from '@tasuke/sdk';
+import type { ArticleLink, Attachment, CannedResponseAttachment, ContactAddressBounce, MessageBodyFormat, RenderedCannedResponse, ReplyCopyChange, TicketParticipant } from '@tasuke/sdk';
+import { useArticleLinks } from '../../composables/useArticleLinks';
+import type { ArticleLinkSource } from '../../composables/useArticleLinks';
 import { useRichQuickReplyDraft } from '../../composables/useRichQuickReplyDraft';
 import type { RichTextHandle } from '../../composables/useRichQuickReplyDraft';
 import type { QuickReplyPickerHandle } from '../../composables/useQuickReplyDraft';
@@ -16,6 +18,7 @@ import CopyAddressField from './CopyAddressField.vue';
 import { MAX_OUTBOUND_MESSAGE_BYTES, attachmentUrl } from '../../utils/attachments';
 import { contentOfBody, withKnownAttachments } from '../../utils/rich-text';
 import type { ReplyExtras } from '../../utils/ticket-detail-store';
+import ArticlePicker from './ArticlePicker.vue';
 import AttachmentPicker from './AttachmentPicker.vue';
 import AddressBounceNotice from './AddressBounceNotice.vue';
 
@@ -35,6 +38,7 @@ import AddressBounceNotice from './AddressBounceNotice.vue';
  * stay in the composer and go with the reply as the changes of its copy (only what changed); `clear()` drops them, and an undone reply brings them back. «Incluir la conversación» is offered while the
  * resulting copy has an address added here or one that still waits for its first reply (`awaitingFirstReply`), unchecked, and goes with the reply only when checked.
  * `heading`: who reads the reply, when it is not a customer (decision of 2026-12-03: the requester of an internal request, ADR-0110 §5); without it, «Responder al cliente».
+ * `articles` (ADR-0170 §4): whose articles the reply may link, given while the composer is open. With any, «Insertar artículo» puts a link with the title of one at the caret.
  */
 const props = defineProps<{
   busy: boolean;
@@ -46,6 +50,7 @@ const props = defineProps<{
   copies?: readonly TicketParticipant[];
   editableCopy?: boolean;
   heading?: string;
+  articles?: ArticleLinkSource;
 }>();
 /**
  * The markdown, the files that go with it (ADR-0049: with a file, the text may be empty), whether the reply waits for the customer (never without the offer) and, only when the agent made them, the
@@ -56,7 +61,7 @@ const { t } = useI18n();
 
 const id = useId();
 const text = ref<RichTextState>({ markdown: '', length: 0, over: false, blank: true });
-const field = useTemplateRef<RichTextHandle & { clear: () => void; setContent: (content: ReturnType<typeof contentOfBody>) => void; removeAttachment: (attachmentId: string) => void }>('field');
+const field = useTemplateRef<RichTextHandle & { clear: () => void; insertLink: (text: string, href: string) => void; setContent: (content: ReturnType<typeof contentOfBody>) => void; removeAttachment: (attachmentId: string) => void }>('field');
 const picker = useTemplateRef<{ choose: () => void; add: (files: readonly File[]) => void; full: boolean; clear: () => void; seed: (copies: readonly CannedResponseAttachment[]) => void; upload: (file: File) => Promise<UploadedFile | undefined> }>('picker');
 const quickReplies = useTemplateRef<QuickReplyPickerHandle>('quickReplies');
 const files = ref<{ ids: string[]; uploading: boolean }>({ ids: [], uploading: false });
@@ -68,6 +73,25 @@ const { mode: quickMode, query: quickQuery, skipped, highlighted, track, toggle,
 function onInsert(rendered: RenderedCannedResponse): void {
   picker.value?.seed(rendered.attachments);
   insert(rendered);
+}
+/** «Insertar artículo» (ADR-0170 §4) has no button while the product has nothing to link. It and the quick replies are never open at once. */
+const linkable = useArticleLinks(() => props.articles);
+const choosingArticle = ref(false);
+watch([quickMode, () => props.articles === undefined], ([mode, left]) => {
+  if (mode !== undefined || left) choosingArticle.value = false;
+});
+function toggleArticles(): void {
+  if (choosingArticle.value) return closeArticles();
+  close(false);
+  choosingArticle.value = true;
+}
+function closeArticles(): void {
+  choosingArticle.value = false;
+  field.value?.focus();
+}
+function insertArticle({ title, url }: ArticleLink): void {
+  choosingArticle.value = false;
+  field.value?.insertLink(title, url);
 }
 /** The files of the draft show through the preview route of the ticket, as the agent's own pending uploads. */
 const imageSource = (attachmentId: string): string => attachmentUrl(props.ticketId, attachmentId, true);
@@ -158,6 +182,7 @@ defineExpose({
     copyField.value?.reset();
     picker.value?.clear();
     reset();
+    choosingArticle.value = false;
   },
   /**
    * An undone reply comes back here, to be edited and sent again: a MARKDOWN one with its formatting, a PLAIN one as its literal text (ADR-0087 §4), and its files, pending
@@ -203,16 +228,28 @@ defineExpose({
         data-part="reply-label"
         @click="field?.focus()"
       >{{ heading ?? t('tickets.replyComposer.heading') }}</span>
-      <UiButton
-        variant="quiet"
-        data-part="open-quick-replies"
-        :title="t('tickets.quickReplies.openHint')"
-        :aria-expanded="quickMode === 'menu' ? 'true' : 'false'"
-        :disabled="busy || locked"
-        @click="toggle"
-      >
-        {{ t('tickets.quickReplies.open') }} <span aria-hidden="true">{{ t('tickets.quickReplies.shortcut') }}</span>
-      </UiButton>
+      <span class="reply__inserts">
+        <UiButton
+          v-if="linkable.length > 0"
+          variant="quiet"
+          data-part="open-articles"
+          :aria-expanded="choosingArticle ? 'true' : 'false'"
+          :disabled="busy || locked"
+          @click="toggleArticles"
+        >
+          {{ t('tickets.articles.open') }}
+        </UiButton>
+        <UiButton
+          variant="quiet"
+          data-part="open-quick-replies"
+          :title="t('tickets.quickReplies.openHint')"
+          :aria-expanded="quickMode === 'menu' ? 'true' : 'false'"
+          :disabled="busy || locked"
+          @click="toggle"
+        >
+          {{ t('tickets.quickReplies.open') }} <span aria-hidden="true">{{ t('tickets.quickReplies.shortcut') }}</span>
+        </UiButton>
+      </span>
     </div>
     <AddressBounceNotice
       v-if="addressBounce"
@@ -335,8 +372,15 @@ defineExpose({
       :query="quickQuery"
       :list-id="quickListId"
       @insert="onInsert"
-      @close="close"
+      @close="close()"
       @highlight="highlighted = $event"
+    />
+    <ArticlePicker
+      v-if="choosingArticle && articles && linkable.length > 0 && !locked"
+      :source="articles"
+      :offered="linkable"
+      @insert="insertArticle"
+      @close="closeArticles"
     />
     <QuickReplySkipped
       :items="skipped"
@@ -423,12 +467,18 @@ defineExpose({
   font-weight: 700;
 }
 
-/* The label at the start, the quick replies at the end of the same line. */
+/* The label at the start, what can be inserted at the end of the same line. */
 .reply__head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
+  gap: 0 var(--space-2);
+}
+
+.reply__inserts {
+  display: flex;
+  flex-wrap: wrap;
   gap: 0 var(--space-2);
 }
 

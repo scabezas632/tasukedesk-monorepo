@@ -2204,6 +2204,71 @@
         ],
         "type": "object"
       },
+      "ArticleLink": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "matchesTopic": {
+            "type": "boolean"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "summary",
+          "url",
+          "matchesTopic"
+        ],
+        "type": "object"
+      },
+      "ArticleLinkList": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ArticleLink"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "ArticleLinksRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "q": {
+            "maxLength": 200,
+            "type": "string"
+          },
+          "topicId": {
+            "format": "uuid",
+            "nullable": true,
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "q",
+          "topicId"
+        ],
+        "type": "object"
+      },
       "ArticleList": {
         "additionalProperties": false,
         "properties": {
@@ -4847,6 +4912,25 @@
           "sharedWithIntegrations",
           "condition"
         ],
+        "type": "object"
+      },
+      "ChangeKnowledgeSettingsRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "academyName": {
+            "maxLength": 320,
+            "nullable": true,
+            "type": "string"
+          },
+          "academyUrl": {
+            "maxLength": 2000,
+            "nullable": true,
+            "type": "string"
+          },
+          "suggestsArticles": {
+            "type": "boolean"
+          }
+        },
         "type": "object"
       },
       "ChangeOrganizationCustomFieldRequest": {
@@ -10423,7 +10507,10 @@
         "additionalProperties": false,
         "properties": {
           "academyName": {
-            "maxLength": 320,
+            "nullable": true,
+            "type": "string"
+          },
+          "academyUrl": {
             "nullable": true,
             "type": "string"
           },
@@ -10433,7 +10520,8 @@
         },
         "required": [
           "suggestsArticles",
-          "academyName"
+          "academyName",
+          "academyUrl"
         ],
         "type": "object"
       },
@@ -39434,6 +39522,98 @@
         ]
       }
     },
+    "/v1/knowledge/products/{productId}/article-links": {
+      "post": {
+        "operationId": "knowledgeProductsArticleLinks",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "productId",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArticleLinksRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArticleLinkList"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "KnowledgeProducts"
+        ]
+      }
+    },
     "/v1/knowledge/products/{productId}/authors": {
       "get": {
         "operationId": "knowledgeProductsAuthors",
@@ -39929,7 +40109,7 @@
           "KnowledgeProducts"
         ]
       },
-      "put": {
+      "patch": {
         "operationId": "knowledgeProductsChangeSettings",
         "parameters": [
           {
@@ -39947,7 +40127,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/KnowledgeSettings"
+                "$ref": "#/components/schemas/ChangeKnowledgeSettingsRequest"
               }
             }
           },
@@ -39955,7 +40135,7 @@
         },
         "responses": {
           "204": {
-            "description": "The settings are the ones sent"
+            "description": "The settings sent are in force"
           },
           "400": {
             "content": {
