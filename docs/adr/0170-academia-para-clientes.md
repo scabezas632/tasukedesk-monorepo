@@ -302,8 +302,14 @@ Opcional, en un artículo con examen o en una ruta. Dice «Aprobó» si hubo exa
   | «Certificados con enlace público» | El producto | Apagada |
   | «Hacer público mi certificado» | La persona, para cada uno | Apagada: lleva su nombre |
 
-- **La página pública** muestra lo mismo que el certificado y permite comprobar que es verdadero. Su dirección lleva un
-  código al azar, pide no aparecer en buscadores y deja de responder si cualquiera de las dos llaves se apaga.
+- **La página pública** permite comprobar que es verdadero. Dice primero si es auténtico y sigue vigente, con quién lo
+  emitió, o que fue anulado, con el día. Después muestra el certificado como una hoja: la franja con el color del
+  encabezado y el logotipo (sin logotipo, el nombre de la academia), el marco, «Certificado», el nombre, lo que aprobó, la
+  fecha, el emisor y una medalla. La hoja es papel blanco también con la página en oscuro. Su dirección lleva un código al
+  azar, pide no aparecer en buscadores y deja de responder si cualquiera de las dos llaves se apaga.
+- **Un código QR** al pie de la hoja abre esa misma página, con «Comprueba que es auténtico en {dirección}». El código y el
+  texto son un enlace. Solo lo lleva un certificado público y vigente, y no se puede apagar.
+- **Al imprimir** sale solo la hoja, apaisada, con sus colores y en una página. La página no usa scripts ni descarga fuentes.
 - **LinkedIn:** la persona comparte ese enlace como publicación, y LinkedIn arma la vista previa con las etiquetas `og:`
   de la página. Para agregarlo a su perfil escribe los datos a mano, porque
   [LinkedIn no los completa](https://www.linkedin.com/help/linkedin/answer/a523318); la academia se los muestra listos
@@ -331,9 +337,11 @@ Opcional, en un artículo con examen o en una ruta. Dice «Aprobó» si hubo exa
   - **Tampoco responde mientras el producto está desactivado:** su cliente no puede entrar a volverlo privado. Reactivar el
     producto lo recupera.
   - **Si no responde, no dice por qué.** La página es la misma para un enlace mal copiado, para un certificado privado y para
-    uno que ya no existe.
-  - **Anulado, sigue respondiendo** mientras sea público: dice que se anuló y qué día, sin el nombre. Su persona todavía
-    puede volverlo privado.
+    uno que ya no existe. Solo da dos pasos: revisar el enlace y preguntar a quien lo compartió. No lleva marca.
+  - **Anulado, sigue respondiendo** mientras sea público: dice que se anuló y qué día, sin el nombre. La hoja queda en gris,
+    con el sello «Anulado», sin medalla ni código y sin decir que alguien aprobó. Su persona todavía puede volverlo privado.
+  - **La academia dibuja la misma hoja,** así que la API entrega para cada certificado el nombre, el logotipo y el enlace
+    público (`GET /v1/me/certificates`), y al abrirlo también el código QR de su enlace.
   - **La página usa la marca de «Páginas públicas»** del producto (ADR-0163), con el nombre de la academia y nunca el del
     producto. No pide una cuenta ni usa scripts.
   - **La vista previa tampoco lleva el nombre de la persona:** dice qué aprobó, el nombre de la academia y el día. El servicio

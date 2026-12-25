@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { FakeKnowledgeCustomers } from '../../../../test/fakes/fake-knowledge-customers.js';
@@ -134,9 +134,10 @@ describe('the certificates of a customer', () => {
       const keys = await article('Claves');
       await completed(keys);
       const walked = await path([keys]);
+      const drawn = { name: 'Ana Pérez', logo: { light: `https://api.example/${HELP}.png`, dark: null }, publicLink: null };
       expect(await list.execute({ actor: customer() })).toEqual([
-        { id: walked, kind: 'PATH', title: 'Primeros pasos', academyName: 'Academia Libro de Obra', examNumber: null, earnedOn: '2027-01-03', annulledAt: null },
-        { id: entered, kind: 'ARTICLE', title: 'Entrar a la obra', academyName: 'Academia Libro de Obra', examNumber: 2, earnedOn: '2027-01-02', annulledAt: null },
+        { id: walked, kind: 'PATH', title: 'Primeros pasos', academyName: 'Academia Libro de Obra', examNumber: null, earnedOn: '2027-01-03', annulledAt: null, ...drawn },
+        { id: entered, kind: 'ARTICLE', title: 'Entrar a la obra', academyName: 'Academia Libro de Obra', examNumber: 2, earnedOn: '2027-01-02', annulledAt: null, ...drawn },
       ]);
       expect(events()).toEqual([]); // reading the list issues none
     });
@@ -177,6 +178,51 @@ describe('the certificates of a customer', () => {
       expect((await list.execute({ actor: ofGroup })).map(({ title, academyName }) => [title, academyName])).toEqual([['Emitir', 'Escuela de facturas'], ['Entrar', 'Academia Libro de Obra']]);
       expect([await listed(), await listed(customer(BETO)), await listed(customer(ANA, FOREIGN))]).toEqual([['Entrar'], ['De otra persona'], ['Ajeno']]);
       expect(await listed(admin)).toEqual([]);
+    });
+  });
+
+  describe('are listed with what the academy draws them with', () => {
+    const shown = async () => (await list.execute({ actor: customer() })).map(({ title, name, publicLink }) => ({ title, name, publicLink }));
+
+    it('the name each was issued with; before that, what the product calls them now, or none', async () => {
+      const [kept] = [await earned('Entrar'), await earned('Salir')];
+      await opened(kept);
+      names.set(ANA, 'Ana María Pérez');
+      expect((await shown()).map(({ title, name }) => [title, name])).toEqual([['Entrar', 'Ana Pérez'], ['Salir', 'Ana María Pérez']]);
+      for (const unusable of ['ana@constructora.example', undefined]) {
+        if (unusable === undefined) names.delete(ANA);
+        else names.set(ANA, unusable);
+        expect((await shown()).map(({ name }) => name)).toEqual(['Ana Pérez', null]);
+      }
+    });
+
+    it('how their person left each one public; one never opened is not shared', async () => {
+      const [one] = [await earned('Entrar'), await earned('Salir')];
+      await opened(one);
+      expect((await shown()).map(({ publicLink }) => publicLink)).toEqual([null, null]);
+      await decide({ sharesCertificates: true });
+      expectOk(await share.execute({ actor: customer(), certificateId: one, shared: true }));
+      expect((await shown()).map(({ publicLink }) => publicLink)).toEqual([{ shared: true, url: 'https://academia.example/code-1' }, { shared: false, url: null }]);
+      await decide({ sharesCertificates: false });
+      expect((await shown()).map(({ publicLink }) => publicLink)).toEqual([{ shared: true, url: null }, null]);
+    });
+
+    it('its name also once it is annulled', async () => {
+      const articleId = await earned();
+      await opened(articleId);
+      expectOk(await annul.execute({ actor: admin, certificateId: (await issuedOf(articleId)).id, reason: 'Error.' }));
+      names.delete(ANA);
+      expect((await shown()).map(({ name }) => name)).toEqual(['Ana Pérez']);
+    });
+
+    it('asking each product once, however many it has', async () => {
+      for (const title of ['Entrar', 'Salir', 'Claves']) await earned(title);
+      await opened((await list.execute({ actor: customer() }))[0]?.id ?? '');
+      const appearanceOf = vi.spyOn(deps.appearances, 'appearanceOf');
+      const settingsOf = vi.spyOn(settings, 'of');
+      const namesOf = vi.spyOn(deps.people, 'namesOf');
+      expect(await list.execute({ actor: customer() })).toHaveLength(3);
+      expect([appearanceOf.mock.calls, settingsOf.mock.calls, namesOf.mock.calls]).toEqual([[[HELP]], [[HELP]], [[[ANA]]]]);
     });
   });
 

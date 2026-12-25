@@ -19,6 +19,9 @@ interface Issued {
 
 export type Refusal = 'CERTIFICATE_NOT_FOUND' | 'CERTIFICATE_NAME_MISSING' | 'CERTIFICATE_ANNULLED' | 'CERTIFICATE_LINK_NOT_OFFERED';
 
+/** In place of the code of an address: no encoder here, and nothing reads it. */
+const DRAWN_CODE = { size: 21, path: 'M0 0h7v1h-7z' };
+
 /** Where the public pages of the certificates would be: nothing answers there. */
 const PUBLIC_PAGES = 'https://academia.example.com/v1/public/certificates';
 
@@ -33,7 +36,14 @@ export class FakeCertificates {
   }
 
   list(customer: string, earned: readonly Earned[]): OfferedCertificateList {
-    const items = [...earned].sort((a, b) => b.at.localeCompare(a.at)).map((one) => this.offer(one, this.of(customer, one.id)?.annulledAt ?? null));
+    const offersLinks = !this.withoutLinks.has(customer);
+    const items = [...earned]
+      .sort((a, b) => b.at.localeCompare(a.at))
+      .map((one) => {
+        const issued = this.of(customer, one.id);
+        const publicLink = this.publicLink(issued ?? { annulledAt: null }, offersLinks);
+        return { ...this.offer(one, issued?.annulledAt ?? null), name: issued?.name ?? null, logo: { light: null, dark: null }, publicLink };
+      });
     return { items } satisfies OfferedCertificateList;
   }
 
@@ -81,7 +91,7 @@ export class FakeCertificates {
     return this.issued.get(`${customer} ${id}`);
   }
 
-  private offer({ id, kind, title, examNumber, at }: Earned, annulledAt: string | null): OfferedCertificate {
+  private offer({ id, kind, title, examNumber, at }: Earned, annulledAt: string | null): Omit<OfferedCertificate, 'name' | 'logo' | 'publicLink'> {
     return { id, kind, title, academyName: this.academyName, examNumber, earnedOn: at.slice(0, 10), annulledAt };
   }
 
@@ -90,10 +100,11 @@ export class FakeCertificates {
     if (certificate === undefined) return 'CERTIFICATE_NOT_FOUND';
     const { earned, name, issuedAt, annulledAt } = certificate;
     const publicLink = this.publicLink(certificate, !this.withoutLinks.has(customer));
-    return { ...this.offer(earned, annulledAt), name, currentName: currentName === '' ? null : currentName, logo: { light: null, dark: null }, issuedAt, publicLink } satisfies CustomerCertificate;
+    const qr = publicLink?.url ? DRAWN_CODE : null;
+    return { ...this.offer(earned, annulledAt), name, currentName: currentName === '' ? null : currentName, logo: { light: null, dark: null }, issuedAt, publicLink, qr } satisfies CustomerCertificate;
   }
 
-  private publicLink({ link, annulledAt }: Issued, offered: boolean): CertificatePublicLink | null {
+  private publicLink({ link, annulledAt }: Pick<Issued, 'link' | 'annulledAt'>, offered: boolean): CertificatePublicLink | null {
     if (link?.shared === true) return { shared: true, url: offered ? `${PUBLIC_PAGES}/${link.code}` : null };
     return offered && annulledAt === null ? { shared: false, url: null } : null;
   }

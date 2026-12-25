@@ -2980,6 +2980,15 @@ export interface CertificatePublicLink {
   url: string | null;
 }
 
+export interface CertificateQr {
+  path: string;
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     */
+  size: number;
+}
+
 export interface ChangeArticleRequest {
   /**
      * @minimum 1
@@ -5084,6 +5093,7 @@ export interface CustomerCertificate {
   logo: CustomerCertificateLogo;
   name: string;
   publicLink: CertificatePublicLink | null;
+  qr: CertificateQr | null;
   title: string;
 }
 
@@ -7222,6 +7232,13 @@ export const OfferedCertificateKind = {
   PATH: 'PATH',
 } as const;
 
+export type OfferedCertificateLogo = {
+  /** @nullable */
+  dark: string | null;
+  /** @nullable */
+  light: string | null;
+};
+
 export interface OfferedCertificate {
   academyName: string;
   /**
@@ -7240,6 +7257,10 @@ export interface OfferedCertificate {
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
   kind: OfferedCertificateKind;
+  logo: OfferedCertificateLogo;
+  /** @nullable */
+  name: string | null;
+  publicLink: CertificatePublicLink | null;
   title: string;
 }
 

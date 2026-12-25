@@ -5,6 +5,7 @@ import {
 import sharp from 'sharp';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { SetTenantAdmin } from '../src/identity/application/set-tenant-admin.js';
+import { qrCodeOf } from '../src/knowledge/infrastructure/qr-code.js';
 import { academyWorld } from './support/academy-world.js';
 import { captureLogs } from './support/log-capture.js';
 import { expectOk } from './support/result.js';
@@ -84,18 +85,19 @@ describe('the certificates of the academy (ADR-0170 §7)', () => {
 
     expect(await pass(customer, id)).toMatchObject({ hasCertificate: true });
     const offer = { id, kind: 'ARTICLE', title: 'Cambiar la clave', academyName: 'Academia iBuilder', examNumber: 1, earnedOn: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) as unknown, annulledAt: null };
-    expect([await listed(customer), await counted(customer), await w.count('certificates')]).toEqual([[offer], 1, 0]);
+    const logo = expect.stringMatching(/^https?:\/\/[^/]+\/v1\/widget\/logos\//) as unknown; // the only one there is, for both themes
+    const drawn = { name: 'Ana Ruiz', logo: { light: logo, dark: logo }, publicLink: null };
+    expect([await listed(customer), await counted(customer), await w.count('certificates')]).toEqual([[{ ...offer, ...drawn }], 1, 0]);
 
     const certificate = await opened(customer, id.toUpperCase());
-    const logo = expect.stringMatching(/^https?:\/\/[^/]+\/v1\/widget\/logos\//) as unknown; // the only one there is, for both themes
-    expect(certificate).toEqual({ ...offer, name: 'Ana Ruiz', currentName: 'Ana Ruiz', logo: { light: logo, dark: logo }, issuedAt: expect.any(String) as unknown, publicLink: null });
+    expect(certificate).toEqual({ ...offer, ...drawn, currentName: 'Ana Ruiz', issuedAt: expect.any(String) as unknown, qr: null });
     await w.http.get(new URL(certificate.logo.light ?? '').pathname).expect(200).expect('content-type', /^image\//);
 
     await call('Otra academia');
     await examOf(id, false, 1);
     await w.as(w.http.post(`/v1/knowledge/articles/${id}/archive`), editor).send({ expectedVersion: 2 }).expect(200);
     expect(await opened(customer, id)).toEqual(certificate);
-    expect([await listed(customer), await counted(customer), await recorded()]).toEqual([[offer], 1, ['issued']]);
+    expect([await listed(customer), await counted(customer), await recorded()]).toEqual([[{ ...offer, ...drawn }], 1, ['issued']]);
   });
 
   it('is given by a path without an exam to who completes it, and says of none that they passed it', async () => {
@@ -197,13 +199,20 @@ describe('the certificates of the academy (ADR-0170 §7)', () => {
     const link = publicLink?.url ?? '';
 
     const page = await visit(link).set('Accept-Language', 'es').expect(200);
-    for (const said of ['Ana Ruiz', 'Aprobó', 'Cambiar la clave', 'Academia iBuilder', 'Es auténtico']) expect(page.text).toContain(said);
+    for (const said of ['Ana Ruiz', 'aprobó', 'Cambiar la clave', 'Academia iBuilder', 'Es auténtico']) expect(page.text).toContain(said);
     for (const kept of ['ana@example.test', 'ana-1', id, w.productA]) expect(page.text).not.toContain(kept);
     expect(page.headers).toMatchObject({ 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex' });
 
+    // The academy draws the same: the code of the address of the page is in the page and in what it is opened with.
+    const own = await opened(customer, id);
+    expect(own.qr).toEqual(qrCodeOf(link));
+    expect(page.text).toContain(`<a class="qr" href="${link}">`);
+    expect(page.text).toContain(`<path d="${own.qr?.path ?? ''}"`);
+    expect((await listed(customer)).map((one) => [one.name, one.publicLink])).toEqual([['Ana Ruiz', publicLink]]);
+
     await offer(false);
     await visit(link).expect(404);
-    expect((await opened(customer, id)).publicLink).toEqual({ shared: true, url: null });
+    expect(await opened(customer, id)).toMatchObject({ publicLink: { shared: true, url: null }, qr: null });
     await offer(true);
     await visit(link).expect(200);
     expect(await turned(customer, id, false)).toEqual({ shared: false, url: null });
@@ -216,9 +225,10 @@ describe('the certificates of the academy (ADR-0170 §7)', () => {
     const { id, customer, link } = await publicOne();
     await annul((await passersOf(id))[0]?.certificate?.id ?? '', 'Lo hizo otra persona').expect(200);
     const page = await visit(link).set('Accept-Language', 'es').expect(200);
-    expect(page.text).toContain('Certificado anulado');
+    expect(page.text).toContain('Este certificado fue anulado');
+    expect(page.text).not.toContain('class="qr"');
     expect(page.text).not.toMatch(/Ana Ruiz|otra persona|auténtico/);
-    expect((await opened(customer, id)).publicLink).toEqual({ shared: true, url: link });
+    expect(await opened(customer, id)).toMatchObject({ publicLink: { shared: true, url: link }, qr: null }); // its page has no code either
     expect([await turned(customer, id, false), w.problem(await share(customer, id).expect(409)).code]).toEqual([null, 'CERTIFICATE_ANNULLED']);
     await visit(link).expect(404);
   });

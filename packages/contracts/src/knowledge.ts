@@ -432,7 +432,16 @@ export type AnswerExamRequest = z.infer<typeof answerExamRequestSchema>;
  * when they completed a path that asked for none. `earnedOn`: the day it was where the product is. `annulledAt`: when it was annulled, for good; `null` while it is valid.
  */
 const earned = { id, kind: examKindSchema, title: z.string(), academyName: z.string(), examNumber: wholeFromOne.nullable(), earnedOn: z.iso.date(), annulledAt: instant.nullable() };
-export const offeredCertificateSchema = z.object(earned).meta({ id: 'OfferedCertificate' });
+/** What a certificate is drawn with, besides what it says. */
+const drawn = {
+  logo: z.object({ light: z.string().nullable(), dark: z.string().nullable() }),
+  publicLink: z.object({ shared: z.boolean(), url: z.string().nullable() }).meta({ id: 'CertificatePublicLink' }).nullable(),
+};
+/**
+ * `name`: the one it was issued with; before it is, what the product calls the person now; `null` without one. `logo` and `publicLink`: as `CustomerCertificate` has them; one that was never opened
+ * is not shared.
+ */
+export const offeredCertificateSchema = z.object({ ...earned, name: z.string().nullable(), ...drawn }).meta({ id: 'OfferedCertificate' });
 export type OfferedCertificate = z.infer<typeof offeredCertificateSchema>;
 /** `GET /v1/me/certificates`, «Mis certificados»: the last one first. The ones the customer earned are here also before they open them, which is what issues them. */
 export const offeredCertificateListSchema = z.object({ items: z.array(offeredCertificateSchema) }).meta({ id: 'OfferedCertificateList' });
@@ -441,16 +450,17 @@ export type OfferedCertificateList = z.infer<typeof offeredCertificateListSchema
  * `PUT /v1/me/certificates/:id`, `PUT .../name` and `PUT .../public-link`: a certificate as it was issued. `name`: that of the person. `currentName`: what their product calls them now; when it
  * is another one, the certificate can be issued again with it; `null` while it sends none. `logo`: the absolute public URL of that of the product for each theme. `publicLink`: whether the person
  * made it public, and the address of its page while it answers: `null` when they did and their product keeps them private now. The whole of it is `null` when there is nothing to decide: the
- * product does not offer it, or the certificate was annulled, and it is not public.
+ * product does not offer it, or the certificate was annulled, and it is not public. `qr`: the QR code of `publicLink.url`, its side in modules and the dark ones as an SVG path, with no quiet
+ * zone; `null` while there is no address, and once it was annulled.
  */
 export const customerCertificateSchema = z
   .object({
     ...earned,
+    ...drawn,
     name: z.string(),
     currentName: z.string().nullable(),
-    logo: z.object({ light: z.string().nullable(), dark: z.string().nullable() }),
     issuedAt: instant,
-    publicLink: z.object({ shared: z.boolean(), url: z.string().nullable() }).meta({ id: 'CertificatePublicLink' }).nullable(),
+    qr: z.object({ size: wholeFromOne, path: z.string() }).meta({ id: 'CertificateQr' }).nullable(),
   })
   .meta({ id: 'CustomerCertificate' });
 export type CustomerCertificate = z.infer<typeof customerCertificateSchema>;

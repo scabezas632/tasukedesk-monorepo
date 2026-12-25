@@ -975,6 +975,9 @@ rutas están en [04](04-casos-de-uso.md).
   - **Se emite al abrirlo** (`OpenCertificate`). Antes se ofrece a quien ya hizo lo que lo da, también si lo hizo cuando la
     opción estaba apagada (`earnedCertificates`). Hacen falta la opción encendida y el nombre de la academia.
   - **Queda como se emitió**, aunque cambie el título, se apague la opción o se archive lo que lo dio.
+  - **Para dibujarlo,** `ListCustomerCertificates` da de cada uno el nombre (antes de emitirlo, el que manda hoy el producto, o
+    ninguno), el logotipo y el enlace público. La respuesta de uno abierto agrega el QR de su dirección (`qr`: lado y trazo
+    SVG), que la capa HTTP calcula.
   - **El nombre lo manda el producto.** Si manda otro, la persona puede volver a emitirlo, y cambia solo eso
     (`CorrectCertificateName`). Sin un nombre, o con un correo en su lugar, no se emite (409 `CERTIFICATE_NAME_MISSING`).
   - **Anularlo (`AnnulCertificate`) es para siempre.** Lo hace un editor, con un motivo de hasta 300 caracteres en una línea que
@@ -989,6 +992,8 @@ rutas están en [04](04-casos-de-uso.md).
       entrar a volverlo privado.
     - Un certificado anulado no se puede hacer público. Si ya lo era, su página dice que se anuló y cuándo, sin el nombre, y su
       persona todavía puede volverlo privado.
+    - La página dice primero si es auténtico o si fue anulado, y después muestra la hoja del certificado, con el QR de su
+      propia dirección mientras está vigente. Al imprimirla sale solo la hoja, apaisada.
     - Un enlace que no responde es siempre la misma página 404, sin el motivo.
 - **Avance por empresa (§10).** Quien sigue la capacitación de su empresa ve en la academia, por nombre, qué completó o aprobó
   cada persona de ella, y cuándo (`ListCompanyPeople`, `GetCompanyPerson`). Los mismos hechos se ven por ruta y por artículo:

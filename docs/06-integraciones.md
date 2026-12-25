@@ -494,9 +494,12 @@ Los elementos son:
   - **Los certificados** que da un artículo o una ruta, si un editor lo pidió, están en «Mis certificados»
     (`GET /v1/me/certificates`). Llevan el nombre que manda el claim `name` del token del cliente. Si estaba mal, se corrige en el
     producto: cuando el token trae el nuevo, la academia le ofrece actualizarlo. Con un correo en `name` no se emite ninguno.
+    Cada elemento de la lista trae `name` (o `null`), `logo` y `publicLink`; al abrir uno, la respuesta trae además `qr`
+    (`size` y `path` del QR de `publicLink.url`, sin margen blanco; `null` sin dirección, o si se anuló).
   - **El enlace público de un certificado** lo decide cada cliente en el suyo, si el administrador del producto encendió
     «Certificados con enlace público» en Tasuke Dojo. La academia le da el enlace para copiar, «Compartir en LinkedIn», que
-    abre LinkedIn con ese enlace, y los datos que pide su perfil. Ni la academia ni la API le mandan nada a LinkedIn. Dentro de
+    abre LinkedIn con ese enlace, y los datos que pide su perfil. La página del enlace muestra el certificado como una hoja, con
+    un QR que abre esa misma página, y se puede imprimir. Ni la academia ni la API le mandan nada a LinkedIn. Dentro de
     un `<iframe>` de otro origen, los botones de copiar necesitan `allow="clipboard-write"`; sin él, avisan que no pudieron.
   - **El avance de una empresa** lo ve, en «Avance de tu empresa», quien sigue la capacitación de su gente
     (`GET /v1/me/company-progress/people`, y `/subjects` por ruta y artículo). Hacen falta tres cosas: que el administrador del

@@ -46,8 +46,8 @@ export interface CustomerCertificatesDeps {
   readonly contexts: DomainContextFactory;
 }
 
-/** A certificate before opening it, also before it is issued. */
-export interface OfferedCertificate extends Pick<CertificateFacts, 'kind' | 'title' | 'academyName' | 'examNumber' | 'earnedOn'> {
+/** What a certificate says of what the customer did, issued or not. */
+interface CertificateOffer extends Pick<CertificateFacts, 'kind' | 'title' | 'academyName' | 'examNumber' | 'earnedOn'> {
   /** That of the article or the path it is of: a customer has one of each. */
   readonly id: string;
   /** `null` while it is valid. */
@@ -61,15 +61,21 @@ export interface CertificatePublicLink {
   readonly url: string | null;
 }
 
+/** A certificate as the list has it, also before it is issued: enough to draw it. */
+export interface OfferedCertificate extends CertificateOffer {
+  /** The name it was issued with; before it is, what the product calls them now; `null` without one. */
+  readonly name: string | null;
+  readonly logo: PublicPageAppearance['logo'];
+  /** `null` while there is nothing to decide: it is private, and the product offers no link or it was annulled. */
+  readonly publicLink: CertificatePublicLink | null;
+}
+
 export interface CustomerCertificate extends OfferedCertificate {
   /** The name it was issued with. */
   readonly name: string;
   /** What the product calls them now, which it can be issued again with; `null` while it sends no name. */
   readonly currentName: string | null;
-  readonly logo: PublicPageAppearance['logo'];
   readonly issuedAt: Date;
-  /** `null` while there is nothing to decide: it is private, and the product offers no link or it was annulled. */
-  readonly publicLink: CertificatePublicLink | null;
 }
 
 type Held = CertificateSnapshot | EarnedCertificate;
@@ -102,7 +108,7 @@ async function earnedBy(deps: Pick<CustomerCertificatesDeps, 'articles' | 'paths
 /** The day an instant is in a zone, in ISO form. */
 const dayIn = (timeZone: string, at: Date): string => new Date(wallOf(timeZone, at.getTime())).toISOString().slice(0, 10);
 
-const offerOf = (held: Held, earnedOn: string): OfferedCertificate => ({
+const offerOf = (held: Held, earnedOn: string): CertificateOffer => ({
   id: held.subjectId,
   kind: held.kind,
   title: held.title,
@@ -112,11 +118,17 @@ const offerOf = (held: Held, earnedOn: string): OfferedCertificate => ({
   annulledAt: 'annulment' in held ? (held.annulment?.at ?? null) : null,
 });
 
+/** What is asked of each product, once however many of these are of it. */
+const byProduct = async <T>(of: readonly { readonly productId: string }[], ask: (productId: string) => Promise<T>): Promise<ReadonlyMap<string, T>> =>
+  new Map(await Promise.all([...new Set(of.map(({ productId }) => productId))].map(async (productId) => [productId, await ask(productId)] as const)));
+
 const nameOf = async (people: KnowledgeReaderNames, contactId: string): Promise<string> => (await people.namesOf([contactId])).get(contactId)?.name ?? '';
 
-function publicLinkOf(links: Pick<CertificateLinks, 'urlOf'>, { link, annulment }: CertificateSnapshot, offered: boolean): CertificatePublicLink | null {
+/** One that was never opened is not shared, nor annulled. */
+function publicLinkOf(links: Pick<CertificateLinks, 'urlOf'>, held: Held, offered: boolean): CertificatePublicLink | null {
+  const link = 'link' in held ? held.link : null;
   if (link?.shared === true) return { shared: true, url: offered ? links.urlOf(link.code) : null };
-  return offered && annulment === null ? { shared: false, url: null } : null;
+  return offered && !('annulment' in held && held.annulment !== null) ? { shared: false, url: null } : null;
 }
 
 type ViewDeps = Pick<CustomerCertificatesDeps, 'people' | 'appearances' | 'settings' | 'links'>;
@@ -136,16 +148,29 @@ async function issuedTo({ certificates, customers }: Pick<CustomerCertificatesDe
 
 /** ADR-0170 §8: «Mis certificados», the last one first. Those they earned are here before they are issued, which is what opening one does. */
 export class ListCustomerCertificates {
-  constructor(private readonly deps: Omit<CustomerCertificatesDeps, 'people' | 'appearances' | 'links' | 'unitOfWork' | 'contexts'>) {}
+  constructor(private readonly deps: Omit<CustomerCertificatesDeps, 'unitOfWork' | 'contexts'>) {}
 
   async execute({ actor }: { readonly actor: ActorRef }): Promise<readonly OfferedCertificate[]> {
     const academy = await this.deps.customers.academyOf(actor);
     if (actor.type !== 'CONTACT' || academy.isNone()) return [];
     const { productIds } = academy.unwrap();
     const [issued, earned] = await Promise.all([this.deps.certificates.listOf(actor.contactId, productIds), earnedBy(this.deps, actor, productIds)]);
-    const zones = new Map(await Promise.all([...new Set(earned.map(({ productId }) => productId))].map(async (productId) => [productId, await this.deps.calendar.timeZoneOf(productId)] as const)));
-    return heldBy(issued, earned)
-      .map((held) => ({ at: held.earnedAt.getTime(), offer: offerOf(held, 'earnedOn' in held ? held.earnedOn : dayIn(zones.get(held.productId) ?? 'UTC', held.earnedAt)) }))
+    const held = heldBy(issued, earned);
+    const [zones, products, current] = await Promise.all([
+      byProduct(earned, (productId) => this.deps.calendar.timeZoneOf(productId)),
+      byProduct(held, async (productId) => {
+        const [{ logo }, { values }] = await Promise.all([this.deps.appearances.appearanceOf(productId), this.deps.settings.of(productId)]);
+        return { logo, offersLinks: values.sharesCertificates };
+      }),
+      held.some((one) => !('name' in one)) ? nameOf(this.deps.people, actor.contactId) : '',
+    ]);
+    return held
+      .map((one) => {
+        const { logo, offersLinks } = products.get(one.productId) ?? { logo: { light: null, dark: null }, offersLinks: false };
+        const offer = offerOf(one, 'earnedOn' in one ? one.earnedOn : dayIn(zones.get(one.productId) ?? 'UTC', one.earnedAt));
+        const name = 'name' in one ? one.name : (personNameOf(current) ?? null);
+        return { at: one.earnedAt.getTime(), offer: { ...offer, name, logo, publicLink: publicLinkOf(this.deps.links, one, offersLinks) } };
+      })
       .sort((a, b) => b.at - a.at || byTitle(a.offer, b.offer))
       .map(({ offer }) => offer);
   }

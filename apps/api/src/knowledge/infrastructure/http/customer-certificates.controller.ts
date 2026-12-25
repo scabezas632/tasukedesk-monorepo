@@ -9,20 +9,23 @@ import { ApiProblems } from '../../../shared/infrastructure/http/openapi/api-pro
 import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
 import { CorrectCertificateName, ListCustomerCertificates, OpenCertificate, ShareCertificate } from '../../application/customer-certificates.js';
 import type { CustomerCertificate as CustomerCertificateState, OfferedCertificate as OfferedCertificateState } from '../../application/customer-certificates.js';
+import { qrCodeOf } from '../qr-code.js';
 
 const certificatePath = z.object({ id: z.string().min(1).max(100) });
 type CertificatePath = z.infer<typeof certificatePath>;
 
-const offeredCertificate = ({ annulledAt, ...certificate }: OfferedCertificateState): OfferedCertificate => ({ ...certificate, annulledAt: annulledAt?.toISOString() ?? null });
-
-const customerCertificate = ({ name, currentName, logo, issuedAt, publicLink, ...certificate }: CustomerCertificateState): CustomerCertificate => ({
-  ...offeredCertificate(certificate),
-  name,
-  currentName,
+const offeredCertificate = ({ annulledAt, logo, publicLink, ...certificate }: OfferedCertificateState): OfferedCertificate => ({
+  ...certificate,
+  annulledAt: annulledAt?.toISOString() ?? null,
   logo: { ...logo },
-  issuedAt: issuedAt.toISOString(),
   publicLink: publicLink === null ? null : { ...publicLink },
 });
+
+/** With the code of its public address, which is only a way to draw it. An annulled one has none, as in its page. */
+const customerCertificate = ({ currentName, issuedAt, ...certificate }: CustomerCertificateState): CustomerCertificate => {
+  const url = certificate.annulledAt === null ? (certificate.publicLink?.url ?? null) : null;
+  return { ...offeredCertificate(certificate), name: certificate.name, currentName, issuedAt: issuedAt.toISOString(), qr: url === null ? null : qrCodeOf(url) };
+};
 
 /** The certificates of a customer (ADR-0170 §7, §8), under `/v1/me`. Each has the id of the article or the path it is of. Only a customer gets in, and to their own (golden rule 9). */
 @Controller({ path: 'me/certificates', version: '1' })

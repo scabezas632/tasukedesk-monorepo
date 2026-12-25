@@ -17,9 +17,9 @@ const walked = { id: PATH, title: 'Primeros pasos', description: 'Lo que hay que
 const summary = (overrides: object = {}) => ({ ...walked, articleCount: 2, ...overrides });
 const path = (overrides: object = {}) => ({ ...walked, articles: [offered(KEY, 'Cambiar la clave', read), offered(INVITE, 'Invitar a alguien', read)], ...overrides });
 const home = (overrides: object = {}) => ({ name: 'Academia Obralia', paths: [summary()], current: null, sections: [{ id: ACCESS, label: 'Acceso', articleCount: 1 }], certificateCount: 2, companyProgress: false, ...overrides });
-const ofPath = { id: PATH, kind: 'PATH', title: 'Primeros pasos', academyName: 'Academia Obralia', examNumber: null as number | null, earnedOn: '2027-01-03', annulledAt: null as string | null };
+const ofPath = { id: PATH, kind: 'PATH', title: 'Primeros pasos', academyName: 'Academia Obralia', examNumber: null as number | null, earnedOn: '2027-01-03', annulledAt: null as string | null, name: 'Ana Pérez' as string | null, logo: { light: null, dark: null }, publicLink: null as object | null };
 const ofArticle = { ...ofPath, id: KEY, kind: 'ARTICLE', title: 'Cambiar la clave', examNumber: 2, earnedOn: '2026-12-30' };
-const certificate = (overrides: object = {}) => ({ ...ofPath, name: 'Ana Pérez', currentName: 'Ana Pérez', logo: { light: null, dark: null }, issuedAt: DAY, publicLink: null as object | null, ...overrides });
+const certificate = (overrides: object = {}) => ({ ...ofPath, currentName: 'Ana Pérez', issuedAt: DAY, qr: null, ...overrides });
 const exam = (overrides: object = {}) => ({
   id: KEY, kind: 'ARTICLE', title: 'Cambiar la clave', number: 2, questionCount: 1, needed: 1, passedAt: null, attempt: 1, attemptsPerDay: 3, attemptsLeft: 3, nextAttemptAt: null, hasCertificate: false, last: null,
   questions: [{ id: id('4a01'), kind: 'TRUE_FALSE', text: 'Se puede compartir.', options: [] }], ...overrides,

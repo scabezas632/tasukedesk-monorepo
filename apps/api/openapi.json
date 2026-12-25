@@ -5285,6 +5285,24 @@
         ],
         "type": "object"
       },
+      "CertificateQr": {
+        "additionalProperties": false,
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "size": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "size",
+          "path"
+        ],
+        "type": "object"
+      },
       "ChangeArticleRequest": {
         "additionalProperties": false,
         "properties": {
@@ -8967,6 +8985,14 @@
             ],
             "nullable": true
           },
+          "qr": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CertificateQr"
+              }
+            ],
+            "nullable": true
+          },
           "title": {
             "type": "string"
           }
@@ -8979,11 +9005,12 @@
           "examNumber",
           "earnedOn",
           "annulledAt",
+          "logo",
+          "publicLink",
           "name",
           "currentName",
-          "logo",
           "issuedAt",
-          "publicLink"
+          "qr"
         ],
         "type": "object"
       },
@@ -13918,6 +13945,36 @@
             ],
             "type": "string"
           },
+          "logo": {
+            "additionalProperties": false,
+            "properties": {
+              "dark": {
+                "nullable": true,
+                "type": "string"
+              },
+              "light": {
+                "nullable": true,
+                "type": "string"
+              }
+            },
+            "required": [
+              "light",
+              "dark"
+            ],
+            "type": "object"
+          },
+          "name": {
+            "nullable": true,
+            "type": "string"
+          },
+          "publicLink": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CertificatePublicLink"
+              }
+            ],
+            "nullable": true
+          },
           "title": {
             "type": "string"
           }
@@ -13929,7 +13986,10 @@
           "academyName",
           "examNumber",
           "earnedOn",
-          "annulledAt"
+          "annulledAt",
+          "name",
+          "logo",
+          "publicLink"
         ],
         "type": "object"
       },
