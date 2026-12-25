@@ -347,13 +347,14 @@ test.describe('the widget against the real API', () => {
     const visitor = await context.newPage(); // whoever got the link
     const opened = await visitor.goto(link.href);
     expect([opened?.status(), opened?.headers()['x-robots-tag']]).toEqual([200, expect.stringContaining('noindex')]);
-    await expect(visitor.getByRole('main')).toContainText(/Cliente de demostración.*Aprobó.*Cerrar una obra.*Versión 1 del examen.*Es auténtico y sigue vigente\. Lo emitió Academia de prueba\./s);
+    await expect(visitor.getByRole('main')).toContainText(/Es auténtico y sigue vigente.*Lo emitió Academia de prueba\..*Cliente de demostración.*aprobó.*Cerrar una obra.*Versión 1 del examen/s);
+    await expect(visitor.getByRole('link', { name: 'Comprueba que es auténtico' })).toHaveAttribute('href', link.href);
     expect((await visitor.goto(new URL('/v1/health', link).href))?.status()).toBe(404); // nothing else is at that address
     await academy.locator('[part~="back"]').click();
 
     await agent.certificatesAnnul(items[0]?.certificate?.id ?? '', { reason: 'Se publicó con un error.' });
     expect((await visitor.goto(link.href))?.status()).toBe(200);
-    await expect(visitor.getByRole('heading', { level: 1 })).toHaveText('Certificado anulado');
+    await expect(visitor.getByRole('heading', { level: 1 })).toHaveText('Este certificado fue anulado');
     await expect(visitor.getByRole('main')).not.toContainText('Cliente de demostración');
     await academy.getByRole('button', { name: copy('academy.seeCertificate'), exact: true }).click();
     await expect(academy.locator('[part~="annulled"]')).toContainText('Cerrar una obra');
