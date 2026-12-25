@@ -4763,9 +4763,9 @@
     },
     "brand": {
       "title": "Marca",
-      "description": "El logotipo, los colores y las esquinas que comparten el widget, la encuesta de satisfacción y el formulario de datos. Lo que no personalices viene de la organización.",
+      "description": "El logotipo, los colores y las esquinas que comparten el widget, la encuesta de satisfacción, el formulario de datos y los certificados. Lo que no personalices viene de la organización.",
       "saved": "Marca guardada.",
-      "logoPurpose": "Aparece en el encabezado del widget, de la encuesta y del formulario.",
+      "logoPurpose": "Aparece en el encabezado del widget, de la encuesta y del formulario, y en los certificados.",
       "warnings": "Algunos colores no llegan al contraste recomendado, y el widget y las páginas pueden leerse con dificultad. Se guardan igual; junto a cada uno está el color sugerido.",
       "preview": {
         "purpose": "Así se verá la marca, con los cambios sin guardar.",
@@ -4779,18 +4779,18 @@
     },
     "publicPages": {
       "title": "Páginas públicas",
-      "description": "Cómo ven tus clientes la encuesta de satisfacción y el formulario de datos. Lo que no personalices viene de la marca o de la organización.",
+      "description": "Cómo ven tus clientes la encuesta de satisfacción, el formulario de datos y los certificados con enlace público. Lo que no personalices viene de la marca o de la organización.",
       "saved": "Páginas públicas guardadas.",
       "warnings": "Algunos colores no llegan al contraste recomendado, y las páginas pueden leerse con dificultad. Se guardan igual; junto a cada uno está el color sugerido.",
       "logoPurpose": "Reemplaza al de la marca, solo en estas páginas.",
       "logoHint": "PNG, WebP o JPEG, hasta 256 KB. Se muestra a 32 px de alto como máximo en la franja, y a 56 px cuando va centrado. No se aceptan SVG.",
       "worn": {
         "title": "La marca en las páginas",
-        "purpose": "Las páginas usan {brand}. Lo que personalices debajo cambia solo la encuesta y el formulario, no el widget."
+        "purpose": "Las páginas usan {brand}. Lo que personalices debajo cambia solo la encuesta, el formulario y los certificados, no el widget."
       },
       "layout": {
         "title": "Diseño",
-        "purpose": "Lo que comparten la encuesta y el formulario.",
+        "purpose": "Lo que comparten la encuesta, el formulario y los certificados.",
         "header": "Encabezado",
         "headerOption": {
           "band": {
@@ -4885,7 +4885,7 @@
     },
     "orgPublicPages": {
       "title": "Páginas públicas",
-      "description": "Cómo se ven la encuesta de satisfacción y el formulario de datos de todos los productos. Cada producto puede personalizar lo suyo en su propia página «Páginas públicas»."
+      "description": "Cómo se ven la encuesta de satisfacción, el formulario de datos y los certificados con enlace público de todos los productos. Cada producto puede personalizar lo suyo en su propia página «Páginas públicas»."
     },
     "orgBrand": {
       "title": "Marca",
@@ -8086,6 +8086,15 @@
         "urlHint": "La página de {product} que tiene la etiqueta. Con ella, el equipo puede insertar artículos en sus respuestas y el enlace los abre ahí.",
         "urlInvalid": "Escribe la dirección completa de la página, que empiece con https://.",
         "saved": "Se guardaron los datos de la academia."
+      },
+      "certificates": {
+        "title": "Certificados",
+        "label": "Certificados con enlace público",
+        "hint": "Cada persona decide si hace público el suyo. Quien tenga el enlace ve su nombre y lo que logró, y puede comprobar que es auténtico. Si lo apagas, los enlaces dejan de funcionar.",
+        "address": "Los enlaces empiezan con {url}/…",
+        "advice": "Esta instalación no tiene una dirección para clientes. Si va a tener una, conviene que quien opera Tasuke Desk la configure antes (CUSTOMER_PUBLIC_URL): un enlace ya compartido conserva la dirección con la que salió.",
+        "on": "Los certificados ahora pueden tener un enlace público.",
+        "off": "Los certificados ya no tienen un enlace público."
       }
     },
     "indicators": {

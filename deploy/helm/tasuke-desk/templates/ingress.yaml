@@ -3,12 +3,8 @@
 {{- end }}
 {{- if .Values.ingress.enabled }}
 {{- $single := eq (include "tasuke.addressMode" .) "publicUrl" }}
-{{- $hostnames := list }}
-{{- if $single }}
-{{- $hostnames = list (include "tasuke.publicHost" .) }}
-{{- else }}
-{{- $hostnames = list (include "tasuke.panelHost" .) (include "tasuke.apiHost" .) }}
-{{- end }}
+{{- $customerHost := include "tasuke.customerHost" . }}
+{{- $hostnames := compact (append (splitList "," (include "tasuke.installationHosts" .)) $customerHost) }}
 {{- with .Values.ingress }}
 {{- if not (has .scheme (list "internet-facing" "internal")) }}
 {{- fail "ingress.scheme must be internet-facing or internal" }}
@@ -118,6 +114,19 @@ spec:
             backend:
               service:
                 name: {{ include "tasuke.apiName" . }}
+                port:
+                  name: http
+    {{- end }}
+    {{- with $customerHost }}
+    # ADR-0170 §8: the address for the customers. The API alone answers there, and nothing but the public pages of the certificates.
+    - host: {{ . | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "tasuke.apiName" $ }}
                 port:
                   name: http
     {{- end }}

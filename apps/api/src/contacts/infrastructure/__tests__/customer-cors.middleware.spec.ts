@@ -225,6 +225,7 @@ describe('CustomerCorsMiddleware (ADR-0044)', () => {
       ['GET', '/v1/me/certificates'],
       ['PUT', '/v1/me/certificates/a1'],
       ['PUT', '/v1/me/certificates/a1/name'],
+      ['PUT', '/v1/me/certificates/a1/public-link'],
     ])('answers CORS on the academy of the customer (%s %s, ADR-0170 §5 to §8), and with no other method', (method, path) => {
       expect(CUSTOMER_ROUTES.filter((route) => route.path.test(path)).map((route) => route.methods)).toEqual([[method]]);
     });

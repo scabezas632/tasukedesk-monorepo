@@ -22,9 +22,13 @@ export interface CertificateDoc extends VersionedDoc {
   /** Which exam they passed; `null` for a path they finished without one. */
   examNumber: number | null;
   earnedAt: Date;
+  /** The day it was where the product is, `2027-01-03`. */
+  earnedOn: string;
   issuedAt: Date;
   pii: { name: string };
   annulment: { at: Date; by: Binary | null; reason: string } | null;
+  /** What its public address ends in, and whether its person has it public now; `null` until they make it so for the first time. */
+  link: { code: string; shared: boolean } | null;
 }
 
 const uuid = { type: Schema.Types.UUID, required: true } as const;
@@ -32,6 +36,7 @@ const text = { type: String, required: true } as const;
 const day = { type: Date, required: true } as const;
 
 const annulment = new Schema({ at: day, by: { type: Schema.Types.UUID, default: null }, reason: text }, { _id: false });
+const link = new Schema({ code: text, shared: { type: Boolean, required: true } }, { _id: false });
 
 export const CertificateSchema = new Schema<CertificateDoc>(
   {
@@ -46,12 +51,16 @@ export const CertificateSchema = new Schema<CertificateDoc>(
     academyName: text,
     examNumber: { type: Number, default: null },
     earnedAt: day,
+    earnedOn: text,
     issuedAt: day,
     pii: { type: new Schema<CertificateDoc['pii']>({ name: text }, { _id: false }), required: true },
     annulment: { type: annulment, default: null },
+    link: { type: link, default: null },
   },
   { collection: CERTIFICATES_COLLECTION, versionKey: false, timestamps: false },
 );
 // Unique: two tabs that open it at once leave one. It also serves those of a person, and those that a page of people has of one thing.
 CertificateSchema.index({ tenantId: 1, contactId: 1, subjectId: 1 }, { unique: true });
 CertificateSchema.index({ tenantId: 1, productId: 1 }); // how many a product gave, and everything of it, for its deletion
+// Of those with a link only: the page anybody may ask for, and that no code leads to two. By `$exists`: MongoDB does not use one by `$type` for an equality.
+CertificateSchema.index({ tenantId: 1, 'link.code': 1 }, { unique: true, partialFilterExpression: { 'link.code': { $exists: true } } });

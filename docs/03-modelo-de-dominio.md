@@ -976,6 +976,19 @@ rutas están en [04](04-casos-de-uso.md).
   - **Anularlo (`AnnulCertificate`) es para siempre.** Lo hace un editor, con un motivo de hasta 300 caracteres en una línea que
     solo lee el equipo. La persona ve que se anuló y cuándo, y no puede obtener otro por lo mismo.
   - **Queda hasta que se pida borrarlo**, con el avance de esa persona o con el producto.
+  - **Enlace público, con dos llaves apagadas:** «Certificados con enlace público» (`KnowledgeSettings.sharesCertificates`), que
+    enciende el administrador del producto, y «Hacer público mi certificado», que decide la persona en cada uno
+    (`ShareCertificate`; `CertificateLink`: `code` y `shared`). Con las dos encendidas, su página responde a quien tenga el
+    enlace, sin cuenta (`GetCertificatePage`).
+    - El código se crea la primera vez que lo hace público y no cambia. Apagar cualquiera de las llaves deja el enlace sin
+      respuesta; encenderla otra vez lo recupera. Con el producto desactivado tampoco responde, porque su cliente no puede
+      entrar a volverlo privado.
+    - Un certificado anulado no se puede hacer público. Si ya lo era, su página dice que se anuló y cuándo, sin el nombre, y su
+      persona todavía puede volverlo privado.
+    - Un enlace que no responde es siempre la misma página 404, sin el motivo.
+- **Dirección para clientes (`CUSTOMER_PUBLIC_URL`, §8).** Opcional, una por instalación, con un nombre distinto del de esta. Ahí
+  responden solo las páginas de los certificados, con el logotipo que muestran, y un enlace que empieza con la dirección de la
+  instalación lleva a ella. Sin ella, esas páginas responden en la dirección de la instalación.
 - **«Insertar artículo» en una respuesta (§4 y §8).** `ListArticleLinks` da hasta 20 artículos publicados, cada uno con la
   dirección que lo abre en la academia del producto.
   - Van primero los del tema del ticket y los de los temas que lo contienen, y al final los que tienen la revisión vencida.
@@ -1024,9 +1037,10 @@ rutas están en [04](04-casos-de-uso.md).
   (`knowledge.learning-path-created`, `-updated`, `-published`, `-archived`, `-restored`) llevan solo los ids de la ruta y del
   producto. El de un examen (`knowledge.exam-changed`) lleva los ids del producto y de su artículo o su ruta, su número y si
   está encendido, nunca una pregunta; responderlo no es un evento. Los de un certificado (`knowledge.certificate-issued`,
-  `-reissued`, `-annulled`) llevan los ids del certificado, del producto, del contacto y de su artículo o su ruta, nunca el nombre
-  ni el motivo. Los ajustes del producto registran `knowledge.settings-changed`: cuáles cambiaron (`keys`) y si el widget sugiere
-  artículos, nunca el nombre de la academia.
+  `-reissued`, `-annulled`, `-shared`, `-unshared`) llevan los ids del certificado, del producto, del contacto y de su artículo o su
+  ruta, nunca el nombre, el motivo ni el código de su enlace. Los ajustes del producto registran `knowledge.settings-changed`:
+  cuáles cambiaron (`keys`), si el widget sugiere artículos y si los certificados pueden ser públicos, nunca el nombre de la
+  academia.
 
 ## Sesión del panel (ADR-0040)
 
@@ -1179,6 +1193,10 @@ Decisiones donde los documentos no decían. Ninguna cambia un ADR vigente, salvo
 | Certificado; «Mis certificados» | `Certificate`; `ListCustomerCertificates` (`GET /v1/me/certificates`) |
 | Emitir un certificado (al abrirlo); corregir su nombre | `OpenCertificate` (`PUT /v1/me/certificates/:id`); `CorrectCertificateName` |
 | Anular un certificado | `AnnulCertificate` (`POST /v1/knowledge/certificates/:id/annulment`) |
+| Certificados con enlace público (la llave del producto) | `KnowledgeSettings.sharesCertificates` |
+| Hacer público mi certificado (la llave de la persona) | `ShareCertificate` (`PUT /v1/me/certificates/:id/public-link`); `CertificateLink` |
+| Página pública de un certificado | `GetCertificatePage` (`GET /v1/public/certificates/:code`) |
+| Dirección para clientes | `CUSTOMER_PUBLIC_URL` (en el chart, `customerPublicUrl`) |
 | Sugerir artículos en el widget | `KnowledgeSettings.suggestsArticles`; `SuggestArticles` (`POST /v1/me/article-suggestions`) |
 | Lectura (de un artículo, por un cliente) | `ArticleReading`; `RecordArticleReading` (`PUT /v1/me/articles/:id/reading`), `ListTicketReadings`, `EraseReader` |
 | Dónde se leyó (en una consulta que se escribía, o en la academia) | `ReadingPlace` (`REQUEST`, `ACADEMY`) |

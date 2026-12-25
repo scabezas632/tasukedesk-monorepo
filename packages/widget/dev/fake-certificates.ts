@@ -1,6 +1,7 @@
 // The certificates of the in-memory fake (ADR-0170 §7). DEVELOPMENT AND TESTS ONLY, as `fake-api.ts`. It issues them the first time they are opened and issues them again as the real one does
-// (`apps/api/src/knowledge/application/customer-certificates.ts`), in memory until the server stops.
-import type { CustomerCertificate, OfferedCertificate, OfferedCertificateList } from '@tasuke/sdk';
+// (`apps/api/src/knowledge/application/customer-certificates.ts`), and shares them, in memory until the server stops.
+import { randomBytes } from 'node:crypto';
+import type { CertificatePublicLink, CustomerCertificate, OfferedCertificate, OfferedCertificateList } from '@tasuke/sdk';
 
 /** What a customer did that gives a certificate, under the id of its article or its path. */
 export interface Earned extends Pick<OfferedCertificate, 'id' | 'kind' | 'title' | 'examNumber'> {
@@ -12,13 +13,20 @@ interface Issued {
   readonly name: string;
   readonly issuedAt: string;
   readonly annulledAt: string | null;
+  /** Its code stays the same however often it is turned off and on. */
+  readonly link?: { readonly code: string; readonly shared: boolean };
 }
 
-export type Refusal = 'CERTIFICATE_NOT_FOUND' | 'CERTIFICATE_NAME_MISSING' | 'CERTIFICATE_ANNULLED';
+export type Refusal = 'CERTIFICATE_NOT_FOUND' | 'CERTIFICATE_NAME_MISSING' | 'CERTIFICATE_ANNULLED' | 'CERTIFICATE_LINK_NOT_OFFERED';
+
+/** Where the public pages of the certificates would be: nothing answers there. */
+const PUBLIC_PAGES = 'https://academia.example.com/v1/public/certificates';
 
 export class FakeCertificates {
   private readonly academyName: string;
   private readonly issued = new Map<string, Issued>();
+  /** The customers whose product offers no public links: a setting of the product, which the tests that run at once would share. */
+  private readonly withoutLinks = new Set<string>();
 
   constructor(academyName: string) {
     this.academyName = academyName;
@@ -47,6 +55,22 @@ export class FakeCertificates {
     return this.view(customer, id, name);
   }
 
+  share(customer: string, id: string, shared: boolean, name: string): CustomerCertificate | Refusal {
+    const certificate = this.of(customer, id);
+    if (certificate === undefined) return 'CERTIFICATE_NOT_FOUND';
+    const { link, annulledAt } = certificate;
+    if (shared && this.withoutLinks.has(customer)) return 'CERTIFICATE_LINK_NOT_OFFERED';
+    if (shared && annulledAt !== null) return 'CERTIFICATE_ANNULLED';
+    if (shared || link !== undefined) this.issued.set(`${customer} ${id}`, { ...certificate, link: { code: link?.code ?? randomBytes(32).toString('base64url'), shared } });
+    return this.view(customer, id, name);
+  }
+
+  /** What the administrator of the product does in the panel, seen by one customer. */
+  offerLinks(customer: string, offered: boolean): void {
+    if (offered) this.withoutLinks.delete(customer);
+    else this.withoutLinks.add(customer);
+  }
+
   /** What an editor does in the panel. */
   annul(customer: string, id: string, now: Date): void {
     const certificate = this.of(customer, id);
@@ -65,6 +89,12 @@ export class FakeCertificates {
     const certificate = this.of(customer, id);
     if (certificate === undefined) return 'CERTIFICATE_NOT_FOUND';
     const { earned, name, issuedAt, annulledAt } = certificate;
-    return { ...this.offer(earned, annulledAt), name, currentName: currentName === '' ? null : currentName, logo: { light: null, dark: null }, issuedAt } satisfies CustomerCertificate;
+    const publicLink = this.publicLink(certificate, !this.withoutLinks.has(customer));
+    return { ...this.offer(earned, annulledAt), name, currentName: currentName === '' ? null : currentName, logo: { light: null, dark: null }, issuedAt, publicLink } satisfies CustomerCertificate;
+  }
+
+  private publicLink({ link, annulledAt }: Issued, offered: boolean): CertificatePublicLink | null {
+    if (link?.shared === true) return { shared: true, url: offered ? `${PUBLIC_PAGES}/${link.code}` : null };
+    return offered && annulledAt === null ? { shared: false, url: null } : null;
   }
 }

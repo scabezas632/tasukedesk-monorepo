@@ -206,13 +206,28 @@ export const MAX_ACADEMY_URL = 500;
 /**
  * `GET /v1/knowledge/products/:productId/settings` (ADR-0170 §4, §8): what a product decided of its academy. `suggestsArticles`: its widget offers articles before a ticket. `academyName`: what
  * the customers see over it; `null` while it has no name of its own. `academyUrl`: the page of the product where it is; `null` while nobody said it, and then no reply links an article.
+ * `sharesCertificates` (§7): each person may make theirs public. `certificateAddress`: where the public ones are; `forCustomers`: that address is the one the installation keeps for its customers,
+ * and not its own. A link that was already shared cannot be corrected, so it is decided first (§8).
  */
-export const knowledgeSettingsSchema = z.object({ suggestsArticles: z.boolean(), academyName: z.string().nullable(), academyUrl: z.string().nullable() }).meta({ id: 'KnowledgeSettings' });
+export const knowledgeSettingsSchema = z
+  .object({
+    suggestsArticles: z.boolean(),
+    academyName: z.string().nullable(),
+    academyUrl: z.string().nullable(),
+    sharesCertificates: z.boolean(),
+    certificateAddress: z.object({ url: z.string(), forCustomers: z.boolean() }).meta({ id: 'CertificateAddress' }),
+  })
+  .meta({ id: 'KnowledgeSettings' });
 export type KnowledgeSettings = z.infer<typeof knowledgeSettingsSchema>;
 
 /** `PATCH` of them: only the ones sent change. A name or an address left blank is none. The address is an `https` one. STRICT. */
 export const changeKnowledgeSettingsRequestSchema = z
-  .strictObject({ suggestsArticles: z.boolean().optional(), academyName: z.string().max(4 * MAX_ACADEMY_NAME).nullable().optional(), academyUrl: z.string().max(4 * MAX_ACADEMY_URL).nullable().optional() })
+  .strictObject({
+    suggestsArticles: z.boolean().optional(),
+    academyName: z.string().max(4 * MAX_ACADEMY_NAME).nullable().optional(),
+    academyUrl: z.string().max(4 * MAX_ACADEMY_URL).nullable().optional(),
+    sharesCertificates: z.boolean().optional(),
+  })
   .meta({ id: 'ChangeKnowledgeSettingsRequest' });
 export type ChangeKnowledgeSettingsRequest = z.infer<typeof changeKnowledgeSettingsRequestSchema>;
 
@@ -411,13 +426,27 @@ export type OfferedCertificate = z.infer<typeof offeredCertificateSchema>;
 export const offeredCertificateListSchema = z.object({ items: z.array(offeredCertificateSchema) }).meta({ id: 'OfferedCertificateList' });
 export type OfferedCertificateList = z.infer<typeof offeredCertificateListSchema>;
 /**
- * `PUT /v1/me/certificates/:id` and `PUT .../name`: a certificate as it was issued. `name`: that of the person. `currentName`: what their product calls them now; when it is another one, the
- * certificate can be issued again with it; `null` while it sends none. `logo`: the absolute public URL of that of the product for each theme.
+ * `PUT /v1/me/certificates/:id`, `PUT .../name` and `PUT .../public-link`: a certificate as it was issued. `name`: that of the person. `currentName`: what their product calls them now; when it
+ * is another one, the certificate can be issued again with it; `null` while it sends none. `logo`: the absolute public URL of that of the product for each theme. `publicLink`: whether the person
+ * made it public, and the address of its page while it answers: `null` when they did and their product keeps them private now. The whole of it is `null` when there is nothing to decide: the
+ * product does not offer it, or the certificate was annulled, and it is not public.
  */
 export const customerCertificateSchema = z
-  .object({ ...earned, name: z.string(), currentName: z.string().nullable(), logo: z.object({ light: z.string().nullable(), dark: z.string().nullable() }), issuedAt: instant })
+  .object({
+    ...earned,
+    name: z.string(),
+    currentName: z.string().nullable(),
+    logo: z.object({ light: z.string().nullable(), dark: z.string().nullable() }),
+    issuedAt: instant,
+    publicLink: z.object({ shared: z.boolean(), url: z.string().nullable() }).meta({ id: 'CertificatePublicLink' }).nullable(),
+  })
   .meta({ id: 'CustomerCertificate' });
 export type CustomerCertificate = z.infer<typeof customerCertificateSchema>;
+/** `PUT /v1/me/certificates/:id/public-link`, «Hacer público mi certificado»: whether anybody with its link may read it. STRICT. */
+export const shareCertificateRequestSchema = z.strictObject({ shared: z.boolean() }).meta({ id: 'ShareCertificateRequest' });
+export type ShareCertificateRequest = z.infer<typeof shareCertificateRequestSchema>;
+/** `GET /v1/public/certificates/:code`: the page of a certificate, by the code at random of its link. What is no code gets a page too. */
+export const certificateCodePathSchema = z.object({ code: z.string().min(1) });
 
 /** Where a customer opened an article: in the request they were writing, which offered it to them, or in the academy. */
 export const articlePlaceSchema = z.enum(['REQUEST', 'ACADEMY']);

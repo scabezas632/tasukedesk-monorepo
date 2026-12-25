@@ -26,7 +26,7 @@ module "dns_zone" {
 |---|---|---|
 | `attachments-bucket` | El bucket S3 de los adjuntos (y de los videos de los artículos, si se pide) y el rol de IAM (IRSA) de la API | `bucket_name`, `role_arn` |
 | `dns-zone` | La zona de Route 53 del subdominio delegado | `zone_id`, `name_servers`, `delegation_records` (el NS a crear una vez en el dominio padre) |
-| `acm-certificate` | El certificado del nombre, validado por DNS en esa zona | `certificate_arn` (va en `ingress.certificateArn`) |
+| `acm-certificate` | El certificado del nombre, y de los de `subject_alternative_names`, validado por DNS en esa zona | `certificate_arn` (va en `ingress.certificateArn`) |
 | `external-dns` | external-dns por `helm_release`, con un rol de IAM (IRSA) que solo cambia registros de esa zona | `role_arn`, `policy_json` |
 | `atlas` (opcional) | El cluster de MongoDB Atlas, el usuario de la API y el acceso de red desde la VPC (PrivateLink por defecto) | `mongodb_uri` (sensible, va en el Secret del paso 3), `database_names` |
 
@@ -69,7 +69,9 @@ región, el prefijo y la clave KMS van en `api.attachments` y, para los videos, 
    registro NS con los cuatro servidores de `name_servers` (la salida `delegation_records` lo da escrito). Es el único
    paso manual, y se hace una vez.
 2. `acm-certificate` con el nombre de la instalación y `zone_id`: el certificado queda emitido sin intervención y ACM lo
-   renueva mientras los registros de validación sigan en la zona. Crearlo en la región del cluster.
+   renueva mientras los registros de validación sigan en la zona. Crearlo en la región del cluster. Con una
+   [dirección para clientes](04-valores-e-instalacion.md#dirección-para-clientes), su nombre va en
+   `subject_alternative_names`, y tiene que estar dentro de la misma zona. En el ejemplo es `customer_host`.
 3. `external-dns` con `zone_id`, `domain_name`, el proveedor OIDC del cluster y `txt_owner_id` (por ejemplo el nombre del
    cluster). Por defecto `policy = "upsert-only"`: crea y actualiza registros, nunca los borra.
 4. En el chart, `ingress.externalDns.enabled: true`: la Ingress lleva las anotaciones

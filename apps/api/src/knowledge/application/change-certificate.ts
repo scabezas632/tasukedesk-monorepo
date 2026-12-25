@@ -12,13 +12,13 @@ const ATTEMPTS = 3;
 export async function changeCertificate<E>(
   certificates: Pick<CertificateRepository, 'save'>,
   find: () => Promise<Option<Certificate>>,
-  change: (certificate: Certificate) => Result<void, E>,
+  change: (certificate: Certificate) => Result<void, E> | Promise<Result<void, E>>,
 ): Promise<Result<CertificateSnapshot, E | CertificateNotFoundError | ConcurrencyError>> {
   for (let attempt = 1; ; attempt += 1) {
     const found = await find();
     if (found.isNone()) return Err(new CertificateNotFoundError());
     const certificate = found.unwrap();
-    const changed = change(certificate);
+    const changed = await change(certificate);
     if (changed.isErr()) return Err(changed.unwrapErr());
     const saved = certificate.peekEvents().length === 0 ? Ok(undefined) : await certificates.save(certificate);
     if (saved.isOk()) return Ok(certificate.toSnapshot());

@@ -48,6 +48,8 @@ const router = { push: vi.fn(), replace: vi.fn() };
 const me = { error: ref<unknown>(), refresh: vi.fn(() => Promise.resolve()) };
 /** The products the person has a role in, in Desk. */
 let desk: string[];
+/** Whether the organization runs its own installation, whose addresses somebody there decides. */
+let selfHosted: Ref<boolean>;
 const refusal = (code: string): Error => Object.assign(new Error('x'), { data: { data: { code } } });
 
 /** `useAsyncData` as the pages use it: it reads at once and again when what it watches changes. */
@@ -76,10 +78,11 @@ beforeEach(() => {
   refused = undefined;
   kept = {};
   desk = [];
+  selfHosted = ref(true);
   params = reactive({ id: ID });
   [meta, head] = [{}, {}];
   answers = {
-    [SETTINGS]: { suggestsArticles: false, academyName: null, academyUrl: null },
+    [SETTINGS]: { suggestsArticles: false, academyName: null, academyUrl: null, sharesCertificates: false, certificateAddress: { url: 'https://academia.example.com', forCustomers: true } },
     '/api/knowledge/articles': { items: [listed] },
     '/api/knowledge/products/p1/topics': { items: [{ id: 't1', productId: 'p1', name: 'Cuenta', parentTopicId: null, depth: 1, archived: false }] },
     [`/api/knowledge/articles/${ID}`]: article,
@@ -109,7 +112,7 @@ beforeEach(() => {
     useRouter: () => router,
     useRoute: () => reactive({ params }),
     useState: (key: string, make: () => unknown) => states.get(key) ?? states.set(key, ref(make())).get(key),
-    useWorkspace: () => ({ me, agent: ref({ memberships: desk.map((product) => ({ productId: product, role: 'AGENT' })) }) }),
+    useWorkspace: () => ({ me, selfHosted, agent: ref({ memberships: desk.map((product) => ({ productId: product, role: 'AGENT' })) }) }),
     useDojo: () => ({ catalog, products, productId, product: ref(products.value.find((product) => product.id === productId.value)) }),
   })) vi.stubGlobal(name, value);
 });
@@ -438,7 +441,7 @@ describe('the settings of Dojo', () => {
 
   it('turns the suggestions on and leaves alone what is being written of the academy', async () => {
     administered();
-    answers[SETTINGS] = { suggestsArticles: false, academyName: 'Academia', academyUrl: null };
+    answers[SETTINGS] = { ...(answers[SETTINGS] as object), academyName: 'Academia' };
     const wrapper = await open(SettingsPage);
     await field(wrapper, 'name').setValue('Academia Obr');
     await field(wrapper, 'url').setValue('https://app');
@@ -455,6 +458,50 @@ describe('the settings of Dojo', () => {
     await save(wrapper, { name: 'Academia Obralia', url: 'https://app.obralia.example' });
     expect(wrapper.get('[data-part="academy-settings-error"]').text()).toContain(es.errors.INVALID_KNOWLEDGE_SETTINGS);
     expect(written(wrapper)).toEqual(['Academia Obralia', 'https://app.obralia.example']);
+  });
+
+  // ADR-0170 §7 and §8: «Certificados con enlace público», off by default, and the address its links start with, which nobody corrects once a link was shared.
+  describe('the public link of the certificates', () => {
+    const certificates = (wrapper: Wrapper) => wrapper.get('[data-part="public-certificates"]');
+    const links = (wrapper: Wrapper) => certificates(wrapper).get('[role="switch"]');
+    const at = (certificateAddress: { url: string; forCustomers: boolean }): void => void (answers[SETTINGS] = { ...(answers[SETTINGS] as object), certificateAddress });
+
+    it('says what it does and where the links lead, and is turned on and off', async () => {
+      administered();
+      const wrapper = await open(SettingsPage);
+      expect(links(wrapper).text()).toBe('Certificados con enlace público');
+      expect(links(wrapper).attributes('aria-checked')).toBe('false');
+      expect(certificates(wrapper).text()).toContain('Cada persona decide si hace público el suyo');
+      expect(certificates(wrapper).get('[data-part="certificate-address"]').text()).toContain('https://academia.example.com/');
+      expect(certificates(wrapper).find('[data-part="certificate-address-advice"]').exists()).toBe(false);
+      await links(wrapper).trigger('click');
+      await flushPromises();
+      expect(links(wrapper).attributes('aria-checked')).toBe('true');
+      await links(wrapper).trigger('click');
+      await flushPromises();
+      expect(sent).toEqual([true, false].map((sharesCertificates) => ({ kind: 'dojo.certificates', productId: 'p1', sharesCertificates })));
+    });
+
+    it('advises to give the installation an address for its customers first, where somebody can', async () => {
+      administered();
+      at({ url: 'https://desk.example.com', forCustomers: false });
+      const wrapper = await open(SettingsPage);
+      expect(certificates(wrapper).get('[data-part="certificate-address"]').text()).toContain('https://desk.example.com/');
+      expect(certificates(wrapper).get('[data-part="certificate-address-advice"]').text()).toContain('CUSTOMER_PUBLIC_URL');
+      selfHosted.value = false; // the hosted service, where an organization has no address of its own yet
+      await flushPromises();
+      expect(certificates(wrapper).find('[data-part="certificate-address-advice"]').exists()).toBe(false);
+    });
+
+    it('says why the API refused the change, and keeps showing what is saved', async () => {
+      administered();
+      refused = 'ARTICLE_NOT_ALLOWED';
+      const wrapper = await open(SettingsPage);
+      await links(wrapper).trigger('click');
+      await flushPromises();
+      expect(certificates(wrapper).get('[role="alert"]').text()).toContain(es.errors.ARTICLE_NOT_ALLOWED);
+      expect(links(wrapper).attributes('aria-checked')).toBe('false');
+    });
   });
 
   it('is not for who does not administer the product: nothing is read, and the page says whose it is', async () => {

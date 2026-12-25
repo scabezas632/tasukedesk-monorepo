@@ -14,6 +14,7 @@ const NAME = 'Cliente de demostración';
 const see = (academy: Locator) => academy.getByRole('button', { name: copy('academy.seeCertificate'), exact: true });
 const mine = (academy: Locator) => academy.getByRole('button', { name: copy('academy.myCertificates') });
 const certificate = (academy: Locator) => titled(academy, copy('academy.yourCertificate'));
+const sharing = (academy: Locator) => academy.getByRole('switch', { name: copy('academy.share') });
 
 /** Walks the path to its end, and stays in it. */
 async function finishPath(academy: Locator): Promise<void> {
@@ -100,6 +101,59 @@ test.describe('the certificates of <tasuke-academy> (ADR-0170 §7)', () => {
     await expect(part(academy, 'certificate-button')).toHaveText(/Anulado el \d{1,2} [a-z]{3} \d{4}/);
   });
 
+  test('its person makes it public, copies what they share and makes it private again, with the keyboard alone', async ({ page, context, browserName }) => {
+    test.skip(browserName !== 'chromium', 'Only Chromium lets a test read the clipboard');
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await page.setViewportSize(phone);
+    const academy = await openAcademy(page, '', newcomer());
+    await finishPath(academy);
+    await see(academy).click();
+    await expect(sharing(academy)).toHaveAccessibleDescription(copy('academy.shareHint'));
+    await expect(sharing(academy)).not.toBeChecked();
+    await sharing(academy).press('Space');
+    await expect(academy.getByRole('status').filter({ hasText: copy('academy.nowPublic') })).toBeVisible();
+    await expect(sharing(academy)).toBeChecked();
+    await expect(sharing(academy)).toBeFocused();
+
+    const link = await academy.getByRole('textbox', { name: copy('academy.certificateLink') }).inputValue();
+    expect(link).toMatch(/^https:\/\/academia\.example\.com\/v1\/public\/certificates\/[\w-]{43}$/);
+    const copied = () => page.evaluate(() => navigator.clipboard.readText());
+    await academy.getByRole('button', { name: copy('academy.copyLink') }).press('Enter');
+    await expect(academy.getByRole('status').filter({ hasText: copy('academy.copied', { what: copy('academy.certificateLink') }) })).toBeVisible();
+    expect(await copied()).toBe(link);
+    await expect(academy.getByRole('link', { name: copy('academy.shareOnLinkedIn') })).toHaveAttribute('href', `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(link)}`);
+
+    await expect(part(academy, 'profile-datum').first()).toBeHidden();
+    await academy.getByText(copy('academy.addToProfile')).press('Enter');
+    await academy.getByRole('button', { name: copy('academy.copyOf', { what: copy('academy.profileName') }) }).press('Enter');
+    await expect(academy.getByRole('status').filter({ hasText: copy('academy.copied', { what: copy('academy.profileName') }) })).toBeInViewport();
+    expect(await copied()).toBe(PATH.title);
+
+    await sharing(academy).press('Space');
+    await expect(academy.getByRole('status').filter({ hasText: copy('academy.nowPrivate') })).toBeVisible();
+    await expect(sharing(academy)).not.toBeChecked();
+    await expect(part(academy, 'certificate-link')).toHaveCount(0);
+  });
+
+  test('one its product shows no more is only made private', async ({ page, request }) => {
+    const customer = newcomer();
+    const academy = await openAcademy(page, '', customer);
+    await finishPath(academy);
+    await see(academy).click();
+    await sharing(academy).click();
+    await expect(part(academy, 'certificate-link')).toBeVisible();
+    expect((await request.post('/__fake/certificates/links', { data: { customer, offered: false } })).status()).toBe(204);
+    await part(academy, 'back').click();
+    await see(academy).click();
+    await expect(sharing(academy)).toBeChecked();
+    await expect(sharing(academy)).toHaveAccessibleDescription(copy('academy.linkOff'));
+    await expect(part(academy, 'certificate-link')).toHaveCount(0);
+    await sharing(academy).press('Space');
+    await expect(sharing(academy)).toHaveCount(0);
+    await expect(academy.getByRole('status').filter({ hasText: copy('academy.nowPrivate') })).toBeFocused();
+    await expect(part(academy, 'certificate-news')).toBeInViewport();
+  });
+
   test('has the logo of the product over its colour, at most 32 × 160 px, the one of each theme', async ({ page }) => {
     const logo = (fill: string) => `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="160" viewBox="0 0 640 160"><rect width="640" height="160" rx="24" fill="${fill}"/></svg>`;
     await page.route('**/logos/*', (route: Route) => route.fulfill({ status: 200, contentType: 'image/svg+xml', body: logo(route.request().url().endsWith('dark') ? '#fff' : '#123') }));
@@ -147,6 +201,9 @@ test.describe('the certificates of <tasuke-academy> (ADR-0170 §7)', () => {
       await expectNoSidewaysScroll(page);
       await part(academy, 'correct-name').click();
       await expect(part(academy, 'certificate-name')).toHaveText('Maximiliano Aristegui-Goyenechea');
+      await sharing(academy).click();
+      await academy.getByText(copy('academy.addToProfile')).click();
+      await expect(part(academy, 'profile-datum')).toHaveCount(4);
       await expectNoSidewaysScroll(page);
     });
   }
@@ -167,6 +224,9 @@ test.describe('the certificates of <tasuke-academy> (ADR-0170 §7)', () => {
     await mine(academy).click();
     await part(academy, 'certificate-button').click();
     await expect(part(academy, 'correct-name')).toBeVisible();
-    expect(await smallTargets(academy)).toEqual([]);
+    await sharing(academy).click();
+    await academy.getByText(copy('academy.addToProfile')).click();
+    await expect(part(academy, 'copy-datum')).toHaveCount(3);
+    expect(await smallTargets(academy, 'button, a, label, summary, input:not([role="switch"])')).toEqual([null]); // the label of the link, whose field is what is pressed
   });
 });

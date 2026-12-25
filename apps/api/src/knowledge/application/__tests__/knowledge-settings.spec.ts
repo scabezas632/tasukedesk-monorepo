@@ -19,9 +19,10 @@ const dojo = (role: KnowledgeRole): ActorRef => ({ type: 'AGENT', tenantId: TEST
 const desk = (role: ProductRole, productId = PRODUCT): ActorRef => ({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ANA, tenantAdmin: false, memberships: [{ productId, role }], teamIds: [] });
 const customer: ActorRef = { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: ANA, productId: PRODUCT, companyScope: false };
 
-const values = (overrides: Partial<KnowledgeSettingsValues> = {}): KnowledgeSettingsValues => ({ suggestsArticles: false, academyName: null, academyUrl: null, ...overrides });
+const values = (overrides: Partial<KnowledgeSettingsValues> = {}): KnowledgeSettingsValues => ({ suggestsArticles: false, academyName: null, academyUrl: null, sharesCertificates: false, ...overrides });
+const ADDRESS = { url: 'https://academia.example', forCustomers: true };
 
-/** ADR-0170 §4, §8, §9: «Sugerir artículos en el widget», «Nombre de la academia» and «Dirección de la academia» are decided by who administers the product. */
+/** ADR-0170 §4, §7, §8, §9: «Sugerir artículos en el widget», «Nombre de la academia», «Dirección de la academia» and «Certificados con enlace público» are decided by who administers the product. */
 describe('the settings of the academy of a product', () => {
   let settings: InMemoryKnowledgeSettingsRepository;
   let change: ChangeKnowledgeSettings;
@@ -32,19 +33,19 @@ describe('the settings of the academy of a product', () => {
     const policy = new KnowledgeAccessPolicy();
     const products = { findMany: (ids: readonly string[]) => Promise.resolve(ids.includes(PRODUCT) ? [{ id: PRODUCT, name: 'Mesa de ayuda', active: true }] : []) };
     change = new ChangeKnowledgeSettings({ settings, products, policy, contexts: new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()) });
-    read = new GetKnowledgeSettings({ settings, policy });
+    read = new GetKnowledgeSettings({ settings, policy, links: { address: ADDRESS } });
   });
 
   it('are off until the administrator of the product turns them on, and back', async () => {
     const admin = desk('PRODUCT_ADMIN');
-    expect(expectOk(await read.execute({ actor: admin, productId: PRODUCT }))).toEqual(values());
+    expect(expectOk(await read.execute({ actor: admin, productId: PRODUCT }))).toEqual({ ...values(), certificateAddress: ADDRESS });
     expectOk(await change.execute({ actor: admin, productId: PRODUCT.toUpperCase(), changes: { suggestsArticles: true } }));
-    expect(expectOk(await read.execute({ actor: admin, productId: PRODUCT }))).toEqual(values({ suggestsArticles: true }));
+    expect(expectOk(await read.execute({ actor: admin, productId: PRODUCT }))).toMatchObject(values({ suggestsArticles: true }));
     expectOk(await change.execute({ actor: admin, productId: PRODUCT, changes: { suggestsArticles: true } })); // as it was: nothing is written
     expectOk(await change.execute({ actor: admin, productId: PRODUCT, changes: { suggestsArticles: false } }));
     expect(settings.outbox.map((event) => [event.type, event.payload])).toEqual([
-      [KNOWLEDGE_SETTINGS_CHANGED, { productId: PRODUCT, keys: ['suggestsArticles'], suggestsArticles: true }],
-      [KNOWLEDGE_SETTINGS_CHANGED, { productId: PRODUCT, keys: ['suggestsArticles'], suggestsArticles: false }],
+      [KNOWLEDGE_SETTINGS_CHANGED, { productId: PRODUCT, keys: ['suggestsArticles'], suggestsArticles: true, sharesCertificates: false }],
+      [KNOWLEDGE_SETTINGS_CHANGED, { productId: PRODUCT, keys: ['suggestsArticles'], suggestsArticles: false, sharesCertificates: false }],
     ]);
   });
 
@@ -54,11 +55,20 @@ describe('the settings of the academy of a product', () => {
     expect(expectOk(await read.execute({ actor: admin, productId: PRODUCT })).academyName).toBe('Academia iBuilder');
     expectErr(await change.execute({ actor: admin, productId: PRODUCT, changes: { academyName: 'x'.repeat(81) } }), InvalidKnowledgeSettingsError);
     expectOk(await change.execute({ actor: admin, productId: PRODUCT, changes: { academyUrl: 'https://app.example.com/academia' } }));
-    expect(expectOk(await read.execute({ actor: admin, productId: PRODUCT }))).toEqual(values({ academyName: 'Academia iBuilder', academyUrl: 'https://app.example.com/academia' }));
+    expect(expectOk(await read.execute({ actor: admin, productId: PRODUCT }))).toMatchObject(values({ academyName: 'Academia iBuilder', academyUrl: 'https://app.example.com/academia' }));
     expect(settings.outbox.map((event) => event.payload)).toEqual([
-      { productId: PRODUCT, keys: ['academyName'], suggestsArticles: false },
-      { productId: PRODUCT, keys: ['academyUrl'], suggestsArticles: false },
+      { productId: PRODUCT, keys: ['academyName'], suggestsArticles: false, sharesCertificates: false },
+      { productId: PRODUCT, keys: ['academyUrl'], suggestsArticles: false, sharesCertificates: false },
     ]);
+  });
+
+  it('let the people make their certificates public, or keep them all private', async () => {
+    const admin = desk('PRODUCT_ADMIN');
+    for (const sharesCertificates of [true, false]) {
+      expectOk(await change.execute({ actor: admin, productId: PRODUCT, changes: { sharesCertificates } }));
+      expect(expectOk(await read.execute({ actor: admin, productId: PRODUCT }))).toMatchObject(values({ sharesCertificates }));
+    }
+    expect(settings.outbox.map((event) => event.payload)).toEqual([true, false].map((sharesCertificates) => ({ productId: PRODUCT, keys: ['sharesCertificates'], suggestsArticles: false, sharesCertificates })));
   });
 
   it.each<[string, ActorRef]>([['an editor', dojo('EDITOR')], ['an author', dojo('AUTHOR')], ['a supervisor', desk('SUPERVISOR')], ['the administrator of another product', desk('PRODUCT_ADMIN', GHOST)], ['a customer', customer]])(

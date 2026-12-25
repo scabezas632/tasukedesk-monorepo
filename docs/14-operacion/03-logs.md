@@ -23,7 +23,8 @@ docker compose logs caddy mongo
   nombres de clientes, cuerpos de mensajes, tokens ni secretos (regla de oro 7, [07](../07-requisitos-no-funcionales.md));
   aun así son registros internos.
 - Caddy no guarda registros de acceso por defecto. Si hacen falta, se activa la directiva `log` en el `Caddyfile`,
-  teniendo en cuenta que registran direcciones IP.
+  teniendo en cuenta que registran direcciones IP y la dirección completa que se pidió, también la de una página pública con
+  su código.
 - Para enviar los logs a un sistema central, se cambia el controlador de logging del bloque `x-logging` del Compose
   (por ejemplo `journald` o `syslog`).
 

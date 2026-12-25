@@ -1,6 +1,7 @@
 import { InvalidEnvironmentError, parseEnv } from '../../config/env.js';
 import { parseGmailEnv } from '../../email/infrastructure/gmail.config.js';
 import type { GmailOAuthSettings } from '../../email/infrastructure/gmail.config.js';
+import { parseCustomerPublicUrlEnv } from '../../config/customer-public-url.config.js';
 import { parsePublicUrlEnv } from '../../config/public-url.config.js';
 import { parseLinearEnv } from '../../linear/infrastructure/linear.config.js';
 import { parseTrustedProxiesEnv } from '../../config/trusted-proxies.config.js';
@@ -36,6 +37,7 @@ const PARSERS = {
   tenancy: parseTenancyEnv,
   publicUrl: parsePublicUrlEnv,
   apiPublicUrl: parseApiPublicUrlEnv,
+  customerPublicUrl: parseCustomerPublicUrlEnv,
   problemTypeBaseUri: readProblemTypeBaseUri,
   trustedProxies: parseTrustedProxiesEnv,
   agentAuth: parseAgentAuthEnv,
@@ -67,6 +69,8 @@ export interface DoctorConfig {
   readonly tenancyMode?: TenancyMode;
   /** `PUBLIC_URL`, its origin; `null` when it is not set (two-name mode), `undefined` when it is not valid. */
   readonly publicUrl?: string | null;
+  /** `CUSTOMER_PUBLIC_URL` (ADR-0170 §8), its origin; `null` when it is not set, `undefined` when it is not valid. */
+  readonly customerPublicUrl?: string | null;
   readonly providers?: readonly AgentIdentityProviderConfig[];
   readonly attachments?: AttachmentsConfig;
   /** ADR-0170 §1: where the videos of articles are kept; without a store there are none. */
@@ -88,6 +92,7 @@ function featuresOf(parsed: Required<Parsed>): Facts {
   return {
     tenancyMode: mode,
     ...(parsed.publicUrl === undefined ? {} : { publicUrl: parsed.publicUrl }),
+    ...(parsed.customerPublicUrl.url !== undefined && { customerPublicUrl: parsed.customerPublicUrl.url }),
     signInProviders: parsed.agentAuth.providers.map((provider) => `${provider.name} (${provider.kind ?? 'BRIDGE'})`),
     ...(mode === TenancyMode.SINGLE && { firstAdministrator: parsed.bootstrapAdmin === undefined ? 'setup code' : 'BOOTSTRAP_ADMIN_*' }),
     attachmentStore: attachmentStoreLabel(parsed.attachments),
@@ -126,6 +131,7 @@ export function checkConfiguration(env: NodeJS.ProcessEnv): { readonly findings:
     ...(parsed.mongo !== undefined && { mongoUri: parsed.mongo.MONGODB_URI, serverSelectionTimeoutMs: parsed.mongo.MONGODB_SERVER_SELECTION_TIMEOUT_MS }),
     ...(parsed.tenancy !== undefined && { tenancyMode: parsed.tenancy.mode }),
     ...('publicUrl' in parsed && { publicUrl: parsed.publicUrl ?? null }),
+    ...(parsed.customerPublicUrl !== undefined && { customerPublicUrl: parsed.customerPublicUrl.url ?? null }),
     ...(parsed.agentAuth !== undefined && { providers: parsed.agentAuth.providers }),
     ...(parsed.attachments !== undefined && { attachments: parsed.attachments }),
     ...(parsed.articleVideos !== undefined && { articleVideos: parsed.articleVideos }),

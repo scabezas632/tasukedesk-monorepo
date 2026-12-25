@@ -235,9 +235,9 @@ test.describe('the widget against the real API', () => {
     expect(await agent.articlesCompletions(second)).toMatchObject({ total: 1 });
   });
 
-  // ADR-0170 §6 and §7 on the real API: the exam an editor writes is corrected there, says what to review, completes its article once passed, gives its certificate, and the editor sees
-  // who passed it and annuls it.
-  test('asks the exam of an article, corrects it, completes the article once it is passed and gives its certificate @critical', async ({ page, host, realStack }) => {
+  // ADR-0170 §6 to §8 on the real API: the exam an editor writes is corrected there, says what to review, completes its article once passed, gives its certificate, whose person makes it public
+  // at the address for the customers, and the editor sees who passed it and annuls it.
+  test('asks the exam of an article, corrects it, completes the article once it is passed and gives its certificate, public while its person wants @critical', async ({ page, context, host, realStack }) => {
     const agent = agentOf(realStack);
     const article = await publishArticle(page, realStack, { title: 'Cerrar una obra', summary: 'Lo último de todo.', opening: 'Abre **Obras** y elige **Cerrar**.' });
     const [question, closes, erases] = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
@@ -288,11 +288,30 @@ test.describe('the widget against the real API', () => {
     const { items } = await agent.articlesCompletions(article);
     expect(items).toMatchObject([{ certificate: { annulment: null } }]);
 
+    await agent.knowledgeProductsChangeSettings(realStack.productId, { sharesCertificates: true });
+    await academy.getByRole('button', { name: copy('academy.seeCertificate'), exact: true }).click();
+    const sharing = academy.getByRole('switch', { name: copy('academy.share') });
+    await sharing.click();
+    const link = new URL(await academy.getByRole('textbox', { name: copy('academy.certificateLink') }).inputValue());
+    expect([link.hostname, new URL(realStack.apiUrl).hostname]).toEqual(['127.0.0.1', 'localhost']);
+    const visitor = await context.newPage(); // whoever got the link
+    const opened = await visitor.goto(link.href);
+    expect([opened?.status(), opened?.headers()['x-robots-tag']]).toEqual([200, expect.stringContaining('noindex')]);
+    await expect(visitor.getByRole('main')).toContainText(/Cliente de demostración.*Aprobó.*Cerrar una obra.*Versión 1 del examen.*Es auténtico y sigue vigente\. Lo emitió Academia de prueba\./s);
+    expect((await visitor.goto(new URL('/v1/health', link).href))?.status()).toBe(404); // nothing else is at that address
+    await academy.locator('[part~="back"]').click();
+
     await agent.certificatesAnnul(items[0]?.certificate?.id ?? '', { reason: 'Se publicó con un error.' });
+    expect((await visitor.goto(link.href))?.status()).toBe(200);
+    await expect(visitor.getByRole('heading', { level: 1 })).toHaveText('Certificado anulado');
+    await expect(visitor.getByRole('main')).not.toContainText('Cliente de demostración');
     await academy.getByRole('button', { name: copy('academy.seeCertificate'), exact: true }).click();
     await expect(academy.locator('[part~="annulled"]')).toContainText('Cerrar una obra');
     await expect(academy).not.toContainText('Cliente de demostración');
     await expect(academy).not.toContainText('Se publicó con un error.'); // the reason is the team's
-    await agent.knowledgeProductsChangeSettings(realStack.productId, { academyName: null });
+    await sharing.click();
+    await expect(academy.getByRole('status').filter({ hasText: copy('academy.nowPrivate') })).toBeFocused();
+    expect((await visitor.reload())?.status()).toBe(404);
+    await agent.knowledgeProductsChangeSettings(realStack.productId, { academyName: null, sharesCertificates: false });
   });
 });

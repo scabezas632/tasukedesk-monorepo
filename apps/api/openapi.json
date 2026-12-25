@@ -5229,6 +5229,39 @@
         ],
         "type": "string"
       },
+      "CertificateAddress": {
+        "additionalProperties": false,
+        "properties": {
+          "forCustomers": {
+            "type": "boolean"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "forCustomers"
+        ],
+        "type": "object"
+      },
+      "CertificatePublicLink": {
+        "additionalProperties": false,
+        "properties": {
+          "shared": {
+            "type": "boolean"
+          },
+          "url": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "shared",
+          "url"
+        ],
+        "type": "object"
+      },
       "ChangeArticleRequest": {
         "additionalProperties": false,
         "properties": {
@@ -5348,6 +5381,9 @@
             "maxLength": 2000,
             "nullable": true,
             "type": "string"
+          },
+          "sharesCertificates": {
+            "type": "boolean"
           },
           "suggestsArticles": {
             "type": "boolean"
@@ -8680,6 +8716,14 @@
           "name": {
             "type": "string"
           },
+          "publicLink": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CertificatePublicLink"
+              }
+            ],
+            "nullable": true
+          },
           "title": {
             "type": "string"
           }
@@ -8695,7 +8739,8 @@
           "name",
           "currentName",
           "logo",
-          "issuedAt"
+          "issuedAt",
+          "publicLink"
         ],
         "type": "object"
       },
@@ -11599,6 +11644,12 @@
             "nullable": true,
             "type": "string"
           },
+          "certificateAddress": {
+            "$ref": "#/components/schemas/CertificateAddress"
+          },
+          "sharesCertificates": {
+            "type": "boolean"
+          },
           "suggestsArticles": {
             "type": "boolean"
           }
@@ -11606,7 +11657,9 @@
         "required": [
           "suggestsArticles",
           "academyName",
-          "academyUrl"
+          "academyUrl",
+          "sharesCertificates",
+          "certificateAddress"
         ],
         "type": "object"
       },
@@ -18424,6 +18477,18 @@
         },
         "required": [
           "rule"
+        ],
+        "type": "object"
+      },
+      "ShareCertificateRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "shared": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "shared"
         ],
         "type": "object"
       },
@@ -46897,6 +46962,128 @@
         ]
       }
     },
+    "/v1/me/certificates/{id}/public-link": {
+      "put": {
+        "operationId": "customerCertificatesShare",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShareCertificateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerCertificate"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "tags": [
+          "CustomerCertificates"
+        ]
+      }
+    },
     "/v1/me/escalations": {
       "get": {
         "operationId": "myEscalationsList",
@@ -62957,6 +63144,30 @@
         },
         "tags": [
           "Workflows"
+        ]
+      }
+    },
+    "/v1/public/certificates/{code}": {
+      "get": {
+        "operationId": "publicCertificatesShow",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "PublicCertificates"
         ]
       }
     },

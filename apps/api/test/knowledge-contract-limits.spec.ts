@@ -101,7 +101,7 @@ describe('the limits of the article contracts are the limits of the domain', () 
     ['x'.repeat(MAX_ANNULMENT_REASON + 1), false],
   ] as const)('lets the domain judge why a certificate is annulled (%#)', (reason, accepted) => {
     expect(annulCertificateRequestSchema.safeParse({ reason }).success).toBe(true);
-    const facts = { productId, contactId: topic(1), kind: 'PATH' as const, subjectId: topic(2), name: 'Ana Pérez', title: 'Uno', academyName: 'Academia', examNumber: null, earnedAt: new Date() };
+    const facts = { productId, contactId: topic(1), kind: 'PATH' as const, subjectId: topic(2), name: 'Ana Pérez', title: 'Uno', academyName: 'Academia', examNumber: null, earnedAt: new Date(), earnedOn: '2027-01-03' };
     expect(certificates.Certificate.issue(facts, ctx).unwrap().annul(reason, ctx).isOk()).toBe(accepted);
   });
 

@@ -65,7 +65,16 @@ describe('runDoctor', () => {
 
     expect([...new Set(findings.map((item) => item.check))]).toEqual([...DOCTOR_CHECKS]);
     expect(findings.filter((item) => item.check === 'mailboxes').map((item) => item.code)).toEqual(['GMAIL_CLIENT_CONFIGURED', 'MAILBOXES_STATUS']);
-    expect(findings.filter((item) => item.status !== 'ok')).toEqual([{ check: 'videos', status: 'skip', code: 'ARTICLE_VIDEOS_OFF' }]);
+    expect(findings.filter((item) => item.status !== 'ok')).toEqual([
+      { check: 'videos', status: 'skip', code: 'ARTICLE_VIDEOS_OFF' },
+      { check: 'customer-public-url', status: 'skip', code: 'CUSTOMER_PUBLIC_URL_UNSET' },
+    ]);
+  });
+
+  it('checks the address for the customers of an installation that keeps one', async () => {
+    const findings = await runDoctor(installationEnv({ CUSTOMER_PUBLIC_URL: 'https://academia.example.com' }), adapters());
+
+    expect(findings.filter((item) => item.code === 'PUBLIC_URL_READY').map(({ check, facts }) => [check, facts?.['host']])).toEqual([['public-url', 'desk.example.com'], ['customer-public-url', 'academia.example.com']]);
   });
 
   it('skips what needs the database when MongoDB does not answer, the GridFS store included', async () => {

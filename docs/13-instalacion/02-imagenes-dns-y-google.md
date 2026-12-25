@@ -51,6 +51,9 @@ Desde ahí, **todos** los comandos de Compose de esta guía y de [14](../14-oper
 Crear el registro y esperar a que resuelva (`dig +short desk.tuempresa.com`) antes del primer arranque: Caddy pide el
 certificado al arrancar y Let's Encrypt limita los intentos fallidos.
 
+Si la instalación va a tener una [dirección para clientes](03-configuracion.md#dirección-para-clientes), que es opcional, su
+nombre necesita otro registro hacia el mismo servidor. Se puede sumar después.
+
 ## 3. Cliente OAuth de Google Workspace
 
 Los agentes entran con su cuenta de Google Workspace (proveedor `GOOGLE_WORKSPACE`, detalle en

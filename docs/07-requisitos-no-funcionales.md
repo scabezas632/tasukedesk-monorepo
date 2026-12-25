@@ -117,6 +117,12 @@
   - **Un certificado guarda el nombre de la persona**, tal como lo mandaba su producto el día en que lo abrió, hasta que se pida
     borrarlo. Nunca su correo ni su nota (§7). Lo ven ella y los editores del producto. Emitirlo, corregirlo y anularlo queda en
     la auditoría solo con ids: ni el nombre ni el motivo.
+  - **Su página pública le muestra ese nombre a quien tenga el enlace**, sin cuenta. Hacen falta dos permisos, los dos apagados al
+    empezar: el del producto y el de la propia persona, para cada certificado (§7). El enlace termina en un código con 128 bits
+    al azar, que no aparece en los registros de la API, los eventos ni la auditoría. La página pide no aparecer en buscadores y
+    deja de responder apenas falta uno de los dos permisos, o mientras el producto está desactivado, porque entonces la persona
+    no puede retirar el suyo. La de uno anulado ya no dice de quién era, y la vista previa que guarda el sitio donde se
+    comparte nunca lleva el nombre.
   - **De un examen no se guarda qué respondió cada persona.** Se corrige en la API, que nunca manda al navegador cuál es la
     respuesta correcta. De cada intento quedan **12 meses** el día, cuántas acertó y cuáles falló (§6). El panel dice cuánta
     gente falla cada pregunta, sin nombres, y al administrador del producto, cuántos intentos guarda de una persona.

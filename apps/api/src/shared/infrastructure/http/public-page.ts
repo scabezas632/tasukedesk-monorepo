@@ -101,6 +101,10 @@ const RULES = `
     a { color: var(--link); }
     button { background: var(--accent); color: var(--accent-ink); border: 0; border-radius: var(--radius); padding: .75rem 1.5rem; font: inherit; font-weight: 600; cursor: pointer; }
     :focus-visible { outline: 3px solid var(--link); outline-offset: 2px; }
+    .certificate { padding: .75rem 0 .25rem; text-align: center; overflow-wrap: anywhere; }
+    .certificate :is(h1, p) { margin: 0; color: var(--soft); font-size: 1rem; font-weight: 400; }
+    .certificate .person { margin: .5rem 0 1rem; color: var(--ink); font-size: 1.9rem; font-weight: 700; line-height: 1.2; }
+    .certificate .achieved { margin: .15rem 0 1rem; color: var(--ink); font-size: 1.3rem; font-weight: 700; line-height: 1.3; }
     .rate { border: 0; margin: 1.25rem 0 1.5rem; padding: 0; min-width: 0; }
     .ratings { display: flex; gap: .5rem; }
     .rating { position: relative; flex: 1 1 0; min-width: 2.75rem; cursor: pointer; }
@@ -134,6 +138,9 @@ const RULES = `
     }
   `;
 
+/** Beside what is well: `.done` and `.got` give it its colour. */
+export const DONE_ICON = '<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M4 10.5l4 4 8-9" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
 /** The style sheet of a public page, in the look of its product. Every value in it is a colour or a number the kernel parsed, never text somebody wrote. */
 const styleOf = (appearance: PublicPageAppearance): string => `\n    ${variablesOf(appearance)}${RULES}`;
 
@@ -143,17 +150,35 @@ export interface PublicPageFrame {
   /** Empty when the page cannot name a product: then it has neither header nor footer. */
   readonly productName: string;
   readonly appearance: PublicPageAppearance;
+  /** `false` leaves out the one of the product, which speaks to whoever got an e-mail. */
+  readonly footer?: boolean;
+  /** Only of a page that is made to be shared. */
+  readonly preview?: LinkPreview;
+}
+
+/** What another site shows of a link to a page (its `og:` tags). It keeps its own copy: nothing that has to stop being seen with the page. */
+export interface LinkPreview {
+  readonly title: string;
+  readonly description: string;
+  readonly url: string;
+  readonly siteName: string;
+  readonly image: string | null;
+}
+
+function previewTags({ title, description, url, siteName, image }: LinkPreview): string {
+  const tags = Object.entries({ type: 'website', title, description, url, site_name: siteName, ...(image !== null && { image }) });
+  return tags.map(([name, content]) => `\n  <meta property="og:${name}" content="${escapeHtml(content)}">`).join('');
 }
 
 /** ADR-0163 §5, §6: the frame every public page shares: the header, a card and the footer of the product, in its look. `main` is HTML its page already escaped. */
-export function renderPublicPage({ locale, title, productName, appearance }: PublicPageFrame, main: string): string {
+export function renderPublicPage({ locale, title, productName, appearance, footer = true, preview }: PublicPageFrame, main: string): string {
   const named = productName !== '';
   return `<!DOCTYPE html>
 <html lang="${escapeHtml(locale)}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>${escapeHtml(title)}</title>
+  <title>${escapeHtml(title)}</title>${preview === undefined ? '' : previewTags(preview)}
   <style>${styleOf(appearance)}</style>
 </head>
 <body class="on-${appearance.background}">
@@ -162,7 +187,7 @@ ${named ? headerOf(productName, appearance) : ''}
 <main>
   ${main}
 </main>
-${named ? `<footer>${escapeHtml(appearance.texts[locale].footer)}</footer>` : ''}
+${named && footer ? `<footer>${escapeHtml(appearance.texts[locale].footer)}</footer>` : ''}
 </div>
 </body>
 </html>`;

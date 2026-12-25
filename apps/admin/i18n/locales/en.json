@@ -4763,9 +4763,9 @@
     },
     "brand": {
       "title": "Brand",
-      "description": "The logo, colours and corners shared by the widget, the satisfaction survey and the details form. What you do not customize comes from the organization.",
+      "description": "The logo, colours and corners shared by the widget, the satisfaction survey, the details form and the certificates. What you do not customize comes from the organization.",
       "saved": "Brand saved.",
-      "logoPurpose": "Shown in the header of the widget, the survey and the form.",
+      "logoPurpose": "Shown in the header of the widget, the survey and the form, and on the certificates.",
       "warnings": "Some colours are below the recommended contrast, so the widget and the pages may be hard to read. They are saved anyway; the suggested colour is beside each one.",
       "preview": {
         "purpose": "How the brand will look, with the unsaved changes.",
@@ -4779,18 +4779,18 @@
     },
     "publicPages": {
       "title": "Public pages",
-      "description": "How your customers see the satisfaction survey and the details form. What you do not customize comes from the brand or the organization.",
+      "description": "How your customers see the satisfaction survey, the details form and the certificates with a public link. What you do not customize comes from the brand or the organization.",
       "saved": "Public pages saved.",
       "warnings": "Some colors do not reach the recommended contrast, and the pages may be hard to read. They are saved anyway; the suggested color is beside each one.",
       "logoPurpose": "Replaces the brand's, only on these pages.",
       "logoHint": "PNG, WebP or JPEG, up to 256 KB. It is shown at most 32 px high in the band, and 56 px when centered. SVG files are not accepted.",
       "worn": {
         "title": "The brand on the pages",
-        "purpose": "The pages use {brand}. What you customize below changes only the survey and the form, not the widget."
+        "purpose": "The pages use {brand}. What you customize below changes only the survey, the form and the certificates, not the widget."
       },
       "layout": {
         "title": "Design",
-        "purpose": "What the survey and the form share.",
+        "purpose": "What the survey, the form and the certificates share.",
         "header": "Header",
         "headerOption": {
           "band": {
@@ -4885,7 +4885,7 @@
     },
     "orgPublicPages": {
       "title": "Public pages",
-      "description": "How the satisfaction survey and the details form look for every product. Each product can customize its own on its “Public pages” page."
+      "description": "How the satisfaction survey, the details form and the certificates with a public link look for every product. Each product can customize its own on its “Public pages” page."
     },
     "orgBrand": {
       "title": "Brand",
@@ -8086,6 +8086,15 @@
         "urlHint": "The page of {product} that has the tag. With it, the team can insert articles in their replies and the link opens them there.",
         "urlInvalid": "Write the whole address of the page, starting with https://.",
         "saved": "The details of the academy were saved."
+      },
+      "certificates": {
+        "title": "Certificates",
+        "label": "Certificates with a public link",
+        "hint": "Each person decides whether to make theirs public. Whoever has the link sees their name and what they achieved, and can check that it is authentic. If you turn it off, the links stop working.",
+        "address": "The links start with {url}/…",
+        "advice": "This installation has no address for customers. If it is going to have one, whoever operates Tasuke Desk should set it first (CUSTOMER_PUBLIC_URL): a link already shared keeps the address it went out with.",
+        "on": "Certificates can now have a public link.",
+        "off": "Certificates no longer have a public link."
       }
     },
     "indicators": {

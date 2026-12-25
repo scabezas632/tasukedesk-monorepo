@@ -8,6 +8,8 @@ export interface CertificateRepository {
   findById(id: string): Promise<Option<Certificate>>;
   /** The one the person has of this article or path. */
   findOf(contactId: string, subjectId: string): Promise<Option<Certificate>>;
+  /** The one whose link has this code, public now or not: whether its page answers is for whoever asks to say. */
+  findByCode(code: string): Promise<Option<Certificate>>;
   /**
    * Writes the certificate with its events (ADR-0021), conditional on the version it was loaded with. A stale write, and a second one of the same thing for the same person, is
    * `Err(ConcurrencyError)` and writes nothing: the unit of work it is in ends there, and what the other one wrote is read after it.

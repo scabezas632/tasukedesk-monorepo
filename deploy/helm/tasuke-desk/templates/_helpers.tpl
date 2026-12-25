@@ -122,6 +122,31 @@ hosts
 {{- required "hosts.api is required with hosts.panel (the API's public name)" .Values.hosts.api }}
 {{- end }}
 
+{{/* The public names of the installation, comma-separated: one with publicUrl, else the panel's and the API's. */}}
+{{- define "tasuke.installationHosts" -}}
+{{- if eq (include "tasuke.addressMode" .) "publicUrl" }}{{ include "tasuke.publicHost" . }}{{ else }}{{ include "tasuke.panelHost" . }},{{ include "tasuke.apiHost" . }}{{ end }}
+{{- end }}
+
+{{/* ADR-0170 §8: customerPublicUrl, validated: an https origin with a name of its own. Without a trailing slash; empty when there is none. */}}
+{{- define "tasuke.customerPublicUrl" -}}
+{{- with .Values.customerPublicUrl }}
+{{- $url := . | trimSuffix "/" }}
+{{- if not (regexMatch "^https://[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]{1,5})?$" $url) }}
+{{- fail "customerPublicUrl must be an https origin in lower case without a path (e.g. https://academia.example.com)" }}
+{{- end }}
+{{- $host := regexReplaceAll "^https://([^:/]+).*$" $url "${1}" }}
+{{- if has $host (splitList "," (include "tasuke.installationHosts" $)) }}
+{{- fail (printf "customerPublicUrl must be another name than the installation's (%s): only the customers' public pages answer there (docs/15)" $host) }}
+{{- end }}
+{{- $url }}
+{{- end }}
+{{- end }}
+
+{{/* The host of customerPublicUrl, without the scheme and the port; empty when there is none. */}}
+{{- define "tasuke.customerHost" -}}
+{{- regexReplaceAll "^https://([^:/]+).*$" (include "tasuke.customerPublicUrl" .) "${1}" }}
+{{- end }}
+
 {{/* The public address of the panel and of the API, for the notes: the same with publicUrl. */}}
 {{- define "tasuke.panelUrl" -}}
 {{- if eq (include "tasuke.addressMode" .) "publicUrl" }}{{ include "tasuke.publicUrl" . }}{{ else }}{{ printf "https://%s" (include "tasuke.panelHost" .) }}{{ end }}
@@ -150,7 +175,7 @@ Environment of the API image, shared by the API Deployment and the migrations Jo
 (api.existingSecret); a name defined here wins over the same key in the Secret.
 */}}
 {{- define "tasuke.apiEnv" -}}
-{{- include "tasuke.assertNotReserved" (dict "env" .Values.api.env "key" "api" "reserved" (list "PORT" "NO_COLOR" "PUBLIC_URL" "API_PUBLIC_URL" "PROBLEM_TYPE_BASE_URI" "TRUSTED_PROXIES" "MIGRATIONS_AUTO_RUN" "ATTACHMENT_STORE" "ATTACHMENT_S3_BUCKET" "ATTACHMENT_S3_REGION" "ATTACHMENT_S3_PREFIX" "ATTACHMENT_S3_KMS_KEY_ID" "ATTACHMENT_S3_ENDPOINT" "ATTACHMENT_STORE_PREVIOUS" "ATTACHMENT_PREVIOUS_S3_BUCKET" "ATTACHMENT_PREVIOUS_S3_REGION" "ATTACHMENT_PREVIOUS_S3_PREFIX" "ATTACHMENT_PREVIOUS_S3_KMS_KEY_ID" "ATTACHMENT_PREVIOUS_S3_ENDPOINT" "ARTICLE_VIDEO_STORE" "ARTICLE_VIDEO_S3_BUCKET" "ARTICLE_VIDEO_S3_REGION" "ARTICLE_VIDEO_S3_PREFIX" "ARTICLE_VIDEO_S3_KMS_KEY_ID" "ARTICLE_VIDEO_S3_ENDPOINT" "GMAIL_OAUTH_CLIENT_ID" "GMAIL_OAUTH_REDIRECT_URI" "GMAIL_POLL_INTERVAL_SECONDS" "METRICS_ENABLED" "METRICS_PORT" "METRICS_HOST")) }}
+{{- include "tasuke.assertNotReserved" (dict "env" .Values.api.env "key" "api" "reserved" (list "PORT" "NO_COLOR" "PUBLIC_URL" "API_PUBLIC_URL" "CUSTOMER_PUBLIC_URL" "PROBLEM_TYPE_BASE_URI" "TRUSTED_PROXIES" "MIGRATIONS_AUTO_RUN" "ATTACHMENT_STORE" "ATTACHMENT_S3_BUCKET" "ATTACHMENT_S3_REGION" "ATTACHMENT_S3_PREFIX" "ATTACHMENT_S3_KMS_KEY_ID" "ATTACHMENT_S3_ENDPOINT" "ATTACHMENT_STORE_PREVIOUS" "ATTACHMENT_PREVIOUS_S3_BUCKET" "ATTACHMENT_PREVIOUS_S3_REGION" "ATTACHMENT_PREVIOUS_S3_PREFIX" "ATTACHMENT_PREVIOUS_S3_KMS_KEY_ID" "ATTACHMENT_PREVIOUS_S3_ENDPOINT" "ARTICLE_VIDEO_STORE" "ARTICLE_VIDEO_S3_BUCKET" "ARTICLE_VIDEO_S3_REGION" "ARTICLE_VIDEO_S3_PREFIX" "ARTICLE_VIDEO_S3_KMS_KEY_ID" "ARTICLE_VIDEO_S3_ENDPOINT" "GMAIL_OAUTH_CLIENT_ID" "GMAIL_OAUTH_REDIRECT_URI" "GMAIL_POLL_INTERVAL_SECONDS" "METRICS_ENABLED" "METRICS_PORT" "METRICS_HOST")) }}
 {{- range $name, $value := .Values.api.env }}
 - name: {{ $name }}
   value: {{ $value | toString | quote }}
@@ -168,6 +193,10 @@ Environment of the API image, shared by the API Deployment and the migrations Jo
   value: {{ printf "https://%s" (include "tasuke.apiHost" .) | quote }}
 - name: PROBLEM_TYPE_BASE_URI
   value: {{ printf "https://%s/problems" (include "tasuke.apiHost" .) | quote }}
+{{- end }}
+{{- with include "tasuke.customerPublicUrl" . }}
+- name: CUSTOMER_PUBLIC_URL
+  value: {{ . | quote }}
 {{- end }}
 - name: TRUSTED_PROXIES
   value: {{ required "api.trustedProxies is required: the CIDRs of the ALB's subnets and of the subnets the panel pods get their addresses from, never the whole VPC (docs/15)" .Values.api.trustedProxies | quote }}

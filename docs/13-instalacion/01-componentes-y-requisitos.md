@@ -33,6 +33,10 @@ Qué instala el kit de `deploy/compose` y qué necesita el servidor antes de emp
   que los pide a la API ([ADR-0103](../adr/0103-servidor-mcp-para-varios-clientes.md) §8): el proxy no necesita reglas
   para ellos.
 
+**Un segundo nombre, opcional, para los clientes** (`CUSTOMER_PUBLIC_URL`, por ejemplo `https://academia.tuempresa.com`). Ahí
+responden solo las páginas públicas de los certificados de la academia; sin él, responden en `PUBLIC_URL`
+([Dirección para clientes](03-configuracion.md#dirección-para-clientes)).
+
 Caddy conserva el encabezado `Host` y agrega `X-Forwarded-For` con la dirección del visitante. La API confía en la
 subred interna `edge` (Caddy y el panel) como proxies (`TRUSTED_PROXIES`, [07](../07-requisitos-no-funcionales.md)), y
 el panel confía en un salto (`NUXT_TRUSTED_PROXY_HOPS=1`): así los frenos por dirección cuentan a cada visitante y no

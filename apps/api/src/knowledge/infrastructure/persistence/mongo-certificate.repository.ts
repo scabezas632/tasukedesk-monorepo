@@ -12,7 +12,7 @@ import { Certificate } from '../../domain/certificate.js';
 import type { CertificateSnapshot } from '../../domain/certificate.js';
 import type { CertificateDoc } from './certificate.schema.js';
 
-const snapshotOf = ({ _id, productId, contactId, subjectId, pii, annulment, ...doc }: CertificateDoc): CertificateSnapshot => ({
+const snapshotOf = ({ _id, productId, contactId, subjectId, pii, annulment, link, ...doc }: CertificateDoc): CertificateSnapshot => ({
   id: fromBinary(_id),
   version: doc.version,
   productId: fromBinary(productId),
@@ -24,11 +24,13 @@ const snapshotOf = ({ _id, productId, contactId, subjectId, pii, annulment, ...d
   academyName: doc.academyName,
   examNumber: doc.examNumber,
   earnedAt: doc.earnedAt,
+  earnedOn: doc.earnedOn,
   issuedAt: doc.issuedAt,
   annulment: annulment === null ? null : { at: annulment.at, by: annulment.by === null ? null : fromBinary(annulment.by), reason: annulment.reason },
+  link: link === null ? null : { code: link.code, shared: link.shared },
 });
 
-const toDocument = ({ id, productId, contactId, kind, subjectId, name, title, academyName, examNumber, earnedAt, issuedAt, annulment }: CertificateSnapshot): Omit<CertificateDoc, 'version' | 'tenantId'> => ({
+const toDocument = ({ id, productId, contactId, kind, subjectId, name, title, academyName, examNumber, earnedAt, earnedOn, issuedAt, annulment, link }: CertificateSnapshot): Omit<CertificateDoc, 'version' | 'tenantId'> => ({
   _id: toBinary(id),
   productId: toBinary(productId),
   contactId: toBinary(contactId),
@@ -38,9 +40,11 @@ const toDocument = ({ id, productId, contactId, kind, subjectId, name, title, ac
   academyName,
   examNumber,
   earnedAt,
+  earnedOn,
   issuedAt,
   pii: { name },
   annulment: annulment === null ? null : { at: annulment.at, by: annulment.by === null ? null : toBinary(annulment.by), reason: annulment.reason },
+  link: link === null ? null : { ...link },
 });
 
 /** `certificates` (ADR-0170 §7) behind the tenant chokepoint, written with its events through the AggregateWriter (ADR-0021), conditional on the version. */
@@ -58,6 +62,10 @@ export class MongoCertificateRepository implements CertificateRepository {
   async findOf(contactId: string, subjectId: string): Promise<Option<Certificate>> {
     const [contact, subject] = [canonicalUuid(contactId), canonicalUuid(subjectId)];
     return contact === undefined || subject === undefined ? None : this.found({ contactId: toBinary(contact), subjectId: toBinary(subject) });
+  }
+
+  findByCode(code: string): Promise<Option<Certificate>> {
+    return this.found({ 'link.code': code });
   }
 
   async save(certificate: Certificate): Promise<Result<void, ConcurrencyError>> {
@@ -94,7 +102,7 @@ export class MongoCertificateRepository implements CertificateRepository {
     return (await this.certificates.deleteMany({ contactId: toBinary(contact), productId: toBinary(product) })).deletedCount;
   }
 
-  private async found(filter: { readonly _id: Binary } | { readonly contactId: Binary; readonly subjectId: Binary }): Promise<Option<Certificate>> {
+  private async found(filter: { readonly _id: Binary } | { readonly contactId: Binary; readonly subjectId: Binary } | { readonly 'link.code': string }): Promise<Option<Certificate>> {
     const doc = await this.certificates.findOne(filter);
     return doc === null ? None : Some(Certificate.fromSnapshot(snapshotOf(doc)));
   }

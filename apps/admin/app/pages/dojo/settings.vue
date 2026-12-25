@@ -4,15 +4,16 @@ import type { KnowledgeSettings } from '@tasuke/sdk';
 import ConfigPage from '../../components/config/ConfigPage.vue';
 import AcademySettings from '../../components/dojo/AcademySettings.vue';
 import ArticleSuggestionsSetting from '../../components/dojo/ArticleSuggestionsSetting.vue';
+import PublicCertificatesSetting from '../../components/dojo/PublicCertificatesSetting.vue';
 import { articleAccessAllows } from '../../utils/article-access';
 import { problemCode } from '../../utils/problem';
 
-/** ADR-0170 §4, §8: what the administrator of the product in use decides of its academy. Nobody else has it in the menu; at its address the page says whose it is and reads nothing. */
+/** ADR-0170 §4, §7, §8: what the administrator of the product in use decides of its academy. Nobody else has it in the menu; at its address the page says whose it is and reads nothing. */
 const { t } = useI18n();
 useHead({ title: () => t('dojo.settings.title') });
 
 const api = useApi();
-const { me } = useWorkspace();
+const { me, selfHosted } = useWorkspace();
 const { catalog, product, productId } = useDojo();
 const administers = computed(() => articleAccessAllows(product.value?.access, 'ADMIN'));
 const settings = useAsyncData(
@@ -65,6 +66,12 @@ const retry = (): Promise<unknown> => Promise.all([me.refresh(), catalog.refresh
         :product-id="product.id"
         :product-name="product.name"
         :settings="settings.data.value"
+        :submit="submit"
+      />
+      <PublicCertificatesSetting
+        :product-id="product.id"
+        :settings="settings.data.value"
+        :self-hosted="selfHosted"
         :submit="submit"
       />
     </div>

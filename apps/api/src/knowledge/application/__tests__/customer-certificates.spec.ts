@@ -16,14 +16,15 @@ import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-conte
 import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import { DEFAULT_PUBLIC_PAGE_APPEARANCE } from '../../../shared/kernel/public-page-appearance.js';
 import { Article } from '../../domain/article.js';
-import { CertificateAnnulledError, CertificateNameMissingError, CertificateNotFoundError, InvalidAnnulmentError } from '../../domain/certificate.errors.js';
-import { Certificate, CERTIFICATE_ANNULLED, CERTIFICATE_ISSUED, CERTIFICATE_REISSUED } from '../../domain/certificate.js';
+import { CertificateAnnulledError, CertificateLinkNotOfferedError, CertificateNameMissingError, CertificateNotFoundError, InvalidAnnulmentError } from '../../domain/certificate.errors.js';
+import { Certificate, CERTIFICATE_ANNULLED, CERTIFICATE_ISSUED, CERTIFICATE_REISSUED, CERTIFICATE_SHARED, CERTIFICATE_UNSHARED } from '../../domain/certificate.js';
 import { Exam } from '../../domain/exam.js';
+import type { KnowledgeSettingsChanges } from '../../domain/knowledge-settings.js';
 import { LearningPath } from '../../domain/learning-path.js';
 import { AnnulCertificate } from '../certificate-annulment.js';
 import { GetAcademy } from '../customer-academy.js';
-import { CorrectCertificateName, ListCustomerCertificates, OpenCertificate } from '../customer-certificates.js';
-import type { CustomerCertificatesDeps } from '../customer-certificates.js';
+import { CorrectCertificateName, ListCustomerCertificates, OpenCertificate, ShareCertificate } from '../customer-certificates.js';
+import type { CustomerCertificate, CustomerCertificatesDeps } from '../customer-certificates.js';
 import { KnowledgeAccessPolicy } from '../knowledge-access.policy.js';
 
 const id = (suffix: string): string => `00000000-0000-7000-8000-0000000000${suffix}`;
@@ -47,9 +48,12 @@ describe('the certificates of a customer', () => {
   let list: ListCustomerCertificates;
   let open: OpenCertificate;
   let correct: CorrectCertificateName;
+  let share: ShareCertificate;
   let annul: AnnulCertificate;
   /** What the products call each person now. */
   let names: Map<string, string>;
+  /** Where each product is. */
+  let zones: Map<string, string>;
   let ids: FakeIdGenerator;
   const contexts = () => new DefaultDomainContextFactory(clock, ids);
   const ctx = (actor: ActorRef = admin) => contexts().create({ actor });
@@ -59,23 +63,28 @@ describe('the certificates of a customer', () => {
     [articles, paths, exams, progress] = [new InMemoryArticleRepository(), new InMemoryLearningPathRepository(), new InMemoryExamRepository(), new InMemoryLearningProgressStore()];
     [settings, certificates, clock] = [new InMemoryKnowledgeSettingsRepository(), new InMemoryCertificateRepository(), new FakeClock(new Date('2027-01-03T02:00:00.000Z'))];
     names = new Map([[ANA, 'Ana Pérez'], [BETO, 'Beto Sosa']]);
+    zones = new Map([[HELP, 'America/Santiago']]);
+    let drawn = 0;
     deps = {
       articles, paths, exams, progress, settings, certificates,
       customers: new FakeKnowledgeCustomers({ productIds: [HELP, BILLING], aliases: [] }),
       people: { namesOf: (contactIds) => Promise.resolve(new Map(contactIds.flatMap((contactId) => (names.has(contactId) ? [[contactId, { name: names.get(contactId) ?? '', company: null }] as const] : [])))) },
-      appearances: { appearanceOf: (productId) => Promise.resolve({ ...DEFAULT_PUBLIC_PAGE_APPEARANCE, logo: { light: `https://api.example/${productId}.png`, dark: null }, timeZone: productId === HELP ? 'America/Santiago' : 'UTC' }) },
+      appearances: { appearanceOf: (productId) => Promise.resolve({ ...DEFAULT_PUBLIC_PAGE_APPEARANCE, logo: { light: `https://api.example/${productId}.png`, dark: null } }) },
+      calendar: { timeZoneOf: (productId) => Promise.resolve(zones.get(productId) ?? 'UTC') },
+      links: { codeFor: () => `code-${String(++drawn)}`, urlOf: (code) => `https://academia.example/${code}` },
       unitOfWork: new InMemoryUnitOfWork(),
       contexts: contexts(),
     };
-    [list, open, correct] = [new ListCustomerCertificates(deps), new OpenCertificate(deps), new CorrectCertificateName(deps)];
+    [list, open, correct, share] = [new ListCustomerCertificates(deps), new OpenCertificate(deps), new CorrectCertificateName(deps), new ShareCertificate(deps)];
     annul = new AnnulCertificate({ certificates, policy: new KnowledgeAccessPolicy(), contexts: contexts() });
     await call('Academia Libro de Obra');
   });
 
   /** What the product calls its academy. */
-  const call = async (academyName: string | null, productId = HELP): Promise<void> => {
+  const call = (academyName: string | null, productId = HELP): Promise<void> => decide({ academyName }, productId);
+  const decide = async (changes: KnowledgeSettingsChanges, productId = HELP): Promise<void> => {
     const current = await settings.of(productId);
-    expectOk(current.change({ academyName }, ctx()));
+    expectOk(current.change(changes, ctx()));
     if (current.peekEvents().length > 0) expectOk(await settings.save(current));
   };
   const article = async (title = 'Entrar a la obra', productId = HELP): Promise<string> => {
@@ -192,7 +201,7 @@ describe('the certificates of a customer', () => {
       const certificate = await opened(articleId.toUpperCase());
       expect(certificate).toEqual({
         id: articleId, kind: 'ARTICLE', title: 'Entrar a la obra', academyName: 'Academia Libro de Obra', examNumber: 2, earnedOn: '2027-01-02', annulledAt: null,
-        name: 'Ana Pérez', currentName: 'Ana Pérez', logo: { light: `https://api.example/${HELP}.png`, dark: null }, issuedAt: at,
+        name: 'Ana Pérez', currentName: 'Ana Pérez', logo: { light: `https://api.example/${HELP}.png`, dark: null }, issuedAt: at, publicLink: null,
       });
       clock.advance({ minutes: 5 });
       expect(await opened(articleId)).toEqual(certificate);
@@ -213,6 +222,14 @@ describe('the certificates of a customer', () => {
       await examOf(articleId, { productId: BILLING });
       await passed(articleId, ANA, BILLING);
       expect(await opened(articleId, ofGroup)).toMatchObject({ academyName: 'Escuela de facturas', earnedOn: '2027-01-03', logo: { light: `https://api.example/${BILLING}.png` } });
+    });
+
+    it('and keep the day they were given, though the product moves to another zone', async () => {
+      const [kept, left] = [await earned('Entrar'), await earned('Salir')];
+      await opened(kept);
+      zones.set(HELP, 'Asia/Tokyo');
+      expect([(await opened(kept)).earnedOn, (await list.execute({ actor: customer() })).map(({ title, earnedOn }) => [title, earnedOn])]).toEqual(['2027-01-02', [['Entrar', '2027-01-02'], ['Salir', '2027-01-03']]]);
+      expect(await opened(left)).toMatchObject({ earnedOn: '2027-01-03' });
     });
 
     it('by nobody who did not earn them', async () => {
@@ -288,6 +305,73 @@ describe('the certificates of a customer', () => {
       expect((await opened(articleId)).currentName).toBeNull();
       expectErr(await again(articleId), CertificateNameMissingError);
       for (const [actor, certificateId] of [[customer(BETO), articleId], [customer(ANA, FOREIGN), articleId], [admin, articleId], [customer(), 'nada']] as const) expectErr(await again(certificateId, actor), CertificateNotFoundError);
+    });
+  });
+
+  describe('are made public', () => {
+    const turn = (certificateId: string, shared: boolean, actor: ActorRef = customer()) => share.execute({ actor, certificateId, shared });
+    const linkOf = async (subjectId: string): Promise<CustomerCertificate['publicLink']> => (await opened(subjectId)).publicLink;
+    const PRIVATE = { shared: false, url: null };
+
+    it('by whoever they are of, once the product offers it, always under the same link', async () => {
+      const articleId = await earned();
+      expect(await linkOf(articleId)).toBeNull();
+      await decide({ sharesCertificates: true });
+      expect(await linkOf(articleId)).toEqual(PRIVATE);
+      const made = expectOk(await turn(articleId.toUpperCase(), true));
+      expect([made, made.publicLink]).toEqual([await opened(articleId), { shared: true, url: 'https://academia.example/code-1' }]);
+      expect((await issuedOf(articleId)).toSnapshot().link).toEqual({ code: 'code-1', shared: true });
+      expect(expectOk(await turn(articleId, false)).publicLink).toEqual(PRIVATE);
+      expect(expectOk(await turn(articleId, true)).publicLink).toEqual({ shared: true, url: 'https://academia.example/code-1' });
+      expect(events()).toEqual([CERTIFICATE_ISSUED, CERTIFICATE_SHARED, CERTIFICATE_UNSHARED, CERTIFICATE_SHARED]);
+    });
+
+    it('writes nothing when they are as they are asked to be', async () => {
+      await decide({ sharesCertificates: true });
+      const articleId = await earned();
+      await opened(articleId);
+      for (const shared of [false, true, true]) expectOk(await turn(articleId, shared));
+      expect(events()).toEqual([CERTIFICATE_ISSUED, CERTIFICATE_SHARED]);
+    });
+
+    it('not while the product keeps them private; those that were say so, answer again when it offers it again, and can be made private meanwhile', async () => {
+      const [one, other] = [await earned('Entrar'), await earned('Salir')];
+      await opened(one);
+      expectErr(await turn(one, true), CertificateLinkNotOfferedError);
+      await decide({ sharesCertificates: true });
+      for (const articleId of [one, other]) {
+        await opened(articleId);
+        expectOk(await turn(articleId, true));
+      }
+      await decide({ sharesCertificates: false });
+      expect([await linkOf(one), await linkOf(other)]).toEqual([{ shared: true, url: null }, { shared: true, url: null }]);
+      expect(expectOk(await turn(one, false)).publicLink).toBeNull();
+      expectErr(await turn(other, true), CertificateLinkNotOfferedError);
+      await decide({ sharesCertificates: true });
+      expect([await linkOf(one), await linkOf(other)]).toEqual([PRIVATE, { shared: true, url: 'https://academia.example/code-2' }]);
+    });
+
+    it('not once they are annulled; one that was public still has its link, until its person makes it private', async () => {
+      await decide({ sharesCertificates: true });
+      const [one, other] = [await earned('Entrar'), await earned('Salir')];
+      await opened(one);
+      await opened(other);
+      expectOk(await turn(other, true));
+      for (const articleId of [one, other]) expectOk(await annul.execute({ actor: admin, certificateId: (await issuedOf(articleId)).id, reason: 'Error.' }));
+      expect([await linkOf(one), await linkOf(other)]).toEqual([null, { shared: true, url: 'https://academia.example/code-1' }]);
+      expectErr(await turn(one, true), CertificateAnnulledError);
+      expect(expectOk(await turn(other, false)).publicLink).toBeNull();
+    });
+
+    it('by nobody else, and none that was never opened', async () => {
+      await decide({ sharesCertificates: true });
+      const articleId = await earned();
+      expectErr(await turn(articleId, true), CertificateNotFoundError);
+      await opened(articleId);
+      for (const [actor, certificateId] of [[customer(BETO), articleId], [customer(ANA, FOREIGN), articleId], [admin, articleId], [customer(), 'nada']] as const) {
+        for (const shared of [true, false]) expectErr(await turn(certificateId, shared, actor), CertificateNotFoundError);
+      }
+      expect(events()).toEqual([CERTIFICATE_ISSUED]);
     });
   });
 

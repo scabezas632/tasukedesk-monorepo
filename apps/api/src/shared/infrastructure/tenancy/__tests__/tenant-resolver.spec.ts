@@ -52,6 +52,7 @@ describe('TenantResolver (ADR-0030 §3: a request belongs to the tenant of the k
     ['a personal access token (ADR-0131 §2: by the hash of its secret)', (r: TenantResolver) => r.stampFromPersonalAccessToken(PAT_HASH)],
     ['a sign-in that names its organization (ADR-0046 §8)', (r: TenantResolver) => r.stampFromTenantSlug('acme')],
     ['the return of an OIDC sign-in (by the tenant of its attempt, ADR-0046 §3)', (r: TenantResolver) => r.stampFromSignInAttempt(OTHER_TENANT_ID)],
+    ['a public link (by the tenant it names, ADR-0170 §7)', (r: TenantResolver) => r.stampFromPublicLink(OTHER_TENANT_ID)],
   ])('answers and stamps the tenant the directory holds for %s', async (_, ask) => {
     const { result, stamped } = await resolve((resolver) => ask(resolver));
     expect(result.unwrap()).toBe(OTHER_TENANT_ID);
@@ -72,6 +73,8 @@ describe('TenantResolver (ADR-0030 §3: a request belongs to the tenant of the k
     ['a personal access token of a suspended tenant (Q4)', (r: TenantResolver) => r.stampFromPersonalAccessToken(SUSPENDED_PAT_HASH)],
     ['an API key of a suspended tenant (Q4)', (r: TenantResolver) => r.stampFromApiKey(SUSPENDED_HASH)],
     ['the return of an OIDC sign-in whose tenant was suspended since it started', (r: TenantResolver) => r.stampFromSignInAttempt(SUSPENDED)],
+    ['a public link of a suspended tenant (Q4)', (r: TenantResolver) => r.stampFromPublicLink(SUSPENDED)],
+    ['a public link that names a tenant the directory does not hold', (r: TenantResolver) => r.stampFromPublicLink(TEST_TENANT_ID)],
     ['a sign-in that names an organization the directory does not know', (r: TenantResolver) => r.stampFromTenantSlug('globex')],
     ['the return of an OIDC sign-in whose tenant the directory no longer holds', (r: TenantResolver) => r.stampFromSignInAttempt(TEST_TENANT_ID)],
   ])('answers none and stamps nothing for %s', async (_, ask) => {

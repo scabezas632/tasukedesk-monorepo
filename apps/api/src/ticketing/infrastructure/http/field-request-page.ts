@@ -1,6 +1,6 @@
 import { escapeHtml } from '../../../shared/infrastructure/http/escape-html.js';
 import { publicPageMoment } from '../../../shared/infrastructure/http/public-page-moment.js';
-import { renderConfirmation, renderPublicPage } from '../../../shared/infrastructure/http/public-page.js';
+import { DONE_ICON, renderConfirmation, renderPublicPage } from '../../../shared/infrastructure/http/public-page.js';
 import type { FieldAnswerProblem } from '../../application/field-request-answers.js';
 import type { FieldRequestPageField, FieldRequestPageReceivedField, FieldRequestPageView } from '../../application/get-field-request-page.js';
 import { attachmentCategoryOf } from '../../domain/attachment-category.js';
@@ -84,8 +84,6 @@ function alertOf(view: FieldRequestPageView, { unreadable, partlySaved }: FieldR
   // `data-unread` tells the script that nothing arrived, so the form the customer has is worth more than this one.
   return `<div class="message alert" role="alert" tabindex="-1" autofocus${unreadable === true ? ' data-unread' : ''}><p>${escapeHtml(said)}</p>${items.length === 0 ? '' : `<ul>${items.join('')}</ul>`}</div>`;
 }
-
-const DONE_ICON = '<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M4 10.5l4 4 8-9" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
 const untilOf = (view: FieldRequestPageView, copy: FieldRequestPageCopy): string => (view.expiresAt === null ? '' : copy.until(publicPageMoment(view.expiresAt, view.locale, view.appearance.timeZone)));
 

@@ -492,6 +492,10 @@ Los elementos son:
   - **Los certificados** que da un artículo o una ruta, si un editor lo pidió, están en «Mis certificados»
     (`GET /v1/me/certificates`). Llevan el nombre que manda el claim `name` del token del cliente. Si estaba mal, se corrige en el
     producto: cuando el token trae el nuevo, la academia le ofrece actualizarlo. Con un correo en `name` no se emite ninguno.
+  - **El enlace público de un certificado** lo decide cada cliente en el suyo, si el administrador del producto encendió
+    «Certificados con enlace público» en Tasuke Dojo. La academia le da el enlace para copiar, «Compartir en LinkedIn», que
+    abre LinkedIn con ese enlace, y los datos que pide su perfil. Ni la academia ni la API le mandan nada a LinkedIn. Dentro de
+    un `<iframe>` de otro origen, los botones de copiar necesitan `allow="clipboard-write"`; sin él, avisan que no pudieron.
   - **Los videos** se piden recién cuando el cliente los pulsa, y el navegador los toma directo del almacén de la instalación,
     con una dirección temporal. «Automática» elige la calidad según la conexión y pasa a una más liviana si el video se
     corta; el cliente también puede elegirla.

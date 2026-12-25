@@ -27,10 +27,10 @@ cada una con su dirección:
 Lo que muestran:
 
 - **Comprobaciones:** las mismas de `doctor` (configuración, MongoDB y su replica set, migraciones, reloj, almacén de
-  adjuntos y de videos, proveedores de ingreso, `PUBLIC_URL`, cliente de Gmail y casillas), corridas por la propia API con su
-  entorno, cada una con su resultado y, si es un problema, su causa y su solución. El texto es el del informe de
-  `doctor`. Una revisión sirve 30 segundos (las pruebas salen a la red); «Revisar de nuevo» corre otra pasado ese tiempo,
-  y cada administrador tiene un límite de lecturas por minuto (429 con `Retry-After`). Nunca muestra un secreto.
+  adjuntos y de videos, proveedores de ingreso, `PUBLIC_URL`, dirección para clientes, cliente de Gmail y casillas), corridas
+  por la propia API con su entorno, cada una con su resultado y, si es un problema, su causa y su solución. El texto es el
+  del informe de `doctor`. Una revisión sirve 30 segundos (las pruebas salen a la red); «Revisar de nuevo» corre otra pasado
+  ese tiempo, y cada administrador tiene un límite de lecturas por minuto (429 con `Retry-After`). Nunca muestra un secreto.
 - **Direcciones para copiar:** `PUBLIC_URL`, la de retorno del ingreso de agentes (`<PUBLIC_URL>/auth/oidc/callback`) y
   la de las casillas de Gmail (`GMAIL_OAUTH_REDIRECT_URI`, o `<PUBLIC_URL>/mailboxes/callback`), cada una con un botón
   para copiarla tal cual en el cliente OAuth. Las de cada proveedor del entorno aparecen en su comprobación.

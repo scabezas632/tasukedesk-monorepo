@@ -89,7 +89,7 @@ describe('the academy of a customer (ADR-0170 §2, §8)', () => {
     const name = (academyName: string | null, who = boss) => settings(who, 'patch').send({ academyName });
     await name('Academia iBuilder', editor).expect(403);
     await name('  Academia iBuilder ').expect(204);
-    expect(knowledgeSettingsSchema.parse((await settings(boss).expect(200)).body)).toEqual({ suggestsArticles: false, academyName: 'Academia iBuilder', academyUrl: null });
+    expect(knowledgeSettingsSchema.parse((await settings(boss).expect(200)).body)).toMatchObject({ suggestsArticles: false, academyName: 'Academia iBuilder', academyUrl: null });
     expect((await academy(await w.customer())).name).toBe('Academia iBuilder');
     expect(w.problem(await name('x'.repeat(81)).expect(422))).toMatchObject({ code: 'INVALID_KNOWLEDGE_SETTINGS', field: 'academyName', reason: 'TOO_LONG' });
     await settings(boss, 'patch').send({ academyTitle: 'Academia iBuilder' }).expect(422);
@@ -115,7 +115,7 @@ describe('the academy of a customer (ADR-0170 §2, §8)', () => {
       for (const wrong of ['academia', 'http://app.example.com/academia', 'https://ana:clave@app.example.com']) expect(w.problem(await page(wrong).expect(422))).toMatchObject({ code: 'INVALID_KNOWLEDGE_SETTINGS', field: 'academyUrl', reason: 'INVALID' });
       await settings(boss, 'patch').send({ academyName: 'Academia iBuilder' }).expect(204);
       await page(` https://app.example.com/academia?tasuke-article=${enter} `).expect(204);
-      expect((await settings(boss).expect(200)).body).toEqual({ suggestsArticles: false, academyName: 'Academia iBuilder', academyUrl: 'https://app.example.com/academia' });
+      expect((await settings(boss).expect(200)).body).toMatchObject({ suggestsArticles: false, academyName: 'Academia iBuilder', academyUrl: 'https://app.example.com/academia' });
 
       const link = (id: string, title: string, matchesTopic: boolean) => ({ id, title, summary: 'Los pasos', url: `https://app.example.com/academia?tasuke-article=${id}`, matchesTopic });
       expect(await links(agent, { q: '', topicId })).toEqual([link(enter, 'Entrar', true), link(invoice, 'Bajar una factura', false)]);

@@ -112,6 +112,7 @@ export async function startRealStack(signingKeyPem: string, ports: StackPorts): 
         BOOTSTRAP_ADMIN_PROVIDER: ADMIN.provider,
         BOOTSTRAP_ADMIN_SUBJECT: ADMIN.subject,
         BOOTSTRAP_ADMIN_NAME: ADMIN.displayName,
+        CUSTOMER_PUBLIC_URL: apiUrl.replace('localhost', '127.0.0.1'), // the same server by its other name (ADR-0170 §8): only the public pages answer there
       }),
     );
     await Promise.all([waitFor('dev-idp', `${idpUrl}/.well-known/jwks.json`), waitFor('api', `${apiUrl}/v1/health`)]);

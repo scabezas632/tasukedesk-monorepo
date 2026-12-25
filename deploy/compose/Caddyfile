@@ -14,12 +14,16 @@
 	https_port {$HTTPS_PORT:443}
 }
 
-{$PUBLIC_URL} {
+(every_site) {
 	encode zstd gzip
 	header -Server
 	# HSTS only over https: on an http://localhost trial it would mean nothing, and browsers ignore it there anyway.
 	@https protocol https
 	header @https Strict-Transport-Security "max-age=31536000"
+}
+
+{$PUBLIC_URL} {
+	import every_site
 
 	# Every route of the API starts with /v1 (ADR-0016); the API authenticates and authorizes each one itself, as on the
 	# separate API name before ADR-0052. Nothing else of the API (no /v2, no unversioned route) is reachable from outside.
@@ -33,6 +37,16 @@
 	}
 }
 
-# Extra sites, e.g. the API's old name kept during a move from two names (sites/legacy-api-domain.caddy.example,
-# docs/13-instalacion.md). No file: nothing imported.
+# The address for the customers, optional (CUSTOMER_PUBLIC_URL in .env, ADR-0170 §8, docs/13-instalacion.md), for example
+# https://academia.example.com, without a slash at the end (here it would be a path; the API does not start with one). Its
+# name must resolve to this server too; Caddy obtains its certificate. All of it goes to the API, which answers there the
+# public pages of the certificates and nothing else: never the panel, nor the rest of /v1.
+{$CUSTOMER_SITE} {
+	import every_site
+	reverse_proxy api:3000
+}
+
+# Extra sites, e.g. the API's old name kept during a move from two names (sites/legacy-api-domain.caddy.example), or a
+# former address for the customers (sites/former-customer-address.caddy.example; docs/13-instalacion.md). No file: nothing
+# imported.
 import /etc/caddy/sites/*.caddy

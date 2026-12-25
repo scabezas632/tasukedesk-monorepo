@@ -26,6 +26,14 @@ export class CertificateAnnulledError extends DomainError {
   }
 }
 
+/** ADR-0170 §7, «Certificados con enlace público»: the product keeps them private. */
+export class CertificateLinkNotOfferedError extends DomainError {
+  readonly code = 'CERTIFICATE_LINK_NOT_OFFERED';
+  constructor() {
+    super('The product offers no public link for its certificates');
+  }
+}
+
 /** The product sends no name of the person, or an address in its place. It is corrected there. */
 export class CertificateNameMissingError extends DomainError {
   readonly code = 'CERTIFICATE_NAME_MISSING';

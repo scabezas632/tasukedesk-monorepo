@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { createClient, TasukeApiError } from '@tasuke/sdk';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { answerExam, completeArticle, correctCertificate, openCertificate, readAcademy, readCertificates, readExam, readPath, readSection, searchArticles } from '../../src/api/academy-api.ts';
+import { answerExam, completeArticle, correctCertificate, openCertificate, readAcademy, readCertificates, readExam, readPath, readSection, searchArticles, shareCertificate } from '../../src/api/academy-api.ts';
 import { WidgetApi } from '../../src/api/widget-api.ts';
 import { startDevServer } from '../dev-server.ts';
 import { DEMO_ACADEMY, DEMO_ARTICLES, DEMO_EXAMS, DEMO_IMAGE, DEMO_PATHS, DEMO_VIDEO } from '../demo-articles.ts';
@@ -257,6 +257,31 @@ describe('the fake customer API', () => {
     expect(await openCertificate(ana, path.id)).toMatchObject({ annulledAt: expect.any(String) });
     await expect(correctCertificate(ana, path.id)).rejects.toMatchObject({ status: 409, code: 'CERTIFICATE_ANNULLED' });
     expect((await readCertificates(apiAs('bruno'))).items).toEqual([]);
+  });
+
+  it('gives a public link of a certificate while its person and the product offer it, always the same one', async () => {
+    const [customer, path] = ['ana-shares', DEMO_PATHS[1] as DemoPath];
+    const ana = apiAs(customer);
+    const offers = async (offered: boolean) => expect((await control('/certificates/links', { customer, offered })).status).toBe(204);
+    for (const { id } of (await readPath(ana, path.id)).articles) await completeArticle(ana, id, 1);
+    await expect(shareCertificate(ana, path.id, true)).rejects.toMatchObject({ status: 404, code: 'CERTIFICATE_NOT_FOUND' }); // it is issued by opening it
+    expect((await openCertificate(ana, path.id)).publicLink).toEqual({ shared: false, url: null });
+    const { publicLink } = await shareCertificate(ana, path.id, true);
+    expect(publicLink).toEqual({ shared: true, url: expect.stringMatching(/^https:\/\/academia\.example\.com\/v1\/public\/certificates\/[\w-]{43}$/) });
+    expect((await shareCertificate(ana, path.id, false)).publicLink).toEqual({ shared: false, url: null });
+    expect((await shareCertificate(ana, path.id, true)).publicLink).toEqual(publicLink);
+
+    await offers(false);
+    expect((await openCertificate(ana, path.id)).publicLink).toEqual({ shared: true, url: null });
+    expect((await shareCertificate(ana, path.id, false)).publicLink).toBeNull();
+    await expect(shareCertificate(ana, path.id, true)).rejects.toMatchObject({ status: 409, code: 'CERTIFICATE_LINK_NOT_OFFERED' });
+    await offers(true);
+
+    await shareCertificate(ana, path.id, true);
+    await control('/certificates/annul', { customer, id: path.id });
+    expect((await openCertificate(ana, path.id)).publicLink).toEqual(publicLink);
+    expect((await shareCertificate(ana, path.id, false)).publicLink).toBeNull();
+    await expect(shareCertificate(ana, path.id, true)).rejects.toMatchObject({ status: 409, code: 'CERTIFICATE_ANNULLED' });
   });
 
   it('refuses a token for another product', async () => {

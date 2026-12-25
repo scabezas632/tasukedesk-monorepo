@@ -1,9 +1,10 @@
 #!/bin/sh
-# Tests of scripts/install.sh --force with the stores of files it keeps from api.env, run by CI and by hand:
+# Tests of scripts/install.sh --force with what it keeps from the files it writes again, run by CI and by hand:
 # - the previous attachment store (ADR-0072 §4). The API refuses to start when ATTACHMENT_STORE_PREVIOUS describes the
 #   current store itself; the installer applies the same rule (attachments.config.ts, sameStore) and refuses before
 #   writing anything.
 # - the store of the academy's videos (ADR-0170 §1), without which the videos already uploaded would stop playing.
+# - the address for the customers (ADR-0170 §8), where the links already shared lead; and what Caddy gets of it.
 # Same needs as install-smoke.sh: openssl and Docker with the Compose plugin (only `docker compose config`). Nothing is
 # started.
 #
@@ -154,9 +155,35 @@ run_install
 grep -q '^ARTICLE_VIDEO_\|^AWS_' "$dir/api.env" && fail "a line of the videos or an access key was written"
 end_case
 
+# What `docker compose config` gives a service of the kit: its value of a variable, unquoted.
+given() {
+  (cd "$dir" && docker compose config "$1" 2>/dev/null) | sed -n "s/^ *$2: *//p" | tr -d "\"'"
+}
+install_args="$base --attachments gridfs"
+settings="$dir/.env"
+
+begin_case "without an address for the customers the API gets none, and Caddy a site nobody reaches"
+run_install
+[ "$status" -eq 0 ] || fail "exit status $status, expected 0"
+grep -q '^CUSTOMER_PUBLIC_URL=' "$settings" && fail "CUSTOMER_PUBLIC_URL was written"
+[ "$(given api CUSTOMER_PUBLIC_URL)" = '' ] || fail "the API gets $(given api CUSTOMER_PUBLIC_URL)"
+[ "$(given caddy CUSTOMER_SITE)" = 'http://unset.invalid:8099' ] || fail "Caddy gets $(given caddy CUSTOMER_SITE)"
+end_case
+
+begin_case "the address for the customers is kept, and the API and Caddy get it"
+printf 'CUSTOMER_PUBLIC_URL=https://academia.example.com\n' >> "$settings"
+run_install
+[ "$status" -eq 0 ] || fail "exit status $status, expected 0"
+[ "$(grep -cx 'CUSTOMER_PUBLIC_URL=https://academia.example.com' "$settings")" -eq 1 ] || fail "CUSTOMER_PUBLIC_URL is not there exactly once"
+for name in 'api CUSTOMER_PUBLIC_URL' 'caddy CUSTOMER_SITE'; do
+  # shellcheck disable=SC2086 # two arguments
+  [ "$(given $name)" = 'https://academia.example.com' ] || fail "$name is $(given $name)"
+done
+end_case
+
 if [ "$failures" -gt 0 ]; then
   printf '\n%s check(s) failed. Output of the last run:\n' "$failures"
   cat "$work/out.txt"
   exit 1
 fi
-printf '\nAll tests of the stores the installer keeps passed.\n'
+printf '\nAll tests of what the installer keeps passed.\n'

@@ -37,6 +37,7 @@ helm test tasuke-desk -n tasuke --logs
 | Ingreso de agentes | El documento de descubrimiento de cada proveedor OIDC o Google, y las direcciones de retorno que hay que autorizar en su cliente OAuth |
 | Casillas de correo | Con el cliente OAuth de Gmail: su ID y la dirección de retorno que hay que autorizar en Google (`<PUBLIC_URL>/mailboxes/callback`), la clave maestra que sella el acceso, las casillas conectadas, sin conectar y desconectadas, y los correos que fallaron 5 veces o más al entrar en la última semana (en cuarentena, `Tasuke/Error`). Solo cuenta: nunca muestra una dirección |
 | Dirección pública | Que el nombre de `PUBLIC_URL` resuelva y que su certificado sea válido para ese nombre y no venza en menos de 14 días (se omite con `http://localhost`) |
+| Dirección para clientes | Lo mismo con el nombre de `CUSTOMER_PUBLIC_URL` ([13](../13-instalacion/03-configuracion.md#dirección-para-clientes)). Sin esa dirección se omite (`CUSTOMER_PUBLIC_URL_UNSET`) |
 | Widget | Que la API tenga los dos archivos que sirve, el del widget (`/v1/widget/tasuke-widget.js`, [ADR-0113](../adr/0113-distribuir-el-widget-desde-la-api.md)) y el de la academia (`/v1/widget/tasuke-academy.js`, [ADR-0170](../adr/0170-academia-para-clientes.md)), en `WIDGET_BUNDLE_DIR` (por defecto `/app/widget`, donde los trae la imagen): sus formas precomprimidas y la versión de la dirección versionada. Cada archivo que falte es un aviso (`WIDGET_BUNDLE_MISSING`) que lo nombra: la API funciona igual y las rutas de ese archivo responden 404 |
 
 Cada problema trae un código estable (por ejemplo `MONGO_NOT_REPLICA_SET` o `PUBLIC_URL_CERT_INVALID`), su causa en una
@@ -46,7 +47,7 @@ scripts: `DOCTOR_SUMMARY {"status":…,"exitCode":…,"counts":…,"problems":[�
 Código de salida: `0` todo bien, `1` alguna falla, `2` solo avisos. Con `--allow-warnings` los avisos terminan en `0`
 (`helm test` lo usa por defecto, `doctor.allowWarnings`). Desde adentro de una red que no deja volver a su propia
 dirección pública, la conexión TLS a `PUBLIC_URL` solo da un aviso (`PUBLIC_URL_UNREACHABLE`): conviene probarla desde
-afuera con `curl -I <PUBLIC_URL>/v1/health`.
+afuera con `curl -I <PUBLIC_URL>/v1/health`. Vale lo mismo para la dirección para clientes, que a esa ruta responde 404.
 
 ## Los archivos del widget y de la academia
 

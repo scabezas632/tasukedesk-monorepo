@@ -1,6 +1,7 @@
 import { Inject, Injectable, Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import type { ConfigType } from '@nestjs/config';
+import { customerPublicUrlConfig } from '../config/customer-public-url.config.js';
 import { apiPublicUrlConfig } from '../identity/infrastructure/config/api-public-url.config.js';
 import { WidgetLogoUrls } from './infrastructure/http/widget-logo-urls.js';
 import type { ProductSlaReader } from './application/ports/product-sla.reader.js';
@@ -107,9 +108,9 @@ import { AUTOMATION_PRODUCT_DIRECTORY, AUTOMATION_PRODUCT_LIST, AUTOMATION_PRODU
 import { ProductsAutomationDirectory } from './infrastructure/automation-directories.js';
 import { CANNED_RESPONSE_PRODUCT_DIRECTORY, CANNED_RESPONSE_TEAM_DIRECTORY, CANNED_RESPONSE_TOPIC_DIRECTORY } from '../canned-responses/canned-responses.tokens.js';
 import { KnowledgeStoreModule } from '../knowledge/knowledge-store.module.js';
-import { KNOWLEDGE_APPEARANCE_DIRECTORY, KNOWLEDGE_CUSTOMER_SOURCE, KNOWLEDGE_PRODUCT_DIRECTORY, KNOWLEDGE_TOPIC_DIRECTORY } from '../knowledge/knowledge.tokens.js';
+import { KNOWLEDGE_APPEARANCE_DIRECTORY, KNOWLEDGE_CALENDAR, KNOWLEDGE_CUSTOMER_SOURCE, KNOWLEDGE_PRODUCT_DIRECTORY, KNOWLEDGE_PUBLIC_PAGE_APPEARANCE_DIRECTORY, KNOWLEDGE_TOPIC_DIRECTORY } from '../knowledge/knowledge.tokens.js';
 import { ProductsKnowledgeCustomerSource } from './infrastructure/products-knowledge-customer.source.js';
-import { ProductsKnowledgeProductDirectory, ProductsKnowledgeTopicDirectory } from './infrastructure/products-knowledge-product.directory.js';
+import { ProductsKnowledgeCalendar, ProductsKnowledgeProductDirectory, ProductsKnowledgeTopicDirectory } from './infrastructure/products-knowledge-product.directory.js';
 import { ProductsStatusBoardDirectory, TICKET_STATUS_BOARD_DIRECTORY } from './infrastructure/ticketing-status-board.directory.js';
 import { ProductsActivityDirectory, ProductsAliasDirectory, ProductsCompanyTagDirectory, ProductsCustomFieldFormDirectory, ProductsIntakeDirectory, ProductsInternalRequestTargetDirectory, ProductsStatusDirectory, ProductsReplySettingsDirectory, ProductsTagDirectory, ProductsTeamDirectory, ProductsTopicDirectory, ProductsWidgetOriginDirectory, ProductsWorkflowDirectory, ProductsWorkflowMigrationDirectory } from './infrastructure/ticketing-directories.js';
 import { TeamMembershipDirectory } from './infrastructure/team-membership.directory.js';
@@ -333,7 +334,7 @@ class ProductsTaskRegistration implements OnModuleInit {
  */
 @Module({
   // ConfigModule: the attachments' store choice, which the widget logos follow (ADR-0107 §21), and the public URL their addresses start with
-  imports: [MongoModule, EventingModule, SharedModule, SchedulingModule, AgentStoreModule, TicketStoreModule, EscalationStoreModule, ProductErasureModule, CannedResponseStoreModule, KnowledgeStoreModule, AutomationRuleStoreModule, WidgetAppearanceSettingsModule, IntegrationSettingsModule, ConfigModule.forFeature(attachmentsConfig), ConfigModule.forFeature(apiPublicUrlConfig)],
+  imports: [MongoModule, EventingModule, SharedModule, SchedulingModule, AgentStoreModule, TicketStoreModule, EscalationStoreModule, ProductErasureModule, CannedResponseStoreModule, KnowledgeStoreModule, AutomationRuleStoreModule, WidgetAppearanceSettingsModule, IntegrationSettingsModule, ConfigModule.forFeature(attachmentsConfig), ConfigModule.forFeature(apiPublicUrlConfig), ConfigModule.forFeature(customerPublicUrlConfig)],
   providers: [
     { provide: PRODUCT_MODEL, useFactory: (models: TenantModels) => models.model<ProductDoc>('Product', ProductSchema), inject: [TENANT_MODELS] },
     { provide: TEAM_MODEL, useFactory: (models: TenantModels) => models.model<TeamDoc>('Team', TeamSchema), inject: [TENANT_MODELS] },
@@ -556,7 +557,15 @@ class ProductsTaskRegistration implements OnModuleInit {
         new ProductsPublicPageAppearanceDirectory(appearances, new WidgetLogoUrls(config.publicUrl), sla),
       inject: [GetPublicWidgetAppearance, apiPublicUrlConfig.KEY, PRODUCT_SLA_READER],
     },
-    { provide: KNOWLEDGE_APPEARANCE_DIRECTORY, useExisting: TICKET_PUBLIC_PAGE_APPEARANCE_DIRECTORY }, // ADR-0170 §7: the logo of a certificate and the zone of its date
+    // ADR-0170 §7, §8: the logo of a certificate in the widget and, in its public page, the same one from the address of that page, which loads nothing from another.
+    { provide: KNOWLEDGE_APPEARANCE_DIRECTORY, useExisting: TICKET_PUBLIC_PAGE_APPEARANCE_DIRECTORY },
+    {
+      provide: KNOWLEDGE_PUBLIC_PAGE_APPEARANCE_DIRECTORY,
+      useFactory: (appearances: GetPublicWidgetAppearance, customers: ConfigType<typeof customerPublicUrlConfig>, api: ConfigType<typeof apiPublicUrlConfig>, sla: ProductSlaReader) =>
+        new ProductsPublicPageAppearanceDirectory(appearances, new WidgetLogoUrls(customers.url ?? api.publicUrl), sla),
+      inject: [GetPublicWidgetAppearance, customerPublicUrlConfig.KEY, apiPublicUrlConfig.KEY, PRODUCT_SLA_READER],
+    },
+    { provide: KNOWLEDGE_CALENDAR, useFactory: (sla: ProductSlaReader) => new ProductsKnowledgeCalendar(sla), inject: [PRODUCT_SLA_READER] },
     { provide: TICKET_REPLY_SETTINGS_DIRECTORY, useFactory: (products: ProductRepository) => new ProductsReplySettingsDirectory(products), inject: [PRODUCT_REPOSITORY] },
     ...SLA_POLICY_PROVIDERS, // ADR-0060: the policies, the assignments of companies and the SLA readers (`PRODUCT_SLA_READER`, `PRODUCT_POLICY_SLA_READER`)
     {
@@ -604,7 +613,7 @@ class ProductsTaskRegistration implements OnModuleInit {
     ...SLA_POLICY_EXPORTS,
     TICKET_TRIAGE_DIRECTORY,
     CANNED_RESPONSE_TEAM_DIRECTORY, CANNED_RESPONSE_TOPIC_DIRECTORY, CANNED_RESPONSE_PRODUCT_DIRECTORY,
-    KNOWLEDGE_PRODUCT_DIRECTORY, KNOWLEDGE_TOPIC_DIRECTORY, KNOWLEDGE_CUSTOMER_SOURCE, KNOWLEDGE_APPEARANCE_DIRECTORY,
+    KNOWLEDGE_PRODUCT_DIRECTORY, KNOWLEDGE_TOPIC_DIRECTORY, KNOWLEDGE_CUSTOMER_SOURCE, KNOWLEDGE_APPEARANCE_DIRECTORY, KNOWLEDGE_PUBLIC_PAGE_APPEARANCE_DIRECTORY, KNOWLEDGE_CALENDAR,
     AUTOMATION_PRODUCT_DIRECTORY, AUTOMATION_PRODUCT_NOTICES, AUTOMATION_PRODUCT_LIST,
     PRODUCT_GROUP_REPOSITORY, ...PRODUCT_GROUP_USE_CASES,
   ],

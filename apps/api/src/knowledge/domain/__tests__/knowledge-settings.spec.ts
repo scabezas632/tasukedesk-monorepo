@@ -13,11 +13,11 @@ const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const ANA = '00000000-0000-7000-8000-0000000000e1';
 const ctx = () => new DefaultDomainContextFactory(new FakeClock(new Date('2026-12-24T12:00:00.000Z')), new FakeIdGenerator()).create({ actor: { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ANA, tenantAdmin: false, memberships: [], teamIds: [] } });
 
-const values = (overrides: Partial<KnowledgeSettingsValues> = {}): KnowledgeSettingsValues => ({ suggestsArticles: false, academyName: null, academyUrl: null, ...overrides });
+const values = (overrides: Partial<KnowledgeSettingsValues> = {}): KnowledgeSettingsValues => ({ suggestsArticles: false, academyName: null, academyUrl: null, sharesCertificates: false, ...overrides });
 
-/** ADR-0170 §4, §8: «Sugerir artículos en el widget», «Nombre de la academia» and «Dirección de la academia», for each product. */
+/** ADR-0170 §4, §7, §8: «Sugerir artículos en el widget», «Nombre de la academia», «Dirección de la academia» and «Certificados con enlace público», for each product. */
 describe('the settings of the academy of a product', () => {
-  it('suggest nothing until somebody turns it on, and the academy has neither name nor page', () => {
+  it('suggest nothing and make no certificate public until somebody turns it on, and the academy has neither name nor page', () => {
     const settings = KnowledgeSettings.initial(PRODUCT);
     expect(settings.values).toEqual(values());
     expect(settings.version).toBe(0);
@@ -25,11 +25,11 @@ describe('the settings of the academy of a product', () => {
 
   it('are changed with an event that says which product and what it is now', () => {
     const settings = KnowledgeSettings.initial(PRODUCT);
-    const all = { suggestsArticles: true, academyName: 'Academia iBuilder', academyUrl: 'https://app.example.com/academia' };
+    const all = { suggestsArticles: true, academyName: 'Academia iBuilder', academyUrl: 'https://app.example.com/academia', sharesCertificates: true };
     expectOk(settings.change(all, ctx()));
     expect(settings.toSnapshot()).toMatchObject({ productId: PRODUCT, ...all, updatedBy: ANA, updatedAt: new Date('2026-12-24T12:00:00.000Z') });
     const [event] = settings.pullEvents();
-    expect(event).toMatchObject({ type: KNOWLEDGE_SETTINGS_CHANGED, aggregateType: 'KnowledgeSettings', aggregateId: PRODUCT, productId: PRODUCT, payload: { productId: PRODUCT, keys: ['suggestsArticles', 'academyName', 'academyUrl'], suggestsArticles: true } });
+    expect(event).toMatchObject({ type: KNOWLEDGE_SETTINGS_CHANGED, aggregateType: 'KnowledgeSettings', aggregateId: PRODUCT, productId: PRODUCT, payload: { productId: PRODUCT, keys: ['suggestsArticles', 'academyName', 'academyUrl', 'sharesCertificates'], suggestsArticles: true, sharesCertificates: true } });
     expect(knowledgeEventSchemas['knowledge.settings-changed'].safeParse(event?.payload).success).toBe(true);
   });
 
@@ -47,11 +47,13 @@ describe('the settings of the academy of a product', () => {
     expectOk(settings.change({ academyName: 'Academia iBuilder' }, ctx()));
     expectOk(settings.change({ suggestsArticles: true }, ctx()));
     expectOk(settings.change({ academyUrl: ' https://app.example.com ' }, ctx()));
-    expect(settings.values).toEqual({ suggestsArticles: true, academyName: 'Academia iBuilder', academyUrl: 'https://app.example.com/' });
+    expectOk(settings.change({ sharesCertificates: true }, ctx()));
+    expect(settings.values).toEqual({ suggestsArticles: true, academyName: 'Academia iBuilder', academyUrl: 'https://app.example.com/', sharesCertificates: true });
     expect(settings.pullEvents().map(({ payload }) => payload)).toEqual([
-      { productId: PRODUCT, keys: ['academyName'], suggestsArticles: false },
-      { productId: PRODUCT, keys: ['suggestsArticles'], suggestsArticles: true },
-      { productId: PRODUCT, keys: ['academyUrl'], suggestsArticles: true },
+      { productId: PRODUCT, keys: ['academyName'], suggestsArticles: false, sharesCertificates: false },
+      { productId: PRODUCT, keys: ['suggestsArticles'], suggestsArticles: true, sharesCertificates: false },
+      { productId: PRODUCT, keys: ['academyUrl'], suggestsArticles: true, sharesCertificates: false },
+      { productId: PRODUCT, keys: ['sharesCertificates'], suggestsArticles: true, sharesCertificates: true },
     ]);
   });
 

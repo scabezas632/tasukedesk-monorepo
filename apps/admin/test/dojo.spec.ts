@@ -1,25 +1,13 @@
-import { mkdirSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { platformAdminClient } from './support/admin-api';
 import { dojoPersonOf } from './support/dojo';
 import { message } from './support/messages';
+import { picture } from './support/pictures';
 import { agent as administrator } from './support/ports';
 import { seedWorkspace, signIn } from './support/seed';
 
 /** ADR-0170 §8, §9: Tasuke Dojo beside Desk, and who sees which. With `E2E_SCREENSHOTS=1` it also writes pictures for design review (git-ignored). */
-const directory = fileURLToPath(new URL('../.impeccable/review/', import.meta.url));
-async function picture(page: Page, name: string): Promise<void> {
-  if (process.env.E2E_SCREENSHOTS !== '1') return;
-  mkdirSync(directory, { recursive: true });
-  for (const [suffix, viewport] of [['', { width: 1440, height: 900 }], ['-mobile', { width: 390, height: 844 }]] as const) {
-    await page.setViewportSize(viewport);
-    await page.screenshot({ path: `${directory}${name}${suffix}.png` });
-  }
-  await page.setViewportSize({ width: 1280, height: 720 });
-}
-
 const switcher = (page: Page) => page.getByRole('navigation', { name: message('shell.applications.label') });
 const menu = (page: Page) => page.getByRole('navigation', { name: message('shell.nav.label') });
 const productInUse = (page: Page) => page.locator('[data-part="switcher-name"]');
@@ -111,7 +99,7 @@ test('the administrator gives, changes and removes a role of Dojo in «Personas�
   await picture(page, 'personas-desk');
 });
 
-test('the administrator of the product turns the suggestions of the widget on and names its academy, and nobody else has that page @critical', async ({ page, browser }) => {
+test('the administrator of the product turns the suggestions of the widget on, names its academy and lets its certificates be public, and nobody else has that page @critical', async ({ page, browser }) => {
   test.setTimeout(90_000);
   const world = await seedWorkspace();
   await signIn(page, world.agent);
@@ -129,9 +117,15 @@ test('the administrator of the product turns the suggestions of the widget on an
   await name.fill('Academia Obralia');
   await name.press('Enter');
   await expect(page.getByText(message('dojo.settings.academy.saved'))).toBeVisible();
+  const certificates = page.getByRole('switch', { name: message('dojo.settings.certificates.label') });
+  await expect(certificates).not.toBeChecked();
+  await certificates.press('Space');
+  await expect(page.getByText(message('dojo.settings.certificates.on'))).toBeVisible();
+  await expect(certificates).toBeFocused(); // while it was sent, too
   await page.reload();
   await expect(suggestions).toBeChecked();
   await expect(name).toHaveValue('Academia Obralia');
+  await expect(certificates).toBeChecked();
   await picture(page, 'dojo-settings-on');
 
   const other = await (await browser.newContext({ locale: 'es-ES', timezoneId: 'UTC' })).newPage();

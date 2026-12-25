@@ -200,7 +200,7 @@ describe('the exam as its editors see it', () => {
     const first = expectOk(await passers.execute({ actor: editor, kind: 'ARTICLE', id: articleId.toUpperCase(), limit: 1 }));
     expect(first).toEqual({ total: 2, people: [{ contactId: BETO, name: 'Beto Sosa', company: null, completedAt: at(2), certificate: null }], nextCursor: expect.any(String) as unknown });
     expect(expectOk(await passers.execute({ actor: editor, kind: 'ARTICLE', id: articleId, limit: 1, cursor: first.nextCursor ?? '' })).people).toEqual([{ contactId: ANA, name: 'Ana Rivas', company: 'Constructora Uno', completedAt: at(1), certificate: null }]);
-    const facts = { productId: PRODUCT, contactId: ANA, kind: 'PATH' as const, subjectId: pathId, name: 'Ana Rivas', title: 'Primeros pasos', academyName: 'Academia', examNumber: 1, earnedAt: at(3) };
+    const facts = { productId: PRODUCT, contactId: ANA, kind: 'PATH' as const, subjectId: pathId, name: 'Ana Rivas', title: 'Primeros pasos', academyName: 'Academia', examNumber: 1, earnedAt: at(3), earnedOn: '2027-01-03' };
     const certificate = expectOk(Certificate.issue(facts, contexts().create({ actor: customer })));
     expectOk(await certificates.save(certificate));
     expect(expectOk(await passers.execute({ actor: editor, kind: 'PATH', id: pathId }))).toMatchObject({ total: 1, people: [{ contactId: ANA, completedAt: at(3), certificate: { id: certificate.id, issuedAt: at(3), annulment: null } }] });

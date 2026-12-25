@@ -15,7 +15,7 @@ import type { TestAppOptions } from './app.js';
 const COLLECTIONS = ['articles', 'article_versions', 'article_images', 'article_images.files', 'article_images.chunks', 'article_videos', 'article_readings', 'article_showings', 'learning_paths', 'learning_progress', 'exams', 'exam_attempts', 'certificates', 'knowledge_settings'];
 
 /** What the end-to-end tests of the academy share (ADR-0170): product A with a topic, who writes its articles in Dojo, who administers it, and the articles, published over HTTP. */
-export function academyWorld(options: Pick<TestAppOptions, 'articleVideos'> = {}) {
+export function academyWorld(options: Pick<TestAppOptions, 'articleVideos' | 'apiPublicUrl' | 'customerPublicUrl'> = {}) {
   const w = ticketingWorld(options);
   const logs = captureLogs();
   const people = { editor: {} as Headers, boss: {} as Headers, topicId: '' };

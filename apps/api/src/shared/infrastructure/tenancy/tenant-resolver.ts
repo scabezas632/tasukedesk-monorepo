@@ -60,6 +60,14 @@ export class TenantResolver {
     return this.stampedIfActive(Some(tenantId));
   }
 
+  /**
+   * ADR-0170 §7: a link anybody may open, which says its organization in its code. Nobody vouches for what it says, so it only tells where to look for what the link is of. Stamps that
+   * tenant if the directory holds it ACTIVE, and answers it.
+   */
+  async stampFromPublicLink(tenantId: TenantId): Promise<Option<TenantId>> {
+    return this.stampedIfActive(Some(tenantId));
+  }
+
   /** A refresh or a logout of a panel session (ADR-0040): the tenant of the session that holds the token (by its hash), by its standing; stamped if ACTIVE. */
   async stampFromSessionToken(tokenHash: string): Promise<CredentialTenant> {
     return this.standingOf(await this.directory.tenantOfSessionToken(tokenHash));

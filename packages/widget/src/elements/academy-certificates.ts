@@ -2,9 +2,12 @@ import { TasukeApiError } from '@tasuke/sdk';
 import type { CustomerCertificate, OfferedCertificate } from '@tasuke/sdk';
 import { css, html, nothing } from 'lit';
 import type { TemplateResult } from 'lit';
-import { correctCertificate, openCertificate } from '../api/academy-api.js';
+import { correctCertificate, openCertificate, shareCertificate } from '../api/academy-api.js';
+import type { WidgetApi } from '../api/widget-api.js';
 import { formatDay } from '../format/dates.js';
 import type { AcademyKey } from '../i18n/academy-messages.js';
+import { certificateLinkStyles, renderCertificateLink } from './academy-certificate-link.js';
+import type { LinkNews } from './academy-certificate-link.js';
 import { Overlay } from './academy-overlay.js';
 import type { AcademyHost } from './academy-paths.js';
 import { isGone, LatestRead, LOADING, reasonOf } from './academy-read.js';
@@ -13,6 +16,7 @@ import { check, chevron, info } from './icons.js';
 import { renderState } from './state-view.js';
 
 export const certificateStyles = css`
+  ${certificateLinkStyles}
   /* The one card with the brand of the product: the band and the logo of the panel's header, which are drawn for each other. */
   .article-view > .certificate {
     gap: 0;
@@ -91,17 +95,27 @@ export interface OpenCertificate {
   /** That of its article or its path. */
   readonly id: string;
   readonly content: Read<CustomerCertificate>;
-  /** It is being issued again, with the name their account has now. */
-  readonly correcting: boolean;
+  /** What is being changed of it, one thing at a time. */
+  readonly changing: Change | undefined;
   /** Why it could not be, when trying again may do. */
-  readonly problem: AcademyKey | undefined;
-  /** It has just been. */
-  readonly corrected: boolean;
+  readonly problem: { readonly of: Change; readonly reason: AcademyKey } | undefined;
+  /** What has just become of it. */
+  readonly news: AcademyKey | undefined;
+  /** And of its link, which is said beside it. */
+  readonly linkNews: LinkNews | undefined;
 }
 
-const QUIET = { correcting: false, problem: undefined, corrected: false } as const;
-/** What became of a certificate whose name cannot be corrected any more: opening it again says it. */
-const CHANGED = ['CERTIFICATE_ANNULLED', 'CERTIFICATE_NOT_FOUND'];
+/** Its name, which issues it again with the one their account has now, or whether it is public. */
+type Change = 'NAME' | 'LINK';
+
+const QUIET = { changing: undefined, problem: undefined, news: undefined, linkNews: undefined } as const;
+/** What a certificate cannot be changed for any more: it is opened again, which shows how it is, and what that does not say by itself. */
+const CHANGED = new Map<string, AcademyKey | undefined>([
+  ['CERTIFICATE_ANNULLED', undefined],
+  ['CERTIFICATE_NOT_FOUND', undefined],
+  ['CERTIFICATE_LINK_NOT_OFFERED', 'academy.linksNotOffered'],
+]);
+const NEWS = '[part~="certificate-news"]';
 
 /** The certificate a customer looks at (ADR-0170 §7). The API issues it the first time it is opened, with the name their product sends. */
 export class CertificateViewer extends Overlay<OpenCertificate> {
@@ -123,30 +137,58 @@ export class CertificateViewer extends Overlay<OpenCertificate> {
   }
 
   /** The name was corrected in the product: it is issued again with it. */
-  async correct(): Promise<void> {
+  correct(): Promise<void> {
+    return this.change('NAME', correctCertificate, () => ({ news: 'academy.nameCorrected' }));
+  }
+
+  /** «Hacer público mi certificado», or private again. */
+  share(shared: boolean): Promise<void> {
+    const key = shared ? 'academy.nowPublic' : 'academy.nowPrivate';
+    return this.change(
+      'LINK',
+      (api, id) => shareCertificate(api, id, shared),
+      ({ publicLink }) => (publicLink === null ? { news: key } : { linkNews: { key } }), // with nothing left to decide, what they pressed is gone
+    );
+  }
+
+  /** Something of it, to the clipboard. Where the page may not, it stays in sight to be copied by hand. */
+  async copy(value: string, of: AcademyKey): Promise<void> {
+    const { open } = this;
+    let key: AcademyKey = 'academy.copied';
+    try {
+      await navigator.clipboard.writeText(value);
+    } catch {
+      key = 'academy.notCopied'; // the browser refused, or the page is not a secure one and has no clipboard
+    }
+    if (open === undefined || this.open !== open || open.changing !== undefined) return; // they went on with something that has its own to say
+    this.show({ ...open, ...QUIET, linkNews: { key, of } });
+  }
+
+  private async change(changing: Change, ask: (api: WidgetApi, id: string) => Promise<CustomerCertificate>, done: (value: CustomerCertificate) => Partial<Pick<OpenCertificate, 'news' | 'linkNews'>>): Promise<void> {
     const [{ api }, { open }] = [this.host, this];
-    if (api === undefined || open?.content.kind !== 'ready' || open.correcting) return;
-    const sent: OpenCertificate = { ...open, ...QUIET, correcting: true };
+    if (api === undefined || open?.content.kind !== 'ready' || open.changing !== undefined) return;
+    const sent: OpenCertificate = { ...open, ...QUIET, changing };
     this.show(sent);
     try {
-      const value = await correctCertificate(api, open.id);
+      const value = await ask(api, open.id);
       if (this.open !== sent) return; // they left
-      this.moveTo('[part~="certificate-news"]');
-      this.show({ ...sent, ...QUIET, content: { kind: 'ready', value }, corrected: true });
+      const said = done(value);
+      if (said.news !== undefined) this.moveTo(NEWS);
+      this.show({ ...sent, ...QUIET, ...said, content: { kind: 'ready', value } });
     } catch (error) {
       if (this.open !== sent) return;
-      if (error instanceof TasukeApiError && CHANGED.includes(error.code)) return this.load();
-      this.show({ ...sent, correcting: false, problem: reasonOf(error) });
+      if (error instanceof TasukeApiError && CHANGED.has(error.code)) return this.load(CHANGED.get(error.code));
+      this.show({ ...sent, ...QUIET, problem: { of: changing, reason: reasonOf(error) } });
     }
   }
 
-  private async load(): Promise<void> {
+  private async load(news?: AcademyKey): Promise<void> {
     const [{ api }, { open }] = [this.host, this];
     if (api === undefined || open === undefined) return;
     const content = await this.read.of(openCertificate(api, open.id));
     if (content === undefined) return; // they left
-    if (open.correcting) this.moveTo('h2');
-    this.show({ ...QUIET, id: open.id, content });
+    if (open.changing !== undefined) this.moveTo(news === undefined ? 'h2' : NEWS);
+    this.show({ ...QUIET, news, id: open.id, content });
   }
 }
 
@@ -180,13 +222,14 @@ const dayOf = (host: AcademyHost, earnedOn: string): string => formatDay(earnedO
 
 /**
  * A certificate, in place of what it was opened from. Parts: `back`, `header`, `certificate`, `certificate-brand`, `certificate-logo`, `certificate-academy`, `certificate-name`,
- * `certificate-title`, `certificate-about`, `certificate-note`, `certificate-news`, `name-changed`, `correct-name`, `certificate-error`, `annulled`.
+ * `certificate-title`, `certificate-about`, `certificate-note`, `certificate-news`, `name-changed`, `correct-name`, `certificate-error`, `annulled`, and those of its link
+ * (`academy-certificate-link.ts`).
  */
 export function renderCertificate(host: AcademyHost, viewer: CertificateViewer, open: OpenCertificate, { text, leave }: { readonly text: string; readonly leave: () => void }): TemplateResult {
   return html`<div class="view article-view">
     <button type="button" class="quiet back" part="back" @click=${leave}>${text}</button>
     <header class="head" part="header"><h2 tabindex="-1">${host.t('academy.yourCertificate')}</h2></header>
-    <p class="certificate-news" part="certificate-news" role="status" tabindex="-1">${open.corrected ? host.t('academy.nameCorrected') : nothing}</p>
+    <p class="certificate-news" part="certificate-news" role="status" tabindex="-1">${open.news === undefined ? nothing : host.t(open.news)}</p>
     ${renderContent(host, viewer, open)}
   </div>`;
 }
@@ -196,15 +239,27 @@ function renderContent(host: AcademyHost, viewer: CertificateViewer, open: OpenC
   if (content.kind === 'loading') return renderState<AcademyKey>(host, { kind: 'loading', shape: 'list' });
   if (content.kind === 'error') return renderState<AcademyKey>(host, { kind: 'error', textKey: content.reason, ...(isGone(content.reason) ? { pose: 'searching' } : { retry: () => viewer.retry() }) });
   const { title, annulledAt, name, currentName } = content.value;
+  const link = renderLink(host, viewer, open, content.value);
   if (annulledAt !== null) {
     return html`<div class="card annulled" part="annulled">
-      <p class="annulled-title">${title}</p>
-      <p>${host.t('academy.annulledText', { date: formatDay(annulledAt, host.language) })}</p>
-    </div>`;
+        <p class="annulled-title">${title}</p>
+        <p>${host.t('academy.annulledText', { date: formatDay(annulledAt, host.language) })}</p>
+      </div>
+      ${link}`;
   }
   const renamed = currentName !== null && currentName !== name;
-  return html`${renderCard(host, content.value)} ${renamed ? renderNameChanged(host, viewer, open, currentName) : html`<p class="note" part="certificate-note">${host.t('academy.certificateNote')}</p>`}`;
+  return html`${renderCard(host, content.value)} ${renamed ? renderNameChanged(host, viewer, open, currentName) : html`<p class="note" part="certificate-note">${host.t('academy.certificateNote')}</p>`} ${link}`;
 }
+
+const problemOf = ({ problem }: OpenCertificate, of: Change): AcademyKey | undefined => (problem?.of === of ? problem.reason : undefined);
+
+const renderLink = (host: AcademyHost, viewer: CertificateViewer, open: OpenCertificate, certificate: CustomerCertificate): TemplateResult | typeof nothing =>
+  renderCertificateLink(
+    host,
+    certificate,
+    { busy: open.changing !== undefined, turning: open.changing === 'LINK', problem: problemOf(open, 'LINK'), news: open.linkNews },
+    { share: (shared) => void viewer.share(shared), copy: (value, of) => void viewer.copy(value, of) },
+  );
 
 /** What it says is said in this order too. */
 function renderCard(host: AcademyHost, { academyName, name, title, examNumber, earnedOn, logo }: CustomerCertificate): TemplateResult {
@@ -232,10 +287,11 @@ function renderLogo({ light, dark }: CustomerCertificate['logo']): TemplateResul
   >`;
 }
 
-function renderNameChanged(host: AcademyHost, viewer: CertificateViewer, { correcting, problem }: OpenCertificate, name: string): TemplateResult {
+function renderNameChanged(host: AcademyHost, viewer: CertificateViewer, open: OpenCertificate, name: string): TemplateResult {
+  const problem = problemOf(open, 'NAME');
   return html`<div class="card completion name-changed" part="name-changed">
     <p>${host.t('academy.nameChanged', { name })}</p>
-    <button type="button" class="action" part="correct-name" aria-disabled=${correcting ? 'true' : 'false'} @click=${() => void viewer.correct()}>${host.t(correcting ? 'academy.correctingName' : 'academy.correctName')}</button>
+    <button type="button" class="action" part="correct-name" aria-disabled=${open.changing === undefined ? 'false' : 'true'} @click=${() => void viewer.correct()}>${host.t(open.changing === 'NAME' ? 'academy.correctingName' : 'academy.correctName')}</button>
     ${problem === undefined ? nothing : html`<p class="field-error" part="certificate-error" role="alert">${host.t(problem)}</p>`}
   </div>`;
 }

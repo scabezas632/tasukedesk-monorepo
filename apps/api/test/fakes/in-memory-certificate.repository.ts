@@ -21,6 +21,10 @@ export class InMemoryCertificateRepository implements CertificateRepository {
     return Promise.resolve(this.found(this.of(contactId).find((row) => row.subjectId === canonicalUuid(subjectId))));
   }
 
+  findByCode(code: string): Promise<Option<Certificate>> {
+    return Promise.resolve(this.found(this.rows.values().find((row) => row.link?.code === code)));
+  }
+
   save(certificate: Certificate): Promise<Result<void, ConcurrencyError>> {
     const snapshot = certificate.toSnapshot();
     const another = this.of(snapshot.contactId).some((row) => row.subjectId === snapshot.subjectId && row.id !== snapshot.id);

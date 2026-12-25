@@ -1,13 +1,13 @@
-import { Controller, Get, Param, Put, UseGuards } from '@nestjs/common';
-import { customerCertificateSchema, offeredCertificateListSchema } from '@tasuke/contracts';
-import type { CustomerCertificate, OfferedCertificate, OfferedCertificateList } from '@tasuke/contracts';
+import { Body, Controller, Get, Param, Put, UseGuards } from '@nestjs/common';
+import { customerCertificateSchema, offeredCertificateListSchema, shareCertificateRequestSchema } from '@tasuke/contracts';
+import type { CustomerCertificate, OfferedCertificate, OfferedCertificateList, ShareCertificateRequest } from '@tasuke/contracts';
 import { z } from 'zod';
 import { ContactAuthGuard, CurrentContact } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
 import type { ContactActor } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
 import { ApiOk } from '../../../shared/infrastructure/http/openapi/api-ok.decorator.js';
 import { ApiProblems } from '../../../shared/infrastructure/http/openapi/api-problems.decorator.js';
 import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
-import { CorrectCertificateName, ListCustomerCertificates, OpenCertificate } from '../../application/customer-certificates.js';
+import { CorrectCertificateName, ListCustomerCertificates, OpenCertificate, ShareCertificate } from '../../application/customer-certificates.js';
 import type { CustomerCertificate as CustomerCertificateState, OfferedCertificate as OfferedCertificateState } from '../../application/customer-certificates.js';
 
 const certificatePath = z.object({ id: z.string().min(1).max(100) });
@@ -15,12 +15,13 @@ type CertificatePath = z.infer<typeof certificatePath>;
 
 const offeredCertificate = ({ annulledAt, ...certificate }: OfferedCertificateState): OfferedCertificate => ({ ...certificate, annulledAt: annulledAt?.toISOString() ?? null });
 
-const customerCertificate = ({ name, currentName, logo, issuedAt, ...certificate }: CustomerCertificateState): CustomerCertificate => ({
+const customerCertificate = ({ name, currentName, logo, issuedAt, publicLink, ...certificate }: CustomerCertificateState): CustomerCertificate => ({
   ...offeredCertificate(certificate),
   name,
   currentName,
   logo: { ...logo },
   issuedAt: issuedAt.toISOString(),
+  publicLink: publicLink === null ? null : { ...publicLink },
 });
 
 /** The certificates of a customer (ADR-0170 §7, §8), under `/v1/me`. Each has the id of the article or the path it is of. Only a customer gets in, and to their own (golden rule 9). */
@@ -31,6 +32,7 @@ export class CustomerCertificatesController {
     private readonly listCertificates: ListCustomerCertificates,
     private readonly openCertificate: OpenCertificate,
     private readonly correctName: CorrectCertificateName,
+    private readonly shareCertificate: ShareCertificate,
   ) {}
 
   /** «Mis certificados», the last one first: those that were issued, annulled ones included, and those the customer earned and never opened. It issues none. */
@@ -61,5 +63,16 @@ export class CustomerCertificatesController {
   @ApiProblems(401, 403, 404, 409, 422, 500, 503)
   async correct(@Param({ schema: certificatePath }) path: CertificatePath, @CurrentContact() actor: ContactActor): Promise<CustomerCertificate> {
     return customerCertificate(orProblem(await this.correctName.execute({ actor, certificateId: path.id })));
+  }
+
+  /**
+   * «Hacer público mi certificado» (ADR-0170 §7): from then on anybody with its link reads it, with the name it has, until the customer says otherwise. It is always the same link. 404
+   * `CERTIFICATE_NOT_FOUND` for one that was never opened; 409 `CERTIFICATE_LINK_NOT_OFFERED` while the product offers none, and `CERTIFICATE_ANNULLED`. Making it private again is never refused.
+   */
+  @Put(':id/public-link')
+  @ApiOk(customerCertificateSchema)
+  @ApiProblems(400, 401, 403, 404, 409, 422, 500, 503)
+  async share(@Param({ schema: certificatePath }) path: CertificatePath, @Body({ schema: shareCertificateRequestSchema }) body: ShareCertificateRequest, @CurrentContact() actor: ContactActor): Promise<CustomerCertificate> {
+    return customerCertificate(orProblem(await this.shareCertificate.execute({ actor, certificateId: path.id, shared: body.shared })));
   }
 }

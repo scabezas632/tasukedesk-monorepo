@@ -133,6 +133,10 @@ describe('hosted mode refuses the environment of the default tenant (S9)', () =>
     expect(refusal({ PUBLIC_URL: 'https://desk.example.com' }).variables).toEqual(['PUBLIC_URL']);
   });
 
+  it('fails the boot when CUSTOMER_PUBLIC_URL is set (ADR-0170 §8: there it waits for the domains of each organization)', () => {
+    expect(refusal({ CUSTOMER_PUBLIC_URL: 'https://academia.example.com' }).variables).toEqual(['CUSTOMER_PUBLIC_URL']);
+  });
+
   it('leaves single mode free to use them', () => {
     expect(parseTenancyEnv({ AGENT_IDENTITY_PROVIDERS: '[]', BOOTSTRAP_ADMIN_PROVIDER: 'google' }).mode).toBe(TenancyMode.SINGLE);
   });

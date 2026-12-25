@@ -19,6 +19,7 @@ las imágenes por la caché de extracción de ECR (paso 1) y la etiqueta por def
 
 ```yaml
 publicUrl: https://desk.tuempresa.com    # un nombre: /v1 a la API, el resto al panel
+# customerPublicUrl: https://academia.tuempresa.com   # opcional: ver «Dirección para clientes»
 
 api:
   image:
@@ -61,10 +62,11 @@ dos modos.
 El primer administrador ([13 §6](../13-instalacion/04-arranque-y-verificacion.md#6-primer-administrador): el código de configuración, o
 `BOOTSTRAP_ADMIN_*` en `api.env`) y el cliente de Google ([13 §3](../13-instalacion/02-imagenes-dns-y-google.md#3-cliente-oauth-de-google-workspace))
 son iguales que en Compose. El chart arma lo que depende de la topología y se niega a renderizar si `api.env` o
-`panel.env` lo repiten: `PORT`, `PUBLIC_URL` (o, con `hosts.*`, `API_PUBLIC_URL` y `PROBLEM_TYPE_BASE_URI`) y
-`TRUSTED_PROXIES` de la API; `NUXT_TASUKE_API_URL`, `PUBLIC_URL` (o `NUXT_PANEL_ORIGIN`), `NUXT_SESSION_PASSWORD` y
-`NUXT_TRUSTED_PROXY_HOPS` del panel; también falla si se definen `publicUrl` y `hosts.*` a la vez, o ninguno; `MIGRATIONS_AUTO_RUN` (ver «Actualizar»); `ATTACHMENT_STORE` y
-`ATTACHMENT_S3_*`, que salen de `api.attachments`; y `ARTICLE_VIDEO_*`, que salen de `api.articleVideos`.
+`panel.env` lo repiten: `PORT`, `PUBLIC_URL` (o, con `hosts.*`, `API_PUBLIC_URL` y `PROBLEM_TYPE_BASE_URI`),
+`CUSTOMER_PUBLIC_URL` y `TRUSTED_PROXIES` de la API; `NUXT_TASUKE_API_URL`, `PUBLIC_URL` (o `NUXT_PANEL_ORIGIN`),
+`NUXT_SESSION_PASSWORD` y `NUXT_TRUSTED_PROXY_HOPS` del panel; también falla si se definen `publicUrl` y `hosts.*` a la vez, o
+ninguno; `MIGRATIONS_AUTO_RUN` (ver «Actualizar»); `ATTACHMENT_STORE` y `ATTACHMENT_S3_*`, que salen de `api.attachments`; y
+`ARTICLE_VIDEO_*`, que salen de `api.articleVideos`.
 
 **Adjuntos** ([ADR-0049](../adr/0049-adjuntos.md)). `api.attachments.store: s3` guarda los archivos en el bucket con el rol
 de la ServiceAccount (IRSA): no hay claves de acceso en ningún valor ni Secret. Con `s3`, el chart exige `bucket` y
@@ -113,6 +115,49 @@ la espera es menor que el retraso de desregistro o si el plazo de terminación n
 `elbv2.k8s.aws/pod-readiness-gate-inject=enabled` del namespace (paso 6) completa el otro lado: un pod nuevo no cuenta
 como listo hasta que el ALB lo considera sano, así que el despliegue no detiene un pod viejo antes de tiempo.
 
+### Dirección para clientes
+
+Opcional ([ADR-0170](../adr/0170-academia-para-clientes.md) §8). `customerPublicUrl` es un origen `https` con un nombre propio,
+donde responden las páginas públicas de los certificados y nada más. Sin él, responden en la dirección de la instalación.
+Conviene definirlo antes de que un producto encienda «Certificados con enlace público», porque un enlace ya compartido no se
+puede corregir ([13](../13-instalacion/03-configuracion.md#dirección-para-clientes)).
+
+- El chart agrega ese nombre a la Ingress, con todas sus rutas hacia la API. Con `ingress.externalDns.enabled`, external-dns
+  crea también su registro, si está dentro de su `domain_name`; si no, hay que crearlo a mano hacia el mismo ALB.
+- El certificado de `ingress.certificateArn` tiene que cubrir los dos nombres.
+- El chart se niega a renderizar si es el nombre de `publicUrl` o de `hosts.*`, o si no es un origen `https` en minúsculas.
+
+**Si más adelante cambia, el nombre anterior tiene que redirigir** mientras haya enlaces que lo usen. Con el ALB alcanza con una
+Ingress más, que conserva su registro DNS y un certificado que lo cubra:
+
+```yaml
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: tasuke-desk-former-customer-address
+  namespace: tasuke
+  annotations:
+    alb.ingress.kubernetes.io/scheme: internet-facing
+    alb.ingress.kubernetes.io/group.name: <el de ingress.groupName>   # sin un grupo en común, se crea otro ALB
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTPS":443}]'
+    alb.ingress.kubernetes.io/certificate-arn: <ARN del certificado del nombre anterior>
+    alb.ingress.kubernetes.io/actions.redirect: >
+      {"type":"redirect","redirectConfig":{"host":"academia.tuempresa.com","path":"/#{path}","query":"#{query}","port":"443","protocol":"HTTPS","statusCode":"HTTP_301"}}
+spec:
+  ingressClassName: alb
+  rules:
+    - host: cursos.tuempresa.com          # el nombre anterior
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: redirect            # el nombre de la anotación actions.redirect
+                port:
+                  name: use-annotation
+```
+
 ### Casilla de correo (ADR-0048)
 
 `api.gmail.clientId` activa la conexión de casillas; el resto está en
@@ -143,7 +188,8 @@ correr el diagnóstico y qué falta (la dirección de retorno en Google y conect
 
 1. **DNS:** con external-dns, nada (el registro aparece solo en uno o dos minutos: `dig +short desk.tuempresa.com`).
    Sin él, leer el nombre del ALB, `kubectl get ingress -n tasuke -o jsonpath='{.items[0].status.loadBalancer.ingress[0].hostname}'`,
-   y crear un registro CNAME (o alias en Route 53) del nombre hacia él. Con `hosts.*`, uno por nombre.
+   y crear un registro CNAME (o alias en Route 53) del nombre hacia él. Con `hosts.*`, uno por nombre, y otro para la
+   dirección para clientes, si hay una.
 2. **Primer administrador:** `kubectl logs deploy/tasuke-desk-api -n tasuke | grep installation_setup_code` y abrir
    `<publicUrl>/setup` ([13 §6](../13-instalacion/04-arranque-y-verificacion.md#6-primer-administrador)). Con varias réplicas de la API, cada una
    escribe su código y cualquiera sirve.

@@ -27,13 +27,13 @@ describe('factsOf (allowlist: only ids and the known state facts survive)', () =
     expect(factsOf({ articleId: article, productId: product, number: 3, ...texts }, 'knowledge.article-published')).toEqual({ articleId: article, productId: product, number: 3 });
     expect(factsOf({ articleId: article, productId: product, ownerId: owner, reviewOn: '2027-06-24', ...texts }, 'knowledge.article-review-changed')).toEqual({ articleId: article, productId: product, ownerId: owner, reviewOn: '2027-06-24' });
     expect(factsOf({ articleId: article, productId: product, reviewOn: '2027-06-24' }, 'knowledge.article-renewed')).toEqual({ articleId: article, productId: product, reviewOn: '2027-06-24' });
-    const settings = { productId: product, keys: ['suggestsArticles', 'academyName', 'academyUrl'], suggestsArticles: true, ...texts };
-    expect(factsOf(settings, 'knowledge.settings-changed')).toEqual({ productId: product, keys: ['suggestsArticles', 'academyName', 'academyUrl'], suggestsArticles: true });
-    expect(factsOf({ productId: product, suggestsArticles: 'jane wrote' }, 'knowledge.settings-changed')).toEqual({ productId: product });
+    const settings = { productId: product, keys: ['suggestsArticles', 'academyName', 'academyUrl', 'sharesCertificates'], suggestsArticles: true, sharesCertificates: false };
+    expect(factsOf({ ...settings, ...texts }, 'knowledge.settings-changed')).toEqual(settings);
+    expect(factsOf({ productId: product, suggestsArticles: 'jane wrote', sharesCertificates: 'and more' }, 'knowledge.settings-changed')).toEqual({ productId: product });
     const exam = { articleId: article, productId: product, enabled: true, number: 2 };
     expect(factsOf({ ...exam, questions: ['¿Se cierra solo?'], ...texts }, 'knowledge.exam-changed')).toEqual(exam);
     const certificate = { certificateId: owner, productId: product, contactId: '00000000-0000-7000-8000-0000000000a4', articleId: article };
-    for (const type of ['issued', 'reissued', 'annulled']) expect(factsOf({ ...certificate, name: 'Ana Pérez', ...texts }, `knowledge.certificate-${type}`)).toEqual(certificate);
+    for (const type of ['issued', 'reissued', 'annulled', 'shared', 'unshared']) expect(factsOf({ ...certificate, name: 'Ana Pérez', code: 'c'.repeat(43), ...texts }, `knowledge.certificate-${type}`)).toEqual(certificate);
     expect(factsOf({ productId: product, number: 'IBU-1', reviewOn: '2027-06-24', suggestsArticles: true }, 'ticketing.ticket-opened')).toEqual({ productId: product });
   });
 

@@ -1,18 +1,21 @@
 import {
-  academyPathSchema, academySchema, completerListSchema, customerArticleSchema, customerCertificateSchema, customerExamSchema, issuedCertificateSchema, knowledgeProductListSchema, learningPathCreatedSchema,
+  academyPathSchema, academySchema, completerListSchema, customerArticleSchema, customerCertificateSchema, customerExamSchema, issuedCertificateSchema, knowledgeProductListSchema, knowledgeSettingsSchema, learningPathCreatedSchema,
   offeredCertificateListSchema, productUsagesSchema, readerDataListSchema,
 } from '@tasuke/contracts';
 import sharp from 'sharp';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { SetTenantAdmin } from '../src/identity/application/set-tenant-admin.js';
 import { academyWorld } from './support/academy-world.js';
+import { captureLogs } from './support/log-capture.js';
 import { expectOk } from './support/result.js';
 import { UNKNOWN, admin } from './support/ticketing-world.js';
 import type { Headers } from './support/ticketing-world.js';
 
 /** ADR-0170 §7, §9, §10 through the real app: customers open what they earned, and an editor annuls it. */
 describe('the certificates of the academy (ADR-0170 §7)', () => {
-  const { w, people, settings, published, leavesNoTrace } = academyWorld();
+  const [ACADEMY, DESK] = ['https://academia.example.com', 'https://desk.example.com'];
+  const { w, people, settings, published, leavesNoTrace } = academyWorld({ customerPublicUrl: ACADEMY, apiPublicUrl: DESK });
+  const logs = captureLogs();
   let { editor, boss } = people();
   const call = (academyName: string | null) => settings(boss, 'patch').send({ academyName }).expect(204);
   beforeEach(async () => {
@@ -51,6 +54,20 @@ describe('the certificates of the academy (ADR-0170 §7)', () => {
   const correct = (who: Headers, id: string) => put(`${CERTIFICATES}/${id}/name`, who);
   const passersOf = async (id: string) => completerListSchema.strict().parse((await get(`/v1/knowledge/exams/article/${id}/passes`, editor).expect(200)).body).items;
   const annul = (certificateId: string, reason: string, who = editor) => w.as(w.http.post(`/v1/knowledge/certificates/${certificateId}/annulment`), who).send({ reason });
+  /** «Certificados con enlace público», which is of the product, and «Hacer público mi certificado», which is of each person. */
+  const offer = (sharesCertificates: boolean) => settings(boss, 'patch').send({ sharesCertificates }).expect(204);
+  const share = (who: Headers, id: string, shared = true) => put(`${CERTIFICATES}/${id}/public-link`, who).send({ shared });
+  const turned = async (who: Headers, id: string, shared = true) => customerCertificateSchema.strict().parse((await share(who, id, shared).expect(200)).body).publicLink;
+  /** What anybody gets of a link, by default where it says. */
+  const visit = (link: string, host = new URL(link).host) => w.http.get(new URL(link).pathname).set('Host', host);
+  /** A certificate of Ana's that is public, and its link. */
+  const publicOne = async (): Promise<{ id: string; customer: Headers; link: string }> => {
+    const [id, customer] = [await examined(), await ana()];
+    await pass(customer, id);
+    await opened(customer, id);
+    await offer(true);
+    return { id, customer, link: (await turned(customer, id))?.url ?? '' };
+  };
   /** The kind of each event of a certificate, in order. */
   const recorded = async (): Promise<string[]> => {
     await w.dispatcher.drain();
@@ -71,7 +88,7 @@ describe('the certificates of the academy (ADR-0170 §7)', () => {
 
     const certificate = await opened(customer, id.toUpperCase());
     const logo = expect.stringMatching(/^https?:\/\/[^/]+\/v1\/widget\/logos\//) as unknown; // the only one there is, for both themes
-    expect(certificate).toEqual({ ...offer, name: 'Ana Ruiz', currentName: 'Ana Ruiz', logo: { light: logo, dark: logo }, issuedAt: expect.any(String) as unknown });
+    expect(certificate).toEqual({ ...offer, name: 'Ana Ruiz', currentName: 'Ana Ruiz', logo: { light: logo, dark: logo }, issuedAt: expect.any(String) as unknown, publicLink: null });
     await w.http.get(new URL(certificate.logo.light ?? '').pathname).expect(200).expect('content-type', /^image\//);
 
     await call('Otra academia');
@@ -168,6 +185,69 @@ describe('the certificates of the academy (ADR-0170 §7)', () => {
     expect([await counted(customer), await recorded()]).toEqual([1, ['issued', 'annulled']]);
   });
 
+  it('has a page anybody reads while the product and its person want it, always at the same link', async () => {
+    const [id, customer] = [await examined(), await ana()];
+    await pass(customer, id);
+    expect(w.problem(await share(customer, id).expect(404)).code).toBe('CERTIFICATE_NOT_FOUND'); // it was never opened
+    expect([(await opened(customer, id)).publicLink, w.problem(await share(customer, id).expect(409)).code]).toEqual([null, 'CERTIFICATE_LINK_NOT_OFFERED']);
+    await offer(true);
+    expect((await opened(customer, id)).publicLink).toEqual({ shared: false, url: null });
+    const publicLink = await turned(customer, id);
+    expect(publicLink).toEqual({ shared: true, url: expect.stringMatching(/^https:\/\/academia\.example\.com\/v1\/public\/certificates\/[\w-]{43}$/) as unknown });
+    const link = publicLink?.url ?? '';
+
+    const page = await visit(link).set('Accept-Language', 'es').expect(200);
+    for (const said of ['Ana Ruiz', 'Aprobó', 'Cambiar la clave', 'Academia iBuilder', 'Es auténtico']) expect(page.text).toContain(said);
+    for (const kept of ['ana@example.test', 'ana-1', id, w.productA]) expect(page.text).not.toContain(kept);
+    expect(page.headers).toMatchObject({ 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex' });
+
+    await offer(false);
+    await visit(link).expect(404);
+    expect((await opened(customer, id)).publicLink).toEqual({ shared: true, url: null });
+    await offer(true);
+    await visit(link).expect(200);
+    expect(await turned(customer, id, false)).toEqual({ shared: false, url: null });
+    expect((await visit(link).expect(404)).text).not.toContain('Ana Ruiz');
+    expect([await turned(customer, id), await turned(customer, id)]).toEqual([publicLink, publicLink]);
+    expect(await recorded()).toEqual(['issued', 'shared', 'unshared', 'shared']);
+  });
+
+  it('says in its page that it was annulled, and no longer whose it was', async () => {
+    const { id, customer, link } = await publicOne();
+    await annul((await passersOf(id))[0]?.certificate?.id ?? '', 'Lo hizo otra persona').expect(200);
+    const page = await visit(link).set('Accept-Language', 'es').expect(200);
+    expect(page.text).toContain('Certificado anulado');
+    expect(page.text).not.toMatch(/Ana Ruiz|otra persona|auténtico/);
+    expect((await opened(customer, id)).publicLink).toEqual({ shared: true, url: link });
+    expect([await turned(customer, id, false), w.problem(await share(customer, id).expect(409)).code]).toEqual([null, 'CERTIFICATE_ANNULLED']);
+    await visit(link).expect(404);
+  });
+
+  it('is offered with a public link by who administers the product, who reads where the links are', async () => {
+    const read = async () => knowledgeSettingsSchema.strict().parse((await settings(boss).expect(200)).body);
+    expect(await read()).toMatchObject({ sharesCertificates: false, certificateAddress: { url: ACADEMY, forCustomers: true } });
+    await settings(editor, 'patch').send({ sharesCertificates: true }).expect(403);
+    await offer(true);
+    expect(await read()).toMatchObject({ sharesCertificates: true, academyName: 'Academia iBuilder' });
+    await w.dispatcher.drain();
+    const audited = await w.connection.collection('audit_entries').find({ eventType: 'knowledge.settings-changed', 'facts.keys': 'sharesCertificates' }).toArray();
+    expect(audited.map(({ facts }) => facts as unknown)).toEqual([{ productId: w.productA, keys: ['sharesCertificates'], suggestsArticles: false, sharesCertificates: true }]);
+  });
+
+  it('answers at the address for the customers with its logo, where nothing else does, and that of the installation leads there', async () => {
+    const image = await sharp({ create: { width: 200, height: 50, channels: 4, background: '#0f766e' } }).png().toBuffer();
+    await w.as(w.http.put(`/v1/products/${w.productA}/brand/logos/light`), boss).attach('file', image, 'logo.png').expect(200);
+    const { customer, link } = await publicOne();
+    const logo = /<img src="([^"]+)"/.exec((await visit(link).expect(200)).text)?.[1] ?? '';
+    expect(logo).toMatch(/^https:\/\/academia\.example\.com\/v1\/widget\/logos\//);
+    await visit(logo).expect(200).expect('content-type', /^image\//);
+
+    const [academy, desk] = [new URL(ACADEMY).host, new URL(DESK).host];
+    for (const path of ['/', '/v1/health', '/v1/knowledge/products', CERTIFICATES, '/v1/public/field-requests/x']) await w.as(w.http.get(path).set('Host', academy), customer).expect(404).expect('content-type', /^text\/html/);
+    await w.http.get('/v1/health').set('Host', desk).expect(200);
+    await visit(link, desk).expect(301).expect('location', link);
+  });
+
   it('is of who earned it, and of nobody else', async () => {
     const id = await examined();
     const group = await w.group();
@@ -177,12 +257,14 @@ describe('the certificates of the academy (ADR-0170 §7)', () => {
     expect(await opened(member, id)).toMatchObject({ name: 'Gina Grupo', academyName: 'Academia iBuilder' });
     for (const other of [await ana(), await w.customer({}, w.productB, 'B')]) {
       expect([await listed(other), await refused(other, id), w.problem(await correct(other, id).expect(404)).code]).toEqual([[], 'CERTIFICATE_NOT_FOUND', 'CERTIFICATE_NOT_FOUND']);
+      for (const shared of [true, false]) expect(w.problem(await share(other, id, shared).expect(404)).code).toBe('CERTIFICATE_NOT_FOUND');
     }
     for (const unknown of [UNKNOWN, 'nada']) expect(await refused(member, unknown)).toBe('CERTIFICATE_NOT_FOUND');
     for (const who of [w.agent(w.ada), editor, w.service(w.serviceKeyA)]) {
       await get(CERTIFICATES, who).expect(401);
       await put(`${CERTIFICATES}/${id}`, who).expect(401);
       await correct(who, id).expect(401);
+      await share(who, id).expect(401);
     }
   });
 
@@ -196,19 +278,26 @@ describe('the certificates of the academy (ADR-0170 §7)', () => {
     expect([await w.count('certificates'), await recorded()]).toEqual([1, ['issued']]);
   });
 
-  it('says the name and the reason in no log, event or audit entry', async () => {
+  it('says the name, the reason and the link in no log, event or audit entry', async () => {
     const id = await examined();
     const customer = await ana('Ana Palabrasecreta');
     await pass(customer, id);
     await opened(customer, id);
+    await offer(true);
+    logs.start();
+    logs.expectLive();
+    const code = new URL((await turned(customer, id))?.url ?? '').pathname.split('/').at(-1) ?? '';
+    for (const host of [ACADEMY, DESK]) await visit(`${host}/v1/public/certificates/${code}`);
+    expect(code).toHaveLength(43);
+    for (const line of logs.lines) for (const secret of ['Palabrasecreta', code]) expect(line).not.toContain(secret);
     const certificateId = (await passersOf(id))[0]?.certificate?.id ?? '';
     await annul(certificateId, 'Motivo Palabrasecreta').expect(200);
     await w.dispatcher.drain();
     const contactId = (await passersOf(id))[0]?.contactId;
     const audited = await w.connection.collection('audit_entries').find({ eventType: /^knowledge\.certificate/ }).toArray();
-    expect(audited.map(({ facts }) => facts as unknown)).toEqual(Array(2).fill({ certificateId, productId: w.productA, contactId, articleId: id }));
-    for (const collection of ['audit_entries', 'outbox']) expect(JSON.stringify(await w.connection.collection(collection).find({ eventType: /certificate/ }).toArray())).not.toMatch(/Palabrasecreta|example\.test/);
-    expect(JSON.stringify(await w.connection.collection('outbox').find({ type: /certificate/ }).toArray())).not.toMatch(/Palabrasecreta|example\.test/);
+    expect(audited.map(({ facts }) => facts as unknown)).toEqual(Array(3).fill({ certificateId, productId: w.productA, contactId, articleId: id }));
+    const kept = JSON.stringify([audited, await w.connection.collection('outbox').find({ type: /certificate/ }).toArray()]);
+    for (const secret of ['Palabrasecreta', 'example.test', code]) expect(kept).not.toContain(secret);
     await leavesNoTrace('Motivoquenoestá', async () => {
       await annul(certificateId, 'Motivoquenoestá').expect(409);
       await get('/v1/me/articles/' + id, customer).expect(200);
@@ -216,23 +305,30 @@ describe('the certificates of the academy (ADR-0170 §7)', () => {
   });
 
   it('goes with the person who asks to be erased, and with its product, which says how many it gave', async () => {
-    const id = await examined();
-    const [customer, beto] = [await ana(), await w.customer({ sub: 'beto-1', name: 'Beto Paz', email: 'beto@example.test' })];
-    for (const who of [customer, beto]) {
-      await pass(who, id);
-      await opened(who, id);
-    }
+    const { id, customer, link } = await publicOne();
+    const beto = await w.customer({ sub: 'beto-1', name: 'Beto Paz', email: 'beto@example.test' });
+    await pass(beto, id);
+    await opened(beto, id);
+    const other = (await turned(beto, id))?.url ?? '';
+    await visit(link).expect(200);
     const contactId = (await passersOf(id)).find(({ name }) => name === 'Ana Ruiz')?.contactId ?? '';
     const kept = async () => readerDataListSchema.strict().parse((await get(`/v1/knowledge/readers/${contactId}`, boss).expect(200)).body).items;
     expect(await kept()).toEqual([{ productId: w.productA, readings: 0, completed: 1, passed: 1, attempts: 1, certificates: 1 }]);
     await w.as(w.http.delete(`/v1/knowledge/products/${w.productA}/readers/${contactId}`), boss).expect(204);
     expect([await kept(), await listed(customer), await refused(customer, id), await w.count('certificates')]).toEqual([[], [], 'CERTIFICATE_NOT_FOUND', 1]);
+    await visit(link).expect(404);
+    await visit(other).expect(200);
 
     expectOk(await w.app.get(SetTenantAdmin).execute({ actor: admin, agentId: w.root, tenantAdmin: true })); // who may delete a product (ADR-0115)
     const root = w.agent(w.root);
     await w.as(w.http.post(`/v1/products/${w.productA}/deactivate`), root).expect(204);
+    await visit(other).expect(404); // Beto cannot come in to make it private
+    await w.as(w.http.post(`/v1/products/${w.productA}/reactivate`), root).expect(204);
+    await visit(other).expect(200);
+    await w.as(w.http.post(`/v1/products/${w.productA}/deactivate`), root).expect(204);
     expect(productUsagesSchema.parse((await get(`/v1/products/${w.productA}/usages`, root).expect(200)).body).toDelete).toMatchObject({ articles: 1, certificates: 1 });
     await w.as(w.http.delete(`/v1/products/${w.productA}`), root).expect(204);
     expect(await w.count('certificates')).toBe(0);
+    await visit(other).expect(404);
   });
 });

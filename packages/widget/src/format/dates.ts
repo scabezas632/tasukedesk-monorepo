@@ -33,6 +33,13 @@ export function formatShortDay(iso: string, locale: Locale, now: Date, timeZone?
 /** A day such as «12 oct 2026», in the reader's time zone unless one is given. */
 export const formatDay = (iso: string, locale: Locale, timeZone?: string): string => format(iso, locale, timeZone, false);
 
+/** A month such as «octubre de 2026», in the reader's time zone unless one is given. */
+export function formatMonth(iso: string, locale: Locale, timeZone?: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  return new Intl.DateTimeFormat(TAGS[locale], { month: 'long', year: 'numeric', ...(timeZone === undefined ? {} : { timeZone }) }).format(date);
+}
+
 /** A day and a time such as «12 oct 2026, 09:14». */
 export const formatDayTime = (iso: string, locale: Locale, timeZone?: string): string => format(iso, locale, timeZone, true);
 

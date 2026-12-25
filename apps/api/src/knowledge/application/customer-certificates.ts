@@ -8,7 +8,7 @@ import type { Option, Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import { wallOf } from '../../shared/kernel/zoned-time.js';
 import type { ArticleRepository } from '../domain/article.repository.js';
-import { CertificateNotFoundError } from '../domain/certificate.errors.js';
+import { CertificateLinkNotOfferedError, CertificateNotFoundError } from '../domain/certificate.errors.js';
 import type { CertificateAnnulledError, CertificateNameMissingError } from '../domain/certificate.errors.js';
 import type { CertificateRepository } from '../domain/certificate.repository.js';
 import { Certificate, certificateNameOf } from '../domain/certificate.js';
@@ -21,7 +21,9 @@ import type { LearningPathRepository } from '../domain/learning-path.repository.
 import { byTitle } from '../domain/topic-shelves.js';
 import { changeCertificate } from './change-certificate.js';
 import { progressOf } from './customer-paths.js';
+import type { CertificateLinks } from './ports/certificate-links.js';
 import type { KnowledgeAppearanceDirectory } from './ports/knowledge-appearance.directory.js';
+import type { KnowledgeCalendar } from './ports/knowledge-calendar.js';
 import type { KnowledgeCustomerSource } from './ports/knowledge-customer.source.js';
 import type { KnowledgeReaderNames } from './ports/knowledge-reader-names.js';
 import type { LearningProgressStore } from './ports/learning-progress.store.js';
@@ -31,24 +33,31 @@ export interface CustomerCertificatesDeps {
   readonly articles: Pick<ArticleRepository, 'listPublished'>;
   readonly paths: Pick<LearningPathRepository, 'listPublished'>;
   readonly exams: Pick<ExamRepository, 'askedOfPaths' | 'certifyingArticles'>;
-  readonly settings: Pick<KnowledgeSettingsRepository, 'academyNames'>;
+  readonly settings: Pick<KnowledgeSettingsRepository, 'academyNames' | 'of'>;
   readonly progress: Pick<LearningProgressStore, 'of' | 'hold'>;
   readonly customers: Pick<KnowledgeCustomerSource, 'academyOf' | 'reads'>;
   /** What the products call each person now. */
   readonly people: KnowledgeReaderNames;
   readonly appearances: KnowledgeAppearanceDirectory;
+  readonly calendar: KnowledgeCalendar;
+  readonly links: Pick<CertificateLinks, 'codeFor' | 'urlOf'>;
   readonly unitOfWork: UnitOfWork;
   readonly contexts: DomainContextFactory;
 }
 
 /** A certificate before opening it, also before it is issued. */
-export interface OfferedCertificate extends Pick<CertificateFacts, 'kind' | 'title' | 'academyName' | 'examNumber'> {
+export interface OfferedCertificate extends Pick<CertificateFacts, 'kind' | 'title' | 'academyName' | 'examNumber' | 'earnedOn'> {
   /** That of the article or the path it is of: a customer has one of each. */
   readonly id: string;
-  /** The day it was where the product is, in ISO form. */
-  readonly earnedOn: string;
   /** `null` while it is valid. */
   readonly annulledAt: Date | null;
+}
+
+/** ADR-0170 §7, «Hacer público mi certificado»: how its person left it. */
+export interface CertificatePublicLink {
+  readonly shared: boolean;
+  /** Where its page answers; `null` while it does not: they keep it private, or their product keeps them all so. */
+  readonly url: string | null;
 }
 
 export interface CustomerCertificate extends OfferedCertificate {
@@ -58,6 +67,8 @@ export interface CustomerCertificate extends OfferedCertificate {
   readonly currentName: string | null;
   readonly logo: PublicPageAppearance['logo'];
   readonly issuedAt: Date;
+  /** `null` while there is nothing to decide: it is private, and the product offers no link or it was annulled. */
+  readonly publicLink: CertificatePublicLink | null;
 }
 
 type Held = CertificateSnapshot | EarnedCertificate;
@@ -87,21 +98,32 @@ async function earnedBy(deps: Pick<CustomerCertificatesDeps, 'articles' | 'paths
   return earnedCertificates(academy, progress);
 }
 
-const offerOf = (held: Held, timeZone: string): OfferedCertificate => ({
+/** The day an instant is in a zone, in ISO form. */
+const dayIn = (timeZone: string, at: Date): string => new Date(wallOf(timeZone, at.getTime())).toISOString().slice(0, 10);
+
+const offerOf = (held: Held, earnedOn: string): OfferedCertificate => ({
   id: held.subjectId,
   kind: held.kind,
   title: held.title,
   academyName: held.academyName,
   examNumber: held.examNumber,
-  earnedOn: new Date(wallOf(timeZone, held.earnedAt.getTime())).toISOString().slice(0, 10),
+  earnedOn,
   annulledAt: 'annulment' in held ? (held.annulment?.at ?? null) : null,
 });
 
 const nameOf = async (people: KnowledgeReaderNames, contactId: string): Promise<string> => (await people.namesOf([contactId])).get(contactId)?.name ?? '';
 
-async function viewOf({ people, appearances }: Pick<CustomerCertificatesDeps, 'people' | 'appearances'>, certificate: CertificateSnapshot): Promise<CustomerCertificate> {
-  const [current, { logo, timeZone }] = await Promise.all([nameOf(people, certificate.contactId), appearances.appearanceOf(certificate.productId)]);
-  return { ...offerOf(certificate, timeZone), name: certificate.name, currentName: certificateNameOf(current) ?? null, logo, issuedAt: certificate.issuedAt };
+function publicLinkOf(links: Pick<CertificateLinks, 'urlOf'>, { link, annulment }: CertificateSnapshot, offered: boolean): CertificatePublicLink | null {
+  if (link?.shared === true) return { shared: true, url: offered ? links.urlOf(link.code) : null };
+  return offered && annulment === null ? { shared: false, url: null } : null;
+}
+
+type ViewDeps = Pick<CustomerCertificatesDeps, 'people' | 'appearances' | 'settings' | 'links'>;
+
+async function viewOf({ people, appearances, settings, links }: ViewDeps, certificate: CertificateSnapshot): Promise<CustomerCertificate> {
+  const { productId, contactId, name, issuedAt } = certificate;
+  const [current, { logo }, { values }] = await Promise.all([nameOf(people, contactId), appearances.appearanceOf(productId), settings.of(productId)]);
+  return { ...offerOf(certificate, certificate.earnedOn), name, currentName: certificateNameOf(current) ?? null, logo, issuedAt, publicLink: publicLinkOf(links, certificate, values.sharesCertificates) };
 }
 
 /** The one issued to the customer, while they read the product it is of. */
@@ -113,19 +135,16 @@ async function issuedTo({ certificates, customers }: Pick<CustomerCertificatesDe
 
 /** ADR-0170 §8: «Mis certificados», the last one first. Those they earned are here before they are issued, which is what opening one does. */
 export class ListCustomerCertificates {
-  constructor(private readonly deps: Omit<CustomerCertificatesDeps, 'people' | 'unitOfWork' | 'contexts'>) {}
+  constructor(private readonly deps: Omit<CustomerCertificatesDeps, 'people' | 'appearances' | 'links' | 'unitOfWork' | 'contexts'>) {}
 
   async execute({ actor }: { readonly actor: ActorRef }): Promise<readonly OfferedCertificate[]> {
     const academy = await this.deps.customers.academyOf(actor);
     if (actor.type !== 'CONTACT' || academy.isNone()) return [];
     const { productIds } = academy.unwrap();
     const [issued, earned] = await Promise.all([this.deps.certificates.listOf(actor.contactId, productIds), earnedBy(this.deps, actor, productIds)]);
-    const held = heldBy(issued, earned);
-    const zones = new Map(
-      await Promise.all([...new Set(held.map(({ productId }) => productId))].map(async (productId) => [productId, (await this.deps.appearances.appearanceOf(productId)).timeZone] as const)),
-    );
-    return held
-      .map((certificate) => ({ at: certificate.earnedAt.getTime(), offer: offerOf(certificate, zones.get(certificate.productId) ?? 'UTC') }))
+    const zones = new Map(await Promise.all([...new Set(earned.map(({ productId }) => productId))].map(async (productId) => [productId, await this.deps.calendar.timeZoneOf(productId)] as const)));
+    return heldBy(issued, earned)
+      .map((held) => ({ at: held.earnedAt.getTime(), offer: offerOf(held, 'earnedOn' in held ? held.earnedOn : dayIn(zones.get(held.productId) ?? 'UTC', held.earnedAt)) }))
       .sort((a, b) => b.at - a.at || byTitle(a.offer, b.offer))
       .map(({ offer }) => offer);
   }
@@ -153,7 +172,8 @@ export class OpenCertificate {
     const { contactId } = actor;
     const earned = (await earnedBy(this.deps, actor, academy.unwrap().productIds)).find((one) => one.subjectId === subjectId);
     if (earned === undefined) return Err(new CertificateNotFoundError());
-    const written = Certificate.issue({ ...earned, contactId, name: await nameOf(this.deps.people, contactId) }, this.deps.contexts.create({ actor, correlationId }));
+    const [name, timeZone] = await Promise.all([nameOf(this.deps.people, contactId), this.deps.calendar.timeZoneOf(earned.productId)]);
+    const written = Certificate.issue({ ...earned, earnedOn: dayIn(timeZone, earned.earnedAt), contactId, name }, this.deps.contexts.create({ actor, correlationId }));
     if (written.isErr()) return Err(written.unwrapErr());
     const certificate = written.unwrap();
     const saved = await this.deps.unitOfWork.run<void, CertificateNotFoundError | ConcurrencyError>(async () =>
@@ -167,7 +187,7 @@ export class OpenCertificate {
 
 /** ADR-0170 §7: the name of the person is the one their product sends: once it is corrected there, the certificate is issued again with it. It takes nothing else: they earned it already. */
 export class CorrectCertificateName {
-  constructor(private readonly deps: Pick<CustomerCertificatesDeps, 'certificates' | 'customers' | 'people' | 'appearances' | 'contexts'>) {}
+  constructor(private readonly deps: ViewDeps & Pick<CustomerCertificatesDeps, 'certificates' | 'customers' | 'contexts'>) {}
 
   async execute({ actor, certificateId, correlationId }: CustomerCertificateCommand): Promise<Result<CustomerCertificate, CertificateNotFoundError | CertificateNameMissingError | CertificateAnnulledError | ConcurrencyError>> {
     if (actor.type !== 'CONTACT') return Err(new CertificateNotFoundError());
@@ -175,5 +195,27 @@ export class CorrectCertificateName {
     const name = await nameOf(people, actor.contactId);
     const corrected = await changeCertificate(certificates, () => issuedTo(this.deps, actor, certificateId), (certificate) => certificate.correctName(name, contexts.create({ actor, correlationId })));
     return corrected.isErr() ? Err(corrected.unwrapErr()) : Ok(await viewOf(this.deps, corrected.unwrap()));
+  }
+}
+
+export interface ShareCertificateCommand extends CustomerCertificateCommand {
+  /** Public, or private. */
+  readonly shared: boolean;
+}
+
+/** ADR-0170 §7, «Hacer público mi certificado»: its person says so, of each one. The product has to offer it, and it answers while both do; making it private again takes nothing. */
+export class ShareCertificate {
+  constructor(private readonly deps: ViewDeps & Pick<CustomerCertificatesDeps, 'certificates' | 'customers' | 'contexts'>) {}
+
+  async execute({ actor, certificateId, shared, correlationId }: ShareCertificateCommand): Promise<Result<CustomerCertificate, CertificateNotFoundError | CertificateLinkNotOfferedError | CertificateAnnulledError | ConcurrencyError>> {
+    const { certificates, settings, links, contexts } = this.deps;
+    const turn = async (certificate: Certificate): Promise<Result<void, CertificateLinkNotOfferedError | CertificateAnnulledError>> => {
+      const ctx = contexts.create({ actor, correlationId });
+      if (!shared) return certificate.unshare(ctx);
+      if (!(await settings.of(certificate.productId)).values.sharesCertificates) return Err(new CertificateLinkNotOfferedError());
+      return certificate.share(() => links.codeFor(actor.tenantId), ctx);
+    };
+    const turned = await changeCertificate(certificates, () => issuedTo(this.deps, actor, certificateId), turn);
+    return turned.isErr() ? Err(turned.unwrapErr()) : Ok(await viewOf(this.deps, turned.unwrap()));
   }
 }

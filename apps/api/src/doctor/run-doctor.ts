@@ -174,6 +174,7 @@ export async function runDoctor(env: NodeJS.ProcessEnv, adapters: DoctorAdapters
     })),
   );
   findings.push(...(await guarded('public-url', () => checkPublicUrl(config.publicUrl, adapters.publicUrl, adapters.clock))));
+  findings.push(...(await guarded('customer-public-url', () => checkPublicUrl(config.customerPublicUrl, adapters.publicUrl, adapters.clock, 'customer-public-url'))));
   const widget = widgetBundleConfigOf(env);
   findings.push(...(widget === undefined ? skipped('widget', 'SKIPPED_INVALID_CONFIGURATION') : await guarded('widget', () => WIDGET_BUNDLE_FILES.flatMap((file) => checkWidgetBundle(widget, file, adapters.widgetBundle(widget.directory, file))))));
   return findings;

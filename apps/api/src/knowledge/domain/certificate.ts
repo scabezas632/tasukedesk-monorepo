@@ -16,6 +16,8 @@ export const MAX_ANNULMENT_REASON = 300;
 export const CERTIFICATE_ISSUED = 'knowledge.certificate-issued';
 export const CERTIFICATE_REISSUED = 'knowledge.certificate-reissued';
 export const CERTIFICATE_ANNULLED = 'knowledge.certificate-annulled';
+export const CERTIFICATE_SHARED = 'knowledge.certificate-shared';
+export const CERTIFICATE_UNSHARED = 'knowledge.certificate-unshared';
 
 /** What it says, as everything was called the day it was issued. Never the address of the person nor how many they had right. */
 export interface CertificateFacts {
@@ -33,6 +35,8 @@ export interface CertificateFacts {
   readonly examNumber: number | null;
   /** When they passed it, or finished the path. */
   readonly earnedAt: Date;
+  /** The day that was where the product is, in ISO form: it keeps the day it was given, wherever the product moves to. */
+  readonly earnedOn: string;
 }
 
 export interface CertificateAnnulment {
@@ -43,12 +47,21 @@ export interface CertificateAnnulment {
   readonly reason: string;
 }
 
+/** ADR-0170 §7, «Hacer público mi certificado»: the key only its person has. The other one is the product's, and its page asks for both. */
+export interface CertificateLink {
+  /** What the address of its page ends in. Whoever has it reads the certificate: never in an event, a log or the audit trail. */
+  readonly code: string;
+  readonly shared: boolean;
+}
+
 export interface CertificateSnapshot extends CertificateFacts {
   id: string;
   version: number;
   /** The last time: correcting the name issues it again. */
   issuedAt: Date;
   annulment: CertificateAnnulment | null;
+  /** `null` until its person makes it public for the first time. */
+  link: CertificateLink | null;
 }
 
 /** ADR-0170 §7: «Nunca el correo», also when the product sends it in the place of the name. One with no letter nor number, as one of invisible characters, names nobody. */
@@ -69,7 +82,7 @@ export class Certificate extends AggregateRoot<string> {
   static issue(facts: CertificateFacts, ctx: DomainContext): Result<Certificate, CertificateNameMissingError> {
     const name = certificateNameOf(facts.name);
     if (name === undefined) return Err(new CertificateNameMissingError());
-    const certificate = new Certificate({ ...facts, name, id: ctx.nextId(), version: 0, issuedAt: ctx.now, annulment: null });
+    const certificate = new Certificate({ ...facts, name, id: ctx.nextId(), version: 0, issuedAt: ctx.now, annulment: null, link: null });
     certificate.emit(CERTIFICATE_ISSUED, ctx);
     return Ok(certificate);
   }
@@ -100,6 +113,25 @@ export class Certificate extends AggregateRoot<string> {
     if (reason.unwrap() === '') return Err(new InvalidAnnulmentError('REQUIRED'));
     this.state = { ...this.state, annulment: { at: ctx.now, by: ctx.actor.type === 'AGENT' ? ctx.actor.agentId : null, reason: reason.unwrap() } };
     this.emit(CERTIFICATE_ANNULLED, ctx);
+    return Ok(undefined);
+  }
+
+  /** Its person makes it public. `draw` gives the code of its link the first time only: a link they already gave is the one that answers again. */
+  share(draw: () => string, ctx: DomainContext): Result<void, CertificateAnnulledError> {
+    const { annulment, link } = this.state;
+    if (annulment !== null) return Err(new CertificateAnnulledError());
+    if (link?.shared === true) return Ok(undefined);
+    this.state = { ...this.state, link: { code: link?.code ?? draw(), shared: true } };
+    this.emit(CERTIFICATE_SHARED, ctx);
+    return Ok(undefined);
+  }
+
+  /** And private again, which nothing takes from them: neither that it was annulled nor what the product decides. */
+  unshare(ctx: DomainContext): Result<void, never> {
+    const { link } = this.state;
+    if (link?.shared !== true) return Ok(undefined);
+    this.state = { ...this.state, link: { ...link, shared: false } };
+    this.emit(CERTIFICATE_UNSHARED, ctx);
     return Ok(undefined);
   }
 

@@ -1,8 +1,13 @@
 import { VersioningType } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
+import { customerPublicUrlConfig } from './config/customer-public-url.config.js';
+import type { CustomerPublicUrlConfig } from './config/customer-public-url.config.js';
 import { parseTrustedProxiesEnv } from './config/trusted-proxies.config.js';
+import { apiPublicUrlConfig } from './identity/infrastructure/config/api-public-url.config.js';
+import type { ApiPublicUrlConfig } from './identity/infrastructure/config/api-public-url.config.js';
 import { NOOP_METRICS } from './shared/application/metrics.js';
 import type { Metrics } from './shared/application/metrics.js';
+import { customerAddressMiddleware } from './shared/infrastructure/http/customer-address.middleware.js';
 import { httpMetricsMiddleware } from './shared/infrastructure/http/http-metrics.middleware.js';
 import { securityHeadersMiddleware } from './shared/infrastructure/http/security-headers.middleware.js';
 import { METRICS } from './shared/infrastructure/metrics/metrics.tokens.js';
@@ -31,14 +36,18 @@ export function configureApp(app: NestExpressApplication, options: ConfigureAppO
   // Before the routes, so every answer carries them, the ones no route matches included.
   app.use(securityHeadersMiddleware());
   // Before the routes, so every request is timed, the ones no route matches included (SP-14; a no-op while the metrics are off).
-  app.use(httpMetricsMiddleware(metricsOf(app)));
+  // An app built without the MetricsModule (a test of a few controllers) records nothing.
+  app.use(httpMetricsMiddleware(providedBy<Metrics>(app, METRICS, NOOP_METRICS)));
+  // Before the routes, because it decides which of them answer at the address for the customers (ADR-0170 §8).
+  const { url: customers } = providedBy<CustomerPublicUrlConfig>(app, customerPublicUrlConfig.KEY, {});
+  app.use(customerAddressMiddleware({ customers, api: providedBy<ApiPublicUrlConfig>(app, apiPublicUrlConfig.KEY, {}).publicUrl }));
 }
 
-/** The app's `METRICS`; an app built without the MetricsModule (a test of a few controllers) records nothing. */
-function metricsOf(app: NestExpressApplication): Metrics {
+/** What the app provides for the token, or `otherwise` in one built without its module. */
+function providedBy<T>(app: NestExpressApplication, token: string | symbol, otherwise: T): T {
   try {
-    return app.get<Metrics>(METRICS, { strict: false });
+    return app.get<T>(token, { strict: false });
   } catch {
-    return NOOP_METRICS;
+    return otherwise;
   }
 }

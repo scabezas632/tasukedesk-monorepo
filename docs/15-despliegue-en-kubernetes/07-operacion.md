@@ -52,7 +52,8 @@ kubectl logs -n tasuke job/tasuke-desk-migrate
 - Kubernetes guarda poco y rota solo: para conservarlos, un recolector del cluster (por ejemplo Fluent Bit hacia
   CloudWatch Logs) con la retención que defina la organización.
 - Los registros de acceso del ALB (atributo `access_logs.s3.enabled` en `ingress.loadBalancerAttributes`) incluyen la
-  IP de cada visitante: activarlos solo si hacen falta y con una retención corta.
+  IP de cada visitante y la dirección completa que pidió, también la de una página pública con su código: activarlos solo si
+  hacen falta y con una retención corta.
 
 ## Salud y monitoreo
 

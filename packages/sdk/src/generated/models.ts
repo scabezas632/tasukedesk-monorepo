@@ -2956,6 +2956,17 @@ export const CannedResponseSkipReason = {
   NOT_AVAILABLE: 'NOT_AVAILABLE',
 } as const;
 
+export interface CertificateAddress {
+  forCustomers: boolean;
+  url: string;
+}
+
+export interface CertificatePublicLink {
+  shared: boolean;
+  /** @nullable */
+  url: string | null;
+}
+
 export interface ChangeArticleRequest {
   /**
      * @minimum 1
@@ -3025,6 +3036,7 @@ export interface ChangeKnowledgeSettingsRequest {
      * @nullable
      */
   academyUrl?: string | null;
+  sharesCertificates?: boolean;
   suggestsArticles?: boolean;
 }
 
@@ -4935,6 +4947,7 @@ export interface CustomerCertificate {
   kind: CustomerCertificateKind;
   logo: CustomerCertificateLogo;
   name: string;
+  publicLink: CertificatePublicLink | null;
   title: string;
 }
 
@@ -6300,6 +6313,8 @@ export interface KnowledgeSettings {
   academyName: string | null;
   /** @nullable */
   academyUrl: string | null;
+  certificateAddress: CertificateAddress;
+  sharesCertificates: boolean;
   suggestsArticles: boolean;
 }
 
@@ -9544,6 +9559,10 @@ export const SetTopicFieldRuleRequestRule = {
 
 export interface SetTopicFieldRuleRequest {
   rule: SetTopicFieldRuleRequestRule;
+}
+
+export interface ShareCertificateRequest {
+  shared: boolean;
 }
 
 export interface ShownArticlesRequest {

@@ -187,6 +187,18 @@ describe('the public address check', () => {
     ]);
   });
 
+  it('checks the address for the customers the same way, under its own name (ADR-0170 §8)', async () => {
+    const [probe, clock] = [new FakePublicUrlProbe(), new FakeClock(NOW)];
+    const found = async (address: string | null | undefined) => await checkPublicUrl(address, probe, clock, 'customer-public-url');
+    const facts = { publicUrl: 'https://academia.example.com', host: 'academia.example.com', expiresAt: '2027-01-01' };
+
+    expect(await found('https://academia.example.com')).toEqual([{ check: 'customer-public-url', status: 'ok', code: 'PUBLIC_URL_READY', facts }]);
+    probe.handshakeError = coded('ERR_TLS_CERT_ALTNAME_INVALID');
+    expect(await found('https://academia.example.com')).toMatchObject([{ check: 'customer-public-url', status: 'fail', code: 'PUBLIC_URL_CERT_INVALID' }]);
+    expect(await found(null)).toEqual([{ check: 'customer-public-url', status: 'skip', code: 'CUSTOMER_PUBLIC_URL_UNSET' }]);
+    expect(await found(undefined)).toEqual([{ check: 'customer-public-url', status: 'skip', code: 'SKIPPED_INVALID_CONFIGURATION' }]);
+  });
+
   it('warns about a certificate that expires within 14 days', async () => {
     const probe = new FakePublicUrlProbe();
     probe.validTo = new Date('2026-10-20T00:00:00.000Z');

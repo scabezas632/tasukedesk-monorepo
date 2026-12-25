@@ -93,6 +93,16 @@ variable "public_host" {
   type        = string
 }
 
+variable "customer_host" {
+  description = <<-EOT
+    Optional: the name of the address for the customers (the chart's customerPublicUrl, ADR-0170), e.g.
+    academia.aws.tuempresa.com: only the public pages of the certificates answer there. With dns_zone_name it must be
+    inside that zone, and the certificate covers it; without it, acm_certificate_arn must cover it too.
+  EOT
+  type        = string
+  default     = null
+}
+
 variable "dns_zone_name" {
   description = <<-EOT
     The subdomain delegated to Route 53 once (ADR-0052, docs/15), e.g. desk.tuempresa.com itself or aws.tuempresa.com
@@ -105,7 +115,7 @@ variable "dns_zone_name" {
 }
 
 variable "acm_certificate_arn" {
-  description = "ACM certificate covering public_host, in the cluster's region. Only without dns_zone_name."
+  description = "ACM certificate covering public_host (and customer_host), in the cluster's region. Only without dns_zone_name."
   type        = string
   default     = null
 }

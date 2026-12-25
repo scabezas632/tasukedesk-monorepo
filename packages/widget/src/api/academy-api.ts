@@ -31,6 +31,9 @@ export const openCertificate = (api: WidgetApi, id: string): Promise<CustomerCer
 /** Issues it again with the name their product sends now. */
 export const correctCertificate = (api: WidgetApi, id: string): Promise<CustomerCertificate> => api.request((client) => client.customerCertificatesCorrect(id));
 
+/** «Hacer público mi certificado» (§7), or private again. */
+export const shareCertificate = (api: WidgetApi, id: string, shared: boolean): Promise<CustomerCertificate> => api.request((client) => client.customerCertificatesShare(id, { shared }));
+
 /** The articles that have the words, the best first. The words go in the body: the API neither keeps nor logs them. */
 export const searchArticles = async (api: WidgetApi, words: string, language: Locale): Promise<readonly AcademyArticle[]> =>
   (await api.request((client) => client.customerAcademySearch({ q: words, language }))).items;

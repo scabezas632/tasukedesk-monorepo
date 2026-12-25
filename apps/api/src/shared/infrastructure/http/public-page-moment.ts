@@ -15,3 +15,7 @@ export function publicPageMoment(at: Date, language: CustomerLanguage, timeZone:
   const hour = new Intl.DateTimeFormat(locale, { ...time, timeZone }).format(at).replace(/\s/gu, ' ');
   return `${join(day, hour)}${timeZone === 'UTC' ? ' (UTC)' : ''}`;
 }
+
+/** ADR-0170 §7: the day something was, with its year, in the zone of the product: what is dated so stays. */
+export const publicPageDay = (at: Date, language: CustomerLanguage, timeZone: string): string =>
+  new Intl.DateTimeFormat(FORMATS[language].locale, { day: 'numeric', month: 'long', year: 'numeric', timeZone }).format(at);

@@ -180,7 +180,7 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   // The academy (ADR-0170): B's article names nothing in A, and B's product, which the attacker's forged memberships name, has nothing to show or to write in.
   'GET /v1/knowledge/products': () => [probe('attacker', 'GET', '/v1/knowledge/products', 200)],
   'GET /v1/knowledge/products/{productId}/topics': (_, b) => [answering(probe('attacker', 'GET', `/v1/knowledge/products/${b.productId}/topics`, 200), { items: [] })],
-  'GET /v1/knowledge/products/{productId}/settings': (_, b) => [answering(probe('attacker', 'GET', `/v1/knowledge/products/${b.productId}/settings`, 200), { suggestsArticles: false, academyName: null, academyUrl: null })], // the attacker's forged role names B's id; B has them on, a name and a page
+  'GET /v1/knowledge/products/{productId}/settings': (_, b) => [answering(probe('attacker', 'GET', `/v1/knowledge/products/${b.productId}/settings`, 200), { suggestsArticles: false, academyName: null, academyUrl: null, sharesCertificates: false, certificateAddress: { url: 'http://localhost:3000', forCustomers: false } })], // the attacker's forged role names B's id; B has them on, a name and a page
   'PATCH /v1/knowledge/products/{productId}/settings': (_, b) => [probe('attacker', 'PATCH', `/v1/knowledge/products/${b.productId}/settings`, 403, { suggestsArticles: false, academyName: null, academyUrl: null })],
   'POST /v1/knowledge/products/{productId}/article-links': (_, b) => [answering(probe('attacker', 'POST', `/v1/knowledge/products/${b.productId}/article-links`, 200, { q: '', topicId: null }), { items: [] })],
   // ADR-0170 §4, §10: what B's customer read is neither told, counted nor erased from A, whose attacker's forged role names B's product.
@@ -381,6 +381,8 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   // ADR-0086 §3: the survey page is public; a bad token still answers 200 with a generic invalid page, never another tenant's survey.
   'GET /v1/public/field-requests/{token}': () => [probe('anonymous', 'GET', '/v1/public/field-requests/not-a-valid-token', 200)],
   'POST /v1/public/field-requests/{token}': () => [probe('anonymous', 'POST', '/v1/public/field-requests/not-a-valid-token', 200)],
+  // ADR-0170 §7: B's certificate is public, under a code forged to say that it is of A: what is looked for in A is not found.
+  'GET /v1/public/certificates/{code}': (a) => [probe('anonymous', 'GET', `/v1/public/certificates/${certificateCodeOf(a.tenantId)}`, NOT_FOUND)],
   'GET /v1/public/satisfaction-surveys/{token}': () => [probe('anonymous', 'GET', '/v1/public/satisfaction-surveys/not-a-valid-token', 200)],
   'POST /v1/public/satisfaction-surveys/{token}': () => [probe('anonymous', 'POST', '/v1/public/satisfaction-surveys/not-a-valid-token', 200, { rating: 1 })],
   // The caller's own views.
@@ -434,6 +436,10 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'PUT /v1/me/certificates/{id}/name': (_, b) => [
     probe('customer', 'PUT', `/v1/me/certificates/${b.learningPathId}/name`, NOT_FOUND),
     probe('groupCustomer', 'PUT', `/v1/me/certificates/${b.learningPathId}/name`, NOT_FOUND),
+  ],
+  'PUT /v1/me/certificates/{id}/public-link': (_, b) => [
+    probe('customer', 'PUT', `/v1/me/certificates/${b.learningPathId}/public-link`, NOT_FOUND, { shared: true }),
+    probe('groupCustomer', 'PUT', `/v1/me/certificates/${b.learningPathId}/public-link`, NOT_FOUND, { shared: true }),
   ],
   'POST /v1/me/article-suggestions': (a, b) => [
     answering(probe('customer', 'POST', '/v1/me/article-suggestions', 200, { topicId: b.topicId, text: 'canary' }), { items: [articleOf(a)] }),
@@ -1067,6 +1073,8 @@ const NOTHING_TO_REMOVE = 204;
 const LINEAR_NOT_CONNECTED = 409;
 /** The certificate that the customer of B was issued of its path (ADR-0170 §7). */
 const B_CERTIFICATE = '00000000-0000-7000-8000-0000000000ad';
+/** What the link of a certificate ends in, saying it is of this organization. */
+const certificateCodeOf = (tenantId: string): string => Buffer.concat([Buffer.from(tenantId.replaceAll('-', ''), 'hex'), Buffer.alloc(16, 7)]).toString('base64url');
 /** B's Linear (ADR-0124): its workspace, its product's team and its ticket's issue. Canaries: no answer to A may carry them. */
 const B_LINEAR = {
   connectionId: '019a0000-0000-7000-8000-00000000b0d1',
@@ -1082,7 +1090,7 @@ const B_LINEAR = {
 
 /** Stores B's Linear connection, its product's link and its ticket's issue straight into B's storage (the shapes of `linear_connections`, `linear_product_links`, `linear_ticket_issues`). */
 async function storeLinearOfB(world: ReturnType<typeof twoTenantWorld>): Promise<void> {
-  const { b } = world;
+  const { a, b } = world;
   const now = new Date();
   const data = world.dataOf('b');
   await data.collection('linear_connections').insertOne({
@@ -1172,9 +1180,11 @@ async function storeLinearOfB(world: ReturnType<typeof twoTenantWorld>): Promise
     academyName: `Canary academy ${b.label}`,
     examNumber: 1,
     earnedAt: now,
+    earnedOn: '2027-01-03',
     issuedAt: now,
     pii: { name: `Canary Customer ${b.label}` },
     annulment: null,
+    link: { code: certificateCodeOf(a.tenantId), shared: true },
   } as never);
   await data.collection('linear_ticket_issues').insertOne({
     _id: toBinary(B_LINEAR.issueRowId),

@@ -4,7 +4,7 @@ variable "domain_name" {
 }
 
 variable "subject_alternative_names" {
-  description = "Other names on the certificate, e.g. the API's name in the two-name mode (hosts.api)."
+  description = "Other names on the certificate, e.g. the address for the customers (the host of the chart's customerPublicUrl), or the API's name in the two-name mode (hosts.api)."
   type        = list(string)
   default     = []
 }

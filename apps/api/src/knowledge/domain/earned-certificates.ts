@@ -5,8 +5,8 @@ import type { PublishedPath } from './learning-path.repository.js';
 import { walkOf } from './learning-progress.js';
 import type { LearningProgress } from './learning-progress.js';
 
-/** A certificate somebody may have, whether it was issued or not: all it says but whose it is. */
-export type EarnedCertificate = Omit<CertificateFacts, 'contactId' | 'name'>;
+/** A certificate somebody may have, whether it was issued or not: all it says but whose it is, and what day it was where the product is. */
+export type EarnedCertificate = Omit<CertificateFacts, 'contactId' | 'name' | 'earnedOn'>;
 
 /** The academies of some products as their customers see them now, by what gives a certificate in them. */
 export interface CertifyingAcademy {

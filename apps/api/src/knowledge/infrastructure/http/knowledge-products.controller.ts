@@ -88,18 +88,22 @@ export class KnowledgeProductsController {
     return { items: orProblem(await this.listLinks.execute({ actor, productId: path.productId, text: body.q, topicId: body.topicId })).map((link) => ({ ...link })) };
   }
 
-  /** What the product decided of its academy (ADR-0170 §4, §8), for who administers it. The suggestions are off, and the academy has neither name nor page, until they say otherwise. */
+  /**
+   * What the product decided of its academy (ADR-0170 §4, §7, §8), for who administers it. The suggestions and the public certificates are off, and the academy has neither name nor page, until
+   * they say otherwise. With it, where the public certificates are.
+   */
   @Get(':productId/settings')
   @UseGuards(AgentAuthGuard)
   @ApiOk(knowledgeSettingsSchema)
   @ApiProblems(401, 403, 500)
   async settings(@Param({ schema: productPath }) path: ProductPath, @CurrentActor() actor: AgentActorRef): Promise<KnowledgeSettings> {
-    return { ...orProblem(await this.getSettings.execute({ actor, productId: path.productId })) };
+    const { certificateAddress, ...values } = orProblem(await this.getSettings.execute({ actor, productId: path.productId }));
+    return { ...values, certificateAddress: { ...certificateAddress } };
   }
 
   /**
-   * Whoever administers the product turns «Sugerir artículos en el widget» on and off, which the open widgets take with the next form they read, names its academy and says in which of its
-   * pages it is. Only what is sent changes. A name that is too long, or of several lines, and an address that is not `https` are a 422 `INVALID_KNOWLEDGE_SETTINGS`.
+   * Whoever administers the product turns «Sugerir artículos en el widget» on and off, which the open widgets take with the next form they read, names its academy, says in which of its
+   * pages it is, and turns «Certificados con enlace público» on and off: off, no public certificate answers, and on again those their person left public do. Only what is sent changes. A name that is too long, or of several lines, and an address that is not `https` are a 422 `INVALID_KNOWLEDGE_SETTINGS`.
    */
   @Patch(':productId/settings')
   @HttpCode(204)

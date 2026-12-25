@@ -1,0 +1,10 @@
+# Keeps the links to certificates already shared when the address for the customers changes (ADR-0170 §8): the old name
+# redirects to the new one. Put the new address in CUSTOMER_PUBLIC_URL (.env), copy this file to
+# sites/former-customer-address.caddy, write the old name below and run `docker compose up -d` and
+# `docker compose restart caddy`. The old name must keep resolving to this server for as long as those links are out there.
+# Without an address for the customers any more, write the installation's own in place of {$CUSTOMER_SITE}, without a slash
+# at the end.
+
+cursos.example.com {
+	redir {$CUSTOMER_SITE}{uri} permanent
+}

@@ -531,7 +531,9 @@ export const articleIndicatorsQuery = z.object({ from: z.iso.datetime(), to: z.i
 /** ADR-0170 §4: how many tickets of a product each topic has among those created in a period. */
 export const ticketTopicCountsQuery = z.object({ productId: uuid, createdFrom: z.iso.datetime(), createdTo: z.iso.datetime() }).strict();
 /** ADR-0170 §4: what the administrator of a product decides of its academy. */
-export const knowledgeSettingsBody = z.object({ suggestsArticles: z.boolean().optional(), academyName: z.string().max(320).nullable().optional(), academyUrl: z.string().max(2000).nullable().optional() }).strict();
+export const knowledgeSettingsBody = z
+  .object({ suggestsArticles: z.boolean().optional(), academyName: z.string().max(320).nullable().optional(), academyUrl: z.string().max(2000).nullable().optional(), sharesCertificates: z.boolean().optional() })
+  .strict();
 /** ADR-0170 §4: what an agent looks for to link in a reply, and the topic of the ticket. */
 export const articleLinksBody = z.object({ q: z.string().max(200), topicId: uuid.nullable() }).strict();
 export const productReaderParams = z.object({ productId: uuid, contactId: uuid });

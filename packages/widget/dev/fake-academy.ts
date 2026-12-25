@@ -88,6 +88,14 @@ export class FakeAcademy {
     return this.certificates.correct(customer, id, name, now);
   }
 
+  shareCertificate(customer: string, id: string, shared: boolean, name: string): CustomerCertificate | Refusal {
+    return this.certificates.share(customer, id, shared, name);
+  }
+
+  offerCertificateLinks(customer: string, offered: boolean): void {
+    this.certificates.offerLinks(customer, offered);
+  }
+
   annulCertificate(customer: string, id: string, now: Date): void {
     this.certificates.annul(customer, id, now);
   }

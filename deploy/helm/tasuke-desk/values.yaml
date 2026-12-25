@@ -22,6 +22,13 @@ hosts:
   panel: ""   # e.g. desk.example.com
   api: ""     # e.g. api.desk.example.com
 
+# Optional: an address for the customers (ADR-0170 §8), an https origin with a name of its own, e.g.
+# https://academia.example.com. Only the public pages of the academy's certificates answer there (CUSTOMER_PUBLIC_URL);
+# the Ingress gives the whole host to the API. Its name needs a DNS record and a certificate too (ingress.certificateArn).
+# Empty: those pages answer in the installation's own address. Set it before the first certificate is made public: a link
+# already shared cannot be corrected, and a former address has to redirect here (docs/15).
+customerPublicUrl: ""
+
 # ADR-0052: generate the installation's keys into the Secret <fullname>-generated on the first install and keep them
 # (helm.sh/resource-policy: keep; every upgrade reads them back). Keys: AGENT_TOKEN_SIGNING_KEY (Ed25519, PKCS8),
 # AGENT_TOKEN_KEY_ID, AGENT_SESSION_TOKEN_SECRET, SECRET_SEALING_KEYS, SECRET_SEALING_ACTIVE_KEY_ID and
@@ -382,7 +389,7 @@ ingress:
   className: alb
   # internet-facing or internal.
   scheme: internet-facing
-  # ACM certificate ARN(s), comma-separated, covering the host(s) (deploy/terraform/acm-certificate creates one). Empty: the controller discovers a matching
+  # ACM certificate ARN(s), comma-separated, covering every host, that of customerPublicUrl too (deploy/terraform/acm-certificate creates one). Empty: the controller discovers a matching
   # certificate from the Ingress tls hosts.
   certificateArn: ""
   sslPolicy: ELBSecurityPolicy-TLS13-1-2-2021-06

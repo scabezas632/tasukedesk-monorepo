@@ -44,9 +44,10 @@ module "certificate" {
   source = "../acm-certificate"
   count  = local.manage_dns ? 1 : 0
 
-  domain_name = var.public_host
-  zone_id     = module.dns_zone[0].zone_id
-  tags        = var.tags
+  domain_name               = var.public_host
+  subject_alternative_names = var.customer_host == null ? [] : [var.customer_host]
+  zone_id                   = module.dns_zone[0].zone_id
+  tags                      = var.tags
 }
 
 module "external_dns" {
@@ -136,9 +137,10 @@ resource "helm_release" "tasuke" {
   atomic = false
 
   values = [yamlencode({
-    publicUrl        = "https://${var.public_host}"
-    generatedSecrets = { enabled = true }
-    imagePullSecrets = [for name in var.image_pull_secrets : { name = name }]
+    publicUrl         = "https://${var.public_host}"
+    customerPublicUrl = var.customer_host == null ? "" : "https://${var.customer_host}"
+    generatedSecrets  = { enabled = true }
+    imagePullSecrets  = [for name in var.image_pull_secrets : { name = name }]
     api = {
       # Null entries are dropped, so the chart's defaults (GHCR, tag = the chart's appVersion) apply.
       image          = { for k, v in { repository = var.api_image_repository, tag = var.image_tag } : k => v if v != null }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatDay, formatDayTime, formatShortDay, formatTime } from '../dates.js';
+import { formatDay, formatDayTime, formatMonth, formatShortDay, formatTime } from '../dates.js';
 
 const at = '2026-10-12T12:14:00.000Z';
 
@@ -18,8 +18,15 @@ describe('dates', () => {
     expect(formatDayTime(at, 'es', 'America/Santiago')).toBe('12 oct 2026, 09:14');
   });
 
+  it('writes a month whole, with its year', () => {
+    expect(formatMonth(at, 'es', 'UTC')).toBe('octubre de 2026');
+    expect(formatMonth(at, 'en', 'UTC')).toBe('October 2026');
+    expect(formatMonth('2027-01-01T00:00:00.000Z', 'es', 'America/Santiago')).toBe('diciembre de 2026');
+  });
+
   it('writes nothing for a value that is not a date rather than "Invalid Date"', () => {
     expect(formatDay('not a date', 'es', 'UTC')).toBe('');
+    expect(formatMonth('not a date', 'es', 'UTC')).toBe('');
   });
 });
 

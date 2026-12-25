@@ -29,13 +29,14 @@ describe('the articles suggested in the widget (ADR-0170 §4)', () => {
       await settings(other, 'patch').send({ suggestsArticles: true }).expect(403);
     }
     await settings(customer).expect(401);
-    expect(knowledgeSettingsSchema.parse((await settings(boss).expect(200)).body)).toEqual({ suggestsArticles: false, academyName: null, academyUrl: null });
+    const none = { suggestsArticles: false, academyName: null, academyUrl: null, sharesCertificates: false, certificateAddress: { url: 'http://localhost:3000', forCustomers: false } };
+    expect(knowledgeSettingsSchema.parse((await settings(boss).expect(200)).body)).toEqual(none);
     expect((await form(customer)).suggestsArticles).toBe(false);
     expect(await suggested(customer, { topicId })).toEqual([]);
     await w.as(w.http.get(`/v1/me/articles/${id}`), customer).expect(200); // what is published is read all the same, from the academy
 
     await turn(true);
-    expect(knowledgeSettingsSchema.parse((await settings(boss).expect(200)).body)).toEqual({ suggestsArticles: true, academyName: null, academyUrl: null });
+    expect(knowledgeSettingsSchema.parse((await settings(boss).expect(200)).body)).toEqual({ ...none, suggestsArticles: true });
     expect((await form(customer)).suggestsArticles).toBe(true);
     expect((await suggest(customer, { topicId }).expect(200)).body).toEqual({ items: [{ id, title: 'Cambiar la clave', summary: 'Los pasos', language: 'es' }] });
 
@@ -43,7 +44,7 @@ describe('the articles suggested in the widget (ADR-0170 §4)', () => {
     expect(await suggested(customer, { topicId })).toEqual([]);
     await w.dispatcher.drain();
     const audited = await w.connection.collection('audit_entries').find({ eventType: 'knowledge.settings-changed' }, { sort: { aggregateVersion: 1 } }).toArray();
-    expect(audited.map((entry) => entry['facts'] as unknown)).toEqual([true, false].map((suggestsArticles) => ({ productId: w.productA, keys: ['suggestsArticles'], suggestsArticles })));
+    expect(audited.map((entry) => entry['facts'] as unknown)).toEqual([true, false].map((suggestsArticles) => ({ productId: w.productA, keys: ['suggestsArticles'], suggestsArticles, sharesCertificates: false })));
   });
 
   it('refines them with what the customer writes, which reaches neither the database nor the log', async () => {

@@ -27,6 +27,7 @@ import type { SetupCodeSecrets } from '../../src/identity/application/ports/setu
 import type { GuardedFetch } from '../../src/shared/infrastructure/jose/guarded-jwks-fetch.js';
 import { secretSealingConfig } from '../../src/shared/infrastructure/secrets/secret-sealing.config.js';
 import { ZENDESK_FETCH } from '../../src/ticketing/ticketing.tokens.js';
+import { customerPublicUrlConfig } from '../../src/config/customer-public-url.config.js';
 import { apiPublicUrlConfig } from '../../src/identity/infrastructure/config/api-public-url.config.js';
 import type { SecretSealingConfig } from '../../src/shared/infrastructure/secrets/secret-sealing.config.js';
 import { agentAuthConfig } from '../../src/identity/infrastructure/config/agent-auth.config.js';
@@ -168,6 +169,8 @@ export interface TestAppOptions {
   readonly oidcFetch?: GuardedFetch;
   /** The API's own public URL (`API_PUBLIC_URL`, F65). Left out: none, whatever the process environment holds. */
   readonly apiPublicUrl?: string;
+  /** The address the installation keeps for its customers (`CUSTOMER_PUBLIC_URL`, ADR-0170 §8). Left out: none, whatever the process environment holds. */
+  readonly customerPublicUrl?: string;
   /**
    * ADR-0052 §4: the setup code of an installation without an administrator. Left out: the boot offers none (every other test app has no administrator and would keep a
    * code nobody asked for) and the starts with a code are not limited. Given: the boot offers one, with these secrets (scripted codes) and this per-address limiter.
@@ -247,6 +250,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
   if (options.zendeskFetch !== undefined) builder = builder.overrideProvider(ZENDESK_FETCH).useValue(options.zendeskFetch);
   if (options.providerPictureFetcher !== undefined) builder = builder.overrideProvider(PROVIDER_PICTURE_FETCHER).useValue(options.providerPictureFetcher);
   builder = builder.overrideProvider(apiPublicUrlConfig.KEY).useValue(options.apiPublicUrl === undefined ? {} : { publicUrl: options.apiPublicUrl });
+  builder = builder.overrideProvider(customerPublicUrlConfig.KEY).useValue(options.customerPublicUrl === undefined ? {} : { url: options.customerPublicUrl });
   // One fetch plays every OIDC provider of a test, the organization's and the installation's (F38).
   if (options.oidcFetch !== undefined) builder = builder.overrideProvider(OIDC_FETCH).useValue(options.oidcFetch).overrideProvider(OIDC_INSTALLATION_FETCH).useValue(options.oidcFetch);
   if (options.requestTenant !== undefined) builder = builder.overrideProvider(REQUEST_TENANT).useFactory({ factory: options.requestTenant, inject: [TENANT_CONTEXT] });

@@ -176,6 +176,10 @@ que no contienen datos personales (regla de oro 7). Detalle en
   `knowledge`, entrega direcciones temporales con las que el navegador sube y mira cada versión directo en el almacén (S3 o
   un servicio compatible, `ARTICLE_VIDEO_STORE`). No forma parte de la preparación de la API, porque un video que no se ve no
   impide atender un ticket: lo revisa `doctor`.
+- **Dirección para clientes (ADR-0170 §8).** Es un segundo nombre, opcional, de la misma API (`CUSTOMER_PUBLIC_URL`). Un
+  middleware mira el `Host` antes que las rutas y ahí deja pasar solo las páginas públicas de los certificados y su logotipo;
+  el proxy le manda ese nombre entero. El código de un enlace empieza con el id de la organización, porque la página se pide sin
+  saber de cuál es (ADR-0030 §3). Ese id no es un secreto; lo que no se puede adivinar son los 128 bits al azar que lo siguen.
 
 ## Organizaciones (tenant)
 

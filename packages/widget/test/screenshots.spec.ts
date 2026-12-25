@@ -268,8 +268,9 @@ for (const [device, viewport] of Object.entries({ ...viewports, narrow: { width:
 // ADR-0170 §7: the certificates of a customer, and one of them as it was issued, with another name in the account, with the logo of the product, and annulled.
 for (const [device, viewport] of Object.entries({ ...viewports, narrow: { width: 320, height: 640 } })) {
   for (const theme of device === 'narrow' ? ['light'] : ['light', 'dark']) {
-    test(`academy certificates, ${device}, ${theme}: offered, listed, issued and annulled`, async ({ page, request }) => {
+    test(`academy certificates, ${device}, ${theme}: offered, listed, issued, made public and annulled`, async ({ page, context, request }) => {
       const customer = `certified-${device}-${theme}`;
+      await context.grantPermissions(['clipboard-write']);
       await page.setViewportSize(viewport);
       const academy = page.locator('tasuke-academy');
       const part = (name: string) => academy.locator(`[part~="${name}"]`);
@@ -291,6 +292,19 @@ for (const [device, viewport] of Object.entries({ ...viewports, narrow: { width:
       await part('see-certificate').click();
       await expect(part('certificate')).toBeVisible();
       await shoot('passed');
+      await part('share-switch').click();
+      await expect(part('certificate-link')).toBeVisible();
+      await shoot('public');
+      await part('profile').locator('summary').click();
+      await part('copy-datum').first().click();
+      await expect(part('share-news')).toContainText(copy('academy.profileName'));
+      await shoot('public-profile');
+      expect((await request.post('/__fake/certificates/links', { data: { customer, offered: false } })).status()).toBe(204);
+      await part('back').click();
+      await part('see-certificate').click();
+      await expect(part('share-hint')).toHaveText(copy('academy.linkOff'));
+      await shoot('public-off');
+      expect((await request.post('/__fake/certificates/links', { data: { customer, offered: true } })).status()).toBe(204);
       await part('back').click();
       await part('back').click();
       await expect(part('see-certificate')).toBeVisible();

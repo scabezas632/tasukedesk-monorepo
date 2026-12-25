@@ -25,10 +25,11 @@ import type { ActorRef } from '../../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
 import { DEFAULT_PUBLIC_PAGE_APPEARANCE } from '../../../../shared/kernel/public-page-appearance.js';
 import { EraseReader } from '../../../application/article-readings.js';
-import { CorrectCertificateName, OpenCertificate } from '../../../application/customer-certificates.js';
+import { CorrectCertificateName, OpenCertificate, ShareCertificate } from '../../../application/customer-certificates.js';
 import { KnowledgeAccessPolicy } from '../../../application/knowledge-access.policy.js';
 import { Article } from '../../../domain/article.js';
 import { Exam } from '../../../domain/exam.js';
+import { CryptoCertificateLinks } from '../../crypto-certificate-links.js';
 import { CertificateSchema } from '../certificate.schema.js';
 import type { CertificateDoc } from '../certificate.schema.js';
 import { LearningProgressSchema } from '../learning-progress.schema.js';
@@ -51,6 +52,7 @@ describe('a certificate that is opened several times at once', () => {
   let progress: MongoLearningProgressStore;
   let open: OpenCertificate;
   let correct: CorrectCertificateName;
+  let share: ShareCertificate;
   let erase: EraseReader;
   let articleId: string;
   let name: string;
@@ -76,7 +78,7 @@ describe('a certificate that is opened several times at once', () => {
     const [articles, exams, settings] = [new InMemoryArticleRepository(), new InMemoryExamRepository(), new InMemoryKnowledgeSettingsRepository()];
     const ctx = contexts.create({ actor: admin });
     const academy = await settings.of(PRODUCT);
-    expectOk(academy.change({ academyName: 'Academia' }, ctx));
+    expectOk(academy.change({ academyName: 'Academia', sharesCertificates: true }, ctx));
     expectOk(await settings.save(academy));
     const article = expectOk(Article.create({ productId: PRODUCT, content: { title: 'Entrar', summary: 's', text: 't', topicIds: [], language: 'es' } }, ctx));
     expectOk(article.publish(ctx));
@@ -93,8 +95,10 @@ describe('a certificate that is opened several times at once', () => {
       customers: new FakeKnowledgeCustomers({ productIds: [PRODUCT], aliases: [] }),
       people: { namesOf: () => Promise.resolve(new Map([[ANA, { name, company: null }]])) },
       appearances: { appearanceOf: () => Promise.resolve(DEFAULT_PUBLIC_PAGE_APPEARANCE) },
+      calendar: { timeZoneOf: () => Promise.resolve('UTC') },
+      links: new CryptoCertificateLinks(undefined, undefined),
     };
-    [open, correct] = [new OpenCertificate(deps), new CorrectCertificateName(deps)];
+    [open, correct, share] = [new OpenCertificate(deps), new CorrectCertificateName(deps), new ShareCertificate(deps)];
     const products = { findMany: () => Promise.resolve([{ id: PRODUCT, name: 'Mesa de ayuda', active: true }]) };
     erase = new EraseReader({ certificates, progress, products, unitOfWork, contexts, readings: new InMemoryArticleReadingStore(), attempts: new InMemoryExamAttemptStore(), policy: new KnowledgeAccessPolicy(), events: new InMemoryEventRecorder() });
   });
@@ -127,6 +131,17 @@ describe('a certificate that is opened several times at once', () => {
       const corrected = await Promise.all(Array.from({ length: 3 }, () => correct.execute({ actor: ana, certificateId: articleId })));
       expect(corrected.map((result) => expectOk(result).name)).toEqual(Array<string>(3).fill('Ana María Pérez'));
       expect(await events()).toEqual(['issued', 'reissued']);
+    }
+  });
+
+  it('has one link, when it is made public in every tab', async () => {
+    for (let round = 0; round < 10; round += 1) {
+      await earned();
+      await opened();
+      const turned = await Promise.all(Array.from({ length: 3 }, () => share.execute({ actor: ana, certificateId: articleId, shared: true })));
+      const urls = turned.map((result) => expectOk(result).publicLink?.url);
+      expect([new Set(urls).size, typeof urls[0]]).toEqual([1, 'string']);
+      expect(await events()).toEqual(['issued', 'shared']);
     }
   });
 

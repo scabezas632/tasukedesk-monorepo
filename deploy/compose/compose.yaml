@@ -102,6 +102,8 @@ services:
       # PROBLEM_TYPE_BASE_URI and the OIDC callbacks from it. Its keys come from api.secrets.env (scripts/init.sh): without
       # that file an API with identity providers refuses to start, naming AGENT_TOKEN_SIGNING_KEY (docs/13).
       PUBLIC_URL: ${PUBLIC_URL:?set PUBLIC_URL in .env}
+      # Optional: the address for the customers (ADR-0170 §8, docs/13), where only their public pages answer.
+      CUSTOMER_PUBLIC_URL: ${CUSTOMER_PUBLIC_URL:-}
       # Caddy and the panel's server are the only hops on the edge network: both may report the visitor's address.
       TRUSTED_PROXIES: ${TASUKE_EDGE_SUBNET:-172.30.70.0/24}
     depends_on:
@@ -174,6 +176,8 @@ services:
       - "${HTTPS_PORT:-443}:${HTTPS_PORT:-443}/udp"
     environment:
       PUBLIC_URL: ${PUBLIC_URL:?set PUBLIC_URL in .env}
+      # Caddy needs some address for that site: without one, a name that does not exist on a port that is not published.
+      CUSTOMER_SITE: ${CUSTOMER_PUBLIC_URL:-http://unset.invalid:8099}
       HTTP_PORT: ${HTTP_PORT:-80}
       HTTPS_PORT: ${HTTPS_PORT:-443}
       ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in .env}

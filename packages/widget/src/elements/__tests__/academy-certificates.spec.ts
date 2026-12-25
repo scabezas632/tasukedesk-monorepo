@@ -19,7 +19,7 @@ const path = (overrides: object = {}) => ({ ...walked, articles: [offered(KEY, '
 const home = (overrides: object = {}) => ({ name: 'Academia Obralia', paths: [summary()], sections: [{ id: ACCESS, label: 'Acceso', articleCount: 1, articles: [offered()] }], certificateCount: 2, ...overrides });
 const ofPath = { id: PATH, kind: 'PATH', title: 'Primeros pasos', academyName: 'Academia Obralia', examNumber: null as number | null, earnedOn: '2027-01-03', annulledAt: null as string | null };
 const ofArticle = { ...ofPath, id: KEY, kind: 'ARTICLE', title: 'Cambiar la clave', examNumber: 2, earnedOn: '2026-12-30' };
-const certificate = (overrides: object = {}) => ({ ...ofPath, name: 'Ana Pérez', currentName: 'Ana Pérez', logo: { light: null, dark: null }, issuedAt: DAY, ...overrides });
+const certificate = (overrides: object = {}) => ({ ...ofPath, name: 'Ana Pérez', currentName: 'Ana Pérez', logo: { light: null, dark: null }, issuedAt: DAY, publicLink: null as object | null, ...overrides });
 const exam = (overrides: object = {}) => ({
   id: KEY, kind: 'ARTICLE', title: 'Cambiar la clave', number: 2, questionCount: 1, needed: 1, passedAt: null, attempt: 1, attemptsPerDay: 3, attemptsLeft: 3, nextAttemptAt: null, hasCertificate: false, last: null,
   questions: [{ id: id('4a01'), kind: 'TRUE_FALSE', text: 'Se puede compartir.', options: [] }], ...overrides,
@@ -29,6 +29,9 @@ const passed = { passedAt: DAY, hasCertificate: true, questions: [], last: { ans
 const LIST = 'GET /v1/me/certificates';
 const OPEN = `PUT /v1/me/certificates/${PATH}`;
 const CORRECT = `PUT /v1/me/certificates/${PATH}/name`;
+const SHARE = `PUT /v1/me/certificates/${PATH}/public-link`;
+const URL_OF_IT = 'https://academia.example.com/v1/public/certificates/AZjwwXsufDqdQVpuL4s6AYw3mQ0fJm1mRr0bq1Gk9Zs';
+const [PRIVATE, PUBLIC] = [{ shared: false, url: null }, { shared: true, url: URL_OF_IT }];
 
 /** ADR-0170 §7: the certificates, inside the academy. */
 describe('<tasuke-academy>: the certificates', () => {
@@ -36,6 +39,7 @@ describe('<tasuke-academy>: the certificates', () => {
     document.body.replaceChildren();
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
+    vi.restoreAllMocks();
   });
 
   const row = (element: Element, articleId: string) => shadow(element).querySelector<HTMLElement>(`[data-article="${articleId}"]`);
@@ -260,6 +264,154 @@ describe('<tasuke-academy>: the certificates', () => {
       waiting[0]?.(respond.json(certificate({ name: 'Ana Pérez Soto', currentName: 'Ana Pérez Soto' })));
       await settle(element);
       expect([said(element).includes('Cambiar la clave'), text(part(element, 'certificate-news'))]).toEqual([true, '']);
+    });
+  });
+
+  describe('its public link', () => {
+    const theSwitch = (element: Element) => part(element, 'share-switch') as HTMLInputElement;
+    const link = (element: Element) => part(element, 'certificate-link') as HTMLInputElement | null;
+    const bodies = (calls: readonly StubbedCall[]) => calls.filter(({ method, path: asked }) => `${method} ${asked}` === SHARE).map(({ body }) => body);
+    const shared = (publicLink: object | null, overrides: Parameters<typeof stubApi>[0] = {}, attributes: Record<string, string> = {}) =>
+      seeing({ [OPEN]: respond.json(certificate({ publicLink })), ...overrides }, attributes);
+    const press = async (element: TasukeAcademy) => {
+      theSwitch(element).focus();
+      await click(element, theSwitch(element));
+    };
+
+    it('is nothing to decide while the product offers none', async () => {
+      const { element } = await seeing();
+      expect(part(element, 'share')).toBeNull();
+    });
+
+    it('is off until its person turns it on, which says who will see what, and leads to it', async () => {
+      const { api, element } = await shared(PRIVATE, { [SHARE]: respond.json(certificate({ publicLink: PUBLIC })) });
+      expect([theSwitch(element).getAttribute('role'), theSwitch(element).checked, text(theSwitch(element).closest('label'))]).toEqual(['switch', false, 'Hacer público mi certificado']);
+      expect(text(shadow(element).getElementById(theSwitch(element).getAttribute('aria-describedby') ?? ''))).toBe('Quien tenga el enlace verá tu nombre y lo que lograste. Puedes volver a hacerlo privado cuando quieras.');
+      expect([link(element), part(element, 'share-linkedin'), part(element, 'profile')]).toEqual([null, null, null]);
+      await press(element);
+      expect(bodies(api.calls)).toEqual([{ shared: true }]);
+      expect([theSwitch(element).checked, link(element)?.value, link(element)?.readOnly]).toEqual([true, URL_OF_IT, true]);
+      expect([text(part(element, 'share-news')), part(element, 'share-news')?.getAttribute('role')]).toEqual(['Tu certificado ya es público.', 'status']);
+      expect(focused(element)).toBe(theSwitch(element));
+      expect(said(element)).toContain('Ana Pérez');
+    });
+
+    it('is turned off again, and then nothing of it is left', async () => {
+      const { api, element } = await shared(PUBLIC, { [SHARE]: respond.json(certificate({ publicLink: PRIVATE })) });
+      expect(theSwitch(element).checked).toBe(true);
+      await press(element);
+      expect(bodies(api.calls)).toEqual([{ shared: false }]);
+      expect([theSwitch(element).checked, link(element), part(element, 'share-linkedin'), part(element, 'profile')]).toEqual([false, null, null, null]);
+      expect(text(part(element, 'share-news'))).toBe('Tu certificado ya es privado: su enlace dejó de funcionar.');
+      expect(focused(element)).toBe(theSwitch(element));
+    });
+
+    it('is shared on LinkedIn by whoever presses it, in another tab that knows nothing of this one', async () => {
+      const { element } = await shared(PUBLIC);
+      const way = part(element, 'share-linkedin') as HTMLAnchorElement;
+      expect([text(way), way.getAttribute('href'), way.target, way.rel]).toEqual(['Compartir en LinkedIn', `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(URL_OF_IT)}`, '_blank', 'noopener noreferrer']);
+    });
+
+    it('is copied, as each thing the profile of LinkedIn asks for is, and says which', async () => {
+      const copy = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
+      const { element } = await shared(PUBLIC);
+      await click(element, part(element, 'copy-link'));
+      expect(text(part(element, 'share-news'))).toBe('Copiado: Enlace de tu certificado.');
+      const rows = parts(element, 'profile-datum').map((datum) => [text(datum.querySelector('dt')), text(datum.querySelector('dd span')), datum.querySelector('button')?.getAttribute('aria-label') ?? null]);
+      expect(rows).toEqual([
+        ['Nombre', 'Primeros pasos', 'Copiar Nombre'],
+        ['Empresa emisora', 'Academia Obralia', 'Copiar Empresa emisora'],
+        ['Fecha de expedición', 'enero de 2027', null], // which is chosen there, not written
+        ['URL de la credencial', URL_OF_IT, 'Copiar URL de la credencial'],
+      ]);
+      for (const button of parts(element, 'copy-datum')) await click(element, button);
+      expect(copy.mock.calls.map(([value]) => value)).toEqual([URL_OF_IT, 'Primeros pasos', 'Academia Obralia', URL_OF_IT]);
+      expect(text(part(element, 'share-news'))).toBe('Copiado: URL de la credencial.');
+    });
+
+    it('says to copy it by hand where the page may not, and is selected whole to do so', async () => {
+      vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new DOMException('Not allowed', 'NotAllowedError'));
+      const { element } = await shared(PUBLIC);
+      await click(element, part(element, 'copy-link'));
+      expect(text(part(element, 'share-news'))).toBe('No se pudo copiar. Selecciona el texto y cópialo.');
+      link(element)?.focus();
+      expect([link(element)?.selectionStart, link(element)?.selectionEnd]).toEqual([0, URL_OF_IT.length]);
+
+      vi.spyOn(navigator, 'clipboard', 'get').mockReturnValue(undefined as never); // a page over http has none
+      const insecure = await shared(PUBLIC);
+      await click(insecure.element, part(insecure.element, 'copy-link'));
+      expect(text(part(insecure.element, 'share-news'))).toBe('No se pudo copiar. Selecciona el texto y cópialo.');
+    });
+
+    it('is sent once however often it is pressed, and says why it could not be changed', async () => {
+      const { answer, waiting } = held();
+      const { api, element } = await shared(PRIVATE, { [SHARE]: [answer, respond.json(certificate({ publicLink: PUBLIC }))] });
+      await press(element);
+      await press(element);
+      expect([bodies(api.calls), theSwitch(element).checked, theSwitch(element).getAttribute('aria-disabled')]).toEqual([[{ shared: true }], true, 'true']);
+      waiting[0]?.(respond.problem(500, 'INTERNAL'));
+      await settle(element);
+      expect([part(element, 'share-error')?.getAttribute('role'), text(part(element, 'share-error')) === '']).toEqual(['alert', false]);
+      expect([theSwitch(element).checked, theSwitch(element).getAttribute('aria-disabled'), link(element)]).toEqual([false, 'false', null]);
+      await press(element);
+      expect([part(element, 'share-error'), link(element)?.value]).toEqual([null, URL_OF_IT]);
+    });
+
+    it('is changed one thing at a time with the name', async () => {
+      const { answer, waiting } = held();
+      const { api, element } = await shared(PRIVATE, { [OPEN]: respond.json(certificate({ currentName: 'Ana Pérez Soto', publicLink: PRIVATE })), [CORRECT]: answer });
+      await click(element, part(element, 'correct-name'));
+      await press(element);
+      expect([bodies(api.calls), theSwitch(element).checked, theSwitch(element).getAttribute('aria-disabled')]).toEqual([[], false, 'true']);
+      waiting[0]?.(respond.json(certificate({ name: 'Ana Pérez Soto', currentName: 'Ana Pérez Soto', publicLink: PRIVATE })));
+      await settle(element);
+      expect([said(element).includes('Ana Pérez Soto'), text(part(element, 'certificate-news')), theSwitch(element).getAttribute('aria-disabled')]).toEqual([true, 'El certificado ya lleva tu nombre actual.', 'false']);
+    });
+
+    it('says that it does not work while the product offers none any more, and is only turned off', async () => {
+      const { element } = await shared({ shared: true, url: null }, { [SHARE]: respond.json(certificate({ publicLink: null })) });
+      expect([theSwitch(element).checked, text(part(element, 'share-hint'))]).toEqual([
+        true,
+        'El equipo del producto no ofrece enlaces públicos por ahora, así que el tuyo no funciona. Si los vuelve a ofrecer, funcionará otra vez, salvo que lo hagas privado.',
+      ]);
+      expect([link(element), part(element, 'share-linkedin'), part(element, 'profile')]).toEqual([null, null, null]);
+      await press(element);
+      expect([part(element, 'share'), text(part(element, 'certificate-news'))]).toEqual([null, 'Tu certificado ya es privado: su enlace dejó de funcionar.']);
+      expect(focused(element)).toBe(part(element, 'certificate-news'));
+    });
+
+    it('of one that was annulled says what whoever opens it sees, and is only turned off', async () => {
+      const annulledAt = '2027-02-04T15:00:00.000Z';
+      const { element } = await shared(PUBLIC, { [OPEN]: respond.json(certificate({ annulledAt, publicLink: PUBLIC })), [SHARE]: respond.json(certificate({ annulledAt, publicLink: null })) });
+      expect(text(part(element, 'share-hint'))).toBe('Quien abra su enlace verá que se anuló, sin tu nombre.');
+      expect([link(element), part(element, 'share-linkedin'), part(element, 'profile')]).toEqual([null, null, null]);
+      await press(element);
+      expect([part(element, 'share'), text(part(element, 'certificate-news')), part(element, 'annulled') === null]).toEqual([null, 'Tu certificado ya es privado: su enlace dejó de funcionar.', false]);
+    });
+
+    it('is not offered any more: it says so, and nothing is left to decide', async () => {
+      const { element } = await shared(PRIVATE, { [OPEN]: [respond.json(certificate({ publicLink: PRIVATE })), respond.json(certificate())], [SHARE]: respond.problem(409, 'CERTIFICATE_LINK_NOT_OFFERED') });
+      await press(element);
+      expect([part(element, 'share'), text(part(element, 'certificate-news'))]).toEqual([null, 'El equipo del producto dejó de ofrecer enlaces públicos.']);
+      expect([focused(element), said(element).includes('Ana Pérez')]).toEqual([part(element, 'certificate-news'), true]);
+    });
+
+    it('is of the certificate it was pressed in, also when the answer comes in another one', async () => {
+      const { answer, waiting } = held();
+      const { element } = await shared(PRIVATE, { [SHARE]: answer });
+      await press(element);
+      await click(element, part(element, 'back'));
+      await click(element, parts(element, 'certificate-button')[1]);
+      waiting[0]?.(respond.json(certificate({ publicLink: PUBLIC })));
+      await settle(element);
+      expect([said(element).includes('Cambiar la clave'), link(element)]).toEqual([true, null]);
+    });
+
+    it('is in the language of the page', async () => {
+      const { element } = await shared(PUBLIC, {}, { lang: 'en' });
+      expect(text(theSwitch(element).closest('label'))).toBe('Make my certificate public');
+      expect(parts(element, 'profile-datum').map((datum) => text(datum.querySelector('dt')))).toEqual(['Name', 'Issuing organization', 'Issue date', 'Credential URL']);
+      expect(text(parts(element, 'profile-datum')[2]?.querySelector('dd'))).toBe('January 2027');
     });
   });
 

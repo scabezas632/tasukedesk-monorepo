@@ -4,18 +4,22 @@ Panel: {{ include "tasuke.panelUrl" . }}
 {{- if not (include "tasuke.portForward" .) }}
 API:   {{ include "tasuke.apiUrl" . }}/v1  (GET /v1/health/ready answers {"status":"ready"})
 {{- end }}
+{{- with include "tasuke.customerPublicUrl" . }}
+Customers: {{ . }}  (only the public pages of the certificates; anything else there answers 404)
+{{- end }}
 {{- if include "tasuke.portForward" . }}
 
 No Ingress: reach the panel on this machine (the panel calls the API inside the cluster; the widget and the products cannot reach the API
 in this mode):
   kubectl port-forward -n {{ .Release.Namespace }} svc/{{ include "tasuke.panelName" . }} {{ regexReplaceAll "^.*:([0-9]+)$" (include "tasuke.publicUrl" .) "${1}" }}:{{ .Values.panel.service.port }}
 {{- else if .Values.ingress.enabled }}
+{{- $s := ternary "s" "" (or (eq (include "tasuke.addressMode" .) "hosts") (ne (include "tasuke.customerPublicUrl" .) "")) }}
 
 DNS and TLS:
 {{- if .Values.ingress.externalDns.enabled }}
-  - DNS: external-dns creates and keeps the record{{ if eq (include "tasuke.addressMode" .) "hosts" }}s{{ end }} of the host{{ if eq (include "tasuke.addressMode" .) "hosts" }}s{{ end }}, pointing at the ALB (it may take a few minutes).
+  - DNS: external-dns creates and keeps the record{{ $s }} of the host{{ $s }}, pointing at the ALB (it may take a few minutes).
 {{- else }}
-  - DNS: create the record{{ if eq (include "tasuke.addressMode" .) "hosts" }}s{{ end }} yourself (CNAME, or an alias record in Route 53) to the address of the ALB:
+  - DNS: create the record{{ $s }} yourself (CNAME, or an alias record in Route 53) to the address of the ALB:
       kubectl get ingress {{ include "tasuke.fullname" . }} -n {{ .Release.Namespace }} -o jsonpath='{.status.loadBalancer.ingress[0].hostname}'
 {{- end }}
 {{- if .Values.ingress.certificateArn }}

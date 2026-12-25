@@ -1,13 +1,13 @@
 # ADR-0170: Academia para clientes: artículos, rutas, examen y certificado
 
 - Estado: Aceptada (2026-12-24)
-- Implementación: Parcial (la etapa 1 está completa: Tasuke Dojo en el panel, con el selector de aplicación y los roles
-  Autor y Editor; los artículos con sus estados, versiones, temas, tablas, avisos, imágenes y vigencia; las sugerencias
-  del widget; lo que el agente ve de cada lectura y su borrado, y los indicadores. De la etapa 2 están `<tasuke-academy>`
-  con los artículos por tema, el buscador, «¿Te sirvió?» y el nombre de la academia; «Insertar artículo» en la respuesta,
-  con la dirección de la página; las rutas con el avance de cada cliente; los videos con su almacén; el examen, y el
-  certificado en «Mis certificados». Faltan el enlace público del certificado y la dirección para clientes de la etapa 2,
-  y las etapas 3 a 5)
+- Implementación: Parcial (las etapas 1 y 2 están completas. De la 1: Tasuke Dojo en el panel, con el selector de
+  aplicación y los roles Autor y Editor; los artículos con sus estados, versiones, temas, tablas, avisos, imágenes y
+  vigencia; las sugerencias del widget; lo que el agente ve de cada lectura y su borrado, y los indicadores. De la 2:
+  `<tasuke-academy>` con los artículos por tema, el buscador, «¿Te sirvió?» y el nombre de la academia; «Insertar
+  artículo» en la respuesta, con la dirección de la página; las rutas con el avance de cada cliente; los videos con su
+  almacén; el examen; el certificado en «Mis certificados», con su enlace público, y la dirección para clientes, que por
+  ahora sirve solo las páginas de los certificados. Faltan las etapas 3 a 5)
 - Fecha: 2026-12-24
 - Decidido por el dueño del producto, 2026-12-24:
   - Tasuke Desk tendrá una academia para clientes, hecha desde cero. La documentación interna sigue en Notion.
@@ -319,6 +319,23 @@ Opcional, en un artículo con examen o en una ruta. Dice «Aprobó» si hubo exa
   - **Anularlo es para siempre.** El motivo lo lee solo el equipo. La persona ve que se anuló y cuándo, y no puede obtener
     otro por lo mismo.
   - **Lleva el logotipo del producto, no su nombre,** para no mostrárselo a quien entra por un grupo (ADR-0116 §6).
+- Al implementar su enlace público se fijó que:
+  - **Se crea la primera vez que la persona lo hace público, y es siempre el mismo.** Deja de responder si ella lo vuelve
+    privado o si el producto apaga su llave, y funciona otra vez cuando las dos están encendidas. Apagar la del producto no
+    cambia lo que decidió cada persona.
+  - **Tampoco responde mientras el producto está desactivado:** su cliente no puede entrar a volverlo privado. Reactivar el
+    producto lo recupera.
+  - **Si no responde, no dice por qué.** La página es la misma para un enlace mal copiado, para un certificado privado y para
+    uno que ya no existe.
+  - **Anulado, sigue respondiendo** mientras sea público: dice que se anuló y qué día, sin el nombre. Su persona todavía
+    puede volverlo privado.
+  - **La página usa la marca de «Páginas públicas»** del producto (ADR-0163), con el nombre de la academia y nunca el del
+    producto. No pide una cuenta ni usa scripts.
+  - **La vista previa tampoco lleva el nombre de la persona:** dice qué aprobó, el nombre de la academia y el día. El servicio
+    donde se comparte guarda su propia copia, que no cambia si después el certificado se anula o se vuelve privado.
+  - **Para el perfil de LinkedIn** la academia muestra el nombre, la empresa emisora, la fecha de expedición y la dirección de
+    la credencial. Cada dato tiene su botón para copiarlo, salvo la fecha, que allí se elige de una lista.
+  - **En la auditoría** queda cada vez que se hace público o privado, solo con ids: ni el nombre ni la dirección del enlace.
 
 ### 8. Dos aplicaciones, un solo sistema
 
@@ -384,6 +401,17 @@ e instalación. «Tasuke Dojo» nombra la aplicación del equipo; «la academia�
   Si la dirección cambia, la anterior tiene que redirigir.
 - Deja el contenido público en otro origen que la sesión del equipo.
 - En el servicio alojado espera a que una organización pueda usar dominios propios (ADR-0030, §7).
+- Al implementarla se fijó que:
+  - **La define quien opera la instalación,** en `CUSTOMER_PUBLIC_URL`
+    ([13](../13-instalacion/03-configuracion.md#dirección-para-clientes)): una dirección `https` con un nombre distinto del
+    de la instalación. El panel no la edita. Muestra cómo empiezan los enlaces y, si falta, aconseja definirla antes de
+    encender «Certificados con enlace público».
+  - **Por ahora sirve las páginas de los certificados** y el logotipo que muestran. Cualquier otra ruta, también las del panel
+    y el resto de `/v1`, responde ahí «Esta página no existe». La portada llega con la academia pública (§13).
+  - **Un enlace compartido antes de tenerla sigue sirviendo:** empieza con la dirección de la instalación, y la API lo lleva a
+    la nueva.
+  - **Si cambia, la anterior redirige desde el proxy,** con su nombre DNS y su certificado TLS vigentes mientras haya enlaces
+    que la usen. Las guías de instalación traen el ejemplo para Compose y para Kubernetes.
 
 La academia pública es lo único que aparece en buscadores. Todo pasa por `/v1` y `@tasuke/sdk` (ADR-0016), así que un
 producto puede construir su propia pantalla.
@@ -553,12 +581,17 @@ Cada etapa sirve sola. Si la 1 muestra que las sugerencias no ayudan, la 2 sigue
 - Un producto con una política de seguridad de contenido estricta tiene que permitir la dirección del almacén; si no lo
   hace, el video abre en otra pestaña.
 
-**Por comprobar en la etapa 2**
-- Que LinkedIn arma la vista previa de una página que pide no aparecer en buscadores.
-- La conversión en Firefox y en Safari, con audio y con un video de 30 minutos. En la prueba, Chrome en Linux no pudo
-  crear audio AAC, el más común en un MP4; el que ya viene en AAC se copia sin convertir.
-- Que un video sigue cuando vence su dirección. En S3 la firma el rol temporal del pod, así que
-  [vence con él](https://docs.aws.amazon.com/AmazonS3/latest/userguide/using-presigned-url.html) aunque se pida más.
+**Lo que quedaba por comprobar en la etapa 2**
+- **Pendiente, la vista previa de LinkedIn:** que la arma con una página que pide no aparecer en buscadores. Solo se puede
+  probar con la dirección pública funcionando.
+- **En parte, la conversión en otros navegadores.** Chrome en Linux convirtió un video de 30 minutos, a un cuadro por segundo.
+  No puede crear audio AAC, el más común en un MP4; el que ya viene en AAC se copia sin convertir. Firefox en Linux no
+  puede escribir H.264, y el editor lo dice. Faltan Safari, Firefox en Windows y en macOS, y un video de 30 minutos a 30
+  cuadros por segundo.
+- **Comprobado en las pruebas, que un video sigue cuando vence su dirección:** el reproductor pide otra y continúa. En S3 la
+  firma el rol temporal del pod, así que
+  [vence con él](https://docs.aws.amazon.com/AmazonS3/latest/userguide/using-presigned-url.html) aunque se pida más, y la API
+  informa el vencimiento que llega antes.
 
 ## Alternativas consideradas
 

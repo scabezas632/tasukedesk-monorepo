@@ -60,6 +60,16 @@ Back up the Secret tasuke-desk-generated" \
 "kubectl get ingress
 kubectl port-forward"
 
+case_ "an address for the customers: named, and its record is to be created too" ci-values \
+"Customers: https://academia.example.com
+create the records yourself" \
+"-" --set customerPublicUrl=https://academia.example.com
+
+case_ "an address for the customers beside one public address with external-dns" single-address-values \
+"Customers: https://academia.example.com
+external-dns creates and keeps the records of the hosts" \
+"-" --set customerPublicUrl=https://academia.example.com
+
 case_ "port-forward without an Ingress" port-forward-values \
 "Panel: http://localhost:3001
 kubectl port-forward -n tasuke svc/tasuke-desk-panel 3001:80

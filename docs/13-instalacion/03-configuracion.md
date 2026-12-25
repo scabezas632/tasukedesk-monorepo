@@ -115,6 +115,38 @@ Con `PUBLIC_URL` (solo en el modo `single`; la API no arranca con ella en modo `
 La variable explícita gana siempre. `PUBLIC_URL` es `https`, o `http` solo en `localhost` o `127.0.0.1`. La lista
 completa está en [09](../09-autenticacion.md#panel-en-local-appsadmin).
 
+## Dirección para clientes
+
+Opcional. Un cliente puede hacer público un certificado de la academia: quien tenga el enlace ve el certificado y comprueba que
+es auténtico ([ADR-0170](../adr/0170-academia-para-clientes.md) §7 y §8). Sin configurar nada, esos enlaces empiezan con
+`PUBLIC_URL`. Con un nombre aparte no muestran la dirección del panel, y en ese nombre no responde nada más.
+
+1. Crear el registro DNS de ese nombre hacia el mismo servidor y esperar a que resuelva
+   (`dig +short academia.tuempresa.com`).
+2. En `.env`:
+
+   ```bash
+   CUSTOMER_PUBLIC_URL=https://academia.tuempresa.com
+   ```
+
+   Va solo el origen, sin barra al final y con un nombre distinto del de `PUBLIC_URL`. Es `https`, o `http` solo en
+   `localhost` o `127.0.0.1`. Con otro valor la API no arranca, y su registro dice qué variable corregir.
+3. `docker compose up -d`. Caddy obtiene el certificado TLS de ese nombre y le manda todos sus pedidos a la API.
+4. `docker compose run --rm api doctor`: la comprobación «Dirección para clientes» dice si el nombre resuelve y si su
+   certificado TLS sirve.
+
+El instalador no la pregunta, y `./scripts/install.sh --force` la conserva.
+
+**Conviene definirla antes de que un producto encienda «Certificados con enlace público»**, en la configuración de Tasuke Dojo,
+porque un enlace ya compartido no se puede corregir:
+
+- **Los que empiezan con `PUBLIC_URL` siguen sirviendo:** la API los lleva a la dirección nueva.
+- **Si la dirección para clientes cambia, la anterior tiene que redirigir.** Escribir la nueva en `.env`, copiar
+  `sites/former-customer-address.caddy.example` como `sites/former-customer-address.caddy` con el nombre anterior, y correr
+  `docker compose up -d` y `docker compose restart caddy`. El registro DNS del nombre anterior tiene que seguir apuntando al
+  servidor mientras haya enlaces que lo usen.
+- **Si se quita, también:** en esa copia va el valor de `PUBLIC_URL`, sin barra al final, en lugar de `{$CUSTOMER_SITE}`.
+
 ## Adjuntos
 
 Por defecto los archivos se guardan en MongoDB (GridFS, en la base de la organización): no hace falta nada más y el

@@ -1,14 +1,20 @@
 import { Inject, Injectable, Module } from '@nestjs/common';
 import type { FactoryProvider, OnModuleInit, Type } from '@nestjs/common';
+import { ConfigModule } from '@nestjs/config';
+import type { ConfigType } from '@nestjs/config';
 import type { Model } from 'mongoose';
+import { customerPublicUrlConfig } from '../config/customer-public-url.config.js';
 import { ContactsModule } from '../contacts/contacts.module.js';
 import { IdentityModule } from '../identity/identity.module.js';
+import { apiPublicUrlConfig } from '../identity/infrastructure/config/api-public-url.config.js';
 import { productEraserRegistration, ProductErasureModule } from '../products/product-erasure.module.js';
 import { ProductsModule } from '../products/products.module.js';
 import type { EventRecorder } from '../shared/application/event-recorder.js';
+import type { RateLimiter } from '../shared/application/rate-limiter.js';
 import type { Scheduler } from '../shared/application/scheduler.js';
 import type { UnitOfWork } from '../shared/application/unit-of-work.js';
 import { EventingModule } from '../shared/infrastructure/eventing.module.js';
+import { InMemoryRateLimiter } from '../shared/infrastructure/in-memory-rate-limiter.js';
 import type { EventHandlerRegistry } from '../shared/infrastructure/messaging/event-handler-registry.js';
 import { EVENT_HANDLER_REGISTRY, EVENT_RECORDER } from '../shared/infrastructure/messaging/messaging.tokens.js';
 import { NestAppLogger } from '../shared/infrastructure/nest-app-logger.js';
@@ -42,12 +48,13 @@ import { AnnulCertificate } from './application/certificate-annulment.js';
 import { GetAcademy, GetAcademySection, SearchArticles } from './application/customer-academy.js';
 import type { AcademyDeps } from './application/customer-academy.js';
 import { GetCustomerArticle, ReadCustomerArticleImage, SuggestArticles, WatchCustomerArticleVideo } from './application/customer-articles.js';
-import { CorrectCertificateName, ListCustomerCertificates, OpenCertificate } from './application/customer-certificates.js';
+import { CorrectCertificateName, ListCustomerCertificates, OpenCertificate, ShareCertificate } from './application/customer-certificates.js';
 import type { CustomerCertificatesDeps } from './application/customer-certificates.js';
 import { AnswerExam, GetCustomerExam } from './application/customer-exams.js';
 import type { AnswerExamDeps } from './application/customer-exams.js';
 import { CompleteArticle, GetCustomerPath, SettleLearningPaths } from './application/customer-paths.js';
 import { GetExam, ListExamPassers, SaveExam } from './application/exam-editing.js';
+import { GetCertificatePage } from './application/get-certificate-page.js';
 import { KnowledgeAccessPolicy } from './application/knowledge-access.policy.js';
 import { ChangeKnowledgeSettings, GetKnowledgeSettings } from './application/knowledge-settings.js';
 import { GetLearningPath, ListArticleCompleters, ListLearningPaths, ListPathCompleters } from './application/learning-path-reading.js';
@@ -60,10 +67,12 @@ import type { ArticleReadingStore } from './application/ports/article-reading.st
 import type { ArticleSearch } from './application/ports/article-search.js';
 import type { ArticleShowingStore } from './application/ports/article-showing.store.js';
 import type { ArticleVideoStore } from './application/ports/article-videos.js';
+import type { CertificateLinks } from './application/ports/certificate-links.js';
 import type { ExamAttemptStore } from './application/ports/exam-attempt.store.js';
 import type { KnowledgeAgentNames } from './application/ports/knowledge-agent-names.js';
 import type { KnowledgeAppearanceDirectory } from './application/ports/knowledge-appearance.directory.js';
 import type { KnowledgeAuthorDirectory } from './application/ports/knowledge-author.directory.js';
+import type { KnowledgeCalendar } from './application/ports/knowledge-calendar.js';
 import type { KnowledgeCustomerSource } from './application/ports/knowledge-customer.source.js';
 import type { KnowledgeProductDirectory } from './application/ports/knowledge-product.directory.js';
 import type { KnowledgeReaderDirectory } from './application/ports/knowledge-reader.directory.js';
@@ -80,6 +89,7 @@ import type { ExamRepository } from './domain/exam.repository.js';
 import type { KnowledgeSettingsRepository } from './domain/knowledge-settings.repository.js';
 import type { LearningPathRepository } from './domain/learning-path.repository.js';
 import { SharpArticleImageNormalizer } from './infrastructure/article-images/sharp-article-image.normalizer.js';
+import { CryptoCertificateLinks } from './infrastructure/crypto-certificate-links.js';
 import { ArticleImagesController } from './infrastructure/http/article-images.controller.js';
 import { ArticleReadingsController } from './infrastructure/http/article-readings.controller.js';
 import { ArticleVideosController } from './infrastructure/http/article-videos.controller.js';
@@ -92,6 +102,7 @@ import { CustomerExamsController } from './infrastructure/http/customer-exams.co
 import { ExamsController } from './infrastructure/http/exams.controller.js';
 import { KnowledgeProductsController } from './infrastructure/http/knowledge-products.controller.js';
 import { LearningPathsController } from './infrastructure/http/learning-paths.controller.js';
+import { PublicCertificatesController } from './infrastructure/http/public-certificates.controller.js';
 import { KnowledgeProductEraser } from './infrastructure/knowledge-product-eraser.js';
 import { ArticleReadingsHandler } from './infrastructure/messaging/article-readings.handler.js';
 import { LearningPathsHandler } from './infrastructure/messaging/learning-paths.handler.js';
@@ -129,7 +140,9 @@ import {
   ARTICLE_VIDEO_MODEL,
   ARTICLE_VIDEO_REPOSITORY,
   ARTICLE_VIDEO_STORE,
+  CERTIFICATE_LINKS,
   CERTIFICATE_MODEL,
+  CERTIFICATE_PAGE_RATE_LIMITER,
   CERTIFICATE_REPOSITORY,
   EXAM_ATTEMPT_MODEL,
   EXAM_ATTEMPT_STORE,
@@ -138,8 +151,10 @@ import {
   KNOWLEDGE_AGENT_NAMES,
   KNOWLEDGE_APPEARANCE_DIRECTORY,
   KNOWLEDGE_AUTHOR_DIRECTORY,
+  KNOWLEDGE_CALENDAR,
   KNOWLEDGE_CUSTOMER_SOURCE,
   KNOWLEDGE_PRODUCT_DIRECTORY,
+  KNOWLEDGE_PUBLIC_PAGE_APPEARANCE_DIRECTORY,
   KNOWLEDGE_READER_DIRECTORY,
   KNOWLEDGE_READER_NAMES,
   KNOWLEDGE_SETTINGS_MODEL,
@@ -150,6 +165,9 @@ import {
   LEARNING_PROGRESS_MODEL,
   LEARNING_PROGRESS_STORE,
 } from './knowledge.tokens.js';
+
+/** ADR-0170 §7: for one network address, as the other public pages (an office shares one address). */
+const CERTIFICATE_PAGE_RATE_LIMIT = { limit: 120, windowSeconds: 60, maxKeys: 10_000 };
 
 const writing = <T>(useCase: Type<T> & (new (deps: ArticleWritingDeps) => T)): FactoryProvider<T> => ({
   provide: useCase,
@@ -228,10 +246,12 @@ const certifying = <T>(useCase: Type<T> & (new (deps: CustomerCertificatesDeps) 
     customers: KnowledgeCustomerSource,
     people: KnowledgeReaderNames,
     appearances: KnowledgeAppearanceDirectory,
+    calendar: KnowledgeCalendar,
+    links: CertificateLinks,
     unitOfWork: UnitOfWork,
     contexts: DomainContextFactory,
-  ) => new useCase({ certificates, articles, paths, exams, settings, progress, customers, people, appearances, unitOfWork, contexts }),
-  inject: [CERTIFICATE_REPOSITORY, ARTICLE_REPOSITORY, LEARNING_PATH_REPOSITORY, EXAM_REPOSITORY, KNOWLEDGE_SETTINGS_REPOSITORY, LEARNING_PROGRESS_STORE, KNOWLEDGE_CUSTOMER_SOURCE, KNOWLEDGE_READER_NAMES, KNOWLEDGE_APPEARANCE_DIRECTORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+  ) => new useCase({ certificates, articles, paths, exams, settings, progress, customers, people, appearances, calendar, links, unitOfWork, contexts }),
+  inject: [CERTIFICATE_REPOSITORY, ARTICLE_REPOSITORY, LEARNING_PATH_REPOSITORY, EXAM_REPOSITORY, KNOWLEDGE_SETTINGS_REPOSITORY, LEARNING_PROGRESS_STORE, KNOWLEDGE_CUSTOMER_SOURCE, KNOWLEDGE_READER_NAMES, KNOWLEDGE_APPEARANCE_DIRECTORY, KNOWLEDGE_CALENDAR, CERTIFICATE_LINKS, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
 });
 
 const arranging = <T>(useCase: Type<T> & (new (deps: LearningPathWritingDeps) => T)): FactoryProvider<T> => ({
@@ -267,8 +287,8 @@ class KnowledgeHandlerRegistration implements OnModuleInit {
  * the other goes through a published event or the panel. What it asks of a product and of an agent comes through ports those contexts implement.
  */
 @Module({
-  imports: [MongoModule, SharedModule, ProductsModule, IdentityModule, ContactsModule, ProductErasureModule, SchedulingModule, EventingModule, KnowledgeStoreModule],
-  controllers: [KnowledgeProductsController, ArticlesController, ArticleImagesController, ArticleVideosController, ArticleReadingsController, CustomerArticlesController, CustomerAcademyController, CustomerExamsController, CustomerCertificatesController, LearningPathsController, ExamsController, CertificatesController],
+  imports: [MongoModule, SharedModule, ProductsModule, IdentityModule, ContactsModule, ProductErasureModule, SchedulingModule, EventingModule, KnowledgeStoreModule, ConfigModule.forFeature(customerPublicUrlConfig), ConfigModule.forFeature(apiPublicUrlConfig)],
+  controllers: [KnowledgeProductsController, ArticlesController, ArticleImagesController, ArticleVideosController, ArticleReadingsController, CustomerArticlesController, CustomerAcademyController, CustomerExamsController, CustomerCertificatesController, LearningPathsController, ExamsController, CertificatesController, PublicCertificatesController],
   providers: [
     { provide: KnowledgeAccessPolicy, useFactory: () => new KnowledgeAccessPolicy() },
     {
@@ -350,8 +370,8 @@ class KnowledgeHandlerRegistration implements OnModuleInit {
     },
     {
       provide: GetKnowledgeSettings,
-      useFactory: (settings: KnowledgeSettingsRepository, policy: KnowledgeAccessPolicy) => new GetKnowledgeSettings({ settings, policy }),
-      inject: [KNOWLEDGE_SETTINGS_REPOSITORY, KnowledgeAccessPolicy],
+      useFactory: (settings: KnowledgeSettingsRepository, links: CertificateLinks, policy: KnowledgeAccessPolicy) => new GetKnowledgeSettings({ settings, links, policy }),
+      inject: [KNOWLEDGE_SETTINGS_REPOSITORY, CERTIFICATE_LINKS, KnowledgeAccessPolicy],
     },
     {
       provide: ChangeKnowledgeSettings,
@@ -499,11 +519,24 @@ class KnowledgeHandlerRegistration implements OnModuleInit {
     },
     ...[GetCustomerExam, AnswerExam].map((useCase) => examining<unknown>(useCase)),
     // ADR-0170 §7: the certificates, which each customer opens and an editor annuls.
-    ...[ListCustomerCertificates, OpenCertificate, CorrectCertificateName].map((useCase) => certifying<unknown>(useCase)),
+    ...[ListCustomerCertificates, OpenCertificate, CorrectCertificateName, ShareCertificate].map((useCase) => certifying<unknown>(useCase)),
     {
       provide: AnnulCertificate,
       useFactory: (certificates: CertificateRepository, policy: KnowledgeAccessPolicy, contexts: DomainContextFactory) => new AnnulCertificate({ certificates, policy, contexts }),
       inject: [CERTIFICATE_REPOSITORY, KnowledgeAccessPolicy, DOMAIN_CONTEXT_FACTORY],
+    },
+    // ADR-0170 §7, §8: the page of the ones that are public, at the address for the customers when the installation has one.
+    {
+      provide: CERTIFICATE_LINKS,
+      useFactory: (customers: ConfigType<typeof customerPublicUrlConfig>, api: ConfigType<typeof apiPublicUrlConfig>): CertificateLinks => new CryptoCertificateLinks(customers.url, api.publicUrl),
+      inject: [customerPublicUrlConfig.KEY, apiPublicUrlConfig.KEY],
+    },
+    { provide: CERTIFICATE_PAGE_RATE_LIMITER, useFactory: (clock: Clock): RateLimiter => new InMemoryRateLimiter(clock, CERTIFICATE_PAGE_RATE_LIMIT), inject: [CLOCK] },
+    {
+      provide: GetCertificatePage,
+      useFactory: (certificates: CertificateRepository, settings: KnowledgeSettingsRepository, products: KnowledgeProductDirectory, appearances: KnowledgeAppearanceDirectory, links: CertificateLinks) =>
+        new GetCertificatePage({ certificates, settings, products, appearances, links }),
+      inject: [CERTIFICATE_REPOSITORY, KNOWLEDGE_SETTINGS_REPOSITORY, KNOWLEDGE_PRODUCT_DIRECTORY, KNOWLEDGE_PUBLIC_PAGE_APPEARANCE_DIRECTORY, CERTIFICATE_LINKS],
     },
     // ADR-0170 §4: the indicators, for who publishes.
     {

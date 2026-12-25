@@ -36,6 +36,17 @@ describe('the configuration check', () => {
     expect(config.gmail).toBeUndefined();
   });
 
+  it('reads the address for the customers, which is none unless it is set, and refuses that of the installation (ADR-0170 §8)', () => {
+    const { findings, config } = checkConfiguration(installationEnv({ CUSTOMER_PUBLIC_URL: 'https://academia.example.com' }));
+
+    expect(findings[0]?.facts).toMatchObject({ customerPublicUrl: 'https://academia.example.com' });
+    expect(config.customerPublicUrl).toBe('https://academia.example.com');
+    expect(checkConfiguration(installationEnv()).config.customerPublicUrl).toBeNull();
+    const same = checkConfiguration(installationEnv({ CUSTOMER_PUBLIC_URL: 'https://desk.example.com' }));
+    expect(same.findings[0]).toMatchObject({ code: 'CONFIG_INVALID', facts: { variables: ['CUSTOMER_PUBLIC_URL'], where: ['CUSTOMER_PUBLIC_URL: the same host as PUBLIC_URL'] } });
+    expect(same.config.customerPublicUrl).toBeUndefined();
+  });
+
   it('reads the Gmail client, its redirect URI derived from PUBLIC_URL', () => {
     const { findings, config } = checkConfiguration(installationEnv({ GMAIL_OAUTH_CLIENT_ID: 'example.apps.googleusercontent.com', GMAIL_OAUTH_CLIENT_SECRET: 'gmail-secret' }));
 

@@ -1,7 +1,9 @@
+import type { KnowledgeCalendar } from '../../knowledge/application/ports/knowledge-calendar.js';
 import type { KnowledgeProduct, KnowledgeProductDirectory } from '../../knowledge/application/ports/knowledge-product.directory.js';
 import type { KnowledgeTopic, KnowledgeTopicDirectory } from '../../knowledge/application/ports/knowledge-topic.directory.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import type { ProductReader } from '../application/ports/product.reader.js';
+import type { ProductSlaReader } from '../application/ports/product-sla.reader.js';
 import type { TopicTreeRepository } from '../domain/topic-tree.repository.js';
 
 /** Implements the knowledge port (ADR-0170 §9): the name of a product and whether it is active, and nothing else of its configuration. */
@@ -24,5 +26,14 @@ export class ProductsKnowledgeTopicDirectory implements KnowledgeTopicDirectory 
     const found = await this.trees.findByProduct(id);
     if (found.isNone()) return [];
     return found.unwrap().topics().map(({ id: topicId, name, parentTopicId, depth, archived }) => ({ id: topicId, productId: id, name, parentTopicId, depth, archived }));
+  }
+}
+
+/** Implements the knowledge port (ADR-0170 §7): the zone of the calendar of a product, which it has whether its SLA clocks run or not. */
+export class ProductsKnowledgeCalendar implements KnowledgeCalendar {
+  constructor(private readonly products: ProductSlaReader) {}
+
+  async timeZoneOf(productId: string): Promise<string> {
+    return (await this.products.slaOf(productId)).map(({ calendar }) => calendar.timeZone).unwrapOr('UTC');
   }
 }

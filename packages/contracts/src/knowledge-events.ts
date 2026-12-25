@@ -11,7 +11,7 @@ const pathFacts = z.strictObject({ pathId: id, productId: id });
 const subject = { articleId: id.optional(), pathId: id.optional() };
 const namesOne = ({ articleId, pathId }: { articleId?: string | undefined; pathId?: string | undefined }): boolean => (articleId === undefined) !== (pathId === undefined);
 
-/** And every event of a certificate (ADR-0170 §7): whose it is, by id. Neither the name it shows nor why it was annulled is said. */
+/** And every event of a certificate (ADR-0170 §7): whose it is, by id. Neither the name it shows, nor why it was annulled, nor the address of its page is said. */
 const certificateFacts = z.strictObject({ certificateId: id, productId: id, contactId: id, ...subject }).refine(namesOne);
 
 /**
@@ -31,8 +31,16 @@ export const knowledgeEventSchemas = {
   'knowledge.article-renewed': z.strictObject({ articleId: id, productId: id, reviewOn: z.iso.date() }),
   /** An editor named the person in charge or the day of its review; no day while it is not published. */
   'knowledge.article-review-changed': z.strictObject({ articleId: id, productId: id, ownerId: id, reviewOn: z.iso.date().nullable() }),
-  /** ADR-0170 §4, §8: which settings of the academy changed, by name (neither the name of the academy nor its address travels), and whether the widget of the product offers articles before a ticket now. */
-  'knowledge.settings-changed': z.strictObject({ productId: id, keys: z.array(z.enum(['suggestsArticles', 'academyName', 'academyUrl'])).min(1), suggestsArticles: z.boolean() }),
+  /**
+   * ADR-0170 §4, §7, §8: which settings of the academy changed, by name (neither the name of the academy nor its address travels), whether the widget of the product offers articles before a
+   * ticket now, and whether its certificates may be public.
+   */
+  'knowledge.settings-changed': z.strictObject({
+    productId: id,
+    keys: z.array(z.enum(['suggestsArticles', 'academyName', 'academyUrl', 'sharesCertificates'])).min(1),
+    suggestsArticles: z.boolean(),
+    sharesCertificates: z.boolean(),
+  }),
   'knowledge.learning-path-created': pathFacts,
   /** Its title, its description, its articles or their order. The customers of a published one see it at once. */
   'knowledge.learning-path-updated': pathFacts,
@@ -49,6 +57,9 @@ export const knowledgeEventSchemas = {
   'knowledge.certificate-reissued': certificateFacts,
   /** An editor annulled it, for good. */
   'knowledge.certificate-annulled': certificateFacts,
+  /** Its person made it public, or private again. */
+  'knowledge.certificate-shared': certificateFacts,
+  'knowledge.certificate-unshared': certificateFacts,
   /** ADR-0170 §10: everything the academy of the product kept of a person was erased. That somebody read or completed an article is no event: this trail is never purged. */
   'knowledge.reader-erased': z.strictObject({ productId: id, contactId: id }),
 } as const;

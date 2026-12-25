@@ -313,6 +313,10 @@ export class FakeApi {
       this.academy.annulCertificate(String(body['customer']), String(body['id']), this.now());
       return send(response, 204);
     }
+    if (url.pathname === '/__fake/certificates/links') {
+      this.academy.offerCertificateLinks(String(body['customer']), body['offered'] === true);
+      return send(response, 204);
+    }
     if (url.pathname === '/__fake/revoke-tokens') {
       this.revokedTokens = new Set(this.seenTokens);
       return send(response, 204);
@@ -519,9 +523,14 @@ export class FakeApi {
       return send(response, 200, this.academy.exam(customer, id, this.now()));
     }
     if (route === 'GET /v1/me/certificates') return send(response, 200, this.academy.certificatesOf(customer));
-    if ((match = /^PUT \/v1\/me\/certificates\/([^/]+)(\/name)?$/.exec(route))) {
+    if ((match = /^PUT \/v1\/me\/certificates\/([^/]+)(\/name|\/public-link)?$/.exec(route))) {
       const [id, now] = [decodeURIComponent(match[1] ?? ''), this.now()];
-      const certificate = match[2] === undefined ? this.academy.openCertificate(customer, id, name, now) : this.academy.correctCertificate(customer, id, name, now);
+      const certificate =
+        match[2] === undefined
+          ? this.academy.openCertificate(customer, id, name, now)
+          : match[2] === '/name'
+            ? this.academy.correctCertificate(customer, id, name, now)
+            : this.academy.shareCertificate(customer, id, record(await readJson(request))['shared'] === true, name);
       if (typeof certificate === 'string') throw new Problem(certificate === 'CERTIFICATE_NOT_FOUND' ? 404 : 409, certificate);
       return send(response, 200, certificate);
     }

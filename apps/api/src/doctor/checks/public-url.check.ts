@@ -13,24 +13,27 @@ const isCertificateError = (code: string): boolean => /CERT|SELF_SIGNED|UNABLE_T
 
 const day = (date: Date): string => date.toISOString().slice(0, 10);
 
+/** The addresses people open from outside, each a check of its own, and what is said of one that is not set. */
+const UNSET = { 'public-url': 'PUBLIC_URL_UNSET', 'customer-public-url': 'CUSTOMER_PUBLIC_URL_UNSET' } as const;
+
 /**
- * `PUBLIC_URL` from inside the installation: its name resolves and, over https, a verified TLS handshake succeeds with a certificate that covers the host (Node's
+ * `PUBLIC_URL`, or the address for the customers (`CUSTOMER_PUBLIC_URL`, ADR-0170 §8), from inside the installation: its name resolves and, over https, a verified TLS handshake succeeds with a certificate that covers the host (Node's
  * own chain and host name verification). A local address (port-forward) has nothing to check. A socket that cannot connect only warns: many networks do not let a
  * server reach its own public address, while people outside can.
  *
- * `publicUrl`: the origin; `null` when it is not set (two names); `undefined` when the configuration check refused it.
+ * `publicUrl`: the origin; `null` when it is not set; `undefined` when the configuration check refused it.
  */
-export async function checkPublicUrl(publicUrl: string | null | undefined, probe: PublicUrlProbe, clock: Clock): Promise<DoctorFinding[]> {
-  if (publicUrl === undefined) return [finding('public-url', DoctorStatus.SKIP, 'SKIPPED_INVALID_CONFIGURATION')];
-  if (publicUrl === null) return [finding('public-url', DoctorStatus.SKIP, 'PUBLIC_URL_UNSET')];
+export async function checkPublicUrl(publicUrl: string | null | undefined, probe: PublicUrlProbe, clock: Clock, check: keyof typeof UNSET = 'public-url'): Promise<DoctorFinding[]> {
+  if (publicUrl === undefined) return [finding(check, DoctorStatus.SKIP, 'SKIPPED_INVALID_CONFIGURATION')];
+  if (publicUrl === null) return [finding(check, DoctorStatus.SKIP, UNSET[check])];
   const url = new URL(publicUrl);
-  if (url.protocol !== 'https:') return [finding('public-url', DoctorStatus.SKIP, 'PUBLIC_URL_LOCAL', { publicUrl })];
+  if (url.protocol !== 'https:') return [finding(check, DoctorStatus.SKIP, 'PUBLIC_URL_LOCAL', { publicUrl })];
   const host = url.hostname;
   const port = url.port === '' ? 443 : Number(url.port);
   try {
     await probe.resolve(host);
   } catch (error) {
-    return [finding('public-url', DoctorStatus.FAIL, 'PUBLIC_URL_DNS_UNRESOLVED', { host, error: errorLabel(error) })];
+    return [finding(check, DoctorStatus.FAIL, 'PUBLIC_URL_DNS_UNRESOLVED', { host, error: errorLabel(error) })];
   }
   let validTo: Date;
   try {
@@ -38,9 +41,9 @@ export async function checkPublicUrl(publicUrl: string | null | undefined, probe
   } catch (error) {
     const code = String(safeErrorCode(error) ?? errorLabel(error));
     return isCertificateError(code)
-      ? [finding('public-url', DoctorStatus.FAIL, 'PUBLIC_URL_CERT_INVALID', { host, error: code })]
-      : [finding('public-url', DoctorStatus.WARN, 'PUBLIC_URL_UNREACHABLE', { host, port, error: code })];
+      ? [finding(check, DoctorStatus.FAIL, 'PUBLIC_URL_CERT_INVALID', { host, error: code })]
+      : [finding(check, DoctorStatus.WARN, 'PUBLIC_URL_UNREACHABLE', { host, port, error: code })];
   }
-  if (validTo.getTime() - clock.now().getTime() < CERTIFICATE_RENEWAL_MARGIN_MS) return [finding('public-url', DoctorStatus.WARN, 'PUBLIC_URL_CERT_EXPIRING', { host, expiresAt: day(validTo) })];
-  return [finding('public-url', DoctorStatus.OK, 'PUBLIC_URL_READY', { publicUrl, host, expiresAt: day(validTo) })];
+  if (validTo.getTime() - clock.now().getTime() < CERTIFICATE_RENEWAL_MARGIN_MS) return [finding(check, DoctorStatus.WARN, 'PUBLIC_URL_CERT_EXPIRING', { host, expiresAt: day(validTo) })];
+  return [finding(check, DoctorStatus.OK, 'PUBLIC_URL_READY', { publicUrl, host, expiresAt: day(validTo) })];
 }

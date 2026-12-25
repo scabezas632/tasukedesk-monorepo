@@ -18,6 +18,7 @@ export const CHECK_TITLES: Readonly<Record<DoctorCheck, string>> = {
   'sign-in': 'Ingreso de agentes',
   mailboxes: 'Casillas de correo',
   'public-url': 'Dirección pública',
+  'customer-public-url': 'Dirección para clientes',
   widget: 'Widget',
 };
 
@@ -71,8 +72,9 @@ export const NOTES = {
   },
   PROVIDER_BRIDGE: { text: (f) => `El proveedor puente ${show(f, 'provider')} está configurado (no tiene documento de descubrimiento que comprobar).` },
   PUBLIC_URL_READY: { text: (f) => `${show(f, 'publicUrl')} resuelve en DNS y su certificado cubre ${show(f, 'host')} (vence el ${show(f, 'expiresAt')}).` },
-  PUBLIC_URL_LOCAL: { text: fixed('PUBLIC_URL es una dirección de esta máquina (kubectl port-forward): no hay DNS ni certificado que comprobar.') },
+  PUBLIC_URL_LOCAL: { text: (f) => `${show(f, 'publicUrl')} es una dirección de esta máquina (kubectl port-forward): no hay DNS ni certificado que comprobar.` },
   PUBLIC_URL_UNSET: { text: fixed('PUBLIC_URL no está configurada (panel y API en dos nombres): la dirección pública no se comprueba.') },
+  CUSTOMER_PUBLIC_URL_UNSET: { text: fixed('Sin dirección para clientes (CUSTOMER_PUBLIC_URL): las páginas públicas de los certificados responden en la dirección de la instalación.') },
   GMAIL_CLIENT_CONFIGURED: {
     text: fixed('El cliente OAuth de Gmail está configurado (su secreto no se muestra). La dirección de retorno de abajo debe estar autorizada en ese cliente (Google Cloud).'),
   },
@@ -197,13 +199,13 @@ export const PROBLEMS = {
   },
   PUBLIC_URL_DNS_UNRESOLVED: {
     text: (f) => `${show(f, 'host')} no resuelve en DNS.`,
-    cause: fixed('No existe un registro DNS para el nombre de PUBLIC_URL, o todavía no se propagó.'),
+    cause: fixed('No existe un registro DNS para ese nombre, o todavía no se propagó.'),
     fix: fixed('Cree el registro (CNAME o alias al ALB, o A a la IP del servidor) o active external-dns (docs/15), y espere la propagación.'),
   },
   PUBLIC_URL_UNREACHABLE: {
     text: (f) => `No se pudo abrir una conexión TLS con ${show(f, 'host')}:${show(f, 'port')}.`,
     cause: (f) => `${show(f, 'error')}: el balanceador o Caddy no responde, o la red no deja volver a la dirección pública desde adentro.`,
-    fix: fixed('Pruebe desde afuera con curl -I <PUBLIC_URL>/v1/health; si responde, el problema es solo de la red interna y puede ignorarse.'),
+    fix: (f) => `Pruebe desde afuera con curl -I https://${show(f, 'host')}/v1/health; si algo responde (en la dirección para clientes, un 404), el problema es solo de la red interna y puede ignorarse.`,
   },
   PUBLIC_URL_CERT_INVALID: {
     text: (f) => `El certificado que presenta ${show(f, 'host')} no es válido.`,

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { contrastRatio, parseHexColor } from '../../../kernel/color-contrast.js';
 import { DEFAULT_PUBLIC_PAGE_APPEARANCE } from '../../../kernel/public-page-appearance.js';
 import type { PublicPageAppearance } from '../../../kernel/public-page-appearance.js';
-import { publicPageMoment } from '../public-page-moment.js';
+import { publicPageDay, publicPageMoment } from '../public-page-moment.js';
 import { renderConfirmation, renderPublicPage } from '../public-page.js';
 
 const LOGO = { light: 'https://desk.example.com/light', dark: 'https://desk.example.com/dark' };
@@ -51,6 +51,34 @@ describe('the frame of the public pages', () => {
     expect(render({ texts }, { locale: 'en' })).toContain('<footer>If you have any questions, reply to the e-mail you received.</footer>');
   });
 
+  it('has no footer when its page leaves it out, and keeps its header', () => {
+    const html = renderPublicPage({ locale: 'es', title: 'Título', productName: 'iBuilder', footer: false, appearance: DEFAULT_PUBLIC_PAGE_APPEARANCE }, '<h1>Hola</h1>');
+    expect([html.includes('<header'), html.includes('<footer')]).toEqual([true, false]);
+  });
+
+  describe('what other sites show of a link to it', () => {
+    const preview = { title: 'Certificado: «Entrar» & más', description: 'Aprobó "Entrar"', url: 'https://academia.example/v1/x', siteName: 'Academia <b>', image: 'https://academia.example/logo' };
+    const headOf = (html: string): string => /<head>[\s\S]*<\/head>/.exec(html)?.[0] ?? '';
+    const sharing = (image: string | null): string => renderPublicPage({ locale: 'es', title: 'Título', productName: 'iBuilder', preview: { ...preview, image }, appearance: DEFAULT_PUBLIC_PAGE_APPEARANCE }, '<h1>Hola</h1>');
+
+    it('is in its head, escaped, with the logo when there is one', () => {
+      const head = headOf(sharing(preview.image));
+      expect([...head.matchAll(/<meta property="([^"]+)" content="([^"]*)">/g)].map(([, name, content]) => [name, content])).toEqual([
+        ['og:type', 'website'],
+        ['og:title', 'Certificado: «Entrar» &amp; más'],
+        ['og:description', 'Aprobó &quot;Entrar&quot;'],
+        ['og:url', preview.url],
+        ['og:site_name', 'Academia &lt;b&gt;'],
+        ['og:image', preview.image],
+      ]);
+      expect(headOf(sharing(null))).not.toContain('og:image');
+    });
+
+    it('is nothing for a page nobody shares', () => {
+      expect(render({ logo: LOGO })).not.toContain('og:');
+    });
+  });
+
   it('has no script', () => {
     expect(render({ logo: LOGO, theme: 'auto' })).not.toMatch(/<script|javascript:|\son\w+=/i);
   });
@@ -89,6 +117,11 @@ describe('publicPageMoment', () => {
 
   it('is the day it is there, not in UTC', () => {
     expect(publicPageMoment(new Date('2027-01-06T01:05:00.000Z'), 'es', 'America/Santiago')).toBe('5 de enero a las 22:05');
+  });
+
+  it('writes a day that stays with its year, the one it is there', () => {
+    const late = new Date('2027-01-01T01:30:00.000Z');
+    expect([publicPageDay(late, 'es', 'America/Santiago'), publicPageDay(late, 'en', 'UTC')]).toEqual(['31 de diciembre de 2026', 'January 1, 2027']);
   });
 
   it('writes the zone of a product without a calendar', () => {

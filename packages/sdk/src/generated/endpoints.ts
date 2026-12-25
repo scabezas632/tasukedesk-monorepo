@@ -382,6 +382,7 @@ import type {
   SetSlackSigningSecretRequest,
   SetTicketSatisfactionSurveySuppressedRequest,
   SetTopicFieldRuleRequest,
+  ShareCertificateRequest,
   ShownArticlesRequest,
   SignInOptions,
   SignatureAttachment,
@@ -6635,6 +6636,42 @@ export const customerCertificatesCorrect = async (id: string, options?: Paramete
 
 
 
+export const getCustomerCertificatesShareUrl = (id: string,) => {
+
+
+
+
+  return `/v1/me/certificates/${encodeURIComponent(String(id))}/public-link`
+}
+
+export const customerCertificatesShare = async (id: string,
+    shareCertificateRequest: ShareCertificateRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<CustomerCertificate> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<CustomerCertificate>(getCustomerCertificatesShareUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(shareCertificateRequest)
+  }
+);}
+
+
+
 export const getMyEscalationsListUrl = (params?: MyEscalationsListParams,) => {
   const normalizedParams = new URLSearchParams();
 
@@ -11653,6 +11690,27 @@ export const workflowsRead = async (productId: string,
     number: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<WorkflowVersion> => {
 
   return tasukeFetch<WorkflowVersion>(getWorkflowsReadUrl(productId,number),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getPublicCertificatesShowUrl = (code: string,) => {
+
+
+
+
+  return `/v1/public/certificates/${encodeURIComponent(String(code))}`
+}
+
+export const publicCertificatesShow = async (code: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getPublicCertificatesShowUrl(code),
   {
     ...options,
     method: 'GET'

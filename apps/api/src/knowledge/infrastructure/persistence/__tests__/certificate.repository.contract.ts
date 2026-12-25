@@ -7,7 +7,7 @@ import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-co
 import { ConcurrencyError } from '../../../../shared/kernel/domain-error.js';
 import type { DomainEvent } from '../../../../shared/kernel/domain-event.js';
 import type { CertificateRepository } from '../../../domain/certificate.repository.js';
-import { Certificate, CERTIFICATE_ANNULLED, CERTIFICATE_ISSUED, CERTIFICATE_REISSUED } from '../../../domain/certificate.js';
+import { Certificate, CERTIFICATE_ANNULLED, CERTIFICATE_ISSUED, CERTIFICATE_REISSUED, CERTIFICATE_SHARED, CERTIFICATE_UNSHARED } from '../../../domain/certificate.js';
 import type { CertificateFacts } from '../../../domain/certificate.js';
 
 export interface CertificateWorld {
@@ -33,7 +33,7 @@ export function certificateRepositoryContract(make: () => Promise<CertificateWor
   });
 
   const facts = (overrides: Partial<CertificateFacts> = {}): CertificateFacts => ({
-    productId: PRODUCT, contactId: ANA, kind: 'ARTICLE', subjectId: ARTICLE, name: 'Ana Pérez', title: 'Entrar', academyName: 'Academia', examNumber: 2, earnedAt: new Date('2027-01-03T12:00:00.000Z'), ...overrides,
+    productId: PRODUCT, contactId: ANA, kind: 'ARTICLE', subjectId: ARTICLE, name: 'Ana Pérez', title: 'Entrar', academyName: 'Academia', examNumber: 2, earnedAt: new Date('2027-01-03T12:00:00.000Z'), earnedOn: '2027-01-03', ...overrides,
   });
   const issued = (overrides: Partial<CertificateFacts> = {}): Certificate => expectOk(Certificate.issue(facts(overrides), byCustomer(overrides.contactId)));
   const stored = async (overrides: Partial<CertificateFacts> = {}): Promise<string> => {
@@ -64,6 +64,28 @@ export function certificateRepositoryContract(make: () => Promise<CertificateWor
     expectOk(await world.certificates.save(annulled));
     expect((await load(certificateId)).toSnapshot()).toEqual({ ...annulled.toSnapshot(), version: 3 });
     expect((await world.events()).map(({ type }) => type).toSorted()).toEqual([CERTIFICATE_ANNULLED, CERTIFICATE_ISSUED, CERTIFICATE_REISSUED]);
+  });
+
+  it('keeps the link of one, public or not, and finds it by its code in its organization only', async () => {
+    const [mine, others] = [await stored(), await stored({ contactId: BETO })];
+    const change = async (certificateId: string, how: (certificate: Certificate) => void): Promise<void> => {
+      const certificate = await load(certificateId);
+      how(certificate);
+      expectOk(await world.certificates.save(certificate));
+    };
+    const [code, another] = ['c'.repeat(43), 'C'.repeat(43)]; // their case tells them apart
+    await change(mine, (certificate) => expectOk(certificate.share(() => code, byCustomer())));
+    await change(others, (certificate) => expectOk(certificate.share(() => another, byCustomer(BETO))));
+    expect((await load(mine)).toSnapshot().link).toEqual({ code, shared: true });
+    expect([(await world.certificates.findByCode(code)).unwrap().id, (await world.certificates.findByCode(another)).unwrap().id]).toEqual([mine, others]);
+    await change(mine, (certificate) => expectOk(certificate.unshare(byCustomer())));
+    expect((await world.certificates.findByCode(code)).unwrap().toSnapshot()).toMatchObject({ id: mine, version: 3, link: { code, shared: false } });
+    for (const unknown of ['', 'nada', `${code}c`]) expect((await world.certificates.findByCode(unknown)).isNone()).toBe(true);
+    expect(await inTenant(OTHER_TENANT_ID, async () => (await world.certificates.findByCode(code)).isNone())).toBe(true);
+    expect((await world.events()).map(({ type }) => type).toSorted()).toEqual([CERTIFICATE_ISSUED, CERTIFICATE_ISSUED, CERTIFICATE_SHARED, CERTIFICATE_SHARED, CERTIFICATE_UNSHARED]);
+    expect(JSON.stringify(await world.events())).not.toContain(code);
+    await world.certificates.erase(ANA, PRODUCT);
+    expect((await world.certificates.findByCode(code)).isNone()).toBe(true);
   });
 
   it('refuses a stale write and writes nothing of it', async () => {
