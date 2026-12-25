@@ -413,40 +413,76 @@ describe('<tasuke-launcher>', () => {
   });
 
   // ADR-0170 §4: an article opens inside the form, so the header names it and its back button returns to the form, not to the home.
-  it('names the article that is open, and its back button returns to the request being written', async () => {
+  describe('with the articles of the product', () => {
     const article = { id: ids.b, title: 'Cambiar la clave', summary: 'Los pasos', language: 'es' };
-    stubApi({
-      'GET /v1/me/tickets': respond.json({ items: [], nextCursor: null }),
-      'GET /v1/me/topics': respond.json({ items: [{ id: ids.a, name: 'Acceso', parentTopicId: null, depth: 1 }] }),
-      'GET /v1/me/form': respond.json({ fields: [], topics: [], suggestsArticles: true }),
-      'POST /v1/me/article-suggestions': respond.json({ items: [article] }),
-      [`GET /v1/me/articles/${ids.b}`]: respond.json({ ...article, text: 'Abre tu perfil.' }),
+    const title = (element: TasukeLauncher) => text(dialog(element).querySelector('[part~="title"]'));
+    const press = async (element: TasukeLauncher, root: ParentNode, part: string) => {
+      root.querySelector<HTMLButtonElement>(`[part~="${part}"]`)?.click();
+      await settle(element);
+    };
+    /** The form with a topic chosen, and so with the article offered. */
+    const writing = async (overrides: Parameters<typeof stubApi>[0] = {}) => {
+      stubApi({
+        'GET /v1/me/tickets': respond.json({ items: [], nextCursor: null }),
+        'GET /v1/me/topics': respond.json({ items: [{ id: ids.a, name: 'Acceso', parentTopicId: null, depth: 1 }] }),
+        'GET /v1/me/form': respond.json({ fields: [], topics: [], suggestsArticles: true }),
+        'POST /v1/me/article-suggestions': respond.json({ items: [article] }),
+        [`GET /v1/me/articles/${ids.b}`]: respond.json({ ...article, text: 'Abre tu perfil.' }),
+        ...overrides,
+      });
+      const element = await mount<TasukeLauncher>('tasuke-launcher');
+      await open(element);
+      await fire(element, 'tasuke:new-ticket-requested', {});
+      const form = view(element) as HTMLElement;
+      const topic = shadow(form).querySelector<HTMLSelectElement>('#topic-1') as HTMLSelectElement;
+      topic.value = ids.a;
+      topic.dispatchEvent(new Event('change'));
+      await settle(element);
+      return { element, form };
+    };
+
+    it('names the article that is open, and its back button returns to the request being written', async () => {
+      const { element, form } = await writing();
+      await press(element, shadow(form), 'article-button');
+      expect(title(element)).toBe('Artículo');
+      expect(shadow(form).querySelector('[part~="article-back"]')).toBeNull(); // the header has the way back
+      await press(element, dialog(element), 'back');
+      expect(title(element)).toBe('Nueva consulta');
+      expect(view(element)).toBe(form);
+      expect(shadow(form).querySelector<HTMLSelectElement>('#topic-1')?.value).toBe(ids.a);
+      await press(element, shadow(form), 'article-button');
+      await press(element, shadow(form), 'article-resolved');
+      expect(title(element)).toBe('Nueva consulta');
+      await press(element, shadow(form), 'home');
+      expect(view(element)?.tagName).toBe('TASUKE-MY-TICKETS');
     });
-    const element = await mount<TasukeLauncher>('tasuke-launcher');
-    await open(element);
-    await fire(element, 'tasuke:new-ticket-requested', {});
-    const form = view(element) as HTMLElement;
-    const topic = shadow(form).querySelector<HTMLSelectElement>('#topic-1') as HTMLSelectElement;
-    const title = () => text(dialog(element).querySelector('[part~="title"]'));
-    topic.value = ids.a;
-    topic.dispatchEvent(new Event('change'));
-    await settle(element);
-    shadow(form).querySelector<HTMLButtonElement>('[part~="article-button"]')?.click();
-    await settle(element);
-    expect(title()).toBe('Artículo');
-    expect(shadow(form).querySelector('[part~="article-back"]')).toBeNull(); // the header has the way back
-    dialog(element).querySelector<HTMLButtonElement>('[part~="back"]')?.click();
-    await settle(element);
-    expect(title()).toBe('Nueva consulta');
-    expect(view(element)).toBe(form);
-    expect(shadow(form).querySelector<HTMLSelectElement>('#topic-1')?.value).toBe(ids.a);
-    shadow(form).querySelector<HTMLButtonElement>('[part~="article-button"]')?.click();
-    await settle(element);
-    shadow(form).querySelector<HTMLButtonElement>('[part~="article-resolved"]')?.click();
-    await settle(element);
-    expect(title()).toBe('Nueva consulta');
-    shadow(form).querySelector<HTMLButtonElement>('[part~="home"]')?.click();
-    await settle(element);
-    expect(view(element)?.tagName).toBe('TASUKE-MY-TICKETS');
+
+    it('names the confirmation, with its way back, when an article was pressed while the request was being sent', async () => {
+      let answer: (response: Response) => void = () => undefined;
+      const slow = () => new Promise<Response>((resolve) => (answer = resolve)) as unknown as Response;
+      const { element, form } = await writing({ 'POST /v1/tickets': slow });
+      const message = shadow(form).querySelector<HTMLTextAreaElement>('#message') as HTMLTextAreaElement;
+      message.value = 'No encuentro mi clave';
+      message.dispatchEvent(new Event('input'));
+      await press(element, shadow(form), 'submit');
+      await press(element, shadow(form), 'article-button');
+      expect(title(element)).toBe('Nueva consulta');
+      answer(respond.json({ id: ids.a, number: 'OBR-1050' }, 201));
+      await settle(element);
+      expect(title(element)).toBe('Consulta enviada');
+      await press(element, dialog(element), 'back');
+      expect(view(element)?.tagName).toBe('TASUKE-MY-TICKETS');
+    });
+
+    it('goes back to naming the form when the page connects the launcher to another product under an open article', async () => {
+      const { element, form } = await writing();
+      await press(element, shadow(form), 'article-button');
+      expect(title(element)).toBe('Artículo');
+      element.setAttribute('product-key', 'prod-2');
+      await settle(element);
+      expect(title(element)).toBe('Nueva consulta');
+      await press(element, dialog(element), 'back');
+      expect(view(element)?.tagName).toBe('TASUKE-MY-TICKETS');
+    });
   });
 });

@@ -52,6 +52,7 @@ export class ArticleSuggestions implements ReactiveController {
   /** What was last asked for, or is about to be: a render that changes none of it asks for nothing. */
   private asked = '';
   private about = '';
+  private aliasId: string | undefined;
   private request = 0;
   private timer: ReturnType<typeof setTimeout> | undefined;
   /** The articles the API counted as shown for the request being written: one that comes back is not another. */
@@ -81,8 +82,10 @@ export class ArticleSuggestions implements ReactiveController {
     const asked = about === '' ? '' : JSON.stringify([about, text, this.host.language]);
     if (asked === this.asked) return;
     const sameTopic = about === this.about;
+    if (query?.aliasId !== this.aliasId) this.items = []; // another alias may be another product, where those of the last one cannot be read
     this.asked = asked;
     this.about = about;
+    this.aliasId = query?.aliasId;
     clearTimeout(this.timer);
     if (query === undefined || about === '') {
       this.request += 1; // an answer on its way is for a request no longer being written
@@ -156,11 +159,10 @@ export class ArticleSuggestions implements ReactiveController {
     this.show(undefined);
   }
 
-  /** Forgets everything, as for another product or another request. */
+  /** Forgets those offered, as for another product or another request. An open article is the form's to leave: it says so to who follows it. */
   reset(): void {
     this.counted.clear();
     this.follow(undefined);
-    this.close();
   }
 
   private show(article: OpenArticle | undefined): void {

@@ -89,7 +89,8 @@ const FIELD_ERROR: Readonly<Record<Field, MessageKey>> = { subject: 'newTicket.i
  * A product that turned it on offers its articles before the request goes (ADR-0170 §4): as soon as there is a topic, under it, and ordered again with what the
  * customer writes; when only their words bring them, under the message. One opens in place of the form, which stays as it is underneath, and ends in «¿Resolvió tu
  * consulta?»: «Sí» closes the form, saying that nothing was sent, and «No, continuar» (or `closeArticle()`) goes back to it. They never hold «Enviar consulta»: a
- * read that is slow or fails says nothing. While the form does not say `suggestsArticles`, nothing is asked for and nothing changes.
+ * read that is slow or fails says nothing. None opens while the request is being sent, or «Sí» would say that nothing was sent when it was. While the form does not
+ * say `suggestsArticles`, nothing is asked for and nothing changes.
  *
  * `layout="panel"` is the launcher's: its header names the view, so the form's heading is for assistive technology only, and the submit stays docked at the foot of
  * the panel. Files (ADR-0111 §6) are chosen under the message, uploaded one by one with their progress, and sent with the request; «Enviar consulta» waits while
@@ -365,7 +366,7 @@ export class TasukeNewTicket extends TasukeElement {
     this.topicPath = [];
     this.catalog = { kind: 'none' };
     this.resetFields();
-    this.articles.reset();
+    this.forgetArticles();
     if (api === undefined) return;
     if (this.forGroup) {
       const known = api.knownAliases;
@@ -629,6 +630,12 @@ export class TasukeNewTicket extends TasukeElement {
     return articleId;
   }
 
+  /** Forgets the articles offered; one that is open is left first, so whoever heard it open hears it close. */
+  private forgetArticles(): void {
+    this.leaveArticle();
+    this.articles.reset();
+  }
+
   /** ADR-0170 §4: the answer to «¿Resolvió tu consulta?»; «No, continuar» goes back to where they were. */
   private async answerArticle(resolved: boolean): Promise<void> {
     this.articles.answer(resolved);
@@ -685,7 +692,7 @@ export class TasukeNewTicket extends TasukeElement {
     this.fieldErrors = {};
     this.subject = '';
     this.message = '';
-    this.articles.reset();
+    this.forgetArticles();
     for (const draft of this.fieldFiles.values()) draft.clear();
   }
 
@@ -876,7 +883,7 @@ export class TasukeNewTicket extends TasukeElement {
 
   private renderArticlesAt(place: ArticleSuggestions['place']): TemplateResult | typeof nothing {
     const { items } = this.articles;
-    return items.length === 0 || this.articles.place !== place ? nothing : renderArticles(this, items, (article) => void this.openArticle(article));
+    return items.length === 0 || this.articles.place !== place ? nothing : renderArticles(this, items, { locked: this.sending, open: (article) => void this.openArticle(article) });
   }
 
   /** ADR-0170 §4: an article solved it; announced as a status, with focus on its heading. */

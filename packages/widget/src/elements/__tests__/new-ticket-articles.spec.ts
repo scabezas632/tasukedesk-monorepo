@@ -333,6 +333,60 @@ describe('<tasuke-new-ticket> with the articles of the product', () => {
     expect(text(part(element, 'inline-image-label'))).toBe('[imagen: Pantalla de perfil]');
   });
 
+  it('opens none while the request is being sent, and opens them again when it is refused', async () => {
+    const events = recordEvents('tasuke:article-opened');
+    let answer: (response: Response) => void = () => undefined;
+    const slow = () => new Promise<Response>((resolve) => (answer = resolve)) as unknown as Response;
+    const api = stubApi(routes({ 'POST /v1/tickets': slow }));
+    const element = await mount<TasukeNewTicket>('tasuke-new-ticket');
+    const waiting = () => parts(element, 'article-button').map((button) => button.getAttribute('aria-disabled'));
+    await choose(element, 'topic-1', ids.a);
+    await write(element, 'message', 'No encuentro mi clave');
+    await pause(element);
+    expect(waiting()).toEqual(['false', 'false']);
+    await click(element, part(element, 'submit'));
+    expect(waiting()).toEqual(['true', 'true']);
+    await click(element, parts(element, 'article-button')[0]);
+    expect(part(element, 'article')).toBeNull();
+    expect(shadow(element).querySelector<HTMLElement>('form')?.hidden).toBe(false);
+    expect(events).toEqual([]);
+    expect(api.calls.some((call) => call.path === `/v1/me/articles/${ARTICLE}`)).toBe(false);
+
+    answer(respond.problem(503, 'UNAVAILABLE'));
+    await settle(element);
+    expect(waiting()).toEqual(['false', 'false']);
+    await click(element, parts(element, 'article-button')[0]);
+    expect(text(part(element, 'article')?.querySelector('h2'))).toBe('Cambiar la clave');
+    expect(events).toHaveLength(1);
+  });
+
+  it('says that the open article closed when the page connects the form to another product', async () => {
+    const { element } = await opened();
+    const events = recordEvents('tasuke:article-closed');
+    element.setAttribute('product-key', 'prod-2');
+    await settle(element);
+    expect(part(element, 'article')).toBeNull();
+    expect(events).toEqual([{ type: 'tasuke:article-closed', detail: { articleId: ARTICLE } }]);
+  });
+
+  it('drops those of an alias as soon as another is chosen: they may be of another product', async () => {
+    const aliases = [{ id: 'alias-1', label: 'Mi cuenta', topics }, { id: 'alias-2', label: 'Otra', topics }];
+    const never = () => new Promise<Response>(() => undefined) as unknown as Response;
+    const api = stubApi(
+      routes({
+        'GET /v1/me/aliases': respond.json({ items: aliases }),
+        'POST /v1/me/article-suggestions': [respond.json({ items: [suggestion()] }), respond.json({ items: [suggestion(OTHER, 'Otro')] }), never],
+      }),
+    );
+    const element = await mount<TasukeNewTicket>('tasuke-new-ticket', { 'group-key': 'group-1' });
+    await choose(element, 'alias', 'alias-1');
+    await choose(element, 'alias', 'alias-2');
+    expect(parts(element, 'article-button').map((button) => button.dataset['article'])).toEqual([OTHER]);
+    await choose(element, 'alias', 'alias-1'); // its form is known by now, so nothing but the articles is waited for
+    expect(asked(api.calls)).toHaveLength(3);
+    expect(part(element, 'articles')).toBeNull();
+  });
+
   it('asks a group for those of the alias the customer chose', async () => {
     const aliases = [{ id: 'alias-1', label: 'Mi cuenta', topics }, { id: 'alias-2', label: 'Otra', topics: [] }];
     const api = stubApi(

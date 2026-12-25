@@ -59,6 +59,31 @@ test.describe('the articles offered before a request (ADR-0170 §4)', () => {
     expect(sent).toEqual([]);
   });
 
+  test('wait while the request is being sent: one pressed then opens nothing, and the confirmation keeps its way back', async ({ host }) => {
+    await serveArticles(host.page);
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await host.page.route('**/v1/tickets', async (route) => {
+      await held;
+      await route.continue();
+    });
+    await host.open();
+    await openForm(host);
+    const { panel, launcher } = host;
+    const article = panel.locator('[part~="article-button"]').first();
+    await panel.getByLabel(copy('newTicket.message')).fill('Desde ayer me pide iniciar sesión de nuevo');
+    await expect(article).toBeEnabled();
+    await panel.getByRole('button', { name: copy('newTicket.submit') }).click();
+    await expect(article).toBeDisabled();
+    await article.click({ force: true });
+    await expect(panel.locator('form')).toBeVisible();
+    await expect(launcher.locator('#launcher-title')).toHaveText(copy('newTicket.title'));
+    release();
+    await expect(launcher.locator('#launcher-title')).toHaveText(copy('launcher.sentTitle'));
+    await launcher.getByRole('button', { name: copy('launcher.back'), exact: true }).click();
+    await expect(launcher.locator('#launcher-title')).toHaveText(copy('launcher.title'));
+  });
+
   test('do not move the message while it is being written', async ({ host }) => {
     await host.page.setViewportSize({ width: 390, height: 640 });
     await serveArticles(host.page);

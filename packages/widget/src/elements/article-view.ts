@@ -48,6 +48,13 @@ export const articleStyles = css`
     font-weight: 700;
     overflow-wrap: anywhere;
   }
+  .article-button[aria-disabled='true'] {
+    background: none;
+    cursor: progress;
+  }
+  .article-button[aria-disabled='true'] .article-title {
+    color: var(--_muted);
+  }
   /* Two lines say what an article is about; the rest is read inside. */
   .article-summary {
     display: -webkit-box;
@@ -159,18 +166,32 @@ export const articleStyles = css`
   }
 `;
 
+/** What pressing an article does; nothing while `locked` (the request is being sent). */
+export interface ArticleListOptions {
+  readonly locked: boolean;
+  readonly open: (article: ArticleSuggestion) => void;
+}
+
 /**
  * The articles offered for the request: the title is what is pressed, one or two lines say what each is about. Under them, who sees
  * what is opened (ADR-0170 §10), said before anything is. Parts `articles`, `article-button` and `articles-note`.
  */
-export function renderArticles(element: TasukeElement, items: readonly ArticleSuggestion[], open: (article: ArticleSuggestion) => void): TemplateResult {
+export function renderArticles(element: TasukeElement, items: readonly ArticleSuggestion[], { locked, open }: ArticleListOptions): TemplateResult {
   return html`<section class="card articles" part="articles" aria-labelledby="articles-title">
     <h3 id="articles-title">${element.t('articles.title')}</h3>
     <ul>
       ${items.map(
         (article) =>
           html`<li>
-            <button type="button" class="article-button" part="article-button" data-article=${article.id} lang=${article.language} @click=${() => open(article)}>
+            <button
+              type="button"
+              class="article-button"
+              part="article-button"
+              data-article=${article.id}
+              lang=${article.language}
+              aria-disabled=${locked ? 'true' : 'false'}
+              @click=${() => (locked ? undefined : open(article))}
+            >
               <span class="article-title">${article.title}</span> <span class="article-summary">${article.summary}</span>${chevron('')}
             </button>
           </li>`,
