@@ -26,8 +26,8 @@ interface SuggestionsHost extends ReactiveControllerHost {
  */
 export class ArticleSuggestions implements ReactiveController {
   items: readonly OfferedArticle[] = [];
-  /** The field that brought them, and so where they are drawn: the words bring them under the message, or what is being written would move. */
-  place: 'topic' | 'message' = 'topic';
+  /** Whether the customer opened their list; it stays as they leave it while the list is refined. */
+  expanded = false;
 
   private readonly host: SuggestionsHost;
   /** What was last asked for, or is about to be: a render that changes none of it asks for nothing. */
@@ -66,12 +66,17 @@ export class ArticleSuggestions implements ReactiveController {
       this.items = [];
       return;
     }
-    const ask = (): void => void this.ask({ ...query, text }, sameTopic, chosen);
+    const ask = (): void => void this.ask({ ...query, text }, sameTopic);
     if (sameTopic || !chosen) this.timer = setTimeout(ask, PAUSE_MS);
     else ask();
   }
 
-  private async ask(query: SuggestionQuery, sameTopic: boolean, chosen: boolean): Promise<void> {
+  toggle(): void {
+    this.expanded = !this.expanded;
+    this.host.requestUpdate();
+  }
+
+  private async ask(query: SuggestionQuery, sameTopic: boolean): Promise<void> {
     const api = this.host.api;
     if (api === undefined) return;
     const request = (this.request += 1);
@@ -88,24 +93,26 @@ export class ArticleSuggestions implements ReactiveController {
       items = sameTopic ? this.items : []; // those of the topic still help; those of another topic do not
     }
     if (request !== this.request) return;
-    if (!sameTopic) this.place = chosen ? 'topic' : 'message';
-    else if (this.items.length === 0) this.place = 'message';
     this.items = items;
-    this.count(api, aliasId);
     this.host.requestUpdate();
   }
 
-  /** Tells the API which of the articles this request had not been shown yet (ADR-0170 §4). Nothing waits for it and a failure says nothing. */
-  private count(api: WidgetApi, aliasId: string | undefined): void {
-    const shown = this.items.map(({ id }) => id).filter((id) => !this.counted.has(id));
-    if (shown.length === 0) return;
-    for (const id of shown) this.counted.add(id);
-    api.countShownArticles(shown, aliasId).catch(() => undefined);
+  /**
+   * Tells the API which of the articles whose titles are on screen this request had not been shown yet (ADR-0170 §4): a list that stays closed shows none. Nothing
+   * waits for it and a failure says nothing.
+   */
+  shown(onScreen: readonly OfferedArticle[]): void {
+    const api = this.host.api;
+    const fresh = onScreen.map(({ id }) => id).filter((id) => !this.counted.has(id));
+    if (api === undefined || fresh.length === 0) return;
+    for (const id of fresh) this.counted.add(id);
+    api.countShownArticles(fresh, this.aliasId).catch(() => undefined);
   }
 
   /** Forgets those offered, as for another product or another request. */
   reset(): void {
     this.counted.clear();
+    this.expanded = false;
     this.follow(undefined);
   }
 }

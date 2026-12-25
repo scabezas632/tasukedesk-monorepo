@@ -253,6 +253,8 @@ describe('the videos of an article', () => {
     topic.value = id('2a01');
     topic.dispatchEvent(new Event('change'));
     await settle(element);
+    part(element, 'articles-toggle')?.click();
+    await settle(element);
     part(element, 'article-button')?.click();
     await settle(element);
     expect(asked(api.calls)).toEqual([]);

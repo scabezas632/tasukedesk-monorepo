@@ -214,15 +214,18 @@ Tiene título, resumen, texto, uno o varios temas del producto, idioma, responsa
 Se encienden por producto, «Sugerir artículos en el widget», y están apagadas por defecto. No usan IA.
 
 ```
-elige el tema → hasta 3 artículos → escribe → se afinan con el texto → «Enviar», siempre visible
+elige el tema → hasta 3 artículos, sobre «Enviar» → escribe → se afinan con el texto → «Enviar», siempre visible
 ```
 
 - **El tema ordena:** el formulario ya lo pide primero (ADR-0042), así que hay sugerencias antes de que el cliente
   escriba. Van delante los artículos de ese tema y de los que lo contienen. Un producto sin temas sugiere solo con el
   texto.
 - En el widget de un grupo (ADR-0116) son los artículos del producto al que apunta el alias elegido.
-- **El artículo se abre dentro del widget** y lo escrito no se pierde. Al final pregunta «¿Resolvió tu consulta?»: «Sí»
-  cierra el formulario y «No, continuar» vuelve a donde estaba.
+- **Los artículos esperan sobre «Enviar»**, en una sola fila cerrada («2 artículos que quizás te sirvan») que abre
+  sus títulos. El formulario no se corta ni se mueve cuando llegan o cambian.
+- **El artículo se abre dentro del widget** y lo escrito no se pierde: una línea dice «Tu consulta sigue aquí». Al
+  final pregunta «¿Resolvió tu consulta?»: «Sí» cierra el formulario y ofrece los otros, y «No, continuar» vuelve a
+  donde estaba.
 - **Nunca bloquean:** no hay un paso obligatorio ni una condición para ver «Enviar».
 - **Lo que el cliente todavía no envió** viaja a la API solo para buscar. No se guarda, ni aparece en registros o
   trazas.
@@ -239,6 +242,7 @@ elige el tema → hasta 3 artículos → escribe → se afinan con el texto → 
   tienen un artículo. Al implementarlos se fijó que:
   - Los ve quien publica, desde Editor. Los temas sin artículo piden además un rol en Desk, porque cuentan tickets.
   - De lo que se mostró se guarda solo cuántas veces, por artículo y por hora, sin decir a quién.
+  - Un artículo cuenta como mostrado cuando su título estuvo en pantalla: con la fila cerrada no cuenta.
 
 ### 5. Rutas y avance
 

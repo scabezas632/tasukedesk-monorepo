@@ -124,6 +124,7 @@ test.describe('the video of an article', () => {
     await host.launcher.getByRole('button', { name: copy('launcher.open') }).click();
     await host.panel.getByRole('button', { name: copy('myTickets.newTicket') }).click();
     await host.panel.getByLabel(copy('newTicket.topic')).selectOption({ label: 'Aplicación móvil' });
+    await host.panel.locator('[part~="articles-toggle"]').click();
     await host.panel.locator('[part~="article-button"]').first().click();
     await playButton(host.panel).click();
     await playing(host.panel, '/demo/videos/');

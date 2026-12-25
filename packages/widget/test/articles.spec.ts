@@ -11,37 +11,86 @@ async function openForm({ launcher, panel }: WidgetHost): Promise<void> {
 }
 
 test.describe('the articles offered before a request (ADR-0170 §4)', () => {
-  test('come with the topic, open over the form, and «No, continuar» goes back to it as it was @critical', async ({ host }) => {
+  test('wait closed over «Enviar», open there, and one opens over the form, which «No, continuar» goes back to as it was @critical', async ({ host }) => {
     await host.page.setViewportSize(phone);
     const asked = await serveArticles(host.page);
+    const counted: string[] = [];
+    host.page.on('request', (request) => request.url().endsWith('/article-suggestions/shown') && counted.push(request.url()));
     await host.open();
     await openForm(host);
     const { launcher, panel } = host;
-    const list = panel.locator('[part~="articles"]');
-    await expect(list.getByRole('button')).toHaveCount(2);
+    const toggle = panel.locator('[part~="articles-toggle"]');
+    const submit = panel.getByRole('button', { name: copy('newTicket.submit') });
+    await expect(toggle).toHaveText(copy('articles.foundMany', { count: '2' }));
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(panel.locator('[part~="article-button"]')).toHaveCount(0);
+    expect((await toggle.boundingBox())?.height).toBeGreaterThanOrEqual(44);
     const message = panel.getByLabel(copy('newTicket.message'));
     await message.fill('Desde ayer me pide iniciar sesión de nuevo');
-    await expect(list.getByRole('button')).toHaveCount(3);
+    await expect(toggle).toHaveText(copy('articles.foundMany', { count: '3' }));
     expect(asked).toEqual([expect.not.objectContaining({ text: expect.anything() }), expect.objectContaining({ text: 'Desde ayer me pide iniciar sesión de nuevo' })]);
     await expect(message).toBeFocused();
-    await expect(panel.getByRole('button', { name: copy('newTicket.submit') })).toBeInViewport();
+    expect(counted).toEqual([]);
+
+    await toggle.click();
+    const list = panel.locator('[part~="articles"]');
+    await expect(list.locator('[part~="article-button"]')).toHaveCount(3);
+    await expect.poll(() => counted.length).toBe(1);
+    await expect(list.locator('.article-summary').first()).toBeHidden();
+    await expect(submit).toBeInViewport({ ratio: 1 });
+    const [row, article, button] = [await toggle.boundingBox(), await list.locator('[part~="article-button"]').first().boundingBox(), await submit.boundingBox()];
+    expect(article?.height).toBeGreaterThanOrEqual(44);
+    expect(row?.y ?? 0).toBeLessThan(article?.y ?? 0);
+    expect(article?.y ?? 0).toBeLessThan(button?.y ?? 0);
 
     await list.getByRole('button', { name: /Recuperar el acceso/ }).click();
-    await expect(launcher.locator('#launcher-title')).toHaveText(copy('articles.view'));
+    await expect(launcher.locator('#launcher-title')).toHaveText(copy('newTicket.title')); // the request is still what the panel is about
     const heading = panel.getByRole('heading', { name: 'Recuperar el acceso a la aplicación' });
     await expect(heading).toBeFocused();
     await expect(heading).toBeInViewport();
     await expect(panel.locator('form')).toBeHidden();
+    await expect(panel.locator('[part~="article-back"]')).toContainText(copy('articles.stillHereWith', { text: 'Desde ayer me pide iniciar sesión de nuevo' }));
+    await expect(panel.locator('[part~="article-back"]')).toBeInViewport();
     await expect(panel.getByRole('img', { name: 'La pantalla de Perfil' })).toBeVisible();
-    // A table wider than the panel moves inside its own frame: nothing else scrolls sideways.
+    // The question stays in sight, its answers side by side, and the end of the article is never left behind it.
+    const [yes, no] = [panel.getByRole('button', { name: copy('articles.yes'), exact: true }), panel.getByRole('button', { name: copy('articles.no') })];
+    await expect(yes).toBeInViewport({ ratio: 1 });
+    expect((await yes.boundingBox())?.y).toBe((await no.boundingBox())?.y);
+    const body = launcher.locator('[part~="panel-body"]');
+    await body.evaluate((element) => element.scrollTo({ top: element.scrollHeight }));
+    const end = await panel.locator('[part~="article-body"] > :last-child').boundingBox();
+    const question = await panel.locator('[part~="article-question"]').boundingBox();
+    expect((end?.y ?? 0) + (end?.height ?? 0)).toBeLessThanOrEqual(question?.y ?? 0);
+    expect(await body.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+    // A table is read by row where there is little width: nothing of it scrolls sideways, and it is still a table.
     const table = panel.locator('[part~="article-table"]');
-    expect(await table.evaluate((frame) => frame.scrollWidth > frame.clientWidth)).toBe(true);
-    expect(await launcher.locator('[part~="panel-body"]').evaluate((body) => body.scrollWidth <= body.clientWidth)).toBe(true);
+    expect(await table.evaluate((frame) => frame.scrollWidth <= frame.clientWidth)).toBe(true);
+    await expect(panel.getByRole('table')).toHaveCount(1);
+    await expect(panel.getByRole('columnheader')).not.toHaveCount(0);
+    const cells = panel.getByRole('row').nth(1).getByRole('cell');
+    expect((await cells.nth(1).boundingBox())?.y ?? 0).toBeGreaterThan((await cells.nth(0).boundingBox())?.y ?? 0);
 
-    await panel.getByRole('button', { name: copy('articles.no') }).click();
+    await no.click();
     await expect(list.getByRole('button', { name: /Recuperar el acceso/ })).toBeFocused();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
     await expect(message).toHaveValue('Desde ayer me pide iniciar sesión de nuevo');
     await expect(launcher.locator('#launcher-title')).toHaveText(copy('newTicket.title'));
+  });
+
+  test('keep the form in room when the list is open in a short panel, which scrolls inside', async ({ host }) => {
+    await host.page.setViewportSize({ width: 390, height: 400 });
+    await serveArticles(host.page);
+    await host.open();
+    await openForm(host);
+    const { panel, launcher } = host;
+    await panel.getByLabel(copy('newTicket.message')).fill('Desde ayer me pide iniciar sesión de nuevo');
+    await panel.locator('[part~="articles-toggle"]').click();
+    await expect(panel.locator('[part~="article-button"]')).toHaveCount(3);
+    const list = panel.locator('.suggested-list');
+    const bodyHeight = await launcher.locator('[part~="panel-body"]').evaluate((element) => element.clientHeight);
+    expect((await list.boundingBox())?.height ?? 0).toBeLessThanOrEqual(0.4 * 400 + 1);
+    expect(await list.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
+    expect((await panel.locator('[part~="foot"]').boundingBox())?.height ?? 0).toBeLessThan(bodyHeight);
   });
 
   test('«Sí» closes the form without sending anything', async ({ host }) => {
@@ -51,6 +100,7 @@ test.describe('the articles offered before a request (ADR-0170 §4)', () => {
     await host.open();
     await openForm(host);
     const { panel, launcher } = host;
+    await panel.locator('[part~="articles-toggle"]').click();
     await panel.locator('[part~="article-button"]').first().click();
     await panel.getByRole('button', { name: copy('articles.yes'), exact: true }).click();
     await expect(panel.getByRole('heading', { name: copy('articles.resolvedTitle') })).toBeFocused();
@@ -72,6 +122,7 @@ test.describe('the articles offered before a request (ADR-0170 §4)', () => {
     const { panel, launcher } = host;
     const article = panel.locator('[part~="article-button"]').first();
     await panel.getByLabel(copy('newTicket.message')).fill('Desde ayer me pide iniciar sesión de nuevo');
+    await panel.locator('[part~="articles-toggle"]').click();
     await expect(article).toBeEnabled();
     await panel.getByRole('button', { name: copy('newTicket.submit') }).click();
     await expect(article).toBeDisabled();
@@ -84,19 +135,20 @@ test.describe('the articles offered before a request (ADR-0170 §4)', () => {
     await expect(launcher.locator('#launcher-title')).toHaveText(copy('launcher.title'));
   });
 
-  test('do not move the message while it is being written', async ({ host }) => {
+  test('do not move the form nor the focus when they arrive and change', async ({ host }) => {
     await host.page.setViewportSize({ width: 390, height: 640 });
     await serveArticles(host.page);
     await host.open();
-    await openForm(host);
+    await host.launcher.getByRole('button', { name: copy('launcher.open') }).click();
+    await host.panel.getByRole('button', { name: copy('myTickets.newTicket') }).click();
     const { panel } = host;
-    await expect(panel.locator('[part~="article-button"]')).toHaveCount(2);
     const message = panel.getByLabel(copy('newTicket.message'));
     await message.click();
     await message.evaluate((field) => field.scrollIntoView({ block: 'center' }));
     const before = await message.boundingBox();
     await message.pressSequentially('Me pide iniciar');
-    await expect(panel.locator('[part~="article-button"]')).toHaveCount(3);
+    await expect(panel.locator('[part~="articles-toggle"]')).toHaveText(copy('articles.foundMany', { count: '3' }));
+    await expect(message).toBeFocused();
     const after = await message.boundingBox();
     expect(Math.abs((after?.y ?? 0) - (before?.y ?? 0))).toBeLessThanOrEqual(1);
   });
@@ -110,6 +162,7 @@ test.describe('the articles offered before a request (ADR-0170 §4)', () => {
       await openForm(host);
       const { panel, launcher } = host;
       const fits = () => launcher.locator('[part~="panel-body"]').evaluate((body) => body.scrollWidth <= body.clientWidth);
+      await panel.locator('[part~="articles-toggle"]').click();
       await expect(panel.locator('[part~="article-button"]')).toHaveCount(2);
       expect(await fits()).toBe(true);
       await panel.locator('[part~="article-button"]').first().click();

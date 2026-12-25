@@ -75,12 +75,17 @@ describe('<tasuke-new-ticket> with the articles of the product', () => {
     target.click();
     await settle(element);
   };
+  const toggle = (element: Element) => part(element, 'articles-toggle');
+  /** The list waits closed over «Enviar»: it opens on a press. */
+  const expand = (element: TasukeNewTicket) => click(element, toggle(element));
+  const titles = (element: Element) => parts(element, 'article-button').map((button) => text(button.querySelector('.article-title')));
   const opened = async (overrides: Parameters<typeof stubApi>[0] = {}) => {
     const api = stubApi(routes(overrides));
     const element = await mount<TasukeNewTicket>('tasuke-new-ticket');
     await choose(element, 'topic-1', ids.a);
     await write(element, 'message', 'No encuentro mi clave');
     await pause(element);
+    await expand(element);
     await click(element, parts(element, 'article-button')[0]);
     return { api, element };
   };
@@ -99,28 +104,66 @@ describe('<tasuke-new-ticket> with the articles of the product', () => {
     expect(shadow(element).innerHTML).not.toContain('article');
   });
 
-  it('offers articles as soon as there is a topic, above the message, and says how many to assistive technology', async () => {
+  it('offers articles as soon as there is a topic, in one closed row over «Enviar consulta», and says how many to assistive technology', async () => {
     const api = stubApi(routes());
     const element = await mount<TasukeNewTicket>('tasuke-new-ticket');
     expect(asked(api.calls)).toEqual([]);
     expect(part(element, 'articles')).toBeNull();
     await choose(element, 'topic-1', ids.a);
     expect(asked(api.calls)).toEqual([{ topicId: ids.a, language: 'es' }]);
-    const card = part(element, 'articles');
-    expect(text(card?.querySelector('h3'))).toBe('Quizás esto te sirva');
-    expect(parts(element, 'article-button').map(text)).toEqual(['Cambiar la clave Los pasos para cambiarla.', 'Invite someone Los pasos para cambiarla.']);
-    expect(parts(element, 'article-button').map((button) => button.getAttribute('lang'))).toEqual(['es', 'en']);
-    expect(text(shadow(element).querySelector('.articles-found'))).toBe('2 artículos que podrían servirte');
-    expect(card?.compareDocumentPosition(part(element, 'message-card') as Node)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(text(toggle(element))).toBe('2 artículos que quizás te sirvan');
+    expect(toggle(element)?.getAttribute('aria-expanded')).toBe('false');
+    expect(parts(element, 'article-button')).toEqual([]);
+    expect(part(element, 'foot')?.contains(part(element, 'articles'))).toBe(true);
+    expect(part(element, 'articles')?.compareDocumentPosition(part(element, 'submit') as Node)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(text(shadow(element).querySelector('.articles-found'))).toBe('2 artículos que quizás te sirvan');
     await choose(element, 'topic-2', ids.b);
     expect(asked(api.calls)).toHaveLength(2);
     expect(asked(api.calls)[1]).toEqual({ topicId: ids.b, language: 'es' });
+  });
+
+  it('says one article in the singular', async () => {
+    stubApi(routes({ 'POST /v1/me/article-suggestions': respond.json({ items: [suggestion()] }) }));
+    const element = await mount<TasukeNewTicket>('tasuke-new-ticket');
+    await choose(element, 'topic-1', ids.a);
+    expect(text(toggle(element))).toBe('1 artículo que quizás te sirva');
+  });
+
+  it('opens and closes the list in its place, and keeps it as the customer left it while it is refined', async () => {
+    stubApi(routes({ 'POST /v1/me/article-suggestions': [respond.json({ items: [suggestion()] }), respond.json({ items: [suggestion(OTHER, 'Otro')] }), respond.json({ items: [suggestion()] })] }));
+    const element = await mount<TasukeNewTicket>('tasuke-new-ticket');
+    await choose(element, 'topic-1', ids.a);
+    await expand(element);
+    expect(toggle(element)?.getAttribute('aria-expanded')).toBe('true');
+    expect(titles(element)).toEqual(['Cambiar la clave']);
+    await write(element, 'message', 'No encuentro mi clave');
+    await pause(element);
+    expect(titles(element)).toEqual(['Otro']);
+    await expand(element);
+    expect(toggle(element)?.getAttribute('aria-expanded')).toBe('false');
+    await write(element, 'message', 'No encuentro mi clave nueva');
+    await pause(element);
+    expect(toggle(element)?.getAttribute('aria-expanded')).toBe('false');
+    expect(titles(element)).toEqual([]);
+  });
+
+  it('starts closed again for another request', async () => {
+    stubApi(routes());
+    const element = await mount<TasukeNewTicket>('tasuke-new-ticket');
+    await choose(element, 'topic-1', ids.a);
+    await expand(element);
+    await write(element, 'message', 'No encuentro mi clave');
+    await click(element, part(element, 'submit'));
+    await click(element, part(element, 'home'));
+    await choose(element, 'topic-1', ids.a);
+    expect(toggle(element)?.getAttribute('aria-expanded')).toBe('false');
   });
 
   it('refines them with the subject and the message once the customer pauses, never twice for the same words', async () => {
     const api = stubApi(routes({ 'POST /v1/me/article-suggestions': [respond.json({ items: [suggestion()] }), respond.json({ items: [suggestion(OTHER, 'Otro')] })] }));
     const element = await mount<TasukeNewTicket>('tasuke-new-ticket');
     await choose(element, 'topic-1', ids.a);
+    await expand(element);
     await write(element, 'subject', 'Clave');
     await write(element, 'message', 'No la');
     await write(element, 'message', 'No la encuentro ');
@@ -141,16 +184,18 @@ describe('<tasuke-new-ticket> with the articles of the product', () => {
     expect((asked(api.calls)[0] as { text: string }).text).toHaveLength(4000);
   });
 
-  it('offers them under the message when only the words brought them, so what is being written does not move', async () => {
+  it('offers them in the same row when only the words bring them: nothing over the foot changes place', async () => {
     const api = stubApi(routes({ 'GET /v1/me/topics': respond.json({ items: [] }) }));
     const element = await mount<TasukeNewTicket>('tasuke-new-ticket');
     await write(element, 'message', 'No');
     await pause(element);
     expect(asked(api.calls)).toEqual([]); // two letters say nothing
+    const before = [...(part(element, 'form') as HTMLElement).children].filter((child) => child.getAttribute('part') !== 'foot');
     await write(element, 'message', 'No encuentro mi clave');
     await pause(element);
     expect(asked(api.calls)).toEqual([{ text: 'No encuentro mi clave', language: 'es' }]);
-    expect(part(element, 'articles')?.compareDocumentPosition(part(element, 'message-card') as Node)).toBe(Node.DOCUMENT_POSITION_PRECEDING);
+    expect(part(element, 'foot')?.contains(part(element, 'articles'))).toBe(true);
+    expect([...(part(element, 'form') as HTMLElement).children].filter((child) => child.getAttribute('part') !== 'foot')).toEqual(before);
   });
 
   it('stays as it was when they cannot be read, and never waits for them to send', async () => {
@@ -177,6 +222,7 @@ describe('<tasuke-new-ticket> with the articles of the product', () => {
     stubApi(routes({ 'POST /v1/me/article-suggestions': [respond.json({ items: [suggestion()] }), respond.problem(503, 'UNAVAILABLE')] }));
     const element = await mount<TasukeNewTicket>('tasuke-new-ticket');
     await choose(element, 'topic-1', ids.a);
+    await expand(element);
     expect(parts(element, 'article-button')).toHaveLength(1);
     await choose(element, 'topic-2', ids.b);
     expect(part(element, 'articles')).toBeNull();
@@ -188,8 +234,8 @@ describe('<tasuke-new-ticket> with the articles of the product', () => {
     const [first, second, third] = [suggestion(), suggestion(OTHER, 'Otro'), suggestion('0198f0c1-7b2e-7c3a-9d41-5a6e2f8b1e03', 'Tercero')];
     const api = stubApi(routes({ 'POST /v1/me/article-suggestions': [respond.json({ items: [first, second] }), respond.json({ items: [third, first] }), respond.json({ items: [second] }), respond.json({ items: [] }), respond.json({ items: [first] })] }));
     const element = await mount<TasukeNewTicket>('tasuke-new-ticket');
-    expect(counted(api.calls)).toEqual([]);
     await choose(element, 'topic-1', ids.a);
+    await expand(element);
     expect(counted(api.calls)).toEqual([{ articleIds: [first.id, second.id] }]);
     await write(element, 'message', 'No encuentro mi clave');
     await pause(element);
@@ -204,13 +250,25 @@ describe('<tasuke-new-ticket> with the articles of the product', () => {
     await click(element, part(element, 'submit'));
     await click(element, part(element, 'home')); // another request
     await choose(element, 'topic-1', ids.a);
+    await expand(element);
     expect(counted(api.calls).slice(2)).toEqual([{ articleIds: [first.id] }]);
+  });
+
+  it('counts none of a list that stayed closed', async () => {
+    const api = stubApi(routes());
+    const element = await mount<TasukeNewTicket>('tasuke-new-ticket');
+    await choose(element, 'topic-1', ids.a);
+    await write(element, 'message', 'No encuentro mi clave');
+    await pause(element);
+    await click(element, part(element, 'submit'));
+    expect(counted(api.calls)).toEqual([]);
   });
 
   it('offers them the same when the API does not count them', async () => {
     const api = stubApi(routes({ 'POST /v1/me/article-suggestions/shown': respond.problem(500, 'INTERNAL_ERROR') }));
     const element = await mount<TasukeNewTicket>('tasuke-new-ticket');
     await choose(element, 'topic-1', ids.a);
+    await expand(element);
     expect(counted(api.calls)).toHaveLength(1);
     expect(parts(element, 'article-button')).toHaveLength(2);
     expect(text(shadow(element).querySelector('[role="alert"]'))).toBe('');
@@ -229,6 +287,9 @@ describe('<tasuke-new-ticket> with the articles of the product', () => {
     expect(view?.querySelector('strong')?.textContent).toBe('tu perfil');
     expect([...(view?.querySelectorAll('th') ?? [])].map(text)).toEqual(['Rol', 'Puede']);
     expect([...(view?.querySelectorAll('td') ?? [])].map(text)).toEqual(['Autor', 'Escribir']);
+    expect([...(view?.querySelectorAll('table, thead, tbody, tr, th, td') ?? [])].map((node) => node.getAttribute('role'))).toEqual(['table', 'rowgroup', 'row', 'columnheader', 'columnheader', 'rowgroup', 'row', 'cell', 'cell']);
+    // Read by row where there is little width: each cell carries the name of its column.
+    expect([...(view?.querySelectorAll('td') ?? [])].map((cell) => cell.getAttribute('data-label'))).toEqual(['Rol', 'Puede']);
     const scroller = view?.querySelector('[part~="article-table"]');
     expect([scroller?.getAttribute('tabindex'), scroller?.getAttribute('role'), scroller?.getAttribute('aria-label')]).toEqual(['0', 'group', 'Tabla']);
     expect(text(view?.querySelector('[part~="article-callout"]'))).toBe('Atención Guarda antes de salir.');
@@ -267,6 +328,47 @@ describe('<tasuke-new-ticket> with the articles of the product', () => {
     expect(shadow(element).activeElement?.id).toBe('message');
   });
 
+  it('says over the open article that the request is still there, with the first line of the message, else of the subject', async () => {
+    stubApi(routes());
+    const element = await mount<TasukeNewTicket>('tasuke-new-ticket', { layout: 'panel' });
+    await choose(element, 'topic-1', ids.a);
+    await expand(element);
+    const open = async () => {
+      await pause(element);
+      await click(element, parts(element, 'article-button')[0]);
+      return text(part(element, 'article-back'));
+    };
+    const close = () => click(element, part(element, 'article-back'));
+    expect(await open()).toBe('Tu consulta sigue aquí. Volver a tu consulta');
+    await close();
+    await write(element, 'subject', 'Clave');
+    expect(await open()).toBe('Tu consulta sigue aquí: «Clave» Volver a tu consulta');
+    await close();
+    await write(element, 'message', '  No puedo entrar\nDesde ayer ');
+    expect(await open()).toBe('Tu consulta sigue aquí: «No puedo entrar» Volver a tu consulta');
+    expect(part(element, 'article-back')?.compareDocumentPosition(part(element, 'article') as Node)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it('offers the others after «Sí», and opens them as before', async () => {
+    const { api, element } = await opened({ [`GET /v1/me/articles/${OTHER}`]: respond.json({ ...article, ...suggestion(OTHER, 'Invite someone', 'en') }) });
+    await click(element, part(element, 'article-resolved'));
+    const card = part(element, 'articles');
+    expect(text(card?.querySelector('h3'))).toBe('También puede servirte');
+    expect(titles(element)).toEqual(['Invite someone']);
+    await click(element, parts(element, 'article-button')[0]);
+    expect(text(part(element, 'article')?.querySelector('h2'))).toBe('Invite someone');
+    expect(part(element, 'resolved')).toBeNull();
+    await click(element, part(element, 'article-continue'));
+    expect(shadow(element).querySelector<HTMLTextAreaElement>('#message')?.value).toBe('No encuentro mi clave');
+    expect(readings(api.calls).slice(2)).toEqual([{ place: 'REQUEST' }, { place: 'REQUEST', resolved: false }]);
+  });
+
+  it('offers no card after «Sí» when there was no other', async () => {
+    const { element } = await opened({ 'POST /v1/me/article-suggestions': respond.json({ items: [suggestion()] }) });
+    await click(element, part(element, 'article-resolved'));
+    expect(part(element, 'articles')).toBeNull();
+  });
+
   it('offers an empty form after «Volver al inicio», and tells the host', async () => {
     const { element } = await opened();
     await click(element, part(element, 'article-resolved'));
@@ -282,6 +384,7 @@ describe('<tasuke-new-ticket> with the articles of the product', () => {
     stubApi(routes());
     const element = await mount<TasukeNewTicket>('tasuke-new-ticket');
     await choose(element, 'topic-1', ids.a);
+    await expand(element);
     expect(text(part(element, 'articles-note'))).toBe('El equipo de soporte puede ver cuáles abres.');
   });
 
@@ -344,6 +447,7 @@ describe('<tasuke-new-ticket> with the articles of the product', () => {
     await choose(element, 'topic-1', ids.a);
     await write(element, 'message', 'No encuentro mi clave');
     await pause(element);
+    await expand(element);
     expect(waiting()).toEqual(['false', 'false']);
     await click(element, part(element, 'submit'));
     expect(waiting()).toEqual(['true', 'true']);
@@ -381,6 +485,7 @@ describe('<tasuke-new-ticket> with the articles of the product', () => {
     );
     const element = await mount<TasukeNewTicket>('tasuke-new-ticket', { 'group-key': 'group-1' });
     await choose(element, 'alias', 'alias-1');
+    await expand(element);
     await choose(element, 'alias', 'alias-2');
     expect(parts(element, 'article-button').map((button) => button.dataset['article'])).toEqual([OTHER]);
     await choose(element, 'alias', 'alias-1'); // its form is known by now, so nothing but the articles is waited for
@@ -400,6 +505,7 @@ describe('<tasuke-new-ticket> with the articles of the product', () => {
     const element = await mount<TasukeNewTicket>('tasuke-new-ticket', { 'group-key': 'group-1' });
     await choose(element, 'alias', 'alias-1');
     expect(asked(api.calls)).toEqual([{ aliasId: 'alias-1', language: 'es' }]);
+    await expand(element);
     expect(counted(api.calls)).toEqual([{ aliasId: 'alias-1', articleIds: [ARTICLE, OTHER] }]);
     await click(element, parts(element, 'article-button')[0]); // opened by its id alone, like in the academy: whoever is in the group reads what its products publish
     expect(readings(api.calls)).toEqual([{ place: 'REQUEST' }]);

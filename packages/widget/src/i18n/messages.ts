@@ -137,14 +137,18 @@ export const es = {
   /** ADR-0111 §6: the files of a new request or a reply. */
   /** ADR-0170 §4: the articles of the product, offered while a request is written. */
   articles: {
-    title: 'Quizás esto te sirva',
-    foundOne: '1 artículo que podría servirte',
-    foundMany: '{count} artículos que podrían servirte',
+    foundOne: '1 artículo que quizás te sirva',
+    foundMany: '{count} artículos que quizás te sirvan',
     /** ADR-0170 §10: said before anything is opened. */
     note: 'El equipo de soporte puede ver cuáles abres.',
-    /** The header of the panel while an article is open. */
+    /** Names an article whose title is not drawn yet. */
     view: 'Artículo',
     back: 'Volver a tu consulta',
+    /** Over an open article: what the customer wrote waits under it. */
+    stillHere: 'Tu consulta sigue aquí.',
+    stillHereWith: 'Tu consulta sigue aquí: «{text}»',
+    /** The other articles offered, after one solved the request. */
+    more: 'También puede servirte',
     table: 'Tabla',
     callout: { NOTE: 'Nota', TIP: 'Consejo', WARNING: 'Atención' },
     /** ADR-0170 §1: the versions of a video. «Automática» says which one it plays. */
@@ -401,12 +405,14 @@ export const en: Catalog<typeof es> = {
     invalidMessage: 'Check the message: it can have up to 20,000 characters.',
   },
   articles: {
-    title: 'This may help',
     foundOne: '1 article that may help',
     foundMany: '{count} articles that may help',
     note: 'The support team can see which ones you open.',
     view: 'Article',
     back: 'Back to your request',
+    stillHere: 'Your request is still here.',
+    stillHereWith: 'Your request is still here: “{text}”',
+    more: 'This may also help',
     table: 'Table',
     callout: { NOTE: 'Note', TIP: 'Tip', WARNING: 'Warning' },
     quality: 'Quality',

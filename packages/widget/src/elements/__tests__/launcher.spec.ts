@@ -412,7 +412,7 @@ describe('<tasuke-launcher>', () => {
     expect((thread.shadowRoot?.querySelector('textarea') as HTMLTextAreaElement).value).toBe('Tengo la 4.12.0');
   });
 
-  // ADR-0170 §4: an article opens inside the form, so the header names it and its back button returns to the form, not to the home.
+  // ADR-0170 §4: an article opens over the form, so the header keeps naming the request and its back button returns to the form, not to the home.
   describe('with the articles of the product', () => {
     const article = { id: ids.b, title: 'Cambiar la clave', summary: 'Los pasos', language: 'es' };
     const title = (element: TasukeLauncher) => text(dialog(element).querySelector('[part~="title"]'));
@@ -420,7 +420,7 @@ describe('<tasuke-launcher>', () => {
       root.querySelector<HTMLButtonElement>(`[part~="${part}"]`)?.click();
       await settle(element);
     };
-    /** The form with a topic chosen, and so with the article offered. */
+    /** The form with a topic chosen, and so with the article offered, its list open. */
     const writing = async (overrides: Parameters<typeof stubApi>[0] = {}) => {
       stubApi({
         'GET /v1/me/tickets': respond.json({ items: [], nextCursor: null }),
@@ -438,15 +438,17 @@ describe('<tasuke-launcher>', () => {
       topic.value = ids.a;
       topic.dispatchEvent(new Event('change'));
       await settle(element);
+      await press(element, shadow(form), 'articles-toggle');
       return { element, form };
     };
 
-    it('names the article that is open, and its back button returns to the request being written', async () => {
+    it('keeps naming the request while an article is open over it, and its back button returns to what was being written', async () => {
       const { element, form } = await writing();
       await press(element, shadow(form), 'article-button');
-      expect(title(element)).toBe('Artículo');
-      expect(shadow(form).querySelector('[part~="article-back"]')).toBeNull(); // the header has the way back
+      expect(shadow(form).querySelector('[part~="article"]')).not.toBeNull();
+      expect(title(element)).toBe('Nueva consulta');
       await press(element, dialog(element), 'back');
+      expect(shadow(form).querySelector('[part~="article"]')).toBeNull();
       expect(title(element)).toBe('Nueva consulta');
       expect(view(element)).toBe(form);
       expect(shadow(form).querySelector<HTMLSelectElement>('#topic-1')?.value).toBe(ids.a);
@@ -474,10 +476,9 @@ describe('<tasuke-launcher>', () => {
       expect(view(element)?.tagName).toBe('TASUKE-MY-TICKETS');
     });
 
-    it('goes back to naming the form when the page connects the launcher to another product under an open article', async () => {
+    it('goes back to the home, not to an article, when the page connects the launcher to another product under an open one', async () => {
       const { element, form } = await writing();
       await press(element, shadow(form), 'article-button');
-      expect(title(element)).toBe('Artículo');
       element.setAttribute('product-key', 'prod-2');
       await settle(element);
       expect(title(element)).toBe('Nueva consulta');

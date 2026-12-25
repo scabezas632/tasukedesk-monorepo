@@ -4,7 +4,8 @@ import type { TemplateResult } from 'lit';
 import type { ArticleReader, OpenArticle } from './article-reader.js';
 import { articleVideoStyles, renderArticleVideo } from './article-video.js';
 import type { MessageKey } from '../i18n/messages.js';
-import { bulb, chevron, info, warning } from './icons.js';
+import type { MarkdownInline } from '@tasuke/sdk';
+import { book, bulb, chevron, down, info, pencil, up, warning } from './icons.js';
 import { inlines, renderMarkdown } from './message-body.js';
 import type { BodyFiles } from './message-body.js';
 import { renderState } from './state-view.js';
@@ -81,6 +82,123 @@ export const articleStyles = css`
     grid-row: 1 / span 3;
     color: var(--_edge);
   }
+  /* Over «Enviar»: one closed row, and in its place the titles. */
+  .card.articles.suggested {
+    justify-self: stretch;
+    gap: 0;
+    padding: 0;
+    overflow: hidden;
+    text-align: start;
+  }
+  .articles-toggle {
+    display: flex;
+    align-items: center;
+    gap: var(--_space-3);
+    width: 100%;
+    min-height: calc(var(--_tap) + var(--_space-1));
+    padding: var(--_space-2) var(--_space-4);
+    border: 0;
+    background: none;
+    font-weight: 700;
+    text-align: start;
+    cursor: pointer;
+  }
+  .articles-toggle:hover,
+  .suggested .article-button:hover {
+    background: var(--_hover);
+  }
+  .articles-toggle > span {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .articles-toggle > svg {
+    flex: none;
+    color: var(--_muted);
+  }
+  .articles-toggle > .book {
+    color: var(--_accent);
+  }
+  /* The list never leaves the form without room: past about 40 % of the panel it scrolls inside. */
+  .suggested-list {
+    max-block-size: min(40dvh, calc(var(--_panel-height, 40rem) * 0.4));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border-top: 1px solid var(--_line);
+  }
+  .suggested .article-button {
+    padding-inline: var(--_space-4);
+    border-radius: 0;
+  }
+  .suggested .article-button:focus-visible,
+  .articles-toggle:focus-visible {
+    outline-offset: -3px;
+  }
+  :is(.suggested, .also) .article-summary {
+    display: none;
+  }
+  .suggested .articles-note {
+    padding: var(--_space-2) var(--_space-4);
+    border-top: 1px solid var(--_line);
+  }
+  /* The open article over the request: what was written, the article on a sheet, and the question. */
+  .article-view.over-form {
+    gap: 0;
+    padding: 0;
+  }
+  .still-here {
+    display: flex;
+    align-items: center;
+    gap: var(--_space-2);
+    min-height: var(--_tap);
+    min-width: 0;
+    padding: var(--_space-2) var(--_space-4);
+    border: 0;
+    background: var(--_ground);
+    color: var(--_muted);
+    font-size: 0.8125rem;
+    text-align: start;
+    cursor: pointer;
+  }
+  .still-here:hover {
+    color: var(--_ink);
+  }
+  .still-here > svg {
+    flex: none;
+    width: 1rem;
+    height: 1rem;
+  }
+  .still-here > .still-here-text {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .article-view.over-form > .card {
+    flex: 1;
+    align-content: start;
+    border-radius: var(--_radius-card) var(--_radius-card) 0 0;
+    box-shadow: var(--_elevation-raised);
+  }
+  .article-view.over-form > .question {
+    display: grid;
+    gap: var(--_space-2);
+    padding: var(--_space-3) var(--_space-4) var(--_space-4);
+    background: var(--_ground);
+    box-shadow: 0 -1px 0 var(--_line);
+  }
+  .over-form .question-actions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  /* In the launcher the question stays in sight, under the article's end and never over it; what the keyboard reaches is scrolled clear of it. */
+  :host([layout='panel']) .article-view.over-form > .question {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+  }
+  :host([layout='panel']) .over-form .article-body :is(a, button, select, [tabindex]) {
+    scroll-margin-block-end: 8rem;
+  }
   .article-view {
     flex: 1;
     display: flex;
@@ -120,6 +238,7 @@ export const articleStyles = css`
   }
   /* A table wider than the panel moves inside its own frame, by keyboard too. */
   .article-table {
+    container-type: inline-size;
     overflow-x: auto;
     border: 1px solid var(--_line);
     border-radius: var(--_radius-sm);
@@ -143,6 +262,49 @@ export const articleStyles = css`
   }
   .article-table tbody tr {
     border-top: 1px solid var(--_line);
+  }
+  /* Where there is little width a table is read by row: the first cell heads a block, and each other column is «name … value» under it. */
+  @container (width < 30rem) {
+    .article-table :is(table, tbody, tr, td) {
+      display: block;
+    }
+    .article-table thead {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+    .article-table tbody tr {
+      padding: var(--_space-2) var(--_space-3);
+    }
+    .article-table tbody tr:first-child {
+      border-top: 0;
+    }
+    .article-table td {
+      min-width: 0;
+      padding: var(--_space-1) 0;
+      overflow-wrap: anywhere;
+    }
+    .article-table td:first-child {
+      font-weight: 700;
+    }
+    .article-table td:not(:first-child) {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      column-gap: var(--_space-3);
+    }
+    .article-table td:not(:first-child)::before {
+      content: attr(data-label);
+      content: attr(data-label) / ''; /* the header already names the cell to assistive technology */
+      color: var(--_muted);
+    }
+    .article-table td:not(:first-child) > .cell-value {
+      margin-inline-start: auto;
+      font-weight: 700;
+      text-align: end;
+    }
   }
   .article-callout {
     display: grid;
@@ -210,15 +372,39 @@ export function renderArticleList<T extends OfferedArticle>(items: readonly T[],
   return step === undefined ? html`<ul>${rows}${last}</ul>` : html`<ol>${rows}${last}</ol>`;
 }
 
+/** How many articles may help, as the row that offers them says it. */
+export const articlesFoundText = (element: TasukeElement, count: number): string =>
+  count === 1 ? element.t('articles.foundOne') : element.t('articles.foundMany', { count: String(count) });
+
+/** The list offered for the request, and whether the customer opened it. */
+export interface SuggestedListOptions extends ArticleListOptions<OfferedArticle> {
+  readonly expanded: boolean;
+  readonly toggle: () => void;
+}
+
 /**
- * The articles offered for the request. Under them, who sees what is opened (ADR-0170 §10), said before anything is. Parts `articles`, `article-button` and
- * `articles-note`.
+ * The articles offered for the request, in one row that opens their titles in its place. Under them, who sees what is opened (ADR-0170 §10), said before anything is.
+ * Parts `articles`, `articles-toggle`, `article-button` and `articles-note`.
  */
-export function renderArticles(element: TasukeElement, items: readonly OfferedArticle[], options: ArticleListOptions<OfferedArticle>): TemplateResult {
-  return html`<section class="card articles" part="articles" aria-labelledby="articles-title">
-    <h3 id="articles-title">${element.t('articles.title')}</h3>
+export function renderArticles(element: TasukeElement, items: readonly OfferedArticle[], { expanded, toggle, ...options }: SuggestedListOptions): TemplateResult {
+  return html`<div class="card articles suggested" part="articles">
+    <button type="button" class="articles-toggle" part="articles-toggle" aria-expanded=${expanded ? 'true' : 'false'} aria-controls=${expanded ? 'articles-list' : nothing} @click=${toggle}>
+      ${book('book')}<span>${articlesFoundText(element, items.length)}</span>${expanded ? down('') : up('')}
+    </button>
+    ${expanded
+      ? html`<div class="suggested-list" id="articles-list">
+          ${renderArticleList(items, options)}
+          <p class="articles-note" part="articles-note">${element.t('articles.note')}</p>
+        </div>`
+      : nothing}
+  </div>`;
+}
+
+/** The other articles offered, after one solved the request. Parts `articles` and `article-button`. */
+export function renderOtherArticles(element: TasukeElement, items: readonly OfferedArticle[], options: ArticleListOptions<OfferedArticle>): TemplateResult {
+  return html`<section class="card articles also" part="articles" aria-labelledby="articles-title">
+    <h3 id="articles-title">${element.t('articles.more')}</h3>
     ${renderArticleList(items, options)}
-    <p class="articles-note" part="articles-note">${element.t('articles.note')}</p>
   </section>`;
 }
 
@@ -230,18 +416,26 @@ export interface ArticleActions {
   readonly back: () => void;
 }
 
+/** The first line of what the customer wrote, only to be drawn: it is not kept, logged nor put in an event. */
+const firstLine = (written: string): string => written.trim().split('\n', 1)[0]?.trim() ?? '';
+
 /**
- * The open article, in place of the form, and at the end «¿Resolvió tu consulta?». Neither answer weighs more than the other. In the launcher's panel its header has the way
- * back, so the article has none of its own. Parts: `article-back`, those of `renderArticleCard`, `article-question`, `article-resolved`, `article-continue`.
+ * The open article, over the form: a line saying that what was written (`written`) is still there, which goes back without an answer, the article on a sheet, and
+ * «¿Resolvió tu consulta?», where neither answer weighs more than the other. Parts: `article-back`, those of `renderArticleCard`, `article-question`,
+ * `article-resolved`, `article-continue`.
  */
-export function renderArticle(element: TasukeElement, reader: ArticleReader, inPanel: boolean, actions: ArticleActions): TemplateResult | typeof nothing {
+export function renderArticle(element: TasukeElement, reader: ArticleReader, written: string, actions: ArticleActions): TemplateResult | typeof nothing {
   const article = reader.open;
   if (article === undefined) return nothing;
-  return html`<div class="article-view">
-    ${inPanel ? nothing : html`<button type="button" class="quiet" part="article-back" @click=${actions.back}>${element.t('articles.back')}</button>`}
+  const line = firstLine(written);
+  return html`<div class="article-view over-form">
+    <button type="button" class="still-here" part="article-back" @click=${actions.back}>
+      ${pencil('')}<span class="still-here-text">${line === '' ? element.t('articles.stillHere') : element.t('articles.stillHereWith', { text: line })}</span>
+      <span class="visually-hidden">${element.t('articles.back')}</span>
+    </button>
     ${renderArticleCard(element, reader, article)}
     ${article.body.kind === 'ready'
-      ? html`<section class="card question" part="article-question" aria-labelledby="question-title">
+      ? html`<section class="question" part="article-question" aria-labelledby="question-title">
           <h3 id="question-title">${element.t('articles.question')}</h3>
           <div class="question-actions">
             <button type="button" class="secondary" part="article-resolved" @click=${() => actions.answer(true)}>${element.t('articles.yes')}</button>
@@ -289,16 +483,21 @@ function renderBlock(element: TasukeElement, reader: ArticleReader, block: Artic
   return renderMarkdown({ blocks: [block] }, files, 3);
 }
 
+const plainOf = (nodes: readonly MarkdownInline[]): string =>
+  nodes.map((node) => ('value' in node ? node.value : 'children' in node ? plainOf(node.children) : 'alt' in node ? node.alt : ' ')).join('');
+
+/** The roles are written out: read by row, its boxes stop being those of a table, and browsers would forget that it is one. */
 function renderTable(element: TasukeElement, table: ArticleTable, files: BodyFiles): TemplateResult {
+  const names = table.header.map(plainOf);
   return html`<div class="article-table" part="article-table" role="group" tabindex="0" lang=${element.language} aria-label=${element.t('articles.table')}>
-    <table>
-      <thead>
-        <tr>
-          ${table.header.map((cell) => html`<th scope="col">${inlines(cell, files)}</th>`)}
+    <table role="table">
+      <thead role="rowgroup">
+        <tr role="row">
+          ${table.header.map((cell) => html`<th scope="col" role="columnheader">${inlines(cell, files)}</th>`)}
         </tr>
       </thead>
-      <tbody>
-        ${table.rows.map((row) => html`<tr>${row.map((cell) => html`<td>${inlines(cell, files)}</td>`)}</tr>`)}
+      <tbody role="rowgroup">
+        ${table.rows.map((row) => html`<tr role="row">${row.map((cell, column) => html`<td role="cell" data-label=${names[column] ?? ''}><span class="cell-value">${inlines(cell, files)}</span></td>`)}</tr>`)}
       </tbody>
     </table>
   </div>`;

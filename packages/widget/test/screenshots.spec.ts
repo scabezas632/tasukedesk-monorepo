@@ -182,8 +182,12 @@ test('the articles offered before a request, one open and the request it solved,
       await launcher.getByRole('button', { name: copy('launcher.open') }).click();
       await launcher.getByRole('button', { name: copy('myTickets.newTicket') }).click();
       await launcher.getByLabel(copy('newTicket.topic')).selectOption({ label: 'Aplicación móvil' });
-      await expect(launcher.locator('[part~="article-button"]')).toHaveCount(2);
+      await launcher.getByLabel(copy('newTicket.message')).fill('No puedo entrar desde ayer. Cambié de teléfono y me pide iniciar sesión otra vez.');
+      await expect(launcher.locator('[part~="articles-toggle"]')).toContainText(copy('articles.foundMany', { count: '3' }));
       await page.waitForTimeout(300);
+      await shot('articles-closed');
+      await launcher.locator('[part~="articles-toggle"]').click();
+      await expect(launcher.locator('[part~="article-button"]')).toHaveCount(3);
       await shot('articles');
       await launcher.locator('[part~="article-button"]').first().click();
       await expect(launcher.locator('[part~="inline-image"]')).toBeVisible();

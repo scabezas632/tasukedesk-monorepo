@@ -147,6 +147,7 @@ test.describe('the widget against the real API', () => {
     await agent.knowledgeProductsChangeSettings(realStack.productId, { suggestsArticles: true });
     try {
       await openTopic();
+      await panel.locator('[part~="articles-toggle"]').click();
       await panel.getByRole('button', { name: /Recuperar el acceso/ }).click();
       const image = panel.getByRole('img', { name: 'La pantalla de Perfil' });
       await expect(image).toBeVisible();

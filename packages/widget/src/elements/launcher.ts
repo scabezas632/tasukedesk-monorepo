@@ -21,7 +21,7 @@ import './ticket-thread.js';
 type Entry = 'home' | 'list';
 type View =
   | { readonly kind: Entry }
-  /** `sent` while the form shows the confirmation of the request it sent; `reading` while it shows an article in its place (ADR-0170 §4). */
+  /** `sent` while the form shows the confirmation of the request it sent; `reading` while an article is open over it (ADR-0170 §4): the header keeps naming the request. */
   | { readonly kind: 'new'; readonly from: Entry; readonly sent: boolean; readonly reading: boolean }
   /** `replying` while the request shows its reply view (ADR-0107 point 5). */
   | { readonly kind: 'thread'; readonly ticketId: string; readonly from: Entry; readonly replying: boolean };
@@ -653,7 +653,6 @@ export class TasukeLauncher extends TasukeElement {
   private titleOf(view: View): string {
     switch (view.kind) {
       case 'new':
-        if (view.reading) return this.t('articles.view');
         return view.sent ? this.t('launcher.sentTitle') : this.t('newTicket.title');
       case 'thread':
         return view.replying ? this.t('thread.reply') : this.t('launcher.title');
