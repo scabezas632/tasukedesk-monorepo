@@ -602,18 +602,19 @@
       "reduce": "Reducir",
       "priority": "Prioridad",
       "articleReadings": {
-        "title": "Artículos que leyó antes de escribir",
+        "summary": "Leyó {count} artículo antes de escribir | Leyó {count} artículos antes de escribir",
+        "unsolved": "{count} no resolvió su consulta | {count} no resolvieron su consulta",
         "answer": {
-          "yes": "Dijo que resolvió su consulta",
-          "no": "Dijo que no resolvió su consulta",
-          "none": "No dijo si le sirvió"
+          "yes": "Resolvió su consulta",
+          "no": "No resolvió su consulta",
+          "none": "No respondió"
         },
         "academy": {
-          "yes": "Lo leyó en la academia y dijo que le sirvió",
-          "no": "Lo leyó en la academia y dijo que no le sirvió",
-          "none": "Lo leyó en la academia y no dijo si le sirvió"
+          "yes": "Le sirvió, en la academia",
+          "no": "No le sirvió, en la academia",
+          "none": "No respondió, en la academia"
         },
-        "unpublished": "Ya no está publicado",
+        "unpublished": "{answer}, ya no está publicado",
         "opensInNewTab": "(se abre en otra pestaña)"
       }
     },
@@ -1491,8 +1492,12 @@
       "results": "Artículos que se pueden insertar",
       "loading": "Buscando…",
       "empty": "Ningún artículo coincide.",
-      "topic": "Tema del ticket",
-      "keys": "↑ ↓ para elegir, Enter para insertar, Esc para cerrar."
+      "topicGroup": "Del tema del ticket",
+      "otherGroup": "Otros artículos",
+      "readUnsolved": "Ya lo leyó y no resolvió",
+      "readHelped": "Ya lo leyó y le sirvió",
+      "read": "Ya lo leyó",
+      "keys": "Enter inserta, Esc cierra"
     },
     "source": {
       "WEB": "Widget",

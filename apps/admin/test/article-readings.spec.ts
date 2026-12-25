@@ -31,12 +31,21 @@ test('the agent sees what the customer read before writing, and the administrato
 
   await signIn(page, world.agent);
   await page.goto(`/inbox/${ticketId}`);
+  const section = part(page, 'ticket-article-readings');
+  const line = section.getByRole('button');
+  await expect(line).toContainText(message('tickets.detail.articleReadings.summary', { count: 3 }, 3));
+  await expect(line).toContainText(message('tickets.detail.articleReadings.unsolved', { count: 1 }, 1));
   const readings = part(page, 'article-reading');
+  await expect(readings.first()).toBeHidden();
+  await section.scrollIntoViewIfNeeded();
+  await picture(page, 'ticket-article-readings-closed');
+  await line.click();
+  await expect(line).toHaveAttribute('aria-expanded', 'true');
   await expect(readings).toHaveCount(3);
   await expect(readings.first()).toContainText('Recuperar el acceso a la aplicación');
   await expect(readings.first()).toContainText(message('tickets.detail.articleReadings.answer.no'));
   await expect(readings.nth(1)).toContainText(message('tickets.detail.articleReadings.academy.yes'));
-  await expect(readings.last()).toContainText(message('tickets.detail.articleReadings.unpublished'));
+  await expect(readings.last()).toContainText(message('tickets.detail.articleReadings.unpublished', { answer: message('tickets.detail.articleReadings.answer.none') }));
   await expect(readings.last().getByRole('link')).toHaveCount(0);
   await part(page, 'ticket-article-readings').scrollIntoViewIfNeeded();
   await picture(page, 'ticket-article-readings');

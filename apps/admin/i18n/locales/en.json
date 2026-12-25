@@ -602,18 +602,19 @@
       "reduce": "Reduce",
       "priority": "Priority",
       "articleReadings": {
-        "title": "Articles they read before writing",
+        "summary": "Read {count} article before writing | Read {count} articles before writing",
+        "unsolved": "{count} did not solve their request | {count} did not solve their request",
         "answer": {
-          "yes": "Said it solved their request",
-          "no": "Said it did not solve their request",
-          "none": "Did not say whether it helped"
+          "yes": "Solved their request",
+          "no": "Did not solve their request",
+          "none": "Did not answer"
         },
         "academy": {
-          "yes": "Read it in the academy and said it helped",
-          "no": "Read it in the academy and said it did not help",
-          "none": "Read it in the academy and did not say whether it helped"
+          "yes": "Helped them, in the academy",
+          "no": "Did not help them, in the academy",
+          "none": "Did not answer, in the academy"
         },
-        "unpublished": "No longer published",
+        "unpublished": "{answer}, no longer published",
         "opensInNewTab": "(opens in another tab)"
       }
     },
@@ -1491,8 +1492,12 @@
       "results": "Articles you can insert",
       "loading": "Searching…",
       "empty": "No article matches.",
-      "topic": "Ticket topic",
-      "keys": "↑ ↓ to choose, Enter to insert, Esc to close."
+      "topicGroup": "Ticket topic",
+      "otherGroup": "Other articles",
+      "readUnsolved": "Already read it, it did not solve it",
+      "readHelped": "Already read it and it helped",
+      "read": "Already read it",
+      "keys": "Enter inserts, Esc closes"
     },
     "source": {
       "WEB": "Widget",

@@ -31,6 +31,7 @@ import { commonReplyUrl } from '../../utils/common-replies';
 import { awaitsDelivery } from '../../utils/delivery';
 import { useAutomationRuleNames } from '../../composables/useAutomationRuleNames';
 import { useNow } from '../../composables/useNow';
+import { useTicketArticleReadings } from '../../composables/useTicketArticleReadings';
 import { usePolling } from '../../composables/usePolling';
 import { TICKET_POLL_INTERVAL_MS, ticketPollStep } from '../../utils/ticket-polling';
 import TicketActions from './TicketActions.vue';
@@ -257,6 +258,8 @@ watch(
 );
 
 const ticket = computed(() => store.state.ticket);
+/** ADR-0170 §4: what the customer read, for the pane and for «Insertar artículo». */
+const readings = useTicketArticleReadings(() => ticket.value?.id);
 watch(
   () => ticket.value?.id,
   () => {
@@ -1036,7 +1039,7 @@ const onTouchEnd = (event: TouchEvent): void => {
       />
       <!-- ADR-0170 §4: what the customer read before they wrote; nothing for a ticket without readings. -->
       <TicketArticleReadings
-        :ticket-id="ticket.id"
+        :items="readings"
         :now="clock"
       />
       <!-- ADR-0118 §6, §10: the custom field values, by their labels, editable by the agents who change the topic; nothing for a ticket and product without them. -->
@@ -1160,6 +1163,7 @@ const onTouchEnd = (event: TouchEvent): void => {
           :editable-copy="editableCopy"
           :heading="replyLabels.heading"
           :articles="linkedArticles"
+          :readings="readings"
           :busy="store.state.busy"
           @submit="reply"
         />

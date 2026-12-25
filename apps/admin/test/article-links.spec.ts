@@ -36,9 +36,17 @@ test('the administrator says where the academy is, and the agent links an articl
   };
   await publish('Bajar una factura en PDF', 'Dónde está cada factura y cómo guardarla en tu computador.', world.topics.billing);
   const keys = await publish('Recuperar el acceso a la aplicación', 'Qué hacer cuando no recuerdas tu clave, o cuando el correo para cambiarla no llega.', world.topics.access);
-  await publish('Usuario no encontrado al ingresar', 'Por qué la aplicación no reconoce tu correo.', world.topics.access);
+  const invite = await publish('Usuario no encontrado al ingresar', 'Por qué la aplicación no reconoce tu correo.', world.topics.access);
+  const old = await publish('Entrar con el correo anterior', 'El correo que tenías antes.', world.topics.access);
+  // What the customer read before writing: one that did not solve it, one that helped in the academy and one that is gone when the agent answers.
+  await world.asAgent.knowledgeProductsChangeSettings(world.productId, { suggestsArticles: true });
   const customer = await customerOf(world, 'Ana Rojas');
+  await customer.customerArticlesRecordReading(old, { place: 'REQUEST' });
+  await customer.customerArticlesRecordReading(invite, { place: 'ACADEMY', resolved: true });
+  await customer.customerArticlesRecordReading(keys, { place: 'REQUEST', resolved: false });
   const { id: ticketId } = await customer.ticketsOpen({ body: 'No puedo entrar, olvidé la clave.', topicId: world.topics.access });
+  await expect.poll(async () => (await world.asAgent.articleReadingsOfTicket(ticketId)).items.length, { message: 'the academy hears of the ticket', timeout: 25_000 }).toBe(3);
+  await world.asAgent.articlesArchive(old, { expectedVersion: (await world.asAgent.articlesRead(old)).version });
 
   await signIn(page, world.agent);
   const openReply = async (): Promise<void> => {
@@ -77,9 +85,21 @@ test('the administrator says where the academy is, and the agent links an articl
     await part(page, 'open-articles').click();
     const options = part(page, 'article-option');
     await expect(options.locator('[data-part="title"]')).toHaveText(['Recuperar el acceso a la aplicación', 'Usuario no encontrado al ingresar', 'Bajar una factura en PDF']);
+    const list = page.getByRole('listbox', { name: message('tickets.articles.results') });
+    await expect(list.getByRole('group', { name: message('tickets.articles.topicGroup') }).getByRole('option')).toHaveCount(2);
+    await expect(options.first()).toContainText(message('tickets.articles.readUnsolved'));
+    await expect(options.nth(1)).toContainText(message('tickets.articles.readHelped'));
+    await expect(options.nth(1)).toHaveAttribute('aria-selected', 'true'); // never the one that did not solve it
     await picture(page, 'reply-article-picker', part(page, 'article-picker'));
     const search = page.getByRole('combobox', { name: message('tickets.articles.search') });
     await expect(search).toBeFocused();
+    await search.press('Escape');
+    await expect(part(page, 'article-picker')).toHaveCount(0);
+    await expect(text).toBeFocused();
+    await part(page, 'open-articles').click();
+    await part(page, 'activity').click({ position: { x: 4, y: 4 } }); // the list covers the text: a click beside it puts it away
+    await expect(part(page, 'article-picker')).toHaveCount(0);
+    await part(page, 'open-articles').click();
     await search.fill('clave');
     await expect(options.locator('[data-part="title"]')).toHaveText(['Recuperar el acceso a la aplicación']);
     await search.press('Enter');

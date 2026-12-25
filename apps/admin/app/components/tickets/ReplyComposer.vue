@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, useId, useTemplateRef, watch } from 'vue';
-import type { ArticleLink, Attachment, CannedResponseAttachment, ContactAddressBounce, MessageBodyFormat, RenderedCannedResponse, ReplyCopyChange, TicketParticipant } from '@tasuke/sdk';
+import { computed, nextTick, onBeforeUnmount, ref, useId, useTemplateRef, watch } from 'vue';
+import type { ArticleLink, Attachment, CannedResponseAttachment, ContactAddressBounce, MessageBodyFormat, RenderedCannedResponse, ReplyCopyChange, TicketArticleReading, TicketParticipant } from '@tasuke/sdk';
 import { useArticleLinks } from '../../composables/useArticleLinks';
 import type { ArticleLinkSource } from '../../composables/useArticleLinks';
 import { useRichQuickReplyDraft } from '../../composables/useRichQuickReplyDraft';
@@ -39,6 +39,7 @@ import AddressBounceNotice from './AddressBounceNotice.vue';
  * resulting copy has an address added here or one that still waits for its first reply (`awaitingFirstReply`), unchecked, and goes with the reply only when checked.
  * `heading`: who reads the reply, when it is not a customer (decision of 2026-12-03: the requester of an internal request, ADR-0110 §5); without it, «Responder al cliente».
  * `articles` (ADR-0170 §4): whose articles the reply may link, given while the composer is open. With any, «Insertar artículo» puts a link with the title of one at the caret.
+ * `readings`: what the customer of the ticket read, which its list marks.
  */
 const props = defineProps<{
   busy: boolean;
@@ -51,6 +52,7 @@ const props = defineProps<{
   editableCopy?: boolean;
   heading?: string;
   articles?: ArticleLinkSource;
+  readings?: readonly TicketArticleReading[];
 }>();
 /**
  * The markdown, the files that go with it (ADR-0049: with a file, the text may be empty), whether the reply waits for the customer (never without the offer) and, only when the agent made them, the
@@ -89,6 +91,14 @@ function closeArticles(): void {
   choosingArticle.value = false;
   field.value?.focus();
 }
+/** The list floats over the composer: a click anywhere outside its head and itself puts it away, and takes the focus where it went. */
+const head = useTemplateRef<HTMLElement>('head');
+function onOutsidePress(event: Event): void {
+  if (!head.value?.contains(event.target as Node)) choosingArticle.value = false;
+}
+const stopListening = (): void => document.removeEventListener('pointerdown', onOutsidePress, true);
+watch(choosingArticle, (open) => (open ? document.addEventListener('pointerdown', onOutsidePress, true) : stopListening()));
+onBeforeUnmount(stopListening);
 function insertArticle({ title, url }: ArticleLink): void {
   choosingArticle.value = false;
   field.value?.insertLink(title, url);
@@ -219,37 +229,55 @@ defineExpose({
     @submit.prevent="send"
   >
     <div
-      class="reply__head"
-      data-part="reply-head"
+      ref="head"
+      class="reply__anchor"
     >
-      <span
-        :id="`${id}-label`"
-        class="reply__label"
-        data-part="reply-label"
-        @click="field?.focus()"
-      >{{ heading ?? t('tickets.replyComposer.heading') }}</span>
-      <span class="reply__inserts">
-        <UiButton
-          v-if="linkable.length > 0"
-          variant="quiet"
-          data-part="open-articles"
-          :aria-expanded="choosingArticle ? 'true' : 'false'"
-          :disabled="busy || locked"
-          @click="toggleArticles"
-        >
-          {{ t('tickets.articles.open') }}
-        </UiButton>
-        <UiButton
-          variant="quiet"
-          data-part="open-quick-replies"
-          :title="t('tickets.quickReplies.openHint')"
-          :aria-expanded="quickMode === 'menu' ? 'true' : 'false'"
-          :disabled="busy || locked"
-          @click="toggle"
-        >
-          {{ t('tickets.quickReplies.open') }} <span aria-hidden="true">{{ t('tickets.quickReplies.shortcut') }}</span>
-        </UiButton>
-      </span>
+      <div
+        class="reply__head"
+        data-part="reply-head"
+      >
+        <span
+          :id="`${id}-label`"
+          class="reply__label"
+          data-part="reply-label"
+          @click="field?.focus()"
+        >{{ heading ?? t('tickets.replyComposer.heading') }}</span>
+        <span class="reply__inserts">
+          <UiButton
+            v-if="linkable.length > 0"
+            variant="quiet"
+            data-part="open-articles"
+            class="reply__articles-button"
+            :aria-expanded="choosingArticle ? 'true' : 'false'"
+            :disabled="busy || locked"
+            @click="toggleArticles"
+          >
+            {{ t('tickets.articles.open') }}
+          </UiButton>
+          <UiButton
+            variant="quiet"
+            data-part="open-quick-replies"
+            :title="t('tickets.quickReplies.openHint')"
+            :aria-expanded="quickMode === 'menu' ? 'true' : 'false'"
+            :disabled="busy || locked"
+            @click="toggle"
+          >
+            {{ t('tickets.quickReplies.open') }} <span aria-hidden="true">{{ t('tickets.quickReplies.shortcut') }}</span>
+          </UiButton>
+        </span>
+      </div>
+      <div
+        v-if="choosingArticle && articles && linkable.length > 0 && !locked"
+        class="reply__popover"
+      >
+        <ArticlePicker
+          :source="articles"
+          :offered="linkable"
+          :readings="readings"
+          @insert="insertArticle"
+          @close="closeArticles"
+        />
+      </div>
     </div>
     <AddressBounceNotice
       v-if="addressBounce"
@@ -375,13 +403,6 @@ defineExpose({
       @close="close()"
       @highlight="highlighted = $event"
     />
-    <ArticlePicker
-      v-if="choosingArticle && articles && linkable.length > 0 && !locked"
-      :source="articles"
-      :offered="linkable"
-      @insert="insertArticle"
-      @close="closeArticles"
-    />
     <QuickReplySkipped
       :items="skipped"
       @dismiss="skipped = []"
@@ -474,6 +495,22 @@ defineExpose({
   align-items: center;
   justify-content: space-between;
   gap: 0 var(--space-2);
+}
+
+/* The list of articles opens under its button, over the text, inside the composer. */
+.reply__anchor {
+  position: relative;
+}
+
+.reply__popover {
+  position: absolute;
+  inset-block-start: 100%;
+  inset-inline: calc(-1 * var(--space-2));
+  z-index: 2;
+}
+
+.reply__articles-button[aria-expanded='true'] {
+  background: var(--color-selected);
 }
 
 .reply__inserts {

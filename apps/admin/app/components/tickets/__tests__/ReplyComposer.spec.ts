@@ -2,6 +2,7 @@
 import { flushPromises, mount } from '@vue/test-utils';
 import { describe, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
+import es from '../../../../i18n/locales/es.json';
 import ReplyComposer from '../ReplyComposer.vue';
 import { editorOf, fieldOf, press, textOf, write } from './editor-helpers';
 
@@ -510,6 +511,37 @@ describe('the articles of the reply', () => {
     expect(wrapper.get(button).attributes('disabled')).toBeDefined();
     await wrapper.setProps({ busy: false, locked: true });
     expect(wrapper.get(button).attributes('disabled')).toBeDefined();
+    wrapper.unmount();
+  });
+
+  // Opened over the text, under its button: it is put away by a click anywhere else.
+  it('are put away by a click outside them, never by one on the list, and closing with Escape gives the text back', async () => {
+    serve([keys]);
+    const wrapper = await open();
+    const press = async (element: Element) => {
+      element.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+      await nextTick();
+    };
+    await wrapper.get(button).trigger('click');
+    await flushPromises();
+    await press(wrapper.get(`${articlePicker} [role="option"]`).element);
+    expect(wrapper.find(articlePicker).exists()).toBe(true);
+    await press(document.body);
+    expect([wrapper.find(articlePicker).exists(), wrapper.get(button).attributes('aria-expanded')]).toEqual([false, 'false']);
+    await wrapper.get(button).trigger('click');
+    await flushPromises();
+    await wrapper.get(`${articlePicker} input`).trigger('keydown', { key: 'Escape' });
+    expect(wrapper.find(articlePicker).exists()).toBe(false);
+    await vi.waitFor(() => expect(document.activeElement).toBe(wrapper.get('[role="textbox"]').element)); // the editor takes the focus on the next frame
+    wrapper.unmount();
+  });
+
+  it('mark in the list what the customer of the ticket already read', async () => {
+    serve([keys]);
+    const wrapper = await open({ readings: [{ articleId: 'a1', title: 'x', place: 'REQUEST', readAt: '2026-12-24T12:00:00.000Z', resolved: false, published: true }] });
+    await wrapper.get(button).trigger('click');
+    await flushPromises();
+    expect(wrapper.get(`${articlePicker} [data-part="mark"]`).text()).toBe(es.tickets.articles.readUnsolved);
     wrapper.unmount();
   });
 });

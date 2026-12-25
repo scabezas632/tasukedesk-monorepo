@@ -1609,6 +1609,16 @@ describe('the composers of the open ticket', () => {
     wrapper.unmount();
   });
 
+  it('reads what the customer read once per ticket, for the pane and for «Insertar artículo» alike', async () => {
+    const asked = () => calls.filter((call) => call.url.endsWith('/readings')).map((call) => call.url);
+    const wrapper = mountDetail('tk1');
+    await flushPromises();
+    await wrapper.get('[data-part="open-reply"]').trigger('click');
+    await flushPromises();
+    expect(asked()).toEqual(['/api/knowledge/tickets/tk1/readings']);
+    wrapper.unmount();
+  });
+
   it('keeps the draft of a composer closed with «Cancelar», and shows it again when it reopens', async () => {
     const wrapper = mountDetail('tk1');
     await flushPromises();

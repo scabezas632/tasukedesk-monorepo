@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { ArticleLink } from '@tasuke/sdk';
+import type { ArticleLink, TicketArticleReading } from '@tasuke/sdk';
 import { computed, ref, watch } from 'vue';
 import { useApi } from '../../composables/useApi';
 import { askArticleLinks } from '../../composables/useArticleLinks';
@@ -10,9 +10,10 @@ import ComposerPicker from '../editor/ComposerPicker.vue';
 
 /**
  * «Insertar artículo» (ADR-0170 §4): the articles of the academy of the product a reply may link. It opens with the `offered` ones, those of the topic of the ticket first, and looks for what
- * the agent writes. The chosen one is handed to the composer, which puts its link in the text: nothing is sent.
+ * the agent writes. The chosen one is handed to the composer, which puts its link in the text: nothing is sent. `readings`, what the customer of the ticket read, mark the ones they
+ * already had, and the list does not open on one that did not solve their request.
  */
-const props = defineProps<{ source: ArticleLinkSource; offered: readonly ArticleLink[] }>();
+const props = defineProps<{ source: ArticleLinkSource; offered: readonly ArticleLink[]; readings?: readonly TicketArticleReading[] }>();
 const emit = defineEmits<{ insert: [article: ArticleLink]; close: [] }>();
 const { t, te } = useI18n();
 const api = useApi();
@@ -42,7 +43,26 @@ watch(
   },
 );
 
-const options = computed(() => items.value.map(({ id, title, summary, matchesTopic }): PickerOption => ({ id, title, text: summary, facts: matchesTopic ? [t('tickets.articles.topic')] : [] })));
+const markOf = (reading: TicketArticleReading): PickerOption['mark'] => {
+  if (reading.resolved === null) return { text: t('tickets.articles.read') };
+  return reading.resolved ? { text: t('tickets.articles.readHelped'), icon: 'check', tone: 'success' } : { text: t('tickets.articles.readUnsolved'), icon: 'triangle-alert', tone: 'warning' };
+};
+const options = computed(() => {
+  const read = new Map((props.readings ?? []).map((reading) => [reading.articleId, reading]));
+  // Those of the topic of the ticket first; a heading only where there is something to tell apart.
+  const sorted = [...items.value].sort((a, b) => Number(b.matchesTopic) - Number(a.matchesTopic));
+  const grouped = sorted.some((article) => article.matchesTopic);
+  return sorted.map(({ id, title, matchesTopic }): PickerOption => {
+    const reading = read.get(id);
+    return {
+      id,
+      title,
+      facts: [],
+      ...(grouped ? { group: t(matchesTopic ? 'tickets.articles.topicGroup' : 'tickets.articles.otherGroup') } : {}),
+      ...(reading === undefined ? {} : { mark: markOf(reading), avoid: reading.resolved === false }),
+    };
+  });
+});
 const status = computed(() => {
   if (loading.value) return t('tickets.articles.loading');
   return items.value.length === 0 ? t('tickets.articles.empty') : undefined;
@@ -57,6 +77,7 @@ function choose(id: string): void {
   <ComposerPicker
     v-model:search="search"
     name="article"
+    popover
     :label="t('tickets.articles.label')"
     :search-label="t('tickets.articles.search')"
     :results-label="t('tickets.articles.results')"
