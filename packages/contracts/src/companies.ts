@@ -42,6 +42,6 @@ export type RenameCompanyRequest = z.infer<typeof renameCompanyRequestSchema>;
 export const addCompanyDomainRequestSchema = z.strictObject({ domain: z.string().min(1).max(512) }).meta({ id: 'AddCompanyDomainRequest' });
 export type AddCompanyDomainRequest = z.infer<typeof addCompanyDomainRequestSchema>;
 
-/** `PUT /v1/products/:productId/contacts/:contactId/company` (ADR-0032): a PRODUCT_ADMIN of a product that knows the contact links it to a company, or unlinks it with `null`. The id is a UUID in any letter case. STRICT. */
+/** `PUT /v1/products/:productId/contacts/:contactId/company` (ADR-0032): a PRODUCT_ADMIN of a product whose token identified the contact, or where they have a ticket, links it to a company, or unlinks it with `null`. The id is a UUID in any letter case. STRICT. */
 export const linkContactCompanyRequestSchema = z.strictObject({ companyId: id.nullable() }).meta({ id: 'LinkContactCompanyRequest' });
 export type LinkContactCompanyRequest = z.infer<typeof linkContactCompanyRequestSchema>;

@@ -43,6 +43,7 @@ El dueño del producto decidió los puntos de este ADR de forma explícita (2026
 - Los miembros (`AGENT`, `SUPERVISOR` o `PRODUCT_ADMIN`) de un producto que **conoce** al contacto (identidad o ticket
   en ese producto, ADR-0032) lo ven. Un contacto que ninguno de sus productos conoce no aparece en el listado y su
   lectura es 404 `CONTACT_NOT_FOUND`, igual que uno que no existe: no se revela su existencia.
+  > Modificado por [ADR-0170](0170-academia-para-clientes.md) §10: también lo conoce el producto del que abrió un artículo.
 - El administrador de la organización (`PLATFORM_ADMIN`; `TENANT_ADMIN` en el código, ADR-0030 §4) **no** tiene una
   vista de todos los contactos de la organización: los ve igual que cualquier miembro, solo a través de sus membresías
   de producto, y el correo solo si es miembro del equipo de mesa de ayuda de ese producto (punto 3). Sin membresías no

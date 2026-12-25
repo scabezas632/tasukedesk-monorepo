@@ -23,7 +23,7 @@ export class ContactsController {
   constructor(private readonly linkContactToCompany: LinkContactToCompany) {}
 
   /**
-   * ADR-0032, docs/03 step 4: a PRODUCT_ADMIN of a product that KNOWS the contact (a token of the product identified them) links it to a company, or unlinks it with `null`.
+   * ADR-0032, docs/03 step 4: a PRODUCT_ADMIN of a product that KNOWS the contact (its token identified them, or they have a ticket in it) links it to a company, or unlinks it with `null`.
    * The same company is a no-op (204, nothing written). 404 `CONTACT_NOT_FOUND` for a contact the product does not know (another product's included, so nobody learns which
    * contacts exist elsewhere) and `COMPANY_NOT_FOUND` for a company that does not exist. 403 to everybody else, the tenant admin without a membership included.
    */

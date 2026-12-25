@@ -132,7 +132,7 @@ lee los agentes de su producto y las empresas (ADR-0036).
 
 Contactos (ADR-0032): `ResolveContact` (interno, la cadena de resolución de docs/03) y
 `LinkContactToCompany`, que vincula o desvincula un contacto de una empresa y exige `PRODUCT_ADMIN` de un
-producto que conoce al contacto. `PRODUCT_ADMIN` también configura cómo el producto verifica a sus
+producto que lo identificó con un token o donde tiene un ticket. `PRODUCT_ADMIN` también configura cómo el producto verifica a sus
 clientes (`ConfigureCustomerIdentity`: emisor, URL de JWKS y algoritmos; ADR-0023). Los agentes leen el directorio de contactos de sus
 productos (`ListContacts`, `GetContact`; el correo solo la mesa de ayuda, ADR-0057).
 

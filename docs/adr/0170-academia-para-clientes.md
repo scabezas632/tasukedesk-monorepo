@@ -33,7 +33,8 @@
   - [ADR-0049](0049-adjuntos.md) (§4) y [ADR-0072](0072-almacenamiento-s3-y-retencion-de-adjuntos.md) (§3): direcciones
     temporales, solo para los videos de la academia (§1)
   - [ADR-0052](0052-instalacion-sin-friccion.md) (§1): una segunda dirección, opcional y solo para páginas públicas (§8)
-  - [ADR-0057](0057-lectura-de-contactos-en-el-panel.md) (§2): un producto también conoce a quien abrió uno de sus
+  - [ADR-0032](0032-contactos-resolucion-y-administracion.md) (actualización del 2026-10-08) y
+    [ADR-0057](0057-lectura-de-contactos-en-el-panel.md) (§2): un producto también conoce a quien abrió uno de sus
     artículos (§10)
   - [ADR-0113](0113-distribuir-el-widget-desde-la-api.md): un segundo archivo servido por la API (§8)
   - [ADR-0115](0115-eliminar-productos-y-temas-sin-tickets.md): qué pasa con la academia al eliminar un tema o un
@@ -363,7 +364,11 @@ La academia suma datos nuevos de cada persona: avance, intentos, votos y certifi
 - **Quien abre un artículo aparece en los Contactos de ese producto** *(decidido por el dueño del producto,
   2026-12-24)*, aunque haya entrado por el widget de un grupo y nunca abra un ticket. Así el administrador lo encuentra y
   puede borrar lo que leyó. Lo ven los agentes del producto, y su correo, solo la mesa de ayuda (ADR-0057). Borrar lo que
-  leyó no lo quita de Contactos.
+  leyó no lo quita de Contactos. Desde entonces es un contacto del producto como cualquier otro:
+  - Si está en copia en un ticket, la mesa de ayuda ve su nombre (ADR-0127), y la respuesta que incluye la conversación
+    lo nombra en lo que escribió, en vez de decir «Cliente» (ADR-0141 §5).
+  - Un agente que lo ve lo puede seguir (ADR-0140).
+  - Para vincularlo a una empresa sigue haciendo falta un token del producto o un ticket en él (ADR-0032).
 - **Lo que leyó antes de un ticket se borra a los 12 meses** *(decidido por el dueño del producto, 2026-12-24)*. En la
   etapa 1 el aviso va bajo las sugerencias, antes de abrir un artículo: dice que el equipo de soporte puede verlo.
 - **Los intentos se borran a los 12 meses** *(propuesto)*. El avance y los certificados quedan hasta que se pida

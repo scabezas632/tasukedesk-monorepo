@@ -47,9 +47,9 @@ export class ContactDirectoryController {
   ) {}
 
   /**
-   * The contacts the products of the agent know (by an identity or a ticket), newest first, a page at a time, without free text: no personal data travels in a query string.
-   * `productId` narrows to one product of the agent, `companyId` to one company. The address is in a row only for the help desk of a product that knows the contact; an agent
-   * without memberships gets an empty page.
+   * The contacts the products of the agent know (by an identity, a ticket or an article they opened), newest first, a page at a time, without free text: no personal data
+   * travels in a query string. `productId` narrows to one product of the agent, `companyId` to one company. The address is in a row only for the help desk of a product that
+   * knows the contact; an agent without memberships gets an empty page.
    */
   @Get()
   @UseGuards(AgentAuthGuard)

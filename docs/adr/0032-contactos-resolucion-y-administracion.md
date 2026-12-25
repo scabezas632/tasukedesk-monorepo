@@ -7,7 +7,8 @@
   [ADR-0092](0092-vinculo-de-contactos-por-dominio-y-sugerencia-de-empresas.md) (paso 4: el contacto sin empresa también
   se vincula cuando su dominio se agrega a una empresa),
   [ADR-0116](0116-grupos-de-productos-en-el-widget.md) («Clave del widget y emisor por producto»: un emisor pertenece a un producto
-  **o** a un grupo; el contacto se resuelve también por `(groupId, sub)`)
+  **o** a un grupo; el contacto se resuelve también por `(groupId, sub)`),
+  [ADR-0170](0170-academia-para-clientes.md) (§10: un producto también conoce a quien abrió uno de sus artículos)
 - Fecha: 2026-10-04
 
 ## Contexto
@@ -133,6 +134,8 @@ Cambios posteriores a la slice 6, decididos con el panel de administración (sli
   Con eso se cumple lo que este ADR dejó anotado para la slice 7: el cliente que solo escribió por correo o por el servidor del producto es vinculable por el `PRODUCT_ADMIN` de ese
   producto. `contacts` lo pregunta por un puerto (`ContactTicketPresenceReader`) que `ticketing` implementa con una lectura indexada; ningún contexto importa al otro. Un contacto sin
   token del producto y sin tickets en él sigue siendo «no encontrado», y un ticket de otro producto no abre nada.
+  > Modificado por [ADR-0170](0170-academia-para-clientes.md) §10: un producto también conoce a quien abrió uno de sus
+  > artículos, y lo muestra en Contactos. Para vincularlo a una empresa sigue haciendo falta un token o un ticket.
 - **Renombrar una empresa** (`PUT /v1/companies/:companyId/name`, solo `PLATFORM_ADMIN`): las mismas reglas de nombre que al crear (recortado, NFC, de 1 a 200 caracteres, único sin distinguir
   mayúsculas ni la forma de los acentos, por `companyNameKey`). El nombre que ya tiene responde 204 y no escribe nada; cambiar solo las mayúsculas sí es un cambio. El evento
   `contacts.company-renamed` lleva el id de la empresa y nunca el nombre. Los contactos vinculados siguen vinculados: el vínculo es el id.

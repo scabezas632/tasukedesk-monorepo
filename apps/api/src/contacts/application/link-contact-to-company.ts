@@ -36,9 +36,10 @@ export type LinkContactToCompanyError =
 
 /**
  * Step 4 of the chain, "linkable later" (docs/03): the PRODUCT_ADMIN of a product that knows the contact links it to a
- * company, or unlinks it. Docs/04 does not say who may, so the narrowest rule that works applies (ADR-0032): a contact is
- * known in a product once a token of that product identified them. The policy answers before anything is read, and a
- * contact the product does not know is "not found", so an admin learns nothing about the contacts of other products.
+ * company, or unlinks it. Docs/04 does not say who may, so the narrowest rule that works applies (ADR-0032): here a
+ * product knows a contact once a token of it identified them or they have a ticket in it. An article they opened puts
+ * them in its directory (ADR-0170 §10) and is not enough. The policy answers before anything is read, and a contact the
+ * product does not know is "not found", so an admin learns nothing about the contacts of other products.
  */
 export class LinkContactToCompany {
   constructor(
@@ -60,7 +61,7 @@ export class LinkContactToCompany {
       const loaded = await loadContact(this.contacts, command.contactId);
       if (loaded.isErr()) return loaded;
       const contact = loaded.unwrap();
-      // Known by a token of the product, or by a ticket in it (asked only when the token did not settle it). An article they opened puts them in the directory (ADR-0170 §10), and is not enough here.
+      // Known by a token of the product, or by a ticket in it (asked only when the token did not settle it).
       if (!contact.isKnownIn(productId) && !(await this.presence.hasTicketIn(contact.id, productId))) return Err(new ContactNotFoundError(contact.id));
       let companyId: string | null = null;
       if (command.companyId !== null) {
