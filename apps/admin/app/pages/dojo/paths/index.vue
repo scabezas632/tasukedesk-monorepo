@@ -1,13 +1,13 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, watch } from 'vue';
 import type { LearningPathList, LearningPathListItem } from '@tasuke/sdk';
 import ConfigPage from '../../../components/config/ConfigPage.vue';
 import ConfigPageAction from '../../../components/config/ConfigPageAction.vue';
+import ArticleSearch from '../../../components/dojo/ArticleSearch.vue';
 import PathList from '../../../components/dojo/LearningPathList.vue';
 import UiButton from '../../../components/ui/UiButton.vue';
+import { useDojoArticles } from '../../../composables/useDojoArticles';
 import { articleAccessAllows } from '../../../utils/article-access';
-import { EVERY_PATH } from '../../../utils/learning-paths';
-import type { LearningPathFilters } from '../../../utils/learning-paths';
 import { problemCode } from '../../../utils/problem';
 
 /** ADR-0170 §5, §9: the learning paths of the product in use, for whoever publishes in it. Nobody else is read them. */
@@ -25,31 +25,47 @@ const paths = useAsyncData(
     productId.value === undefined || !publishes.value ? null : (await api<LearningPathList>('/api/knowledge/learning-paths', { query: { productId: productId.value } })).items,
   { watch: [productId, publishes] },
 );
+/** The titles of their steps. */
+const articles = useDojoArticles(computed(() => (publishes.value ? productId.value : undefined)));
 
-const failure = computed<unknown>(() => me.error.value ?? catalog.error.value ?? paths.error.value ?? undefined);
+const failure = computed<unknown>(() => me.error.value ?? catalog.error.value ?? paths.error.value ?? articles.error.value ?? undefined);
 const state = computed(() => {
   if (failure.value !== undefined) return 'error';
   if (catalog.data.value === undefined || catalog.data.value === null) return 'loading';
   if (product.value === undefined) return 'noProduct';
   if (!publishes.value) return 'forbidden';
-  return paths.data.value === undefined || paths.data.value === null ? 'loading' : 'ready';
+  return paths.data.value === undefined || paths.data.value === null || articles.data.value === undefined || articles.data.value === null ? 'loading' : 'ready';
 });
-const retry = (): Promise<unknown> => Promise.all([me.refresh(), catalog.refresh(), paths.refresh()]);
+const retry = (): Promise<unknown> => Promise.all([me.refresh(), catalog.refresh(), paths.refresh(), articles.refresh()]);
 
 /** Kept while the agent goes into a path and back. */
-const filters = useState<LearningPathFilters>('dojo-path-filters', () => EVERY_PATH);
+const query = useState<string>('dojo-path-query', () => '');
+watch(productId, () => (query.value = ''));
+/** A handful of paths are all in sight: the search comes with the seventh. */
+const searches = computed(() => state.value === 'ready' && (paths.data.value?.length ?? 0) > 6);
 </script>
 
 <template>
   <ConfigPage
+    class="dojo-paths"
     :title="t('dojo.paths.title')"
-    :description="t('dojo.paths.description')"
-    :product-name="product?.name ?? ''"
+    product-name=""
     :state="state"
     :code="state === 'error' ? problemCode(failure) : undefined"
     :forbidden="{ title: t('dojo.paths.forbidden.title'), text: t('dojo.paths.forbidden.text', { product: product?.name ?? '' }) }"
     @retry="retry"
   >
+    <template
+      v-if="searches"
+      #search
+    >
+      <ArticleSearch
+        v-model="query"
+        :label="t('dojo.paths.search')"
+        :placeholder="t('dojo.paths.search')"
+        data-part="paths-search"
+      />
+    </template>
     <ConfigPageAction>
       <UiButton
         data-part="path-add"
@@ -59,9 +75,17 @@ const filters = useState<LearningPathFilters>('dojo-path-filters', () => EVERY_P
       </UiButton>
     </ConfigPageAction>
     <PathList
-      v-model:filters="filters"
+      :query="searches ? query : ''"
       :paths="paths.data.value ?? []"
+      :articles="articles.data.value ?? []"
       :product-name="product?.name ?? ''"
+      @update:query="query = $event"
     />
   </ConfigPage>
 </template>
+
+<style scoped>
+.dojo-paths :deep(.cfg__head) {
+  align-items: center;
+}
+</style>

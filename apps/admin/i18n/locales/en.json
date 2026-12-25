@@ -8515,11 +8515,8 @@
     },
     "paths": {
       "title": "Learning paths",
-      "description": "Articles in a recommended order, so customers learn a subject from start to finish.",
       "add": "New learning path",
-      "table": "Learning paths of {product}",
       "search": "Search by title",
-      "state": "State",
       "noMatch": "No learning path matches",
       "empty": {
         "title": "No learning paths yet",
@@ -8529,31 +8526,33 @@
         "title": "Only for who publishes the articles",
         "text": "Learning paths are for the editors of Dojo and whoever administers the product. If you need them, ask whoever administers {product} for the Editor role."
       },
-      "states": {
-        "CURRENT": "Not archived",
-        "DRAFT": "Drafts",
-        "PUBLISHED": "Published",
-        "ARCHIVED": "Archived"
-      },
       "status": {
         "DRAFT": "Draft",
         "PUBLISHED": "Published",
         "ARCHIVED": "Archived"
       },
       "columns": {
-        "path": "Learning path",
-        "state": "State",
-        "articles": "Articles",
-        "finishers": "Completed by",
-        "updated": "Last edit"
-      }
+        "path": "Learning path"
+      },
+      "clear": "Clear the search",
+      "finishers": "{count} person completed it | {count} people completed it",
+      "nobody": "Nobody has completed it yet",
+      "noArticles": "No articles yet",
+      "start": "Add the first article and you can publish it.",
+      "addArticle": "Add article",
+      "exam": "Exam",
+      "questions": "{count} question | {count} questions",
+      "certificate": "Certificate",
+      "certificateName": "with their name",
+      "more": "{count} more article | {count} more articles",
+      "unpublished": "Not published",
+      "archived": "Archived"
     },
     "path": {
       "title": "Title",
       "description": "Description",
       "descriptionHint": "One or two sentences that say what is learned. Customers read them before they start.",
       "articles": "Articles",
-      "articlesHint": "In the order they are best read. The order is a guide: a customer may open any of them.",
       "noArticles": "The learning path has no articles yet.",
       "notSeen": "Customers do not see it",
       "unknownArticle": "An article that no longer exists",
@@ -8567,7 +8566,7 @@
       "searchHint": "Find it by its title.",
       "add": "Add",
       "addOf": "Add “{title}”",
-      "added": "“{title}” was added at the end.",
+      "added": "Added “{title}” at place {position} of {count}.",
       "candidates": "Articles to add",
       "noCandidates": "No article matches.",
       "nothingToAdd": "{product} has no more articles to add.",
@@ -8607,6 +8606,20 @@
         "keepMine": "Save mine over it",
         "useSaved": "Use what is saved",
         "updated": "This learning path changed while you had it open. You now see the latest: check it and try again."
+      },
+      "titlePlaceholder": "Title of the path",
+      "insertHere": "Add here",
+      "insertHereAfter": "Add here, after “{title}”",
+      "insertAnother": "Add another article",
+      "insertFirst": "Add article",
+      "certificateStep": "Certificate",
+      "certificateHint": "In the name of whoever completes the path. It proves that their account completed it, not who was at the screen.",
+      "preview": {
+        "title": "As the customer sees it",
+        "articles": "{count} article | {count} articles",
+        "exam": "an exam",
+        "certificate": "a certificate",
+        "note": "It changes as you edit. The order is a guide: the customer can open any of them."
       }
     },
     "exam": {
@@ -8713,6 +8726,13 @@
         "keepMine": "Save mine over it",
         "useSaved": "Use what is saved",
         "updated": "This exam changed while you had it open. You now see the latest: check it and try again."
+      },
+      "step": {
+        "edit": "Edit",
+        "add": "Add",
+        "summary": "{questions}, {right} to pass",
+        "right": "{count} right answer | {count} right answers",
+        "addLabel": "Add the exam"
       }
     },
     "certificate": {
@@ -8721,8 +8741,7 @@
         "path": "Give a certificate to whoever completes it"
       },
       "hint": {
-        "article": "Each customer gets it in the academy, in their name; also whoever had already passed it. It proves that their account passed it, not who was at the screen.",
-        "path": "Each customer gets it in the academy, in their name; also whoever had already completed it. It proves that their account completed it, not who was at the screen."
+        "article": "Each customer gets it in the academy, in their name; also whoever had already passed it. It proves that their account passed it, not who was at the screen."
       },
       "noName": "Nobody gets it yet: it carries the name of the academy, which is still missing. Whoever administers the product sets it, in Settings."
     }

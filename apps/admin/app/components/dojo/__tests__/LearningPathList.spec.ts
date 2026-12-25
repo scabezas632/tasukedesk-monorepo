@@ -1,52 +1,97 @@
 // @vitest-environment happy-dom
 import { mount } from '@vue/test-utils';
 import { describe, expect, it } from 'vitest';
-import type { LearningPathListItem } from '@tasuke/sdk';
+import type { ArticleListItem, LearningPathListItem } from '@tasuke/sdk';
 import es from '../../../../i18n/locales/es.json';
-import { EVERY_PATH } from '../../../utils/learning-paths';
-import type { LearningPathFilters } from '../../../utils/learning-paths';
 import LearningPathList from '../LearningPathList.vue';
 
 const copy = es.dojo.paths;
 const NuxtLink = { props: ['to'], template: '<a :href="String(to)"><slot /></a>' };
-const path = (id: string, title: string, overrides: Partial<LearningPathListItem> = {}): LearningPathListItem => ({ id, title, status: 'PUBLISHED', articleIds: ['x1', 'x2'], finishers: 4, updatedAt: '2026-12-24T12:00:00.000Z', updatedBy: { agentId: 'a1', displayName: 'Ana' }, ...overrides });
+const article = (id: string, title: string, status: ArticleListItem['status'] = 'PUBLISHED'): ArticleListItem => ({ id, title, status, topicIds: [], language: 'es', hasDraft: false, publishedAt: null, updatedAt: '', updatedBy: null, review: null });
+const ARTICLES = [article('x1', 'Entrar'), article('x2', 'Tu perfil'), article('x3', 'Cobros', 'DRAFT'), article('x4', 'Claves'), article('x5', 'Equipos'), article('x6', 'Facturas'), article('x7', 'Obras'), article('x8', 'Planos')];
+const path = (id: string, title: string, overrides: Partial<LearningPathListItem> = {}): LearningPathListItem => ({
+  id, title, status: 'PUBLISHED', articleIds: ['x1', 'x2'], certificate: false, exam: null, finishers: 3, updatedAt: '2026-12-24T12:00:00.000Z', updatedBy: null, ...overrides,
+});
 
-function make(paths: LearningPathListItem[], filters: Partial<LearningPathFilters> = {}) {
+function make(paths: LearningPathListItem[], query = '') {
   const wrapper = mount(LearningPathList, {
-    props: { paths, productName: 'Mesa de ayuda', filters: { ...EVERY_PATH, ...filters }, 'onUpdate:filters': (next: LearningPathFilters) => void wrapper.setProps({ filters: next }) },
+    props: { paths, articles: ARTICLES, productName: 'Mesa de ayuda', query, 'onUpdate:query': (next: string) => void wrapper.setProps({ query: next }) },
     global: { stubs: { NuxtLink } },
   });
   return wrapper;
 }
-const titles = (wrapper: ReturnType<typeof make>): string[] => wrapper.findAll('[data-part="path-title"]').map((link) => link.text());
+type W = ReturnType<typeof make>;
+const cards = (wrapper: W) => wrapper.findAll('[data-part="path"]');
+const titles = (wrapper: W): string[] => wrapper.findAll('[data-part="path-title"]').map((link) => link.text());
+const steps = (card: ReturnType<typeof cards>[number]): string[] => card.findAll('[data-part="path-step"]').map((step) => step.findAll('[data-part="step-text"] > *').map((line) => line.text()).join(' | '));
 
 describe('the list of learning paths (ADR-0170 §5, §9)', () => {
-  it('says of each its state in words, how many articles it has, how many people completed it, and who edited it last', () => {
-    const wrapper = make([path('r1', 'Primeros pasos'), path('r2', 'Cobros', { status: 'DRAFT', articleIds: [], finishers: 0, updatedBy: null })]);
-    const cells = wrapper.findAll('[data-part="path"]').map((row) => row.findAll('td').map((cell) => cell.text()));
-    expect(cells[0]!.slice(0, 4)).toEqual(['Primeros pasos', copy.status.PUBLISHED, '2', '4']);
-    expect(cells[0]![4]).toMatch(/24 dic 2026, \d\d:\d\d, Ana/);
-    expect(cells[1]!.slice(0, 4)).toEqual(['Cobros', copy.status.DRAFT, '0', '0']);
+  it('says of each, in the order given, its title as the link, its state and who completed it', () => {
+    const wrapper = make([
+      path('r1', 'Primeros pasos'),
+      path('r2', 'Cobros', { finishers: 0 }),
+      path('r3', 'Obra', { finishers: 1 }),
+      path('r4', 'Borrador con pasos', { status: 'DRAFT', finishers: 0 }),
+      path('r5', 'Vacía', { status: 'DRAFT', articleIds: [], finishers: 0 }),
+    ]);
+    expect(titles(wrapper)).toEqual(['Primeros pasos', 'Cobros', 'Obra', 'Borrador con pasos', 'Vacía']);
     expect(wrapper.get('[data-part="path-title"]').attributes('href')).toBe('/dojo/paths/r1');
-    // On a phone each value is read beside the name of its column.
-    expect(wrapper.findAll('[data-part="path"]')[0]!.findAll('td').map((cell) => cell.attributes('data-label'))).toEqual(Object.values(copy.columns));
+    expect(cards(wrapper).map((card) => card.get('[data-part="state-word"]').text())).toEqual([copy.status.PUBLISHED, copy.status.PUBLISHED, copy.status.PUBLISHED, copy.status.DRAFT, copy.status.DRAFT]);
+    const said = cards(wrapper).map((card) => (card.find('[data-part="path-finishers"]').exists() ? card.get('[data-part="path-finishers"]').text() : null));
+    expect(said).toEqual(['3 personas la completaron', copy.nobody, '1 persona la completó', null, copy.noArticles]);
   });
 
-  it('finds by title and by state, leaves the archived ones for who asks for them, and says when nothing matches', async () => {
-    const all = [path('r1', 'Primeros pasos'), path('r2', 'Facturación', { status: 'DRAFT' }), path('r3', 'Vieja', { status: 'ARCHIVED' })];
-    const wrapper = make(all);
-    expect(titles(wrapper)).toEqual(['Primeros pasos', 'Facturación']);
-    await wrapper.get('[data-part="paths-search"] input').setValue('facturacion');
+  it('reads as a list of steps: each article by its title, then the exam and the certificate', () => {
+    const [card] = cards(make([path('r1', 'Primeros pasos', { exam: { questionCount: 4 }, certificate: true })]));
+    expect(card!.find('ol').exists()).toBe(true);
+    expect(steps(card!)).toEqual(['Entrar', 'Tu perfil', `${copy.exam} | 4 preguntas`, `${copy.certificate} | ${copy.certificateName}`]);
+  });
+
+  it('shows six steps at most: the first articles, how many more there are, and what ends it', () => {
+    const all = ['x1', 'x2', 'x3', 'x4', 'x5', 'x6', 'x7', 'x8'];
+    const [ended] = cards(make([path('r1', 'Larga', { articleIds: all, exam: { questionCount: 1 }, certificate: true })]));
+    expect(steps(ended!)).toEqual(['Entrar', 'Tu perfil', `Cobros | ${copy.unpublished}`, '5 artículos más', `${copy.exam} | 1 pregunta`, `${copy.certificate} | ${copy.certificateName}`]);
+    const [plain] = cards(make([path('r2', 'Seis', { articleIds: all.slice(0, 6) })]));
+    expect(steps(plain!)).toEqual(['Entrar', 'Tu perfil', `Cobros | ${copy.unpublished}`, 'Claves', 'Equipos', 'Facturas']);
+  });
+
+  it('says of an article the customers do not read now that it is not published, in words', () => {
+    const [card] = cards(make([path('r1', 'Primeros pasos', { articleIds: ['x3', 'gone'] })]));
+    expect(steps(card!)).toEqual([`Cobros | ${copy.unpublished}`, `${es.dojo.path.unknownArticle} | ${copy.unpublished}`]);
+  });
+
+  it('invites to add the first article to one without any, opening its editor ready to choose', () => {
+    const [card] = cards(make([path('r1', 'Presupuestos', { status: 'DRAFT', articleIds: [], finishers: 0 })]));
+    expect(card!.text()).toContain(copy.start);
+    expect(card!.find('ol').exists()).toBe(false);
+    expect(card!.get('[data-part="path-add-article"]').text()).toBe(copy.addArticle);
+    expect(card!.get('[data-part="path-add-article"]').attributes('href')).toBe('/dojo/paths/r1?add=1');
+  });
+
+  it('keeps the archived ones in a closed disclosure at the foot, with their number', () => {
+    const wrapper = make([path('r1', 'Primeros pasos'), path('r2', 'Vieja', { status: 'ARCHIVED' }), path('r3', 'Antigua', { status: 'ARCHIVED', articleIds: [], finishers: 0 })]);
+    const archived = wrapper.get<HTMLDetailsElement>('[data-part="paths-archived"]');
+    expect(archived.element.open).toBe(false);
+    expect(archived.get('summary').text()).toBe(`${copy.archived} 2`);
+    expect(archived.findAll('[data-part="path-title"]').map((link) => link.text())).toEqual(['Vieja', 'Antigua']);
+    // An archived one takes no articles.
+    expect(wrapper.find('[data-part="path-add-article"]').exists()).toBe(false);
+    expect(make([path('r1', 'Primeros pasos')]).find('[data-part="paths-archived"]').exists()).toBe(false);
+  });
+
+  it('finds by title in all of them, and says when none matches with a way to clear the search', async () => {
+    const all = [path('r1', 'Primeros pasos'), path('r2', 'Facturación', { status: 'ARCHIVED' })];
+    const wrapper = make(all, ' facturacion');
     expect(titles(wrapper)).toEqual(['Facturación']);
-    await wrapper.get('[data-part="paths-search"] input').setValue('nada');
+    expect(wrapper.find('[data-part="paths-archived"]').exists()).toBe(false);
+    await wrapper.setProps({ query: 'nada' });
+    expect(titles(wrapper)).toEqual([]);
     expect(wrapper.text()).toContain(copy.noMatch);
-    await wrapper.get('[data-part="paths-search"] input').setValue('');
-    await wrapper.get('[data-part="paths-state"] select').setValue('ARCHIVED');
-    expect(titles(wrapper)).toEqual(['Vieja']);
+    await wrapper.get('[data-part="paths-clear"]').trigger('click');
+    expect(titles(wrapper)).toEqual(['Primeros pasos', 'Facturación']);
   });
 
   it('says what a path is for where there is none yet', () => {
     expect(make([]).text()).toContain('Arma la primera de Mesa de ayuda');
-    expect(make([]).find('[data-part="paths-search"]').exists()).toBe(false);
   });
 });

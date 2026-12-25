@@ -45,16 +45,19 @@ export function pathFormErrors(form: LearningPathForm, live: boolean): LearningP
   return errors;
 }
 
-/** What the list is asked to show: `CURRENT` is everything but the archived ones. */
-export const PATH_STATES = ['CURRENT', 'DRAFT', 'PUBLISHED', 'ARCHIVED'] as const;
-export interface LearningPathFilters {
-  readonly query: string;
-  readonly state: (typeof PATH_STATES)[number];
+/** The paths of the list, in the order of the API: the archived ones apart, unless a search is looking for a title, which looks in all of them. */
+export function pathsShown(paths: readonly LearningPathListItem[], query: string): { readonly current: LearningPathListItem[]; readonly archived: LearningPathListItem[] } {
+  if (query.trim() !== '') return { current: paths.filter(({ title }) => nameMatches(title, query)), archived: [] };
+  return { current: paths.filter(({ status }) => status !== 'ARCHIVED'), archived: paths.filter(({ status }) => status === 'ARCHIVED') };
 }
-export const EVERY_PATH: LearningPathFilters = { query: '', state: 'CURRENT' };
-/** The paths asked for, in the order of the API. */
-export const shownPaths = (paths: readonly LearningPathListItem[], { query, state }: LearningPathFilters): LearningPathListItem[] =>
-  paths.filter(({ status, title }) => (state === 'CURRENT' ? status !== 'ARCHIVED' : status === state) && nameMatches(title, query));
+
+export const MAX_LISTED_STEPS = 6;
+/** The articles a path of the list shows as steps, `ending` being the steps after them (its exam, its certificate): past six, one step says how many articles more there are. */
+export function listedSteps(articleIds: readonly string[], ending: number): { readonly shown: readonly string[]; readonly more: number } {
+  if (articleIds.length + ending <= MAX_LISTED_STEPS) return { shown: articleIds, more: 0 };
+  const shown = articleIds.slice(0, MAX_LISTED_STEPS - ending - 1);
+  return { shown, more: articleIds.length - shown.length };
+}
 
 export type LearningPathRefusal = FormRefusal<LearningPathFormField>;
 export type LearningPathOutcome<T extends object = { readonly version: number }> = FormOutcome<T, LearningPathFormField>;

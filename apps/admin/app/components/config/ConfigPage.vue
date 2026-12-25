@@ -12,8 +12,9 @@ import { CONFIG_PAGE_ACTIONS } from './config-page-actions';
  * The context line above the title says where the screen is (its section of the rail and the product; the organization and its section; a section of its own names none), unless the row of a section above the frame already says it; the description stays in every state, so a screen that failed or is
  * refused still says what it is for. The header holds the screen's one main action, which the panel gives through `ConfigPageAction`. The `controls` slot holds what chooses the
  * content (a filter of the page), under the header in every state, so the choice stays at hand while the content loads or fails. The `search` slot is the search of a screen that has its field in the row of the title.
+ * `framed`: once ready, the screen brings its own frame and heading (an editor with its bar); the other states are told here as ever.
  */
-const props = withDefaults(defineProps<{ title: string; description?: string; productName: string; state: 'ready' | 'loading' | 'forbidden' | 'error' | 'noProduct'; code?: string; audience?: 'product' | 'platform' | 'member'; forbidden?: { readonly title: string; readonly text: string }; section?: SectionId; breadcrumb?: { label: string; to: string } }>(), {
+const props = withDefaults(defineProps<{ title: string; description?: string; productName: string; state: 'ready' | 'loading' | 'forbidden' | 'error' | 'noProduct'; code?: string; audience?: 'product' | 'platform' | 'member'; forbidden?: { readonly title: string; readonly text: string }; section?: SectionId; breadcrumb?: { label: string; to: string }; framed?: boolean }>(), {
   description: undefined,
   breadcrumb: undefined,
   code: undefined,
@@ -32,7 +33,9 @@ provide(CONFIG_PAGE_ACTIONS, `#${actionsId}`);
 </script>
 
 <template>
+  <slot v-if="framed && state === 'ready'" />
   <section
+    v-else
     class="cfg"
     :class="{ 'cfg--under-row': underRow }"
   >

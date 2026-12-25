@@ -4,6 +4,7 @@ import ConfigPage from '../../../components/config/ConfigPage.vue';
 import UnsavedChangesDialog from '../../../components/config/UnsavedChangesDialog.vue';
 import LearningPathEditor from '../../../components/dojo/LearningPathEditor.vue';
 import { useDojoArticles } from '../../../composables/useDojoArticles';
+import { useDojoTopics } from '../../../composables/useDojoTopics';
 import { useUnsavedChanges } from '../../../composables/useUnsavedChanges';
 import { articleAccessAllows } from '../../../utils/article-access';
 import { learningPathActions } from '../../../utils/learning-paths';
@@ -19,6 +20,7 @@ const { me } = useWorkspace();
 const { catalog, product, productId } = useDojo();
 const publishes = computed(() => articleAccessAllows(product.value?.access, 'EDITOR'));
 const articles = useDojoArticles(computed(() => (publishes.value ? productId.value : undefined)));
+const topics = useDojoTopics(computed(() => (publishes.value ? productId.value : undefined)));
 const actions = learningPathActions((url, options) => api(url, options as Parameters<typeof api>[1]));
 
 const failure = computed<unknown>(() => me.error.value ?? catalog.error.value ?? articles.error.value ?? undefined);
@@ -41,6 +43,7 @@ const unsaved = useUnsavedChanges(dirty, () => false);
     :product-name="product?.name ?? ''"
     :breadcrumb="{ label: t('dojo.paths.title'), to: '/dojo/paths' }"
     :state="state"
+    framed
     :forbidden="{ title: t('dojo.paths.forbidden.title'), text: t('dojo.paths.forbidden.text', { product: product?.name ?? '' }) }"
     :code="state === 'error' ? problemCode(failure) : undefined"
     @retry="retry"
@@ -52,6 +55,7 @@ const unsaved = useUnsavedChanges(dirty, () => false);
       :product-name="product.name"
       :academy-name="product.academyName"
       :articles="articles.data.value ?? []"
+      :topics="topics.data.value ?? []"
       :actions="actions"
       @dirty="dirty = $event"
       @created="router.replace(`/dojo/paths/${$event}`)"

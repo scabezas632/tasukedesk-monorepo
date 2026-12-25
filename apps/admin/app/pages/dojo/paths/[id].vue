@@ -5,6 +5,7 @@ import ConfigPage from '../../../components/config/ConfigPage.vue';
 import UnsavedChangesDialog from '../../../components/config/UnsavedChangesDialog.vue';
 import LearningPathEditor from '../../../components/dojo/LearningPathEditor.vue';
 import { useDojoArticles } from '../../../composables/useDojoArticles';
+import { useDojoTopics } from '../../../composables/useDojoTopics';
 import { useUnsavedChanges } from '../../../composables/useUnsavedChanges';
 import { learningPathActions } from '../../../utils/learning-paths';
 import { memberOfProduct } from '../../../utils/navigation';
@@ -18,7 +19,7 @@ const { t } = useI18n();
 const route = useRoute();
 const api = useApi();
 const { me, agent } = useWorkspace();
-const { catalog, products } = useDojo();
+const { catalog, products, productId: inUse } = useDojo();
 const actions = learningPathActions((url, options) => api(url, options as Parameters<typeof api>[1]));
 
 const pathId = computed(() => String(route.params.id));
@@ -28,6 +29,8 @@ const shown = computed(() => (path.data.value?.id.toLowerCase() === pathId.value
 const productId = computed(() => shown.value?.productId);
 const product = computed(() => products.value.find((candidate) => candidate.id === productId.value));
 const articles = useDojoArticles(productId);
+/** Said under each step; the path is edited without them. */
+const topics = useDojoTopics(productId);
 const title = computed(() => shown.value?.title ?? t('dojo.paths.columns.path'));
 useHead({ title: () => title.value });
 
@@ -51,6 +54,7 @@ const unsaved = useUnsavedChanges(dirty, (to, from) => to.params.id !== from.par
     :product-name="product?.name ?? ''"
     :breadcrumb="{ label: t('dojo.paths.title'), to: '/dojo/paths' }"
     :state="state"
+    framed
     :code="state === 'error' ? problemCode(failure) : undefined"
     @retry="retry"
   >
@@ -62,6 +66,9 @@ const unsaved = useUnsavedChanges(dirty, (to, from) => to.params.id !== from.par
       :product-name="product.name"
       :academy-name="product.academyName"
       :articles="articles.data.value ?? []"
+      :topics="topics.data.value ?? []"
+      :context="product.id === inUse ? '' : product.name"
+      :adding="route.query.add !== undefined"
       :contacts="agent !== undefined && memberOfProduct(agent, product.id)"
       :actions="actions"
       @dirty="dirty = $event"

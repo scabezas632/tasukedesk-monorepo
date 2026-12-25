@@ -3,7 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ArticleListItem, LearningPath } from '@tasuke/sdk';
 import es from '../../../../i18n/locales/es.json';
-import { besideAnswer } from '../../../test-support/exam';
+import { besideAnswer, noExam } from '../../../test-support/exam';
 import type { LearningPathActions } from '../../../utils/learning-paths';
 import { toasts } from '../../../utils/toasts';
 import LearningPathEditor from '../LearningPathEditor.vue';
@@ -18,7 +18,8 @@ let calls: { [K in keyof LearningPathActions]: ReturnType<typeof vi.fn<LearningP
 /** What the cards beside the path read by themselves: who completed it, and its exam. */
 const api = vi.fn((url: string) => Promise.resolve(besideAnswer(url)));
 beforeEach(() => {
-  api.mockClear();
+  api.mockReset();
+  api.mockImplementation((url: string) => Promise.resolve(besideAnswer(url)));
   toasts.value = [];
   calls = {
     read: vi.fn(() => Promise.resolve(path({ version: 4 }))),
@@ -36,8 +37,9 @@ afterEach(() => {
 });
 
 const NuxtLink = { props: ['to'], template: '<a :href="String(to)"><slot /></a>' };
-async function make(open?: LearningPath, articles: ArticleListItem[] = ARTICLES, academyName: string | null = 'Academia') {
-  const wrapper = mount(LearningPathEditor, { props: { path: open, productId: 'p1', productName: 'Mesa de ayuda', academyName, articles, actions: calls }, global: { stubs: { NuxtLink } }, attachTo: document.body });
+const TOPICS = [{ id: 't1', productId: 'p1', name: 'Acceso', parentTopicId: null, depth: 1, archived: false }];
+async function make(open?: LearningPath, articles: ArticleListItem[] = ARTICLES, academyName: string | null = 'Academia', more: Record<string, unknown> = {}) {
+  const wrapper = mount(LearningPathEditor, { props: { path: open, productId: 'p1', productName: 'Mesa de ayuda', academyName, articles, topics: TOPICS, actions: calls, ...more }, global: { stubs: { NuxtLink } }, attachTo: document.body });
   mounted.push(wrapper);
   await flushPromises();
   return wrapper;
@@ -59,6 +61,14 @@ const on = async (wrapper: W, key: 'moveUp' | 'moveDown' | 'removeOf' | 'addOf',
   await wrapper.get(`button[aria-label="${copy[key].replace('{title}', title)}"]`).trigger('click');
   await flushPromises();
 };
+/** The buttons that open the search of articles, between the steps and after the last one. */
+const inserts = (wrapper: W) => wrapper.findAll<HTMLButtonElement>('[data-part="path-insert"]');
+/** Opens the search after the last article and picks one of it. */
+const add = async (wrapper: W, title: string): Promise<void> => {
+  await inserts(wrapper).at(-1)!.trigger('click');
+  await on(wrapper, 'addOf', title);
+};
+const certificate = (wrapper: W) => wrapper.get('[data-part="certificate"] [role="switch"]');
 const has = (wrapper: W, part: string): boolean => wrapper.find(`[data-part="${part}"]`).exists();
 
 describe('building a new learning path (ADR-0170 §5)', () => {
@@ -85,8 +95,8 @@ describe('building a new learning path (ADR-0170 §5)', () => {
     expect(wrapper.get('[data-part="path-articles-error"]').text()).toContain(copy.articlesReasons.REQUIRED);
     expect(calls.create).not.toHaveBeenCalled();
     await field(wrapper, 'path-description').setValue('Para\nempezar');
-    await on(wrapper, 'addOf', 'Cobros');
-    await on(wrapper, 'addOf', 'Entrar');
+    await add(wrapper, 'Cobros');
+    await add(wrapper, 'Entrar');
     await press(wrapper, 'path-publish');
     expect(calls.create).toHaveBeenCalledExactlyOnceWith('p1', { title: 'Primeros pasos', description: 'Para empezar', articleIds: ['x3', 'x1'], certificate: false });
     expect(calls.change).toHaveBeenCalledExactlyOnceWith('r9', 'publish', 1);
@@ -98,7 +108,7 @@ describe('building a new learning path (ADR-0170 §5)', () => {
     const wrapper = await make();
     await field(wrapper, 'path-title').setValue('Primeros pasos');
     await field(wrapper, 'path-description').setValue('Para empezar');
-    await on(wrapper, 'addOf', 'Cobros');
+    await add(wrapper, 'Cobros');
     await press(wrapper, 'path-publish');
     expect(toasts.value.map((toast) => [toast.kind, toast.message])).toEqual([['error', copy.articlesReasons.NONE_PUBLISHED]]);
     expect(wrapper.emitted('created')).toEqual([['r9']]);
@@ -106,13 +116,17 @@ describe('building a new learning path (ADR-0170 §5)', () => {
 });
 
 describe('the certificate of whoever completes it (ADR-0170 §7)', () => {
-  it('is offered with what it proves, and saved with the rest', async () => {
+  it('is one more step, a switch that says to whom it goes, and is saved with the rest', async () => {
     const wrapper = await make(path());
-    expect(field(wrapper, 'certificate').element.checked).toBe(false);
-    expect(wrapper.get('[data-part="certificate"]').text()).toBe(es.dojo.certificate.label.path);
-    expect(wrapper.get('[data-part="certificate-option"]').text()).toContain(es.dojo.certificate.hint.path);
-    await field(wrapper, 'certificate').setValue(true);
+    expect(certificate(wrapper).attributes('aria-checked')).toBe('false');
+    expect(certificate(wrapper).attributes('aria-label')).toBe(es.dojo.certificate.label.path);
+    expect(wrapper.get('[data-part="certificate"]').text()).toContain(copy.certificateStep);
+    expect(wrapper.get('[data-part="certificate"]').text()).toContain(copy.certificateHint);
+    // ADR-0170 §7: nobody watches who takes it, and the panel says so.
+    expect(copy.certificateHint).toContain('no quién estaba frente a la pantalla');
+    await certificate(wrapper).trigger('click');
     expect(wrapper.emitted('dirty')!.at(-1)).toEqual([true]);
+    expect(calls.save).not.toHaveBeenCalled();
     await submit(wrapper);
     expect(calls.save).toHaveBeenCalledExactlyOnceWith('r1', 3, { title: 'Primeros pasos', description: 'Para empezar', articleIds: ['x1', 'x2'], certificate: true });
   });
@@ -120,7 +134,7 @@ describe('the certificate of whoever completes it (ADR-0170 §7)', () => {
   it('says that nobody gets one while the academy has no name', async () => {
     const wrapper = await make(path({ certificate: true }), ARTICLES, null);
     expect(wrapper.get('[data-part="certificate-no-name"]').text()).toBe(es.dojo.certificate.noName);
-    await field(wrapper, 'certificate').setValue(false);
+    await certificate(wrapper).trigger('click');
     expect(has(wrapper, 'certificate-no-name')).toBe(false);
     expect(has(await make(path({ certificate: true })), 'certificate-no-name')).toBe(false);
   });
@@ -150,13 +164,55 @@ describe('the articles of a path, in their order', () => {
     expect(document.activeElement?.getAttribute('aria-label')).toBe('Quitar «Tu perfil»');
     await on(wrapper, 'removeOf', 'Tu perfil');
     expect(wrapper.text()).toContain(copy.noArticles);
+    expect(inserts(wrapper).map((button) => button.text())).toEqual([copy.insertFirst]);
+    expect(document.activeElement).toBe(inserts(wrapper)[0]!.element);
+    await inserts(wrapper)[0]!.trigger('click');
+    expect(wrapper.findAll('[data-part="path-candidate-title"]').map((title) => title.text())).toEqual(['Entrar', 'Tu perfil', 'Cobros']);
+  });
+
+  it('adds between two steps at that place, says where, and takes the focus to the new one', async () => {
+    const wrapper = await make(path());
+    expect(inserts(wrapper).map((button) => button.text())).toEqual([copy.insertHere, copy.insertAnother]);
+    const here = inserts(wrapper)[0]!;
+    expect(here.attributes('aria-label')).toBe('Agregar aquí, después de «Entrar»');
+    expect(here.attributes('aria-expanded')).toBe('false');
+    expect(has(wrapper, 'path-search')).toBe(false);
+    await here.trigger('click');
+    await flushPromises();
+    expect(here.attributes('aria-expanded')).toBe('true');
+    expect(wrapper.find(`#${here.attributes('aria-controls')}`).exists()).toBe(true);
     expect(document.activeElement).toBe(field(wrapper, 'path-search').element);
-    expect(wrapper.findAll('[data-part="path-candidate"]').map((row) => row.text())).toEqual([expect.stringContaining('Entrar'), expect.stringContaining('Tu perfil'), expect.stringContaining('Cobros')]);
+    await on(wrapper, 'addOf', 'Cobros');
+    expect(order(wrapper)).toEqual(['Entrar', 'Cobros', 'Tu perfil']);
+    expect(has(wrapper, 'path-search')).toBe(false);
+    expect(wrapper.get('[data-part="path-moved"]').text()).toBe('Se agregó «Cobros» en el lugar 2 de 3.');
+    expect(document.activeElement?.textContent?.trim()).toBe('Cobros');
+  });
+
+  it('closes the search with Escape or its button, and gives the focus back to it', async () => {
+    const wrapper = await make(path());
+    const last = inserts(wrapper).at(-1)!;
+    await last.trigger('click');
+    await flushPromises();
+    await field(wrapper, 'path-search').trigger('keydown', { key: 'Escape' });
+    await flushPromises();
+    expect(has(wrapper, 'path-search')).toBe(false);
+    expect(document.activeElement).toBe(last.element);
+    await last.trigger('click');
+    await last.trigger('click');
+    expect(has(wrapper, 'path-search')).toBe(false);
+    expect(order(wrapper)).toEqual(['Entrar', 'Tu perfil']);
+  });
+
+  it('opens ready to choose one when the page asks for it', async () => {
+    const wrapper = await make(path({ articleIds: [] }), ARTICLES, 'Academia', { adding: true });
+    expect(document.activeElement).toBe(field(wrapper, 'path-search').element);
   });
 
   it('finds what to add by its title, never an archived one nor one it has, and says how many more there are', async () => {
     const many = Array.from({ length: 11 }, (_, at) => article(`m${at}`, `Módulo ${at}`));
     const wrapper = await make(path(), [...ARTICLES, ...many]);
+    await inserts(wrapper).at(-1)!.trigger('click');
     const candidates = () => wrapper.findAll('[data-part="path-candidate"]').map((row) => row.get('[data-part="path-candidate-title"]').text());
     expect(candidates()).toHaveLength(8);
     expect(candidates()).not.toContain('Entrar');
@@ -167,41 +223,38 @@ describe('the articles of a path, in their order', () => {
     expect(candidates()).toEqual(['Módulo 10']);
     await on(wrapper, 'addOf', 'Módulo 10');
     expect(order(wrapper)).toEqual(['Entrar', 'Tu perfil', 'Módulo 10']);
-    expect(wrapper.get('[data-part="path-moved"]').text()).toBe('«Módulo 10» se agregó al final.');
-    expect(document.activeElement).toBe(field(wrapper, 'path-search').element);
   });
 
-  it('goes on to the next one of a search, and never saves the path with the key that ends a search', async () => {
-    const wrapper = await make(path({ articleIds: [] }), [article('m1', 'Módulo 1'), article('m2', 'Módulo 2'), article('m3', 'Módulo 3'), article('x1', 'Entrar')]);
-    await field(wrapper, 'path-search').setValue('modulo');
+  it('never saves the path with the key that ends a search', async () => {
+    const wrapper = await make(path());
+    await inserts(wrapper).at(-1)!.trigger('click');
     const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
     field(wrapper, 'path-search').element.dispatchEvent(enter);
     expect(enter.defaultPrevented).toBe(true);
-    await on(wrapper, 'addOf', 'Módulo 2');
-    expect(document.activeElement?.getAttribute('aria-label')).toBe('Agregar «Módulo 3»');
-    await on(wrapper, 'addOf', 'Módulo 3');
-    expect(document.activeElement?.getAttribute('aria-label')).toBe('Agregar «Módulo 1»');
-    await on(wrapper, 'addOf', 'Módulo 1'); // none is left of that search: the rest is offered again
-    expect(field(wrapper, 'path-search').element.value).toBe('');
-    expect(wrapper.findAll('[data-part="path-candidate-title"]').map((title) => title.text())).toEqual(['Entrar']);
   });
 
   it('offers none past the fifty a path may have', async () => {
     const many = Array.from({ length: 51 }, (_, at) => article(`m${at}`, `Módulo ${at}`));
     const wrapper = await make(path({ articleIds: many.slice(0, 49).map(({ id }) => id) }), many);
     expect(has(wrapper, 'path-full')).toBe(false);
-    await on(wrapper, 'addOf', 'Módulo 49');
-    expect(has(wrapper, 'path-search')).toBe(false);
+    await add(wrapper, 'Módulo 49');
+    expect(inserts(wrapper)).toHaveLength(0);
     expect(wrapper.get('[data-part="path-full"]').text()).toBe('Una ruta tiene como máximo 50 artículos.');
   });
 
   it('says that the product has nothing to add', async () => {
     const none = await make(undefined, [article('x4', 'Vieja', 'ARCHIVED')]);
     expect(none.text()).toContain('Mesa de ayuda no tiene más artículos para agregar.');
-    expect(has(none, 'path-search')).toBe(false);
-    const last = await make(undefined, [article('x1', 'Entrar')]);
-    await on(last, 'addOf', 'Entrar'); // the focus stays in the articles
-    expect(document.activeElement).toBe(last.get('[data-part="path-articles"]').element);
+    expect(inserts(none)).toHaveLength(0);
+  });
+
+  it('says of each step its topic and its state, with changes not yet published told', async () => {
+    const changed = { ...article('x1', 'Entrar'), topicIds: ['t1'], hasDraft: true };
+    const wrapper = await make(path(), [changed, article('x2', 'Tu perfil')]);
+    const [first, second] = wrapper.findAll('[data-part="path-article"]');
+    expect(first!.text()).toContain('Acceso');
+    expect(first!.text()).toContain(es.dojo.articles.pending);
+    expect(second!.text()).toContain(es.dojo.articles.status.PUBLISHED);
   });
 
   it('says which ones the customers do not see, and keeps one that no longer exists so it can be removed', async () => {
@@ -287,7 +340,10 @@ describe('a learning path as it goes', () => {
     await flushPromises();
     expect(calls.change).toHaveBeenCalledExactlyOnceWith('r1', 'archive', 3);
     expect(wrapper.find('dialog[open]').exists()).toBe(false);
-    expect(wrapper.find('[data-part="path-title"] input').exists()).toBe(false);
+    expect(wrapper.find('[data-part="path-title"]').exists()).toBe(false);
+    expect(wrapper.get('h1').text()).toBe('Primeros pasos');
+    expect(certificate(wrapper).attributes('disabled')).toBeDefined();
+    expect(inserts(wrapper)).toHaveLength(0);
     expect(wrapper.get('[data-part="path-note"]').text()).toBe(copy.archivedNote);
     expect(order(wrapper)).toEqual(['Entrar', 'Tu perfil']);
     calls.read.mockResolvedValue(path({ version: 7 }));
@@ -346,7 +402,7 @@ describe('two people in one path', () => {
     await press(wrapper, 'path-use-saved');
     expect(field(wrapper, 'path-title').element.value).toBe('El de ellos');
     expect(order(wrapper)).toEqual(['Tu perfil']);
-    expect(field(wrapper, 'certificate').element.checked).toBe(true);
+    expect(certificate(wrapper).attributes('aria-checked')).toBe('true');
     expect(wrapper.emitted('dirty')!.at(-1)).toEqual([false]);
   });
 
@@ -372,14 +428,78 @@ describe('two people in one path', () => {
 });
 
 describe('the exam of a learning path (ADR-0170 §6)', () => {
-  it('is told beside it once it is saved, a draft too, and read again after each save', async () => {
+  const exam = (overrides: object = {}) => ({ ...noExam('PATH', 'r1'), version: 2, enabled: true, passMark: 75, questions: Array.from({ length: 4 }, (_, at) => ({ id: `q${at}`, kind: 'TRUE_FALSE', text: 't', options: [], answer: true, reviewArticleId: 'x1', asked: 0, missed: 0 })), articles: [{ id: 'x1', title: 'Entrar', published: true }], ...overrides });
+  const answering = (found: object) => api.mockImplementation((url: string) => Promise.resolve(url.includes('/exams/') ? (found as never) : besideAnswer(url)));
+  const step = (wrapper: W) => wrapper.get('[data-part="exam-card"]');
+
+  it('is a step after the articles, with how many right answers pass it, once the path is saved, and read again after each save', async () => {
     expect(has(await make(), 'exam-card')).toBe(false);
+    answering(exam());
     const wrapper = await make(path());
-    expect(wrapper.get('[data-part="exam-open"]').attributes('href')).toBe('/dojo/paths/r1/exam');
+    expect(step(wrapper).text()).toContain('4 preguntas, se aprueba con 3 correctas');
+    const link = wrapper.get('[data-part="exam-open"]');
+    expect([link.attributes('href'), link.text(), link.attributes('aria-label')]).toEqual(['/dojo/paths/r1/exam', es.dojo.exam.step.edit, es.dojo.exam.card.open]);
     const read = (): number => api.mock.calls.filter(([url]) => url === '/api/knowledge/exams/path/r1').length;
     expect(read()).toBe(1);
     await field(wrapper, 'path-title').setValue('Otro título');
     await submit(wrapper);
     expect(read()).toBe(2);
+  });
+
+  it('says that there is none, and offers to add it', async () => {
+    const wrapper = await make(path());
+    expect(step(wrapper).text()).toContain(es.dojo.exam.card.none);
+    expect(wrapper.get('[data-part="exam-open"]').text()).toBe(es.dojo.exam.step.add);
+  });
+
+  it('says that it is off, and which questions are left with nowhere to be reviewed', async () => {
+    answering(exam({ enabled: false, articles: [] }));
+    const wrapper = await make(path());
+    expect(step(wrapper).get('[data-part="exam-status"]').text()).toBe(es.common.stateTag.off);
+    expect(step(wrapper).get('[data-part="exam-unreviewed"]').text()).toContain('4 preguntas se repasaban');
+  });
+});
+
+describe('the bar of the editor', () => {
+  it('leads back to the paths and says the state and how many completed it', async () => {
+    api.mockImplementation((url: string) => Promise.resolve(url.includes('/completions') ? { total: 3, items: [], nextCursor: null } : besideAnswer(url)));
+    const wrapper = await make(path({ status: 'PUBLISHED' }));
+    expect(wrapper.get('[data-part="back"]').attributes('href')).toBe('/dojo/paths');
+    expect(wrapper.get('[data-part="path-finishers"]').text()).toBe('3 personas la completaron');
+    expect(wrapper.get('h1').text()).toBe('Primeros pasos');
+  });
+
+  it('says that nobody completed a published one, and nothing for a draft', async () => {
+    expect((await make(path({ status: 'PUBLISHED' }))).get('[data-part="path-finishers"]').text()).toBe(es.dojo.paths.nobody);
+    expect(has(await make(path()), 'path-finishers')).toBe(false);
+    expect(has(await make(), 'path-finishers')).toBe(false);
+  });
+
+  it('names the product only when it is told to', async () => {
+    expect(has(await make(path()), 'context')).toBe(false);
+    expect((await make(path(), ARTICLES, 'Academia', { context: 'Pagos' })).get('[data-part="context"]').text()).toBe('Pagos');
+  });
+});
+
+describe('how the customer sees it', () => {
+  const preview = (wrapper: W) => wrapper.get('[data-part="path-preview"]');
+  const listed = (wrapper: W) => preview(wrapper).findAll('li').map((item) => item.get('[data-part="preview-title"]').text());
+
+  it('shows what is written, with only what the customers read now, changing while it is edited', async () => {
+    const wrapper = await make(path({ articleIds: ['x1', 'x3', 'x2'], certificate: true }));
+    expect(listed(wrapper)).toEqual(['Entrar', 'Tu perfil']);
+    expect(preview(wrapper).text()).toContain('2 artículos y certificado');
+    await field(wrapper, 'path-title').setValue('Primer día');
+    await on(wrapper, 'removeOf', 'Entrar');
+    expect(preview(wrapper).text()).toContain('Primer día');
+    expect(listed(wrapper)).toEqual(['Tu perfil']);
+    expect(preview(wrapper).find('a, button, input, [tabindex]').exists()).toBe(false);
+  });
+
+  it('ends with the exam while it is asked for, and with no certificate while the academy has no name', async () => {
+    api.mockImplementation((url: string) => Promise.resolve(url.includes('/exams/') ? ({ ...noExam('PATH', 'r1'), enabled: true, questions: [{ id: 'q', kind: 'TRUE_FALSE', text: 't', options: [], answer: true, reviewArticleId: 'x1', asked: 0, missed: 0 }] } as never) : besideAnswer(url)));
+    const wrapper = await make(path({ certificate: true }), ARTICLES, null);
+    expect(listed(wrapper)).toEqual(['Entrar', 'Tu perfil', es.dojo.paths.exam]);
+    expect(preview(wrapper).text()).toContain('2 artículos y un examen');
   });
 });

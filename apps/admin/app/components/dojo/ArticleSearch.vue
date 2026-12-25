@@ -2,8 +2,9 @@
 import UiIcon from '../ui/UiIcon.vue';
 import UiInput from '../ui/UiInput.vue';
 
-/** The search of the articles, by title or by who is in charge: in the row of the title at a desk, under what there is to do on a phone. */
+/** The search of the articles, by title or by who is in charge: in the row of the title at a desk, under what there is to do on a phone. The paths search their titles with it too (`label`, `placeholder`). */
 const query = defineModel<string>({ required: true });
+defineProps<{ label?: string; placeholder?: string }>();
 const { t } = useI18n();
 </script>
 
@@ -21,8 +22,8 @@ const { t } = useI18n();
       v-model="query"
       type="search"
       hide-label
-      :label="t('dojo.articles.search')"
-      :control-attrs="{ placeholder: t('dojo.articles.searchPlaceholder') }"
+      :label="label ?? t('dojo.articles.search')"
+      :control-attrs="{ placeholder: placeholder ?? t('dojo.articles.searchPlaceholder') }"
     />
   </div>
 </template>

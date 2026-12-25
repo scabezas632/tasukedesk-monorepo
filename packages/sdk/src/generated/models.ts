@@ -6554,9 +6554,23 @@ export const LearningPathListItemStatus = {
   ARCHIVED: 'ARCHIVED',
 } as const;
 
+/**
+ * @nullable
+ */
+export type LearningPathListItemExam = {
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  questionCount: number;
+} | null;
+
 export interface LearningPathListItem {
   /** @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   articleIds: string[];
+  certificate: boolean;
+  /** @nullable */
+  exam: LearningPathListItemExam;
   /**
      * @minimum 0
      * @maximum 9007199254740991

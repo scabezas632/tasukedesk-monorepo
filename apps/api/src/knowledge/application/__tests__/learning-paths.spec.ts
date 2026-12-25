@@ -3,6 +3,7 @@ import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { InMemoryArticleRepository } from '../../../../test/fakes/in-memory-article.repository.js';
 import { InMemoryCertificateRepository } from '../../../../test/fakes/in-memory-certificate.repository.js';
+import { InMemoryExamRepository } from '../../../../test/fakes/in-memory-exam.repository.js';
 import { InMemoryLearningPathRepository } from '../../../../test/fakes/in-memory-learning-path.repository.js';
 import { InMemoryLearningProgressStore } from '../../../../test/fakes/in-memory-learning-progress.store.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
@@ -15,6 +16,7 @@ import { ArticleNotAllowedError, ArticleNotFoundError } from '../../domain/artic
 import { Article } from '../../domain/article.js';
 import { Certificate } from '../../domain/certificate.js';
 import type { CertificateKind } from '../../domain/certificate.js';
+import { Exam } from '../../domain/exam.js';
 import { InvalidLearningPathError, LearningPathArchivedError, LearningPathLimitReachedError, LearningPathNotFoundError } from '../../domain/learning-path.errors.js';
 import { LEARNING_PATH_CREATED, LEARNING_PATH_PUBLISHED, LEARNING_PATH_UPDATED, MAX_PATHS } from '../../domain/learning-path.js';
 import type { LearningPathContent } from '../../domain/learning-path.js';
@@ -38,16 +40,18 @@ describe('the learning paths of a product', () => {
   let paths: InMemoryLearningPathRepository;
   let progress: InMemoryLearningProgressStore;
   let certificates: InMemoryCertificateRepository;
+  let exams: InMemoryExamRepository;
   let clock: FakeClock;
   let deps: LearningPathWritingDeps;
   let ids: FakeIdGenerator;
   const policy = new KnowledgeAccessPolicy();
   const contexts = () => new DefaultDomainContextFactory(clock, ids);
-  const reading = () => ({ articles, paths, progress, certificates, policy, names: { displayNamesOf: () => Promise.resolve(new Map([[EDITH, 'Edith Paz']])) } });
+  const reading = () => ({ articles, paths, progress, certificates, exams, policy, names: { displayNamesOf: () => Promise.resolve(new Map([[EDITH, 'Edith Paz']])) } });
   const people = { namesOf: () => Promise.resolve(new Map([[ANA, { name: 'Ana Rivas', company: 'Constructora Uno' }], [BETO, { name: 'Beto Sosa', company: null }]])) };
 
   beforeEach(() => {
     [articles, paths, progress, certificates] = [new InMemoryArticleRepository(), new InMemoryLearningPathRepository(), new InMemoryLearningProgressStore(), new InMemoryCertificateRepository()];
+    exams = new InMemoryExamRepository();
     [clock, ids] = [new FakeClock(new Date('2027-01-03T12:00:00.000Z')), new FakeIdGenerator()];
     const products = { findMany: (wanted: readonly string[]) => Promise.resolve([PRODUCT, OTHER_PRODUCT].filter((product) => wanted.includes(product)).map((product) => ({ id: product, name: product, active: true }))) };
     deps = { articles, paths, products, policy, unitOfWork: new InMemoryUnitOfWork(), contexts: contexts() };
@@ -155,12 +159,33 @@ describe('the learning paths of a product', () => {
       await progress.finish({ productId: PRODUCT, pathId: first, articleIds: [keys], at: clock.now() });
       const by = { agentId: EDITH, displayName: 'Edith Paz' };
       expect(expectOk(await new ListLearningPaths(reading()).execute({ actor: editor, productId: PRODUCT.toUpperCase() }))).toEqual([
-        { id: second, status: 'DRAFT', title: 'Otra', articleIds: [], finishers: 0, updatedAt: clock.now(), updatedBy: by },
-        { id: first, status: 'PUBLISHED', title: 'Primeros pasos', articleIds: [keys], finishers: 2, updatedAt: new Date('2027-01-03T12:00:00.000Z'), updatedBy: by },
+        { id: second, status: 'DRAFT', title: 'Otra', articleIds: [], certificate: false, exam: null, finishers: 0, updatedAt: clock.now(), updatedBy: by },
+        { id: first, status: 'PUBLISHED', title: 'Primeros pasos', articleIds: [keys], certificate: false, exam: null, finishers: 2, updatedAt: new Date('2027-01-03T12:00:00.000Z'), updatedBy: by },
       ]);
       expect(expectOk(await new GetLearningPath(reading()).execute({ actor: editor, pathId: first.toUpperCase() }))).toEqual({
         id: first, productId: PRODUCT, version: 2, status: 'PUBLISHED', title: 'Primeros pasos', description: 'Para empezar.', articleIds: [keys], certificate: false, updatedAt: new Date('2027-01-03T12:00:00.000Z'), updatedBy: by,
       });
+    });
+  });
+
+  describe('what ends each of them', () => {
+    const examOf = async (pathId: string, articleId: string, enabled: boolean): Promise<void> => {
+      const ctx = contexts().create({ actor: editor });
+      const found = await exams.findById(pathId);
+      const exam = found.isSome() ? found.unwrap() : Exam.initial({ kind: 'PATH', id: pathId, productId: PRODUCT });
+      const question = { id: id('f1'), kind: 'TRUE_FALSE' as const, text: '¿Se cierra solo?', options: [], answer: false, reviewArticleId: articleId };
+      expectOk(exam.change({ enabled, passMark: 80, attemptsPerDay: 3, shuffled: false, certificate: false, questions: [question] }, ctx));
+      expectOk(await exams.save(exam));
+    };
+
+    it('is said in the list: whether it gives a certificate, and how many questions its exam asks while it is on (ADR-0170 §6, §7)', async () => {
+      const keys = await article();
+      const pathId = await published([keys], { certificate: true });
+      await examOf(pathId, keys, true);
+      const listed = async () => expectOk(await new ListLearningPaths(reading()).execute({ actor: editor, productId: PRODUCT }))[0];
+      expect(await listed()).toMatchObject({ certificate: true, exam: { questionCount: 1 } });
+      await examOf(pathId, keys, false);
+      expect(await listed()).toMatchObject({ certificate: true, exam: null });
     });
   });
 

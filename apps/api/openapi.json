@@ -12137,6 +12137,24 @@
             },
             "type": "array"
           },
+          "certificate": {
+            "type": "boolean"
+          },
+          "exam": {
+            "additionalProperties": false,
+            "nullable": true,
+            "properties": {
+              "questionCount": {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "questionCount"
+            ],
+            "type": "object"
+          },
           "finishers": {
             "maximum": 9007199254740991,
             "minimum": 0,
@@ -12177,6 +12195,8 @@
           "status",
           "title",
           "articleIds",
+          "certificate",
+          "exam",
           "finishers",
           "updatedAt",
           "updatedBy"

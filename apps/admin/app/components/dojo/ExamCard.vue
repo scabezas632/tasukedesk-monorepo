@@ -1,7 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef, watch } from 'vue';
-import type { Exam } from '@tasuke/sdk';
-import { examActions, isUnreviewed } from '../../utils/exams';
+import { useDojoExam } from '../../composables/useDojoExam';
 import type { ExamSubject } from '../../utils/exams';
 import { problemCode, problemMessageKey } from '../../utils/problem';
 import UiButton from '../ui/UiButton.vue';
@@ -14,33 +12,8 @@ import UiStateTag from '../ui/UiStateTag.vue';
  */
 const props = defineProps<{ kind: ExamSubject; id: string; version?: number }>();
 const { t, te, n } = useI18n();
-const api = useApi();
 const PAGES = { article: 'articles', path: 'paths' } as const;
-
-const exam = shallowRef<Exam>();
-const failure = ref<unknown>();
-let generation = 0;
-async function load(): Promise<void> {
-  const mine = ++generation;
-  try {
-    const read = await examActions((url, options) => api(url, options as Parameters<typeof api>[1]), props.kind, props.id).read();
-    if (mine !== generation) return;
-    exam.value = read;
-    failure.value = undefined;
-  } catch (error) {
-    if (mine === generation) failure.value = error;
-  }
-}
-watch(
-  () => [props.kind, props.id] as const,
-  () => {
-    exam.value = undefined;
-    failure.value = undefined;
-  },
-);
-watch(() => [props.kind, props.id, props.version] as const, load, { immediate: true });
-const count = computed(() => exam.value?.questions.length ?? 0);
-const unreviewed = computed(() => (exam.value === undefined ? 0 : exam.value.questions.filter((question) => isUnreviewed(question, exam.value?.articles ?? [])).length));
+const { exam, failure, load, count, unreviewed } = useDojoExam(() => props.kind, () => props.id, () => props.version);
 </script>
 
 <template>

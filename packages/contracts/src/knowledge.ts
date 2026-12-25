@@ -583,9 +583,9 @@ export type LearningPathCreated = z.infer<typeof learningPathCreatedSchema>;
 export const listLearningPathsQuerySchema = z.strictObject({ productId: id });
 export type ListLearningPathsQuery = z.infer<typeof listLearningPathsQuerySchema>;
 
-/** One row of `GET /v1/knowledge/learning-paths`. Its states are those of an article. `finishers`: how many people finished it. */
+/** One row of `GET /v1/knowledge/learning-paths`. Its states are those of an article. `finishers`: how many people finished it. `exam`: only while it is on. */
 export const learningPathListItemSchema = z
-  .object({ id, status: articleStatusSchema, title: z.string(), articleIds: z.array(id), finishers: tally, updatedAt: instant, updatedBy: articlePersonSchema.nullable() })
+  .object({ id, status: articleStatusSchema, title: z.string(), articleIds: z.array(id), certificate: z.boolean(), exam: z.object({ questionCount: z.int().min(0) }).nullable(), finishers: tally, updatedAt: instant, updatedBy: articlePersonSchema.nullable() })
   .meta({ id: 'LearningPathListItem' });
 export type LearningPathListItem = z.infer<typeof learningPathListItemSchema>;
 /** The paths of a product, the last changed first. A product keeps at most 100, so there are no pages. */

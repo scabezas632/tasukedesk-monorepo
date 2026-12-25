@@ -8515,11 +8515,8 @@
     },
     "paths": {
       "title": "Rutas",
-      "description": "Artículos en un orden recomendado, para que los clientes aprendan un tema de principio a fin.",
       "add": "Nueva ruta",
-      "table": "Rutas de {product}",
       "search": "Buscar por título",
-      "state": "Estado",
       "noMatch": "Ninguna ruta coincide",
       "empty": {
         "title": "Aún no hay rutas",
@@ -8529,31 +8526,33 @@
         "title": "Solo para quien publica los artículos",
         "text": "Las rutas son de los editores de Dojo y de quien administra el producto. Si las necesitas, pide el rol de Editor a quien administra {product}."
       },
-      "states": {
-        "CURRENT": "Sin archivar",
-        "DRAFT": "Borradores",
-        "PUBLISHED": "Publicadas",
-        "ARCHIVED": "Archivadas"
-      },
       "status": {
         "DRAFT": "Borrador",
         "PUBLISHED": "Publicada",
         "ARCHIVED": "Archivada"
       },
       "columns": {
-        "path": "Ruta",
-        "state": "Estado",
-        "articles": "Artículos",
-        "finishers": "La completaron",
-        "updated": "Última edición"
-      }
+        "path": "Ruta"
+      },
+      "clear": "Borrar la búsqueda",
+      "finishers": "{count} persona la completó | {count} personas la completaron",
+      "nobody": "Nadie la completó todavía",
+      "noArticles": "Sin artículos todavía",
+      "start": "Agrega el primer artículo y podrás publicarla.",
+      "addArticle": "Agregar artículo",
+      "exam": "Examen",
+      "questions": "{count} pregunta | {count} preguntas",
+      "certificate": "Certificado",
+      "certificateName": "con nombre",
+      "more": "{count} artículo más | {count} artículos más",
+      "unpublished": "Sin publicar",
+      "archived": "Archivadas"
     },
     "path": {
       "title": "Título",
       "description": "Descripción",
       "descriptionHint": "Una o dos frases que digan qué se aprende. El cliente las lee antes de empezar.",
       "articles": "Artículos",
-      "articlesHint": "En el orden en que conviene leerlos. El orden guía: el cliente puede abrir cualquiera.",
       "noArticles": "La ruta aún no tiene artículos.",
       "notSeen": "Los clientes no lo ven",
       "unknownArticle": "Un artículo que ya no existe",
@@ -8567,7 +8566,7 @@
       "searchHint": "Búscalo por su título.",
       "add": "Agregar",
       "addOf": "Agregar «{title}»",
-      "added": "«{title}» se agregó al final.",
+      "added": "Se agregó «{title}» en el lugar {position} de {count}.",
       "candidates": "Artículos para agregar",
       "noCandidates": "Ningún artículo coincide.",
       "nothingToAdd": "{product} no tiene más artículos para agregar.",
@@ -8607,6 +8606,20 @@
         "keepMine": "Guardar lo mío encima",
         "useSaved": "Usar lo guardado",
         "updated": "Esta ruta cambió mientras la tenías abierta. Ya ves lo último: revísala y vuelve a intentarlo."
+      },
+      "titlePlaceholder": "Título de la ruta",
+      "insertHere": "Agregar aquí",
+      "insertHereAfter": "Agregar aquí, después de «{title}»",
+      "insertAnother": "Agregar otro artículo",
+      "insertFirst": "Agregar artículo",
+      "certificateStep": "Certificado",
+      "certificateHint": "A nombre de quien complete la ruta. Prueba que la completó su cuenta, no quién estaba frente a la pantalla.",
+      "preview": {
+        "title": "Como la ve el cliente",
+        "articles": "{count} artículo | {count} artículos",
+        "exam": "un examen",
+        "certificate": "certificado",
+        "note": "Cambia mientras editas. El orden guía: el cliente puede abrir cualquiera."
       }
     },
     "exam": {
@@ -8713,6 +8726,13 @@
         "keepMine": "Guardar lo mío encima",
         "useSaved": "Usar lo guardado",
         "updated": "Este examen cambió mientras lo tenías abierto. Ya ves lo último: revísalo y vuelve a intentarlo."
+      },
+      "step": {
+        "edit": "Editar",
+        "add": "Agregar",
+        "summary": "{questions}, se aprueba con {right}",
+        "right": "{count} correcta | {count} correctas",
+        "addLabel": "Agregar el examen"
       }
     },
     "certificate": {
@@ -8721,8 +8741,7 @@
         "path": "Dar un certificado a quien la complete"
       },
       "hint": {
-        "article": "Cada cliente lo obtiene en la academia, con su nombre; también quien ya lo había aprobado. Prueba que lo aprobó su cuenta, no quién estaba frente a la pantalla.",
-        "path": "Cada cliente lo obtiene en la academia, con su nombre; también quien ya la había completado. Prueba que la completó su cuenta, no quién estaba frente a la pantalla."
+        "article": "Cada cliente lo obtiene en la academia, con su nombre; también quien ya lo había aprobado. Prueba que lo aprobó su cuenta, no quién estaba frente a la pantalla."
       },
       "noName": "Nadie lo obtiene todavía: lleva el nombre de la academia, y falta ponerlo. Lo hace quien administra el producto, en Configuración."
     }

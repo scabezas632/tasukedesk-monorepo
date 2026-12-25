@@ -74,8 +74,18 @@ describe('the learning paths of a product (ADR-0170 §5)', () => {
     expect(await pathsOf(customer)).toEqual([]);
     await askPath(customer, id).expect(404);
     expect(learningPathListSchema.strict().parse((await get(`${PATHS}?productId=${w.productA}`, editor).expect(200)).body).items).toEqual([
-      { id, status: 'ARCHIVED', title: 'Primeros pasos', articleIds: [keys, later, enter], finishers: 1, updatedAt: expect.any(String) as unknown, updatedBy: { agentId: expect.any(String) as unknown, displayName: 'Edith Editor' } },
+      { id, status: 'ARCHIVED', title: 'Primeros pasos', articleIds: [keys, later, enter], certificate: false, exam: null, finishers: 1, updatedAt: expect.any(String) as unknown, updatedBy: { agentId: expect.any(String) as unknown, displayName: 'Edith Editor' } },
     ]);
+  });
+
+  it('says in the list whether each one ends with an exam that is on, and gives a certificate (ADR-0170 §6, §7)', async () => {
+    const keys = await published();
+    const id = await publishedPath([keys], { certificate: true });
+    const listed = async () => learningPathListSchema.strict().parse((await get(`${PATHS}?productId=${w.productA}`, editor).expect(200)).body).items;
+    expect(await listed()).toMatchObject([{ id, certificate: true, exam: null }]);
+    const question = { id: '00000000-0000-7000-8000-0000000000f1', kind: 'TRUE_FALSE', text: '¿Se cierra solo?', options: [], answer: false, reviewArticleId: keys };
+    await w.as(w.http.put(`/v1/knowledge/exams/path/${id}`), editor).send({ expectedVersion: 0, enabled: true, passMark: 80, attemptsPerDay: 3, shuffled: false, certificate: false, questions: [question] }).expect(200);
+    expect(await listed()).toMatchObject([{ id, certificate: true, exam: { questionCount: 1 } }]);
   });
 
   it('keeps what somebody completed when an article changes, and tells them only when it matters', async () => {

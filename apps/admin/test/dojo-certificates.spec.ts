@@ -10,7 +10,7 @@ import type { Workspace } from './support/seed';
 /** ADR-0170 §7: the certificate of an exam or of a learning path, from the editor who gives it to the one who annuls it. With `E2E_SCREENSHOTS=1` it also writes pictures for design review (git-ignored). */
 const part = (page: Page, name: string) => page.locator(`[data-part="${name}"]`);
 const press = (page: Page, key: string) => page.getByRole('button', { name: message(key), exact: true }).click();
-const option = (page: Page, of: 'article' | 'path') => page.getByLabel(message(`dojo.certificate.label.${of}`), { exact: true });
+const option = (page: Page, of: 'article') => page.getByLabel(message(`dojo.certificate.label.${of}`), { exact: true });
 
 async function written(world: Workspace, title: string): Promise<string> {
   const { id, version } = await world.asAgent.articlesCreate({ productId: world.productId, title, summary: 'Los pasos, uno por uno.', text: 'Abre tu perfil.', topicIds: [world.topics.access], language: 'es' });
@@ -82,7 +82,7 @@ test('a learning path gives its certificate to whoever had completed it, and the
 
   await signIn(page, world.agent);
   await page.goto(`/dojo/paths/${path.id}`);
-  await option(page, 'path').check();
+  await page.getByRole('switch', { name: message('dojo.certificate.label.path'), exact: true }).click();
   await press(page, 'dojo.path.save');
   await expect(part(page, 'path-save-state')).toHaveText(message('dojo.path.savedLive'));
   expect(await customer.customerCertificatesOpen(path.id)).toMatchObject({ name: 'Ana Rojas', title: 'Primeros pasos', examNumber: null });

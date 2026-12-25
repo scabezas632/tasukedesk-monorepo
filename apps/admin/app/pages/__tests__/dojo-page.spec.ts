@@ -279,7 +279,7 @@ describe('the learning paths of Dojo', () => {
   const path: LearningPath = { id: ID, productId: 'p1', status: 'PUBLISHED', title: 'Primeros pasos', description: 'Para empezar', articleIds: [ID], certificate: true, version: 2, updatedAt: '2026-12-24T12:00:00.000Z', updatedBy: null };
   const asked = (): string[] => api.mock.calls.map(([url]) => url as string);
   beforeEach(() => {
-    answers[PATHS] = { items: [{ ...path, finishers: 4 }] };
+    answers[PATHS] = { items: [{ ...path, exam: null, finishers: 4 }] };
     answers[`${PATHS}/${ID}`] = path;
     for (const kind of ['learning-paths', 'articles']) answers[`/api/knowledge/${kind}/${ID}/completions?limit=20`] = { total: 1, items: [{ contactId: 'c1', name: 'Ana Rojas', company: null, completedAt: '2026-12-24T12:00:00.000Z', certificate: null }], nextCursor: null };
   });
@@ -321,12 +321,12 @@ describe('the learning paths of Dojo', () => {
 
   it('keep what the agent is writing when the articles cannot be read again', async () => {
     const wrapper = await open(LearningPathPage);
-    await wrapper.get('[data-part="path-title"] input').setValue('Otro título');
+    await wrapper.get('[data-part="path-title"] textarea').setValue('Otro título');
     const outdated = (): void => (wrapper.getComponent(LearningPathEditor).vm as unknown as { $emit(event: 'outdated'): void }).$emit('outdated');
     answers['/api/knowledge/articles'] = refusal('API_UNREACHABLE');
     outdated();
     await flushPromises();
-    expect(wrapper.get<HTMLInputElement>('[data-part="path-title"] input').element.value).toBe('Otro título');
+    expect(wrapper.get<HTMLInputElement>('[data-part="path-title"] textarea').element.value).toBe('Otro título');
     expect(wrapper.get('[data-part="path-article-title"]').text()).toBe(content.title);
     answers['/api/knowledge/articles'] = { items: [{ ...listed, title: 'Con otro nombre' }] };
     outdated();
@@ -337,7 +337,8 @@ describe('the learning paths of Dojo', () => {
   it('say that nobody gets their certificate while the academy of their product has no name (ADR-0170 §7)', async () => {
     const warns = async (page: Component): Promise<boolean> => {
       const wrapper = await open(page);
-      await wrapper.get('[data-part="certificate"] input').setValue(true);
+      const certificate = wrapper.get('[data-part="certificate"] [role="switch"]');
+      if (certificate.attributes('aria-checked') === 'false') await certificate.trigger('click');
       return wrapper.find('[data-part="certificate-no-name"]').exists();
     };
     expect([await warns(LearningPathPage), await warns(NewLearningPathPage)]).toEqual([false, false]);
@@ -348,6 +349,7 @@ describe('the learning paths of Dojo', () => {
   it('start empty, with the articles of the product to choose from', async () => {
     const wrapper = await open(NewLearningPathPage);
     expect(wrapper.get('h1').text()).toBe(es.dojo.paths.add);
+    await wrapper.get('[data-part="path-insert"]').trigger('click');
     expect(wrapper.get('[data-part="path-candidate-title"]').text()).toBe(content.title);
   });
 });

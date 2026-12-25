@@ -473,8 +473,8 @@ class KnowledgeHandlerRegistration implements OnModuleInit {
     ...[CreateLearningPath, ChangeLearningPath, PublishLearningPath, ArchiveLearningPath, RestoreLearningPath].map((useCase) => arranging<unknown>(useCase)),
     {
       provide: ListLearningPaths,
-      useFactory: (paths: LearningPathRepository, progress: LearningProgressStore, names: KnowledgeAgentNames, policy: KnowledgeAccessPolicy) => new ListLearningPaths({ paths, progress, names, policy }),
-      inject: [LEARNING_PATH_REPOSITORY, LEARNING_PROGRESS_STORE, KNOWLEDGE_AGENT_NAMES, KnowledgeAccessPolicy],
+      useFactory: (paths: LearningPathRepository, progress: LearningProgressStore, exams: ExamRepository, names: KnowledgeAgentNames, policy: KnowledgeAccessPolicy) => new ListLearningPaths({ paths, progress, exams, names, policy }),
+      inject: [LEARNING_PATH_REPOSITORY, LEARNING_PROGRESS_STORE, EXAM_REPOSITORY, KNOWLEDGE_AGENT_NAMES, KnowledgeAccessPolicy],
     },
     {
       provide: GetLearningPath,

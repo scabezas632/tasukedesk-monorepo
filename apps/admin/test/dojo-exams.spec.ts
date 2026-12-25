@@ -141,7 +141,7 @@ test('the exam of a path names where each question is reviewed, and says so when
   expect((await customer.customerAcademyPath(path.id)).finishedAt).not.toBeNull();
 
   await part(page, 'back').click();
-  await expect(part(page, 'exam-card')).toContainText(message('dojo.exam.card.summary', { count: 1, passMark: 80 }, 1));
+  await expect(part(page, 'exam-card')).toContainText('1 pregunta, se aprueba con 1 correcta');
   await page.getByRole('button', { name: message('dojo.path.removeOf', { title: 'Invitar a tu equipo' }), exact: true }).click();
   await press(page, 'dojo.path.save');
   await expect(part(page, 'exam-unreviewed')).toHaveText(message('dojo.exam.card.unreviewed', { count: 1 }, 1));

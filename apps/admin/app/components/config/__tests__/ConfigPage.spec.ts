@@ -14,6 +14,15 @@ const make = (props: Record<string, unknown> = {}) =>
   });
 
 describe('the frame of a configuration screen', () => {
+  it('leaves the whole screen to one that brings its own frame, once it is ready', () => {
+    const ready = make({ framed: true });
+    expect(ready.find('h1').exists()).toBe(false);
+    expect(ready.get('[data-part="content"]').text()).toBe('contenido');
+    const loading = make({ framed: true, state: 'loading' });
+    expect(loading.get('h1').text()).toBe('Equipos');
+    expect(loading.find('[data-part="content"]').exists()).toBe(false);
+  });
+
   it('shows the title, the product it is about, the description, and the content when ready', () => {
     const wrapper = make();
     expect(wrapper.get('h1').text()).toBe('Equipos');

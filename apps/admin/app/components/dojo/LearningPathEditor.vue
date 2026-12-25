@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from 'vue';
-import type { ArticleListItem, LearningPath } from '@tasuke/sdk';
+import { computed, nextTick, ref, shallowRef, useId, useTemplateRef, watch } from 'vue';
+import type { ArticleListItem, CompleterList as Completers, LearningPath, Topic } from '@tasuke/sdk';
+import { useDojoExam } from '../../composables/useDojoExam';
 import { ARTICLE_STATE_MARK } from '../../utils/articles';
 import { formatDateTime } from '../../utils/format';
 import { emptyPathForm, MAX_PATH_ARTICLES, MAX_PATH_DESCRIPTION, MAX_PATH_TITLE, pathForm, pathFormErrors, samePathForm } from '../../utils/learning-paths';
@@ -8,17 +9,16 @@ import type { LearningPathActions, LearningPathChange, LearningPathForm, Learnin
 import { problemCode, problemMessageKey } from '../../utils/problem';
 import { pushToast } from '../../utils/toasts';
 import ConfigDialog from '../config/ConfigDialog.vue';
-import ConfigPageAction from '../config/ConfigPageAction.vue';
 import UiButton from '../ui/UiButton.vue';
 import UiInput from '../ui/UiInput.vue';
 import UiNotice from '../ui/UiNotice.vue';
 import UiStateTag from '../ui/UiStateTag.vue';
-import CertificateOption from './CertificateOption.vue';
 import CompleterList from './CompleterList.vue';
-import EditorBar from './EditorBar.vue';
-import EditorColumns from './EditorColumns.vue';
-import ExamCard from './ExamCard.vue';
+import EditorFrame from './EditorFrame.vue';
 import LearningPathArticles from './LearningPathArticles.vue';
+import LearningPathPreview from './LearningPathPreview.vue';
+import PathCertificateStep from './PathCertificateStep.vue';
+import PathExamStep from './PathExamStep.vue';
 
 /**
  * ADR-0170 §5, §9: a learning path, for whoever publishes in its product. A draft needs only a title; once it is published, what is saved is what the customers see, at once, so it stays whole.
@@ -26,8 +26,21 @@ import LearningPathArticles from './LearningPathArticles.vue';
  * Every change names the version the agent read, so nobody writes over somebody else's: when the path moved on, what was changed here stays and the agent chooses between it and what is
  * saved. The editor holds the path from the moment it opens (`path` is read once) and tells its page what it became (`changed`), and when it names an article the page does not have
  * (`outdated`).
+ *
+ * It is built as it is walked, with beside it how the customer sees it. `context`: the name of its product, when that is not the one in use. `adding`: it opens ready to choose an article.
  */
-const props = defineProps<{ path?: LearningPath | undefined; productId: string; productName: string; academyName: string | null; articles: readonly ArticleListItem[]; contacts?: boolean; actions: LearningPathActions }>();
+const props = defineProps<{
+  path?: LearningPath | undefined;
+  productId: string;
+  productName: string;
+  academyName: string | null;
+  articles: readonly ArticleListItem[];
+  topics?: readonly Topic[];
+  contacts?: boolean;
+  context?: string;
+  adding?: boolean;
+  actions: LearningPathActions;
+}>();
 const emit = defineEmits<{ created: [id: string]; changed: [path: LearningPath]; dirty: [dirty: boolean]; outdated: [] }>();
 const { t, te, n, locale } = useI18n();
 const root = useTemplateRef<HTMLElement>('root');
@@ -216,6 +229,28 @@ async function keepMine(): Promise<void> {
   version = latest.version;
   await save();
 }
+const formId = useId();
+const exam = useDojoExam(() => 'path', () => current.value?.id, () => current.value?.version);
+/** How many completed it, for the bar: read once, when the editor opens a saved one. A read that fails only leaves it unsaid. */
+const api = useApi();
+const completions = ref<number>();
+async function countCompletions(pathId: string): Promise<void> {
+  try {
+    completions.value = (await api<Completers>(`/api/knowledge/learning-paths/${encodeURIComponent(pathId)}/completions?limit=1`)).total;
+  } catch {
+    completions.value = undefined;
+  }
+}
+if (props.path !== undefined) void countCompletions(props.path.id);
+const finishers = computed(() => {
+  const count = completions.value;
+  if (count === undefined) return undefined;
+  if (count > 0) return t('dojo.paths.finishers', { count: n(count) }, count);
+  return status.value === 'DRAFT' ? undefined : t('dojo.paths.nobody');
+});
+const seen = computed(() => form.value.articleIds.flatMap((id) => props.articles.filter((article) => article.id === id && article.status === 'PUBLISHED')));
+
+const oneLine = (text: string): string => text.replace(/[\r\n]+/g, ' ');
 const titleOf = (articleId: string): string => props.articles.find((article) => article.id === articleId)?.title ?? t('dojo.path.unknownArticle');
 function editedLast({ updatedAt, updatedBy }: LearningPath): string {
   const date = formatDateTime(updatedAt, locale.value);
@@ -236,149 +271,58 @@ const saveState = computed(() => {
     class="path"
     data-part="path-editor"
   >
-    <ConfigPageAction v-if="current">
-      <UiButton
-        v-if="archived"
-        :busy="busy === 'restore'"
-        data-part="path-restore"
-        @click="apply('restore')"
-      >
-        {{ t('dojo.path.restore') }}
-      </UiButton>
-      <UiButton
-        v-else
-        variant="secondary"
-        data-part="path-archive"
-        @click="archiving = true"
-      >
-        {{ t('dojo.path.archive') }}
-      </UiButton>
-    </ConfigPageAction>
-
-    <UiNotice
-      v-if="movedOn"
-      tone="warning"
-      data-part="path-moved-on"
-    >
-      {{ t('dojo.path.conflict.updated') }}
-    </UiNotice>
-    <UiNotice
-      v-if="conflict"
-      tone="warning"
-      :title="t('dojo.path.conflict.title')"
-      data-part="path-conflict"
-    >
-      <p>{{ t('dojo.path.conflict.text') }} {{ editedLast(conflict) }}.</p>
-      <p v-if="conflict.status === 'ARCHIVED'">
-        {{ t('dojo.path.conflict.archived') }}
-      </p>
-      <details>
-        <summary>{{ t('dojo.path.conflict.see') }}</summary>
-        <div class="path__saved">
-          <p class="cfg-strong">
-            {{ conflict.title }}
-          </p>
-          <p v-if="conflict.description">
-            {{ conflict.description }}
-          </p>
-          <ol>
-            <li
-              v-for="articleId in conflict.articleIds"
-              :key="articleId"
-            >
-              {{ titleOf(articleId) }}
-            </li>
-          </ol>
-          <p v-if="conflict.certificate">
-            {{ t('dojo.path.conflict.certificate') }}
-          </p>
-        </div>
-      </details>
+    <EditorFrame>
+      <template #lead>
+        <NuxtLink
+          class="path__back"
+          data-part="back"
+          to="/dojo/paths"
+        >
+          {{ t('dojo.paths.title') }}
+        </NuxtLink>
+        <span
+          v-if="context"
+          class="path__fact"
+          data-part="context"
+        >{{ context }}</span>
+        <UiStateTag
+          :state="ARTICLE_STATE_MARK[status]"
+          :label="t(`dojo.paths.status.${status}`)"
+          data-part="path-status"
+        />
+        <span
+          v-if="finishers"
+          class="path__fact"
+          data-part="path-finishers"
+        >{{ finishers }}</span>
+      </template>
+      <template #status>
+        <span
+          role="status"
+          data-part="path-save-state"
+        >{{ saveState }}</span>
+      </template>
       <template #actions>
         <UiButton
-          v-if="conflict.status !== 'ARCHIVED'"
-          variant="secondary"
-          data-part="path-keep-mine"
-          @click="keepMine"
+          v-if="archived"
+          :busy="busy === 'restore'"
+          data-part="path-restore"
+          @click="apply('restore')"
         >
-          {{ t('dojo.path.conflict.keepMine') }}
+          {{ t('dojo.path.restore') }}
         </UiButton>
-        <UiButton
-          variant="quiet"
-          data-part="path-use-saved"
-          @click="useSaved"
-        >
-          {{ t('dojo.path.conflict.useSaved') }}
-        </UiButton>
-      </template>
-    </UiNotice>
-
-    <EditorColumns>
-      <section
-        v-if="archived"
-        class="cfg-card path__form"
-      >
-        <p v-if="saved.description">
-          {{ saved.description }}
-        </p>
-        <LearningPathArticles
-          v-model="form.articleIds"
-          :articles="articles"
-          :product-name="productName"
-          readonly
-        />
-        <UiNotice
-          v-if="formError"
-          tone="error"
-          data-part="path-error"
-        >
-          {{ formError }}
-        </UiNotice>
-      </section>
-      <form
-        v-else
-        class="cfg-card path__form"
-        novalidate
-        @submit.prevent="save"
-      >
-        <UiInput
-          v-model="form.title"
-          :label="t('dojo.path.title')"
-          :error="fieldError('title')"
-          :maxlength="MAX_PATH_TITLE"
-          required
-          data-part="path-title"
-        />
-        <!-- One line for the API: a line break typed or pasted is a space. -->
-        <UiInput
-          :model-value="form.description"
-          :label="t('dojo.path.description')"
-          :hint="t('dojo.path.descriptionHint')"
-          :error="fieldError('description')"
-          :maxlength="MAX_PATH_DESCRIPTION"
-          :rows="2"
-          multiline
-          data-part="path-description"
-          @update:model-value="form.description = $event.replace(/[\r\n]+/g, ' ')"
-        />
-        <LearningPathArticles
-          v-model="form.articleIds"
-          :articles="articles"
-          :product-name="productName"
-          :error="fieldError('articleIds')"
-        />
-        <CertificateOption
-          v-model="form.certificate"
-          of="path"
-          :academy-name="academyName"
-        />
-        <EditorBar
-          part="path"
-          :error="formError"
-          :status="saveState"
-        >
+        <template v-else>
+          <UiButton
+            v-if="current"
+            variant="quiet"
+            data-part="path-archive"
+            @click="archiving = true"
+          >
+            {{ t('dojo.path.archive') }}
+          </UiButton>
           <UiButton
             type="submit"
+            :form="formId"
             :variant="live ? 'action' : 'secondary'"
             :busy="busy === 'save'"
             :disabled="busy !== undefined && busy !== 'save'"
@@ -395,22 +339,170 @@ const saveState = computed(() => {
           >
             {{ t('dojo.path.publish') }}
           </UiButton>
-        </EditorBar>
-      </form>
+        </template>
+      </template>
+      <template #alert>
+        <UiNotice
+          v-if="formError"
+          tone="error"
+          compact
+          data-part="path-error"
+        >
+          {{ formError }}
+        </UiNotice>
+      </template>
+
+      <UiNotice
+        v-if="movedOn"
+        tone="warning"
+        data-part="path-moved-on"
+      >
+        {{ t('dojo.path.conflict.updated') }}
+      </UiNotice>
+      <UiNotice
+        v-if="conflict"
+        tone="warning"
+        :title="t('dojo.path.conflict.title')"
+        data-part="path-conflict"
+      >
+        <p>{{ t('dojo.path.conflict.text') }} {{ editedLast(conflict) }}.</p>
+        <p v-if="conflict.status === 'ARCHIVED'">
+          {{ t('dojo.path.conflict.archived') }}
+        </p>
+        <details>
+          <summary>{{ t('dojo.path.conflict.see') }}</summary>
+          <div class="path__saved">
+            <p class="cfg-strong">
+              {{ conflict.title }}
+            </p>
+            <p v-if="conflict.description">
+              {{ conflict.description }}
+            </p>
+            <ol>
+              <li
+                v-for="articleId in conflict.articleIds"
+                :key="articleId"
+              >
+                {{ titleOf(articleId) }}
+              </li>
+            </ol>
+            <p v-if="conflict.certificate">
+              {{ t('dojo.path.conflict.certificate') }}
+            </p>
+          </div>
+        </details>
+        <template #actions>
+          <UiButton
+            v-if="conflict.status !== 'ARCHIVED'"
+            variant="secondary"
+            data-part="path-keep-mine"
+            @click="keepMine"
+          >
+            {{ t('dojo.path.conflict.keepMine') }}
+          </UiButton>
+          <UiButton
+            variant="quiet"
+            data-part="path-use-saved"
+            @click="useSaved"
+          >
+            {{ t('dojo.path.conflict.useSaved') }}
+          </UiButton>
+        </template>
+      </UiNotice>
+
+      <component
+        :is="archived ? 'div' : 'form'"
+        :id="formId"
+        class="path__written"
+        novalidate
+        @submit.prevent="save"
+      >
+        <div
+          v-if="archived"
+          class="path__heading"
+        >
+          <h1>{{ saved.title }}</h1>
+          <p
+            v-if="saved.description"
+            class="path__subtitle"
+          >
+            {{ saved.description }}
+          </p>
+        </div>
+        <div
+          v-else
+          class="path__heading"
+        >
+          <!-- The title is written where it is read; the heading of the page says the saved one. -->
+          <h1 class="sr-only">
+            {{ saved.title || t('dojo.paths.add') }}
+          </h1>
+          <UiInput
+            :model-value="form.title"
+            class="path__field path__field--title"
+            :label="t('dojo.path.title')"
+            hide-label
+            :error="fieldError('title')"
+            :maxlength="MAX_PATH_TITLE"
+            :rows="1"
+            :control-attrs="{ placeholder: t('dojo.path.titlePlaceholder') }"
+            multiline
+            required
+            data-part="path-title"
+            @update:model-value="form.title = oneLine($event)"
+            @keydown.enter.prevent="save"
+          />
+          <!-- One line for the API: a line break typed or pasted is a space. -->
+          <UiInput
+            :model-value="form.description"
+            class="path__field path__field--description"
+            :label="t('dojo.path.description')"
+            hide-label
+            :error="fieldError('description')"
+            :maxlength="MAX_PATH_DESCRIPTION"
+            :rows="1"
+            :control-attrs="{ placeholder: t('dojo.path.descriptionHint') }"
+            multiline
+            data-part="path-description"
+            @update:model-value="form.description = oneLine($event)"
+          />
+        </div>
+        <div class="path__way">
+          <LearningPathArticles
+            v-model="form.articleIds"
+            :articles="articles"
+            :topics="topics ?? []"
+            :product-name="productName"
+            :error="fieldError('articleIds')"
+            :readonly="archived"
+            :adding="adding"
+          />
+          <PathExamStep
+            v-if="current"
+            :path-id="current.id"
+            :loaded="exam"
+          />
+          <PathCertificateStep
+            v-model="form.certificate"
+            :academy-name="academyName"
+            :disabled="archived"
+          />
+        </div>
+      </component>
 
       <template #side>
+        <LearningPathPreview
+          :title="form.title"
+          :description="form.description"
+          :articles="seen"
+          :exam="exam.exam.value?.enabled === true && exam.count.value > 0"
+          :certificate="form.certificate && academyName !== null"
+        />
         <section
-          class="cfg-card path__facts"
+          class="path__facts"
           :aria-label="t('dojo.path.details')"
           data-part="path-facts"
         >
-          <p>
-            <UiStateTag
-              :state="ARTICLE_STATE_MARK[status]"
-              :label="t(`dojo.paths.status.${status}`)"
-              data-part="path-status"
-            />
-          </p>
           <p data-part="path-note">
             {{ t(NOTES[status]) }}
           </p>
@@ -421,12 +513,6 @@ const saveState = computed(() => {
             {{ editedLast(current) }}
           </p>
         </section>
-        <ExamCard
-          v-if="current"
-          :id="current.id"
-          kind="path"
-          :version="current.version"
-        />
         <CompleterList
           v-if="current && status !== 'DRAFT'"
           :id="current.id"
@@ -434,7 +520,7 @@ const saveState = computed(() => {
           :contacts="contacts"
         />
       </template>
-    </EditorColumns>
+    </EditorFrame>
 
     <ConfigDialog
       :open="archiving"
@@ -459,11 +545,84 @@ const saveState = computed(() => {
 
 <style scoped>
 .path,
-.path__form {
+.path__written,
+.path__heading,
+.path__way {
+  min-width: 0;
+}
+
+.path__written {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-4);
-  min-width: 0;
+  gap: var(--space-5);
+}
+
+.path__back {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.path__fact {
+  font-size: var(--text-sm);
+  color: var(--color-ink-muted);
+}
+
+.path__heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-1);
+  overflow-wrap: anywhere;
+}
+
+.path__heading h1,
+.path__heading p {
+  margin: 0;
+}
+
+/* The fields are dressed as what they are read as: no box until the pointer or the focus is on them. */
+.path__field :deep(.field__control) {
+  field-sizing: content;
+  width: calc(100% + var(--space-3) * 2);
+  margin-inline: calc(-1 * var(--space-3));
+  overflow: hidden;
+  resize: none;
+  background: transparent;
+  border-color: transparent;
+}
+
+.path__field :deep(.field__control:hover),
+.path__field :deep(.field__control:focus-visible) {
+  background: var(--color-surface);
+  border-color: var(--color-line-strong);
+}
+
+.path__field :deep(.field__control[aria-invalid='true']) {
+  background: var(--color-error-bg);
+  border-color: var(--color-error-line);
+}
+
+.path__field--title :deep(.field__control),
+.path__heading h1 {
+  font-family: var(--font-title);
+  font-size: var(--text-xl);
+  font-weight: 800;
+  line-height: var(--leading-tight);
+}
+
+/* Title and description are one block: the description sits right under. */
+.path__field :deep(.field__control) {
+  min-height: var(--tap);
+  padding-block: var(--space-1);
+}
+
+.path__field--description :deep(.field__control),
+.path__subtitle {
+  font-size: var(--text-md);
+  color: var(--color-ink-muted);
 }
 
 .path__facts,
@@ -479,12 +638,15 @@ const saveState = computed(() => {
   overflow-y: auto;
 }
 
-.path__form > p,
 .path__facts p,
 .path__saved p,
 .path__saved ol {
   margin: 0;
   overflow-wrap: anywhere;
+}
+
+.path__facts p {
+  font-size: var(--text-sm);
 }
 
 .path summary {

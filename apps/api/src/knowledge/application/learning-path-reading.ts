@@ -8,6 +8,7 @@ import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import { ArticleNotAllowedError } from '../domain/article.errors.js';
 import type { ArticleRepository } from '../domain/article.repository.js';
 import type { CertificateRepository } from '../domain/certificate.repository.js';
+import type { ExamRepository } from '../domain/exam.repository.js';
 import type { LearningPathNotFoundError } from '../domain/learning-path.errors.js';
 import type { LearningPathRepository } from '../domain/learning-path.repository.js';
 import type { LearningPathContent, LearningPathStatus } from '../domain/learning-path.js';
@@ -29,6 +30,10 @@ export interface LearningPathListItem {
   readonly title: string;
   /** In its order, those the customers do not read now included. */
   readonly articleIds: readonly string[];
+  /** Whether finishing it gives a certificate (§7). */
+  readonly certificate: boolean;
+  /** Its exam, only while it is on (§6). */
+  readonly exam: { readonly questionCount: number } | null;
   /** How many people finished it. */
   readonly finishers: number;
   readonly updatedAt: Date;
@@ -38,15 +43,26 @@ export interface LearningPathListItem {
 /** ADR-0170 §5, §9: the paths of a product for its editors, archived ones included, the last changed first. */
 export class ListLearningPaths {
   constructor(
-    private readonly deps: { readonly paths: Pick<LearningPathRepository, 'listByProduct'>; readonly progress: Pick<LearningProgressStore, 'finishersByPath'>; readonly names: KnowledgeAgentNames; readonly policy: KnowledgeAccessPolicy },
+    private readonly deps: {
+      readonly paths: Pick<LearningPathRepository, 'listByProduct'>;
+      readonly progress: Pick<LearningProgressStore, 'finishersByPath'>;
+      readonly exams: Pick<ExamRepository, 'askedOfPaths'>;
+      readonly names: KnowledgeAgentNames;
+      readonly policy: KnowledgeAccessPolicy;
+    },
   ) {}
 
   async execute(query: { readonly actor: ActorRef; readonly productId: string }): Promise<Result<readonly LearningPathListItem[], ArticleNotAllowedError>> {
     const productId = canonicalUuid(query.productId) ?? query.productId;
     if (!this.deps.policy.allows(query.actor, productId, 'EDITOR')) return Err(new ArticleNotAllowedError());
-    const [rows, finishers] = await Promise.all([this.deps.paths.listByProduct(productId), this.deps.progress.finishersByPath(productId)]);
+    const [rows, finishers, asked] = await Promise.all([this.deps.paths.listByProduct(productId), this.deps.progress.finishersByPath(productId), this.deps.exams.askedOfPaths([productId])]);
     const personOf = await peopleOf(this.deps.names, rows.map(({ updatedBy }) => updatedBy));
-    return Ok(rows.map(({ id, status, content: { title, articleIds }, updatedAt, updatedBy }) => ({ id, status, title, articleIds, finishers: finishers.get(id) ?? 0, updatedAt, updatedBy: personOf(updatedBy) })));
+    return Ok(
+      rows.map(({ id, status, content: { title, articleIds, certificate }, updatedAt, updatedBy }) => {
+        const exam = asked.get(id);
+        return { id, status, title, articleIds, certificate, exam: exam === undefined ? null : { questionCount: exam.questionCount }, finishers: finishers.get(id) ?? 0, updatedAt, updatedBy: personOf(updatedBy) };
+      }),
+    );
   }
 }
 

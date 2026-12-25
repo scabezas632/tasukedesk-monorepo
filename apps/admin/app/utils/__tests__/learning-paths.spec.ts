@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { LearningPathListItem } from '@tasuke/sdk';
-import { emptyPathForm, EVERY_PATH, learningPathActions, pathFormErrors, samePathForm, shownPaths } from '../learning-paths';
+import { emptyPathForm, learningPathActions, listedSteps, pathFormErrors, pathsShown, samePathForm } from '../learning-paths';
 import type { KnowledgeApi } from '../articles';
 import type { LearningPathForm } from '../learning-paths';
 
 const form = (overrides: Partial<LearningPathForm> = {}): LearningPathForm => ({ title: 'Primeros pasos', description: 'Para empezar', articleIds: ['x1', 'x2'], certificate: false, ...overrides });
-const path = (id: string, overrides: Partial<LearningPathListItem> = {}): LearningPathListItem => ({ id, title: id, status: 'PUBLISHED', articleIds: ['x1'], finishers: 0, updatedAt: '', updatedBy: null, ...overrides });
+const path = (id: string, overrides: Partial<LearningPathListItem> = {}): LearningPathListItem => ({ id, title: id, status: 'PUBLISHED', articleIds: ['x1'], certificate: false, exam: null, finishers: 0, updatedAt: '', updatedBy: null, ...overrides });
 
 describe('the form of a learning path (ADR-0170 §5)', () => {
   it('needs a title to be saved, and a description and an article for the customers to see it', () => {
@@ -28,14 +28,22 @@ describe('the form of a learning path (ADR-0170 §5)', () => {
 });
 
 describe('the list of learning paths', () => {
-  const all = [path('Cobros'), path('Facturación', { status: 'DRAFT', articleIds: ['x2'] }), path('Vieja', { status: 'ARCHIVED' })];
-  const shown = (filters: object): string[] => shownPaths(all, { ...EVERY_PATH, ...filters }).map(({ id }) => id);
+  const all = [path('Cobros'), path('Facturación', { status: 'DRAFT' }), path('Vieja', { status: 'ARCHIVED' })];
+  const names = (query: string) => Object.values(pathsShown(all, query)).map((list) => list.map(({ id }) => id));
 
-  it('leaves the archived ones out unless they are asked for, and finds a title without its accents', () => {
-    expect(shown({})).toEqual(['Cobros', 'Facturación']);
-    expect(shown({ state: 'PUBLISHED' })).toEqual(['Cobros']);
-    expect(shown({ state: 'ARCHIVED' })).toEqual(['Vieja']);
-    expect(shown({ query: ' facturacion' })).toEqual(['Facturación']);
+  it('keeps the archived ones apart, and looks in all of them for a title, without its accents', () => {
+    expect(names(' ')).toEqual([['Cobros', 'Facturación'], ['Vieja']]);
+    expect(names(' facturacion')).toEqual([['Facturación'], []]);
+    expect(names('vieja')).toEqual([['Vieja'], []]);
+    expect(names('nada')).toEqual([[], []]);
+  });
+
+  it('gives each path six steps at most, the ones that end it counted', () => {
+    const ids = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
+    expect(listedSteps(ids.slice(0, 6), 0)).toEqual({ shown: ids.slice(0, 6), more: 0 });
+    expect(listedSteps(ids, 0)).toEqual({ shown: ids.slice(0, 5), more: 2 });
+    expect(listedSteps(ids.slice(0, 4), 2)).toEqual({ shown: ids.slice(0, 4), more: 0 });
+    expect(listedSteps(ids.slice(0, 5), 2)).toEqual({ shown: ids.slice(0, 3), more: 2 });
   });
 });
 
