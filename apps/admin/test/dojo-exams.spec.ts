@@ -11,13 +11,18 @@ import type { Workspace } from './support/seed';
 /** ADR-0170 §6: an exam from its first question to whoever passes it, in an article and at the end of a path. With `E2E_SCREENSHOTS=1` it also writes pictures for design review (git-ignored). */
 const part = (page: Page, name: string) => page.locator(`[data-part="${name}"]`);
 const press = (page: Page, key: string) => page.getByRole('button', { name: message(key), exact: true }).click();
-const question = (page: Page, number: number): Locator => page.getByRole('group', { name: message('dojo.exam.question', { number }), exact: true });
+/** The question that is open. */
+const question = (page: Page): Locator => part(page, 'exam-question');
+const heading = (page: Page): Locator => page.getByRole('heading', { level: 1 });
+const position = (number: number, count: number): string => message('dojo.exam.position', { number, count });
+/** Opens a question from the index, by its place, or the rules. */
+const openQuestion = (page: Page, number: number) => part(page, 'exam-row').nth(number - 1).click();
+const openRules = (page: Page) => part(page, 'exam-rules-row').click();
 /** The button of one question. */
 const buttonOf = (page: Page, key: 'moveUp' | 'removeOf' | 'addOptionTo', number: number): Locator => page.getByRole('button', { name: message(`dojo.exam.${key}`, { number }), exact: true });
-const writes = (page: Page, number: number, text: string) => question(page, number).getByLabel(message('dojo.exam.text'), { exact: true }).fill(text);
-async function writeOption(page: Page, number: number, option: number, text: string, right = false): Promise<void> {
-  await question(page, number).getByLabel(message('dojo.exam.option', { number: option }), { exact: true }).fill(text);
-  if (right) await question(page, number).getByLabel(message('dojo.exam.right', { number: option }), { exact: true }).check();
+const writes = (page: Page, text: string) => question(page).getByLabel(message('dojo.exam.text'), { exact: true }).fill(text);
+async function writeOption(page: Page, option: number, text: string): Promise<void> {
+  await question(page).getByLabel(message('dojo.exam.option', { number: option }), { exact: true }).fill(text);
 }
 /** What has the focus is above the bar at the foot of the form, never behind it. */
 async function expectFocusInSight(page: Page): Promise<void> {
@@ -56,34 +61,42 @@ test('an editor asks for an exam in an article, a customer misses it and then pa
   await picture(page, 'dojo-article-exam-none');
   await page.getByRole('link', { name: message('dojo.exam.card.create'), exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/dojo/articles/${id}/exam$`));
-  await expect(page.getByRole('heading', { level: 1, name: message('dojo.exam.title') })).toBeVisible();
-  await expect(page.getByRole('link', { name: message('shell.dojo.articles'), exact: true })).toHaveAttribute('aria-current', 'page');
+  await expect(heading(page)).toHaveText(message('dojo.exam.rules'));
+  await expect(page.getByRole('navigation', { name: message('dojo.exam.where'), exact: true })).toContainText('Invitar a tu equipo');
+  await expect(page.getByRole('link', { name: message('shell.dojo.articles'), exact: true }).first()).toHaveAttribute('aria-current', 'page');
   await picture(page, 'dojo-exam-empty');
 
   await page.getByLabel(message('dojo.exam.enabled.article'), { exact: true }).check();
   await press(page, 'dojo.exam.add');
-  await expect(question(page, 1).getByLabel(message('dojo.exam.text'), { exact: true })).toBeFocused();
+  await expect(question(page).getByLabel(message('dojo.exam.text'), { exact: true })).toBeFocused();
+  await openRules(page);
+  await expect(heading(page)).toBeFocused();
   await press(page, 'common.save');
   await expect(part(page, 'exam-error')).toHaveText(message('dojo.article.fixErrors'));
-  await expect(question(page, 1).getByLabel(message('dojo.exam.text'), { exact: true })).toBeFocused();
+  await expect(question(page).getByLabel(message('dojo.exam.text'), { exact: true })).toBeFocused();
+  await expect(part(page, 'exam-row')).toContainText(message('dojo.exam.faulty'));
   await picture(page, 'dojo-exam-errors');
 
-  await writes(page, 1, '¿Quién puede invitar a alguien?');
-  await writeOption(page, 1, 1, 'Cualquiera');
+  await writes(page, '¿Quién puede invitar a alguien?');
+  await writeOption(page, 1, 'Cualquiera');
   await page.keyboard.press('Enter'); // on to the second
   await page.keyboard.type('Quien administra la cuenta');
   await page.keyboard.press('Enter'); // and a third one, that is new
   await page.keyboard.type('Nadie');
-  await question(page, 1).getByLabel(message('dojo.exam.right', { number: 2 }), { exact: true }).check();
+  await question(page).getByLabel(message('dojo.exam.right', { number: 2 }), { exact: true }).check();
   await press(page, 'dojo.exam.add');
-  await writes(page, 2, 'La invitación vence a los siete días.');
-  await question(page, 2).getByLabel(message('dojo.exam.kind'), { exact: true }).selectOption('TRUE_FALSE');
-  await question(page, 2).getByLabel(message('dojo.exam.true'), { exact: true }).check();
+  await writes(page, 'La invitación vence a los siete días.');
+  await question(page).getByLabel(message('dojo.exam.kind'), { exact: true }).selectOption('TRUE_FALSE');
+  await question(page).getByLabel(message('dojo.exam.true'), { exact: true }).check();
+  await expect(part(page, 'exam-preview-option')).toHaveText([message('dojo.exam.true'), message('dojo.exam.false')]);
   await buttonOf(page, 'moveUp', 2).press('Enter');
   await expect(part(page, 'exam-moved')).toHaveText(message('dojo.exam.moved', { position: 1, count: 2 }));
   await expect(page.getByRole('button', { name: message('dojo.exam.moveDown', { number: 1 }), exact: true })).toBeFocused();
   await page.keyboard.press('Enter'); // the focus went up with it, and it goes back down
-  await expect(question(page, 1).getByLabel(message('dojo.exam.text'), { exact: true })).toHaveValue('¿Quién puede invitar a alguien?');
+  await expect(heading(page)).toHaveText(position(2, 2));
+  await openQuestion(page, 1);
+  await expect(question(page).getByLabel(message('dojo.exam.text'), { exact: true })).toHaveValue('¿Quién puede invitar a alguien?');
+  await openRules(page);
   await expect(part(page, 'exam-pass-mark')).toContainText(message('dojo.exam.needed', { needed: 2, count: 2 }));
   await save(page);
   await expect(part(page, 'exam-status')).toHaveText(message('common.stateTag.on'));
@@ -98,13 +111,17 @@ test('an editor asks for an exam in an article, a customer misses it and then pa
   expect((await customer.customerArticlesRead(id)).completion).not.toBeNull();
 
   await page.reload();
+  await expect(part(page, 'exam-fact')).toHaveText(message('dojo.exam.fact.single'));
+  await expect(part(page, 'exam-row').first()).toContainText(message('dojo.exam.missedBy', { missed: 1, count: 1 }));
+  await picture(page, 'dojo-exam');
+  await openRules(page);
   await expect(part(page, 'exam-results')).toContainText(message('dojo.exam.results.answered', { count: 1 }, 1));
-  await expect(question(page, 1)).toContainText(message('dojo.exam.missed', { missed: 1, count: 1 }));
   await expect(part(page, 'completer')).toContainText('Ana Rojas');
   await expect(part(page, 'completer').getByRole('link')).toHaveCount(0); // who has only Dojo has no contacts
-  await picture(page, 'dojo-exam');
+  await picture(page, 'dojo-exam-rules');
 
-  await writes(page, 1, '¿Quién invita?');
+  await openQuestion(page, 1);
+  await writes(page, '¿Quién invita?');
   await part(page, 'back').click();
   await page.getByRole('dialog').getByRole('button', { name: message('config.unsavedChanges.leave'), exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Invitar a tu equipo' })).toBeVisible();
@@ -120,15 +137,16 @@ test('the exam of a path names where each question is reviewed, and says so when
   await world.asAgent.learningPathsPublish(path.id, { expectedVersion: path.version });
   await signIn(page, world.agent);
   await page.goto(`/dojo/paths/${path.id}/exam`);
-  await expect(page.getByRole('link', { name: message('shell.dojo.paths'), exact: true })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('link', { name: message('shell.dojo.paths'), exact: true }).first()).toHaveAttribute('aria-current', 'page');
   await page.getByLabel(message('dojo.exam.enabled.path'), { exact: true }).check();
   await press(page, 'dojo.exam.add');
-  await writes(page, 1, 'La invitación vence a los siete días.');
-  await question(page, 1).getByLabel(message('dojo.exam.kind'), { exact: true }).selectOption('TRUE_FALSE');
-  await question(page, 1).getByLabel(message('dojo.exam.true'), { exact: true }).check();
+  await writes(page, 'La invitación vence a los siete días.');
+  await question(page).getByLabel(message('dojo.exam.kind'), { exact: true }).selectOption('TRUE_FALSE');
+  await question(page).getByLabel(message('dojo.exam.true'), { exact: true }).check();
   await press(page, 'common.save');
   await expect(part(page, 'exam-question-review')).toContainText(message('dojo.exam.reasons.review.REVIEW'));
-  await question(page, 1).getByLabel(message('dojo.exam.review'), { exact: true }).selectOption({ label: 'Invitar a tu equipo' });
+  await question(page).getByLabel(message('dojo.exam.review'), { exact: true }).selectOption({ label: 'Invitar a tu equipo' });
+  await expect(part(page, 'exam-open-article')).toHaveAttribute('href', `/dojo/articles/${team}`);
   await save(page);
   await picture(page, 'dojo-path-exam');
 
@@ -157,8 +175,10 @@ test('what has the focus is never behind the bar that stays at the foot of the f
   const id = await written(world, 'Invitar a tu equipo');
   await signIn(page, world.agent);
   await page.goto(`/dojo/articles/${id}/exam`);
+  await expect(part(page, 'exam-save')).toBeInViewport();
   for (const height of [900, 844, 720, 640, 568]) {
     await page.setViewportSize({ width: 390, height });
+    if (await part(page, 'exam-all').isVisible()) await part(page, 'exam-all').click();
     await press(page, 'dojo.exam.add');
     await expectFocusInSight(page);
     for (let option = 0; option < 4; option += 1) {
@@ -179,7 +199,7 @@ test('two people in one exam lose nothing of what either wrote', async ({ page }
   const { version } = await world.asAgent.examsSave('article', id, content);
   await signIn(page, await dojoPersonOf(world, 'Bruno', 'EDITOR'), /\/dojo$/);
   await page.goto(`/dojo/articles/${id}/exam`);
-  await writes(page, 1, 'La invitación vence a los siete días.');
+  await writes(page, 'La invitación vence a los siete días.');
   await world.asAgent.examsSave('article', id, { ...content, expectedVersion: version, questions: [...content.questions, trueOrFalse('Cualquiera puede invitar.', false)] });
   await press(page, 'common.save');
   await expect(part(page, 'exam-conflict')).toContainText(message('dojo.exam.conflict.title'));
@@ -189,4 +209,37 @@ test('two people in one exam lose nothing of what either wrote', async ({ page }
   await press(page, 'dojo.exam.conflict.keepMine');
   await expect(part(page, 'exam-save-state')).toHaveText(message('dojo.article.saved'));
   expect((await world.asAgent.examsRead('article', id)).questions.map(({ text }) => text)).toEqual(['La invitación vence a los siete días.']);
+});
+
+test('the three columns become steps on a small screen, and the question that is often missed is told apart', async ({ page }) => {
+  test.setTimeout(150_000);
+  const world = await seedWorkspace();
+  const id = await written(world, 'Invitar a tu equipo');
+  const questions = ['¿Cuándo se envía lo que registras sin señal?', '¿Quiénes pueden invitar a otras personas?', 'Conviene esperar a que diga «Guardado» antes de salir de Documentos.', 'La aplicación recuerda tu sesión aunque cambies de teléfono.'];
+  await world.asAgent.examsSave('article', id, { expectedVersion: 0, enabled: true, passMark: 75, attemptsPerDay: 3, shuffled: false, certificate: false, questions: questions.map((text) => trueOrFalse(text, false)) });
+  for (const [name, saidTo] of [['Ana Rojas', 'TRUE'], ['Luis Soto', 'TRUE'], ['Marta Díaz', 'FALSE']] as const) {
+    const customer = await customerOf(world, name);
+    const exam = await customer.customerExamsRead(id);
+    await customer.customerExamsAnswer(id, answering(exam, Object.fromEntries(questions.map((text, at) => [text, at === 3 ? saidTo : 'FALSE']))));
+  }
+  await signIn(page, world.agent);
+  await page.goto(`/dojo/articles/${id}/exam`);
+  await expect(heading(page)).toHaveText(position(4, 4));
+  await expect(part(page, 'exam-question-missed')).toContainText(message('dojo.exam.often.title', { missed: 2, count: 3 }));
+  await picture(page, 'dojo-exam-often'); // the narrow ones show the index alone
+  await page.setViewportSize({ width: 1100, height: 800 });
+  await expect(part(page, 'exam-preview')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1100);
+  if (process.env.E2E_SCREENSHOTS === '1') await page.screenshot({ path: '.impeccable/review/dojo-exam-often-middle.png', fullPage: true });
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(part(page, 'exam-question')).toBeHidden();
+  await openQuestion(page, 4);
+  await expect(heading(page)).toHaveText(position(4, 4));
+  await expect(heading(page)).toBeFocused();
+  await expect(part(page, 'exam-index')).toBeHidden();
+  await picture(page, 'dojo-exam-step');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await part(page, 'exam-all').click();
+  await expect(part(page, 'exam-row').nth(3)).toBeFocused();
 });

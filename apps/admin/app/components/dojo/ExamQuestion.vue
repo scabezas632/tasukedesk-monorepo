@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, useId, useTemplateRef } from 'vue';
 import type { ExamArticle } from '@tasuke/sdk';
-import { isUnreviewed, MAX_OPTION_TEXT, MAX_QUESTION_OPTIONS, MAX_QUESTION_TEXT, MIN_QUESTION_OPTIONS, newOption, QUESTION_KINDS, questionOfKind, withRight } from '../../utils/exams';
+import { isOftenMissed, isUnreviewed, MAX_OPTION_TEXT, MAX_QUESTION_OPTIONS, MAX_QUESTION_TEXT, MIN_QUESTION_OPTIONS, newOption, QUESTION_KINDS, questionOfKind, withRight } from '../../utils/exams';
 import type { QuestionFaults, QuestionForm, QuestionKind } from '../../utils/exams';
 import UiButton from '../ui/UiButton.vue';
 import UiIcon from '../ui/UiIcon.vue';
@@ -10,10 +10,11 @@ import UiNotice from '../ui/UiNotice.vue';
 import UiSelect from '../ui/UiSelect.vue';
 
 /**
- * ADR-0170 §6: one question of an exam: what it asks, how it is answered, what is right and, in the exam of a path, which of its articles reviews it. `tally`: how many people were asked it as
- * it is saved and how many of them missed it, never who.
+ * ADR-0170 §6: the question that is open: what it asks, how it is answered, what is right and where it is reviewed. `tally`: how many people were asked it as it is saved and how many of them
+ * missed it, never who. Moving and removing it are asked of whoever holds the exam. `articleId`: the article an exam is of, when it is of one.
  */
-const props = defineProps<{ number: number; ofPath: boolean; articles: readonly ExamArticle[]; faults?: QuestionFaults | undefined; tally?: { readonly asked: number; readonly missed: number } | undefined }>();
+const props = defineProps<{ number: number; count: number; ofPath: boolean; articleId: string; articles: readonly ExamArticle[]; faults?: QuestionFaults | undefined; tally?: { readonly asked: number; readonly missed: number } | undefined }>();
+const emit = defineEmits<{ move: [offset: -1 | 1]; remove: [] }>();
 const question = defineModel<QuestionForm>({ required: true });
 const { t, te, n } = useI18n();
 const id = useId();
@@ -30,6 +31,9 @@ const ANSWERS = [true, false] as const;
 
 /** Its article left the path: whoever misses it has nowhere to review it, so it is said before it is saved. */
 const gone = computed(() => isUnreviewed(question.value, props.articles));
+const often = computed(() => (props.tally !== undefined && isOftenMissed(props.tally) ? props.tally : undefined));
+/** The article that explains it: the one of the exam, or the one chosen among those of its path. */
+const reviewed = computed(() => (!props.ofPath ? props.articleId : gone.value ? null : question.value.reviewArticleId));
 const reviews = computed(() => props.articles.map((article) => ({ value: article.id, label: article.published ? article.title : t('dojo.exam.reviewUnseen', { title: article.title }) })));
 
 /** The focus stays among the options: on the text of one, or on the button that takes it away. */
@@ -58,18 +62,67 @@ function nextOption(at: number): void {
 </script>
 
 <template>
-  <div
+  <section
     ref="root"
     class="question"
+    :aria-labelledby="`${id}-heading`"
+    data-part="exam-question"
   >
+    <div class="question__head">
+      <h1
+        :id="`${id}-heading`"
+        tabindex="-1"
+        data-part="exam-heading"
+      >
+        {{ t('dojo.exam.position', { number: n(number), count: n(count) }) }}
+      </h1>
+      <div class="question__actions">
+        <UiButton
+          variant="icon"
+          :disabled="number === 1"
+          :aria-label="t('dojo.exam.moveUp', { number: n(number) })"
+          data-part="exam-question-up"
+          @click="emit('move', -1)"
+        >
+          <UiIcon name="arrow-up" />
+        </UiButton>
+        <UiButton
+          variant="icon"
+          :disabled="number === count"
+          :aria-label="t('dojo.exam.moveDown', { number: n(number) })"
+          data-part="exam-question-down"
+          @click="emit('move', 1)"
+        >
+          <UiIcon name="arrow-down" />
+        </UiButton>
+        <UiButton
+          variant="icon"
+          :aria-label="t('dojo.exam.removeOf', { number: n(number) })"
+          data-part="exam-question-remove"
+          @click="emit('remove')"
+        >
+          <UiIcon name="trash" />
+        </UiButton>
+      </div>
+    </div>
+    <UiNotice
+      v-if="often"
+      tone="warning"
+      :title="t('dojo.exam.often.title', { missed: n(often.missed), count: n(often.asked) })"
+      silent
+      data-part="exam-question-missed"
+    >
+      {{ t('dojo.exam.often.hint') }}
+    </UiNotice>
     <!-- One line for the API: a line break typed or pasted is a space. -->
     <UiInput
       :model-value="question.text"
       :label="t('dojo.exam.text')"
       :error="said('text', faults?.text)"
       :maxlength="MAX_QUESTION_TEXT"
-      :rows="2"
+      :rows="1"
       multiline
+      class="question__text"
       data-part="exam-question-text"
       @update:model-value="change({ text: $event.replace(/[\r\n]+/g, ' ') })"
     />
@@ -84,14 +137,15 @@ function nextOption(at: number): void {
     <fieldset
       class="question__options"
       tabindex="-1"
-      :aria-describedby="faults?.options ? `${id}-options-error` : `${id}-mark`"
+      :aria-describedby="faults?.options ? `${id}-options-error` : question.kind === 'TRUE_FALSE' ? undefined : `${id}-mark`"
       :data-invalid="faults?.options ? 'true' : undefined"
       data-part="exam-question-options"
     >
       <legend class="question__label">
-        {{ question.kind === 'TRUE_FALSE' ? t('dojo.exam.answer') : t('dojo.exam.options') }}
+        {{ question.kind === 'TRUE_FALSE' ? t('dojo.exam.rightAnswer') : t('dojo.exam.options') }}
       </legend>
       <p
+        v-if="question.kind !== 'TRUE_FALSE'"
         :id="`${id}-mark`"
         class="question__hint"
       >
@@ -184,14 +238,15 @@ function nextOption(at: number): void {
       data-part="exam-question-review"
       @update:model-value="change({ reviewArticleId: $event === '' ? null : $event })"
     />
-    <p
-      v-if="tally && tally.asked > 0"
-      class="cfg-muted"
-      data-part="exam-question-missed"
+    <NuxtLink
+      v-if="reviewed"
+      class="question__open"
+      :to="`/dojo/articles/${reviewed}`"
+      data-part="exam-open-article"
     >
-      {{ t('dojo.exam.missed', { missed: n(tally.missed), count: n(tally.asked) }) }}
-    </p>
-  </div>
+      {{ t('dojo.exam.openArticle') }}
+    </NuxtLink>
+  </section>
 </template>
 
 <style scoped>
@@ -203,8 +258,41 @@ function nextOption(at: number): void {
   min-width: 0;
 }
 
-.question p {
+.question p,
+.question h1 {
   margin: 0;
+}
+
+.question h1 {
+  font-size: var(--text-lg);
+  overflow-wrap: anywhere;
+}
+
+.question__head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  align-items: center;
+  justify-content: space-between;
+}
+
+.question__actions {
+  display: flex;
+  margin-inline-start: auto;
+}
+
+.question__open {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  min-height: var(--tap);
+  font-weight: 700;
+}
+
+/* As tall as what is asked. */
+.question__text :deep(.field__control) {
+  field-sizing: content;
+  resize: none;
 }
 
 .question__select {

@@ -8626,7 +8626,6 @@
       "title": "Examen",
       "description": "Preguntas que se corrigen solas. Quien no aprueba ve cuáles falló y dónde repasarlas.",
       "of": "Examen de «{title}»",
-      "settings": "Cómo se pide",
       "enabled": {
         "article": "Pedir el examen para completar el artículo",
         "path": "Pedir el examen para completar la ruta"
@@ -8637,8 +8636,7 @@
       "attemptsPerDay": "Intentos por día",
       "attemptsHint": "Cada intento vuelve a estar disponible 24 horas después de usarlo.",
       "shuffled": "Mostrar las preguntas y las opciones en orden al azar",
-      "questions": "Preguntas",
-      "noQuestions": "El examen aún no tiene preguntas.",
+      "noQuestions": "El examen aún no tiene preguntas. Agrega la primera con «Agregar pregunta».",
       "add": "Agregar pregunta",
       "question": "Pregunta {number}",
       "text": "Qué se pregunta",
@@ -8651,8 +8649,7 @@
       "options": "Opciones",
       "mark": {
         "ONE": "Marca la correcta.",
-        "SEVERAL": "Marca todas las correctas.",
-        "TRUE_FALSE": "Marca la correcta."
+        "SEVERAL": "Marca todas las correctas."
       },
       "option": "Opción {number}",
       "right": "La opción {number} es correcta",
@@ -8665,14 +8662,11 @@
       "review": "Dónde se repasa",
       "chooseReview": "Elige un artículo",
       "reviewUnseen": "{title} (los clientes no lo ven)",
-      "missed": "Personas que la fallaron: {missed} de {count}.",
       "moveUp": "Subir la pregunta {number}",
       "moveDown": "Bajar la pregunta {number}",
       "moved": "La pregunta quedó en el lugar {position} de {count}.",
-      "remove": "Quitar",
       "removeOf": "Quitar la pregunta {number}",
       "removed": "Se quitó la pregunta {number}.",
-      "details": "Estado del examen",
       "notes": {
         "on": {
           "article": "Los clientes completan el artículo al aprobarlo.",
@@ -8683,7 +8677,6 @@
           "path": "Los clientes no lo ven: completan la ruta al terminar sus artículos."
         }
       },
-      "changes": "Lo que guardes se aplica enseguida, y nadie pierde lo que ya completó o aprobó.",
       "results": {
         "title": "Cómo les fue",
         "answered": "{count} persona lo hizo en los últimos 12 meses. | {count} personas lo hicieron en los últimos 12 meses.",
@@ -8733,7 +8726,36 @@
         "summary": "{questions}, se aprueba con {right}",
         "right": "{count} correcta | {count} correctas",
         "addLabel": "Agregar el examen"
-      }
+      },
+      "where": "Dónde estás",
+      "rules": "Reglas",
+      "index": "Índice del examen",
+      "all": "Todas las preguntas",
+      "rulesSummary": "{needed} de {count}, {attempts}",
+      "perDay": "{count} intento por día | {count} intentos por día",
+      "missedBy": "{missed} de {count} la fallaron",
+      "faulty": "Falta algo",
+      "often": {
+        "title": "{missed} de {count} personas la fallaron",
+        "hint": "Mira si la pregunta se entiende o si el artículo no lo explica."
+      },
+      "position": "Pregunta {number} de {count}",
+      "openArticle": "Abrir el artículo",
+      "keeps": "Nadie pierde lo que ya aprobó.",
+      "fact": {
+        "none": "Nadie lo hizo todavía",
+        "single": "1 persona lo hizo y aprobó",
+        "singleFailed": "1 persona lo hizo y no aprobó",
+        "all": "{count} personas lo hicieron y las {count} aprobaron",
+        "some": "{count} personas lo hicieron y {passed} aprobó | {count} personas lo hicieron y {passed} aprobaron",
+        "nobody": "{count} personas lo hicieron y nadie aprobó"
+      },
+      "preview": {
+        "title": "Como la ve el cliente",
+        "note": "El cliente nunca ve la respuesta correcta, ni siquiera al fallar.",
+        "unwritten": "Aquí va la pregunta"
+      },
+      "rightAnswer": "Respuesta correcta"
     },
     "certificate": {
       "label": {

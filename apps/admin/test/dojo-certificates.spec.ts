@@ -33,6 +33,7 @@ test('an editor gives a certificate with an exam, a customer gets it, and the ed
 
   await signIn(page, await dojoPersonOf(world, 'Bruno', 'EDITOR'), /\/dojo$/);
   await page.goto(`/dojo/articles/${id}/exam`);
+  await part(page, 'exam-rules-row').click();
   await expect(part(page, 'completer')).toContainText('Ana Rojas');
   await expect(part(page, 'completer-certificate')).toHaveCount(0);
   await option(page, 'article').check();
@@ -46,6 +47,7 @@ test('an editor gives a certificate with an exam, a customer gets it, and the ed
   expect((await customer.customerCertificatesList()).items).toMatchObject([{ id, title: 'Invitar a tu equipo' }]); // also of what was passed before
   expect(await customer.customerCertificatesOpen(id)).toMatchObject({ name: 'Ana Rojas', academyName: 'Academia de obras', examNumber: 1 });
   await page.reload();
+  await part(page, 'exam-rules-row').click();
   await expect(part(page, 'certificate-no-name')).toHaveCount(0);
   const line = part(page, 'completer-certificate');
   await expect(line).toContainText(message('dojo.completers.certificate.issued', { date: '' }).replace(/\W+$/, ''));

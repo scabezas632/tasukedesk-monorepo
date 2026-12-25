@@ -1,20 +1,21 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from 'vue';
-import type { Exam, ExamQuestion } from '@tasuke/sdk';
-import { answersNeeded, examContent, examFaults, examForm, isFaultless, MAX_ATTEMPTS_PER_DAY, partRefused, sameExam } from '../../utils/exams';
-import type { ExamActions, ExamFaults, ExamForm, ExamRefusal } from '../../utils/exams';
+import { computed, nextTick, ref, shallowRef, useId, useTemplateRef, watch } from 'vue';
+import type { Exam, ExamQuestion as SavedQuestion } from '@tasuke/sdk';
+import { answersNeeded, examContent, examFaults, examForm, isFaultless, isOftenMissed, newQuestion, partRefused, sameExam } from '../../utils/exams';
+import type { ExamActions, ExamFaults, ExamForm, ExamRefusal, QuestionForm } from '../../utils/exams';
 import { formatDateTime } from '../../utils/format';
+import { movedIds } from '../../utils/moved-ids';
 import { problemCode, problemMessageKey } from '../../utils/problem';
 import UiButton from '../ui/UiButton.vue';
-import UiCheckbox from '../ui/UiCheckbox.vue';
-import UiInput from '../ui/UiInput.vue';
+import UiIcon from '../ui/UiIcon.vue';
 import UiNotice from '../ui/UiNotice.vue';
 import UiStateTag from '../ui/UiStateTag.vue';
-import CertificateOption from './CertificateOption.vue';
-import CompleterList from './CompleterList.vue';
 import EditorBar from './EditorBar.vue';
-import EditorColumns from './EditorColumns.vue';
-import ExamQuestions from './ExamQuestions.vue';
+import ExamIndex from './ExamIndex.vue';
+import ExamPreview from './ExamPreview.vue';
+import ExamQuestion from './ExamQuestion.vue';
+import ExamResults from './ExamResults.vue';
+import ExamRules from './ExamRules.vue';
 
 /**
  * ADR-0170 §6, §9: the exam of an article or of a learning path, for whoever publishes in its product. While the customers are not asked for it, it may be saved half written; once they are, what
@@ -22,11 +23,15 @@ import ExamQuestions from './ExamQuestions.vue';
  *
  * Every change names the version the agent read, so nobody writes over somebody else's: when the exam moved on, what was changed here stays and the agent chooses between it and what is saved.
  * The editor holds the exam from the moment it opens (`exam` is read once) and tells its page what it became (`changed`).
+ *
+ * One thing is open at a time, the rules or a question, beside the index of them all and what the customer sees of it. Where the page is too narrow for that they are steps: the index, then what
+ * was chosen in its place. `context`: the name of its product, when that is not the one in use.
  */
-const props = defineProps<{ exam: Exam; academyName: string | null; contacts?: boolean; actions: ExamActions }>();
+const props = defineProps<{ exam: Exam; academyName: string | null; contacts?: boolean; context?: string; actions: ExamActions }>();
 const emit = defineEmits<{ changed: [exam: Exam]; dirty: [dirty: boolean] }>();
 const { t, te, n, locale } = useI18n();
 const root = useTemplateRef<HTMLElement>('root');
+const formId = useId();
 const subject = props.exam.kind === 'PATH' ? 'path' : 'article';
 
 const current = shallowRef(props.exam);
@@ -36,6 +41,66 @@ const form = ref<ExamForm>(examForm(props.exam));
 const saved = ref<ExamForm>(examForm(props.exam));
 const dirty = computed(() => !sameExam(form.value, saved.value));
 watch(dirty, (value) => emit('dirty', value), { immediate: true });
+
+const RULES = 'rules';
+/** The first question worth correcting, or the first; an exam without any opens on its rules. */
+const firstToOpen = ({ questions }: Exam): string => (questions.find(isOftenMissed) ?? questions[0])?.id ?? RULES;
+const open = ref(firstToOpen(props.exam));
+/** Whether what is open was asked for: on a narrow screen it takes the place of the index, which comes first. */
+const entered = ref(false);
+const at = computed(() => form.value.questions.findIndex(({ id }) => id === open.value));
+const question = computed(() => form.value.questions[at.value]);
+const tally = computed(() => current.value.questions.find(({ id }) => id === open.value));
+
+/** The focus takes the first of these that can be used. */
+async function focusOn(...selectors: readonly string[]): Promise<void> {
+  await nextTick();
+  for (const selector of selectors) {
+    const control = root.value?.querySelector<HTMLButtonElement>(selector);
+    if (control != null && control.disabled !== true) return control.focus();
+  }
+}
+const HEADING = '[data-part="exam-heading"]';
+const INVALID = '.exam__centre [aria-invalid="true"], .exam__centre [data-invalid="true"]';
+const ADD = '[data-part="exam-question-add"]';
+function choose(item: string, ...focus: readonly string[]): void {
+  open.value = item;
+  entered.value = true;
+  void focusOn(...(focus.length > 0 ? focus : [HEADING]));
+}
+function showIndex(focus: string): void {
+  entered.value = false;
+  void focusOn(focus);
+}
+
+const said = ref('');
+const write = (written: QuestionForm): void => void (form.value = { ...form.value, questions: form.value.questions.map((one) => (one.id === written.id ? written : one)) });
+function add(): void {
+  const added = newQuestion(props.exam.kind === 'PATH' ? current.value.articles : []);
+  form.value = { ...form.value, questions: [...form.value.questions, added] };
+  said.value = '';
+  choose(added.id, '[data-part="exam-question-text"] textarea');
+}
+function move(offset: -1 | 1): void {
+  const order = movedIds(form.value.questions.map(({ id }) => id), open.value, offset);
+  if (order === undefined) return;
+  form.value = { ...form.value, questions: order.flatMap((id) => form.value.questions.find((one) => one.id === id) ?? []) };
+  said.value = t('dojo.exam.moved', { position: n(order.indexOf(open.value) + 1), count: n(order.length) });
+  const [up, down] = ['[data-part="exam-question-up"]', '[data-part="exam-question-down"]'];
+  void focusOn(...(offset === -1 ? [up, down] : [down, up]));
+}
+function remove(): void {
+  const gone = at.value;
+  const left = form.value.questions.filter((_, index) => index !== gone);
+  form.value = { ...form.value, questions: left };
+  said.value = t('dojo.exam.removed', { number: n(gone + 1) });
+  const next = left[gone] ?? left[gone - 1];
+  if (next !== undefined) choose(next.id, '[data-part="exam-question-remove"]');
+  else {
+    open.value = RULES;
+    showIndex(ADD);
+  }
+}
 
 const faults = shallowRef<ExamFaults>({ byQuestion: {} });
 const refusal = ref<ExamRefusal>();
@@ -56,26 +121,49 @@ function adopt(exam: Exam): void {
   version = exam.version;
   form.value = examForm(exam);
   saved.value = examForm(exam);
+  if (open.value !== RULES && exam.questions.every(({ id }) => id !== open.value)) open.value = firstToOpen(exam);
   emit('changed', exam);
 }
 
-/** Says what is wrong and takes the agent to the first of it. */
+/** Says what is wrong, opens the first of what has something wrong and takes the agent to its field. */
 function mark(found: ExamFaults): void {
   faults.value = found;
-  void nextTick(() => root.value?.querySelector<HTMLElement>('[aria-invalid="true"], [data-invalid="true"]')?.focus());
+  if (found.passMark !== undefined || found.attemptsPerDay !== undefined) return choose(RULES, INVALID);
+  if (found.questions !== undefined) {
+    open.value = RULES;
+    return showIndex(ADD);
+  }
+  const first = form.value.questions.find(({ id }) => found.byQuestion[id] !== undefined);
+  if (first !== undefined) choose(first.id, INVALID);
 }
-const said = (code: string): string => t(problemMessageKey(code, (key) => te(key)));
+const saying = (code: string): string => t(problemMessageKey(code, (key) => te(key)));
 const needed = computed(() => {
   const [mark, count] = [Number(form.value.passMark), form.value.questions.length];
   return count === 0 || !Number.isInteger(mark) || mark < 1 || mark > 100 ? undefined : t('dojo.exam.needed', { needed: n(answersNeeded(mark, count)), count: n(count) });
 });
+const rulesSummary = computed(() => {
+  const [passMark, attempts, count] = [Number(form.value.passMark), Number(form.value.attemptsPerDay), form.value.questions.length];
+  const perDay = Number.isInteger(attempts) && attempts >= 1 ? t('dojo.exam.perDay', { count: n(attempts) }, attempts) : '';
+  if (count === 0 || !Number.isInteger(passMark) || passMark < 1 || passMark > 100 || perDay === '') return perDay;
+  return t('dojo.exam.rulesSummary', { needed: n(answersNeeded(passMark, count)), count: n(count), attempts: perDay });
+});
+/** How people do, in one line at the head. */
+const fact = computed(() => {
+  const { answered, passed } = current.value;
+  if (answered === 0) return t('dojo.exam.fact.none');
+  if (answered === 1) return t(`dojo.exam.fact.${passed === 0 ? 'singleFailed' : 'single'}`);
+  if (passed === 0) return t('dojo.exam.fact.nobody', { count: n(answered) });
+  return passed === answered ? t('dojo.exam.fact.all', { count: n(answered) }) : t('dojo.exam.fact.some', { count: n(answered), passed: n(passed) }, passed);
+});
+const of = computed(() => (subject === 'path' ? { section: t('shell.dojo.paths'), root: '/dojo/paths' } : { section: t('shell.dojo.articles'), root: '/dojo' }));
+const to = computed(() => `${subject === 'path' ? '/dojo/paths' : '/dojo/articles'}/${current.value.id}`);
 const questionsError = computed(() => {
   const reason = faults.value.questions;
   return reason === undefined ? undefined : t(`dojo.exam.reasons.questions.${reason}`);
 });
 const formError = computed(() => {
   if (!isFaultless(faults.value)) return t('dojo.article.fixErrors');
-  return refusal.value === undefined ? undefined : said(refusal.value.code);
+  return refusal.value === undefined ? undefined : saying(refusal.value.code);
 });
 
 /** The API refused what was sent. When the exam moved on, what is saved is read: beside what the agent changed, or in its place when they had changed nothing. */
@@ -153,7 +241,7 @@ function editionOf({ updatedAt, updatedBy }: Exam): string | undefined {
   const date = formatDateTime(updatedAt, locale.value);
   return updatedBy === null ? t('dojo.article.editedOn', { date }) : t('dojo.article.editedAt', { date, name: updatedBy.displayName });
 }
-function rightOf({ kind, options, answer: right }: ExamQuestion): string {
+function rightOf({ kind, options, answer: right }: SavedQuestion): string {
   if (kind === 'TRUE_FALSE') return right === null ? '' : t(`dojo.exam.${right}`);
   return options.flatMap((option) => (option.right ? [option.text] : [])).join(', ');
 }
@@ -166,6 +254,46 @@ const saveState = computed(() => (dirty.value ? t('dojo.article.unsaved') : sett
     class="exam"
     data-part="exam-editor"
   >
+    <div class="exam__head">
+      <nav
+        :aria-label="t('dojo.exam.where')"
+        class="exam__crumbs"
+      >
+        <NuxtLink :to="of.root">
+          {{ of.section }}
+        </NuxtLink>
+        <UiIcon
+          name="chevron-right"
+          :size="14"
+        />
+        <NuxtLink
+          :to="to"
+          data-part="back"
+        >
+          {{ current.title }}
+        </NuxtLink>
+        <!-- Its mark goes with it to the next line. -->
+        <span class="exam__here">
+          <UiIcon
+            name="chevron-right"
+            :size="14"
+          />
+          <span aria-current="page">{{ t('dojo.exam.title') }}</span>
+        </span>
+      </nav>
+      <div class="exam__facts">
+        <span
+          v-if="context"
+          data-part="context"
+        >{{ context }}</span>
+        <UiStateTag
+          :state="current.enabled ? 'on' : 'off'"
+          data-part="exam-status"
+        />
+        <span data-part="exam-fact">{{ fact }}</span>
+      </div>
+    </div>
+
     <UiNotice
       v-if="movedOn"
       tone="warning"
@@ -210,177 +338,272 @@ const saveState = computed(() => (dirty.value ? t('dojo.article.unsaved') : sett
       </template>
     </UiNotice>
 
-    <EditorColumns>
-      <form
-        class="cfg-card exam__form"
-        novalidate
-        @submit.prevent="save"
+    <p
+      class="sr-only"
+      role="status"
+      data-part="exam-moved"
+    >
+      {{ said }}
+    </p>
+
+    <div class="exam__body">
+      <div
+        class="exam__columns"
+        data-part="exam-columns"
+        :data-view="entered ? 'item' : 'index'"
       >
-        <section class="exam__settings">
-          <h2>{{ t('dojo.exam.settings') }}</h2>
-          <div>
-            <UiCheckbox
-              v-model="form.enabled"
-              :label="t(`dojo.exam.enabled.${subject}`)"
-              data-part="exam-enabled"
-            />
-            <p class="exam__hint">
-              {{ t('dojo.exam.enabledHint') }}
-            </p>
-          </div>
-          <div class="exam__numbers">
-            <UiInput
-              v-model="form.passMark"
-              type="number"
-              :label="t('dojo.exam.passMark')"
-              :hint="needed"
-              :error="faults.passMark && t('dojo.exam.reasons.passMark')"
-              :control-attrs="{ min: '1', max: '100', step: '1', inputmode: 'numeric' }"
-              data-part="exam-pass-mark"
-            />
-            <UiInput
-              v-model="form.attemptsPerDay"
-              type="number"
-              :label="t('dojo.exam.attemptsPerDay')"
-              :hint="t('dojo.exam.attemptsHint')"
-              :error="faults.attemptsPerDay && t('dojo.exam.reasons.attemptsPerDay', { max: n(MAX_ATTEMPTS_PER_DAY) })"
-              :control-attrs="{ min: '1', max: String(MAX_ATTEMPTS_PER_DAY), step: '1', inputmode: 'numeric' }"
-              data-part="exam-attempts"
-            />
-          </div>
-          <UiCheckbox
-            v-model="form.shuffled"
-            :label="t('dojo.exam.shuffled')"
-            data-part="exam-shuffled"
-          />
-          <CertificateOption
-            v-if="subject === 'article'"
-            v-model="form.certificate"
-            of="article"
-            :academy-name="academyName"
-          />
-        </section>
-        <ExamQuestions
-          v-model="form.questions"
-          :of-path="subject === 'path'"
-          :articles="current.articles"
+        <!-- Where the index is alone, the heading of what is open is not on screen. -->
+        <h1 class="exam__narrow-title">
+          {{ t('dojo.exam.title') }}
+        </h1>
+        <ExamIndex
+          class="exam__index"
+          :open="question ? question.id : RULES"
+          :questions="form.questions"
           :saved="current.questions"
-          :faults="faults.byQuestion"
+          :articles="current.articles"
+          :rules-summary="rulesSummary"
+          :faults="faults"
           :error="questionsError"
+          @choose="choose"
+          @add="add"
         />
-        <EditorBar
-          part="exam"
-          :error="formError"
-          :status="saveState"
+        <form
+          :id="formId"
+          class="exam__centre"
+          novalidate
+          @submit.prevent="save"
         >
           <UiButton
-            type="submit"
-            :busy="busy"
-            data-part="exam-save"
+            class="exam__all"
+            variant="quiet"
+            data-part="exam-all"
+            @click="showIndex(`[data-item='${open}']`)"
           >
-            {{ t('common.save') }}
+            <UiIcon
+              name="chevron-left"
+              :size="18"
+            />{{ t('dojo.exam.all') }}
           </UiButton>
-        </EditorBar>
-      </form>
-
-      <template #side>
-        <section
-          class="cfg-card exam__facts"
-          :aria-label="t('dojo.exam.details')"
-          data-part="exam-facts"
-        >
-          <p>
-            <UiStateTag
-              :state="current.enabled ? 'on' : 'off'"
-              data-part="exam-status"
-            />
-          </p>
-          <p data-part="exam-note">
-            {{ t(`dojo.exam.notes.${current.enabled ? 'on' : 'off'}.${subject}`) }}
-          </p>
-          <p v-if="current.enabled">
-            {{ t('dojo.exam.changes') }}
-          </p>
-          <p
-            v-if="editionOf(current)"
-            class="cfg-muted"
+          <ExamQuestion
+            v-if="question"
+            :key="question.id"
+            :model-value="question"
+            :number="at + 1"
+            :count="form.questions.length"
+            :of-path="subject === 'path'"
+            :article-id="current.id"
+            :articles="current.articles"
+            :faults="faults.byQuestion[question.id]"
+            :tally="tally"
+            @update:model-value="write"
+            @move="move"
+            @remove="remove"
+          />
+          <ExamRules
+            v-else
+            v-model="form"
+            :subject="subject"
+            :faults="faults"
+            :needed="needed"
+            :empty="form.questions.length === 0"
+            :academy-name="academyName"
+          />
+        </form>
+        <div class="exam__side">
+          <div
+            v-if="question"
+            class="exam__card"
           >
-            {{ editionOf(current) }}
-          </p>
-        </section>
-        <section
-          v-if="current.enabled || current.answered > 0"
-          class="cfg-card exam__facts"
-          data-part="exam-results"
-        >
-          <h2>{{ t('dojo.exam.results.title') }}</h2>
-          <p v-if="current.answered === 0">
-            {{ t('dojo.exam.results.none') }}
-          </p>
-          <p v-else>
-            {{ t('dojo.exam.results.answered', { count: n(current.answered) }, current.answered) }}
-            {{ t('dojo.exam.results.passed', { count: n(current.passed) }, current.passed) }}
-          </p>
-          <p class="cfg-muted">
-            {{ t('dojo.exam.results.answers') }}
-          </p>
-        </section>
-        <CompleterList
-          v-if="current.version > 0"
-          :id="current.id"
-          :kind="subject"
-          exam
-          :contacts="contacts"
-        />
-      </template>
-    </EditorColumns>
+            <ExamPreview
+              :question="question"
+              :number="at + 1"
+              :count="form.questions.length"
+            />
+          </div>
+          <ExamResults
+            v-else
+            :exam="current"
+            :contacts="contacts"
+            :edited="editionOf(current)"
+          />
+        </div>
+      </div>
+    </div>
+
+    <EditorBar
+      class="exam__bar"
+      part="exam"
+      :error="formError"
+      :status="saveState"
+      :note="t('dojo.exam.keeps')"
+    >
+      <UiButton
+        type="submit"
+        :form="formId"
+        :busy="busy"
+        data-part="exam-save"
+      >
+        {{ t('common.save') }}
+      </UiButton>
+    </EditorBar>
   </div>
 </template>
 
 <style scoped>
-.exam,
-.exam__form,
-.exam__settings,
-.exam__facts {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
+.exam {
+  display: flex;
+  flex-direction: column;
   gap: var(--space-4);
   min-width: 0;
+  min-height: calc(100vh - var(--work-inset));
+  padding-block-start: var(--space-5);
 }
 
-.exam__form {
-  gap: var(--space-6);
+.exam > :not(.exam__bar) {
+  margin-inline: var(--space-5);
 }
 
-.exam__settings {
-  gap: var(--space-3);
-}
-
-.exam__facts {
-  gap: var(--space-2);
-}
-
-.exam h2,
-.exam__facts p,
-.exam__hint {
+/* The bar of an editor, here from edge to edge of the page and at its foot. */
+.exam > .exam__bar {
   margin: 0;
+  border-radius: 0;
+  box-shadow: var(--shadow-raised);
+}
+
+.exam__head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  align-items: center;
+  justify-content: space-between;
+}
+
+.exam__crumbs,
+.exam__facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  align-items: center;
+  min-width: 0;
   overflow-wrap: anywhere;
 }
 
-.exam h2 {
-  font-size: var(--text-md);
+.exam__crumbs a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
 }
 
-.exam__hint {
-  font-size: var(--text-sm);
+.exam__crumbs span,
+.exam__facts {
   color: var(--color-ink-muted);
 }
 
-.exam__numbers {
+.exam__here {
+  display: inline-flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.exam__facts {
+  gap: var(--space-3);
+  font-size: var(--text-sm);
+}
+
+.exam__body {
+  flex: 1;
+  min-width: 0;
+  container: exam / inline-size;
+}
+
+.exam__columns {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
-  gap: var(--space-3) var(--space-4);
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
   align-items: start;
+}
+
+.exam__centre,
+.exam__side {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  align-content: start;
+  min-width: 0;
+}
+
+.exam__centre,
+.exam__card {
+  padding: var(--space-5);
+  background: var(--color-surface);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-raised);
+}
+
+.exam__card {
+  padding: var(--space-4);
+}
+
+.exam__all {
+  justify-self: start;
+  margin-inline-start: calc(-1 * var(--space-4));
+}
+
+.exam__narrow-title {
+  margin: 0;
+  font-size: var(--text-lg);
+}
+
+/* Steps: the index alone, then what was chosen in its place. */
+@container exam (max-width: 43.99rem) {
+  .exam__columns[data-view='index'] > .exam__centre,
+  .exam__columns[data-view='index'] > .exam__side,
+  .exam__columns[data-view='item'] > .exam__index,
+  .exam__columns[data-view='item'] > .exam__narrow-title {
+    display: none;
+  }
+
+  .exam__centre,
+  .exam__card {
+    padding: var(--space-4);
+  }
+}
+
+@container exam (min-width: 44rem) {
+  .exam__columns {
+    grid-template-columns: 18rem minmax(0, 1fr);
+  }
+
+  .exam__index {
+    grid-row: span 2;
+  }
+
+  .exam__side {
+    grid-column: 2;
+  }
+
+  .exam__all,
+  .exam__narrow-title {
+    display: none;
+  }
+}
+
+@container exam (min-width: 64rem) {
+  .exam__columns {
+    grid-template-columns: 18rem minmax(0, 1fr) 20.75rem;
+  }
+
+  .exam__index {
+    grid-row: auto;
+  }
+
+  .exam__side {
+    grid-column: auto;
+  }
 }
 
 .exam__saved {
@@ -402,5 +625,21 @@ const saveState = computed(() => (dirty.value ? t('dojo.article.unsaved') : sett
   padding-block: var(--space-3);
   font-weight: 600;
   cursor: pointer;
+}
+
+@media (max-width: 63.99rem) {
+  .exam {
+    min-height: calc(100vh - var(--topbar-height));
+  }
+}
+
+@media (max-width: 47.99rem) {
+  .exam {
+    padding-block-start: var(--space-3);
+  }
+
+  .exam > :not(.exam__bar) {
+    margin-inline: var(--space-3);
+  }
 }
 </style>

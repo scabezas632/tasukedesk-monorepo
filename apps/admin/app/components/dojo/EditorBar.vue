@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import UiNotice from '../ui/UiNotice.vue';
 
-/** The foot of a form of Dojo, in sight while a long one scrolls behind it: what is wrong with it, whether it is saved, and its buttons. `part` starts the name of its parts. */
-defineProps<{ part: string; error?: string | undefined; status: string }>();
+/** The foot of a form of Dojo, in sight while a long one scrolls behind it: what is wrong with it, whether it is saved, and its buttons. `part` starts the name of its parts; `note` is what saving means, said beside its state. */
+defineProps<{ part: string; error?: string | undefined; status: string; note?: string }>();
 </script>
 
 <template>
@@ -25,6 +25,11 @@ defineProps<{ part: string; error?: string | undefined; status: string }>();
       role="status"
       :data-part="`${part}-save-state`"
     >{{ status }}</span>
+    <span
+      v-if="note"
+      class="bar__note"
+      data-part="bar-note"
+    >{{ note }}</span>
     <div class="bar__actions">
       <slot />
     </div>
@@ -71,15 +76,26 @@ defineProps<{ part: string; error?: string | undefined; status: string }>();
   margin-inline-start: auto;
 }
 
-.bar__status {
+.bar__status,
+.bar__note {
   font-size: var(--text-sm);
   color: var(--color-ink-muted);
+}
+
+/* Empty, it stays for a screen reader to hear what comes, and takes no room. */
+.bar__status:empty {
+  margin-inline-end: calc(-1 * var(--space-3));
 }
 
 @media (max-width: 47.99rem) {
   .bar {
     margin: 0 calc(-1 * var(--space-4)) calc(-1 * var(--space-3));
     padding: var(--space-3) var(--space-4);
+  }
+
+  /* The error says what matters first, and the bar stays low. */
+  .bar__error ~ .bar__note {
+    display: none;
   }
 }
 </style>

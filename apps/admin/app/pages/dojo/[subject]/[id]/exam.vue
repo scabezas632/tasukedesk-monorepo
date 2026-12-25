@@ -18,7 +18,7 @@ const { t } = useI18n();
 const route = useRoute<'dojo-subject-id-exam'>();
 const api = useApi();
 const { me, agent } = useWorkspace();
-const { catalog, products } = useDojo();
+const { catalog, products, productId: inUse } = useDojo();
 
 const subject = computed<ExamSubject>(() => (route.params.subject === 'paths' ? 'path' : 'article'));
 const id = computed(() => String(route.params.id));
@@ -57,6 +57,7 @@ const unsaved = useUnsavedChanges(dirty, (to, from) => to.path !== from.path);
     :product-name="product?.name ?? ''"
     :breadcrumb="back"
     :state="state"
+    framed
     :code="state === 'error' ? problemCode(failure) : undefined"
     @retry="retry"
   >
@@ -65,6 +66,7 @@ const unsaved = useUnsavedChanges(dirty, (to, from) => to.path !== from.path);
       :key="`${subject}-${shown.id}`"
       :exam="shown"
       :academy-name="product.academyName"
+      :context="product.id === inUse ? '' : product.name"
       :contacts="agent !== undefined && memberOfProduct(agent, product.id)"
       :actions="actions"
       @dirty="dirty = $event"

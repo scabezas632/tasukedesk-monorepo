@@ -107,6 +107,9 @@ export function examFaults({ enabled, passMark, attemptsPerDay, questions }: Exa
 }
 export const isFaultless = ({ byQuestion, ...rest }: ExamFaults): boolean => Object.keys(rest).length === 0 && Object.keys(byQuestion).length === 0;
 
+/** Worth correcting: at least half of those it was asked to missed it, and at least two people did, so one slip says nothing. */
+export const isOftenMissed = ({ asked, missed }: { readonly asked: number; readonly missed: number }): boolean => missed >= 2 && missed * 2 >= asked;
+
 export const newOption = (): QuestionForm['options'][number] => ({ id: crypto.randomUUID(), text: '', right: false });
 /** `articles`: those of its path, if it is of one. With a single one there is nothing to choose. */
 export const newQuestion = (articles: readonly ExamArticle[]): QuestionForm => ({

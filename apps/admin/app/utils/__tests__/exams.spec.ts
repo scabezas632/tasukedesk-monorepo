@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Exam, ExamArticle } from '@tasuke/sdk';
-import { answersNeeded, examActions, examContent, examFaults, examForm, newQuestion, questionOfKind, sameExam, withRight } from '../exams';
+import { answersNeeded, examActions, examContent, examFaults, examForm, newQuestion, questionOfKind, sameExam, withRight, isOftenMissed } from '../exams';
 import type { KnowledgeApi } from '../articles';
 import type { ExamForm, QuestionForm } from '../exams';
 
@@ -118,5 +118,11 @@ describe('the calls of an exam', () => {
     expect(await refusing({ field: 'questions', reason: 'REVIEW', question: 3 }).save(1, examContent(form()))).toEqual({ ok: false, code: 'INVALID_EXAM', field: 'questions', reason: 'REVIEW', question: 3 });
     expect(await refusing({ field: 'passMark', reason: 'INVALID', question: 'three' }).save(1, examContent(form()))).toEqual({ ok: false, code: 'INVALID_EXAM', field: 'passMark', reason: 'INVALID' });
     await expect(refusing({}).read()).rejects.toThrow();
+  });
+});
+
+describe('which question to correct', () => {
+  it('is one that at least half of those asked missed, and at least two people', () => {
+    expect([[1, 1], [3, 1], [4, 2], [5, 2], [3, 2]].map(([asked, missed]) => isOftenMissed({ asked: asked!, missed: missed! }))).toEqual([false, false, true, false, true]);
   });
 });

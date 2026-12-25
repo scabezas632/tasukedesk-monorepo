@@ -3,10 +3,10 @@ import UiCheckbox from '../ui/UiCheckbox.vue';
 import UiNotice from '../ui/UiNotice.vue';
 
 /**
- * ADR-0170 §7: whether passing an article, or finishing a learning path, gives a certificate, and what it proves. It carries the name of the academy, which only the administrator of the product
+ * ADR-0170 §7: whether passing the exam of an article gives a certificate, and what it proves. It carries the name of the academy, which only the administrator of the product
  * sets: while it has none (`academyName`), nobody gets it.
  */
-defineProps<{ modelValue: boolean; of: 'article' | 'path'; academyName: string | null }>();
+defineProps<{ modelValue: boolean; academyName: string | null }>();
 const emit = defineEmits<{ 'update:modelValue': [value: boolean] }>();
 const { t } = useI18n();
 </script>
@@ -15,12 +15,12 @@ const { t } = useI18n();
   <div data-part="certificate-option">
     <UiCheckbox
       :model-value="modelValue"
-      :label="t(`dojo.certificate.label.${of}`)"
+      :label="t('dojo.certificate.label.article')"
       data-part="certificate"
       @update:model-value="emit('update:modelValue', $event)"
     />
     <p class="certificate__hint">
-      {{ t(`dojo.certificate.hint.${of}`) }}
+      {{ t('dojo.certificate.hint.article') }}
     </p>
     <UiNotice
       v-if="modelValue && academyName === null"

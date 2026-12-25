@@ -367,26 +367,36 @@ describe('the page of an exam', () => {
     answers[`${EXAM}/passes?limit=20`] = { total: 1, items: [{ contactId: 'c1', name: 'Ana Rojas', company: null, completedAt: '2026-12-24T12:00:00.000Z', certificate: null }], nextCursor: null };
   });
 
+  /** The page with the rules open, where the certificate and who passed it are. */
+  async function onRules(): ReturnType<typeof open> {
+    const wrapper = await open(ExamPage);
+    await wrapper.get('[data-part="exam-rules-row"]').trigger('click');
+    await flushPromises();
+    return wrapper;
+  }
+
   it('is the exam of the article its address names, whichever the product in use, with the way back to it', async () => {
     products.value = [{ ...HELP, id: 'p2', name: 'Pagos', access: 'READER' }, HELP];
     productId.value = 'p2';
     const wrapper = await open(ExamPage);
-    expect(wrapper.get('h1').text()).toBe(es.dojo.exam.title);
+    expect(wrapper.get('[data-part="exam-heading"]').text()).toBe('Pregunta 1 de 1');
     expect(head.title?.()).toBe('Examen de «Cambiar la clave»');
     expect(wrapper.get('[data-part="context"]').text()).toBe('Mesa de ayuda');
-    expect(wrapper.get('[data-part="description"]').text()).toBe(es.dojo.exam.description);
     expect([wrapper.get('[data-part="back"]').text(), wrapper.get('[data-part="back"]').attributes('href')]).toEqual([content.title, `/dojo/articles/${ID}`]);
     expect(wrapper.get<HTMLTextAreaElement>('[data-part="exam-question-text"] textarea').element.value).toBe('¿La clave se cambia en Perfil?');
-    expect(wrapper.get('[data-part="completer-name"]').element.tagName).not.toBe('A');
+    expect((await onRules()).get('[data-part="completer-name"]').element.tagName).not.toBe('A');
     desk = ['p1'];
-    expect((await open(ExamPage)).get('[data-part="completer-name"]').attributes('href')).toBe('/contacts/c1');
+    productId.value = 'p1';
+    const inUse = await onRules();
+    expect(inUse.get('[data-part="completer-name"]').attributes('href')).toBe('/contacts/c1');
+    expect(inUse.find('[data-part="context"]').exists()).toBe(false); // it is the one in use
   });
 
   it('says that nobody gets the certificate while the academy of its product has no name (ADR-0170 §7)', async () => {
     answers[EXAM] = { ...exam, certificate: true };
-    expect((await open(ExamPage)).find('[data-part="certificate-no-name"]').exists()).toBe(false);
+    expect((await onRules()).find('[data-part="certificate-no-name"]').exists()).toBe(false);
     products.value = [{ ...HELP, academyName: null }];
-    expect((await open(ExamPage)).find('[data-part="certificate-no-name"]').exists()).toBe(true);
+    expect((await onRules()).find('[data-part="certificate-no-name"]').exists()).toBe(true);
   });
 
   it('is the one of a path at the address of paths', async () => {

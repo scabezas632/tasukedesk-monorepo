@@ -41,8 +41,15 @@ type W = Awaited<ReturnType<typeof make>>;
 const part = (name: string): string => `[data-part="${name}"]`;
 const has = (wrapper: W, name: string): boolean => wrapper.find(part(name)).exists();
 const field = (wrapper: W, name: string, at = 0) => wrapper.findAll<HTMLInputElement>(`${part(name)} input, ${part(name)} textarea, ${part(name)} select`)[at]!;
-const rows = (wrapper: W) => wrapper.findAll(part('exam-question'));
-const texts = (wrapper: W): string[] => wrapper.findAll<HTMLTextAreaElement>(`${part('exam-question-text')} textarea`).map(({ element }) => element.value);
+/** The rows of the index, one per question. */
+const rows = (wrapper: W) => wrapper.findAll(part('exam-row'));
+const texts = (wrapper: W): string[] => wrapper.findAll(part('exam-row-text')).map((line) => line.text());
+/** Opens a question from the index by its place, or the rules. */
+const choose = async (wrapper: W, item: number | 'rules'): Promise<void> => {
+  await (item === 'rules' ? wrapper.get(part('exam-rules-row')) : rows(wrapper)[item - 1]!).trigger('click');
+  await flushPromises();
+};
+const heading = (wrapper: W): string => wrapper.get(part('exam-heading')).text();
 const press = async (wrapper: W, name: string, at = 0): Promise<void> => {
   await wrapper.findAll(part(name))[at]!.trigger('click');
   await flushPromises();
@@ -52,46 +59,139 @@ const on = async (wrapper: W, name: string): Promise<void> => {
   await wrapper.get(`button[aria-label="${name}"]`).trigger('click');
   await flushPromises();
 };
+const current = (wrapper: W): string[] => wrapper.findAll('[aria-current="true"]').map((row) => row.attributes('data-part')!);
 const submit = async (wrapper: W): Promise<void> => {
   await wrapper.get('form').trigger('submit');
   await flushPromises();
 };
 const focused = (): string | null | undefined => document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.closest('[data-part]')?.getAttribute('data-part');
+const view = (wrapper: W): string | undefined => wrapper.get(part('exam-columns')).attributes('data-view');
 const sent = () => calls.save.mock.lastCall?.[1];
 
-describe('an exam as it is saved (ADR-0170 §6)', () => {
-  it('shows what it asks, what it takes to pass and how many people missed each question, and says what the customers do with it', async () => {
-    const wrapper = await make(exam({ answered: 12, passed: 9, questions: [question('q1', { asked: 12, missed: 3 }), question('q2', { asked: 1, missed: 0 }), question('q3')] }));
+describe('the head of the page', () => {
+  it('says where you are, with links back to what the exam is of, and whether it is on', async () => {
+    const article = await make();
+    const crumbs = article.get('nav[aria-label="Dónde estás"]');
+    expect(crumbs.findAll('a').map((link) => [link.text(), link.attributes('href')])).toEqual([['Artículos', '/dojo'], ['Entrar', '/dojo/articles/x1']]);
+    expect(crumbs.get('[aria-current="page"]').text()).toBe(copy.title);
+    expect(article.get(part('exam-status')).text()).toBe(es.common.stateTag.on);
+    const path = await make(ofPath({ enabled: false }));
+    expect(path.findAll('nav[aria-label="Dónde estás"] a').map((link) => link.attributes('href'))).toEqual(['/dojo/paths', '/dojo/paths/x1']);
+    expect(path.get(part('exam-status')).text()).toBe(es.common.stateTag.off);
+  });
+
+  it.each([
+    [0, 0, 'Nadie lo hizo todavía'],
+    [1, 1, '1 persona lo hizo y aprobó'],
+    [1, 0, '1 persona lo hizo y no aprobó'],
+    [3, 3, '3 personas lo hicieron y las 3 aprobaron'],
+    [3, 2, '3 personas lo hicieron y 2 aprobaron'],
+    [3, 1, '3 personas lo hicieron y 1 aprobó'],
+    [3, 0, '3 personas lo hicieron y nadie aprobó'],
+  ])('says in one line how %i people did, %i passing', async (answered, passed, line) => {
+    expect((await make(exam({ answered, passed }))).get(part('exam-fact')).text()).toBe(line);
+  });
+});
+
+describe('the index of the exam', () => {
+  it('has the rules with their summary and one row per question, with how many missed it once somebody was asked', async () => {
+    const wrapper = await make(exam({ questions: [question('q1', { asked: 3, missed: 0 }), question('q2', { asked: 3, missed: 1 }), question('q3', { text: '' })] }));
+    expect(wrapper.get(part('exam-rules-row')).text()).toContain('3 de 3, 3 intentos por día');
+    expect(texts(wrapper)).toEqual(['¿q1?', '¿q2?', 'Pregunta 3']);
+    expect(rows(wrapper).map((row) => row.find(part('exam-row-missed')).exists() ? row.get(part('exam-row-missed')).text() : '')).toEqual(['0 de 3 la fallaron', '1 de 3 la fallaron', '']);
+    expect(wrapper.find('nav[aria-label="Índice del examen"]').exists()).toBe(true);
+    expect(wrapper.findAll('h1')).toHaveLength(2); // the one of the centre, and the one of a narrow screen with the index alone
+  });
+
+  it('marks a question that at least half missed, and at least two, and opens on the first of them', async () => {
+    const wrapper = await make(exam({ questions: [question('q1', { asked: 1, missed: 1 }), question('q2', { asked: 5, missed: 2 }), question('q3', { asked: 4, missed: 2 })] }));
+    expect(rows(wrapper).map((row) => row.find('[data-part="exam-row-often"]').exists())).toEqual([false, false, true]);
+    expect(heading(wrapper)).toBe('Pregunta 3 de 3');
+    expect(current(wrapper)).toEqual(['exam-row']);
+    expect(rows(wrapper)[2]!.attributes('aria-current')).toBe('true');
+    expect(wrapper.get(part('exam-question-missed')).text()).toContain('2 de 4 personas la fallaron');
+    expect(wrapper.get(part('exam-question-missed')).text()).toContain(copy.often.hint);
+    await choose(wrapper, 2);
+    expect(has(wrapper, 'exam-question-missed')).toBe(false);
+  });
+
+  it('opens on the first question when none is marked, and on the rules with an invitation when there is none', async () => {
+    expect(heading(await make())).toBe('Pregunta 1 de 3');
+    const empty = await make(blank());
+    expect(heading(empty)).toBe(copy.rules);
+    expect(empty.get(part('exam-rules')).text()).toContain(copy.noQuestions);
+    expect(current(empty)).toEqual(['exam-rules-row']);
+  });
+
+  it('opens what is chosen with the focus on its heading, and on a narrow screen goes back to its row', async () => {
+    const wrapper = await make();
+    expect(view(wrapper)).toBe('index');
+    await choose(wrapper, 2);
+    expect(view(wrapper)).toBe('item');
+    expect(focused()).toBe('exam-heading');
+    expect(heading(wrapper)).toBe('Pregunta 2 de 3');
+    await press(wrapper, 'exam-all');
+    expect(view(wrapper)).toBe('index');
+    expect(document.activeElement).toBe(rows(wrapper)[1]!.element);
+    await choose(wrapper, 'rules');
+    expect(heading(wrapper)).toBe(copy.rules);
+    expect(focused()).toBe('exam-heading');
+  });
+});
+
+describe('the question in the centre', () => {
+  it('says where the article to review is, with a link to its editor', async () => {
+    expect((await make()).get(part('exam-open-article')).attributes('href')).toBe('/dojo/articles/x1');
+    const path = await make(ofPath({ questions: [question('q1', { reviewArticleId: 'x2' })] }));
+    expect(path.get(part('exam-open-article')).attributes('href')).toBe('/dojo/articles/x2');
+    expect(has(await make(ofPath({ questions: [question('q1')] })), 'exam-open-article')).toBe(false);
+  });
+
+  it('is drawn beside as the customer gets it, without the right answer and with nothing to press, and follows what is written', async () => {
+    const wrapper = await make();
+    const preview = () => wrapper.get(part('exam-preview'));
+    expect(preview().text()).toContain('Pregunta 1 de 3');
+    await field(wrapper, 'exam-question-text').setValue('¿Quién invita?');
+    await field(wrapper, 'exam-option-text', 0).setValue('El dueño');
+    expect(preview().text()).toContain('¿Quién invita?');
+    expect(preview().findAll(part('exam-preview-option')).map((line) => line.text())).toEqual(['El dueño', 'No']);
+    expect(preview().text()).toContain(copy.preview.note);
+    expect(preview().find('input, button, a, select, textarea, [tabindex]').exists()).toBe(false);
+    await field(wrapper, 'exam-question-kind').setValue('TRUE_FALSE');
+    expect(preview().findAll(part('exam-preview-option')).map((line) => line.text())).toEqual(['Verdadero', 'Falso']);
+  });
+});
+
+describe('the rules', () => {
+  it('holds what it takes to pass, and beside it how people did, who passed it and who changed it last', async () => {
+    const wrapper = await make(exam({ answered: 12, passed: 9 }));
+    await choose(wrapper, 'rules');
     expect([field(wrapper, 'exam-pass-mark').element.value, field(wrapper, 'exam-attempts').element.value, field(wrapper, 'exam-enabled').element.checked, field(wrapper, 'exam-shuffled').element.checked]).toEqual(['80', '3', true, true]);
     expect(wrapper.get(part('exam-pass-mark')).text()).toContain('Correctas para aprobar: 3 de 3.');
-    expect(texts(wrapper)).toEqual(['¿q1?', '¿q2?', '¿q3?']);
-    expect(wrapper.findAll(part('exam-question-missed')).map((line) => line.text())).toEqual(['Personas que la fallaron: 3 de 12.', 'Personas que la fallaron: 0 de 1.']); // the third was asked to nobody
-    expect(wrapper.get(part('exam-status')).text()).toBe(es.common.stateTag.on);
-    expect(wrapper.get(part('exam-note')).text()).toBe(copy.notes.on.article);
-    expect(wrapper.get(part('exam-facts')).text()).toContain(copy.changes);
-    expect(wrapper.get(part('exam-facts')).text()).toContain('Ana');
+    expect(wrapper.get(part('exam-rules')).text()).toContain(copy.notes.on.article);
     expect(wrapper.get(part('exam-results')).text()).toContain('12 personas lo hicieron en los últimos 12 meses.');
     expect(wrapper.get(part('exam-results')).text()).toContain('Lo aprobaron 9.');
     expect(wrapper.get(part('exam-results')).text()).toContain(copy.results.answers);
+    expect(wrapper.get(part('exam-edited')).text()).toContain('Ana');
     expect(has(wrapper, 'completers')).toBe(true);
-    expect(wrapper.emitted('dirty')).toEqual([[false]]);
+    expect(has(wrapper, 'exam-preview')).toBe(false);
   });
 
   it('is off and empty while nobody wrote it, and tells nothing of anybody', async () => {
     const wrapper = await make(blank());
-    expect(wrapper.text()).toContain(copy.noQuestions);
-    expect(wrapper.get(part('exam-status')).text()).toBe(es.common.stateTag.off);
-    expect(wrapper.get(part('exam-note')).text()).toBe(copy.notes.off.article);
-    expect([has(wrapper, 'exam-results'), has(wrapper, 'completers')]).toEqual([false, false]);
+    expect(wrapper.get(part('exam-rules')).text()).toContain(copy.notes.off.article);
+    expect(wrapper.get(part('exam-rules')).text()).toContain(copy.enabledHint);
+    expect([has(wrapper, 'exam-results'), has(wrapper, 'completers'), has(wrapper, 'exam-edited')]).toEqual([false, false, false]);
     const path = await make(blank({ kind: 'PATH' }));
-    expect(path.get(part('exam-note')).text()).toBe(copy.notes.off.path);
-    expect(path.text()).toContain(copy.enabled.path);
+    expect(path.get(part('exam-rules')).text()).toContain(copy.notes.off.path);
+    expect(path.get(part('exam-rules')).text()).toContain(copy.enabled.path);
   });
 });
 
 describe('the certificate of whoever passes it (ADR-0170 §7)', () => {
   it('is offered with what it proves, and saved with the rest', async () => {
     const wrapper = await make();
+    await choose(wrapper, 'rules');
     expect(field(wrapper, 'certificate').element.checked).toBe(false);
     expect(wrapper.get(part('certificate')).text()).toBe(es.dojo.certificate.label.article);
     expect(wrapper.get(part('certificate-option')).text()).toContain(es.dojo.certificate.hint.article);
@@ -103,6 +203,7 @@ describe('the certificate of whoever passes it (ADR-0170 §7)', () => {
 
   it('is not of the exam of a path: finishing the path is what gives it', async () => {
     const wrapper = await make(ofPath());
+    await choose(wrapper, 'rules');
     expect(has(wrapper, 'certificate-option')).toBe(false);
     await submit(wrapper);
     expect(sent()).toMatchObject({ certificate: false });
@@ -110,10 +211,10 @@ describe('the certificate of whoever passes it (ADR-0170 §7)', () => {
 
   it('says that nobody gets one while the academy has no name', async () => {
     const wrapper = await make(exam({ certificate: true }), null);
+    await choose(wrapper, 'rules');
     expect(wrapper.get(part('certificate-no-name')).text()).toBe(es.dojo.certificate.noName);
     await field(wrapper, 'certificate').setValue(false);
     expect(has(wrapper, 'certificate-no-name')).toBe(false);
-    expect(has(await make(exam({ certificate: true })), 'certificate-no-name')).toBe(false);
   });
 });
 
@@ -122,11 +223,13 @@ describe('writing an exam', () => {
     const wrapper = await make(blank());
     await press(wrapper, 'exam-question-add');
     expect(focused()).toBe('exam-question-text');
-    expect(rows(wrapper)[0]!.get('[role="group"]').attributes('aria-labelledby')).toBe(rows(wrapper)[0]!.get('h3').attributes('id'));
+    expect(heading(wrapper)).toBe('Pregunta 1 de 1');
+    expect(view(wrapper)).toBe('item');
     await field(wrapper, 'exam-question-text').setValue('¿Quién\ninvita?');
     await field(wrapper, 'exam-option-text', 0).setValue('Cualquiera');
     await field(wrapper, 'exam-option-text', 1).setValue('El administrador');
     await wrapper.findAll(part('exam-option-right'))[1]!.setValue(true);
+    await choose(wrapper, 'rules');
     await field(wrapper, 'exam-pass-mark').setValue('75');
     await field(wrapper, 'exam-attempts').setValue('2');
     await field(wrapper, 'exam-shuffled').setValue(false);
@@ -137,35 +240,51 @@ describe('writing an exam', () => {
     expect(calls.save.mock.lastCall?.[0]).toBe(0);
     expect(sent()).toMatchObject({ enabled: true, passMark: 75, attemptsPerDay: 2, shuffled: false, questions: [{ kind: 'ONE', text: '¿Quién invita?', answer: null, reviewArticleId: null, options: [{ text: 'Cualquiera', right: false }, { text: 'El administrador', right: true }] }] });
     expect(wrapper.get(part('exam-save-state')).text()).toBe(es.dojo.article.saved);
+    expect(wrapper.get(part('exam-bar')).text()).toContain(copy.keeps);
     expect(wrapper.emitted('dirty')!.at(-1)).toEqual([false]);
     expect(wrapper.emitted('changed')).toEqual([[exam({ version: 4 })]]);
   });
 
-  it('is saved half written while the customers are not asked for it, and once they are says what is missing and goes to the first of it', async () => {
+  it('is saved half written while the customers are not asked for it, and once they are opens the first that is missing something and marks every one', async () => {
     const wrapper = await make(blank());
+    await press(wrapper, 'exam-question-add');
     await press(wrapper, 'exam-question-add');
     await submit(wrapper);
     expect(calls.save).toHaveBeenCalledOnce();
+    await choose(wrapper, 'rules');
     await field(wrapper, 'exam-enabled').setValue(true);
+    await press(wrapper, 'exam-all');
     await submit(wrapper);
     expect(calls.save).toHaveBeenCalledOnce();
-    expect(rows(wrapper)[0]!.text()).toContain(copy.reasons.text.REQUIRED);
-    expect(rows(wrapper)[0]!.get(part('exam-question-options')).text()).toContain(copy.reasons.options.OPTIONS);
+    expect(rows(wrapper).map((row) => row.text().includes(copy.faulty))).toEqual([true, true]);
+    expect(heading(wrapper)).toBe('Pregunta 1 de 2');
+    expect(view(wrapper)).toBe('item');
+    expect(wrapper.get(part('exam-question')).text()).toContain(copy.reasons.text.REQUIRED);
+    expect(wrapper.get(part('exam-question-options')).text()).toContain(copy.reasons.options.OPTIONS);
     expect(wrapper.get(part('exam-error')).text()).toBe(es.dojo.article.fixErrors);
     expect(focused()).toBe('exam-question-text');
-
-    await on(wrapper, 'Quitar la pregunta 1');
-    await submit(wrapper);
-    expect(wrapper.get(part('exam-questions-error')).text()).toContain(copy.reasons.questions.REQUIRED);
-    expect(focused()).toBe('exam-questions');
   });
 
-  it('says beside each number that it is not one that can be', async () => {
-    const wrapper = await make();
-    await field(wrapper, 'exam-pass-mark').setValue('120');
-    await field(wrapper, 'exam-attempts').setValue('11');
+  it('asks for a question beside the button that adds one when there is none', async () => {
+    const wrapper = await make(exam({ questions: [question('q1')] }));
+    await on(wrapper, 'Quitar la pregunta 1');
     await submit(wrapper);
     expect(calls.save).not.toHaveBeenCalled();
+    expect(wrapper.get(part('exam-questions-error')).text()).toContain(copy.reasons.questions.REQUIRED);
+    expect(focused()).toBe('exam-question-add');
+    expect(view(wrapper)).toBe('index');
+  });
+
+  it('says beside each number that it is not one that can be, on the rules', async () => {
+    const wrapper = await make();
+    await choose(wrapper, 'rules');
+    await field(wrapper, 'exam-pass-mark').setValue('120');
+    await field(wrapper, 'exam-attempts').setValue('11');
+    await choose(wrapper, 2);
+    await submit(wrapper);
+    expect(calls.save).not.toHaveBeenCalled();
+    expect(heading(wrapper)).toBe(copy.rules);
+    expect(wrapper.get(part('exam-rules-row')).text()).toContain(copy.faulty);
     expect(wrapper.get(part('exam-pass-mark')).text()).toContain(copy.reasons.passMark);
     expect(wrapper.get(part('exam-pass-mark')).text()).not.toContain('Correctas para aprobar');
     expect(wrapper.get(part('exam-attempts')).text()).toContain('Escribe un número entero de 1 a 10.');
@@ -177,7 +296,7 @@ describe('writing an exam', () => {
     await field(wrapper, 'exam-question-kind').setValue('TRUE_FALSE');
     expect(wrapper.findAll(part('exam-option'))).toHaveLength(0);
     await submit(wrapper);
-    expect(rows(wrapper)[0]!.text()).toContain(copy.reasons.options.ANSWER);
+    expect(wrapper.get(part('exam-question')).text()).toContain(copy.reasons.options.ANSWER);
     expect(focused()).toBe('exam-question-options');
     await wrapper.get(part('exam-answer-false')).setValue(true);
     await submit(wrapper);
@@ -211,22 +330,32 @@ describe('writing an exam', () => {
     expect(focused()).toBe('Agregar una opción a la pregunta 1');
   });
 
-  it('moves a question one place, says where it went and keeps the focus on it, and removes one', async () => {
+  it('moves a question one place, says where it went and keeps the focus on it', async () => {
     const wrapper = await make();
+    await choose(wrapper, 3);
     await on(wrapper, 'Subir la pregunta 3');
     expect(texts(wrapper)).toEqual(['¿q1?', '¿q3?', '¿q2?']);
     expect(wrapper.get(part('exam-moved')).text()).toBe('La pregunta quedó en el lugar 2 de 3.');
+    expect(heading(wrapper)).toBe('Pregunta 2 de 3');
     expect(focused()).toBe('Subir la pregunta 2');
     await on(wrapper, 'Subir la pregunta 2');
     expect(focused()).toBe('Bajar la pregunta 1'); // it has no way up
-    await on(wrapper, 'Quitar la pregunta 3');
-    expect(texts(wrapper)).toEqual(['¿q3?', '¿q1?']);
-    expect(wrapper.get(part('exam-moved')).text()).toBe('Se quitó la pregunta 3.');
-    expect(focused()).toBe('Quitar la pregunta 2');
-    await submit(wrapper);
-    expect(sent()?.questions.map(({ id }) => id)).toEqual(['q3', 'q1']);
+  });
+
+  it('removes a question and opens the next one, the one before at the end, or the rules when none is left', async () => {
+    const wrapper = await make();
+    await choose(wrapper, 2);
     await on(wrapper, 'Quitar la pregunta 2');
+    expect(texts(wrapper)).toEqual(['¿q1?', '¿q3?']);
+    expect(wrapper.get(part('exam-moved')).text()).toBe('Se quitó la pregunta 2.');
+    expect(heading(wrapper)).toBe('Pregunta 2 de 2');
+    expect(focused()).toBe('Quitar la pregunta 2');
+    await on(wrapper, 'Quitar la pregunta 2');
+    expect(heading(wrapper)).toBe('Pregunta 1 de 1');
+    await submit(wrapper);
+    expect(sent()?.questions.map(({ id }) => id)).toEqual(['q1']);
     await on(wrapper, 'Quitar la pregunta 1');
+    expect(heading(wrapper)).toBe(copy.rules);
     expect(focused()).toBe('exam-question-add');
   });
 
@@ -271,6 +400,7 @@ describe('the exam of a learning path', () => {
   it('says at once that the article of a question left the path, and is not saved so while the customers are asked for it', async () => {
     const wrapper = await make(ofPath({ questions: [question('q1', { reviewArticleId: 'x9' })] }));
     expect(wrapper.get(part('exam-question-review')).text()).toContain(copy.reasons.review.GONE);
+    expect(rows(wrapper)[0]!.text()).toContain(copy.faulty);
     expect(field(wrapper, 'exam-question-review').element.value).toBe('');
     await field(wrapper, 'exam-question-text').setValue('¿Otra?');
     await submit(wrapper);
@@ -283,7 +413,9 @@ describe('the exam of a learning path', () => {
 
   it('is turned off with a question whose article left the path, which it still says', async () => {
     const wrapper = await make(ofPath({ questions: [question('q1', { reviewArticleId: 'x9' })] }));
+    await choose(wrapper, 'rules');
     await field(wrapper, 'exam-enabled').setValue(false);
+    await choose(wrapper, 1);
     expect(wrapper.get(part('exam-question-review')).text()).toContain(copy.reasons.review.GONE);
     await submit(wrapper);
     expect(sent()).toMatchObject({ enabled: false, questions: [{ reviewArticleId: 'x9' }] });
@@ -294,13 +426,16 @@ describe('what the API refuses', () => {
   it('is said beside the question it names, wherever that one goes', async () => {
     calls.save.mockResolvedValue({ ok: false, code: 'INVALID_EXAM', field: 'questions', reason: 'ANSWER', question: 2 });
     const wrapper = await make();
+    await choose(wrapper, 'rules');
     await field(wrapper, 'exam-shuffled').setValue(false);
     await submit(wrapper);
-    expect(rows(wrapper).map((row) => row.text().includes(copy.reasons.options.ANSWER))).toEqual([false, true, false]);
+    expect(rows(wrapper).map((row) => row.text().includes(copy.faulty))).toEqual([false, true, false]);
+    expect(heading(wrapper)).toBe('Pregunta 2 de 3');
+    expect(wrapper.get(part('exam-question')).text()).toContain(copy.reasons.options.ANSWER);
     expect(wrapper.get(part('exam-error')).text()).toBe(es.dojo.article.fixErrors);
     expect(focused()).toBe('exam-question-options');
     await on(wrapper, 'Subir la pregunta 2');
-    expect(rows(wrapper).map((row) => row.text().includes(copy.reasons.options.ANSWER))).toEqual([true, false, false]);
+    expect(rows(wrapper).map((row) => row.text().includes(copy.faulty))).toEqual([true, false, false]);
   });
 
   it('is said at the foot when it names nothing of the form', async () => {

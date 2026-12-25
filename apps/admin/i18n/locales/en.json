@@ -8626,7 +8626,6 @@
       "title": "Exam",
       "description": "Questions that are corrected by themselves. Whoever does not pass sees which ones they missed and where to review them.",
       "of": "Exam of “{title}”",
-      "settings": "How it is asked",
       "enabled": {
         "article": "Ask for the exam to complete the article",
         "path": "Ask for the exam to complete the learning path"
@@ -8637,8 +8636,7 @@
       "attemptsPerDay": "Attempts per day",
       "attemptsHint": "Each attempt is available again 24 hours after it is used.",
       "shuffled": "Show the questions and the options in random order",
-      "questions": "Questions",
-      "noQuestions": "The exam has no questions yet.",
+      "noQuestions": "The exam has no questions yet. Add the first one with “Add question”.",
       "add": "Add question",
       "question": "Question {number}",
       "text": "What is asked",
@@ -8651,8 +8649,7 @@
       "options": "Options",
       "mark": {
         "ONE": "Mark the right one.",
-        "SEVERAL": "Mark all the right ones.",
-        "TRUE_FALSE": "Mark the right one."
+        "SEVERAL": "Mark all the right ones."
       },
       "option": "Option {number}",
       "right": "Option {number} is right",
@@ -8665,14 +8662,11 @@
       "review": "Where to review it",
       "chooseReview": "Choose an article",
       "reviewUnseen": "{title} (customers do not see it)",
-      "missed": "People who missed it: {missed} of {count}.",
       "moveUp": "Move question {number} up",
       "moveDown": "Move question {number} down",
       "moved": "The question is now number {position} of {count}.",
-      "remove": "Remove",
       "removeOf": "Remove question {number}",
       "removed": "Question {number} was removed.",
-      "details": "State of the exam",
       "notes": {
         "on": {
           "article": "Customers complete the article when they pass it.",
@@ -8683,7 +8677,6 @@
           "path": "Customers do not see it: they complete the learning path when they finish its articles."
         }
       },
-      "changes": "What you save applies at once, and nobody loses what they already completed or passed.",
       "results": {
         "title": "How it went",
         "answered": "{count} person took it in the last 12 months. | {count} people took it in the last 12 months.",
@@ -8733,7 +8726,36 @@
         "summary": "{questions}, {right} to pass",
         "right": "{count} right answer | {count} right answers",
         "addLabel": "Add the exam"
-      }
+      },
+      "where": "Where you are",
+      "rules": "Rules",
+      "index": "Exam index",
+      "all": "All questions",
+      "rulesSummary": "{needed} of {count}, {attempts}",
+      "perDay": "{count} attempt per day | {count} attempts per day",
+      "missedBy": "{missed} of {count} missed it",
+      "faulty": "Something is missing",
+      "often": {
+        "title": "{missed} of {count} people missed it",
+        "hint": "Check whether the question is clear or whether the article does not explain it."
+      },
+      "position": "Question {number} of {count}",
+      "openArticle": "Open the article",
+      "keeps": "Nobody loses what they already passed.",
+      "fact": {
+        "none": "Nobody has taken it yet",
+        "single": "1 person took it and passed",
+        "singleFailed": "1 person took it and did not pass",
+        "all": "{count} people took it and all {count} passed",
+        "some": "{count} people took it and {passed} passed | {count} people took it and {passed} passed",
+        "nobody": "{count} people took it and nobody passed"
+      },
+      "preview": {
+        "title": "As the customer sees it",
+        "note": "The customer never sees the right answer, not even after failing.",
+        "unwritten": "The question goes here"
+      },
+      "rightAnswer": "Correct answer"
     },
     "certificate": {
       "label": {
