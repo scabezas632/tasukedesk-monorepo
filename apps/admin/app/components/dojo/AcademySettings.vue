@@ -1,68 +1,79 @@
 <script setup lang="ts">
-import { nextTick, ref, watch } from 'vue';
+import { ref, useTemplateRef } from 'vue';
 import type { KnowledgeSettings } from '@tasuke/sdk';
 import { useDialogAction } from '../../composables/useDialogAction';
 import type { SubmitAction } from '../../composables/useDialogAction';
 import { ACADEMY_TAG, MAX_ACADEMY_NAME, MAX_ACADEMY_URL, isAcademyUrl } from '../../utils/articles';
-import { problemMessageKey } from '../../utils/problem';
-import UiButton from '../ui/UiButton.vue';
 import UiInput from '../ui/UiInput.vue';
-import UiNotice from '../ui/UiNotice.vue';
+import SettingDialog from './SettingDialog.vue';
 
 /**
  * ADR-0170 §8, «Academia» (presentational): the heading the customers read over the articles of the product, and the page of the product where they read them, which a link in a reply opens.
- * Left blank, the academy has no name of its own, and replies link none. `settings` is what is saved, and it replaces what is written only when it changes, or once it was saved.
+ * The academy is open once it has that page. Left blank, it has no name of its own, and replies link none.
  */
 const props = defineProps<{ productId: string; productName: string; settings: KnowledgeSettings; submit: SubmitAction }>();
-const { t, te } = useI18n();
+const { t } = useI18n();
 const action = useDialogAction(props.submit);
+const dialog = useTemplateRef<{ open: () => void }>('dialog');
 
 const [name, url] = [ref(''), ref('')];
 const wrongUrl = ref(false);
-watch(
-  () => props.settings.academyName,
-  (saved) => (name.value = saved ?? ''),
-  { immediate: true },
-);
-watch(
-  () => props.settings.academyUrl,
-  (saved) => (url.value = saved ?? ''),
-  { immediate: true },
-);
+function fill(): void {
+  [name.value, url.value] = [props.settings.academyName ?? '', props.settings.academyUrl ?? ''];
+  wrongUrl.value = false;
+  action.reset();
+}
 
-async function save(): Promise<void> {
+async function save(): Promise<boolean> {
   [name.value, url.value] = [name.value.trim(), url.value.trim()];
   wrongUrl.value = url.value !== '' && !isAcademyUrl(url.value);
-  if (wrongUrl.value) return;
-  if (!(await action.run({ kind: 'dojo.academy', productId: props.productId, academyName: name.value === '' ? null : name.value, academyUrl: url.value === '' ? null : url.value }))) return;
-  await nextTick();
-  url.value = props.settings.academyUrl ?? ''; // as the API keeps it, without the article it was copied with
+  if (wrongUrl.value) return false;
+  const [academyName, academyUrl] = [name.value === '' ? null : name.value, url.value === '' ? null : url.value];
+  if (academyName === props.settings.academyName && academyUrl === props.settings.academyUrl) return true;
+  return action.run({ kind: 'dojo.academy', productId: props.productId, academyName, academyUrl });
 }
+
+defineExpose({ open: (): void => dialog.value?.open() });
 </script>
 
 <template>
-  <section
-    class="academy cfg-card"
-    aria-labelledby="academy-settings-title"
+  <SettingDialog
+    ref="dialog"
     data-part="academy-settings"
+    :title="t('dojo.settings.academy.title')"
+    :purpose="t('dojo.settings.academy.purpose', { product: productName })"
+    :on="settings.academyUrl !== null"
+    :state-label="settings.academyUrl === null ? t('dojo.settings.academy.state.off') : t('dojo.settings.academy.state.on')"
+    :first-use="t('dojo.settings.academy.giveAddress')"
+    :change="t('dojo.settings.academy.change')"
+    :busy="action.busy.value"
+    :error="action.error.value"
+    :save="save"
+    @opened="fill"
   >
-    <h2
-      id="academy-settings-title"
-      class="academy__title"
+    <dl
+      v-if="settings.academyName !== null || settings.academyUrl !== null"
+      class="facts"
+      data-part="academy-facts"
     >
-      {{ t('dojo.settings.academy.title') }}
-    </h2>
-    <p class="academy__text cfg-muted">
-      {{ t('dojo.settings.academy.text', { product: productName, tag: ACADEMY_TAG }) }}
-    </p>
-    <form
-      class="academy__form"
-      novalidate
-      @submit.prevent="save"
-    >
+      <div class="facts__item">
+        <dt>{{ t('dojo.settings.academy.facts.name') }}</dt>
+        <dd>{{ settings.academyName ?? t('dojo.settings.academy.facts.unnamed') }}</dd>
+      </div>
+      <div
+        v-if="settings.academyUrl !== null"
+        class="facts__item"
+      >
+        <dt>{{ t('dojo.settings.academy.facts.url') }}</dt>
+        <dd>{{ settings.academyUrl }}</dd>
+      </div>
+    </dl>
+    <template #fields>
+      <p class="cfg-muted">
+        {{ t('dojo.settings.academy.text', { product: productName, tag: ACADEMY_TAG }) }}
+      </p>
       <UiInput
         v-model="name"
-        class="academy__field"
         data-part="academy-name"
         :label="t('dojo.settings.academy.label')"
         :hint="t('dojo.settings.academy.hint')"
@@ -70,7 +81,6 @@ async function save(): Promise<void> {
       />
       <UiInput
         v-model="url"
-        class="academy__field"
         data-part="academy-url"
         type="url"
         inputmode="url"
@@ -80,50 +90,32 @@ async function save(): Promise<void> {
         :error="wrongUrl ? t('dojo.settings.academy.urlInvalid') : undefined"
         :maxlength="MAX_ACADEMY_URL"
       />
-      <UiNotice
-        v-if="action.error.value"
-        tone="error"
-        compact
-        data-part="academy-settings-error"
-      >
-        {{ t(problemMessageKey(action.error.value, (key) => te(key))) }}
-      </UiNotice>
-      <UiButton
-        type="submit"
-        variant="secondary"
-        :busy="action.busy.value"
-      >
-        {{ t('common.save') }}
-      </UiButton>
-    </form>
-  </section>
+    </template>
+  </SettingDialog>
 </template>
 
 <style scoped>
-.academy,
-.academy__form {
+.facts {
   display: grid;
-  gap: var(--space-3);
-}
-
-.academy__title,
-.academy__text {
+  gap: var(--space-1);
   margin: 0;
+  font-size: var(--text-sm);
 }
 
-.academy__title {
-  font-size: var(--text-lg);
+.facts__item {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-2);
 }
 
-.academy__text {
-  max-width: 65ch;
+.facts dt {
+  color: var(--color-ink-muted);
 }
 
-.academy__form {
-  justify-items: start;
-}
-
-.academy__field {
-  width: min(100%, 26rem);
+.facts dd {
+  min-width: 0;
+  margin: 0;
+  font-weight: 700;
+  overflow-wrap: anywhere;
 }
 </style>

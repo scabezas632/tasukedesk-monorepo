@@ -5,9 +5,9 @@ import type { ConfigState } from '../ui/UiStateTag.vue';
 
 /**
  * A summary card of a configuration screen (DESIGN.md, Target layout): a raised surface headed by its title and one purpose line in muted ink, its state tag at the head's trailing edge
- * (the Word-And-Mark State Rule). What it holds comes in the default slot; its own action goes in a `.cfg-card__foot` there, never the screen's main action.
+ * (the Word-And-Mark State Rule); `stateLabel` names that state as the screen does («Abierta»). What it holds comes in the default slot; its own action goes in a `.cfg-card__foot` there, never the screen's main action.
  */
-defineProps<{ title: string; purpose: string; state?: ConfigState }>();
+defineProps<{ title: string; purpose: string; state?: ConfigState; stateLabel?: string }>();
 const headingId = `card-${useId()}`;
 </script>
 
@@ -31,6 +31,7 @@ const headingId = `card-${useId()}`;
       <UiStateTag
         v-if="state"
         :state="state"
+        :label="stateLabel"
       />
     </header>
     <slot />

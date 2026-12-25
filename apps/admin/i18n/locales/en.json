@@ -8100,7 +8100,12 @@
         "label": "Suggest articles in the widget",
         "hint": "While a customer writes their request to {product}, the widget offers up to three published articles that may help. They can always send it anyway. What they write and do not send is never kept.",
         "on": "The widget now suggests articles.",
-        "off": "The widget no longer suggests articles."
+        "off": "The widget no longer suggests articles.",
+        "purpose": "Up to three articles while the customer writes. They never stop the request from being sent.",
+        "state": {
+          "on": "On",
+          "off": "Off"
+        }
       },
       "academy": {
         "title": "Academy",
@@ -8110,16 +8115,34 @@
         "url": "Address of the academy",
         "urlHint": "The page of {product} that has the tag. With it, the team can insert articles in their replies and the link opens them there.",
         "urlInvalid": "Write the whole address of the page, starting with https://.",
-        "saved": "The details of the academy were saved."
+        "saved": "The details of the academy were saved.",
+        "purpose": "The articles by topic, with a search, inside {product}.",
+        "state": {
+          "on": "Open",
+          "off": "No address"
+        },
+        "giveAddress": "Give it an address",
+        "change": "Change",
+        "facts": {
+          "name": "Name",
+          "url": "Address",
+          "unnamed": "No name of its own"
+        }
       },
       "certificates": {
-        "title": "Certificates",
+        "title": "Certificates with a public link",
         "label": "Certificates with a public link",
         "hint": "Each person decides whether to make theirs public. Whoever has the link sees their name and what they achieved, and can check that it is authentic. If you turn it off, the links stop working.",
         "address": "The links start with {url}/…",
         "advice": "This installation has no address for customers. If it is going to have one, whoever operates Tasuke Desk should set it first (CUSTOMER_PUBLIC_URL): a link already shared keeps the address it went out with.",
         "on": "Certificates can now have a public link.",
-        "off": "Certificates no longer have a public link."
+        "off": "Certificates no longer have a public link.",
+        "purpose": "Each person decides whether to publish theirs. Whoever has the link checks that it is authentic.",
+        "state": {
+          "on": "On",
+          "off": "Off"
+        },
+        "noAddress": "The links have no address of their own yet."
       },
       "companies": {
         "title": "Progress by company",
@@ -8127,7 +8150,40 @@
         "hint": "Whoever follows the training of their company sees in the academy what each person in it completed or passed, and when. Never their answers, their mark or the attempts they did not pass.",
         "who": "Only whoever {product} marks in its token with {claim} sees it. Until it does, nobody sees it.",
         "on": "Companies now see the progress of their people.",
-        "off": "Companies no longer see the progress of their people."
+        "off": "Companies no longer see the progress of their people.",
+        "purpose": "Whoever follows the training of their company sees what each person completed. Never their answers.",
+        "state": {
+          "on": "On",
+          "off": "Off"
+        },
+        "whoShort": "Only whoever {product} says sees it."
+      },
+      "actionOf": "{action}: {title}",
+      "configure": "Configure",
+      "turnOn": "Turn on",
+      "start": {
+        "title": "Getting started",
+        "progress": "{done} of {total} steps done",
+        "done": "Done",
+        "pending": "Pending",
+        "publish": {
+          "title": "Publish articles",
+          "done": "{count} published | {count} published",
+          "pending": "None published yet"
+        },
+        "suggestions": {
+          "title": "Turn on the suggestions",
+          "done": "The widget already offers them",
+          "pending": "The widget does not offer them yet"
+        },
+        "academy": {
+          "title": "Open the academy",
+          "pending": "Its address is missing"
+        },
+        "certificates": {
+          "title": "Give the certificates an address",
+          "pending": "Set by whoever operates Tasuke Desk"
+        }
       }
     },
     "indicators": {

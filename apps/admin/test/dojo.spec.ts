@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { platformAdminClient } from './support/admin-api';
 import { dojoPersonOf } from './support/dojo';
 import { message } from './support/messages';
@@ -211,30 +211,70 @@ test('the administrator of the product turns the suggestions of the widget on, n
   await menu(page).getByRole('link', { name: message('shell.dojo.settings') }).click();
   await expect(page).toHaveURL(/\/dojo\/settings$/);
   await expect(menu(page).locator('[aria-current="page"]')).toHaveText([message('shell.dojo.settings')]);
-  const suggestions = page.getByRole('switch', { name: message('dojo.settings.suggestions.label') });
-  await expect(suggestions).not.toBeChecked();
+  const card = (part: string) => page.locator(`[data-part="${part}"]`);
+  const [suggestions, academy, certificates, companies] = ['article-suggestions', 'academy-settings', 'public-certificates', 'company-progress'].map(card) as [Locator, Locator, Locator, Locator];
+  const tag = (part: Locator) => part.locator('[data-part="state-tag"]');
+  const actionOf = (part: Locator, action: string, title: string) => part.getByRole('button', { name: message('dojo.settings.actionOf', { action: message(action), title: message(title) }), exact: true });
+  const start = card('academy-start');
+  const steps = (done: number) => message('dojo.settings.start.progress', { done: String(done), total: '4' });
+  // Nothing is set up yet: no article published, nothing on, and this stack has no address for its customers.
+  await expect(start).toContainText(steps(0));
+  await expect(tag(suggestions)).toHaveText(message('dojo.settings.suggestions.state.off'));
   await picture(page, 'dojo-settings');
-  await suggestions.click();
+
+  // The step opens the dialog of its part, and nothing is saved until «Guardar».
+  await start.getByRole('button', { name: message('dojo.settings.start.suggestions.title') }).click();
+  const dialog = page.getByRole('dialog');
+  const switchOf = (name: string) => dialog.getByRole('switch', { name: message(name) });
+  await expect(switchOf('dojo.settings.suggestions.label')).toBeChecked();
+  await expect(tag(suggestions)).toHaveText(message('dojo.settings.suggestions.state.off'));
+  await picture(page, 'dojo-settings-dialog-suggestions');
+  await dialog.getByRole('button', { name: message('common.save') }).click();
   await expect(page.getByText(message('dojo.settings.suggestions.on'))).toBeVisible();
-  await expect(suggestions).toBeChecked();
-  const name = page.getByLabel(message('dojo.settings.academy.label'));
-  await name.fill('Academia Obralia');
-  await name.press('Enter');
+  await expect(tag(suggestions)).toHaveText(message('dojo.settings.suggestions.state.on'));
+  await expect(actionOf(suggestions, 'dojo.settings.configure', 'dojo.settings.suggestions.title')).toBeFocused(); // the step is done
+  await expect(start).toContainText(steps(1));
+
+  await actionOf(academy, 'dojo.settings.academy.giveAddress', 'dojo.settings.academy.title').click();
+  await dialog.getByLabel(message('dojo.settings.academy.label'), { exact: true }).fill('Academia Obralia');
+  const address = dialog.getByLabel(message('dojo.settings.academy.url'), { exact: true });
+  await address.fill('https://app.obralia.example/academia');
+  await picture(page, 'dojo-settings-dialog-academy');
+  await address.press('Enter');
   await expect(page.getByText(message('dojo.settings.academy.saved'))).toBeVisible();
-  const certificates = page.getByRole('switch', { name: message('dojo.settings.certificates.label') });
-  await expect(certificates).not.toBeChecked();
-  await certificates.press('Space');
+  await expect(tag(academy)).toHaveText(message('dojo.settings.academy.state.on'));
+  await expect(academy).toContainText('Academia Obralia');
+  await expect(actionOf(academy, 'dojo.settings.academy.change', 'dojo.settings.academy.title')).toBeFocused();
+
+  // Escape drops what was chosen, and the focus goes back to what opened the dialog.
+  const turnOn = actionOf(certificates, 'dojo.settings.turnOn', 'dojo.settings.certificates.title');
+  await turnOn.press('Enter');
+  await expect(switchOf('dojo.settings.certificates.label')).toBeChecked();
+  await picture(page, 'dojo-settings-dialog-certificates');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(turnOn).toBeFocused();
+  await turnOn.press('Enter');
+  await dialog.getByRole('button', { name: message('common.save') }).click();
   await expect(page.getByText(message('dojo.settings.certificates.on'))).toBeVisible();
-  await expect(certificates).toBeFocused(); // while it was sent, too
-  const companies = page.getByRole('switch', { name: message('dojo.settings.companies.label') });
-  await expect(companies).not.toBeChecked();
-  await companies.press('Space');
+  await expect(actionOf(certificates, 'dojo.settings.configure', 'dojo.settings.certificates.title')).toBeFocused();
+
+  await actionOf(companies, 'dojo.settings.turnOn', 'dojo.settings.companies.title').click();
+  await picture(page, 'dojo-settings-dialog-companies');
+  await dialog.getByRole('button', { name: message('common.save') }).click();
   await expect(page.getByText(message('dojo.settings.companies.on'))).toBeVisible();
+
   await page.reload();
-  await expect(suggestions).toBeChecked();
-  await expect(name).toHaveValue('Academia Obralia');
-  await expect(certificates).toBeChecked();
-  await expect(companies).toBeChecked();
+  await expect(tag(suggestions)).toHaveText(message('dojo.settings.suggestions.state.on'));
+  await expect(tag(academy)).toHaveText(message('dojo.settings.academy.state.on'));
+  await expect(tag(certificates)).toHaveText(message('dojo.settings.certificates.state.on'));
+  await expect(tag(companies)).toHaveText(message('dojo.settings.companies.state.on'));
+  // With an article published, only the address of the certificates is missing, and nobody gives it from here.
+  const { id, version } = await world.asAgent.articlesCreate({ productId: world.productId, title: 'Bajar una factura', summary: 'Dónde está.', text: 'Abre tu perfil.', topicIds: [world.topics.billing], language: 'es' });
+  await world.asAgent.articlesPublish(id, { expectedVersion: version });
+  await page.reload();
+  await expect(start).toContainText(steps(3));
+  await expect(start.getByRole('button')).toHaveCount(0);
   await picture(page, 'dojo-settings-on');
 
   const other = await (await browser.newContext({ locale: 'es-ES', timezoneId: 'UTC' })).newPage();

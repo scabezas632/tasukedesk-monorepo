@@ -438,182 +438,276 @@ describe('the page of an exam', () => {
   });
 });
 
-// ADR-0170 §4, §8: «Sugerir artículos en el widget», off by default in every product, and the name and the page of its academy: its administrator's to decide.
+// ADR-0170 §4, §7, §8, §10: what the administrator of the product decides of its academy, summarised in a card per part, each changed in one dialog.
 describe('the settings of Dojo', () => {
   type Wrapper = Awaited<ReturnType<typeof open>>;
   const administered = (): void => void (products.value = [{ ...HELP, access: 'ADMIN' }]);
-  const toggle = (wrapper: Wrapper) => wrapper.get('[data-part="article-suggestions"] [role="switch"]');
-  const card = (wrapper: Wrapper) => wrapper.get('[data-part="academy-settings"]');
-  const field = (wrapper: Wrapper, part: 'name' | 'url') => card(wrapper).get<HTMLInputElement>(`[data-part="academy-${part}"] input`);
+  const saved = (changes: object): void => void (answers[SETTINGS] = { ...(answers[SETTINGS] as object), ...changes });
+  const card = (wrapper: Wrapper, name: string) => wrapper.get(`[data-part="${name}"]`);
+  const state = (wrapper: Wrapper, name: string) => card(wrapper, name).get('[data-part="state-tag"]').text();
+  const action = (wrapper: Wrapper, name: string) => card(wrapper, name).get<HTMLButtonElement>('[data-part="setting-action"]');
+  const dialog = (wrapper: Wrapper, name: string) => card(wrapper, name).get<HTMLDialogElement>('dialog');
+  const opened = (wrapper: Wrapper, name: string) => dialog(wrapper, name).element.open;
+  const toggle = (wrapper: Wrapper, name: string) => dialog(wrapper, name).get('[role="switch"]');
+  const field = (wrapper: Wrapper, part: 'name' | 'url') => dialog(wrapper, 'academy-settings').get<HTMLInputElement>(`[data-part="academy-${part}"] input`);
   const written = (wrapper: Wrapper) => [field(wrapper, 'name').element.value, field(wrapper, 'url').element.value];
-  async function save(wrapper: Wrapper, values: { name?: string; url?: string }): Promise<void> {
-    if (values.name !== undefined) await field(wrapper, 'name').setValue(values.name);
-    if (values.url !== undefined) await field(wrapper, 'url').setValue(values.url);
-    await card(wrapper).get('form').trigger('submit');
+  async function press(wrapper: Wrapper, name: string): Promise<void> {
+    action(wrapper, name).element.focus();
+    await action(wrapper, name).trigger('click');
     await flushPromises();
   }
+  async function save(wrapper: Wrapper, name: string): Promise<void> {
+    await dialog(wrapper, name).get('form').trigger('submit');
+    await flushPromises();
+  }
+  async function cancel(wrapper: Wrapper, name: string): Promise<void> {
+    await dialog(wrapper, name).get('[data-part="cancel"]').trigger('click');
+    await flushPromises();
+  }
+  async function write(wrapper: Wrapper, values: { name?: string; url?: string }): Promise<void> {
+    if (!opened(wrapper, 'academy-settings')) await press(wrapper, 'academy-settings');
+    if (values.name !== undefined) await field(wrapper, 'name').setValue(values.name);
+    if (values.url !== undefined) await field(wrapper, 'url').setValue(values.url);
+    await save(wrapper, 'academy-settings');
+  }
   const change = (academyName: string | null, academyUrl: string | null) => ({ kind: 'dojo.academy', productId: 'p1', academyName, academyUrl });
+  const SWITCHES = [
+    { name: 'article-suggestions', title: 'Sugerencias en el widget', on: 'Encendidas', off: 'Apagadas', key: 'suggestsArticles', kind: 'dojo.suggestions' },
+    { name: 'public-certificates', title: 'Certificados con enlace público', on: 'Encendidos', off: 'Apagados', key: 'sharesCertificates', kind: 'dojo.certificates' },
+    { name: 'company-progress', title: 'Avance por empresa', on: 'Encendido', off: 'Apagado', key: 'showsCompanyProgress', kind: 'dojo.companies' },
+  ] as const;
 
-  it('says what the setting does and shows it as it is saved, then changed', async () => {
+  it('summarises each part, its state in words and the first-use action where it is off', async () => {
     administered();
     const wrapper = await open(SettingsPage);
     expect(wrapper.get('h1').text()).toBe(es.dojo.settings.title);
-    expect(toggle(wrapper).text()).toBe(es.dojo.settings.suggestions.label);
-    expect(toggle(wrapper).attributes('aria-checked')).toBe('false');
-    expect(wrapper.text()).toContain('nunca se guarda');
-    await toggle(wrapper).trigger('click');
-    await flushPromises();
-    expect(sent).toEqual([{ kind: 'dojo.suggestions', productId: 'p1', suggestsArticles: true }]);
-    expect(toggle(wrapper).attributes('aria-checked')).toBe('true');
+    for (const { name, title, off } of SWITCHES) {
+      expect([card(wrapper, name).get('h2').text(), state(wrapper, name)]).toEqual([title, off]);
+      expect(card(wrapper, name).find('[data-part="first-use"]').exists()).toBe(true);
+      expect(action(wrapper, name).text()).toBe('Encender');
+      expect(action(wrapper, name).attributes('aria-label')).toBe(`Encender: ${title}`);
+    }
+    expect(state(wrapper, 'academy-settings')).toBe('Sin dirección');
+    expect(action(wrapper, 'academy-settings').text()).toBe('Dar una dirección');
+    expect(card(wrapper, 'article-suggestions').get('[data-part="card-purpose"]').text()).toBe('Hasta tres artículos mientras el cliente escribe. Nunca impiden enviar la consulta.');
+    expect(card(wrapper, 'academy-settings').get('[data-part="card-purpose"]').text()).toBe(`Los artículos por tema, con buscador, dentro de ${HELP.name}.`);
+    expect(card(wrapper, 'public-certificates').get('[data-part="card-purpose"]').text()).toBe('Cada persona decide si publica el suyo. Quien tenga el enlace comprueba que es auténtico.');
+    expect(card(wrapper, 'company-progress').get('[data-part="card-purpose"]').text()).toBe('Quien sigue la capacitación de su empresa ve qué completó cada persona. Nunca sus respuestas.');
   });
 
-  it('says why the API refused the change, and keeps showing what is saved', async () => {
+  it('shows what is on as such, with «Configurar», or «Cambiar» for the academy and what it holds', async () => {
+    administered();
+    saved({ suggestsArticles: true, sharesCertificates: true, showsCompanyProgress: true, academyName: 'Academia Obralia', academyUrl: 'https://app.obralia.example/academia' });
+    const wrapper = await open(SettingsPage);
+    for (const { name, title, on } of SWITCHES) {
+      expect(state(wrapper, name)).toBe(on);
+      expect(card(wrapper, name).find('[data-part="first-use"]').exists()).toBe(false);
+      expect(action(wrapper, name).attributes('aria-label')).toBe(`Configurar: ${title}`);
+    }
+    expect(state(wrapper, 'academy-settings')).toBe('Abierta');
+    expect(action(wrapper, 'academy-settings').text()).toBe('Cambiar');
+    expect(card(wrapper, 'academy-settings').get('[data-part="academy-facts"]').text()).toMatch(/Nombre\s*Academia Obralia\s*Dirección\s*https:\/\/app\.obralia\.example\/academia/);
+  });
+
+  it.each(SWITCHES)('turns $name on from its first use and off again, only once saved, and leaves the focus on the card', async ({ name, key, kind, on, off }) => {
+    administered();
+    const wrapper = await open(SettingsPage);
+    await press(wrapper, name);
+    expect([opened(wrapper, name), toggle(wrapper, name).attributes('aria-checked')]).toEqual([true, 'true']);
+    expect([sent, state(wrapper, name)]).toEqual([[], off]);
+    await save(wrapper, name);
+    expect(sent).toEqual([{ kind, productId: 'p1', [key]: true }]);
+    expect([opened(wrapper, name), state(wrapper, name)]).toEqual([false, on]);
+    expect(document.activeElement).toBe(action(wrapper, name).element); // the first use became the foot
+    await press(wrapper, name);
+    expect(toggle(wrapper, name).attributes('aria-checked')).toBe('true');
+    await toggle(wrapper, name).trigger('click');
+    await save(wrapper, name);
+    expect(sent.at(-1)).toEqual({ kind, productId: 'p1', [key]: false });
+    expect([state(wrapper, name), document.activeElement === action(wrapper, name).element]).toEqual([off, true]);
+  });
+
+  it('drops what was chosen when it is cancelled, and returns the focus to what opened it', async () => {
+    administered();
+    saved({ suggestsArticles: true });
+    const wrapper = await open(SettingsPage);
+    await press(wrapper, 'article-suggestions');
+    await toggle(wrapper, 'article-suggestions').trigger('click');
+    await cancel(wrapper, 'article-suggestions');
+    expect([sent, opened(wrapper, 'article-suggestions')]).toEqual([[], false]);
+    expect(document.activeElement).toBe(action(wrapper, 'article-suggestions').element);
+    await press(wrapper, 'article-suggestions');
+    expect(toggle(wrapper, 'article-suggestions').attributes('aria-checked')).toBe('true');
+  });
+
+  it('asks nothing of the API when «Guardar» changes nothing', async () => {
+    administered();
+    saved({ suggestsArticles: true, academyName: 'Academia', academyUrl: 'https://app.obralia.example' });
+    const wrapper = await open(SettingsPage);
+    for (const name of ['article-suggestions', 'academy-settings']) {
+      await press(wrapper, name);
+      await save(wrapper, name);
+      expect(opened(wrapper, name)).toBe(false);
+    }
+    await write(wrapper, { name: ' Academia ' });
+    expect(sent).toEqual([]);
+  });
+
+  it('says in the dialog why the API refused a change, keeps it open with what was chosen and forgets the refusal at the next opening', async () => {
     administered();
     refused = 'ARTICLE_NOT_ALLOWED';
     const wrapper = await open(SettingsPage);
-    await toggle(wrapper).trigger('click');
-    await flushPromises();
-    expect(wrapper.get('[data-part="article-suggestions-error"]').text()).toContain(es.errors.ARTICLE_NOT_ALLOWED);
-    expect(toggle(wrapper).attributes('aria-checked')).toBe('false');
+    for (const { name, off } of SWITCHES) {
+      await press(wrapper, name);
+      await save(wrapper, name);
+      expect(dialog(wrapper, name).get('[role="alert"]').text()).toContain(es.errors.ARTICLE_NOT_ALLOWED);
+      expect([opened(wrapper, name), toggle(wrapper, name).attributes('aria-checked'), state(wrapper, name)]).toEqual([true, 'true', off]);
+      await cancel(wrapper, name);
+      await press(wrapper, name);
+      expect(dialog(wrapper, name).find('[role="alert"]').exists()).toBe(false);
+      await cancel(wrapper, name);
+    }
   });
 
   it('gives the academy its name and its page, or takes them away', async () => {
     administered();
     const wrapper = await open(SettingsPage);
-    expect(card(wrapper).text()).toContain('<tasuke-academy>'); // what puts it in the product
-    expect(card(wrapper).text()).toContain(es.dojo.settings.academy.urlHint.replace('{product}', HELP.name));
+    await press(wrapper, 'academy-settings');
+    expect(dialog(wrapper, 'academy-settings').text()).toContain('<tasuke-academy>'); // what puts it in the product
+    expect(dialog(wrapper, 'academy-settings').text()).toContain(es.dojo.settings.academy.urlHint.replace('{product}', HELP.name));
     expect(written(wrapper)).toEqual(['', '']);
     kept = { academyUrl: 'https://app.obralia.example/academia' }; // without the article the address was copied with
-    await save(wrapper, { name: '  Academia Obralia ', url: ' https://app.obralia.example/academia?tasuke-article=1 ' });
+    await write(wrapper, { name: '  Academia Obralia ', url: ' https://app.obralia.example/academia?tasuke-article=1 ' });
+    expect(opened(wrapper, 'academy-settings')).toBe(false);
+    expect(document.activeElement).toBe(action(wrapper, 'academy-settings').element);
+    expect(card(wrapper, 'academy-settings').get('[data-part="academy-facts"]').text()).toContain('https://app.obralia.example/academia');
+    expect(card(wrapper, 'academy-settings').text()).not.toContain('tasuke-article=1');
+    await press(wrapper, 'academy-settings');
     expect(written(wrapper)).toEqual(['Academia Obralia', 'https://app.obralia.example/academia']);
-    await save(wrapper, { url: 'https://app.obralia.example/academia?tasuke-article=2' });
-    expect(written(wrapper)).toEqual(['Academia Obralia', 'https://app.obralia.example/academia']); // as it is kept, also when nothing changed
     kept = {};
-    await save(wrapper, { name: ' ', url: ' ' });
-    expect(written(wrapper)).toEqual(['', '']);
-    expect(sent).toEqual([
-      change('Academia Obralia', 'https://app.obralia.example/academia?tasuke-article=1'),
-      change('Academia Obralia', 'https://app.obralia.example/academia?tasuke-article=2'),
-      change(null, null),
-    ]);
+    await write(wrapper, { name: ' ', url: ' ' });
+    expect(state(wrapper, 'academy-settings')).toBe('Sin dirección');
+    expect(sent).toEqual([change('Academia Obralia', 'https://app.obralia.example/academia?tasuke-article=1'), change(null, null)]);
+  });
+
+  it('keeps showing the name of an academy that has no address yet', async () => {
+    administered();
+    saved({ academyName: 'Academia Obralia' });
+    const wrapper = await open(SettingsPage);
+    expect(card(wrapper, 'academy-settings').get('[data-part="academy-facts"]').text()).toContain('Academia Obralia');
+    expect(card(wrapper, 'academy-settings').find('[data-part="first-use"]').exists()).toBe(true);
   });
 
   it('tells the rest of Dojo the name the academy was just given, which the certificates need (ADR-0170 §7)', async () => {
     products.value = [{ ...HELP, access: 'ADMIN', academyName: null }, { ...HELP, id: 'p2', academyName: 'Otra' }];
     catalog.data.value = { items: products.value, videos: true };
     const wrapper = await open(SettingsPage);
-    expect(card(wrapper).text()).toContain(es.dojo.settings.academy.hint);
-    await save(wrapper, { name: 'Academia Obralia' });
+    await press(wrapper, 'academy-settings');
+    expect(dialog(wrapper, 'academy-settings').text()).toContain(es.dojo.settings.academy.hint);
+    await write(wrapper, { name: 'Academia Obralia' });
     expect(catalog.data.value).toEqual({ items: [{ ...HELP, access: 'ADMIN', academyName: 'Academia Obralia' }, { ...HELP, id: 'p2', academyName: 'Otra' }], videos: true });
   });
 
-  it('says beside the page, before asking the API, that it is not an address a reply may link', async () => {
+  it('says beside the field, before asking the API, that it is not an address a reply may link', async () => {
     administered();
     const wrapper = await open(SettingsPage);
     for (const wrong of ['academia', 'app.obralia.example/academia', 'http://app.obralia.example', 'mailto:ana@obralia.example', 'https://ana:clave@app.obralia.example']) {
-      await save(wrapper, { url: wrong });
+      await write(wrapper, { url: wrong });
       expect([wrong, field(wrapper, 'url').attributes('aria-invalid')]).toEqual([wrong, 'true']);
     }
-    expect(card(wrapper).text()).toContain(es.dojo.settings.academy.urlInvalid);
+    expect(dialog(wrapper, 'academy-settings').text()).toContain(es.dojo.settings.academy.urlInvalid);
     expect(sent).toEqual([]);
-    await save(wrapper, { url: 'https://app.obralia.example' });
+    await cancel(wrapper, 'academy-settings');
+    await press(wrapper, 'academy-settings');
     expect(field(wrapper, 'url').attributes('aria-invalid')).toBeUndefined();
+    await write(wrapper, { url: 'https://app.obralia.example' });
     expect(sent).toHaveLength(1);
-  });
-
-  it('turns the suggestions on and leaves alone what is being written of the academy', async () => {
-    administered();
-    answers[SETTINGS] = { ...(answers[SETTINGS] as object), academyName: 'Academia' };
-    const wrapper = await open(SettingsPage);
-    await field(wrapper, 'name').setValue('Academia Obr');
-    await field(wrapper, 'url').setValue('https://app');
-    await toggle(wrapper).trigger('click');
-    await flushPromises();
-    expect(sent).toEqual([{ kind: 'dojo.suggestions', productId: 'p1', suggestsArticles: true }]);
-    expect(written(wrapper)).toEqual(['Academia Obr', 'https://app']);
   });
 
   it('says why the API refused what was written of the academy, and keeps it', async () => {
     administered();
     refused = 'INVALID_KNOWLEDGE_SETTINGS';
     const wrapper = await open(SettingsPage);
-    await save(wrapper, { name: 'Academia Obralia', url: 'https://app.obralia.example' });
-    expect(wrapper.get('[data-part="academy-settings-error"]').text()).toContain(es.errors.INVALID_KNOWLEDGE_SETTINGS);
+    await write(wrapper, { name: 'Academia Obralia', url: 'https://app.obralia.example' });
+    expect(dialog(wrapper, 'academy-settings').get('[role="alert"]').text()).toContain(es.errors.INVALID_KNOWLEDGE_SETTINGS);
     expect(written(wrapper)).toEqual(['Academia Obralia', 'https://app.obralia.example']);
+    expect(opened(wrapper, 'academy-settings')).toBe(true);
   });
 
-  // ADR-0170 §7 and §8: «Certificados con enlace público», off by default, and the address its links start with, which nobody corrects once a link was shared.
-  describe('the public link of the certificates', () => {
-    const certificates = (wrapper: Wrapper) => wrapper.get('[data-part="public-certificates"]');
-    const links = (wrapper: Wrapper) => certificates(wrapper).get('[role="switch"]');
-    const at = (certificateAddress: { url: string; forCustomers: boolean }): void => void (answers[SETTINGS] = { ...(answers[SETTINGS] as object), certificateAddress });
-
-    it('says what it does and where the links lead, and is turned on and off', async () => {
-      administered();
-      const wrapper = await open(SettingsPage);
-      expect(links(wrapper).text()).toBe('Certificados con enlace público');
-      expect(links(wrapper).attributes('aria-checked')).toBe('false');
-      expect(certificates(wrapper).text()).toContain('Cada persona decide si hace público el suyo');
-      expect(certificates(wrapper).get('[data-part="certificate-address"]').text()).toContain('https://academia.example.com/');
-      expect(certificates(wrapper).find('[data-part="certificate-address-advice"]').exists()).toBe(false);
-      await links(wrapper).trigger('click');
-      await flushPromises();
-      expect(links(wrapper).attributes('aria-checked')).toBe('true');
-      await links(wrapper).trigger('click');
-      await flushPromises();
-      expect(sent).toEqual([true, false].map((sharesCertificates) => ({ kind: 'dojo.certificates', productId: 'p1', sharesCertificates })));
-    });
-
-    it('advises to give the installation an address for its customers first, where somebody can', async () => {
-      administered();
-      at({ url: 'https://desk.example.com', forCustomers: false });
-      const wrapper = await open(SettingsPage);
-      expect(certificates(wrapper).get('[data-part="certificate-address"]').text()).toContain('https://desk.example.com/');
-      expect(certificates(wrapper).get('[data-part="certificate-address-advice"]').text()).toContain('CUSTOMER_PUBLIC_URL');
-      selfHosted.value = false; // the hosted service, where an organization has no address of its own yet
-      await flushPromises();
-      expect(certificates(wrapper).find('[data-part="certificate-address-advice"]').exists()).toBe(false);
-    });
-
-    it('says why the API refused the change, and keeps showing what is saved', async () => {
-      administered();
-      refused = 'ARTICLE_NOT_ALLOWED';
-      const wrapper = await open(SettingsPage);
-      await links(wrapper).trigger('click');
-      await flushPromises();
-      expect(certificates(wrapper).get('[role="alert"]').text()).toContain(es.errors.ARTICLE_NOT_ALLOWED);
-      expect(links(wrapper).attributes('aria-checked')).toBe('false');
-    });
+  // ADR-0170 §7 and §8: the address the links of the certificates start with, which nobody corrects once a link was shared.
+  it('says where the links of the certificates lead, and advises to give the installation an address for its customers first, where somebody can', async () => {
+    administered();
+    saved({ certificateAddress: { url: 'https://desk.example.com', forCustomers: false } });
+    const wrapper = await open(SettingsPage);
+    const certificates = () => card(wrapper, 'public-certificates');
+    expect(certificates().get('[data-part="certificate-no-address"]').text()).toBe('Los enlaces aún no tienen una dirección propia.');
+    await press(wrapper, 'public-certificates');
+    expect(toggle(wrapper, 'public-certificates').text()).toBe('Certificados con enlace público');
+    expect(dialog(wrapper, 'public-certificates').text()).toContain('Cada persona decide si hace público el suyo');
+    expect(dialog(wrapper, 'public-certificates').get('[data-part="certificate-address"]').text()).toContain('https://desk.example.com/');
+    expect(dialog(wrapper, 'public-certificates').get('[data-part="certificate-address-advice"]').text()).toContain('CUSTOMER_PUBLIC_URL');
+    selfHosted.value = false; // the hosted service, where an organization has no address of its own yet
+    await flushPromises();
+    expect(certificates().find('[data-part="certificate-address-advice"]').exists()).toBe(false);
+    expect(certificates().find('[data-part="certificate-no-address"]').exists()).toBe(false);
   });
 
-  // ADR-0170 §10: «Las empresas ven el avance de su gente», off by default: with it on, whoever the product marks in its token sees what the people of their company did.
-  describe('the progress by company', () => {
-    const companies = (wrapper: Wrapper) => wrapper.get('[data-part="company-progress"]');
-    const shown = (wrapper: Wrapper) => companies(wrapper).get('[role="switch"]');
+  it('says no such thing of an installation that has an address for its customers', async () => {
+    administered();
+    const wrapper = await open(SettingsPage);
+    expect(card(wrapper, 'public-certificates').find('[data-part="certificate-no-address"]').exists()).toBe(false);
+    expect(card(wrapper, 'public-certificates').find('[data-part="certificate-address-advice"]').exists()).toBe(false);
+  });
 
-    it('says what is seen, what never is and who sees it, and is turned on and off', async () => {
+  // ADR-0170 §10: whoever the product marks in its token sees what the people of their company did.
+  it('says on the card that only who the product names sees the progress, and in the dialog what is seen and how they are named', async () => {
+    administered();
+    const wrapper = await open(SettingsPage);
+    expect(card(wrapper, 'company-progress').get('[data-part="company-progress-who-short"]').text()).toBe(`Lo ve solo quien ${HELP.name} indique.`);
+    await press(wrapper, 'company-progress');
+    expect(toggle(wrapper, 'company-progress').text()).toBe('Las empresas ven el avance de su gente');
+    expect(dialog(wrapper, 'company-progress').text()).toContain('Nunca sus respuestas, su nota ni los intentos que no aprobó.');
+    expect(dialog(wrapper, 'company-progress').get('[data-part="company-progress-who"]').text()).toBe(`Solo lo ve quien ${HELP.name} marca en su token con companyScope. Mientras no lo haga, nadie lo ve.`);
+  });
+
+  describe('what is missing for the academy to work', () => {
+    const start = (wrapper: Wrapper) => wrapper.find('[data-part="academy-start"]');
+    const step = (wrapper: Wrapper, key: string) => start(wrapper).get<HTMLElement>(`[data-part="start-step-${key}"]`);
+
+    it('counts the published articles of the product among the steps', async () => {
       administered();
+      answers['/api/knowledge/articles'] = { items: [listed, { ...listed, id: 'a2', status: 'DRAFT' }] };
       const wrapper = await open(SettingsPage);
-      expect(shown(wrapper).text()).toBe('Las empresas ven el avance de su gente');
-      expect(shown(wrapper).attributes('aria-checked')).toBe('false');
-      expect(companies(wrapper).text()).toContain('Nunca sus respuestas, su nota ni los intentos que no aprobó.');
-      expect(companies(wrapper).get('[data-part="company-progress-who"]').text()).toBe(`Solo lo ve quien ${HELP.name} marca en su token con companyScope. Mientras no lo haga, nadie lo ve.`);
-      await shown(wrapper).trigger('click');
-      await flushPromises();
-      expect(shown(wrapper).attributes('aria-checked')).toBe('true');
-      await shown(wrapper).trigger('click');
-      await flushPromises();
-      expect(sent).toEqual([true, false].map((showsCompanyProgress) => ({ kind: 'dojo.companies', productId: 'p1', showsCompanyProgress })));
+      expect(start(wrapper).text()).toContain('2 de 4 pasos listos'); // the article and the address of the certificates
+      expect(step(wrapper, 'publish').text()).toContain('1 publicado');
     });
 
-    it('says why the API refused the change, and keeps showing what is saved', async () => {
+    it('opens the dialog of a step, and once it is done leaves the focus on the card of that part', async () => {
       administered();
-      refused = 'ARTICLE_NOT_ALLOWED';
       const wrapper = await open(SettingsPage);
-      await shown(wrapper).trigger('click');
+      step(wrapper, 'suggestions').element.focus();
+      await step(wrapper, 'suggestions').trigger('click');
       await flushPromises();
-      expect(companies(wrapper).get('[role="alert"]').text()).toContain(es.errors.ARTICLE_NOT_ALLOWED);
-      expect(shown(wrapper).attributes('aria-checked')).toBe('false');
+      expect([opened(wrapper, 'article-suggestions'), toggle(wrapper, 'article-suggestions').attributes('aria-checked')]).toEqual([true, 'true']);
+      await cancel(wrapper, 'article-suggestions');
+      expect(document.activeElement).toBe(step(wrapper, 'suggestions').element);
+      await step(wrapper, 'suggestions').trigger('click');
+      await save(wrapper, 'article-suggestions');
+      expect(start(wrapper).text()).toContain('3 de 4 pasos listos');
+      expect(document.activeElement).toBe(action(wrapper, 'article-suggestions').element);
+      await step(wrapper, 'academy').trigger('click');
+      await flushPromises();
+      expect(opened(wrapper, 'academy-settings')).toBe(true);
+    });
+
+    it('has no card while the articles are not known, or cannot be read, and the settings neither wait nor fail for them', async () => {
+      administered();
+      answers['/api/knowledge/articles'] = new Promise(() => undefined);
+      const waiting = await open(SettingsPage);
+      expect([start(waiting).exists(), waiting.find('[data-part="academy-settings"]').exists()]).toEqual([false, true]);
+      answers['/api/knowledge/articles'] = refusal('API_UNREACHABLE');
+      const failed = await open(SettingsPage);
+      expect([start(failed).exists(), failed.find('[data-part="academy-settings"]').exists(), failed.find('[role="alert"]').exists()]).toEqual([false, true, false]);
     });
   });
 
@@ -621,7 +715,7 @@ describe('the settings of Dojo', () => {
     const wrapper = await open(SettingsPage); // an editor
     expect(wrapper.find('[role="switch"]').exists()).toBe(false);
     expect(wrapper.text()).toContain(es.config.forbidden.title);
-    expect(api.mock.calls.map(([url]) => url as string)).not.toContain(SETTINGS);
+    expect(api.mock.calls.map(([url]) => url as string)).toEqual([]);
   });
 });
 

@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, useTemplateRef } from 'vue';
 import type { KnowledgeSettings } from '@tasuke/sdk';
 import ConfigPage from '../../components/config/ConfigPage.vue';
 import AcademySettings from '../../components/dojo/AcademySettings.vue';
+import AcademyStart from '../../components/dojo/AcademyStart.vue';
 import ArticleSuggestionsSetting from '../../components/dojo/ArticleSuggestionsSetting.vue';
 import CompanyProgressSetting from '../../components/dojo/CompanyProgressSetting.vue';
 import PublicCertificatesSetting from '../../components/dojo/PublicCertificatesSetting.vue';
+import { useDojoArticles } from '../../composables/useDojoArticles';
 import { articleAccessAllows } from '../../utils/article-access';
 import { problemCode } from '../../utils/problem';
 
@@ -32,6 +34,13 @@ const submit = useConfigSubmit(async () => {
   catalog.data.value = { ...listed, items: listed.items.map((item) => (item.id === saved ? { ...item, academyName } : item)) };
 });
 
+// The number of published articles is one step of the setting up: the page neither waits for it nor fails with it.
+const articles = useDojoArticles(computed(() => (administers.value ? productId.value : undefined)));
+const published = computed(() => (articles.error.value ? undefined : articles.data.value?.filter((article) => article.status === 'PUBLISHED').length));
+const suggestions = useTemplateRef<{ open: () => void }>('suggestions');
+const academy = useTemplateRef<{ open: () => void }>('academy');
+const openPart = (part: 'suggestions' | 'academy'): void => (part === 'academy' ? academy : suggestions).value?.open();
+
 const failure = computed<unknown>(() => me.error.value ?? catalog.error.value ?? settings.error.value);
 const state = computed(() => {
   if (failure.value !== undefined && failure.value !== null) return 'error';
@@ -57,30 +66,40 @@ const retry = (): Promise<unknown> => Promise.all([me.refresh(), catalog.refresh
       :key="product.id"
       class="settings"
     >
-      <ArticleSuggestionsSetting
-        :product-id="product.id"
-        :product-name="product.name"
-        :settings="settings.data.value"
-        :submit="submit"
-      />
-      <AcademySettings
-        :product-id="product.id"
-        :product-name="product.name"
-        :settings="settings.data.value"
-        :submit="submit"
-      />
-      <PublicCertificatesSetting
-        :product-id="product.id"
+      <AcademyStart
         :settings="settings.data.value"
         :self-hosted="selfHosted"
-        :submit="submit"
+        :published="published"
+        @open="openPart"
       />
-      <CompanyProgressSetting
-        :product-id="product.id"
-        :product-name="product.name"
-        :settings="settings.data.value"
-        :submit="submit"
-      />
+      <div class="settings__cards">
+        <ArticleSuggestionsSetting
+          ref="suggestions"
+          :product-id="product.id"
+          :product-name="product.name"
+          :settings="settings.data.value"
+          :submit="submit"
+        />
+        <AcademySettings
+          ref="academy"
+          :product-id="product.id"
+          :product-name="product.name"
+          :settings="settings.data.value"
+          :submit="submit"
+        />
+        <PublicCertificatesSetting
+          :product-id="product.id"
+          :settings="settings.data.value"
+          :self-hosted="selfHosted"
+          :submit="submit"
+        />
+        <CompanyProgressSetting
+          :product-id="product.id"
+          :product-name="product.name"
+          :settings="settings.data.value"
+          :submit="submit"
+        />
+      </div>
     </div>
   </ConfigPage>
 </template>
@@ -89,5 +108,18 @@ const retry = (): Promise<unknown> => Promise.all([me.refresh(), catalog.refresh
 .settings {
   display: grid;
   gap: var(--space-4);
+  container-type: inline-size;
+}
+
+.settings__cards {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+}
+
+@container (min-width: 48rem) {
+  .settings__cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 </style>

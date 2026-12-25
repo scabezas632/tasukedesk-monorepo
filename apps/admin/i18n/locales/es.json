@@ -8100,7 +8100,12 @@
         "label": "Sugerir artículos en el widget",
         "hint": "Mientras un cliente escribe su consulta a {product}, el widget le ofrece hasta tres artículos publicados que podrían servirle. Siempre puede enviarla igual. Lo que escribe y no envía nunca se guarda.",
         "on": "El widget ahora sugiere artículos.",
-        "off": "El widget ya no sugiere artículos."
+        "off": "El widget ya no sugiere artículos.",
+        "purpose": "Hasta tres artículos mientras el cliente escribe. Nunca impiden enviar la consulta.",
+        "state": {
+          "on": "Encendidas",
+          "off": "Apagadas"
+        }
       },
       "academy": {
         "title": "Academia",
@@ -8110,16 +8115,34 @@
         "url": "Dirección de la academia",
         "urlHint": "La página de {product} que tiene la etiqueta. Con ella, el equipo puede insertar artículos en sus respuestas y el enlace los abre ahí.",
         "urlInvalid": "Escribe la dirección completa de la página, que empiece con https://.",
-        "saved": "Se guardaron los datos de la academia."
+        "saved": "Se guardaron los datos de la academia.",
+        "purpose": "Los artículos por tema, con buscador, dentro de {product}.",
+        "state": {
+          "on": "Abierta",
+          "off": "Sin dirección"
+        },
+        "giveAddress": "Dar una dirección",
+        "change": "Cambiar",
+        "facts": {
+          "name": "Nombre",
+          "url": "Dirección",
+          "unnamed": "Sin nombre propio"
+        }
       },
       "certificates": {
-        "title": "Certificados",
+        "title": "Certificados con enlace público",
         "label": "Certificados con enlace público",
         "hint": "Cada persona decide si hace público el suyo. Quien tenga el enlace ve su nombre y lo que logró, y puede comprobar que es auténtico. Si lo apagas, los enlaces dejan de funcionar.",
         "address": "Los enlaces empiezan con {url}/…",
         "advice": "Esta instalación no tiene una dirección para clientes. Si va a tener una, conviene que quien opera Tasuke Desk la configure antes (CUSTOMER_PUBLIC_URL): un enlace ya compartido conserva la dirección con la que salió.",
         "on": "Los certificados ahora pueden tener un enlace público.",
-        "off": "Los certificados ya no tienen un enlace público."
+        "off": "Los certificados ya no tienen un enlace público.",
+        "purpose": "Cada persona decide si publica el suyo. Quien tenga el enlace comprueba que es auténtico.",
+        "state": {
+          "on": "Encendidos",
+          "off": "Apagados"
+        },
+        "noAddress": "Los enlaces aún no tienen una dirección propia."
       },
       "companies": {
         "title": "Avance por empresa",
@@ -8127,7 +8150,40 @@
         "hint": "Quien sigue la capacitación de su empresa ve en la academia qué completó o aprobó cada persona de ella, y cuándo. Nunca sus respuestas, su nota ni los intentos que no aprobó.",
         "who": "Solo lo ve quien {product} marca en su token con {claim}. Mientras no lo haga, nadie lo ve.",
         "on": "Las empresas ahora ven el avance de su gente.",
-        "off": "Las empresas ya no ven el avance de su gente."
+        "off": "Las empresas ya no ven el avance de su gente.",
+        "purpose": "Quien sigue la capacitación de su empresa ve qué completó cada persona. Nunca sus respuestas.",
+        "state": {
+          "on": "Encendido",
+          "off": "Apagado"
+        },
+        "whoShort": "Lo ve solo quien {product} indique."
+      },
+      "actionOf": "{action}: {title}",
+      "configure": "Configurar",
+      "turnOn": "Encender",
+      "start": {
+        "title": "Puesta en marcha",
+        "progress": "{done} de {total} pasos listos",
+        "done": "Listo",
+        "pending": "Pendiente",
+        "publish": {
+          "title": "Publica artículos",
+          "done": "{count} publicado | {count} publicados",
+          "pending": "Ninguno publicado todavía"
+        },
+        "suggestions": {
+          "title": "Enciende las sugerencias",
+          "done": "El widget ya las ofrece",
+          "pending": "El widget todavía no las ofrece"
+        },
+        "academy": {
+          "title": "Abre la academia",
+          "pending": "Falta su dirección"
+        },
+        "certificates": {
+          "title": "Da una dirección a los certificados",
+          "pending": "La configura quien opera Tasuke Desk"
+        }
       }
     },
     "indicators": {

@@ -1,59 +1,55 @@
 <script setup lang="ts">
+import { ref, useTemplateRef } from 'vue';
 import { useDialogAction } from '../../composables/useDialogAction';
 import type { SubmitAction } from '../../composables/useDialogAction';
 import type { ConfigAction } from '../../utils/config-actions';
-import { problemMessageKey } from '../../utils/problem';
-import UiNotice from '../ui/UiNotice.vue';
 import UiSwitch from '../ui/UiSwitch.vue';
+import SettingDialog from './SettingDialog.vue';
 
 /**
- * A setting of Dojo that is a switch and takes effect at once (presentational): its card, the switch and, under it, why the API refused a change. `on` is what is saved: a change is sent
- * through `submit` (the API decides who may: the product's administrator) and read again by the page. `name` is its `data-part`; what else there is to say goes in the slot.
+ * A setting of Dojo that is a switch (presentational): its card and, in its dialog, the switch. `on` is what is saved: a change is sent through `submit` (the API decides who may: the product's
+ * administrator) on «Guardar», and read again by the page. What else the card says goes in the default slot, and what else the dialog says in the slot `fields`.
  */
-const props = defineProps<{ name: string; title: string; label: string; hint: string; on: boolean; change: (on: boolean) => ConfigAction; submit: SubmitAction }>();
-const { t, te } = useI18n();
+const props = defineProps<{ title: string; purpose: string; stateOn: string; stateOff: string; label: string; hint: string; on: boolean; change: (on: boolean) => ConfigAction; submit: SubmitAction }>();
+const { t } = useI18n();
 const action = useDialogAction(props.submit);
+const dialog = useTemplateRef<{ open: () => void }>('dialog');
+const chosen = ref(true);
+
+function fill(): void {
+  // On in every case: what «Configurar» opens is on, and whoever opens one that is off came to turn it on. It stays off until it is saved.
+  chosen.value = true;
+  action.reset();
+}
+
+const save = async (): Promise<boolean> => chosen.value === props.on || (await action.run(props.change(chosen.value)));
+
+defineExpose({ open: (): void => dialog.value?.open() });
 </script>
 
 <template>
-  <section
-    class="setting cfg-card"
-    :aria-labelledby="`${name}-title`"
-    :data-part="name"
+  <SettingDialog
+    ref="dialog"
+    :title="title"
+    :purpose="purpose"
+    :on="on"
+    :state-label="on ? stateOn : stateOff"
+    :first-use="t('dojo.settings.turnOn')"
+    :change="t('dojo.settings.configure')"
+    :busy="action.busy.value"
+    :error="action.error.value"
+    :save="save"
+    @opened="fill"
   >
-    <h2
-      :id="`${name}-title`"
-      class="setting__title"
-    >
-      {{ title }}
-    </h2>
-    <UiSwitch
-      :model-value="on"
-      :label="label"
-      :hint="hint"
-      :busy="action.busy.value"
-      @update:model-value="(value) => void action.run(change(value))"
-    />
-    <UiNotice
-      v-if="action.error.value"
-      tone="error"
-      compact
-      :data-part="`${name}-error`"
-    >
-      {{ t(problemMessageKey(action.error.value, (key) => te(key))) }}
-    </UiNotice>
     <slot />
-  </section>
+    <template #fields>
+      <UiSwitch
+        v-model="chosen"
+        :label="label"
+        :hint="hint"
+        :busy="action.busy.value"
+      />
+      <slot name="fields" />
+    </template>
+  </SettingDialog>
 </template>
-
-<style scoped>
-.setting {
-  display: grid;
-  gap: var(--space-3);
-}
-
-.setting__title {
-  margin: 0;
-  font-size: var(--text-lg);
-}
-</style>

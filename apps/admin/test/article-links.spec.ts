@@ -63,19 +63,24 @@ test('the administrator says where the academy is, and the agent links an articl
 
   await test.step('the administrator says it', async () => {
     await page.goto('/dojo/settings');
-    const address = page.getByLabel(message('dojo.settings.academy.url'), { exact: true });
-    await page.getByLabel(message('dojo.settings.academy.label'), { exact: true }).fill('Academia Obralia');
+    const academy = part(page, 'academy-settings');
+    await academy.getByRole('button', { name: message('dojo.settings.actionOf', { action: message('dojo.settings.academy.giveAddress'), title: message('dojo.settings.academy.title') }), exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: message('dojo.settings.academy.title') });
+    const address = dialog.getByLabel(message('dojo.settings.academy.url'), { exact: true });
+    await dialog.getByLabel(message('dojo.settings.academy.label'), { exact: true }).fill('Academia Obralia');
     await address.fill('app.obralia.example/academia');
-    const save = part(page, 'academy-settings').getByRole('button', { name: message('common.save') });
+    const save = dialog.getByRole('button', { name: message('common.save') });
     await save.click();
-    await expect(part(page, 'academy-settings')).toContainText(message('dojo.settings.academy.urlInvalid'));
+    await expect(dialog).toContainText(message('dojo.settings.academy.urlInvalid'));
     await expect(address).toHaveAttribute('aria-invalid', 'true');
-    await picture(page, 'dojo-settings-academy-wrong', part(page, 'academy-settings'));
+    await picture(page, 'dojo-settings-academy-wrong', dialog);
     await address.fill(`https://app.obralia.example/academia?tasuke-article=${keys}`);
     await save.click();
     await expect(page.getByRole('status').filter({ hasText: message('dojo.settings.academy.saved') })).toBeVisible();
-    await expect(address).toHaveValue('https://app.obralia.example/academia');
-    await picture(page, 'dojo-settings-academy', part(page, 'academy-settings'));
+    await expect(dialog).toHaveCount(0);
+    await expect(academy.locator('[data-part="academy-facts"]')).toContainText('https://app.obralia.example/academia');
+    await expect(academy).not.toContainText('tasuke-article');
+    await picture(page, 'dojo-settings-academy', academy);
   });
 
   await test.step('the agent inserts one at the caret, and the customer gets its link', async () => {
