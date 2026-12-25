@@ -5,12 +5,13 @@ import { fromBinary, toBinary } from '../../shared/infrastructure/persistence/uu
 import type { ArticleImageStore } from '../application/ports/article-images.js';
 import type { ArticleImageDoc } from './persistence/article-image.schema.js';
 import type { ArticleReadingDoc } from './persistence/article-reading.schema.js';
+import type { ArticleShowingDoc } from './persistence/article-showing.schema.js';
 import type { ArticleDoc, ArticleEditorDoc, ArticleVersionDoc } from './persistence/article.schema.js';
 import type { KnowledgeSettingsDoc } from './persistence/knowledge-settings.schema.js';
 
 /**
  * Implements the products port `ProductDataEraser` (ADR-0115 §3) for the academy: the articles of a product, archived ones included, with every version that was published, what
- * its customers read, its settings and the rows of its images; the bytes of the images go once the deletion committed.
+ * its customers were shown and read, its settings and the rows of its images; the bytes of the images go once the deletion committed.
  */
 export class KnowledgeProductEraser implements ProductDataEraser {
   readonly name = 'knowledge';
@@ -24,6 +25,7 @@ export class KnowledgeProductEraser implements ProductDataEraser {
       /** One document per product, under its id. */
       readonly settings: TenantScopedCollection<KnowledgeSettingsDoc>;
       readonly readings: TenantScopedCollection<ArticleReadingDoc>;
+      readonly showings: TenantScopedCollection<ArticleShowingDoc>;
       readonly store: Pick<ArticleImageStore, 'delete'>;
       readonly logger: AppLogger;
     },
@@ -34,11 +36,12 @@ export class KnowledgeProductEraser implements ProductDataEraser {
   }
 
   async erase(target: ProductErasureTarget): Promise<AfterProductErasure | undefined> {
-    const { articles, versions, editors, images, settings, readings, store, logger } = this.deps;
+    const { articles, versions, editors, images, settings, readings, showings, store, logger } = this.deps;
     const productId = toBinary(target.productId);
     const imageIds = (await images.find({ productId }, { projection: { _id: 1 } })).map((doc) => fromBinary(doc._id));
     await editors.deleteMany({ productId });
     await readings.deleteMany({ productId });
+    await showings.deleteMany({ productId });
     await versions.deleteMany({ productId });
     await articles.deleteMany({ productId });
     await settings.deleteMany({ _id: productId });

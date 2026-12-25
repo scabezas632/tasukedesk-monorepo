@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Header, HttpCode, Param, Patch, Post, Put, Query, Res, UseGuards } from '@nestjs/common';
-import { assignTicketRequestSchema, changeTicketPriorityRequestSchema, changeTicketSubjectRequestSchema, changeTicketTopicRequestSchema, changeTicketTagsRequestSchema, changeTicketParticipantsRequestSchema, ticketTagsSchema, setTicketSatisfactionSurveySuppressedRequestSchema, customerMessageCreatedSchema, customerOpenTicketsSchema, ticketParticipantsSchema, linkTicketCustomerCompanyRequestSchema, discardTicketRequestSchema, moveTicketToProductRequestSchema, splitTicketRequestSchema, ticketMovedToProductSchema, listTicketsQuerySchema, messageCreatedSchema, openTicketRequestSchema, ticketAssignmentSchema, ticketDiscardSchema, ticketListSchema, ticketStatusCountsQuerySchema, ticketStatusCountsSchema, noteRequestSchema, ticketMessageRequestSchema, ticketOpenedSchema, ticketTransitionSchema, ticketViewSchema, transitionTicketRequestSchema, listTicketActivityQuerySchema, ticketActivityPageSchema, searchTicketsRequestSchema, ticketSearchPageSchema } from '@tasuke/contracts';
-import type { Attachment, MessageEmail, AssignTicketRequest, ChangeTicketPriorityRequest, ChangeTicketSubjectRequest, ChangeTicketTopicRequest, ChangeTicketTagsRequest, ChangeTicketParticipantsRequest, TicketTags, SetTicketSatisfactionSurveySuppressedRequest, CustomerMessageCreated, CustomerOpenTickets, TicketParticipants, LinkTicketCustomerCompanyRequest, DiscardTicketRequest, MoveTicketToProductRequest, SplitTicketRequest, TicketMovedToProduct, ListTicketsQuery as WireListTicketsQuery, MessageCreated, NoteRequest, OpenTicketRequest, TicketAssignment, TicketDiscard, TicketList as WireTicketList, TicketStatusCounts, TicketStatusCountsQuery, TicketMessageRequest, TicketOpened, TicketTransition, TicketView as WireTicketView, TransitionTicketRequest, AgentTicketView as WireAgentTicketView, ListTicketActivityQuery, TicketActivityPage, SearchTicketsRequest, TicketSearchPage as WireTicketSearchPage } from '@tasuke/contracts';
+import { assignTicketRequestSchema, changeTicketPriorityRequestSchema, changeTicketSubjectRequestSchema, changeTicketTopicRequestSchema, changeTicketTagsRequestSchema, changeTicketParticipantsRequestSchema, ticketTagsSchema, setTicketSatisfactionSurveySuppressedRequestSchema, customerMessageCreatedSchema, customerOpenTicketsSchema, ticketParticipantsSchema, linkTicketCustomerCompanyRequestSchema, discardTicketRequestSchema, moveTicketToProductRequestSchema, splitTicketRequestSchema, ticketMovedToProductSchema, listTicketsQuerySchema, messageCreatedSchema, openTicketRequestSchema, ticketAssignmentSchema, ticketDiscardSchema, ticketListSchema, ticketStatusCountsQuerySchema, ticketStatusCountsSchema, ticketTopicCountsQuerySchema, ticketTopicCountsSchema, noteRequestSchema, ticketMessageRequestSchema, ticketOpenedSchema, ticketTransitionSchema, ticketViewSchema, transitionTicketRequestSchema, listTicketActivityQuerySchema, ticketActivityPageSchema, searchTicketsRequestSchema, ticketSearchPageSchema } from '@tasuke/contracts';
+import type { Attachment, MessageEmail, AssignTicketRequest, ChangeTicketPriorityRequest, ChangeTicketSubjectRequest, ChangeTicketTopicRequest, ChangeTicketTagsRequest, ChangeTicketParticipantsRequest, TicketTags, SetTicketSatisfactionSurveySuppressedRequest, CustomerMessageCreated, CustomerOpenTickets, TicketParticipants, LinkTicketCustomerCompanyRequest, DiscardTicketRequest, MoveTicketToProductRequest, SplitTicketRequest, TicketMovedToProduct, ListTicketsQuery as WireListTicketsQuery, MessageCreated, NoteRequest, OpenTicketRequest, TicketAssignment, TicketDiscard, TicketList as WireTicketList, TicketStatusCounts, TicketTopicCounts, TicketTopicCountsQuery, TicketStatusCountsQuery, TicketMessageRequest, TicketOpened, TicketTransition, TicketView as WireTicketView, TransitionTicketRequest, AgentTicketView as WireAgentTicketView, ListTicketActivityQuery, TicketActivityPage, SearchTicketsRequest, TicketSearchPage as WireTicketSearchPage } from '@tasuke/contracts';
 import { problemDetailsSchema, ticketHasOpenDependenciesProblemSchema, changeTicketCustomFieldsRequestSchema, ticketCustomFieldsSchema } from '@tasuke/contracts';
 import type { ChangeTicketCustomFieldsRequest, TicketCustomFields } from '@tasuke/contracts';
 import { ApiBody, ApiResponse } from '@nestjs/swagger';
@@ -39,6 +39,7 @@ import type { AgentTicketView, AttachmentView, TicketView } from '../../applicat
 import type { SlaClockView, TicketSlaDetailView, TicketSlaView } from '../../application/ticket-sla-readout.js';
 import { ListTickets } from '../../application/list-tickets.js';
 import { CountTicketsByStatus } from '../../application/count-tickets-by-status.js';
+import { CountTickets } from '../../application/count-tickets.js';
 import { OpenTicket } from '../../application/open-ticket.js';
 import { RestoreDiscardedTicket } from '../../application/restore-discarded-ticket.js';
 import { MoveTicketToProduct } from '../../application/move-ticket-to-product.js';
@@ -188,6 +189,7 @@ export class TicketsController {
     private readonly searchTickets: SearchTickets,
     private readonly moveTicketToProduct: MoveTicketToProduct,
     private readonly changeTicketCustomFields: ChangeTicketCustomFields,
+    private readonly countTickets: CountTickets,
   ) {}
 
   /**
@@ -366,6 +368,19 @@ export class TicketsController {
         ...(query.customField === undefined ? {} : { customFields: query.customField }), // ADR-0118 §10
       }),
     ) as TicketStatusCounts;
+  }
+
+  /**
+   * ADR-0170 §4: how many tickets of the product created in the period each topic has, the most first, so whoever writes the articles sees which are missing. The tickets are the ones the
+   * list shows the caller, each count capped at 1000 (`capped`). Nothing of a ticket is answered. Declared before `:id`, as `status-counts`.
+   */
+  @Get('topic-counts')
+  @UseGuards(AgentAuthGuard)
+  @ApiOk(ticketTopicCountsSchema)
+  @ApiProblems(401, 403, 422, 500) // like the list: no 503
+  async topicCounts(@Query({ schema: ticketTopicCountsQuerySchema }) query: TicketTopicCountsQuery, @CurrentActor() actor: AgentActorRef): Promise<TicketTopicCounts> {
+    const { groups = [] } = orProblem(await this.countTickets.execute({ actor, ...query, groupBy: 'topic', timeZone: 'UTC' })); // the zone only cuts periods
+    return { counts: groups.map(({ key, count, capped }) => ({ topicId: key, count, capped })) };
   }
 
   /** The customer who owns the ticket reads it with its PUBLIC messages; an agent of the product reads it with every message. Anyone else gets a 404. */

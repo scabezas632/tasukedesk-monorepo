@@ -526,6 +526,10 @@ export const updateCannedResponseBody = z
 
 // The articles of Dojo (ADR-0170 §1). Coarse bounds, the API's on the wire: the API counts characters and names the field it refuses.
 export const knowledgeProductParams = z.object({ productId: uuid });
+/** ADR-0170 §4: the period of the indicators, as in the other reports; whether `from` comes first is the API's to judge. */
+export const articleIndicatorsQuery = z.object({ from: z.iso.datetime(), to: z.iso.datetime() }).strict();
+/** ADR-0170 §4: how many tickets of a product each topic has among those created in a period. */
+export const ticketTopicCountsQuery = z.object({ productId: uuid, createdFrom: z.iso.datetime(), createdTo: z.iso.datetime() }).strict();
 /** ADR-0170 §4: what the administrator of a product decides of its academy. */
 export const knowledgeSettingsBody = z.object({ suggestsArticles: z.boolean() }).strict();
 export const productReaderParams = z.object({ productId: uuid, contactId: uuid });

@@ -3,6 +3,7 @@ import { computed } from 'vue';
 import type { ProductsSatisfactionSurveyMetrics200, SatisfactionLowRatingReason } from '@tasuke/sdk';
 import { distributionByScale, namedReasons } from '../../utils/satisfaction-report';
 import { satisfactionRatingLabel } from '../../utils/satisfaction-rating';
+import ReportTiles from '../reports/ReportTiles.vue';
 import UiState from '../ui/UiState.vue';
 
 /**
@@ -19,13 +20,13 @@ const { t } = useI18n();
 const empty = computed(() => props.metrics.sentCount === 0);
 const distribution = computed(() => distributionByScale(props.metrics.ratingDistribution));
 const reasonRows = computed(() => namedReasons(props.metrics.lowRatingReasons, props.reasons));
-const percent = (value: number): string => t('config.satisfactionReport.percent', { value });
+const percent = (value: number | null): string | null => (value === null ? null : t('config.satisfactionReport.percent', { value }));
 const ratingLabel = (scale: string, rating: number): string => satisfactionRatingLabel(scale, rating, t);
 const tiles = computed(() => [
-  { part: 'csat-report-csat', label: t('config.satisfactionReport.csat.label'), hint: t('config.satisfactionReport.csat.hint'), value: props.metrics.csatPercent, isPercent: true },
-  { part: 'csat-report-response-rate', label: t('config.satisfactionReport.responseRate.label'), hint: t('config.satisfactionReport.responseRate.hint'), value: props.metrics.responseRatePercent, isPercent: true },
-  { part: 'csat-report-sent', label: t('config.satisfactionReport.sent'), hint: undefined, value: props.metrics.sentCount, isPercent: false },
-  { part: 'csat-report-responded', label: t('config.satisfactionReport.responded'), hint: undefined, value: props.metrics.respondedCount, isPercent: false },
+  { part: 'csat-report-csat', label: t('config.satisfactionReport.csat.label'), hint: t('config.satisfactionReport.csat.hint'), value: percent(props.metrics.csatPercent) },
+  { part: 'csat-report-response-rate', label: t('config.satisfactionReport.responseRate.label'), hint: t('config.satisfactionReport.responseRate.hint'), value: percent(props.metrics.responseRatePercent) },
+  { part: 'csat-report-sent', label: t('config.satisfactionReport.sent'), value: props.metrics.sentCount },
+  { part: 'csat-report-responded', label: t('config.satisfactionReport.responded'), value: props.metrics.respondedCount },
 ]);
 </script>
 
@@ -56,33 +57,7 @@ const tiles = computed(() => [
     v-else
     class="report"
   >
-    <dl class="report__tiles">
-      <div
-        v-for="tile in tiles"
-        :key="tile.part"
-        class="cfg-card report__tile"
-        :data-part="tile.part"
-      >
-        <dt class="report__label">
-          {{ tile.label }}
-        </dt>
-        <dd class="report__value">
-          <template v-if="tile.value === null">
-            <span aria-hidden="true">{{ t('config.satisfactionReport.noValue') }}</span>
-            <span class="report__nodata">{{ t('config.satisfactionReport.noData') }}</span>
-          </template>
-          <template v-else>
-            {{ tile.isPercent ? percent(tile.value) : tile.value }}
-          </template>
-        </dd>
-        <dd
-          v-if="tile.hint"
-          class="report__hint"
-        >
-          {{ tile.hint }}
-        </dd>
-      </div>
-    </dl>
+    <ReportTiles :tiles="tiles" />
 
     <section
       class="cfg-card report__section"
@@ -183,32 +158,13 @@ const tiles = computed(() => [
   display: grid;
   gap: var(--space-4);
 }
-.report__tiles {
-  display: grid;
-  gap: var(--space-4);
-  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
-  margin: 0;
-}
-.report__tile dd {
-  margin: 0;
-}
 .report__label {
   margin: 0;
   font-size: var(--text-sm);
   color: var(--color-ink-muted);
 }
-.report__value {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-2);
-  font-size: var(--text-xl);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-.report__nodata,
 .report__hint {
   font-size: var(--text-sm);
-  font-weight: 400;
   color: var(--color-ink-muted);
 }
 .report__section h2 {

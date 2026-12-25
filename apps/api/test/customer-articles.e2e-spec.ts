@@ -1,4 +1,4 @@
-import { articleImageSchema, articleSuggestionListSchema, customerArticleSchema, customerFormSchema, knowledgeSettingsSchema, readerDataListSchema, ticketArticleReadingListSchema } from '@tasuke/contracts';
+import { articleImageSchema, articleIndicatorsSchema, articleSuggestionListSchema, customerArticleSchema, customerFormSchema, knowledgeSettingsSchema, readerDataListSchema, ticketArticleReadingListSchema } from '@tasuke/contracts';
 import sharp from 'sharp';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GrantKnowledgeRole } from '../src/identity/application/grant-knowledge-role.js';
@@ -27,7 +27,7 @@ describe('the articles suggested in the widget (ADR-0170 §4)', () => {
 
   const tokenOf = async (agentId: string): Promise<Headers> => ({ Authorization: `Bearer ${(await w.app.get<AgentTokenIssuer>(AGENT_TOKENS).issue(agentId, TEST_TENANT_ID)).accessToken}` });
   beforeEach(async () => {
-    await Promise.all(['articles', 'article_versions', 'article_images', 'article_images.files', 'article_images.chunks', 'article_readings', 'knowledge_settings'].map((name) => w.connection.collection(name).deleteMany({})));
+    await Promise.all(['articles', 'article_versions', 'article_images', 'article_images.files', 'article_images.chunks', 'article_readings', 'article_showings', 'knowledge_settings'].map((name) => w.connection.collection(name).deleteMany({})));
     const { agentId } = expectOk(await w.app.get(RegisterAgent).execute({ actor: admin, displayName: 'Edith Editor' }));
     expectOk(await w.app.get(GrantKnowledgeRole).execute({ actor: admin, agentId, productId: w.productA, role: 'EDITOR' }));
     editor = await tokenOf(agentId);
@@ -209,6 +209,56 @@ describe('the articles suggested in the widget (ADR-0170 §4)', () => {
       await w.dispatcher.drain();
       const audited = await w.connection.collection('audit_entries').find({ eventType: 'knowledge.reader-erased' }).toArray();
       expect(audited).toHaveLength(1);
+    });
+  });
+
+  describe('the indicators (ADR-0170 §4)', () => {
+    const shown = (who: Headers, body: object) => w.as(w.http.post('/v1/me/article-suggestions/shown'), who).send(body);
+    const hours = (count: number): string => new Date(w.clock.now().getTime() + count * 60 * 60 * 1000).toISOString();
+    const indicators = (who: Headers, { productId = w.productA, from = hours(-24), to = hours(24) } = {}) => w.as(w.http.get(`/v1/knowledge/products/${productId}/indicators`).query({ from, to }), who);
+    const counted = async (query = {}) => articleIndicatorsSchema.parse((await indicators(editor, query).expect(200)).body);
+
+    it('tells who publishes what was shown, opened and answered, and the tickets after it', async () => {
+      await turn(true);
+      const [keys, invite] = [await published(), await published({ title: 'Invitar a alguien' })];
+      const [customer, other] = [await w.customer(), await w.customer({ sub: 'other-1', email: 'other@example.test' })];
+      await shown(customer, { articleIds: [keys, invite] }).expect(204);
+      await shown(other, { articleIds: [keys] }).expect(204);
+      await w.as(w.http.put(`/v1/me/articles/${keys}/reading`), customer).send({ resolved: false }).expect(204);
+      await w.as(w.http.put(`/v1/me/articles/${keys}/reading`), other).send({ resolved: true }).expect(204);
+      await w.as(w.http.post('/v1/tickets'), customer).send({ topicId, body: 'Sigo sin entrar' }).expect(201);
+      await w.dispatcher.drain();
+
+      expect(await counted()).toEqual({
+        suggestsArticles: true,
+        totals: { shown: 3, opened: 2, resolved: 1, unresolved: 1, tickets: 1 },
+        items: [
+          { articleId: keys, title: 'Cambiar la clave', published: true, topicIds: [topicId], shown: 2, opened: 2, resolved: 1, unresolved: 1, tickets: 1 },
+          { articleId: invite, title: 'Invitar a alguien', published: true, topicIds: [topicId], shown: 1, opened: 0, resolved: 0, unresolved: 0, tickets: 0 },
+        ],
+      });
+      expect((await counted({ from: hours(-72), to: hours(-48) })).totals).toEqual({ shown: 0, opened: 0, resolved: 0, unresolved: 0, tickets: 0 });
+      await indicators(boss).expect(200);
+      for (const outsider of [w.agent(w.ada), w.agent(w.bob)]) expect(w.problem(await indicators(outsider).expect(403)).code).toBe('ARTICLE_NOT_ALLOWED');
+      await indicators(editor, { productId: w.productB }).expect(403);
+      await indicators(customer).expect(401);
+      await indicators(editor, { from: hours(24), to: hours(-24) }).expect(422);
+      await indicators(editor, { from: hours(-24 * 400) }).expect(422);
+    });
+
+    it('counts what was shown without saying to whom, and only what could be shown', async () => {
+      const [id, draft] = [await published(), await drafted()];
+      const customer = await w.customer();
+      await shown(customer, { articleIds: [id] }).expect(204);
+      expect(await w.count('article_showings')).toBe(0); // the product does not offer its articles
+      await turn(true);
+      await shown(customer, { articleIds: [draft, UNKNOWN] }).expect(204);
+      expect(await w.count('article_showings')).toBe(0);
+      await shown(customer, { articleIds: [id] }).expect(204);
+      const [row] = await w.connection.collection('article_showings').find({}).toArray();
+      expect(Object.keys(row ?? {}).sort()).toEqual(['_id', 'articleId', 'hour', 'productId', 'shown', 'tenantId']);
+      for (const refused of [{}, { articleIds: [] }, { articleIds: ['nada'] }, { articleIds: [id, draft, UNKNOWN, w.productA] }, { articleIds: [id], text: CANARY }]) await shown(customer, refused).expect(422);
+      for (const who of [w.agent(w.ada), editor, w.service(w.serviceKeyA)]) await shown(who, { articleIds: [id] }).expect(401);
     });
   });
 });

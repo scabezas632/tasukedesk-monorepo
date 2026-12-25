@@ -86,6 +86,29 @@ export function articleReadingStoreContract(make: () => Promise<ArticleReadingWo
     expect(await world.readings.countByProduct(ANA, [])).toEqual(new Map());
   });
 
+  it('counts what a product read in a period, by article: what was opened, each answer and the tickets after it', async () => {
+    await read(KEYS, '09:00', { resolved: false });
+    await read(INVITE, '09:05');
+    await opened(TICKET, '09:10');
+    await read(KEYS, '10:00', { contactId: BETO, resolved: true });
+    await read(INVITE, '10:00', { contactId: BETO });
+    await opened(NEXT_TICKET, '10:10', BETO);
+    await opened(id('d3'), '10:20', BETO);
+    await read(KEYS, '11:00', { contactId: id('e3') });
+    await read(KEYS, '10:30', { productId: OTHER_PRODUCT });
+    const tallied = (from: string, to: string, productId = PRODUCT) => world.readings.tallyOf(productId, { from: at(from), to: at(to) });
+    expect(await tallied('09:00', '11:00')).toEqual({
+      tickets: 3,
+      articles: new Map([
+        [KEYS, { opened: 2, resolved: 1, unresolved: 1, tickets: 3 }],
+        [INVITE, { opened: 2, resolved: 0, unresolved: 0, tickets: 3 }],
+      ]),
+    });
+    expect(await tallied('11:00', '12:00')).toEqual({ tickets: 0, articles: new Map([[KEYS, { opened: 1, resolved: 0, unresolved: 0, tickets: 0 }]]) });
+    expect(await tallied('12:00', '13:00')).toEqual({ tickets: 0, articles: new Map() });
+    expect(await inTenant(OTHER_TENANT_ID, () => tallied('09:00', '12:00'))).toEqual({ tickets: 0, articles: new Map() });
+  });
+
   it('never crosses an organization', async () => {
     await read(KEYS, '09:00');
     await inTenant(OTHER_TENANT_ID, () => opened(TICKET, '09:10'));

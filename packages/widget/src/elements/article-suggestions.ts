@@ -54,6 +54,8 @@ export class ArticleSuggestions implements ReactiveController {
   private about = '';
   private request = 0;
   private timer: ReturnType<typeof setTimeout> | undefined;
+  /** The articles the API counted as shown for the request being written: one that comes back is not another. */
+  private readonly counted = new Set<string>();
   /** What the API was told of the open article, one thing after another: an answer never arrives before the opening it answers. */
   private told: Promise<unknown> = Promise.resolve();
 
@@ -112,7 +114,16 @@ export class ArticleSuggestions implements ReactiveController {
     if (!sameTopic) this.place = chosen ? 'topic' : 'message';
     else if (this.items.length === 0) this.place = 'message';
     this.items = items;
+    this.count(api, aliasId);
     this.host.requestUpdate();
+  }
+
+  /** Tells the API which of the articles this request had not been shown yet (ADR-0170 §4). Nothing waits for it and a failure says nothing. */
+  private count(api: WidgetApi, aliasId: string | undefined): void {
+    const shown = this.items.map(({ id }) => id).filter((id) => !this.counted.has(id));
+    if (shown.length === 0) return;
+    for (const id of shown) this.counted.add(id);
+    api.countShownArticles(shown, aliasId).catch(() => undefined);
   }
 
   /** Opens one of the articles offered. */
@@ -145,8 +156,9 @@ export class ArticleSuggestions implements ReactiveController {
     this.show(undefined);
   }
 
-  /** Forgets everything, as for another product. */
+  /** Forgets everything, as for another product or another request. */
   reset(): void {
+    this.counted.clear();
     this.follow(undefined);
     this.close();
   }

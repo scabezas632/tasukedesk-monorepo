@@ -1,6 +1,6 @@
-import { Body, Controller, Get, HttpCode, Param, Put, UseGuards } from '@nestjs/common';
-import { knowledgeAuthorListSchema, knowledgeProductListSchema, knowledgeSettingsSchema, knowledgeTopicListSchema } from '@tasuke/contracts';
-import type { KnowledgeAuthorList, KnowledgeProductList, KnowledgeSettings, KnowledgeTopicList } from '@tasuke/contracts';
+import { Body, Controller, Get, HttpCode, Param, Put, Query, UseGuards } from '@nestjs/common';
+import { articleIndicatorsQuerySchema, articleIndicatorsSchema, knowledgeAuthorListSchema, knowledgeProductListSchema, knowledgeSettingsSchema, knowledgeTopicListSchema } from '@tasuke/contracts';
+import type { ArticleIndicators, ArticleIndicatorsQuery, KnowledgeAuthorList, KnowledgeProductList, KnowledgeSettings, KnowledgeTopicList } from '@tasuke/contracts';
 import { z } from 'zod';
 import type { AgentActorRef } from '../../../identity/application/actor-ref.assembler.js';
 import { AgentAuthGuard, CurrentActor } from '../../../identity/infrastructure/http/agent-auth.guard.js';
@@ -8,6 +8,7 @@ import { ApiNoContent } from '../../../shared/infrastructure/http/openapi/api-no
 import { ApiOk } from '../../../shared/infrastructure/http/openapi/api-ok.decorator.js';
 import { ApiProblems } from '../../../shared/infrastructure/http/openapi/api-problems.decorator.js';
 import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
+import { GetArticleIndicators } from '../../application/article-indicators.js';
 import { ListKnowledgeTopics } from '../../application/article-reading.js';
 import { ListKnowledgeAuthors } from '../../application/article-review.js';
 import { ChangeKnowledgeSettings, GetKnowledgeSettings } from '../../application/knowledge-settings.js';
@@ -25,6 +26,7 @@ export class KnowledgeProductsController {
     private readonly listAuthors: ListKnowledgeAuthors,
     private readonly getSettings: GetKnowledgeSettings,
     private readonly configure: ChangeKnowledgeSettings,
+    private readonly getIndicators: GetArticleIndicators,
   ) {}
 
   /** The products the caller opens in Dojo, by name, and what they may do in each: `READER`, `AUTHOR`, `EDITOR` or `ADMIN`. Empty without a role in any product. */
@@ -52,6 +54,19 @@ export class KnowledgeProductsController {
   @ApiProblems(401, 403, 500)
   async authors(@Param({ schema: productPath }) path: ProductPath, @CurrentActor() actor: AgentActorRef): Promise<KnowledgeAuthorList> {
     return { items: orProblem(await this.listAuthors.execute({ actor, productId: path.productId })).map((author) => ({ ...author })) };
+  }
+
+  /**
+   * How the articles offered before a ticket did in a period (ADR-0170 §4), for an editor or above: `to` is not in it, and it has 366 days at most. What was shown is counted by the hour. All
+   * of it is forgotten after twelve months, so an older period counts nothing.
+   */
+  @Get(':productId/indicators')
+  @UseGuards(AgentAuthGuard)
+  @ApiOk(articleIndicatorsSchema)
+  @ApiProblems(401, 403, 422, 500)
+  async indicators(@Param({ schema: productPath }) path: ProductPath, @Query({ schema: articleIndicatorsQuerySchema }) query: ArticleIndicatorsQuery, @CurrentActor() actor: AgentActorRef): Promise<ArticleIndicators> {
+    const { items, ...rest } = orProblem(await this.getIndicators.execute({ actor, productId: path.productId, from: new Date(query.from), to: new Date(query.to) }));
+    return { ...rest, items: items.map((item) => ({ ...item, topicIds: [...item.topicIds] })) };
   }
 
   /** What the product decided of its academy (ADR-0170 §4), for who administers it. Everything is off until they turn it on. */

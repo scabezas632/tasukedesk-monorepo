@@ -8,12 +8,12 @@ import ReportEntryFilters from '../../components/reports/ReportEntryFilters.vue'
 import UiButton from '../../components/ui/UiButton.vue';
 import UiDateRange from '../../components/ui/UiDateRange.vue';
 import UiState from '../../components/ui/UiState.vue';
-import type { DayRange } from '../../utils/calendar';
 import { createLookup } from '../../utils/directory';
 import { problemCode } from '../../utils/problem';
 import { useProductAliases } from '../../composables/useProductAliases';
+import { useReportPeriod } from '../../composables/useReportPeriod';
 import { entryFilterParams } from '../../utils/report-entry-filters';
-import { defaultReportRange, isPeriodTooLong, reportPeriod } from '../../utils/satisfaction-report';
+import { isPeriodTooLong } from '../../utils/satisfaction-report';
 import { isPeriodTooLarge } from '../../utils/time-in-status-report';
 
 /**
@@ -28,20 +28,7 @@ const api = useApi();
 const refreshSetting = (): Promise<unknown> => refreshSettings();
 const { productId, productName, administers, directory, state: screenState, code, retry, submit } = useConfigScreen({ entitled: 'member', alsoRefresh: refreshSetting });
 
-const initial = defaultReportRange(new Date());
-/** The day a period left with no end runs through (the calendar's open end, «hasta hoy»), and the last day the calendar offers. */
-const today = initial.end;
-const start = ref(initial.start);
-/** `undefined` while the agent leaves the end open: the period then runs through today. */
-const end = ref<string | undefined>(initial.end);
-const range = computed<DayRange>({
-  get: () => ({ start: start.value, ...(end.value === undefined ? {} : { end: end.value }) }),
-  set: (picked) => {
-    start.value = picked.start ?? start.value;
-    end.value = picked.end;
-  },
-});
-const period = computed(() => reportPeriod(start.value, end.value ?? today));
+const { today, range, period } = useReportPeriod();
 const ready = computed(() => screenState.value === 'ready' && productId.value !== undefined);
 // ADR-0116 §15: the report keeps only the tickets of a group, or of an alias, among the aliases that point at the product ('' is every ticket).
 const { aliases } = useProductAliases(computed(() => (ready.value ? productId.value : undefined))); // read only once the screen is the member's

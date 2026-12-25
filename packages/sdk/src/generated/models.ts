@@ -1688,6 +1688,74 @@ export interface ArticleImage {
   width: number;
 }
 
+export interface ArticleIndicator {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  articleId: string;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  opened: number;
+  published: boolean;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  resolved: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  shown: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  tickets: number;
+  title: string;
+  /** @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  topicIds: string[];
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  unresolved: number;
+}
+
+export interface ArticleTally {
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  opened: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  resolved: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  shown: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  tickets: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  unresolved: number;
+}
+
+export interface ArticleIndicators {
+  items: ArticleIndicator[];
+  suggestsArticles: boolean;
+  totals: ArticleTally;
+}
+
 export type ArticleListItemLanguage = typeof ArticleListItemLanguage[keyof typeof ArticleListItemLanguage];
 
 
@@ -8574,6 +8642,20 @@ export interface SetTopicFieldRuleRequest {
   rule: SetTopicFieldRuleRequestRule;
 }
 
+export interface ShownArticlesRequest {
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  aliasId?: string;
+  /**
+     * @minItems 1
+     * @maxItems 3
+     * @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  articleIds: string[];
+}
+
 export type SignInOptionsItemsItem = {
   displayName: string;
   kind: string;
@@ -10765,6 +10847,24 @@ export interface TicketTimeInStatus {
   totals: TicketTimeInStatusTotalsItem[];
 }
 
+export interface TicketTopicCount {
+  capped: boolean;
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     */
+  count: number;
+  /**
+     * @nullable
+     * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  topicId: string | null;
+}
+
+export interface TicketTopicCounts {
+  counts: TicketTopicCount[];
+}
+
 export type TicketTransitionStatusCategory = typeof TicketTransitionStatusCategory[keyof typeof TicketTransitionStatusCategory];
 
 
@@ -12741,6 +12841,17 @@ export type ArticleImagesUploadBody = {
   file: Blob | File;
 };
 
+export type KnowledgeProductsIndicatorsParams = {
+/**
+ * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+ */
+from: string;
+/**
+ * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+ */
+to: string;
+};
+
 export type MyAccountNoticesListParams = {
 /**
  * @minimum 1
@@ -13806,6 +13917,21 @@ export const TicketsStatusCountsSyncRole = {
   REOPEN: 'REOPEN',
   INFORMATION_REQUESTED: 'INFORMATION_REQUESTED',
 } as const;
+
+export type TicketsTopicCountsParams = {
+/**
+ * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+ */
+productId: string;
+/**
+ * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|([+-](?:[01]\d|2[0-3]):[0-5]\d)))$
+ */
+createdFrom: string;
+/**
+ * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|([+-](?:[01]\d|2[0-3]):[0-5]\d)))$
+ */
+createdTo: string;
+};
 
 export type TicketsActivityParams = {
 /**

@@ -1839,6 +1839,7 @@
     "dojo": {
       "brand": "Tasuke Dojo, ir a los artículos",
       "articles": "Artículos",
+      "indicators": "Indicadores",
       "settings": "Configuración"
     }
   },
@@ -8032,6 +8033,71 @@
         "hint": "Mientras un cliente escribe su consulta a {product}, el widget le ofrece hasta tres artículos publicados que podrían servirle. Siempre puede enviarla igual. Lo que escribe y no envía nunca se guarda.",
         "on": "El widget ahora sugiere artículos.",
         "off": "El widget ya no sugiere artículos."
+      }
+    },
+    "indicators": {
+      "title": "Indicadores",
+      "description": "Cómo les va a los artículos que el widget sugiere antes de que un cliente envíe su consulta.",
+      "rangeHint": "Ambos días incluidos, en tu zona horaria. Se guardan los últimos 12 meses.",
+      "forbidden": {
+        "title": "Solo para quien publica los artículos",
+        "text": "Los indicadores son de los editores de Dojo y de quien administra el producto. Si los necesitas, pide el rol de Editor a quien administra {product}."
+      },
+      "off": {
+        "title": "El widget no sugiere artículos",
+        "text": "Las sugerencias de {product} están apagadas, así que no hay nada que contar.",
+        "notice": "Las sugerencias de {product} están apagadas: estas cifras son de cuando estaban encendidas.",
+        "settings": "Ir a Configuración"
+      },
+      "unwritten": {
+        "title": "Aún no hay artículos publicados",
+        "text": "Cuando se publique un artículo de {product}, el widget podrá sugerirlo."
+      },
+      "empty": {
+        "title": "No se mostró ningún artículo en este periodo",
+        "text": "Se cuentan cuando el widget los sugiere a un cliente que escribe su consulta."
+      },
+      "tiles": {
+        "shown": {
+          "label": "Sugerencias mostradas",
+          "hint": "Cada artículo, una vez por consulta"
+        },
+        "opened": {
+          "label": "Abiertas",
+          "hint": "Cada artículo, una vez al día por persona"
+        },
+        "resolved": {
+          "label": "Resolvieron la consulta",
+          "hint": "{yes} de {count} respuesta | {yes} de {count} respuestas"
+        },
+        "unanswered": {
+          "label": "Sin responder",
+          "hint": "No cuentan como resueltas"
+        },
+        "tickets": {
+          "label": "Tickets después de leer",
+          "hint": "Abiertos en las 24 horas siguientes"
+        }
+      },
+      "table": {
+        "title": "Artículo por artículo",
+        "article": "Artículo",
+        "shown": "Mostrado",
+        "opened": "Abierto",
+        "resolved": "Resolvió",
+        "unanswered": "Sin responder",
+        "tickets": "Tickets después",
+        "answers": "{yes} de {count}",
+        "unpublished": "Sin publicar",
+        "note": "Un ticket abierto después de leer varios artículos cuenta en cada uno, y una sola vez en el total."
+      },
+      "topics": {
+        "title": "Temas sin artículo",
+        "text": "Los temas con más tickets en este periodo que no tienen un artículo publicado. Cuenta los tickets que ves en la bandeja.",
+        "tickets": "{count} ticket | {count} tickets",
+        "capped": "{count}+ tickets",
+        "covered": "Todos los temas con tickets en este periodo tienen un artículo publicado.",
+        "none": "No hubo tickets con tema en este periodo."
       }
     },
     "articles": {

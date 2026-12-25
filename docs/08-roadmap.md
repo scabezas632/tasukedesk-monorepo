@@ -216,11 +216,14 @@ compartidos, la sugerencia de derivaciones similares y resolver con derivaciones
   ([ADR-0163](adr/0163-marca-y-paginas-publicas.md), Completa): el logotipo y los colores se cargan una vez y los
   usan el widget, la encuesta y el formulario de los campos que faltan; el cliente puede agregar archivos y reemplazar lo
   que envió mientras su enlace sirva.
-- Academia para clientes ([ADR-0170](adr/0170-academia-para-clientes.md), aceptada, sin empezar): artículos que el
-  widget sugiere antes de abrir un ticket, ordenados en rutas, con examen y certificado opcionales. El equipo los
-  escribe en Tasuke Dojo, una segunda aplicación del panel con sus propios roles. Etapas: artículos y sugerencias,
-  academia con videos, avance por empresa, academia pública y asistente con IA
-  ([ADR-0169](adr/0169-asistente-con-ia-en-el-widget.md), Propuesta).
+- Academia para clientes ([ADR-0170](adr/0170-academia-para-clientes.md), aceptada, en cinco etapas; el equipo la escribe
+  en Tasuke Dojo, una segunda aplicación del panel con sus propios roles):
+  1. Artículos y sugerencias (completa): el widget sugiere artículos antes de abrir un ticket, apagado por defecto en cada
+     producto; el agente ve qué leyó el cliente, y los editores, cómo le va a cada artículo y qué temas no tienen uno.
+  2. Academia dentro del producto (sin empezar): buscador, videos, rutas, examen y certificado opcionales. Se sigue cuando
+     un producto tenga 20 artículos vigentes y clientes que los abran y respondan «Sí».
+  3. Avance por empresa, 4. academia pública y 5. asistente con IA
+     ([ADR-0169](adr/0169-asistente-con-ia-en-el-widget.md), Propuesta): sin empezar.
 - Tiempo en cada estado del ticket ([ADR-0114](adr/0114-tiempo-en-cada-estado.md), Completa): en la vista del ticket
   y en un informe por producto, por categoría y estado, en tiempo de reloj y en horas hábiles; acceso con un ajuste
   propio de rol mínimo.

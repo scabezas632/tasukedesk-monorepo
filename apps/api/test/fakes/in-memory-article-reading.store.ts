@@ -32,6 +32,18 @@ export class InMemoryArticleReadingStore implements ArticleReadingStore {
     return Promise.resolve(found.sort((a, b) => b.readAt.getTime() - a.readAt.getTime()).map(({ productId, articleId, readAt, resolved }) => ({ productId, articleId, readAt, resolved })));
   }
 
+  tallyOf(productId: string, { from, to }: Parameters<ArticleReadingStore['tallyOf']>[1]): ReturnType<ArticleReadingStore['tallyOf']> {
+    const read = this.rows.values().filter((row) => row.productId === productId && row.readAt >= from && row.readAt < to);
+    const ticketsOf = (rows: readonly Row[]): number => new Set(rows.flatMap((row) => row.ticketIds)).size;
+    const articles = new Map(
+      [...new Set(read.map((row) => row.articleId))].map((articleId) => {
+        const rows = read.filter((row) => row.articleId === articleId);
+        return [articleId, { opened: rows.length, resolved: rows.filter((row) => row.resolved === true).length, unresolved: rows.filter((row) => row.resolved === false).length, tickets: ticketsOf(rows) }] as const;
+      }),
+    );
+    return Promise.resolve({ tickets: ticketsOf(read), articles });
+  }
+
   countByProduct(contactId: string, productIds: readonly string[]): Promise<ReadonlyMap<string, number>> {
     const counts = productIds.map((productId) => [productId, this.of(contactId, productId).length] as const);
     return Promise.resolve(new Map(counts.filter(([, count]) => count > 0)));

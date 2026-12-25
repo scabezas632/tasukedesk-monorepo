@@ -1208,6 +1208,18 @@ export type TicketStatusCount = z.infer<typeof ticketStatusCountSchema>;
 export const ticketStatusCountsSchema = z.object({ counts: z.array(ticketStatusCountSchema) }).meta({ id: 'TicketStatusCounts' });
 export type TicketStatusCounts = z.infer<typeof ticketStatusCountsSchema>;
 
+/** The query of `GET /v1/tickets/topic-counts` (ADR-0170 §4): the tickets of one product created in a period, `createdTo` excluded, with the instants of the list. STRICT. */
+export const ticketTopicCountsQuerySchema = z.strictObject({ productId: id, createdFrom: listInstant.unwrap(), createdTo: listInstant.unwrap() });
+export type TicketTopicCountsQuery = z.infer<typeof ticketTopicCountsQuerySchema>;
+
+/** The total of one topic, not of the ones it contains; `null` is the tickets without a topic. At most the cap (1000), as the counts by status. */
+export const ticketTopicCountSchema = z.object({ topicId: id.nullable(), count: z.number().int().min(1), capped: z.boolean() }).meta({ id: 'TicketTopicCount' });
+export type TicketTopicCount = z.infer<typeof ticketTopicCountSchema>;
+
+/** The answer of `GET /v1/tickets/topic-counts`: the topics that have tickets in the period, the most first, and no data of any ticket. */
+export const ticketTopicCountsSchema = z.object({ counts: z.array(ticketTopicCountSchema) }).meta({ id: 'TicketTopicCounts' });
+export type TicketTopicCounts = z.infer<typeof ticketTopicCountsSchema>;
+
 /**
  * The query of `GET /v1/me/tickets` (ADR-0035 section 6, "mis tickets"): the size of a page and where it starts, and nothing else. The filters are the agents' and are
  * not parameters of this route (the product and the contact are the token's, and a status category would reveal what the customer's view hides: conflict C14), so, as

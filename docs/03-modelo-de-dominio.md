@@ -915,7 +915,15 @@ rutas están en [04](04-casos-de-uso.md).
 - **Junto al ticket.** Cuando el cliente abre uno, `knowledge` lo sabe por `ticketing.ticket-opened` y lo une a lo que leyó en
   las 24 horas anteriores en ese producto. Vale para cualquier canal y para un ticket de seguimiento, no para una solicitud
   interna ni para el que nace al mover o dividir otro. Lo ve quien puede leer el ticket; un rol solo en Dojo, nunca.
-- **Cuánto se guarda (§10).** 12 meses, con un índice TTL. Antes, el administrador del producto borra todo lo de una persona
+- **Indicadores (§3 y §4).** Los ve quien publica, desde Editor, por artículo y en total, en un periodo de hasta 366 días:
+  - **Mostrado:** cada artículo, una vez por consulta que se escribe. Es una cuenta por artículo y hora
+    (`ArticleShowingStore`), que no dice a quién.
+  - **Abierto, «Sí» y «No»:** salen de las lecturas. Quien no respondió es la diferencia, y nunca cuenta como un «Sí».
+  - **Tickets después de leer:** uno abierto después de varios artículos cuenta en cada uno, y una sola vez en el total.
+  - **Temas sin artículo:** los que tienen más tickets y ningún artículo publicado que los nombre. Que lo tenga el tema que
+    los contiene no alcanza. Los tickets los cuenta `ticketing`, solo los que esa persona ve en la bandeja, y el panel junta
+    las dos cosas: quien no tiene un rol en Desk en ese producto no ve esta parte.
+- **Cuánto se guarda (§10).** 12 meses, con un índice TTL, tanto las lecturas como la cuenta de lo mostrado. Antes, el administrador del producto borra todo lo de una persona
   desde su ficha en Contactos. Una lectura no es un evento, porque el outbox y la auditoría no se purgan. Solo el borrado deja
   uno, `knowledge.reader-erased`, con los ids del producto y del contacto.
 - **Eventos** (`knowledge.article-created`, `-updated`, `-draft-discarded`, `-published`, `-archived`, `-restored`, `-renewed`,
@@ -1055,6 +1063,9 @@ Decisiones donde los documentos no decían. Ninguna cambia un ADR vigente, salvo
 | Imagen de un artículo | `ArticleImage` |
 | Sugerir artículos en el widget | `KnowledgeSettings.suggestsArticles`; `SuggestArticles` (`POST /v1/me/article-suggestions`) |
 | Lectura (de un artículo, por un cliente) | `ArticleReading`; `RecordArticleReading` (`PUT /v1/me/articles/:id/reading`), `ListTicketReadings`, `EraseReader` |
+| Sugerencia mostrada (una cuenta, sin persona) | `ArticleShowingStore`; `CountShownArticles` (`POST /v1/me/article-suggestions/shown`) |
+| Indicadores (de los artículos) | `GetArticleIndicators` (`GET /v1/knowledge/products/:productId/indicators`) |
+| Tema sin artículo | uncovered topic (`uncoveredTopics`, en el panel, con `GET /v1/tickets/topic-counts`) |
 | Quién llama | `GetMe` (`GET /v1/me`) |
 | Perfil del agente (la página «Mi perfil», [ADR-0102](adr/0102-perfil-del-agente.md)) | agent profile (`GetOwnProfile`, `GET /v1/me/profile`) |
 | Nombre visible (del agente; lo manda el proveedor confiable) | `Agent.displayName` (`SyncAgentDisplayName` al ingresar, `RenameAgent`; evento `identity.agent-renamed`) |

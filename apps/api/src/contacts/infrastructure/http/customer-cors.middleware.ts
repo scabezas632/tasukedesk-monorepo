@@ -23,8 +23,8 @@ export const CUSTOMER_ROUTES: readonly CustomerRoute[] = [
   { path: /^\/v1\/me\/aliases\/?$/, methods: ['GET'] },
   // ADR-0118 §10: the custom fields of the customer's form (a group's widget names its alias in the query string).
   { path: /^\/v1\/me\/form\/?$/, methods: ['GET'] },
-  // ADR-0170 §4: the articles offered before a ticket, one of them, that it was read, and its images.
-  { path: /^\/v1\/me\/article-suggestions\/?$/, methods: ['POST'] },
+  // ADR-0170 §4: the articles offered before a ticket, that they were shown, one of them, that it was read, and its images.
+  { path: /^\/v1\/me\/article-suggestions(\/shown)?\/?$/, methods: ['POST'] },
   { path: /^\/v1\/me\/articles\/[^/]+\/?$/, methods: ['GET'] },
   { path: /^\/v1\/me\/articles\/[^/]+\/reading\/?$/, methods: ['PUT'] },
   { path: /^\/v1\/me\/article-images\/[^/]+\/?$/, methods: ['GET'] },

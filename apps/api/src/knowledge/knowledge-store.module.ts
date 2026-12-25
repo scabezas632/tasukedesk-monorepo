@@ -17,6 +17,7 @@ import { TenantScopedCollection } from '../shared/infrastructure/persistence/ten
 import { TENANT_CONTEXT } from '../shared/infrastructure/tenancy/tenancy.tokens.js';
 import type { TenantContext } from '../shared/infrastructure/tenancy/tenant-context.js';
 import type { ArticleReadingStore } from './application/ports/article-reading.store.js';
+import type { ArticleShowingStore } from './application/ports/article-showing.store.js';
 import type { ArticleRepository } from './domain/article.repository.js';
 import type { KnowledgeSettingsRepository } from './domain/knowledge-settings.repository.js';
 import { articleImageStoreOf } from './infrastructure/article-images/article-image-store.factory.js';
@@ -26,6 +27,8 @@ import { ArticleImageSchema } from './infrastructure/persistence/article-image.s
 import type { ArticleImageDoc } from './infrastructure/persistence/article-image.schema.js';
 import { ArticleReadingSchema } from './infrastructure/persistence/article-reading.schema.js';
 import type { ArticleReadingDoc } from './infrastructure/persistence/article-reading.schema.js';
+import { ArticleShowingSchema } from './infrastructure/persistence/article-showing.schema.js';
+import type { ArticleShowingDoc } from './infrastructure/persistence/article-showing.schema.js';
 import { ArticleEditorSchema, ArticleSchema, ArticleVersionSchema } from './infrastructure/persistence/article.schema.js';
 import type { ArticleDoc, ArticleEditorDoc, ArticleVersionDoc } from './infrastructure/persistence/article.schema.js';
 import { KnowledgeSettingsSchema } from './infrastructure/persistence/knowledge-settings.schema.js';
@@ -33,6 +36,7 @@ import type { KnowledgeSettingsDoc } from './infrastructure/persistence/knowledg
 import { MongoArticleEditingStore } from './infrastructure/persistence/mongo-article-editing.store.js';
 import { MongoArticleImageRepository } from './infrastructure/persistence/mongo-article-image.repository.js';
 import { MongoArticleReadingStore } from './infrastructure/persistence/mongo-article-reading.store.js';
+import { MongoArticleShowingStore } from './infrastructure/persistence/mongo-article-showing.store.js';
 import { MongoArticleRepository, MongoArticleVersionRepository } from './infrastructure/persistence/mongo-article.repository.js';
 import { MongoKnowledgeSettingsRepository } from './infrastructure/persistence/mongo-knowledge-settings.repository.js';
 import {
@@ -45,6 +49,8 @@ import {
   ARTICLE_READING_MODEL,
   ARTICLE_READING_STORE,
   ARTICLE_REPOSITORY,
+  ARTICLE_SHOWING_MODEL,
+  ARTICLE_SHOWING_STORE,
   ARTICLE_VERSION_MODEL,
   ARTICLE_VERSION_REPOSITORY,
   KNOWLEDGE_SETTINGS_MODEL,
@@ -105,6 +111,12 @@ class KnowledgeEventRegistration implements OnModuleInit {
       useFactory: (model: Model<ArticleReadingDoc>, tenants: TenantContext): ArticleReadingStore => new MongoArticleReadingStore(new TenantScopedCollection(model, tenants)),
       inject: [ARTICLE_READING_MODEL, TENANT_CONTEXT],
     },
+    { provide: ARTICLE_SHOWING_MODEL, useFactory: (models: TenantModels) => models.model<ArticleShowingDoc>('ArticleShowing', ArticleShowingSchema), inject: [TENANT_MODELS] },
+    {
+      provide: ARTICLE_SHOWING_STORE,
+      useFactory: (model: Model<ArticleShowingDoc>, tenants: TenantContext): ArticleShowingStore => new MongoArticleShowingStore(new TenantScopedCollection(model, tenants)),
+      inject: [ARTICLE_SHOWING_MODEL, TENANT_CONTEXT],
+    },
     // ADR-0170 §4: what the customer's form says of the suggestions of its product.
     { provide: ARTICLE_SUGGESTION_SWITCH, useFactory: (settings: KnowledgeSettingsRepository) => new KnowledgeArticleSuggestionSwitch(settings), inject: [KNOWLEDGE_SETTINGS_REPOSITORY] },
     KnowledgeEventRegistration,
@@ -121,6 +133,8 @@ class KnowledgeEventRegistration implements OnModuleInit {
     ARTICLE_IMAGE_STORE,
     ARTICLE_READING_MODEL,
     ARTICLE_READING_STORE,
+    ARTICLE_SHOWING_MODEL,
+    ARTICLE_SHOWING_STORE,
     TOPIC_ARTICLE_REFERENCES,
     KNOWLEDGE_SETTINGS_MODEL,
     KNOWLEDGE_SETTINGS_REPOSITORY,

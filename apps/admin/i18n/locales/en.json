@@ -1839,6 +1839,7 @@
     "dojo": {
       "brand": "Tasuke Dojo, go to the articles",
       "articles": "Articles",
+      "indicators": "Indicators",
       "settings": "Settings"
     }
   },
@@ -8032,6 +8033,71 @@
         "hint": "While a customer writes their request to {product}, the widget offers up to three published articles that may help. They can always send it anyway. What they write and do not send is never kept.",
         "on": "The widget now suggests articles.",
         "off": "The widget no longer suggests articles."
+      }
+    },
+    "indicators": {
+      "title": "Indicators",
+      "description": "How the articles do that the widget suggests before a customer sends their request.",
+      "rangeHint": "Both days included, in your time zone. The last 12 months are kept.",
+      "forbidden": {
+        "title": "Only for who publishes the articles",
+        "text": "The indicators are for the editors of Dojo and whoever administers the product. If you need them, ask whoever administers {product} for the Editor role."
+      },
+      "off": {
+        "title": "The widget suggests no articles",
+        "text": "The suggestions of {product} are off, so there is nothing to count.",
+        "notice": "The suggestions of {product} are off: these figures are from when they were on.",
+        "settings": "Go to Settings"
+      },
+      "unwritten": {
+        "title": "No published articles yet",
+        "text": "Once an article of {product} is published, the widget can suggest it."
+      },
+      "empty": {
+        "title": "No article was shown in this period",
+        "text": "They are counted when the widget suggests them to a customer who is writing their request."
+      },
+      "tiles": {
+        "shown": {
+          "label": "Suggestions shown",
+          "hint": "Each article, once per request"
+        },
+        "opened": {
+          "label": "Opened",
+          "hint": "Each article, once a day per person"
+        },
+        "resolved": {
+          "label": "Solved the request",
+          "hint": "{yes} of {count} answer | {yes} of {count} answers"
+        },
+        "unanswered": {
+          "label": "Not answered",
+          "hint": "They do not count as solved"
+        },
+        "tickets": {
+          "label": "Tickets after reading",
+          "hint": "Opened in the next 24 hours"
+        }
+      },
+      "table": {
+        "title": "Article by article",
+        "article": "Article",
+        "shown": "Shown",
+        "opened": "Opened",
+        "resolved": "Solved",
+        "unanswered": "Not answered",
+        "tickets": "Tickets after",
+        "answers": "{yes} of {count}",
+        "unpublished": "Not published",
+        "note": "A ticket opened after reading several articles counts in each of them, and only once in the total."
+      },
+      "topics": {
+        "title": "Topics without an article",
+        "text": "The topics with the most tickets in this period that have no published article. It counts the tickets you see in the inbox.",
+        "tickets": "{count} ticket | {count} tickets",
+        "capped": "{count}+ tickets",
+        "covered": "Every topic with tickets in this period has a published article.",
+        "none": "There were no tickets with a topic in this period."
       }
     },
     "articles": {

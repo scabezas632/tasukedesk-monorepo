@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { reportPeriodQuerySchema } from './satisfaction-survey-metrics.js';
 import { topicSchema } from './topics.js';
 
 const id = z.uuid();
@@ -174,6 +175,12 @@ export type ArticleSuggestion = z.infer<typeof articleSuggestionSchema>;
 export const articleSuggestionListSchema = z.object({ items: z.array(articleSuggestionSchema) }).meta({ id: 'ArticleSuggestionList' });
 export type ArticleSuggestionList = z.infer<typeof articleSuggestionListSchema>;
 
+/** The most articles a request is offered at once. `apps/api/test/knowledge-contract-limits.spec.ts` ties it to the domain's. */
+export const MAX_SUGGESTED_ARTICLES = 3;
+/** `POST /v1/me/article-suggestions/shown` (ADR-0170 §4): the articles the widget showed for the request being written, each once however often they are suggested again. Only a count is kept. STRICT. */
+export const shownArticlesRequestSchema = z.strictObject({ articleIds: z.array(id).min(1).max(MAX_SUGGESTED_ARTICLES), aliasId }).meta({ id: 'ShownArticlesRequest' });
+export type ShownArticlesRequest = z.infer<typeof shownArticlesRequestSchema>;
+
 /** The query of `GET /v1/me/articles/:id` and `GET /v1/me/article-images/:id`. STRICT. */
 export const customerArticleQuerySchema = z.strictObject({ aliasId });
 export type CustomerArticleQuery = z.infer<typeof customerArticleQuerySchema>;
@@ -202,3 +209,27 @@ export type ReaderData = z.infer<typeof readerDataSchema>;
 
 export const readerDataListSchema = z.object({ items: z.array(readerDataSchema) }).meta({ id: 'ReaderDataList' });
 export type ReaderDataList = z.infer<typeof readerDataListSchema>;
+
+const tally = z.int().min(0);
+/**
+ * ADR-0170 §4: what the indicators count. `shown`: the requests being written it was shown in. `opened`: the times somebody opened it; the same person again within a day is the same time.
+ * `resolved` and `unresolved`: what they answered to «¿Resolvió tu consulta?»; whoever left without answering is in `opened` alone, and is no yes. `tickets`: those its readers opened in the
+ * day after, each counted once.
+ */
+export const articleTallySchema = z.object({ shown: tally, opened: tally, resolved: tally, unresolved: tally, tickets: tally }).meta({ id: 'ArticleTally' });
+export type ArticleTally = z.infer<typeof articleTallySchema>;
+
+/** `topicIds`: those the customers find it by now, so none when it is not `published`. */
+export const articleIndicatorSchema = z.object({ articleId: id, title: z.string(), published: z.boolean(), topicIds: z.array(id), ...articleTallySchema.shape }).meta({ id: 'ArticleIndicator' });
+export type ArticleIndicator = z.infer<typeof articleIndicatorSchema>;
+
+/** The query of `GET /v1/knowledge/products/:productId/indicators`: a period, as in the other reports of a product. */
+export const articleIndicatorsQuerySchema = reportPeriodQuerySchema;
+export type ArticleIndicatorsQuery = z.infer<typeof articleIndicatorsQuerySchema>;
+
+/**
+ * How the articles offered before a ticket did in the period, the most shown first. Every published article is there, and of the rest those with something to count. In `totals`, a ticket
+ * opened after reading several articles counts once. `suggestsArticles`: whether the widget offers them now.
+ */
+export const articleIndicatorsSchema = z.object({ suggestsArticles: z.boolean(), totals: articleTallySchema, items: z.array(articleIndicatorSchema) }).meta({ id: 'ArticleIndicators' });
+export type ArticleIndicators = z.infer<typeof articleIndicatorsSchema>;

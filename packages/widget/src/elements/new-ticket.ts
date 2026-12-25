@@ -685,6 +685,7 @@ export class TasukeNewTicket extends TasukeElement {
     this.fieldErrors = {};
     this.subject = '';
     this.message = '';
+    this.articles.reset();
     for (const draft of this.fieldFiles.values()) draft.clear();
   }
 

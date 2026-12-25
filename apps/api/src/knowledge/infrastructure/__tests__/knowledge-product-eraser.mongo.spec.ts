@@ -10,7 +10,7 @@ import type { Binary } from '../../../shared/infrastructure/persistence/uuid-bin
 import { TenantId } from '../../../shared/kernel/tenant-id.js';
 import { KnowledgeProductEraser } from '../knowledge-product-eraser.js';
 
-const COLLECTIONS = ['articles', 'article_versions', 'article_editors', 'article_images', 'article_readings'];
+const COLLECTIONS = ['articles', 'article_versions', 'article_editors', 'article_images', 'article_readings', 'article_showings'];
 /** One document per product, under its id. */
 const SETTINGS = 'knowledge_settings';
 
@@ -42,12 +42,12 @@ describe('what a deleted product takes with it from the academy (ADR-0115 §3)',
       images.set(`${tenantId}/${productId}`, id);
       await store.put(TenantId(tenantId), id, Uint8Array.of(1));
     }
-    const [articles, versions, editors, rows, readings] = COLLECTIONS.map((name) => scoped(looseModel(db.connection, name)) as never) as [never, never, never, never, never];
-    eraser = new KnowledgeProductEraser({ articles, versions, editors, images: rows, readings, settings: scoped(looseModel(db.connection, SETTINGS)) as never, store, logger });
+    const [articles, versions, editors, rows, readings, showings] = COLLECTIONS.map((name) => scoped(looseModel(db.connection, name)) as never) as [never, never, never, never, never, never];
+    eraser = new KnowledgeProductEraser({ articles, versions, editors, images: rows, readings, showings, settings: scoped(looseModel(db.connection, SETTINGS)) as never, store, logger });
   });
   const erased = (): string => images.get(`${TEST_TENANT_ID}/${ERASED_PRODUCT}`) ?? '';
 
-  it('erases its articles, their versions, who was editing and reading them, its images and its settings; nothing of another product or organization', async () => {
+  it('erases its articles, their versions, who was editing and reading them, how often they were shown, its images and its settings; nothing of another product or organization', async () => {
     expect(await inTenant(TEST_TENANT_ID, () => eraser.count(ERASURE_TARGET))).toEqual({ articles: 1 });
     const after = await inTenant(TEST_TENANT_ID, () => eraser.erase(ERASURE_TARGET));
     for (const name of COLLECTIONS) expect(await copiesLeft(db.connection, name)).toEqual(['kept', 'other-tenant']);

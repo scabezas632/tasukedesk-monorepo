@@ -87,6 +87,10 @@ const AUTOMATION_RULE_BODY = { name: 'Hijack', trigger: { type: 'EVENT', event: 
 
 /** A well-formed article (ADR-0170 §1), so a write reaches the use case and its tenant check. */
 const ARTICLE_BODY = { title: 'Hijack', summary: 'Hijack', text: 'Hijack', topicIds: [], language: 'es' };
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** The period every row of the worlds is in. */
+const AROUND_NOW = `from=${new Date(Date.now() - DAY_MS).toISOString()}&to=${new Date(Date.now() + DAY_MS).toISOString()}`;
+const NO_INDICATORS = { suggestsArticles: false, totals: { shown: 0, opened: 0, resolved: 0, unresolved: 0, tickets: 0 }, items: [] };
 
 const SATISFACTION_SURVEY_PUT = {
   enabled: false,
@@ -173,6 +177,8 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'GET /v1/knowledge/tickets/{ticketId}/readings': (_, b) => [answering(probe('attacker', 'GET', `/v1/knowledge/tickets/${b.ticketId}/readings`, 200), { items: [] })],
   'GET /v1/knowledge/readers/{contactId}': (_, b) => [answering(probe('attacker', 'GET', `/v1/knowledge/readers/${b.contactId}`, 200), { items: [] })],
   'DELETE /v1/knowledge/products/{productId}/readers/{contactId}': (_, b) => [probe('attacker', 'DELETE', `/v1/knowledge/products/${b.productId}/readers/${b.contactId}`, 403)],
+  // ADR-0170 §4: B's articles were shown and read, and nothing of it is counted from A.
+  'GET /v1/knowledge/products/{productId}/indicators': (_, b) => [answering(probe('attacker', 'GET', `/v1/knowledge/products/${b.productId}/indicators?${AROUND_NOW}`, 200), NO_INDICATORS)],
   'GET /v1/knowledge/products/{productId}/authors': (_, b) => [answering(probe('attacker', 'GET', `/v1/knowledge/products/${b.productId}/authors`, 200), { items: [{ agentId: expect.any(String) as unknown, displayName: 'Canary Boss A' }] })], // A's agents only: the attacker, whose forged role names B's id
   // B's product takes no image from A, and an image of B is none under B's product nor under A's own.
   'POST /v1/knowledge/products/{productId}/images': (_, b) => [probe('attacker', 'POST', `/v1/knowledge/products/${b.productId}/images`, UNKNOWN_REFERENCE)],
@@ -345,6 +351,11 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'POST /v1/me/article-suggestions': (_, b) => [
     answering(probe('customer', 'POST', '/v1/me/article-suggestions', 200, { topicId: b.topicId, text: 'canary' }), { items: [] }),
     answering(probe('groupCustomer', 'POST', '/v1/me/article-suggestions', 200, { topicId: b.topicId, text: 'canary' }), { items: [] }),
+  ],
+  // Named by A's customer, B's article is counted for nobody: it is no article of theirs.
+  'POST /v1/me/article-suggestions/shown': (_, b) => [
+    probe('customer', 'POST', '/v1/me/article-suggestions/shown', 204, { articleIds: [b.articleId] }),
+    probe('groupCustomer', 'POST', '/v1/me/article-suggestions/shown', 204, { articleIds: [b.articleId] }),
   ],
   'GET /v1/me/articles/{id}': (_, b) => [probe('customer', 'GET', `/v1/me/articles/${b.articleId}`, NOT_FOUND), probe('groupCustomer', 'GET', `/v1/me/articles/${b.articleId}`, NOT_FOUND)],
   'PUT /v1/me/articles/{id}/reading': (_, b) => [
@@ -715,6 +726,7 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
     answering(probe('attacker', 'GET', `/v1/tickets/status-counts?productId=${b.productId}&tagId=${b.tagId}`, 200), { counts: [] }),
     answering(probe('attacker', 'GET', `/v1/tickets/status-counts?productId=${b.productId}&companyTagId=${b.tagId}`, 200), { counts: [] }),
   ],
+  'GET /v1/tickets/topic-counts': (_, b) => [answering(probe('attacker', 'GET', `/v1/tickets/topic-counts?productId=${b.productId}&createdFrom=2020-01-01T00:00:00.000Z&createdTo=2099-01-01T00:00:00.000Z`, 200), { counts: [] })],
   // ADR-0082 §5: the text search reads through the tenant chokepoint, like the list: B's tickets (whose subjects say «Canary Subject») never come back to A.
   'POST /v1/tickets/search': (_, b) => [
     probe('attacker', 'POST', '/v1/tickets/search', 200, { q: 'Canary Subject' }),
@@ -1012,6 +1024,14 @@ async function storeLinearOfB(world: ReturnType<typeof twoTenantWorld>): Promise
     readAt: now,
     resolved: false,
     ticketIds: [toBinary(b.ticketId)],
+  } as never);
+  await data.collection('article_showings').insertOne({
+    _id: toBinary('00000000-0000-7000-8000-0000000000aa'),
+    tenantId: toBinary(b.tenantId),
+    productId: toBinary(b.productId),
+    articleId: toBinary(b.articleId),
+    hour: now,
+    shown: 5,
   } as never);
   await data.collection('linear_ticket_issues').insertOne({
     _id: toBinary(B_LINEAR.issueRowId),

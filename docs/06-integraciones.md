@@ -458,7 +458,9 @@ Los elementos son:
   termina en «¿Resolvió tu consulta?»: «Sí» cierra el formulario sin enviar nada y «No, continuar» vuelve a él. Las
   sugerencias nunca bloquean «Enviar consulta»: si tardan o fallan, el widget no dice nada. Bajo las sugerencias, el
   widget avisa «El equipo de soporte puede ver cuáles abres.»: cada artículo abierto, y la respuesta si la hay, se
-  registran con `PUT /v1/me/articles/:id/reading`. Nada espera ese registro, y si falla el widget no dice nada.
+  registran con `PUT /v1/me/articles/:id/reading`. También cuenta qué artículos mostró, cada uno una vez por consulta, con
+  `POST /v1/me/article-suggestions/shown`: la API solo suma, sin guardar a quién. Nada espera esos registros, y si fallan
+  el widget no dice nada.
 - **Opciones y contexto del producto (ADR-0118 §7, §8):** el token del cliente puede traer dos claims opcionales, con
   claves planas también en el token de un grupo:
 

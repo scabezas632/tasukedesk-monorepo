@@ -249,6 +249,11 @@ export class WidgetApi {
     return (await this.call(() => this.client.customerArticlesSuggest({ ...request, ...(text === undefined ? {} : { text }) }))).items;
   }
 
+  /** ADR-0170 §4: the widget showed these articles for the request being written. The API adds one to the count of each, and keeps nothing of who saw them. */
+  async countShownArticles(articleIds: readonly string[], aliasId?: string): Promise<void> {
+    await this.call(() => this.client.customerArticlesShown({ articleIds: [...articleIds], ...(aliasId === undefined ? {} : { aliasId }) }));
+  }
+
   /** What is published of an article of the customer's product (for a group, of the alias's product). */
   article(articleId: string, aliasId?: string): Promise<CustomerArticle> {
     return this.call(() => this.client.customerArticlesRead(articleId, aliasId === undefined ? {} : { aliasId }));

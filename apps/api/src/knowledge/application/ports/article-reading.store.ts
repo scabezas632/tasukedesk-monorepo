@@ -1,8 +1,14 @@
-import type { ArticleReading } from '../../domain/article-reading.js';
+import type { ArticleReading, ReadingTally } from '../../domain/article-reading.js';
 
 /** A reading that led to a ticket, with the product that both belong to. */
 export interface TicketReading extends ArticleReading {
   readonly productId: string;
+}
+
+/** From an instant until another, which is not in it. */
+export interface IndicatorPeriod {
+  readonly from: Date;
+  readonly to: Date;
 }
 
 /**
@@ -16,6 +22,8 @@ export interface ArticleReadingStore {
   linkTicket(ticket: { readonly ticketId: string; readonly productId: string; readonly contactId: string; readonly from: Date; readonly until: Date }): Promise<void>;
   /** What was read before the ticket, the newest first. */
   ofTicket(ticketId: string): Promise<readonly TicketReading[]>;
+  /** What the customers read of the product in the period, by article; one nobody read is not named. The `tickets` of the whole count each one once, whatever was read before it. */
+  tallyOf(productId: string, period: IndicatorPeriod): Promise<{ readonly tickets: number; readonly articles: ReadonlyMap<string, ReadingTally> }>;
   /** How many readings of the person each of these products keeps; a product without any is not named. */
   countByProduct(contactId: string, productIds: readonly string[]): Promise<ReadonlyMap<string, number>>;
   /** Erases what the product keeps of the person and says how many readings those were. Joins the unit of work it is called in. */

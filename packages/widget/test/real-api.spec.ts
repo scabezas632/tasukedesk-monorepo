@@ -98,7 +98,7 @@ test.describe('the widget against the real API', () => {
   });
 
   // ADR-0170 §4 on the real API: an article written in Dojo reaches the form of a product that turned the suggestions on, its image included, across origins; nothing before.
-  test('offers a published article for the topic once the product turns it on, and opens it with its image, and tells the agent what was read @critical', async ({ host, realStack }) => {
+  test('offers a published article for the topic once the product turns it on, and opens it with its image, and tells the agent what was read and the editor how it did @critical', async ({ host, realStack }) => {
     const agent = createClient({ baseUrl: realStack.apiUrl, auth: { type: 'bearer', getToken: () => realStack.agentToken } });
     const { launcher, panel } = host;
     const openTopic = async (): Promise<void> => {
@@ -144,6 +144,11 @@ test.describe('the widget against the real API', () => {
       await expect
         .poll(async () => (await agent.articleReadingsOfTicket(ticketId)).items.map(({ articleId, title, resolved }) => ({ articleId, title, resolved })), { timeout: 15_000 })
         .toEqual([{ articleId: id, title: 'Recuperar el acceso', resolved: false }]);
+
+      // And who publishes sees how the article did: shown once for the request, however often it was suggested.
+      const day = 24 * 60 * 60 * 1000;
+      const { items } = await agent.knowledgeProductsIndicators(realStack.productId, { from: new Date(Date.now() - day).toISOString(), to: new Date(Date.now() + day).toISOString() });
+      expect(items.find(({ articleId }) => articleId === id)).toMatchObject({ shown: 1, opened: 1, resolved: 0, unresolved: 1, tickets: 1 });
     } finally {
       await agent.knowledgeProductsChangeSettings(realStack.productId, { suggestsArticles: false });
     }

@@ -68,6 +68,26 @@ describe('the articles of Dojo (ADR-0170 §1)', () => {
     expect(callTo('PUT', path)).toBeUndefined();
   });
 
+  it('reads how the articles did in a period and the tickets of each topic, and refuses what is not a period', async () => {
+    const [from, to] = ['2026-11-25T03:00:00.000Z', '2026-12-25T03:00:00.000Z'];
+    const did = { shown: 4, opened: 3, resolved: 1, unresolved: 1, tickets: 1 };
+    const indicators = { suggestsArticles: true, totals: did, items: [{ articleId: ARTICLE, title: 'Cambiar la clave', published: true, topicIds: [], ...did }] };
+    const period = new URLSearchParams({ from, to }).toString();
+    api.stub('GET', `/v1/knowledge/products/${PRODUCT}/indicators?${period}`, { status: 200, body: indicators });
+    expect(await (await send(jar, `/api/knowledge/products/${PRODUCT}/indicators?${period}`)).json()).toEqual(indicators);
+
+    const created = new URLSearchParams({ productId: PRODUCT, createdFrom: from, createdTo: to }).toString();
+    const counts = { counts: [{ topicId: ARTICLE, count: 1000, capped: true }, { topicId: null, count: 2, capped: false }] };
+    api.stub('GET', `/v1/tickets/topic-counts?${created}`, { status: 200, body: counts });
+    expect(await (await send(jar, `/api/tickets/topic-counts?${created}`)).json()).toEqual(counts);
+
+    api.clearCalls();
+    for (const query of [`from=${from}`, `from=yesterday&to=${to}`, `${period}&articleId=${ARTICLE}`]) expect((await send(jar, `/api/knowledge/products/${PRODUCT}/indicators?${query}`)).status).toBe(422);
+    expect((await send(jar, `/api/knowledge/products/ana/indicators?${period}`)).status).toBe(422);
+    for (const query of [`productId=${PRODUCT}`, `${created}&topicId=${ARTICLE}`, created.replace(PRODUCT, 'ana')]) expect((await send(jar, `/api/tickets/topic-counts?${query}`)).status).toBe(422);
+    expect(api.calls).toHaveLength(0);
+  });
+
   it('reads what a customer read before a ticket and how much is kept of them, and erases it', async () => {
     const [ticket, contact] = [ARTICLE, '3d2f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a04'];
     const read = { items: [{ articleId: ARTICLE, title: 'Cambiar la clave', readAt: '2026-12-24T12:00:00.000Z', resolved: false, published: true }] };

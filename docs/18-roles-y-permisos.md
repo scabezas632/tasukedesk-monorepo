@@ -18,7 +18,8 @@ Tres cosas deciden lo que una persona puede hacer:
 
 1. **Su rol en el producto.** Cada agente tiene, por producto, uno de estos roles, de menor a mayor:
    **Agente**, **Supervisor** y **Administrador del producto**. Un rol mayor incluye lo que permite el
-   menor. Un rol en un producto no da nada en otro.
+   menor. Un rol en un producto no da nada en otro. En **Tasuke Dojo**, donde se escriben los artículos para
+   los clientes, cada persona tiene un rol aparte (ver [Tasuke Dojo](#tasuke-dojo)).
 2. **Sus equipos.** Pertenecer al **equipo dueño del ticket** (la mesa de ayuda que lo atiende) o al
    **equipo de la derivación** pesa tanto como el rol: hablar con el cliente es solo del equipo dueño,
    sea cual sea el rol.
@@ -156,6 +157,30 @@ necesita el permiso «Adjuntos» del asistente, que solo decide el administrador
 
 El Lector (ADR-0121) no usa ni administra respuestas rápidas de ningún alcance.
 
+## Tasuke Dojo
+
+Los artículos para los clientes ([ADR-0170](adr/0170-academia-para-clientes.md) §9). Dojo tiene dos roles propios por
+producto, **Autor** y **Editor**, que se dan y se quitan aparte de los de Desk. El Administrador del producto lo es en las
+dos aplicaciones. Quien solo tiene un rol en Dojo **nunca ve un ticket**, un contacto ni la configuración del producto:
+solo su nombre, sus temas y su marca.
+
+| Acción | Con un rol en Desk, sin rol en Dojo | Autor | Editor | Admin. producto | Admin. organización |
+|---|---|---|---|---|---|
+| Leer los artículos publicados | ✅ | ✅ | ✅ | ✅ | ❌ |
+| Escribir y editar borradores, subir imágenes, ver las versiones | ❌ | ✅ | ✅ | ✅ | ❌ |
+| Confirmar que un artículo sigue vigente | ❌ | Si está a su cargo | ✅ | ✅ | ❌ |
+| Publicar, archivar y restaurar | ❌ | ❌ | ✅ | ✅ | ❌ |
+| Cambiar la persona a cargo y la fecha de revisión | ❌ | ❌ | ✅ | ✅ | ❌ |
+| Ver los indicadores de los artículos | ❌ | ❌ | ✅ | ✅ | ❌ |
+| Ver los temas con más tickets que no tienen un artículo | ❌ | ❌ | Si tiene un rol en Desk ¹⁴ | ✅ | ❌ |
+| Sugerir artículos en el widget (apagado por defecto) | ❌ | ❌ | ❌ | ✅ | ❌ |
+| Borrar lo que se guarda de lo que leyó una persona, desde su ficha en Contactos | ❌ | ❌ | ❌ | ✅ | ❌ |
+
+Lo que un cliente leyó antes de abrir un ticket se ve junto al ticket, en Desk: lo ve quien puede leer el ticket, y un rol
+en Dojo no alcanza.
+
+¹⁴ Cuenta los tickets que esa persona ve en la bandeja del producto.
+
 ## Contactos y empresas
 
 | Acción | Lector | Agente | Supervisor | Admin. producto | Admin. organización |
@@ -185,7 +210,7 @@ Los filtros por grupo de productos y por alias no cambian quién ve un reporte: 
 |---|---|---|---|---|---|
 | Ver las personas | ❌ | ❌ | ❌ | De sus productos | ✅ |
 | Registrar, invitar o vincular una identidad | ❌ | ❌ | ❌ | ❌ | ✅ |
-| Dar o quitar roles de producto | ❌ | ❌ | ❌ | ❌ | ✅ ⁶ |
+| Dar o quitar roles de producto, en Desk y en Tasuke Dojo | ❌ | ❌ | ❌ | ❌ | ✅ ⁶ |
 | Nombrar o quitar administradores de la organización | ❌ | ❌ | ❌ | ❌ | ✅ ⁶ |
 | Desactivar o reactivar una cuenta | ❌ | ❌ | ❌ | ❌ | ✅ ⁶ |
 | Proveedores de identidad | ❌ | ❌ | ❌ | ❌ | ✅ |
@@ -214,7 +239,8 @@ No todo lo hace una persona del equipo:
 - **Cliente** (con el token firmado por el producto, o por correo): abre tickets en su producto, ve sus
   propios tickets y escribe en ellos. Nunca cambia prioridad, tema, asunto ni estado, y nunca ve notas
   internas. Desde el widget edita los campos personalizados que puede ver mientras el ticket no esté
-  resuelto, cerrado ni descartado (ADR-0118 §10). Las claims `tasuke_fields` y `tasuke_context` de su token son
+  resuelto, cerrado ni descartado (ADR-0118 §10). Lee los artículos publicados del producto mientras este los sugiera en
+  el widget (ADR-0170 §4). Las claims `tasuke_fields` y `tasuke_context` de su token son
   datos, nunca permisos: no cambian su `ActorRef` ni sus alcances, y un valor de un campo «Del sitio» solo vale si está
   entre las opciones del token de esa misma petición (ADR-0118 §7). No ve ni edita los campos de contexto.
 - **Producto con clave de API**: crea tickets en nombre de sus clientes. No administra nada. Al abrir un ticket puede dar

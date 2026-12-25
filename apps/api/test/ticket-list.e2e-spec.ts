@@ -1,13 +1,15 @@
-import { customerTicketListSchema, problemDetailsSchema, ticketListSchema, ticketStatusCountsSchema } from '@tasuke/contracts';
+import { customerTicketListSchema, problemDetailsSchema, ticketListSchema, ticketStatusCountsSchema, ticketTopicCountsSchema } from '@tasuke/contracts';
 import { describe, expect, it } from 'vitest';
+import { AddTopic } from '../src/products/application/add-topic.js';
 import type { StatusCatalogRepository } from '../src/products/domain/status-catalog.repository.js';
 import { STATUS_CATALOG_REPOSITORY } from '../src/products/products.tokens.js';
 import type { ActorRef } from '../src/shared/kernel/actor-ref.js';
 import { AssignTicket } from '../src/ticketing/application/assign-ticket.js';
+import { ChangeTicketTopic } from '../src/ticketing/application/change-ticket-topic.js';
 import { DiscardTicket } from '../src/ticketing/application/discard-ticket.js';
 import { TransitionTicket } from '../src/ticketing/application/transition-ticket.js';
 import { toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
-import { JOHN, SECRET_BODY, SECRET_EMAIL, SECRET_NAME, ticketingWorld, UNKNOWN } from './support/ticketing-world.js';
+import { adminOf, JOHN, SECRET_BODY, SECRET_EMAIL, SECRET_NAME, ticketingWorld, UNKNOWN } from './support/ticketing-world.js';
 import { expectOk } from './support/result.js';
 import { excerptOf } from '../src/ticketing/domain/ticket.js';
 import { TEST_TENANT_ID } from './support/tenant.js';
@@ -303,6 +305,29 @@ describe('tickets through the app: the list', () => {
       expect(idsOf(await pageOf(w.agent(w.sam), `?ownerTeamId=${w.helpDeskA}`))).toEqual([a]);
       expect(await pageOf(w.agent(w.sam), `?productId=${w.productB}`)).toEqual({ items: [], nextCursor: null }); // a supervisor of A asking for B
       expect(await pageOf(w.agent(w.ada), `?ownerTeamId=${UNKNOWN}`)).toEqual({ items: [], nextCursor: null });
+    });
+  });
+
+  // ADR-0170 §4: which topics bring the most tickets, for the articles that are missing. The list's scope, and no data of a ticket.
+  describe('the counts by topic (GET /v1/tickets/topic-counts)', () => {
+    const LONG_AGO = '2020-01-01T00:00:00.000Z';
+    const counts = (who: Record<string, string>, query: object = {}) => w.as(w.http.get('/v1/tickets/topic-counts').query({ productId: w.productA, createdFrom: LONG_AGO, createdTo: '2099-01-01T00:00:00.000Z', ...query }), who);
+
+    it('counts the tickets created in the period by topic, the most first, and nothing of a ticket', async () => {
+      const [access, billing] = await Promise.all(['Acceso', 'Facturas'].map(async (name) => expectOk(await w.app.get(AddTopic).execute({ actor: adminOf(w.productA), productId: w.productA, name })).topicId));
+      const [a, b, c] = await openMany(4);
+      for (const [ticketId, topicId] of [[a, billing], [b, access], [c, billing]]) expectOk(await w.app.get(ChangeTicketTopic).execute({ actor: await adaActor(), ticketId: ticketId as string, topicId: topicId as string }));
+      const res = await counts(w.agent(w.ada)).expect(200);
+      expect(ticketTopicCountsSchema.parse(res.body)).toEqual(res.body);
+      expect(res.body).toEqual({ counts: [{ topicId: billing, count: 2, capped: false }, { topicId: access, count: 1, capped: false }, { topicId: null, count: 1, capped: false }] });
+      expect((await counts(w.agent(w.ada), { createdTo: '2020-01-02T00:00:00.000Z' }).expect(200)).body).toEqual({ counts: [] });
+    });
+
+    it('is of the tickets the agent lists: none of a product where they have no role, and never for a customer', async () => {
+      await openMany(1);
+      expect((await counts(w.agent(w.bob)).expect(200)).body).toEqual({ counts: [] });
+      await counts(await w.customer()).expect(401);
+      for (const query of [{ productId: 'nada' }, { createdFrom: 'ayer' }, { createdTo: LONG_AGO }, { topicId: UNKNOWN }]) await counts(w.agent(w.ada), query).expect(422);
     });
   });
 

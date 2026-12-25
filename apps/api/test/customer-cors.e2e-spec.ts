@@ -32,8 +32,9 @@ describe('CORS of the customer routes (ADR-0044)', () => {
       ['/v1/me/aliases', 'GET'],
       // ADR-0118 §10: the custom fields of the customer's form, read by the widget before a new ticket.
       ['/v1/me/form', 'GET'],
-      // ADR-0170 §4: the articles offered before a ticket, one of them, that it was read, and an image of it.
+      // ADR-0170 §4: the articles offered before a ticket, that they were shown, one of them, that it was read, and an image of it.
       ['/v1/me/article-suggestions', 'POST'],
+      ['/v1/me/article-suggestions/shown', 'POST'],
       ['/v1/me/articles/01a', 'GET'],
       ['/v1/me/articles/01a/reading', 'PUT'],
       ['/v1/me/article-images/01a', 'GET'],

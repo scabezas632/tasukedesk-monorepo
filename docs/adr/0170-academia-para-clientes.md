@@ -1,9 +1,9 @@
 # ADR-0170: Academia para clientes: artículos, rutas, examen y certificado
 
 - Estado: Aceptada (2026-12-24)
-- Implementación: Parcial (de la etapa 1 están Tasuke Dojo en el panel, con el selector de aplicación y los roles
-  Autor y Editor, y los artículos con sus estados, versiones, temas, tablas, avisos, imágenes y vigencia, y las
-  sugerencias del widget, con lo que el agente ve de cada lectura y su borrado; faltan los indicadores y las etapas 2 a 5)
+- Implementación: Parcial (la etapa 1 está completa: Tasuke Dojo en el panel, con el selector de aplicación y los roles
+  Autor y Editor; los artículos con sus estados, versiones, temas, tablas, avisos, imágenes y vigencia; las sugerencias
+  del widget; lo que el agente ve de cada lectura y su borrado, y los indicadores. Faltan las etapas 2 a 5)
 - Fecha: 2026-12-24
 - Decidido por el dueño del producto, 2026-12-24:
   - Tasuke Desk tendrá una academia para clientes, hecha desde cero. La documentación interna sigue en Notion.
@@ -206,7 +206,9 @@ elige el tema → hasta 3 artículos → escribe → se afinan con el texto → 
 - **El agente también las usa:** «Insertar artículo» en el editor de la respuesta pone un enlace con su título.
 - **Indicadores:** sugerencias mostradas, abiertas, con «Sí», y tickets abiertos después de leer. Quien cierra sin
   responder cuenta como abandono, **nunca como resuelto**. El panel muestra también los temas con más tickets que no
-  tienen un artículo.
+  tienen un artículo. Al implementarlos se fijó que:
+  - Los ve quien publica, desde Editor. Los temas sin artículo piden además un rol en Desk, porque cuentan tickets.
+  - De lo que se mostró se guarda solo cuántas veces, por artículo y por hora, sin decir a quién.
 
 ### 5. Rutas y avance
 

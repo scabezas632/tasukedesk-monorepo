@@ -1,5 +1,6 @@
 import type { TenantScopedCollection } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
+import type { Binary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
 import type { ArticleReadingStore, TicketReading } from '../../application/ports/article-reading.store.js';
 import type { ArticleReadingDoc } from './article-reading.schema.js';
@@ -26,6 +27,28 @@ export class MongoArticleReadingStore implements ArticleReadingStore {
     if (id === undefined) return [];
     const docs = await this.readings.find({ ticketIds: toBinary(id) }, { sort: { readAt: -1, _id: -1 } });
     return docs.map(({ productId, articleId, readAt, resolved }) => ({ productId: fromBinary(productId), articleId: fromBinary(articleId), readAt, resolved }));
+  }
+
+  async tallyOf(productId: string, { from, to }: Parameters<ArticleReadingStore['tallyOf']>[1]): ReturnType<ArticleReadingStore['tallyOf']> {
+    const read = { productId: toBinary(productId), readAt: { $gte: from, $lt: to } };
+    const eachTicket = { $unwind: '$ticketIds' };
+    const [articles, afterEach, afterAny] = await Promise.all([
+      this.readings.driver.aggregate<{ _id: Binary; opened: number; resolved: number; unresolved: number }>(read, [
+        { $group: { _id: '$articleId', opened: { $sum: 1 }, resolved: { $sum: { $cond: [{ $eq: ['$resolved', true] }, 1, 0] } }, unresolved: { $sum: { $cond: [{ $eq: ['$resolved', false] }, 1, 0] } } } },
+      ]),
+      this.readings.driver.aggregate<{ _id: Binary; tickets: number }>(read, [eachTicket, { $group: { _id: { articleId: '$articleId', ticketId: '$ticketIds' } } }, { $group: { _id: '$_id.articleId', tickets: { $sum: 1 } } }]),
+      this.readings.driver.aggregate<{ tickets: number }>(read, [eachTicket, { $group: { _id: '$ticketIds' } }, { $count: 'tickets' }]),
+    ]);
+    const tickets = new Map(afterEach.map((row) => [fromBinary(row._id), row.tickets]));
+    return {
+      tickets: afterAny[0]?.tickets ?? 0,
+      articles: new Map(
+        articles.map(({ _id, opened, resolved, unresolved }) => {
+          const articleId = fromBinary(_id);
+          return [articleId, { opened, resolved, unresolved, tickets: tickets.get(articleId) ?? 0 }];
+        }),
+      ),
+    };
   }
 
   async countByProduct(contactId: string, productIds: readonly string[]): Promise<ReadonlyMap<string, number>> {

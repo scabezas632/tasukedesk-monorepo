@@ -39,6 +39,7 @@ import type {
   ArticleEditors,
   ArticleImage,
   ArticleImagesUploadBody,
+  ArticleIndicators,
   ArticleList,
   ArticleSaved,
   ArticleSuggestionList,
@@ -200,6 +201,7 @@ import type {
   JustInTimeEnabled,
   KnowledgeAuthorList,
   KnowledgeProductList,
+  KnowledgeProductsIndicatorsParams,
   KnowledgeSettings,
   KnowledgeTopicList,
   LinearAuthorization,
@@ -348,6 +350,7 @@ import type {
   SetSlackSigningSecretRequest,
   SetTicketSatisfactionSurveySuppressedRequest,
   SetTopicFieldRuleRequest,
+  ShownArticlesRequest,
   SignInOptions,
   SignatureAttachment,
   SignatureAttachmentList,
@@ -405,12 +408,14 @@ import type {
   TicketStatusCounts,
   TicketTags,
   TicketTimeInStatus,
+  TicketTopicCounts,
   TicketTransition,
   TicketView,
   TicketsActivityParams,
   TicketsListParams,
   TicketsRelated,
   TicketsStatusCountsParams,
+  TicketsTopicCountsParams,
   TicketsUnrelated,
   TimeInStatusMetrics,
   TimeInStatusMetricsReadParams,
@@ -4805,6 +4810,36 @@ export const articleImagesRead = async (productId: string,
 
 
 
+export const getKnowledgeProductsIndicatorsUrl = (productId: string,
+    params: KnowledgeProductsIndicatorsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/v1/knowledge/products/${encodeURIComponent(String(productId))}/indicators?${stringifiedParams}` : `/v1/knowledge/products/${encodeURIComponent(String(productId))}/indicators`
+}
+
+export const knowledgeProductsIndicators = async (productId: string,
+    params: KnowledgeProductsIndicatorsParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<ArticleIndicators> => {
+
+  return tasukeFetch<ArticleIndicators>(getKnowledgeProductsIndicatorsUrl(productId,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
 export const getArticleReadingsEraseUrl = (productId: string,
     contactId: string,) => {
 
@@ -5594,6 +5629,41 @@ return tasukeFetch<ArticleSuggestionList>(getCustomerArticlesSuggestUrl(),
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
     body: JSON.stringify(suggestArticlesRequest)
+  }
+);}
+
+
+
+export const getCustomerArticlesShownUrl = () => {
+
+
+
+
+  return `/v1/me/article-suggestions/shown`
+}
+
+export const customerArticlesShown = async (shownArticlesRequest: ShownArticlesRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<void>(getCustomerArticlesShownUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(shownArticlesRequest)
   }
 );}
 
@@ -11521,6 +11591,34 @@ export const getTicketsStatusCountsUrl = (params: TicketsStatusCountsParams,) =>
 export const ticketsStatusCounts = async (params: TicketsStatusCountsParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<TicketStatusCounts> => {
 
   return tasukeFetch<TicketStatusCounts>(getTicketsStatusCountsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getTicketsTopicCountsUrl = (params: TicketsTopicCountsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/v1/tickets/topic-counts?${stringifiedParams}` : `/v1/tickets/topic-counts`
+}
+
+export const ticketsTopicCounts = async (params: TicketsTopicCountsParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<TicketTopicCounts> => {
+
+  return tasukeFetch<TicketTopicCounts>(getTicketsTopicCountsUrl(params),
   {
     ...options,
     method: 'GET'

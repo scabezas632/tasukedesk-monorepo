@@ -130,6 +130,9 @@ clients are thin.
 - Articles of Dojo (ADR-0170 §1): `utils/articles.ts` holds the form, its checks and the calls (`articleActions`); `components/dojo/ArticleEditor.vue` owns
   the article from the moment it opens. Every change sends the `version` it read; on `CONCURRENT_MODIFICATION` it reads the latest and keeps what was typed
   beside it, never over it. Who else is editing is a notice renewed every 20 s, never a lock. Topics come from `useDojoTopics`, not from the Desk directory.
+- Reports: a page with a period takes it from `useReportPeriod` (with `UiDateRange`, `open-end="today"`) and its headline figures from
+  `components/reports/ReportTiles.vue`, where `null` is «no data», never 0. What needs tickets and articles at once (ADR-0170 §4, «Temas sin
+  artículo», `uncoveredTopics`) is joined in the panel from two reads: `knowledge` and `ticketing` never import each other.
 - The text of an article is a message's markdown plus tables and callouts (`parseArticleMarkdown` of the SDK). `ArticleText.vue` writes it with the one
   `RichTextEditor`, which takes a surface's own schema, markdown and tools as a `RichTextDialect` (`utils/rich-text-dialect.ts`); `ArticleBody.vue` reads it.
   Both share `assets/css/article-blocks.css`. A new block goes into all of them, never into the editor of the messages.

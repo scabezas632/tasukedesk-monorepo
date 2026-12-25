@@ -100,6 +100,8 @@
   antes de que abra uno. Lo ve quien puede leer el ticket que abrió después. El administrador del producto puede borrarlo
   antes, desde la ficha del contacto, y la auditoría guarda ese borrado solo con ids
   ([ADR-0170](adr/0170-academia-para-clientes.md) §10).
+  - Los indicadores se calculan con esas lecturas, así que lo borrado deja de contar. Cuántas veces se mostró un artículo se
+    guarda aparte, como una cuenta por hora sin ningún dato de la persona, y también se borra a los 12 meses.
   - **Límite conocido:** quien entró por el widget de un grupo y nunca abrió un ticket en el producto no aparece en Contactos
     ([ADR-0057](adr/0057-lectura-de-contactos-en-el-panel.md)). Lo que leyó se borra por la API, con su id, o al cumplir los 12 meses.
 

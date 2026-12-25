@@ -226,12 +226,18 @@ export const holdsPath = (items: readonly NavItem[], path: string): boolean => i
 /** The menu of Dojo (ADR-0170 §8), apart from the one of Desk. Each entry is added here when its screen lands. */
 const DOJO_ENTRIES = [
   { id: 'articles', labelKey: 'shell.dojo.articles', to: '/dojo' },
+  { id: 'indicators', labelKey: 'shell.dojo.indicators', to: '/dojo/indicators' },
   { id: 'settings', labelKey: 'shell.dojo.settings', to: '/dojo/settings' },
 ] as const satisfies readonly NavItem[];
 export type DojoEntry = (typeof DOJO_ENTRIES)[number];
 
-/** What a person finds in the menu of Dojo for the product in use: its settings are its administrator's (ADR-0170 §9). */
-export const dojoEntries = (access: ArticleAccess | undefined): readonly DojoEntry[] => DOJO_ENTRIES.filter((entry) => entry.id !== 'settings' || articleAccessAllows(access, 'ADMIN'));
+const DOJO_NEEDS: Readonly<Partial<Record<DojoEntry['id'], ArticleAccess>>> = { indicators: 'EDITOR', settings: 'ADMIN' };
+/** What a person finds in the menu of Dojo for the product in use: how the articles do is for who publishes them, and its settings, its administrator's (ADR-0170 §4, §9). */
+export const dojoEntries = (access: ArticleAccess | undefined): readonly DojoEntry[] =>
+  DOJO_ENTRIES.filter(({ id }) => {
+    const needed = DOJO_NEEDS[id];
+    return needed === undefined || articleAccessAllows(access, needed);
+  });
 
 export interface ProductRef {
   readonly id: string;

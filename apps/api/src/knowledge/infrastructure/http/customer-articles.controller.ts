@@ -1,8 +1,8 @@
 import { Body, Controller, Get, HttpCode, Param, Post, Put, Query, Res, UseGuards } from '@nestjs/common';
 import type { StreamableFile } from '@nestjs/common';
 import { ApiResponse } from '@nestjs/swagger';
-import { articleSuggestionListSchema, customerArticleQuerySchema, customerArticleSchema, recordArticleReadingRequestSchema, suggestArticlesRequestSchema } from '@tasuke/contracts';
-import type { ArticleSuggestionList, CustomerArticle, CustomerArticleQuery, RecordArticleReadingRequest, SuggestArticlesRequest } from '@tasuke/contracts';
+import { articleSuggestionListSchema, customerArticleQuerySchema, customerArticleSchema, recordArticleReadingRequestSchema, shownArticlesRequestSchema, suggestArticlesRequestSchema } from '@tasuke/contracts';
+import type { ArticleSuggestionList, CustomerArticle, CustomerArticleQuery, RecordArticleReadingRequest, ShownArticlesRequest, SuggestArticlesRequest } from '@tasuke/contracts';
 import { z } from 'zod';
 import { ContactAuthGuard, CurrentContact } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
 import type { ContactActor } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
@@ -10,6 +10,7 @@ import { ApiNoContent } from '../../../shared/infrastructure/http/openapi/api-no
 import { ApiOk } from '../../../shared/infrastructure/http/openapi/api-ok.decorator.js';
 import { ApiProblems } from '../../../shared/infrastructure/http/openapi/api-problems.decorator.js';
 import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
+import { CountShownArticles } from '../../application/article-indicators.js';
 import { RecordArticleReading } from '../../application/article-readings.js';
 import { GetCustomerArticle, ReadCustomerArticleImage, SuggestArticles } from '../../application/customer-articles.js';
 import { ARTICLE_IMAGE_CONTENT_TYPE } from '../../application/ports/article-images.js';
@@ -28,6 +29,7 @@ export class CustomerArticlesController {
     private readonly getArticle: GetCustomerArticle,
     private readonly readImage: ReadCustomerArticleImage,
     private readonly recordReadingOf: RecordArticleReading,
+    private readonly countShown: CountShownArticles,
   ) {}
 
   /**
@@ -41,6 +43,18 @@ export class CustomerArticlesController {
   @ApiProblems(400, 401, 403, 422, 500, 503)
   async suggest(@Body({ schema: suggestArticlesRequestSchema }) body: SuggestArticlesRequest, @CurrentContact() actor: ContactActor): Promise<ArticleSuggestionList> {
     return { items: (await this.suggestArticles.execute({ actor, ...body })).map((article) => ({ ...article })) };
+  }
+
+  /**
+   * The widget showed these articles for a request being written: each one adds one to its count of the hour, and nothing says to whom. What the customer could not be shown is not counted,
+   * and the answer is the same.
+   */
+  @Post('article-suggestions/shown')
+  @HttpCode(204)
+  @ApiNoContent({ description: 'Counted' })
+  @ApiProblems(400, 401, 403, 422, 500, 503)
+  async shown(@Body({ schema: shownArticlesRequestSchema }) body: ShownArticlesRequest, @CurrentContact() actor: ContactActor): Promise<void> {
+    await this.countShown.execute({ actor, ...body });
   }
 
   /** What is published of an article of the customer's product, also after its review passed. Anything else is the same 404 `ARTICLE_NOT_FOUND`, a draft and a product with the suggestions off included. */

@@ -64,7 +64,7 @@ const areas = computed(() =>
 );
 const isCurrent = (link: NavItem | NavSection): boolean => ('pages' in link ? current.value?.id === link.id : holdsPath([link], page.value));
 const dojoMenu = computed(() => dojoEntries(props.dojoAccess));
-const DOJO_ICONS: Record<DojoEntry['id'], IconName> = { articles: 'note', settings: 'sliders' };
+const DOJO_ICONS: Record<DojoEntry['id'], IconName> = { articles: 'note', indicators: 'chart', settings: 'sliders' };
 const ICONS: Record<View, IconName> = { inbox: 'inbox', assigned: 'user', unassigned: 'unassigned', discarded: 'trash' };
 </script>
 

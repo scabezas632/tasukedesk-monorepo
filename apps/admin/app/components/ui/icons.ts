@@ -20,6 +20,7 @@ export const ICON_PATHS = {
   refresh: 'M20 11a8 8 0 1 0-2.3 5.7 M20 5v6h-6',
   check: 'M5 12.5l4.5 4.5L19 7',
   box: 'M12 3l8 4v10l-8 4-8-4V7z M4 7l8 4 8-4 M12 11v10',
+  chart: 'M6 20v-7 M12 20V4 M18 20v-11',
   sliders: 'M4 7h9 M17 7h3 M4 17h3 M11 17h9 M15 4.5v5 M9 14.5v5',
   shield: 'M12 3l7 3v5c0 5-3 8.5-7 10-4-1.5-7-5-7-10V6z',
   note: 'M5 4h14v12l-4 4H5z M15 20v-4h4',

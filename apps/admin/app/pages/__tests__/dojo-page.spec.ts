@@ -5,10 +5,12 @@ import { reactive, ref, watch } from 'vue';
 import type { Component, Ref } from 'vue';
 import type { Article, ArticleListItem, KnowledgeProduct } from '@tasuke/sdk';
 import es from '../../../i18n/locales/es.json';
+import { pickDays, rangeText } from '../../test-support/date-range';
 import { useDojoTopics } from '../../composables/useDojoTopics';
 import ArticlePage from '../dojo/articles/[id].vue';
 import NewArticlePage from '../dojo/articles/new.vue';
 import DojoPage from '../dojo/index.vue';
+import IndicatorsPage from '../dojo/indicators.vue';
 import SettingsPage from '../dojo/settings.vue';
 
 /** The pages of Dojo (ADR-0170 §1, §8, §9), outside Nuxt. */
@@ -30,22 +32,26 @@ let refused: string | undefined;
 let api: ReturnType<typeof vi.fn>;
 const router = { push: vi.fn(), replace: vi.fn() };
 const me = { error: ref<unknown>(), refresh: vi.fn(() => Promise.resolve()) };
+/** The products the person has a role in, in Desk. */
+let desk: string[];
 const refusal = (code: string): Error => Object.assign(new Error('x'), { data: { data: { code } } });
 
 /** `useAsyncData` as the pages use it: it reads at once and again when what it watches changes. */
 function asyncData<T>(_key: unknown, read: () => Promise<T>, options: { watch?: Ref<unknown>[] } = {}) {
-  const [data, error] = [ref<T>(), ref<unknown>()];
+  const [data, error, status] = [ref<T>(), ref<unknown>(), ref('pending')];
   const refresh = async (): Promise<void> => {
     error.value = undefined;
+    status.value = 'pending';
     try {
       data.value = await read();
     } catch (failure) {
       error.value = failure;
     }
+    status.value = 'success';
   };
   if (options.watch !== undefined) watch(options.watch, () => void refresh());
   void refresh();
-  return { data, error, refresh };
+  return { data, error, status, refresh };
 }
 
 beforeEach(() => {
@@ -54,6 +60,7 @@ beforeEach(() => {
   catalog = { data: ref({ items: products.value }), error: ref(undefined), refresh: vi.fn(() => Promise.resolve()) };
   sent = [];
   refused = undefined;
+  desk = [];
   answers = {
     '/api/knowledge/products/p1/settings': { suggestsArticles: false },
     '/api/knowledge/articles': { items: [listed] },
@@ -82,7 +89,7 @@ beforeEach(() => {
     useRouter: () => router,
     useRoute: () => reactive({ params: { id: ID } }),
     useState: (key: string, make: () => unknown) => states.get(key) ?? states.set(key, ref(make())).get(key),
-    useWorkspace: () => ({ me }),
+    useWorkspace: () => ({ me, agent: ref({ memberships: desk.map((product) => ({ productId: product, role: 'AGENT' })) }) }),
     useDojo: () => ({ catalog, products, productId, product: ref(products.value.find((product) => product.id === productId.value)) }),
   })) vi.stubGlobal(name, value);
 });
@@ -206,5 +213,102 @@ describe('the settings of Dojo', () => {
     expect(wrapper.find('[role="switch"]').exists()).toBe(false);
     expect(wrapper.text()).toContain(es.config.forbidden.title);
     expect(api.mock.calls.map(([url]) => url as string)).not.toContain('/api/knowledge/products/p1/settings');
+  });
+});
+
+// ADR-0170 §4: what was shown, opened and answered, and what nobody has written yet.
+describe('the indicators of Dojo', () => {
+  const INDICATORS = '/api/knowledge/products/p1/indicators';
+  const COUNTS = '/api/tickets/topic-counts';
+  const did = { shown: 4, opened: 3, resolved: 1, unresolved: 1, tickets: 1 };
+  const copy = es.dojo.indicators;
+  /** Local midnights, as the API is given them: the first day's and the one after the last. */
+  const days = (from: Date, to: Date): { from: string; to: string } => ({ from: from.toISOString(), to: to.toISOString() });
+  const asked = (url: string): unknown[] => api.mock.calls.filter(([called]) => called === url).map(([, options]) => (options as { query: unknown }).query);
+  const has = (wrapper: Awaited<ReturnType<typeof open>>, part: string): boolean => wrapper.find(`[data-part="${part}"]`).exists();
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 11, 24, 15, 30));
+    desk = ['p1'];
+    answers[INDICATORS] = { suggestsArticles: true, totals: did, items: [{ articleId: ID, title: content.title, published: true, topicIds: ['t2'], ...did }] };
+    answers[COUNTS] = { counts: [{ topicId: 't1', count: 12, capped: false }] };
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it('are those of the last 30 days for whoever publishes, with the topics of the tickets that have no article', async () => {
+    const wrapper = await open(IndicatorsPage);
+    expect(wrapper.get('h1').text()).toBe('Indicadores');
+    const { from, to } = days(new Date(2026, 10, 25), new Date(2026, 11, 25));
+    expect(asked(INDICATORS)).toEqual([{ from, to }]);
+    expect(asked(COUNTS)).toEqual([{ productId: 'p1', createdFrom: from, createdTo: to }]);
+    expect(rangeText(wrapper, 'indicators-range')).toBe('25 nov 2026 – 24 dic 2026');
+    expect(wrapper.get('[data-part="indicators-shown"]').text()).toContain('4');
+    expect(wrapper.get('[data-part="uncovered-topic"]').text()).toContain('Cuenta');
+  });
+
+  it('are read again for another period, and those of the one before are not shown meanwhile', async () => {
+    const wrapper = await open(IndicatorsPage);
+    let arrive: (value: unknown) => void = () => undefined;
+    answers[INDICATORS] = new Promise((resolve) => (arrive = resolve));
+    await pickDays(wrapper, 'indicators-range', '2026-12-01');
+    expect(asked(INDICATORS).at(-1)).toEqual(days(new Date(2026, 11, 1), new Date(2026, 11, 25)));
+    expect(has(wrapper, 'indicators-shown')).toBe(false);
+    expect(wrapper.find('[role="status"]').exists()).toBe(true);
+    arrive({ suggestsArticles: true, totals: did, items: [] });
+    await flushPromises();
+    expect(has(wrapper, 'indicators-shown')).toBe(true);
+  });
+
+  it('say on the dates that the period is too long, and nothing under it', async () => {
+    answers[INDICATORS] = Object.assign(new Error('422'), { data: { data: { code: 'VALIDATION_FAILED', errors: [{ pointer: '#/to', detail: 'x', code: 'custom' }] } } });
+    const wrapper = await open(IndicatorsPage);
+    expect(wrapper.get('[data-part="indicators-range"] [data-part="error"]').text()).toBe(es.config.satisfactionReport.range.tooLong);
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false);
+    expect(has(wrapper, 'uncovered-topics')).toBe(false);
+  });
+
+  it('say why they could not be read and are read again, the topics on their own', async () => {
+    answers[INDICATORS] = refusal('API_UNREACHABLE');
+    const failed = await open(IndicatorsPage);
+    answers[INDICATORS] = { suggestsArticles: true, totals: did, items: [] };
+    await failed.get('[role="alert"] button').trigger('click');
+    await flushPromises();
+    expect(has(failed, 'indicators-shown')).toBe(true);
+
+    answers[COUNTS] = refusal('API_UNREACHABLE');
+    const wrapper = await open(IndicatorsPage);
+    expect(has(wrapper, 'indicators-shown')).toBe(true);
+    expect(wrapper.get('[data-part="uncovered-topics"] [role="alert"]').text()).toContain(es.errors.API_UNREACHABLE);
+    answers[COUNTS] = { counts: [{ topicId: 't1', count: 12, capped: false }] };
+    await wrapper.get('[data-part="uncovered-topics"] button').trigger('click');
+    await flushPromises();
+    expect(has(wrapper, 'uncovered-topic')).toBe(true);
+  });
+
+  it('neither ask nor say anything of the tickets to whoever has no role in Desk in the product', async () => {
+    desk = ['p2'];
+    const wrapper = await open(IndicatorsPage);
+    expect(has(wrapper, 'indicators-shown')).toBe(true);
+    expect(has(wrapper, 'uncovered-topics')).toBe(false);
+    expect(asked(COUNTS)).toEqual([]);
+  });
+
+  it('are not for who does not publish in the product: nothing is read, and the page says whose they are', async () => {
+    products.value = [{ ...HELP, access: 'AUTHOR' }];
+    const wrapper = await open(IndicatorsPage);
+    expect(wrapper.text()).toContain(copy.forbidden.title);
+    expect(has(wrapper, 'indicators-range')).toBe(false);
+    expect([...asked(INDICATORS), ...asked(COUNTS)]).toEqual([]);
+  });
+
+  it('take only the administrator of the product to the setting that turns the suggestions on', async () => {
+    answers[INDICATORS] = { suggestsArticles: false, totals: { shown: 0, opened: 0, resolved: 0, unresolved: 0, tickets: 0 }, items: [] };
+    const editor = await open(IndicatorsPage);
+    expect(editor.text()).toContain(copy.off.title);
+    expect(editor.find('a[href="/dojo/settings"]').exists()).toBe(false);
+    expect(has(editor, 'uncovered-topic')).toBe(true); // what to write first, before anything is suggested
+    products.value = [{ ...HELP, access: 'ADMIN' }];
+    expect((await open(IndicatorsPage)).find('a[href="/dojo/settings"]').exists()).toBe(true);
   });
 });

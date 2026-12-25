@@ -158,6 +158,9 @@ was. They never hold «Enviar consulta», and a read that is slow or fails says 
 Under the suggestions the widget says that the support team can see which ones the customer opens. Each article opened, and the answer when there is one, is told to the
 API (`PUT /v1/me/articles/:id/reading`), for the agent who reads the request they send next. Nothing waits for it, and leaving without an answer tells nothing.
 
+Which articles it showed is told as well (`POST /v1/me/article-suggestions/shown`), each once for a request, for whoever publishes them: the API adds one to the count of
+each and keeps nothing of who saw them.
+
 What the customer has written and not sent travels in the body of `POST /v1/me/article-suggestions`, only to be compared: the API neither keeps nor logs it, and no event
 of the widget carries it.
 

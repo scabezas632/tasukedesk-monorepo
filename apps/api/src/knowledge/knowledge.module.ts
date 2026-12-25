@@ -26,6 +26,7 @@ import { SharedModule } from '../shared/shared.module.js';
 import { CLOCK, DOMAIN_CONTEXT_FACTORY, ID_GENERATOR } from '../shared/shared.tokens.js';
 import { AnnounceArticleEditing, LeaveArticleEditing } from './application/article-editing.js';
 import { ReadArticleImage, UploadArticleImage } from './application/article-images.js';
+import { CountShownArticles, GetArticleIndicators } from './application/article-indicators.js';
 import { GetArticle, GetArticleVersion, ListArticles, ListArticleVersions, ListKnowledgeTopics } from './application/article-reading.js';
 import type { ArticleReadingDeps } from './application/article-reading.js';
 import { EraseReader, LinkReadingsToTicket, ListReaderData, ListTicketReadings, RecordArticleReading } from './application/article-readings.js';
@@ -40,6 +41,7 @@ import { ListKnowledgeProducts } from './application/list-knowledge-products.js'
 import type { ArticleImageNormalizer, ArticleImageStore } from './application/ports/article-images.js';
 import type { ArticleEditingStore } from './application/ports/article-editing.store.js';
 import type { ArticleReadingStore } from './application/ports/article-reading.store.js';
+import type { ArticleShowingStore } from './application/ports/article-showing.store.js';
 import type { KnowledgeAgentNames } from './application/ports/knowledge-agent-names.js';
 import type { KnowledgeAuthorDirectory } from './application/ports/knowledge-author.directory.js';
 import type { KnowledgeCustomerSource } from './application/ports/knowledge-customer.source.js';
@@ -59,6 +61,7 @@ import { KnowledgeProductEraser } from './infrastructure/knowledge-product-erase
 import { ArticleReadingsHandler } from './infrastructure/messaging/article-readings.handler.js';
 import type { ArticleImageDoc } from './infrastructure/persistence/article-image.schema.js';
 import type { ArticleReadingDoc } from './infrastructure/persistence/article-reading.schema.js';
+import type { ArticleShowingDoc } from './infrastructure/persistence/article-showing.schema.js';
 import type { ArticleDoc, ArticleEditorDoc, ArticleVersionDoc } from './infrastructure/persistence/article.schema.js';
 import type { KnowledgeSettingsDoc } from './infrastructure/persistence/knowledge-settings.schema.js';
 import { KnowledgeTaskRegistration } from './infrastructure/scheduling/sweep-unused-images.task-handler.js';
@@ -74,6 +77,8 @@ import {
   ARTICLE_READING_MODEL,
   ARTICLE_READING_STORE,
   ARTICLE_REPOSITORY,
+  ARTICLE_SHOWING_MODEL,
+  ARTICLE_SHOWING_STORE,
   ARTICLE_VERSION_MODEL,
   ARTICLE_VERSION_REPOSITORY,
   KNOWLEDGE_AGENT_NAMES,
@@ -229,12 +234,25 @@ class KnowledgeHandlerRegistration implements OnModuleInit {
         new EraseReader({ readings, products, policy, events, unitOfWork, contexts }),
       inject: [ARTICLE_READING_STORE, KNOWLEDGE_PRODUCT_DIRECTORY, KnowledgeAccessPolicy, EVENT_RECORDER, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
     },
+    // ADR-0170 §4: the indicators, for who publishes.
+    {
+      provide: CountShownArticles,
+      useFactory: (articles: ArticleRepository, settings: KnowledgeSettingsRepository, customers: KnowledgeCustomerSource, showings: ArticleShowingStore, clock: Clock, ids: IdGenerator) =>
+        new CountShownArticles({ articles, settings, customers, showings, clock, ids }),
+      inject: [ARTICLE_REPOSITORY, KNOWLEDGE_SETTINGS_REPOSITORY, KNOWLEDGE_CUSTOMER_SOURCE, ARTICLE_SHOWING_STORE, CLOCK, ID_GENERATOR],
+    },
+    {
+      provide: GetArticleIndicators,
+      useFactory: (articles: ArticleRepository, settings: KnowledgeSettingsRepository, readings: ArticleReadingStore, showings: ArticleShowingStore, policy: KnowledgeAccessPolicy) =>
+        new GetArticleIndicators({ articles, settings, readings, showings, policy }),
+      inject: [ARTICLE_REPOSITORY, KNOWLEDGE_SETTINGS_REPOSITORY, ARTICLE_READING_STORE, ARTICLE_SHOWING_STORE, KnowledgeAccessPolicy],
+    },
     KnowledgeHandlerRegistration,
     KnowledgeTaskRegistration,
     // ADR-0115 §3: what the academy keeps of a product that is deleted.
     productEraserRegistration(
       'knowledge',
-      (articles: Model<ArticleDoc>, versions: Model<ArticleVersionDoc>, editors: Model<ArticleEditorDoc>, images: Model<ArticleImageDoc>, settings: Model<KnowledgeSettingsDoc>, readings: Model<ArticleReadingDoc>, store: ArticleImageStore, tenants: TenantContext) =>
+      (articles: Model<ArticleDoc>, versions: Model<ArticleVersionDoc>, editors: Model<ArticleEditorDoc>, images: Model<ArticleImageDoc>, settings: Model<KnowledgeSettingsDoc>, readings: Model<ArticleReadingDoc>, showings: Model<ArticleShowingDoc>, store: ArticleImageStore, tenants: TenantContext) =>
         new KnowledgeProductEraser({
           articles: new TenantScopedCollection(articles, tenants),
           versions: new TenantScopedCollection(versions, tenants),
@@ -242,10 +260,11 @@ class KnowledgeHandlerRegistration implements OnModuleInit {
           images: new TenantScopedCollection(images, tenants),
           settings: new TenantScopedCollection(settings, tenants),
           readings: new TenantScopedCollection(readings, tenants),
+          showings: new TenantScopedCollection(showings, tenants),
           store,
           logger: new NestAppLogger(KnowledgeProductEraser.name),
         }),
-      [ARTICLE_MODEL, ARTICLE_VERSION_MODEL, ARTICLE_EDITOR_MODEL, ARTICLE_IMAGE_MODEL, KNOWLEDGE_SETTINGS_MODEL, ARTICLE_READING_MODEL, ARTICLE_IMAGE_STORE, TENANT_CONTEXT],
+      [ARTICLE_MODEL, ARTICLE_VERSION_MODEL, ARTICLE_EDITOR_MODEL, ARTICLE_IMAGE_MODEL, KNOWLEDGE_SETTINGS_MODEL, ARTICLE_READING_MODEL, ARTICLE_SHOWING_MODEL, ARTICLE_IMAGE_STORE, TENANT_CONTEXT],
     ),
   ],
 })

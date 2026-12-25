@@ -40,6 +40,7 @@ describe('<tasuke-new-ticket> with the articles of the product', () => {
     'GET /v1/me/topics': respond.json({ items: topics }),
     'GET /v1/me/form': respond.json(form(true)),
     'POST /v1/me/article-suggestions': respond.json({ items: [suggestion(), suggestion(OTHER, 'Invite someone', 'en')] }),
+    'POST /v1/me/article-suggestions/shown': () => new Response(null, { status: 204 }),
     [`GET /v1/me/articles/${ARTICLE}`]: respond.json(article),
     [`GET /v1/me/article-images/${IMAGE}`]: () => new Response(new Blob(['x'], { type: 'image/webp' }), { status: 200, headers: { 'content-type': 'image/webp' } }),
     [`PUT /v1/me/articles/${ARTICLE}/reading`]: () => new Response(null, { status: 204 }),
@@ -48,7 +49,8 @@ describe('<tasuke-new-ticket> with the articles of the product', () => {
   });
   const part = (element: Element, name: string) => shadow(element).querySelector<HTMLElement>(`[part~="${name}"]`);
   const parts = (element: Element, name: string) => [...shadow(element).querySelectorAll<HTMLElement>(`[part~="${name}"]`)];
-  const asked = (calls: readonly StubbedCall[]) => calls.filter((call) => call.path.includes('article-suggestions')).map((call) => call.body);
+  const asked = (calls: readonly StubbedCall[]) => calls.filter((call) => call.path.endsWith('/article-suggestions')).map((call) => call.body);
+  const counted = (calls: readonly StubbedCall[]) => calls.filter((call) => call.path.endsWith('/shown')).map((call) => call.body);
   const readings = (calls: readonly StubbedCall[]) => calls.filter((call) => call.path.includes('/reading')).map((call) => call.body);
   const choose = async (element: TasukeNewTicket, id: string, value: string) => {
     const select = shadow(element).querySelector<HTMLSelectElement>(`#${id}`);
@@ -182,6 +184,38 @@ describe('<tasuke-new-ticket> with the articles of the product', () => {
     expect(part(element, 'articles')).toBeNull();
   });
 
+  it('tells the API which articles it showed, each once for a request however often they come back', async () => {
+    const [first, second, third] = [suggestion(), suggestion(OTHER, 'Otro'), suggestion('0198f0c1-7b2e-7c3a-9d41-5a6e2f8b1e03', 'Tercero')];
+    const api = stubApi(routes({ 'POST /v1/me/article-suggestions': [respond.json({ items: [first, second] }), respond.json({ items: [third, first] }), respond.json({ items: [second] }), respond.json({ items: [] }), respond.json({ items: [first] })] }));
+    const element = await mount<TasukeNewTicket>('tasuke-new-ticket');
+    expect(counted(api.calls)).toEqual([]);
+    await choose(element, 'topic-1', ids.a);
+    expect(counted(api.calls)).toEqual([{ articleIds: [first.id, second.id] }]);
+    await write(element, 'message', 'No encuentro mi clave');
+    await pause(element);
+    expect(counted(api.calls)).toEqual([{ articleIds: [first.id, second.id] }, { articleIds: [third.id] }]);
+    await choose(element, 'topic-2', ids.b);
+    await choose(element, 'topic-1', '');
+    await write(element, 'message', 'No encuentro mi clave nueva');
+    await pause(element);
+    expect(asked(api.calls)).toHaveLength(4);
+    expect(counted(api.calls)).toHaveLength(2);
+
+    await click(element, part(element, 'submit'));
+    await click(element, part(element, 'home')); // another request
+    await choose(element, 'topic-1', ids.a);
+    expect(counted(api.calls).slice(2)).toEqual([{ articleIds: [first.id] }]);
+  });
+
+  it('offers them the same when the API does not count them', async () => {
+    const api = stubApi(routes({ 'POST /v1/me/article-suggestions/shown': respond.problem(500, 'INTERNAL_ERROR') }));
+    const element = await mount<TasukeNewTicket>('tasuke-new-ticket');
+    await choose(element, 'topic-1', ids.a);
+    expect(counted(api.calls)).toHaveLength(1);
+    expect(parts(element, 'article-button')).toHaveLength(2);
+    expect(text(shadow(element).querySelector('[role="alert"]'))).toBe('');
+  });
+
   it('opens an article in place of the form: its words, table, notice, image and links, in its own language', async () => {
     const events = recordEvents('tasuke:article-opened');
     const { api, element } = await opened();
@@ -311,6 +345,7 @@ describe('<tasuke-new-ticket> with the articles of the product', () => {
     const element = await mount<TasukeNewTicket>('tasuke-new-ticket', { 'group-key': 'group-1' });
     await choose(element, 'alias', 'alias-1');
     expect(asked(api.calls)).toEqual([{ aliasId: 'alias-1', language: 'es' }]);
+    expect(counted(api.calls)).toEqual([{ aliasId: 'alias-1', articleIds: [ARTICLE, OTHER] }]);
     await click(element, parts(element, 'article-button')[0]);
     expect(readings(api.calls)).toEqual([{ aliasId: 'alias-1' }]);
     expect(api.calls.map((call) => call.path)).toEqual(expect.arrayContaining([`/v1/me/articles/${ARTICLE}?aliasId=alias-1`, `/v1/me/article-images/${IMAGE}?aliasId=alias-1`]));
@@ -318,5 +353,8 @@ describe('<tasuke-new-ticket> with the articles of the product', () => {
     await choose(element, 'alias', 'alias-2');
     expect(part(element, 'articles')).toBeNull();
     expect(asked(api.calls)).toHaveLength(1);
+    await choose(element, 'alias', 'alias-1');
+    expect(parts(element, 'article-button')).toHaveLength(2);
+    expect(counted(api.calls)).toHaveLength(1); // still the same request
   });
 });
