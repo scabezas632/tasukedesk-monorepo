@@ -13,6 +13,7 @@ import {
   InvalidKnowledgeSettingsError,
 } from '../../../knowledge/domain/article.errors.js';
 import { CertificateAnnulledError, CertificateLinkNotOfferedError, CertificateNameMissingError, CertificateNotFoundError, InvalidAnnulmentError } from '../../../knowledge/domain/certificate.errors.js';
+import { CompanyPersonNotFoundError, CompanyProgressNotAllowedError } from '../../../knowledge/domain/company-progress.errors.js';
 import { ExamAlreadyAnsweredError, ExamAttemptsExhaustedError, ExamChangedError, ExamNotFoundError, ExamRequiredError, InvalidExamError } from '../../../knowledge/domain/exam.errors.js';
 import { InvalidLearningPathError, LearningPathArchivedError, LearningPathLimitReachedError, LearningPathNotArchivedError, LearningPathNotFoundError } from '../../../knowledge/domain/learning-path.errors.js';
 import {
@@ -834,6 +835,8 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [ArticleLimitReachedError, 409, 'Article limit reached'],
   [AcademySectionNotFoundError, 404, 'Academy section not found'],
   [InvalidLearningPathError, 422, 'Invalid learning path'],
+  [CompanyProgressNotAllowedError, 403, 'Company progress not allowed'],
+  [CompanyPersonNotFoundError, 404, 'Company person not found'],
   [LearningPathNotFoundError, 404, 'Learning path not found'],
   [LearningPathArchivedError, 409, 'Learning path archived'],
   [LearningPathNotArchivedError, 409, 'Learning path not archived'],

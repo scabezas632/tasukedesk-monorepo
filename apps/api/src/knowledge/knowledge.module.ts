@@ -45,6 +45,8 @@ import { ArticleTermIndex } from './application/article-term-index.js';
 import { AddressArticleVideoUpload, CompleteArticleVideo, StartArticleVideo, WatchArticleVideo } from './application/article-videos.js';
 import type { ArticleVideoDeps } from './application/article-videos.js';
 import { AnnulCertificate } from './application/certificate-annulment.js';
+import { GetCompanyPerson, ListCompanyPeople } from './application/company-progress.js';
+import type { CompanyProgressDeps } from './application/company-progress.js';
 import { GetAcademy, GetAcademySection, SearchArticles } from './application/customer-academy.js';
 import type { AcademyDeps } from './application/customer-academy.js';
 import { GetCustomerArticle, ReadCustomerArticleImage, SuggestArticles, WatchCustomerArticleVideo } from './application/customer-articles.js';
@@ -68,6 +70,7 @@ import type { ArticleSearch } from './application/ports/article-search.js';
 import type { ArticleShowingStore } from './application/ports/article-showing.store.js';
 import type { ArticleVideoStore } from './application/ports/article-videos.js';
 import type { CertificateLinks } from './application/ports/certificate-links.js';
+import type { CompanyPeopleDirectory } from './application/ports/company-people.directory.js';
 import type { ExamAttemptStore } from './application/ports/exam-attempt.store.js';
 import type { KnowledgeAgentNames } from './application/ports/knowledge-agent-names.js';
 import type { KnowledgeAppearanceDirectory } from './application/ports/knowledge-appearance.directory.js';
@@ -98,6 +101,7 @@ import { CertificatesController } from './infrastructure/http/certificates.contr
 import { CustomerAcademyController } from './infrastructure/http/customer-academy.controller.js';
 import { CustomerArticlesController } from './infrastructure/http/customer-articles.controller.js';
 import { CustomerCertificatesController } from './infrastructure/http/customer-certificates.controller.js';
+import { CustomerCompanyProgressController } from './infrastructure/http/customer-company-progress.controller.js';
 import { CustomerExamsController } from './infrastructure/http/customer-exams.controller.js';
 import { ExamsController } from './infrastructure/http/exams.controller.js';
 import { KnowledgeProductsController } from './infrastructure/http/knowledge-products.controller.js';
@@ -144,6 +148,7 @@ import {
   CERTIFICATE_MODEL,
   CERTIFICATE_PAGE_RATE_LIMITER,
   CERTIFICATE_REPOSITORY,
+  COMPANY_PEOPLE_DIRECTORY,
   EXAM_ATTEMPT_MODEL,
   EXAM_ATTEMPT_STORE,
   EXAM_MODEL,
@@ -254,6 +259,20 @@ const certifying = <T>(useCase: Type<T> & (new (deps: CustomerCertificatesDeps) 
   inject: [CERTIFICATE_REPOSITORY, ARTICLE_REPOSITORY, LEARNING_PATH_REPOSITORY, EXAM_REPOSITORY, KNOWLEDGE_SETTINGS_REPOSITORY, LEARNING_PROGRESS_STORE, KNOWLEDGE_CUSTOMER_SOURCE, KNOWLEDGE_READER_NAMES, KNOWLEDGE_APPEARANCE_DIRECTORY, KNOWLEDGE_CALENDAR, CERTIFICATE_LINKS, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
 });
 
+const followingCompany = <T>(useCase: Type<T> & (new (deps: CompanyProgressDeps) => T)): FactoryProvider<T> => ({
+  provide: useCase,
+  useFactory: (
+    articles: ArticleRepository,
+    paths: LearningPathRepository,
+    exams: ExamRepository,
+    progress: LearningProgressStore,
+    settings: KnowledgeSettingsRepository,
+    customers: KnowledgeCustomerSource,
+    people: CompanyPeopleDirectory,
+  ) => new useCase({ articles, paths, exams, progress, settings, customers, people }),
+  inject: [ARTICLE_REPOSITORY, LEARNING_PATH_REPOSITORY, EXAM_REPOSITORY, LEARNING_PROGRESS_STORE, KNOWLEDGE_SETTINGS_REPOSITORY, KNOWLEDGE_CUSTOMER_SOURCE, COMPANY_PEOPLE_DIRECTORY],
+});
+
 const arranging = <T>(useCase: Type<T> & (new (deps: LearningPathWritingDeps) => T)): FactoryProvider<T> => ({
   provide: useCase,
   useFactory: (paths: LearningPathRepository, articles: ArticleRepository, products: KnowledgeProductDirectory, policy: KnowledgeAccessPolicy, unitOfWork: UnitOfWork, contexts: DomainContextFactory) =>
@@ -288,7 +307,7 @@ class KnowledgeHandlerRegistration implements OnModuleInit {
  */
 @Module({
   imports: [MongoModule, SharedModule, ProductsModule, IdentityModule, ContactsModule, ProductErasureModule, SchedulingModule, EventingModule, KnowledgeStoreModule, ConfigModule.forFeature(customerPublicUrlConfig), ConfigModule.forFeature(apiPublicUrlConfig)],
-  controllers: [KnowledgeProductsController, ArticlesController, ArticleImagesController, ArticleVideosController, ArticleReadingsController, CustomerArticlesController, CustomerAcademyController, CustomerExamsController, CustomerCertificatesController, LearningPathsController, ExamsController, CertificatesController, PublicCertificatesController],
+  controllers: [KnowledgeProductsController, ArticlesController, ArticleImagesController, ArticleVideosController, ArticleReadingsController, CustomerArticlesController, CustomerAcademyController, CustomerExamsController, CustomerCertificatesController, CustomerCompanyProgressController, LearningPathsController, ExamsController, CertificatesController, PublicCertificatesController],
   providers: [
     { provide: KnowledgeAccessPolicy, useFactory: () => new KnowledgeAccessPolicy() },
     {
@@ -387,6 +406,7 @@ class KnowledgeHandlerRegistration implements OnModuleInit {
       inject: [ARTICLE_REPOSITORY, KNOWLEDGE_SETTINGS_REPOSITORY, KNOWLEDGE_CUSTOMER_SOURCE, KNOWLEDGE_TOPIC_DIRECTORY, ArticleTermIndex, CLOCK],
     },
     ...[GetAcademy, GetAcademySection].map((useCase) => browsing<unknown>(useCase)),
+    ...[ListCompanyPeople, GetCompanyPerson].map((useCase) => followingCompany<unknown>(useCase)),
     { provide: ARTICLE_SEARCH, useFactory: (articles: ArticleRepository, terms: ArticleTermIndex): ArticleSearch => new MemoryArticleSearch(articles, terms), inject: [ARTICLE_REPOSITORY, ArticleTermIndex] },
     {
       provide: SearchArticles,

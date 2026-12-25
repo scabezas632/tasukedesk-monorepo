@@ -74,7 +74,7 @@ const authenticationIn = (tenantId: TenantId): ActorRef => ({ type: 'SYSTEM', te
  * result is the CONTACT `ActorRef` { tenantId, contactId, productId, companyScope }, in the tenant of its product (the global directory, ADR-0030). The widget of a product
  * group (ADR-0116 §2) names the group with `group-key` instead: the token is verified with the GROUP's keys and issuer, the contact is resolved by `(groupId, sub)`, and the
  * actor carries the `groupId` and no product. A request with both keys is the generic 401. It only authenticates: authorization stays in
- * the use case policies, and a customer only ever sees their own tickets (or their company's, with `companyScope`).
+ * the use case policies, and a customer only ever sees their own tickets: `companyScope` opens the training progress of their company (ADR-0170 §10), and no ticket yet.
  *
  * Every authentication failure is the same 401 problem (with a `Bearer` challenge): the caller cannot tell a bad token from
  * an unknown product or one that never configured its customer identity. The reason goes to the log as a constant code, never
@@ -135,9 +135,10 @@ export class ContactAuthGuard implements CanActivate {
       // credential, so it is neither a 401 nor an authentication failure in the log: it goes back as the 409 it is, and a retry may succeed.
       throw new DomainProblemException(error);
     }
-    const { contactId, companyId } = resolved.unwrap();
-    // The scope is the token's word AND a company to scope to: a company-wide view of nothing is no view at all.
-    const companyScope = claims.companyScope && companyId !== null;
+    const { contactId, companyId, claimedCompanyUnknown } = resolved.unwrap();
+    // The scope is the token's word AND a company to scope to, the one the token names if it names one: a company-wide view of nothing is no view at all, and one of another company is not
+    // what the product gave.
+    const companyScope = claims.companyScope && companyId !== null && claimedCompanyUnknown !== true;
     request[CONTACT_ACTOR_KEY] = 'productId' in owner
       ? { type: 'CONTACT', tenantId, contactId, productId: owner.productId, companyScope }
       : { type: 'CONTACT', tenantId, contactId, groupId: owner.groupId, companyScope };

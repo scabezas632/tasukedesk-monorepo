@@ -4,11 +4,12 @@ import type { KnowledgeSettings } from '@tasuke/sdk';
 import ConfigPage from '../../components/config/ConfigPage.vue';
 import AcademySettings from '../../components/dojo/AcademySettings.vue';
 import ArticleSuggestionsSetting from '../../components/dojo/ArticleSuggestionsSetting.vue';
+import CompanyProgressSetting from '../../components/dojo/CompanyProgressSetting.vue';
 import PublicCertificatesSetting from '../../components/dojo/PublicCertificatesSetting.vue';
 import { articleAccessAllows } from '../../utils/article-access';
 import { problemCode } from '../../utils/problem';
 
-/** ADR-0170 §4, §7, §8: what the administrator of the product in use decides of its academy. Nobody else has it in the menu; at its address the page says whose it is and reads nothing. */
+/** ADR-0170 §4, §7, §8, §10: what the administrator of the product in use decides of its academy. Nobody else has it in the menu; at its address the page says whose it is and reads nothing. */
 const { t } = useI18n();
 useHead({ title: () => t('dojo.settings.title') });
 
@@ -72,6 +73,12 @@ const retry = (): Promise<unknown> => Promise.all([me.refresh(), catalog.refresh
         :product-id="product.id"
         :settings="settings.data.value"
         :self-hosted="selfHosted"
+        :submit="submit"
+      />
+      <CompanyProgressSetting
+        :product-id="product.id"
+        :product-name="product.name"
+        :settings="settings.data.value"
         :submit="submit"
       />
     </div>

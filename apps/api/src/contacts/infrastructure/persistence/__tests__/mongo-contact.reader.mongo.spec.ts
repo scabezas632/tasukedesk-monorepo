@@ -99,6 +99,13 @@ describe('MongoContactReader', () => {
       expect(await documentsRead(db, 'contacts', () => reader.findByEmails(['person-4@acme.example.com', 'nobody@acme.example.com']))).toBe(1);
     });
 
+    it('names the people of a company reading only them, and never their address', async () => {
+      await fill();
+      const asked = vi.spyOn(contacts.collection, 'find');
+      expect(await documentsRead(db, 'contacts', () => reader.namesInCompany(ACME))).toBe(20);
+      expect(asked.mock.calls[0]?.[1]).toMatchObject({ projection: { 'pii.displayName': 1 } });
+    });
+
     it('searches a name and an address through indexes, never a scan', async () => {
       await fill();
       expect(await planOf({ productIds: [PRODUCT_A], emailProductIds: [], match: { nameTerms: searchTokens('person 4'), companyIds: [] }, limit: 5 })).not.toContain('COLLSCAN');

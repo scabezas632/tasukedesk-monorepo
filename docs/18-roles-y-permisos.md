@@ -180,14 +180,16 @@ solo su nombre, sus temas y su marca.
 | Sugerir artículos en el widget (apagado por defecto) | ❌ | ❌ | ❌ | ✅ | ❌ |
 | Poner el nombre y la dirección de la academia | ❌ | ❌ | ❌ | ✅ | ❌ |
 | Permitir que los certificados tengan un enlace público (apagado por defecto) | ❌ | ❌ | ❌ | ✅ | ❌ |
+| Permitir que las empresas vean el avance de su gente (apagado por defecto) | ❌ | ❌ | ❌ | ✅ | ❌ |
 | Borrar lo que se guarda de lo que leyó, completó y aprobó una persona, con sus certificados, desde su ficha en Contactos | ❌ | ❌ | ❌ | ✅ | ❌ |
 
 Lo que un cliente leyó antes de abrir un ticket, en el widget o en la academia, se ve junto al ticket, en Desk: lo ve quien
 puede leer el ticket, y un rol en Dojo no alcanza.
 
 Los clientes del producto leen todo lo publicado, artículos y rutas, sin otro permiso, en la academia y en las sugerencias
-del widget. Cada uno ve su propio avance, nunca el de otra persona. Qué respondió alguien en un examen no se guarda, así que
-no lo ve nadie. Su certificado lo ven esa persona y los editores del producto; por qué se anuló, solo ellos. Si el producto
+del widget. Cada uno ve su propio avance. El de otra persona lo ve solo quien sigue la capacitación de su empresa: hace falta que
+su producto lo marque en el token y que el administrador lo haya encendido. Ve qué completó o aprobó la gente de esa empresa, y
+cuándo, nunca su nota ni sus intentos. Qué respondió alguien en un examen no se guarda, así que no lo ve nadie. Su certificado lo ven esa persona y los editores del producto; por qué se anuló, solo ellos. Si el producto
 lo permite y la persona lo hace público, lo ve también quien tenga el enlace, sin cuenta: nadie del equipo puede decidirlo
 por ella. Quien puede responder a un cliente puede poner en la respuesta el enlace a un artículo publicado, con «Insertar
 artículo».

@@ -17,6 +17,7 @@ import { OTHER_TENANT_ID } from '../../../../test/support/tenant.js';
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const GROUP = '00000000-0000-7000-8000-0000000000ee';
 const CONTACT = '00000000-0000-7000-8000-0000000000cc';
+const COMPANY = '00000000-0000-7000-8000-0000000000dd';
 const SECRET_EMAIL = 'canary-guard@example.test';
 const SECRET_NAME = 'Canary Guard';
 const SECRET_USER = 'canary-guard-user';
@@ -165,6 +166,18 @@ describe('ContactAuthGuard (golden rules 3, 9, 10; ADR-0023): the paths after th
       delete (request as Record<string, unknown>)['tasukeCustomerGroup'];
     });
   });
+  // ADR-0170 §10: the mark opens what the people of a company did, so it is worth the company that the product speaks of and no other.
+  it.each([
+    ['of the company of the contact', { companyId: COMPANY }, true],
+    ['of no company', { companyId: null }, false],
+    ['of a company its token names and nobody registered, whatever company the contact has', { companyId: COMPANY, claimedCompanyUnknown: true as const }, false],
+  ])('gives the scope that the token asks for %s', async (_, resolved, companyScope) => {
+    outcome = Ok({ contactId: CONTACT, created: false, ...resolved });
+    const asking = new ContactAuthGuard(lookup, { verify: () => Promise.resolve(Ok({ ...claims, companyScope: true })) }, resolve);
+    expect(await asking.canActivate(context)).toBe(true);
+    expect(request.tasukeContact).toMatchObject({ contactId: CONTACT, companyScope });
+  });
+
   // ADR-0118 §7, §8: the options and context a product signs into the token are data, never authorization (golden rule 9). The guard leaves them on a key of their
   // own: the actor, its scopes and the contact it resolves stay exactly what they are without them, and nothing of them reaches the contact.
   describe('the custom field data of the token (ADR-0118 §7, §8)', () => {
@@ -177,7 +190,7 @@ describe('ContactAuthGuard (golden rules 3, 9, 10; ADR-0023): the paths after th
     });
 
     it('leaves the data on its own request key, never on the actor', async () => {
-      outcome = Ok({ contactId: CONTACT, companyId: '00000000-0000-7000-8000-0000000000dd', created: false });
+      outcome = Ok({ contactId: CONTACT, companyId: COMPANY, created: false });
       expect(await withData.canActivate(context)).toBe(true);
       expect(dataOf()).toEqual(tokenData);
       expect(customerTokenDataOf(request)).toEqual(tokenData);
@@ -185,7 +198,7 @@ describe('ContactAuthGuard (golden rules 3, 9, 10; ADR-0023): the paths after th
     });
 
     it('builds the same actor and resolves the same contact with or without the data', async () => {
-      outcome = Ok({ contactId: CONTACT, companyId: '00000000-0000-7000-8000-0000000000dd', created: false });
+      outcome = Ok({ contactId: CONTACT, companyId: COMPANY, created: false });
       await withoutData.canActivate(context);
       const [actorWithout, resolvedWithout] = [request.tasukeContact, resolveCalls.splice(0)];
       await withData.canActivate(context);

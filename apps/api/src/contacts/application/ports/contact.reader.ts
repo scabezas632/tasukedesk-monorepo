@@ -49,6 +49,8 @@ export interface ContactReader {
   findById(id: string): Promise<Option<ContactRow>>;
   /** ADR-0170 §9: the contacts of these ids in one read, in any order; one that does not exist, or a value that is not an id, is left out. Scope is the caller's, as for `findById`. */
   findByIds(ids: readonly string[]): Promise<readonly ContactRow[]>;
+  /** ADR-0170 §10: the name of everybody in the company, by id, whatever products know them; nobody for a value that is not an id. It reads no address. Scope is the caller's, as for `findById`. */
+  namesInCompany(companyId: string): Promise<ReadonlyMap<string, string>>;
   /**
    * ADR-0127 §1: the contacts whose address is one of `emails` (each normalized as contacts are; what is not an address matches nothing), in any order, at most
    * `MAX_EMAIL_LOOKUP` addresses (the rest are not looked up). Scope is the caller's: it reads by address, for a reader who already holds the addresses.

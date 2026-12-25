@@ -13,11 +13,11 @@ const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const ANA = '00000000-0000-7000-8000-0000000000e1';
 const ctx = () => new DefaultDomainContextFactory(new FakeClock(new Date('2026-12-24T12:00:00.000Z')), new FakeIdGenerator()).create({ actor: { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ANA, tenantAdmin: false, memberships: [], teamIds: [] } });
 
-const values = (overrides: Partial<KnowledgeSettingsValues> = {}): KnowledgeSettingsValues => ({ suggestsArticles: false, academyName: null, academyUrl: null, sharesCertificates: false, ...overrides });
+const values = (overrides: Partial<KnowledgeSettingsValues> = {}): KnowledgeSettingsValues => ({ suggestsArticles: false, academyName: null, academyUrl: null, sharesCertificates: false, showsCompanyProgress: false, ...overrides });
 
-/** ADR-0170 §4, §7, §8: «Sugerir artículos en el widget», «Nombre de la academia», «Dirección de la academia» and «Certificados con enlace público», for each product. */
+/** ADR-0170 §4, §7, §8, §10: «Sugerir artículos en el widget», «Nombre de la academia», «Dirección de la academia», «Certificados con enlace público» and «Las empresas ven el avance de su gente», for each product. */
 describe('the settings of the academy of a product', () => {
-  it('suggest nothing and make no certificate public until somebody turns it on, and the academy has neither name nor page', () => {
+  it('suggest nothing, make no certificate public and show no company the progress of its people until somebody turns it on, and the academy has neither name nor page', () => {
     const settings = KnowledgeSettings.initial(PRODUCT);
     expect(settings.values).toEqual(values());
     expect(settings.version).toBe(0);
@@ -25,12 +25,14 @@ describe('the settings of the academy of a product', () => {
 
   it('are changed with an event that says which product and what it is now', () => {
     const settings = KnowledgeSettings.initial(PRODUCT);
-    const all = { suggestsArticles: true, academyName: 'Academia iBuilder', academyUrl: 'https://app.example.com/academia', sharesCertificates: true };
+    const all = { suggestsArticles: true, academyName: 'Academia iBuilder', academyUrl: 'https://app.example.com/academia', sharesCertificates: true, showsCompanyProgress: true };
     expectOk(settings.change(all, ctx()));
     expect(settings.toSnapshot()).toMatchObject({ productId: PRODUCT, ...all, updatedBy: ANA, updatedAt: new Date('2026-12-24T12:00:00.000Z') });
     const [event] = settings.pullEvents();
-    expect(event).toMatchObject({ type: KNOWLEDGE_SETTINGS_CHANGED, aggregateType: 'KnowledgeSettings', aggregateId: PRODUCT, productId: PRODUCT, payload: { productId: PRODUCT, keys: ['suggestsArticles', 'academyName', 'academyUrl', 'sharesCertificates'], suggestsArticles: true, sharesCertificates: true } });
+    expect(event).toMatchObject({ type: KNOWLEDGE_SETTINGS_CHANGED, aggregateType: 'KnowledgeSettings', aggregateId: PRODUCT, productId: PRODUCT, payload: { productId: PRODUCT, keys: ['suggestsArticles', 'academyName', 'academyUrl', 'sharesCertificates', 'showsCompanyProgress'], suggestsArticles: true, sharesCertificates: true, showsCompanyProgress: true } });
     expect(knowledgeEventSchemas['knowledge.settings-changed'].safeParse(event?.payload).success).toBe(true);
+    // one recorded before a company could see anything may still be waiting to be told
+    expect(knowledgeEventSchemas['knowledge.settings-changed'].safeParse({ productId: PRODUCT, keys: ['suggestsArticles'], suggestsArticles: true, sharesCertificates: false }).success).toBe(true);
   });
 
   it('record nothing when they stay as they were', () => {
@@ -48,12 +50,14 @@ describe('the settings of the academy of a product', () => {
     expectOk(settings.change({ suggestsArticles: true }, ctx()));
     expectOk(settings.change({ academyUrl: ' https://app.example.com ' }, ctx()));
     expectOk(settings.change({ sharesCertificates: true }, ctx()));
-    expect(settings.values).toEqual({ suggestsArticles: true, academyName: 'Academia iBuilder', academyUrl: 'https://app.example.com/', sharesCertificates: true });
+    expectOk(settings.change({ showsCompanyProgress: true }, ctx()));
+    expect(settings.values).toEqual({ suggestsArticles: true, academyName: 'Academia iBuilder', academyUrl: 'https://app.example.com/', sharesCertificates: true, showsCompanyProgress: true });
     expect(settings.pullEvents().map(({ payload }) => payload)).toEqual([
-      { productId: PRODUCT, keys: ['academyName'], suggestsArticles: false, sharesCertificates: false },
-      { productId: PRODUCT, keys: ['suggestsArticles'], suggestsArticles: true, sharesCertificates: false },
-      { productId: PRODUCT, keys: ['academyUrl'], suggestsArticles: true, sharesCertificates: false },
-      { productId: PRODUCT, keys: ['sharesCertificates'], suggestsArticles: true, sharesCertificates: true },
+      { productId: PRODUCT, keys: ['academyName'], suggestsArticles: false, sharesCertificates: false, showsCompanyProgress: false },
+      { productId: PRODUCT, keys: ['suggestsArticles'], suggestsArticles: true, sharesCertificates: false, showsCompanyProgress: false },
+      { productId: PRODUCT, keys: ['academyUrl'], suggestsArticles: true, sharesCertificates: false, showsCompanyProgress: false },
+      { productId: PRODUCT, keys: ['sharesCertificates'], suggestsArticles: true, sharesCertificates: true, showsCompanyProgress: false },
+      { productId: PRODUCT, keys: ['showsCompanyProgress'], suggestsArticles: true, sharesCertificates: true, showsCompanyProgress: true },
     ]);
   });
 

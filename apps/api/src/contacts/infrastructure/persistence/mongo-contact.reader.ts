@@ -92,6 +92,13 @@ export class MongoContactReader implements ContactReader {
     return (await this.contacts.driver.find({ _id: { $in: asked } }, { projection: CONTACT_LIST_PROJECTION })).map(rowOf);
   }
 
+  async namesInCompany(companyId: string): Promise<ReadonlyMap<string, string>> {
+    const canonical = canonicalUuid(companyId);
+    if (canonical === undefined) return new Map(); // BSON UUIDs would throw on it
+    const docs = await this.contacts.driver.find({ companyId: toBinary(canonical) }, { projection: { 'pii.displayName': 1 } });
+    return new Map(docs.map(({ _id, pii }) => [fromBinary(_id), pii.displayName]));
+  }
+
   /** One query on the address index (`tenantId, pii.email`), which serves it only because the filter repeats the type the index is partial by. */
   async findByEmails(emails: readonly string[]): Promise<readonly ContactRow[]> {
     const normalized = [...new Set(emails.slice(0, MAX_EMAIL_LOOKUP).map(normalizeEmail).filter((email): email is string => email !== undefined))];

@@ -8095,6 +8095,14 @@
         "advice": "This installation has no address for customers. If it is going to have one, whoever operates Tasuke Desk should set it first (CUSTOMER_PUBLIC_URL): a link already shared keeps the address it went out with.",
         "on": "Certificates can now have a public link.",
         "off": "Certificates no longer have a public link."
+      },
+      "companies": {
+        "title": "Progress by company",
+        "label": "Companies see the progress of their people",
+        "hint": "Whoever follows the training of their company sees in the academy what each person in it completed or passed, and when. Never their answers, their mark or the attempts they did not pass.",
+        "who": "Only whoever {product} marks in its token with {claim} sees it. Until it does, nobody sees it.",
+        "on": "Companies now see the progress of their people.",
+        "off": "Companies no longer see the progress of their people."
       }
     },
     "indicators": {

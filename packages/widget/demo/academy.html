@@ -25,7 +25,8 @@
     <script type="module">
       const params = new URLSearchParams(location.search);
       const customer = params.get('customer') ?? 'demo-customer';
-      const who = new URLSearchParams({ customer, ...(params.has('name') ? { name: params.get('name') } : {}) });
+      // ?name=: what the product calls the customer. ?follows=1: they follow the training of their company.
+      const who = new URLSearchParams({ customer, ...(params.has('name') ? { name: params.get('name') } : {}), ...(params.has('follows') ? { follows: '1' } : {}) });
       const getToken = async () => (await (await fetch(`/demo/token?${who}`)).json()).token;
       for (const widget of document.querySelectorAll('.demo-widget')) {
         for (const name of ['lang', 'theme', 'brand']) if (params.has(name)) widget.setAttribute(name, params.get(name));

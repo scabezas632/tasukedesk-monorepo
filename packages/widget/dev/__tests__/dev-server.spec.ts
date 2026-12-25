@@ -1,10 +1,11 @@
 // @vitest-environment node
 import { createClient, TasukeApiError } from '@tasuke/sdk';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { answerExam, completeArticle, correctCertificate, openCertificate, readAcademy, readCertificates, readExam, readPath, readSection, searchArticles, shareCertificate } from '../../src/api/academy-api.ts';
+import { answerExam, completeArticle, correctCertificate, openCertificate, readAcademy, readCertificates, readCompanyPeople, readCompanyPerson, readExam, readPath, readSection, searchArticles, shareCertificate } from '../../src/api/academy-api.ts';
 import { WidgetApi } from '../../src/api/widget-api.ts';
 import { startDevServer } from '../dev-server.ts';
 import { DEMO_ACADEMY, DEMO_ARTICLES, DEMO_EXAMS, DEMO_IMAGE, DEMO_PATHS, DEMO_VIDEO } from '../demo-articles.ts';
+import { DEMO_PEOPLE } from '../demo-people.ts';
 import type { DemoExam, DemoPath } from '../demo-articles.ts';
 import { DEMO_ALIASES, DEMO_PROJECTS } from '../demo-seed.ts';
 import { DEFAULT_APPEARANCE, GROUP_NAME } from '../fake-api.ts';
@@ -12,8 +13,8 @@ import { rightAnswers } from '../fake-exams.ts';
 import type { DevServer } from '../dev-server.ts';
 
 let server: DevServer;
-const tokenFor = async (customer: string, name?: string): Promise<string> =>
-  ((await (await fetch(`${server.url}/demo/token?${new URLSearchParams({ customer, ...(name === undefined ? {} : { name }) }).toString()}`)).json()) as { token: string }).token;
+const tokenFor = async (customer: string, name?: string, follows = false): Promise<string> =>
+  ((await (await fetch(`${server.url}/demo/token?${new URLSearchParams({ customer, ...(name === undefined ? {} : { name }), ...(follows ? { follows: '1' } : {}) }).toString()}`)).json()) as { token: string }).token;
 const apiAs = (customer: string, productKey = server.productKey) =>
   new WidgetApi({ apiUrl: server.url, productKey, getToken: () => tokenFor(customer) });
 const control = (path: string, body: unknown = {}) =>
@@ -282,6 +283,22 @@ describe('the fake customer API', () => {
     expect((await openCertificate(ana, path.id)).publicLink).toEqual(publicLink);
     expect((await shareCertificate(ana, path.id, false)).publicLink).toBeNull();
     await expect(shareCertificate(ana, path.id, true)).rejects.toMatchObject({ status: 409, code: 'CERTIFICATE_ANNULLED' });
+  });
+
+  it('says what the people of the company did, by name and by pages, only to whoever follows them', async () => {
+    const [ana, boss] = [apiAs('ana'), new WidgetApi({ apiUrl: server.url, productKey: server.productKey, getToken: () => tokenFor('boss', undefined, true) })];
+    expect([(await readAcademy(ana)).companyProgress, (await readAcademy(boss)).companyProgress]).toEqual([false, true]);
+    const { total, items, nextCursor } = await readCompanyPeople(boss);
+    expect([total, nextCursor, items.map(({ name }) => name)]).toEqual([DEMO_PEOPLE.length, null, DEMO_PEOPLE.map(({ name }) => name)]);
+    expect(items[0]).toEqual({ id: DEMO_PEOPLE[0]?.id, name: 'Andrea Muñoz', pathCount: 2, articleCount: 7, examCount: 2, lastAt: '2026-12-22T15:00:00.000Z' });
+    const first = await boss.request((client) => client.customerCompanyProgressPeople({ limit: 4 }));
+    const rest = await readCompanyPeople(boss, first.nextCursor ?? '');
+    expect([first.items.length, [...first.items, ...rest.items], rest.nextCursor]).toEqual([4, items, null]);
+
+    const walker = items.find(({ name }) => name === 'Íñigo Paredes')?.id ?? '';
+    expect(await readCompanyPerson(boss, walker)).toMatchObject({ name: 'Íñigo Paredes', paths: [{ title: DEMO_PATHS[0]?.title, completedAt: null, passedAt: '2026-11-30T15:00:00.000Z' }], articles: [{ completedAt: '2026-11-30T15:00:00.000Z' }, {}, {}] });
+    await expect(readCompanyPerson(boss, 'nobody')).rejects.toMatchObject({ status: 404, code: 'COMPANY_PERSON_NOT_FOUND' });
+    for (const refused of [readCompanyPeople(ana), readCompanyPerson(ana, walker)]) await expect(refused).rejects.toMatchObject({ status: 403, code: 'COMPANY_PROGRESS_NOT_ALLOWED' });
   });
 
   it('refuses a token for another product', async () => {

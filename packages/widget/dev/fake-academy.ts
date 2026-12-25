@@ -1,11 +1,14 @@
 // The academy of the in-memory fake (ADR-0170 §8). DEVELOPMENT AND TESTS ONLY, as `fake-api.ts`. It answers with the shapes and the rules a customer can see of the real one
 // (`apps/api/src/knowledge/application/customer-academy.ts` and `customer-paths.ts`): sections by first-level topic, or by alias for a group, only with something to read, and what no
-// topic leads to; paths with how far each customer is, in memory until the server stops, the exams (`fake-exams.ts`) and the certificates (`fake-certificates.ts`).
+// topic leads to; paths with how far each customer is, in memory until the server stops, the exams (`fake-exams.ts`), the certificates (`fake-certificates.ts`) and the people of the company
+// (`fake-company.ts`).
 import type { Academy, AcademyArticle, AcademyArticleList, AcademyPath, AcademyPathSummary, AcademySection, AcademyTopic, AnswerExamRequest, ArticleCompletion, ArticleVideo, CustomerAlias, CustomerArticle, CustomerCertificate, CustomerExam, CustomerTopic, OfferedCertificateList } from '@tasuke/sdk';
 import { DEMO_VIDEO } from './demo-articles.ts';
 import type { DemoArticle, DemoExam, DemoPath } from './demo-articles.ts';
+import type { DemoPerson } from './demo-people.ts';
 import { FakeCertificates } from './fake-certificates.ts';
 import type { Earned, Refusal } from './fake-certificates.ts';
+import { FakeCompany } from './fake-company.ts';
 import { FakeExams } from './fake-exams.ts';
 import type { Examined } from './fake-exams.ts';
 
@@ -31,6 +34,8 @@ const summaryOf = ({ articles, ...path }: AcademyPath): AcademyPathSummary => ({
 export class FakeAcademy {
   /** The one image of every article, an SVG. */
   readonly picture: string;
+  /** What whoever follows the training of the company sees: what its fictional people did, never what a customer of a test does. */
+  readonly company: FakeCompany;
   private readonly name: string;
   private readonly articles: readonly DemoArticle[];
   private readonly paths: readonly DemoPath[];
@@ -38,17 +43,18 @@ export class FakeAcademy {
   private readonly certificates: FakeCertificates;
   private readonly progress = new Map<string, Map<string, ArticleCompletion>>();
 
-  constructor(name: string, articles: readonly DemoArticle[], picture: string, paths: readonly DemoPath[] = [], exams: readonly DemoExam[] = []) {
+  constructor(name: string, articles: readonly DemoArticle[], picture: string, paths: readonly DemoPath[] = [], exams: readonly DemoExam[] = [], people: readonly DemoPerson[] = []) {
     this.name = name;
     this.picture = picture;
     this.paths = paths;
     this.exams = new FakeExams(exams);
     this.certificates = new FakeCertificates(name);
+    this.company = new FakeCompany(people, paths, articles);
     this.articles = [...articles].sort((a, b) => a.title.localeCompare(b.title, 'es'));
   }
 
   /** `aliases` for a group: its academy has no name, and what no alias leads to is only found by searching. */
-  home(customer: string, topics: readonly CustomerTopic[], aliases?: readonly CustomerAlias[]): Academy {
+  home(customer: string, followsCompany: boolean, topics: readonly CustomerTopic[], aliases?: readonly CustomerAlias[]): Academy {
     const offer = offers(this.progressOf(customer));
     return {
       name: aliases === undefined ? this.name : null,
@@ -58,6 +64,7 @@ export class FakeAcademy {
         return { id: section.id, label: section.label, articleCount: articles.length, articles: articles.slice(0, SHOWN).map(offer) };
       }),
       certificateCount: this.earnedBy(customer).length,
+      companyProgress: followsCompany,
     } satisfies Academy;
   }
 

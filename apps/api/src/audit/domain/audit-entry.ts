@@ -94,8 +94,8 @@ const BOOLEAN_KEYS_BY_EVENT_TYPE: ReadonlyMap<string, ReadonlySet<string>> = new
   // ADR-0124 §4, as ADR-0104 §7: the trail shows which of Tasuke's text a product sends to Linear, on the events of its link.
   ['linear.product-linked', LINEAR_CONTENT_FLAGS],
   ['linear.product-link-changed', LINEAR_CONTENT_FLAGS],
-  // ADR-0170 §4, §7: whether the widget of a product offers its articles before a ticket, and whether its certificates may be public.
-  ['knowledge.settings-changed', new Set(['suggestsArticles', 'sharesCertificates'])],
+  // ADR-0170 §4, §7, §10: whether the widget of a product offers its articles before a ticket, whether its certificates may be public, and whether a company sees the progress of its people.
+  ['knowledge.settings-changed', new Set(['suggestsArticles', 'sharesCertificates', 'showsCompanyProgress'])],
 ]);
 /** ADR-0153 §7: the hourly reply limit, a whole number, opened on its own event only (a text under it, a broken payload, never enters the trail). */
 const MCP_REPLY_LIMIT_CONFIGURED = 'installation.mcp-reply-limit-configured';

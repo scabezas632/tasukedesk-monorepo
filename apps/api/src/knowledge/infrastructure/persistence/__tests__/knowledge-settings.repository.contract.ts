@@ -32,13 +32,13 @@ export function knowledgeSettingsContract(make: () => Promise<KnowledgeSettingsW
 
   it('keeps what a product decided, with its event, and nothing for the others', async () => {
     const settings = await world.settings.of(PRODUCT.toUpperCase());
-    expectOk(settings.change({ suggestsArticles: true, academyName: 'Academia iBuilder', academyUrl: 'https://app.example.com/academia', sharesCertificates: true }, ctx()));
+    expectOk(settings.change({ suggestsArticles: true, academyName: 'Academia iBuilder', academyUrl: 'https://app.example.com/academia', sharesCertificates: true, showsCompanyProgress: true }, ctx()));
     expectOk(await world.settings.save(settings));
-    expect((await world.settings.of(PRODUCT)).toSnapshot()).toEqual({ productId: PRODUCT, version: 1, suggestsArticles: true, academyName: 'Academia iBuilder', academyUrl: 'https://app.example.com/academia', sharesCertificates: true, updatedAt: new Date('2026-12-24T12:00:00.000Z'), updatedBy: ANA });
-    expect((await world.settings.of(OTHER_PRODUCT)).values).toEqual({ suggestsArticles: false, academyName: null, academyUrl: null, sharesCertificates: false });
+    expect((await world.settings.of(PRODUCT)).toSnapshot()).toEqual({ productId: PRODUCT, version: 1, suggestsArticles: true, academyName: 'Academia iBuilder', academyUrl: 'https://app.example.com/academia', sharesCertificates: true, showsCompanyProgress: true, updatedAt: new Date('2026-12-24T12:00:00.000Z'), updatedBy: ANA });
+    expect((await world.settings.of(OTHER_PRODUCT)).values).toEqual({ suggestsArticles: false, academyName: null, academyUrl: null, sharesCertificates: false, showsCompanyProgress: false });
     expect((await world.settings.of('nada')).values.suggestsArticles).toBe(false);
     expect(await inTenant(OTHER_TENANT_ID, async () => (await world.settings.of(PRODUCT)).values.suggestsArticles)).toBe(false);
-    expect(await world.events()).toEqual([{ type: KNOWLEDGE_SETTINGS_CHANGED, payload: { productId: PRODUCT, keys: ['suggestsArticles', 'academyName', 'academyUrl', 'sharesCertificates'], suggestsArticles: true, sharesCertificates: true } }]);
+    expect(await world.events()).toEqual([{ type: KNOWLEDGE_SETTINGS_CHANGED, payload: { productId: PRODUCT, keys: ['suggestsArticles', 'academyName', 'academyUrl', 'sharesCertificates', 'showsCompanyProgress'], suggestsArticles: true, sharesCertificates: true, showsCompanyProgress: true } }]);
   });
 
   it('tells the names of the academies that have one', async () => {
@@ -52,13 +52,27 @@ export function knowledgeSettingsContract(make: () => Promise<KnowledgeSettingsW
     expect(await inTenant(OTHER_TENANT_ID, () => world.settings.academyNames([PRODUCT]))).toEqual(new Map());
   });
 
+  it('tells which products let a company see the progress of its people', async () => {
+    const turn = async (productId: string, showsCompanyProgress: boolean): Promise<void> => {
+      const settings = await world.settings.of(productId);
+      expectOk(settings.change({ suggestsArticles: true, showsCompanyProgress }, ctx()));
+      expectOk(await world.settings.save(settings));
+    };
+    await turn(PRODUCT, true);
+    await turn(OTHER_PRODUCT, false);
+    expect([await world.settings.showingCompanyProgress([OTHER_PRODUCT, PRODUCT, ANA]), await world.settings.showingCompanyProgress([OTHER_PRODUCT]), await world.settings.showingCompanyProgress([])]).toEqual([[PRODUCT], [], []]);
+    expect(await inTenant(OTHER_TENANT_ID, () => world.settings.showingCompanyProgress([PRODUCT]))).toEqual([]);
+    await turn(PRODUCT, false);
+    expect(await world.settings.showingCompanyProgress([PRODUCT])).toEqual([]);
+  });
+
   it('forgets the name and the page of an academy that has none any more', async () => {
     for (const changes of [{ academyName: 'Academia iBuilder', academyUrl: 'https://app.example.com/academia' }, { academyName: null, academyUrl: null }]) {
       const settings = await world.settings.of(PRODUCT);
       expectOk(settings.change(changes, ctx()));
       expectOk(await world.settings.save(settings));
     }
-    expect((await world.settings.of(PRODUCT)).values).toEqual({ suggestsArticles: false, academyName: null, academyUrl: null, sharesCertificates: false });
+    expect((await world.settings.of(PRODUCT)).values).toEqual({ suggestsArticles: false, academyName: null, academyUrl: null, sharesCertificates: false, showsCompanyProgress: false });
   });
 
   it('refuses a stale write, also when both were the first', async () => {

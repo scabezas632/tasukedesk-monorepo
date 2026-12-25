@@ -13,6 +13,7 @@ import {
   InvalidKnowledgeSettingsError,
 } from '../../../../knowledge/domain/article.errors.js';
 import { CertificateAnnulledError, CertificateLinkNotOfferedError, CertificateNameMissingError, CertificateNotFoundError, InvalidAnnulmentError } from '../../../../knowledge/domain/certificate.errors.js';
+import { CompanyPersonNotFoundError, CompanyProgressNotAllowedError } from '../../../../knowledge/domain/company-progress.errors.js';
 import { ExamAlreadyAnsweredError, ExamAttemptsExhaustedError, ExamChangedError, ExamNotFoundError, ExamRequiredError, InvalidExamError } from '../../../../knowledge/domain/exam.errors.js';
 import { InvalidLearningPathError, LearningPathArchivedError, LearningPathLimitReachedError, LearningPathNotArchivedError, LearningPathNotFoundError } from '../../../../knowledge/domain/learning-path.errors.js';
 import { globSync } from 'node:fs';
@@ -216,6 +217,8 @@ describe('DOMAIN_ERROR_PROBLEMS', () => {
     [new ArticleNotPublishedError(), 409, 'Article not published', 'ARTICLE_NOT_PUBLISHED'],
     [new ArticleLimitReachedError(1000), 409, 'Article limit reached', 'ARTICLE_LIMIT_REACHED'],
     [new AcademySectionNotFoundError(), 404, 'Academy section not found', 'ACADEMY_SECTION_NOT_FOUND'],
+    [new CompanyProgressNotAllowedError(), 403, 'Company progress not allowed', 'COMPANY_PROGRESS_NOT_ALLOWED'],
+    [new CompanyPersonNotFoundError(), 404, 'Company person not found', 'COMPANY_PERSON_NOT_FOUND'],
     [new InvalidLearningPathError('articleIds', 'NONE_PUBLISHED'), 422, 'Invalid learning path', 'INVALID_LEARNING_PATH'],
     [new LearningPathNotFoundError(), 404, 'Learning path not found', 'LEARNING_PATH_NOT_FOUND'],
     [new LearningPathArchivedError(), 409, 'Learning path archived', 'LEARNING_PATH_ARCHIVED'],

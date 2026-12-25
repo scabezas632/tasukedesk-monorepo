@@ -224,7 +224,9 @@ compartidos, la sugerencia de derivaciones similares y resolver con derivaciones
      sirvió?»; «Insertar artículo» en la respuesta; las rutas con el avance de cada cliente; los videos; el examen y el
      certificado opcionales de un artículo o de una ruta, con un enlace público si la persona quiere, y una dirección para
      clientes, también opcional.
-  3. Avance por empresa, 4. academia pública y 5. asistente con IA
+  3. Avance por empresa (en curso): quien sigue la capacitación de su empresa ve en la academia qué completó o aprobó cada
+     persona, y cuándo, si el producto lo enciende. Falta verlo por ruta y por artículo.
+  4. Academia pública y 5. asistente con IA
      ([ADR-0169](adr/0169-asistente-con-ia-en-el-widget.md), Propuesta): sin empezar.
 - Tiempo en cada estado del ticket ([ADR-0114](adr/0114-tiempo-en-cada-estado.md), Completa): en la vista del ticket
   y en un informe por producto, por categoría y estado, en tiempo de reloj y en horas hábiles; acceso con un ajuste

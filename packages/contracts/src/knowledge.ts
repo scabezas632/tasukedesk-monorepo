@@ -207,7 +207,8 @@ export const MAX_ACADEMY_URL = 500;
  * `GET /v1/knowledge/products/:productId/settings` (ADR-0170 §4, §8): what a product decided of its academy. `suggestsArticles`: its widget offers articles before a ticket. `academyName`: what
  * the customers see over it; `null` while it has no name of its own. `academyUrl`: the page of the product where it is; `null` while nobody said it, and then no reply links an article.
  * `sharesCertificates` (§7): each person may make theirs public. `certificateAddress`: where the public ones are; `forCustomers`: that address is the one the installation keeps for its customers,
- * and not its own. A link that was already shared cannot be corrected, so it is decided first (§8).
+ * and not its own. A link that was already shared cannot be corrected, so it is decided first (§8). `showsCompanyProgress` (§10): whoever a token of the product marks with `companyScope` sees
+ * what the people of their company completed and passed, at `GET /v1/me/company-progress/people`.
  */
 export const knowledgeSettingsSchema = z
   .object({
@@ -215,6 +216,7 @@ export const knowledgeSettingsSchema = z
     academyName: z.string().nullable(),
     academyUrl: z.string().nullable(),
     sharesCertificates: z.boolean(),
+    showsCompanyProgress: z.boolean(),
     certificateAddress: z.object({ url: z.string(), forCustomers: z.boolean() }).meta({ id: 'CertificateAddress' }),
   })
   .meta({ id: 'KnowledgeSettings' });
@@ -227,6 +229,7 @@ export const changeKnowledgeSettingsRequestSchema = z
     academyName: z.string().max(4 * MAX_ACADEMY_NAME).nullable().optional(),
     academyUrl: z.string().max(4 * MAX_ACADEMY_URL).nullable().optional(),
     sharesCertificates: z.boolean().optional(),
+    showsCompanyProgress: z.boolean().optional(),
   })
   .meta({ id: 'ChangeKnowledgeSettingsRequest' });
 export type ChangeKnowledgeSettingsRequest = z.infer<typeof changeKnowledgeSettingsRequestSchema>;
@@ -294,7 +297,7 @@ export type AcademyPath = z.infer<typeof academyPathSchema>;
  * `GET /v1/me/academy` (ADR-0170 §2, §5, §8): what a customer finds when they open the academy. `name`: the one its product gave it; `null` while it has none, and for a group, which has
  * several. `paths`: those the customer is in the middle of first, and the ones they finished last. Its sections are the topics of the product that nothing contains, by name, and at the end,
  * under the id `other` and without a `label`, what no topic leads to; for a group, the aliases it offers, in its order. A path or a section with nothing to read is not there. `articles`: the
- * first five of each section, by title. `certificateCount`: how many `GET /v1/me/certificates` has.
+ * first five of each section, by title. `certificateCount`: how many `GET /v1/me/certificates` has. `companyProgress`: whether `GET /v1/me/company-progress/people` answers this customer.
  */
 export const academySchema = z
   .object({
@@ -302,6 +305,7 @@ export const academySchema = z
     paths: z.array(academyPathSummarySchema),
     sections: z.array(z.object({ id: z.string(), label: z.string().nullable(), articleCount, articles: z.array(academyArticleSchema) }).meta({ id: 'AcademySectionSummary' })),
     certificateCount: z.int().min(0),
+    companyProgress: z.boolean(),
   })
   .meta({ id: 'Academy' });
 export type Academy = z.infer<typeof academySchema>;
@@ -442,6 +446,27 @@ export const customerCertificateSchema = z
   })
   .meta({ id: 'CustomerCertificate' });
 export type CustomerCertificate = z.infer<typeof customerCertificateSchema>;
+
+/** `GET /v1/me/company-progress/people` (ADR-0170 §10). STRICT. */
+export const listCompanyPeopleQuerySchema = z.strictObject({ limit: pageLimitSchema, cursor: pageCursorSchema });
+export type ListCompanyPeopleQuery = z.infer<typeof listCompanyPeopleQuerySchema>;
+/** `null` when their product sends none that others may read, as an address in its place. */
+const personName = z.string().nullable();
+/**
+ * ADR-0170 §10: somebody who belongs now to the company of the customer and completed or passed something: how many paths and articles they completed, how many exams they passed, and the last day
+ * they did any of it. Never their e-mail, a mark, an answer nor an exam they did not pass.
+ */
+export const companyPersonSummarySchema = z.object({ id, name: personName, pathCount: z.int().min(0), articleCount: z.int().min(0), examCount: z.int().min(0), lastAt: instant }).meta({ id: 'CompanyPersonSummary' });
+export type CompanyPersonSummary = z.infer<typeof companyPersonSummarySchema>;
+/** By name, and at the end whoever has none to show. `total` counts them all. When whoever a page ended with is no longer there the next one is the first again, so a person may come twice: show them once. */
+export const companyPersonListSchema = z.object({ total: z.int().min(0), items: z.array(companyPersonSummarySchema), nextCursor: z.string().nullable() }).meta({ id: 'CompanyPersonList' });
+export type CompanyPersonList = z.infer<typeof companyPersonListSchema>;
+/** What somebody did of an article or of a path the customers read now. `completedAt`: when they completed it. `passedAt`: when they passed its exam. One of the two is always there. */
+export const accomplishmentSchema = z.object({ id, title: z.string(), completedAt: instant.nullable(), passedAt: instant.nullable() }).meta({ id: 'Accomplishment' });
+export type Accomplishment = z.infer<typeof accomplishmentSchema>;
+/** `GET /v1/me/company-progress/people/:id`: one of them, with what they did, the last one first. */
+export const companyPersonSchema = z.object({ id, name: personName, paths: z.array(accomplishmentSchema), articles: z.array(accomplishmentSchema) }).meta({ id: 'CompanyPerson' });
+export type CompanyPerson = z.infer<typeof companyPersonSchema>;
 /** `PUT /v1/me/certificates/:id/public-link`, «Hacer público mi certificado»: whether anybody with its link may read it. STRICT. */
 export const shareCertificateRequestSchema = z.strictObject({ shared: z.boolean() }).meta({ id: 'ShareCertificateRequest' });
 export type ShareCertificateRequest = z.infer<typeof shareCertificateRequestSchema>;

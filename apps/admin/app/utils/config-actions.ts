@@ -11,10 +11,11 @@ export type ConfigAction =
   | { readonly kind: 'team.rename'; readonly teamId: string; readonly name: string }
   | { readonly kind: 'product.rename'; readonly productId: string; readonly name: string }
   | { readonly kind: 'product.internalRequests'; readonly productId: string; readonly receivesInternalRequests: boolean }
-  /** ADR-0170 §4, §7, §8: what each card of the settings of Dojo changes; the API leaves the rest as it is. */
+  /** ADR-0170 §4, §7, §8, §10: what each card of the settings of Dojo changes; the API leaves the rest as it is. */
   | { readonly kind: 'dojo.suggestions'; readonly productId: string; readonly suggestsArticles: boolean }
   | { readonly kind: 'dojo.academy'; readonly productId: string; readonly academyName: string | null; readonly academyUrl: string | null }
   | { readonly kind: 'dojo.certificates'; readonly productId: string; readonly sharesCertificates: boolean }
+  | { readonly kind: 'dojo.companies'; readonly productId: string; readonly showsCompanyProgress: boolean }
   | { readonly kind: 'timeInStatusReport.configure'; readonly productId: string; readonly minimumRole: UpdateTimeInStatusReportSettingsRequest['minimumRole'] }
   | { readonly kind: 'team.addMember'; readonly teamId: string; readonly agentId: string }
   | { readonly kind: 'team.removeMember'; readonly teamId: string; readonly agentId: string }
@@ -144,6 +145,13 @@ export function requestOf(action: ConfigAction): ConfigRequest {
         url: `/api/knowledge/products/${id(action.productId)}/settings`,
         body: { sharesCertificates: action.sharesCertificates },
         successKey: action.sharesCertificates ? 'dojo.settings.certificates.on' : 'dojo.settings.certificates.off',
+      };
+    case 'dojo.companies':
+      return {
+        method: 'PATCH',
+        url: `/api/knowledge/products/${id(action.productId)}/settings`,
+        body: { showsCompanyProgress: action.showsCompanyProgress },
+        successKey: action.showsCompanyProgress ? 'dojo.settings.companies.on' : 'dojo.settings.companies.off',
       };
     case 'team.addMember':
       return { method: 'POST', url: `/api/teams/${id(action.teamId)}/members`, body: { agentId: action.agentId }, successKey: 'config.toast.memberAdded' };

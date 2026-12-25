@@ -92,7 +92,18 @@ describe('the academy of a customer', () => {
           { id: 'other', label: null, articleCount: 2, articles: [expect.objectContaining({ title: 'De un tema archivado' }), expect.objectContaining({ title: 'Suelto' })] },
         ],
         certificateCount: 0,
+        companyProgress: false,
       });
+    });
+
+    it('says whether the customer sees the progress of their company: whoever their product says follows it, where it was turned on', async () => {
+      const follows = (actor: ActorRef): ActorRef => ({ ...actor, companyScope: true }) as ActorRef;
+      const shown = async (actor: ActorRef): Promise<boolean> => (await academy.execute({ actor })).companyProgress;
+      expect(await shown(follows(customer))).toBe(false);
+      const current = await settings.of(BILLING);
+      expectOk(current.change({ showsCompanyProgress: true }, ctx()));
+      expectOk(await settings.save(current));
+      expect([await shown(follows(customer)), await shown(follows(ofGroup)), await shown(ofGroup)]).toEqual([false, true, false]);
     });
 
     it('says how many articles a topic has, and shows the first five', async () => {
@@ -124,7 +135,7 @@ describe('the academy of a customer', () => {
     it('is empty with nothing published, and for whoever is not a customer', async () => {
       expectOk(await articles.save(expectOk(Article.create({ productId: HELP, content: { title: 'Borrador', summary: '', text: '', topicIds: [ACCESS], language: 'es' } }, ctx()))));
       await published('De otro producto', [], {}, FOREIGN);
-      for (const actor of [customer, ofGroup, agent]) expect(await academy.execute({ actor })).toEqual({ name: null, paths: [], sections: [], certificateCount: 0 });
+      for (const actor of [customer, ofGroup, agent]) expect(await academy.execute({ actor })).toEqual({ name: null, paths: [], sections: [], certificateCount: 0, companyProgress: false });
     });
   });
 

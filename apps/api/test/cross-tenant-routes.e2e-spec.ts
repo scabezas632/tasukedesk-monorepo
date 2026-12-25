@@ -180,7 +180,7 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   // The academy (ADR-0170): B's article names nothing in A, and B's product, which the attacker's forged memberships name, has nothing to show or to write in.
   'GET /v1/knowledge/products': () => [probe('attacker', 'GET', '/v1/knowledge/products', 200)],
   'GET /v1/knowledge/products/{productId}/topics': (_, b) => [answering(probe('attacker', 'GET', `/v1/knowledge/products/${b.productId}/topics`, 200), { items: [] })],
-  'GET /v1/knowledge/products/{productId}/settings': (_, b) => [answering(probe('attacker', 'GET', `/v1/knowledge/products/${b.productId}/settings`, 200), { suggestsArticles: false, academyName: null, academyUrl: null, sharesCertificates: false, certificateAddress: { url: 'http://localhost:3000', forCustomers: false } })], // the attacker's forged role names B's id; B has them on, a name and a page
+  'GET /v1/knowledge/products/{productId}/settings': (_, b) => [answering(probe('attacker', 'GET', `/v1/knowledge/products/${b.productId}/settings`, 200), { suggestsArticles: false, academyName: null, academyUrl: null, sharesCertificates: false, showsCompanyProgress: false, certificateAddress: { url: 'http://localhost:3000', forCustomers: false } })], // the attacker's forged role names B's id; B has them on, a name and a page
   'PATCH /v1/knowledge/products/{productId}/settings': (_, b) => [probe('attacker', 'PATCH', `/v1/knowledge/products/${b.productId}/settings`, 403, { suggestsArticles: false, academyName: null, academyUrl: null })],
   'POST /v1/knowledge/products/{productId}/article-links': (_, b) => [answering(probe('attacker', 'POST', `/v1/knowledge/products/${b.productId}/article-links`, 200, { q: '', topicId: null }), { items: [] })],
   // ADR-0170 §4, §10: what B's customer read is neither told, counted nor erased from A, whose attacker's forged role names B's product.
@@ -404,8 +404,8 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'GET /v1/me/form': () => [probe('customer', 'GET', '/v1/me/form', 200), probe('groupCustomer', 'GET', '/v1/me/form', 422)],
   // ADR-0170 §2, §4: a customer goes through, searches, is offered and reads the articles of their own product; B's, which say the same words, are not there, whatever they name.
   'GET /v1/me/academy': (a) => [
-    answering(probe('customer', 'GET', '/v1/me/academy', 200), { name: `Canary academy ${a.label}`, paths: [pathOf(a)], sections: [{ id: a.topicId, label: `Canary Topic ${a.label}`, articleCount: 1, articles: [academyArticleOf(a)] }], certificateCount: 0 }),
-    answering(probe('groupCustomer', 'GET', '/v1/me/academy', 200), { name: null, paths: [pathOf(a)], sections: [{ id: a.aliasId, label: `Canary Alias ${a.label}`, articleCount: 1, articles: [academyArticleOf(a)] }], certificateCount: 0 }),
+    answering(probe('customer', 'GET', '/v1/me/academy', 200), { name: `Canary academy ${a.label}`, paths: [pathOf(a)], sections: [{ id: a.topicId, label: `Canary Topic ${a.label}`, articleCount: 1, articles: [academyArticleOf(a)] }], certificateCount: 0, companyProgress: true }),
+    answering(probe('groupCustomer', 'GET', '/v1/me/academy', 200), { name: null, paths: [pathOf(a)], sections: [{ id: a.aliasId, label: `Canary Alias ${a.label}`, articleCount: 1, articles: [academyArticleOf(a)] }], certificateCount: 0, companyProgress: true }),
   ],
   'GET /v1/me/academy/sections/{id}': (_, b) => [
     probe('customer', 'GET', `/v1/me/academy/sections/${b.topicId}`, NOT_FOUND),
@@ -426,6 +426,15 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'POST /v1/me/exams/{id}/attempts': (_, b) => [
     probe('customer', 'POST', `/v1/me/exams/${b.learningPathId}/attempts`, NOT_FOUND, EXAM_ANSWER),
     probe('groupCustomer', 'POST', `/v1/me/exams/${b.learningPathId}/attempts`, NOT_FOUND, EXAM_ANSWER),
+  ],
+  // ADR-0170 §10: both follow the training of their company, whose progress their product shows. B's customer completed and passed B's; nobody of A's company did anything.
+  'GET /v1/me/company-progress/people': () => [
+    answering(probe('customer', 'GET', '/v1/me/company-progress/people', 200), { total: 0, items: [], nextCursor: null }),
+    answering(probe('groupCustomer', 'GET', '/v1/me/company-progress/people', 200), { total: 0, items: [], nextCursor: null }),
+  ],
+  'GET /v1/me/company-progress/people/{id}': (_, b) => [
+    probe('customer', 'GET', `/v1/me/company-progress/people/${b.contactId}`, NOT_FOUND),
+    probe('groupCustomer', 'GET', `/v1/me/company-progress/people/${b.contactId}`, NOT_FOUND),
   ],
   // ADR-0170 §7: B's customer finished B's path and has its certificate; A's customer finished none.
   'GET /v1/me/certificates': () => [answering(probe('customer', 'GET', '/v1/me/certificates', 200), { items: [] }), answering(probe('groupCustomer', 'GET', '/v1/me/certificates', 200), { items: [] })],

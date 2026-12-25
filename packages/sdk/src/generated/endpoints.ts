@@ -112,6 +112,8 @@ import type {
   Company,
   CompanyCreated,
   CompanyList,
+  CompanyPerson,
+  CompanyPersonList,
   CompanySlaAssignmentList,
   CompanySlaPolicies,
   CompanySuggestionList,
@@ -172,6 +174,7 @@ import type {
   CustomerArticle,
   CustomerAttachmentRules,
   CustomerCertificate,
+  CustomerCompanyProgressPeopleParams,
   CustomerExam,
   CustomerForm,
   CustomerMessageCreated,
@@ -6667,6 +6670,55 @@ return tasukeFetch<CustomerCertificate>(getCustomerCertificatesShareUrl(id),
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
     body: JSON.stringify(shareCertificateRequest)
+  }
+);}
+
+
+
+export const getCustomerCompanyProgressPeopleUrl = (params?: CustomerCompanyProgressPeopleParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/v1/me/company-progress/people?${stringifiedParams}` : `/v1/me/company-progress/people`
+}
+
+export const customerCompanyProgressPeople = async (params?: CustomerCompanyProgressPeopleParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<CompanyPersonList> => {
+
+  return tasukeFetch<CompanyPersonList>(getCustomerCompanyProgressPeopleUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getCustomerCompanyProgressPersonUrl = (id: string,) => {
+
+
+
+
+  return `/v1/me/company-progress/people/${encodeURIComponent(String(id))}`
+}
+
+export const customerCompanyProgressPerson = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<CompanyPerson> => {
+
+  return tasukeFetch<CompanyPerson>(getCustomerCompanyProgressPersonUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
   }
 );}
 

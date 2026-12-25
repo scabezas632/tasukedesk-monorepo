@@ -27,9 +27,9 @@ describe('factsOf (allowlist: only ids and the known state facts survive)', () =
     expect(factsOf({ articleId: article, productId: product, number: 3, ...texts }, 'knowledge.article-published')).toEqual({ articleId: article, productId: product, number: 3 });
     expect(factsOf({ articleId: article, productId: product, ownerId: owner, reviewOn: '2027-06-24', ...texts }, 'knowledge.article-review-changed')).toEqual({ articleId: article, productId: product, ownerId: owner, reviewOn: '2027-06-24' });
     expect(factsOf({ articleId: article, productId: product, reviewOn: '2027-06-24' }, 'knowledge.article-renewed')).toEqual({ articleId: article, productId: product, reviewOn: '2027-06-24' });
-    const settings = { productId: product, keys: ['suggestsArticles', 'academyName', 'academyUrl', 'sharesCertificates'], suggestsArticles: true, sharesCertificates: false };
+    const settings = { productId: product, keys: ['suggestsArticles', 'academyName', 'academyUrl', 'sharesCertificates', 'showsCompanyProgress'], suggestsArticles: true, sharesCertificates: false, showsCompanyProgress: true };
     expect(factsOf({ ...settings, ...texts }, 'knowledge.settings-changed')).toEqual(settings);
-    expect(factsOf({ productId: product, suggestsArticles: 'jane wrote', sharesCertificates: 'and more' }, 'knowledge.settings-changed')).toEqual({ productId: product });
+    expect(factsOf({ productId: product, suggestsArticles: 'jane wrote', sharesCertificates: 'and more', showsCompanyProgress: 'and more' }, 'knowledge.settings-changed')).toEqual({ productId: product });
     const exam = { articleId: article, productId: product, enabled: true, number: 2 };
     expect(factsOf({ ...exam, questions: ['¿Se cierra solo?'], ...texts }, 'knowledge.exam-changed')).toEqual(exam);
     const certificate = { certificateId: owner, productId: product, contactId: '00000000-0000-7000-8000-0000000000a4', articleId: article };

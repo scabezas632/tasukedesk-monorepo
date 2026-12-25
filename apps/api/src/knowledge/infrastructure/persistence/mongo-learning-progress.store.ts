@@ -13,6 +13,13 @@ const KEPT = {
   EXAM: { list: 'exams', key: 'examId', day: 'passedAt' },
 } as const satisfies Record<Completable['kind'], unknown>;
 
+/** What one person did in the products of these documents, all together. */
+const progressIn = (docs: readonly LearningProgressDoc[]): LearningProgress => ({
+  articles: new Map(docs.flatMap(({ articles }) => articles.map(({ articleId, number, completedAt }) => [fromBinary(articleId), { number, completedAt }] as const))),
+  paths: new Map(docs.flatMap(({ paths }) => paths.map(({ pathId, completedAt }) => [fromBinary(pathId), completedAt] as const))),
+  exams: new Map(docs.flatMap(({ exams }) => exams.map(({ examId, number, passedAt }) => [fromBinary(examId), { number, passedAt }] as const))),
+});
+
 /**
  * `learning_progress` (ADR-0170 §5, §6, §10) behind the tenant chokepoint: one document per person and product. Each write is atomic in that document and may be repeated, so it needs no
  * transaction, though it joins one: two tabs at once leave what one would.
@@ -21,12 +28,17 @@ export class MongoLearningProgressStore implements LearningProgressStore {
   constructor(private readonly progress: TenantScopedCollection<LearningProgressDoc>) {}
 
   async of(contactId: string, productIds: readonly string[]): Promise<LearningProgress> {
-    const docs = await this.progress.find({ contactId: toBinary(contactId), productId: { $in: productIds.map(toBinary) } });
-    return {
-      articles: new Map(docs.flatMap(({ articles }) => articles.map(({ articleId, number, completedAt }) => [fromBinary(articleId), { number, completedAt }] as const))),
-      paths: new Map(docs.flatMap(({ paths }) => paths.map(({ pathId, completedAt }) => [fromBinary(pathId), completedAt] as const))),
-      exams: new Map(docs.flatMap(({ exams }) => exams.map(({ examId, number, passedAt }) => [fromBinary(examId), { number, passedAt }] as const))),
-    };
+    return progressIn(await this.progress.find({ contactId: toBinary(contactId), productId: { $in: productIds.map(toBinary) } }));
+  }
+
+  async ofPeople(contactIds: readonly string[], productIds: readonly string[]): Promise<ReadonlyMap<string, LearningProgress>> {
+    if (contactIds.length === 0 || productIds.length === 0) return new Map();
+    const people = new Map<string, LearningProgressDoc[]>();
+    for (const doc of await this.progress.find({ contactId: { $in: contactIds.map(toBinary) }, productId: { $in: productIds.map(toBinary) } })) {
+      const contactId = fromBinary(doc.contactId);
+      people.set(contactId, [...(people.get(contactId) ?? []), doc]);
+    }
+    return new Map([...people].map(([contactId, docs]) => [contactId, progressIn(docs)]));
   }
 
   async complete({ articleId, number, at, ...who }: CompletedArticle): Promise<void> {

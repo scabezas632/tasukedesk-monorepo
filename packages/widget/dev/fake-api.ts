@@ -71,8 +71,8 @@ interface FakeTicket {
 /** The options of HOST fields a customer's token signs (ADR-0118 §7), by field key. */
 export type FakeHostOptions = Readonly<Record<string, readonly { readonly value: string; readonly label: string }[]>>;
 
-/** Who is calling, as the fake reads it from a token, with their name and the HOST options it signs; `undefined` refuses the call with the generic 401. */
-export type VerifyCustomer = (token: string) => Promise<{ readonly customer: string; readonly name?: string; readonly hostOptions?: FakeHostOptions } | undefined>;
+/** Who is calling, as the fake reads it from a token, with their name, whether they follow their company (`companyScope`) and the HOST options it signs; `undefined` refuses the call with the generic 401. */
+export type VerifyCustomer = (token: string) => Promise<{ readonly customer: string; readonly name?: string; readonly followsCompany?: boolean; readonly hostOptions?: FakeHostOptions } | undefined>;
 
 export interface FakeApiOptions {
   /** The only `product-key` the fake accepts. */
@@ -98,6 +98,7 @@ interface Caller {
   readonly customer: string;
   /** Empty when the token has none. */
   readonly name: string;
+  readonly followsCompany: boolean;
   readonly group: boolean;
   readonly hostOptions: FakeHostOptions;
 }
@@ -257,6 +258,7 @@ export class FakeApi {
         return send(response, 200, { items: [...(this.options.aliases ?? [])] } satisfies CustomerAliasList);
       }
       if (/ \/v1\/me\/(?:academy|article|certificates|exams|learning-paths)/.test(route)) return await this.articles(route, caller, request, response);
+      if (/ \/v1\/me\/company-progress/.test(route)) return this.company(route, caller, response, url.searchParams);
       if (route === 'GET /v1/me/form') return send(response, 200, this.form(caller));
       if (route === 'GET /v1/me/attachments/rules') {
         const { extensions, ...limits } = CUSTOMER_ATTACHMENT_RULES;
@@ -371,7 +373,7 @@ export class FakeApi {
     const caller = await this.options.verify(token);
     if (caller === undefined || this.revokedTokens.has(token)) throw new Problem(401, 'CUSTOMER_AUTHENTICATION_FAILED');
     this.seenTokens.add(token);
-    return { customer: caller.customer, name: caller.name ?? '', group, hostOptions: caller.hostOptions ?? {} };
+    return { customer: caller.customer, name: caller.name ?? '', followsCompany: caller.followsCompany ?? false, group, hostOptions: caller.hostOptions ?? {} };
   }
 
   private list(customer: string, query: URLSearchParams): CustomerTicketList {
@@ -501,10 +503,10 @@ export class FakeApi {
   }
 
   /** ADR-0170 §8: what the academy asks for. The form of this fake offers no articles: its `suggestsArticles` is false unless a test sets the form. */
-  private async articles(route: string, { customer, name, group }: Caller, request: IncomingMessage, response: ServerResponse): Promise<void> {
+  private async articles(route: string, { customer, name, followsCompany, group }: Caller, request: IncomingMessage, response: ServerResponse): Promise<void> {
     const browse = [this.options.topics ?? [], group ? (this.options.aliases ?? []) : undefined] as const;
     let match: RegExpMatchArray | null;
-    if (route === 'GET /v1/me/academy') return send(response, 200, this.academy.home(customer, ...browse));
+    if (route === 'GET /v1/me/academy') return send(response, 200, this.academy.home(customer, followsCompany, ...browse));
     if ((match = /^GET \/v1\/me\/academy\/sections\/([^/]+)$/.exec(route))) {
       const section = this.academy.section(customer, decodeURIComponent(match[1] ?? ''), ...browse);
       if (section === undefined) throw new Problem(404, 'ACADEMY_SECTION_NOT_FOUND');
@@ -554,6 +556,16 @@ export class FakeApi {
     const { place } = record(await readJson(request));
     if (place !== 'REQUEST' && place !== 'ACADEMY') throw new Problem(422, 'VALIDATION_FAILED', [{ pointer: '#/place', detail: 'Invalid place' }]);
     return send(response, 204);
+  }
+
+  /** ADR-0170 §10: what the people of the company did, for whoever the token says that follows them. */
+  private company(route: string, { followsCompany }: Caller, response: ServerResponse, query: URLSearchParams): void {
+    if (!followsCompany) throw new Problem(403, 'COMPANY_PROGRESS_NOT_ALLOWED');
+    const { company } = this.academy;
+    if (route === 'GET /v1/me/company-progress/people') return send(response, 200, company.list(Number(query.get('limit') ?? 25), query.get('cursor') ?? undefined));
+    const person = company.person(decodeURIComponent(/^GET \/v1\/me\/company-progress\/people\/([^/]+)$/.exec(route)?.[1] ?? ''));
+    if (person === undefined) throw new Problem(404, 'COMPANY_PERSON_NOT_FOUND');
+    return send(response, 200, person);
   }
 
   private find(id: string): FakeTicket {

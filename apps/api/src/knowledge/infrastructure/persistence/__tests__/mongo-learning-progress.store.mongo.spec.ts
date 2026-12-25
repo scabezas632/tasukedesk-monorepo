@@ -1,7 +1,7 @@
 import type { Model } from 'mongoose';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
-import { openTestDatabase } from '../../../../../test/support/mongo.js';
+import { documentsRead, openTestDatabase } from '../../../../../test/support/mongo.js';
 import type { TestDatabase } from '../../../../../test/support/mongo.js';
 import { scoped } from '../../../../../test/support/tenant.js';
 import { LearningProgressSchema } from '../learning-progress.schema.js';
@@ -32,6 +32,14 @@ describe('the Mongo store of what each person completed', () => {
 
   it('is never forgotten by itself (ADR-0170 §10)', async () => {
     expect((await docs.collection.indexes()).filter((index) => 'expireAfterSeconds' in index)).toEqual([]);
+  });
+
+  it('reads what some people did in some products without reading what anybody else did', async () => {
+    await reset();
+    const [ids, at] = [new FakeIdGenerator(), new Date('2027-01-03T12:00:00.000Z')];
+    const everybody = Array.from({ length: 40 }, (_, person) => id(String(10 + person)));
+    for (const contactId of everybody) for (const productId of [PRODUCT, PATH]) await progress.complete({ id: ids.next(), contactId, productId, articleId: ENTER, number: 1, at });
+    expect(await documentsRead(db, 'learning_progress', () => progress.ofPeople(everybody.slice(0, 3), [PRODUCT]))).toBe(3);
   });
 
   /** The same person in several tabs, or a request that is sent again: each of these is tried many times, so that they meet. */

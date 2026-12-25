@@ -8095,6 +8095,14 @@
         "advice": "Esta instalación no tiene una dirección para clientes. Si va a tener una, conviene que quien opera Tasuke Desk la configure antes (CUSTOMER_PUBLIC_URL): un enlace ya compartido conserva la dirección con la que salió.",
         "on": "Los certificados ahora pueden tener un enlace público.",
         "off": "Los certificados ya no tienen un enlace público."
+      },
+      "companies": {
+        "title": "Avance por empresa",
+        "label": "Las empresas ven el avance de su gente",
+        "hint": "Quien sigue la capacitación de su empresa ve en la academia qué completó o aprobó cada persona de ella, y cuándo. Nunca sus respuestas, su nota ni los intentos que no aprobó.",
+        "who": "Solo lo ve quien {product} marca en su token con {claim}. Mientras no lo haga, nadie lo ve.",
+        "on": "Las empresas ahora ven el avance de su gente.",
+        "off": "Las empresas ya no ven el avance de su gente."
       }
     },
     "indicators": {

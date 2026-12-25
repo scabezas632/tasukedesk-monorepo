@@ -82,7 +82,7 @@ beforeEach(() => {
   params = reactive({ id: ID });
   [meta, head] = [{}, {}];
   answers = {
-    [SETTINGS]: { suggestsArticles: false, academyName: null, academyUrl: null, sharesCertificates: false, certificateAddress: { url: 'https://academia.example.com', forCustomers: true } },
+    [SETTINGS]: { suggestsArticles: false, academyName: null, academyUrl: null, sharesCertificates: false, showsCompanyProgress: false, certificateAddress: { url: 'https://academia.example.com', forCustomers: true } },
     '/api/knowledge/articles': { items: [listed] },
     '/api/knowledge/products/p1/topics': { items: [{ id: 't1', productId: 'p1', name: 'Cuenta', parentTopicId: null, depth: 1, archived: false }] },
     [`/api/knowledge/articles/${ID}`]: article,
@@ -501,6 +501,37 @@ describe('the settings of Dojo', () => {
       await flushPromises();
       expect(certificates(wrapper).get('[role="alert"]').text()).toContain(es.errors.ARTICLE_NOT_ALLOWED);
       expect(links(wrapper).attributes('aria-checked')).toBe('false');
+    });
+  });
+
+  // ADR-0170 §10: «Las empresas ven el avance de su gente», off by default: with it on, whoever the product marks in its token sees what the people of their company did.
+  describe('the progress by company', () => {
+    const companies = (wrapper: Wrapper) => wrapper.get('[data-part="company-progress"]');
+    const shown = (wrapper: Wrapper) => companies(wrapper).get('[role="switch"]');
+
+    it('says what is seen, what never is and who sees it, and is turned on and off', async () => {
+      administered();
+      const wrapper = await open(SettingsPage);
+      expect(shown(wrapper).text()).toBe('Las empresas ven el avance de su gente');
+      expect(shown(wrapper).attributes('aria-checked')).toBe('false');
+      expect(companies(wrapper).text()).toContain('Nunca sus respuestas, su nota ni los intentos que no aprobó.');
+      expect(companies(wrapper).get('[data-part="company-progress-who"]').text()).toBe(`Solo lo ve quien ${HELP.name} marca en su token con companyScope. Mientras no lo haga, nadie lo ve.`);
+      await shown(wrapper).trigger('click');
+      await flushPromises();
+      expect(shown(wrapper).attributes('aria-checked')).toBe('true');
+      await shown(wrapper).trigger('click');
+      await flushPromises();
+      expect(sent).toEqual([true, false].map((showsCompanyProgress) => ({ kind: 'dojo.companies', productId: 'p1', showsCompanyProgress })));
+    });
+
+    it('says why the API refused the change, and keeps showing what is saved', async () => {
+      administered();
+      refused = 'ARTICLE_NOT_ALLOWED';
+      const wrapper = await open(SettingsPage);
+      await shown(wrapper).trigger('click');
+      await flushPromises();
+      expect(companies(wrapper).get('[role="alert"]').text()).toContain(es.errors.ARTICLE_NOT_ALLOWED);
+      expect(shown(wrapper).attributes('aria-checked')).toBe('false');
     });
   });
 

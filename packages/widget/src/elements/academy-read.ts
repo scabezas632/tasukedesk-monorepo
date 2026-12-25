@@ -12,6 +12,8 @@ const GONE: Readonly<Partial<Record<string, AcademyKey>>> = {
   LEARNING_PATH_NOT_FOUND: 'academy.pathGone',
   EXAM_NOT_FOUND: 'academy.examGone',
   CERTIFICATE_NOT_FOUND: 'academy.certificateGone',
+  COMPANY_PROGRESS_NOT_ALLOWED: 'academy.companyGone',
+  COMPANY_PERSON_NOT_FOUND: 'academy.personGone',
 };
 /** What only the academy has words for. */
 const OWN: Readonly<Partial<Record<string, AcademyKey>>> = { ...GONE, EXAM_REQUIRED: 'academy.examRequired', CERTIFICATE_NAME_MISSING: 'academy.nameMissing' };

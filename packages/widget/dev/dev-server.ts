@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { exportJWK, generateKeyPair, importPKCS8, importSPKI, jwtVerify, SignJWT } from 'jose';
 import type { CryptoKey } from 'jose';
 import { DEMO_ACADEMY, DEMO_ARTICLES, DEMO_EXAMS, DEMO_PATHS, DEMO_PICTURE } from './demo-articles.ts';
+import { DEMO_PEOPLE } from './demo-people.ts';
 import { DEMO_ALIASES, DEMO_PROJECTS, DEMO_TOPICS, seedDemo } from './demo-seed.ts';
 import { FakeAcademy } from './fake-academy.ts';
 import { FakeApi } from './fake-api.ts';
@@ -152,12 +153,12 @@ export async function startDevServer(options: DevServerOptions): Promise<DevServ
           groupKey,
           topics: DEMO_TOPICS,
           aliases: DEMO_ALIASES,
-          academy: new FakeAcademy(DEMO_ACADEMY, DEMO_ARTICLES, DEMO_PICTURE, DEMO_PATHS, DEMO_EXAMS),
+          academy: new FakeAcademy(DEMO_ACADEMY, DEMO_ARTICLES, DEMO_PICTURE, DEMO_PATHS, DEMO_EXAMS, DEMO_PEOPLE),
           verify: async (token) => {
             try {
               const { payload } = await jwtVerify(token, publicKey, { issuer: issuer(), audience: 'tasuke-contact', algorithms: ['EdDSA'] });
               const name = typeof payload['name'] === 'string' ? payload['name'] : '';
-              return payload.sub === undefined ? undefined : { customer: payload.sub, name, hostOptions: hostOptionsOf(payload['tasuke_fields']) };
+              return payload.sub === undefined ? undefined : { customer: payload.sub, name, followsCompany: payload['companyScope'] === true, hostOptions: hostOptionsOf(payload['tasuke_fields']) };
             } catch {
               return undefined;
             }
@@ -179,8 +180,10 @@ export async function startDevServer(options: DevServerOptions): Promise<DevServ
       if (!CUSTOMER.test(customer)) return void response.writeHead(400).end();
       // `name`: another one than that of the demo, as when the customer corrects it in the product (ADR-0170 §7).
       const name = url.searchParams.get('name') ?? 'Cliente de demostración';
+      // `follows`: the customer follows the training of their company (ADR-0170 §10).
+      const companyScope = url.searchParams.has('follows');
       // ADR-0118 §7: the customer's projects, the options of a HOST field keyed `projectId`.
-      const claims = { email: `${customer}@example.test`, name, company: 'Constructora Ficticia', tasuke_fields: { projectId: { options: DEMO_PROJECTS } } };
+      const claims = { email: `${customer}@example.test`, name, company: 'Constructora Ficticia', companyScope, tasuke_fields: { projectId: { options: DEMO_PROJECTS } } };
       const token = await new SignJWT(claims)
         .setProtectedHeader({ alg: 'EdDSA', kid: jwk.kid })
         .setIssuer(issuer())

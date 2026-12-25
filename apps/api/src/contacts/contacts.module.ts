@@ -21,7 +21,7 @@ import type { DomainContextFactory } from '../shared/kernel/domain-context.js';
 import { SharedModule } from '../shared/shared.module.js';
 import { CLOCK, DOMAIN_CONTEXT_FACTORY, ID_GENERATOR } from '../shared/shared.tokens.js';
 import type { Clock } from '../shared/kernel/clock.js';
-import { KNOWLEDGE_READER_DIRECTORY, KNOWLEDGE_READER_NAMES } from '../knowledge/knowledge.tokens.js';
+import { COMPANY_PEOPLE_DIRECTORY, KNOWLEDGE_READER_DIRECTORY, KNOWLEDGE_READER_NAMES } from '../knowledge/knowledge.tokens.js';
 import { ProductsModule } from '../products/products.module.js';
 import { ProductErasureModule, productEraserRegistration } from '../products/product-erasure.module.js';
 import type { ContactTicketHolderReader } from './application/ports/contact-ticket-holder.reader.js';
@@ -44,6 +44,7 @@ import type { HelpDeskDirectory } from './application/ports/help-desk.directory.
 import { MongoContactReader } from './infrastructure/persistence/mongo-contact.reader.js';
 import { ProductsHelpDeskDirectory } from './infrastructure/products-help-desk.directory.js';
 import { ContactsReaderNames } from './infrastructure/reader-names.js';
+import { ContactsCompanyPeople } from './infrastructure/company-people.js';
 import { LinkContactToCompany } from './application/link-contact-to-company.js';
 import { ListCompanies } from './application/list-companies.js';
 import type { CompanyReader } from './application/ports/company.reader.js';
@@ -253,6 +254,7 @@ class ContactsHandlerRegistration implements OnModuleInit {
     { provide: CONTACT_KNOWN_PRODUCTS, useFactory: (model: Model<ContactDoc>, tenants: TenantContext) => new MongoContactKnownProducts(new TenantScopedCollection(model, tenants)), inject: [CONTACT_MODEL, TENANT_CONTEXT] },
     { provide: KNOWLEDGE_READER_DIRECTORY, useExisting: CONTACT_KNOWN_PRODUCTS },
     { provide: KNOWLEDGE_READER_NAMES, useFactory: (contacts: ContactReader, companies: CompanyReader) => new ContactsReaderNames(contacts, companies), inject: [CONTACT_READER, COMPANY_READER] },
+    { provide: COMPANY_PEOPLE_DIRECTORY, useFactory: (contacts: ContactReader) => new ContactsCompanyPeople(contacts), inject: [CONTACT_READER] },
     {
       provide: FlagBouncedAddress,
       useFactory: (contacts: ContactRepository, tickets: ContactTicketPresenceReader, uow: UnitOfWork, contexts: DomainContextFactory) => new FlagBouncedAddress(contacts, tickets, uow, contexts),
@@ -310,6 +312,7 @@ class ContactsHandlerRegistration implements OnModuleInit {
     SUBSCRIBABLE_CUSTOMERS, // what notifications injects to let an agent follow a contact or a company (ADR-0140)
     KNOWLEDGE_READER_DIRECTORY, // what the academy injects so that a product knows who opened its articles (ADR-0170 §10)
     KNOWLEDGE_READER_NAMES, // and to tell its editors who completed them (ADR-0170 §9)
+    COMPANY_PEOPLE_DIRECTORY, // and whoever follows the training of a company who belongs to it (ADR-0170 §10)
   ],
 })
 export class ContactsModule {}

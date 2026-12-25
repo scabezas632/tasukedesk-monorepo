@@ -4,13 +4,13 @@ import { eventOf } from '../../shared/kernel/event-factory.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { CertificateAnnulledError, CertificateNameMissingError, InvalidAnnulmentError } from './certificate.errors.js';
+import { personNameOf } from './person-name.js';
 import { parseLine } from './text-line.js';
 
 /** What a certificate is of (ADR-0170 §7): an article whose exam they passed, or a path they finished. */
 export type CertificateKind = 'ARTICLE' | 'PATH';
 
-// Bounds ADR-0170 does not fix. The name is as long as that of a contact may be.
-export const MAX_CERTIFICATE_NAME = 200;
+/** A bound ADR-0170 does not fix. */
 export const MAX_ANNULMENT_REASON = 300;
 
 export const CERTIFICATE_ISSUED = 'knowledge.certificate-issued';
@@ -64,12 +64,6 @@ export interface CertificateSnapshot extends CertificateFacts {
   link: CertificateLink | null;
 }
 
-/** ADR-0170 §7: «Nunca el correo», also when the product sends it in the place of the name. One with no letter nor number, as one of invisible characters, names nobody. */
-export function certificateNameOf(raw: string): string | undefined {
-  const name = parseLine(raw, MAX_CERTIFICATE_NAME);
-  return name.isErr() || !/[\p{L}\p{N}]/u.test(name.unwrap()) || /\S@\S/.test(name.unwrap()) ? undefined : name.unwrap();
-}
-
 /**
  * ADR-0170 §7: that the account of a person passed the exam of an article, or finished a path. It proves that of the account, not of who was at the screen. Each person has at most one of each
  * thing, and it stays as it was issued whatever becomes of that thing. Annulling it is for good.
@@ -80,7 +74,7 @@ export class Certificate extends AggregateRoot<string> {
   }
 
   static issue(facts: CertificateFacts, ctx: DomainContext): Result<Certificate, CertificateNameMissingError> {
-    const name = certificateNameOf(facts.name);
+    const name = personNameOf(facts.name);
     if (name === undefined) return Err(new CertificateNameMissingError());
     const certificate = new Certificate({ ...facts, name, id: ctx.nextId(), version: 0, issuedAt: ctx.now, annulment: null, link: null });
     certificate.emit(CERTIFICATE_ISSUED, ctx);
@@ -98,7 +92,7 @@ export class Certificate extends AggregateRoot<string> {
   /** Issues it again with the name corrected, and nothing else. Changes nothing, and records nothing, when it is the one it has. */
   correctName(raw: string, ctx: DomainContext): Result<void, CertificateNameMissingError | CertificateAnnulledError> {
     if (this.state.annulment !== null) return Err(new CertificateAnnulledError());
-    const name = certificateNameOf(raw);
+    const name = personNameOf(raw);
     if (name === undefined) return Err(new CertificateNameMissingError());
     if (name === this.state.name) return Ok(undefined);
     this.state = { ...this.state, name, issuedAt: ctx.now };

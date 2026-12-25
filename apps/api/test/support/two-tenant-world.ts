@@ -197,7 +197,7 @@ export function twoTenantWorld(options: { readonly b?: WorldLocation } = {}) {
       const subject = `staff-subject-of-${label}`;
       const groupIssuer = `https://auth.group-${label.toLowerCase()}.example.com`;
       const customerToken = (iss = issuer): Promise<string> =>
-        new SignJWT({ iss, aud: 'tasuke-contact', sub: `customer-of-${label}`, email: `canary.${label.toLowerCase()}@customer.example.com`, name: `Canary Customer ${label}`, iat: now(), exp: now() + 300 })
+        new SignJWT({ iss, aud: 'tasuke-contact', sub: `customer-of-${label}`, email: `canary.${label.toLowerCase()}@customer.example.com`, name: `Canary Customer ${label}`, companyScope: true, iat: now(), exp: now() + 300 })
           .setProtectedHeader({ alg: 'ES256', kid: key.kid })
           .sign(key.privateKey);
       const subjectToken = (): Promise<string> =>
@@ -280,7 +280,7 @@ export function twoTenantWorld(options: { readonly b?: WorldLocation } = {}) {
       await http.post(`/v1/knowledge/learning-paths/${learningPathId}/publish`).set(boss).send({ expectedVersion: 1 }).expect(200);
       const question = { id: QUESTION_ID, kind: 'TRUE_FALSE', text: `Canary question of ${label}`, options: [], answer: true, reviewArticleId: articleId };
       await http.put(`/v1/knowledge/exams/path/${learningPathId}`).set(boss).send({ expectedVersion: 0, enabled: true, passMark: 80, attemptsPerDay: 3, shuffled: false, certificate: false, questions: [question] }).expect(200);
-      await http.patch(`/v1/knowledge/products/${ids.productId}/settings`).set(boss).send({ suggestsArticles: true, sharesCertificates: true, academyName: `Canary academy ${label}`, academyUrl: `https://canary-${label.toLowerCase()}.example.com/academy` }).expect(204);
+      await http.patch(`/v1/knowledge/products/${ids.productId}/settings`).set(boss).send({ suggestsArticles: true, sharesCertificates: true, showsCompanyProgress: true, academyName: `Canary academy ${label}`, academyUrl: `https://canary-${label.toLowerCase()}.example.com/academy` }).expect(204);
       const cannedResponseAttachmentId = await created(http.post(`/v1/canned-responses/${cannedResponseId}/attachments`).set(boss).attach('file', FILES.pdf, `canary-${label.toLowerCase()}.pdf`));
       const signatureAttachmentId = await created(http.post(`/v1/products/${ids.productId}/reply-settings/signature-attachments`).set(boss).attach('file', FILES.png, `canary-${label.toLowerCase()}-logo.png`));
       const detachedSignatureAttachmentId = await created(http.post(`/v1/products/${ids.productId}/reply-settings/signature-attachments`).set(boss).attach('file', FILES.png, `canary-${label.toLowerCase()}-old-logo.png`));

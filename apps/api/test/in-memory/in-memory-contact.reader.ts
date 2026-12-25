@@ -50,6 +50,11 @@ export class InMemoryContactReader implements ContactReader, ContactKnownProduct
     return Promise.resolve(this.rows().filter((row) => asked.has(row.id)));
   }
 
+  namesInCompany(companyId: string): Promise<ReadonlyMap<string, string>> {
+    const canonical = canonicalUuid(companyId);
+    return Promise.resolve(new Map(canonical === undefined ? [] : this.rows().flatMap((row) => (row.companyId === canonical ? [[row.id, row.displayName] as const] : []))));
+  }
+
   findByEmails(emails: readonly string[]): Promise<readonly ContactRow[]> {
     const normalized = new Set(emails.slice(0, MAX_EMAIL_LOOKUP).map(normalizeEmail).filter((email): email is string => email !== undefined));
     return Promise.resolve(this.rows().filter((row) => normalized.has(row.email)));

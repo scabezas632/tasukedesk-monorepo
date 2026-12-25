@@ -241,7 +241,8 @@ Decision record: ADR-0023.
   (`CUSTOMER_AUTHENTICATION_FAILED`, `Bearer` challenge, reason only in the log); a key set that cannot be used is a 503
   (`CUSTOMER_IDENTITY_UNAVAILABLE`). The key set URL is narrowed at configuration (`parseJwksUri`) and at fetch time
   (`createJwksFetch`: public addresses only at connect, no redirects, 64 KiB cap). `@CurrentContact()` returns the actor;
-  `companyScope` is true only when the product sent it AND the contact has a company. The guard resolves the contact on
+  `companyScope` is true only when the product sent it AND the contact has a company, which is the one the token names when it
+  names one (a `company` that nobody registered gives no scope, ADR-0170 §10). The guard resolves the contact on
   every request and writes nothing when nothing changed. Static public keys are not built yet.
 - `ContactAuthGuard` verifies and builds the `CONTACT` `ActorRef`; the `ContactResolver`
   system-user step maps the claims: find the contact by `(productId, sub)`, create it from
@@ -250,7 +251,8 @@ Decision record: ADR-0023.
 - Golden rule 10: audience `tasuke-contact` vs `tasuke-agent` and separate issuer configuration. An
   issuer configured for agents is not accepted for customers and vice versa.
 - Never log or trace the `email` or `name` claims (golden rule 7).
-- Customers see their own tickets; company-wide visibility only with `companyScope`.
+- Customers see their own tickets. `companyScope` widens no ticket read yet; it opens the training progress of their company in the
+  academy, where the product turned it on (ADR-0170 §10, `showingCompanyTo` in `knowledge/application/company-progress.ts`).
 
 ## Agents: personal access tokens (ADR-0131)
 

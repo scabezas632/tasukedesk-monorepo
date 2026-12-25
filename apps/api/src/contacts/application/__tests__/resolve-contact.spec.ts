@@ -129,6 +129,15 @@ describe('ResolveContact (the ContactResolver chain of docs/03)', () => {
       expect((await companies.findByName('Nobody S.A.')).isNone()).toBe(true);
     });
 
+    it('says that the claims name a company it does not know, whatever company the contact has', async () => {
+      const [acme, byDomain] = [await aCompany('Acme Construcciones'), await aCompany('By Domain', 'other.example.com')];
+      const first = expectOk(await fromToken({ companyName: 'Acme Construcciones' }));
+      expect(first).toEqual({ contactId: expect.any(String), companyId: acme, created: true });
+      expect(expectOk(await fromToken({ companyName: 'Nobody S.A.' }))).toEqual({ contactId: first.contactId, companyId: acme, created: false, claimedCompanyUnknown: true });
+      expect(expectOk(await fromToken({ externalUserId: 'u-2', email: 'x@other.example.com', companyName: 'Nobody S.A.' }))).toEqual({ contactId: expect.any(String), companyId: byDomain, created: true, claimedCompanyUnknown: true });
+      expect(expectOk(await fromToken())).toEqual({ contactId: first.contactId, companyId: acme, created: false }); // the claims name none
+    });
+
     it('lets the company of the claims win over the one of the domain, and moves a linked contact when the product says so', async () => {
       const byDomain = await aCompany('By Domain', 'acme.example.com');
       const byName = await aCompany('By Name');

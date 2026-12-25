@@ -156,6 +156,16 @@ export function contactReaderContract(make: () => Promise<ContactReaderWorld>): 
       expect(await world.reader.findByIds([])).toEqual([]);
     });
 
+    it('names everybody in a company, whatever products know them; a company nobody is in, one of another tenant and text that is not an id name nobody', async () => {
+      const ana = await seed({ email: 'ana@acme.example.com', name: 'Ana', company: ACME, tickets: [PRODUCT_A] });
+      const bob = await seed({ email: 'bob@acme.example.com', name: 'Bob', company: ACME });
+      await seed({ email: 'carla@beta.example.com', name: 'Carla', company: BETA, tickets: [PRODUCT_A] });
+      await seed({ email: 'dan@example.com', name: 'Dan', tickets: [PRODUCT_A] });
+      expect(await world.reader.namesInCompany(ACME.toUpperCase())).toEqual(new Map([[ana, 'Ana'], [bob, 'Bob']]));
+      for (const nobody of ['00000000-0000-7000-8000-0000000c0003', 'acme', '']) expect(await world.reader.namesInCompany(nobody)).toEqual(new Map());
+      expect(await inTenant(OTHER_TENANT_ID, () => world.reader.namesInCompany(ACME))).toEqual(new Map());
+    });
+
     it('reads the addresses of the tenant of the context only (ADR-0030 §6)', async () => {
       await inTenant(OTHER_TENANT_ID, () => seed({ email: 'ana@acme.example.com', name: 'Ana', tickets: [PRODUCT_A] }));
       expect(await world.reader.findByEmails(['ana@acme.example.com'])).toEqual([]);

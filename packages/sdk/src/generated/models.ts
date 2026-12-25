@@ -87,6 +87,7 @@ export interface Academy {
      * @maximum 9007199254740991
      */
   certificateCount: number;
+  companyProgress: boolean;
   /** @nullable */
   name: string | null;
   paths: AcademyPathSummary[];
@@ -153,6 +154,22 @@ export interface AccessToken {
      */
   expiresIn: number;
   tokenType: AccessTokenTokenType;
+}
+
+export interface Accomplishment {
+  /**
+     * @nullable
+     * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+     */
+  completedAt: string | null;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  /**
+     * @nullable
+     * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+     */
+  passedAt: string | null;
+  title: string;
 }
 
 export type AccountNoticeAvatarRemovalReason = typeof AccountNoticeAvatarRemovalReason[keyof typeof AccountNoticeAvatarRemovalReason];
@@ -3037,6 +3054,7 @@ export interface ChangeKnowledgeSettingsRequest {
      */
   academyUrl?: string | null;
   sharesCertificates?: boolean;
+  showsCompanyProgress?: boolean;
   suggestsArticles?: boolean;
 }
 
@@ -3349,6 +3367,50 @@ export interface CompanyList {
   items: Company[];
   /** @nullable */
   nextCursor: string | null;
+}
+
+export interface CompanyPerson {
+  articles: Accomplishment[];
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  /** @nullable */
+  name: string | null;
+  paths: Accomplishment[];
+}
+
+export interface CompanyPersonSummary {
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  articleCount: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  examCount: number;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  lastAt: string;
+  /** @nullable */
+  name: string | null;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  pathCount: number;
+}
+
+export interface CompanyPersonList {
+  items: CompanyPersonSummary[];
+  /** @nullable */
+  nextCursor: string | null;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  total: number;
 }
 
 export type CompanySlaAssignmentListItemsItem = {
@@ -6315,6 +6377,7 @@ export interface KnowledgeSettings {
   academyUrl: string | null;
   certificateAddress: CertificateAddress;
   sharesCertificates: boolean;
+  showsCompanyProgress: boolean;
   suggestsArticles: boolean;
 }
 
@@ -13905,6 +13968,19 @@ export type MyAttachmentsUploadBody = {
 export type ProfileUploadAvatarBody = {
   /** The cropped image (PNG, JPEG or WebP), at most 1 MB */
   file: Blob | File;
+};
+
+export type CustomerCompanyProgressPeopleParams = {
+/**
+ * @minimum 1
+ * @maximum 100
+ */
+limit?: number;
+/**
+ * @minLength 1
+ * @maxLength 200
+ */
+cursor?: string;
 };
 
 export type MyEscalationsListParams = {

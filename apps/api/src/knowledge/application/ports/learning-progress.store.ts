@@ -54,6 +54,8 @@ export interface Completer {
 export interface LearningProgressStore {
   /** What the person completed in these products, all together. */
   of(contactId: string, productIds: readonly string[]): Promise<LearningProgress>;
+  /** The same of each of these people, by their id; whoever did nothing in them is not named. */
+  ofPeople(contactIds: readonly string[], productIds: readonly string[]): Promise<ReadonlyMap<string, LearningProgress>>;
   /** Each article once. A publication newer than the one they had completed takes its place, and its day; the same one or an older one changes nothing. */
   complete(article: CompletedArticle): Promise<void>;
   /** Each exam once: whoever passed it, passed it, and doing it again changes nothing. */

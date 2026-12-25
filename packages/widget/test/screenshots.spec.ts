@@ -5,6 +5,7 @@ import { copy, expect, test } from './support/fixtures.ts';
 import type { Page, Route } from '@playwright/test';
 import { DEMO_EXAMS } from '../dev/demo-articles.ts';
 import type { DemoExam } from '../dev/demo-articles.ts';
+import { DEMO_PEOPLE } from '../dev/demo-people.ts';
 import { DEFAULT_APPEARANCE } from '../dev/fake-api.ts';
 
 /**
@@ -348,6 +349,67 @@ for (const [device, viewport] of Object.entries({ ...viewports, narrow: { width:
       await part('certificate-button').last().click();
       await expect(part('annulled')).toBeVisible();
       await shoot('annulled');
+    });
+  }
+}
+
+// ADR-0170 §10: the people of the company, for whoever follows them: the button beside «Mis certificados», the list, by pages too, and what some of them did.
+for (const [device, viewport] of Object.entries({ ...viewports, narrow: { width: 320, height: 640 } })) {
+  for (const theme of device === 'narrow' ? ['light'] : ['light', 'dark']) {
+    test(`academy company, ${device}, ${theme}: offered, listed, by pages, and what each did`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      const academy = page.locator('tasuke-academy');
+      const part = (name: string) => academy.locator(`[part~="${name}"]`);
+      const shoot = (view: string) => page.screenshot({ path: `${directory}/academy-${device}-${theme}-company-${view}.png`, fullPage: true });
+      const open = async () => {
+        await page.goto(`/demo/academy.html?customer=follower-${device}-${theme}&theme=${theme}&follows=1`);
+        await expect(part('section')).toHaveCount(4);
+        await page.evaluate(() => document.fonts.ready);
+      };
+      await open();
+      await shoot('home');
+      await part('path-button').last().click();
+      await part('path-continue').click();
+      for (const onwards of ['next', 'to-path']) {
+        await part('complete').click();
+        await part(onwards).click();
+      }
+      await part('back').click();
+      await expect(part('my-certificates')).toBeVisible();
+      await shoot('home-with-certificates');
+      await part('company-progress').click();
+      await expect(part('person-button')).toHaveCount(DEMO_PEOPLE.length);
+      await shoot('list');
+      for (const [at, view] of ['person', 'person-few', 'person-long-name'].entries()) {
+        await part('person-button').nth(at).click();
+        await expect(part('person-articles')).toBeVisible();
+        await shoot(view);
+        await part('back').click();
+      }
+      await part('person-button').nth(5).click();
+      await expect(part('person-paths')).toBeVisible();
+      await shoot('person-exam-only');
+
+      await page.route('**/company-progress/people?*', (route: Route) => route.continue({ url: route.request().url().replace('limit=100', 'limit=3') }));
+      await open();
+      await part('company-progress').click();
+      await expect(part('more-people')).toBeVisible();
+      await shoot('pages');
+      await page.route('**/company-progress/people?*cursor=*', (route: Route) => route.abort());
+      await part('more-people').click();
+      await expect(part('more-error')).toBeVisible();
+      await shoot('page-failed');
+
+      await page.route('**/company-progress/people?*', (route: Route) => route.fulfill({ json: { total: 0, items: [], nextCursor: null } }));
+      await open();
+      await part('company-progress').click();
+      await expect(academy.getByText(copy('academy.noPeopleTitle'))).toBeVisible();
+      await shoot('nobody');
+      await page.route('**/company-progress/people?*', (route: Route) => route.fulfill({ status: 403, contentType: 'application/problem+json', json: { type: 'about:blank', title: 'Not allowed', status: 403, code: 'COMPANY_PROGRESS_NOT_ALLOWED' } }));
+      await open();
+      await part('company-progress').click();
+      await expect(academy.getByText(copy('academy.companyGone'))).toBeVisible();
+      await shoot('gone');
     });
   }
 }

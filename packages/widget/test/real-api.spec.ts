@@ -235,6 +235,44 @@ test.describe('the widget against the real API', () => {
     expect(await agent.articlesCompletions(second)).toMatchObject({ total: 1 });
   });
 
+  // ADR-0170 §10 on the real API: whoever their product says that follows the company sees what its people completed, while the product shows it.
+  test('shows what the people of the company completed to whoever follows them, while the product wants @critical', async ({ page, host, realStack }) => {
+    const agent = agentOf(realStack);
+    const article = await publishArticle(page, realStack, { title: 'Firmar un documento', summary: 'Desde la obra.', opening: 'Abre **Documentos**.' });
+    const academy = page.locator('tasuke-academy');
+    const following = academy.locator('[part~="company-progress"]');
+    const open = async (customer: string, name: string, query: Record<string, string> = {}) => {
+      await page.goto(`/harness/academy.html?${new URLSearchParams({ customer, name, api: realStack.apiUrl, product: realStack.productId, ...query }).toString()}`);
+      await expect(academy.locator('h2').first()).toBeVisible();
+    };
+    const follow = () => open(`${host.customer}-boss`, 'Marta Jefa', { follows: '1' });
+    await open(host.customer, 'Elisa Prado', { 'tasuke-article': article });
+    await academy.getByRole('button', { name: copy('academy.complete') }).click();
+    await expect(academy.locator('[part~="completed"]')).toBeFocused();
+    await follow();
+    await expect(academy.locator('[part~="section"]').first()).toBeVisible();
+    await expect(following).toHaveCount(0); // nobody turned it on yet
+
+    await agent.knowledgeProductsChangeSettings(realStack.productId, { showsCompanyProgress: true });
+    await open(host.customer, 'Elisa Prado');
+    await expect(academy.locator('[part~="section"]').first()).toBeVisible();
+    await expect(following).toHaveCount(0); // the token does not say that she follows it
+    await follow();
+    await following.click();
+    const elisa = academy.locator('[part~="person-button"]').filter({ hasText: 'Elisa Prado' });
+    await expect(elisa).toContainText(/Completó 1 artículo\s+Último avance: /);
+    await expect(academy.locator('[part~="person-button"]').filter({ hasText: 'Marta Jefa' })).toHaveCount(0); // she completed nothing
+    await elisa.click();
+    await expect(academy.locator('[part~="person-articles"]')).toContainText(/Firmar un documento\s+Completado el /);
+    await expect(academy).not.toContainText('@');
+
+    await agent.knowledgeProductsChangeSettings(realStack.productId, { showsCompanyProgress: false });
+    await academy.locator('[part~="back"]').click();
+    await elisa.click();
+    await expect(academy).toContainText(copy('academy.companyGone'));
+    await expect(academy.getByRole('button', { name: copy('common.retry') })).toHaveCount(0);
+  });
+
   // ADR-0170 §6 to §8 on the real API: the exam an editor writes is corrected there, says what to review, completes its article once passed, gives its certificate, whose person makes it public
   // at the address for the customers, and the editor sees who passed it and annuls it.
   test('asks the exam of an article, corrects it, completes the article once it is passed and gives its certificate, public while its person wants @critical', async ({ page, context, host, realStack }) => {

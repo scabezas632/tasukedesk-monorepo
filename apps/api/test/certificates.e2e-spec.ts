@@ -231,7 +231,7 @@ describe('the certificates of the academy (ADR-0170 §7)', () => {
     expect(await read()).toMatchObject({ sharesCertificates: true, academyName: 'Academia iBuilder' });
     await w.dispatcher.drain();
     const audited = await w.connection.collection('audit_entries').find({ eventType: 'knowledge.settings-changed', 'facts.keys': 'sharesCertificates' }).toArray();
-    expect(audited.map(({ facts }) => facts as unknown)).toEqual([{ productId: w.productA, keys: ['sharesCertificates'], suggestsArticles: false, sharesCertificates: true }]);
+    expect(audited.map(({ facts }) => facts as unknown)).toEqual([{ productId: w.productA, keys: ['sharesCertificates'], suggestsArticles: false, sharesCertificates: true, showsCompanyProgress: false }]);
   });
 
   it('answers at the address for the customers with its logo, where nothing else does, and that of the installation leads there', async () => {

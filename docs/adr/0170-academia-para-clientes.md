@@ -7,7 +7,8 @@
   `<tasuke-academy>` con los artículos por tema, el buscador, «¿Te sirvió?» y el nombre de la academia; «Insertar
   artículo» en la respuesta, con la dirección de la página; las rutas con el avance de cada cliente; los videos con su
   almacén; el examen; el certificado en «Mis certificados», con su enlace público, y la dirección para clientes, que por
-  ahora sirve solo las páginas de los certificados. Faltan las etapas 3 a 5)
+  ahora sirve solo las páginas de los certificados. De la 3: «Avance de tu empresa», persona por persona. Faltan verlo por
+  ruta y por artículo, y las etapas 4 y 5)
 - Fecha: 2026-12-24
 - Decidido por el dueño del producto, 2026-12-24:
   - Tasuke Desk tendrá una academia para clientes, hecha desde cero. La documentación interna sigue en Notion.
@@ -458,11 +459,22 @@ La academia suma datos nuevos de cada persona: avance, intentos, votos y certifi
 - **Ella ve todo lo suyo, y sabe quién más.** Antes de guardar su primer avance, la academia le avisa que el equipo del
   producto y su empresa pueden ver qué completó y qué aprobó.
 - **Su empresa ve qué completó o aprobó, y cuándo.** Nunca sus respuestas, su nota ni los intentos que no aprobó, y solo
-  de quienes hoy pertenecen a esa empresa. Llega en la etapa 3:
-  - Lo ve, dentro de la academia, quien el producto marca en su token con `companyScope` (ADR-0023). Hoy esa marca no
-    cambia nada en Tasuke Desk.
+  de quienes hoy pertenecen a esa empresa (etapa 3):
+  - Lo ve, dentro de la academia, quien el producto marca en su token con `companyScope` (ADR-0023). Es lo único que esa
+    marca abre hoy en Tasuke Desk: no muestra los tickets de nadie más.
   - Cada producto lo enciende con «Las empresas ven el avance de su gente» *(propuesto)*, apagado por defecto. Así nadie
     gana ese acceso por una marca que su producto ya enviaba.
+  - Al implementarlo se fijó que:
+    - **Aparece quien completó o aprobó algo** de lo que hoy está publicado, también quien sigue la capacitación. A quien no
+      hizo nada no se lo nombra, así que la lista no dice quién falta.
+    - **Cuenta todo lo que hizo esa persona,** también antes de encenderlo o de llegar a esa empresa. Si cambia de empresa,
+      deja de verlo la anterior desde que Tasuke Desk tiene la nueva: un token que nombra una que no está registrada no la
+      cambia ([ADR-0032](0032-contactos-resolucion-y-administracion.md)).
+    - **La marca vale para la empresa que nombra el token.** Si no está registrada en Tasuke Desk, no abre nada, aunque la
+      persona ya tenga otra. Si el token no nombra ninguna, vale la que esa persona tiene.
+    - **Nunca lleva el correo.** Si el producto no manda un nombre, o manda un correo en su lugar, la persona aparece sin él.
+    - Con el token de un grupo se ve lo de cada producto activo que lo encendió.
+    - Encenderlo o apagarlo queda en la auditoría; leerlo, no.
 - **El panel no muestra las respuestas de nadie.** De cada pregunta dice cuánta gente la falla, sin nombres.
 - **Borrado desde la primera versión:** el administrador del producto puede eliminar todo lo que la academia guarda de
   una persona. Hace falta por la Ley 21.719 y porque Tasuke Desk todavía no sabe borrar un contacto.

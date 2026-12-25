@@ -29,7 +29,7 @@ describe('the articles suggested in the widget (ADR-0170 §4)', () => {
       await settings(other, 'patch').send({ suggestsArticles: true }).expect(403);
     }
     await settings(customer).expect(401);
-    const none = { suggestsArticles: false, academyName: null, academyUrl: null, sharesCertificates: false, certificateAddress: { url: 'http://localhost:3000', forCustomers: false } };
+    const none = { suggestsArticles: false, academyName: null, academyUrl: null, sharesCertificates: false, showsCompanyProgress: false, certificateAddress: { url: 'http://localhost:3000', forCustomers: false } };
     expect(knowledgeSettingsSchema.parse((await settings(boss).expect(200)).body)).toEqual(none);
     expect((await form(customer)).suggestsArticles).toBe(false);
     expect(await suggested(customer, { topicId })).toEqual([]);
@@ -44,7 +44,7 @@ describe('the articles suggested in the widget (ADR-0170 §4)', () => {
     expect(await suggested(customer, { topicId })).toEqual([]);
     await w.dispatcher.drain();
     const audited = await w.connection.collection('audit_entries').find({ eventType: 'knowledge.settings-changed' }, { sort: { aggregateVersion: 1 } }).toArray();
-    expect(audited.map((entry) => entry['facts'] as unknown)).toEqual([true, false].map((suggestsArticles) => ({ productId: w.productA, keys: ['suggestsArticles'], suggestsArticles, sharesCertificates: false })));
+    expect(audited.map((entry) => entry['facts'] as unknown)).toEqual([true, false].map((suggestsArticles) => ({ productId: w.productA, keys: ['suggestsArticles'], suggestsArticles, sharesCertificates: false, showsCompanyProgress: false })));
   });
 
   it('refines them with what the customer writes, which reaches neither the database nor the log', async () => {

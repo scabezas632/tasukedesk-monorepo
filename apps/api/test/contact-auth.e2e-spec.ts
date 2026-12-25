@@ -182,6 +182,8 @@ describe('customer authentication through the app (ADR-0023)', () => {
     expect(withoutAsking.companyScope).toBe(false);
     const noCompany = (await whoAmI(await customerToken({ claims: { sub: 'someone-else', email: 'x@other.example.org', company: 'Nobody S.A.', companyScope: true } })).expect(200)).body as { companyScope: boolean };
     expect(noCompany.companyScope).toBe(false); // a scope without a company means nothing
+    const elsewhere = (await whoAmI(await customerToken({ claims: { company: 'Nobody S.A.', companyScope: true } })).expect(200)).body as { companyScope: boolean };
+    expect(elsewhere.companyScope).toBe(false); // nor does one of a company that is not the one of the contact
   });
 
   it('keeps the contacts of two products apart: the same external user id in each is a different contact', async () => {

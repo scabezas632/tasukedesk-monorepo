@@ -6,6 +6,7 @@ export const KNOWLEDGE_AUTHOR_DIRECTORY = Symbol('KnowledgeAuthorDirectory');
 export const KNOWLEDGE_CUSTOMER_SOURCE = Symbol('KnowledgeCustomerSource');
 export const KNOWLEDGE_READER_DIRECTORY = Symbol('KnowledgeReaderDirectory');
 export const KNOWLEDGE_READER_NAMES = Symbol('KnowledgeReaderNames');
+export const COMPANY_PEOPLE_DIRECTORY = Symbol('CompanyPeopleDirectory');
 export const KNOWLEDGE_APPEARANCE_DIRECTORY = Symbol('KnowledgeAppearanceDirectory');
 /** Another `KnowledgeAppearanceDirectory`: with the logos where the public pages are, the only place they load them from. */
 export const KNOWLEDGE_PUBLIC_PAGE_APPEARANCE_DIRECTORY = Symbol('KnowledgePublicPageAppearanceDirectory');

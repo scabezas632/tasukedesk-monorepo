@@ -13,6 +13,7 @@ import type { KnowledgeSettingsRepository } from '../domain/knowledge-settings.r
 import type { LearningPathRepository } from '../domain/learning-path.repository.js';
 import { articlesOn, shelvesOf } from '../domain/topic-shelves.js';
 import type { TopicShelf, TopicShelves } from '../domain/topic-shelves.js';
+import { showingCompanyTo } from './company-progress.js';
 import { heldBy } from './customer-certificates.js';
 import { inAcademy, offeredPaths, progressOf } from './customer-paths.js';
 import type { AcademyArticle, OfferedPath } from './customer-paths.js';
@@ -28,7 +29,7 @@ export const ARTICLES_SHOWN_IN_SECTION = 5;
 
 export interface AcademyDeps {
   readonly articles: Pick<ArticleRepository, 'listPublished'>;
-  readonly settings: Pick<KnowledgeSettingsRepository, 'academyNames'>;
+  readonly settings: Pick<KnowledgeSettingsRepository, 'academyNames' | 'showingCompanyProgress'>;
   readonly customers: Pick<KnowledgeCustomerSource, 'academyOf'>;
   readonly topics: KnowledgeTopicDirectory;
   readonly paths: Pick<LearningPathRepository, 'listPublished'>;
@@ -81,6 +82,8 @@ export interface AcademyView {
   readonly sections: ReadonlyArray<{ readonly id: string; readonly label: string | null; readonly articleCount: number; readonly articles: readonly AcademyArticle[] }>;
   /** How many there are in «Mis certificados» (§8), which is not told of while it is empty. */
   readonly certificateCount: number;
+  /** Whether they see what the people of their company completed and passed (§10). */
+  readonly companyProgress: boolean;
 }
 
 /** ADR-0170 §2, §5, §8: what a customer finds when they open the academy: its paths, its sections with something to read, and the first articles of each. */
@@ -89,11 +92,11 @@ export class GetAcademy {
 
   async execute({ actor }: { readonly actor: ActorRef }): Promise<AcademyView> {
     const found = await this.deps.customers.academyOf(actor);
-    if (found.isNone()) return { name: null, paths: [], sections: [], certificateCount: 0 };
+    if (found.isNone()) return { name: null, paths: [], sections: [], certificateCount: 0, companyProgress: false };
     const academy = found.unwrap();
     const { productIds, aliases } = academy;
     const [productId] = aliases === undefined ? productIds : [];
-    const [names, libraries, paths, exams, certifying, progress, issued] = await Promise.all([
+    const [names, libraries, paths, exams, certifying, progress, issued, showingCompany] = await Promise.all([
       this.deps.settings.academyNames(productIds),
       librariesOf(this.deps, productIds),
       this.deps.paths.listPublished(productIds),
@@ -101,6 +104,7 @@ export class GetAcademy {
       this.deps.exams.certifyingArticles(productIds),
       progressOf(this.deps.progress, actor, productIds),
       actor.type === 'CONTACT' ? this.deps.certificates.listOf(actor.contactId, productIds) : [],
+      showingCompanyTo(this.deps.settings, actor, productIds),
     ]);
     const giving = { names, articles: new Map([...libraries].map(([id, { articles }]) => [id, articles])), certifying, paths, exams };
     return {
@@ -111,6 +115,7 @@ export class GetAcademy {
         return { id, label, articleCount: articles.length, articles: articles.slice(0, ARTICLES_SHOWN_IN_SECTION).map(inAcademy(progress)) };
       }),
       certificateCount: heldBy(issued, earnedCertificates(giving, progress)).length,
+      companyProgress: showingCompany.length > 0,
     };
   }
 }

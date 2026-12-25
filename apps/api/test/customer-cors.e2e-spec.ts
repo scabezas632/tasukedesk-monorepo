@@ -36,6 +36,9 @@ describe('CORS of the customer routes (ADR-0044)', () => {
       ['/v1/me/academy', 'GET'],
       ['/v1/me/academy/sections/01a', 'GET'],
       ['/v1/me/article-search', 'POST'],
+      // ADR-0170 §10: what the people of the customer's company did, and one of them.
+      ['/v1/me/company-progress/people', 'GET'],
+      ['/v1/me/company-progress/people/01a', 'GET'],
       ['/v1/me/article-suggestions', 'POST'],
       ['/v1/me/article-suggestions/shown', 'POST'],
       ['/v1/me/articles/01a', 'GET'],

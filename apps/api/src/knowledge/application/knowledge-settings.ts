@@ -36,7 +36,7 @@ export interface ChangeKnowledgeSettingsCommand {
   readonly correlationId?: string | undefined;
 }
 
-/** ADR-0170 §4, §7, §8, §9: who administers the product turns its suggestions and the public links of its certificates on and off, names its academy and says where it is. Left as they were, nothing is written. */
+/** ADR-0170 §4, §7, §8, §9, §10: who administers the product turns its suggestions, the public links of its certificates and what a company sees of its people on and off, names its academy and says where it is. Left as they were, nothing is written. */
 export class ChangeKnowledgeSettings {
   constructor(
     private readonly deps: {

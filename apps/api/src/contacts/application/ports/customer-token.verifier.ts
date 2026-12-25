@@ -40,7 +40,7 @@ export interface CustomerTokenClaims {
   readonly displayName: string;
   /** The optional `company` claim: the NAME of a company, matched against the registry; never creates one. */
   readonly companyName?: string;
-  /** True only when the product sent `companyScope: true`: the customer may see their company's tickets too. */
+  /** True only when the product sent `companyScope: true`: the customer follows their company. Today it opens the progress of its training (ADR-0170 §10) and no ticket of anybody else. */
   readonly companyScope: boolean;
   /** ADR-0118 §7, §8: the options and context the product signed, present only when the token carries one of the claims. Never part of the contact. */
   readonly tokenData?: CustomerTokenData;

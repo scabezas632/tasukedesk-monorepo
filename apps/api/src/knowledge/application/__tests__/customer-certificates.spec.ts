@@ -181,7 +181,7 @@ describe('the certificates of a customer', () => {
   });
 
   it('are counted in the academy, which leads to them, as many as the list has', async () => {
-    const academy = new GetAcademy({ ...deps, topics: { topicsOf: () => Promise.resolve([]) } });
+    const academy = new GetAcademy({ ...deps, settings, topics: { topicsOf: () => Promise.resolve([]) } });
     const seen = async (actor: ActorRef = customer()) => [(await academy.execute({ actor })).certificateCount, (await listed(actor)).length];
     expect(await seen()).toEqual([0, 0]);
     const [kept, left] = [await earned('Entrar'), await earned('Salir')];

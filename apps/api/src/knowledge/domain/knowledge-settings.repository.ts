@@ -8,6 +8,8 @@ export interface KnowledgeSettingsRepository {
   of(productId: string): Promise<KnowledgeSettings>;
   /** What each of these products calls its academy (ADR-0170 §8); one that did not name it is left out. */
   academyNames(productIds: readonly string[]): Promise<ReadonlyMap<string, string>>;
+  /** In which of these products the companies see the progress of their people (ADR-0170 §10). */
+  showingCompanyProgress(productIds: readonly string[]): Promise<readonly string[]>;
   /** Writes them with their events (ADR-0021), conditional on the version they were loaded with. */
   save(settings: KnowledgeSettings): Promise<Result<void, ConcurrencyError>>;
 }

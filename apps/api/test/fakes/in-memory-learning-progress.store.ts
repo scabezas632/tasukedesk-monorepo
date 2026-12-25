@@ -20,6 +20,11 @@ export class InMemoryLearningProgressStore implements LearningProgressStore {
     return Promise.resolve({ articles: new Map(rows.flatMap(({ articles }) => [...articles])), paths: new Map(rows.flatMap(({ paths }) => [...paths])), exams: new Map(rows.flatMap(({ exams }) => [...exams])) });
   }
 
+  async ofPeople(contactIds: readonly string[], productIds: readonly string[]): Promise<ReadonlyMap<string, LearningProgress>> {
+    const known = contactIds.filter((contactId) => productIds.some((productId) => this.rows.get(keyOf(contactId, productId)) !== undefined));
+    return new Map(await Promise.all(known.map(async (contactId) => [contactId, await this.of(contactId, productIds)] as const)));
+  }
+
   complete({ contactId, productId, articleId, number, at }: CompletedArticle): Promise<void> {
     const row = this.rows.get(keyOf(contactId, productId)) ?? { contactId, productId, ...NO_PROGRESS };
     const had = row.articles.get(articleId);

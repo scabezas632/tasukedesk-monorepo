@@ -22,6 +22,8 @@ export interface KnowledgeSettingsValues {
   readonly academyUrl: string | null;
   /** ADR-0170 §7, «Certificados con enlace público»: whether a person may make theirs public. Off, no page of one answers, not even of those they had made public. */
   readonly sharesCertificates: boolean;
+  /** ADR-0170 §10, «Las empresas ven el avance de su gente»: whether who follows the training of a company sees what its people completed and passed. */
+  readonly showsCompanyProgress: boolean;
 }
 
 /** Those that change; the others stay as they are. */
@@ -41,14 +43,14 @@ function parseName(raw: string | null): Result<string | null, InvalidKnowledgeSe
   return name.isErr() ? Err(new InvalidKnowledgeSettingsError('academyName', name.unwrapErr())) : Ok(name.unwrap() === '' ? null : name.unwrap());
 }
 
-/** What each product decides of its academy (ADR-0170 §4, §7, §8). One per product, with its id; a product that never changed them keeps none, and has everything off. */
+/** What each product decides of its academy (ADR-0170 §4, §7, §8, §10). One per product, with its id; a product that never changed them keeps none, and has everything off. */
 export class KnowledgeSettings extends AggregateRoot<string> {
   private constructor(private state: KnowledgeSettingsSnapshot) {
     super(state.productId, state.version);
   }
 
   static initial(productId: string): KnowledgeSettings {
-    return new KnowledgeSettings({ productId, version: 0, suggestsArticles: false, academyName: null, academyUrl: null, sharesCertificates: false, updatedAt: null, updatedBy: null });
+    return new KnowledgeSettings({ productId, version: 0, suggestsArticles: false, academyName: null, academyUrl: null, sharesCertificates: false, showsCompanyProgress: false, updatedAt: null, updatedBy: null });
   }
 
   static fromSnapshot(snapshot: KnowledgeSettingsSnapshot): KnowledgeSettings {
@@ -56,21 +58,22 @@ export class KnowledgeSettings extends AggregateRoot<string> {
   }
 
   get values(): KnowledgeSettingsValues {
-    const { suggestsArticles, academyName, academyUrl, sharesCertificates } = this.state;
-    return { suggestsArticles, academyName, academyUrl, sharesCertificates };
+    const { suggestsArticles, academyName, academyUrl, sharesCertificates, showsCompanyProgress } = this.state;
+    return { suggestsArticles, academyName, academyUrl, sharesCertificates, showsCompanyProgress };
   }
 
   /** Records nothing when they are as they were; the event says which changed, and never the name nor the address. */
   change(changes: KnowledgeSettingsChanges, ctx: DomainContext): Result<void, InvalidKnowledgeSettingsError> {
-    const { suggestsArticles = this.state.suggestsArticles, sharesCertificates = this.state.sharesCertificates, academyName = this.state.academyName, academyUrl = this.state.academyUrl } = changes;
+    const { suggestsArticles = this.state.suggestsArticles, sharesCertificates = this.state.sharesCertificates, showsCompanyProgress = this.state.showsCompanyProgress } = changes;
+    const { academyName = this.state.academyName, academyUrl = this.state.academyUrl } = changes;
     const [name, url] = [parseName(academyName), parseAcademyUrl(academyUrl)];
     if (name.isErr()) return Err(name.unwrapErr());
     if (url.isErr()) return Err(url.unwrapErr());
-    const values: KnowledgeSettingsValues = { suggestsArticles, academyName: name.unwrap(), academyUrl: url.unwrap(), sharesCertificates };
-    const keys = (['suggestsArticles', 'academyName', 'academyUrl', 'sharesCertificates'] as const).filter((key) => values[key] !== this.state[key]);
+    const values: KnowledgeSettingsValues = { suggestsArticles, academyName: name.unwrap(), academyUrl: url.unwrap(), sharesCertificates, showsCompanyProgress };
+    const keys = (['suggestsArticles', 'academyName', 'academyUrl', 'sharesCertificates', 'showsCompanyProgress'] as const).filter((key) => values[key] !== this.state[key]);
     if (keys.length === 0) return Ok(undefined);
     this.state = { ...this.state, ...values, updatedAt: ctx.now, updatedBy: ctx.actor.type === 'AGENT' ? ctx.actor.agentId : null };
-    this.record(eventOf(KNOWLEDGE_SETTINGS_CHANGED, { type: 'KnowledgeSettings', id: this.id, productId: this.id }, { productId: this.id, keys, suggestsArticles, sharesCertificates }, ctx));
+    this.record(eventOf(KNOWLEDGE_SETTINGS_CHANGED, { type: 'KnowledgeSettings', id: this.id, productId: this.id }, { productId: this.id, keys, suggestsArticles, sharesCertificates, showsCompanyProgress }, ctx));
     return Ok(undefined);
   }
 

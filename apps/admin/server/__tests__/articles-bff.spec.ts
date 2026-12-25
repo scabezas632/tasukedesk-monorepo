@@ -56,17 +56,17 @@ describe('the articles of Dojo (ADR-0170 §1)', () => {
   it('reads and changes what the product decided of its academy, one setting or several, and refuses what is none of them', async () => {
     const path = `/v1/knowledge/products/${PRODUCT}/settings`;
     const route = `/api/knowledge/products/${PRODUCT}/settings`;
-    const settings = { suggestsArticles: false, academyName: null, academyUrl: null, sharesCertificates: false, certificateAddress: { url: 'https://academia.example.com', forCustomers: true } };
+    const settings = { suggestsArticles: false, academyName: null, academyUrl: null, sharesCertificates: false, showsCompanyProgress: false, certificateAddress: { url: 'https://academia.example.com', forCustomers: true } };
     api.stub('GET', path, { status: 200, body: settings });
     expect(await (await send(jar, route)).json()).toEqual(settings);
-    for (const changes of [{ suggestsArticles: true }, { sharesCertificates: true }, { academyName: 'Academia Obralia', academyUrl: 'https://app.obralia.example/academia' }, { academyName: null, academyUrl: null }]) {
+    for (const changes of [{ suggestsArticles: true }, { sharesCertificates: true }, { showsCompanyProgress: true }, { academyName: 'Academia Obralia', academyUrl: 'https://app.obralia.example/academia' }, { academyName: null, academyUrl: null }]) {
       api.clearCalls();
       api.stub('PATCH', path, { status: 204 });
       expect((await mutate(jar, 'PATCH', route, changes)).status).toBe(204);
       expect(callTo('PATCH', path)?.body).toEqual(changes);
     }
     api.clearCalls();
-    for (const body of [{ suggestsArticles: 'yes' }, { sharesCertificates: 'yes' }, { academyName: 'a'.repeat(321) }, { academyUrl: 'a'.repeat(2001) }, { academyUrl: 1 }, { suggestsArticles: true, other: 1 }]) expect((await mutate(jar, 'PATCH', route, body)).status).toBe(422);
+    for (const body of [{ suggestsArticles: 'yes' }, { sharesCertificates: 'yes' }, { showsCompanyProgress: 'yes' }, { academyName: 'a'.repeat(321) }, { academyUrl: 'a'.repeat(2001) }, { academyUrl: 1 }, { suggestsArticles: true, other: 1 }]) expect((await mutate(jar, 'PATCH', route, body)).status).toBe(422);
     expect(api.calls).toEqual([]);
   });
 

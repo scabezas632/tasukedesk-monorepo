@@ -60,6 +60,19 @@ export function learningProgressStoreContract(make: () => Promise<LearningProgre
     expect([...(await world.progress.of(ANA, [PRODUCT])).articles.keys()]).toEqual([ENTER]);
   });
 
+  it('tells what each of several people did in these products, and names nobody who did nothing there', async () => {
+    await complete(ENTER, 3);
+    await complete(KEYS, 4, { productId: OTHER_PRODUCT });
+    await finish([KEYS], 4, { productId: OTHER_PRODUCT });
+    await pass(PATH, 5, BETO);
+    await complete(INVITE, 6, { contactId: CARLA, productId: OTHER_PRODUCT });
+    const [both, one] = [await world.progress.ofPeople([ANA, BETO, CARLA, id('e4')], [PRODUCT, OTHER_PRODUCT]), await world.progress.ofPeople([ANA, CARLA], [PRODUCT])];
+    expect(new Set(both.keys())).toEqual(new Set([ANA, BETO, CARLA]));
+    for (const contactId of [ANA, BETO, CARLA]) expect(both.get(contactId)).toEqual(await world.progress.of(contactId, [PRODUCT, OTHER_PRODUCT]));
+    expect(one).toEqual(new Map([[ANA, await world.progress.of(ANA, [PRODUCT])]]));
+    expect([await world.progress.ofPeople([], [PRODUCT]), await world.progress.ofPeople([ANA], [])]).toEqual([new Map(), new Map()]);
+  });
+
   it('finishes a path once, for whoever completed all of it', async () => {
     await complete(ENTER, 1);
     await complete(KEYS, 2);
@@ -160,7 +173,7 @@ export function learningProgressStoreContract(make: () => Promise<LearningProgre
       await finish([ENTER], 2);
       expect(await world.progress.of(ANA, [PRODUCT])).toEqual(NO_PROGRESS);
       expect(await world.progress.completersOf(article(ENTER), { limit: 10 })).toEqual({ total: 0, completers: [] });
-      expect([await world.progress.finishersByPath(PRODUCT), await world.progress.countByProduct(ANA, [PRODUCT])]).toEqual([new Map(), new Map()]);
+      expect([await world.progress.finishersByPath(PRODUCT), await world.progress.countByProduct(ANA, [PRODUCT]), await world.progress.ofPeople([ANA], [PRODUCT])]).toEqual([new Map(), new Map(), new Map()]);
     });
     expect(await pathsOf(ANA)).toEqual(new Map());
   });

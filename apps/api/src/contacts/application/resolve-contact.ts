@@ -50,6 +50,8 @@ export interface ResolvedContact {
   readonly companyId: string | null;
   /** Whether this resolution created the contact. */
   readonly created: boolean;
+  /** The claims name a company that nobody registered: `companyId` is the one the contact had, or that of its domain, and not the one its product speaks of. */
+  readonly claimedCompanyUnknown?: true;
 }
 
 export type ResolveContactError = InvalidContactDataError | ConcurrencyError | ContactAlreadyExistsError;
@@ -136,6 +138,7 @@ export class ResolveContact {
       }
     }
     const claimedCompany = claims?.companyName === undefined ? undefined : await this.companyNamed(claims.companyName);
+    const unknown = claims?.companyName !== undefined && claimedCompany === undefined ? { claimedCompanyUnknown: true as const } : {};
 
     if (contact !== undefined) {
       if (claims !== undefined) {
@@ -154,7 +157,7 @@ export class ResolveContact {
         const saved = await this.contacts.save(contact);
         if (saved.isErr()) return saved;
       }
-      return Ok({ contactId: contact.id, companyId: contact.companyId, created: false });
+      return Ok({ contactId: contact.id, companyId: contact.companyId, created: false, ...unknown });
     }
 
     const companyId = claimedCompany ?? (await this.companyOwning(email)) ?? null; // steps 3 and 4
@@ -164,7 +167,7 @@ export class ResolveContact {
     const newContact = created.unwrap();
     const saved = await this.contacts.save(newContact);
     if (saved.isErr()) return saved;
-    return Ok({ contactId: newContact.id, companyId, created: true });
+    return Ok({ contactId: newContact.id, companyId, created: true, ...unknown });
   }
 
   /** The claims of a token are the product's word on its user: they update the name and the address, unless the address is another contact's. */

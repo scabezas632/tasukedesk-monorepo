@@ -29,6 +29,7 @@ const contactReader: ContactReader = {
   findById: (id): Promise<Option<ContactRow>> => Promise.resolve(Option(contacts.find((c) => c.id === id))),
   findByIds: () => Promise.reject(new Error('not used')),
   findByEmails: () => Promise.reject(new Error('not used')),
+  namesInCompany: () => Promise.reject(new Error('not used')),
 };
 const companyReader: CompanyReader = {
   page: () => Promise.reject(new Error('not used')),

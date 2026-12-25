@@ -127,6 +127,7 @@ export async function startRealStack(signingKeyPem: string, ports: StackPorts): 
     await admin.agentsLinkIdentity(agentId, { provider: ADMIN.provider, subject: person.subject });
     await admin.agentsGrantRole(agentId, productId, { role: 'PRODUCT_ADMIN' });
     await admin.agentsGrantRole(agentId, closedProductId, { role: 'PRODUCT_ADMIN' });
+    await admin.companiesCreate({ name: 'Constructora Ficticia' }); // the one the host says its customers are of
     const configurer = asAgent(ports, await agentToken(ports, person.subject, person.email));
     // ADR-0030: the product may already have its level-1 help desk (CreateProduct seeds one); create it only when it is missing.
     const seeded = (await configurer.teamsList(productId)).items.find((team) => team.level === 1);

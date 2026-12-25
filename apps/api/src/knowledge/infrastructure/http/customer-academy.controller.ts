@@ -25,17 +25,21 @@ export class CustomerAcademyController {
     private readonly getPath: GetCustomerPath,
   ) {}
 
-  /** What the customer finds when they open the academy: its name, if the product gave it one, its paths, with how far they are in each, its sections with something to read, each with its first articles, and how many certificates they have. */
+  /**
+   * What the customer finds when they open the academy: its name, if the product gave it one, its paths, with how far they are in each, its sections with something to read, each with its first
+   * articles, how many certificates they have, and whether they see the progress of their company.
+   */
   @Get('academy')
   @ApiOk(academySchema)
   @ApiProblems(401, 403, 500, 503)
   async home(@CurrentContact() actor: ContactActor): Promise<Academy> {
-    const { name, paths, sections, certificateCount } = await this.getAcademy.execute({ actor });
+    const { name, paths, sections, certificateCount, companyProgress } = await this.getAcademy.execute({ actor });
     return {
       name,
       paths: paths.map(({ finishedAt, exam, ...path }) => ({ ...path, finishedAt: finishedAt?.toISOString() ?? null, exam: offeredExamOrNull(exam) })),
       sections: sections.map(({ articles, ...section }) => ({ ...section, articles: academyArticles(articles) })),
       certificateCount,
+      companyProgress,
     };
   }
 

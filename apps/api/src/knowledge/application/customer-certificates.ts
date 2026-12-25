@@ -11,13 +11,14 @@ import type { ArticleRepository } from '../domain/article.repository.js';
 import { CertificateLinkNotOfferedError, CertificateNotFoundError } from '../domain/certificate.errors.js';
 import type { CertificateAnnulledError, CertificateNameMissingError } from '../domain/certificate.errors.js';
 import type { CertificateRepository } from '../domain/certificate.repository.js';
-import { Certificate, certificateNameOf } from '../domain/certificate.js';
+import { Certificate } from '../domain/certificate.js';
 import type { CertificateFacts, CertificateSnapshot } from '../domain/certificate.js';
 import { earnedCertificates } from '../domain/earned-certificates.js';
 import type { CertifyingAcademy, EarnedCertificate } from '../domain/earned-certificates.js';
 import type { ExamRepository } from '../domain/exam.repository.js';
 import type { KnowledgeSettingsRepository } from '../domain/knowledge-settings.repository.js';
 import type { LearningPathRepository } from '../domain/learning-path.repository.js';
+import { personNameOf } from '../domain/person-name.js';
 import { byTitle } from '../domain/topic-shelves.js';
 import { changeCertificate } from './change-certificate.js';
 import { progressOf } from './customer-paths.js';
@@ -123,7 +124,7 @@ type ViewDeps = Pick<CustomerCertificatesDeps, 'people' | 'appearances' | 'setti
 async function viewOf({ people, appearances, settings, links }: ViewDeps, certificate: CertificateSnapshot): Promise<CustomerCertificate> {
   const { productId, contactId, name, issuedAt } = certificate;
   const [current, { logo }, { values }] = await Promise.all([nameOf(people, contactId), appearances.appearanceOf(productId), settings.of(productId)]);
-  return { ...offerOf(certificate, certificate.earnedOn), name, currentName: certificateNameOf(current) ?? null, logo, issuedAt, publicLink: publicLinkOf(links, certificate, values.sharesCertificates) };
+  return { ...offerOf(certificate, certificate.earnedOn), name, currentName: personNameOf(current) ?? null, logo, issuedAt, publicLink: publicLinkOf(links, certificate, values.sharesCertificates) };
 }
 
 /** The one issued to the customer, while they read the product it is of. */

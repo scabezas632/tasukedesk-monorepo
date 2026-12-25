@@ -99,7 +99,7 @@ test('the administrator gives, changes and removes a role of Dojo in Â«PersonasÂ
   await picture(page, 'personas-desk');
 });
 
-test('the administrator of the product turns the suggestions of the widget on, names its academy and lets its certificates be public, and nobody else has that page @critical', async ({ page, browser }) => {
+test('the administrator of the product turns the suggestions of the widget on, names its academy, lets its certificates be public and shows companies their progress, and nobody else has that page @critical', async ({ page, browser }) => {
   test.setTimeout(90_000);
   const world = await seedWorkspace();
   await signIn(page, world.agent);
@@ -122,10 +122,15 @@ test('the administrator of the product turns the suggestions of the widget on, n
   await certificates.press('Space');
   await expect(page.getByText(message('dojo.settings.certificates.on'))).toBeVisible();
   await expect(certificates).toBeFocused(); // while it was sent, too
+  const companies = page.getByRole('switch', { name: message('dojo.settings.companies.label') });
+  await expect(companies).not.toBeChecked();
+  await companies.press('Space');
+  await expect(page.getByText(message('dojo.settings.companies.on'))).toBeVisible();
   await page.reload();
   await expect(suggestions).toBeChecked();
   await expect(name).toHaveValue('Academia Obralia');
   await expect(certificates).toBeChecked();
+  await expect(companies).toBeChecked();
   await picture(page, 'dojo-settings-on');
 
   const other = await (await browser.newContext({ locale: 'es-ES', timezoneId: 'UTC' })).newPage();

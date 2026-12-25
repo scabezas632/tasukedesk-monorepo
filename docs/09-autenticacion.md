@@ -660,8 +660,10 @@ El producto firma un JWT corto, con algoritmo asimétrico, con los datos de su u
 (URL de JWKS configurada por producto; clave pública configurada solo si el producto no tiene
 JWKS), exige que `iss` coincida con el emisor configurado del producto que identifica el
 `product-key` del widget, y el `ContactResolver` mapea las claims a un contacto (`productId` +
-`sub`). No se consulta ningún directorio de usuarios. Solo ve sus tickets, o los de su empresa
-si el producto lo indica explícitamente. Los tokens de cliente y de agente nunca son
+`sub`). No se consulta ningún directorio de usuarios. Solo ve sus tickets. Con `companyScope` en su token, que solo vale si
+tiene una empresa y, cuando el token nombra una, si está registrada, ve en la academia el avance de la gente de esa empresa,
+donde el producto lo haya encendido
+([ADR-0170](adr/0170-academia-para-clientes.md) §10); esa marca todavía no le muestra los tickets de nadie más. Los tokens de cliente y de agente nunca son
 intercambiables (audiencia y configuración de emisores distintas). Ver ADR-0023.
 
 `ContactAuthGuard` (ADR-0023, detalles en ADR-0032): el `product-key` del widget (por ahora, el id del
