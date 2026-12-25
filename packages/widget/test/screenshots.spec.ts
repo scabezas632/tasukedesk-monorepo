@@ -197,9 +197,9 @@ test('the articles offered before a request, one open and the request it solved,
 // ADR-0170 §8: the academy in a page of the host.
 for (const [device, viewport] of Object.entries({ ...viewports, narrow: { width: 320, height: 640 } })) {
   for (const theme of device === 'narrow' ? ['light'] : ['light', 'dark']) {
-    test(`academy, ${device}, ${theme}: its home, what a search finds, a section and an article`, async ({ page }) => {
+    test(`academy, ${device}, ${theme}: its home, what a search finds, a section, an article and a path`, async ({ page }) => {
       await page.setViewportSize(viewport);
-      await page.goto(`/demo/academy.html?customer=demo-customer&theme=${theme}`);
+      await page.goto(`/demo/academy.html?customer=academy-${device}-${theme}&theme=${theme}`); // a customer each: they complete articles
       const academy = page.locator('tasuke-academy');
       await expect(academy.locator('[part~="section"]')).toHaveCount(4);
       await page.evaluate(() => document.fonts.ready);
@@ -219,6 +219,33 @@ for (const [device, viewport] of Object.entries({ ...viewports, narrow: { width:
       await expect(academy.locator('[part~="inline-image"]')).toBeVisible();
       await academy.getByRole('button', { name: copy('academy.yes'), exact: true }).click();
       await shoot('article');
+      await academy.locator('[part~="back"]').click();
+      await academy.locator('[part~="back"]').click();
+      await academy.locator('[part~="path-button"]').first().click();
+      await academy.locator('[part~="path-continue"]').click();
+      await expect(academy.locator('[part~="complete"]')).toBeVisible();
+      await shoot('path-article');
+      await academy.locator('[part~="complete"]').click();
+      await expect(academy.locator('[part~="completed"]')).toBeFocused();
+      await academy.locator('[part~="next"]').click();
+      await academy.locator('[part~="complete"]').click();
+      await expect(academy.locator('[part~="completed"]')).toBeFocused();
+      await shoot('path-article-completed');
+      await academy.locator('[part~="back"]').click();
+      await expect(academy.locator('[part~="path-progress"]')).toContainText('2');
+      await shoot('path');
+      await academy.locator('[part~="back"]').click();
+      await academy.locator('[part~="path-button"]').last().click();
+      await academy.locator('[part~="path-continue"]').click();
+      for (const onwards of ['next', 'to-path']) {
+        await academy.locator('[part~="complete"]').click();
+        await expect(academy.locator('[part~="completed"]')).toBeFocused();
+        await academy.locator(`[part~="${onwards}"]`).click();
+      }
+      await expect(academy.locator('[part~="path-progress"]')).toContainText('Completada');
+      await academy.locator('[part~="back"]').click();
+      await expect(academy.locator('[part~="path-button"]').last()).toContainText('Completada');
+      await shoot('home-with-progress');
     });
   }
 }

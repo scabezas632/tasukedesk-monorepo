@@ -1,0 +1,222 @@
+import { academyArticleListSchema, academyPathSchema, academySchema, academySectionSchema, articleCompletionSchema, articleSavedSchema, completerListSchema, customerArticleSchema, learningPathCreatedSchema, learningPathListSchema, learningPathSavedSchema, learningPathSchema, readerDataListSchema } from '@tasuke/contracts';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { SetTenantAdmin } from '../src/identity/application/set-tenant-admin.js';
+import { fromBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
+import { academyWorld } from './support/academy-world.js';
+import { expectOk } from './support/result.js';
+import { UNKNOWN, admin } from './support/ticketing-world.js';
+import type { Headers } from './support/ticketing-world.js';
+
+/** ADR-0170 §5, §9, §10 through the real app: an editor puts a path together, and customers go through it, each with their own progress. */
+describe('the learning paths of a product (ADR-0170 §5)', () => {
+  const { w, people, drafted, published } = academyWorld();
+  let { editor, boss, topicId } = people();
+  beforeEach(() => void ({ editor, boss, topicId } = people()));
+
+  const PATHS = '/v1/knowledge/learning-paths';
+  const post = (path: string, body: object, who = editor) => w.as(w.http.post(path), who).send(body);
+  const get = (path: string, who: Headers) => w.as(w.http.get(path), who);
+  const created = async (articleIds: readonly string[], overrides: object = {}) => learningPathCreatedSchema.strict().parse((await post(PATHS, { productId: w.productA, title: 'Primeros pasos', description: 'Para empezar', articleIds, ...overrides }).expect(201)).body);
+  const saved = async (path: string, body: object) => learningPathSavedSchema.strict().parse((await post(path, body).expect(200)).body).version;
+  const publishedPath = async (articleIds: readonly string[], overrides: object = {}): Promise<string> => {
+    const { id, version } = await created(articleIds, overrides);
+    await saved(`${PATHS}/${id}/publish`, { expectedVersion: version });
+    return id;
+  };
+  const complete = (who: Headers, articleId: string, number = 1) => w.as(w.http.put(`/v1/me/articles/${articleId}/completion`), who).send({ number });
+  const completed = async (who: Headers, articleId: string, number = 1) => articleCompletionSchema.strict().parse((await complete(who, articleId, number).expect(200)).body);
+  const pathsOf = async (who: Headers) => academySchema.strict().parse((await get('/v1/me/academy', who).expect(200)).body).paths;
+  const askPath = (who: Headers, id: string) => get(`/v1/me/learning-paths/${id}`, who);
+  const pathOf = async (who: Headers, id: string) => academyPathSchema.strict().parse((await askPath(who, id).expect(200)).body);
+  const completers = async (path: string, who = editor) => completerListSchema.strict().parse((await get(`${path}/completions`, who).expect(200)).body);
+
+  it('guides a customer through articles that are completed once, and says how far they are wherever an article is listed', async () => {
+    const [enter, keys, later] = [await published({ title: 'Entrar' }), await published(), await drafted({ title: 'Próximamente' })];
+    const customer = await w.customer();
+    const { id, version } = await created([keys, later, enter], { description: '' });
+    expect(await pathsOf(customer)).toEqual([]);
+    await askPath(customer, id).expect(404);
+    expect(w.problem(await post(`${PATHS}/${id}/publish`, { expectedVersion: version }).expect(422))).toMatchObject({ code: 'INVALID_LEARNING_PATH', field: 'description', reason: 'REQUIRED' });
+    const content = { title: 'Primeros pasos', description: 'Para empezar', articleIds: [keys, later, enter] };
+    const changed = learningPathSavedSchema.parse((await w.as(w.http.put(`${PATHS}/${id}`), editor).send({ expectedVersion: version, ...content }).expect(200)).body).version;
+    expect(w.problem(await w.as(w.http.put(`${PATHS}/${id}`), editor).send({ expectedVersion: version, ...content }).expect(409)).code).toBe('CONCURRENT_MODIFICATION');
+    const shown = await saved(`${PATHS}/${id}/publish`, { expectedVersion: changed });
+
+    const summary = { id, title: 'Primeros pasos', description: 'Para empezar', articleCount: 2, completedCount: 0, finishedAt: null };
+    expect(await pathsOf(customer)).toEqual([summary]);
+    expect((await pathOf(customer, id)).articles.map((article) => [article.title, article.completion])).toEqual([['Cambiar la clave', null], ['Entrar', null]]);
+
+    const first = await completed(customer, keys);
+    expect(first.updated).toBe(false);
+    w.clock.advance({ minutes: 1 });
+    expect(await completed(customer, keys)).toEqual(first);
+    expect(await pathsOf(customer)).toEqual([{ ...summary, completedCount: 1 }]);
+    const { sections } = academySchema.parse((await get('/v1/me/academy', customer).expect(200)).body);
+    const listed = [
+      sections[0]?.articles ?? [],
+      academySectionSchema.parse((await get(`/v1/me/academy/sections/${topicId}`, customer).expect(200)).body).articles,
+      academyArticleListSchema.strict().parse((await w.as(w.http.post('/v1/me/article-search'), customer).send({ q: 'tu perfil' }).expect(200)).body).items,
+    ];
+    for (const articles of listed) expect(Object.fromEntries(articles.map((article) => [article.id, article.completion]))).toEqual({ [enter]: null, [keys]: first });
+    expect(customerArticleSchema.strict().parse((await get(`/v1/me/articles/${keys}`, customer).expect(200)).body)).toMatchObject({ number: 1, completion: first });
+
+    const { completedAt: finishedAt } = await completed(customer, enter);
+    expect(await pathOf(customer, id)).toMatchObject({ completedCount: 2, finishedAt });
+
+    // What is added to it later is for whoever did not finish it: this customer keeps it finished, with what they completed.
+    await post(`/v1/knowledge/articles/${later}/publish`, { expectedVersion: 1 }).expect(200);
+    expect(await pathsOf(customer)).toEqual([{ ...summary, completedCount: 2, finishedAt }]);
+    expect(await pathsOf(await w.customer({ sub: 'new-1', email: 'new@example.test' }))).toEqual([{ ...summary, articleCount: 3 }]);
+
+    await saved(`${PATHS}/${id}/archive`, { expectedVersion: shown });
+    expect(await pathsOf(customer)).toEqual([]);
+    await askPath(customer, id).expect(404);
+    expect(learningPathListSchema.strict().parse((await get(`${PATHS}?productId=${w.productA}`, editor).expect(200)).body).items).toEqual([
+      { id, status: 'ARCHIVED', title: 'Primeros pasos', articleIds: [keys, later, enter], finishers: 1, updatedAt: expect.any(String) as unknown, updatedBy: { agentId: expect.any(String) as unknown, displayName: 'Edith Editor' } },
+    ]);
+  });
+
+  it('keeps what somebody completed when an article changes, and tells them only when it matters', async () => {
+    const id = await published();
+    const customer = await w.customer();
+    const first = await completed(customer, id, 999_999); // more publications than it has: the one it has
+    const publishes = async (expectedVersion: number, text: string, extra: object = {}): Promise<number> => {
+      const draft = { title: 'Cambiar la clave', summary: 'Los pasos', text, topicIds: [topicId], language: 'es' };
+      const { version } = articleSavedSchema.parse((await w.as(w.http.put(`/v1/knowledge/articles/${id}/draft`), editor).send({ ...draft, expectedVersion }).expect(200)).body);
+      return articleSavedSchema.parse((await post(`/v1/knowledge/articles/${id}/publish`, { expectedVersion: version, ...extra }).expect(200)).body).version;
+    };
+    const read = async () => customerArticleSchema.parse((await get(`/v1/me/articles/${id}`, customer).expect(200)).body);
+    w.clock.advance({ minutes: 1 });
+    const version = await publishes(2, 'Con una tilde de más');
+    expect(await read()).toMatchObject({ number: 2, completion: first });
+    await publishes(version, 'Ahora con dos pasos', { changeMatters: true });
+    expect(await read()).toMatchObject({ number: 3, completion: { ...first, updated: true } });
+    const again = await completed(customer, id, 3);
+    expect(again.updated).toBe(false);
+    expect(Date.parse(again.completedAt)).toBeGreaterThan(Date.parse(first.completedAt));
+    expect(await completers(`/v1/knowledge/articles/${id}`)).toMatchObject({ total: 1, items: [{ completedAt: again.completedAt }] });
+  });
+
+  it('keeps one progress of each person, however many tabs complete articles at once', async () => {
+    const articleIds = [await published({ title: 'Entrar' }), await published({ title: 'Tu perfil' }), await published({ title: 'Cobros' })];
+    const id = await publishedPath(articleIds);
+    for (const sub of ['ana', 'bea', 'cris', 'dani', 'eli']) {
+      const customer = await w.customer({ sub, email: `${sub}@example.test` });
+      for (const answer of await Promise.all([...articleIds, ...articleIds].map((articleId) => complete(customer, articleId)))) expect(answer.status).toBe(200);
+      expect(await pathOf(customer, id)).toMatchObject({ completedCount: 3, finishedAt: expect.any(String) as unknown });
+    }
+    const kept = await w.connection.collection<{ articles: unknown[]; paths: unknown[] }>('learning_progress').find({}).toArray();
+    expect(kept.map(({ articles, paths }) => [articles.length, paths.length])).toEqual(Array(5).fill([3, 1]));
+  });
+
+  it('is finished by whoever had completed all that is left in it, when an article leaves it or is archived', async () => {
+    const [enter, keys, invite] = [await published({ title: 'Entrar' }), await published(), await published({ title: 'Invitar a alguien' })];
+    const customer = await w.customer();
+    const { id, version } = await created([enter, keys, invite]);
+    const shown = await saved(`${PATHS}/${id}/publish`, { expectedVersion: version });
+    await completed(customer, enter);
+    await w.as(w.http.put(`${PATHS}/${id}`), editor).send({ expectedVersion: shown, title: 'Primeros pasos', description: 'Para empezar', articleIds: [enter, keys] }).expect(200);
+    await w.dispatcher.drain();
+    expect(await pathOf(customer, id)).toMatchObject({ completedCount: 1, finishedAt: null });
+    await post(`/v1/knowledge/articles/${keys}/archive`, { expectedVersion: 2 }).expect(200);
+    await w.dispatcher.drain();
+    expect(await pathOf(customer, id)).toMatchObject({ completedCount: 1, finishedAt: expect.any(String) as unknown, articles: [{ id: enter }] });
+    expect((await completers(`${PATHS}/${id}`)).total).toBe(1);
+  });
+
+  it('is put together only by the editors of its product, with articles of it', async () => {
+    const id = await published();
+    const path = await publishedPath([id]);
+    expect(learningPathSchema.strict().parse((await get(`${PATHS}/${path}`, boss).expect(200)).body)).toMatchObject({ status: 'PUBLISHED', version: 2, articleIds: [id] });
+    for (const outsider of [w.agent(w.ada), w.agent(w.bob), w.agent(w.root)]) {
+      expect(w.problem(await get(`${PATHS}?productId=${w.productA}`, outsider).expect(403)).code).toBe('ARTICLE_NOT_ALLOWED');
+      await post(PATHS, { productId: w.productA, title: 'Otra', description: '', articleIds: [] }, outsider).expect(403);
+      for (const asked of [`${PATHS}/${path}`, `${PATHS}/${path}/completions`]) expect(w.problem(await get(asked, outsider).expect(404)).code).toBe('LEARNING_PATH_NOT_FOUND');
+      expect(w.problem(await post(`${PATHS}/${path}/archive`, { expectedVersion: 2 }, outsider).expect(404)).code).toBe('LEARNING_PATH_NOT_FOUND');
+      await get(`/v1/knowledge/articles/${id}/completions`, outsider).expect(outsider.Authorization === w.agent(w.ada).Authorization ? 403 : 404);
+    }
+    for (const who of [await w.customer(), w.service(w.serviceKeyA)]) for (const asked of [`${PATHS}?productId=${w.productA}`, `${PATHS}/${path}`, `${PATHS}/${path}/completions`]) await get(asked, who).expect(401);
+    expect(w.problem(await post(PATHS, { productId: w.productA, title: 'Otra', description: '', articleIds: [UNKNOWN] }).expect(422))).toMatchObject({ code: 'INVALID_LEARNING_PATH', field: 'articleIds', reason: 'INVALID' });
+    await post(PATHS, { productId: w.productA, title: 'Otra', description: '', articleIds: [], secret: true }).expect(422);
+    await get(`${PATHS}/${path}/completions?cursor=nada`, editor).expect(422);
+  });
+
+  it('is gone through only by the customers of its product, or of a group that has it', async () => {
+    const id = await published();
+    const path = await publishedPath([id]);
+    const group = await w.group();
+    const alias = await w.groupAlias(group, w.productA, 'Mi cuenta');
+    const member = await w.groupCustomer(group);
+    expect((await pathsOf(member)).map((one) => one.id)).toEqual([path]); // the article is of a topic no alias leads to (§8)
+    expect(alias.aliasId).toBeTruthy();
+    await completed(member, id);
+    expect(await pathOf(member, path)).toMatchObject({ completedCount: 1, finishedAt: expect.any(String) as unknown });
+
+    const foreigner = await w.customer({}, w.productB, 'B');
+    expect(await pathsOf(foreigner)).toEqual([]);
+    for (const hidden of [path, UNKNOWN, 'nada']) expect(w.problem(await askPath(foreigner, hidden).expect(404)).code).toBe('LEARNING_PATH_NOT_FOUND');
+    for (const hidden of [id, UNKNOWN, 'nada']) expect(w.problem(await complete(foreigner, hidden).expect(404)).code).toBe('ARTICLE_NOT_FOUND');
+    for (const wrong of [{}, { number: 0 }, { number: 1, secret: true }]) await w.as(w.http.put(`/v1/me/articles/${id}/completion`), await w.customer()).send(wrong).expect(422);
+    for (const who of [w.agent(w.ada), editor, w.service(w.serviceKeyA)]) {
+      await askPath(who, path).expect(401);
+      await complete(who, id).expect(401);
+    }
+    expect(await w.count('learning_progress')).toBe(1);
+  });
+
+  it('tells its editors who completed what, by name, and keeps it of each person until it is erased, in no event', async () => {
+    const id = await published();
+    const path = await publishedPath([id]);
+    const [ana, bruno] = [await w.customer({ sub: 'ana-1', name: 'Ana Ruiz', email: 'ana@example.test' }), await w.customer({ sub: 'bruno-1', name: 'Bruno Paz', email: 'bruno@example.test' })];
+    await completed(ana, id);
+    w.clock.advance({ minutes: 1 });
+    await completed(bruno, id);
+    for (const [asked, who] of [[`/v1/knowledge/articles/${id}`, editor], [`${PATHS}/${path}`, boss]] as const) {
+      const list = await completers(asked, who);
+      expect(list).toMatchObject({ total: 2, items: [{ name: 'Bruno Paz', company: null }, { name: 'Ana Ruiz', company: null }], nextCursor: null });
+      expect(JSON.stringify(list)).not.toContain('example.test');
+    }
+    const page = completerListSchema.parse((await get(`${PATHS}/${path}/completions?limit=1`, editor).expect(200)).body);
+    expect(page).toMatchObject({ total: 2, items: [{ name: 'Bruno Paz' }] });
+    expect(completerListSchema.parse((await get(`${PATHS}/${path}/completions?limit=1&cursor=${page.nextCursor ?? ''}`, editor).expect(200)).body)).toMatchObject({ total: 2, items: [{ name: 'Ana Ruiz' }], nextCursor: null });
+
+    const contactId = (await completers(`${PATHS}/${path}`)).items[1]?.contactId ?? '';
+    const kept = async () => readerDataListSchema.strict().parse((await get(`/v1/knowledge/readers/${contactId}`, boss).expect(200)).body).items;
+    expect(await kept()).toEqual([{ productId: w.productA, readings: 0, completed: 1 }]);
+    await w.as(w.http.delete(`/v1/knowledge/products/${w.productA}/readers/${contactId}`), boss).expect(204);
+    expect(await kept()).toEqual([]);
+    expect(await pathOf(ana, path)).toMatchObject({ completedCount: 0, finishedAt: null });
+    expect((await completers(`${PATHS}/${path}`)).items.map(({ name }) => name)).toEqual(['Bruno Paz']);
+
+    await w.dispatcher.drain();
+    expect(await w.connection.collection('outbox').countDocuments({ type: /complet|finish|progress/ })).toBe(0);
+    const audited = await w.connection.collection('audit_entries').find({ eventType: /^knowledge\.(learning-path|reader)/ }, { sort: { occurredAt: 1, aggregateVersion: 1 } }).toArray();
+    expect(audited.map(({ eventType, facts }) => ({ eventType: eventType as string, facts: facts as unknown }))).toEqual([
+      { eventType: 'knowledge.learning-path-created', facts: { productId: w.productA, pathId: path } },
+      { eventType: 'knowledge.learning-path-published', facts: { productId: w.productA, pathId: path } },
+      { eventType: 'knowledge.reader-erased', facts: { productId: w.productA, contactId } },
+    ]);
+    for (const collection of ['audit_entries', 'outbox']) expect(JSON.stringify(await w.connection.collection(collection).find({}).toArray())).not.toContain('Primeros pasos');
+  });
+
+  it('goes with its product when it is deleted, and what everybody completed with it', async () => {
+    const id = await published();
+    await publishedPath([id]);
+    await completed(await w.customer(), id);
+    expectOk(await w.app.get(SetTenantAdmin).execute({ actor: admin, agentId: w.root, tenantAdmin: true })); // who may delete a product (ADR-0115)
+    const root = w.agent(w.root);
+    await w.as(w.http.post(`/v1/products/${w.productA}/deactivate`), root).expect(204);
+    expect((await get(`/v1/products/${w.productA}/usages`, root).expect(200)).body).toMatchObject({ toDelete: { articles: 1, learningPaths: 1 } });
+    await w.as(w.http.delete(`/v1/products/${w.productA}`), root).expect(204);
+    expect([await w.count('learning_paths'), await w.count('learning_progress')]).toEqual([0, 0]);
+  });
+
+  it('puts who completed an article in the contacts of the product', async () => {
+    const id = await published();
+    const group = await w.group();
+    await w.groupAlias(group, w.productA, 'Mi cuenta');
+    await completed(await w.groupCustomer(group, { sub: 'gina-1', name: 'Gina Grupo', email: 'gina@example.test' }), id);
+    const [gina] = await w.connection.collection('contacts').find({ 'pii.email': 'gina@example.test' }).toArray();
+    expect((gina?.['knownInProductIds'] as never[]).map((productId) => fromBinary(productId))).toEqual([w.productA]);
+  });
+});

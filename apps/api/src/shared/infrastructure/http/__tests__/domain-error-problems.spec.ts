@@ -11,6 +11,7 @@ import {
   InvalidArticleError,
   InvalidKnowledgeSettingsError,
 } from '../../../../knowledge/domain/article.errors.js';
+import { InvalidLearningPathError, LearningPathArchivedError, LearningPathLimitReachedError, LearningPathNotArchivedError, LearningPathNotFoundError } from '../../../../knowledge/domain/learning-path.errors.js';
 import { globSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -212,6 +213,11 @@ describe('DOMAIN_ERROR_PROBLEMS', () => {
     [new ArticleNotPublishedError(), 409, 'Article not published', 'ARTICLE_NOT_PUBLISHED'],
     [new ArticleLimitReachedError(1000), 409, 'Article limit reached', 'ARTICLE_LIMIT_REACHED'],
     [new AcademySectionNotFoundError(), 404, 'Academy section not found', 'ACADEMY_SECTION_NOT_FOUND'],
+    [new InvalidLearningPathError('articleIds', 'NONE_PUBLISHED'), 422, 'Invalid learning path', 'INVALID_LEARNING_PATH'],
+    [new LearningPathNotFoundError(), 404, 'Learning path not found', 'LEARNING_PATH_NOT_FOUND'],
+    [new LearningPathArchivedError(), 409, 'Learning path archived', 'LEARNING_PATH_ARCHIVED'],
+    [new LearningPathNotArchivedError(), 409, 'Learning path not archived', 'LEARNING_PATH_NOT_ARCHIVED'],
+    [new LearningPathLimitReachedError(100), 409, 'Learning path limit reached', 'LEARNING_PATH_LIMIT_REACHED'],
     [new InvalidKnowledgeSettingsError('academyName', 'TOO_LONG'), 422, 'Invalid academy settings', 'INVALID_KNOWLEDGE_SETTINGS'],
     [new ArticleImageTooLargeError(), 413, 'Article image too large', 'ARTICLE_IMAGE_TOO_LARGE'],
     [new UnsupportedArticleImageTypeError(), 415, 'Unsupported article image type', 'UNSUPPORTED_ARTICLE_IMAGE_TYPE'],

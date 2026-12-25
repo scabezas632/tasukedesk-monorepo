@@ -1,0 +1,144 @@
+import type { AcademyArticle, AcademyPathSummary } from '@tasuke/sdk';
+import { css, html, nothing } from 'lit';
+import type { TemplateResult } from 'lit';
+import { formatDay } from '../format/dates.js';
+import type { AcademyKey } from '../i18n/academy-messages.js';
+import type { Locale } from '../i18n/messages.js';
+import { check, info } from './icons.js';
+
+/** The element these are drawn in: its texts and its language. */
+interface AcademyHost {
+  readonly language: Locale;
+  t(key: AcademyKey, params?: Readonly<Record<string, string>>): string;
+}
+
+export const pathStyles = css`
+  /* How far the customer is, said in words. Neutral: the accent is for what is pressed. */
+  .progress,
+  .article-mark,
+  .completed,
+  .updated {
+    display: flex;
+    align-items: center;
+    gap: var(--_space-1);
+    color: var(--_muted);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+  .progress {
+    flex-wrap: wrap;
+    column-gap: var(--_space-2);
+  }
+  .article-button :is(.progress, .article-mark) {
+    margin-top: var(--_space-1);
+  }
+  .progress svg,
+  .article-mark svg,
+  .completed svg,
+  .updated svg {
+    flex: none;
+    width: 1.125rem;
+    height: 1.125rem;
+  }
+  progress {
+    appearance: none;
+    flex: 0 1 10rem;
+    block-size: 0.375rem;
+    border: 0;
+    border-radius: 999px;
+    background: var(--_line);
+    overflow: hidden;
+  }
+  progress::-webkit-progress-bar {
+    background: var(--_line);
+  }
+  progress::-webkit-progress-value {
+    background: var(--_muted);
+  }
+  progress::-moz-progress-bar {
+    background: var(--_muted);
+  }
+  /* The place of an article in its path, or that it was completed. */
+  .articles ol .article-button {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: start;
+  }
+  .articles ol .article-button > * {
+    grid-column: 2;
+  }
+  .articles ol .article-button > svg {
+    grid-column: 3;
+    align-self: center;
+  }
+  .articles ol .article-button > .step {
+    grid-column: 1;
+    grid-row: 1 / span 3;
+    display: grid;
+    place-items: center;
+    width: 1.5rem;
+    height: 1.5rem;
+    border: 1px solid var(--_edge);
+    border-radius: 50%;
+    color: var(--_muted);
+    font-size: 0.75rem;
+    font-weight: 700;
+  }
+  .step svg {
+    width: 1rem;
+    height: 1rem;
+  }
+  /* A phone with its text at twice the size has no room for it beside the title. */
+  .articles ol li {
+    container-type: inline-size;
+  }
+  @container (width < 12rem) {
+    .articles ol .article-button {
+      grid-template-columns: minmax(0, 1fr) auto;
+    }
+    .articles ol .article-button > *,
+    .articles ol .article-button > .step {
+      grid-area: auto / 1;
+    }
+    .articles ol .article-button > svg {
+      grid-area: 1 / 2 / span 4;
+    }
+  }
+  /* The place of a completed article is a check already. */
+  .step ~ .article-mark svg {
+    display: none;
+  }
+`;
+
+/** «1 artículo», «5 artículos». */
+export const countOf = (host: AcademyHost, count: number): string => (count === 1 ? host.t('academy.oneArticle') : host.t('academy.manyArticles', { count: String(count) }));
+
+/** How far the customer is in a path: how many articles it has, how many of them they completed, or the day they finished it. The bar only repeats the words. */
+export function renderProgress(host: AcademyHost, { articleCount, completedCount, finishedAt }: Pick<AcademyPathSummary, 'articleCount' | 'completedCount' | 'finishedAt'>): TemplateResult {
+  if (finishedAt !== null) return html`${check('')}${host.t('academy.pathFinished', { date: formatDay(finishedAt, host.language) })}`;
+  if (completedCount === 0) return html`${countOf(host, articleCount)}`;
+  return html`<progress part="progress" aria-hidden="true" value=${completedCount} max=${articleCount}></progress>${host.t('academy.pathProgress', { done: String(completedCount), count: String(articleCount) })}`;
+}
+
+/** «Completado», or that the article changed since; nothing of one the customer did not complete. */
+export function renderMark(host: AcademyHost, { completion }: Pick<AcademyArticle, 'completion'>): TemplateResult | typeof nothing {
+  if (completion === null) return nothing;
+  return html`<span class="article-mark">${completion.updated ? html`${info('')}${host.t('academy.updated')}` : html`${check('')}${host.t('academy.completed')}`}</span>`;
+}
+
+/** The place of an article in its path; a check once it is completed. Only drawn: the list has its own order for whoever hears it. */
+export const renderStep = ({ completion }: Pick<AcademyArticle, 'completion'>, index: number): TemplateResult =>
+  html`<span class="step" aria-hidden="true">${completion === null ? index + 1 : check('')}</span>`;
+
+/** Where to go on in a path from the article at `at`, or from before the first (−1): the next one that is not completed, and then the ones that were skipped. */
+export const nextOf = (articles: readonly AcademyArticle[], at: number): AcademyArticle | undefined =>
+  [...articles.slice(at + 1), ...articles.slice(0, Math.max(at, 0))].find(({ completion }) => completion === null);
+
+/** The paths of the home, read again, where they were: the one the customer comes back to did not move. */
+export function inPlace(paths: readonly AcademyPathSummary[], before: readonly AcademyPathSummary[]): AcademyPathSummary[] {
+  const placeOf = ({ id }: AcademyPathSummary): number => {
+    const place = before.findIndex((path) => path.id === id);
+    return place === -1 ? before.length : place;
+  };
+  return [...paths].sort((a, b) => placeOf(a) - placeOf(b));
+}

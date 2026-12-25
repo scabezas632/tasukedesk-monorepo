@@ -87,11 +87,15 @@ const AUTOMATION_RULE_BODY = { name: 'Hijack', trigger: { type: 'EVENT', event: 
 
 /** A well-formed article (ADR-0170 §1), so a write reaches the use case and its tenant check. */
 const ARTICLE_BODY = { title: 'Hijack', summary: 'Hijack', text: 'Hijack', topicIds: [], language: 'es' };
+const LEARNING_PATH_BODY = { title: 'Hijack', description: 'Hijack', articleIds: [] };
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** The period every row of the worlds is in. */
 const AROUND_NOW = `from=${new Date(Date.now() - DAY_MS).toISOString()}&to=${new Date(Date.now() + DAY_MS).toISOString()}`;
 /** What a customer of a tenant is given of the only article it publishes (ADR-0170 §2). */
 const articleOf = (tenant: Tenant) => ({ id: tenant.articleId, title: `Canary Article ${tenant.label}`, summary: `Canary article summary of ${tenant.label}`, language: 'es' });
+/** The same article in its academy, which its customer did not complete, and the path it is in (ADR-0170 §5). */
+const academyArticleOf = (tenant: Tenant) => ({ ...articleOf(tenant), completion: null });
+const pathOf = (tenant: Tenant) => ({ id: tenant.learningPathId, title: `Canary Path ${tenant.label}`, description: `Canary path description of ${tenant.label}`, articleCount: 1, completedCount: 0, finishedAt: null });
 const NO_INDICATORS = { suggestsArticles: false, totals: { shown: 0, opened: 0, resolved: 0, unresolved: 0, tickets: 0, academy: { opened: 0, resolved: 0, unresolved: 0 } }, items: [] };
 
 const SATISFACTION_SURVEY_PUT = {
@@ -203,6 +207,19 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'GET /v1/knowledge/articles/{id}/versions/{number}': (_, b) => [probe('attacker', 'GET', `/v1/knowledge/articles/${b.articleId}/versions/1`, NOT_FOUND)],
   'PUT /v1/knowledge/articles/{id}/editing': (_, b) => [probe('attacker', 'PUT', `/v1/knowledge/articles/${b.articleId}/editing`, NOT_FOUND)],
   'DELETE /v1/knowledge/articles/{id}/editing': (_, b) => [probe('attacker', 'DELETE', `/v1/knowledge/articles/${b.articleId}/editing`, NOT_FOUND)],
+  'GET /v1/knowledge/articles/{id}/completions': (_, b) => [probe('attacker', 'GET', `/v1/knowledge/articles/${b.articleId}/completions`, NOT_FOUND)],
+  // ADR-0170 §5: B's path, which B's customer finished.
+  'GET /v1/knowledge/learning-paths': (_, b) => [answering(probe('attacker', 'GET', `/v1/knowledge/learning-paths?productId=${b.productId}`, 200), { items: [] })],
+  'POST /v1/knowledge/learning-paths': (a, b) => [
+    probe('attacker', 'POST', '/v1/knowledge/learning-paths', UNKNOWN_REFERENCE, { ...LEARNING_PATH_BODY, productId: b.productId }),
+    probe('attacker', 'POST', '/v1/knowledge/learning-paths', UNKNOWN_REFERENCE, { ...LEARNING_PATH_BODY, productId: a.productId, articleIds: [b.articleId] }),
+  ],
+  'GET /v1/knowledge/learning-paths/{id}': (_, b) => [probe('attacker', 'GET', `/v1/knowledge/learning-paths/${b.learningPathId}`, NOT_FOUND)],
+  'PUT /v1/knowledge/learning-paths/{id}': (_, b) => [probe('attacker', 'PUT', `/v1/knowledge/learning-paths/${b.learningPathId}`, NOT_FOUND, { ...LEARNING_PATH_BODY, expectedVersion: 2 })],
+  'POST /v1/knowledge/learning-paths/{id}/publish': (_, b) => [probe('attacker', 'POST', `/v1/knowledge/learning-paths/${b.learningPathId}/publish`, NOT_FOUND, { expectedVersion: 2 })],
+  'POST /v1/knowledge/learning-paths/{id}/archive': (_, b) => [probe('attacker', 'POST', `/v1/knowledge/learning-paths/${b.learningPathId}/archive`, NOT_FOUND, { expectedVersion: 2 })],
+  'POST /v1/knowledge/learning-paths/{id}/restore': (_, b) => [probe('attacker', 'POST', `/v1/knowledge/learning-paths/${b.learningPathId}/restore`, NOT_FOUND, { expectedVersion: 2 })],
+  'GET /v1/knowledge/learning-paths/{id}/completions': (_, b) => [probe('attacker', 'GET', `/v1/knowledge/learning-paths/${b.learningPathId}/completions`, NOT_FOUND)],
   'PUT /v1/agents/{id}/knowledge-roles/{productId}': (a, b) => [
     probe('attacker', 'PUT', `/v1/agents/${b.bobId}/knowledge-roles/${b.productId}`, NOT_FOUND, { role: 'EDITOR' }),
     probe('attacker', 'PUT', `/v1/agents/${a.bobId}/knowledge-roles/${b.productId}`, UNKNOWN_REFERENCE, { role: 'EDITOR' }), // an agent of A into B's product
@@ -352,16 +369,20 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'GET /v1/me/form': () => [probe('customer', 'GET', '/v1/me/form', 200), probe('groupCustomer', 'GET', '/v1/me/form', 422)],
   // ADR-0170 §2, §4: a customer goes through, searches, is offered and reads the articles of their own product; B's, which say the same words, are not there, whatever they name.
   'GET /v1/me/academy': (a) => [
-    answering(probe('customer', 'GET', '/v1/me/academy', 200), { name: `Canary academy ${a.label}`, sections: [{ id: a.topicId, label: `Canary Topic ${a.label}`, articleCount: 1, articles: [articleOf(a)] }] }),
-    answering(probe('groupCustomer', 'GET', '/v1/me/academy', 200), { name: null, sections: [{ id: a.aliasId, label: `Canary Alias ${a.label}`, articleCount: 1, articles: [articleOf(a)] }] }),
+    answering(probe('customer', 'GET', '/v1/me/academy', 200), { name: `Canary academy ${a.label}`, paths: [pathOf(a)], sections: [{ id: a.topicId, label: `Canary Topic ${a.label}`, articleCount: 1, articles: [academyArticleOf(a)] }] }),
+    answering(probe('groupCustomer', 'GET', '/v1/me/academy', 200), { name: null, paths: [pathOf(a)], sections: [{ id: a.aliasId, label: `Canary Alias ${a.label}`, articleCount: 1, articles: [academyArticleOf(a)] }] }),
   ],
   'GET /v1/me/academy/sections/{id}': (_, b) => [
     probe('customer', 'GET', `/v1/me/academy/sections/${b.topicId}`, NOT_FOUND),
     probe('groupCustomer', 'GET', `/v1/me/academy/sections/${b.aliasId}`, NOT_FOUND),
   ],
   'POST /v1/me/article-search': (a) => [
-    answering(probe('customer', 'POST', '/v1/me/article-search', 200, { q: 'canary' }), { items: [articleOf(a)] }),
-    answering(probe('groupCustomer', 'POST', '/v1/me/article-search', 200, { q: 'canary' }), { items: [articleOf(a)] }),
+    answering(probe('customer', 'POST', '/v1/me/article-search', 200, { q: 'canary' }), { items: [academyArticleOf(a)] }),
+    answering(probe('groupCustomer', 'POST', '/v1/me/article-search', 200, { q: 'canary' }), { items: [academyArticleOf(a)] }),
+  ],
+  'GET /v1/me/learning-paths/{id}': (_, b) => [
+    probe('customer', 'GET', `/v1/me/learning-paths/${b.learningPathId}`, NOT_FOUND),
+    probe('groupCustomer', 'GET', `/v1/me/learning-paths/${b.learningPathId}`, NOT_FOUND),
   ],
   'POST /v1/me/article-suggestions': (a, b) => [
     answering(probe('customer', 'POST', '/v1/me/article-suggestions', 200, { topicId: b.topicId, text: 'canary' }), { items: [articleOf(a)] }),
@@ -376,6 +397,10 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'PUT /v1/me/articles/{id}/reading': (_, b) => [
     probe('customer', 'PUT', `/v1/me/articles/${b.articleId}/reading`, NOT_FOUND, { place: 'ACADEMY', resolved: true }),
     probe('groupCustomer', 'PUT', `/v1/me/articles/${b.articleId}/reading`, NOT_FOUND, { place: 'ACADEMY', resolved: true }),
+  ],
+  'PUT /v1/me/articles/{id}/completion': (_, b) => [
+    probe('customer', 'PUT', `/v1/me/articles/${b.articleId}/completion`, NOT_FOUND, { number: 1 }),
+    probe('groupCustomer', 'PUT', `/v1/me/articles/${b.articleId}/completion`, NOT_FOUND, { number: 1 }),
   ],
   'GET /v1/me/articles/{id}/images/{imageId}': (_, b) => [
     probe('customer', 'GET', `/v1/me/articles/${b.articleId}/images/${b.articleImageId}`, NOT_FOUND),
@@ -1053,6 +1078,14 @@ async function storeLinearOfB(world: ReturnType<typeof twoTenantWorld>): Promise
     articleId: toBinary(b.articleId),
     hour: now,
     shown: 5,
+  } as never);
+  await data.collection('learning_progress').insertOne({
+    _id: toBinary('00000000-0000-7000-8000-0000000000ab'),
+    tenantId: toBinary(b.tenantId),
+    contactId: toBinary(b.contactId),
+    productId: toBinary(b.productId),
+    articles: [{ articleId: toBinary(b.articleId), number: 1, completedAt: now }],
+    paths: [{ pathId: toBinary(b.learningPathId), completedAt: now }],
   } as never);
   await data.collection('linear_ticket_issues').insertOne({
     _id: toBinary(B_LINEAR.issueRowId),

@@ -5,6 +5,7 @@ import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { FakeKnowledgeCustomers } from '../../../../test/fakes/fake-knowledge-customers.js';
 import { InMemoryArticleRepository } from '../../../../test/fakes/in-memory-article.repository.js';
 import { InMemoryKnowledgeSettingsRepository } from '../../../../test/fakes/in-memory-knowledge-settings.repository.js';
+import { InMemoryLearningProgressStore } from '../../../../test/fakes/in-memory-learning-progress.store.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
@@ -36,6 +37,7 @@ describe('the articles of a customer', () => {
   let articles: InMemoryArticleRepository;
   let settings: InMemoryKnowledgeSettingsRepository;
   let clock: FakeClock;
+  let progress: InMemoryLearningProgressStore;
   let deps: CustomerArticlesDeps;
   const ids = new FakeIdGenerator();
   const ctx = () => new DefaultDomainContextFactory(clock, ids).create({ actor: { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ANA, tenantAdmin: false, memberships: [], teamIds: [] } });
@@ -62,6 +64,7 @@ describe('the articles of a customer', () => {
     articles = new InMemoryArticleRepository();
     settings = new InMemoryKnowledgeSettingsRepository();
     clock = new FakeClock(new Date('2026-12-24T12:00:00.000Z'));
+    progress = new InMemoryLearningProgressStore();
     deps = {
       articles,
       settings,
@@ -108,7 +111,7 @@ describe('the articles of a customer', () => {
       expect(await suggest({ topicId: ACCESS })).toEqual([id]);
       clock.advance({ minutes: 1 });
       expect(await suggest({ topicId: ACCESS })).toEqual([]);
-      expect(expectOk(await new GetCustomerArticle(deps).execute({ actor: customer, articleId: id })).id).toBe(id); // still readable
+      expect(expectOk(await new GetCustomerArticle({ ...deps, progress }).execute({ actor: customer, articleId: id })).id).toBe(id); // still readable
     });
 
     it('come from the product of the alias a customer of a group chose, and start with its topic', async () => {
@@ -141,11 +144,23 @@ describe('the articles of a customer', () => {
   });
 
   describe('opened', () => {
-    const read = (articleId: string, actor: ActorRef = customer) => new GetCustomerArticle(deps).execute({ actor, articleId });
+    const read = (articleId: string, actor: ActorRef = customer) => new GetCustomerArticle({ ...deps, progress }).execute({ actor, articleId });
 
     it('says what is published, and nothing of who wrote it', async () => {
       const id = await published();
-      expect(expectOk(await read(id.toUpperCase()))).toEqual({ id, title: 'Cambiar la clave', summary: 'Los pasos.', text: 'Abre **tu perfil**.', language: 'es' });
+      expect(expectOk(await read(id.toUpperCase()))).toEqual({ id, title: 'Cambiar la clave', summary: 'Los pasos.', text: 'Abre **tu perfil**.', language: 'es', number: 1, completion: null });
+    });
+
+    it('says when they completed it, and that it changed since (ADR-0170 §5)', async () => {
+      const id = await published();
+      const at = clock.now();
+      await progress.complete({ id: ids.next(), contactId: ANA, productId: PRODUCT, articleId: id, number: 1, at });
+      expect(expectOk(await read(id))).toMatchObject({ number: 1, completion: { completedAt: at, updated: false } });
+      await change(id, (article) => {
+        expectOk(article.saveDraft({ title: 'Cambiar la clave', summary: 'Los pasos.', text: 'Abre **tu cuenta**.', topicIds: [ACCESS], language: 'es' }, ctx()));
+        expectOk(article.publish(ctx(), { changeMatters: true }));
+      });
+      expect(expectOk(await read(id, ofGroup))).toMatchObject({ number: 2, completion: { completedAt: at, updated: true } });
     });
 
     it('is read whether the product suggests articles or not: that it is published is all it takes', async () => {

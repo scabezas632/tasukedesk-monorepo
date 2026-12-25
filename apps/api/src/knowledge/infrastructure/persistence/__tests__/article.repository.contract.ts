@@ -71,6 +71,17 @@ export function articleStoreContract(make: () => Promise<ArticleStoreWorld>): vo
     expect((await world.events()).at(-1)).toEqual({ type: ARTICLE_REVIEW_CHANGED, payload: { articleId: id, productId: PRODUCT, ownerId: LUIS, reviewOn: '2027-01-15' } });
   });
 
+  it('stores which publication had a change that matters to who had completed the article (ADR-0170 §5)', async () => {
+    const id = await stored({}, (article) => expectOk(article.publish(ctx())));
+    expect(await world.articles.listPublished(PRODUCT)).toMatchObject([{ id, number: 1, mattersSince: 0 }]);
+    const article = await load(id);
+    expectOk(article.saveDraft(content({ title: 'Otra' }), ctx()));
+    expectOk(article.publish(ctx(), { changeMatters: true }));
+    expectOk(await world.articles.save(article));
+    expect((await load(id)).toSnapshot()).toMatchObject({ lastNumber: 2, mattersSince: 2 });
+    expect(await world.articles.listPublished(PRODUCT)).toMatchObject([{ id, number: 2, mattersSince: 2 }]);
+  });
+
   it('stores what is published beside the draft, and takes each away when it goes', async () => {
     const id = await stored({}, (article) => expectOk(article.publish(ctx())));
     const article = await load(id);
@@ -136,7 +147,7 @@ export function articleStoreContract(make: () => Promise<ArticleStoreWorld>): vo
       expectOk(article.archive(ctx()));
     });
     const other = await stored({ title: 'De otro' }, (article) => expectOk(article.publish(ctx())), OTHER_PRODUCT);
-    expect(await world.articles.listPublished(PRODUCT.toUpperCase())).toEqual([{ id, number: 1, title: 'Uno', summary: 'Los pasos.', topicIds: [TOPIC], language: 'es', publishedAt: clock.now(), reviewOn: '2027-06-24' }]);
+    expect(await world.articles.listPublished(PRODUCT.toUpperCase())).toEqual([{ id, number: 1, mattersSince: 0, title: 'Uno', summary: 'Los pasos.', topicIds: [TOPIC], language: 'es', publishedAt: clock.now(), reviewOn: '2027-06-24' }]);
     expect(await world.articles.publishedContents(PRODUCT, [id.toUpperCase(), draft, archived, other, 'nada'])).toEqual([{ id, number: 1, content: content({ title: 'Uno' }) }]);
     expect(await world.articles.publishedContents(PRODUCT, [])).toEqual([]);
     expect(await world.articles.listPublished('nada')).toEqual([]);

@@ -1,49 +1,24 @@
-import { mkdirSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { platformAdminClient } from './support/admin-api';
+import { dojoPersonOf } from './support/dojo';
 import { message } from './support/messages';
+import { picture } from './support/pictures';
 import { png } from './support/png';
 import { agent as administrator } from './support/ports';
 import { seedWorkspace, signIn } from './support/seed';
-import type { Workspace } from './support/seed';
 
 /** ADR-0170 §1, §9: an article from its first draft to the customers, and two people in it. With `E2E_SCREENSHOTS=1` it also writes pictures for design review (git-ignored). */
-const directory = fileURLToPath(new URL('../.impeccable/review/', import.meta.url));
-async function picture(page: Page, name: string): Promise<void> {
-  if (process.env.E2E_SCREENSHOTS !== '1') return;
-  mkdirSync(directory, { recursive: true });
-  for (const [suffix, viewport] of [['', { width: 1440, height: 900 }], ['-mobile', { width: 390, height: 844 }], ['-narrow', { width: 320, height: 720 }]] as const) {
-    await page.setViewportSize(viewport);
-    await page.screenshot({ path: `${directory}${name}${suffix}.png`, fullPage: true });
-    // Nothing is wider than the screen, whatever its size.
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
-  }
-  await page.setViewportSize({ width: 1280, height: 720 });
-}
-
 const part = (page: Page, name: string) => page.locator(`[data-part="${name}"]`);
 const title = (page: Page) => page.getByLabel(message('dojo.article.title'), { exact: true });
 const text = (page: Page) => page.getByRole('textbox', { name: message('dojo.article.text'), exact: true });
 const press = (page: Page, key: string) => page.getByRole('button', { name: message(key), exact: true }).click();
 const saveState = (page: Page) => part(page, 'article-save-state');
 
-/** Somebody with a role only in Dojo, in the product of `world`. */
-async function personOf(world: Workspace, name: string, role: 'AUTHOR' | 'EDITOR'): Promise<{ subject: string; email: string; name: string }> {
-  const admin = await platformAdminClient();
-  const subject = `e2e-${name.toLowerCase()}-${world.prefix.toLowerCase()}`;
-  const person = { subject, email: `${subject}@example.test`, name: `${name} ${world.prefix}` };
-  const { id } = await admin.agentsRegister({ displayName: person.name, email: person.email });
-  await admin.agentsLinkIdentity(id, { provider: administrator.provider, subject });
-  await admin.agentsGrantKnowledgeRole(id, world.productId, { role });
-  return person;
-}
-
 test('an author writes an article and an editor publishes it; its changes wait until they are published @critical', async ({ page, browser }) => {
   test.setTimeout(120_000);
   const world = await seedWorkspace();
-  await signIn(page, await personOf(world, 'Marta', 'AUTHOR'), /\/dojo$/);
+  await signIn(page, await dojoPersonOf(world, 'Marta', 'AUTHOR'), /\/dojo$/);
   await expect(page.getByText(message('dojo.articles.empty.title'))).toBeVisible();
   await picture(page, 'dojo-articles-empty');
 
@@ -58,7 +33,7 @@ test('an author writes an article and an editor publishes it; its changes wait u
   const address = page.url();
 
   const editorPage = await (await browser.newContext({ locale: 'es-ES', timezoneId: 'UTC' })).newPage();
-  await signIn(editorPage, await personOf(world, 'Bruno', 'EDITOR'), /\/dojo$/);
+  await signIn(editorPage, await dojoPersonOf(world, 'Bruno', 'EDITOR'), /\/dojo$/);
   await editorPage.getByRole('link', { name: 'Cambiar la clave de acceso' }).click();
   await expect(part(editorPage, 'article-editing')).toContainText(`Marta ${world.prefix}`);
   await press(editorPage, 'dojo.article.publish');
@@ -98,7 +73,7 @@ test('an author writes an article and an editor publishes it; its changes wait u
 test('whoever has only Desk reads what is published, never a draft @critical', async ({ page, browser }) => {
   test.setTimeout(120_000);
   const world = await seedWorkspace();
-  await signIn(page, await personOf(world, 'Bruno', 'EDITOR'), /\/dojo$/);
+  await signIn(page, await dojoPersonOf(world, 'Bruno', 'EDITOR'), /\/dojo$/);
   for (const [name, publish] of [['Leer una factura', true], ['Borrador secreto', false]] as const) {
     await page.goto('/dojo/articles/new');
     await title(page).fill(name);
@@ -129,7 +104,7 @@ test('whoever has only Desk reads what is published, never a draft @critical', a
 test('an article with a table, a callout and an image reads as it was written @critical', async ({ page, browser }) => {
   test.setTimeout(120_000);
   const world = await seedWorkspace();
-  await signIn(page, await personOf(world, 'Bruno', 'EDITOR'), /\/dojo$/);
+  await signIn(page, await dojoPersonOf(world, 'Bruno', 'EDITOR'), /\/dojo$/);
   await page.goto('/dojo/articles/new');
   await title(page).fill('Qué trae cada plan');
   await page.getByLabel(message('dojo.article.summary'), { exact: true }).fill('Los planes, uno al lado del otro.');
@@ -187,8 +162,8 @@ test('an article with a table, a callout and an image reads as it was written @c
 test('an article is reviewed in time by who is in charge @critical', async ({ page, browser }) => {
   test.setTimeout(120_000);
   const world = await seedWorkspace();
-  const author = await personOf(world, 'Marta', 'AUTHOR');
-  await signIn(page, await personOf(world, 'Bruno', 'EDITOR'), /\/dojo$/);
+  const author = await dojoPersonOf(world, 'Marta', 'AUTHOR');
+  await signIn(page, await dojoPersonOf(world, 'Bruno', 'EDITOR'), /\/dojo$/);
   await page.goto('/dojo/articles/new');
   await title(page).fill('Descargar una factura');
   await page.getByLabel(message('dojo.article.summary'), { exact: true }).fill('Dónde está cada factura y cómo guardarla.');

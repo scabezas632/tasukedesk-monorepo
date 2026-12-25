@@ -104,6 +104,8 @@ export interface Tenant {
   readonly articleId: string;
   /** An image that draft shows. */
   readonly articleImageId: string;
+  /** ADR-0170 §5: a published path of the academy, with that article. */
+  readonly learningPathId: string;
   /** A file of that quick reply (ADR-0080 §7), uploaded by the boss as `canary-<label>.pdf`. */
   readonly cannedResponseAttachmentId: string;
   /** An image of the product's signature (ADR-0087 §5), uploaded by the boss as `canary-<label>-logo.png`. */
@@ -261,6 +263,8 @@ export function twoTenantWorld(options: { readonly b?: WorldLocation } = {}) {
       );
       // ADR-0170 §2, §4: its customers read the article, and its widget offers it, so a refusal is of the tenant and neither of a draft nor of the setting.
       await http.post(`/v1/knowledge/articles/${articleId}/publish`).set(boss).send({ expectedVersion: 1 }).expect(200);
+      const learningPathId = await created(http.post('/v1/knowledge/learning-paths').set(boss).send({ productId: ids.productId, title: `Canary Path ${label}`, description: `Canary path description of ${label}`, articleIds: [articleId] }));
+      await http.post(`/v1/knowledge/learning-paths/${learningPathId}/publish`).set(boss).send({ expectedVersion: 1 }).expect(200);
       await http.patch(`/v1/knowledge/products/${ids.productId}/settings`).set(boss).send({ suggestsArticles: true, academyName: `Canary academy ${label}`, academyUrl: `https://canary-${label.toLowerCase()}.example.com/academy` }).expect(204);
       const cannedResponseAttachmentId = await created(http.post(`/v1/canned-responses/${cannedResponseId}/attachments`).set(boss).attach('file', FILES.pdf, `canary-${label.toLowerCase()}.pdf`));
       const signatureAttachmentId = await created(http.post(`/v1/products/${ids.productId}/reply-settings/signature-attachments`).set(boss).attach('file', FILES.png, `canary-${label.toLowerCase()}-logo.png`));
@@ -309,6 +313,7 @@ export function twoTenantWorld(options: { readonly b?: WorldLocation } = {}) {
         cannedResponseId,
         articleId,
         articleImageId,
+        learningPathId,
         cannedResponseAttachmentId,
         signatureAttachmentId,
         detachedSignatureAttachmentId,
@@ -326,7 +331,7 @@ export function twoTenantWorld(options: { readonly b?: WorldLocation } = {}) {
         subjectToken,
         secrets: [
           ids.productId, ids.helpDeskId, ids.specialistsId, ids.bossId, ids.bobId, ids.apiKeyId, ids.providerId, `Staff of canary-${label.toLowerCase()}`, mailboxId, `canary-${label.toLowerCase()}@mail.example.com`, companyId, contactId, ticketId, messageId, escalationId, statusId, topicId, tagId,
-          relatedTicketId, commonReplyId, articleId, articleImageId, `Canary Article ${label}`, `Canary article summary of ${label}`, `Canary article text of ${label}`, cannedResponseId, cannedResponseAttachmentId, signatureAttachmentId, `canary-${label.toLowerCase()}-logo.png`, detachedSignatureAttachmentId, `canary-${label.toLowerCase()}-old-logo.png`, automationRuleId, `Canary Rule ${label}`, `Canary rule note of ${label}`, `canary-${label.toLowerCase()}.pdf`, `Canary Quick Reply ${label}`, `Canary quick reply text of ${label}`, `Canary Related Subject ${label}`, `Canary related body of ${label}`, `Canary common reply of ${label}`,
+          relatedTicketId, commonReplyId, articleId, articleImageId, `Canary Article ${label}`, `Canary article summary of ${label}`, `Canary article text of ${label}`, learningPathId, `Canary Path ${label}`, `Canary path description of ${label}`, cannedResponseId, cannedResponseAttachmentId, signatureAttachmentId, `canary-${label.toLowerCase()}-logo.png`, detachedSignatureAttachmentId, `canary-${label.toLowerCase()}-old-logo.png`, automationRuleId, `Canary Rule ${label}`, `Canary rule note of ${label}`, `canary-${label.toLowerCase()}.pdf`, `Canary Quick Reply ${label}`, `Canary quick reply text of ${label}`, `Canary Related Subject ${label}`, `Canary related body of ${label}`, `Canary common reply of ${label}`,
           `Canary reason ${label}`, `Canary summary ${label}`,
           `Canary Product ${label}`, `Canary Help Desk ${label}`, `Canary Boss ${label}`, `Canary Bob ${label}`, `Canary Company ${label}`, `Canary Status ${label}`,
           `Canary Topic ${label}`, `Canary Tag ${label}`, productGroupId, aliasId, `Canary Group ${label}`, `Canary Alias ${label}`, `Canary Subject ${label}`, `Canary body of ${label}`, `Canary Customer ${label}`, `canary.${label.toLowerCase()}@customer.example.com`,

@@ -12,7 +12,7 @@ interface Written extends Partial<Pick<SuggestableArticle, 'title' | 'summary' |
 /** ADR-0170 §3, §8, §11: what a customer finds in the academy with some words, and in what order. */
 describe('the search of the academy', () => {
   const shelf = (written: Readonly<Record<string, Written>>) => {
-    const articles = Object.entries(written).map(([id, { title = id, summary = '', language = 'es', reviewOn = '2027-06-24' }]): SuggestableArticle => ({ id, number: 1, title, summary, topicIds: [], language, reviewOn, publishedAt: NOW }));
+    const articles = Object.entries(written).map(([id, { title = id, summary = '', language = 'es', reviewOn = '2027-06-24' }]): SuggestableArticle => ({ id, number: 1, mattersSince: 0, title, summary, topicIds: [], language, reviewOn, publishedAt: NOW }));
     const terms = new Map(articles.map(({ id, title, summary }) => [id, articleTermsOf({ title, summary, text: written[id]?.text ?? '' })]));
     return (text: string, language?: 'es' | 'en') => searchArticles({ articles, text, articleTerms: (id) => terms.get(id), language, at: NOW }).map(({ id }) => id);
   };

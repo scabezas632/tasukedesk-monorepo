@@ -436,6 +436,11 @@
     "ARTICLE_WITHOUT_CHANGES": "El artículo no tiene cambios sin publicar.",
     "ARTICLE_NOT_PUBLISHED": "El artículo no está publicado.",
     "ARTICLE_LIMIT_REACHED": "El producto llegó al máximo de 1000 artículos, contando los archivados.",
+    "INVALID_LEARNING_PATH": "La ruta no se pudo guardar: revisa los campos.",
+    "LEARNING_PATH_NOT_FOUND": "Esa ruta no existe o no está a tu alcance.",
+    "LEARNING_PATH_ARCHIVED": "La ruta está archivada: restáurala para cambiarla.",
+    "LEARNING_PATH_NOT_ARCHIVED": "La ruta ya no está archivada.",
+    "LEARNING_PATH_LIMIT_REACHED": "El producto llegó al máximo de 100 rutas, contando las archivadas.",
     "ARTICLE_IMAGE_TOO_LARGE": "La imagen pesa demasiado: hasta 5 MB.",
     "UNSUPPORTED_ARTICLE_IMAGE_TYPE": "Un artículo solo lleva imágenes PNG, JPEG o WebP.",
     "INVALID_ARTICLE_IMAGE": "No pudimos usar esa imagen: prueba con otra, sin animación.",
@@ -1855,6 +1860,7 @@
     "dojo": {
       "brand": "Tasuke Dojo, ir a los artículos",
       "articles": "Artículos",
+      "paths": "Rutas",
       "indicators": "Indicadores",
       "settings": "Configuración"
     }
@@ -2251,12 +2257,13 @@
       }
     },
     "articleReadings": {
-      "title": "Artículos que leyó",
-      "text": "Los que abrió en el widget o en la academia, y si le sirvieron. Cada lectura se borra sola a los 12 meses.",
+      "title": "Artículos que leyó y completó",
+      "text": "Los que abrió en el widget o en la academia, si le sirvieron y cuáles completó. Cada lectura se borra sola a los 12 meses; lo que completó queda hasta que lo borres.",
       "count": "{count} lectura | {count} lecturas",
+      "completed": "{count} completado | {count} completados",
       "erase": "Borrar",
-      "eraseOf": "Borrar lo que leyó en {product}",
-      "question": "Se borra para siempre todo lo que la academia de {product} guarda de {name}: los artículos que abrió y sus respuestas. También deja de verse junto a sus tickets, que no cambian.",
+      "eraseOf": "Borrar lo que leyó y completó en {product}",
+      "question": "Se borra para siempre todo lo que la academia de {product} guarda de {name}: los artículos que abrió, sus respuestas, lo que completó y sus rutas. Lo que leyó también deja de verse junto a sus tickets, que no cambian.",
       "confirm": "Borrar para siempre",
       "erased": "Se borró lo que la academia de {product} guardaba de {name}.",
       "failed": "No pudimos leer qué guarda la academia de este contacto."
@@ -5136,7 +5143,8 @@
           "signatureFiles": "{count} archivo de firma | {count} archivos de firma",
           "widgetLogos": "{count} logo del widget | {count} logos del widget",
           "groupAliases": "{count} alias de un grupo de productos | {count} alias de grupos de productos",
-          "articles": "{count} artículo de Tasuke Dojo | {count} artículos de Tasuke Dojo"
+          "articles": "{count} artículo de Tasuke Dojo | {count} artículos de Tasuke Dojo",
+          "learningPaths": "{count} ruta de Tasuke Dojo | {count} rutas de Tasuke Dojo"
         }
       }
     },
@@ -8219,6 +8227,12 @@
       "details": "Estado del artículo",
       "save": "Guardar borrador",
       "publish": "Publicar",
+      "publishDialog": {
+        "title": "Publicar los cambios",
+        "text": "{count} persona ya completó este artículo y conserva su avance. | {count} personas ya completaron este artículo y conservan su avance.",
+        "matters": "El cambio importa: conviene volver a leerlo",
+        "mattersHint": "Quien ya lo completó verá «Actualizado desde que lo leíste»."
+      },
       "nothingToPublish": "No hay cambios sin publicar.",
       "unsaved": "Cambios sin guardar",
       "saved": "Guardado",
@@ -8257,6 +8271,8 @@
       "archiveDialog": {
         "title": "Archivar «{title}»",
         "published": "Los clientes dejan de verlo.",
+        "paths": "También deja de verse en la ruta {names}. | También deja de verse en {count} rutas: {names}.",
+        "path": "«{title}»",
         "text": "El artículo se guarda y se puede restaurar como borrador."
       },
       "discardDialog": {
@@ -8335,6 +8351,114 @@
           "dateMissing": "Elige una fecha desde mañana y hasta dos años.",
           "submit": "Guardar"
         }
+      }
+    },
+    "completers": {
+      "article": {
+        "title": "Quién lo completó",
+        "count": "{count} persona lo completó. | {count} personas lo completaron.",
+        "none": "Nadie lo completó todavía."
+      },
+      "path": {
+        "title": "Quién la completó",
+        "count": "{count} persona la completó. | {count} personas la completaron.",
+        "none": "Nadie la completó todavía."
+      },
+      "more": "Ver más"
+    },
+    "paths": {
+      "title": "Rutas",
+      "description": "Artículos en un orden recomendado, para que los clientes aprendan un tema de principio a fin.",
+      "add": "Nueva ruta",
+      "table": "Rutas de {product}",
+      "search": "Buscar por título",
+      "state": "Estado",
+      "noMatch": "Ninguna ruta coincide",
+      "empty": {
+        "title": "Aún no hay rutas",
+        "text": "Arma la primera de {product}: queda como borrador hasta que se publique."
+      },
+      "forbidden": {
+        "title": "Solo para quien publica los artículos",
+        "text": "Las rutas son de los editores de Dojo y de quien administra el producto. Si las necesitas, pide el rol de Editor a quien administra {product}."
+      },
+      "states": {
+        "CURRENT": "Sin archivar",
+        "DRAFT": "Borradores",
+        "PUBLISHED": "Publicadas",
+        "ARCHIVED": "Archivadas"
+      },
+      "status": {
+        "DRAFT": "Borrador",
+        "PUBLISHED": "Publicada",
+        "ARCHIVED": "Archivada"
+      },
+      "columns": {
+        "path": "Ruta",
+        "state": "Estado",
+        "articles": "Artículos",
+        "finishers": "La completaron",
+        "updated": "Última edición"
+      }
+    },
+    "path": {
+      "title": "Título",
+      "description": "Descripción",
+      "descriptionHint": "Una o dos frases que digan qué se aprende. El cliente las lee antes de empezar.",
+      "articles": "Artículos",
+      "articlesHint": "En el orden en que conviene leerlos. El orden guía: el cliente puede abrir cualquiera.",
+      "noArticles": "La ruta aún no tiene artículos.",
+      "notSeen": "Los clientes no lo ven",
+      "unknownArticle": "Un artículo que ya no existe",
+      "moveUp": "Subir «{title}»",
+      "moveDown": "Bajar «{title}»",
+      "moved": "«{title}» quedó en el lugar {position} de {count}.",
+      "remove": "Quitar",
+      "removeOf": "Quitar «{title}»",
+      "removed": "«{title}» ya no está en la ruta.",
+      "search": "Agregar un artículo",
+      "searchHint": "Búscalo por su título.",
+      "add": "Agregar",
+      "addOf": "Agregar «{title}»",
+      "added": "«{title}» se agregó al final.",
+      "candidates": "Artículos para agregar",
+      "noCandidates": "Ningún artículo coincide.",
+      "nothingToAdd": "{product} no tiene más artículos para agregar.",
+      "moreCandidates": "Hay {count} más: búscalo por su título. | Hay {count} más: búscalos por su título.",
+      "details": "Estado de la ruta",
+      "draftNote": "Los clientes no la ven hasta que se publique.",
+      "publishedNote": "Los clientes la ven. Lo que guardes se aplica enseguida.",
+      "archivedNote": "Está archivada: los clientes no la ven y no se puede editar. El avance de cada uno se conserva.",
+      "save": "Guardar",
+      "saveDraft": "Guardar borrador",
+      "publish": "Publicar",
+      "archive": "Archivar",
+      "restore": "Restaurar",
+      "savedLive": "Guardado: los clientes ya lo ven.",
+      "articlesReasons": {
+        "REQUIRED": "Agrega al menos un artículo.",
+        "NONE_PUBLISHED": "Los clientes no ven ninguno de estos artículos: agrega uno publicado, o publica uno de estos.",
+        "TOO_LONG": "Una ruta tiene como máximo {max} artículos.",
+        "INVALID": "Uno de los artículos ya no se puede usar: quítalo."
+      },
+      "archiveDialog": {
+        "title": "Archivar «{title}»",
+        "published": "Los clientes dejan de verla.",
+        "text": "La ruta se guarda, con el avance de cada cliente, y se puede restaurar como borrador."
+      },
+      "done": {
+        "publish": "Ruta publicada.",
+        "archive": "Ruta archivada.",
+        "restore": "Ruta restaurada como borrador."
+      },
+      "conflict": {
+        "title": "Esta ruta cambió mientras la editabas",
+        "text": "Lo que cambiaste sigue aquí, sin guardar.",
+        "archived": "Se archivó, así que ya no se puede guardar. Copia lo que necesites.",
+        "see": "Ver lo que está guardado",
+        "keepMine": "Guardar lo mío encima",
+        "useSaved": "Usar lo guardado",
+        "updated": "Esta ruta cambió mientras la tenías abierta. Ya ves lo último: revísala y vuelve a intentarlo."
       }
     }
   }

@@ -144,6 +144,18 @@ export function contactReaderContract(make: () => Promise<ContactReaderWorld>): 
       expect(await world.reader.findByEmails([])).toEqual([]);
     });
 
+    it('reads the contacts of a list of ids in one call, whatever the scope and the letter case; an unknown id, one of another tenant and text that is not an id answer nothing', async () => {
+      const [ana, bob] = [await seed({ email: 'ana@acme.example.com', name: 'Ana', company: ACME }), await seed({ email: 'bob@beta.example.com', name: 'Bob', tickets: [PRODUCT_B] })];
+      await seed({ email: 'carla@acme.example.com', name: 'Carla' });
+      const there = await inTenant(OTHER_TENANT_ID, () => seed({ email: 'dora@acme.example.com', name: 'Dora' }));
+      const rows = await world.reader.findByIds([bob, ana.toUpperCase(), ana, there, '00000000-0000-7000-8000-0000000000ff', 'ana@acme.example.com']);
+      expect([...rows].sort((a, b) => a.displayName.localeCompare(b.displayName))).toEqual([
+        { id: ana, displayName: 'Ana', email: 'ana@acme.example.com', companyId: ACME, knownInProductIds: [] },
+        { id: bob, displayName: 'Bob', email: 'bob@beta.example.com', companyId: null, knownInProductIds: [PRODUCT_B] },
+      ]);
+      expect(await world.reader.findByIds([])).toEqual([]);
+    });
+
     it('reads the addresses of the tenant of the context only (ADR-0030 §6)', async () => {
       await inTenant(OTHER_TENANT_ID, () => seed({ email: 'ana@acme.example.com', name: 'Ana', tickets: [PRODUCT_A] }));
       expect(await world.reader.findByEmails(['ana@acme.example.com'])).toEqual([]);

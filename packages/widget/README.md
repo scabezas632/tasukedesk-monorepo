@@ -65,8 +65,8 @@ What the page must provide:
 
 ### The academy
 
-`<tasuke-academy>` (ADR-0170 §8) shows the articles the product has published, by topic and with a search, in a page the
-product gives it. It comes in a file of its own, so the help button weighs no more on every page: load it only where the
+`<tasuke-academy>` (ADR-0170 §8) shows the articles the product has published, by topic and with a search, and the paths
+that lead through several of them, in a page the product gives it. It comes in a file of its own, so the help button weighs no more on every page: load it only where the
 academy is. The same page may load the widget too.
 
 ```html
@@ -103,8 +103,10 @@ academy is. The same page may load the widget too.
   above, or gives each article a route and sets `article-id`. The team puts such links in its replies once the address of
   the page is saved in Tasuke Dojo. A customer may arrive from an e-mail without a session, so a page that asks them to
   sign in has to come back to the whole address, `?tasuke-article` included.
-- **What it shows** needs no setting: every published article of the product, whether or not the widget suggests them. Its
-  name is set in Tasuke Dojo. It is as wide as the space the page gives it and has no background of its own.
+- **What it shows** needs no setting: every published article and path of the product, whether or not the widget suggests
+  them. Its name is set in Tasuke Dojo. It is as wide as the space the page gives it and has no background of its own.
+- **What a customer completes** («Marcar como leído») is kept for the customer the token names, not for the browser: it is
+  there on their next visit, from any device, as long as `sub` stays the same.
 
 ## Elements
 
@@ -114,7 +116,7 @@ academy is. The same page may load the widget too.
 | `<tasuke-my-tickets>` | «Tus consultas»: the first page grouped in «Esperan tu respuesta», «En curso» and «Resueltas y cerradas», older pages below in «Consultas anteriores». With `layout="home"` (the launcher's home): a card with the request waiting for the customer and «Nueva consulta», then up to three recent requests. Reopening the launcher reads it again. |
 | `<tasuke-ticket-thread ticket-id="…">` | One request as a case: a case card (number, opening day, subject, a status block that says what is expected of the customer, the hanko seal when solved), then the messages and «Responder». In `variant="case"` the messages are cards («Tú escribiste», «Soporte respondió») and «Responder» opens a reply view; in `variant="chat"` they are bubbles with a reply box always open. Shows only what the API returns to the customer (public messages, never agent names). Each message lists its files (name and size; an expired file is named «Adjunto expirado» and offers no download), downloaded through the API with the customer's token. A reply that Support wrote with formatting (ADR-0087) is drawn with its headings, lists, quotes, code, emphasis, links (`https` and `mailto` only, in a new tab) and inline images. Under the case card, «Datos de tu consulta» shows the request's custom fields the customer may edit (see [Custom fields](#custom-fields)). |
 | `<tasuke-new-ticket>` | «Nueva consulta»: an optional topic of the product (a cascade of up to three levels, any level may be chosen), the product's custom fields for that topic (see [Custom fields](#custom-fields)), an optional one-line subject and the message; once sent, a confirmation with the number, «Ver la consulta» and «Volver al inicio». When the product offers its articles, up to three that may help, which open in place of the form (see [Articles](#articles)). |
-| `<tasuke-academy>` | The academy, from its own file (see [The academy](#the-academy)): its name, a search and a card per first-level topic (per alias, in a group) with up to five articles and «Ver los {count} artículos». A section shows every article of the topic, grouped by its subtopics. An article opens in place of the list, with its images, tables and notices, and ends in «¿Te sirvió?». |
+| `<tasuke-academy>` | The academy, from its own file (see [The academy](#the-academy)): its name, a search, the paths with how far the customer is in each, and a card per first-level topic (per alias, in a group) with up to five articles and «Ver los {count} artículos». A section shows every article of the topic, grouped by its subtopics; a path, its articles in order. An article opens in place of the list, with its images, tables and notices, and ends in «¿Te sirvió?», «Marcar como leído» and, in a path, the next one. |
 
 The status label is fixed per status category (ADR-0043): Recibido, En curso, Esperamos tu respuesta, En pausa, Resuelto,
 Cerrado (English: Received, In progress, Waiting for your reply, On hold, Solved, Closed). «Esperamos tu respuesta», the one
@@ -211,7 +213,8 @@ What the customer has written and not sent travels in the body of `POST /v1/me/a
 of the widget carries it.
 
 `<tasuke-academy>` shows the same articles to whoever goes looking for them, with that setting on or off. It says over its lists, and over each article, that the support
-team can see which ones the customer opens and whether they were of use; each one opened, and the answer to «¿Te sirvió?», is told to the API apart from those of a request. The words
+team can see which ones the customer opens and whether they were of use; each one opened, and the answer to «¿Te sirvió?», is told to the API apart from those of a request. «Marcar como leído» (`PUT /v1/me/articles/:id/completion`)
+tells which publication the customer completed, and says beside it, before it is pressed, that the product's team and their company can see it. The words
 searched for travel in the body of `POST /v1/me/article-search` and stay nowhere: not in the address of the page, in an attribute or in an event.
 
 ### Values and context from the page
@@ -328,7 +331,7 @@ Style what the properties do not reach with `::part(...)` on the element that ow
 | `tasuke-my-tickets` | `header`, `new-ticket`, `home-card`, `waiting-ticket`, `recent`, `all-tickets`, `ticket-group`, `older-tickets`, `ticket-list`, `ticket`, `ticket-button`, `ticket-number`, `ticket-subject`, `ticket-meta`, `status`, `load-more`, `how-it-works`, `state`, `skeleton`, `error`, `tasu` |
 | `tasuke-ticket-thread` | `header`, `case-card`, `case-meta`, `ticket-number`, `case-status`, `case-status-text`, `status`, `seal`, `letters`, `notice`, `send`, `letter-files`, `letter-file`, `file-download`, `file-size`, `file-expired`, `file-error`, `file-play`, `file-video`, `file-video-error`, `link`, `inline-image`, `inline-image-label`, `inline-file`, `state`, `skeleton`, `error`, `tasu`; in `case`: `letter`, `letter-customer`, `letter-support`, `letter-body`, `thread-foot`, `reply-button`, `reply`, `reply-head`, `reply-context`, `reply-quote`, `reply-quote-head`, `reply-quote-body`, `reply-input`, `reply-actions`, `cancel`; in `chat`: `bubble-row`, `bubble`, `bubble-customer`, `bubble-support`, `bubble-body`, `bubble-time`, `day`, `composer`, `composer-input`; custom fields: `ticket-fields`, `ticket-fields-list`, `ticket-field`, `ticket-field-<key>`, `ticket-fields-edit`, `ticket-fields-form`, `ticket-fields-cancel`, `ticket-fields-save`, `custom-field`, `custom-field-<key>`, `custom-field-input`, `custom-field-options`, `custom-field-option`, `custom-field-no-results` |
 | `tasuke-new-ticket` | `form`, `topic-card`, `topic`, `topic-1`, `topic-2`, `topic-3`, `topic-path`, `custom-fields`, `custom-field`, `custom-field-<key>`, `custom-field-input`, `custom-field-options`, `custom-field-option`, `custom-field-no-results`, `message-card`, `subject`, `message`, `foot`, `submit`, `sent`, `sent-check`, `sent-text`, `sent-summary`, `sent-actions`, `view-ticket`, `home`, `resolved`, `keep-writing`, `articles`, `article-button`, `articles-note`, `article`, `article-body`, `article-back`, `article-table`, `article-callout`, `article-question`, `article-resolved`, `article-continue`, `link`, `inline-image`, `inline-image-label` |
-| `tasuke-academy` | `header`, `note`, `search`, `search-field`, `found`, `results`, `section`, `all-articles`, `topic`, `back`, `article-button`, `article`, `article-body`, `article-table`, `article-callout`, `article-question`, `article-resolved`, `article-unresolved`, `thanks`, `link`, `inline-image`, `inline-image-label`, `state`, `skeleton`, `error`, `tasu` |
+| `tasuke-academy` | `header`, `note`, `search`, `search-field`, `found`, `results`, `paths`, `path-button`, `progress`, `all-paths`, `section`, `all-articles`, `topic`, `back`, `path-description`, `path-progress`, `path-continue`, `path-articles`, `article-button`, `updated`, `article`, `article-body`, `article-table`, `article-callout`, `article-question`, `article-resolved`, `article-unresolved`, `thanks`, `completion`, `completed`, `complete`, `complete-note`, `complete-error`, `next`, `path-done`, `to-path`, `link`, `inline-image`, `inline-image-label`, `state`, `skeleton`, `error`, `tasu` |
 
 The attachment picker of `tasuke-new-ticket` and of the reply in `tasuke-ticket-thread` has the parts `attachments`,
 `attachment-toolbar` (one row of icon buttons, each named by its tooltip on hover and focus), `attach`,

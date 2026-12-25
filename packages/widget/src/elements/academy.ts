@@ -1,20 +1,20 @@
-import { TasukeApiError } from '@tasuke/sdk';
-import type { Academy, AcademySection, AcademySectionSummary, AcademyTopic, OfferedArticle } from '@tasuke/sdk';
+import type { Academy, AcademyArticle, AcademyPath, AcademyPathSummary, AcademySection, AcademySectionSummary, AcademyTopic } from '@tasuke/sdk';
 import { css, html, nothing } from 'lit';
 import type { PropertyValues, TemplateResult } from 'lit';
 import { cache } from 'lit/directives/cache.js';
 import { live } from 'lit/directives/live.js';
-import { readAcademy, readSection, searchArticles } from '../api/academy-api.js';
-import { errorKeyOf } from '../api/error-copy.js';
-import type { WidgetApi } from '../api/widget-api.js';
+import { completeArticle, readAcademy, readPath, readSection, searchArticles } from '../api/academy-api.js';
+import { formatDay } from '../format/dates.js';
 import { translateAcademy } from '../i18n/academy-messages.js';
-import type { AcademyMessageKey } from '../i18n/academy-messages.js';
-import type { MessageKey } from '../i18n/messages.js';
+import type { AcademyKey } from '../i18n/academy-messages.js';
 import { theme } from '../theme/theme.js';
+import { countOf, inPlace, nextOf, pathStyles, renderMark, renderProgress, renderStep } from './academy-paths.js';
+import { isGone, LatestRead, LOADING, settled } from './academy-read.js';
+import type { Read } from './academy-read.js';
 import { ArticleReader } from './article-reader.js';
 import type { ArticleReadDetail, OpenArticle } from './article-reader.js';
 import { articleStyles, renderArticleCard, renderArticleList } from './article-view.js';
-import { check, magnifier } from './icons.js';
+import { check, chevron, info, magnifier } from './icons.js';
 import { markdownStyles } from './message-body.js';
 import { renderState } from './state-view.js';
 import { TasukeElement } from './tasuke-element.js';
@@ -30,33 +30,26 @@ const MAX_WORDS = 200;
 /** What says which academy this is; the token only says whose. */
 const ACADEMY = ['apiUrl', 'productKey', 'groupKey'] as const;
 
-type Key = MessageKey | AcademyMessageKey;
+/** How many paths the home shows until it is asked for all of them. */
+const PATHS_SHOWN = 5;
 
-/** Something the API answers, as it is now. */
-type Read<T> = { readonly kind: 'loading' } | { readonly kind: 'error'; readonly reason: Key } | { readonly kind: 'ready'; readonly value: T };
-
-const LOADING = { kind: 'loading' } as const;
-
-const reasonOf = (error: unknown): Key => (error instanceof TasukeApiError && error.code === 'ACADEMY_SECTION_NOT_FOUND' ? 'academy.sectionGone' : errorKeyOf(error));
-
-const settled = <T>(answer: Promise<T>): Promise<Read<T>> =>
-  answer.then(
-    (value): Read<T> => ({ kind: 'ready', value }),
-    (error: unknown): Read<T> => ({ kind: 'error', reason: reasonOf(error) }),
-  );
-
-/** The section open in place of the home: its name is known from there. */
-interface OpenSection extends Pick<AcademySection, 'id' | 'label'> {
-  readonly content: Read<AcademySection>;
+/** What is open in place of the home, a section or a path: its name is known from there. */
+interface OpenList<K extends 'section' | 'path', T> {
+  readonly kind: K;
+  readonly id: string;
+  readonly label: string | null;
+  readonly content: Read<T>;
 }
+type OpenSection = OpenList<'section', AcademySection>;
+type OpenPath = OpenList<'path', AcademyPath>;
 
-/** Where the customer is. A section lies over the home, and an article over either. */
+/** Where the customer is. A list lies over the home, and an article over either. */
 interface Place {
-  readonly kind: 'home' | 'section' | 'article';
+  readonly kind: 'home' | 'list' | 'article';
   readonly id: string;
 }
 
-const DEPTH: Readonly<Record<Place['kind'], number>> = { home: 0, section: 1, article: 2 };
+const DEPTH: Readonly<Record<Place['kind'], number>> = { home: 0, list: 1, article: 2 };
 
 /** The topics of a section, which the API lists each before those inside it, by branch. */
 const branchesOf = (topics: readonly AcademyTopic[]): AcademyTopic[][] =>
@@ -67,22 +60,27 @@ const branchesOf = (topics: readonly AcademyTopic[]): AcademyTopic[][] =>
     return branches;
   }, []);
 
+/** `list` with what was read of it; nothing when the answer is no longer for it. */
+const withContent = <K extends 'section' | 'path', T>(list: OpenList<K, T>, content: Read<T> | undefined): OpenList<K, T> | undefined => (content === undefined ? undefined : { ...list, content });
+
 /**
- * The academy of a product, or of a group of them (ADR-0170 §8), in a page of the product: its published articles by section (a first-level topic, or an alias of the group),
- * a search, and each article with «¿Te sirvió?».
+ * The academy of a product, or of a group of them (ADR-0170 §8), in a page of the product: its paths with how far the customer is in each (§5), its published articles by section
+ * (a first-level topic, or an alias of the group), a search, and each article with «¿Te sirvió?» and «Marcar como leído».
  *
  * `article-id` is the article open, whoever opened it: the customer (it is reflected), the page, or `?tasuke-article=<id>` in the page's address, read once. The page takes it
  * off to go back. The element never writes the page's address: a page with a router does, from `tasuke:article-opened` and `tasuke:article-closed` ({ articleId }), which
  * say every change. The words the customer searches for go to the search alone: never into an address, an attribute or an event.
  *
- * Parts: `header`, `note`, `search`, `search-field`, `found`, `results`, `section`, `all-articles`, `topic`, `back`, `article-button`, those of `renderArticleCard`,
- * `article-question`, `article-resolved`, `article-unresolved`, `thanks`, `state`, `skeleton`, `tasu`.
+ * Parts: `header`, `note`, `search`, `search-field`, `found`, `results`, `paths`, `path-button`, `progress`, `all-paths`, `section`, `all-articles`, `topic`, `back`,
+ * `path-description`, `path-progress`, `path-continue`, `path-articles`, `article-button`, `updated`, those of `renderArticleCard`, `article-question`, `article-resolved`,
+ * `article-unresolved`, `thanks`, `completion`, `completed`, `complete`, `complete-note`, `complete-error`, `next`, `path-done`, `to-path`, `state`, `skeleton`, `tasu`.
  */
 export class TasukeAcademy extends TasukeElement {
   static override styles = [
     theme,
     markdownStyles,
     articleStyles,
+    pathStyles,
     css`
       .view {
         display: grid;
@@ -102,7 +100,7 @@ export class TasukeAcademy extends TasukeElement {
       h2[tabindex='-1'] {
         scroll-margin-block-start: 6rem;
       }
-      h2[tabindex='-1']:focus {
+      [tabindex='-1']:focus {
         outline: none;
       }
       .back {
@@ -115,8 +113,8 @@ export class TasukeAcademy extends TasukeElement {
         color: var(--_muted);
         font-size: 0.8125rem;
       }
-      /* Out of the way while it says nothing, never out of the page: assistive technology announces only a change in what is already there. */
-      .found:empty {
+      /* Out of the way while they say nothing, never out of the page: assistive technology announces only a change in what is already there. */
+      [role='status']:empty {
         position: absolute;
       }
       .search {
@@ -157,13 +155,41 @@ export class TasukeAcademy extends TasukeElement {
         font-weight: 700;
         line-height: 1.25;
       }
-      .articles .quiet {
+      .articles .quiet,
+      .view > .action,
+      .completion .action,
+      .completion .secondary {
         justify-self: start;
+      }
+      /* What guides through the rest goes over it, as wide as all of it. */
+      .paths {
+        grid-column: 1 / -1;
+      }
+      .paths ul {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr));
+        gap: var(--_space-1);
+      }
+      .articles.paths li + li {
+        border-top: 0;
       }
       .card.untitled {
         padding-top: var(--_space-2);
       }
-      /* What is read, and what a search finds, keeps the measure of the article (its 70ch) however wide the page is. */
+      .path-about {
+        max-width: 70ch;
+        overflow-wrap: anywhere;
+      }
+      .completion .action,
+      .completion .secondary {
+        text-align: start;
+        overflow-wrap: anywhere;
+      }
+      .due {
+        display: grid;
+        gap: var(--_space-2);
+      }
+      /* What is read, a path, and what a search finds, keep the measure of the article (its 70ch) however wide the page is. */
       .view.article-view {
         max-width: calc(70ch + 4 * var(--_space-4));
       }
@@ -183,27 +209,34 @@ export class TasukeAcademy extends TasukeElement {
   static override properties = {
     articleId: { attribute: 'article-id', reflect: true },
     home: { state: true },
-    section: { state: true },
+    allPaths: { state: true },
+    list: { state: true },
     words: { state: true },
     results: { state: true },
+    completing: { state: true },
   };
 
   /** The article open (attribute `article-id`), whoever opened it; none is the list the customer came from. */
   declare articleId: string | undefined;
   declare private home: Read<Academy>;
-  declare private section: OpenSection | undefined;
+  /** The home shows every path, not the first ones alone. */
+  declare private allPaths: boolean;
+  declare private list: OpenSection | OpenPath | undefined;
   /** What the search field says. */
   declare private words: string;
   /** What the words found; none while there are too few of them to search for. */
-  declare private results: Read<readonly OfferedArticle[]> | undefined;
+  declare private results: Read<readonly AcademyArticle[]> | undefined;
+  /** The article the customer said they completed, while the API is told of it, and why it could not be. */
+  declare private completing: { readonly articleId: string; readonly reason?: AcademyKey } | undefined;
 
   private readonly reader = new ArticleReader(this, 'ACADEMY');
   /** The article last pressed: it opens under its title before it is read. */
-  private pressed: OfferedArticle | undefined;
+  private pressed: AcademyArticle | undefined;
+  private readonly homeRead = new LatestRead();
+  private readonly listRead = new LatestRead();
+  private readonly searchRead = new LatestRead();
   /** The words last searched for: the same ones are not searched for twice in a row. */
   private searched = '';
-  /** Counts the searches: only the answer to the last one lands. */
-  private searches = 0;
   private timer: ReturnType<typeof setTimeout> | undefined;
   /** The article the page was last told of. */
   private announced: string | undefined;
@@ -213,16 +246,17 @@ export class TasukeAcademy extends TasukeElement {
   private active: Element | null = null;
   /** The customer pressed what moves them: the focus says it only in part, since Safari gives none to a button that is clicked. */
   private moved = false;
-  /** What opened the section and the article: leaving one gives it the focus back. */
+  /** What opened the list and the article: leaving one gives it the focus back. */
   private readonly origins = new Map<Place['kind'], Element | null>();
 
   constructor() {
     super();
     this.home = LOADING;
+    this.allPaths = false;
     this.words = '';
   }
 
-  override t(key: Key, params?: Readonly<Record<string, string>>): string {
+  override t(key: AcademyKey, params?: Readonly<Record<string, string>>): string {
     return translateAcademy(this.language, key, params);
   }
 
@@ -257,9 +291,11 @@ export class TasukeAcademy extends TasukeElement {
   private startOver(): void {
     this.forgetSearch();
     this.words = '';
-    this.section = undefined;
+    this.allPaths = false;
+    this.completing = undefined;
+    this.closeList();
     this.reader.close();
-    if (this.api !== undefined) void this.loadHome(this.api);
+    this.loadHome();
   }
 
   /** What `article-id` says is what is open. */
@@ -290,43 +326,72 @@ export class TasukeAcademy extends TasukeElement {
     const back = DEPTH[to.kind] < DEPTH[from.kind];
     if (!moved && !back && from.kind !== to.kind) this.origins.set(to.kind, active);
     if (!moved && active === null) return;
-    const origin = back ? this.origins.get(from.kind) : undefined;
+    const origin = back ? this.originOf(from) : undefined;
     const target = origin?.isConnected === true ? origin : (this.renderRoot.querySelector('h2') ?? this.renderRoot.querySelector('[part~="back"]'));
     (target as HTMLElement | null)?.focus();
   }
 
+  /** What the customer had pressed to be there. In a path they go on from one article to the next, so it is the row of the one they leave. */
+  private originOf({ kind, id }: Place): Element | null | undefined {
+    if (kind === 'article' && this.list?.kind === 'path') return [...this.renderRoot.querySelectorAll<HTMLElement>('[data-article]')].find((row) => row.dataset['article'] === id);
+    return this.origins.get(kind);
+  }
+
   private get whereabouts(): Place {
     if (this.reader.open !== undefined) return { kind: 'article', id: this.reader.open.id };
-    return this.section === undefined ? { kind: 'home', id: '' } : { kind: 'section', id: this.section.id };
+    return this.list === undefined ? { kind: 'home', id: '' } : { kind: 'list', id: this.list.id };
   }
 
-  private async loadHome(api: WidgetApi): Promise<void> {
+  private loadHome(): void {
     this.home = LOADING;
-    const home = await settled(readAcademy(api));
-    if (api === this.api) this.home = home;
+    void this.readHome();
   }
 
-  private openSection(section: AcademySectionSummary, origin: Element): void {
-    this.origins.set('section', origin);
+  /** Reads the home. One that was read already stays as it is until the answer comes, and when none does. */
+  private async readHome(): Promise<void> {
+    if (this.api === undefined) return;
+    const home = await this.homeRead.of(readAcademy(this.api));
+    if (home === undefined) return;
+    if (this.home.kind !== 'ready') this.home = home;
+    else if (home.kind === 'ready') this.home = { ...home, value: { ...home.value, paths: inPlace(home.value.paths, this.home.value.paths) } };
+  }
+
+  private async showAllPaths(): Promise<void> {
+    this.allPaths = true;
+    await this.updateComplete;
+    this.renderRoot.querySelectorAll<HTMLElement>('[part~="path-button"]')[PATHS_SHOWN]?.focus();
+  }
+
+  private openList(list: OpenSection | OpenPath, origin: Element): void {
+    this.origins.set('list', origin);
     this.moved = true;
-    void this.loadSection(section);
+    this.loadList(list);
   }
 
-  private async loadSection({ id, label }: Pick<AcademySection, 'id' | 'label'>): Promise<void> {
-    const api = this.api;
-    if (api === undefined) return;
-    const opened: OpenSection = { id, label, content: LOADING };
-    this.section = opened;
-    const content = await settled(readSection(api, id));
-    if (this.section === opened) this.section = { ...opened, content };
+  private loadList(list: OpenSection | OpenPath): void {
+    this.list = { ...list, content: LOADING };
+    void this.readList();
   }
 
-  private closeSection(): void {
-    this.section = undefined;
+  /** Reads the section or the path that is open, as `readHome` does. */
+  private async readList(): Promise<void> {
+    const { api, list } = this;
+    if (api === undefined || list === undefined) return;
+    const next = list.kind === 'section' ? withContent(list, await this.listRead.of(readSection(api, list.id))) : withContent(list, await this.listRead.of(readPath(api, list.id)));
+    if (next !== undefined && (next.content.kind === 'ready' || this.list?.content.kind !== 'ready')) this.list = next;
+  }
+
+  private closeList(): void {
+    this.listRead.drop();
+    this.list = undefined;
+  }
+
+  private leaveList(): void {
+    this.closeList();
     this.moved = true;
   }
 
-  private openArticle(article: OfferedArticle, origin: Element): void {
+  private openArticle(article: AcademyArticle, origin: Element): void {
     this.origins.set('article', origin);
     this.moved = true;
     this.pressed = article;
@@ -336,6 +401,33 @@ export class TasukeAcademy extends TasukeElement {
   private closeArticle(): void {
     this.articleId = undefined;
     this.moved = true;
+  }
+
+  /** «Marcar como leído» (ADR-0170 §5): the customer completed the publication they read. Every list says it from its next read. */
+  private async complete(articleId: string, number: number): Promise<void> {
+    const { api } = this;
+    if (api === undefined || (this.completing?.articleId === articleId && this.completing.reason === undefined)) return;
+    this.completing = { articleId };
+    const answer = await settled(completeArticle(api, articleId, number));
+    if (api !== this.api) return;
+    const waiting = this.completing?.articleId === articleId;
+    if (answer.kind !== 'ready') {
+      if (waiting && answer.kind === 'error') this.completing = { articleId, reason: answer.reason };
+      return;
+    }
+    if (waiting) this.completing = undefined;
+    void this.readHome();
+    void this.readList();
+    void this.searchAgain();
+    if (this.reader.open?.id !== articleId) return; // the customer went on
+    // The button goes: the focus it had, or would have (Safari gives none to a button that is clicked), stays with what says it is done, or goes to the title of what there is to read.
+    const held = this.shadowRoot?.activeElement?.matches('[part~="complete"]') ?? document.activeElement === document.body;
+    const { updated } = answer.value;
+    if (updated) this.reader.retry(); // it was published again while it was open: what changed is not on screen
+    else this.reader.completion = answer.value;
+    this.requestUpdate();
+    await this.updateComplete;
+    if (held) this.renderRoot.querySelector<HTMLElement>(updated ? 'h2' : '[part~="completed"]')?.focus();
   }
 
   private write(words: string): void {
@@ -348,7 +440,7 @@ export class TasukeAcademy extends TasukeElement {
 
   private forgetSearch(): void {
     clearTimeout(this.timer);
-    this.searches += 1; // an answer on its way is for words no longer there
+    this.searchRead.drop();
     this.searched = '';
     this.results = undefined;
   }
@@ -358,10 +450,15 @@ export class TasukeAcademy extends TasukeElement {
     const [api, words] = [this.api, this.words.trim()];
     if (api === undefined || words.length < MIN_WORDS) return;
     this.searched = words;
-    const search = (this.searches += 1);
     if (this.results?.kind !== 'ready') this.results = LOADING; // what was found stays until the next answer
-    const results = await settled(searchArticles(api, words, this.language));
-    if (search === this.searches) this.results = results;
+    this.results = (await this.searchRead.of(searchArticles(api, words, this.language))) ?? this.results;
+  }
+
+  /** What was found, as it is now; what is there stays when it cannot be read. */
+  private async searchAgain(): Promise<void> {
+    if (this.api === undefined || this.results?.kind !== 'ready') return;
+    const results = await this.searchRead.of(searchArticles(this.api, this.searched, this.language));
+    if (results?.kind === 'ready') this.results = results;
   }
 
   private submit(event: Event): void {
@@ -374,21 +471,21 @@ export class TasukeAcademy extends TasukeElement {
   }
 
   private renderView(): TemplateResult {
-    if (this.api === undefined) return renderState<Key>(this, { kind: 'error', textKey: this.configError });
+    if (this.api === undefined) return renderState<AcademyKey>(this, { kind: 'error', textKey: this.configError });
     if (this.reader.open !== undefined) return this.renderArticle(this.reader.open);
-    if (this.section !== undefined) return this.renderSection(this.section);
+    if (this.list !== undefined) return this.renderList(this.list);
     return this.renderHome(this.home);
   }
 
   private renderHome(home: Read<Academy>): TemplateResult {
-    if (home.kind === 'loading') return renderState<Key>(this, { kind: 'loading', shape: 'list' });
-    if (home.kind === 'error') return renderState<Key>(this, { kind: 'error', textKey: home.reason, retry: () => (this.api === undefined ? undefined : void this.loadHome(this.api)) });
-    const { name, sections } = home.value;
+    if (home.kind === 'loading') return renderState<AcademyKey>(this, { kind: 'loading', shape: 'list' });
+    if (home.kind === 'error') return renderState<AcademyKey>(this, { kind: 'error', textKey: home.reason, retry: () => this.loadHome() });
+    const { name, paths, sections } = home.value;
     const title = name ?? this.t('academy.title');
-    if (sections.length === 0) {
+    if (paths.length + sections.length === 0) {
       return html`<div class="view">
         <h2 tabindex="-1">${title}</h2>
-        ${renderState<Key>(this, { kind: 'empty', titleKey: 'academy.emptyTitle', textKey: 'academy.emptyText' })}
+        ${renderState<AcademyKey>(this, { kind: 'empty', titleKey: 'academy.emptyTitle', textKey: 'academy.emptyText' })}
       </div>`;
     }
     return html`<div class="view">
@@ -408,7 +505,7 @@ export class TasukeAcademy extends TasukeElement {
           />
         </div>
       </form>
-      ${this.renderFound()} ${this.renderResults() ?? html`<div class="cards">${sections.map((section) => this.renderSummary(section))}</div>`}
+      ${this.renderFound()} ${this.renderResults() ?? html`<div class="cards">${this.renderPaths(paths)} ${sections.map((section) => this.renderSummary(section))}</div>`}
     </div>`;
   }
 
@@ -431,29 +528,55 @@ export class TasukeAcademy extends TasukeElement {
     return html`<p id="found" class=${none ? 'visually-hidden' : 'found'} part="found" role="status">${this.foundText(results)}</p>`;
   }
 
-  private foundText(results: Read<readonly OfferedArticle[]> | undefined): string | typeof nothing {
+  private foundText(results: Read<readonly AcademyArticle[]> | undefined): string | typeof nothing {
     if (results === undefined || results.kind === 'error') return nothing;
     if (results.kind === 'loading') return this.t('academy.searching');
     const count = results.value.length;
     if (count === 0) return this.t('academy.noneTitle');
-    return count === 1 ? this.t('academy.foundOne') : this.t('academy.foundMany', { count: String(count) });
+    return countOf(this, count);
   }
 
   /** What was found, in place of the sections; nothing while there is nothing to show yet. */
   private renderResults(): TemplateResult | undefined {
     const { results } = this;
     if (results === undefined || results.kind === 'loading') return undefined;
-    if (results.kind === 'error') return renderState<Key>(this, { kind: 'error', textKey: results.reason, retry: () => void this.search() });
-    if (results.value.length === 0) return renderState<Key>(this, { kind: 'empty', titleKey: 'academy.noneTitle', textKey: 'academy.noneText', pose: 'searching' });
+    if (results.kind === 'error') return renderState<AcademyKey>(this, { kind: 'error', textKey: results.reason, retry: () => void this.search() });
+    if (results.value.length === 0) return renderState<AcademyKey>(this, { kind: 'empty', titleKey: 'academy.noneTitle', textKey: 'academy.noneText', pose: 'searching' });
     return html`<section class="card articles untitled results" part="results" aria-labelledby="found">${this.renderRows(results.value)}</section>`;
   }
 
-  private renderRows(articles: readonly OfferedArticle[]): TemplateResult | typeof nothing {
-    return articles.length === 0 ? nothing : renderArticleList(articles, { open: (article, row) => this.openArticle(article, row) });
+  private renderRows(articles: readonly AcademyArticle[]): TemplateResult | typeof nothing {
+    return articles.length === 0 ? nothing : renderArticleList(articles, { open: (article, row) => this.openArticle(article, row), mark: (article) => renderMark(this, article) });
   }
 
   private labelOf({ label }: Pick<AcademySection, 'label'>): string {
     return label ?? this.t('academy.other');
+  }
+
+  /** ADR-0170 §5: what guides through several articles. The API says first the ones the customer is in the middle of. */
+  private renderPaths(paths: readonly AcademyPathSummary[]): TemplateResult | typeof nothing {
+    if (paths.length === 0) return nothing;
+    const shown = this.allPaths ? paths : paths.slice(0, PATHS_SHOWN);
+    return html`<section class="card articles paths" part="paths" aria-labelledby="paths-title">
+      <h3 id="paths-title">${this.t('academy.paths')}</h3>
+      <ul>
+        ${shown.map(
+          (path) =>
+            html`<li>
+              <button type="button" class="article-button" part="path-button" data-path=${path.id} @click=${(event: Event) => this.openPath(path, event.currentTarget as Element)}>
+                <span class="article-title">${path.title}</span> <span class="article-summary">${path.description}</span> <span class="progress">${renderProgress(this, path)}</span>${chevron('')}
+              </button>
+            </li>`,
+        )}
+      </ul>
+      ${shown.length < paths.length
+        ? html`<button type="button" class="quiet" part="all-paths" @click=${() => void this.showAllPaths()}>${this.t('academy.allPaths', { count: String(paths.length) })}</button>`
+        : nothing}
+    </section>`;
+  }
+
+  private openPath({ id, title }: AcademyPathSummary, origin: Element): void {
+    this.openList({ kind: 'path', id, label: title, content: LOADING }, origin);
   }
 
   private renderSummary(section: AcademySectionSummary): TemplateResult {
@@ -462,28 +585,43 @@ export class TasukeAcademy extends TasukeElement {
       <h3 id=${titleId}>${this.labelOf(section)}</h3>
       ${this.renderRows(section.articles)}
       ${section.articleCount > section.articles.length
-        ? html`<button type="button" class="quiet" part="all-articles" aria-describedby=${titleId} @click=${(event: Event) => this.openSection(section, event.currentTarget as Element)}>
+        ? html`<button type="button" class="quiet" part="all-articles" aria-describedby=${titleId} @click=${(event: Event) => this.openList({ kind: 'section', id: section.id, label: section.label, content: LOADING }, event.currentTarget as Element)}>
             ${this.t('academy.all', { count: String(section.articleCount) })}
           </button>`
         : nothing}
     </section>`;
   }
 
-  private renderSection(section: OpenSection): TemplateResult {
+  private renderList(list: OpenSection | OpenPath): TemplateResult {
     return html`<div class="view">
-      <button type="button" class="quiet back" part="back" @click=${() => this.closeSection()}>${this.t('academy.back')}</button>
-      ${this.renderHead(this.labelOf(section))} ${this.renderSectionContent(section)}
+      <button type="button" class="quiet back" part="back" @click=${() => this.leaveList()}>${this.t('academy.back')}</button>
+      ${this.renderHead(this.labelOf(list))} ${this.renderListContent(list)}
     </div>`;
   }
 
-  private renderSectionContent(section: OpenSection): TemplateResult {
-    const { content } = section;
-    if (content.kind === 'loading') return renderState<Key>(this, { kind: 'loading', shape: 'list' });
-    if (content.kind === 'error') {
-      const gone = content.reason === 'academy.sectionGone';
-      return renderState<Key>(this, { kind: 'error', textKey: content.reason, ...(gone ? { pose: 'searching' } : { retry: () => void this.loadSection(section) }) });
-    }
-    const { articles, topics } = content.value;
+  private renderListContent(list: OpenSection | OpenPath): TemplateResult {
+    const { content } = list;
+    if (content.kind === 'loading') return renderState<AcademyKey>(this, { kind: 'loading', shape: 'list' });
+    if (content.kind === 'error') return renderState<AcademyKey>(this, { kind: 'error', textKey: content.reason, ...(isGone(content.reason) ? { pose: 'searching' } : { retry: () => this.loadList(list) }) });
+    return 'topics' in content.value ? this.renderSection(content.value) : this.renderPath(content.value);
+  }
+
+  private renderPath(path: AcademyPath): TemplateResult {
+    const next = path.finishedAt === null ? nextOf(path.articles, -1) : undefined;
+    return html`<p class="path-about" part="path-description">${path.description}</p>
+      <p class="progress" part="path-progress">${renderProgress(this, { ...path, articleCount: path.articles.length })}</p>
+      ${next === undefined
+        ? nothing
+        : html`<button type="button" class="action" part="path-continue" @click=${(event: Event) => this.openArticle(next, event.currentTarget as Element)}>
+            ${this.t(path.completedCount === 0 ? 'academy.pathStart' : 'academy.pathContinue')}
+          </button>`}
+      <section class="card articles untitled results" part="path-articles" aria-label=${path.title}>
+        ${renderArticleList(path.articles, { open: (article, row) => this.openArticle(article, row), mark: (article) => renderMark(this, article), step: renderStep })}
+      </section>`;
+  }
+
+  private renderSection(section: AcademySection): TemplateResult {
+    const { articles, topics } = section;
     return html`<div class="cards">
       ${articles.length === 0 ? nothing : html`<section class="card articles untitled" part="topic" aria-label=${this.labelOf(section)}>${this.renderRows(articles)}</section>`}
       ${branchesOf(topics).map((branch) => this.renderBranch(branch))}
@@ -499,19 +637,20 @@ export class TasukeAcademy extends TasukeElement {
   private renderArticle(article: OpenArticle): TemplateResult {
     return html`<div class="view article-view">
       <button type="button" class="quiet back" part="back" @click=${() => this.closeArticle()}>${this.backText}</button>
-      ${this.renderNote()} ${renderArticleCard(this, this.reader, article)} ${article.body.kind === 'ready' ? this.renderQuestion() : nothing}
+      ${this.renderNote()} ${this.reader.completion?.updated === true ? html`<p class="updated" part="updated">${info('')}${this.t('academy.updated')}</p>` : nothing}
+      ${renderArticleCard(this, this.reader, article)} ${article.body.kind === 'ready' ? html`${this.renderQuestion()} ${this.renderCompletion(article.id, article.body.number)}` : nothing}
     </div>`;
   }
 
   private get backText(): string {
-    if (this.section !== undefined) return this.t('academy.backToSection', { section: this.labelOf(this.section) });
+    if (this.list !== undefined) return this.t('academy.backTo', { place: this.labelOf(this.list) });
     return this.results === undefined ? this.t('academy.back') : this.t('academy.backToResults');
   }
 
   /** Neither answer weighs more than the other; the one given carries a mark and can be changed. */
   private renderQuestion(): TemplateResult {
     const { answered } = this.reader;
-    const answer = (resolved: boolean, part: string, key: Key): TemplateResult =>
+    const answer = (resolved: boolean, part: string, key: AcademyKey): TemplateResult =>
       html`<button type="button" class="secondary" part=${part} aria-pressed=${answered === resolved ? 'true' : 'false'} @click=${() => this.reader.answer(resolved)}>
         ${answered === resolved ? check('') : nothing}${this.t(key)}
       </button>`;
@@ -520,6 +659,50 @@ export class TasukeAcademy extends TasukeElement {
       <div class="question-actions">${answer(true, 'article-resolved', 'academy.yes')} ${answer(false, 'article-unresolved', 'academy.no')}</div>
       <p class="found" part="thanks" role="status">${answered === undefined ? nothing : this.t('academy.thanks')}</p>
     </section>`;
+  }
+
+  /** The last card, where the customer goes on from (ADR-0170 §5): «Marcar como leído», with who sees it said beside it before anything is kept (§10), and the rest of the path. */
+  private renderCompletion(articleId: string, number: number): TemplateResult {
+    const { completion } = this.reader;
+    const due = completion === null || completion.updated;
+    const sent = this.completing?.articleId === articleId ? this.completing : undefined;
+    return html`<div class="card completion" part="completion">
+      <p class="completed" part="completed" role="status" tabindex="-1">${completion === null ? nothing : html`${check('')}${this.t('academy.completedOn', { date: formatDay(completion.completedAt, this.language) })}`}</p>
+      ${due
+        ? html`<div class="due">
+            <button
+              type="button"
+              class="action"
+              part="complete"
+              aria-describedby="complete-note"
+              aria-disabled=${sent !== undefined && sent.reason === undefined ? 'true' : 'false'}
+              @click=${() => void this.complete(articleId, number)}
+            >
+              ${this.t('academy.complete')}
+            </button>
+            <p id="complete-note" class="note" part="complete-note">${this.t('academy.completeNote')}</p>
+            ${sent?.reason === undefined ? nothing : html`<p class="field-error" part="complete-error" role="alert">${this.t(sent.reason)}</p>`}
+          </div>`
+        : nothing}
+      ${this.renderNext(articleId, due)}
+    </div>`;
+  }
+
+  /** Where the path goes from this article. Completing it comes first and does not block: until then the next one is the second action. */
+  private renderNext(articleId: string, due: boolean): TemplateResult | typeof nothing {
+    const path = this.list?.kind === 'path' && this.list.content.kind === 'ready' ? this.list.content.value : undefined;
+    const at = path?.articles.findIndex(({ id }) => id === articleId) ?? -1;
+    if (path === undefined || at === -1) return nothing;
+    const finished = path.finishedAt !== null;
+    const next = finished ? undefined : nextOf(path.articles, at);
+    const weight = due ? 'secondary' : 'action';
+    return html`<p class="path-done" part="path-done" role="status">${finished ? this.t('academy.pathDone', { path: path.title }) : nothing}</p>
+      ${next === undefined
+        ? nothing
+        : html`<button type="button" class=${weight} part="next" @click=${(event: Event) => this.openArticle(next, event.currentTarget as Element)}>
+            <span>${this.t('academy.next')} <span lang=${next.language}>${next.title}</span></span>
+          </button>`}
+      ${finished ? html`<button type="button" class=${weight} part="to-path" @click=${() => this.closeArticle()}>${this.backText}</button>` : nothing}`;
   }
 }
 

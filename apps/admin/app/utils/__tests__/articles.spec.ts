@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ArticleListItem, ArticleReview, Topic } from '@tasuke/sdk';
 import { articleAccessAllows } from '../article-access';
 import { articleActions, articleFormErrors, articleOwners, emptyArticleForm, EVERY_ARTICLE, NO_OWNER, reviewDays, sameArticleForm, sameWriting, shownArticles, writtenContent } from '../articles';
-import type { ArticleForm } from '../articles';
+import type { ArticleForm, KnowledgeApi } from '../articles';
 
 const form = (overrides: Partial<ArticleForm> = {}): ArticleForm => ({ title: 'Cambiar la clave', summary: 'Los pasos', text: 'Texto', topicIds: ['t1'], language: 'es', ...overrides });
 const topic = (id: string, parentTopicId: string | null = null): Topic => ({ id, productId: 'p', name: id, parentTopicId, depth: parentTopicId === null ? 1 : 2, archived: false });
@@ -102,7 +102,29 @@ describe('the calls of an article', () => {
     const actions = articleActions(api);
     expect(await actions.saveDraft('a1', 2, form())).toMatchObject({ ok: true, version: 3 });
     expect(api).toHaveBeenLastCalledWith('/api/knowledge/articles/a1/draft', { method: 'PUT', body: { ...form(), expectedVersion: 2 } });
-    expect(await actions.change('a1', 'publish', 3)).toEqual({ ok: false, code: 'INVALID_ARTICLE', field: 'summary', reason: 'REQUIRED' });
+    expect(await actions.publish('a1', 3, false)).toEqual({ ok: false, code: 'INVALID_ARTICLE', field: 'summary', reason: 'REQUIRED' });
+  });
+
+  it('publishes with the mark of a change that matters only when it is given (ADR-0170 §5)', async () => {
+    const api = vi.fn<KnowledgeApi>(() => Promise.resolve({ version: 5 }));
+    const actions = articleActions(api);
+    await actions.publish('x1', 4, true);
+    await actions.publish('x1', 4, false);
+    expect(api.mock.calls.map(([url, options]) => [url, options?.body])).toEqual([
+      ['/api/knowledge/articles/x1/publish', { expectedVersion: 4, changeMatters: true }],
+      ['/api/knowledge/articles/x1/publish', { expectedVersion: 4 }],
+    ]);
+  });
+
+  it('tells how many people completed it and the paths the customers see it in, by their names', async () => {
+    const path = (title: string, status: string, articleIds: string[]) => ({ id: title, title, status, articleIds });
+    const answers: Record<string, unknown> = {
+      '/api/knowledge/articles/x1/completions?limit=1': { total: 12, items: [], nextCursor: null },
+      '/api/knowledge/learning-paths?productId=p1': { items: [path('Cobros', 'PUBLISHED', ['x2', 'x1']), path('Vieja', 'ARCHIVED', ['x1']), path('Por publicar', 'DRAFT', ['x1']), path('Otra', 'PUBLISHED', ['x2'])] },
+    };
+    const actions = articleActions((url) => Promise.resolve(answers[url]));
+    expect(await actions.completedBy('x1')).toBe(12);
+    expect(await actions.pathsOf('p1', 'x1')).toEqual(['Cobros']);
   });
 
   it('never fails for the notice of who else is editing', async () => {

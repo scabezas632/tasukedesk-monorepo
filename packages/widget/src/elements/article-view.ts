@@ -20,7 +20,7 @@ export const articleStyles = css`
     padding-inline: var(--_space-2);
     font-size: 0.875rem;
   }
-  .articles ul {
+  .articles :is(ul, ol) {
     margin: 0;
     padding: 0;
     list-style: none;
@@ -73,9 +73,10 @@ export const articleStyles = css`
     color: var(--_muted);
     font-size: 0.8125rem;
   }
-  .article-button svg {
+  /* Beside the title, the summary and what may be said under them. */
+  .article-button > svg {
     grid-column: 2;
-    grid-row: 1 / span 2;
+    grid-row: 1 / span 3;
     color: var(--_edge);
   }
   .article-view {
@@ -175,16 +176,19 @@ export const articleStyles = css`
 `;
 
 /** What pressing an article does, and the row pressed; nothing while `locked` (the request is being sent). */
-export interface ArticleListOptions {
+export interface ArticleListOptions<T extends OfferedArticle> {
   readonly locked?: boolean;
-  readonly open: (article: OfferedArticle, row: Element) => void;
+  readonly open: (article: T, row: Element) => void;
+  /** Said of an article under its summary. */
+  readonly mark?: (article: T) => TemplateResult | typeof nothing;
+  /** Drawn before its title, in a list whose order matters. */
+  readonly step?: (article: T, index: number) => TemplateResult;
 }
 
 /** Articles to choose from: the title is what is pressed, one or two lines say what each is about. Part `article-button`. */
-export function renderArticleList(items: readonly OfferedArticle[], { locked = false, open }: ArticleListOptions): TemplateResult {
-  return html`<ul>
-    ${items.map(
-      (article) =>
+export function renderArticleList<T extends OfferedArticle>(items: readonly T[], { locked = false, open, mark, step }: ArticleListOptions<T>): TemplateResult {
+  const rows = items.map(
+      (article, index) =>
         html`<li>
           <button
             type="button"
@@ -195,18 +199,18 @@ export function renderArticleList(items: readonly OfferedArticle[], { locked = f
             aria-disabled=${locked ? 'true' : 'false'}
             @click=${(event: Event) => (locked ? undefined : open(article, event.currentTarget as Element))}
           >
-            <span class="article-title">${article.title}</span> <span class="article-summary">${article.summary}</span>${chevron('')}
+            ${step?.(article, index) ?? nothing} <span class="article-title">${article.title}</span> <span class="article-summary">${article.summary}</span> ${mark?.(article) ?? nothing}${chevron('')}
           </button>
         </li>`,
-    )}
-  </ul>`;
+  );
+  return step === undefined ? html`<ul>${rows}</ul>` : html`<ol>${rows}</ol>`;
 }
 
 /**
  * The articles offered for the request. Under them, who sees what is opened (ADR-0170 §10), said before anything is. Parts `articles`, `article-button` and
  * `articles-note`.
  */
-export function renderArticles(element: TasukeElement, items: readonly OfferedArticle[], options: ArticleListOptions): TemplateResult {
+export function renderArticles(element: TasukeElement, items: readonly OfferedArticle[], options: ArticleListOptions<OfferedArticle>): TemplateResult {
   return html`<section class="card articles" part="articles" aria-labelledby="articles-title">
     <h3 id="articles-title">${element.t('articles.title')}</h3>
     ${renderArticleList(items, options)}

@@ -5,7 +5,8 @@ import type { ProductChoice } from '../../utils/platform-admin';
 import { useDialogAction } from '../../composables/useDialogAction';
 import type { SubmitAction } from '../../composables/useDialogAction';
 import { problemMessageKey } from '../../utils/problem';
-import { membersOf, movedAliasIds } from '../../utils/product-groups';
+import { movedIds } from '../../utils/moved-ids';
+import { membersOf } from '../../utils/product-groups';
 import type { GroupProductTopics, GroupTopic } from '../../utils/product-groups';
 import ConfigDialog from '../config/ConfigDialog.vue';
 import UiButton from '../ui/UiButton.vue';
@@ -100,7 +101,7 @@ async function rename(): Promise<void> {
 const moving = ref(false);
 const orderError = ref<string>();
 async function move(alias: ProductGroupAlias, offset: -1 | 1): Promise<void> {
-  const aliasIds = movedAliasIds(
+  const aliasIds = movedIds(
     props.group.aliases.map((item) => item.id),
     alias.id,
     offset,

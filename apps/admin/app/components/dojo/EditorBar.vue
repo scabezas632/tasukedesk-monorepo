@@ -1,0 +1,71 @@
+<script setup lang="ts">
+import UiNotice from '../ui/UiNotice.vue';
+
+/** The foot of a form of Dojo, in sight while a long one scrolls behind it: what is wrong with it, whether it is saved, and its buttons. `part` starts the name of its parts. */
+defineProps<{ part: string; error?: string | undefined; status: string }>();
+</script>
+
+<template>
+  <div class="bar">
+    <UiNotice
+      v-if="error"
+      class="bar__error"
+      tone="error"
+      compact
+      :data-part="`${part}-error`"
+    >
+      {{ error }}
+    </UiNotice>
+    <span
+      class="bar__status"
+      role="status"
+      :data-part="`${part}-save-state`"
+    >{{ status }}</span>
+    <div class="bar__actions">
+      <slot />
+    </div>
+  </div>
+</template>
+
+<style scoped>
+/* It covers the padding of the card its form is in. */
+.bar {
+  position: sticky;
+  inset-block-end: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  align-items: center;
+  margin: 0 calc(-1 * var(--space-5)) calc(-1 * var(--space-4));
+  padding: var(--space-3) var(--space-5);
+  background: var(--color-surface);
+  border-block-start: 1px solid var(--color-line);
+  border-end-start-radius: var(--radius-card);
+  border-end-end-radius: var(--radius-card);
+}
+
+.bar__error {
+  flex: 1 1 100%;
+}
+
+.bar__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  justify-content: flex-end;
+  margin-inline-start: auto;
+}
+
+.bar__status {
+  font-size: var(--text-sm);
+  color: var(--color-ink-muted);
+}
+
+@media (max-width: 47.99rem) {
+  .bar {
+    margin: 0 calc(-1 * var(--space-4)) calc(-1 * var(--space-3));
+    padding: var(--space-3) var(--space-4);
+  }
+}
+</style>

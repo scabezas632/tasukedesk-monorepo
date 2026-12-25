@@ -4,6 +4,8 @@ import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { FakeKnowledgeCustomers } from '../../../../test/fakes/fake-knowledge-customers.js';
 import { InMemoryArticleRepository } from '../../../../test/fakes/in-memory-article.repository.js';
 import { InMemoryKnowledgeSettingsRepository } from '../../../../test/fakes/in-memory-knowledge-settings.repository.js';
+import { InMemoryLearningPathRepository } from '../../../../test/fakes/in-memory-learning-path.repository.js';
+import { InMemoryLearningProgressStore } from '../../../../test/fakes/in-memory-learning-progress.store.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
@@ -28,6 +30,7 @@ const agent: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: EDIT
 describe('the academy of a customer', () => {
   let articles: InMemoryArticleRepository;
   let settings: InMemoryKnowledgeSettingsRepository;
+  let progress: InMemoryLearningProgressStore;
   let clock: FakeClock;
   let academy: GetAcademy;
   let section: GetAcademySection;
@@ -47,7 +50,7 @@ describe('the academy of a customer', () => {
   const titles = (heads: ReadonlyArray<{ readonly title: string }>): readonly string[] => heads.map(({ title }) => title);
 
   beforeEach(() => {
-    [articles, settings, clock] = [new InMemoryArticleRepository(), new InMemoryKnowledgeSettingsRepository(), new FakeClock(new Date('2026-12-24T12:00:00.000Z'))];
+    [articles, settings, progress, clock] = [new InMemoryArticleRepository(), new InMemoryKnowledgeSettingsRepository(), new InMemoryLearningProgressStore(), new FakeClock(new Date('2026-12-24T12:00:00.000Z'))];
     const customers = new FakeKnowledgeCustomers({
       productIds: [HELP, BILLING],
       aliases: [
@@ -67,10 +70,10 @@ describe('the academy of a customer', () => {
           ].filter((topic) => topic.productId === productId),
         ),
     };
-    const deps = { articles, settings, customers, topics };
+    const deps = { articles, settings, customers, topics, progress, paths: new InMemoryLearningPathRepository() };
     [academy, section] = [new GetAcademy(deps), new GetAcademySection(deps)];
     [asked, found] = [[], []];
-    search = new SearchArticles({ customers, search: { find: (query) => (asked.push(query), Promise.resolve(found)) }, clock });
+    search = new SearchArticles({ customers, progress, search: { find: (query) => (asked.push(query), Promise.resolve(found)) }, clock });
   });
 
   describe('opened', () => {
@@ -81,8 +84,9 @@ describe('the academy of a customer', () => {
       await published('De un tema archivado', [OLD]);
       expect(await academy.execute({ actor: customer })).toEqual({
         name: null,
+        paths: [],
         sections: [
-          { id: ACCESS, label: 'Acceso', articleCount: 2, articles: [expect.objectContaining({ title: 'Cambiar la clave' }), { id: enter, title: 'Entrar', summary: 'Sobre Entrar', language: 'es' }] },
+          { id: ACCESS, label: 'Acceso', articleCount: 2, articles: [expect.objectContaining({ title: 'Cambiar la clave' }), { id: enter, title: 'Entrar', summary: 'Sobre Entrar', language: 'es', completion: null }] },
           { id: 'other', label: null, articleCount: 2, articles: [expect.objectContaining({ title: 'De un tema archivado' }), expect.objectContaining({ title: 'Suelto' })] },
         ],
       });
@@ -117,7 +121,7 @@ describe('the academy of a customer', () => {
     it('is empty with nothing published, and for whoever is not a customer', async () => {
       expectOk(await articles.save(expectOk(Article.create({ productId: HELP, content: { title: 'Borrador', summary: '', text: '', topicIds: [ACCESS], language: 'es' } }, ctx()))));
       await published('De otro producto', [], {}, FOREIGN);
-      for (const actor of [customer, ofGroup, agent]) expect(await academy.execute({ actor })).toEqual({ name: null, sections: [] });
+      for (const actor of [customer, ofGroup, agent]) expect(await academy.execute({ actor })).toEqual({ name: null, paths: [], sections: [] });
     });
   });
 
@@ -128,9 +132,16 @@ describe('the academy of a customer', () => {
       expect(expectOk(await section.execute({ actor: customer, sectionId: ACCESS.toUpperCase() }))).toEqual({
         id: ACCESS,
         label: 'Acceso',
-        articles: [{ id: enter, title: 'Entrar', summary: 'Sobre Entrar', language: 'es' }],
+        articles: [{ id: enter, title: 'Entrar', summary: 'Sobre Entrar', language: 'es', completion: null }],
         topics: [{ id: PASSWORDS, name: 'Claves', depth: 1, articles: [expect.objectContaining({ title: 'Cambiar la clave' })] }],
       });
+    });
+
+    it('says which articles the customer completed, in it and in the topics inside', async () => {
+      const [enter, keys] = [await published('Entrar', [ACCESS]), await published('Cambiar la clave', [PASSWORDS])];
+      for (const articleId of [enter, keys]) await progress.complete({ id: ids.next(), contactId: ANA, productId: HELP, articleId, number: 1, at: clock.now() });
+      const read = { completion: { completedAt: clock.now(), updated: false } };
+      expect(expectOk(await section.execute({ actor: customer, sectionId: ACCESS }))).toMatchObject({ articles: [read], topics: [{ articles: [read] }] });
     });
 
     it('is what no topic leads to', async () => {
@@ -168,8 +179,15 @@ describe('the academy of a customer', () => {
     ])('looks in %s for what they wrote, and offers what it finds', async (_name, actor, productIds) => {
       const invite = await published('Invitar a alguien', [ACCESS]);
       found = await articles.listPublished(HELP);
-      expect(await search.execute({ actor, text: 'invitacion', language: 'es' })).toEqual([{ id: invite, title: 'Invitar a alguien', summary: 'Sobre Invitar a alguien', language: 'es' }]);
+      expect(await search.execute({ actor, text: 'invitacion', language: 'es' })).toEqual([{ id: invite, title: 'Invitar a alguien', summary: 'Sobre Invitar a alguien', language: 'es', completion: null }]);
       expect(asked).toEqual([{ productIds, text: 'invitacion', language: 'es', at: clock.now() }]);
+    });
+
+    it('says which of them the customer completed', async () => {
+      const invite = await published('Invitar a alguien', [ACCESS]);
+      found = await articles.listPublished(HELP);
+      await progress.complete({ id: ids.next(), contactId: ANA, productId: HELP, articleId: invite, number: 1, at: clock.now() });
+      expect(await search.execute({ actor: customer, text: 'invitacion' })).toMatchObject([{ id: invite, completion: { completedAt: clock.now(), updated: false } }]);
     });
 
     it('looks for nothing for whoever is not a customer', async () => {

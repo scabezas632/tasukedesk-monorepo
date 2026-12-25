@@ -1,4 +1,4 @@
-import type { Article, ArticleContent, ArticleEditors, ArticleListItem, ArticlePerson, ArticleReview, ArticleVersionList, KnowledgeAuthorList, PublishedArticle, Topic } from '@tasuke/sdk';
+import type { Article, ArticleContent, ArticleEditors, ArticleListItem, ArticlePerson, ArticleReview, ArticleVersionList, CompleterList, KnowledgeAuthorList, LearningPathList, PublishedArticle, Topic } from '@tasuke/sdk';
 import type { ConfigState } from '../components/ui/UiStateTag.vue';
 import { problemCode, problemField, problemReason } from './problem';
 import { nameMatches, topicSubtree } from './topic-tree';
@@ -114,46 +114,58 @@ export function shownArticles(articles: readonly ArticleListItem[], topics: read
   return filters.state === 'REVIEW' ? shown.sort((a, b) => (a.review?.on ?? '').localeCompare(b.review?.on ?? '')) : shown;
 }
 
-export interface ArticleRefusal {
+/** Why the API refused a change: its code and, when a field of the form is to blame, which one and what is wrong with it. */
+export interface FormRefusal<F extends string> {
   readonly code: string;
-  readonly field?: ArticleFormField;
+  readonly field?: F;
   readonly reason?: string;
 }
-export type ArticleOutcome<T extends object = object> = ({ readonly ok: true } & T) | ({ readonly ok: false } & ArticleRefusal);
+export type FormOutcome<T extends object, F extends string> = ({ readonly ok: true } & T) | ({ readonly ok: false } & FormRefusal<F>);
+export type ArticleRefusal = FormRefusal<ArticleFormField>;
+export type ArticleOutcome<T extends object = object> = FormOutcome<T, ArticleFormField>;
 
-function refusalOf(error: unknown): ArticleRefusal {
-  const [field, reason] = [problemField(error), problemReason(error)];
-  const known = ARTICLE_FORM_FIELDS.find((name) => name === field);
-  return { code: problemCode(error), ...(known === undefined ? {} : { field: known }), ...(reason === undefined ? {} : { reason }) };
+/** Waits for a change that was sent: a refusal is an answer, never a rejection, and names its field when it is one of the form (`fields`). */
+export async function attemptChange<T extends object, F extends string>(call: Promise<unknown>, fields: readonly F[]): Promise<FormOutcome<T, F>> {
+  try {
+    return { ok: true, ...((await call) as T) };
+  } catch (error) {
+    const [named, reason] = [problemField(error), problemReason(error)];
+    const field = fields.find((name) => name === named);
+    return { ok: false, code: problemCode(error), ...(field === undefined ? {} : { field }), ...(reason === undefined ? {} : { reason }) };
+  }
 }
 
 /** Where an image of a product's articles is read; the API decides who reads it. */
 export const articleImageUrl = (productId: string, imageId: string): string => `/api/knowledge/products/${encodeURIComponent(productId)}/images/${encodeURIComponent(imageId)}`;
 
-export type ArticleChange = 'publish' | 'archive' | 'restore' | 'discard-draft';
-type Api = (url: string, options?: { method: string; body?: unknown }) => Promise<unknown>;
+/** What changes the state of an article, publishing it apart: that has its own mark. */
+export type ArticleChange = 'archive' | 'restore' | 'discard-draft';
+export type KnowledgeApi = (url: string, options?: { method: string; body?: unknown }) => Promise<unknown>;
 const urlOf = (id: string): string => `/api/knowledge/articles/${encodeURIComponent(id)}`;
 
 /** The articles through the BFF; a refusal of a change is an answer, never a rejection. The reads reject, as every read of the panel does. */
-export function articleActions(api: Api) {
-  const attempt = async <T extends object>(call: Promise<unknown>): Promise<ArticleOutcome<T>> => {
-    try {
-      return { ok: true, ...((await call) as T) };
-    } catch (error) {
-      return { ok: false, ...refusalOf(error) };
-    }
-  };
+export function articleActions(api: KnowledgeApi) {
+  const attempt = <T extends object>(call: Promise<unknown>): Promise<ArticleOutcome<T>> => attemptChange(call, ARTICLE_FORM_FIELDS);
   return {
     read: async (id: string): Promise<Article> => (await api(urlOf(id))) as Article,
     versions: async (id: string): Promise<ArticleVersionList['items']> => ((await api(`${urlOf(id)}/versions`)) as ArticleVersionList).items,
     version: async (id: string, number: number): Promise<PublishedArticle> => (await api(`${urlOf(id)}/versions/${number}`)) as PublishedArticle,
     create: (productId: string, form: ArticleForm) => attempt<{ readonly id: string; readonly version: number }>(api('/api/knowledge/articles', { method: 'POST', body: { productId, ...form } })),
     saveDraft: (id: string, expectedVersion: number, form: ArticleForm) => attempt<{ readonly version: number }>(api(`${urlOf(id)}/draft`, { method: 'PUT', body: { ...form, expectedVersion } })),
+    /** ADR-0170 §5: `changeMatters` tells whoever had completed it that it changed since. */
+    publish: (id: string, expectedVersion: number, changeMatters: boolean) => attempt<{ readonly version: number }>(api(`${urlOf(id)}/publish`, { method: 'POST', body: { expectedVersion, ...(changeMatters ? { changeMatters } : {}) } })),
     change: (id: string, change: ArticleChange, expectedVersion: number) => attempt<{ readonly version: number }>(api(`${urlOf(id)}/${change}`, { method: 'POST', body: { expectedVersion } })),
     /** ADR-0170 §3, «Sigue vigente»: six months more for what the customers read. */
     renew: (id: string, expectedVersion: number) => attempt<{ readonly version: number }>(api(`${urlOf(id)}/renew`, { method: 'POST', body: { expectedVersion } })),
     changeReview: (id: string, expectedVersion: number, review: { readonly ownerId: string; readonly reviewOn: string | null }) =>
       attempt<{ readonly version: number }>(api(`${urlOf(id)}/review`, { method: 'PUT', body: { ...review, expectedVersion } })),
+    /** How many people completed it. */
+    completedBy: async (id: string): Promise<number> => ((await api(`${urlOf(id)}/completions?limit=1`)) as CompleterList).total,
+    /** The titles of the learning paths of its product it is in, archived ones apart. */
+    pathsOf: async (productId: string, id: string): Promise<string[]> => {
+      const { items } = (await api(`/api/knowledge/learning-paths?productId=${encodeURIComponent(productId)}`)) as LearningPathList;
+      return items.filter(({ status, articleIds }) => status === 'PUBLISHED' && articleIds.includes(id)).map(({ title }) => title);
+    },
     /** Who may be in charge of an article of the product. */
     authors: async (productId: string): Promise<ArticlePerson[]> => ((await api(`/api/knowledge/products/${encodeURIComponent(productId)}/authors`)) as KnowledgeAuthorList).items,
     /** An image for the articles of the product; what the API would refuse by its size or type is refused before it travels. */

@@ -15,6 +15,7 @@ import { pushToast } from '../../utils/toasts';
 import ConfigDialog from '../config/ConfigDialog.vue';
 import ConfigPageAction from '../config/ConfigPageAction.vue';
 import UiButton from '../ui/UiButton.vue';
+import UiCheckbox from '../ui/UiCheckbox.vue';
 import UiInput from '../ui/UiInput.vue';
 import UiMenu from '../ui/UiMenu.vue';
 import UiNotice from '../ui/UiNotice.vue';
@@ -25,14 +26,18 @@ import ArticleText from './ArticleText.vue';
 import ArticleTopics from './ArticleTopics.vue';
 import ArticleValidity from './ArticleValidity.vue';
 import ArticleVersions from './ArticleVersions.vue';
+import CompleterList from './CompleterList.vue';
+import EditorBar from './EditorBar.vue';
+import EditorColumns from './EditorColumns.vue';
 
 /**
  * ADR-0170 §1, §9: writing an article. An author saves drafts; an editor also publishes, archives and restores. The customers keep reading what was published until the draft is.
  *
  * Every change names the version the agent read, so nobody writes over somebody else's text unseen: when the article moved on, what was typed stays and the agent chooses between it and what
  * is saved. Who else has it open is only told, never locked. The editor holds the article from the moment it opens (`article` is read once) and tells its page what it became (`changed`).
+ * `contacts`: whoever completed it is a contact this agent may open in Desk.
  */
-const props = defineProps<{ article?: Article | undefined; productId: string; productName: string; access: ArticleAccess; topics: readonly Topic[]; agentId?: string | undefined; actions: ArticleActions }>();
+const props = defineProps<{ article?: Article | undefined; productId: string; productName: string; access: ArticleAccess; topics: readonly Topic[]; agentId?: string | undefined; contacts?: boolean; actions: ArticleActions }>();
 const emit = defineEmits<{ created: [id: string]; changed: [article: Article]; dirty: [dirty: boolean] }>();
 const { t, te, locale } = useI18n();
 const id = useId();
@@ -72,26 +77,28 @@ const refusal = ref<ArticleRefusal>();
 const conflict = shallowRef<Article>();
 const movedOn = ref(false);
 const settled = ref(false);
-const busy = ref<'save' | ArticleChange>();
+const busy = ref<'save' | 'publish' | ArticleChange>();
 function forget(): void {
   localErrors.value = {};
   refusal.value = undefined;
   conflict.value = undefined;
   movedOn.value = false;
 }
-/** Shows an article as the API has it, in place of what was on screen. */
-function adopt(article: Article): void {
+/** Shows an article as the API has it, in place of what was on screen, or beside what the agent went on writing. */
+function adopt(article: Article, writing = false): void {
   forget();
   const content = writtenContent(article);
   current.value = article;
   version = article.version;
-  if (content !== undefined) {
-    form.value = copyOf(content);
-    saved.value = copyOf(content);
-    initialText.value = contentOfArticle(content.text);
+  if (content !== undefined) saved.value = copyOf(content);
+  if (!writing) {
+    if (content !== undefined) {
+      form.value = copyOf(content);
+      initialText.value = contentOfArticle(content.text);
+    }
+    opening = true;
+    editorOpened.value += 1;
   }
-  opening = true;
-  editorOpened.value += 1;
   emit('changed', article);
 }
 
@@ -200,7 +207,7 @@ async function readFacts(articleId: string): Promise<void> {
     // The draft is saved: only the line that says when is left as it was.
   }
 }
-async function doing(what: 'save' | ArticleChange, work: () => Promise<void>): Promise<void> {
+async function doing(what: 'save' | 'publish' | ArticleChange, work: () => Promise<void>): Promise<void> {
   if (busy.value !== undefined) return;
   busy.value = what;
   try {
@@ -217,9 +224,9 @@ const save = (): Promise<void> =>
     if (articleId !== undefined && isNew) await created(articleId);
   });
 
-/** Changes the state of the saved article, and shows it as it became. */
-async function change(articleId: string, what: ArticleChange): Promise<boolean> {
-  const outcome = await attempt(articleId, (at) => props.actions.change(articleId, what, at));
+/** Changes the state of the saved article. */
+async function change(articleId: string, what: 'publish' | ArticleChange, call: (at: number) => Promise<ArticleOutcome<{ readonly version: number }>>): Promise<boolean> {
+  const outcome = await attempt(articleId, call);
   if (!outcome.ok) {
     await refused(outcome);
     return false;
@@ -228,24 +235,47 @@ async function change(articleId: string, what: ArticleChange): Promise<boolean> 
   pushToast({ kind: 'success', message: t(`dojo.article.done.${what}`) });
   return true;
 }
-async function show(articleId: string): Promise<void> {
+async function show(articleId: string, writing = (): boolean => false): Promise<void> {
   try {
-    adopt(await props.actions.read(articleId));
+    const read = await props.actions.read(articleId);
+    adopt(read, writing());
   } catch (error) {
     refusal.value = { code: problemCode(error) };
   }
 }
+/** Saves what is not saved yet and publishes it. */
+async function publishSaved(changeMatters: boolean): Promise<void> {
+  const isNew = current.value === undefined;
+  const articleId = isNew || dirty.value ? await send() : current.value?.id;
+  if (articleId === undefined) return;
+  const published = await change(articleId, 'publish', (at) => props.actions.publish(articleId, at, changeMatters));
+  if (isNew) {
+    if (!published && refusal.value !== undefined) pushToast({ kind: 'error', message: said(refusal.value.code) });
+    await created(articleId);
+  } else if (published) await show(articleId, () => dirty.value);
+}
+/** ADR-0170 §5: how many people completed the article, while the agent is asked whether the change matters to them; nothing is saved nor published before the answer. */
+const completedBy = ref(0);
+const matters = ref(false);
 const publish = (): Promise<void> =>
   doing('publish', async () => {
     if (!checks(true)) return;
-    const isNew = current.value === undefined;
-    const articleId = isNew || dirty.value ? await send() : current.value?.id;
-    if (articleId === undefined) return;
-    const published = await change(articleId, 'publish');
-    if (isNew) {
-      if (!published && refusal.value !== undefined) pushToast({ kind: 'error', message: said(refusal.value.code) });
-      await created(articleId);
-    } else if (published) await show(articleId);
+    if (current.value !== undefined) {
+      try {
+        completedBy.value = await props.actions.completedBy(current.value.id);
+      } catch (error) {
+        refusal.value = { code: problemCode(error) };
+        return;
+      }
+      matters.value = false;
+      if (completedBy.value > 0) return;
+    }
+    await publishSaved(false);
+  });
+const publishAnswered = (): Promise<void> =>
+  doing('publish', async () => {
+    await publishSaved(matters.value);
+    completedBy.value = 0;
   });
 
 /** ADR-0170 §3: the validity changes beside what the agent is writing, which stays as it is. */
@@ -264,12 +294,21 @@ const changeReview = (review: { ownerId: string; reviewOn: string | null }): Pro
   changeValidity('review', (articleId, at) => props.actions.changeReview(articleId, at, review));
 
 const asking = ref<'archive' | 'discard-draft'>();
+/** ADR-0170 §5: the learning paths the customers stop seeing it in. One that cannot be read is not said: archiving does not wait for it. */
+const inPaths = shallowRef<readonly string[]>([]);
+async function askToArchive(): Promise<void> {
+  asking.value = 'archive';
+  inPaths.value = [];
+  if (current.value?.status !== 'PUBLISHED') return;
+  inPaths.value = await props.actions.pathsOf(props.productId, current.value.id).catch(() => []);
+}
+const names = (list: readonly string[]): string => new Intl.ListFormat(locale.value, { type: 'conjunction' }).format(list);
 const apply = (what: ArticleChange): Promise<void> =>
   doing(what, async () => {
     const articleId = current.value?.id;
     if (articleId === undefined) return;
     forget();
-    const changed = await change(articleId, what);
+    const changed = await change(articleId, what, (at) => props.actions.change(articleId, what, at));
     asking.value = undefined;
     if (changed) await show(articleId);
   });
@@ -306,7 +345,7 @@ onBeforeUnmount(() => {
 const editing = computed(() =>
   others.value.length === 0
     ? undefined
-    : t('dojo.article.editing', { names: new Intl.ListFormat(locale.value, { type: 'conjunction' }).format(others.value.map((person) => person.displayName)) }, others.value.length),
+    : t('dojo.article.editing', { names: names(others.value.map((person) => person.displayName)) }, others.value.length),
 );
 
 const languages = computed(() => (['es', 'en'] as const).map((value) => ({ value, label: t(`dojo.articles.language.${value}`) })));
@@ -358,7 +397,7 @@ const status = computed(() => {
               v-if="isEditor"
               variant="quiet"
               data-part="article-archive"
-              @click="choose(() => (asking = 'archive'))"
+              @click="choose(() => void askToArchive())"
             >
               {{ t('dojo.article.archive') }}
             </UiButton>
@@ -421,7 +460,7 @@ const status = computed(() => {
       </template>
     </UiNotice>
 
-    <div class="editor__columns">
+    <EditorColumns>
       <section
         v-if="archived"
         class="cfg-card"
@@ -492,21 +531,11 @@ const status = computed(() => {
             {{ fieldError('text') }}
           </UiNotice>
         </div>
-        <div class="editor__bar">
-          <UiNotice
-            v-if="formError"
-            class="editor__error"
-            tone="error"
-            compact
-            data-part="article-error"
-          >
-            {{ formError }}
-          </UiNotice>
-          <span
-            class="editor__status"
-            role="status"
-            data-part="article-save-state"
-          >{{ status }}</span>
+        <EditorBar
+          part="article"
+          :error="formError"
+          :status="status"
+        >
           <UiButton
             type="submit"
             :variant="isEditor ? 'secondary' : 'action'"
@@ -526,10 +555,10 @@ const status = computed(() => {
           >
             {{ t('dojo.article.publish') }}
           </UiButton>
-        </div>
+        </EditorBar>
       </form>
 
-      <div class="editor__side">
+      <template #side>
         <ArticleFacts
           v-if="current"
           :article="current"
@@ -566,6 +595,12 @@ const status = computed(() => {
             @update:model-value="form.language = $event === 'en' ? 'en' : 'es'"
           />
         </section>
+        <CompleterList
+          v-if="current && isEditor && current.status !== 'DRAFT'"
+          :id="current.id"
+          kind="article"
+          :contacts="contacts"
+        />
         <ArticleVersions
           v-if="current"
           :article-id="current.id"
@@ -573,8 +608,31 @@ const status = computed(() => {
           :current="current.published?.number"
           :actions="actions"
         />
+      </template>
+    </EditorColumns>
+
+    <ConfigDialog
+      :open="completedBy > 0"
+      :title="t('dojo.article.publishDialog.title')"
+      :submit-label="t('dojo.article.publish')"
+      :busy="busy === 'publish'"
+      @submit="publishAnswered"
+      @close="completedBy = 0"
+    >
+      <p data-part="article-publish-text">
+        {{ t('dojo.article.publishDialog.text', { count: completedBy }, completedBy) }}
+      </p>
+      <div>
+        <UiCheckbox
+          v-model="matters"
+          :label="t('dojo.article.publishDialog.matters')"
+          data-part="article-matters"
+        />
+        <p class="cfg-muted">
+          {{ t('dojo.article.publishDialog.mattersHint') }}
+        </p>
       </div>
-    </div>
+    </ConfigDialog>
 
     <ConfigDialog
       :open="asking === 'archive'"
@@ -587,6 +645,9 @@ const status = computed(() => {
       <p data-part="article-archive-text">
         <template v-if="current?.status === 'PUBLISHED'">
           {{ t('dojo.article.archiveDialog.published') }}
+          <template v-if="inPaths.length > 0">
+            {{ t('dojo.article.archiveDialog.paths', { count: inPaths.length, names: names(inPaths.map((title) => t('dojo.article.archiveDialog.path', { title }))) }, inPaths.length) }}
+          </template>
         </template>
         {{ t('dojo.article.archiveDialog.text') }}
         <template v-if="dirty">
@@ -617,16 +678,6 @@ const status = computed(() => {
   display: grid;
   gap: var(--space-4);
   min-width: 0;
-  container: article-editor / inline-size;
-}
-
-.editor__columns,
-.editor__side {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-4);
-  align-content: start;
-  min-width: 0;
 }
 
 .editor__form,
@@ -641,7 +692,6 @@ const status = computed(() => {
 .editor__text {
   gap: var(--space-1);
 }
-
 
 .editor__label {
   font-size: var(--text-sm);
@@ -665,47 +715,5 @@ const status = computed(() => {
   padding-block: var(--space-3);
   font-weight: 600;
   cursor: pointer;
-}
-
-/* In sight at the foot of the screen while a long text scrolls behind it. */
-.editor__bar {
-  position: sticky;
-  inset-block-end: 0;
-  z-index: 1;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2) var(--space-3);
-  align-items: center;
-  justify-content: flex-end;
-  margin: 0 calc(-1 * var(--space-5)) calc(-1 * var(--space-4));
-  padding: var(--space-3) var(--space-5);
-  background: var(--color-surface);
-  border-block-start: 1px solid var(--color-line);
-  border-end-start-radius: var(--radius-card);
-  border-end-end-radius: var(--radius-card);
-}
-
-.editor__error {
-  flex: 1 1 100%;
-}
-
-.editor__status {
-  margin-inline-end: auto;
-  font-size: var(--text-sm);
-  color: var(--color-ink-muted);
-}
-
-@container article-editor (min-width: 60rem) {
-  .editor__columns {
-    grid-template-columns: minmax(0, 1fr) minmax(16rem, 20rem);
-    align-items: start;
-  }
-}
-
-@media (max-width: 47.99rem) {
-  .editor__bar {
-    margin: 0 calc(-1 * var(--space-4)) calc(-1 * var(--space-3));
-    padding: var(--space-3) var(--space-4);
-  }
 }
 </style>

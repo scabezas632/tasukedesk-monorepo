@@ -58,7 +58,7 @@ export class InMemoryArticleRepository implements ArticleRepository {
 
   listPublished(productId: string): ReturnType<ArticleRepository['listPublished']> {
     return Promise.resolve(
-      this.of(productId).flatMap(({ id, published, reviewOn }) => (published === null || reviewOn === null ? [] : [{ id, number: published.number, ...headOf(published.content), publishedAt: published.publishedAt, reviewOn }])),
+      this.of(productId).flatMap(({ id, published, mattersSince, reviewOn }) => (published === null || reviewOn === null ? [] : [{ id, number: published.number, mattersSince, ...headOf(published.content), publishedAt: published.publishedAt, reviewOn }])),
     );
   }
 

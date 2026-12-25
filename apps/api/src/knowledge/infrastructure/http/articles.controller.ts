@@ -8,8 +8,11 @@ import {
   articleVersionListSchema,
   changeArticleRequestSchema,
   changeArticleReviewRequestSchema,
+  completerListSchema,
   createArticleRequestSchema,
   listArticlesQuerySchema,
+  listCompletersQuerySchema,
+  publishArticleRequestSchema,
   publishedArticleSchema,
   saveArticleDraftRequestSchema,
 } from '@tasuke/contracts';
@@ -23,8 +26,11 @@ import type {
   ArticleVersionList,
   ChangeArticleRequest,
   ChangeArticleReviewRequest,
+  CompleterList,
   CreateArticleRequest,
   ListArticlesQuery,
+  ListCompletersQuery,
+  PublishArticleRequest,
   PublishedArticle,
   SaveArticleDraftRequest,
 } from '@tasuke/contracts';
@@ -40,7 +46,9 @@ import { GetArticle, GetArticleVersion, ListArticles, ListArticleVersions } from
 import type { PublishedArticleView } from '../../application/article-reading.js';
 import { ChangeArticleReview, RenewArticle } from '../../application/article-review.js';
 import { ArchiveArticle, CreateArticle, DiscardArticleDraft, PublishArticle, RestoreArticle, SaveArticleDraft } from '../../application/article-writing.js';
+import { ListArticleCompleters } from '../../application/learning-path-reading.js';
 import type { ArticleContent } from '../../domain/article.js';
+import { completerList } from './completion.views.js';
 
 /** The id of an article in a path: any text up to a bound; what is not an id is a 404, the same as an id that does not exist. */
 const articlePath = z.object({ id: z.string().min(1).max(100) });
@@ -73,6 +81,7 @@ export class ArticlesController {
     private readonly changeArticleReview: ChangeArticleReview,
     private readonly announceArticleEditing: AnnounceArticleEditing,
     private readonly leaveArticleEditing: LeaveArticleEditing,
+    private readonly listCompleters: ListArticleCompleters,
   ) {}
 
   /** The articles of a product, the last changed first, without their texts. Whoever writes sees all of them, archived ones included; whoever only reads, the published ones. */
@@ -121,13 +130,16 @@ export class ArticlesController {
     return orProblem(await this.discardArticleDraft.execute({ actor, articleId: path.id, expectedVersion: body.expectedVersion }));
   }
 
-  /** Shows the draft to the customers, by an editor or above, and keeps it as a version. 422 `INVALID_ARTICLE` names what is missing: a summary, a text or a topic. */
+  /**
+   * Shows the draft to the customers, by an editor or above, and keeps it as a version. Whoever had completed the article keeps it completed; with `changeMatters` they are told that it
+   * changed since. 422 `INVALID_ARTICLE` names what is missing: a summary, a text or a topic.
+   */
   @Post(':id/publish')
   @HttpCode(200)
   @ApiOk(articleSavedSchema)
   @ApiProblems(401, 403, 404, 409, 422, 500)
-  async publish(@Param({ schema: articlePath }) path: ArticlePath, @Body({ schema: changeArticleRequestSchema }) body: ChangeArticleRequest, @CurrentActor() actor: AgentActorRef): Promise<ArticleSaved> {
-    return orProblem(await this.publishArticle.execute({ actor, articleId: path.id, expectedVersion: body.expectedVersion }));
+  async publish(@Param({ schema: articlePath }) path: ArticlePath, @Body({ schema: publishArticleRequestSchema }) body: PublishArticleRequest, @CurrentActor() actor: AgentActorRef): Promise<ArticleSaved> {
+    return orProblem(await this.publishArticle.execute({ actor, articleId: path.id, ...body }));
   }
 
   /** Takes the article away from the customers and keeps it, by an editor or above. */
@@ -180,6 +192,14 @@ export class ArticlesController {
   @ApiProblems(401, 403, 404, 422, 500)
   async version(@Param({ schema: versionPath }) path: VersionPath, @CurrentActor() actor: AgentActorRef): Promise<PublishedArticle> {
     return publishedOf(orProblem(await this.getArticleVersion.execute({ actor, articleId: path.id, number: path.number })));
+  }
+
+  /** ADR-0170 §9: who completed the article, the last one first, by name and company; never their e-mail. For the editors of its product. */
+  @Get(':id/completions')
+  @ApiOk(completerListSchema)
+  @ApiProblems(401, 403, 404, 422, 500)
+  async completions(@Param({ schema: articlePath }) path: ArticlePath, @Query({ schema: listCompletersQuerySchema }) page: ListCompletersQuery, @CurrentActor() actor: AgentActorRef): Promise<CompleterList> {
+    return completerList(orProblem(await this.listCompleters.execute({ actor, articleId: path.id, ...page })));
   }
 
   /** The caller has the article open to edit it, for a minute since the last time they said so, and learns who else does. It blocks nobody. */

@@ -4,8 +4,9 @@
 - Implementación: Parcial (la etapa 1 está completa: Tasuke Dojo en el panel, con el selector de aplicación y los roles
   Autor y Editor; los artículos con sus estados, versiones, temas, tablas, avisos, imágenes y vigencia; las sugerencias
   del widget; lo que el agente ve de cada lectura y su borrado, y los indicadores. De la etapa 2 están `<tasuke-academy>`
-  con los artículos por tema, el buscador, «¿Te sirvió?» y el nombre de la academia, y «Insertar artículo» en la respuesta,
-  con la dirección de la página. Faltan el resto de la etapa 2 y las etapas 3 a 5)
+  con los artículos por tema, el buscador, «¿Te sirvió?» y el nombre de la academia; «Insertar artículo» en la respuesta,
+  con la dirección de la página, y las rutas con el avance de cada cliente. Faltan los videos, el examen, el certificado y
+  la dirección para clientes de la etapa 2, y las etapas 3 a 5)
 - Fecha: 2026-12-24
 - Decidido por el dueño del producto, 2026-12-24:
   - Tasuke Desk tendrá una academia para clientes, hecha desde cero. La documentación interna sigue en Notion.
@@ -230,6 +231,19 @@ elige el tema → hasta 3 artículos → escribe → se afinan con el texto → 
 - **Editar no borra el avance.** Si el cambio importa, quien publica lo marca, y quien ya lo había completado ve
   «Actualizado desde que lo leíste».
 - Un artículo que se suma a una ruta lo ve quien todavía no la terminó. Quien la terminó la conserva terminada.
+- Al implementarlas se fijó que:
+  - **Una ruta es de un producto**, con hasta 50 de sus artículos, y un producto guarda hasta 100. Se crea como borrador, se
+    publica, se archiva y se restaura como borrador, igual que un artículo. No se elimina: solo se va con su producto.
+  - **Sus cambios se ven enseguida.** Una ruta publicada no lleva un borrador al lado ni versiones, porque solo dice qué
+    artículos y en qué orden. Conserva siempre una descripción y al menos un artículo publicado.
+  - **El cliente ve solo los artículos publicados.** Uno en borrador puede estar en la ruta y aparece al publicarse. Uno que
+    se archiva deja de verse y de contar: quien ya completó los demás la termina.
+  - **Se termina al completar todos los que se pueden leer.** Desde entonces la persona ve en ella lo que completó, y nada
+    de lo que se sume después. Si todo lo que completó se archivó, ve la ruta como está hoy.
+  - **La marca «El cambio importa»** se pide al publicar, y solo si alguien ya completó el artículo. Viene apagada. Quien lo
+    vuelve a marcar como leído deja de ver «Actualizado desde que lo leíste», y la fecha pasa a ser la nueva.
+  - **Dónde están:** «Rutas» va arriba de las secciones de la academia, primero las empezadas y al final las terminadas. En
+    un grupo son las de todos sus productos activos.
 
 ### 6. Examen
 
@@ -393,6 +407,9 @@ La academia suma datos nuevos de cada persona: avance, intentos, votos y certifi
   - Para vincularlo a una empresa sigue haciendo falta un token del producto o un ticket en él (ADR-0032).
   - Al eliminar ese producto, su ficha se elimina con él si ningún otro producto lo conoce y no tiene tickets (ADR-0115
     §3). Si vuelve a entrar por el grupo, se crea otra.
+- **Lo que completó lo ven los editores del producto**, con su nombre, su empresa y el día. El aviso está junto a «Marcar
+  como leído», antes de pulsarlo. Borrar lo que se guarda de una persona borra también su avance. Completar algo no es un
+  evento, porque ni el outbox ni la auditoría se purgan.
 - **Lo que leyó antes de un ticket se borra a los 12 meses** *(decidido por el dueño del producto, 2026-12-24)*. En la
   etapa 1 el aviso va bajo las sugerencias, antes de abrir un artículo: dice que el equipo de soporte puede verlo. Lo que
   abre en la academia se guarda por el mismo tiempo, y el aviso está en su inicio y arriba de cada artículo.

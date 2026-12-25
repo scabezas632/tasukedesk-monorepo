@@ -4,9 +4,12 @@ const id = z.uuid();
 /** The facts every article event carries: which article, of which product. */
 const articleFacts = z.strictObject({ articleId: id, productId: id });
 
+/** And every event of a learning path (ADR-0170 §5). Which articles are in it is not said: whoever needs them reads the path as it is now. */
+const pathFacts = z.strictObject({ pathId: id, productId: id });
+
 /**
- * Payload contract of the knowledge events (outbox, ADR-0021, ADR-0170 §10). Ids and facts only: never the title, the summary nor the text of an article, which a strict object
- * refuses. Who changed it is the envelope's actor.
+ * Payload contract of the knowledge events (outbox, ADR-0021, ADR-0170 §10). Ids and facts only: never the title, the summary nor the text of an article, nor the title of a path, which a
+ * strict object refuses. Who changed it is the envelope's actor.
  */
 export const knowledgeEventSchemas = {
   'knowledge.article-created': articleFacts,
@@ -23,7 +26,13 @@ export const knowledgeEventSchemas = {
   'knowledge.article-review-changed': z.strictObject({ articleId: id, productId: id, ownerId: id, reviewOn: z.iso.date().nullable() }),
   /** ADR-0170 §4, §8: which settings of the academy changed, by name (neither the name of the academy nor its address travels), and whether the widget of the product offers articles before a ticket now. */
   'knowledge.settings-changed': z.strictObject({ productId: id, keys: z.array(z.enum(['suggestsArticles', 'academyName', 'academyUrl'])).min(1), suggestsArticles: z.boolean() }),
-  /** ADR-0170 §10: everything the academy of the product kept of a person was erased. That somebody read an article is no event: this trail is never purged. */
+  'knowledge.learning-path-created': pathFacts,
+  /** Its title, its description, its articles or their order. The customers of a published one see it at once. */
+  'knowledge.learning-path-updated': pathFacts,
+  'knowledge.learning-path-published': pathFacts,
+  'knowledge.learning-path-archived': pathFacts,
+  'knowledge.learning-path-restored': pathFacts,
+  /** ADR-0170 §10: everything the academy of the product kept of a person was erased. That somebody read or completed an article is no event: this trail is never purged. */
   'knowledge.reader-erased': z.strictObject({ productId: id, contactId: id }),
 } as const;
 

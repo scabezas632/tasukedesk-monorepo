@@ -18,6 +18,7 @@ import type { KnowledgeAccessPolicy } from './knowledge-access.policy.js';
 import type { ArticleReadingStore } from './ports/article-reading.store.js';
 import type { KnowledgeProductDirectory } from './ports/knowledge-product.directory.js';
 import type { KnowledgeReaderDirectory } from './ports/knowledge-reader.directory.js';
+import type { LearningProgressStore } from './ports/learning-progress.store.js';
 
 const dayBefore = (at: Date): Date => new Date(at.getTime() - TICKET_OPENED_AFTER_MS);
 
@@ -92,18 +93,25 @@ export class ListTicketReadings {
   }
 }
 
+/** What a product keeps of a person. */
+export interface ReaderData {
+  readonly productId: string;
+  readonly readings: number;
+  /** The articles they completed, which stay after their readings are forgotten. */
+  readonly completed: number;
+}
+
 /** ADR-0170 §10: how much the academy keeps of a person, in each product the caller administers. Products that keep nothing are not named. */
 export class ListReaderData {
-  constructor(private readonly deps: { readonly readings: Pick<ArticleReadingStore, 'countByProduct'>; readonly policy: KnowledgeAccessPolicy }) {}
+  constructor(
+    private readonly deps: { readonly readings: Pick<ArticleReadingStore, 'countByProduct'>; readonly progress: Pick<LearningProgressStore, 'countByProduct'>; readonly policy: KnowledgeAccessPolicy },
+  ) {}
 
-  async execute({ actor, contactId }: { readonly actor: ActorRef; readonly contactId: string }): Promise<ReadonlyArray<{ readonly productId: string; readonly readings: number }>> {
+  async execute({ actor, contactId }: { readonly actor: ActorRef; readonly contactId: string }): Promise<readonly ReaderData[]> {
     const administered = this.deps.policy.productsOf(actor).filter(({ access }) => access === 'ADMIN').map(({ productId }) => productId);
     if (administered.length === 0) return [];
-    const counts = await this.deps.readings.countByProduct(contactId, administered);
-    return administered.flatMap((productId) => {
-      const readings = counts.get(productId);
-      return readings === undefined ? [] : [{ productId, readings }];
-    });
+    const [readings, completed] = await Promise.all([this.deps.readings.countByProduct(contactId, administered), this.deps.progress.countByProduct(contactId, administered)]);
+    return administered.map((productId) => ({ productId, readings: readings.get(productId) ?? 0, completed: completed.get(productId) ?? 0 })).filter((kept) => kept.readings + kept.completed > 0);
   }
 }
 
@@ -114,6 +122,7 @@ export class EraseReader {
   constructor(
     private readonly deps: {
       readonly readings: Pick<ArticleReadingStore, 'erase'>;
+      readonly progress: Pick<LearningProgressStore, 'erase'>;
       /** Whether the product exists in the organization: a role naming a product is not proof of it. */
       readonly products: KnowledgeProductDirectory;
       readonly policy: KnowledgeAccessPolicy;
@@ -131,8 +140,9 @@ export class EraseReader {
     if (contactId === undefined) return Ok(undefined);
     const ctx = this.deps.contexts.create({ actor, correlationId });
     return this.deps.unitOfWork.run(async () => {
-      const erased = await this.deps.readings.erase(contactId, productId);
-      if (erased > 0) await this.deps.events.record([eventOf(READER_ERASED, { type: 'ArticleReader', id: contactId, productId }, { productId, contactId }, ctx)]);
+      const readings = await this.deps.readings.erase(contactId, productId);
+      const progress = await this.deps.progress.erase(contactId, productId);
+      if (readings > 0 || progress) await this.deps.events.record([eventOf(READER_ERASED, { type: 'ArticleReader', id: contactId, productId }, { productId, contactId }, ctx)]);
       return Ok(undefined);
     });
   }

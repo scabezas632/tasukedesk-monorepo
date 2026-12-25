@@ -53,6 +53,11 @@ export interface SaveArticleDraftCommand extends ArticleCommand {
   readonly content: ArticleContent;
 }
 
+export interface PublishArticleCommand extends ArticleCommand {
+  /** The change matters: whoever had completed the article is told that it changed since (ADR-0170 §5). */
+  readonly changeMatters?: boolean | undefined;
+}
+
 /** The version the article is left with: what the next change of the same caller names. */
 export interface ArticleSaved {
   readonly version: number;
@@ -179,11 +184,11 @@ export class DiscardArticleDraft extends ArticleChange<ArticleCommand, ArticleWi
 }
 
 /** ADR-0170 §1, §9: an editor shows the draft to the customers, and the version is kept for good. */
-export class PublishArticle extends ArticleChange<ArticleCommand, InvalidArticleError | ArticleArchivedError | ArticleWithoutChangesError> {
+export class PublishArticle extends ArticleChange<PublishArticleCommand, InvalidArticleError | ArticleArchivedError | ArticleWithoutChangesError> {
   protected readonly needed = 'EDITOR';
 
-  protected decide(article: Article, _command: ArticleCommand, ctx: DomainContext): Result<void, InvalidArticleError | ArticleArchivedError | ArticleWithoutChangesError> {
-    return article.publish(ctx);
+  protected decide(article: Article, { changeMatters }: PublishArticleCommand, ctx: DomainContext): Result<void, InvalidArticleError | ArticleArchivedError | ArticleWithoutChangesError> {
+    return article.publish(ctx, { changeMatters });
   }
 
   /** The topic is what orders the suggestions (ADR-0170 §4): an article needs one, unless the product has none to choose. */

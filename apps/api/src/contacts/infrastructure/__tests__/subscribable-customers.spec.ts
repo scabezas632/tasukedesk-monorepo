@@ -27,6 +27,7 @@ const companies: readonly CompanyRow[] = [{ id: ACME, name: 'ACME Ltda.', domain
 const contactReader: ContactReader = {
   page: () => Promise.reject(new Error('not used')),
   findById: (id): Promise<Option<ContactRow>> => Promise.resolve(Option(contacts.find((c) => c.id === id))),
+  findByIds: () => Promise.reject(new Error('not used')),
   findByEmails: () => Promise.reject(new Error('not used')),
 };
 const companyReader: CompanyReader = {

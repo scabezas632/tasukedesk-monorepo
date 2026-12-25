@@ -38,8 +38,12 @@ import { ArticleTermIndex } from './application/article-term-index.js';
 import { GetAcademy, GetAcademySection, SearchArticles } from './application/customer-academy.js';
 import type { AcademyDeps } from './application/customer-academy.js';
 import { GetCustomerArticle, ReadCustomerArticleImage, SuggestArticles } from './application/customer-articles.js';
+import { CompleteArticle, GetCustomerPath, SettleLearningPaths } from './application/customer-paths.js';
 import { KnowledgeAccessPolicy } from './application/knowledge-access.policy.js';
 import { ChangeKnowledgeSettings, GetKnowledgeSettings } from './application/knowledge-settings.js';
+import { GetLearningPath, ListArticleCompleters, ListLearningPaths, ListPathCompleters } from './application/learning-path-reading.js';
+import { ArchiveLearningPath, ChangeLearningPath, CreateLearningPath, PublishLearningPath, RestoreLearningPath } from './application/learning-path-writing.js';
+import type { LearningPathWritingDeps } from './application/learning-path-writing.js';
 import { ListKnowledgeProducts } from './application/list-knowledge-products.js';
 import type { ArticleImageNormalizer, ArticleImageStore } from './application/ports/article-images.js';
 import type { ArticleEditingStore } from './application/ports/article-editing.store.js';
@@ -51,11 +55,14 @@ import type { KnowledgeAuthorDirectory } from './application/ports/knowledge-aut
 import type { KnowledgeCustomerSource } from './application/ports/knowledge-customer.source.js';
 import type { KnowledgeProductDirectory } from './application/ports/knowledge-product.directory.js';
 import type { KnowledgeReaderDirectory } from './application/ports/knowledge-reader.directory.js';
+import type { KnowledgeReaderNames } from './application/ports/knowledge-reader-names.js';
 import type { KnowledgeTopicDirectory } from './application/ports/knowledge-topic.directory.js';
+import type { LearningProgressStore } from './application/ports/learning-progress.store.js';
 import { SweepUnusedArticleImages } from './application/sweep-unused-article-images.js';
 import type { ArticleImageRepository } from './domain/article-image.repository.js';
 import type { ArticleRepository, ArticleVersionRepository } from './domain/article.repository.js';
 import type { KnowledgeSettingsRepository } from './domain/knowledge-settings.repository.js';
+import type { LearningPathRepository } from './domain/learning-path.repository.js';
 import { SharpArticleImageNormalizer } from './infrastructure/article-images/sharp-article-image.normalizer.js';
 import { ArticleImagesController } from './infrastructure/http/article-images.controller.js';
 import { ArticleReadingsController } from './infrastructure/http/article-readings.controller.js';
@@ -63,13 +70,17 @@ import { ArticlesController } from './infrastructure/http/articles.controller.js
 import { CustomerAcademyController } from './infrastructure/http/customer-academy.controller.js';
 import { CustomerArticlesController } from './infrastructure/http/customer-articles.controller.js';
 import { KnowledgeProductsController } from './infrastructure/http/knowledge-products.controller.js';
+import { LearningPathsController } from './infrastructure/http/learning-paths.controller.js';
 import { KnowledgeProductEraser } from './infrastructure/knowledge-product-eraser.js';
 import { ArticleReadingsHandler } from './infrastructure/messaging/article-readings.handler.js';
+import { LearningPathsHandler } from './infrastructure/messaging/learning-paths.handler.js';
 import type { ArticleImageDoc } from './infrastructure/persistence/article-image.schema.js';
 import type { ArticleReadingDoc } from './infrastructure/persistence/article-reading.schema.js';
 import type { ArticleShowingDoc } from './infrastructure/persistence/article-showing.schema.js';
 import type { ArticleDoc, ArticleEditorDoc, ArticleVersionDoc } from './infrastructure/persistence/article.schema.js';
 import type { KnowledgeSettingsDoc } from './infrastructure/persistence/knowledge-settings.schema.js';
+import type { LearningPathDoc } from './infrastructure/persistence/learning-path.schema.js';
+import type { LearningProgressDoc } from './infrastructure/persistence/learning-progress.schema.js';
 import { KnowledgeTaskRegistration } from './infrastructure/scheduling/sweep-unused-images.task-handler.js';
 import { MemoryArticleSearch } from './infrastructure/search/memory-article.search.js';
 import { KnowledgeStoreModule } from './knowledge-store.module.js';
@@ -94,9 +105,14 @@ import {
   KNOWLEDGE_CUSTOMER_SOURCE,
   KNOWLEDGE_PRODUCT_DIRECTORY,
   KNOWLEDGE_READER_DIRECTORY,
+  KNOWLEDGE_READER_NAMES,
   KNOWLEDGE_SETTINGS_MODEL,
   KNOWLEDGE_SETTINGS_REPOSITORY,
   KNOWLEDGE_TOPIC_DIRECTORY,
+  LEARNING_PATH_MODEL,
+  LEARNING_PATH_REPOSITORY,
+  LEARNING_PROGRESS_MODEL,
+  LEARNING_PROGRESS_STORE,
 } from './knowledge.tokens.js';
 
 const writing = <T>(useCase: Type<T> & (new (deps: ArticleWritingDeps) => T)): FactoryProvider<T> => ({
@@ -131,20 +147,30 @@ const reading = <T>(useCase: Type<T> & (new (deps: ArticleReadingDeps) => T)): F
 
 const browsing = <T>(useCase: Type<T> & (new (deps: AcademyDeps) => T)): FactoryProvider<T> => ({
   provide: useCase,
-  useFactory: (articles: ArticleRepository, settings: KnowledgeSettingsRepository, customers: KnowledgeCustomerSource, topics: KnowledgeTopicDirectory) => new useCase({ articles, settings, customers, topics }),
-  inject: [ARTICLE_REPOSITORY, KNOWLEDGE_SETTINGS_REPOSITORY, KNOWLEDGE_CUSTOMER_SOURCE, KNOWLEDGE_TOPIC_DIRECTORY],
+  useFactory: (articles: ArticleRepository, settings: KnowledgeSettingsRepository, customers: KnowledgeCustomerSource, topics: KnowledgeTopicDirectory, paths: LearningPathRepository, progress: LearningProgressStore) =>
+    new useCase({ articles, settings, customers, topics, paths, progress }),
+  inject: [ARTICLE_REPOSITORY, KNOWLEDGE_SETTINGS_REPOSITORY, KNOWLEDGE_CUSTOMER_SOURCE, KNOWLEDGE_TOPIC_DIRECTORY, LEARNING_PATH_REPOSITORY, LEARNING_PROGRESS_STORE],
 });
 
-/** The academy listens to one event of the tickets, published by `ticketing`: that a customer opened one (ADR-0170 §4, §11). */
+const arranging = <T>(useCase: Type<T> & (new (deps: LearningPathWritingDeps) => T)): FactoryProvider<T> => ({
+  provide: useCase,
+  useFactory: (paths: LearningPathRepository, articles: ArticleRepository, products: KnowledgeProductDirectory, policy: KnowledgeAccessPolicy, unitOfWork: UnitOfWork, contexts: DomainContextFactory) =>
+    new useCase({ paths, articles, products, policy, unitOfWork, contexts }),
+  inject: [LEARNING_PATH_REPOSITORY, ARTICLE_REPOSITORY, KNOWLEDGE_PRODUCT_DIRECTORY, KnowledgeAccessPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+});
+
+/** The academy listens to its own events, and to one of the tickets, published by `ticketing`: that a customer opened one (ADR-0170 §4, §5, §11). */
 @Injectable()
 class KnowledgeHandlerRegistration implements OnModuleInit {
   constructor(
     @Inject(EVENT_HANDLER_REGISTRY) private readonly registry: EventHandlerRegistry,
     @Inject(LinkReadingsToTicket) private readonly link: LinkReadingsToTicket,
+    @Inject(SettleLearningPaths) private readonly settle: SettleLearningPaths,
   ) {}
 
   onModuleInit(): void {
     this.registry.register(new ArticleReadingsHandler(this.link));
+    this.registry.register(new LearningPathsHandler(this.settle));
   }
 }
 
@@ -154,7 +180,7 @@ class KnowledgeHandlerRegistration implements OnModuleInit {
  */
 @Module({
   imports: [MongoModule, SharedModule, ProductsModule, IdentityModule, ContactsModule, ProductErasureModule, SchedulingModule, EventingModule, KnowledgeStoreModule],
-  controllers: [KnowledgeProductsController, ArticlesController, ArticleImagesController, ArticleReadingsController, CustomerArticlesController, CustomerAcademyController],
+  controllers: [KnowledgeProductsController, ArticlesController, ArticleImagesController, ArticleReadingsController, CustomerArticlesController, CustomerAcademyController, LearningPathsController],
   providers: [
     { provide: KnowledgeAccessPolicy, useFactory: () => new KnowledgeAccessPolicy() },
     {
@@ -223,8 +249,8 @@ class KnowledgeHandlerRegistration implements OnModuleInit {
     { provide: ARTICLE_SEARCH, useFactory: (articles: ArticleRepository, terms: ArticleTermIndex): ArticleSearch => new MemoryArticleSearch(articles, terms), inject: [ARTICLE_REPOSITORY, ArticleTermIndex] },
     {
       provide: SearchArticles,
-      useFactory: (customers: KnowledgeCustomerSource, search: ArticleSearch, clock: Clock) => new SearchArticles({ customers, search, clock }),
-      inject: [KNOWLEDGE_CUSTOMER_SOURCE, ARTICLE_SEARCH, CLOCK],
+      useFactory: (customers: KnowledgeCustomerSource, progress: LearningProgressStore, search: ArticleSearch, clock: Clock) => new SearchArticles({ customers, progress, search, clock }),
+      inject: [KNOWLEDGE_CUSTOMER_SOURCE, LEARNING_PROGRESS_STORE, ARTICLE_SEARCH, CLOCK],
     },
     {
       provide: ListArticleLinks,
@@ -234,8 +260,8 @@ class KnowledgeHandlerRegistration implements OnModuleInit {
     },
     {
       provide: GetCustomerArticle,
-      useFactory: (articles: ArticleRepository, customers: KnowledgeCustomerSource) => new GetCustomerArticle({ articles, customers }),
-      inject: [ARTICLE_REPOSITORY, KNOWLEDGE_CUSTOMER_SOURCE],
+      useFactory: (articles: ArticleRepository, customers: KnowledgeCustomerSource, progress: LearningProgressStore) => new GetCustomerArticle({ articles, customers, progress }),
+      inject: [ARTICLE_REPOSITORY, KNOWLEDGE_CUSTOMER_SOURCE, LEARNING_PROGRESS_STORE],
     },
     {
       provide: ReadCustomerArticleImage,
@@ -255,12 +281,54 @@ class KnowledgeHandlerRegistration implements OnModuleInit {
       useFactory: (readings: ArticleReadingStore, articles: ArticleRepository, versions: ArticleVersionRepository) => new ListTicketReadings({ readings, articles, versions }),
       inject: [ARTICLE_READING_STORE, ARTICLE_REPOSITORY, ARTICLE_VERSION_REPOSITORY],
     },
-    { provide: ListReaderData, useFactory: (readings: ArticleReadingStore, policy: KnowledgeAccessPolicy) => new ListReaderData({ readings, policy }), inject: [ARTICLE_READING_STORE, KnowledgeAccessPolicy] },
+    {
+      provide: ListReaderData,
+      useFactory: (readings: ArticleReadingStore, progress: LearningProgressStore, policy: KnowledgeAccessPolicy) => new ListReaderData({ readings, progress, policy }),
+      inject: [ARTICLE_READING_STORE, LEARNING_PROGRESS_STORE, KnowledgeAccessPolicy],
+    },
     {
       provide: EraseReader,
-      useFactory: (readings: ArticleReadingStore, products: KnowledgeProductDirectory, policy: KnowledgeAccessPolicy, events: EventRecorder, unitOfWork: UnitOfWork, contexts: DomainContextFactory) =>
-        new EraseReader({ readings, products, policy, events, unitOfWork, contexts }),
-      inject: [ARTICLE_READING_STORE, KNOWLEDGE_PRODUCT_DIRECTORY, KnowledgeAccessPolicy, EVENT_RECORDER, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+      useFactory: (readings: ArticleReadingStore, progress: LearningProgressStore, products: KnowledgeProductDirectory, policy: KnowledgeAccessPolicy, events: EventRecorder, unitOfWork: UnitOfWork, contexts: DomainContextFactory) =>
+        new EraseReader({ readings, progress, products, policy, events, unitOfWork, contexts }),
+      inject: [ARTICLE_READING_STORE, LEARNING_PROGRESS_STORE, KNOWLEDGE_PRODUCT_DIRECTORY, KnowledgeAccessPolicy, EVENT_RECORDER, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+    },
+    // ADR-0170 §5: the paths, put together by the editors and gone through by the customers.
+    ...[CreateLearningPath, ChangeLearningPath, PublishLearningPath, ArchiveLearningPath, RestoreLearningPath].map((useCase) => arranging<unknown>(useCase)),
+    {
+      provide: ListLearningPaths,
+      useFactory: (paths: LearningPathRepository, progress: LearningProgressStore, names: KnowledgeAgentNames, policy: KnowledgeAccessPolicy) => new ListLearningPaths({ paths, progress, names, policy }),
+      inject: [LEARNING_PATH_REPOSITORY, LEARNING_PROGRESS_STORE, KNOWLEDGE_AGENT_NAMES, KnowledgeAccessPolicy],
+    },
+    {
+      provide: GetLearningPath,
+      useFactory: (paths: LearningPathRepository, names: KnowledgeAgentNames, policy: KnowledgeAccessPolicy) => new GetLearningPath({ paths, names, policy }),
+      inject: [LEARNING_PATH_REPOSITORY, KNOWLEDGE_AGENT_NAMES, KnowledgeAccessPolicy],
+    },
+    {
+      provide: ListArticleCompleters,
+      useFactory: (articles: ArticleRepository, progress: LearningProgressStore, people: KnowledgeReaderNames, policy: KnowledgeAccessPolicy) => new ListArticleCompleters({ articles, progress, people, policy }),
+      inject: [ARTICLE_REPOSITORY, LEARNING_PROGRESS_STORE, KNOWLEDGE_READER_NAMES, KnowledgeAccessPolicy],
+    },
+    {
+      provide: ListPathCompleters,
+      useFactory: (paths: LearningPathRepository, progress: LearningProgressStore, people: KnowledgeReaderNames, policy: KnowledgeAccessPolicy) => new ListPathCompleters({ paths, progress, people, policy }),
+      inject: [LEARNING_PATH_REPOSITORY, LEARNING_PROGRESS_STORE, KNOWLEDGE_READER_NAMES, KnowledgeAccessPolicy],
+    },
+    {
+      provide: GetCustomerPath,
+      useFactory: (articles: ArticleRepository, paths: LearningPathRepository, progress: LearningProgressStore, customers: KnowledgeCustomerSource) => new GetCustomerPath({ articles, paths, progress, customers }),
+      inject: [ARTICLE_REPOSITORY, LEARNING_PATH_REPOSITORY, LEARNING_PROGRESS_STORE, KNOWLEDGE_CUSTOMER_SOURCE],
+    },
+    {
+      provide: CompleteArticle,
+      useFactory: (articles: ArticleRepository, paths: LearningPathRepository, progress: LearningProgressStore, customers: KnowledgeCustomerSource, readers: KnowledgeReaderDirectory, clock: Clock, ids: IdGenerator) =>
+        new CompleteArticle({ articles, paths, progress, customers, readers, clock, ids }),
+      inject: [ARTICLE_REPOSITORY, LEARNING_PATH_REPOSITORY, LEARNING_PROGRESS_STORE, KNOWLEDGE_CUSTOMER_SOURCE, KNOWLEDGE_READER_DIRECTORY, CLOCK, ID_GENERATOR],
+    },
+    {
+      provide: SettleLearningPaths,
+      useFactory: (articles: ArticleRepository, paths: LearningPathRepository, progress: LearningProgressStore) => new SettleLearningPaths({ articles, paths, progress }),
+      inject: [ARTICLE_REPOSITORY, LEARNING_PATH_REPOSITORY, LEARNING_PROGRESS_STORE],
     },
     // ADR-0170 §4: the indicators, for who publishes.
     {
@@ -280,7 +348,19 @@ class KnowledgeHandlerRegistration implements OnModuleInit {
     // ADR-0115 §3: what the academy keeps of a product that is deleted.
     productEraserRegistration(
       'knowledge',
-      (articles: Model<ArticleDoc>, versions: Model<ArticleVersionDoc>, editors: Model<ArticleEditorDoc>, images: Model<ArticleImageDoc>, settings: Model<KnowledgeSettingsDoc>, readings: Model<ArticleReadingDoc>, showings: Model<ArticleShowingDoc>, store: ArticleImageStore, tenants: TenantContext) =>
+      (
+        articles: Model<ArticleDoc>,
+        versions: Model<ArticleVersionDoc>,
+        editors: Model<ArticleEditorDoc>,
+        images: Model<ArticleImageDoc>,
+        settings: Model<KnowledgeSettingsDoc>,
+        readings: Model<ArticleReadingDoc>,
+        showings: Model<ArticleShowingDoc>,
+        paths: Model<LearningPathDoc>,
+        progress: Model<LearningProgressDoc>,
+        store: ArticleImageStore,
+        tenants: TenantContext,
+      ) =>
         new KnowledgeProductEraser({
           articles: new TenantScopedCollection(articles, tenants),
           versions: new TenantScopedCollection(versions, tenants),
@@ -289,10 +369,12 @@ class KnowledgeHandlerRegistration implements OnModuleInit {
           settings: new TenantScopedCollection(settings, tenants),
           readings: new TenantScopedCollection(readings, tenants),
           showings: new TenantScopedCollection(showings, tenants),
+          paths: new TenantScopedCollection(paths, tenants),
+          progress: new TenantScopedCollection(progress, tenants),
           store,
           logger: new NestAppLogger(KnowledgeProductEraser.name),
         }),
-      [ARTICLE_MODEL, ARTICLE_VERSION_MODEL, ARTICLE_EDITOR_MODEL, ARTICLE_IMAGE_MODEL, KNOWLEDGE_SETTINGS_MODEL, ARTICLE_READING_MODEL, ARTICLE_SHOWING_MODEL, ARTICLE_IMAGE_STORE, TENANT_CONTEXT],
+      [ARTICLE_MODEL, ARTICLE_VERSION_MODEL, ARTICLE_EDITOR_MODEL, ARTICLE_IMAGE_MODEL, KNOWLEDGE_SETTINGS_MODEL, ARTICLE_READING_MODEL, ARTICLE_SHOWING_MODEL, LEARNING_PATH_MODEL, LEARNING_PROGRESS_MODEL, ARTICLE_IMAGE_STORE, TENANT_CONTEXT],
     ),
   ],
 })

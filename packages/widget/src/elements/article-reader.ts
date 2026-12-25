@@ -1,5 +1,5 @@
 import { articleImagesOf, parseArticleMarkdown } from '@tasuke/sdk';
-import type { ArticleDocument, OfferedArticle, RecordArticleReadingRequestPlace } from '@tasuke/sdk';
+import type { ArticleCompletion, ArticleDocument, OfferedArticle, RecordArticleReadingRequestPlace } from '@tasuke/sdk';
 import type { ReactiveController, ReactiveControllerHost } from 'lit';
 import { errorKeyOf } from '../api/error-copy.js';
 import type { WidgetApi } from '../api/widget-api.js';
@@ -18,8 +18,10 @@ export interface OpenArticle extends ArticleToRead {
   readonly body:
     | { readonly kind: 'loading' }
     | { readonly kind: 'error'; readonly reason: MessageKey }
-    /** `document` is missing for a text that does not parse (the API refuses one, so it never should): its words are shown as they are. */
-    | { readonly kind: 'ready'; readonly text: string; readonly document: ArticleDocument | undefined };
+    /**
+     * `number`: the publication this is. `document` is missing for a text that does not parse (the API refuses one, so it never should): its words are shown as they are.
+     */
+    | { readonly kind: 'ready'; readonly number: number; readonly text: string; readonly document: ArticleDocument | undefined };
 }
 
 interface ReaderHost extends ReactiveControllerHost {
@@ -35,6 +37,8 @@ export class ArticleReader implements ReactiveController {
   open: OpenArticle | undefined;
   /** What the customer answered of the open article, if they did. */
   answered: boolean | undefined;
+  /** When the customer completed the open article (ADR-0170 §5): only the academy asks for it, and says it here. `null` while they did not. */
+  completion: ArticleCompletion | null = null;
   /** The images of the open article that arrived, as object URLs. */
   images: ReadonlyMap<string, string> = new Map();
 
@@ -59,6 +63,7 @@ export class ArticleReader implements ReactiveController {
 
   read({ id, title, language }: ArticleToRead): void {
     this.answered = undefined;
+    this.completion = null;
     this.show({ id, ...(title === undefined ? {} : { title }), ...(language === undefined ? {} : { language }), body: { kind: 'loading' } });
     void this.load();
   }
@@ -98,14 +103,17 @@ export class ArticleReader implements ReactiveController {
     if (api === undefined || reading === undefined) return;
     if (!ARTICLE_ID.test(reading.id)) return this.show({ ...reading, body: { kind: 'error', reason: 'errors.ARTICLE_NOT_FOUND' } });
     let next: OpenArticle;
+    let completed: ArticleCompletion | null = null;
     try {
-      const { title, language, text } = await api.article(reading.id);
+      const { title, language, text, number, completion } = await api.article(reading.id);
       const parsed = parseArticleMarkdown(text);
-      next = { ...reading, title, language, body: { kind: 'ready', text, document: parsed.ok ? parsed.document : undefined } };
+      next = { ...reading, title, language, body: { kind: 'ready', number, text, document: parsed.ok ? parsed.document : undefined } };
+      completed = completion;
     } catch (error) {
       next = { ...reading, body: { kind: 'error', reason: errorKeyOf(error) } };
     }
     if (this.open !== reading) return; // the customer went on
+    this.completion = completed;
     this.show(next);
     this.tell();
     this.loadImages();

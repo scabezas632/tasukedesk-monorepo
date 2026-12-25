@@ -4,6 +4,7 @@ import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { FakeKnowledgeCustomers } from '../../../../test/fakes/fake-knowledge-customers.js';
 import { InMemoryArticleReadingStore } from '../../../../test/fakes/in-memory-article-reading.store.js';
 import { InMemoryArticleRepository, InMemoryArticleVersionRepository } from '../../../../test/fakes/in-memory-article.repository.js';
+import { InMemoryLearningProgressStore } from '../../../../test/fakes/in-memory-learning-progress.store.js';
 import { InMemoryEventRecorder } from '../../../../test/in-memory/in-memory-event-recorder.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
@@ -28,6 +29,7 @@ describe('what the customers read', () => {
   let articles: InMemoryArticleRepository;
   let versions: InMemoryArticleVersionRepository;
   let readings: InMemoryArticleReadingStore;
+  let progress: InMemoryLearningProgressStore;
   let events: InMemoryEventRecorder;
   let clock: FakeClock;
   let record: RecordArticleReading;
@@ -62,7 +64,7 @@ describe('what the customers read', () => {
   const titles = async (actor: ActorRef): Promise<readonly string[]> => (await list.execute({ actor, ticketId: TICKET })).map((reading) => reading.title);
 
   beforeEach(() => {
-    [articles, versions, readings, events] = [new InMemoryArticleRepository(), new InMemoryArticleVersionRepository(), new InMemoryArticleReadingStore(), new InMemoryEventRecorder()];
+    [articles, versions, readings, progress, events] = [new InMemoryArticleRepository(), new InMemoryArticleVersionRepository(), new InMemoryArticleReadingStore(), new InMemoryLearningProgressStore(), new InMemoryEventRecorder()];
     clock = new FakeClock(new Date('2026-12-24T12:00:00.000Z'));
     const policy = new KnowledgeAccessPolicy();
     const products = { findMany: (wanted: readonly string[]) => Promise.resolve([PRODUCT, OTHER_PRODUCT].filter((product) => wanted.includes(product)).map((product) => ({ id: product, name: product, active: true }))) };
@@ -71,8 +73,8 @@ describe('what the customers read', () => {
     record = new RecordArticleReading({ articles, customers: new FakeKnowledgeCustomers({ productIds: [PRODUCT], aliases: [] }), readers, readings, clock, ids });
     link = new LinkReadingsToTicket(readings);
     list = new ListTicketReadings({ readings, articles, versions });
-    kept = new ListReaderData({ readings, policy });
-    erase = new EraseReader({ readings, products, policy, events, unitOfWork: new InMemoryUnitOfWork(), contexts: contexts() });
+    kept = new ListReaderData({ readings, progress, policy });
+    erase = new EraseReader({ readings, progress, products, policy, events, unitOfWork: new InMemoryUnitOfWork(), contexts: contexts() });
   });
 
   describe('next to the ticket', () => {
@@ -171,6 +173,8 @@ describe('what the customers read', () => {
   });
 
   describe('kept of a person', () => {
+    const completes = (articleId: string, contactId = ANA, productId = PRODUCT): Promise<void> => progress.complete({ id: ids.next(), contactId, productId, articleId, number: 1, at: clock.now() });
+
     beforeEach(async () => {
       await recorded({ articleId: (await published('Uno')).id });
       await recorded({ articleId: (await published('Dos')).id, place: 'ACADEMY' });
@@ -180,11 +184,28 @@ describe('what the customers read', () => {
     });
 
     it('is counted for the administrator of each product, and for nobody else', async () => {
-      expect(await kept.execute({ actor: desk('PRODUCT_ADMIN'), contactId: ANA.toUpperCase() })).toEqual([{ productId: PRODUCT, readings: 2 }]);
+      expect(await kept.execute({ actor: desk('PRODUCT_ADMIN'), contactId: ANA.toUpperCase() })).toEqual([{ productId: PRODUCT, readings: 2, completed: 0 }]);
       const both: ActorRef = { ...desk('PRODUCT_ADMIN'), memberships: [PRODUCT, OTHER_PRODUCT].map((productId) => ({ productId, role: 'PRODUCT_ADMIN' as const })) } as ActorRef;
-      expect(await kept.execute({ actor: both, contactId: ANA })).toEqual([{ productId: PRODUCT, readings: 2 }, { productId: OTHER_PRODUCT, readings: 1 }]);
+      expect(await kept.execute({ actor: both, contactId: ANA })).toEqual([{ productId: PRODUCT, readings: 2, completed: 0 }, { productId: OTHER_PRODUCT, readings: 1, completed: 0 }]);
       for (const actor of [desk('SUPERVISOR'), dojo('EDITOR'), customer()]) expect(await kept.execute({ actor, contactId: ANA })).toEqual([]);
       expect(await kept.execute({ actor: desk('PRODUCT_ADMIN'), contactId: 'nada' })).toEqual([]);
+    });
+
+    it('tells the articles they completed too, which stay after the readings are forgotten (ADR-0170 §10)', async () => {
+      const carla = id('e3');
+      for (const articleId of [id('c1'), id('c2')]) await completes(articleId, carla);
+      await completes(id('c1'));
+      expect(await kept.execute({ actor: desk('PRODUCT_ADMIN'), contactId: carla })).toEqual([{ productId: PRODUCT, readings: 0, completed: 2 }]);
+      expect(await kept.execute({ actor: desk('PRODUCT_ADMIN'), contactId: ANA })).toEqual([{ productId: PRODUCT, readings: 2, completed: 1 }]);
+    });
+
+    it('is erased with what they completed, and told in the trail also when that is all there was', async () => {
+      const carla = id('e3');
+      for (const [contactId, productId] of [[carla, PRODUCT], [ANA, PRODUCT], [ANA, OTHER_PRODUCT]] as const) await completes(id('c1'), contactId, productId);
+      for (const contactId of [carla, ANA]) expectOk(await erase.execute({ actor: desk('PRODUCT_ADMIN'), productId: PRODUCT, contactId }));
+      expect(events.events.map(({ type, payload }) => [type, payload])).toEqual([carla, ANA].map((contactId) => [READER_ERASED, { productId: PRODUCT, contactId }]));
+      expect(await kept.execute({ actor: desk('PRODUCT_ADMIN'), contactId: carla })).toEqual([]);
+      expect((await progress.of(ANA, [PRODUCT, OTHER_PRODUCT])).articles.size).toBe(1); // that of the other product
     });
 
     it('is erased whole, in that product, and the trail says who asked and of whom', async () => {

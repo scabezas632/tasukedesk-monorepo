@@ -5,6 +5,7 @@ export const KNOWLEDGE_AGENT_NAMES = Symbol('KnowledgeAgentNames');
 export const KNOWLEDGE_AUTHOR_DIRECTORY = Symbol('KnowledgeAuthorDirectory');
 export const KNOWLEDGE_CUSTOMER_SOURCE = Symbol('KnowledgeCustomerSource');
 export const KNOWLEDGE_READER_DIRECTORY = Symbol('KnowledgeReaderDirectory');
+export const KNOWLEDGE_READER_NAMES = Symbol('KnowledgeReaderNames');
 
 /** Its own store, bound by `KnowledgeStoreModule`. */
 export const ARTICLE_MODEL = Symbol('ArticleModel');
@@ -21,6 +22,10 @@ export const ARTICLE_READING_MODEL = Symbol('ArticleReadingModel');
 export const ARTICLE_READING_STORE = Symbol('ArticleReadingStore');
 export const ARTICLE_SHOWING_MODEL = Symbol('ArticleShowingModel');
 export const ARTICLE_SHOWING_STORE = Symbol('ArticleShowingStore');
+export const LEARNING_PATH_MODEL = Symbol('LearningPathModel');
+export const LEARNING_PATH_REPOSITORY = Symbol('LearningPathRepository');
+export const LEARNING_PROGRESS_MODEL = Symbol('LearningProgressModel');
+export const LEARNING_PROGRESS_STORE = Symbol('LearningProgressStore');
 export const ARTICLE_IMAGE_MODEL = Symbol('ArticleImageModel');
 export const ARTICLE_IMAGE_REPOSITORY = Symbol('ArticleImageRepository');
 /** `ArticleImageStore`: the bytes of the images, where the installation keeps its files. */

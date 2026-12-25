@@ -26,6 +26,9 @@ export const CUSTOMER_ROUTES: readonly CustomerRoute[] = [
   // ADR-0170 §2: the academy, a section of it, and its search.
   { path: /^\/v1\/me\/academy(\/sections\/[^/]+)?\/?$/, methods: ['GET'] },
   { path: /^\/v1\/me\/article-search\/?$/, methods: ['POST'] },
+  // ADR-0170 §5: a path of it, and that the customer completed an article.
+  { path: /^\/v1\/me\/learning-paths\/[^/]+\/?$/, methods: ['GET'] },
+  { path: /^\/v1\/me\/articles\/[^/]+\/completion\/?$/, methods: ['PUT'] },
   // ADR-0170 §4: the articles offered before a ticket and that they were shown; one of them with its images, and that it was read.
   { path: /^\/v1\/me\/article-suggestions(\/shown)?\/?$/, methods: ['POST'] },
   { path: /^\/v1\/me\/articles\/[^/]+(\/images\/[^/]+)?\/?$/, methods: ['GET'] },

@@ -1,0 +1,73 @@
+import type { LearningPath, LearningPathListItem } from '@tasuke/sdk';
+import { attemptChange, MAX_ARTICLE_SUMMARY, MAX_ARTICLE_TITLE } from './articles';
+import type { FormOutcome, FormRefusal, KnowledgeApi } from './articles';
+import { characterCount } from './product-config';
+import { nameMatches } from './topic-tree';
+
+/** The learning paths of Dojo (ADR-0170 §5): what a form holds and checks, what the list shows, and the calls through the BFF. The API judges the rest. */
+
+// The limits of the API, written again: the panel only imports the SDK. A title and a description are as long as those of an article.
+export const MAX_PATH_TITLE = MAX_ARTICLE_TITLE;
+export const MAX_PATH_DESCRIPTION = MAX_ARTICLE_SUMMARY;
+export const MAX_PATH_ARTICLES = 50;
+
+export interface LearningPathForm {
+  title: string;
+  description: string;
+  /** In the order somebody learns best. */
+  articleIds: string[];
+}
+export type LearningPathFormField = keyof LearningPathForm;
+const PATH_FORM_FIELDS: readonly LearningPathFormField[] = ['title', 'description', 'articleIds'];
+
+export const emptyPathForm = (): LearningPathForm => ({ title: '', description: '', articleIds: [] });
+export const pathForm = ({ title, description, articleIds }: Pick<LearningPath, LearningPathFormField>): LearningPathForm => ({ title, description, articleIds: [...articleIds] });
+export const samePathForm = (a: LearningPathForm, b: LearningPathForm): boolean =>
+  a.title === b.title && a.description === b.description && a.articleIds.length === b.articleIds.length && a.articleIds.every((id, at) => id === b.articleIds[at]);
+
+/** A reason of the API (`REQUIRED`, `TOO_LONG`), found here first so that the agent need not wait for it. */
+export type LearningPathFormErrors = Partial<Record<LearningPathFormField, 'REQUIRED' | 'TOO_LONG'>>;
+/**
+ * A draft needs a title. One the customers see, or are about to (`live`), needs a description and an article too. Whether they can read any of its articles is left to the API: the list on
+ * screen may be older than what somebody just published.
+ */
+export function pathFormErrors(form: LearningPathForm, live: boolean): LearningPathFormErrors {
+  const [title, description] = [characterCount(form.title.trim()), characterCount(form.description.trim())];
+  const errors: LearningPathFormErrors = {};
+  if (title === 0) errors.title = 'REQUIRED';
+  else if (title > MAX_PATH_TITLE) errors.title = 'TOO_LONG';
+  if (description > MAX_PATH_DESCRIPTION) errors.description = 'TOO_LONG';
+  else if (live && description === 0) errors.description = 'REQUIRED';
+  if (form.articleIds.length > MAX_PATH_ARTICLES) errors.articleIds = 'TOO_LONG';
+  else if (live && form.articleIds.length === 0) errors.articleIds = 'REQUIRED';
+  return errors;
+}
+
+/** What the list is asked to show: `CURRENT` is everything but the archived ones. */
+export const PATH_STATES = ['CURRENT', 'DRAFT', 'PUBLISHED', 'ARCHIVED'] as const;
+export interface LearningPathFilters {
+  readonly query: string;
+  readonly state: (typeof PATH_STATES)[number];
+}
+export const EVERY_PATH: LearningPathFilters = { query: '', state: 'CURRENT' };
+/** The paths asked for, in the order of the API. */
+export const shownPaths = (paths: readonly LearningPathListItem[], { query, state }: LearningPathFilters): LearningPathListItem[] =>
+  paths.filter(({ status, title }) => (state === 'CURRENT' ? status !== 'ARCHIVED' : status === state) && nameMatches(title, query));
+
+export type LearningPathRefusal = FormRefusal<LearningPathFormField>;
+export type LearningPathOutcome<T extends object = { readonly version: number }> = FormOutcome<T, LearningPathFormField>;
+export type LearningPathChange = 'publish' | 'archive' | 'restore';
+
+/** The learning paths through the BFF; a refusal of a change is an answer, never a rejection. A read rejects, as every read of the panel does. */
+export function learningPathActions(api: KnowledgeApi) {
+  const PATHS = '/api/knowledge/learning-paths';
+  const urlOf = (id: string): string => `${PATHS}/${encodeURIComponent(id)}`;
+  const attempt = <T extends object = { readonly version: number }>(call: Promise<unknown>): Promise<LearningPathOutcome<T>> => attemptChange(call, PATH_FORM_FIELDS);
+  return {
+    read: async (id: string): Promise<LearningPath> => (await api(urlOf(id))) as LearningPath,
+    create: (productId: string, form: LearningPathForm) => attempt<{ readonly id: string; readonly version: number }>(api(PATHS, { method: 'POST', body: { productId, ...form } })),
+    save: (id: string, expectedVersion: number, form: LearningPathForm) => attempt(api(urlOf(id), { method: 'PUT', body: { ...form, expectedVersion } })),
+    change: (id: string, change: LearningPathChange, expectedVersion: number) => attempt(api(`${urlOf(id)}/${change}`, { method: 'POST', body: { expectedVersion } })),
+  };
+}
+export type LearningPathActions = ReturnType<typeof learningPathActions>;

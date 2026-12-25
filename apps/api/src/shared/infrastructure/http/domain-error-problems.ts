@@ -11,6 +11,7 @@ import {
   InvalidArticleError,
   InvalidKnowledgeSettingsError,
 } from '../../../knowledge/domain/article.errors.js';
+import { InvalidLearningPathError, LearningPathArchivedError, LearningPathLimitReachedError, LearningPathNotArchivedError, LearningPathNotFoundError } from '../../../knowledge/domain/learning-path.errors.js';
 import {
   LinearClientRejectedError,
   LinearCommentLinkInvalidError,
@@ -819,7 +820,7 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [CannedResponseTargetNotFoundError, 404, 'Canned response target not found'],
   [CannedResponseInternalOnlyError, 409, 'Canned response internal only'],
   [InvalidCannedResponseQueryError, 422, 'Invalid canned response query'],
-  // ADR-0170: the articles of the academy. One the caller may not see is a 404; a state that does not allow the change, or no room for another, a 409.
+  // ADR-0170: the articles of the academy and its paths. One the caller may not see is a 404; a state that does not allow the change, or no room for another, a 409.
   [InvalidArticleError, 422, 'Invalid article'],
   [ArticleNotFoundError, 404, 'Article not found'],
   [ArticleNotAllowedError, 403, 'Article not allowed'],
@@ -829,6 +830,11 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [ArticleNotPublishedError, 409, 'Article not published'],
   [ArticleLimitReachedError, 409, 'Article limit reached'],
   [AcademySectionNotFoundError, 404, 'Academy section not found'],
+  [InvalidLearningPathError, 422, 'Invalid learning path'],
+  [LearningPathNotFoundError, 404, 'Learning path not found'],
+  [LearningPathArchivedError, 409, 'Learning path archived'],
+  [LearningPathNotArchivedError, 409, 'Learning path not archived'],
+  [LearningPathLimitReachedError, 409, 'Learning path limit reached'],
   [InvalidKnowledgeSettingsError, 422, 'Invalid academy settings'],
   // ADR-0170 §1: their images. One that is too big, of another type or that cannot be used is refused as an avatar is; one the caller may not see is a 404.
   [ArticleImageTooLargeError, 413, 'Article image too large'],

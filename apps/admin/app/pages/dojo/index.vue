@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, watch } from 'vue';
-import type { ArticleListItem } from '@tasuke/sdk';
 import ConfigPage from '../../components/config/ConfigPage.vue';
 import ConfigPageAction from '../../components/config/ConfigPageAction.vue';
 import ArticleList from '../../components/dojo/ArticleList.vue';
 import UiButton from '../../components/ui/UiButton.vue';
+import { useDojoArticles } from '../../composables/useDojoArticles';
 import { articleAccessAllows } from '../../utils/article-access';
 import { EVERY_ARTICLE } from '../../utils/articles';
 import type { ArticleFilters } from '../../utils/articles';
@@ -14,16 +14,11 @@ import { problemCode } from '../../utils/problem';
 const { t } = useI18n();
 useHead({ title: () => t('dojo.articles.title') });
 
-const api = useApi();
 const router = useRouter();
 const { me, agent } = useWorkspace();
 const { catalog, product, productId } = useDojo();
 const topics = useDojoTopics(productId);
-const articles = useAsyncData(
-  () => `dojo-articles-${productId.value ?? ''}`,
-  async (): Promise<ArticleListItem[] | null> => (productId.value === undefined ? null : (await api<{ items: ArticleListItem[] }>('/api/knowledge/articles', { query: { productId: productId.value } })).items),
-  { watch: [productId] },
-);
+const articles = useDojoArticles(productId);
 
 const failure = computed<unknown>(() => me.error.value ?? catalog.error.value ?? articles.error.value ?? topics.error.value);
 const state = computed(() => {

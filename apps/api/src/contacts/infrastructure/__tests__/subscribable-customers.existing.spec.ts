@@ -7,7 +7,7 @@ import { ContactsSubscribableCustomers } from '../subscribable-customers.js';
 const C1 = '00000000-0000-7000-8000-00000000c001';
 const CO1 = '00000000-0000-7000-8000-00000000c101';
 const adapter = new ContactsSubscribableCustomers({
-  contacts: { page: () => Promise.reject(new Error()), findByEmails: () => Promise.reject(new Error()), findById: (i: string) => Promise.resolve(i === C1 ? Some({ id: C1, displayName: 'x', email: 'e@x', companyId: null, knownInProductIds: [] }) : None) },
+  contacts: { page: () => Promise.reject(new Error()), findByEmails: () => Promise.reject(new Error()), findByIds: () => Promise.reject(new Error()), findById: (i: string) => Promise.resolve(i === C1 ? Some({ id: C1, displayName: 'x', email: 'e@x', companyId: null, knownInProductIds: [] }) : None) },
   companies: { page: () => Promise.reject(new Error()), idsByNamePrefix: () => Promise.reject(new Error()), namesOf: () => Promise.reject(new Error()), findById: (i: string) => Promise.resolve(i === CO1 ? Some({ id: CO1, name: 'A', domains: [] }) : None) },
   helpDesks: { helpDeskTeamOf: () => Promise.resolve(None) },
   contactPolicy: new ContactReadPolicy(), companyPolicy: new CompanyAdministrationPolicy(),

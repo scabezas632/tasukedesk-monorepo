@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { pageCursorSchema, pageLimitSchema } from './pagination.js';
 import { reportPeriodQuerySchema } from './satisfaction-survey-metrics.js';
 import { topicSchema } from './topics.js';
 
@@ -55,9 +56,13 @@ const expectedVersion = z.int().min(1);
 export const saveArticleDraftRequestSchema = articleContentRequestSchema.extend({ expectedVersion }).meta({ id: 'SaveArticleDraftRequest' });
 export type SaveArticleDraftRequest = z.infer<typeof saveArticleDraftRequestSchema>;
 
-/** `POST /v1/knowledge/articles/:id/publish`, `archive`, `restore`, `discard-draft` and `renew`. */
+/** `POST /v1/knowledge/articles/:id/archive`, `restore`, `discard-draft` and `renew`. */
 export const changeArticleRequestSchema = z.strictObject({ expectedVersion }).meta({ id: 'ChangeArticleRequest' });
 export type ChangeArticleRequest = z.infer<typeof changeArticleRequestSchema>;
+
+/** `POST /v1/knowledge/articles/:id/publish`. `changeMatters` (ADR-0170 §5): whoever had completed the article is told that it changed since. */
+export const publishArticleRequestSchema = z.strictObject({ expectedVersion, changeMatters: z.boolean().optional() }).meta({ id: 'PublishArticleRequest' });
+export type PublishArticleRequest = z.infer<typeof publishArticleRequestSchema>;
 
 /** `PUT /v1/knowledge/articles/:id/review` (ADR-0170 §3): the person in charge, one of `GET /v1/knowledge/products/:productId/authors`, and the day of the review, `null` while it is not published. */
 export const changeArticleReviewRequestSchema = z.strictObject({ expectedVersion, ownerId: id, reviewOn: z.iso.date().nullable() }).meta({ id: 'ChangeArticleReviewRequest' });
@@ -181,10 +186,10 @@ export const suggestArticlesRequestSchema = z
   .meta({ id: 'SuggestArticlesRequest' });
 export type SuggestArticlesRequest = z.infer<typeof suggestArticlesRequestSchema>;
 
-/** What a customer sees of an article before opening it: in a request they are writing, in the academy and in its search. */
+/** What a customer sees of an article that is offered in a request they are writing, before opening it. */
 export const offeredArticleSchema = z.object({ id, title: z.string(), summary: z.string(), language: articleLanguageSchema }).meta({ id: 'OfferedArticle' });
 export type OfferedArticle = z.infer<typeof offeredArticleSchema>;
-/** For a request, at most three and none while the product has the suggestions off; for a search, at most twenty. The best first. */
+/** At most three, the best first, and none while the product has the suggestions off. */
 export const offeredArticleListSchema = z.object({ items: z.array(offeredArticleSchema) }).meta({ id: 'OfferedArticleList' });
 export type OfferedArticleList = z.infer<typeof offeredArticleListSchema>;
 
@@ -194,14 +199,40 @@ export const MAX_SUGGESTED_ARTICLES = 3;
 export const shownArticlesRequestSchema = z.strictObject({ articleIds: z.array(id).min(1).max(MAX_SUGGESTED_ARTICLES), aliasId }).meta({ id: 'ShownArticlesRequest' });
 export type ShownArticlesRequest = z.infer<typeof shownArticlesRequestSchema>;
 
+/** ADR-0170 §5: when the customer completed an article. `updated`: it changed since in something that matters. */
+export const articleCompletionSchema = z.object({ completedAt: instant, updated: z.boolean() }).meta({ id: 'ArticleCompletion' });
+export type ArticleCompletion = z.infer<typeof articleCompletionSchema>;
+/** `null` while they did not complete it. */
+const completion = articleCompletionSchema.nullable();
+
+/** What a customer sees of an article in the academy and in its search, before opening it. */
+export const academyArticleSchema = offeredArticleSchema.extend({ completion }).meta({ id: 'AcademyArticle' });
+export type AcademyArticle = z.infer<typeof academyArticleSchema>;
+/** At most twenty, the best first. */
+export const academyArticleListSchema = z.object({ items: z.array(academyArticleSchema) }).meta({ id: 'AcademyArticleList' });
+export type AcademyArticleList = z.infer<typeof academyArticleListSchema>;
+
+/** How far the customer is in a path: it counts the articles they read now, `articleCount`. `finishedAt` is for good, also when an article is added later. */
+const walked = { completedCount: z.int().min(0), finishedAt: instant.nullable() };
 const articleCount = z.int().min(1);
+export const academyPathSummarySchema = z.object({ id, title: z.string(), description: z.string(), articleCount, ...walked }).meta({ id: 'AcademyPathSummary' });
+export type AcademyPathSummary = z.infer<typeof academyPathSummarySchema>;
+/** `GET /v1/me/learning-paths/:id` (ADR-0170 §5): a path as the customer goes through it. The order of its articles guides them and blocks nothing. */
+export const academyPathSchema = z.object({ id, title: z.string(), description: z.string(), ...walked, articles: z.array(academyArticleSchema).min(1) }).meta({ id: 'AcademyPath' });
+export type AcademyPath = z.infer<typeof academyPathSchema>;
+
 /**
- * `GET /v1/me/academy` (ADR-0170 §2, §8): what a customer finds when they open the academy. `name`: the one its product gave it; `null` while it has none, and for a group, which has several.
- * Its sections are the topics of the product that nothing contains, by name, and at the end, under the id `other` and without a `label`, what no topic leads to; for a group, the aliases it
- * offers, in its order. One with nothing to read is not there. `articles`: the first five of each, by title.
+ * `GET /v1/me/academy` (ADR-0170 §2, §5, §8): what a customer finds when they open the academy. `name`: the one its product gave it; `null` while it has none, and for a group, which has
+ * several. `paths`: those the customer is in the middle of first, and the ones they finished last. Its sections are the topics of the product that nothing contains, by name, and at the end,
+ * under the id `other` and without a `label`, what no topic leads to; for a group, the aliases it offers, in its order. A path or a section with nothing to read is not there. `articles`: the
+ * first five of each section, by title.
  */
 export const academySchema = z
-  .object({ name: z.string().nullable(), sections: z.array(z.object({ id: z.string(), label: z.string().nullable(), articleCount, articles: z.array(offeredArticleSchema) }).meta({ id: 'AcademySectionSummary' })) })
+  .object({
+    name: z.string().nullable(),
+    paths: z.array(academyPathSummarySchema),
+    sections: z.array(z.object({ id: z.string(), label: z.string().nullable(), articleCount, articles: z.array(academyArticleSchema) }).meta({ id: 'AcademySectionSummary' })),
+  })
   .meta({ id: 'Academy' });
 export type Academy = z.infer<typeof academySchema>;
 
@@ -210,8 +241,8 @@ export const academySectionSchema = z
   .object({
     id: z.string(),
     label: z.string().nullable(),
-    articles: z.array(offeredArticleSchema),
-    topics: z.array(z.object({ id, name: z.string(), depth: z.int().min(1), articles: z.array(offeredArticleSchema) }).meta({ id: 'AcademyTopic' })),
+    articles: z.array(academyArticleSchema),
+    topics: z.array(z.object({ id, name: z.string(), depth: z.int().min(1), articles: z.array(academyArticleSchema) }).meta({ id: 'AcademyTopic' })),
   })
   .meta({ id: 'AcademySection' });
 export type AcademySection = z.infer<typeof academySectionSchema>;
@@ -236,9 +267,16 @@ export type ArticleLink = z.infer<typeof articleLinkSchema>;
 export const articleLinkListSchema = z.object({ items: z.array(articleLinkSchema) }).meta({ id: 'ArticleLinkList' });
 export type ArticleLinkList = z.infer<typeof articleLinkListSchema>;
 
-/** `GET /v1/me/articles/:id`: what is published of an article, as a customer reads it. `text` is markdown of the articles' subset; its images are at `GET /v1/me/articles/:id/images/:imageId`. */
-export const customerArticleSchema = z.object({ id, title: z.string(), summary: z.string(), text: z.string(), language: articleLanguageSchema }).meta({ id: 'CustomerArticle' });
+/**
+ * `GET /v1/me/articles/:id`: what is published of an article, as a customer reads it. `text` is markdown of the articles' subset; its images are at `GET /v1/me/articles/:id/images/:imageId`.
+ * `number`: which publication of it this is, the one they complete.
+ */
+export const customerArticleSchema = z.object({ id, title: z.string(), summary: z.string(), text: z.string(), language: articleLanguageSchema, number: z.int().min(1), completion }).meta({ id: 'CustomerArticle' });
 export type CustomerArticle = z.infer<typeof customerArticleSchema>;
+
+/** `PUT /v1/me/articles/:id/completion` (ADR-0170 §5), «Marcar como leído»: the customer completed this publication of the article (`number`). STRICT. */
+export const completeArticleRequestSchema = z.strictObject({ number: z.int().min(1) }).meta({ id: 'CompleteArticleRequest' });
+export type CompleteArticleRequest = z.infer<typeof completeArticleRequestSchema>;
 
 /** Where a customer opened an article: in the request they were writing, which offered it to them, or in the academy. */
 export const articlePlaceSchema = z.enum(['REQUEST', 'ACADEMY']);
@@ -256,14 +294,14 @@ export type TicketArticleReading = z.infer<typeof ticketArticleReadingSchema>;
 export const ticketArticleReadingListSchema = z.object({ items: z.array(ticketArticleReadingSchema) }).meta({ id: 'TicketArticleReadingList' });
 export type TicketArticleReadingList = z.infer<typeof ticketArticleReadingListSchema>;
 
-/** ADR-0170 §10: how much the academy of a product keeps of a person. */
-export const readerDataSchema = z.object({ productId: id, readings: z.int().min(1) }).meta({ id: 'ReaderData' });
+const tally = z.int().min(0);
+/** ADR-0170 §10: how much the academy of a product keeps of a person: what they opened, which is forgotten after twelve months, and the articles they `completed`, which stay until they are erased. */
+export const readerDataSchema = z.object({ productId: id, readings: tally, completed: tally }).meta({ id: 'ReaderData' });
 export type ReaderData = z.infer<typeof readerDataSchema>;
 
+/** A product that keeps nothing of them is not named. */
 export const readerDataListSchema = z.object({ items: z.array(readerDataSchema) }).meta({ id: 'ReaderDataList' });
 export type ReaderDataList = z.infer<typeof readerDataListSchema>;
-
-const tally = z.int().min(0);
 /** `opened`: the times somebody opened an article; the same person again within a day is the same time. `resolved` and `unresolved`: what they answered; whoever left without answering is in `opened` alone, and is no yes. */
 export const articleAnswerTallySchema = z.object({ opened: tally, resolved: tally, unresolved: tally }).meta({ id: 'ArticleAnswerTally' });
 /**
@@ -287,3 +325,71 @@ export type ArticleIndicatorsQuery = z.infer<typeof articleIndicatorsQuerySchema
  */
 export const articleIndicatorsSchema = z.object({ suggestsArticles: z.boolean(), totals: articleTallySchema, items: z.array(articleIndicatorSchema) }).meta({ id: 'ArticleIndicators' });
 export type ArticleIndicators = z.infer<typeof articleIndicatorsSchema>;
+
+/** Bounds of a path that the panel shows (ADR-0170 §5). `apps/api/test/knowledge-contract-limits.spec.ts` ties them to the domain's. */
+export const MAX_PATH_TITLE = 120;
+export const MAX_PATH_DESCRIPTION = 300;
+export const MAX_PATH_ARTICLES = 50;
+
+/**
+ * What an editor puts together (ADR-0170 §5): `articleIds` in the order the customers are guided through them, each once. The wire takes a coarse length: the domain counts characters and names
+ * the field it refuses. A draft needs a title only; publishing needs a description and an article the customers read now. STRICT.
+ */
+const learningPathContentSchema = z.strictObject({ title: z.string().max(4 * MAX_PATH_TITLE), description: z.string().max(4 * MAX_PATH_DESCRIPTION), articleIds: z.array(id).max(MAX_PATH_ARTICLES) });
+
+/** `POST /v1/knowledge/learning-paths`: a new draft of a product. */
+export const createLearningPathRequestSchema = learningPathContentSchema.extend({ productId: id }).meta({ id: 'CreateLearningPathRequest' });
+export type CreateLearningPathRequest = z.infer<typeof createLearningPathRequestSchema>;
+/** `PUT /v1/knowledge/learning-paths/:id`. `expectedVersion` is the version the caller read: the path changed since is a 409 `CONCURRENT_MODIFICATION`, and nothing is written. */
+export const saveLearningPathRequestSchema = learningPathContentSchema.extend({ expectedVersion }).meta({ id: 'SaveLearningPathRequest' });
+export type SaveLearningPathRequest = z.infer<typeof saveLearningPathRequestSchema>;
+/** `POST /v1/knowledge/learning-paths/:id/publish`, `archive` and `restore`. */
+export const changeLearningPathRequestSchema = z.strictObject({ expectedVersion }).meta({ id: 'ChangeLearningPathRequest' });
+export type ChangeLearningPathRequest = z.infer<typeof changeLearningPathRequestSchema>;
+
+/** The version the path is left with: what the next change names. */
+export const learningPathSavedSchema = z.object({ version: z.int() }).meta({ id: 'LearningPathSaved' });
+export type LearningPathSaved = z.infer<typeof learningPathSavedSchema>;
+export const learningPathCreatedSchema = z.object({ id, version: z.int() }).meta({ id: 'LearningPathCreated' });
+export type LearningPathCreated = z.infer<typeof learningPathCreatedSchema>;
+
+export const listLearningPathsQuerySchema = z.strictObject({ productId: id });
+export type ListLearningPathsQuery = z.infer<typeof listLearningPathsQuerySchema>;
+
+/** One row of `GET /v1/knowledge/learning-paths`. Its states are those of an article. `finishers`: how many people finished it. */
+export const learningPathListItemSchema = z
+  .object({ id, status: articleStatusSchema, title: z.string(), articleIds: z.array(id), finishers: tally, updatedAt: instant, updatedBy: articlePersonSchema.nullable() })
+  .meta({ id: 'LearningPathListItem' });
+export type LearningPathListItem = z.infer<typeof learningPathListItemSchema>;
+/** The paths of a product, the last changed first. A product keeps at most 100, so there are no pages. */
+export const learningPathListSchema = z.object({ items: z.array(learningPathListItemSchema) }).meta({ id: 'LearningPathList' });
+export type LearningPathList = z.infer<typeof learningPathListSchema>;
+
+/** `GET /v1/knowledge/learning-paths/:id`. Every article it has is there, the ones the customers do not read now included. */
+export const learningPathSchema = z
+  .object({
+    id,
+    productId: id,
+    version: z.int(),
+    status: articleStatusSchema,
+    title: z.string(),
+    description: z.string(),
+    articleIds: z.array(id),
+    updatedAt: instant,
+    updatedBy: articlePersonSchema.nullable(),
+  })
+  .meta({ id: 'LearningPath' });
+export type LearningPath = z.infer<typeof learningPathSchema>;
+
+export const listCompletersQuerySchema = z.strictObject({ limit: pageLimitSchema, cursor: pageCursorSchema });
+export type ListCompletersQuery = z.infer<typeof listCompletersQuerySchema>;
+
+/** Somebody who completed an article or finished a path (ADR-0170 §9), with their company now; never their e-mail. */
+export const completerSchema = z.object({ contactId: id, name: z.string(), company: z.string().nullable(), completedAt: instant }).meta({ id: 'Completer' });
+export type Completer = z.infer<typeof completerSchema>;
+/**
+ * `GET /v1/knowledge/articles/:id/completions` and `GET /v1/knowledge/learning-paths/:id/completions`: who did, the last one first. `total` counts them all. A page may be shorter than what was
+ * asked, also when there is a next one: follow `nextCursor`, never the size of the page.
+ */
+export const completerListSchema = z.object({ total: tally, items: z.array(completerSchema), nextCursor: z.string().nullable() }).meta({ id: 'CompleterList' });
+export type CompleterList = z.infer<typeof completerListSchema>;

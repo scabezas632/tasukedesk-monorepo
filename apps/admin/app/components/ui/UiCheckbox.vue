@@ -29,6 +29,7 @@ const id = useId();
 }
 
 input {
+  flex: none;
   width: 1.25rem;
   height: 1.25rem;
 }

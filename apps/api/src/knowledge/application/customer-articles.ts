@@ -10,11 +10,14 @@ import { ArticleNotFoundError } from '../domain/article.errors.js';
 import type { ArticleHead, ArticleRepository, SuggestableArticle } from '../domain/article.repository.js';
 import type { Article, ArticleContent, ArticleLanguage } from '../domain/article.js';
 import type { KnowledgeSettingsRepository } from '../domain/knowledge-settings.repository.js';
+import { completionOf } from '../domain/learning-progress.js';
+import type { CompletionState } from '../domain/learning-progress.js';
 import type { ReadArticleImage } from './article-images.js';
 import type { ArticleTermIndex } from './article-term-index.js';
 import type { ArticleImageContent } from './ports/article-images.js';
 import type { KnowledgeCustomerSource } from './ports/knowledge-customer.source.js';
 import type { KnowledgeTopicDirectory } from './ports/knowledge-topic.directory.js';
+import type { LearningProgressStore } from './ports/learning-progress.store.js';
 
 export interface CustomerArticlesDeps {
   readonly articles: Pick<ArticleRepository, 'findById' | 'listPublished'>;
@@ -67,24 +70,29 @@ export class SuggestArticles {
 }
 
 /** ADR-0170 §2: the article, while it is published in a product the customer reads. That is all it takes to read it, to see its images and to say it was read. */
-export async function readableBy(deps: Pick<CustomerArticlesDeps, 'articles' | 'customers'>, actor: ActorRef, articleId: string): Promise<Option<Article>> {
+export async function readableBy(deps: Pick<CustomerArticlesDeps, 'articles'> & { readonly customers: Pick<KnowledgeCustomerSource, 'reads'> }, actor: ActorRef, articleId: string): Promise<Option<Article>> {
   const found = await deps.articles.findById(articleId);
   return found.isSome() && found.unwrap().isPublished && (await deps.customers.reads(actor, found.unwrap().productId)) ? found : None;
 }
 
-export type CustomerArticle = Pick<ArticleContent, 'title' | 'summary' | 'text' | 'language'> & { readonly id: string };
+export type CustomerArticle = Pick<ArticleContent, 'title' | 'summary' | 'text' | 'language'> & {
+  readonly id: string;
+  /** Which publication it is: what they complete is this one. */
+  readonly number: number;
+  /** `null` while they did not complete it (ADR-0170 §5). */
+  readonly completion: CompletionState | null;
+};
 
 /** ADR-0170 §2, §3: what is published of an article, also after its review passed. Any other case is the same not found, so nobody learns that somebody is writing one. */
 export class GetCustomerArticle {
-  constructor(private readonly deps: Pick<CustomerArticlesDeps, 'articles' | 'customers'>) {}
+  constructor(private readonly deps: Pick<CustomerArticlesDeps, 'articles' | 'customers'> & { readonly progress: Pick<LearningProgressStore, 'of'> }) {}
 
   async execute({ actor, articleId }: { readonly actor: ActorRef; readonly articleId: string }): Promise<Result<CustomerArticle, ArticleNotFoundError>> {
     const found = await readableBy(this.deps, actor, articleId);
-    const article = found.isSome() ? found.unwrap() : undefined;
-    const content = article?.published?.content;
-    if (article === undefined || content === undefined) return Err(new ArticleNotFoundError());
-    const { title, summary, text, language } = content;
-    return Ok({ id: article.id, title, summary, text, language });
+    const article = found.isSome() ? found.unwrap().toSnapshot() : undefined;
+    if (actor.type !== 'CONTACT' || article === undefined || article.published === null) return Err(new ArticleNotFoundError());
+    const { id, productId, published: { number, content: { title, summary, text, language } } } = article;
+    return Ok({ id, title, summary, text, language, number, completion: completionOf(article, await this.deps.progress.of(actor.contactId, [productId])) });
   }
 }
 

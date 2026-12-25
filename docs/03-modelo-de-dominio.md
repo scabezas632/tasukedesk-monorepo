@@ -911,6 +911,28 @@ rutas están en [04](04-casos-de-uso.md).
     administrador del producto. Sin él, y para un grupo, la academia dice «Academia».
   - **Dirección de la academia** (`KnowledgeSettings.academyUrl`): la página del producto que tiene la etiqueta. Es opcional,
     `https`, sin usuario ni clave y de hasta 500 caracteres. También la guarda el administrador del producto.
+- **Rutas (`LearningPath`, §5).** Una ruta es de un producto y tiene título, descripción y una lista ordenada de artículos.
+  - **Estados:** `DRAFT` → `PUBLISHED` → `ARCHIVED`, y restaurar vuelve a `DRAFT`. No se elimina: solo se va con su producto.
+    La arma un editor.
+  - **Cambiar una publicada se ve enseguida:** no hay borrador al lado ni versiones. Debe conservar una descripción y al menos
+    un artículo publicado (422 `INVALID_LEARNING_PATH`, con `NONE_PUBLISHED` si no queda ninguno).
+  - **Qué artículos.** Se agregan los del mismo producto que no están archivados, y uno que se archiva después sigue en la
+    lista. Los clientes ven solo los publicados, así que un borrador aparece en la ruta al publicarse. Un artículo puede estar
+    en varias, y el orden guía, no bloquea.
+  - Máximos: título 120 caracteres, descripción 300 en una línea, 50 artículos por ruta y 100 rutas por producto, con las
+    archivadas.
+- **Avance (`LearningProgress`, §5 y §10).** Qué completó cada persona en cada producto: los artículos, con el número de la
+  publicación que leyó, y las rutas, con el día en que las terminó.
+  - **Completar** (`CompleteArticle`, «Marcar como leído») cuenta en todas las rutas que tienen el artículo. Repetirlo no
+    cambia nada, salvo que haya una publicación más nueva: entonces guarda esa y su día.
+  - **Una ruta se termina** al completar todos sus artículos publicados, y queda terminada. Desde entonces la persona ve en
+    ella lo que completó, no lo que se suma. Si la ruta pierde un artículo porque un editor lo quitó o porque se archivó,
+    quien ya completó los demás la termina (`SettleLearningPaths`, por evento).
+  - **«Actualizado desde que lo leíste».** Quien publica dice si el cambio importa (`changeMatters`), y el artículo guarda
+    desde qué publicación (`mattersSince`). Lo ve quien completó una anterior, que lo conserva completado.
+  - **Quién lo ve:** la persona, lo suyo; y los editores del producto, quién completó cada artículo y quién terminó cada ruta,
+    con su nombre, su empresa y el día (`ListArticleCompleters`, `ListPathCompleters`).
+  - **Queda hasta que se pida borrarlo**, sin vencer. Completar no es un evento, por la misma razón que una lectura.
 - **«Insertar artículo» en una respuesta (§4 y §8).** `ListArticleLinks` da hasta 20 artículos publicados, cada uno con la
   dirección que lo abre en la academia del producto.
   - Van primero los del tema del ticket y los de los temas que lo contienen, y al final los que tienen la revisión vencida.
@@ -949,13 +971,15 @@ rutas están en [04](04-casos-de-uso.md).
   - **Temas sin artículo:** los que tienen más tickets y ningún artículo publicado que los nombre. Que lo tenga el tema que
     los contiene no alcanza. Los tickets los cuenta `ticketing`, solo los que esa persona ve en la bandeja, y el panel junta
     las dos cosas: quien no tiene un rol en Desk en ese producto no ve esta parte.
-- **Cuánto se guarda (§10).** 12 meses, con un índice TTL, tanto las lecturas como la cuenta de lo mostrado. Antes, el administrador del producto borra todo lo de una persona
-  desde su ficha en Contactos. Quien abre un artículo aparece ahí aunque no abra ningún ticket: ese producto pasa a conocerlo
-  (`knownInProductIds`, ADR-0057) antes de que se guarde la lectura. Una lectura no es un evento, porque el outbox y la auditoría no se purgan. Solo el borrado deja
+- **Cuánto se guarda (§10).** 12 meses, con un índice TTL, tanto las lecturas como la cuenta de lo mostrado. Antes, el
+  administrador del producto borra todo lo de una persona, también su avance, desde su ficha en Contactos. Quien abre o
+  completa un artículo aparece ahí aunque no abra ningún ticket: ese producto pasa a conocerlo (`knownInProductIds`,
+  ADR-0057) antes de que se guarde nada. Una lectura no es un evento, porque el outbox y la auditoría no se purgan. Solo el borrado deja
   uno, `knowledge.reader-erased`, con los ids del producto y del contacto.
 - **Eventos** (`knowledge.article-created`, `-updated`, `-draft-discarded`, `-published`, `-archived`, `-restored`, `-renewed`,
-  `-review-changed`): ids, número de versión, día de revisión y quién actuó. Nunca el título ni el texto. Los ajustes del
-  producto registran `knowledge.settings-changed`: cuáles cambiaron (`keys`) y si el widget sugiere artículos, nunca el nombre
+  `-review-changed`): ids, número de versión, día de revisión y quién actuó. Nunca el título ni el texto. Los de una ruta
+  (`knowledge.learning-path-created`, `-updated`, `-published`, `-archived`, `-restored`) llevan solo los ids de la ruta y del
+  producto. Los ajustes del producto registran `knowledge.settings-changed`: cuáles cambiaron (`keys`) y si el widget sugiere artículos, nunca el nombre
   de la academia.
 
 ## Sesión del panel (ADR-0040)
@@ -1095,6 +1119,11 @@ Decisiones donde los documentos no decían. Ninguna cambia un ADR vigente, salvo
 | Insertar artículo (en una respuesta) | `ListArticleLinks` (`POST /v1/knowledge/products/:id/article-links`); `ArticleLink` |
 | Sección de la academia (un tema de primer nivel, o un alias en un grupo) | academy section; `GetAcademySection` (`GET /v1/me/academy/sections/:id`) |
 | Buscador de la academia | `ArticleSearch` (puerto); `SearchArticles` (`POST /v1/me/article-search`) |
+| Ruta (de aprendizaje) | `LearningPath`; la que abre el cliente, `GetCustomerPath` (`GET /v1/me/learning-paths/:id`) |
+| Avance (lo que completó una persona) | `LearningProgress` (`learning_progress`) |
+| Marcar como leído, completar un artículo | `CompleteArticle` (`PUT /v1/me/articles/:id/completion`) |
+| El cambio importa (al publicar) | `changeMatters`; en el artículo, `mattersSince` |
+| Quién lo completó | completers (`ListArticleCompleters`, `ListPathCompleters`) |
 | Sugerir artículos en el widget | `KnowledgeSettings.suggestsArticles`; `SuggestArticles` (`POST /v1/me/article-suggestions`) |
 | Lectura (de un artículo, por un cliente) | `ArticleReading`; `RecordArticleReading` (`PUT /v1/me/articles/:id/reading`), `ListTicketReadings`, `EraseReader` |
 | Dónde se leyó (en una consulta que se escribía, o en la academia) | `ReadingPlace` (`REQUEST`, `ACADEMY`) |

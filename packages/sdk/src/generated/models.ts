@@ -4,18 +4,47 @@
  * Tasuke Desk API
  * OpenAPI spec version: 1
  */
-export type OfferedArticleLanguage = typeof OfferedArticleLanguage[keyof typeof OfferedArticleLanguage];
+export interface AcademyPathSummary {
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     */
+  articleCount: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  completedCount: number;
+  description: string;
+  /**
+     * @nullable
+     * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+     */
+  finishedAt: string | null;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  title: string;
+}
+
+export interface ArticleCompletion {
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  completedAt: string;
+  updated: boolean;
+}
+
+export type AcademyArticleLanguage = typeof AcademyArticleLanguage[keyof typeof AcademyArticleLanguage];
 
 
-export const OfferedArticleLanguage = {
+export const AcademyArticleLanguage = {
   es: 'es',
   en: 'en',
 } as const;
 
-export interface OfferedArticle {
+export interface AcademyArticle {
+  completion: ArticleCompletion | null;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
-  language: OfferedArticleLanguage;
+  language: AcademyArticleLanguage;
   summary: string;
   title: string;
 }
@@ -26,7 +55,7 @@ export interface AcademySectionSummary {
      * @maximum 9007199254740991
      */
   articleCount: number;
-  articles: OfferedArticle[];
+  articles: AcademyArticle[];
   id: string;
   /** @nullable */
   label: string | null;
@@ -35,11 +64,35 @@ export interface AcademySectionSummary {
 export interface Academy {
   /** @nullable */
   name: string | null;
+  paths: AcademyPathSummary[];
   sections: AcademySectionSummary[];
 }
 
+export interface AcademyArticleList {
+  items: AcademyArticle[];
+}
+
+export interface AcademyPath {
+  /** @minItems 1 */
+  articles: AcademyArticle[];
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  completedCount: number;
+  description: string;
+  /**
+     * @nullable
+     * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+     */
+  finishedAt: string | null;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  title: string;
+}
+
 export interface AcademyTopic {
-  articles: OfferedArticle[];
+  articles: AcademyArticle[];
   /**
      * @minimum 1
      * @maximum 9007199254740991
@@ -51,7 +104,7 @@ export interface AcademyTopic {
 }
 
 export interface AcademySection {
-  articles: OfferedArticle[];
+  articles: AcademyArticle[];
   id: string;
   /** @nullable */
   label: string | null;
@@ -2819,6 +2872,14 @@ export interface ChangeKnowledgeSettingsRequest {
   suggestsArticles?: boolean;
 }
 
+export interface ChangeLearningPathRequest {
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     */
+  expectedVersion: number;
+}
+
 export interface ChangeOrganizationCustomFieldRequest {
   /** @maxItems 7 */
   accepts?: FileCategory[];
@@ -3201,6 +3262,14 @@ export interface CompanyTagsByProduct {
   items: CompanyTagsByProductItemsItem[];
 }
 
+export interface CompleteArticleRequest {
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     */
+  number: number;
+}
+
 export interface CompleteIdentityLinkRequest {
   /**
      * @minLength 1
@@ -3251,6 +3320,27 @@ export interface CompleteOidcSignInRequest {
      * @maxLength 512
      */
   state: string;
+}
+
+export interface Completer {
+  /** @nullable */
+  company: string | null;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  completedAt: string;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  contactId: string;
+  name: string;
+}
+
+export interface CompleterList {
+  items: Completer[];
+  /** @nullable */
+  nextCursor: string | null;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  total: number;
 }
 
 export interface ConfigureAcknowledgementRequest {
@@ -3840,6 +3930,20 @@ export interface CreateIdentityProviderRequest {
      * @maxLength 2048
      */
   ssoUrl?: string;
+}
+
+export interface CreateLearningPathRequest {
+  /**
+     * @maxItems 50
+     * @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  articleIds: string[];
+  /** @maxLength 1200 */
+  description: string;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  productId: string;
+  /** @maxLength 480 */
+  title: string;
 }
 
 export const CreatePersonalAccessTokenRequestExpiresInDays = {  NUMBER_30: 30,
@@ -4580,9 +4684,15 @@ export const CustomerArticleLanguage = {
 } as const;
 
 export interface CustomerArticle {
+  completion: ArticleCompletion | null;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
   language: CustomerArticleLanguage;
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     */
+  number: number;
   summary: string;
   text: string;
   title: string;
@@ -5783,6 +5893,83 @@ export interface KnowledgeTopicList {
   items: Topic[];
 }
 
+export type LearningPathStatus = typeof LearningPathStatus[keyof typeof LearningPathStatus];
+
+
+export const LearningPathStatus = {
+  DRAFT: 'DRAFT',
+  PUBLISHED: 'PUBLISHED',
+  ARCHIVED: 'ARCHIVED',
+} as const;
+
+export interface LearningPath {
+  /** @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  articleIds: string[];
+  description: string;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  productId: string;
+  status: LearningPathStatus;
+  title: string;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  updatedAt: string;
+  updatedBy: ArticlePerson | null;
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  version: number;
+}
+
+export interface LearningPathCreated {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  version: number;
+}
+
+export type LearningPathListItemStatus = typeof LearningPathListItemStatus[keyof typeof LearningPathListItemStatus];
+
+
+export const LearningPathListItemStatus = {
+  DRAFT: 'DRAFT',
+  PUBLISHED: 'PUBLISHED',
+  ARCHIVED: 'ARCHIVED',
+} as const;
+
+export interface LearningPathListItem {
+  /** @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  articleIds: string[];
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  finishers: number;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  status: LearningPathListItemStatus;
+  title: string;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  updatedAt: string;
+  updatedBy: ArticlePerson | null;
+}
+
+export interface LearningPathList {
+  items: LearningPathListItem[];
+}
+
+export interface LearningPathSaved {
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  version: number;
+}
+
 export interface LinearAuthorization {
   authorizationUrl: string;
   /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
@@ -6331,6 +6518,22 @@ export interface NoteRequest {
   attachmentIds?: string[];
   /** @maxLength 25000 */
   body: string;
+}
+
+export type OfferedArticleLanguage = typeof OfferedArticleLanguage[keyof typeof OfferedArticleLanguage];
+
+
+export const OfferedArticleLanguage = {
+  es: 'es',
+  en: 'en',
+} as const;
+
+export interface OfferedArticle {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  language: OfferedArticleLanguage;
+  summary: string;
+  title: string;
 }
 
 export interface OfferedArticleList {
@@ -7635,6 +7838,11 @@ export type ProductUsagesToDelete = {
      * @minimum 0
      * @maximum 9007199254740991
      */
+  learningPaths?: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
   mailboxes: number;
   /**
      * @minimum 0
@@ -7828,6 +8036,15 @@ export interface PublicWidgetAppearance {
   variant: WidgetVariant;
 }
 
+export interface PublishArticleRequest {
+  changeMatters?: boolean;
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     */
+  expectedVersion: number;
+}
+
 /**
  * @nullable
  */
@@ -7882,10 +8099,15 @@ export interface PublishWorkflowVersionRequest {
 }
 
 export interface ReaderData {
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  completed: number;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   productId: string;
   /**
-     * @minimum 1
+     * @minimum 0
      * @maximum 9007199254740991
      */
   readings: number;
@@ -8482,6 +8704,23 @@ export interface SaveArticleDraftRequest {
      * @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
      */
   topicIds: string[];
+}
+
+export interface SaveLearningPathRequest {
+  /**
+     * @maxItems 50
+     * @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  articleIds: string[];
+  /** @maxLength 1200 */
+  description: string;
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     */
+  expectedVersion: number;
+  /** @maxLength 480 */
+  title: string;
 }
 
 export type ZendeskMappingBrands = {[key: string]: {
@@ -12963,6 +13202,39 @@ export type ArticlesListParams = {
  * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
  */
 productId: string;
+};
+
+export type ArticlesCompletionsParams = {
+/**
+ * @minimum 1
+ * @maximum 100
+ */
+limit?: number;
+/**
+ * @minLength 1
+ * @maxLength 200
+ */
+cursor?: string;
+};
+
+export type LearningPathsListParams = {
+/**
+ * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+ */
+productId: string;
+};
+
+export type LearningPathsCompletionsParams = {
+/**
+ * @minimum 1
+ * @maximum 100
+ */
+limit?: number;
+/**
+ * @minLength 1
+ * @maxLength 200
+ */
+cursor?: string;
 };
 
 export type ArticleImagesUploadBody = {

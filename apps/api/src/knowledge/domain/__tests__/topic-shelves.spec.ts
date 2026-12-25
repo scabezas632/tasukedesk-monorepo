@@ -4,7 +4,7 @@ import { articlesOn, shelvesOf } from '../topic-shelves.js';
 import type { BrowsedTopic } from '../topic-shelves.js';
 
 const topic = (id: string, parentTopicId: string | null = null, archived = false): BrowsedTopic => ({ id, name: id, parentTopicId, archived });
-const article = (title: string, ...topicIds: string[]): SuggestableArticle => ({ id: title, title, summary: '', number: 1, topicIds, language: 'es', reviewOn: '2027-06-24', publishedAt: new Date(0) });
+const article = (title: string, ...topicIds: string[]): SuggestableArticle => ({ id: title, title, summary: '', number: 1, mattersSince: 0, topicIds, language: 'es', reviewOn: '2027-06-24', publishedAt: new Date(0) });
 const told = (shelves: ReturnType<ReturnType<typeof shelvesOf>['under']>) => shelves.map(({ name, depth, articles }) => [name, depth, articles.map(({ title }) => title)]);
 
 /** ADR-0170 §8: how a customer goes through the published articles, by the topics of the product. */

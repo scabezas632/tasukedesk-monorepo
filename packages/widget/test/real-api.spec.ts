@@ -183,17 +183,55 @@ test.describe('the widget against the real API', () => {
       await expect(academy.locator('[part~="section"]').filter({ hasText: 'Aplicación móvil' }).getByRole('button', { name: /Trabajar sin conexión/ })).toBeVisible();
 
       await academy.getByRole('searchbox', { name: copy('academy.search') }).fill('libreta');
-      await expect(academy.getByRole('status')).toHaveText(copy('academy.foundOne'));
+      await expect(academy.locator('[part~="found"]')).toHaveText(copy('academy.oneArticle'));
       await academy.getByRole('button', { name: /Trabajar sin conexión/ }).click();
       const image = academy.getByRole('img', { name: 'La pantalla de Perfil' });
       await expect(image).toBeVisible();
       await expect.poll(() => image.evaluate((element: HTMLImageElement) => element.naturalWidth)).toBe(200);
       await academy.getByRole('button', { name: copy('academy.yes'), exact: true }).click();
-      await expect(academy.getByRole('status')).toHaveText(copy('academy.thanks'));
+      await expect(academy.locator('[part~="thanks"]')).toHaveText(copy('academy.thanks'));
 
       await expect.poll(() => indicatorsOf(realStack, id), { timeout: 15_000 }).toMatchObject({ shown: 0, opened: 0, resolved: 0, unresolved: 0, tickets: 0, academy: { opened: 1, resolved: 1, unresolved: 0 } });
     } finally {
       await agent.knowledgeProductsChangeSettings(realStack.productId, { academyName: null });
     }
+  });
+
+  // ADR-0170 §5 on the real API: a path goes from Dojo to the customer, what they complete is kept for the next visit, and who publishes sees who completed it.
+  test('leads a customer through a path to its end, remembers it, and tells the editor who completed it @critical', async ({ page, host, realStack }) => {
+    const agent = agentOf(realStack);
+    const first = await publishArticle(page, realStack, { title: 'Crear una obra', summary: 'Lo primero de todo.', opening: 'Abre **Obras**.' });
+    const second = await publishArticle(page, realStack, { title: 'Invitar a tu equipo', summary: 'Quién puede invitar.', opening: 'Abre **Personas**.' });
+    const created = await agent.learningPathsCreate({ productId: realStack.productId, title: 'Empezar una obra', description: 'De la obra vacía al equipo dentro.', articleIds: [first, second] });
+    const open = async () => {
+      const query = new URLSearchParams({ customer: host.customer, api: realStack.apiUrl, product: realStack.productId });
+      await page.goto(`/harness/academy.html?${query.toString()}`);
+      await expect(academy.locator('[part~="section"]').first()).toBeVisible();
+    };
+    const academy = page.locator('tasuke-academy');
+    const path = academy.locator('[part~="path-button"]').filter({ hasText: 'Empezar una obra' });
+    await open();
+    await expect(path).toHaveCount(0); // a draft is the editors'
+
+    await agent.learningPathsPublish(created.id, { expectedVersion: created.version });
+    await open();
+    await path.click();
+    await academy.getByRole('button', { name: copy('academy.pathStart'), exact: true }).click();
+    await academy.getByRole('button', { name: copy('academy.complete') }).click();
+    await expect(academy.locator('[part~="completed"]')).toBeFocused();
+    await academy.locator('[part~="next"]').click();
+    await expect(academy.getByRole('heading', { level: 2, name: 'Invitar a tu equipo' })).toBeFocused();
+    await academy.getByRole('button', { name: copy('academy.complete') }).click();
+    await expect(academy.locator('[part~="path-done"]')).toHaveText(copy('academy.pathDone', { path: 'Empezar una obra' }));
+
+    await open();
+    await expect(path).toContainText(/Completada el /);
+    await expect
+      .poll(async () => {
+        const { total, items } = await agent.learningPathsCompletions(created.id);
+        return { total, people: items.map(({ contactId, name }) => ({ known: contactId.length > 0, name })) };
+      })
+      .toEqual({ total: 1, people: [{ known: true, name: 'Cliente de demostración' }] });
+    expect(await agent.articlesCompletions(second)).toMatchObject({ total: 1 });
   });
 });

@@ -81,7 +81,8 @@ export interface ArticleVersionListItem {
 
 type PersonOf = (agentId: string | null) => ArticlePerson | null;
 
-async function peopleOf(names: KnowledgeAgentNames, agentIds: ReadonlyArray<string | null | undefined>): Promise<PersonOf> {
+/** Who these agents are; whoever the organization does not know is nobody. */
+export async function peopleOf(names: KnowledgeAgentNames, agentIds: ReadonlyArray<string | null | undefined>): Promise<PersonOf> {
   const wanted = [...new Set(agentIds.filter((id): id is string => typeof id === 'string'))];
   const known = wanted.length === 0 ? new Map<string, string>() : await names.displayNamesOf(wanted);
   return (agentId) => {

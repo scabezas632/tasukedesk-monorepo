@@ -25,7 +25,8 @@ export interface TopicShelves {
 }
 
 const words = new Intl.Collator('es', { sensitivity: 'base', numeric: true });
-export const byTitle = (a: SuggestableArticle, b: SuggestableArticle): number => words.compare(a.title, b.title) || (a.id < b.id ? -1 : 1);
+/** As a customer looks for something in a list. */
+export const byTitle = (a: Pick<SuggestableArticle, 'id' | 'title'>, b: Pick<SuggestableArticle, 'id' | 'title'>): number => words.compare(a.title, b.title) || (a.id < b.id ? -1 : 1);
 
 /**
  * ADR-0170 §8: how a customer goes through the articles of a product, by its topics. An article is in every topic it names, by title, except in one that contains another it names. An

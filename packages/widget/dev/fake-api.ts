@@ -253,7 +253,7 @@ export class FakeApi {
         if (!caller.group) throw new Problem(401, 'CUSTOMER_AUTHENTICATION_FAILED');
         return send(response, 200, { items: [...(this.options.aliases ?? [])] } satisfies CustomerAliasList);
       }
-      if (/ \/v1\/me\/(?:academy|article)/.test(route)) return await this.articles(route, caller, request, response);
+      if (/ \/v1\/me\/(?:academy|article|learning-paths)/.test(route)) return await this.articles(route, caller, request, response);
       if (route === 'GET /v1/me/form') return send(response, 200, this.form(caller));
       if (route === 'GET /v1/me/attachments/rules') {
         const { extensions, ...limits } = CUSTOMER_ATTACHMENT_RULES;
@@ -490,24 +490,34 @@ export class FakeApi {
   }
 
   /** ADR-0170 §8: what the academy asks for. The form of this fake offers no articles: its `suggestsArticles` is false unless a test sets the form. */
-  private async articles(route: string, { group }: Caller, request: IncomingMessage, response: ServerResponse): Promise<void> {
+  private async articles(route: string, { customer, group }: Caller, request: IncomingMessage, response: ServerResponse): Promise<void> {
     const browse = [this.options.topics ?? [], group ? (this.options.aliases ?? []) : undefined] as const;
     let match: RegExpMatchArray | null;
-    if (route === 'GET /v1/me/academy') return send(response, 200, this.academy.home(...browse));
+    if (route === 'GET /v1/me/academy') return send(response, 200, this.academy.home(customer, ...browse));
     if ((match = /^GET \/v1\/me\/academy\/sections\/([^/]+)$/.exec(route))) {
-      const section = this.academy.section(decodeURIComponent(match[1] ?? ''), ...browse);
+      const section = this.academy.section(customer, decodeURIComponent(match[1] ?? ''), ...browse);
       if (section === undefined) throw new Problem(404, 'ACADEMY_SECTION_NOT_FOUND');
       return send(response, 200, section);
+    }
+    if ((match = /^GET \/v1\/me\/learning-paths\/([^/]+)$/.exec(route))) {
+      const path = this.academy.path(customer, decodeURIComponent(match[1] ?? ''));
+      if (path === undefined) throw new Problem(404, 'LEARNING_PATH_NOT_FOUND');
+      return send(response, 200, path);
     }
     if (route === 'POST /v1/me/article-search') {
       const { q } = record(await readJson(request));
       if (typeof q !== 'string' || q.trim() === '' || q.length > 200) throw new Problem(422, 'VALIDATION_FAILED', [{ pointer: '#/q', detail: 'Invalid text' }]);
-      return send(response, 200, this.academy.search(q));
+      return send(response, 200, this.academy.search(customer, q));
     }
-    if (!(match = /^(?:GET|PUT) \/v1\/me\/articles\/([^/]+)(?:\/(images\/[^/]+|reading))?$/.exec(route))) throw new Problem(404, 'NOT_FOUND');
-    const article = this.academy.read(decodeURIComponent(match[1] ?? ''));
+    if (!(match = /^(?:GET|PUT) \/v1\/me\/articles\/([^/]+)(?:\/(images\/[^/]+|reading|completion))?$/.exec(route))) throw new Problem(404, 'NOT_FOUND');
+    const article = this.academy.read(customer, decodeURIComponent(match[1] ?? ''));
     if (article === undefined) throw new Problem(404, 'ARTICLE_NOT_FOUND');
     if (match[2] === undefined) return send(response, 200, article);
+    if (match[2] === 'completion') {
+      const { number } = record(await readJson(request));
+      if (!Number.isInteger(number)) throw new Problem(422, 'VALIDATION_FAILED', [{ pointer: '#/number', detail: 'Invalid number' }]);
+      return send(response, 200, this.academy.complete(customer, article.id, this.now()));
+    }
     if (match[2] !== 'reading') return void response.writeHead(200, { 'content-type': 'image/svg+xml' }).end(this.academy.picture);
     const { place } = record(await readJson(request));
     if (place !== 'REQUEST' && place !== 'ACADEMY') throw new Problem(422, 'VALIDATION_FAILED', [{ pointer: '#/place', detail: 'Invalid place' }]);

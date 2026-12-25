@@ -214,6 +214,16 @@ describe('CustomerCorsMiddleware (ADR-0044)', () => {
       expect(CUSTOMER_ROUTES.some((route) => route.path.test('/v1/me/form') && route.methods.includes('GET'))).toBe(true);
     });
 
+    it.each([
+      ['GET', '/v1/me/academy'],
+      ['GET', '/v1/me/academy/sections/s1'],
+      ['POST', '/v1/me/article-search'],
+      ['GET', '/v1/me/learning-paths/p1'],
+      ['PUT', '/v1/me/articles/a1/completion'],
+    ])('answers CORS on the academy of the customer (%s %s, ADR-0170 §5, §8), and with no other method', (method, path) => {
+      expect(CUSTOMER_ROUTES.filter((route) => route.path.test(path)).map((route) => route.methods)).toEqual([[method]]);
+    });
+
     it('answers CORS on the aliases of the group (GET /v1/me/aliases)', () => {
       expect(CUSTOMER_ROUTES.some((route) => route.path.test('/v1/me/aliases') && route.methods.includes('GET'))).toBe(true);
     });

@@ -210,6 +210,17 @@ describe('the articles of a product (ADR-0170 §1, §9)', () => {
       expectErr(await new ListArticleVersions(reading()).execute({ actor: reader, articleId }), ArticleNotAllowedError);
     });
 
+    it('remembers which publication changed something that matters to who had completed it (ADR-0170 §5)', async () => {
+      const articleId = await create();
+      await publish(articleId);
+      const again = async (text: string, changeMatters?: boolean): Promise<number> => {
+        expectOk(await new SaveArticleDraft(deps).execute({ actor: author, articleId, expectedVersion: await versionOf(articleId), content: content({ text }) }));
+        expectOk(await new PublishArticle(deps).execute({ actor: editor, articleId, expectedVersion: await versionOf(articleId), changeMatters }));
+        return (await articles.findById(articleId)).unwrap().toSnapshot().mattersSince;
+      };
+      expect([await again('Dos'), await again('Tres', true), await again('Cuatro', false)]).toEqual([0, 3, 3]);
+    });
+
     it('writes no version when there was nothing to publish', async () => {
       const articleId = await create();
       await publish(articleId);

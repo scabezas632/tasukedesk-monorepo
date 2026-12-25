@@ -1,7 +1,8 @@
-import type { CustomerArticle } from '@tasuke/sdk';
+import type { OfferedArticle } from '@tasuke/sdk';
 
 /** A published article of the fictional product. Its images are not said apart: every one an article names is `DEMO_PICTURE`. */
-export interface DemoArticle extends CustomerArticle {
+export interface DemoArticle extends OfferedArticle {
+  readonly text: string;
   /** The topic it is in, the last four digits of its id in `DEMO_TOPICS`; `null` when all of its topics are archived. */
   readonly topic: string | null;
 }
@@ -45,4 +46,17 @@ export const DEMO_ARTICLES: readonly DemoArticle[] = [
   article('e010', '0003', 'Crear un presupuesto desde una plantilla', 'Parte de un presupuesto anterior en vez de empezar de cero.', 'En **Presupuestos**, elige *Nuevo desde plantilla*.'),
   article('e011', '0006', 'Exportar un presupuesto a Excel sin perder los decimales', 'Cómo elegir el formato de los números antes de exportar.', 'Antes de exportar, marca **Todos los decimales**.'),
   article('e012', null, 'Cómo leer el avance financiero', 'Qué compara y por qué puede diferir del avance físico.', 'El avance financiero compara lo pagado con el total del contrato.'),
+];
+
+/** A path of the fictional product (ADR-0170 §5): its articles by the last four digits of their ids, in order. */
+export interface DemoPath {
+  readonly id: string;
+  readonly title: string;
+  readonly description: string;
+  readonly articles: readonly string[];
+}
+
+export const DEMO_PATHS: readonly DemoPath[] = [
+  { id: id('f001'), title: 'Primeros pasos en la obra', description: 'Instala la aplicación y registra tu primer día, también sin señal.', articles: ['e006', 'e001', 'e007', 'e004'] },
+  { id: id('f002'), title: 'Presupuestos de principio a fin', description: 'Desde la plantilla hasta el archivo que recibe tu cliente.', articles: ['e010', 'e011'] },
 ];

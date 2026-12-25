@@ -9,6 +9,7 @@ import ArticleFacts from '../../../components/dojo/ArticleFacts.vue';
 import { useUnsavedChanges } from '../../../composables/useUnsavedChanges';
 import { articleAccessAllows } from '../../../utils/article-access';
 import { articleActions, writtenContent } from '../../../utils/articles';
+import { memberOfProduct } from '../../../utils/navigation';
 import { problemCode } from '../../../utils/problem';
 
 const UUID = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
@@ -67,6 +68,7 @@ const unsaved = useUnsavedChanges(dirty, (to, from) => to.params.id !== from.par
         :access="product.access"
         :topics="topics.data.value ?? []"
         :agent-id="agent?.id"
+        :contacts="agent !== undefined && memberOfProduct(agent, product.id)"
         :actions="actions"
         @dirty="dirty = $event"
         @changed="changed"

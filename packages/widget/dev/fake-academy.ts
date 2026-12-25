@@ -1,7 +1,8 @@
 // The academy of the in-memory fake (ADR-0170 §8). DEVELOPMENT AND TESTS ONLY, as `fake-api.ts`. It answers with the shapes and the rules a customer can see of the real one
-// (`apps/api/src/knowledge/application/customer-academy.ts`): sections by first-level topic, or by alias for a group, only with something to read, and what no topic leads to.
-import type { Academy, AcademySection, AcademyTopic, CustomerAlias, CustomerArticle, CustomerTopic, OfferedArticle, OfferedArticleList } from '@tasuke/sdk';
-import type { DemoArticle } from './demo-articles.ts';
+// (`apps/api/src/knowledge/application/customer-academy.ts` and `customer-paths.ts`): sections by first-level topic, or by alias for a group, only with something to read, and what no
+// topic leads to; paths with how far each customer is, in memory until the server stops.
+import type { Academy, AcademyArticle, AcademyArticleList, AcademyPath, AcademyPathSummary, AcademySection, AcademyTopic, ArticleCompletion, CustomerAlias, CustomerArticle, CustomerTopic } from '@tasuke/sdk';
+import type { DemoArticle, DemoPath } from './demo-articles.ts';
 
 interface Section {
   readonly id: string;
@@ -11,25 +12,38 @@ interface Section {
 
 /** How many articles of a section the home shows (`ARTICLES_SHOWN_IN_SECTION`). */
 const SHOWN = 5;
-const offer = ({ id, title, summary, language }: DemoArticle): OfferedArticle => ({ id, title, summary, language });
+/** The one publication of every article. */
+const NUMBER = 1;
+/** What a customer completed: the day, by article. */
+type Progress = ReadonlyMap<string, ArticleCompletion>;
+const offers =
+  (progress: Progress) =>
+  ({ id, title, summary, language }: DemoArticle): AcademyArticle => ({ id, title, summary, language, completion: progress.get(id) ?? null });
 const plain = (text: string): string => text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
+
+const summaryOf = ({ articles, ...path }: AcademyPath): AcademyPathSummary => ({ ...path, articleCount: articles.length });
 
 export class FakeAcademy {
   /** The one image of every article, an SVG. */
   readonly picture: string;
   private readonly name: string;
   private readonly articles: readonly DemoArticle[];
+  private readonly paths: readonly DemoPath[];
+  private readonly progress = new Map<string, Map<string, ArticleCompletion>>();
 
-  constructor(name: string, articles: readonly DemoArticle[], picture: string) {
+  constructor(name: string, articles: readonly DemoArticle[], picture: string, paths: readonly DemoPath[] = []) {
     this.name = name;
     this.picture = picture;
+    this.paths = paths;
     this.articles = [...articles].sort((a, b) => a.title.localeCompare(b.title, 'es'));
   }
 
   /** `aliases` for a group: its academy has no name, and what no alias leads to is only found by searching. */
-  home(topics: readonly CustomerTopic[], aliases?: readonly CustomerAlias[]): Academy {
+  home(customer: string, topics: readonly CustomerTopic[], aliases?: readonly CustomerAlias[]): Academy {
+    const offer = offers(this.progressOf(customer));
     return {
       name: aliases === undefined ? this.name : null,
+      paths: this.paths.map(({ id }) => this.path(customer, id)).flatMap((path) => (path === undefined ? [] : [summaryOf(path)])),
       sections: this.sections(topics, aliases).map((section) => {
         const articles = this.under(section);
         return { id: section.id, label: section.label, articleCount: articles.length, articles: articles.slice(0, SHOWN).map(offer) };
@@ -37,22 +51,44 @@ export class FakeAcademy {
     } satisfies Academy;
   }
 
-  section(id: string, topics: readonly CustomerTopic[], aliases?: readonly CustomerAlias[]): AcademySection | undefined {
+  path(customer: string, id: string): AcademyPath | undefined {
+    const path = this.paths.find((candidate) => candidate.id === id);
+    if (path === undefined) return undefined;
+    const articles = path.articles.flatMap((last) => this.articles.filter((article) => article.id.endsWith(last))).map(offers(this.progressOf(customer)));
+    const days = articles.flatMap(({ completion }) => completion?.completedAt ?? []);
+    return { id, title: path.title, description: path.description, completedCount: days.length, finishedAt: days.length === articles.length ? (days.sort().at(-1) ?? null) : null, articles };
+  }
+
+  /** «Marcar como leído»: said again it is the same, with the day it was. */
+  complete(customer: string, articleId: string, now: Date): ArticleCompletion {
+    const progress = this.progress.get(customer) ?? new Map<string, ArticleCompletion>();
+    const completion = progress.get(articleId) ?? { completedAt: now.toISOString(), updated: false };
+    this.progress.set(customer, progress.set(articleId, completion));
+    return completion;
+  }
+
+  section(customer: string, id: string, topics: readonly CustomerTopic[], aliases?: readonly CustomerAlias[]): AcademySection | undefined {
+    const offer = offers(this.progressOf(customer));
     const section = this.sections(topics, aliases).find((candidate) => candidate.id === id);
     if (section === undefined) return undefined;
     const [root] = section.topics;
-    const inside = root === undefined ? [] : this.branch(section.topics, root.id, 1);
+    const inside = root === undefined ? [] : this.branch(section.topics, root.id, 1, offer);
     return { id, label: section.label, articles: (root === undefined ? this.loose : this.directlyIn(root)).map(offer), topics: inside } satisfies AcademySection;
   }
 
-  search(q: string): OfferedArticleList {
+  search(customer: string, q: string): AcademyArticleList {
+    const offer = offers(this.progressOf(customer));
     const words = plain(q).split(/\s+/).filter((word) => word.length > 1);
-    return { items: this.articles.filter(({ title, summary, text }) => words.every((word) => plain(`${title} ${summary} ${text}`).includes(word))).slice(0, 20).map(offer) } satisfies OfferedArticleList;
+    return { items: this.articles.filter(({ title, summary, text }) => words.every((word) => plain(`${title} ${summary} ${text}`).includes(word))).slice(0, 20).map(offer) } satisfies AcademyArticleList;
   }
 
-  read(id: string): CustomerArticle | undefined {
+  read(customer: string, id: string): CustomerArticle | undefined {
     const article = this.articles.find((candidate) => candidate.id === id);
-    return article === undefined ? undefined : ({ ...offer(article), text: article.text } satisfies CustomerArticle);
+    return article === undefined ? undefined : ({ ...offers(this.progressOf(customer))(article), text: article.text, number: NUMBER } satisfies CustomerArticle);
+  }
+
+  private progressOf(customer: string): Progress {
+    return this.progress.get(customer) ?? new Map();
   }
 
   private get loose(): readonly DemoArticle[] {
@@ -79,11 +115,11 @@ export class FakeAcademy {
     return [root, ...topics.filter(({ parentTopicId }) => parentTopicId === root.id).flatMap((child) => this.within(topics, child))];
   }
 
-  private branch(topics: readonly CustomerTopic[], parentId: string, depth: number): AcademyTopic[] {
+  private branch(topics: readonly CustomerTopic[], parentId: string, depth: number, offer: (article: DemoArticle) => AcademyArticle): AcademyTopic[] {
     return topics
       .filter(({ parentTopicId }) => parentTopicId === parentId)
       .flatMap((topic) => {
-        const inside = this.branch(topics, topic.id, depth + 1);
+        const inside = this.branch(topics, topic.id, depth + 1, offer);
         const articles = this.directlyIn(topic).map(offer);
         return articles.length + inside.length === 0 ? [] : [{ id: topic.id, name: topic.name, depth, articles }, ...inside];
       });

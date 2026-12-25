@@ -8,10 +8,12 @@ import type { ArticleReadingDoc } from './persistence/article-reading.schema.js'
 import type { ArticleShowingDoc } from './persistence/article-showing.schema.js';
 import type { ArticleDoc, ArticleEditorDoc, ArticleVersionDoc } from './persistence/article.schema.js';
 import type { KnowledgeSettingsDoc } from './persistence/knowledge-settings.schema.js';
+import type { LearningPathDoc } from './persistence/learning-path.schema.js';
+import type { LearningProgressDoc } from './persistence/learning-progress.schema.js';
 
 /**
- * Implements the products port `ProductDataEraser` (ADR-0115 §3) for the academy: the articles of a product, archived ones included, with every version that was published, what
- * its customers were shown and read, its settings and the rows of its images; the bytes of the images go once the deletion committed.
+ * Implements the products port `ProductDataEraser` (ADR-0115 §3) for the academy: the articles and the paths of a product, archived ones included, with every version that was published,
+ * what its customers were shown, read and completed, its settings and the rows of its images; the bytes of the images go once the deletion committed.
  */
 export class KnowledgeProductEraser implements ProductDataEraser {
   readonly name = 'knowledge';
@@ -26,22 +28,28 @@ export class KnowledgeProductEraser implements ProductDataEraser {
       readonly settings: TenantScopedCollection<KnowledgeSettingsDoc>;
       readonly readings: TenantScopedCollection<ArticleReadingDoc>;
       readonly showings: TenantScopedCollection<ArticleShowingDoc>;
+      readonly paths: TenantScopedCollection<LearningPathDoc>;
+      readonly progress: TenantScopedCollection<LearningProgressDoc>;
       readonly store: Pick<ArticleImageStore, 'delete'>;
       readonly logger: AppLogger;
     },
   ) {}
 
   async count(target: ProductErasureTarget): Promise<ProductDataCounts> {
-    return { articles: await this.deps.articles.countDocuments({ productId: toBinary(target.productId) }) };
+    const productId = toBinary(target.productId);
+    const [articles, learningPaths] = await Promise.all([this.deps.articles.countDocuments({ productId }), this.deps.paths.countDocuments({ productId })]);
+    return { articles, learningPaths };
   }
 
   async erase(target: ProductErasureTarget): Promise<AfterProductErasure | undefined> {
-    const { articles, versions, editors, images, settings, readings, showings, store, logger } = this.deps;
+    const { articles, versions, editors, images, settings, readings, showings, paths, progress, store, logger } = this.deps;
     const productId = toBinary(target.productId);
     const imageIds = (await images.find({ productId }, { projection: { _id: 1 } })).map((doc) => fromBinary(doc._id));
     await editors.deleteMany({ productId });
     await readings.deleteMany({ productId });
     await showings.deleteMany({ productId });
+    await progress.deleteMany({ productId });
+    await paths.deleteMany({ productId });
     await versions.deleteMany({ productId });
     await articles.deleteMany({ productId });
     await settings.deleteMany({ _id: productId });

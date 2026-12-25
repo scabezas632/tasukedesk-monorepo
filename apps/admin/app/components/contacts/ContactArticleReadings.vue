@@ -27,11 +27,14 @@ const busy = ref(false);
 const refusal = ref<string>();
 
 const rows = computed(() =>
-  kept.value.flatMap(({ productId, readings }) => {
+  kept.value.flatMap(({ productId, ...counts }) => {
     const product = props.products.find((candidate) => candidate.id === productId);
-    return product === undefined ? [] : [{ product, readings }];
+    return product === undefined ? [] : [{ product, counts }];
   }),
 );
+/** What there is of each kind: a reading is erased with time, and what was completed is not. */
+const said = ({ readings, completed }: Omit<ReaderData, 'productId'>): string =>
+  [readings > 0 ? t('contacts.articleReadings.count', { count: readings }, readings) : '', completed > 0 ? t('contacts.articleReadings.completed', { count: completed }, completed) : ''].filter(Boolean).join(', ');
 const shown = computed(() => rows.value.length > 0 || failed.value || erasedFrom.value !== undefined);
 
 let generation = 0;
@@ -135,7 +138,7 @@ async function erase(): Promise<void> {
         data-part="kept-readings"
       >
         <span class="readings__product">{{ row.product.name }}</span>
-        <span class="cfg-muted">{{ t('contacts.articleReadings.count', { count: row.readings }, row.readings) }}</span>
+        <span class="cfg-muted">{{ said(row.counts) }}</span>
         <UiButton
           class="readings__erase"
           variant="quiet"

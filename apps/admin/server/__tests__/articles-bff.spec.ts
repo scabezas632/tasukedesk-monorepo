@@ -109,7 +109,7 @@ describe('the articles of Dojo (ADR-0170 §1)', () => {
     api.stub('GET', `/v1/knowledge/tickets/${ticket}/readings`, { status: 200, body: read });
     expect(await (await send(jar, `/api/knowledge/tickets/${ticket}/readings`)).json()).toEqual(read);
 
-    const kept = { items: [{ productId: PRODUCT, readings: 3 }] };
+    const kept = { items: [{ productId: PRODUCT, readings: 3, completed: 2 }] };
     api.stub('GET', `/v1/knowledge/readers/${contact}`, { status: 200, body: kept });
     expect(await (await send(jar, `/api/knowledge/readers/${contact}`)).json()).toEqual(kept);
 
@@ -153,6 +153,27 @@ describe('the articles of Dojo (ADR-0170 §1)', () => {
     expect((await mutate(jar, 'POST', `/api/knowledge/articles/${ARTICLE}/${action}`, {})).status).toBe(422);
   });
 
+  it('publishes with the mark of a change that matters, and with nothing else (ADR-0170 §5)', async () => {
+    const [route, path] = [`/api/knowledge/articles/${ARTICLE}/publish`, `/v1/knowledge/articles/${ARTICLE}/publish`];
+    api.stub('POST', path, { status: 200, body: { version: 4 } });
+    expect((await mutate(jar, 'POST', route, { expectedVersion: 3, changeMatters: true })).status).toBe(200);
+    expect(callTo('POST', path)?.body).toEqual({ expectedVersion: 3, changeMatters: true });
+    api.clearCalls();
+    for (const body of [{ expectedVersion: 3, changeMatters: 'yes' }, { expectedVersion: 3, reason: 'x' }]) expect((await mutate(jar, 'POST', route, body)).status).toBe(422);
+    expect((await mutate(jar, 'POST', `/api/knowledge/articles/${ARTICLE}/archive`, { expectedVersion: 3, changeMatters: true })).status).toBe(422);
+    expect(api.calls).toHaveLength(0);
+  });
+
+  it.each(['articles', 'learning-paths'])('reads who completed one of the %s, page by page (ADR-0170 §9)', async (kind) => {
+    const [route, path] = [`/api/knowledge/${kind}/${ARTICLE}/completions`, `/v1/knowledge/${kind}/${ARTICLE}/completions`];
+    const page = { total: 30, items: [{ contactId: PRODUCT, name: 'Ana Rojas', company: 'Constructora Sur', completedAt: '2026-12-24T12:00:00.000Z' }], nextCursor: 'abc' };
+    api.stub('GET', `${path}?limit=20&cursor=abc`, { status: 200, body: page });
+    expect(await (await send(jar, `${route}?limit=20&cursor=abc`)).json()).toEqual(page);
+    api.clearCalls();
+    for (const query of ['limit=0', 'limit=101', 'q=ana']) expect((await send(jar, `${route}?${query}`)).status).toBe(422);
+    expect(api.calls).toHaveLength(0);
+  });
+
   it('says that the agent is editing and that they left', async () => {
     const editors = { others: [{ agentId: PRODUCT, displayName: 'Ana' }] };
     api.stub('PUT', `/v1/knowledge/articles/${ARTICLE}/editing`, { status: 200, body: editors });
@@ -181,6 +202,51 @@ describe('the articles of Dojo (ADR-0170 §1)', () => {
     const response = await mutate(jar, 'POST', `/api/knowledge/articles/${ARTICLE}/publish`, { expectedVersion: 1 });
     expect(response.status).toBe(status);
     expect(await response.json()).toMatchObject({ data: { code, field: 'summary', reason: 'REQUIRED' } });
+  });
+});
+
+describe('the learning paths of Dojo (ADR-0170 §5)', () => {
+  const PATH = '4e3f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a05';
+  const path = { title: 'Primeros pasos', description: 'Para empezar', articleIds: [ARTICLE] };
+
+  it('lists those of a product and reads one', async () => {
+    for (const [route, of] of [[`/api/knowledge/learning-paths?productId=${PRODUCT}`, `/v1/knowledge/learning-paths?productId=${PRODUCT}`], [`/api/knowledge/learning-paths/${PATH}`, `/v1/knowledge/learning-paths/${PATH}`]] as const) {
+      api.stub('GET', of, { status: 200, body: { from: of } });
+      expect(await (await send(jar, route)).json()).toEqual({ from: of });
+    }
+  });
+
+  it('creates one, saves it at the version the agent read, and publishes, archives and restores it', async () => {
+    api.stub('POST', '/v1/knowledge/learning-paths', { status: 201, body: { id: PATH, version: 1 } });
+    const created = await mutate(jar, 'POST', '/api/knowledge/learning-paths', { ...path, productId: PRODUCT });
+    expect([created.status, await created.json()]).toEqual([200, { id: PATH, version: 1 }]);
+    expect(callTo('POST', '/v1/knowledge/learning-paths')?.body).toEqual({ ...path, productId: PRODUCT });
+    api.stub('PUT', `/v1/knowledge/learning-paths/${PATH}`, { status: 200, body: { version: 2 } });
+    expect(await (await mutate(jar, 'PUT', `/api/knowledge/learning-paths/${PATH}`, { ...path, expectedVersion: 1 })).json()).toEqual({ version: 2 });
+    expect(callTo('PUT', `/v1/knowledge/learning-paths/${PATH}`)?.body).toEqual({ ...path, expectedVersion: 1 });
+    for (const action of ['publish', 'archive', 'restore']) {
+      api.stub('POST', `/v1/knowledge/learning-paths/${PATH}/${action}`, { status: 200, body: { version: 3 } });
+      expect(await (await mutate(jar, 'POST', `/api/knowledge/learning-paths/${PATH}/${action}`, { expectedVersion: 2 })).json()).toEqual({ version: 3 });
+      expect(callTo('POST', `/v1/knowledge/learning-paths/${PATH}/${action}`)?.body).toEqual({ expectedVersion: 2 });
+    }
+  });
+
+  it('refuses a shape it does not know before it reaches the API, and forwards what the API refuses with its reason', async () => {
+    const tooMany = Array.from({ length: 51 }, () => ARTICLE);
+    const refused = await Promise.all([
+      send(jar, '/api/knowledge/learning-paths'),
+      send(jar, '/api/knowledge/learning-paths/ana'),
+      mutate(jar, 'POST', '/api/knowledge/learning-paths', path),
+      mutate(jar, 'POST', '/api/knowledge/learning-paths', { ...path, productId: PRODUCT, articleIds: tooMany }),
+      mutate(jar, 'PUT', `/api/knowledge/learning-paths/${PATH}`, path),
+      mutate(jar, 'POST', `/api/knowledge/learning-paths/${PATH}/publish`, {}),
+    ]);
+    expect(refused.map(({ status }) => status)).toEqual([422, 422, 422, 422, 422, 422]);
+    expect(api.calls).toHaveLength(0);
+    api.stub('POST', `/v1/knowledge/learning-paths/${PATH}/publish`, { status: 422, code: 'INVALID_LEARNING_PATH', field: 'articleIds', reason: 'NONE_PUBLISHED' });
+    const response = await mutate(jar, 'POST', `/api/knowledge/learning-paths/${PATH}/publish`, { expectedVersion: 1 });
+    expect(response.status).toBe(422);
+    expect(await response.json()).toMatchObject({ data: { code: 'INVALID_LEARNING_PATH', field: 'articleIds', reason: 'NONE_PUBLISHED' } });
   });
 });
 

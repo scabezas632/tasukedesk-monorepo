@@ -3,14 +3,18 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { reactive, ref, watch } from 'vue';
 import type { Component, Ref } from 'vue';
-import type { Article, ArticleListItem, KnowledgeProduct } from '@tasuke/sdk';
+import type { Article, ArticleListItem, KnowledgeProduct, LearningPath } from '@tasuke/sdk';
 import es from '../../../i18n/locales/es.json';
 import { pickDays, rangeText } from '../../test-support/date-range';
+import LearningPathEditor from '../../components/dojo/LearningPathEditor.vue';
 import { useDojoTopics } from '../../composables/useDojoTopics';
 import ArticlePage from '../dojo/articles/[id].vue';
 import NewArticlePage from '../dojo/articles/new.vue';
 import DojoPage from '../dojo/index.vue';
 import IndicatorsPage from '../dojo/indicators.vue';
+import LearningPathPage from '../dojo/paths/[id].vue';
+import LearningPathsPage from '../dojo/paths/index.vue';
+import NewLearningPathPage from '../dojo/paths/new.vue';
 import SettingsPage from '../dojo/settings.vue';
 
 /** The pages of Dojo (ADR-0170 §1, §8, §9), outside Nuxt. */
@@ -182,6 +186,74 @@ describe('the page of a new article', () => {
     const refused = await open(NewArticlePage);
     expect(refused.find('[data-part="article-editor"]').exists()).toBe(false);
     expect(refused.text()).toContain(es.errors.ARTICLE_NOT_ALLOWED);
+  });
+});
+
+// ADR-0170 §5, §9: the learning paths of a product, for whoever publishes its articles.
+describe('the learning paths of Dojo', () => {
+  const PATHS = '/api/knowledge/learning-paths';
+  const path: LearningPath = { id: ID, productId: 'p1', status: 'PUBLISHED', title: 'Primeros pasos', description: 'Para empezar', articleIds: [ID], version: 2, updatedAt: '2026-12-24T12:00:00.000Z', updatedBy: null };
+  const asked = (): string[] => api.mock.calls.map(([url]) => url as string);
+  beforeEach(() => {
+    answers[PATHS] = { items: [{ ...path, finishers: 4 }] };
+    answers[`${PATHS}/${ID}`] = path;
+    for (const kind of ['learning-paths', 'articles']) answers[`/api/knowledge/${kind}/${ID}/completions?limit=20`] = { total: 1, items: [{ contactId: 'c1', name: 'Ana Rojas', company: null, completedAt: '2026-12-24T12:00:00.000Z' }], nextCursor: null };
+  });
+
+  it('are listed for the product in use, and a new one is offered', async () => {
+    const wrapper = await open(LearningPathsPage);
+    expect(wrapper.get('h1').text()).toBe(es.dojo.paths.title);
+    expect(api).toHaveBeenCalledWith(PATHS, { query: { productId: 'p1' } });
+    expect(wrapper.get('[data-part="path-title"]').text()).toBe(path.title);
+    await wrapper.get('[data-part="path-add"]').trigger('click');
+    expect(router.push).toHaveBeenCalledExactlyOnceWith('/dojo/paths/new');
+  });
+
+  it('are not for who only writes: nothing is read, and the page says whose they are', async () => {
+    products.value = [{ ...HELP, access: 'AUTHOR' }];
+    for (const page of [LearningPathsPage, NewLearningPathPage]) expect((await open(page)).text()).toContain(es.dojo.paths.forbidden.title);
+    expect(asked().filter((url) => url.startsWith(PATHS))).toEqual([]);
+  });
+
+  it('open with the articles of their own product, whichever the one in use, and link who completed them for whoever has Desk', async () => {
+    products.value = [{ ...HELP, id: 'p2', name: 'Pagos', access: 'READER' }, HELP];
+    productId.value = 'p2';
+    const wrapper = await open(LearningPathPage);
+    expect(wrapper.get('h1').text()).toBe(path.title);
+    expect(wrapper.get('[data-part="context"]').text()).toBe('Mesa de ayuda');
+    expect(wrapper.get('[data-part="back"]').attributes('href')).toBe('/dojo/paths');
+    expect(api).toHaveBeenCalledWith('/api/knowledge/articles', { query: { productId: 'p1' } });
+    expect(wrapper.get('[data-part="path-article-title"]').text()).toBe(content.title);
+    expect(wrapper.get('[data-part="completer-name"]').element.tagName).not.toBe('A');
+    desk = ['p1'];
+    expect((await open(LearningPathPage)).get('[data-part="completer-name"]').attributes('href')).toBe('/contacts/c1');
+    expect((await open(ArticlePage)).get('[data-part="completer-name"]').attributes('href')).toBe('/contacts/c1');
+  });
+
+  it('say that one does not exist or is out of reach', async () => {
+    answers[`${PATHS}/${ID}`] = refusal('LEARNING_PATH_NOT_FOUND');
+    expect((await open(LearningPathPage)).get('[role="alert"]').text()).toContain(es.errors.LEARNING_PATH_NOT_FOUND);
+  });
+
+  it('keep what the agent is writing when the articles cannot be read again', async () => {
+    const wrapper = await open(LearningPathPage);
+    await wrapper.get('[data-part="path-title"] input').setValue('Otro título');
+    const outdated = (): void => (wrapper.getComponent(LearningPathEditor).vm as unknown as { $emit(event: 'outdated'): void }).$emit('outdated');
+    answers['/api/knowledge/articles'] = refusal('API_UNREACHABLE');
+    outdated();
+    await flushPromises();
+    expect(wrapper.get<HTMLInputElement>('[data-part="path-title"] input').element.value).toBe('Otro título');
+    expect(wrapper.get('[data-part="path-article-title"]').text()).toBe(content.title);
+    answers['/api/knowledge/articles'] = { items: [{ ...listed, title: 'Con otro nombre' }] };
+    outdated();
+    await flushPromises();
+    expect(wrapper.get('[data-part="path-article-title"]').text()).toBe('Con otro nombre');
+  });
+
+  it('start empty, with the articles of the product to choose from', async () => {
+    const wrapper = await open(NewLearningPathPage);
+    expect(wrapper.get('h1').text()).toBe(es.dojo.paths.add);
+    expect(wrapper.get('[data-part="path-candidate-title"]').text()).toBe(content.title);
   });
 });
 

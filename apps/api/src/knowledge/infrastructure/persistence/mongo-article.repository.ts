@@ -45,6 +45,7 @@ const toAggregate = (doc: ArticleDoc): Article =>
     draft: doc.draft === null ? null : contentOf(doc.draft),
     published: doc.published === null ? null : publishedOf(doc.published),
     lastNumber: doc.lastNumber,
+    mattersSince: doc.mattersSince,
     ownerId: agentOf(doc.ownerId),
     reviewOn: doc.reviewOn,
     createdAt: doc.createdAt,
@@ -60,6 +61,7 @@ const toDocument = (s: ArticleSnapshot): Omit<ArticleDoc, 'version' | 'tenantId'
   draft: s.draft === null ? null : contentToDoc(s.draft),
   published: s.published === null ? null : publishedToDoc(s.published),
   lastNumber: s.lastNumber,
+  mattersSince: s.mattersSince,
   ownerId: agentToDoc(s.ownerId),
   reviewOn: s.reviewOn,
   createdAt: s.createdAt,
@@ -111,8 +113,8 @@ export class MongoArticleRepository implements ArticleRepository {
   async listPublished(productId: string): Promise<readonly SuggestableArticle[]> {
     const product = canonicalUuid(productId);
     if (product === undefined) return [];
-    const docs = await this.articles.find({ productId: toBinary(product), status: 'PUBLISHED' }, { projection: { reviewOn: 1, 'published.number': 1, 'published.publishedAt': 1, 'published.content.title': 1, 'published.content.summary': 1, 'published.content.topicIds': 1, 'published.content.language': 1 } });
-    return docs.flatMap(({ _id, published, reviewOn }) => (published === null || reviewOn === null ? [] : [{ id: fromBinary(_id), number: published.number, ...headOf(published.content), publishedAt: published.publishedAt, reviewOn }]));
+    const docs = await this.articles.find({ productId: toBinary(product), status: 'PUBLISHED' }, { projection: { reviewOn: 1, mattersSince: 1, 'published.number': 1, 'published.publishedAt': 1, 'published.content.title': 1, 'published.content.summary': 1, 'published.content.topicIds': 1, 'published.content.language': 1 } });
+    return docs.flatMap(({ _id, published, mattersSince, reviewOn }) => (published === null || reviewOn === null ? [] : [{ id: fromBinary(_id), number: published.number, mattersSince, ...headOf(published.content), publishedAt: published.publishedAt, reviewOn }]));
   }
 
   async publishedContents(productId: string, articleIds: readonly string[]): ReturnType<ArticleRepository['publishedContents']> {

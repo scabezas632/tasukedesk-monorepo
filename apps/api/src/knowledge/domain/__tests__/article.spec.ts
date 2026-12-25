@@ -145,6 +145,19 @@ describe('Article', () => {
       expect(article.pullEvents()).toEqual([]);
     });
 
+    it('remembers its last publication with a change that matters to who had completed it (ADR-0170 §5)', () => {
+      const article = published();
+      const republish = (title: string, options?: { readonly changeMatters: boolean }): number => {
+        expectOk(article.saveDraft(content({ title }), ctx()));
+        expectOk(article.publish(ctx(), options));
+        return article.toSnapshot().mattersSince;
+      };
+      expect([article.toSnapshot().mattersSince, republish('Dos'), republish('Tres', { changeMatters: true }), republish('Cuatro', { changeMatters: false }), republish('Cinco')]).toEqual([0, 0, 3, 3, 3]);
+      expectOk(article.archive(ctx()));
+      expectOk(article.restore(ctx()));
+      expect(republish('Seis')).toBe(3);
+    });
+
     it('refuses to publish again what is already published', () => {
       expectErr(published().publish(ctx()), ArticleWithoutChangesError);
     });

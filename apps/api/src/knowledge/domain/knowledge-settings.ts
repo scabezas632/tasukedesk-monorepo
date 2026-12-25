@@ -3,9 +3,9 @@ import type { DomainContext } from '../../shared/kernel/domain-context.js';
 import { eventOf } from '../../shared/kernel/event-factory.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
-import { characterCount } from '../../shared/kernel/text.js';
 import { parseAcademyUrl } from './academy-page.js';
 import { InvalidKnowledgeSettingsError } from './article.errors.js';
+import { parseLine } from './text-line.js';
 
 export const KNOWLEDGE_SETTINGS_CHANGED = 'knowledge.settings-changed';
 
@@ -33,12 +33,10 @@ export interface KnowledgeSettingsSnapshot extends KnowledgeSettingsValues {
   readonly updatedBy: string | null;
 }
 
-/** One line, trimmed and in one Unicode form (NFC). Left blank, the academy has no name of its own. */
+/** Left blank, the academy has no name of its own. */
 function parseName(raw: string | null): Result<string | null, InvalidKnowledgeSettingsError> {
-  const name = raw?.trim().normalize('NFC') ?? '';
-  if (name === '') return Ok(null);
-  if (/[\r\n]/.test(name)) return Err(new InvalidKnowledgeSettingsError('academyName', 'INVALID'));
-  return characterCount(name) > MAX_ACADEMY_NAME ? Err(new InvalidKnowledgeSettingsError('academyName', 'TOO_LONG')) : Ok(name);
+  const name = parseLine(raw ?? '', MAX_ACADEMY_NAME);
+  return name.isErr() ? Err(new InvalidKnowledgeSettingsError('academyName', name.unwrapErr())) : Ok(name.unwrap() === '' ? null : name.unwrap());
 }
 
 /** What each product decides of its academy (ADR-0170 §4, §8). One per product, with its id; a product that never changed them keeps none, and has everything off. */

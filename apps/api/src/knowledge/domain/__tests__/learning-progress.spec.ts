@@ -1,0 +1,67 @@
+import { describe, expect, it } from 'vitest';
+import type { SuggestableArticle } from '../article.repository.js';
+import { completionOf, NO_PROGRESS, walkOf } from '../learning-progress.js';
+import type { LearningProgress } from '../learning-progress.js';
+
+const day = (date: number): Date => new Date(Date.UTC(2027, 0, date));
+const article = (id: string, mattersSince = 0): SuggestableArticle => ({ id, number: 5, mattersSince, title: id, summary: 's', topicIds: [], language: 'es', publishedAt: day(1), reviewOn: '2027-07-01' });
+const readable = (...ids: readonly string[]): ReadonlyMap<string, SuggestableArticle> => new Map(ids.map((id) => [id, article(id)]));
+/** What a person completed, each article on the day given, and the paths they finished. */
+const progress = (articles: Readonly<Record<string, number>>, paths: Readonly<Record<string, number>> = {}): LearningProgress => ({
+  articles: new Map(Object.entries(articles).map(([id, date]) => [id, { number: 5, completedAt: day(date) }])),
+  paths: new Map(Object.entries(paths).map(([id, date]) => [id, day(date)])),
+});
+const PATH = { id: 'path', articleIds: ['enter', 'keys', 'invite'] };
+
+/** ADR-0170 §5. */
+describe('the progress of a person', () => {
+  describe('in an article', () => {
+    it('is the day they completed it, or nothing', () => {
+      expect(completionOf(article('enter'), progress({ enter: 3 }))).toEqual({ completedAt: day(3), updated: false });
+      expect(completionOf(article('keys'), progress({ enter: 3 }))).toBeNull();
+      expect(completionOf(article('enter'), NO_PROGRESS)).toBeNull();
+    });
+
+    it.each([
+      ['with a change that matters', 6, true],
+      ['with one they had already read', 5, false],
+      ['with none that matters', 0, false],
+    ])('stays when it is published again %s, and says so only when it matters to them', (_name, mattersSince, updated) => {
+      expect(completionOf(article('enter', mattersSince), progress({ enter: 3 }))).toEqual({ completedAt: day(3), updated });
+    });
+  });
+
+  describe('along a path', () => {
+    it('is what they completed of it, wherever they did, in its order', () => {
+      const walk = walkOf(PATH, readable('invite', 'keys', 'enter'), progress({ keys: 3, other: 4 }));
+      expect([walk?.articles.map(({ id }) => id), walk?.completedCount, walk?.finishedAt]).toEqual([['enter', 'keys', 'invite'], 1, null]);
+    });
+
+    it('leaves out what no customer reads now', () => {
+      const walk = walkOf(PATH, readable('enter', 'invite'), progress({ keys: 3, enter: 2 }));
+      expect([walk?.articles.map(({ id }) => id), walk?.completedCount, walk?.finishedAt]).toEqual([['enter', 'invite'], 1, null]);
+    });
+
+    it('is no path at all while there is nothing to read in it', () => {
+      expect(walkOf(PATH, readable('other'), NO_PROGRESS)).toBeNull();
+    });
+
+    it('ends with the last thing left to read, whichever it was', () => {
+      expect(walkOf(PATH, readable('enter', 'keys', 'invite'), progress({ invite: 1, enter: 9, keys: 4 }))?.finishedAt).toEqual(day(9));
+      expect(walkOf(PATH, readable('enter', 'keys'), progress({ enter: 2, keys: 4 }))?.finishedAt).toEqual(day(4));
+    });
+
+    it('stays finished when an article is added to it, which only who had not finished sees', () => {
+      const added = readable('enter', 'keys', 'invite');
+      const finished = walkOf(PATH, added, progress({ enter: 1, keys: 2 }, { path: 2 }));
+      expect([finished?.articles.map(({ id }) => id), finished?.completedCount, finished?.finishedAt]).toEqual([['enter', 'keys'], 2, day(2)]);
+      const halfway = walkOf(PATH, added, progress({ enter: 1, keys: 2 }));
+      expect([halfway?.articles.length, halfway?.completedCount, halfway?.finishedAt]).toEqual([3, 2, null]);
+    });
+
+    it('stays finished, and shows what is there now, when nothing is left of what they read', () => {
+      const walk = walkOf(PATH, readable('invite'), progress({ enter: 1, keys: 2 }, { path: 2 }));
+      expect([walk?.articles.map(({ id }) => id), walk?.completedCount, walk?.finishedAt]).toEqual([['invite'], 0, day(2)]);
+    });
+  });
+});

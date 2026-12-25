@@ -379,13 +379,13 @@ describe('the page and the section an address is on', () => {
   });
 });
 
-// ADR-0170 §4, §8, §9: how the articles do is for who publishes them, and what is decided for a product, its administrator's; everybody in Dojo has the articles.
+// ADR-0170 §4, §5, §8, §9: the learning paths and how the articles do are for who publishes them, and what is decided for a product, its administrator's; everybody in Dojo has the articles.
 describe('the menu of Dojo', () => {
   it.each([
     ['READER', ['articles']],
     ['AUTHOR', ['articles']],
-    ['EDITOR', ['articles', 'indicators']],
-    ['ADMIN', ['articles', 'indicators', 'settings']],
+    ['EDITOR', ['articles', 'paths', 'indicators']],
+    ['ADMIN', ['articles', 'paths', 'indicators', 'settings']],
     [undefined, ['articles']],
   ] as const)('of a person with the access %s', (access, ids) => {
     expect(dojoEntries(access).map((entry) => entry.id)).toEqual(ids);
@@ -395,6 +395,7 @@ describe('the menu of Dojo', () => {
     const entries = dojoEntries('ADMIN');
     expect(currentPage(entries, '/dojo')?.id).toBe('articles');
     expect(currentPage(entries, '/dojo/articles/1')?.id).toBe('articles');
+    expect(currentPage(entries, '/dojo/paths/new')?.id).toBe('paths');
     expect(currentPage(entries, '/dojo/indicators')?.id).toBe('indicators');
     expect(currentPage(entries, '/dojo/settings')?.id).toBe('settings');
   });

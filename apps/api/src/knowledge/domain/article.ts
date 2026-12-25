@@ -11,6 +11,7 @@ import { isReviewDay, REVIEW_MONTHS, reviewDayAfter } from './article-review.js'
 import type { ReviewDay } from './article-review.js';
 import { ArticleArchivedError, ArticleNotArchivedError, ArticleNotPublishedError, ArticleWithoutChangesError, InvalidArticleError } from './article.errors.js';
 import type { ArticleField, ArticleFieldReason } from './article.errors.js';
+import { parseLine } from './text-line.js';
 
 /** ADR-0170 §1. Customers read an article only while it is `PUBLISHED`. */
 export const ArticleStatus = {
@@ -79,6 +80,8 @@ export interface ArticleSnapshot {
   published: PublishedArticle | null;
   /** The number of its last publication, 0 for none: archiving it does not start the count again. */
   lastNumber: number;
+  /** ADR-0170 §5: its last publication with a change that matters to who had completed it, 0 for none. Whoever completed an earlier one is told that it changed since. */
+  mattersSince: number;
   /** ADR-0170 §3: the person in charge, whoever wrote it first unless an editor names another. They may have left since: who reads it asks whether they still write in the product. */
   ownerId: string | null;
   /** There if, and only if, the article is `PUBLISHED`. */
@@ -91,13 +94,6 @@ export interface ArticleSnapshot {
 }
 
 const invalid = (field: ArticleField, reason: ArticleFieldReason): Result<never, InvalidArticleError> => Err(new InvalidArticleError(field, reason));
-
-/** One line of text, trimmed and in one Unicode form (NFC), as it is stored. */
-function parseLine(field: 'title' | 'summary', raw: string, max: number): Result<string, InvalidArticleError> {
-  const line = raw.trim().normalize('NFC');
-  if (/[\r\n]/.test(line)) return invalid(field, 'INVALID');
-  return characterCount(line) > max ? invalid(field, 'TOO_LONG') : Ok(line);
-}
 
 function parseTopicIds(raw: readonly string[]): Result<string[], InvalidArticleError> {
   const topicIds: string[] = [];
@@ -128,11 +124,11 @@ export function articleImageIdsOf(text: string): readonly string[] {
 
 /** The content as a draft is stored, or the first rule it breaks. Only the title is needed: a draft may be left half written. */
 function parseDraft(content: ArticleContent): Result<ArticleContent, InvalidArticleError> {
-  const title = parseLine('title', content.title, MAX_ARTICLE_TITLE);
-  if (title.isErr()) return title;
+  const title = parseLine(content.title, MAX_ARTICLE_TITLE);
+  if (title.isErr()) return invalid('title', title.unwrapErr());
   if (title.unwrap() === '') return invalid('title', 'REQUIRED');
-  const summary = parseLine('summary', content.summary, MAX_ARTICLE_SUMMARY);
-  if (summary.isErr()) return summary;
+  const summary = parseLine(content.summary, MAX_ARTICLE_SUMMARY);
+  if (summary.isErr()) return invalid('summary', summary.unwrapErr());
   const text = parseText(content.text);
   if (text.isErr()) return text;
   const topicIds = parseTopicIds(content.topicIds);
@@ -179,6 +175,7 @@ export class Article extends AggregateRoot<string> {
       draft: draft.unwrap(),
       published: null,
       lastNumber: 0,
+      mattersSince: 0,
       ownerId: agentId,
       reviewOn: null,
       createdAt: ctx.now,
@@ -244,15 +241,18 @@ export class Article extends AggregateRoot<string> {
     return Ok(undefined);
   }
 
-  /** The draft becomes what the customers read, as the next version, to be reviewed in six months (ADR-0170 §3). It needs a summary and a text (ADR-0170 §1); whether it needs a topic depends on the product's tree. */
-  publish(ctx: DomainContext): Result<void, InvalidArticleError | ArticleArchivedError | ArticleWithoutChangesError> {
+  /**
+   * The draft becomes what the customers read, as the next version, to be reviewed in six months (ADR-0170 §3). It needs a summary and a text (ADR-0170 §1); whether it needs a topic depends
+   * on the product's tree. `changeMatters`: whoever publishes says that who had completed it should read it again (ADR-0170 §5).
+   */
+  publish(ctx: DomainContext, { changeMatters = false }: { readonly changeMatters?: boolean | undefined } = {}): Result<void, InvalidArticleError | ArticleArchivedError | ArticleWithoutChangesError> {
     if (this.state.status === ArticleStatus.ARCHIVED) return Err(new ArticleArchivedError());
     const { draft } = this.state;
     if (draft === null) return Err(new ArticleWithoutChangesError());
     if (draft.summary === '') return invalid('summary', 'REQUIRED');
     if (draft.text === '') return invalid('text', 'REQUIRED');
     const number = this.state.lastNumber + 1;
-    this.change({ status: ArticleStatus.PUBLISHED, draft: null, published: { number, content: draft, publishedAt: ctx.now, publishedBy: agentOf(ctx) }, lastNumber: number, reviewOn: reviewDayAfter(ctx.now, REVIEW_MONTHS) }, ctx);
+    this.change({ status: ArticleStatus.PUBLISHED, draft: null, published: { number, content: draft, publishedAt: ctx.now, publishedBy: agentOf(ctx) }, lastNumber: number, mattersSince: changeMatters ? number : this.state.mattersSince, reviewOn: reviewDayAfter(ctx.now, REVIEW_MONTHS) }, ctx);
     this.emit(ARTICLE_PUBLISHED, ctx, { number });
     return Ok(undefined);
   }
@@ -317,7 +317,7 @@ export class Article extends AggregateRoot<string> {
     return copyOf({ ...this.state, version: this.version });
   }
 
-  private change(next: Partial<Pick<ArticleSnapshot, 'status' | 'draft' | 'published' | 'lastNumber' | 'reviewOn'>>, ctx: DomainContext): void {
+  private change(next: Partial<Pick<ArticleSnapshot, 'status' | 'draft' | 'published' | 'lastNumber' | 'mattersSince' | 'reviewOn'>>, ctx: DomainContext): void {
     this.state = { ...this.state, ...next, updatedAt: ctx.now, updatedBy: agentOf(ctx) };
   }
 

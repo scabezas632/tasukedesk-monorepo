@@ -19,7 +19,7 @@ const emit = defineEmits<{ close: [] }>();
 const { t, te } = useI18n();
 
 /** The kinds of what is deleted with the product, in the order they are said. */
-const KINDS: ReadonlyArray<keyof ProductUsagesToDelete> = ['teams', 'statuses', 'topics', 'tags', 'workflowVersions', 'slaPolicies', 'automationRules', 'cannedResponses', 'contacts', 'mailboxes', 'apiKeys', 'signatureFiles', 'widgetLogos', 'articles'];
+const KINDS: ReadonlyArray<keyof ProductUsagesToDelete> = ['teams', 'statuses', 'topics', 'tags', 'workflowVersions', 'slaPolicies', 'automationRules', 'cannedResponses', 'contacts', 'mailboxes', 'apiKeys', 'signatureFiles', 'widgetLogos', 'articles', 'learningPaths'];
 
 const usages = ref<ProductUsages>();
 const loadError = ref<string>();

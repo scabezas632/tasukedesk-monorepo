@@ -3,10 +3,10 @@ import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { platformAdminClient } from './support/admin-api';
+import { dojoPersonOf } from './support/dojo';
 import { message } from './support/messages';
 import { agent as administrator } from './support/ports';
 import { seedWorkspace, signIn } from './support/seed';
-import type { Workspace } from './support/seed';
 
 /** ADR-0170 §8, §9: Tasuke Dojo beside Desk, and who sees which. With `E2E_SCREENSHOTS=1` it also writes pictures for design review (git-ignored). */
 const directory = fileURLToPath(new URL('../.impeccable/review/', import.meta.url));
@@ -25,22 +25,11 @@ const menu = (page: Page) => page.getByRole('navigation', { name: message('shell
 const productInUse = (page: Page) => page.locator('[data-part="switcher-name"]');
 const articles = (page: Page) => page.getByRole('heading', { level: 1, name: message('dojo.articles.title') });
 
-/** Somebody with a role only in Dojo, in the product of `world`. */
-async function writerOf(world: Workspace): Promise<{ id: string; subject: string; email: string; name: string }> {
-  const admin = await platformAdminClient();
-  const subject = `e2e-writer-${world.prefix.toLowerCase()}`;
-  const person = { subject, email: `${subject}@example.test`, name: `Marta ${world.prefix}` };
-  const { id } = await admin.agentsRegister({ displayName: person.name, email: person.email });
-  await admin.agentsLinkIdentity(id, { provider: administrator.provider, subject });
-  await admin.agentsGrantKnowledgeRole(id, world.productId, { role: 'AUTHOR' });
-  return { id, ...person };
-}
-
 test('who only has Dojo lands there, sees nothing of Desk and is taken back from its addresses @critical', async ({ page }) => {
   test.setTimeout(90_000);
   const world = await seedWorkspace();
   const ticket = await world.openTicket({ body: 'No puedo entrar', subject: `Secreto ${world.prefix}` });
-  await signIn(page, await writerOf(world), /\/dojo$/);
+  await signIn(page, await dojoPersonOf(world, 'Marta', 'AUTHOR'), /\/dojo$/);
 
   await expect(articles(page)).toBeVisible();
   await expect(productInUse(page)).toHaveText(`Producto ${world.prefix}`);
@@ -146,7 +135,7 @@ test('the administrator of the product turns the suggestions of the widget on an
   await picture(page, 'dojo-settings-on');
 
   const other = await (await browser.newContext({ locale: 'es-ES', timezoneId: 'UTC' })).newPage();
-  await signIn(other, await writerOf(world), /\/dojo$/);
+  await signIn(other, await dojoPersonOf(world, 'Marta', 'AUTHOR'), /\/dojo$/);
   await expect(menu(other).getByRole('link')).toHaveText([message('shell.dojo.articles')]);
   await other.goto('/dojo/settings');
   await expect(other.getByText(message('config.forbidden.title'))).toBeVisible();

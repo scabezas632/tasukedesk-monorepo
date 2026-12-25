@@ -2936,7 +2936,7 @@ nuevas y sin cambios en el chart.
     las llamadas del widget siguen limitadas a los orígenes de cada producto, ADR-0044) y entregan brotli o gzip si el
     navegador lo acepta. El archivo servido no trae mapa de fuentes: el mapa se adjunta a la Release.
 - **`doctor` revisa el archivo del widget** (comprobación «Widget»): avisa con `WIDGET_BUNDLE_MISSING` si la API no lo
-  tiene ([Diagnóstico](14-operacion/05-diagnostico-y-limites.md#el-archivo-del-widget)).
+  tiene ([Diagnóstico](14-operacion/05-diagnostico-y-limites.md#los-archivos-del-widget-y-de-la-academia)).
 - **Mover un ticket a otro producto** ([ADR-0095](adr/0095-mover-un-ticket-a-otro-producto.md)). En «Más acciones»,
   «Mover a otro producto»: la mesa de ayuda dueña del ticket elige el producto destino, un tema opcional, el motivo
   (una nota interna en los dos tickets) y las notas internas que se copian. El ticket de origen queda descartado con

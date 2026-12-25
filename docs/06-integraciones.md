@@ -409,7 +409,7 @@ Los elementos son:
 | `<tasuke-my-tickets>` | «Mis consultas»: las consultas del cliente en ese producto (o en los productos del grupo, cada una con la etiqueta de su alias), de la más reciente a la más antigua, cada una con su asunto y su estado, con las anteriores a pedido. |
 | `<tasuke-ticket-thread>` | Una consulta como correspondencia: su número, estado y asunto (con el sello de resuelto), las cartas de «Tú» y de «Soporte» con su fecha, y la caja de respuesta. |
 | `<tasuke-new-ticket>` | «Nueva consulta»: tema opcional del producto (en cascada, hasta tres niveles, cualquier nivel), los campos personalizados del producto para ese tema, asunto opcional de una línea y mensaje. En el widget de un grupo, primero un alias obligatorio («Elige un tema») y después, opcionales, hasta dos niveles de temas bajo él. Si el producto lo activó, ofrece hasta tres artículos que podrían servir (ver «Artículos sugeridos»). |
-| `<tasuke-academy>` | La academia, desde su propio archivo: su nombre, un buscador y los artículos por tema (por alias, en un grupo). Un artículo se abre en lugar de la lista y termina en «¿Te sirvió?». |
+| `<tasuke-academy>` | La academia, desde su propio archivo: su nombre, un buscador, las rutas con el avance del cliente y los artículos por tema (por alias, en un grupo). Un artículo se abre en lugar de la lista y termina en «¿Te sirvió?» y «Marcar como leído». |
 
 - **Qué ve el cliente:** solo lo que la vista de cliente de la API devuelve: número, fecha de apertura, origen, su asunto
   en sus propias palabras, una etiqueta fija por categoría de estado (Recibido, En curso, Esperamos tu respuesta, En pausa,
@@ -481,6 +481,9 @@ Los elementos son:
   - **Qué se registra:** cada artículo abierto y la respuesta a «¿Te sirvió?», con `PUT /v1/me/articles/:id/reading` y
     `place: "ACADEMY"`. La academia lo dice en su inicio y arriba de cada artículo, porque un enlace puede abrir uno
     directamente: «El equipo de soporte puede ver qué artículos abres y si te sirvieron.».
+  - **El avance** se guarda cuando el cliente pulsa «Marcar como leído» (`PUT /v1/me/articles/:id/completion`). Junto al
+    botón, antes de la primera vez, la academia le avisa que el equipo del producto y su empresa pueden ver qué completó. Es
+    de la persona que nombra el token, no del navegador: lo encuentra en su próxima visita mientras `sub` no cambie.
   - **El enlace a un artículo** es la dirección de esa página con `?tasuke-article=<id>`. La academia lo lee al empezar y
     nunca escribe la dirección: avisa con `tasuke:article-opened` y `tasuke:article-closed`, y la página decide. El README
     del paquete trae el ejemplo completo.

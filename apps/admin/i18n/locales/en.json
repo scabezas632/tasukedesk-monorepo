@@ -436,6 +436,11 @@
     "ARTICLE_WITHOUT_CHANGES": "The article has no unpublished changes.",
     "ARTICLE_NOT_PUBLISHED": "The article is not published.",
     "ARTICLE_LIMIT_REACHED": "The product reached the limit of 1000 articles, archived ones included.",
+    "INVALID_LEARNING_PATH": "The learning path could not be saved: check the fields.",
+    "LEARNING_PATH_NOT_FOUND": "That learning path does not exist or is out of your reach.",
+    "LEARNING_PATH_ARCHIVED": "The learning path is archived: restore it to change it.",
+    "LEARNING_PATH_NOT_ARCHIVED": "The learning path is no longer archived.",
+    "LEARNING_PATH_LIMIT_REACHED": "The product has reached the limit of 100 learning paths, archived ones included.",
     "ARTICLE_IMAGE_TOO_LARGE": "The image is too heavy: up to 5 MB.",
     "UNSUPPORTED_ARTICLE_IMAGE_TYPE": "An article takes PNG, JPEG or WebP images only.",
     "INVALID_ARTICLE_IMAGE": "We could not use that image: try another one, not animated.",
@@ -1855,6 +1860,7 @@
     "dojo": {
       "brand": "Tasuke Dojo, go to the articles",
       "articles": "Articles",
+      "paths": "Learning paths",
       "indicators": "Indicators",
       "settings": "Settings"
     }
@@ -2251,12 +2257,13 @@
       }
     },
     "articleReadings": {
-      "title": "Articles they read",
-      "text": "The ones they opened in the widget or in the academy, and whether they helped. Each reading is erased by itself after 12 months.",
+      "title": "Articles they read and completed",
+      "text": "Those they opened in the widget or the academy, whether they helped, and which they completed. Each reading is erased after 12 months; what they completed stays until you erase it.",
       "count": "{count} reading | {count} readings",
+      "completed": "{count} completed | {count} completed",
       "erase": "Erase",
-      "eraseOf": "Erase what they read in {product}",
-      "question": "Everything the academy of {product} keeps of {name} is erased for good: the articles they opened and their answers. It also stops showing beside their tickets, which do not change.",
+      "eraseOf": "Erase what they read and completed in {product}",
+      "question": "Everything the academy of {product} keeps of {name} is erased for good: the articles they opened, their answers, what they completed and their learning paths. What they read is also gone from their tickets, which do not change.",
       "confirm": "Erase for good",
       "erased": "What the academy of {product} kept of {name} was erased.",
       "failed": "We could not read what the academy keeps of this contact."
@@ -5136,7 +5143,8 @@
           "signatureFiles": "{count} signature file | {count} signature files",
           "widgetLogos": "{count} widget logo | {count} widget logos",
           "groupAliases": "{count} alias of a product group | {count} aliases of product groups",
-          "articles": "{count} article of Tasuke Dojo | {count} articles of Tasuke Dojo"
+          "articles": "{count} article of Tasuke Dojo | {count} articles of Tasuke Dojo",
+          "learningPaths": "{count} Tasuke Dojo learning path | {count} Tasuke Dojo learning paths"
         }
       }
     },
@@ -8219,6 +8227,12 @@
       "details": "State of the article",
       "save": "Save draft",
       "publish": "Publish",
+      "publishDialog": {
+        "title": "Publish the changes",
+        "text": "{count} person has completed this article and keeps their progress. | {count} people have completed this article and keep their progress.",
+        "matters": "The change matters: it is worth reading again",
+        "mattersHint": "Whoever completed it will see “Updated since you read it”."
+      },
       "nothingToPublish": "There are no unpublished changes.",
       "unsaved": "Unsaved changes",
       "saved": "Saved",
@@ -8257,6 +8271,8 @@
       "archiveDialog": {
         "title": "Archive “{title}”",
         "published": "Customers stop seeing it.",
+        "paths": "It is also no longer shown in the learning path {names}. | It is also no longer shown in {count} learning paths: {names}.",
+        "path": "“{title}”",
         "text": "The article is kept and can be restored as a draft."
       },
       "discardDialog": {
@@ -8335,6 +8351,114 @@
           "dateMissing": "Choose a date from tomorrow and up to two years.",
           "submit": "Save"
         }
+      }
+    },
+    "completers": {
+      "article": {
+        "title": "Who completed it",
+        "count": "{count} person completed it. | {count} people completed it.",
+        "none": "Nobody has completed it yet."
+      },
+      "path": {
+        "title": "Who completed it",
+        "count": "{count} person completed it. | {count} people completed it.",
+        "none": "Nobody has completed it yet."
+      },
+      "more": "See more"
+    },
+    "paths": {
+      "title": "Learning paths",
+      "description": "Articles in a recommended order, so customers learn a subject from start to finish.",
+      "add": "New learning path",
+      "table": "Learning paths of {product}",
+      "search": "Search by title",
+      "state": "State",
+      "noMatch": "No learning path matches",
+      "empty": {
+        "title": "No learning paths yet",
+        "text": "Build the first one of {product}: it stays a draft until it is published."
+      },
+      "forbidden": {
+        "title": "Only for who publishes the articles",
+        "text": "Learning paths are for the editors of Dojo and whoever administers the product. If you need them, ask whoever administers {product} for the Editor role."
+      },
+      "states": {
+        "CURRENT": "Not archived",
+        "DRAFT": "Drafts",
+        "PUBLISHED": "Published",
+        "ARCHIVED": "Archived"
+      },
+      "status": {
+        "DRAFT": "Draft",
+        "PUBLISHED": "Published",
+        "ARCHIVED": "Archived"
+      },
+      "columns": {
+        "path": "Learning path",
+        "state": "State",
+        "articles": "Articles",
+        "finishers": "Completed by",
+        "updated": "Last edit"
+      }
+    },
+    "path": {
+      "title": "Title",
+      "description": "Description",
+      "descriptionHint": "One or two sentences that say what is learned. Customers read them before they start.",
+      "articles": "Articles",
+      "articlesHint": "In the order they are best read. The order is a guide: a customer may open any of them.",
+      "noArticles": "The learning path has no articles yet.",
+      "notSeen": "Customers do not see it",
+      "unknownArticle": "An article that no longer exists",
+      "moveUp": "Move “{title}” up",
+      "moveDown": "Move “{title}” down",
+      "moved": "“{title}” is now in place {position} of {count}.",
+      "remove": "Remove",
+      "removeOf": "Remove “{title}”",
+      "removed": "“{title}” is no longer in the learning path.",
+      "search": "Add an article",
+      "searchHint": "Find it by its title.",
+      "add": "Add",
+      "addOf": "Add “{title}”",
+      "added": "“{title}” was added at the end.",
+      "candidates": "Articles to add",
+      "noCandidates": "No article matches.",
+      "nothingToAdd": "{product} has no more articles to add.",
+      "moreCandidates": "There is {count} more: find it by its title. | There are {count} more: find them by their title.",
+      "details": "State of the learning path",
+      "draftNote": "Customers do not see it until it is published.",
+      "publishedNote": "Customers see it. What you save applies at once.",
+      "archivedNote": "It is archived: customers do not see it and it cannot be edited. Everybody’s progress is kept.",
+      "save": "Save",
+      "saveDraft": "Save draft",
+      "publish": "Publish",
+      "archive": "Archive",
+      "restore": "Restore",
+      "savedLive": "Saved: customers already see it.",
+      "articlesReasons": {
+        "REQUIRED": "Add at least one article.",
+        "NONE_PUBLISHED": "Customers see none of these articles: add a published one, or publish one of these.",
+        "TOO_LONG": "A learning path has at most {max} articles.",
+        "INVALID": "One of the articles can no longer be used: remove it."
+      },
+      "archiveDialog": {
+        "title": "Archive “{title}”",
+        "published": "Customers no longer see it.",
+        "text": "The learning path is kept, with every customer’s progress, and can be restored as a draft."
+      },
+      "done": {
+        "publish": "Learning path published.",
+        "archive": "Learning path archived.",
+        "restore": "Learning path restored as a draft."
+      },
+      "conflict": {
+        "title": "This learning path changed while you were editing it",
+        "text": "What you changed is still here, unsaved.",
+        "archived": "It was archived, so it can no longer be saved. Copy what you need.",
+        "see": "See what is saved",
+        "keepMine": "Save mine over it",
+        "useSaved": "Use what is saved",
+        "updated": "This learning path changed while you had it open. You now see the latest: check it and try again."
       }
     }
   }

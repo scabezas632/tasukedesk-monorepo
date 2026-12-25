@@ -30,7 +30,10 @@ beforeEach(() => {
     version: vi.fn(() => Promise.resolve(published())),
     create: vi.fn(() => Promise.resolve({ ok: true as const, id: 'x9', version: 1 })),
     saveDraft: vi.fn(() => Promise.resolve({ ok: true as const, version: 4 })),
+    publish: vi.fn(() => Promise.resolve({ ok: true as const, version: 5 })),
     change: vi.fn(() => Promise.resolve({ ok: true as const, version: 5 })),
+    completedBy: vi.fn(() => Promise.resolve(0)),
+    pathsOf: vi.fn(() => Promise.resolve([])),
     renew: vi.fn(() => Promise.resolve({ ok: true as const, version: 4 })),
     changeReview: vi.fn(() => Promise.resolve({ ok: true as const, version: 4 })),
     authors: vi.fn(() => Promise.resolve([ANA])),
@@ -38,12 +41,14 @@ beforeEach(() => {
     announce: vi.fn(() => Promise.resolve([])),
     leave: vi.fn(() => Promise.resolve()),
   };
+  vi.stubGlobal('useApi', () => () => Promise.resolve({ total: 0, items: [], nextCursor: null }));
 });
 let mounted: Array<{ unmount: () => void }> = [];
 afterEach(() => {
   for (const wrapper of mounted) wrapper.unmount();
   mounted = [];
   vi.useRealTimers();
+  vi.unstubAllGlobals();
 });
 
 async function make(options: { article?: Article; access?: ArticleAccess; topics?: Topic[] } = {}) {
@@ -109,12 +114,12 @@ describe('writing a new article (ADR-0170 §1)', () => {
     await wrapper.get('[data-part="article-topics"] input[type="checkbox"]').setValue(true);
     await press(wrapper, 'article-publish');
     expect(calls.create).toHaveBeenCalledExactlyOnceWith('p1', content());
-    expect(calls.change).toHaveBeenCalledExactlyOnceWith('x9', 'publish', 1);
+    expect(calls.publish).toHaveBeenCalledExactlyOnceWith('x9', 1, false);
     expect(wrapper.emitted('created')).toEqual([['x9']]);
   });
 
   it('keeps the draft that was saved when it could not be published, and says why', async () => {
-    calls.change.mockResolvedValue({ ok: false, code: 'ARTICLE_NOT_ALLOWED' });
+    calls.publish.mockResolvedValue({ ok: false, code: 'ARTICLE_NOT_ALLOWED' });
     const wrapper = await make();
     await field(wrapper, 'article-title').setValue('Cambiar la clave');
     await field(wrapper, 'article-summary').setValue('Los pasos');
@@ -152,7 +157,7 @@ describe('editing an article', () => {
     await field(wrapper, 'article-title').setValue('Otro título');
     await press(wrapper, 'article-publish');
     expect(calls.saveDraft).toHaveBeenCalledExactlyOnceWith('x1', 3, content({ title: 'Otro título' }));
-    expect(calls.change).toHaveBeenCalledExactlyOnceWith('x1', 'publish', 4);
+    expect(calls.publish).toHaveBeenCalledExactlyOnceWith('x1', 4, false);
     expect(wrapper.get('[data-part="article-status"]').text()).toBe(es.dojo.articles.status.PUBLISHED);
     expect(toasts.value.map((toast) => toast.message)).toEqual([copy.done.publish]);
     expect(wrapper.emitted('changed')!.at(-1)).toMatchObject([{ version: 5, status: 'PUBLISHED' }]);
@@ -160,7 +165,23 @@ describe('editing an article', () => {
     expect(publish.attributes('aria-disabled')).toBe('true');
     expect(wrapper.get('[data-part="article-save-state"]').text()).toBe(copy.nothingToPublish);
     await press(wrapper, 'article-publish');
-    expect(calls.change).toHaveBeenCalledOnce();
+    expect(calls.publish).toHaveBeenCalledOnce();
+  });
+
+  it('keeps what was typed while it was being published, still to be saved', async () => {
+    calls.read.mockResolvedValue(article({ status: 'PUBLISHED', draft: null, published: published(), version: 5 }));
+    const answer = Promise.withResolvers<{ ok: true; version: number }>();
+    calls.publish.mockReturnValue(answer.promise);
+    const wrapper = await make({ article: article() });
+    await press(wrapper, 'article-publish');
+    await field(wrapper, 'article-title').setValue('Cambiar la clave del banco');
+    await write(wrapper, 'Entra a tu banco.');
+    answer.resolve({ ok: true, version: 5 });
+    await settle();
+    expect([field(wrapper, 'article-title').element.value, textOf(wrapper)]).toEqual(['Cambiar la clave del banco', 'Entra a tu banco.']);
+    expect(wrapper.emitted('dirty')!.at(-1)).toEqual([true]);
+    await submit(wrapper);
+    expect(calls.saveDraft).toHaveBeenCalledExactlyOnceWith('x1', 5, content({ title: 'Cambiar la clave del banco', text: 'Entra a tu banco.' }));
   });
 
   it('writes the summary in one line, whatever is typed or pasted', async () => {
@@ -238,6 +259,27 @@ describe('what each role is offered (ADR-0170 §9)', () => {
     expect(wrapper.find('[data-part="article-save"]').exists()).toBe(true);
   });
 
+  it('says in which learning paths the customers stop seeing an article that is archived (ADR-0170 §5)', async () => {
+    calls.pathsOf.mockResolvedValue(['Cobros', 'Primeros pasos']);
+    const wrapper = await make({ article: pending() });
+    expect(calls.pathsOf).not.toHaveBeenCalled();
+    await menu(wrapper, 'article-archive');
+    expect(calls.pathsOf).toHaveBeenCalledExactlyOnceWith('p1', 'x1');
+    expect(wrapper.get('[data-part="article-archive-text"]').text()).toContain('También deja de verse en 2 rutas: «Cobros» y «Primeros pasos».');
+    calls.pathsOf.mockRejectedValue(new Error('offline'));
+    const other = await make({ article: pending() });
+    await menu(other, 'article-archive'); // it can be archived all the same
+    expect(other.get('[data-part="article-archive-text"]').text()).not.toContain('También');
+  });
+
+  it('names who completed it to an editor, once it was published', async () => {
+    const shows = async (options: Parameters<typeof make>[0]): Promise<boolean> => (await make(options)).find('[data-part="completers"]').exists();
+    expect(await shows({ article: pending() })).toBe(true);
+    expect(await shows({ article: article({ status: 'ARCHIVED' }) })).toBe(true);
+    expect(await shows({ article: article() })).toBe(false);
+    expect(await shows({ article: pending(), access: 'AUTHOR' })).toBe(false);
+  });
+
   it('puts the published text back when the changes are discarded', async () => {
     calls.read.mockResolvedValue(article({ status: 'PUBLISHED', draft: null, published: published(), version: 5 }));
     const wrapper = await make({ article: pending() });
@@ -248,6 +290,78 @@ describe('what each role is offered (ADR-0170 §9)', () => {
     expect(calls.change).toHaveBeenCalledExactlyOnceWith('x1', 'discard-draft', 3);
     expect(field(wrapper, 'article-title').element.value).toBe('Cambiar la clave');
     expect(wrapper.find('[data-part="article-pending"]').exists()).toBe(false);
+  });
+});
+
+describe('publishing an article somebody completed (ADR-0170 §5)', () => {
+  const pending = () => article({ status: 'PUBLISHED', published: published(), draft: content({ title: 'Nuevo título' }) });
+  const dialog = (wrapper: W): HTMLDialogElement => wrapper.get('[data-part="article-publish-text"]').element.closest('dialog')!;
+  const confirm = async (wrapper: W): Promise<void> => {
+    dialog(wrapper).querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    await settle();
+  };
+
+  it('asks whether the change matters, saying how many completed it, and changes nothing before the answer', async () => {
+    calls.completedBy.mockResolvedValue(12);
+    const wrapper = await make({ article: pending() });
+    await field(wrapper, 'article-title').setValue('Sin guardar');
+    await press(wrapper, 'article-publish');
+    expect(calls.completedBy).toHaveBeenCalledExactlyOnceWith('x1');
+    expect(dialog(wrapper).open).toBe(true);
+    expect(wrapper.get('[data-part="article-publish-text"]').text()).toBe('12 personas ya completaron este artículo y conservan su avance.');
+    expect(calls.saveDraft).not.toHaveBeenCalled();
+    expect(calls.publish).not.toHaveBeenCalled();
+    await wrapper.get('[data-part="article-matters"] input').setValue(true);
+    await confirm(wrapper);
+    expect(calls.saveDraft).toHaveBeenCalledExactlyOnceWith('x1', 3, content({ title: 'Sin guardar' }));
+    expect(calls.publish).toHaveBeenCalledExactlyOnceWith('x1', 4, true);
+    expect(dialog(wrapper).open).toBe(false);
+  });
+
+  it('publishes without the mark when the change does not matter, and never keeps the answer for the next time', async () => {
+    calls.completedBy.mockResolvedValue(1);
+    calls.read.mockResolvedValue(pending());
+    const wrapper = await make({ article: pending() });
+    await press(wrapper, 'article-publish');
+    await wrapper.get('[data-part="article-matters"] input').setValue(true);
+    wrapper.get('[data-part="article-publish-text"]').element.closest('dialog')!.querySelector<HTMLElement>('[data-part="cancel"]')!.click();
+    await settle();
+    expect(calls.publish).not.toHaveBeenCalled();
+    await press(wrapper, 'article-publish');
+    await confirm(wrapper);
+    expect(calls.publish).toHaveBeenCalledExactlyOnceWith('x1', 3, false);
+  });
+
+  it('publishes at once a new article, and one nobody completed', async () => {
+    const wrapper = await make({ article: pending() });
+    await press(wrapper, 'article-publish');
+    expect(calls.publish).toHaveBeenCalledExactlyOnceWith('x1', 3, false);
+    calls.completedBy.mockClear();
+    const fresh = await make({ topics: [] });
+    await field(fresh, 'article-title').setValue('Uno');
+    await field(fresh, 'article-summary').setValue('Dos');
+    await write(fresh, 'Tres');
+    await press(fresh, 'article-publish');
+    expect(calls.publish).toHaveBeenLastCalledWith('x9', 1, false);
+    expect(calls.completedBy).not.toHaveBeenCalled();
+  });
+
+  it('publishes nothing while it cannot tell who completed it, and says why', async () => {
+    calls.completedBy.mockRejectedValue(Object.assign(new Error('x'), { data: { data: { code: 'API_UNREACHABLE' } } }));
+    const wrapper = await make({ article: pending() });
+    await press(wrapper, 'article-publish');
+    expect(calls.publish).not.toHaveBeenCalled();
+    expect(wrapper.get('[data-part="article-error"]').text()).toContain(es.errors.API_UNREACHABLE);
+  });
+
+  it('says beside the form why the API refused it, once the question is closed', async () => {
+    calls.completedBy.mockResolvedValue(2);
+    calls.publish.mockResolvedValue({ ok: false, code: 'ARTICLE_WITHOUT_CHANGES' });
+    const wrapper = await make({ article: pending() });
+    await press(wrapper, 'article-publish');
+    await confirm(wrapper);
+    expect(dialog(wrapper).open).toBe(false);
+    expect(wrapper.get('[data-part="article-error"]').text()).toContain(es.errors.ARTICLE_WITHOUT_CHANGES);
   });
 });
 
@@ -303,7 +417,7 @@ describe('two people in one article (ADR-0170 §1)', () => {
   });
 
   it('never publishes a text the editor has not seen: it shows the latest and asks to look again', async () => {
-    calls.change.mockResolvedValueOnce(stale);
+    calls.publish.mockResolvedValueOnce(stale);
     calls.read.mockResolvedValue(theirs());
     const wrapper = await make({ article: article() });
     await press(wrapper, 'article-publish');
@@ -311,7 +425,7 @@ describe('two people in one article (ADR-0170 §1)', () => {
     expect(field(wrapper, 'article-title').element.value).toBe('El de Ana');
     expect(toasts.value).toEqual([]);
     await press(wrapper, 'article-publish');
-    expect(calls.change).toHaveBeenLastCalledWith('x1', 'publish', 8);
+    expect(calls.publish).toHaveBeenLastCalledWith('x1', 8, false);
   });
 
   it('does not offer to save over an article that was archived meanwhile', async () => {

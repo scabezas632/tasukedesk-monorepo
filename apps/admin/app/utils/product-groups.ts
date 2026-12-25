@@ -54,14 +54,3 @@ export interface GroupProductTopics {
   readonly productId: string;
   readonly topics: readonly GroupTopic[] | null;
 }
-
-/** The order of the aliases with one of them moved by one place, or `undefined` when it cannot move that way. */
-export function movedAliasIds(aliasIds: readonly string[], aliasId: string, offset: -1 | 1): string[] | undefined {
-  const index = aliasIds.indexOf(aliasId);
-  const target = index + offset;
-  if (index < 0 || target < 0 || target >= aliasIds.length) return undefined;
-  const next = [...aliasIds];
-  next[index] = aliasIds[target] ?? aliasId;
-  next[target] = aliasId;
-  return next;
-}

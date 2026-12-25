@@ -7,10 +7,14 @@ import type { StubbedCall } from './support.js';
 const id = (last: string) => `0198f0c1-7b2e-7c3a-9d41-5a6e2f8b${last}`;
 const [KEY, INVITE, EXPORT, IMAGE] = [id('1e01'), id('1e02'), id('1e03'), id('1e11')];
 const [ACCESS, BILLING, PASSWORDS, TWO_STEPS, INVOICES] = [id('2a01'), id('2a02'), id('2a03'), id('2a04'), id('2a05')];
-const offered = (articleId = KEY, title = 'Cambiar la clave', language = 'es') => ({ id: articleId, title, summary: 'Los pasos para cambiarla.', language });
-const article = { ...offered(), text: `Abre **tu perfil**.\n\n![Pantalla de perfil](attachment:${IMAGE})` };
+const [FIRST_STEPS, INVOICING, TEAM] = [id('3a01'), id('3a02'), id('3a03')];
+/** Noon in Santiago, so it is the same day wherever the tests run. */
+const read = { completedAt: '2027-01-03T15:00:00.000Z', updated: false };
+const offered = (articleId = KEY, title = 'Cambiar la clave', language = 'es', completion: object | null = null) => ({ id: articleId, title, summary: 'Los pasos para cambiarla.', language, completion });
+const article = { ...offered(), text: `Abre **tu perfil**.\n\n![Pantalla de perfil](attachment:${IMAGE})`, number: 4 };
 const home = (overrides: Record<string, unknown> = {}) => ({
   name: 'Academia Obralia',
+  paths: [],
   sections: [
     { id: ACCESS, label: 'Acceso', articleCount: 7, articles: [offered(), offered(INVITE, 'Invite someone', 'en')] },
     { id: 'other', label: null, articleCount: 1, articles: [offered(EXPORT, 'Exportar a Excel')] },
@@ -55,7 +59,7 @@ describe('<tasuke-academy>', () => {
     [`GET /v1/me/academy/sections/${ACCESS}`]: respond.json(section),
     'POST /v1/me/article-search': respond.json({ items: [offered(), offered(EXPORT, 'Exportar a Excel')] }),
     [`GET /v1/me/articles/${KEY}`]: respond.json(article),
-    [`GET /v1/me/articles/${INVITE}`]: respond.json({ ...offered(INVITE, 'Invite someone', 'en'), text: 'Open your team.' }),
+    [`GET /v1/me/articles/${INVITE}`]: respond.json({ ...offered(INVITE, 'Invite someone', 'en'), text: 'Open your team.', number: 1 }),
     [`GET /v1/me/articles/${KEY}/images/${IMAGE}`]: () => new Response(new Blob(['x'], { type: 'image/webp' }), { status: 200, headers: { 'content-type': 'image/webp' } }),
     [`PUT /v1/me/articles/${KEY}/reading`]: () => new Response(null, { status: 204 }),
     [`PUT /v1/me/articles/${INVITE}/reading`]: () => new Response(null, { status: 204 }),
@@ -401,6 +405,340 @@ describe('<tasuke-academy>', () => {
       const { element } = await opened({ [`GET /v1/me/articles/${KEY}`]: [respond.problem(500, 'INTERNAL_ERROR'), respond.json(article)] });
       await click(element, part(element, 'error')?.querySelector('button'));
       expect(text(part(element, 'article')?.querySelector('strong'))).toBe('tu perfil');
+    });
+  });
+
+  describe('completing an article (ADR-0170 §5)', () => {
+    const PUT = `PUT /v1/me/articles/${KEY}/completion`;
+    const opened = async (overrides: Parameters<typeof stubApi>[0] = {}) => {
+      const mounted = await academy({ [PUT]: respond.json(read), ...overrides });
+      await click(mounted.element, row(mounted.element, KEY));
+      return mounted;
+    };
+    const completions = (calls: readonly StubbedCall[]) => calls.filter((call) => call.path.endsWith('/completion')).map((call) => call.body);
+
+    it('is «Marcar como leído», which says before it is pressed who sees what was completed', async () => {
+      const { api, element } = await opened();
+      const button = part(element, 'complete');
+      expect(text(button)).toBe('Marcar como leído');
+      const note = part(element, 'complete-note');
+      expect(text(note)).toBe('El equipo del producto y tu empresa pueden ver qué completaste.');
+      expect(button?.getAttribute('aria-describedby')).toBe(note?.id);
+      expect([part(element, 'completed')?.getAttribute('role'), text(part(element, 'completed'))]).toEqual(['status', '']);
+      expect(completions(api.calls)).toEqual([]);
+    });
+
+    it('sends the publication that was read, says when it was completed, and leaves the focus there', async () => {
+      const { api, element } = await opened();
+      part(element, 'complete')?.focus();
+      await click(element, part(element, 'complete'));
+      expect(completions(api.calls)).toEqual([{ number: 4 }]);
+      expect(text(part(element, 'completed'))).toBe('Completado el 3 ene 2027.');
+      expect(focused(element)).toBe(part(element, 'completed'));
+      expect([part(element, 'complete'), part(element, 'complete-note')]).toEqual([null, null]);
+      expect(part(element, 'article-question')).not.toBeNull();
+    });
+
+    it('is said in the lists on the way back, which are read again', async () => {
+      const { api, element } = await opened({ 'GET /v1/me/academy': [respond.json(home()), respond.json(home({ sections: [{ id: ACCESS, label: 'Acceso', articleCount: 1, articles: [offered(KEY, 'Cambiar la clave', 'es', read)] }] }))] });
+      await click(element, part(element, 'complete'));
+      await click(element, part(element, 'back'));
+      expect(paths(api.calls).filter((path) => path === '/v1/me/academy')).toHaveLength(2);
+      expect(text(row(element, KEY))).toBe('Cambiar la clave Los pasos para cambiarla. Completado');
+      expect(focused(element)).toBe(row(element, KEY));
+    });
+
+    it('is said in what a search had found too', async () => {
+      const found = (completion: object | null) => respond.json({ items: [offered(KEY, 'Cambiar la clave', 'es', completion)] });
+      const { api, element } = await academy({ [PUT]: respond.json(read), 'POST /v1/me/article-search': [found(null), found(read)] });
+      await search(element, 'clave');
+      expect(text(row(element, KEY))).not.toContain('Completado');
+      await click(element, row(element, KEY));
+      await click(element, part(element, 'complete'));
+      await click(element, part(element, 'back'));
+      expect(text(row(element, KEY))).toContain('Completado');
+      expect(searched(api.calls)).toEqual([{ q: 'clave', language: 'es' }, { q: 'clave', language: 'es' }]);
+    });
+
+    it('keeps the lists as they were when they cannot be read again', async () => {
+      const { element } = await opened({ 'GET /v1/me/academy': [respond.json(home()), respond.problem(500, 'INTERNAL_ERROR')] });
+      await click(element, part(element, 'complete'));
+      await click(element, part(element, 'back'));
+      expect(headings(element)).toEqual(['H2 Academia Obralia', 'H3 Acceso', 'H3 Otros artículos']);
+    });
+
+    it('is not asked again of an article that was completed', async () => {
+      const { element } = await opened({ [`GET /v1/me/articles/${KEY}`]: respond.json({ ...article, completion: read }) });
+      expect(text(part(element, 'completed'))).toBe('Completado el 3 ene 2027.');
+      expect([part(element, 'complete'), part(element, 'complete-note'), part(element, 'updated')]).toEqual([null, null, null]);
+    });
+
+    it('says over the article that it changed since it was read, and completes it again', async () => {
+      const { api, element } = await opened({ [`GET /v1/me/articles/${KEY}`]: respond.json({ ...article, number: 6, completion: { ...read, updated: true } }), [PUT]: respond.json({ completedAt: '2027-02-10T15:00:00.000Z', updated: false }) });
+      const [note, card] = [part(element, 'updated'), part(element, 'article')];
+      expect(text(note)).toBe('Actualizado desde que lo leíste');
+      if (note === null || card === null) throw new Error('No note or no article');
+      expect(note.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(text(part(element, 'completed'))).toBe('Completado el 3 ene 2027.');
+      await click(element, part(element, 'complete'));
+      expect(completions(api.calls)).toEqual([{ number: 6 }]);
+      expect(text(part(element, 'completed'))).toBe('Completado el 10 feb 2027.');
+      expect([part(element, 'updated'), part(element, 'complete')]).toEqual([null, null]);
+    });
+
+    it('reads the article again when it was published again while it was open, so what changed is what gets completed', async () => {
+      const { api, element } = await opened({
+        [`GET /v1/me/articles/${KEY}`]: [respond.json(article), respond.json({ ...article, number: 5, text: 'Ahora está en **Seguridad**.', completion: { ...read, updated: true } })],
+        [PUT]: [respond.json({ ...read, updated: true }), respond.json(read)],
+      });
+      part(element, 'complete')?.focus();
+      await click(element, part(element, 'complete'));
+      expect(text(part(element, 'updated'))).toBe('Actualizado desde que lo leíste');
+      expect(text(part(element, 'article')?.querySelector('strong'))).toBe('Seguridad');
+      expect([focused(element)?.tagName, text(focused(element))]).toEqual(['H2', 'Cambiar la clave']);
+      await click(element, part(element, 'complete'));
+      expect(completions(api.calls)).toEqual([{ number: 4 }, { number: 5 }]);
+      expect([part(element, 'updated'), part(element, 'complete')]).toEqual([null, null]);
+    });
+
+    it('is sent once however often it is pressed, and says why it failed', async () => {
+      const { answer, waiting } = held();
+      const { api, element } = await opened({ [PUT]: answer });
+      await click(element, part(element, 'complete'));
+      await click(element, part(element, 'complete'));
+      expect(completions(api.calls)).toHaveLength(1);
+      expect(part(element, 'complete')?.getAttribute('aria-disabled')).toBe('true');
+      waiting[0]?.(respond.problem(503, 'CUSTOMER_IDENTITY_UNAVAILABLE'));
+      await settle(element);
+      expect([part(element, 'complete-error')?.getAttribute('role'), text(part(element, 'complete-error'))]).toEqual(['alert', 'No pudimos confirmar tu sesión en este momento. Inténtalo en unos minutos.']);
+      expect(part(element, 'complete')?.getAttribute('aria-disabled')).toBe('false');
+      await click(element, part(element, 'complete'));
+      waiting[1]?.(respond.json(read));
+      await settle(element);
+      expect(part(element, 'complete-error')).toBeNull();
+      expect(text(part(element, 'completed'))).toBe('Completado el 3 ene 2027.');
+    });
+
+    it('is of the article it was pressed in, also when the answer comes in another one', async () => {
+      const { answer, waiting } = held();
+      const { api, element } = await opened({ [PUT]: answer });
+      await click(element, part(element, 'complete'));
+      await click(element, part(element, 'back'));
+      await click(element, row(element, INVITE));
+      expect(part(element, 'complete')?.getAttribute('aria-disabled')).toBe('false');
+      const title = focused(element);
+      waiting[0]?.(respond.json(read));
+      await settle(element);
+      expect(text(part(element, 'completed'))).toBe('');
+      expect(focused(element)).toBe(title);
+      expect(paths(api.calls).filter((path) => path === '/v1/me/academy')).toHaveLength(2); // the lists do say it
+    });
+
+    it('is not offered while the article is not there to be read', async () => {
+      const { element } = await opened({ [`GET /v1/me/articles/${KEY}`]: respond.problem(404, 'ARTICLE_NOT_FOUND') });
+      expect([part(element, 'complete'), part(element, 'completed')]).toEqual([null, null]);
+    });
+  });
+
+  describe('paths (ADR-0170 §5)', () => {
+    const summary = (pathId = FIRST_STEPS, overrides: object = {}) => ({ id: pathId, title: 'Primeros pasos', description: 'Lo que conviene saber el primer día.', articleCount: 3, completedCount: 1, finishedAt: null, ...overrides });
+    const withPaths = (...items: object[]) => respond.json(home({ paths: items }));
+    const path = (completions: ReadonlyArray<object | null> = [read, null, null], overrides: object = {}) => ({
+      id: FIRST_STEPS,
+      title: 'Primeros pasos',
+      description: 'Lo que conviene saber el primer día.',
+      completedCount: completions.filter((completion) => completion !== null).length,
+      finishedAt: null,
+      articles: [offered(EXPORT, 'Exportar a Excel', 'es', completions[0]), offered(KEY, 'Cambiar la clave', 'es', completions[1]), offered(INVITE, 'Invite someone', 'en', completions[2])],
+      ...overrides,
+    });
+    const GET = `GET /v1/me/learning-paths/${FIRST_STEPS}`;
+    const pathRow = (element: Element, pathId = FIRST_STEPS) => shadow(element).querySelector<HTMLElement>(`[data-path="${pathId}"]`);
+    const opened = async (overrides: Parameters<typeof stubApi>[0] = {}) => {
+      const mounted = await academy({ 'GET /v1/me/academy': withPaths(summary()), [GET]: respond.json(path()), ...overrides });
+      await click(mounted.element, pathRow(mounted.element));
+      return mounted;
+    };
+
+    it('come first in the home, each with how far the customer is, in words', async () => {
+      const { element } = await academy({
+        'GET /v1/me/academy': withPaths(
+          summary(),
+          summary(INVOICING, { title: 'Facturación al día', completedCount: 0 }),
+          summary(TEAM, { title: 'Tu equipo', articleCount: 1, completedCount: 1, finishedAt: read.completedAt }),
+          summary(id('3a04'), { title: 'Un solo paso', articleCount: 1, completedCount: 0 }),
+        ),
+      });
+      expect(headings(element)).toEqual(['H2 Academia Obralia', 'H3 Rutas', 'H3 Acceso', 'H3 Otros artículos']);
+      expect(parts(element, 'path-button').map(text)).toEqual([
+        'Primeros pasos Lo que conviene saber el primer día. 1 de 3 artículos',
+        'Facturación al día Lo que conviene saber el primer día. 3 artículos',
+        'Tu equipo Lo que conviene saber el primer día. Completada el 3 ene 2027',
+        'Un solo paso Lo que conviene saber el primer día. 1 artículo',
+      ]);
+      const [bar, ...others] = parts(element, 'progress') as HTMLProgressElement[];
+      expect([bar?.value, bar?.max, bar?.getAttribute('aria-hidden')]).toEqual([1, 3, 'true']); // the words say it
+      expect(others).toEqual([]);
+    });
+
+    it('shows five of them, and the rest when it is asked to, with focus on the first of those', async () => {
+      const seven = Array.from({ length: 7 }, (_, index) => summary(id(`3b0${index}`), { title: `Ruta ${index}` }));
+      const { element } = await academy({ 'GET /v1/me/academy': withPaths(...seven) });
+      expect(parts(element, 'path-button')).toHaveLength(5);
+      expect(text(part(element, 'all-paths'))).toBe('Ver las 7 rutas');
+      await click(element, part(element, 'all-paths'));
+      expect(parts(element, 'path-button')).toHaveLength(7);
+      expect(part(element, 'all-paths')).toBeNull();
+      expect(focused(element)).toBe(parts(element, 'path-button')[5]);
+    });
+
+    it('are there also when no section has anything to read, as in a group whose aliases lead to none', async () => {
+      const { element } = await academy({ 'GET /v1/me/academy': respond.json(home({ paths: [summary()], sections: [] })) });
+      expect(headings(element)).toEqual(['H2 Academia Obralia', 'H3 Rutas']);
+      expect(field(element)).not.toBeNull();
+      expect(part(element, 'state')).toBeNull();
+    });
+
+    it('make way for what a search finds', async () => {
+      const { element } = await academy({ 'GET /v1/me/academy': withPaths(summary()) });
+      await search(element, 'clave');
+      expect(part(element, 'paths')).toBeNull();
+      await type(element, '');
+      expect(part(element, 'paths')).not.toBeNull();
+    });
+
+    it('open with their articles in order, those completed marked, and focus on the title', async () => {
+      const { api, element } = await opened({ [GET]: respond.json(path([read, { ...read, updated: true }, null])) });
+      expect(paths(api.calls)).toEqual(['/v1/me/academy', `/v1/me/learning-paths/${FIRST_STEPS}`]);
+      expect(headings(element)).toEqual(['H2 Primeros pasos']);
+      expect(focused(element)).toBe(shadow(element).querySelector('h2'));
+      expect(text(part(element, 'path-description'))).toBe('Lo que conviene saber el primer día.');
+      expect(text(part(element, 'path-progress'))).toBe('2 de 3 artículos');
+      expect(part(element, 'note')).not.toBeNull();
+      const list = part(element, 'path-articles')?.querySelector('ol');
+      expect([...(list?.querySelectorAll('li') ?? [])].map(text)).toEqual([
+        'Exportar a Excel Los pasos para cambiarla. Completado',
+        'Cambiar la clave Los pasos para cambiarla. Actualizado desde que lo leíste', // still completed: a check in place of its number
+        '3 Invite someone Los pasos para cambiarla.',
+      ]);
+      expect([...(list?.querySelectorAll('.step') ?? [])].every((step) => step.getAttribute('aria-hidden') === 'true')).toBe(true); // the list numbers them for whoever hears it
+      expect(parts(element, 'article-button').map((button) => button.getAttribute('lang'))).toEqual(['es', 'es', 'en']);
+    });
+
+    it('go back to the academy, with focus on the path', async () => {
+      const { element } = await opened();
+      expect(text(part(element, 'back'))).toBe('Volver a la academia');
+      await click(element, part(element, 'back'));
+      expect(headings(element)[0]).toBe('H2 Academia Obralia');
+      expect(focused(element)).toBe(pathRow(element));
+    });
+
+    it('are named while they load, and say when they are gone or could not be read', async () => {
+      const loading = await opened({ [GET]: never });
+      expect(headings(loading.element)).toEqual(['H2 Primeros pasos']);
+      expect(part(loading.element, 'skeleton')).not.toBeNull();
+      const gone = await opened({ [GET]: respond.problem(404, 'LEARNING_PATH_NOT_FOUND') });
+      expect(text(part(gone.element, 'error'))).toContain('Esta ruta ya no está disponible.');
+      expect(part(gone.element, 'error')?.querySelector('button')).toBeNull();
+      const failed = await opened({ [GET]: [respond.problem(500, 'INTERNAL_ERROR'), respond.json(path())] });
+      await click(failed.element, part(failed.element, 'error')?.querySelector('button'));
+      expect(parts(failed.element, 'article-button')).toHaveLength(3);
+    });
+
+    it.each([
+      ['nothing completed', [null, null, null], 'Empezar', 'Exportar a Excel'],
+      ['the first completed', [read, null, null], 'Continuar', 'Cambiar la clave'],
+      ['one skipped', [null, read, null], 'Continuar', 'Exportar a Excel'],
+    ])('lead to the first article to complete: with %s', async (_, completions, label, title) => {
+      const { element } = await opened({ [GET]: respond.json(path(completions)), [`GET /v1/me/articles/${EXPORT}`]: respond.json({ ...article, ...offered(EXPORT, 'Exportar a Excel') }) });
+      expect(text(part(element, 'path-continue'))).toBe(label);
+      await click(element, part(element, 'path-continue'));
+      expect(headings(element)[0]).toBe(`H2 ${title}`);
+      expect(text(part(element, 'back'))).toBe('Volver a Primeros pasos');
+    });
+
+    it('stay finished, with nothing left to lead to', async () => {
+      const { element } = await opened({ [GET]: respond.json(path([read, read, read], { finishedAt: read.completedAt })) });
+      expect(text(part(element, 'path-progress'))).toBe('Completada el 3 ene 2027');
+      expect(part(element, 'path-continue')).toBeNull();
+    });
+
+    it('offer the next article at the end of each, and go back to the row of the last one read', async () => {
+      const { element } = await opened();
+      await click(element, row(element, KEY));
+      expect(text(part(element, 'next'))).toBe('Siguiente: Invite someone');
+      expect(part(element, 'next')?.classList).toContain('secondary'); // completing this one comes first, and does not block
+      await click(element, part(element, 'next'));
+      expect(headings(element)[0]).toBe('H2 Invite someone');
+      expect(focused(element)).toBe(shadow(element).querySelector('#article-title'));
+      expect(text(part(element, 'next'))).toBe('Siguiente: Cambiar la clave'); // the one that was skipped
+      await click(element, part(element, 'back'));
+      expect(headings(element)[0]).toBe('H2 Primeros pasos');
+      expect(focused(element)).toBe(row(element, INVITE));
+    });
+
+    it('are finished with their last article, which says so and leads back', async () => {
+      const finished = { finishedAt: read.completedAt };
+      const { element } = await opened({
+        'GET /v1/me/academy': [withPaths(summary(INVOICING, { title: 'Facturación al día', completedCount: 0 }), summary(FIRST_STEPS, { completedCount: 2 })), withPaths(summary(INVOICING, { title: 'Facturación al día', completedCount: 0 }), summary(FIRST_STEPS, { completedCount: 3, ...finished }))],
+        [GET]: [respond.json(path([read, null, read])), respond.json(path([read, read, read], finished))],
+        [`PUT /v1/me/articles/${KEY}/completion`]: respond.json(read),
+      });
+      await click(element, row(element, KEY));
+      expect([part(element, 'next'), part(element, 'to-path')]).toEqual([null, null]);
+      expect([part(element, 'path-done')?.getAttribute('role'), text(part(element, 'path-done'))]).toEqual(['status', '']);
+      await click(element, part(element, 'complete'));
+      expect(text(part(element, 'path-done'))).toBe('Completaste la ruta «Primeros pasos».');
+      await click(element, part(element, 'to-path'));
+      expect(headings(element)).toEqual(['H2 Primeros pasos']);
+      expect(text(part(element, 'path-progress'))).toBe('Completada el 3 ene 2027');
+      await click(element, part(element, 'back'));
+      expect(text(pathRow(element))).toContain('Completada el 3 ene 2027');
+    });
+
+    it('lead only back once finished, and an article that changed since is still the first thing to complete', async () => {
+      const { element } = await opened({ [GET]: respond.json(path([read, { ...read, updated: true }, read], { finishedAt: read.completedAt })), [`GET /v1/me/articles/${KEY}`]: respond.json({ ...article, completion: { ...read, updated: true } }) });
+      await click(element, row(element, INVITE));
+      expect([part(element, 'next'), text(part(element, 'path-done')), text(part(element, 'to-path'))]).toEqual([null, 'Completaste la ruta «Primeros pasos».', 'Volver a Primeros pasos']);
+      await click(element, part(element, 'to-path'));
+      await click(element, row(element, KEY));
+      expect([...shadow(element).querySelectorAll('.action')].map((button) => button.getAttribute('part'))).toEqual(['complete']);
+    });
+
+    it('stay where they were in the home, however far the customer goes', async () => {
+      const [ahead, behind] = [summary(INVOICING, { title: 'Facturación al día', completedCount: 0 }), summary(FIRST_STEPS, { completedCount: 0 })];
+      const { element } = await opened({
+        'GET /v1/me/academy': [withPaths(ahead, behind), withPaths(summary(TEAM, { title: 'Recién publicada' }), { ...behind, completedCount: 1 }, ahead)],
+        [`PUT /v1/me/articles/${KEY}/completion`]: respond.json(read),
+      });
+      await click(element, row(element, KEY));
+      await click(element, part(element, 'complete'));
+      await click(element, part(element, 'back'));
+      await click(element, part(element, 'back'));
+      expect(parts(element, 'path-button').map((button) => button.dataset['path'])).toEqual([INVOICING, FIRST_STEPS, TEAM]);
+      expect(focused(element)).toBe(pathRow(element));
+    });
+
+    it('say nothing of an article opened from elsewhere', async () => {
+      const { element } = await academy({ 'GET /v1/me/academy': withPaths(summary()) });
+      await click(element, row(element, KEY));
+      expect([part(element, 'next'), part(element, 'path-done'), part(element, 'to-path')]).toEqual([null, null, null]);
+    });
+
+    it('drop the answer to an earlier read that arrives late', async () => {
+      const { answer, waiting } = held();
+      const { element } = await opened({ [GET]: answer, [`PUT /v1/me/articles/${KEY}/completion`]: respond.json(read), [`PUT /v1/me/articles/${INVITE}/completion`]: respond.json(read) });
+      waiting[0]?.(respond.json(path([read, null, null])));
+      await settle(element);
+      await click(element, row(element, KEY));
+      await click(element, part(element, 'complete'));
+      await click(element, part(element, 'next'));
+      await click(element, part(element, 'complete'));
+      waiting[2]?.(respond.json(path([read, read, read], { finishedAt: read.completedAt })));
+      await settle(element);
+      waiting[1]?.(respond.json(path([read, read, null])));
+      await settle(element);
+      expect(text(part(element, 'path-done'))).toBe('Completaste la ruta «Primeros pasos».');
     });
   });
 

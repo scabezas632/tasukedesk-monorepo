@@ -17,6 +17,8 @@ export interface SuggestableArticle extends ArticleHead {
   readonly id: string;
   /** Which publication it is: what an article says never changes under the same number. */
   readonly number: number;
+  /** Its last publication with a change that matters to who had completed it, 0 for none (ADR-0170 §5). */
+  readonly mattersSince: number;
   readonly publishedAt: Date;
   readonly reviewOn: ReviewDay;
 }

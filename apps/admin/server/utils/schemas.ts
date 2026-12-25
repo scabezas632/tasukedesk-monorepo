@@ -546,7 +546,20 @@ export const createArticleBody = articleContent.extend({ productId: uuid }).stri
 /** `expectedVersion` is the version the agent read: the API refuses to write over a later one. */
 export const changeArticleBody = z.object({ expectedVersion: z.number().int().min(1) }).strict();
 export const saveArticleDraftBody = articleContent.extend(changeArticleBody.shape).strict();
+/** ADR-0170 §5: `changeMatters` tells whoever had completed the article that it changed since. */
+export const publishArticleBody = changeArticleBody.extend({ changeMatters: z.boolean().optional() }).strict();
+/** ADR-0170 §9: who completed an article or a learning path, page by page. */
+export const completerListQuery = z.object({ limit: z.coerce.number().int().min(1).max(100).optional(), cursor: z.string().min(1).max(200).optional() }).strict();
 export const changeArticleReviewBody = changeArticleBody.extend({ ownerId: uuid, reviewOn: z.iso.date().nullable() }).strict();
+
+// The learning paths of Dojo (ADR-0170 §5), in the same coarse bounds as the articles.
+export const learningPathParams = z.object({ id: uuid });
+export const learningPathListQuery = z.object({ productId: uuid }).strict();
+const learningPathContent = z.object({ title: z.string().max(480), description: z.string().max(1200), articleIds: z.array(uuid).max(50) });
+export const createLearningPathBody = learningPathContent.extend({ productId: uuid }).strict();
+export const saveLearningPathBody = learningPathContent.extend(changeArticleBody.shape).strict();
+/** Publishes, archives or restores it, at the version the agent read. */
+export const changeLearningPathBody = changeArticleBody;
 
 const cannedResponseComposer = z.enum(['CUSTOMER_REPLY', 'INTERNAL_NOTE', 'ESCALATION_NOTE']);
 /** `GET /api/canned-responses`: the replies a composer's picker offers (ADR-0080 §6); which of `ticketId` / `escalationId` goes with which composer is the API's to judge. */
