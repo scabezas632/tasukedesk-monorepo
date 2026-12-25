@@ -1,17 +1,15 @@
 import { generateKeyPairSync, randomBytes } from 'node:crypto';
 import type { ChildProcess } from 'node:child_process';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
-import { oidcProvider } from './ports';
+import { oidcProvider, setupPorts } from './ports';
 import { stopGroup, waitForFreePorts } from './processes';
 import { start, waitFor } from './stack';
 
 /**
  * ADR-0052 §4: a self-hosted installation that nobody claimed yet, for the browser test of «Configurar Tasuke». Its own API (no BOOTSTRAP_ADMIN_*, so it offers a setup code
  * and writes it to its log, which this stack reads), its own development identity provider (its OIDC client knows this panel's callback only) and its own panel on
- * PUBLIC_URL, next to the shared stack of the other specs. Ports: `E2E_SETUP_PORT` (API), +1 (panel), +2 (provider).
+ * PUBLIC_URL, next to the shared stack of the other specs (its ports: `setupPorts`).
  */
-const base = Number(process.env.E2E_SETUP_PORT ?? 3110);
-export const setupPorts = { api: base, admin: base + 1, idp: base + 2 };
 export const setupUrls = { api: `http://127.0.0.1:${setupPorts.api}`, admin: `http://localhost:${setupPorts.admin}`, idp: `http://127.0.0.1:${setupPorts.idp}` };
 
 export interface SetupStack {

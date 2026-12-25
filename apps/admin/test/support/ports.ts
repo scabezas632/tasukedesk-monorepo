@@ -9,8 +9,12 @@ export const ports = {
   /** A fake of Google's OAuth and Gmail endpoints (the API's `fake-google` script): the mailbox of the stack (ADR-0048), no real Google call. */
   google: Number(process.env.E2E_FAKE_GOOGLE_PORT ?? 3109),
   /** A fake of S3 (test code of the API): where the stack keeps the videos of the articles (ADR-0170 §1). */
-  s3: Number(process.env.E2E_FAKE_S3_PORT ?? 3110),
+  s3: Number(process.env.E2E_FAKE_S3_PORT ?? 3108),
 };
+
+const setupBase = Number(process.env.E2E_SETUP_PORT ?? 3110);
+/** The second stack, of the setup spec (`setup-stack.ts`), up at the same time as the shared one: `E2E_SETUP_PORT` (API), +1 (panel), +2 (provider). */
+export const setupPorts = { api: setupBase, admin: setupBase + 1, idp: setupBase + 2 };
 
 /** `localhost` for the panel and `127.0.0.1` for the provider: two different sites, as in production, so the cross-site form POST of the handoff is really exercised. */
 export const urls = {
