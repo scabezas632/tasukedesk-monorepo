@@ -21,6 +21,7 @@ import {
   productAgentListSchema,
   productAgentSchema,
   registerAgentRequestSchema,
+  searchAgentsRequestSchema,
 } from '../index.js';
 
 const ID = '00000000-0000-7000-8000-0000000000a1';
@@ -397,5 +398,17 @@ describe('productAgentListSchema and listProductAgentsQuerySchema (one page of G
     expect(listProductAgentsQuerySchema.safeParse({ productId: PRODUCT }).success).toBe(false);
     expect(listProductAgentsQuerySchema.safeParse({ limit: '0' }).success).toBe(false);
     expect(listProductAgentsQuerySchema.safeParse({ limit: '101' }).success).toBe(false);
+  });
+});
+
+// `POST /v1/agents/search` (ADR-0170 §9): a read whose text travels in the body, never in the URL.
+describe('searchAgentsRequestSchema', () => {
+  it('takes a text, an application, a product and a page, each optional, and trims the text', () => {
+    expect(searchAgentsRequestSchema.parse({})).toEqual({});
+    expect(searchAgentsRequestSchema.parse({ q: '  Ana ', application: 'KNOWLEDGE', productId: PRODUCT, limit: 100, cursor: 'abc' })).toEqual({ q: 'Ana', application: 'KNOWLEDGE', productId: PRODUCT, limit: 100, cursor: 'abc' });
+  });
+
+  it.each([{ q: '' }, { q: '   ' }, { q: 'a'.repeat(101) }, { application: 'ALL' }, { productId: 'x' }, { limit: 0 }, { limit: 101 }, { cursor: '' }, { name: 'Ana' }])('refuses %j', (body) => {
+    expect(searchAgentsRequestSchema.safeParse(body).success).toBe(false);
   });
 });

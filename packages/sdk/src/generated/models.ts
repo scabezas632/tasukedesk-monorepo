@@ -9448,6 +9448,35 @@ export interface SaveZendeskImportSetupRequest {
   mapping: ZendeskMapping;
 }
 
+export type SearchAgentsRequestApplication = typeof SearchAgentsRequestApplication[keyof typeof SearchAgentsRequestApplication];
+
+
+export const SearchAgentsRequestApplication = {
+  DESK: 'DESK',
+  KNOWLEDGE: 'KNOWLEDGE',
+} as const;
+
+export interface SearchAgentsRequest {
+  application?: SearchAgentsRequestApplication;
+  /**
+     * @minLength 1
+     * @maxLength 200
+     */
+  cursor?: string;
+  /**
+     * @minimum 1
+     * @maximum 100
+     */
+  limit?: number;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  productId?: string;
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  q?: string;
+}
+
 export type SearchArticlesRequestLanguage = typeof SearchArticlesRequestLanguage[keyof typeof SearchArticlesRequestLanguage];
 
 

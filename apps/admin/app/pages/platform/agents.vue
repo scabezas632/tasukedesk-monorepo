@@ -1,22 +1,17 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
-import type { Agent, IdentityProvider } from '@tasuke/sdk';
+import { computed } from 'vue';
+import type { IdentityProvider } from '@tasuke/sdk';
 import AgentsPanel from '../../components/platform/AgentsPanel.vue';
 import ConfigPage from '../../components/config/ConfigPage.vue';
-import UiTabs from '../../components/ui/UiTabs.vue';
+import { usePeople } from '../../composables/usePeople';
 import { invitationProvidersOf, issueAgentInvitation } from '../../utils/agent-invitations';
-import type { ApplicationId } from '../../utils/applications';
 import { problemCode } from '../../utils/problem';
 
 const { t } = useI18n();
 const api = useApi();
 useHead({ title: () => t('platform.agents.title') });
 
-// ADR-0170 §9: a person has one role in Desk and another in Dojo; the screen shows and gives those of the application chosen.
-const application = ref<ApplicationId>('desk');
-const applicationTabs = computed(() => (['desk', 'dojo'] as const).map((id) => ({ id, label: t(`shell.applications.${id}`) })));
-const chooseApplication = (id: string): void => void (application.value = id === 'dojo' ? 'dojo' : 'desk');
-const { agent, list, filter, products, screen, submit, retry, loadMoreError, stale } = usePlatformScreen<Agent>('/api/agents', application);
+const { agent, agents, search, application, productId, products, screen, loading, error, hasMore, loadingMore, loadMoreError, stale, submit, retry, loadMore, reload } = usePeople();
 // The sign-in providers the panel offers are the ones an identity can be linked for.
 const providers = useAsyncData('platform-providers', () => api<Array<{ name: string; label: string }>>('/api/auth/providers'));
 // ADR-0069 §2: an invitation is bound to a usable code-flow provider of the organization, the ones the API accepts, read from the organization's own list.
@@ -37,19 +32,11 @@ const issueInvitation = (agentId: string, provider: string) => issueAgentInvitat
     :code="screen.state === 'error' ? screen.code : undefined"
     @retry="retry"
   >
-    <template #controls>
-      <UiTabs
-        data-part="application"
-        :model-value="application"
-        :label="t('platform.agents.application')"
-        :tabs="applicationTabs"
-        @update:model-value="chooseApplication"
-      />
-    </template>
     <AgentsPanel
-      v-model:filter="filter"
-      :application="application"
-      :agents="list.state.items"
+      v-model:search="search"
+      v-model:application="application"
+      v-model:product-id="productId"
+      :agents="agents"
       :products="products"
       :providers="providers.data.value ?? []"
       :me-id="agent?.id"
@@ -58,15 +45,18 @@ const issueInvitation = (agentId: string, provider: string) => issueAgentInvitat
       :invite-providers="inviteProviders"
       :invite-providers-status="inviteProvidersStatus"
       :invite-providers-error="organizationProviders.error.value === undefined || organizationProviders.error.value === null ? undefined : problemCode(organizationProviders.error.value)"
-      :has-more="list.state.nextCursor !== null"
-      :loading-more="list.state.loadingMore"
+      :has-more="hasMore"
+      :loading-more="loadingMore"
       :load-more-error="loadMoreError"
       :stale="stale"
+      :loading="loading"
+      :error="error"
       :providers-status="providers.status.value === 'error' ? 'error' : providers.data.value === undefined || providers.data.value === null ? 'loading' : 'ready'"
       :providers-error="providers.error.value === undefined || providers.error.value === null ? undefined : problemCode(providers.error.value)"
-      @load-more="list.loadMore()"
-      @reload="list.reload()"
-      @invited="list.reload()"
+      @load-more="loadMore()"
+      @reload="reload()"
+      @retry="retry()"
+      @invited="reload()"
       @retry-invite-providers="() => void organizationProviders.refresh()"
       @retry-providers="() => void providers.refresh()"
     />

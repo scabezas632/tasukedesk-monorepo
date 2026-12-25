@@ -4,11 +4,12 @@ import type { Clock } from '../../shared/kernel/clock.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
+import { nameWords } from './agent-search.js';
 import { InsufficientRoleError, InvalidListQueryError } from '../domain/identity.errors.js';
 import type { AgentAdministrationPolicy } from './agent-administration.policy.js';
 import type { AgentInvitationStore } from './ports/agent-invitations.js';
 import { withInvitations } from './ports/agent.reader.js';
-import type { AdministeredAgentRow, AgentReader, RoleApplication } from './ports/agent.reader.js';
+import type { AdministeredAgentRow, AgentListCriteria, AgentReader, RoleApplication } from './ports/agent.reader.js';
 
 export interface ListAgentsQuery {
   readonly actor: ActorRef;
@@ -16,6 +17,11 @@ export interface ListAgentsQuery {
   readonly productId?: string;
   /** ADR-0170 §9: the application that role is held in; DESK when it is not given. */
   readonly application?: RoleApplication;
+  /**
+   * A search (`POST /v1/agents/search`): `q` finds by name, and `productId` and `application` narrow each on its own (any application, any product). Without it the
+   * filters are those of the listing.
+   */
+  readonly search?: { readonly q?: string };
   /** Rows per page, 1 to 100; 25 when it is not given. */
   readonly limit?: number;
   /** Where the previous page ended: the `nextCursor` it answered. */
@@ -29,6 +35,12 @@ export interface AgentPage {
 }
 
 export type ListAgentsError = InsufficientRoleError | InvalidListQueryError;
+
+const filtersOf = ({ search, application }: ListAgentsQuery, productId: string | undefined): Omit<AgentListCriteria, 'limit' | 'after'> => {
+  if (search === undefined) return { ...(productId === undefined ? {} : { productId }), ...(application === undefined ? {} : { application }) };
+  const holding = { ...(productId === undefined ? {} : { productId }), ...(application === undefined ? {} : { application }) };
+  return { ...(Object.keys(holding).length === 0 ? {} : { holding }), ...(search.q === undefined ? {} : { words: nameWords(search.q) }) };
+};
 
 /**
  * The agents, newest first, a page at a time (docs/04 "Administración"). ADR-0017 and ADR-0036: a TENANT_ADMIN reads them all, optionally those of one product; a
@@ -61,8 +73,7 @@ export class ListAgents {
     const rows = await this.reader.page({
       limit: bounds.limit + 1,
       ...(bounds.after === undefined ? {} : { after: bounds.after }),
-      ...(productId === undefined ? {} : { productId }),
-      ...(query.application === undefined ? {} : { application: query.application }),
+      ...filtersOf(query, productId),
     });
     const page = pageOf(rows, bounds.limit);
     const items = page.items.map((row) => readable.view(row));

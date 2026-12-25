@@ -58,7 +58,23 @@ export type Agent = z.infer<typeof agentSchema>;
 export const listAgentsQuerySchema = z.strictObject({ productId: id.optional(), application: z.enum(['DESK', 'KNOWLEDGE']).optional(), limit: pageLimitSchema, cursor: pageCursorSchema }); // no component of its own: the document expands the properties of a query schema into the parameters
 export type ListAgentsQuery = z.infer<typeof listAgentsQuerySchema>;
 
-/** One page of `GET /v1/agents`: the agents, newest first, and where the next page begins (`null` when this one was the last). */
+/**
+ * `POST /v1/agents/search`: a READ whose text travels in the body, never in the URL. `q` is the beginning of words of a display name; `application` alone finds who holds a
+ * role in it in any product, `productId` alone who holds a role in it in any application, both a role in that product in that application. It writes nothing and answers 200
+ * with the page of `GET /v1/agents`. STRICT.
+ */
+export const searchAgentsRequestSchema = z
+  .strictObject({
+    q: z.string().trim().min(1).max(100).optional(),
+    application: z.enum(['DESK', 'KNOWLEDGE']).optional(),
+    productId: id.optional(),
+    limit: z.number().int().min(1).max(100).optional(),
+    cursor: pageCursorSchema,
+  })
+  .meta({ id: 'SearchAgentsRequest' });
+export type SearchAgentsRequest = z.infer<typeof searchAgentsRequestSchema>;
+
+/** One page of `GET /v1/agents` or of `POST /v1/agents/search`: the agents, newest first, and where the next page begins (`null` when this one was the last). */
 export const agentListSchema = z.object({ items: z.array(agentSchema), nextCursor: z.string().nullable() }).meta({ id: 'AgentList' });
 export type AgentList = z.infer<typeof agentListSchema>;
 

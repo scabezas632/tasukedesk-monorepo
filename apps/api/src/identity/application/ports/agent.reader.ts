@@ -43,6 +43,12 @@ export interface AgentListCriteria {
   readonly productId?: string;
   /** The application the role in `productId` is held in: DESK when it is not given. Without a product it narrows nothing. */
   readonly application?: RoleApplication;
+  /**
+   * The search's filter by role, each part on its own: a role in this application, in any product; a role in this product, in any application; both, the two together.
+   */
+  readonly holding?: { readonly application?: RoleApplication; readonly productId?: string };
+  /** Only the agents whose name has a word beginning with each of these (`nameWords`), ignoring case and accents. An empty list matches nobody. */
+  readonly words?: readonly string[];
   /** Where the previous page ended: the id of its last row; the first page has none. */
   readonly after?: string;
   /** The most rows to answer, newest first. */

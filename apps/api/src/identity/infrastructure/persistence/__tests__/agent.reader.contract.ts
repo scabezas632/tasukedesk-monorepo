@@ -5,7 +5,7 @@ import { expectOk } from '../../../../../test/support/result.js';
 import type { KnowledgeRole, ProductRole } from '../../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
 import type { DomainContext } from '../../../../shared/kernel/domain-context.js';
-import type { AgentReader } from '../../../application/ports/agent.reader.js';
+import type { AgentListCriteria, AgentReader } from '../../../application/ports/agent.reader.js';
 import { Agent } from '../../../domain/agent.js';
 import type { AgentRepository } from '../../../domain/agent.repository.js';
 import { inTenant, OTHER_TENANT_ID, TEST_TENANT_ID, contextOfCurrentTenant } from '../../../../../test/support/tenant.js';
@@ -51,7 +51,7 @@ export function agentReaderContract(make: () => Promise<AgentReaderWorld>): void
     expectOk(await world.repository.save(agent));
     return agent.id;
   };
-  const idsOf = async (criteria: { productId?: string; application?: 'DESK' | 'KNOWLEDGE'; after?: string; limit: number }): Promise<string[]> => (await world.reader.page(criteria)).map((row) => row.id);
+  const idsOf = async (criteria: AgentListCriteria): Promise<string[]> => (await world.reader.page(criteria)).map((row) => row.id);
 
   describe('AgentReader contract', () => {
     it('lists the agents newest first, a page at a time, each one once', async () => {
@@ -96,6 +96,49 @@ export function agentReaderContract(make: () => Promise<AgentReaderWorld>): void
       expect(await idsOf({ productId: PRODUCT_A, application: 'KNOWLEDGE', limit: 1, after: writer })).toEqual([both]);
       expect(await idsOf({ productId: PRODUCT_B, application: 'KNOWLEDGE', limit: 10 })).toEqual([elsewhere]);
       expect((await world.reader.findById(both)).unwrap()).toMatchObject({ memberships: [{ productId: PRODUCT_A, role: 'SUPERVISOR' }], knowledgeMemberships: [{ productId: PRODUCT_A, role: 'EDITOR' }] });
+    });
+
+    // «Personas» finds people by name and by any application and any product (`POST /v1/agents/search`).
+    it('narrows by what a person holds: an application in any product, a product in any application, or both', async () => {
+      const desk = await seed('Desk', { roles: [[PRODUCT_A, 'AGENT']] });
+      const writer = await seed('Writer', { knowledgeRoles: [[PRODUCT_B, 'AUTHOR']] });
+      const owner = await seed('Owner', { roles: [[PRODUCT_B, 'PRODUCT_ADMIN']] });
+      await seed('Nobody');
+      expect(await idsOf({ holding: { application: 'DESK' }, limit: 10 })).toEqual([owner, desk]);
+      expect(await idsOf({ holding: { application: 'KNOWLEDGE' }, limit: 10 })).toEqual([owner, writer]); // the PRODUCT_ADMIN of Desk counts in Dojo too
+      expect(await idsOf({ holding: { productId: PRODUCT_B }, limit: 10 })).toEqual([owner, writer]);
+      expect(await idsOf({ holding: { productId: PRODUCT_A }, limit: 10 })).toEqual([desk]);
+      expect(await idsOf({ holding: { productId: PRODUCT_B, application: 'DESK' }, limit: 10 })).toEqual([owner]);
+      expect(await idsOf({ holding: { productId: PRODUCT_B, application: 'KNOWLEDGE' }, limit: 10 })).toEqual([owner, writer]);
+      expect(await idsOf({ holding: { productId: PRODUCT_A, application: 'KNOWLEDGE' }, limit: 10 })).toEqual([]);
+      expect(await idsOf({ holding: { application: 'DESK' }, limit: 1, after: owner })).toEqual([desk]);
+      expect(await idsOf({ holding: { productId: 'ada@example.test' }, limit: 10 })).toEqual([]);
+    });
+
+    it('matches every word typed to the beginning of a word of the name, ignoring case and accents', async () => {
+      const ana = await seed('Ana García');
+      const andres = await seed('Andrés Peña');
+      const decomposed = await seed('Zoe\u0301 Garci\u0301a'); // the accents apart, as some systems store them
+      const upper = await seed('ÁNGELA ÑUÑEZ');
+      expect(await idsOf({ words: ['garcia', 'an'], limit: 10 })).toEqual([ana]);
+      expect(await idsOf({ words: ['garcia'], limit: 10 })).toEqual([decomposed, ana]);
+      expect(await idsOf({ words: ['garcia', 'zoe'], limit: 10 })).toEqual([decomposed]);
+      expect(await idsOf({ words: ['an'], limit: 10 })).toEqual([upper, andres, ana]);
+      expect(await idsOf({ words: ['pena'], limit: 10 })).toEqual([andres]);
+      expect(await idsOf({ words: ['nunez'], limit: 10 })).toEqual([upper]);
+      expect(await idsOf({ words: ['arcia'], limit: 10 })).toEqual([]); // the beginning of a word, never its middle
+      expect(await idsOf({ words: ['cia'], limit: 10 })).toEqual([]);
+      expect(await idsOf({ words: [], limit: 10 })).toEqual([]); // a text without a word finds nobody
+      expect(await idsOf({ words: ['.*'], limit: 10 })).toEqual([]); // nothing typed is read as an expression
+      expect(await idsOf({ words: ['an'], limit: 1, after: upper })).toEqual([andres]);
+    });
+
+    it('combines the words with what the person holds, within the tenant', async () => {
+      const here = await seed('Ana Rojas', { roles: [[PRODUCT_A, 'AGENT']] });
+      await seed('Ana Soto');
+      await inTenant(OTHER_TENANT_ID, () => seed('Ana Vidal', { roles: [[PRODUCT_A, 'AGENT']] }));
+      expect(await idsOf({ words: ['ana'], holding: { productId: PRODUCT_A }, limit: 10 })).toEqual([here]);
+      expect(await idsOf({ words: ['vidal'], limit: 10 })).toEqual([]);
     });
 
     it('lists the inactive agents too, and says so', async () => {

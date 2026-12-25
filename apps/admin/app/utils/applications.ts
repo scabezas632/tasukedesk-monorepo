@@ -1,4 +1,5 @@
 import type { AgentMe } from '@tasuke/sdk';
+import type { IconName } from '../components/ui/icons';
 import { initialViewPath } from './initial-view';
 import { pagePath } from './navigation';
 
@@ -7,6 +8,14 @@ import { pagePath } from './navigation';
  * `knowledge`.
  */
 export type ApplicationId = 'desk' | 'dojo';
+
+/** Every application, in the order the panel lists them. */
+export const APPLICATIONS: readonly ApplicationId[] = ['desk', 'dojo'];
+
+export const APPLICATION_ICONS: Readonly<Record<ApplicationId, IconName>> = { desk: 'inbox', dojo: 'book' };
+
+/** How the API names each one. */
+export const APPLICATION_API_CODES: Readonly<Record<ApplicationId, 'DESK' | 'KNOWLEDGE'>> = { desk: 'DESK', dojo: 'KNOWLEDGE' };
 
 /** Where each application starts. Desk starts at the root, which lands on the agent's initial view. */
 export const APPLICATION_HOME: Readonly<Record<ApplicationId, string>> = { desk: '/', dojo: '/dojo' };

@@ -25,7 +25,7 @@ const ok: ConfigOutcome = { ok: true };
 function make(options: { list?: Agent[]; submit?: (action: ConfigAction) => Promise<ConfigOutcome>; props?: Record<string, unknown> } = {}) {
   const submit = options.submit ?? vi.fn(() => Promise.resolve(ok));
   const wrapper = mount(AgentsPanel, {
-    props: { agents: options.list ?? agents, products, providers, meId: 'me', submit, filter: '', hasMore: false, loadingMore: false, issueInvitation: vi.fn(), ...options.props },
+    props: { agents: options.list ?? agents, products, providers, meId: 'me', submit, search: '', application: '', productId: '', hasMore: false, loadingMore: false, issueInvitation: vi.fn(), ...options.props },
     attachTo: document.body,
   });
   return { wrapper, submit: submit as ReturnType<typeof vi.fn> };
@@ -40,29 +40,47 @@ const press = async (target: Row, part: string) => {
   await target.get(`[data-part="${part}"]`).trigger('click');
   await flushPromises();
 };
+/** The words under a name: only the facts that apply. */
+const facts = (wrapper: W, name: string) => row(wrapper, name).find('[data-part="facts"]');
+/** The choices of an option-card group of a dialog, by their words. */
+const choices = (dialog: ReturnType<typeof dialogOf>, part: string) => dialog.findAll(`[data-part="${part}"] [data-part="option-card"]`).map((card) => card.get('.option__label').text());
+const chosen = (dialog: ReturnType<typeof dialogOf>, part: string) => (dialog.get(`[data-part="${part}"] input:checked`).element as HTMLInputElement).value;
+const choose = async (dialog: ReturnType<typeof dialogOf>, part: string, value: string) => void (await dialog.get(`[data-part="${part}"] input[value="${value}"]`).setValue(true));
 const submitForm = async (dialog: ReturnType<typeof dialogOf>) => {
   await dialog.get('form').trigger('submit');
   await flushPromises();
 };
 
-describe('the agents of the platform', () => {
-  it('lists them by name with their roles by product name and their identities by provider, never an e-mail', () => {
+describe('the people of the organization', () => {
+  it('lists them by name, each role by its product in the line of its application, never an e-mail nor the accounts they sign in with', () => {
     const { wrapper } = make();
     expect(wrapper.findAll('tbody [data-part="name"]').map((n) => n.text())).toEqual(['Ada Admin', 'Barbara', 'Carlos']);
-    expect(row(wrapper, 'Barbara').get('[data-part="role"]').text()).toContain('iBuilder · Supervisor');
-    expect(row(wrapper, 'Barbara').get('[data-part="provider"]').text()).toBe('dev-idp');
-    expect(row(wrapper, 'Carlos').get('[data-part="no-roles"]').text()).toBe(es.platform.agents.noRoles);
-    expect(row(wrapper, 'Carlos').get('[data-part="no-identities"]').text()).toBe(es.platform.agents.noIdentities);
+    expect(row(wrapper, 'Barbara').findAll('[data-part="access"]').map((line) => [line.get('[data-part="application"]').text(), line.findAll('[data-part="role"] .chip__text').map((chip) => chip.text())])).toEqual([['Desk', ['iBuilder · Supervisor']]]);
+    expect(row(wrapper, 'Carlos').get('[data-part="no-roles"]').text()).toBe('Sin rol en un producto');
+    expect(wrapper.text()).not.toContain('dev-idp');
     expect(wrapper.text()).not.toContain('@');
     wrapper.unmount();
   });
 
-  it('says in words who you are, who is a platform administrator and who was deactivated', () => {
+  it('names its columns, the one of the actions too', () => {
     const { wrapper } = make();
-    expect(row(wrapper, 'Ada Admin').get('[data-part="you"]').text()).toBe(es.platform.agents.you);
-    expect(row(wrapper, 'Ada Admin').get('[data-part="platform-admin"]').text()).toBe(es.platform.agents.platformAdmin);
-    expect(row(wrapper, 'Carlos').get('[data-part="inactive"]').text()).toBe(es.platform.agents.inactive);
-    expect(row(wrapper, 'Barbara').find('[data-part="platform-admin"]').exists()).toBe(false);
+    expect(wrapper.findAll('thead th').map((th) => th.text())).toEqual(['Persona', 'Accesos', 'Acciones']);
+    wrapper.unmount();
+  });
+
+  it('says in words, under the name, only what applies: you, administers the organization, deactivated, cannot sign in yet, invited', () => {
+    const list = [
+      ...agents,
+      agent({ id: 'a4', displayName: 'Dora' }),
+      agent({ id: 'a5', displayName: 'Elsa', invitation: { expiresAt: '2026-10-22T12:00:00.000Z' } }),
+    ];
+    const { wrapper } = make({ list });
+    expect(facts(wrapper, 'Ada Admin').text()).toBe('Tú, administra la organización');
+    expect(facts(wrapper, 'Carlos').text()).toBe('Desactivado');
+    expect(facts(wrapper, 'Dora').text()).toBe('Todavía no puede entrar');
+    expect(facts(wrapper, 'Elsa').text()).toContain('Invitación enviada, vence el');
+    expect(facts(wrapper, 'Elsa').text()).toContain('2026');
+    expect(facts(wrapper, 'Barbara').exists()).toBe(false);
     wrapper.unmount();
   });
 
@@ -72,22 +90,15 @@ describe('the agents of the platform', () => {
     wrapper.unmount();
   });
 
-  it('labels every cell for the phone layout', () => {
-    const { wrapper } = make();
-    expect(row(wrapper, 'Barbara').findAll('td').map((cell) => cell.attributes('data-label'))).toEqual(['Persona', 'Roles', 'Identidades', 'Acciones']);
-    wrapper.unmount();
-  });
-
-  it('offers no change on your own account but linking an identity or inviting to link one, and says why', () => {
+  it('offers no change on your own account but linking an identity or inviting to link one, in its menu, which says why', async () => {
     const { wrapper } = make();
     const mine = row(wrapper, 'Ada Admin');
-    expect(mine.find('[data-part="grant-role"]').exists()).toBe(false);
-    expect(mine.find('[data-part="toggle-platform-admin"]').exists()).toBe(false);
-    expect(mine.find('[data-part="deactivate"]').exists()).toBe(false);
+    expect(mine.findAll('[data-part="actions"] > button')).toHaveLength(0);
     expect(mine.find('[data-part="revoke-role"]').exists()).toBe(false);
-    expect(mine.find('[data-part="invite"]').exists()).toBe(true);
-    expect(mine.find('[data-part="link-identity"]').exists()).toBe(true);
-    expect(mine.get('[data-part="self-note"]').text()).toBe(es.platform.agents.selfNote);
+    await openMore(wrapper, 'Ada Admin');
+    const menu = row(wrapper, 'Ada Admin').get('[data-part="menu-panel"]');
+    expect(menu.findAll('button').map((b) => b.attributes('data-part'))).toEqual(['link-identity', 'invite']);
+    expect(menu.get('[data-part="self-note"]').text()).toBe(es.platform.agents.selfNote);
     wrapper.unmount();
   });
 
@@ -99,21 +110,67 @@ describe('the agents of the platform', () => {
     wrapper.unmount();
   });
 
-  it('teaches how to start when there are no agents, and says so when the filter finds none', () => {
+  it('teaches how to start when there are no people, and says so when the search or a filter finds none', () => {
     const { wrapper } = make({ list: [] });
     expect(wrapper.text()).toContain(es.platform.agents.empty.title);
     expect(wrapper.find('table').exists()).toBe(false);
     wrapper.unmount();
-    const filtered = make({ list: [], props: { filter: 'p1' } });
-    expect(filtered.wrapper.text()).toContain(es.platform.agents.emptyFiltered.title);
-    filtered.wrapper.unmount();
+    for (const props of [{ search: 'zz' }, { application: 'dojo' }, { productId: 'p1' }]) {
+      const narrowed = make({ list: [], props });
+      expect(narrowed.wrapper.text()).toContain(es.platform.agents.emptyFiltered.title);
+      narrowed.wrapper.unmount();
+    }
   });
 
-  it('filters by product through its parent and loads more on request', async () => {
+  it('keeps the filters in sight while it reads or could not read, and offers to read again', async () => {
+    const reading = make({ list: [], props: { loading: true } });
+    expect(reading.wrapper.find('[data-part="search"]').exists()).toBe(true);
+    expect(reading.wrapper.find('table').exists()).toBe(false);
+    expect(reading.wrapper.text()).not.toContain(es.platform.agents.empty.title);
+    reading.wrapper.unmount();
+    const failed = make({ list: [], props: { error: 'API_UNREACHABLE', search: 'ana' } });
+    expect(failed.wrapper.text()).toContain(es.errors.API_UNREACHABLE);
+    await failed.wrapper.get('[data-part="retry"]').trigger('click');
+    expect(failed.wrapper.emitted('retry')).toHaveLength(1);
+    failed.wrapper.unmount();
+  });
+
+  it('finds by name and narrows by any application and any product, through its parent', async () => {
+    const { wrapper } = make();
+    const search = wrapper.get('[data-part="search"] input');
+    expect(search.attributes('maxlength')).toBe('100');
+    expect(wrapper.get('[data-part="search"] label').text()).toBe('Buscar por nombre');
+    await search.setValue('ana');
+    expect(wrapper.findAll('[data-part="application-filter"] option').map((o) => o.text())).toEqual(['Todas las aplicaciones', 'Desk', 'Dojo']);
+    expect(wrapper.findAll('[data-part="product-filter"] option').map((o) => o.text())).toEqual(['Todos los productos', 'Alfa', 'iBuilder', 'Zeta']);
+    await wrapper.get('[data-part="application-filter"] select').setValue('dojo');
+    await wrapper.get('[data-part="product-filter"] select').setValue('p2');
+    expect(wrapper.emitted('update:search')).toEqual([['ana']]);
+    expect(wrapper.emitted('update:application')).toEqual([['dojo']]);
+    expect(wrapper.emitted('update:productId')).toEqual([['p2']]);
+    wrapper.unmount();
+  });
+
+  it('opens the two selects from «Filtrar» on a phone, says how many are on, and closes with Escape', async () => {
+    const { wrapper } = make({ props: { application: 'dojo', productId: 'p1' } });
+    const toggle = wrapper.get('[data-part="filters-toggle"]');
+    expect(toggle.text()).toBe('Filtrar (2)');
+    expect(toggle.attributes('aria-expanded')).toBe('false');
+    const panel = wrapper.get(`#${toggle.attributes('aria-controls')}`);
+    await toggle.trigger('click');
+    expect(toggle.attributes('aria-expanded')).toBe('true');
+    expect(panel.classes()).toContain('filters__selects--open');
+    await panel.get('select').trigger('keydown', { key: 'Escape' });
+    expect(toggle.attributes('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(toggle.element);
+    wrapper.unmount();
+    const none = make();
+    expect(none.wrapper.get('[data-part="filters-toggle"]').text()).toBe('Filtrar');
+    none.wrapper.unmount();
+  });
+
+  it('loads more on request', async () => {
     const { wrapper } = make({ props: { hasMore: true } });
-    expect(wrapper.findAll('[data-part="filter"] option').map((o) => o.text())).toEqual([es.platform.agents.filterAll, 'Alfa', 'iBuilder', 'Zeta']);
-    await wrapper.get('[data-part="filter"] select').setValue('p2');
-    expect(wrapper.emitted('update:filter')).toEqual([['p2']]);
     await wrapper.get('[data-part="load-more"]').trigger('click');
     expect(wrapper.emitted('load-more')).toHaveLength(1);
     wrapper.unmount();
@@ -152,9 +209,10 @@ describe('the actions of a row', () => {
     wrapper.unmount();
   });
 
-  it('leaves the two actions of your own account in the row, with no menu', () => {
-    const { wrapper } = make();
-    expect(inline(wrapper, 'Ada Admin')).toEqual(['link-identity', 'invite']);
+  it('names the button that stays in the row «Invitar», or «Dar un rol»', () => {
+    const { wrapper } = make({ list: [agent({ id: 'a4', displayName: 'Dora' }), agent({ id: 'a2', displayName: 'Barbara', identities: [{ provider: 'dev-idp' }] })] });
+    expect(row(wrapper, 'Dora').get('[data-part="invite"]').text()).toBe('Invitar');
+    expect(row(wrapper, 'Barbara').get('[data-part="grant-role"]').text()).toBe('Dar un rol');
     wrapper.unmount();
   });
 
@@ -174,9 +232,8 @@ describe('the actions of a row', () => {
     wrapper.unmount();
   });
 
-  it('has no menu on your own account nor on a deactivated agent', () => {
+  it('has no menu on a deactivated agent', () => {
     const { wrapper } = make();
-    expect(row(wrapper, 'Ada Admin').find('[data-part="more-actions"]').exists()).toBe(false);
     expect(row(wrapper, 'Carlos').find('[data-part="more-actions"]').exists()).toBe(false);
     wrapper.unmount();
   });
@@ -220,6 +277,7 @@ describe('one row per agent', () => {
     const rows = wrapper.findAll('tbody tr');
     expect(rows).toHaveLength(2);
     expect(rows[0]!.findAll('[data-part="role"]')).toHaveLength(2);
+    expect(rows[0]!.findAll('[data-part="application"]').map((line) => line.text())).toEqual(['Desk', 'Todas']);
     expect(rows[1]!.findAll('[data-part="role"]')).toHaveLength(1);
     wrapper.unmount();
   });
@@ -336,13 +394,18 @@ describe('changing a role', () => {
     wrapper.unmount();
   });
 
-  it('starts on the current role, offers the three, and sends the new one for that product', async () => {
+  it('starts on the current role, offers the four with a line each, and sends the new one for that product', async () => {
     const { wrapper, submit } = make();
     const dialog = await open(wrapper);
-    const select = dialog.get('[data-part="role"] select');
-    expect((select.element as HTMLSelectElement).value).toBe('SUPERVISOR');
-    expect(dialog.findAll('[data-part="role"] option').map((o) => o.text())).toEqual(['Lector', 'Agente', 'Supervisor', 'Administrador del producto']);
-    await select.setValue('PRODUCT_ADMIN');
+    expect(chosen(dialog, 'role-choice')).toBe('SUPERVISOR');
+    expect(choices(dialog, 'role-choice')).toEqual(['Lector', 'Agente', 'Supervisor', 'Administrador del producto']);
+    expect(dialog.findAll('.option__hint').map((hint) => hint.text())).toEqual([
+      'Ve los tickets del producto, sin cambiarlos.',
+      'Atiende los tickets de sus equipos.',
+      'Además ve todos los equipos y reasigna.',
+      'Además lo configura. Vale para todas las aplicaciones.',
+    ]);
+    await choose(dialog, 'role-choice', 'PRODUCT_ADMIN');
     await submitForm(dialog);
     expect(submit).toHaveBeenCalledWith({ kind: 'agent.changeRole', agentId: 'a2', productId: 'p1', role: 'PRODUCT_ADMIN' });
     expect((dialog.element as HTMLDialogElement).open).toBe(false);
@@ -361,20 +424,20 @@ describe('changing a role', () => {
   it('says why the API refused and keeps the choice', async () => {
     const { wrapper } = make({ submit: vi.fn(() => Promise.resolve<ConfigOutcome>({ ok: false, code: 'MEMBERSHIP_NOT_FOUND' })) });
     const dialog = await open(wrapper);
-    await dialog.get('[data-part="role"] select').setValue('AGENT');
+    await choose(dialog, 'role-choice', 'AGENT');
     await submitForm(dialog);
     expect(dialog.get('[data-part="error"]').text()).toBe(es.errors.MEMBERSHIP_NOT_FOUND);
-    expect((dialog.get('[data-part="role"] select').element as HTMLSelectElement).value).toBe('AGENT');
+    expect(chosen(dialog, 'role-choice')).toBe('AGENT');
     wrapper.unmount();
   });
 
   it('starts again from the current role each time it is opened', async () => {
     const { wrapper } = make();
     let dialog = await open(wrapper);
-    await dialog.get('[data-part="role"] select').setValue('AGENT');
+    await choose(dialog, 'role-choice', 'AGENT');
     await dialog.get('[data-part="cancel"]').trigger('click');
     dialog = await open(wrapper);
-    expect((dialog.get('[data-part="role"] select').element as HTMLSelectElement).value).toBe('SUPERVISOR');
+    expect(chosen(dialog, 'role-choice')).toBe('SUPERVISOR');
     wrapper.unmount();
   });
 });
@@ -419,67 +482,117 @@ describe('a list that could not be read again', () => {
   });
 });
 
+const twoProducts = [...products.filter((product) => product.active), { id: 'p4', name: 'Beta', prefix: 'BET', active: true }];
+
 describe('giving a role', () => {
   const open = async (wrapper: W, name: string) => {
     await press(row(wrapper, name), 'grant-role');
     return dialogOf(wrapper, `Dar un rol a ${name}`);
   };
+  const productOptions = (dialog: ReturnType<typeof dialogOf>) => dialog.findAll('[data-part="product"] option').map((o) => o.text());
+  const productValue = (dialog: ReturnType<typeof dialogOf>) => (dialog.get('[data-part="product"] select').element as HTMLSelectElement).value;
+  const makeTwo = (props: Record<string, unknown> = {}, submit?: (action: ConfigAction) => Promise<ConfigOutcome>) => make({ props: { products: twoProducts, ...props }, ...(submit === undefined ? {} : { submit }) });
 
-  it('offers the active products where the agent has no role, by name, and the three roles', async () => {
+  it('asks the application, the product and the role, explaining each, starting on Desk and Agent', async () => {
+    const { wrapper } = makeTwo();
+    const dialog = await open(wrapper, 'Barbara');
+    expect(choices(dialog, 'application-choice')).toEqual(['Desk', 'Dojo']);
+    expect(dialog.get('[data-part="application-choice"]').text()).toContain('Tickets y respuestas a los clientes');
+    expect(dialog.get('[data-part="application-choice"]').text()).toContain('Artículos, rutas y certificados');
+    expect(chosen(dialog, 'application-choice')).toBe('desk');
+    expect(productOptions(dialog)).toEqual([es.platform.agents.productChoose, 'Alfa', 'Beta']);
+    expect(choices(dialog, 'role-choice')).toEqual(['Lector', 'Agente', 'Supervisor', 'Administrador del producto']);
+    expect(chosen(dialog, 'role-choice')).toBe('AGENT');
+    wrapper.unmount();
+  });
+
+  it('changes the products and the roles with the application, Author unless another is chosen', async () => {
+    const { wrapper, submit } = makeTwo();
+    const dialog = await open(wrapper, 'Barbara');
+    await choose(dialog, 'application-choice', 'dojo');
+    expect(productOptions(dialog)).toEqual([es.platform.agents.productChoose, 'Alfa', 'Beta', 'iBuilder']);
+    expect(choices(dialog, 'role-choice')).toEqual(['Autor', 'Editor']);
+    expect(chosen(dialog, 'role-choice')).toBe('AUTHOR');
+    await dialog.get('[data-part="product"] select').setValue('p1');
+    await submitForm(dialog);
+    expect(submit).toHaveBeenCalledWith({ kind: 'agent.grantKnowledgeRole', agentId: 'a2', productId: 'p1', role: 'AUTHOR' });
+    wrapper.unmount();
+  });
+
+  it('starts on the application of the filter', async () => {
+    const { wrapper } = makeTwo({ application: 'dojo' });
+    const dialog = await open(wrapper, 'Barbara');
+    expect(chosen(dialog, 'application-choice')).toBe('dojo');
+    expect(chosen(dialog, 'role-choice')).toBe('AUTHOR');
+    wrapper.unmount();
+  });
+
+  it('chooses the product when there is only one', async () => {
     const { wrapper } = make();
     const dialog = await open(wrapper, 'Barbara');
-    expect(dialog.findAll('[data-part="product"] option').map((o) => o.text())).toEqual([es.platform.agents.productChoose, 'Alfa']);
-    expect(dialog.findAll('[data-part="role"] option').map((o) => o.text())).toEqual(['Lector', 'Agente', 'Supervisor', 'Administrador del producto']);
+    expect(productValue(dialog)).toBe('p2');
     wrapper.unmount();
   });
 
   it('sends the product and the role chosen, and closes', async () => {
-    const { wrapper, submit } = make();
+    const { wrapper, submit } = makeTwo();
     const dialog = await open(wrapper, 'Barbara');
     await dialog.get('[data-part="product"] select').setValue('p2');
-    await dialog.get('[data-part="role"] select').setValue('PRODUCT_ADMIN');
+    await choose(dialog, 'role-choice', 'PRODUCT_ADMIN');
     await submitForm(dialog);
     expect(submit).toHaveBeenCalledWith({ kind: 'agent.grantRole', agentId: 'a2', productId: 'p2', role: 'PRODUCT_ADMIN' });
     expect((dialog.element as HTMLDialogElement).open).toBe(false);
     wrapper.unmount();
   });
 
-  it('asks for a product before sending, and starts with the role Agent', async () => {
-    const { wrapper, submit } = make();
+  it('asks for a product before sending', async () => {
+    const { wrapper, submit } = makeTwo();
     const dialog = await open(wrapper, 'Barbara');
-    expect((dialog.get('[data-part="role"] select').element as HTMLSelectElement).value).toBe('AGENT');
     await submitForm(dialog);
     expect(dialog.text()).toContain(es.platform.agents.productRequired);
     expect(submit).not.toHaveBeenCalled();
     wrapper.unmount();
   });
 
-  it('says there is nowhere left to give a role, and sends nothing', async () => {
-    const { wrapper, submit } = make({ list: [agent({ id: 'a2', displayName: 'Barbara', memberships: [{ productId: 'p1', role: 'AGENT' }, { productId: 'p2', role: 'AGENT' }] })] });
+  it('says there is nowhere left to give a role in that application, and sends nothing', async () => {
+    const { wrapper, submit } = make({ list: [agent({ id: 'a2', displayName: 'Barbara', identities: [{ provider: 'dev-idp' }], memberships: [{ productId: 'p1', role: 'AGENT' }, { productId: 'p2', role: 'AGENT' }] })] });
     const dialog = await open(wrapper, 'Barbara');
-    expect(dialog.get('[data-part="no-products"]').text()).toBe('Barbara ya tiene un rol en todos los productos activos.');
+    expect(dialog.get('[data-part="no-products"]').text()).toBe('Barbara ya tiene un rol en todos los productos activos de Desk.');
+    expect(dialog.find('[data-part="role-choice"]').exists()).toBe(false);
     await submitForm(dialog);
     expect(submit).not.toHaveBeenCalled();
+    await choose(dialog, 'application-choice', 'dojo');
+    expect(dialog.find('[data-part="no-products"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('offers no product to who administers it already, in either application', async () => {
+    const { wrapper } = make({ list: [agent({ id: 'a2', displayName: 'Barbara', identities: [{ provider: 'dev-idp' }], memberships: [{ productId: 'p1', role: 'PRODUCT_ADMIN' }] })] });
+    const dialog = await open(wrapper, 'Barbara');
+    expect(productOptions(dialog)).toEqual([es.platform.agents.productChoose, 'Alfa']);
+    await choose(dialog, 'application-choice', 'dojo');
+    expect(productOptions(dialog)).toEqual([es.platform.agents.productChoose, 'Alfa']);
     wrapper.unmount();
   });
 
   it('says why the API refused and keeps the choice', async () => {
-    const { wrapper } = make({ submit: vi.fn(() => Promise.resolve<ConfigOutcome>({ ok: false, code: 'MEMBERSHIP_ALREADY_EXISTS' })) });
+    const { wrapper } = makeTwo({}, vi.fn(() => Promise.resolve<ConfigOutcome>({ ok: false, code: 'MEMBERSHIP_ALREADY_EXISTS' })));
     const dialog = await open(wrapper, 'Barbara');
     await dialog.get('[data-part="product"] select').setValue('p2');
     await submitForm(dialog);
     expect(dialog.get('[data-part="error"]').text()).toBe(es.errors.MEMBERSHIP_ALREADY_EXISTS);
-    expect((dialog.get('[data-part="product"] select').element as HTMLSelectElement).value).toBe('p2');
+    expect(productValue(dialog)).toBe('p2');
     wrapper.unmount();
   });
 
   it('starts empty each time it is opened', async () => {
-    const { wrapper } = make();
+    const { wrapper } = makeTwo();
     let dialog = await open(wrapper, 'Barbara');
     await dialog.get('[data-part="product"] select').setValue('p2');
+    await choose(dialog, 'role-choice', 'VIEWER');
     await dialog.get('[data-part="cancel"]').trigger('click');
     dialog = await open(wrapper, 'Barbara');
-    expect((dialog.get('[data-part="product"] select').element as HTMLSelectElement).value).toBe('');
+    expect([productValue(dialog), chosen(dialog, 'role-choice')]).toEqual(['', 'AGENT']);
     wrapper.unmount();
   });
 });
@@ -525,6 +638,15 @@ describe('linking an identity', () => {
     expect(dialog.findAll('[data-part="provider"] option').map((o) => o.text())).toEqual([es.platform.agents.providerChoose, 'Development']);
     expect(dialog.text()).toContain(es.platform.agents.subjectHint);
     wrapper.unmount();
+  });
+
+  it('says which accounts are linked already, since the table no longer does', async () => {
+    const { wrapper } = make();
+    expect((await open(wrapper, 'Barbara')).get('[data-part="linked-accounts"]').text()).toBe('Ya tiene vinculadas: Development.');
+    wrapper.unmount();
+    const none = make({ list: [agent({ id: 'a2', displayName: 'Barbara' })] });
+    expect((await open(none.wrapper, 'Barbara')).get('[data-part="linked-accounts"]').text()).toBe(es.platform.agents.noLinkedAccounts);
+    none.wrapper.unmount();
   });
 
   it('sends the provider and the identifier trimmed, and closes', async () => {
@@ -629,11 +751,11 @@ describe('removing the image of another agent', () => {
   it('is never offered on your own row, though it is active and has an image: your own image is removed from your profile', async () => {
     const { wrapper } = makeWithImages();
     const mine = row(wrapper, 'Ada Admin');
-    expect(mine.find('[data-part="inactive"]').exists()).toBe(false);
+    expect(mine.get('[data-part="facts"]').text()).not.toContain('Desactivado');
     expect(mine.get('[data-part="agent-mark"] img').attributes('src')).toBe(`/api/agents/${ME}/avatar?size=64&v=3`);
     // Every action of the row, the ones of its menu included: a menu keeps its actions out of the page until it is open.
-    if (mine.find('[data-part="menu-trigger"]').exists()) await openMore(wrapper, 'Ada Admin');
-    const actions = row(wrapper, 'Ada Admin').findAll('button').map((b) => b.attributes('data-part'));
+    await openMore(wrapper, 'Ada Admin');
+    const actions = row(wrapper, 'Ada Admin').get('[data-part="menu-panel"]').findAll('button').map((b) => b.attributes('data-part'));
     expect(actions).not.toContain('remove-avatar');
     expect(actions).toEqual(['link-identity', 'invite']);
     wrapper.unmount();
@@ -659,7 +781,7 @@ describe('removing the image of another agent', () => {
     expect(dialog.findAll('[data-part="avatar-removal-reason"] option').map((o) => o.text())).toEqual([es.platform.agents.removeAvatarReasonChoose, 'Contenido inapropiado', 'Suplantación de identidad', 'Otro motivo']);
     await submitForm(dialog);
     expect(submit).not.toHaveBeenCalled();
-    expect(dialog.get('[data-part="avatar-removal-reason-error"]').text()).toBe(es.platform.agents.removeAvatarReasonRequired);
+    expect(dialog.get('[data-part="avatar-removal-reason"] [data-part="error"]').text()).toBe(es.platform.agents.removeAvatarReasonRequired);
     await dialog.get('[data-part="avatar-removal-reason"] select').setValue('IMPERSONATION');
     await submitForm(dialog);
     expect(submit).toHaveBeenCalledWith({ kind: 'agent.removeAvatar', agentId: BARBARA, reason: 'IMPERSONATION' });
@@ -773,6 +895,7 @@ describe('inviting an agent to link their account', () => {
     await openMore(wrapper, 'Barbara');
     expect(row(wrapper, 'Barbara').get('[data-part="invite"]').text()).toBe(es.platform.agents.invite);
     expect(row(wrapper, 'Barbara').get('[data-part="invite"]').attributes('aria-label')).toBe('Invitar a Barbara a vincular su cuenta');
+    await openMore(wrapper, 'Ada Admin');
     expect(row(wrapper, 'Ada Admin').find('[data-part="invite"]').exists()).toBe(true);
     expect(row(wrapper, 'Carlos').find('[data-part="invite"]').exists()).toBe(false);
     wrapper.unmount();
@@ -909,13 +1032,12 @@ describe('inviting an agent to link their account', () => {
     wrapper.unmount();
   });
 
-  it('shows a live invitation on the row with its expiry, and revokes it after asking', async () => {
+  it('shows a live invitation under the name with its expiry, and revokes it from the menu after asking', async () => {
     const list = [agent({ id: 'a2', displayName: 'Barbara', invitation: { expiresAt: '2026-10-22T12:00:00.000Z' } })];
     const { wrapper, submit } = make({ list, props: { inviteProviders: codeFlow } });
-    const chip = row(wrapper, 'Barbara').get('[data-part="invitation"]');
-    expect(chip.text()).toContain(es.platform.agents.invitationPending);
-    expect(chip.text()).toContain('2026');
-    await chip.get('[data-part="revoke-invitation"]').trigger('click');
+    expect(row(wrapper, 'Barbara').get('[data-part="invitation"]').text()).toContain('2026');
+    expect(row(wrapper, 'Barbara').findAll('[data-part="actions"] > button').map((b) => b.attributes('data-part'))).toEqual(['grant-role']);
+    await press(row(wrapper, 'Barbara'), 'revoke-invitation');
     const confirmation = dialogOf(wrapper, 'Revocar la invitación de Barbara');
     expect(confirmation.text()).toContain(es.platform.agents.revokeInvitationText);
     await submitForm(confirmation);
@@ -930,55 +1052,45 @@ describe('inviting an agent to link their account', () => {
   });
 });
 
-// ADR-0170 §9: «Personas» gives the roles of one application at a time.
-describe('the people of Dojo', () => {
+// ADR-0170 §9: a person has one role in Desk and another in Dojo, and the screen shows every one in the line of its application.
+describe('the accesses of a person', () => {
   const people: Agent[] = [
-    agent({ id: 'a2', displayName: 'Barbara', memberships: [{ productId: 'p1', role: 'SUPERVISOR' }], knowledgeMemberships: [{ productId: 'p1', role: 'AUTHOR' }], identities: [{ provider: 'dev-idp' }] }),
+    agent({ id: 'a2', displayName: 'Barbara', memberships: [{ productId: 'p1', role: 'SUPERVISOR' }], knowledgeMemberships: [{ productId: 'p1', role: 'EDITOR' }, { productId: 'p2', role: 'AUTHOR' }], identities: [{ provider: 'dev-idp' }] }),
     agent({ id: 'a4', displayName: 'Olga', memberships: [{ productId: 'p1', role: 'PRODUCT_ADMIN' }], identities: [{ provider: 'dev-idp' }] }),
-    agent({ id: 'a5', displayName: 'Sofia', memberships: [{ productId: 'p1', role: 'AGENT' }], identities: [{ provider: 'dev-idp' }] }),
   ];
-  const inDojo = (submit?: (action: ConfigAction) => Promise<ConfigOutcome>) => make({ list: people, ...(submit === undefined ? {} : { submit }), props: { application: 'dojo' } });
+  const lines = (wrapper: W, name: string) => row(wrapper, name).findAll('[data-part="access"]').map((line) => [line.get('[data-part="application"]').text(), line.findAll('.chip__text').map((chip) => chip.text())]);
 
-  it('shows the role each one has in Dojo, never the one in Desk but the product administrator, whose role is not changed here', () => {
-    const { wrapper } = inDojo();
-    expect(row(wrapper, 'Barbara').findAll('[data-part="role"]').map((chip) => chip.get('.chip__text').text())).toEqual(['iBuilder · Autor']);
-    expect(row(wrapper, 'Olga').get('[data-part="role"]').text()).toContain('Administrador del producto');
-    expect(row(wrapper, 'Olga').find('[data-part="change-role"], [data-part="revoke-role"]').exists()).toBe(false);
-    expect(row(wrapper, 'Sofia').get('[data-part="no-roles"]').text()).toBe(es.platform.agents.noRolesDojo);
-    expect(wrapper.get('[data-part="dojo-help"]').text()).toBe(es.platform.agents.dojoHelp);
-    wrapper.unmount();
-  });
-
-  it('gives a role of Dojo, Author unless another is chosen', async () => {
-    const { wrapper, submit } = inDojo();
-    await press(row(wrapper, 'Sofia'), 'grant-role');
-    const dialog = dialogOf(wrapper, 'Dar un rol en Dojo a Sofia');
-    expect(dialog.get('[data-part="role"] select').findAll('option').map((option) => option.text())).toEqual(['Autor', 'Editor']);
-    await dialog.get('[data-part="product"] select').setValue('p1');
-    await submitForm(dialog);
-    expect(submit).toHaveBeenCalledWith({ kind: 'agent.grantKnowledgeRole', agentId: 'a5', productId: 'p1', role: 'AUTHOR' });
+  it('has one line per application the person uses, in the order of the panel, and «Todas» for who administers a product, with every role', () => {
+    const { wrapper } = make({ list: people, props: { application: 'dojo' } });
+    expect(lines(wrapper, 'Barbara')).toEqual([['Desk', ['iBuilder · Supervisor']], ['Dojo', ['Alfa · Autor', 'iBuilder · Editor']]]);
+    expect(lines(wrapper, 'Olga')).toEqual([['Todas', ['iBuilder · Administrador del producto']]]);
     wrapper.unmount();
   });
 
   it('changes and removes a role of Dojo, and says the one in Desk stays', async () => {
-    const { wrapper, submit } = inDojo();
-    await press(row(wrapper, 'Barbara'), 'change-role');
+    const { wrapper, submit } = make({ list: people });
+    const editor = () => row(wrapper, 'Barbara').findAll('[data-part="role"]').find((chip) => chip.text().includes('Editor'))!;
+    await editor().get('[data-part="change-role"]').trigger('click');
     const change = dialogOf(wrapper, 'Cambiar el rol de Barbara en iBuilder');
-    await change.get('[data-part="role"] select').setValue('EDITOR');
+    expect(choices(change, 'role-choice')).toEqual(['Autor', 'Editor']);
+    await choose(change, 'role-choice', 'AUTHOR');
     await submitForm(change);
-    expect(submit).toHaveBeenCalledWith({ kind: 'agent.changeKnowledgeRole', agentId: 'a2', productId: 'p1', role: 'EDITOR' });
-    await press(row(wrapper, 'Barbara'), 'revoke-role');
+    expect(submit).toHaveBeenCalledWith({ kind: 'agent.changeKnowledgeRole', agentId: 'a2', productId: 'p1', role: 'AUTHOR' });
+    await editor().get('[data-part="revoke-role"]').trigger('click');
     const revoke = dialogOf(wrapper, 'Quitar el rol de Barbara');
-    expect(revoke.text()).toContain('Barbara dejará de ser Autor en Dojo para iBuilder.');
+    expect(revoke.text()).toContain('Barbara dejará de ser Editor en Dojo para iBuilder.');
     await submitForm(revoke);
     expect(submit).toHaveBeenLastCalledWith({ kind: 'agent.revokeKnowledgeRole', agentId: 'a2', productId: 'p1' });
     wrapper.unmount();
   });
 
-  it('says nothing of Dojo while Desk is chosen', () => {
-    const { wrapper } = make({ list: people });
-    expect(row(wrapper, 'Barbara').findAll('[data-part="role"]').map((chip) => chip.get('.chip__text').text())).toEqual(['iBuilder · Supervisor']);
-    expect(wrapper.find('[data-part="dojo-help"]').exists()).toBe(false);
+  it('changes a product administrator in the roles of Desk', async () => {
+    const { wrapper, submit } = make({ list: people });
+    await row(wrapper, 'Olga').get('[data-part="change-role"]').trigger('click');
+    const change = dialogOf(wrapper, 'Cambiar el rol de Olga en iBuilder');
+    await choose(change, 'role-choice', 'AGENT');
+    await submitForm(change);
+    expect(submit).toHaveBeenCalledWith({ kind: 'agent.changeRole', agentId: 'a4', productId: 'p1', role: 'AGENT' });
     wrapper.unmount();
   });
 });

@@ -1,6 +1,7 @@
 import type { Agent, AgentKnowledgeMembershipsItemRole, ApiKey, RemoveAgentAvatarRequestReason } from '@tasuke/sdk';
 import { UNKNOWN } from './directory';
 import { listAvatarOf } from './agent-avatar';
+import { APPLICATIONS } from './applications';
 import type { ApplicationId } from './applications';
 
 export interface ProductChoice {
@@ -36,12 +37,25 @@ export const scopeChoices: readonly ApiKey['scopes'][number][] = ['tickets:creat
 export type DeskRole = Agent['memberships'][number]['role'];
 export type DojoRole = AgentKnowledgeMembershipsItemRole;
 
+/** The roles each application gives, from the least, and the one a new role starts as (ADR-0121 §1, ADR-0170 §9). */
+export const APPLICATION_ROLES: Readonly<Record<ApplicationId, { readonly roles: ReadonlyArray<DeskRole | DojoRole>; readonly first: DeskRole | DojoRole }>> = {
+  desk: { roles: ['VIEWER', 'AGENT', 'SUPERVISOR', 'PRODUCT_ADMIN'], first: 'AGENT' },
+  dojo: { roles: ['AUTHOR', 'EDITOR'], first: 'AUTHOR' },
+};
+
+export const isDojoRole = (role: DeskRole | DojoRole): role is DojoRole => APPLICATION_ROLES.dojo.roles.includes(role);
+export const applicationOfRole = (role: DeskRole | DojoRole): ApplicationId => (isDojoRole(role) ? 'dojo' : 'desk');
+
 export interface RoleOfRow {
   readonly productId: string;
   readonly productName: string;
   readonly role: DeskRole | DojoRole;
-  /** A role that comes from the other application: the product administrator of Desk is one in Dojo too, and stops being one only in Desk. */
-  readonly inherited: boolean;
+}
+
+/** The roles of one application, or, under `all`, the ones that count in every application: the product administrator of Desk (ADR-0170 §9). */
+export interface AccessLine {
+  readonly key: ApplicationId | 'all';
+  readonly roles: readonly RoleOfRow[];
 }
 
 export interface AgentRow {
@@ -56,26 +70,33 @@ export interface AgentRow {
   readonly canAdminister: boolean;
   /** Whether the panel offers to reactivate this agent: a deactivated one, never one's own account (the API refuses it too). */
   readonly canReactivate: boolean;
-  /** The roles in the application the list is about, by the name of their product. */
-  readonly roles: readonly RoleOfRow[];
+  /** One line per application they hold a role in, in the panel's order, then `all`; none without a role. */
+  readonly accesses: readonly AccessLine[];
   readonly providers: readonly string[];
   /** When the live invitation to link an account expires (ADR-0069 §11), if the agent has one. Never its value. */
   readonly invitationExpiresAt: string | undefined;
 }
 
+/** What a person can be asked to do in the row of someone, besides changing or removing one of their roles. */
+export type PersonAct = 'grant' | 'link' | 'invite' | 'revokeInvitation' | 'platformAdmin' | 'removeAvatar' | 'deactivate' | 'reactivate';
+
 const byName = (a: string, b: string): number => a.localeCompare(b);
 
-const rolesOf = (agent: Agent, application: ApplicationId): ReadonlyArray<Omit<RoleOfRow, 'productName'>> =>
-  application === 'desk'
-    ? agent.memberships.map(({ productId, role }) => ({ productId, role, inherited: false }))
-    : [
-        ...(agent.knowledgeMemberships ?? []).map(({ productId, role }) => ({ productId, role, inherited: false })),
-        ...agent.memberships.filter(({ role }) => role === 'PRODUCT_ADMIN').map(({ productId, role }) => ({ productId, role, inherited: true })),
-      ];
+type Held = Omit<RoleOfRow, 'productName'>;
 
-/** The agents as the table shows them: the roles in one application by the name of their product (a dash for one the list does not know), the identities by provider, and whether the viewer may administer each. */
-export function agentRows(agents: readonly Agent[], products: readonly ProductChoice[], meId: string | undefined, application: ApplicationId = 'desk'): AgentRow[] {
+const ROLES_HELD: Readonly<Record<AccessLine['key'], (agent: Agent) => readonly Held[]>> = {
+  desk: (agent) => agent.memberships.filter(({ role }) => role !== 'PRODUCT_ADMIN'),
+  dojo: (agent) => agent.knowledgeMemberships ?? [],
+  all: (agent) => agent.memberships.filter(({ role }) => role === 'PRODUCT_ADMIN'),
+};
+
+/** The agents as the table shows them: their roles by the name of their product (a dash for one the list does not know), the identities by provider, and whether the viewer may administer each. */
+export function agentRows(agents: readonly Agent[], products: readonly ProductChoice[], meId: string | undefined): AgentRow[] {
   const nameOf = (id: string): string => products.find((product) => product.id === id)?.name ?? UNKNOWN;
+  const lineOf = (agent: Agent, key: AccessLine['key']): AccessLine => ({
+    key,
+    roles: ROLES_HELD[key](agent).map(({ productId, role }) => ({ productId, role, productName: nameOf(productId) })).sort((a, b) => byName(a.productName, b.productName)),
+  });
   return agents.map((agent) => {
     const isMe = agent.id === meId;
     return {
@@ -87,16 +108,16 @@ export function agentRows(agents: readonly Agent[], products: readonly ProductCh
       isMe,
       canAdminister: !isMe && agent.active,
       canReactivate: !isMe && !agent.active,
-      roles: rolesOf(agent, application).map((role) => ({ ...role, productName: nameOf(role.productId) })).sort((a, b) => byName(a.productName, b.productName)),
+      accesses: ([...APPLICATIONS, 'all'] as const).map((key) => lineOf(agent, key)).filter((line) => line.roles.length > 0),
       providers: agent.identities.map((identity) => identity.provider),
       invitationExpiresAt: agent.invitation?.expiresAt,
     };
   });
 }
 
-/** The products an agent can be given a role in: the active ones where they have none yet in the application (its administrator needs no other). */
-export function grantableProducts(row: AgentRow, products: readonly ProductChoice[]): ProductChoice[] {
-  const has = new Set(row.roles.map((role) => role.productId));
+/** The products an agent can be given a role in, for an application: the active ones where they have none yet in it (the administrator of a product needs no other). */
+export function grantableProducts(row: AgentRow, products: readonly ProductChoice[], application: ApplicationId): ProductChoice[] {
+  const has = new Set(row.accesses.filter((line) => line.key === application || line.key === 'all').flatMap((line) => line.roles.map((role) => role.productId)));
   return products.filter((product) => product.active && !has.has(product.id)).sort((a, b) => byName(a.name, b.name));
 }
 

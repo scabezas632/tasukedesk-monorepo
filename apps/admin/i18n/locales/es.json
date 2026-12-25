@@ -5179,7 +5179,7 @@
     },
     "agents": {
       "title": "Personas",
-      "description": "Las personas del equipo. Se registran aquí, se vinculan a su identidad de acceso y reciben un rol en cada producto, por separado en Desk y en Dojo. Nunca se muestra un correo.",
+      "description": "Qué puede hacer cada uno, en cada aplicación.",
       "register": "Registrar persona",
       "registerTitle": "Registrar una persona",
       "registerSubmit": "Registrar",
@@ -5192,32 +5192,27 @@
       "table": "Personas",
       "columns": {
         "agent": "Persona",
-        "roles": "Roles",
-        "identities": "Identidades"
+        "accesses": "Accesos"
       },
-      "you": "Tú",
-      "inactive": "Desactivado",
-      "platformAdmin": "Administrador de la organización",
-      "noRoles": "Sin roles",
-      "noIdentities": "Sin identidad vinculada",
+      "noRoles": "Sin rol en un producto",
       "selfNote": "No puedes administrar tu propia cuenta.",
       "empty": {
         "title": "Aún no hay personas",
         "text": "Registra la primera con «Registrar persona»."
       },
       "emptyFiltered": {
-        "title": "Nadie tiene un rol en este producto",
-        "text": "Elige otro producto o quita el filtro."
+        "title": "Nadie coincide",
+        "text": "Cambia la búsqueda o quita los filtros."
       },
       "grantRole": "Dar un rol",
       "grantRoleOf": "Dar un rol a {name}",
       "grantTitle": "Dar un rol a {name}",
-      "grantSubmit": "Dar rol",
+      "grantSubmit": "Dar el rol",
       "productLabel": "Producto",
       "productChoose": "Elige un producto",
       "roleLabel": "Rol",
       "productRequired": "Elige un producto.",
-      "noProducts": "{name} ya tiene un rol en todos los productos activos.",
+      "noProducts": "{name} ya tiene un rol en todos los productos activos de {application}.",
       "revokeRole": "Quitar",
       "revokeRoleOf": "Quitar el rol {role} de {name} en {product}",
       "revokeTitle": "Quitar el rol de {name}",
@@ -5231,8 +5226,6 @@
       "inviteSubmit": "Crear enlace",
       "inviteHint": "Se crea un enlace de un solo uso; su fecha de vencimiento se muestra al crearlo. Quien lo abra inicia sesión con el proveedor elegido y su cuenta queda vinculada a esta persona. Crear otro reemplaza al anterior.",
       "noInviteProviders": "Este panel no tiene proveedores del flujo de código (Google, Google Workspace u OIDC) para una invitación.",
-      "invitationPending": "Invitación pendiente",
-      "invitationExpires": "vence {date}",
       "revokeInvitationOf": "Revocar la invitación de {name}",
       "revokeInvitationTitle": "Revocar la invitación de {name}",
       "revokeInvitationText": "El enlace deja de servir en el acto. Puedes crear otro cuando quieras.",
@@ -5301,10 +5294,31 @@
       "reactivateText": "Podrá volver a iniciar sesión con las identidades que tiene vinculadas y conserva sus roles. Su imagen y sus preferencias no se recuperan: se muestran sus iniciales y se usan las preferencias por defecto. Sus sesiones anteriores siguen cerradas y no vuelve a los equipos que dejó: agrégalo de nuevo donde haga falta.",
       "reactivateSubmit": "Reactivar",
       "application": "Aplicación",
-      "dojoHelp": "Un Autor escribe borradores; un Editor también publica y archiva. El administrador del producto lo es en las dos aplicaciones, y su rol se cambia en Desk.",
-      "noRolesDojo": "Sin roles en Dojo",
-      "grantTitleDojo": "Dar un rol en Dojo a {name}",
-      "revokeTextDojo": "{name} dejará de ser {role} en Dojo para {product}. Su rol en Desk, si tiene uno, no cambia."
+      "revokeTextDojo": "{name} dejará de ser {role} en Dojo para {product}. Su rol en Desk, si tiene uno, no cambia.",
+      "search": "Buscar por nombre",
+      "filters": "Filtrar",
+      "filtersOn": "Filtrar ({count})",
+      "allApplications": "Todas las aplicaciones",
+      "facts": {
+        "you": "tú",
+        "platformAdmin": "administra la organización",
+        "inactive": "desactivado",
+        "noAccess": "todavía no puede entrar",
+        "invited": "invitación enviada, vence el {date}"
+      },
+      "allLine": "Todas",
+      "roleHints": {
+        "VIEWER": "Ve los tickets del producto, sin cambiarlos.",
+        "AGENT": "Atiende los tickets de sus equipos.",
+        "SUPERVISOR": "Además ve todos los equipos y reasigna.",
+        "PRODUCT_ADMIN": "Además lo configura. Vale para todas las aplicaciones.",
+        "AUTHOR": "Escribe y edita borradores.",
+        "EDITOR": "Además publica, y arma rutas, exámenes y certificados."
+      },
+      "inviteShort": "Invitar",
+      "revokeInvitation": "Revocar la invitación",
+      "linkedAccounts": "Ya tiene vinculadas: {accounts}.",
+      "noLinkedAccounts": "Todavía no tiene ninguna cuenta vinculada."
     },
     "keys": {
       "title": "Claves de API",
@@ -5786,7 +5800,8 @@
       "switchBusy": "Esperando la respuesta",
       "rangeOnward": "Sin fin: desde un día",
       "rangeToToday": "Sin fin en un informe: hasta hoy",
-      "rangeInBar": "En una barra de filtros: la etiqueta en el botón"
+      "rangeInBar": "En una barra de filtros: la etiqueta en el botón",
+      "stacked": "Apiladas, con icono"
     },
     "button": {
       "label": "Guardar cambios",

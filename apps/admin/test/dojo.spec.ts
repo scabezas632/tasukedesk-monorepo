@@ -6,6 +6,7 @@ import { dojoPersonOf } from './support/dojo';
 import { message } from './support/messages';
 import { picture } from './support/pictures';
 import { agent as administrator } from './support/ports';
+import { openRowMenu } from './support/row-actions';
 import { seedWorkspace, signIn } from './support/seed';
 
 /** ADR-0170 §8, §9: Tasuke Dojo beside Desk, and who sees which. With `E2E_SCREENSHOTS=1` it also writes pictures for design review (git-ignored). */
@@ -131,31 +132,75 @@ test('the administrator gives, changes and removes a role of Dojo in «Personas�
   const product = `Producto ${world.prefix}`;
   await expect(row.locator('[data-part="role"]')).toContainText(message('platform.roles.AGENT'));
 
-  await page.getByRole('tab', { name: message('shell.applications.dojo') }).click();
-  await expect(row.locator('[data-part="no-roles"]')).toHaveText(message('platform.agents.noRolesDojo'));
   await row.getByRole('button', { name: message('platform.agents.grantRoleOf', { name }) }).click();
-  const grant = page.getByRole('dialog', { name: message('platform.agents.grantTitleDojo', { name }) });
+  const grant = page.getByRole('dialog', { name: message('platform.agents.grantTitle', { name }) });
+  await grant.getByRole('radio', { name: new RegExp(`^${message('shell.applications.dojo')}\\b`) }).check();
   await grant.getByLabel(message('platform.agents.productLabel')).selectOption({ label: product });
   await grant.getByRole('button', { name: message('platform.agents.grantSubmit') }).click();
-  await expect(row.locator('[data-part="role"]')).toContainText(message('platform.roles.AUTHOR'));
+  // Both applications at once: the role of Desk stays beside the new one of Dojo.
+  await expect(row.locator('[data-part="application"]')).toHaveText([message('shell.applications.desk'), message('shell.applications.dojo')]);
+  await expect(row.locator('[data-part="role"]')).toContainText([message('platform.roles.AGENT'), message('platform.roles.AUTHOR')]);
 
+  await page.getByLabel(message('platform.agents.application'), { exact: true }).selectOption('dojo');
   await page.getByLabel(message('platform.agents.filter'), { exact: true }).selectOption({ label: product });
   await expect(page.getByRole('row').filter({ hasText: world.agent.displayName })).toContainText(message('platform.roles.PRODUCT_ADMIN'));
   await expect(row).toBeVisible();
+  await page.getByRole('searchbox', { name: message('platform.agents.search') }).fill(name.toLowerCase());
+  await expect(page.locator('tbody').getByRole('row')).toHaveCount(1);
+  expect(page.url(), 'the text of a search never travels in the address').not.toContain('olga');
   await picture(page, 'personas-dojo');
 
   await row.getByRole('button', { name: message('platform.agents.changeRoleOf', { name, product, role: message('platform.roles.AUTHOR') }) }).click();
   const change = page.getByRole('dialog', { name: message('platform.agents.changeRoleTitle', { name, product }) });
-  await change.getByLabel(message('platform.agents.roleLabel')).selectOption({ label: message('platform.roles.EDITOR') });
+  await change.getByRole('radio', { name: new RegExp(`^${message('platform.roles.EDITOR')}\\b`) }).check();
   await change.getByRole('button', { name: message('platform.agents.changeRoleSubmit') }).click();
-  await expect(row.locator('[data-part="role"]')).toContainText(message('platform.roles.EDITOR'));
+  await expect(row.locator('[data-part="role"]').last()).toContainText(message('platform.roles.EDITOR'));
 
   await row.getByRole('button', { name: message('platform.agents.revokeRoleOf', { name, product, role: message('platform.roles.EDITOR') }) }).click();
   await page.getByRole('dialog').getByRole('button', { name: message('platform.agents.revokeSubmit') }).click();
   await expect(row).toHaveCount(0); // the filter lists who has a role in Dojo in this product
-  await page.getByRole('tab', { name: message('shell.applications.desk') }).click();
-  await expect(row.locator('[data-part="role"]')).toContainText(message('platform.roles.AGENT'));
+  await page.getByLabel(message('platform.agents.application'), { exact: true }).selectOption('');
+  await expect(row.locator('[data-part="role"]')).toContainText([message('platform.roles.AGENT')]);
   await picture(page, 'personas-desk');
+});
+
+test('pictures of «Personas» with one role, several products, both applications, a product administrator and who cannot sign in', async ({ page }) => {
+  test.skip(process.env.E2E_SCREENSHOTS !== '1', 'screenshots are taken on request (E2E_SCREENSHOTS=1)');
+  test.setTimeout(120_000);
+  const [world, second] = await Promise.all([seedWorkspace(), seedWorkspace()]);
+  const admin = await platformAdminClient();
+  const register = async (name: string, signsIn = true): Promise<string> => {
+    const { id } = await admin.agentsRegister({ displayName: `${name} ${world.prefix}` });
+    if (signsIn) await admin.agentsLinkIdentity(id, { provider: administrator.provider, subject: `e2e-${id}` });
+    return id;
+  };
+  await admin.agentsGrantRole(await register('Ana'), world.productId, { role: 'SUPERVISOR' });
+  const bruno = await register('Bruno');
+  await admin.agentsGrantRole(bruno, world.productId, { role: 'AGENT' });
+  await admin.agentsGrantRole(bruno, second.productId, { role: 'VIEWER' });
+  await admin.agentsGrantKnowledgeRole(bruno, world.productId, { role: 'EDITOR' });
+  await admin.agentsGrantKnowledgeRole(bruno, second.productId, { role: 'AUTHOR' });
+  await admin.agentsGrantRole(await register('Carla'), world.productId, { role: 'PRODUCT_ADMIN' });
+  await register('Dora', false);
+  await admin.agentsDeactivate(await register('Elena'));
+  await signIn(page, administrator);
+  await page.goto('/platform/agents');
+  await page.getByRole('searchbox', { name: message('platform.agents.search') }).fill(world.prefix);
+  await expect(page.locator('tbody').getByRole('row')).toHaveCount(5);
+  await picture(page, 'personas-list');
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole('button', { name: message('platform.agents.filters'), exact: true }).click();
+  await shot(page, 'personas-filters-mobile');
+  await page.setViewportSize({ width: 1280, height: 720 });
+
+  const ana = page.getByRole('row').filter({ hasText: `Ana ${world.prefix}` });
+  await ana.getByRole('button', { name: message('platform.agents.grantRoleOf', { name: `Ana ${world.prefix}` }) }).click();
+  await expect(page.getByRole('dialog').locator('[data-part="role-choice"]')).toBeVisible();
+  await picture(page, 'personas-grant');
+  await page.keyboard.press('Escape');
+  await openRowMenu(ana, message('platform.agents.moreActionsOf', { name: `Ana ${world.prefix}` }));
+  await shot(page, 'personas-menu');
 });
 
 test('the administrator of the product turns the suggestions of the widget on, names its academy, lets its certificates be public and shows companies their progress, and nobody else has that page @critical', async ({ page, browser }) => {

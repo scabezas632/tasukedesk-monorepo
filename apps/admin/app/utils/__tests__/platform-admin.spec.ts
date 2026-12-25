@@ -23,15 +23,15 @@ describe('the names typed in the forms', () => {
 });
 
 describe('the rows of the agents', () => {
-  it('say each role by the name of its product, products in alphabetical order, and each identity by its provider', () => {
+  it('say each role by the name of its product in the line of its application, products in alphabetical order, and each identity by its provider', () => {
     const [row] = agentRows(
       [agent({ memberships: [{ productId: 'p1', role: 'AGENT' }, { productId: 'p2', role: 'PRODUCT_ADMIN' }], identities: [{ provider: 'dev-idp' }] })],
       products,
       'me',
     );
-    expect(row?.roles).toEqual([
-      { productId: 'p2', productName: 'Alfa', role: 'PRODUCT_ADMIN', inherited: false },
-      { productId: 'p1', productName: 'iBuilder', role: 'AGENT', inherited: false },
+    expect(row?.accesses).toEqual([
+      { key: 'desk', roles: [{ productId: 'p1', productName: 'iBuilder', role: 'AGENT' }] },
+      { key: 'all', roles: [{ productId: 'p2', productName: 'Alfa', role: 'PRODUCT_ADMIN' }] },
     ]);
     expect(row?.providers).toEqual(['dev-idp']);
   });
@@ -45,7 +45,7 @@ describe('the rows of the agents', () => {
 
   it('never name a product the list does not know: a dash, not the id', () => {
     const [row] = agentRows([agent({ memberships: [{ productId: 'gone', role: 'AGENT' }] })], products, 'me');
-    expect(row?.roles).toEqual([{ productId: 'gone', productName: '—', role: 'AGENT', inherited: false }]);
+    expect(row?.accesses).toEqual([{ key: 'desk', roles: [{ productId: 'gone', productName: '—', role: 'AGENT' }] }]);
   });
 
   it('mark the agent who is looking: no self administration, whatever the row says', () => {
@@ -75,7 +75,8 @@ describe('the rows of the agents', () => {
 describe('the products an agent can be given a role in', () => {
   it('are the active ones where the agent has no role yet, by name', () => {
     const row = agentRows([agent({ memberships: [{ productId: 'p1', role: 'AGENT' }] })], products, 'me')[0]!;
-    expect(grantableProducts(row, products).map((p) => p.id)).toEqual(['p2']);
+    expect(grantableProducts(row, products, 'desk').map((p) => p.id)).toEqual(['p2']);
+    expect(grantableProducts(row, products, 'dojo').map((p) => p.id)).toEqual(['p2', 'p1']);
   });
 });
 
@@ -102,30 +103,27 @@ describe('the scopes of a key', () => {
 });
 
 // ADR-0170 §9: one role per application and product; «Personas» shows those of the application chosen.
-describe('the people of an application', () => {
-  const both = agent({ memberships: [{ productId: 'p1', role: 'AGENT' }, { productId: 'p2', role: 'PRODUCT_ADMIN' }], knowledgeMemberships: [{ productId: 'p1', role: 'EDITOR' }] });
+describe('the accesses of a person', () => {
+  const both = agent({ memberships: [{ productId: 'p1', role: 'AGENT' }, { productId: 'p2', role: 'PRODUCT_ADMIN' }], knowledgeMemberships: [{ productId: 'p1', role: 'EDITOR' }, { productId: 'p2', role: 'AUTHOR' }] });
 
-  it('shows the roles of Desk by default, none of them inherited', () => {
-    expect(agentRows([both], products, 'me')[0]!.roles.map((role) => [role.productId, role.role, role.inherited])).toEqual(expect.arrayContaining([['p1', 'AGENT', false], ['p2', 'PRODUCT_ADMIN', false]]));
+  it('have one line per application used, in the order of the panel, then «all» for who administers a product, and hide no role', () => {
+    const [row] = agentRows([both], products, 'me');
+    expect(row!.accesses.map((line) => [line.key, line.roles.map((role) => [role.productId, role.role])])).toEqual([
+      ['desk', [['p1', 'AGENT']]],
+      ['dojo', [['p2', 'AUTHOR'], ['p1', 'EDITOR']]],
+      ['all', [['p2', 'PRODUCT_ADMIN']]],
+    ]);
   });
 
-  it('shows in Dojo its own roles, and the product administrators of Desk, whose role is not changed there', () => {
-    const [row] = agentRows([both], products, 'me', 'dojo');
-    expect(row!.roles).toHaveLength(2);
-    expect(row!.roles.map((role) => [role.productId, role.role, role.inherited])).toEqual(expect.arrayContaining([['p1', 'EDITOR', false], ['p2', 'PRODUCT_ADMIN', true]]));
+  it('offer no product to who administers it, in either application', () => {
+    const [row] = agentRows([agent({ memberships: [{ productId: 'p1', role: 'PRODUCT_ADMIN' }] })], products, 'me');
+    expect(grantableProducts(row!, products, 'desk').map((product) => product.id)).toEqual(['p2']);
+    expect(grantableProducts(row!, products, 'dojo').map((product) => product.id)).toEqual(['p2']);
   });
 
-  it('gives no role in Dojo to who only has one in Desk, and offers every active product they do not administer', () => {
-    const [row] = agentRows([agent({ memberships: [{ productId: 'p1', role: 'AGENT' }] })], products, 'me', 'dojo');
-    expect(row!.roles).toEqual([]);
-    expect(grantableProducts(row!, products).map((product) => product.id)).toContain('p1');
-    const [admin] = agentRows([both], products, 'me', 'dojo');
-    expect(grantableProducts(admin!, products)).toEqual([]);
-  });
-
-  it('reads an API of before Dojo as nobody having a role there', () => {
+  it('read an API of before Dojo as nobody having a role there', () => {
     const before = { ...both };
     delete before.knowledgeMemberships;
-    expect(agentRows([{ ...before, memberships: [] }], products, 'me', 'dojo')[0]!.roles).toEqual([]);
+    expect(agentRows([{ ...before, memberships: [] }], products, 'me')[0]!.accesses).toEqual([]);
   });
 });

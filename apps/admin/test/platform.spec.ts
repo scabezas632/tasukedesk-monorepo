@@ -5,7 +5,7 @@ import { loginReferenceOf } from '../shared/utils/login-reference';
 import { message } from './support/messages';
 import { agent, oidcProvider } from './support/ports';
 import { openFromRail } from './support/rail';
-import { pressRowAction } from './support/row-actions';
+import { openRowMenu, pressRowAction } from './support/row-actions';
 import { signIn } from './support/seed';
 
 const dialog = (page: Page): Locator => page.getByRole('dialog');
@@ -59,9 +59,11 @@ test.describe('the administration of the platform', () => {
 
     await test.step('your own account offers no change but linking an identity, and says why', async () => {
       const mine = await agentRowOnAnyPage(page, agent.displayName);
-      await expect(mine.locator('[data-part="you"]')).toHaveText(message('platform.agents.you'));
+      await expect(mine.locator('[data-part="you"]')).toHaveText(/^Tú$/i);
       await expect(mine.locator('[data-part="deactivate"]')).toHaveCount(0);
+      await openRowMenu(mine, message('platform.agents.moreActionsOf', { name: agent.displayName }));
       await expect(mine.locator('[data-part="self-note"]')).toHaveText(message('platform.agents.selfNote'));
+      await page.keyboard.press('Escape');
     });
 
     await test.step('registers an agent: a name and an optional e-mail whose toggletip says what it is for, and the e-mail is never shown', async () => {
@@ -89,7 +91,10 @@ test.describe('the administration of the platform', () => {
       await dialog(page).getByLabel(message('platform.agents.subjectLabel')).fill(subject);
       await dialog(page).getByRole('button', { name: message('platform.agents.linkSubmit') }).click();
       await expect(toast(page, 'platform.toast.identityLinked')).toBeVisible();
-      await expect(agentRow(page, name).locator('[data-part="provider"]')).toHaveText('dev-idp');
+      // The list does not name the accounts a person signs in with: the dialog that links one does.
+      await pressAgentAction(agentRow(page, name), name, 'platform.agents.linkIdentityOf');
+      await expect(dialog(page).locator('[data-part="linked-accounts"]')).toHaveText(message('platform.agents.linkedAccounts', { accounts: 'Development' }));
+      await dialog(page).getByRole('button', { name: message('common.cancel') }).click();
     });
 
     await test.step('the same identity cannot be linked to ANOTHER agent, and the API says so in words', async () => {
@@ -103,7 +108,7 @@ test.describe('the administration of the platform', () => {
 
     await test.step('gives a role in a product, chosen by name', async () => {
       await pressAgentAction(agentRow(page, name), name, 'platform.agents.grantRoleOf');
-      await dialog(page).getByLabel(message('platform.agents.productLabel')).selectOption({ label: product.name });
+      await dialog(page).getByLabel(message('platform.agents.productLabel'), { exact: true }).selectOption({ label: product.name });
       await dialog(page).getByRole('button', { name: message('platform.agents.grantSubmit') }).click(); // the role it opens on: Agent
       await expect(toast(page, 'platform.toast.roleGranted')).toBeVisible();
       await expect(agentRow(page, name).locator('[data-part="role"]')).toContainText(`${product.name} · ${message('platform.roles.AGENT')}`);
@@ -111,7 +116,7 @@ test.describe('the administration of the platform', () => {
 
     await test.step('changes that role to Supervisor from its chip, and it is still Supervisor after a reload', async () => {
       await agentRow(page, name).getByRole('button', { name: message('platform.agents.changeRoleOf', { name, product: product.name, role: message('platform.roles.AGENT') }) }).click();
-      await dialog(page).getByLabel(message('platform.agents.roleLabel')).selectOption({ label: message('platform.roles.SUPERVISOR') });
+      await dialog(page).getByRole('radio', { name: new RegExp(`^${message('platform.roles.SUPERVISOR')}\\b`) }).check();
       await dialog(page).getByRole('button', { name: message('platform.agents.changeRoleSubmit') }).click();
       await expect(toast(page, 'platform.toast.roleChanged')).toBeVisible();
       await page.reload();
@@ -140,7 +145,7 @@ test.describe('the administration of the platform', () => {
     await test.step('deactivates the agent after saying what it means, from the menu of more actions', async () => {
       await expect(agentRow(page, name).getByRole('button', { name: message('platform.agents.grantRoleOf', { name }) })).toBeVisible(); // one action in sight: a role, for an agent who can sign in
       await expect(agentRow(page, name).getByRole('button', { name: message('platform.agents.deactivateOf', { name }) })).toBeHidden(); // deactivating is not
-      await agentRow(page, name).getByRole('button', { name: message('platform.agents.moreActionsOf', { name }) }).click();
+      await openRowMenu(agentRow(page, name), message('platform.agents.moreActionsOf', { name }));
       // A table must not clip what opens from its rows: no ancestor that hides its overflow may cut the item (a toast over it is not a clip).
       const item = agentRow(page, name).getByRole('button', { name: message('platform.agents.deactivateOf', { name }) });
       await expect(item).toBeVisible();
@@ -157,7 +162,7 @@ test.describe('the administration of the platform', () => {
       await expect(dialog(page)).toContainText(message('platform.agents.deactivateText'));
       await dialog(page).getByRole('button', { name: message('platform.agents.deactivateSubmit') }).click();
       await expect(toast(page, 'platform.toast.agentDeactivated')).toBeVisible();
-      await expect(agentRow(page, name).locator('[data-part="inactive"]')).toHaveText(message('platform.agents.inactive'));
+      await expect(agentRow(page, name).locator('[data-part="inactive"]')).toHaveText(new RegExp(`^${message('platform.agents.facts.inactive')}$`, 'i'));
       await expect(agentRow(page, name).getByRole('button')).toHaveText([message('platform.agents.reactivate')]); // a deactivated agent is offered only its way back
     });
 
@@ -241,7 +246,7 @@ test.describe('the administration of the platform', () => {
       const url = new URL(link);
       expect([url.pathname, url.searchParams.get('provider')]).toEqual(['/invitation', oidcProvider.name]);
       expect(url.hash.length).toBeGreaterThan(43);
-      await expect(row.locator('[data-part="invitation"]')).toContainText(message('platform.agents.invitationPending'));
+      await expect(row.locator('[data-part="invitation"]')).toContainText(/invitación enviada/i);
       expect(await page.content()).not.toContain(url.hash.slice(1));
     });
 
@@ -280,7 +285,7 @@ test.describe('the administration of the platform', () => {
 
     await test.step('revokes a new invitation after asking, and its link then says it is not valid', async () => {
       const revoked = await invite();
-      await row.getByRole('button', { name: message('platform.agents.revokeInvitationOf', { name }) }).click();
+      await pressAgentAction(row, name, 'platform.agents.revokeInvitationOf');
       await expect(dialog(page)).toContainText(message('platform.agents.revokeInvitationText'));
       await dialog(page).getByRole('button', { name: message('platform.agents.revokeInvitationSubmit') }).click();
       await expect(toast(page, 'platform.toast.invitationRevoked')).toBeVisible();

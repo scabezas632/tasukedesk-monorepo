@@ -100,7 +100,7 @@ const ICONS: Record<IconName, true> = {
   chart: true, sliders: true, shield: true, note: true, split: true, edit: true, clock: true, logout: true, info: true, swap: true, bell: true, funnel: true, 'swap-user': true,
   'triangle-alert': true, 'octagon-x': true, plus: true, minus: true, bold: true, italic: true, underline: true, strike: true, 'bullet-list': true,
   'ordered-list': true, heading: true, quote: true, code: true, 'code-block': true, link: true, smile: true, image: true, paperclip: true, 'image-text': true, expand: true, reduce: true, more: true, message: true, mail: true, send: true, sparkle: true, plug: true,
-  table: true, lightbulb: true, video: true, play: true,
+  table: true, lightbulb: true, video: true, play: true, grid: true,
 };
 const iconNames = Object.keys(ICONS) as IconName[];
 const cycle = (): void => {
@@ -453,6 +453,19 @@ const cycle = (): void => {
       >
         <template #preview="{ option }">
           <InboxDensityPreview :density="option.value" />
+        </template>
+      </UiOptionCards>
+    </DesignSpecimen>
+    <DesignSpecimen :caption="t('design.caption.stacked')">
+      <UiOptionCards
+        v-model="density"
+        stacked
+        name="design-density-stacked"
+        :legend="t('design.optionCards.legend')"
+        :options="densityOptions"
+      >
+        <template #lead>
+          <UiIcon name="inbox" />
         </template>
       </UiOptionCards>
     </DesignSpecimen>

@@ -5179,7 +5179,7 @@
     },
     "agents": {
       "title": "People",
-      "description": "The people of the team. They are registered here, linked to their sign-in identity and given a role in each product, in Desk and in Dojo separately. An e-mail address is never shown.",
+      "description": "What each person can do, in each application.",
       "register": "Register person",
       "registerTitle": "Register a person",
       "registerSubmit": "Register",
@@ -5192,32 +5192,27 @@
       "table": "People",
       "columns": {
         "agent": "Person",
-        "roles": "Roles",
-        "identities": "Identities"
+        "accesses": "Access"
       },
-      "you": "You",
-      "inactive": "Deactivated",
-      "platformAdmin": "Organization administrator",
-      "noRoles": "No roles",
-      "noIdentities": "No identity linked",
+      "noRoles": "No role in a product",
       "selfNote": "You cannot administer your own account.",
       "empty": {
         "title": "No people yet",
         "text": "Register the first one with “Register person”."
       },
       "emptyFiltered": {
-        "title": "Nobody has a role in this product",
-        "text": "Choose another product or remove the filter."
+        "title": "Nobody matches",
+        "text": "Change the search or clear the filters."
       },
       "grantRole": "Give a role",
       "grantRoleOf": "Give a role to {name}",
       "grantTitle": "Give a role to {name}",
-      "grantSubmit": "Give role",
+      "grantSubmit": "Give the role",
       "productLabel": "Product",
       "productChoose": "Choose a product",
       "roleLabel": "Role",
       "productRequired": "Choose a product.",
-      "noProducts": "{name} already has a role in every active product.",
+      "noProducts": "{name} already has a role in every active product of {application}.",
       "revokeRole": "Remove",
       "revokeRoleOf": "Remove the {role} role of {name} in {product}",
       "revokeTitle": "Remove the role of {name}",
@@ -5231,8 +5226,6 @@
       "inviteSubmit": "Create link",
       "inviteHint": "This creates a single-use link; its expiry date is shown once it is created. Whoever opens it signs in with the chosen provider and their account is linked to this person. Creating another one replaces the previous one.",
       "noInviteProviders": "This panel has no code-flow providers (Google, Google Workspace or OIDC) for an invitation.",
-      "invitationPending": "Invitation pending",
-      "invitationExpires": "expires {date}",
       "revokeInvitationOf": "Revoke the invitation of {name}",
       "revokeInvitationTitle": "Revoke the invitation of {name}",
       "revokeInvitationText": "The link stops working at once. You can create another one whenever you want.",
@@ -5301,10 +5294,31 @@
       "reactivateText": "They can sign in again with the identities linked to them and keep their roles. Their image and preferences are not restored: their initials are shown and the default preferences apply. Their previous sessions stay closed and they do not rejoin the teams they left: add them again where needed.",
       "reactivateSubmit": "Reactivate",
       "application": "Application",
-      "dojoHelp": "An Author writes drafts; an Editor also publishes and archives. The product administrator is one in both applications, and their role is changed in Desk.",
-      "noRolesDojo": "No roles in Dojo",
-      "grantTitleDojo": "Give a role in Dojo to {name}",
-      "revokeTextDojo": "{name} will no longer be {role} in Dojo for {product}. Their role in Desk, if they have one, does not change."
+      "revokeTextDojo": "{name} will no longer be {role} in Dojo for {product}. Their role in Desk, if they have one, does not change.",
+      "search": "Search by name",
+      "filters": "Filter",
+      "filtersOn": "Filter ({count})",
+      "allApplications": "All applications",
+      "facts": {
+        "you": "you",
+        "platformAdmin": "administers the organization",
+        "inactive": "deactivated",
+        "noAccess": "cannot sign in yet",
+        "invited": "invitation sent, expires {date}"
+      },
+      "allLine": "All",
+      "roleHints": {
+        "VIEWER": "Sees the product's tickets, without changing them.",
+        "AGENT": "Handles their teams' tickets.",
+        "SUPERVISOR": "Also sees every team and reassigns.",
+        "PRODUCT_ADMIN": "Also configures it. Counts in every application.",
+        "AUTHOR": "Writes and edits drafts.",
+        "EDITOR": "Also publishes, and builds paths, exams and certificates."
+      },
+      "inviteShort": "Invite",
+      "revokeInvitation": "Revoke the invitation",
+      "linkedAccounts": "Already linked: {accounts}.",
+      "noLinkedAccounts": "No account is linked yet."
     },
     "keys": {
       "title": "API keys",
@@ -5786,7 +5800,8 @@
       "switchBusy": "Waiting for the answer",
       "rangeOnward": "No end: from a day on",
       "rangeToToday": "No end in a report: through today",
-      "rangeInBar": "In a bar of filters: the label on the button"
+      "rangeInBar": "In a bar of filters: the label on the button",
+      "stacked": "Stacked, with an icon"
     },
     "button": {
       "label": "Save changes",

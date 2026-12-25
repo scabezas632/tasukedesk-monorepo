@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
 import {
   agentCreatedSchema,
   agentInvitationIssuedSchema,
@@ -10,8 +10,9 @@ import {
   linkIdentityRequestSchema,
   listAgentsQuerySchema,
   registerAgentRequestSchema,
+  searchAgentsRequestSchema,
 } from '@tasuke/contracts';
-import type { Agent, AgentCreated, AgentInvitationIssued, AgentList, GrantKnowledgeRoleRequest, GrantProductRoleRequest, IssueAgentInvitationRequest, LinkIdentityRequest, ListAgentsQuery, RegisterAgentRequest } from '@tasuke/contracts';
+import type { Agent, AgentCreated, AgentInvitationIssued, AgentList, GrantKnowledgeRoleRequest, GrantProductRoleRequest, IssueAgentInvitationRequest, LinkIdentityRequest, ListAgentsQuery, RegisterAgentRequest, SearchAgentsRequest } from '@tasuke/contracts';
 import { z } from 'zod';
 import { ApiNoContent } from '../../../shared/infrastructure/http/openapi/api-no-content.decorator.js';
 import { ApiOk } from '../../../shared/infrastructure/http/openapi/api-ok.decorator.js';
@@ -142,6 +143,30 @@ export class AgentsController {
         ...(query.application === undefined ? {} : { application: query.application }),
         ...(query.limit === undefined ? {} : { limit: query.limit }),
         ...(query.cursor === undefined ? {} : { cursor: query.cursor }),
+      }),
+    );
+    return { items: page.items.map(toWire), nextCursor: page.nextCursor };
+  }
+
+  /**
+   * A SEARCH of the agents («Personas»): a read (it writes nothing, 200) whose text travels in the body so that it never reaches a URL, a proxy or an access log. `q`
+   * matches the beginning of the words of the display name; `application` and `productId` narrow each on its own. Same rows, pages and authorization as the listing.
+   * Nothing logs the text.
+   */
+  @Post('search')
+  @HttpCode(200)
+  @UseGuards(AgentAuthGuard)
+  @ApiOk(agentListSchema, { description: 'A page of the agents that match (a read: nothing is written)' })
+  @ApiProblems(401, 403, 422, 500)
+  async search(@Body({ schema: searchAgentsRequestSchema }) body: SearchAgentsRequest, @CurrentActor() actor: AgentActorRef): Promise<AgentList> {
+    const page = orProblem(
+      await this.listAgents.execute({
+        actor,
+        search: body.q === undefined ? {} : { q: body.q },
+        ...(body.productId === undefined ? {} : { productId: body.productId }),
+        ...(body.application === undefined ? {} : { application: body.application }),
+        ...(body.limit === undefined ? {} : { limit: body.limit }),
+        ...(body.cursor === undefined ? {} : { cursor: body.cursor }),
       }),
     );
     return { items: page.items.map(toWire), nextCursor: page.nextCursor };

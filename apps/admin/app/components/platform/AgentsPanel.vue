@@ -3,27 +3,24 @@ import { computed, ref } from 'vue';
 import type { Agent } from '@tasuke/sdk';
 import { useDialogAction } from '../../composables/useDialogAction';
 import type { SubmitAction } from '../../composables/useDialogAction';
-import type { ConfigAction } from '../../utils/config-actions';
 import type { InvitationProvider, IssuedInvitation } from '../../utils/agent-invitations';
-import { formatDate } from '../../utils/format';
-import { problemMessageKey } from '../../utils/problem';
-import { agentRows, AVATAR_REMOVAL_REASONS, cleanAgentName, cleanEmail, cleanSubject, grantableProducts, isAvatarRemovalReason } from '../../utils/platform-admin';
-import type { AgentRow, DeskRole, DojoRole, ProductChoice } from '../../utils/platform-admin';
 import type { ApplicationId } from '../../utils/applications';
+import type { ConfigAction } from '../../utils/config-actions';
+import { agentRows, isDojoRole } from '../../utils/platform-admin';
+import type { AgentRow, PersonAct, ProductChoice, RoleOfRow } from '../../utils/platform-admin';
 import ConfigDialog from '../config/ConfigDialog.vue';
-import UiButton from '../ui/UiButton.vue';
 import ConfigPageAction from '../config/ConfigPageAction.vue';
-import UiChip from '../ui/UiChip.vue';
-import UiFieldHelp from '../ui/UiFieldHelp.vue';
-import UiInput from '../ui/UiInput.vue';
-import UiMenu from '../ui/UiMenu.vue';
-import UiSelect from '../ui/UiSelect.vue';
-import UiState from '../ui/UiState.vue';
+import UiButton from '../ui/UiButton.vue';
 import UiNotice from '../ui/UiNotice.vue';
-import UiAgentMark from '../ui/UiAgentMark.vue';
-import { agentHueOf } from '../../utils/agent-hue';
-import { initialsOf } from '../../utils/select-marks';
-import InvitationLinkDialog from './InvitationLinkDialog.vue';
+import UiState from '../ui/UiState.vue';
+import PeopleFilters from './PeopleFilters.vue';
+import PeopleList from './PeopleList.vue';
+import PeopleRegisterDialog from './PeopleRegisterDialog.vue';
+import PersonAvatarDialog from './PersonAvatarDialog.vue';
+import PersonGrantDialog from './PersonGrantDialog.vue';
+import PersonInviteDialog from './PersonInviteDialog.vue';
+import PersonLinkDialog from './PersonLinkDialog.vue';
+import PersonRoleDialog from './PersonRoleDialog.vue';
 
 /**
  * The people of the organization («Personas», ADR-0170 §9) and what its administrator does to them: register one, link the identity they sign in with, give or remove a role per product, make or unmake a platform
@@ -36,17 +33,20 @@ import InvitationLinkDialog from './InvitationLinkDialog.vue';
 const props = withDefaults(defineProps<{
   agents: readonly Agent[];
   products: readonly ProductChoice[];
-  /** The application whose roles are shown and given: a person has one in Desk and another in Dojo. */
-  application?: ApplicationId;
   providers: ReadonlyArray<{ readonly name: string; readonly label: string }>;
   meId: string | undefined;
   submit: SubmitAction;
-  filter: string;
+  search: string;
+  application: ApplicationId | '';
+  productId: string;
   hasMore: boolean;
   loadingMore: boolean;
   loadMoreError?: string;
   /** The rows on screen are the last ones read: a reload failed. */
   stale?: boolean;
+  /** Another search is being read, or could not be: the filters stay and the list makes way. */
+  loading?: boolean;
+  error?: string;
   /** Whether the sign-in providers of the panel are being read, were read, or could not be read (a failure is never "none configured"). */
   providersStatus?: 'ready' | 'loading' | 'error';
   providersError?: string;
@@ -56,187 +56,30 @@ const props = withDefaults(defineProps<{
   inviteProviders?: readonly InvitationProvider[];
   inviteProvidersStatus?: 'ready' | 'loading' | 'error';
   inviteProvidersError?: string;
-}>(), { application: 'desk', loadMoreError: undefined, stale: false, providersStatus: 'ready', providersError: undefined, inviteProviders: () => [], inviteProvidersStatus: 'ready', inviteProvidersError: undefined });
-const emit = defineEmits<{ 'update:filter': [productId: string]; 'load-more': []; reload: []; 'retry-providers': []; 'retry-invite-providers': []; invited: [] }>();
-const { t, te, locale } = useI18n();
+}>(), { loadMoreError: undefined, stale: false, loading: false, error: undefined, providersStatus: 'ready', providersError: undefined, inviteProviders: () => [], inviteProvidersStatus: 'ready', inviteProvidersError: undefined });
+const emit = defineEmits<{
+  'update:search': [text: string];
+  'update:application': [application: ApplicationId | ''];
+  'update:productId': [productId: string];
+  'load-more': [];
+  reload: [];
+  retry: [];
+  'retry-providers': [];
+  'retry-invite-providers': [];
+  invited: [];
+}>();
+const { t } = useI18n();
 
-const rows = computed(() => agentRows(props.agents, props.products, props.meId, props.application));
-const filterOptions = computed(() => [...props.products].sort((a, b) => a.name.localeCompare(b.name)).map((product) => ({ value: product.id, label: product.name })));
-const roleLabel = (role: string): string => t(`platform.roles.${role}`);
-// ADR-0121 §1: from the least role, the read-only «Lector», up; a new role still starts as AGENT. ADR-0170 §9: Dojo has two of its own, and a new one starts as the least.
-const DESK_ROLES: readonly DeskRole[] = ['VIEWER', 'AGENT', 'SUPERVISOR', 'PRODUCT_ADMIN'];
-const DOJO_ROLES: readonly DojoRole[] = ['AUTHOR', 'EDITOR'];
-const isDojoRole = (role: DeskRole | DojoRole): role is DojoRole => (DOJO_ROLES as readonly string[]).includes(role);
-const inDojo = computed(() => props.application === 'dojo');
-const roleOptions = computed(() => (inDojo.value ? DOJO_ROLES : DESK_ROLES).map((value) => ({ value, label: roleLabel(value) })));
+const rows = computed(() => agentRows(props.agents, props.products, props.meId));
+const narrowed = computed(() => props.search.trim() !== '' || props.application !== '' || props.productId !== '');
 
-// Registering.
+// The dialogs: each holds the person it is about while it is open.
 const registering = ref(false);
-const registerAction = useDialogAction(props.submit);
-const newName = ref('');
-const newEmail = ref('');
-const nameError = ref<string>();
-const emailError = ref<string>();
-function openRegister(): void {
-  newName.value = '';
-  newEmail.value = '';
-  nameError.value = undefined;
-  emailError.value = undefined;
-  registerAction.reset();
-  registering.value = true;
-}
-async function register(): Promise<void> {
-  const name = cleanAgentName(newName.value);
-  if (!name.ok) return void (nameError.value = t(name.reason === 'EMPTY' ? 'platform.agents.nameEmpty' : 'platform.agents.nameTooLong'));
-  const email = cleanEmail(newEmail.value);
-  emailError.value = email.ok ? undefined : t('platform.agents.emailTooLong');
-  nameError.value = undefined;
-  if (!email.ok) return;
-  // The e-mail goes only when it was filled, and is dropped with the dialog: it is never shown again.
-  const sent = await registerAction.run({ kind: 'agent.register', displayName: name.value, ...(email.value === undefined ? {} : { email: email.value }) });
-  if (sent) {
-    newEmail.value = '';
-    registering.value = false;
-  }
-}
-
-// Giving a role.
 const granting = ref<AgentRow>();
-const grantAction = useDialogAction(props.submit);
-const grantProduct = ref('');
-const grantRole = ref<DeskRole | DojoRole>('AGENT');
-const grantError = ref<string>();
-const grantChoices = computed(() => (granting.value === undefined ? [] : grantableProducts(granting.value, props.products).map((product) => ({ value: product.id, label: product.name }))));
-function openGrant(row: AgentRow): void {
-  openMenu.value = undefined;
-  granting.value = row;
-  grantProduct.value = '';
-  grantRole.value = inDojo.value ? 'AUTHOR' : 'AGENT';
-  grantError.value = undefined;
-  grantAction.reset();
-}
-async function grant(): Promise<void> {
-  const row = granting.value;
-  if (row === undefined || grantChoices.value.length === 0) return;
-  if (grantProduct.value === '') return void (grantError.value = t('platform.agents.productRequired'));
-  grantError.value = undefined;
-  const [role, target] = [grantRole.value, { agentId: row.id, productId: grantProduct.value }];
-  if (await grantAction.run(isDojoRole(role) ? { kind: 'agent.grantKnowledgeRole', ...target, role } : { kind: 'agent.grantRole', ...target, role })) granting.value = undefined;
-}
-
-// Changing a role (the same request as giving one: the API changes the role when there is one).
-const changing = ref<{ readonly row: AgentRow; readonly role: AgentRow['roles'][number] }>();
-const changeAction = useDialogAction(props.submit);
-const changeTo = ref<DeskRole | DojoRole>('AGENT');
-function openChange(row: AgentRow, role: AgentRow['roles'][number]): void {
-  changing.value = { row, role };
-  changeTo.value = role.role;
-  changeAction.reset();
-}
-async function changeRole(): Promise<void> {
-  const current = changing.value;
-  if (current === undefined) return;
-  if (changeTo.value === current.role.role) return void (changing.value = undefined);
-  const [role, target] = [changeTo.value, { agentId: current.row.id, productId: current.role.productId }];
-  if (await changeAction.run(isDojoRole(role) ? { kind: 'agent.changeKnowledgeRole', ...target, role } : { kind: 'agent.changeRole', ...target, role })) changing.value = undefined;
-}
-
-// Linking an identity.
+const changing = ref<{ readonly row: AgentRow; readonly role: RoleOfRow }>();
 const linking = ref<AgentRow>();
-const linkAction = useDialogAction(props.submit);
-const linkProvider = ref('');
-const linkSubject = ref('');
-const linkProviderError = ref<string>();
-const linkSubjectError = ref<string>();
-const providerOptions = computed(() => props.providers.map((provider) => ({ value: provider.name, label: provider.label })));
-function openLink(row: AgentRow): void {
-  linking.value = row;
-  linkProvider.value = '';
-  linkSubject.value = '';
-  linkProviderError.value = undefined;
-  linkSubjectError.value = undefined;
-  linkAction.reset();
-}
-async function link(): Promise<void> {
-  const row = linking.value;
-  if (row === undefined) return;
-  linkProviderError.value = linkProvider.value === '' ? t('platform.agents.providerRequired') : undefined;
-  const subject = cleanSubject(linkSubject.value);
-  linkSubjectError.value = subject.ok ? undefined : t(subject.reason === 'EMPTY' ? 'platform.agents.subjectEmpty' : 'platform.agents.subjectTooLong');
-  if (linkProviderError.value !== undefined || !subject.ok) return;
-  if (await linkAction.run({ kind: 'agent.linkIdentity', agentId: row.id, provider: linkProvider.value, subject: subject.value })) linking.value = undefined;
-}
-
-// Inviting to link an account (ADR-0069 §10). The link lives in `invitationLink` from the answer of the API until its dialog is left, and nowhere else.
 const inviting = ref<AgentRow>();
-const inviteBusy = ref(false);
-const inviteFailure = ref<string>();
-const inviteProvider = ref('');
-const inviteProviderError = ref<string>();
-const inviteOptions = computed(() => props.inviteProviders.map((provider) => ({ value: provider.name, label: provider.label })));
-const invitationLink = ref<{ readonly name: string; readonly link: string; readonly expiresAt: string }>();
-// Each opened invite dialog is one attempt: an answer that arrives after its dialog was closed or replaced belongs to no dialog on screen, so it neither shows a link nor
-// closes, fails or holds the newer one. The invitation it issued is still real, so the list is read again.
-let inviteAttempt = 0;
-function openInvite(row: AgentRow): void {
-  inviteAttempt += 1;
-  inviting.value = row;
-  inviteBusy.value = false;
-  inviteProvider.value = '';
-  inviteProviderError.value = undefined;
-  inviteFailure.value = undefined;
-}
-async function invite(): Promise<void> {
-  const row = inviting.value;
-  if (row === undefined || inviteBusy.value) return;
-  inviteProviderError.value = inviteProvider.value === '' ? t('platform.agents.providerRequired') : undefined;
-  if (inviteProviderError.value !== undefined) return;
-  const attempt = inviteAttempt;
-  const current = (): boolean => attempt === inviteAttempt && inviting.value === row;
-  inviteBusy.value = true;
-  inviteFailure.value = undefined;
-  try {
-    const issued = await props.issueInvitation(row.id, inviteProvider.value);
-    if (issued.ok) emit('invited');
-    if (!current()) return;
-    if (!issued.ok) return void (inviteFailure.value = issued.code);
-    invitationLink.value = { name: row.name, link: issued.link, expiresAt: issued.expiresAt };
-    inviting.value = undefined;
-  } catch {
-    if (current()) inviteFailure.value = 'UNKNOWN';
-  } finally {
-    if (current()) inviteBusy.value = false;
-  }
-}
-function closeInvite(): void {
-  inviteAttempt += 1;
-  inviting.value = undefined;
-  inviteBusy.value = false;
-}
-const invitationSeen = (): void => void (invitationLink.value = undefined);
-const expiryOf = (iso: string): string => formatDate(iso, locale.value);
-
-// Removing the image of another agent (ADR-0102 §2.10), with a reason of the closed set: the API keeps it in the audit and tells the agent.
 const removingAvatar = ref<AgentRow>();
-const removeAvatarAction = useDialogAction(props.submit);
-const removalReason = ref('');
-const removalReasonError = ref<string>();
-const removalReasonOptions = computed(() => AVATAR_REMOVAL_REASONS.map((value) => ({ value, label: t(`platform.agents.avatarRemovalReason.${value}`) })));
-function openRemoveAvatar(row: AgentRow): void {
-  openMenu.value = undefined;
-  removingAvatar.value = row;
-  removalReason.value = '';
-  removalReasonError.value = undefined;
-  removeAvatarAction.reset();
-}
-async function removeAvatar(): Promise<void> {
-  const row = removingAvatar.value;
-  if (row === undefined) return;
-  const reason = removalReason.value;
-  if (!isAvatarRemovalReason(reason)) return void (removalReasonError.value = t('platform.agents.removeAvatarReasonRequired'));
-  removalReasonError.value = undefined;
-  if (await removeAvatarAction.run({ kind: 'agent.removeAvatar', agentId: row.id, reason })) removingAvatar.value = undefined;
-}
 
 // What is asked before it is done: removing a role, the platform mark, deactivating.
 interface Confirmation {
@@ -247,22 +90,14 @@ interface Confirmation {
 }
 const confirming = ref<Confirmation>();
 const confirmAction = useDialogAction(props.submit);
-/** The row whose "more actions" menu is open: one at a time, and it closes when an action in it is chosen. */
-const openMenu = ref<string>();
-/** An agent with no identity and no pending invitation cannot sign in yet: inviting it is what it needs next, so that action stays in its row. */
-const needsInvitation = (row: AgentRow): boolean => row.providers.length === 0 && row.invitationExpiresAt === undefined;
-const menuToggled = (id: string, open: boolean): void => {
-  if (open) openMenu.value = id;
-  else if (openMenu.value === id) openMenu.value = undefined;
-};
 function confirm(next: Confirmation): void {
-  openMenu.value = undefined;
   confirmAction.reset();
   confirming.value = next;
 }
-function askRevoke(row: AgentRow, role: AgentRow['roles'][number]): void {
-  const params = { name: row.name, role: roleLabel(role.role), product: role.productName };
-  confirm({ title: t('platform.agents.revokeTitle', params), text: t(isDojoRole(role.role) ? 'platform.agents.revokeTextDojo' : 'platform.agents.revokeText', params), submitLabel: t('platform.agents.revokeSubmit'), action: { kind: isDojoRole(role.role) ? 'agent.revokeKnowledgeRole' : 'agent.revokeRole', agentId: row.id, productId: role.productId } });
+function askRevoke(row: AgentRow, role: RoleOfRow): void {
+  const dojo = isDojoRole(role.role);
+  const params = { name: row.name, role: t(`platform.roles.${role.role}`), product: role.productName };
+  confirm({ title: t('platform.agents.revokeTitle', params), text: t(dojo ? 'platform.agents.revokeTextDojo' : 'platform.agents.revokeText', params), submitLabel: t('platform.agents.revokeSubmit'), action: { kind: dojo ? 'agent.revokeKnowledgeRole' : 'agent.revokeRole', agentId: row.id, productId: role.productId } });
 }
 function askPlatformAdmin(row: AgentRow): void {
   const prefix = row.platformAdmin ? 'unmark' : 'mark';
@@ -291,37 +126,29 @@ async function runConfirmed(): Promise<void> {
   const current = confirming.value;
   if (current !== undefined && (await confirmAction.run(current.action))) confirming.value = undefined;
 }
+
+const ACTS: Readonly<Record<PersonAct, (row: AgentRow) => void>> = {
+  grant: (row) => (granting.value = row),
+  link: (row) => (linking.value = row),
+  invite: (row) => (inviting.value = row),
+  revokeInvitation: askRevokeInvitation,
+  platformAdmin: askPlatformAdmin,
+  removeAvatar: (row) => (removingAvatar.value = row),
+  deactivate: askDeactivate,
+  reactivate: askReactivate,
+};
 </script>
 
 <template>
   <div class="panel">
-    <div class="panel__bar">
-      <UiSelect
-        class="panel__filter"
-        data-part="filter"
-        :model-value="filter"
-        :label="t('platform.agents.filter')"
-        :placeholder="t('platform.agents.filterAll')"
-        :options="filterOptions"
-        @update:model-value="(value) => emit('update:filter', value)"
-      />
-      <ConfigPageAction>
-        <UiButton
-          data-part="register"
-          @click="openRegister"
-        >
-          {{ t('platform.agents.register') }}
-        </UiButton>
-      </ConfigPageAction>
-    </div>
-
-    <p
-      v-if="inDojo"
-      class="cfg-muted panel__help"
-      data-part="dojo-help"
-    >
-      {{ t('platform.agents.dojoHelp') }}
-    </p>
+    <ConfigPageAction>
+      <UiButton
+        data-part="register"
+        @click="registering = true"
+      >
+        {{ t('platform.agents.register') }}
+      </UiButton>
+    </ConfigPageAction>
 
     <UiNotice
       v-if="stale"
@@ -340,275 +167,56 @@ async function runConfirmed(): Promise<void> {
       </template>
     </UiNotice>
 
-    <UiState
-      v-if="rows.length === 0"
-      kind="empty"
-      :title="filter === '' ? t('platform.agents.empty.title') : t('platform.agents.emptyFiltered.title')"
-      :description="filter === '' ? t('platform.agents.empty.text') : t('platform.agents.emptyFiltered.text')"
-    />
-    <table
-      v-else
-      class="cfg-table"
-      role="table"
-      :aria-label="t('platform.agents.table')"
+    <div
+      class="panel__card"
+      data-part="people"
     >
-      <thead role="rowgroup">
-        <tr role="row">
-          <th scope="col" role="columnheader" class="cfg-table__col-agent">
-            {{ t('platform.agents.columns.agent') }}
-          </th>
-          <th scope="col" role="columnheader">
-            {{ t('platform.agents.columns.roles') }}
-          </th>
-          <th scope="col" role="columnheader" class="cfg-table__col-identities">
-            {{ t('platform.agents.columns.identities') }}
-          </th>
-          <th
-            scope="col"
-            role="columnheader"
-            class="cfg-table__actions agents__col-actions"
+      <PeopleFilters
+        :search="search"
+        :application="application"
+        :product-id="productId"
+        :products="products"
+        @update:search="(text) => emit('update:search', text)"
+        @update:application="(next) => emit('update:application', next)"
+        @update:product-id="(next) => emit('update:productId', next)"
+      />
+      <UiState
+        v-if="loading"
+        kind="loading"
+        :title="t('config.loading')"
+      />
+      <UiState
+        v-else-if="error"
+        kind="error"
+        :code="error"
+      >
+        <template #actions>
+          <UiButton
+            variant="secondary"
+            data-part="retry"
+            @click="emit('retry')"
           >
-            {{ t('config.actions') }}
-          </th>
-        </tr>
-      </thead>
-      <tbody role="rowgroup">
-        <tr
-          v-for="row in rows"
-          :key="row.id"
-          role="row"
-        >
-          <td role="cell" :data-label="t('platform.agents.columns.agent')">
-            <UiAgentMark
-              class="agents__mark"
-              :initials="initialsOf(row.name)"
-              :src="row.avatar"
-              :hue="agentHueOf(row.id)"
-            />
-            <span
-              class="cfg-strong"
-              data-part="name"
-            >{{ row.name }}</span>
-            <span
-              v-if="row.isMe"
-              class="cfg-tag"
-              data-part="you"
-            >{{ t('platform.agents.you') }}</span>
-            <span
-              v-if="row.platformAdmin"
-              class="cfg-tag"
-              data-part="platform-admin"
-            >{{ t('platform.agents.platformAdmin') }}</span>
-            <span
-              v-if="!row.active"
-              class="cfg-tag cfg-tag--archived"
-              data-part="inactive"
-            >{{ t('platform.agents.inactive') }}</span>
-          </td>
-          <td role="cell" :data-label="t('platform.agents.columns.roles')">
-            <ul
-              v-if="row.roles.length > 0"
-              class="cfg-chips"
-            >
-              <UiChip
-                v-for="role in row.roles"
-                :key="`${role.productId}-${role.role}`"
-                data-part="role"
-                :edit-label="row.canAdminister && !role.inherited ? t('platform.agents.changeRoleOf', { name: row.name, product: role.productName, role: roleLabel(role.role) }) : undefined"
-                :remove-label="row.canAdminister && !role.inherited ? t('platform.agents.revokeRoleOf', { name: row.name, role: roleLabel(role.role), product: role.productName }) : undefined"
-                edit-part="change-role"
-                remove-part="revoke-role"
-                @edit="openChange(row, role)"
-                @remove="askRevoke(row, role)"
-              >
-                <span class="chip__text"><span class="chip__part">{{ role.productName }}</span> · <span class="chip__part">{{ roleLabel(role.role) }}</span></span>
-              </UiChip>
-            </ul>
-            <span
-              v-else
-              class="cfg-muted"
-              data-part="no-roles"
-            >{{ t(inDojo ? 'platform.agents.noRolesDojo' : 'platform.agents.noRoles') }}</span>
-          </td>
-          <td role="cell" :data-label="t('platform.agents.columns.identities')">
-            <ul
-              v-if="row.providers.length > 0 || row.invitationExpiresAt !== undefined"
-              class="cfg-chips"
-            >
-              <UiChip
-                v-for="(provider, index) in row.providers"
-                :key="`${provider}-${index}`"
-                data-part="provider"
-              >
-                {{ provider }}
-              </UiChip>
-              <UiChip
-                v-if="row.invitationExpiresAt !== undefined"
-                data-part="invitation"
-                :remove-label="t('platform.agents.revokeInvitationOf', { name: row.name })"
-                remove-part="revoke-invitation"
-                @remove="askRevokeInvitation(row)"
-              >
-                {{ t('platform.agents.invitationPending') }} · {{ t('platform.agents.invitationExpires', { date: expiryOf(row.invitationExpiresAt) }) }}
-              </UiChip>
-            </ul>
-            <span
-              v-else
-              class="cfg-muted"
-              data-part="no-identities"
-            >{{ t('platform.agents.noIdentities') }}</span>
-          </td>
-          <td role="cell" :data-label="t('config.actions')">
-            <!-- Your own account keeps its two actions in the row. Any other active agent keeps one in sight, the one it needs next: an invitation while it has no way to sign in, a role once it has one; the rest is in the menu, deactivating last and apart. -->
-            <div
-              v-if="row.active && !row.canAdminister"
-              class="cfg-actions"
-              data-part="actions"
-            >
-              <UiButton
-                variant="quiet"
-                data-part="link-identity"
-                :aria-label="t('platform.agents.linkIdentityOf', { name: row.name })"
-                @click="openLink(row)"
-              >
-                {{ t('platform.agents.linkIdentity') }}
-              </UiButton>
-              <UiButton
-                variant="quiet"
-                data-part="invite"
-                :aria-label="t('platform.agents.inviteOf', { name: row.name })"
-                @click="openInvite(row)"
-              >
-                {{ t('platform.agents.invite') }}
-              </UiButton>
-            </div>
-            <div
-              v-else-if="row.active"
-              class="cfg-actions"
-              data-part="actions"
-            >
-              <UiButton
-                v-if="needsInvitation(row)"
-                variant="quiet"
-                data-part="invite"
-                :aria-label="t('platform.agents.inviteOf', { name: row.name })"
-                @click="openInvite(row)"
-              >
-                {{ t('platform.agents.invite') }}
-              </UiButton>
-              <UiButton
-                v-else
-                variant="quiet"
-                data-part="grant-role"
-                :aria-label="t('platform.agents.grantRoleOf', { name: row.name })"
-                @click="openGrant(row)"
-              >
-                {{ t('platform.agents.grantRole') }}
-              </UiButton>
-              <UiMenu
-                :open="openMenu === row.id"
-                :label="t('platform.agents.moreActionsOf', { name: row.name })"
-                data-part="more-actions"
-                floating
-                panel-class="more__panel"
-                @update:open="(open: boolean) => menuToggled(row.id, open)"
-              >
-                <template #trigger>
-                  <span
-                    class="more__dots"
-                    aria-hidden="true"
-                  >⋯</span>
-                </template>
-                <template #default="{ choose }">
-                  <div class="menu__items">
-                    <UiButton
-                      variant="quiet"
-                      data-part="link-identity"
-                      :aria-label="t('platform.agents.linkIdentityOf', { name: row.name })"
-                      @click="choose(() => openLink(row))"
-                    >
-                      {{ t('platform.agents.linkIdentity') }}
-                    </UiButton>
-                    <UiButton
-                      v-if="!needsInvitation(row)"
-                      variant="quiet"
-                      data-part="invite"
-                      :aria-label="t('platform.agents.inviteOf', { name: row.name })"
-                      @click="choose(() => openInvite(row))"
-                    >
-                      {{ t('platform.agents.invite') }}
-                    </UiButton>
-                    <UiButton
-                      v-else
-                      variant="quiet"
-                      data-part="grant-role"
-                      :aria-label="t('platform.agents.grantRoleOf', { name: row.name })"
-                      @click="choose(() => openGrant(row))"
-                    >
-                      {{ t('platform.agents.grantRole') }}
-                    </UiButton>
-                    <UiButton
-                      variant="quiet"
-                      data-part="toggle-platform-admin"
-                      :aria-label="t(row.platformAdmin ? 'platform.agents.removePlatformAdminOf' : 'platform.agents.makePlatformAdminOf', { name: row.name })"
-                      @click="choose(() => askPlatformAdmin(row))"
-                    >
-                      {{ t(row.platformAdmin ? 'platform.agents.removePlatformAdmin' : 'platform.agents.makePlatformAdmin') }}
-                    </UiButton>
-                    <div
-                      class="more__danger"
-                      data-part="danger-zone"
-                    >
-                      <UiButton
-                        v-if="row.avatar !== undefined"
-                        variant="quiet"
-                        data-part="remove-avatar"
-                        :aria-label="t('platform.agents.removeAvatarOf', { name: row.name })"
-                        @click="choose(() => openRemoveAvatar(row))"
-                      >
-                        {{ t('platform.agents.removeAvatar') }}
-                      </UiButton>
-                      <UiButton
-                        variant="quiet"
-                        data-part="deactivate"
-                        :aria-label="t('platform.agents.deactivateOf', { name: row.name })"
-                        @click="choose(() => askDeactivate(row))"
-                      >
-                        {{ t('platform.agents.deactivate') }}
-                      </UiButton>
-                    </div>
-                  </div>
-                </template>
-              </UiMenu>
-            </div>
-            <div
-              v-else-if="row.canReactivate"
-              class="cfg-actions"
-              data-part="actions"
-            >
-              <UiButton
-                variant="secondary"
-                data-part="reactivate"
-                :aria-label="t('platform.agents.reactivateOf', { name: row.name })"
-                @click="askReactivate(row)"
-              >
-                {{ t('platform.agents.reactivate') }}
-              </UiButton>
-            </div>
-            <p
-              v-if="row.isMe"
-              class="cfg-muted self"
-              data-part="self-note"
-            >
-              {{ t('platform.agents.selfNote') }}
-            </p>
-          </td>
-        </tr>
-      </tbody>
-    </table>
+            {{ t('common.retry') }}
+          </UiButton>
+        </template>
+      </UiState>
+      <UiState
+        v-else-if="rows.length === 0"
+        kind="empty"
+        :title="narrowed ? t('platform.agents.emptyFiltered.title') : t('platform.agents.empty.title')"
+        :description="narrowed ? t('platform.agents.emptyFiltered.text') : t('platform.agents.empty.text')"
+      />
+      <PeopleList
+        v-else
+        :rows="rows"
+        @act="(act, row) => ACTS[act](row)"
+        @change="(row, role) => (changing = { row, role })"
+        @revoke="askRevoke"
+      />
+    </div>
 
     <div
-      v-if="hasMore"
+      v-if="hasMore && !loading && !error"
       class="more"
     >
       <p
@@ -628,263 +236,47 @@ async function runConfirmed(): Promise<void> {
       </UiButton>
     </div>
 
-    <ConfigDialog
+    <PeopleRegisterDialog
       :open="registering"
-      :title="t('platform.agents.registerTitle')"
-      :submit-label="t('platform.agents.registerSubmit')"
-      :busy="registerAction.busy.value"
-      :error="registerAction.error.value"
-      @submit="register"
+      :submit="submit"
       @close="registering = false"
-    >
-      <UiInput
-        v-model="newName"
-        :label="t('platform.agents.nameLabel')"
-        :maxlength="255"
-        required
-        :error="nameError"
-      />
-      <UiInput
-        v-model="newEmail"
-        data-part="email"
-        type="email"
-        autocomplete="off"
-        :label="t('platform.agents.emailLabel')"
-        :maxlength="255"
-        :error="emailError"
-      >
-        <template #help>
-          <UiFieldHelp
-            :label="t('platform.agents.emailHelpLabel')"
-            :text="t('platform.agents.emailHelp')"
-          />
-        </template>
-      </UiInput>
-      <p class="cfg-muted">
-        {{ t('platform.agents.registerHint') }}
-      </p>
-    </ConfigDialog>
-
-    <ConfigDialog
-      :open="granting !== undefined"
-      :title="t(inDojo ? 'platform.agents.grantTitleDojo' : 'platform.agents.grantTitle', { name: granting?.name ?? '' })"
-      :submit-label="t('platform.agents.grantSubmit')"
-      :busy="grantAction.busy.value"
-      :error="grantAction.error.value"
-      :disabled="grantChoices.length === 0"
-      @submit="grant"
-      @close="granting = undefined"
-    >
-      <p
-        v-if="grantChoices.length === 0"
-        class="cfg-muted"
-        data-part="no-products"
-      >
-        {{ t('platform.agents.noProducts', { name: granting?.name ?? '' }) }}
-      </p>
-      <template v-else>
-        <UiSelect
-          v-model="grantProduct"
-          data-part="product"
-          :label="t('platform.agents.productLabel')"
-          :placeholder="t('platform.agents.productChoose')"
-          :options="grantChoices"
-        />
-        <p
-          v-if="grantError"
-          class="field-error"
-          role="alert"
-        >
-          {{ grantError }}
-        </p>
-        <UiSelect
-          v-model="grantRole"
-          data-part="role"
-          :label="t('platform.agents.roleLabel')"
-          :options="roleOptions"
-        />
-      </template>
-    </ConfigDialog>
-
-    <ConfigDialog
-      :open="changing !== undefined"
-      :title="t('platform.agents.changeRoleTitle', { name: changing?.row.name ?? '', product: changing?.role.productName ?? '' })"
-      :submit-label="t('platform.agents.changeRoleSubmit')"
-      :busy="changeAction.busy.value"
-      :error="changeAction.error.value"
-      @submit="changeRole"
-      @close="changing = undefined"
-    >
-      <UiSelect
-        v-model="changeTo"
-        data-part="role"
-        :label="t('platform.agents.roleLabel')"
-        :options="roleOptions"
-      />
-    </ConfigDialog>
-
-    <ConfigDialog
-      :open="linking !== undefined"
-      :title="t('platform.agents.linkTitle', { name: linking?.name ?? '' })"
-      :submit-label="t('platform.agents.linkSubmit')"
-      :busy="linkAction.busy.value"
-      :error="linkAction.error.value"
-      :disabled="providersStatus !== 'ready' || providerOptions.length === 0"
-      @submit="link"
-      @close="linking = undefined"
-    >
-      <p
-        v-if="providersStatus === 'loading'"
-        class="cfg-muted"
-        data-part="providers-loading"
-      >
-        {{ t('platform.agents.providersLoading') }}
-      </p>
-      <div
-        v-else-if="providersStatus === 'error'"
-        class="providers-error"
-        role="alert"
-        data-part="providers-error"
-      >
-        <p>{{ t(problemMessageKey(providersError ?? 'UNKNOWN', (key) => te(key))) }}</p>
-        <UiButton
-          variant="secondary"
-          data-part="retry-providers"
-          @click="emit('retry-providers')"
-        >
-          {{ t('common.retry') }}
-        </UiButton>
-      </div>
-      <p
-        v-else-if="providerOptions.length === 0"
-        class="cfg-muted"
-        data-part="no-providers"
-      >
-        {{ t('platform.agents.noProviders') }}
-      </p>
-      <template v-else>
-        <UiSelect
-          v-model="linkProvider"
-          data-part="provider"
-          :label="t('platform.agents.providerLabel')"
-          :placeholder="t('platform.agents.providerChoose')"
-          :options="providerOptions"
-        />
-        <p
-          v-if="linkProviderError"
-          class="field-error"
-          role="alert"
-        >
-          {{ linkProviderError }}
-        </p>
-        <UiInput
-          v-model="linkSubject"
-          data-part="subject"
-          :label="t('platform.agents.subjectLabel')"
-          :hint="t('platform.agents.subjectHint')"
-          :maxlength="255"
-          required
-          :error="linkSubjectError"
-        />
-      </template>
-    </ConfigDialog>
-
-    <ConfigDialog
-      :open="inviting !== undefined"
-      :title="t('platform.agents.inviteTitle', { name: inviting?.name ?? '' })"
-      :submit-label="t('platform.agents.inviteSubmit')"
-      :busy="inviteBusy"
-      :error="inviteFailure"
-      :disabled="inviteProvidersStatus !== 'ready' || inviteOptions.length === 0"
-      @submit="invite"
-      @close="closeInvite"
-    >
-      <p class="cfg-muted">
-        {{ t('platform.agents.inviteHint') }}
-      </p>
-      <p
-        v-if="inviteProvidersStatus === 'loading'"
-        class="cfg-muted"
-        data-part="invite-providers-loading"
-      >
-        {{ t('platform.agents.providersLoading') }}
-      </p>
-      <div
-        v-else-if="inviteProvidersStatus === 'error'"
-        class="providers-error"
-        role="alert"
-        data-part="invite-providers-error"
-      >
-        <p>{{ t(problemMessageKey(inviteProvidersError ?? 'UNKNOWN', (key) => te(key))) }}</p>
-        <UiButton
-          variant="secondary"
-          data-part="retry-invite-providers"
-          @click="emit('retry-invite-providers')"
-        >
-          {{ t('common.retry') }}
-        </UiButton>
-      </div>
-      <p
-        v-else-if="inviteOptions.length === 0"
-        class="cfg-muted"
-        data-part="no-invite-providers"
-      >
-        {{ t('platform.agents.noInviteProviders') }}
-      </p>
-      <template v-else>
-        <UiSelect
-          v-model="inviteProvider"
-          data-part="invite-provider"
-          :label="t('platform.agents.providerLabel')"
-          :placeholder="t('platform.agents.providerChoose')"
-          :options="inviteOptions"
-        />
-        <p
-          v-if="inviteProviderError"
-          class="field-error"
-          role="alert"
-        >
-          {{ inviteProviderError }}
-        </p>
-      </template>
-    </ConfigDialog>
-
-    <InvitationLinkDialog
-      v-if="invitationLink"
-      open
-      :name="invitationLink.name"
-      :link="invitationLink.link"
-      :expires-at="invitationLink.expiresAt"
-      @done="invitationSeen"
     />
-
-    <ConfigDialog
-      :open="removingAvatar !== undefined"
-      :title="t('platform.agents.removeAvatarTitle', { name: removingAvatar?.name ?? '' })"
-      :submit-label="t('platform.agents.removeAvatarSubmit')"
-      :busy="removeAvatarAction.busy.value"
-      :error="removeAvatarAction.error.value"
-      @submit="removeAvatar"
+    <PersonGrantDialog
+      :row="granting"
+      :products="products"
+      :initial-application="application"
+      :submit="submit"
+      @close="granting = undefined"
+    />
+    <PersonRoleDialog
+      :changing="changing"
+      :submit="submit"
+      @close="changing = undefined"
+    />
+    <PersonLinkDialog
+      :row="linking"
+      :providers="providers"
+      :status="providersStatus"
+      :error="providersError"
+      :submit="submit"
+      @close="linking = undefined"
+      @retry="emit('retry-providers')"
+    />
+    <PersonInviteDialog
+      :row="inviting"
+      :issue-invitation="issueInvitation"
+      :providers="inviteProviders"
+      :status="inviteProvidersStatus"
+      :error="inviteProvidersError"
+      @close="inviting = undefined"
+      @invited="emit('invited')"
+      @retry="emit('retry-invite-providers')"
+    />
+    <PersonAvatarDialog
+      :row="removingAvatar"
+      :submit="submit"
       @close="removingAvatar = undefined"
-    >
-      <p>{{ t('platform.agents.removeAvatarText', { name: removingAvatar?.name ?? '' }) }}</p>
-      <UiSelect
-        v-model="removalReason"
-        data-part="avatar-removal-reason"
-        :label="t('platform.agents.removeAvatarReasonLabel')"
-        :placeholder="t('platform.agents.removeAvatarReasonChoose')"
-        :options="removalReasonOptions"
-      />
-      <p
-        v-if="removalReasonError"
-        class="field-error"
-        role="alert"
-        data-part="avatar-removal-reason-error"
-      >
-        {{ removalReasonError }}
-      </p>
-    </ConfigDialog>
-
+    />
     <ConfigDialog
       :open="confirming !== undefined"
       :title="confirming?.title ?? ''"
@@ -900,82 +292,35 @@ async function runConfirmed(): Promise<void> {
 </template>
 
 <style scoped>
-/* «⋯» opens the rest of a row's actions in a panel that floats under it, aligned to the end of the row (the table does not clip it); deactivating sits under a rule of its own. */
-.more__dots {
-  font-size: var(--text-lg);
-  font-weight: 700;
-  line-height: 1;
-}
-
-.panel :deep(.more__panel) {
-  inset-inline: auto 0;
-  min-width: 16rem;
-  padding: var(--space-1);
-  text-align: start;
-}
-
-.more__danger {
-  padding-top: var(--space-1);
-  border-top: 1px solid var(--color-line);
-}
-
 .panel {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
 }
 
-.panel__bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  justify-content: space-between;
-  gap: var(--space-3);
+/* The filters and the list are one raised surface; on a phone each person is a card of its own (PeopleList). */
+.panel__card {
+  min-width: 0;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line-tint);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-raised);
 }
 
-.panel__help {
-  margin: 0;
-  max-width: 65ch;
-}
-
-.panel__filter {
-  flex: 0 1 18rem;
-}
-
-/* A role breaks between the product and the role, never inside either. */
-.chip__part {
-  display: inline-block;
-  white-space: nowrap;
-}
-
-/*
- * The columns at 1440 px (a 69rem table): agent 14rem and identities 8rem (config.css), actions 19rem, so the roles keep 28rem and the longest role
- * ("Portal Clientes · Administrador del producto" with its two buttons, about 25rem) stays on one line. The actions column fits the one action an
- * agent keeps in the row and «⋯»; your own account's two actions stack there, on one row of the table only.
- */
-.cfg-table th.agents__col-actions {
-  width: 19rem;
-}
-
-.self {
-  margin: 0;
-  font-size: var(--text-sm);
+@media (max-width: 47.99rem) {
+  .panel__card {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-3);
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+  }
 }
 
 .more {
   display: grid;
   justify-items: start;
   gap: var(--space-2);
-}
-
-.providers-error {
-  display: grid;
-  justify-items: start;
-  gap: var(--space-2);
-  font-weight: 600;
-}
-
-.field-error {
-  margin: 0;
-  font-weight: 600;
 }
 </style>

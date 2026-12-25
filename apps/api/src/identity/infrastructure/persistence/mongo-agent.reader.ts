@@ -25,6 +25,39 @@ const rolesIn = (productId: Binary, application: AgentListCriteria['application'
     ? { $or: [{ 'knowledgeMemberships.productId': productId }, { memberships: { $elemMatch: { productId, role: 'PRODUCT_ADMIN' } } }] }
     : { 'memberships.productId': productId };
 
+type Holding = NonNullable<AgentListCriteria['holding']>;
+
+/** A search's filter by role: any product or any application when that part is not given. `undefined` when the product is not an id. */
+const holdingOf = ({ application, productId }: Holding): Clause | undefined => {
+  if (productId !== undefined) {
+    const canonical = canonicalUuid(productId);
+    if (canonical === undefined) return undefined;
+    const binary = toBinary(canonical);
+    return application === undefined ? { $or: [{ 'memberships.productId': binary }, { 'knowledgeMemberships.productId': binary }] } : rolesIn(binary, application);
+  }
+  if (application === 'DESK') return { 'memberships.0': { $exists: true } };
+  return { $or: [{ 'knowledgeMemberships.0': { $exists: true } }, { 'memberships.role': 'PRODUCT_ADMIN' }] };
+};
+
+/** Every character a name may carry for each plain letter or digit (`a`: a, A, á, Á, ä...), so that a word typed without accents finds the accented name. */
+const VARIANTS = new Map<string, string>();
+for (const [first, last] of [[0x30, 0x24f], [0x370, 0x4ff], [0x1e00, 0x1fff]] as const) {
+  for (let code = first; code <= last; code += 1) {
+    const char = String.fromCodePoint(code);
+    const plain = char.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+    if (plain.length === 1 && /[\p{L}\p{N}]/u.test(plain)) VARIANTS.set(plain, (VARIANTS.get(plain) ?? '') + char);
+  }
+}
+const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\-]/g, '\\$&');
+
+/** The word at the beginning of a word of the name. `\p{M}` covers a name stored with its accents apart. */
+const beginsAWord = (word: string): Clause => ({
+  displayName: {
+    $regex: `(?<![\\p{L}\\p{N}\\p{M}])${[...word].map((char) => `[${escaped(char)}${VARIANTS.get(char) ?? ''}]\\p{M}*`).join('')}`,
+    $options: 'i',
+  },
+});
+
 /**
  * The query of a page, or `undefined` when nothing can match (a product or a cursor that is not an id, which the BSON conversion would throw on). A product asks for
  * the agents that hold a role in it (any role, in Desk unless the criteria name Dojo: ADR-0170 §9); the keyset is `_id` descending: the agents older than the cursor.
@@ -36,6 +69,17 @@ export function agentListFilter(criteria: AgentListCriteria): Clause | undefined
     if (productId === undefined) return undefined;
     Object.assign(filter, rolesIn(toBinary(productId), criteria.application));
   }
+  const narrowing: Clause[] = [];
+  if (criteria.holding !== undefined) {
+    const holding = holdingOf(criteria.holding);
+    if (holding === undefined) return undefined;
+    narrowing.push(holding);
+  }
+  if (criteria.words !== undefined) {
+    if (criteria.words.length === 0) return undefined;
+    narrowing.push(...criteria.words.map(beginsAWord));
+  }
+  if (narrowing.length > 0) filter['$and'] = narrowing;
   if (criteria.after !== undefined) {
     const after = canonicalUuid(criteria.after);
     if (after === undefined) return undefined;

@@ -200,4 +200,46 @@ describe('reading the agents: ListAgents and GetAgent (ADR-0017: platform admini
       expect(refused.message).not.toContain('ada@example.test');
     });
   });
+
+  // `POST /v1/agents/search`: the filters are each on their own and a text finds by name. The same policy decides.
+  describe('a search', () => {
+    const seedKnowledge = async (name: string): Promise<string> => {
+      const agent = expectOk(Agent.register({ displayName: name }, ctx));
+      expectOk(agent.grantKnowledgeRole(OTHER_PRODUCT, 'AUTHOR', ctx));
+      expectOk(await repository.save(agent));
+      return agent.id;
+    };
+    const found = async (query: Omit<Parameters<ListAgents['execute']>[0], 'actor'>, actor: ActorRef = admin): Promise<string[]> => expectOk(await list.execute({ actor, ...query })).items.map((row) => row.id);
+
+    it('takes each filter on its own, any application and any product, and finds by name', async () => {
+      const desk = await seed('Ana García', PRODUCT);
+      const writer = await seedKnowledge('Bruno Soto');
+      const nobody = await seed('Ana Rojas');
+      expect(await found({ search: {} })).toEqual([nobody, writer, desk]);
+      expect(await found({ search: {}, application: 'DESK' })).toEqual([desk]);
+      expect(await found({ search: {}, application: 'KNOWLEDGE' })).toEqual([writer]);
+      expect(await found({ search: {}, productId: OTHER_PRODUCT })).toEqual([writer]);
+      expect(await found({ search: { q: 'GARCIA an' } })).toEqual([desk]);
+      expect(await found({ search: { q: 'ana' }, application: 'DESK' })).toEqual([desk]);
+      expect(await found({ search: { q: '...' } })).toEqual([]);
+    });
+
+    it('leaves the listing as it was: an application without a product narrows nothing and a product alone is Desk', async () => {
+      const desk = await seed('Ana', PRODUCT);
+      const writer = await seedKnowledge('Bruno');
+      expect(await found({ application: 'KNOWLEDGE' })).toEqual([writer, desk]);
+      expect(await found({ productId: OTHER_PRODUCT })).toEqual([]);
+    });
+
+    it('is a PRODUCT_ADMIN\'s only for a product they administer, cut to it, and refused before the store is asked', async () => {
+      const productAdmin: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: 'pa', tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }], teamIds: [] };
+      const desk = await seed('Ana', PRODUCT);
+      const asked = vi.spyOn(reader, 'page');
+      expect(expectErr(await list.execute({ actor: productAdmin, search: { q: 'ana' } }), InvalidListQueryError).field).toBe('productId');
+      expect(expectErr(await list.execute({ actor: productAdmin, search: { q: 'ana' }, productId: OTHER_PRODUCT }), InsufficientRoleError).required).toBe('PRODUCT_ADMIN');
+      expectErr(await list.execute({ actor: { ...productAdmin, memberships: [{ productId: PRODUCT, role: 'AGENT' }] }, search: { q: 'ana' } }), InsufficientRoleError);
+      expect(asked).not.toHaveBeenCalled();
+      expect(await found({ search: { q: 'ana' }, productId: PRODUCT }, productAdmin)).toEqual([desk]);
+    });
+  });
 });

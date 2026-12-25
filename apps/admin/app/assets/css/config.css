@@ -82,14 +82,6 @@
   width: 26rem;
 }
 
-.cfg-table th.cfg-table__col-agent {
-  width: 14rem;
-}
-
-.cfg-table th.cfg-table__col-identities {
-  width: 8rem;
-}
-
 .cfg-table th.cfg-table__narrow {
   width: 9rem;
 }

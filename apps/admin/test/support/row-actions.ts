@@ -9,6 +9,13 @@ export async function pressRowAction(row: Locator, name: string, menuLabel: stri
   const action = row.getByRole('button', { name, exact: true });
   const menu = row.getByRole('button', { name: menuLabel, exact: true });
   await action.or(menu).first().waitFor({ state: 'visible' });
-  if (!(await action.isVisible())) await menu.click();
+  if (!(await action.isVisible())) await openRowMenu(row, menuLabel);
   await action.click();
+}
+
+/** Opens the «⋯» menu of a row, brought into sight first: a menu laid over the page closes when the page scrolls, which is what a click on a row out of sight makes it do. */
+export async function openRowMenu(row: Locator, menuLabel: string): Promise<void> {
+  const menu = row.getByRole('button', { name: menuLabel, exact: true });
+  await menu.scrollIntoViewIfNeeded();
+  await menu.click();
 }

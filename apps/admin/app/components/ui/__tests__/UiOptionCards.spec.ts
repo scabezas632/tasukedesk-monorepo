@@ -40,3 +40,14 @@ describe('the option cards of a visual preference', () => {
     expect(previews.every((preview) => preview.attributes('aria-hidden') === 'true')).toBe(true);
   });
 });
+
+// «Dar un rol»: a short list of choices, each with its line, some led by an icon, with nothing to preview.
+describe('stacked option cards', () => {
+  it('draw no preview box without one, and lead the words with what the caller draws, hidden from assistive technology', () => {
+    const wrapper = mount(UiOptionCards, { props: { legend: 'Aplicación', name: 'application', modelValue: 'comfortable', options, stacked: true }, slots: { lead: '<i class="icon">{{ params.option.value }}</i>' } });
+    expect(wrapper.find('[data-part="option-preview"]').exists()).toBe(false);
+    expect(wrapper.findAll('[data-part="option-lead"]').map((lead) => [lead.text(), lead.attributes('aria-hidden')])).toEqual([['comfortable', 'true'], ['compact', 'true']]);
+    expect(wrapper.get('fieldset').classes()).toContain('options--stacked');
+    expect(mountCards().find('[data-part="option-lead"]').exists()).toBe(false);
+  });
+});

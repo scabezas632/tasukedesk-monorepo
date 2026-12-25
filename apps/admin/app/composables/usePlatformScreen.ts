@@ -1,6 +1,4 @@
 import { computed, ref, watch } from 'vue';
-import type { Ref } from 'vue';
-import type { ApplicationId } from '../utils/applications';
 import { createPagedList } from '../utils/paged-list';
 import { platformScreenState } from '../utils/platform-screen';
 import type { ProductChoice } from '../utils/platform-admin';
@@ -9,12 +7,11 @@ import { problemCode } from '../utils/problem';
 const PAGE = 50;
 
 /**
- * What the platform screens with a long list (agents, API keys) share: whether the agent is a platform administrator, the products to name and to filter by, the list read page by page for
+ * What a platform screen with a long list (API keys) shares: whether the agent is a platform administrator, the products to name and to filter by, the list read page by page for
  * the product filter, the state the screen is in and `submit`, which sends one action and reads the first page again. Nothing is asked of the API for who is not entitled. The data is held
  * by the page, so it goes with it when the agent leaves; the products are a keyed fetch, which `forgetAgentData` clears.
- * `application` (ADR-0170 §9) says which roles the product filter looks at: with a product it lists who has one in it there; with none, everybody, whichever the application.
  */
-export function usePlatformScreen<T extends { readonly id: string }>(url: string, application?: Ref<ApplicationId>) {
+export function usePlatformScreen<T extends { readonly id: string }>(url: string) {
   const api = useApi();
   const { me, products: workspaceProducts, agent } = useWorkspace();
   const entitled = computed(() => agent.value?.platformAdmin === true);
@@ -26,11 +23,10 @@ export function usePlatformScreen<T extends { readonly id: string }>(url: string
   );
   const list = createPagedList<T>({ api: api, url, limit: PAGE });
   const filter = ref('');
-  const rolesIn = computed(() => (filter.value !== '' && application?.value === 'dojo' ? 'KNOWLEDGE' : undefined));
   watch(
-    [entitled, filter, rolesIn],
-    ([allowed, productId, inApplication]) => {
-      if (allowed) void list.load({ productId, application: inApplication });
+    [entitled, filter],
+    ([allowed, productId]) => {
+      if (allowed) void list.load({ productId });
     },
     { immediate: true },
   );

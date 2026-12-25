@@ -112,6 +112,52 @@ describe('agents through the app: GET /v1/agents and GET /v1/agents/:id', () => 
     });
   });
 
+  // `POST /v1/agents/search`: the text of a search never travels in a URL (ADR-0057's rule for contacts).
+  describe('the search', () => {
+    const search = (who: Headers, body: object) => w.as(w.http.post('/v1/agents/search'), who).send(body);
+    const found = async (who: Headers, body: object): Promise<string[]> => {
+      const res = await search(who, body).expect(200);
+      expect(agentListSchema.parse(res.body)).toEqual(res.body);
+      return (res.body as { items: Array<{ id: string }> }).items.map((i) => i.id);
+    };
+
+    it('answers the list, newest first, a page at a time, and narrows by name, application and product', async () => {
+      expect(await found(owner, {})).toEqual([w.bob, w.root, w.sam, w.grace, w.ada]);
+      expect(await found(owner, { q: 'lovelace ad' })).toEqual([w.ada]);
+      expect(await found(owner, { application: 'DESK' })).toEqual([w.bob, w.sam, w.grace, w.ada]);
+      expect(await found(owner, { application: 'KNOWLEDGE' })).toEqual([]);
+      expect(await found(owner, { productId: w.productB })).toEqual([w.bob]);
+      const first = await search(owner, { limit: 2 }).expect(200);
+      const { nextCursor } = first.body as { nextCursor: string };
+      expect(await found(owner, { limit: 10, cursor: nextCursor })).toEqual([w.sam, w.grace, w.ada]);
+    });
+
+    it('says nothing personal, and finds nobody by e-mail', async () => {
+      expectOk(await w.app.get(RegisterAgent).execute({ actor: admin, displayName: 'Canary Agent', email: SECRET_EMAIL }));
+      expect(await found(owner, { q: SECRET_EMAIL })).toEqual([]);
+      expect(JSON.stringify((await search(owner, { q: 'canary' }).expect(200)).body)).not.toContain(SECRET_EMAIL);
+    });
+
+    it.each([['an unknown field', { sort: 'asc' }], ['an empty text', { q: ' ' }], ['a text too long', { q: 'a'.repeat(101) }]])('refuses %s with a 422 that does not repeat it', async (_, body) => {
+      expect(w.problem(await search(owner, body).expect(422))).toMatchObject({ code: 'VALIDATION_FAILED' });
+    });
+
+    it('is a PRODUCT_ADMIN\'s only for their own product, and nobody else\'s', async () => {
+      const paId = expectOk(await w.app.get(RegisterAgent).execute({ actor: admin, displayName: 'Product Admin' })).agentId;
+      expectOk(await w.app.get(GrantProductRole).execute({ actor: admin, agentId: paId, productId: w.productA, role: 'PRODUCT_ADMIN' }));
+      const pa = await tokenOf(paId);
+      expect(w.problem(await search(pa, { q: 'ada' }).expect(422))).toMatchObject({ code: 'INVALID_LIST_QUERY' });
+      expect(w.problem(await search(pa, { q: 'ada', productId: w.productB }).expect(403))).toMatchObject({ code: 'INSUFFICIENT_ROLE' });
+      expect(await found(pa, { q: 'ada', productId: w.productA })).toEqual([w.ada]);
+      expect(w.problem(await search(w.agent(w.ada), { productId: w.productA }).expect(403))).toMatchObject({ code: 'INSUFFICIENT_ROLE' });
+      await w.http.post('/v1/agents/search').send({}).expect(401);
+    });
+
+    it('keeps GET as it was: an application without a product narrows nothing', async () => {
+      expect((await pageOf(owner, '?application=KNOWLEDGE')).items.map((i) => i.id)).toEqual([w.bob, w.root, w.sam, w.grace, w.ada]);
+    });
+  });
+
   describe('the detail', () => {
     it('answers the agent as the contract says, found by any spelling of its id', async () => {
       await storeAgent(w.app, LETTERED_AGENT); // an id with letters: its upper case is another text for the same id

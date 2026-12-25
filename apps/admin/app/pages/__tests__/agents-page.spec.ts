@@ -1,17 +1,20 @@
 // @vitest-environment happy-dom
 import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { reactive, ref } from 'vue';
+import { ref } from 'vue';
 import type { Ref } from 'vue';
 import es from '../../../i18n/locales/es.json';
 import AgentsPage from '../platform/agents.vue';
+
+let screen: Record<string, unknown>;
+vi.mock('../../composables/usePeople', () => ({ usePeople: () => screen }));
 
 /** The agents page outside Nuxt: what it wires between the sign-in providers it reads and the form that links an identity. */
 const problem = (code: string) => Object.assign(new Error(code), { statusCode: 500, data: { data: { code } } });
 
 let providers: { data: Ref<unknown>; error: Ref<unknown>; status: Ref<string>; refresh: ReturnType<typeof vi.fn> };
 let api: ReturnType<typeof vi.fn>;
-let list: { loadMore: ReturnType<typeof vi.fn>; reload: ReturnType<typeof vi.fn> };
+let people: { reload: ReturnType<typeof vi.fn> };
 
 beforeEach(() => {
   api = vi.fn((url: string) =>
@@ -22,21 +25,10 @@ beforeEach(() => {
     ),
   );
   providers = { data: ref(undefined), error: ref(undefined), status: ref('pending'), refresh: vi.fn(() => Promise.resolve()) };
-  list = reactive({ state: { items: [{ id: 'a2', displayName: 'Barbara', active: true, platformAdmin: false, identities: [], memberships: [], invitation: null }], nextCursor: null, loadingMore: false, stale: false }, loadMore: vi.fn(), reload: vi.fn() });
+  people = { reload: vi.fn() };
   Object.assign(globalThis, {
     useHead: () => undefined,
     useApi: () => api,
-    usePlatformScreen: () => ({
-      agent: ref({ id: 'me', platformAdmin: true }),
-      list,
-      filter: ref(''),
-      products: ref([]),
-      screen: ref({ state: 'ready' }),
-      submit: vi.fn(),
-      retry: vi.fn(),
-      loadMoreError: ref(undefined),
-      stale: ref(false),
-    }),
     useAsyncData: (key: string, handler: () => Promise<unknown>) => {
       if (key === 'platform-providers') return providers;
       const data = ref<unknown>(undefined);
@@ -48,6 +40,16 @@ beforeEach(() => {
       return { data, error: ref(undefined), status, refresh: vi.fn() };
     },
   });
+  screen = {
+    agent: ref({ id: 'me', platformAdmin: true }),
+    agents: ref([{ id: 'a2', displayName: 'Barbara', active: true, platformAdmin: false, identities: [], memberships: [], invitation: null }]),
+    search: ref(''), application: ref(''), productId: ref(''),
+    products: ref([]),
+    screen: ref({ state: 'ready' }),
+    loading: ref(false), error: ref(undefined),
+    hasMore: ref(false), loadingMore: ref(false), loadMoreError: ref(undefined), stale: ref(false),
+    submit: vi.fn(), retry: vi.fn(), loadMore: vi.fn(), reload: people.reload,
+  };
 });
 afterEach(() => {
   document.body.innerHTML = '';
@@ -110,21 +112,19 @@ describe('inviting an agent from the agents page (ADR-0069 §10)', () => {
     await flushPromises();
     expect(api).toHaveBeenCalledWith('/api/agents/a2/invitations', { method: 'POST', body: { provider: 'google' } });
     expect((wrapper.get('[data-part="invitation-link"] input').element as HTMLInputElement).value).toBe('https://desk.example.com/invitation?provider=google#v');
-    expect(list.reload).toHaveBeenCalledOnce();
+    expect(people.reload).toHaveBeenCalledOnce();
     wrapper.unmount();
   });
 });
 
-// ADR-0170 §9: Desk or Dojo is chosen under the title, where the choice stays while the list is read.
-describe('the application of the people', () => {
-  it('starts in Desk and shows the people of Dojo when it is chosen', async () => {
+// ADR-0170 §9: «Personas» shows every application at once; there is nothing to choose under the title.
+describe('the head of the page', () => {
+  it('names the screen and offers no tabs', async () => {
     const wrapper = mount(AgentsPage, { attachTo: document.body });
     await flushPromises();
     expect(wrapper.get('h1').text()).toBe('Personas');
-    const tabs = wrapper.get('[data-part="controls"] [role="tablist"]');
-    expect(tabs.findAll('[role="tab"]').map((tab) => [tab.text(), tab.attributes('aria-selected')])).toEqual([['Desk', 'true'], ['Dojo', 'false']]);
-    await tabs.findAll('[role="tab"]')[1]!.trigger('click');
-    expect(wrapper.get('[data-part="no-roles"]').text()).toBe(es.platform.agents.noRolesDojo);
+    expect(wrapper.get('[data-part="description"]').text()).toBe('Qué puede hacer cada uno, en cada aplicación.');
+    expect(wrapper.find('[role="tablist"]').exists()).toBe(false);
     wrapper.unmount();
   });
 });

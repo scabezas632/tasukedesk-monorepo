@@ -5,15 +5,19 @@ import { useId } from 'vue';
  * DESIGN.md, «Option card with preview»: the options of a VISUAL preference (how dense the inbox is, how it is laid out) as cards that show what each one looks like. A real
  * fieldset with its legend and one real radio per card, inside the card's label, so the keyboard and a screen reader meet a plain radio group (arrows move the choice). The
  * preview is drawn by the caller in the `preview` slot, from the panel's real pieces at their real scale, and is hidden from assistive technology: the label and the hint say it.
- * Never for a choice that is not visual: that is a `UiSelect`.
+ * Never for a choice that is not visual: that is a `UiSelect`, except a short list where each choice needs its own line to be understood (`stacked`, one card under another,
+ * with no preview): there an icon can lead its words in the `lead` slot, hidden from assistive technology too.
  */
-defineProps<{ legend: string; name: string; modelValue: T; options: ReadonlyArray<{ readonly value: T; readonly label: string; readonly hint: string }> }>();
+defineProps<{ legend: string; name: string; modelValue: T; options: ReadonlyArray<{ readonly value: T; readonly label: string; readonly hint: string }>; stacked?: boolean }>();
 const emit = defineEmits<{ 'update:modelValue': [value: T] }>();
 const id = useId();
 </script>
 
 <template>
-  <fieldset class="options">
+  <fieldset
+    class="options"
+    :class="{ 'options--stacked': stacked }"
+  >
     <legend class="options__legend">
       {{ legend }}
     </legend>
@@ -34,6 +38,17 @@ const id = useId();
             :aria-describedby="`${id}-${option.value}`"
             @change="emit('update:modelValue', option.value)"
           >
+          <span
+            v-if="$slots.lead"
+            class="option__lead"
+            data-part="option-lead"
+            aria-hidden="true"
+          >
+            <slot
+              name="lead"
+              :option="option"
+            />
+          </span>
           <span class="option__words">
             <span class="option__label">{{ option.label }}</span>
             <span
@@ -43,6 +58,7 @@ const id = useId();
           </span>
         </span>
         <span
+          v-if="$slots.preview"
           class="option__preview"
           data-part="option-preview"
           aria-hidden="true"
@@ -133,6 +149,27 @@ const id = useId();
 
 .option__label {
   font-weight: 700;
+}
+
+.option__lead {
+  display: inline-flex;
+  flex: none;
+  color: var(--color-action-text);
+}
+
+.options--stacked .options__legend {
+  margin-bottom: var(--space-2);
+}
+
+.options--stacked .options__cards {
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.options--stacked .option {
+  flex: none;
+  justify-content: center;
+  min-height: 3.5rem;
 }
 
 .option__hint {

@@ -149,20 +149,3 @@ describe('the platform screens that list things', () => {
     expect(screen.stale.value).toBe(false);
   });
 });
-
-// ADR-0170 §9: a product of «Personas» lists who has a role in the application chosen.
-describe('the application of the people listed', () => {
-  it('asks for it only with a product and only for Dojo, once for each real change', async () => {
-    const application = ref<'desk' | 'dojo'>('desk');
-    const screen = usePlatformScreen<{ id: string }>('/api/agents', application);
-    await flushPromises();
-    application.value = 'dojo'; // with no product the list is everybody, whichever the application
-    await flushPromises();
-    expect(listCalls()).toEqual(['/api/agents?limit=50']);
-    screen.filter.value = 'p1';
-    await flushPromises();
-    application.value = 'desk';
-    await flushPromises();
-    expect(listCalls().slice(1)).toEqual(['/api/agents?limit=50&productId=p1&application=KNOWLEDGE', '/api/agents?limit=50&productId=p1']);
-  });
-});

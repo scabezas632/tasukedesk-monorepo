@@ -115,6 +115,7 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   // Agents (platform admin; a PRODUCT_ADMIN reads its product's agents).
   'GET /v1/agents': (_, b) => [ownRows(probe('attacker', 'GET', '/v1/agents', 200)), ownRows(probe('attacker', 'GET', `/v1/agents?productId=${b.productId}`, 200))],
   'POST /v1/agents': () => [probe('attacker', 'POST', '/v1/agents', 201, { displayName: 'Alpha Newcomer' })],
+  'POST /v1/agents/search': (_, b) => [ownRows(probe('attacker', 'POST', '/v1/agents/search', 200, { q: 'canary' })), ownRows(probe('attacker', 'POST', '/v1/agents/search', 200, { q: 'canary', productId: b.productId }))],
   'GET /v1/agents/{id}': (_, b) => [probe('attacker', 'GET', `/v1/agents/${b.bobId}`, NOT_FOUND)],
   'POST /v1/agents/{id}/deactivation': (_, b) => [probe('attacker', 'POST', `/v1/agents/${b.bobId}/deactivation`, NOT_FOUND)],
   'POST /v1/agents/{id}/reactivation': (_, b) => [probe('attacker', 'POST', `/v1/agents/${b.bobId}/reactivation`, NOT_FOUND)],

@@ -16,6 +16,7 @@ export const ICON_PATHS = {
   'arrow-left': 'M19 12H5 M11 6l-6 6 6 6',
   x: 'M6 6l12 12 M18 6L6 18',
   plus: 'M12 5v14 M5 12h14',
+  grid: 'M5 5h5v5H5z M14 5h5v5h-5z M5 14h5v5H5z M14 14h5v5h-5z',
   minus: 'M5 12h14',
   menu: 'M4 7h16 M4 12h16 M4 17h16',
   refresh: 'M20 11a8 8 0 1 0-2.3 5.7 M20 5v6h-6',

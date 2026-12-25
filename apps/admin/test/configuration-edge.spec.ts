@@ -89,7 +89,7 @@ const screensOf = (world: Workspace, contactId: string): readonly Screen[] => [
   { path: '/contacts', surface: '.cfg-table' },
   { path: `/contacts/${contactId}`, surface: '.queue-sheet' },
   { path: '/platform/products', surface: '.cfg-table' },
-  { path: '/platform/agents', surface: '.cfg-table' },
+  { path: '/platform/agents', surface: '[data-part="people"]' },
   { path: '/platform/identity-providers', surface: '.cfg-table' },
   { path: '/platform/api-keys', surface: '.cfg-table' },
   { path: '/platform/installation', surface: '.install__card' },

@@ -448,8 +448,9 @@ Los roles de Desk no cambian. Dojo tiene dos, y «Administrador del producto» v
 - **Los roles de Dojo van en una lista aparte**, `knowledgeMemberships` *(propuesto)*. Hoy cualquier rol en un producto,
   incluso «Lector», alcanza para ver todos sus tickets, así que una lista única se los mostraría a quien solo escribe
   artículos. Con dos listas, ninguna regla de los tickets cambia y no hay datos que migrar.
-- **«Personas»** *(propuesto)* **reemplaza a la pantalla «Agentes».** Se elige Desk o Dojo, y la lista muestra el rol de
-  cada persona en esa aplicación. Cambia de nombre porque quien solo escribe artículos no es un agente.
+- **«Personas»** *(propuesto)* **reemplaza a la pantalla «Agentes».** No pide elegir Desk o Dojo: muestra una línea por
+  cada aplicación que la persona usa, busca por nombre y filtra por aplicación y por producto *(cambiado por el dueño del
+  producto, 2026-12-25)*. Cambia de nombre porque quien solo escribe artículos no es un agente.
 - **En la auditoría** (ADR-0021) quedan otorgar y quitar un rol, publicar, archivar, cambiar un alcance, y emitir o
   anular un certificado.
 
