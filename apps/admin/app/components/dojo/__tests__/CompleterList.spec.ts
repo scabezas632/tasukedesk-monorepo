@@ -20,7 +20,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 const FIRST = '/api/knowledge/articles/x1/completions?limit=20';
 const NEXT = `${FIRST}&cursor=abc`;
-async function make(props: { kind?: 'article' | 'path'; id?: string; contacts?: boolean } = {}) {
+async function make(props: { kind?: 'article' | 'path'; id?: string; exam?: boolean; contacts?: boolean } = {}) {
   const wrapper = mount(CompleterList, { props: { kind: 'article', id: 'x1', ...props }, global: { stubs: { NuxtLink } } });
   await flushPromises();
   return wrapper;
@@ -52,6 +52,15 @@ describe('who completed it', () => {
     const wrapper = await make({ kind: 'path', id: 'r1' });
     expect(wrapper.get('h2').text()).toBe(copy.path.title);
     expect(wrapper.text()).toContain(copy.path.none);
+  });
+
+  it.each(['article', 'path'] as const)('says who passed the exam of an %s, in words of its own (ADR-0170 §6)', async (kind) => {
+    const url = `/api/knowledge/exams/${kind}/x1/passes?limit=20`;
+    pages[url] = { total: 0, items: [], nextCursor: null };
+    expect((await make({ kind, exam: true })).text()).toContain(copy.exam.none);
+    pages[url] = { total: 2, items: [person('c1', 'Ana Rojas')], nextCursor: null };
+    const wrapper = await make({ kind, exam: true });
+    expect([wrapper.get('h2').text(), wrapper.get('[data-part="completers-count"]').text(), names(wrapper)]).toEqual([copy.exam.title, '2 personas lo aprobaron.', ['Ana Rojas']]);
   });
 
   it('counts whoever the contacts no longer name, though the page says nothing of them', async () => {

@@ -68,6 +68,8 @@ const KEYS_BY_EVENT_PREFIX: ReadonlyArray<readonly [prefix: string, keys: Readon
   ['linear.product-link', new Set(['commentMode'])],
   // ADR-0170 §3: which publication of an article it is, a whole number, and the day of its next review; a ticket's `number` stays out.
   ['knowledge.article-', new Set(['number', 'reviewOn'])],
+  // ADR-0170 §6: which exam it is now, a whole number.
+  ['knowledge.exam-changed', new Set(['number'])],
 ];
 /**
  * Product owner decision 2026-11-25 (ADR-0104 §7): the trail shows which kinds of ticket content were turned on or off. The flags are booleans, opened only on

@@ -31,6 +31,7 @@ import ArticleVideoUpload from './ArticleVideoUpload.vue';
 import CompleterList from './CompleterList.vue';
 import EditorBar from './EditorBar.vue';
 import EditorColumns from './EditorColumns.vue';
+import ExamCard from './ExamCard.vue';
 
 /**
  * ADR-0170 §1, §9: writing an article. An author saves drafts; an editor also publishes, archives and restores. The customers keep reading what was published until the draft is.
@@ -635,6 +636,11 @@ const status = computed(() => {
             @update:model-value="form.language = $event === 'en' ? 'en' : 'es'"
           />
         </section>
+        <ExamCard
+          v-if="current && isEditor"
+          :id="current.id"
+          kind="article"
+        />
         <CompleterList
           v-if="current && isEditor && current.status !== 'DRAFT'"
           :id="current.id"

@@ -23,13 +23,20 @@ describe('LearningPathsHandler', () => {
   it('settles the path that changed, and those of an article that was archived, on the day it happened', async () => {
     const { settled, handler } = make();
     expect(handler.consumer).toBe('knowledge-learning-paths');
-    expect(handler.eventTypes).toEqual(['knowledge.learning-path-updated', 'knowledge.learning-path-published', 'knowledge.article-archived']);
+    expect(handler.eventTypes).toEqual(['knowledge.learning-path-updated', 'knowledge.learning-path-published', 'knowledge.article-archived', 'knowledge.exam-changed']);
     for (const type of ['knowledge.learning-path-updated', 'knowledge.learning-path-published']) await handler.handle(envelope(type, { pathId: PATH, productId: PRODUCT }));
     await handler.handle(envelope('knowledge.article-archived', { articleId: ARTICLE, productId: PRODUCT }));
     expect(settled).toEqual([{ pathId: PATH, productId: PRODUCT, at: AT }, { pathId: PATH, productId: PRODUCT, at: AT }, { articleId: ARTICLE, productId: PRODUCT, at: AT }]);
   });
 
-  it.each(['knowledge.learning-path-updated', 'knowledge.learning-path-published', 'knowledge.article-archived'])('fails for good for a payload of %s that breaks its contract', async (type) => {
+  it('settles a path when its exam changes, and nothing when that of an article does', async () => {
+    const { settled, handler } = make();
+    await handler.handle(envelope('knowledge.exam-changed', { pathId: PATH, productId: PRODUCT, enabled: false, number: 2 }));
+    await handler.handle(envelope('knowledge.exam-changed', { articleId: ARTICLE, productId: PRODUCT, enabled: false, number: 1 }));
+    expect(settled).toEqual([{ pathId: PATH, productId: PRODUCT, at: AT }]);
+  });
+
+  it.each(['knowledge.learning-path-updated', 'knowledge.learning-path-published', 'knowledge.article-archived', 'knowledge.exam-changed'])('fails for good for a payload of %s that breaks its contract', async (type) => {
     const { settled, handler } = make();
     await expect(handler.handle(envelope(type, { productId: PRODUCT }))).rejects.toBeInstanceOf(PermanentHandlerError);
     expect(settled).toEqual([]);

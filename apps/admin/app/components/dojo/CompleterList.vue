@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, shallowRef, watch } from 'vue';
+import { computed, ref, shallowRef, watch } from 'vue';
 import type { Completer, CompleterList } from '@tasuke/sdk';
 import { formatDate } from '../../utils/format';
 import { createKeyedPagedList } from '../../utils/paged-list';
@@ -9,19 +9,20 @@ import UiButton from '../ui/UiButton.vue';
 import UiNotice from '../ui/UiNotice.vue';
 
 /**
- * ADR-0170 §9: who completed an article, or a learning path, the last one first, for whoever publishes in its product. A contact is a page of Desk: only somebody with a role there in the
- * product is taken to it (`contacts`). Whoever the contacts no longer name still counts, and is not listed.
+ * ADR-0170 §9: who completed an article, or a learning path, or who passed its exam (`exam`), the last one first, for whoever publishes in its product. A contact is a page of Desk: only
+ * somebody with a role there in the product is taken to it (`contacts`). Whoever the contacts no longer name still counts, and is not listed.
  */
-const props = defineProps<{ kind: 'article' | 'path'; id: string; contacts?: boolean }>();
+const props = defineProps<{ kind: 'article' | 'path'; id: string; exam?: boolean; contacts?: boolean }>();
 const { t, te, locale } = useI18n();
 const api = useApi();
 const PAGE = 20;
 const ROUTES = { article: 'articles', path: 'learning-paths' } as const;
+const words = computed(() => `dojo.completers.${props.exam ? 'exam' : props.kind}`);
 
 const total = ref(0);
 const list = shallowRef<KeyedPagedList<Completer>>();
 watch(
-  () => `/api/knowledge/${ROUTES[props.kind]}/${encodeURIComponent(props.id)}/completions`,
+  () => (props.exam ? `/api/knowledge/exams/${props.kind}/${encodeURIComponent(props.id)}/passes` : `/api/knowledge/${ROUTES[props.kind]}/${encodeURIComponent(props.id)}/completions`),
   (url) => {
     const mine: KeyedPagedList<Completer> = createKeyedPagedList<Completer>({
       api: async <T>(page: string): Promise<T> => {
@@ -48,7 +49,7 @@ const about = ({ company, completedAt }: Completer): string => [company, formatD
     class="cfg-card completers"
     data-part="completers"
   >
-    <h2>{{ t(`dojo.completers.${kind}.title`) }}</h2>
+    <h2>{{ t(`${words}.title`) }}</h2>
     <p
       v-if="list.state.status === 'loading'"
       class="cfg-muted"
@@ -77,7 +78,7 @@ const about = ({ company, completedAt }: Completer): string => [company, formatD
         class="cfg-muted"
         data-part="completers-count"
       >
-        {{ total === 0 ? t(`dojo.completers.${kind}.none`) : t(`dojo.completers.${kind}.count`, { count: total }, total) }}
+        {{ total === 0 ? t(`${words}.none`) : t(`${words}.count`, { count: total }, total) }}
       </p>
       <ul
         v-if="list.state.items.length > 0"

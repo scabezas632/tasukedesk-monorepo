@@ -5,6 +5,7 @@ import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { FakeKnowledgeCustomers } from '../../../../test/fakes/fake-knowledge-customers.js';
 import { InMemoryArticleVideoRepository } from '../../../../test/fakes/in-memory-article-file.repository.js';
 import { InMemoryArticleRepository } from '../../../../test/fakes/in-memory-article.repository.js';
+import { InMemoryExamRepository } from '../../../../test/fakes/in-memory-exam.repository.js';
 import { InMemoryKnowledgeSettingsRepository } from '../../../../test/fakes/in-memory-knowledge-settings.repository.js';
 import { InMemoryLearningProgressStore } from '../../../../test/fakes/in-memory-learning-progress.store.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
@@ -18,6 +19,7 @@ import { newArticleVideo } from '../../domain/article-video.js';
 import { ArticleNotFoundError } from '../../domain/article.errors.js';
 import { Article } from '../../domain/article.js';
 import type { ArticleContent } from '../../domain/article.js';
+import { Exam } from '../../domain/exam.js';
 import { GetCustomerArticle, ReadCustomerArticleImage, SuggestArticles, WatchCustomerArticleVideo } from '../customer-articles.js';
 import type { CustomerArticlesDeps } from '../customer-articles.js';
 import { ArticleTermIndex } from '../article-term-index.js';
@@ -42,6 +44,7 @@ describe('the articles of a customer', () => {
   let clock: FakeClock;
   let progress: InMemoryLearningProgressStore;
   let videos: InMemoryArticleVideoRepository;
+  let exams: InMemoryExamRepository;
   let deps: CustomerArticlesDeps;
   const ids = new FakeIdGenerator();
   const ctx = () => new DefaultDomainContextFactory(clock, ids).create({ actor: { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ANA, tenantAdmin: false, memberships: [], teamIds: [] } });
@@ -70,6 +73,7 @@ describe('the articles of a customer', () => {
     clock = new FakeClock(new Date('2026-12-24T12:00:00.000Z'));
     progress = new InMemoryLearningProgressStore();
     videos = new InMemoryArticleVideoRepository();
+    exams = new InMemoryExamRepository();
     deps = {
       articles,
       settings,
@@ -116,7 +120,7 @@ describe('the articles of a customer', () => {
       expect(await suggest({ topicId: ACCESS })).toEqual([id]);
       clock.advance({ minutes: 1 });
       expect(await suggest({ topicId: ACCESS })).toEqual([]);
-      expect(expectOk(await new GetCustomerArticle({ ...deps, progress, videos }).execute({ actor: customer, articleId: id })).id).toBe(id); // still readable
+      expect(expectOk(await new GetCustomerArticle({ ...deps, progress, videos, exams }).execute({ actor: customer, articleId: id })).id).toBe(id); // still readable
     });
 
     it('come from the product of the alias a customer of a group chose, and start with its topic', async () => {
@@ -149,11 +153,11 @@ describe('the articles of a customer', () => {
   });
 
   describe('opened', () => {
-    const read = (articleId: string, actor: ActorRef = customer) => new GetCustomerArticle({ ...deps, progress, videos }).execute({ actor, articleId });
+    const read = (articleId: string, actor: ActorRef = customer) => new GetCustomerArticle({ ...deps, progress, videos, exams }).execute({ actor, articleId });
 
     it('says what is published, and nothing of who wrote it', async () => {
       const id = await published();
-      expect(expectOk(await read(id.toUpperCase()))).toEqual({ id, title: 'Cambiar la clave', summary: 'Los pasos.', text: 'Abre **tu perfil**.', language: 'es', number: 1, completion: null, videos: [] });
+      expect(expectOk(await read(id.toUpperCase()))).toEqual({ id, title: 'Cambiar la clave', summary: 'Los pasos.', text: 'Abre **tu perfil**.', language: 'es', number: 1, completion: null, exam: null, videos: [] });
     });
 
     it('says how long the videos of its text last (ADR-0170 §1)', async () => {
@@ -173,6 +177,24 @@ describe('the articles of a customer', () => {
         expectOk(article.publish(ctx(), { changeMatters: true }));
       });
       expect(expectOk(await read(id, ofGroup))).toMatchObject({ number: 2, completion: { completedAt: at, updated: true } });
+    });
+
+    it('says the exam that completes it, while it is on, and that they passed it (ADR-0170 §6)', async () => {
+      const id = await published();
+      const exam = Exam.initial({ kind: 'ARTICLE', id, productId: PRODUCT });
+      const question = { id: FILE, kind: 'TRUE_FALSE' as const, text: '¿Se cierra solo?', options: [], answer: false, reviewArticleId: null };
+      const write = async (enabled: boolean): Promise<void> => {
+        const current = (await exams.findById(id)).unwrapOr(exam);
+        expectOk(current.change({ enabled, passMark: 60, attemptsPerDay: 3, shuffled: false, questions: [question] }, ctx()));
+        expectOk(await exams.save(current));
+      };
+      await write(true);
+      expect(expectOk(await read(id)).exam).toEqual({ questionCount: 1, passMark: 60, passedAt: null });
+      const at = clock.now();
+      await progress.pass({ id: ids.next(), contactId: ANA, productId: PRODUCT, examId: id, number: 1, at });
+      expect(expectOk(await read(id)).exam).toEqual({ questionCount: 1, passMark: 60, passedAt: at });
+      await write(false);
+      expect(expectOk(await read(id)).exam).toBeNull();
     });
 
     it('is read whether the product suggests articles or not: that it is published is all it takes', async () => {

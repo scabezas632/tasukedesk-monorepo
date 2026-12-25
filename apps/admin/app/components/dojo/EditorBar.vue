@@ -6,7 +6,11 @@ defineProps<{ part: string; error?: string | undefined; status: string }>();
 </script>
 
 <template>
-  <div class="bar">
+  <div
+    class="bar"
+    data-editor-bar
+    :data-part="`${part}-bar`"
+  >
     <UiNotice
       v-if="error"
       class="bar__error"
@@ -28,6 +32,16 @@ defineProps<{ part: string; error?: string | undefined; status: string }>();
 </template>
 
 <style scoped>
+/* What takes the focus stops above the bar, never behind it. A margin of the field itself would not do: a browser scrolls to the caret of a text field, not to the field. */
+:global(:root:has([data-editor-bar])) {
+  scroll-padding-block-end: 8rem;
+}
+
+/* The buttons of the bar are always in sight: the page does not move when they take the focus. */
+.bar__actions :deep(button) {
+  scroll-margin-block: 8rem -8rem;
+}
+
 /* It covers the padding of the card its form is in. */
 .bar {
   position: sticky;

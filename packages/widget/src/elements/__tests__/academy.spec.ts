@@ -11,7 +11,7 @@ const [FIRST_STEPS, INVOICING, TEAM] = [id('3a01'), id('3a02'), id('3a03')];
 /** Noon in Santiago, so it is the same day wherever the tests run. */
 const read = { completedAt: '2027-01-03T15:00:00.000Z', updated: false };
 const offered = (articleId = KEY, title = 'Cambiar la clave', language = 'es', completion: object | null = null) => ({ id: articleId, title, summary: 'Los pasos para cambiarla.', language, completion });
-const article = { ...offered(), text: `Abre **tu perfil**.\n\n![Pantalla de perfil](attachment:${IMAGE})`, number: 4 };
+const article = { ...offered(), text: `Abre **tu perfil**.\n\n![Pantalla de perfil](attachment:${IMAGE})`, number: 4, exam: null };
 const home = (overrides: Record<string, unknown> = {}) => ({
   name: 'Academia Obralia',
   paths: [],
@@ -59,7 +59,7 @@ describe('<tasuke-academy>', () => {
     [`GET /v1/me/academy/sections/${ACCESS}`]: respond.json(section),
     'POST /v1/me/article-search': respond.json({ items: [offered(), offered(EXPORT, 'Exportar a Excel')] }),
     [`GET /v1/me/articles/${KEY}`]: respond.json(article),
-    [`GET /v1/me/articles/${INVITE}`]: respond.json({ ...offered(INVITE, 'Invite someone', 'en'), text: 'Open your team.', number: 1 }),
+    [`GET /v1/me/articles/${INVITE}`]: respond.json({ ...offered(INVITE, 'Invite someone', 'en'), text: 'Open your team.', number: 1, exam: null }),
     [`GET /v1/me/articles/${KEY}/images/${IMAGE}`]: () => new Response(new Blob(['x'], { type: 'image/webp' }), { status: 200, headers: { 'content-type': 'image/webp' } }),
     [`PUT /v1/me/articles/${KEY}/reading`]: () => new Response(null, { status: 204 }),
     [`PUT /v1/me/articles/${INVITE}/reading`]: () => new Response(null, { status: 204 }),
@@ -541,7 +541,7 @@ describe('<tasuke-academy>', () => {
   });
 
   describe('paths (ADR-0170 §5)', () => {
-    const summary = (pathId = FIRST_STEPS, overrides: object = {}) => ({ id: pathId, title: 'Primeros pasos', description: 'Lo que conviene saber el primer día.', articleCount: 3, completedCount: 1, finishedAt: null, ...overrides });
+    const summary = (pathId = FIRST_STEPS, overrides: object = {}) => ({ id: pathId, title: 'Primeros pasos', description: 'Lo que conviene saber el primer día.', articleCount: 3, completedCount: 1, finishedAt: null, exam: null, ...overrides });
     const withPaths = (...items: object[]) => respond.json(home({ paths: items }));
     const path = (completions: ReadonlyArray<object | null> = [read, null, null], overrides: object = {}) => ({
       id: FIRST_STEPS,
@@ -549,6 +549,7 @@ describe('<tasuke-academy>', () => {
       description: 'Lo que conviene saber el primer día.',
       completedCount: completions.filter((completion) => completion !== null).length,
       finishedAt: null,
+      exam: null,
       articles: [offered(EXPORT, 'Exportar a Excel', 'es', completions[0]), offered(KEY, 'Cambiar la clave', 'es', completions[1]), offered(INVITE, 'Invite someone', 'en', completions[2])],
       ...overrides,
     });

@@ -3,11 +3,13 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { reactive, ref, watch } from 'vue';
 import type { Component, Ref } from 'vue';
-import type { Article, ArticleListItem, KnowledgeProduct, LearningPath } from '@tasuke/sdk';
+import type { Article, ArticleListItem, Exam, KnowledgeProduct, LearningPath } from '@tasuke/sdk';
 import es from '../../../i18n/locales/es.json';
 import { pickDays, rangeText } from '../../test-support/date-range';
+import { noExam } from '../../test-support/exam';
 import LearningPathEditor from '../../components/dojo/LearningPathEditor.vue';
 import { useDojoTopics } from '../../composables/useDojoTopics';
+import ExamPage from '../dojo/[subject]/[id]/exam.vue';
 import ArticlePage from '../dojo/articles/[id].vue';
 import NewArticlePage from '../dojo/articles/new.vue';
 import DojoPage from '../dojo/index.vue';
@@ -37,6 +39,11 @@ let refused: string | undefined;
 /** What the API keeps of a change of the settings, when it is not what was sent. */
 let kept: object;
 let api: ReturnType<typeof vi.fn>;
+/** What the address of the page names. */
+let params: { id: string; subject?: string };
+/** What the page says of itself to Nuxt: the addresses it takes, and its title in the tab. */
+let meta: { validate?: (route: { params: object }) => boolean };
+let head: { title?: () => string };
 const router = { push: vi.fn(), replace: vi.fn() };
 const me = { error: ref<unknown>(), refresh: vi.fn(() => Promise.resolve()) };
 /** The products the person has a role in, in Desk. */
@@ -69,6 +76,8 @@ beforeEach(() => {
   refused = undefined;
   kept = {};
   desk = [];
+  params = reactive({ id: ID });
+  [meta, head] = [{}, {}];
   answers = {
     [SETTINGS]: { suggestsArticles: false, academyName: null, academyUrl: null },
     '/api/knowledge/articles': { items: [listed] },
@@ -76,14 +85,16 @@ beforeEach(() => {
     [`/api/knowledge/articles/${ID}`]: article,
     [`/api/knowledge/articles/${ID}/versions`]: { items: [] },
     [`/api/knowledge/articles/${ID}/editing`]: { others: [] },
+    [`/api/knowledge/exams/article/${ID}`]: noExam('ARTICLE', ID),
+    [`/api/knowledge/exams/path/${ID}`]: noExam('PATH', ID),
   };
   api = vi.fn((url: string) => (answers[url] instanceof Error ? Promise.reject(answers[url]) : url in answers ? Promise.resolve(answers[url]) : Promise.reject(new Error(`unexpected ${url}`))));
   router.push.mockClear();
   router.replace.mockClear();
   const states = new Map<string, Ref<unknown>>();
   for (const [name, value] of Object.entries({
-    useHead: () => undefined,
-    definePageMeta: () => undefined,
+    useHead: (said: typeof head) => void (head = said),
+    definePageMeta: (said: typeof meta) => void (meta = said),
     useApi: () => api,
     useAsyncData: asyncData,
     useDojoTopics,
@@ -96,7 +107,7 @@ beforeEach(() => {
       return { ok: true };
     },
     useRouter: () => router,
-    useRoute: () => reactive({ params: { id: ID } }),
+    useRoute: () => reactive({ params }),
     useState: (key: string, make: () => unknown) => states.get(key) ?? states.set(key, ref(make())).get(key),
     useWorkspace: () => ({ me, agent: ref({ memberships: desk.map((product) => ({ productId: product, role: 'AGENT' })) }) }),
     useDojo: () => ({ catalog, products, productId, product: ref(products.value.find((product) => product.id === productId.value)) }),
@@ -254,6 +265,73 @@ describe('the learning paths of Dojo', () => {
     const wrapper = await open(NewLearningPathPage);
     expect(wrapper.get('h1').text()).toBe(es.dojo.paths.add);
     expect(wrapper.get('[data-part="path-candidate-title"]').text()).toBe(content.title);
+  });
+});
+
+// ADR-0170 §6, §9: the exam of an article or of a path, on a page of its own.
+describe('the page of an exam', () => {
+  const EXAM = `/api/knowledge/exams/article/${ID}`;
+  const exam: Exam = {
+    ...noExam('ARTICLE', ID), title: content.title, version: 2, enabled: true,
+    questions: [{ id: 'q1', kind: 'TRUE_FALSE', text: '¿La clave se cambia en Perfil?', options: [], answer: true, reviewArticleId: null, asked: 0, missed: 0 }],
+  };
+  beforeEach(() => {
+    params.subject = 'articles';
+    answers[EXAM] = exam;
+    answers[`${EXAM}/passes?limit=20`] = { total: 1, items: [{ contactId: 'c1', name: 'Ana Rojas', company: null, completedAt: '2026-12-24T12:00:00.000Z' }], nextCursor: null };
+  });
+
+  it('is the exam of the article its address names, whichever the product in use, with the way back to it', async () => {
+    products.value = [{ ...HELP, id: 'p2', name: 'Pagos', access: 'READER' }, HELP];
+    productId.value = 'p2';
+    const wrapper = await open(ExamPage);
+    expect(wrapper.get('h1').text()).toBe(es.dojo.exam.title);
+    expect(head.title?.()).toBe('Examen de «Cambiar la clave»');
+    expect(wrapper.get('[data-part="context"]').text()).toBe('Mesa de ayuda');
+    expect(wrapper.get('[data-part="description"]').text()).toBe(es.dojo.exam.description);
+    expect([wrapper.get('[data-part="back"]').text(), wrapper.get('[data-part="back"]').attributes('href')]).toEqual([content.title, `/dojo/articles/${ID}`]);
+    expect(wrapper.get<HTMLTextAreaElement>('[data-part="exam-question-text"] textarea').element.value).toBe('¿La clave se cambia en Perfil?');
+    expect(wrapper.get('[data-part="completer-name"]').element.tagName).not.toBe('A');
+    desk = ['p1'];
+    expect((await open(ExamPage)).get('[data-part="completer-name"]').attributes('href')).toBe('/contacts/c1');
+  });
+
+  it('is the one of a path at the address of paths', async () => {
+    params.subject = 'paths';
+    answers[`/api/knowledge/exams/path/${ID}`] = { ...noExam('PATH', ID), title: 'Primeros pasos' };
+    const wrapper = await open(ExamPage);
+    expect(wrapper.get('[data-part="back"]').attributes('href')).toBe(`/dojo/paths/${ID}`);
+    expect(wrapper.text()).toContain(es.dojo.exam.enabled.path);
+  });
+
+  it('takes no other address', async () => {
+    await open(ExamPage);
+    const takes = (address: object): boolean | undefined => meta.validate?.({ params: address });
+    expect([{ subject: 'articles', id: ID }, { subject: 'paths', id: ID }, { subject: 'settings', id: ID }, { subject: 'articles', id: 'new' }, { subject: ['articles'], id: ID }].map(takes)).toEqual([true, true, false, false, false]);
+  });
+
+  it('shows nothing of the exam before it while the next one loads', async () => {
+    const wrapper = await open(ExamPage);
+    const answer = Promise.withResolvers<Exam>();
+    answers[`/api/knowledge/exams/path/${ID}`] = answer.promise;
+    params.subject = 'paths'; // the same id, another subject
+    await flushPromises();
+    expect(wrapper.find('[data-part="exam-editor"]').exists()).toBe(false);
+    answer.resolve({ ...noExam('PATH', ID), title: 'Primeros pasos' });
+    await flushPromises();
+    expect(wrapper.get('[data-part="back"]').text()).toBe('Primeros pasos');
+    expect(wrapper.text()).toContain(es.dojo.exam.noQuestions);
+  });
+
+  it('says why it is not for them, or could not be read, and reads it again', async () => {
+    answers[EXAM] = refusal('ARTICLE_NOT_ALLOWED');
+    const wrapper = await open(ExamPage);
+    expect(wrapper.get('[role="alert"]').text()).toContain(es.errors.ARTICLE_NOT_ALLOWED);
+    expect(wrapper.get('[data-part="back"]').attributes('href')).toBe(`/dojo/articles/${ID}`);
+    answers[EXAM] = exam;
+    await wrapper.get('[role="alert"] button').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[data-part="exam-editor"]').exists()).toBe(true);
   });
 });
 

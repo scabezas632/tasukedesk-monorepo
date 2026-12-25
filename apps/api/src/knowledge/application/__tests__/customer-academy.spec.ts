@@ -3,6 +3,7 @@ import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { FakeKnowledgeCustomers } from '../../../../test/fakes/fake-knowledge-customers.js';
 import { InMemoryArticleRepository } from '../../../../test/fakes/in-memory-article.repository.js';
+import { InMemoryExamRepository } from '../../../../test/fakes/in-memory-exam.repository.js';
 import { InMemoryKnowledgeSettingsRepository } from '../../../../test/fakes/in-memory-knowledge-settings.repository.js';
 import { InMemoryLearningPathRepository } from '../../../../test/fakes/in-memory-learning-path.repository.js';
 import { InMemoryLearningProgressStore } from '../../../../test/fakes/in-memory-learning-progress.store.js';
@@ -70,7 +71,7 @@ describe('the academy of a customer', () => {
           ].filter((topic) => topic.productId === productId),
         ),
     };
-    const deps = { articles, settings, customers, topics, progress, paths: new InMemoryLearningPathRepository() };
+    const deps = { articles, settings, customers, topics, progress, exams: new InMemoryExamRepository(), paths: new InMemoryLearningPathRepository() };
     [academy, section] = [new GetAcademy(deps), new GetAcademySection(deps)];
     [asked, found] = [[], []];
     search = new SearchArticles({ customers, progress, search: { find: (query) => (asked.push(query), Promise.resolve(found)) }, clock });

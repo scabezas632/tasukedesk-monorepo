@@ -26,6 +26,10 @@ export const LEARNING_PATH_MODEL = Symbol('LearningPathModel');
 export const LEARNING_PATH_REPOSITORY = Symbol('LearningPathRepository');
 export const LEARNING_PROGRESS_MODEL = Symbol('LearningProgressModel');
 export const LEARNING_PROGRESS_STORE = Symbol('LearningProgressStore');
+export const EXAM_MODEL = Symbol('ExamModel');
+export const EXAM_REPOSITORY = Symbol('ExamRepository');
+export const EXAM_ATTEMPT_MODEL = Symbol('ExamAttemptModel');
+export const EXAM_ATTEMPT_STORE = Symbol('ExamAttemptStore');
 export const ARTICLE_IMAGE_MODEL = Symbol('ArticleImageModel');
 export const ARTICLE_IMAGE_REPOSITORY = Symbol('ArticleImageRepository');
 /** `ArticleImageStore`: the bytes of the images, where the installation keeps its files. */

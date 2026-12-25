@@ -14,7 +14,7 @@ import { TenantId } from '../../../shared/kernel/tenant-id.js';
 import type { ArticleVideoStore } from '../../application/ports/article-videos.js';
 import { KnowledgeProductEraser } from '../knowledge-product-eraser.js';
 
-const COLLECTIONS = ['articles', 'article_versions', 'article_editors', 'article_images', 'article_videos', 'article_readings', 'article_showings', 'learning_paths', 'learning_progress'];
+const COLLECTIONS = ['articles', 'article_versions', 'article_editors', 'article_images', 'article_videos', 'article_readings', 'article_showings', 'learning_paths', 'learning_progress', 'exams', 'exam_attempts'];
 /** One document per product, under its id. */
 const SETTINGS = 'knowledge_settings';
 
@@ -51,15 +51,15 @@ describe('what a deleted product takes with it from the academy (ADR-0115 §3)',
         else videoStore.arrive({ tenantId: TenantId(tenantId), videoId: id, quality: '480p' }, 1);
       }
     }
-    const [articles, versions, editors, images, videos, readings, showings, paths, progress] = COLLECTIONS.map((name) => scoped(looseModel(db.connection, name)) as never) as [never, never, never, never, never, never, never, never, never];
-    eraserWith = (store) => new KnowledgeProductEraser({ articles, versions, editors, images, videos, readings, showings, paths, progress, settings: scoped(looseModel(db.connection, SETTINGS)) as never, imageStore, videoStore: store, logger });
+    const [articles, versions, editors, images, videos, readings, showings, paths, progress, exams, attempts] = COLLECTIONS.map((name) => scoped(looseModel(db.connection, name)) as never) as [never, never, never, never, never, never, never, never, never, never, never];
+    eraserWith = (store) => new KnowledgeProductEraser({ articles, versions, editors, images, videos, readings, showings, paths, progress, exams, attempts, settings: scoped(looseModel(db.connection, SETTINGS)) as never, imageStore, videoStore: store, logger });
     eraser = eraserWith(Some(videoStore));
   });
   const erased = (collection: 'article_images' | 'article_videos'): string => files.get(`${collection}/${TEST_TENANT_ID}/${ERASED_PRODUCT}`) ?? '';
   /** What is left of the files, by store. */
   const kept = (): string[][] => [imageStore.keys(), videoStore.keys()];
 
-  it('erases its articles, their versions, who was editing and reading them, how often they were shown, its paths and who completed what, its images, its videos and its settings; nothing of another product or organization', async () => {
+  it('erases its articles, their versions, who was editing and reading them, how often they were shown, its paths and who completed what, its exams and who took them, its images, its videos and its settings; nothing of another product or organization', async () => {
     expect(await inTenant(TEST_TENANT_ID, () => eraser.count(ERASURE_TARGET))).toEqual({ articles: 1, learningPaths: 1 });
     const after = await inTenant(TEST_TENANT_ID, () => eraser.erase(ERASURE_TARGET));
     for (const name of COLLECTIONS) expect(await copiesLeft(db.connection, name)).toEqual(['kept', 'other-tenant']);

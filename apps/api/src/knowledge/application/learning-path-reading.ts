@@ -101,12 +101,12 @@ function decodeCursor(text: string): Completer | undefined {
   return contactId === undefined || rest.length > 0 || Number.isNaN(completedAt.getTime()) ? undefined : { contactId, completedAt };
 }
 
-interface CompletersDeps {
+export interface CompletersDeps {
   readonly progress: Pick<LearningProgressStore, 'completersOf'>;
   readonly people: KnowledgeReaderNames;
 }
 
-async function completerPage({ progress, people }: CompletersDeps, what: Completable, { limit: asked, cursor }: PageQuery): Promise<Result<CompleterPage, InvalidListQueryError>> {
+export async function completerPage({ progress, people }: CompletersDeps, what: Completable, { limit: asked, cursor }: PageQuery): Promise<Result<CompleterPage, InvalidListQueryError>> {
   const bounds = pageBounds({ limit: asked });
   if (!bounds.ok) return Err(new InvalidListQueryError(bounds.field));
   const after = cursor === undefined ? undefined : decodeCursor(cursor);

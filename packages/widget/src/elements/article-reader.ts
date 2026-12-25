@@ -1,5 +1,5 @@
 import { articleImagesOf, parseArticleMarkdown } from '@tasuke/sdk';
-import type { ArticleBlock, ArticleCompletion, ArticleDocument, ArticleVideoLength, OfferedArticle, RecordArticleReadingRequestPlace } from '@tasuke/sdk';
+import type { ArticleBlock, ArticleCompletion, ArticleDocument, ArticleVideoLength, OfferedArticle, OfferedExam, RecordArticleReadingRequestPlace } from '@tasuke/sdk';
 import type { ReactiveController, ReactiveControllerHost } from 'lit';
 import { errorKeyOf } from '../api/error-copy.js';
 import type { WidgetApi } from '../api/widget-api.js';
@@ -42,6 +42,8 @@ export class ArticleReader implements ReactiveController {
   answered: boolean | undefined;
   /** When the customer completed the open article (ADR-0170 §5): only the academy asks for it, and says it here. `null` while they did not. */
   completion: ArticleCompletion | null = null;
+  /** The exam that completes the open article (§6), if it has one: of the academy alone too. */
+  exam: OfferedExam | null = null;
   /** The images of the open article that arrived, as object URLs. */
   images: ReadonlyMap<string, string> = new Map();
   /** The videos of the open article, by the block that shows each. */
@@ -69,6 +71,7 @@ export class ArticleReader implements ReactiveController {
   read({ id, title, language }: ArticleToRead): void {
     this.answered = undefined;
     this.completion = null;
+    this.exam = null;
     this.show({ id, ...(title === undefined ? {} : { title }), ...(language === undefined ? {} : { language }), body: { kind: 'loading' } });
     void this.load();
   }
@@ -110,17 +113,17 @@ export class ArticleReader implements ReactiveController {
     if (api === undefined || reading === undefined) return;
     if (!ARTICLE_ID.test(reading.id)) return this.show({ ...reading, body: { kind: 'error', reason: 'errors.ARTICLE_NOT_FOUND' } });
     let next: OpenArticle;
-    let completed: ArticleCompletion | null = null;
+    let progress: Pick<ArticleReader, 'completion' | 'exam'> = { completion: null, exam: null };
     try {
-      const { title, language, text, number, completion, videos } = await api.article(reading.id);
+      const { title, language, text, number, completion, exam, videos } = await api.article(reading.id);
       const parsed = parseArticleMarkdown(text);
       next = { ...reading, title, language, body: { kind: 'ready', number, text, document: parsed.ok ? parsed.document : undefined, videos } };
-      completed = completion;
+      progress = { completion, exam };
     } catch (error) {
       next = { ...reading, body: { kind: 'error', reason: errorKeyOf(error) } };
     }
     if (this.open !== reading) return; // the customer went on
-    this.completion = completed;
+    ({ completion: this.completion, exam: this.exam } = progress);
     this.show(next);
     this.videos = this.videosOf(api, next);
     this.tell();

@@ -259,6 +259,55 @@ describe('the learning paths of Dojo (ADR-0170 §5)', () => {
   });
 });
 
+describe('the exams of Dojo (ADR-0170 §6)', () => {
+  const question = { id: '5f4f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a06', kind: 'ONE', text: '¿Quién invita?', options: [{ id: ARTICLE, text: 'El administrador', right: true }, { id: PRODUCT, text: 'Cualquiera', right: false }], answer: null, reviewArticleId: null };
+  const exam = { expectedVersion: 0, enabled: true, passMark: 80, attemptsPerDay: 3, shuffled: true, questions: [question] };
+
+  it.each(['article', 'path'])('reads that of an %s, saves it at the version the agent read, and says who passed it', async (kind) => {
+    const [route, path] = [`/api/knowledge/exams/${kind}/${ARTICLE}`, `/v1/knowledge/exams/${kind}/${ARTICLE}`];
+    api.stub('GET', path, { status: 200, body: { from: path } });
+    expect(await (await send(jar, route)).json()).toEqual({ from: path });
+    api.stub('PUT', path, { status: 200, body: { version: 1 } });
+    expect(await (await mutate(jar, 'PUT', route, exam)).json()).toEqual({ version: 1 });
+    expect(callTo('PUT', path)?.body).toEqual(exam);
+    api.stub('GET', `${path}/passes?limit=20&cursor=abc`, { status: 200, body: { total: 0, items: [], nextCursor: null } });
+    expect(await (await send(jar, `${route}/passes?limit=20&cursor=abc`)).json()).toEqual({ total: 0, items: [], nextCursor: null });
+  });
+
+  it('takes one half written, and whatever number was typed: the API names what is wrong with it', async () => {
+    const path = `/v1/knowledge/exams/article/${ARTICLE}`;
+    api.stub('PUT', path, { status: 200, body: { version: 2 } });
+    const half = { ...exam, expectedVersion: 1, enabled: false, passMark: 0, attemptsPerDay: 400, questions: [{ ...question, kind: 'TRUE_FALSE', text: '', options: [] }] };
+    expect((await mutate(jar, 'PUT', `/api/knowledge/exams/article/${ARTICLE}`, half)).status).toBe(200);
+    expect(callTo('PUT', path)?.body).toEqual(half);
+  });
+
+  it('refuses a shape it does not know before it reaches the API', async () => {
+    const route = `/api/knowledge/exams/path/${ARTICLE}`;
+    const refused = await Promise.all([
+      send(jar, `/api/knowledge/exams/product/${ARTICLE}`),
+      send(jar, '/api/knowledge/exams/article/ana'),
+      send(jar, `${route}/passes?limit=0`),
+      mutate(jar, 'PUT', route, { ...exam, expectedVersion: undefined }),
+      mutate(jar, 'PUT', route, { ...exam, passMark: 80.5 }),
+      mutate(jar, 'PUT', route, { ...exam, passed: 3 }),
+      mutate(jar, 'PUT', route, { ...exam, questions: Array.from({ length: 41 }, () => question) }),
+      mutate(jar, 'PUT', route, { ...exam, questions: [{ ...question, asked: 3 }] }),
+      mutate(jar, 'PUT', route, { ...exam, questions: [{ ...question, options: Array.from({ length: 7 }, () => question.options[0]) }] }),
+    ]);
+    expect(refused.map(({ status }) => status)).toEqual(Array.from({ length: 9 }, () => 422));
+    expect(api.calls).toHaveLength(0);
+  });
+
+  it('forwards what the API refuses with the question it is about', async () => {
+    const path = `/v1/knowledge/exams/path/${ARTICLE}`;
+    api.stub('PUT', path, { status: 422, code: 'INVALID_EXAM', field: 'questions', reason: 'REVIEW', members: { question: 3 } });
+    const response = await mutate(jar, 'PUT', `/api/knowledge/exams/path/${ARTICLE}`, exam);
+    expect(response.status).toBe(422);
+    expect(await response.json()).toMatchObject({ data: { code: 'INVALID_EXAM', field: 'questions', reason: 'REVIEW', question: 3 } });
+  });
+});
+
 describe('the images of the articles (ADR-0170 §1)', () => {
   const ROUTE = `/api/knowledge/products/${PRODUCT}/images`;
   const UPSTREAM = `/v1/knowledge/products/${PRODUCT}/images`;

@@ -14,13 +14,15 @@ import type { ArticleReadingDoc } from './persistence/article-reading.schema.js'
 import type { ArticleShowingDoc } from './persistence/article-showing.schema.js';
 import type { ArticleVideoDoc } from './persistence/article-video.schema.js';
 import type { ArticleDoc, ArticleEditorDoc, ArticleVersionDoc } from './persistence/article.schema.js';
+import type { ExamAttemptDoc } from './persistence/exam-attempt.schema.js';
+import type { ExamDoc } from './persistence/exam.schema.js';
 import type { KnowledgeSettingsDoc } from './persistence/knowledge-settings.schema.js';
 import type { LearningPathDoc } from './persistence/learning-path.schema.js';
 import type { LearningProgressDoc } from './persistence/learning-progress.schema.js';
 
 /**
- * Implements the products port `ProductDataEraser` (ADR-0115 §3) for the academy: the articles and the paths of a product, archived ones included, with every version that was published,
- * what its customers were shown, read and completed, its settings and the rows of its images and videos; the files themselves go once the deletion committed.
+ * Implements the products port `ProductDataEraser` (ADR-0115 §3) for the academy: the articles and the paths of a product, archived ones included, with every version that was published and
+ * their exams, what its customers were shown, read, answered and completed, its settings and the rows of its images and videos; the files themselves go once the deletion committed.
  */
 export class KnowledgeProductEraser implements ProductDataEraser {
   readonly name = 'knowledge';
@@ -38,6 +40,8 @@ export class KnowledgeProductEraser implements ProductDataEraser {
       readonly showings: TenantScopedCollection<ArticleShowingDoc>;
       readonly paths: TenantScopedCollection<LearningPathDoc>;
       readonly progress: TenantScopedCollection<LearningProgressDoc>;
+      readonly exams: TenantScopedCollection<ExamDoc>;
+      readonly attempts: TenantScopedCollection<ExamAttemptDoc>;
       readonly imageStore: Pick<ArticleImageStore, 'delete'>;
       /** `None` in an installation that keeps no videos now, though it may have. */
       readonly videoStore: Option<Pick<ArticleVideoStore, 'delete'>>;
@@ -52,7 +56,7 @@ export class KnowledgeProductEraser implements ProductDataEraser {
   }
 
   async erase(target: ProductErasureTarget): Promise<AfterProductErasure | undefined> {
-    const { articles, versions, editors, images, videos, settings, readings, showings, paths, progress, imageStore, videoStore } = this.deps;
+    const { articles, versions, editors, images, videos, settings, readings, showings, paths, progress, exams, attempts, imageStore, videoStore } = this.deps;
     const productId = toBinary(target.productId);
     const imageIds = await this.takeFiles(images, productId);
     const videoIds = await this.takeFiles(videos, productId);
@@ -60,6 +64,8 @@ export class KnowledgeProductEraser implements ProductDataEraser {
     await readings.deleteMany({ productId });
     await showings.deleteMany({ productId });
     await progress.deleteMany({ productId });
+    await attempts.deleteMany({ productId });
+    await exams.deleteMany({ productId });
     await paths.deleteMany({ productId });
     await versions.deleteMany({ productId });
     await articles.deleteMany({ productId });

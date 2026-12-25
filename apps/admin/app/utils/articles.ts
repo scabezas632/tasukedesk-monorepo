@@ -16,7 +16,7 @@ import type {
   Topic,
 } from '@tasuke/sdk';
 import type { ConfigState } from '../components/ui/UiStateTag.vue';
-import { problemCode, problemField, problemReason } from './problem';
+import { problemCode, problemField, problemQuestion, problemReason } from './problem';
 import { nameMatches, topicSubtree } from './topic-tree';
 
 /** The articles of Dojo (ADR-0170 §1, §9): what a form holds and checks, what the list shows, and the calls through the BFF. The API judges the rest. */
@@ -137,6 +137,8 @@ export interface FormRefusal<F extends string> {
   readonly code: string;
   readonly field?: F;
   readonly reason?: string;
+  /** Which question of an exam it is about, from 1. */
+  readonly question?: number;
 }
 export type FormOutcome<T extends object, F extends string> = ({ readonly ok: true } & T) | ({ readonly ok: false } & FormRefusal<F>);
 export type ArticleRefusal = FormRefusal<ArticleFormField>;
@@ -147,9 +149,9 @@ export async function attemptChange<T extends object, F extends string>(call: Pr
   try {
     return { ok: true, ...((await call) as T) };
   } catch (error) {
-    const [named, reason] = [problemField(error), problemReason(error)];
+    const [named, reason, question] = [problemField(error), problemReason(error), problemQuestion(error)];
     const field = fields.find((name) => name === named);
-    return { ok: false, code: problemCode(error), ...(field === undefined ? {} : { field }), ...(reason === undefined ? {} : { reason }) };
+    return { ok: false, code: problemCode(error), ...(field === undefined ? {} : { field }), ...(reason === undefined ? {} : { reason }), ...(question === undefined ? {} : { question }) };
   }
 }
 

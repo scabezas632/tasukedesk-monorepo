@@ -7,15 +7,20 @@ export type Read<T> = { readonly kind: 'loading' } | { readonly kind: 'error'; r
 
 export const LOADING = { kind: 'loading' } as const;
 
-const GONE: Readonly<Partial<Record<string, AcademyKey>>> = { ACADEMY_SECTION_NOT_FOUND: 'academy.sectionGone', LEARNING_PATH_NOT_FOUND: 'academy.pathGone' };
+const GONE: Readonly<Partial<Record<string, AcademyKey>>> = { ACADEMY_SECTION_NOT_FOUND: 'academy.sectionGone', LEARNING_PATH_NOT_FOUND: 'academy.pathGone', EXAM_NOT_FOUND: 'academy.examGone' };
+/** What only the academy has words for. */
+const OWN: Readonly<Partial<Record<string, AcademyKey>>> = { ...GONE, EXAM_REQUIRED: 'academy.examRequired' };
 
 /** What is not there would not be there again. */
 export const isGone = (reason: AcademyKey): boolean => Object.values(GONE).includes(reason);
 
+/** What the customer is told of a failure. */
+export const reasonOf = (error: unknown): AcademyKey => (error instanceof TasukeApiError ? OWN[error.code] : undefined) ?? errorKeyOf(error);
+
 export const settled = <T>(answer: Promise<T>): Promise<Read<T>> =>
   answer.then(
     (value): Read<T> => ({ kind: 'ready', value }),
-    (error: unknown): Read<T> => ({ kind: 'error', reason: (error instanceof TasukeApiError ? GONE[error.code] : undefined) ?? errorKeyOf(error) }),
+    (error: unknown): Read<T> => ({ kind: 'error', reason: reasonOf(error) }),
   );
 
 /** Something that is asked for again before it answered: only the last answer asked for is given. */

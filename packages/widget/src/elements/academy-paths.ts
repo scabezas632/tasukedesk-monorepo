@@ -1,4 +1,4 @@
-import type { AcademyArticle, AcademyPathSummary } from '@tasuke/sdk';
+import type { AcademyArticle, AcademyPathSummary, OfferedExam } from '@tasuke/sdk';
 import { css, html, nothing } from 'lit';
 import type { TemplateResult } from 'lit';
 import { formatDay } from '../format/dates.js';
@@ -6,9 +6,10 @@ import type { AcademyKey } from '../i18n/academy-messages.js';
 import type { Locale } from '../i18n/messages.js';
 import { check, info } from './icons.js';
 
-/** The element these are drawn in: its texts and its language. */
-interface AcademyHost {
+/** The element these are drawn in: its texts, its language, and whether Tasu shows. */
+export interface AcademyHost {
   readonly language: Locale;
+  readonly tasuOn: boolean;
   t(key: AcademyKey, params?: Readonly<Record<string, string>>): string;
 }
 
@@ -113,11 +114,18 @@ export const pathStyles = css`
 /** «1 artículo», «5 artículos». */
 export const countOf = (host: AcademyHost, count: number): string => (count === 1 ? host.t('academy.oneArticle') : host.t('academy.manyArticles', { count: String(count) }));
 
-/** How far the customer is in a path: how many articles it has, how many of them they completed, or the day they finished it. The bar only repeats the words. */
-export function renderProgress(host: AcademyHost, { articleCount, completedCount, finishedAt }: Pick<AcademyPathSummary, 'articleCount' | 'completedCount' | 'finishedAt'>): TemplateResult {
+/** Whether there is an exam the customer has not passed (ADR-0170 §6). */
+export const isDue = (exam: OfferedExam | null): exam is OfferedExam => exam !== null && exam.passedAt === null;
+
+/** Whether the customer did something of a path: its articles may come after its exam. */
+export const isStarted = ({ completedCount, exam }: Pick<AcademyPathSummary, 'completedCount' | 'exam'>): boolean => completedCount > 0 || (exam !== null && exam.passedAt !== null);
+
+/** How far the customer is in a path: what it has, how many of its articles they completed, that only its exam is left, or the day they finished it. The bar only repeats the words. */
+export function renderProgress(host: AcademyHost, { articleCount, completedCount, finishedAt, exam }: Pick<AcademyPathSummary, 'articleCount' | 'completedCount' | 'finishedAt' | 'exam'>): TemplateResult {
   if (finishedAt !== null) return html`${check('')}${host.t('academy.pathFinished', { date: formatDay(finishedAt, host.language) })}`;
-  if (completedCount === 0) return html`${countOf(host, articleCount)}`;
-  return html`<progress part="progress" aria-hidden="true" value=${completedCount} max=${articleCount}></progress>${host.t('academy.pathProgress', { done: String(completedCount), count: String(articleCount) })}`;
+  if (!isStarted({ completedCount, exam })) return html`${exam === null ? countOf(host, articleCount) : host.t('academy.articlesAndExam', { articles: countOf(host, articleCount) })}`;
+  const words = completedCount === articleCount && isDue(exam) ? host.t('academy.examLeft') : host.t('academy.pathProgress', { done: String(completedCount), count: String(articleCount) });
+  return html`<progress part="progress" aria-hidden="true" value=${completedCount} max=${articleCount}></progress>${words}`;
 }
 
 /** «Completado», or that the article changed since; nothing of one the customer did not complete. */

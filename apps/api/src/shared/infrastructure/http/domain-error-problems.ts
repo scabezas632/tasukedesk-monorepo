@@ -12,6 +12,7 @@ import {
   InvalidArticleError,
   InvalidKnowledgeSettingsError,
 } from '../../../knowledge/domain/article.errors.js';
+import { ExamAlreadyAnsweredError, ExamAttemptsExhaustedError, ExamChangedError, ExamNotFoundError, ExamRequiredError, InvalidExamError } from '../../../knowledge/domain/exam.errors.js';
 import { InvalidLearningPathError, LearningPathArchivedError, LearningPathLimitReachedError, LearningPathNotArchivedError, LearningPathNotFoundError } from '../../../knowledge/domain/learning-path.errors.js';
 import {
   LinearClientRejectedError,
@@ -836,6 +837,12 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [LearningPathArchivedError, 409, 'Learning path archived'],
   [LearningPathNotArchivedError, 409, 'Learning path not archived'],
   [LearningPathLimitReachedError, 409, 'Learning path limit reached'],
+  [InvalidExamError, 422, 'Invalid exam'],
+  [ExamNotFoundError, 404, 'Exam not found'],
+  [ExamChangedError, 409, 'Exam changed'],
+  [ExamAlreadyAnsweredError, 409, 'Exam already answered'],
+  [ExamAttemptsExhaustedError, 409, 'Exam attempts exhausted'],
+  [ExamRequiredError, 409, 'Exam required'],
   [InvalidKnowledgeSettingsError, 422, 'Invalid academy settings'],
   // ADR-0170 §1: their images. One that is too big, of another type or that cannot be used is refused as an avatar is; one the caller may not see is a 404.
   [ArticleImageTooLargeError, 413, 'Article image too large'],

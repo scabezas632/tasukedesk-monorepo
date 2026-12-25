@@ -110,10 +110,14 @@
   borrado solo con ids ([ADR-0170](adr/0170-academia-para-clientes.md) §10).
   - Los indicadores se calculan con esas lecturas, así que lo borrado deja de contar. Cuántas veces se mostró un artículo se
     guarda aparte, como una cuenta por hora sin ningún dato de la persona, y también se borra a los 12 meses.
-  - **Lo que completa no vence:** los artículos y las rutas que terminó, con el día, quedan hasta que se pida borrarlos. Los
-    ve la persona, y también los editores del producto, con su nombre y su empresa. La academia se lo avisa antes del primer
-    «Marcar como leído». El mismo borrado desde la ficha del contacto se lleva las lecturas y el avance.
-  - Quien abre o completa un artículo aparece en los Contactos del producto, aunque haya entrado por el widget de un grupo y
+  - **Lo que completa no vence:** los artículos, las rutas que terminó y los exámenes que aprobó, con el día, quedan hasta que
+    se pida borrarlos. Los ve la persona, y también los editores del producto, con su nombre y su empresa. La academia se lo
+    avisa antes del primer «Marcar como leído» y en cada examen. El mismo borrado desde la ficha del contacto se lleva las
+    lecturas, los intentos y el avance.
+  - **De un examen no se guarda qué respondió cada persona.** Se corrige en la API, que nunca manda al navegador cuál es la
+    respuesta correcta. De cada intento quedan **12 meses** el día, cuántas acertó y cuáles falló (§6). El panel dice cuánta
+    gente falla cada pregunta, sin nombres, y al administrador del producto, cuántos intentos guarda de una persona.
+  - Quien abre o completa un artículo, o hace un examen, aparece en los Contactos del producto, aunque haya entrado por el widget de un grupo y
     nunca abra un ticket. Ahí ven su nombre y su empresa los agentes del producto, y su correo, solo la mesa de ayuda
     ([ADR-0057](adr/0057-lectura-de-contactos-en-el-panel.md)). Borrar lo que leyó no lo quita de Contactos.
 

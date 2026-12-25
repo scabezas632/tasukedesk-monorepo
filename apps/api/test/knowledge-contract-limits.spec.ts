@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
-import { articleLanguageSchema, articlePlaceSchema, articleStatusSchema, articleVideoQualitySchema, changeKnowledgeSettingsRequestSchema, createArticleRequestSchema, createLearningPathRequestSchema, MAX_ACADEMY_NAME, MAX_ACADEMY_URL, MAX_ARTICLE_IMAGE_BYTES, MAX_ARTICLE_IMAGES, MAX_ARTICLE_SUMMARY, MAX_ARTICLE_TEXT, MAX_ARTICLE_TITLE, MAX_ARTICLE_TOPICS, MAX_ARTICLE_VIDEO_BYTES, MAX_ARTICLE_VIDEO_SECONDS, MAX_ARTICLE_VIDEOS, MAX_PATH_ARTICLES, MAX_PATH_DESCRIPTION, MAX_PATH_TITLE, MAX_SUGGESTED_ARTICLES } from '@tasuke/contracts';
+import { answerExamRequestSchema, articleLanguageSchema, articlePlaceSchema, articleStatusSchema, articleVideoQualitySchema, changeKnowledgeSettingsRequestSchema, createArticleRequestSchema, createLearningPathRequestSchema, examKindSchema, MAX_ACADEMY_NAME, MAX_ACADEMY_URL, MAX_ARTICLE_IMAGE_BYTES, MAX_ARTICLE_IMAGES, MAX_ARTICLE_SUMMARY, MAX_ARTICLE_TEXT, MAX_ARTICLE_TITLE, MAX_ARTICLE_TOPICS, MAX_ARTICLE_VIDEO_BYTES, MAX_ARTICLE_VIDEO_SECONDS, MAX_ARTICLE_VIDEOS, MAX_ATTEMPTS_PER_DAY, MAX_EXAM_QUESTIONS, MAX_OPTION_TEXT, MAX_PATH_ARTICLES, MAX_PATH_DESCRIPTION, MAX_PATH_TITLE, MAX_QUESTION_OPTIONS, MAX_QUESTION_TEXT, MAX_SUGGESTED_ARTICLES, MIN_QUESTION_OPTIONS, questionKindSchema, saveExamRequestSchema } from '@tasuke/contracts';
+import type { SaveExamRequest } from '@tasuke/contracts';
 import { describe, expect, it } from 'vitest';
 import { ARTICLE_PARAMETER, MAX_ACADEMY_URL as MAX_KEPT_ACADEMY_URL } from '../src/knowledge/domain/academy-page.js';
 import * as images from '../src/knowledge/domain/article-image.js';
@@ -8,6 +9,8 @@ import { MAX_SUGGESTIONS } from '../src/knowledge/domain/article-suggestions.js'
 import * as videos from '../src/knowledge/domain/article-video.js';
 import * as domain from '../src/knowledge/domain/article.js';
 import type { ArticleContent } from '../src/knowledge/domain/article.js';
+import * as exams from '../src/knowledge/domain/exam.js';
+import type { ExamKind, QuestionKind } from '../src/knowledge/domain/exam.js';
 import * as settings from '../src/knowledge/domain/knowledge-settings.js';
 import * as paths from '../src/knowledge/domain/learning-path.js';
 import { DefaultDomainContextFactory } from '../src/shared/kernel/domain-context.js';
@@ -33,6 +36,48 @@ describe('the limits of the article contracts are the limits of the domain', () 
     expect(articleStatusSchema.options).toEqual(['DRAFT', 'PUBLISHED', 'ARCHIVED'] satisfies domain.ArticleStatus[]);
     expect(articleStatusSchema.options).toEqual(Object.values(paths.LearningPathStatus));
     expect([MAX_PATH_TITLE, MAX_PATH_DESCRIPTION, MAX_PATH_ARTICLES]).toEqual([paths.MAX_PATH_TITLE, paths.MAX_PATH_DESCRIPTION, paths.MAX_PATH_ARTICLES]);
+    expect([MAX_EXAM_QUESTIONS, MAX_QUESTION_TEXT, MIN_QUESTION_OPTIONS, MAX_QUESTION_OPTIONS, MAX_OPTION_TEXT, MAX_ATTEMPTS_PER_DAY]).toEqual([
+      exams.MAX_EXAM_QUESTIONS, exams.MAX_QUESTION_TEXT, exams.MIN_QUESTION_OPTIONS, exams.MAX_QUESTION_OPTIONS, exams.MAX_OPTION_TEXT, exams.MAX_ATTEMPTS_PER_DAY,
+    ]);
+    expect(examKindSchema.options).toEqual(['ARTICLE', 'PATH'] satisfies ExamKind[]);
+    expect(questionKindSchema.options).toEqual(['ONE', 'SEVERAL', 'TRUE_FALSE'] satisfies QuestionKind[]);
+  });
+
+  /** An exam with as much as it takes of everything, or one more. */
+  const exam = (change: { readonly questions?: number; readonly options?: number; readonly text?: string; readonly option?: string } = {}): Omit<SaveExamRequest, 'expectedVersion'> => ({
+    enabled: true,
+    passMark: 80,
+    attemptsPerDay: 3,
+    shuffled: true,
+    questions: Array.from({ length: change.questions ?? MAX_EXAM_QUESTIONS }, (_, index) => ({
+      id: topic(index),
+      kind: 'SEVERAL',
+      text: change.text ?? 'x'.repeat(MAX_QUESTION_TEXT),
+      options: Array.from({ length: change.options ?? MAX_QUESTION_OPTIONS }, (_option, at) => ({ id: topic(1000 + at), text: change.option ?? 'x'.repeat(MAX_OPTION_TEXT), right: true })),
+      answer: null,
+      reviewArticleId: topic(9999),
+    })),
+  });
+
+  it.each([
+    [{}, true, true],
+    [{ text: '😀'.repeat(MAX_QUESTION_TEXT), option: '😀'.repeat(MAX_OPTION_TEXT) }, true, true],
+    [{ text: 'x'.repeat(MAX_QUESTION_TEXT + 1) }, true, false],
+    [{ option: 'x'.repeat(MAX_OPTION_TEXT + 1) }, true, false],
+    [{ options: MIN_QUESTION_OPTIONS - 1 }, true, false],
+    [{ options: MAX_QUESTION_OPTIONS + 1 }, false, false],
+    [{ questions: MAX_EXAM_QUESTIONS + 1 }, false, false],
+  ] as const)('lets the domain judge what an exam asks, up to as many questions and options as it takes (%#)', (change, sent, accepted) => {
+    expect(saveExamRequestSchema.safeParse({ ...exam(change), expectedVersion: 0 }).success).toBe(sent);
+    expect(exams.Exam.initial({ kind: 'PATH', id: topic(1), productId }).change(exam(change), ctx).isOk()).toBe(accepted);
+  });
+
+  it('takes the longest exam in Spanish, and all its answers, in the body the API reads (Express: 100 KB)', () => {
+    const spanish = (length: number): string => 'Según la guía, ¿qué año se publicó la última versión del plano? '.repeat(10).slice(0, length);
+    const written = exam({ text: spanish(MAX_QUESTION_TEXT), option: spanish(MAX_OPTION_TEXT) });
+    const answers = written.questions.map(({ id, options }) => ({ questionId: id, chosen: options.map((option) => option.id) }));
+    expect(answerExamRequestSchema.safeParse({ number: 1, attempt: 1, answers }).success).toBe(true);
+    for (const body of [{ ...written, expectedVersion: 1 }, { number: 1, attempt: 1, answers }]) expect(Buffer.byteLength(JSON.stringify(body))).toBeLessThan(100 * 1024);
   });
 
   it.each([

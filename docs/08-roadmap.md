@@ -221,8 +221,8 @@ compartidos, la sugerencia de derivaciones similares y resolver con derivaciones
   1. Artículos y sugerencias (completa): el widget sugiere artículos antes de abrir un ticket, apagado por defecto en cada
      producto; el agente ve qué leyó el cliente, y los editores, cómo le va a cada artículo y qué temas no tienen uno.
   2. Academia dentro del producto (en curso): ya están la página de la academia, con los artículos por tema, el buscador y
-     «¿Te sirvió?»; «Insertar artículo» en la respuesta; las rutas con el avance de cada cliente, y los videos. Faltan examen
-     y certificado opcionales, y la dirección para clientes.
+     «¿Te sirvió?»; «Insertar artículo» en la respuesta; las rutas con el avance de cada cliente; los videos, y el examen
+     opcional de un artículo o de una ruta. Faltan el certificado, también opcional, y la dirección para clientes.
   3. Avance por empresa, 4. academia pública y 5. asistente con IA
      ([ADR-0169](adr/0169-asistente-con-ia-en-el-widget.md), Propuesta): sin empezar.
 - Tiempo en cada estado del ticket ([ADR-0114](adr/0114-tiempo-en-cada-estado.md), Completa): en la vista del ticket

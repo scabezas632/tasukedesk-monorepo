@@ -45,6 +45,12 @@ export function problemFieldErrors(error: unknown): ProblemFieldError[] {
   });
 }
 
+/** ADR-0170 §6: which question of an exam a refusal is about, counted from 1 (`question`), read where `problemCode` reads the code; `undefined` when it names none. */
+export function problemQuestion(error: unknown): number | undefined {
+  const question = problemMember(error, 'question');
+  return Number.isInteger(question) && (question as number) > 0 ? (question as number) : undefined;
+}
+
 const FIELD = /^[a-zA-Z][a-zA-Z0-9]*$/;
 
 /**

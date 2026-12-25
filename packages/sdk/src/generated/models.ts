@@ -4,6 +4,24 @@
  * Tasuke Desk API
  * OpenAPI spec version: 1
  */
+export interface OfferedExam {
+  /**
+     * @minimum 1
+     * @maximum 100
+     */
+  passMark: number;
+  /**
+     * @nullable
+     * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+     */
+  passedAt: string | null;
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     */
+  questionCount: number;
+}
+
 export interface AcademyPathSummary {
   /**
      * @minimum 1
@@ -16,6 +34,7 @@ export interface AcademyPathSummary {
      */
   completedCount: number;
   description: string;
+  exam: OfferedExam | null;
   /**
      * @nullable
      * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
@@ -81,6 +100,7 @@ export interface AcademyPath {
      */
   completedCount: number;
   description: string;
+  exam: OfferedExam | null;
   /**
      * @nullable
      * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
@@ -1635,6 +1655,32 @@ export interface AgentTicketView {
   workflowVersion: number;
 }
 
+export type AnswerExamRequestAnswersItem = {
+  /**
+     * @maxItems 6
+     * @items.minLength 1
+     * @items.maxLength 36
+     */
+  chosen: string[];
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  questionId: string;
+};
+
+export interface AnswerExamRequest {
+  /** @maxItems 40 */
+  answers: AnswerExamRequestAnswersItem[];
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     */
+  attempt: number;
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     */
+  number: number;
+}
+
 export type ApiKeyScopesItem = typeof ApiKeyScopesItem[keyof typeof ApiKeyScopesItem];
 
 
@@ -2044,6 +2090,29 @@ export interface ArticleVideo {
 export interface ArticleVideoStarted {
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
+}
+
+export interface AskedOption {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  text: string;
+}
+
+export type AskedQuestionKind = typeof AskedQuestionKind[keyof typeof AskedQuestionKind];
+
+
+export const AskedQuestionKind = {
+  ONE: 'ONE',
+  SEVERAL: 'SEVERAL',
+  TRUE_FALSE: 'TRUE_FALSE',
+} as const;
+
+export interface AskedQuestion {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  kind: AskedQuestionKind;
+  options: AskedOption[];
+  text: string;
 }
 
 export interface AssignCompanySlaPolicyRequest {
@@ -4760,6 +4829,7 @@ export const CustomerArticleLanguage = {
 
 export interface CustomerArticle {
   completion: ArticleCompletion | null;
+  exam: OfferedExam | null;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
   language: CustomerArticleLanguage;
@@ -4828,6 +4898,100 @@ export interface CustomerEditableCustomField {
   options: CustomerEditableCustomFieldOptionsItem[];
   required: boolean;
   type: CustomerEditableCustomFieldType;
+}
+
+export type CustomerExamKind = typeof CustomerExamKind[keyof typeof CustomerExamKind];
+
+
+export const CustomerExamKind = {
+  ARTICLE: 'ARTICLE',
+  PATH: 'PATH',
+} as const;
+
+/**
+ * @nullable
+ */
+export type MissedQuestionArticle = {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  title: string;
+} | null;
+
+export interface MissedQuestion {
+  /** @nullable */
+  article: MissedQuestionArticle;
+  text: string;
+}
+
+export interface ExamResult {
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  answeredAt: string;
+  missed: MissedQuestion[];
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     */
+  needed: number;
+  passed: boolean;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  right: number;
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     */
+  total: number;
+}
+
+export interface CustomerExam {
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     */
+  attempt: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  attemptsLeft: number;
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     */
+  attemptsPerDay: number;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  kind: CustomerExamKind;
+  last: ExamResult | null;
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     */
+  needed: number;
+  /**
+     * @nullable
+     * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+     */
+  nextAttemptAt: string | null;
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     */
+  number: number;
+  /**
+     * @nullable
+     * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+     */
+  passedAt: string | null;
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     */
+  questionCount: number;
+  questions: AskedQuestion[];
+  title: string;
 }
 
 export type CustomerFormFieldConditionRaiseTo = typeof CustomerFormFieldConditionRaiseTo[keyof typeof CustomerFormFieldConditionRaiseTo];
@@ -5472,6 +5636,119 @@ export interface EscalationTicketUnlinked {
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   ticketId: string;
   unlinked: boolean;
+}
+
+export type ExamKind = typeof ExamKind[keyof typeof ExamKind];
+
+
+export const ExamKind = {
+  ARTICLE: 'ARTICLE',
+  PATH: 'PATH',
+} as const;
+
+export interface ExamArticle {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  published: boolean;
+  title: string;
+}
+
+export type ExamQuestionKind = typeof ExamQuestionKind[keyof typeof ExamQuestionKind];
+
+
+export const ExamQuestionKind = {
+  ONE: 'ONE',
+  SEVERAL: 'SEVERAL',
+  TRUE_FALSE: 'TRUE_FALSE',
+} as const;
+
+export interface ExamQuestionOption {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  right: boolean;
+  text: string;
+}
+
+export interface ExamQuestion {
+  /** @nullable */
+  answer: boolean | null;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  asked: number;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  kind: ExamQuestionKind;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  missed: number;
+  options: ExamQuestionOption[];
+  /**
+     * @nullable
+     * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  reviewArticleId: string | null;
+  text: string;
+}
+
+export interface Exam {
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  answered: number;
+  articles: ExamArticle[];
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     */
+  attemptsPerDay: number;
+  enabled: boolean;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  kind: ExamKind;
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     */
+  number: number;
+  /**
+     * @minimum 1
+     * @maximum 100
+     */
+  passMark: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  passed: number;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  productId: string;
+  questions: ExamQuestion[];
+  shuffled: boolean;
+  title: string;
+  /**
+     * @nullable
+     * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+     */
+  updatedAt: string | null;
+  updatedBy: ArticlePerson | null;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  version: number;
+}
+
+export interface ExamSaved {
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  version: number;
 }
 
 export interface ExchangeTokenRequest {
@@ -8180,7 +8457,17 @@ export interface ReaderData {
      * @minimum 0
      * @maximum 9007199254740991
      */
+  attempts: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
   completed: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  passed: number;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   productId: string;
   /**
@@ -8781,6 +9068,62 @@ export interface SaveArticleDraftRequest {
      * @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
      */
   topicIds: string[];
+}
+
+export type SaveExamRequestQuestionsItemKind = typeof SaveExamRequestQuestionsItemKind[keyof typeof SaveExamRequestQuestionsItemKind];
+
+
+export const SaveExamRequestQuestionsItemKind = {
+  ONE: 'ONE',
+  SEVERAL: 'SEVERAL',
+  TRUE_FALSE: 'TRUE_FALSE',
+} as const;
+
+export type SaveExamRequestQuestionsItemOptionsItem = {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  right: boolean;
+  /** @maxLength 800 */
+  text: string;
+};
+
+export type SaveExamRequestQuestionsItem = {
+  /** @nullable */
+  answer: boolean | null;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  kind: SaveExamRequestQuestionsItemKind;
+  /** @maxItems 6 */
+  options: SaveExamRequestQuestionsItemOptionsItem[];
+  /**
+     * @nullable
+     * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  reviewArticleId: string | null;
+  /** @maxLength 1200 */
+  text: string;
+};
+
+export interface SaveExamRequest {
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  attemptsPerDay: number;
+  enabled: boolean;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  expectedVersion: number;
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  passMark: number;
+  /** @maxItems 40 */
+  questions: SaveExamRequestQuestionsItem[];
+  shuffled: boolean;
 }
 
 export interface SaveLearningPathRequest {
@@ -13336,6 +13679,19 @@ productId: string;
 };
 
 export type ArticlesCompletionsParams = {
+/**
+ * @minimum 1
+ * @maximum 100
+ */
+limit?: number;
+/**
+ * @minLength 1
+ * @maxLength 200
+ */
+cursor?: string;
+};
+
+export type ExamsPassesParams = {
 /**
  * @minimum 1
  * @maximum 100

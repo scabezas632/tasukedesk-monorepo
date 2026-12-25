@@ -6,6 +6,7 @@ import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import { AcademySectionNotFoundError } from '../domain/article.errors.js';
 import type { ArticleRepository, SuggestableArticle } from '../domain/article.repository.js';
 import type { ArticleLanguage } from '../domain/article.js';
+import type { ExamRepository } from '../domain/exam.repository.js';
 import type { KnowledgeSettingsRepository } from '../domain/knowledge-settings.repository.js';
 import type { LearningPathRepository } from '../domain/learning-path.repository.js';
 import { articlesOn, shelvesOf } from '../domain/topic-shelves.js';
@@ -28,6 +29,7 @@ export interface AcademyDeps {
   readonly customers: Pick<KnowledgeCustomerSource, 'academyOf'>;
   readonly topics: KnowledgeTopicDirectory;
   readonly paths: Pick<LearningPathRepository, 'listPublished'>;
+  readonly exams: Pick<ExamRepository, 'askedOfPaths'>;
   readonly progress: Pick<LearningProgressStore, 'of'>;
 }
 
@@ -85,15 +87,16 @@ export class GetAcademy {
     const academy = found.unwrap();
     const { productIds, aliases } = academy;
     const [productId] = aliases === undefined ? productIds : [];
-    const [name, libraries, paths, progress] = await Promise.all([
+    const [name, libraries, paths, exams, progress] = await Promise.all([
       productId === undefined ? null : this.deps.settings.of(productId).then(({ values }) => values.academyName),
       librariesOf(this.deps, productIds),
       this.deps.paths.listPublished(productIds),
+      this.deps.exams.askedOfPaths(productIds),
       progressOf(this.deps.progress, actor, productIds),
     ]);
     return {
       name,
-      paths: offeredPaths(paths, [...libraries.values()].flatMap(({ articles }) => articles), progress),
+      paths: offeredPaths(paths, [...libraries.values()].flatMap(({ articles }) => articles), exams, progress),
       sections: sectionsOf(libraries, academy).map(({ id, label, shelves }) => {
         const articles = articlesOn(shelves);
         return { id, label, articleCount: articles.length, articles: articles.slice(0, ARTICLES_SHOWN_IN_SECTION).map(inAcademy(progress)) };

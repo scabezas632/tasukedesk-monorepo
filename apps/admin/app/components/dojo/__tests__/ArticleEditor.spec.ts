@@ -4,6 +4,7 @@ import type { Editor } from '@tiptap/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Article, ArticleContent, PublishedArticle, Topic } from '@tasuke/sdk';
 import es from '../../../../i18n/locales/es.json';
+import { besideAnswer } from '../../../test-support/exam';
 import type { ArticleAccess } from '../../../utils/article-access';
 import { articleForm } from '../../../utils/articles';
 import type { ArticleActions } from '../../../utils/articles';
@@ -53,7 +54,7 @@ beforeEach(() => {
     announce: vi.fn(() => Promise.resolve([])),
     leave: vi.fn(() => Promise.resolve()),
   };
-  vi.stubGlobal('useApi', () => () => Promise.resolve({ total: 0, items: [], nextCursor: null }));
+  vi.stubGlobal('useApi', () => (url: string) => Promise.resolve(besideAnswer(url)));
 });
 let mounted: Array<{ unmount: () => void }> = [];
 afterEach(() => {

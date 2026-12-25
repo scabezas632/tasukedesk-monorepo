@@ -32,9 +32,18 @@ const rows = computed(() =>
     return product === undefined ? [] : [{ product, counts }];
   }),
 );
-/** What there is of each kind: a reading is erased with time, and what was completed is not. */
-const said = ({ readings, completed }: Omit<ReaderData, 'productId'>): string =>
-  [readings > 0 ? t('contacts.articleReadings.count', { count: readings }, readings) : '', completed > 0 ? t('contacts.articleReadings.completed', { count: completed }, completed) : ''].filter(Boolean).join(', ');
+/** What there is of each kind: readings and attempts at exams are erased with time, and what was completed or passed is not. */
+const said = ({ readings, completed, attempts, passed }: Omit<ReaderData, 'productId'>): string =>
+  (
+    [
+      ['count', readings],
+      ['completed', completed],
+      ['attempts', attempts],
+      ['passed', passed],
+    ] as const
+  )
+    .flatMap(([kind, count]) => (count > 0 ? [t(`contacts.articleReadings.${kind}`, { count }, count)] : []))
+    .join(', ');
 const shown = computed(() => rows.value.length > 0 || failed.value || erasedFrom.value !== undefined);
 
 let generation = 0;

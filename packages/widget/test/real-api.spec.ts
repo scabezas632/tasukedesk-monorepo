@@ -234,4 +234,51 @@ test.describe('the widget against the real API', () => {
       .toEqual({ total: 1, people: [{ known: true, name: 'Cliente de demostración' }] });
     expect(await agent.articlesCompletions(second)).toMatchObject({ total: 1 });
   });
+
+  // ADR-0170 §6 on the real API: the exam an editor writes is corrected there, says what to review, completes its article once passed, and the editor sees who passed it.
+  test('asks the exam of an article, corrects it and completes the article once it is passed @critical', async ({ page, host, realStack }) => {
+    const agent = agentOf(realStack);
+    const article = await publishArticle(page, realStack, { title: 'Cerrar una obra', summary: 'Lo último de todo.', opening: 'Abre **Obras** y elige **Cerrar**.' });
+    const [question, closes, erases] = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
+    await agent.examsSave('article', article, {
+      expectedVersion: 0,
+      enabled: true,
+      passMark: 100,
+      attemptsPerDay: 2,
+      shuffled: true,
+      questions: [
+        {
+          id: question,
+          kind: 'ONE',
+          text: '¿Qué hace «Cerrar» con los documentos de la obra?',
+          options: [
+            { id: closes, text: 'Los conserva', right: true },
+            { id: erases, text: 'Los borra', right: false },
+          ],
+          answer: null,
+          reviewArticleId: null,
+        },
+      ],
+    });
+    const academy = page.locator('tasuke-academy');
+    const answer = async (option: string) => {
+      await academy.getByLabel(option, { exact: true }).check();
+      await academy.getByRole('button', { name: copy('academy.sendAnswers'), exact: true }).click();
+    };
+    const query = new URLSearchParams({ customer: host.customer, api: realStack.apiUrl, product: realStack.productId, 'tasuke-article': article });
+    await page.goto(`/harness/academy.html?${query.toString()}`);
+    await academy.getByRole('button', { name: copy('academy.takeExam'), exact: true }).click();
+    await answer('Los borra');
+    await expect(academy.getByRole('heading', { name: copy('academy.examFailed') })).toBeFocused();
+    await expect(academy.locator('[part~="missed"]')).toContainText('¿Qué hace «Cerrar» con los documentos de la obra?');
+    await academy.getByRole('button', { name: copy('academy.tryAgain'), exact: true }).click();
+    await answer('Los conserva');
+    await expect(academy.getByRole('heading', { name: copy('academy.examPassed') })).toBeFocused();
+    await academy.locator('[part~="back"]').click();
+    await expect(academy.locator('[part~="completed"]')).toContainText(/Aprobado el /);
+
+    expect(await agent.examsPasses('article', article)).toMatchObject({ total: 1, items: [{ name: 'Cliente de demostración' }] });
+    expect(await agent.examsRead('article', article)).toMatchObject({ answered: 1, passed: 1, questions: [{ asked: 1, missed: 1 }] }); // people, not attempts
+    expect(await agent.articlesCompletions(article)).toMatchObject({ total: 1 });
+  });
 });

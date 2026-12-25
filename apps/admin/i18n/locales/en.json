@@ -441,6 +441,7 @@
     "LEARNING_PATH_ARCHIVED": "The learning path is archived: restore it to change it.",
     "LEARNING_PATH_NOT_ARCHIVED": "The learning path is no longer archived.",
     "LEARNING_PATH_LIMIT_REACHED": "The product has reached the limit of 100 learning paths, archived ones included.",
+    "INVALID_EXAM": "The exam could not be saved: check its questions.",
     "ARTICLE_IMAGE_TOO_LARGE": "The image is too heavy: up to 5 MB.",
     "UNSUPPORTED_ARTICLE_IMAGE_TYPE": "An article takes PNG, JPEG or WebP images only.",
     "INVALID_ARTICLE_IMAGE": "We could not use that image: try another one, not animated.",
@@ -2268,13 +2269,15 @@
       }
     },
     "articleReadings": {
-      "title": "Articles they read and completed",
-      "text": "Those they opened in the widget or the academy, whether they helped, and which they completed. Each reading is erased after 12 months; what they completed stays until you erase it.",
+      "title": "What they read, completed and passed",
+      "text": "The articles they opened in the widget or the academy, whether they helped, which they completed, and the exams they took. Each reading and each attempt at an exam is erased after 12 months; what they completed and passed stays until you erase it.",
       "count": "{count} reading | {count} readings",
       "completed": "{count} completed | {count} completed",
+      "attempts": "{count} exam attempt | {count} exam attempts",
+      "passed": "{count} exam passed | {count} exams passed",
       "erase": "Erase",
-      "eraseOf": "Erase what they read and completed in {product}",
-      "question": "Everything the academy of {product} keeps of {name} is erased for good: the articles they opened, their answers, what they completed and their learning paths. What they read is also gone from their tickets, which do not change.",
+      "eraseOf": "Erase what they read, completed and passed in {product}",
+      "question": "Everything the academy of {product} keeps of {name} is erased for good: the articles they opened, their answers, what they completed, their learning paths and their exams. What they read is also gone from their tickets, which do not change.",
       "confirm": "Erase for good",
       "erased": "What the academy of {product} kept of {name} was erased.",
       "failed": "We could not read what the academy keeps of this contact."
@@ -8408,6 +8411,11 @@
         "count": "{count} person completed it. | {count} people completed it.",
         "none": "Nobody has completed it yet."
       },
+      "exam": {
+        "title": "Who passed it",
+        "count": "{count} person passed it. | {count} people passed it.",
+        "none": "Nobody passed it yet."
+      },
       "more": "See more"
     },
     "paths": {
@@ -8503,6 +8511,111 @@
         "keepMine": "Save mine over it",
         "useSaved": "Use what is saved",
         "updated": "This learning path changed while you had it open. You now see the latest: check it and try again."
+      }
+    },
+    "exam": {
+      "title": "Exam",
+      "description": "Questions that are corrected by themselves. Whoever does not pass sees which ones they missed and where to review them.",
+      "of": "Exam of “{title}”",
+      "settings": "How it is asked",
+      "enabled": {
+        "article": "Ask for the exam to complete the article",
+        "path": "Ask for the exam to complete the learning path"
+      },
+      "enabledHint": "While it is not asked for, you can save it half written.",
+      "passMark": "Pass mark (%)",
+      "needed": "Right answers to pass: {needed} of {count}.",
+      "attemptsPerDay": "Attempts per day",
+      "attemptsHint": "Each attempt is available again 24 hours after it is used.",
+      "shuffled": "Show the questions and the options in random order",
+      "questions": "Questions",
+      "noQuestions": "The exam has no questions yet.",
+      "add": "Add question",
+      "question": "Question {number}",
+      "text": "What is asked",
+      "kind": "Type of answer",
+      "kinds": {
+        "ONE": "One right option",
+        "SEVERAL": "One or more right options",
+        "TRUE_FALSE": "True or false"
+      },
+      "options": "Options",
+      "mark": {
+        "ONE": "Mark the right one.",
+        "SEVERAL": "Mark all the right ones.",
+        "TRUE_FALSE": "Mark the right one."
+      },
+      "option": "Option {number}",
+      "right": "Option {number} is right",
+      "addOption": "Add option",
+      "addOptionTo": "Add an option to question {number}",
+      "removeOption": "Remove option {number}",
+      "answer": "Answer",
+      "true": "True",
+      "false": "False",
+      "review": "Where to review it",
+      "chooseReview": "Choose an article",
+      "reviewUnseen": "{title} (customers do not see it)",
+      "missed": "People who missed it: {missed} of {count}.",
+      "moveUp": "Move question {number} up",
+      "moveDown": "Move question {number} down",
+      "moved": "The question is now number {position} of {count}.",
+      "remove": "Remove",
+      "removeOf": "Remove question {number}",
+      "removed": "Question {number} was removed.",
+      "details": "State of the exam",
+      "notes": {
+        "on": {
+          "article": "Customers complete the article when they pass it.",
+          "path": "Customers complete the learning path when they finish its articles and pass it."
+        },
+        "off": {
+          "article": "Customers do not see it: they complete the article with “Mark as read”.",
+          "path": "Customers do not see it: they complete the learning path when they finish its articles."
+        }
+      },
+      "changes": "What you save applies at once, and nobody loses what they already completed or passed.",
+      "results": {
+        "title": "How it went",
+        "answered": "{count} person took it in the last 12 months. | {count} people took it in the last 12 months.",
+        "passed": "Nobody passed it. | {count} passed it. | {count} passed it.",
+        "none": "Nobody took it in the last 12 months.",
+        "answers": "What each person answered is not kept."
+      },
+      "reasons": {
+        "passMark": "Write a whole number from 1 to 100.",
+        "attemptsPerDay": "Write a whole number from 1 to {max}.",
+        "questions": {
+          "REQUIRED": "Add at least one question to ask for the exam.",
+          "TOO_MANY": "An exam has at most {max} questions."
+        },
+        "text": {
+          "REQUIRED": "Write the question."
+        },
+        "options": {
+          "OPTIONS": "Write at least two options, and leave none empty.",
+          "ANSWER": "Mark which one is right.",
+          "TOO_LONG": "One of the options is too long."
+        },
+        "review": {
+          "REVIEW": "Choose the article of the learning path where it is reviewed.",
+          "GONE": "The article where it was reviewed is no longer in the learning path: choose another one."
+        }
+      },
+      "card": {
+        "summary": "{count} question. It takes {passMark}% to pass. | {count} questions. It takes {passMark}% to pass.",
+        "none": "It has no questions yet.",
+        "unreviewed": "{count} question was reviewed in an article that is no longer in the learning path: choose another one. | {count} questions were reviewed in an article that is no longer in the learning path: choose another one.",
+        "open": "Edit the exam",
+        "create": "Create the exam"
+      },
+      "conflict": {
+        "title": "This exam changed while you were editing it",
+        "text": "What you changed is still here, unsaved.",
+        "see": "See what is saved",
+        "keepMine": "Save mine over it",
+        "useSaved": "Use what is saved",
+        "updated": "This exam changed while you had it open. You now see the latest: check it and try again."
       }
     }
   }

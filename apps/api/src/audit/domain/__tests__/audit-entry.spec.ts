@@ -30,6 +30,8 @@ describe('factsOf (allowlist: only ids and the known state facts survive)', () =
     const settings = { productId: product, keys: ['suggestsArticles', 'academyName', 'academyUrl'], suggestsArticles: true, ...texts };
     expect(factsOf(settings, 'knowledge.settings-changed')).toEqual({ productId: product, keys: ['suggestsArticles', 'academyName', 'academyUrl'], suggestsArticles: true });
     expect(factsOf({ productId: product, suggestsArticles: 'jane wrote' }, 'knowledge.settings-changed')).toEqual({ productId: product });
+    const exam = { articleId: article, productId: product, enabled: true, number: 2 };
+    expect(factsOf({ ...exam, questions: ['¿Se cierra solo?'], ...texts }, 'knowledge.exam-changed')).toEqual(exam);
     expect(factsOf({ productId: product, number: 'IBU-1', reviewOn: '2027-06-24', suggestsArticles: true }, 'ticketing.ticket-opened')).toEqual({ productId: product });
   });
 

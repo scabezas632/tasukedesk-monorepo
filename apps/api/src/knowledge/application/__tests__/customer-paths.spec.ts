@@ -3,6 +3,7 @@ import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { FakeKnowledgeCustomers } from '../../../../test/fakes/fake-knowledge-customers.js';
 import { InMemoryArticleRepository } from '../../../../test/fakes/in-memory-article.repository.js';
+import { InMemoryExamRepository } from '../../../../test/fakes/in-memory-exam.repository.js';
 import { InMemoryKnowledgeSettingsRepository } from '../../../../test/fakes/in-memory-knowledge-settings.repository.js';
 import { InMemoryLearningPathRepository } from '../../../../test/fakes/in-memory-learning-path.repository.js';
 import { InMemoryLearningProgressStore } from '../../../../test/fakes/in-memory-learning-progress.store.js';
@@ -12,6 +13,7 @@ import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { ArticleNotFoundError } from '../../domain/article.errors.js';
 import { Article } from '../../domain/article.js';
+import { Exam } from '../../domain/exam.js';
 import { LearningPathNotFoundError } from '../../domain/learning-path.errors.js';
 import { LearningPath } from '../../domain/learning-path.js';
 import { GetAcademy } from '../customer-academy.js';
@@ -29,6 +31,7 @@ describe('the paths of a customer', () => {
   let articles: InMemoryArticleRepository;
   let paths: InMemoryLearningPathRepository;
   let progress: InMemoryLearningProgressStore;
+  let exams: InMemoryExamRepository;
   let clock: FakeClock;
   let academy: GetAcademy;
   let page: GetCustomerPath;
@@ -46,7 +49,8 @@ describe('the paths of a customer', () => {
     const customers = new FakeKnowledgeCustomers({ productIds: [HELP, BILLING], aliases: [] });
     known = [];
     readers = { markKnownIn: (contactId, productId) => Promise.resolve(void known.push(`${contactId} in ${productId}`)) };
-    const deps = { articles, paths, progress, customers, clock, ids };
+    exams = new InMemoryExamRepository();
+    const deps = { articles, paths, progress, exams, customers, clock, ids };
     academy = new GetAcademy({ ...deps, settings: new InMemoryKnowledgeSettingsRepository(), topics: { topicsOf: () => Promise.resolve([]) } });
     page = new GetCustomerPath(deps);
     complete = new CompleteArticle({ ...deps, readers });
@@ -80,6 +84,15 @@ describe('the paths of a customer', () => {
     expectOk(found.change({ title: 'Primeros pasos', description: 'd', articleIds }, ctx()));
     expectOk(await paths.save(found));
   };
+  /** The path ends with an exam of one question, or its exam is turned off. */
+  const examOf = async (pathId: string, articleId: string, enabled = true): Promise<void> => {
+    const found = await exams.findById(pathId);
+    const exam = found.isSome() ? found.unwrap() : Exam.initial({ kind: 'PATH', id: pathId, productId: HELP });
+    const question = { id: id('f1'), kind: 'TRUE_FALSE' as const, text: '¿Se cierra solo?', options: [], answer: false, reviewArticleId: articleId };
+    expectOk(exam.change({ enabled, passMark: 80, attemptsPerDay: 3, shuffled: false, questions: [question] }, ctx()));
+    expectOk(await exams.save(exam));
+  };
+  const passed = (pathId: string, contactId = ANA): Promise<void> => progress.pass({ id: ids.next(), contactId, productId: HELP, examId: pathId, number: 1, at: clock.now() });
   /** The customer completed the article, as it is published now. */
   const completed = async (articleId: string, actor: ActorRef = customer(), number = 1) => expectOk(await complete.execute({ actor, articleId, number }));
   const walked = async (pathId: string, actor: ActorRef = customer()) => {
@@ -94,10 +107,23 @@ describe('the paths of a customer', () => {
       const [finished, untouched, half, other] = [await path('Básico', [enter]), await path('Zonas', [invite]), await path('Primeros pasos', [enter, keys]), await path('ábaco', [keys])];
       await completed(enter);
       expect((await academy.execute({ actor: customer() })).paths).toEqual([
-        { id: half, title: 'Primeros pasos', description: 'Sobre Primeros pasos', articleCount: 2, completedCount: 1, finishedAt: null },
+        { id: half, title: 'Primeros pasos', description: 'Sobre Primeros pasos', articleCount: 2, completedCount: 1, finishedAt: null, exam: null },
         expect.objectContaining({ id: other, completedCount: 0, finishedAt: null }),
         expect.objectContaining({ id: untouched, completedCount: 0, finishedAt: null }),
-        { id: finished, title: 'Básico', description: 'Sobre Básico', articleCount: 1, completedCount: 1, finishedAt: at(0) },
+        { id: finished, title: 'Básico', description: 'Sobre Básico', articleCount: 1, completedCount: 1, finishedAt: at(0), exam: null },
+      ]);
+    });
+
+    it('say the exam they end with (ADR-0170 §6), and that the customer passed it, which puts them in the middle too', async () => {
+      const [enter, keys] = [await article('Entrar'), await article('Claves')];
+      const [untouched, begun, off] = [await path('Avanzado', [enter]), await path('Básico', [keys]), await path('Consultas', [keys])];
+      for (const pathId of [untouched, begun]) await examOf(pathId, enter);
+      await examOf(off, keys, false);
+      await passed(begun);
+      expect((await academy.execute({ actor: customer() })).paths.map((offered) => [offered.id, offered.finishedAt, offered.exam])).toEqual([
+        [begun, null, { questionCount: 1, passMark: 80, passedAt: at(0) }],
+        [untouched, null, { questionCount: 1, passMark: 80, passedAt: null }],
+        [off, null, null],
       ]);
     });
 
@@ -134,11 +160,26 @@ describe('the paths of a customer', () => {
         description: 'Sobre Primeros pasos',
         completedCount: 1,
         finishedAt: null,
+        exam: null,
         articles: [
           { id: keys, title: 'Claves', summary: 'Sobre Claves', language: 'es', completion: null },
           { id: enter, title: 'Entrar', summary: 'Sobre Entrar', language: 'es', completion: { completedAt: at(0), updated: false } },
         ],
       });
+    });
+
+    it('say the exam they end with, which is what is left once the articles are completed', async () => {
+      const enter = await article('Entrar');
+      const pathId = await path('Primeros pasos', [enter]);
+      await examOf(pathId, enter);
+      await completed(enter);
+      const opened = async () => expectOk(await page.execute({ actor: customer(), pathId }));
+      expect(await opened()).toMatchObject({ completedCount: 1, finishedAt: null, exam: { questionCount: 1, passMark: 80, passedAt: null } });
+      clock.advance({ minutes: 1 });
+      await passed(pathId);
+      expect(await opened()).toMatchObject({ finishedAt: at(1), exam: { passedAt: at(1) } });
+      await examOf(pathId, enter, false);
+      expect(await opened()).toMatchObject({ finishedAt: at(0), exam: null });
     });
 
     it('are not found when they are not published, not of the customer, or empty', async () => {

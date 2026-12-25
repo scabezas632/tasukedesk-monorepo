@@ -441,6 +441,7 @@
     "LEARNING_PATH_ARCHIVED": "La ruta está archivada: restáurala para cambiarla.",
     "LEARNING_PATH_NOT_ARCHIVED": "La ruta ya no está archivada.",
     "LEARNING_PATH_LIMIT_REACHED": "El producto llegó al máximo de 100 rutas, contando las archivadas.",
+    "INVALID_EXAM": "El examen no se pudo guardar: revisa las preguntas.",
     "ARTICLE_IMAGE_TOO_LARGE": "La imagen pesa demasiado: hasta 5 MB.",
     "UNSUPPORTED_ARTICLE_IMAGE_TYPE": "Un artículo solo lleva imágenes PNG, JPEG o WebP.",
     "INVALID_ARTICLE_IMAGE": "No pudimos usar esa imagen: prueba con otra, sin animación.",
@@ -2268,13 +2269,15 @@
       }
     },
     "articleReadings": {
-      "title": "Artículos que leyó y completó",
-      "text": "Los que abrió en el widget o en la academia, si le sirvieron y cuáles completó. Cada lectura se borra sola a los 12 meses; lo que completó queda hasta que lo borres.",
+      "title": "Lo que leyó, completó y aprobó",
+      "text": "Los artículos que abrió en el widget o en la academia, si le sirvieron, cuáles completó y los exámenes que hizo. Cada lectura y cada intento de examen se borran solos a los 12 meses; lo que completó y lo que aprobó quedan hasta que los borres.",
       "count": "{count} lectura | {count} lecturas",
       "completed": "{count} completado | {count} completados",
+      "attempts": "{count} intento de examen | {count} intentos de examen",
+      "passed": "{count} examen aprobado | {count} exámenes aprobados",
       "erase": "Borrar",
-      "eraseOf": "Borrar lo que leyó y completó en {product}",
-      "question": "Se borra para siempre todo lo que la academia de {product} guarda de {name}: los artículos que abrió, sus respuestas, lo que completó y sus rutas. Lo que leyó también deja de verse junto a sus tickets, que no cambian.",
+      "eraseOf": "Borrar lo que leyó, completó y aprobó en {product}",
+      "question": "Se borra para siempre todo lo que la academia de {product} guarda de {name}: los artículos que abrió, sus respuestas, lo que completó, sus rutas y sus exámenes. Lo que leyó también deja de verse junto a sus tickets, que no cambian.",
       "confirm": "Borrar para siempre",
       "erased": "Se borró lo que la academia de {product} guardaba de {name}.",
       "failed": "No pudimos leer qué guarda la academia de este contacto."
@@ -8408,6 +8411,11 @@
         "count": "{count} persona la completó. | {count} personas la completaron.",
         "none": "Nadie la completó todavía."
       },
+      "exam": {
+        "title": "Quién lo aprobó",
+        "count": "{count} persona lo aprobó. | {count} personas lo aprobaron.",
+        "none": "Nadie lo aprobó todavía."
+      },
       "more": "Ver más"
     },
     "paths": {
@@ -8503,6 +8511,111 @@
         "keepMine": "Guardar lo mío encima",
         "useSaved": "Usar lo guardado",
         "updated": "Esta ruta cambió mientras la tenías abierta. Ya ves lo último: revísala y vuelve a intentarlo."
+      }
+    },
+    "exam": {
+      "title": "Examen",
+      "description": "Preguntas que se corrigen solas. Quien no aprueba ve cuáles falló y dónde repasarlas.",
+      "of": "Examen de «{title}»",
+      "settings": "Cómo se pide",
+      "enabled": {
+        "article": "Pedir el examen para completar el artículo",
+        "path": "Pedir el examen para completar la ruta"
+      },
+      "enabledHint": "Mientras no se pida, puedes guardarlo a medio escribir.",
+      "passMark": "Nota mínima (%)",
+      "needed": "Correctas para aprobar: {needed} de {count}.",
+      "attemptsPerDay": "Intentos por día",
+      "attemptsHint": "Cada intento vuelve a estar disponible 24 horas después de usarlo.",
+      "shuffled": "Mostrar las preguntas y las opciones en orden al azar",
+      "questions": "Preguntas",
+      "noQuestions": "El examen aún no tiene preguntas.",
+      "add": "Agregar pregunta",
+      "question": "Pregunta {number}",
+      "text": "Qué se pregunta",
+      "kind": "Tipo de respuesta",
+      "kinds": {
+        "ONE": "Una opción correcta",
+        "SEVERAL": "Una o varias opciones correctas",
+        "TRUE_FALSE": "Verdadero o falso"
+      },
+      "options": "Opciones",
+      "mark": {
+        "ONE": "Marca la correcta.",
+        "SEVERAL": "Marca todas las correctas.",
+        "TRUE_FALSE": "Marca la correcta."
+      },
+      "option": "Opción {number}",
+      "right": "La opción {number} es correcta",
+      "addOption": "Agregar opción",
+      "addOptionTo": "Agregar una opción a la pregunta {number}",
+      "removeOption": "Quitar la opción {number}",
+      "answer": "Respuesta",
+      "true": "Verdadero",
+      "false": "Falso",
+      "review": "Dónde se repasa",
+      "chooseReview": "Elige un artículo",
+      "reviewUnseen": "{title} (los clientes no lo ven)",
+      "missed": "Personas que la fallaron: {missed} de {count}.",
+      "moveUp": "Subir la pregunta {number}",
+      "moveDown": "Bajar la pregunta {number}",
+      "moved": "La pregunta quedó en el lugar {position} de {count}.",
+      "remove": "Quitar",
+      "removeOf": "Quitar la pregunta {number}",
+      "removed": "Se quitó la pregunta {number}.",
+      "details": "Estado del examen",
+      "notes": {
+        "on": {
+          "article": "Los clientes completan el artículo al aprobarlo.",
+          "path": "Los clientes completan la ruta al terminar sus artículos y aprobarlo."
+        },
+        "off": {
+          "article": "Los clientes no lo ven: completan el artículo con «Marcar como leído».",
+          "path": "Los clientes no lo ven: completan la ruta al terminar sus artículos."
+        }
+      },
+      "changes": "Lo que guardes se aplica enseguida, y nadie pierde lo que ya completó o aprobó.",
+      "results": {
+        "title": "Cómo les fue",
+        "answered": "{count} persona lo hizo en los últimos 12 meses. | {count} personas lo hicieron en los últimos 12 meses.",
+        "passed": "Nadie lo aprobó. | Lo aprobó {count}. | Lo aprobaron {count}.",
+        "none": "Nadie lo hizo en los últimos 12 meses.",
+        "answers": "No se guarda qué respondió cada persona."
+      },
+      "reasons": {
+        "passMark": "Escribe un número entero de 1 a 100.",
+        "attemptsPerDay": "Escribe un número entero de 1 a {max}.",
+        "questions": {
+          "REQUIRED": "Agrega al menos una pregunta para pedir el examen.",
+          "TOO_MANY": "Un examen tiene como máximo {max} preguntas."
+        },
+        "text": {
+          "REQUIRED": "Escribe la pregunta."
+        },
+        "options": {
+          "OPTIONS": "Escribe al menos dos opciones, sin dejar ninguna vacía.",
+          "ANSWER": "Marca cuál es la correcta.",
+          "TOO_LONG": "Una de las opciones es demasiado larga."
+        },
+        "review": {
+          "REVIEW": "Elige el artículo de la ruta donde se repasa.",
+          "GONE": "El artículo donde se repasaba ya no está en la ruta: elige otro."
+        }
+      },
+      "card": {
+        "summary": "{count} pregunta. Se aprueba con {passMark} %. | {count} preguntas. Se aprueba con {passMark} %.",
+        "none": "Aún no tiene preguntas.",
+        "unreviewed": "{count} pregunta se repasaba en un artículo que ya no está en la ruta: elige otro. | {count} preguntas se repasaban en un artículo que ya no está en la ruta: elige otro.",
+        "open": "Editar el examen",
+        "create": "Crear el examen"
+      },
+      "conflict": {
+        "title": "Este examen cambió mientras lo editabas",
+        "text": "Lo que cambiaste sigue aquí, sin guardar.",
+        "see": "Ver lo que está guardado",
+        "keepMine": "Guardar lo mío encima",
+        "useSaved": "Usar lo guardado",
+        "updated": "Este examen cambió mientras lo tenías abierto. Ya ves lo último: revísalo y vuelve a intentarlo."
       }
     }
   }

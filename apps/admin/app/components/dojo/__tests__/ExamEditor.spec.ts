@@ -1,0 +1,338 @@
+// @vitest-environment happy-dom
+import { flushPromises, mount } from '@vue/test-utils';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Exam, ExamQuestion } from '@tasuke/sdk';
+import es from '../../../../i18n/locales/es.json';
+import type { ExamActions } from '../../../utils/exams';
+import ExamEditor from '../ExamEditor.vue';
+
+/** ADR-0170 §6, §9: writing the exam of an article or of a learning path, for whoever publishes in its product. */
+const copy = es.dojo.exam;
+const option = (id: string, text: string, right = false) => ({ id, text, right });
+const question = (id: string, overrides: Partial<ExamQuestion> = {}): ExamQuestion => ({ id, kind: 'ONE', text: `¿${id}?`, options: [option(`${id}-a`, 'Sí', true), option(`${id}-b`, 'No')], answer: null, reviewArticleId: null, asked: 0, missed: 0, ...overrides });
+const exam = (overrides: Partial<Exam> = {}): Exam => ({
+  id: 'x1', kind: 'ARTICLE', productId: 'p1', title: 'Entrar', version: 3, number: 1, enabled: true, passMark: 80, attemptsPerDay: 3, shuffled: true,
+  questions: [question('q1'), question('q2'), question('q3')], articles: [], answered: 0, passed: 0, updatedAt: '2026-12-24T12:00:00.000Z', updatedBy: { agentId: 'a1', displayName: 'Ana' }, ...overrides,
+});
+const blank = (overrides: Partial<Exam> = {}): Exam => exam({ version: 0, enabled: false, questions: [], updatedAt: null, updatedBy: null, ...overrides });
+const ofPath = (overrides: Partial<Exam> = {}): Exam =>
+  exam({ kind: 'PATH', articles: [{ id: 'x1', title: 'Entrar', published: true }, { id: 'x2', title: 'Cobros', published: false }], questions: [question('q1', { reviewArticleId: 'x1' })], ...overrides });
+
+let calls: { [K in keyof ExamActions]: ReturnType<typeof vi.fn<ExamActions[K]>> };
+let mounted: Array<{ unmount: () => void }> = [];
+beforeEach(() => {
+  calls = { read: vi.fn(() => Promise.resolve(exam({ version: 4 }))), save: vi.fn(() => Promise.resolve({ ok: true as const, version: 4 })) };
+  vi.stubGlobal('useApi', () => () => Promise.resolve({ total: 0, items: [], nextCursor: null }));
+});
+afterEach(() => {
+  for (const wrapper of mounted) wrapper.unmount();
+  mounted = [];
+  vi.unstubAllGlobals();
+});
+
+const NuxtLink = { props: ['to'], template: '<a :href="String(to)"><slot /></a>' };
+async function make(open: Exam = exam()) {
+  const wrapper = mount(ExamEditor, { props: { exam: open, actions: calls }, global: { stubs: { NuxtLink } }, attachTo: document.body });
+  mounted.push(wrapper);
+  await flushPromises();
+  return wrapper;
+}
+type W = Awaited<ReturnType<typeof make>>;
+const part = (name: string): string => `[data-part="${name}"]`;
+const has = (wrapper: W, name: string): boolean => wrapper.find(part(name)).exists();
+const field = (wrapper: W, name: string, at = 0) => wrapper.findAll<HTMLInputElement>(`${part(name)} input, ${part(name)} textarea, ${part(name)} select`)[at]!;
+const rows = (wrapper: W) => wrapper.findAll(part('exam-question'));
+const texts = (wrapper: W): string[] => wrapper.findAll<HTMLTextAreaElement>(`${part('exam-question-text')} textarea`).map(({ element }) => element.value);
+const press = async (wrapper: W, name: string, at = 0): Promise<void> => {
+  await wrapper.findAll(part(name))[at]!.trigger('click');
+  await flushPromises();
+};
+/** Presses a button by its accessible name. */
+const on = async (wrapper: W, name: string): Promise<void> => {
+  await wrapper.get(`button[aria-label="${name}"]`).trigger('click');
+  await flushPromises();
+};
+const submit = async (wrapper: W): Promise<void> => {
+  await wrapper.get('form').trigger('submit');
+  await flushPromises();
+};
+const focused = (): string | null | undefined => document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.closest('[data-part]')?.getAttribute('data-part');
+const sent = () => calls.save.mock.lastCall?.[1];
+
+describe('an exam as it is saved (ADR-0170 §6)', () => {
+  it('shows what it asks, what it takes to pass and how many people missed each question, and says what the customers do with it', async () => {
+    const wrapper = await make(exam({ answered: 12, passed: 9, questions: [question('q1', { asked: 12, missed: 3 }), question('q2', { asked: 1, missed: 0 }), question('q3')] }));
+    expect([field(wrapper, 'exam-pass-mark').element.value, field(wrapper, 'exam-attempts').element.value, field(wrapper, 'exam-enabled').element.checked, field(wrapper, 'exam-shuffled').element.checked]).toEqual(['80', '3', true, true]);
+    expect(wrapper.get(part('exam-pass-mark')).text()).toContain('Correctas para aprobar: 3 de 3.');
+    expect(texts(wrapper)).toEqual(['¿q1?', '¿q2?', '¿q3?']);
+    expect(wrapper.findAll(part('exam-question-missed')).map((line) => line.text())).toEqual(['Personas que la fallaron: 3 de 12.', 'Personas que la fallaron: 0 de 1.']); // the third was asked to nobody
+    expect(wrapper.get(part('exam-status')).text()).toBe(es.common.stateTag.on);
+    expect(wrapper.get(part('exam-note')).text()).toBe(copy.notes.on.article);
+    expect(wrapper.get(part('exam-facts')).text()).toContain(copy.changes);
+    expect(wrapper.get(part('exam-facts')).text()).toContain('Ana');
+    expect(wrapper.get(part('exam-results')).text()).toContain('12 personas lo hicieron en los últimos 12 meses.');
+    expect(wrapper.get(part('exam-results')).text()).toContain('Lo aprobaron 9.');
+    expect(wrapper.get(part('exam-results')).text()).toContain(copy.results.answers);
+    expect(has(wrapper, 'completers')).toBe(true);
+    expect(wrapper.emitted('dirty')).toEqual([[false]]);
+  });
+
+  it('is off and empty while nobody wrote it, and tells nothing of anybody', async () => {
+    const wrapper = await make(blank());
+    expect(wrapper.text()).toContain(copy.noQuestions);
+    expect(wrapper.get(part('exam-status')).text()).toBe(es.common.stateTag.off);
+    expect(wrapper.get(part('exam-note')).text()).toBe(copy.notes.off.article);
+    expect([has(wrapper, 'exam-results'), has(wrapper, 'completers')]).toEqual([false, false]);
+    const path = await make(blank({ kind: 'PATH' }));
+    expect(path.get(part('exam-note')).text()).toBe(copy.notes.off.path);
+    expect(path.text()).toContain(copy.enabled.path);
+  });
+});
+
+describe('writing an exam', () => {
+  it('goes from nothing to one the customers are asked for, with the focus on what comes next', async () => {
+    const wrapper = await make(blank());
+    await press(wrapper, 'exam-question-add');
+    expect(focused()).toBe('exam-question-text');
+    expect(rows(wrapper)[0]!.get('[role="group"]').attributes('aria-labelledby')).toBe(rows(wrapper)[0]!.get('h3').attributes('id'));
+    await field(wrapper, 'exam-question-text').setValue('¿Quién\ninvita?');
+    await field(wrapper, 'exam-option-text', 0).setValue('Cualquiera');
+    await field(wrapper, 'exam-option-text', 1).setValue('El administrador');
+    await wrapper.findAll(part('exam-option-right'))[1]!.setValue(true);
+    await field(wrapper, 'exam-pass-mark').setValue('75');
+    await field(wrapper, 'exam-attempts').setValue('2');
+    await field(wrapper, 'exam-shuffled').setValue(false);
+    await field(wrapper, 'exam-enabled').setValue(true);
+    expect(wrapper.emitted('dirty')!.at(-1)).toEqual([true]);
+    await submit(wrapper);
+    expect(calls.save).toHaveBeenCalledOnce();
+    expect(calls.save.mock.lastCall?.[0]).toBe(0);
+    expect(sent()).toMatchObject({ enabled: true, passMark: 75, attemptsPerDay: 2, shuffled: false, questions: [{ kind: 'ONE', text: '¿Quién invita?', answer: null, reviewArticleId: null, options: [{ text: 'Cualquiera', right: false }, { text: 'El administrador', right: true }] }] });
+    expect(wrapper.get(part('exam-save-state')).text()).toBe(es.dojo.article.saved);
+    expect(wrapper.emitted('dirty')!.at(-1)).toEqual([false]);
+    expect(wrapper.emitted('changed')).toEqual([[exam({ version: 4 })]]);
+  });
+
+  it('is saved half written while the customers are not asked for it, and once they are says what is missing and goes to the first of it', async () => {
+    const wrapper = await make(blank());
+    await press(wrapper, 'exam-question-add');
+    await submit(wrapper);
+    expect(calls.save).toHaveBeenCalledOnce();
+    await field(wrapper, 'exam-enabled').setValue(true);
+    await submit(wrapper);
+    expect(calls.save).toHaveBeenCalledOnce();
+    expect(rows(wrapper)[0]!.text()).toContain(copy.reasons.text.REQUIRED);
+    expect(rows(wrapper)[0]!.get(part('exam-question-options')).text()).toContain(copy.reasons.options.OPTIONS);
+    expect(wrapper.get(part('exam-error')).text()).toBe(es.dojo.article.fixErrors);
+    expect(focused()).toBe('exam-question-text');
+
+    await on(wrapper, 'Quitar la pregunta 1');
+    await submit(wrapper);
+    expect(wrapper.get(part('exam-questions-error')).text()).toContain(copy.reasons.questions.REQUIRED);
+    expect(focused()).toBe('exam-questions');
+  });
+
+  it('says beside each number that it is not one that can be', async () => {
+    const wrapper = await make();
+    await field(wrapper, 'exam-pass-mark').setValue('120');
+    await field(wrapper, 'exam-attempts').setValue('11');
+    await submit(wrapper);
+    expect(calls.save).not.toHaveBeenCalled();
+    expect(wrapper.get(part('exam-pass-mark')).text()).toContain(copy.reasons.passMark);
+    expect(wrapper.get(part('exam-pass-mark')).text()).not.toContain('Correctas para aprobar');
+    expect(wrapper.get(part('exam-attempts')).text()).toContain('Escribe un número entero de 1 a 10.');
+    expect(focused()).toBe('exam-pass-mark');
+  });
+
+  it('asks true or false without options, and gives them back if the kind changes again', async () => {
+    const wrapper = await make(exam({ questions: [question('q1')] }));
+    await field(wrapper, 'exam-question-kind').setValue('TRUE_FALSE');
+    expect(wrapper.findAll(part('exam-option'))).toHaveLength(0);
+    await submit(wrapper);
+    expect(rows(wrapper)[0]!.text()).toContain(copy.reasons.options.ANSWER);
+    expect(focused()).toBe('exam-question-options');
+    await wrapper.get(part('exam-answer-false')).setValue(true);
+    await submit(wrapper);
+    expect(sent()?.questions[0]).toMatchObject({ kind: 'TRUE_FALSE', options: [], answer: false });
+    await field(wrapper, 'exam-question-kind').setValue('SEVERAL');
+    expect(wrapper.findAll<HTMLInputElement>(part('exam-option-right')).map(({ element }) => [element.type, element.checked])).toEqual([['checkbox', true], ['checkbox', false]]);
+    await wrapper.findAll(part('exam-option-right'))[1]!.setValue(true);
+    await submit(wrapper);
+    expect(sent()?.questions[0]!.options.map(({ right }) => right)).toEqual([true, true]);
+  });
+
+  it('adds options up to six, also with Enter, and takes them away down to two, without losing the focus', async () => {
+    const wrapper = await make(exam({ questions: [question('q1')] }));
+    const options = () => wrapper.findAll<HTMLInputElement>(`${part('exam-option-text')} input`);
+    expect(has(wrapper, 'exam-option-remove')).toBe(false); // it needs two
+    const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    options()[0]!.element.dispatchEvent(enter);
+    await flushPromises();
+    expect(enter.defaultPrevented).toBe(true); // it never saves the form
+    expect(document.activeElement).toBe(options()[1]!.element);
+    await options()[1]!.trigger('keydown', { key: 'Enter' });
+    expect(options()).toHaveLength(3);
+    expect(document.activeElement).toBe(options()[2]!.element);
+    for (let more = 0; more < 3; more += 1) await press(wrapper, 'exam-option-add');
+    expect([options().length, has(wrapper, 'exam-option-add')]).toEqual([6, false]);
+    expect(document.activeElement).toBe(options()[5]!.element);
+    await on(wrapper, 'Quitar la opción 6');
+    expect(focused()).toBe('Quitar la opción 5');
+    for (const at of [5, 4, 3]) await on(wrapper, `Quitar la opción ${at}`);
+    expect(options().map(({ element }) => element.value)).toEqual(['Sí', 'No']);
+    expect(focused()).toBe('Agregar una opción a la pregunta 1');
+  });
+
+  it('moves a question one place, says where it went and keeps the focus on it, and removes one', async () => {
+    const wrapper = await make();
+    await on(wrapper, 'Subir la pregunta 3');
+    expect(texts(wrapper)).toEqual(['¿q1?', '¿q3?', '¿q2?']);
+    expect(wrapper.get(part('exam-moved')).text()).toBe('La pregunta quedó en el lugar 2 de 3.');
+    expect(focused()).toBe('Subir la pregunta 2');
+    await on(wrapper, 'Subir la pregunta 2');
+    expect(focused()).toBe('Bajar la pregunta 1'); // it has no way up
+    await on(wrapper, 'Quitar la pregunta 3');
+    expect(texts(wrapper)).toEqual(['¿q3?', '¿q1?']);
+    expect(wrapper.get(part('exam-moved')).text()).toBe('Se quitó la pregunta 3.');
+    expect(focused()).toBe('Quitar la pregunta 2');
+    await submit(wrapper);
+    expect(sent()?.questions.map(({ id }) => id)).toEqual(['q3', 'q1']);
+    await on(wrapper, 'Quitar la pregunta 2');
+    await on(wrapper, 'Quitar la pregunta 1');
+    expect(focused()).toBe('exam-question-add');
+  });
+
+  it('offers no question past the forty an exam may have', async () => {
+    const wrapper = await make(exam({ questions: Array.from({ length: 39 }, (_, at) => question(`q${at}`)) }));
+    await press(wrapper, 'exam-question-add');
+    expect(has(wrapper, 'exam-question-add')).toBe(false);
+    expect(wrapper.get(part('exam-full')).text()).toBe('Un examen tiene como máximo 40 preguntas.');
+  });
+
+  it('keeps what was typed while it was being saved, still to be saved', async () => {
+    const answer = Promise.withResolvers<{ ok: true; version: number }>();
+    calls.save.mockReturnValueOnce(answer.promise);
+    const wrapper = await make();
+    await field(wrapper, 'exam-question-text').setValue('¿Uno?');
+    await submit(wrapper);
+    await field(wrapper, 'exam-question-text').setValue('¿Otro?');
+    answer.resolve({ ok: true, version: 4 });
+    await flushPromises();
+    expect(texts(wrapper)[0]).toBe('¿Otro?');
+    expect(wrapper.get(part('exam-save-state')).text()).toBe(es.dojo.article.unsaved);
+    await submit(wrapper);
+    expect(calls.save.mock.lastCall?.[0]).toBe(4);
+  });
+});
+
+describe('the exam of a learning path', () => {
+  it('says of each question where it is reviewed, among the articles of the path, and which of them the customers do not see', async () => {
+    const wrapper = await make(ofPath());
+    const review = wrapper.get<HTMLSelectElement>(`${part('exam-question-review')} select`);
+    expect(review.element.value).toBe('x1');
+    expect(review.findAll('option').map((choice) => choice.text())).toEqual([copy.chooseReview, 'Entrar', 'Cobros (los clientes no lo ven)']);
+    await review.setValue('');
+    await submit(wrapper);
+    expect(wrapper.get(part('exam-question-review')).text()).toContain(copy.reasons.review.REVIEW);
+    await review.setValue('x2');
+    await submit(wrapper);
+    expect(sent()?.questions[0]!.reviewArticleId).toBe('x2');
+    expect(has(await make(), 'exam-question-review')).toBe(false); // the exam of an article is reviewed in it
+  });
+
+  it('says at once that the article of a question left the path, and is not saved so while the customers are asked for it', async () => {
+    const wrapper = await make(ofPath({ questions: [question('q1', { reviewArticleId: 'x9' })] }));
+    expect(wrapper.get(part('exam-question-review')).text()).toContain(copy.reasons.review.GONE);
+    expect(field(wrapper, 'exam-question-review').element.value).toBe('');
+    await field(wrapper, 'exam-question-text').setValue('¿Otra?');
+    await submit(wrapper);
+    expect(calls.save).not.toHaveBeenCalled();
+    await field(wrapper, 'exam-question-review').setValue('x1');
+    expect(wrapper.get(part('exam-question-review')).text()).not.toContain(copy.reasons.review.GONE);
+    await submit(wrapper);
+    expect(calls.save).toHaveBeenCalledOnce();
+  });
+
+  it('is turned off with a question whose article left the path, which it still says', async () => {
+    const wrapper = await make(ofPath({ questions: [question('q1', { reviewArticleId: 'x9' })] }));
+    await field(wrapper, 'exam-enabled').setValue(false);
+    expect(wrapper.get(part('exam-question-review')).text()).toContain(copy.reasons.review.GONE);
+    await submit(wrapper);
+    expect(sent()).toMatchObject({ enabled: false, questions: [{ reviewArticleId: 'x9' }] });
+  });
+});
+
+describe('what the API refuses', () => {
+  it('is said beside the question it names, wherever that one goes', async () => {
+    calls.save.mockResolvedValue({ ok: false, code: 'INVALID_EXAM', field: 'questions', reason: 'ANSWER', question: 2 });
+    const wrapper = await make();
+    await field(wrapper, 'exam-shuffled').setValue(false);
+    await submit(wrapper);
+    expect(rows(wrapper).map((row) => row.text().includes(copy.reasons.options.ANSWER))).toEqual([false, true, false]);
+    expect(wrapper.get(part('exam-error')).text()).toBe(es.dojo.article.fixErrors);
+    expect(focused()).toBe('exam-question-options');
+    await on(wrapper, 'Subir la pregunta 2');
+    expect(rows(wrapper).map((row) => row.text().includes(copy.reasons.options.ANSWER))).toEqual([true, false, false]);
+  });
+
+  it('is said at the foot when it names nothing of the form', async () => {
+    calls.save.mockResolvedValue({ ok: false, code: 'ARTICLE_NOT_ALLOWED' });
+    const wrapper = await make();
+    await submit(wrapper);
+    expect(wrapper.get(part('exam-error')).text()).toBe(es.errors.ARTICLE_NOT_ALLOWED);
+  });
+});
+
+describe('two people in one exam', () => {
+  const stale = { ok: false as const, code: 'CONCURRENT_MODIFICATION' };
+  const theirs = () => exam({ version: 9, questions: [question('q7', { text: '¿La de Luis?' }), question('q8', { kind: 'TRUE_FALSE', options: [], answer: false })], updatedBy: { agentId: 'a2', displayName: 'Luis' } });
+  const changed = async (): Promise<W> => {
+    calls.save.mockResolvedValueOnce(stale);
+    calls.read.mockResolvedValue(theirs());
+    const wrapper = await make();
+    await field(wrapper, 'exam-question-text').setValue('¿La mía?');
+    await submit(wrapper);
+    return wrapper;
+  };
+
+  it('keeps what the second one changed beside what is saved, and saves it over only when they say so', async () => {
+    const wrapper = await changed();
+    const notice = wrapper.get(part('exam-conflict'));
+    expect(notice.text()).toContain(copy.conflict.title);
+    expect(notice.text()).toContain('Luis');
+    expect(notice.get('details').text()).toContain('¿La de Luis?');
+    expect(notice.get('details').text()).toContain('Respuesta: Sí');
+    expect(notice.get('details').text()).toContain('Respuesta: Falso');
+    expect(texts(wrapper)[0]).toBe('¿La mía?');
+    await press(wrapper, 'exam-keep-mine');
+    expect(calls.save.mock.lastCall?.[0]).toBe(9);
+    expect(sent()?.questions[0]!.text).toBe('¿La mía?');
+    expect(has(wrapper, 'exam-conflict')).toBe(false);
+  });
+
+  it('puts what is saved in its place when they choose it', async () => {
+    const wrapper = await changed();
+    await press(wrapper, 'exam-use-saved');
+    expect(texts(wrapper)).toEqual(['¿La de Luis?', '¿q8?']);
+    expect(wrapper.emitted('dirty')!.at(-1)).toEqual([false]);
+  });
+
+  it('shows the latest to who had changed nothing, and asks them to look again', async () => {
+    calls.save.mockResolvedValueOnce(stale);
+    calls.read.mockResolvedValue(theirs());
+    const wrapper = await make();
+    await submit(wrapper);
+    expect(has(wrapper, 'exam-moved-on')).toBe(true);
+    expect(texts(wrapper)).toEqual(['¿La de Luis?', '¿q8?']);
+  });
+
+  it('says why the latest could not be read, and loses nothing', async () => {
+    calls.save.mockResolvedValueOnce(stale);
+    calls.read.mockRejectedValue(Object.assign(new Error('x'), { data: { data: { code: 'API_UNREACHABLE' } } }));
+    const wrapper = await make();
+    await field(wrapper, 'exam-question-text').setValue('¿La mía?');
+    await submit(wrapper);
+    expect(wrapper.get(part('exam-error')).text()).toBe(es.errors.API_UNREACHABLE);
+    expect(texts(wrapper)[0]).toBe('¿La mía?');
+  });
+});

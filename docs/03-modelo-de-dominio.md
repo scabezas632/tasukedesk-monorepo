@@ -932,17 +932,36 @@ rutas están en [04](04-casos-de-uso.md).
     en varias, y el orden guía, no bloquea.
   - Máximos: título 120 caracteres, descripción 300 en una línea, 50 artículos por ruta y 100 rutas por producto, con las
     archivadas.
+- **Examen (`Exam`, §6).** Opcional, de un artículo o del final de una ruta. Lo escribe un editor y viene apagado; mientras lo
+  está, puede quedar a medio escribir.
+  - **Preguntas:** de una opción correcta (`ONE`), de una o varias (`SEVERAL`) o de verdadero y falso (`TRUE_FALSE`). Está bien
+    la que marca exactamente las correctas. En el de una ruta, cada una dice en cuál de sus artículos se repasa; en el de un
+    artículo, es ese mismo.
+  - **Cómo se pide:** nota mínima (80 %), intentos por día (3) y orden al azar, encendido. «Por día» son las 24 horas que
+    siguen a cada intento, así que ninguna zona horaria decide cuándo empieza.
+  - **Se corrige en la API** (`AnswerExam`). Las respuestas correctas nunca llegan al navegador: quien no aprueba ve qué
+    preguntas falló y dónde repasarlas, no cuál era la correcta.
+  - **Lo guardado se ve enseguida.** Si en uno que ya se pedía cambia lo que pregunta o la nota mínima, pasa a ser otro
+    (`number`): quien respondía el anterior recibe `EXAM_CHANGED` y no gasta un intento.
+  - **Intentos (`ExamAttempt`):** cuándo fue, cuántas acertó, cuántas hacían falta y cuáles falló; nunca qué respondió. De ahí
+    sale cuánta gente falla cada pregunta, sin nombres. Esa cuenta empieza de nuevo cuando cambia lo que la pregunta dice.
+  - Máximos: 40 preguntas de 300 caracteres, de 2 a 6 opciones de 200, y 10 intentos por día.
 - **Avance (`LearningProgress`, §5 y §10).** Qué completó cada persona en cada producto: los artículos, con el número de la
-  publicación que leyó, y las rutas, con el día en que las terminó.
+  publicación que leyó; las rutas, con el día en que las terminó, y los exámenes que aprobó, con su número y el día.
   - **Completar** (`CompleteArticle`, «Marcar como leído») cuenta en todas las rutas que tienen el artículo. Repetirlo no
     cambia nada, salvo que haya una publicación más nueva: entonces guarda esa y su día.
+  - **Con examen, completa quien lo aprueba:** «Marcar como leído» responde `EXAM_REQUIRED`, salvo a quien ya lo había
+    completado. El de una ruta se puede hacer en cualquier momento, y la ruta se termina con sus artículos completados y el
+    examen aprobado. Apagarlo la termina para quien ya hizo el resto.
+  - **Lo aprobado queda:** cambiar o apagar el examen no se lo quita a nadie.
   - **Una ruta se termina** al completar todos sus artículos publicados, y queda terminada. Desde entonces la persona ve en
     ella lo que completó, no lo que se suma. Si la ruta pierde un artículo porque un editor lo quitó o porque se archivó,
     quien ya completó los demás la termina (`SettleLearningPaths`, por evento).
   - **«Actualizado desde que lo leíste».** Quien publica dice si el cambio importa (`changeMatters`), y el artículo guarda
     desde qué publicación (`mattersSince`). Lo ve quien completó una anterior, que lo conserva completado.
-  - **Quién lo ve:** la persona, lo suyo; y los editores del producto, quién completó cada artículo y quién terminó cada ruta,
-    con su nombre, su empresa y el día (`ListArticleCompleters`, `ListPathCompleters`).
+  - **Quién lo ve:** la persona, lo suyo; y los editores del producto, quién completó cada artículo, quién terminó cada ruta y
+    quién aprobó cada examen, con su nombre, su empresa y el día (`ListArticleCompleters`, `ListPathCompleters`,
+    `ListExamPassers`).
   - **Queda hasta que se pida borrarlo**, sin vencer. Completar no es un evento, por la misma razón que una lectura.
 - **«Insertar artículo» en una respuesta (§4 y §8).** `ListArticleLinks` da hasta 20 artículos publicados, cada uno con la
   dirección que lo abre en la academia del producto.
@@ -982,15 +1001,16 @@ rutas están en [04](04-casos-de-uso.md).
   - **Temas sin artículo:** los que tienen más tickets y ningún artículo publicado que los nombre. Que lo tenga el tema que
     los contiene no alcanza. Los tickets los cuenta `ticketing`, solo los que esa persona ve en la bandeja, y el panel junta
     las dos cosas: quien no tiene un rol en Desk en ese producto no ve esta parte.
-- **Cuánto se guarda (§10).** 12 meses, con un índice TTL, tanto las lecturas como la cuenta de lo mostrado. Antes, el
-  administrador del producto borra todo lo de una persona, también su avance, desde su ficha en Contactos. Quien abre o
-  completa un artículo aparece ahí aunque no abra ningún ticket: ese producto pasa a conocerlo (`knownInProductIds`,
+- **Cuánto se guarda (§10).** 12 meses, con un índice TTL, las lecturas, los intentos de examen y la cuenta de lo mostrado.
+  Antes, el administrador del producto borra todo lo de una persona, también su avance, desde su ficha en Contactos. Quien abre
+  o completa un artículo, o hace un examen, aparece ahí aunque no abra ningún ticket: ese producto pasa a conocerlo (`knownInProductIds`,
   ADR-0057) antes de que se guarde nada. Una lectura no es un evento, porque el outbox y la auditoría no se purgan. Solo el borrado deja
   uno, `knowledge.reader-erased`, con los ids del producto y del contacto.
 - **Eventos** (`knowledge.article-created`, `-updated`, `-draft-discarded`, `-published`, `-archived`, `-restored`, `-renewed`,
   `-review-changed`): ids, número de versión, día de revisión y quién actuó. Nunca el título ni el texto. Los de una ruta
   (`knowledge.learning-path-created`, `-updated`, `-published`, `-archived`, `-restored`) llevan solo los ids de la ruta y del
-  producto. Los ajustes del producto registran `knowledge.settings-changed`: cuáles cambiaron (`keys`) y si el widget sugiere artículos, nunca el nombre
+  producto. El de un examen (`knowledge.exam-changed`) lleva los ids del producto y de su artículo o su ruta, su número y si
+  está encendido, nunca una pregunta; responderlo no es un evento. Los ajustes del producto registran `knowledge.settings-changed`: cuáles cambiaron (`keys`) y si el widget sugiere artículos, nunca el nombre
   de la academia.
 
 ## Sesión del panel (ADR-0040)
@@ -1137,6 +1157,10 @@ Decisiones donde los documentos no decían. Ninguna cambia un ADR vigente, salvo
 | Marcar como leído, completar un artículo | `CompleteArticle` (`PUT /v1/me/articles/:id/completion`) |
 | El cambio importa (al publicar) | `changeMatters`; en el artículo, `mattersSince` |
 | Quién lo completó | completers (`ListArticleCompleters`, `ListPathCompleters`) |
+| Examen (de un artículo o de una ruta) | `Exam`; el que hace el cliente, `GetCustomerExam` (`GET /v1/me/exams/:id`) |
+| Hacer un examen; un intento | `AnswerExam` (`POST /v1/me/exams/:id/attempts`); `ExamAttempt` |
+| Nota mínima; intentos por día | `passMark`; `attemptsPerDay` |
+| Quién lo aprobó | `ListExamPassers` (`GET /v1/knowledge/exams/:kind/:id/passes`) |
 | Sugerir artículos en el widget | `KnowledgeSettings.suggestsArticles`; `SuggestArticles` (`POST /v1/me/article-suggestions`) |
 | Lectura (de un artículo, por un cliente) | `ArticleReading`; `RecordArticleReading` (`PUT /v1/me/articles/:id/reading`), `ListTicketReadings`, `EraseReader` |
 | Dónde se leyó (en una consulta que se escribía, o en la academia) | `ReadingPlace` (`REQUEST`, `ACADEMY`) |

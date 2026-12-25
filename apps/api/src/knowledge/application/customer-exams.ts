@@ -1,0 +1,191 @@
+import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
+import type { ActorRef } from '../../shared/kernel/actor-ref.js';
+import type { Clock } from '../../shared/kernel/clock.js';
+import type { IdGenerator } from '../../shared/kernel/id-generator.js';
+import { Err, None, Ok, Some } from '../../shared/kernel/result.js';
+import type { Option, Result } from '../../shared/kernel/result.js';
+import type { ArticleRepository } from '../domain/article.repository.js';
+import { turnOf } from '../domain/exam-attempt.js';
+import type { ExamAttempt } from '../domain/exam-attempt.js';
+import { ExamAlreadyAnsweredError, ExamAttemptsExhaustedError, ExamChangedError, ExamNotFoundError } from '../domain/exam.errors.js';
+import type { ExamRepository } from '../domain/exam.repository.js';
+import type { AskedQuestion, Exam, ExamKind, QuestionAnswer } from '../domain/exam.js';
+import type { LearningPathRepository } from '../domain/learning-path.repository.js';
+import { readableBy } from './customer-articles.js';
+import { endingsOf, readablePath } from './customer-paths.js';
+import type { ExamAttemptStore } from './ports/exam-attempt.store.js';
+import type { KnowledgeCustomerSource } from './ports/knowledge-customer.source.js';
+import type { KnowledgeReaderDirectory } from './ports/knowledge-reader.directory.js';
+import type { LearningProgressStore } from './ports/learning-progress.store.js';
+
+export interface CustomerExamsDeps {
+  readonly exams: Pick<ExamRepository, 'findById' | 'askedOfPaths'>;
+  readonly articles: Pick<ArticleRepository, 'findById' | 'listPublished'>;
+  readonly paths: Pick<LearningPathRepository, 'findById' | 'listPublished'>;
+  readonly customers: Pick<KnowledgeCustomerSource, 'reads'>;
+  readonly attempts: Pick<ExamAttemptStore, 'lastOf' | 'record'>;
+  readonly progress: Pick<LearningProgressStore, 'of' | 'pass' | 'complete' | 'finish'>;
+  readonly clock: Clock;
+  /** From 0 up to 1, without 1: the order each customer gets the questions in. Nothing secret depends on it. */
+  readonly random: () => number;
+}
+
+interface ArticleToReview {
+  readonly id: string;
+  readonly title: string;
+}
+
+/** An exam that is on, of an article or a path the customer reads. */
+interface OpenedExam {
+  readonly exam: Exam;
+  readonly contactId: string;
+  readonly title: string;
+  /** Where a question is reviewed, while the customer reads it. */
+  readonly reviewIn: (articleId: string | null) => ArticleToReview | null;
+  /** The article it completes, as it is published now; none at the end of a path. */
+  readonly article?: { readonly id: string; readonly number: number };
+}
+
+/** ADR-0170 §2, §6: whoever reads the article, or goes through the path, takes its exam. Any other case is the same not found, so nobody learns that somebody is writing one. */
+async function openExam(deps: Pick<CustomerExamsDeps, 'exams' | 'articles' | 'paths' | 'customers'>, actor: ActorRef, examId: string): Promise<Option<OpenedExam>> {
+  const found = await deps.exams.findById(examId);
+  if (actor.type !== 'CONTACT' || found.isNone() || !found.unwrap().enabled) return None;
+  const [exam, { contactId }] = [found.unwrap(), actor];
+  if (exam.kind === 'ARTICLE') {
+    const article = await readableBy(deps, actor, exam.id);
+    const published = article.isSome() ? article.unwrap().toSnapshot().published : null;
+    if (published === null) return None;
+    const review = { id: exam.id, title: published.content.title };
+    return Some({ exam, contactId, title: review.title, reviewIn: () => review, article: { id: exam.id, number: published.number } });
+  }
+  const opened = await readablePath(deps, actor, exam.id);
+  if (opened.isNone()) return None;
+  const { path, readable } = opened.unwrap();
+  const reviewIn = (articleId: string | null): ArticleToReview | null => {
+    const article = articleId === null ? undefined : readable.get(articleId);
+    return article === undefined ? null : { id: article.id, title: article.title };
+  };
+  return Some({ exam, contactId, title: path.toSnapshot().content.title, reviewIn });
+}
+
+export interface CustomerExam {
+  /** That of its article or its path, whose title it has. */
+  readonly id: string;
+  readonly kind: ExamKind;
+  readonly title: string;
+  /** Which exam it is: what they answer is this one. */
+  readonly number: number;
+  readonly questionCount: number;
+  /** How many right answers it takes. */
+  readonly needed: number;
+  /** Once they passed it, for good. */
+  readonly passedAt: Date | null;
+  /** Which of their attempts comes next. */
+  readonly attempt: number;
+  readonly attemptsPerDay: number;
+  readonly attemptsLeft: number;
+  /** When they have one again; `null` while they have one. */
+  readonly nextAttemptAt: Date | null;
+  /** None once they passed it, nor while no attempt is left. */
+  readonly questions: readonly AskedQuestion[];
+  /** How their last attempt went. `missed`: the questions that are still asked the way they were, each with where to review it, while they read it. */
+  readonly last: (Pick<ExamAttempt, 'answeredAt' | 'right' | 'total' | 'needed' | 'passed'> & { readonly missed: ReadonlyArray<{ readonly text: string; readonly article: ArticleToReview | null }> }) | null;
+}
+
+async function viewOf(deps: Pick<CustomerExamsDeps, 'attempts' | 'progress' | 'clock' | 'random'>, { exam, contactId, title, reviewIn }: OpenedExam): Promise<CustomerExam> {
+  const { id, kind, productId, number, attemptsPerDay, questions } = exam.toSnapshot();
+  const [attempts, { exams: passed }] = await Promise.all([deps.attempts.lastOf(id, contactId), deps.progress.of(contactId, [productId])]);
+  const [turn, passedAt, last] = [turnOf(attempts, attemptsPerDay, deps.clock.now()), passed.get(id)?.passedAt ?? null, attempts[0]];
+  const missedIn = (attempt: ExamAttempt) => questions.filter((question) => attempt.missed.includes(question.id) && question.since <= attempt.number);
+  return {
+    id,
+    kind,
+    title,
+    number,
+    questionCount: questions.length,
+    needed: exam.needed,
+    passedAt,
+    attempt: turn.attempt,
+    attemptsPerDay,
+    attemptsLeft: turn.left,
+    nextAttemptAt: turn.nextAt,
+    questions: passedAt !== null || turn.left === 0 ? [] : exam.ask(deps.random),
+    last:
+      last === undefined
+        ? null
+        : {
+            answeredAt: last.answeredAt,
+            right: last.right,
+            total: last.total,
+            needed: last.needed,
+            passed: last.passed,
+            missed: missedIn(last).map(({ text, reviewArticleId }) => ({ text, article: reviewIn(reviewArticleId) })),
+          },
+  };
+}
+
+/** ADR-0170 §6: the exam as the customer has it now. What is right in it never leaves the API. */
+export class GetCustomerExam {
+  constructor(private readonly deps: CustomerExamsDeps) {}
+
+  async execute({ actor, examId }: { readonly actor: ActorRef; readonly examId: string }): Promise<Result<CustomerExam, ExamNotFoundError>> {
+    const opened = await openExam(this.deps, actor, examId);
+    return opened.isNone() ? Err(new ExamNotFoundError()) : Ok(await viewOf(this.deps, opened.unwrap()));
+  }
+}
+
+export interface AnswerExamCommand {
+  readonly actor: ActorRef;
+  readonly examId: string;
+  /** Which exam they had open. */
+  readonly number: number;
+  /** Which of their attempts they were told comes next. */
+  readonly attempt: number;
+  /** What they chose. It is corrected and forgotten: never kept, nor in an event, an error, a log or a trace. */
+  readonly answers: readonly QuestionAnswer[];
+}
+
+/** What it takes to correct an attempt and keep how it went, besides showing the exam. */
+export interface AnswerExamDeps extends CustomerExamsDeps {
+  readonly readers: KnowledgeReaderDirectory;
+  readonly ids: IdGenerator;
+  readonly unitOfWork: UnitOfWork;
+}
+
+export type AnswerExamError = ExamNotFoundError | ExamAlreadyAnsweredError | ExamChangedError | ExamAttemptsExhaustedError;
+
+/**
+ * ADR-0170 §5, §6, §10: corrects an attempt and keeps how it went. Passing completes the article, once for every path that has it, or the path, once its articles are completed too; all of it or
+ * nothing. An attempt is spent once, whichever tab sent it, and none on an exam that asks something else by now. The product knows them before anything is kept of them.
+ */
+export class AnswerExam {
+  constructor(private readonly deps: AnswerExamDeps) {}
+
+  async execute({ actor, examId, number, attempt, answers }: AnswerExamCommand): Promise<Result<CustomerExam, AnswerExamError>> {
+    const { attempts, progress, paths, readers, ids, clock, unitOfWork } = this.deps;
+    const found = await openExam(this.deps, actor, examId);
+    if (found.isNone()) return Err(new ExamNotFoundError());
+    const opened = found.unwrap();
+    const { exam, contactId, article } = opened;
+    const [{ id, productId, attemptsPerDay }, at] = [exam.toSnapshot(), clock.now()];
+    const [made, { exams: passed }] = await Promise.all([attempts.lastOf(id, contactId), progress.of(contactId, [productId])]);
+    const turn = turnOf(made, attemptsPerDay, at);
+    if (passed.has(id) || attempt < turn.attempt) return Err(new ExamAlreadyAnsweredError());
+    if (number !== exam.number || attempt > turn.attempt) return Err(new ExamChangedError());
+    if (turn.left === 0) return Err(new ExamAttemptsExhaustedError());
+
+    await readers.markKnownIn(contactId, productId);
+    const grade = exam.grade(answers);
+    // The paths it may finish: its own, or those that have its article.
+    const endings = grade.passed ? await endingsOf(this.deps, (await paths.listPublished([productId])).filter((path) => path.id === id || path.articleIds.includes(id)), productId) : [];
+    const kept = await unitOfWork.run(async (): Promise<Result<void, ExamAlreadyAnsweredError>> => {
+      if (!(await attempts.record({ id: ids.next(), examId: id, contactId, productId, attempt, number, answeredAt: at, ...grade }))) return Err(new ExamAlreadyAnsweredError());
+      if (!grade.passed) return Ok(undefined);
+      await progress.pass({ id: ids.next(), contactId, productId, examId: id, number, at });
+      if (article !== undefined) await progress.complete({ id: ids.next(), contactId, productId, articleId: article.id, number: article.number, at });
+      for (const ending of endings) await progress.finish({ ...ending, contactId, at });
+      return Ok(undefined);
+    });
+    return kept.isErr() ? kept : Ok(await viewOf(this.deps, opened));
+  }
+}

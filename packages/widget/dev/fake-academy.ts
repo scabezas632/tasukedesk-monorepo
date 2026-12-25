@@ -1,9 +1,11 @@
 // The academy of the in-memory fake (ADR-0170 §8). DEVELOPMENT AND TESTS ONLY, as `fake-api.ts`. It answers with the shapes and the rules a customer can see of the real one
 // (`apps/api/src/knowledge/application/customer-academy.ts` and `customer-paths.ts`): sections by first-level topic, or by alias for a group, only with something to read, and what no
-// topic leads to; paths with how far each customer is, in memory until the server stops.
-import type { Academy, AcademyArticle, AcademyArticleList, AcademyPath, AcademyPathSummary, AcademySection, AcademyTopic, ArticleCompletion, ArticleVideo, CustomerAlias, CustomerArticle, CustomerTopic } from '@tasuke/sdk';
+// topic leads to; paths with how far each customer is, in memory until the server stops, and the exams (`fake-exams.ts`).
+import type { Academy, AcademyArticle, AcademyArticleList, AcademyPath, AcademyPathSummary, AcademySection, AcademyTopic, AnswerExamRequest, ArticleCompletion, ArticleVideo, CustomerAlias, CustomerArticle, CustomerExam, CustomerTopic } from '@tasuke/sdk';
 import { DEMO_VIDEO } from './demo-articles.ts';
-import type { DemoArticle, DemoPath } from './demo-articles.ts';
+import type { DemoArticle, DemoExam, DemoPath } from './demo-articles.ts';
+import { FakeExams } from './fake-exams.ts';
+import type { Examined } from './fake-exams.ts';
 
 interface Section {
   readonly id: string;
@@ -30,12 +32,14 @@ export class FakeAcademy {
   private readonly name: string;
   private readonly articles: readonly DemoArticle[];
   private readonly paths: readonly DemoPath[];
+  private readonly exams: FakeExams;
   private readonly progress = new Map<string, Map<string, ArticleCompletion>>();
 
-  constructor(name: string, articles: readonly DemoArticle[], picture: string, paths: readonly DemoPath[] = []) {
+  constructor(name: string, articles: readonly DemoArticle[], picture: string, paths: readonly DemoPath[] = [], exams: readonly DemoExam[] = []) {
     this.name = name;
     this.picture = picture;
     this.paths = paths;
+    this.exams = new FakeExams(exams);
     this.articles = [...articles].sort((a, b) => a.title.localeCompare(b.title, 'es'));
   }
 
@@ -56,8 +60,33 @@ export class FakeAcademy {
     const path = this.paths.find((candidate) => candidate.id === id);
     if (path === undefined) return undefined;
     const articles = path.articles.flatMap((last) => this.articles.filter((article) => article.id.endsWith(last))).map(offers(this.progressOf(customer)));
-    const days = articles.flatMap(({ completion }) => completion?.completedAt ?? []);
-    return { id, title: path.title, description: path.description, completedCount: days.length, finishedAt: days.length === articles.length ? (days.sort().at(-1) ?? null) : null, articles };
+    const [days, exam] = [articles.flatMap(({ completion }) => completion?.completedAt ?? []), this.exams.offered(customer, id)];
+    const finished = days.length === articles.length && exam?.passedAt !== null;
+    return { id, title: path.title, description: path.description, completedCount: days.length, finishedAt: finished ? ([...days, exam?.passedAt ?? ''].sort().at(-1) ?? null) : null, exam, articles };
+  }
+
+  exam(customer: string, id: string, now: Date): CustomerExam | undefined {
+    const examined = this.examined(id);
+    return examined === undefined ? undefined : this.exams.view(customer, id, examined, now);
+  }
+
+  /** Passing the exam of an article completes it. */
+  answer(customer: string, id: string, request: AnswerExamRequest, now: Date): ReturnType<FakeExams['answer']> {
+    const refused = this.exams.answer(customer, id, request, now);
+    if (refused === undefined && this.examined(id)?.kind === 'ARTICLE' && this.exams.offered(customer, id)?.passedAt) this.complete(customer, id, now);
+    return refused;
+  }
+
+  private examined(id: string): Examined | undefined {
+    const { articles } = this;
+    const [article, path] = [articles.find((candidate) => candidate.id === id), this.paths.find((candidate) => candidate.id === id)];
+    if (path !== undefined) return { kind: 'PATH', title: path.title, articles };
+    return article === undefined ? undefined : { kind: 'ARTICLE', title: article.title, articles };
+  }
+
+  /** Whether only its exam completes the article: nobody who completed it before is asked again. */
+  needsExam(customer: string, articleId: string): boolean {
+    return this.exams.offered(customer, articleId)?.passedAt === null && !this.progressOf(customer).has(articleId);
   }
 
   /** «Marcar como leído»: said again it is the same, with the day it was. */
@@ -87,7 +116,7 @@ export class FakeAcademy {
     const article = this.articles.find((candidate) => candidate.id === id);
     if (article === undefined) return undefined;
     const videos = article.text.includes(`(video:${DEMO_VIDEO.id})`) ? [DEMO_VIDEO] : [];
-    return { ...offers(this.progressOf(customer))(article), text: article.text, number: NUMBER, videos } satisfies CustomerArticle;
+    return { ...offers(this.progressOf(customer))(article), text: article.text, number: NUMBER, exam: this.exams.offered(customer, id), videos } satisfies CustomerArticle;
   }
 
   /** The versions of the one video, as heavy as real ones would be, at the addresses the development server serves them from. */

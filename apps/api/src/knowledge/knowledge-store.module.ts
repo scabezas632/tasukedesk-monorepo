@@ -21,8 +21,10 @@ import { SharedModule } from '../shared/shared.module.js';
 import { CLOCK } from '../shared/shared.tokens.js';
 import type { ArticleReadingStore } from './application/ports/article-reading.store.js';
 import type { ArticleShowingStore } from './application/ports/article-showing.store.js';
+import type { ExamAttemptStore } from './application/ports/exam-attempt.store.js';
 import type { LearningProgressStore } from './application/ports/learning-progress.store.js';
 import type { ArticleRepository } from './domain/article.repository.js';
+import type { ExamRepository } from './domain/exam.repository.js';
 import type { KnowledgeSettingsRepository } from './domain/knowledge-settings.repository.js';
 import type { LearningPathRepository } from './domain/learning-path.repository.js';
 import { articleImageStoreOf } from './infrastructure/article-images/article-image-store.factory.js';
@@ -39,6 +41,10 @@ import { ArticleVideoSchema } from './infrastructure/persistence/article-video.s
 import type { ArticleVideoDoc } from './infrastructure/persistence/article-video.schema.js';
 import { ArticleEditorSchema, ArticleSchema, ArticleVersionSchema } from './infrastructure/persistence/article.schema.js';
 import type { ArticleDoc, ArticleEditorDoc, ArticleVersionDoc } from './infrastructure/persistence/article.schema.js';
+import { ExamAttemptSchema } from './infrastructure/persistence/exam-attempt.schema.js';
+import type { ExamAttemptDoc } from './infrastructure/persistence/exam-attempt.schema.js';
+import { ExamSchema } from './infrastructure/persistence/exam.schema.js';
+import type { ExamDoc } from './infrastructure/persistence/exam.schema.js';
 import { KnowledgeSettingsSchema } from './infrastructure/persistence/knowledge-settings.schema.js';
 import type { KnowledgeSettingsDoc } from './infrastructure/persistence/knowledge-settings.schema.js';
 import { LearningPathSchema } from './infrastructure/persistence/learning-path.schema.js';
@@ -51,6 +57,8 @@ import { MongoArticleReadingStore } from './infrastructure/persistence/mongo-art
 import { MongoArticleShowingStore } from './infrastructure/persistence/mongo-article-showing.store.js';
 import { MongoArticleVideoRepository } from './infrastructure/persistence/mongo-article-video.repository.js';
 import { MongoArticleRepository, MongoArticleVersionRepository } from './infrastructure/persistence/mongo-article.repository.js';
+import { MongoExamAttemptStore } from './infrastructure/persistence/mongo-exam-attempt.store.js';
+import { MongoExamRepository } from './infrastructure/persistence/mongo-exam.repository.js';
 import { MongoKnowledgeSettingsRepository } from './infrastructure/persistence/mongo-knowledge-settings.repository.js';
 import { MongoLearningPathRepository } from './infrastructure/persistence/mongo-learning-path.repository.js';
 import { MongoLearningProgressStore } from './infrastructure/persistence/mongo-learning-progress.store.js';
@@ -71,6 +79,10 @@ import {
   ARTICLE_VIDEO_MODEL,
   ARTICLE_VIDEO_REPOSITORY,
   ARTICLE_VIDEO_STORE,
+  EXAM_ATTEMPT_MODEL,
+  EXAM_ATTEMPT_STORE,
+  EXAM_MODEL,
+  EXAM_REPOSITORY,
   KNOWLEDGE_SETTINGS_MODEL,
   KNOWLEDGE_SETTINGS_REPOSITORY,
   LEARNING_PATH_MODEL,
@@ -160,6 +172,19 @@ class KnowledgeEventRegistration implements OnModuleInit {
       useFactory: (model: Model<LearningProgressDoc>, tenants: TenantContext): LearningProgressStore => new MongoLearningProgressStore(new TenantScopedCollection(model, tenants)),
       inject: [LEARNING_PROGRESS_MODEL, TENANT_CONTEXT],
     },
+    // ADR-0170 §6: the exams of its articles and paths, and how each time somebody took one went.
+    { provide: EXAM_MODEL, useFactory: (models: TenantModels) => models.model<ExamDoc>('Exam', ExamSchema), inject: [TENANT_MODELS] },
+    {
+      provide: EXAM_REPOSITORY,
+      useFactory: (model: Model<ExamDoc>, writer: AggregateWriter, tenants: TenantContext): ExamRepository => new MongoExamRepository(new TenantScopedCollection(model, tenants), writer),
+      inject: [EXAM_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT],
+    },
+    { provide: EXAM_ATTEMPT_MODEL, useFactory: (models: TenantModels) => models.model<ExamAttemptDoc>('ExamAttempt', ExamAttemptSchema), inject: [TENANT_MODELS] },
+    {
+      provide: EXAM_ATTEMPT_STORE,
+      useFactory: (model: Model<ExamAttemptDoc>, tenants: TenantContext): ExamAttemptStore => new MongoExamAttemptStore(new TenantScopedCollection(model, tenants)),
+      inject: [EXAM_ATTEMPT_MODEL, TENANT_CONTEXT],
+    },
     // ADR-0170 §4: what the customer's form says of the suggestions of its product.
     { provide: ARTICLE_SUGGESTION_SWITCH, useFactory: (settings: KnowledgeSettingsRepository) => new KnowledgeArticleSuggestionSwitch(settings), inject: [KNOWLEDGE_SETTINGS_REPOSITORY] },
     KnowledgeEventRegistration,
@@ -188,6 +213,10 @@ class KnowledgeEventRegistration implements OnModuleInit {
     LEARNING_PATH_REPOSITORY,
     LEARNING_PROGRESS_MODEL,
     LEARNING_PROGRESS_STORE,
+    EXAM_MODEL,
+    EXAM_REPOSITORY,
+    EXAM_ATTEMPT_MODEL,
+    EXAM_ATTEMPT_STORE,
     ARTICLE_SUGGESTION_SWITCH,
   ],
 })

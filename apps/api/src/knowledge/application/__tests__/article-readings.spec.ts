@@ -4,6 +4,7 @@ import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { FakeKnowledgeCustomers } from '../../../../test/fakes/fake-knowledge-customers.js';
 import { InMemoryArticleReadingStore } from '../../../../test/fakes/in-memory-article-reading.store.js';
 import { InMemoryArticleRepository, InMemoryArticleVersionRepository } from '../../../../test/fakes/in-memory-article.repository.js';
+import { InMemoryExamAttemptStore } from '../../../../test/fakes/in-memory-exam-attempt.store.js';
 import { InMemoryLearningProgressStore } from '../../../../test/fakes/in-memory-learning-progress.store.js';
 import { InMemoryEventRecorder } from '../../../../test/in-memory/in-memory-event-recorder.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
@@ -30,6 +31,7 @@ describe('what the customers read', () => {
   let versions: InMemoryArticleVersionRepository;
   let readings: InMemoryArticleReadingStore;
   let progress: InMemoryLearningProgressStore;
+  let attempts: InMemoryExamAttemptStore;
   let events: InMemoryEventRecorder;
   let clock: FakeClock;
   let record: RecordArticleReading;
@@ -66,6 +68,7 @@ describe('what the customers read', () => {
   beforeEach(() => {
     [articles, versions, readings, progress, events] = [new InMemoryArticleRepository(), new InMemoryArticleVersionRepository(), new InMemoryArticleReadingStore(), new InMemoryLearningProgressStore(), new InMemoryEventRecorder()];
     clock = new FakeClock(new Date('2026-12-24T12:00:00.000Z'));
+    attempts = new InMemoryExamAttemptStore();
     const policy = new KnowledgeAccessPolicy();
     const products = { findMany: (wanted: readonly string[]) => Promise.resolve([PRODUCT, OTHER_PRODUCT].filter((product) => wanted.includes(product)).map((product) => ({ id: product, name: product, active: true }))) };
     known = [];
@@ -73,8 +76,8 @@ describe('what the customers read', () => {
     record = new RecordArticleReading({ articles, customers: new FakeKnowledgeCustomers({ productIds: [PRODUCT], aliases: [] }), readers, readings, clock, ids });
     link = new LinkReadingsToTicket(readings);
     list = new ListTicketReadings({ readings, articles, versions });
-    kept = new ListReaderData({ readings, progress, policy });
-    erase = new EraseReader({ readings, progress, products, policy, events, unitOfWork: new InMemoryUnitOfWork(), contexts: contexts() });
+    kept = new ListReaderData({ readings, progress, attempts, policy });
+    erase = new EraseReader({ readings, progress, attempts, products, policy, events, unitOfWork: new InMemoryUnitOfWork(), contexts: contexts() });
   });
 
   describe('next to the ticket', () => {
@@ -174,6 +177,7 @@ describe('what the customers read', () => {
 
   describe('kept of a person', () => {
     const completes = (articleId: string, contactId = ANA, productId = PRODUCT): Promise<void> => progress.complete({ id: ids.next(), contactId, productId, articleId, number: 1, at: clock.now() });
+    const none = { completed: 0, passed: 0, attempts: 0 };
 
     beforeEach(async () => {
       await recorded({ articleId: (await published('Uno')).id });
@@ -184,9 +188,9 @@ describe('what the customers read', () => {
     });
 
     it('is counted for the administrator of each product, and for nobody else', async () => {
-      expect(await kept.execute({ actor: desk('PRODUCT_ADMIN'), contactId: ANA.toUpperCase() })).toEqual([{ productId: PRODUCT, readings: 2, completed: 0 }]);
+      expect(await kept.execute({ actor: desk('PRODUCT_ADMIN'), contactId: ANA.toUpperCase() })).toEqual([{ productId: PRODUCT, readings: 2, ...none }]);
       const both: ActorRef = { ...desk('PRODUCT_ADMIN'), memberships: [PRODUCT, OTHER_PRODUCT].map((productId) => ({ productId, role: 'PRODUCT_ADMIN' as const })) } as ActorRef;
-      expect(await kept.execute({ actor: both, contactId: ANA })).toEqual([{ productId: PRODUCT, readings: 2, completed: 0 }, { productId: OTHER_PRODUCT, readings: 1, completed: 0 }]);
+      expect(await kept.execute({ actor: both, contactId: ANA })).toEqual([{ productId: PRODUCT, readings: 2, ...none }, { productId: OTHER_PRODUCT, readings: 1, ...none }]);
       for (const actor of [desk('SUPERVISOR'), dojo('EDITOR'), customer()]) expect(await kept.execute({ actor, contactId: ANA })).toEqual([]);
       expect(await kept.execute({ actor: desk('PRODUCT_ADMIN'), contactId: 'nada' })).toEqual([]);
     });
@@ -195,8 +199,18 @@ describe('what the customers read', () => {
       const carla = id('e3');
       for (const articleId of [id('c1'), id('c2')]) await completes(articleId, carla);
       await completes(id('c1'));
-      expect(await kept.execute({ actor: desk('PRODUCT_ADMIN'), contactId: carla })).toEqual([{ productId: PRODUCT, readings: 0, completed: 2 }]);
-      expect(await kept.execute({ actor: desk('PRODUCT_ADMIN'), contactId: ANA })).toEqual([{ productId: PRODUCT, readings: 2, completed: 1 }]);
+      expect(await kept.execute({ actor: desk('PRODUCT_ADMIN'), contactId: carla })).toEqual([{ productId: PRODUCT, readings: 0, ...none, completed: 2 }]);
+      expect(await kept.execute({ actor: desk('PRODUCT_ADMIN'), contactId: ANA })).toEqual([{ productId: PRODUCT, readings: 2, ...none, completed: 1 }]);
+    });
+
+    it('tells the exams they passed and the attempts that are kept, each alone enough to be found and erased', async () => {
+      const [dora, elio, path] = [id('e4'), id('e5'), id('d5')];
+      await progress.pass({ id: ids.next(), contactId: dora, productId: PRODUCT, examId: path, number: 1, at: clock.now() }); // its attempt was forgotten after its term
+      for (const attempt of [1, 2]) await attempts.record({ id: ids.next(), contactId: elio, productId: PRODUCT, examId: path, attempt, number: 1, answeredAt: clock.now(), right: 0, total: 1, needed: 1, passed: false, missed: [id('f1')] });
+      const seen = async () => Promise.all([dora, elio].map((contactId) => kept.execute({ actor: desk('PRODUCT_ADMIN'), contactId })));
+      expect(await seen()).toEqual([[{ productId: PRODUCT, readings: 0, ...none, passed: 1 }], [{ productId: PRODUCT, readings: 0, ...none, attempts: 2 }]]);
+      for (const contactId of [dora, elio]) expectOk(await erase.execute({ actor: desk('PRODUCT_ADMIN'), productId: PRODUCT, contactId }));
+      expect([await seen(), events.events.map(({ payload }) => payload)]).toEqual([[[], []], [dora, elio].map((contactId) => ({ productId: PRODUCT, contactId }))]);
     });
 
     it('is erased with what they completed, and told in the trail also when that is all there was', async () => {

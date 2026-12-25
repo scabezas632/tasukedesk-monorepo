@@ -410,7 +410,7 @@ Los elementos son:
 | `<tasuke-my-tickets>` | «Mis consultas»: las consultas del cliente en ese producto (o en los productos del grupo, cada una con la etiqueta de su alias), de la más reciente a la más antigua, cada una con su asunto y su estado, con las anteriores a pedido. |
 | `<tasuke-ticket-thread>` | Una consulta como correspondencia: su número, estado y asunto (con el sello de resuelto), las cartas de «Tú» y de «Soporte» con su fecha, y la caja de respuesta. |
 | `<tasuke-new-ticket>` | «Nueva consulta»: tema opcional del producto (en cascada, hasta tres niveles, cualquier nivel), los campos personalizados del producto para ese tema, asunto opcional de una línea y mensaje. En el widget de un grupo, primero un alias obligatorio («Elige un tema») y después, opcionales, hasta dos niveles de temas bajo él. Si el producto lo activó, ofrece hasta tres artículos que podrían servir (ver «Artículos sugeridos»). |
-| `<tasuke-academy>` | La academia, desde su propio archivo: su nombre, un buscador, las rutas con el avance del cliente y los artículos por tema (por alias, en un grupo). Un artículo se abre en lugar de la lista y termina en «¿Te sirvió?» y «Marcar como leído». |
+| `<tasuke-academy>` | La academia, desde su propio archivo: su nombre, un buscador, las rutas con el avance del cliente y los artículos por tema (por alias, en un grupo). Un artículo se abre en lugar de la lista y termina en «¿Te sirvió?» y «Marcar como leído», o en su examen si tiene uno. |
 
 - **Qué ve el cliente:** solo lo que la vista de cliente de la API devuelve: número, fecha de apertura, origen, su asunto
   en sus propias palabras, una etiqueta fija por categoría de estado (Recibido, En curso, Esperamos tu respuesta, En pausa,
@@ -485,6 +485,10 @@ Los elementos son:
   - **El avance** se guarda cuando el cliente pulsa «Marcar como leído» (`PUT /v1/me/articles/:id/completion`). Junto al
     botón, antes de la primera vez, la academia le avisa que el equipo del producto y su empresa pueden ver qué completó. Es
     de la persona que nombra el token, no del navegador: lo encuentra en su próxima visita mientras `sub` no cambie.
+  - **El examen** de un artículo o de una ruta, si un editor lo puso, se hace en la misma página (`GET /v1/me/exams/:id` y
+    `POST /v1/me/exams/:id/attempts`). Se corrige en la API: ni la página ni el navegador reciben las respuestas correctas, y
+    un evento de la academia no dice qué respondió el cliente. La academia le avisa que el equipo del producto y su empresa
+    pueden ver qué aprobó, y que solo el equipo ve cuántos intentos hizo.
   - **Los videos** se piden recién cuando el cliente los pulsa, y el navegador los toma directo del almacén de la instalación,
     con una dirección temporal. «Automática» elige la calidad según la conexión y pasa a una más liviana si el video se
     corta; el cliente también puede elegirla.

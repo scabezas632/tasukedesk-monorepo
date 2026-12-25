@@ -11,6 +11,7 @@ import { CUSTOMER_ATTACHMENT_RULES } from '@tasuke/sdk';
 import { FakeAcademy } from './fake-academy.ts';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type {
+  AnswerExamRequest,
   Attachment,
   CustomerAlias,
   CustomerAliasList,
@@ -253,7 +254,7 @@ export class FakeApi {
         if (!caller.group) throw new Problem(401, 'CUSTOMER_AUTHENTICATION_FAILED');
         return send(response, 200, { items: [...(this.options.aliases ?? [])] } satisfies CustomerAliasList);
       }
-      if (/ \/v1\/me\/(?:academy|article|learning-paths)/.test(route)) return await this.articles(route, caller, request, response);
+      if (/ \/v1\/me\/(?:academy|article|exams|learning-paths)/.test(route)) return await this.articles(route, caller, request, response);
       if (route === 'GET /v1/me/form') return send(response, 200, this.form(caller));
       if (route === 'GET /v1/me/attachments/rules') {
         const { extensions, ...limits } = CUSTOMER_ATTACHMENT_RULES;
@@ -504,6 +505,13 @@ export class FakeApi {
       if (path === undefined) throw new Problem(404, 'LEARNING_PATH_NOT_FOUND');
       return send(response, 200, path);
     }
+    if ((match = /^(?:GET \/v1\/me\/exams\/([^/]+)|POST \/v1\/me\/exams\/([^/]+)\/attempts)$/.exec(route))) {
+      const [id, sent] = [decodeURIComponent(match[1] ?? match[2] ?? ''), match[2] !== undefined];
+      if (this.academy.exam(customer, id, this.now()) === undefined) throw new Problem(404, 'EXAM_NOT_FOUND');
+      const refused = sent ? this.academy.answer(customer, id, (await readJson(request)) as AnswerExamRequest, this.now()) : undefined;
+      if (refused !== undefined) throw new Problem(409, refused);
+      return send(response, 200, this.academy.exam(customer, id, this.now()));
+    }
     if (route === 'POST /v1/me/article-search') {
       const { q } = record(await readJson(request));
       if (typeof q !== 'string' || q.trim() === '' || q.length > 200) throw new Problem(422, 'VALIDATION_FAILED', [{ pointer: '#/q', detail: 'Invalid text' }]);
@@ -516,6 +524,7 @@ export class FakeApi {
     if (match[2] === 'completion') {
       const { number } = record(await readJson(request));
       if (!Number.isInteger(number)) throw new Problem(422, 'VALIDATION_FAILED', [{ pointer: '#/number', detail: 'Invalid number' }]);
+      if (this.academy.needsExam(customer, article.id)) throw new Problem(409, 'EXAM_REQUIRED');
       return send(response, 200, this.academy.complete(customer, article.id, this.now()));
     }
     if (match[2].startsWith('videos/')) return send(response, 200, this.academy.video(`http://${request.headers.host ?? ''}`));

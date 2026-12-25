@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ArticleListItem, LearningPath } from '@tasuke/sdk';
 import es from '../../../../i18n/locales/es.json';
+import { besideAnswer } from '../../../test-support/exam';
 import type { LearningPathActions } from '../../../utils/learning-paths';
 import { toasts } from '../../../utils/toasts';
 import LearningPathEditor from '../LearningPathEditor.vue';
@@ -14,7 +15,10 @@ const ARTICLES = [article('x1', 'Entrar'), article('x2', 'Tu perfil'), article('
 const path = (overrides: Partial<LearningPath> = {}): LearningPath => ({ id: 'r1', productId: 'p1', status: 'DRAFT', title: 'Primeros pasos', description: 'Para empezar', articleIds: ['x1', 'x2'], version: 3, updatedAt: '2026-12-24T12:00:00.000Z', updatedBy: ANA, ...overrides });
 
 let calls: { [K in keyof LearningPathActions]: ReturnType<typeof vi.fn<LearningPathActions[K]>> };
+/** What the cards beside the path read by themselves: who completed it, and its exam. */
+const api = vi.fn((url: string) => Promise.resolve(besideAnswer(url)));
 beforeEach(() => {
+  api.mockClear();
   toasts.value = [];
   calls = {
     read: vi.fn(() => Promise.resolve(path({ version: 4 }))),
@@ -22,7 +26,7 @@ beforeEach(() => {
     save: vi.fn(() => Promise.resolve({ ok: true as const, version: 4 })),
     change: vi.fn(() => Promise.resolve({ ok: true as const, version: 5 })),
   };
-  vi.stubGlobal('useApi', () => () => Promise.resolve({ total: 0, items: [], nextCursor: null }));
+  vi.stubGlobal('useApi', () => api);
 });
 let mounted: Array<{ unmount: () => void }> = [];
 afterEach(() => {
@@ -341,5 +345,18 @@ describe('two people in one path', () => {
     await submit(wrapper);
     expect(wrapper.get('[data-part="path-conflict"]').text()).toContain(copy.conflict.archived);
     expect(has(wrapper, 'path-keep-mine')).toBe(false);
+  });
+});
+
+describe('the exam of a learning path (ADR-0170 §6)', () => {
+  it('is told beside it once it is saved, a draft too, and read again after each save', async () => {
+    expect(has(await make(), 'exam-card')).toBe(false);
+    const wrapper = await make(path());
+    expect(wrapper.get('[data-part="exam-open"]').attributes('href')).toBe('/dojo/paths/r1/exam');
+    const read = (): number => api.mock.calls.filter(([url]) => url === '/api/knowledge/exams/path/r1').length;
+    expect(read()).toBe(1);
+    await field(wrapper, 'path-title').setValue('Otro título');
+    await submit(wrapper);
+    expect(read()).toBe(2);
   });
 });

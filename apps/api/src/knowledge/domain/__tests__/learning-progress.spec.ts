@@ -6,10 +6,11 @@ import type { LearningProgress } from '../learning-progress.js';
 const day = (date: number): Date => new Date(Date.UTC(2027, 0, date));
 const article = (id: string, mattersSince = 0): SuggestableArticle => ({ id, number: 5, mattersSince, title: id, summary: 's', topicIds: [], language: 'es', publishedAt: day(1), reviewOn: '2027-07-01' });
 const readable = (...ids: readonly string[]): ReadonlyMap<string, SuggestableArticle> => new Map(ids.map((id) => [id, article(id)]));
-/** What a person completed, each article on the day given, and the paths they finished. */
-const progress = (articles: Readonly<Record<string, number>>, paths: Readonly<Record<string, number>> = {}): LearningProgress => ({
+/** What a person completed, each article on the day given, the paths they finished and the exams they passed. */
+const progress = (articles: Readonly<Record<string, number>>, paths: Readonly<Record<string, number>> = {}, exams: Readonly<Record<string, number>> = {}): LearningProgress => ({
   articles: new Map(Object.entries(articles).map(([id, date]) => [id, { number: 5, completedAt: day(date) }])),
   paths: new Map(Object.entries(paths).map(([id, date]) => [id, day(date)])),
+  exams: new Map(Object.entries(exams).map(([id, date]) => [id, { number: 1, passedAt: day(date) }])),
 });
 const PATH = { id: 'path', articleIds: ['enter', 'keys', 'invite'] };
 
@@ -49,6 +50,17 @@ describe('the progress of a person', () => {
     it('ends with the last thing left to read, whichever it was', () => {
       expect(walkOf(PATH, readable('enter', 'keys', 'invite'), progress({ invite: 1, enter: 9, keys: 4 }))?.finishedAt).toEqual(day(9));
       expect(walkOf(PATH, readable('enter', 'keys'), progress({ enter: 2, keys: 4 }))?.finishedAt).toEqual(day(4));
+    });
+
+    it('ends with its exam, when it asks for one, whatever they did first', () => {
+      const both = readable('enter', 'keys');
+      const ends = (did: LearningProgress) => walkOf({ ...PATH, asksForExam: true }, both, did)?.finishedAt;
+      expect(ends(progress({ enter: 2, keys: 4 }))).toBeNull();
+      expect(ends(progress({ enter: 2 }, {}, { path: 3 }))).toBeNull();
+      expect(ends(progress({ enter: 2, keys: 4 }, {}, { path: 7 }))).toEqual(day(7));
+      expect(ends(progress({ enter: 2, keys: 9 }, {}, { path: 7 }))).toEqual(day(9));
+      expect(ends(progress({ enter: 2, keys: 4 }, { path: 4 }))).toEqual(day(4)); // they finished it before it asked for one
+      expect(walkOf(PATH, both, progress({ enter: 2, keys: 4 }, {}, { path: 7 }))?.finishedAt).toEqual(day(4)); // it does not ask for it any more
     });
 
     it('stays finished when an article is added to it, which only who had not finished sees', () => {

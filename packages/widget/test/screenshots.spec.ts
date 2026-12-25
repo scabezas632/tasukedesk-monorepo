@@ -262,3 +262,63 @@ for (const [device, viewport] of Object.entries({ ...viewports, narrow: { width:
     });
   }
 }
+
+// ADR-0170 §6: the exam of an article, and the one a path ends with.
+for (const [device, viewport] of Object.entries({ ...viewports, narrow: { width: 320, height: 640 } })) {
+  for (const theme of device === 'narrow' ? ['light'] : ['light', 'dark']) {
+    test(`academy exams, ${device}, ${theme}: offered, asked, corrected and passed`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      await page.goto(`/demo/academy.html?customer=exams-${device}-${theme}&theme=${theme}`);
+      const academy = page.locator('tasuke-academy');
+      const [part, choose] = [(name: string) => academy.locator(`[part~="${name}"]`), (label: string) => academy.getByLabel(label, { exact: true }).check()];
+      const falses = () => academy.getByLabel(copy('academy.isFalse'), { exact: true });
+      await expect(part('section')).toHaveCount(4);
+      await page.evaluate(() => document.fonts.ready);
+      const shoot = (view: string) => page.screenshot({ path: `${directory}/academy-${device}-${theme}-exam-${view}.png`, fullPage: true });
+      const sent = async (view: string) => {
+        await part('send-answers').click();
+        await expect(part('exam-result').getByRole('heading', { level: 3 })).toBeFocused();
+        await shoot(view);
+      };
+
+      await academy.getByRole('button', { name: 'Cambiar los datos de facturación' }).click();
+      await expect(part('take-exam')).toBeVisible();
+      await shoot('offered');
+      await part('take-exam').click();
+      await choose('Desde la próxima factura');
+      await falses().check();
+      await sent('passed');
+      await part('back').click();
+      await expect(part('completed')).toContainText('Aprobado');
+      await shoot('article-passed');
+      await part('back').click();
+
+      await part('path-button').first().click();
+      await expect(part('path-exam')).toBeVisible();
+      await shoot('path');
+      await part('path-exam').click();
+      await expect(part('question')).toHaveCount(4);
+      await shoot('asked');
+      await choose('Solo, cuando el teléfono vuelve a tener señal');
+      await choose('Administrador');
+      await part('send-answers').click();
+      await expect(part('exam-error')).toBeVisible();
+      await shoot('unanswered');
+      await falses().first().check();
+      await falses().last().check();
+      await sent('failed');
+      for (const last of ['', 'exhausted']) {
+        await part('try-again').click();
+        await choose('Al cerrar la obra');
+        await choose('Administrador');
+        await falses().first().check();
+        await falses().last().check();
+        if (last !== '') await sent(last);
+        else {
+          await part('send-answers').click();
+          await expect(part('try-again')).toBeVisible();
+        }
+      }
+    });
+  }
+}

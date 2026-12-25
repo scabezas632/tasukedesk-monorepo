@@ -5,7 +5,7 @@
   Autor y Editor; los artículos con sus estados, versiones, temas, tablas, avisos, imágenes y vigencia; las sugerencias
   del widget; lo que el agente ve de cada lectura y su borrado, y los indicadores. De la etapa 2 están `<tasuke-academy>`
   con los artículos por tema, el buscador, «¿Te sirvió?» y el nombre de la academia; «Insertar artículo» en la respuesta,
-  con la dirección de la página; las rutas con el avance de cada cliente, y los videos con su almacén. Faltan el examen, el
+  con la dirección de la página; las rutas con el avance de cada cliente; los videos con su almacén, y el examen. Faltan el
   certificado y la dirección para clientes de la etapa 2, y las etapas 3 a 5)
 - Fecha: 2026-12-24
 - Decidido por el dueño del producto, 2026-12-24:
@@ -269,6 +269,17 @@ elige el tema → hasta 3 artículos → escribe → se afinan con el texto → 
 - **Se corrige en la API.** Las respuestas correctas nunca llegan al navegador. Quien no aprueba ve qué preguntas falló
   y el artículo donde repasarlas.
 - Cada intento guarda la versión del examen. Cambiar el examen no le quita la aprobación a nadie.
+- Al implementarlo se fijó que:
+  - **Lo escribe un editor y viene apagado.** Apagado puede quedar a medias; encendido tiene que estar completo, y lo que se
+    guarda se ve enseguida. Hasta 40 preguntas, de 2 a 6 opciones cada una, y hasta 10 intentos por día.
+  - **«Por día» son 24 horas** desde cada intento, para que ninguna zona horaria decida cuándo empieza el día.
+  - **Una pregunta está bien si se marcan exactamente las correctas.** Quien no aprueba ve cuáles falló, no cuál era la
+    correcta. En el examen de una ruta, cada pregunta dice en cuál de sus artículos se repasa.
+  - **Quien ya había completado el artículo lo conserva** cuando se le pone un examen, y puede hacerlo. El de una ruta se
+    puede hacer en cualquier momento: la ruta se termina con sus artículos completados y el examen aprobado.
+  - **La versión cambia** cuando cambia lo que pregunta o la nota mínima. Quien estaba respondiendo la anterior no gasta un
+    intento, y la academia le muestra la nueva con lo que ya había marcado en las preguntas que siguen igual.
+  - **Lo que se aprueba no se vuelve a hacer.** Apagar el examen no se lo quita a nadie.
 
 ### 7. Certificado
 
@@ -424,13 +435,13 @@ La academia suma datos nuevos de cada persona: avance, intentos, votos y certifi
   - Al eliminar ese producto, su ficha se elimina con él si ningún otro producto lo conoce y no tiene tickets (ADR-0115
     §3). Si vuelve a entrar por el grupo, se crea otra.
 - **Lo que completó lo ven los editores del producto**, con su nombre, su empresa y el día. El aviso está junto a «Marcar
-  como leído», antes de pulsarlo. Borrar lo que se guarda de una persona borra también su avance. Completar algo no es un
-  evento, porque ni el outbox ni la auditoría se purgan.
+  como leído», antes de pulsarlo, y en cada examen. Borrar lo que se guarda de una persona borra también su avance. Completar
+  algo o hacer un examen no es un evento, porque ni el outbox ni la auditoría se purgan.
 - **Lo que leyó antes de un ticket se borra a los 12 meses** *(decidido por el dueño del producto, 2026-12-24)*. En la
   etapa 1 el aviso va bajo las sugerencias, antes de abrir un artículo: dice que el equipo de soporte puede verlo. Lo que
   abre en la academia se guarda por el mismo tiempo, y el aviso está en su inicio y arriba de cada artículo.
 - **Los intentos se borran a los 12 meses** *(propuesto)*. El avance y los certificados quedan hasta que se pida
-  borrarlos.
+  borrarlos. Al implementarlos se fijó que de cada uno queda el día, cuántas acertó y cuáles falló, nunca qué respondió.
 - **Eventos, registros y auditoría** llevan ids y hechos; nunca nombres, respuestas ni texto buscado.
 - **Los videos no suman terceros:** salen del almacén de la instalación.
 - **Sin correos al cliente** en la primera versión: un aviso nuevo exigiría ampliar la regla de oro 1.

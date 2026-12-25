@@ -12,7 +12,7 @@ import { admin, adminOf, ticketingWorld } from './ticketing-world.js';
 import type { Headers } from './ticketing-world.js';
 import type { TestAppOptions } from './app.js';
 
-const COLLECTIONS = ['articles', 'article_versions', 'article_images', 'article_images.files', 'article_images.chunks', 'article_videos', 'article_readings', 'article_showings', 'learning_paths', 'learning_progress', 'knowledge_settings'];
+const COLLECTIONS = ['articles', 'article_versions', 'article_images', 'article_images.files', 'article_images.chunks', 'article_videos', 'article_readings', 'article_showings', 'learning_paths', 'learning_progress', 'exams', 'exam_attempts', 'knowledge_settings'];
 
 /** What the end-to-end tests of the academy share (ADR-0170): product A with a topic, who writes its articles in Dojo, who administers it, and the articles, published over HTTP. */
 export function academyWorld(options: Pick<TestAppOptions, 'articleVideos'> = {}) {

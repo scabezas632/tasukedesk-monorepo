@@ -1,4 +1,4 @@
-import type { OfferedArticle } from '@tasuke/sdk';
+import type { AskedQuestion, OfferedArticle } from '@tasuke/sdk';
 
 /** A published article of the fictional product. Its images are not said apart: every one an article names is `DEMO_PICTURE`. */
 export interface DemoArticle extends OfferedArticle {
@@ -67,4 +67,50 @@ export interface DemoPath {
 export const DEMO_PATHS: readonly DemoPath[] = [
   { id: id('f001'), title: 'Primeros pasos en la obra', description: 'Instala la aplicación y registra tu primer día, también sin señal.', articles: ['e006', 'e001', 'e007', 'e004'] },
   { id: id('f002'), title: 'Presupuestos de principio a fin', description: 'Desde la plantilla hasta el archivo que recibe tu cliente.', articles: ['e010', 'e011'] },
+];
+
+/** A question of an exam (ADR-0170 §6), with what is right in it. */
+export interface DemoQuestion extends Pick<AskedQuestion, 'kind' | 'text'> {
+  /** None in one of true or false. */
+  readonly options: readonly string[];
+  /** The options that are right, or `TRUE` or `FALSE`. */
+  readonly right: readonly string[];
+  /** The last four digits of the article where it is reviewed. */
+  readonly review: string;
+}
+
+export interface DemoExam {
+  /** The article it completes, or the path it ends. */
+  readonly of: string;
+  readonly passMark: number;
+  readonly questions: readonly DemoQuestion[];
+}
+
+const trueOrFalse = (text: string, right: 'TRUE' | 'FALSE', review: string): DemoQuestion => ({ kind: 'TRUE_FALSE', text, options: [], right: [right], review });
+
+export const DEMO_EXAMS: readonly DemoExam[] = [
+  {
+    of: id('f001'),
+    passMark: 75,
+    questions: [
+      {
+        kind: 'ONE',
+        text: '¿Cuándo se envía lo que registras sin señal?',
+        options: ['Nunca: hay que registrarlo otra vez', 'Solo, cuando el teléfono vuelve a tener señal', 'Al cerrar la obra'],
+        right: ['Solo, cuando el teléfono vuelve a tener señal'],
+        review: 'e007',
+      },
+      { kind: 'SEVERAL', text: '¿Quiénes pueden invitar a otras personas?', options: ['Administrador', 'Cualquier persona de la obra', 'Jefe de obra'], right: ['Administrador', 'Jefe de obra'], review: 'e001' },
+      trueOrFalse('Conviene esperar a que diga «Guardado» antes de salir de Documentos.', 'TRUE', 'e004'),
+      trueOrFalse('La aplicación recuerda tu sesión aunque cambies de teléfono.', 'FALSE', 'e001'),
+    ],
+  },
+  {
+    of: id('e009'),
+    passMark: 100,
+    questions: [
+      { kind: 'ONE', text: '¿Desde cuándo valen los datos nuevos?', options: ['Desde el mismo día', 'Desde la próxima factura', 'Desde el año siguiente'], right: ['Desde la próxima factura'], review: 'e009' },
+      trueOrFalse('Las facturas anteriores se corrigen solas.', 'FALSE', 'e009'),
+    ],
+  },
 ];

@@ -18,7 +18,7 @@ import { ARTICLE_IMAGE_CONTENT_TYPE } from '../../application/ports/article-imag
 import { articleImageResponse } from './article-image.response.js';
 import type { HeaderSink } from './article-image.response.js';
 import { videoView } from './article-video.views.js';
-import { completionOrNull, completionView } from './completion.views.js';
+import { completionOrNull, completionView, offeredExamOrNull } from './completion.views.js';
 
 const articlePath = z.object({ id: z.string().min(1).max(100) });
 type ArticlePath = z.infer<typeof articlePath>;
@@ -74,8 +74,8 @@ export class CustomerArticlesController {
   @ApiOk(customerArticleSchema)
   @ApiProblems(401, 403, 404, 422, 500, 503)
   async read(@Param({ schema: articlePath }) path: ArticlePath, @CurrentContact() actor: ContactActor): Promise<CustomerArticle> {
-    const { completion, videos, ...article } = orProblem(await this.getArticle.execute({ actor, articleId: path.id }));
-    return { ...article, completion: completionOrNull(completion), videos: [...videos] };
+    const { completion, exam, videos, ...article } = orProblem(await this.getArticle.execute({ actor, articleId: path.id }));
+    return { ...article, completion: completionOrNull(completion), exam: offeredExamOrNull(exam), videos: [...videos] };
   }
 
   /**
@@ -94,11 +94,11 @@ export class CustomerArticlesController {
   /**
    * «Marcar como leído» (ADR-0170 §5): the customer completed the article, `number` being the publication they had open. It counts in every path that has it, and finishes those where nothing
    * is left. Said again it is the same, with the day it was; of a later publication it is completed again. It stays until who administers the product erases it, whose editors see who did
-   * (§9, §10). 404 `ARTICLE_NOT_FOUND` as for reading it.
+   * (§9, §10). 404 `ARTICLE_NOT_FOUND` as for reading it; 409 `EXAM_REQUIRED` when passing its exam is what completes it (§6).
    */
   @Put('articles/:id/completion')
   @ApiOk(articleCompletionSchema)
-  @ApiProblems(400, 401, 403, 404, 422, 500, 503)
+  @ApiProblems(400, 401, 403, 404, 409, 422, 500, 503)
   async complete(@Param({ schema: articlePath }) path: ArticlePath, @Body({ schema: completeArticleRequestSchema }) body: CompleteArticleRequest, @CurrentContact() actor: ContactActor): Promise<ArticleCompletion> {
     return completionView(orProblem(await this.completeArticle.execute({ actor, articleId: path.id, number: body.number })));
   }

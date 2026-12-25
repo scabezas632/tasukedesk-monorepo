@@ -20,7 +20,7 @@ let kept: Record<string, ReaderDataList['items']>;
 let read: () => Promise<ReaderDataList>;
 let erase: () => Promise<void>;
 beforeEach(() => {
-  kept = { [ANA]: [{ productId: 'p1', readings: 3, completed: 2 }, { productId: 'p2', readings: 1, completed: 0 }] };
+  kept = { [ANA]: [{ productId: 'p1', readings: 3, completed: 2, passed: 1, attempts: 4 }, { productId: 'p2', readings: 1, completed: 0, passed: 0, attempts: 0 }] };
   read = () => Promise.resolve({ items: kept[ANA] ?? [] });
   erase = () => Promise.resolve();
   api = vi.fn((url: string, options?: { method?: string }) => {
@@ -52,18 +52,22 @@ describe('ContactArticleReadings', () => {
     const wrapper = mountSection();
     await flushPromises();
     expect(rows(wrapper).map((row) => [...row.element.children].map((cell) => cell.textContent?.trim()))).toEqual([
-      ['Obra Pro', '3 lecturas, 2 completados', copy.erase],
+      ['Obra Pro', '3 lecturas, 2 completados, 4 intentos de examen, 1 examen aprobado', copy.erase],
       ['Bodega', '1 lectura', copy.erase],
     ]);
-    expect(rows(wrapper).map((row) => row.get('button').attributes('aria-label'))).toEqual(['Borrar lo que leyó y completó en Obra Pro', 'Borrar lo que leyó y completó en Bodega']);
+    expect(rows(wrapper).map((row) => row.get('button').attributes('aria-label'))).toEqual(['Borrar lo que leyó, completó y aprobó en Obra Pro', 'Borrar lo que leyó, completó y aprobó en Bodega']);
     wrapper.unmount();
   });
 
-  it('still offers to erase what they completed once their readings are gone (ADR-0170 §10)', async () => {
-    kept = { [ANA]: [{ productId: 'p1', readings: 0, completed: 1 }] };
+  it.each([
+    ['1 completado', { completed: 1 }],
+    ['2 exámenes aprobados', { passed: 2 }],
+    ['1 intento de examen', { attempts: 1 }],
+  ])('still offers to erase the rest once their readings are gone: %s (ADR-0170 §10)', async (said, left) => {
+    kept = { [ANA]: [{ productId: 'p1', readings: 0, completed: 0, passed: 0, attempts: 0, ...left }] };
     const wrapper = mountSection();
     await flushPromises();
-    expect(rows(wrapper).map((row) => row.element.children[1]?.textContent?.trim())).toEqual(['1 completado']);
+    expect(rows(wrapper).map((row) => row.element.children[1]?.textContent?.trim())).toEqual([said]);
     wrapper.unmount();
   });
 

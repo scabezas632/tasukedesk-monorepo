@@ -1,12 +1,14 @@
 // @vitest-environment node
 import { createClient, TasukeApiError } from '@tasuke/sdk';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { readAcademy, readSection, searchArticles } from '../../src/api/academy-api.ts';
+import { answerExam, completeArticle, readAcademy, readExam, readPath, readSection, searchArticles } from '../../src/api/academy-api.ts';
 import { WidgetApi } from '../../src/api/widget-api.ts';
 import { startDevServer } from '../dev-server.ts';
-import { DEMO_ACADEMY, DEMO_IMAGE, DEMO_VIDEO } from '../demo-articles.ts';
+import { DEMO_ACADEMY, DEMO_ARTICLES, DEMO_EXAMS, DEMO_IMAGE, DEMO_PATHS, DEMO_VIDEO } from '../demo-articles.ts';
+import type { DemoExam } from '../demo-articles.ts';
 import { DEMO_ALIASES, DEMO_PROJECTS } from '../demo-seed.ts';
 import { DEFAULT_APPEARANCE, GROUP_NAME } from '../fake-api.ts';
+import { rightAnswers } from '../fake-exams.ts';
 import type { DevServer } from '../dev-server.ts';
 
 let server: DevServer;
@@ -190,6 +192,48 @@ describe('the fake customer API', () => {
     expect(videos).toEqual([DEMO_VIDEO]);
     const { versions, duration } = await ana.articleVideo(id, DEMO_VIDEO.id);
     expect([duration, ...versions.map(({ quality, address }) => [quality, address.url])]).toEqual([12, ...['1080p', '720p', '480p'].map((quality) => [quality, `${server.url}/demo/videos/${quality}.webm`])]);
+  });
+
+  // ADR-0170 §6: as `customer-exams.ts` of the real API corrects it.
+  it('asks an exam without saying what is right, corrects it, counts its attempts and completes the article with it', async () => {
+    const ana = apiAs('ana');
+    const exam = DEMO_EXAMS.find(({ of }) => DEMO_ARTICLES.some((article) => article.id === of)) as DemoExam;
+    const { of: id, questions } = exam;
+    expect(await ana.article(id)).toMatchObject({ completion: null, exam: { questionCount: questions.length, passedAt: null } });
+    await expect(completeArticle(ana, id, 1)).rejects.toMatchObject({ status: 409, code: 'EXAM_REQUIRED' });
+
+    const asked = await readExam(ana, id);
+    expect(asked).toMatchObject({ kind: 'ARTICLE', number: 1, attempt: 1, attemptsPerDay: 3, attemptsLeft: 3, nextAttemptAt: null, passedAt: null, last: null });
+    expect(JSON.stringify(asked)).not.toMatch(/right|answer/i);
+    const wrong = { number: 1, attempt: 1, answers: [] };
+    const failed = await answerExam(ana, id, wrong);
+    expect(failed).toMatchObject({ attempt: 2, attemptsLeft: 2, last: { right: 0, total: questions.length, passed: false, missed: questions.map(({ text }) => ({ text, article: { id } })) } });
+    await expect(answerExam(ana, id, wrong)).rejects.toMatchObject({ status: 409, code: 'EXAM_ALREADY_ANSWERED' });
+    await expect(answerExam(ana, id, { ...wrong, number: 2, attempt: 2 })).rejects.toMatchObject({ status: 409, code: 'EXAM_CHANGED' });
+
+    const passed = await answerExam(ana, id, { number: 1, attempt: 2, answers: rightAnswers(exam) });
+    expect(passed).toMatchObject({ questions: [], passedAt: expect.any(String), last: { passed: true, missed: [] } });
+    expect(await ana.article(id)).toMatchObject({ completion: { updated: false }, exam: { passedAt: passed.passedAt } });
+    await expect(completeArticle(ana, id, 1)).resolves.toMatchObject({ updated: false });
+    expect(await readExam(apiAs('bruno'), id)).toMatchObject({ attempt: 1, passedAt: null });
+    await expect(readExam(ana, '0198f0c1-7b2e-7c3a-9d41-5a6e2f8b1f01')).rejects.toMatchObject({ status: 404, code: 'EXAM_NOT_FOUND' });
+  });
+
+  it('leaves no attempt after the ones of a day, and finishes a path with its exam once its articles are completed', async () => {
+    const [ana, bruno] = [apiAs('ana'), apiAs('bruno')];
+    const exam = DEMO_EXAMS.find(({ of }) => DEMO_PATHS.some((path) => path.id === of)) as DemoExam;
+    const { of: id, questions } = exam;
+    for (const attempt of [1, 2, 3]) await answerExam(bruno, id, { number: 1, attempt, answers: [] });
+    const spent = await readExam(bruno, id);
+    expect(spent).toMatchObject({ kind: 'PATH', attemptsLeft: 0, questions: [], nextAttemptAt: expect.any(String), last: { missed: [{ text: questions[0]?.text, article: { title: 'Trabajar sin conexión en la obra' } }, {}, {}, {}] } });
+    await expect(answerExam(bruno, id, { number: 1, attempt: 4, answers: [] })).rejects.toMatchObject({ status: 409, code: 'EXAM_ATTEMPTS_EXHAUSTED' });
+
+    await answerExam(ana, id, { number: 1, attempt: 1, answers: rightAnswers(exam) });
+    const { articles, finishedAt } = await readPath(ana, id);
+    expect(finishedAt).toBeNull();
+    for (const article of articles) await completeArticle(ana, article.id, 1);
+    expect(await readPath(ana, id)).toMatchObject({ finishedAt: expect.any(String), exam: { passedAt: expect.any(String) } });
+    expect((await readAcademy(ana)).paths.map(({ exam }) => exam !== null)).toEqual([true, false]);
   });
 
   it('refuses a token for another product', async () => {

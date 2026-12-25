@@ -1,0 +1,89 @@
+import { beforeEach, expect, it } from 'vitest';
+import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
+import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
+import { expectErr, expectOk } from '../../../../../test/support/result.js';
+import { contextOfCurrentTenant, inTenant, OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
+import { ConcurrencyError } from '../../../../shared/kernel/domain-error.js';
+import type { DomainEvent } from '../../../../shared/kernel/domain-event.js';
+import type { ExamRepository } from '../../../domain/exam.repository.js';
+import { Exam, EXAM_CHANGED } from '../../../domain/exam.js';
+import type { ExamContent, ExamKind, ExamQuestion } from '../../../domain/exam.js';
+
+export interface ExamWorld {
+  readonly exams: ExamRepository;
+  reset(): Promise<void>;
+  /** The events written with the exams, oldest first. */
+  events(): Promise<readonly Pick<DomainEvent, 'type' | 'payload'>[]>;
+}
+
+const id = (suffix: string): string => `00000000-0000-7000-8000-0000000000${suffix}`;
+const [PRODUCT, OTHER_PRODUCT, ANA, ARTICLE, PATH, OTHER_PATH, Q1, Q2, YES, NO] = [id('aa'), id('ab'), id('e1'), id('a1'), id('b1'), id('b2'), id('c1'), id('c2'), id('d1'), id('d2')];
+
+/** The suite the in-memory and the Mongo store of the exams must pass (ADR-0170 §6). */
+export function examRepositoryContract(make: () => Promise<ExamWorld>): void {
+  let world: ExamWorld;
+  const ids = new FakeIdGenerator();
+  const contexts = new DefaultDomainContextFactory(new FakeClock(new Date('2026-12-25T12:00:00.000Z')), ids);
+  const ctx = () =>
+    contextOfCurrentTenant(contexts.create({ actor: { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ANA, tenantAdmin: false, memberships: [], knowledgeMemberships: [{ productId: PRODUCT, role: 'EDITOR' }], teamIds: [] } }));
+  beforeEach(async () => {
+    world = await make();
+    await world.reset();
+  });
+
+  const choice: ExamQuestion = { id: Q1, kind: 'ONE', text: '¿Qué se sube primero?', options: [{ id: YES, text: 'El plano', right: true }, { id: NO, text: 'La foto', right: false }], answer: null, reviewArticleId: ARTICLE };
+  const statement: ExamQuestion = { id: Q2, kind: 'TRUE_FALSE', text: 'El libro se cierra solo.', options: [], answer: false, reviewArticleId: ARTICLE };
+  const content = (overrides: Partial<ExamContent> = {}): ExamContent => ({ enabled: true, passMark: 70, attemptsPerDay: 2, shuffled: false, questions: [choice, statement], ...overrides });
+  const stored = async (kind: ExamKind, examId: string, overrides: Partial<ExamContent> = {}, productId = PRODUCT): Promise<Exam> => {
+    const exam = Exam.initial({ kind, id: examId, productId });
+    expectOk(exam.change(content(overrides), ctx()));
+    expectOk(await world.exams.save(exam));
+    return exam;
+  };
+  const load = async (examId: string): Promise<Exam> => (await world.exams.findById(examId)).unwrap();
+
+  it('stores an exam with its event and reads it back, under the id of what it is of', async () => {
+    const exam = await stored('PATH', PATH);
+    expect((await load(PATH.toUpperCase())).toSnapshot()).toEqual({ ...exam.toSnapshot(), version: 1 });
+    expect(await world.events()).toEqual([{ type: EXAM_CHANGED, payload: { pathId: PATH, productId: PRODUCT, enabled: true, number: 1 } }]);
+  });
+
+  it('stores one half written, of an article', async () => {
+    const exam = await stored('ARTICLE', ARTICLE, { enabled: false, questions: [{ ...choice, text: '', options: [] }, { ...statement, answer: null }] });
+    expect((await load(ARTICLE)).toSnapshot()).toEqual({ ...exam.toSnapshot(), version: 1 });
+  });
+
+  it('refuses a stale write and writes nothing of it, the first one included', async () => {
+    const late = Exam.initial({ kind: 'PATH', id: PATH, productId: PRODUCT });
+    expectOk(late.change(content({ passMark: 10 }), ctx()));
+    await stored('PATH', PATH);
+    expectErr(await world.exams.save(late), ConcurrencyError);
+    const [first, second] = [await load(PATH), await load(PATH)];
+    expectOk(first.change(content({ passMark: 50 }), ctx()));
+    expectOk(await world.exams.save(first));
+    expectOk(second.change(content({ passMark: 60 }), ctx()));
+    expectErr(await world.exams.save(second), ConcurrencyError);
+    const { passMark, number, version } = (await load(PATH)).toSnapshot();
+    expect([passMark, number, version, (await world.events()).length]).toEqual([50, 2, 2, 2]);
+  });
+
+  it('tells which paths of these products ask for one now', async () => {
+    await stored('PATH', PATH);
+    await stored('PATH', OTHER_PATH, { enabled: false });
+    await stored('PATH', id('b3'), { passMark: 100, questions: [statement] }, OTHER_PRODUCT);
+    await stored('ARTICLE', ARTICLE);
+    expect(await world.exams.askedOfPaths([PRODUCT])).toEqual(new Map([[PATH, { id: PATH, questionCount: 2, passMark: 70 }]]));
+    expect(await world.exams.askedOfPaths([PRODUCT, OTHER_PRODUCT])).toEqual(new Map([[PATH, { id: PATH, questionCount: 2, passMark: 70 }], [id('b3'), { id: id('b3'), questionCount: 1, passMark: 100 }]]));
+    expect(await world.exams.askedOfPaths([])).toEqual(new Map());
+  });
+
+  it('finds nothing for one nobody wrote, a value that is not an id, or that of another organization', async () => {
+    await stored('PATH', PATH);
+    for (const unknown of [ARTICLE, 'nada', '']) expect((await world.exams.findById(unknown)).isNone()).toBe(true);
+    await inTenant(OTHER_TENANT_ID, async () => {
+      expect((await world.exams.findById(PATH)).isNone()).toBe(true);
+      expect(await world.exams.askedOfPaths([PRODUCT])).toEqual(new Map());
+    });
+  });
+}

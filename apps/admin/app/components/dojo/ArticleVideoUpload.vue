@@ -102,7 +102,6 @@ const long = computed(() => (failure.value === undefined && (props.state.duratio
   background: var(--color-surface-sunken);
   border: 1px solid var(--color-line);
   border-radius: var(--radius-md);
-  scroll-margin-block-end: 6rem;
 }
 
 .upload p {

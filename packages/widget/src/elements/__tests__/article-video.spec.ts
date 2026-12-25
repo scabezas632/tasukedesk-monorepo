@@ -10,7 +10,7 @@ const id = (last: string) => `0198f0c1-7b2e-7c3a-9d41-5a6e2f8b${last}`;
 const [ARTICLE, OTHER, VIDEO, SECOND] = [id('1e01'), id('1e02'), id('1f01'), id('1f02')];
 const FILE = `/v1/me/articles/${ARTICLE}/videos/${VIDEO}`;
 const [TITLE, LENGTH] = ['Cómo subir el libro de obra', 272];
-const about = { summary: 'Los pasos para subirlo.', number: 4, completion: null };
+const about = { summary: 'Los pasos para subirlo.', number: 4, completion: null, exam: null };
 const article = (extra: Record<string, unknown> = {}) => ({
   id: ARTICLE,
   title: 'Subir el libro de obra',

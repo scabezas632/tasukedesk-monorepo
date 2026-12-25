@@ -9,7 +9,7 @@ import { ApiProblems } from '../../../shared/infrastructure/http/openapi/api-pro
 import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
 import { GetAcademy, GetAcademySection, SearchArticles } from '../../application/customer-academy.js';
 import { GetCustomerPath } from '../../application/customer-paths.js';
-import { academyArticles } from './completion.views.js';
+import { academyArticles, offeredExamOrNull } from './completion.views.js';
 
 const placePath = z.object({ id: z.string().min(1).max(100) });
 type PlacePath = z.infer<typeof placePath>;
@@ -33,7 +33,7 @@ export class CustomerAcademyController {
     const { name, paths, sections } = await this.getAcademy.execute({ actor });
     return {
       name,
-      paths: paths.map(({ finishedAt, ...path }) => ({ ...path, finishedAt: finishedAt?.toISOString() ?? null })),
+      paths: paths.map(({ finishedAt, exam, ...path }) => ({ ...path, finishedAt: finishedAt?.toISOString() ?? null, exam: offeredExamOrNull(exam) })),
       sections: sections.map(({ articles, ...section }) => ({ ...section, articles: academyArticles(articles) })),
     };
   }
@@ -47,13 +47,13 @@ export class CustomerAcademyController {
     return { ...section, articles: academyArticles(articles), topics: topics.map(({ articles: inside, ...topic }) => ({ ...topic, articles: academyArticles(inside) })) };
   }
 
-  /** A path the customer goes through (ADR-0170 §5): the articles they read now of it, in its order, with the ones they completed. 404 `LEARNING_PATH_NOT_FOUND` for any other, one that has nothing to read now included. */
+  /** A path the customer goes through (ADR-0170 §5): the articles they read now of it, in its order, with the ones they completed, and the exam it ends with. 404 `LEARNING_PATH_NOT_FOUND` for any other, one that has nothing to read now included. */
   @Get('learning-paths/:id')
   @ApiOk(academyPathSchema)
   @ApiProblems(401, 403, 404, 422, 500, 503)
   async path(@Param({ schema: placePath }) path: PlacePath, @CurrentContact() actor: ContactActor): Promise<AcademyPath> {
-    const { articles, finishedAt, ...view } = orProblem(await this.getPath.execute({ actor, pathId: path.id }));
-    return { ...view, finishedAt: finishedAt?.toISOString() ?? null, articles: academyArticles(articles) };
+    const { articles, finishedAt, exam, ...view } = orProblem(await this.getPath.execute({ actor, pathId: path.id }));
+    return { ...view, finishedAt: finishedAt?.toISOString() ?? null, exam: offeredExamOrNull(exam), articles: academyArticles(articles) };
   }
 
   /**

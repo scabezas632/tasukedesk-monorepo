@@ -11,6 +11,7 @@ import type { ArticleVideoRepository } from '../domain/article-video.repository.
 import { ArticleNotFoundError } from '../domain/article.errors.js';
 import type { ArticleHead, ArticleRepository, SuggestableArticle } from '../domain/article.repository.js';
 import type { Article, ArticleContent, ArticleLanguage } from '../domain/article.js';
+import type { ExamRepository } from '../domain/exam.repository.js';
 import type { KnowledgeSettingsRepository } from '../domain/knowledge-settings.repository.js';
 import { completionOf } from '../domain/learning-progress.js';
 import type { CompletionState } from '../domain/learning-progress.js';
@@ -18,6 +19,8 @@ import type { ReadArticleImage } from './article-images.js';
 import type { ArticleTermIndex } from './article-term-index.js';
 import { videoLengthsIn } from './article-videos.js';
 import type { ArticleVideoLength, WatchableVideo, WatchArticleVideo } from './article-videos.js';
+import { askedExamOf, offerOfExam } from './offered-exam.js';
+import type { OfferedExam } from './offered-exam.js';
 import type { ArticleImageContent } from './ports/article-images.js';
 import type { KnowledgeCustomerSource } from './ports/knowledge-customer.source.js';
 import type { KnowledgeTopicDirectory } from './ports/knowledge-topic.directory.js';
@@ -85,21 +88,29 @@ export type CustomerArticle = Pick<ArticleContent, 'title' | 'summary' | 'text' 
   readonly number: number;
   /** `null` while they did not complete it (ADR-0170 §5). */
   readonly completion: CompletionState | null;
+  /** What completes it instead of saying that they read it (§6); `null` when it asks for none. */
+  readonly exam: OfferedExam | null;
   /** How long each video of the text lasts. */
   readonly videos: readonly ArticleVideoLength[];
 };
 
 /** ADR-0170 §2, §3: what is published of an article, also after its review passed. Any other case is the same not found, so nobody learns that somebody is writing one. */
 export class GetCustomerArticle {
-  constructor(private readonly deps: Pick<CustomerArticlesDeps, 'articles' | 'customers'> & { readonly progress: Pick<LearningProgressStore, 'of'>; readonly videos: Pick<ArticleVideoRepository, 'ready'> }) {}
+  constructor(
+    private readonly deps: Pick<CustomerArticlesDeps, 'articles' | 'customers'> & {
+      readonly progress: Pick<LearningProgressStore, 'of'>;
+      readonly exams: Pick<ExamRepository, 'findById'>;
+      readonly videos: Pick<ArticleVideoRepository, 'ready'>;
+    },
+  ) {}
 
   async execute({ actor, articleId }: { readonly actor: ActorRef; readonly articleId: string }): Promise<Result<CustomerArticle, ArticleNotFoundError>> {
     const found = await readableBy(this.deps, actor, articleId);
     const article = found.isSome() ? found.unwrap().toSnapshot() : undefined;
     if (actor.type !== 'CONTACT' || article === undefined || article.published === null) return Err(new ArticleNotFoundError());
     const { id, productId, published: { number, content: { title, summary, text, language } } } = article;
-    const [progress, lengthsOf] = await Promise.all([this.deps.progress.of(actor.contactId, [productId]), videoLengthsIn(this.deps.videos, productId, [text])]);
-    return Ok({ id, title, summary, text, language, number, completion: completionOf(article, progress), videos: lengthsOf(text) });
+    const [progress, exam, lengthsOf] = await Promise.all([this.deps.progress.of(actor.contactId, [productId]), askedExamOf(this.deps.exams, id), videoLengthsIn(this.deps.videos, productId, [text])]);
+    return Ok({ id, title, summary, text, language, number, completion: completionOf(article, progress), exam: offerOfExam(exam, progress), videos: lengthsOf(text) });
   }
 }
 

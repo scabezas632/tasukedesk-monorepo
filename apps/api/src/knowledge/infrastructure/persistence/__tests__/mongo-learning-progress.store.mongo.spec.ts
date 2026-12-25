@@ -58,6 +58,15 @@ describe('the Mongo store of what each person completed', () => {
       }
     });
 
+    it('passes an exam once', async () => {
+      for (let round = 0; round < 10; round += 1) {
+        await reset();
+        await Promise.all(Array.from({ length: 12 }, () => progress.pass({ id: ids.next(), contactId: ANA, productId: PRODUCT, examId: PATH, number: 1, at })));
+        const kept = await docs.find().lean();
+        expect([kept.length, kept[0]?.exams.length]).toEqual([1, 1]);
+      }
+    });
+
     it('finishes the path once, although its last two articles are completed in two tabs', async () => {
       for (let round = 0; round < 10; round += 1) {
         await reset();

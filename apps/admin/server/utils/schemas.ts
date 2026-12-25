@@ -568,6 +568,22 @@ export const saveLearningPathBody = learningPathContent.extend(changeArticleBody
 /** Publishes, archives or restores it, at the version the agent read. */
 export const changeLearningPathBody = changeArticleBody;
 
+/** The exam of an article or of a path (ADR-0170 §6). Its bounds are coarse and its numbers any whole one: the API says which question is wrong and why. `expectedVersion` is 0 while nobody wrote it. */
+export const examParams = z.object({ kind: z.enum(['article', 'path']), id: uuid });
+const examQuestion = z
+  .object({
+    id: uuid,
+    kind: z.enum(['ONE', 'SEVERAL', 'TRUE_FALSE']),
+    text: z.string().max(1200),
+    options: z.array(z.object({ id: uuid, text: z.string().max(800), right: z.boolean() }).strict()).max(6),
+    answer: z.boolean().nullable(),
+    reviewArticleId: uuid.nullable(),
+  })
+  .strict();
+export const saveExamBody = z
+  .object({ expectedVersion: z.number().int().min(0), enabled: z.boolean(), passMark: z.number().int(), attemptsPerDay: z.number().int(), shuffled: z.boolean(), questions: z.array(examQuestion).max(40) })
+  .strict();
+
 const cannedResponseComposer = z.enum(['CUSTOMER_REPLY', 'INTERNAL_NOTE', 'ESCALATION_NOTE']);
 /** `GET /api/canned-responses`: the replies a composer's picker offers (ADR-0080 §6); which of `ticketId` / `escalationId` goes with which composer is the API's to judge. */
 export const cannedResponseOfferedQuery = z

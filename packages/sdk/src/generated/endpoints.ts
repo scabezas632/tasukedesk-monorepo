@@ -35,6 +35,7 @@ import type {
   AgentProfile,
   AgentSession,
   AgentsListParams,
+  AnswerExamRequest,
   ApiKeyCreated,
   ApiKeyList,
   ApiKeysListParams,
@@ -169,6 +170,7 @@ import type {
   CustomerAliasList,
   CustomerArticle,
   CustomerAttachmentRules,
+  CustomerExam,
   CustomerForm,
   CustomerMessageCreated,
   CustomerOpenTickets,
@@ -190,6 +192,9 @@ import type {
   EscalationTicketUnlinked,
   EscalationsListParams,
   EscalationsStateCountsParams,
+  Exam,
+  ExamSaved,
+  ExamsPassesParams,
   ExchangeTokenRequest,
   FirstSteps,
   GmailClient,
@@ -360,6 +365,7 @@ import type {
   RevokeSessionRequest,
   SatisfactionSurveySettings,
   SaveArticleDraftRequest,
+  SaveExamRequest,
   SaveLearningPathRequest,
   SaveZendeskImportSetupRequest,
   SearchArticlesRequest,
@@ -4776,6 +4782,99 @@ export const articlesVersion = async (id: string,
 
 
 
+export const getExamsReadUrl = (kind: 'article' | 'path',
+    id: string,) => {
+
+
+
+
+  return `/v1/knowledge/exams/${encodeURIComponent(String(kind))}/${encodeURIComponent(String(id))}`
+}
+
+export const examsRead = async (kind: 'article' | 'path',
+    id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<Exam> => {
+
+  return tasukeFetch<Exam>(getExamsReadUrl(kind,id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getExamsSaveUrl = (kind: 'article' | 'path',
+    id: string,) => {
+
+
+
+
+  return `/v1/knowledge/exams/${encodeURIComponent(String(kind))}/${encodeURIComponent(String(id))}`
+}
+
+export const examsSave = async (kind: 'article' | 'path',
+    id: string,
+    saveExamRequest: SaveExamRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<ExamSaved> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<ExamSaved>(getExamsSaveUrl(kind,id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(saveExamRequest)
+  }
+);}
+
+
+
+export const getExamsPassesUrl = (kind: 'article' | 'path',
+    id: string,
+    params?: ExamsPassesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/v1/knowledge/exams/${encodeURIComponent(String(kind))}/${encodeURIComponent(String(id))}/passes?${stringifiedParams}` : `/v1/knowledge/exams/${encodeURIComponent(String(kind))}/${encodeURIComponent(String(id))}/passes`
+}
+
+export const examsPasses = async (kind: 'article' | 'path',
+    id: string,
+    params?: ExamsPassesParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<CompleterList> => {
+
+  return tasukeFetch<CompleterList>(getExamsPassesUrl(kind,id,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
 export const getLearningPathsListUrl = (params: LearningPathsListParams,) => {
   const normalizedParams = new URLSearchParams();
 
@@ -6484,6 +6583,63 @@ export const myEscalationsStateCounts = async (params?: MyEscalationsStateCounts
     method: 'GET'
 
 
+  }
+);}
+
+
+
+export const getCustomerExamsReadUrl = (id: string,) => {
+
+
+
+
+  return `/v1/me/exams/${encodeURIComponent(String(id))}`
+}
+
+export const customerExamsRead = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<CustomerExam> => {
+
+  return tasukeFetch<CustomerExam>(getCustomerExamsReadUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getCustomerExamsAnswerUrl = (id: string,) => {
+
+
+
+
+  return `/v1/me/exams/${encodeURIComponent(String(id))}/attempts`
+}
+
+export const customerExamsAnswer = async (id: string,
+    answerExamRequest: AnswerExamRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<CustomerExam> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<CustomerExam>(getCustomerExamsAnswerUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(answerExamRequest)
   }
 );}
 

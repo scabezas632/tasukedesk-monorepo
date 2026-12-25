@@ -185,10 +185,12 @@ export interface ArticleListOptions<T extends OfferedArticle> {
   readonly mark?: (article: T) => TemplateResult | typeof nothing;
   /** Drawn before its title, in a list whose order matters. */
   readonly step?: (article: T, index: number) => TemplateResult;
+  /** What comes after them, in the same list. */
+  readonly last?: TemplateResult | typeof nothing;
 }
 
 /** Articles to choose from: the title is what is pressed, one or two lines say what each is about. Part `article-button`. */
-export function renderArticleList<T extends OfferedArticle>(items: readonly T[], { locked = false, open, mark, step }: ArticleListOptions<T>): TemplateResult {
+export function renderArticleList<T extends OfferedArticle>(items: readonly T[], { locked = false, open, mark, step, last = nothing }: ArticleListOptions<T>): TemplateResult {
   const rows = items.map(
       (article, index) =>
         html`<li>
@@ -205,7 +207,7 @@ export function renderArticleList<T extends OfferedArticle>(items: readonly T[],
           </button>
         </li>`,
   );
-  return step === undefined ? html`<ul>${rows}</ul>` : html`<ol>${rows}</ol>`;
+  return step === undefined ? html`<ul>${rows}${last}</ul>` : html`<ol>${rows}${last}</ol>`;
 }
 
 /**

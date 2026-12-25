@@ -26,6 +26,9 @@ export function learningProgressStoreContract(make: () => Promise<LearningProgre
   const pathsOf = async (contactId: string, productId = PRODUCT): Promise<ReadonlyMap<string, Date>> => (await world.progress.of(contactId, [productId])).paths;
   const article = (articleId: string): Completable => ({ kind: 'ARTICLE', id: articleId, productId: PRODUCT });
   const path = (pathId: string): Completable => ({ kind: 'PATH', id: pathId, productId: PRODUCT });
+  const pass = (examId: string, date: number, contactId = ANA, overrides: { readonly number?: number; readonly productId?: string } = {}): Promise<void> =>
+    world.progress.pass({ id: id((16 + (next++ % 200)).toString(16)), contactId, productId: PRODUCT, examId, number: 1, at: day(date), ...overrides });
+  const examsOf = async (contactId: string) => (await world.progress.of(contactId, [PRODUCT])).exams;
 
   it('knows nothing of who completed nothing', async () => {
     expect(await world.progress.of(ANA, [PRODUCT])).toEqual(NO_PROGRESS);
@@ -77,7 +80,28 @@ export function learningProgressStoreContract(make: () => Promise<LearningProgre
     expect([await pathsOf(ANA), await pathsOf(BETO), await pathsOf(ANA, OTHER_PRODUCT)]).toEqual([new Map([[PATH, day(2)], [OTHER_PATH, day(3)]]), new Map(), new Map()]);
   });
 
-  it('tells who completed an article or finished a path, the last one first, a page at a time', async () => {
+  it('keeps that a person passed an exam, the first time they did, also when it is the first thing they do', async () => {
+    await pass(PATH, 3, ANA, { number: 2 });
+    await pass(PATH, 4, ANA, { number: 3 });
+    await complete(ENTER, 5);
+    await pass(ENTER, 6);
+    await pass(ENTER, 6, BETO, { productId: OTHER_PRODUCT });
+    expect(await world.progress.of(ANA, [PRODUCT])).toEqual({ articles: new Map([[ENTER, { number: 1, completedAt: day(5) }]]), paths: new Map(), exams: new Map([[PATH, { number: 2, passedAt: day(3) }], [ENTER, { number: 1, passedAt: day(6) }]]) });
+    expect(await examsOf(BETO)).toEqual(new Map());
+    expect((await world.progress.of(BETO, [PRODUCT, OTHER_PRODUCT])).exams).toEqual(new Map([[ENTER, { number: 1, passedAt: day(6) }]]));
+  });
+
+  it('finishes a path with an exam for whoever completed all of it and passed it', async () => {
+    for (const contactId of [ANA, BETO]) await complete(ENTER, 1, { contactId });
+    for (const contactId of [ANA, CARLA]) await pass(PATH, 2, contactId);
+    await pass(OTHER_PATH, 2, BETO);
+    await finish([ENTER], 3, { examId: PATH });
+    expect([await pathsOf(ANA), await pathsOf(BETO), await pathsOf(CARLA)]).toEqual([new Map([[PATH, day(3)]]), new Map(), new Map()]);
+    await finish([ENTER], 4); // its exam was turned off
+    expect([await pathsOf(ANA), await pathsOf(BETO), await pathsOf(CARLA)]).toEqual([new Map([[PATH, day(3)]]), new Map([[PATH, day(4)]]), new Map()]);
+  });
+
+  it('tells who completed an article, finished a path or passed an exam, the last one first, a page at a time', async () => {
     for (const [contactId, date] of [[ANA, 5], [BETO, 7], [CARLA, 5]] as const) await complete(ENTER, date, { contactId });
     await complete(KEYS, 9, { contactId: ANA });
     await complete(ENTER, 9, { productId: OTHER_PRODUCT, contactId: id('e4') });
@@ -87,7 +111,11 @@ export function learningProgressStoreContract(make: () => Promise<LearningProgre
     expect(await world.progress.completersOf(article(ENTER), { limit: 2 })).toEqual({ total: 3, completers: everybody.slice(0, 2) });
     expect(await world.progress.completersOf(article(ENTER), { limit: 2, after: everybody[1] })).toEqual({ total: 3, completers: everybody.slice(2) });
     expect(await world.progress.completersOf(path(PATH), { limit: 10 })).toEqual({ total: 1, completers: [{ contactId: CARLA, completedAt: day(8) }] });
-    for (const nothing of [article(INVITE), path(OTHER_PATH), article('nada')]) expect(await world.progress.completersOf(nothing, { limit: 10 })).toEqual({ total: 0, completers: [] });
+    for (const [contactId, date] of [[ANA, 2], [BETO, 4]] as const) await pass(ENTER, date, contactId);
+    const exam = (examId: string): Completable => ({ kind: 'EXAM', id: examId, productId: PRODUCT });
+    expect(await world.progress.completersOf(exam(ENTER), { limit: 10 })).toEqual({ total: 2, completers: [{ contactId: BETO, completedAt: day(4) }, { contactId: ANA, completedAt: day(2) }] });
+    expect(await world.progress.completersOf(exam(ENTER), { limit: 1, after: { contactId: BETO, completedAt: day(4) } })).toEqual({ total: 2, completers: [{ contactId: ANA, completedAt: day(2) }] });
+    for (const nothing of [article(INVITE), path(OTHER_PATH), exam(PATH), article('nada')]) expect(await world.progress.completersOf(nothing, { limit: 10 })).toEqual({ total: 0, completers: [] });
   });
 
   it('counts who finished each path of the product', async () => {
@@ -105,14 +133,16 @@ export function learningProgressStoreContract(make: () => Promise<LearningProgre
     await finish([ENTER], 1);
     await complete(ENTER, 1, { contactId: BETO });
     await complete(ENTER, 1, { productId: OTHER_PRODUCT });
-    expect(await world.progress.countByProduct(ANA.toUpperCase(), [PRODUCT, OTHER_PRODUCT, id('ac')])).toEqual(new Map([[PRODUCT, 2], [OTHER_PRODUCT, 1]]));
+    expect(await world.progress.countByProduct(ANA.toUpperCase(), [PRODUCT, OTHER_PRODUCT, id('ac')])).toEqual(new Map([[PRODUCT, { completed: 2, passed: 0 }], [OTHER_PRODUCT, { completed: 1, passed: 0 }]]));
     expect(await inTenant(OTHER_TENANT_ID, () => world.progress.erase(ANA, PRODUCT))).toBe(false);
     expect(await world.progress.erase('nada', PRODUCT)).toBe(false);
     expect(await world.progress.erase(ANA.toUpperCase(), PRODUCT)).toBe(true);
     expect(await world.progress.erase(ANA, PRODUCT)).toBe(false);
     expect(await world.progress.of(ANA, [PRODUCT])).toEqual(NO_PROGRESS);
-    expect(await world.progress.countByProduct(ANA, [PRODUCT, OTHER_PRODUCT])).toEqual(new Map([[OTHER_PRODUCT, 1]]));
-    expect(await world.progress.countByProduct(BETO, [PRODUCT])).toEqual(new Map([[PRODUCT, 1]]));
+    expect(await world.progress.countByProduct(ANA, [PRODUCT, OTHER_PRODUCT])).toEqual(new Map([[OTHER_PRODUCT, { completed: 1, passed: 0 }]]));
+    expect(await world.progress.countByProduct(BETO, [PRODUCT])).toEqual(new Map([[PRODUCT, { completed: 1, passed: 0 }]]));
+    await pass(PATH, 3);
+    expect(await world.progress.countByProduct(ANA, [PRODUCT])).toEqual(new Map([[PRODUCT, { completed: 0, passed: 1 }]]));
     expect(await world.progress.countByProduct('nada', [PRODUCT])).toEqual(new Map());
   });
 

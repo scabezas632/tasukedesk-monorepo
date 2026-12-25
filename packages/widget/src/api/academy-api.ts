@@ -1,4 +1,4 @@
-import type { Academy, AcademyArticle, AcademyPath, AcademySection, ArticleCompletion } from '@tasuke/sdk';
+import type { Academy, AcademyArticle, AcademyPath, AcademySection, AnswerExamRequest, ArticleCompletion, CustomerExam } from '@tasuke/sdk';
 import type { Locale } from '../i18n/messages.js';
 import type { WidgetApi } from './widget-api.js';
 
@@ -15,6 +15,12 @@ export const readPath = (api: WidgetApi, pathId: string): Promise<AcademyPath> =
 
 /** «Marcar como leído»: the customer completed the publication of the article they read. */
 export const completeArticle = (api: WidgetApi, articleId: string, number: number): Promise<ArticleCompletion> => api.request((client) => client.customerArticlesComplete(articleId, { number }));
+
+/** The exam of an article, or of a path, by the id of either (ADR-0170 §6): what is asked, never what is right. */
+export const readExam = (api: WidgetApi, id: string): Promise<CustomerExam> => api.request((client) => client.customerExamsRead(id));
+
+/** Sends an attempt, which the API corrects: the exam as it is left. */
+export const answerExam = (api: WidgetApi, id: string, attempt: AnswerExamRequest): Promise<CustomerExam> => api.request((client) => client.customerExamsAnswer(id, attempt));
 
 /** The articles that have the words, the best first. The words go in the body: the API neither keeps nor logs them. */
 export const searchArticles = async (api: WidgetApi, words: string, language: Locale): Promise<readonly AcademyArticle[]> =>

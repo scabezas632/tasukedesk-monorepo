@@ -42,7 +42,7 @@ describe('the learning paths of a product (ADR-0170 §5)', () => {
     expect(w.problem(await w.as(w.http.put(`${PATHS}/${id}`), editor).send({ expectedVersion: version, ...content }).expect(409)).code).toBe('CONCURRENT_MODIFICATION');
     const shown = await saved(`${PATHS}/${id}/publish`, { expectedVersion: changed });
 
-    const summary = { id, title: 'Primeros pasos', description: 'Para empezar', articleCount: 2, completedCount: 0, finishedAt: null };
+    const summary = { id, title: 'Primeros pasos', description: 'Para empezar', articleCount: 2, completedCount: 0, finishedAt: null, exam: null };
     expect(await pathsOf(customer)).toEqual([summary]);
     expect((await pathOf(customer, id)).articles.map((article) => [article.title, article.completion])).toEqual([['Cambiar la clave', null], ['Entrar', null]]);
 
@@ -182,7 +182,7 @@ describe('the learning paths of a product (ADR-0170 §5)', () => {
 
     const contactId = (await completers(`${PATHS}/${path}`)).items[1]?.contactId ?? '';
     const kept = async () => readerDataListSchema.strict().parse((await get(`/v1/knowledge/readers/${contactId}`, boss).expect(200)).body).items;
-    expect(await kept()).toEqual([{ productId: w.productA, readings: 0, completed: 1 }]);
+    expect(await kept()).toEqual([{ productId: w.productA, readings: 0, completed: 1, passed: 0, attempts: 0 }]);
     await w.as(w.http.delete(`/v1/knowledge/products/${w.productA}/readers/${contactId}`), boss).expect(204);
     expect(await kept()).toEqual([]);
     expect(await pathOf(ana, path)).toMatchObject({ completedCount: 0, finishedAt: null });

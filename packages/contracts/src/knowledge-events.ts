@@ -32,6 +32,13 @@ export const knowledgeEventSchemas = {
   'knowledge.learning-path-published': pathFacts,
   'knowledge.learning-path-archived': pathFacts,
   'knowledge.learning-path-restored': pathFacts,
+  /**
+   * ADR-0170 §6: the exam of an article or of a path changed, which is said by the one id it has. Whether the customers are asked for it now, and which exam it is (`number`); never what it asks
+   * nor what is right.
+   */
+  'knowledge.exam-changed': z
+    .strictObject({ articleId: id.optional(), pathId: id.optional(), productId: id, enabled: z.boolean(), number: z.int().min(1) })
+    .refine(({ articleId, pathId }) => (articleId === undefined) !== (pathId === undefined)),
   /** ADR-0170 §10: everything the academy of the product kept of a person was erased. That somebody read or completed an article is no event: this trail is never purged. */
   'knowledge.reader-erased': z.strictObject({ productId: id, contactId: id }),
 } as const;

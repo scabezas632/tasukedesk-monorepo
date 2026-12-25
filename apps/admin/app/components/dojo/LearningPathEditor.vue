@@ -16,6 +16,7 @@ import UiStateTag from '../ui/UiStateTag.vue';
 import CompleterList from './CompleterList.vue';
 import EditorBar from './EditorBar.vue';
 import EditorColumns from './EditorColumns.vue';
+import ExamCard from './ExamCard.vue';
 import LearningPathArticles from './LearningPathArticles.vue';
 
 /**
@@ -411,6 +412,12 @@ const saveState = computed(() => {
             {{ editedLast(current) }}
           </p>
         </section>
+        <ExamCard
+          v-if="current"
+          :id="current.id"
+          kind="path"
+          :version="current.version"
+        />
         <CompleterList
           v-if="current && status !== 'DRAFT'"
           :id="current.id"
