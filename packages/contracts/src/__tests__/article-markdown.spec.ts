@@ -200,11 +200,13 @@ describe('the markdown of an article (ADR-0170 §1)', () => {
     expect(toArticlePlainText(parsed(`# T\n\n| a | **b** |\n| - | - |\n| c | |\n\n> [!NOTE]\n> [d](https://example.test) ![e](attachment:${IMAGE})`))).toBe('T\n\na b\nc \n\nd e');
   });
 
-  it('reads the longest text allowed in little time, whatever it is made of', () => {
+  it('reads the longest text allowed in little time, whatever it is made of', { timeout: 30_000 }, () => {
     for (const piece of ['| a |\n| - |\n', '> [!NOTE]\n> a\n\n', '```\n', '|', '> \n', '![', '![\\', `![x](video:${VIDEO})\n`, '![x](video:']) {
-      const started = performance.now();
+      // The time of the processor, not of the clock: next to the suites of the other packages, as in the CI, the clock counts the waiting too.
+      const started = process.threadCpuUsage();
       parseArticleMarkdown(piece.repeat(Math.floor(50_000 / piece.length)));
-      expect(performance.now() - started).toBeLessThan(1500);
+      const { user, system } = process.threadCpuUsage(started);
+      expect((user + system) / 1000, `milliseconds to read ${JSON.stringify(piece)} again and again`).toBeLessThan(1500);
     }
   });
 });
