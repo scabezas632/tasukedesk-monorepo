@@ -1,12 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { ArticleContent, ArticleListItem, ArticleReview, Topic } from '@tasuke/sdk';
+import type { ArticleContent } from '@tasuke/sdk';
 import { articleAccessAllows } from '../article-access';
-import { articleActions, articleForm, articleFormErrors, articleOwners, articleVideoUrl, emptyArticleForm, EVERY_ARTICLE, NO_OWNER, reviewDays, sameArticleForm, sameWriting, shownArticles, writtenContent } from '../articles';
+import { articleActions, articleForm, articleFormErrors, articleVideoUrl, emptyArticleForm, reviewDays, sameArticleForm, sameWriting, writtenContent } from '../articles';
 import type { ArticleForm, KnowledgeApi } from '../articles';
 
 const form = (overrides: Partial<ArticleForm> = {}): ArticleForm => ({ title: 'Cambiar la clave', summary: 'Los pasos', text: 'Texto', topicIds: ['t1'], language: 'es', ...overrides });
 const content = (overrides: Partial<ArticleContent> = {}): ArticleContent => ({ ...form(), language: 'es', videos: [], ...overrides });
-const topic = (id: string, parentTopicId: string | null = null): Topic => ({ id, productId: 'p', name: id, parentTopicId, depth: parentTopicId === null ? 1 : 2, archived: false });
 
 describe('the form of an article (ADR-0170 §1)', () => {
   it('needs a title to be saved, and a summary, a text and a topic to be published', () => {
@@ -38,37 +37,7 @@ describe('the form of an article (ADR-0170 §1)', () => {
   });
 });
 
-describe('the list of articles (ADR-0170 §9)', () => {
-  const item = (id: string, overrides: Partial<ArticleListItem> = {}): ArticleListItem => ({ id, status: 'PUBLISHED', title: id, topicIds: [], language: 'es', hasDraft: false, publishedAt: null, updatedAt: '', updatedBy: null, review: null, ...overrides });
-  const all = [item('Contraseña', { topicIds: ['t2'] }), item('Factura', { status: 'DRAFT', topicIds: ['t1'] }), item('Vieja', { status: 'ARCHIVED', topicIds: ['t3'] })];
-  const topics = [topic('t1'), topic('t2', 't1'), topic('t3')];
-  const shown = (filters: object): string[] => shownArticles(all, topics, { ...EVERY_ARTICLE, ...filters }).map((article) => article.id);
-
-  it('leaves the archived ones out unless they are asked for, and finds a title without its accents', () => {
-    expect(shown({})).toEqual(['Contraseña', 'Factura']);
-    expect(shown({ state: 'DRAFT' })).toEqual(['Factura']);
-    expect(shown({ state: 'ARCHIVED' })).toEqual(['Vieja']);
-    expect(shown({ query: ' CONTRASEÑA ' })).toEqual(['Contraseña']);
-    expect(shown({ query: 'contrasena' })).toEqual(['Contraseña']);
-  });
-
-  it('takes the subtopics of a topic with it', () => {
-    expect(shown({ topicId: 't1' })).toEqual(['Contraseña', 'Factura']);
-    expect(shown({ topicId: 't2' })).toEqual(['Contraseña']);
-  });
-
-  it('finds those to review, the most overdue first, and those of a person or of nobody', () => {
-    const ana = { agentId: 'a1', displayName: 'Ana' };
-    const luis = { agentId: 'a2', displayName: 'Luis' };
-    const of = (owner: ArticleReview['owner'], on: string, state: ArticleReview['state']) => ({ review: { owner, on, state } });
-    const some = [item('due', of(luis, '2027-01-02', 'DUE')), item('late', of(ana, '2026-12-01', 'OVERDUE')), item('fine', of(null, '2027-06-24', 'CURRENT')), item('mine', of(ana, '2027-06-24', 'CURRENT'))];
-    const found = (filters: object): string[] => shownArticles(some, [], { ...EVERY_ARTICLE, ...filters }).map((article) => article.id);
-    expect(found({ state: 'REVIEW' })).toEqual(['late', 'due']);
-    expect(found({ ownerId: 'a1' })).toEqual(['late', 'mine']);
-    expect(found({ ownerId: NO_OWNER })).toEqual(['fine']);
-    expect(articleOwners(some)).toEqual([ana, luis]);
-  });
-
+describe('the access to the articles (ADR-0170 §9)', () => {
   it('offers what the access of the agent includes', () => {
     expect([articleAccessAllows('READER', 'AUTHOR'), articleAccessAllows('AUTHOR', 'AUTHOR'), articleAccessAllows('AUTHOR', 'EDITOR'), articleAccessAllows('ADMIN', 'EDITOR'), articleAccessAllows(undefined, 'READER')]).toEqual([false, true, false, true, false]);
   });

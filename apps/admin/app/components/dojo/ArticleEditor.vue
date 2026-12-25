@@ -42,7 +42,7 @@ import ExamCard from './ExamCard.vue';
  *
  * A video takes minutes to get to the text. The agent goes on writing and may save; what would leave it out waits: publishing, and saving a new article, whose page gives way to another.
  */
-const props = defineProps<{ article?: Article | undefined; productId: string; productName: string; access: ArticleAccess; topics: readonly Topic[]; agentId?: string | undefined; contacts?: boolean; videos?: boolean; actions: ArticleActions }>();
+const props = defineProps<{ article?: Article | undefined; productId: string; productName: string; access: ArticleAccess; topics: readonly Topic[]; agentId?: string | undefined; contacts?: boolean; videos?: boolean; actions: ArticleActions; /** The topic a new article starts with; no change of the agent. */ topicId?: string | undefined }>();
 const emit = defineEmits<{ created: [id: string]; changed: [article: Article]; dirty: [dirty: boolean] }>();
 const { t, te, locale } = useI18n();
 const id = useId();
@@ -52,7 +52,8 @@ const current = shallowRef<Article | undefined>(props.article);
 /** The version the next change names: the one the text on screen was read at. */
 let version = props.article?.version ?? 0;
 const opened = props.article === undefined ? undefined : writtenContent(props.article);
-const form = ref<ArticleForm>(opened === undefined ? emptyArticleForm(locale.value) : articleForm(opened));
+const blank = (): ArticleForm => ({ ...emptyArticleForm(locale.value), ...(props.topicId === undefined ? {} : { topicIds: [props.topicId] }) });
+const form = ref<ArticleForm>(opened === undefined ? blank() : articleForm(opened));
 const saved = ref<ArticleForm>(articleForm(form.value));
 const dirty = computed(() => !sameArticleForm(form.value, saved.value));
 const { state: videoState, title: videoTitle, moving: videoMoving, pending: videoPending, start: bringVideo, retry: retryVideo, cancel: cancelVideo } = useArticleVideo(props.productId, props.actions, (video) => {

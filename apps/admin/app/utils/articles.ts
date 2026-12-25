@@ -2,7 +2,6 @@ import type {
   Article,
   ArticleContent,
   ArticleEditors,
-  ArticleListItem,
   ArticlePerson,
   ArticleReview,
   ArticleVersionList,
@@ -13,13 +12,11 @@ import type {
   PublishedArticle,
   StartArticleVideoRequest,
   TemporaryAddress,
-  Topic,
 } from '@tasuke/sdk';
 import type { ConfigState } from '../components/ui/UiStateTag.vue';
 import { problemCode, problemField, problemQuestion, problemReason } from './problem';
-import { nameMatches, topicSubtree } from './topic-tree';
 
-/** The articles of Dojo (ADR-0170 §1, §9): what a form holds and checks, what the list shows, and the calls through the BFF. The API judges the rest. */
+/** The articles of Dojo (ADR-0170 §1, §9): what a form holds and checks, and the calls through the BFF. The API judges the rest. */
 export type ArticleStatus = Article['status'];
 
 /** What puts the academy in a page of a product (ADR-0170 §8). It is a value of the texts that name it: a message holds no HTML. */
@@ -94,42 +91,6 @@ export function articleFormErrors(form: ArticleForm, options: { readonly publish
   if (length(form.text) === 0) errors.text = 'REQUIRED';
   if (options.hasTopics && form.topicIds.length === 0) errors.topicIds = 'REQUIRED';
   return errors;
-}
-
-/** What the list is asked to show: `CURRENT` is everything but the archived ones, and `REVIEW` the published ones whose review is near or passed. */
-export const ARTICLE_STATES = ['CURRENT', 'DRAFT', 'PUBLISHED', 'REVIEW', 'ARCHIVED'] as const;
-export type ArticleStateFilter = (typeof ARTICLE_STATES)[number];
-export interface ArticleFilters {
-  readonly query: string;
-  readonly state: ArticleStateFilter;
-  /** A topic takes its subtopics with it; empty for any. */
-  readonly topicId: string;
-  /** The person in charge, by id; `NO_OWNER` for the articles of nobody, empty for any. */
-  readonly ownerId: string;
-}
-export const NO_OWNER = 'NONE';
-export const EVERY_ARTICLE: ArticleFilters = { query: '', state: 'CURRENT', topicId: '', ownerId: '' };
-const inState = (article: ArticleListItem, state: ArticleStateFilter): boolean => {
-  if (state === 'CURRENT') return article.status !== 'ARCHIVED';
-  return state === 'REVIEW' ? needsReview(article.review) : article.status === state;
-};
-const ofOwner = ({ review }: ArticleListItem, ownerId: string): boolean => ownerId === '' || (review !== null && (ownerId === NO_OWNER ? review.owner === null : review.owner?.agentId === ownerId));
-
-/** Everybody in charge of an article of the list, by name. */
-export const articleOwners = (articles: readonly ArticleListItem[]): ArticlePerson[] =>
-  [...new Map(articles.flatMap(({ review }) => (review?.owner ? [[review.owner.agentId, review.owner] as const] : []))).values()].sort((a, b) => a.displayName.localeCompare(b.displayName));
-
-/** The articles asked for, in the order of the API; those to review, the most overdue first. */
-export function shownArticles(articles: readonly ArticleListItem[], topics: readonly Topic[], filters: ArticleFilters): ArticleListItem[] {
-  const wanted = filters.topicId === '' ? undefined : new Set(topicSubtree(topics, filters.topicId));
-  const shown = articles.filter(
-    (article) =>
-      inState(article, filters.state) &&
-      ofOwner(article, filters.ownerId) &&
-      nameMatches(article.title, filters.query) &&
-      (wanted === undefined || article.topicIds.some((id) => wanted.has(id))),
-  );
-  return filters.state === 'REVIEW' ? shown.sort((a, b) => (a.review?.on ?? '').localeCompare(b.review?.on ?? '')) : shown;
 }
 
 /** Why the API refused a change: its code and, when a field of the form is to blame, which one and what is wrong with it. */

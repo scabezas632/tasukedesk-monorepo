@@ -8209,54 +8209,89 @@
     },
     "articles": {
       "title": "Articles",
-      "description": "What the team writes so customers find the answer on their own.",
       "empty": {
         "title": "No articles yet",
         "text": "When an article of {product} is published, it will be here.",
-        "write": "Write the first one of {product}: it stays a draft until it is published."
+        "write": "Write the first one of {product}: it stays a draft until it is published.",
+        "asked": "Customers are already asking. Choose a topic on the right and write the first answer.",
+        "askedPhone": "Customers are already asking. Choose a topic and write the first answer."
       },
       "add": "New article",
-      "table": "Articles of {product}",
-      "search": "Search by title",
+      "addShort": "New",
+      "search": "Search the articles",
+      "searchPlaceholder": "Search by title or person in charge",
       "noMatch": "No article matches",
-      "state": "State",
-      "topic": "Topic",
-      "anyTopic": "All topics",
+      "all": "All",
+      "topicsNav": "Topics",
       "noTopic": "No topic",
+      "views": {
+        "review": "To review",
+        "unpublished": "Unpublished",
+        "unowned": "Nobody in charge",
+        "archived": "Archived"
+      },
+      "count": "no articles | 1 article | {count} articles",
       "pending": "Unpublished changes",
       "updatedBy": "{date}, {name}",
-      "states": {
-        "CURRENT": "Not archived",
-        "DRAFT": "Drafts",
-        "PUBLISHED": "Published",
-        "REVIEW": "To review",
-        "ARCHIVED": "Archived"
-      },
+      "updated": "Last edited:",
+      "editedBy": "Edited by {name}",
+      "ownerIs": "In charge:",
+      "noOwner": "Nobody in charge",
       "status": {
         "DRAFT": "Draft",
         "PUBLISHED": "Published",
         "ARCHIVED": "Archived"
       },
       "columns": {
-        "article": "Article",
-        "state": "State",
-        "topics": "Topics",
-        "owner": "In charge",
-        "updated": "Last edit"
+        "article": "Article"
       },
       "language": {
         "es": "Spanish",
         "en": "English"
       },
-      "owner": "In charge",
-      "anyOwner": "Anyone",
-      "noOwner": "Nobody in charge",
       "review": {
-        "DUE": "Review by {date}",
-        "OVERDUE": "Review overdue: {date}",
-        "mine": "You have one article to review. | You have {count} articles to review.",
-        "unowned": "One article has nobody in charge. | {count} articles have nobody in charge.",
-        "see": "View"
+        "DUE": "Review before {date}",
+        "OVERDUE": "Review overdue: {date}"
+      },
+      "emptyTopic": "It has no articles yet.",
+      "emptyTopicTickets": "{tickets} on this topic in the last 30 days.",
+      "writeFirst": "Write the first one",
+      "asked": {
+        "title": "What they ask most",
+        "text": "Topics with the most tickets in the last 30 days and no article.",
+        "write": "Write"
+      },
+      "todo": {
+        "title": "To do",
+        "position": "{n} of {total}",
+        "next": "Next",
+        "review": {
+          "overdue": "Review what is overdue",
+          "today": "Review today",
+          "tomorrow": "Review before tomorrow",
+          "date": "Review before {date}",
+          "text": "“{title}” will stop being suggested | “{title}” and 1 more will stop being suggested | “{title}” and {rest} more will stop being suggested",
+          "overdueText": "“{title}” is no longer suggested | “{title}” and 1 more are no longer suggested | “{title}” and {rest} more are no longer suggested",
+          "action": "Review"
+        },
+        "unowned": {
+          "title": "Choose who is in charge",
+          "text": "Nobody reviews “{title}” | Nobody reviews “{title}” and 1 more | Nobody reviews “{title}” and {rest} more",
+          "action": "Choose"
+        },
+        "draft": {
+          "publish": "Publish your changes",
+          "continue": "Go on with your draft",
+          "other": "Publish the changes of {name}",
+          "text": "“{title}” has a draft | “{title}” and 1 more have a draft | “{title}” and {rest} more have a draft",
+          "action": "Continue",
+          "review": "Review"
+        },
+        "gap": {
+          "title": "Write what they ask about",
+          "text": "“{topic}” has {tickets} and no article | “{topic}” has {tickets} and no article; there is one more topic like this | “{topic}” has {tickets} and no article; there are {rest} more topics like this",
+          "action": "Write"
+        }
       }
     },
     "article": {

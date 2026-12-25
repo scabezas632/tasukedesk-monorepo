@@ -7,7 +7,9 @@ import type { Article, ArticleListItem, Exam, KnowledgeProduct, LearningPath } f
 import es from '../../../i18n/locales/es.json';
 import { pickDays, rangeText } from '../../test-support/date-range';
 import { noExam } from '../../test-support/exam';
+import ArticleEditor from '../../components/dojo/ArticleEditor.vue';
 import LearningPathEditor from '../../components/dojo/LearningPathEditor.vue';
+import { useDojoTopicTickets } from '../../composables/useDojoTopicTickets';
 import { useDojoTopics } from '../../composables/useDojoTopics';
 import ExamPage from '../dojo/[subject]/[id]/exam.vue';
 import ArticlePage from '../dojo/articles/[id].vue';
@@ -48,6 +50,10 @@ const router = { push: vi.fn(), replace: vi.fn() };
 const me = { error: ref<unknown>(), refresh: vi.fn(() => Promise.resolve()) };
 /** The products the person has a role in, in Desk. */
 let desk: string[];
+/** What the address of the page asks for. */
+let query: Record<string, unknown>;
+/** Whether the screen is a phone. */
+let phone: boolean;
 /** Whether the organization runs its own installation, whose addresses somebody there decides. */
 let selfHosted: Ref<boolean>;
 const refusal = (code: string): Error => Object.assign(new Error('x'), { data: { data: { code } } });
@@ -78,6 +84,7 @@ beforeEach(() => {
   refused = undefined;
   kept = {};
   desk = [];
+  [query, phone] = [{}, false];
   selfHosted = ref(true);
   params = reactive({ id: ID });
   [meta, head] = [{}, {}];
@@ -91,7 +98,7 @@ beforeEach(() => {
     [`/api/knowledge/exams/article/${ID}`]: noExam('ARTICLE', ID),
     [`/api/knowledge/exams/path/${ID}`]: noExam('PATH', ID),
   };
-  api = vi.fn((url: string) => (answers[url] instanceof Error ? Promise.reject(answers[url]) : url in answers ? Promise.resolve(answers[url]) : Promise.reject(new Error(`unexpected ${url}`))));
+  api = vi.fn<(url: string, options?: unknown) => Promise<unknown>>((url) => (answers[url] instanceof Error ? Promise.reject(answers[url]) : url in answers ? Promise.resolve(answers[url]) : Promise.reject(new Error(`unexpected ${url}`))));
   router.push.mockClear();
   router.replace.mockClear();
   const states = new Map<string, Ref<unknown>>();
@@ -101,6 +108,8 @@ beforeEach(() => {
     useApi: () => api,
     useAsyncData: asyncData,
     useDojoTopics,
+    useDojoTopicTickets,
+    matchMedia: () => ({ matches: phone, addEventListener: () => undefined, removeEventListener: () => undefined }),
     useConfigSubmit: (refresh: () => Promise<unknown>) => async (action: unknown) => {
       sent.push(action);
       if (refused !== undefined) return { ok: false, code: refused };
@@ -110,7 +119,7 @@ beforeEach(() => {
       return { ok: true };
     },
     useRouter: () => router,
-    useRoute: () => reactive({ params }),
+    useRoute: () => reactive({ params, query }),
     useState: (key: string, make: () => unknown) => states.get(key) ?? states.set(key, ref(make())).get(key),
     useWorkspace: () => ({ me, selfHosted, agent: ref({ memberships: desk.map((product) => ({ productId: product, role: 'AGENT' })) }) }),
     useDojo: () => ({ catalog, products, productId, product: ref(products.value.find((product) => product.id === productId.value)) }),
@@ -131,14 +140,61 @@ async function open(page: Component) {
 }
 
 describe('the articles of Dojo', () => {
-  it('lists those of the product in use, and offers a new one to whoever writes', async () => {
+  it('lists those of the product in use under a title alone, with their search, and offers a new one to whoever writes', async () => {
     const wrapper = await open(DojoPage);
     expect(wrapper.get('h1').text()).toBe('Artículos');
-    expect(wrapper.get('[data-part="context"]').text()).toBe('Mesa de ayuda');
+    for (const part of ['context', 'description']) expect(wrapper.find(`header [data-part="${part}"]`).exists()).toBe(false);
     expect(api).toHaveBeenCalledWith('/api/knowledge/articles', { query: { productId: 'p1' } });
     expect(wrapper.get('[data-part="article-title"]').text()).toBe(content.title);
+    const search = wrapper.get('header [data-part="articles-search"]');
+    expect(search.get('label').text()).toBe(es.dojo.articles.search);
+    expect(search.get('input').attributes('placeholder')).toBe(es.dojo.articles.searchPlaceholder);
+    await search.get('input').setValue('nada');
+    expect(wrapper.text()).toContain(es.dojo.articles.noMatch);
     await wrapper.get('[data-part="article-add"]').trigger('click');
     expect(router.push).toHaveBeenCalledExactlyOnceWith('/dojo/articles/new');
+  });
+
+  it('has on a phone a short button for a new one, and the search under what there is to do', async () => {
+    phone = true;
+    const wrapper = await open(DojoPage);
+    expect(wrapper.find('header [data-part="articles-search"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="articles-search"]').exists()).toBe(true);
+    const add = wrapper.get('[data-part="article-add"]');
+    expect([add.text(), add.attributes('aria-label')]).toEqual([es.dojo.articles.addShort, es.dojo.articles.add]);
+  });
+
+  describe('the tickets by topic (ADR-0170 §4)', () => {
+    const COUNTS = '/api/tickets/topic-counts';
+    const asked = (): unknown[][] => api.mock.calls.filter(([url]) => url === COUNTS);
+    beforeEach(() => {
+      answers['/api/knowledge/products/p1/topics'] = { items: [{ id: 't1', productId: 'p1', name: 'Cuenta', parentTopicId: null, depth: 1, archived: false }, { id: 't2', productId: 'p1', name: 'Libro de obra', parentTopicId: null, depth: 1, archived: false }] };
+      answers[COUNTS] = { counts: [{ topicId: 't2', count: 5, capped: false }] };
+    });
+
+    it('are read for the last 30 days for who has a role in Desk there, and say what nobody wrote about', async () => {
+      desk = ['p1'];
+      const wrapper = await open(DojoPage);
+      const [, options] = asked()[0] as [string, { query: { productId: string; createdFrom: string; createdTo: string } }];
+      expect(options.query.productId).toBe('p1');
+      const days = Math.round((Date.parse(options.query.createdTo) - Date.parse(options.query.createdFrom)) / 86_400_000);
+      expect([30, 31]).toContain(days); // whole days of the calendar, as the indicators ask them
+      expect(wrapper.text()).toContain('5 tickets de este tema en los últimos 30 días.');
+    });
+
+    it('are not asked for without a role in Desk', async () => {
+      const wrapper = await open(DojoPage);
+      expect(asked()).toEqual([]);
+      expect(wrapper.text()).toContain(es.dojo.articles.emptyTopic);
+    });
+
+    it('are a hint: the page shows the rest and says nothing when they cannot be read', async () => {
+      desk = ['p1'];
+      answers[COUNTS] = refusal('API_UNREACHABLE');
+      const wrapper = await open(DojoPage);
+      expect(wrapper.find('[role="alert"]').exists()).toBe(false);
+      expect(wrapper.find('[data-part="article-title"]').exists()).toBe(true);
+    });
   });
 
   it('offers whoever only reads no new article', async () => {
@@ -200,6 +256,20 @@ describe('the page of a new article', () => {
     const refused = await open(NewArticlePage);
     expect(refused.find('[data-part="article-editor"]').exists()).toBe(false);
     expect(refused.text()).toContain(es.errors.ARTICLE_NOT_ALLOWED);
+  });
+
+  it('starts with the topic its address names, when it can be chosen, and that is not a change to lose', async () => {
+    const chosen = async (topic: unknown): Promise<boolean> => {
+      query = { topic };
+      const wrapper = await open(NewArticlePage);
+      expect(wrapper.getComponent(ArticleEditor).emitted('dirty')).toEqual([[false]]);
+      return wrapper.get<HTMLInputElement>('[data-part="article-topics"] input[type="checkbox"]').element.checked;
+    };
+    expect(await chosen('t1')).toBe(true);
+    for (const other of ['t9', ['t1'], undefined]) expect(await chosen(other)).toBe(false);
+    answers['/api/knowledge/products/p1/topics'] = { items: [{ id: 't1', productId: 'p1', name: 'Cuenta', parentTopicId: null, depth: 1, archived: true }] };
+    query = { topic: 't1' };
+    expect((await open(NewArticlePage)).find('[data-part="article-topics"] input[type="checkbox"]').exists()).toBe(false);
   });
 });
 

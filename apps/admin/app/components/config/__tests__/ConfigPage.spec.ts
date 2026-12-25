@@ -22,6 +22,12 @@ describe('the frame of a configuration screen', () => {
     expect(wrapper.find('[data-part="content"]').exists()).toBe(true);
   });
 
+  it('has a search beside the title only where a screen gives one', () => {
+    expect(make().find('[data-part="search"]').exists()).toBe(false);
+    const wrapper = mount(ConfigPage, { props: { title: 'Artículos', productName: '', state: 'ready' }, slots: { search: '<input type="search">' } });
+    expect(wrapper.find('header [data-part="search"] input').exists()).toBe(true);
+  });
+
   // The breadcrumb is part of the frame, above the title, in every state: a screen that failed to load still says where it is and the way up.
   it('shows the way up inside the frame, above the title, in every state, when the screen has one', () => {
     const NuxtLink = { props: ['to'], template: '<a :href="to"><slot /></a>' };

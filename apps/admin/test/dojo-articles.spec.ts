@@ -177,15 +177,73 @@ test('an article is reviewed in time by who is in charge @critical', async ({ pa
 
   const authorPage = await (await browser.newContext({ locale: 'es-ES', timezoneId: 'America/Santiago' })).newPage();
   await signIn(authorPage, author, /\/dojo$/);
-  await expect(part(authorPage, 'articles-mine')).toBeVisible();
+  await expect(part(authorPage, 'todos')).toContainText(message('dojo.articles.todo.review.tomorrow'));
   await picture(authorPage, 'dojo-articles-to-review');
-  await part(authorPage, 'articles-mine').getByRole('button').click();
-  await authorPage.getByRole('link', { name: 'Descargar una factura' }).click();
+  await part(authorPage, 'todos').getByRole('link', { name: message('dojo.articles.todo.review.action') }).click();
   await expect(authorPage).toHaveURL(new RegExp(`${address}$`));
   await expect(part(authorPage, 'article-review-change')).toHaveCount(0);
   await part(authorPage, 'article-renew').click();
   await expect(part(authorPage, 'article-validity').locator('.notice')).toHaveCount(0);
   await authorPage.goto('/dojo');
   await expect(part(authorPage, 'article')).toContainText('Descargar una factura');
-  await expect(part(authorPage, 'articles-mine')).toHaveCount(0);
+  await expect(part(authorPage, 'todos')).toHaveCount(0);
+});
+
+test('the list opens with what there is to do and shows each topic, the empty ones too @critical', async ({ page, browser }) => {
+  test.setTimeout(150_000);
+  const world = await seedWorkspace();
+  const mobile = (await world.asAgent.topicsAdd(world.productId, { name: 'Aplicación móvil' })).id;
+  const book = (await world.asAgent.topicsAdd(world.productId, { name: 'Libro de obra' })).id;
+  const signatures = (await world.asAgent.topicsAdd(world.productId, { name: 'Firmas', parentTopicId: book })).id;
+  for (const topicId of [book, book, book, signatures, signatures, world.topics.access]) await world.openTicket({ body: 'No sé cómo hacerlo', topicId });
+  await signIn(page, world.agent);
+  await page.goto('/dojo');
+  await expect(part(page, 'asked-topic')).toHaveCount(3);
+  await expect(page.getByText(message('dojo.articles.empty.asked'))).toBeVisible();
+  await picture(page, 'dojo-articles-empty-asked');
+
+  const writer = await (await browser.newContext({ locale: 'es-ES', timezoneId: 'UTC' })).newPage();
+  await signIn(writer, await dojoPersonOf(world, 'Marta', 'EDITOR'), /\/dojo$/);
+  await expect(writer.getByText(message('dojo.articles.empty.title'))).toBeVisible();
+  await expect(part(writer, 'asked-topic')).toHaveCount(0);
+  await picture(writer, 'dojo-articles-empty-no-desk');
+
+  const write = async (name: string, topicIds: string[], publish = true) => {
+    const { id, version } = await world.asAgent.articlesCreate({ productId: world.productId, title: name, summary: 'Los pasos, uno por uno.', text: 'Abre tu perfil.', topicIds, language: 'es' });
+    return { id, version: publish ? (await world.asAgent.articlesPublish(id, { expectedVersion: version })).version : version };
+  };
+  await write('Recuperar el acceso a la aplicación', [world.topics.access]);
+  const due = await write('Usuario no encontrado al ingresar', [world.topics.login]);
+  const offline = await write('Trabajar sin conexión en la obra', [mobile]);
+  await world.asAgent.articlesSaveDraft(offline.id, { expectedVersion: offline.version, title: 'Trabajar sin conexión en la obra', summary: 'Los pasos.', text: 'Otro texto.', topicIds: [mobile], language: 'es' });
+  await write('Instalar la aplicación en tu teléfono', [mobile]);
+  await write('Crear un presupuesto desde una plantilla', [world.topics.billing], false);
+  await write('Exportar un presupuesto a Excel sin perder los decimales', [world.topics.billing]);
+  const old = await write('Una versión antigua', [mobile]);
+  await world.asAgent.articlesArchive(old.id, { expectedVersion: old.version });
+  const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  await world.asAgent.articlesChangeReview(due.id, { expectedVersion: due.version, ownerId: world.agent.id, reviewOn: tomorrow });
+
+  await page.reload();
+  await expect(part(page, 'todo')).toHaveCount(3);
+  await expect(part(page, 'article-group')).toHaveCount(4);
+  await expect(part(page, 'article-group').last()).toContainText('5 tickets de este tema en los últimos 30 días.');
+  await picture(page, 'dojo-articles-list');
+  const nav = page.getByRole('navigation', { name: message('dojo.articles.topicsNav') });
+  await nav.getByRole('button', { name: new RegExp(message('dojo.articles.views.archived')) }).click();
+  await expect(part(page, 'article-title')).toHaveText(['Una versión antigua']);
+  await nav.getByRole('button', { name: new RegExp(message('dojo.articles.all')) }).click();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(nav).toHaveCount(0);
+  const head = page.getByRole('button', { name: new RegExp(message('dojo.articles.views.archived')) });
+  await expect(head).toHaveAttribute('aria-expanded', 'false');
+  await head.click();
+  await expect(page.getByRole('link', { name: 'Una versión antigua' })).toBeVisible();
+  await page.setViewportSize({ width: 1280, height: 720 });
+
+  await part(page, 'article-group').last().getByRole('link', { name: message('dojo.articles.writeFirst') }).click();
+  await expect(page.getByRole('checkbox', { name: 'Libro de obra', exact: true })).toBeChecked();
+  await page.getByRole('link', { name: message('dojo.articles.title') }).first().click();
+  await expect(page).toHaveURL(/\/dojo$/); // nothing to lose: it asked nothing
 });

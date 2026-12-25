@@ -11,7 +11,7 @@ import { CONFIG_PAGE_ACTIONS } from './config-page-actions';
  * anything. A screen that is not for this agent says so and offers nothing: the API still refuses what it must, this only keeps the screen honest.
  * The context line above the title says where the screen is (its section of the rail and the product; the organization and its section; a section of its own names none), unless the row of a section above the frame already says it; the description stays in every state, so a screen that failed or is
  * refused still says what it is for. The header holds the screen's one main action, which the panel gives through `ConfigPageAction`. The `controls` slot holds what chooses the
- * content (a filter of the page), under the header in every state, so the choice stays at hand while the content loads or fails.
+ * content (a filter of the page), under the header in every state, so the choice stays at hand while the content loads or fails. The `search` slot is the search of a screen that has its field in the row of the title.
  */
 const props = withDefaults(defineProps<{ title: string; description?: string; productName: string; state: 'ready' | 'loading' | 'forbidden' | 'error' | 'noProduct'; code?: string; audience?: 'product' | 'platform' | 'member'; forbidden?: { readonly title: string; readonly text: string }; section?: SectionId; breadcrumb?: { label: string; to: string } }>(), {
   description: undefined,
@@ -49,7 +49,10 @@ provide(CONFIG_PAGE_ACTIONS, `#${actionsId}`);
         {{ breadcrumb.label }}
       </NuxtLink>
     </nav>
-    <header class="cfg__head">
+    <header
+      class="cfg__head"
+      :class="{ 'cfg__head--search': $slots.search }"
+    >
       <div class="cfg__title">
         <p
           v-if="!underRow && (place || productName)"
@@ -71,6 +74,13 @@ provide(CONFIG_PAGE_ACTIONS, `#${actionsId}`);
         >
           {{ description }}
         </p>
+      </div>
+      <div
+        v-if="$slots.search"
+        class="cfg__search"
+        data-part="search"
+      >
+        <slot name="search" />
       </div>
       <div
         :id="actionsId"
@@ -181,6 +191,20 @@ provide(CONFIG_PAGE_ACTIONS, `#${actionsId}`);
   gap: var(--space-1);
   min-width: 0;
   flex: 1 1 24rem;
+}
+
+/* With a search in the row, the title takes only its words and the field the room between it and the action. */
+.cfg__head--search {
+  align-items: center;
+}
+
+.cfg__head--search .cfg__title {
+  flex: 0 1 auto;
+}
+
+.cfg__search {
+  flex: 0 1 32.5rem;
+  min-width: 12rem;
 }
 
 /* Where the screen is, in plain muted words above the title (not label caps: those are for term labels). */

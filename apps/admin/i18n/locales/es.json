@@ -8209,54 +8209,89 @@
     },
     "articles": {
       "title": "Artículos",
-      "description": "Lo que el equipo escribe para que los clientes encuentren la respuesta por su cuenta.",
       "empty": {
         "title": "Aún no hay artículos",
         "text": "Cuando se publique un artículo de {product}, estará aquí.",
-        "write": "Escribe el primero de {product}: queda como borrador hasta que se publique."
+        "write": "Escribe el primero de {product}: queda como borrador hasta que se publique.",
+        "asked": "Los clientes ya preguntan. Elige un tema de la derecha y escribe la primera respuesta.",
+        "askedPhone": "Los clientes ya preguntan. Elige un tema y escribe la primera respuesta."
       },
       "add": "Nuevo artículo",
-      "table": "Artículos de {product}",
-      "search": "Buscar por título",
+      "addShort": "Nuevo",
+      "search": "Buscar en los artículos",
+      "searchPlaceholder": "Buscar por título o responsable",
       "noMatch": "Ningún artículo coincide",
-      "state": "Estado",
-      "topic": "Tema",
-      "anyTopic": "Todos los temas",
+      "all": "Todos",
+      "topicsNav": "Temas",
       "noTopic": "Sin tema",
+      "views": {
+        "review": "Por revisar",
+        "unpublished": "Sin publicar",
+        "unowned": "Sin responsable",
+        "archived": "Archivados"
+      },
+      "count": "sin artículos | 1 artículo | {count} artículos",
       "pending": "Cambios sin publicar",
       "updatedBy": "{date}, {name}",
-      "states": {
-        "CURRENT": "Sin archivar",
-        "DRAFT": "Borradores",
-        "PUBLISHED": "Publicados",
-        "REVIEW": "Por revisar",
-        "ARCHIVED": "Archivados"
-      },
+      "updated": "Última edición:",
+      "editedBy": "Editado por {name}",
+      "ownerIs": "Responsable:",
+      "noOwner": "Sin responsable",
       "status": {
         "DRAFT": "Borrador",
         "PUBLISHED": "Publicado",
         "ARCHIVED": "Archivado"
       },
       "columns": {
-        "article": "Artículo",
-        "state": "Estado",
-        "topics": "Temas",
-        "owner": "Responsable",
-        "updated": "Última edición"
+        "article": "Artículo"
       },
       "language": {
         "es": "Español",
         "en": "Inglés"
       },
-      "owner": "Responsable",
-      "anyOwner": "Cualquiera",
-      "noOwner": "Sin responsable",
       "review": {
-        "DUE": "Revisar hasta el {date}",
-        "OVERDUE": "Revisión vencida: {date}",
-        "mine": "Tienes un artículo por revisar. | Tienes {count} artículos por revisar.",
-        "unowned": "Hay un artículo sin responsable. | Hay {count} artículos sin responsable.",
-        "see": "Ver"
+        "DUE": "Revisar antes del {date}",
+        "OVERDUE": "Revisión vencida: {date}"
+      },
+      "emptyTopic": "Todavía no tiene artículos.",
+      "emptyTopicTickets": "{tickets} de este tema en los últimos 30 días.",
+      "writeFirst": "Escribir el primero",
+      "asked": {
+        "title": "Lo que más preguntan",
+        "text": "Temas con más tickets en los últimos 30 días, sin artículo.",
+        "write": "Escribir"
+      },
+      "todo": {
+        "title": "Por hacer",
+        "position": "{n} de {total}",
+        "next": "Siguiente",
+        "review": {
+          "overdue": "Revisa lo vencido",
+          "today": "Revisa hoy",
+          "tomorrow": "Revisa antes de mañana",
+          "date": "Revisa antes del {date}",
+          "text": "«{title}» dejará de sugerirse | «{title}» y 1 más dejarán de sugerirse | «{title}» y {rest} más dejarán de sugerirse",
+          "overdueText": "«{title}» ya no se sugiere | «{title}» y 1 más ya no se sugieren | «{title}» y {rest} más ya no se sugieren",
+          "action": "Revisar"
+        },
+        "unowned": {
+          "title": "Elige un responsable",
+          "text": "«{title}» no tiene quién lo revise | «{title}» y 1 más no tienen quién los revise | «{title}» y {rest} más no tienen quién los revise",
+          "action": "Elegir"
+        },
+        "draft": {
+          "publish": "Publica tus cambios",
+          "continue": "Sigue con tu borrador",
+          "other": "Publica los cambios de {name}",
+          "text": "«{title}» tiene un borrador | «{title}» y 1 más tienen un borrador | «{title}» y {rest} más tienen un borrador",
+          "action": "Seguir",
+          "review": "Revisar"
+        },
+        "gap": {
+          "title": "Escribe lo que preguntan",
+          "text": "«{topic}» tiene {tickets} y ningún artículo | «{topic}» tiene {tickets} y ningún artículo; hay otro tema así | «{topic}» tiene {tickets} y ningún artículo; hay {rest} temas más así",
+          "action": "Escribir"
+        }
       }
     },
     "article": {

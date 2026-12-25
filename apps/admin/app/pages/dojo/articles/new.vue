@@ -8,11 +8,12 @@ import { articleAccessAllows } from '../../../utils/article-access';
 import { articleActions } from '../../../utils/articles';
 import { problemCode } from '../../../utils/problem';
 
-/** ADR-0170 §1: a new article of the product in use. Nothing exists until its first draft is saved; then the page is the article's. */
+/** ADR-0170 §1: a new article of the product in use. Nothing exists until its first draft is saved; then the page is the article's. The address may name the topic it starts with. */
 const { t } = useI18n();
 useHead({ title: () => t('dojo.articles.add') });
 
 const router = useRouter();
+const route = useRoute();
 const api = useApi();
 const { me } = useWorkspace();
 const { catalog, product, productId, videos } = useDojo();
@@ -27,6 +28,8 @@ const state = computed(() => {
   if (!articleAccessAllows(product.value.access, 'AUTHOR')) return 'forbidden';
   return topics.data.value === undefined || topics.data.value === null ? 'loading' : 'ready';
 });
+/** «Escribir» of a topic in the list asks for it in the address; only a topic of this product that can still be chosen is taken. */
+const askedTopic = computed(() => topics.data.value?.find(({ id, archived }) => id === route.query.topic && !archived)?.id);
 const retry = (): Promise<unknown> => Promise.all([me.refresh(), catalog.refresh(), topics.refresh()]);
 
 const dirty = ref(false);
@@ -50,6 +53,7 @@ const unsaved = useUnsavedChanges(dirty, () => false);
       :product-name="product.name"
       :access="product.access"
       :topics="topics.data.value ?? []"
+      :topic-id="askedTopic"
       :videos="videos"
       :actions="actions"
       @dirty="dirty = $event"

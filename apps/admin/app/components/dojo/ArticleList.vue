@@ -1,255 +1,160 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import type { ArticleListItem, Topic } from '@tasuke/sdk';
-import { ARTICLE_STATE_MARK, ARTICLE_STATES, articleOwners, EVERY_ARTICLE, needsReview, NO_OWNER, shownArticles } from '../../utils/articles';
-import type { ArticleFilters } from '../../utils/articles';
-import { formatDate, formatDateTime } from '../../utils/format';
-import { topicPath, topicRows } from '../../utils/topic-tree';
+import type { ArticleListItem, TicketTopicCount, Topic } from '@tasuke/sdk';
+import { useNow } from '../../composables/useNow';
+import { articleGroups, articleTodos, articleViews, askedBranches, EVERY_ARTICLE, NO_TOPIC, topicEntries, topicTickets, withoutTopicCount } from '../../utils/article-list';
+import type { ArticleGroup as Group, ArticleSelection } from '../../utils/article-list';
+import { uncoveredTopics } from '../../utils/article-indicators';
 import UiButton from '../ui/UiButton.vue';
-import UiInput from '../ui/UiInput.vue';
-import UiNotice from '../ui/UiNotice.vue';
-import UiSelect from '../ui/UiSelect.vue';
+import UiIcon from '../ui/UiIcon.vue';
 import UiState from '../ui/UiState.vue';
-import UiStateTag from '../ui/UiStateTag.vue';
+import ArticleEmpty from './ArticleEmpty.vue';
+import ArticleGroup from './ArticleGroup.vue';
+import ArticleRow from './ArticleRow.vue';
+import ArticleSearch from './ArticleSearch.vue';
+import ArticleTodo from './ArticleTodo.vue';
+import ArticleTopicNav from './ArticleTopicNav.vue';
 
 /**
- * ADR-0170 §9: the articles of a product. Whoever writes sees them all, by state; whoever only reads gets the published ones from the API, so there is no state to choose. The filters are the
- * parent's, which keeps them while the agent goes into an article and back. Above the list, what waits for the agent (§3): the articles in their charge to review and, for an editor, those of
- * nobody.
+ * ADR-0170 §3, §9: the articles of a product. It opens with what there is to do, and lists them grouped by topic, so that a topic without articles is seen. At a desk the topics are at the
+ * side and the search in the row of the title; a phone has the search here, and groups that open and close, with the views after the topics. `counts` are the tickets of each topic that the
+ * agent may know of. What the agent chose is the parent's, which keeps it while they go into an article and back.
  */
-const props = defineProps<{ articles: readonly ArticleListItem[]; topics: readonly Topic[]; productName: string; writes: boolean; edits?: boolean; agentId?: string | undefined }>();
-const filters = defineModel<ArticleFilters>('filters', { required: true });
-const { t, locale } = useI18n();
+const props = defineProps<{ articles: readonly ArticleListItem[]; topics: readonly Topic[]; productName: string; writes: boolean; edits?: boolean; phone: boolean; counts: readonly TicketTopicCount[]; agentId?: string | undefined }>();
+const selection = defineModel<ArticleSelection>('selection', { required: true });
+const { t } = useI18n();
+const now = useNow();
 
-const set = (change: Partial<ArticleFilters>): void => void (filters.value = { ...filters.value, ...change });
-const shown = computed(() => shownArticles(props.articles, props.topics, filters.value));
-const states = computed(() => ARTICLE_STATES.map((value) => ({ value, label: t(`dojo.articles.states.${value}`) })));
-const topicOptions = computed(() => [{ value: '', label: t('dojo.articles.anyTopic') }, ...topicRows(props.topics).map((row) => ({ value: row.topic.id, label: row.path.join(t('common.pathSeparator')) }))]);
-const owners = computed(() => articleOwners(props.articles));
-const unowned = computed(() => props.articles.filter((article) => article.status !== 'ARCHIVED' && article.review?.owner === null).length);
-const ownerOptions = computed(() => [
-  { value: '', label: t('dojo.articles.anyOwner') },
-  ...(unowned.value > 0 || filters.value.ownerId === NO_OWNER ? [{ value: NO_OWNER, label: t('dojo.articles.noOwner') }] : []),
-  ...owners.value.map((person) => ({ value: person.agentId, label: person.displayName })),
-]);
-/** What waits for the agent, each with the filters that show it; none while the list shows exactly that. */
-const waiting = computed(() => {
-  const mine = props.articles.filter((article) => needsReview(article.review) && article.review?.owner?.agentId === props.agentId).length;
-  const all = [
-    { key: 'mine', count: mine, show: { ...EVERY_ARTICLE, state: 'REVIEW', ownerId: props.agentId ?? '' } },
-    { key: 'unowned', count: props.edits ? unowned.value : 0, show: { ...EVERY_ARTICLE, ownerId: NO_OWNER } },
-  ] as const;
-  return all.filter(({ count, show }) => count > 0 && (filters.value.state !== show.state || filters.value.ownerId !== show.ownerId));
-});
+const join = (names: readonly string[]): string => names.join(t('common.pathSeparator'));
+const gaps = computed(() => uncoveredTopics(props.counts, props.topics, props.articles.filter(({ status }) => status === 'PUBLISHED')));
+const todos = computed(() => (props.writes ? articleTodos(props.articles, { agentId: props.agentId, edits: props.edits === true, gaps: askedBranches(gaps.value, props.topics), now: now.value }) : []));
+const views = computed(() => articleViews(props.articles, { writes: props.writes, edits: props.edits === true }));
+const groups = computed(() => articleGroups(props.articles, props.topics, selection.value));
+const searching = computed(() => selection.value.query.trim() !== '');
+const chosen = computed(() => selection.value.topicId !== '' || selection.value.view !== '');
 /** The language is said only where the product writes in more than one. */
-const languages = computed(() => new Set(props.articles.map((article) => article.language)));
-const topicNames = (article: ArticleListItem): string[] => article.topicIds.flatMap((id) => topicPath(props.topics, id)?.join(t('common.pathSeparator')) ?? []);
-const edited = ({ updatedAt, updatedBy }: ArticleListItem): string => {
-  const date = formatDateTime(updatedAt, locale.value);
-  return updatedBy === null ? date : t('dojo.articles.updatedBy', { date, name: updatedBy.displayName });
-};
-const reviewed = ({ review }: ArticleListItem): string => (review?.on == null || review.state === null ? '' : t(`dojo.articles.review.${review.state}`, { date: formatDate(review.on, locale.value, 'UTC') }));
+const languages = computed(() => new Set(props.articles.map((article) => article.language)).size > 1);
+
+interface Shown extends Group {
+  readonly title: string;
+  readonly starts: boolean;
+}
+const shown = computed<Shown[]>(() => {
+  const view = selection.value.view;
+  const byTopic = groups.value.map((group, index) => ({ ...group, title: group.id === NO_TOPIC ? t('dojo.articles.noTopic') : join(group.path), starts: searching.value || chosen.value || index < 2 }));
+  if (!props.phone || chosen.value) return view === '' ? byTopic : byTopic.map((group) => ({ ...group, starts: true }));
+  // A phone has no side list: what it offers there comes after the topics, closed.
+  const extra = views.value.flatMap(({ view: name }) => {
+    const items = [...new Map(articleGroups(props.articles, props.topics, { ...selection.value, view: name }).flatMap((group) => group.items.map((item) => [item.article.id, { article: item.article, below: [] }] as const))).values()];
+    return items.length === 0 ? [] : [{ id: `view-${name}`, path: [], items, title: t(`dojo.articles.views.${name}`), starts: searching.value }];
+  });
+  return [...byTopic, ...extra];
+});
+
+function ticketsOf(topicId: string): string {
+  const { count, capped } = topicTickets(props.counts, props.topics, topicId);
+  if (count === 0) return t('dojo.articles.emptyTopic');
+  const tickets = capped ? t('dojo.indicators.topics.capped', { count }) : t('dojo.indicators.topics.tickets', { count }, count);
+  return t('dojo.articles.emptyTopicTickets', { tickets });
+}
 </script>
 
 <template>
-  <div class="articles">
-    <UiState
-      v-if="articles.length === 0"
-      kind="empty"
-      :title="t('dojo.articles.empty.title')"
-      :description="t(writes ? 'dojo.articles.empty.write' : 'dojo.articles.empty.text', { product: productName })"
+  <ArticleEmpty
+    v-if="articles.length === 0"
+    :product-name="productName"
+    :writes="writes"
+    :phone="phone"
+    :gaps="gaps"
+  />
+  <div
+    v-else
+    class="articles"
+  >
+    <ArticleTodo
+      v-if="todos.length > 0"
+      :todos="todos"
+      :phone="phone"
+      :publishes="edits === true"
     />
-    <template v-else>
-      <UiNotice
-        v-for="notice in waiting"
-        :key="notice.key"
-        :tone="notice.key === 'mine' ? 'warning' : 'info'"
-        silent
-        :data-part="`articles-${notice.key}`"
-      >
-        {{ t(`dojo.articles.review.${notice.key}`, { count: notice.count }, notice.count) }}
-        <template #actions>
-          <UiButton
-            variant="secondary"
-            @click="filters = notice.show"
-          >
-            {{ t('dojo.articles.review.see') }}
-          </UiButton>
-        </template>
-      </UiNotice>
-      <div class="articles__filters">
-        <UiInput
-          class="articles__search"
-          type="search"
-          :label="t('dojo.articles.search')"
-          :model-value="filters.query"
-          data-part="articles-search"
-          @update:model-value="set({ query: $event })"
-        />
-        <UiSelect
-          v-if="writes"
-          :label="t('dojo.articles.state')"
-          :model-value="filters.state"
-          :options="states"
-          data-part="articles-state"
-          @update:model-value="set({ state: ARTICLE_STATES.find((state) => state === $event) ?? 'CURRENT' })"
-        />
-        <UiSelect
-          v-if="writes"
-          :label="t('dojo.articles.owner')"
-          :model-value="filters.ownerId"
-          :options="ownerOptions"
-          data-part="articles-owner"
-          @update:model-value="set({ ownerId: $event })"
-        />
-        <UiSelect
-          v-if="topics.length > 0"
-          class="articles__topic"
-          :label="t('dojo.articles.topic')"
-          :model-value="filters.topicId"
-          :options="topicOptions"
-          data-part="articles-topic"
-          @update:model-value="set({ topicId: $event })"
-        />
-      </div>
+    <ArticleSearch
+      v-if="phone"
+      :model-value="selection.query"
+      @update:model-value="selection = { ...selection, query: $event }"
+    />
+    <UiButton
+      v-if="phone && chosen"
+      class="articles__all"
+      variant="quiet"
+      data-part="articles-all"
+      @click="selection = { ...EVERY_ARTICLE, query: selection.query }"
+    >
+      {{ t('dojo.articles.all') }}
+    </UiButton>
+    <div
+      class="articles__body"
+      :class="{ 'articles__body--aside': !phone }"
+    >
+      <ArticleTopicNav
+        v-if="!phone"
+        v-model="selection"
+        :total="articles.filter(({ status }) => status !== 'ARCHIVED').length"
+        :topics="topicEntries(articles, topics)"
+        :without-topic="withoutTopicCount(articles, topics)"
+        :views="views"
+      />
       <UiState
         v-if="shown.length === 0"
         kind="empty"
         compact
         :title="t('dojo.articles.noMatch')"
       />
-      <table
+      <div
         v-else
-        class="cfg-table"
-        role="table"
-        :aria-label="t('dojo.articles.table', { product: productName })"
+        class="articles__groups"
       >
-        <thead role="rowgroup">
-          <tr role="row">
-            <th
-              scope="col"
-              role="columnheader"
-            >
-              {{ t('dojo.articles.columns.article') }}
-            </th>
-            <th
-              v-if="writes"
-              scope="col"
-              role="columnheader"
-              class="cfg-table__narrow"
-            >
-              {{ t('dojo.articles.columns.state') }}
-            </th>
-            <th
-              scope="col"
-              role="columnheader"
-            >
-              {{ t('dojo.articles.columns.topics') }}
-            </th>
-            <th
-              v-if="writes"
-              scope="col"
-              role="columnheader"
-            >
-              {{ t('dojo.articles.columns.owner') }}
-            </th>
-            <th
-              scope="col"
-              role="columnheader"
-              class="articles__when"
-            >
-              {{ t('dojo.articles.columns.updated') }}
-            </th>
-          </tr>
-        </thead>
-        <tbody role="rowgroup">
-          <tr
-            v-for="article in shown"
-            :key="article.id"
-            role="row"
-            data-part="article"
+        <ArticleGroup
+          v-for="group in shown"
+          :key="group.id"
+          :title="group.title"
+          :count="group.items.length"
+          :collapsible="phone"
+          :starts="group.starts"
+        >
+          <ul
+            v-if="group.items.length > 0"
+            class="articles__rows"
           >
-            <td
-              role="cell"
-              :data-label="t('dojo.articles.columns.article')"
-            >
-              <NuxtLink
-                class="cfg-strong articles__title"
-                data-part="article-title"
-                :to="`/dojo/articles/${article.id}`"
-              >
-                {{ article.title }}
-              </NuxtLink>
-              <span
-                v-if="article.status === 'PUBLISHED' && article.hasDraft"
-                class="cfg-tag"
-                data-part="article-pending"
-              >{{ t('dojo.articles.pending') }}</span>
-              <span
-                v-if="languages.size > 1"
-                class="articles__language"
-                data-part="article-language"
-              >{{ t(`dojo.articles.language.${article.language}`) }}</span>
-            </td>
-            <td
+            <ArticleRow
+              v-for="item in group.items"
+              :key="item.article.id"
+              :item="item"
+              :topic="group.path"
+              :writes="writes"
+              :languages="languages"
+              :now="now"
+            />
+          </ul>
+          <div
+            v-else
+            class="articles__none"
+          >
+            <p>{{ ticketsOf(group.id) }}</p>
+            <NuxtLink
               v-if="writes"
-              role="cell"
-              :data-label="t('dojo.articles.columns.state')"
+              class="articles__write"
+              :to="`/dojo/articles/new?topic=${encodeURIComponent(group.id)}`"
             >
-              <UiStateTag
-                :state="ARTICLE_STATE_MARK[article.status]"
-                :label="t(`dojo.articles.status.${article.status}`)"
+              <UiIcon
+                name="plus"
+                :size="18"
               />
-              <span
-                v-if="needsReview(article.review)"
-                class="articles__review"
-                data-part="article-review"
-              >{{ reviewed(article) }}</span>
-            </td>
-            <td
-              role="cell"
-              :data-label="t('dojo.articles.columns.topics')"
-            >
-              <ul
-                v-if="topicNames(article).length > 0"
-                class="articles__topics"
-              >
-                <li
-                  v-for="name in topicNames(article)"
-                  :key="name"
-                >
-                  {{ name }}
-                </li>
-              </ul>
-              <span
-                v-else
-                class="cfg-muted"
-              >{{ t('dojo.articles.noTopic') }}</span>
-            </td>
-            <td
-              v-if="writes"
-              role="cell"
-              :data-label="t('dojo.articles.columns.owner')"
-              data-part="article-owner"
-            >
-              <template v-if="article.review?.owner">
-                {{ article.review.owner.displayName }}
-              </template>
-              <span
-                v-else
-                class="cfg-strong"
-              >{{ t('dojo.articles.noOwner') }}</span>
-            </td>
-            <td
-              role="cell"
-              :data-label="t('dojo.articles.columns.updated')"
-            >
-              {{ edited(article) }}
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    </template>
+              {{ t('dojo.articles.writeFirst') }}
+            </NuxtLink>
+          </div>
+        </ArticleGroup>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -260,58 +165,57 @@ const reviewed = ({ review }: ArticleListItem): string => (review?.on == null ||
   min-width: 0;
 }
 
-.articles__filters {
+.articles__all {
+  justify-self: start;
+}
+
+.articles__body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-5);
+  align-items: start;
+}
+
+.articles__body--aside {
+  grid-template-columns: 14.5rem minmax(0, 1fr);
+}
+
+.articles__groups {
+  overflow: hidden;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line-tint);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-raised);
+}
+
+.articles__rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.articles__none {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-3) var(--space-4);
-  align-items: end;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-2) var(--space-4);
+  border-top: 1px solid var(--color-line);
 }
 
-.articles__search,
-.articles__topic {
-  flex: 1 1 14rem;
-  min-width: 0;
-  max-width: 24rem;
-}
-
-.articles__title {
-  overflow-wrap: anywhere;
-}
-
-.articles__language {
-  display: block;
+.articles__none p {
+  margin: 0;
   font-size: var(--text-sm);
   color: var(--color-ink-muted);
 }
 
-.articles__review {
-  display: block;
-  margin-block-start: var(--space-1);
-  font-size: var(--text-sm);
-  font-weight: 600;
-}
-
-.articles__when {
-  width: 14rem;
-}
-
-.articles__topics {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  overflow-wrap: anywhere;
-}
-
-@media (max-width: 47.99rem) {
-  .articles__title {
-    display: inline-flex;
-    align-items: center;
-    min-height: var(--tap);
-  }
-
-  .articles__search,
-  .articles__topic {
-    max-width: none;
-  }
+.articles__write {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--tap);
+  font-weight: 700;
+  text-decoration: none;
 }
 </style>
