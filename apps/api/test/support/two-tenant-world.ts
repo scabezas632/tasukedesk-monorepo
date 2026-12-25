@@ -46,6 +46,7 @@ import type { TestApp } from './app.js';
 import { lazyUsedTokenStore } from './lazy-used-token-store.js';
 import { expectOk } from './result.js';
 import { OTHER_TENANT_ID, TEST_TENANT_ID } from './tenant.js';
+import { addVideo, VIDEO, videoBucket } from './video-bucket.js';
 
 export type Headers = Record<string, string>;
 
@@ -59,6 +60,7 @@ const TENANT_COLLECTIONS = [
   'support_mailboxes', 'mailbox_connection_attempts', 'mailbox_sync', 'email_conversations', 'email_sent_replies', 'email_intake_failures',
   'agent_notifications', 'company_sla_policies', 'company_tags', 'ticket_relations', 'ticket_dependencies', 'common_replies',
   'zendesk_import_connections', 'zendesk_import_setups', 'zendesk_import_runs', 'zendesk_import_items', 'mcp_signing_key_rings', 'mcp_grants',
+  'articles', 'article_versions', 'article_editors', 'article_images', 'article_videos', 'article_readings', 'article_showings', 'learning_paths', 'learning_progress', 'knowledge_settings',
 ] as const;
 
 interface TestKey {
@@ -104,6 +106,9 @@ export interface Tenant {
   readonly articleId: string;
   /** An image that draft shows. */
   readonly articleImageId: string;
+  readonly articleVideoId: string;
+  /** Announced, and not sent yet. */
+  readonly sendingVideoId: string;
   /** ADR-0170 §5: a published path of the academy, with that article. */
   readonly learningPathId: string;
   /** A file of that quick reply (ADR-0080 §7), uploaded by the boss as `canary-<label>.pdf`. */
@@ -158,6 +163,7 @@ export function twoTenantWorld(options: { readonly b?: WorldLocation } = {}) {
     return bDatabase !== undefined && tenantId === OTHER_TENANT_ID ? shared.useDb(bDatabase, { useCache: true }) : shared;
   };
 
+  const bucket = videoBucket(() => clock.now()); // both organizations keep their videos in the same place, as an installation does
   beforeAll(async () => {
     clock = new FakeClock(START);
     const [staffKey, keyA, keyB] = await Promise.all([makeKey('staff-1'), makeKey('a1'), makeKey('b1')]);
@@ -175,6 +181,7 @@ export function twoTenantWorld(options: { readonly b?: WorldLocation } = {}) {
         externalTokenVerifier: new JoseExternalTokenVerifier(clock, lazyUsedTokenStore(() => testApp), () => staffKeys),
         customerTokenVerifier: new JoseCustomerTokenVerifier(clock, (jwksUri) => keySets[jwksUri] as JWTVerifyGetKey),
         requestTenant: (tenants) => new SingleTenantRequestTenant(tenants, tenantId),
+        articleVideos: bucket.config,
       });
       apps.push(testApp);
       await testApp.get<InProcessEventDispatcher>(EVENT_DISPATCHER).stop();
@@ -258,8 +265,11 @@ export function twoTenantWorld(options: { readonly b?: WorldLocation } = {}) {
       );
       const image = await sharp({ create: { width: 8, height: 8, channels: 3, background: '#3355aa' } }).png().toBuffer();
       const articleImageId = await created(http.post(`/v1/knowledge/products/${ids.productId}/images`).set(boss).attach('file', image, 'image.png'));
+      const articleVideoId = await addVideo((path) => http.post(path).set(boss), ids.productId);
+      const sendingVideoId = await created(http.post(`/v1/knowledge/products/${ids.productId}/videos`).set(boss).send(VIDEO));
+      const articleText = `Canary article text of ${label}\n\n![Image](attachment:${articleImageId})\n\n![Video](video:${articleVideoId})`;
       const articleId = await created(
-        http.post('/v1/knowledge/articles').set(boss).send({ productId: ids.productId, title: `Canary Article ${label}`, summary: `Canary article summary of ${label}`, text: `Canary article text of ${label}\n\n![Image](attachment:${articleImageId})`, topicIds: [topicId], language: 'es' }),
+        http.post('/v1/knowledge/articles').set(boss).send({ productId: ids.productId, title: `Canary Article ${label}`, summary: `Canary article summary of ${label}`, text: articleText, topicIds: [topicId], language: 'es' }),
       );
       // ADR-0170 §2, §4: its customers read the article, and its widget offers it, so a refusal is of the tenant and neither of a draft nor of the setting.
       await http.post(`/v1/knowledge/articles/${articleId}/publish`).set(boss).send({ expectedVersion: 1 }).expect(200);
@@ -313,6 +323,8 @@ export function twoTenantWorld(options: { readonly b?: WorldLocation } = {}) {
         cannedResponseId,
         articleId,
         articleImageId,
+        articleVideoId,
+        sendingVideoId,
         learningPathId,
         cannedResponseAttachmentId,
         signatureAttachmentId,
@@ -331,7 +343,7 @@ export function twoTenantWorld(options: { readonly b?: WorldLocation } = {}) {
         subjectToken,
         secrets: [
           ids.productId, ids.helpDeskId, ids.specialistsId, ids.bossId, ids.bobId, ids.apiKeyId, ids.providerId, `Staff of canary-${label.toLowerCase()}`, mailboxId, `canary-${label.toLowerCase()}@mail.example.com`, companyId, contactId, ticketId, messageId, escalationId, statusId, topicId, tagId,
-          relatedTicketId, commonReplyId, articleId, articleImageId, `Canary Article ${label}`, `Canary article summary of ${label}`, `Canary article text of ${label}`, learningPathId, `Canary Path ${label}`, `Canary path description of ${label}`, cannedResponseId, cannedResponseAttachmentId, signatureAttachmentId, `canary-${label.toLowerCase()}-logo.png`, detachedSignatureAttachmentId, `canary-${label.toLowerCase()}-old-logo.png`, automationRuleId, `Canary Rule ${label}`, `Canary rule note of ${label}`, `canary-${label.toLowerCase()}.pdf`, `Canary Quick Reply ${label}`, `Canary quick reply text of ${label}`, `Canary Related Subject ${label}`, `Canary related body of ${label}`, `Canary common reply of ${label}`,
+          relatedTicketId, commonReplyId, articleId, articleImageId, articleVideoId, sendingVideoId, `Canary Article ${label}`, `Canary article summary of ${label}`, `Canary article text of ${label}`, learningPathId, `Canary Path ${label}`, `Canary path description of ${label}`, cannedResponseId, cannedResponseAttachmentId, signatureAttachmentId, `canary-${label.toLowerCase()}-logo.png`, detachedSignatureAttachmentId, `canary-${label.toLowerCase()}-old-logo.png`, automationRuleId, `Canary Rule ${label}`, `Canary rule note of ${label}`, `canary-${label.toLowerCase()}.pdf`, `Canary Quick Reply ${label}`, `Canary quick reply text of ${label}`, `Canary Related Subject ${label}`, `Canary related body of ${label}`, `Canary common reply of ${label}`,
           `Canary reason ${label}`, `Canary summary ${label}`,
           `Canary Product ${label}`, `Canary Help Desk ${label}`, `Canary Boss ${label}`, `Canary Bob ${label}`, `Canary Company ${label}`, `Canary Status ${label}`,
           `Canary Topic ${label}`, `Canary Tag ${label}`, productGroupId, aliasId, `Canary Group ${label}`, `Canary Alias ${label}`, `Canary Subject ${label}`, `Canary body of ${label}`, `Canary Customer ${label}`, `canary.${label.toLowerCase()}@customer.example.com`,

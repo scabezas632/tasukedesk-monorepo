@@ -13,8 +13,9 @@ export interface ArticleContentDoc {
   text: string;
   topicIds: Binary[];
   language: 'es' | 'en';
-  /** The images `text` shows, derived from it on every write: what answers who may see an image and which ones nobody names, without reading a text. */
+  /** The images and the videos `text` shows, derived from it on every write: what answers who may see one and which ones nobody names, without reading a text. */
   imageIds: Binary[];
+  videoIds: Binary[];
 }
 
 export interface PublishedArticleDoc {
@@ -71,6 +72,7 @@ const ContentSchema = new Schema<ArticleContentDoc>(
     topicIds: { type: [{ type: Schema.Types.UUID }], default: [] },
     language: { type: String, required: true },
     imageIds: { type: [{ type: Schema.Types.UUID }], default: [] },
+    videoIds: { type: [{ type: Schema.Types.UUID }], default: [] },
   },
   { _id: false },
 );
@@ -98,12 +100,16 @@ export const ArticleSchema = new Schema<ArticleDoc>(
 );
 // Every index of a tenant-scoped collection starts with the tenant (ADR-0030). The list of a product, the last changed first; its count; and the articles that name a topic.
 ArticleSchema.index({ tenantId: 1, productId: 1, updatedAt: -1, _id: -1 });
-ArticleSchema.index({ tenantId: 1, productId: 1, 'published.content.imageIds': 1 }); // whether an image is shown to the readers of the product: asked for every image they load
+// Whether an image, or a video, is shown to the readers of the product: asked for every one they load.
+ArticleSchema.index({ tenantId: 1, productId: 1, 'published.content.imageIds': 1 });
+ArticleSchema.index({ tenantId: 1, productId: 1, 'published.content.videoIds': 1 });
 
 export const ArticleVersionSchema = new Schema<ArticleVersionDoc>({ tenantId: uuid, articleId: uuid, productId: uuid, ...published }, { collection: ARTICLE_VERSIONS_COLLECTION, versionKey: false, timestamps: false, minimize: false });
 // Unique: a number is one version. It also serves the list of an article, the last one first.
 ArticleVersionSchema.index({ tenantId: 1, articleId: 1, number: -1 }, { unique: true });
-ArticleVersionSchema.index({ tenantId: 1, productId: 1, 'content.imageIds': 1 }); // the versions a deleted product takes with it, and those that name an image
+// The versions a deleted product takes with it, and those that name an image or a video.
+ArticleVersionSchema.index({ tenantId: 1, productId: 1, 'content.imageIds': 1 });
+ArticleVersionSchema.index({ tenantId: 1, productId: 1, 'content.videoIds': 1 });
 
 export const ArticleEditorSchema = new Schema<ArticleEditorDoc>({ tenantId: uuid, articleId: uuid, productId: uuid, agentId: uuid, until: { type: Date, required: true } }, { collection: ARTICLE_EDITORS_COLLECTION, versionKey: false, timestamps: false });
 ArticleEditorSchema.index({ tenantId: 1, articleId: 1, agentId: 1 }, { unique: true });

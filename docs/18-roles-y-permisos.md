@@ -167,7 +167,7 @@ solo su nombre, sus temas y su marca.
 | Acción | Con un rol en Desk, sin rol en Dojo | Autor | Editor | Admin. producto | Admin. organización |
 |---|---|---|---|---|---|
 | Leer los artículos publicados | ✅ | ✅ | ✅ | ✅ | ❌ |
-| Escribir y editar borradores, subir imágenes, ver las versiones | ❌ | ✅ | ✅ | ✅ | ❌ |
+| Escribir y editar borradores, subir imágenes y videos, ver las versiones | ❌ | ✅ | ✅ | ✅ | ❌ |
 | Confirmar que un artículo sigue vigente | ❌ | Si está a su cargo | ✅ | ✅ | ❌ |
 | Publicar, archivar y restaurar | ❌ | ❌ | ✅ | ✅ | ❌ |
 | Ver y armar las rutas, publicarlas y archivarlas | ❌ | ❌ | ✅ | ✅ | ❌ |

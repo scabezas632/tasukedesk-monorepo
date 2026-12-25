@@ -7,6 +7,7 @@ import { generatedKeys } from '../src/doctor/__tests__/doctor-env.fixture.js';
 import { runDoctorCommand } from '../src/doctor/doctor.command.js';
 import { DOCTOR_PROBES_COLLECTION } from '../src/doctor/mongo-doctor-database.js';
 import { runMigrateCommand } from '../src/shared/infrastructure/migrations/migrate.command.js';
+import { videoBucket } from './support/video-bucket.js';
 
 /** `node dist/main.js doctor` (the image's `doctor` role) against the replica set of the test run: no network beyond it, nothing left behind. */
 describe('doctor', () => {
@@ -62,6 +63,7 @@ describe('doctor', () => {
     expect(output).toContain('(DATABASE_WRITABLE)');
     expect(output).toContain('(MIGRATIONS_UP_TO_DATE)');
     expect(output).toContain('(ATTACHMENT_STORE_READY)');
+    expect(output).toContain('(ARTICLE_VIDEOS_OFF)');
     expect(output).toContain('(PUBLIC_URL_LOCAL)');
     expect(output).toContain('(WIDGET_BUNDLE_READY)');
     expect(JSON.parse(output.trimEnd().split('\n').at(-1)?.replace('DOCTOR_SUMMARY ', '') ?? '')).toMatchObject({ status: 'ok', exitCode: 0 });
@@ -99,5 +101,28 @@ describe('doctor', () => {
 
   it('refuses an unknown argument', async () => {
     expect((await run(['--fix'], env())).code).toBe(64);
+  });
+
+  describe('with a store for the videos of the articles (ADR-0170 §1)', () => {
+    const { server, config } = videoBucket(() => new Date());
+    const withVideos = (): NodeJS.ProcessEnv =>
+      env({ ARTICLE_VIDEO_STORE: 's3', ARTICLE_VIDEO_S3_BUCKET: config.s3.bucket, ARTICLE_VIDEO_S3_REGION: config.s3.region, ARTICLE_VIDEO_S3_ENDPOINT: config.s3.endpoint });
+
+    it('fails while the bucket does not let the panel in', async () => {
+      const { code, output } = await run([], withVideos());
+
+      expect(output).toContain('(ARTICLE_VIDEO_CORS_MISSING)');
+      expect(output).not.toContain('X-Amz-Signature');
+      expect(code).toBe(1);
+    });
+
+    it('passes once it does, and leaves nothing in the bucket', async () => {
+      server.origins.add('http://localhost:3001');
+      const { code, output } = await run([], withVideos());
+
+      expect(output).toContain('(ARTICLE_VIDEO_STORE_READY)');
+      expect(code).toBe(0);
+      expect(server.keys()).toEqual([]);
+    });
   });
 });

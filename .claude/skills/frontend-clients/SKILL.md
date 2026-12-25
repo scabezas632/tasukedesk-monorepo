@@ -140,6 +140,10 @@ clients are thin.
 - The text of an article is a message's markdown plus tables and callouts (`parseArticleMarkdown` of the SDK). `ArticleText.vue` writes it with the one
   `RichTextEditor`, which takes a surface's own schema, markdown and tools as a `RichTextDialect` (`utils/rich-text-dialect.ts`); `ArticleBody.vue` reads it.
   Both share `assets/css/article-blocks.css`. A new block goes into all of them, never into the editor of the messages.
+- Videos of an article (ADR-0170 §1): the browser converts and sends, the API only signs addresses. `utils/article-video-converter.ts` is the only file that
+  names `mediabunny`, and it is imported dynamically once a file is picked; `utils/article-videos.ts` holds the plan of versions, the sending and the states.
+  Who plays one is the SDK's `ArticleVideoPlayer` (quality, expired addresses, a freeze), which the panel and the widget draw each in its own way: never write
+  that logic again. In the browser tests the store is the API's `FakeS3Server` on a port of its own (`test/support/ports.ts`), with real MP4 fixtures.
 - Brand (ADR-0163): `/product/brand` and `/platform/brand` edit the logo, colours and radius that the widget and the public pages share; the
   «Widget» pages edit what only the widget has, plus its overrides of the brand, and the «Páginas públicas» ones (`/product/public-pages`,
   `/platform/public-pages`, beside «Marca») do the same for the satisfaction survey and the missing-fields form. All are `WidgetAppearancePanel`

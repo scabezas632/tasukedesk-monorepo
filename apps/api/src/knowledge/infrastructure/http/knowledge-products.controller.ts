@@ -31,13 +31,17 @@ export class KnowledgeProductsController {
     private readonly listLinks: ListArticleLinks,
   ) {}
 
-  /** The products the caller opens in Dojo, by name, and what they may do in each: `READER`, `AUTHOR`, `EDITOR` or `ADMIN`. Empty without a role in any product. */
+  /**
+   * The products the caller opens in Dojo, by name, and what they may do in each: `READER`, `AUTHOR`, `EDITOR` or `ADMIN`. Empty without a role in any product. `videos` says whether this
+   * installation keeps the videos of the articles (ADR-0170 §1).
+   */
   @Get()
   @UseGuards(AgentAuthGuard)
   @ApiOk(knowledgeProductListSchema)
   @ApiProblems(401, 403, 500)
   async list(@CurrentActor() actor: AgentActorRef): Promise<KnowledgeProductList> {
-    return { items: (await this.listProducts.execute({ actor })).map((product) => ({ ...product })) };
+    const { items, videos } = await this.listProducts.execute({ actor });
+    return { items: items.map((product) => ({ ...product })), videos };
   }
 
   /** The topics an article of the product may have, archived ones flagged, for anybody who opens the product in Dojo: whoever has no role in Desk reads them nowhere else. */

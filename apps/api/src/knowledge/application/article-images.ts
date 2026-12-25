@@ -7,6 +7,7 @@ import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import type { TenantId } from '../../shared/kernel/tenant-id.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
+import { newArticleFile } from '../domain/article-file.js';
 import { ArticleImageNotFoundError } from '../domain/article-image.errors.js';
 import type { ArticleImage } from '../domain/article-image.js';
 import type { ArticleImageRepository } from '../domain/article-image.repository.js';
@@ -15,7 +16,7 @@ import type { ArticleRepository } from '../domain/article.repository.js';
 import type { KnowledgeAccessPolicy } from './knowledge-access.policy.js';
 import type { ArticleImageContent, ArticleImageNormalizer, ArticleImageStore, ArticleImageUploadRefusal } from './ports/article-images.js';
 import type { KnowledgeProductDirectory } from './ports/knowledge-product.directory.js';
-import { sweepUnusedImagesTaskOf } from './sweep-unused-article-images.js';
+import { sweepUnusedFilesTaskOf } from './sweep-unused-article-files.js';
 
 export interface UploadArticleImageDeps {
   readonly images: ArticleImageRepository;
@@ -52,10 +53,10 @@ export class UploadArticleImage {
     if (normalized.isErr()) return normalized;
     const { bytes, width, height } = normalized.unwrap();
     const ctx = contexts.create({ actor: command.actor });
-    const image: ArticleImage = { id: ctx.nextId(), productId, width, height, size: bytes.length, createdAt: ctx.now, createdBy: ctx.actor.type === 'AGENT' ? ctx.actor.agentId : null, usedAt: ctx.now, removedAt: null };
+    const image: ArticleImage = { ...newArticleFile(productId, ctx), width, height, size: bytes.length };
     await unitOfWork.run(async () => {
       await images.add(image);
-      await scheduler.schedule(sweepUnusedImagesTaskOf(ctx.now));
+      await scheduler.schedule(sweepUnusedFilesTaskOf('image', ctx.now));
       return Ok(undefined);
     });
     try {
@@ -69,7 +70,7 @@ export class UploadArticleImage {
 }
 
 export interface ReadArticleImageDeps {
-  readonly articles: Pick<ArticleRepository, 'publishesImage'>;
+  readonly articles: Pick<ArticleRepository, 'publishesFile'>;
   readonly images: Pick<ArticleImageRepository, 'find'>;
   readonly store: Pick<ArticleImageStore, 'open'>;
   readonly policy: KnowledgeAccessPolicy;
@@ -93,7 +94,7 @@ export class ReadArticleImage {
 
   /** The image, if an article of the product that is published now shows it. It asks nothing about who reads: the caller has checked that they read what the product publishes. */
   async published(tenantId: TenantId, productId: string, imageId: string): Promise<Result<ArticleImageContent, ArticleImageNotFoundError>> {
-    return (await this.deps.articles.publishesImage(productId, imageId)) ? this.open(tenantId, productId, imageId) : Err(new ArticleImageNotFoundError());
+    return (await this.deps.articles.publishesFile(productId, 'image', imageId)) ? this.open(tenantId, productId, imageId) : Err(new ArticleImageNotFoundError());
   }
 
   private async open(tenantId: TenantId, productId: string, imageId: string): Promise<Result<ArticleImageContent, ArticleImageNotFoundError>> {

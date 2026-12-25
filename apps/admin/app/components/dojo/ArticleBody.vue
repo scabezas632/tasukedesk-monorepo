@@ -1,20 +1,21 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { parseArticleMarkdown } from '@tasuke/sdk';
-import type { ArticleCallout, ArticleContent, ArticleTable, MarkdownBlock } from '@tasuke/sdk';
+import type { ArticleCallout, ArticleContent, ArticleTable, ArticleVideoBlock, MarkdownBlock } from '@tasuke/sdk';
 import { CALLOUT_ICON } from '../../utils/article-marks';
 import { articleImageUrl } from '../../utils/articles';
 import MessageMarkdown from '../tickets/MessageMarkdown.vue';
 import UiIcon from '../ui/UiIcon.vue';
+import ArticleVideo from './ArticleVideo.vue';
 
 /**
- * ADR-0170 §1: an article as it is read: its summary, then its text with its tables, callouts and images. The title is the caller's, which knows the outline it sits in; `level` is the one
+ * ADR-0170 §1: an article as it is read: its summary, then its text with its tables, callouts, images and videos. The title is the caller's, which knows the outline it sits in; `level` is the one
  * the headings of the text start at. The words are drawn as those of a message are, so no HTML is ever read.
  */
 const props = withDefaults(defineProps<{ content: ArticleContent; productId: string; level?: 2 | 3 | 4 }>(), { level: 2 });
 const { t } = useI18n();
 
-type Part = { readonly type: 'text'; readonly blocks: readonly MarkdownBlock[] } | ArticleTable | ArticleCallout;
+type Part = { readonly type: 'text'; readonly blocks: readonly MarkdownBlock[] } | ArticleTable | ArticleCallout | ArticleVideoBlock;
 /** The text in its order, the blocks of a message that follow each other together; nothing when it does not parse, which the API never lets in. */
 const parts = computed((): Part[] | undefined => {
   const parsed = parseArticleMarkdown(props.content.text);
@@ -22,13 +23,15 @@ const parts = computed((): Part[] | undefined => {
   const all: Part[] = [];
   for (const block of parsed.document.blocks) {
     const last = all[all.length - 1];
-    if (block.type === 'table' || block.type === 'callout') all.push(block);
+    if (block.type === 'table' || block.type === 'callout' || block.type === 'video') all.push(block);
     else if (last?.type === 'text') all[all.length - 1] = { type: 'text', blocks: [...last.blocks, block] };
     else all.push({ type: 'text', blocks: [block] });
   }
   return all;
 });
 const imageSource = (imageId: string): string => articleImageUrl(props.productId, imageId);
+/** In seconds; one that is gone has none. */
+const lengthOf = (videoId: string): number | undefined => props.content.videos.find(({ id }) => id === videoId)?.duration;
 </script>
 
 <template>
@@ -52,7 +55,7 @@ const imageSource = (imageId: string): string => articleImageUrl(props.productId
     />
     <template
       v-for="(part, index) in parts ?? []"
-      :key="index"
+      :key="part.type === 'video' ? `${String(index)} ${part.videoId}` : index"
     >
       <MessageMarkdown
         v-if="part.type === 'text'"
@@ -101,6 +104,13 @@ const imageSource = (imageId: string): string => articleImageUrl(props.productId
           </tbody>
         </table>
       </div>
+      <ArticleVideo
+        v-else-if="part.type === 'video'"
+        :product-id="productId"
+        :video-id="part.videoId"
+        :title="part.title"
+        :duration="lengthOf(part.videoId)"
+      />
       <div
         v-else
         class="article-callout"

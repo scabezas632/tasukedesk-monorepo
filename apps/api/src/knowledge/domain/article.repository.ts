@@ -1,5 +1,6 @@
 import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import type { Option, Result } from '../../shared/kernel/result.js';
+import type { ArticleFileKind } from './article-file.js';
 import type { ReviewDay } from './article-review.js';
 import type { Article, ArticleContent, ArticleSnapshot, PublishedArticle } from './article.js';
 
@@ -39,10 +40,10 @@ export interface ArticleRepository {
   publishedContents(productId: string, articleIds: readonly string[]): Promise<ReadonlyArray<Pick<SuggestableArticle, 'id' | 'number'> & { readonly content: ArticleContent }>>;
   /** ADR-0115 §2: the articles of the product that name the topic, in the draft or in what is published, archived ones included. */
   idsNamingTopic(productId: string, topicId: string): Promise<readonly string[]>;
-  /** Whether an article of the product that is published now shows the image: what lets somebody who only reads see it. */
-  publishesImage(productId: string, imageId: string): Promise<boolean>;
-  /** Of these images, those an article of the product names, in the draft or in what is published, archived ones included. */
-  imagesNamed(productId: string, imageIds: readonly string[]): Promise<readonly string[]>;
+  /** Whether an article of the product that is published now shows the file: what lets somebody who only reads see it. */
+  publishesFile(productId: string, kind: ArticleFileKind, fileId: string): Promise<boolean>;
+  /** Of these files, those an article of the product names, in the draft or in what is published, archived ones included. */
+  filesNamed(productId: string, kind: ArticleFileKind, fileIds: readonly string[]): Promise<readonly string[]>;
 }
 
 /** One published version of an article, as it was published. */
@@ -58,6 +59,6 @@ export interface ArticleVersionRepository {
   /** The versions of the article without their contents' texts, the last one first. */
   listOf(articleId: string): Promise<ReadonlyArray<Omit<ArticleVersion, 'content'> & { readonly content: ArticleHead }>>;
   find(articleId: string, number: number): Promise<Option<ArticleVersion>>;
-  /** Of these images, those a kept version of the product names. */
-  imagesNamed(productId: string, imageIds: readonly string[]): Promise<readonly string[]>;
+  /** Of these files, those a kept version of the product names. */
+  filesNamed(productId: string, kind: ArticleFileKind, fileIds: readonly string[]): Promise<readonly string[]>;
 }

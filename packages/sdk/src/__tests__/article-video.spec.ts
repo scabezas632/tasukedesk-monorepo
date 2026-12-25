@@ -1,0 +1,297 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ArticleVideoPlayer, articleVideoLabel } from '../article-video.js';
+import type { ConnectionHint, VideoElement } from '../article-video.js';
+import type { ArticleVideo, ArticleVideoVersion } from '../generated/models.js';
+
+const address = (path: string) => ({ method: 'GET' as const, url: `https://store.example.test/${path}`, headers: {}, expiresAt: '2026-12-25T10:00:00.000Z' });
+/** 100 seconds: a version of 62.5 MB is one of 5 Mbps. */
+const version = (quality: ArticleVideoVersion['quality'], width: number, height: number, megabits: number, given = 'first'): ArticleVideoVersion => ({ quality, width, height, size: megabits * 12_500_000, address: address(`${quality}?${given}`) });
+const videoOf = (given = 'first'): ArticleVideo => ({ id: 'v1', duration: 100, versions: [version('480p', 854, 480, 1, given), version('1080p', 1920, 1080, 5, given), version('720p', 1280, 720, 2.5, given)] });
+
+/** What a `<video>` does with what it is told, as the HTML standard says: a new address stops it, at its usual speed and at the start. */
+class FakeVideo implements VideoElement {
+  paused = true;
+  currentTime = 0;
+  playbackRate = 1;
+  refuses = false;
+  private address = '';
+  private readonly heard = new Map<string, Set<() => void>>();
+
+  get src(): string {
+    return this.address;
+  }
+  set src(url: string) {
+    [this.address, this.paused, this.currentTime, this.playbackRate] = [url, true, 0, 1];
+  }
+  play(): Promise<void> {
+    if (this.refuses) return Promise.reject(new Error('NotAllowedError'));
+    this.paused = false;
+    return Promise.resolve();
+  }
+  pause(): void {
+    this.paused = true;
+    this.fire('pause');
+  }
+  load(): void {
+    this.src = '';
+  }
+  removeAttribute(): void {
+    this.address = '';
+  }
+  addEventListener(type: string, listener: () => void): void {
+    this.heard.set(type, (this.heard.get(type) ?? new Set()).add(listener));
+  }
+  removeEventListener(type: string, listener: () => void): void {
+    this.heard.get(type)?.delete(listener);
+  }
+  fire(type: string): void {
+    for (const listener of [...(this.heard.get(type) ?? [])]) listener();
+  }
+  get listeners(): number {
+    return [...this.heard.values()].reduce((all, some) => all + some.size, 0);
+  }
+  /** Its data arrived and it plays, `at` that second. */
+  plays(at = this.currentTime): void {
+    this.fire('loadedmetadata');
+    this.fire('playing');
+    this.moves(at);
+  }
+  moves(at: number): void {
+    this.currentTime = at;
+    this.fire('timeupdate');
+  }
+  seeks(at: number): void {
+    this.currentTime = at;
+    this.fire('seeking');
+  }
+}
+
+describe('the player of the videos of an article (ADR-0170 §1)', () => {
+  let load: ReturnType<typeof vi.fn<() => Promise<ArticleVideo>>>;
+  let changed: ReturnType<typeof vi.fn<() => void>>;
+  let connection: ConnectionHint | undefined;
+  let player: ArticleVideoPlayer;
+  let element: FakeVideo;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    load = vi.fn<() => Promise<ArticleVideo>>(() => Promise.resolve(videoOf()));
+    changed = vi.fn<() => void>();
+    connection = undefined;
+    player = new ArticleVideoPlayer({ load, changed, connection: () => connection });
+    element = new FakeVideo();
+  });
+  afterEach(() => void vi.useRealTimers());
+
+  /** The person pressed the video, and it plays. */
+  const started = async (at = 0): Promise<void> => {
+    await player.start();
+    player.attach(element);
+    element.plays(at);
+  };
+  const shown = () => ({ playing: player.playing?.quality, at: element.currentTime, paused: element.paused });
+
+  it('asks for nothing until the person wants to watch it, and then plays it', async () => {
+    expect([player.state, load.mock.calls.length]).toEqual(['IDLE', 0]);
+    const starting = player.start();
+    expect(player.state).toBe('LOADING');
+    void player.start();
+    await starting;
+    expect([player.state, load.mock.calls.length, changed.mock.calls.length]).toEqual(['READY', 1, 2]);
+    expect(player.versions.map(articleVideoLabel)).toEqual(['1080p', '720p', '480p']);
+    player.attach(element);
+    player.attach(element);
+    expect([element.src, element.paused]).toEqual(['https://store.example.test/720p?first', false]);
+  });
+
+  it.each<[string, ConnectionHint | undefined, string]>([
+    ['nothing', undefined, '720p'],
+    ['nothing of its speed', { saveData: false }, '720p'],
+    ['a fast one', { downlink: 10 }, '1080p'],
+    ['one that is just enough', { downlink: 7.5 }, '1080p'],
+    ['one that is not quite', { downlink: 7.4 }, '720p'],
+    ['a slow one', { downlink: 0.4 }, '480p'],
+    ['a fast one that saves data', { downlink: 10, saveData: true }, '480p'],
+  ])('starts with the version that fits the connection: the browser says %s', async (_name, given, expected) => {
+    connection = given;
+    await started();
+    expect([player.choice, player.playing?.quality]).toEqual(['AUTO', expected]);
+  });
+
+  it('takes the word of the browser when nobody else says how the connection is', async () => {
+    vi.stubGlobal('navigator', { connection: { downlink: 10 } });
+    player = new ArticleVideoPlayer({ load, changed });
+    await player.start();
+    vi.stubGlobal('navigator', undefined);
+    const nowhere = new ArticleVideoPlayer({ load, changed });
+    await nowhere.start();
+    vi.unstubAllGlobals();
+    expect([player.playing?.quality, nowhere.playing?.quality]).toEqual(['1080p', '720p']);
+  });
+
+  it('names a version by its shorter side, which may be less than its quality', () => {
+    expect([version('1080p', 1600, 900, 1), version('720p', 720, 1280, 1), version('480p', 640, 360, 1)].map(articleVideoLabel)).toEqual(['900p', '720p', '360p']);
+  });
+
+  it('takes one of two versions, and the only one there is', async () => {
+    for (const [versions, expected] of [[videoOf().versions.slice(0, 1), '480p'], [videoOf().versions.filter(({ quality }) => quality !== '1080p'), '720p']] as const) {
+      load.mockResolvedValueOnce({ ...videoOf(), versions: [...versions] });
+      player.stop();
+      await player.start();
+      expect(player.playing?.quality).toBe(expected);
+    }
+  });
+
+  describe('when it freezes', () => {
+    it('goes on with a lighter version at the same second, as it was playing', async () => {
+      await started(40);
+      element.playbackRate = 1.5;
+      element.fire('waiting');
+      vi.advanceTimersByTime(2999);
+      expect(player.playing?.quality).toBe('720p');
+      vi.advanceTimersByTime(1);
+      expect(element.src).toContain('480p');
+      element.fire('loadedmetadata');
+      expect({ ...shown(), rate: element.playbackRate }).toEqual({ playing: '480p', at: 40, paused: false, rate: 1.5 });
+      expect([player.choice, load.mock.calls.length]).toEqual(['AUTO', 1]);
+      element.plays(41);
+      element.fire('waiting');
+      vi.advanceTimersByTime(60_000);
+      expect(player.playing?.quality).toBe('480p'); // there is none lighter
+    });
+
+    it('waits while the first seconds arrive as it does in the middle', async () => {
+      connection = { downlink: 10 };
+      await player.start();
+      player.attach(element);
+      element.fire('waiting');
+      vi.advanceTimersByTime(3000);
+      expect(player.playing?.quality).toBe('720p');
+      element.fire('waiting');
+      vi.advanceTimersByTime(3000);
+      expect(player.playing?.quality).toBe('480p');
+    });
+
+    it.each<[string, (video: FakeVideo) => void]>([
+      ['it went on', (video) => video.fire('playing')],
+      ['the person paused it', (video) => video.pause()],
+      ['the person looks for another second', (video) => video.seeks(70)],
+    ])('stays with the one it has when %s', async (_name, act) => {
+      await started(40);
+      element.fire('waiting');
+      vi.advanceTimersByTime(2000);
+      act(element);
+      vi.advanceTimersByTime(2000);
+      expect(player.playing?.quality).toBe('720p');
+    });
+
+    it('goes on at the second the person looked for, if it freezes there', async () => {
+      await started(40);
+      element.seeks(70);
+      element.fire('waiting');
+      vi.advanceTimersByTime(3000);
+      element.fire('loadedmetadata');
+      expect(shown()).toEqual({ playing: '480p', at: 70, paused: false });
+    });
+  });
+
+  describe('when the person chooses', () => {
+    it('changes at the same second, paused if it was, and never by itself again', async () => {
+      await started(12);
+      element.pause();
+      player.choose('1080p');
+      element.fire('loadedmetadata');
+      expect([player.choice, shown()]).toEqual(['1080p', { playing: '1080p', at: 12, paused: true }]);
+      await element.play();
+      element.plays();
+      element.fire('waiting');
+      vi.advanceTimersByTime(60_000);
+      expect(player.playing?.quality).toBe('1080p');
+    });
+
+    it('leaves alone what already plays, and «Automática» chooses by the connection again', async () => {
+      await started(12);
+      const before = element.src;
+      player.choose('720p');
+      expect([player.choice, element.src, element.currentTime]).toEqual(['720p', before, 12]);
+      connection = { downlink: 10 };
+      player.choose('AUTO');
+      expect([player.choice, player.playing?.quality]).toEqual(['AUTO', '1080p']);
+    });
+  });
+
+  describe('when an address no longer works', () => {
+    it('asks for another and goes on where it was, in the same version', async () => {
+      connection = { downlink: 10 };
+      await started(3700);
+      load.mockResolvedValue(videoOf('second'));
+      connection = { downlink: 0.4 };
+      element.fire('error');
+      await vi.advanceTimersByTimeAsync(0);
+      expect([player.state, element.src]).toEqual(['READY', 'https://store.example.test/1080p?second']);
+      element.fire('loadedmetadata');
+      expect(shown()).toEqual({ playing: '1080p', at: 3700, paused: false });
+      element.plays(3800);
+      element.fire('error');
+      await vi.advanceTimersByTimeAsync(0);
+      expect([player.state, load.mock.calls.length]).toEqual(['READY', 3]);
+    });
+
+    it('says so when the new one does not work either, and starts again there when the person asks', async () => {
+      await started(50);
+      element.fire('error');
+      await vi.advanceTimersByTimeAsync(0);
+      element.fire('error');
+      await vi.advanceTimersByTimeAsync(0);
+      expect([player.state, player.failure, load.mock.calls.length]).toEqual(['FAILED', undefined, 2]);
+      player.attach(undefined);
+      const another = new FakeVideo();
+      await player.start();
+      player.attach(another);
+      another.fire('loadedmetadata');
+      expect([player.state, another.currentTime, another.paused]).toEqual(['READY', 50, false]);
+    });
+
+    it('says why when the API gives none', async () => {
+      const refusal = new Error('ARTICLE_VIDEO_NOT_FOUND');
+      load.mockRejectedValueOnce(refusal);
+      await player.start();
+      expect([player.state, player.failure]).toEqual(['FAILED', refusal]);
+      await player.start();
+      expect([player.state, player.failure]).toEqual(['READY', undefined]);
+    });
+  });
+
+  it('waits for the person when the browser does not let it play by itself', async () => {
+    element.refuses = true;
+    await player.start();
+    player.attach(element);
+    await vi.advanceTimersByTimeAsync(0);
+    expect([player.state, element.paused]).toEqual(['READY', true]);
+  });
+
+  it('waits stopped at the same second when what it was drawn in goes away and comes back', async () => {
+    await started(40);
+    const { attach } = player;
+    attach(undefined);
+    expect([element.src, element.listeners, player.state]).toEqual(['', 0, 'READY']);
+    const again = new FakeVideo();
+    attach(again);
+    again.fire('loadedmetadata');
+    expect([again.src, again.currentTime, again.paused]).toEqual(['https://store.example.test/720p?first', 40, true]);
+  });
+
+  it('lets go of everything when it is left, whatever arrives later', async () => {
+    await started(40);
+    element.fire('waiting');
+    player.stop();
+    vi.advanceTimersByTime(60_000);
+    expect({ state: player.state, playing: player.playing, src: element.src, paused: element.paused, listeners: element.listeners }).toEqual({ state: 'IDLE', playing: undefined, src: '', paused: true, listeners: 0 });
+    const late = player.start();
+    player.stop();
+    await late;
+    expect(player.state).toBe('IDLE');
+    await started();
+    expect(shown()).toEqual({ playing: '720p', at: 0, paused: false });
+  });
+});

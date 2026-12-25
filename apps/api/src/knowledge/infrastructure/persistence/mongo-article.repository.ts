@@ -6,28 +6,28 @@ import type { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import { None, Some } from '../../../shared/kernel/result.js';
 import type { Option, Result } from '../../../shared/kernel/result.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
+import type { ArticleFileKind } from '../../domain/article-file.js';
 import type { ArticleHead, ArticleListRow, ArticleRepository, ArticleVersion, ArticleVersionRepository, SuggestableArticle } from '../../domain/article.repository.js';
-import { Article, articleImageIdsOf } from '../../domain/article.js';
+import { Article, articleFileIdsOf } from '../../domain/article.js';
 import type { ArticleContent, ArticleSnapshot, PublishedArticle } from '../../domain/article.js';
 import type { ArticleContentDoc, ArticleDoc, ArticleVersionDoc, PublishedArticleDoc } from './article.schema.js';
 
 const agentToDoc = (agentId: string | null): Binary | null => (agentId === null ? null : toBinary(agentId));
 const agentOf = (value: Binary | null): string | null => (value === null ? null : fromBinary(value));
 
-const headOf = (doc: Omit<ArticleContentDoc, 'text' | 'imageIds'>): ArticleHead => ({ title: doc.title, summary: doc.summary, topicIds: doc.topicIds.map(fromBinary), language: doc.language });
+const headOf = (doc: Pick<ArticleContentDoc, 'title' | 'summary' | 'topicIds' | 'language'>): ArticleHead => ({ title: doc.title, summary: doc.summary, topicIds: doc.topicIds.map(fromBinary), language: doc.language });
 const contentOf = (doc: ArticleContentDoc): ArticleContent => ({ ...headOf(doc), text: doc.text });
-const contentToDoc = (content: ArticleContent): ArticleContentDoc => ({
-  title: content.title,
-  summary: content.summary,
-  text: content.text,
-  topicIds: content.topicIds.map(toBinary),
-  language: content.language,
-  imageIds: articleImageIdsOf(content.text).map(toBinary),
-});
+const contentToDoc = (content: ArticleContent): ArticleContentDoc => {
+  const { image, video } = articleFileIdsOf(content.text);
+  return { title: content.title, summary: content.summary, text: content.text, topicIds: content.topicIds.map(toBinary), language: content.language, imageIds: image.map(toBinary), videoIds: video.map(toBinary) };
+};
 
-/** Of the images asked for, those these contents name. */
-const namedIn = (contents: ReadonlyArray<Pick<ArticleContentDoc, 'imageIds'> | null | undefined>, asked: readonly string[]): readonly string[] => {
-  const named = new Set(contents.flatMap((content) => content?.imageIds ?? []).map(fromBinary));
+/** Where a content says which files of a kind it shows. */
+const NAMED_AT = { image: 'imageIds', video: 'videoIds' } as const satisfies Record<ArticleFileKind, keyof ArticleContentDoc>;
+
+/** Of the files asked for, those these contents name. */
+const namedIn = (contents: ReadonlyArray<ArticleContentDoc | null | undefined>, kind: ArticleFileKind, asked: readonly string[]): readonly string[] => {
+  const named = new Set(contents.flatMap((content) => content?.[NAMED_AT[kind]] ?? []).map(fromBinary));
   return asked.filter((id) => named.has(id));
 };
 const canonicalIds = (ids: readonly string[]): string[] => ids.map(canonicalUuid).filter((id) => id !== undefined);
@@ -132,21 +132,18 @@ export class MongoArticleRepository implements ArticleRepository {
     return docs.map((doc) => fromBinary(doc._id));
   }
 
-  async publishesImage(productId: string, imageId: string): Promise<boolean> {
-    const [product, image] = [canonicalUuid(productId), canonicalUuid(imageId)];
-    if (product === undefined || image === undefined) return false;
-    return (await this.articles.findOne({ productId: toBinary(product), 'published.content.imageIds': toBinary(image) }, { projection: { _id: 1 } })) !== null;
+  async publishesFile(productId: string, kind: ArticleFileKind, fileId: string): Promise<boolean> {
+    const [product, file] = [canonicalUuid(productId), canonicalUuid(fileId)];
+    if (product === undefined || file === undefined) return false;
+    return (await this.articles.findOne({ productId: toBinary(product), [`published.content.${NAMED_AT[kind]}`]: toBinary(file) }, { projection: { _id: 1 } })) !== null;
   }
 
-  async imagesNamed(productId: string, imageIds: readonly string[]): Promise<readonly string[]> {
-    const [product, asked] = [canonicalUuid(productId), canonicalIds(imageIds)];
+  async filesNamed(productId: string, kind: ArticleFileKind, fileIds: readonly string[]): Promise<readonly string[]> {
+    const [product, asked] = [canonicalUuid(productId), canonicalIds(fileIds)];
     if (product === undefined || asked.length === 0) return [];
-    const among = { $in: asked.map(toBinary) };
-    const docs = await this.articles.find(
-      { productId: toBinary(product), $or: [{ 'draft.imageIds': among }, { 'published.content.imageIds': among }] },
-      { projection: { 'draft.imageIds': 1, 'published.content.imageIds': 1 } },
-    );
-    return namedIn(docs.flatMap((doc) => [doc.draft, doc.published?.content]), asked);
+    const [among, inDraft, inPublished] = [{ $in: asked.map(toBinary) }, `draft.${NAMED_AT[kind]}`, `published.content.${NAMED_AT[kind]}`];
+    const docs = await this.articles.find({ productId: toBinary(product), $or: [{ [inDraft]: among }, { [inPublished]: among }] }, { projection: { [inDraft]: 1, [inPublished]: 1 } });
+    return namedIn(docs.flatMap((doc) => [doc.draft, doc.published?.content]), kind, asked);
   }
 }
 
@@ -171,10 +168,10 @@ export class MongoArticleVersionRepository implements ArticleVersionRepository {
     return doc === null ? None : Some({ articleId: fromBinary(doc.articleId), productId: fromBinary(doc.productId), ...publishedOf(doc) });
   }
 
-  async imagesNamed(productId: string, imageIds: readonly string[]): Promise<readonly string[]> {
-    const [product, asked] = [canonicalUuid(productId), canonicalIds(imageIds)];
+  async filesNamed(productId: string, kind: ArticleFileKind, fileIds: readonly string[]): Promise<readonly string[]> {
+    const [product, asked, at] = [canonicalUuid(productId), canonicalIds(fileIds), `content.${NAMED_AT[kind]}`];
     if (product === undefined || asked.length === 0) return [];
-    const docs = await this.versions.find({ productId: toBinary(product), 'content.imageIds': { $in: asked.map(toBinary) } }, { projection: { 'content.imageIds': 1 } });
-    return namedIn(docs.map((doc) => doc.content), asked);
+    const docs = await this.versions.find({ productId: toBinary(product), [at]: { $in: asked.map(toBinary) } }, { projection: { [at]: 1 } });
+    return namedIn(docs.map((doc) => doc.content), kind, asked);
   }
 }

@@ -11,6 +11,8 @@ import { parseApiPublicUrlEnv } from '../../identity/infrastructure/config/api-p
 import { parseBootstrapAdminEnv } from '../../identity/infrastructure/config/bootstrap-admin.config.js';
 import { parseExchangeRateLimitEnv } from '../../identity/infrastructure/config/exchange-rate-limit.config.js';
 import { parseSignInOptionsRateLimitEnv } from '../../identity/infrastructure/config/sign-in-options-rate-limit.config.js';
+import { parseArticleVideoStoreEnv } from '../../knowledge/infrastructure/article-videos/article-video-store.config.js';
+import type { ArticleVideoStoreConfig } from '../../knowledge/infrastructure/article-videos/article-video-store.config.js';
 import { readProblemTypeBaseUri } from '../../shared/infrastructure/http/problem-type-base-uri.js';
 import { parseMetricsEnv } from '../../shared/infrastructure/metrics/metrics.config.js';
 import { parseMigrationsEnv } from '../../shared/infrastructure/migrations/migrations.config.js';
@@ -41,6 +43,7 @@ const PARSERS = {
   bootstrapAdmin: parseBootstrapAdminEnv,
   secretSealing: parseSecretSealingEnv,
   attachments: parseAttachmentsEnv,
+  articleVideos: parseArticleVideoStoreEnv,
   migrations: parseMigrationsEnv,
   scheduler: parseSchedulerEnv,
   exchangeRateLimit: parseExchangeRateLimitEnv,
@@ -66,6 +69,8 @@ export interface DoctorConfig {
   readonly publicUrl?: string | null;
   readonly providers?: readonly AgentIdentityProviderConfig[];
   readonly attachments?: AttachmentsConfig;
+  /** ADR-0170 §1: where the videos of articles are kept; without a store there are none. */
+  readonly articleVideos?: ArticleVideoStoreConfig;
   readonly migrations?: MigrationsConfig;
   /** The master keys are configured (`SECRET_SEALING_KEYS`): what a mailbox's access is sealed with. */
   readonly sealing?: boolean;
@@ -87,6 +92,7 @@ function featuresOf(parsed: Required<Parsed>): Facts {
     ...(mode === TenancyMode.SINGLE && { firstAdministrator: parsed.bootstrapAdmin === undefined ? 'setup code' : 'BOOTSTRAP_ADMIN_*' }),
     attachmentStore: attachmentStoreLabel(parsed.attachments),
     ...(parsed.attachments.previous !== undefined && { previousAttachmentStore: attachmentStoreLabel(parsed.attachments.previous) }),
+    ...(parsed.articleVideos.s3 !== undefined && { articleVideoStore: attachmentStoreLabel({ store: 's3', s3: parsed.articleVideos.s3 }) }),
     secretSealing: parsed.secretSealing.keyring !== undefined,
     scheduler: parsed.scheduler.enabled,
     migrationsAutoRun: parsed.migrations.autoRun,
@@ -122,6 +128,7 @@ export function checkConfiguration(env: NodeJS.ProcessEnv): { readonly findings:
     ...('publicUrl' in parsed && { publicUrl: parsed.publicUrl ?? null }),
     ...(parsed.agentAuth !== undefined && { providers: parsed.agentAuth.providers }),
     ...(parsed.attachments !== undefined && { attachments: parsed.attachments }),
+    ...(parsed.articleVideos !== undefined && { articleVideos: parsed.articleVideos }),
     ...(parsed.migrations !== undefined && { migrations: parsed.migrations }),
     ...(parsed.secretSealing !== undefined && { sealing: parsed.secretSealing.keyring !== undefined }),
     ...(parsed.gmail?.oauth !== undefined && { gmail: parsed.gmail.oauth }),

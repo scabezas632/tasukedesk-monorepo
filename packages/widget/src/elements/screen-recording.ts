@@ -112,11 +112,6 @@ export function canRecordScreen(environment: Pick<ScreenRecordingEnvironment, 'm
   }
 }
 
-/** `0:12`: minutes and two-digit seconds. */
-export function formatClock(seconds: number): string {
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
-}
-
 /** Asks for the screen (and the voice, if asked for), then starts recording. A cancelled prompt is not a failure. */
 export async function recordScreen(request: RecordingRequest, environment: ScreenRecordingEnvironment = browserRecordingEnvironment()): Promise<RecordingStart> {
   const { mediaDevices, Recorder } = environment;

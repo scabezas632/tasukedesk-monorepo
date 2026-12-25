@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../test/fakes/fake-clock.js';
+import { InMemoryArticleVideoStore } from '../../../test/fakes/in-memory-article-video.store.js';
 import type { ProviderDiscovery } from '../../identity/application/ports/provider-discovery.js';
+import type { ArticleVideoStore } from '../../knowledge/application/ports/article-videos.js';
 import { None, Ok, Some } from '../../shared/kernel/result.js';
 import { DOCTOR_CHECKS } from '../doctor-finding.js';
 import type { DoctorDatabase, MongoServerInfo, PublicUrlProbe } from '../doctor-ports.js';
@@ -25,6 +27,7 @@ const publicUrl: PublicUrlProbe = { resolve: () => Promise.resolve(['203.0.113.1
 const adapters = (overrides: Partial<DoctorAdapters> = {}): DoctorAdapters => ({
   database: () => reachable,
   attachmentStore: () => ({ probe: () => Promise.resolve() }),
+  articleVideoStore: () => None,
   discovery,
   publicUrl,
   clock: new FakeClock(NOW),
@@ -62,7 +65,7 @@ describe('runDoctor', () => {
 
     expect([...new Set(findings.map((item) => item.check))]).toEqual([...DOCTOR_CHECKS]);
     expect(findings.filter((item) => item.check === 'mailboxes').map((item) => item.code)).toEqual(['GMAIL_CLIENT_CONFIGURED', 'MAILBOXES_STATUS']);
-    expect(findings.every((item) => item.status === 'ok')).toBe(true);
+    expect(findings.filter((item) => item.status !== 'ok')).toEqual([{ check: 'videos', status: 'skip', code: 'ARTICLE_VIDEOS_OFF' }]);
   });
 
   it('skips what needs the database when MongoDB does not answer, the GridFS store included', async () => {
@@ -88,6 +91,16 @@ describe('runDoctor', () => {
 
     const down = await runDoctor(env, adapters({ database: () => unreachable }));
     expect(down.find((item) => item.check === 'attachments')).toMatchObject({ status: 'skip', code: 'SKIPPED_NO_DATABASE' });
+  });
+
+  it('checks the store of the videos of articles from the address of the panel, and skips it when it is not valid (ADR-0170 §1)', async () => {
+    const videos = { ARTICLE_VIDEO_STORE: 's3', ARTICLE_VIDEO_S3_BUCKET: 'example-videos', ARTICLE_VIDEO_S3_REGION: 'us-east-1' };
+    const broken: ArticleVideoStore = Object.assign(new InMemoryArticleVideoStore(), { uploadAddress: () => Promise.reject(Object.assign(new Error('no answer'), { code: 'ECONNREFUSED' })) });
+    const found = await runDoctor(installationEnv(videos), adapters({ articleVideoStore: (config) => (config.s3?.bucket === 'example-videos' ? Some(broken) : None) }));
+    expect(found.find((item) => item.check === 'videos')).toMatchObject({ status: 'fail', code: 'ARTICLE_VIDEO_STORE_FAILED', facts: { store: 's3 (example-videos, us-east-1)' } });
+
+    const invalid = await runDoctor(installationEnv({ ...videos, ARTICLE_VIDEO_S3_REGION: '' }), adapters());
+    expect(invalid.find((item) => item.check === 'videos')).toEqual({ check: 'videos', status: 'skip', code: 'SKIPPED_INVALID_CONFIGURATION' });
   });
 
   it('skips the checks whose configuration is invalid, and never opens a database without a valid URI', async () => {

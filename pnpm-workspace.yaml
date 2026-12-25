@@ -22,6 +22,8 @@ catalog:
   jose: ^6.2.12
   # Attachments on S3 (ADR-0049, P10): the store adapter of the API, credentials from the default chain (IRSA on EKS)
   "@aws-sdk/client-s3": ^3.1140.0
+  # Temporary addresses for the videos of the academy (ADR-0170 §1), signed with the same credentials
+  "@aws-sdk/s3-request-presigner": ^3.1140.0
   # Agent avatars (ADR-0102 §2.3): decode, auto-orient, strip metadata and re-encode as WebP. Native libvips comes as prebuilt
   # optional packages (@img/sharp-<platform>), so no install script needs to run.
   sharp: ^0.35.5
@@ -45,6 +47,8 @@ catalog:
   "@tiptap/pm": 3.32.1
   "@tiptap/starter-kit": 3.32.1
   "@tiptap/vue-3": 3.32.1
+  # Conversion of the academy's videos in the browser of who uploads them (ADR-0170 §1): MPL-2.0, no runtime dependencies, loaded only when a video is picked. Exact pin.
+  mediabunny: 1.66.8
   # Customer widget (packages/widget): Web Components runtime, exact pin
   lit: 3.3.3
   # Documentation and landing site (apps/site): exact pins, each release at least two weeks old when chosen

@@ -604,6 +604,18 @@ for name in ATTACHMENT_STORE_PREVIOUS ATTACHMENT_PREVIOUS_S3_BUCKET ATTACHMENT_P
   fi
 done
 
+# --force: the store of the academy's videos (ARTICLE_VIDEO_*, ADR-0170 §1, docs/13) is written by hand too, and stays:
+# without it the videos already uploaded stop playing. Its access keys (a server outside AWS) stay only while the
+# attachments are in MongoDB; with S3, the answers above say which ones there are.
+kept_names="ARTICLE_VIDEO_STORE ARTICLE_VIDEO_S3_BUCKET ARTICLE_VIDEO_S3_REGION ARTICLE_VIDEO_S3_PREFIX
+  ARTICLE_VIDEO_S3_KMS_KEY_ID ARTICLE_VIDEO_S3_ENDPOINT"
+if [ "$attachments" = gridfs ] && grep -q '^ARTICLE_VIDEO_STORE=' api.env 2>/dev/null; then
+  kept_names="$kept_names AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY"
+fi
+for name in $kept_names; do
+  if grep -q "^$name=" api.env 2>/dev/null; then set_value "$staging/api.env" "$name" "$(raw_value "$name" api.env)"; fi
+done
+
 # Validated before anything is replaced: the staged files next to links to the kit's Compose files (only a check; the
 # paths it resolves are not used).
 for compose in compose*.yaml; do

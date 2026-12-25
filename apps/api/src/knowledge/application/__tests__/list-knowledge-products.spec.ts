@@ -13,7 +13,7 @@ const stored: KnowledgeProduct[] = [{ id: A, name: 'Mesa de ayuda', active: true
 const setup = () => {
   const asked: Array<readonly string[]> = [];
   const products = { findMany: (ids: readonly string[]) => Promise.resolve((asked.push(ids), stored.filter((product) => ids.includes(product.id)))) };
-  return { asked, list: new ListKnowledgeProducts(products, new KnowledgeAccessPolicy()) };
+  return { asked, list: new ListKnowledgeProducts(products, new KnowledgeAccessPolicy(), true) };
 };
 
 describe('ListKnowledgeProducts (the products an agent opens in Dojo)', () => {
@@ -23,16 +23,19 @@ describe('ListKnowledgeProducts (the products an agent opens in Dojo)', () => {
       type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: 'a', tenantAdmin: false, teamIds: [],
       memberships: [{ productId: A, role: 'AGENT' }], knowledgeMemberships: [{ productId: B, role: 'EDITOR' }, { productId: GONE, role: 'AUTHOR' }],
     };
-    expect(await list.execute({ actor })).toEqual([
-      { id: B, name: 'Bodega', active: false, access: 'EDITOR' },
-      { id: A, name: 'Mesa de ayuda', active: true, access: 'READER' },
-    ]);
+    expect(await list.execute({ actor })).toEqual({
+      items: [
+        { id: B, name: 'Bodega', active: false, access: 'EDITOR' },
+        { id: A, name: 'Mesa de ayuda', active: true, access: 'READER' },
+      ],
+      videos: true,
+    });
     expect(asked).toEqual([[A, B, GONE]]);
   });
 
   it('answers nothing, and asks nothing, for an agent without a role: the organization administrator alone included', async () => {
     const { asked, list } = setup();
-    expect(await list.execute({ actor: { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: 'a', tenantAdmin: true, memberships: [], teamIds: [] } })).toEqual([]);
+    expect(await list.execute({ actor: { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: 'a', tenantAdmin: true, memberships: [], teamIds: [] } })).toEqual({ items: [], videos: true });
     expect(asked).toEqual([]);
   });
 });

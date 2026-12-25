@@ -24,7 +24,7 @@ module "dns_zone" {
 
 | Módulo | Qué crea | Salidas |
 |---|---|---|
-| `attachments-bucket` | El bucket S3 de los adjuntos y el rol de IAM (IRSA) de la API | `bucket_name`, `role_arn` |
+| `attachments-bucket` | El bucket S3 de los adjuntos (y de los videos de los artículos, si se pide) y el rol de IAM (IRSA) de la API | `bucket_name`, `role_arn` |
 | `dns-zone` | La zona de Route 53 del subdominio delegado | `zone_id`, `name_servers`, `delegation_records` (el NS a crear una vez en el dominio padre) |
 | `acm-certificate` | El certificado del nombre, validado por DNS en esa zona | `certificate_arn` (va en `ingress.certificateArn`) |
 | `external-dns` | external-dns por `helm_release`, con un rol de IAM (IRSA) que solo cambia registros de esa zona | `role_arn`, `policy_json` |
@@ -41,6 +41,10 @@ external-dns, con `atlas_enabled` el cluster de Atlas, y después instala el cha
 - Bucket privado: Block Public Access completo, ACL desactivadas (`BucketOwnerEnforced`), sin permisos públicos. Los
   adjuntos se descargan siempre a través de la API y del panel, con autorización; nunca con URLs públicas o firmadas
   ([ADR-0049](../adr/0049-adjuntos.md)).
+- **Videos de los artículos** (opcional, [13](../13-instalacion/03-configuracion.md#videos-de-los-artículos)). Con
+  `panel_origins = ["https://desk.tuempresa.com"]` el mismo bucket los guarda en otra carpeta (`videos_prefix`, por defecto
+  `videos`): agrega la regla CORS que deja subir desde el panel y le da al rol los mismos tres permisos ahí. Sin esa entrada
+  nada cambia.
 - Política que rechaza todo acceso sin TLS (o con TLS anterior a 1.2) y cifrado en reposo SSE-S3 o, con
   `kms_key_arn`, SSE-KMS con bucket key.
 - Ciclo de vida: borra las partes de subidas que nunca terminaron (1 día) y, con versionado, las versiones anteriores
@@ -56,7 +60,7 @@ external-dns, con `atlas_enabled` el cluster de Atlas, y después instala el cha
 
 Entradas: nombre del bucket, prefijo, clave KMS opcional, ARN y URL del proveedor OIDC del cluster, namespace y nombre
 de la ServiceAccount. Salidas: nombre del bucket y ARN del rol, que va en `serviceAccount.irsaRoleArn`; el bucket, la
-región, el prefijo y la clave KMS van en `api.attachments` (paso 5).
+región, el prefijo y la clave KMS van en `api.attachments` y, para los videos, en `api.articleVideos` (paso 5).
 
 ## DNS y certificado automáticos (opcional)
 
@@ -153,7 +157,9 @@ Para un equipo que arma lo mismo con sus propias herramientas:
   ```
 
   (la sentencia `Kms` solo con SSE-KMS), con una relación de confianza `sts:AssumeRoleWithWebIdentity` limitada a
-  `system:serviceaccount:<namespace>:<ServiceAccount de la API>` y audiencia `sts.amazonaws.com`.
+  `system:serviceaccount:<namespace>:<ServiceAccount de la API>` y audiencia `sts.amazonaws.com`. Para los videos de los
+  artículos, la misma sentencia `Objects` sobre su carpeta y la
+  [regla CORS](../13-instalacion/03-configuracion.md#videos-de-los-artículos) en el bucket.
 - **Política de IAM de external-dns:**
 
   ```json

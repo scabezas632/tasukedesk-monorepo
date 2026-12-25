@@ -14,8 +14,8 @@ El diagnóstico de la instalación y los límites del piloto. Forma parte de la 
 ## Diagnóstico
 
 La imagen de la API trae el rol `doctor`: revisa la instalación con la misma configuración que la API y escribe un
-informe. No cambia nada: lo único que escribe son documentos de prueba que borra enseguida (colección `doctor_probes`).
-Nunca muestra el valor de un secreto.
+informe. No cambia nada: lo único que escribe son pruebas que borra enseguida (documentos en la colección `doctor_probes` y un
+archivo mínimo en cada almacén). Nunca muestra el valor de un secreto.
 
 ```bash
 # Compose (en la carpeta del kit; arranca MongoDB si no está arriba)
@@ -33,6 +33,7 @@ helm test tasuke-desk -n tasuke --logs
 | Migraciones | Pendientes o de una versión más nueva (no aplica ninguna) |
 | Reloj | Diferencia con el reloj de MongoDB: aviso desde 2 segundos, falla desde 30 |
 | Adjuntos | La prueba del almacén (GridFS o S3) con su límite de tiempo; nombra el permiso que falta |
+| Videos de artículos | Con `ARTICLE_VIDEO_STORE` ([13](../13-instalacion/03-configuracion.md#videos-de-los-artículos)): subir, leer y borrar un archivo mínimo con direcciones temporales, como lo hace un navegador, y que la regla CORS del bucket deje subir desde `PUBLIC_URL`. Nombra el permiso o los encabezados que faltan. Sin almacén se omite (`ARTICLE_VIDEOS_OFF`) |
 | Ingreso de agentes | El documento de descubrimiento de cada proveedor OIDC o Google, y las direcciones de retorno que hay que autorizar en su cliente OAuth |
 | Casillas de correo | Con el cliente OAuth de Gmail: su ID y la dirección de retorno que hay que autorizar en Google (`<PUBLIC_URL>/mailboxes/callback`), la clave maestra que sella el acceso, las casillas conectadas, sin conectar y desconectadas, y los correos que fallaron 5 veces o más al entrar en la última semana (en cuarentena, `Tasuke/Error`). Solo cuenta: nunca muestra una dirección |
 | Dirección pública | Que el nombre de `PUBLIC_URL` resuelva y que su certificado sea válido para ese nombre y no venza en menos de 14 días (se omite con `http://localhost`) |

@@ -152,6 +152,19 @@ api:
         kmsKeyId: ""
         endpoint: ""
 
+  # Where the videos of the academy's articles live (ADR-0170 §1, docs/13 "Videos de los artículos"). Empty: none can be
+  # uploaded. s3: a private bucket, which can be the attachments' one, in a folder of its own. The browser uploads and plays
+  # with temporary addresses the API signs, so the bucket needs a CORS rule for the panel (panel_origins of
+  # deploy/terraform/attachments-bucket) and the role the same three permissions on <bucket>/<prefix>/*.
+  articleVideos:
+    store: ""            # "" | s3
+    s3:
+      bucket: ""         # required with s3
+      region: ""         # required with s3
+      prefix: videos
+      kmsKeyId: ""       # optional: SSE-KMS with this key; empty, SSE-S3
+      endpoint: ""       # optional: an S3-compatible store, at an address the browsers of agents and customers reach
+
   # The support mailboxes (ADR-0048, docs/09 "Casillas de correo"): the installation's OAuth client of type Internal in the
   # company's Google Cloud project, with the Gmail API enabled and <publicUrl>/mailboxes/callback (or
   # https://<hosts.panel>/mailboxes/callback with two names) as its redirect URI. Its secret goes in api.existingSecret as GMAIL_OAUTH_CLIENT_SECRET. Empty clientId: no mailbox can be connected.
@@ -165,7 +178,7 @@ api:
   # An OIDC or Google entry may leave out redirectUris with publicUrl: the API uses <publicUrl>/auth/oidc/callback.
   # Set by the chart, not here: PORT, NO_COLOR, PUBLIC_URL, API_PUBLIC_URL, PROBLEM_TYPE_BASE_URI, TRUSTED_PROXIES,
   # MIGRATIONS_AUTO_RUN (see migrations), ATTACHMENT_STORE / ATTACHMENT_S3_* / ATTACHMENT_STORE_PREVIOUS /
-  # ATTACHMENT_PREVIOUS_S3_* (see attachments), GMAIL_* (see gmail),
+  # ATTACHMENT_PREVIOUS_S3_* (see attachments), ARTICLE_VIDEO_* (see articleVideos), GMAIL_* (see gmail),
   # METRICS_ENABLED / METRICS_PORT (see metrics) and METRICS_HOST, which the chart sets to 0.0.0.0: the Service and the
   # scraper reach the pod's own address, so binding the server to another one (127.0.0.1) would hide the metrics.
   # The limits of the attachments (ATTACHMENT_MAX_*, ATTACHMENT_EXTRA_TYPES) go here. A name set here wins over the same key in the Secret.

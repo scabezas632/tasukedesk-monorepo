@@ -10,12 +10,13 @@ import { expectOk } from './result.js';
 import { TEST_TENANT_ID } from './tenant.js';
 import { admin, adminOf, ticketingWorld } from './ticketing-world.js';
 import type { Headers } from './ticketing-world.js';
+import type { TestAppOptions } from './app.js';
 
-const COLLECTIONS = ['articles', 'article_versions', 'article_images', 'article_images.files', 'article_images.chunks', 'article_readings', 'article_showings', 'learning_paths', 'learning_progress', 'knowledge_settings'];
+const COLLECTIONS = ['articles', 'article_versions', 'article_images', 'article_images.files', 'article_images.chunks', 'article_videos', 'article_readings', 'article_showings', 'learning_paths', 'learning_progress', 'knowledge_settings'];
 
 /** What the end-to-end tests of the academy share (ADR-0170): product A with a topic, who writes its articles in Dojo, who administers it, and the articles, published over HTTP. */
-export function academyWorld() {
-  const w = ticketingWorld();
+export function academyWorld(options: Pick<TestAppOptions, 'articleVideos'> = {}) {
+  const w = ticketingWorld(options);
   const logs = captureLogs();
   const people = { editor: {} as Headers, boss: {} as Headers, topicId: '' };
 

@@ -5,8 +5,8 @@
   Autor y Editor; los artículos con sus estados, versiones, temas, tablas, avisos, imágenes y vigencia; las sugerencias
   del widget; lo que el agente ve de cada lectura y su borrado, y los indicadores. De la etapa 2 están `<tasuke-academy>`
   con los artículos por tema, el buscador, «¿Te sirvió?» y el nombre de la academia; «Insertar artículo» en la respuesta,
-  con la dirección de la página, y las rutas con el avance de cada cliente. Faltan los videos, el examen, el certificado y
-  la dirección para clientes de la etapa 2, y las etapas 3 a 5)
+  con la dirección de la página; las rutas con el avance de cada cliente, y los videos con su almacén. Faltan el examen, el
+  certificado y la dirección para clientes de la etapa 2, y las etapas 3 a 5)
 - Fecha: 2026-12-24
 - Decidido por el dueño del producto, 2026-12-24:
   - Tasuke Desk tendrá una academia para clientes, hecha desde cero. La documentación interna sigue en Notion.
@@ -163,6 +163,22 @@ Tiene título, resumen, texto, uno o varios temas del producto, idioma, responsa
 - **Lo propio de S3 queda en su adaptador:** la firma, el cifrado y la regla
   [CORS](https://docs.aws.amazon.com/AmazonS3/latest/userguide/cors.html) del bucket, que permite subir desde la
   dirección del panel. Un servicio propio necesita una dirección a la que llegue el navegador.
+
+**Al implementarlos se fijó que:**
+- **Un video va en una línea propia del texto**, con un título obligatorio que lee el buscador, y un artículo lleva hasta 10.
+  El texto de un artículo pasó de 25.000 a 50.000 caracteres, porque la transcripción de 30 minutos no entraba.
+- **Cada versión pesa hasta 2 GB** y se llama por lo que mide: de un original de 900 líneas, la mejor se llama 900p. Dos
+  versiones que medirían lo mismo son una sola.
+- **El sonido que ya es AAC se copia;** el resto lo convierte el navegador. Uno que no sabe convertir la imagen o el sonido lo
+  dice y no sube nada: no se agregó un conversor propio para suplirlo.
+- **Se puede seguir escribiendo mientras tanto.** El video aparece donde se lo pidió, y publicar espera a que llegue.
+- **Quien abre un artículo no pide nada del video** hasta que lo pulsa. «Automática» toma la mejor versión que la conexión
+  soporta con margen, y la más liviana si la persona pidió ahorrar datos. Tras tres segundos cortado, baja una.
+- **Una dirección dura una hora, o menos** si vencen antes las credenciales con las que la API la firma.
+- **Un video que nadie usa se borra a los siete días**, como una imagen, haya terminado de subirse o no.
+- **Se configura con `ARTICLE_VIDEO_STORE`** ([13](../13-instalacion/03-configuracion.md#videos-de-los-artículos)). No es parte
+  de la preparación de la API: si falla, los tickets siguen. `doctor` lo prueba con direcciones reales y pregunta por la regla
+  CORS.
 
 ### 2. Quién lo ve
 

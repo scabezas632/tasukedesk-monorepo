@@ -7,12 +7,14 @@ import es from '../../../i18n/locales/es.json';
 import { articleMarkdown, contentOfArticle, pastedHtmlForArticle } from '../article-text';
 
 const IMAGE = '0195f3a8-7c1e-7b2a-9d4e-1a2b3c4d5e6f';
+const VIDEO = '0195f3a8-7c1e-7b2a-9d4e-1a2b3c4d5e70';
 const text = (value: string, ...marks: NonNullable<JSONContent['marks']>): JSONContent => ({ type: 'text', text: value, ...(marks.length > 0 ? { marks } : {}) });
 const doc = (...content: JSONContent[]): JSONContent => ({ type: 'doc', content });
 const paragraph = (...content: JSONContent[]): JSONContent => ({ type: 'paragraph', content });
 const row = (...cells: JSONContent[][]): JSONContent => ({ type: 'tableRow', content: cells.map((content) => ({ type: 'tableCell', ...(content.length === 0 ? {} : { content }) })) });
 const table = (...rows: JSONContent[]): JSONContent => ({ type: 'table', content: rows });
 const callout = (kind: string, ...content: JSONContent[]): JSONContent => ({ type: 'callout', attrs: { kind }, content });
+const video = (title: string): JSONContent => ({ type: 'video', attrs: { videoId: VIDEO, title } });
 const written = (...content: JSONContent[]): string => articleMarkdown(doc(...content)).markdown;
 
 describe('the text of an article in the editor (ADR-0170 §1)', () => {
@@ -20,9 +22,10 @@ describe('the text of an article in the editor (ADR-0170 §1)', () => {
     { type: 'heading', attrs: { level: 1 }, content: [text('Pasos')] },
     table(row([text('Plan')], [text('Qué incluye')]), row([text('Básico', { type: 'bold' })], [text('Un '), text('a|b', { type: 'code' })]), row([], [{ type: 'attachmentImage', attrs: { attachmentId: IMAGE, alt: 'El menú' } }])),
     callout('WARNING', paragraph(text('Guarda antes.')), { type: 'bulletList', content: [{ type: 'listItem', content: [paragraph(text('uno'))] }] }),
+    video('Cómo entrar [paso 1]'),
     paragraph(text('fin')),
   );
-  const MARKDOWN = ['# Pasos', '', '| Plan | Qué incluye |', '| --- | --- |', '| **Básico** | Un `a\\|b` |', `|  | ![El menú](attachment:${IMAGE}) |`, '', '> [!WARNING]', '> Guarda antes.', '>', '> - uno', '', 'fin'].join('\n');
+  const MARKDOWN = ['# Pasos', '', '| Plan | Qué incluye |', '| --- | --- |', '| **Básico** | Un `a\\|b` |', `|  | ![El menú](attachment:${IMAGE}) |`, '', '> [!WARNING]', '> Guarda antes.', '>', '> - uno', '', `![Cómo entrar \\[paso 1\\]](video:${VIDEO})`, '', 'fin'].join('\n');
 
   it('is written as the markdown of the articles, which reads back as the same document', () => {
     const { markdown, document } = articleMarkdown(DOCUMENT);
@@ -52,6 +55,10 @@ describe('the text of an article in the editor (ADR-0170 §1)', () => {
     expect(written(callout('NOTE', { type: 'blockquote', content: [paragraph(text('citado'))] }))).toBe('> [!NOTE]\n> citado');
   });
 
+  it('writes a video without a title as it is, so the API says so instead of the panel losing it', () => {
+    expect(written(video(' '))).toBe(`![](video:${VIDEO})`);
+  });
+
   it('keeps the words of a cell whose formatting would not read back', () => {
     const { markdown } = articleMarkdown(doc(table(row([text('a.', { type: 'bold' }), text('b')]))));
     expect(parseArticleMarkdown(markdown)).toMatchObject({ ok: true });
@@ -74,7 +81,7 @@ describe('the text of an article in the editor (ADR-0170 §1)', () => {
 it('has words for every reason the API refuses the text of an article with', () => {
   for (const { dojo, tickets } of [es, en]) {
     const said = { ...tickets.editor.reasons, ...dojo.article.reasons };
-    const reasons = [...MARKDOWN_REJECTIONS, ...ARTICLE_MARKDOWN_REJECTIONS, 'REQUIRED', 'TOO_LONG', 'TOO_MANY_IMAGES', 'IMAGE_NOT_FOUND'];
+    const reasons = [...MARKDOWN_REJECTIONS, ...ARTICLE_MARKDOWN_REJECTIONS, 'REQUIRED', 'TOO_LONG', 'TOO_MANY_IMAGES', 'IMAGE_NOT_FOUND', 'TOO_MANY_VIDEOS', 'VIDEO_NOT_FOUND'];
     expect(reasons.filter((reason) => !(reason in said))).toEqual([]);
   }
 });

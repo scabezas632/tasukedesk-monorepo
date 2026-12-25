@@ -1,10 +1,11 @@
 import { Node } from '@tiptap/core';
-import type { AnyExtension, Editor, JSONContent } from '@tiptap/core';
+import type { AnyExtension, Editor, JSONContent, NodeViewRenderer } from '@tiptap/core';
 import { Fragment, Slice } from '@tiptap/pm/model';
 import type { Node as ProseMirrorNode, ResolvedPos } from '@tiptap/pm/model';
-import { Plugin, TextSelection } from '@tiptap/pm/state';
+import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
 import type { EditorState, Transaction } from '@tiptap/pm/state';
 import { CellSelection, TableMap, addColumnAfter, addRowAfter, deleteColumn, deleteRow, deleteTable, goToNextCell, isInTable, nextCell, selectedRect, selectionCell, tableEditing } from '@tiptap/pm/tables';
+import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import StarterKit from '@tiptap/starter-kit';
 import { ARTICLE_CALLOUT_KINDS, MAX_ARTICLE_TABLE_COLUMNS } from '@tasuke/sdk';
 import type { ArticleCalloutKind } from '@tasuke/sdk';
@@ -16,9 +17,24 @@ import type { RichTextSchemaOptions } from './rich-text-extensions';
 import { EDITOR_NODES } from './rich-text';
 
 /**
- * The schema of the editor of an article (ADR-0170 §1): the one of a message without its files, with tables and callouts, both only at the top of the text. A cell holds one line of
+ * The schema of the editor of an article (ADR-0170 §1): the one of a message without its files, with tables, callouts and videos, all only at the top of the text. A cell holds one line of
  * inline text, as in the markdown, and the first row of a table is its header, whichever row that is. The tables are ProseMirror's own (`@tiptap/pm/tables`).
  */
+
+/** A video of the text, for whoever draws it. */
+export interface VideoInText {
+  readonly videoId: string;
+  readonly title: string;
+  readonly retitle: (title: string) => void;
+  readonly remove: () => void;
+}
+export interface ArticleSchemaOptions {
+  readonly calloutLabel: (kind: ArticleCalloutKind) => string;
+  /** Says where a video on its way will go. */
+  readonly videoPlace: string;
+  /** Draws a video in `element`, again when it changes; without one, it left the text. */
+  readonly drawVideo: (element: HTMLElement, video: VideoInText | undefined) => void;
+}
 
 const kindOf = (value: unknown): ArticleCalloutKind => ARTICLE_CALLOUT_KINDS.find((kind) => kind === value) ?? 'NOTE';
 
@@ -133,15 +149,102 @@ const Table = Node.create({
   ],
 });
 
-export function articleExtensions(options: RichTextSchemaOptions, calloutLabel: (kind: ArticleCalloutKind) => string): AnyExtension[] {
+const VIDEO_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+const attributeOf = (name: string) => (element: HTMLElement) => element.getAttribute(name) ?? '';
+
+/** Where a video on its way will go: it moves with what is written around it, and a line shows it. */
+const PLACE = new PluginKey<number | undefined>('articleVideoPlace');
+const videoPlace = (words: string): Plugin<number | undefined> =>
+  new Plugin<number | undefined>({
+    key: PLACE,
+    state: {
+      init: () => undefined,
+      apply: (tr, at) => {
+        const told = tr.getMeta(PLACE) as { readonly at: number | undefined } | undefined;
+        return told === undefined ? at && tr.mapping.map(at) : told.at;
+      },
+    },
+    props: {
+      decorations: (state) => {
+        const at = PLACE.getState(state);
+        if (at === undefined) return null;
+        const line = (): HTMLElement => {
+          const drawn = Object.assign(document.createElement('p'), { className: 'article-video-place', textContent: words });
+          drawn.dataset.part = 'article-video-place';
+          drawn.ariaHidden = 'true'; // it is no part of the text; that a video is on its way is said elsewhere
+          return drawn;
+        };
+        return DecorationSet.create(state.doc, [Decoration.widget(at, line, { key: 'place', side: -1 })]);
+      },
+    },
+  });
+
+/** What is pressed or typed in a video is its own; a file dragged over it goes to the text, or the browser would open it. */
+const videoView =
+  (draw: ArticleSchemaOptions['drawVideo']): NodeViewRenderer =>
+  ({ node, editor, getPos }) => {
+    const dom = Object.assign(document.createElement('div'), { className: 'article-video-block' });
+    const change = (apply: (tr: Transaction, at: number) => void): void => {
+      const at = getPos();
+      if (at === undefined) return;
+      const { tr } = editor.state;
+      apply(tr, at);
+      editor.view.dispatch(tr);
+    };
+    const show = ({ attrs, nodeSize }: ProseMirrorNode): void =>
+      draw(dom, {
+        videoId: String(attrs.videoId),
+        title: String(attrs.title),
+        retitle: (title) => change((tr, at) => tr.setNodeAttribute(at, 'title', title)),
+        remove: () => {
+          change((tr, at) => tr.delete(at, at + nodeSize));
+          editor.commands.focus(undefined, { scrollIntoView: false });
+        },
+      });
+    show(node);
+    return {
+      dom,
+      update: (next) => {
+        if (next.type !== node.type || next.attrs.videoId !== node.attrs.videoId) return false;
+        show(next);
+        return true;
+      },
+      stopEvent: (event) => (event as Partial<DragEvent>).dataTransfer?.types.includes('Files') !== true,
+      ignoreMutation: () => true,
+      destroy: () => draw(dom, undefined),
+    };
+  };
+
+/** A video of the product, by its id: what plays it and its title. */
+const Video = Node.create<Pick<ArticleSchemaOptions, 'videoPlace' | 'drawVideo'>>({
+  name: ARTICLE_NODES.video,
+  group: 'articleBlock',
+  atom: true,
+  addOptions: () => ({ videoPlace: '', drawVideo: () => undefined }),
+  addAttributes: () => ({
+    videoId: { default: '', parseHTML: attributeOf('data-video'), renderHTML: ({ videoId }) => ({ 'data-video': String(videoId) }) },
+    title: { default: '', parseHTML: attributeOf('data-title'), renderHTML: ({ title }) => ({ 'data-title': String(title) }) },
+  }),
+  parseHTML: () => [{ tag: 'div[data-video]', getAttrs: (element) => (VIDEO_ID.test(attributeOf('data-video')(element)) ? null : false) }],
+  renderHTML: ({ HTMLAttributes }) => ['div', HTMLAttributes],
+  addNodeView() {
+    return videoView(this.options.drawVideo);
+  },
+  addProseMirrorPlugins() {
+    return [videoPlace(this.options.videoPlace)];
+  },
+});
+
+export function articleExtensions(options: RichTextSchemaOptions, article: ArticleSchemaOptions): AnyExtension[] {
   return [
-    StarterKit.configure({ ...starterOptions(options), document: false, trailingNode: {} }), // a line to write on after a table or a callout at the end
+    StarterKit.configure({ ...starterOptions(options), document: false, trailingNode: {} }), // a line to write on after a table, a callout or a video at the end
     ArticleDocument,
     AttachmentImage.configure({ imageSource: options.imageSource, imageLabel: options.imageLabel }),
-    Callout.configure({ label: calloutLabel }),
+    Callout.configure({ label: article.calloutLabel }),
     Table,
     Row,
     Cell,
+    Video.configure({ videoPlace: article.videoPlace, drawVideo: article.drawVideo }),
     EmojiShortcodes,
     TwoListLevels,
   ];
@@ -226,4 +329,30 @@ export function toggleArticleCallout(editor: Editor, kind: ArticleCalloutKind): 
     tr.wrap(range, [{ type: editor.schema.nodes[ARTICLE_NODES.callout]!, attrs: { kind } }]);
     return true;
   });
+}
+
+/** How many videos the text has. */
+export function articleVideos({ state }: Editor): number {
+  let count = 0;
+  state.doc.forEach((node) => (count += node.type.name === ARTICLE_NODES.video ? 1 : 0));
+  return count;
+}
+/** Whether a video on its way has its place in the text. */
+export const hasVideoPlace = ({ state }: Editor): boolean => PLACE.getState(state) !== undefined;
+/** Keeps the place of a video on its way: after the block the caret is in, or the one it was dropped on, and over an empty line, which stays to go on writing. */
+export function holdVideoPlace({ state, view }: Editor, dropped?: number): void {
+  const $at = state.doc.resolve(dropped ?? state.selection.to);
+  const top = $at.depth === 0 ? undefined : $at.node(1);
+  const empty = top?.type.name === 'paragraph' && top.content.size === 0;
+  view.dispatch(state.tr.setMeta(PLACE, { at: top === undefined ? $at.pos : empty ? $at.before(1) : $at.after(1) }));
+}
+export const releaseVideoPlace = ({ state, view }: Editor): void => view.dispatch(state.tr.setMeta(PLACE, { at: undefined }));
+/** Puts a video in its place, or at the end of a text that has none, wherever the agent is writing meanwhile. */
+export function insertArticleVideo({ state, view }: Editor, video: Pick<VideoInText, 'videoId' | 'title'>): void {
+  const place = PLACE.getState(state);
+  const $at = state.doc.resolve(place ?? state.doc.content.size);
+  const last = state.doc.lastChild;
+  const end = last?.type.name === 'paragraph' && last.content.size === 0 ? $at.pos - last.nodeSize : $at.pos;
+  const at = place === undefined ? end : $at.depth === 0 ? $at.pos : $at.after(1);
+  view.dispatch(state.tr.insert(at, state.schema.nodes[ARTICLE_NODES.video]!.create({ videoId: video.videoId, title: video.title })).setMeta(PLACE, { at: undefined }));
 }

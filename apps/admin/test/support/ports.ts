@@ -8,6 +8,8 @@ export const ports = {
   designShots: Number(process.env.E2E_DESIGN_PORT ?? 3102) + 1,
   /** A fake of Google's OAuth and Gmail endpoints (the API's `fake-google` script): the mailbox of the stack (ADR-0048), no real Google call. */
   google: Number(process.env.E2E_FAKE_GOOGLE_PORT ?? 3109),
+  /** A fake of S3 (test code of the API): where the stack keeps the videos of the articles (ADR-0170 §1). */
+  s3: Number(process.env.E2E_FAKE_S3_PORT ?? 3110),
 };
 
 /** `localhost` for the panel and `127.0.0.1` for the provider: two different sites, as in production, so the cross-site form POST of the handoff is really exercised. */
@@ -18,6 +20,7 @@ export const urls = {
   design: `http://localhost:${ports.design}`,
   designShots: `http://localhost:${ports.designShots}`,
   google: `http://127.0.0.1:${ports.google}`,
+  s3: `http://127.0.0.1:${ports.s3}`,
 };
 
 /** The OAuth client the API has at the fake of Google, and the support mailbox the tests connect (ADR-0048). */

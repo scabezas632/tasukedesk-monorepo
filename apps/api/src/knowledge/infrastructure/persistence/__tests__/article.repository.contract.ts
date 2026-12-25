@@ -1,4 +1,4 @@
-import { beforeEach, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
 import { expectErr, expectOk } from '../../../../../test/support/result.js';
@@ -25,7 +25,7 @@ const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000ab';
 const TOPIC = '00000000-0000-7000-8000-0000000000c1';
 const OTHER_TOPIC = '00000000-0000-7000-8000-0000000000c2';
 const [SHOWN, PENDING, KEPT, NOWHERE] = ['f1', 'f2', 'f3', 'f4'].map((end) => `00000000-0000-7000-8000-0000000000${end}`) as [string, string, string, string];
-const showing = (...ids: string[]): Partial<ArticleContent> => ({ text: ids.map((id) => `![Foto](attachment:${id})`).join('\n\n') });
+const naming = (scheme: string, ...ids: string[]): Partial<ArticleContent> => ({ text: ids.map((id) => `![Foto](${scheme}:${id})`).join('\n\n') });
 const ANA = '00000000-0000-7000-8000-0000000000e1';
 const LUIS = '00000000-0000-7000-8000-0000000000e2';
 
@@ -170,41 +170,47 @@ export function articleStoreContract(make: () => Promise<ArticleStoreWorld>): vo
     expect(await world.articles.idsNamingTopic(PRODUCT, 'nada')).toEqual([]);
   });
 
-  it('answers whether an article shows an image to its readers now: never one only a draft, an archived article or another product names', async () => {
-    const id = await stored(showing(SHOWN), (article) => {
-      expectOk(article.publish(ctx()));
-      expectOk(article.saveDraft(content(showing(PENDING)), ctx()));
-    });
-    await stored(showing(KEPT), (article) => {
-      expectOk(article.publish(ctx()));
-      expectOk(article.archive(ctx()));
-    });
-    const shown = (imageId: string, productId = PRODUCT) => world.articles.publishesImage(productId, imageId);
-    expect(await shown(SHOWN.toUpperCase(), PRODUCT.toUpperCase())).toBe(true);
-    for (const hidden of [PENDING, KEPT, NOWHERE, 'nada']) expect(await shown(hidden)).toBe(false);
-    expect(await shown(SHOWN, OTHER_PRODUCT)).toBe(false);
-    expect(await inTenant(OTHER_TENANT_ID, () => shown(SHOWN))).toBe(false);
-    const article = await load(id);
-    expectOk(article.publish(ctx()));
-    expectOk(await world.articles.save(article));
-    expect([await shown(SHOWN), await shown(PENDING)]).toEqual([false, true]);
-  });
+  describe.each([['image', 'attachment', 'video'], ['video', 'video', 'attachment']] as const)('the %ss its text names', (kind, scheme, another) => {
+    const showing = (...ids: string[]): Partial<ArticleContent> => naming(scheme, ...ids);
 
-  it('says which images the articles of a product, or their versions, still name', async () => {
-    const all = [SHOWN, PENDING, KEPT, NOWHERE];
-    const articleId = await stored(showing(SHOWN), (article) => {
+    it('answers whether an article shows one to its readers now: never one only a draft, an archived article or another product names', async () => {
+      const id = await stored(showing(SHOWN), (article) => {
+        expectOk(article.publish(ctx()));
+        expectOk(article.saveDraft(content(showing(PENDING)), ctx()));
+      });
+      await stored(showing(KEPT), (article) => {
+        expectOk(article.publish(ctx()));
+        expectOk(article.archive(ctx()));
+      });
+      await stored(naming(another, NOWHERE), (article) => expectOk(article.publish(ctx()))); // of the other kind
+      const shown = (fileId: string, productId = PRODUCT) => world.articles.publishesFile(productId, kind, fileId);
+      expect(await shown(SHOWN.toUpperCase(), PRODUCT.toUpperCase())).toBe(true);
+      for (const hidden of [PENDING, KEPT, NOWHERE, 'nada']) expect(await shown(hidden)).toBe(false);
+      expect(await shown(SHOWN, OTHER_PRODUCT)).toBe(false);
+      expect(await inTenant(OTHER_TENANT_ID, () => shown(SHOWN))).toBe(false);
+      const article = await load(id);
       expectOk(article.publish(ctx()));
-      expectOk(article.saveDraft(content(showing(PENDING, SHOWN)), ctx()));
+      expectOk(await world.articles.save(article));
+      expect([await shown(SHOWN), await shown(PENDING)]).toEqual([false, true]);
     });
-    await world.versions.add({ articleId, productId: PRODUCT, number: 1, content: content(showing(KEPT)), publishedAt: clock.now(), publishedBy: ANA });
-    expect([...(await world.articles.imagesNamed(PRODUCT, all))].sort()).toEqual([SHOWN, PENDING]);
-    expect(await world.articles.imagesNamed(PRODUCT, [NOWHERE, SHOWN])).toEqual([SHOWN]);
-    expect(await world.versions.imagesNamed(PRODUCT, all)).toEqual([KEPT]);
-    for (const named of [world.articles, world.versions]) {
-      expect(await named.imagesNamed(OTHER_PRODUCT, all)).toEqual([]);
-      expect(await named.imagesNamed(PRODUCT, [])).toEqual([]);
-      expect(await inTenant(OTHER_TENANT_ID, () => named.imagesNamed(PRODUCT, all))).toEqual([]);
-    }
+
+    it('says which ones the articles of a product, or their versions, still name', async () => {
+      const all = [SHOWN, PENDING, KEPT, NOWHERE];
+      const articleId = await stored(showing(SHOWN), (article) => {
+        expectOk(article.publish(ctx()));
+        expectOk(article.saveDraft(content(showing(PENDING, SHOWN)), ctx()));
+      });
+      await world.versions.add({ articleId, productId: PRODUCT, number: 1, content: content(showing(KEPT)), publishedAt: clock.now(), publishedBy: ANA });
+      await stored(naming(another, NOWHERE));
+      expect([...(await world.articles.filesNamed(PRODUCT, kind, all))].sort()).toEqual([SHOWN, PENDING]);
+      expect(await world.articles.filesNamed(PRODUCT, kind, [NOWHERE, SHOWN])).toEqual([SHOWN]);
+      expect(await world.versions.filesNamed(PRODUCT, kind, all)).toEqual([KEPT]);
+      for (const named of [world.articles, world.versions]) {
+        expect(await named.filesNamed(OTHER_PRODUCT, kind, all)).toEqual([]);
+        expect(await named.filesNamed(PRODUCT, kind, [])).toEqual([]);
+        expect(await inTenant(OTHER_TENANT_ID, () => named.filesNamed(PRODUCT, kind, all))).toEqual([]);
+      }
+    });
   });
 
   it('keeps every published version, each once, and lists them without their texts, the last one first', async () => {

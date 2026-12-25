@@ -1,4 +1,20 @@
-import type { Article, ArticleContent, ArticleEditors, ArticleListItem, ArticlePerson, ArticleReview, ArticleVersionList, CompleterList, KnowledgeAuthorList, LearningPathList, PublishedArticle, Topic } from '@tasuke/sdk';
+import type {
+  Article,
+  ArticleContent,
+  ArticleEditors,
+  ArticleListItem,
+  ArticlePerson,
+  ArticleReview,
+  ArticleVersionList,
+  ArticleVideoVersionQuality,
+  CompleterList,
+  KnowledgeAuthorList,
+  LearningPathList,
+  PublishedArticle,
+  StartArticleVideoRequest,
+  TemporaryAddress,
+  Topic,
+} from '@tasuke/sdk';
 import type { ConfigState } from '../components/ui/UiStateTag.vue';
 import { problemCode, problemField, problemReason } from './problem';
 import { nameMatches, topicSubtree } from './topic-tree';
@@ -14,7 +30,7 @@ export const MAX_ACADEMY_NAME = 80;
 export const MAX_ACADEMY_URL = 500;
 export const MAX_ARTICLE_TITLE = 120;
 export const MAX_ARTICLE_SUMMARY = 300;
-export const MAX_ARTICLE_TEXT = 25_000;
+export const MAX_ARTICLE_TEXT = 50_000;
 export const MAX_ARTICLE_TOPICS = 20;
 export const MAX_ARTICLE_IMAGE_BYTES = 5 * 1024 * 1024;
 export const ARTICLE_IMAGE_TYPES: readonly string[] = ['image/png', 'image/jpeg', 'image/webp'];
@@ -29,14 +45,16 @@ export function isAcademyUrl(text: string): boolean {
 /** The mark of each state (DESIGN.md, the Word-And-Mark State Rule): published is on, a draft is off, an archived one is out of use. */
 export const ARTICLE_STATE_MARK: Readonly<Record<ArticleStatus, ConfigState>> = { PUBLISHED: 'on', DRAFT: 'off', ARCHIVED: 'unavailable' };
 
-export type ArticleForm = { -readonly [K in keyof ArticleContent]: ArticleContent[K] };
+/** What an agent writes of an article; what the API adds when it is read (how long its videos last) is not. */
+type WrittenArticle = Omit<ArticleContent, 'videos'>;
+export type ArticleForm = { -readonly [K in keyof WrittenArticle]: WrittenArticle[K] };
 export type ArticleFormField = keyof ArticleForm;
 export const ARTICLE_FORM_FIELDS: readonly ArticleFormField[] = ['title', 'summary', 'text', 'topicIds', 'language'];
 
 export const emptyArticleForm = (language: string): ArticleForm => ({ title: '', summary: '', text: '', topicIds: [], language: language.startsWith('en') ? 'en' : 'es' });
 /** What is written of an article: its draft, or what is published when there are no changes. */
 export const writtenContent = (article: Pick<Article, 'draft' | 'published'>): ArticleContent | undefined => article.draft ?? article.published?.content;
-export const articleForm = ({ title, summary, text, topicIds, language }: ArticleContent): ArticleForm => ({ title, summary, text, topicIds: [...topicIds], language });
+export const articleForm = ({ title, summary, text, topicIds, language }: WrittenArticle): ArticleForm => ({ title, summary, text, topicIds: [...topicIds], language });
 
 const sameTopics = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((id) => b.includes(id));
 export const sameArticleForm = (a: ArticleForm, b: ArticleForm): boolean => a.title === b.title && a.summary === b.summary && a.text === b.text && a.language === b.language && sameTopics(a.topicIds, b.topicIds);
@@ -137,6 +155,8 @@ export async function attemptChange<T extends object, F extends string>(call: Pr
 
 /** Where an image of a product's articles is read; the API decides who reads it. */
 export const articleImageUrl = (productId: string, imageId: string): string => `/api/knowledge/products/${encodeURIComponent(productId)}/images/${encodeURIComponent(imageId)}`;
+/** Where the versions of a video of a product's articles are asked for, each with the address it is watched at. */
+export const articleVideoUrl = (productId: string, videoId: string): string => `/api/knowledge/products/${encodeURIComponent(productId)}/videos/${encodeURIComponent(videoId)}`;
 
 /** What changes the state of an article, publishing it apart: that has its own mark. */
 export type ArticleChange = 'archive' | 'restore' | 'discard-draft';
@@ -176,6 +196,10 @@ export function articleActions(api: KnowledgeApi) {
       body.append('file', file, 'image'); // the name of the file stays here: the API has no use for it
       return attempt(api(`/api/knowledge/products/${encodeURIComponent(productId)}/images`, { method: 'POST', body }));
     },
+    /** ADR-0170 §1: a video for the articles of the product goes straight to where the installation keeps them: it is announced, each version asks where it goes, and at the end the API looks at what arrived. */
+    startVideo: (productId: string, video: StartArticleVideoRequest) => attempt<{ readonly id: string }>(api(`/api/knowledge/products/${encodeURIComponent(productId)}/videos`, { method: 'POST', body: video })),
+    videoAddress: (productId: string, videoId: string, quality: ArticleVideoVersionQuality) => attempt<TemporaryAddress>(api(`${articleVideoUrl(productId, videoId)}/uploads`, { method: 'POST', body: { quality } })),
+    completeVideo: (productId: string, videoId: string) => attempt(api(`${articleVideoUrl(productId, videoId)}/completion`, { method: 'POST' })),
     /** Who else is editing. A failure says nobody: the notice is a courtesy, never a reason to stop writing. */
     announce: async (id: string): Promise<ArticleEditors['others']> => {
       try {

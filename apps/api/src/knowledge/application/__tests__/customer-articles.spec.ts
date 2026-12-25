@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { FakeKnowledgeCustomers } from '../../../../test/fakes/fake-knowledge-customers.js';
+import { InMemoryArticleVideoRepository } from '../../../../test/fakes/in-memory-article-file.repository.js';
 import { InMemoryArticleRepository } from '../../../../test/fakes/in-memory-article.repository.js';
 import { InMemoryKnowledgeSettingsRepository } from '../../../../test/fakes/in-memory-knowledge-settings.repository.js';
 import { InMemoryLearningProgressStore } from '../../../../test/fakes/in-memory-learning-progress.store.js';
@@ -12,10 +13,12 @@ import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { Ok } from '../../../shared/kernel/result.js';
 import { ArticleImageNotFoundError } from '../../domain/article-image.errors.js';
+import { ArticleVideoNotFoundError } from '../../domain/article-video.errors.js';
+import { newArticleVideo } from '../../domain/article-video.js';
 import { ArticleNotFoundError } from '../../domain/article.errors.js';
 import { Article } from '../../domain/article.js';
 import type { ArticleContent } from '../../domain/article.js';
-import { GetCustomerArticle, ReadCustomerArticleImage, SuggestArticles } from '../customer-articles.js';
+import { GetCustomerArticle, ReadCustomerArticleImage, SuggestArticles, WatchCustomerArticleVideo } from '../customer-articles.js';
 import type { CustomerArticlesDeps } from '../customer-articles.js';
 import { ArticleTermIndex } from '../article-term-index.js';
 
@@ -26,7 +29,7 @@ const GROUP = '00000000-0000-7000-8000-0000000000b1';
 const ALIAS = '00000000-0000-7000-8000-0000000000b2';
 const ACCESS = '00000000-0000-7000-8000-0000000000c1';
 const PASSWORDS = '00000000-0000-7000-8000-0000000000c2';
-const IMAGE = '00000000-0000-7000-8000-0000000000f1';
+const FILE = '00000000-0000-7000-8000-0000000000f1';
 const ANA = '00000000-0000-7000-8000-0000000000e1';
 
 const customer: ActorRef = { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: ANA, productId: PRODUCT, companyScope: false };
@@ -38,6 +41,7 @@ describe('the articles of a customer', () => {
   let settings: InMemoryKnowledgeSettingsRepository;
   let clock: FakeClock;
   let progress: InMemoryLearningProgressStore;
+  let videos: InMemoryArticleVideoRepository;
   let deps: CustomerArticlesDeps;
   const ids = new FakeIdGenerator();
   const ctx = () => new DefaultDomainContextFactory(clock, ids).create({ actor: { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ANA, tenantAdmin: false, memberships: [], teamIds: [] } });
@@ -65,6 +69,7 @@ describe('the articles of a customer', () => {
     settings = new InMemoryKnowledgeSettingsRepository();
     clock = new FakeClock(new Date('2026-12-24T12:00:00.000Z'));
     progress = new InMemoryLearningProgressStore();
+    videos = new InMemoryArticleVideoRepository();
     deps = {
       articles,
       settings,
@@ -111,7 +116,7 @@ describe('the articles of a customer', () => {
       expect(await suggest({ topicId: ACCESS })).toEqual([id]);
       clock.advance({ minutes: 1 });
       expect(await suggest({ topicId: ACCESS })).toEqual([]);
-      expect(expectOk(await new GetCustomerArticle({ ...deps, progress }).execute({ actor: customer, articleId: id })).id).toBe(id); // still readable
+      expect(expectOk(await new GetCustomerArticle({ ...deps, progress, videos }).execute({ actor: customer, articleId: id })).id).toBe(id); // still readable
     });
 
     it('come from the product of the alias a customer of a group chose, and start with its topic', async () => {
@@ -144,11 +149,18 @@ describe('the articles of a customer', () => {
   });
 
   describe('opened', () => {
-    const read = (articleId: string, actor: ActorRef = customer) => new GetCustomerArticle({ ...deps, progress }).execute({ actor, articleId });
+    const read = (articleId: string, actor: ActorRef = customer) => new GetCustomerArticle({ ...deps, progress, videos }).execute({ actor, articleId });
 
     it('says what is published, and nothing of who wrote it', async () => {
       const id = await published();
-      expect(expectOk(await read(id.toUpperCase()))).toEqual({ id, title: 'Cambiar la clave', summary: 'Los pasos.', text: 'Abre **tu perfil**.', language: 'es', number: 1, completion: null });
+      expect(expectOk(await read(id.toUpperCase()))).toEqual({ id, title: 'Cambiar la clave', summary: 'Los pasos.', text: 'Abre **tu perfil**.', language: 'es', number: 1, completion: null, videos: [] });
+    });
+
+    it('says how long the videos of its text last (ADR-0170 §1)', async () => {
+      const video = expectOk(newArticleVideo({ productId: PRODUCT, duration: 95, versions: [{ quality: '720p', width: 1280, height: 720, size: 10 }] }, ctx()));
+      await videos.add(video);
+      await videos.markReady(video.id, clock.now());
+      expect(expectOk(await read(await published({ text: `![Cómo se paga](video:${video.id})` }))).videos).toEqual([{ id: video.id, duration: 95 }]);
     });
 
     it('says when they completed it, and that it changed since (ADR-0170 §5)', async () => {
@@ -170,7 +182,7 @@ describe('the articles of a customer', () => {
     });
 
     it.each<[string, () => Promise<[string, ActorRef?]>]>([
-      ['one that does not exist', () => Promise.resolve([IMAGE])],
+      ['one that does not exist', () => Promise.resolve([FILE])],
       ['what is not an id', () => Promise.resolve(['nada'])],
       ['one of another product', async () => [await published({}, OTHER_PRODUCT)]],
       ['one that is archived', async () => {
@@ -189,29 +201,34 @@ describe('the articles of a customer', () => {
     });
   });
 
-  describe('their images', () => {
+  describe('their images and videos', () => {
     const asked: string[] = [];
-    const images = {
-      published: (tenantId: string, productId: string, imageId: string) => {
-        asked.push(`${tenantId}/${productId}/${imageId}`);
-        return Promise.resolve(Ok({ size: 1, content: Readable.from([Uint8Array.of(1)]) }));
+    const showing = <T>(given: T) => ({
+      published: (tenantId: string, productId: string, fileId: string) => {
+        asked.push(`${tenantId}/${productId}/${fileId}`);
+        return Promise.resolve(Ok(given));
       },
-    };
-    const read = (articleId: string, actor: ActorRef = customer) => new ReadCustomerArticleImage({ ...deps, images }).execute({ actor, articleId, imageId: IMAGE });
+    });
+    const image = (articleId: string, actor: ActorRef) => new ReadCustomerArticleImage({ ...deps, images: showing({ size: 1, content: Readable.from([Uint8Array.of(1)]) }) }).execute({ actor, articleId, imageId: FILE });
+    const video = (articleId: string, actor: ActorRef) => new WatchCustomerArticleVideo({ ...deps, videos: showing({ id: FILE, duration: 1, versions: [] }) }).execute({ actor, articleId, videoId: FILE });
     beforeEach(() => void asked.splice(0));
 
     it('are those that the product of the article publishes', async () => {
       const [own, other] = [await published(), await published({}, OTHER_PRODUCT)];
-      expectOk(await read(own));
-      expectOk(await read(other, ofGroup));
-      expect(asked).toEqual([`${TEST_TENANT_ID}/${PRODUCT}/${IMAGE}`, `${TEST_TENANT_ID}/${OTHER_PRODUCT}/${IMAGE}`]);
+      expectOk(await image(own, customer));
+      expectOk(await image(other, ofGroup));
+      expectOk(await video(own, customer));
+      expectOk(await video(other, ofGroup));
+      const both = [`${TEST_TENANT_ID}/${PRODUCT}/${FILE}`, `${TEST_TENANT_ID}/${OTHER_PRODUCT}/${FILE}`];
+      expect(asked).toEqual([...both, ...both]);
     });
 
     it('are not found without an article the customer reads', async () => {
       const archived = await published();
       await change(archived, (article) => expectOk(article.archive(ctx())));
-      for (const [articleId, actor] of [[await published({}, OTHER_PRODUCT), customer], [await published({}, FOREIGN_PRODUCT), ofGroup], [archived, customer], [IMAGE, customer], ['nada', customer]] as const) {
-        expectErr(await read(articleId, actor), ArticleImageNotFoundError);
+      for (const [articleId, actor] of [[await published({}, OTHER_PRODUCT), customer], [await published({}, FOREIGN_PRODUCT), ofGroup], [archived, customer], [FILE, customer], ['nada', customer]] as const) {
+        expectErr(await image(articleId, actor), ArticleImageNotFoundError);
+        expectErr(await video(articleId, actor), ArticleVideoNotFoundError);
       }
       expect(asked).toEqual([]);
     });

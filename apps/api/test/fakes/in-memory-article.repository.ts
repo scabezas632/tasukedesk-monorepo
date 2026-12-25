@@ -1,4 +1,5 @@
-import { Article, articleImageIdsOf } from '../../src/knowledge/domain/article.js';
+import type { ArticleFileKind } from '../../src/knowledge/domain/article-file.js';
+import { Article, articleFileIdsOf } from '../../src/knowledge/domain/article.js';
 import type { ArticleContent, ArticleSnapshot } from '../../src/knowledge/domain/article.js';
 import type { ArticleHead, ArticleListRow, ArticleRepository, ArticleVersion, ArticleVersionRepository } from '../../src/knowledge/domain/article.repository.js';
 import { ConcurrencyError } from '../../src/shared/kernel/domain-error.js';
@@ -10,9 +11,9 @@ import { TenantRows } from '../in-memory/tenant-rows.js';
 
 const headOf = ({ title, summary, topicIds, language }: ArticleContent): ArticleHead => ({ title, summary, topicIds: [...topicIds], language });
 
-/** Of the images asked for, those these contents name. */
-const namedIn = (contents: ReadonlyArray<ArticleContent | null | undefined>, asked: readonly string[]): readonly string[] => {
-  const named = new Set(contents.flatMap((content) => articleImageIdsOf(content?.text ?? '')));
+/** Of the files asked for, those these contents name. */
+const namedIn = (contents: ReadonlyArray<ArticleContent | null | undefined>, kind: ArticleFileKind, asked: readonly string[]): readonly string[] => {
+  const named = new Set(contents.flatMap((content) => articleFileIdsOf(content?.text ?? '')[kind]));
   return asked.filter((id) => named.has(id));
 };
 
@@ -74,12 +75,12 @@ export class InMemoryArticleRepository implements ArticleRepository {
     return Promise.resolve(this.of(productId).filter((row) => [row.draft, row.published?.content].some((content) => content?.topicIds.includes(topic))).map((row) => row.id));
   }
 
-  publishesImage(productId: string, imageId: string): Promise<boolean> {
-    return Promise.resolve(namedIn(this.of(productId).map((row) => row.published?.content), [canonicalUuid(imageId) ?? '']).length > 0);
+  publishesFile(productId: string, kind: ArticleFileKind, fileId: string): Promise<boolean> {
+    return Promise.resolve(namedIn(this.of(productId).map((row) => row.published?.content), kind, [canonicalUuid(fileId) ?? '']).length > 0);
   }
 
-  imagesNamed(productId: string, imageIds: readonly string[]): Promise<readonly string[]> {
-    return Promise.resolve(namedIn(this.of(productId).flatMap((row) => [row.draft, row.published?.content]), imageIds));
+  filesNamed(productId: string, kind: ArticleFileKind, fileIds: readonly string[]): Promise<readonly string[]> {
+    return Promise.resolve(namedIn(this.of(productId).flatMap((row) => [row.draft, row.published?.content]), kind, fileIds));
   }
 
   private of(productId: string): ArticleSnapshot[] {
@@ -109,8 +110,8 @@ export class InMemoryArticleVersionRepository implements ArticleVersionRepositor
     return Promise.resolve(row === undefined ? None : Some(row));
   }
 
-  imagesNamed(productId: string, imageIds: readonly string[]): Promise<readonly string[]> {
+  filesNamed(productId: string, kind: ArticleFileKind, fileIds: readonly string[]): Promise<readonly string[]> {
     const rows = this.rows.values().filter((row) => row.productId === canonicalUuid(productId));
-    return Promise.resolve(namedIn(rows.map((row) => row.content), imageIds));
+    return Promise.resolve(namedIn(rows.map((row) => row.content), kind, fileIds));
   }
 }

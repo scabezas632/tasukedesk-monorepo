@@ -43,11 +43,10 @@ import { ApiProblems } from '../../../shared/infrastructure/http/openapi/api-pro
 import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
 import { AnnounceArticleEditing, LeaveArticleEditing } from '../../application/article-editing.js';
 import { GetArticle, GetArticleVersion, ListArticles, ListArticleVersions } from '../../application/article-reading.js';
-import type { PublishedArticleView } from '../../application/article-reading.js';
+import type { ArticleContentView as ArticleContent, PublishedArticleView } from '../../application/article-reading.js';
 import { ChangeArticleReview, RenewArticle } from '../../application/article-review.js';
 import { ArchiveArticle, CreateArticle, DiscardArticleDraft, PublishArticle, RestoreArticle, SaveArticleDraft } from '../../application/article-writing.js';
 import { ListArticleCompleters } from '../../application/learning-path-reading.js';
-import type { ArticleContent } from '../../domain/article.js';
 import { completerList } from './completion.views.js';
 
 /** The id of an article in a path: any text up to a bound; what is not an id is a 404, the same as an id that does not exist. */
@@ -56,7 +55,7 @@ type ArticlePath = z.infer<typeof articlePath>;
 const versionPath = z.object({ id: z.string().min(1).max(100), number: z.coerce.number().int().min(1).max(1_000_000) });
 type VersionPath = z.infer<typeof versionPath>;
 
-const contentOf = ({ title, summary, text, topicIds, language }: ArticleContent): ArticleContentView => ({ title, summary, text, topicIds: [...topicIds], language });
+const contentOf = ({ title, summary, text, topicIds, language, videos }: ArticleContent): ArticleContentView => ({ title, summary, text, topicIds: [...topicIds], language, videos: [...videos] });
 const publishedOf = ({ number, content, publishedAt, publishedBy }: PublishedArticleView): PublishedArticle => ({ number, content: contentOf(content), publishedAt: publishedAt.toISOString(), publishedBy });
 
 /**

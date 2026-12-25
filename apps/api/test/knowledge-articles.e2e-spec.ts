@@ -1,4 +1,4 @@
-import { articleEditorsSchema, articleImageSchema, articleListSchema, MAX_ARTICLE_IMAGE_BYTES, articleSchema, articleVersionListSchema, knowledgeAuthorListSchema, knowledgeTopicListSchema, publishedArticleSchema } from '@tasuke/contracts';
+import { articleEditorsSchema, articleImageSchema, articleListSchema, MAX_ARTICLE_IMAGE_BYTES, articleSchema, articleVersionListSchema, knowledgeAuthorListSchema, knowledgeProductListSchema, knowledgeTopicListSchema, publishedArticleSchema } from '@tasuke/contracts';
 import type { Article } from '@tasuke/contracts';
 import sharp from 'sharp';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -10,7 +10,8 @@ import { AGENT_TOKENS } from '../src/identity/identity.tokens.js';
 import { AddTopic } from '../src/products/application/add-topic.js';
 import { DeleteTopic } from '../src/products/application/delete-topic.js';
 import { GetTopicUsages } from '../src/products/application/get-topic-usages.js';
-import { SweepUnusedArticleImages } from '../src/knowledge/application/sweep-unused-article-images.js';
+import type { SweepUnusedArticleFiles } from '../src/knowledge/application/sweep-unused-article-files.js';
+import { ARTICLE_FILE_SWEEPS } from '../src/knowledge/knowledge.tokens.js';
 import { TENANT_CONTEXT } from '../src/shared/infrastructure/tenancy/tenancy.tokens.js';
 import type { TenantContext } from '../src/shared/infrastructure/tenancy/tenant-context.js';
 import { FILES } from './support/files.js';
@@ -252,7 +253,7 @@ describe('the articles of Dojo through the app (ADR-0170 §1)', () => {
       expect((await article(author, id)).version).toBe(1);
 
       await w.connection.collection('article_images').updateMany({}, { $set: { usedAt: new Date(0) } });
-      await w.app.get<TenantContext>(TENANT_CONTEXT).run(TEST_TENANT_ID, () => w.app.get(SweepUnusedArticleImages).execute(TEST_TENANT_ID));
+      await w.app.get<TenantContext>(TENANT_CONTEXT).run(TEST_TENANT_ID, () => w.app.get<{ image: SweepUnusedArticleFiles }>(ARTICLE_FILE_SWEEPS).image.execute(TEST_TENANT_ID));
       await see(author, named).expect(200);
       await see(author, unnamed).expect(404);
       expect(await w.connection.collection('article_images.files').countDocuments()).toBe(1);
@@ -266,5 +267,13 @@ describe('the articles of Dojo through the app (ADR-0170 §1)', () => {
       const said = JSON.stringify(await Promise.all(['outbox', 'audit_entries', 'article_images', 'article_images.files'].map((name) => w.connection.collection(name).find({}).toArray())));
       for (const secret of ['Canary file name', 'attachment:', 'Foto']) expect(said).not.toContain(secret);
     });
+  });
+
+  it('takes no video in an installation that keeps none, and says so (ADR-0170 §1)', async () => {
+    expect(knowledgeProductListSchema.parse((await w.as(w.http.get('/v1/knowledge/products'), author).expect(200)).body)).toMatchObject({ items: [{ id: w.productA, access: 'AUTHOR' }], videos: false });
+    const start = (who: Headers) => w.as(w.http.post(`/v1/knowledge/products/${w.productA}/videos`), who).send({ duration: 60, versions: [{ quality: '480p', width: 854, height: 480, size: 1000 }] });
+    expect(w.problem(await start(author).expect(409)).code).toBe('ARTICLE_VIDEOS_NOT_CONFIGURED');
+    expect(w.problem(await start(w.agent(w.ada)).expect(403)).code).toBe('ARTICLE_NOT_ALLOWED');
+    expect(w.problem(await create(author, { text: `![Video](video:${UNKNOWN})` }).expect(422))).toMatchObject({ code: 'INVALID_ARTICLE', field: 'text', reason: 'VIDEO_NOT_FOUND' });
   });
 });

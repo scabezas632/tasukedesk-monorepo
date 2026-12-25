@@ -2,7 +2,7 @@
 // customer tokens the way a product backend would, and answers `/v1/...` either with the in-memory fake (default) or by
 // proxying to a running Tasuke Desk API on the same origin. DEVELOPMENT AND TESTS ONLY; never shipped.
 import { createPublicKey, randomUUID } from 'node:crypto';
-import { createReadStream, existsSync, statSync } from 'node:fs';
+import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
 import { createServer, request as httpRequest } from 'node:http';
 import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -77,6 +77,26 @@ const CUSTOMER = /^[a-z0-9-]{1,40}$/;
 function serveFile(response: ServerResponse, path: string): void {
   response.writeHead(200, { 'content-type': TYPES[extname(path)] ?? 'application/octet-stream', 'cache-control': 'no-store' });
   createReadStream(path).pipe(response);
+}
+
+/**
+ * The store of the videos of the academy (ADR-0170 §1), which is not the API: every version of `demo-video.webm`, by ranges, as S3 serves them. The browser tests ask with `?hold=<bytes>` for a
+ * connection that stops there without closing, and with `?expired` for an address that no longer works.
+ */
+function serveVideo({ headers }: IncomingMessage, response: ServerResponse, query: URLSearchParams): void {
+  if (query.has('expired')) return void response.writeHead(403, { 'content-type': 'application/xml' }).end('<Error><Code>AccessDenied</Code></Error>');
+  const video = readFileSync(resolve(packageRoot, 'dev', 'demo-video.webm'));
+  const [, from = '0', to = ''] = /^bytes=(\d+)-(\d*)$/.exec(headers.range ?? '') ?? [];
+  const [start, end] = [Number(from), to === '' ? video.length - 1 : Math.min(Number(to), video.length - 1)];
+  response.writeHead(headers.range === undefined ? 200 : 206, {
+    'content-type': 'video/webm',
+    'accept-ranges': 'bytes',
+    'content-length': end - start + 1,
+    ...(headers.range === undefined ? {} : { 'content-range': `bytes ${start}-${end}/${video.length}` }),
+  });
+  const hold = Number(query.get('hold') ?? video.length);
+  if (hold > end) response.end(video.subarray(start, end + 1));
+  else response.write(video.subarray(start, Math.max(start, hold)));
 }
 
 /** The file a static URL names, or `undefined` when it is outside the served folders or missing. */
@@ -174,6 +194,7 @@ export async function startDevServer(options: DevServerOptions): Promise<DevServ
       response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ keys: [jwk] }));
       return;
     }
+    if (/^\/demo\/videos\/\d+p\.webm$/.test(url.pathname)) return serveVideo(request, response, url.searchParams);
     const path = url.pathname === '/' ? resolve(packageRoot, 'demo', 'index.html') : staticFile(url.pathname);
     if (path === undefined) return void response.writeHead(404, { 'content-type': 'text/plain' }).end('Not found');
     serveFile(response, path);

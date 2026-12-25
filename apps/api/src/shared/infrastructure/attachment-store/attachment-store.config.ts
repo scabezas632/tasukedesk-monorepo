@@ -1,4 +1,5 @@
 import { S3Client } from '@aws-sdk/client-s3';
+import type { S3ClientConfig } from '@aws-sdk/client-s3';
 import { registerAs } from '@nestjs/config';
 import { InvalidEnvironmentError } from '../../../config/env.js';
 
@@ -37,8 +38,8 @@ export interface StoreSelection {
 /** A variable without the spaces around it; empty when it is unset. */
 export const readVariable = (env: NodeJS.ProcessEnv, variable: string): string => env[variable]?.trim() ?? '';
 
-/** The S3 settings under `<variables>_BUCKET`, `_REGION`, `_PREFIX`, `_KMS_KEY_ID` and `_ENDPOINT`: the same shape and rules for the current store and the previous one. */
-function s3Of(env: NodeJS.ProcessEnv, variables: 'ATTACHMENT_S3' | 'ATTACHMENT_PREVIOUS_S3'): S3AttachmentsConfig {
+/** The S3 settings under `<variables>_BUCKET`, `_REGION`, `_PREFIX`, `_KMS_KEY_ID` and `_ENDPOINT`: the same shape and rules for every store there is. */
+export function s3Of(env: NodeJS.ProcessEnv, variables: 'ATTACHMENT_S3' | 'ATTACHMENT_PREVIOUS_S3' | 'ARTICLE_VIDEO_S3', defaultPrefix = 'attachments'): S3AttachmentsConfig {
   const name = (suffix: string): string => `${variables}_${suffix}`;
   const bucket = readVariable(env, name('BUCKET'));
   const region = readVariable(env, name('REGION'));
@@ -46,7 +47,7 @@ function s3Of(env: NodeJS.ProcessEnv, variables: 'ATTACHMENT_S3' | 'ATTACHMENT_P
   if (missing.length > 0) throw new InvalidEnvironmentError(missing);
   if (!/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/.test(bucket)) throw new InvalidEnvironmentError([name('BUCKET')]);
   if (!/^[a-z]{2}(-[a-z0-9]+)+-\d$/.test(region)) throw new InvalidEnvironmentError([name('REGION')]);
-  const rawPrefix = env[name('PREFIX')] === undefined ? 'attachments' : readVariable(env, name('PREFIX'));
+  const rawPrefix = env[name('PREFIX')] === undefined ? defaultPrefix : readVariable(env, name('PREFIX'));
   const prefix = rawPrefix.replace(/^\/+|\/+$/g, '');
   if (prefix.length > 200 || !/^[A-Za-z0-9!_.*'()/-]*$/.test(prefix) || prefix.split('/').some((segment) => segment === '' && prefix !== '')) throw new InvalidEnvironmentError([name('PREFIX')]);
   const kmsKeyId = readVariable(env, name('KMS_KEY_ID'));
@@ -90,7 +91,8 @@ export function currentStoreConfigOf(config: StoreSelection): AttachmentStoreCon
 }
 
 /** The client of an S3 store, with the default credential chain of the SDK (IRSA on EKS, no static keys). An S3-compatible endpoint is addressed path-style. */
-export const s3ClientOf = (s3: S3AttachmentsConfig): S3Client => new S3Client({ region: s3.region, ...(s3.endpoint === undefined ? {} : { endpoint: s3.endpoint, forcePathStyle: true }) });
+export const s3ClientOf = (s3: S3AttachmentsConfig, settings: Pick<S3ClientConfig, 'requestChecksumCalculation'> = {}): S3Client =>
+  new S3Client({ region: s3.region, ...(s3.endpoint === undefined ? {} : { endpoint: s3.endpoint, forcePathStyle: true }), ...settings });
 
 /** The host (and port) of an S3-compatible endpoint, without its scheme or any credentials it embeds. */
 function endpointHostOf(endpoint: string): string {

@@ -1,10 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { ArticleListItem, ArticleReview, Topic } from '@tasuke/sdk';
+import type { ArticleContent, ArticleListItem, ArticleReview, Topic } from '@tasuke/sdk';
 import { articleAccessAllows } from '../article-access';
-import { articleActions, articleFormErrors, articleOwners, emptyArticleForm, EVERY_ARTICLE, NO_OWNER, reviewDays, sameArticleForm, sameWriting, shownArticles, writtenContent } from '../articles';
+import { articleActions, articleForm, articleFormErrors, articleOwners, articleVideoUrl, emptyArticleForm, EVERY_ARTICLE, NO_OWNER, reviewDays, sameArticleForm, sameWriting, shownArticles, writtenContent } from '../articles';
 import type { ArticleForm, KnowledgeApi } from '../articles';
 
 const form = (overrides: Partial<ArticleForm> = {}): ArticleForm => ({ title: 'Cambiar la clave', summary: 'Los pasos', text: 'Texto', topicIds: ['t1'], language: 'es', ...overrides });
+const content = (overrides: Partial<ArticleContent> = {}): ArticleContent => ({ ...form(), language: 'es', videos: [], ...overrides });
 const topic = (id: string, parentTopicId: string | null = null): Topic => ({ id, productId: 'p', name: id, parentTopicId, depth: parentTopicId === null ? 1 : 2, archived: false });
 
 describe('the form of an article (ADR-0170 §1)', () => {
@@ -21,6 +22,7 @@ describe('the form of an article (ADR-0170 §1)', () => {
   it('counts characters as the API does', () => {
     expect(articleFormErrors(form({ title: '😀'.repeat(120) }), { publishing: false, hasTopics: true })).toEqual({});
     expect(articleFormErrors(form({ title: 'x'.repeat(121), summary: 'x'.repeat(301) }), { publishing: true, hasTopics: true })).toEqual({ title: 'TOO_LONG', summary: 'TOO_LONG' });
+    expect([50_000, 50_001].map((size) => articleFormErrors(form({ text: 'x'.repeat(size) }), { publishing: true, hasTopics: true }))).toEqual([{}, { text: 'TOO_LONG' }]); // the transcript of half an hour fits
   });
 
   it('is the same with its topics in another order', () => {
@@ -29,9 +31,10 @@ describe('the form of an article (ADR-0170 §1)', () => {
   });
 
   it('starts from the draft, or from what is published without one', () => {
-    const published = { number: 1, content: form({ title: 'Publicado' }), publishedAt: '', publishedBy: null };
-    expect(writtenContent({ draft: form({ title: 'Borrador' }), published })?.title).toBe('Borrador');
+    const published = { number: 1, content: content({ title: 'Publicado' }), publishedAt: '', publishedBy: null };
+    expect(writtenContent({ draft: content({ title: 'Borrador' }), published })?.title).toBe('Borrador');
     expect(writtenContent({ draft: null, published })?.title).toBe('Publicado');
+    expect(articleForm(content({ videos: [{ id: 'v1', duration: 90 }] }))).toEqual(form()); // what the API adds is not written back
   });
 });
 
@@ -78,10 +81,10 @@ describe('until when an article is valid (ADR-0170 §3)', () => {
   });
 
   it('tells a change of its validity from one of what is written', () => {
-    const published = { number: 2, content: form(), publishedAt: '', publishedBy: null };
-    const read = { status: 'PUBLISHED' as const, draft: form({ title: 'Borrador' }), published };
-    expect(sameWriting(read, { ...read, draft: form({ title: 'Borrador' }) })).toBe(true);
-    for (const change of [{ draft: null }, { draft: form() }, { status: 'ARCHIVED' as const }, { published: { ...published, number: 3 } }]) expect(sameWriting(read, { ...read, ...change })).toBe(false);
+    const published = { number: 2, content: content(), publishedAt: '', publishedBy: null };
+    const read = { status: 'PUBLISHED' as const, draft: content({ title: 'Borrador' }), published };
+    expect(sameWriting(read, { ...read, draft: content({ title: 'Borrador' }) })).toBe(true);
+    for (const change of [{ draft: null }, { draft: content() }, { status: 'ARCHIVED' as const }, { published: { ...published, number: 3 } }]) expect(sameWriting(read, { ...read, ...change })).toBe(false);
   });
 });
 
@@ -125,6 +128,22 @@ describe('the calls of an article', () => {
     const actions = articleActions((url) => Promise.resolve(answers[url]));
     expect(await actions.completedBy('x1')).toBe(12);
     expect(await actions.pathsOf('p1', 'x1')).toEqual(['Cobros']);
+  });
+
+  it('announces a video, asks where each of its versions goes, and says that they were sent (ADR-0170 §1)', async () => {
+    const address = { method: 'PUT', url: 'https://store.example/v', headers: {}, expiresAt: '' };
+    const api = vi.fn<KnowledgeApi>((url) => (url.endsWith('/completion') ? Promise.reject(Object.assign(new Error('refused'), { data: { data: { code: 'ARTICLE_VIDEO_INCOMPLETE' } } })) : Promise.resolve(url.endsWith('/uploads') ? address : { id: 'v1' })));
+    const actions = articleActions(api);
+    const video = { duration: 90, versions: [{ quality: '480p' as const, width: 854, height: 480, size: 1000 }] };
+    expect(await actions.startVideo('p/1', video)).toEqual({ ok: true, id: 'v1' });
+    expect(await actions.videoAddress('p/1', 'v1', '480p')).toEqual({ ok: true, ...address });
+    expect(await actions.completeVideo('p/1', 'v1')).toEqual({ ok: false, code: 'ARTICLE_VIDEO_INCOMPLETE' });
+    expect(api.mock.calls).toEqual([
+      ['/api/knowledge/products/p%2F1/videos', { method: 'POST', body: video }],
+      ['/api/knowledge/products/p%2F1/videos/v1/uploads', { method: 'POST', body: { quality: '480p' } }],
+      ['/api/knowledge/products/p%2F1/videos/v1/completion', { method: 'POST' }],
+    ]);
+    expect(articleVideoUrl('p/1', 'v1')).toBe('/api/knowledge/products/p%2F1/videos/v1');
   });
 
   it('never fails for the notice of who else is editing', async () => {

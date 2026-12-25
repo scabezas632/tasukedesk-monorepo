@@ -399,7 +399,8 @@ mismo origen que el producto pone en `api-url` ([ADR-0113](adr/0113-distribuir-e
   o gzip si el navegador lo acepta. El archivo servido no trae mapa de fuentes; el mapa se adjunta a la Release.
 - **CSP de la página:** `script-src` con el origen de la API (el archivo), `connect-src` con el mismo origen (las
   llamadas), `img-src` con el origen público de la API (los logos) y `img-src data: blob:` (el arte de Tasu y las
-  imágenes de una respuesta).
+  imágenes de una respuesta). Si los artículos llevan videos, también `media-src` con la dirección de su almacén
+  ([13](13-instalacion/03-configuracion.md#videos-de-los-artículos)).
 
 Los elementos son:
 
@@ -484,6 +485,9 @@ Los elementos son:
   - **El avance** se guarda cuando el cliente pulsa «Marcar como leído» (`PUT /v1/me/articles/:id/completion`). Junto al
     botón, antes de la primera vez, la academia le avisa que el equipo del producto y su empresa pueden ver qué completó. Es
     de la persona que nombra el token, no del navegador: lo encuentra en su próxima visita mientras `sub` no cambie.
+  - **Los videos** se piden recién cuando el cliente los pulsa, y el navegador los toma directo del almacén de la instalación,
+    con una dirección temporal. «Automática» elige la calidad según la conexión y pasa a una más liviana si el video se
+    corta; el cliente también puede elegirla.
   - **El enlace a un artículo** es la dirección de esa página con `?tasuke-article=<id>`. La academia lo lee al empezar y
     nunca escribe la dirección: avisa con `tasuke:article-opened` y `tasuke:article-closed`, y la página decide. El README
     del paquete trae el ejemplo completo.

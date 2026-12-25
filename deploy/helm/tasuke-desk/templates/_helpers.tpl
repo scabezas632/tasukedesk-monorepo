@@ -150,7 +150,7 @@ Environment of the API image, shared by the API Deployment and the migrations Jo
 (api.existingSecret); a name defined here wins over the same key in the Secret.
 */}}
 {{- define "tasuke.apiEnv" -}}
-{{- include "tasuke.assertNotReserved" (dict "env" .Values.api.env "key" "api" "reserved" (list "PORT" "NO_COLOR" "PUBLIC_URL" "API_PUBLIC_URL" "PROBLEM_TYPE_BASE_URI" "TRUSTED_PROXIES" "MIGRATIONS_AUTO_RUN" "ATTACHMENT_STORE" "ATTACHMENT_S3_BUCKET" "ATTACHMENT_S3_REGION" "ATTACHMENT_S3_PREFIX" "ATTACHMENT_S3_KMS_KEY_ID" "ATTACHMENT_S3_ENDPOINT" "ATTACHMENT_STORE_PREVIOUS" "ATTACHMENT_PREVIOUS_S3_BUCKET" "ATTACHMENT_PREVIOUS_S3_REGION" "ATTACHMENT_PREVIOUS_S3_PREFIX" "ATTACHMENT_PREVIOUS_S3_KMS_KEY_ID" "ATTACHMENT_PREVIOUS_S3_ENDPOINT" "GMAIL_OAUTH_CLIENT_ID" "GMAIL_OAUTH_REDIRECT_URI" "GMAIL_POLL_INTERVAL_SECONDS" "METRICS_ENABLED" "METRICS_PORT" "METRICS_HOST")) }}
+{{- include "tasuke.assertNotReserved" (dict "env" .Values.api.env "key" "api" "reserved" (list "PORT" "NO_COLOR" "PUBLIC_URL" "API_PUBLIC_URL" "PROBLEM_TYPE_BASE_URI" "TRUSTED_PROXIES" "MIGRATIONS_AUTO_RUN" "ATTACHMENT_STORE" "ATTACHMENT_S3_BUCKET" "ATTACHMENT_S3_REGION" "ATTACHMENT_S3_PREFIX" "ATTACHMENT_S3_KMS_KEY_ID" "ATTACHMENT_S3_ENDPOINT" "ATTACHMENT_STORE_PREVIOUS" "ATTACHMENT_PREVIOUS_S3_BUCKET" "ATTACHMENT_PREVIOUS_S3_REGION" "ATTACHMENT_PREVIOUS_S3_PREFIX" "ATTACHMENT_PREVIOUS_S3_KMS_KEY_ID" "ATTACHMENT_PREVIOUS_S3_ENDPOINT" "ARTICLE_VIDEO_STORE" "ARTICLE_VIDEO_S3_BUCKET" "ARTICLE_VIDEO_S3_REGION" "ARTICLE_VIDEO_S3_PREFIX" "ARTICLE_VIDEO_S3_KMS_KEY_ID" "ARTICLE_VIDEO_S3_ENDPOINT" "GMAIL_OAUTH_CLIENT_ID" "GMAIL_OAUTH_REDIRECT_URI" "GMAIL_POLL_INTERVAL_SECONDS" "METRICS_ENABLED" "METRICS_PORT" "METRICS_HOST")) }}
 {{- range $name, $value := .Values.api.env }}
 - name: {{ $name }}
   value: {{ $value | toString | quote }}
@@ -172,6 +172,7 @@ Environment of the API image, shared by the API Deployment and the migrations Jo
 - name: TRUSTED_PROXIES
   value: {{ required "api.trustedProxies is required: the CIDRs of the ALB's subnets and of the subnets the panel pods get their addresses from, never the whole VPC (docs/15)" .Values.api.trustedProxies | quote }}
 {{ include "tasuke.attachmentsEnv" . }}
+{{- include "tasuke.articleVideosEnv" . }}
 {{ include "tasuke.gmailEnv" . }}
 {{- if .Values.api.metrics.enabled }}
 - name: METRICS_ENABLED
@@ -282,6 +283,30 @@ float64, whose toString is "9464"; a string with anything but digits is refused.
 - name: ATTACHMENT_PREVIOUS_S3_ENDPOINT
   value: {{ . | quote }}
 {{- end }}
+{{- end }}
+{{- end }}
+{{- end }}
+
+{{- /* ADR-0170 §1: where the videos of the academy's articles live. Empty: no videos can be uploaded. */ -}}
+{{- define "tasuke.articleVideosEnv" -}}
+{{- $v := .Values.api.articleVideos -}}
+{{- with $v.store }}
+{{- if ne . "s3" }}{{ fail "api.articleVideos.store must be empty or s3" }}{{ end }}
+- name: ARTICLE_VIDEO_STORE
+  value: {{ . | quote }}
+- name: ARTICLE_VIDEO_S3_BUCKET
+  value: {{ required "api.articleVideos.s3.bucket is required with the s3 store" $v.s3.bucket | quote }}
+- name: ARTICLE_VIDEO_S3_REGION
+  value: {{ required "api.articleVideos.s3.region is required with the s3 store" $v.s3.region | quote }}
+- name: ARTICLE_VIDEO_S3_PREFIX
+  value: {{ $v.s3.prefix | default "" | quote }}
+{{- with $v.s3.kmsKeyId }}
+- name: ARTICLE_VIDEO_S3_KMS_KEY_ID
+  value: {{ . | quote }}
+{{- end }}
+{{- with $v.s3.endpoint }}
+- name: ARTICLE_VIDEO_S3_ENDPOINT
+  value: {{ . | quote }}
 {{- end }}
 {{- end }}
 {{- end }}

@@ -14,6 +14,7 @@ export const CHECK_TITLES: Readonly<Record<DoctorCheck, string>> = {
   migrations: 'Migraciones',
   clock: 'Reloj',
   attachments: 'Adjuntos',
+  videos: 'Videos de artículos',
   'sign-in': 'Ingreso de agentes',
   mailboxes: 'Casillas de correo',
   'public-url': 'Dirección pública',
@@ -58,6 +59,13 @@ export const NOTES = {
         ? `El almacén de adjuntos (${show(f, 'store')}) permite escribir, leer y borrar.`
         : `El almacén de adjuntos (${show(f, 'store')}) y el anterior (${show(f, 'previousStore')}), del que se leen los adjuntos aún no copiados, permiten escribir, leer y borrar.`,
   },
+  ARTICLE_VIDEO_STORE_READY: {
+    text: (f) =>
+      `El almacén de videos (${show(f, 'store')}) permite subir, leer y borrar con direcciones temporales${
+        f['panel'] === undefined ? '. Sin PUBLIC_URL no se comprueba si el panel puede subirlos (la regla CORS del bucket).' : `, y el panel (${show(f, 'panel')}) puede subirlos.`
+      }`,
+  },
+  ARTICLE_VIDEOS_OFF: { text: fixed('Sin almacén de videos (ARTICLE_VIDEO_STORE): los artículos no los llevan.') },
   PROVIDER_DISCOVERED: {
     text: (f) => `El proveedor ${show(f, 'provider')} publica su documento de descubrimiento. Las direcciones de retorno de abajo deben estar autorizadas en su cliente OAuth (Google Cloud).`,
   },
@@ -166,6 +174,16 @@ export const PROBLEMS = {
       f['permission'] === undefined
         ? 'Revise ATTACHMENT_STORE y sus variables, la red hacia el almacén y sus permisos (docs/13, «Adjuntos»).'
         : `Otorgue ${show(f, 'permission')} al rol de la API sobre el bucket (IRSA en EKS: deploy/terraform/attachments-bucket).`,
+  },
+  ARTICLE_VIDEO_STORE_FAILED: {
+    text: (f) => `El almacén de videos (${show(f, 'store')}) no funciona.`,
+    cause: (f) => `La prueba de ${show(f, 'permission')} falló (${show(f, 'error')}).`,
+    fix: (f) => `Revise ARTICLE_VIDEO_S3_*, la red hacia el almacén y que el rol de la API tenga ${show(f, 'permission')} en la carpeta de los videos (docs/13, «Videos de los artículos»).`,
+  },
+  ARTICLE_VIDEO_CORS_MISSING: {
+    text: (f) => `El panel no puede subir videos al almacén (${show(f, 'store')}).`,
+    cause: (f) => `La regla CORS del bucket no permite que un navegador envíe archivos desde ${show(f, 'panel')}.`,
+    fix: (f) => `Agregue al bucket una regla CORS con ese origen, el método PUT y los encabezados ${show(f, 'headers')} (docs/13, «Videos de los artículos»; en AWS, panel_origins de deploy/terraform/attachments-bucket).`,
   },
   NO_SIGN_IN_PROVIDER: {
     text: fixed('No hay proveedores de ingreso configurados.'),

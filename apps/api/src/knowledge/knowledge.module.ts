@@ -22,6 +22,7 @@ import type { TenantContext } from '../shared/infrastructure/tenancy/tenant-cont
 import type { Clock } from '../shared/kernel/clock.js';
 import type { DomainContextFactory } from '../shared/kernel/domain-context.js';
 import type { IdGenerator } from '../shared/kernel/id-generator.js';
+import type { Option } from '../shared/kernel/result.js';
 import { SharedModule } from '../shared/shared.module.js';
 import { CLOCK, DOMAIN_CONTEXT_FACTORY, ID_GENERATOR } from '../shared/shared.tokens.js';
 import { AnnounceArticleEditing, LeaveArticleEditing } from './application/article-editing.js';
@@ -35,9 +36,11 @@ import { ChangeArticleReview, ListKnowledgeAuthors, RenewArticle } from './appli
 import { ArchiveArticle, CreateArticle, DiscardArticleDraft, PublishArticle, RestoreArticle, SaveArticleDraft } from './application/article-writing.js';
 import type { ArticleWritingDeps } from './application/article-writing.js';
 import { ArticleTermIndex } from './application/article-term-index.js';
+import { AddressArticleVideoUpload, CompleteArticleVideo, StartArticleVideo, WatchArticleVideo } from './application/article-videos.js';
+import type { ArticleVideoDeps } from './application/article-videos.js';
 import { GetAcademy, GetAcademySection, SearchArticles } from './application/customer-academy.js';
 import type { AcademyDeps } from './application/customer-academy.js';
-import { GetCustomerArticle, ReadCustomerArticleImage, SuggestArticles } from './application/customer-articles.js';
+import { GetCustomerArticle, ReadCustomerArticleImage, SuggestArticles, WatchCustomerArticleVideo } from './application/customer-articles.js';
 import { CompleteArticle, GetCustomerPath, SettleLearningPaths } from './application/customer-paths.js';
 import { KnowledgeAccessPolicy } from './application/knowledge-access.policy.js';
 import { ChangeKnowledgeSettings, GetKnowledgeSettings } from './application/knowledge-settings.js';
@@ -50,6 +53,7 @@ import type { ArticleEditingStore } from './application/ports/article-editing.st
 import type { ArticleReadingStore } from './application/ports/article-reading.store.js';
 import type { ArticleSearch } from './application/ports/article-search.js';
 import type { ArticleShowingStore } from './application/ports/article-showing.store.js';
+import type { ArticleVideoStore } from './application/ports/article-videos.js';
 import type { KnowledgeAgentNames } from './application/ports/knowledge-agent-names.js';
 import type { KnowledgeAuthorDirectory } from './application/ports/knowledge-author.directory.js';
 import type { KnowledgeCustomerSource } from './application/ports/knowledge-customer.source.js';
@@ -58,14 +62,17 @@ import type { KnowledgeReaderDirectory } from './application/ports/knowledge-rea
 import type { KnowledgeReaderNames } from './application/ports/knowledge-reader-names.js';
 import type { KnowledgeTopicDirectory } from './application/ports/knowledge-topic.directory.js';
 import type { LearningProgressStore } from './application/ports/learning-progress.store.js';
-import { SweepUnusedArticleImages } from './application/sweep-unused-article-images.js';
+import { SweepUnusedArticleFiles } from './application/sweep-unused-article-files.js';
+import type { ArticleFileKind } from './domain/article-file.js';
 import type { ArticleImageRepository } from './domain/article-image.repository.js';
+import type { ArticleVideoRepository } from './domain/article-video.repository.js';
 import type { ArticleRepository, ArticleVersionRepository } from './domain/article.repository.js';
 import type { KnowledgeSettingsRepository } from './domain/knowledge-settings.repository.js';
 import type { LearningPathRepository } from './domain/learning-path.repository.js';
 import { SharpArticleImageNormalizer } from './infrastructure/article-images/sharp-article-image.normalizer.js';
 import { ArticleImagesController } from './infrastructure/http/article-images.controller.js';
 import { ArticleReadingsController } from './infrastructure/http/article-readings.controller.js';
+import { ArticleVideosController } from './infrastructure/http/article-videos.controller.js';
 import { ArticlesController } from './infrastructure/http/articles.controller.js';
 import { CustomerAcademyController } from './infrastructure/http/customer-academy.controller.js';
 import { CustomerArticlesController } from './infrastructure/http/customer-articles.controller.js';
@@ -77,16 +84,18 @@ import { LearningPathsHandler } from './infrastructure/messaging/learning-paths.
 import type { ArticleImageDoc } from './infrastructure/persistence/article-image.schema.js';
 import type { ArticleReadingDoc } from './infrastructure/persistence/article-reading.schema.js';
 import type { ArticleShowingDoc } from './infrastructure/persistence/article-showing.schema.js';
+import type { ArticleVideoDoc } from './infrastructure/persistence/article-video.schema.js';
 import type { ArticleDoc, ArticleEditorDoc, ArticleVersionDoc } from './infrastructure/persistence/article.schema.js';
 import type { KnowledgeSettingsDoc } from './infrastructure/persistence/knowledge-settings.schema.js';
 import type { LearningPathDoc } from './infrastructure/persistence/learning-path.schema.js';
 import type { LearningProgressDoc } from './infrastructure/persistence/learning-progress.schema.js';
-import { KnowledgeTaskRegistration } from './infrastructure/scheduling/sweep-unused-images.task-handler.js';
+import { KnowledgeTaskRegistration } from './infrastructure/scheduling/sweep-unused-files.task-handler.js';
 import { MemoryArticleSearch } from './infrastructure/search/memory-article.search.js';
 import { KnowledgeStoreModule } from './knowledge-store.module.js';
 import {
   ARTICLE_EDITING_STORE,
   ARTICLE_EDITOR_MODEL,
+  ARTICLE_FILE_SWEEPS,
   ARTICLE_IMAGE_MODEL,
   ARTICLE_IMAGE_NORMALIZER,
   ARTICLE_IMAGE_REPOSITORY,
@@ -100,6 +109,9 @@ import {
   ARTICLE_SHOWING_STORE,
   ARTICLE_VERSION_MODEL,
   ARTICLE_VERSION_REPOSITORY,
+  ARTICLE_VIDEO_MODEL,
+  ARTICLE_VIDEO_REPOSITORY,
+  ARTICLE_VIDEO_STORE,
   KNOWLEDGE_AGENT_NAMES,
   KNOWLEDGE_AUTHOR_DIRECTORY,
   KNOWLEDGE_CUSTOMER_SOURCE,
@@ -120,15 +132,16 @@ const writing = <T>(useCase: Type<T> & (new (deps: ArticleWritingDeps) => T)): F
   useFactory: (
     articles: ArticleRepository,
     versions: ArticleVersionRepository,
-    images: ArticleImageRepository,
+    image: ArticleImageRepository,
+    video: ArticleVideoRepository,
     topics: KnowledgeTopicDirectory,
     authors: KnowledgeAuthorDirectory,
     products: KnowledgeProductDirectory,
     policy: KnowledgeAccessPolicy,
     unitOfWork: UnitOfWork,
     contexts: DomainContextFactory,
-  ) => new useCase({ articles, versions, images, topics, authors, products, policy, unitOfWork, contexts }),
-  inject: [ARTICLE_REPOSITORY, ARTICLE_VERSION_REPOSITORY, ARTICLE_IMAGE_REPOSITORY, KNOWLEDGE_TOPIC_DIRECTORY, KNOWLEDGE_AUTHOR_DIRECTORY, KNOWLEDGE_PRODUCT_DIRECTORY, KnowledgeAccessPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+  ) => new useCase({ articles, versions, files: { image, video }, topics, authors, products, policy, unitOfWork, contexts }),
+  inject: [ARTICLE_REPOSITORY, ARTICLE_VERSION_REPOSITORY, ARTICLE_IMAGE_REPOSITORY, ARTICLE_VIDEO_REPOSITORY, KNOWLEDGE_TOPIC_DIRECTORY, KNOWLEDGE_AUTHOR_DIRECTORY, KNOWLEDGE_PRODUCT_DIRECTORY, KnowledgeAccessPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
 });
 
 const reading = <T>(useCase: Type<T> & (new (deps: ArticleReadingDeps) => T)): FactoryProvider<T> => ({
@@ -136,13 +149,14 @@ const reading = <T>(useCase: Type<T> & (new (deps: ArticleReadingDeps) => T)): F
   useFactory: (
     articles: ArticleRepository,
     versions: ArticleVersionRepository,
+    videos: ArticleVideoRepository,
     topics: KnowledgeTopicDirectory,
     names: KnowledgeAgentNames,
     authors: KnowledgeAuthorDirectory,
     clock: Clock,
     policy: KnowledgeAccessPolicy,
-  ) => new useCase({ articles, versions, topics, names, authors, clock, policy }),
-  inject: [ARTICLE_REPOSITORY, ARTICLE_VERSION_REPOSITORY, KNOWLEDGE_TOPIC_DIRECTORY, KNOWLEDGE_AGENT_NAMES, KNOWLEDGE_AUTHOR_DIRECTORY, CLOCK, KnowledgeAccessPolicy],
+  ) => new useCase({ articles, versions, videos, topics, names, authors, clock, policy }),
+  inject: [ARTICLE_REPOSITORY, ARTICLE_VERSION_REPOSITORY, ARTICLE_VIDEO_REPOSITORY, KNOWLEDGE_TOPIC_DIRECTORY, KNOWLEDGE_AGENT_NAMES, KNOWLEDGE_AUTHOR_DIRECTORY, CLOCK, KnowledgeAccessPolicy],
 });
 
 const browsing = <T>(useCase: Type<T> & (new (deps: AcademyDeps) => T)): FactoryProvider<T> => ({
@@ -157,6 +171,12 @@ const arranging = <T>(useCase: Type<T> & (new (deps: LearningPathWritingDeps) =>
   useFactory: (paths: LearningPathRepository, articles: ArticleRepository, products: KnowledgeProductDirectory, policy: KnowledgeAccessPolicy, unitOfWork: UnitOfWork, contexts: DomainContextFactory) =>
     new useCase({ paths, articles, products, policy, unitOfWork, contexts }),
   inject: [LEARNING_PATH_REPOSITORY, ARTICLE_REPOSITORY, KNOWLEDGE_PRODUCT_DIRECTORY, KnowledgeAccessPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+});
+
+const sending = <T>(useCase: Type<T> & (new (deps: ArticleVideoDeps & { readonly clock: Clock }) => T)): FactoryProvider<T> => ({
+  provide: useCase,
+  useFactory: (videos: ArticleVideoRepository, store: Option<ArticleVideoStore>, policy: KnowledgeAccessPolicy, clock: Clock) => new useCase({ videos, store, policy, clock }),
+  inject: [ARTICLE_VIDEO_REPOSITORY, ARTICLE_VIDEO_STORE, KnowledgeAccessPolicy, CLOCK],
 });
 
 /** The academy listens to its own events, and to one of the tickets, published by `ticketing`: that a customer opened one (ADR-0170 §4, §5, §11). */
@@ -180,13 +200,13 @@ class KnowledgeHandlerRegistration implements OnModuleInit {
  */
 @Module({
   imports: [MongoModule, SharedModule, ProductsModule, IdentityModule, ContactsModule, ProductErasureModule, SchedulingModule, EventingModule, KnowledgeStoreModule],
-  controllers: [KnowledgeProductsController, ArticlesController, ArticleImagesController, ArticleReadingsController, CustomerArticlesController, CustomerAcademyController, LearningPathsController],
+  controllers: [KnowledgeProductsController, ArticlesController, ArticleImagesController, ArticleVideosController, ArticleReadingsController, CustomerArticlesController, CustomerAcademyController, LearningPathsController],
   providers: [
     { provide: KnowledgeAccessPolicy, useFactory: () => new KnowledgeAccessPolicy() },
     {
       provide: ListKnowledgeProducts,
-      useFactory: (products: KnowledgeProductDirectory, policy: KnowledgeAccessPolicy) => new ListKnowledgeProducts(products, policy),
-      inject: [KNOWLEDGE_PRODUCT_DIRECTORY, KnowledgeAccessPolicy],
+      useFactory: (products: KnowledgeProductDirectory, policy: KnowledgeAccessPolicy, videos: Option<ArticleVideoStore>) => new ListKnowledgeProducts(products, policy, videos.isSome()),
+      inject: [KNOWLEDGE_PRODUCT_DIRECTORY, KnowledgeAccessPolicy, ARTICLE_VIDEO_STORE],
     },
     ...[CreateArticle, SaveArticleDraft, DiscardArticleDraft, PublishArticle, ArchiveArticle, RestoreArticle, RenewArticle, ChangeArticleReview].map((useCase) => writing<unknown>(useCase)),
     ...[ListArticles, GetArticle, ListArticleVersions, GetArticleVersion, ListKnowledgeTopics, ListKnowledgeAuthors].map((useCase) => reading<unknown>(useCase)),
@@ -221,11 +241,44 @@ class KnowledgeHandlerRegistration implements OnModuleInit {
         new ReadArticleImage({ articles, images, store, policy, logger: new NestAppLogger(ReadArticleImage.name) }),
       inject: [ARTICLE_REPOSITORY, ARTICLE_IMAGE_REPOSITORY, ARTICLE_IMAGE_STORE, KnowledgeAccessPolicy],
     },
+    // ADR-0170 §1: the videos go straight between the browser and their store; here, who may send one and who may watch it.
     {
-      provide: SweepUnusedArticleImages,
-      useFactory: (images: ArticleImageRepository, articles: ArticleRepository, versions: ArticleVersionRepository, store: ArticleImageStore, clock: Clock) =>
-        new SweepUnusedArticleImages({ images, articles, versions, store, clock, logger: new NestAppLogger(SweepUnusedArticleImages.name) }),
-      inject: [ARTICLE_IMAGE_REPOSITORY, ARTICLE_REPOSITORY, ARTICLE_VERSION_REPOSITORY, ARTICLE_IMAGE_STORE, CLOCK],
+      provide: StartArticleVideo,
+      useFactory: (
+        videos: ArticleVideoRepository,
+        store: Option<ArticleVideoStore>,
+        scheduler: Scheduler,
+        products: KnowledgeProductDirectory,
+        policy: KnowledgeAccessPolicy,
+        unitOfWork: UnitOfWork,
+        contexts: DomainContextFactory,
+      ) => new StartArticleVideo({ videos, store, scheduler, products, policy, unitOfWork, contexts }),
+      inject: [ARTICLE_VIDEO_REPOSITORY, ARTICLE_VIDEO_STORE, SCHEDULER, KNOWLEDGE_PRODUCT_DIRECTORY, KnowledgeAccessPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+    },
+    ...[AddressArticleVideoUpload, CompleteArticleVideo].map((useCase) => sending<unknown>(useCase)),
+    {
+      provide: WatchArticleVideo,
+      useFactory: (articles: ArticleRepository, videos: ArticleVideoRepository, store: Option<ArticleVideoStore>, policy: KnowledgeAccessPolicy) => new WatchArticleVideo({ articles, videos, store, policy }),
+      inject: [ARTICLE_REPOSITORY, ARTICLE_VIDEO_REPOSITORY, ARTICLE_VIDEO_STORE, KnowledgeAccessPolicy],
+    },
+    {
+      provide: ARTICLE_FILE_SWEEPS,
+      useFactory: (
+        images: ArticleImageRepository,
+        imageStore: ArticleImageStore,
+        videos: ArticleVideoRepository,
+        videoStore: Option<ArticleVideoStore>,
+        articles: ArticleRepository,
+        versions: ArticleVersionRepository,
+        clock: Clock,
+      ): Record<ArticleFileKind, SweepUnusedArticleFiles> => {
+        const shared = { articles, versions, clock, logger: new NestAppLogger(SweepUnusedArticleFiles.name) };
+        return {
+          image: new SweepUnusedArticleFiles({ ...shared, kind: 'image', files: images, store: imageStore }),
+          video: new SweepUnusedArticleFiles({ ...shared, kind: 'video', files: videos, store: videoStore.isSome() ? videoStore.unwrap() : undefined }),
+        };
+      },
+      inject: [ARTICLE_IMAGE_REPOSITORY, ARTICLE_IMAGE_STORE, ARTICLE_VIDEO_REPOSITORY, ARTICLE_VIDEO_STORE, ARTICLE_REPOSITORY, ARTICLE_VERSION_REPOSITORY, CLOCK],
     },
     {
       provide: GetKnowledgeSettings,
@@ -260,13 +313,18 @@ class KnowledgeHandlerRegistration implements OnModuleInit {
     },
     {
       provide: GetCustomerArticle,
-      useFactory: (articles: ArticleRepository, customers: KnowledgeCustomerSource, progress: LearningProgressStore) => new GetCustomerArticle({ articles, customers, progress }),
-      inject: [ARTICLE_REPOSITORY, KNOWLEDGE_CUSTOMER_SOURCE, LEARNING_PROGRESS_STORE],
+      useFactory: (articles: ArticleRepository, customers: KnowledgeCustomerSource, progress: LearningProgressStore, videos: ArticleVideoRepository) => new GetCustomerArticle({ articles, customers, progress, videos }),
+      inject: [ARTICLE_REPOSITORY, KNOWLEDGE_CUSTOMER_SOURCE, LEARNING_PROGRESS_STORE, ARTICLE_VIDEO_REPOSITORY],
     },
     {
       provide: ReadCustomerArticleImage,
       useFactory: (articles: ArticleRepository, customers: KnowledgeCustomerSource, images: ReadArticleImage) => new ReadCustomerArticleImage({ articles, customers, images }),
       inject: [ARTICLE_REPOSITORY, KNOWLEDGE_CUSTOMER_SOURCE, ReadArticleImage],
+    },
+    {
+      provide: WatchCustomerArticleVideo,
+      useFactory: (articles: ArticleRepository, customers: KnowledgeCustomerSource, videos: WatchArticleVideo) => new WatchCustomerArticleVideo({ articles, customers, videos }),
+      inject: [ARTICLE_REPOSITORY, KNOWLEDGE_CUSTOMER_SOURCE, WatchArticleVideo],
     },
     // ADR-0170 §4, §10: what a customer read, for the agent who answers them, and its erasure.
     {
@@ -353,12 +411,14 @@ class KnowledgeHandlerRegistration implements OnModuleInit {
         versions: Model<ArticleVersionDoc>,
         editors: Model<ArticleEditorDoc>,
         images: Model<ArticleImageDoc>,
+        videos: Model<ArticleVideoDoc>,
         settings: Model<KnowledgeSettingsDoc>,
         readings: Model<ArticleReadingDoc>,
         showings: Model<ArticleShowingDoc>,
         paths: Model<LearningPathDoc>,
         progress: Model<LearningProgressDoc>,
-        store: ArticleImageStore,
+        imageStore: ArticleImageStore,
+        videoStore: Option<ArticleVideoStore>,
         tenants: TenantContext,
       ) =>
         new KnowledgeProductEraser({
@@ -366,15 +426,31 @@ class KnowledgeHandlerRegistration implements OnModuleInit {
           versions: new TenantScopedCollection(versions, tenants),
           editors: new TenantScopedCollection(editors, tenants),
           images: new TenantScopedCollection(images, tenants),
+          videos: new TenantScopedCollection(videos, tenants),
           settings: new TenantScopedCollection(settings, tenants),
           readings: new TenantScopedCollection(readings, tenants),
           showings: new TenantScopedCollection(showings, tenants),
           paths: new TenantScopedCollection(paths, tenants),
           progress: new TenantScopedCollection(progress, tenants),
-          store,
+          imageStore,
+          videoStore,
           logger: new NestAppLogger(KnowledgeProductEraser.name),
         }),
-      [ARTICLE_MODEL, ARTICLE_VERSION_MODEL, ARTICLE_EDITOR_MODEL, ARTICLE_IMAGE_MODEL, KNOWLEDGE_SETTINGS_MODEL, ARTICLE_READING_MODEL, ARTICLE_SHOWING_MODEL, LEARNING_PATH_MODEL, LEARNING_PROGRESS_MODEL, ARTICLE_IMAGE_STORE, TENANT_CONTEXT],
+      [
+        ARTICLE_MODEL,
+        ARTICLE_VERSION_MODEL,
+        ARTICLE_EDITOR_MODEL,
+        ARTICLE_IMAGE_MODEL,
+        ARTICLE_VIDEO_MODEL,
+        KNOWLEDGE_SETTINGS_MODEL,
+        ARTICLE_READING_MODEL,
+        ARTICLE_SHOWING_MODEL,
+        LEARNING_PATH_MODEL,
+        LEARNING_PROGRESS_MODEL,
+        ARTICLE_IMAGE_STORE,
+        ARTICLE_VIDEO_STORE,
+        TENANT_CONTEXT,
+      ],
     ),
   ],
 })

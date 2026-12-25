@@ -5,12 +5,13 @@ import type { ReactiveController, ReactiveControllerHost, TemplateResult } from 
 import { errorKeyOf } from '../api/error-copy.js';
 import type { WidgetApi } from '../api/widget-api.js';
 import { formatBytes } from '../format/bytes.js';
+import { formatClock } from '../format/clock.js';
 import type { Locale, MessageKey } from '../i18n/messages.js';
 import { extensionsOfCategories } from './file-field.js';
 import { camera, microphone, microphoneOff, paperclip, record, stop } from './icons.js';
 import { canCaptureScreen, captureScreen, SCREEN_CAPTURE_EVENT, screenshotStamp } from './screen-capture.js';
 import type { ScreenCaptureDetail } from './screen-capture.js';
-import { canRecordScreen, formatClock, RECORDING_MAX_SECONDS, recordScreen } from './screen-recording.js';
+import { canRecordScreen, RECORDING_MAX_SECONDS, recordScreen } from './screen-recording.js';
 import type { RecordingType, ScreenRecording } from './screen-recording.js';
 
 /** One file the customer chose for the message they are writing (ADR-0111 §6). */

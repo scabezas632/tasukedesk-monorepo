@@ -1,12 +1,16 @@
-# Attachments bucket of a Tasuke Desk installation on AWS and the IAM role (IRSA) its API assumes.
+# Attachments bucket of a Tasuke Desk installation on AWS and the IAM role (IRSA) its API assumes. With panel_origins it
+# also holds the videos of the academy's articles, in a folder of their own.
 #
-# - Private: Block Public Access on, ACLs disabled, no bucket policy grants. Downloads always go through the API and
-#   the panel's server with the agent's or customer's authorization (ADR-0049); never presigned or public URLs.
+# - Private: Block Public Access on, ACLs disabled, no bucket policy grants, no public URLs. Attachments always go
+#   through the API and the panel's server with the agent's or customer's authorization (ADR-0049). Only the videos
+#   travel straight between the browser and the bucket, with addresses the API signs for one file and at most an hour
+#   (ADR-0170 §1); the CORS rule lets the panel, and nobody else, upload them.
 # - TLS only (aws:SecureTransport, TLS 1.2 or newer) and encrypted at rest (SSE-S3, or SSE-KMS with kms_key_arn).
 # - Lifecycle: the parts of uploads that never completed are deleted; with versioning, previous versions expire.
 #   Unlinked attachments are deleted by the API's own scheduler (ADR-0049 §1); S3 cannot tell an orphan apart.
-# - The role reaches only s3:PutObject, s3:GetObject and s3:DeleteObject on <bucket>/<prefix>/*, plus the KMS
-#   actions S3 needs when kms_key_arn is set, and only for the API's ServiceAccount.
+# - The role reaches only s3:PutObject, s3:GetObject and s3:DeleteObject on <bucket>/<prefix>/* (and on
+#   <bucket>/<videos_prefix>/* with panel_origins), plus the KMS actions S3 needs when kms_key_arn is set, and only for
+#   the API's ServiceAccount.
 
 data "aws_partition" "current" {}
 data "aws_region" "current" {}
@@ -14,7 +18,8 @@ data "aws_region" "current" {}
 locals {
   role_name      = coalesce(var.role_name, "${var.bucket_name}-api")
   oidc_issuer    = trimprefix(var.oidc_provider_url, "https://")
-  objects_arn    = "${aws_s3_bucket.this.arn}/${var.prefix}/*"
+  holds_videos   = length(var.panel_origins) > 0
+  prefixes       = distinct(concat([var.prefix], local.holds_videos ? [var.videos_prefix] : []))
   uses_kms       = var.kms_key_arn != null
   s3_service_url = "s3.${data.aws_region.current.region}.amazonaws.com"
 }
@@ -96,6 +101,27 @@ resource "aws_s3_bucket_lifecycle_configuration" "this" {
   }
 
   depends_on = [aws_s3_bucket_versioning.this]
+}
+
+# The editor's browser sends the videos itself, so the bucket has to answer the panel's preflight. Watching one needs no
+# rule: a page plays a video of another origin without CORS.
+resource "aws_s3_bucket_cors_configuration" "videos" {
+  count  = local.holds_videos ? 1 : 0
+  bucket = aws_s3_bucket.this.id
+
+  cors_rule {
+    id              = "panel-uploads-videos"
+    allowed_origins = var.panel_origins
+    allowed_methods = ["PUT"]
+    # What the API signs in the address (s3-article-video.store.ts); the last two only with SSE-KMS.
+    allowed_headers = [
+      "content-type",
+      "if-none-match",
+      "x-amz-server-side-encryption",
+      "x-amz-server-side-encryption-aws-kms-key-id",
+    ]
+    max_age_seconds = 3600
+  }
 }
 
 data "aws_iam_policy_document" "bucket" {
@@ -182,7 +208,7 @@ data "aws_iam_policy_document" "api" {
     sid       = "AttachmentObjects"
     effect    = "Allow"
     actions   = ["s3:PutObject", "s3:GetObject", "s3:DeleteObject"]
-    resources = [local.objects_arn]
+    resources = [for prefix in local.prefixes : "${aws_s3_bucket.this.arn}/${prefix}/*"]
   }
 
   dynamic "statement" {

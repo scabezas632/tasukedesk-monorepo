@@ -1,4 +1,4 @@
-import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3ServiceException } from '@aws-sdk/client-s3';
+import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3';
 import type { S3Client } from '@aws-sdk/client-s3';
 import { createHash } from 'node:crypto';
 import type { AppLogger } from '../../../shared/application/app-logger.js';
@@ -9,6 +9,7 @@ import type { TenantId } from '../../../shared/kernel/tenant-id.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
 import { ARTICLE_IMAGE_CONTENT_TYPE } from '../../application/ports/article-images.js';
 import type { ArticleImageContent, ArticleImageStore } from '../../application/ports/article-images.js';
+import { isForbidden, isMissingOrHidden } from '../s3-objects.js';
 
 export interface S3ArticleImageStoreOptions {
   readonly bucket: string;
@@ -17,12 +18,6 @@ export interface S3ArticleImageStoreOptions {
   /** SSE-KMS with this key; without one, SSE-S3 (`AES256`). */
   readonly kmsKeyId?: string;
 }
-
-const isForbidden = (error: unknown): error is S3ServiceException => error instanceof S3ServiceException && error.$metadata.httpStatusCode === 403;
-
-/** A missing object: 404, or 403 for a role without `s3:ListBucket` (SP-10), as for the attachments and the logos. */
-const isMissingOrHidden = (error: unknown): boolean =>
-  error instanceof S3ServiceException && (error.name === 'NoSuchKey' || error.name === 'NotFound' || error.$metadata.httpStatusCode === 404 || isForbidden(error));
 
 /**
  * The images of the articles in the S3 bucket of the installation (ADR-0170 §1), in a folder of their own: `<prefix>/<organization>/article-images/<image>`. Ids only in a key, encrypted at

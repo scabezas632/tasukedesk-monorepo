@@ -17,12 +17,13 @@ import {
   ARTICLE_REVIEW_CHANGED,
   ARTICLE_UPDATED,
   Article,
-  articleImageIdsOf,
+  articleFileIdsOf,
   MAX_ARTICLE_IMAGES,
   MAX_ARTICLE_SUMMARY,
   MAX_ARTICLE_TEXT,
   MAX_ARTICLE_TITLE,
   MAX_ARTICLE_TOPICS,
+  MAX_ARTICLE_VIDEOS,
 } from '../article.js';
 import { reviewStateOf } from '../article-review.js';
 import type { ArticleContent } from '../article.js';
@@ -34,7 +35,9 @@ const TOPIC_A = '00000000-0000-7000-8000-0000000000c1';
 const TOPIC_B = '00000000-0000-7000-8000-0000000000c2';
 const IMAGE_A = '00000000-0000-7000-8000-0000000000f1';
 const IMAGE_B = '00000000-0000-7000-8000-0000000000f2';
-const imagesText = (count: number): string => Array.from({ length: count }, (_, i) => `![Foto](attachment:00000000-0000-7000-8000-${String(i).padStart(12, '0')})`).join('\n\n');
+const VIDEO_A = '00000000-0000-7000-8000-0000000000d1';
+const VIDEO_B = '00000000-0000-7000-8000-0000000000d2';
+const filesText = (scheme: 'attachment' | 'video', count: number): string => Array.from({ length: count }, (_, i) => `![Foto](${scheme}:00000000-0000-7000-8000-${String(i).padStart(12, '0')})`).join('\n\n');
 
 const agent = (agentId: string): ActorRef => ({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId, tenantAdmin: false, memberships: [], knowledgeMemberships: [{ productId: PRODUCT, role: 'EDITOR' }], teamIds: [] });
 const clock = new FakeClock(new Date('2026-12-24T12:00:00.000Z'));
@@ -92,7 +95,9 @@ describe('Article', () => {
       ['an image from elsewhere', { text: '![Foto](https://example.test/foto.png)' }, 'text', 'IMAGE_SOURCE_NOT_ALLOWED'],
       ['a file, which an article does not carry', { text: `[Hola.pdf](attachment:${IMAGE_A})` }, 'text', 'FILE_NOT_ALLOWED'],
       ['a table whose rows do not match', { text: '| Uno | Dos |\n| --- | --- |\n| Hola |' }, 'text', 'TABLE_ROW_LENGTH'],
-      ['too many images', { text: imagesText(MAX_ARTICLE_IMAGES + 1) }, 'text', 'TOO_MANY_IMAGES'],
+      ['too many images', { text: filesText('attachment', MAX_ARTICLE_IMAGES + 1) }, 'text', 'TOO_MANY_IMAGES'],
+      ['a video without a title', { text: `![ ](video:${VIDEO_A})` }, 'text', 'VIDEO_TITLE_REQUIRED'],
+      ['too many videos', { text: filesText('video', MAX_ARTICLE_VIDEOS + 1) }, 'text', 'TOO_MANY_VIDEOS'],
       ['a topic that is not an id', { topicIds: ['clave'] }, 'topicIds', 'INVALID'],
       ['too many topics', { topicIds: Array.from({ length: MAX_ARTICLE_TOPICS + 1 }, (_, i) => `00000000-0000-7000-8000-${String(i).padStart(12, '0')}`) }, 'topicIds', 'TOO_LONG'],
       ['a language it does not know', { language: 'xx' as 'es' }, 'language', 'INVALID'],
@@ -102,21 +107,22 @@ describe('Article', () => {
       expect(error.message).not.toContain('Hola');
     });
 
-    it('takes a table, a callout and as many images as it may show, and names each image once', () => {
-      const text = `| Plan | Precio |\n| --- | --- |\n| Uno | ![Foto](attachment:${IMAGE_B.toUpperCase()}) |\n\n> [!TIP]\n> Mira ![esto](attachment:${IMAGE_A}) y ![otra vez](attachment:${IMAGE_B})`;
+    it('takes a table, a callout, a video and as many images as it may show, and names each file once', () => {
+      const text = `![Cómo se paga](video:${VIDEO_B.toUpperCase()})\n\n| Plan | Precio |\n| --- | --- |\n| Uno | ![Foto](attachment:${IMAGE_B.toUpperCase()}) |\n\n> [!TIP]\n> Mira ![esto](attachment:${IMAGE_A}) y ![otra vez](attachment:${IMAGE_B})\n\n![Otro](video:${VIDEO_A})\n![De nuevo](video:${VIDEO_B})`;
       expect(created({ text }).toSnapshot().draft?.text).toBe(text);
-      expect(articleImageIdsOf(text)).toEqual([IMAGE_B, IMAGE_A]);
-      expect(articleImageIdsOf('')).toEqual([]);
-      expect(created({ text: imagesText(MAX_ARTICLE_IMAGES) }).imageIds).toHaveLength(MAX_ARTICLE_IMAGES);
+      expect(articleFileIdsOf(text)).toEqual({ image: [IMAGE_B, IMAGE_A], video: [VIDEO_B, VIDEO_A] });
+      expect(articleFileIdsOf('')).toEqual({ image: [], video: [] });
+      expect(created({ text: filesText('attachment', MAX_ARTICLE_IMAGES) }).fileIds.image).toHaveLength(MAX_ARTICLE_IMAGES);
+      expect(created({ text: filesText('video', MAX_ARTICLE_VIDEOS) }).fileIds.video).toHaveLength(MAX_ARTICLE_VIDEOS);
     });
 
-    it('names the images it is, or would be, published with', () => {
+    it('names the files it is, or would be, published with', () => {
       const article = created({ text: `![Foto](attachment:${IMAGE_A})` });
-      expect(article.imageIds).toEqual([IMAGE_A]);
+      expect(article.fileIds).toEqual({ image: [IMAGE_A], video: [] });
       expectOk(article.publish(ctx()));
-      expect(article.imageIds).toEqual([IMAGE_A]);
-      expectOk(article.saveDraft(content({ text: `![Foto](attachment:${IMAGE_B})` }), ctx()));
-      expect(article.imageIds).toEqual([IMAGE_B]);
+      expect(article.fileIds).toEqual({ image: [IMAGE_A], video: [] });
+      expectOk(article.saveDraft(content({ text: `![Foto](video:${VIDEO_A})` }), ctx()));
+      expect(article.fileIds).toEqual({ image: [], video: [VIDEO_A] });
     });
 
     it('refuses a product that is not an id', () => {

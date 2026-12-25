@@ -41,10 +41,13 @@ export {
   ARTICLE_MARKDOWN_REJECTIONS,
   MAX_ARTICLE_TABLE_COLUMNS,
   articleImagesOf,
+  articleVideosOf,
   parseArticleMarkdown,
   toArticleMarkdown,
 } from './article-markdown.js';
-export type { ArticleBlock, ArticleCallout, ArticleCalloutKind, ArticleDocument, ArticleMarkdownRejection, ArticleParseResult, ArticleTable, ArticleTableCell } from './article-markdown.js';
+export type { ArticleBlock, ArticleCallout, ArticleCalloutKind, ArticleDocument, ArticleMarkdownRejection, ArticleParseResult, ArticleTable, ArticleTableCell, ArticleVideoBlock } from './article-markdown.js';
+export { ArticleVideoPlayer, articleVideoLabel } from './article-video.js';
+export type { ArticleVideoChoice, ArticleVideoPlayerOptions, ConnectionHint, VideoElement } from './article-video.js';
 export { MAX_CUSTOM_FIELD_TEXT, checkCustomFieldValue, formTopicsOf, resolveCustomFieldForm } from './custom-field-form.js';
 export type {
   CheckedCustomFieldValue,

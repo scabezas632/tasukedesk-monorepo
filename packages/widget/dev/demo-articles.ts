@@ -17,6 +17,8 @@ export const DEMO_ACADEMY = 'Academia Obra Pro';
 const id = (last: string): string => `0198f0c1-7b2e-7c3a-9d41-00000000${last}`;
 /** The one image. */
 export const DEMO_IMAGE = id('e101');
+/** The one video: `demo-video.webm`, which the development server serves as its three versions. */
+export const DEMO_VIDEO = { id: id('e201'), duration: 12 } as const;
 
 const article = (last: string, topic: string | null, title: string, summary: string, text: string, language: DemoArticle['language'] = 'es'): DemoArticle => ({ id: id(last), topic, title, summary, text, language });
 
@@ -32,12 +34,18 @@ const recover = [
   'Más detalles en [la guía de acceso](https://example.test/guia).',
 ].join('\n\n');
 
+/** With a video, and what it says written under it. */
+const upload = [
+  `![Cómo subir el libro de obra](video:${DEMO_VIDEO.id})`,
+  '1. Abre la obra y entra en **Documentos**.\n2. Elige *Subir* y busca el archivo.\n3. Espera a que diga «Guardado» antes de salir.',
+].join('\n\n');
+
 /** What the fictional product publishes for its customers (ADR-0170 §1). Fictional content only. */
 export const DEMO_ARTICLES: readonly DemoArticle[] = [
   article('e001', '0005', 'Recuperar el acceso a la aplicación', 'Qué hacer cuando la aplicación te pide iniciar sesión otra vez.', recover),
   article('e002', '0005', 'Usuario no encontrado al ingresar', 'Revisa el correo con el que te invitaron.', 'Ingresa con el correo que recibió la invitación.\n\nSi tienes más de uno, pide a quien administra tu cuenta que te diga con cuál estás registrado.'),
   article('e003', '0005', 'Change the e-mail you sign in with', 'Ask who administers your account.', 'Only an administrator can change it, in *Configuration › People*.', 'en'),
-  article('e004', '0004', 'Subir el libro de obra desde el celular', 'Los pasos para subirlo y el tamaño que admite la aplicación.', '1. Abre la obra y entra en **Documentos**.\n2. Elige *Subir* y busca el archivo.\n3. Espera a que diga «Guardado» antes de salir.'),
+  article('e004', '0004', 'Subir el libro de obra desde el celular', 'Los pasos para subirlo y el tamaño que admite la aplicación.', upload),
   article('e005', '0004', 'Qué hacer cuando un archivo no termina de subir', 'Las tres causas más comunes: la señal, el tamaño y el espacio del teléfono.', 'Prueba primero con otra red. Si pesa más de 40 MB, divídelo en partes.'),
   article('e006', '0001', 'Instalar la aplicación en tu teléfono', 'Dónde descargarla y qué versiones de Android y iPhone admite.', 'Busca «Obra Pro» en la tienda de tu teléfono.'),
   article('e007', '0001', 'Trabajar sin conexión en la obra', 'Qué puedes registrar sin señal y cuándo se envía.', 'Lo que registras sin señal se envía solo cuando el teléfono vuelve a tenerla.'),

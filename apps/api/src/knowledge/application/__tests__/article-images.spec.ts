@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
-import { InMemoryArticleImageRepository } from '../../../../test/fakes/in-memory-article-image.repository.js';
+import { InMemoryArticleImageRepository, InMemoryArticleVideoRepository } from '../../../../test/fakes/in-memory-article-file.repository.js';
 import { InMemoryArticleImageStore } from '../../../../test/fakes/in-memory-article-image.store.js';
 import { InMemoryArticleRepository, InMemoryArticleVersionRepository } from '../../../../test/fakes/in-memory-article.repository.js';
 import { InMemoryScheduler } from '../../../../test/in-memory/in-memory-scheduler.js';
@@ -21,7 +21,7 @@ import { ArchiveArticle, CreateArticle, DiscardArticleDraft, PublishArticle, Sav
 import type { ArticleWritingDeps } from '../article-writing.js';
 import { KnowledgeAccessPolicy } from '../knowledge-access.policy.js';
 import type { ArticleImageNormalizer } from '../ports/article-images.js';
-import { SWEEP_BATCH, SWEEP_INTERVAL_MS, SWEEP_UNUSED_IMAGES_TASK, SweepUnusedArticleImages, UNUSED_IMAGE_GRACE_MS } from '../sweep-unused-article-images.js';
+import { SWEEP_BATCH, SWEEP_INTERVAL_MS, SWEEP_UNUSED_FILES_TASKS, SweepUnusedArticleFiles, UNUSED_FILE_GRACE_MS } from '../sweep-unused-article-files.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000ab';
@@ -62,7 +62,7 @@ describe('the images of the articles (ADR-0170 §1)', () => {
     writing = {
       articles,
       versions,
-      images,
+      files: { image: images, video: new InMemoryArticleVideoRepository() },
       topics: { topicsOf: () => Promise.resolve([]) },
       authors: { authorsOf: () => Promise.resolve([]) },
       products: { findMany: (asked) => Promise.resolve([PRODUCT, OTHER_PRODUCT].filter((id) => asked.includes(id)).map((id) => ({ id, name: 'Mesa', active: true }))) },
@@ -109,7 +109,7 @@ describe('the images of the articles (ADR-0170 §1)', () => {
     it('leaves the sweep scheduled, once, for when the image may be unused', async () => {
       await uploaded();
       await uploaded();
-      expect(scheduler.pending()).toMatchObject([{ type: SWEEP_UNUSED_IMAGES_TASK, payload: {}, dedupeKey: SWEEP_UNUSED_IMAGES_TASK, runAt: new Date(NOW.getTime() + UNUSED_IMAGE_GRACE_MS) }]);
+      expect(scheduler.pending()).toMatchObject([{ type: SWEEP_UNUSED_FILES_TASKS.image, payload: {}, dedupeKey: SWEEP_UNUSED_FILES_TASKS.image, runAt: new Date(NOW.getTime() + UNUSED_FILE_GRACE_MS) }]);
     });
 
     it('never leaves bytes without a row: when the store fails, the row is left for the sweep to delete what may have been written', async () => {
@@ -226,7 +226,7 @@ describe('the images of the articles (ADR-0170 §1)', () => {
   });
 
   describe('the sweep of those nobody names', () => {
-    const sweep = () => new SweepUnusedArticleImages({ images, articles, versions, store, clock, logger }).execute(TEST_TENANT_ID);
+    const sweep = () => new SweepUnusedArticleFiles({ kind: 'image', files: images, articles, versions, store, clock, logger }).execute(TEST_TENANT_ID);
     const kept = (): string[] => images.all().map((image) => image.id).sort();
 
     it('deletes an image seven days after it was last used, its bytes and its row, and looks again a day later', async () => {

@@ -1,5 +1,6 @@
 import { createClient, GROUP_KEY_HEADER, PRODUCT_KEY_HEADER, TasukeApiError, TasukeNetworkError, toApiError } from '@tasuke/sdk';
 import type {
+  ArticleVideo,
   Attachment,
   CustomerAliasList,
   CustomerArticle,
@@ -271,6 +272,11 @@ export class WidgetApi {
   /** The bytes of an image an article shows: like a file of a request, the route asks for the token, so the caller turns the `Blob` into an object URL. */
   articleImage(articleId: string, imageId: string): Promise<Blob> {
     return this.call(() => this.client.customerArticlesImage(articleId, imageId));
+  }
+
+  /** ADR-0170 §1: the versions of a video an article shows, each with an address of the store that works for a while: the video itself never goes through the API. */
+  articleVideo(articleId: string, videoId: string): Promise<ArticleVideo> {
+    return this.call(() => this.client.customerArticlesVideo(articleId, videoId));
   }
 
   /**

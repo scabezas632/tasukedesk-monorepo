@@ -80,6 +80,15 @@ describe('the configuration check', () => {
     expect(JSON.stringify(findings)).not.toContain('100000000000000000000');
   });
 
+  it('names the store of the videos of articles, apart from the attachments\', and none without it (ADR-0170 §1)', () => {
+    const videos = { ARTICLE_VIDEO_STORE: 's3', ARTICLE_VIDEO_S3_BUCKET: 'example-videos', ARTICLE_VIDEO_S3_REGION: 'us-east-1' };
+    const { findings, config } = checkConfiguration(installationEnv(videos));
+    expect(findings[0]?.facts).toMatchObject({ attachmentStore: 'gridfs', articleVideoStore: 's3 (example-videos, us-east-1)' });
+    expect(config.articleVideos?.s3?.bucket).toBe('example-videos');
+    expect(checkConfiguration(installationEnv()).findings[0]?.facts).not.toHaveProperty('articleVideoStore');
+    expect(checkConfiguration(installationEnv({ ...videos, ARTICLE_VIDEO_S3_BUCKET: '' })).findings[0]?.facts).toMatchObject({ variables: ['ARTICLE_VIDEO_S3_BUCKET'] });
+  });
+
   it('reports the previous attachment store during a change of store, and none otherwise (ADR-0072 §4)', () => {
     const s3 = { ATTACHMENT_STORE: 's3', ATTACHMENT_S3_BUCKET: 'example-bucket', ATTACHMENT_S3_REGION: 'us-east-1' };
     expect(checkConfiguration(installationEnv({ ...s3, ATTACHMENT_STORE_PREVIOUS: 'gridfs' })).findings[0]?.facts).toMatchObject({ attachmentStore: 's3 (example-bucket, us-east-1)', previousAttachmentStore: 'gridfs' });

@@ -41,6 +41,11 @@ El mismo comando copia y verifica también las imágenes de los artículos
 carpeta propia: el bucket `article_images` de GridFS en la base de cada organización, o
 `<prefijo>/<organización>/article-images/<imagen>` en S3.
 
+**Los videos de los artículos no entran en este procedimiento**, porque tienen su propio almacén (`ARTICLE_VIDEO_*`). Para
+cambiarlo se copia su carpeta completa con la herramienta del servicio, por ejemplo
+`aws s3 sync s3://<anterior>/videos s3://<nuevo>/videos`; se cambian las variables, se corre `doctor` y se repite la copia, por
+si alguien subió uno mientras tanto. Los artículos no cambian: guardan solo el id de cada video.
+
 ## Antes de empezar
 
 - [ ] **Respaldo reciente** de la base ([Respaldo y restauración](02-respaldo-y-restauracion.md)); con GridFS, ese

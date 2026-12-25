@@ -4,7 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { readAcademy, readSection, searchArticles } from '../../src/api/academy-api.ts';
 import { WidgetApi } from '../../src/api/widget-api.ts';
 import { startDevServer } from '../dev-server.ts';
-import { DEMO_ACADEMY, DEMO_IMAGE } from '../demo-articles.ts';
+import { DEMO_ACADEMY, DEMO_IMAGE, DEMO_VIDEO } from '../demo-articles.ts';
 import { DEMO_ALIASES, DEMO_PROJECTS } from '../demo-seed.ts';
 import { DEFAULT_APPEARANCE, GROUP_NAME } from '../fake-api.ts';
 import type { DevServer } from '../dev-server.ts';
@@ -35,6 +35,24 @@ describe('the development server', () => {
   it('never serves a file outside its folders', async () => {
     expect((await fetch(`${server.url}/dist/..%2fpackage.json`)).status).toBe(404);
     expect((await fetch(`${server.url}/demo/%2e%2e/package.json`)).status).toBe(404);
+  });
+});
+
+describe('the store of the videos', () => {
+  const bytes = async (range?: string, query = ''): Promise<[number, string | null, number]> => {
+    const answer = await fetch(`${server.url}/demo/videos/720p.webm${query}`, range === undefined ? {} : { headers: { range } });
+    return [answer.status, answer.headers.get('content-range'), (await answer.arrayBuffer()).byteLength];
+  };
+
+  it('answers the part of a video that is asked for, as S3 does', async () => {
+    const [status, range, size] = await bytes();
+    expect([status, range]).toEqual([200, null]);
+    expect(await bytes('bytes=0-')).toEqual([206, `bytes 0-${size - 1}/${size}`, size]);
+    expect(await bytes('bytes=10-19')).toEqual([206, `bytes 10-19/${size}`, 10]);
+  });
+
+  it('refuses an address that expired', async () => {
+    expect((await bytes(undefined, '?expired'))[0]).toBe(403);
   });
 });
 
@@ -162,6 +180,16 @@ describe('the fake customer API', () => {
     await expect(ana.recordArticleReading(id, 'ACADEMY', true)).resolves.toBeUndefined();
     await expect(ana.article('0198f0c1-7b2e-7c3a-9d41-5a6e2f8b1f01')).rejects.toMatchObject({ status: 404, code: 'ARTICLE_NOT_FOUND' });
     expect(await searchArticles(ana, 'nada de esto', 'es')).toEqual([]);
+  });
+
+  it('says which video an article has, and gives its versions with addresses of the store', async () => {
+    const ana = apiAs('ana');
+    const [found] = await searchArticles(ana, 'subir libro', 'es');
+    const { id, text, videos } = await ana.article(found?.id ?? '');
+    expect(text).toContain(`video:${DEMO_VIDEO.id}`);
+    expect(videos).toEqual([DEMO_VIDEO]);
+    const { versions, duration } = await ana.articleVideo(id, DEMO_VIDEO.id);
+    expect([duration, ...versions.map(({ quality, address }) => [quality, address.url])]).toEqual([12, ...['1080p', '720p', '480p'].map((quality) => [quality, `${server.url}/demo/videos/${quality}.webm`])]);
   });
 
   it('refuses a token for another product', async () => {

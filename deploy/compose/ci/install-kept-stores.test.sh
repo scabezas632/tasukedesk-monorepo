@@ -1,14 +1,17 @@
 #!/bin/sh
-# Tests of scripts/install.sh --force with a previous attachment store kept from api.env (ADR-0072 §4), run by CI and
-# by hand. The API refuses to start when ATTACHMENT_STORE_PREVIOUS describes the current store itself; the installer
-# applies the same rule (attachments.config.ts, sameStore) and refuses before writing anything. Same needs as
-# install-smoke.sh: openssl and Docker with the Compose plugin (only `docker compose config`). Nothing is started.
+# Tests of scripts/install.sh --force with the stores of files it keeps from api.env, run by CI and by hand:
+# - the previous attachment store (ADR-0072 §4). The API refuses to start when ATTACHMENT_STORE_PREVIOUS describes the
+#   current store itself; the installer applies the same rule (attachments.config.ts, sameStore) and refuses before
+#   writing anything.
+# - the store of the academy's videos (ADR-0170 §1), without which the videos already uploaded would stop playing.
+# Same needs as install-smoke.sh: openssl and Docker with the Compose plugin (only `docker compose config`). Nothing is
+# started.
 #
-#   sh deploy/compose/ci/install-previous-store.test.sh          # KEEP=1 keeps the temporary folder to inspect it
+#   sh deploy/compose/ci/install-kept-stores.test.sh          # KEEP=1 keeps the temporary folder to inspect it
 set -eu
 
 kit=$(cd "$(dirname "$0")/.." && pwd)
-work=$(mktemp -d "${TMPDIR:-/tmp}/tasuke-install-previous.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-/tmp}/tasuke-install-kept.XXXXXX")
 [ -n "${KEEP:-}" ] || trap 'rm -rf "$work"' EXIT
 trap 'exit 130' INT TERM HUP
 
@@ -114,9 +117,46 @@ expect_accepted s3
 grep -q '^ATTACHMENT_STORE=\|^ATTACHMENT_S3_' "$dir/api.env" && fail "the current store is not GridFS"
 end_case
 
+# The lines of the videos' store and the access keys in api.env become exactly the given ones, as an operator adds them.
+set_videos() {
+  grep -v '^ATTACHMENT_STORE_PREVIOUS=\|^ATTACHMENT_PREVIOUS_S3_\|^ARTICLE_VIDEO_\|^AWS_' "$dir/api.env" > "$work/api.env.new" || true
+  for line in "$@"; do printf '%s\n' "$line" >> "$work/api.env.new"; done
+  cat "$work/api.env.new" > "$dir/api.env"
+}
+has_once() { [ "$(grep -cxF -- "$1" "$dir/api.env")" -eq 1 ] || fail "$1 is not there exactly once"; }
+videos="ARTICLE_VIDEO_STORE=s3 ARTICLE_VIDEO_S3_BUCKET=acme-videos ARTICLE_VIDEO_S3_REGION=sa-east-1 ARTICLE_VIDEO_S3_PREFIX=desk/videos
+  ARTICLE_VIDEO_S3_KMS_KEY_ID=alias/videos ARTICLE_VIDEO_S3_ENDPOINT=https://files.example.com"
+
+begin_case "the store of the videos is kept, with its access keys while the attachments are in MongoDB"
+# shellcheck disable=SC2086
+set_videos $videos AWS_ACCESS_KEY_ID=AKIAVIDEOS "AWS_SECRET_ACCESS_KEY='wJalr \$K7'"
+install_args="$base --attachments gridfs"
+run_install
+[ "$status" -eq 0 ] || fail "exit status $status, expected 0"
+for line in $videos AWS_ACCESS_KEY_ID=AKIAVIDEOS; do has_once "$line"; done
+has_once "AWS_SECRET_ACCESS_KEY='wJalr \$K7'"
+grep -q 'wJalr' "$work/out.txt" && fail "the secret access key was printed"
+end_case
+
+begin_case "with the attachments in S3, the access keys are the ones the installer was given, or none"
+install_args=$s3
+run_install
+[ "$status" -eq 0 ] || fail "exit status $status, expected 0"
+for line in $videos; do has_once "$line"; done
+grep -q '^AWS_' "$dir/api.env" && fail "the old access keys were kept over the role of the server"
+end_case
+
+begin_case "without a store of the videos nothing of them is written"
+set_videos AWS_ACCESS_KEY_ID=AKIAOLD AWS_SECRET_ACCESS_KEY=old
+install_args="$base --attachments gridfs"
+run_install
+[ "$status" -eq 0 ] || fail "exit status $status, expected 0"
+grep -q '^ARTICLE_VIDEO_\|^AWS_' "$dir/api.env" && fail "a line of the videos or an access key was written"
+end_case
+
 if [ "$failures" -gt 0 ]; then
   printf '\n%s check(s) failed. Output of the last run:\n' "$failures"
   cat "$work/out.txt"
   exit 1
 fi
-printf '\nAll previous-store installer tests passed.\n'
+printf '\nAll tests of the stores the installer keeps passed.\n'

@@ -4,12 +4,12 @@ import type { JSONContent } from '@tiptap/core';
 import { INLINE_FALLBACKS, blocksOf, contentOfBlocks, contentOfInlines, contentOfPlainText, inlinesOf, steady } from './rich-text';
 
 /**
- * The editor's document and the markdown of an article (ADR-0170 §1): what `rich-text.ts` does for a message, with the two blocks an article has more, a table and a callout. Both sit at
+ * The editor's document and the markdown of an article (ADR-0170 §1): what `rich-text.ts` does for a message, with the blocks an article has more, a table, a callout and a video. They sit at
  * the top of the text, and a cell holds one line of inline text, in the editor as in the markdown.
  */
 
 /** The node names of the article's own blocks in the editor (`article-extensions.ts`). */
-export const ARTICLE_NODES = { table: 'table', row: 'tableRow', cell: 'tableCell', callout: 'callout' } as const;
+export const ARTICLE_NODES = { table: 'table', row: 'tableRow', cell: 'tableCell', callout: 'callout', video: 'video' } as const;
 
 // Editor → markdown
 
@@ -26,6 +26,7 @@ const articleBlocksOf = (nodes: readonly JSONContent[]): ArticleBlock[] =>
       const table = tableOf(node);
       return table === undefined ? [] : [table];
     }
+    if (node.type === ARTICLE_NODES.video) return [{ type: 'video', videoId: String(node.attrs?.videoId), title: String(node.attrs?.title) }];
     if (node.type !== ARTICLE_NODES.callout) return blocksOf([node], false);
     const children = blocksOf(node.content ?? [], true);
     return children.length === 0 ? [] : [{ type: 'callout', kind: node.attrs?.kind as ArticleCalloutKind, children }];
@@ -55,7 +56,11 @@ const steadyCallout = (callout: ArticleCallout): ArticleBlock[] => {
   return readsBack(next) ? [next] : [...next.children];
 };
 
-const steadyArticle = (block: ArticleBlock): ArticleBlock[] => (block.type === 'table' ? [mapCells(block, steadyCell)] : block.type === 'callout' ? steadyCallout(block) : [steady(block)]);
+const steadyArticle = (block: ArticleBlock): ArticleBlock[] => {
+  if (block.type === 'table') return [mapCells(block, steadyCell)];
+  if (block.type === 'callout') return steadyCallout(block);
+  return block.type === 'video' ? [block] : [steady(block)];
+};
 
 /** A link copied from the panel leads where its redirect page leads (ADR-0108 §8). */
 const withoutRedirects = (block: ArticleBlock, panelOrigin: string): ArticleBlock => {
@@ -65,7 +70,8 @@ const withoutRedirects = (block: ArticleBlock, panelOrigin: string): ArticleBloc
       const [line] = blocks([{ type: 'paragraph', children: cell }]);
       return line?.type === 'paragraph' ? line.children : cell;
     });
-  return block.type === 'callout' ? { ...block, children: blocks(block.children) } : (blocks([block])[0] ?? block);
+  if (block.type === 'callout') return { ...block, children: blocks(block.children) };
+  return block.type === 'video' ? block : (blocks([block])[0] ?? block);
 };
 
 /**
@@ -90,6 +96,7 @@ const cellContent = (children: readonly MarkdownInline[]): JSONContent => {
 const contentOfBlock = (block: ArticleBlock): JSONContent[] => {
   if (block.type === 'table') return [{ type: ARTICLE_NODES.table, content: [block.header, ...block.rows].map((row) => ({ type: ARTICLE_NODES.row, content: row.map(cellContent) })) }];
   if (block.type === 'callout') return [{ type: ARTICLE_NODES.callout, attrs: { kind: block.kind }, content: contentOfBlocks(block.children, {}) }];
+  if (block.type === 'video') return [{ type: ARTICLE_NODES.video, attrs: { videoId: block.videoId, title: block.title } }];
   return contentOfBlocks([block], {});
 };
 

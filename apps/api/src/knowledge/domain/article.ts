@@ -1,12 +1,12 @@
-import { articleImagesOf, articleWriteRejectionOf, parseArticleMarkdown } from '@tasuke/contracts/article-markdown';
+import { articleImagesOf, articleVideosOf, articleWriteRejectionOf, parseArticleMarkdown } from '@tasuke/contracts/article-markdown';
 import { AggregateRoot } from '../../shared/kernel/aggregate-root.js';
 import type { DomainContext } from '../../shared/kernel/domain-context.js';
 import { eventOf } from '../../shared/kernel/event-factory.js';
-import { MAX_MARKDOWN_BODY } from '../../shared/kernel/message-body.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { characterCount } from '../../shared/kernel/text.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
+import type { ArticleFileKind } from './article-file.js';
 import { isReviewDay, REVIEW_MONTHS, reviewDayAfter } from './article-review.js';
 import type { ReviewDay } from './article-review.js';
 import { ArticleArchivedError, ArticleNotArchivedError, ArticleNotPublishedError, ArticleWithoutChangesError, InvalidArticleError } from './article.errors.js';
@@ -25,13 +25,14 @@ export type ArticleStatus = (typeof ArticleStatus)[keyof typeof ArticleStatus];
 export const ARTICLE_LANGUAGES = ['es', 'en'] as const;
 export type ArticleLanguage = (typeof ARTICLE_LANGUAGES)[number];
 
-// Bounds ADR-0170 does not fix: a title fits one line of a suggestion, a summary the two under it, and a text what the editor of the replies already takes.
+// Bounds ADR-0170 does not fix: a title fits one line of a suggestion, a summary the two under it, and a text the transcript of half an hour of video, which is pasted in it.
 export const MAX_ARTICLE_TITLE = 120;
 export const MAX_ARTICLE_SUMMARY = 300;
-export const MAX_ARTICLE_TEXT = MAX_MARKDOWN_BODY;
+export const MAX_ARTICLE_TEXT = 50_000;
 export const MAX_ARTICLE_TOPICS = 20;
-/** The images one text shows, each counted once. */
+/** The images one text shows, each counted once; and the videos. */
 export const MAX_ARTICLE_IMAGES = 50;
+export const MAX_ARTICLE_VIDEOS = 10;
 /** The articles one product keeps, archived ones included: so a list needs no pages, and suggesting can read the published ones of the product at once. */
 export const MAX_ARTICLES = 1000;
 
@@ -48,7 +49,7 @@ export const ARTICLE_REVIEW_CHANGED = 'knowledge.article-review-changed';
 export interface ArticleContent {
   readonly title: string;
   readonly summary: string;
-  /** Markdown of the subset of the articles (ADR-0170 §1): that of the messages (ADR-0087 §2) with tables, callouts and images of the product. */
+  /** Markdown of the subset of the articles (ADR-0170 §1): that of the messages (ADR-0087 §2) with tables, callouts, and images and videos of the product. */
   readonly text: string;
   readonly topicIds: readonly string[];
   readonly language: ArticleLanguage;
@@ -112,14 +113,18 @@ function parseText(raw: string): Result<string, InvalidArticleError> {
   if (!parsed.ok) return invalid('text', parsed.reason);
   const rejection = articleWriteRejectionOf(parsed.document);
   if (rejection !== undefined) return invalid('text', rejection);
-  return articleImagesOf(parsed.document).length > MAX_ARTICLE_IMAGES ? invalid('text', 'TOO_MANY_IMAGES') : Ok(raw);
+  if (articleImagesOf(parsed.document).length > MAX_ARTICLE_IMAGES) return invalid('text', 'TOO_MANY_IMAGES');
+  return articleVideosOf(parsed.document).length > MAX_ARTICLE_VIDEOS ? invalid('text', 'TOO_MANY_VIDEOS') : Ok(raw);
 }
 
-/** The images a text shows, each once, in reading order. A stored text was checked when it was written, so one that does not parse is a broken store: a fault. */
-export function articleImageIdsOf(text: string): readonly string[] {
+/** The files a text shows, by kind. */
+export type ArticleFileIds = Readonly<Record<ArticleFileKind, readonly string[]>>;
+
+/** The files a text shows, each once, in reading order. A stored text was checked when it was written, so one that does not parse is a broken store: a fault. */
+export function articleFileIdsOf(text: string): ArticleFileIds {
   const parsed = parseArticleMarkdown(text);
   if (!parsed.ok) throw new Error(`A stored article does not parse: ${parsed.reason}`);
-  return articleImagesOf(parsed.document);
+  return { image: articleImagesOf(parsed.document), video: articleVideosOf(parsed.document) };
 }
 
 /** The content as a draft is stored, or the first rule it breaks. Only the title is needed: a draft may be left half written. */
@@ -214,9 +219,9 @@ export class Article extends AggregateRoot<string> {
     return [...(this.state.draft ?? this.state.published?.content)?.topicIds ?? []];
   }
 
-  /** The images it is, or would be, published with: those of the draft when there is one. */
-  get imageIds(): readonly string[] {
-    return articleImageIdsOf((this.state.draft ?? this.state.published?.content)?.text ?? '');
+  /** The files it is, or would be, published with: those of the draft when there is one. */
+  get fileIds(): ArticleFileIds {
+    return articleFileIdsOf((this.state.draft ?? this.state.published?.content)?.text ?? '');
   }
 
   /** Replaces the whole draft. Written back as it is published, there is no draft left. Changes nothing, and records nothing, when it is what was already there. */

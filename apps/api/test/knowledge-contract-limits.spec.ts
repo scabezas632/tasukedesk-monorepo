@@ -1,10 +1,11 @@
 import { readFile } from 'node:fs/promises';
-import { articleLanguageSchema, articlePlaceSchema, articleStatusSchema, changeKnowledgeSettingsRequestSchema, createArticleRequestSchema, createLearningPathRequestSchema, MAX_ACADEMY_NAME, MAX_ACADEMY_URL, MAX_ARTICLE_IMAGE_BYTES, MAX_ARTICLE_IMAGES, MAX_ARTICLE_SUMMARY, MAX_ARTICLE_TEXT, MAX_ARTICLE_TITLE, MAX_ARTICLE_TOPICS, MAX_PATH_ARTICLES, MAX_PATH_DESCRIPTION, MAX_PATH_TITLE, MAX_SUGGESTED_ARTICLES } from '@tasuke/contracts';
+import { articleLanguageSchema, articlePlaceSchema, articleStatusSchema, articleVideoQualitySchema, changeKnowledgeSettingsRequestSchema, createArticleRequestSchema, createLearningPathRequestSchema, MAX_ACADEMY_NAME, MAX_ACADEMY_URL, MAX_ARTICLE_IMAGE_BYTES, MAX_ARTICLE_IMAGES, MAX_ARTICLE_SUMMARY, MAX_ARTICLE_TEXT, MAX_ARTICLE_TITLE, MAX_ARTICLE_TOPICS, MAX_ARTICLE_VIDEO_BYTES, MAX_ARTICLE_VIDEO_SECONDS, MAX_ARTICLE_VIDEOS, MAX_PATH_ARTICLES, MAX_PATH_DESCRIPTION, MAX_PATH_TITLE, MAX_SUGGESTED_ARTICLES } from '@tasuke/contracts';
 import { describe, expect, it } from 'vitest';
 import { ARTICLE_PARAMETER, MAX_ACADEMY_URL as MAX_KEPT_ACADEMY_URL } from '../src/knowledge/domain/academy-page.js';
 import * as images from '../src/knowledge/domain/article-image.js';
 import { ReadingPlace } from '../src/knowledge/domain/article-reading.js';
 import { MAX_SUGGESTIONS } from '../src/knowledge/domain/article-suggestions.js';
+import * as videos from '../src/knowledge/domain/article-video.js';
 import * as domain from '../src/knowledge/domain/article.js';
 import type { ArticleContent } from '../src/knowledge/domain/article.js';
 import * as settings from '../src/knowledge/domain/knowledge-settings.js';
@@ -24,6 +25,8 @@ describe('the limits of the article contracts are the limits of the domain', () 
   it('writes the same numbers, states and languages', () => {
     expect([MAX_ARTICLE_TITLE, MAX_ARTICLE_SUMMARY, MAX_ARTICLE_TEXT, MAX_ARTICLE_TOPICS]).toEqual([domain.MAX_ARTICLE_TITLE, domain.MAX_ARTICLE_SUMMARY, domain.MAX_ARTICLE_TEXT, domain.MAX_ARTICLE_TOPICS]);
     expect([MAX_ARTICLE_IMAGES, MAX_ARTICLE_IMAGE_BYTES]).toEqual([domain.MAX_ARTICLE_IMAGES, images.MAX_ARTICLE_IMAGE_BYTES]);
+    expect([MAX_ARTICLE_VIDEOS, MAX_ARTICLE_VIDEO_SECONDS, MAX_ARTICLE_VIDEO_BYTES]).toEqual([domain.MAX_ARTICLE_VIDEOS, videos.MAX_ARTICLE_VIDEO_SECONDS, videos.MAX_ARTICLE_VIDEO_BYTES]);
+    expect(articleVideoQualitySchema.options).toEqual([...videos.ARTICLE_VIDEO_QUALITIES]);
     expect([MAX_SUGGESTED_ARTICLES, MAX_ACADEMY_NAME, MAX_ACADEMY_URL]).toEqual([MAX_SUGGESTIONS, settings.MAX_ACADEMY_NAME, MAX_KEPT_ACADEMY_URL]);
     expect(articlePlaceSchema.options).toEqual(Object.values(ReadingPlace));
     expect(articleLanguageSchema.options).toEqual([...domain.ARTICLE_LANGUAGES]);

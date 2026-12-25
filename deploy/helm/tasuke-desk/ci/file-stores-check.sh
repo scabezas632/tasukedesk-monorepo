@@ -1,8 +1,10 @@
 #!/bin/sh
-# ADR-0072 §4: what the chart renders for api.attachments.previous, the store the attachments move away from during a
-# change of store. Set, the API container gets ATTACHMENT_STORE_PREVIOUS and, for s3, ATTACHMENT_PREVIOUS_S3_*; unset,
-# none of them; and the chart refuses a previous store that is the current one, as the API does at startup.
-# Run from the repository root: sh deploy/helm/tasuke-desk/ci/previous-store-check.sh
+# What the chart renders for the stores of files that are off by default:
+# - api.attachments.previous (ADR-0072 §4), the store the attachments move away from during a change of store. Set, the
+#   API container gets ATTACHMENT_STORE_PREVIOUS and, for s3, ATTACHMENT_PREVIOUS_S3_*; unset, none of them; and the
+#   chart refuses a previous store that is the current one, as the API does at startup.
+# - api.articleVideos (ADR-0170 §1), the videos of the academy's articles: ARTICLE_VIDEO_STORE and ARTICLE_VIDEO_S3_*.
+# Run from the repository root: sh deploy/helm/tasuke-desk/ci/file-stores-check.sh
 set -eu
 
 CHART=${CHART:-deploy/helm/tasuke-desk}
@@ -19,11 +21,11 @@ render() {
   helm template tasuke-desk "$CHART" -n tasuke -f "$CHART/ci/ci-values.yaml" --show-only templates/api-deployment.yaml "$@"
 }
 
-# The ATTACHMENT_*PREVIOUS* variables of the API container as NAME=value lines (value unquoted), sorted.
-previous_env() {
+# Those variables of the API container as NAME=value lines (value unquoted), sorted.
+stores_env() {
   awk '
     /^ *- name: api$/ { in_api = 1; next }
-    in_api && /^ *- name: ATTACHMENT_[A-Z0-9_]*PREVIOUS[A-Z0-9_]*$/ { name = $3; getline; sub(/^ *value: /, ""); gsub(/"/, ""); print name "=" $0 }
+    in_api && /^ *- name: (ATTACHMENT_[A-Z0-9_]*PREVIOUS[A-Z0-9_]*|ARTICLE_VIDEO_[A-Z0-9_]*)$/ { name = $3; getline; sub(/^ *value: /, ""); gsub(/"/, ""); print name "=" $0 }
   ' "$OUT" | sort
 }
 
@@ -36,7 +38,7 @@ expect_env() {
     grep -E 'Error' "$OUT" | head -3 | sed 's/^/      /'
     return
   fi
-  actual=$(previous_env)
+  actual=$(stores_env)
   if [ "$actual" = "$expected" ]; then
     echo "ok    $name"
   else
@@ -60,7 +62,7 @@ refused() {
 }
 
 # ci-values: the current store is s3 (example-tasuke-attachments, us-east-1, prefix attachments).
-expect_env "no previous store: no ATTACHMENT_*PREVIOUS* variable" ""
+expect_env "no previous store and no videos: none of their variables" ""
 
 expect_env "previous gridfs: ATTACHMENT_STORE_PREVIOUS only" "ATTACHMENT_STORE_PREVIOUS=gridfs" \
   --set api.attachments.previous.store=gridfs
@@ -99,6 +101,33 @@ refused "previous s3 without a region" "api.attachments.previous.s3.region is re
   --set api.attachments.previous.store=s3 --set api.attachments.previous.s3.bucket=old-tasuke-attachments
 refused "an unknown previous store" "api.attachments.previous.store must be empty, gridfs or s3" \
   --set api.attachments.previous.store=azure
+
+expect_env "videos in the attachments' bucket, in the default folder" "$(printf '%s\n' \
+  ARTICLE_VIDEO_S3_BUCKET=example-tasuke-attachments \
+  ARTICLE_VIDEO_S3_PREFIX=videos \
+  ARTICLE_VIDEO_S3_REGION=us-east-1 \
+  ARTICLE_VIDEO_STORE=s3)" \
+  --set api.articleVideos.store=s3 --set api.articleVideos.s3.bucket=example-tasuke-attachments --set api.articleVideos.s3.region=us-east-1
+
+expect_env "videos with every optional setting" "$(printf '%s\n' \
+  ARTICLE_VIDEO_S3_BUCKET=example-tasuke-videos \
+  ARTICLE_VIDEO_S3_ENDPOINT=https://files.example.com \
+  ARTICLE_VIDEO_S3_KMS_KEY_ID=alias/tasuke-videos \
+  ARTICLE_VIDEO_S3_PREFIX=tasuke/videos \
+  ARTICLE_VIDEO_S3_REGION=sa-east-1 \
+  ARTICLE_VIDEO_STORE=s3)" \
+  --set api.articleVideos.store=s3 --set api.articleVideos.s3.bucket=example-tasuke-videos --set api.articleVideos.s3.region=sa-east-1 \
+  --set api.articleVideos.s3.prefix=tasuke/videos --set api.articleVideos.s3.kmsKeyId=alias/tasuke-videos \
+  --set api.articleVideos.s3.endpoint=https://files.example.com
+
+refused "videos without a bucket" "api.articleVideos.s3.bucket is required" \
+  --set api.articleVideos.store=s3 --set api.articleVideos.s3.region=sa-east-1
+refused "videos without a region" "api.articleVideos.s3.region is required" \
+  --set api.articleVideos.store=s3 --set api.articleVideos.s3.bucket=example-tasuke-videos
+refused "videos in MongoDB" "api.articleVideos.store must be empty or s3" \
+  --set api.articleVideos.store=gridfs
+refused "a setting of the videos in api.env" "api.env must not set ARTICLE_VIDEO_S3_BUCKET" \
+  --set api.env.ARTICLE_VIDEO_S3_BUCKET=example-tasuke-videos
 
 [ "$failures" -eq 0 ] || { echo "$failures case(s) failed"; exit 1; }
 echo "all cases passed"

@@ -4,8 +4,8 @@ import { DomainError } from '../../shared/kernel/domain-error.js';
 /** The input of an article the API names when it refuses it (ADR-0170 §1). */
 export type ArticleField = 'productId' | 'title' | 'summary' | 'text' | 'topicIds' | 'language' | 'ownerId' | 'reviewOn';
 
-/** Why: missing, too long, not of the allowed form and, for the text, the rule of the markdown subset it breaks (ADR-0170 §1), too many images, or one the product does not have. */
-export type ArticleFieldReason = 'REQUIRED' | 'TOO_LONG' | 'INVALID' | 'TOO_MANY_IMAGES' | 'IMAGE_NOT_FOUND' | ArticleMarkdownRejection;
+/** Why: missing, too long, not of the allowed form and, for the text, the rule of the markdown subset it breaks (ADR-0170 §1), too many images or videos, or one the product does not have. */
+export type ArticleFieldReason = 'REQUIRED' | 'TOO_LONG' | 'INVALID' | 'TOO_MANY_IMAGES' | 'TOO_MANY_VIDEOS' | 'IMAGE_NOT_FOUND' | 'VIDEO_NOT_FOUND' | ArticleMarkdownRejection;
 
 /** ADR-0170 §1: an article breaks a rule of its content. Names the field and a fixed reason, never what was written. */
 export class InvalidArticleError extends DomainError {

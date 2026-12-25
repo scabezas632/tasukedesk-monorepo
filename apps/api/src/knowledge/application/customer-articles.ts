@@ -6,6 +6,8 @@ import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import { ArticleImageNotFoundError } from '../domain/article-image.errors.js';
 import { suggestArticles } from '../domain/article-suggestions.js';
 import { termsOf } from '../domain/article-terms.js';
+import { ArticleVideoNotFoundError } from '../domain/article-video.errors.js';
+import type { ArticleVideoRepository } from '../domain/article-video.repository.js';
 import { ArticleNotFoundError } from '../domain/article.errors.js';
 import type { ArticleHead, ArticleRepository, SuggestableArticle } from '../domain/article.repository.js';
 import type { Article, ArticleContent, ArticleLanguage } from '../domain/article.js';
@@ -14,6 +16,8 @@ import { completionOf } from '../domain/learning-progress.js';
 import type { CompletionState } from '../domain/learning-progress.js';
 import type { ReadArticleImage } from './article-images.js';
 import type { ArticleTermIndex } from './article-term-index.js';
+import { videoLengthsIn } from './article-videos.js';
+import type { ArticleVideoLength, WatchableVideo, WatchArticleVideo } from './article-videos.js';
 import type { ArticleImageContent } from './ports/article-images.js';
 import type { KnowledgeCustomerSource } from './ports/knowledge-customer.source.js';
 import type { KnowledgeTopicDirectory } from './ports/knowledge-topic.directory.js';
@@ -81,18 +85,21 @@ export type CustomerArticle = Pick<ArticleContent, 'title' | 'summary' | 'text' 
   readonly number: number;
   /** `null` while they did not complete it (ADR-0170 §5). */
   readonly completion: CompletionState | null;
+  /** How long each video of the text lasts. */
+  readonly videos: readonly ArticleVideoLength[];
 };
 
 /** ADR-0170 §2, §3: what is published of an article, also after its review passed. Any other case is the same not found, so nobody learns that somebody is writing one. */
 export class GetCustomerArticle {
-  constructor(private readonly deps: Pick<CustomerArticlesDeps, 'articles' | 'customers'> & { readonly progress: Pick<LearningProgressStore, 'of'> }) {}
+  constructor(private readonly deps: Pick<CustomerArticlesDeps, 'articles' | 'customers'> & { readonly progress: Pick<LearningProgressStore, 'of'>; readonly videos: Pick<ArticleVideoRepository, 'ready'> }) {}
 
   async execute({ actor, articleId }: { readonly actor: ActorRef; readonly articleId: string }): Promise<Result<CustomerArticle, ArticleNotFoundError>> {
     const found = await readableBy(this.deps, actor, articleId);
     const article = found.isSome() ? found.unwrap().toSnapshot() : undefined;
     if (actor.type !== 'CONTACT' || article === undefined || article.published === null) return Err(new ArticleNotFoundError());
     const { id, productId, published: { number, content: { title, summary, text, language } } } = article;
-    return Ok({ id, title, summary, text, language, number, completion: completionOf(article, await this.deps.progress.of(actor.contactId, [productId])) });
+    const [progress, lengthsOf] = await Promise.all([this.deps.progress.of(actor.contactId, [productId]), videoLengthsIn(this.deps.videos, productId, [text])]);
+    return Ok({ id, title, summary, text, language, number, completion: completionOf(article, progress), videos: lengthsOf(text) });
   }
 }
 
@@ -103,5 +110,15 @@ export class ReadCustomerArticleImage {
   async execute({ actor, articleId, imageId }: { readonly actor: ActorRef; readonly articleId: string; readonly imageId: string }): Promise<Result<ArticleImageContent, ArticleImageNotFoundError>> {
     const article = await readableBy(this.deps, actor, articleId);
     return article.isSome() ? this.deps.images.published(actor.tenantId, article.unwrap().productId, imageId) : Err(new ArticleImageNotFoundError());
+  }
+}
+
+/** ADR-0170 §1, §2: where they watch the videos of what they read, as with the images. */
+export class WatchCustomerArticleVideo {
+  constructor(private readonly deps: Pick<CustomerArticlesDeps, 'articles' | 'customers'> & { readonly videos: Pick<WatchArticleVideo, 'published'> }) {}
+
+  async execute({ actor, articleId, videoId }: { readonly actor: ActorRef; readonly articleId: string; readonly videoId: string }): Promise<Result<WatchableVideo, ArticleVideoNotFoundError>> {
+    const article = await readableBy(this.deps, actor, articleId);
+    return article.isSome() ? this.deps.videos.published(actor.tenantId, article.unwrap().productId, videoId) : Err(new ArticleVideoNotFoundError());
   }
 }

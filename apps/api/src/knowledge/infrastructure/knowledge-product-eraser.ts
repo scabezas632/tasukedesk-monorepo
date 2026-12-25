@@ -2,10 +2,17 @@ import type { AfterProductErasure, ProductDataCounts, ProductDataEraser, Product
 import type { AppLogger } from '../../shared/application/app-logger.js';
 import type { TenantScopedCollection } from '../../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { fromBinary, toBinary } from '../../shared/infrastructure/persistence/uuid-binary.js';
+import type { Binary } from '../../shared/infrastructure/persistence/uuid-binary.js';
+import type { Option } from '../../shared/kernel/result.js';
 import type { ArticleImageStore } from '../application/ports/article-images.js';
+import type { ArticleVideoStore } from '../application/ports/article-videos.js';
+import type { ArticleFileBytes } from '../application/sweep-unused-article-files.js';
+import type { ArticleFileKind } from '../domain/article-file.js';
+import type { ArticleFileDoc } from './persistence/article-file.schema.js';
 import type { ArticleImageDoc } from './persistence/article-image.schema.js';
 import type { ArticleReadingDoc } from './persistence/article-reading.schema.js';
 import type { ArticleShowingDoc } from './persistence/article-showing.schema.js';
+import type { ArticleVideoDoc } from './persistence/article-video.schema.js';
 import type { ArticleDoc, ArticleEditorDoc, ArticleVersionDoc } from './persistence/article.schema.js';
 import type { KnowledgeSettingsDoc } from './persistence/knowledge-settings.schema.js';
 import type { LearningPathDoc } from './persistence/learning-path.schema.js';
@@ -13,7 +20,7 @@ import type { LearningProgressDoc } from './persistence/learning-progress.schema
 
 /**
  * Implements the products port `ProductDataEraser` (ADR-0115 §3) for the academy: the articles and the paths of a product, archived ones included, with every version that was published,
- * what its customers were shown, read and completed, its settings and the rows of its images; the bytes of the images go once the deletion committed.
+ * what its customers were shown, read and completed, its settings and the rows of its images and videos; the files themselves go once the deletion committed.
  */
 export class KnowledgeProductEraser implements ProductDataEraser {
   readonly name = 'knowledge';
@@ -24,13 +31,16 @@ export class KnowledgeProductEraser implements ProductDataEraser {
       readonly versions: TenantScopedCollection<ArticleVersionDoc>;
       readonly editors: TenantScopedCollection<ArticleEditorDoc>;
       readonly images: TenantScopedCollection<ArticleImageDoc>;
+      readonly videos: TenantScopedCollection<ArticleVideoDoc>;
       /** One document per product, under its id. */
       readonly settings: TenantScopedCollection<KnowledgeSettingsDoc>;
       readonly readings: TenantScopedCollection<ArticleReadingDoc>;
       readonly showings: TenantScopedCollection<ArticleShowingDoc>;
       readonly paths: TenantScopedCollection<LearningPathDoc>;
       readonly progress: TenantScopedCollection<LearningProgressDoc>;
-      readonly store: Pick<ArticleImageStore, 'delete'>;
+      readonly imageStore: Pick<ArticleImageStore, 'delete'>;
+      /** `None` in an installation that keeps no videos now, though it may have. */
+      readonly videoStore: Option<Pick<ArticleVideoStore, 'delete'>>;
       readonly logger: AppLogger;
     },
   ) {}
@@ -42,9 +52,10 @@ export class KnowledgeProductEraser implements ProductDataEraser {
   }
 
   async erase(target: ProductErasureTarget): Promise<AfterProductErasure | undefined> {
-    const { articles, versions, editors, images, settings, readings, showings, paths, progress, store, logger } = this.deps;
+    const { articles, versions, editors, images, videos, settings, readings, showings, paths, progress, imageStore, videoStore } = this.deps;
     const productId = toBinary(target.productId);
-    const imageIds = (await images.find({ productId }, { projection: { _id: 1 } })).map((doc) => fromBinary(doc._id));
+    const imageIds = await this.takeFiles(images, productId);
+    const videoIds = await this.takeFiles(videos, productId);
     await editors.deleteMany({ productId });
     await readings.deleteMany({ productId });
     await showings.deleteMany({ productId });
@@ -53,12 +64,24 @@ export class KnowledgeProductEraser implements ProductDataEraser {
     await versions.deleteMany({ productId });
     await articles.deleteMany({ productId });
     await settings.deleteMany({ _id: productId });
-    if (imageIds.length === 0) return undefined;
-    await images.deleteMany({ productId });
+    if (imageIds.length + videoIds.length === 0) return undefined;
     return async () => {
-      for (const imageId of imageIds) {
-        await store.delete(target.tenantId, imageId).catch(() => logger.warn('article_image_delete_failed', { productId: target.productId, imageId }));
-      }
+      await this.eraseBytes('image', imageStore, target, imageIds);
+      await this.eraseBytes('video', videoStore.isSome() ? videoStore.unwrap() : undefined, target, videoIds);
     };
+  }
+
+  /** The ids of the files of the product, whose rows are gone. */
+  private async takeFiles<D extends ArticleFileDoc>(rows: TenantScopedCollection<D>, productId: Binary): Promise<readonly string[]> {
+    const ids = (await rows.find({ productId }, { projection: { _id: 1 } })).map((doc) => fromBinary(doc._id));
+    if (ids.length > 0) await rows.deleteMany({ productId });
+    return ids;
+  }
+
+  private async eraseBytes(kind: ArticleFileKind, store: ArticleFileBytes | undefined, { tenantId, productId }: ProductErasureTarget, ids: readonly string[]): Promise<void> {
+    for (const id of ids) {
+      const erased = store === undefined ? false : await store.delete(tenantId, id).then(() => true, () => false);
+      if (!erased) this.deps.logger.warn(`article_${kind}_delete_failed`, { productId, [`${kind}Id`]: id });
+    }
   }
 }

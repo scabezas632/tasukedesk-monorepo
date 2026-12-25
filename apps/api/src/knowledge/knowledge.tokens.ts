@@ -31,3 +31,9 @@ export const ARTICLE_IMAGE_REPOSITORY = Symbol('ArticleImageRepository');
 /** `ArticleImageStore`: the bytes of the images, where the installation keeps its files. */
 export const ARTICLE_IMAGE_STORE = Symbol('ArticleImageStore');
 export const ARTICLE_IMAGE_NORMALIZER = Symbol('ArticleImageNormalizer');
+export const ARTICLE_VIDEO_MODEL = Symbol('ArticleVideoModel');
+export const ARTICLE_VIDEO_REPOSITORY = Symbol('ArticleVideoRepository');
+/** `Option<ArticleVideoStore>`: the files of the videos, configured apart. `None` in an installation that keeps no videos. */
+export const ARTICLE_VIDEO_STORE = Symbol('ArticleVideoStore');
+/** The sweeps of the files no article names, one per kind. */
+export const ARTICLE_FILE_SWEEPS = Symbol('ArticleFileSweeps');

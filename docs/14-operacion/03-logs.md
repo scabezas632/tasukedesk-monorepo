@@ -87,7 +87,9 @@ docker compose logs caddy mongo
   escriben `unused_article_images_swept` (con `checked` y `deleted`) cuando se borran las que ningún artículo usa,
   `article_image_content_missing` (con el id) si una fila no tiene contenido en el almacén, `article_image_read_forbidden`
   si S3 niega la lectura y `article_image_delete_failed` (con los ids del producto y de la imagen) si no se pudo borrar una.
-  La limpieza lo intenta de nuevo al día siguiente; la imagen de un producto eliminado hay que borrarla a mano.
+  La limpieza lo intenta de nuevo al día siguiente; la imagen de un producto eliminado hay que borrarla a mano. Los videos
+  de los artículos escriben lo mismo con sus nombres (`unused_article_videos_swept`, `article_video_read_forbidden` y
+  `article_video_delete_failed`), y nunca una dirección temporal.
 
 ## Respuesta común
 

@@ -11,6 +11,7 @@ import RichTextEditor from '../../editor/RichTextEditor.vue';
 import ArticleText from '../ArticleText.vue';
 
 const IMAGE = '0195f3a8-7c1e-7b2a-9d4e-1a2b3c4d5e6f';
+const VIDEO = '0195f3a8-7c1e-7b2a-9d4e-1a2b3c4d5e70';
 const TABLE = '| Plan | Trae |\n| --- | --- |\n| Básico | uno |';
 
 let mounted: Array<{ unmount: () => void }> = [];
@@ -18,12 +19,14 @@ afterEach(() => {
   for (const wrapper of mounted) wrapper.unmount();
   mounted = [];
   document.body.innerHTML = '';
+  vi.unstubAllGlobals();
 });
 const uploadImage = vi.fn<ArticleActions['uploadImage']>(() => Promise.resolve({ ok: true, id: IMAGE }));
 
-async function open(text = '') {
+async function open(text = '', props: { videos?: boolean; videoPending?: boolean } = {}) {
   uploadImage.mockClear();
-  const wrapper = mount(ArticleText, { props: { productId: 'p1', labelledby: 'label', content: contentOfArticle(text), actions: { uploadImage } }, attachTo: document.body });
+  vi.stubGlobal('useApi', () => () => Promise.reject(new Error('not asked for')));
+  const wrapper = mount(ArticleText, { props: { productId: 'p1', labelledby: 'label', content: contentOfArticle(text), actions: { uploadImage }, ...props }, attachTo: document.body });
   mounted.push(wrapper);
   await settle();
   const { editor } = wrapper.findComponent(RichTextEditor).vm as unknown as { editor: Editor };
@@ -217,7 +220,7 @@ describe('the field of the text of an article (ADR-0170 §1)', () => {
       const opened = await open('Mira:');
       uploadImage.mockResolvedValueOnce({ ok: false, code: 'ARTICLE_IMAGE_TOO_LARGE' });
       await choose(opened, new File(['x'], 'a.png', { type: 'image/png' }));
-      expect(opened.wrapper.get('[data-part="article-image-error"]').text()).toBe('La imagen pesa demasiado: hasta 5 MB.');
+      expect(opened.wrapper.get('[data-part="article-file-error"]').text()).toBe('La imagen pesa demasiado: hasta 5 MB.');
       expect(opened.written()).toBe('Mira:');
     });
 
@@ -232,12 +235,168 @@ describe('the field of the text of an article (ADR-0170 §1)', () => {
       expect(opened.wrapper.get('[data-part="article-image-uploading"]').text()).toBe('');
     });
 
+    it('is still refused by its type where the installation keeps no videos', async () => {
+      const opened = await open('Mira:');
+      const film = new File(['x'], 'a.mp4', { type: 'video/mp4' });
+      await choose(opened, film);
+      expect(uploadImage).toHaveBeenCalledExactlyOnceWith('p1', film);
+      expect(opened.wrapper.emitted('video')).toBeUndefined();
+    });
+
     it('drops the images of other pages with words that fit an article', async () => {
       const opened = await open();
       const event = { clipboardData: { files: [], getData: (kind: string) => (kind === 'text/html' ? '<img src="https://example.com/a.png">' : '') }, preventDefault: vi.fn() } as unknown as ClipboardEvent;
       opened.editor.view.someProp('handlePaste', (handler) => handler(opened.editor.view, event, Slice.empty));
       await flushPromises();
       expect(opened.wrapper.get('[data-part="remote-image-dropped"]').text()).toContain('súbela desde tu equipo');
+    });
+  });
+
+  describe('a video', () => {
+    const block = (title = 'Cómo entrar', id = VIDEO): string => `![${title}](video:${id})`;
+    const film = (name = 'demo.mp4', type = 'video/mp4'): File => new File(['x'], name, { type });
+    const field = ({ wrapper }: Opened) => wrapper.vm as unknown as { insertVideo(video: { videoId: string; title: string }): boolean };
+    const choose = async ({ wrapper }: Opened, file: File): Promise<void> => {
+      const input = wrapper.get<HTMLInputElement>('[data-part="article-video-input"]');
+      Object.defineProperty(input.element, 'files', { value: [file], configurable: true });
+      await input.trigger('change');
+      await settle();
+    };
+    const drop = async ({ editor }: Opened, ...files: File[]): Promise<void> => {
+      const event = { dataTransfer: { files, getData: () => '' }, clientX: 0, clientY: 0, preventDefault: vi.fn() } as unknown as DragEvent;
+      vi.spyOn(editor.view, 'posAtCoords').mockReturnValue({ pos: 1, inside: 0 });
+      editor.view.someProp('handleDrop', (handler) => handler(editor.view, event, Slice.empty, false));
+      await settle();
+    };
+    const place = ({ wrapper }: Opened) => wrapper.find('[data-part="article-video-place"]');
+
+    it('opens and writes back as it was, with its player, its title to change, and a button to take it out', async () => {
+      const opened = await open(`uno\n\n${block()}`);
+      expect(opened.written()).toBe(`uno\n\n${block()}`);
+      const drawn = opened.wrapper.get('[data-part="article-video-block"]');
+      expect(drawn.get('[data-part="article-video-play"]').text()).toBe('Reproducir video');
+      const title = drawn.get<HTMLInputElement>('[data-part="article-video-title"] input');
+      expect(title.element.value).toBe('Cómo entrar');
+      await title.setValue('Cómo salir');
+      await settle();
+      expect(opened.written()).toBe(`uno\n\n${block('Cómo salir')}`);
+      expect(title.attributes('aria-invalid')).toBeUndefined();
+      await title.setValue('');
+      await settle();
+      expect(drawn.text()).toContain('Escribe el título del video.');
+      await drawn.get('[data-part="article-video-remove"]').trigger('click');
+      await settle();
+      expect(opened.written()).toBe('uno');
+      expect(opened.wrapper.find('[data-part="article-video-block"]').exists()).toBe(false);
+    });
+
+    it('is offered beside the table, only where the installation keeps them', async () => {
+      const keys = ({ wrapper }: Opened) => wrapper.findAll('[role="toolbar"] [data-tool]').map((button) => button.attributes('data-tool'));
+      expect(keys(await open('', { videos: true }))).toEqual(['format', 'link', 'emoji', 'image', 'imageAlt', 'table', 'video', 'more']);
+      expect(keys(await open(''))).not.toContain('video');
+    });
+
+    it('is handed over when it is chosen, dropped or pasted; an image still goes up by itself', async () => {
+      const [chosen, dropped, pasted] = [film('a.mp4'), film('b.mkv', ''), film('c.mov', 'video/quicktime')];
+      const first = await open('uno', { videos: true });
+      await choose(first, chosen);
+      expect(first.wrapper.emitted('video')).toEqual([[chosen]]);
+      const second = await open('uno', { videos: true });
+      const image = new File(['x'], 'a.png', { type: 'image/png' });
+      await drop(second, dropped, image);
+      expect(second.wrapper.emitted('video')).toEqual([[dropped]]);
+      expect(uploadImage).toHaveBeenCalledExactlyOnceWith('p1', image);
+      const third = await open('uno', { videos: true });
+      const event = { clipboardData: { files: [pasted], getData: () => '' }, preventDefault: vi.fn() } as unknown as ClipboardEvent;
+      third.editor.view.someProp('handlePaste', (handler) => handler(third.editor.view, event, Slice.empty));
+      await settle();
+      expect(third.wrapper.emitted('video')).toEqual([[pasted]]);
+      expect(uploadImage).not.toHaveBeenCalled();
+    });
+
+    it('goes after the block the caret was in, which a line marks while it is on its way, whatever is written meanwhile', async () => {
+      const opened = await open('uno\n\ndos', { videos: true });
+      await caretIn(opened, 'uno');
+      await choose(opened, film());
+      await opened.wrapper.setProps({ videoPending: true });
+      expect(place(opened).text()).toBe('Aquí irá el video');
+      expect(place(opened).element.previousElementSibling?.textContent).toBe('uno');
+      type(opened, ' y medio');
+      await caretIn(opened, 'dos');
+      type(opened, ' y medio');
+      expect(field(opened).insertVideo({ videoId: VIDEO, title: 'Cómo entrar' })).toBe(true);
+      await settle();
+      expect(opened.written()).toBe(`uno y medio\n\n${block()}\n\ndos y medio`);
+      expect(place(opened).exists()).toBe(false);
+      type(opened, '.');
+      await settle();
+      expect(opened.written()).toBe(`uno y medio\n\n${block()}\n\ndos y medio.`); // the caret never moved
+    });
+
+    it('goes over the empty line the caret is on, which stays to go on writing', async () => {
+      const opened = await open('', { videos: true });
+      await choose(opened, film());
+      field(opened).insertVideo({ videoId: VIDEO, title: 'Cómo entrar' });
+      type(opened, 'sigue');
+      await settle();
+      expect(opened.written()).toBe(`${block()}\n\nsigue`);
+    });
+
+    it('goes at the end of a text that was opened again meanwhile, and out of what its place was put in', async () => {
+      const again = await open('uno\n\ndos', { videos: true, videoPending: true });
+      field(again).insertVideo({ videoId: VIDEO, title: 'Cómo entrar' });
+      await settle();
+      expect(again.written()).toBe(`uno\n\ndos\n\n${block()}`);
+      const wrapped = await open('uno\n\ndos', { videos: true });
+      await caretIn(wrapped, 'uno');
+      await choose(wrapped, film());
+      wrapped.editor.commands.selectAll();
+      wrapped.editor.commands.toggleBulletList();
+      field(wrapped).insertVideo({ videoId: VIDEO, title: 'Cómo entrar' });
+      await settle();
+      expect(wrapped.written()).toBe(`- uno\n- dos\n\n${block()}`);
+    });
+
+    it('leaves no line behind when it is given up', async () => {
+      const opened = await open('uno', { videos: true });
+      await choose(opened, film());
+      await opened.wrapper.setProps({ videoPending: true });
+      expect(place(opened).exists()).toBe(true);
+      await opened.wrapper.setProps({ videoPending: false });
+      await settle();
+      expect(place(opened).exists()).toBe(false);
+    });
+
+    it('is one at a time, and ten in an article at most', async () => {
+      const busy = await open('uno', { videos: true, videoPending: true });
+      expect(busy.wrapper.get('[data-tool="video"]').attributes()).toMatchObject({ disabled: '', title: 'Espera a que termine el video que ya está en camino.' });
+      await drop(busy, film());
+      expect(busy.wrapper.emitted('video')).toBeUndefined();
+      expect(busy.wrapper.get('[data-part="article-file-error"]').text()).toBe('Espera a que termine el video que ya está en camino.');
+      const two = await open('uno', { videos: true });
+      await drop(two, film('a.mp4'), film('b.mp4'));
+      expect(two.wrapper.emitted('video')).toHaveLength(1);
+      expect(two.wrapper.get('[data-part="article-file-error"]').text()).toBe('Espera a que termine el video que ya está en camino.');
+      const full = await open(Array.from({ length: 10 }, (_, index) => block(`Parte ${String(index)}`)).join('\n\n'), { videos: true });
+      expect(full.wrapper.get('[data-tool="video"]').attributes()).toMatchObject({ disabled: '', title: 'Un artículo lleva hasta 10 videos.' });
+      await drop(full, film());
+      expect(full.wrapper.emitted('video')).toBeUndefined();
+      expect(full.wrapper.get('[data-part="article-file-error"]').text()).toBe('Un artículo lleva hasta 10 videos.');
+    });
+
+    it('is copied and pasted whole, and stays out of a callout, a list and a table', async () => {
+      const opened = await open('fin', { videos: true });
+      await paste(opened, `<div data-video="${VIDEO}" data-title="Cómo entrar"></div>`);
+      expect(opened.written()).toContain(block());
+      const cell = await open(TABLE, { videos: true });
+      await caretIn(cell, 'uno');
+      await choose(cell, film());
+      field(cell).insertVideo({ videoId: VIDEO, title: 'Cómo entrar' });
+      await settle();
+      expect(cell.written()).toBe(`${TABLE}\n\n${block()}`);
+      const odd = await open('fin', { videos: true });
+      await paste(odd, '<div data-video="x" data-title="No es un id">palabras</div>');
+      expect(odd.written()).not.toContain('video:');
     });
   });
 });

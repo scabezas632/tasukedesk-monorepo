@@ -50,6 +50,8 @@ import type {
   ArticleList,
   ArticleSaved,
   ArticleVersionList,
+  ArticleVideo,
+  ArticleVideoStarted,
   ArticlesCompletionsParams,
   ArticlesListParams,
   AssignCompanySlaPolicyRequest,
@@ -385,6 +387,7 @@ import type {
   SlackDirectMessagesAvailability,
   SlackDirectMessagesSetting,
   SplitTicketRequest,
+  StartArticleVideoRequest,
   StartIdentityLinkRequest,
   StartMcpSignInRequest,
   StartOidcSignInRequest,
@@ -404,6 +407,7 @@ import type {
   TeamCreated,
   TeamList,
   TeamsListParams,
+  TemporaryAddress,
   TicketActivityPage,
   TicketArticleReadingList,
   TicketAssignment,
@@ -462,6 +466,7 @@ import type {
   UpdateProductSlaRequest,
   UpdateSlaPolicyRequest,
   UpdateTimeInStatusReportSettingsRequest,
+  UploadArticleVideoRequest,
   WidgetAppearanceOptions,
   WorkflowAutomationCheck,
   WorkflowCanvas,
@@ -5285,6 +5290,126 @@ export const knowledgeProductsTopics = async (productId: string, options?: Param
 
 
 
+export const getArticleVideosStartUrl = (productId: string,) => {
+
+
+
+
+  return `/v1/knowledge/products/${encodeURIComponent(String(productId))}/videos`
+}
+
+export const articleVideosStart = async (productId: string,
+    startArticleVideoRequest: StartArticleVideoRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<ArticleVideoStarted> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<ArticleVideoStarted>(getArticleVideosStartUrl(productId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(startArticleVideoRequest)
+  }
+);}
+
+
+
+export const getArticleVideosWatchUrl = (productId: string,
+    videoId: string,) => {
+
+
+
+
+  return `/v1/knowledge/products/${encodeURIComponent(String(productId))}/videos/${encodeURIComponent(String(videoId))}`
+}
+
+export const articleVideosWatch = async (productId: string,
+    videoId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<ArticleVideo> => {
+
+  return tasukeFetch<ArticleVideo>(getArticleVideosWatchUrl(productId,videoId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getArticleVideosCompleteUrl = (productId: string,
+    videoId: string,) => {
+
+
+
+
+  return `/v1/knowledge/products/${encodeURIComponent(String(productId))}/videos/${encodeURIComponent(String(videoId))}/completion`
+}
+
+export const articleVideosComplete = async (productId: string,
+    videoId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getArticleVideosCompleteUrl(productId,videoId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+export const getArticleVideosUploadUrl = (productId: string,
+    videoId: string,) => {
+
+
+
+
+  return `/v1/knowledge/products/${encodeURIComponent(String(productId))}/videos/${encodeURIComponent(String(videoId))}/uploads`
+}
+
+export const articleVideosUpload = async (productId: string,
+    videoId: string,
+    uploadArticleVideoRequest: UploadArticleVideoRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<TemporaryAddress> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<TemporaryAddress>(getArticleVideosUploadUrl(productId,videoId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(uploadArticleVideoRequest)
+  }
+);}
+
+
+
 export const getArticleReadingsReaderUrl = (contactId: string,) => {
 
 
@@ -6171,6 +6296,29 @@ return tasukeFetch<void>(getCustomerArticlesRecordReadingUrl(id),
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
     body: JSON.stringify(recordArticleReadingRequest)
+  }
+);}
+
+
+
+export const getCustomerArticlesVideoUrl = (id: string,
+    videoId: string,) => {
+
+
+
+
+  return `/v1/me/articles/${encodeURIComponent(String(id))}/videos/${encodeURIComponent(String(videoId))}`
+}
+
+export const customerArticlesVideo = async (id: string,
+    videoId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<ArticleVideo> => {
+
+  return tasukeFetch<ArticleVideo>(getCustomerArticlesVideoUrl(id,videoId),
+  {
+    ...options,
+    method: 'GET'
+
+
   }
 );}
 

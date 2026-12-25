@@ -45,22 +45,22 @@ export async function waitFor(name: string, url: string): Promise<void> {
   }
 }
 
-/** The fake of Google (test code of the API, never a script of its package: the package becomes the image), run by node from the repository. */
-function startFakeGoogle(env: Record<string, string>): ChildProcess {
-  const child = spawn('node', ['apps/api/test/support/fake-google-server.ts'], {
+/** A fake of somebody else's service (test code of the API, never a script of its package: the package becomes the image), run by node from the repository. */
+function startFake(name: 'google' | 's3', env: Record<string, string>): ChildProcess {
+  const child = spawn('node', [`apps/api/test/support/fake-${name}-server.ts`], {
     cwd: repositoryRoot,
     detached: true, // its own process group, like the others
     stdio: process.env.E2E_VERBOSE === undefined ? 'ignore' : 'inherit',
     env: { PATH: process.env.PATH ?? '', HOME: process.env.HOME ?? '', ...env },
   });
   child.on('exit', (code, signal) => {
-    if (code !== 0 && code !== null && signal === null) console.error(`fake-google exited with code ${String(code)} (set E2E_VERBOSE=1 to see its output)`);
+    if (code !== 0 && code !== null && signal === null) console.error(`fake-${name} exited with code ${String(code)} (set E2E_VERBOSE=1 to see its output)`);
   });
   return child;
 }
 
 export async function startStack(): Promise<Stack> {
-  await waitForFreePorts([ports.api, ports.admin, ports.idp, ports.google]); // a previous run's API may still be shutting down: its health check would answer for ours
+  await waitForFreePorts([ports.api, ports.admin, ports.idp, ports.google, ports.s3]); // a previous run's API may still be shutting down: its health check would answer for ours
   let memory: MongoMemoryReplSet | undefined;
   let mongoUri = process.env.E2E_MONGODB_URI;
   if (mongoUri === undefined) {
@@ -90,8 +90,11 @@ export async function startStack(): Promise<Stack> {
   try {
     children.push({ name: 'dev-idp', port: ports.idp, child: start('dev-idp', 'dev-idp', { DEV_IDP_PORT: String(ports.idp), DEV_IDP_OIDC_CLIENTS: JSON.stringify([{ clientId: oidcProvider.clientId, secret: oidcSecret, redirectUris: [oidcCallback] }]) }) });
     // The mailbox of the stack (ADR-0048): Google's consent and the Gmail API are a fake the API reaches over GMAIL_* (the tests drive it over /_fake/*).
-    children.push({ name: 'fake-google', port: ports.google, child: startFakeGoogle({ FAKE_GOOGLE_PORT: String(ports.google), FAKE_GOOGLE_CLIENT_ID: gmail.clientId, FAKE_GOOGLE_CLIENT_SECRET: gmail.clientSecret }) });
-    await waitFor('fake-google', `${urls.google}/_fake/health`);
+    children.push({ name: 'fake-google', port: ports.google, child: startFake('google', { FAKE_GOOGLE_PORT: String(ports.google), FAKE_GOOGLE_CLIENT_ID: gmail.clientId, FAKE_GOOGLE_CLIENT_SECRET: gmail.clientSecret }) });
+    // Where the videos of the articles are kept (ADR-0170 §1): the browser talks to it with the addresses the API signs.
+    const storeSecret = randomBytes(16).toString('hex');
+    children.push({ name: 'fake-s3', port: ports.s3, child: startFake('s3', { FAKE_S3_PORT: String(ports.s3), FAKE_S3_SECRET: storeSecret, FAKE_S3_ORIGIN: urls.admin }) });
+    await Promise.all([waitFor('fake-google', `${urls.google}/_fake/health`), waitFor('fake-s3', `${urls.s3}/_fake/health`)]);
     // The API reads the discovery document of an OIDC entry at boot and does not create the provider when it cannot (docs/09): the provider must answer first.
     await waitFor('dev-idp', `${urls.idp}/oidc/.well-known/openid-configuration`);
     children.push({
@@ -131,6 +134,12 @@ export async function startStack(): Promise<Stack> {
         GMAIL_OAUTH_REVOKE_URL: `${urls.google}/revoke`,
         GMAIL_API_URL: urls.google,
         GMAIL_POLL_INTERVAL_SECONDS: '5',
+        ARTICLE_VIDEO_STORE: 's3',
+        ARTICLE_VIDEO_S3_BUCKET: 'videos',
+        ARTICLE_VIDEO_S3_REGION: 'us-east-1',
+        ARTICLE_VIDEO_S3_ENDPOINT: urls.s3,
+        AWS_ACCESS_KEY_ID: 'e2e',
+        AWS_SECRET_ACCESS_KEY: storeSecret,
       }),
     });
     children.push({

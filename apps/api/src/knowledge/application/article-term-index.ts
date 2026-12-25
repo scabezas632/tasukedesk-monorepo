@@ -1,10 +1,9 @@
 import type { ArticleRepository, SuggestableArticle } from '../domain/article.repository.js';
-import { articleTermsOf, MAX_ARTICLE_TERMS } from '../domain/article-terms.js';
+import { articleTermsOf } from '../domain/article-terms.js';
 import type { ArticleTerms } from '../domain/article-terms.js';
-import { MAX_ARTICLES } from '../domain/article.js';
 
-/** The largest product fits whole (some 70 MB): one that did not would be read again from the store at every pause of whoever writes. */
-const MAX_KEPT_TERMS = MAX_ARTICLES * MAX_ARTICLE_TERMS;
+/** Some 70 MB. A product of as many articles as it may have fits whole while they have a thousand different words each: one that did not would be read again at every pause of whoever writes. */
+const MAX_KEPT_TERMS = 1_000_000;
 /** How many texts are read and split at a time, so that a large product never holds the process for long. */
 const TEXTS_AT_ONCE = 50;
 

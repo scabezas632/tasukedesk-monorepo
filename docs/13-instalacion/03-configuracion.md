@@ -153,6 +153,51 @@ durante el cambio:
 | `ATTACHMENT_STORE_PREVIOUS` | `gridfs` o `s3`: el almacén del que se sale. Sin valor, no hay cambio en curso. No puede ser el vigente |
 | `ATTACHMENT_PREVIOUS_S3_BUCKET`, `_REGION`, `_PREFIX`, `_KMS_KEY_ID`, `_ENDPOINT` | Como las `ATTACHMENT_S3_*`, para un anterior `s3` |
 
+## Videos de los artículos
+
+Opcional. Con un almacén para ellos, los artículos de Tasuke Dojo pueden llevar videos
+([ADR-0170](../adr/0170-academia-para-clientes.md) §1). Sin él, el editor no ofrece subirlos y el resto de la academia
+funciona igual. Hace falta un bucket S3 privado, o un servicio compatible: puede ser el de los adjuntos, en otra carpeta. En
+`api.env`:
+
+| Variable | Valor |
+|---|---|
+| `ARTICLE_VIDEO_STORE` | `s3`. Sin valor, no se suben videos |
+| `ARTICLE_VIDEO_S3_BUCKET`, `ARTICLE_VIDEO_S3_REGION` | Obligatorias con `s3` |
+| `ARTICLE_VIDEO_S3_PREFIX` | Carpeta de los videos en el bucket (por defecto `videos`) |
+| `ARTICLE_VIDEO_S3_KMS_KEY_ID` | Opcional: cifrado SSE-KMS con esa clave; sin ella, el que tenga el bucket |
+| `ARTICLE_VIDEO_S3_ENDPOINT` | Opcional: un almacén compatible con S3, en una dirección `https` a la que lleguen los navegadores del equipo y de los clientes |
+
+Un video no pasa por la API: el navegador lo sube y lo reproduce directo en el almacén, con direcciones que firma la API y
+que duran una hora como máximo. Por eso hacen falta tres cosas más:
+
+1. **Los permisos** de los adjuntos (`s3:PutObject`, `s3:GetObject` y `s3:DeleteObject`), también sobre
+   `<bucket>/<carpeta de los videos>/*`.
+2. **Una regla CORS en el bucket**, para que el panel pueda subir:
+
+   ```json
+   [
+     {
+       "AllowedOrigins": ["https://desk.tuempresa.com"],
+       "AllowedMethods": ["PUT"],
+       "AllowedHeaders": ["content-type", "if-none-match", "x-amz-server-side-encryption", "x-amz-server-side-encryption-aws-kms-key-id"],
+       "MaxAgeSeconds": 3600
+     }
+   ]
+   ```
+
+   El origen es `PUBLIC_URL`, sin barra final. Los dos últimos encabezados solo hacen falta con `ARTICLE_VIDEO_S3_KMS_KEY_ID`.
+3. **La CSP de la página donde está la academia**, si tiene una: `media-src` con la dirección del almacén
+   (`https://<bucket>.s3.<región>.amazonaws.com`, o la de `ARTICLE_VIDEO_S3_ENDPOINT`).
+
+`doctor` sube, lee y borra un archivo de prueba con esas direcciones, y le pregunta al bucket si el panel puede subir
+([Diagnóstico](../14-operacion/05-diagnostico-y-limites.md#diagnóstico)).
+
+- **Cuánto ocupan:** cada video se guarda en hasta tres calidades, unos 70 MB por minuto entre todas.
+- **Quién los convierte:** el navegador de quien los sube, así que el servidor no necesita más memoria ni CPU. Conviene Chrome
+  o Edge en su última versión; en Linux no convierten el sonido, que ya tiene que ser AAC. Un navegador que no puede lo dice y
+  no sube nada.
+
 ## MongoDB externo
 
 En lugar del servicio `mongo` del kit, la API puede usar un MongoDB externo: un cluster de MongoDB Atlas (los requisitos

@@ -1697,6 +1697,16 @@ export const ArticleContentLanguage = {
   en: 'en',
 } as const;
 
+export interface ArticleVideoLength {
+  /**
+     * @maximum 9007199254740991
+     * @exclusiveMinimum 0
+     */
+  duration: number;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+}
+
 export interface ArticleContent {
   language: ArticleContentLanguage;
   summary: string;
@@ -1704,6 +1714,7 @@ export interface ArticleContent {
   title: string;
   /** @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   topicIds: string[];
+  videos: ArticleVideoLength[];
 }
 
 export interface ArticlePerson {
@@ -1969,6 +1980,70 @@ export interface ArticleVersionListItem {
 
 export interface ArticleVersionList {
   items: ArticleVersionListItem[];
+}
+
+export type TemporaryAddressMethod = typeof TemporaryAddressMethod[keyof typeof TemporaryAddressMethod];
+
+
+export const TemporaryAddressMethod = {
+  GET: 'GET',
+  PUT: 'PUT',
+} as const;
+
+export type TemporaryAddressHeaders = {[key: string]: string};
+
+export interface TemporaryAddress {
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  expiresAt: string;
+  headers: TemporaryAddressHeaders;
+  method: TemporaryAddressMethod;
+  url: string;
+}
+
+export type ArticleVideoVersionQuality = typeof ArticleVideoVersionQuality[keyof typeof ArticleVideoVersionQuality];
+
+
+export const ArticleVideoVersionQuality = {
+  '1080p': '1080p',
+  '720p': '720p',
+  '480p': '480p',
+} as const;
+
+export interface ArticleVideoVersion {
+  address: TemporaryAddress;
+  /**
+     * @maximum 9007199254740991
+     * @exclusiveMinimum 0
+     */
+  height: number;
+  quality: ArticleVideoVersionQuality;
+  /**
+     * @maximum 9007199254740991
+     * @exclusiveMinimum 0
+     */
+  size: number;
+  /**
+     * @maximum 9007199254740991
+     * @exclusiveMinimum 0
+     */
+  width: number;
+}
+
+export interface ArticleVideo {
+  /**
+     * @maximum 9007199254740991
+     * @exclusiveMinimum 0
+     */
+  duration: number;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  /** @minItems 1 */
+  versions: ArticleVideoVersion[];
+}
+
+export interface ArticleVideoStarted {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
 }
 
 export interface AssignCompanySlaPolicyRequest {
@@ -3782,7 +3857,7 @@ export interface CreateArticleRequest {
   productId: string;
   /** @maxLength 1200 */
   summary: string;
-  /** @maxLength 50000 */
+  /** @maxLength 100000 */
   text: string;
   /** @maxLength 480 */
   title: string;
@@ -4696,6 +4771,7 @@ export interface CustomerArticle {
   summary: string;
   text: string;
   title: string;
+  videos: ArticleVideoLength[];
 }
 
 export interface CustomerAttachmentRules {
@@ -5860,6 +5936,7 @@ export interface KnowledgeProduct {
 
 export interface KnowledgeProductList {
   items: KnowledgeProduct[];
+  videos: boolean;
 }
 
 export interface KnowledgeSettings {
@@ -8695,7 +8772,7 @@ export interface SaveArticleDraftRequest {
   language: SaveArticleDraftRequestLanguage;
   /** @maxLength 1200 */
   summary: string;
-  /** @maxLength 50000 */
+  /** @maxLength 100000 */
   text: string;
   /** @maxLength 480 */
   title: string;
@@ -9314,6 +9391,47 @@ export interface SplitTicketRequest {
   reason?: string;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   topicId?: string;
+}
+
+export type StartArticleVideoRequestVersionsItemQuality = typeof StartArticleVideoRequestVersionsItemQuality[keyof typeof StartArticleVideoRequestVersionsItemQuality];
+
+
+export const StartArticleVideoRequestVersionsItemQuality = {
+  '1080p': '1080p',
+  '720p': '720p',
+  '480p': '480p',
+} as const;
+
+export type StartArticleVideoRequestVersionsItem = {
+  /**
+     * @maximum 9007199254740991
+     * @exclusiveMinimum 0
+     */
+  height: number;
+  quality: StartArticleVideoRequestVersionsItemQuality;
+  /**
+     * @maximum 9007199254740991
+     * @exclusiveMinimum 0
+     */
+  size: number;
+  /**
+     * @maximum 9007199254740991
+     * @exclusiveMinimum 0
+     */
+  width: number;
+};
+
+export interface StartArticleVideoRequest {
+  /**
+     * @maximum 9007199254740991
+     * @exclusiveMinimum 0
+     */
+  duration: number;
+  /**
+     * @minItems 1
+     * @maxItems 3
+     */
+  versions: StartArticleVideoRequestVersionsItem[];
 }
 
 export interface StartIdentityLinkRequest {
@@ -12409,6 +12527,19 @@ export const UpdateTimeInStatusReportSettingsRequestMinimumRole = {
 
 export interface UpdateTimeInStatusReportSettingsRequest {
   minimumRole: UpdateTimeInStatusReportSettingsRequestMinimumRole;
+}
+
+export type UploadArticleVideoRequestQuality = typeof UploadArticleVideoRequestQuality[keyof typeof UploadArticleVideoRequestQuality];
+
+
+export const UploadArticleVideoRequestQuality = {
+  '1080p': '1080p',
+  '720p': '720p',
+  '480p': '480p',
+} as const;
+
+export interface UploadArticleVideoRequest {
+  quality: UploadArticleVideoRequestQuality;
 }
 
 export type ValidationProblemDetailsCode = typeof ValidationProblemDetailsCode[keyof typeof ValidationProblemDetailsCode];

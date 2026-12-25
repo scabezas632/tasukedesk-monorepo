@@ -16,6 +16,9 @@ import type { TenantModels } from '../shared/infrastructure/persistence/tenant-m
 import { TenantScopedCollection } from '../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { TENANT_CONTEXT } from '../shared/infrastructure/tenancy/tenancy.tokens.js';
 import type { TenantContext } from '../shared/infrastructure/tenancy/tenant-context.js';
+import type { Clock } from '../shared/kernel/clock.js';
+import { SharedModule } from '../shared/shared.module.js';
+import { CLOCK } from '../shared/shared.tokens.js';
 import type { ArticleReadingStore } from './application/ports/article-reading.store.js';
 import type { ArticleShowingStore } from './application/ports/article-showing.store.js';
 import type { LearningProgressStore } from './application/ports/learning-progress.store.js';
@@ -24,6 +27,7 @@ import type { KnowledgeSettingsRepository } from './domain/knowledge-settings.re
 import type { LearningPathRepository } from './domain/learning-path.repository.js';
 import { articleImageStoreOf } from './infrastructure/article-images/article-image-store.factory.js';
 import { ArticleTopicReferences } from './infrastructure/article-topic-references.js';
+import { articleVideoStoreConfig, articleVideoStoreOf } from './infrastructure/article-videos/article-video-store.config.js';
 import { KnowledgeArticleSuggestionSwitch } from './infrastructure/knowledge-article-suggestion.switch.js';
 import { ArticleImageSchema } from './infrastructure/persistence/article-image.schema.js';
 import type { ArticleImageDoc } from './infrastructure/persistence/article-image.schema.js';
@@ -31,6 +35,8 @@ import { ArticleReadingSchema } from './infrastructure/persistence/article-readi
 import type { ArticleReadingDoc } from './infrastructure/persistence/article-reading.schema.js';
 import { ArticleShowingSchema } from './infrastructure/persistence/article-showing.schema.js';
 import type { ArticleShowingDoc } from './infrastructure/persistence/article-showing.schema.js';
+import { ArticleVideoSchema } from './infrastructure/persistence/article-video.schema.js';
+import type { ArticleVideoDoc } from './infrastructure/persistence/article-video.schema.js';
 import { ArticleEditorSchema, ArticleSchema, ArticleVersionSchema } from './infrastructure/persistence/article.schema.js';
 import type { ArticleDoc, ArticleEditorDoc, ArticleVersionDoc } from './infrastructure/persistence/article.schema.js';
 import { KnowledgeSettingsSchema } from './infrastructure/persistence/knowledge-settings.schema.js';
@@ -43,6 +49,7 @@ import { MongoArticleEditingStore } from './infrastructure/persistence/mongo-art
 import { MongoArticleImageRepository } from './infrastructure/persistence/mongo-article-image.repository.js';
 import { MongoArticleReadingStore } from './infrastructure/persistence/mongo-article-reading.store.js';
 import { MongoArticleShowingStore } from './infrastructure/persistence/mongo-article-showing.store.js';
+import { MongoArticleVideoRepository } from './infrastructure/persistence/mongo-article-video.repository.js';
 import { MongoArticleRepository, MongoArticleVersionRepository } from './infrastructure/persistence/mongo-article.repository.js';
 import { MongoKnowledgeSettingsRepository } from './infrastructure/persistence/mongo-knowledge-settings.repository.js';
 import { MongoLearningPathRepository } from './infrastructure/persistence/mongo-learning-path.repository.js';
@@ -61,6 +68,9 @@ import {
   ARTICLE_SHOWING_STORE,
   ARTICLE_VERSION_MODEL,
   ARTICLE_VERSION_REPOSITORY,
+  ARTICLE_VIDEO_MODEL,
+  ARTICLE_VIDEO_REPOSITORY,
+  ARTICLE_VIDEO_STORE,
   KNOWLEDGE_SETTINGS_MODEL,
   KNOWLEDGE_SETTINGS_REPOSITORY,
   LEARNING_PATH_MODEL,
@@ -81,7 +91,7 @@ class KnowledgeEventRegistration implements OnModuleInit {
 
 /** The articles store (ADR-0170 §1): a module of its own, like the other stores, so products reads its topic references and its suggestions setting without a cycle. */
 @Module({
-  imports: [MongoModule, EventingModule, ConfigModule.forFeature(attachmentStoreConfig)],
+  imports: [MongoModule, EventingModule, SharedModule, ConfigModule.forFeature(attachmentStoreConfig), ConfigModule.forFeature(articleVideoStoreConfig)],
   providers: [
     { provide: ARTICLE_MODEL, useFactory: (models: TenantModels) => models.model<ArticleDoc>('Article', ArticleSchema), inject: [TENANT_MODELS] },
     { provide: ARTICLE_VERSION_MODEL, useFactory: (models: TenantModels) => models.model<ArticleVersionDoc>('ArticleVersion', ArticleVersionSchema), inject: [TENANT_MODELS] },
@@ -109,6 +119,14 @@ class KnowledgeEventRegistration implements OnModuleInit {
     },
     // ADR-0170 §1: a store of its own, in the same place (`ATTACHMENT_STORE`) as the attachments, the logos and the avatars.
     { provide: ARTICLE_IMAGE_STORE, useFactory: (config: ConfigType<typeof attachmentStoreConfig>, models: TenantModels) => articleImageStoreOf(config, models), inject: [attachmentStoreConfig.KEY, TENANT_MODELS] },
+    { provide: ARTICLE_VIDEO_MODEL, useFactory: (models: TenantModels) => models.model<ArticleVideoDoc>('ArticleVideo', ArticleVideoSchema), inject: [TENANT_MODELS] },
+    {
+      provide: ARTICLE_VIDEO_REPOSITORY,
+      useFactory: (model: Model<ArticleVideoDoc>, tenants: TenantContext) => new MongoArticleVideoRepository(new TenantScopedCollection(model, tenants)),
+      inject: [ARTICLE_VIDEO_MODEL, TENANT_CONTEXT],
+    },
+    // ADR-0170 §1: configured apart from the attachments (`ARTICLE_VIDEO_STORE`), and nowhere until it is.
+    { provide: ARTICLE_VIDEO_STORE, useFactory: (config: ConfigType<typeof articleVideoStoreConfig>, clock: Clock) => articleVideoStoreOf(config, clock), inject: [articleVideoStoreConfig.KEY, CLOCK] },
     // ADR-0115 §2: what products asks of the articles when a topic is deleted (how many name it, and their cleanup).
     { provide: TOPIC_ARTICLE_REFERENCES, useFactory: (articles: ArticleRepository) => new ArticleTopicReferences(articles), inject: [ARTICLE_REPOSITORY] },
     { provide: KNOWLEDGE_SETTINGS_MODEL, useFactory: (models: TenantModels) => models.model<KnowledgeSettingsDoc>('KnowledgeSettings', KnowledgeSettingsSchema), inject: [TENANT_MODELS] },
@@ -156,6 +174,9 @@ class KnowledgeEventRegistration implements OnModuleInit {
     ARTICLE_EDITING_STORE,
     ARTICLE_IMAGE_REPOSITORY,
     ARTICLE_IMAGE_STORE,
+    ARTICLE_VIDEO_MODEL,
+    ARTICLE_VIDEO_REPOSITORY,
+    ARTICLE_VIDEO_STORE,
     ARTICLE_READING_MODEL,
     ARTICLE_READING_STORE,
     ARTICLE_SHOWING_MODEL,

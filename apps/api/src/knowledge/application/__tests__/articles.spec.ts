@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { InMemoryArticleEditingStore } from '../../../../test/fakes/in-memory-article-editing.store.js';
-import { InMemoryArticleImageRepository } from '../../../../test/fakes/in-memory-article-image.repository.js';
+import { InMemoryArticleImageRepository, InMemoryArticleVideoRepository } from '../../../../test/fakes/in-memory-article-file.repository.js';
 import { InMemoryArticleRepository, InMemoryArticleVersionRepository } from '../../../../test/fakes/in-memory-article.repository.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
@@ -68,7 +68,7 @@ describe('the articles of a product (ADR-0170 §1, §9)', () => {
     deps = {
       articles,
       versions,
-      images: new InMemoryArticleImageRepository(),
+      files: { image: new InMemoryArticleImageRepository(), video: new InMemoryArticleVideoRepository() },
       topics: topicDirectory,
       authors: authorDirectory,
       products: { findMany: (ids) => Promise.resolve(ids.includes(PRODUCT) ? [{ id: PRODUCT, name: 'Mesa de ayuda', active: true }] : []) },
@@ -78,7 +78,7 @@ describe('the articles of a product (ADR-0170 §1, §9)', () => {
     };
   });
 
-  const reading = () => ({ articles, versions, topics: topicDirectory, authors: authorDirectory, names, clock, policy: new KnowledgeAccessPolicy() });
+  const reading = () => ({ articles, versions, videos: new InMemoryArticleVideoRepository(), topics: topicDirectory, authors: authorDirectory, names, clock, policy: new KnowledgeAccessPolicy() });
   const presence = () => ({ articles, editing, names, clock, policy: new KnowledgeAccessPolicy() });
   const create = async (overrides: Partial<ArticleContent> = {}): Promise<string> => expectOk(await new CreateArticle(deps).execute({ actor: author, productId: PRODUCT, content: content(overrides) })).articleId;
   const versionOf = async (articleId: string): Promise<number> => (await articles.findById(articleId)).unwrap().version;

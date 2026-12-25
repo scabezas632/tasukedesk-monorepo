@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useId, useTemplateRef, watch } from 'vue';
-import type { Article, ArticleContent, ArticleEditors, Topic } from '@tasuke/sdk';
+import type { Article, ArticleEditors, Topic } from '@tasuke/sdk';
+import { useArticleVideo } from '../../composables/useArticleVideo';
 import { usePolling } from '../../composables/usePolling';
 import { articleAccessAllows } from '../../utils/article-access';
 import { articleForm, articleFormErrors, emptyArticleForm, MAX_ARTICLE_SUMMARY, MAX_ARTICLE_TITLE, MAX_ARTICLE_TOPICS, sameArticleForm, sameWriting, writtenContent } from '../../utils/articles';
@@ -26,6 +27,7 @@ import ArticleText from './ArticleText.vue';
 import ArticleTopics from './ArticleTopics.vue';
 import ArticleValidity from './ArticleValidity.vue';
 import ArticleVersions from './ArticleVersions.vue';
+import ArticleVideoUpload from './ArticleVideoUpload.vue';
 import CompleterList from './CompleterList.vue';
 import EditorBar from './EditorBar.vue';
 import EditorColumns from './EditorColumns.vue';
@@ -35,23 +37,31 @@ import EditorColumns from './EditorColumns.vue';
  *
  * Every change names the version the agent read, so nobody writes over somebody else's text unseen: when the article moved on, what was typed stays and the agent chooses between it and what
  * is saved. Who else has it open is only told, never locked. The editor holds the article from the moment it opens (`article` is read once) and tells its page what it became (`changed`).
- * `contacts`: whoever completed it is a contact this agent may open in Desk.
+ * `contacts`: whoever completed it is a contact this agent may open in Desk. `videos`: this installation keeps videos.
+ *
+ * A video takes minutes to get to the text. The agent goes on writing and may save; what would leave it out waits: publishing, and saving a new article, whose page gives way to another.
  */
-const props = defineProps<{ article?: Article | undefined; productId: string; productName: string; access: ArticleAccess; topics: readonly Topic[]; agentId?: string | undefined; contacts?: boolean; actions: ArticleActions }>();
+const props = defineProps<{ article?: Article | undefined; productId: string; productName: string; access: ArticleAccess; topics: readonly Topic[]; agentId?: string | undefined; contacts?: boolean; videos?: boolean; actions: ArticleActions }>();
 const emit = defineEmits<{ created: [id: string]; changed: [article: Article]; dirty: [dirty: boolean] }>();
 const { t, te, locale } = useI18n();
 const id = useId();
 const root = useTemplateRef<HTMLElement>('root');
 
-const copyOf = (content: ArticleContent): ArticleForm => articleForm(content);
 const current = shallowRef<Article | undefined>(props.article);
 /** The version the next change names: the one the text on screen was read at. */
 let version = props.article?.version ?? 0;
 const opened = props.article === undefined ? undefined : writtenContent(props.article);
-const form = ref<ArticleForm>(opened === undefined ? emptyArticleForm(locale.value) : copyOf(opened));
-const saved = ref<ArticleForm>(copyOf(form.value));
+const form = ref<ArticleForm>(opened === undefined ? emptyArticleForm(locale.value) : articleForm(opened));
+const saved = ref<ArticleForm>(articleForm(form.value));
 const dirty = computed(() => !sameArticleForm(form.value, saved.value));
-watch(dirty, (value) => emit('dirty', value), { immediate: true });
+const { state: videoState, title: videoTitle, moving: videoMoving, pending: videoPending, start: bringVideo, retry: retryVideo, cancel: cancelVideo } = useArticleVideo(props.productId, props.actions, (video) => {
+  arrived = video;
+  placeVideo();
+});
+const unsaved = computed(() => dirty.value || videoPending.value);
+/** The page of a new article is left when it is saved: a video that is not in the text yet would be lost. */
+const heldByVideo = computed(() => current.value === undefined && videoPending.value);
+watch(unsaved, (value) => emit('dirty', value), { immediate: true });
 /** The page of the new article takes over, once it knows there is nothing left to save: it asks before a navigation loses anything. */
 async function created(articleId: string): Promise<void> {
   await nextTick();
@@ -63,6 +73,16 @@ const editorOpened = ref(0);
 let opening = true;
 const initialText = shallowRef(contentOfArticle(saved.value.text));
 const tooLong = ref(false);
+const field = useTemplateRef<{ insertVideo: (video: { readonly videoId: string; readonly title: string }) => boolean }>('field');
+/** A video that got here waits for the field, when it is being opened again. */
+let arrived: { readonly videoId: string; readonly title: string } | undefined;
+function placeVideo(): void {
+  if (arrived === undefined || opening) return;
+  const title = arrived.title.trim() || t('dojo.article.video.tool');
+  if (field.value?.insertVideo({ videoId: arrived.videoId, title }) !== true) return;
+  arrived = undefined;
+  pushToast({ kind: 'success', message: t('dojo.article.video.arrived', { title }) });
+}
 function onText(state: RichTextState): void {
   if (opening) {
     opening = false;
@@ -70,6 +90,7 @@ function onText(state: RichTextState): void {
   }
   form.value.text = state.markdown;
   tooLong.value = state.over;
+  if (arrived !== undefined) void nextTick(placeVideo);
 }
 
 const localErrors = ref<ArticleFormErrors>({});
@@ -90,10 +111,10 @@ function adopt(article: Article, writing = false): void {
   const content = writtenContent(article);
   current.value = article;
   version = article.version;
-  if (content !== undefined) saved.value = copyOf(content);
+  if (content !== undefined) saved.value = articleForm(content);
   if (!writing) {
     if (content !== undefined) {
-      form.value = copyOf(content);
+      form.value = articleForm(content);
       initialText.value = contentOfArticle(content.text);
     }
     opening = true;
@@ -104,6 +125,9 @@ function adopt(article: Article, writing = false): void {
 
 const isEditor = computed(() => articleAccessAllows(props.access, 'EDITOR'));
 const archived = computed(() => current.value?.status === 'ARCHIVED');
+watch(archived, (now) => {
+  if (now) cancelVideo();
+});
 const hasDraft = computed(() => current.value === undefined || current.value.draft !== null);
 const publishable = computed(() => dirty.value || (current.value !== undefined && hasDraft.value));
 const discardable = computed(() => current.value?.status === 'PUBLISHED' && current.value.draft !== null);
@@ -172,7 +196,7 @@ async function attempt(articleId: string, call: (at: number) => Promise<ArticleO
 
 /** Sends the draft; answers the id of the article it is saved in, or nothing when it was not. */
 async function send(): Promise<string | undefined> {
-  const sent = copyOf(form.value);
+  const sent = articleForm(form.value);
   const article = current.value;
   if (article === undefined) {
     const outcome = await props.actions.create(props.productId, sent);
@@ -192,7 +216,8 @@ async function send(): Promise<string | undefined> {
   version = outcome.version;
   saved.value = sent;
   settled.value = true;
-  current.value = { ...(current.value ?? article), version, draft: sent };
+  const before = current.value ?? article;
+  current.value = { ...before, version, draft: { ...sent, videos: writtenContent(before)?.videos ?? [] } };
   void readFacts(article.id);
   return article.id;
 }
@@ -323,6 +348,7 @@ async function keepMine(): Promise<void> {
   version = latest.version;
   await save();
 }
+const archivedContent = computed(() => (archived.value && current.value !== undefined ? writtenContent(current.value) : undefined));
 const conflictContent = computed(() => (conflict.value === undefined ? undefined : writtenContent(conflict.value)));
 const lastEdit = computed(() => {
   if (conflict.value === undefined) return '';
@@ -349,8 +375,10 @@ const editing = computed(() =>
 );
 
 const languages = computed(() => (['es', 'en'] as const).map((value) => ({ value, label: t(`dojo.articles.language.${value}`) })));
-/** What the foot says of the draft; for an editor, also why there is nothing to publish. */
+/** What the foot says of the draft; also why it cannot be saved, or published, by whoever may. */
 const status = computed(() => {
+  if (heldByVideo.value) return t(videoMoving.value ? 'dojo.article.video.waitingNew' : 'dojo.article.video.failedNew');
+  if (videoMoving.value && isEditor.value) return t('dojo.article.video.waiting');
   if (dirty.value) return t('dojo.article.unsaved');
   if (isEditor.value && current.value !== undefined && !publishable.value) return t('dojo.article.nothingToPublish');
   return settled.value ? t('dojo.article.saved') : '';
@@ -466,7 +494,8 @@ const status = computed(() => {
         class="cfg-card"
       >
         <ArticleBody
-          :content="saved"
+          v-if="archivedContent"
+          :content="archivedContent"
           :product-id="productId"
         />
         <UiNotice
@@ -513,13 +542,17 @@ const status = computed(() => {
           >{{ t('dojo.article.text') }}</span>
           <ArticleText
             :key="editorOpened"
+            ref="field"
             :product-id="productId"
             :labelledby="`${id}-text`"
             :describedby="fieldError('text') ? `${id}-text-error` : undefined"
             :content="initialText"
             :invalid="fieldError('text') !== undefined"
             :actions="actions"
+            :videos="videos"
+            :video-pending="videoState !== undefined"
             @change="onText"
+            @video="bringVideo"
           />
           <UiNotice
             v-if="fieldError('text')"
@@ -530,6 +563,13 @@ const status = computed(() => {
           >
             {{ fieldError('text') }}
           </UiNotice>
+          <ArticleVideoUpload
+            v-if="videoState"
+            v-model:title="videoTitle"
+            :state="videoState"
+            @cancel="cancelVideo"
+            @retry="retryVideo"
+          />
         </div>
         <EditorBar
           part="article"
@@ -540,7 +580,7 @@ const status = computed(() => {
             type="submit"
             :variant="isEditor ? 'secondary' : 'action'"
             :busy="busy === 'save'"
-            :disabled="busy !== undefined && busy !== 'save'"
+            :disabled="(busy !== undefined && busy !== 'save') || heldByVideo"
             data-part="article-save"
           >
             {{ t('dojo.article.save') }}
@@ -548,7 +588,7 @@ const status = computed(() => {
           <UiButton
             v-if="isEditor"
             :busy="busy === 'publish'"
-            :disabled="busy !== undefined && busy !== 'publish'"
+            :disabled="(busy !== undefined && busy !== 'publish') || videoMoving || heldByVideo"
             :blocked="current !== undefined && !publishable"
             data-part="article-publish"
             @click="publish"

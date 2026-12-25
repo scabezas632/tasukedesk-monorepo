@@ -1,4 +1,6 @@
 import type { ProviderDiscovery } from '../identity/application/ports/provider-discovery.js';
+import type { ArticleVideoStore } from '../knowledge/application/ports/article-videos.js';
+import type { ArticleVideoStoreConfig } from '../knowledge/infrastructure/article-videos/article-video-store.config.js';
 import { WIDGET_BUNDLE_FILES } from '../installation/application/ports/widget-bundle.js';
 import type { WidgetBundle, WidgetBundleFile } from '../installation/application/ports/widget-bundle.js';
 import { parseWidgetBundleEnv } from '../installation/infrastructure/widget-bundle/widget-bundle.config.js';
@@ -10,6 +12,7 @@ import { PROBE_TIMEOUT_MS } from '../ticketing/infrastructure/attachments/attach
 import type { AttachmentStoreProbe } from '../ticketing/infrastructure/attachments/attachment-store.probe.js';
 import { attachmentStoreLabel } from '../ticketing/infrastructure/attachments/attachment-store.factory.js';
 import type { AttachmentsConfig } from '../ticketing/infrastructure/attachments/attachments.config.js';
+import { checkArticleVideos } from './checks/article-videos.check.js';
 import { checkAttachmentStore } from './checks/attachment-store.check.js';
 import { checkClock } from './checks/clock.check.js';
 import { checkConfiguration } from './checks/configuration.check.js';
@@ -30,6 +33,8 @@ export interface DoctorAdapters {
   /** Called once, only with a valid `MONGODB_URI`. */
   database(uri: string, serverSelectionTimeoutMs: number): DoctorDatabase;
   attachmentStore(config: AttachmentsConfig): AttachmentStoreProbe;
+  /** ADR-0170 §1: `None` in an installation that keeps no videos. */
+  articleVideoStore(config: ArticleVideoStoreConfig): Option<ArticleVideoStore>;
   readonly discovery: ProviderDiscovery;
   readonly publicUrl: PublicUrlProbe;
   readonly clock: Clock;
@@ -147,6 +152,15 @@ export async function runDoctor(env: NodeJS.ProcessEnv, adapters: DoctorAdapters
     const timeoutMs = adapters.attachmentProbeTimeoutMs ?? PROBE_TIMEOUT_MS;
     const labels = { store: attachmentStoreLabel(attachments), ...(attachments.previous === undefined ? {} : { previousStore: attachmentStoreLabel(attachments.previous) }) };
     findings.push(...(await guarded('attachments', () => checkAttachmentStore(adapters.attachmentStore(attachments), { ...labels, clock: adapters.clock, timeoutMs }))));
+  }
+
+  const { s3 } = config.articleVideos ?? {};
+  const videos = config.articleVideos === undefined ? undefined : adapters.articleVideoStore(config.articleVideos);
+  if (videos === undefined) findings.push(...skipped('videos', 'SKIPPED_INVALID_CONFIGURATION'));
+  else if (videos.isNone() || s3 === undefined) findings.push(finding('videos', DoctorStatus.SKIP, 'ARTICLE_VIDEOS_OFF'));
+  else {
+    const panel = config.publicUrl ?? undefined;
+    findings.push(...(await guarded('videos', () => checkArticleVideos(videos.unwrap(), { store: attachmentStoreLabel({ store: 's3', s3 }), ...(panel === undefined ? {} : { panel }) }))));
   }
 
   const providers = config.providers;

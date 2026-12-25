@@ -509,7 +509,7 @@ export class FakeApi {
       if (typeof q !== 'string' || q.trim() === '' || q.length > 200) throw new Problem(422, 'VALIDATION_FAILED', [{ pointer: '#/q', detail: 'Invalid text' }]);
       return send(response, 200, this.academy.search(customer, q));
     }
-    if (!(match = /^(?:GET|PUT) \/v1\/me\/articles\/([^/]+)(?:\/(images\/[^/]+|reading|completion))?$/.exec(route))) throw new Problem(404, 'NOT_FOUND');
+    if (!(match = /^(?:GET|PUT) \/v1\/me\/articles\/([^/]+)(?:\/(images\/[^/]+|videos\/[^/]+|reading|completion))?$/.exec(route))) throw new Problem(404, 'NOT_FOUND');
     const article = this.academy.read(customer, decodeURIComponent(match[1] ?? ''));
     if (article === undefined) throw new Problem(404, 'ARTICLE_NOT_FOUND');
     if (match[2] === undefined) return send(response, 200, article);
@@ -518,6 +518,7 @@ export class FakeApi {
       if (!Number.isInteger(number)) throw new Problem(422, 'VALIDATION_FAILED', [{ pointer: '#/number', detail: 'Invalid number' }]);
       return send(response, 200, this.academy.complete(customer, article.id, this.now()));
     }
+    if (match[2].startsWith('videos/')) return send(response, 200, this.academy.video(`http://${request.headers.host ?? ''}`));
     if (match[2] !== 'reading') return void response.writeHead(200, { 'content-type': 'image/svg+xml' }).end(this.academy.picture);
     const { place } = record(await readJson(request));
     if (place !== 'REQUEST' && place !== 'ACADEMY') throw new Problem(422, 'VALIDATION_FAILED', [{ pointer: '#/place', detail: 'Invalid place' }]);

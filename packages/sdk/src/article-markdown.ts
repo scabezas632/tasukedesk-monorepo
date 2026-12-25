@@ -3,13 +3,14 @@ import { inlinePlainText, parseInlineMarkdown, parseMessageMarkdown, toInlineMar
 import type { MarkdownBlock, MarkdownDocument, MarkdownInline, MarkdownRejection } from './message-markdown.js';
 
 /**
- * The markdown of an article of the academy (ADR-0170 §1): the subset of the messages (`message-markdown`, which stays as it is) with two blocks more, written the way GitHub writes them,
- * so an exported article reads outside Tasuke Desk too:
+ * The markdown of an article of the academy (ADR-0170 §1): the subset of the messages (`message-markdown`, which stays as it is) with three blocks more, the first two written the way GitHub
+ * writes them, so an exported article reads outside Tasuke Desk too:
  *
  * - a table: every line starts with `|`, the second one is the delimiter (`| --- |`), and every row has as many cells as the header. A cell holds inline text;
- * - a callout: a quote whose first line is `[!NOTE]`, `[!TIP]` or `[!WARNING]`. It holds what a quote does.
+ * - a callout: a quote whose first line is `[!NOTE]`, `[!TIP]` or `[!WARNING]`. It holds what a quote does;
+ * - a video: a line of its own that names a video of the product by its id, `![title](video:<id>)`. Never an address: where the video is kept may change.
  *
- * Both are blocks of the article itself: never inside a list, a quote or each other. As in the messages, what is outside is refused with a reason and a line, never ignored.
+ * They are blocks of the article itself: never inside a list, a quote or each other. As in the messages, what is outside is refused with a reason and a line, never ignored.
  *
  * `@tasuke/sdk` carries a copy of this file, as of `message-markdown` (`pnpm turbo run generate`): it imports nothing else.
  */
@@ -35,14 +36,21 @@ export interface ArticleCallout {
   readonly children: readonly MarkdownBlock[];
 }
 
-export type ArticleBlock = MarkdownBlock | ArticleTable | ArticleCallout;
+export interface ArticleVideoBlock {
+  readonly type: 'video';
+  readonly videoId: string;
+  /** What it is about: what the button that opens it says, and the search reads. */
+  readonly title: string;
+}
+
+export type ArticleBlock = MarkdownBlock | ArticleTable | ArticleCallout | ArticleVideoBlock;
 
 export interface ArticleDocument {
   readonly blocks: readonly ArticleBlock[];
 }
 
 /** Why a text is outside the subset, besides the reasons of a message: a fixed code, never a piece of the text. */
-export const ARTICLE_MARKDOWN_REJECTIONS = Object.freeze(['TABLE_ROW_LENGTH', 'TABLE_TOO_WIDE', 'TABLE_ALIGNMENT_NOT_ALLOWED', 'UNKNOWN_CALLOUT', 'EMPTY_CALLOUT', 'FILE_NOT_ALLOWED'] as const);
+export const ARTICLE_MARKDOWN_REJECTIONS = Object.freeze(['TABLE_ROW_LENGTH', 'TABLE_TOO_WIDE', 'TABLE_ALIGNMENT_NOT_ALLOWED', 'UNKNOWN_CALLOUT', 'EMPTY_CALLOUT', 'FILE_NOT_ALLOWED', 'VIDEO_TITLE_REQUIRED'] as const);
 export type ArticleMarkdownRejection = MarkdownRejection | (typeof ARTICLE_MARKDOWN_REJECTIONS)[number];
 
 export type ArticleParseResult =
@@ -54,6 +62,8 @@ type Read<T> = { readonly ok: true; readonly block: T; readonly next: number } |
 
 const FENCE = /^(`{3,})[^`]*$/;
 const CALLOUT = /^> ?\[!([A-Za-z]+)\][ \t]*$/;
+/** A title holds no bracket that is not escaped, so two videos on a line are not one with a strange title: they are refused as images with an address of their own. */
+const VIDEO = /^!\[((?:\\.|[^\\[\]])*)\]\(video:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\)[ \t]*$/i;
 const DELIMITER = /^\|(?:[ \t]*:?-+:?[ \t]*\|)*[ \t]*:?-+:?[ \t]*\|?[ \t]*$/;
 
 const refused = (reason: ArticleMarkdownRejection, line: number): Refusal => ({ ok: false, reason, line });
@@ -129,6 +139,12 @@ const readCallout = (lines: readonly string[], start: number, kind: string): Rea
   return { ok: true, block: { type: 'callout', kind, children }, next };
 };
 
+const readVideo = ([, title = '', videoId = '']: RegExpExecArray, start: number): Read<ArticleVideoBlock> => {
+  const parsed = parseInlineMarkdown(title);
+  if (!parsed.ok) return refused(parsed.reason, start + 1);
+  return { ok: true, block: { type: 'video', videoId: videoId.toLowerCase(), title: inlinePlainText(parsed.children, { linkAddresses: false }).trim() }, next: start + 1 };
+};
+
 /** Parses the text of an article. A failure names the rule and the line, never the text. */
 export const parseArticleMarkdown = (source: string): ArticleParseResult => {
   const lines = source.replace(/\r\n?/g, '\n').split('\n');
@@ -152,15 +168,16 @@ export const parseArticleMarkdown = (source: string): ArticleParseResult => {
       continue;
     }
     const callout = CALLOUT.exec(line);
+    const video = VIDEO.exec(line);
     const isTable = line.startsWith('|') && DELIMITER.test(lines[index + 1] ?? '');
-    if (callout === null && !isTable) {
+    if (callout === null && video === null && !isTable) {
       // A quote is read whole: what looks like a callout further down in it is its text.
       if (line.startsWith('>')) while (index + 1 < lines.length && (lines[index + 1] as string).startsWith('>')) index += 1;
       index += 1;
       continue;
     }
     if (!flush(index)) break;
-    const read = callout === null ? readTable(lines, index) : readCallout(lines, index, callout[1] ?? '');
+    const read = callout !== null ? readCallout(lines, index, callout[1] ?? '') : video !== null ? readVideo(video, index) : readTable(lines, index);
     if (!read.ok) return read;
     blocks.push(read.block);
     index = read.next;
@@ -188,6 +205,7 @@ const rowOf = (cells: readonly string[]): string => `| ${cells.join(' | ')} |`;
 
 const markdownOfBlock = (block: ArticleBlock): string => {
   if (block.type === 'table') return [rowOf(block.header.map(markdownOfCell)), rowOf(block.header.map(() => '---')), ...block.rows.map((row) => rowOf(row.map(markdownOfCell)))].join('\n');
+  if (block.type === 'video') return `![${toInlineMarkdown([{ type: 'text', value: block.title.replace(/\s+/g, ' ').trim() }])}](video:${block.videoId})`;
   if (block.type !== 'callout') return toMessageMarkdown({ blocks: [block] });
   const inner = toMessageMarkdown({ blocks: block.children }).split('\n');
   return [`> [!${block.kind}]`, ...inner.map((line) => (line === '' ? '>' : `> ${line}`))].join('\n');
@@ -200,9 +218,10 @@ export const toArticleMarkdown = (document: ArticleDocument): string =>
     .filter((written) => written !== '')
     .join('\n\n');
 
-/** Every inline node of a document, in reading order, those of the cells and the callouts included. */
+/** Every inline node of a document, in reading order, those of the cells and the callouts included. A video has none. */
 const visitArticle = (document: ArticleDocument, visit: (node: MarkdownInline) => void): void => {
   for (const block of document.blocks) {
+    if (block.type === 'video') continue;
     const blocks: readonly MarkdownBlock[] =
       block.type === 'table' ? [block.header, ...block.rows].flat().map((children): MarkdownBlock => ({ type: 'paragraph', children })) : block.type === 'callout' ? block.children : [block];
     visitMarkdownDocument({ blocks }, { inline: visit });
@@ -218,9 +237,12 @@ export const articleImagesOf = (document: ArticleDocument): string[] => {
   return [...images];
 };
 
-/** What a text may not be written with although it reads: an image without words, and a file, which an article does not carry. Every path that writes one asks here after parsing. */
+/** The videos an article shows, each once, in the order they appear. */
+export const articleVideosOf = (document: ArticleDocument): string[] => [...new Set(document.blocks.flatMap((block) => (block.type === 'video' ? [block.videoId] : [])))];
+
+/** What a text may not be written with although it reads: an image without words, a video without a title, and a file, which an article does not carry. Every path that writes one asks here after parsing. */
 export const articleWriteRejectionOf = (document: ArticleDocument): ArticleMarkdownRejection | undefined => {
-  let rejection: ArticleMarkdownRejection | undefined;
+  let rejection: ArticleMarkdownRejection | undefined = document.blocks.some((block) => block.type === 'video' && block.title.trim() === '') ? 'VIDEO_TITLE_REQUIRED' : undefined;
   visitArticle(document, (node) => {
     if (node.type === 'file') rejection ??= 'FILE_NOT_ALLOWED';
     if (node.type === 'image' && node.alt.trim() === '') rejection ??= 'IMAGE_ALT_REQUIRED';
@@ -228,13 +250,14 @@ export const articleWriteRejectionOf = (document: ArticleDocument): ArticleMarkd
   return rejection;
 };
 
-/** The words of an article without marks nor addresses, an image by its words: what the search reads. */
+/** The words of an article without marks nor addresses, an image by its words and a video by its title: what the search reads. */
 export const toArticlePlainText = (document: ArticleDocument): string => {
   const options = { linkAddresses: false, image: (alt: string): string => alt };
   const plain = (value: MarkdownDocument): string => toPlainText(value, options);
   return document.blocks
     .map((block) => {
       if (block.type === 'table') return [block.header, ...block.rows].map((row) => row.map((cell) => inlinePlainText(cell, options)).join(' ')).join('\n');
+      if (block.type === 'video') return block.title;
       return plain({ blocks: block.type === 'callout' ? block.children : [block] });
     })
     .join('\n\n');

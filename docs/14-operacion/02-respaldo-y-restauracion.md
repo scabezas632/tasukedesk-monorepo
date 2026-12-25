@@ -75,6 +75,9 @@ reemplazado se conserva como versión anterior hasta 35 días (`noncurrent_versi
 - Un adjunto subido después del respaldo queda en el bucket sin fila: no se muestra en ninguna parte.
 - Para pasar los adjuntos existentes de GridFS a S3 (o al revés), ver
   [Cambiar el almacén de adjuntos](06-cambiar-el-almacen-de-adjuntos.md).
+- **Los videos de los artículos están siempre en su propio almacén** (`ARTICLE_VIDEO_STORE`), también con los adjuntos en
+  GridFS: `mongodump` no los incluye y vale para ellos todo lo anterior. El editor le pide a quien sube uno que conserve el
+  original: con él, uno perdido se puede volver a subir.
 
 #### Retención de los adjuntos
 

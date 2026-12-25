@@ -17,8 +17,8 @@ export const knowledgeProductSchema = z
   .meta({ id: 'KnowledgeProduct' });
 export type KnowledgeProduct = z.infer<typeof knowledgeProductSchema>;
 
-/** `GET /v1/knowledge/products`: the products the caller opens in Dojo, by name. As many as their roles, so there is no page. */
-export const knowledgeProductListSchema = z.object({ items: z.array(knowledgeProductSchema) }).meta({ id: 'KnowledgeProductList' });
+/** `GET /v1/knowledge/products`: the products the caller opens in Dojo, by name. As many as their roles, so there is no page. `videos`: this installation keeps videos, so an article may take one. */
+export const knowledgeProductListSchema = z.object({ items: z.array(knowledgeProductSchema), videos: z.boolean() }).meta({ id: 'KnowledgeProductList' });
 export type KnowledgeProductList = z.infer<typeof knowledgeProductListSchema>;
 
 /** ADR-0170 §1: `DRAFT` was never shown to a customer, `PUBLISHED` is what they read, `ARCHIVED` is kept and shown to nobody. */
@@ -29,15 +29,21 @@ export const articleLanguageSchema = z.enum(['es', 'en']);
 /** Bounds of an article that the editor shows. `apps/api/test/knowledge-contract-limits.spec.ts` ties them to the domain's. */
 export const MAX_ARTICLE_TITLE = 120;
 export const MAX_ARTICLE_SUMMARY = 300;
-export const MAX_ARTICLE_TEXT = 25_000;
+/** The transcript of a video of half an hour fits (ADR-0170 §1). */
+export const MAX_ARTICLE_TEXT = 50_000;
 export const MAX_ARTICLE_TOPICS = 20;
 /** One image as it is uploaded; the API stores a lighter copy of it. */
 export const MAX_ARTICLE_IMAGE_BYTES = 5 * 1024 * 1024;
 export const MAX_ARTICLE_IMAGES = 50;
+export const MAX_ARTICLE_VIDEOS = 10;
+/** Half an hour (ADR-0170 §1). */
+export const MAX_ARTICLE_VIDEO_SECONDS = 1800;
+/** One version of a video. */
+export const MAX_ARTICLE_VIDEO_BYTES = 2 * 1024 ** 3;
 
 /**
  * What an author writes (ADR-0170 §1). The wire takes a coarse length: the domain counts characters and names the field it refuses. `text` is markdown of the articles' subset
- * (`article-markdown`), whose images are ids of `POST /v1/knowledge/products/:productId/images`. A draft needs a title only; publishing needs the rest. STRICT.
+ * (`article-markdown`), whose images and videos are ids of `POST /v1/knowledge/products/:productId/images` and `videos`. A draft needs a title only; publishing needs the rest. STRICT.
  */
 export const articleContentRequestSchema = z.strictObject({
   title: z.string().max(4 * MAX_ARTICLE_TITLE),
@@ -110,7 +116,12 @@ export type ArticleListItem = z.infer<typeof articleListItemSchema>;
 export const articleListSchema = z.object({ items: z.array(articleListItemSchema) }).meta({ id: 'ArticleList' });
 export type ArticleList = z.infer<typeof articleListSchema>;
 
-export const articleContentSchema = z.object({ title: z.string(), summary: z.string(), text: z.string(), topicIds: z.array(id), language: articleLanguageSchema }).meta({ id: 'ArticleContent' });
+/** A video a text shows, before anybody asks to watch it: `duration` in seconds. */
+const articleVideoLengthSchema = z.object({ id, duration: z.int().positive() }).meta({ id: 'ArticleVideoLength' });
+
+export const articleContentSchema = z
+  .object({ title: z.string(), summary: z.string(), text: z.string(), topicIds: z.array(id), language: articleLanguageSchema, videos: z.array(articleVideoLengthSchema) })
+  .meta({ id: 'ArticleContent' });
 export type ArticleContent = z.infer<typeof articleContentSchema>;
 
 /** A content as it was published; `number` counts the publications of the article from 1. */
@@ -155,6 +166,38 @@ export type KnowledgeAuthorList = z.infer<typeof knowledgeAuthorListSchema>;
 /** An image uploaded to a product, ready to be named by the text of its articles (`![words](attachment:<id>)`). Its size in pixels, as it is stored. */
 export const articleImageSchema = z.object({ id, width: z.number().int().positive(), height: z.number().int().positive() }).meta({ id: 'ArticleImage' });
 export type ArticleImage = z.infer<typeof articleImageSchema>;
+
+/**
+ * ADR-0170 §1: the versions a video is kept in, by the most each one measures. The original is never enlarged, so the `1080p` of a smaller one may measure 900: `width` and `height` say it.
+ */
+export const articleVideoQualitySchema = z.enum(['1080p', '720p', '480p']);
+const videoVersion = { quality: articleVideoQualitySchema, width: z.int().positive(), height: z.int().positive(), size: z.int().positive() };
+
+/**
+ * `POST /v1/knowledge/products/:productId/videos`: a video whose versions the browser has ready, each an MP4 of `size` bytes. `duration`, in seconds, is that of all of them. Nothing is sent
+ * here: each version goes straight to where the videos are kept, with the address of `POST .../videos/:videoId/uploads`. STRICT.
+ */
+export const startArticleVideoRequestSchema = z.strictObject({ duration: z.int().positive(), versions: z.array(z.strictObject(videoVersion)).min(1).max(3) }).meta({ id: 'StartArticleVideoRequest' });
+export type StartArticleVideoRequest = z.infer<typeof startArticleVideoRequestSchema>;
+export const articleVideoStartedSchema = z.object({ id }).meta({ id: 'ArticleVideoStarted' });
+export type ArticleVideoStarted = z.infer<typeof articleVideoStartedSchema>;
+/** `POST .../videos/:videoId/uploads`: where to send one of its versions. Asked right before sending it: an address does not last. STRICT. */
+export const uploadArticleVideoRequestSchema = z.strictObject({ quality: articleVideoQualitySchema }).meta({ id: 'UploadArticleVideoRequest' });
+export type UploadArticleVideoRequest = z.infer<typeof uploadArticleVideoRequestSchema>;
+
+/**
+ * An address that does one thing, by itself, until `expiresAt`: whoever has it needs no session, so it is for the browser that asked and nobody keeps it. It is followed as it is, with its
+ * method and its headers, whatever service it belongs to.
+ */
+export const temporaryAddressSchema = z.object({ method: z.enum(['GET', 'PUT']), url: z.string(), headers: z.record(z.string(), z.string()), expiresAt: instant }).meta({ id: 'TemporaryAddress' });
+export type TemporaryAddress = z.infer<typeof temporaryAddressSchema>;
+
+/**
+ * A video ready to be watched: `GET /v1/knowledge/products/:productId/videos/:videoId` and, for a customer, `GET /v1/me/articles/:id/videos/:videoId`. The versions go from the heaviest to the
+ * lightest, each with the address a player opens, which needs no header. Once one expires, ask again.
+ */
+export const articleVideoSchema = z.object({ id, duration: z.int().positive(), versions: z.array(z.object({ ...videoVersion, address: temporaryAddressSchema }).meta({ id: 'ArticleVideoVersion' })).min(1) }).meta({ id: 'ArticleVideo' });
+export type ArticleVideo = z.infer<typeof articleVideoSchema>;
 
 /** `apps/api/test/knowledge-contract-limits.spec.ts` ties them to the domain's. */
 export const MAX_ACADEMY_NAME = 80;
@@ -268,10 +311,13 @@ export const articleLinkListSchema = z.object({ items: z.array(articleLinkSchema
 export type ArticleLinkList = z.infer<typeof articleLinkListSchema>;
 
 /**
- * `GET /v1/me/articles/:id`: what is published of an article, as a customer reads it. `text` is markdown of the articles' subset; its images are at `GET /v1/me/articles/:id/images/:imageId`.
- * `number`: which publication of it this is, the one they complete.
+ * `GET /v1/me/articles/:id`: what is published of an article, as a customer reads it. `text` is markdown of the articles' subset; its images are at `GET /v1/me/articles/:id/images/:imageId`, and
+ * its videos at `.../videos/:videoId`, asked for when the customer wants to watch one: `videos` says how long each lasts, in seconds. `number`: which publication of it this is, the one they
+ * complete.
  */
-export const customerArticleSchema = z.object({ id, title: z.string(), summary: z.string(), text: z.string(), language: articleLanguageSchema, number: z.int().min(1), completion }).meta({ id: 'CustomerArticle' });
+export const customerArticleSchema = z
+  .object({ id, title: z.string(), summary: z.string(), text: z.string(), language: articleLanguageSchema, number: z.int().min(1), completion, videos: z.array(articleVideoLengthSchema) })
+  .meta({ id: 'CustomerArticle' });
 export type CustomerArticle = z.infer<typeof customerArticleSchema>;
 
 /** `PUT /v1/me/articles/:id/completion` (ADR-0170 §5), «Marcar como leído»: the customer completed this publication of the article (`number`). STRICT. */

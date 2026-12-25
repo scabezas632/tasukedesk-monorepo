@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { canRecordScreen, formatClock, recordingTypeOf, recordScreen, RECORDING_MAX_SECONDS } from '../screen-recording.js';
+import { canRecordScreen, recordingTypeOf, recordScreen, RECORDING_MAX_SECONDS } from '../screen-recording.js';
 import type { RecorderLike, RecordingRequest, ScreenRecording, ScreenRecordingEnvironment } from '../screen-recording.js';
 
 const named = (name: string) => Object.assign(new Error(name), { name });
@@ -127,10 +127,7 @@ describe('screen recording (ADR-0123)', () => {
     expect(recordingTypeOf(only('video/ogg'), false)).toBeUndefined();
   });
 
-  it('reads the time as minutes and seconds', () => {
-    expect(formatClock(0)).toBe('0:00');
-    expect(formatClock(12)).toBe('0:12');
-    expect(formatClock(60)).toBe('1:00');
+  it('lasts a minute at most', () => {
     expect(RECORDING_MAX_SECONDS).toBe(60);
   });
 

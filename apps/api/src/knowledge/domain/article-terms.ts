@@ -1,7 +1,7 @@
 import type { ArticleContent } from './article.js';
 
 /** Bounds ADR-0170 does not fix: how many different words of an article are kept, and how many of what a customer writes are compared with them. */
-export const MAX_ARTICLE_TERMS = 1000;
+export const MAX_ARTICLE_TERMS = 2000;
 export const MAX_REQUEST_TERMS = 60;
 /** Of an article, those that tell what it is about: its title, its summary and the beginning of its text. */
 export const MAX_LEADING_TERMS = 300;

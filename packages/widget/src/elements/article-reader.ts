@@ -1,9 +1,11 @@
 import { articleImagesOf, parseArticleMarkdown } from '@tasuke/sdk';
-import type { ArticleCompletion, ArticleDocument, OfferedArticle, RecordArticleReadingRequestPlace } from '@tasuke/sdk';
+import type { ArticleBlock, ArticleCompletion, ArticleDocument, ArticleVideoLength, OfferedArticle, RecordArticleReadingRequestPlace } from '@tasuke/sdk';
 import type { ReactiveController, ReactiveControllerHost } from 'lit';
 import { errorKeyOf } from '../api/error-copy.js';
 import type { WidgetApi } from '../api/widget-api.js';
 import type { MessageKey } from '../i18n/messages.js';
+import { shownVideo } from './article-video.js';
+import type { ShownVideo } from './article-video.js';
 
 /** Detail of `tasuke:article-opened` and `tasuke:article-closed` (ADR-0170 §4): the article the customer reads, never what they wrote. */
 export interface ArticleReadDetail {
@@ -20,8 +22,9 @@ export interface OpenArticle extends ArticleToRead {
     | { readonly kind: 'error'; readonly reason: MessageKey }
     /**
      * `number`: the publication this is. `document` is missing for a text that does not parse (the API refuses one, so it never should): its words are shown as they are.
+     * `videos`: how long each one is.
      */
-    | { readonly kind: 'ready'; readonly number: number; readonly text: string; readonly document: ArticleDocument | undefined };
+    | { readonly kind: 'ready'; readonly number: number; readonly text: string; readonly document: ArticleDocument | undefined; readonly videos: readonly ArticleVideoLength[] };
 }
 
 interface ReaderHost extends ReactiveControllerHost {
@@ -32,7 +35,7 @@ interface ReaderHost extends ReactiveControllerHost {
 /** The id may come from the address of the page, which anyone can write: what cannot be one is never asked for. */
 const ARTICLE_ID = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
 
-/** The article a customer reads (ADR-0170): its words, its images and what the API is told of it. `place` says where they read it, and so which question they answer. */
+/** The article a customer reads (ADR-0170): its words, its images, its videos and what the API is told of it. `place` says where they read it, and so which question they answer. */
 export class ArticleReader implements ReactiveController {
   open: OpenArticle | undefined;
   /** What the customer answered of the open article, if they did. */
@@ -41,6 +44,8 @@ export class ArticleReader implements ReactiveController {
   completion: ArticleCompletion | null = null;
   /** The images of the open article that arrived, as object URLs. */
   images: ReadonlyMap<string, string> = new Map();
+  /** The videos of the open article, by the block that shows each. */
+  videos: ReadonlyMap<ArticleBlock, ShownVideo> = new Map();
 
   private readonly host: ReaderHost;
   private readonly place: RecordArticleReadingRequestPlace;
@@ -94,6 +99,8 @@ export class ArticleReader implements ReactiveController {
 
   private show(article: OpenArticle | undefined): void {
     this.releaseImages();
+    for (const { player } of this.videos.values()) player.stop();
+    this.videos = new Map();
     this.open = article;
     this.host.requestUpdate();
   }
@@ -105,9 +112,9 @@ export class ArticleReader implements ReactiveController {
     let next: OpenArticle;
     let completed: ArticleCompletion | null = null;
     try {
-      const { title, language, text, number, completion } = await api.article(reading.id);
+      const { title, language, text, number, completion, videos } = await api.article(reading.id);
       const parsed = parseArticleMarkdown(text);
-      next = { ...reading, title, language, body: { kind: 'ready', number, text, document: parsed.ok ? parsed.document : undefined } };
+      next = { ...reading, title, language, body: { kind: 'ready', number, text, document: parsed.ok ? parsed.document : undefined, videos } };
       completed = completion;
     } catch (error) {
       next = { ...reading, body: { kind: 'error', reason: errorKeyOf(error) } };
@@ -115,8 +122,15 @@ export class ArticleReader implements ReactiveController {
     if (this.open !== reading) return; // the customer went on
     this.completion = completed;
     this.show(next);
+    this.videos = this.videosOf(api, next);
     this.tell();
     this.loadImages();
+  }
+
+  /** Nothing of a video is requested until the customer asks for it. */
+  private videosOf(api: WidgetApi, { id, body }: OpenArticle): ReadonlyMap<ArticleBlock, ShownVideo> {
+    const blocks = body.kind === 'ready' ? (body.document?.blocks ?? []) : [];
+    return new Map(blocks.flatMap((block) => (block.type === 'video' ? [[block, shownVideo(() => api.articleVideo(id, block.videoId), () => this.host.requestUpdate())]] : [])));
   }
 
   /** Loads the images the open article shows, each once. One that fails keeps its words; one that arrives after the article was left is never turned into an address. */

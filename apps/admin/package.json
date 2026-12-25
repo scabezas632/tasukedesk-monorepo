@@ -23,6 +23,7 @@
     "@tiptap/pm": "catalog:",
     "@tiptap/starter-kit": "catalog:",
     "@tiptap/vue-3": "catalog:",
+    "mediabunny": "catalog:",
     "nuxt": "catalog:",
     "nuxt-auth-utils": "^0.5.30",
     "vue": "^3.5.43",

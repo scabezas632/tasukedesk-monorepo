@@ -1,6 +1,7 @@
 import { GuardedProviderDiscovery } from '../identity/infrastructure/oidc/guarded-provider-discovery.js';
 import { createInstallationFetch } from '../identity/infrastructure/oidc/oidc-fetches.js';
 import { createGuardedFetch } from '../shared/infrastructure/jose/guarded-jwks-fetch.js';
+import { articleVideoStoreOf } from '../knowledge/infrastructure/article-videos/article-video-store.config.js';
 import { loadWidgetBundle } from '../installation/infrastructure/widget-bundle/file-widget-bundle.source.js';
 import { MIGRATIONS } from '../shared/infrastructure/migrations/registry.js';
 import type { TenantModels } from '../shared/infrastructure/persistence/tenant-models.js';
@@ -44,6 +45,7 @@ export async function diagnoseInstallation(env: NodeJS.ProcessEnv, options: Pick
     return await runDoctor(env, {
       database: (uri, serverSelectionTimeoutMs) => (database = new MongoDoctorDatabase(uri, { serverSelectionTimeoutMs, clock })),
       attachmentStore: (config) => doctorAttachmentStoreOf(config, () => database),
+      articleVideoStore: (config) => articleVideoStoreOf(config, clock),
       discovery: new GuardedProviderDiscovery({ STRICT: createGuardedFetch(), INSTALLATION: createInstallationFetch() }),
       publicUrl: new NodePublicUrlProbe(),
       clock,

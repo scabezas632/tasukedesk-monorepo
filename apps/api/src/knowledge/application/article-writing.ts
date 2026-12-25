@@ -6,11 +6,13 @@ import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import { ArticleLimitReachedError, ArticleNotAllowedError, InvalidArticleError } from '../domain/article.errors.js';
-import type { ArticleArchivedError, ArticleNotArchivedError, ArticleWithoutChangesError } from '../domain/article.errors.js';
-import type { ArticleImageRepository } from '../domain/article-image.repository.js';
+import type { ArticleArchivedError, ArticleFieldReason, ArticleNotArchivedError, ArticleWithoutChangesError } from '../domain/article.errors.js';
+import { ARTICLE_FILE_KINDS } from '../domain/article-file.js';
+import type { ArticleFile, ArticleFileKind } from '../domain/article-file.js';
+import type { ArticleFileRepository } from '../domain/article-file.repository.js';
 import type { ArticleRepository, ArticleVersionRepository } from '../domain/article.repository.js';
 import { Article, MAX_ARTICLES } from '../domain/article.js';
-import type { ArticleContent } from '../domain/article.js';
+import type { ArticleContent, ArticleFileIds } from '../domain/article.js';
 import type { KnowledgeAccess, KnowledgeAccessPolicy } from './knowledge-access.policy.js';
 import { loadArticle } from './load-article.js';
 import type { ArticleAccessError } from './load-article.js';
@@ -21,7 +23,8 @@ import type { KnowledgeTopicDirectory } from './ports/knowledge-topic.directory.
 export interface ArticleWritingDeps {
   readonly articles: ArticleRepository;
   readonly versions: ArticleVersionRepository;
-  readonly images: ArticleImageRepository;
+  /** Of each kind, what an article names by id (ADR-0170 §1). */
+  readonly files: Readonly<Record<ArticleFileKind, Pick<ArticleFileRepository<ArticleFile>, 'use'>>>;
   readonly topics: KnowledgeTopicDirectory;
   /** Who may be in charge of an article (ADR-0170 §3). */
   readonly authors: KnowledgeAuthorDirectory;
@@ -74,16 +77,21 @@ async function checkTopics(deps: ArticleWritingDeps, article: Article, before: r
   return added.every((id) => active.has(id)) ? Ok(undefined) : Err(new InvalidArticleError('topicIds', 'INVALID'));
 }
 
+const NOT_FOUND = { image: 'IMAGE_NOT_FOUND', video: 'VIDEO_NOT_FOUND' } as const satisfies Record<ArticleFileKind, ArticleFieldReason>;
+const NO_FILES: ArticleFileIds = { image: [], video: [] };
+
 /**
- * The images an article names are images of its product, and are marked as used in the unit of work that saves it, so the sweep of the unused ones and the save never both win. The ones it
- * named `before` are marked too: an image that was dropped stays for a while, for whoever puts it back.
+ * The files an article names are files of its product, and are marked as used in the unit of work that saves it, so the sweep of the unused ones and the save never both win. The ones it
+ * named `before` are marked too: a file that was dropped stays for a while, for whoever puts it back.
  */
-async function takeImages(deps: ArticleWritingDeps, article: Article, before: readonly string[], at: Date): Promise<Result<void, InvalidArticleError>> {
-  const named = article.imageIds;
-  const touched = [...new Set([...named, ...before])];
-  if (touched.length === 0) return Ok(undefined);
-  const missing = await deps.images.use(article.productId, touched, at);
-  return named.some((id) => missing.includes(id)) ? Err(new InvalidArticleError('text', 'IMAGE_NOT_FOUND')) : Ok(undefined);
+async function takeFiles(deps: ArticleWritingDeps, article: Article, before: ArticleFileIds, at: Date): Promise<Result<void, InvalidArticleError>> {
+  const named = article.fileIds;
+  for (const kind of ARTICLE_FILE_KINDS) {
+    const touched = [...new Set([...named[kind], ...before[kind]])];
+    const missing = touched.length === 0 ? [] : await deps.files[kind].use(article.productId, touched, at);
+    if (named[kind].some((id) => missing.includes(id))) return Err(new InvalidArticleError('text', NOT_FOUND[kind]));
+  }
+  return Ok(undefined);
 }
 
 /** ADR-0170 §1, §9: a new draft of a product, by whoever writes in it. */
@@ -102,7 +110,7 @@ export class CreateArticle {
       if ((await this.deps.articles.countByProduct(productId)) >= MAX_ARTICLES) return Err(new ArticleLimitReachedError(MAX_ARTICLES));
       const checked = await checkTopics(this.deps, article, []);
       if (checked.isErr()) return checked;
-      const taken = await takeImages(this.deps, article, [], ctx.now);
+      const taken = await takeFiles(this.deps, article, NO_FILES, ctx.now);
       if (taken.isErr()) return taken;
       const saved = await this.deps.articles.save(article);
       return saved.isErr() ? saved : Ok({ articleId: article.id, version: article.version + 1 });
@@ -114,7 +122,7 @@ export class CreateArticle {
 export interface DecidedChange {
   readonly article: Article;
   /** What the article named before the change. */
-  readonly before: { readonly topicIds: readonly string[]; readonly imageIds: readonly string[] };
+  readonly before: { readonly topicIds: readonly string[]; readonly fileIds: ArticleFileIds };
   readonly at: Date;
 }
 
@@ -141,7 +149,7 @@ export abstract class ArticleChange<C extends ArticleCommand, E> {
       if (loaded.isErr()) return loaded;
       const article = loaded.unwrap();
       if (article.version !== command.expectedVersion) return Err(new ConcurrencyError('Article', article.id));
-      const before = { topicIds: article.topicIds, imageIds: article.imageIds };
+      const before = { topicIds: article.topicIds, fileIds: article.fileIds };
       const decided = this.decide(article, command, ctx);
       if (decided.isErr()) return decided;
       if (article.peekEvents().length === 0) return Ok({ version: article.version });
@@ -165,7 +173,7 @@ export class SaveArticleDraft extends ArticleChange<SaveArticleDraftCommand, Inv
 
   protected override async check({ article, before, at }: DecidedChange): Promise<Result<void, InvalidArticleError>> {
     const topics = await checkTopics(this.deps, article, before.topicIds);
-    return topics.isErr() ? topics : takeImages(this.deps, article, before.imageIds, at);
+    return topics.isErr() ? topics : takeFiles(this.deps, article, before.fileIds, at);
   }
 }
 
@@ -176,9 +184,11 @@ export class DiscardArticleDraft extends ArticleChange<ArticleCommand, ArticleWi
     return article.discardDraft(ctx);
   }
 
-  /** The images the draft showed stay for a while too; one that is gone does not keep the draft. */
+  /** The files the draft showed stay for a while too; one that is gone does not keep the draft. */
   protected override async check({ article, before, at }: DecidedChange): Promise<Result<void, never>> {
-    if (before.imageIds.length > 0) await this.deps.images.use(article.productId, before.imageIds, at);
+    for (const kind of ARTICLE_FILE_KINDS) {
+      if (before.fileIds[kind].length > 0) await this.deps.files[kind].use(article.productId, before.fileIds[kind], at);
+    }
     return Ok(undefined);
   }
 }
@@ -194,7 +204,7 @@ export class PublishArticle extends ArticleChange<PublishArticleCommand, Invalid
   /** The topic is what orders the suggestions (ADR-0170 §4): an article needs one, unless the product has none to choose. */
   protected override async check({ article, at }: DecidedChange): Promise<Result<void, InvalidArticleError>> {
     if (article.topicIds.length === 0 && (await this.deps.topics.topicsOf(article.productId)).some((topic) => !topic.archived)) return Err(new InvalidArticleError('topicIds', 'REQUIRED'));
-    return takeImages(this.deps, article, [], at);
+    return takeFiles(this.deps, article, NO_FILES, at);
   }
 
   protected override async saved(article: Article): Promise<void> {

@@ -1,4 +1,5 @@
 import { ArticleImageNotFoundError, ArticleImageTooLargeError, InvalidArticleImageError, UnsupportedArticleImageTypeError } from '../../../../knowledge/domain/article-image.errors.js';
+import { ArticleVideoIncompleteError, ArticleVideoNotFoundError, ArticleVideosNotConfiguredError, InvalidArticleVideoError } from '../../../../knowledge/domain/article-video.errors.js';
 import {
   AcademySectionNotFoundError,
   ArticleArchivedError,
@@ -223,6 +224,10 @@ describe('DOMAIN_ERROR_PROBLEMS', () => {
     [new UnsupportedArticleImageTypeError(), 415, 'Unsupported article image type', 'UNSUPPORTED_ARTICLE_IMAGE_TYPE'],
     [new InvalidArticleImageError('ANIMATED'), 422, 'Invalid article image', 'INVALID_ARTICLE_IMAGE'],
     [new ArticleImageNotFoundError(), 404, 'Article image not found', 'ARTICLE_IMAGE_NOT_FOUND'],
+    [new InvalidArticleVideoError('duration', 'TOO_LONG'), 422, 'Invalid article video', 'INVALID_ARTICLE_VIDEO'],
+    [new ArticleVideoIncompleteError(), 409, 'Article video incomplete', 'ARTICLE_VIDEO_INCOMPLETE'],
+    [new ArticleVideosNotConfiguredError(), 409, 'Article videos not configured', 'ARTICLE_VIDEOS_NOT_CONFIGURED'],
+    [new ArticleVideoNotFoundError(), 404, 'Article video not found', 'ARTICLE_VIDEO_NOT_FOUND'],
     [new TeamOwnsTicketsError('00000000-0000-7000-8000-0000000000bb'), 409, 'Team owns tickets', 'TEAM_OWNS_TICKETS'],
     [new ProductPrefixTakenError('IBU'), 409, 'Product prefix taken', 'PRODUCT_PREFIX_TAKEN'],
     [new ProductOwnerUnavailableError(), 409, 'Product owner unavailable', 'PRODUCT_OWNER_UNAVAILABLE'],

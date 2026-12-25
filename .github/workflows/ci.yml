@@ -615,9 +615,10 @@ jobs:
       - name: Installer smoke tests
         run: sh deploy/compose/ci/install-smoke.sh
 
-      # ADR-0072 §4: --force refuses a kept previous attachment store that is the new store itself.
-      - name: Installer keeps only another previous attachment store
-        run: sh deploy/compose/ci/install-previous-store.test.sh
+      # ADR-0072 §4: --force refuses a kept previous attachment store that is the new store itself. ADR-0170 §1: it keeps the
+      # store of the videos.
+      - name: Installer keeps the previous attachment store and the store of the videos
+        run: sh deploy/compose/ci/install-kept-stores.test.sh
 
   # The Kubernetes chart (deploy/helm, docs/15) must lint and render, and what it renders must be valid Kubernetes
   # objects. No cluster is involved. Tools are pinned by version and checksum.
@@ -678,9 +679,9 @@ jobs:
         run: sh "$CHART/ci/metrics-check.sh"
 
       # ADR-0072 §4: api.attachments.previous renders ATTACHMENT_STORE_PREVIOUS and ATTACHMENT_PREVIOUS_S3_* on the API
-      # only when set, and is refused when it is the current store.
-      - name: Previous attachment store during a change of store
-        run: sh "$CHART/ci/previous-store-check.sh"
+      # only when set, and is refused when it is the current store. ADR-0170 §1: api.articleVideos renders ARTICLE_VIDEO_*.
+      - name: Previous attachment store and store of the videos
+        run: sh "$CHART/ci/file-stores-check.sh"
 
       # The chart never renders a value the operator provides: those secrets are only referenced by Secret name. The one
       # Secret it may render is its own generated keys (ADR-0052): <release>-generated, from generated-secret.yaml, with

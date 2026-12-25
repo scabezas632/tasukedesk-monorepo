@@ -1,0 +1,148 @@
+import { articleSavedSchema, articleSchema, articleVideoSchema, articleVideoStartedSchema, customerArticleSchema, knowledgeProductListSchema, publishedArticleSchema, temporaryAddressSchema } from '@tasuke/contracts';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { SweepUnusedArticleFiles } from '../src/knowledge/application/sweep-unused-article-files.js';
+import { ARTICLE_FILE_SWEEPS } from '../src/knowledge/knowledge.tokens.js';
+import type { TenantContext } from '../src/shared/infrastructure/tenancy/tenant-context.js';
+import { TENANT_CONTEXT } from '../src/shared/infrastructure/tenancy/tenancy.tokens.js';
+import { academyWorld } from './support/academy-world.js';
+import { TEST_TENANT_ID } from './support/tenant.js';
+import { UNKNOWN } from './support/ticketing-world.js';
+import type { Headers } from './support/ticketing-world.js';
+import { addVideo, follow, mp4, VIDEO, videoBucket } from './support/video-bucket.js';
+
+/** ADR-0170 §1 through the real app and an S3-compatible server: a video from the browser of who writes to the one of a customer, without passing through the API. */
+describe('the videos of the articles through the app (ADR-0170 §1)', () => {
+  const bucket = videoBucket((): Date => w.clock.now());
+  const { w, people, drafted, published, leavesNoTrace } = academyWorld({ articleVideos: bucket.config });
+  let { editor, topicId } = people();
+  beforeEach(() => {
+    ({ editor, topicId } = people());
+    bucket.server.reset();
+  });
+
+  const videos = (productId = w.productA): string => `/v1/knowledge/products/${productId}/videos`;
+  const start = (who: Headers, body: object = VIDEO, productId = w.productA) => w.as(w.http.post(videos(productId)), who).send(body);
+  const announced = async (): Promise<string> => articleVideoStartedSchema.parse((await start(editor).expect(201)).body).id;
+  const upload = (who: Headers, id: string, quality = '480p', productId = w.productA) => w.as(w.http.post(`${videos(productId)}/${id}/uploads`), who).send({ quality });
+  const complete = (who: Headers, id: string, productId = w.productA) => w.as(w.http.post(`${videos(productId)}/${id}/completion`), who);
+  const watch = (who: Headers, id: string, productId = w.productA) => w.as(w.http.get(`${videos(productId)}/${id}`), who);
+  const added = (): Promise<string> => addVideo((path) => w.as(w.http.post(path), editor), w.productA);
+  const showing = (id: string) => ({ text: `Mira:\n\n![Cómo se paga](video:${id})` });
+
+  it('goes straight to its store and is watched from there, by parts, by whoever reads the article', async () => {
+    expect(knowledgeProductListSchema.parse((await w.as(w.http.get('/v1/knowledge/products'), editor).expect(200)).body).videos).toBe(true);
+    const video = await added();
+    expect(bucket.server.keys().sort()).toEqual(['480p', '720p'].map((quality) => `tasuke-videos/videos/${TEST_TENANT_ID}/article-videos/${video}/${quality}`));
+
+    const id = await drafted(showing(video));
+    const [reader, customer] = [w.agent(w.ada), await w.customer()];
+    const ofCustomer = (articleId = id, videoId = video, who = customer) => w.as(w.http.get(`/v1/me/articles/${articleId}/videos/${videoId}`), who);
+    expect(w.problem(await watch(reader, video).expect(404)).code).toBe('ARTICLE_VIDEO_NOT_FOUND'); // a draft is not published yet
+    await w.as(w.http.post(`/v1/knowledge/articles/${id}/publish`), editor).send({ expectedVersion: 1 }).expect(200);
+
+    const shown = [{ id: video, duration: 90 }];
+    expect(articleSchema.parse((await w.as(w.http.get(`/v1/knowledge/articles/${id}`), reader).expect(200)).body).published?.content.videos).toEqual(shown);
+    expect(publishedArticleSchema.parse((await w.as(w.http.get(`/v1/knowledge/articles/${id}/versions/1`), editor).expect(200)).body).content.videos).toEqual(shown);
+    expect(customerArticleSchema.parse((await w.as(w.http.get(`/v1/me/articles/${id}`), customer).expect(200)).body).videos).toEqual(shown);
+
+    for (const asked of [() => watch(editor, video), () => watch(reader, video), () => ofCustomer()]) {
+      const answer = await asked().expect(200);
+      expect(answer.headers['cache-control']).toBe('no-store');
+      const { versions, ...rest } = articleVideoSchema.parse(answer.body);
+      expect(rest).toEqual(shown[0]);
+      expect(versions.map(({ quality, width, height, size }) => ({ quality, width, height, size }))).toEqual(VIDEO.versions);
+      const [full, light] = versions;
+      if (full === undefined || light === undefined) throw new Error('Two versions were sent');
+      expect(new Date(full.address.expiresAt).getTime() - w.clock.now().getTime()).toBeLessThanOrEqual(60 * 60 * 1000);
+      expect(await follow(full.address)).toEqual({ status: 200, bytes: mp4(96) });
+      expect(await follow(light.address, { range: 'bytes=4-7' })).toEqual({ status: 206, bytes: mp4().slice(4, 8) });
+    }
+
+    const foreigner = await w.customer({}, w.productB, 'B');
+    for (const [articleId, videoId, who] of [[id, UNKNOWN], [id, 'nada'], [UNKNOWN, video], ['nada', video], [id, video, foreigner]] as const) {
+      expect(w.problem(await ofCustomer(articleId, videoId, who).expect(404)).code).toBe('ARTICLE_VIDEO_NOT_FOUND');
+    }
+    for (const productId of [w.productA, w.productB]) expect(w.problem(await watch(w.agent(w.bob), video, productId).expect(404)).code).toBe('ARTICLE_VIDEO_NOT_FOUND');
+    await w.as(w.http.post(`/v1/knowledge/articles/${id}/archive`), editor).send({ expectedVersion: 2 }).expect(200);
+    await ofCustomer().expect(404);
+    await watch(reader, video).expect(404);
+  });
+
+  it('is watched by the customers only while what is published now shows it', async () => {
+    const [before, now, later] = [await added(), await added(), await added()];
+    const id = await published(showing(before));
+    const article = `/v1/knowledge/articles/${id}`;
+    const versionOf = ({ body }: { readonly body: unknown }): number => articleSavedSchema.parse(body).version;
+    const draft = async (video: string, expectedVersion: number): Promise<number> =>
+      versionOf(await w.as(w.http.put(`${article}/draft`), editor).send({ title: 'Uno', summary: 'Dos', topicIds: [topicId], language: 'es', ...showing(video), expectedVersion }).expect(200));
+    const { version } = articleSchema.parse((await w.as(w.http.get(article), editor).expect(200)).body);
+    const expectedVersion = await draft(now, version);
+    await draft(later, versionOf(await w.as(w.http.post(`${article}/publish`), editor).send({ expectedVersion, changeMatters: false }).expect(200)));
+    const customer = await w.customer();
+    for (const [video, status] of [[before, 404], [now, 200], [later, 404]] as const) await w.as(w.http.get(`/v1/me/articles/${id}/videos/${video}`), customer).expect(status);
+  });
+
+  it('is taken by an article once every version arrived, whole and once', async () => {
+    const video = await announced();
+    const refused = { code: 'INVALID_ARTICLE', field: 'text', reason: 'VIDEO_NOT_FOUND' };
+    const create = (id: string) => w.as(w.http.post('/v1/knowledge/articles'), editor).send({ productId: w.productA, title: 'Uno', summary: '', topicIds: [topicId], language: 'es', ...showing(id) });
+    const [light, full] = [temporaryAddressSchema.parse((await upload(editor, video).expect(200)).body), temporaryAddressSchema.parse((await upload(editor, video, '720p').expect(200)).body)];
+    expect((await follow(light, { body: mp4(65) })).status).toBe(403);
+    expect((await follow(light, { body: mp4() })).status).toBe(200);
+    expect(w.problem(await complete(editor, video).expect(409)).code).toBe('ARTICLE_VIDEO_INCOMPLETE');
+    for (const id of [video, UNKNOWN]) expect(w.problem(await create(id).expect(422))).toMatchObject(refused);
+    expect((await follow(full, { body: mp4(96) })).status).toBe(200);
+    await complete(editor, video).expect(204);
+    await complete(editor, video).expect(204);
+    await create(video).expect(201);
+
+    expect((await follow(full, { body: mp4(96) })).status).toBe(412); // the address is still good, and what customers watch stays as it was published
+    expect(w.problem(await upload(editor, video).expect(404)).code).toBe('ARTICLE_VIDEO_NOT_FOUND');
+    expect(w.problem(await upload(editor, await announced(), '1080p').expect(404)).code).toBe('ARTICLE_VIDEO_NOT_FOUND');
+  });
+
+  it('is announced within the limits, by whoever writes in the product', async () => {
+    for (const [change, field, reason] of [
+      [{ duration: 1801 }, 'duration', 'TOO_LONG'],
+      [{ versions: [{ ...VIDEO.versions[0], size: 2 * 1024 ** 3 + 1 }] }, 'versions', 'TOO_LARGE'],
+      [{ versions: [{ ...VIDEO.versions[0], width: 4096 }] }, 'versions', 'INVALID'],
+    ] as const) {
+      expect(w.problem(await start(editor, { ...VIDEO, ...change }).expect(422))).toMatchObject({ code: 'INVALID_ARTICLE_VIDEO', field, reason });
+    }
+    await start(editor, { ...VIDEO, name: 'Capacitación.mp4' }).expect(422);
+    const video = await announced();
+    for (const outsider of [w.agent(w.ada), w.agent(w.bob), w.agent(w.root)]) {
+      for (const refused of [() => start(outsider), () => upload(outsider, video), () => complete(outsider, video)]) expect(w.problem(await refused().expect(403)).code).toBe('ARTICLE_NOT_ALLOWED');
+    }
+    for (const nobody of [await w.customer(), w.service(w.serviceKeyA), {}]) {
+      for (const refused of [() => start(nobody), () => upload(nobody, video), () => complete(nobody, video), () => watch(nobody, video)]) await refused().expect(401);
+    }
+    for (const agent of [editor, w.agent(w.ada)]) await w.as(w.http.get(`/v1/me/articles/${UNKNOWN}/videos/${video}`), agent).expect(401);
+    expect(await w.count('article_videos')).toBe(1);
+  });
+
+  it('is deleted when no article names it, with everything that was sent', async () => {
+    const [named, unnamed, half] = [await added(), await added(), await announced()];
+    await follow(temporaryAddressSchema.parse((await upload(editor, half).expect(200)).body), { body: mp4() });
+    await drafted(showing(named));
+    await w.connection.collection('article_videos').updateMany({}, { $set: { usedAt: new Date(0) } });
+    await w.app.get<TenantContext>(TENANT_CONTEXT).run(TEST_TENANT_ID, () => w.app.get<{ video: SweepUnusedArticleFiles }>(ARTICLE_FILE_SWEEPS).video.execute(TEST_TENANT_ID));
+    expect(bucket.server.keys().every((key) => key.includes(named))).toBe(true);
+    expect(bucket.server.keys()).toHaveLength(2);
+    await watch(editor, named).expect(200);
+    for (const gone of [unnamed, half]) expect(w.problem(await complete(editor, gone).expect(404)).code).toBe('ARTICLE_VIDEO_NOT_FOUND');
+  });
+
+  it('leaves its addresses in no database, log, event nor audit entry', async () => {
+    const video = await added();
+    const id = await published(showing(video));
+    await leavesNoTrace('X-Amz-', async () => {
+      await upload(editor, await announced()).expect(200);
+      await watch(w.agent(w.ada), video).expect(200);
+      await w.as(w.http.get(`/v1/me/articles/${id}/videos/${video}`), await w.customer()).expect(200);
+      await w.dispatcher.drain();
+    });
+    const said = JSON.stringify(await Promise.all(['outbox', 'audit_entries', 'article_videos'].map((name) => w.connection.collection(name).find({}).toArray())));
+    for (const secret of ['X-Amz-', 'tasuke-videos', 'Cómo se paga']) expect(said).not.toContain(secret);
+  });
+});

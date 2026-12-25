@@ -172,6 +172,10 @@ que no contienen datos personales (regla de oro 7). Detalle en
   Subir y vincular son pasos separados (GridFS no entra en una transacción): el archivo queda pendiente y el caso de uso
   del mensaje lo vincula con una actualización condicional dentro de su transacción. La tarea recurrente
   `ticketing.purge-pending-attachments` borra los pendientes de más de 24 horas.
+- **Videos de los artículos (ADR-0170 §1).** Son la excepción: no pasan por la API. El puerto `ArticleVideoStore`, de
+  `knowledge`, entrega direcciones temporales con las que el navegador sube y mira cada versión directo en el almacén (S3 o
+  un servicio compatible, `ARTICLE_VIDEO_STORE`). No forma parte de la preparación de la API, porque un video que no se ve no
+  impide atender un ticket: lo revisa `doctor`.
 
 ## Organizaciones (tenant)
 

@@ -45,6 +45,15 @@ describe('the products of Dojo', () => {
   it('are none while they are read', () => {
     expect(useDojo().productId.value).toBeUndefined();
   });
+
+  it('say whether this installation keeps videos (ADR-0170 §1)', () => {
+    const { videos } = useDojo();
+    expect(videos.value).toBe(false);
+    catalog.data.value = { items, videos: true };
+    expect(videos.value).toBe(true);
+    catalog.data.value = { items, videos: false };
+    expect(videos.value).toBe(false);
+  });
 });
 
 describe('the application open', () => {

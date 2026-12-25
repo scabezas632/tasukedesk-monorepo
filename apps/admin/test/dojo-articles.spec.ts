@@ -1,11 +1,9 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { platformAdminClient } from './support/admin-api';
-import { dojoPersonOf } from './support/dojo';
+import { deskPersonOf, dojoPersonOf } from './support/dojo';
 import { message } from './support/messages';
 import { picture } from './support/pictures';
 import { png } from './support/png';
-import { agent as administrator } from './support/ports';
 import { seedWorkspace, signIn } from './support/seed';
 
 /** ADR-0170 §1, §9: an article from its first draft to the customers, and two people in it. With `E2E_SCREENSHOTS=1` it also writes pictures for design review (git-ignored). */
@@ -85,13 +83,8 @@ test('whoever has only Desk reads what is published, never a draft @critical', a
     await expect(page).toHaveURL(/\/dojo\/articles\/[0-9a-f-]{36}$/);
   }
 
-  const admin = await platformAdminClient();
-  const subject = `e2e-lector-${world.prefix.toLowerCase()}`;
-  const { id } = await admin.agentsRegister({ displayName: `Lucía ${world.prefix}`, email: `${subject}@example.test` });
-  await admin.agentsLinkIdentity(id, { provider: administrator.provider, subject });
-  await admin.agentsGrantRole(id, world.productId, { role: 'AGENT' });
   const reader = await (await browser.newContext({ locale: 'es-ES', timezoneId: 'UTC' })).newPage();
-  await signIn(reader, { subject, email: `${subject}@example.test` });
+  await signIn(reader, await deskPersonOf(world, 'Lucía'));
   await reader.goto('/dojo');
   await expect(part(reader, 'article-title')).toHaveText(['Leer una factura']);
   await expect(part(reader, 'article-add')).toHaveCount(0);
@@ -144,12 +137,7 @@ test('an article with a table, a callout and an image reads as it was written @c
   await expect(text(page).locator('[data-callout="WARNING"]')).toContainText('El cambio rige desde el próximo cobro.');
 
   const reader = await (await browser.newContext({ locale: 'es-ES', timezoneId: 'UTC' })).newPage();
-  const admin = await platformAdminClient();
-  const subject = `e2e-lector-${world.prefix.toLowerCase()}`;
-  const { id } = await admin.agentsRegister({ displayName: `Lucía ${world.prefix}`, email: `${subject}@example.test` });
-  await admin.agentsLinkIdentity(id, { provider: administrator.provider, subject });
-  await admin.agentsGrantRole(id, world.productId, { role: 'AGENT' });
-  await signIn(reader, { subject, email: `${subject}@example.test` });
+  await signIn(reader, await deskPersonOf(world, 'Lucía'));
   await reader.goto(new URL(page.url()).pathname);
   await expect(part(reader, 'article-table').getByRole('columnheader')).toHaveText(['Plan', 'Usuarios', 'Soporte']);
   await expect(part(reader, 'article-callout')).toContainText(message('dojo.article.callout.WARNING'));

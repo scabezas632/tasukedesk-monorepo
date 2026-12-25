@@ -14,6 +14,32 @@ variable "prefix" {
   }
 }
 
+variable "panel_origins" {
+  description = <<-EOT
+    Origins of the panel, for example ["https://desk.example.com"]: the bucket then also holds the videos of the
+    academy's articles, which the editor's browser uploads from there. Empty (default): no CORS rule, and the role
+    reaches the attachments only.
+  EOT
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition     = alltrue([for origin in var.panel_origins : can(regex("^https?://[a-z0-9.-]+(:[0-9]+)?$", origin))])
+    error_message = "Each of panel_origins must be an origin: https://<host>, in lowercase and without a path or a trailing slash."
+  }
+}
+
+variable "videos_prefix" {
+  description = "With panel_origins: key prefix of the videos, the chart's api.articleVideos.s3.prefix (no leading or trailing slash)."
+  type        = string
+  default     = "videos"
+
+  validation {
+    condition     = length(var.videos_prefix) > 0 && !startswith(var.videos_prefix, "/") && !endswith(var.videos_prefix, "/")
+    error_message = "videos_prefix must be non-empty, without a leading or trailing slash."
+  }
+}
+
 variable "kms_key_arn" {
   description = "Customer managed KMS key for SSE-KMS. Null: SSE-S3 (AES256) and no KMS permissions on the role."
   type        = string

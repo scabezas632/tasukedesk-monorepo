@@ -26,7 +26,7 @@ import { toolsThatFit } from './toolbar';
  * notice and never fetched. Images and files of the draft show through `imageSource`.
  *
  * A surface that writes more than a message (an article of Dojo, ADR-0170 §1) gives its own schema, markdown and tools as a `dialect`; the bar, the panels, the keys and the counter stay
- * these. It takes images only, and asks for the words of each one as it goes in.
+ * these. It attaches no files: it asks for the words of each image as it goes in, and hands over what the surface takes its own way (`takeFile`).
  */
 const props = withDefaults(
   defineProps<{
@@ -136,6 +136,7 @@ async function insertFiles(files: readonly File[], at?: number, kind: 'auto' | '
   if (props.upload === undefined) return;
   let position = at;
   for (const file of files) {
+    if (props.dialect?.takeFile(file, position) === true) continue;
     const uploaded = await props.upload(file);
     const current = editor.value;
     if (uploaded === undefined || current === undefined || current.isDestroyed) continue;

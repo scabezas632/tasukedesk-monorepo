@@ -9,8 +9,11 @@ import { MongoTransactionRunner } from '../../../../shared/infrastructure/persis
 import { Ok } from '../../../../shared/kernel/result.js';
 import { ArticleImageSchema } from '../article-image.schema.js';
 import type { ArticleImageDoc } from '../article-image.schema.js';
+import { ArticleVideoSchema } from '../article-video.schema.js';
+import type { ArticleVideoDoc } from '../article-video.schema.js';
 import { MongoArticleImageRepository } from '../mongo-article-image.repository.js';
-import { articleImage, articleImageRepositoryContract } from './article-image.repository.contract.js';
+import { MongoArticleVideoRepository } from '../mongo-article-video.repository.js';
+import { articleFileRepositoryContract, articleImage, articleVideo, articleVideoRepositoryContract } from './article-file.repository.contract.js';
 
 const NOW = new Date('2026-12-24T12:00:00.000Z');
 
@@ -37,7 +40,7 @@ describe('the Mongo rows of the images of the articles', () => {
     await docs.deleteMany({});
   });
 
-  articleImageRepositoryContract(() => Promise.resolve(images));
+  articleFileRepositoryContract(() => Promise.resolve(images), articleImage);
 
   it('walks the images of the organization by id, without those being deleted', async () => {
     const all = Array.from({ length: 3 }, () => articleImage());
@@ -74,4 +77,24 @@ describe('the Mongo rows of the images of the articles', () => {
       expect([attempts, missing]).toEqual([2, [image.id]]);
     });
   });
+});
+
+describe('the Mongo rows of the videos of the articles', () => {
+  let db: TestDatabase;
+  let docs: Model<ArticleVideoDoc>;
+  beforeAll(async () => {
+    db = await openTestDatabase();
+    docs = db.connection.model<ArticleVideoDoc>('ArticleVideo', ArticleVideoSchema);
+    await docs.init();
+  });
+  afterAll(async () => {
+    await db.close();
+  });
+  beforeEach(async () => {
+    await docs.deleteMany({});
+  });
+  const make = () => Promise.resolve(new MongoArticleVideoRepository(scoped(docs)));
+
+  articleFileRepositoryContract(make, articleVideo);
+  articleVideoRepositoryContract(make);
 });

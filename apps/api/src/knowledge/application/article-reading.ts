@@ -7,7 +7,10 @@ import { reviewStateOf } from '../domain/article-review.js';
 import type { ArticleReviewState, ReviewDay } from '../domain/article-review.js';
 import { ArticleNotAllowedError, ArticleNotFoundError } from '../domain/article.errors.js';
 import type { ArticleListRow, ArticleRepository, ArticleVersionRepository } from '../domain/article.repository.js';
+import type { ArticleVideoRepository } from '../domain/article-video.repository.js';
 import type { ArticleContent, ArticleLanguage, ArticleSnapshot, ArticleStatus, PublishedArticle } from '../domain/article.js';
+import { videoLengthsIn } from './article-videos.js';
+import type { ArticleVideoLength } from './article-videos.js';
 import type { KnowledgeAccessPolicy } from './knowledge-access.policy.js';
 import { loadArticle } from './load-article.js';
 import type { ArticleAccessError } from './load-article.js';
@@ -18,6 +21,7 @@ import type { KnowledgeTopic, KnowledgeTopicDirectory } from './ports/knowledge-
 export interface ArticleReadingDeps {
   readonly articles: ArticleRepository;
   readonly versions: ArticleVersionRepository;
+  readonly videos: Pick<ArticleVideoRepository, 'ready'>;
   readonly topics: KnowledgeTopicDirectory;
   readonly names: KnowledgeAgentNames;
   readonly authors: KnowledgeAuthorDirectory;
@@ -57,14 +61,17 @@ export interface ArticleListItem {
   readonly review: ArticleReviewView | null;
 }
 
-export type PublishedArticleView = Omit<PublishedArticle, 'publishedBy'> & { readonly publishedBy: ArticlePerson | null };
+/** What an article says, with how long the videos of its text last. */
+export type ArticleContentView = ArticleContent & { readonly videos: readonly ArticleVideoLength[] };
+
+export type PublishedArticleView = Omit<PublishedArticle, 'content' | 'publishedBy'> & { readonly content: ArticleContentView; readonly publishedBy: ArticlePerson | null };
 
 export interface ArticleView {
   readonly id: string;
   readonly productId: string;
   readonly version: number;
   readonly status: ArticleStatus;
-  readonly draft: ArticleContent | null;
+  readonly draft: ArticleContentView | null;
   readonly published: PublishedArticleView | null;
   readonly updatedAt: Date;
   readonly updatedBy: ArticlePerson | null;
@@ -139,8 +146,14 @@ function itemOf(row: ArticleListRow, personOf: PersonOf, reviewOf: ReviewOf): Ar
   ];
 }
 
+/** Adds the lengths of the videos to contents of one product, read at once. */
+async function withVideos(deps: Pick<ArticleReadingDeps, 'videos'>, productId: string, contents: ReadonlyArray<ArticleContent | null | undefined>): Promise<(content: ArticleContent) => ArticleContentView> {
+  const lengthsOf = await videoLengthsIn(deps.videos, productId, contents.flatMap((content) => content?.text ?? []));
+  return (content) => ({ ...content, videos: lengthsOf(content.text) });
+}
+
 export class GetArticle {
-  constructor(private readonly deps: Pick<ArticleReadingDeps, 'articles' | 'names' | 'authors' | 'clock' | 'policy'>) {}
+  constructor(private readonly deps: Pick<ArticleReadingDeps, 'articles' | 'videos' | 'names' | 'authors' | 'clock' | 'policy'>) {}
 
   async execute(query: { readonly actor: ActorRef; readonly articleId: string }): Promise<Result<ArticleView, ArticleAccessError>> {
     const loaded = await loadArticle(this.deps, query.actor, query.articleId, 'READER');
@@ -149,14 +162,18 @@ export class GetArticle {
     // The version moves with every saved draft: whoever only reads is given the number of the publication, and names no version in any change.
     const writes = this.deps.policy.allows(query.actor, snapshot.productId, 'AUTHOR');
     const { id, productId, version, status, draft, published, updatedAt, updatedBy } = writes ? snapshot : asPublished({ ...snapshot, version: snapshot.published?.number ?? 0 });
-    const [personOf, reviewOf] = await Promise.all([peopleOf(this.deps.names, [updatedBy, published?.publishedBy]), writes ? reviewsIn(this.deps, productId) : noReview]);
+    const [personOf, reviewOf, viewOf] = await Promise.all([
+      peopleOf(this.deps.names, [updatedBy, published?.publishedBy]),
+      writes ? reviewsIn(this.deps, productId) : noReview,
+      withVideos(this.deps, productId, [draft, published?.content]),
+    ]);
     return Ok({
       id,
       productId,
       version,
       status,
-      draft,
-      published: published === null ? null : { ...published, publishedBy: personOf(published.publishedBy) },
+      draft: draft === null ? null : viewOf(draft),
+      published: published === null ? null : { ...published, content: viewOf(published.content), publishedBy: personOf(published.publishedBy) },
       updatedAt,
       updatedBy: personOf(updatedBy),
       review: reviewOf(snapshot),
@@ -183,10 +200,12 @@ export class GetArticleVersion {
   async execute(query: { readonly actor: ActorRef; readonly articleId: string; readonly number: number }): Promise<Result<PublishedArticleView, ArticleAccessError>> {
     const loaded = await loadArticle(this.deps, query.actor, query.articleId, 'AUTHOR');
     if (loaded.isErr()) return loaded;
-    const found = await this.deps.versions.find(loaded.unwrap().id, query.number);
+    const { id, productId } = loaded.unwrap();
+    const found = await this.deps.versions.find(id, query.number);
     if (found.isNone()) return Err(new ArticleNotFoundError());
     const { number, content, publishedAt, publishedBy } = found.unwrap();
-    return Ok({ number, content, publishedAt, publishedBy: (await peopleOf(this.deps.names, [publishedBy]))(publishedBy) });
+    const [personOf, viewOf] = await Promise.all([peopleOf(this.deps.names, [publishedBy]), withVideos(this.deps, productId, [content])]);
+    return Ok({ number, content: viewOf(content), publishedAt, publishedBy: personOf(publishedBy) });
   }
 }
 

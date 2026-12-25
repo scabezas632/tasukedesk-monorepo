@@ -1,8 +1,8 @@
-import { Body, Controller, Get, HttpCode, Param, Post, Put, Res, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Header, HttpCode, Param, Post, Put, Res, UseGuards } from '@nestjs/common';
 import type { StreamableFile } from '@nestjs/common';
 import { ApiResponse } from '@nestjs/swagger';
-import { articleCompletionSchema, completeArticleRequestSchema, customerArticleSchema, offeredArticleListSchema, recordArticleReadingRequestSchema, shownArticlesRequestSchema, suggestArticlesRequestSchema } from '@tasuke/contracts';
-import type { ArticleCompletion, CompleteArticleRequest, CustomerArticle, OfferedArticleList, RecordArticleReadingRequest, ShownArticlesRequest, SuggestArticlesRequest } from '@tasuke/contracts';
+import { articleCompletionSchema, articleVideoSchema, completeArticleRequestSchema, customerArticleSchema, offeredArticleListSchema, recordArticleReadingRequestSchema, shownArticlesRequestSchema, suggestArticlesRequestSchema } from '@tasuke/contracts';
+import type { ArticleCompletion, ArticleVideo, CompleteArticleRequest, CustomerArticle, OfferedArticleList, RecordArticleReadingRequest, ShownArticlesRequest, SuggestArticlesRequest } from '@tasuke/contracts';
 import { z } from 'zod';
 import { ContactAuthGuard, CurrentContact } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
 import type { ContactActor } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
@@ -12,17 +12,20 @@ import { ApiProblems } from '../../../shared/infrastructure/http/openapi/api-pro
 import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
 import { CountShownArticles } from '../../application/article-indicators.js';
 import { RecordArticleReading } from '../../application/article-readings.js';
-import { GetCustomerArticle, ReadCustomerArticleImage, SuggestArticles } from '../../application/customer-articles.js';
+import { GetCustomerArticle, ReadCustomerArticleImage, SuggestArticles, WatchCustomerArticleVideo } from '../../application/customer-articles.js';
 import { CompleteArticle } from '../../application/customer-paths.js';
 import { ARTICLE_IMAGE_CONTENT_TYPE } from '../../application/ports/article-images.js';
 import { articleImageResponse } from './article-image.response.js';
 import type { HeaderSink } from './article-image.response.js';
+import { videoView } from './article-video.views.js';
 import { completionOrNull, completionView } from './completion.views.js';
 
 const articlePath = z.object({ id: z.string().min(1).max(100) });
 type ArticlePath = z.infer<typeof articlePath>;
 const articleImagePath = articlePath.extend({ imageId: z.string().min(1).max(100) });
 type ArticleImagePath = z.infer<typeof articleImagePath>;
+const articleVideoPath = articlePath.extend({ videoId: z.string().min(1).max(100) });
+type ArticleVideoPath = z.infer<typeof articleVideoPath>;
 
 /**
  * What a customer reads of the academy (ADR-0170 §2, §4), under `/v1/me`: the articles offered in the form of a request, and one of them, wherever they found it. Only a customer gets in; the
@@ -35,6 +38,7 @@ export class CustomerArticlesController {
     private readonly suggestArticles: SuggestArticles,
     private readonly getArticle: GetCustomerArticle,
     private readonly readImage: ReadCustomerArticleImage,
+    private readonly watchVideo: WatchCustomerArticleVideo,
     private readonly recordReadingOf: RecordArticleReading,
     private readonly countShown: CountShownArticles,
     private readonly completeArticle: CompleteArticle,
@@ -70,8 +74,8 @@ export class CustomerArticlesController {
   @ApiOk(customerArticleSchema)
   @ApiProblems(401, 403, 404, 422, 500, 503)
   async read(@Param({ schema: articlePath }) path: ArticlePath, @CurrentContact() actor: ContactActor): Promise<CustomerArticle> {
-    const { completion, ...article } = orProblem(await this.getArticle.execute({ actor, articleId: path.id }));
-    return { ...article, completion: completionOrNull(completion) };
+    const { completion, videos, ...article } = orProblem(await this.getArticle.execute({ actor, articleId: path.id }));
+    return { ...article, completion: completionOrNull(completion), videos: [...videos] };
   }
 
   /**
@@ -105,5 +109,17 @@ export class CustomerArticlesController {
   @ApiProblems(401, 403, 404, 422, 500, 503)
   async image(@Param({ schema: articleImagePath }) path: ArticleImagePath, @CurrentContact() actor: ContactActor, @Res({ passthrough: true }) response: HeaderSink): Promise<StreamableFile> {
     return articleImageResponse(orProblem(await this.readImage.execute({ actor, articleId: path.id, imageId: path.imageId })), response);
+  }
+
+  /**
+   * Where to watch a video that the articles of the same product show now: each version with its address, for an hour at most, which a player opens as it is and by parts; once it expires, ask
+   * again. Asked only when the customer wants to watch it. Anything else is the same 404 `ARTICLE_VIDEO_NOT_FOUND`, as for an image.
+   */
+  @Get('articles/:id/videos/:videoId')
+  @Header('Cache-Control', 'no-store')
+  @ApiOk(articleVideoSchema)
+  @ApiProblems(401, 403, 404, 422, 500, 503)
+  async video(@Param({ schema: articleVideoPath }) path: ArticleVideoPath, @CurrentContact() actor: ContactActor): Promise<ArticleVideo> {
+    return videoView(orProblem(await this.watchVideo.execute({ actor, articleId: path.id, videoId: path.videoId })));
   }
 }

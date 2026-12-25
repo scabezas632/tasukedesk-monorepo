@@ -444,7 +444,18 @@
     "ARTICLE_IMAGE_TOO_LARGE": "The image is too heavy: up to 5 MB.",
     "UNSUPPORTED_ARTICLE_IMAGE_TYPE": "An article takes PNG, JPEG or WebP images only.",
     "INVALID_ARTICLE_IMAGE": "We could not use that image: try another one, not animated.",
-    "ARTICLE_IMAGE_NOT_FOUND": "That image is no longer there."
+    "ARTICLE_IMAGE_NOT_FOUND": "That image is no longer there.",
+    "INVALID_ARTICLE_VIDEO": "We could not use that video: try another one.",
+    "ARTICLE_VIDEOS_NOT_CONFIGURED": "This installation does not store videos.",
+    "ARTICLE_VIDEO_INCOMPLETE": "The video did not arrive whole: try again.",
+    "ARTICLE_VIDEO_NOT_FOUND": "That video is gone: upload it again.",
+    "VIDEO_UNREADABLE": "We could not read that file as a video: try an MP4, MOV, MKV or WebM one.",
+    "VIDEO_TOO_LONG": "The video is longer than 30 minutes: split it into parts.",
+    "VIDEO_NOT_CONVERTIBLE": "This browser cannot convert the video and nothing was uploaded: try the latest version of Chrome or Edge.",
+    "VIDEO_SOUND_NOT_CONVERTIBLE": "This browser cannot convert the sound of the video and nothing was uploaded: try Chrome or Edge on Windows or Mac, or an MP4 with AAC sound.",
+    "VIDEO_CONVERSION_FAILED": "We could not convert the video and nothing was uploaded: try again.",
+    "VIDEO_NO_SPACE": "There is no room on this computer to convert the video: free some space and try again.",
+    "VIDEO_UPLOAD_FAILED": "We could not upload the video: check the connection and try again."
   },
   "errorPage": {
     "notFound": {
@@ -8247,9 +8258,12 @@
         "TABLE_ALIGNMENT_NOT_ALLOWED": "It has a table with aligned columns, which is not allowed.",
         "UNKNOWN_CALLOUT": "It has a callout of a kind that does not exist.",
         "EMPTY_CALLOUT": "It has an empty callout.",
-        "FILE_NOT_ALLOWED": "It has a file: an article takes images only.",
+        "FILE_NOT_ALLOWED": "It has a file: an article only takes images and videos.",
         "TOO_MANY_IMAGES": "It has too many images: up to 50.",
-        "IMAGE_NOT_FOUND": "It has an image that is not of this product or is no longer there: remove it and upload it again."
+        "IMAGE_NOT_FOUND": "It has an image that is not of this product or is no longer there: remove it and upload it again.",
+        "TOO_MANY_VIDEOS": "It has too many videos: up to 10.",
+        "VIDEO_NOT_FOUND": "It has a video that is not of this product or is gone: remove it and upload it again.",
+        "VIDEO_TITLE_REQUIRED": "It has a video without a title: write it."
       },
       "topicsReasons": {
         "REQUIRED": "Choose at least one topic to publish.",
@@ -8329,6 +8343,36 @@
         "NOTE": "Callout: note",
         "TIP": "Callout: tip",
         "WARNING": "Callout: warning"
+      },
+      "video": {
+        "tool": "Video",
+        "most": "An article takes up to {max} videos.",
+        "one": "Wait for the video that is already on its way.",
+        "place": "The video will go here",
+        "title": "Video title",
+        "titleRequired": "Write the title of the video.",
+        "remove": "Remove the video",
+        "play": "Play video",
+        "playFor": "Play video · {length}",
+        "loading": "Loading video…",
+        "failed": "We could not load the video.",
+        "quality": "Quality",
+        "auto": "Automatic",
+        "autoNow": "Automatic ({quality})",
+        "step": {
+          "OPENING": "Opening the video…",
+          "CONVERTING": "Converting the video…",
+          "UPLOADING": "Uploading the video…"
+        },
+        "keepOpen": "Keep this tab open until it finishes. Keep the original file too: only the converted versions are stored here.",
+        "long": "It lasts {length}. Few people watch more than 6 minutes: consider splitting it into several.",
+        "cancel": "Cancel",
+        "retry": "Try again",
+        "dismiss": "Discard",
+        "waiting": "There is a video on its way: you can publish once it is in the text.",
+        "waitingNew": "There is a video on its way: you can save once it is in the text.",
+        "failedNew": "The video did not get to the text: try again or discard it to save.",
+        "arrived": "“{title}” is now in the text. Save the draft to keep it."
       },
       "validity": {
         "title": "Validity",

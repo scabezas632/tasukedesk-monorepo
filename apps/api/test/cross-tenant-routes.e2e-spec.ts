@@ -23,6 +23,7 @@ import { expectOk } from './support/result.js';
 import { twoTenantWorld } from './support/two-tenant-world.js';
 import type { WorldLocation } from './support/two-tenant-world.js';
 import type { Headers, Tenant } from './support/two-tenant-world.js';
+import { VIDEO } from './support/video-bucket.js';
 
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 /** Who of tenant A sends a probe: the attacker (A's platform admin, with B's product and help desk forged into storage), A's service key, A's customer, or nobody. */
@@ -192,6 +193,20 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'GET /v1/knowledge/products/{productId}/images/{imageId}': (a, b) => [
     probe('attacker', 'GET', `/v1/knowledge/products/${b.productId}/images/${b.articleImageId}`, NOT_FOUND),
     probe('attacker', 'GET', `/v1/knowledge/products/${a.productId}/images/${b.articleImageId}`, NOT_FOUND),
+  ],
+  // The same for its videos, the one being sent included: no address of B's is ever given to A.
+  'POST /v1/knowledge/products/{productId}/videos': (_, b) => [probe('attacker', 'POST', `/v1/knowledge/products/${b.productId}/videos`, UNKNOWN_REFERENCE, VIDEO)],
+  'GET /v1/knowledge/products/{productId}/videos/{videoId}': (a, b) => [
+    probe('attacker', 'GET', `/v1/knowledge/products/${b.productId}/videos/${b.articleVideoId}`, NOT_FOUND),
+    probe('attacker', 'GET', `/v1/knowledge/products/${a.productId}/videos/${b.articleVideoId}`, NOT_FOUND),
+  ],
+  'POST /v1/knowledge/products/{productId}/videos/{videoId}/uploads': (a, b) => [
+    probe('attacker', 'POST', `/v1/knowledge/products/${b.productId}/videos/${b.sendingVideoId}/uploads`, NOT_FOUND, { quality: '480p' }),
+    probe('attacker', 'POST', `/v1/knowledge/products/${a.productId}/videos/${b.sendingVideoId}/uploads`, NOT_FOUND, { quality: '480p' }),
+  ],
+  'POST /v1/knowledge/products/{productId}/videos/{videoId}/completion': (a, b) => [
+    probe('attacker', 'POST', `/v1/knowledge/products/${b.productId}/videos/${b.sendingVideoId}/completion`, NOT_FOUND),
+    probe('attacker', 'POST', `/v1/knowledge/products/${a.productId}/videos/${b.sendingVideoId}/completion`, NOT_FOUND),
   ],
   'GET /v1/knowledge/articles': (_, b) => [answering(probe('attacker', 'GET', `/v1/knowledge/articles?productId=${b.productId}`, 200), { items: [] })],
   'POST /v1/knowledge/articles': (_, b) => [probe('attacker', 'POST', '/v1/knowledge/articles', UNKNOWN_REFERENCE, { ...ARTICLE_BODY, productId: b.productId })],
@@ -405,6 +420,10 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'GET /v1/me/articles/{id}/images/{imageId}': (_, b) => [
     probe('customer', 'GET', `/v1/me/articles/${b.articleId}/images/${b.articleImageId}`, NOT_FOUND),
     probe('groupCustomer', 'GET', `/v1/me/articles/${b.articleId}/images/${b.articleImageId}`, NOT_FOUND),
+  ],
+  'GET /v1/me/articles/{id}/videos/{videoId}': (_, b) => [
+    probe('customer', 'GET', `/v1/me/articles/${b.articleId}/videos/${b.articleVideoId}`, NOT_FOUND),
+    probe('groupCustomer', 'GET', `/v1/me/articles/${b.articleId}/videos/${b.articleVideoId}`, NOT_FOUND),
   ],
   // ADR-0118 §10: B's ticket is not A's customer's: "not found" for a customer of A's product and of A's group.
   'PUT /v1/me/tickets/{id}/custom-fields': (_, b) => [

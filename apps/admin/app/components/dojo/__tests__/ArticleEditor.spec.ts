@@ -5,11 +5,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Article, ArticleContent, PublishedArticle, Topic } from '@tasuke/sdk';
 import es from '../../../../i18n/locales/es.json';
 import type { ArticleAccess } from '../../../utils/article-access';
+import { articleForm } from '../../../utils/articles';
 import type { ArticleActions } from '../../../utils/articles';
+import { VideoRefusal } from '../../../utils/article-videos';
+import type { VideoOriginal } from '../../../utils/article-videos';
 import { contentOfPlainText } from '../../../utils/rich-text';
 import { toasts } from '../../../utils/toasts';
 import RichTextEditor from '../../editor/RichTextEditor.vue';
 import ArticleEditor from '../ArticleEditor.vue';
+
+const { openVideo } = vi.hoisted(() => ({ openVideo: vi.fn<(file: File) => Promise<unknown>>() }));
+vi.mock('../../../utils/article-video-converter', () => ({ openVideo })); // no browser of the tests converts a video
 
 const copy = es.dojo.article;
 const TOPICS: Topic[] = [
@@ -17,7 +23,10 @@ const TOPICS: Topic[] = [
   { id: 't2', productId: 'p1', name: 'Viejo', parentTopicId: null, depth: 1, archived: true },
 ];
 const ANA = { agentId: 'a1', displayName: 'Ana' };
-const content = (overrides: Partial<ArticleContent> = {}): ArticleContent => ({ title: 'Cambiar la clave', summary: 'Los pasos', text: 'Entra a tu perfil.', topicIds: ['t1'], language: 'es', ...overrides });
+const VIDEO = '0195f3a8-7c1e-7b2a-9d4e-1a2b3c4d5e70';
+const content = (overrides: Partial<ArticleContent> = {}): ArticleContent => ({ title: 'Cambiar la clave', summary: 'Los pasos', text: 'Entra a tu perfil.', topicIds: ['t1'], language: 'es', videos: [], ...overrides });
+/** What the API is asked to keep of a content. */
+const sent = (overrides: Partial<ArticleContent> = {}) => articleForm(content(overrides));
 const published = (overrides: Partial<ArticleContent> = {}): PublishedArticle => ({ number: 1, content: content(overrides), publishedAt: '2026-12-20T12:00:00.000Z', publishedBy: ANA });
 const article = (overrides: Partial<Article> = {}): Article => ({ id: 'x1', productId: 'p1', status: 'DRAFT', version: 3, draft: content(), published: null, updatedAt: '2026-12-24T12:00:00.000Z', updatedBy: ANA, review: { owner: ANA, on: null, state: null }, ...overrides });
 
@@ -38,6 +47,9 @@ beforeEach(() => {
     changeReview: vi.fn(() => Promise.resolve({ ok: true as const, version: 4 })),
     authors: vi.fn(() => Promise.resolve([ANA])),
     uploadImage: vi.fn(() => Promise.resolve({ ok: true as const, id: 'i1' })),
+    startVideo: vi.fn(() => Promise.resolve({ ok: true as const, id: VIDEO })),
+    videoAddress: vi.fn(() => Promise.resolve({ ok: true as const, method: 'PUT' as const, url: 'https://store.example.test/v', headers: {}, expiresAt: '2026-12-25T13:00:00.000Z' })),
+    completeVideo: vi.fn(() => Promise.resolve({ ok: true as const })),
     announce: vi.fn(() => Promise.resolve([])),
     leave: vi.fn(() => Promise.resolve()),
   };
@@ -51,9 +63,9 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function make(options: { article?: Article; access?: ArticleAccess; topics?: Topic[] } = {}) {
+async function make(options: { article?: Article; access?: ArticleAccess; topics?: Topic[]; videos?: boolean } = {}) {
   const wrapper = mount(ArticleEditor, {
-    props: { article: options.article, productId: 'p1', productName: 'Mesa de ayuda', access: options.access ?? 'EDITOR', topics: options.topics ?? TOPICS, actions: calls },
+    props: { article: options.article, productId: 'p1', productName: 'Mesa de ayuda', access: options.access ?? 'EDITOR', topics: options.topics ?? TOPICS, videos: options.videos ?? false, actions: calls },
     attachTo: document.body,
   });
   mounted.push(wrapper);
@@ -113,7 +125,7 @@ describe('writing a new article (ADR-0170 §1)', () => {
     await write(wrapper, 'Entra a tu perfil.');
     await wrapper.get('[data-part="article-topics"] input[type="checkbox"]').setValue(true);
     await press(wrapper, 'article-publish');
-    expect(calls.create).toHaveBeenCalledExactlyOnceWith('p1', content());
+    expect(calls.create).toHaveBeenCalledExactlyOnceWith('p1', sent());
     expect(calls.publish).toHaveBeenCalledExactlyOnceWith('x9', 1, false);
     expect(wrapper.emitted('created')).toEqual([['x9']]);
   });
@@ -144,11 +156,11 @@ describe('editing an article', () => {
     await field(wrapper, 'article-title').setValue('Otro título');
     expect(wrapper.get('[data-part="article-save-state"]').text()).toBe(copy.unsaved);
     await submit(wrapper);
-    expect(calls.saveDraft).toHaveBeenLastCalledWith('x1', 3, content({ title: 'Otro título' }));
+    expect(calls.saveDraft).toHaveBeenLastCalledWith('x1', 3, sent({ title: 'Otro título' }));
     expect(wrapper.get('[data-part="article-save-state"]').text()).toBe(copy.saved);
     expect(field(wrapper, 'article-title').element.value).toBe('Otro título');
     await submit(wrapper);
-    expect(calls.saveDraft).toHaveBeenLastCalledWith('x1', 4, content({ title: 'Otro título' }));
+    expect(calls.saveDraft).toHaveBeenLastCalledWith('x1', 4, sent({ title: 'Otro título' }));
   });
 
   it('saves what was typed before publishing it, and shows the article as it became', async () => {
@@ -156,7 +168,7 @@ describe('editing an article', () => {
     const wrapper = await make({ article: article() });
     await field(wrapper, 'article-title').setValue('Otro título');
     await press(wrapper, 'article-publish');
-    expect(calls.saveDraft).toHaveBeenCalledExactlyOnceWith('x1', 3, content({ title: 'Otro título' }));
+    expect(calls.saveDraft).toHaveBeenCalledExactlyOnceWith('x1', 3, sent({ title: 'Otro título' }));
     expect(calls.publish).toHaveBeenCalledExactlyOnceWith('x1', 4, false);
     expect(wrapper.get('[data-part="article-status"]').text()).toBe(es.dojo.articles.status.PUBLISHED);
     expect(toasts.value.map((toast) => toast.message)).toEqual([copy.done.publish]);
@@ -181,7 +193,7 @@ describe('editing an article', () => {
     expect([field(wrapper, 'article-title').element.value, textOf(wrapper)]).toEqual(['Cambiar la clave del banco', 'Entra a tu banco.']);
     expect(wrapper.emitted('dirty')!.at(-1)).toEqual([true]);
     await submit(wrapper);
-    expect(calls.saveDraft).toHaveBeenCalledExactlyOnceWith('x1', 5, content({ title: 'Cambiar la clave del banco', text: 'Entra a tu banco.' }));
+    expect(calls.saveDraft).toHaveBeenCalledExactlyOnceWith('x1', 5, sent({ title: 'Cambiar la clave del banco', text: 'Entra a tu banco.' }));
   });
 
   it('writes the summary in one line, whatever is typed or pasted', async () => {
@@ -313,7 +325,7 @@ describe('publishing an article somebody completed (ADR-0170 §5)', () => {
     expect(calls.publish).not.toHaveBeenCalled();
     await wrapper.get('[data-part="article-matters"] input').setValue(true);
     await confirm(wrapper);
-    expect(calls.saveDraft).toHaveBeenCalledExactlyOnceWith('x1', 3, content({ title: 'Sin guardar' }));
+    expect(calls.saveDraft).toHaveBeenCalledExactlyOnceWith('x1', 3, sent({ title: 'Sin guardar' }));
     expect(calls.publish).toHaveBeenCalledExactlyOnceWith('x1', 4, true);
     expect(dialog(wrapper).open).toBe(false);
   });
@@ -400,7 +412,7 @@ describe('two people in one article (ADR-0170 §1)', () => {
     expect(field(wrapper, 'article-title').element.value).toBe('El mío');
     expect(textOf(wrapper)).toBe('Lo que escribí yo.');
     await press(wrapper, 'article-keep-mine');
-    expect(calls.saveDraft).toHaveBeenLastCalledWith('x1', 8, content({ title: 'El mío', text: 'Lo que escribí yo.' }));
+    expect(calls.saveDraft).toHaveBeenLastCalledWith('x1', 8, sent({ title: 'El mío', text: 'Lo que escribí yo.' }));
     expect(wrapper.find('[data-part="article-conflict"]').exists()).toBe(false);
   });
 
@@ -495,5 +507,175 @@ describe('the validity of the article on screen (ADR-0170 §3)', () => {
   it('has none for an article that is archived or not saved yet', async () => {
     expect((await make({ article: article({ status: 'ARCHIVED' }) })).find('[data-part="article-validity"]').exists()).toBe(false);
     expect((await make()).find('[data-part="article-validity"]').exists()).toBe(false);
+  });
+});
+
+describe('a video for the article (ADR-0170 §1)', () => {
+  /** What the browser converts: each version waits until the test lets it go on. */
+  let turns: Array<PromiseWithResolvers<File>>;
+  const original = (overrides: Partial<VideoOriginal> = {}): VideoOriginal => ({
+    duration: 90,
+    width: 640,
+    height: 360,
+    convert: vi.fn((_version: unknown, { progress }: { progress: (part: number) => void }) => {
+      progress(0.45);
+      const turn = Promise.withResolvers<File>();
+      turns.push(turn);
+      return turn.promise;
+    }),
+    close: vi.fn(() => Promise.resolve()),
+    ...overrides,
+  });
+  class Arrives {
+    status = 200;
+    readonly upload = {};
+    onload?: () => void;
+    open(): void {
+      this.status = 200;
+    }
+    setRequestHeader(): void {
+      throw new Error('its address asks for no header');
+    }
+    send(): void {
+      queueMicrotask(() => this.onload?.());
+    }
+    abort(): void {
+      this.onload = undefined;
+    }
+  }
+  beforeEach(() => {
+    turns = [];
+    openVideo.mockReset().mockImplementation(() => Promise.resolve(original()));
+    vi.stubGlobal('XMLHttpRequest', Arrives);
+  });
+  const choose = async (wrapper: W, name = 'cambiar_la-clave.mov'): Promise<void> => {
+    const input = wrapper.get<HTMLInputElement>('[data-part="article-video-input"]');
+    Object.defineProperty(input.element, 'files', { value: [new File(['x'], name)], configurable: true });
+    await input.trigger('change');
+    await settle();
+  };
+  const converted = async (): Promise<void> => {
+    turns.shift()!.resolve(new File(['xx'], '480p'));
+    await settle();
+    await settle();
+  };
+  const card = (wrapper: W) => wrapper.find('[data-part="article-video-upload"]');
+  const state = (wrapper: W): string => wrapper.get('[data-part="article-save-state"]').text();
+  const blocked = (wrapper: W): string[] => ['article-save', 'article-publish'].filter((part) => wrapper.get(`[data-part="${part}"]`).attributes('disabled') !== undefined);
+  const PENDING = () => article({ status: 'PUBLISHED', published: published(), draft: content({ title: 'Nuevo título' }) });
+
+  it('is converted here while the agent goes on writing, and lands in the text with its title', async () => {
+    const wrapper = await make({ article: PENDING(), videos: true });
+    await choose(wrapper);
+    expect(openVideo).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ name: 'cambiar_la-clave.mov' }));
+    expect([card(wrapper).get('[role="status"]').text(), card(wrapper).get('[data-part="article-video-progress"]').text().replace(/\s/g, ' ')]).toEqual(['Convirtiendo el video…', '45 %']);
+    expect(card(wrapper).get('progress').element.value).toBeCloseTo(0.45);
+    expect(card(wrapper).text()).toContain(copy.video.keepOpen);
+    expect(field(wrapper, 'article-video-name').element.value).toBe('Cambiar la clave');
+    await field(wrapper, 'article-video-name').setValue('Cómo cambiar la clave');
+    expect([state(wrapper), blocked(wrapper), wrapper.emitted('dirty')!.at(-1)]).toEqual([copy.video.waiting, ['article-publish'], [true]]);
+    await converted();
+    expect(textOf(wrapper)).toBe(`Entra a tu perfil.\n\n![Cómo cambiar la clave](video:${VIDEO})`);
+    expect(calls.startVideo).toHaveBeenCalledExactlyOnceWith('p1', { duration: 90, versions: [{ quality: '480p', width: 640, height: 360, size: 2 }] });
+    expect(calls.completeVideo).toHaveBeenCalledExactlyOnceWith('p1', VIDEO);
+    expect(toasts.value.map((toast) => toast.message)).toEqual(['«Cómo cambiar la clave» ya está en el texto. Guarda el borrador para conservarlo.']);
+    expect([card(wrapper).exists(), state(wrapper), blocked(wrapper)]).toEqual([false, copy.unsaved, []]);
+    await submit(wrapper);
+    expect(calls.saveDraft).toHaveBeenCalledExactlyOnceWith('x1', 3, sent({ title: 'Nuevo título', text: `Entra a tu perfil.\n\n![Cómo cambiar la clave](video:${VIDEO})` }));
+  });
+
+  it('may be saved meanwhile, except a new article, whose page is left when it is saved', async () => {
+    const wrapper = await make({ article: article(), access: 'AUTHOR', videos: true });
+    await choose(wrapper);
+    expect(wrapper.get('[data-part="article-save"]').attributes('disabled')).toBeUndefined();
+    await submit(wrapper);
+    expect(calls.saveDraft).toHaveBeenCalledOnce();
+    expect([card(wrapper).exists(), state(wrapper), wrapper.emitted('dirty')!.at(-1)]).toEqual([true, copy.saved, [true]]);
+    const fresh = await make({ videos: true });
+    await field(fresh, 'article-title').setValue('Uno');
+    await choose(fresh);
+    expect([state(fresh), blocked(fresh)]).toEqual([copy.video.waitingNew, ['article-save', 'article-publish']]);
+  });
+
+  it('is not left behind by a new article when it failed and may still get there: the agent tries again or discards it', async () => {
+    calls.completeVideo.mockResolvedValueOnce({ ok: false, code: 'ARTICLE_VIDEO_INCOMPLETE' });
+    const wrapper = await make({ videos: true });
+    await choose(wrapper);
+    await converted();
+    expect([state(wrapper), blocked(wrapper), wrapper.emitted('dirty')!.at(-1)]).toEqual([copy.video.failedNew, ['article-save', 'article-publish'], [true]]);
+    await press(wrapper, 'article-video-cancel');
+    expect([blocked(wrapper), wrapper.emitted('dirty')!.at(-1)]).toEqual([[], [false]]);
+    openVideo.mockRejectedValue(new VideoRefusal('VIDEO_UNREADABLE'));
+    await choose(wrapper, 'notas.pdf');
+    expect(blocked(wrapper)).toEqual([]); // there is nothing of it to lose
+  });
+
+  it('says why it did not get here, and goes on when the agent tries again', async () => {
+    calls.completeVideo.mockResolvedValueOnce({ ok: false, code: 'ARTICLE_VIDEO_INCOMPLETE' });
+    const wrapper = await make({ article: article(), videos: true });
+    await choose(wrapper);
+    await converted();
+    expect(card(wrapper).get('[role="alert"]').text()).toBe(es.errors.ARTICLE_VIDEO_INCOMPLETE);
+    expect([blocked(wrapper), wrapper.emitted('dirty')!.at(-1)]).toEqual([[], [true]]); // it holds nothing up, and leaving would lose what was converted
+    await press(wrapper, 'article-video-retry');
+    await settle();
+    expect(turns).toEqual([]);
+    expect(textOf(wrapper)).toContain(`(video:${VIDEO})`);
+  });
+
+  it('is only dismissed when trying again would end the same way', async () => {
+    openVideo.mockRejectedValue(new VideoRefusal('VIDEO_UNREADABLE'));
+    const wrapper = await make({ article: article(), videos: true });
+    await choose(wrapper, 'notas.pdf');
+    expect(card(wrapper).get('[role="alert"]').text()).toBe(es.errors.VIDEO_UNREADABLE);
+    expect(wrapper.find('[data-part="article-video-retry"]').exists()).toBe(false);
+    await press(wrapper, 'article-video-cancel');
+    expect([card(wrapper).exists(), textOf(wrapper), calls.startVideo.mock.calls]).toEqual([false, 'Entra a tu perfil.', []]);
+    expect(wrapper.get('[data-tool="video"]').attributes('disabled')).toBeUndefined();
+  });
+
+  it('is given up with a button, or when the page is left, and leaves nothing behind', async () => {
+    const chosen = [original(), original()];
+    openVideo.mockResolvedValueOnce(chosen[0]).mockResolvedValueOnce(chosen[1]);
+    const wrapper = await make({ article: article(), videos: true });
+    await choose(wrapper);
+    await press(wrapper, 'article-video-cancel');
+    expect([card(wrapper).exists(), wrapper.emitted('dirty')!.at(-1)]).toEqual([false, [false]]);
+    expect(chosen[0]!.close).toHaveBeenCalledOnce();
+    await converted();
+    expect(textOf(wrapper)).toBe('Entra a tu perfil.');
+    await choose(wrapper);
+    wrapper.unmount();
+    expect(chosen[1]!.close).toHaveBeenCalledOnce();
+    expect(calls.startVideo).not.toHaveBeenCalled();
+  });
+
+  it('suggests to divide one of more than six minutes, and lets it through', async () => {
+    const wrapper = await make({ article: article(), videos: true });
+    openVideo.mockResolvedValue(original({ duration: 361 }));
+    await choose(wrapper);
+    expect(card(wrapper).text()).toContain('Dura 6:01.');
+    const short = await make({ article: article(), videos: true });
+    openVideo.mockResolvedValue(original({ duration: 360 }));
+    await choose(short);
+    expect(card(short).text()).not.toContain('Dura');
+  });
+
+  it('goes at the end of the text when what is saved took the place of what was written meanwhile', async () => {
+    calls.saveDraft.mockResolvedValueOnce({ ok: false, code: 'CONCURRENT_MODIFICATION' });
+    calls.read.mockResolvedValue(article({ version: 8, draft: content({ text: 'Lo que escribió Ana.' }) }));
+    const wrapper = await make({ article: article(), videos: true });
+    await choose(wrapper);
+    await field(wrapper, 'article-title').setValue('El mío');
+    await submit(wrapper);
+    await press(wrapper, 'article-use-saved');
+    expect(textOf(wrapper)).toBe('Lo que escribió Ana.');
+    await converted();
+    expect(textOf(wrapper)).toBe(`Lo que escribió Ana.\n\n![Cambiar la clave](video:${VIDEO})`);
+    expect(wrapper.emitted('dirty')!.at(-1)).toEqual([true]);
+  });
+
+  it('is not offered where the installation keeps none', async () => {
+    expect((await make({ article: article() })).find('[data-tool="video"]').exists()).toBe(false);
   });
 });

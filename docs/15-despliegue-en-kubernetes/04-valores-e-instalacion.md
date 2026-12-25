@@ -63,8 +63,8 @@ El primer administrador ([13 §6](../13-instalacion/04-arranque-y-verificacion.m
 son iguales que en Compose. El chart arma lo que depende de la topología y se niega a renderizar si `api.env` o
 `panel.env` lo repiten: `PORT`, `PUBLIC_URL` (o, con `hosts.*`, `API_PUBLIC_URL` y `PROBLEM_TYPE_BASE_URI`) y
 `TRUSTED_PROXIES` de la API; `NUXT_TASUKE_API_URL`, `PUBLIC_URL` (o `NUXT_PANEL_ORIGIN`), `NUXT_SESSION_PASSWORD` y
-`NUXT_TRUSTED_PROXY_HOPS` del panel; también falla si se definen `publicUrl` y `hosts.*` a la vez, o ninguno; `MIGRATIONS_AUTO_RUN` (ver «Actualizar»); y `ATTACHMENT_STORE` y
-`ATTACHMENT_S3_*`, que salen de `api.attachments`.
+`NUXT_TRUSTED_PROXY_HOPS` del panel; también falla si se definen `publicUrl` y `hosts.*` a la vez, o ninguno; `MIGRATIONS_AUTO_RUN` (ver «Actualizar»); `ATTACHMENT_STORE` y
+`ATTACHMENT_S3_*`, que salen de `api.attachments`; y `ARTICLE_VIDEO_*`, que salen de `api.articleVideos`.
 
 **Adjuntos** ([ADR-0049](../adr/0049-adjuntos.md)). `api.attachments.store: s3` guarda los archivos en el bucket con el rol
 de la ServiceAccount (IRSA): no hay claves de acceso en ningún valor ni Secret. Con `s3`, el chart exige `bucket` y
@@ -72,6 +72,13 @@ de la ServiceAccount (IRSA): no hay claves de acceso en ningún valor ni Secret.
 `ATTACHMENT_EXTRA_TYPES` van en `api.env` ([13](../13-instalacion/03-configuracion.md#adjuntos)). La API prueba el almacén al arrancar y en
 cada consulta de preparación (como mucho cada cinco minutos): si al rol le falta `s3:PutObject`, `s3:GetObject` o
 `s3:DeleteObject` (o el permiso de la clave KMS), el pod no queda listo y su log dice cuál.
+
+**Videos de los artículos** ([ADR-0170](../adr/0170-academia-para-clientes.md) §1, opcional).
+`api.articleVideos.store: s3`, con `bucket` y `region`, los guarda en un bucket privado, que puede ser el de los adjuntos en
+otra carpeta (`prefix`, por defecto `videos`), con el mismo rol. El navegador los sube y los reproduce directo en el bucket, así
+que hace falta la regla CORS que agrega `panel_origins` del módulo `attachments-bucket`
+([13](../13-instalacion/03-configuracion.md#videos-de-los-artículos) explica las tres condiciones). El pod no depende de este
+almacén para quedar listo: `helm test` dice si algo falta.
 
 **Proxies de confianza detrás del ALB** ([07](../07-requisitos-no-funcionales.md)). A la API llegan dos saltos que
 informan la dirección del visitante en `X-Forwarded-For`: el ALB, desde direcciones de las subredes donde vive

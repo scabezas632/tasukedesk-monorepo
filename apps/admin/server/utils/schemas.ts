@@ -537,11 +537,18 @@ export const articleLinksBody = z.object({ q: z.string().max(200), topicId: uuid
 export const productReaderParams = z.object({ productId: uuid, contactId: uuid });
 export const articleParams = z.object({ id: uuid });
 export const articleImageParams = z.object({ productId: uuid, imageId: uuid });
+export const articleVideoParams = z.object({ productId: uuid, videoId: uuid });
+const articleVideoQuality = z.enum(['1080p', '720p', '480p']);
+/** ADR-0170 §1: how long a video lasts, in seconds, and what each of its versions measures and weighs; the API judges them. */
+export const startArticleVideoBody = z
+  .object({ duration: z.number().int().min(1), versions: z.array(z.object({ quality: articleVideoQuality, width: z.number().int().min(1), height: z.number().int().min(1), size: z.number().int().min(1) }).strict()).min(1).max(3) })
+  .strict();
+export const uploadArticleVideoBody = z.object({ quality: articleVideoQuality }).strict();
 /** One image of an article as it is uploaded: the API stores a lighter copy. */
 export const MAX_ARTICLE_IMAGE_BYTES = 5 * 1024 * 1024;
 export const articleVersionParams = z.object({ id: uuid, number: z.coerce.number().int().min(1) });
 export const articleListQuery = z.object({ productId: uuid }).strict();
-const articleContent = z.object({ title: z.string().max(480), summary: z.string().max(1200), text: z.string().max(50_000), topicIds: z.array(uuid).max(20), language: z.enum(['es', 'en']) });
+const articleContent = z.object({ title: z.string().max(480), summary: z.string().max(1200), text: z.string().max(100_000), topicIds: z.array(uuid).max(20), language: z.enum(['es', 'en']) });
 export const createArticleBody = articleContent.extend({ productId: uuid }).strict();
 /** `expectedVersion` is the version the agent read: the API refuses to write over a later one. */
 export const changeArticleBody = z.object({ expectedVersion: z.number().int().min(1) }).strict();

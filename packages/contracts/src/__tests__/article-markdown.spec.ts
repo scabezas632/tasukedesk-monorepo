@@ -3,6 +3,7 @@ import {
   type ArticleBlock,
   type ArticleDocument,
   articleImagesOf,
+  articleVideosOf,
   articleWriteRejectionOf,
   MAX_ARTICLE_TABLE_COLUMNS,
   parseArticleMarkdown,
@@ -12,6 +13,7 @@ import {
 import { parseMessageMarkdown } from '../message-markdown.js';
 
 const IMAGE = '0192a8f0-0000-7000-8000-00000000000a';
+const VIDEO = '0192a8f0-0000-7000-8000-00000000000b';
 
 const parsed = (source: string): ArticleDocument => {
   const result = parseArticleMarkdown(source);
@@ -114,6 +116,56 @@ describe('the markdown of an article (ADR-0170 §1)', () => {
     });
   });
 
+  describe('videos', () => {
+    const source = `Antes\n\n![Emitir una factura](video:${VIDEO})\n\nDespués`;
+
+    it('reads a video as a block of its own, with its title, and writes it back the same', () => {
+      expect(parsed(source).blocks).toEqual([paragraph('Antes'), { type: 'video', videoId: VIDEO, title: 'Emitir una factura' }, paragraph('Después')]);
+      expect(toArticleMarkdown(parsed(source))).toBe(source);
+      expect(parsed(`Antes\n![x](video:${VIDEO.toUpperCase()})  \nDespués`).blocks).toEqual([paragraph('Antes'), { type: 'video', videoId: VIDEO, title: 'x' }, paragraph('Después')]);
+    });
+
+    it.each(['a [b] c', '*uno* y _dos_', 'C:\\dir\\', '`x` | y', '¿Cómo? 100 %', '](video:x)', '# no', '!'])('keeps the title «%s» as it is', (title) => {
+      const document: ArticleDocument = { blocks: [{ type: 'video', videoId: VIDEO, title }] };
+      expect(parsed(toArticleMarkdown(document))).toEqual(document);
+    });
+
+    it.each([
+      ['a video in a paragraph', `Mira ![x](video:${VIDEO})`, 'IMAGE_SOURCE_NOT_ALLOWED 1'],
+      ['two videos on a line', `![x](video:${VIDEO}) ![y](video:${VIDEO})`, 'IMAGE_SOURCE_NOT_ALLOWED 1'],
+      ['a video in a list', `- a\n- ![x](video:${VIDEO})`, 'IMAGE_SOURCE_NOT_ALLOWED 2'],
+      ['a video in a quote', `> ![x](video:${VIDEO})`, 'IMAGE_SOURCE_NOT_ALLOWED 1'],
+      ['a video in a callout', `> [!NOTE]\n> ![x](video:${VIDEO})`, 'IMAGE_SOURCE_NOT_ALLOWED 2'],
+      ['a video in a cell', `| ![x](video:${VIDEO}) |\n| - |`, 'IMAGE_SOURCE_NOT_ALLOWED 1'],
+      ['the address of a video instead of its id', '![x](video:https://example.test/a.mp4)', 'IMAGE_SOURCE_NOT_ALLOWED 1'],
+      ['a video written as a link', `[x](video:${VIDEO})`, 'LINK_SCHEME_NOT_ALLOWED 1'],
+    ])('refuses %s', (_, source, reason) => {
+      expect(refusal(source)).toBe(reason);
+    });
+
+    it('leaves what looks like a video in a code block as its text', () => {
+      const code = `\`\`\`\n![x](video:${VIDEO})\n\`\`\``;
+      expect(parsed(code).blocks.map((block) => block.type)).toEqual(['codeBlock']);
+      expect(articleVideosOf(parsed(code))).toEqual([]);
+    });
+
+    it('finds the videos of a text, each once, apart from its images', () => {
+      const document = parsed(`${source}\n\n![otra vez](video:${VIDEO})\n\n![x](attachment:${IMAGE})`);
+      expect(articleVideosOf(document)).toEqual([VIDEO]);
+      expect(articleImagesOf(document)).toEqual([IMAGE]);
+      expect(articleVideosOf(parsed('sin video'))).toEqual([]);
+    });
+
+    it('refuses to write a video without a title', () => {
+      expect(articleWriteRejectionOf(parsed(`![ ](video:${VIDEO})`))).toBe('VIDEO_TITLE_REQUIRED');
+      expect(articleWriteRejectionOf(parsed(source))).toBeUndefined();
+    });
+
+    it('gives the title of a video to the search', () => {
+      expect(toArticlePlainText(parsed(source))).toBe('Antes\n\nEmitir una factura\n\nDespués');
+    });
+  });
+
   it('tells two blocks apart that would read as one', () => {
     const document: ArticleDocument = {
       blocks: [
@@ -122,6 +174,8 @@ describe('the markdown of an article (ADR-0170 §1)', () => {
         { type: 'table', header: [[text('a')]], rows: [] },
         { type: 'table', header: [[text('b')]], rows: [] },
         { type: 'quote', children: [{ type: 'paragraph', children: [text('c')] }] },
+        { type: 'video', videoId: VIDEO, title: 'd' },
+        { type: 'video', videoId: IMAGE, title: 'e' },
       ],
     };
     expect(parsed(toArticleMarkdown(document))).toEqual(document);
@@ -147,9 +201,9 @@ describe('the markdown of an article (ADR-0170 §1)', () => {
   });
 
   it('reads the longest text allowed in little time, whatever it is made of', () => {
-    for (const piece of ['| a |\n| - |\n', '> [!NOTE]\n> a\n\n', '```\n', '|', '> \n']) {
+    for (const piece of ['| a |\n| - |\n', '> [!NOTE]\n> a\n\n', '```\n', '|', '> \n', '![', '![\\', `![x](video:${VIDEO})\n`, '![x](video:']) {
       const started = performance.now();
-      parseArticleMarkdown(piece.repeat(Math.floor(25_000 / piece.length)));
+      parseArticleMarkdown(piece.repeat(Math.floor(50_000 / piece.length)));
       expect(performance.now() - started).toBeLessThan(1500);
     }
   });

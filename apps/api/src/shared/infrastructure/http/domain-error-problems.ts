@@ -1,4 +1,5 @@
 import { ArticleImageNotFoundError, ArticleImageTooLargeError, InvalidArticleImageError, UnsupportedArticleImageTypeError } from '../../../knowledge/domain/article-image.errors.js';
+import { ArticleVideoIncompleteError, ArticleVideoNotFoundError, ArticleVideosNotConfiguredError, InvalidArticleVideoError } from '../../../knowledge/domain/article-video.errors.js';
 import {
   AcademySectionNotFoundError,
   ArticleArchivedError,
@@ -841,6 +842,11 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [UnsupportedArticleImageTypeError, 415, 'Unsupported article image type'],
   [InvalidArticleImageError, 422, 'Invalid article image'],
   [ArticleImageNotFoundError, 404, 'Article image not found'],
+  // Their videos: the bytes never come here, so what is wrong is what was said of them, that they did not arrive, or that this installation keeps none.
+  [InvalidArticleVideoError, 422, 'Invalid article video'],
+  [ArticleVideoIncompleteError, 409, 'Article video incomplete'],
+  [ArticleVideosNotConfiguredError, 409, 'Article videos not configured'],
+  [ArticleVideoNotFoundError, 404, 'Article video not found'],
   // ADR-0085: automation rules. A rule that breaks its own shape, names what its product does not have, or a new order that does not list every rule of the
   // product once is a 422; a rule of another product, or none, a 404.
   [InvalidAutomationRuleError, 422, 'Invalid automation rule'],

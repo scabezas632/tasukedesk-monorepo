@@ -1,7 +1,8 @@
 // The academy of the in-memory fake (ADR-0170 §8). DEVELOPMENT AND TESTS ONLY, as `fake-api.ts`. It answers with the shapes and the rules a customer can see of the real one
 // (`apps/api/src/knowledge/application/customer-academy.ts` and `customer-paths.ts`): sections by first-level topic, or by alias for a group, only with something to read, and what no
 // topic leads to; paths with how far each customer is, in memory until the server stops.
-import type { Academy, AcademyArticle, AcademyArticleList, AcademyPath, AcademyPathSummary, AcademySection, AcademyTopic, ArticleCompletion, CustomerAlias, CustomerArticle, CustomerTopic } from '@tasuke/sdk';
+import type { Academy, AcademyArticle, AcademyArticleList, AcademyPath, AcademyPathSummary, AcademySection, AcademyTopic, ArticleCompletion, ArticleVideo, CustomerAlias, CustomerArticle, CustomerTopic } from '@tasuke/sdk';
+import { DEMO_VIDEO } from './demo-articles.ts';
 import type { DemoArticle, DemoPath } from './demo-articles.ts';
 
 interface Section {
@@ -84,7 +85,21 @@ export class FakeAcademy {
 
   read(customer: string, id: string): CustomerArticle | undefined {
     const article = this.articles.find((candidate) => candidate.id === id);
-    return article === undefined ? undefined : ({ ...offers(this.progressOf(customer))(article), text: article.text, number: NUMBER } satisfies CustomerArticle);
+    if (article === undefined) return undefined;
+    const videos = article.text.includes(`(video:${DEMO_VIDEO.id})`) ? [DEMO_VIDEO] : [];
+    return { ...offers(this.progressOf(customer))(article), text: article.text, number: NUMBER, videos } satisfies CustomerArticle;
+  }
+
+  /** The versions of the one video, as heavy as real ones would be, at the addresses the development server serves them from. */
+  video(origin: string): ArticleVideo {
+    const version = (quality: '1080p' | '720p' | '480p', width: number, height: number, megabits: number) => ({
+      quality,
+      width,
+      height,
+      size: (megabits * 1_000_000 * DEMO_VIDEO.duration) / 8,
+      address: { method: 'GET' as const, url: `${origin}/demo/videos/${quality}.webm`, headers: {}, expiresAt: '2099-01-01T00:00:00.000Z' },
+    });
+    return { ...DEMO_VIDEO, versions: [version('1080p', 1920, 1080, 5), version('720p', 1280, 720, 2.5), version('480p', 854, 480, 1.2)] } satisfies ArticleVideo;
   }
 
   private progressOf(customer: string): Progress {

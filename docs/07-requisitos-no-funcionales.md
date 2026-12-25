@@ -93,6 +93,12 @@
   vuelven a codificar al subirlas, sin los metadatos del archivo original (por ejemplo, el lugar de una foto). Quien solo
   lee recibe únicamente las que muestra un artículo publicado; una imagen que ningún artículo usa se borra a los siete
   días ([ADR-0170](adr/0170-academia-para-clientes.md) §1).
+- **Los videos de los artículos son lo único que viaja directo entre el navegador y el almacén**, que sigue privado. La API
+  comprueba el permiso y firma una dirección para un solo archivo, de una hora como máximo. Quien la tenga abre el video
+  mientras dure: por eso vale solo para la academia, que ya ven todos los clientes del producto, y nunca para un adjunto de
+  un ticket. Las direcciones no se guardan ni aparecen en registros, eventos o la auditoría
+  ([ADR-0170](adr/0170-academia-para-clientes.md) §1). El original no sale del equipo de quien lo sube, y uno que ningún
+  artículo usa se borra a los siete días.
 - Lo que un cliente escribe en el widget y todavía no envió se usa solo para comparar con los artículos del producto, si este
   los ofrece: viaja en el cuerpo de la petición y no se guarda ni aparece en registros, trazas o eventos
   ([ADR-0170](adr/0170-academia-para-clientes.md) §4). Vale lo mismo para lo que busca en la academia, que además se resuelve

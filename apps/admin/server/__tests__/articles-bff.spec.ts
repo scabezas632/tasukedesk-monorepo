@@ -192,6 +192,15 @@ describe('the articles of Dojo (ADR-0170 §1)', () => {
     expect(api.calls).toHaveLength(0);
   });
 
+  it('takes the text of an article with the transcript of a long video, and no more than the API reads', async () => {
+    const path = `/v1/knowledge/articles/${ARTICLE}/draft`;
+    api.stub('PUT', path, { status: 200, body: { version: 2 } });
+    const save = (length: number) => mutate(jar, 'PUT', `/api/knowledge/articles/${ARTICLE}/draft`, { ...content, text: 'x'.repeat(length), expectedVersion: 1 });
+    expect((await save(100_000)).status).toBe(200);
+    expect((await save(100_001)).status).toBe(422);
+    expect(api.calls).toHaveLength(1);
+  });
+
   it.each([
     ['CONCURRENT_MODIFICATION', 409],
     ['INVALID_ARTICLE', 422],
@@ -307,5 +316,53 @@ describe('the images of the articles (ADR-0170 §1)', () => {
     expect([missing.status, await missing.json()]).toMatchObject([404, { data: { code: 'ARTICLE_IMAGE_NOT_FOUND' } }]);
     expect(missing.headers.get('cache-control') ?? '').not.toContain('immutable');
     expect((await send(jar, `${ROUTE}/menu`)).status).toBe(422);
+  });
+});
+
+describe('the videos of the articles (ADR-0170 §1)', () => {
+  const ROUTE = `/api/knowledge/products/${PRODUCT}/videos`;
+  const UPSTREAM = `/v1/knowledge/products/${PRODUCT}/videos`;
+  const video = { duration: 90, versions: [{ quality: '720p', width: 1280, height: 720, size: 96 }, { quality: '480p', width: 854, height: 480, size: 64 }] };
+  const address = { method: 'PUT', url: 'https://videos.example.test/480p?signature=secret', headers: { 'content-type': 'video/mp4', 'if-none-match': '*' }, expiresAt: '2026-12-25T13:00:00.000Z' };
+
+  it('announces a video, asks where each version goes and says that they were sent; no file passes here', async () => {
+    api.stub('POST', UPSTREAM, { status: 201, body: { id: ARTICLE } });
+    const started = await mutate(jar, 'POST', ROUTE, video);
+    expect([started.status, await started.json()]).toEqual([201, { id: ARTICLE }]);
+    expect(callTo('POST', UPSTREAM)?.body).toEqual(video);
+
+    api.stub('POST', `${UPSTREAM}/${ARTICLE}/uploads`, { status: 200, body: address });
+    const upload = await mutate(jar, 'POST', `${ROUTE}/${ARTICLE}/uploads`, { quality: '480p' });
+    expect([upload.status, upload.headers.get('cache-control'), await upload.json()]).toEqual([200, 'no-store', address]);
+    expect(callTo('POST', `${UPSTREAM}/${ARTICLE}/uploads`)?.body).toEqual({ quality: '480p' });
+
+    api.stub('POST', `${UPSTREAM}/${ARTICLE}/completion`, { status: 204 });
+    expect((await mutate(jar, 'POST', `${ROUTE}/${ARTICLE}/completion`)).status).toBe(204);
+    expect(callTo('POST', `${UPSTREAM}/${ARTICLE}/completion`)).toBeDefined();
+  });
+
+  it('says where to watch one, in an answer nobody keeps', async () => {
+    const watched = { id: ARTICLE, duration: 90, versions: [{ ...video.versions[0], address: { ...address, method: 'GET', headers: {} } }] };
+    api.stub('GET', `${UPSTREAM}/${ARTICLE}`, { status: 200, body: watched });
+    const response = await send(jar, `${ROUTE}/${ARTICLE}`);
+    expect([response.status, response.headers.get('cache-control'), await response.json()]).toEqual([200, 'no-store', watched]);
+  });
+
+  it('refuses a shape it does not know before it reaches the API', async () => {
+    const [version] = video.versions;
+    const bodies = [{}, { ...video, name: 'cliente.mp4' }, { ...video, duration: 0 }, { ...video, duration: 1.5 }, { ...video, versions: [] }, { ...video, versions: [version, version, version, version] }, { ...video, versions: [{ ...version, quality: '4K' }] }, { ...video, versions: [{ ...version, size: 0 }] }, { ...video, versions: [{ ...version, name: 'x' }] }];
+    for (const body of bodies) expect((await mutate(jar, 'POST', ROUTE, body)).status).toBe(422);
+    for (const body of [{}, { quality: 'AUTO' }, { quality: '480p', size: 1 }]) expect((await mutate(jar, 'POST', `${ROUTE}/${ARTICLE}/uploads`, body)).status).toBe(422);
+    expect((await mutate(jar, 'POST', `${ROUTE}/last/completion`)).status).toBe(422);
+    expect((await send(jar, `${ROUTE}/last`)).status).toBe(422);
+    expect(api.calls).toHaveLength(0);
+  });
+
+  it('forwards why the API refused one, with its field and its reason', async () => {
+    api.stub('POST', UPSTREAM, { status: 422, code: 'INVALID_ARTICLE_VIDEO', field: 'duration', reason: 'TOO_LONG' });
+    const response = await mutate(jar, 'POST', ROUTE, video);
+    expect([response.status, await response.json()]).toMatchObject([422, { data: { code: 'INVALID_ARTICLE_VIDEO', field: 'duration', reason: 'TOO_LONG' } }]);
+    api.stub('GET', `${UPSTREAM}/${ARTICLE}`, { status: 404, code: 'ARTICLE_VIDEO_NOT_FOUND' });
+    expect((await send(jar, `${ROUTE}/${ARTICLE}`)).status).toBe(404);
   });
 });

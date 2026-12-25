@@ -878,7 +878,8 @@ rutas están en [04](04-casos-de-uso.md).
 - **Versiones.** Cada publicación guarda su contenido con un número que no se repite, tampoco después de archivar
   (`ArticleVersionRepository`). Se leen con permiso de Autor.
 - **Qué hace falta.** Un borrador solo necesita título. Publicar pide resumen, texto y, si el producto tiene temas activos, al
-  menos uno. Máximos: título 120 caracteres, resumen 300 en una línea, texto 25.000, 20 temas y 1000 artículos por producto.
+  menos uno. Máximos: título 120 caracteres, resumen 300 en una línea, texto 50.000 (entra la transcripción de un video de 30
+  minutos), 20 temas y 1000 artículos por producto.
 - **Texto.** El mismo Markdown cerrado de los mensajes, más dos bloques: tablas (hasta 8 columnas, sin alinear, con la primera
   fila como encabezado) y avisos (`> [!NOTE]`, `> [!TIP]` y `> [!WARNING]`: Nota, Consejo y Atención). Los dos van solos, nunca
   dentro de una lista, una cita u otro aviso. Un artículo no lleva archivos.
@@ -886,6 +887,16 @@ rutas están en [04](04-casos-de-uso.md).
   muestra. PNG, JPEG o WebP sin animación, hasta 5 MB, y hasta 50 por artículo. Se guarda una copia en WebP, sin los metadatos
   del archivo. Con lectura solo se ve la que muestra un artículo publicado. La que ningún borrador, publicación ni versión
   nombra se borra a los 7 días.
+- **Videos (`ArticleVideo`).** También son del producto. El texto los nombra en una línea propia, `![título](video:<id>)`,
+  hasta 10 por artículo. El título es obligatorio, y el buscador lo lee.
+  - **Versiones:** de una a tres (`1080p`, `720p` y `480p`), en MP4, que arma el navegador de quien lo sube sin agrandar el
+    original. Duran hasta 30 minutos y pesan hasta 2 GB cada una.
+  - **Pasos:** se anuncia (`StartArticleVideo`), cada versión se sube con una dirección temporal (`AddressArticleVideoUpload`)
+    y queda listo cuando la API comprobó el tamaño y el tipo de todas (`CompleteArticleVideo`). Un artículo solo puede nombrar
+    uno listo.
+  - **Dónde están:** el puerto `ArticleVideoStore` entrega direcciones, no archivos, y el artículo guarda solo el id. Sin un
+    almacén configurado no se suben videos ni se ven los que ya había.
+  - Quién lo ve y cuándo se borra es igual que en las imágenes, haya terminado de subirse o no.
 - **Temas.** Solo se agregan temas activos del producto; uno que se archiva después se conserva. Eliminar un tema lo quita de los
   artículos, sin publicarlos ni cambiar quién los editó, y el diálogo dice en cuántos está.
 - **Vigencia (§3).** Un artículo tiene una persona a cargo (`ownerId`; al crearlo, quien lo escribe) y, mientras está publicado,
@@ -1113,6 +1124,8 @@ Decisiones donde los documentos no decían. Ninguna cambia un ADR vigente, salvo
 | Sigue vigente (un artículo) | `RenewArticle` |
 | Aviso (dentro de un artículo: Nota, Consejo, Atención) | callout (`NOTE`, `TIP`, `WARNING`) |
 | Imagen de un artículo | `ArticleImage` |
+| Video de un artículo; cada una de sus calidades | `ArticleVideo`; `ArticleVideoVersion` |
+| Dirección temporal (para subir o ver un video) | `TemporaryAddress`; la da `ArticleVideoStore` (puerto) |
 | Academia (la que ve el cliente) | academy; `<tasuke-academy>`, `GetAcademy` (`GET /v1/me/academy`) |
 | Nombre de la academia | `KnowledgeSettings.academyName` |
 | Dirección de la academia (la página del producto donde está) | `KnowledgeSettings.academyUrl` |

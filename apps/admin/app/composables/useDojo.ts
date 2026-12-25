@@ -1,5 +1,5 @@
 import { computed, watch } from 'vue';
-import type { KnowledgeProduct } from '@tasuke/sdk';
+import type { KnowledgeProduct, KnowledgeProductList } from '@tasuke/sdk';
 import { productInUse } from '../utils/product-address';
 
 /**
@@ -10,7 +10,7 @@ export function useDojo() {
   const api = useApi();
   const { application } = usePanelApplication();
   const { chosenProductId } = useWorkspace();
-  const catalog = useFetch<{ items: KnowledgeProduct[] }>('/api/knowledge/products', { key: 'knowledge-products', $fetch: api, immediate: false });
+  const catalog = useFetch<KnowledgeProductList>('/api/knowledge/products', { key: 'knowledge-products', $fetch: api, immediate: false });
   watch(
     [application, catalog.status],
     ([open, status]) => {
@@ -25,5 +25,7 @@ export function useDojo() {
     products,
     productId,
     product: computed(() => products.value.find((product) => product.id === productId.value)),
+    /** Whether this installation keeps videos for its articles (ADR-0170 §1). */
+    videos: computed(() => catalog.data.value?.videos === true),
   };
 }

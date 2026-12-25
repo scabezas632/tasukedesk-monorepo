@@ -444,7 +444,18 @@
     "ARTICLE_IMAGE_TOO_LARGE": "La imagen pesa demasiado: hasta 5 MB.",
     "UNSUPPORTED_ARTICLE_IMAGE_TYPE": "Un artículo solo lleva imágenes PNG, JPEG o WebP.",
     "INVALID_ARTICLE_IMAGE": "No pudimos usar esa imagen: prueba con otra, sin animación.",
-    "ARTICLE_IMAGE_NOT_FOUND": "Esa imagen ya no está."
+    "ARTICLE_IMAGE_NOT_FOUND": "Esa imagen ya no está.",
+    "INVALID_ARTICLE_VIDEO": "No pudimos usar ese video: prueba con otro.",
+    "ARTICLE_VIDEOS_NOT_CONFIGURED": "Esta instalación no guarda videos.",
+    "ARTICLE_VIDEO_INCOMPLETE": "El video no llegó completo: vuelve a intentarlo.",
+    "ARTICLE_VIDEO_NOT_FOUND": "Ese video ya no está: vuelve a subirlo.",
+    "VIDEO_UNREADABLE": "No pudimos leer ese archivo como video: prueba con uno MP4, MOV, MKV o WebM.",
+    "VIDEO_TOO_LONG": "El video dura más de 30 minutos: divídelo en partes.",
+    "VIDEO_NOT_CONVERTIBLE": "Este navegador no puede convertir el video y no se subió nada: prueba con la última versión de Chrome o Edge.",
+    "VIDEO_SOUND_NOT_CONVERTIBLE": "Este navegador no puede convertir el sonido del video y no se subió nada: prueba con Chrome o Edge en Windows o Mac, o con un MP4 de sonido AAC.",
+    "VIDEO_CONVERSION_FAILED": "No pudimos convertir el video y no se subió nada: vuelve a intentarlo.",
+    "VIDEO_NO_SPACE": "No hay espacio en este equipo para convertir el video: libera espacio y vuelve a intentarlo.",
+    "VIDEO_UPLOAD_FAILED": "No pudimos subir el video: revisa la conexión y vuelve a intentarlo."
   },
   "errorPage": {
     "notFound": {
@@ -8247,9 +8258,12 @@
         "TABLE_ALIGNMENT_NOT_ALLOWED": "Tiene una tabla con columnas alineadas, que no se admite.",
         "UNKNOWN_CALLOUT": "Tiene un aviso de un tipo que no existe.",
         "EMPTY_CALLOUT": "Tiene un aviso vacío.",
-        "FILE_NOT_ALLOWED": "Tiene un archivo: un artículo solo lleva imágenes.",
+        "FILE_NOT_ALLOWED": "Tiene un archivo: un artículo solo lleva imágenes y videos.",
         "TOO_MANY_IMAGES": "Tiene demasiadas imágenes: hasta 50.",
-        "IMAGE_NOT_FOUND": "Tiene una imagen que no es de este producto o ya no está: quítala y súbela de nuevo."
+        "IMAGE_NOT_FOUND": "Tiene una imagen que no es de este producto o ya no está: quítala y súbela de nuevo.",
+        "TOO_MANY_VIDEOS": "Tiene demasiados videos: hasta 10.",
+        "VIDEO_NOT_FOUND": "Tiene un video que no es de este producto o ya no está: quítalo y súbelo de nuevo.",
+        "VIDEO_TITLE_REQUIRED": "Tiene un video sin título: escríbelo."
       },
       "topicsReasons": {
         "REQUIRED": "Elige al menos un tema para publicar.",
@@ -8329,6 +8343,36 @@
         "NOTE": "Aviso: nota",
         "TIP": "Aviso: consejo",
         "WARNING": "Aviso: atención"
+      },
+      "video": {
+        "tool": "Video",
+        "most": "Un artículo lleva hasta {max} videos.",
+        "one": "Espera a que termine el video que ya está en camino.",
+        "place": "Aquí irá el video",
+        "title": "Título del video",
+        "titleRequired": "Escribe el título del video.",
+        "remove": "Quitar el video",
+        "play": "Reproducir video",
+        "playFor": "Reproducir video · {length}",
+        "loading": "Cargando video…",
+        "failed": "No pudimos cargar el video.",
+        "quality": "Calidad",
+        "auto": "Automática",
+        "autoNow": "Automática ({quality})",
+        "step": {
+          "OPENING": "Abriendo el video…",
+          "CONVERTING": "Convirtiendo el video…",
+          "UPLOADING": "Subiendo el video…"
+        },
+        "keepOpen": "Deja esta pestaña abierta hasta que termine. Conserva también el archivo original: aquí solo se guardan las versiones convertidas.",
+        "long": "Dura {length}. Pocas personas miran más de 6 minutos: considera dividirlo en varios.",
+        "cancel": "Cancelar",
+        "retry": "Reintentar",
+        "dismiss": "Descartar",
+        "waiting": "Hay un video en camino: podrás publicar cuando esté en el texto.",
+        "waitingNew": "Hay un video en camino: podrás guardar cuando esté en el texto.",
+        "failedNew": "El video no llegó al texto: reintenta o descártalo para guardar.",
+        "arrived": "«{title}» ya está en el texto. Guarda el borrador para conservarlo."
       },
       "validity": {
         "title": "Vigencia",
