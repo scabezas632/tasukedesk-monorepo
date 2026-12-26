@@ -1,0 +1,193 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { FakeClock } from '../../../../test/fakes/fake-clock.js';
+import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { InMemoryBulletinStore } from '../../../../test/in-memory/in-memory-bulletin.store.js';
+import { InMemoryServiceCatalogRepository } from '../../../../test/in-memory/in-memory-service-catalog.repository.js';
+import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
+import { InMemoryWidgetDirectory } from '../../../../test/in-memory/in-memory-widget-directory.js';
+import { inTenant, OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../test/support/tenant.js';
+import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
+import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { ConcurrencyError, InvalidListQueryError } from '../../../shared/kernel/domain-error.js';
+import { BulletinNotAllowedError, BulletinNotFoundError, BulletinPublishedError, InvalidBulletinDataError } from '../../domain/bulletin.errors.js';
+import type { BulletinDraftInput } from '../../domain/bulletin.js';
+import { ChangeBulletinDraft, ChangeBulletin, CorrectBulletinUpdate, CreateBulletinDraft, DiscardBulletinDraft, PostBulletinUpdate, PublishBulletin } from '../bulletin-writing.js';
+import type { BulletinWritingDeps } from '../bulletin-writing.js';
+import { GetBulletin, ListBulletins, ListClosedBulletins } from '../bulletin-reading.js';
+import type { BulletinReadingDeps } from '../bulletin-reading.js';
+import { BulletinPolicy } from '../bulletin.policy.js';
+import { GetServiceCatalog } from '../get-service-catalog.js';
+import { CreateComponentGroup, CreateServiceComponent, DeleteComponentGroup, DeleteServiceComponent } from '../service-catalog-administration.js';
+import type { ServiceCatalogDeps } from '../service-catalog-administration.js';
+import { ServiceCatalogPolicy } from '../service-catalog.policy.js';
+
+const DESK = '00000000-0000-7000-8000-0000000000aa';
+const OTHER_SYSTEM = '00000000-0000-7000-8000-0000000000ab';
+const AUTHOR = '019a0000-0000-7000-8000-0000000000f1';
+const NOTHING = '019a0000-0000-7000-8000-0000000000ff';
+const agent = (over: Partial<Extract<ActorRef, { type: 'AGENT' }>> = {}): ActorRef => ({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: AUTHOR, tenantAdmin: false, memberships: [], teamIds: [], ...over });
+const admin = agent({ tenantAdmin: true });
+const publisher = agent({ bulletinPublisher: true });
+const inDesk = (role: 'VIEWER' | 'AGENT' | 'SUPERVISOR' | 'PRODUCT_ADMIN') => agent({ memberships: [{ productId: DESK, role }] });
+const dojoOnly = agent({ knowledgeMemberships: [{ productId: DESK, role: 'EDITOR' }] });
+const contact: ActorRef = { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: DESK, productId: DESK, companyScope: false };
+const service: ActorRef = { type: 'SERVICE', tenantId: TEST_TENANT_ID, productId: DESK, apiKeyId: DESK, scopes: ['tickets:read'] };
+
+describe('the bulletins of an organization (ADR-0173 §2, §3, §9)', () => {
+  let store: InMemoryBulletinStore;
+  let clock: FakeClock;
+  let deps: BulletinWritingDeps & BulletinReadingDeps;
+  let catalogDeps: ServiceCatalogDeps & { readonly reader: InMemoryBulletinStore };
+  let group: string;
+  let login: string;
+  let upload: string;
+
+  beforeEach(async () => {
+    store = new InMemoryBulletinStore();
+    clock = new FakeClock();
+    const shared = {
+      bulletins: store,
+      reader: store,
+      catalogs: new InMemoryServiceCatalogRepository(),
+      widgets: new InMemoryWidgetDirectory([
+        { kind: 'PRODUCT', id: DESK, name: 'Mesa de Ayuda', products: ['Mesa de Ayuda'] },
+        { kind: 'PRODUCT', id: OTHER_SYSTEM, name: 'Agilice', products: ['Agilice'] },
+      ]),
+      agents: { displayNamesOf: (ids: readonly string[]) => Promise.resolve(new Map(ids.filter((id) => id === AUTHOR).map((id) => [id, 'Ada']))) },
+      unitOfWork: new InMemoryUnitOfWork(),
+      contexts: new DefaultDomainContextFactory(clock, new FakeIdGenerator()),
+    };
+    deps = { ...shared, policy: new BulletinPolicy() };
+    catalogDeps = { ...shared, policy: new ServiceCatalogPolicy() };
+    ({ groupId: group } = (await new CreateComponentGroup(catalogDeps).execute({ actor: admin, name: 'iBuilder', visibility: { kind: 'SOME', widgets: [{ kind: 'PRODUCT', id: DESK }] } })).unwrap());
+    const add = async (name: string) => (await new CreateServiceComponent(catalogDeps).execute({ actor: admin, name, groupId: group })).unwrap().componentId;
+    [login, upload] = [await add('Ingreso'), await add('Documentos')];
+  });
+
+  const draft = (over: Partial<BulletinDraftInput> = {}): BulletinDraftInput => ({ title: 'No se puede ingresar', components: [{ componentId: login, impact: 'DOWN' }], startedAt: null, stage: 'INVESTIGATING', text: 'Estamos revisando.', ...over });
+  const create = async (over: Partial<BulletinDraftInput> = {}, actor = publisher) => (await new CreateBulletinDraft(deps).execute({ actor, draft: draft(over) })).unwrap().bulletinId;
+  const publish = async (over: Partial<BulletinDraftInput> = {}) => {
+    const bulletinId = await create(over);
+    (await new PublishBulletin(deps).execute({ actor: publisher, bulletinId, version: 1 })).unwrap();
+    return bulletinId;
+  };
+  const resolve = (bulletinId: string, version = 2) => new PostBulletinUpdate(deps).execute({ actor: publisher, bulletinId, version, update: { stage: 'RESOLVED', text: 'Listo' } });
+  const get = async (bulletinId: string) => (await new GetBulletin(deps).execute({ actor: publisher, bulletinId })).unwrap();
+  const catalog = async () => (await new GetServiceCatalog(catalogDeps).execute({ actor: admin })).unwrap();
+
+  /** What each may do, on ids that do not exist: the policy answers before any lookup. */
+  const verdicts = async (actor: ActorRef) => {
+    const target = { actor, bulletinId: NOTHING, version: 1 };
+    const allowed = async (answers: Array<Promise<{ isErr(): boolean; unwrapErr(): unknown }>>) =>
+      (await Promise.all(answers)).map((answer) => !(answer.isErr() && answer.unwrapErr() instanceof BulletinNotAllowedError));
+    return {
+      read: await allowed([new ListBulletins(deps).execute({ actor }), new ListClosedBulletins(deps).execute({ actor }), new GetBulletin(deps).execute(target)]),
+      draft: await allowed([new CreateBulletinDraft(deps).execute({ actor, draft: draft() }), new ChangeBulletinDraft(deps).execute({ ...target, draft: draft() }), new DiscardBulletinDraft(deps).execute(target)]),
+      publish: await allowed([
+        new PublishBulletin(deps).execute(target),
+        new PostBulletinUpdate(deps).execute({ ...target, update: { stage: 'IDENTIFIED', text: 'x' } }),
+        new CorrectBulletinUpdate(deps).execute({ ...target, updateId: NOTHING, text: 'x' }),
+        new ChangeBulletin(deps).execute({ ...target, description: draft() }),
+      ]),
+    };
+  };
+
+  it.each([
+    ['administrator', admin, [true, true, true]],
+    ['Publicador alone', publisher, [true, true, true]],
+    ['product administrator', inDesk('PRODUCT_ADMIN'), [true, true, false]],
+    ['supervisor', inDesk('SUPERVISOR'), [true, true, false]],
+    ['agent', inDesk('AGENT'), [true, true, false]],
+    ['Lector', inDesk('VIEWER'), [true, false, false]],
+    ['Dojo only', dojoOnly, [false, false, false]],
+    ['nobody', agent(), [false, false, false]],
+    ['customer', contact, [false, false, false]],
+    ['API key', service, [false, false, false]],
+  ] as const)('lets a %s do its part only', async (_, actor, [read, write, tell]) => {
+    expect(await verdicts(actor)).toEqual({ read: Array(3).fill(read), draft: Array(3).fill(write), publish: Array(4).fill(tell) });
+  });
+
+  it('takes a draft from an agent to the customers by the hand of a Publicador', async () => {
+    const id = await create({ components: [] }, inDesk('AGENT'));
+    expect((await new ChangeBulletinDraft(deps).execute({ actor: inDesk('AGENT'), bulletinId: id.toUpperCase(), version: 1, draft: draft({ components: [{ componentId: login.toUpperCase(), impact: 'DOWN' }] }) })).unwrap()).toEqual({ version: 2 });
+    expect((await new PublishBulletin(deps).execute({ actor: publisher, bulletinId: id, version: 2 })).unwrap()).toEqual({ version: 3 });
+    expect((await resolve(id, 3)).unwrap()).toEqual({ version: 4 });
+    expect(store.outbox.map((event) => event.type)).toEqual(['bulletins.bulletin-published', 'bulletins.bulletin-updated', 'bulletins.bulletin-closed']);
+  });
+
+  it('refuses to change what somebody changed since it was read, telling the customers nothing twice', async () => {
+    const id = await publish();
+    const update = { stage: 'IDENTIFIED', text: 'Ya sabemos qué es.' } as const;
+    const post = () => new PostBulletinUpdate(deps).execute({ actor: publisher, bulletinId: id, version: 2, update });
+    expect((await post()).isOk()).toBe(true);
+    expect((await post()).unwrapErr()).toBeInstanceOf(ConcurrencyError);
+    expect((await get(id)).updates).toHaveLength(2);
+  });
+
+  it('discards a draft, never what was published, and finds nothing of another organization', async () => {
+    const discard = (bulletinId: string, version: number) => new DiscardBulletinDraft(deps).execute({ actor: publisher, bulletinId, version });
+    const [gone, kept] = [await create(), await publish()];
+    expect((await discard(gone, 1)).isOk()).toBe(true);
+    expect((await discard(gone, 1)).unwrapErr()).toBeInstanceOf(BulletinNotFoundError);
+    expect((await discard(kept, 2)).unwrapErr()).toBeInstanceOf(BulletinPublishedError);
+    expect((await discard('not-an-id', 1)).unwrapErr()).toBeInstanceOf(BulletinNotFoundError);
+    await inTenant(OTHER_TENANT_ID, async () => {
+      const other = agent({ tenantId: OTHER_TENANT_ID, tenantAdmin: true });
+      expect((await new GetBulletin(deps).execute({ actor: other, bulletinId: kept })).unwrapErr()).toBeInstanceOf(BulletinNotFoundError);
+    });
+  });
+
+  it('shows a bulletin with its names, its updates and which widgets see it', async () => {
+    const id = await publish({ components: [{ componentId: login, impact: 'DOWN' }, { componentId: upload, impact: 'DEGRADED' }] });
+    const at = clock.now();
+    const ada = { agentId: AUTHOR, displayName: 'Ada' };
+    expect(await get(id)).toEqual({
+      id, version: 2, kind: 'INCIDENT', title: 'No se puede ingresar', stage: 'INVESTIGATING',
+      components: [{ id: login, name: 'Ingreso', groupName: 'iBuilder', impact: 'DOWN', archived: false }, { id: upload, name: 'Documentos', groupName: 'iBuilder', impact: 'DEGRADED', archived: false }],
+      startedAt: at, createdAt: at, createdBy: ada, publishedAt: at, closedAt: null, draftText: null,
+      updates: [{ id: expect.any(String) as string, stage: 'INVESTIGATING', text: 'Estamos revisando.', at, author: ada, editedAt: null }],
+      widgets: [
+        { kind: 'PRODUCT', id: DESK, name: 'Mesa de Ayuda', products: ['Mesa de Ayuda'], componentIds: [login, upload] },
+        { kind: 'PRODUCT', id: OTHER_SYSTEM, name: 'Agilice', products: ['Agilice'], componentIds: [] },
+      ],
+    });
+    expect((await get(await create())).draftText).toBe('Estamos revisando.');
+  });
+
+  it('lists the open ones, the drafts and how many are closed, newest first, and pages the closed', async () => {
+    const [first, second, third, open, sketch] = [await publish(), await publish(), await publish(), await publish(), await create({ title: 'Borrador', text: '' })];
+    for (const id of [first, second, third]) (await resolve(id)).unwrap();
+    const list = (await new ListBulletins(deps).execute({ actor: inDesk('VIEWER') })).unwrap();
+    expect([list.open.map((b) => b.id), list.drafts.map((b) => [b.id, b.stage, b.lastUpdate]), list.closedCount]).toEqual([[open], [[sketch, 'INVESTIGATING', null]], 3]);
+    expect(list.open[0]).toMatchObject({ components: [{ name: 'Ingreso', groupName: 'iBuilder' }], lastUpdate: { text: 'Estamos revisando.', author: { displayName: 'Ada' } } });
+    const page = async (cursor?: string) => (await new ListClosedBulletins(deps).execute({ actor: publisher, limit: 2, cursor })).unwrap();
+    const newest = await page();
+    expect([newest.items.map((b) => b.id), (await page(newest.nextCursor!)).items.map((b) => b.id), (await page(newest.nextCursor!)).nextCursor]).toEqual([[third, second], [first], null]);
+    expect((await new ListClosedBulletins(deps).execute({ actor: publisher, cursor: 'nope' })).unwrapErr()).toEqual(new InvalidListQueryError('cursor'));
+  });
+
+  it('takes the state of each component, and the worst for its group, from the open published ones only', async () => {
+    const states = async () => (await catalog()).groups.map((g) => [g.state, ...g.components.map((c) => c.state)]);
+    await create();
+    expect(await states()).toEqual([['OPERATIONAL', 'OPERATIONAL', 'OPERATIONAL']]);
+    const down = await publish();
+    await publish({ components: [{ componentId: login, impact: 'DEGRADED' }, { componentId: upload, impact: 'DEGRADED' }] });
+    expect(await states()).toEqual([['DOWN', 'DOWN', 'DEGRADED']]);
+    (await resolve(down)).unwrap();
+    expect(await states()).toEqual([['DEGRADED', 'DEGRADED', 'DEGRADED']]);
+  });
+
+  it('archives a component that a bulletin names, even a draft or a closed one, and deletes any other', async () => {
+    const id = await publish();
+    (await resolve(id)).unwrap();
+    const remove = (componentId: string) => new DeleteServiceComponent(catalogDeps).execute({ actor: admin, componentId });
+    (await remove(login)).unwrap();
+    (await remove(upload)).unwrap();
+    expect((await deps.catalogs.findByTenant(TEST_TENANT_ID)).unwrap().toSnapshot().components.map((c) => [c.id, c.archived])).toEqual([[login, true]]);
+    expect((await catalog()).groups[0]?.components).toEqual([]);
+    expect((await new CreateBulletinDraft(deps).execute({ actor: publisher, draft: draft() })).unwrapErr()).toEqual(new InvalidBulletinDataError('components'));
+    (await new DeleteComponentGroup(catalogDeps).execute({ actor: admin, groupId: group })).unwrap();
+    expect((await catalog()).groups).toEqual([]);
+    expect((await get(id)).components).toEqual([{ id: login, name: 'Ingreso', groupName: 'iBuilder', impact: 'DOWN', archived: true }]);
+  });
+});

@@ -98,6 +98,7 @@ import type { TenantRepository } from '../tenancy/domain/tenant.repository.js';
 import { TenantProfileDirectory } from './infrastructure/tenant-profile.directory.js';
 import { IdentityAgentNoticeProfiles } from './infrastructure/agent-notice-profiles.js';
 import { TicketAgentDirectory } from './infrastructure/ticket-agent.directory.js';
+import { BULLETIN_AGENT_NAMES } from '../bulletins/bulletins.tokens.js';
 import { KNOWLEDGE_AGENT_NAMES, KNOWLEDGE_AUTHOR_DIRECTORY } from '../knowledge/knowledge.tokens.js';
 import { KnowledgeAuthors } from './infrastructure/knowledge-authors.js';
 import { TICKET_LIST_AGENT_NAMES, TicketListAgentNames } from './infrastructure/ticket-list-agent-names.js';
@@ -176,6 +177,7 @@ const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, ...ROLE_GRANTS, LinkA
     { provide: TICKET_LIST_AGENT_NAMES, useFactory: (agents: AgentRepository) => new TicketListAgentNames(agents), inject: [AGENT_REPOSITORY] },
     // ADR-0170 §1: who wrote or published an article, by the same read.
     { provide: KNOWLEDGE_AGENT_NAMES, useExisting: TICKET_LIST_AGENT_NAMES },
+    { provide: BULLETIN_AGENT_NAMES, useExisting: TICKET_LIST_AGENT_NAMES },
     { provide: KNOWLEDGE_AUTHOR_DIRECTORY, useFactory: (reader: AgentReader) => new KnowledgeAuthors(reader), inject: [AGENT_READER] },
     // ADR-0140 §3: the Slack context asks the e-mail, language and notification preferences of an agent to send them a notice as a direct message.
     { provide: AGENT_NOTICE_PROFILES, useFactory: (agents: AgentRepository) => new IdentityAgentNoticeProfiles(agents), inject: [AGENT_REPOSITORY] },
@@ -418,6 +420,7 @@ const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, ...ROLE_GRANTS, LinkA
     TICKET_AGENT_DIRECTORY,
     TICKET_LIST_AGENT_NAMES,
     KNOWLEDGE_AGENT_NAMES,
+    BULLETIN_AGENT_NAMES,
     KNOWLEDGE_AUTHOR_DIRECTORY,
     AGENT_NOTICE_PROFILES,
     TICKET_INTERNAL_SENDER_DIRECTORY,

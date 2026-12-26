@@ -66,6 +66,8 @@ const B_PERSONAL_ACCESS_TOKEN_ID = '019a0000-0000-7000-8000-00000000b0b6';
 const B_PERSONAL_ACCESS_TOKEN_NAME = 'canary-b-personal-token';
 /** A resource of A pointed at something of B in the body: from A's side that id names nothing, so the request is not valid (the problem names the field). */
 const UNKNOWN_REFERENCE = 422;
+/** A bulletin (ADR-0173 §2) that names this component. */
+const hijackedBulletin = (componentId: string) => ({ title: 'Hijack', components: [{ componentId, impact: 'DOWN' }], startedAt: null, stage: 'INVESTIGATING', text: 'Hijack' });
 /** A list of tickets with nothing in it. */
 const NO_TICKETS = { items: [], nextCursor: null };
 /** What the retention's preview answers in each tenant: its own one detached signature image (see the world), never the other's too. */
@@ -1073,6 +1075,23 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'PUT /v1/component-groups/{id}': (_, b) => [probe('attacker', 'PUT', `/v1/component-groups/${b.componentGroupId}`, NOT_FOUND, { name: 'Hijack', visibility: { kind: 'ALL' } })],
   'DELETE /v1/component-groups/{id}': (_, b) => [probe('attacker', 'DELETE', `/v1/component-groups/${b.componentGroupId}`, NOT_FOUND)],
   'PUT /v1/component-groups/order': (_, b) => [probe('attacker', 'PUT', '/v1/component-groups/order', UNKNOWN_REFERENCE, { groupIds: [b.componentGroupId] })],
+  // ADR-0173 §2: B's bulletins, a draft or a published one, are not there for A, and B's component cannot be named by a bulletin of A.
+  'GET /v1/bulletins': () => [probe('attacker', 'GET', '/v1/bulletins', 200)],
+  'GET /v1/bulletins/closed': () => [probe('attacker', 'GET', '/v1/bulletins/closed', 200)],
+  'POST /v1/bulletins': (_, b) => [probe('attacker', 'POST', '/v1/bulletins', UNKNOWN_REFERENCE, hijackedBulletin(b.serviceComponentId))],
+  'GET /v1/bulletins/{id}': (_, b) => [b.bulletinId, b.bulletinDraftId].map((id) => probe('attacker', 'GET', `/v1/bulletins/${id}`, NOT_FOUND)),
+  'PUT /v1/bulletins/{id}': (a, b) => [probe('attacker', 'PUT', `/v1/bulletins/${b.bulletinId}`, NOT_FOUND, { expectedVersion: 2, title: 'Hijack', components: hijackedBulletin(a.serviceComponentId).components })],
+  'PUT /v1/bulletins/{id}/draft': (a, b) => [
+    probe('attacker', 'PUT', `/v1/bulletins/${b.bulletinDraftId}/draft`, NOT_FOUND, { expectedVersion: 1, ...hijackedBulletin(a.serviceComponentId) }),
+    probe('attacker', 'PUT', `/v1/bulletins/${a.bulletinDraftId}/draft`, UNKNOWN_REFERENCE, { expectedVersion: 1, ...hijackedBulletin(b.serviceComponentId) }),
+  ],
+  'POST /v1/bulletins/{id}/discard': (_, b) => [probe('attacker', 'POST', `/v1/bulletins/${b.bulletinDraftId}/discard`, NOT_FOUND, { expectedVersion: 1 })],
+  'POST /v1/bulletins/{id}/publish': (_, b) => [probe('attacker', 'POST', `/v1/bulletins/${b.bulletinDraftId}/publish`, NOT_FOUND, { expectedVersion: 1 })],
+  'POST /v1/bulletins/{id}/updates': (_, b) => [probe('attacker', 'POST', `/v1/bulletins/${b.bulletinId}/updates`, NOT_FOUND, { expectedVersion: 2, stage: 'RESOLVED', text: 'Hijack' })],
+  'PUT /v1/bulletins/{id}/updates/{updateId}': (a, b) => [
+    probe('attacker', 'PUT', `/v1/bulletins/${b.bulletinId}/updates/${b.bulletinUpdateId}`, NOT_FOUND, { expectedVersion: 2, text: 'Hijack' }),
+    probe('attacker', 'PUT', `/v1/bulletins/${a.bulletinId}/updates/${b.bulletinUpdateId}`, NOT_FOUND, { expectedVersion: 2, text: 'Hijack' }),
+  ],
   // Topics.
   'DELETE /v1/topics/{topicId}': (_, b) => [probe('attacker', 'DELETE', `/v1/topics/${b.topicId}`, NOT_FOUND)],
   'POST /v1/topics/{topicId}/archive': (_, b) => [probe('attacker', 'POST', `/v1/topics/${b.topicId}/archive`, NOT_FOUND)],

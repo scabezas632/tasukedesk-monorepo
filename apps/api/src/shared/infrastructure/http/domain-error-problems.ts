@@ -1,3 +1,4 @@
+import { BulletinClosedError, BulletinIncompleteError, BulletinNotAllowedError, BulletinNotFoundError, BulletinNotPublishedError, BulletinPublishedError, BulletinUpdateLimitReachedError, BulletinUpdateNotFoundError, InvalidBulletinDataError } from '../../../bulletins/domain/bulletin.errors.js';
 import {
   ComponentGroupLimitReachedError,
   ComponentGroupNameTakenError,
@@ -905,6 +906,16 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [ComponentGroupNotEmptyError, 409, 'Component group not empty'],
   [VisibilityRequiredError, 422, 'Visibility required'],
   [WidgetNotAvailableError, 422, 'Widget not available'],
+  // ADR-0173 §2: its bulletins.
+  [BulletinNotAllowedError, 403, 'Bulletin not allowed'],
+  [InvalidBulletinDataError, 422, 'Invalid bulletin data'],
+  [BulletinIncompleteError, 422, 'Bulletin incomplete'],
+  [BulletinNotFoundError, 404, 'Bulletin not found'],
+  [BulletinUpdateNotFoundError, 404, 'Bulletin update not found'],
+  [BulletinPublishedError, 409, 'Bulletin already published'],
+  [BulletinNotPublishedError, 409, 'Bulletin not published'],
+  [BulletinClosedError, 409, 'Bulletin closed'],
+  [BulletinUpdateLimitReachedError, 409, 'Bulletin update limit reached'],
 ] as const satisfies ReadonlyArray<readonly [DomainErrorClass, number, string]>;
 
 export function problemRowFor(error: DomainError): { status: number; title: string } | undefined {

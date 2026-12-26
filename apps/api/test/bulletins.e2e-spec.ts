@@ -1,0 +1,120 @@
+import { bulletinBoardSchema, bulletinCreatedSchema, bulletinPageSchema, bulletinSavedSchema, bulletinSchema, componentGroupCreatedSchema, serviceCatalogSchema, serviceComponentCreatedSchema } from '@tasuke/contracts';
+import type { Bulletin } from '@tasuke/contracts';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { AGENT_TOKENS } from '../src/identity/identity.tokens.js';
+import type { AgentTokenIssuer } from '../src/identity/application/ports/agent-tokens.js';
+import { RegisterAgent } from '../src/identity/application/register-agent.js';
+import { configurationWorld } from './support/configuration-world.js';
+import { expectOk } from './support/result.js';
+import { TEST_TENANT_ID } from './support/tenant.js';
+import { admin, UNKNOWN } from './support/ticketing-world.js';
+import type { Headers } from './support/ticketing-world.js';
+
+/**
+ * The incidents of Shirase through the real app (ADR-0173 §2, §3, §9), as the agents work them. What another organization sees and changes is `cross-tenant-routes`.
+ */
+describe('incidents through the app: /v1/bulletins', () => {
+  const world = configurationWorld();
+  const { w } = world;
+  const bulletins = '/v1/bulletins';
+  let login: string;
+  let publisher: Headers;
+
+  beforeEach(async () => {
+    await Promise.all(['service_catalogs', 'bulletins'].map((name) => w.connection.collection(name).deleteMany({})));
+    const group = componentGroupCreatedSchema.parse(
+      (await w.as(w.http.post('/v1/component-groups'), world.owner).send({ name: 'iBuilder', visibility: { kind: 'SOME', widgets: [{ kind: 'PRODUCT', id: w.productA }] } }).expect(201)).body,
+    ).id;
+    login = serviceComponentCreatedSchema.parse((await w.as(w.http.post('/v1/service-components'), world.owner).send({ name: 'Ingreso', groupId: group }).expect(201)).body).id;
+    const { agentId } = expectOk(await w.app.get(RegisterAgent).execute({ actor: admin, displayName: 'Publisher' }));
+    await w.as(w.http.put(`/v1/agents/${agentId}/bulletin-publisher`), world.owner).expect(204);
+    publisher = { Authorization: `Bearer ${(await w.app.get<AgentTokenIssuer>(AGENT_TOKENS).issue(agentId, TEST_TENANT_ID)).accessToken}` };
+  });
+
+  const draft = (over: object = {}) => ({ title: 'No se puede ingresar', components: [{ componentId: login, impact: 'DOWN' }], startedAt: null, stage: 'INVESTIGATING', text: 'Estamos revisando.', ...over });
+  const create = async (who: Headers, over: object = {}): Promise<string> => bulletinCreatedSchema.parse((await w.as(w.http.post(bulletins), who).send(draft(over)).expect(201)).body).id;
+  const send = (path: string, body: object, status = 200, who = publisher) => w.as(w.http.post(`${bulletins}/${path}`), who).send(body).expect(status);
+  const read = async (id: string): Promise<Bulletin> => bulletinSchema.parse((await w.as(w.http.get(`${bulletins}/${id}`), publisher).expect(200)).body);
+  const board = async (who = publisher) => bulletinBoardSchema.parse((await w.as(w.http.get(bulletins), who).expect(200)).body);
+  const loginState = async () => serviceCatalogSchema.parse((await w.as(w.http.get('/v1/service-components'), publisher).expect(200)).body).groups[0];
+
+  it('takes an incident from the draft of an agent to its resolution by a Publicador, with an audit entry for each step', async () => {
+    const id = await create(w.agent(w.ada), { components: [], text: '' });
+    expect(w.problem(await send(`${id}/publish`, { expectedVersion: 1 }, 422))).toMatchObject({ code: 'BULLETIN_INCOMPLETE', missing: ['components', 'text'] });
+    await w.as(w.http.put(`${bulletins}/${id}/draft`), w.agent(w.ada)).send({ expectedVersion: 1, ...draft() }).expect(200);
+    expect((await loginState())?.state).toBe('OPERATIONAL');
+
+    expect(bulletinSavedSchema.parse((await send(`${id}/publish`, { expectedVersion: 2 })).body)).toEqual({ version: 3 });
+    expect((await loginState())?.components[0]?.state).toBe('DOWN');
+    const published = await read(id);
+    expect(published).toMatchObject({ stage: 'INVESTIGATING', draftText: null, components: [{ name: 'Ingreso', groupName: 'iBuilder', impact: 'DOWN' }], updates: [{ author: { displayName: 'Publisher' }, editedAt: null }] });
+    expect(published.widgets.filter((widget) => widget.componentIds.length > 0).map((widget) => widget.id)).toEqual([w.productA]);
+
+    await send(`${id}/updates`, { expectedVersion: 3, stage: 'IDENTIFIED', text: 'Ya sabemos qué es.' });
+    const [first] = published.updates;
+    await w.as(w.http.put(`${bulletins}/${id}/updates/${first?.id}`), publisher).send({ expectedVersion: 4, text: 'Lo estamos revisando.' }).expect(200);
+    await w.as(w.http.put(`${bulletins}/${id}`), publisher).send({ expectedVersion: 5, title: 'Problemas para ingresar', components: [{ componentId: login, impact: 'DEGRADED' }] }).expect(200);
+    await send(`${id}/updates`, { expectedVersion: 6, stage: 'RESOLVED', text: 'Ya funciona.' });
+    const closed = await read(id);
+    expect([closed.title, closed.updates.map((u) => [u.stage, u.text, u.editedAt !== null])]).toEqual([
+      'Problemas para ingresar',
+      [['INVESTIGATING', 'Lo estamos revisando.', true], ['IDENTIFIED', 'Ya sabemos qué es.', false], ['RESOLVED', 'Ya funciona.', false]],
+    ]);
+    expect((await loginState())?.state).toBe('OPERATIONAL');
+    expect(await board()).toMatchObject({ open: [], drafts: [], closedCount: 1 });
+    expect(bulletinPageSchema.parse((await w.as(w.http.get(`${bulletins}/closed?limit=1`), publisher).expect(200)).body)).toMatchObject({ items: [{ id, lastUpdate: { text: 'Ya funciona.' } }], nextCursor: null });
+
+    await w.dispatcher.drain();
+    const audited = await w.connection.collection('audit_entries').find({ aggregateType: 'Bulletin' }).sort({ occurredAt: 1, _id: 1 }).toArray();
+    expect(audited.map((entry) => entry.eventType as string)).toEqual(['bulletins.bulletin-published', 'bulletins.bulletin-updated', 'bulletins.update-corrected', 'bulletins.bulletin-changed', 'bulletins.bulletin-updated', 'bulletins.bulletin-closed']);
+    expect(JSON.stringify(audited)).not.toMatch(/ingresar|revisando|funciona/i); // ids and stages, never what was written
+  });
+
+  it('answers each refusal with its code', async () => {
+    const [sketch, open] = [await create(publisher), await create(publisher)];
+    await send(`${open}/publish`, { expectedVersion: 1 });
+    const code = async (path: string, body: object, status: number) => w.problem(await send(path, body, status)).code;
+    const update = { stage: 'IDENTIFIED', text: 'x' };
+    expect(await code(`${open}/publish`, { expectedVersion: 1 }, 409)).toBe('CONCURRENT_MODIFICATION');
+    expect(await code(`${open}/publish`, { expectedVersion: 2 }, 409)).toBe('BULLETIN_PUBLISHED');
+    expect(await code(`${open}/discard`, { expectedVersion: 2 }, 409)).toBe('BULLETIN_PUBLISHED');
+    expect(await code(`${sketch}/updates`, { expectedVersion: 1, ...update }, 409)).toBe('BULLETIN_NOT_PUBLISHED');
+    expect(await code(`${UNKNOWN}/publish`, { expectedVersion: 1 }, 404)).toBe('BULLETIN_NOT_FOUND');
+    expect(w.problem(await w.as(w.http.put(`${bulletins}/${open}/updates/not-an-id`), publisher).send({ expectedVersion: 2, text: 'x' }).expect(404)).code).toBe('BULLETIN_UPDATE_NOT_FOUND');
+    expect(w.problem(await w.as(w.http.post(bulletins), publisher).send(draft({ components: [{ componentId: UNKNOWN, impact: 'DOWN' }] })).expect(422))).toMatchObject({ code: 'INVALID_BULLETIN_DATA', field: 'components' });
+    await send(`${open}/updates`, { expectedVersion: 2, stage: 'RESOLVED', text: 'Listo' });
+    expect(await code(`${open}/updates`, { expectedVersion: 3, ...update }, 409)).toBe('BULLETIN_CLOSED');
+    await send(`${sketch}/discard`, { expectedVersion: 1 }, 204);
+    expect((await board()).drafts).toEqual([]);
+  });
+
+  it('lets each role do its part only', async () => {
+    const id = await create(publisher);
+    const viewer = (await world.agentWith(w.productA, 'VIEWER')).headers;
+    const productAdmin = await world.productAdminOf(w.productA);
+    expect((await board(viewer)).drafts).toHaveLength(1);
+    expect(w.problem(await w.as(w.http.post(bulletins), viewer).send(draft()).expect(403)).code).toBe('BULLETIN_NOT_ALLOWED');
+    await create(productAdmin);
+    for (const who of [viewer, productAdmin]) expect(w.problem(await send(`${id}/publish`, { expectedVersion: 1 }, 403, who)).code).toBe('BULLETIN_NOT_ALLOWED');
+    await w.as(w.http.get(bulletins), await world.agentWithoutRole()).expect(403);
+    await w.http.get(bulletins).expect(401);
+    await send(`${id}/publish`, { expectedVersion: 1 }, 200, world.owner);
+  });
+
+  // Two people answering at once must not tell the customers the same thing twice.
+  it('publishes one of several updates written over the same reading', async () => {
+    const id = await create(publisher);
+    await send(`${id}/publish`, { expectedVersion: 1 });
+    const answers = await Promise.all(Array.from({ length: 5 }, (_, i) => w.as(w.http.post(`${bulletins}/${id}/updates`), publisher).send({ expectedVersion: 2, stage: 'IDENTIFIED', text: `aviso ${i}` })));
+    expect(answers.map((res) => res.status).sort()).toEqual([200, 409, 409, 409, 409]);
+    expect((await read(id)).updates).toHaveLength(2);
+  });
+
+  it('archives a deleted component that a bulletin names: the bulletin still says its name', async () => {
+    const id = await create(publisher);
+    await w.as(w.http.delete(`/v1/service-components/${login}`), world.owner).expect(204);
+    expect((await loginState())?.components).toEqual([]);
+    expect((await read(id)).components).toMatchObject([{ id: login, name: 'Ingreso', archived: true }]);
+    expect(w.problem(await send(`${id}/publish`, { expectedVersion: 1 }, 422))).toMatchObject({ code: 'INVALID_BULLETIN_DATA', field: 'components' });
+  });
+});

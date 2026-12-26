@@ -12,8 +12,14 @@ import { UNIT_OF_WORK } from '../shared/infrastructure/persistence/persistence.t
 import type { DomainContextFactory } from '../shared/kernel/domain-context.js';
 import { SharedModule } from '../shared/shared.module.js';
 import { DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
+import { GetBulletin, ListBulletins, ListClosedBulletins } from './application/bulletin-reading.js';
+import type { BulletinReadingDeps } from './application/bulletin-reading.js';
+import { ChangeBulletin, ChangeBulletinDraft, CorrectBulletinUpdate, CreateBulletinDraft, DiscardBulletinDraft, PostBulletinUpdate, PublishBulletin } from './application/bulletin-writing.js';
+import type { BulletinWritingDeps } from './application/bulletin-writing.js';
+import { BulletinPolicy } from './application/bulletin.policy.js';
 import { ForgetWidget } from './application/forget-widget.js';
 import { GetServiceCatalog } from './application/get-service-catalog.js';
+import type { BulletinAgentNames } from './application/ports/bulletin-agent-names.js';
 import type { BulletinReader } from './application/ports/bulletin.reader.js';
 import type { WidgetDirectory } from './application/ports/widget.directory.js';
 import {
@@ -29,16 +35,19 @@ import {
 import type { ServiceCatalogDeps } from './application/service-catalog-administration.js';
 import { ServiceCatalogPolicy } from './application/service-catalog.policy.js';
 import { BulletinsStoreModule } from './bulletins-store.module.js';
-import { BULLETIN_STORE, BULLETINS_WIDGET_DIRECTORY, SERVICE_CATALOG_DEPS, SERVICE_CATALOG_REPOSITORY } from './bulletins.tokens.js';
+import { BULLETIN_AGENT_NAMES, BULLETIN_DEPS, BULLETIN_STORE, BULLETINS_WIDGET_DIRECTORY, SERVICE_CATALOG_DEPS, SERVICE_CATALOG_REPOSITORY } from './bulletins.tokens.js';
 import type { BulletinRepository } from './domain/bulletin.repository.js';
 import type { ServiceCatalogRepository } from './domain/service-catalog.repository.js';
 import { BulletinsProductEraser } from './infrastructure/bulletins-product-eraser.js';
+import { BulletinsController } from './infrastructure/http/bulletins.controller.js';
 import { ServiceComponentsController } from './infrastructure/http/service-components.controller.js';
 import { ProductGroupDeletedHandler } from './infrastructure/messaging/product-group-deleted.handler.js';
 
 type CatalogDeps = ServiceCatalogDeps & { readonly reader: BulletinReader };
+type BulletinDeps = BulletinWritingDeps & BulletinReadingDeps;
 
 const useCase = <T>(type: Type<T> & (new (deps: CatalogDeps) => T)): FactoryProvider<T> => ({ provide: type, useFactory: (deps: CatalogDeps) => new type(deps), inject: [SERVICE_CATALOG_DEPS] });
+const bulletinUseCase = <T>(type: Type<T> & (new (deps: BulletinDeps) => T)): FactoryProvider<T> => ({ provide: type, useFactory: (deps: BulletinDeps) => new type(deps), inject: [BULLETIN_DEPS] });
 
 /** ADR-0173 §3: a deleted product group takes its widget out of every visibility (a deleted product does it through its eraser). */
 @Injectable()
@@ -56,7 +65,7 @@ class BulletinsHandlerRegistration implements OnModuleInit {
 /** The bulletins context (ADR-0173), «Shirase» in the panel: Nest wiring only. What it asks of products comes through a port `ProductsModule` binds. */
 @Module({
   imports: [SharedModule, MongoModule, EventingModule, BulletinsStoreModule, ProductsModule, IdentityModule, ProductErasureModule],
-  controllers: [ServiceComponentsController],
+  controllers: [ServiceComponentsController, BulletinsController],
   providers: [
     {
       provide: SERVICE_CATALOG_DEPS,
@@ -71,8 +80,22 @@ class BulletinsHandlerRegistration implements OnModuleInit {
       }),
       inject: [SERVICE_CATALOG_REPOSITORY, BULLETIN_STORE, BULLETINS_WIDGET_DIRECTORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
     },
+    {
+      provide: BULLETIN_DEPS,
+      useFactory: (
+        bulletins: BulletinRepository & BulletinReader,
+        catalogs: ServiceCatalogRepository,
+        widgets: WidgetDirectory,
+        agents: BulletinAgentNames,
+        unitOfWork: UnitOfWork,
+        contexts: DomainContextFactory,
+      ): BulletinDeps => ({ bulletins, reader: bulletins, catalogs, widgets, agents, policy: new BulletinPolicy(), unitOfWork, contexts }),
+      inject: [BULLETIN_STORE, SERVICE_CATALOG_REPOSITORY, BULLETINS_WIDGET_DIRECTORY, BULLETIN_AGENT_NAMES, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+    },
     ...[GetServiceCatalog, CreateComponentGroup, UpdateComponentGroup, DeleteComponentGroup, ReorderComponentGroups].map((type) => useCase<unknown>(type)),
     ...[CreateServiceComponent, UpdateServiceComponent, DeleteServiceComponent, ReorderServiceComponents, ForgetWidget].map((type) => useCase<unknown>(type)),
+    ...[ListBulletins, ListClosedBulletins, GetBulletin, CreateBulletinDraft, ChangeBulletinDraft, DiscardBulletinDraft].map((type) => bulletinUseCase<unknown>(type)),
+    ...[PublishBulletin, PostBulletinUpdate, CorrectBulletinUpdate, ChangeBulletin].map((type) => bulletinUseCase<unknown>(type)),
     BulletinsHandlerRegistration,
     // ADR-0115 §3, ADR-0173 §3: a deleted product's widget leaves every visibility.
     productEraserRegistration('bulletins', (forget: ForgetWidget) => new BulletinsProductEraser(forget), [ForgetWidget]),

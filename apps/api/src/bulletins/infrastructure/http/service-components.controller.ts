@@ -62,7 +62,7 @@ export class ServiceComponentsController {
     private readonly reorderComponents: ReorderServiceComponents,
   ) {}
 
-  /** The groups in order with their components, the components without a group and the widgets of the organization: for any role in Desk, a Publicador and the administrator. */
+  /** The groups in order with their components and the state of each, the components without a group and the widgets of the organization: for any role in Desk, a Publicador and the administrator. */
   @Get('service-components')
   @UseGuards(AgentAuthGuard)
   @ApiOk(serviceCatalogSchema)
@@ -136,7 +136,7 @@ export class ServiceComponentsController {
 
   @Delete('service-components/:id')
   @UseGuards(AgentAuthGuard)
-  @ApiNoContent({ description: 'The component was deleted' })
+  @ApiNoContent({ description: 'The component is not offered any more; one that a bulletin names is archived, so the bulletin still names it' })
   @ApiProblems(401, 403, 404, 409, 500)
   async removeComponent(@Param({ schema: entryPath }) path: EntryPath, @CurrentActor() actor: AgentActorRef): Promise<void> {
     orProblem(await this.deleteComponent.execute({ actor, componentId: path.id }));

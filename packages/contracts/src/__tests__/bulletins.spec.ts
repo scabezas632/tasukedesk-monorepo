@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   bulletinsEventSchemas,
+  createBulletinRequestSchema,
+  describeBulletinRequestSchema,
+  postBulletinUpdateRequestSchema,
   componentGroupOrderRequestSchema,
   createComponentGroupRequestSchema,
   createServiceComponentRequestSchema,
@@ -50,5 +53,23 @@ describe('events of the components (ADR-0173 §9)', () => {
     expect(visibility.safeParse({ componentId: ID, componentGroupId: ID, visibility: 'ALL', widgetIds: [] }).success).toBe(false);
     expect(bulletinsEventSchemas['bulletins.component-group-created'].safeParse({ componentGroupId: ID, name: 'x' }).success).toBe(false);
     expect(bulletinsEventSchemas['bulletins.component-created'].safeParse({ componentId: ID, componentGroupId: null }).success).toBe(true);
+  });
+});
+
+describe('requests of the bulletins of Shirase (ADR-0173 §2)', () => {
+  const draft = { title: ' No se puede ingresar ', components: [{ componentId: ID, impact: 'DOWN' }], startedAt: null, stage: 'INVESTIGATING', text: '' };
+
+  it('takes a draft that is not complete, but for its title, and never a resolved one', () => {
+    expect(createBulletinRequestSchema.parse({ ...draft, components: [] })).toMatchObject({ title: 'No se puede ingresar', text: '' });
+    for (const wrong of [{ title: ' ' }, { title: 'x'.repeat(151) }, { text: 'x'.repeat(2001) }, { stage: 'RESOLVED' }, { startedAt: 'yesterday' }, { kind: 'INCIDENT' }]) {
+      expect(createBulletinRequestSchema.safeParse({ ...draft, ...wrong }).success, JSON.stringify(wrong)).toBe(false);
+    }
+  });
+
+  it('asks for the version, a text and a component of what the customers already see', () => {
+    expect(postBulletinUpdateRequestSchema.safeParse({ expectedVersion: 2, stage: 'RESOLVED', text: 'Listo' }).success).toBe(true);
+    expect(postBulletinUpdateRequestSchema.safeParse({ expectedVersion: 2, stage: 'RESOLVED', text: ' ' }).success).toBe(false);
+    expect(postBulletinUpdateRequestSchema.safeParse({ stage: 'RESOLVED', text: 'Listo' }).success).toBe(false);
+    expect(describeBulletinRequestSchema.safeParse({ expectedVersion: 2, title: 'x', components: [] }).success).toBe(false);
   });
 });

@@ -1,9 +1,11 @@
 import { z } from 'zod';
+import { pageCursorSchema, pageLimitSchema } from './pagination.js';
 
 const id = z.uuid();
+const instant = z.iso.datetime();
 /** Trimmed and in one Unicode form, as the domain keeps it (`apps/api/src/bulletins/domain/service-catalog.ts` has the same limits). */
 const name = z.string().trim().normalize('NFC').min(1).max(100);
-const description = z.string().trim().normalize('NFC').max(300);
+const componentDescription = z.string().trim().normalize('NFC').max(300);
 
 /** ADR-0173 §3: a widget is that of a product or of a product group (ADR-0116). */
 export const componentWidgetRefSchema = z.strictObject({ kind: z.enum(['PRODUCT', 'PRODUCT_GROUP']), id }).meta({ id: 'ComponentWidgetRef' });
@@ -15,12 +17,19 @@ export const componentVisibilitySchema = z
   .meta({ id: 'ComponentVisibility' });
 export type ComponentVisibility = z.infer<typeof componentVisibilitySchema>;
 
-const componentFields = { id, name: z.string(), description: z.string().optional() };
+/** ADR-0173 §2: «Con problemas» or «Caído», said of each component an incident affects. */
+export const componentImpactSchema = z.enum(['DEGRADED', 'DOWN']);
+export type ComponentImpact = z.infer<typeof componentImpactSchema>;
+/** ADR-0173 §3: from the open incidents. `OPERATIONAL`: no problem was reported, which is not a measure of anything. */
+export const componentStateSchema = z.enum(['OPERATIONAL', ...componentImpactSchema.options]);
+export type ComponentState = z.infer<typeof componentStateSchema>;
+
+const componentFields = { id, name: z.string(), description: z.string().optional(), state: componentStateSchema };
 
 /** `GET /v1/service-components`: the groups in order with their components, the components without a group, and the widgets of the organization. A response schema is an allowlist. */
 export const serviceCatalogSchema = z
   .object({
-    groups: z.array(z.object({ id, name: z.string(), visibility: componentVisibilitySchema, components: z.array(z.object(componentFields)) })),
+    groups: z.array(z.object({ id, name: z.string(), visibility: componentVisibilitySchema, state: componentStateSchema, components: z.array(z.object(componentFields)) })),
     components: z.array(z.object({ ...componentFields, visibility: componentVisibilitySchema })),
     widgets: z.array(z.object({ kind: z.enum(['PRODUCT', 'PRODUCT_GROUP']), id, name: z.string(), products: z.array(z.string()) })),
   })
@@ -41,13 +50,102 @@ export type ComponentGroupOrderRequest = z.infer<typeof componentGroupOrderReque
 
 /** `visibility` only for a component without a group (ADR-0173 §3): the use case refuses it inside one. */
 export const createServiceComponentRequestSchema = z
-  .strictObject({ name, description: description.optional(), groupId: id.nullable().optional(), visibility: componentVisibilitySchema.optional() })
+  .strictObject({ name, description: componentDescription.optional(), groupId: id.nullable().optional(), visibility: componentVisibilitySchema.optional() })
   .meta({ id: 'CreateServiceComponentRequest' });
 export type CreateServiceComponentRequest = z.infer<typeof createServiceComponentRequestSchema>;
 /** Replaces the component: a description left out is removed. */
 export const updateServiceComponentRequestSchema = z
-  .strictObject({ name, description: description.optional(), groupId: id.nullable(), visibility: componentVisibilitySchema.optional() })
+  .strictObject({ name, description: componentDescription.optional(), groupId: id.nullable(), visibility: componentVisibilitySchema.optional() })
   .meta({ id: 'UpdateServiceComponentRequest' });
 export type UpdateServiceComponentRequest = z.infer<typeof updateServiceComponentRequestSchema>;
 export const serviceComponentOrderRequestSchema = z.strictObject({ groupId: id.nullable(), componentIds: z.array(id).max(30) }).meta({ id: 'ServiceComponentOrderRequest' });
 export type ServiceComponentOrderRequest = z.infer<typeof serviceComponentOrderRequestSchema>;
+
+/** ADR-0173 §2: the stages of an incident, in their usual order; it may go back. `RESOLVED` closes it. */
+export const incidentStageSchema = z.enum(['INVESTIGATING', 'IDENTIFIED', 'MONITORING', 'RESOLVED']);
+export type IncidentStage = z.infer<typeof incidentStageSchema>;
+
+/** Somebody of the team, for the panel only; `displayName` is `null` when the organization no longer has them. Never an e-mail. */
+export const bulletinPersonSchema = z.object({ agentId: id, displayName: z.string().nullable() }).meta({ id: 'BulletinPerson' });
+
+export const bulletinUpdateSchema = z
+  .object({ id, stage: incidentStageSchema, text: z.string(), at: instant, author: bulletinPersonSchema, editedAt: instant.nullable() })
+  .meta({ id: 'BulletinUpdate' });
+export type BulletinUpdate = z.infer<typeof bulletinUpdateSchema>;
+
+/** `archived`: the component was deleted from the catalog and cannot be named any more; a draft that names it is not published until it leaves. */
+export const bulletinComponentSchema = z
+  .object({ id, name: z.string(), groupName: z.string().nullable(), impact: componentImpactSchema, archived: z.boolean() })
+  .meta({ id: 'BulletinComponent' });
+
+const bulletinFields = {
+  id,
+  /** What the next change names. */
+  version: z.int(),
+  kind: z.enum(['INCIDENT']),
+  title: z.string(),
+  stage: incidentStageSchema,
+  components: z.array(bulletinComponentSchema),
+  startedAt: instant.nullable(),
+  createdAt: instant,
+  createdBy: bulletinPersonSchema,
+  /** `null`: a draft, which no customer sees. */
+  publishedAt: instant.nullable(),
+  closedAt: instant.nullable(),
+};
+
+export const bulletinSummarySchema = z.object({ ...bulletinFields, lastUpdate: bulletinUpdateSchema.nullable() }).meta({ id: 'BulletinSummary' });
+export type BulletinSummary = z.infer<typeof bulletinSummarySchema>;
+
+/** `GET /v1/bulletins`: the open ones and the drafts, newest first, and how many are closed. */
+export const bulletinBoardSchema = z.object({ open: z.array(bulletinSummarySchema), drafts: z.array(bulletinSummarySchema), closedCount: z.int() }).meta({ id: 'BulletinBoard' });
+export type BulletinBoard = z.infer<typeof bulletinBoardSchema>;
+
+export const bulletinPageSchema = z.object({ items: z.array(bulletinSummarySchema), nextCursor: z.string().nullable() }).meta({ id: 'BulletinPage' });
+export type BulletinPage = z.infer<typeof bulletinPageSchema>;
+export const listClosedBulletinsQuerySchema = z.strictObject({ limit: pageLimitSchema, cursor: pageCursorSchema });
+export type ListClosedBulletinsQuery = z.infer<typeof listClosedBulletinsQuerySchema>;
+
+/** `GET /v1/bulletins/:id`. `widgets`: every widget of the organization with the components of the bulletin that it shows; with none, its customers do not see it. */
+export const bulletinSchema = z
+  .object({
+    ...bulletinFields,
+    draftText: z.string().nullable(),
+    updates: z.array(bulletinUpdateSchema),
+    widgets: z.array(z.object({ kind: z.enum(['PRODUCT', 'PRODUCT_GROUP']), id, name: z.string(), products: z.array(z.string()), componentIds: z.array(id) })),
+  })
+  .meta({ id: 'Bulletin' });
+export type Bulletin = z.infer<typeof bulletinSchema>;
+
+/** The version the bulletin is left with. */
+export const bulletinSavedSchema = z.object({ version: z.int() }).meta({ id: 'BulletinSaved' });
+export type BulletinSaved = z.infer<typeof bulletinSavedSchema>;
+export const bulletinCreatedSchema = z.object({ id, version: z.int() }).meta({ id: 'BulletinCreated' });
+export type BulletinCreated = z.infer<typeof bulletinCreatedSchema>;
+
+/** The version the caller read: 409 `CONCURRENT_MODIFICATION` when somebody changed the bulletin since. */
+const expectedVersion = z.int().min(1);
+const bulletinText = z.string().trim().normalize('NFC').max(2000);
+/** The limits are those of `apps/api/src/bulletins/domain/bulletin.ts`; a catalog has 20 groups of 30 components, and as many without a group. */
+const description = {
+  title: z.string().trim().normalize('NFC').min(1).max(150),
+  components: z.array(z.strictObject({ componentId: id, impact: componentImpactSchema })).max(630),
+};
+const draft = { ...description, startedAt: instant.nullable(), stage: incidentStageSchema.exclude(['RESOLVED']), text: bulletinText };
+
+/** A draft needs a title only; what it lacks is asked when it is published. */
+export const createBulletinRequestSchema = z.strictObject(draft).meta({ id: 'CreateBulletinRequest' });
+export type CreateBulletinRequest = z.infer<typeof createBulletinRequestSchema>;
+export const saveBulletinDraftRequestSchema = z.strictObject({ expectedVersion, ...draft }).meta({ id: 'SaveBulletinDraftRequest' });
+export type SaveBulletinDraftRequest = z.infer<typeof saveBulletinDraftRequestSchema>;
+/** Publishing or discarding what was read, and nothing else. */
+export const changeBulletinRequestSchema = z.strictObject({ expectedVersion }).meta({ id: 'ChangeBulletinRequest' });
+export type ChangeBulletinRequest = z.infer<typeof changeBulletinRequestSchema>;
+export const describeBulletinRequestSchema = z
+  .strictObject({ expectedVersion, title: description.title, components: description.components.min(1) })
+  .meta({ id: 'DescribeBulletinRequest' });
+export type DescribeBulletinRequest = z.infer<typeof describeBulletinRequestSchema>;
+export const postBulletinUpdateRequestSchema = z.strictObject({ expectedVersion, stage: incidentStageSchema, text: bulletinText.min(1) }).meta({ id: 'PostBulletinUpdateRequest' });
+export type PostBulletinUpdateRequest = z.infer<typeof postBulletinUpdateRequestSchema>;
+export const correctBulletinUpdateRequestSchema = z.strictObject({ expectedVersion, text: bulletinText.min(1) }).meta({ id: 'CorrectBulletinUpdateRequest' });
+export type CorrectBulletinUpdateRequest = z.infer<typeof correctBulletinUpdateRequestSchema>;
