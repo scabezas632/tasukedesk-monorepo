@@ -461,6 +461,7 @@ describe('two people in one exam', () => {
   it('keeps what the second one changed beside what is saved, and saves it over only when they say so', async () => {
     const wrapper = await changed();
     const notice = wrapper.get(part('exam-conflict'));
+    expect(document.activeElement).toBe(notice.element); // what saves it is at the foot, far from it
     expect(notice.text()).toContain(copy.conflict.title);
     expect(notice.text()).toContain('Luis');
     expect(notice.get('details').text()).toContain('¿La de Luis?');
@@ -485,7 +486,7 @@ describe('two people in one exam', () => {
     calls.read.mockResolvedValue(theirs());
     const wrapper = await make();
     await submit(wrapper);
-    expect(has(wrapper, 'exam-moved-on')).toBe(true);
+    expect(document.activeElement).toBe(wrapper.get(part('exam-moved-on')).element);
     expect(texts(wrapper)).toEqual(['¿La de Luis?', '¿q8?']);
   });
 

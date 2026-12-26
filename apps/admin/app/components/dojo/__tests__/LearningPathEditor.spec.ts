@@ -382,6 +382,7 @@ describe('two people in one path', () => {
     await field(wrapper, 'path-title').setValue('El mío');
     await submit(wrapper);
     const notice = wrapper.get('[data-part="path-conflict"]');
+    expect(document.activeElement).toBe(notice.element); // a long list may have it out of sight
     expect(notice.text()).toContain(copy.conflict.title);
     expect(notice.text()).toContain('Luis');
     expect(notice.get('details').text()).toContain('El de ellos');
@@ -413,6 +414,7 @@ describe('two people in one path', () => {
     await press(wrapper, 'path-publish');
     expect(calls.change).toHaveBeenCalledTimes(1);
     expect(wrapper.get('[data-part="path-moved-on"]').text()).toBe(copy.conflict.updated);
+    expect(document.activeElement).toBe(wrapper.get('[data-part="path-moved-on"]').element);
     expect(field(wrapper, 'path-title').element.value).toBe('El de ellos');
   });
 

@@ -63,6 +63,8 @@ async function focusOn(...selectors: readonly string[]): Promise<void> {
 const HEADING = '[data-part="exam-heading"]';
 const INVALID = '.exam__centre [aria-invalid="true"], .exam__centre [data-invalid="true"]';
 const ADD = '[data-part="exam-question-add"]';
+/** Why nothing was saved is said at the top of the page, far from what saves. */
+const MOVED = '[data-part="exam-conflict"], [data-part="exam-moved-on"]';
 function choose(item: string, ...focus: readonly string[]): void {
   open.value = item;
   entered.value = true;
@@ -172,12 +174,12 @@ async function answer(outcome: ExamRefusal, sent: ExamForm): Promise<void> {
   if (code === 'CONCURRENT_MODIFICATION') {
     try {
       const latest = await props.actions.read();
-      if (dirty.value) {
-        conflict.value = latest;
-        return;
+      if (dirty.value) conflict.value = latest;
+      else {
+        adopt(latest);
+        movedOn.value = true;
       }
-      adopt(latest);
-      movedOn.value = true;
+      void focusOn(MOVED);
     } catch (error) {
       refusal.value = { code: problemCode(error) };
     }
@@ -297,6 +299,7 @@ const saveState = computed(() => (dirty.value ? t('dojo.article.unsaved') : sett
     <UiNotice
       v-if="movedOn"
       tone="warning"
+      tabindex="-1"
       data-part="exam-moved-on"
     >
       {{ t('dojo.exam.conflict.updated') }}
@@ -305,6 +308,7 @@ const saveState = computed(() => (dirty.value ? t('dojo.article.unsaved') : sett
       v-if="conflict"
       tone="warning"
       :title="t('dojo.exam.conflict.title')"
+      tabindex="-1"
       data-part="exam-conflict"
     >
       <p>{{ t('dojo.exam.conflict.text') }} {{ editedLast }}.</p>

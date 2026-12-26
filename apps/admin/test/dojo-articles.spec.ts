@@ -86,8 +86,13 @@ test('an author writes an article and an editor publishes it; its changes wait u
   // The author still has the text from before: saving it does not write over what was published.
   await title(page).fill('Mi otro título');
   await expect(saveState(page)).toHaveText(message('dojo.article.unsaved'));
+  // On a phone, from the details, the text and what is said over it are out of sight: the author is taken there.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await part(page, 'article-view-details').click();
   await press(page, 'dojo.article.save');
-  await expect(part(page, 'article-conflict')).toContainText(message('dojo.article.conflict.title'));
+  await expect(part(page, 'article-conflict')).toBeFocused();
+  await expect(part(page, 'article-conflict').getByText(message('dojo.article.conflict.title'))).toBeInViewport();
+  await page.setViewportSize({ width: 1280, height: 720 });
   await expect(title(page)).toHaveValue('Mi otro título');
   await picture(page, 'dojo-article-conflict');
   await press(page, 'dojo.article.conflict.keepMine');

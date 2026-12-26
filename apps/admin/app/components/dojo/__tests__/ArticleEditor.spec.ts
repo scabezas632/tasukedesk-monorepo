@@ -97,6 +97,11 @@ const tab = async (wrapper: W, name: 'details' | 'exam' | 'activity'): Promise<v
 const chooseTopics = async (wrapper: W): Promise<void> => void (await press(wrapper, 'article-topics-open'));
 const chips = (wrapper: W): string[] => wrapper.findAll('[data-part="article-topic-chip"]').map((chip) => chip.text());
 const view = async (wrapper: W, name: 'write' | 'read' | 'details'): Promise<void> => void (await press(wrapper, `article-view-${name}`));
+/** There is no room for the details beside the sheet: they are a view of their own. */
+const narrowed = async (wrapper: W): Promise<void> => {
+  (wrapper.findComponent(EditorFrame).vm as unknown as { $emit: (event: string, narrow: boolean) => void }).$emit('narrow', true);
+  await settle();
+};
 const write = async (wrapper: W, text: string): Promise<void> => {
   const { editor } = wrapper.findComponent(RichTextEditor).vm as unknown as { editor: Editor };
   editor.commands.setContent(contentOfPlainText(text), { emitUpdate: true });
@@ -215,6 +220,41 @@ describe('editing an article', () => {
     expect(wrapper.emitted('dirty')!.at(-1)).toEqual([true]);
     await submit(wrapper);
     expect(calls.saveDraft).toHaveBeenCalledExactlyOnceWith('x1', 5, sent({ title: 'Cambiar la clave del banco', text: 'Entra a tu banco.' }));
+  });
+
+  it('shows what is saved of an article that was archived while it was being published, never what was typed meanwhile', async () => {
+    calls.read.mockResolvedValue(article({ status: 'ARCHIVED', draft: null, published: published(), version: 6 }));
+    const answer = Promise.withResolvers<{ ok: true; version: number }>();
+    calls.publish.mockReturnValue(answer.promise);
+    const wrapper = await make({ article: article() });
+    await press(wrapper, 'article-publish');
+    await field(wrapper, 'article-title').setValue('Nunca guardado');
+    answer.resolve({ ok: true, version: 5 });
+    await settle();
+    expect(wrapper.get('[data-part="article-read"] h2').text()).toBe('Cambiar la clave');
+  });
+
+  it('says that an image did not get here to whoever is not looking at the sheet, where it is said', async () => {
+    const answer = Promise.withResolvers<{ ok: false; code: string }>();
+    calls.uploadImage.mockReturnValueOnce(answer.promise);
+    const wrapper = await make({ article: article() });
+    const bring = async (): Promise<void> => {
+      const input = wrapper.get<HTMLInputElement>('[data-part="rich-image-input"]');
+      Object.defineProperty(input.element, 'files', { value: [new File(['x'], 'a.png', { type: 'image/png' })], configurable: true });
+      await input.trigger('change');
+      await settle();
+    };
+    await bring();
+    await view(wrapper, 'read');
+    answer.resolve({ ok: false, code: 'ARTICLE_IMAGE_TOO_LARGE' });
+    await settle();
+    const told = [['error', es.errors.ARTICLE_IMAGE_TOO_LARGE]];
+    expect(toasts.value.map((toast) => [toast.kind, toast.message])).toEqual(told);
+    await view(wrapper, 'write');
+    expect(wrapper.get('[data-part="article-file-error"]').text()).toBe(es.errors.ARTICLE_IMAGE_TOO_LARGE);
+    calls.uploadImage.mockResolvedValueOnce({ ok: false, code: 'ARTICLE_IMAGE_TOO_LARGE' });
+    await bring();
+    expect(toasts.value.map((toast) => [toast.kind, toast.message])).toEqual(told); // on the sheet, its own words are enough
   });
 
   it('writes the summary in one line, whatever is typed or pasted', async () => {
@@ -396,6 +436,20 @@ describe('publishing an article somebody completed (ADR-0170 §5)', () => {
     expect(wrapper.get('[data-part="article-error"]').text()).toContain(es.errors.API_UNREACHABLE);
   });
 
+  it('takes the editor to what changed meanwhile, once the question is closed', async () => {
+    calls.completedBy.mockResolvedValue(2);
+    calls.publish.mockResolvedValue({ ok: false, code: 'CONCURRENT_MODIFICATION' });
+    calls.read.mockResolvedValue(article({ version: 8, draft: content({ title: 'El de Ana' }) }));
+    const wrapper = await make({ article: pending() });
+    await narrowed(wrapper);
+    await view(wrapper, 'details');
+    await press(wrapper, 'article-publish');
+    await confirm(wrapper);
+    expect(dialog(wrapper).open).toBe(false);
+    const notice = wrapper.get('[data-part="article-moved-on"]');
+    expect([notice.isVisible(), document.activeElement === notice.element]).toEqual([true, true]);
+  });
+
   it('says beside the form why the API refused it, once the question is closed', async () => {
     calls.completedBy.mockResolvedValue(2);
     calls.publish.mockResolvedValue({ ok: false, code: 'ARTICLE_WITHOUT_CHANGES' });
@@ -444,6 +498,18 @@ describe('two people in one article (ADR-0170 §1)', () => {
     await press(wrapper, 'article-keep-mine');
     expect(calls.saveDraft).toHaveBeenLastCalledWith('x1', 8, sent({ title: 'El mío', text: 'Lo que escribí yo.' }));
     expect(wrapper.find('[data-part="article-conflict"]').exists()).toBe(false);
+  });
+
+  it('takes the agent to why nothing was saved, from the details of a narrow page too, where the text is out of sight', async () => {
+    calls.saveDraft.mockResolvedValueOnce(stale);
+    calls.read.mockResolvedValue(theirs());
+    const wrapper = await make({ article: article() });
+    await narrowed(wrapper);
+    await field(wrapper, 'article-title').setValue('El mío');
+    await view(wrapper, 'details');
+    await submit(wrapper);
+    const notice = wrapper.get('[data-part="article-conflict"]');
+    expect([notice.isVisible(), document.activeElement === notice.element]).toEqual([true, true]);
   });
 
   it('puts what is saved in its place when they choose it', async () => {
@@ -615,6 +681,14 @@ describe('a video for the article (ADR-0170 §1)', () => {
     expect(calls.saveDraft).toHaveBeenCalledExactlyOnceWith('x1', 3, sent({ title: 'Nuevo título', text: `Entra a tu perfil.\n\n![Cómo cambiar la clave](video:${VIDEO})` }));
   });
 
+  it('is seen as the customer will see it before it is saved: only its length waits for that', async () => {
+    const wrapper = await make({ article: article(), videos: true });
+    await choose(wrapper);
+    await converted();
+    await view(wrapper, 'read');
+    expect(wrapper.get('[data-part="article-read"] [data-part="article-video-play"]').text()).toBe(copy.video.play);
+  });
+
   it('may be saved meanwhile, except a new article, whose page is left when it is saved', async () => {
     const wrapper = await make({ article: article(), access: 'AUTHOR', videos: true });
     await choose(wrapper);
@@ -626,6 +700,8 @@ describe('a video for the article (ADR-0170 §1)', () => {
     await field(fresh, 'article-title').setValue('Uno');
     await choose(fresh);
     expect([state(fresh), blocked(fresh)]).toEqual([copy.video.waitingNew, ['article-save', 'article-publish']]);
+    await field(fresh, 'article-title').trigger('keydown', { key: 'Enter' });
+    expect([calls.create.mock.calls, fresh.emitted('created')]).toEqual([[], undefined]); // Enter saves too, and it waits as its button does
   });
 
   it('is not left behind by a new article when it failed and may still get there: the agent tries again or discards it', async () => {
@@ -761,8 +837,7 @@ describe('the sheet as the customer reads it (board Editor-B)', () => {
   it('has the details as a third view where there is no room for them at the side', async () => {
     const wrapper = await make({ article: article() });
     expect(wrapper.find('[data-part="article-view-details"]').exists()).toBe(false);
-    (wrapper.findComponent(EditorFrame).vm as unknown as { $emit: (event: string, narrow: boolean) => void }).$emit('narrow', true);
-    await settle();
+    await narrowed(wrapper);
     const page = () => wrapper.get('[data-part="editor-page"]').isVisible();
     const side = () => wrapper.get('[data-part="editor-side"]').isVisible();
     expect([page(), side()]).toEqual([true, false]);
@@ -777,8 +852,7 @@ describe('the sheet as the customer reads it (board Editor-B)', () => {
   it('keeps the switch in sight on a phone, where it goes with the page, whichever view is chosen', async () => {
     vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: () => undefined, removeEventListener: () => undefined }));
     const wrapper = await make({ article: article() });
-    (wrapper.findComponent(EditorFrame).vm as unknown as { $emit: (event: string, narrow: boolean) => void }).$emit('narrow', true);
-    await settle();
+    await narrowed(wrapper);
     expect(wrapper.find('[data-part="editor-actions"] [data-part="article-view-write"]').exists()).toBe(false);
     await view(wrapper, 'details');
     expect(wrapper.get('[data-part="article-view-write"]').isVisible()).toBe(true);

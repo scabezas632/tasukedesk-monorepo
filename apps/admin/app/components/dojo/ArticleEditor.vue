@@ -152,11 +152,21 @@ const view = computed({
   get: (): ArticleEditorView => (views.value.includes(chosenView.value) ? chosenView.value : (views.value[0] ?? 'write')),
   set: (next: ArticleEditorView) => (chosenView.value = next),
 });
-/** The card that says why a video did not get here is on the written sheet: whoever is not looking at it is told all the same. */
+/** Why a video or an image did not get here is said on the written sheet: whoever is not looking at it is told all the same. */
+function tell(code: string): void {
+  if (view.value !== 'write') pushToast({ kind: 'error', message: said(code) });
+}
 watch(
   () => videoState.value?.failure,
-  (failure) => void (failure !== undefined && view.value !== 'write' && pushToast({ kind: 'error', message: said(failure) })),
+  (failure) => void (failure !== undefined && tell(failure)),
 );
+const images: Pick<ArticleActions, 'uploadImage'> = {
+  uploadImage: async (productId, file) => {
+    const outcome = await props.actions.uploadImage(productId, file);
+    if (!outcome.ok) tell(outcome.code);
+    return outcome;
+  },
+};
 const only = computed(() => (!narrow.value ? undefined : view.value === 'details' ? 'side' : 'page'));
 const switches = computed(() => views.value.length > 1);
 const tab = ref<ArticleTab>('details');
@@ -277,11 +287,18 @@ async function doing(what: 'save' | 'publish' | ArticleChange, work: () => Promi
     await work();
   } finally {
     busy.value = undefined;
+    showMoved();
   }
+}
+/** Why nothing was changed is said over the text: that half comes into sight and the agent is taken to it, once no question is in the way. */
+function showMoved(): void {
+  if (conflict.value === undefined && !movedOn.value) return;
+  if (only.value === 'side') view.value = 'write';
+  void nextTick(() => root.value?.querySelector<HTMLElement>('[data-part="article-conflict"], [data-part="article-moved-on"]')?.focus());
 }
 const save = (): Promise<void> =>
   doing('save', async () => {
-    if (!checks(false)) return;
+    if (heldByVideo.value || !checks(false)) return;
     const isNew = current.value === undefined;
     const articleId = await send();
     if (articleId !== undefined && isNew) await created(articleId);
@@ -423,9 +440,9 @@ const status = computed(() => {
   return settled.value ? t('dojo.article.saved') : '';
 });
 
-/** What is written now, saved or not, as the customers would read it. */
+/** What is written now, saved or not, as the customers would read it; of an archived article, what is saved. */
 const reading = computed(() => {
-  const { title, summary, text, topicIds, language } = form.value;
+  const { title, summary, text, topicIds, language } = archived.value ? saved.value : form.value;
   const videos = current.value === undefined ? [] : (writtenContent(current.value)?.videos ?? []);
   return { title, summary, text, topicIds, language, videos };
 });
@@ -580,6 +597,7 @@ const reading = computed(() => {
         <UiNotice
           v-if="movedOn"
           tone="warning"
+          tabindex="-1"
           data-part="article-moved-on"
         >
           {{ t('dojo.article.conflict.updated') }}
@@ -588,6 +606,7 @@ const reading = computed(() => {
           v-if="conflict"
           tone="warning"
           :title="t('dojo.article.conflict.title')"
+          tabindex="-1"
           data-part="article-conflict"
         >
           <p>{{ t('dojo.article.conflict.text') }} {{ lastEdit }}.</p>
@@ -641,7 +660,7 @@ const reading = computed(() => {
             :describedby="fieldError('text') ? `${id}-text-error` : undefined"
             :content="initialText"
             :invalid="fieldError('text') !== undefined"
-            :actions="actions"
+            :actions="images"
             :videos="videos"
             :video-pending="videoState !== undefined"
             @change="onText"

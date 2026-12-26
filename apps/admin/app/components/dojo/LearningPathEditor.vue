@@ -161,7 +161,13 @@ async function doing(what: 'save' | LearningPathChange, work: () => Promise<void
     await work();
   } finally {
     busy.value = undefined;
+    showMoved();
   }
+}
+/** Why nothing was changed is said at the top of the page: the agent is taken to it, once no question is in the way. */
+function showMoved(): void {
+  if (conflict.value === undefined && !movedOn.value) return;
+  void nextTick(() => root.value?.querySelector<HTMLElement>('[data-part="path-conflict"], [data-part="path-moved-on"]')?.focus());
 }
 /** The page of the new path takes over, once it knows there is nothing left to save: it asks before a navigation loses anything. */
 async function created(pathId: string): Promise<void> {
@@ -354,6 +360,7 @@ const saveState = computed(() => {
       <UiNotice
         v-if="movedOn"
         tone="warning"
+        tabindex="-1"
         data-part="path-moved-on"
       >
         {{ t('dojo.path.conflict.updated') }}
@@ -362,6 +369,7 @@ const saveState = computed(() => {
         v-if="conflict"
         tone="warning"
         :title="t('dojo.path.conflict.title')"
+        tabindex="-1"
         data-part="path-conflict"
       >
         <p>{{ t('dojo.path.conflict.text') }} {{ editedLast(conflict) }}.</p>
