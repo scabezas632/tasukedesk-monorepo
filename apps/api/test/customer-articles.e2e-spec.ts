@@ -69,6 +69,13 @@ describe('the articles suggested in the widget (ADR-0170 §4)', () => {
     });
   });
 
+  it('opens it whatever else the address carries, as before there were languages (ADR-0172 §9)', async () => {
+    const id = await published();
+    const customer = await w.customer();
+    for (const query of ['?_=1', '?_=1&language=en']) await w.as(w.http.get(`/v1/me/articles/${id}${query}`), customer).expect(200);
+    await w.as(w.http.get(`/v1/me/articles/${id}?language=xx`), customer).expect(422);
+  });
+
   it('opens an article with what is published, and the images it shows', async () => {
     const upload = async () => articleImageSchema.parse((await w.as(w.http.post(`/v1/knowledge/products/${w.productA}/images`), editor).attach('file', await sharp({ create: { width: 40, height: 20, channels: 3, background: '#3355aa' } }).png().toBuffer(), 'a.png').expect(201)).body).id;
     const [shown, pending] = [await upload(), await upload()];

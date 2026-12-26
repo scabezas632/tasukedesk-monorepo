@@ -202,9 +202,9 @@ export type ArticleVersionList = z.infer<typeof articleVersionListSchema>;
 
 /**
  * ADR-0172 §2: `PUT /v1/knowledge/articles/:id/editing`, where `language` is the one the caller writes in, and every read under `/v1/me` that tells of an article, where it is the one the customer
- * reads in. Left out, the original; what is not published in it comes in the original too, and says so in its `language`. STRICT.
+ * reads in. Left out, the original; what is not published in it comes in the original too, and says so in its `language`. Not strict: those addresses took no parameters and answered whatever else they carried.
  */
-export const articleLanguageQuerySchema = z.strictObject({ language: articleLanguageSchema.optional() });
+export const articleLanguageQuerySchema = z.object({ language: articleLanguageSchema.optional() });
 export type ArticleLanguageQuery = z.infer<typeof articleLanguageQuerySchema>;
 
 /** `PUT /v1/knowledge/articles/:id/editing`: who else has that language of the article open to edit it now. A notice, never a lock. */
