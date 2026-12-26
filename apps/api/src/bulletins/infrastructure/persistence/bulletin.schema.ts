@@ -1,0 +1,70 @@
+import { Schema } from 'mongoose';
+import type { VersionedDoc } from '../../../shared/infrastructure/persistence/aggregate-writer.js';
+import type { Binary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
+import type { BulletinKind, ComponentImpact, IncidentStage } from '../../domain/bulletin.js';
+
+export const BULLETINS_COLLECTION = 'bulletins';
+
+/** Where a bulletin is, taken from its dates when it is written: what every list asks for. */
+export type BulletinState = 'DRAFT' | 'OPEN' | 'CLOSED';
+
+/** One document per bulletin (ADR-0173 §2), its updates inside: they are read together, and there are 200 at most. */
+export interface BulletinDoc extends VersionedDoc {
+  /** ADR-0030: stamped by the TenantScopedCollection. */
+  tenantId: Binary;
+  state: BulletinState;
+  kind: BulletinKind;
+  title: string;
+  components: { componentId: Binary; impact: ComponentImpact }[];
+  startedAt: Date | null;
+  draft: { stage: IncidentStage; text: string } | null;
+  updates: { id: Binary; stage: IncidentStage; text: string; at: Date; authorId: Binary; editedAt: Date | null }[];
+  createdBy: Binary;
+  createdAt: Date;
+  publishedAt: Date | null;
+  closedAt: Date | null;
+}
+
+const STAGES = ['INVESTIGATING', 'IDENTIFIED', 'MONITORING', 'RESOLVED'];
+
+export const BulletinSchema = new Schema<BulletinDoc>(
+  {
+    _id: { type: Schema.Types.UUID, required: true },
+    version: { type: Number, required: true },
+    tenantId: { type: Schema.Types.UUID, required: true },
+    state: { type: String, required: true, enum: ['DRAFT', 'OPEN', 'CLOSED'] },
+    kind: { type: String, required: true, enum: ['INCIDENT'] },
+    title: { type: String, required: true },
+    components: {
+      type: [new Schema({ componentId: { type: Schema.Types.UUID, required: true }, impact: { type: String, required: true, enum: ['DEGRADED', 'DOWN'] } }, { _id: false })],
+      required: true,
+    },
+    startedAt: { type: Date, required: false, default: null },
+    draft: { type: new Schema({ stage: { type: String, required: true, enum: STAGES }, text: { type: String, default: '' } }, { _id: false }), required: false, default: null },
+    updates: {
+      type: [
+        new Schema(
+          {
+            id: { type: Schema.Types.UUID, required: true },
+            stage: { type: String, required: true, enum: STAGES },
+            text: { type: String, required: true },
+            at: { type: Date, required: true },
+            authorId: { type: Schema.Types.UUID, required: true },
+            editedAt: { type: Date, required: false, default: null },
+          },
+          { _id: false },
+        ),
+      ],
+      required: true,
+    },
+    createdBy: { type: Schema.Types.UUID, required: true },
+    createdAt: { type: Date, required: true },
+    publishedAt: { type: Date, required: false, default: null },
+    closedAt: { type: Date, required: false, default: null },
+  },
+  { collection: BULLETINS_COLLECTION, versionKey: false, timestamps: false },
+);
+
+BulletinSchema.index({ tenantId: 1, state: 1, _id: -1 }); // the open ones, the drafts and the pages of the closed, newest first; and their count
+BulletinSchema.index({ tenantId: 1, closedAt: -1 }); // what was closed in the last hours, for the customers
+BulletinSchema.index({ tenantId: 1, 'components.componentId': 1 }); // whether a component is named by any

@@ -17,13 +17,14 @@ const toAggregate = (doc: ServiceCatalogDoc): ServiceCatalog =>
   ServiceCatalog.fromSnapshot({
     id: fromBinary(doc._id),
     version: doc.version,
-    groups: doc.groups.map((g) => ({ id: fromBinary(g.id), name: g.name, visibility: visibilityOf(g.visibility) })),
+    groups: doc.groups.map((g) => ({ id: fromBinary(g.id), name: g.name, visibility: visibilityOf(g.visibility), archived: g.archived ?? false })),
     components: doc.components.map((c) => ({
       id: fromBinary(c.id),
       name: c.name,
       description: c.description ?? null,
       groupId: c.groupId === null || c.groupId === undefined ? null : fromBinary(c.groupId),
       visibility: c.visibility === null || c.visibility === undefined ? null : visibilityOf(c.visibility),
+      archived: c.archived ?? false,
     })),
   });
 
@@ -44,13 +45,14 @@ export class MongoServiceCatalogRepository implements ServiceCatalogRepository {
     if (s.id !== this.catalogs.tenantId()) throw new TenantIsolationError('A service catalog is saved in its own tenant only');
     const document = {
       _id: toBinary(s.id),
-      groups: s.groups.map((g) => ({ id: toBinary(g.id), name: g.name, visibility: visibilityDocOf(g.visibility) })),
+      groups: s.groups.map((g) => ({ id: toBinary(g.id), name: g.name, visibility: visibilityDocOf(g.visibility), archived: g.archived })),
       components: s.components.map((c) => ({
         id: toBinary(c.id),
         name: c.name,
         description: c.description,
         groupId: c.groupId === null ? null : toBinary(c.groupId),
         visibility: c.visibility === null ? null : visibilityDocOf(c.visibility),
+        archived: c.archived,
       })),
     };
     return await this.writer.saveAggregate(this.catalogs, catalog, { aggregateType: 'ServiceCatalog', document });

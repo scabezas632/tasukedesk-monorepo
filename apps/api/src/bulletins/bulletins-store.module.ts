@@ -12,7 +12,10 @@ import type { TenantModels } from '../shared/infrastructure/persistence/tenant-m
 import { TenantScopedCollection } from '../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { TENANT_CONTEXT } from '../shared/infrastructure/tenancy/tenancy.tokens.js';
 import type { TenantContext } from '../shared/infrastructure/tenancy/tenant-context.js';
-import { SERVICE_CATALOG_MODEL, SERVICE_CATALOG_REPOSITORY } from './bulletins.tokens.js';
+import { BULLETIN_MODEL, BULLETIN_STORE, SERVICE_CATALOG_MODEL, SERVICE_CATALOG_REPOSITORY } from './bulletins.tokens.js';
+import { BulletinSchema } from './infrastructure/persistence/bulletin.schema.js';
+import type { BulletinDoc } from './infrastructure/persistence/bulletin.schema.js';
+import { MongoBulletinStore } from './infrastructure/persistence/mongo-bulletin.store.js';
 import { MongoServiceCatalogRepository } from './infrastructure/persistence/mongo-service-catalog.repository.js';
 import { ServiceCatalogSchema } from './infrastructure/persistence/service-catalog.schema.js';
 import type { ServiceCatalogDoc } from './infrastructure/persistence/service-catalog.schema.js';
@@ -27,7 +30,7 @@ class BulletinsEventRegistration implements OnModuleInit {
   }
 }
 
-/** The store of the components of Shirase (ADR-0173 §3): a module of its own, like the other stores. */
+/** The stores of Shirase, its components and its bulletins (ADR-0173 §2, §3): a module of its own, like the other stores. */
 @Module({
   imports: [MongoModule, EventingModule],
   providers: [
@@ -37,8 +40,14 @@ class BulletinsEventRegistration implements OnModuleInit {
       useFactory: (model: Model<ServiceCatalogDoc>, writer: AggregateWriter, tenants: TenantContext) => new MongoServiceCatalogRepository(new TenantScopedCollection(model, tenants), writer),
       inject: [SERVICE_CATALOG_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT],
     },
+    { provide: BULLETIN_MODEL, useFactory: (models: TenantModels) => models.model<BulletinDoc>('Bulletin', BulletinSchema), inject: [TENANT_MODELS] },
+    {
+      provide: BULLETIN_STORE,
+      useFactory: (model: Model<BulletinDoc>, writer: AggregateWriter, tenants: TenantContext) => new MongoBulletinStore(new TenantScopedCollection(model, tenants), writer),
+      inject: [BULLETIN_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT],
+    },
     BulletinsEventRegistration,
   ],
-  exports: [SERVICE_CATALOG_REPOSITORY],
+  exports: [SERVICE_CATALOG_REPOSITORY, BULLETIN_STORE],
 })
 export class BulletinsStoreModule {}

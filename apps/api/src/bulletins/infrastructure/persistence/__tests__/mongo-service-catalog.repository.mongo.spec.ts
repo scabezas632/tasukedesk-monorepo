@@ -55,6 +55,7 @@ describe('the Mongo catalog of components', () => {
     await reset();
     const create = new CreateComponentGroup({
       catalogs,
+      bulletins: { names: () => Promise.resolve(false) },
       widgets: { widgets: () => Promise.resolve([]) },
       policy: new ServiceCatalogPolicy(),
       unitOfWork: transactions,

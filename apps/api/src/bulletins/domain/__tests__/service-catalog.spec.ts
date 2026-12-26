@@ -93,7 +93,7 @@ describe('component groups (ADR-0173 §3)', () => {
     const id = group(catalog, 'iBuilder', only());
     catalog.pullEvents();
     expect(catalog.updateGroup(id, { name: 'iBuilder 2', visibility: only() }, WIDGETS, ctx).isOk()).toBe(true);
-    expect(catalog.toSnapshot().groups).toEqual([{ id, name: 'iBuilder 2', visibility: only() }]);
+    expect(catalog.toSnapshot().groups).toEqual([{ id, name: 'iBuilder 2', visibility: only(), archived: false }]);
     expect(events(catalog).map(([type]) => type)).not.toContain('bulletins.visibility-changed');
   });
 
@@ -102,7 +102,7 @@ describe('component groups (ADR-0173 §3)', () => {
     const id = group(catalog, 'iBuilder');
     const inside = component(catalog, 'Ingreso', id);
     expect(catalog.deleteGroup(id, ctx).unwrapErr()).toBeInstanceOf(ComponentGroupNotEmptyError);
-    catalog.deleteComponent(inside, ctx).unwrap();
+    catalog.deleteComponent(inside, false, ctx).unwrap();
     catalog.pullEvents();
     catalog.deleteGroup(id, ctx).unwrap();
     expect(catalog.toSnapshot().groups).toEqual([]);
@@ -210,9 +210,9 @@ describe('components (ADR-0173 §3)', () => {
     const catalog = open();
     const id = component(catalog, 'x');
     catalog.pullEvents();
-    catalog.deleteComponent(id, ctx).unwrap();
+    catalog.deleteComponent(id, false, ctx).unwrap();
     expect([catalog.toSnapshot().components, events(catalog)]).toEqual([[], [['bulletins.component-deleted', { componentId: id, componentGroupId: null }]]]);
-    expect(catalog.deleteComponent(id, ctx).unwrapErr()).toBeInstanceOf(ServiceComponentNotFoundError);
+    expect(catalog.deleteComponent(id, false, ctx).unwrapErr()).toBeInstanceOf(ServiceComponentNotFoundError);
   });
 
   it('is reordered inside its group or among the ones without one, with the whole list only', () => {
@@ -226,6 +226,47 @@ describe('components (ADR-0173 §3)', () => {
     catalog.reorderComponents(a, [y, x]).unwrap();
     catalog.reorderComponents(null, [z]).unwrap();
     expect([namesIn(catalog, a), namesIn(catalog, null), events(catalog)]).toEqual([['y', 'x'], ['z'], []]);
+  });
+});
+
+describe('what a bulletin names is archived, not deleted (ADR-0173 §3)', () => {
+  const inUse = () => {
+    const catalog = open();
+    const system = group(catalog, 'iBuilder');
+    const login = component(catalog, 'Ingreso', system);
+    const upload = component(catalog, 'Documentos', system);
+    catalog.pullEvents();
+    return { catalog, system, login, upload };
+  };
+
+  it('keeps an archived component to be named, out of the lists, the names, the limits and the order', () => {
+    const { catalog, system, login, upload } = inUse();
+    catalog.deleteComponent(login, true, ctx).unwrap();
+    expect(events(catalog)).toEqual([['bulletins.component-archived', { componentId: login, componentGroupId: system }]]);
+    expect([catalog.isActive(login), catalog.isActive(upload), catalog.isActive('nothing')]).toEqual([false, true, false]);
+    expect(catalog.effectiveVisibility(login)).toEqual(only(IBUILDER));
+    expect(catalog.toSnapshot().components.map((c) => [c.name, c.archived])).toEqual([['Ingreso', true], ['Documentos', false]]);
+    expect(catalog.reorderComponents(system, [upload]).isOk()).toBe(true);
+    expect(catalog.deleteComponent(login, true, ctx).unwrapErr()).toBeInstanceOf(ServiceComponentNotFoundError);
+    expect(catalog.updateComponent(login, { name: 'x', groupId: system }, WIDGETS, ctx).unwrapErr()).toBeInstanceOf(ServiceComponentNotFoundError);
+    for (let i = 0; i < 29; i++) component(catalog, i === 0 ? 'ingreso' : `c${i}`, system);
+    expect(catalog.createComponent({ name: 'one more', groupId: system }, WIDGETS, ctx).unwrapErr()).toBeInstanceOf(ServiceComponentLimitReachedError);
+  });
+
+  it('archives a group left with archived components only, and frees its name', () => {
+    const { catalog, system, login, upload } = inUse();
+    catalog.deleteComponent(login, true, ctx).unwrap();
+    expect(catalog.deleteGroup(system, ctx).unwrapErr()).toBeInstanceOf(ComponentGroupNotEmptyError);
+    catalog.deleteComponent(upload, false, ctx).unwrap();
+    catalog.pullEvents();
+    catalog.deleteGroup(system, ctx).unwrap();
+    expect(events(catalog)).toEqual([['bulletins.component-group-archived', { componentGroupId: system }]]);
+    expect(stored(catalog).toSnapshot().groups).toEqual([{ id: system, name: 'iBuilder', visibility: only(IBUILDER), archived: true }]);
+    expect(catalog.effectiveVisibility(login)).toEqual(only(IBUILDER));
+    expect(catalog.updateGroup(system, { name: 'x', visibility: ALL }, WIDGETS, ctx).unwrapErr()).toBeInstanceOf(ComponentGroupNotFoundError);
+    expect(catalog.createComponent({ name: 'x', groupId: system }, WIDGETS, ctx).unwrapErr()).toEqual(new InvalidServiceCatalogDataError('groupId'));
+    const again = group(catalog, 'iBuilder');
+    expect(catalog.reorderGroups([again]).isOk()).toBe(true);
   });
 });
 
@@ -260,8 +301,8 @@ describe('a stored catalog', () => {
   });
 
   it.each([
-    ['a component of a group that is not there', { components: [{ id: '019a0000-0000-7000-8000-000000000001', name: 'x', description: null, groupId: IBUILDER.id, visibility: null }] }],
-    ['a component without a group and without a visibility', { components: [{ id: '019a0000-0000-7000-8000-000000000001', name: 'x', description: null, groupId: null, visibility: null }] }],
+    ['a component of a group that is not there', { components: [{ id: '019a0000-0000-7000-8000-000000000001', name: 'x', description: null, groupId: IBUILDER.id, visibility: null, archived: false }] }],
+    ['a component without a group and without a visibility', { components: [{ id: '019a0000-0000-7000-8000-000000000001', name: 'x', description: null, groupId: null, visibility: null, archived: false }] }],
   ])('refuses %s', (_, broken) => {
     expect(() => ServiceCatalog.fromSnapshot({ id: TEST_TENANT_ID, version: 1, groups: [], ...broken })).toThrow();
   });

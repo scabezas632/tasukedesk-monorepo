@@ -21,9 +21,11 @@ import type { Visibility, WidgetRef } from './visibility.js';
 export const COMPONENT_GROUP_CREATED = 'bulletins.component-group-created';
 export const COMPONENT_GROUP_CHANGED = 'bulletins.component-group-changed';
 export const COMPONENT_GROUP_DELETED = 'bulletins.component-group-deleted';
+export const COMPONENT_GROUP_ARCHIVED = 'bulletins.component-group-archived';
 export const COMPONENT_CREATED = 'bulletins.component-created';
 export const COMPONENT_CHANGED = 'bulletins.component-changed';
 export const COMPONENT_DELETED = 'bulletins.component-deleted';
+export const COMPONENT_ARCHIVED = 'bulletins.component-archived';
 export const VISIBILITY_CHANGED = 'bulletins.visibility-changed';
 
 export const MAX_COMPONENT_GROUPS = 20;
@@ -37,6 +39,8 @@ export interface ComponentGroupSnapshot {
   /** Free text of an administrator: never in events or logs. */
   readonly name: string;
   readonly visibility: Visibility;
+  /** Kept only so that the bulletins of its components can still name it (ADR-0173 §3). */
+  readonly archived: boolean;
 }
 
 export interface ServiceComponentSnapshot {
@@ -47,6 +51,8 @@ export interface ServiceComponentSnapshot {
   readonly groupId: string | null;
   /** Its own, only without a group: inside one it is the group's (`null`). */
   readonly visibility: Visibility | null;
+  /** Kept only so that its bulletins can still name it. */
+  readonly archived: boolean;
 }
 
 export interface ServiceCatalogSnapshot {
@@ -89,7 +95,7 @@ const parseDescription = (raw: string | undefined): Result<string | null, Invali
   return Ok(text === '' ? null : text);
 };
 
-const copyGroup = (g: ComponentGroupSnapshot): ComponentGroupSnapshot => ({ id: g.id, name: g.name, visibility: copyVisibility(g.visibility) });
+const copyGroup = (g: ComponentGroupSnapshot): ComponentGroupSnapshot => ({ ...g, visibility: copyVisibility(g.visibility) });
 const copyComponent = (c: ServiceComponentSnapshot): ServiceComponentSnapshot => ({ ...c, visibility: c.visibility === null ? null : copyVisibility(c.visibility) });
 
 /** A list reordered by the complete list of its ids; `undefined` for any other set. */
@@ -140,9 +146,21 @@ export class ServiceCatalog extends AggregateRoot<string> {
     return { id: this.id, version: this.version, groups: this.state.groups.map(copyGroup), components: this.state.components.map(copyComponent) };
   }
 
-  /** Where a component is seen: its group's choice, or its own; `undefined` for one that is not here. */
+  /** Whether a bulletin may name it from now on. */
+  isActive(componentId: string): boolean {
+    return this.component(componentId) !== undefined;
+  }
+
+  /** How a component is named, also an archived one; `undefined` for one that is not here. */
+  describe(componentId: string): { readonly name: string; readonly groupName: string | null; readonly archived: boolean } | undefined {
+    const component = this.state.components.find((c) => c.id === componentId);
+    if (component === undefined) return undefined;
+    return { name: component.name, groupName: this.state.groups.find((g) => g.id === component.groupId)?.name ?? null, archived: component.archived };
+  }
+
+  /** Where a component is seen, also an archived one: its group's choice, or its own; `undefined` for one that is not here. */
   effectiveVisibility(componentId: string): Visibility | undefined {
-    const component = this.component(componentId);
+    const component = this.state.components.find((c) => c.id === componentId);
     return component === undefined ? undefined : copyVisibility(this.visibilityOf(component));
   }
 
@@ -150,10 +168,10 @@ export class ServiceCatalog extends AggregateRoot<string> {
     const name = parseName(input.name);
     if (name.isErr()) return name;
     if (this.groupNamed(name.unwrap()) !== undefined) return Err(new ComponentGroupNameTakenError());
-    if (this.state.groups.length >= MAX_COMPONENT_GROUPS) return Err(new ComponentGroupLimitReachedError(MAX_COMPONENT_GROUPS));
+    if (this.activeGroups().length >= MAX_COMPONENT_GROUPS) return Err(new ComponentGroupLimitReachedError(MAX_COMPONENT_GROUPS));
     const visibility = resolveVisibility(input.visibility, undefined, widgets);
     if (visibility.isErr()) return visibility;
-    const group = { id: ctx.nextId(), name: name.unwrap(), visibility: visibility.unwrap() };
+    const group = { id: ctx.nextId(), name: name.unwrap(), visibility: visibility.unwrap(), archived: false };
     this.change({ groups: [...this.state.groups, group] });
     this.emit(COMPONENT_GROUP_CREATED, { componentGroupId: group.id }, ctx);
     this.emitVisibility({ componentGroupId: group.id }, group.visibility, ctx); // the first choice is audited too: it is the one that may show one system to another's customers
@@ -177,7 +195,7 @@ export class ServiceCatalog extends AggregateRoot<string> {
     const renamed = name.unwrap() !== group.name;
     const moved = !sameVisibility(group.visibility, visibility.unwrap());
     if (!renamed && !moved) return Ok(undefined);
-    this.change({ groups: this.state.groups.map((g) => (g.id === group.id ? { id: g.id, name: name.unwrap(), visibility: visibility.unwrap() } : g)) });
+    this.change({ groups: this.state.groups.map((g) => (g.id === group.id ? { ...g, name: name.unwrap(), visibility: visibility.unwrap() } : g)) });
     if (renamed) this.emit(COMPONENT_GROUP_CHANGED, { componentGroupId: group.id }, ctx);
     if (moved) this.emitVisibility({ componentGroupId: group.id }, visibility.unwrap(), ctx);
     return Ok(undefined);
@@ -186,6 +204,12 @@ export class ServiceCatalog extends AggregateRoot<string> {
   deleteGroup(groupId: string, ctx: DomainContext): Result<void, ComponentGroupNotFoundError | ComponentGroupNotEmptyError> {
     if (this.group(groupId) === undefined) return Err(new ComponentGroupNotFoundError());
     if (this.componentsOf(groupId).length > 0) return Err(new ComponentGroupNotEmptyError());
+    if (this.state.components.some((c) => c.groupId === groupId)) {
+      // What is left in it was archived: their bulletins still name the group.
+      this.change({ groups: this.state.groups.map((g) => (g.id === groupId ? { ...g, archived: true } : g)) });
+      this.emit(COMPONENT_GROUP_ARCHIVED, { componentGroupId: groupId }, ctx);
+      return Ok(undefined);
+    }
     this.change({ groups: this.state.groups.filter((g) => g.id !== groupId) });
     this.emit(COMPONENT_GROUP_DELETED, { componentGroupId: groupId }, ctx);
     return Ok(undefined);
@@ -193,9 +217,10 @@ export class ServiceCatalog extends AggregateRoot<string> {
 
   /** The complete list of the groups in their new order. Records nothing. */
   reorderGroups(groupIds: readonly string[]): Result<void, InvalidServiceCatalogDataError> {
-    const groups = inOrder(this.state.groups, groupIds);
+    const current = this.activeGroups();
+    const groups = inOrder(current, groupIds);
     if (groups === undefined) return Err(new InvalidServiceCatalogDataError('groupIds'));
-    if (groups.some((group, i) => group.id !== this.state.groups[i]?.id)) this.change({ groups });
+    if (groups.some((group, i) => group.id !== current[i]?.id)) this.change({ groups: [...groups, ...this.state.groups.filter((g) => g.archived)] });
     return Ok(undefined);
   }
 
@@ -236,9 +261,15 @@ export class ServiceCatalog extends AggregateRoot<string> {
     return Ok(undefined);
   }
 
-  deleteComponent(componentId: string, ctx: DomainContext): Result<void, ServiceComponentNotFoundError> {
+  /** `named`: whether a bulletin names it. One that is named is archived instead (ADR-0173 §3): it is not offered any more, and what was published still says its name. */
+  deleteComponent(componentId: string, named: boolean, ctx: DomainContext): Result<void, ServiceComponentNotFoundError> {
     const component = this.component(componentId);
     if (component === undefined) return Err(new ServiceComponentNotFoundError());
+    if (named) {
+      this.change({ components: this.state.components.map((c) => (c.id === component.id ? { ...c, archived: true } : c)) });
+      this.emit(COMPONENT_ARCHIVED, { componentId: component.id, componentGroupId: component.groupId }, ctx);
+      return Ok(undefined);
+    }
     this.change({ components: this.state.components.filter((c) => c.id !== component.id) });
     this.emit(COMPONENT_DELETED, { componentId: component.id, componentGroupId: component.groupId }, ctx);
     return Ok(undefined);
@@ -252,7 +283,7 @@ export class ServiceCatalog extends AggregateRoot<string> {
     if (ordered === undefined) return Err(new InvalidServiceCatalogDataError('componentIds'));
     if (ordered.every((c, i) => c.id === current[i]?.id)) return Ok(undefined);
     let next = 0;
-    this.change({ components: this.state.components.map((c) => (c.groupId === groupId ? (ordered[next++] as ServiceComponentSnapshot) : c)) });
+    this.change({ components: this.state.components.map((c) => (c.groupId === groupId && !c.archived ? (ordered[next++] as ServiceComponentSnapshot) : c)) });
     return Ok(undefined);
   }
 
@@ -305,27 +336,32 @@ export class ServiceCatalog extends AggregateRoot<string> {
         visibility = resolved.unwrap();
       }
     }
-    return Ok({ id, name: name.unwrap(), description: description.unwrap(), groupId, visibility });
+    return Ok({ id, name: name.unwrap(), description: description.unwrap(), groupId, visibility, archived: false });
   }
 
   private visibilityOf(component: ServiceComponentSnapshot): Visibility {
-    return component.visibility ?? (this.group(component.groupId ?? '') as ComponentGroupSnapshot).visibility;
+    return component.visibility ?? (this.state.groups.find((g) => g.id === component.groupId) as ComponentGroupSnapshot).visibility;
+  }
+
+  private activeGroups(): ComponentGroupSnapshot[] {
+    return this.state.groups.filter((g) => !g.archived);
   }
 
   private group(groupId: string): ComponentGroupSnapshot | undefined {
-    return this.state.groups.find((g) => g.id === groupId);
+    return this.state.groups.find((g) => g.id === groupId && !g.archived);
   }
 
   private component(componentId: string): ServiceComponentSnapshot | undefined {
-    return this.state.components.find((c) => c.id === componentId);
+    return this.state.components.find((c) => c.id === componentId && !c.archived);
   }
 
+  /** Without the archived ones, which count for nothing. */
   private componentsOf(groupId: string | null): ServiceComponentSnapshot[] {
-    return this.state.components.filter((c) => c.groupId === groupId);
+    return this.state.components.filter((c) => c.groupId === groupId && !c.archived);
   }
 
   private groupNamed(name: string): ComponentGroupSnapshot | undefined {
-    return this.state.groups.find((g) => nameKey(g.name) === nameKey(name));
+    return this.activeGroups().find((g) => nameKey(g.name) === nameKey(name));
   }
 
   private change(patch: Partial<ServiceCatalogSnapshot>): void {

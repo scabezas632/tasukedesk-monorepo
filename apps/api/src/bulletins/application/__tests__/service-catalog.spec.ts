@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { InMemoryBulletinStore } from '../../../../test/in-memory/in-memory-bulletin.store.js';
 import { InMemoryServiceCatalogRepository } from '../../../../test/in-memory/in-memory-service-catalog.repository.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
 import { InMemoryWidgetDirectory } from '../../../../test/in-memory/in-memory-widget-directory.js';
@@ -39,15 +40,16 @@ const system: ActorRef = { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'te
 describe('the components of an organization (ADR-0173 §3, §9)', () => {
   let catalogs: InMemoryServiceCatalogRepository;
   let widgets: InMemoryWidgetDirectory;
+  const store = new InMemoryBulletinStore();
   let deps: ServiceCatalogDeps;
 
   beforeEach(() => {
     catalogs = new InMemoryServiceCatalogRepository();
     widgets = new InMemoryWidgetDirectory([{ kind: 'PRODUCT', id: PRODUCT, name: 'Mesa de Ayuda', products: ['Mesa de Ayuda'] }]);
-    deps = { catalogs, widgets, policy: new ServiceCatalogPolicy(), unitOfWork: new InMemoryUnitOfWork(), contexts: new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()) };
+    deps = { catalogs, bulletins: store, widgets, policy: new ServiceCatalogPolicy(), unitOfWork: new InMemoryUnitOfWork(), contexts: new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()) };
   });
 
-  const read = (actor: ActorRef) => new GetServiceCatalog(deps).execute({ actor });
+  const read = (actor: ActorRef) => new GetServiceCatalog({ ...deps, reader: store }).execute({ actor });
   /** Every write, each on ids that do not exist: the policy answers before any lookup. */
   const writes = (actor: ActorRef) => [
     new CreateComponentGroup(deps).execute({ actor, name: 'x' }),
@@ -79,8 +81,8 @@ describe('the components of an organization (ADR-0173 §3, §9)', () => {
     const inside = (await create.execute({ actor: admin, name: 'Ingreso', description: 'Entrar', groupId: groupId.toUpperCase() })).unwrap().componentId;
     const alone = (await create.execute({ actor: admin, name: 'Asistencia' })).unwrap().componentId;
     expect((await read(publisher)).unwrap()).toEqual({
-      groups: [{ id: groupId, name: 'iBuilder', visibility: { kind: 'SOME', widgets: [{ kind: 'PRODUCT', id: PRODUCT }] }, components: [{ id: inside, name: 'Ingreso', description: 'Entrar' }] }],
-      components: [{ id: alone, name: 'Asistencia', visibility: { kind: 'SOME', widgets: [{ kind: 'PRODUCT', id: PRODUCT }] } }],
+      groups: [{ id: groupId, name: 'iBuilder', visibility: { kind: 'SOME', widgets: [{ kind: 'PRODUCT', id: PRODUCT }] }, state: 'OPERATIONAL', components: [{ id: inside, name: 'Ingreso', description: 'Entrar', state: 'OPERATIONAL' }] }],
+      components: [{ id: alone, name: 'Asistencia', state: 'OPERATIONAL', visibility: { kind: 'SOME', widgets: [{ kind: 'PRODUCT', id: PRODUCT }] } }],
       widgets: [{ kind: 'PRODUCT', id: PRODUCT, name: 'Mesa de Ayuda', products: ['Mesa de Ayuda'] }],
     });
   });

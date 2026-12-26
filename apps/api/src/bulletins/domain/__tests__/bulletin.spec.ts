@@ -1,0 +1,153 @@
+import { bulletinsEventSchemas } from '@tasuke/contracts';
+import { describe, expect, it } from 'vitest';
+import { FakeClock } from '../../../../test/fakes/fake-clock.js';
+import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
+import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
+import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { BulletinClosedError, BulletinIncompleteError, BulletinNotPublishedError, BulletinPublishedError, BulletinUpdateNotFoundError, InvalidBulletinDataError } from '../bulletin.errors.js';
+import { Bulletin } from '../bulletin.js';
+import type { BulletinDraftInput } from '../bulletin.js';
+
+const actor: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '019a0000-0000-7000-8000-0000000000f1', tenantAdmin: false, memberships: [], teamIds: [], bulletinPublisher: true };
+const clock = new FakeClock();
+const contexts = new DefaultDomainContextFactory(clock, new FakeIdGenerator());
+const ctx = () => contexts.create({ actor });
+const LOGIN = '019a0000-0000-7000-8000-0000000000c1';
+const UPLOAD = '019a0000-0000-7000-8000-0000000000c2';
+const GONE = '019a0000-0000-7000-8000-0000000000c9';
+const known = (id: string): boolean => id === LOGIN || id === UPLOAD;
+
+const input: BulletinDraftInput = { title: ' No se puede ingresar ', components: [{ componentId: LOGIN, impact: 'DOWN' }], startedAt: null, stage: 'INVESTIGATING', text: 'Estamos revisando.' };
+const drafted = (patch: Partial<BulletinDraftInput> = {}) => Bulletin.draft({ ...input, ...patch }, known, ctx()).unwrap();
+const published = (patch: Partial<BulletinDraftInput> = {}) => {
+  const bulletin = drafted(patch);
+  bulletin.publish(known, ctx()).unwrap();
+  return bulletin;
+};
+const events = (bulletin: Bulletin) =>
+  bulletin.pullEvents().map((event) => {
+    expect(bulletinsEventSchemas[event.type as keyof typeof bulletinsEventSchemas].safeParse(event.payload).success, event.type).toBe(true);
+    return [event.type, event.payload];
+  });
+
+describe('a draft of an incident (ADR-0173 §2)', () => {
+  it('needs only a title, is changed as a whole and records nothing: nobody but the panel sees it', () => {
+    const bulletin = drafted({ components: [], text: '' });
+    expect(bulletin.toSnapshot()).toMatchObject({ title: 'No se puede ingresar', components: [], draft: { stage: 'INVESTIGATING', text: '' }, updates: [], publishedAt: null, closedAt: null, createdBy: actor.agentId });
+    bulletin.changeDraft({ ...input, title: 'Documentos', stage: 'IDENTIFIED' }, known).unwrap();
+    expect(bulletin.toSnapshot()).toMatchObject({ title: 'Documentos', draft: { stage: 'IDENTIFIED', text: 'Estamos revisando.' }, components: input.components });
+    expect(events(bulletin)).toEqual([]);
+  });
+
+  it.each([
+    ['title', { title: '  ' }],
+    ['title', { title: 'a'.repeat(151) }],
+    ['text', { text: 'a'.repeat(2001) }],
+    ['components', { components: [{ componentId: GONE, impact: 'DOWN' }] }],
+    ['components', { components: [{ componentId: LOGIN, impact: 'DOWN' }, { componentId: LOGIN, impact: 'DEGRADED' }] }],
+    ['stage', { stage: 'RESOLVED' }],
+  ] as const)('refuses a wrong %s', (field, patch) => {
+    const refused = Bulletin.draft({ ...input, ...patch }, known, ctx());
+    expect(refused.unwrapErr()).toEqual(new InvalidBulletinDataError(field));
+    expect(drafted().changeDraft({ ...input, ...patch }, known).unwrapErr()).toEqual(new InvalidBulletinDataError(field));
+  });
+
+  it('is discarded only while it is a draft', () => {
+    expect(drafted().mayBeDiscarded().isOk()).toBe(true);
+    expect(published().mayBeDiscarded().unwrapErr()).toBeInstanceOf(BulletinPublishedError);
+  });
+});
+
+describe('publishing it', () => {
+  it('makes its message the first update, with the hour and the author, and says so with ids only', () => {
+    const bulletin = drafted();
+    bulletin.publish(known, ctx()).unwrap();
+    const { id, updates, draft, publishedAt, startedAt } = bulletin.toSnapshot();
+    expect([draft, publishedAt, startedAt]).toEqual([null, clock.now(), clock.now()]); // without another hour it started when it was published
+    expect(updates).toEqual([{ id: expect.any(String) as string, stage: 'INVESTIGATING', text: 'Estamos revisando.', at: clock.now(), authorId: actor.agentId, editedAt: null }]);
+    expect(events(bulletin)).toEqual([['bulletins.bulletin-published', { bulletinId: id, kind: 'INCIDENT', stage: 'INVESTIGATING', componentIds: [LOGIN] }]]);
+  });
+
+  it('keeps the hour it started, never one to come', () => {
+    const before = new Date(clock.now().getTime() - 3_600_000);
+    expect(published({ startedAt: before }).toSnapshot().startedAt).toEqual(before);
+    expect(drafted({ startedAt: new Date(clock.now().getTime() + 60_000) }).publish(known, ctx()).unwrapErr()).toEqual(new InvalidBulletinDataError('startedAt'));
+  });
+
+  it('says everything that is missing at once, and what is no longer there', () => {
+    expect(drafted({ components: [], text: ' ' }).publish(known, ctx()).unwrapErr()).toEqual(new BulletinIncompleteError(['components', 'text']));
+    expect(drafted().publish(() => false, ctx()).unwrapErr()).toEqual(new InvalidBulletinDataError('components'));
+  });
+
+  it('happens once, and the draft is over', () => {
+    const bulletin = published();
+    expect(bulletin.publish(known, ctx()).unwrapErr()).toBeInstanceOf(BulletinPublishedError);
+    expect(bulletin.changeDraft(input, known).unwrapErr()).toBeInstanceOf(BulletinPublishedError);
+  });
+});
+
+describe('a published incident', () => {
+  it('adds each update to the others, in any order of stages, back included', () => {
+    const bulletin = published();
+    bulletin.pullEvents();
+    for (const stage of ['MONITORING', 'INVESTIGATING', 'IDENTIFIED'] as const) bulletin.post({ stage, text: ` ${stage} ` }, ctx()).unwrap();
+    const { id, updates } = bulletin.toSnapshot();
+    expect(updates.map((u) => [u.stage, u.text])).toEqual([['INVESTIGATING', 'Estamos revisando.'], ['MONITORING', 'MONITORING'], ['INVESTIGATING', 'INVESTIGATING'], ['IDENTIFIED', 'IDENTIFIED']]);
+    expect([bulletin.stage, bulletin.isOpen]).toEqual(['IDENTIFIED', true]);
+    expect(events(bulletin)[0]).toEqual(['bulletins.bulletin-updated', { bulletinId: id, updateId: updates[1]?.id, stage: 'MONITORING' }]);
+  });
+
+  it('closes when it is resolved, from any stage, and takes no more updates', () => {
+    const bulletin = published();
+    bulletin.pullEvents();
+    bulletin.post({ stage: 'RESOLVED', text: 'Ya funciona.' }, ctx()).unwrap();
+    expect([bulletin.isOpen, bulletin.toSnapshot().closedAt]).toEqual([false, clock.now()]);
+    expect(events(bulletin).map(([type]) => type)).toEqual(['bulletins.bulletin-updated', 'bulletins.bulletin-closed']);
+    expect(bulletin.post({ stage: 'INVESTIGATING', text: 'Otra vez' }, ctx()).unwrapErr()).toBeInstanceOf(BulletinClosedError);
+    expect(bulletin.describe({ title: 'Otro', components: input.components }, known, ctx()).unwrapErr()).toBeInstanceOf(BulletinClosedError);
+  });
+
+  it.each([['text', ' '], ['text', 'a'.repeat(2001)]] as const)('refuses an update with a wrong %s', (field, text) => {
+    expect(published().post({ stage: 'IDENTIFIED', text }, ctx()).unwrapErr()).toEqual(new InvalidBulletinDataError(field));
+  });
+
+  it('marks a corrected update as edited, also once it is resolved, and leaves alone the same text', () => {
+    const bulletin = published();
+    bulletin.post({ stage: 'RESOLVED', text: 'Listo' }, ctx()).unwrap();
+    bulletin.pullEvents();
+    const { id, updates: [first] } = bulletin.toSnapshot();
+    bulletin.correct(first!.id, 'Estamos revisando. ', ctx()).unwrap();
+    expect([bulletin.toSnapshot().updates[0]?.editedAt, events(bulletin)]).toEqual([null, []]);
+    bulletin.correct(first!.id, 'Lo estamos revisando.', ctx()).unwrap();
+    expect(bulletin.toSnapshot().updates[0]).toEqual({ ...first, text: 'Lo estamos revisando.', editedAt: clock.now() });
+    expect(events(bulletin)).toEqual([['bulletins.update-corrected', { bulletinId: id, updateId: first!.id }]]);
+    expect(bulletin.correct(GONE, 'x', ctx()).unwrapErr()).toBeInstanceOf(BulletinUpdateNotFoundError);
+    expect(bulletin.correct(first!.id, ' ', ctx()).unwrapErr()).toEqual(new InvalidBulletinDataError('text'));
+  });
+
+  it('changes its title and its components, keeping one that was archived meanwhile', () => {
+    const bulletin = published();
+    bulletin.pullEvents();
+    const both = [{ componentId: LOGIN, impact: 'DEGRADED' as const }, { componentId: UPLOAD, impact: 'DOWN' as const }];
+    bulletin.describe({ title: 'Ingreso y documentos', components: both }, (id) => id === UPLOAD, ctx()).unwrap();
+    expect(bulletin.toSnapshot()).toMatchObject({ title: 'Ingreso y documentos', components: both });
+    expect(events(bulletin)).toEqual([['bulletins.bulletin-changed', { bulletinId: bulletin.id, componentIds: [LOGIN, UPLOAD] }]]);
+    bulletin.describe({ title: 'Ingreso y documentos', components: both }, known, ctx()).unwrap();
+    expect(events(bulletin)).toEqual([]);
+    expect(bulletin.describe({ title: 'x', components: [] }, known, ctx()).unwrapErr()).toEqual(new InvalidBulletinDataError('components'));
+    expect(bulletin.describe({ title: 'x', components: [{ componentId: GONE, impact: 'DOWN' }] }, known, ctx()).unwrapErr()).toEqual(new InvalidBulletinDataError('components'));
+  });
+
+  it('is not updated nor corrected before it is published', () => {
+    expect(drafted().post({ stage: 'IDENTIFIED', text: 'x' }, ctx()).unwrapErr()).toBeInstanceOf(BulletinNotPublishedError);
+    expect(drafted().describe({ title: 'x', components: input.components }, known, ctx()).unwrapErr()).toBeInstanceOf(BulletinNotPublishedError);
+  });
+
+  it('reads back as it was written', () => {
+    const snapshot = published().toSnapshot();
+    expect(Bulletin.fromSnapshot(snapshot).toSnapshot()).toEqual(snapshot);
+    expect(() => Bulletin.fromSnapshot({ ...snapshot, updates: [] })).toThrow('invariants');
+    expect(() => Bulletin.fromSnapshot({ ...snapshot, closedAt: clock.now() })).toThrow('invariants');
+  });
+});

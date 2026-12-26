@@ -5,6 +5,7 @@ import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import { Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
+import type { BulletinRepository } from '../domain/bulletin.repository.js';
 import type { ServiceCatalogNotAllowedError } from '../domain/service-catalog.errors.js';
 import { ServiceCatalog } from '../domain/service-catalog.js';
 import type { ServiceCatalogRepository } from '../domain/service-catalog.repository.js';
@@ -14,6 +15,7 @@ import type { ServiceCatalogPolicy } from './service-catalog.policy.js';
 
 export interface ServiceCatalogDeps {
   readonly catalogs: ServiceCatalogRepository;
+  readonly bulletins: Pick<BulletinRepository, 'names'>;
   readonly widgets: WidgetDirectory;
   readonly policy: ServiceCatalogPolicy;
   readonly unitOfWork: UnitOfWork;
@@ -38,7 +40,7 @@ type Refusal = ServiceCatalogNotAllowedError | ConcurrencyError;
 async function change<T, E>(
   deps: ServiceCatalogDeps,
   { actor, correlationId }: Command,
-  decide: (catalog: ServiceCatalog, widgets: readonly BulletinWidget[], ctx: DomainContext) => Result<T, E>,
+  decide: (catalog: ServiceCatalog, widgets: readonly BulletinWidget[], ctx: DomainContext) => Result<T, E> | Promise<Result<T, E>>,
 ): Promise<Result<T, E | Refusal>> {
   const allowed = deps.policy.mayDefine(actor);
   if (allowed.isErr()) return allowed;
@@ -46,7 +48,7 @@ async function change<T, E>(
   return deps.unitOfWork.run(async (): Promise<Result<T, E | ConcurrencyError>> => {
     const found = await deps.catalogs.findByTenant(actor.tenantId);
     const catalog = found.isSome() ? found.unwrap() : ServiceCatalog.open(actor.tenantId);
-    const decided = decide(catalog, await deps.widgets.widgets(), ctx);
+    const decided = await decide(catalog, await deps.widgets.widgets(), ctx);
     if (decided.isErr() || !catalog.hasChanges) return decided;
     const saved = await deps.catalogs.save(catalog);
     return saved.isErr() ? saved : decided;
@@ -119,7 +121,10 @@ export class DeleteServiceComponent {
   constructor(private readonly deps: ServiceCatalogDeps) {}
 
   execute(command: Command & { readonly componentId: string }) {
-    return change(this.deps, command, (catalog, _, ctx) => catalog.deleteComponent(idOf(command.componentId), ctx));
+    return change(this.deps, command, async (catalog, _, ctx) => {
+      const id = idOf(command.componentId);
+      return catalog.deleteComponent(id, catalog.isActive(id) && (await this.deps.bulletins.names(id)), ctx);
+    });
   }
 }
 

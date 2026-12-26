@@ -16,8 +16,9 @@ export interface VisibilityDoc {
 export interface ServiceCatalogDoc extends VersionedDoc {
   /** ADR-0030: stamped by the TenantScopedCollection; the same value as `_id`. */
   tenantId: Binary;
-  groups: { id: Binary; name: string; visibility: VisibilityDoc }[];
-  components: { id: Binary; name: string; description: string | null; groupId: Binary | null; visibility: VisibilityDoc | null }[];
+  /** `archived` is absent in what was stored before the first bulletin (ADR-0173 §3): not archived. */
+  groups: { id: Binary; name: string; visibility: VisibilityDoc; archived?: boolean }[];
+  components: { id: Binary; name: string; description: string | null; groupId: Binary | null; visibility: VisibilityDoc | null; archived?: boolean }[];
 }
 
 const WidgetSchema = new Schema({ kind: { type: String, required: true, enum: ['PRODUCT', 'PRODUCT_GROUP'] }, id: { type: Schema.Types.UUID, required: true } }, { _id: false });
@@ -28,7 +29,7 @@ export const ServiceCatalogSchema = new Schema<ServiceCatalogDoc>(
     _id: { type: Schema.Types.UUID, required: true },
     version: { type: Number, required: true },
     tenantId: { type: Schema.Types.UUID, required: true },
-    groups: { type: [new Schema({ id: { type: Schema.Types.UUID, required: true }, name: { type: String, required: true }, visibility: { type: VisibilitySchema, required: true } }, { _id: false })], required: true },
+    groups: { type: [new Schema({ id: { type: Schema.Types.UUID, required: true }, name: { type: String, required: true }, visibility: { type: VisibilitySchema, required: true }, archived: { type: Boolean, required: false } }, { _id: false })], required: true },
     components: {
       type: [
         new Schema(
@@ -38,6 +39,7 @@ export const ServiceCatalogSchema = new Schema<ServiceCatalogDoc>(
             description: { type: String, required: false, default: null },
             groupId: { type: Schema.Types.UUID, required: false, default: null },
             visibility: { type: VisibilitySchema, required: false, default: null },
+            archived: { type: Boolean, required: false },
           },
           { _id: false },
         ),
