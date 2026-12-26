@@ -9,6 +9,7 @@ import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-conte
 import { InvalidExamError } from '../exam.errors.js';
 import { Exam, EXAM_CHANGED, MAX_ATTEMPTS_PER_DAY, MAX_EXAM_QUESTIONS, MAX_OPTION_TEXT, MAX_QUESTION_OPTIONS, MAX_QUESTION_TEXT } from '../exam.js';
 import type { ExamKind, ExamQuestion, WrittenExam, WrittenQuestion } from '../exam.js';
+import { isOutdatedQuestion } from '../question-translation.js';
 
 const id = (suffix: string): string => `00000000-0000-7000-8000-0000000000${suffix}`;
 const [PRODUCT, ANA, ARTICLE, PATH, Q1, Q2, Q3, YES, NO, MAYBE] = [id('aa'), id('e1'), id('a1'), id('b1'), id('c1'), id('c2'), id('c3'), id('d1'), id('d2'), id('d3')];
@@ -237,7 +238,7 @@ describe('Exam', () => {
       expectOk(exam.change(content({ questions }), ctx()));
       return exam;
     };
-    const outdated = (exam: Exam): readonly unknown[] => exam.toSnapshot().questions.map(({ translations }) => translations.map((translation) => translation.outdated));
+    const outdated = (exam: Exam): readonly unknown[] => exam.toSnapshot().questions.map(({ translations }) => translations.map(isOutdatedQuestion));
     const unaware: WrittenQuestion = { ...one(), translations: undefined };
 
     it('is asked in one of them only when all of it is said in it, and else whole in the original', () => {
@@ -291,6 +292,16 @@ describe('Exam', () => {
       const exam = change(whole(), translated({ text: '¿Qué se sube antes?', options: three, translations: [said] }), closing);
       expect(outdated(exam)).toEqual([[true], [false]]);
       expect(outdated(change(whole(), translated({ options: three, translations: [said] }), closing))).toEqual([[false], [false]]); // nothing it said before changed
+    });
+
+    it('wants them corrected too when the question changed some time before: one of them does not stand for the others', () => {
+      const reworded = translated({ text: '¿Qué se sube antes?', options: [right(YES, 'El acta'), wrong(NO, 'La foto')] });
+      const exam = change(whole(), reworded, closing);
+      const asked = { ...english, text: 'What goes up before?' };
+      change(exam, { ...reworded, translations: [asked] }, closing);
+      expect([outdated(exam), exam.asksIn('en')]).toEqual([[[true], [false]], false]);
+      change(exam, { ...reworded, translations: [{ ...asked, options: [{ id: YES, text: 'The record' }, english.options[1]] }] }, closing);
+      expect([outdated(exam), exam.asksIn('en')]).toEqual([[[false], [false]], true]);
     });
 
     it('does not mind what is right, in which order, nor an option that is taken away', () => {

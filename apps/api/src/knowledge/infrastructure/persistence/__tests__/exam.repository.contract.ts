@@ -54,11 +54,11 @@ export function examRepositoryContract(make: () => Promise<ExamWorld>): void {
     const exam = await stored('ARTICLE', ARTICLE, { questions: [{ ...choice, translations }, statement] });
     expectOk((await load(ARTICLE)).change(content({ questions: [{ ...choice, translations }, statement] }), ctx()));
     const changed = await load(ARTICLE);
-    expectOk(changed.change(content({ questions: [{ ...choice, text: '¿Qué se sube antes?', translations }, statement] }), ctx()));
-    expect(exam.toSnapshot().questions[0]?.translations).toEqual([{ ...translations[0], options: [{ id: YES, text: 'The plan' }, { id: NO, text: '' }], outdated: false }]);
+    expectOk(changed.change(content({ questions: [{ ...choice, text: '¿Qué se sube antes?', options: choice.options.map((option) => ({ ...option, text: `${option.text}!` })), translations }, statement] }), ctx()));
+    expect(exam.toSnapshot().questions[0]?.translations).toEqual([{ ...translations[0], options: [{ id: YES, text: 'The plan' }, { id: NO, text: '' }], behind: [] }]);
     expectOk(await world.exams.save(changed));
     expect((await load(ARTICLE)).toSnapshot()).toEqual({ ...changed.toSnapshot(), version: 2 });
-    expect((await load(ARTICLE)).toSnapshot().questions.map((question) => question.translations.map(({ outdated }) => outdated))).toEqual([[true], []]);
+    expect((await load(ARTICLE)).toSnapshot().questions.map((question) => question.translations.map(({ behind }) => behind))).toEqual([[['', YES]], []]);
   });
 
   it('stores one half written, of an article', async () => {

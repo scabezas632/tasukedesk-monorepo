@@ -14,8 +14,8 @@ export interface QuestionWords {
 /** ADR-0172 §6: a question in another language. What is right in it, and all the rest, are there once. Never in an event, a log or the audit trail. */
 export interface QuestionTranslation extends QuestionWords {
   readonly language: ArticleLanguage;
-  /** «Por actualizar»: the question changed its words since, and nobody corrected these nor said that they still hold. */
-  readonly outdated: boolean;
+  /** The pieces the question changed since, that nobody corrected here nor said that still hold: an option by its id, the question itself by ''. */
+  readonly behind: readonly string[];
 }
 
 /** As an editor sends it. An option that is left out has no words yet. */
@@ -33,15 +33,17 @@ export interface QuestionBounds {
 /** Every piece of what a question says: under no id, its words. */
 const piecesOf = ({ text, options }: QuestionWords): ReadonlyMap<string, string> => new Map([['', text], ...options.map(({ id, text: words }) => [id, words] as const)]);
 
-/** Whether all of it is said, and says what the question asks now. */
-export const isWhole = (translation: QuestionTranslation): boolean => !translation.outdated && [...piecesOf(translation).values()].every((words) => words !== '');
+/** «Por actualizar»: it says something that the question does not say any more. */
+export const isOutdatedQuestion = ({ behind }: Pick<QuestionTranslation, 'behind'>): boolean => behind.length > 0;
 
-/** The question before and now, and its translation before and now. Adding what it did not say yet corrects nothing. */
-function isLeftBehind(before: QuestionWords, question: QuestionWords, had: QuestionTranslation, next: QuestionWords): boolean {
+/** Whether all of it is said, and says what the question asks now. */
+export const isWhole = (translation: QuestionTranslation): boolean => !isOutdatedQuestion(translation) && [...piecesOf(translation).values()].every((words) => words !== '');
+
+/** The question before and now, and its translation before and now. Each piece is corrected on its own, and adding what it did not say yet corrects nothing. */
+function piecesBehind(before: QuestionWords, question: QuestionWords, had: QuestionTranslation, next: QuestionWords): readonly string[] {
   const [was, is, said, says] = [before, question, had, next].map(piecesOf) as [ReadonlyMap<string, string>, ReadonlyMap<string, string>, ReadonlyMap<string, string>, ReadonlyMap<string, string>];
-  const corrected = (piece: string): boolean => says.get(piece) !== said.get(piece);
-  const spoken = [...is.keys()].filter((piece) => (said.get(piece) ?? '') !== '');
-  return spoken.some((piece) => was.has(piece) && was.get(piece) !== is.get(piece) && !corrected(piece)) || (had.outdated && !spoken.some(corrected));
+  const changed = (piece: string): boolean => had.behind.includes(piece) || (was.has(piece) && was.get(piece) !== is.get(piece));
+  return [...is.keys()].filter((piece) => (said.get(piece) ?? '') !== '' && says.get(piece) === said.get(piece) && changed(piece));
 }
 
 /**
@@ -68,7 +70,7 @@ export function translationsAfter(
     const next = { text: text.unwrap(), options: question.options.map(({ id }) => ({ id, text: said.get(id) ?? '' })) };
     if ([...piecesOf(next).values()].every((piece) => piece === '')) continue;
     const had = before?.translations.find((translation) => translation.language === language);
-    translations.push({ language, ...next, outdated: before !== undefined && had !== undefined && confirmed !== true && isLeftBehind(before, question, had, next) });
+    translations.push({ language, ...next, behind: before === undefined || had === undefined || confirmed === true ? [] : piecesBehind(before, question, had, next) });
   }
   return Ok(translations);
 }
@@ -76,6 +78,6 @@ export function translationsAfter(
 const sameWords = (a: QuestionWords, b: QuestionWords): boolean => a.text === b.text && a.options.length === b.options.length && a.options.every(({ id, text }, at) => b.options[at]?.id === id && b.options[at]?.text === text);
 
 export const sameTranslations = (a: readonly QuestionTranslation[], b: readonly QuestionTranslation[]): boolean =>
-  a.length === b.length && a.every((one) => b.some((other) => other.language === one.language && other.outdated === one.outdated && sameWords(one, other)));
+  a.length === b.length && a.every((one) => b.some((other) => other.language === one.language && other.behind.length === one.behind.length && other.behind.every((piece) => one.behind.includes(piece)) && sameWords(one, other)));
 
-export const copyQuestionTranslation = (translation: QuestionTranslation): QuestionTranslation => ({ ...translation, options: translation.options.map((option) => ({ ...option })) });
+export const copyQuestionTranslation = (translation: QuestionTranslation): QuestionTranslation => ({ ...translation, options: translation.options.map((option) => ({ ...option })), behind: [...translation.behind] });

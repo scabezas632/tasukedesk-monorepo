@@ -14,6 +14,8 @@ import { Exam } from '../domain/exam.js';
 import type { ExamContent, ExamKind, ExamQuestion, WrittenExam } from '../domain/exam.js';
 import type { LearningPathNotFoundError } from '../domain/learning-path.errors.js';
 import type { LearningPathRepository } from '../domain/learning-path.repository.js';
+import { isOutdatedQuestion } from '../domain/question-translation.js';
+import type { QuestionTranslation } from '../domain/question-translation.js';
 import { peopleOf } from './article-reading.js';
 import type { ArticlePerson } from './article-reading.js';
 import type { KnowledgeAccessPolicy } from './knowledge-access.policy.js';
@@ -71,6 +73,13 @@ async function examOf(exams: Pick<ExamRepository, 'findById'>, kind: ExamKind, {
   return found.isSome() ? found.unwrap() : Exam.initial({ kind, id, productId });
 }
 
+export interface ExamQuestionView extends Omit<ExamQuestion, 'translations'> {
+  /** `outdated`: «Por actualizar», the question says something else since. */
+  readonly translations: ReadonlyArray<Omit<QuestionTranslation, 'behind'> & { readonly outdated: boolean }>;
+  readonly asked: number;
+  readonly missed: number;
+}
+
 export interface ExamView extends Omit<ExamContent, 'questions'> {
   readonly id: string;
   readonly kind: ExamKind;
@@ -83,7 +92,7 @@ export interface ExamView extends Omit<ExamContent, 'questions'> {
   readonly version: number;
   readonly number: number;
   /** Each with how many people were asked it as it is now, and how many of them missed it, in the attempts that are kept. */
-  readonly questions: ReadonlyArray<ExamQuestion & { readonly asked: number; readonly missed: number }>;
+  readonly questions: readonly ExamQuestionView[];
   /** Where a question may be reviewed: the articles of the path, in its order. */
   readonly articles: ReadonlyArray<{ readonly id: string; readonly title: string; readonly published: boolean }>;
   /** How many people took it, and how many of them passed. */
@@ -116,7 +125,16 @@ export class GetExam {
       attemptsPerDay: exam.attemptsPerDay,
       shuffled: exam.shuffled,
       certificate: exam.certificate,
-      questions: exam.questions.map(({ id, kind: questionKind, text, options, answer, reviewArticleId, translations }) => ({ id, kind: questionKind, text, options, answer, reviewArticleId, translations, ...(results.questions.get(id) ?? { asked: 0, missed: 0 }) })),
+      questions: exam.questions.map(({ id, kind: questionKind, text, options, answer, reviewArticleId, translations }) => ({
+        id,
+        kind: questionKind,
+        text,
+        options,
+        answer,
+        reviewArticleId,
+        translations: translations.map(({ behind, ...translation }) => ({ ...translation, outdated: isOutdatedQuestion({ behind }) })),
+        ...(results.questions.get(id) ?? { asked: 0, missed: 0 }),
+      })),
       articles,
       answered: results.answered,
       passed: results.passed,

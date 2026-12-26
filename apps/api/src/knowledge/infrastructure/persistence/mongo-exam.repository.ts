@@ -22,14 +22,24 @@ const questionOf = ({ questionId, options, reviewArticleId, translations = [], .
   answer: rest.answer,
   reviewArticleId: fromDocOrNull(reviewArticleId),
   since: rest.since,
-  translations: translations.map(({ language, text, options: said, outdated }) => ({ language, text, options: said.map((option) => ({ id: fromBinary(option.optionId), text: option.text })), outdated })),
+  translations: translations.map(({ language, text, options: said, behind }) => ({
+    language,
+    text,
+    options: said.map((option) => ({ id: fromBinary(option.optionId), text: option.text })),
+    behind: [...(behind ? [''] : []), ...said.filter((option) => option.behind).map((option) => fromBinary(option.optionId))],
+  })),
 });
 const questionToDoc = ({ id, options, reviewArticleId, translations, ...rest }: NumberedQuestion): ExamQuestionDoc => ({
   ...rest,
   questionId: toBinary(id),
   options: options.map((option) => ({ optionId: toBinary(option.id), text: option.text, right: option.right })),
   reviewArticleId: toDocOrNull(reviewArticleId),
-  translations: translations.map(({ language, text, options: said, outdated }) => ({ language, text, options: said.map((option) => ({ optionId: toBinary(option.id), text: option.text })), outdated })),
+  translations: translations.map(({ language, text, options: said, behind }) => ({
+    language,
+    text,
+    behind: behind.includes(''),
+    options: said.map((option) => ({ optionId: toBinary(option.id), text: option.text, behind: behind.includes(option.id) })),
+  })),
 });
 
 const examOf = ({ _id, productId, questions, updatedBy, ...doc }: ExamDoc): Exam =>

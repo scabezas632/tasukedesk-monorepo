@@ -25,9 +25,9 @@ export interface ExamQuestionDoc {
 export interface QuestionTranslationDoc {
   language: ArticleLanguage;
   text: string;
-  options: Array<{ optionId: Binary; text: string }>;
-  /** «Por actualizar»: the question changed its words since. */
-  outdated: boolean;
+  /** `behind`: the question changed those words since, and nobody corrected them here (ADR-0172 §6). */
+  behind: boolean;
+  options: Array<{ optionId: Binary; text: string; behind: boolean }>;
 }
 
 /** The exam of an article or of a path (ADR-0170 §6), under its id: at most one each. What it asks is never in a log, an event or the audit trail. */
@@ -57,7 +57,7 @@ const text = { type: String, default: '' } as const; // one that is off may be l
 
 const option = new Schema({ optionId: uuid, text, right: flag }, { _id: false });
 const translation = new Schema(
-  { language: { type: String, enum: ARTICLE_LANGUAGES, required: true }, text, options: { type: [new Schema({ optionId: uuid, text }, { _id: false })], default: [] }, outdated: flag },
+  { language: { type: String, enum: ARTICLE_LANGUAGES, required: true }, text, behind: flag, options: { type: [new Schema({ optionId: uuid, text, behind: flag }, { _id: false })], default: [] } },
   { _id: false },
 );
 const question = new Schema(
