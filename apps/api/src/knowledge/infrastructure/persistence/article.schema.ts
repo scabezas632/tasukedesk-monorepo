@@ -6,23 +6,38 @@ export const ARTICLES_COLLECTION = 'articles';
 export const ARTICLE_VERSIONS_COLLECTION = 'article_versions';
 export const ARTICLE_EDITORS_COLLECTION = 'article_editors';
 
-/** What was written. `text` is Markdown of the subset of the articles, checked when it was written. Never in a log, an event or the audit trail. */
-export interface ArticleContentDoc {
+/** What was written in one language. `text` is Markdown of the subset of the articles, checked when it was written. Never in a log, an event or the audit trail. */
+export interface ArticleWordsDoc {
   title: string;
   summary: string;
   text: string;
-  topicIds: Binary[];
-  language: 'es' | 'en';
   /** The images and the videos `text` shows, derived from it on every write: what answers who may see one and which ones nobody names, without reading a text. */
   imageIds: Binary[];
   videoIds: Binary[];
 }
 
-export interface PublishedArticleDoc {
+export interface ArticleContentDoc extends ArticleWordsDoc {
+  topicIds: Binary[];
+  language: 'es' | 'en';
+}
+
+export interface PublishedArticleDoc<C extends ArticleWordsDoc = ArticleContentDoc> {
   number: number;
-  content: ArticleContentDoc;
+  content: C;
   publishedAt: Date;
   publishedBy: Binary | null;
+}
+
+/** ADR-0172 §1: the article in another language. */
+export interface ArticleTranslationDoc {
+  language: 'es' | 'en';
+  draft: ArticleWordsDoc | null;
+  published: PublishedArticleDoc<ArticleWordsDoc> | null;
+  /** The publication of the original it says. */
+  basedOn: number;
+  mattersSince: number;
+  /** The version of the article its last change made. */
+  changedIn: number;
 }
 
 /** One article (ADR-0170 §1). A new collection: nothing existing changes shape. */
@@ -36,6 +51,9 @@ export interface ArticleDoc extends VersionedDoc {
   lastNumber: number;
   /** ADR-0170 §5: the last publication with a change that matters to who had completed the article, 0 for none. */
   mattersSince: number;
+  /** ADR-0172 §9: absent in an article of before there were translations, which has none and was last changed as a whole. */
+  translations?: ArticleTranslationDoc[];
+  changedIn?: number;
   /** ADR-0170 §3: the person in charge, and the day of the review (`YYYY-MM-DD`) while it is published. */
   ownerId: Binary | null;
   reviewOn: string | null;
@@ -58,25 +76,37 @@ export interface ArticleEditorDoc {
   articleId: Binary;
   productId: Binary;
   agentId: Binary;
+  /** The translation they write (ADR-0172 §4). `null`, or absent in a row of before there were any: the original. */
+  language?: 'es' | 'en' | null;
   until: Date;
 }
 
 const uuid = { type: Schema.Types.UUID, required: true } as const;
 const agent = { type: Schema.Types.UUID, default: null } as const;
 
-const ContentSchema = new Schema<ArticleContentDoc>(
+const number = { type: Number, required: true } as const;
+const words = {
+  title: { type: String, required: true },
+  summary: { type: String, default: '' }, // a draft may be left half written
+  text: { type: String, default: '' },
+  imageIds: { type: [{ type: Schema.Types.UUID }], default: [] },
+  videoIds: { type: [{ type: Schema.Types.UUID }], default: [] },
+};
+const ContentSchema = new Schema<ArticleContentDoc>({ ...words, topicIds: { type: [{ type: Schema.Types.UUID }], default: [] }, language: { type: String, required: true } }, { _id: false });
+const WordsSchema = new Schema<ArticleWordsDoc>(words, { _id: false });
+const publication = { number, publishedAt: { type: Date, required: true }, publishedBy: agent } as const;
+const published = { ...publication, content: { type: ContentSchema, required: true } } as const;
+const TranslationSchema = new Schema<ArticleTranslationDoc>(
   {
-    title: { type: String, required: true },
-    summary: { type: String, default: '' }, // a draft may be left half written
-    text: { type: String, default: '' },
-    topicIds: { type: [{ type: Schema.Types.UUID }], default: [] },
     language: { type: String, required: true },
-    imageIds: { type: [{ type: Schema.Types.UUID }], default: [] },
-    videoIds: { type: [{ type: Schema.Types.UUID }], default: [] },
+    draft: { type: WordsSchema, default: null },
+    published: { type: new Schema<PublishedArticleDoc<ArticleWordsDoc>>({ ...publication, content: { type: WordsSchema, required: true } }, { _id: false }), default: null },
+    basedOn: number,
+    mattersSince: number,
+    changedIn: number,
   },
   { _id: false },
 );
-const published = { number: { type: Number, required: true }, content: { type: ContentSchema, required: true }, publishedAt: { type: Date, required: true }, publishedBy: agent } as const;
 
 export const ArticleSchema = new Schema<ArticleDoc>(
   {
@@ -87,8 +117,10 @@ export const ArticleSchema = new Schema<ArticleDoc>(
     status: { type: String, required: true },
     draft: { type: ContentSchema, default: null },
     published: { type: new Schema<PublishedArticleDoc>(published, { _id: false }), default: null },
-    lastNumber: { type: Number, required: true },
+    lastNumber: number,
     mattersSince: { type: Number, default: 0 },
+    translations: { type: [TranslationSchema], required: false },
+    changedIn: { type: Number, required: false },
     ownerId: agent,
     reviewOn: { type: String, default: null },
     createdAt: { type: Date, required: true },
@@ -103,6 +135,8 @@ ArticleSchema.index({ tenantId: 1, productId: 1, updatedAt: -1, _id: -1 });
 // Whether an image, or a video, is shown to the readers of the product: asked for every one they load.
 ArticleSchema.index({ tenantId: 1, productId: 1, 'published.content.imageIds': 1 });
 ArticleSchema.index({ tenantId: 1, productId: 1, 'published.content.videoIds': 1 });
+ArticleSchema.index({ tenantId: 1, productId: 1, 'translations.published.content.imageIds': 1 });
+ArticleSchema.index({ tenantId: 1, productId: 1, 'translations.published.content.videoIds': 1 });
 
 export const ArticleVersionSchema = new Schema<ArticleVersionDoc>({ tenantId: uuid, articleId: uuid, productId: uuid, ...published }, { collection: ARTICLE_VERSIONS_COLLECTION, versionKey: false, timestamps: false, minimize: false });
 // Unique: a number is one version. It also serves the list of an article, the last one first.
@@ -111,7 +145,7 @@ ArticleVersionSchema.index({ tenantId: 1, articleId: 1, number: -1 }, { unique: 
 ArticleVersionSchema.index({ tenantId: 1, productId: 1, 'content.imageIds': 1 });
 ArticleVersionSchema.index({ tenantId: 1, productId: 1, 'content.videoIds': 1 });
 
-export const ArticleEditorSchema = new Schema<ArticleEditorDoc>({ tenantId: uuid, articleId: uuid, productId: uuid, agentId: uuid, until: { type: Date, required: true } }, { collection: ARTICLE_EDITORS_COLLECTION, versionKey: false, timestamps: false });
+export const ArticleEditorSchema = new Schema<ArticleEditorDoc>({ tenantId: uuid, articleId: uuid, productId: uuid, agentId: uuid, language: { type: String, default: null }, until: { type: Date, required: true } }, { collection: ARTICLE_EDITORS_COLLECTION, versionKey: false, timestamps: false });
 ArticleEditorSchema.index({ tenantId: 1, articleId: 1, agentId: 1 }, { unique: true });
 ArticleEditorSchema.index({ tenantId: 1, productId: 1 });
 // Who closed the browser without saying so is forgotten; the read compares `until` itself, since MongoDB removes expired rows about once a minute.

@@ -11,7 +11,7 @@ describe('the excerpt of an article', () => {
   /** What is quoted of an article for some words, with the ones that were looked for between brackets. */
   const quoted = (text: string, written: { readonly title?: string; readonly summary?: string; readonly text?: string }, lost = false): string => {
     const [title, summary, body] = [written.title ?? 'Título', written.summary ?? 'Resumen', written.text ?? ''];
-    const article: SuggestableArticle = { id: 'a', number: 1, mattersSince: 0, title, summary, topicIds: [], language: 'es', reviewOn: '2027-06-24', publishedAt: NOW };
+    const article: SuggestableArticle = { id: 'a', number: 1, mattersSince: 0, title, summary, topicIds: [], language: 'es', reviewOn: '2027-06-24', publishedAt: NOW, translations: [] };
     const [found] = searchArticles({ articles: [article], text, articleTerms: () => articleTermsOf({ title, summary, text: body }), at: NOW });
     if (found === undefined) throw new Error('Not found');
     const pieces = excerptOf({ summary, text: lost ? undefined : body, words: found.words });

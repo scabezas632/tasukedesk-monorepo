@@ -77,6 +77,21 @@ export type PublishArticleRequest = z.infer<typeof publishArticleRequestSchema>;
 export const changeArticleReviewRequestSchema = z.strictObject({ expectedVersion, ownerId: id, reviewOn: z.iso.date().nullable() }).meta({ id: 'ChangeArticleReviewRequest' });
 export type ChangeArticleReviewRequest = z.infer<typeof changeArticleReviewRequestSchema>;
 
+/**
+ * ADR-0172 §4: `PUT /v1/knowledge/articles/:id/translations/:language/draft`, what an author writes of the article in another language than its original one; the topics are the article's. The
+ * same bounds and rules. `expectedVersion` is refused only when that translation changed since: the original may be written at the same time. STRICT.
+ */
+export const saveArticleTranslationRequestSchema = articleContentRequestSchema.pick({ title: true, summary: true, text: true }).extend({ expectedVersion }).meta({ id: 'SaveArticleTranslationRequest' });
+export type SaveArticleTranslationRequest = z.infer<typeof saveArticleTranslationRequestSchema>;
+
+/** `POST .../translations/:language/confirm`, «Sigue al día». `original`: the number of the publication of the original the caller had in front, so one that came after is not taken as read. */
+export const confirmArticleTranslationRequestSchema = z.strictObject({ expectedVersion, original: z.int().min(1) }).meta({ id: 'ConfirmArticleTranslationRequest' });
+export type ConfirmArticleTranslationRequest = z.infer<typeof confirmArticleTranslationRequestSchema>;
+
+/** `POST .../translations/:language/publish`. `original`: as in `confirm`. `changeMatters`: whoever had completed the article in this language is told that it changed since (ADR-0172 §5). */
+export const publishArticleTranslationRequestSchema = confirmArticleTranslationRequestSchema.extend({ changeMatters: z.boolean().optional() }).meta({ id: 'PublishArticleTranslationRequest' });
+export type PublishArticleTranslationRequest = z.infer<typeof publishArticleTranslationRequestSchema>;
+
 /** The version the article is left with: what the next change names. */
 export const articleSavedSchema = z.object({ version: z.int() }).meta({ id: 'ArticleSaved' });
 export type ArticleSaved = z.infer<typeof articleSavedSchema>;
@@ -97,6 +112,10 @@ export type ArticleReview = z.infer<typeof articleReviewSchema>;
 export const listArticlesQuerySchema = z.strictObject({ productId: id });
 export type ListArticlesQuery = z.infer<typeof listArticlesQuerySchema>;
 
+/** ADR-0172 §4: a translation of an article in the list. `outdated`, «Por actualizar»: the original was published again since. Whoever only reads is told of the published ones only, with neither. */
+export const articleTranslationItemSchema = z.object({ language: articleLanguageSchema, hasDraft: z.boolean(), published: z.boolean(), outdated: z.boolean() }).meta({ id: 'ArticleTranslationItem' });
+export type ArticleTranslationItem = z.infer<typeof articleTranslationItemSchema>;
+
 /** One row of `GET /v1/knowledge/articles`. The title, the topics and the language are the draft's when the caller writes and there is one, else those of what is published. */
 export const articleListItemSchema = z
   .object({
@@ -112,6 +131,8 @@ export const articleListItemSchema = z
     updatedBy: articlePersonSchema.nullable(),
     /** `null` for whoever only reads. */
     review: articleReviewSchema.nullable(),
+    /** The languages it is written in besides `language`. */
+    translations: z.array(articleTranslationItemSchema),
   })
   .meta({ id: 'ArticleListItem' });
 export type ArticleListItem = z.infer<typeof articleListItemSchema>;
@@ -130,6 +151,21 @@ export type ArticleContent = z.infer<typeof articleContentSchema>;
 /** A content as it was published; `number` counts the publications of the article from 1. */
 export const publishedArticleSchema = z.object({ number: z.int().min(1), content: articleContentSchema, publishedAt: instant, publishedBy: articlePersonSchema.nullable() }).meta({ id: 'PublishedArticle' });
 export type PublishedArticle = z.infer<typeof publishedArticleSchema>;
+
+/** What an article says in another language than its original one. */
+export const articleTranslationContentSchema = z.object({ title: z.string(), summary: z.string(), text: z.string(), videos: z.array(articleVideoLengthSchema) }).meta({ id: 'ArticleTranslationContent' });
+export type ArticleTranslationContent = z.infer<typeof articleTranslationContentSchema>;
+
+/** ADR-0172 §1: the article in another language, with its own draft and publication; one of the two is always there. `outdated`: as in the list. */
+export const articleTranslationSchema = z
+  .object({
+    language: articleLanguageSchema,
+    draft: articleTranslationContentSchema.nullable(),
+    published: z.object({ number: z.int().min(1), content: articleTranslationContentSchema, publishedAt: instant, publishedBy: articlePersonSchema.nullable() }).meta({ id: 'PublishedArticleTranslation' }).nullable(),
+    outdated: z.boolean(),
+  })
+  .meta({ id: 'ArticleTranslation' });
+export type ArticleTranslation = z.infer<typeof articleTranslationSchema>;
 
 /** Where the customers find what is published of an article: in the widget's suggestions, in the academy of the product and in these published learning paths, by title. */
 export const articlePlacesSchema = z
@@ -152,17 +188,23 @@ export const articleSchema = z
     review: articleReviewSchema.nullable(),
     /** `null` for whoever only reads, and while the article is not published. */
     places: articlePlacesSchema.nullable(),
+    /** What it says in other languages; `draft` and `published` are of the original one. */
+    translations: z.array(articleTranslationSchema),
   })
   .meta({ id: 'Article' });
 export type Article = z.infer<typeof articleSchema>;
 
-/** `GET /v1/knowledge/articles/:id/versions`: what was published, the last one first, without the texts. */
+/** `GET /v1/knowledge/articles/:id/versions`: what was published, in every language, the last one first, without the texts. */
 export const articleVersionListSchema = z
-  .object({ items: z.array(z.object({ number: z.int().min(1), title: z.string(), publishedAt: instant, publishedBy: articlePersonSchema.nullable() }).meta({ id: 'ArticleVersionListItem' })) })
+  .object({ items: z.array(z.object({ number: z.int().min(1), language: articleLanguageSchema, title: z.string(), publishedAt: instant, publishedBy: articlePersonSchema.nullable() }).meta({ id: 'ArticleVersionListItem' })) })
   .meta({ id: 'ArticleVersionList' });
 export type ArticleVersionList = z.infer<typeof articleVersionListSchema>;
 
-/** `PUT /v1/knowledge/articles/:id/editing`: who else has the article open to edit it now. A notice, never a lock. */
+/** `PUT /v1/knowledge/articles/:id/editing`. `language`: the one the caller writes in; left out, the original. */
+export const announceEditingQuerySchema = z.strictObject({ language: articleLanguageSchema.optional() });
+export type AnnounceEditingQuery = z.infer<typeof announceEditingQuerySchema>;
+
+/** `PUT /v1/knowledge/articles/:id/editing`: who else has that language of the article open to edit it now. A notice, never a lock. */
 export const articleEditorsSchema = z.object({ others: z.array(articlePersonSchema) }).meta({ id: 'ArticleEditors' });
 export type ArticleEditors = z.infer<typeof articleEditorsSchema>;
 

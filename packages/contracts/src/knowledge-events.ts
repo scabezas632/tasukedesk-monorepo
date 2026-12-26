@@ -1,8 +1,12 @@
 import { z } from 'zod';
+import { articleLanguageSchema } from './knowledge.js';
 
 const id = z.uuid();
 /** The facts every article event carries: which article, of which product. */
 const articleFacts = z.strictObject({ articleId: id, productId: id });
+
+/** And every event of one language of an article (ADR-0172 §4): which one, never what it says. */
+const translationFacts = z.strictObject({ articleId: id, productId: id, language: articleLanguageSchema });
 
 /** And every event of a learning path (ADR-0170 §5). Which articles are in it is not said: whoever needs them reads the path as it is now. */
 const pathFacts = z.strictObject({ pathId: id, productId: id });
@@ -31,6 +35,15 @@ export const knowledgeEventSchemas = {
   'knowledge.article-renewed': z.strictObject({ articleId: id, productId: id, reviewOn: z.iso.date() }),
   /** An editor named the person in charge or the day of its review; no day while it is not published. */
   'knowledge.article-review-changed': z.strictObject({ articleId: id, productId: id, ownerId: id, reviewOn: z.iso.date().nullable() }),
+  /** ADR-0172 §4: a draft of the article in another language was saved. */
+  'knowledge.article-translation-updated': translationFacts,
+  'knowledge.article-translation-draft-discarded': translationFacts,
+  /** `number`: which publication of the article it is; those of every language are counted together. */
+  'knowledge.article-translation-published': z.strictObject({ articleId: id, productId: id, language: articleLanguageSchema, number: z.int().min(1) }),
+  /** Somebody said that it is still up to date, though the original was published again. */
+  'knowledge.article-translation-confirmed': translationFacts,
+  /** The customers no longer read it in that language, and read the original. */
+  'knowledge.article-translation-withdrawn': translationFacts,
   /**
    * ADR-0170 §4, §7, §8, §10: which settings of the academy changed, by name (neither the name of the academy, its address nor a text of its certificates travels), whether the widget of the product offers articles before a
    * ticket now, whether its certificates may be public, and whether a company sees the progress of its people (absent in an event of before it could, which reads as off).

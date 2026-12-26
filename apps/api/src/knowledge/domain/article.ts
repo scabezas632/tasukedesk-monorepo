@@ -9,6 +9,8 @@ import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import type { ArticleFileKind } from './article-file.js';
 import { isReviewDay, REVIEW_MONTHS, reviewDayAfter } from './article-review.js';
 import type { ReviewDay } from './article-review.js';
+import { copyTranslation, sameTranslation } from './article-translation.js';
+import type { ArticleTranslation, TranslationContent } from './article-translation.js';
 import { ArticleArchivedError, ArticleNotArchivedError, ArticleNotPublishedError, ArticleWithoutChangesError, InvalidArticleError } from './article.errors.js';
 import type { ArticleField, ArticleFieldReason } from './article.errors.js';
 import { parseLine } from './text-line.js';
@@ -44,6 +46,12 @@ export const ARTICLE_ARCHIVED = 'knowledge.article-archived';
 export const ARTICLE_RESTORED = 'knowledge.article-restored';
 export const ARTICLE_RENEWED = 'knowledge.article-renewed';
 export const ARTICLE_REVIEW_CHANGED = 'knowledge.article-review-changed';
+// ADR-0172 §4: what happens to one language of it, which each of them names.
+export const ARTICLE_TRANSLATION_UPDATED = 'knowledge.article-translation-updated';
+export const ARTICLE_TRANSLATION_DRAFT_DISCARDED = 'knowledge.article-translation-draft-discarded';
+export const ARTICLE_TRANSLATION_PUBLISHED = 'knowledge.article-translation-published';
+export const ARTICLE_TRANSLATION_CONFIRMED = 'knowledge.article-translation-confirmed';
+export const ARTICLE_TRANSLATION_WITHDRAWN = 'knowledge.article-translation-withdrawn';
 
 /** What an author writes. Never in an event, a log or the audit trail. */
 export interface ArticleContent {
@@ -83,6 +91,10 @@ export interface ArticleSnapshot {
   lastNumber: number;
   /** ADR-0170 §5: its last publication with a change that matters to who had completed it, 0 for none. Whoever completed an earlier one is told that it changed since. */
   mattersSince: number;
+  /** ADR-0172 §1: what it says in other languages. `draft`, `published` and `mattersSince` are of the original one. */
+  translations: readonly ArticleTranslation[];
+  /** The version that the last change of anything but a translation made. */
+  changedIn: number;
   /** ADR-0170 §3: the person in charge, whoever wrote it first unless an editor names another. They may have left since: who reads it asks whether they still write in the product. */
   ownerId: string | null;
   /** There if, and only if, the article is `PUBLISHED`. */
@@ -127,8 +139,8 @@ export function articleFileIdsOf(text: string): ArticleFileIds {
   return { image: articleImagesOf(parsed.document), video: articleVideosOf(parsed.document) };
 }
 
-/** The content as a draft is stored, or the first rule it breaks. Only the title is needed: a draft may be left half written. */
-function parseDraft(content: ArticleContent): Result<ArticleContent, InvalidArticleError> {
+/** What is written in one language as a draft is stored, or the first rule it breaks. Only the title is needed: a draft may be left half written. */
+function parseWords(content: TranslationContent): Result<TranslationContent, InvalidArticleError> {
   const title = parseLine(content.title, MAX_ARTICLE_TITLE);
   if (title.isErr()) return invalid('title', title.unwrapErr());
   if (title.unwrap() === '') return invalid('title', 'REQUIRED');
@@ -136,14 +148,27 @@ function parseDraft(content: ArticleContent): Result<ArticleContent, InvalidArti
   if (summary.isErr()) return invalid('summary', summary.unwrapErr());
   const text = parseText(content.text);
   if (text.isErr()) return text;
+  return Ok({ title: title.unwrap(), summary: summary.unwrap(), text: text.unwrap() });
+}
+
+/** The whole of a draft of the original. */
+function parseDraft(content: ArticleContent): Result<ArticleContent, InvalidArticleError> {
+  const words = parseWords(content);
+  if (words.isErr()) return words;
   const topicIds = parseTopicIds(content.topicIds);
   if (topicIds.isErr()) return topicIds;
   if (!ARTICLE_LANGUAGES.includes(content.language)) return invalid('language', 'INVALID');
-  return Ok({ title: title.unwrap(), summary: summary.unwrap(), text: text.unwrap(), topicIds: topicIds.unwrap(), language: content.language });
+  return Ok({ ...words.unwrap(), topicIds: topicIds.unwrap(), language: content.language });
+}
+
+/** What the customers read is never half written: the first thing a draft lacks for it (ADR-0170 §1). */
+function parseWhole({ summary, text }: TranslationContent): Result<void, InvalidArticleError> {
+  if (summary === '') return invalid('summary', 'REQUIRED');
+  return text === '' ? invalid('text', 'REQUIRED') : Ok(undefined);
 }
 
 const sameContent = (a: ArticleContent, b: ArticleContent): boolean =>
-  a.title === b.title && a.summary === b.summary && a.text === b.text && a.language === b.language && a.topicIds.length === b.topicIds.length && a.topicIds.every((id, i) => b.topicIds[i] === id);
+  sameTranslation(a, b) && a.language === b.language && a.topicIds.length === b.topicIds.length && a.topicIds.every((id, i) => b.topicIds[i] === id);
 
 const copyContent = (content: ArticleContent): ArticleContent => ({ ...content, topicIds: [...content.topicIds] });
 const copyPublished = (published: PublishedArticle): PublishedArticle => ({ ...published, content: copyContent(published.content) });
@@ -151,6 +176,7 @@ const copyOf = (state: ArticleSnapshot): ArticleSnapshot => ({
   ...state,
   draft: state.draft === null ? null : copyContent(state.draft),
   published: state.published === null ? null : copyPublished(state.published),
+  translations: state.translations.map(copyTranslation),
 });
 
 const withoutTopic = (content: ArticleContent, topicId: string): ArticleContent => ({ ...content, topicIds: content.topicIds.filter((id) => id !== topicId) });
@@ -181,6 +207,8 @@ export class Article extends AggregateRoot<string> {
       published: null,
       lastNumber: 0,
       mattersSince: 0,
+      translations: [],
+      changedIn: 1,
       ownerId: agentId,
       reviewOn: null,
       createdAt: ctx.now,
@@ -219,9 +247,43 @@ export class Article extends AggregateRoot<string> {
     return [...(this.state.draft ?? this.state.published?.content)?.topicIds ?? []];
   }
 
-  /** The files it is, or would be, published with: those of the draft when there is one. */
-  get fileIds(): ArticleFileIds {
-    return articleFileIdsOf((this.state.draft ?? this.state.published?.content)?.text ?? '');
+  /** The language it is written in first: that of the draft when there is one. The others are translations of it (ADR-0172 §1). */
+  get language(): ArticleLanguage {
+    return (this.state.draft ?? this.state.published?.content)?.language ?? ARTICLE_LANGUAGES[0];
+  }
+
+  /** The languages the customers read it in, the original first. */
+  get publishedLanguages(): readonly ArticleLanguage[] {
+    const { published, translations } = this.state;
+    return published === null ? [] : [published.content.language, ...translations.flatMap((translation) => (translation.published === null ? [] : [translation.language]))];
+  }
+
+  /** ADR-0172 §2: what a customer who reads in this language is shown, if anything: the article in it while it is published, else the original. */
+  publishedIn(language?: ArticleLanguage): PublishedArticle | null {
+    const original = this.published;
+    const translated = original === null || language === undefined ? undefined : this.translationIn(language)?.published;
+    return original === null || translated === undefined || translated === null ? original : { ...translated, content: { ...translated.content, topicIds: original.content.topicIds, language: language as ArticleLanguage } };
+  }
+
+  /** What it says in another language, if somebody began it. */
+  translationIn(language: ArticleLanguage): ArticleTranslation | undefined {
+    const found = this.state.translations.find((translation) => translation.language === language);
+    return found === undefined ? undefined : copyTranslation(found);
+  }
+
+  /** The files it is, or would be, published with in a language, the original one unless it is said: those of the draft when there is one. */
+  fileIdsIn(language?: ArticleLanguage): ArticleFileIds {
+    const { draft, published } = language === undefined ? this.state : (this.translationIn(language) ?? { draft: null, published: null });
+    return articleFileIdsOf((draft ?? published?.content)?.text ?? '');
+  }
+
+  /**
+   * Whether what the caller wants to change was changed after the version they read (ADR-0172 §4): that translation, or without one all the rest of the article. So two people may write at
+   * once, each in a language. A version that was never there is one nobody read.
+   */
+  changedSince(version: number, language?: ArticleLanguage): boolean {
+    const changedIn = language === undefined ? this.state.changedIn : (this.translationIn(language)?.changedIn ?? 0);
+    return version > this.version || changedIn > version;
   }
 
   /** Replaces the whole draft. Written back as it is published, there is no draft left. Changes nothing, and records nothing, when it is what was already there. */
@@ -230,8 +292,9 @@ export class Article extends AggregateRoot<string> {
     const parsed = parseDraft(content);
     if (parsed.isErr()) return parsed;
     const next = parsed.unwrap();
-    const { draft, published } = this.state;
+    const { draft, published, translations } = this.state;
     const current = draft ?? published?.content;
+    if (translations.length > 0 && next.language !== current?.language) return invalid('language', 'INVALID'); // ADR-0172 §1: what is a translation now would have none to be of
     if (current !== undefined && sameContent(next, current)) return Ok(undefined);
     this.change({ draft: published !== null && sameContent(next, published.content) ? null : next }, ctx);
     this.emit(ARTICLE_UPDATED, ctx);
@@ -254,18 +317,18 @@ export class Article extends AggregateRoot<string> {
     if (this.state.status === ArticleStatus.ARCHIVED) return Err(new ArticleArchivedError());
     const { draft } = this.state;
     if (draft === null) return Err(new ArticleWithoutChangesError());
-    if (draft.summary === '') return invalid('summary', 'REQUIRED');
-    if (draft.text === '') return invalid('text', 'REQUIRED');
+    const whole = parseWhole(draft);
+    if (whole.isErr()) return whole;
     const number = this.state.lastNumber + 1;
     this.change({ status: ArticleStatus.PUBLISHED, draft: null, published: { number, content: draft, publishedAt: ctx.now, publishedBy: agentOf(ctx) }, lastNumber: number, mattersSince: changeMatters ? number : this.state.mattersSince, reviewOn: reviewDayAfter(ctx.now, REVIEW_MONTHS) }, ctx);
     this.emit(ARTICLE_PUBLISHED, ctx, { number });
     return Ok(undefined);
   }
 
-  /** The customers stop reading it. What it says stays as its draft: the changes that were pending, or what was published. */
+  /** The customers stop reading it, in every language. What it says stays as its draft: the changes that were pending, or what was published. */
   archive(ctx: DomainContext): Result<void, ArticleArchivedError> {
     if (this.state.status === ArticleStatus.ARCHIVED) return Err(new ArticleArchivedError());
-    this.change({ status: ArticleStatus.ARCHIVED, draft: this.state.draft ?? this.state.published?.content ?? null, published: null, reviewOn: null }, ctx);
+    this.change({ status: ArticleStatus.ARCHIVED, draft: this.state.draft ?? this.state.published?.content ?? null, published: null, translations: this.state.translations.map((translation) => this.withdrawn(translation)), reviewOn: null }, ctx);
     this.emit(ARTICLE_ARCHIVED, ctx);
     return Ok(undefined);
   }
@@ -283,7 +346,7 @@ export class Article extends AggregateRoot<string> {
     if (this.state.status !== ArticleStatus.PUBLISHED) return Err(new ArticleNotPublishedError());
     const reviewOn = reviewDayAfter(ctx.now, REVIEW_MONTHS);
     if (reviewOn === this.state.reviewOn) return Ok(undefined);
-    this.state = { ...this.state, reviewOn };
+    this.state = { ...this.state, reviewOn, changedIn: this.version + 1 };
     this.emit(ARTICLE_RENEWED, ctx, { reviewOn });
     return Ok(undefined);
   }
@@ -299,7 +362,7 @@ export class Article extends AggregateRoot<string> {
     } else if (reviewOn === null) return invalid('reviewOn', 'REQUIRED');
     else if (reviewOn !== this.state.reviewOn && !isReviewDay(reviewOn, ctx.now)) return invalid('reviewOn', 'INVALID'); // a day that passed stays while only the person changes
     if (ownerId === this.state.ownerId && reviewOn === this.state.reviewOn) return Ok(undefined);
-    this.state = { ...this.state, ownerId, reviewOn };
+    this.state = { ...this.state, ownerId, reviewOn, changedIn: this.version + 1 };
     this.emit(ARTICLE_REVIEW_CHANGED, ctx, { ownerId, reviewOn });
     return Ok(undefined);
   }
@@ -314,16 +377,106 @@ export class Article extends AggregateRoot<string> {
     if (id === undefined || ![draft, published?.content].some((content) => content?.topicIds.includes(id))) return;
     const nextPublished = published === null ? null : { ...published, content: withoutTopic(published.content, id) };
     const nextDraft = draft === null ? null : withoutTopic(draft, id);
-    this.state = { ...this.state, draft: nextDraft !== null && nextPublished !== null && sameContent(nextDraft, nextPublished.content) ? null : nextDraft, published: nextPublished };
+    this.state = { ...this.state, draft: nextDraft !== null && nextPublished !== null && sameContent(nextDraft, nextPublished.content) ? null : nextDraft, published: nextPublished, changedIn: this.version + 1 };
     this.emit(ARTICLE_UPDATED, ctx);
+  }
+
+  /** ADR-0172 §4: replaces the whole draft of a translation, or begins it, also before the original is published. As `saveDraft`: what is already there changes nothing. */
+  saveTranslation(language: ArticleLanguage, content: TranslationContent, ctx: DomainContext): Result<void, InvalidArticleError | ArticleArchivedError> {
+    if (this.state.status === ArticleStatus.ARCHIVED) return Err(new ArticleArchivedError());
+    const originals = [this.state.draft?.language, this.state.published?.content.language];
+    if (!ARTICLE_LANGUAGES.includes(language) || originals.includes(language)) return invalid('language', 'INVALID');
+    const parsed = parseWords(content);
+    if (parsed.isErr()) return parsed;
+    const next = parsed.unwrap();
+    const { draft = null, published = null, basedOn = 0, mattersSince = 0 } = this.translationIn(language) ?? {};
+    const current = draft ?? published?.content;
+    if (current !== undefined && sameTranslation(next, current)) return Ok(undefined);
+    this.changeTranslation({ language, draft: published !== null && sameTranslation(next, published.content) ? null : next, published, basedOn, mattersSince }, ctx);
+    this.emit(ARTICLE_TRANSLATION_UPDATED, ctx, { language });
+    return Ok(undefined);
+  }
+
+  /** Back to what the customers read in that language; one they never read is taken away whole. */
+  discardTranslation(language: ArticleLanguage, ctx: DomainContext): Result<void, ArticleWithoutChangesError> {
+    const translation = this.translationIn(language);
+    if (translation === undefined || translation.draft === null) return Err(new ArticleWithoutChangesError());
+    this.changeTranslation({ ...translation, draft: null }, ctx);
+    this.emit(ARTICLE_TRANSLATION_DRAFT_DISCARDED, ctx, { language });
+    return Ok(undefined);
+  }
+
+  /**
+   * ADR-0172 §4: the draft of a translation becomes what the customers read in that language, once they read the original. `original`: the publication of the original that whoever publishes it
+   * had in front, so one that came after leaves it «Por actualizar». Who had completed the article is asked nothing for it, and its review stays when it was.
+   */
+  publishTranslation(
+    language: ArticleLanguage,
+    { original, changeMatters = false }: { readonly original: number; readonly changeMatters?: boolean | undefined },
+    ctx: DomainContext,
+  ): Result<void, InvalidArticleError | ArticleNotPublishedError | ArticleWithoutChangesError> {
+    if (this.state.published === null) return Err(new ArticleNotPublishedError());
+    const translation = this.translationIn(language);
+    if (translation === undefined || translation.draft === null) return Err(new ArticleWithoutChangesError());
+    const whole = parseWhole(translation.draft);
+    if (whole.isErr()) return whole;
+    const number = this.state.lastNumber + 1;
+    this.changeTranslation(
+      {
+        language,
+        draft: null,
+        published: { number, content: translation.draft, publishedAt: ctx.now, publishedBy: agentOf(ctx) },
+        basedOn: Math.min(original, this.state.published.number),
+        mattersSince: changeMatters ? number : translation.mattersSince,
+      },
+      ctx,
+    );
+    this.state = { ...this.state, lastNumber: number };
+    this.emit(ARTICLE_TRANSLATION_PUBLISHED, ctx, { language, number });
+    return Ok(undefined);
+  }
+
+  /** ADR-0172 §4, «Sigue al día»: what changed in the original changes nothing in this language. Nothing is published and nobody wrote anything. */
+  confirmTranslation(language: ArticleLanguage, { original }: { readonly original: number }, ctx: DomainContext): Result<void, ArticleNotPublishedError> {
+    const translation = this.translationIn(language);
+    if (this.state.published === null || translation === undefined || translation.published === null) return Err(new ArticleNotPublishedError());
+    const basedOn = Math.min(original, this.state.published.number);
+    if (basedOn <= translation.basedOn) return Ok(undefined);
+    this.setTranslation({ ...translation, basedOn });
+    this.emit(ARTICLE_TRANSLATION_CONFIRMED, ctx, { language });
+    return Ok(undefined);
+  }
+
+  /** ADR-0172 §1: the customers stop reading that language and read the original. What it says stays as its draft. */
+  withdrawTranslation(language: ArticleLanguage, ctx: DomainContext): Result<void, ArticleNotPublishedError> {
+    const translation = this.translationIn(language);
+    if (translation === undefined || translation.published === null) return Err(new ArticleNotPublishedError());
+    this.changeTranslation(this.withdrawn(translation), ctx);
+    this.emit(ARTICLE_TRANSLATION_WITHDRAWN, ctx, { language });
+    return Ok(undefined);
   }
 
   toSnapshot(): ArticleSnapshot {
     return copyOf({ ...this.state, version: this.version });
   }
 
-  private change(next: Partial<Pick<ArticleSnapshot, 'status' | 'draft' | 'published' | 'lastNumber' | 'mattersSince' | 'reviewOn'>>, ctx: DomainContext): void {
-    this.state = { ...this.state, ...next, updatedAt: ctx.now, updatedBy: agentOf(ctx) };
+  private change(next: Partial<Pick<ArticleSnapshot, 'status' | 'draft' | 'published' | 'lastNumber' | 'mattersSince' | 'reviewOn' | 'translations'>>, ctx: DomainContext): void {
+    this.state = { ...this.state, ...next, changedIn: this.version + 1, updatedAt: ctx.now, updatedBy: agentOf(ctx) };
+  }
+
+  private withdrawn(translation: ArticleTranslation): ArticleTranslation {
+    return { ...translation, draft: translation.draft ?? translation.published?.content ?? null, published: null, changedIn: this.version + 1 };
+  }
+
+  private changeTranslation(next: Omit<ArticleTranslation, 'changedIn'>, ctx: DomainContext): void {
+    this.setTranslation(next);
+    this.state = { ...this.state, updatedAt: ctx.now, updatedBy: agentOf(ctx) };
+  }
+
+  /** One that says nothing, neither written nor published, is none. */
+  private setTranslation(next: Omit<ArticleTranslation, 'changedIn'>): void {
+    const others = this.state.translations.filter(({ language }) => language !== next.language);
+    this.state = { ...this.state, translations: next.draft === null && next.published === null ? others : [...others, { ...next, changedIn: this.version + 1 }] };
   }
 
   private emit(type: string, ctx: DomainContext, facts: Readonly<Record<string, number | string | null>> = {}): void {

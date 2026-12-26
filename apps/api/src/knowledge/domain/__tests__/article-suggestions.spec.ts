@@ -28,7 +28,7 @@ describe('the articles suggested before a ticket', () => {
     const terms = new Map<string, ArticleTerms>();
     const articles = Object.entries(written).map(([id, { title = id, summary = '', text = '', topicIds = [], language = 'es', reviewOn = '2027-06-24', publishedAt = NOW }]): SuggestableArticle => {
       terms.set(id, articleTermsOf({ title, summary, text }));
-      return { id, number: 1, mattersSince: 0, title, summary, topicIds, language, reviewOn, publishedAt };
+      return { id, number: 1, mattersSince: 0, title, summary, topicIds, language, reviewOn, publishedAt, translations: [] };
     });
     return (query: { topicId?: string; text?: string; language?: 'es' | 'en' }) =>
       suggestArticles({ articles, topics, topicId: query.topicId, terms: termsOf(query.text ?? ''), articleTerms: (id) => terms.get(id), language: query.language, at: NOW }).map((article) => article.id);

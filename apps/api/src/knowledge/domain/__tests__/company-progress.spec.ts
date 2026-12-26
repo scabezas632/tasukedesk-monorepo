@@ -7,7 +7,7 @@ import { NO_PROGRESS } from '../learning-progress.js';
 import type { LearningProgress } from '../learning-progress.js';
 
 const day = (date: number): Date => new Date(Date.UTC(2027, 0, date));
-const article = (id: string): SuggestableArticle => ({ id, number: 5, mattersSince: 0, title: `Sobre ${id}`, summary: 's', topicIds: [], language: 'es', publishedAt: day(1), reviewOn: '2027-07-01' });
+const article = (id: string): SuggestableArticle => ({ id, number: 5, mattersSince: 0, title: `Sobre ${id}`, summary: 's', topicIds: [], language: 'es', publishedAt: day(1), reviewOn: '2027-07-01', translations: [] });
 const path = (overrides: Partial<PublishedPath> = {}): PublishedPath => ({ id: 'path', productId: 'help', title: 'Primeros pasos', description: 'd', articleIds: ['enter', 'keys'], certificate: true, ...overrides });
 const academy = (overrides: Partial<OfferedAcademy> = {}): OfferedAcademy => ({ articles: new Map([['help', [article('enter'), article('keys')]], ['billing', [article('pay')]]]), paths: [path()], exams: new Map(), ...overrides });
 const endsWithExam = { exams: new Map([['path', { id: 'path', questionCount: 2, passMark: 80 }]]) };

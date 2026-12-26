@@ -1,6 +1,7 @@
 import type { ArticleFileKind } from '../../src/knowledge/domain/article-file.js';
 import { Article, articleFileIdsOf } from '../../src/knowledge/domain/article.js';
 import type { ArticleContent, ArticleSnapshot } from '../../src/knowledge/domain/article.js';
+import type { TranslationContent } from '../../src/knowledge/domain/article-translation.js';
 import type { ArticleHead, ArticleListRow, ArticleRepository, ArticleVersion, ArticleVersionRepository } from '../../src/knowledge/domain/article.repository.js';
 import { ConcurrencyError } from '../../src/shared/kernel/domain-error.js';
 import type { DomainEvent } from '../../src/shared/kernel/domain-event.js';
@@ -12,7 +13,7 @@ import { TenantRows } from '../in-memory/tenant-rows.js';
 const headOf = ({ title, summary, topicIds, language }: ArticleContent): ArticleHead => ({ title, summary, topicIds: [...topicIds], language });
 
 /** Of the files asked for, those these contents name. */
-const namedIn = (contents: ReadonlyArray<ArticleContent | null | undefined>, kind: ArticleFileKind, asked: readonly string[]): readonly string[] => {
+const namedIn = (contents: ReadonlyArray<TranslationContent | null | undefined>, kind: ArticleFileKind, asked: readonly string[]): readonly string[] => {
   const named = new Set(contents.flatMap((content) => articleFileIdsOf(content?.text ?? '')[kind]));
   return asked.filter((id) => named.has(id));
 };
@@ -43,7 +44,7 @@ export class InMemoryArticleRepository implements ArticleRepository {
   }
 
   listByProduct(productId: string): Promise<readonly ArticleListRow[]> {
-    const rows = this.of(productId).map(({ id, productId: product, status, ownerId, reviewOn, updatedAt, updatedBy, draft, published }): ArticleListRow => ({
+    const rows = this.of(productId).map(({ id, productId: product, status, ownerId, reviewOn, updatedAt, updatedBy, draft, published, translations }): ArticleListRow => ({
       id,
       productId: product,
       status,
@@ -53,20 +54,41 @@ export class InMemoryArticleRepository implements ArticleRepository {
       updatedBy,
       draft: draft === null ? null : headOf(draft),
       published: published === null ? null : { ...published, content: headOf(published.content) },
+      translations: translations.map((translation) => ({ language: translation.language, basedOn: translation.basedOn, hasDraft: translation.draft !== null, published: translation.published === null ? null : { number: translation.published.number } })),
     }));
     return Promise.resolve(rows.sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime() || (a.id < b.id ? 1 : -1)));
   }
 
   listPublished(productId: string): ReturnType<ArticleRepository['listPublished']> {
     return Promise.resolve(
-      this.of(productId).flatMap(({ id, published, mattersSince, reviewOn }) => (published === null || reviewOn === null ? [] : [{ id, number: published.number, mattersSince, ...headOf(published.content), publishedAt: published.publishedAt, reviewOn }])),
+      this.of(productId).flatMap(({ id, published, mattersSince, reviewOn, translations }) =>
+        published === null || reviewOn === null
+          ? []
+          : [
+              {
+                id,
+                number: published.number,
+                mattersSince,
+                ...headOf(published.content),
+                publishedAt: published.publishedAt,
+                reviewOn,
+                translations: translations.flatMap(({ language, mattersSince: since, published: text }) => (text === null ? [] : [{ language, number: text.number, mattersSince: since, title: text.content.title, summary: text.content.summary }])),
+              },
+            ],
+      ),
     );
   }
 
   publishedContents(productId: string, articleIds: readonly string[]): ReturnType<ArticleRepository['publishedContents']> {
     const asked = new Set(articleIds.map((id) => canonicalUuid(id)));
     this.textsRead.push(...this.of(productId).filter((row) => asked.has(row.id)).map((row) => row.id));
-    return Promise.resolve(this.of(productId).flatMap(({ id, published }) => (published !== null && asked.has(id) ? [{ id, number: published.number, content: published.content }] : [])));
+    return Promise.resolve(
+      this.of(productId).flatMap(({ id, published, translations }) => {
+        if (published === null || !asked.has(id)) return [];
+        const every = [{ language: published.content.language, published }, ...translations];
+        return every.flatMap(({ language, published: text }) => (text === null ? [] : [{ id, number: text.number, language, content: { title: text.content.title, summary: text.content.summary, text: text.content.text } }]));
+      }),
+    );
   }
 
   idsNamingTopic(productId: string, topicId: string): Promise<readonly string[]> {
@@ -76,11 +98,15 @@ export class InMemoryArticleRepository implements ArticleRepository {
   }
 
   publishesFile(productId: string, kind: ArticleFileKind, fileId: string): Promise<boolean> {
-    return Promise.resolve(namedIn(this.of(productId).map((row) => row.published?.content), kind, [canonicalUuid(fileId) ?? '']).length > 0);
+    return Promise.resolve(namedIn(this.inEveryLanguage(productId).map((row) => row.published?.content), kind, [canonicalUuid(fileId) ?? '']).length > 0);
   }
 
   filesNamed(productId: string, kind: ArticleFileKind, fileIds: readonly string[]): Promise<readonly string[]> {
-    return Promise.resolve(namedIn(this.of(productId).flatMap((row) => [row.draft, row.published?.content]), kind, fileIds));
+    return Promise.resolve(namedIn(this.inEveryLanguage(productId).flatMap((row) => [row.draft, row.published?.content]), kind, fileIds));
+  }
+
+  private inEveryLanguage(productId: string): Array<{ readonly draft: TranslationContent | null; readonly published: { readonly content: TranslationContent } | null }> {
+    return this.of(productId).flatMap((row) => [row, ...row.translations]);
   }
 
   private of(productId: string): ArticleSnapshot[] {

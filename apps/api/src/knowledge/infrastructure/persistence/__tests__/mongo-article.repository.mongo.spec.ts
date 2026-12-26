@@ -57,6 +57,21 @@ describe('the Mongo stores of the articles', () => {
 
   articleStoreContract(() => Promise.resolve({ articles, versions: new MongoArticleVersionRepository(scoped(versionDocs)), editing: new MongoArticleEditingStore(scoped(editorDocs)), reset, events }));
 
+  it('reads an article of before there were translations: it has none, and what changed last is all of it (ADR-0172 §9)', async () => {
+    await reset();
+    const article = expectOk(Article.create({ productId: PRODUCT, content: { title: 'Uno', summary: 'S', text: 'T', topicIds: [TOPIC], language: 'es' } }, ctx()));
+    expectOk(await articles.save(article));
+    await docs.updateOne({}, { $unset: { translations: 1, changedIn: 1 }, $set: { version: 4 } });
+    const before = (await articles.findById(article.id)).unwrap();
+    expect(before.toSnapshot()).toMatchObject({ version: 4, translations: [], changedIn: 4 });
+    expect([before.changedSince(3), before.changedSince(4), before.changedSince(3, 'en')]).toEqual([true, false, false]);
+    expect((await articles.listByProduct(PRODUCT))[0]?.translations).toEqual([]);
+    expectOk(before.publish(ctx()));
+    expectOk(before.saveTranslation('en', { title: 'One', summary: 'S', text: 'T' }, ctx()));
+    expectOk(await articles.save(before));
+    expect((await articles.findById(article.id)).unwrap().toSnapshot()).toMatchObject({ version: 5, changedIn: 5, translations: [{ language: 'en', changedIn: 5 }] });
+  });
+
   it('forgets who is editing by itself', async () => {
     expect((await editorDocs.collection.indexes()).find((index) => index.key['until'] === 1)).toMatchObject({ expireAfterSeconds: 0 });
   });

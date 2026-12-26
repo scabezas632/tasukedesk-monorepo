@@ -10,6 +10,8 @@ import type { ArticleListRow, ArticleRepository, ArticleVersionRepository } from
 import type { KnowledgeSettingsRepository } from '../domain/knowledge-settings.repository.js';
 import type { LearningPathRepository } from '../domain/learning-path.repository.js';
 import type { ArticleVideoRepository } from '../domain/article-video.repository.js';
+import { isOutdated } from '../domain/article-translation.js';
+import type { ArticleTranslation, PublishedTranslation, TranslationContent } from '../domain/article-translation.js';
 import { ArticleStatus } from '../domain/article.js';
 import type { ArticleContent, ArticleLanguage, ArticleSnapshot, PublishedArticle } from '../domain/article.js';
 import { byTitle } from '../domain/topic-shelves.js';
@@ -50,6 +52,15 @@ export interface ArticleReviewView {
   readonly state: ArticleReviewState | null;
 }
 
+/** A translation of an article in its list. Whoever only reads is told of the published ones, and nothing of what the team has pending. */
+export interface ArticleTranslationItem {
+  readonly language: ArticleLanguage;
+  readonly hasDraft: boolean;
+  readonly published: boolean;
+  /** «Por actualizar» (ADR-0172 §4). */
+  readonly outdated: boolean;
+}
+
 export interface ArticleListItem {
   readonly id: string;
   readonly status: ArticleStatus;
@@ -65,10 +76,21 @@ export interface ArticleListItem {
   readonly updatedBy: ArticlePerson | null;
   /** `null` for whoever only reads. */
   readonly review: ArticleReviewView | null;
+  /** The other languages it is written in (ADR-0172 §1). */
+  readonly translations: readonly ArticleTranslationItem[];
 }
 
 /** What an article says, with how long the videos of its text last. */
 export type ArticleContentView = ArticleContent & { readonly videos: readonly ArticleVideoLength[] };
+export type TranslationContentView = TranslationContent & { readonly videos: readonly ArticleVideoLength[] };
+
+/** The article in another language, as whoever may see it sees it. */
+export interface ArticleTranslationView {
+  readonly language: ArticleLanguage;
+  readonly draft: TranslationContentView | null;
+  readonly published: (Omit<PublishedTranslation, 'content' | 'publishedBy'> & { readonly content: TranslationContentView; readonly publishedBy: ArticlePerson | null }) | null;
+  readonly outdated: boolean;
+}
 
 export type PublishedArticleView = Omit<PublishedArticle, 'content' | 'publishedBy'> & { readonly content: ArticleContentView; readonly publishedBy: ArticlePerson | null };
 
@@ -95,10 +117,13 @@ export interface ArticleView {
   readonly review: ArticleReviewView | null;
   /** `null` for whoever only reads, and while the article is not published. */
   readonly places: ArticlePlaces | null;
+  readonly translations: readonly ArticleTranslationView[];
 }
 
 export interface ArticleVersionListItem {
   readonly number: number;
+  /** The one that was published: each language is published apart, and all are counted together (ADR-0172 §9). */
+  readonly language: ArticleLanguage;
   readonly title: string;
   readonly publishedAt: Date;
   readonly publishedBy: ArticlePerson | null;
@@ -130,6 +155,9 @@ const noReview: ReviewOf = () => null;
 const asPublished = <T extends Pick<ArticleSnapshot, 'updatedAt' | 'updatedBy'> & { readonly draft: unknown; readonly published: Pick<PublishedArticle, 'publishedAt' | 'publishedBy'> | null }>(row: T): T =>
   row.published === null ? row : { ...row, draft: null, updatedAt: row.published.publishedAt, updatedBy: row.published.publishedBy };
 
+/** And of its translations. */
+const translationsAsPublished = (translations: readonly ArticleTranslation[]): readonly ArticleTranslation[] => translations.filter(({ published }) => published !== null).map((translation) => ({ ...translation, draft: null }));
+
 /** ADR-0170 §9: the articles of a product, the last changed first. Those who write see all of them; whoever only reads, the published ones as the customers read them. */
 export class ListArticles {
   constructor(private readonly deps: Pick<ArticleReadingDeps, 'articles' | 'names' | 'authors' | 'clock' | 'policy'>) {}
@@ -141,11 +169,11 @@ export class ListArticles {
     const writes = this.deps.policy.allows(query.actor, productId, 'AUTHOR');
     const rows = writes ? all : all.filter((row) => row.published !== null).map(asPublished).sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
     const [personOf, reviewOf] = await Promise.all([peopleOf(this.deps.names, rows.map((row) => row.updatedBy)), writes ? reviewsIn(this.deps, productId) : noReview]);
-    return Ok(rows.flatMap((row) => itemOf(row, personOf, reviewOf)));
+    return Ok(rows.flatMap((row) => itemOf(row, personOf, reviewOf, writes)));
   }
 }
 
-function itemOf(row: ArticleListRow, personOf: PersonOf, reviewOf: ReviewOf): ArticleListItem[] {
+function itemOf(row: ArticleListRow, personOf: PersonOf, reviewOf: ReviewOf, writes: boolean): ArticleListItem[] {
   const head = row.draft ?? row.published?.content;
   if (head === undefined) return []; // an article always has one of the two
   return [
@@ -160,12 +188,16 @@ function itemOf(row: ArticleListRow, personOf: PersonOf, reviewOf: ReviewOf): Ar
       updatedAt: row.updatedAt,
       updatedBy: personOf(row.updatedBy),
       review: reviewOf(row),
+      translations: row.translations.flatMap((translation) => {
+        const published = translation.published !== null;
+        return writes || published ? [{ language: translation.language, hasDraft: writes && translation.hasDraft, published, outdated: writes && isOutdated(row, translation) }] : [];
+      }),
     },
   ];
 }
 
 /** Adds the lengths of the videos to contents of one product, read at once. */
-async function withVideos(deps: Pick<ArticleReadingDeps, 'videos'>, productId: string, contents: ReadonlyArray<ArticleContent | null | undefined>): Promise<(content: ArticleContent) => ArticleContentView> {
+async function withVideos(deps: Pick<ArticleReadingDeps, 'videos'>, productId: string, contents: ReadonlyArray<TranslationContent | null | undefined>): Promise<<C extends TranslationContent>(content: C) => C & Pick<ArticleContentView, 'videos'>> {
   const lengthsOf = await videoLengthsIn(deps.videos, productId, contents.flatMap((content) => content?.text ?? []));
   return (content) => ({ ...content, videos: lengthsOf(content.text) });
 }
@@ -195,10 +227,11 @@ export class GetArticle {
     // The version moves with every saved draft: whoever only reads is given the number of the publication, and names no version in any change.
     const writes = this.deps.policy.allows(query.actor, snapshot.productId, 'AUTHOR');
     const { id, productId, version, status, draft, published, updatedAt, updatedBy } = writes ? snapshot : asPublished({ ...snapshot, version: snapshot.published?.number ?? 0 });
+    const translations = writes ? snapshot.translations : translationsAsPublished(snapshot.translations);
     const [personOf, reviewOf, viewOf, places] = await Promise.all([
-      peopleOf(this.deps.names, [updatedBy, published?.publishedBy]),
+      peopleOf(this.deps.names, [updatedBy, published?.publishedBy, ...translations.map((translation) => translation.published?.publishedBy)]),
       writes ? reviewsIn(this.deps, productId) : noReview,
-      withVideos(this.deps, productId, [draft, published?.content]),
+      withVideos(this.deps, productId, [draft, published?.content, ...translations.flatMap((translation) => [translation.draft, translation.published?.content])]),
       writes && status === ArticleStatus.PUBLISHED ? placesOf(this.deps, snapshot) : null,
     ]);
     return Ok({
@@ -212,6 +245,12 @@ export class GetArticle {
       updatedBy: personOf(updatedBy),
       review: reviewOf(snapshot),
       places,
+      translations: translations.map((translation) => ({
+        language: translation.language,
+        draft: translation.draft === null ? null : viewOf(translation.draft),
+        published: translation.published === null ? null : { ...translation.published, content: viewOf(translation.published.content), publishedBy: personOf(translation.published.publishedBy) },
+        outdated: writes && isOutdated(snapshot, translation),
+      })),
     });
   }
 }
@@ -225,7 +264,7 @@ export class ListArticleVersions {
     if (loaded.isErr()) return loaded;
     const versions = await this.deps.versions.listOf(loaded.unwrap().id);
     const personOf = await peopleOf(this.deps.names, versions.map((version) => version.publishedBy));
-    return Ok(versions.map(({ number, content, publishedAt, publishedBy }) => ({ number, title: content.title, publishedAt, publishedBy: personOf(publishedBy) })));
+    return Ok(versions.map(({ number, content, publishedAt, publishedBy }) => ({ number, language: content.language, title: content.title, publishedAt, publishedBy: personOf(publishedBy) })));
   }
 }
 

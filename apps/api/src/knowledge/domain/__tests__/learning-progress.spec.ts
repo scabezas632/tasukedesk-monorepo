@@ -4,7 +4,7 @@ import { completionOf, NO_PROGRESS, walkOf } from '../learning-progress.js';
 import type { LearningProgress } from '../learning-progress.js';
 
 const day = (date: number): Date => new Date(Date.UTC(2027, 0, date));
-const article = (id: string, mattersSince = 0): SuggestableArticle => ({ id, number: 5, mattersSince, title: id, summary: 's', topicIds: [], language: 'es', publishedAt: day(1), reviewOn: '2027-07-01' });
+const article = (id: string, mattersSince = 0): SuggestableArticle => ({ id, number: 5, mattersSince, title: id, summary: 's', topicIds: [], language: 'es', publishedAt: day(1), reviewOn: '2027-07-01', translations: [] });
 const readable = (...ids: readonly string[]): ReadonlyMap<string, SuggestableArticle> => new Map(ids.map((id) => [id, article(id)]));
 /** What a person completed, each article on the day given, the paths they finished and the exams they passed. */
 const progress = (articles: Readonly<Record<string, number>>, paths: Readonly<Record<string, number>> = {}, exams: Readonly<Record<string, number>> = {}): LearningProgress => ({

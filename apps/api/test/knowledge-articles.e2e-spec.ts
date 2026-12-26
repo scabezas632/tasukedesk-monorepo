@@ -117,6 +117,43 @@ describe('the articles of Dojo through the app (ADR-0170 §1)', () => {
     await create(author, { status: 'PUBLISHED' }).expect(422);
   });
 
+  it('has a text per language, each published on its own, and tells which one was left behind (ADR-0172 §1, §4)', async () => {
+    const id = await created();
+    const english = { title: 'Canary article in English', summary: 'The steps', text: 'Canary article **in English**' };
+    const translation = `/v1/knowledge/articles/${id}/translations/en`;
+    const translate = (who: Headers, expectedVersion: number, overrides: object = {}) => w.as(w.http.put(`${translation}/draft`), who).send({ ...english, ...overrides, expectedVersion });
+    const actOn = (who: Headers, action: string, body: object) => w.as(w.http.post(`${translation}/${action}`), who).send(body);
+    expect((await translate(author, 1).expect(200)).body).toEqual({ version: 2 });
+    expect(w.problem(await actOn(editor, 'publish', { expectedVersion: 2, original: 1 }).expect(409)).code).toBe('ARTICLE_NOT_PUBLISHED'); // the original goes first
+    await act(editor, id, 'publish', 2).expect(200);
+    expect(w.problem(await actOn(author, 'publish', { expectedVersion: 3, original: 1 }).expect(403)).code).toBe('ARTICLE_NOT_ALLOWED');
+    await actOn(editor, 'publish', { expectedVersion: 3, original: 1 }).expect(200);
+    const reader = w.agent(w.ada);
+    expect((await article(reader, id)).translations).toMatchObject([{ language: 'en', draft: null, published: { number: 2, content: { title: english.title } }, outdated: false }]);
+
+    await save(author, id, 4, { title: 'Otro título' }).expect(200);
+    await translate(author, 4, { title: 'Second title' }).expect(200); // both at once: neither writes over the other
+    expect(await article(author, id)).toMatchObject({ version: 6, draft: { title: 'Otro título' }, translations: [{ draft: { title: 'Second title' } }] });
+    await actOn(author, 'discard-draft', { expectedVersion: 6 }).expect(200);
+    await act(editor, id, 'publish', 7).expect(200);
+    expect(await list(author)).toMatchObject([{ id, translations: [{ language: 'en', hasDraft: false, published: true, outdated: true }] }]);
+    expect(await list(reader)).toMatchObject([{ id, translations: [{ language: 'en', outdated: false }] }]); // it is for whoever writes
+    await actOn(editor, 'confirm', { expectedVersion: 8, original: 3 }).expect(200);
+    expect(await list(author)).toMatchObject([{ id, translations: [{ language: 'en', outdated: false }] }]);
+
+    const versions = articleVersionListSchema.parse((await w.as(w.http.get(`/v1/knowledge/articles/${id}/versions`), author).expect(200)).body).items;
+    expect(versions.map(({ number, language }) => [number, language])).toEqual([[3, 'es'], [2, 'en'], [1, 'es']]);
+    await actOn(editor, 'withdraw', { expectedVersion: 9 }).expect(200);
+    expect(await article(author, id)).toMatchObject({ status: 'PUBLISHED', translations: [{ draft: { title: english.title }, published: null }] });
+    expect((await article(reader, id)).translations).toEqual([]);
+    await w.as(w.http.put(`/v1/knowledge/articles/${id}/translations/pt/draft`), author).send({ ...english, expectedVersion: 10 }).expect(422);
+
+    await w.dispatcher.drain();
+    const kept = [await w.connection.collection('audit_entries').find({ eventType: /^knowledge\./ }).toArray(), await w.connection.collection('outbox').find({ type: /^knowledge\./ }).toArray()];
+    expect(JSON.stringify(kept)).toContain('knowledge.article-translation-published');
+    for (const secret of ['Canary article', 'The steps', 'Second title']) expect(JSON.stringify(kept)).not.toContain(secret);
+  });
+
   it('is reviewed in time by who is in charge, who is nobody once they lose their role (ADR-0170 §3)', async () => {
     const id = await created();
     await act(editor, id, 'publish', 1).expect(200);

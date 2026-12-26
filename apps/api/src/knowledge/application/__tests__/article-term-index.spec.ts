@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import type { ArticleContent } from '../../domain/article.js';
 import { ArticleTermIndex } from '../article-term-index.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
@@ -11,7 +10,7 @@ describe('the words of the articles kept in memory', () => {
     const numbers = new Map(Object.keys(texts).map((id) => [id, 1]));
     const publishedContents = (_product: string, ids: readonly string[]) => {
       reads.push(ids);
-      return Promise.resolve(ids.map((id) => ({ id, number: numbers.get(id) ?? 1, content: { title: texts[id] ?? '', summary: '', text: '', topicIds: [], language: 'es' } satisfies ArticleContent })));
+      return Promise.resolve(ids.map((id) => ({ id, number: numbers.get(id) ?? 1, language: 'es' as const, content: { title: texts[id] ?? '', summary: '', text: '' } })));
     };
     return { reads, numbers, publishedContents, heads: (...ids: string[]) => ids.map((id) => ({ id, number: 1 })) };
   };

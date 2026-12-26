@@ -112,17 +112,17 @@ describe('Article', () => {
       expect(created({ text }).toSnapshot().draft?.text).toBe(text);
       expect(articleFileIdsOf(text)).toEqual({ image: [IMAGE_B, IMAGE_A], video: [VIDEO_B, VIDEO_A] });
       expect(articleFileIdsOf('')).toEqual({ image: [], video: [] });
-      expect(created({ text: filesText('attachment', MAX_ARTICLE_IMAGES) }).fileIds.image).toHaveLength(MAX_ARTICLE_IMAGES);
-      expect(created({ text: filesText('video', MAX_ARTICLE_VIDEOS) }).fileIds.video).toHaveLength(MAX_ARTICLE_VIDEOS);
+      expect(created({ text: filesText('attachment', MAX_ARTICLE_IMAGES) }).fileIdsIn().image).toHaveLength(MAX_ARTICLE_IMAGES);
+      expect(created({ text: filesText('video', MAX_ARTICLE_VIDEOS) }).fileIdsIn().video).toHaveLength(MAX_ARTICLE_VIDEOS);
     });
 
     it('names the files it is, or would be, published with', () => {
       const article = created({ text: `![Foto](attachment:${IMAGE_A})` });
-      expect(article.fileIds).toEqual({ image: [IMAGE_A], video: [] });
+      expect(article.fileIdsIn()).toEqual({ image: [IMAGE_A], video: [] });
       expectOk(article.publish(ctx()));
-      expect(article.fileIds).toEqual({ image: [IMAGE_A], video: [] });
+      expect(article.fileIdsIn()).toEqual({ image: [IMAGE_A], video: [] });
       expectOk(article.saveDraft(content({ text: `![Foto](video:${VIDEO_A})` }), ctx()));
-      expect(article.fileIds).toEqual({ image: [], video: [VIDEO_A] });
+      expect(article.fileIdsIn()).toEqual({ image: [], video: [VIDEO_A] });
     });
 
     it('refuses a product that is not an id', () => {

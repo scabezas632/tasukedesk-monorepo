@@ -9,7 +9,7 @@ const topics = [
   { id: 'two-steps', parentTopicId: 'passwords' },
   { id: 'billing', parentTopicId: null },
 ];
-const article = (id: string, topicIds: readonly string[], overrides: Partial<SuggestableArticle> = {}): SuggestableArticle => ({ id, number: 1, mattersSince: 0, title: id, summary: '', topicIds, language: 'es', reviewOn: '2027-06-24', publishedAt: NOW, ...overrides });
+const article = (id: string, topicIds: readonly string[], overrides: Partial<SuggestableArticle> = {}): SuggestableArticle => ({ id, number: 1, mattersSince: 0, title: id, summary: '', topicIds, language: 'es', reviewOn: '2027-06-24', publishedAt: NOW, translations: [], ...overrides });
 
 /** ADR-0170 §4: what an agent is offered to put in a reply before looking for anything. */
 describe('the articles for a reply', () => {

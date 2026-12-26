@@ -209,8 +209,8 @@ describe('the articles of a product (ADR-0170 §1, §9)', () => {
       await publish(articleId);
       const listed = expectOk(await new ListArticleVersions(reading()).execute({ actor: author, articleId }));
       expect(listed).toEqual([
-        { number: 2, title: 'La segunda', publishedAt: clock.now(), publishedBy: { agentId: LUIS, displayName: 'Luis Mora' } },
-        { number: 1, title: 'Cambiar la clave', publishedAt: new Date('2026-12-24T12:00:00.000Z'), publishedBy: { agentId: LUIS, displayName: 'Luis Mora' } },
+        { number: 2, language: 'es', title: 'La segunda', publishedAt: clock.now(), publishedBy: { agentId: LUIS, displayName: 'Luis Mora' } },
+        { number: 1, language: 'es', title: 'Cambiar la clave', publishedAt: new Date('2026-12-24T12:00:00.000Z'), publishedBy: { agentId: LUIS, displayName: 'Luis Mora' } },
       ]);
       expect(expectOk(await new GetArticleVersion(reading()).execute({ actor: author, articleId, number: 1 }))).toMatchObject({ number: 1, content: content() });
       expectErr(await new GetArticleVersion(reading()).execute({ actor: author, articleId, number: 3 }), ArticleNotFoundError);
@@ -385,7 +385,7 @@ describe('the articles of a product (ADR-0170 §1, §9)', () => {
       const at = new Date('2026-12-24T12:00:00.000Z');
       const by = { agentId: LUIS, displayName: 'Luis Mora' };
       expect(expectOk(await new ListArticles(reading()).execute({ actor: reader, productId: PRODUCT }))).toEqual([
-        { id: articleId, status: 'PUBLISHED', title: 'Cambiar la clave', topicIds: [TOPIC], language: 'es', hasDraft: false, publishedAt: at, updatedAt: at, updatedBy: by, review: null },
+        { id: articleId, status: 'PUBLISHED', title: 'Cambiar la clave', topicIds: [TOPIC], language: 'es', hasDraft: false, publishedAt: at, updatedAt: at, updatedBy: by, review: null, translations: [] },
       ]);
       expect(expectOk(await new GetArticle(reading()).execute({ actor: reader, articleId }))).toMatchObject({ draft: null, published: { number: 1, content: content(), publishedBy: by }, updatedAt: at, updatedBy: by });
       expect(expectOk(await new GetArticle(reading()).execute({ actor: author, articleId }))).toMatchObject({ version: 3, draft: { title: 'Secreto' }, published: { number: 1 }, updatedBy: { displayName: 'Ana Rivas' } });

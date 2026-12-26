@@ -18,9 +18,9 @@ export class InMemoryArticleEditingStore implements ArticleEditingStore {
     return Promise.resolve();
   }
 
-  editorsOf(articleId: string, now: Date): Promise<readonly string[]> {
+  editorsOf(articleId: string, language: Editing['language'], now: Date): Promise<readonly string[]> {
     const id = canonicalUuid(articleId);
-    const rows = this.rows.values().filter((row) => row.articleId === id && row.until.getTime() > now.getTime());
+    const rows = this.rows.values().filter((row) => row.articleId === id && row.language === language && row.until.getTime() > now.getTime());
     return Promise.resolve(rows.map((row) => row.agentId).sort());
   }
 }

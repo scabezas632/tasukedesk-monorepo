@@ -125,9 +125,9 @@ export function articleStoreContract(make: () => Promise<ArticleStoreWorld>): vo
     await stored({ title: 'De otro' }, undefined, OTHER_PRODUCT);
     const head = { summary: 'Los pasos.', topicIds: [TOPIC], language: 'es' };
     expect(await world.articles.listByProduct(PRODUCT.toUpperCase())).toEqual([
-      { id: second, productId: PRODUCT, status: 'ARCHIVED', ownerId: ANA, reviewOn: null, draft: { title: 'Dos', ...head }, published: null, updatedAt: clock.now(), updatedBy: ANA },
+      { id: second, productId: PRODUCT, status: 'ARCHIVED', ownerId: ANA, reviewOn: null, translations: [], draft: { title: 'Dos', ...head }, published: null, updatedAt: clock.now(), updatedBy: ANA },
       {
-        id: first, productId: PRODUCT, status: 'PUBLISHED', ownerId: ANA, reviewOn: '2027-06-24', draft: null, updatedAt: new Date('2026-12-24T12:00:00.000Z'), updatedBy: ANA,
+        id: first, productId: PRODUCT, status: 'PUBLISHED', ownerId: ANA, reviewOn: '2027-06-24', translations: [], draft: null, updatedAt: new Date('2026-12-24T12:00:00.000Z'), updatedBy: ANA,
         published: { number: 1, publishedAt: new Date('2026-12-24T12:00:00.000Z'), publishedBy: ANA, content: { title: 'Uno', ...head } },
       },
     ]);
@@ -147,8 +147,8 @@ export function articleStoreContract(make: () => Promise<ArticleStoreWorld>): vo
       expectOk(article.archive(ctx()));
     });
     const other = await stored({ title: 'De otro' }, (article) => expectOk(article.publish(ctx())), OTHER_PRODUCT);
-    expect(await world.articles.listPublished(PRODUCT.toUpperCase())).toEqual([{ id, number: 1, mattersSince: 0, title: 'Uno', summary: 'Los pasos.', topicIds: [TOPIC], language: 'es', publishedAt: clock.now(), reviewOn: '2027-06-24' }]);
-    expect(await world.articles.publishedContents(PRODUCT, [id.toUpperCase(), draft, archived, other, 'nada'])).toEqual([{ id, number: 1, content: content({ title: 'Uno' }) }]);
+    expect(await world.articles.listPublished(PRODUCT.toUpperCase())).toEqual([{ id, number: 1, mattersSince: 0, title: 'Uno', summary: 'Los pasos.', topicIds: [TOPIC], language: 'es', publishedAt: clock.now(), reviewOn: '2027-06-24', translations: [] }]);
+    expect(await world.articles.publishedContents(PRODUCT, [id.toUpperCase(), draft, archived, other, 'nada'])).toEqual([{ id, number: 1, language: 'es', content: { title: 'Uno', summary: 'Los pasos.', text: '# Pasos' } }]);
     expect(await world.articles.publishedContents(PRODUCT, [])).toEqual([]);
     expect(await world.articles.listPublished('nada')).toEqual([]);
     await inTenant(OTHER_TENANT_ID, async () => {
@@ -213,6 +213,56 @@ export function articleStoreContract(make: () => Promise<ArticleStoreWorld>): vo
     });
   });
 
+  /** ADR-0172: what an article says in another language, stored beside the original. */
+  describe('the translations of an article', () => {
+    const english = { title: 'Change the password', summary: 'The steps.', text: `![One](attachment:${SHOWN})` };
+    const inBoth = (article: Article): void => {
+      expectOk(article.publish(ctx()));
+      expectOk(article.saveTranslation('en', english, ctx()));
+      expectOk(article.publishTranslation('en', { original: 1 }, ctx()));
+    };
+
+    it('stores each with its draft and what is published of it, and reads them back', async () => {
+      const id = await stored({}, inBoth);
+      const article = await load(id);
+      expect(article.toSnapshot()).toMatchObject({ lastNumber: 2, changedIn: 1, translations: [{ language: 'en', draft: null, basedOn: 1, mattersSince: 0, changedIn: 1, published: { number: 2, content: english, publishedAt: clock.now(), publishedBy: ANA } }] });
+      expectOk(article.saveTranslation('en', { ...english, title: 'Other' }, ctx()));
+      expectOk(await world.articles.save(article));
+      expect((await load(id)).toSnapshot()).toMatchObject({ version: 2, changedIn: 1, translations: [{ draft: { ...english, title: 'Other' }, published: { number: 2 }, changedIn: 2 }] });
+    });
+
+    it('lists where each one is, and offers the published ones without their texts', async () => {
+      const id = await stored({}, inBoth);
+      const [translated] = await world.articles.listByProduct(PRODUCT);
+      expect(translated?.translations).toEqual([{ language: 'en', basedOn: 1, hasDraft: false, published: { number: 2 } }]);
+      expect(await world.articles.listPublished(PRODUCT)).toMatchObject([{ id, number: 1, language: 'es', translations: [{ language: 'en', number: 2, mattersSince: 0, title: english.title, summary: english.summary }] }]);
+      expect((await world.articles.listPublished(PRODUCT))[0]?.translations[0]).not.toHaveProperty('text');
+      expect(await world.articles.publishedContents(PRODUCT, [id])).toEqual([
+        { id, number: 1, language: 'es', content: { title: 'Cambiar la clave', summary: 'Los pasos.', text: '# Pasos' } },
+        { id, number: 2, language: 'en', content: english },
+      ]);
+    });
+
+    it('offers none that is only a draft', async () => {
+      const id = await stored({}, (article) => {
+        expectOk(article.publish(ctx()));
+        expectOk(article.saveTranslation('en', english, ctx()));
+      });
+      expect(await world.articles.listPublished(PRODUCT)).toMatchObject([{ id, translations: [] }]);
+      expect(await world.articles.publishedContents(PRODUCT, [id])).toHaveLength(1);
+      expect((await world.articles.listByProduct(PRODUCT))[0]?.translations).toEqual([{ language: 'en', basedOn: 0, hasDraft: true, published: null }]);
+      expect(await world.articles.publishesFile(PRODUCT, 'image', SHOWN)).toBe(false);
+      expect(await world.articles.filesNamed(PRODUCT, 'image', [SHOWN, KEPT])).toEqual([SHOWN]);
+    });
+
+    it('shows its files to whoever reads the article, and keeps them from the sweep', async () => {
+      await stored({}, inBoth);
+      expect(await world.articles.publishesFile(PRODUCT, 'image', SHOWN)).toBe(true);
+      expect(await world.articles.publishesFile(PRODUCT, 'video', SHOWN)).toBe(false);
+      expect(await world.articles.filesNamed(PRODUCT, 'image', [SHOWN, KEPT])).toEqual([SHOWN]);
+    });
+  });
+
   it('keeps every published version, each once, and lists them without their texts, the last one first', async () => {
     const articleId = await stored();
     const version = (number: number, title: string) => ({ articleId, productId: PRODUCT, number, content: content({ title }), publishedAt: clock.now(), publishedBy: number === 1 ? ANA : null });
@@ -237,17 +287,21 @@ export function articleStoreContract(make: () => Promise<ArticleStoreWorld>): vo
   it('says who is editing an article until they leave or their time passes', async () => {
     const [articleId, other] = [await stored(), await stored()];
     const at = (seconds: number): Date => new Date(clock.now().getTime() + seconds * 1000);
-    const mark = (agentId: string, seconds: number, article = articleId) => world.editing.mark({ articleId: article, productId: PRODUCT, agentId, until: at(seconds) });
+    const mark = (agentId: string, seconds: number, article = articleId, language: 'en' | null = null) => world.editing.mark({ articleId: article, productId: PRODUCT, agentId, language, until: at(seconds) });
+    const editors = (seconds: number, article = articleId, language: 'en' | null = null) => world.editing.editorsOf(article, language, at(seconds));
     await mark(LUIS, 10);
     await mark(ANA, 10);
     await mark(ANA, 60); // says it again
     await mark(LUIS, 60, other);
-    expect(await world.editing.editorsOf(articleId.toUpperCase(), at(5))).toEqual([ANA, LUIS]);
-    expect(await world.editing.editorsOf(articleId, at(10))).toEqual([ANA]);
+    expect(await editors(5, articleId.toUpperCase())).toEqual([ANA, LUIS]);
+    expect(await editors(10)).toEqual([ANA]);
+    await mark(LUIS, 60, articleId, 'en'); // goes on in another language (ADR-0172 §4)
+    expect([await editors(5), await editors(5, articleId, 'en')]).toEqual([[ANA], [LUIS]]);
+    await mark(LUIS, 60);
     await world.editing.clear(articleId, ANA);
     await world.editing.clear(articleId, ANA);
-    expect(await world.editing.editorsOf(articleId, at(5))).toEqual([LUIS]);
-    expect(await world.editing.editorsOf('nada', at(5))).toEqual([]);
-    await inTenant(OTHER_TENANT_ID, async () => expect(await world.editing.editorsOf(articleId, at(5))).toEqual([]));
+    expect(await editors(5)).toEqual([LUIS]);
+    expect(await editors(5, 'nada')).toEqual([]);
+    await inTenant(OTHER_TENANT_ID, async () => expect(await editors(5)).toEqual([]));
   });
 }

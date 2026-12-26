@@ -12,7 +12,7 @@ import type { ArticleFile, ArticleFileKind } from '../domain/article-file.js';
 import type { ArticleFileRepository } from '../domain/article-file.repository.js';
 import type { ArticleRepository, ArticleVersionRepository } from '../domain/article.repository.js';
 import { Article, MAX_ARTICLES } from '../domain/article.js';
-import type { ArticleContent, ArticleFileIds } from '../domain/article.js';
+import type { ArticleContent, ArticleFileIds, ArticleLanguage } from '../domain/article.js';
 import type { KnowledgeAccess, KnowledgeAccessPolicy } from './knowledge-access.policy.js';
 import { loadArticle } from './load-article.js';
 import type { ArticleAccessError } from './load-article.js';
@@ -47,8 +47,10 @@ export interface ArticleCommand {
   readonly actor: ActorRef;
   /** The caller's text: it arrives in a path. */
   readonly articleId: string;
-  /** The version the caller read. The article changed since: 409, and what they wrote is not saved over what somebody else did (ADR-0170 §1). */
+  /** The version the caller read. What they change was changed since: 409, and what they wrote is not saved over what somebody else did (ADR-0170 §1, ADR-0172 §4). */
   readonly expectedVersion: number;
+  /** The translation it changes; absent, the original and all that is of the whole article. */
+  readonly language?: ArticleLanguage | undefined;
   readonly correlationId?: string | undefined;
 }
 
@@ -84,8 +86,8 @@ const NO_FILES: ArticleFileIds = { image: [], video: [] };
  * The files an article names are files of its product, and are marked as used in the unit of work that saves it, so the sweep of the unused ones and the save never both win. The ones it
  * named `before` are marked too: a file that was dropped stays for a while, for whoever puts it back.
  */
-async function takeFiles(deps: ArticleWritingDeps, article: Article, before: ArticleFileIds, at: Date): Promise<Result<void, InvalidArticleError>> {
-  const named = article.fileIds;
+async function takeFiles(deps: ArticleWritingDeps, article: Article, before: ArticleFileIds, at: Date, language?: ArticleLanguage): Promise<Result<void, InvalidArticleError>> {
+  const named = article.fileIdsIn(language);
   for (const kind of ARTICLE_FILE_KINDS) {
     const touched = [...new Set([...named[kind], ...before[kind]])];
     const missing = touched.length === 0 ? [] : await deps.files[kind].use(article.productId, touched, at);
@@ -121,9 +123,10 @@ export class CreateArticle {
 /** A change that was decided and is not saved yet. */
 export interface DecidedChange {
   readonly article: Article;
-  /** What the article named before the change. */
+  /** What the article named before the change, in the language that changes. */
   readonly before: { readonly topicIds: readonly string[]; readonly fileIds: ArticleFileIds };
   readonly at: Date;
+  readonly language: ArticleLanguage | undefined;
 }
 
 /**
@@ -140,7 +143,24 @@ export abstract class ArticleChange<C extends ArticleCommand, E> {
   protected check?(change: DecidedChange): Promise<Result<void, E>>;
 
   /** What else the change writes in the same unit of work, once the article is saved. */
-  protected saved?(article: Article): Promise<void>;
+  protected saved?(change: DecidedChange): Promise<void>;
+
+  protected takeFiles({ article, before, at, language }: DecidedChange): Promise<Result<void, InvalidArticleError>> {
+    return takeFiles(this.deps, article, before.fileIds, at, language);
+  }
+
+  /** The files the draft showed stay for a while too; one that is gone does not keep the draft. */
+  protected async keepFiles({ article, before, at }: DecidedChange): Promise<Result<void, never>> {
+    for (const kind of ARTICLE_FILE_KINDS) {
+      if (before.fileIds[kind].length > 0) await this.deps.files[kind].use(article.productId, before.fileIds[kind], at);
+    }
+    return Ok(undefined);
+  }
+
+  protected async keepVersion({ article, language }: DecidedChange): Promise<void> {
+    const published = article.publishedIn(language);
+    if (published !== null) await this.deps.versions.add({ articleId: article.id, productId: article.productId, ...published });
+  }
 
   execute(command: C): Promise<Result<ArticleSaved, E | ArticleChangeError>> {
     const ctx = this.deps.contexts.create({ actor: command.actor, correlationId: command.correlationId });
@@ -148,16 +168,17 @@ export abstract class ArticleChange<C extends ArticleCommand, E> {
       const loaded = await loadArticle(this.deps, command.actor, command.articleId, this.needed);
       if (loaded.isErr()) return loaded;
       const article = loaded.unwrap();
-      if (article.version !== command.expectedVersion) return Err(new ConcurrencyError('Article', article.id));
-      const before = { topicIds: article.topicIds, fileIds: article.fileIds };
+      if (article.changedSince(command.expectedVersion, command.language)) return Err(new ConcurrencyError('Article', article.id));
+      const before = { topicIds: article.topicIds, fileIds: article.fileIdsIn(command.language) };
       const decided = this.decide(article, command, ctx);
       if (decided.isErr()) return decided;
       if (article.peekEvents().length === 0) return Ok({ version: article.version });
-      const checked = await this.check?.({ article, before, at: ctx.now });
+      const change = { article, before, at: ctx.now, language: command.language };
+      const checked = await this.check?.(change);
       if (checked?.isErr()) return checked;
       const written = await this.deps.articles.save(article);
       if (written.isErr()) return written;
-      await this.saved?.(article);
+      await this.saved?.(change);
       return Ok({ version: article.version + 1 });
     });
   }
@@ -171,9 +192,9 @@ export class SaveArticleDraft extends ArticleChange<SaveArticleDraftCommand, Inv
     return article.saveDraft(command.content, ctx);
   }
 
-  protected override async check({ article, before, at }: DecidedChange): Promise<Result<void, InvalidArticleError>> {
-    const topics = await checkTopics(this.deps, article, before.topicIds);
-    return topics.isErr() ? topics : takeFiles(this.deps, article, before.fileIds, at);
+  protected override async check(change: DecidedChange): Promise<Result<void, InvalidArticleError>> {
+    const topics = await checkTopics(this.deps, change.article, change.before.topicIds);
+    return topics.isErr() ? topics : this.takeFiles(change);
   }
 }
 
@@ -184,12 +205,8 @@ export class DiscardArticleDraft extends ArticleChange<ArticleCommand, ArticleWi
     return article.discardDraft(ctx);
   }
 
-  /** The files the draft showed stay for a while too; one that is gone does not keep the draft. */
-  protected override async check({ article, before, at }: DecidedChange): Promise<Result<void, never>> {
-    for (const kind of ARTICLE_FILE_KINDS) {
-      if (before.fileIds[kind].length > 0) await this.deps.files[kind].use(article.productId, before.fileIds[kind], at);
-    }
-    return Ok(undefined);
+  protected override check(change: DecidedChange): Promise<Result<void, never>> {
+    return this.keepFiles(change);
   }
 }
 
@@ -207,9 +224,8 @@ export class PublishArticle extends ArticleChange<PublishArticleCommand, Invalid
     return takeFiles(this.deps, article, NO_FILES, at);
   }
 
-  protected override async saved(article: Article): Promise<void> {
-    const published = article.published;
-    if (published !== null) await this.deps.versions.add({ articleId: article.id, productId: article.productId, ...published });
+  protected override saved(change: DecidedChange): Promise<void> {
+    return this.keepVersion(change);
   }
 }
 

@@ -39,6 +39,7 @@ import { GetArticle, GetArticleVersion, ListArticles, ListArticleVersions, ListK
 import type { ArticleReadingDeps } from './application/article-reading.js';
 import { EraseReader, LinkReadingsToTicket, ListContactReadings, ListReaderData, ListTicketReadings, RecordArticleReading } from './application/article-readings.js';
 import { ChangeArticleReview, ListKnowledgeAuthors, RenewArticle } from './application/article-review.js';
+import { ConfirmArticleTranslation, DiscardArticleTranslation, PublishArticleTranslation, SaveArticleTranslation, WithdrawArticleTranslation } from './application/article-translating.js';
 import { ArchiveArticle, CreateArticle, DiscardArticleDraft, PublishArticle, RestoreArticle, SaveArticleDraft } from './application/article-writing.js';
 import type { ArticleWritingDeps } from './application/article-writing.js';
 import { ArticleTermIndex } from './application/article-term-index.js';
@@ -319,6 +320,7 @@ class KnowledgeHandlerRegistration implements OnModuleInit {
       inject: [KNOWLEDGE_PRODUCT_DIRECTORY, KNOWLEDGE_SETTINGS_REPOSITORY, KnowledgeAccessPolicy, ARTICLE_VIDEO_STORE],
     },
     ...[CreateArticle, SaveArticleDraft, DiscardArticleDraft, PublishArticle, ArchiveArticle, RestoreArticle, RenewArticle, ChangeArticleReview].map((useCase) => writing<unknown>(useCase)),
+    ...[SaveArticleTranslation, DiscardArticleTranslation, PublishArticleTranslation, ConfirmArticleTranslation, WithdrawArticleTranslation].map((useCase) => writing<unknown>(useCase)),
     ...[ListArticles, GetArticle, ListArticleVersions, GetArticleVersion, ListKnowledgeTopics, ListKnowledgeAuthors].map((useCase) => reading<unknown>(useCase)),
     {
       provide: AnnounceArticleEditing,
