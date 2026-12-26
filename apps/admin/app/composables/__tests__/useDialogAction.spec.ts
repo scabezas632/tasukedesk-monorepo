@@ -59,6 +59,34 @@ describe('the state of a dialog that sends an action', () => {
     expect(dialog.error.value).toBeUndefined();
   });
 
+  // A dialog left while its request is on its way, and opened again for somebody else, is another dialog.
+  it('is not closed, held nor blamed by the answer of the dialog it was before', async () => {
+    const [left, now] = [deferred(), deferred()];
+    const submit = vi.fn<(a: ConfigAction) => Promise<ConfigOutcome>>().mockReturnValueOnce(left.promise).mockReturnValueOnce(now.promise);
+    const dialog = useDialogAction(submit);
+    const before = dialog.run(action);
+    dialog.reset();
+    expect(dialog.busy.value).toBe(false);
+    const running = dialog.run(action);
+    left.settle({ ok: true });
+    expect(await before).toBe(false); // whoever sent it closes nothing
+    expect(dialog.busy.value).toBe(true);
+    now.settle({ ok: false, code: 'TOPIC_NOT_FOUND' });
+    expect(await running).toBe(false);
+    expect([dialog.busy.value, dialog.error.value]).toEqual([false, 'TOPIC_NOT_FOUND']);
+  });
+
+  it.each([
+    ['refused', () => Promise.resolve<ConfigOutcome>({ ok: false, code: 'TOPIC_NOT_FOUND' })],
+    ['that failed', () => Promise.reject(new Error('boom'))],
+  ])('says nothing of an answer %s after it was opened again', async (_, submit) => {
+    const dialog = useDialogAction(submit);
+    const before = dialog.run(action);
+    dialog.reset();
+    expect(await before).toBe(false);
+    expect([dialog.busy.value, dialog.error.value]).toEqual([false, undefined]);
+  });
+
   // F72: a submit that rejects (not one that answers a refusal) used to leave the rejection unhandled in the dialog's handler.
   it('treats a submit that rejects as a failure it cannot name: the dialog stays usable, says so, and does not throw', async () => {
     const submit = vi.fn<(a: ConfigAction) => Promise<ConfigOutcome>>().mockRejectedValueOnce(new Error('boom')).mockResolvedValueOnce({ ok: true });

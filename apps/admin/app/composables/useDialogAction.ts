@@ -7,6 +7,8 @@ export type SubmitAction = (action: ConfigAction) => Promise<ConfigOutcome>;
 /**
  * The state of one dialog that sends a configuration action: whether the request is on its way (so it is not sent twice), and the code of the last refusal (so the dialog says why and stays
  * open with what was typed). `run` answers whether it worked, so the caller can close the dialog; it never rejects. It imports nothing from Nuxt, so a component using it mounts in a plain test.
+ *
+ * `reset` is for a dialog that opens: an answer still on its way was asked for by the one that was there before, so it neither closes, holds nor blames this one.
  */
 export function useDialogAction(submit: SubmitAction) {
   const busy = ref(false);
@@ -26,12 +28,16 @@ export function useDialogAction(submit: SubmitAction) {
     productIds.value = undefined;
   };
 
+  let opened = 0;
+
   async function run(action: ConfigAction): Promise<boolean> {
     if (busy.value) return false;
+    const mine = opened;
     busy.value = true;
     forget();
     try {
       const outcome = await submit(action);
+      if (mine !== opened) return false;
       if (!outcome.ok) {
         error.value = outcome.code;
         reason.value = outcome.reason;
@@ -42,11 +48,16 @@ export function useDialogAction(submit: SubmitAction) {
       return outcome.ok;
     } catch (failure) {
       // A submit answers a refusal as a value; one that rejects is a fault the dialog cannot name (or a problem with a code): it says that, stays usable and never throws into its handler.
-      error.value = problemCode(failure);
+      if (mine === opened) error.value = problemCode(failure);
       return false;
     } finally {
-      busy.value = false;
+      if (mine === opened) busy.value = false;
     }
+  }
+  function reset(): void {
+    opened += 1;
+    busy.value = false;
+    forget();
   }
 
   return {
@@ -57,6 +68,6 @@ export function useDialogAction(submit: SubmitAction) {
     dependentFieldId,
     productIds,
     run,
-    reset: forget,
+    reset,
   };
 }
