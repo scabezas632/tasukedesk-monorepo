@@ -1,8 +1,13 @@
 import { serviceCatalogSchema, componentGroupCreatedSchema, serviceComponentCreatedSchema } from '@tasuke/contracts';
 import type { ComponentVisibility, ServiceCatalog } from '@tasuke/contracts';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { RegisterAgent } from '../src/identity/application/register-agent.js';
+import { AGENT_TOKENS } from '../src/identity/identity.tokens.js';
+import type { AgentTokenIssuer } from '../src/identity/application/ports/agent-tokens.js';
+import { expectOk } from './support/result.js';
+import { TEST_TENANT_ID } from './support/tenant.js';
 import { configurationWorld } from './support/configuration-world.js';
-import { UNKNOWN } from './support/ticketing-world.js';
+import { admin, UNKNOWN } from './support/ticketing-world.js';
 import type { Headers } from './support/ticketing-world.js';
 
 /**
@@ -42,7 +47,7 @@ describe('components through the app: /v1/service-components and /v1/component-g
       ['Agilice 2', onlyProduct(w.productB), ['Sitio web']],
       ['iBuilder', onlyProduct(w.productA), ['Documentos', 'Ingreso']],
     ]);
-    expect(view.widgets.map((widget) => widget.id).sort()).toEqual([w.productA, w.productB].sort());
+    expect(view.widgets.map((widget) => widget.id).sort()).toEqual([w.productA, w.productB, w.productEmpty].sort());
 
     expect(w.problem(await w.as(w.http.delete(`${groups}/${second}`), owner()).expect(409))).toMatchObject({ code: 'COMPONENT_GROUP_NOT_EMPTY' });
     await w.as(w.http.delete(`${components}/${alone}`), owner()).expect(204);
@@ -70,14 +75,14 @@ describe('components through the app: /v1/service-components and /v1/component-g
     const productAdmin = await world.productAdminOf(w.productA);
     for (const who of [viewer, productAdmin, w.agent(w.ada)]) {
       expect((await read(who)).groups).toHaveLength(1);
-      for (const response of [
-        w.as(w.http.post(groups), who).send({ name: 'x', visibility: ALL }),
-        w.as(w.http.put(`${groups}/${group}`), who).send({ name: 'x', visibility: ALL }),
-        w.as(w.http.delete(`${groups}/${group}`), who),
-        w.as(w.http.put(`${groups}/order`), who).send({ groupIds: [group] }),
-        w.as(w.http.post(components), who).send({ name: 'x', visibility: ALL }),
+      for (const write of [
+        () => w.as(w.http.post(groups), who).send({ name: 'x', visibility: ALL }),
+        () => w.as(w.http.put(`${groups}/${group}`), who).send({ name: 'x', visibility: ALL }),
+        () => w.as(w.http.delete(`${groups}/${group}`), who),
+        () => w.as(w.http.put(`${groups}/order`), who).send({ groupIds: [group] }),
+        () => w.as(w.http.post(components), who).send({ name: 'x', visibility: ALL }),
       ]) {
-        expect(w.problem(await response.expect(403)).code).toBe('SERVICE_CATALOG_NOT_ALLOWED');
+        expect(w.problem(await write().expect(403)).code).toBe('SERVICE_CATALOG_NOT_ALLOWED');
       }
     }
     await w.as(w.http.get(components), await world.agentWithoutRole()).expect(403);
@@ -96,4 +101,31 @@ describe('components through the app: /v1/service-components and /v1/component-g
     await w.as(w.http.delete(`/v1/products/${w.productB}`), owner()).expect(204);
     expect((await read()).groups[0]?.visibility).toEqual({ kind: 'SOME', widgets: [] });
   });
+
+  // ADR-0173 §9: Publicador alone opens nothing of the tickets, the contacts or the configuration that an agent without a role does not.
+  it('lets a Publicador without a role in Desk read the components, and nothing more than that', async () => {
+    await addGroup('iBuilder');
+    const { agentId } = expectOk(await w.app.get(RegisterAgent).execute({ actor: admin, displayName: 'Publisher' }));
+    await w.as(w.http.put(`/v1/agents/${agentId}/bulletin-publisher`), owner()).expect(204);
+    const publisher: Headers = { Authorization: `Bearer ${(await w.app.get<AgentTokenIssuer>(AGENT_TOKENS).issue(agentId, TEST_TENANT_ID)).accessToken}` };
+    const nobody = await world.agentWithoutRole();
+    expect((await read(publisher)).groups).toHaveLength(1);
+    expect(w.problem(await w.as(w.http.post(groups), publisher).send({ name: 'x', visibility: ALL }).expect(403)).code).toBe('SERVICE_CATALOG_NOT_ALLOWED');
+    for (const path of [`/v1/tickets?productId=${w.productA}`, `/v1/products/${w.productA}`, `/v1/contacts?productId=${w.productA}`, '/v1/agents', '/v1/knowledge/products']) {
+      const [mine, theirs] = [await w.as(w.http.get(path), publisher), await w.as(w.http.get(path), nobody)];
+      expect([path, mine.status, mine.status < 300 ? mine.body : mine.body.code]).toEqual([path, theirs.status, theirs.status < 300 ? theirs.body : theirs.body.code]);
+    }
+  });
+
+  // The catalog is one document: writers that arrive together, the very first ones included, lose nothing and break no limit.
+  it('keeps every group added at once, and never more than the limit', async () => {
+    const add = (name: string) => w.as(w.http.post(groups), owner()).send({ name, visibility: ALL });
+    const first = await Promise.all(Array.from({ length: 8 }, (_, i) => add(`first ${i}`)));
+    expect(first.map((res) => res.status)).toEqual(Array(8).fill(201));
+    for (let i = 8; i < 19; i++) await add(`group ${i}`).expect(201);
+    const last = await Promise.all(Array.from({ length: 4 }, (_, i) => add(`last ${i}`)));
+    expect(last.map((res) => res.status).sort()).toEqual([201, 409, 409, 409]);
+    expect((await read()).groups).toHaveLength(20);
+  });
 });
+
