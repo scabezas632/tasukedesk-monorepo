@@ -138,7 +138,8 @@ function shortExam(host: AcademyHost, exam: OfferedExam): string {
   return host.t('academy.examShort', { questions, needed: String(neededOf(exam)) });
 }
 
-const step = (mark: TemplateResult | number, content: TemplateResult, current = false): TemplateResult =>
+/** One of the steps of an `ol.walk`, with the circle that joins it to the next. */
+export const step = (mark: TemplateResult | number, content: TemplateResult, current = false): TemplateResult =>
   html`<li class="stage" aria-current=${current ? 'step' : nothing}><span class="stage-mark" aria-hidden="true">${mark}</span> ${content}</li>`;
 
 /** The next step, open: what it is, and the one button that goes on with it. */

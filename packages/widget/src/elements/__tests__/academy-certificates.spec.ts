@@ -585,6 +585,7 @@ describe('<tasuke-academy>: the certificates', () => {
       });
       await click(element, part(element, 'take-exam'));
       await click(element, shadow(element).querySelector<HTMLElement>('input[type="radio"]'));
+      await click(element, part(element, 'next-question'));
       await click(element, part(element, 'send-answers'));
       expect([text(part(element, 'see-certificate')), part(element, 'see-certificate')?.className]).toEqual(['Ver certificado', 'action']);
       await click(element, part(element, 'see-certificate'));

@@ -1,113 +1,13 @@
 import { TasukeApiError } from '@tasuke/sdk';
 import type { AskedQuestion, CustomerExam, OfferedExam } from '@tasuke/sdk';
-import { css, html, nothing } from 'lit';
+import { html, nothing } from 'lit';
 import type { TemplateResult } from 'lit';
-import { live } from 'lit/directives/live.js';
 import { answerExam, readExam } from '../api/academy-api.js';
-import { formatDay, formatDayTime } from '../format/dates.js';
 import type { AcademyKey } from '../i18n/academy-messages.js';
-import { renderSeeCertificate } from './academy-certificates.js';
 import { Overlay } from './academy-overlay.js';
 import type { AcademyHost } from './academy-paths.js';
-import { isGone, LatestRead, LOADING, reasonOf, renderUnread } from './academy-read.js';
+import { isGone, LatestRead, LOADING, reasonOf } from './academy-read.js';
 import type { Read } from './academy-read.js';
-
-export const examStyles = css`
-  .exam,
-  .exam-form > .card {
-    display: grid;
-    gap: var(--_space-2);
-  }
-  .exam h3 {
-    font-size: 0.875rem;
-  }
-  .exam-result h3 {
-    font-size: 1rem;
-  }
-  .exam-about,
-  .exam-news,
-  .exam-form,
-  .exam-result {
-    overflow-wrap: anywhere;
-  }
-  .exam-about {
-    color: var(--_muted);
-    font-size: 0.8125rem;
-  }
-  .exam-news {
-    font-weight: 600;
-  }
-  .exam-form,
-  .exam-form ol {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--_space-4);
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .exam-form .card {
-    padding: var(--_space-4);
-  }
-  .exam-question fieldset {
-    display: grid;
-    gap: var(--_space-1);
-    min-width: 0;
-    margin: 0;
-    padding: 0;
-    border: 0;
-  }
-  .exam-question legend {
-    padding: 0 0 var(--_space-1);
-    font-weight: 700;
-  }
-  .exam-question legend .hint {
-    display: block;
-  }
-  /* The whole line answers, not the control alone, which stays beside the first line of a long one. */
-  .exam-option {
-    display: flex;
-    align-items: flex-start;
-    gap: var(--_space-2);
-    min-height: var(--_tap);
-    margin-inline: calc(-1 * var(--_space-2));
-    padding: calc((var(--_tap) - 1.5em) / 2) var(--_space-2);
-    border-radius: var(--_radius-sm);
-    cursor: pointer;
-  }
-  .exam-option:hover {
-    background: var(--_hover);
-  }
-  .exam-option input {
-    flex: none;
-    width: 1.25rem;
-    height: 1.25rem;
-    margin: 0.125em 0 0;
-    accent-color: var(--_accent);
-  }
-  .exam-result h4 {
-    margin: 0;
-    font-family: var(--_font-heading);
-    font-size: 0.8125rem;
-    font-weight: 700;
-  }
-  .exam-result ul {
-    display: grid;
-    gap: var(--_space-3);
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .exam-result .quiet {
-    margin-inline-start: calc(-1 * var(--_space-2));
-    text-align: start;
-  }
-  .exam-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--_space-2);
-  }
-`;
 
 /** The exam of what is open: its title, and its language once known. */
 export interface ExamToTake {
@@ -122,7 +22,11 @@ export interface OpenExam extends ExamToTake {
   readonly content: Read<CustomerExam>;
   /** The questions are on screen; otherwise, how the last attempt went. */
   readonly asking: boolean;
-  /** They tried to send it with questions unanswered: each one says so until it has its answer. */
+  /** The question on screen, from 0. After the last one, what they answered is looked over before it is sent. */
+  readonly at: number;
+  /** They came to the question from what they were looking over, and go back to it. */
+  readonly fixing: boolean;
+  /** They tried to send it with questions unanswered: it says how many. */
   readonly checked: boolean;
   readonly sending: boolean;
   /** Why the answers could not be sent, when trying again may do. */
@@ -132,7 +36,7 @@ export interface OpenExam extends ExamToTake {
 }
 
 /** An exam as it opens, and as it is left after each thing the customer does in it. */
-const QUIET = { checked: false, sending: false, problem: undefined, news: undefined } as const;
+const QUIET = { fixing: false, checked: false, sending: false, problem: undefined, news: undefined } as const;
 
 /** Answers that were not corrected, and never will be: what to say once it is known where the customer stands. */
 const NEWS: Readonly<Partial<Record<string, AcademyKey>>> = { EXAM_ALREADY_ANSWERED: 'academy.examAnswered', EXAM_CHANGED: 'academy.examChanged', EXAM_ATTEMPTS_EXHAUSTED: 'academy.examNotSent' };
@@ -163,14 +67,27 @@ export class ExamTaker extends Overlay<OpenExam> {
   private readonly read = new LatestRead();
   /** By the id of each exam: the answer to one may arrive once another is open. */
   private readonly drafts = new Map<string, Draft>();
+  /** The question whose place in the list beside it was last put in sight. */
+  private listed: number | undefined;
 
   constructor(host: Overlay<OpenExam>['host'], passed: (exam: CustomerExam) => void) {
     super(host);
     this.passed = passed;
   }
 
+  /** The list of a long exam scrolls: where they are in it stays in sight. */
+  override hostUpdated(): void {
+    super.hostUpdated();
+    const at = this.open?.asking === true ? this.open.at : undefined;
+    if (at === this.listed) return;
+    this.listed = at;
+    const list = this.host.shadowRoot?.querySelector<HTMLElement>('.exam-list');
+    const row = list?.querySelector<HTMLElement>('[aria-current]');
+    if (list != null && row != null) list.scrollTop = row.offsetTop - (list.clientHeight - row.offsetHeight) / 2;
+  }
+
   take({ id, title, language }: ExamToTake): void {
-    this.show({ ...QUIET, id, title, language, content: LOADING, asking: false });
+    this.show({ ...QUIET, id, title, language, content: LOADING, asking: false, at: 0 });
     void this.load();
   }
 
@@ -194,8 +111,24 @@ export class ExamTaker extends Overlay<OpenExam> {
   /** «Intentar de nuevo». */
   tryAgain(): void {
     if (this.open === undefined) return;
-    this.focusOn('.exam-form input');
-    this.show({ ...this.open, ...QUIET, asking: true });
+    this.focusOn('#exam-step');
+    this.show({ ...this.open, ...QUIET, asking: true, at: this.resumesAt });
+  }
+
+  /** To a question, or to what they answered, which comes after the last one. */
+  goTo(at: number, fixing = false): void {
+    if (this.open === undefined || this.open.sending) return;
+    this.focusOn('#exam-step');
+    this.show({ ...this.open, ...QUIET, at, fixing });
+  }
+
+  /** What the one button that goes on does: to the next question, back to what they answered from one of them, or to send it. */
+  goOn(): void {
+    const { open } = this;
+    if (open?.content.kind !== 'ready') return;
+    const last = open.content.value.questions.length;
+    if (open.at === last) void this.send();
+    else this.goTo(open.fixing ? last : open.at + 1);
   }
 
   /** That of the open exam. */
@@ -221,11 +154,17 @@ export class ExamTaker extends Overlay<OpenExam> {
     return this.draft?.questions.filter(({ id }) => this.chosenIn(id).length === 0) ?? [];
   }
 
-  async send(): Promise<void> {
+  /** Where they go on from: the first question without an answer, or what they answered once there is none. */
+  private get resumesAt(): number {
+    const [questions, [first]] = [this.draft?.questions ?? [], this.unanswered];
+    return first === undefined ? questions.length : questions.indexOf(first);
+  }
+
+  private async send(): Promise<void> {
     const [{ api }, { open }] = [this.host, this];
     if (api === undefined || open?.content.kind !== 'ready' || open.sending) return;
     if (this.unanswered.length > 0) {
-      this.focusOn('.exam-form [aria-invalid="true"]');
+      this.focusOn('.answer.missing');
       return this.show({ ...open, ...QUIET, checked: true });
     }
     this.show({ ...open, ...QUIET, sending: true });
@@ -268,8 +207,9 @@ export class ExamTaker extends Overlay<OpenExam> {
     if (exam.passedAt !== null) this.passed(exam);
     if (open?.id !== exam.id) return;
     const asks = asking && exam.questions.length > 0;
-    if (open.sending) this.moveTo(asks ? 'h2' : '#exam-result');
-    this.show({ ...open, ...QUIET, content: { kind: 'ready', value: exam }, asking: asks, news });
+    if (open.sending) this.moveTo(asks ? '#exam-step' : '#exam-result');
+    else if (!asks && this.host.shadowRoot?.activeElement?.id === 'exam-name') this.focusOn('#exam-result'); // the title it had goes
+    this.show({ ...open, ...QUIET, content: { kind: 'ready', value: exam }, asking: asks, at: this.resumesAt, news });
   }
 }
 
@@ -283,129 +223,5 @@ export function renderExamOffer(host: AcademyHost, exam: OfferedExam, certifies:
     <h3 id="exam-title">${host.t('academy.exam')}</h3>
     <p id="exam-takes">${aboutExam(host, exam)} ${certifies ? host.t('academy.examCertificate') : nothing}</p>
     <button type="button" class=${weight} part="take-exam" aria-describedby="exam-takes" @click=${(event: Event) => take(event.currentTarget as Element)}>${host.t('academy.takeExam')}</button>
-  </section>`;
-}
-
-/** What the customer can do from an exam that only the academy knows how to. */
-export interface ExamWays {
-  readonly back: () => void;
-  /** To the article where a question of the exam of a path is reviewed. */
-  readonly review: (article: { readonly id: string; readonly title: string }) => void;
-  readonly certificate: (origin: Element) => void;
-  /** Where they go on from it once they passed it; `second` when there is something to do first. */
-  readonly onwards: (second: boolean) => TemplateResult | typeof nothing;
-}
-
-/**
- * The exam, in place of its article or its path: its questions, or how the last attempt went. Parts: `back`, `header`, `exam-about`, `exam-news`, `question`, `option`, `send-answers`,
- * `exam-note`, `exam-error`, `exam-result`, `exam-score`, `missed`, `review`, `exam-wait`, `see-certificate`, `try-again`.
- */
-export function renderExam(host: AcademyHost, taker: ExamTaker, open: OpenExam, ways: ExamWays): TemplateResult {
-  return html`<div class="view article-view">
-    <button type="button" class="quiet back" part="back" @click=${ways.back}>${host.t('academy.backTo', { place: open.title })}</button>
-    <header class="head" part="header">
-      <h2 tabindex="-1">${host.t('academy.examOf')} <span lang=${open.language ?? nothing}>${open.title}</span></h2>
-      ${renderAbout(host, open.content)}
-    </header>
-    <p class="exam-news" part="exam-news" role="status">${open.news === undefined ? nothing : host.t(open.news)}</p>
-    ${renderContent(host, taker, open, ways)}
-  </div>`;
-}
-
-function renderAbout(host: AcademyHost, content: Read<CustomerExam>): TemplateResult | typeof nothing {
-  if (content.kind !== 'ready' || content.value.passedAt !== null) return nothing;
-  const { needed, questionCount, attemptsLeft, attemptsPerDay } = content.value;
-  return html`<p class="exam-about" part="exam-about">
-    ${host.t('academy.examNeeds', { needed: String(needed), count: String(questionCount) })} ${host.t('academy.examAttempts', { left: String(attemptsLeft), count: String(attemptsPerDay) })}
-  </p>`;
-}
-
-function renderContent(host: AcademyHost, taker: ExamTaker, open: OpenExam, ways: ExamWays): TemplateResult {
-  const { content } = open;
-  if (content.kind !== 'ready') return renderUnread(host, content, () => taker.retry());
-  return open.asking ? renderQuestions(host, taker, open, content.value) : renderResult(host, taker, open, content.value, ways);
-}
-
-function renderQuestions(host: AcademyHost, taker: ExamTaker, open: OpenExam, { questions }: CustomerExam): TemplateResult {
-  const left = open.checked ? taker.unanswered : [];
-  const submit = (event: Event): void => {
-    event.preventDefault();
-    void taker.send();
-  };
-  const problem = left.length > 0 ? host.t('academy.unansweredCount', { count: String(left.length) }) : open.problem === undefined ? undefined : host.t(open.problem);
-  return html`<form class="exam-form" novalidate @submit=${submit}>
-    <ol lang=${open.language ?? nothing}>
-      ${questions.map((question, index) => renderQuestion(host, taker, question, { place: index + 1, count: questions.length, missing: left.includes(question) }))}
-    </ol>
-    <div class="card completion">
-      ${problem === undefined ? nothing : html`<p class="field-error" part="exam-error" role="alert">${problem}</p>`}
-      <button type="submit" class="action" part="send-answers" aria-describedby="exam-note" aria-disabled=${open.sending ? 'true' : 'false'}>${host.t(open.sending ? 'academy.sendingAnswers' : 'academy.sendAnswers')}</button>
-      <p id="exam-note" class="note" part="exam-note">${host.t('academy.examNote')}</p>
-    </div>
-  </form>`;
-}
-
-/** Its words are in the language of the article; what the academy says of it, in that of the page. */
-function renderQuestion(host: AcademyHost, taker: ExamTaker, question: AskedQuestion, { place, count, missing }: { readonly place: number; readonly count: number; readonly missing: boolean }): TemplateResult {
-  const { id, kind, text, options } = question;
-  const [several, chosen, own] = [kind === 'SEVERAL', taker.chosenIn(id), host.language];
-  const choices = kind === 'TRUE_FALSE' ? [{ id: 'TRUE', text: host.t('academy.isTrue') }, { id: 'FALSE', text: host.t('academy.isFalse') }] : options;
-  const describedBy = `${several ? `hint-${id} ` : ''}error-${id}`;
-  return html`<li class="card exam-question" part="question">
-    <fieldset>
-      <legend><span class="hint" lang=${own}>${host.t('academy.questionPlace', { place: String(place), count: String(count) })}</span> ${text}</legend>
-      ${several ? html`<p class="hint" id="hint-${id}" lang=${own}>${host.t('academy.several')}</p>` : nothing}
-      ${choices.map(
-        (option) =>
-          html`<label class="exam-option" part="option" lang=${kind === 'TRUE_FALSE' ? own : nothing}
-            ><input
-              type=${several ? 'checkbox' : 'radio'}
-              name=${id}
-              aria-describedby=${describedBy}
-              aria-invalid=${missing ? 'true' : 'false'}
-              .checked=${live(chosen.includes(option.id))}
-              @change=${(event: Event) => taker.choose(question, option.id, (event.target as HTMLInputElement).checked)}
-            /><span>${option.text}</span></label
-          >`,
-      )}
-      <p class="field-error" id="error-${id}" lang=${own}>${missing ? host.t('academy.unanswered') : nothing}</p>
-    </fieldset>
-  </li>`;
-}
-
-function renderResult(host: AcademyHost, taker: ExamTaker, open: OpenExam, { kind, last, passedAt, attemptsLeft, nextAttemptAt, hasCertificate }: CustomerExam, ways: ExamWays): TemplateResult {
-  const passed = passedAt !== null;
-  const missed = last?.missed ?? [];
-  const canTry = !passed && attemptsLeft > 0;
-  // The exam of an article is reviewed in it; each question of that of a path, in one of its articles.
-  const reviewed = !passed && kind === 'ARTICLE';
-  return html`<section class="card completion exam-result" part="exam-result" aria-labelledby="exam-result">
-    <h3 id="exam-result" tabindex="-1">${host.t(passed ? 'academy.examPassed' : 'academy.examFailed')}</h3>
-    <p part="exam-score">
-      ${passed ? host.t('academy.passedOn', { date: formatDay(passedAt, host.language) }) : nothing}
-      ${last === null ? nothing : host.t('academy.score', { right: String(last.right), total: String(last.total) })} ${last === null || passed ? nothing : host.t('academy.minimum', { needed: String(last.needed) })}
-    </p>
-    ${missed.length === 0
-      ? nothing
-      : html`<h4>${host.t('academy.toReview')}</h4>
-          <ul lang=${open.language ?? nothing}>
-            ${missed.map(
-              ({ text, article }) =>
-                html`<li part="missed">
-                  ${text}
-                  ${article === null || kind === 'ARTICLE'
-                    ? nothing
-                    : html`<div lang=${host.language}><button type="button" class="quiet" part="review" @click=${() => ways.review(article)}><span>${host.t('academy.reviewIn')} ${article.title}</span></button></div>`}
-                </li>`,
-            )}
-          </ul>`}
-    ${nextAttemptAt === null || passed ? nothing : html`<p part="exam-wait">${host.t('academy.noAttempts', { date: formatDayTime(nextAttemptAt, host.language) })}</p>`}
-    ${passed && hasCertificate ? renderSeeCertificate(host, 'action', ways.certificate) : nothing} ${passed ? ways.onwards(hasCertificate) : nothing}
-    ${canTry || reviewed
-      ? html`<div class="exam-actions">
-          ${canTry ? html`<button type="button" class="action" part="try-again" @click=${() => taker.tryAgain()}>${host.t('academy.tryAgain')}</button>` : nothing}
-          ${reviewed ? html`<button type="button" class="secondary" part="review" @click=${ways.back}>${host.t('academy.reviewArticle')}</button>` : nothing}
-        </div>`
-      : nothing}
   </section>`;
 }

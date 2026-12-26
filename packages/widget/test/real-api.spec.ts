@@ -315,13 +315,15 @@ test.describe('the widget against the real API', () => {
     const academy = page.locator('tasuke-academy');
     const answer = async (option: string) => {
       await academy.getByLabel(option, { exact: true }).check();
+      await academy.getByRole('button', { name: copy('academy.checkAnswers'), exact: true }).click();
+      await expect(academy.locator('[part~="answer"]')).toContainText(option); // looked over before it is sent
       await academy.getByRole('button', { name: copy('academy.sendAnswers'), exact: true }).click();
     };
     const query = new URLSearchParams({ customer: host.customer, api: realStack.apiUrl, product: realStack.productId, 'tasuke-article': article });
     await page.goto(`/harness/academy.html?${query.toString()}`);
     await academy.getByRole('button', { name: copy('academy.takeExam'), exact: true }).click();
     await answer('Los borra');
-    await expect(academy.getByRole('heading', { name: copy('academy.examFailed') })).toBeFocused();
+    await expect(academy.getByRole('heading', { name: copy('academy.oneAway') })).toBeFocused();
     await expect(academy.locator('[part~="missed"]')).toContainText('¿Qué hace «Cerrar» con los documentos de la obra?');
     await academy.getByRole('button', { name: copy('academy.tryAgain'), exact: true }).click();
     await answer('Los conserva');

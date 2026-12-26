@@ -36,13 +36,27 @@ export async function searchField(academy: Locator): Promise<Locator> {
 
 const saidOf = (answer: string): string => (answer === 'TRUE' ? copy('academy.isTrue') : answer === 'FALSE' ? copy('academy.isFalse') : answer);
 
-/** Answers what an exam asks: everything right, or everything wrong. */
+/** Goes over the questions of an exam from the first one, answers everything right or everything wrong, and stays in what they answered, ready to be sent. */
 export async function answer(academy: Locator, { questions }: DemoExam, right: boolean): Promise<void> {
   for (const [at, question] of questions.entries()) {
     const labels = (question.options.length === 0 ? ['TRUE', 'FALSE'] : question.options).filter((option) => question.right.includes(option) === right).map(saidOf);
-    const group = academy.getByRole('group').nth(at);
-    for (const label of question.kind === 'SEVERAL' ? labels : labels.slice(0, 1)) await group.getByLabel(label, { exact: true }).check();
+    await expect(part(academy, 'question-place')).toHaveText(copy('academy.questionPlace', { place: String(at + 1), count: String(questions.length) }));
+    for (const label of question.kind === 'SEVERAL' ? labels : labels.slice(0, 1)) await academy.getByLabel(label, { exact: true }).check();
+    await part(academy, 'next-question').click();
   }
+  await expect(academy.getByRole('heading', { level: 3, name: copy('academy.checkTitle') })).toBeFocused();
+}
+
+/** Puts an exam as long as they get (ADR-0170 §6) in place of those of the demo. */
+export async function withLongExam(page: Page): Promise<void> {
+  await page.route(/\/v1\/me\/exams\/[^/]+$/, async (route) => {
+    const response = await route.fetch();
+    const exam = (await response.json()) as { questions: Array<{ id: string; text: string }>; questionCount: number };
+    const [first] = exam.questions;
+    exam.questions = Array.from({ length: 40 }, (_, index) => ({ ...first, id: `0198f0c1-7b2e-7c3a-9d41-5a6e2f8b9${String(index).padStart(3, '0')}`, text: `Pregunta larga ${index + 1}` }));
+    exam.questionCount = 40;
+    await route.fulfill({ response, json: exam });
+  });
 }
 
 /** Neither the page nor anything in the element is wider than the window. */
@@ -50,8 +64,8 @@ export async function expectNoSidewaysScroll(page: Page): Promise<void> {
   const outside = await page.evaluate(() => {
     const root = document.documentElement;
     const inside = [...(document.querySelector('tasuke-academy')?.shadowRoot?.querySelectorAll<HTMLElement>('*') ?? [])];
-    // The table scrolls inside its own box (`article-table`), which does fit.
-    const wide = inside.filter((element) => element.closest('[part~="article-table"] *') === null && element.getClientRects().length > 0 && element.getBoundingClientRect().right > root.clientWidth + 0.5);
+    // The table scrolls inside its own box (`article-table`), which does fit, and what is only for who listens is cut to a point.
+    const wide = inside.filter((element) => element.closest('[part~="article-table"] *, .visually-hidden *') === null && element.getClientRects().length > 0 && element.getBoundingClientRect().right > root.clientWidth + 0.5);
     return { page: root.scrollWidth - root.clientWidth, wide: wide.map((element) => element.getAttribute('part') ?? element.tagName) };
   });
   expect(outside).toEqual({ page: 0, wide: [] });

@@ -1,6 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { goTo, searchField } from './support/academy.ts';
+import { answer, goTo, searchField, withLongExam } from './support/academy.ts';
 import { serveArticles } from './support/articles.ts';
 import { copy, expect, test } from './support/fixtures.ts';
 import type { Page, Route } from '@playwright/test';
@@ -304,8 +304,7 @@ for (const [device, viewport] of Object.entries({ ...viewports, narrow: { width:
       await academy.getByRole('button', { name: 'Cambiar los datos de facturación' }).click();
       await expect(part('take-exam')).toBeVisible();
       await part('take-exam').click();
-      await academy.getByLabel('Desde la próxima factura', { exact: true }).check();
-      await academy.getByLabel(copy('academy.isFalse'), { exact: true }).check();
+      await answer(academy, DEMO_EXAMS[1] as DemoExam, true);
       await part('send-answers').click();
       await expect(part('see-certificate')).toBeVisible();
       await shoot('of-exam');
@@ -520,61 +519,88 @@ for (const [device, viewport] of Object.entries({ ...viewports, narrow: { width:
 // ADR-0170 §6: the exam of an article, and the one a path ends with.
 for (const [device, viewport] of Object.entries({ ...viewports, narrow: { width: 320, height: 640 } })) {
   for (const theme of device === 'narrow' ? ['light'] : ['light', 'dark']) {
-    test(`academy exams, ${device}, ${theme}: offered, asked, corrected and passed`, async ({ page }) => {
+    test(`academy exams, ${device}, ${theme}: offered, asked, looked over, corrected and passed`, async ({ page }) => {
       await page.setViewportSize(viewport);
-      await page.goto(`/demo/academy.html?customer=exams-${device}-${theme}&theme=${theme}`);
       const academy = page.locator('tasuke-academy');
-      const [part, choose] = [(name: string) => academy.locator(`[part~="${name}"]`), (label: string) => academy.getByLabel(label, { exact: true }).check()];
-      const falses = () => academy.getByLabel(copy('academy.isFalse'), { exact: true });
-      await expect(part('topic-button')).toHaveCount(4);
-      await page.evaluate(() => document.fonts.ready);
-      const shoot = (view: string) => page.screenshot({ path: `${directory}/academy-${device}-${theme}-exam-${view}.png`, fullPage: true });
-      const sent = async (view: string) => {
-        await part('send-answers').click();
-        await expect(part('exam-result').getByRole('heading', { level: 3 })).toBeFocused();
-        await shoot(view);
+      const part = (name: string) => academy.locator(`[part~="${name}"]`);
+      const shoot = (view: string, fullPage = true) => page.screenshot({ path: `${directory}/academy-${device}-${theme}-exam-${view}.png`, fullPage });
+      const open = async (customer: string) => {
+        await page.goto(`/demo/academy.html?customer=exams-${device}-${theme}${customer}&theme=${theme}`);
+        await expect(part('topic-button')).toHaveCount(4);
+        await page.evaluate(() => document.fonts.ready);
       };
+      const ofPath = async () => {
+        await goTo(academy, copy('academy.paths'));
+        await part('path-button').first().click();
+        await expect(part('path-exam')).toBeVisible();
+      };
+      /** Goes on from the question on screen, with these answers; without any, it stays unanswered. */
+      const goOn = async (...labels: readonly string[]) => {
+        for (const label of labels) await academy.getByLabel(label, { exact: true }).check();
+        await part('next-question').click();
+      };
+      const sent = async (view?: string) => {
+        await part('send-answers').click();
+        await expect(part('exam-result').getByRole('heading', { level: 2 })).toBeFocused();
+        if (view !== undefined) await shoot(view);
+      };
+      const [ofArticle, path] = [DEMO_EXAMS[1] as DemoExam, DEMO_EXAMS[0] as DemoExam];
 
+      await open('');
       await goTo(academy, 'Facturación');
       await academy.getByRole('button', { name: 'Cambiar los datos de facturación' }).click();
       await expect(part('take-exam')).toBeVisible();
       await shoot('offered');
       await part('take-exam').click();
-      await choose('Desde la próxima factura');
-      await falses().check();
+      await answer(academy, ofArticle, true);
+      await shoot('answered');
       await sent('passed');
       await part('back').click();
       await expect(part('completed')).toContainText('Aprobado');
       await shoot('article-passed');
       await part('back').click();
 
-      await goTo(academy, copy('academy.paths'));
-      await part('path-button').first().click();
-      await expect(part('path-exam')).toBeVisible();
+      await ofPath();
       await shoot('path');
       await part('path-exam').click();
-      await expect(part('question')).toHaveCount(4);
+      await expect(part('question')).toBeVisible();
       await shoot('asked');
-      await choose('Solo, cuando el teléfono vuelve a tener señal');
-      await choose('Administrador');
+      await goOn('Solo, cuando el teléfono vuelve a tener señal');
+      await academy.getByLabel('Administrador', { exact: true }).check();
+      await shoot('several');
+      await goOn();
+      await goOn();
+      await goOn(copy('academy.isFalse'));
       await part('send-answers').click();
       await expect(part('exam-error')).toBeVisible();
       await shoot('unanswered');
-      await falses().first().check();
-      await falses().last().check();
+      await part('answer').nth(2).click();
+      await expect(part('question')).toBeVisible();
+      await shoot('put-right');
+      await goOn(copy('academy.isFalse'));
       await sent('failed');
-      for (const last of ['', 'exhausted']) {
+      for (const view of [undefined, 'exhausted']) {
         await part('try-again').click();
-        await choose('Al cerrar la obra');
-        await choose('Administrador');
-        await falses().first().check();
-        await falses().last().check();
-        if (last !== '') await sent(last);
-        else {
-          await part('send-answers').click();
-          await expect(part('try-again')).toBeVisible();
-        }
+        await answer(academy, path, false);
+        await sent(view);
       }
+
+      await open('-again');
+      await ofPath();
+      await part('path-exam').click();
+      await answer(academy, path, true);
+      await part('answer').last().click();
+      await goOn(copy('academy.isTrue'));
+      await sent('path-passed');
+
+      await withLongExam(page);
+      await open('-long');
+      await ofPath();
+      await part('path-exam').click();
+      await expect(part('exam-step')).toHaveCount(41);
+      for (let question = 0; question < 12; question += 1) await goOn('Al cerrar la obra');
+      await expect(part('question-place')).toContainText('13');
+      await shoot('long', false);
     });
   }
 }

@@ -287,6 +287,9 @@ elige el tema → hasta 3 artículos, sobre «Enviar» → escribe → se afinan
   - **«Por día» son 24 horas** desde cada intento, para que ninguna zona horaria decida cuándo empieza el día.
   - **Una pregunta está bien si se marcan exactamente las correctas.** Quien no aprueba ve cuáles falló, no cuál era la
     correcta. En el examen de una ruta, cada pregunta dice en cuál de sus artículos se repasa.
+  - **Se responde de a una pregunta.** Nadie tiene que responder para seguir, y antes de enviar se ven todas las respuestas
+    y se vuelve a cualquiera. No se envía con una sin responder. Lo que falló quien no aprueba queda como pasos: un
+    artículo para repasar en cada uno y, al final, hacer el examen otra vez, que ningún paso bloquea.
   - **Quien ya había completado el artículo lo conserva** cuando se le pone un examen, y puede hacerlo. El de una ruta se
     puede hacer en cualquier momento: la ruta se termina con sus artículos completados y el examen aprobado.
   - **La versión cambia** cuando cambia lo que pregunta o la nota mínima. Quien estaba respondiendo la anterior no gasta un

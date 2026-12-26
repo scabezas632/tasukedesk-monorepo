@@ -26,7 +26,8 @@ import { certificateStyles, CertificateViewer, mayBeShared, renderCertificate, r
 import type { OpenCertificate } from './academy-certificates.js';
 import { companyStyles, firstOf, PersonViewer, renderCompanyHead, renderCompanyPeople, renderCompanySubjects, seeMore, startOf, SubjectViewer } from './academy-company.js';
 import type { CompanyWay, OpenRow, Paged, Unread } from './academy-company.js';
-import { aboutExam, examStyles, ExamTaker, renderExam, renderExamOffer } from './academy-exam.js';
+import { aboutExam, ExamTaker, renderExamOffer } from './academy-exam.js';
+import { examStyles, renderExam } from './academy-exam-page.js';
 import { crumbStyles, renderCrumbs } from './academy-crumbs.js';
 import type { Crumbs } from './academy-crumbs.js';
 import type { OpenExam } from './academy-exam.js';
@@ -123,7 +124,7 @@ const withContent = <K extends OpenToRead['kind'], T>(list: OpenList<K, T>, cont
  * Parts: `page`, `header`, `about`, `paths`, `path-button`, `progress`, `back`, `article-button`, `note`, `updated`, `step-count`, `closing`, those of `renderArticleCard`, `article-question`,
  * `article-resolved`, `article-unresolved`, `thanks`, `completion`, `completed`, `complete`, `complete-note`, `complete-error`, `read-bar`, `read-actions`, `read-next`, `see-certificate`, `next`,
  * `path-done`, `to-path`, `certificates`, `certificate-item`, `certificate-state`, `certificate-button`, `share-certificate`, those of the crumbs (`academy-crumbs.ts`), of a path (`academy-walk.ts`), of an article (`academy-article.ts`), those of the menu (`academy-menu.ts`, with `my-certificates` and `company-progress` for two of its items), of the search
- * (`academy-search.ts`), of the two sheets of a certificate (`certificate-sheet.ts`), of the home (`academy-home.ts`), of a topic (`academy-topic.ts`), of an exam (`academy-exam.ts`), of a certificate (`academy-certificates.ts`) and of the progress of the
+ * (`academy-search.ts`), of the two sheets of a certificate (`certificate-sheet.ts`), of the home (`academy-home.ts`), of a topic (`academy-topic.ts`), of an exam (`academy-exam.ts` and `academy-exam-page.ts`), of a certificate (`academy-certificates.ts`) and of the progress of the
  * company (`academy-company.ts`), `state`, `skeleton`, `tasu`.
  */
 export class TasukeAcademy extends TasukeElement {
@@ -1059,6 +1060,7 @@ export class TasukeAcademy extends TasukeElement {
 
   private renderExam(exam: OpenExam): TemplateResult {
     return renderExam(this, this.exams, exam, {
+      home: () => this.goHome(),
       back: () => this.closeExam(),
       review: (article) => this.openArticle(article),
       certificate: (origin) => this.seeCertificate(exam.id, exam.title, origin),

@@ -44,7 +44,7 @@ test.describe('the certificates of <tasuke-academy> (ADR-0170 §7)', () => {
     await academy.getByRole('button', { name: copy('academy.takeExam'), exact: true }).press('Enter');
     await answer(academy, EXAM, true);
     await academy.getByRole('button', { name: copy('academy.sendAnswers') }).press('Enter');
-    await expect(academy.getByRole('heading', { level: 3, name: copy('academy.examPassed') })).toBeFocused();
+    await expect(academy.getByRole('heading', { level: 2, name: copy('academy.examPassed') })).toBeFocused();
     await page.keyboard.press('Tab');
     await expect(see(academy)).toBeFocused();
     await page.keyboard.press('Enter');
