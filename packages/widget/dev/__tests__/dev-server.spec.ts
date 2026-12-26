@@ -265,9 +265,12 @@ describe('the fake customer API', () => {
     expect((await answerExam(ana, exam.of, { number: 1, attempt: 1, answers: rightAnswers(exam) })).hasCertificate).toBe(true);
     expect((await readAcademy(ana)).certificateCount).toBe(2);
     expect((await readCertificates(ana)).items).toMatchObject([{ id: exam.of, kind: 'ARTICLE', academyName: DEMO_ACADEMY, examNumber: 1, annulledAt: null }, { id: path.id, kind: 'PATH', title: path.title, examNumber: null, earnedOn: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) }]);
+    const listedNames = async (api: WidgetApi) => (await readCertificates(api)).items.map(({ name }) => name);
+    expect(await listedNames(ana)).toEqual(['Cliente de demostración', 'Cliente de demostración']);
 
     expect(await openCertificate(ana, path.id)).toMatchObject({ id: path.id, name: 'Cliente de demostración', currentName: 'Cliente de demostración' });
     expect(await openCertificate(renamed, path.id)).toMatchObject({ name: 'Cliente de demostración', currentName: 'Ana Pérez' });
+    expect(await listedNames(renamed)).toEqual(['Ana Pérez', 'Cliente de demostración']); // the one that was issued keeps its name
     expect(await correctCertificate(renamed, path.id)).toMatchObject({ name: 'Ana Pérez', currentName: 'Ana Pérez' });
 
     expect((await control('/certificates/annul', { customer: 'ana-certified', id: path.id })).status).toBe(204);

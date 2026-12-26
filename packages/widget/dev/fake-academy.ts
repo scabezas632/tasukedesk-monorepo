@@ -88,11 +88,11 @@ export class FakeAcademy {
     return examined === undefined ? undefined : this.exams.view(customer, id, examined, now, this.earned(customer, id) !== undefined);
   }
 
-  certificatesOf(customer: string): OfferedCertificateList {
-    return this.certificates.list(customer, this.earnedBy(customer));
+  /** `name`, here and in what follows: that of the customer in their token. */
+  certificatesOf(customer: string, name: string): OfferedCertificateList {
+    return this.certificates.list(customer, this.earnedBy(customer), name);
   }
 
-  /** `name`: that of the customer in their token. */
   openCertificate(customer: string, id: string, name: string, now: Date): CustomerCertificate | Refusal {
     return this.certificates.open(customer, this.earned(customer, id), name, now);
   }

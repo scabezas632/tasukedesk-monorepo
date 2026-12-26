@@ -524,7 +524,7 @@ export class FakeApi {
       if (refused !== undefined) throw new Problem(409, refused);
       return send(response, 200, this.academy.exam(customer, id, this.now()));
     }
-    if (route === 'GET /v1/me/certificates') return send(response, 200, this.academy.certificatesOf(customer));
+    if (route === 'GET /v1/me/certificates') return send(response, 200, this.academy.certificatesOf(customer, name));
     if ((match = /^PUT \/v1\/me\/certificates\/([^/]+)(\/name|\/public-link)?$/.exec(route))) {
       const [id, now] = [decodeURIComponent(match[1] ?? ''), this.now()];
       const certificate =

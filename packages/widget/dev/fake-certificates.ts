@@ -39,14 +39,15 @@ export class FakeCertificates {
     this.academyName = academyName;
   }
 
-  list(customer: string, earned: readonly Earned[]): OfferedCertificateList {
+  /** `currentName`: what the product calls the customer now; empty without one. */
+  list(customer: string, earned: readonly Earned[], currentName: string): OfferedCertificateList {
     const offersLinks = !this.withoutLinks.has(customer);
     const items = [...earned]
       .sort((a, b) => b.at.localeCompare(a.at))
       .map((one) => {
         const issued = this.of(customer, one.id);
         const publicLink = this.publicLink(issued ?? { annulledAt: null }, offersLinks);
-        return { ...this.offer(one, issued?.annulledAt ?? null), name: issued?.name ?? null, publicLink };
+        return { ...this.offer(one, issued?.annulledAt ?? null), name: issued?.name ?? (currentName || null), publicLink };
       });
     return { items } satisfies OfferedCertificateList;
   }
