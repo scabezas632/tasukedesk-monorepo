@@ -6,6 +6,10 @@ export const BULLETIN_MODEL = Symbol('BulletinModel');
 export const BULLETIN_STORE = Symbol('BulletinStore');
 /** Bound by `IdentityModule`: the names of who wrote a bulletin (`BulletinAgentNames`). */
 export const BULLETIN_AGENT_NAMES = Symbol('BulletinAgentNames');
+/** Bound by `IdentityModule`: who may publish now (`BulletinPublishers`). */
+export const BULLETIN_PUBLISHERS = Symbol('BulletinPublishers');
+/** Bound by `NotificationsModule`: tells an agent that the hour of a maintenance came (`MaintenanceNotifier`). */
+export const MAINTENANCE_NOTIFIER = Symbol('MaintenanceNotifier');
 /** Bound by `ContactsModule`: the companies a bulletin may be for, and the one of a customer (`BulletinCompanies`). */
 export const BULLETIN_COMPANIES = Symbol('BulletinCompanies');
 /** `ProductsBulletinsWidgetDirectory`, bound by `ProductsModule`: the widgets of the organization (`WidgetDirectory`). */

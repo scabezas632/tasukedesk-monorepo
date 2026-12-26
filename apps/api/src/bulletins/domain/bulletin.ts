@@ -115,6 +115,12 @@ export interface BulletinUpdateInput {
   readonly text: string;
 }
 
+/** An hour of a maintenance at which somebody has to say what happened: that it began, or that it ended. */
+export interface MaintenanceReminder {
+  readonly moment: 'START' | 'END';
+  readonly at: Date;
+}
+
 /** What a bulletin can name of the organization: a component that is not archived, and a company. */
 export interface Nameable {
   readonly component: (componentId: string) => boolean;
@@ -232,6 +238,19 @@ export class Bulletin extends AggregateRoot<string> {
 
   get stage(): BulletinStage {
     return (this.state.updates.at(-1) ?? (this.state.draft as BulletinUpdateInput)).stage;
+  }
+
+  /** Who told the customers of it, whoever wrote it or updated it later: `null` of a draft. */
+  get publishedBy(): string | null {
+    return this.state.updates[0]?.authorId ?? null;
+  }
+
+  /** ADR-0173 §2: whoever publishes is reminded of its start while nobody said that it began, and of its end while it is open. */
+  get reminders(): readonly MaintenanceReminder[] {
+    const { startsAt = null, endsAt = null } = this.state.schedule ?? {};
+    if (!this.isOpen || startsAt === null || endsAt === null) return [];
+    const end: MaintenanceReminder = { moment: 'END', at: endsAt };
+    return this.stage === 'SCHEDULED' ? [{ moment: 'START', at: startsAt }, end] : [end];
   }
 
   changeDraft(input: BulletinDraftInput, known: Nameable): Result<void, InvalidBulletinDataError | BulletinPublishedError> {

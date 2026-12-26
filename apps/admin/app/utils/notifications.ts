@@ -10,7 +10,7 @@ type Translate = (key: string, params?: Record<string, unknown>) => string;
 export interface BellItem {
   readonly id: string;
   readonly kind: string;
-  /** ADR-0102 §3.6: `account` for a notice about the agent themself, which names no ticket (its number and product are empty); absent for a ticket's notice. */
+  /** ADR-0102 §3.6: `account` for a notice that names no ticket (its number and product are empty); absent for a ticket's notice. */
   readonly source?: 'account';
   readonly ticketNumber: string;
   /** The name of the ticket's product among the agent's products; empty when the panel does not know it. */
@@ -31,6 +31,8 @@ export interface BellItem {
   readonly rename?: { readonly name: string; readonly provider?: string };
   /** ADR-0102 §2.10: why an administrator removed the agent's image, for an `AGENT_AVATAR_REMOVED` notice; absent for every other kind. Never who removed it. */
   readonly avatarRemoval?: { readonly reason: string };
+  /** ADR-0173 §2: the title of the maintenance of a `MAINTENANCE_DUE` notice, and whether it had to begin (`START`) or to end (`END`); absent for every other kind. */
+  readonly maintenance?: { readonly title: string; readonly moment: string };
   /** ADR-0140 §2: why a `SUBSCRIPTION_TICKET` notice came (a ticket OPENED or LINKED) and the name of what the agent follows, `null` when they can no longer read it; absent for every other kind. */
   readonly subscription?: { readonly reason: string; readonly name: string | null };
 }
@@ -82,11 +84,14 @@ const INTERNAL_REQUEST_KINDS: ReadonlySet<string> = new Set(['INTERNAL_REQUEST_R
 export const ticketPathOf = (notice: Pick<AgentNotification, 'ticketId' | 'kind'>): string =>
   ticketPath(notice.ticketId, { escalations: ESCALATION_KINDS.has(notice.kind), internalRequests: INTERNAL_REQUEST_KINDS.has(notice.kind) });
 
+/** Where a notice without a ticket takes the agent: a maintenance, to its bulletin in Shirase; what changed of the agent, to their profile. */
+export const accountPathOf = ({ maintenance }: Pick<AccountNotice, 'maintenance'>): string => (maintenance === undefined ? '/profile' : `/shirase/bulletins/${maintenance.bulletinId}`);
+
 /** Whether the unread count grew from a count the bell already knew: only news is announced, never the first read of a page load. */
 export const grewFrom = (before: number | null, after: number | null): boolean => before !== null && after !== null && after > before;
 
 /**
- * ADR-0102 §3.6: the notices about the agent themself as the bell shows them. A rename is said with the agent's CURRENT name (the notice never carries one) and the label
+ * ADR-0102 §3.6: the notices without a ticket as the bell shows them. A rename is said with the agent's CURRENT name (the notice never carries one) and the label
  * of the provider it came from (the slug when the panel cannot label it); with no provider, an administrator renamed them.
  */
 export function accountBellItems(notices: readonly AccountNotice[], context: { readonly name: string; readonly providers: ReadonlyArray<{ readonly name: string; readonly label: string }> }): BellItem[] {
@@ -103,6 +108,7 @@ export function accountBellItems(notices: readonly AccountNotice[], context: { r
       read: notice.readAt !== null,
       ...(notice.rename == null ? {} : { rename: { name: context.name, ...(provider === undefined ? {} : { provider }) } }),
       ...(notice.avatarRemoval == null ? {} : { avatarRemoval: { reason: notice.avatarRemoval.reason } }),
+      ...(notice.maintenance === undefined ? {} : { maintenance: { title: notice.maintenance.title, moment: notice.maintenance.moment } }),
     };
   });
 }
@@ -161,11 +167,14 @@ const KNOWN = new Set([
   'AGENT_AVATAR_REMOVED',
   'CUSTOMER_FIELDS_CHANGED',
   'SUBSCRIPTION_TICKET',
+  'MAINTENANCE_DUE',
 ]);
 /** The reasons of a `SUBSCRIPTION_TICKET` notice (ADR-0140 §2), each with words of its own when the bell knows the name of what is followed. */
 const SUBSCRIPTION_REASONS: ReadonlySet<string> = new Set(['OPENED', 'LINKED']);
 /** The reasons an `AGENT_AVATAR_REMOVED` notice may name (ADR-0102 §2.10), each with words of its own; any other (the API may add one) is said without a reason. */
 const AVATAR_REMOVAL_REASONS: ReadonlySet<string> = new Set(['INAPPROPRIATE', 'IMPERSONATION', 'OTHER']);
+/** The moments of a `MAINTENANCE_DUE` notice (ADR-0173 §2), each with words of its own. */
+const MAINTENANCE_MOMENTS: ReadonlySet<string> = new Set(['START', 'END']);
 /** The targets each SLA kind may name: the customer clocks of a ticket (ADR-0058 §5) and the level clocks of an escalation (§6). */
 const SLA_CLOCKS: Readonly<Record<string, ReadonlySet<string>>> = {
   SLA_AT_RISK: new Set(['FIRST_RESPONSE', 'RESOLUTION']),
@@ -175,8 +184,8 @@ const SLA_CLOCKS: Readonly<Record<string, ReadonlySet<string>>> = {
 };
 /**
  * The words of a notice in the bell and in its pop-up, from i18n (`shell.notifications.*`). An SLA notice names its target (`slaClock`), a bounce notice its reason
- * (`bounceCode`), a low rating its label, a rename the agent's name now and the removal of the agent's image its reason, when the bell knows them; otherwise the
- * words of its kind alone.
+ * (`bounceCode`), a low rating its label, a rename the agent's name now, the removal of the agent's image its reason and a maintenance its title, when the bell knows
+ * them; otherwise the words of its kind alone.
  */
 export function bellText(item: BellItem, t: Translate): string {
   const params = { number: item.ticketNumber };
@@ -186,6 +195,8 @@ export function bellText(item: BellItem, t: Translate): string {
   }
   // ADR-0102 §2.10: an administrator removed the agent's image; the notice says why, never who.
   if (item.kind === 'AGENT_AVATAR_REMOVED' && item.avatarRemoval !== undefined && AVATAR_REMOVAL_REASONS.has(item.avatarRemoval.reason)) return t(`shell.notifications.avatarRemoved.${item.avatarRemoval.reason}`);
+  // ADR-0173 §2: a maintenance does not move by itself; the notice says what it waits for.
+  if (item.maintenance !== undefined && MAINTENANCE_MOMENTS.has(item.maintenance.moment)) return t(`shell.notifications.maintenance.${item.maintenance.moment}`, { title: item.maintenance.title });
   // ADR-0140 §2: a ticket of what the agent follows says the contact's or company's name, while the agent can still read it.
   if (item.kind === 'SUBSCRIPTION_TICKET' && item.subscription?.name != null && SUBSCRIPTION_REASONS.has(item.subscription.reason)) {
     return t(`shell.notifications.subscription.${item.subscription.reason}`, { name: item.subscription.name });

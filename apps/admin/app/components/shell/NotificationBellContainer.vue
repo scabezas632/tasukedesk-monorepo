@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
 import NotificationBell from './NotificationBell.vue';
-import { accountBellItems, bellItems, grewFrom, mergeBellItems, NOTIFICATION_POLL_MS, ticketPathOf, totalUnread } from '../../utils/notifications';
+import { accountBellItems, accountPathOf, bellItems, grewFrom, mergeBellItems, NOTIFICATION_POLL_MS, ticketPathOf, totalUnread } from '../../utils/notifications';
 
 /**
  * The bell's container (SP-17, ADR-0102 §3.6, §6.3): it polls both unread counts while the tab is visible (`usePolling` stops when it is hidden and catches up when it
- * comes back), reads both lists when the bell opens and shows them as one, and opens a notice: a ticket's in the inbox of its product, one about the agent on their profile,
- * each marked read at its own endpoint first. When the count grows, the new notices the agent did not silence on `PANEL` also pop up and sound; all stay in the bell.
+ * comes back), reads both lists when the bell opens and shows them as one, and opens a notice: a ticket's in the inbox of its product, one without a ticket where
+ * `accountPathOf` says, each marked read at its own endpoint first. When the count grows, the new notices the agent did not silence on `PANEL` also pop up and sound; all stay in the bell.
  */
 withDefaults(defineProps<{ align?: 'start' | 'end' }>(), { align: 'start' });
 
@@ -41,7 +41,7 @@ async function select(id: string): Promise<void> {
   if (own !== undefined) {
     open.value = false;
     if (own.readAt === null) await mine.markRead(id);
-    await navigateTo('/profile');
+    await navigateTo(accountPathOf(own));
     return;
   }
   const notice = tickets.notices.value.find((candidate) => candidate.id === id);

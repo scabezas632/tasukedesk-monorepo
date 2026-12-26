@@ -3,6 +3,7 @@ import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { InMemoryBulletinCompanies } from '../../../../test/in-memory/in-memory-bulletin-companies.js';
 import { InMemoryBulletinStore } from '../../../../test/in-memory/in-memory-bulletin.store.js';
+import { InMemoryScheduler } from '../../../../test/in-memory/in-memory-scheduler.js';
 import { InMemoryServiceCatalogRepository } from '../../../../test/in-memory/in-memory-service-catalog.repository.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
 import { InMemoryWidgetDirectory } from '../../../../test/in-memory/in-memory-widget-directory.js';
@@ -60,6 +61,7 @@ describe('the bulletins of an organization (ADR-0173 §2, §3, §9)', () => {
       companies: new InMemoryBulletinCompanies([NORTH, SOUTH]),
       unitOfWork: new InMemoryUnitOfWork(),
       contexts: new DefaultDomainContextFactory(clock, new FakeIdGenerator()),
+      scheduler: new InMemoryScheduler(new FakeIdGenerator()),
     };
     deps = { ...shared, policy: new BulletinPolicy() };
     catalogDeps = { ...shared, policy: new ServiceCatalogPolicy() };

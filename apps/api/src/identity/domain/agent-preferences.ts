@@ -60,6 +60,7 @@ export const PROFILE_NOTIFICATION_KINDS = Object.freeze([
   'AGENT_AVATAR_REMOVED',
   'CUSTOMER_FIELDS_CHANGED',
   'SUBSCRIPTION_TICKET',
+  'MAINTENANCE_DUE',
 ] as const);
 export type ProfileNotificationKind = (typeof PROFILE_NOTIFICATION_KINDS)[number];
 

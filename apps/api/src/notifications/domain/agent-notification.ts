@@ -52,6 +52,8 @@ export const NotificationKind = {
   CUSTOMER_FIELDS_CHANGED: 'CUSTOMER_FIELDS_CHANGED',
   /** ADR-0140 §2: a ticket of a contact or company the agent follows was opened, or linked to the company. `subscription` says which and why. */
   SUBSCRIPTION_TICKET: 'SUBSCRIPTION_TICKET',
+  /** ADR-0173 §2: a maintenance had to begin, or to end, and nobody said so yet. It has no ticket. `maintenance` says which and what it waits for. */
+  MAINTENANCE_DUE: 'MAINTENANCE_DUE',
 } as const;
 export type NotificationKind = (typeof NotificationKind)[keyof typeof NotificationKind];
 
@@ -84,7 +86,7 @@ export interface NewAgentNotification {
   readonly id: string;
   readonly recipientId: string;
   readonly kind: NotificationKind;
-  /** The ticket the notice is about; `null` only for a notice about the agent (`AGENT_RENAMED`, `AGENT_AVATAR_REMOVED`), with `ticketNumber` and `productId`. */
+  /** The ticket the notice is about; `null` only for an account notice (`AGENT_RENAMED`, `AGENT_AVATAR_REMOVED`, `MAINTENANCE_DUE`), with `ticketNumber` and `productId`. */
   readonly ticketId: string | null;
   /** The human number of the ticket (`IBU-1042`, ADR-0018): what the bell shows. Not personal data. */
   readonly ticketNumber: string | null;
@@ -117,6 +119,20 @@ export interface NewAgentNotification {
   readonly subscription?: SubscriptionNoticeFacts | null;
   /** ADR-0154 §2: the origin ticket of an `INTERNAL_REQUEST_ORIGIN_ENDED` notice and how it ended. Ids, the number and a closed set. Absent for every other kind. */
   readonly originEnded?: OriginEndedNoticeFacts | null;
+  /** ADR-0173 §2: the maintenance of a `MAINTENANCE_DUE` notice. Absent for every other kind. */
+  readonly maintenance?: MaintenanceNoticeFacts | null;
+}
+
+/** ADR-0173 §2: whether a maintenance had to begin or to end. */
+export const MaintenanceNoticeMoment = { START: 'START', END: 'END' } as const;
+export type MaintenanceNoticeMoment = (typeof MaintenanceNoticeMoment)[keyof typeof MaintenanceNoticeMoment];
+export const MAINTENANCE_NOTICE_MOMENTS: readonly MaintenanceNoticeMoment[] = Object.freeze(Object.values(MaintenanceNoticeMoment));
+
+export interface MaintenanceNoticeFacts {
+  readonly bulletinId: string;
+  /** As the customers read it, when the notice was made. */
+  readonly title: string;
+  readonly moment: MaintenanceNoticeMoment;
 }
 
 /** How the origin ticket of an `INTERNAL_REQUEST_ORIGIN_ENDED` notice ended (ADR-0154 §1), a closed set MIRRORED from ticketing's `OriginEndState` as strings. */
@@ -168,8 +184,8 @@ export interface AutomationNoticeFacts {
 /**
  * A personal notice of one agent (SP-17). Minimal on purpose (golden rule 7): ids, the number of the ticket and the kind; never a customer's address, a message body
  * or an internal note (golden rule 2), so nothing in it depends on the visibility of a message. An automation notice keeps its rule's text, configuration of
- * the product (ADR-0085 §3). Whether the agent may still see the ticket is asked when it is read,
- * never stored: a notice of a ticket they lost access to is hidden, not deleted.
+ * the product (ADR-0085 §3), and the one of a maintenance its title, which the customers read (ADR-0173 §2). Whether the agent may still see the ticket is asked
+ * when it is read, never stored: a notice of a ticket they lost access to is hidden, not deleted.
  */
 export interface AgentNotification extends Omit<NewAgentNotification, 'satisfactionRating'> {
   readonly satisfactionRating: number | null;

@@ -2,14 +2,18 @@ import { Inject, Injectable, Module } from '@nestjs/common';
 import type { OnModuleInit, Type, FactoryProvider } from '@nestjs/common';
 import { ContactsModule } from '../contacts/contacts.module.js';
 import { IdentityModule } from '../identity/identity.module.js';
+import { NotificationsModule } from '../notifications/notifications.module.js';
 import { ProductErasureModule, productEraserRegistration } from '../products/product-erasure.module.js';
 import { ProductsModule } from '../products/products.module.js';
+import type { Scheduler } from '../shared/application/scheduler.js';
 import type { UnitOfWork } from '../shared/application/unit-of-work.js';
 import { EventingModule } from '../shared/infrastructure/eventing.module.js';
 import type { EventHandlerRegistry } from '../shared/infrastructure/messaging/event-handler-registry.js';
 import { EVENT_HANDLER_REGISTRY } from '../shared/infrastructure/messaging/messaging.tokens.js';
 import { MongoModule } from '../shared/infrastructure/persistence/mongo.module.js';
 import { UNIT_OF_WORK } from '../shared/infrastructure/persistence/persistence.tokens.js';
+import { SchedulingModule } from '../shared/infrastructure/scheduling/scheduling.module.js';
+import { SCHEDULER } from '../shared/infrastructure/scheduling/scheduling.tokens.js';
 import type { Clock } from '../shared/kernel/clock.js';
 import type { DomainContextFactory } from '../shared/kernel/domain-context.js';
 import { SharedModule } from '../shared/shared.module.js';
@@ -22,9 +26,12 @@ import { BulletinPolicy } from './application/bulletin.policy.js';
 import { ListCustomerBulletins } from './application/customer-bulletins.js';
 import { ForgetWidget } from './application/forget-widget.js';
 import { GetServiceCatalog } from './application/get-service-catalog.js';
+import { RemindOfMaintenance } from './application/maintenance-reminders.js';
 import type { BulletinAgentNames } from './application/ports/bulletin-agent-names.js';
 import type { BulletinCompanies } from './application/ports/bulletin-companies.js';
+import type { BulletinPublishers } from './application/ports/bulletin-publishers.js';
 import type { BulletinReader } from './application/ports/bulletin.reader.js';
+import type { MaintenanceNotifier } from './application/ports/maintenance.notifier.js';
 import type { WidgetDirectory } from './application/ports/widget.directory.js';
 import {
   CreateComponentGroup,
@@ -39,7 +46,17 @@ import {
 import type { ServiceCatalogDeps } from './application/service-catalog-administration.js';
 import { ServiceCatalogPolicy } from './application/service-catalog.policy.js';
 import { BulletinsStoreModule } from './bulletins-store.module.js';
-import { BULLETIN_AGENT_NAMES, BULLETIN_COMPANIES, BULLETIN_DEPS, BULLETIN_STORE, BULLETINS_WIDGET_DIRECTORY, SERVICE_CATALOG_DEPS, SERVICE_CATALOG_REPOSITORY } from './bulletins.tokens.js';
+import {
+  BULLETIN_AGENT_NAMES,
+  BULLETIN_COMPANIES,
+  BULLETIN_DEPS,
+  BULLETIN_PUBLISHERS,
+  BULLETIN_STORE,
+  BULLETINS_WIDGET_DIRECTORY,
+  MAINTENANCE_NOTIFIER,
+  SERVICE_CATALOG_DEPS,
+  SERVICE_CATALOG_REPOSITORY,
+} from './bulletins.tokens.js';
 import type { BulletinRepository } from './domain/bulletin.repository.js';
 import type { ServiceCatalogRepository } from './domain/service-catalog.repository.js';
 import { BulletinsProductEraser } from './infrastructure/bulletins-product-eraser.js';
@@ -47,6 +64,7 @@ import { BulletinsController } from './infrastructure/http/bulletins.controller.
 import { CustomerBulletinsController } from './infrastructure/http/customer-bulletins.controller.js';
 import { ServiceComponentsController } from './infrastructure/http/service-components.controller.js';
 import { ProductGroupDeletedHandler } from './infrastructure/messaging/product-group-deleted.handler.js';
+import { BulletinsTaskRegistration } from './infrastructure/scheduling/maintenance-reminder.task-handler.js';
 
 type CatalogDeps = ServiceCatalogDeps & { readonly reader: BulletinReader };
 type BulletinDeps = BulletinWritingDeps & BulletinReadingDeps;
@@ -69,7 +87,7 @@ class BulletinsHandlerRegistration implements OnModuleInit {
 
 /** The bulletins context (ADR-0173), «Shirase» in the panel: Nest wiring only. What it asks of another context comes through a port that the module of that context binds. */
 @Module({
-  imports: [SharedModule, MongoModule, EventingModule, BulletinsStoreModule, ProductsModule, IdentityModule, ContactsModule, ProductErasureModule],
+  imports: [SharedModule, MongoModule, EventingModule, SchedulingModule, BulletinsStoreModule, ProductsModule, IdentityModule, ContactsModule, NotificationsModule, ProductErasureModule],
   controllers: [ServiceComponentsController, BulletinsController, CustomerBulletinsController],
   providers: [
     {
@@ -95,8 +113,9 @@ class BulletinsHandlerRegistration implements OnModuleInit {
         companies: BulletinCompanies,
         unitOfWork: UnitOfWork,
         contexts: DomainContextFactory,
-      ): BulletinDeps => ({ bulletins, reader: bulletins, catalogs, widgets, agents, companies, policy: new BulletinPolicy(), unitOfWork, contexts }),
-      inject: [BULLETIN_STORE, SERVICE_CATALOG_REPOSITORY, BULLETINS_WIDGET_DIRECTORY, BULLETIN_AGENT_NAMES, BULLETIN_COMPANIES, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+        scheduler: Scheduler,
+      ): BulletinDeps => ({ bulletins, reader: bulletins, catalogs, widgets, agents, companies, policy: new BulletinPolicy(), unitOfWork, contexts, scheduler }),
+      inject: [BULLETIN_STORE, SERVICE_CATALOG_REPOSITORY, BULLETINS_WIDGET_DIRECTORY, BULLETIN_AGENT_NAMES, BULLETIN_COMPANIES, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, SCHEDULER],
     },
     ...[GetServiceCatalog, CreateComponentGroup, UpdateComponentGroup, DeleteComponentGroup, ReorderComponentGroups].map((type) => useCase<unknown>(type)),
     ...[CreateServiceComponent, UpdateServiceComponent, DeleteServiceComponent, ReorderServiceComponents, ForgetWidget].map((type) => useCase<unknown>(type)),
@@ -107,7 +126,13 @@ class BulletinsHandlerRegistration implements OnModuleInit {
       useFactory: (reader: BulletinReader, catalogs: ServiceCatalogRepository, companies: BulletinCompanies, clock: Clock) => new ListCustomerBulletins({ reader, catalogs, companies, clock }),
       inject: [BULLETIN_STORE, SERVICE_CATALOG_REPOSITORY, BULLETIN_COMPANIES, CLOCK],
     },
+    {
+      provide: RemindOfMaintenance,
+      useFactory: (bulletins: BulletinRepository, publishers: BulletinPublishers, notifier: MaintenanceNotifier) => new RemindOfMaintenance({ bulletins, publishers, notifier }),
+      inject: [BULLETIN_STORE, BULLETIN_PUBLISHERS, MAINTENANCE_NOTIFIER],
+    },
     BulletinsHandlerRegistration,
+    BulletinsTaskRegistration,
     // ADR-0115 §3, ADR-0173 §3: a deleted product's widget leaves every visibility.
     productEraserRegistration('bulletins', (forget: ForgetWidget) => new BulletinsProductEraser(forget), [ForgetWidget]),
   ],

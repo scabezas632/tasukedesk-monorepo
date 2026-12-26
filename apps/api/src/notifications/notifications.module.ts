@@ -40,6 +40,8 @@ import { EscalationTeamMembers } from './infrastructure/escalation-team-members.
 import { TeamHelpDeskSupervisors } from './infrastructure/team-help-desk-supervisors.js';
 import { NotificationsAutomationAgentNotifier, trialAutomationAgentNotifier } from './infrastructure/automation-agent.notifier.js';
 import { AUTOMATION_AGENT_NOTIFIER, AUTOMATION_TRIAL_AGENT_NOTIFIER } from '../automations/automations.tokens.js';
+import { MAINTENANCE_NOTIFIER } from '../bulletins/bulletins.tokens.js';
+import { NotificationsMaintenanceNotifier } from './infrastructure/maintenance.notifier.js';
 import { CountMyUnreadAccountNotices, ListMyAccountNotices, MarkAccountNoticeRead } from './application/my-account-notices.js';
 import { CountMyUnreadNotifications, ListMyNotifications, MarkAllNotificationsRead, MarkNotificationRead } from './application/my-notifications.js';
 import { NotificationPolicy } from './application/notification.policy.js';
@@ -163,7 +165,7 @@ class NotificationHandlerRegistration implements OnModuleInit {
       useFactory: (model: Model<TicketDoc>, tenants: TenantContext, escalations: EscalatedTeamsReader) => new TicketNotificationDirectory(new TenantScopedCollection(model, tenants), escalations),
       inject: [TICKET_MODEL, TENANT_CONTEXT, ESCALATION_TICKET_READER],
     },
-    // ADR-0140 §3: every new notice is announced (`notifications.agent-notified`) in the unit of work that stores it; the four creators share this one value.
+    // ADR-0140 §3: every new notice is announced (`notifications.agent-notified`) in the unit of work that stores it; its creators share this one value.
     {
       provide: NOTICE_ANNOUNCING,
       useFactory: (events: EventRecorder, unitOfWork: UnitOfWork, contexts: DomainContextFactory): NoticeAnnouncing => ({ events, unitOfWork, contexts }),
@@ -205,6 +207,12 @@ class NotificationHandlerRegistration implements OnModuleInit {
         trialAutomationAgentNotifier({ tickets, policy: new NotificationPolicy(), clock, ids }, teams, access),
       inject: [NOTIFIED_TICKET_DIRECTORY, CLOCK, ID_GENERATOR, ESCALATION_TEAM_DIRECTORY, AGENT_PRODUCT_ACCESS],
     },
+    // ADR-0173 §2: the hour of a maintenance, for the bulletins context.
+    {
+      provide: MAINTENANCE_NOTIFIER,
+      useFactory: (notifications: MongoAgentNotifications, clock: Clock, ids: IdGenerator, announcing: NoticeAnnouncing) => new NotificationsMaintenanceNotifier({ notifications, clock, ids, announcing }),
+      inject: [AGENT_NOTIFICATIONS, CLOCK, ID_GENERATOR, NOTICE_ANNOUNCING],
+    },
     {
       provide: ListMyNotifications,
       useFactory: (notifications: MongoAgentNotifications, tickets: NotifiedTicketDirectory, customers: SubscribableCustomers) => new ListMyNotifications({ notifications, tickets, customers }),
@@ -243,6 +251,6 @@ class NotificationHandlerRegistration implements OnModuleInit {
     },
     NotificationHandlerRegistration,
   ],
-  exports: [AGENT_NOTIFICATIONS, NOTIFIED_TICKET_DIRECTORY, NotifyAgents, AUTOMATION_AGENT_NOTIFIER, AUTOMATION_TRIAL_AGENT_NOTIFIER, CUSTOMER_SUBSCRIPTIONS],
+  exports: [AGENT_NOTIFICATIONS, NOTIFIED_TICKET_DIRECTORY, NotifyAgents, AUTOMATION_AGENT_NOTIFIER, AUTOMATION_TRIAL_AGENT_NOTIFIER, MAINTENANCE_NOTIFIER, CUSTOMER_SUBSCRIPTIONS],
 })
 export class NotificationsModule {}

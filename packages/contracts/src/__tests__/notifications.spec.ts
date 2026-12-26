@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { NOTIFICATIONS_AGENT_NOTIFIED, agentNotificationListSchema, notificationsEventSchemas, agentNotificationSchema, listMyNotificationsQuerySchema, unreadNotificationCountSchema } from '../index.js';
+import { NOTIFICATIONS_AGENT_NOTIFIED, accountNoticeSchema, agentNotificationListSchema, notificationsEventSchemas, agentNotificationSchema, listMyNotificationsQuerySchema, unreadNotificationCountSchema } from '../index.js';
 
 const ID = '00000000-0000-7000-8000-0000000000a1';
 const aNotice = {
@@ -77,6 +77,19 @@ describe('INTERNAL_REQUEST_ORIGIN_ENDED notices (ADR-0154 §2)', () => {
     expect(agentNotificationSchema.parse({ ...notice, originEnded: { ...notice.originEnded, subject: 'The VPN password' } }).originEnded).toEqual(notice.originEnded);
     expect(agentNotificationSchema.parse(aNotice)).not.toHaveProperty('originEnded');
     expect(agentNotificationSchema.safeParse({ ...notice, originEnded: { ...notice.originEnded, state: 'OPEN' } }).success).toBe(false);
+  });
+});
+
+describe('MAINTENANCE_DUE notices (ADR-0173 §2)', () => {
+  const maintenance = { bulletinId: ID, title: 'Mantención de documentos', moment: 'START' };
+  const unread = { id: ID, createdAt: '2026-12-26T22:00:00.000Z', readAt: null };
+  const notice = { ...unread, kind: 'MAINTENANCE_DUE', maintenance };
+
+  it('are account notices that say the bulletin, its title and whether it had to begin or to end, and nothing else', () => {
+    expect(accountNoticeSchema.parse({ ...notice, maintenance: { ...maintenance, text: 'x' } })).toEqual(notice);
+    expect(accountNoticeSchema.parse({ ...notice, maintenance: { ...maintenance, moment: 'END' } }).maintenance?.moment).toBe('END');
+    expect(accountNoticeSchema.safeParse({ ...notice, maintenance: { ...maintenance, moment: 'MIDDLE' } }).success).toBe(false);
+    expect(accountNoticeSchema.parse({ ...unread, kind: 'AGENT_RENAMED' })).not.toHaveProperty('maintenance');
   });
 });
 

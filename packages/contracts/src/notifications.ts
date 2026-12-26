@@ -25,11 +25,13 @@ const instant = z.iso.datetime();
  * `originEnded`: the origin's number and product and the state it ended in; never its subject or its messages (golden rule 7).
  * `AGENT_RENAMED` (ADR-0102 §3.6): the agent's display name changed. `AGENT_AVATAR_REMOVED` (ADR-0102 §2.10): an administrator removed the agent's image. Neither
  * has a ticket, so they are never in this list (its ticket fields are required): they are account notices, listed by `GET /v1/me/account-notices`.
+ * `MAINTENANCE_DUE` (ADR-0173 §2): a maintenance told to the customers had to begin, or to end, and somebody has to say so; told to who published it. It has no ticket
+ * either: an account notice too.
  * `CUSTOMER_FIELDS_CHANGED` (ADR-0118 §10): the customer edited the custom fields of a ticket the agent has; the notice never carries the values.
  * `SUBSCRIPTION_TICKET` (ADR-0140 §2): a ticket of a contact or company the agent follows was opened, or linked to the company (`subscription`).
  */
 export const notificationKindSchema = z
-  .enum(['TICKET_ASSIGNED', 'CUSTOMER_MESSAGE', 'ESCALATION_OPENED', 'ESCALATION_INFORMATION_REQUESTED', 'ESCALATION_RESOLVED', 'ESCALATION_RETURNED', 'ESCALATION_ASSIGNED', 'ESCALATION_UNASSIGNED', 'ESCALATION_RELEASED', 'SLA_AT_RISK', 'SLA_BREACHED', 'ESCALATION_SLA_AT_RISK', 'ESCALATION_SLA_BREACHED', 'REPLY_BOUNCED', 'AUTOMATION_NOTICE', 'SATISFACTION_LOW_RATING', 'INTERNAL_REQUEST_RESOLVED', 'INTERNAL_REQUEST_REPLIED', 'INTERNAL_REQUEST_ORIGIN_ENDED', 'AGENT_RENAMED', 'AGENT_AVATAR_REMOVED', 'CUSTOMER_FIELDS_CHANGED', 'SUBSCRIPTION_TICKET'])
+  .enum(['TICKET_ASSIGNED', 'CUSTOMER_MESSAGE', 'ESCALATION_OPENED', 'ESCALATION_INFORMATION_REQUESTED', 'ESCALATION_RESOLVED', 'ESCALATION_RETURNED', 'ESCALATION_ASSIGNED', 'ESCALATION_UNASSIGNED', 'ESCALATION_RELEASED', 'SLA_AT_RISK', 'SLA_BREACHED', 'ESCALATION_SLA_AT_RISK', 'ESCALATION_SLA_BREACHED', 'REPLY_BOUNCED', 'AUTOMATION_NOTICE', 'SATISFACTION_LOW_RATING', 'INTERNAL_REQUEST_RESOLVED', 'INTERNAL_REQUEST_REPLIED', 'INTERNAL_REQUEST_ORIGIN_ENDED', 'AGENT_RENAMED', 'AGENT_AVATAR_REMOVED', 'CUSTOMER_FIELDS_CHANGED', 'SUBSCRIPTION_TICKET', 'MAINTENANCE_DUE'])
   .meta({ id: 'NotificationKind' });
 
 /** The clock an SLA notice is about: a customer clock (ADR-0058 §5: the first response or the resolution) or a level clock (§6: the time to take or to resolve). */
@@ -110,10 +112,10 @@ export const listMyNotificationsQuerySchema = z.strictObject({ limit: pageLimitS
 export type ListMyNotificationsQuery = z.infer<typeof listMyNotificationsQuerySchema>;
 
 /**
- * ADR-0102 §3.6: a notice about the agent themself, which has no ticket (`AGENT_RENAMED`, `AGENT_AVATAR_REMOVED`), as `GET /v1/me/account-notices` lists it. Clients
- * must tolerate kinds they do not know, and word each kind themselves: `AGENT_RENAMED` with the agent's current name and `rename.provider` (the slug of the provider the
- * name came from, `null` when an administrator renamed the agent); `AGENT_AVATAR_REMOVED` (§2.10) with `avatarRemoval.reason`, why an administrator removed the agent's
- * image. Never the name or the image itself, nor who renamed or removed (golden rule 7: the audit has it).
+ * ADR-0102 §3.6: a notice of the agent that has no ticket, as `GET /v1/me/account-notices` lists it. Clients must tolerate kinds they do not know, and word each kind
+ * themselves: `AGENT_RENAMED` with the agent's current name and `rename.provider` (the slug of the provider the name came from, `null` when an administrator renamed the
+ * agent); `AGENT_AVATAR_REMOVED` (§2.10) with `avatarRemoval.reason`, why an administrator removed the agent's image; `MAINTENANCE_DUE` (ADR-0173 §2) with `maintenance`.
+ * Never the name or the image itself, nor who renamed or removed (golden rule 7: the audit has it).
  */
 export const accountNoticeSchema = z
   .object({
@@ -123,6 +125,8 @@ export const accountNoticeSchema = z
     rename: z.object({ provider: z.string().nullable() }).nullable().optional(),
     /** Why an administrator removed the agent's image, for an `AGENT_AVATAR_REMOVED` notice; `null` (or absent) for every other kind. */
     avatarRemoval: z.object({ reason: avatarRemovalReasonSchema }).nullable().optional(),
+    /** Of a `MAINTENANCE_DUE` notice: its bulletin, the title the customers read, and whether it had to begin or to end. Absent for every other kind. */
+    maintenance: z.object({ bulletinId: id, title: z.string(), moment: z.enum(['START', 'END']) }).optional(),
     createdAt: instant,
     /** `null` while unread. */
     readAt: instant.nullable(),

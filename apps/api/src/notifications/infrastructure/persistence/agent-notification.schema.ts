@@ -3,13 +3,16 @@ import type { Binary } from '../../../shared/infrastructure/persistence/uuid-bin
 
 export const AGENT_NOTIFICATIONS_COLLECTION = 'agent_notifications';
 
-/** One personal notice of one agent (SP-17). Ids are BSON UUIDs; nothing a customer or an agent wrote is kept (golden rule 7), only a rule's notice text. */
+/**
+ * One personal notice of one agent (SP-17). Ids are BSON UUIDs; nothing a customer or an agent wrote is kept (golden rule 7), only a rule's notice text and the title of a
+ * bulletin, which the customers read.
+ */
 export interface AgentNotificationDoc {
   _id: Binary;
   tenantId: Binary;
   recipientId: Binary;
   kind: string;
-  /** `null` only on a notice about the agent (`AGENT_RENAMED`, ADR-0102 §3.6), with `ticketNumber` and `productId`. */
+  /** `null` only on an account notice (`AGENT_RENAMED`, ADR-0102 §3.6), with `ticketNumber` and `productId`. */
   ticketId: Binary | null;
   ticketNumber: string | null;
   productId: Binary | null;
@@ -31,6 +34,8 @@ export interface AgentNotificationDoc {
   subscription?: { target: string; targetId: Binary; reason: string } | null;
   /** ADR-0154 §2: the origin ticket of an `INTERNAL_REQUEST_ORIGIN_ENDED` notice (its number, its product id) and the state it ended in (a closed set). Absent or null otherwise. */
   originEnded?: { ticketNumber: string; productId: Binary; state: string } | null;
+  /** ADR-0173 §2: the bulletin of a `MAINTENANCE_DUE` notice, its title and the moment it waits for (a closed set). Absent or null otherwise. */
+  maintenance?: { bulletinId: Binary; title: string; moment: string } | null;
   sourceEventId: Binary;
   createdAt: Date;
   readAt: Date | null;
@@ -57,6 +62,7 @@ export const AgentNotificationSchema = new Schema<AgentNotificationDoc>(
     avatarRemoval: { type: Schema.Types.Mixed, required: false, default: null },
     subscription: { type: Schema.Types.Mixed, required: false, default: null },
     originEnded: { type: Schema.Types.Mixed, required: false, default: null },
+    maintenance: { type: Schema.Types.Mixed, required: false, default: null },
     sourceEventId: { type: Schema.Types.UUID, required: true },
     createdAt: { type: Date, required: true },
     readAt: { type: Date, default: null },

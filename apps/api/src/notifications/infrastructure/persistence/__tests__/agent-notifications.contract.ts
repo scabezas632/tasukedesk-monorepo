@@ -130,6 +130,17 @@ export function agentNotificationsContract(make: () => Promise<{ readonly store:
     expect(await store.countUnreadAccount(ADA, 10)).toBe(1);
   });
 
+  // ADR-0173 §2: the hour of a maintenance came. No ticket, so it is listed with the account notices.
+  it('keeps the maintenance of a MAINTENANCE_DUE notice and lists it with the account notices, outside the bell', async () => {
+    const maintenance = { bulletinId: '00000000-0000-7000-8000-00000000b001', title: 'Mantención de documentos', moment: 'START' } as const;
+    const due = AgentNotification.create({ id: id(46), recipientId: ADA, kind: 'MAINTENANCE_DUE', ticketId: null, ticketNumber: null, productId: null, slaClock: null, bounceCode: null, maintenance, sourceEventId: event(46) }, AT);
+    await store.add(due);
+    const found = await store.findOf(ADA, id(46));
+    expect(found.isSome() && found.unwrap()).toEqual(due);
+    expect(await store.page({ recipientId: ADA, limit: 10 })).toEqual([]);
+    expect(await store.accountPage({ recipientId: ADA, limit: 10 })).toEqual([{ id: id(46), kind: 'MAINTENANCE_DUE', rename: null, avatarRemoval: null, maintenance, createdAt: AT, readAt: null }]);
+  });
+
   it('pages the notices about the agent (no ticket) newest first apart from the bell, and counts the unread ones up to a cap', async () => {
     const renamedOf = (n: number, recipientId = ADA): AgentNotification =>
       AgentNotification.create({ id: id(n), recipientId, kind: 'AGENT_RENAMED', ticketId: null, ticketNumber: null, productId: null, slaClock: null, bounceCode: null, rename: { provider: n % 2 === 0 ? null : 'acme-entra' }, sourceEventId: event(n) }, AT);

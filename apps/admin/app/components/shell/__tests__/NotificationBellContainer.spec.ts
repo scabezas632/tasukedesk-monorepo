@@ -61,6 +61,14 @@ describe('the bell container', () => {
     expect(wrapper.get('[data-open]').attributes('data-open')).toBe('false');
   });
 
+  it('opens the bulletin of a maintenance whose hour came, marked read at the account endpoint too', async () => {
+    mine.notices.value = [{ id: 'a2', kind: 'MAINTENANCE_DUE', createdAt: '2026-11-07T11:00:00.000Z', readAt: null, maintenance: { bulletinId: 'b1', title: 'Mantención de documentos', moment: 'START' } }];
+    const wrapper = await choose('a2');
+    expect(mine.markRead).toHaveBeenCalledWith('a2');
+    expect(navigateTo).toHaveBeenCalledWith('/shirase/bulletins/b1');
+    expect(wrapper.get('[data-open]').attributes('data-open')).toBe('false');
+  });
+
   it('keeps a ticket notice on its own route, marked read at the ticket notices endpoint', async () => {
     const wrapper = await choose('t1');
     expect(tickets.markRead).toHaveBeenCalledWith('t1');

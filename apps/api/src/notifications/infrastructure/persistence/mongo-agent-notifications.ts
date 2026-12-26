@@ -5,8 +5,8 @@ import { None, Some } from '../../../shared/kernel/result.js';
 import type { Option } from '../../../shared/kernel/result.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
 import type { AccountNoticeRow, AgentNotificationPageCriteria, AgentNotificationReader, AgentNotificationRow } from '../../application/ports/agent-notification.reader.js';
-import { AVATAR_REMOVAL_NOTICE_REASONS, NOTIFICATION_BOUNCE_CODES, ORIGIN_ENDED_NOTICE_STATES, NOTIFICATION_SLA_CLOCKS, SUBSCRIPTION_NOTICE_REASONS } from '../../domain/agent-notification.js';
-import type { AgentNotification, AvatarRemovalNoticeReason, NotificationBounceCode, NotificationKind, NotificationSlaClock, OriginEndedNoticeFacts, OriginEndedNoticeState, SubscriptionNoticeFacts, SubscriptionNoticeReason } from '../../domain/agent-notification.js';
+import { AVATAR_REMOVAL_NOTICE_REASONS, MAINTENANCE_NOTICE_MOMENTS, NOTIFICATION_BOUNCE_CODES, ORIGIN_ENDED_NOTICE_STATES, NOTIFICATION_SLA_CLOCKS, SUBSCRIPTION_NOTICE_REASONS } from '../../domain/agent-notification.js';
+import type { AgentNotification, AvatarRemovalNoticeReason, MaintenanceNoticeFacts, MaintenanceNoticeMoment, NotificationBounceCode, NotificationKind, NotificationSlaClock, OriginEndedNoticeFacts, OriginEndedNoticeState, SubscriptionNoticeFacts, SubscriptionNoticeReason } from '../../domain/agent-notification.js';
 import type { AgentNotificationRepository } from '../../domain/agent-notification.repository.js';
 import type { AgentNotificationDoc } from './agent-notification.schema.js';
 
@@ -42,6 +42,12 @@ const originEndedOf = (doc: AgentNotificationDoc): { readonly originEnded?: Orig
   return { originEnded: { ticketNumber: stored.ticketNumber, productId: fromBinary(stored.productId), state: stored.state as OriginEndedNoticeState } };
 };
 
+/** The maintenance of a `MAINTENANCE_DUE` notice, when its moment is one of the closed set. */
+const maintenanceOf = ({ maintenance: stored }: AgentNotificationDoc): { readonly maintenance?: MaintenanceNoticeFacts } =>
+  stored == null || !MAINTENANCE_NOTICE_MOMENTS.includes(stored.moment as MaintenanceNoticeMoment)
+    ? {}
+    : { maintenance: { bulletinId: fromBinary(stored.bulletinId), title: stored.title, moment: stored.moment as MaintenanceNoticeMoment } };
+
 const toDomain = (doc: AgentNotificationDoc): AgentNotification => ({
   id: fromBinary(doc._id),
   recipientId: fromBinary(doc.recipientId),
@@ -59,6 +65,7 @@ const toDomain = (doc: AgentNotificationDoc): AgentNotification => ({
   ...avatarRemovalOf(doc),
   ...subscriptionOf(doc),
   ...originEndedOf(doc),
+  ...maintenanceOf(doc),
   sourceEventId: fromBinary(doc.sourceEventId),
   createdAt: doc.createdAt,
   readAt: doc.readAt ?? null,
@@ -66,15 +73,15 @@ const toDomain = (doc: AgentNotificationDoc): AgentNotification => ({
 });
 
 /**
- * The rows of the bell are notices of tickets: a notice about the agent (`AGENT_RENAMED`, `AGENT_AVATAR_REMOVED`) has none, and `/v1/me/notifications` cannot carry it (its ticket
- * fields are required there), so every read of the bell filters it out (`ON_A_TICKET`) and this never sees one. `/v1/me/account-notices` reads those (`ABOUT_THE_AGENT`).
+ * The rows of the bell are notices of tickets: an account notice (`AGENT_RENAMED`, `AGENT_AVATAR_REMOVED`, `MAINTENANCE_DUE`) has none, and `/v1/me/notifications` cannot carry it
+ * (its ticket fields are required there), so every read of the bell filters it out (`ON_A_TICKET`) and this never sees one. `/v1/me/account-notices` reads those (`WITHOUT_A_TICKET`).
  */
 const ON_A_TICKET = { ticketId: { $ne: null } } as const;
-const ABOUT_THE_AGENT = { ticketId: null } as const;
+const WITHOUT_A_TICKET = { ticketId: null } as const;
 
 const accountRowOf = (doc: AgentNotificationDoc): AccountNoticeRow => {
-  const { id, kind, rename, avatarRemoval, createdAt, readAt } = toDomain(doc);
-  return { id, kind, rename: rename ?? null, avatarRemoval: avatarRemoval ?? null, createdAt, readAt };
+  const { id, kind, rename, avatarRemoval, maintenance, createdAt, readAt } = toDomain(doc);
+  return { id, kind, rename: rename ?? null, avatarRemoval: avatarRemoval ?? null, ...(maintenance == null ? {} : { maintenance }), createdAt, readAt };
 };
 
 const rowOf = (doc: AgentNotificationDoc): AgentNotificationRow => {
@@ -118,6 +125,7 @@ export class MongoAgentNotifications implements AgentNotificationRepository, Age
           avatarRemoval: notice.avatarRemoval === undefined || notice.avatarRemoval === null ? null : { reason: notice.avatarRemoval.reason },
           subscription: notice.subscription === undefined || notice.subscription === null ? null : { target: notice.subscription.target, targetId: toBinary(notice.subscription.targetId), reason: notice.subscription.reason },
           originEnded: notice.originEnded == null ? null : { ticketNumber: notice.originEnded.ticketNumber, productId: toBinary(notice.originEnded.productId), state: notice.originEnded.state },
+          maintenance: notice.maintenance == null ? null : { ...notice.maintenance, bulletinId: toBinary(notice.maintenance.bulletinId) },
           createdAt: notice.createdAt,
           readAt: notice.readAt,
           expiresAt: notice.expiresAt,
@@ -176,7 +184,7 @@ export class MongoAgentNotifications implements AgentNotificationRepository, Age
     const recipient = binaryOf(criteria.recipientId);
     const after = criteria.after === undefined ? undefined : binaryOf(criteria.after);
     if (recipient === undefined || (criteria.after !== undefined && after === undefined)) return [];
-    const filter = after === undefined ? { recipientId: recipient, ...ABOUT_THE_AGENT } : { recipientId: recipient, ...ABOUT_THE_AGENT, _id: { $lt: after } };
+    const filter = after === undefined ? { recipientId: recipient, ...WITHOUT_A_TICKET } : { recipientId: recipient, ...WITHOUT_A_TICKET, _id: { $lt: after } };
     const docs = await this.notices.driver.find(filter, { sort: { _id: -1 }, limit: criteria.limit });
     return docs.map(accountRowOf);
   }
@@ -184,6 +192,6 @@ export class MongoAgentNotifications implements AgentNotificationRepository, Age
   async countUnreadAccount(recipientId: string, cap: number): Promise<number> {
     const recipient = binaryOf(recipientId);
     if (recipient === undefined) return 0;
-    return (await this.notices.driver.find({ recipientId: recipient, readAt: null, ...ABOUT_THE_AGENT }, { projection: { _id: 1 }, limit: cap })).length;
+    return (await this.notices.driver.find({ recipientId: recipient, readAt: null, ...WITHOUT_A_TICKET }, { projection: { _id: 1 }, limit: cap })).length;
   }
 }

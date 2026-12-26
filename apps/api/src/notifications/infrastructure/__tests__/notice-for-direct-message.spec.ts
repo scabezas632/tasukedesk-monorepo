@@ -38,8 +38,17 @@ describe('NotificationsNoticeForDirectMessage', () => {
 
   it('reads the notice of its recipient reduced to the facts a message may carry', async () => {
     expect(await adapter.noticeOf(ADA, NOTICE)).toEqual({
-      id: NOTICE, kind: 'AUTOMATION_NOTICE', ticketId: TICKET, ticketNumber: 'IBU-1', productId: PRODUCT, slaClock: null, slaDueAt: null, automation: { ruleName: 'VIP', text: 'Call them' }, subscription: null,
+      id: NOTICE, kind: 'AUTOMATION_NOTICE', ticketId: TICKET, ticketNumber: 'IBU-1', productId: PRODUCT, slaClock: null, slaDueAt: null, automation: { ruleName: 'VIP', text: 'Call them' }, subscription: null, maintenance: null,
     });
+  });
+
+  // Golden rule 7: the title of a bulletin is a text written by people, so Slack is not given it.
+  it('says which maintenance is due and its moment, never its title', async () => {
+    const maintenance = { bulletinId: id(0x401), title: 'Mantención de documentos', moment: 'END' } as const;
+    await notifications.add(AgentNotification.create({ id: id(0x402), recipientId: ADA, kind: NotificationKind.MAINTENANCE_DUE, ticketId: null, ticketNumber: null, productId: null, slaClock: null, bounceCode: null, maintenance, sourceEventId: id(0x403) }, NOW));
+    const read = await adapter.noticeOf(ADA, id(0x402));
+    expect(read).toMatchObject({ kind: 'MAINTENANCE_DUE', ticketId: null, maintenance: { bulletinId: id(0x401), moment: 'END' } });
+    expect(JSON.stringify(read)).not.toContain('documentos');
   });
 
   it('says when the customer clock of an SLA notice is due, from the ticket now', async () => {

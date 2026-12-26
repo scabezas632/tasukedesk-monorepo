@@ -1838,7 +1838,8 @@
         "AGENT_AVATAR_REMOVED": "An administrator removed your profile image",
         "other": "News on {number}",
         "CUSTOMER_FIELDS_CHANGED": "The customer changed the fields of {number}",
-        "SUBSCRIPTION_TICKET": "Ticket {number} from what you follow"
+        "SUBSCRIPTION_TICKET": "Ticket {number} from what you follow",
+        "MAINTENANCE_DUE": "It is time for a maintenance"
       },
       "bouncedWith": "A reply on {number} was not delivered: {reason}",
       "lowRatingWith": "Low satisfaction rating ({rating}) on {number}",
@@ -1847,6 +1848,10 @@
       "subscription": {
         "OPENED": "New ticket from {name}",
         "LINKED": "Ticket linked to {name}"
+      },
+      "maintenance": {
+        "START": "It is time for “{title}”: move it to “In progress” when it starts",
+        "END": "It is time to finish “{title}”: move it to “Finished” or change its schedule"
       },
       "avatarRemoved": {
         "INAPPROPRIATE": "An administrator removed your profile image as inappropriate content",
@@ -7900,6 +7905,7 @@
         "INTERNAL_REQUEST_RESOLVED": "An internal request was resolved",
         "INTERNAL_REQUEST_REPLIED": "An internal request got a reply",
         "INTERNAL_REQUEST_ORIGIN_ENDED": "The origin ticket of a request ended",
+        "MAINTENANCE_DUE": "It is time for a maintenance",
         "AGENT_RENAMED": "Your display name changed",
         "AGENT_AVATAR_REMOVED": "An administrator removed your image",
         "CUSTOMER_FIELDS_CHANGED": "The customer changed the fields of a ticket"

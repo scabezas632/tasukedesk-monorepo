@@ -179,3 +179,32 @@ describe('since when the customers see it (ADR-0173 §2)', () => {
     expect(seen(bulletin)).toBe(false);
   });
 });
+
+/** ADR-0173 §2: «Una mantención no cambia de etapa sola. Al llegar la hora, el panel lo recuerda a quien publica.» */
+describe('the hours whoever publishes is reminded of', () => {
+  it('are its start while nobody said that it began, and its end while it is open', () => {
+    const bulletin = published();
+    const [start, end] = [{ moment: 'START', at: inHours(48) }, { moment: 'END', at: inHours(50) }];
+    const after = (stage: BulletinStage) => {
+      bulletin.post({ stage, text: stage }, ctx()).unwrap();
+      return bulletin.reminders;
+    };
+    expect(bulletin.reminders).toEqual([start, end]);
+    expect([after('IN_PROGRESS'), after('SCHEDULED'), after('FINISHED')]).toEqual([[end], [start, end], []]);
+  });
+
+  it('are none of a draft, nor of an incident', () => {
+    const told = Bulletin.draft(incident, known, ctx()).unwrap();
+    told.publish(known.component, ctx()).unwrap();
+    expect([drafted().reminders, told.reminders]).toEqual([[], []]);
+  });
+
+  it('knows who published it, whoever wrote it or updated it', () => {
+    const other = contexts.create({ actor: { ...actor, agentId: '019a0000-0000-7000-8000-0000000000f2' } });
+    const bulletin = Bulletin.draft(input(), known, other).unwrap();
+    expect(bulletin.publishedBy).toBeNull();
+    bulletin.publish(known.component, ctx()).unwrap();
+    bulletin.post({ stage: 'IN_PROGRESS', text: 'Empezamos' }, other).unwrap();
+    expect(bulletin.publishedBy).toBe('019a0000-0000-7000-8000-0000000000f1');
+  });
+});

@@ -6,7 +6,7 @@ import type { DirectMessageNotice } from '../ports/notice-for-direct-message.js'
 const TICKET_ID = '00000000-0000-7000-8000-0000000000c1';
 const PRODUCT_ID = '00000000-0000-7000-8000-0000000000d1';
 const notice = (over: Partial<DirectMessageNotice> = {}): DirectMessageNotice => ({
-  id: 'n1', kind: 'TICKET_ASSIGNED', ticketId: TICKET_ID, ticketNumber: 'IBU-1042', productId: PRODUCT_ID, slaClock: null, slaDueAt: null, automation: null, subscription: null, ...over,
+  id: 'n1', kind: 'TICKET_ASSIGNED', ticketId: TICKET_ID, ticketNumber: 'IBU-1042', productId: PRODUCT_ID, slaClock: null, slaDueAt: null, automation: null, subscription: null, maintenance: null, ...over,
 });
 const ticket: DirectMessageTicket = { number: 'IBU-1042', productName: 'Billing', subject: 'Invoice <b>missing</b> & late', excerptAsSubject: false, contactName: 'Ada Lovelace', companyName: 'ACME Ltda.' };
 const input = (over: Partial<DirectMessageInput> = {}): DirectMessageInput => ({ notice: notice(), ticket, locale: 'es', panelUrl: 'https://desk.example.com', ...over });
@@ -92,6 +92,23 @@ describe('composeDirectMessage', () => {
 
     expect(message.text).toBe('Your display name changed');
     expect(message.blocks).toHaveLength(1);
+  });
+
+  // ADR-0173 §2, golden rule 7: what the customers read is written by people, so it does not travel; the button opens it in Shirase.
+  it.each([
+    ['START', 'es', 'Llegó la hora de una mantención: pásala a «En curso» cuando empiece'],
+    ['END', 'es', 'Llegó la hora de terminar una mantención: pásala a «Terminada» o cambia su horario'],
+    ['START', 'en', 'It is time for a maintenance: move it to “In progress” when it starts'],
+    ['END', 'en', 'It is time to finish a maintenance: move it to “Finished” or change its schedule'],
+  ] as const)('says the %s of a maintenance in %s, never its title, and opens it in Shirase', (moment, locale, expected) => {
+    const maintenance = { bulletinId: '00000000-0000-7000-8000-0000000000b1', moment };
+    const due = notice({ kind: 'MAINTENANCE_DUE', ticketId: null, ticketNumber: null, productId: null, maintenance });
+    const message = composeDirectMessage(input({ notice: due, ticket: undefined, locale }));
+
+    expect(message.text).toBe(expected);
+    expect(message.blocks).toHaveLength(2);
+    expect(message.blocks[1]).toMatchObject({ type: 'actions', elements: [{ action_id: 'tasuke_direct_message_open', url: `https://desk.example.com/shirase/bulletins/${maintenance.bulletinId}` }] });
+    expect(composeDirectMessage(input({ notice: due, ticket: undefined, locale, panelUrl: undefined })).blocks).toHaveLength(1);
   });
 
   it('never carries message text, notes, field values, or the e-mail and phone of the customer, whatever the digest and the notice hold', () => {

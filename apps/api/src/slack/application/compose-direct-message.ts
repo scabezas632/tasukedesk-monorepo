@@ -38,8 +38,9 @@ const context = (text: string): SlackBlock => ({ type: 'context', elements: [{ t
 /**
  * ADR-0140 §4, S6: a notice as a direct message, like a row of the Slack Home (ADR-0074 §6) and in the agent's language. The kind has the words of the panel's bell. A
  * notice of a ticket adds its number, subject (already with the customer's exact e-mail replaced, ADR-0070 §6), contact, company and product, and the link to the ticket
- * in the panel; an SLA notice the clock and its due time; an automation notice its rule's name and text. It writes the facts it is given and nothing else: never a
- * message text, an internal note, an escalation step, a custom field value, nor the customer's e-mail or phone (golden rules 2 and 7). Pure: no I/O.
+ * in the panel; an SLA notice the clock and its due time; an automation notice its rule's name and text; the one of a maintenance, the link to its bulletin. It writes the
+ * facts it is given and nothing else: never a message text, an internal note, an escalation step, a custom field value, nor the customer's e-mail or phone (golden rules 2
+ * and 7). Pure: no I/O.
  */
 export function composeDirectMessage(input: DirectMessageInput): ComposedDirectMessage {
   const { notice, ticket, locale, panelUrl } = input;
@@ -56,12 +57,18 @@ export function composeDirectMessage(input: DirectMessageInput): ComposedDirectM
       blocks.push(context(notice.slaDueAt === null ? clock : `${clock} · ${copy.due} ${dateTimeOf(notice.slaDueAt)}`));
     }
     if (notice.automation !== null) blocks.push(section(`*${escapedCut(notice.automation.ruleName, MAX_NAME_CHARACTERS)}*\n${escapedCut(notice.automation.text, MAX_RULE_TEXT_CHARACTERS)}`));
-    const url = panelUrl === undefined ? undefined : `${panelUrl}${inProduct(`/inbox/${encodeURIComponent(notice.ticketId)}`, notice.productId)}`;
-    if (url !== undefined) {
-      blocks.push({ type: 'actions', elements: [{ type: 'button', action_id: 'tasuke_direct_message_open', text: { type: 'plain_text', text: copy.open }, url }] });
-    }
+  }
+  const path = pathOf(notice);
+  if (panelUrl !== undefined && path !== undefined) {
+    blocks.push({ type: 'actions', elements: [{ type: 'button', action_id: 'tasuke_direct_message_open', text: { type: 'plain_text', text: copy.open }, url: `${panelUrl}${path}` }] });
   }
   return { text: escapeMrkdwn(headline), blocks };
+}
+
+/** Where the panel shows what the notice is about; a notice about the agent has nothing to open. */
+function pathOf({ ticketId, productId, maintenance }: DirectMessageNotice): string | undefined {
+  if (maintenance !== null) return `/shirase/bulletins/${encodeURIComponent(maintenance.bulletinId)}`;
+  return ticketId === null ? undefined : inProduct(`/inbox/${encodeURIComponent(ticketId)}`, productId);
 }
 
 /** The panel opens the ticket in its own product (like the Home's rows), not the one the agent had in use. */
@@ -69,6 +76,7 @@ const inProduct = (path: string, productId: string | null): string => (productId
 
 function headlineOf(notice: DirectMessageNotice, ticket: DirectMessageTicket | undefined, number: string, locale: DirectMessageLocale): string {
   const copy = directMessageCopyOf(locale);
+  if (notice.maintenance !== null) return copy.maintenance[notice.maintenance.moment];
   if (notice.kind === 'SUBSCRIPTION_TICKET' && notice.subscription?.current === true) {
     const name = notice.subscription.target === 'CONTACT' ? ticket?.contactName : ticket?.companyName;
     if (name !== null && name !== undefined) return copy.subscription[notice.subscription.reason](cutPlain(name));

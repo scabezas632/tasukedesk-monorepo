@@ -35,6 +35,7 @@ export class NotificationsNoticeForDirectMessage implements NoticesForDirectMess
         notice.subscription == null || notice.ticketId === null
           ? null
           : { target: notice.subscription.target, targetId: notice.subscription.targetId, reason: notice.subscription.reason, current: await this.stillHas(notice.ticketId, notice.subscription) },
+      maintenance: notice.maintenance == null ? null : { bulletinId: notice.maintenance.bulletinId, moment: notice.maintenance.moment },
     };
   }
 

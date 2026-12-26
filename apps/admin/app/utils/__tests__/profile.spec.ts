@@ -109,6 +109,14 @@ describe('the notifications card', () => {
   });
 });
 
+// ADR-0173 §2: the hour of a maintenance can be silenced like any other notice, and has a name in the list.
+describe('the notice of a maintenance in the profile', () => {
+  it('is offered on by default, before the notices about the agent', () => {
+    expect(notificationRows(undefined).find((row) => row.kind === 'MAINTENANCE_DUE')).toEqual({ kind: 'MAINTENANCE_DUE', locked: false, alerts: true });
+    expect(PROFILE_NOTIFICATION_KINDS.slice(-3)).toEqual(['MAINTENANCE_DUE', 'AGENT_RENAMED', 'AGENT_AVATAR_REMOVED']);
+  });
+});
+
 describe('the Slack channel of the notification kinds (ADR-0140 §3)', () => {
   it('lists «Tickets de lo que sigo» first', () => {
     expect(PROFILE_NOTIFICATION_KINDS[0]).toBe('SUBSCRIPTION_TICKET');

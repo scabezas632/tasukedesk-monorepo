@@ -1,4 +1,4 @@
-import { bulletinBoardSchema, bulletinCreatedSchema, bulletinPageSchema, bulletinSavedSchema, bulletinSchema, componentGroupCreatedSchema, serviceCatalogSchema, serviceComponentCreatedSchema } from '@tasuke/contracts';
+import { accountNoticeListSchema, bulletinBoardSchema, bulletinCreatedSchema, bulletinPageSchema, bulletinSavedSchema, bulletinSchema, componentGroupCreatedSchema, serviceCatalogSchema, serviceComponentCreatedSchema } from '@tasuke/contracts';
 import type { Bulletin } from '@tasuke/contracts';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { AGENT_TOKENS } from '../src/identity/identity.tokens.js';
@@ -6,6 +6,8 @@ import type { AgentTokenIssuer } from '../src/identity/application/ports/agent-t
 import { CreatePersonalAccessToken } from '../src/identity/application/create-personal-access-token.js';
 import { RegisterAgent } from '../src/identity/application/register-agent.js';
 import { ConfigurePersonalAccessTokensSetting } from '../src/installation/application/personal-access-tokens-setting.js';
+import type { ScheduledTaskRunner } from '../src/shared/infrastructure/scheduling/scheduled-task-runner.js';
+import { SCHEDULED_TASK_RUNNER } from '../src/shared/infrastructure/scheduling/scheduling.tokens.js';
 import { configurationWorld } from './support/configuration-world.js';
 import { expectOk } from './support/result.js';
 import { TEST_TENANT_ID } from './support/tenant.js';
@@ -16,14 +18,14 @@ import type { Headers } from './support/ticketing-world.js';
  * The incidents of Shirase through the real app (ADR-0173 §2, §3, §9), as the agents work them. What another organization sees and changes is `cross-tenant-routes`.
  */
 describe('incidents and maintenances through the app: /v1/bulletins', () => {
-  const world = configurationWorld();
+  const world = configurationWorld({ scheduler: { enabled: false } });
   const { w } = world;
   const bulletins = '/v1/bulletins';
   let login: string;
   let publisher: Headers;
 
   beforeEach(async () => {
-    await Promise.all(['service_catalogs', 'bulletins'].map((name) => w.connection.collection(name).deleteMany({})));
+    await Promise.all(['service_catalogs', 'bulletins', 'scheduled_tasks', 'agent_notifications'].map((name) => w.connection.collection(name).deleteMany({})));
     const group = componentGroupCreatedSchema.parse(
       (await w.as(w.http.post('/v1/component-groups'), world.owner).send({ name: 'iBuilder', visibility: { kind: 'SOME', widgets: [{ kind: 'PRODUCT', id: w.productA }] } }).expect(201)).body,
     ).id;
@@ -96,6 +98,29 @@ describe('incidents and maintenances through the app: /v1/bulletins', () => {
     expect([(await loginState())?.state, (await board()).open.map((b) => b.schedule)]).toEqual(['MAINTENANCE', [moved]]);
     await send(`${id}/updates`, { expectedVersion: 5, stage: 'FINISHED', text: 'Terminamos.' });
     expect([(await loginState())?.state, (await board()).closedCount]).toEqual(['OPERATIONAL', 1]);
+  });
+
+  it('reminds who published a maintenance when it had to begin and when it had to end, and changes nothing by itself', async () => {
+    const after = (minutes: number) => new Date(w.clock.now().getTime() + minutes * 60_000).toISOString();
+    const schedule = { startsAt: after(5), endsAt: after(10), visibleFrom: null };
+    const id = bulletinCreatedSchema.parse(
+      (await w.as(w.http.post(bulletins), publisher).send({ kind: 'MAINTENANCE', title: 'Mantención de ingreso', components: [{ componentId: login }], audience: { kind: 'ALL' }, schedule, text: 'Vamos a cambiar el servidor.' }).expect(201)).body,
+    ).id;
+    await send(`${id}/publish`, { expectedVersion: 1 });
+    const noticesOf = async (who: Headers) => accountNoticeListSchema.parse((await w.as(w.http.get('/v1/me/account-notices'), who).expect(200)).body).items.map(({ kind, maintenance }) => ({ kind, maintenance }));
+    const due = (moment: string) => ({ kind: 'MAINTENANCE_DUE', maintenance: { bulletinId: id, title: 'Mantención de ingreso', moment } });
+    const runner = w.app.get<ScheduledTaskRunner>(SCHEDULED_TASK_RUNNER);
+    await runner.runDue();
+    expect(await noticesOf(publisher)).toEqual([]);
+
+    w.clock.advance({ minutes: 5 });
+    await runner.runDue();
+    expect(await noticesOf(publisher)).toEqual([due('START')]);
+    w.clock.advance({ minutes: 5 });
+    await runner.runDue();
+    expect(await noticesOf(publisher)).toEqual([due('END'), due('START')]);
+    expect(await noticesOf(world.owner)).toEqual([]);
+    expect((await read(id)).stage).toBe('SCHEDULED');
   });
 
   it('answers each refusal with its code', async () => {

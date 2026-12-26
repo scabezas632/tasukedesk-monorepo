@@ -1,3 +1,4 @@
+import type { Scheduler } from '../../shared/application/scheduler.js';
 import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import type { DomainContext, DomainContextFactory } from '../../shared/kernel/domain-context.js';
@@ -13,6 +14,7 @@ import type { BulletinRepository } from '../domain/bulletin.repository.js';
 import type { ServiceCatalog } from '../domain/service-catalog.js';
 import type { ServiceCatalogRepository } from '../domain/service-catalog.repository.js';
 import type { BulletinPolicy } from './bulletin.policy.js';
+import { planReminders } from './maintenance-reminders.js';
 import type { BulletinCompanies } from './ports/bulletin-companies.js';
 
 /** Nobody works on so many at once: they are forgotten ones, and the list of the panel shows them all. */
@@ -25,6 +27,7 @@ export interface BulletinWritingDeps {
   readonly policy: BulletinPolicy;
   readonly unitOfWork: UnitOfWork;
   readonly contexts: DomainContextFactory;
+  readonly scheduler: Pick<Scheduler, 'schedule'>;
 }
 
 interface Command {
@@ -88,7 +91,9 @@ async function change<E>(
     const decided = await decide(bulletin, ctx);
     if (decided.isErr()) return decided;
     const saved = await deps.bulletins.save(bulletin);
-    return saved.isErr() ? saved : Ok({ version: command.version + 1 });
+    if (saved.isErr()) return saved;
+    await planReminders(deps.scheduler, bulletin, ctx.now);
+    return Ok({ version: command.version + 1 });
   });
 }
 

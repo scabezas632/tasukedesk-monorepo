@@ -1838,7 +1838,8 @@
         "AGENT_AVATAR_REMOVED": "Un administrador quitó tu imagen de perfil",
         "other": "Novedad en {number}",
         "CUSTOMER_FIELDS_CHANGED": "El cliente cambió los campos de {number}",
-        "SUBSCRIPTION_TICKET": "Ticket {number} de lo que sigues"
+        "SUBSCRIPTION_TICKET": "Ticket {number} de lo que sigues",
+        "MAINTENANCE_DUE": "Llegó la hora de una mantención"
       },
       "bouncedWith": "Una respuesta de {number} no se entregó: {reason}",
       "lowRatingWith": "Calificación baja de satisfacción ({rating}) en {number}",
@@ -1847,6 +1848,10 @@
       "subscription": {
         "OPENED": "Nuevo ticket de {name}",
         "LINKED": "Ticket vinculado a {name}"
+      },
+      "maintenance": {
+        "START": "Llegó la hora de «{title}»: pásala a «En curso» cuando empiece",
+        "END": "Llegó la hora de terminar «{title}»: pásala a «Terminada» o cambia su horario"
       },
       "avatarRemoved": {
         "INAPPROPRIATE": "Un administrador quitó tu imagen de perfil por contenido inapropiado",
@@ -7900,6 +7905,7 @@
         "INTERNAL_REQUEST_RESOLVED": "Se resolvió una solicitud interna",
         "INTERNAL_REQUEST_REPLIED": "Respondieron una solicitud interna",
         "INTERNAL_REQUEST_ORIGIN_ENDED": "Terminó el ticket de origen de una solicitud",
+        "MAINTENANCE_DUE": "Llegó la hora de una mantención",
         "AGENT_RENAMED": "Cambió tu nombre visible",
         "AGENT_AVATAR_REMOVED": "Un administrador quitó tu imagen",
         "CUSTOMER_FIELDS_CHANGED": "El cliente cambió los campos de un ticket"

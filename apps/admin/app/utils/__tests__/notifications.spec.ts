@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AccountNotice, AgentNotification } from '@tasuke/sdk';
 import { i18n, setLocale } from '../../test-support/setup';
-import { accountBellItems, alsoAlertsOnPanel, badgeText, bellItems, bellText, grewFrom, mergeBellItems, newUnread, ticketPathOf, totalUnread } from '../notifications';
+import { accountBellItems, accountPathOf, alsoAlertsOnPanel, badgeText, bellItems, bellText, grewFrom, mergeBellItems, newUnread, ticketPathOf, totalUnread } from '../notifications';
 
 const notice = (over: Partial<AgentNotification> = {}): AgentNotification => ({
   id: 'n1',
@@ -137,6 +137,37 @@ describe('what also sounds and pops up (ADR-0102 §6.3, §6.4)', () => {
     const items = [...bellItems([notice({ id: 'n1' }), notice({ id: 'n2', readAt: '2026-10-13T10:05:00.000Z' })], []), ...accountBellItems([account({ id: 'a1' })], { name: 'Ada', providers: [] })];
     expect(newUnread(null, items)).toEqual([]);
     expect(newUnread(new Set(['n1']), items).map((item) => item.id)).toEqual(['a1']);
+  });
+});
+
+// ADR-0173 §2: a maintenance does not move by itself; when its hour comes, the bell tells who published it what it waits for.
+describe('the notice of a maintenance', () => {
+  const t = (key: string, params?: Record<string, unknown>) => i18n.global.t(key, params ?? {});
+  const due = (moment: 'START' | 'END'): AccountNotice => ({ id: 'a3', kind: 'MAINTENANCE_DUE', maintenance: { bulletinId: 'b1', title: 'Mantención de documentos', moment }, createdAt: '2026-10-13T11:00:00.000Z', readAt: null });
+  const itemOf = (from: AccountNotice) => accountBellItems([from], { name: 'Ada', providers: [] })[0]!;
+
+  it.each([
+    ['START', 'Llegó la hora de «Mantención de documentos»: pásala a «En curso» cuando empiece', 'It is time for “Mantención de documentos”: move it to “In progress” when it starts'],
+    ['END', 'Llegó la hora de terminar «Mantención de documentos»: pásala a «Terminada» o cambia su horario', 'It is time to finish “Mantención de documentos”: move it to “Finished” or change its schedule'],
+  ] as const)('says at its %s what to do with it, by its title', (moment, spanish, english) => {
+    const item = itemOf(due(moment));
+    expect(item).toEqual({ id: 'a3', kind: 'MAINTENANCE_DUE', source: 'account', ticketNumber: '', productName: '', createdAt: '2026-10-13T11:00:00.000Z', read: false, maintenance: { title: 'Mantención de documentos', moment } });
+    expect(bellText(item, t)).toBe(spanish);
+    setLocale('en');
+    try {
+      expect(bellText(item, t)).toBe(english);
+    } finally {
+      setLocale('es');
+    }
+  });
+
+  it('has words of its own when the API does not say which one', () => {
+    expect(bellText(itemOf(account({ kind: 'MAINTENANCE_DUE', rename: null })), t)).toBe('Llegó la hora de una mantención');
+  });
+
+  it('opens its bulletin in Shirase; the notices about the agent open the profile', () => {
+    expect(accountPathOf(due('END'))).toBe('/shirase/bulletins/b1');
+    expect(accountPathOf(account())).toBe('/profile');
   });
 });
 

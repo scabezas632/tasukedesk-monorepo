@@ -62,7 +62,7 @@ describe('SendNoticeDirectMessage', () => {
     connected = true;
     switchOn = true;
     profile = { email: 'ada@corp.test', locale: 'en', notifications: { TICKET_ASSIGNED: { SLACK: true } } };
-    notice = { id: NOTICE, kind: 'TICKET_ASSIGNED', ticketId: TICKET, ticketNumber: 'IBU-1042', productId: 'p', slaClock: null, slaDueAt: null, automation: null, subscription: null };
+    notice = { id: NOTICE, kind: 'TICKET_ASSIGNED', ticketId: TICKET, ticketNumber: 'IBU-1042', productId: 'p', slaClock: null, slaDueAt: null, automation: null, subscription: null, maintenance: null };
     lookup = { status: 'FOUND', userId: 'U0ADA' };
     sees = true;
     ticket = digest;
@@ -94,7 +94,7 @@ describe('SendNoticeDirectMessage', () => {
   });
 
   it('sends nothing when the stored notice is of a kind the agent did not turn SLACK on for, whatever the event said', async () => {
-    notice = { id: NOTICE, kind: 'CUSTOMER_MESSAGE', ticketId: TICKET, ticketNumber: 'IBU-1042', productId: 'p', slaClock: null, slaDueAt: null, automation: null, subscription: null };
+    notice = { id: NOTICE, kind: 'CUSTOMER_MESSAGE', ticketId: TICKET, ticketNumber: 'IBU-1042', productId: 'p', slaClock: null, slaDueAt: null, automation: null, subscription: null, maintenance: null };
     expect(await send.execute(command, 'run1')).toEqual({ kind: 'DONE' });
     expect(posted).toEqual([]);
   });
