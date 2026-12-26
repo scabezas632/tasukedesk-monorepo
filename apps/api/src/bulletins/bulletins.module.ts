@@ -1,0 +1,75 @@
+import { Inject, Injectable, Module } from '@nestjs/common';
+import type { OnModuleInit, Type, FactoryProvider } from '@nestjs/common';
+import { IdentityModule } from '../identity/identity.module.js';
+import { ProductErasureModule, productEraserRegistration } from '../products/product-erasure.module.js';
+import { ProductsModule } from '../products/products.module.js';
+import type { UnitOfWork } from '../shared/application/unit-of-work.js';
+import { EventingModule } from '../shared/infrastructure/eventing.module.js';
+import type { EventHandlerRegistry } from '../shared/infrastructure/messaging/event-handler-registry.js';
+import { EVENT_HANDLER_REGISTRY } from '../shared/infrastructure/messaging/messaging.tokens.js';
+import { MongoModule } from '../shared/infrastructure/persistence/mongo.module.js';
+import { UNIT_OF_WORK } from '../shared/infrastructure/persistence/persistence.tokens.js';
+import type { DomainContextFactory } from '../shared/kernel/domain-context.js';
+import { SharedModule } from '../shared/shared.module.js';
+import { DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
+import { ForgetWidget } from './application/forget-widget.js';
+import { GetServiceCatalog } from './application/get-service-catalog.js';
+import type { WidgetDirectory } from './application/ports/widget.directory.js';
+import {
+  CreateComponentGroup,
+  CreateServiceComponent,
+  DeleteComponentGroup,
+  DeleteServiceComponent,
+  ReorderComponentGroups,
+  ReorderServiceComponents,
+  UpdateComponentGroup,
+  UpdateServiceComponent,
+} from './application/service-catalog-administration.js';
+import type { ServiceCatalogDeps } from './application/service-catalog-administration.js';
+import { ServiceCatalogPolicy } from './application/service-catalog.policy.js';
+import { BulletinsStoreModule } from './bulletins-store.module.js';
+import { BULLETINS_WIDGET_DIRECTORY, SERVICE_CATALOG_DEPS, SERVICE_CATALOG_REPOSITORY } from './bulletins.tokens.js';
+import type { ServiceCatalogRepository } from './domain/service-catalog.repository.js';
+import { BulletinsProductEraser } from './infrastructure/bulletins-product-eraser.js';
+import { ServiceComponentsController } from './infrastructure/http/service-components.controller.js';
+import { ProductGroupDeletedHandler } from './infrastructure/messaging/product-group-deleted.handler.js';
+
+const useCase = <T>(type: Type<T> & (new (deps: ServiceCatalogDeps) => T)): FactoryProvider<T> => ({ provide: type, useFactory: (deps: ServiceCatalogDeps) => new type(deps), inject: [SERVICE_CATALOG_DEPS] });
+
+/** ADR-0173 §3: a deleted product group takes its widget out of every visibility (a deleted product does it through its eraser). */
+@Injectable()
+class BulletinsHandlerRegistration implements OnModuleInit {
+  constructor(
+    @Inject(EVENT_HANDLER_REGISTRY) private readonly registry: EventHandlerRegistry,
+    @Inject(ForgetWidget) private readonly forget: ForgetWidget,
+  ) {}
+
+  onModuleInit(): void {
+    this.registry.register(new ProductGroupDeletedHandler(this.forget));
+  }
+}
+
+/** The bulletins context (ADR-0173), «Shirase» in the panel: Nest wiring only. What it asks of products comes through a port `ProductsModule` binds. */
+@Module({
+  imports: [SharedModule, MongoModule, EventingModule, BulletinsStoreModule, ProductsModule, IdentityModule, ProductErasureModule],
+  controllers: [ServiceComponentsController],
+  providers: [
+    {
+      provide: SERVICE_CATALOG_DEPS,
+      useFactory: (catalogs: ServiceCatalogRepository, widgets: WidgetDirectory, unitOfWork: UnitOfWork, contexts: DomainContextFactory): ServiceCatalogDeps => ({
+        catalogs,
+        widgets,
+        policy: new ServiceCatalogPolicy(),
+        unitOfWork,
+        contexts,
+      }),
+      inject: [SERVICE_CATALOG_REPOSITORY, BULLETINS_WIDGET_DIRECTORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+    },
+    ...[GetServiceCatalog, CreateComponentGroup, UpdateComponentGroup, DeleteComponentGroup, ReorderComponentGroups].map((type) => useCase<unknown>(type)),
+    ...[CreateServiceComponent, UpdateServiceComponent, DeleteServiceComponent, ReorderServiceComponents, ForgetWidget].map((type) => useCase<unknown>(type)),
+    BulletinsHandlerRegistration,
+    // ADR-0115 §3, ADR-0173 §3: a deleted product's widget leaves every visibility.
+    productEraserRegistration('bulletins', (forget: ForgetWidget) => new BulletinsProductEraser(forget), [ForgetWidget]),
+  ],
+})
+export class BulletinsModule {}

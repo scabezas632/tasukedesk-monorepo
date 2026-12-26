@@ -272,7 +272,7 @@ describe('generateOpenApi', { timeout: 60_000 }, () => {
       const { components } = await documentOf();
       // ADR-0116 §9: a customer of a group's widget is a third shape, with the group of their token in place of a product.
       expect((components.schemas['Me'] as { oneOf: unknown[]; discriminator?: unknown }).oneOf).toEqual([{ $ref: '#/components/schemas/AgentMe' }, { $ref: '#/components/schemas/ContactMe' }, { $ref: '#/components/schemas/GroupContactMe' }]);
-      expect(Object.keys((components.schemas['AgentMe'] as { properties: Record<string, unknown> }).properties).sort()).toEqual(['active', 'avatar', 'displayName', 'id', 'kind', 'knowledgeMemberships', 'memberships', 'platformAdmin', 'preferences', 'teamIds', 'tenant']); // ADR-0102 §8: avatar, preferences
+      expect(Object.keys((components.schemas['AgentMe'] as { properties: Record<string, unknown> }).properties).sort()).toEqual(['active', 'avatar', 'bulletinPublisher', 'displayName', 'id', 'kind', 'knowledgeMemberships', 'memberships', 'platformAdmin', 'preferences', 'teamIds', 'tenant']); // ADR-0102 §8: avatar, preferences
       // Q7 (ADR-0030): the organization of an agent, never of a customer.
       expect(Object.keys((components.schemas['MeTenant'] as { properties: Record<string, unknown> }).properties).sort()).toEqual(['id', 'name', 'slug']);
       expect(Object.keys((components.schemas['ContactMe'] as { properties: Record<string, unknown> }).properties).sort()).toEqual(['displayName', 'id', 'kind', 'productId']);
@@ -281,7 +281,7 @@ describe('generateOpenApi', { timeout: 60_000 }, () => {
 
     it('never declares the e-mail or the subject at a provider in what an agent is', async () => {
       const agent = (await documentOf()).components.schemas['Agent'] as { properties: Record<string, unknown> };
-      expect(Object.keys(agent.properties).sort()).toEqual(['active', 'avatar', 'displayName', 'id', 'identities', 'invitation', 'knowledgeMemberships', 'memberships', 'platformAdmin']);
+      expect(Object.keys(agent.properties).sort()).toEqual(['active', 'avatar', 'bulletinPublisher', 'displayName', 'id', 'identities', 'invitation', 'knowledgeMemberships', 'memberships', 'platformAdmin']);
     });
   });
 

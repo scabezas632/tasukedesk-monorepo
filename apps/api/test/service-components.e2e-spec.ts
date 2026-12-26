@@ -1,0 +1,99 @@
+import { serviceCatalogSchema, componentGroupCreatedSchema, serviceComponentCreatedSchema } from '@tasuke/contracts';
+import type { ComponentVisibility, ServiceCatalog } from '@tasuke/contracts';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { configurationWorld } from './support/configuration-world.js';
+import { UNKNOWN } from './support/ticketing-world.js';
+import type { Headers } from './support/ticketing-world.js';
+
+/**
+ * The components of Shirase through the real app (ADR-0173 §3, §9): the administrator of the organization defines them and where they are seen; any role in Desk reads
+ * them. What another organization sees and changes is `cross-tenant-routes`.
+ */
+describe('components through the app: /v1/service-components and /v1/component-groups', () => {
+  const world = configurationWorld();
+  const { w } = world;
+  const owner = (): Headers => world.owner;
+  const groups = '/v1/component-groups';
+  const components = '/v1/service-components';
+
+  beforeEach(async () => {
+    // The world clears only the collections it knows.
+    await Promise.all(['service_catalogs', 'product_groups'].map((name) => w.connection.collection(name).deleteMany({})));
+  });
+
+  const ALL: ComponentVisibility = { kind: 'ALL' };
+  const onlyProduct = (id: string): ComponentVisibility => ({ kind: 'SOME', widgets: [{ kind: 'PRODUCT', id }] });
+  const read = async (who: Headers = owner()): Promise<ServiceCatalog> => serviceCatalogSchema.parse((await w.as(w.http.get(components), who).expect(200)).body);
+  const addGroup = async (name: string, visibility: ComponentVisibility = ALL): Promise<string> =>
+    componentGroupCreatedSchema.parse((await w.as(w.http.post(groups), owner()).send({ name, visibility }).expect(201)).body).id;
+  const addComponent = async (body: object): Promise<string> => serviceComponentCreatedSchema.parse((await w.as(w.http.post(components), owner()).send(body).expect(201)).body).id;
+
+  it('lets the administrator of the organization build, change, order and empty the catalog', async () => {
+    const [first, second] = [await addGroup('iBuilder', onlyProduct(w.productA)), await addGroup('Agilice')];
+    const login = await addComponent({ name: 'Ingreso', description: 'Entrar', groupId: first });
+    const upload = await addComponent({ name: 'Documentos', groupId: first });
+    const alone = await addComponent({ name: 'Sitio', visibility: ALL });
+    await w.as(w.http.put(`${groups}/order`), owner()).send({ groupIds: [second, first] }).expect(204);
+    await w.as(w.http.put(`${components}/order`), owner()).send({ groupId: first, componentIds: [upload, login] }).expect(204);
+    await w.as(w.http.put(`${groups}/${second}`), owner()).send({ name: 'Agilice 2', visibility: onlyProduct(w.productB) }).expect(204);
+    await w.as(w.http.put(`${components}/${alone}`), owner()).send({ name: 'Sitio web', groupId: second }).expect(204);
+    const view = await read();
+    expect(view.groups.map((g) => [g.name, g.visibility, g.components.map((c) => c.name)])).toEqual([
+      ['Agilice 2', onlyProduct(w.productB), ['Sitio web']],
+      ['iBuilder', onlyProduct(w.productA), ['Documentos', 'Ingreso']],
+    ]);
+    expect(view.widgets.map((widget) => widget.id).sort()).toEqual([w.productA, w.productB].sort());
+
+    expect(w.problem(await w.as(w.http.delete(`${groups}/${second}`), owner()).expect(409))).toMatchObject({ code: 'COMPONENT_GROUP_NOT_EMPTY' });
+    await w.as(w.http.delete(`${components}/${alone}`), owner()).expect(204);
+    await w.as(w.http.delete(`${groups}/${second}`), owner()).expect(204);
+    expect((await read()).groups.map((g) => g.id)).toEqual([first]);
+  });
+
+  it('answers each refusal with its code', async () => {
+    const group = await addGroup('iBuilder');
+    await addComponent({ name: 'Ingreso', groupId: group });
+    const send = (path: string, body: object, status: number) => w.as(w.http.post(path), owner()).send(body).expect(status);
+    expect(w.problem(await send(groups, { name: 'IBUILDER', visibility: ALL }, 409))).toMatchObject({ code: 'COMPONENT_GROUP_NAME_TAKEN' });
+    expect(w.problem(await send(components, { name: 'ingreso', groupId: group }, 409))).toMatchObject({ code: 'SERVICE_COMPONENT_NAME_TAKEN' });
+    expect(w.problem(await send(groups, { name: 'x' }, 422))).toMatchObject({ code: 'VISIBILITY_REQUIRED' });
+    expect(w.problem(await send(groups, { name: 'x', visibility: onlyProduct(UNKNOWN) }, 422))).toMatchObject({ code: 'WIDGET_NOT_AVAILABLE' });
+    expect(w.problem(await send(components, { name: 'x', groupId: group, visibility: ALL }, 422))).toMatchObject({ code: 'INVALID_SERVICE_CATALOG_DATA', field: 'visibility' });
+    expect(w.problem(await send(components, { name: 'x', groupId: UNKNOWN }, 422))).toMatchObject({ field: 'groupId' });
+    expect(w.problem(await w.as(w.http.delete(`${groups}/${UNKNOWN}`), owner()).expect(404))).toMatchObject({ code: 'COMPONENT_GROUP_NOT_FOUND' });
+    expect(w.problem(await w.as(w.http.delete(`${components}/not-an-id`), owner()).expect(404))).toMatchObject({ code: 'SERVICE_COMPONENT_NOT_FOUND' });
+  });
+
+  it('lets any role in a product read, and nobody but the administrator of the organization write', async () => {
+    const group = await addGroup('iBuilder');
+    const viewer = (await world.agentWith(w.productA, 'VIEWER')).headers;
+    const productAdmin = await world.productAdminOf(w.productA);
+    for (const who of [viewer, productAdmin, w.agent(w.ada)]) {
+      expect((await read(who)).groups).toHaveLength(1);
+      for (const response of [
+        w.as(w.http.post(groups), who).send({ name: 'x', visibility: ALL }),
+        w.as(w.http.put(`${groups}/${group}`), who).send({ name: 'x', visibility: ALL }),
+        w.as(w.http.delete(`${groups}/${group}`), who),
+        w.as(w.http.put(`${groups}/order`), who).send({ groupIds: [group] }),
+        w.as(w.http.post(components), who).send({ name: 'x', visibility: ALL }),
+      ]) {
+        expect(w.problem(await response.expect(403)).code).toBe('SERVICE_CATALOG_NOT_ALLOWED');
+      }
+    }
+    await w.as(w.http.get(components), await world.agentWithoutRole()).expect(403);
+    await w.http.get(components).expect(401);
+  });
+
+  it('takes a deleted product group and a deleted product out of every visibility, leaving none rather than all', async () => {
+    const created = await w.as(w.http.post('/v1/product-groups'), owner()).send({ name: 'Suite' }).expect(201);
+    const suite = (created.body as { id: string }).id;
+    await w.as(w.http.put(`/v1/product-groups/${suite}/customer-identity`), owner()).send({ issuer: 'https://login.suite.example.com', jwksUri: 'https://keys.suite.example.com/jwks.json' }).expect(204);
+    await addGroup('iBuilder', { kind: 'SOME', widgets: [{ kind: 'PRODUCT_GROUP', id: suite }, { kind: 'PRODUCT', id: w.productB }] });
+    await w.as(w.http.delete(`/v1/product-groups/${suite}`), owner()).expect(204);
+    await w.dispatcher.drain();
+    expect((await read()).groups[0]?.visibility).toEqual(onlyProduct(w.productB));
+    await w.as(w.http.post(`/v1/products/${w.productB}/deactivate`), owner()).expect(204);
+    await w.as(w.http.delete(`/v1/products/${w.productB}`), owner()).expect(204);
+    expect((await read()).groups[0]?.visibility).toEqual({ kind: 'SOME', widgets: [] });
+  });
+});

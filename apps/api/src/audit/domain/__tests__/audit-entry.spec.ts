@@ -137,6 +137,20 @@ describe('factsOf (allowlist: only ids and the known state facts survive)', () =
     });
   });
 
+  describe('where a group or a component of Shirase is seen (ADR-0173 §9: ids and whether it is every widget)', () => {
+    const WIDGET = '00000000-0000-7000-8000-0000000000a1';
+
+    it('keeps the group, the kind of visibility and the set of widgets', () => {
+      const payload = { componentGroupId: WIDGET, visibility: 'SOME', widgetIds: [WIDGET] };
+      expect(factsOf(payload, 'bulletins.visibility-changed')).toEqual(payload);
+      expect(factsOf({ ...payload, visibility: 'ALL', widgetIds: [] }, 'bulletins.visibility-changed')).toMatchObject({ visibility: 'ALL', widgetIds: [] });
+    });
+
+    it('drops a set of widgets that holds anything but ids', () => {
+      expect(factsOf({ componentId: WIDGET, widgetIds: ['iBuilder'] }, 'bulletins.visibility-changed')).toEqual({ componentId: WIDGET });
+    });
+  });
+
   describe('the set of tag ids of a company (the one list the trail keeps)', () => {
     const CHURN = '00000000-0000-7000-8000-0000000000a1';
     const MIGRATION = '00000000-0000-7000-8000-0000000000a2';

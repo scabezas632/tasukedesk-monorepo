@@ -1058,6 +1058,16 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
     probe('attacker', 'POST', `/v1/triage/tickets/${a.ticketId}/classification`, NOT_FOUND, { productId: b.productId }),
   ],
   // Topics.
+  // ADR-0173 §3: the components are the organization's own. B's widgets are no widgets of A, and an id that is not of A's catalog names nothing.
+  'GET /v1/service-components': () => [probe('attacker', 'GET', '/v1/service-components', 200)],
+  'POST /v1/service-components': (_, b) => [probe('attacker', 'POST', '/v1/service-components', UNKNOWN_REFERENCE, { name: 'Hijack', visibility: { kind: 'SOME', widgets: [{ kind: 'PRODUCT', id: b.productId }] } })],
+  'PUT /v1/service-components/{id}': (_, b) => [probe('attacker', 'PUT', `/v1/service-components/${b.productId}`, NOT_FOUND, { name: 'Hijack', groupId: null })],
+  'DELETE /v1/service-components/{id}': (_, b) => [probe('attacker', 'DELETE', `/v1/service-components/${b.productId}`, NOT_FOUND)],
+  'PUT /v1/service-components/order': (_, b) => [probe('attacker', 'PUT', '/v1/service-components/order', UNKNOWN_REFERENCE, { groupId: null, componentIds: [b.productId] })],
+  'POST /v1/component-groups': (_, b) => [probe('attacker', 'POST', '/v1/component-groups', UNKNOWN_REFERENCE, { name: 'Hijack', visibility: { kind: 'SOME', widgets: [{ kind: 'PRODUCT', id: b.productId }] } })],
+  'PUT /v1/component-groups/{id}': (_, b) => [probe('attacker', 'PUT', `/v1/component-groups/${b.productId}`, NOT_FOUND, { name: 'Hijack', visibility: { kind: 'ALL' } })],
+  'DELETE /v1/component-groups/{id}': (_, b) => [probe('attacker', 'DELETE', `/v1/component-groups/${b.productId}`, NOT_FOUND)],
+  'PUT /v1/component-groups/order': (_, b) => [probe('attacker', 'PUT', '/v1/component-groups/order', UNKNOWN_REFERENCE, { groupIds: [b.productId] })],
   'DELETE /v1/topics/{topicId}': (_, b) => [probe('attacker', 'DELETE', `/v1/topics/${b.topicId}`, NOT_FOUND)],
   'POST /v1/topics/{topicId}/archive': (_, b) => [probe('attacker', 'POST', `/v1/topics/${b.topicId}/archive`, NOT_FOUND)],
   'GET /v1/topics/{topicId}/usages': (_, b) => [probe('attacker', 'GET', `/v1/topics/${b.topicId}/usages`, NOT_FOUND)],

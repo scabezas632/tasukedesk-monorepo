@@ -46,7 +46,8 @@ const STATE_KEYS: ReadonlySet<string> = new Set(['from', 'to', 'status', 'status
 /** Second line of defense on values: nothing that looks like an e-mail address, under any key. */
 const EMAIL_LIKE = /\S@\S/;
 /** `fromStatusIds` and `toStatusIds` (ADR-0142 §6): the statuses a pass of tickets to the current workflow maps, in pairs by position; their contract bounds both to ids. */
-const ID_SET_KEYS: ReadonlySet<string> = new Set(['tagIds', 'fromStatusIds', 'toStatusIds']);
+/** `widgetIds` (ADR-0173 §9): the products and product groups whose widgets see a group or a component of Shirase now. */
+const ID_SET_KEYS: ReadonlySet<string> = new Set(['tagIds', 'fromStatusIds', 'toStatusIds', 'widgetIds']);
 /** Sets of names of fields (ADR-0102 §7.2: the preference keys that changed), never of values. */
 const NAME_SET_KEYS: ReadonlySet<string> = new Set(['keys']);
 const FIELD_NAME = /^[a-z][A-Za-z0-9]{0,63}$/;

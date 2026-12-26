@@ -1278,3 +1278,31 @@ export type {
   TicketArticleReadingList,
   UploadArticleVideoRequest,
 } from './knowledge.js';
+export { bulletinsEventSchemas } from './bulletins-events.js';
+export type { BulletinsEventType } from './bulletins-events.js';
+export {
+  componentGroupCreatedSchema,
+  componentGroupOrderRequestSchema,
+  componentVisibilitySchema,
+  componentWidgetRefSchema,
+  createComponentGroupRequestSchema,
+  createServiceComponentRequestSchema,
+  serviceCatalogSchema,
+  serviceComponentCreatedSchema,
+  serviceComponentOrderRequestSchema,
+  updateComponentGroupRequestSchema,
+  updateServiceComponentRequestSchema,
+} from './bulletins.js';
+export type {
+  ComponentGroupCreated,
+  ComponentGroupOrderRequest,
+  ComponentVisibility,
+  ComponentWidgetRef,
+  CreateComponentGroupRequest,
+  CreateServiceComponentRequest,
+  ServiceCatalog,
+  ServiceComponentCreated,
+  ServiceComponentOrderRequest,
+  UpdateComponentGroupRequest,
+  UpdateServiceComponentRequest,
+} from './bulletins.js';

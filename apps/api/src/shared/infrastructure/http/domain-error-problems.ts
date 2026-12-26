@@ -1,3 +1,16 @@
+import {
+  ComponentGroupLimitReachedError,
+  ComponentGroupNameTakenError,
+  ComponentGroupNotEmptyError,
+  ComponentGroupNotFoundError,
+  InvalidServiceCatalogDataError,
+  ServiceCatalogNotAllowedError,
+  ServiceComponentLimitReachedError,
+  ServiceComponentNameTakenError,
+  ServiceComponentNotFoundError,
+  VisibilityRequiredError,
+  WidgetNotAvailableError,
+} from '../../../bulletins/domain/service-catalog.errors.js';
 import { ArticleImageNotFoundError, ArticleImageTooLargeError, InvalidArticleImageError, UnsupportedArticleImageTypeError } from '../../../knowledge/domain/article-image.errors.js';
 import { ArticleVideoIncompleteError, ArticleVideoNotFoundError, ArticleVideosNotConfiguredError, InvalidArticleVideoError } from '../../../knowledge/domain/article-video.errors.js';
 import {
@@ -880,6 +893,18 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [AutomationRuleAliasUnavailableError, 422, 'Automation rule alias unavailable'],
   // ADR-0118 §13: a custom field condition names a field of the rule's product that may decide and that a condition compares.
   [AutomationRuleCustomFieldUnavailableError, 422, 'Automation rule custom field unavailable'],
+  // ADR-0173 §3: the components of Shirase.
+  [ServiceCatalogNotAllowedError, 403, 'Component administration not allowed'],
+  [InvalidServiceCatalogDataError, 422, 'Invalid component data'],
+  [ComponentGroupNotFoundError, 404, 'Component group not found'],
+  [ServiceComponentNotFoundError, 404, 'Component not found'],
+  [ComponentGroupNameTakenError, 409, 'Component group name taken'],
+  [ServiceComponentNameTakenError, 409, 'Component name taken'],
+  [ComponentGroupLimitReachedError, 409, 'Component group limit reached'],
+  [ServiceComponentLimitReachedError, 409, 'Component limit reached'],
+  [ComponentGroupNotEmptyError, 409, 'Component group not empty'],
+  [VisibilityRequiredError, 422, 'Visibility required'],
+  [WidgetNotAvailableError, 422, 'Widget not available'],
 ] as const satisfies ReadonlyArray<readonly [DomainErrorClass, number, string]>;
 
 export function problemRowFor(error: DomainError): { status: number; title: string } | undefined {
