@@ -47,6 +47,8 @@
     producto (§1 y §7)
   - [ADR-0163](0163-marca-y-paginas-publicas.md) (§2): dos páginas públicas más, que no recogen nada (§2 y §7)
   - [ADR-0169](0169-asistente-con-ia-en-el-widget.md) (Propuesta; §1, §2 y §10): de dónde sale el conocimiento (§12)
+- Modificada por: [ADR-0172](0172-articulos-en-varios-idiomas.md) (aceptada el 2026-12-26, sin implementar; §1, §4 a §7 y
+  «Fuera de alcance»: un artículo tendrá una versión por idioma, con un solo avance y un solo examen)
 - Al implementar cada etapa se actualizan: [03](../03-modelo-de-dominio.md) (glosario),
   [07](../07-requisitos-no-funcionales.md) (datos personales y direcciones temporales),
   [13](../13-instalacion.md) (la segunda dirección y el almacén de videos), [18](../18-roles-y-permisos.md) (roles) y el

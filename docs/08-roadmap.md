@@ -229,6 +229,9 @@ compartidos, la sugerencia de derivaciones similares y resolver con derivaciones
      persona, y quiénes hicieron cada ruta y cada artículo, con el día, si el producto lo enciende.
   4. Academia pública y 5. asistente con IA
      ([ADR-0169](adr/0169-asistente-con-ia-en-el-widget.md), Propuesta): sin empezar.
+- Artículos de la academia en varios idiomas ([ADR-0172](adr/0172-articulos-en-varios-idiomas.md), aceptada, sin empezar):
+  una versión en español y otra en inglés del mismo artículo, con un selector, un solo avance y un solo examen; más
+  adelante, un botón que traduzca el borrador con un servicio conectado.
 - Tiempo en cada estado del ticket ([ADR-0114](adr/0114-tiempo-en-cada-estado.md), Completa): en la vista del ticket
   y en un informe por producto, por categoría y estado, en tiempo de reloj y en horas hábiles; acceso con un ajuste
   propio de rol mínimo.
