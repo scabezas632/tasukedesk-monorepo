@@ -326,12 +326,13 @@ describe('the articles of a product (ADR-0170 §1, §9)', () => {
       const articleId = await published();
       const other = await published();
       await turnOn({ suggestsArticles: true, academyUrl: 'https://obrapro.example/academia' });
-      const second = await path('Primeros pasos', [articleId]);
+      const last = await path('Primeros pasos: etapa 10', [articleId]);
+      const second = await path('Primeros pasos: etapa 2', [articleId]);
       const first = await path('Accesos', [other, articleId]);
       await path('Sin este', [other]);
       await path('En borrador', [articleId], 'DRAFT');
       await path('Archivada', [articleId], 'ARCHIVED');
-      const expected = { widget: true, academy: true, paths: [{ id: first, title: 'Accesos' }, { id: second, title: 'Primeros pasos' }] };
+      const expected = { widget: true, academy: true, paths: [{ id: first, title: 'Accesos' }, { id: second, title: 'Primeros pasos: etapa 2' }, { id: last, title: 'Primeros pasos: etapa 10' }] };
       expect(await places(author, articleId)).toEqual(expected);
       expect(await places(editor, articleId)).toEqual(expected);
     });

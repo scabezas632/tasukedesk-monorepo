@@ -12,6 +12,7 @@ import type { LearningPathRepository } from '../domain/learning-path.repository.
 import type { ArticleVideoRepository } from '../domain/article-video.repository.js';
 import { ArticleStatus } from '../domain/article.js';
 import type { ArticleContent, ArticleLanguage, ArticleSnapshot, PublishedArticle } from '../domain/article.js';
+import { byTitle } from '../domain/topic-shelves.js';
 import { videoLengthsIn } from './article-videos.js';
 import type { ArticleVideoLength } from './article-videos.js';
 import type { KnowledgeAccessPolicy } from './knowledge-access.policy.js';
@@ -180,7 +181,7 @@ async function placesOf(deps: Pick<ArticleReadingDeps, 'settings' | 'paths' | 'c
     paths: published
       .filter((path) => path.articleIds.includes(id))
       .map((path) => ({ id: path.id, title: path.title }))
-      .sort((a, b) => a.title.localeCompare(b.title)),
+      .sort(byTitle),
   };
 }
 
