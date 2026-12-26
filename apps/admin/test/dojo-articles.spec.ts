@@ -346,7 +346,7 @@ test('the list opens with what there is to do, shows each topic, the empty ones 
   const nav = page.getByRole('navigation', { name: message('dojo.articles.topicsNav') });
   await nav.getByRole('button', { name: new RegExp(message('dojo.articles.views.archived')) }).click();
   await expect(part(page, 'article-title')).toHaveText(['Una versión antigua']);
-  await nav.getByRole('button', { name: new RegExp(message('dojo.articles.all')) }).click();
+  await nav.getByRole('treeitem', { name: new RegExp(message('dojo.articles.all')) }).click();
 
   await expect(page.getByRole('link', { name: 'Recuperar el acceso a la aplicación' })).toHaveCount(2); // in the group of each of its root topics
   const search = page.getByLabel(message('dojo.articles.search'), { exact: true });
@@ -355,6 +355,13 @@ test('the list opens with what there is to do, shows each topic, the empty ones 
   await expect(part(page, 'article-title')).toHaveText(['Recuperar el acceso a la aplicación']);
   await expect(part(page, 'article-subtopic')).toHaveText(['Acceso › Problema de Login', 'Aplicación móvil']);
   await search.fill('');
+
+  // A name of one long word takes the lines it needs: the tree does not scroll sideways.
+  await world.asAgent.topicsRename(mobile, { name: 'Aplicación_móvil_de_marcaciones_sin_conexión' });
+  await page.reload();
+  const tree = nav.getByRole('tree');
+  await expect(tree).toContainText('Aplicación_móvil_de_marcaciones_sin_conexión');
+  expect(await tree.evaluate((list) => list.scrollWidth - list.clientWidth)).toBe(0);
 
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(nav).toHaveCount(0);

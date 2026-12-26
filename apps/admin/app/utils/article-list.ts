@@ -60,20 +60,14 @@ const inSubtree = (topics: readonly Topic[], topicId: string) => {
 };
 
 export interface TopicEntry {
-  readonly id: string;
-  readonly name: string;
-  readonly depth: number;
-  readonly path: readonly string[];
+  readonly topic: Topic;
   /** How many articles that are not archived it holds, counting its subtopics, each once. */
   readonly count: number;
-  readonly archived: boolean;
 }
-/** The topics of the tree with what each holds; an archived one only while it holds something, since nobody can write for it. */
+/** The topics to look at, with what each holds; an archived one only while it holds something, since nobody can write for it. */
 export function topicEntries(articles: readonly ArticleListItem[], topics: readonly Topic[]): TopicEntry[] {
   const kept = articles.filter(current);
-  return topicRows(topics)
-    .map(({ topic, depth, path }) => ({ id: topic.id, name: topic.name, depth, path, archived: topic.archived, count: kept.filter(inSubtree(topics, topic.id)).length }))
-    .filter(({ archived, count }) => !archived || count > 0);
+  return topics.map((topic) => ({ topic, count: kept.filter(inSubtree(topics, topic.id)).length })).filter(({ topic, count }) => !topic.archived || count > 0);
 }
 export const withoutTopicCount = (articles: readonly ArticleListItem[], topics: readonly Topic[]): number => articles.filter(current).filter(withoutTopic(topics)).length;
 

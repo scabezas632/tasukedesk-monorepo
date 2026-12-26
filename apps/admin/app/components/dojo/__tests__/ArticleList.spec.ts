@@ -46,8 +46,13 @@ const heads = (wrapper: Wrapper): string[] => groups(wrapper).map((group) => gro
 /** Where each article says it is, a line at a time. */
 const places = (wrapper: Wrapper): string[][] => wrapper.findAll('[data-part="article"]').map((row) => row.findAll('[data-part="article-subtopic"]').map((line) => line.text()));
 const titles = (wrapper: Wrapper): string[] => wrapper.findAll('[data-part="article-title"]').filter((link) => link.isVisible()).map((link) => link.text());
-const nav = (wrapper: Wrapper): string[][] => wrapper.get('nav').findAll('button').map((button) => [button.get('[data-part="nav-name"]').text(), button.get('[data-part="nav-count"]').text()]);
-const press = async (wrapper: Wrapper, name: string): Promise<void> => void (await wrapper.get('nav').findAll('button').find((button) => button.get('[data-part="nav-name"]').text() === name)!.trigger('click'));
+/** The lines at the side: those of the tree of topics, then the articles without topic and the views. */
+const lines = (wrapper: Wrapper) => wrapper.get('nav').findAll('[data-part="topic-line"], [data-part="nav-other"]');
+const nameOf = (line: ReturnType<typeof lines>[number]): string => (line.get('[data-part="topic-name"]').element.firstChild?.textContent ?? '').trim();
+const nav = (wrapper: Wrapper): string[][] => lines(wrapper).map((line) => [nameOf(line), line.get('[data-part="nav-count"]').text()]);
+const press = async (wrapper: Wrapper, name: string): Promise<void> => void (await lines(wrapper).find((line) => nameOf(line) === name)!.trigger('click'));
+/** The line that is the current one, of the tree or of the others. */
+const current = (wrapper: Wrapper): string[] => lines(wrapper).filter((line) => line.attributes('aria-selected') === 'true' || line.attributes('aria-current') === 'true').map(nameOf);
 const todos = (wrapper: Wrapper) => wrapper.findAll('[data-part="todo"]').map((todo) => [todo.get('h3').text(), todo.get('p').text(), todo.get('a').text(), todo.get('a').attributes('href')]);
 
 beforeEach(() => {
@@ -143,7 +148,7 @@ describe('the list of articles by topic', () => {
     expect(row.text()).toContain('hoy, 14:53');
     for (const part of ['article-state', 'article-owner', 'article-review']) expect(reader.find(`[data-part="${part}"]`).exists()).toBe(false);
     expect(reader.find('[data-part="todos"]').exists()).toBe(false);
-    expect(nav(reader).map(([name]) => name)).toEqual(['Todos', 'Acceso', 'Login', 'Libro de obra', 'Firmas']);
+    expect(nav(reader).map(([name]) => name)).toEqual(['Todos', 'Acceso', 'Libro de obra']);
   });
 });
 
@@ -155,22 +160,45 @@ describe('the topics at the side', () => {
     item('x4', 'Vieja', { status: 'ARCHIVED' }),
   ];
 
-  it('lists all, each topic and subtopic with what it holds, no topic, and the views that hold something', () => {
-    expect(nav(make(some(), { edits: true }))).toEqual([['Todos', '3'], ['Acceso', '2'], ['Login', '2'], ['Libro de obra', '0'], ['Firmas', '0'], ['Sin tema', '1'], ['Por revisar', '1'], ['Sin publicar', '1'], ['Sin responsable', '1'], ['Archivados', '1']]);
+  it('lists all, each root topic with what it holds, and apart the articles without topic and the views that hold something', () => {
+    const wrapper = make(some(), { edits: true });
+    expect(nav(wrapper)).toEqual([['Todos', '3'], ['Acceso', '2'], ['Libro de obra', '0'], ['Sin tema', '1'], ['Por revisar', '1'], ['Sin publicar', '1'], ['Sin responsable', '1'], ['Archivados', '1']]);
+    expect(wrapper.get('nav').get('[role="tree"]').findAll('[data-part="nav-other"]')).toHaveLength(0);
+    expect(lines(wrapper)[1]!.text()).toContain('2 artículos'); // what a screen reader says of the number
     expect(nav(make(some())).map(([name]) => name)).not.toContain('Sin responsable');
-    expect(nav(make([item('x1', 'Uno')])).map(([name]) => name)).toEqual(['Todos', 'Acceso', 'Login', 'Libro de obra', 'Firmas']);
+    expect(nav(make([item('x1', 'Uno')])).map(([name]) => name)).toEqual(['Todos', 'Acceso', 'Libro de obra']);
   });
 
-  it('shows the chosen topic alone, named with its path when it is a subtopic, and marks it as the current one', async () => {
-    const wrapper = make(some(), { edits: true });
-    expect(wrapper.get('nav button[aria-current="true"]').text()).toContain('Todos');
+  it('folds the subtopics of each topic, and shows them without choosing it', async () => {
+    const wrapper = make(some());
+    await wrapper.get('[data-part="topic-toggle"][data-topic="t1"]').trigger('click');
+    expect(nav(wrapper).slice(0, 4)).toEqual([['Todos', '3'], ['Acceso', '2'], ['Login', '2'], ['Libro de obra', '0']]);
+    expect(current(wrapper)).toEqual(['Todos']);
+    expect(nav(make(some(), { selection: { topicId: 't2' } })).map(([name]) => name)).toContain('Login'); // chosen before going into an article
+  });
+
+  it('finds a topic by its name when there are many, and leaves the articles and the views as they are', async () => {
+    expect(make(some()).find('[data-part="topic-search"]').exists()).toBe(false);
+    const wrapper = make(some(), { topics: [...TOPICS, ...Array.from({ length: 7 }, (_, n) => topic(`m${n}`, `Módulo ${n}`))] });
+    const before = titles(wrapper);
+    await wrapper.get('[data-part="topic-search"]').setValue('LOGÍN');
+    expect(nav(wrapper).map(([name]) => name)).toEqual(['Acceso', 'Login', 'Sin tema', 'Por revisar', 'Sin publicar', 'Archivados']);
+    expect(titles(wrapper)).toEqual(before);
     await press(wrapper, 'Login');
     expect([heads(wrapper), titles(wrapper)]).toEqual([['Acceso › Login'], ['Uno', 'Dos']]);
-    expect(wrapper.get('nav button[aria-current="true"]').text()).toContain('Login');
+  });
+
+  it('shows the chosen topic alone, named with its path when it is a subtopic, and marks one line as the current one', async () => {
+    const wrapper = make(some(), { edits: true });
+    expect(current(wrapper)).toEqual(['Todos']);
     await press(wrapper, 'Acceso');
-    expect(heads(wrapper)).toEqual(['Acceso']);
+    expect([heads(wrapper), current(wrapper)]).toEqual([['Acceso'], ['Acceso']]);
+    await press(wrapper, 'Login');
+    expect([heads(wrapper), titles(wrapper), current(wrapper)]).toEqual([['Acceso › Login'], ['Uno', 'Dos'], ['Login']]);
     await press(wrapper, 'Sin tema');
-    expect(titles(wrapper)).toEqual(['Tres']);
+    expect([titles(wrapper), current(wrapper)]).toEqual([['Tres'], ['Sin tema']]);
+    await press(wrapper, 'Archivados');
+    expect(current(wrapper)).toEqual(['Archivados']);
   });
 
   it('shows the articles of a view', async () => {
@@ -190,7 +218,7 @@ describe('the topics at the side', () => {
   it('shows an archived article whose topic is archived too, which is not one to write for', async () => {
     const articles = [item('x1', 'Uno'), item('x2', 'Vieja', { status: 'ARCHIVED', topicIds: ['t5'] })];
     const wrapper = make(articles);
-    expect(nav(wrapper)).toEqual([['Todos', '1'], ['Acceso', '1'], ['Login', '0'], ['Libro de obra', '0'], ['Firmas', '0'], ['Archivados', '1']]);
+    expect(nav(wrapper)).toEqual([['Todos', '1'], ['Acceso', '1'], ['Libro de obra', '0'], ['Archivados', '1']]);
     expect(heads(wrapper)).toEqual(['Acceso', 'Libro de obra']);
     await press(wrapper, 'Archivados');
     expect([heads(wrapper), titles(wrapper)]).toEqual([['Antiguo'], ['Vieja']]);

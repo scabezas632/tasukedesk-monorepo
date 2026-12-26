@@ -368,6 +368,7 @@ button.topics__toggle:hover {
   min-width: 0;
   font-size: var(--text-sm);
   font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
 .topics__kids {

@@ -106,6 +106,7 @@ function ticketsOf(topicId: string): string {
       <ArticleTopicNav
         v-if="!phone"
         v-model="selection"
+        class="articles__topics"
         :total="articles.filter(({ status }) => status !== 'ARCHIVED').length"
         :topics="topicEntries(articles, topics)"
         :without-topic="withoutTopicCount(articles, topics)"
@@ -186,7 +187,16 @@ function ticketsOf(topicId: string): string {
 }
 
 .articles__body--aside {
-  grid-template-columns: 14.5rem minmax(0, 1fr);
+  grid-template-columns: 15rem minmax(0, 1fr);
+}
+
+/* At a desk the topics stay in view beside the articles, bounded to the window, and their tree scrolls on its own. Not where the bar of a tablet would cover them, nor in a short window. */
+@media (min-width: 64rem) and (min-height: 40rem) {
+  .articles__topics {
+    position: sticky;
+    top: var(--space-4);
+    max-height: calc(100dvh - 2 * var(--space-4));
+  }
 }
 
 .articles__groups {
