@@ -2,7 +2,7 @@
 import { computed } from 'vue';
 import type { ArticleListItem, TicketTopicCount, Topic } from '@tasuke/sdk';
 import { useNow } from '../../composables/useNow';
-import { articleGroups, articleTodos, articleViews, askedBranches, EVERY_ARTICLE, NO_TOPIC, topicEntries, topicTickets, withoutTopicCount } from '../../utils/article-list';
+import { articleGroups, articleTodos, articleViews, askedBranches, EVERY_ARTICLE, FOUND, NO_TOPIC, topicEntries, topicTickets, withoutTopicCount } from '../../utils/article-list';
 import type { ArticleGroup as Group, ArticleSelection } from '../../utils/article-list';
 import { uncoveredTopics } from '../../utils/article-indicators';
 import UiButton from '../ui/UiButton.vue';
@@ -17,8 +17,8 @@ import ArticleTopicNav from './ArticleTopicNav.vue';
 
 /**
  * ADR-0170 §3, §9: the articles of a product. It opens with what there is to do, and lists them grouped by topic, so that a topic without articles is seen. At a desk the topics are at the
- * side and the search in the row of the title; a phone has the search here, and groups that open and close, with the views after the topics. `counts` are the tickets of each topic that the
- * agent may know of. What the agent chose is the parent's, which keeps it while they go into an article and back.
+ * side and the search in the row of the title; a phone has the search here, and groups that open and close, with the views after the topics. A search shows each article once, with all its
+ * topics. `counts` are the tickets of each topic that the agent may know of. What the agent chose is the parent's, which keeps it while they go into an article and back.
  */
 const props = defineProps<{ articles: readonly ArticleListItem[]; topics: readonly Topic[]; productName: string; writes: boolean; edits?: boolean; phone: boolean; counts: readonly TicketTopicCount[]; agentId?: string | undefined }>();
 const selection = defineModel<ArticleSelection>('selection', { required: true });
@@ -38,15 +38,23 @@ const languages = computed(() => new Set(props.articles.map((article) => article
 interface Shown extends Group {
   readonly title: string;
   readonly starts: boolean;
+  /** Its head says no topic, so its rows say all those of their article. */
+  readonly found: boolean;
+}
+const FIXED_TITLES: Readonly<Record<string, string>> = { [FOUND]: 'dojo.articles.results', [NO_TOPIC]: 'dojo.articles.noTopic' };
+function titleOf({ id, path }: Group): string {
+  const fixed = FIXED_TITLES[id];
+  return fixed === undefined ? join(path) : t(fixed);
 }
 const shown = computed<Shown[]>(() => {
-  const view = selection.value.view;
-  const byTopic = groups.value.map((group, index) => ({ ...group, title: group.id === NO_TOPIC ? t('dojo.articles.noTopic') : join(group.path), starts: searching.value || chosen.value || index < 2 }));
-  if (!props.phone || chosen.value) return view === '' ? byTopic : byTopic.map((group) => ({ ...group, starts: true }));
-  // A phone has no side list: what it offers there comes after the topics, closed.
-  const extra = views.value.flatMap(({ view: name }) => {
-    const items = [...new Map(articleGroups(props.articles, props.topics, { ...selection.value, view: name }).flatMap((group) => group.items.map((item) => [item.article.id, { article: item.article, below: [] }] as const))).values()];
-    return items.length === 0 ? [] : [{ id: `view-${name}`, path: [], items, title: t(`dojo.articles.views.${name}`), starts: searching.value }];
+  const byTopic = groups.value.map((group, index) => ({ ...group, title: titleOf(group), starts: searching.value || chosen.value || index < 2, found: group.id === FOUND }));
+  if (!props.phone || chosen.value) return byTopic;
+  // A phone has no side list: what it offers there comes after the topics, closed. While looking for something only the archived ones do, since the rest is already found.
+  const offered = views.value.filter(({ view }) => !searching.value || view === 'archived');
+  const extra = offered.flatMap(({ view }) => {
+    const all = articleGroups(props.articles, props.topics, { ...selection.value, view }).flatMap((group) => group.items);
+    const items = [...new Map(all.map((item) => [item.article.id, searching.value ? item : { article: item.article, below: [] }] as const)).values()];
+    return items.length === 0 ? [] : [{ id: `view-${view}`, path: [], items, title: t(`dojo.articles.views.${view}`), starts: searching.value, found: searching.value }];
   });
   return [...byTopic, ...extra];
 });
@@ -130,6 +138,7 @@ function ticketsOf(topicId: string): string {
               :key="item.article.id"
               :item="item"
               :topic="group.path"
+              :found="group.found"
               :writes="writes"
               :languages="languages"
               :now="now"

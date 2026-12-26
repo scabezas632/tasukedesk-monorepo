@@ -9,6 +9,8 @@ import { nameMatches, topicPath, topicRows, topicSubtree } from './topic-tree';
 export type ArticleView = 'review' | 'unpublished' | 'unowned' | 'archived';
 /** The topic of the articles that have none. */
 export const NO_TOPIC = 'NONE';
+/** The group of what a search finds in every topic. */
+export const FOUND = 'FOUND';
 export interface ArticleSelection {
   readonly query: string;
   /** A topic takes its subtopics with it; empty for any, `NO_TOPIC` for the articles without one. */
@@ -74,22 +76,28 @@ export const withoutTopicCount = (articles: readonly ArticleListItem[], topics: 
 
 export interface GroupedArticle {
   readonly article: ArticleListItem;
-  /** Where the article is under the topic of its group: the names below it, one list per topic of the article. */
+  /** Where the article is under the topic of its group: the names below it, one list per topic of the article. What a search found has no such topic, so they are the names from the root. */
   readonly below: readonly (readonly string[])[];
 }
 export interface ArticleGroup {
   readonly id: string;
-  /** The names from the root to the topic of the group; empty for the articles without topic. */
+  /** The names from the root to the topic of the group; empty for the articles without topic and for what a search found. */
   readonly path: readonly string[];
   readonly items: readonly GroupedArticle[];
 }
 
 /**
  * One group per root topic in the order of the topics, or the chosen topic alone, and the articles without topic last. A topic without articles is a group too, unless the agent is looking
- * for something or in a view.
+ * for something or in a view. What a search finds in every topic is one group, where an article of several root topics is once, with all of them.
  */
 export function articleGroups(articles: readonly ArticleListItem[], topics: readonly Topic[], selection: ArticleSelection): ArticleGroup[] {
   const shown = found(articles, selection);
+  const searching = selection.query.trim() !== '';
+  if (searching && selection.topicId === '') {
+    const rows = topicRows(topics);
+    const items = shown.map((article) => ({ article, below: rows.filter(({ topic }) => article.topicIds.includes(topic.id)).map(({ path }) => path) }));
+    return items.length === 0 ? [] : [{ id: FOUND, path: [], items }];
+  }
   const entries = topicEntries(articles, topics);
   const heads = selection.topicId === '' ? entries.filter(({ depth }) => depth === 1) : entries.filter(({ id }) => id === selection.topicId);
   const groups = heads.map(({ id, path, archived }) => {
@@ -101,7 +109,7 @@ export function articleGroups(articles: readonly ArticleListItem[], topics: read
     return { id, path, items, archived };
   });
   if (selection.topicId === '' || selection.topicId === NO_TOPIC) groups.push({ id: NO_TOPIC, path: [], items: shown.filter(withoutTopic(topics)).map((article) => ({ article, below: [] })), archived: true });
-  const browsing = selection.view === '' && selection.query.trim() === '';
+  const browsing = selection.view === '' && !searching;
   return groups.filter(({ items, archived }) => items.length > 0 || (browsing && !archived)).map(({ id, path, items }) => ({ id, path, items }));
 }
 

@@ -13,12 +13,27 @@ import UiStateTag from '../ui/UiStateTag.vue';
  * One article in its group: its title, where under the topic it is, what state it is in, who is in charge and when it changed. Whoever only reads gets the title, the place and the date. There
  * are no column titles, so a bare name and a bare date say to assistive technology what they are.
  */
-const props = defineProps<{ item: GroupedArticle; /** The topic of the group: on a phone a row says it, as the list is read out of sight of its head. */ topic: readonly string[]; writes: boolean; languages: boolean; now: number }>();
+const props = defineProps<{
+  item: GroupedArticle;
+  /** The topic of the group: on a phone a row says it, as the list is read out of sight of its head. */
+  topic: readonly string[];
+  /** A search found it, under the head of no topic: the row says all its topics, or that it has none. */
+  found: boolean;
+  writes: boolean;
+  languages: boolean;
+  now: number;
+}>();
 const { t, locale } = useI18n();
 
 const article = computed(() => props.item.article);
 const join = (names: readonly string[]): string => names.join(t('common.pathSeparator'));
 const below = computed(() => props.item.below.map(join).join(', '));
+/** All its topics, a line for each root topic: «Acceso › Login, Registro». */
+const places = computed(() => {
+  const roots = new Map<string, string[]>();
+  for (const [root = '', ...under] of props.item.below) roots.set(root, [...(roots.get(root) ?? []), ...(under.length === 0 ? [] : [join(under)])]);
+  return roots.size === 0 ? [t('dojo.articles.noTopic')] : [...roots].map(([root, under]) => join(under.length === 0 ? [root] : [root, under.join(', ')]));
+});
 const pending = computed(() => props.writes && article.value.status === 'PUBLISHED' && article.value.hasDraft);
 const review = computed(() => {
   const { on, state } = article.value.review ?? {};
@@ -33,6 +48,7 @@ const editedBy = computed(() => (article.value.updatedBy === null ? undefined : 
 <template>
   <li
     class="row"
+    :class="{ 'row--places': found && places.length > 1 }"
     data-part="article"
   >
     <span class="row__what">
@@ -43,8 +59,16 @@ const editedBy = computed(() => (article.value.updatedBy === null ? undefined : 
       >
         {{ article.title }}
       </NuxtLink>
+      <template v-if="found">
+        <span
+          v-for="place in places"
+          :key="place"
+          class="row__topic"
+          data-part="article-subtopic"
+        >{{ place }}</span>
+      </template>
       <span
-        v-if="topic.length > 0"
+        v-else-if="topic.length > 0"
         class="row__topic"
         :class="{ 'row__topic--root': below === '' }"
         data-part="article-subtopic"
@@ -164,6 +188,20 @@ const editedBy = computed(() => (article.value.updatedBy === null ? undefined : 
   display: none;
 }
 
+/* Several places take a line each under the title, apart enough to tell one that wraps from the next, and what else is said beside the title stays there. */
+.row--places {
+  padding-block-end: var(--space-2);
+}
+
+.row--places .row__what {
+  row-gap: var(--space-1);
+}
+
+.row--places .row__topic {
+  flex: 1 0 100%;
+  order: 1;
+}
+
 .row__tags {
   display: flex;
   flex-wrap: wrap;
@@ -238,6 +276,10 @@ const editedBy = computed(() => (article.value.updatedBy === null ? undefined : 
     order: 2;
   }
 
+  .row--places .row__topic {
+    order: 3;
+  }
+
   .row__root {
     display: inline;
   }
@@ -249,7 +291,7 @@ const editedBy = computed(() => (article.value.updatedBy === null ? undefined : 
 
   .row__when--reader {
     display: block;
-    order: 3;
+    order: 4;
     min-width: 0;
   }
 }

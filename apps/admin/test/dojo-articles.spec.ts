@@ -303,7 +303,7 @@ test('an article is reviewed in time by who is in charge @critical', async ({ pa
   await expect(part(authorPage, 'todos')).toHaveCount(0);
 });
 
-test('the list opens with what there is to do and shows each topic, the empty ones too @critical', async ({ page, browser }) => {
+test('the list opens with what there is to do, shows each topic, the empty ones too, and finds an article once @critical', async ({ page, browser }) => {
   test.setTimeout(150_000);
   const world = await seedWorkspace();
   const mobile = (await world.asAgent.topicsAdd(world.productId, { name: 'Aplicación móvil' })).id;
@@ -326,7 +326,7 @@ test('the list opens with what there is to do and shows each topic, the empty on
     const { id, version } = await world.asAgent.articlesCreate({ productId: world.productId, title: name, summary: 'Los pasos, uno por uno.', text: 'Abre tu perfil.', topicIds, language: 'es' });
     return { id, version: publish ? (await world.asAgent.articlesPublish(id, { expectedVersion: version })).version : version };
   };
-  await write('Recuperar el acceso a la aplicación', [world.topics.access]);
+  await write('Recuperar el acceso a la aplicación', [world.topics.access, world.topics.login, mobile]);
   const due = await write('Usuario no encontrado al ingresar', [world.topics.login]);
   const offline = await write('Trabajar sin conexión en la obra', [mobile]);
   await world.asAgent.articlesSaveDraft(offline.id, { expectedVersion: offline.version, title: 'Trabajar sin conexión en la obra', summary: 'Los pasos.', text: 'Otro texto.', topicIds: [mobile], language: 'es' });
@@ -347,6 +347,14 @@ test('the list opens with what there is to do and shows each topic, the empty on
   await nav.getByRole('button', { name: new RegExp(message('dojo.articles.views.archived')) }).click();
   await expect(part(page, 'article-title')).toHaveText(['Una versión antigua']);
   await nav.getByRole('button', { name: new RegExp(message('dojo.articles.all')) }).click();
+
+  await expect(page.getByRole('link', { name: 'Recuperar el acceso a la aplicación' })).toHaveCount(2); // in the group of each of its root topics
+  const search = page.getByLabel(message('dojo.articles.search'), { exact: true });
+  await search.fill('recuperar');
+  await expect(part(page, 'group-name')).toHaveText([message('dojo.articles.results')]);
+  await expect(part(page, 'article-title')).toHaveText(['Recuperar el acceso a la aplicación']);
+  await expect(part(page, 'article-subtopic')).toHaveText(['Acceso › Problema de Login', 'Aplicación móvil']);
+  await search.fill('');
 
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(nav).toHaveCount(0);

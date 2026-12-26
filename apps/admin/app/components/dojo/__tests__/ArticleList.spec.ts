@@ -43,6 +43,8 @@ function make(articles: ArticleListItem[], options: Options = {}) {
 type Wrapper = ReturnType<typeof make>;
 const groups = (wrapper: Wrapper) => wrapper.findAll('[data-part="article-group"]');
 const heads = (wrapper: Wrapper): string[] => groups(wrapper).map((group) => group.get('[data-part="group-name"]').text());
+/** Where each article says it is, a line at a time. */
+const places = (wrapper: Wrapper): string[][] => wrapper.findAll('[data-part="article"]').map((row) => row.findAll('[data-part="article-subtopic"]').map((line) => line.text()));
 const titles = (wrapper: Wrapper): string[] => wrapper.findAll('[data-part="article-title"]').filter((link) => link.isVisible()).map((link) => link.text());
 const nav = (wrapper: Wrapper): string[][] => wrapper.get('nav').findAll('button').map((button) => [button.get('[data-part="nav-name"]').text(), button.get('[data-part="nav-count"]').text()]);
 const press = async (wrapper: Wrapper, name: string): Promise<void> => void (await wrapper.get('nav').findAll('button').find((button) => button.get('[data-part="nav-name"]').text() === name)!.trigger('click'));
@@ -100,12 +102,38 @@ describe('the list of articles by topic', () => {
 
   it('finds by title or by who is in charge, without accents or case, and says when nothing matches', async () => {
     const wrapper = make(some(), { selection: { query: 'RECUPERAR' } });
-    expect([heads(wrapper), titles(wrapper)]).toEqual([['Acceso'], ['Recuperar el acceso']]);
+    expect(titles(wrapper)).toEqual(['Recuperar el acceso']);
     await wrapper.setProps({ selection: { ...EVERY_ARTICLE, query: 'luis' } });
-    expect(heads(wrapper)).toEqual(['Acceso', 'Libro de obra']);
+    expect(titles(wrapper)).toEqual(['Borrador del libro']);
     await wrapper.setProps({ selection: { ...EVERY_ARTICLE, query: 'nada' } });
     expect(wrapper.text()).toContain(es.dojo.articles.noMatch);
     expect(groups(wrapper)).toEqual([]);
+  });
+
+  describe('while looking for something', () => {
+    const topics = [...TOPICS, topic('t6', 'Registro', 't1')];
+    const books = () => [
+      item('x1', 'Firmar un libro', { topicIds: ['t4', 't6', 't3', 't2'] }),
+      item('x2', 'Abrir un libro', { status: 'DRAFT' }),
+      item('x3', 'Un libro suelto', { topicIds: [] }),
+      item('x4', 'Otra cosa'),
+    ];
+
+    it('shows each article once, with all its topics in a line for each root topic, or that it has none', async () => {
+      const wrapper = make(books(), { topics, selection: { query: 'libro' } });
+      expect([heads(wrapper), titles(wrapper)]).toEqual([['Resultados'], ['Firmar un libro', 'Abrir un libro', 'Un libro suelto']]);
+      expect(groups(wrapper)[0]!.get('[data-part="group-count"]').text()).toBe('3 artículos');
+      expect(places(wrapper)).toEqual([['Acceso › Login, Registro', 'Libro de obra › Firmas'], ['Acceso'], [es.dojo.articles.noTopic]]);
+      await press(wrapper, 'Sin publicar');
+      expect([heads(wrapper), titles(wrapper), places(wrapper)]).toEqual([['Resultados'], ['Abrir un libro'], [['Acceso']]]);
+    });
+
+    it('stays in the chosen topic, which heads what it finds there', async () => {
+      const wrapper = make(books(), { topics, selection: { query: 'libro', topicId: 't1' } });
+      expect([heads(wrapper), titles(wrapper), places(wrapper)]).toEqual([['Acceso'], ['Firmar un libro', 'Abrir un libro'], [['Acceso › Registro, Login'], ['Acceso']]]);
+      await press(wrapper, 'Sin tema');
+      expect([heads(wrapper), titles(wrapper), places(wrapper)]).toEqual([['Sin tema'], ['Un libro suelto'], [[]]]);
+    });
   });
 
   it('shows whoever only reads the title, the subtopic and the date', () => {
@@ -179,7 +207,8 @@ describe('a topic without articles', () => {
 
   it('is left out while looking for something or in a view, and an archived one always', () => {
     expect(heads(make(some()))).toEqual(['Acceso', 'Libro de obra']);
-    expect(heads(make(some(), { selection: { query: 'uno' } }))).toEqual(['Acceso']);
+    expect(heads(make(some(), { selection: { query: 'uno' } }))).toEqual(['Resultados']);
+    expect(heads(make([item('x1', 'Uno', { status: 'DRAFT' })], { selection: { view: 'unpublished' } }))).toEqual(['Acceso']);
   });
 });
 
@@ -247,9 +276,10 @@ describe('on a phone', () => {
     expect(titles(wrapper)).toEqual(['Dos', 'Vieja']);
   });
 
-  it('opens every group while looking for something', () => {
-    const wrapper = make(some(), { phone: true, selection: { query: 's' } });
-    expect(toggles(wrapper).map(([, open]) => open)).not.toContain('false');
+  it('shows what a search finds once and open, with all its topics, the archived ones after the rest', () => {
+    const wrapper = make(some(), { phone: true, selection: { query: 'ana' } });
+    expect(toggles(wrapper)).toEqual([['Resultados', 'true'], ['Archivados', 'true']]);
+    expect([titles(wrapper), places(wrapper)]).toEqual([['Uno', 'Dos', 'Tres', 'Vieja'], [['Acceso'], ['Libro de obra'], ['Sin tema'], ['Acceso']]]);
   });
 
   it('gives a way back from a topic chosen at a desk', async () => {
