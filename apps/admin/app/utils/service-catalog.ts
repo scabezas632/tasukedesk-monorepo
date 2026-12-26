@@ -53,7 +53,7 @@ export function audienceOf(stored?: ComponentVisibility): Audience {
 export type AudienceError = 'CHOICE' | 'WIDGET';
 
 /** One that nobody sees stays so while nothing is chosen: changing its name must not force it on somebody. */
-const leftUnseen = (audience: Audience, stored?: ComponentVisibility): stored is ComponentVisibility =>
+const leftUnseen = (audience: Audience, stored?: ComponentVisibility): boolean =>
   audience.choice === undefined && stored?.kind === 'SOME' && stored.widgets.length === 0;
 
 export function audienceError(mode: AudienceMode, audience: Audience, stored?: ComponentVisibility): AudienceError | undefined {

@@ -88,6 +88,15 @@ describe('component groups (ADR-0173 §3)', () => {
     expect(events(catalog)).toEqual([['bulletins.component-group-changed', { componentGroupId: id }]]);
   });
 
+  it('is renamed as it is when nobody sees it, though there are widgets to choose', () => {
+    const catalog = open();
+    const id = group(catalog, 'iBuilder', only());
+    catalog.pullEvents();
+    expect(catalog.updateGroup(id, { name: 'iBuilder 2', visibility: only() }, WIDGETS, ctx).isOk()).toBe(true);
+    expect(catalog.toSnapshot().groups).toEqual([{ id, name: 'iBuilder 2', visibility: only() }]);
+    expect(events(catalog).map(([type]) => type)).not.toContain('bulletins.visibility-changed');
+  });
+
   it('is deleted only without components', () => {
     const catalog = open();
     const id = group(catalog, 'iBuilder');

@@ -99,7 +99,12 @@ describe('components through the app: /v1/service-components and /v1/component-g
     expect((await read()).groups[0]?.visibility).toEqual(onlyProduct(w.productB));
     await w.as(w.http.post(`/v1/products/${w.productB}/deactivate`), owner()).expect(204);
     await w.as(w.http.delete(`/v1/products/${w.productB}`), owner()).expect(204);
-    expect((await read()).groups[0]?.visibility).toEqual({ kind: 'SOME', widgets: [] });
+    const unseen: ComponentVisibility = { kind: 'SOME', widgets: [] };
+    const [group] = (await read()).groups;
+    expect(group?.visibility).toEqual(unseen);
+    // It may be renamed as it is: nobody is made to choose who sees it.
+    await w.as(w.http.put(`${groups}/${group?.id}`), owner()).send({ name: 'iBuilder 2', visibility: unseen }).expect(204);
+    expect((await read()).groups[0]).toMatchObject({ name: 'iBuilder 2', visibility: unseen });
   });
 
   // ADR-0173 §9: Publicador alone opens nothing of the tickets, the contacts or the configuration that an agent without a role does not.
@@ -125,6 +130,7 @@ describe('components through the app: /v1/service-components and /v1/component-g
     for (let i = 8; i < 19; i++) await add(`group ${i}`).expect(201);
     const last = await Promise.all(Array.from({ length: 4 }, (_, i) => add(`last ${i}`)));
     expect(last.map((res) => res.status).sort()).toEqual([201, 409, 409, 409]);
+    for (const refused of last.filter((res) => res.status === 409)) expect(w.problem(refused).code).toBe('COMPONENT_GROUP_LIMIT_REACHED');
     expect((await read()).groups).toHaveLength(20);
   });
 });
