@@ -246,3 +246,57 @@ test('the three columns become steps on a small screen, and the question that is
   await part(page, 'exam-all').click();
   await expect(part(page, 'exam-row').nth(3)).toBeFocused();
 });
+
+test('an editor translates a path and its exam, and a customer who reads in English gets them once all of it is there @critical', async ({ page }) => {
+  test.setTimeout(120_000);
+  const world = await seedWorkspace();
+  const account = await written(world, 'Crear tu cuenta');
+  const path = await world.asAgent.learningPathsCreate({ productId: world.productId, title: 'Primeros pasos', description: 'Lo del primer día.', articleIds: [account], certificate: false });
+  await world.asAgent.learningPathsPublish(path.id, { expectedVersion: path.version });
+  const questions: SaveExamRequest['questions'] = [
+    trueOrFalse('La invitación vence a los siete días.', true, account),
+    { id: crypto.randomUUID(), kind: 'ONE', text: '¿Quién invita?', options: [{ id: crypto.randomUUID(), text: 'Quien administra la cuenta', right: true }, { id: crypto.randomUUID(), text: 'Cualquiera', right: false }], answer: null, reviewArticleId: account },
+  ];
+  await world.asAgent.examsSave('path', path.id, { expectedVersion: 0, enabled: true, passMark: 80, attemptsPerDay: 3, shuffled: false, certificate: false, questions });
+  const customer = await customerOf(world, 'Ana Rojas');
+  const inEnglish = async () => ({ path: await customer.customerAcademyPath(path.id, { language: 'en' }), exam: await customer.customerExamsRead(path.id, { language: 'en' }) });
+  const language = (name: string): Locator => part(page, 'language-tabs').getByRole('tab', { name });
+
+  await signIn(page, await dojoPersonOf(world, 'Bruno', 'EDITOR'), /\/dojo$/);
+  await page.goto(`/dojo/paths/${path.id}`);
+  await language('English').click();
+  await page.getByLabel(message('dojo.path.title'), { exact: true }).fill('First steps');
+  await page.getByLabel(message('dojo.path.description'), { exact: true }).fill('What to do on the first day.');
+  await picture(page, 'dojo-path-english');
+  await press(page, 'dojo.path.save');
+  await expect(part(page, 'path-save-state')).toHaveText(message('dojo.path.savedLive'));
+
+  await page.goto(`/dojo/paths/${path.id}/exam`);
+  await openQuestion(page, 1);
+  await language('English').click();
+  const words = page.locator('[data-part="exam-question-translation"]');
+  await words.getByLabel(message('dojo.exam.text')).fill('The invitation expires after seven days.');
+  await save(page);
+  expect(await inEnglish()).toMatchObject({ path: { title: 'First steps', language: 'en' }, exam: { language: 'es' } }); // one question is left
+  await openQuestion(page, 2);
+  await words.getByLabel(message('dojo.exam.text')).fill('Who invites?');
+  await picture(page, 'dojo-exam-english');
+  await words.getByLabel(message('dojo.exam.option', { number: 1 })).fill('Whoever manages the account');
+  await words.getByLabel(message('dojo.exam.option', { number: 2 })).fill('Anyone');
+  await save(page);
+  const { exam } = await inEnglish();
+  expect(exam).toMatchObject({ language: 'en', number: 1, questions: [{ text: 'The invitation expires after seven days.' }, { text: 'Who invites?' }] });
+
+  await language('Español').click();
+  await writes(page, '¿Quién puede invitar?');
+  await expect(part(page, 'language-tabs')).toContainText(message('dojo.languages.outdated'));
+  await language('English').click();
+  await expect(part(page, 'exam-translation-outdated')).toBeVisible();
+  await picture(page, 'dojo-exam-outdated');
+  await press(page, 'dojo.languages.confirm');
+  await save(page);
+  expect((await inEnglish()).exam.language).toBe('en');
+  await page.goto('/dojo/paths');
+  await expect(part(page, 'path-languages')).toHaveText('En español e inglés');
+  await picture(page, 'dojo-paths-languages');
+});
