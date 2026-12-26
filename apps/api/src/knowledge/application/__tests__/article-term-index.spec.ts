@@ -53,6 +53,13 @@ describe('the words of the articles kept in memory', () => {
     expect([[...(again('a', 'es')?.keys() ?? [])], [...(again('a', 'en')?.keys() ?? [])], reads]).toEqual([['mund'], ['green', 'again'], ['a', 'a']]);
   });
 
+  it('gives its words to everyone who asks at once, before anybody kept them', async () => {
+    const world = shelf({ a: 'uno1' });
+    const index = new ArticleTermIndex(world);
+    const both = await Promise.all([index.termsOf(PRODUCT, world.heads('a')), index.termsOf(PRODUCT, world.heads('a'))]);
+    expect(both.map((said) => [...(said('a', 'es')?.keys() ?? [])])).toEqual([['uno1'], ['uno1']]);
+  });
+
   it('leaves out one that was published again in between', async () => {
     const world = shelf({ a: 'uno1' });
     world.numbers.set('a', 2);

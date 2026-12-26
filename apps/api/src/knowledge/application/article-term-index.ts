@@ -47,9 +47,9 @@ export class ArticleTermIndex {
     for (let from = 0; from < ids.length; from += TEXTS_AT_ONCE) {
       for (const { content, ...text } of await this.articles.publishedContents(productId, ids.slice(from, from + TEXTS_AT_ONCE))) {
         const key = keyOf(text);
-        if (this.kept.has(key)) continue; // the one of its languages that did not change
-        const terms = articleTermsOf(content);
-        this.keep(key, terms);
+        const kept = this.kept.get(key); // the one of its languages that did not change, or one that somebody who asked at once has read already
+        const terms = kept ?? articleTermsOf(content);
+        if (kept === undefined) this.keep(key, terms);
         if (missing.has(key)) found.set(key, terms);
       }
     }
