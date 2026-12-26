@@ -61,6 +61,11 @@ function sync(): void {
 onMounted(sync);
 watch(() => props.open, sync);
 
+/** As in `UiDialog`: `close` comes a frame late, when the canvas may be open again. */
+function closed(): void {
+  if (props.open && dialog.value?.open === false) emit('close');
+}
+
 /** A moved status changes no count, so the bar says it is saved already; until the draft changes or the canvas closes, when the words would be about something past. */
 const placed = ref(false);
 watch(() => [props.changes, props.open], () => void (placed.value = false));
@@ -85,7 +90,7 @@ async function style(fromStatusId: string, toStatusId: string, value: CanvasEdge
     data-part="canvas-modal"
     :aria-labelledby="`${id}-title`"
     @cancel.prevent="emit('close')"
-    @close="props.open && emit('close')"
+    @close="closed"
   >
     <div class="canvas-modal__head">
       <h2 :id="`${id}-title`">

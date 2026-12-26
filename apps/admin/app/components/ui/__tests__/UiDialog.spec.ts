@@ -28,10 +28,19 @@ describe('the dialog', () => {
     wrapper.unmount();
   });
 
-  it('asks to be closed when the browser closes it by itself, so the parent can open it again', async () => {
+  it('asks to be closed when the browser closes it by itself, so the parent can open it again', () => {
     const wrapper = mount(UiDialog, { props: { open: true, title: 'Descartar ticket' }, attachTo: document.body });
-    await wrapper.get('dialog').trigger('close');
+    (wrapper.get('dialog').element as HTMLDialogElement).close();
     expect(wrapper.emitted('close')).toHaveLength(1);
+    wrapper.unmount();
+  });
+
+  it('stays open when the event of its last close arrives late, once it was opened again', async () => {
+    const wrapper = mount(UiDialog, { props: { open: true, title: 'Descartar ticket' }, attachTo: document.body });
+    await wrapper.setProps({ open: false });
+    await wrapper.setProps({ open: true });
+    await wrapper.get('dialog').trigger('close'); // a browser delivers it a frame after the close
+    expect(wrapper.emitted('close')).toBeUndefined();
     wrapper.unmount();
   });
 

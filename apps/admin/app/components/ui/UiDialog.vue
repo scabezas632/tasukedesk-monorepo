@@ -22,6 +22,11 @@ function sync(): void {
 
 onMounted(sync);
 watch(() => props.open, sync);
+
+/** A browser delivers `close` a frame after the close. The dialog may be open again by then, and that one nobody closed. */
+function closed(): void {
+  if (props.open && dialog.value?.open === false) emit('close');
+}
 </script>
 
 <template>
@@ -31,7 +36,7 @@ watch(() => props.open, sync);
     :class="{ 'dialog--sheet': sheet }"
     :aria-labelledby="`${id}-title`"
     @cancel.prevent="emit('close')"
-    @close="props.open && emit('close')"
+    @close="closed"
   >
     <div class="dialog__head">
       <h2 :id="`${id}-title`">

@@ -93,6 +93,8 @@ describe('opening the canvas from the list (ADR-0093)', () => {
     expect(store.state.draft.some((edge) => edge.fromStatusId === 'new' && edge.toStatusId === 'prog')).toBe(false);
 
     await showCanvas(wrapper);
+    await wrapper.get('[data-part="canvas-modal"]').trigger('close'); // of its last close: a browser delivers it a frame late
+    expect((wrapper.get('[data-part="canvas-modal"]').element as HTMLDialogElement).open).toBe(true);
     await wrapper.get('[data-part="canvas-modal"]').trigger('cancel');
     expect((wrapper.get('[data-part="canvas-modal"]').element as HTMLDialogElement).open).toBe(false);
     wrapper.unmount();
