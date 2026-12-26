@@ -1,0 +1,79 @@
+import { fileURLToPath } from 'node:url';
+import { setup } from '@nuxt/test-utils/e2e';
+import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { login, mutate, send } from './support/browser';
+import type { Jar } from './support/browser';
+import { startFakeApi } from './support/fake-api';
+import { PANEL_SETUP_TIMEOUT_MS, panelTestEnv } from './support/panel-env';
+
+/** ADR-0173 §2, §9: the routes of the bulletins of Shirase. They pass the request through the SDK as the agent; who may do what is the API's to say. */
+const api = await startFakeApi();
+afterAll(() => api.close());
+
+await setup({
+  rootDir: fileURLToPath(new URL('../../', import.meta.url)),
+  server: true,
+  build: true,
+  setupTimeout: PANEL_SETUP_TIMEOUT_MS,
+  env: panelTestEnv({
+    NUXT_TASUKE_API_URL: api.url,
+    NUXT_AGENT_PROVIDERS: JSON.stringify([{ name: 'dev-idp', label: 'Development', ssoUrl: 'http://127.0.0.1:4010/tasuke/sso' }]),
+  }),
+});
+
+const BULLETIN = '3d2f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a07';
+const UPDATE = '3d2f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a08';
+const COMPONENT = '3d2f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a09';
+const draft = { title: 'No se puede ingresar', text: '', stage: 'INVESTIGATING', startedAt: null, components: [{ componentId: COMPONENT, impact: 'DOWN' }] };
+
+let jar: Jar;
+beforeEach(async () => {
+  api.reset();
+  jar = await login();
+  api.clearCalls();
+});
+
+const callTo = (method: string, path: string) => api.calls.find((call) => call.method === method && call.path === path);
+
+describe('the bulletins of Shirase', () => {
+  it.each([
+    ['/api/bulletins', '/v1/bulletins', { open: [], drafts: [], closedCount: 0 }],
+    [`/api/bulletins/${BULLETIN}`, `/v1/bulletins/${BULLETIN}`, { id: BULLETIN }],
+    ['/api/bulletins/closed?limit=30&cursor=abc', '/v1/bulletins/closed?limit=30&cursor=abc', { items: [], nextCursor: null }],
+  ])('reads %s as the API says it', async (route, path, body) => {
+    api.stub('GET', path, { status: 200, body });
+    expect(await (await send(jar, route)).json()).toEqual(body);
+  });
+
+  it('passes on a refusal', async () => {
+    api.stub('GET', '/v1/bulletins', { status: 403, code: 'BULLETIN_NOT_ALLOWED' });
+    const refused = await send(jar, '/api/bulletins');
+    expect(refused.status).toBe(403);
+    expect(await refused.json()).toMatchObject({ data: { code: 'BULLETIN_NOT_ALLOWED' } });
+  });
+
+  it.each([
+    ['POST', '/api/bulletins', '/v1/bulletins', draft, 201, { id: BULLETIN, version: 1 }],
+    ['PUT', `/api/bulletins/${BULLETIN}/draft`, `/v1/bulletins/${BULLETIN}/draft`, { expectedVersion: 1, ...draft }, 200, { version: 2 }],
+    ['POST', `/api/bulletins/${BULLETIN}/discard`, `/v1/bulletins/${BULLETIN}/discard`, { expectedVersion: 1 }, 204, undefined],
+    ['POST', `/api/bulletins/${BULLETIN}/publish`, `/v1/bulletins/${BULLETIN}/publish`, { expectedVersion: 1 }, 200, { version: 2 }],
+    ['PUT', `/api/bulletins/${BULLETIN}`, `/v1/bulletins/${BULLETIN}`, { expectedVersion: 2, title: 'Otro', components: draft.components }, 200, { version: 3 }],
+    ['POST', `/api/bulletins/${BULLETIN}/updates`, `/v1/bulletins/${BULLETIN}/updates`, { expectedVersion: 2, stage: 'RESOLVED', text: 'Listo' }, 200, { version: 3 }],
+    ['PUT', `/api/bulletins/${BULLETIN}/updates/${UPDATE}`, `/v1/bulletins/${BULLETIN}/updates/${UPDATE}`, { expectedVersion: 2, text: 'Corregido' }, 200, { version: 3 }],
+  ] as const)('%s %s asks the API the same', async (method, route, path, body, status, answer) => {
+    api.stub(method, path, { status, ...(answer === undefined ? {} : { body: answer }) });
+    const response = await mutate(jar, method, route, body);
+    expect(response.status).toBe(status);
+    if (answer !== undefined) expect(await response.json()).toEqual(answer);
+    expect(callTo(method, path)?.body).toEqual(body);
+  });
+
+  it('refuses a body that is not the shape of one, and an id that is not one, before asking the API', async () => {
+    expect((await mutate(jar, 'POST', '/api/bulletins', { ...draft, stage: 'RESOLVED' })).status).toBe(422);
+    expect((await mutate(jar, 'POST', `/api/bulletins/${BULLETIN}/publish`, {})).status).toBe(422);
+    expect((await mutate(jar, 'POST', `/api/bulletins/${BULLETIN}/updates`, { expectedVersion: 1, stage: 'IDENTIFIED', text: '' })).status).toBe(422);
+    expect((await mutate(jar, 'POST', '/api/bulletins/nope/discard', { expectedVersion: 1 })).status).toBe(422);
+    expect((await send(jar, '/api/bulletins/closed?limit=500')).status).toBe(422);
+    expect(api.calls).toEqual([]);
+  });
+});

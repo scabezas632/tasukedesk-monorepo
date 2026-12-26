@@ -102,9 +102,9 @@ describe('where an agent goes', () => {
     ['both, anywhere', both, '/dojo', undefined],
     ['both, anywhere else', both, '/inbox', undefined],
     ['only Publicador, on Shirase', publisher, '/shirase/components', undefined],
-    ['only Publicador, on a ticket', publisher, '/inbox/t1', '/shirase/components'],
-    ['only Publicador, on Dojo', publisher, '/dojo', '/shirase/components'],
-    ['only Publicador, on the configuration Desk and Dojo share', publisher, '/platform/agents', '/shirase/components'],
+    ['only Publicador, on a ticket', publisher, '/inbox/t1', '/shirase/bulletins'],
+    ['only Publicador, on Dojo', publisher, '/dojo', '/shirase/bulletins'],
+    ['only Publicador, on the configuration Desk and Dojo share', publisher, '/platform/agents', '/shirase/bulletins'],
     ['only Publicador, on their profile', publisher, '/profile', undefined],
     ['only Publicador, at the root, which lands there by itself', publisher, '/', undefined],
     ['only Dojo, on Shirase', dojo, '/shirase/components', '/dojo'],
@@ -119,7 +119,7 @@ describe('where an agent goes', () => {
     expect(landingPath(me({ memberships: desk.memberships, preferences: { initialView: 'assigned' } as AgentMe['preferences'] }))).toBe('/assigned');
     expect(landingPath(both)).toBe('/inbox');
     expect(landingPath(undefined)).toBe('/inbox');
-    expect(landingPath(publisher)).toBe('/shirase/components');
+    expect(landingPath(publisher)).toBe('/shirase/bulletins');
     expect(landingPath(publisherWriter)).toBe('/dojo');
   });
 });

@@ -249,7 +249,7 @@ describe('the rail in Shirase', () => {
   it('shows its own menu, nothing of the tickets, and nothing in the place of the product', () => {
     const wrapper = mountRail({ ...shirase, triage: { member: true, pending: 3 }, escalations: true, myEscalations: true });
     const nav = wrapper.get('nav[aria-label="Principal"]');
-    expect(nav.findAll('a').map((link) => [link.text(), link.attributes('href'), link.attributes('aria-current')])).toEqual([['Componentes', '/shirase/components', 'page']]);
+    expect(nav.findAll('a').map((link) => [link.text(), link.attributes('href'), link.attributes('aria-current')])).toEqual([['Comunicados', '/shirase/bulletins', undefined], ['Componentes', '/shirase/components', 'page']]);
     expect(wrapper.find('[data-part="switcher-name"]').exists()).toBe(false);
   });
 
@@ -261,7 +261,7 @@ describe('the rail in Shirase', () => {
 
   it('keeps the brand a link home for who only has it, and the switcher for who has more', () => {
     const brand = mountRail(shirase).get('.rail__brand');
-    expect([brand.attributes('href'), brand.attributes('aria-label')]).toEqual(['/shirase/components', 'Tasuke Shirase, ir a los componentes']);
+    expect([brand.attributes('href'), brand.attributes('aria-label')]).toEqual(['/shirase/bulletins', 'Tasuke Shirase, ir a los comunicados']);
     expect(mountRail({ ...shirase, applications: ['desk', 'shirase'] }).get('[data-part="application-switcher"]').text()).toContain('Shirase');
   });
 });

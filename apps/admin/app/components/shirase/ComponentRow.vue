@@ -3,6 +3,7 @@ import type { CatalogComponent, CatalogWidget } from '../../utils/service-catalo
 import UiButton from '../ui/UiButton.vue';
 import UiIcon from '../ui/UiIcon.vue';
 import UiMenu from '../ui/UiMenu.vue';
+import ImpactTag from './ImpactTag.vue';
 import SeenIn from './SeenIn.vue';
 
 /** One component: its name, its description, where it is seen when it has no group, and what the administrator may do with it. */
@@ -34,6 +35,7 @@ const { t } = useI18n();
         :editable="editable"
       />
     </div>
+    <ImpactTag :state="component.state" />
     <UiMenu
       v-if="editable"
       :label="t('config.moreActionsOf', { name: component.name })"
@@ -104,6 +106,7 @@ const { t } = useI18n();
 }
 
 .component__words {
+  flex: 1;
   display: grid;
   gap: var(--space-1);
   min-width: 0;

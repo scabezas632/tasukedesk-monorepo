@@ -80,6 +80,22 @@ export function addsWidgets(stored: ComponentVisibility, audience: Audience): bo
   return audience.choice === 'SOME' && audience.selected.some((key) => !had.includes(key));
 }
 
+/**
+ * ADR-0173 §3: what was already published follows the visibility, so a component that moves, or changes its own, may show the bulletins that name it to more customers.
+ * `from` and `to` are the ids of its group before and after, `null` for none. Without the question, one that leaves its group gets the only widget, or none.
+ */
+export function widensComponent(catalog: ServiceCatalog, component: CatalogComponent, from: string | null, to: string | null, audience: Audience): boolean {
+  const ofGroup = (id: string): ComponentVisibility | undefined => catalog.groups.find((group) => group.id === id)?.visibility;
+  const own = component.visibility;
+  const before = from === null ? own : ofGroup(from);
+  const only = audienceMode(catalog.widgets, own) === 'SINGLE' ? catalog.widgets.slice(0, 1).map(({ kind, id }) => ({ kind, id })) : [];
+  const after: ComponentVisibility | undefined = to === null ? (audienceRequest(audienceMode(catalog.widgets, own), audience, own) ?? { kind: 'SOME', widgets: only }) : ofGroup(to);
+  if (before === undefined || after === undefined || before.kind === 'ALL') return false;
+  if (after.kind === 'ALL') return true;
+  const had = before.widgets.map(widgetKey);
+  return after.widgets.some((ref) => !had.includes(widgetKey(ref)));
+}
+
 /** The list with one entry a place up or down; `undefined` when there is no place to go to. */
 export function reordered<T extends { readonly id: string }>(list: readonly T[], id: string, offset: -1 | 1): T[] | undefined {
   const at = list.findIndex((entry) => entry.id === id);

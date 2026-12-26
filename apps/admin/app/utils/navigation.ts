@@ -1,3 +1,4 @@
+import type { IconName } from '../components/ui/icons';
 import { articleAccessAllows } from './article-access';
 import type { ArticleAccess } from './article-access';
 import type { AgentMe } from '@tasuke/sdk';
@@ -270,7 +271,10 @@ export const dojoEntries = (access: ArticleAccess | undefined): readonly DojoEnt
   });
 
 /** ADR-0173 §1: the pages of Shirase, its whole menu. Each entry is added here when its screen lands. */
-export const SHIRASE_ENTRIES: readonly NavItem[] = [{ id: 'components', labelKey: 'shirase.nav.components', to: '/shirase/components' }];
+export const SHIRASE_ENTRIES: readonly (NavItem & { readonly icon: IconName })[] = [
+  { id: 'bulletins', labelKey: 'shirase.nav.bulletins', to: '/shirase/bulletins', icon: 'horn' },
+  { id: 'components', labelKey: 'shirase.nav.components', to: '/shirase/components', icon: 'grid' },
+];
 
 export interface ProductRef {
   readonly id: string;

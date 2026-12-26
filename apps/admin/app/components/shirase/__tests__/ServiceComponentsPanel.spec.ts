@@ -12,10 +12,10 @@ const only = (...widgets: (typeof ibuilder | typeof agilice)[]) => ({ kind: 'SOM
 const catalog: ServiceCatalog = {
   widgets: [ibuilder, agilice],
   groups: [
-    { id: 'g1', name: 'iBuilder', visibility: only(ibuilder), components: [{ id: 'c1', name: 'Ingreso', description: 'La web y la app' }, { id: 'c2', name: 'Asistencia' }] },
-    { id: 'g2', name: 'IConstruye', visibility: { kind: 'ALL' }, components: [] },
+    { id: 'g1', name: 'iBuilder', state: 'DOWN', visibility: only(ibuilder), components: [{ id: 'c1', name: 'Ingreso', description: 'La web y la app', state: 'DOWN' }, { id: 'c2', name: 'Asistencia', state: 'OPERATIONAL' }] },
+    { id: 'g2', name: 'IConstruye', state: 'OPERATIONAL', visibility: { kind: 'ALL' }, components: [] },
   ],
-  components: [{ id: 'c3', name: 'Correo', visibility: only() }],
+  components: [{ id: 'c3', name: 'Correo', state: 'DEGRADED', visibility: only() }],
 };
 const empty: ServiceCatalog = { ...catalog, groups: [], components: [] };
 const copy = es.shirase.components;
@@ -55,7 +55,13 @@ describe('the components of an organization', () => {
     expect(group(wrapper, 'IConstruye').get('[data-part="seen-in"]').text()).toBe('Se ve en: todos los widgets');
     expect(component(wrapper, 'Correo').get('[data-part="seen-in"]').text()).toBe('No se ve en ningún widget. Elige dónde mostrarlo.');
     expect(component(wrapper, 'Ingreso').text()).toContain('La web y la app');
-    expect(wrapper.text()).not.toContain('Operativo');
+  });
+
+  it('says the state of each group and component in words', () => {
+    const { wrapper } = make();
+    expect(group(wrapper, 'iBuilder').get('header [data-part="impact"]').text()).toBe('Caído');
+    expect(component(wrapper, 'Asistencia').get('[data-part="impact"]').text()).toBe('Operativo');
+    expect(component(wrapper, 'Correo').get('[data-part="impact"]').text()).toBe('Con problemas');
   });
 
   it('names a stored widget that is no longer listed as not available', () => {
@@ -254,7 +260,7 @@ describe('the dialog of a component', () => {
     await pick(wrapper, component(wrapper, 'Ingreso'), 'component-menu', 'move-component');
     await dialog(wrapper).get('select').setValue('');
     await send(wrapper);
-    expect(dialog(wrapper).get('.notice').text()).toBe(es.errors.VISIBILITY_REQUIRED);
+    expect(dialog(wrapper).get('.notice[data-part="error"]').text()).toBe(es.errors.VISIBILITY_REQUIRED);
   });
 
   it('says a taken name beside the name', async () => {
@@ -285,5 +291,15 @@ describe('deleting', () => {
     await group(wrapper, 'iBuilder').get('[data-part="group-menu"]').trigger('click');
     expect(group(wrapper, 'iBuilder').find('[data-part="remove-group"]').exists()).toBe(false);
     expect(group(wrapper, 'iBuilder').get('[data-part="not-empty"]').text()).toBe('Mueve o elimina antes sus componentes.');
+  });
+
+  it('warns before saving that what was published will be seen where the component goes', async () => {
+    const { wrapper } = make();
+    await pick(wrapper, component(wrapper, 'Ingreso'), 'component-menu', 'edit-component');
+    expect(dialog(wrapper).find('[data-part="widens"]').exists()).toBe(false);
+    await dialog(wrapper).get('select').setValue('g2');
+    expect(dialog(wrapper).get('[data-part="widens"]').text()).toBe(copy.component.widens);
+    await dialog(wrapper).get('select').setValue('g1');
+    expect(dialog(wrapper).find('[data-part="widens"]').exists()).toBe(false);
   });
 });

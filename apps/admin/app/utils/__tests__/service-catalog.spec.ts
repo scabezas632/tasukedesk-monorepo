@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ComponentVisibility, ServiceCatalog } from '@tasuke/sdk';
-import { addsWidgets, audienceError, audienceMode, audienceOf, audienceRequest, reordered, seenIn, widgetChoices, widgetKey } from '../service-catalog';
+import { addsWidgets, audienceError, audienceMode, audienceOf, audienceRequest, reordered, seenIn, widensComponent, widgetChoices, widgetKey } from '../service-catalog';
 
 const ibuilder = { kind: 'PRODUCT_GROUP' as const, id: 'g1' };
 const agilice = { kind: 'PRODUCT' as const, id: 'p2' };
@@ -76,6 +76,38 @@ describe('the question of who sees it (ADR-0173 §3)', () => {
     expect(addsWidgets(only(ibuilder), { choice: 'ALL', selected: [] })).toBe(true);
     expect(addsWidgets(only(ibuilder, agilice), { choice: 'SOME', selected: [widgetKey(agilice)] })).toBe(false);
     expect(addsWidgets({ kind: 'ALL' }, { choice: 'ALL', selected: [] })).toBe(false);
+  });
+});
+
+describe('a change of a component that shows it to more customers', () => {
+  const group = (id: string, visibility: ComponentVisibility) => ({ id, name: id, visibility, state: 'OPERATIONAL' as const, components: [] });
+  const catalog: ServiceCatalog = {
+    widgets,
+    groups: [group('mine', only(ibuilder)), group('other', only(agilice)), group('everyone', { kind: 'ALL' })],
+    components: [],
+  };
+  const grouped = { id: 'c1', name: 'Ingreso', state: 'OPERATIONAL' as const };
+  const loose = { ...grouped, visibility: only(ibuilder) };
+  const none = { choice: undefined, selected: [] };
+
+  it('is one that moves to a group seen where it was not', () => {
+    expect(widensComponent(catalog, grouped, 'mine', 'other', none)).toBe(true);
+    expect(widensComponent(catalog, grouped, 'mine', 'everyone', none)).toBe(true);
+    expect(widensComponent(catalog, loose, null, 'mine', none)).toBe(false);
+    expect(widensComponent(catalog, grouped, 'everyone', 'other', none)).toBe(false);
+  });
+
+  it('is one that leaves its group, or changes its own visibility, to add a widget', () => {
+    expect(widensComponent(catalog, grouped, 'mine', null, { choice: 'SOME', selected: [widgetKey(agilice)] })).toBe(true);
+    expect(widensComponent(catalog, grouped, 'mine', null, { choice: 'SOME', selected: [widgetKey(ibuilder)] })).toBe(false);
+    expect(widensComponent(catalog, loose, null, null, { choice: 'ALL', selected: [] })).toBe(true);
+    expect(widensComponent(catalog, loose, null, null, { choice: 'SOME', selected: [widgetKey(ibuilder)] })).toBe(false);
+  });
+
+  it('counts the only widget a component gets without being asked', () => {
+    const single = { ...catalog, widgets: [widgets[1]!] };
+    expect(widensComponent(single, grouped, 'mine', null, none)).toBe(true);
+    expect(widensComponent({ ...catalog, widgets: [] }, grouped, 'mine', null, none)).toBe(false);
   });
 });
 

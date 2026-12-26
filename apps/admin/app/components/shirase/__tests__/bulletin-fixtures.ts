@@ -1,0 +1,52 @@
+import type { Bulletin, BulletinSummary, ServiceCatalog } from '@tasuke/sdk';
+
+/** The same organization for every spec of the bulletins: two systems, one widget each. */
+export const ibuilder = { kind: 'PRODUCT' as const, id: 'w1', name: 'iBuilder', products: [] };
+export const agilice = { kind: 'PRODUCT' as const, id: 'w2', name: 'Agilice', products: [] };
+
+export const catalog: ServiceCatalog = {
+  widgets: [ibuilder, agilice],
+  groups: [
+    { id: 'g1', name: 'iBuilder', visibility: { kind: 'SOME', widgets: [{ kind: 'PRODUCT', id: 'w1' }] }, state: 'DOWN', components: [{ id: 'c1', name: 'Ingreso', state: 'DOWN' }, { id: 'c2', name: 'App Onsite', state: 'OPERATIONAL' }] },
+    { id: 'g2', name: 'Agilice', visibility: { kind: 'SOME', widgets: [{ kind: 'PRODUCT', id: 'w2' }] }, state: 'OPERATIONAL', components: [{ id: 'c3', name: 'Documentos', state: 'OPERATIONAL' }] },
+  ],
+  components: [],
+};
+
+export const person = { agentId: 'a1', displayName: 'Grace Hopper' };
+
+export const summary = (over: Partial<BulletinSummary> = {}): BulletinSummary => ({
+  id: 'b1',
+  version: 3,
+  kind: 'INCIDENT',
+  title: 'No se puede ingresar a iBuilder',
+  stage: 'IDENTIFIED',
+  components: [{ id: 'c1', name: 'Ingreso', groupName: 'iBuilder', impact: 'DOWN', archived: false }],
+  startedAt: '2026-12-26T09:12:00.000Z',
+  createdAt: '2026-12-26T09:12:00.000Z',
+  createdBy: person,
+  publishedAt: '2026-12-26T09:13:00.000Z',
+  closedAt: null,
+  lastUpdate: { id: 'u2', stage: 'IDENTIFIED', text: 'Encontramos la causa.', at: '2026-12-26T10:00:00.000Z', author: person, editedAt: null },
+  ...over,
+});
+
+export const bulletin = (over: Partial<Bulletin> = {}): Bulletin => {
+  const { lastUpdate, ...base } = summary();
+  return {
+    ...base,
+    version: lastUpdate === null ? 1 : base.version,
+    draftText: null,
+    updates: [
+      { id: 'u1', stage: 'INVESTIGATING', text: 'Estamos buscando la causa.', at: '2026-12-26T09:13:00.000Z', author: person, editedAt: '2026-12-26T09:20:00.000Z' },
+      { id: 'u2', stage: 'IDENTIFIED', text: 'Encontramos la causa.', at: '2026-12-26T10:00:00.000Z', author: person, editedAt: null },
+    ],
+    widgets: [
+      { kind: 'PRODUCT', id: 'w1', name: 'iBuilder', products: [], componentIds: ['c1'] },
+      { kind: 'PRODUCT', id: 'w2', name: 'Agilice', products: [], componentIds: [] },
+    ],
+    ...over,
+  };
+};
+
+export const draft = (over: Partial<Bulletin> = {}): Bulletin => bulletin({ publishedAt: null, updates: [], draftText: 'Estamos mirando.', stage: 'INVESTIGATING', ...over });

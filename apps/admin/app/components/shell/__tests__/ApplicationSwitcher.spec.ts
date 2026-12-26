@@ -53,7 +53,7 @@ describe('the application switcher', () => {
   // ADR-0173 §1: a third application, with the same behaviour.
   it('adds Shirase as a third row, to where it starts', async () => {
     const wrapper = await open({ applications: ['desk', 'dojo', 'shirase'], current: 'shirase' });
-    expect(links(wrapper).map((link) => [link.text(), link.attributes('href'), link.attributes('aria-current')]).at(-1)).toEqual(['ShiraseIncidentes y mantenciones', '/shirase/components', 'true']);
+    expect(links(wrapper).map((link) => [link.text(), link.attributes('href'), link.attributes('aria-current')]).at(-1)).toEqual(['ShiraseIncidentes y mantenciones', '/shirase/bulletins', 'true']);
     expect(links(wrapper)).toHaveLength(3);
   });
 

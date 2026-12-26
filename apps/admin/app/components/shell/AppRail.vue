@@ -71,7 +71,7 @@ const DOJO_ICONS: Record<DojoEntry['id'], IconName> = { articles: 'note', paths:
 const BRAND: Record<ApplicationId, { to: string; labelKey: string }> = {
   desk: { to: '/inbox', labelKey: 'shell.brand' },
   dojo: { to: '/dojo', labelKey: 'shell.dojo.brand' },
-  shirase: { to: '/shirase/components', labelKey: 'shirase.nav.brand' },
+  shirase: { to: '/shirase/bulletins', labelKey: 'shirase.nav.brand' },
 };
 const ICONS: Record<View, IconName> = { inbox: 'inbox', assigned: 'user', unassigned: 'unassigned', discarded: 'trash' };
 </script>
@@ -144,7 +144,7 @@ const ICONS: Record<View, IconName> = { inbox: 'inbox', assigned: 'user', unassi
             :data-part="`shirase-${entry.id}`"
             :aria-current="currentPage(SHIRASE_ENTRIES, page)?.id === entry.id ? 'page' : undefined"
           >
-            <UiIcon name="box" />
+            <UiIcon :name="entry.icon" />
             <span>{{ t(entry.labelKey) }}</span>
           </NuxtLink>
         </li>

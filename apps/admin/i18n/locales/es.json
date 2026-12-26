@@ -470,7 +470,16 @@
     "VIDEO_SOUND_NOT_CONVERTIBLE": "Este navegador no puede convertir el sonido del video y no se subió nada: prueba con Chrome o Edge en Windows o Mac, o con un MP4 de sonido AAC.",
     "VIDEO_CONVERSION_FAILED": "No pudimos convertir el video y no se subió nada: vuelve a intentarlo.",
     "VIDEO_NO_SPACE": "No hay espacio en este equipo para convertir el video: libera espacio y vuelve a intentarlo.",
-    "VIDEO_UPLOAD_FAILED": "No pudimos subir el video: revisa la conexión y vuelve a intentarlo."
+    "VIDEO_UPLOAD_FAILED": "No pudimos subir el video: revisa la conexión y vuelve a intentarlo.",
+    "INVALID_BULLETIN_DATA": "Revisa los datos del comunicado: hay un campo que no se puede guardar así.",
+    "BULLETIN_INCOMPLETE": "Para publicar hacen falta un título, el primer mensaje y al menos un componente.",
+    "BULLETIN_NOT_ALLOWED": "No tienes permiso para hacer esto con los comunicados.",
+    "BULLETIN_NOT_FOUND": "Ese comunicado ya no existe.",
+    "BULLETIN_UPDATE_NOT_FOUND": "Esa actualización ya no existe.",
+    "BULLETIN_PUBLISHED": "Este comunicado ya fue publicado: ya no es un borrador.",
+    "BULLETIN_NOT_PUBLISHED": "Este comunicado todavía no está publicado.",
+    "BULLETIN_CLOSED": "El incidente ya está resuelto: solo se pueden corregir su título y sus textos.",
+    "BULLETIN_UPDATE_LIMIT_REACHED": "El comunicado llegó al máximo de actualizaciones: solo se puede resolver."
   },
   "errorPage": {
     "notFound": {
@@ -8125,8 +8134,9 @@
   },
   "shirase": {
     "nav": {
-      "brand": "Tasuke Shirase, ir a los componentes",
-      "components": "Componentes"
+      "brand": "Tasuke Shirase, ir a los comunicados",
+      "components": "Componentes",
+      "bulletins": "Comunicados"
     },
     "components": {
       "title": "Componentes",
@@ -8167,7 +8177,8 @@
         "description": "Descripción (opcional)",
         "group": "Grupo",
         "seenWithGroup": "Se verá donde se ve su grupo.",
-        "create": "Crear componente"
+        "create": "Crear componente",
+        "widens": "Los comunicados publicados que nombran este componente también se verán ahí, con el mismo texto."
       },
       "audience": {
         "question": "¿Quién se entera cuando algo de aquí falla?",
@@ -8178,7 +8189,7 @@
         "pickWidget": "Elige al menos un widget.",
         "single": "Lo verán los clientes de {widget}.",
         "none": "La organización todavía no tiene un widget con la identidad de los clientes configurada: nadie lo verá.",
-        "adds": "El cambio vale para todos sus componentes."
+        "adds": "El cambio vale para todos sus componentes. Los comunicados publicados que los nombran también se verán ahí, con el mismo texto."
       },
       "removeDialog": {
         "title": "¿Eliminar {name}?",
@@ -8192,6 +8203,173 @@
         "componentAdded": "Componente creado",
         "componentChanged": "Componente guardado",
         "componentRemoved": "Componente eliminado"
+      }
+    },
+    "bulletins": {
+      "title": "Comunicados",
+      "description": "Qué está pasando ahora, y qué se les dijo a los clientes.",
+      "new": "Nuevo comunicado",
+      "newShort": "Nuevo",
+      "back": "Volver a los comunicados",
+      "state": {
+        "OPERATIONAL": "Operativo",
+        "DEGRADED": "Con problemas",
+        "DOWN": "Caído"
+      },
+      "stage": {
+        "INVESTIGATING": "Investigando",
+        "IDENTIFIED": "Identificado",
+        "MONITORING": "En observación",
+        "RESOLVED": "Resuelto"
+      },
+      "openCount": "Sin incidentes abiertos | 1 incidente abierto | {count} incidentes abiertos",
+      "groups": "Estado de cada grupo",
+      "ungrouped": "Sin grupo",
+      "open": "Abiertos",
+      "noneOpen": "No hay incidentes abiertos.",
+      "sinceTime": "Desde las {time}, hace {elapsed}",
+      "sinceDate": "Desde el {date}, hace {elapsed}",
+      "silent": "Hace {elapsed} sin novedades",
+      "lastUpdateTime": "Última actualización a las {time}, {name}",
+      "lastUpdateDate": "Última actualización el {date}, {name}",
+      "someone": "alguien que ya no está",
+      "publishUpdate": "Publicar actualización",
+      "view": "Ver comunicado",
+      "drafts": "Borradores y cerrados",
+      "draftBy": "Borrador de {name}, sin publicar",
+      "draft": "Borrador",
+      "keepWriting": "Seguir escribiendo",
+      "openIt": "Abrir",
+      "untitledComponents": "Sin componentes todavía",
+      "closedCount": "1 comunicado cerrado | {count} comunicados cerrados",
+      "seeAll": "Ver todos",
+      "closedTitle": "Comunicados cerrados",
+      "resolvedOn": "Resuelto el {date}",
+      "noneClosed": "Aún no hay comunicados cerrados.",
+      "empty": {
+        "title": "Aún no hay comunicados",
+        "text": "Cuando algo falle, escribe aquí el primero: tus clientes lo ven en la ayuda, antes de escribir.",
+        "readOnly": "Cuando haya un incidente, lo verás aquí."
+      },
+      "firstUse": {
+        "title": "Deja listo Shirase antes del primer incidente",
+        "text": "Son dos pasos. Después, publicar toma menos de un minuto.",
+        "components": {
+          "title": "Agrega tus componentes",
+          "text": "Lo que tus clientes usan: Ingreso, Compras, App.",
+          "action": "Agregar componentes"
+        },
+        "publisher": {
+          "title": "Elige quién publica",
+          "text": "Da el rol Publicador a quienes atienden los incidentes.",
+          "action": "Ir a Personas"
+        },
+        "publish": {
+          "title": "Publica cuando algo falle",
+          "text": "Tus clientes lo ven en la ayuda, antes de escribir."
+        }
+      },
+      "editor": {
+        "newTitle": "Nuevo incidente",
+        "editTitle": "Borrador de incidente",
+        "what": "¿Qué está fallando?",
+        "add": "Agregar componente",
+        "noneLeft": "Ya agregaste todos los componentes.",
+        "impactOf": "Estado de {name}",
+        "removeComponent": "Quitar {name}",
+        "archived": "Archivado: quítalo para publicar.",
+        "say": "Qué le dices al cliente",
+        "titleLabel": "Título",
+        "titleHint": "Lo que el cliente nota, no la causa.",
+        "message": "Primer mensaje",
+        "messageHint": "No incluyas datos de una empresa ni de una persona: lo ven todos los destinatarios.",
+        "since": "Desde cuándo",
+        "stage": "Etapa",
+        "day": "Empezó",
+        "time": "Hora",
+        "systems": "Los componentes son de más de un sistema. Los clientes de cada uno leerán el mismo texto: no nombres otro sistema, y si hace falta publica dos comunicados.",
+        "titleRequired": "Escribe un título.",
+        "save": "Guardar borrador",
+        "review": "Revisar y publicar",
+        "whoPublishes": "Un Publicador lo publica.",
+        "savedAt": "Borrador guardado a las {time}",
+        "discard": "Descartar borrador",
+        "discardTitle": "¿Descartar el borrador?",
+        "discardText": "Se elimina este borrador. Nadie lo vio y no se puede recuperar.",
+        "preview": "Así lo verá el cliente",
+        "previewButton": "Vista previa",
+        "previewWidget": "Widget de la vista previa",
+        "onlyWidget": "Lo verá solo el {widget}.",
+        "manyWidgets": "Lo verán {count} widgets.",
+        "nobody": "Ningún cliente lo verá: ningún widget muestra estos componentes.",
+        "pickFirst": "Agrega un componente para ver quién lo verá.",
+        "notSeenOne": "{widgets} no ve este comunicado.",
+        "notSeenMany": "{widgets} no ven este comunicado.",
+        "sample": {
+          "header": "Soporte",
+          "greeting": "Hola, ¿en qué te podemos ayudar?",
+          "news": "Ver novedades",
+          "newQuery": "Nueva consulta",
+          "titlePlaceholder": "Título del incidente",
+          "textPlaceholder": "Tu primer mensaje aparecerá aquí."
+        },
+        "startsLater": "No puede ser más tarde que ahora.",
+        "conflict": "Otra persona cambió este borrador mientras escribías. Si guardas, queda lo tuyo y se pierde lo suyo.",
+        "takeTheirs": "Usar lo que guardó",
+        "seeIt": "Ver comunicado"
+      },
+      "publish": {
+        "title": "¿Quién verá este incidente?",
+        "sees": "Lo ve",
+        "notSees": "No lo ve",
+        "shows": "Muestra {components}",
+        "showsNone": "No muestra ninguno de estos componentes",
+        "irreversible": "Los clientes lo ven apenas lo publicas. No se puede deshacer: si algo está mal, lo corriges o lo cierras.",
+        "nobody": "Ningún cliente lo verá: ningún widget muestra estos componentes.",
+        "keepEditing": "Seguir editando",
+        "one": "Publicar para el {widget}",
+        "many": "Publicar para {count} widgets",
+        "none": "Publicar sin que nadie lo vea"
+      },
+      "detail": {
+        "incidentTime": "Incidente, desde las {time}",
+        "incidentDate": "Incidente, desde el {date}",
+        "incident": "Incidente",
+        "compose": "Publicar actualización",
+        "stage": "Etapa",
+        "message": "Mensaje",
+        "messageRequired": "Escribe el mensaje.",
+        "seenOne": "Lo ve el {widget}.",
+        "seenMany": "Lo ven {count} widgets.",
+        "seenNone": "Ningún widget lo muestra.",
+        "publish": "Publicar",
+        "publishResolved": "Publicar y cerrar el incidente",
+        "resolved": "El incidente está resuelto: no recibe más actualizaciones. Su título y sus textos se pueden corregir.",
+        "updates": "Actualizaciones",
+        "edited": "Editada",
+        "correct": "Corregir",
+        "correctAt": "Corregir la actualización de las {time}",
+        "correctText": "Texto de la actualización",
+        "save": "Guardar corrección",
+        "components": "Componentes",
+        "change": "Cambiar",
+        "changeTitle": "Cambiar título y componentes",
+        "changeSubmit": "Guardar cambios",
+        "needComponent": "Elige al menos un componente.",
+        "seenIn": "Se ve en",
+        "seenNowhere": "En ningún widget.",
+        "draftNote": "Borrador sin publicar.",
+        "changeResolvedTitle": "Corregir el título",
+        "conflict": "Otra persona cambió este comunicado mientras escribías. Mira cómo quedó y vuelve a intentarlo.",
+        "readsNow": "Ahora dice: «{text}»"
+      },
+      "toast": {
+        "saved": "Borrador guardado",
+        "discarded": "Borrador descartado",
+        "published": "Comunicado publicado",
+        "changed": "Comunicado guardado",
+        "updated": "Actualización publicada",
+        "corrected": "Actualización corregida"
       }
     }
   },

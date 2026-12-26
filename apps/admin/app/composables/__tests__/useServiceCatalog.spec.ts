@@ -8,8 +8,8 @@ import { useServiceCatalog } from '../useServiceCatalog';
 const stored: ServiceCatalog = {
   widgets: [],
   groups: [
-    { id: 'g1', name: 'iBuilder', visibility: { kind: 'ALL' }, components: [{ id: 'c1', name: 'Ingreso' }, { id: 'c2', name: 'Asistencia' }] },
-    { id: 'g2', name: 'Agilice', visibility: { kind: 'ALL' }, components: [] },
+    { id: 'g1', name: 'iBuilder', visibility: { kind: 'ALL' }, state: 'OPERATIONAL', components: [{ id: 'c1', name: 'Ingreso', state: 'OPERATIONAL' }, { id: 'c2', name: 'Asistencia', state: 'OPERATIONAL' }] },
+    { id: 'g2', name: 'Agilice', visibility: { kind: 'ALL' }, state: 'OPERATIONAL', components: [] },
   ],
   components: [],
 };

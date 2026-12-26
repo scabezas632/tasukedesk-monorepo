@@ -470,7 +470,16 @@
     "VIDEO_SOUND_NOT_CONVERTIBLE": "This browser cannot convert the sound of the video and nothing was uploaded: try Chrome or Edge on Windows or Mac, or an MP4 with AAC sound.",
     "VIDEO_CONVERSION_FAILED": "We could not convert the video and nothing was uploaded: try again.",
     "VIDEO_NO_SPACE": "There is no room on this computer to convert the video: free some space and try again.",
-    "VIDEO_UPLOAD_FAILED": "We could not upload the video: check the connection and try again."
+    "VIDEO_UPLOAD_FAILED": "We could not upload the video: check the connection and try again.",
+    "INVALID_BULLETIN_DATA": "Check the data of the bulletin: a field cannot be saved like this.",
+    "BULLETIN_INCOMPLETE": "To publish it needs a title, a first message and at least one component.",
+    "BULLETIN_NOT_ALLOWED": "You are not allowed to do this with bulletins.",
+    "BULLETIN_NOT_FOUND": "That bulletin no longer exists.",
+    "BULLETIN_UPDATE_NOT_FOUND": "That update no longer exists.",
+    "BULLETIN_PUBLISHED": "This bulletin was already published: it is no longer a draft.",
+    "BULLETIN_NOT_PUBLISHED": "This bulletin is not published yet.",
+    "BULLETIN_CLOSED": "The incident is resolved: only its title and its texts can be corrected.",
+    "BULLETIN_UPDATE_LIMIT_REACHED": "The bulletin reached its limit of updates: it can only be resolved."
   },
   "errorPage": {
     "notFound": {
@@ -8125,8 +8134,9 @@
   },
   "shirase": {
     "nav": {
-      "brand": "Tasuke Shirase, go to the components",
-      "components": "Components"
+      "brand": "Tasuke Shirase, go to the bulletins",
+      "components": "Components",
+      "bulletins": "Bulletins"
     },
     "components": {
       "title": "Components",
@@ -8167,7 +8177,8 @@
         "description": "Description (optional)",
         "group": "Group",
         "seenWithGroup": "It will be seen where its group is.",
-        "create": "Create component"
+        "create": "Create component",
+        "widens": "Published bulletins that name this component will also be seen there, with the same text."
       },
       "audience": {
         "question": "Who finds out when something here fails?",
@@ -8178,7 +8189,7 @@
         "pickWidget": "Choose at least one widget.",
         "single": "The customers of {widget} will see it.",
         "none": "The organization has no widget with customer identity configured yet: nobody will see it.",
-        "adds": "The change counts for all its components."
+        "adds": "The change counts for all its components. Published bulletins that name them will also be seen there, with the same text."
       },
       "removeDialog": {
         "title": "Delete {name}?",
@@ -8192,6 +8203,173 @@
         "componentAdded": "Component created",
         "componentChanged": "Component saved",
         "componentRemoved": "Component deleted"
+      }
+    },
+    "bulletins": {
+      "title": "Bulletins",
+      "description": "What is happening now, and what customers were told.",
+      "new": "New bulletin",
+      "newShort": "New",
+      "back": "Back to the bulletins",
+      "state": {
+        "OPERATIONAL": "Operational",
+        "DEGRADED": "Having problems",
+        "DOWN": "Down"
+      },
+      "stage": {
+        "INVESTIGATING": "Investigating",
+        "IDENTIFIED": "Identified",
+        "MONITORING": "Monitoring",
+        "RESOLVED": "Resolved"
+      },
+      "openCount": "No open incidents | 1 open incident | {count} open incidents",
+      "groups": "State of each group",
+      "ungrouped": "No group",
+      "open": "Open",
+      "noneOpen": "There are no open incidents.",
+      "sinceTime": "Since {time}, {elapsed} ago",
+      "sinceDate": "Since {date}, {elapsed} ago",
+      "silent": "No news for {elapsed}",
+      "lastUpdateTime": "Last update at {time}, {name}",
+      "lastUpdateDate": "Last update on {date}, {name}",
+      "someone": "someone who is no longer here",
+      "publishUpdate": "Publish update",
+      "view": "View bulletin",
+      "drafts": "Drafts and closed",
+      "draftBy": "Draft by {name}, not published",
+      "draft": "Draft",
+      "keepWriting": "Keep writing",
+      "openIt": "Open",
+      "untitledComponents": "No components yet",
+      "closedCount": "1 closed bulletin | {count} closed bulletins",
+      "seeAll": "See all",
+      "closedTitle": "Closed bulletins",
+      "resolvedOn": "Resolved on {date}",
+      "noneClosed": "There are no closed bulletins yet.",
+      "empty": {
+        "title": "No bulletins yet",
+        "text": "When something fails, write the first one here: your customers see it in the help, before writing.",
+        "readOnly": "When there is an incident, you will see it here."
+      },
+      "firstUse": {
+        "title": "Get Shirase ready before the first incident",
+        "text": "Two steps. After that, publishing takes under a minute.",
+        "components": {
+          "title": "Add your components",
+          "text": "What your customers use: Sign-in, Purchasing, App.",
+          "action": "Add components"
+        },
+        "publisher": {
+          "title": "Choose who publishes",
+          "text": "Give the role Publisher to who handles incidents.",
+          "action": "Go to People"
+        },
+        "publish": {
+          "title": "Publish when something fails",
+          "text": "Your customers see it in the help, before writing."
+        }
+      },
+      "editor": {
+        "newTitle": "New incident",
+        "editTitle": "Incident draft",
+        "what": "What is failing?",
+        "add": "Add component",
+        "noneLeft": "You already added every component.",
+        "impactOf": "State of {name}",
+        "removeComponent": "Remove {name}",
+        "archived": "Archived: remove it to publish.",
+        "say": "What you tell the customer",
+        "titleLabel": "Title",
+        "titleHint": "What the customer notices, not the cause.",
+        "message": "First message",
+        "messageHint": "Do not include data of a company or a person: every recipient sees it.",
+        "since": "Since when",
+        "stage": "Stage",
+        "day": "Started",
+        "time": "Time",
+        "systems": "The components belong to more than one system. Customers of each will read the same text: do not name another system, and publish two bulletins if needed.",
+        "titleRequired": "Write a title.",
+        "save": "Save draft",
+        "review": "Review and publish",
+        "whoPublishes": "A Publisher publishes it.",
+        "savedAt": "Draft saved at {time}",
+        "discard": "Discard draft",
+        "discardTitle": "Discard the draft?",
+        "discardText": "This draft is deleted. Nobody saw it and it cannot be recovered.",
+        "preview": "How the customer will see it",
+        "previewButton": "Preview",
+        "previewWidget": "Widget of the preview",
+        "onlyWidget": "Only {widget} will see it.",
+        "manyWidgets": "{count} widgets will see it.",
+        "nobody": "No customer will see it: no widget shows these components.",
+        "pickFirst": "Add a component to see who will see it.",
+        "notSeenOne": "{widgets} does not see this bulletin.",
+        "notSeenMany": "{widgets} do not see this bulletin.",
+        "sample": {
+          "header": "Support",
+          "greeting": "Hi, how can we help you?",
+          "news": "See updates",
+          "newQuery": "New request",
+          "titlePlaceholder": "Title of the incident",
+          "textPlaceholder": "Your first message will show here."
+        },
+        "startsLater": "It cannot be later than now.",
+        "conflict": "Someone else changed this draft while you were writing. If you save, yours stays and theirs is lost.",
+        "takeTheirs": "Use what they saved",
+        "seeIt": "View bulletin"
+      },
+      "publish": {
+        "title": "Who will see this incident?",
+        "sees": "Sees it",
+        "notSees": "Does not see it",
+        "shows": "Shows {components}",
+        "showsNone": "Shows none of these components",
+        "irreversible": "Customers see it as soon as you publish. It cannot be undone: if something is wrong, you correct it or close it.",
+        "nobody": "No customer will see it: no widget shows these components.",
+        "keepEditing": "Keep editing",
+        "one": "Publish for {widget}",
+        "many": "Publish for {count} widgets",
+        "none": "Publish with nobody seeing it"
+      },
+      "detail": {
+        "incidentTime": "Incident, since {time}",
+        "incidentDate": "Incident, since {date}",
+        "incident": "Incident",
+        "compose": "Publish update",
+        "stage": "Stage",
+        "message": "Message",
+        "messageRequired": "Write the message.",
+        "seenOne": "{widget} sees it.",
+        "seenMany": "{count} widgets see it.",
+        "seenNone": "No widget shows it.",
+        "publish": "Publish",
+        "publishResolved": "Publish and close the incident",
+        "resolved": "The incident is resolved: it takes no more updates. Its title and its texts can be corrected.",
+        "updates": "Updates",
+        "edited": "Edited",
+        "correct": "Correct",
+        "correctAt": "Correct the update of {time}",
+        "correctText": "Text of the update",
+        "save": "Save correction",
+        "components": "Components",
+        "change": "Change",
+        "changeTitle": "Change title and components",
+        "changeSubmit": "Save changes",
+        "needComponent": "Choose at least one component.",
+        "seenIn": "Seen in",
+        "seenNowhere": "In no widget.",
+        "draftNote": "Draft, not published.",
+        "changeResolvedTitle": "Correct the title",
+        "conflict": "Someone else changed this bulletin while you were writing. Check how it is now and try again.",
+        "readsNow": "It now reads: “{text}”"
+      },
+      "toast": {
+        "saved": "Draft saved",
+        "discarded": "Draft discarded",
+        "published": "Bulletin published",
+        "changed": "Bulletin saved",
+        "updated": "Update published",
+        "corrected": "Update corrected"
       }
     }
   },

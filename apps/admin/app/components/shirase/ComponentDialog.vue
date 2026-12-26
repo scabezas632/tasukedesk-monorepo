@@ -5,10 +5,11 @@ import { useCatalogDialog } from '../../composables/useServiceCatalog';
 import type { SubmitCatalog } from '../../composables/useServiceCatalog';
 import { problemMessageKey } from '../../utils/problem';
 import { cleanName } from '../../utils/product-config';
-import { audienceError, audienceMode, audienceOf, audienceRequest } from '../../utils/service-catalog';
+import { audienceError, audienceMode, audienceOf, audienceRequest, widensComponent } from '../../utils/service-catalog';
 import type { AudienceError, CatalogComponent } from '../../utils/service-catalog';
 import ConfigDialog from '../config/ConfigDialog.vue';
 import UiInput from '../ui/UiInput.vue';
+import UiNotice from '../ui/UiNotice.vue';
 import UiSelect from '../ui/UiSelect.vue';
 import AudienceField from './AudienceField.vue';
 
@@ -54,6 +55,8 @@ const audienceMessage = computed(() => (invalidAudience.value === undefined ? be
 // Without the question on screen there is no field to say it beside.
 const besideFields = computed(() => (group.value === '' && mode.value === 'ASK' ? [...NAME_CODES, ...AUDIENCE_CODES] : NAME_CODES));
 const general = computed(() => (dialog.code.value === undefined || besideFields.value.includes(dialog.code.value) ? undefined : dialog.code.value));
+
+const widens = computed(() => props.component !== undefined && widensComponent(props.catalog, props.component, props.groupId, group.value === '' ? null : group.value, audience.value));
 
 async function save(): Promise<void> {
   const cleaned = cleanName(name.value);
@@ -110,5 +113,12 @@ async function save(): Promise<void> {
     >
       {{ t('shirase.components.component.seenWithGroup') }}
     </p>
+    <UiNotice
+      v-if="widens"
+      tone="warning"
+      data-part="widens"
+    >
+      {{ t('shirase.components.component.widens') }}
+    </UiNotice>
   </ConfigDialog>
 </template>

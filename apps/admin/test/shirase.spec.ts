@@ -7,8 +7,9 @@ import { picture } from './support/pictures';
 import { agent as administrator } from './support/ports';
 import { seedWorkspace, signIn } from './support/seed';
 
-/** ADR-0173 §1, §3, §9: Tasuke Shirase beside Desk and Dojo: who opens it, and its components. With `E2E_SCREENSHOTS=1` it also writes pictures for design review (git-ignored). */
+/** ADR-0173 §1, §3, §9: Tasuke Shirase beside Desk and Dojo: who opens it, its components and its incidents. With `E2E_SCREENSHOTS=1` it also writes pictures for design review (git-ignored). */
 const title = (page: Page) => page.getByRole('heading', { level: 1, name: message('shirase.components.title') });
+const board = (page: Page) => page.getByRole('heading', { level: 1, name: message('shirase.bulletins.title') });
 const menu = (page: Page) => page.getByRole('navigation', { name: message('shell.nav.label') });
 const productInUse = (page: Page) => page.locator('[data-part="switcher-name"]');
 const brand = (page: Page, application: 'desk' | 'shirase') =>
@@ -18,23 +19,25 @@ const change = async (page: Page, from: 'desk' | 'shirase', to: 'desk' | 'shiras
   await page.getByRole('navigation', { name: message('shell.applications.label') }).locator(`[data-part="application-${to}"]`).click();
 };
 
-test('who is only a Publicador lands in Shirase, reads its components and is taken back from every other address @critical', async ({ page }) => {
+test('who is only a Publicador lands in Shirase, reads its bulletins and components and is taken back from every other address @critical', async ({ page }) => {
   test.setTimeout(90_000);
   const world = await seedWorkspace();
   const ticket = await world.openTicket({ body: 'No puedo entrar', subject: `Secreto ${world.prefix}` });
-  await signIn(page, await publisherOf(world, 'Marta'), /\/shirase\/components$/);
+  await signIn(page, await publisherOf(world, 'Marta'), /\/shirase\/bulletins$/);
 
-  await expect(title(page)).toBeVisible();
-  await expect(menu(page).getByRole('link')).toHaveText([message('shirase.nav.components')]);
+  await expect(board(page)).toBeVisible();
+  await expect(menu(page).getByRole('link')).toHaveText([message('shirase.nav.bulletins'), message('shirase.nav.components')]);
   await expect(productInUse(page), 'nothing takes the place of the product').toHaveCount(0);
   await expect(page.locator('[data-part="applications"]')).toHaveCount(0);
+  await page.goto('/shirase/components');
+  await expect(title(page)).toBeVisible();
   await expect(page.locator('[data-part="read-only"]')).toHaveText(message('shirase.components.readOnly'));
   await expect(page.locator('[data-part="new-group"]')).toHaveCount(0);
 
   for (const address of ['/inbox', `/inbox/${ticket.id}`, '/dojo', '/product/topics', '/platform/agents', '/shirase']) {
     await page.goto(address);
-    await expect(page).toHaveURL(/\/shirase\/components$/);
-    await expect(title(page)).toBeVisible();
+    await expect(page).toHaveURL(/\/shirase\/bulletins$/);
+    await expect(board(page)).toBeVisible();
     await expect(page.getByText(`Secreto ${world.prefix}`)).toHaveCount(0);
   }
 });
@@ -45,7 +48,7 @@ test('who works in Desk goes to Shirase and comes back to the same product @crit
   await signIn(page, world.agent);
   await expect(productInUse(page)).toHaveText(`Producto ${world.prefix}`);
   await change(page, 'desk', 'shirase');
-  await expect(title(page)).toBeVisible();
+  await expect(board(page)).toBeVisible();
   await expect(productInUse(page)).toHaveCount(0);
   const [name, chevron] = await Promise.all([brand(page, 'shirase').locator('.apps__current').boundingBox(), brand(page, 'shirase').locator('.apps__chevron').boundingBox()]);
   const overlap = 4; // the chevron takes back --space-1 of the gap (`.apps__chevron` of ApplicationSwitcher)
@@ -118,4 +121,77 @@ test('the administrator of the organization makes a group with a component, says
     await page.getByRole('dialog').getByRole('button', { name: message('platform.agents.revokeSubmit') }).click();
     await expect(row.locator('[data-part="role"]')).toHaveCount(0);
   });
+});
+
+/** A system of its own, seen in the widget of a product of its own, with one component. */
+async function systemWithComponent(world: Awaited<ReturnType<typeof seedWorkspace>>): Promise<{ system: string; widget: string }> {
+  const host = `${world.prefix.toLowerCase()}.test`;
+  await world.asAgent.productsConfigureIdentity(world.productId, { issuer: `https://shirase-${host}`, jwksUri: `https://keys-${host}/jwks.json`, algorithms: ['RS256'] });
+  const admin = await platformAdminClient();
+  const system = `Sistema ${world.prefix}`;
+  const { id: groupId } = await admin.serviceComponentsAddGroup({ name: system, visibility: { kind: 'SOME', widgets: [{ kind: 'PRODUCT', id: world.productId }] } });
+  await admin.serviceComponentsAddComponent({ name: 'Ingreso', groupId });
+  return { system, widget: message('shirase.components.widget', { name: `Producto ${world.prefix}` }) };
+}
+
+test('a Publicador publishes an incident, updates it and resolves it @critical', async ({ page }) => {
+  test.setTimeout(150_000);
+  const world = await seedWorkspace();
+  const { system, widget } = await systemWithComponent(world);
+  const title = `No se puede ingresar ${world.prefix}`;
+  await signIn(page, await publisherOf(world, 'Paula'), /\/shirase\/bulletins$/);
+
+  await test.step('write it and see who will see it before publishing', async () => {
+    await page.locator('[data-part="new-bulletin"]').click();
+    await page.locator('[data-part="add-component"]').click();
+    await page.getByRole('button', { name: `${system} · Ingreso`, exact: true }).click();
+    await page.getByText(message('shirase.bulletins.state.DOWN'), { exact: true }).first().click();
+    await page.getByLabel(message('shirase.bulletins.editor.titleLabel'), { exact: true }).fill(title);
+    await page.getByLabel(message('shirase.bulletins.editor.message'), { exact: true }).fill('Estamos buscando la causa.');
+    await picture(page, 'shirase-editor');
+    await page.locator('[data-part="review"]').click();
+    await expect(page.locator('[data-part="publish-widget"]').filter({ hasText: widget })).toContainText(message('shirase.bulletins.publish.sees'));
+    await picture(page, 'shirase-publish-dialog');
+    await page.locator('[data-part="publish"]').click();
+    await expect(page.locator('[data-part="composer"]')).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
+  });
+
+  await test.step('it shows on the list, and takes an update and its resolution', async () => {
+    await page.goto('/shirase/bulletins');
+    const card = page.locator('[data-part="open-card"]').filter({ hasText: title });
+    await expect(card).toContainText(message('shirase.bulletins.state.DOWN'));
+    await picture(page, 'shirase-bulletins');
+    await card.getByRole('link', { name: message('shirase.bulletins.publishUpdate') }).click();
+    const composer = page.locator('[data-part="composer"]');
+    const field = composer.getByLabel(message('shirase.bulletins.detail.message'), { exact: true });
+    await expect(field).toBeFocused();
+    await composer.getByText(message('shirase.bulletins.stage.IDENTIFIED'), { exact: true }).click();
+    await field.fill('Encontramos la causa.');
+    await composer.locator('[data-part="publish-update"]').click();
+    await expect(page.locator('[data-part="update"]')).toHaveCount(2);
+    await picture(page, 'shirase-bulletin');
+    await composer.getByText(message('shirase.bulletins.stage.RESOLVED'), { exact: true }).click();
+    await field.fill('Ya se puede ingresar.');
+    await composer.getByRole('button', { name: message('shirase.bulletins.detail.publishResolved') }).click();
+    await expect(composer).toHaveCount(0);
+    await expect(page.locator('[data-part="update"]')).toHaveCount(3);
+    await page.goto('/shirase/bulletins/closed');
+    await expect(page.locator('[data-part="closed-item"]').filter({ hasText: title })).toBeVisible();
+  });
+});
+
+test('who only writes drafts saves one and cannot publish it @critical', async ({ page }) => {
+  test.setTimeout(90_000);
+  const world = await seedWorkspace();
+  const title = `Lentitud ${world.prefix}`;
+  await signIn(page, world.agent);
+  await page.goto('/shirase/bulletins/new');
+  await page.getByLabel(message('shirase.bulletins.editor.titleLabel'), { exact: true }).fill(title);
+  await expect(page.locator('[data-part="review"]')).toHaveCount(0);
+  await expect(page.getByText(message('shirase.bulletins.editor.whoPublishes'))).toBeVisible();
+  await page.locator('[data-part="save"]').click();
+  await expect(page).toHaveURL(/\/shirase\/bulletins\/[0-9a-f-]{36}$/);
+  await page.goto('/shirase/bulletins');
+  await expect(page.locator('[data-part="draft-row"]').filter({ hasText: title })).toContainText(message('shirase.bulletins.keepWriting'));
 });

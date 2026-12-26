@@ -8,6 +8,7 @@ import { addsWidgets, audienceError, audienceMode, audienceOf, audienceRequest }
 import type { AudienceError, CatalogGroup, CatalogWidget } from '../../utils/service-catalog';
 import ConfigDialog from '../config/ConfigDialog.vue';
 import UiInput from '../ui/UiInput.vue';
+import UiNotice from '../ui/UiNotice.vue';
 import AudienceField from './AudienceField.vue';
 
 /** ADR-0173 §3: a group of components, new or edited: its name and who finds out. */
@@ -86,11 +87,12 @@ async function save(): Promise<void> {
       :stored="group?.visibility"
       :error="audienceMessage"
     />
-    <p
+    <UiNotice
       v-if="adds"
+      tone="warning"
       data-part="audience-adds"
     >
       {{ t('shirase.components.audience.adds') }}
-    </p>
+    </UiNotice>
   </ConfigDialog>
 </template>

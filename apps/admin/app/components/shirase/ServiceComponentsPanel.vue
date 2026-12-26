@@ -16,11 +16,12 @@ import UiNotice from '../ui/UiNotice.vue';
 import ComponentDialog from './ComponentDialog.vue';
 import ComponentRow from './ComponentRow.vue';
 import GroupDialog from './GroupDialog.vue';
+import ImpactTag from './ImpactTag.vue';
 import SeenIn from './SeenIn.vue';
 
 /**
  * ADR-0173 §3, §9: the components of the organization, by group and then without one. Only the administrator of the organization changes them; everyone else who opens Shirase
- * reads the same. States («Operativo») arrive with the bulletins.
+ * reads the same, with the state each one has from the open incidents.
  */
 const props = defineProps<{ catalog: ServiceCatalog; administers: boolean; submit: SubmitCatalog }>();
 const { t, te } = useI18n();
@@ -135,6 +136,7 @@ onUpdated(() => {
     >
       <header class="catalog__head">
         <h2>{{ group.name }}</h2>
+        <ImpactTag :state="group.state" />
         <SeenIn
           :visibility="group.visibility"
           :widgets="catalog.widgets"

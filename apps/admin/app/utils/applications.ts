@@ -19,7 +19,7 @@ export const APPLICATION_ICONS: Readonly<Record<ApplicationId, IconName>> = { de
 export const APPLICATION_API_CODES: Readonly<Record<ApplicationId, 'DESK' | 'KNOWLEDGE' | 'BULLETINS'>> = { desk: 'DESK', dojo: 'KNOWLEDGE', shirase: 'BULLETINS' };
 
 /** Where each application starts. Desk starts at the root, which lands on the agent's initial view. */
-export const APPLICATION_HOME: Readonly<Record<ApplicationId, string>> = { desk: '/', dojo: '/dojo', shirase: '/shirase/components' };
+export const APPLICATION_HOME: Readonly<Record<ApplicationId, string>> = { desk: '/', dojo: '/dojo', shirase: '/shirase/bulletins' };
 
 /** The applications with addresses of their own, by where those start; every other address is Desk's. */
 const OWN_ADDRESSES = [['dojo', '/dojo'], ['shirase', '/shirase']] as const;
