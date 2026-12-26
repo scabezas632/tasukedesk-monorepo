@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import type { IncidentStage } from '../../utils/bulletins';
+import type { BulletinStage } from '../../utils/bulletins';
 import { STAGE_ICONS } from '../../utils/bulletins';
 import UiIcon from '../ui/UiIcon.vue';
 
-/** ADR-0173 §2: the stage of an incident, a mark and the word. It is not a status of a ticket, so it takes no seal. */
-defineProps<{ stage: IncidentStage }>();
+/** ADR-0173 §2: the stage of a bulletin, a mark and the word. It is not a status of a ticket, so it takes no seal. */
+defineProps<{ stage: BulletinStage }>();
 const { t } = useI18n();
 </script>
 

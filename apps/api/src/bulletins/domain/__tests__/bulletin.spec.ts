@@ -8,7 +8,7 @@ import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-conte
 import { BulletinClosedError, BulletinIncompleteError, BulletinNotPublishedError, BulletinPublishedError, BulletinUpdateNotFoundError, InvalidBulletinDataError } from '../bulletin.errors.js';
 import { Bulletin } from '../bulletin.js';
 import type { Audience } from '../audience.js';
-import type { BulletinDraftInput, Nameable } from '../bulletin.js';
+import type { IncidentDraftInput, Nameable } from '../bulletin.js';
 
 const actor: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '019a0000-0000-7000-8000-0000000000f1', tenantAdmin: false, memberships: [], teamIds: [], bulletinPublisher: true };
 const clock = new FakeClock();
@@ -21,9 +21,9 @@ const [BUILDER, AGILE] = ['019a0000-0000-7000-8000-0000000000e1', '019a0000-0000
 const known: Nameable = { component: (id) => id === LOGIN || id === UPLOAD, company: (id) => id === BUILDER || id === AGILE };
 const only = (...companyIds: string[]): Audience => ({ kind: 'SOME', companyIds });
 
-const input: BulletinDraftInput = { title: ' No se puede ingresar ', components: [{ componentId: LOGIN, impact: 'DOWN' }], audience: { kind: 'ALL' }, startedAt: null, stage: 'INVESTIGATING', text: 'Estamos revisando.' };
-const drafted = (patch: Partial<BulletinDraftInput> = {}) => Bulletin.draft({ ...input, ...patch }, known, ctx()).unwrap();
-const published = (patch: Partial<BulletinDraftInput> = {}) => {
+const input: IncidentDraftInput = { kind: 'INCIDENT', title: ' No se puede ingresar ', components: [{ componentId: LOGIN, impact: 'DOWN' }], audience: { kind: 'ALL' }, startedAt: null, stage: 'INVESTIGATING', text: 'Estamos revisando.' };
+const drafted = (patch: Partial<IncidentDraftInput> = {}) => Bulletin.draft({ ...input, ...patch }, known, ctx()).unwrap();
+const published = (patch: Partial<IncidentDraftInput> = {}) => {
   const bulletin = drafted(patch);
   bulletin.publish(known.component, ctx()).unwrap();
   return bulletin;
@@ -73,7 +73,7 @@ describe('publishing it', () => {
     const { id, updates, draft, publishedAt, startedAt } = bulletin.toSnapshot();
     expect([draft, publishedAt, startedAt]).toEqual([null, clock.now(), clock.now()]); // without another hour it started when it was published
     expect(updates).toEqual([{ id: expect.any(String) as string, stage: 'INVESTIGATING', text: 'Estamos revisando.', at: clock.now(), authorId: actor.agentId, editedAt: null }]);
-    expect(events(bulletin)).toEqual([['bulletins.bulletin-published', { bulletinId: id, kind: 'INCIDENT', stage: 'INVESTIGATING', componentIds: [LOGIN], audience: 'ALL', companyIds: [] }]]);
+    expect(events(bulletin)).toEqual([['bulletins.bulletin-published', { bulletinId: id, kind: 'INCIDENT', stage: 'INVESTIGATING', componentIds: [LOGIN], audience: 'ALL', companyIds: [], schedule: null }]]);
   });
 
   it('keeps the hour it started, never one to come', () => {
@@ -150,7 +150,7 @@ describe('a published incident', () => {
     const both = [{ componentId: LOGIN, impact: 'DEGRADED' as const }, { componentId: UPLOAD, impact: 'DOWN' as const }];
     bulletin.describe({ ...input, title: 'Ingreso y documentos', components: both }, { ...known, component: (id) => id === UPLOAD }, ctx()).unwrap();
     expect(bulletin.toSnapshot()).toMatchObject({ title: 'Ingreso y documentos', components: both });
-    expect(events(bulletin)).toEqual([['bulletins.bulletin-changed', { bulletinId: bulletin.id, componentIds: [LOGIN, UPLOAD], audience: 'ALL', companyIds: [] }]]);
+    expect(events(bulletin)).toEqual([['bulletins.bulletin-changed', { bulletinId: bulletin.id, componentIds: [LOGIN, UPLOAD], audience: 'ALL', companyIds: [], schedule: null }]]);
     bulletin.describe({ ...input, title: 'Ingreso y documentos', components: both }, known, ctx()).unwrap();
     expect(events(bulletin)).toEqual([]);
     expect(bulletin.describe({ ...input, components: [] }, known, ctx()).unwrapErr()).toEqual(new InvalidBulletinDataError('components'));
@@ -163,7 +163,7 @@ describe('a published incident', () => {
     bulletin.describe({ ...input, audience: only(AGILE, BUILDER) }, known, ctx()).unwrap();
     expect(events(bulletin)).toEqual([]);
     bulletin.describe({ ...input, audience: only(AGILE) }, known, ctx()).unwrap();
-    expect([bulletin.toSnapshot().audience, events(bulletin)]).toEqual([only(AGILE), [['bulletins.bulletin-changed', { bulletinId: bulletin.id, componentIds: [LOGIN], audience: 'SOME', companyIds: [AGILE] }]]]);
+    expect([bulletin.toSnapshot().audience, events(bulletin)]).toEqual([only(AGILE), [['bulletins.bulletin-changed', { bulletinId: bulletin.id, componentIds: [LOGIN], audience: 'SOME', companyIds: [AGILE], schedule: null }]]]);
     expect(bulletin.describe({ ...input, audience: only() }, known, ctx()).unwrapErr()).toEqual(new InvalidBulletinDataError('audience'));
     expect(bulletin.describe({ ...input, audience: only(GONE) }, known, ctx()).unwrapErr()).toEqual(new InvalidBulletinDataError('audience'));
   });

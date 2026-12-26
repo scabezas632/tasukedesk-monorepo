@@ -100,7 +100,7 @@ describe('a published incident', () => {
     await wrapper.get('[data-part="change-title"] input').setValue('Nuevo título');
     await wrapper.get('dialog form').trigger('submit');
     await flushPromises();
-    expect(submit).toHaveBeenCalledWith({ kind: 'change', id: 'b1', body: { expectedVersion: 3, title: 'Nuevo título', components: [{ componentId: 'c1', impact: 'DOWN' }], audience: { kind: 'ALL' } } });
+    expect(submit).toHaveBeenCalledWith({ kind: 'change', id: 'b1', body: { expectedVersion: 3, kind: 'INCIDENT', title: 'Nuevo título', components: [{ componentId: 'c1', impact: 'DOWN' }], audience: { kind: 'ALL' } } });
   });
 
   it('says what a text reads now when somebody else corrected it first', async () => {
@@ -150,7 +150,7 @@ describe('a published incident', () => {
     await dialog.get('[data-part="change-title"] input').setValue('Título corregido');
     await dialog.get('form').trigger('submit');
     await flushPromises();
-    expect(submit).toHaveBeenCalledWith({ kind: 'change', id: 'b1', body: { expectedVersion: 3, title: 'Título corregido', components: [{ componentId: 'c1', impact: 'DOWN' }], audience: { kind: 'ALL' } } });
+    expect(submit).toHaveBeenCalledWith({ kind: 'change', id: 'b1', body: { expectedVersion: 3, kind: 'INCIDENT', title: 'Título corregido', components: [{ componentId: 'c1', impact: 'DOWN' }], audience: { kind: 'ALL' } } });
   });
 
   it('is read without actions by who cannot publish, a draft included', () => {

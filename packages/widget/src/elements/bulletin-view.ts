@@ -129,7 +129,7 @@ export function renderBulletinDetail(view: View, item: CustomerBulletin, headed:
           <button type="button" class="quiet bulletin-back" part="bulletin-back" @click=${actions.back}>${back('')}${translate(view.language, 'launcher.back')}</button>
           <h2>${say(view, 'status')}</h2>
         </div>`}
-    <p class="bulletin-head">${renderImpact(view, item)}<span class="bulletin-stage" part="bulletin-since">${at(view, item.startedAt, { today: 'since', one: 'sinceOne', day: 'sinceDay' })}</span></p>
+    <p class="bulletin-head">${renderImpact(view, item)}<span class="bulletin-stage" part="bulletin-since">${at(view, item.startedAt ?? item.publishedAt, { today: 'since', one: 'sinceOne', day: 'sinceDay' })}</span></p>
     <h3 id="bulletin-title" part="bulletin-title" tabindex="-1">${item.title}</h3>
     <p class="bulletin-components" part="bulletin-components">${componentsOf(item)}</p>
     <ol class="card bulletin-timeline" part="bulletin-timeline" aria-label=${say(view, 'updates')}>

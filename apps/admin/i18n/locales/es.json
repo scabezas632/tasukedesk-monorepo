@@ -8214,6 +8214,7 @@
       "back": "Volver a los comunicados",
       "state": {
         "OPERATIONAL": "Operativo",
+        "MAINTENANCE": "En mantención",
         "DEGRADED": "Con problemas",
         "DOWN": "Caído"
       },
@@ -8221,7 +8222,10 @@
         "INVESTIGATING": "Investigando",
         "IDENTIFIED": "Identificado",
         "MONITORING": "En observación",
-        "RESOLVED": "Resuelto"
+        "RESOLVED": "Resuelto",
+        "SCHEDULED": "Programada",
+        "IN_PROGRESS": "En curso",
+        "FINISHED": "Terminada"
       },
       "openCount": "Sin incidentes abiertos | 1 incidente abierto | {count} incidentes abiertos",
       "groups": "Estado de cada grupo",

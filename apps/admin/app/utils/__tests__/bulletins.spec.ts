@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { AgentMe, Bulletin, ServiceCatalog } from '@tasuke/sdk';
 import {
   affectedLine,
+  changeRequest,
   draftForm,
   draftRequest,
   elapsedWords,
@@ -11,8 +12,10 @@ import {
   mayDraft,
   mayPublish,
   previewWidgets,
+  scheduleOf,
   silentMinutes,
   spansGroups,
+  windowOf,
   worstImpact,
 } from '../bulletins';
 
@@ -53,6 +56,7 @@ describe('what a bulletin says', () => {
     const list = [component('c2', 'App', 'iBuilder', 'DEGRADED'), component('c1', 'Ingreso', 'iBuilder'), component('c4', 'Correo', null)];
     expect(worstImpact(list)).toBe('DOWN');
     expect(worstImpact([])).toBeUndefined();
+    expect(worstImpact([{ impact: null }])).toBeUndefined(); // a maintenance says none
     expect(affectedLine(list)).toBe('iBuilder · App, Ingreso; Correo');
   });
 
@@ -76,6 +80,8 @@ describe('what a bulletin says', () => {
       { id: 'g2', name: 'Agilice', state: 'OPERATIONAL', open: 0 },
       { id: 'ungrouped', name: undefined, state: 'OPERATIONAL', open: 0 },
     ]);
+    const components = [{ ...catalog.components[0]!, state: 'MAINTENANCE' as const }, { ...catalog.components[0]!, id: 'c5' }];
+    expect(groupCards({ ...catalog, components }, []).at(-1)?.state).toBe('MAINTENANCE');
   });
 });
 
@@ -105,11 +111,13 @@ describe('the form of a draft', () => {
   });
 
   it('starts as an investigation that began now', () => {
-    expect(draftForm(Date.parse('2026-12-26T09:12:30.000Z'), 'UTC')).toEqual({ title: '', text: '', components: [], companyIds: null, stage: 'INVESTIGATING', day: '2026-12-26', time: '09:12' });
+    const empty = { day: '', from: '', to: '', endDay: '', seenDay: null };
+    expect(draftForm(Date.parse('2026-12-26T09:12:30.000Z'), 'UTC', 'INCIDENT')).toEqual({ kind: 'INCIDENT', title: '', text: '', components: [], companyIds: null, stage: 'INVESTIGATING', day: '2026-12-26', time: '09:12', window: empty });
   });
 
   it('reads a saved draft and sends it back as it was', () => {
     const bulletin = {
+      kind: 'INCIDENT',
       title: 'No se puede ingresar',
       draftText: 'Estamos mirando.',
       stage: 'IDENTIFIED',
@@ -118,6 +126,7 @@ describe('the form of a draft', () => {
       companies: null,
     } as unknown as Bulletin;
     expect(draftRequest(formOfBulletin(bulletin, 'UTC'), 'UTC')).toEqual({
+      kind: 'INCIDENT',
       title: 'No se puede ingresar',
       text: 'Estamos mirando.',
       stage: 'IDENTIFIED',
@@ -127,5 +136,51 @@ describe('the form of a draft', () => {
     });
     const forSome = (companies: Bulletin['companies']) => draftRequest(formOfBulletin({ ...bulletin, companies }, 'UTC'), 'UTC').audience;
     expect([forSome([{ id: 'e1', name: 'Norte' }]), forSome([])]).toEqual([{ kind: 'SOME', companyIds: ['e1'] }, { kind: 'SOME', companyIds: [] }]);
+  });
+});
+
+describe('when a maintenance is', () => {
+  const ZONE = 'America/Santiago';
+  const hours = (over: Partial<Parameters<typeof scheduleOf>[0]> = {}) => ({ day: '2027-01-02', from: '22:00', to: '23:30', endDay: '', seenDay: null, ...over });
+  const startsAt = '2027-01-03T01:00:00.000Z';
+
+  it.each([
+    ['on one day', hours(), { startsAt, endsAt: '2027-01-03T02:30:00.000Z', visibleFrom: null }],
+    ['past midnight', hours({ to: '02:00' }), { startsAt, endsAt: '2027-01-03T05:00:00.000Z', visibleFrom: null }],
+    ['a whole day', hours({ to: '22:00' }), { startsAt, endsAt: '2027-01-04T01:00:00.000Z', visibleFrom: null }],
+    ['until another day', hours({ endDay: '2027-01-04', to: '08:00' }), { startsAt, endsAt: '2027-01-04T11:00:00.000Z', visibleFrom: null }],
+    ['seen from a day on', hours({ seenDay: '2026-12-30' }), { startsAt, endsAt: '2027-01-03T02:30:00.000Z', visibleFrom: '2026-12-30T03:00:00.000Z' }],
+    ['not known yet', hours({ day: '', from: '', to: '' }), { startsAt: null, endsAt: null, visibleFrom: null }],
+  ])('is asked and read back the same: %s', (_, form, schedule) => {
+    expect(scheduleOf(form, ZONE)).toEqual(schedule);
+    expect(windowOf(schedule, ZONE)).toEqual(form);
+  });
+
+  const maintenance = {
+    kind: 'MAINTENANCE',
+    title: 'Mantención de documentos',
+    draftText: 'Vamos a ampliar el espacio.',
+    stage: 'SCHEDULED',
+    startedAt: null,
+    schedule: { startsAt: '2027-01-03T01:00:30.000Z', endsAt: '2027-01-03T02:30:00.000Z', visibleFrom: null },
+    components: [{ id: 'c3', name: 'Documentos', groupName: 'Agilice', impact: null, archived: false }],
+    companies: null,
+  } as unknown as Bulletin;
+  const said = { kind: 'MAINTENANCE', title: 'Mantención de documentos', audience: { kind: 'ALL' }, components: [{ componentId: 'c3' }] };
+
+  it('sends a draft with its hours, and neither a stage nor an impact', () => {
+    expect(draftRequest(formOfBulletin(maintenance, ZONE), ZONE)).toEqual({ ...said, text: 'Vamos a ampliar el espacio.', schedule: { startsAt, endsAt: '2027-01-03T02:30:00.000Z', visibleFrom: null } });
+  });
+
+  it('sends back the hours nobody touched as they were read, those moved, and nothing without one of them', () => {
+    const form = formOfBulletin(maintenance, ZONE);
+    expect(changeRequest({ ...form, title: ' Corregido ' }, maintenance, 3, ZONE)).toEqual({ ...said, expectedVersion: 3, title: 'Corregido', schedule: maintenance.schedule });
+    expect(changeRequest({ ...form, window: { ...form.window, to: '23:45' } }, maintenance, 3, ZONE)).toEqual({ ...said, expectedVersion: 3, schedule: { startsAt, endsAt: '2027-01-03T02:45:00.000Z', visibleFrom: null } });
+    expect(changeRequest({ ...form, window: { ...form.window, to: '' } }, maintenance, 3, ZONE)).toBeUndefined();
+  });
+
+  it('changes an incident by its title, its components and its companies only', () => {
+    const incident = { ...maintenance, kind: 'INCIDENT', schedule: null, stage: 'IDENTIFIED', components: [{ id: 'c1', name: 'Ingreso', groupName: 'iBuilder', impact: 'DOWN', archived: false }], companies: [{ id: 'e1', name: 'Norte' }] } as unknown as Bulletin;
+    expect(changeRequest(formOfBulletin(incident, ZONE), incident, 4, ZONE)).toEqual({ expectedVersion: 4, kind: 'INCIDENT', title: 'Mantención de documentos', audience: { kind: 'SOME', companyIds: ['e1'] }, components: [{ componentId: 'c1', impact: 'DOWN' }] });
   });
 });

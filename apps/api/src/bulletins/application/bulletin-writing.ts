@@ -50,7 +50,7 @@ const spelled = (id: string): string => canonicalUuid(id) ?? id;
 /** Any spelling of an id finds its component or its company. */
 const canonical = <T extends BulletinDescription>(input: T): T => ({
   ...input,
-  components: input.components.map((c) => ({ ...c, componentId: spelled(c.componentId) })),
+  components: (input.components as ReadonlyArray<{ readonly componentId: string }>).map((c) => ({ ...c, componentId: spelled(c.componentId) })),
   audience: input.audience.kind === 'ALL' ? input.audience : { kind: 'SOME', companyIds: input.audience.companyIds.map(spelled) },
 });
 
@@ -159,7 +159,7 @@ export class CorrectBulletinUpdate {
   }
 }
 
-/** The title, the components and the companies of a published one; of a resolved one, its title. */
+/** The title, the components, the companies and, of a maintenance, the hours of a published one; of a closed one, its title. */
 export class ChangeBulletin {
   constructor(private readonly deps: BulletinWritingDeps) {}
 

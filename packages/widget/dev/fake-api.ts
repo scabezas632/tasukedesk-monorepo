@@ -127,6 +127,7 @@ export function demoBulletin(name: FakeIncident, now: Date): CustomerBulletin {
       stage: updates[0]?.[0] ?? 'INVESTIGATING',
       components,
       startedAt,
+      schedule: null,
       publishedAt: startedAt,
       closedAt,
       updates: updates.map(([stage, minutes, text], index) => ({ id: `${id.slice(0, -2)}${index + 10}`, stage, text, at: minutesBefore(now, minutes), edited: false })),

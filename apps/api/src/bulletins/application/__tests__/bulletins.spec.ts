@@ -11,7 +11,7 @@ import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { ConcurrencyError, InvalidListQueryError } from '../../../shared/kernel/domain-error.js';
 import { BulletinDraftLimitReachedError, BulletinNotAllowedError, BulletinNotFoundError, BulletinPublishedError, InvalidBulletinDataError } from '../../domain/bulletin.errors.js';
-import type { BulletinDraftInput } from '../../domain/bulletin.js';
+import type { IncidentDraftInput, MaintenanceDraftInput } from '../../domain/bulletin.js';
 import { ChangeBulletinDraft, ChangeBulletin, CorrectBulletinUpdate, CreateBulletinDraft, DiscardBulletinDraft, PostBulletinUpdate, PublishBulletin } from '../bulletin-writing.js';
 import type { BulletinWritingDeps } from '../bulletin-writing.js';
 import { GetBulletin, ListBulletinCompanies, ListBulletins, ListClosedBulletins } from '../bulletin-reading.js';
@@ -68,13 +68,19 @@ describe('the bulletins of an organization (ADR-0173 §2, §3, §9)', () => {
     [login, upload] = [await add('Ingreso'), await add('Documentos')];
   });
 
-  const draft = (over: Partial<BulletinDraftInput> = {}): BulletinDraftInput => ({ title: 'No se puede ingresar', components: [{ componentId: login, impact: 'DOWN' }], audience: { kind: 'ALL' }, startedAt: null, stage: 'INVESTIGATING', text: 'Estamos revisando.', ...over });
-  const create = async (over: Partial<BulletinDraftInput> = {}, actor = publisher) => (await new CreateBulletinDraft(deps).execute({ actor, draft: draft(over) })).unwrap().bulletinId;
-  const publish = async (over: Partial<BulletinDraftInput> = {}) => {
-    const bulletinId = await create(over);
+  const draft = (over: Partial<IncidentDraftInput> = {}): IncidentDraftInput => ({ kind: 'INCIDENT', title: 'No se puede ingresar', components: [{ componentId: login, impact: 'DOWN' }], audience: { kind: 'ALL' }, startedAt: null, stage: 'INVESTIGATING', text: 'Estamos revisando.', ...over });
+  const inHours = (hours: number): Date => new Date(clock.now().getTime() + hours * 3_600_000);
+  const maintenance = (over: Partial<MaintenanceDraftInput> = {}): MaintenanceDraftInput => ({
+    kind: 'MAINTENANCE', title: 'Mantención de documentos', components: [{ componentId: upload }], audience: { kind: 'ALL' }, schedule: { startsAt: inHours(48), endsAt: inHours(50), visibleFrom: null }, text: 'Vamos a ampliar el espacio.', ...over,
+  });
+  const createFrom = async (from: IncidentDraftInput | MaintenanceDraftInput, actor = publisher) => (await new CreateBulletinDraft(deps).execute({ actor, draft: from })).unwrap().bulletinId;
+  const create = (over: Partial<IncidentDraftInput> = {}, actor = publisher) => createFrom(draft(over), actor);
+  const publishFrom = async (from: IncidentDraftInput | MaintenanceDraftInput) => {
+    const bulletinId = await createFrom(from);
     (await new PublishBulletin(deps).execute({ actor: publisher, bulletinId, version: 1 })).unwrap();
     return bulletinId;
   };
+  const publish = (over: Partial<IncidentDraftInput> = {}) => publishFrom(draft(over));
   const resolve = (bulletinId: string, version = 2) => new PostBulletinUpdate(deps).execute({ actor: publisher, bulletinId, version, update: { stage: 'RESOLVED', text: 'Listo' } });
   const get = async (bulletinId: string) => (await new GetBulletin(deps).execute({ actor: publisher, bulletinId })).unwrap();
   const catalog = async () => (await new GetServiceCatalog(catalogDeps).execute({ actor: admin })).unwrap();
@@ -160,7 +166,7 @@ describe('the bulletins of an organization (ADR-0173 §2, §3, §9)', () => {
     expect(await get(id)).toEqual({
       id, version: 2, kind: 'INCIDENT', title: 'No se puede ingresar', stage: 'INVESTIGATING',
       components: [{ id: login, name: 'Ingreso', groupName: 'iBuilder', impact: 'DOWN', archived: false }, { id: upload, name: 'Documentos', groupName: 'iBuilder', impact: 'DEGRADED', archived: false }],
-      companies: null, startedAt: at, createdAt: at, createdBy: ada, publishedAt: at, closedAt: null, draftText: null,
+      companies: null, startedAt: at, schedule: null, createdAt: at, createdBy: ada, publishedAt: at, closedAt: null, draftText: null,
       updates: [{ id: expect.any(String) as string, stage: 'INVESTIGATING', text: 'Estamos revisando.', at, author: ada, editedAt: null }],
       widgets: [
         { kind: 'PRODUCT', id: DESK, name: 'Mesa de Ayuda', products: ['Mesa de Ayuda'], componentIds: [login, upload] },
@@ -168,6 +174,17 @@ describe('the bulletins of an organization (ADR-0173 §2, §3, §9)', () => {
       ],
     });
     expect((await get(await create())).draftText).toBe('Estamos revisando.');
+  });
+
+  it('shows a maintenance with its window, and moves it while it is open', async () => {
+    const id = await publishFrom(maintenance());
+    const schedule = { startsAt: inHours(48), endsAt: inHours(50), visibleFrom: null };
+    expect(await get(id)).toMatchObject({ kind: 'MAINTENANCE', stage: 'SCHEDULED', startedAt: null, schedule, components: [{ id: upload, name: 'Documentos', impact: null }] });
+    const moved = { ...schedule, endsAt: inHours(51), visibleFrom: inHours(24) };
+    const change = (description: IncidentDraftInput | MaintenanceDraftInput, version: number) => new ChangeBulletin(deps).execute({ actor: publisher, bulletinId: id, version, description });
+    (await change(maintenance({ components: [{ componentId: upload.toUpperCase() }], schedule: moved }), 2)).unwrap();
+    expect((await new ListBulletins(deps).execute({ actor: publisher })).unwrap().open).toMatchObject([{ id, kind: 'MAINTENANCE', schedule: moved }]);
+    expect((await change(draft(), 3)).unwrapErr()).toEqual(new InvalidBulletinDataError('kind'));
   });
 
   it('says which companies it is for, by their name, and only companies of the organization', async () => {
@@ -213,6 +230,20 @@ describe('the bulletins of an organization (ADR-0173 §2, §3, §9)', () => {
     expect(await states()).toEqual([['DOWN', 'DOWN', 'DEGRADED']]);
     (await resolve(down)).unwrap();
     expect(await states()).toEqual([['DEGRADED', 'DEGRADED', 'DEGRADED']]);
+  });
+
+  it('tells a component under maintenance from one that fails, only while somebody says that it is under way', async () => {
+    const states = async () => (await catalog()).groups.map((g) => [g.state, ...g.components.map((c) => c.state)]);
+    const id = await publishFrom(maintenance());
+    const post = (stage: 'IN_PROGRESS' | 'FINISHED', version: number) => new PostBulletinUpdate(deps).execute({ actor: publisher, bulletinId: id, version, update: { stage, text: 'x' } });
+    clock.advance({ seconds: 49 * 3600 });
+    expect(await states()).toEqual([['OPERATIONAL', 'OPERATIONAL', 'OPERATIONAL']]);
+    (await post('IN_PROGRESS', 2)).unwrap();
+    expect(await states()).toEqual([['MAINTENANCE', 'OPERATIONAL', 'MAINTENANCE']]);
+    await publish({ components: [{ componentId: login, impact: 'DEGRADED' }] });
+    expect(await states()).toEqual([['DEGRADED', 'DEGRADED', 'MAINTENANCE']]);
+    (await post('FINISHED', 3)).unwrap();
+    expect(await states()).toEqual([['DEGRADED', 'DEGRADED', 'OPERATIONAL']]);
   });
 
   it('archives a component that a bulletin names, even a draft or a closed one, and deletes any other', async () => {

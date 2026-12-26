@@ -14,8 +14,8 @@ export class CustomerBulletinsController {
   constructor(private readonly listBulletins: ListCustomerBulletins) {}
 
   /**
-   * The bulletins that affect what the customer's widget shows: the open ones first and then those resolved in the last 24 hours. Empty most of the time. A product draws its
-   * own banner with it.
+   * The bulletins that affect what the customer's widget shows, those closed in the last 24 hours too: the incidents and then the maintenances. Empty most of the time. A
+   * product draws its own banner with it.
    */
   @Get()
   @ApiOk(customerBulletinListSchema)
@@ -23,10 +23,11 @@ export class CustomerBulletinsController {
   async list(@CurrentContact() actor: ContactActor): Promise<CustomerBulletinList> {
     const bulletins = await this.listBulletins.execute({ actor });
     return {
-      items: bulletins.map(({ components, startedAt, publishedAt, closedAt, updates, ...bulletin }) => ({
+      items: bulletins.map(({ components, startedAt, schedule, publishedAt, closedAt, updates, ...bulletin }) => ({
         ...bulletin,
         components: [...components],
-        startedAt: startedAt.toISOString(),
+        startedAt: startedAt?.toISOString() ?? null,
+        schedule: schedule === null ? null : { startsAt: schedule.startsAt.toISOString(), endsAt: schedule.endsAt.toISOString() },
         publishedAt: publishedAt.toISOString(),
         closedAt: closedAt?.toISOString() ?? null,
         updates: updates.map((update) => ({ ...update, at: update.at.toISOString() })),

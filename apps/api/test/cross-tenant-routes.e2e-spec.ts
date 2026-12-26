@@ -68,7 +68,7 @@ const B_PERSONAL_ACCESS_TOKEN_NAME = 'canary-b-personal-token';
 const UNKNOWN_REFERENCE = 422;
 /** A bulletin (ADR-0173 §2) that names this component, for every company or only for this one. */
 const hijackedBulletin = (componentId: string, companyId?: string) => ({
-  title: 'Hijack', components: [{ componentId, impact: 'DOWN' }], audience: companyId === undefined ? { kind: 'ALL' } : { kind: 'SOME', companyIds: [companyId] }, startedAt: null, stage: 'INVESTIGATING', text: 'Hijack',
+  kind: 'INCIDENT', title: 'Hijack', components: [{ componentId, impact: 'DOWN' }], audience: companyId === undefined ? { kind: 'ALL' } : { kind: 'SOME', companyIds: [companyId] }, startedAt: null, stage: 'INVESTIGATING', text: 'Hijack',
 });
 /** A list of tickets with nothing in it. */
 const NO_TICKETS = { items: [], nextCursor: null };
@@ -1087,8 +1087,8 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'GET /v1/bulletins/{id}': (_, b) => [b.bulletinId, b.bulletinDraftId].map((id) => probe('attacker', 'GET', `/v1/bulletins/${id}`, NOT_FOUND)),
   'PUT /v1/bulletins/{id}': (a, b) => {
     const change = (companyId?: string) => {
-      const { title, components, audience } = hijackedBulletin(a.serviceComponentId, companyId);
-      return { expectedVersion: 2, title, components, audience };
+      const { kind, title, components, audience } = hijackedBulletin(a.serviceComponentId, companyId);
+      return { expectedVersion: 2, kind, title, components, audience };
     };
     return [probe('attacker', 'PUT', `/v1/bulletins/${b.bulletinId}`, NOT_FOUND, change()), probe('attacker', 'PUT', `/v1/bulletins/${a.bulletinId}`, UNKNOWN_REFERENCE, change(b.companyId))];
   },

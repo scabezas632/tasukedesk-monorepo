@@ -3039,6 +3039,7 @@ export type BulletinKind = typeof BulletinKind[keyof typeof BulletinKind];
 
 export const BulletinKind = {
   INCIDENT: 'INCIDENT',
+  MAINTENANCE: 'MAINTENANCE',
 } as const;
 
 export type BulletinStage = typeof BulletinStage[keyof typeof BulletinStage];
@@ -3049,6 +3050,9 @@ export const BulletinStage = {
   IDENTIFIED: 'IDENTIFIED',
   MONITORING: 'MONITORING',
   RESOLVED: 'RESOLVED',
+  SCHEDULED: 'SCHEDULED',
+  IN_PROGRESS: 'IN_PROGRESS',
+  FINISHED: 'FINISHED',
 } as const;
 
 export type BulletinWidgetsItemKind = typeof BulletinWidgetsItemKind[keyof typeof BulletinWidgetsItemKind];
@@ -3075,7 +3079,10 @@ export interface BulletinCompany {
   name: string;
 }
 
-export type BulletinComponentImpact = typeof BulletinComponentImpact[keyof typeof BulletinComponentImpact];
+/**
+ * @nullable
+ */
+export type BulletinComponentImpact = typeof BulletinComponentImpact[keyof typeof BulletinComponentImpact] | null;
 
 
 export const BulletinComponentImpact = {
@@ -3089,6 +3096,7 @@ export interface BulletinComponent {
   groupName: string | null;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
+  /** @nullable */
   impact: BulletinComponentImpact;
   name: string;
 }
@@ -3100,6 +3108,24 @@ export interface BulletinPerson {
   displayName: string | null;
 }
 
+export interface BulletinSchedule {
+  /**
+     * @nullable
+     * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+     */
+  endsAt: string | null;
+  /**
+     * @nullable
+     * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+     */
+  startsAt: string | null;
+  /**
+     * @nullable
+     * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+     */
+  visibleFrom: string | null;
+}
+
 export type BulletinUpdateStage = typeof BulletinUpdateStage[keyof typeof BulletinUpdateStage];
 
 
@@ -3108,6 +3134,9 @@ export const BulletinUpdateStage = {
   IDENTIFIED: 'IDENTIFIED',
   MONITORING: 'MONITORING',
   RESOLVED: 'RESOLVED',
+  SCHEDULED: 'SCHEDULED',
+  IN_PROGRESS: 'IN_PROGRESS',
+  FINISHED: 'FINISHED',
 } as const;
 
 export interface BulletinUpdate {
@@ -3147,6 +3176,7 @@ export interface Bulletin {
      * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
      */
   publishedAt: string | null;
+  schedule: BulletinSchedule | null;
   stage: BulletinStage;
   /**
      * @nullable
@@ -3179,6 +3209,7 @@ export type BulletinSummaryKind = typeof BulletinSummaryKind[keyof typeof Bullet
 
 export const BulletinSummaryKind = {
   INCIDENT: 'INCIDENT',
+  MAINTENANCE: 'MAINTENANCE',
 } as const;
 
 export type BulletinSummaryStage = typeof BulletinSummaryStage[keyof typeof BulletinSummaryStage];
@@ -3189,6 +3220,9 @@ export const BulletinSummaryStage = {
   IDENTIFIED: 'IDENTIFIED',
   MONITORING: 'MONITORING',
   RESOLVED: 'RESOLVED',
+  SCHEDULED: 'SCHEDULED',
+  IN_PROGRESS: 'IN_PROGRESS',
+  FINISHED: 'FINISHED',
 } as const;
 
 export interface BulletinSummary {
@@ -3216,6 +3250,7 @@ export interface BulletinSummary {
      * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
      */
   publishedAt: string | null;
+  schedule: BulletinSchedule | null;
   stage: BulletinSummaryStage;
   /**
      * @nullable
@@ -4716,34 +4751,16 @@ export interface CreateAutomationRuleRequest {
   trigger: AutomationTrigger;
 }
 
-export type CreateBulletinRequestComponentsItemImpact = typeof CreateBulletinRequestComponentsItemImpact[keyof typeof CreateBulletinRequestComponentsItemImpact];
-
-
-export const CreateBulletinRequestComponentsItemImpact = {
-  DEGRADED: 'DEGRADED',
-  DOWN: 'DOWN',
-} as const;
-
-export type CreateBulletinRequestComponentsItem = {
-  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
-  componentId: string;
-  impact: CreateBulletinRequestComponentsItemImpact;
-};
-
-export type CreateBulletinRequestStage = typeof CreateBulletinRequestStage[keyof typeof CreateBulletinRequestStage];
-
-
-export const CreateBulletinRequestStage = {
-  INVESTIGATING: 'INVESTIGATING',
-  IDENTIFIED: 'IDENTIFIED',
-  MONITORING: 'MONITORING',
-} as const;
-
-export interface CreateBulletinRequest {
+export type CreateBulletinRequest = {
   audience: BulletinAudience;
   /** @maxItems 630 */
-  components: CreateBulletinRequestComponentsItem[];
-  stage: CreateBulletinRequestStage;
+  components: ({
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  componentId: string;
+  impact: 'DEGRADED' | 'DOWN';
+})[];
+  kind: 'INCIDENT';
+  stage: 'INVESTIGATING' | 'IDENTIFIED' | 'MONITORING';
   /**
      * @nullable
      * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
@@ -4756,7 +4773,39 @@ export interface CreateBulletinRequest {
      * @maxLength 150
      */
   title: string;
-}
+} | {
+  audience: BulletinAudience;
+  /** @maxItems 630 */
+  components: ({
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  componentId: string;
+})[];
+  kind: 'MAINTENANCE';
+  schedule: {
+  /**
+     * @nullable
+     * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+     */
+  endsAt: string | null;
+  /**
+     * @nullable
+     * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+     */
+  startsAt: string | null;
+  /**
+     * @nullable
+     * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+     */
+  visibleFrom: string | null;
+};
+  /** @maxLength 2000 */
+  text: string;
+  /**
+     * @minLength 1
+     * @maxLength 150
+     */
+  title: string;
+};
 
 export type CreateCannedResponseRequestScope = typeof CreateCannedResponseRequestScope[keyof typeof CreateCannedResponseRequestScope];
 
@@ -5737,7 +5786,10 @@ export interface CustomerAttachmentRules {
   maxMessageBytes: number;
 }
 
-export type CustomerBulletinComponentsItemImpact = typeof CustomerBulletinComponentsItemImpact[keyof typeof CustomerBulletinComponentsItemImpact];
+/**
+ * @nullable
+ */
+export type CustomerBulletinComponentsItemImpact = typeof CustomerBulletinComponentsItemImpact[keyof typeof CustomerBulletinComponentsItemImpact] | null;
 
 
 export const CustomerBulletinComponentsItemImpact = {
@@ -5748,6 +5800,7 @@ export const CustomerBulletinComponentsItemImpact = {
 export type CustomerBulletinComponentsItem = {
   /** @nullable */
   groupName: string | null;
+  /** @nullable */
   impact: CustomerBulletinComponentsItemImpact;
   name: string;
 };
@@ -5757,7 +5810,18 @@ export type CustomerBulletinKind = typeof CustomerBulletinKind[keyof typeof Cust
 
 export const CustomerBulletinKind = {
   INCIDENT: 'INCIDENT',
+  MAINTENANCE: 'MAINTENANCE',
 } as const;
+
+/**
+ * @nullable
+ */
+export type CustomerBulletinSchedule = {
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  endsAt: string;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  startsAt: string;
+} | null;
 
 export type CustomerBulletinStage = typeof CustomerBulletinStage[keyof typeof CustomerBulletinStage];
 
@@ -5767,6 +5831,9 @@ export const CustomerBulletinStage = {
   IDENTIFIED: 'IDENTIFIED',
   MONITORING: 'MONITORING',
   RESOLVED: 'RESOLVED',
+  SCHEDULED: 'SCHEDULED',
+  IN_PROGRESS: 'IN_PROGRESS',
+  FINISHED: 'FINISHED',
 } as const;
 
 export type CustomerBulletinUpdatesItemStage = typeof CustomerBulletinUpdatesItemStage[keyof typeof CustomerBulletinUpdatesItemStage];
@@ -5777,6 +5844,9 @@ export const CustomerBulletinUpdatesItemStage = {
   IDENTIFIED: 'IDENTIFIED',
   MONITORING: 'MONITORING',
   RESOLVED: 'RESOLVED',
+  SCHEDULED: 'SCHEDULED',
+  IN_PROGRESS: 'IN_PROGRESS',
+  FINISHED: 'FINISHED',
 } as const;
 
 export type CustomerBulletinUpdatesItem = {
@@ -5801,9 +5871,14 @@ export interface CustomerBulletin {
   kind: CustomerBulletinKind;
   /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
   publishedAt: string;
+  /** @nullable */
+  schedule: CustomerBulletinSchedule;
   stage: CustomerBulletinStage;
-  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
-  startedAt: string;
+  /**
+     * @nullable
+     * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+     */
+  startedAt: string | null;
   title: string;
   updates: CustomerBulletinUpdatesItem[];
 }
@@ -6236,38 +6311,61 @@ export interface CustomerTopicList {
   items: CustomerTopic[];
 }
 
-export type DescribeBulletinRequestComponentsItemImpact = typeof DescribeBulletinRequestComponentsItemImpact[keyof typeof DescribeBulletinRequestComponentsItemImpact];
-
-
-export const DescribeBulletinRequestComponentsItemImpact = {
-  DEGRADED: 'DEGRADED',
-  DOWN: 'DOWN',
-} as const;
-
-export type DescribeBulletinRequestComponentsItem = {
-  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
-  componentId: string;
-  impact: DescribeBulletinRequestComponentsItemImpact;
-};
-
-export interface DescribeBulletinRequest {
+export type DescribeBulletinRequest = {
   audience: BulletinAudience;
   /**
      * @minItems 1
      * @maxItems 630
      */
-  components: DescribeBulletinRequestComponentsItem[];
+  components: ({
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  componentId: string;
+  impact: 'DEGRADED' | 'DOWN';
+})[];
   /**
      * @minimum 1
      * @maximum 9007199254740991
      */
   expectedVersion: number;
+  kind: 'INCIDENT';
   /**
      * @minLength 1
      * @maxLength 150
      */
   title: string;
-}
+} | {
+  audience: BulletinAudience;
+  /**
+     * @minItems 1
+     * @maxItems 630
+     */
+  components: ({
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  componentId: string;
+})[];
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     */
+  expectedVersion: number;
+  kind: 'MAINTENANCE';
+  schedule: {
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  endsAt: string;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  startsAt: string;
+  /**
+     * @nullable
+     * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+     */
+  visibleFrom: string | null;
+};
+  /**
+     * @minLength 1
+     * @maxLength 150
+     */
+  title: string;
+};
 
 export type DiscardTicketRequestReason = typeof DiscardTicketRequestReason[keyof typeof DiscardTicketRequestReason];
 
@@ -8813,6 +8911,9 @@ export const PostBulletinUpdateRequestStage = {
   IDENTIFIED: 'IDENTIFIED',
   MONITORING: 'MONITORING',
   RESOLVED: 'RESOLVED',
+  SCHEDULED: 'SCHEDULED',
+  IN_PROGRESS: 'IN_PROGRESS',
+  FINISHED: 'FINISHED',
 } as const;
 
 export interface PostBulletinUpdateRequest {
@@ -10316,39 +10417,21 @@ export interface SaveArticleTranslationRequest {
   title: string;
 }
 
-export type SaveBulletinDraftRequestComponentsItemImpact = typeof SaveBulletinDraftRequestComponentsItemImpact[keyof typeof SaveBulletinDraftRequestComponentsItemImpact];
-
-
-export const SaveBulletinDraftRequestComponentsItemImpact = {
-  DEGRADED: 'DEGRADED',
-  DOWN: 'DOWN',
-} as const;
-
-export type SaveBulletinDraftRequestComponentsItem = {
-  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
-  componentId: string;
-  impact: SaveBulletinDraftRequestComponentsItemImpact;
-};
-
-export type SaveBulletinDraftRequestStage = typeof SaveBulletinDraftRequestStage[keyof typeof SaveBulletinDraftRequestStage];
-
-
-export const SaveBulletinDraftRequestStage = {
-  INVESTIGATING: 'INVESTIGATING',
-  IDENTIFIED: 'IDENTIFIED',
-  MONITORING: 'MONITORING',
-} as const;
-
-export interface SaveBulletinDraftRequest {
+export type SaveBulletinDraftRequest = {
   audience: BulletinAudience;
   /** @maxItems 630 */
-  components: SaveBulletinDraftRequestComponentsItem[];
+  components: ({
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  componentId: string;
+  impact: 'DEGRADED' | 'DOWN';
+})[];
   /**
      * @minimum 1
      * @maximum 9007199254740991
      */
   expectedVersion: number;
-  stage: SaveBulletinDraftRequestStage;
+  kind: 'INCIDENT';
+  stage: 'INVESTIGATING' | 'IDENTIFIED' | 'MONITORING';
   /**
      * @nullable
      * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
@@ -10361,7 +10444,44 @@ export interface SaveBulletinDraftRequest {
      * @maxLength 150
      */
   title: string;
-}
+} | {
+  audience: BulletinAudience;
+  /** @maxItems 630 */
+  components: ({
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  componentId: string;
+})[];
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     */
+  expectedVersion: number;
+  kind: 'MAINTENANCE';
+  schedule: {
+  /**
+     * @nullable
+     * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+     */
+  endsAt: string | null;
+  /**
+     * @nullable
+     * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+     */
+  startsAt: string | null;
+  /**
+     * @nullable
+     * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+     */
+  visibleFrom: string | null;
+};
+  /** @maxLength 2000 */
+  text: string;
+  /**
+     * @minLength 1
+     * @maxLength 150
+     */
+  title: string;
+};
 
 export type SaveExamRequestQuestionsItemKind = typeof SaveExamRequestQuestionsItemKind[keyof typeof SaveExamRequestQuestionsItemKind];
 
@@ -10758,6 +10878,7 @@ export type ServiceCatalogComponentsItemState = typeof ServiceCatalogComponentsI
 
 export const ServiceCatalogComponentsItemState = {
   OPERATIONAL: 'OPERATIONAL',
+  MAINTENANCE: 'MAINTENANCE',
   DEGRADED: 'DEGRADED',
   DOWN: 'DOWN',
 } as const;
@@ -10776,6 +10897,7 @@ export type ServiceCatalogGroupsItemComponentsItemState = typeof ServiceCatalogG
 
 export const ServiceCatalogGroupsItemComponentsItemState = {
   OPERATIONAL: 'OPERATIONAL',
+  MAINTENANCE: 'MAINTENANCE',
   DEGRADED: 'DEGRADED',
   DOWN: 'DOWN',
 } as const;
@@ -10793,6 +10915,7 @@ export type ServiceCatalogGroupsItemState = typeof ServiceCatalogGroupsItemState
 
 export const ServiceCatalogGroupsItemState = {
   OPERATIONAL: 'OPERATIONAL',
+  MAINTENANCE: 'MAINTENANCE',
   DEGRADED: 'DEGRADED',
   DOWN: 'DOWN',
 } as const;

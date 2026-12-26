@@ -8,6 +8,7 @@ import { ConcurrencyError } from '../../../../shared/kernel/domain-error.js';
 import type { BulletinReader } from '../../../application/ports/bulletin.reader.js';
 import { Bulletin } from '../../../domain/bulletin.js';
 import type { BulletinRepository } from '../../../domain/bulletin.repository.js';
+import type { Schedule } from '../../../domain/schedule.js';
 
 export interface BulletinStoreHarness {
   readonly store: BulletinRepository & BulletinReader;
@@ -27,7 +28,7 @@ export function bulletinStoreContract(make: () => Promise<BulletinStoreHarness>)
   const ctx = () => contexts.create({ actor });
   const known = { component: () => true, company: () => true };
   const audience = { kind: 'SOME', companyIds: [NORTH] } as const;
-  const drafted = (text = 'Estamos revisando.') => Bulletin.draft({ title: 'No se puede ingresar', components: [{ componentId: LOGIN, impact: 'DOWN' }], audience: text === '' ? { kind: 'ALL' } : audience, startedAt: null, stage: 'INVESTIGATING', text }, known, ctx()).unwrap();
+  const drafted = (text = 'Estamos revisando.') => Bulletin.draft({ kind: 'INCIDENT', title: 'No se puede ingresar', components: [{ componentId: LOGIN, impact: 'DOWN' }], audience: text === '' ? { kind: 'ALL' } : audience, startedAt: null, stage: 'INVESTIGATING', text }, known, ctx()).unwrap();
   const published = () => {
     const bulletin = drafted();
     bulletin.publish(known.component, ctx()).unwrap();
@@ -38,6 +39,9 @@ export function bulletinStoreContract(make: () => Promise<BulletinStoreHarness>)
     bulletin.post({ stage: 'RESOLVED', text: 'Listo' }, ctx()).unwrap();
     return bulletin;
   };
+  const later = (hours: number) => new Date(clock.now().getTime() + hours * HOUR);
+  const maintenance = (schedule: Schedule = { startsAt: later(24), endsAt: later(25), visibleFrom: later(12) }) =>
+    Bulletin.draft({ kind: 'MAINTENANCE', title: 'Mantención de documentos', components: [{ componentId: LOGIN }], audience, schedule, text: 'Vamos a ampliar el espacio.' }, known, ctx()).unwrap();
   const fresh = async () => {
     const h = await make();
     await h.reset();
@@ -53,6 +57,19 @@ export function bulletinStoreContract(make: () => Promise<BulletinStoreHarness>)
     }
     expect(await events()).toEqual(['bulletins.bulletin-published', 'bulletins.bulletin-published', 'bulletins.bulletin-updated', 'bulletins.bulletin-closed']);
     expect((await store.findById(NOTHING)).isNone()).toBe(true);
+  });
+
+  it('reads back a maintenance with the hours it says, a draft without them and one told', async () => {
+    const { store } = await fresh();
+    const [sketch, told] = [maintenance({ startsAt: null, endsAt: null, visibleFrom: null }), maintenance()];
+    told.publish(known.component, ctx()).unwrap();
+    told.post({ stage: 'IN_PROGRESS', text: 'Empezamos.' }, ctx()).unwrap();
+    for (const bulletin of [sketch, told]) {
+      const snapshot = bulletin.toSnapshot();
+      await store.save(bulletin);
+      expect((await store.findById(bulletin.id)).unwrap().toSnapshot()).toEqual({ ...snapshot, version: 1 });
+    }
+    expect((await store.open())[0]).toMatchObject({ kind: 'MAINTENANCE', schedule: { startsAt: later(24), endsAt: later(25), visibleFrom: later(12) }, updates: [{ stage: 'IN_PROGRESS' }] });
   });
 
   it('refuses a stale write and a stale discard, writing nothing', async () => {

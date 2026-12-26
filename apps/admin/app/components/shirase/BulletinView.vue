@@ -102,7 +102,10 @@ watch([composing, correcting, open], () => emit('dirty', (open.value && composin
               class="side__row"
             >
               <span>{{ component.groupName === null ? component.name : `${component.groupName} · ${component.name}` }}</span>
-              <ImpactTag :state="component.impact" />
+              <ImpactTag
+                v-if="component.impact"
+                :state="component.impact"
+              />
             </li>
           </ul>
           <p

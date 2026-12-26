@@ -7,8 +7,9 @@ import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import { BulletinNotFoundError } from '../domain/bulletin.errors.js';
 import type { BulletinNotAllowedError } from '../domain/bulletin.errors.js';
-import type { BulletinKind, BulletinSnapshot, BulletinUpdateSnapshot, ComponentImpact, IncidentStage } from '../domain/bulletin.js';
+import type { BulletinKind, BulletinSnapshot, BulletinStage, BulletinUpdateSnapshot, ComponentImpact } from '../domain/bulletin.js';
 import type { BulletinRepository } from '../domain/bulletin.repository.js';
+import type { Schedule } from '../domain/schedule.js';
 import { ServiceCatalog } from '../domain/service-catalog.js';
 import type { ServiceCatalogRepository } from '../domain/service-catalog.repository.js';
 import { isSeenIn } from '../domain/visibility.js';
@@ -38,14 +39,15 @@ export interface AffectedComponentView {
   readonly id: string;
   readonly name: string;
   readonly groupName: string | null;
-  readonly impact: ComponentImpact;
+  /** `null` in a maintenance. */
+  readonly impact: ComponentImpact | null;
   /** It cannot be named any more: a draft that names it is not published until it leaves. */
   readonly archived: boolean;
 }
 
 export interface BulletinUpdateView {
   readonly id: string;
-  readonly stage: IncidentStage;
+  readonly stage: BulletinStage;
   readonly text: string;
   readonly at: Date;
   readonly author: BulletinPerson;
@@ -57,9 +59,10 @@ export interface BulletinRow {
   readonly version: number;
   readonly kind: BulletinKind;
   readonly title: string;
-  readonly stage: IncidentStage;
+  readonly stage: BulletinStage;
   readonly components: readonly AffectedComponentView[];
   readonly startedAt: Date | null;
+  readonly schedule: Schedule | null;
   readonly createdAt: Date;
   readonly createdBy: BulletinPerson;
   /** `null`: a draft, which only the panel sees. */
@@ -122,13 +125,13 @@ class BulletinNames {
     };
   }
 
-  private common({ id, version, kind, title, startedAt, createdAt, createdBy, publishedAt, closedAt, ...rest }: BulletinSnapshot): Omit<BulletinRow, 'companyCount' | 'lastUpdate'> {
-    const { stage } = (rest.updates.at(-1) ?? rest.draft) as { readonly stage: IncidentStage };
+  private common({ id, version, kind, title, startedAt, schedule, createdAt, createdBy, publishedAt, closedAt, ...rest }: BulletinSnapshot): Omit<BulletinRow, 'companyCount' | 'lastUpdate'> {
+    const { stage } = (rest.updates.at(-1) ?? rest.draft) as { readonly stage: BulletinStage };
     const components = rest.components.flatMap(({ componentId, impact }) => {
       const named = this.catalog.describe(componentId);
       return named === undefined ? [] : [{ id: componentId, ...named, impact }];
     });
-    return { id, version, kind, title, stage, components, startedAt, createdAt, createdBy: this.person(createdBy), publishedAt, closedAt };
+    return { id, version, kind, title, stage, components, startedAt, schedule, createdAt, createdBy: this.person(createdBy), publishedAt, closedAt };
   }
 
   private update({ authorId, ...update }: BulletinUpdateSnapshot): BulletinUpdateView {

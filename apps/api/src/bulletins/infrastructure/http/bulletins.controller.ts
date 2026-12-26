@@ -22,6 +22,7 @@ import type {
   BulletinPage,
   BulletinPageQuery,
   BulletinSaved,
+  BulletinSchedule,
   BulletinSummary,
   BulletinUpdate,
   ChangeBulletinRequest,
@@ -42,6 +43,7 @@ import { GetBulletin, ListBulletinCompanies, ListBulletins, ListClosedBulletins 
 import type { BulletinRow, BulletinUpdateView } from '../../application/bulletin-reading.js';
 import { ChangeBulletin, ChangeBulletinDraft, CorrectBulletinUpdate, CreateBulletinDraft, DiscardBulletinDraft, PostBulletinUpdate, PublishBulletin } from '../../application/bulletin-writing.js';
 import type { BulletinDraftInput } from '../../domain/bulletin.js';
+import type { Schedule } from '../../domain/schedule.js';
 
 /** Any text up to a bound: what is not a bulletin, or one of its updates, is "not found" (404). */
 const bulletinPath = z.object({ id: z.string().min(1).max(100) });
@@ -49,17 +51,23 @@ type BulletinPath = z.infer<typeof bulletinPath>;
 const updatePath = z.object({ id: z.string().min(1).max(100), updateId: z.string().min(1).max(100) });
 type UpdatePath = z.infer<typeof updatePath>;
 
-const updateOf = ({ at, editedAt, ...update }: BulletinUpdateView): BulletinUpdate => ({ ...update, at: at.toISOString(), editedAt: editedAt?.toISOString() ?? null });
-const commonOf = ({ components, startedAt, createdAt, publishedAt, closedAt, ...rest }: Omit<BulletinRow, 'companyCount' | 'lastUpdate'>) => ({
+const written = (instant: Date | null): string | null => instant?.toISOString() ?? null;
+const instant = (text: string | null): Date | null => (text === null ? null : new Date(text));
+const scheduleOf = ({ startsAt, endsAt, visibleFrom }: BulletinSchedule): Schedule => ({ startsAt: instant(startsAt), endsAt: instant(endsAt), visibleFrom: instant(visibleFrom) });
+
+const updateOf = ({ at, editedAt, ...update }: BulletinUpdateView): BulletinUpdate => ({ ...update, at: at.toISOString(), editedAt: written(editedAt) });
+const commonOf = ({ components, startedAt, schedule, createdAt, publishedAt, closedAt, ...rest }: Omit<BulletinRow, 'companyCount' | 'lastUpdate'>) => ({
   ...rest,
   components: [...components],
-  startedAt: startedAt?.toISOString() ?? null,
+  startedAt: written(startedAt),
+  schedule: schedule === null ? null : { startsAt: written(schedule.startsAt), endsAt: written(schedule.endsAt), visibleFrom: written(schedule.visibleFrom) },
   createdAt: createdAt.toISOString(),
-  publishedAt: publishedAt?.toISOString() ?? null,
-  closedAt: closedAt?.toISOString() ?? null,
+  publishedAt: written(publishedAt),
+  closedAt: written(closedAt),
 });
 const summaryOf = ({ companyCount, lastUpdate, ...row }: BulletinRow): BulletinSummary => ({ ...commonOf(row), companyCount, lastUpdate: lastUpdate === null ? null : updateOf(lastUpdate) });
-const draftOf = ({ startedAt, ...draft }: CreateBulletinRequest): BulletinDraftInput => ({ ...draft, startedAt: startedAt === null ? null : new Date(startedAt) });
+const draftOf = (draft: CreateBulletinRequest): BulletinDraftInput =>
+  draft.kind === 'INCIDENT' ? { ...draft, startedAt: instant(draft.startedAt) } : { ...draft, schedule: scheduleOf(draft.schedule) };
 
 /**
  * The bulletins of Shirase over HTTP for the agents (ADR-0173 §2, §9): an adapter that translates a request into a command with an identified actor (golden rule 3). The use
@@ -160,16 +168,16 @@ export class BulletinsController {
     return orProblem(await this.publishBulletin.execute({ actor, bulletinId: path.id, version: body.expectedVersion }));
   }
 
-  /** The title, the components and the companies of an open bulletin; of a resolved one, its title. */
+  /** The title, the components, the companies and, of a maintenance, the hours of an open bulletin; of a closed one, its title. */
   @Put(':id')
   @ApiOk(bulletinSavedSchema)
   @ApiProblems(401, 403, 404, 409, 422, 500)
   async change(@Param({ schema: bulletinPath }) path: BulletinPath, @Body({ schema: describeBulletinRequestSchema }) body: DescribeBulletinRequest, @CurrentActor() actor: AgentActorRef): Promise<BulletinSaved> {
-    const { expectedVersion, ...description } = body;
-    return orProblem(await this.changeBulletin.execute({ actor, bulletinId: path.id, version: expectedVersion, description }));
+    const description = body.kind === 'INCIDENT' ? body : { ...body, schedule: scheduleOf(body.schedule) };
+    return orProblem(await this.changeBulletin.execute({ actor, bulletinId: path.id, version: body.expectedVersion, description }));
   }
 
-  /** One more update, which sets the stage; `RESOLVED` closes the incident. */
+  /** One more update, which sets the stage: one of an incident or of a maintenance, as the bulletin is. `RESOLVED` and `FINISHED` close it. */
   @Post(':id/updates')
   @HttpCode(200)
   @ApiOk(bulletinSavedSchema)
@@ -179,7 +187,7 @@ export class BulletinsController {
     return orProblem(await this.postUpdate.execute({ actor, bulletinId: path.id, version: expectedVersion, update }));
   }
 
-  /** Corrects the text of an update, also once the incident is closed: the customers see it as edited. */
+  /** Corrects the text of an update, also once the bulletin is closed: the customers see it as edited. */
   @Put(':id/updates/:updateId')
   @ApiOk(bulletinSavedSchema)
   @ApiProblems(401, 403, 404, 409, 422, 500)

@@ -57,11 +57,11 @@ describe('events of the components (ADR-0173 §9)', () => {
 });
 
 describe('requests of the bulletins of Shirase (ADR-0173 §2)', () => {
-  const draft = { title: ' No se puede ingresar ', components: [{ componentId: ID, impact: 'DOWN' }], audience: { kind: 'ALL' }, startedAt: null, stage: 'INVESTIGATING', text: '' };
+  const draft = { kind: 'INCIDENT', title: ' No se puede ingresar ', components: [{ componentId: ID, impact: 'DOWN' }], audience: { kind: 'ALL' }, startedAt: null, stage: 'INVESTIGATING', text: '' };
 
   it('takes a draft that is not complete, but for its title, and never a resolved one', () => {
     expect(createBulletinRequestSchema.parse({ ...draft, components: [] })).toMatchObject({ title: 'No se puede ingresar', text: '' });
-    for (const wrong of [{ title: ' ' }, { title: 'x'.repeat(151) }, { text: 'x'.repeat(2001) }, { stage: 'RESOLVED' }, { startedAt: 'yesterday' }, { kind: 'INCIDENT' }]) {
+    for (const wrong of [{ title: ' ' }, { title: 'x'.repeat(151) }, { text: 'x'.repeat(2001) }, { stage: 'RESOLVED' }, { startedAt: 'yesterday' }, { kind: 'NEWS' }, { kind: undefined }, { schedule: null }]) {
       expect(createBulletinRequestSchema.safeParse({ ...draft, ...wrong }).success, JSON.stringify(wrong)).toBe(false);
     }
   });
@@ -70,14 +70,28 @@ describe('requests of the bulletins of Shirase (ADR-0173 §2)', () => {
     expect(postBulletinUpdateRequestSchema.safeParse({ expectedVersion: 2, stage: 'RESOLVED', text: 'Listo' }).success).toBe(true);
     expect(postBulletinUpdateRequestSchema.safeParse({ expectedVersion: 2, stage: 'RESOLVED', text: ' ' }).success).toBe(false);
     expect(postBulletinUpdateRequestSchema.safeParse({ stage: 'RESOLVED', text: 'Listo' }).success).toBe(false);
-    expect(describeBulletinRequestSchema.safeParse({ expectedVersion: 2, title: 'x', components: [], audience: { kind: 'ALL' } }).success).toBe(false);
+    expect(describeBulletinRequestSchema.safeParse({ expectedVersion: 2, kind: 'INCIDENT', title: 'x', components: [], audience: { kind: 'ALL' } }).success).toBe(false);
+  });
+
+  it('asks a maintenance when it is and never what fails, both hours once the customers see it', () => {
+    const schedule = { startsAt: '2027-01-03T01:00:00.000Z', endsAt: '2027-01-03T02:30:00.000Z', visibleFrom: null };
+    const description = { kind: 'MAINTENANCE', title: 'Mantención de documentos', components: [{ componentId: ID }], audience: { kind: 'ALL' }, schedule };
+    const maintenance = { ...description, text: '' };
+    const drafted = (over: object) => createBulletinRequestSchema.safeParse({ ...maintenance, ...over }).success;
+    expect([{}, { schedule: { startsAt: null, endsAt: null, visibleFrom: null } }, { schedule: { ...schedule, visibleFrom: schedule.startsAt } }].map(drafted)).toEqual([true, true, true]);
+    const wrong = [{ components: draft.components }, { stage: 'SCHEDULED' }, { startedAt: null }, { schedule: null }, { schedule: undefined }, { schedule: { startsAt: null, endsAt: null } }, { schedule: { ...schedule, endsAt: 'later' } }];
+    expect(wrong.map(drafted)).toEqual(Array(wrong.length).fill(false));
+    const described = (over: object) => describeBulletinRequestSchema.safeParse({ expectedVersion: 2, ...description, ...over }).success;
+    expect([{}, { schedule: { ...schedule, startsAt: null } }, { schedule: { ...schedule, endsAt: null } }, { components: [] }].map(described)).toEqual([true, false, false, false]);
+    for (const stage of ['SCHEDULED', 'IN_PROGRESS', 'FINISHED']) expect(postBulletinUpdateRequestSchema.safeParse({ expectedVersion: 2, stage, text: 'x' }).success).toBe(true);
   });
 
   it('says for every company or for which, never by leaving it out', () => {
     const parse = (audience: unknown) => createBulletinRequestSchema.safeParse({ ...draft, audience }).success;
     expect([{ kind: 'ALL' }, { kind: 'SOME', companyIds: [] }, { kind: 'SOME', companyIds: [ID] }].map(parse)).toEqual([true, true, true]);
     expect([undefined, null, { kind: 'SOME' }, { kind: 'ALL', companyIds: [ID] }, { kind: 'SOME', companyIds: ['x'] }, { kind: 'SOME', companyIds: Array(501).fill(ID) }].map(parse)).toEqual(Array(6).fill(false));
-    expect(describeBulletinRequestSchema.safeParse({ expectedVersion: 2, title: 'x', components: draft.components }).success).toBe(false);
-    expect(describeBulletinRequestSchema.safeParse({ expectedVersion: 2, title: 'x', components: draft.components, audience: { kind: 'SOME', companyIds: [] } }).success).toBe(true);
+    const described = { expectedVersion: 2, kind: 'INCIDENT', title: 'x', components: draft.components };
+    expect(describeBulletinRequestSchema.safeParse(described).success).toBe(false);
+    expect(describeBulletinRequestSchema.safeParse({ ...described, audience: { kind: 'SOME', companyIds: [] } }).success).toBe(true);
   });
 });

@@ -5335,7 +5335,8 @@
           },
           "kind": {
             "enum": [
-              "INCIDENT"
+              "INCIDENT",
+              "MAINTENANCE"
             ],
             "type": "string"
           },
@@ -5345,12 +5346,23 @@
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
             "type": "string"
           },
+          "schedule": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BulletinSchedule"
+              }
+            ],
+            "nullable": true
+          },
           "stage": {
             "enum": [
               "INVESTIGATING",
               "IDENTIFIED",
               "MONITORING",
-              "RESOLVED"
+              "RESOLVED",
+              "SCHEDULED",
+              "IN_PROGRESS",
+              "FINISHED"
             ],
             "type": "string"
           },
@@ -5428,6 +5440,7 @@
           "stage",
           "components",
           "startedAt",
+          "schedule",
           "createdAt",
           "createdBy",
           "publishedAt",
@@ -5569,6 +5582,7 @@
               "DEGRADED",
               "DOWN"
             ],
+            "nullable": true,
             "type": "string"
           },
           "name": {
@@ -5657,6 +5671,35 @@
         ],
         "type": "object"
       },
+      "BulletinSchedule": {
+        "additionalProperties": false,
+        "properties": {
+          "endsAt": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "startsAt": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "visibleFrom": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "startsAt",
+          "endsAt",
+          "visibleFrom"
+        ],
+        "type": "object"
+      },
       "BulletinSummary": {
         "additionalProperties": false,
         "properties": {
@@ -5693,7 +5736,8 @@
           },
           "kind": {
             "enum": [
-              "INCIDENT"
+              "INCIDENT",
+              "MAINTENANCE"
             ],
             "type": "string"
           },
@@ -5711,12 +5755,23 @@
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
             "type": "string"
           },
+          "schedule": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BulletinSchedule"
+              }
+            ],
+            "nullable": true
+          },
           "stage": {
             "enum": [
               "INVESTIGATING",
               "IDENTIFIED",
               "MONITORING",
-              "RESOLVED"
+              "RESOLVED",
+              "SCHEDULED",
+              "IN_PROGRESS",
+              "FINISHED"
             ],
             "type": "string"
           },
@@ -5743,6 +5798,7 @@
           "stage",
           "components",
           "startedAt",
+          "schedule",
           "createdAt",
           "createdBy",
           "publishedAt",
@@ -5779,7 +5835,10 @@
               "INVESTIGATING",
               "IDENTIFIED",
               "MONITORING",
-              "RESOLVED"
+              "RESOLVED",
+              "SCHEDULED",
+              "IN_PROGRESS",
+              "FINISHED"
             ],
             "type": "string"
           },
@@ -8746,70 +8805,160 @@
         "type": "object"
       },
       "CreateBulletinRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "audience": {
-            "$ref": "#/components/schemas/BulletinAudience"
-          },
-          "components": {
-            "items": {
-              "additionalProperties": false,
-              "properties": {
-                "componentId": {
-                  "format": "uuid",
-                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-                  "type": "string"
-                },
-                "impact": {
-                  "enum": [
-                    "DEGRADED",
-                    "DOWN"
-                  ],
-                  "type": "string"
-                }
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "audience": {
+                "$ref": "#/components/schemas/BulletinAudience"
               },
-              "required": [
-                "componentId",
-                "impact"
-              ],
-              "type": "object"
+              "components": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "componentId": {
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                      "type": "string"
+                    },
+                    "impact": {
+                      "enum": [
+                        "DEGRADED",
+                        "DOWN"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "componentId",
+                    "impact"
+                  ],
+                  "type": "object"
+                },
+                "maxItems": 630,
+                "type": "array"
+              },
+              "kind": {
+                "enum": [
+                  "INCIDENT"
+                ],
+                "type": "string"
+              },
+              "stage": {
+                "enum": [
+                  "INVESTIGATING",
+                  "IDENTIFIED",
+                  "MONITORING"
+                ],
+                "type": "string"
+              },
+              "startedAt": {
+                "format": "date-time",
+                "nullable": true,
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                "type": "string"
+              },
+              "text": {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              "title": {
+                "maxLength": 150,
+                "minLength": 1,
+                "type": "string"
+              }
             },
-            "maxItems": 630,
-            "type": "array"
-          },
-          "stage": {
-            "enum": [
-              "INVESTIGATING",
-              "IDENTIFIED",
-              "MONITORING"
+            "required": [
+              "kind",
+              "title",
+              "audience",
+              "components",
+              "startedAt",
+              "stage",
+              "text"
             ],
-            "type": "string"
+            "type": "object"
           },
-          "startedAt": {
-            "format": "date-time",
-            "nullable": true,
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
-            "type": "string"
-          },
-          "text": {
-            "maxLength": 2000,
-            "type": "string"
-          },
-          "title": {
-            "maxLength": 150,
-            "minLength": 1,
-            "type": "string"
+          {
+            "additionalProperties": false,
+            "properties": {
+              "audience": {
+                "$ref": "#/components/schemas/BulletinAudience"
+              },
+              "components": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "componentId": {
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "componentId"
+                  ],
+                  "type": "object"
+                },
+                "maxItems": 630,
+                "type": "array"
+              },
+              "kind": {
+                "enum": [
+                  "MAINTENANCE"
+                ],
+                "type": "string"
+              },
+              "schedule": {
+                "additionalProperties": false,
+                "properties": {
+                  "endsAt": {
+                    "format": "date-time",
+                    "nullable": true,
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                    "type": "string"
+                  },
+                  "startsAt": {
+                    "format": "date-time",
+                    "nullable": true,
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                    "type": "string"
+                  },
+                  "visibleFrom": {
+                    "format": "date-time",
+                    "nullable": true,
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "startsAt",
+                  "endsAt",
+                  "visibleFrom"
+                ],
+                "type": "object"
+              },
+              "text": {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              "title": {
+                "maxLength": 150,
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "title",
+              "audience",
+              "components",
+              "schedule",
+              "text"
+            ],
+            "type": "object"
           }
-        },
-        "required": [
-          "title",
-          "components",
-          "audience",
-          "startedAt",
-          "stage",
-          "text"
-        ],
-        "type": "object"
+        ]
       },
       "CreateCannedResponseRequest": {
         "additionalProperties": false,
@@ -10324,6 +10473,7 @@
                     "DEGRADED",
                     "DOWN"
                   ],
+                  "nullable": true,
                   "type": "string"
                 },
                 "name": {
@@ -10346,7 +10496,8 @@
           },
           "kind": {
             "enum": [
-              "INCIDENT"
+              "INCIDENT",
+              "MAINTENANCE"
             ],
             "type": "string"
           },
@@ -10355,17 +10506,42 @@
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
             "type": "string"
           },
+          "schedule": {
+            "additionalProperties": false,
+            "nullable": true,
+            "properties": {
+              "endsAt": {
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                "type": "string"
+              },
+              "startsAt": {
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "startsAt",
+              "endsAt"
+            ],
+            "type": "object"
+          },
           "stage": {
             "enum": [
               "INVESTIGATING",
               "IDENTIFIED",
               "MONITORING",
-              "RESOLVED"
+              "RESOLVED",
+              "SCHEDULED",
+              "IN_PROGRESS",
+              "FINISHED"
             ],
             "type": "string"
           },
           "startedAt": {
             "format": "date-time",
+            "nullable": true,
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
             "type": "string"
           },
@@ -10394,7 +10570,10 @@
                     "INVESTIGATING",
                     "IDENTIFIED",
                     "MONITORING",
-                    "RESOLVED"
+                    "RESOLVED",
+                    "SCHEDULED",
+                    "IN_PROGRESS",
+                    "FINISHED"
                   ],
                   "type": "string"
                 },
@@ -10421,6 +10600,7 @@
           "stage",
           "components",
           "startedAt",
+          "schedule",
           "publishedAt",
           "closedAt",
           "updates"
@@ -11277,56 +11457,146 @@
         "type": "string"
       },
       "DescribeBulletinRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "audience": {
-            "$ref": "#/components/schemas/BulletinAudience"
-          },
-          "components": {
-            "items": {
-              "additionalProperties": false,
-              "properties": {
-                "componentId": {
-                  "format": "uuid",
-                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-                  "type": "string"
-                },
-                "impact": {
-                  "enum": [
-                    "DEGRADED",
-                    "DOWN"
-                  ],
-                  "type": "string"
-                }
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "audience": {
+                "$ref": "#/components/schemas/BulletinAudience"
               },
-              "required": [
-                "componentId",
-                "impact"
-              ],
-              "type": "object"
+              "components": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "componentId": {
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                      "type": "string"
+                    },
+                    "impact": {
+                      "enum": [
+                        "DEGRADED",
+                        "DOWN"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "componentId",
+                    "impact"
+                  ],
+                  "type": "object"
+                },
+                "maxItems": 630,
+                "minItems": 1,
+                "type": "array"
+              },
+              "expectedVersion": {
+                "maximum": 9007199254740991,
+                "minimum": 1,
+                "type": "integer"
+              },
+              "kind": {
+                "enum": [
+                  "INCIDENT"
+                ],
+                "type": "string"
+              },
+              "title": {
+                "maxLength": 150,
+                "minLength": 1,
+                "type": "string"
+              }
             },
-            "maxItems": 630,
-            "minItems": 1,
-            "type": "array"
+            "required": [
+              "expectedVersion",
+              "kind",
+              "title",
+              "audience",
+              "components"
+            ],
+            "type": "object"
           },
-          "expectedVersion": {
-            "maximum": 9007199254740991,
-            "minimum": 1,
-            "type": "integer"
-          },
-          "title": {
-            "maxLength": 150,
-            "minLength": 1,
-            "type": "string"
+          {
+            "additionalProperties": false,
+            "properties": {
+              "audience": {
+                "$ref": "#/components/schemas/BulletinAudience"
+              },
+              "components": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "componentId": {
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "componentId"
+                  ],
+                  "type": "object"
+                },
+                "maxItems": 630,
+                "minItems": 1,
+                "type": "array"
+              },
+              "expectedVersion": {
+                "maximum": 9007199254740991,
+                "minimum": 1,
+                "type": "integer"
+              },
+              "kind": {
+                "enum": [
+                  "MAINTENANCE"
+                ],
+                "type": "string"
+              },
+              "schedule": {
+                "additionalProperties": false,
+                "properties": {
+                  "endsAt": {
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                    "type": "string"
+                  },
+                  "startsAt": {
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                    "type": "string"
+                  },
+                  "visibleFrom": {
+                    "format": "date-time",
+                    "nullable": true,
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "startsAt",
+                  "endsAt",
+                  "visibleFrom"
+                ],
+                "type": "object"
+              },
+              "title": {
+                "maxLength": 150,
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "expectedVersion",
+              "kind",
+              "title",
+              "audience",
+              "components",
+              "schedule"
+            ],
+            "type": "object"
           }
-        },
-        "required": [
-          "expectedVersion",
-          "title",
-          "components",
-          "audience"
-        ],
-        "type": "object"
+        ]
       },
       "DiscardTicketRequest": {
         "additionalProperties": false,
@@ -16346,7 +16616,10 @@
               "INVESTIGATING",
               "IDENTIFIED",
               "MONITORING",
-              "RESOLVED"
+              "RESOLVED",
+              "SCHEDULED",
+              "IN_PROGRESS",
+              "FINISHED"
             ],
             "type": "string"
           },
@@ -20144,76 +20417,172 @@
         "type": "object"
       },
       "SaveBulletinDraftRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "audience": {
-            "$ref": "#/components/schemas/BulletinAudience"
-          },
-          "components": {
-            "items": {
-              "additionalProperties": false,
-              "properties": {
-                "componentId": {
-                  "format": "uuid",
-                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-                  "type": "string"
-                },
-                "impact": {
-                  "enum": [
-                    "DEGRADED",
-                    "DOWN"
-                  ],
-                  "type": "string"
-                }
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "audience": {
+                "$ref": "#/components/schemas/BulletinAudience"
               },
-              "required": [
-                "componentId",
-                "impact"
-              ],
-              "type": "object"
+              "components": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "componentId": {
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                      "type": "string"
+                    },
+                    "impact": {
+                      "enum": [
+                        "DEGRADED",
+                        "DOWN"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "componentId",
+                    "impact"
+                  ],
+                  "type": "object"
+                },
+                "maxItems": 630,
+                "type": "array"
+              },
+              "expectedVersion": {
+                "maximum": 9007199254740991,
+                "minimum": 1,
+                "type": "integer"
+              },
+              "kind": {
+                "enum": [
+                  "INCIDENT"
+                ],
+                "type": "string"
+              },
+              "stage": {
+                "enum": [
+                  "INVESTIGATING",
+                  "IDENTIFIED",
+                  "MONITORING"
+                ],
+                "type": "string"
+              },
+              "startedAt": {
+                "format": "date-time",
+                "nullable": true,
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                "type": "string"
+              },
+              "text": {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              "title": {
+                "maxLength": 150,
+                "minLength": 1,
+                "type": "string"
+              }
             },
-            "maxItems": 630,
-            "type": "array"
-          },
-          "expectedVersion": {
-            "maximum": 9007199254740991,
-            "minimum": 1,
-            "type": "integer"
-          },
-          "stage": {
-            "enum": [
-              "INVESTIGATING",
-              "IDENTIFIED",
-              "MONITORING"
+            "required": [
+              "expectedVersion",
+              "kind",
+              "title",
+              "audience",
+              "components",
+              "startedAt",
+              "stage",
+              "text"
             ],
-            "type": "string"
+            "type": "object"
           },
-          "startedAt": {
-            "format": "date-time",
-            "nullable": true,
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
-            "type": "string"
-          },
-          "text": {
-            "maxLength": 2000,
-            "type": "string"
-          },
-          "title": {
-            "maxLength": 150,
-            "minLength": 1,
-            "type": "string"
+          {
+            "additionalProperties": false,
+            "properties": {
+              "audience": {
+                "$ref": "#/components/schemas/BulletinAudience"
+              },
+              "components": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "componentId": {
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "componentId"
+                  ],
+                  "type": "object"
+                },
+                "maxItems": 630,
+                "type": "array"
+              },
+              "expectedVersion": {
+                "maximum": 9007199254740991,
+                "minimum": 1,
+                "type": "integer"
+              },
+              "kind": {
+                "enum": [
+                  "MAINTENANCE"
+                ],
+                "type": "string"
+              },
+              "schedule": {
+                "additionalProperties": false,
+                "properties": {
+                  "endsAt": {
+                    "format": "date-time",
+                    "nullable": true,
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                    "type": "string"
+                  },
+                  "startsAt": {
+                    "format": "date-time",
+                    "nullable": true,
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                    "type": "string"
+                  },
+                  "visibleFrom": {
+                    "format": "date-time",
+                    "nullable": true,
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "startsAt",
+                  "endsAt",
+                  "visibleFrom"
+                ],
+                "type": "object"
+              },
+              "text": {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              "title": {
+                "maxLength": 150,
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "expectedVersion",
+              "kind",
+              "title",
+              "audience",
+              "components",
+              "schedule",
+              "text"
+            ],
+            "type": "object"
           }
-        },
-        "required": [
-          "expectedVersion",
-          "title",
-          "components",
-          "audience",
-          "startedAt",
-          "stage",
-          "text"
-        ],
-        "type": "object"
+        ]
       },
       "SaveExamRequest": {
         "additionalProperties": false,
@@ -20841,6 +21210,7 @@
                 "state": {
                   "enum": [
                     "OPERATIONAL",
+                    "MAINTENANCE",
                     "DEGRADED",
                     "DOWN"
                   ],
@@ -20882,6 +21252,7 @@
                       "state": {
                         "enum": [
                           "OPERATIONAL",
+                          "MAINTENANCE",
                           "DEGRADED",
                           "DOWN"
                         ],
@@ -20908,6 +21279,7 @@
                 "state": {
                   "enum": [
                     "OPERATIONAL",
+                    "MAINTENANCE",
                     "DEGRADED",
                     "DOWN"
                   ],

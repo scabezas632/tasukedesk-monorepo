@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { IncidentStage } from '../../utils/bulletins';
+import type { BulletinStage } from '../../utils/bulletins';
 import { computed, nextTick, onMounted, ref, useId, useTemplateRef, watch } from 'vue';
 import type { Bulletin } from '@tasuke/sdk';
 import type { SubmitBulletin } from '../../composables/useBulletins';
@@ -11,15 +11,15 @@ import UiInput from '../ui/UiInput.vue';
 import UiNotice from '../ui/UiNotice.vue';
 
 /**
- * ADR-0173 §2: one more update of an open incident: the stage it sets (any, back included) and what the customers read. «Resuelto» closes it, and the button says so. What is
- * typed stays whatever the incident read again says.
+ * ADR-0173 §2: one more update of an open bulletin: the stage it sets (any of its kind, back included) and what the customers read. The last one closes it, and the button says
+ * so. What is typed stays whatever the bulletin read again says.
  */
 const props = defineProps<{ bulletin: Bulletin; submit: SubmitBulletin; focus?: boolean }>();
 const emit = defineEmits<{ dirty: [dirty: boolean] }>();
 const { t, te } = useI18n();
 const id = useId();
 
-const picked = ref<IncidentStage>();
+const picked = ref<BulletinStage>();
 const stage = computed(() => picked.value ?? props.bulletin.stage);
 const text = ref('');
 const busy = ref(false);
@@ -72,7 +72,7 @@ async function publish(): Promise<void> {
     <fieldset class="composer__stages">
       <legend>{{ t('shirase.bulletins.detail.stage') }}</legend>
       <label
-        v-for="option in STAGES"
+        v-for="option in STAGES[bulletin.kind]"
         :key="option"
         class="composer__stage"
         :class="{ 'composer__stage--on': stage === option }"

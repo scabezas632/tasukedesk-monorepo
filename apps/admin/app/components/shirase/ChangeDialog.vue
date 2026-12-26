@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import type { Bulletin, ServiceCatalog } from '@tasuke/sdk';
+import type { Bulletin, BulletinComponent, ServiceCatalog } from '@tasuke/sdk';
 import type { SubmitBulletin } from '../../composables/useBulletins';
-import { BULLETIN_TITLE_MAX, companyAudience, companyIdsOf } from '../../utils/bulletins';
+import { BULLETIN_TITLE_MAX, changeRequest, formOfBulletin } from '../../utils/bulletins';
 import type { DraftForm } from '../../utils/bulletins';
+import { displayTimeZone } from '../../utils/format';
 import ConfigDialog from '../config/ConfigDialog.vue';
 import UiInput from '../ui/UiInput.vue';
 import UiNotice from '../ui/UiNotice.vue';
@@ -17,21 +18,18 @@ const props = defineProps<{ open: boolean; bulletin: Bulletin; catalog: ServiceC
 const emit = defineEmits<{ close: [] }>();
 const { t } = useI18n();
 
-const title = ref('');
-const components = ref<DraftForm['components']>([]);
+const zone = displayTimeZone();
+const form = ref<DraftForm>(formOfBulletin(props.bulletin, zone));
 const version = ref(1);
 const busy = ref(false);
 const code = ref<string>();
 const missing = ref(false);
 const resolved = computed(() => props.bulletin.closedAt !== null);
 
-const current = () => ({ title: props.bulletin.title, components: props.bulletin.components.map(({ id, impact }) => ({ componentId: id, impact })) });
 let shown = '';
 function fill(): void {
-  const read = current();
-  title.value = read.title;
-  components.value = read.components;
-  shown = JSON.stringify(read);
+  form.value = formOfBulletin(props.bulletin, zone);
+  shown = JSON.stringify(form.value);
 }
 
 watch(
@@ -46,18 +44,22 @@ watch(
   { immediate: true },
 );
 
+const fixedLine = ({ name, groupName, impact }: BulletinComponent): string =>
+  `${groupName === null ? name : `${groupName} · ${name}`}${impact === null ? '' : `: ${t(`shirase.bulletins.state.${impact}`)}`}`;
+
 async function save(): Promise<void> {
   if (busy.value) return;
-  missing.value = components.value.length === 0;
-  if (missing.value || title.value.trim() === '') return;
+  missing.value = form.value.components.length === 0;
+  const body = changeRequest(form.value, props.bulletin, version.value, zone);
+  if (missing.value || form.value.title.trim() === '' || body === undefined) return;
   busy.value = true;
   code.value = undefined;
-  const outcome = await props.submit({ kind: 'change', id: props.bulletin.id, body: { expectedVersion: version.value, title: title.value.trim(), components: components.value, audience: companyAudience(companyIdsOf(props.bulletin)) } });
+  const outcome = await props.submit({ kind: 'change', id: props.bulletin.id, body });
   busy.value = false;
   if (outcome.ok) return emit('close');
   code.value = outcome.code;
   version.value = props.bulletin.version;
-  if (JSON.stringify(current()) !== shown) fill();
+  if (JSON.stringify(formOfBulletin(props.bulletin, zone)) !== shown) fill();
 }
 </script>
 
@@ -73,10 +75,10 @@ async function save(): Promise<void> {
   >
     <template v-if="open">
       <UiInput
-        v-model="title"
+        v-model="form.title"
         data-part="change-title"
         :label="t('shirase.bulletins.editor.titleLabel')"
-        :error="title.trim() === '' ? t('shirase.bulletins.editor.titleRequired') : undefined"
+        :error="form.title.trim() === '' ? t('shirase.bulletins.editor.titleRequired') : undefined"
         :maxlength="BULLETIN_TITLE_MAX"
       />
       <div
@@ -91,13 +93,13 @@ async function save(): Promise<void> {
             v-for="component in bulletin.components"
             :key="component.id"
           >
-            {{ component.groupName === null ? component.name : `${component.groupName} · ${component.name}` }}: {{ t(`shirase.bulletins.state.${component.impact}`) }}
+            {{ fixedLine(component) }}
           </li>
         </ul>
       </div>
       <ComponentPicker
         v-else
-        v-model="components"
+        v-model="form.components"
         :catalog="catalog"
         :named="bulletin.components"
       />

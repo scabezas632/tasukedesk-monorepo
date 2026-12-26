@@ -8214,6 +8214,7 @@
       "back": "Back to the bulletins",
       "state": {
         "OPERATIONAL": "Operational",
+        "MAINTENANCE": "Under maintenance",
         "DEGRADED": "Having problems",
         "DOWN": "Down"
       },
@@ -8221,7 +8222,10 @@
         "INVESTIGATING": "Investigating",
         "IDENTIFIED": "Identified",
         "MONITORING": "Monitoring",
-        "RESOLVED": "Resolved"
+        "RESOLVED": "Resolved",
+        "SCHEDULED": "Scheduled",
+        "IN_PROGRESS": "In progress",
+        "FINISHED": "Finished"
       },
       "openCount": "No open incidents | 1 open incident | {count} open incidents",
       "groups": "State of each group",

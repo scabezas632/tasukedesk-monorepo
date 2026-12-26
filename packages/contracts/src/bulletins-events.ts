@@ -1,12 +1,19 @@
 import { z } from 'zod';
 
 const id = z.uuid();
-const incidentStage = z.enum(['INVESTIGATING', 'IDENTIFIED', 'MONITORING', 'RESOLVED']);
+/** Of an incident, and of a maintenance. */
+const stage = z.enum(['INVESTIGATING', 'IDENTIFIED', 'MONITORING', 'RESOLVED', 'SCHEDULED', 'IN_PROGRESS', 'FINISHED']);
 const groupFacts = z.strictObject({ componentGroupId: id });
 /** `componentGroupId`: the group the component is in, `null` for one without a group. */
 const componentFacts = z.strictObject({ componentId: id, componentGroupId: id.nullable() });
-/** What a published bulletin names and which companies it is for (`companyIds` with `SOME`). */
-const bulletinFacts = { bulletinId: id, componentIds: z.array(id), audience: z.enum(['ALL', 'SOME']), companyIds: z.array(id) };
+/** What a published bulletin names, which companies it is for (`companyIds` with `SOME`) and, only for a maintenance, when it is and since when the customers see it. */
+const bulletinFacts = {
+  bulletinId: id,
+  componentIds: z.array(id),
+  audience: z.enum(['ALL', 'SOME']),
+  companyIds: z.array(id),
+  schedule: z.strictObject({ startsAt: z.iso.datetime(), endsAt: z.iso.datetime(), visibleFrom: z.iso.datetime().nullable() }).nullable(),
+};
 
 /**
  * Payload contract of the bulletins events (outbox, ADR-0021, ADR-0173 §9). Ids and closed facts only: never the name nor the description of a group or a component, which a
@@ -26,12 +33,12 @@ export const bulletinsEventSchemas = {
   'bulletins.visibility-changed': z
     .strictObject({ componentGroupId: id.optional(), componentId: id.optional(), visibility: z.enum(['ALL', 'SOME']), widgetIds: z.array(id) })
     .refine(({ componentGroupId, componentId }) => (componentGroupId === undefined) !== (componentId === undefined)),
-  /** An incident reached the customers (ADR-0173 §2), with its stage, the components it names and the companies it is for; never its title nor its text. */
-  'bulletins.bulletin-published': z.strictObject({ ...bulletinFacts, kind: z.enum(['INCIDENT']), stage: incidentStage }),
-  'bulletins.bulletin-updated': z.strictObject({ bulletinId: id, updateId: id, stage: incidentStage }),
+  /** An incident or a maintenance was told to the customers (ADR-0173 §2); never its title nor its text. */
+  'bulletins.bulletin-published': z.strictObject({ ...bulletinFacts, kind: z.enum(['INCIDENT', 'MAINTENANCE']), stage }),
+  'bulletins.bulletin-updated': z.strictObject({ bulletinId: id, updateId: id, stage }),
   /** The text of an update that the customers had already read. */
   'bulletins.update-corrected': z.strictObject({ bulletinId: id, updateId: id }),
-  /** Its title, its components or who it is for, once published. */
+  /** Its title, its components, who it is for or when it is, once published. */
   'bulletins.bulletin-changed': z.strictObject(bulletinFacts),
   'bulletins.bulletin-closed': z.strictObject({ bulletinId: id }),
 } as const;

@@ -15,7 +15,7 @@ import type { Headers } from './support/ticketing-world.js';
 /**
  * The incidents of Shirase through the real app (ADR-0173 §2, §3, §9), as the agents work them. What another organization sees and changes is `cross-tenant-routes`.
  */
-describe('incidents through the app: /v1/bulletins', () => {
+describe('incidents and maintenances through the app: /v1/bulletins', () => {
   const world = configurationWorld();
   const { w } = world;
   const bulletins = '/v1/bulletins';
@@ -33,7 +33,7 @@ describe('incidents through the app: /v1/bulletins', () => {
     publisher = { Authorization: `Bearer ${(await w.app.get<AgentTokenIssuer>(AGENT_TOKENS).issue(agentId, TEST_TENANT_ID)).accessToken}` };
   });
 
-  const draft = (over: object = {}) => ({ title: 'No se puede ingresar', components: [{ componentId: login, impact: 'DOWN' }], audience: { kind: 'ALL' }, startedAt: null, stage: 'INVESTIGATING', text: 'Estamos revisando.', ...over });
+  const draft = (over: object = {}) => ({ kind: 'INCIDENT', title: 'No se puede ingresar', components: [{ componentId: login, impact: 'DOWN' }], audience: { kind: 'ALL' }, startedAt: null, stage: 'INVESTIGATING', text: 'Estamos revisando.', ...over });
   const create = async (who: Headers, over: object = {}): Promise<string> => bulletinCreatedSchema.parse((await w.as(w.http.post(bulletins), who).send(draft(over)).expect(201)).body).id;
   const send = (path: string, body: object, status = 200, who = publisher) => w.as(w.http.post(`${bulletins}/${path}`), who).send(body).expect(status);
   const read = async (id: string): Promise<Bulletin> => bulletinSchema.parse((await w.as(w.http.get(`${bulletins}/${id}`), publisher).expect(200)).body);
@@ -55,7 +55,7 @@ describe('incidents through the app: /v1/bulletins', () => {
     await send(`${id}/updates`, { expectedVersion: 3, stage: 'IDENTIFIED', text: 'Ya sabemos qué es.' });
     const [first] = published.updates;
     await w.as(w.http.put(`${bulletins}/${id}/updates/${first?.id}`), publisher).send({ expectedVersion: 4, text: 'Lo estamos revisando.' }).expect(200);
-    await w.as(w.http.put(`${bulletins}/${id}`), publisher).send({ expectedVersion: 5, title: 'Problemas para ingresar', components: [{ componentId: login, impact: 'DEGRADED' }], audience: { kind: 'ALL' } }).expect(200);
+    await w.as(w.http.put(`${bulletins}/${id}`), publisher).send({ expectedVersion: 5, kind: 'INCIDENT', title: 'Problemas para ingresar', components: [{ componentId: login, impact: 'DEGRADED' }], audience: { kind: 'ALL' } }).expect(200);
     await send(`${id}/updates`, { expectedVersion: 6, stage: 'RESOLVED', text: 'Ya funciona.' });
     const closed = await read(id);
     expect([closed.title, closed.updates.map((u) => [u.stage, u.text, u.editedAt !== null])]).toEqual([
@@ -70,6 +70,32 @@ describe('incidents through the app: /v1/bulletins', () => {
     const audited = await w.connection.collection('audit_entries').find({ aggregateType: 'Bulletin' }).sort({ occurredAt: 1, _id: 1 }).toArray();
     expect(audited.map((entry) => entry.eventType as string)).toEqual(['bulletins.bulletin-published', 'bulletins.bulletin-updated', 'bulletins.update-corrected', 'bulletins.bulletin-changed', 'bulletins.bulletin-updated', 'bulletins.bulletin-closed']);
     expect(JSON.stringify(audited)).not.toMatch(/ingresar|revisando|funciona/i); // ids and stages, never what was written
+  });
+
+  // ADR-0173 §2, §3: no hour changes its stage, and what stops on purpose is not what fails.
+  it('takes a maintenance from its plan to its end, moving its hours on the way', async () => {
+    const at = (hours: number) => new Date(w.clock.now().getTime() + hours * 3_600_000).toISOString();
+    const schedule = { startsAt: at(48), endsAt: at(50), visibleFrom: null };
+    const maintenance = { kind: 'MAINTENANCE', title: 'Mantención de ingreso', components: [{ componentId: login }], audience: { kind: 'ALL' }, schedule };
+    const text = 'Vamos a cambiar el servidor.';
+    const id = bulletinCreatedSchema.parse(
+      (await w.as(w.http.post(bulletins), publisher).send({ ...maintenance, schedule: { startsAt: null, endsAt: null, visibleFrom: null }, text }).expect(201)).body,
+    ).id;
+    expect((await send(`${id}/publish`, { expectedVersion: 1 }, 422)).body).toMatchObject({ code: 'BULLETIN_INCOMPLETE', missing: ['startsAt', 'endsAt'] });
+    const save = (over: object, status: number) => w.as(w.http.put(`${bulletins}/${id}/draft`), publisher).send({ expectedVersion: 1, ...maintenance, text, ...over }).expect(status);
+    expect(w.problem(await save({ schedule: { ...schedule, endsAt: schedule.startsAt } }, 422))).toMatchObject({ code: 'INVALID_BULLETIN_DATA', field: 'endsAt' });
+    await save({}, 200);
+    await send(`${id}/publish`, { expectedVersion: 2 });
+    expect(await read(id)).toMatchObject({ kind: 'MAINTENANCE', stage: 'SCHEDULED', startedAt: null, schedule, components: [{ name: 'Ingreso', impact: null }] });
+    expect((await loginState())?.state).toBe('OPERATIONAL');
+
+    const moved = { ...schedule, endsAt: at(51) };
+    await w.as(w.http.put(`${bulletins}/${id}`), publisher).send({ expectedVersion: 3, ...maintenance, schedule: moved }).expect(200);
+    expect(w.problem(await send(`${id}/updates`, { expectedVersion: 4, stage: 'IDENTIFIED', text: 'x' }, 422))).toMatchObject({ code: 'INVALID_BULLETIN_DATA', field: 'stage' });
+    await send(`${id}/updates`, { expectedVersion: 4, stage: 'IN_PROGRESS', text: 'Empezamos.' });
+    expect([(await loginState())?.state, (await board()).open.map((b) => b.schedule)]).toEqual(['MAINTENANCE', [moved]]);
+    await send(`${id}/updates`, { expectedVersion: 5, stage: 'FINISHED', text: 'Terminamos.' });
+    expect([(await loginState())?.state, (await board()).closedCount]).toEqual(['OPERATIONAL', 1]);
   });
 
   it('answers each refusal with its code', async () => {

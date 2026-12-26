@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import type { IncidentStage } from '../../utils/bulletins';
 import { computed, ref, useTemplateRef, watch } from 'vue';
 import type { Bulletin, ServiceCatalog } from '@tasuke/sdk';
 import type { BulletinAction, BulletinOutcome, SubmitBulletin } from '../../composables/useBulletins';
@@ -29,7 +28,7 @@ const emit = defineEmits<{ saved: [id: string]; published: [id: string]; discard
 const { t, te } = useI18n();
 
 const zone = displayTimeZone();
-const start = props.bulletin === undefined ? draftForm(props.now, zone) : formOfBulletin(props.bulletin, zone);
+const start = props.bulletin === undefined ? draftForm(props.now, zone, 'INCIDENT') : formOfBulletin(props.bulletin, zone);
 const form = ref<DraftForm>(start);
 const saved = ref(JSON.stringify(start));
 const dirty = computed(() => JSON.stringify(form.value) !== saved.value);
@@ -137,9 +136,9 @@ async function discard(): Promise<void> {
   emit('discarded');
 }
 
-const stageOptions = computed(() => STAGES.filter((stage) => stage !== 'RESOLVED').map((stage) => ({ value: stage, label: t(`shirase.bulletins.stage.${stage}`) })));
+const stageOptions = computed(() => STAGES.INCIDENT.filter((stage) => stage !== 'RESOLVED').map((stage) => ({ value: stage, label: t(`shirase.bulletins.stage.${stage}`) })));
 const setStage = (stage: string): void => {
-  form.value.stage = stage as Exclude<IncidentStage, 'RESOLVED'>;
+  form.value.stage = stage as DraftForm['stage'];
 };
 /** What refused the change: one that lost to whoever published it is told as published, since there is no draft left to save. */
 const refusal = computed(() => (code.value === 'CONCURRENT_MODIFICATION' && (props.bulletin?.publishedAt ?? null) !== null ? 'BULLETIN_PUBLISHED' : code.value));

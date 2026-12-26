@@ -26,8 +26,8 @@ function isList(value: unknown): value is CustomerBulletinList {
     value['items'].every(
       (item: unknown) =>
         isRecord(item) &&
-        [item['id'], item['kind'], item['title'], item['startedAt']].every(isText) &&
-        (item['closedAt'] === null || isText(item['closedAt'])) &&
+        [item['id'], item['kind'], item['title']].every(isText) &&
+        [item['startedAt'], item['closedAt']].every((at) => at === null || isText(at)) &&
         Array.isArray(item['components']) &&
         item['components'].every((component: unknown) => isRecord(component) && isText(component['name'])) &&
         Array.isArray(item['updates']) &&

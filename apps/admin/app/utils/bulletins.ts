@@ -1,12 +1,13 @@
-import type { AgentMe, Bulletin, BulletinAudience, BulletinSummary, CreateBulletinRequest, ServiceCatalog } from '@tasuke/sdk';
+import type { AgentMe, Bulletin, BulletinAudience, BulletinSchedule, BulletinSummary, CreateBulletinRequest, DescribeBulletinRequest, ServiceCatalog } from '@tasuke/sdk';
 import type { IconName } from '../components/ui/icons';
-import { dayOf, startOfDay } from './date-range';
+import { dayAfter, dayOf, startOfDay } from './date-range';
 import { formatDate, formatDateTime, UNKNOWN_DATE } from './format';
 import { widgetKey } from './service-catalog';
 
 /** The bulletins of Shirase (ADR-0173 §2, §3, §9) as the panel reads and asks them. The API decides; nothing here mounts anything. */
-export type IncidentStage = BulletinSummary['stage'];
-export type ComponentImpact = BulletinSummary['components'][number]['impact'];
+export type BulletinKind = BulletinSummary['kind'];
+export type BulletinStage = BulletinSummary['stage'];
+export type ComponentImpact = NonNullable<BulletinSummary['components'][number]['impact']>;
 export type ComponentState = ServiceCatalog['groups'][number]['state'];
 
 /** ADR-0173 §9: publishing, updating, correcting and closing are of the Publicador and of the administrator of the organization. The API says the same; this only hides what it refuses. */
@@ -15,16 +16,29 @@ export const mayPublish = (agent: AgentMe | undefined): boolean => agent !== und
 /** A draft reaches nobody: who publishes writes one, and any role in Desk above the Lector. */
 export const mayDraft = (agent: AgentMe | undefined): boolean => mayPublish(agent) || (agent?.memberships.some((membership) => membership.role !== 'VIEWER') ?? false);
 
-export const STAGES: readonly IncidentStage[] = ['INVESTIGATING', 'IDENTIFIED', 'MONITORING', 'RESOLVED'];
-export const STAGE_ICONS: Readonly<Record<IncidentStage, IconName>> = { INVESTIGATING: 'search', IDENTIFIED: 'lightbulb', MONITORING: 'eye', RESOLVED: 'check' };
-export const STATE_ICONS: Readonly<Record<ComponentState, IconName>> = { OPERATIONAL: 'check', DEGRADED: 'triangle-alert', DOWN: 'octagon-x' };
+/** Of each kind, in the usual order, which nothing imposes. The last one closes it. */
+export const STAGES = {
+  INCIDENT: ['INVESTIGATING', 'IDENTIFIED', 'MONITORING', 'RESOLVED'],
+  MAINTENANCE: ['SCHEDULED', 'IN_PROGRESS', 'FINISHED'],
+} as const satisfies Readonly<Record<BulletinKind, readonly BulletinStage[]>>;
+export const closesBulletin = (stage: BulletinStage): boolean => stage === 'RESOLVED' || stage === 'FINISHED';
+export const STAGE_ICONS: Readonly<Record<BulletinStage, IconName>> = {
+  INVESTIGATING: 'search',
+  IDENTIFIED: 'lightbulb',
+  MONITORING: 'eye',
+  RESOLVED: 'check',
+  SCHEDULED: 'calendar',
+  IN_PROGRESS: 'wrench',
+  FINISHED: 'check',
+};
+export const STATE_ICONS: Readonly<Record<ComponentState, IconName>> = { OPERATIONAL: 'check', MAINTENANCE: 'wrench', DEGRADED: 'triangle-alert', DOWN: 'octagon-x' };
 
 export const BULLETIN_TITLE_MAX = 150;
 export const BULLETIN_TEXT_MAX = 2000;
 
-export function worstImpact(components: readonly { readonly impact: ComponentImpact }[]): ComponentImpact | undefined {
-  if (components.length === 0) return undefined;
-  return components.some((component) => component.impact === 'DOWN') ? 'DOWN' : 'DEGRADED';
+/** `undefined` without components, and in a maintenance, which says no impact. */
+export function worstImpact(components: readonly { readonly impact: ComponentImpact | null }[]): ComponentImpact | undefined {
+  return (['DOWN', 'DEGRADED'] as const).find((impact) => components.some((component) => component.impact === impact));
 }
 
 /** «Grupo · Componente, Componente», one group after another; the ones without a group go by themselves. */
@@ -68,7 +82,7 @@ export interface GroupCard {
   readonly open: number;
 }
 
-const worstState = (states: readonly ComponentState[]): ComponentState => (states.includes('DOWN') ? 'DOWN' : states.includes('DEGRADED') ? 'DEGRADED' : 'OPERATIONAL');
+const worstState = (states: readonly ComponentState[]): ComponentState => (['DOWN', 'DEGRADED', 'MAINTENANCE'] as const).find((state) => states.includes(state)) ?? 'OPERATIONAL';
 
 /** One card per group of components, and one for those without a group, with how many open incidents name each. */
 export function groupCards(catalog: ServiceCatalog, open: readonly { readonly components: readonly { readonly id: string }[] }[]): GroupCard[] {
@@ -124,16 +138,32 @@ export function spansGroups(catalog: ServiceCatalog, componentIds: readonly stri
   return new Set(catalogEntries(catalog).filter((entry) => componentIds.includes(entry.id)).map((entry) => entry.groupId)).size > 1;
 }
 
+/** When a maintenance is, as its form asks it: `YYYY-MM-DD` and `HH:mm`, in the zone the panel shows dates in. */
+export interface MaintenanceWindow {
+  day: string;
+  from: string;
+  /** The first time the clock shows it after `from`, of the next day when it is not later, unless `endDay` says which day. */
+  to: string;
+  endDay: string;
+  /** The day its customers see it from; `null`: since it is published. */
+  seenDay: string | null;
+}
+
 export interface DraftForm {
+  kind: BulletinKind;
   title: string;
   text: string;
+  /** The impact is of an incident only. */
   components: { componentId: string; impact: ComponentImpact }[];
   /** The companies it is for; `null`: every one. With none it is a draft to finish. */
   companyIds: string[] | null;
-  stage: Exclude<IncidentStage, 'RESOLVED'>;
-  /** `YYYY-MM-DD` and `HH:mm`, in the zone the panel shows dates in; either empty: the draft does not say when it started. */
+  /** Of an incident. */
+  stage: Exclude<(typeof STAGES)['INCIDENT'][number], 'RESOLVED'>;
+  /** When an incident started, written as in the window; either empty: the draft does not say it. */
   day: string;
   time: string;
+  /** Of a maintenance. */
+  window: MaintenanceWindow;
 }
 
 const clockOf = (instant: number, timeZone: string): string => new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone }).format(new Date(instant));
@@ -153,30 +183,55 @@ export const companyAudience = (companyIds: readonly string[] | null): BulletinA
 
 export const companyIdsOf = ({ companies }: Pick<Bulletin, 'companies'>): string[] | null => companies?.map((company) => company.id) ?? null;
 
-export function draftForm(now: number, timeZone: string): DraftForm {
-  return { title: '', text: '', components: [], companyIds: null, stage: 'INVESTIGATING', day: dayOf(now, timeZone), time: clockOf(now, timeZone) };
+/** The day and the time of an instant in a zone, as the inputs write them; empty without one. */
+const written = (iso: string | null | undefined, timeZone: string): { day: string; time: string } =>
+  iso === null || iso === undefined ? { day: '', time: '' } : { day: dayOf(Date.parse(iso), timeZone), time: clockOf(Date.parse(iso), timeZone) };
+
+export function scheduleOf({ day, from, to, endDay, seenDay }: MaintenanceWindow, timeZone: string): BulletinSchedule {
+  const startsAt = instantOf(day, from, timeZone);
+  const nextDay = startsAt !== null && endDay === '' && to <= from;
+  return { startsAt, endsAt: instantOf(nextDay ? dayAfter(day) : endDay || day, to, timeZone), visibleFrom: seenDay === null ? null : instantOf(seenDay, '00:00', timeZone) };
+}
+
+export function windowOf(schedule: BulletinSchedule | null, timeZone: string): MaintenanceWindow {
+  const [start, end] = [written(schedule?.startsAt, timeZone), written(schedule?.endsAt, timeZone)];
+  const visibleFrom = schedule?.visibleFrom ?? null;
+  const form = { day: start.day || end.day, from: start.time, to: end.time, endDay: '', seenDay: visibleFrom === null ? null : written(visibleFrom, timeZone).day };
+  // The day it ends is only said when the two hours do not tell it.
+  return end.day === '' || scheduleOf(form, timeZone).endsAt?.slice(0, 16) === schedule?.endsAt?.slice(0, 16) ? form : { ...form, endDay: end.day };
+}
+
+export function draftForm(now: number, timeZone: string, kind: BulletinKind): DraftForm {
+  return { kind, title: '', text: '', components: [], companyIds: null, stage: 'INVESTIGATING', day: dayOf(now, timeZone), time: clockOf(now, timeZone), window: windowOf(null, timeZone) };
 }
 
 export function formOfBulletin(bulletin: Bulletin, timeZone: string): DraftForm {
-  const started = bulletin.startedAt === null ? undefined : Date.parse(bulletin.startedAt);
+  const started = written(bulletin.startedAt, timeZone);
   return {
+    kind: bulletin.kind,
     title: bulletin.title,
     text: bulletin.draftText ?? '',
-    components: bulletin.components.map(({ id, impact }) => ({ componentId: id, impact })),
+    components: bulletin.components.map(({ id, impact }) => ({ componentId: id, impact: impact ?? 'DEGRADED' })),
     companyIds: companyIdsOf(bulletin),
-    stage: bulletin.stage === 'RESOLVED' ? 'MONITORING' : bulletin.stage,
-    day: started === undefined ? '' : dayOf(started, timeZone),
-    time: started === undefined ? '' : clockOf(started, timeZone),
+    stage: (['INVESTIGATING', 'IDENTIFIED', 'MONITORING'] as const).find((stage) => stage === bulletin.stage) ?? 'INVESTIGATING',
+    ...started,
+    window: windowOf(bulletin.schedule, timeZone),
   };
 }
 
 export function draftRequest(form: DraftForm, timeZone: string): CreateBulletinRequest {
-  return {
-    title: form.title.trim(),
-    text: form.text.trim(),
-    stage: form.stage,
-    startedAt: instantOf(form.day, form.time, timeZone),
-    components: form.components.map((component) => ({ ...component })),
-    audience: companyAudience(form.companyIds),
-  };
+  const said = { title: form.title.trim(), text: form.text.trim(), audience: companyAudience(form.companyIds) };
+  return form.kind === 'INCIDENT'
+    ? { kind: 'INCIDENT', ...said, components: form.components.map((component) => ({ ...component })), stage: form.stage, startedAt: instantOf(form.day, form.time, timeZone) }
+    : { kind: 'MAINTENANCE', ...said, components: form.components.map(({ componentId }) => ({ componentId })), schedule: scheduleOf(form.window, timeZone) };
+}
+
+/** What a published one says from now on; `undefined` for a maintenance without one of its hours. Those nobody touched go back as `read` has them, not cut to the minute. */
+export function changeRequest(form: DraftForm, read: Bulletin, expectedVersion: number, timeZone: string): DescribeBulletinRequest | undefined {
+  const request = draftRequest(form, timeZone);
+  const { title, audience } = request;
+  if (request.kind === 'INCIDENT') return { expectedVersion, kind: 'INCIDENT', title, audience, components: request.components };
+  const untouched = JSON.stringify(form.window) === JSON.stringify(windowOf(read.schedule, timeZone));
+  const { startsAt, endsAt, visibleFrom } = (untouched ? read.schedule : null) ?? request.schedule;
+  return startsAt === null || endsAt === null ? undefined : { expectedVersion, kind: 'MAINTENANCE', title, audience, components: request.components, schedule: { startsAt, endsAt, visibleFrom } };
 }

@@ -5,10 +5,10 @@ import { configurationWorld } from './support/configuration-world.js';
 import type { Headers } from './support/ticketing-world.js';
 
 /**
- * What the customers read of the incidents through the real app (ADR-0173 §3, §4): only those of the systems their widget shows. In the installation the products are teams
+ * What the customers read of the bulletins through the real app (ADR-0173 §3, §4): only those of the systems their widget shows. In the installation the products are teams
  * that attend, not systems, so nothing here goes by the product of a ticket. Between organizations: `cross-tenant-routes`.
  */
-describe('incidents for the customers: GET /v1/me/bulletins', () => {
+describe('bulletins for the customers: GET /v1/me/bulletins', () => {
   const world = configurationWorld();
   const { w } = world;
   const path = '/v1/me/bulletins';
@@ -24,7 +24,7 @@ describe('incidents for the customers: GET /v1/me/bulletins', () => {
     return (await post('/v1/service-components', { name: `Ingreso a ${name}`, groupId })).id;
   };
   const draftFor = async (audience: BulletinAudience, title: string, ...components: string[]): Promise<string> =>
-    (await post('/v1/bulletins', { title, components: components.map((componentId) => ({ componentId, impact: 'DOWN' })), audience, startedAt: null, stage: 'INVESTIGATING', text: `${title}: lo revisamos.` })).id;
+    (await post('/v1/bulletins', { kind: 'INCIDENT', title, components: components.map((componentId) => ({ componentId, impact: 'DOWN' })), audience, startedAt: null, stage: 'INVESTIGATING', text: `${title}: lo revisamos.` })).id;
   const draft = (title: string, ...components: string[]) => draftFor({ kind: 'ALL' }, title, ...components);
   const publish = async (id: string): Promise<string> => {
     await post(`/v1/bulletins/${id}/publish`, { expectedVersion: 1 }, 200);
@@ -80,6 +80,20 @@ describe('incidents for the customers: GET /v1/me/bulletins', () => {
     // A day later it is gone.
     await w.connection.collection('bulletins').updateOne({}, { $set: { closedAt: new Date(w.clock.now().getTime() - 25 * 3_600_000) } });
     expect(await titles(await w.customer())).toEqual([]);
+  });
+
+  // ADR-0173 §2: whoever publishes a maintenance chooses since when the customers see it.
+  it('shows a maintenance with its hours, from the day that was chosen', async () => {
+    const at = (hours: number) => new Date(w.clock.now().getTime() + hours * 3_600_000).toISOString();
+    const componentId = await system('iBuilder', { kind: 'PRODUCT', id: w.productA });
+    const schedule = { startsAt: at(48), endsAt: at(50) };
+    const plan = async (title: string, visibleFrom: string | null) =>
+      publish((await post('/v1/bulletins', { kind: 'MAINTENANCE', title, components: [{ componentId }], audience: { kind: 'ALL' }, schedule: { ...schedule, visibleFrom }, text: `${title}: ampliamos el espacio.` })).id);
+    await plan('Ya se ve', null);
+    await plan('Se ve mañana', at(24));
+    const customer = await w.customer();
+    expect(await seenBy(customer)).toMatchObject([{ kind: 'MAINTENANCE', title: 'Ya se ve', stage: 'SCHEDULED', startedAt: null, schedule, components: [{ impact: null }] }]);
+    expect(JSON.stringify((await w.as(w.http.get(path), customer).expect(200)).body)).not.toContain('visibleFrom');
   });
 
   // ADR-0044: the widget reads it from the pages of the product.

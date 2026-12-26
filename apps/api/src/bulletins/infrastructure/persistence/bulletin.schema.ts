@@ -1,7 +1,7 @@
 import { Schema } from 'mongoose';
 import type { VersionedDoc } from '../../../shared/infrastructure/persistence/aggregate-writer.js';
 import type { Binary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
-import type { BulletinKind, ComponentImpact, IncidentStage } from '../../domain/bulletin.js';
+import type { BulletinKind, BulletinStage, ComponentImpact } from '../../domain/bulletin.js';
 
 export const BULLETINS_COLLECTION = 'bulletins';
 
@@ -15,18 +15,20 @@ export interface BulletinDoc extends VersionedDoc {
   state: BulletinState;
   kind: BulletinKind;
   title: string;
-  components: { componentId: Binary; impact: ComponentImpact }[];
+  components: { componentId: Binary; impact: ComponentImpact | null }[];
   audience: { kind: 'ALL' } | { kind: 'SOME'; companyIds: Binary[] };
   startedAt: Date | null;
-  draft: { stage: IncidentStage; text: string } | null;
-  updates: { id: Binary; stage: IncidentStage; text: string; at: Date; authorId: Binary; editedAt: Date | null }[];
+  schedule: { startsAt: Date | null; endsAt: Date | null; visibleFrom: Date | null } | null;
+  draft: { stage: BulletinStage; text: string } | null;
+  updates: { id: Binary; stage: BulletinStage; text: string; at: Date; authorId: Binary; editedAt: Date | null }[];
   createdBy: Binary;
   createdAt: Date;
   publishedAt: Date | null;
   closedAt: Date | null;
 }
 
-const STAGES = ['INVESTIGATING', 'IDENTIFIED', 'MONITORING', 'RESOLVED'];
+const STAGES = ['INVESTIGATING', 'IDENTIFIED', 'MONITORING', 'RESOLVED', 'SCHEDULED', 'IN_PROGRESS', 'FINISHED'];
+const hour = { type: Date, required: false, default: null };
 
 export const BulletinSchema = new Schema<BulletinDoc>(
   {
@@ -34,17 +36,18 @@ export const BulletinSchema = new Schema<BulletinDoc>(
     version: { type: Number, required: true },
     tenantId: { type: Schema.Types.UUID, required: true },
     state: { type: String, required: true, enum: ['DRAFT', 'OPEN', 'CLOSED'] },
-    kind: { type: String, required: true, enum: ['INCIDENT'] },
+    kind: { type: String, required: true, enum: ['INCIDENT', 'MAINTENANCE'] },
     title: { type: String, required: true },
     components: {
-      type: [new Schema({ componentId: { type: Schema.Types.UUID, required: true }, impact: { type: String, required: true, enum: ['DEGRADED', 'DOWN'] } }, { _id: false })],
+      type: [new Schema({ componentId: { type: Schema.Types.UUID, required: true }, impact: { type: String, required: false, default: null, enum: ['DEGRADED', 'DOWN', null] } }, { _id: false })],
       required: true,
     },
     audience: {
       type: new Schema({ kind: { type: String, required: true, enum: ['ALL', 'SOME'] }, companyIds: { type: [Schema.Types.UUID], required: false, default: undefined } }, { _id: false }),
       required: true,
     },
-    startedAt: { type: Date, required: false, default: null },
+    startedAt: hour,
+    schedule: { type: new Schema({ startsAt: hour, endsAt: hour, visibleFrom: hour }, { _id: false }), required: false, default: null },
     draft: { type: new Schema({ stage: { type: String, required: true, enum: STAGES }, text: { type: String, default: '' } }, { _id: false }), required: false, default: null },
     updates: {
       type: [

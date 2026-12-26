@@ -3,7 +3,7 @@ import { DomainError } from '../../shared/kernel/domain-error.js';
 /** A field of a bulletin that cannot be: names the field, never the value (golden rule 7). */
 export class InvalidBulletinDataError extends DomainError {
   readonly code = 'INVALID_BULLETIN_DATA';
-  constructor(readonly field: 'title' | 'text' | 'components' | 'audience' | 'stage' | 'startedAt') {
+  constructor(readonly field: 'kind' | 'title' | 'text' | 'components' | 'audience' | 'stage' | 'startedAt' | 'startsAt' | 'endsAt' | 'visibleFrom') {
     super(`Invalid bulletin data: ${field}`, { problemField: { field } });
   }
 }
@@ -11,7 +11,7 @@ export class InvalidBulletinDataError extends DomainError {
 /** A draft that cannot be published yet: everything it lacks at once. */
 export class BulletinIncompleteError extends DomainError {
   readonly code = 'BULLETIN_INCOMPLETE';
-  constructor(readonly missing: readonly ('components' | 'text' | 'audience')[]) {
+  constructor(readonly missing: readonly ('components' | 'text' | 'audience' | 'startsAt' | 'endsAt')[]) {
     super('The bulletin is not complete enough to be published', { problemMembers: { missing: [...missing] } });
   }
 }

@@ -40,6 +40,7 @@ const down: CustomerBulletin = {
     { name: 'App Onsite', groupName: null, impact: 'DEGRADED' },
   ],
   startedAt: '2026-12-26T09:12:00.000Z',
+  schedule: null,
   publishedAt: '2026-12-26T09:12:00.000Z',
   closedAt: null,
   updates: [update(2, 'IDENTIFIED', '2026-12-26T10:40:00.000Z', 'Encontramos la causa.', true), update(1, 'INVESTIGATING', '2026-12-26T09:12:00.000Z', 'Estamos buscando <b>la causa</b>.')],
@@ -166,7 +167,7 @@ describe('the incidents on the home', () => {
   });
 
   it('tolerates a stage and an impact it does not know, and leaves out a kind it does not know', async () => {
-    stub(listed({ ...down, stage: 'NEW_STAGE', components: [{ name: 'Ingreso', groupName: null, impact: 'NEW_IMPACT' }], updates: [{ ...down.updates[0], stage: 'NEW_STAGE' }] }, { ...slow, kind: 'MAINTENANCE' }));
+    stub(listed({ ...down, stage: 'NEW_STAGE', components: [{ name: 'Ingreso', groupName: null, impact: 'NEW_IMPACT' }], updates: [{ ...down.updates[0], stage: 'NEW_STAGE' }] }, { ...slow, kind: 'NEWS', startedAt: null }));
     const element = await home();
     expect(text(part(element, 'bulletin-impact'))).toBe('Incidente');
     expect(text(part(element, 'bulletin-stage'))).toBe('10:40');

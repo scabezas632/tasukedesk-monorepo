@@ -3,7 +3,7 @@ import type { ComponentState } from '../../utils/bulletins';
 import { STATE_ICONS } from '../../utils/bulletins';
 import UiIcon from '../ui/UiIcon.vue';
 
-/** ADR-0173 §3: «Operativo», «Con problemas» or «Caído»: a mark and the word on the ground of its tone, never the colour alone. */
+/** ADR-0173 §3: «Operativo», «En mantención», «Con problemas» or «Caído»: a mark and the word on the ground of its tone, never the colour alone. */
 defineProps<{ state: ComponentState }>();
 const { t } = useI18n();
 </script>
@@ -47,6 +47,12 @@ const { t } = useI18n();
   --impact-ground: var(--color-success-bg);
   --impact-line: var(--color-success-line);
   color: var(--color-success-ink);
+}
+
+/* Planned, so it takes no tone of a problem. */
+.impact--maintenance {
+  --impact-ground: var(--color-surface);
+  --impact-line: var(--color-line-strong);
 }
 
 .impact--degraded {

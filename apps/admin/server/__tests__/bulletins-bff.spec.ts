@@ -25,7 +25,9 @@ const BULLETIN = '3d2f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a07';
 const UPDATE = '3d2f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a08';
 const COMPONENT = '3d2f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a09';
 const COMPANY = '3d2f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a0a';
-const draft = { title: 'No se puede ingresar', text: '', stage: 'INVESTIGATING', startedAt: null, components: [{ componentId: COMPONENT, impact: 'DOWN' }], audience: { kind: 'SOME', companyIds: [COMPANY] } };
+const draft = { kind: 'INCIDENT', title: 'No se puede ingresar', text: '', stage: 'INVESTIGATING', startedAt: null, components: [{ componentId: COMPONENT, impact: 'DOWN' }], audience: { kind: 'SOME', companyIds: [COMPANY] } };
+const schedule = { startsAt: '2027-01-03T01:00:00.000Z', endsAt: '2027-01-03T02:30:00.000Z', visibleFrom: null };
+const maintenance = { kind: 'MAINTENANCE', title: 'Mantención de documentos', components: [{ componentId: COMPONENT }], audience: { kind: 'ALL' }, schedule };
 
 let jar: Jar;
 beforeEach(async () => {
@@ -65,7 +67,10 @@ describe('the bulletins of Shirase', () => {
     ['PUT', `/api/bulletins/${BULLETIN}/draft`, `/v1/bulletins/${BULLETIN}/draft`, { expectedVersion: 1, ...draft }, 200, { version: 2 }],
     ['POST', `/api/bulletins/${BULLETIN}/discard`, `/v1/bulletins/${BULLETIN}/discard`, { expectedVersion: 1 }, 204, undefined],
     ['POST', `/api/bulletins/${BULLETIN}/publish`, `/v1/bulletins/${BULLETIN}/publish`, { expectedVersion: 1 }, 200, { version: 2 }],
-    ['PUT', `/api/bulletins/${BULLETIN}`, `/v1/bulletins/${BULLETIN}`, { expectedVersion: 2, title: 'Otro', components: draft.components, audience: { kind: 'ALL' } }, 200, { version: 3 }],
+    ['PUT', `/api/bulletins/${BULLETIN}`, `/v1/bulletins/${BULLETIN}`, { expectedVersion: 2, kind: 'INCIDENT', title: 'Otro', components: draft.components, audience: { kind: 'ALL' } }, 200, { version: 3 }],
+    ['POST', '/api/bulletins', '/v1/bulletins', { ...maintenance, schedule: { startsAt: null, endsAt: null, visibleFrom: null }, text: '' }, 201, { id: BULLETIN, version: 1 }],
+    ['PUT', `/api/bulletins/${BULLETIN}`, `/v1/bulletins/${BULLETIN}`, { expectedVersion: 2, ...maintenance }, 200, { version: 3 }],
+    ['POST', `/api/bulletins/${BULLETIN}/updates`, `/v1/bulletins/${BULLETIN}/updates`, { expectedVersion: 2, stage: 'IN_PROGRESS', text: 'Empezamos' }, 200, { version: 3 }],
     ['POST', `/api/bulletins/${BULLETIN}/updates`, `/v1/bulletins/${BULLETIN}/updates`, { expectedVersion: 2, stage: 'RESOLVED', text: 'Listo' }, 200, { version: 3 }],
     ['PUT', `/api/bulletins/${BULLETIN}/updates/${UPDATE}`, `/v1/bulletins/${BULLETIN}/updates/${UPDATE}`, { expectedVersion: 2, text: 'Corregido' }, 200, { version: 3 }],
   ] as const)('%s %s asks the API the same', async (method, route, path, body, status, answer) => {
@@ -79,6 +84,8 @@ describe('the bulletins of Shirase', () => {
   it('refuses a body that is not the shape of one, and an id that is not one, before asking the API', async () => {
     expect((await mutate(jar, 'POST', '/api/bulletins', { ...draft, stage: 'RESOLVED' })).status).toBe(422);
     for (const audience of [undefined, { kind: 'SOME' }, { kind: 'ALL', companyIds: [COMPANY] }, { kind: 'SOME', companyIds: ['nope'] }]) expect((await mutate(jar, 'POST', '/api/bulletins', { ...draft, audience })).status).toBe(422);
+    for (const wrong of [{ components: draft.components }, { schedule: null }, { stage: 'SCHEDULED' }]) expect((await mutate(jar, 'POST', '/api/bulletins', { ...maintenance, text: '', ...wrong })).status).toBe(422);
+    expect((await mutate(jar, 'PUT', `/api/bulletins/${BULLETIN}`, { expectedVersion: 2, ...maintenance, schedule: { ...schedule, endsAt: null } })).status).toBe(422);
     expect((await mutate(jar, 'POST', `/api/bulletins/${BULLETIN}/publish`, {})).status).toBe(422);
     expect((await mutate(jar, 'POST', `/api/bulletins/${BULLETIN}/updates`, { expectedVersion: 1, stage: 'IDENTIFIED', text: '' })).status).toBe(422);
     expect((await mutate(jar, 'POST', '/api/bulletins/nope/discard', { expectedVersion: 1 })).status).toBe(422);

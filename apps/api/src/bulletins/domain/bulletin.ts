@@ -16,6 +16,8 @@ import {
   BulletinUpdateNotFoundError,
   InvalidBulletinDataError,
 } from './bulletin.errors.js';
+import { copySchedule, sameSchedule, wrongHour } from './schedule.js';
+import type { Schedule } from './schedule.js';
 
 export const BULLETIN_PUBLISHED = 'bulletins.bulletin-published';
 export const BULLETIN_UPDATED = 'bulletins.bulletin-updated';
@@ -27,21 +29,26 @@ const MAX_TITLE = 150;
 const MAX_TEXT = 2000;
 export const MAX_BULLETIN_UPDATES = 200;
 
-/** ADR-0173 §2: what a bulletin is about. Maintenances arrive with their own delivery. */
-export type BulletinKind = 'INCIDENT';
-/** In the usual order, which nothing imposes: one being watched may go back to being investigated. */
+/** ADR-0173 §2: something fails now, or it will stop for a while on purpose. */
+export type BulletinKind = 'INCIDENT' | 'MAINTENANCE';
+/** Of each kind, in the usual order, which nothing imposes: one being watched may go back to being investigated. The last one closes it. */
 export type IncidentStage = 'INVESTIGATING' | 'IDENTIFIED' | 'MONITORING' | 'RESOLVED';
+export type MaintenanceStage = 'SCHEDULED' | 'IN_PROGRESS' | 'FINISHED';
+export type BulletinStage = IncidentStage | MaintenanceStage;
+const STAGES: Readonly<Record<BulletinKind, readonly BulletinStage[]>> = { INCIDENT: ['INVESTIGATING', 'IDENTIFIED', 'MONITORING', 'RESOLVED'], MAINTENANCE: ['SCHEDULED', 'IN_PROGRESS', 'FINISHED'] };
+const closes = (stage: BulletinStage): boolean => stage === 'RESOLVED' || stage === 'FINISHED';
 /** «Con problemas» or «Caído». */
 export type ComponentImpact = 'DEGRADED' | 'DOWN';
 
 export interface AffectedComponent {
   readonly componentId: string;
-  readonly impact: ComponentImpact;
+  /** Only an incident says it: `null` in a maintenance, which stops what works. */
+  readonly impact: ComponentImpact | null;
 }
 
 export interface BulletinUpdateSnapshot {
   readonly id: string;
-  readonly stage: IncidentStage;
+  readonly stage: BulletinStage;
   /** What the customer reads: never in events or logs. */
   readonly text: string;
   readonly at: Date;
@@ -57,10 +64,12 @@ export interface BulletinSnapshot {
   readonly title: string;
   readonly components: readonly AffectedComponent[];
   readonly audience: Audience;
-  /** When it started to fail; a draft may not say it. */
+  /** When it started to fail: a draft may not say it, and a maintenance never does. */
   readonly startedAt: Date | null;
+  /** Only of a maintenance, with both of its hours once it is published. */
+  readonly schedule: Schedule | null;
   /** The first message, while it is not published. */
-  readonly draft: { readonly stage: IncidentStage; readonly text: string } | null;
+  readonly draft: { readonly stage: BulletinStage; readonly text: string } | null;
   /** In the order they were published. */
   readonly updates: readonly BulletinUpdateSnapshot[];
   readonly createdBy: string;
@@ -69,20 +78,40 @@ export interface BulletinSnapshot {
   readonly closedAt: Date | null;
 }
 
-export interface BulletinDescription {
+interface Described {
   readonly title: string;
-  readonly components: readonly AffectedComponent[];
   readonly audience: Audience;
 }
 
-export interface BulletinDraftInput extends BulletinDescription {
+export interface IncidentDescription extends Described {
+  readonly kind: 'INCIDENT';
+  readonly components: ReadonlyArray<{ readonly componentId: string; readonly impact: ComponentImpact }>;
+}
+
+export interface MaintenanceDescription extends Described {
+  readonly kind: 'MAINTENANCE';
+  readonly components: ReadonlyArray<{ readonly componentId: string }>;
+  readonly schedule: Schedule;
+}
+
+/** What a bulletin says besides its updates. */
+export type BulletinDescription = IncidentDescription | MaintenanceDescription;
+
+export interface IncidentDraftInput extends IncidentDescription {
   readonly startedAt: Date | null;
   readonly stage: IncidentStage;
   readonly text: string;
 }
 
+/** It is born «Programada». */
+export interface MaintenanceDraftInput extends MaintenanceDescription {
+  readonly text: string;
+}
+
+export type BulletinDraftInput = IncidentDraftInput | MaintenanceDraftInput;
+
 export interface BulletinUpdateInput {
-  readonly stage: IncidentStage;
+  readonly stage: BulletinStage;
   readonly text: string;
 }
 
@@ -102,21 +131,34 @@ function parseText(raw: string, required: boolean): Result<string, InvalidBullet
 /** Each once, and all of them known. */
 const nameable = (ids: readonly string[], known: (id: string) => boolean): boolean => new Set(ids).size === ids.length && ids.every(known);
 
-function parseDescription({ title: raw, components, audience }: BulletinDescription, known: Nameable): Result<BulletinDescription, InvalidBulletinDataError> {
-  const title = clean(raw);
+type Description = Pick<BulletinSnapshot, 'kind' | 'title' | 'components' | 'audience' | 'schedule'>;
+
+/** A description of either kind as a bulletin keeps it, not checked yet. */
+const asKept = (input: BulletinDescription): Description => ({
+  kind: input.kind,
+  title: clean(input.title),
+  components: input.kind === 'INCIDENT' ? input.components.map(({ componentId, impact }) => ({ componentId, impact })) : input.components.map(({ componentId }) => ({ componentId, impact: null })),
+  audience: copyAudience(input.audience),
+  schedule: input.kind === 'INCIDENT' ? null : copySchedule(input.schedule),
+});
+
+function check({ title, components, audience, schedule }: Description, known: Nameable): Result<void, InvalidBulletinDataError> {
   if (title === '' || characterCount(title) > MAX_TITLE) return Err(new InvalidBulletinDataError('title'));
   if (!nameable(components.map((c) => c.componentId), known.component)) return Err(new InvalidBulletinDataError('components'));
   if (audience.kind === 'SOME' && (audience.companyIds.length > MAX_AUDIENCE_COMPANIES || !nameable(audience.companyIds, known.company))) return Err(new InvalidBulletinDataError('audience'));
-  return Ok({ title, components: components.map(({ componentId, impact }) => ({ componentId, impact })), audience: copyAudience(audience) });
+  const wrong = schedule === null ? undefined : wrongHour(schedule);
+  return wrong === undefined ? Ok(undefined) : Err(new InvalidBulletinDataError(wrong));
 }
 
-function parseDraft(input: BulletinDraftInput, known: Nameable): Result<BulletinDescription & Pick<BulletinSnapshot, 'startedAt' | 'draft'>, InvalidBulletinDataError> {
-  const described = parseDescription(input, known);
-  if (described.isErr()) return described;
-  if (input.stage === 'RESOLVED') return Err(new InvalidBulletinDataError('stage')); // nothing to tell anybody
+function parseDraft(input: BulletinDraftInput, known: Nameable): Result<Description & Pick<BulletinSnapshot, 'startedAt' | 'draft'>, InvalidBulletinDataError> {
+  const description = asKept(input);
+  const checked = check(description, known);
+  if (checked.isErr()) return checked;
+  const { stage, startedAt } = input.kind === 'INCIDENT' ? input : { stage: 'SCHEDULED' as const, startedAt: null };
+  if (closes(stage)) return Err(new InvalidBulletinDataError('stage')); // nothing to tell anybody
   const text = parseText(input.text, false);
   if (text.isErr()) return text;
-  return Ok({ ...described.unwrap(), startedAt: input.startedAt, draft: { stage: input.stage, text: text.unwrap() } });
+  return Ok({ ...description, startedAt, draft: { stage, text: text.unwrap() } });
 }
 
 const sameComponents = (a: readonly AffectedComponent[], b: readonly AffectedComponent[]): boolean =>
@@ -129,23 +171,39 @@ const copy = (s: BulletinSnapshot): BulletinSnapshot => ({
   ...s,
   components: s.components.map((c) => ({ ...c })),
   audience: copyAudience(s.audience),
+  schedule: copySchedule(s.schedule),
   draft: s.draft === null ? null : { ...s.draft },
   updates: s.updates.map((u) => ({ ...u })),
 });
 
 /** A stored document that does not satisfy this is corruption, never a business outcome: loading it throws. The message names the rule and nothing of the data. */
-function assertSnapshotInvariants({ draft, updates, publishedAt, closedAt }: BulletinSnapshot): void {
+function assertSnapshotInvariants({ kind, components, startedAt, schedule, draft, updates, publishedAt, closedAt }: BulletinSnapshot): void {
   const broken = (rule: string): never => {
     throw new Error(`The bulletin snapshot breaks its invariants: ${rule}`);
   };
   if ((draft === null) !== (publishedAt !== null)) broken('a draft that is published, or neither');
   if ((updates.length > 0) !== (publishedAt !== null)) broken('updates without being published, or none when it is');
-  if ((closedAt !== null) !== (updates.at(-1)?.stage === 'RESOLVED')) broken('closed without being resolved, or the other way round');
+  if ((closedAt !== null) !== updates.slice(-1).some(({ stage }) => closes(stage))) broken('closed without its last stage, or the other way round');
+  const incident = kind === 'INCIDENT';
+  if (incident !== (schedule === null) || components.some(({ impact }) => incident !== (impact !== null)) || (!incident && startedAt !== null)) broken('an incident with what a maintenance has, or the other way round');
+  if ([...updates, ...(draft === null ? [] : [draft])].some(({ stage }) => !STAGES[kind].includes(stage))) broken('a stage of the other kind');
+  if (publishedAt !== null && schedule !== null && (schedule.startsAt === null || schedule.endsAt === null)) broken('a published maintenance without its hours');
 }
 
 /**
- * An incident told to the customers (ADR-0173 §2). It is born a draft, which only the panel sees; once published every update adds to the others and nothing is taken back: a
- * mistake is corrected, marked as edited, or the incident is closed. Resolving it closes it. Events carry ids and stages only.
+ * ADR-0173 §2: whether its customers see it by `now`. A maintenance waits for the day that was chosen, unless it begins before; one that is over before anybody could see it is
+ * never seen.
+ */
+export function isShown({ schedule, updates, publishedAt, closedAt }: Pick<BulletinSnapshot, 'schedule' | 'updates' | 'publishedAt' | 'closedAt'>, now: Date): boolean {
+  if (publishedAt === null) return false;
+  const until = closedAt ?? now;
+  return (schedule?.visibleFrom ?? publishedAt) <= until || updates.some(({ stage }) => stage === 'IN_PROGRESS');
+}
+
+/**
+ * An incident or a maintenance told to the customers (ADR-0173 §2). It is born a draft, which only the panel sees; once published every update adds to the others and nothing is
+ * taken back: a mistake is corrected, marked as edited, or the bulletin is closed, which its last stage does. No hour changes its stage: somebody says it. Events carry ids, stages
+ * and the hours of a maintenance only.
  */
 export class Bulletin extends AggregateRoot<string> {
   private constructor(private state: BulletinSnapshot) {
@@ -156,7 +214,7 @@ export class Bulletin extends AggregateRoot<string> {
     const parsed = parseDraft(input, known);
     if (parsed.isErr()) return parsed;
     const author = actorSummary(ctx.actor).id;
-    return Ok(new Bulletin({ id: ctx.nextId(), version: 0, kind: 'INCIDENT', ...parsed.unwrap(), updates: [], createdBy: author, createdAt: ctx.now, publishedAt: null, closedAt: null }));
+    return Ok(new Bulletin({ id: ctx.nextId(), version: 0, ...parsed.unwrap(), updates: [], createdBy: author, createdAt: ctx.now, publishedAt: null, closedAt: null }));
   }
 
   static fromSnapshot(snapshot: BulletinSnapshot): Bulletin {
@@ -172,7 +230,7 @@ export class Bulletin extends AggregateRoot<string> {
     return this.state.publishedAt !== null && this.state.closedAt === null;
   }
 
-  get stage(): IncidentStage {
+  get stage(): BulletinStage {
     return (this.state.updates.at(-1) ?? (this.state.draft as BulletinUpdateInput)).stage;
   }
 
@@ -189,31 +247,35 @@ export class Bulletin extends AggregateRoot<string> {
   }
 
   publish(known: Nameable['component'], ctx: DomainContext): Result<void, InvalidBulletinDataError | BulletinIncompleteError | BulletinPublishedError> {
-    const { draft, components, audience, kind } = this.state;
+    const { draft, components, audience, kind, schedule } = this.state;
     if (draft === null) return Err(new BulletinPublishedError());
-    const missing = [...(components.length === 0 ? ['components' as const] : []), ...(draft.text === '' ? ['text' as const] : []), ...(isForNobody(audience) ? ['audience' as const] : [])];
+    const lacks = { components: components.length === 0, text: draft.text === '', audience: isForNobody(audience), startsAt: schedule?.startsAt === null, endsAt: schedule?.endsAt === null };
+    const missing = (Object.keys(lacks) as (keyof typeof lacks)[]).filter((field) => lacks[field]);
     if (missing.length > 0) return Err(new BulletinIncompleteError(missing));
     if (!components.every((c) => known(c.componentId))) return Err(new InvalidBulletinDataError('components'));
-    const startedAt = this.state.startedAt ?? ctx.now;
-    if (startedAt > ctx.now) return Err(new InvalidBulletinDataError('startedAt'));
+    const endsAt = schedule?.endsAt ?? null;
+    if (endsAt !== null && endsAt <= ctx.now) return Err(new InvalidBulletinDataError('endsAt')); // it is over
+    const startedAt = kind === 'INCIDENT' ? (this.state.startedAt ?? ctx.now) : null;
+    if (startedAt !== null && startedAt > ctx.now) return Err(new InvalidBulletinDataError('startedAt'));
     this.state = { ...this.state, startedAt, draft: null, publishedAt: ctx.now, updates: [this.updateOf(draft, ctx)] };
     this.emit(BULLETIN_PUBLISHED, { kind, stage: draft.stage, ...this.facts() }, ctx);
     return Ok(undefined);
   }
 
-  /** One more update, which sets the stage. Resolving closes it. */
+  /** One more update, which sets the stage. The last stage of its kind closes it. */
   post(input: BulletinUpdateInput, ctx: DomainContext): Result<void, InvalidBulletinDataError | BulletinNotPublishedError | BulletinClosedError | BulletinUpdateLimitReachedError> {
     const open = this.assertOpen();
     if (open.isErr()) return open;
+    if (!STAGES[this.state.kind].includes(input.stage)) return Err(new InvalidBulletinDataError('stage'));
     const text = parseText(input.text, true);
     if (text.isErr()) return text;
-    // The last place is kept for resolving it: a bulletin that cannot be closed would stay with the customers.
-    const limit = input.stage === 'RESOLVED' ? MAX_BULLETIN_UPDATES : MAX_BULLETIN_UPDATES - 1;
+    // The last place is kept for closing it: a bulletin that cannot be closed would stay with the customers.
+    const limit = closes(input.stage) ? MAX_BULLETIN_UPDATES : MAX_BULLETIN_UPDATES - 1;
     if (this.state.updates.length >= limit) return Err(new BulletinUpdateLimitReachedError(MAX_BULLETIN_UPDATES));
     const update = this.updateOf({ stage: input.stage, text: text.unwrap() }, ctx);
-    this.state = { ...this.state, updates: [...this.state.updates, update], closedAt: input.stage === 'RESOLVED' ? ctx.now : null };
+    this.state = { ...this.state, updates: [...this.state.updates, update], closedAt: closes(input.stage) ? ctx.now : null };
     this.emit(BULLETIN_UPDATED, { updateId: update.id, stage: update.stage }, ctx);
-    if (input.stage === 'RESOLVED') this.emit(BULLETIN_CLOSED, {}, ctx);
+    if (closes(input.stage)) this.emit(BULLETIN_CLOSED, {}, ctx);
     return Ok(undefined);
   }
 
@@ -229,16 +291,19 @@ export class Bulletin extends AggregateRoot<string> {
     return Ok(undefined);
   }
 
-  /** The title, the components and the companies of an open one. Of a resolved one, which the customers still read for a day, only the title. */
+  /** Everything it says of an open one but its updates and its kind. Of a closed one, which the customers still read for a day, only the title. */
   describe(input: BulletinDescription, known: Nameable, ctx: DomainContext): Result<void, InvalidBulletinDataError | BulletinNotPublishedError | BulletinClosedError> {
-    const [open, onlyTitle] = [this.assertOpen(), sameComponents(input.components, this.state.components) && sameAudience(input.audience, this.state.audience)];
+    const [open, next, { state }] = [this.assertOpen(), asKept(input), this];
+    const onlyTitle = next.kind === state.kind && sameComponents(next.components, state.components) && sameAudience(next.audience, state.audience) && sameSchedule(next.schedule, state.schedule);
     if (open.isErr() && !(open.unwrapErr() instanceof BulletinClosedError && onlyTitle)) return open;
-    if (input.components.length === 0) return Err(new InvalidBulletinDataError('components'));
-    if (isForNobody(input.audience)) return Err(new InvalidBulletinDataError('audience'));
-    const parsed = parseDescription(input, this.keeping(known));
-    if (parsed.isErr()) return parsed;
-    if (onlyTitle && parsed.unwrap().title === this.state.title) return Ok(undefined);
-    this.state = { ...this.state, ...parsed.unwrap() };
+    if (next.kind !== state.kind) return Err(new InvalidBulletinDataError('kind'));
+    if (next.components.length === 0) return Err(new InvalidBulletinDataError('components'));
+    if (isForNobody(next.audience)) return Err(new InvalidBulletinDataError('audience'));
+    for (const hour of ['startsAt', 'endsAt'] as const) if (next.schedule?.[hour] === null) return Err(new InvalidBulletinDataError(hour));
+    const checked = check(next, this.keeping(known));
+    if (checked.isErr()) return checked;
+    if (onlyTitle && next.title === state.title) return Ok(undefined);
+    this.state = { ...state, ...next };
     this.emit(BULLETIN_CHANGED, this.facts(), ctx);
     return Ok(undefined);
   }
@@ -253,10 +318,16 @@ export class Bulletin extends AggregateRoot<string> {
     return { component: (id) => component(id) || this.state.components.some((c) => c.componentId === id), company };
   }
 
-  /** What it names and who it is for, as the audit keeps them. */
+  /** What it names, who it is for and when it is, as the audit keeps them. */
   private facts(): Record<string, unknown> {
-    const { components, audience } = this.state;
-    return { componentIds: components.map((c) => c.componentId), audience: audience.kind, companyIds: audience.kind === 'ALL' ? [] : [...audience.companyIds] };
+    const { components, audience, schedule } = this.state;
+    const written = (hour: Date | null) => hour?.toISOString() ?? null;
+    return {
+      componentIds: components.map((c) => c.componentId),
+      audience: audience.kind,
+      companyIds: audience.kind === 'ALL' ? [] : [...audience.companyIds],
+      schedule: schedule === null ? null : { startsAt: written(schedule.startsAt), endsAt: written(schedule.endsAt), visibleFrom: written(schedule.visibleFrom) },
+    };
   }
 
   private updateOf({ stage, text }: BulletinUpdateInput, ctx: DomainContext): BulletinUpdateSnapshot {

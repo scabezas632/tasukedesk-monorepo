@@ -66,7 +66,7 @@ describe('MongoBulletinStore', () => {
     const [writing, administering] = [{ ...shared, companies: new InMemoryBulletinCompanies(), policy: new BulletinPolicy() }, { ...shared, policy: new ServiceCatalogPolicy() }];
     const actor = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '019a0000-0000-7000-8000-0000000000f1', tenantAdmin: true, memberships: [], teamIds: [] } as const;
     const component = async (name: string) => (await new CreateServiceComponent(administering).execute({ actor, name })).unwrap().componentId;
-    const naming = (componentId: string) => ({ title: 'Falla', components: [{ componentId, impact: 'DOWN' as const }], audience: { kind: 'ALL' as const } });
+    const naming = (componentId: string) => ({ kind: 'INCIDENT' as const, title: 'Falla', components: [{ componentId, impact: 'DOWN' as const }], audience: { kind: 'ALL' as const } });
     const first = await component('First');
     for (let round = 0; round < 12; round += 1) {
       const componentId = await component(`Raced ${round}`);

@@ -9,7 +9,7 @@ import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import type { Audience } from '../../domain/audience.js';
 import { Bulletin } from '../../domain/bulletin.js';
-import type { ComponentImpact, IncidentStage } from '../../domain/bulletin.js';
+import type { BulletinStage, ComponentImpact } from '../../domain/bulletin.js';
 import { ServiceCatalog } from '../../domain/service-catalog.js';
 import type { Visibility, WidgetRef } from '../../domain/visibility.js';
 import { ListCustomerBulletins } from '../customer-bulletins.js';
@@ -53,7 +53,7 @@ describe('what a customer sees of the bulletins (ADR-0173 §3, §4)', () => {
     return catalog.createComponent({ name, groupId }, WIDGETS, ctx()).unwrap();
   };
   const draft = async (title: string, components: Array<[string, ComponentImpact]>, audience: Audience = { kind: 'ALL' }) => {
-    const bulletin = Bulletin.draft({ title, components: components.map(([componentId, impact]) => ({ componentId, impact })), audience, startedAt: null, stage: 'INVESTIGATING', text: `${title}: revisando` }, { component: () => true, company: () => true }, ctx()).unwrap();
+    const bulletin = Bulletin.draft({ kind: 'INCIDENT', title, components: components.map(([componentId, impact]) => ({ componentId, impact })), audience, startedAt: null, stage: 'INVESTIGATING', text: `${title}: revisando` }, { component: () => true, company: () => true }, ctx()).unwrap();
     await store.save(bulletin);
     return bulletin.id;
   };
@@ -67,7 +67,16 @@ describe('what a customer sees of the bulletins (ADR-0173 §3, §4)', () => {
     await change(bulletinId, (b) => b.publish(() => true, ctx()));
     return bulletinId;
   };
-  const post = (bulletinId: string, stage: IncidentStage, text: string) => change(bulletinId, (b) => b.post({ stage, text }, ctx()));
+  const inHours = (hours: number): Date => new Date(clock.now().getTime() + hours * HOURS * 1000);
+  /** Told now, for an hour that starts in so many, and seen since `from` hours or since now. */
+  const maintenance = async (title: string, componentId: string, { starts, from, audience = { kind: 'ALL' } }: { starts: number; from?: number; audience?: Audience }) => {
+    const schedule = { startsAt: inHours(starts), endsAt: inHours(starts + 1), visibleFrom: from === undefined ? null : inHours(from) };
+    const bulletin = Bulletin.draft({ kind: 'MAINTENANCE', title, components: [{ componentId }], audience, schedule, text: `${title}: ampliamos` }, { component: () => true, company: () => true }, ctx()).unwrap();
+    bulletin.publish(() => true, ctx()).unwrap();
+    await store.save(bulletin);
+    return bulletin.id;
+  };
+  const post = (bulletinId: string, stage: BulletinStage, text: string) => change(bulletinId, (b) => b.post({ stage, text }, ctx()));
   const seenBy = async (actor: Customer) => {
     if (catalog.hasChanges) {
       await catalogs.save(catalog);
@@ -139,7 +148,7 @@ describe('what a customer sees of the bulletins (ADR-0173 §3, §4)', () => {
     await post(bulletinId, 'IDENTIFIED', 'Ya sabemos qué es');
     expect(await seenBy(throughProduct(DESK.id))).toEqual([
       {
-        id: bulletinId, kind: 'INCIDENT', title: 'No se puede ingresar', stage: 'IDENTIFIED', components: [{ name: 'Ingreso', groupName: null, impact: 'DOWN' }], startedAt: at, publishedAt: at, closedAt: null,
+        id: bulletinId, kind: 'INCIDENT', title: 'No se puede ingresar', stage: 'IDENTIFIED', components: [{ name: 'Ingreso', groupName: null, impact: 'DOWN' }], startedAt: at, schedule: null, publishedAt: at, closedAt: null,
         updates: [
           { id: expect.any(String) as string, stage: 'IDENTIFIED', text: 'Ya sabemos qué es', at: clock.now(), edited: false },
           { id: expect.any(String) as string, stage: 'INVESTIGATING', text: 'Lo revisamos', at, edited: true },
@@ -159,6 +168,57 @@ describe('what a customer sees of the bulletins (ADR-0173 §3, §4)', () => {
     expect(await titles(customer)).toEqual(['Abierto', 'Resuelto']);
     clock.advance({ seconds: 1 });
     expect((await seenBy(customer)).map((b) => b.id)).toEqual([old]);
+  });
+
+  it('tells a maintenance with its hours, and never since when it is seen', async () => {
+    const upload = component('iBuilder', 'Documentos', { kind: 'ALL' });
+    const bulletinId = await maintenance('Mantención de documentos', upload, { starts: 48, from: -1 });
+    const at = clock.now();
+    expect(await seenBy(throughProduct(DESK.id))).toEqual([
+      {
+        id: bulletinId, kind: 'MAINTENANCE', title: 'Mantención de documentos', stage: 'SCHEDULED', components: [{ name: 'Documentos', groupName: null, impact: null }], startedAt: null,
+        schedule: { startsAt: inHours(48), endsAt: inHours(49) }, publishedAt: at, closedAt: null,
+        updates: [{ id: expect.any(String) as string, stage: 'SCHEDULED', text: 'Mantención de documentos: ampliamos', at, edited: false }],
+      },
+    ]);
+  });
+
+  it('puts every incident before the maintenances, and of these the one that starts first', async () => {
+    const login = component('iBuilder', 'Ingreso', { kind: 'ALL' });
+    const customer = throughProduct(DESK.id);
+    await post(await maintenance('Terminada', login, { starts: 1 }), 'FINISHED', 'Listo');
+    await maintenance('Primera', login, { starts: 24 });
+    await post(await incident('Resuelto', [[login, 'DOWN']]), 'RESOLVED', 'Listo');
+    await incident('Abierto', [[login, 'DOWN']]);
+    await maintenance('Segunda', login, { starts: 48 });
+    await maintenance('Antes que todas', login, { starts: 12 });
+    expect(await titles(customer)).toEqual(['Abierto', 'Resuelto', 'Antes que todas', 'Primera', 'Segunda', 'Terminada']);
+    clock.advance({ seconds: 24 * HOURS + 1 });
+    expect(await titles(customer)).toEqual(['Abierto', 'Antes que todas', 'Primera', 'Segunda']);
+  });
+
+  it('keeps a maintenance to itself until its day, and for good when it is called off before', async () => {
+    const login = component('iBuilder', 'Ingreso', { kind: 'ALL' });
+    const customer = throughProduct(DESK.id);
+    await maintenance('Desde mañana', login, { starts: 72, from: 24 });
+    const off = await maintenance('No se hará', login, { starts: 72, from: 24 });
+    await post(off, 'FINISHED', 'La cancelamos');
+    const early = await maintenance('Se adelantó', login, { starts: 72, from: 24 });
+    expect(await titles(customer)).toEqual([]);
+    await post(early, 'IN_PROGRESS', 'Empezamos hoy');
+    expect(await titles(customer)).toEqual(['Se adelantó']);
+    clock.advance({ seconds: 24 * HOURS });
+    expect(await titles(customer)).toEqual(['Se adelantó', 'Desde mañana']);
+  });
+
+  it('asks a maintenance the same as an incident: the widget and the company', async () => {
+    const [build, agile] = [component('iBuilder', 'Documentos', only(IBUILDER)), component('Agilice', 'Documentos', only(AGILICE))];
+    await maintenance('De iBuilder', build, { starts: 24 });
+    await maintenance('De Agilice', agile, { starts: 24 });
+    await maintenance('De iBuilder, Norte', build, { starts: 12, audience: forOnly(NORTH) });
+    expect([await titles(throughGroup(IBUILDER.id)), await titles(throughProduct(AGILICE.id))]).toEqual([['De iBuilder'], ['De Agilice']]);
+    companies.ofContact.set(contact.contactId, NORTH);
+    expect([await titles(throughGroup(IBUILDER.id)), await titles(throughProduct(AGILICE.id))]).toEqual([['De iBuilder, Norte', 'De iBuilder'], ['De Agilice']]);
   });
 
   it('shows once, as resolved, what is resolved between its two readings', async () => {

@@ -23,6 +23,7 @@ export const summary = (over: Partial<BulletinSummary> = {}): BulletinSummary =>
   stage: 'IDENTIFIED',
   components: [{ id: 'c1', name: 'Ingreso', groupName: 'iBuilder', impact: 'DOWN', archived: false }],
   startedAt: '2026-12-26T09:12:00.000Z',
+  schedule: null,
   createdAt: '2026-12-26T09:12:00.000Z',
   createdBy: person,
   publishedAt: '2026-12-26T09:13:00.000Z',
