@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { LearningPathListItem } from '@tasuke/sdk';
-import { emptyPathForm, learningPathActions, listedSteps, pathFormErrors, pathsShown, samePathForm } from '../learning-paths';
+import { emptyPathForm, inItsLanguage, learningPathActions, listedSteps, pathForm, pathFormErrors, pathsShown, pathTranslationState, pathWordsIn, samePathForm, withPathWords } from '../learning-paths';
 import type { KnowledgeApi } from '../articles';
 import type { LearningPathForm } from '../learning-paths';
 
-const form = (overrides: Partial<LearningPathForm> = {}): LearningPathForm => ({ title: 'Primeros pasos', description: 'Para empezar', articleIds: ['x1', 'x2'], certificate: false, ...overrides });
-const path = (id: string, overrides: Partial<LearningPathListItem> = {}): LearningPathListItem => ({ id, title: id, status: 'PUBLISHED', articleIds: ['x1'], certificate: false, exam: null, finishers: 0, updatedAt: '', updatedBy: null, ...overrides });
+const form = (overrides: Partial<LearningPathForm> = {}): LearningPathForm => ({ title: 'Primeros pasos', description: 'Para empezar', articleIds: ['x1', 'x2'], certificate: false, language: 'es', translations: [], ...overrides });
+const path = (id: string, overrides: Partial<LearningPathListItem> = {}): LearningPathListItem => ({ id, title: id, status: 'PUBLISHED', languages: ['es'], articleIds: ['x1'], certificate: false, exam: null, finishers: 0, updatedAt: '', updatedBy: null, ...overrides });
 
 describe('the form of a learning path (ADR-0170 §5)', () => {
   it('needs a title to be saved, and a description and an article for the customers to see it', () => {
@@ -24,6 +24,38 @@ describe('the form of a learning path (ADR-0170 §5)', () => {
   it('is another one with its articles in another order, or once it gives a certificate', () => {
     expect(samePathForm(form(), form())).toBe(true);
     for (const change of [{ title: 'x' }, { description: 'x' }, { articleIds: ['x2', 'x1'] }, { articleIds: ['x1'] }, { certificate: true }]) expect(samePathForm(form(), form(change))).toBe(false);
+  });
+});
+
+/** ADR-0172 §5: a path has a title and a description in each language, and one order of articles. */
+describe('a learning path in two languages', () => {
+  const english = { language: 'en' as const, title: 'First steps', description: 'To begin' };
+
+  it('keeps what it says in each, and is another one when either changes', () => {
+    expect(pathWordsIn(form(), 'es')).toEqual({ title: 'Primeros pasos', description: 'Para empezar' });
+    expect(pathWordsIn(form(), 'en')).toEqual({ title: '', description: '' });
+    const both = withPathWords(withPathWords(form(), 'en', { title: 'First steps' }), 'en', { description: 'To begin' });
+    expect(both).toEqual(form({ translations: [english] }));
+    expect(withPathWords(both, 'es', { title: 'Otra' })).toEqual(form({ title: 'Otra', translations: [english] }));
+    expect([samePathForm(both, form({ translations: [english] })), samePathForm(both, form()), samePathForm(form(), withPathWords(form(), 'en', { title: ' ' }))]).toEqual([true, false, true]);
+    expect(pathForm({ ...form(), translations: [english] })).toEqual(both);
+  });
+
+  it('is told of in the other one once both are written', () => {
+    const state = (translations: LearningPathForm['translations']) => pathTranslationState(form({ translations }), 'en');
+    expect([state([]), state([{ ...english, description: ' ' }]), state([english])]).toEqual(['missing', 'partial', 'whole']);
+  });
+
+  it('is of the language it was written in, when nothing was written in the one it opened with', () => {
+    const written = form({ title: ' ', description: '', translations: [english] });
+    expect(inItsLanguage(written)).toEqual(form({ language: 'en', title: 'First steps', description: 'To begin' }));
+    for (const same of [form(), form({ translations: [english] }), emptyPathForm(), form({ title: '', translations: [english] })]) expect(inItsLanguage(same)).toBe(same);
+  });
+
+  it('is as short in each', () => {
+    expect(pathFormErrors(form({ translations: [{ ...english, title: 'x'.repeat(121) }] }), false)).toEqual({ translations: 'TOO_LONG' });
+    expect(pathFormErrors(form({ translations: [{ ...english, description: 'x'.repeat(301) }] }), true)).toEqual({ translations: 'TOO_LONG' });
+    expect(pathFormErrors(form({ translations: [{ ...english, description: '' }] }), true)).toEqual({});
   });
 });
 

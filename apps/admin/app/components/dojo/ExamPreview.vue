@@ -1,17 +1,25 @@
 <script setup lang="ts">
 import { computed, useId } from 'vue';
+import type { ArticleLanguage } from '@tasuke/sdk';
+import { wordsIn } from '../../utils/exams';
 import type { QuestionForm } from '../../utils/exams';
 import UiIcon from '../ui/UiIcon.vue';
 
-/** ADR-0170 §6: the open question as the customer gets it, while it is written: a picture, nothing in it can be pressed, and nothing says which answer is right. */
-const props = defineProps<{ question: QuestionForm; number: number; count: number }>();
+/**
+ * ADR-0170 §6: the open question as the customer gets it, while it is written: a picture, nothing in it can be pressed, and nothing says which answer is right. `language`: the one it is shown in,
+ * whatever the panel is in; `translated`: whether that is another one than its own (ADR-0172 §6).
+ */
+const props = defineProps<{ question: QuestionForm; number: number; count: number; language: ArticleLanguage; translated?: boolean }>();
+/** What the academy itself says in an exam. */
+const FIXED = { es: ['Verdadero', 'Falso'], en: ['True', 'False'] } as const;
 const { t, n } = useI18n();
 const headingId = useId();
 
+const words = computed(() => (props.translated === true ? wordsIn(props.question, props.language) : props.question));
 const options = computed(() =>
   props.question.kind === 'TRUE_FALSE'
-    ? [t('dojo.exam.true'), t('dojo.exam.false')]
-    : props.question.options.map(({ text }, at) => text.trim() || t('dojo.exam.option', { number: n(at + 1) })),
+    ? FIXED[props.language]
+    : words.value.options.map(({ text }, at) => text.trim() || t('dojo.exam.option', { number: n(at + 1) })),
 );
 </script>
 
@@ -27,12 +35,15 @@ const options = computed(() =>
         :size="18"
       />{{ t('dojo.exam.preview.title') }}
     </h2>
-    <div class="preview__card">
+    <div
+      class="preview__card"
+      :lang="language"
+    >
       <p class="preview__position">
         {{ t('dojo.exam.position', { number: n(number), count: n(count) }) }}
       </p>
       <p class="preview__text">
-        {{ question.text.trim() || t('dojo.exam.preview.unwritten') }}
+        {{ words.text.trim() || t('dojo.exam.preview.unwritten') }}
       </p>
       <ul role="list">
         <li

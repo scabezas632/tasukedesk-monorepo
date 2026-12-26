@@ -8,8 +8,8 @@ import ExamCard from '../ExamCard.vue';
 /** ADR-0170 §6: the exam of an article, told beside it, with the way to its page. */
 const copy = es.dojo.exam;
 const NuxtLink = { props: ['to'], template: '<a :href="String(to)"><slot /></a>' };
-const asked = (id: string, reviewArticleId: string | null = null): Exam['questions'][number] => ({ id, kind: 'TRUE_FALSE', text: id, options: [], answer: true, reviewArticleId, asked: 0, missed: 0 });
-const exam = (overrides: Partial<Exam> = {}): Exam => ({ id: 'x1', kind: 'ARTICLE', productId: 'p1', title: 'Entrar', version: 2, number: 1, enabled: true, passMark: 80, attemptsPerDay: 3, shuffled: true, certificate: false, questions: [asked('q1'), asked('q2')], articles: [], answered: 0, passed: 0, updatedAt: null, updatedBy: null, ...overrides });
+const asked = (id: string, reviewArticleId: string | null = null): Exam['questions'][number] => ({ id, kind: 'TRUE_FALSE', text: id, options: [], answer: true, reviewArticleId, translations: [], asked: 0, missed: 0 });
+const exam = (overrides: Partial<Exam> = {}): Exam => ({ id: 'x1', kind: 'ARTICLE', productId: 'p1', title: 'Entrar', language: 'es', version: 2, number: 1, enabled: true, passMark: 80, attemptsPerDay: 3, shuffled: true, certificate: false, questions: [asked('q1'), asked('q2')], articles: [], answered: 0, passed: 0, updatedAt: null, updatedBy: null, ...overrides });
 let api: ReturnType<typeof vi.fn<(url: string) => Promise<Exam>>>;
 beforeEach(() => {
   api = vi.fn((url: string) => Promise.resolve(url.endsWith('/article/x1') ? exam() : exam({ kind: 'PATH' })));

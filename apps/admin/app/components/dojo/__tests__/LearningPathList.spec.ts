@@ -7,10 +7,10 @@ import LearningPathList from '../LearningPathList.vue';
 
 const copy = es.dojo.paths;
 const NuxtLink = { props: ['to'], template: '<a :href="String(to)"><slot /></a>' };
-const article = (id: string, title: string, status: ArticleListItem['status'] = 'PUBLISHED'): ArticleListItem => ({ id, title, status, topicIds: [], language: 'es', hasDraft: false, publishedAt: null, updatedAt: '', updatedBy: null, review: null });
+const article = (id: string, title: string, status: ArticleListItem['status'] = 'PUBLISHED'): ArticleListItem => ({ id, title, status, topicIds: [], language: 'es', hasDraft: false, publishedAt: null, updatedAt: '', updatedBy: null, review: null, translations: [] });
 const ARTICLES = [article('x1', 'Entrar'), article('x2', 'Tu perfil'), article('x3', 'Cobros', 'DRAFT'), article('x4', 'Claves'), article('x5', 'Equipos'), article('x6', 'Facturas'), article('x7', 'Obras'), article('x8', 'Planos')];
 const path = (id: string, title: string, overrides: Partial<LearningPathListItem> = {}): LearningPathListItem => ({
-  id, title, status: 'PUBLISHED', articleIds: ['x1', 'x2'], certificate: false, exam: null, finishers: 3, updatedAt: '2026-12-24T12:00:00.000Z', updatedBy: null, ...overrides,
+  id, title, status: 'PUBLISHED', languages: ['es'], articleIds: ['x1', 'x2'], certificate: false, exam: null, finishers: 3, updatedAt: '2026-12-24T12:00:00.000Z', updatedBy: null, ...overrides,
 });
 
 function make(paths: LearningPathListItem[], query = '') {
@@ -26,6 +26,11 @@ const titles = (wrapper: W): string[] => wrapper.findAll('[data-part="path-title
 const steps = (card: ReturnType<typeof cards>[number]): string[] => card.findAll('[data-part="path-step"]').map((step) => step.findAll('[data-part="step-text"] > *').map((line) => line.text()).join(' | '));
 
 describe('the list of learning paths (ADR-0170 §5, §9)', () => {
+  it('says the languages of one the customers read in more than one (ADR-0172 §5)', () => {
+    const wrapper = make([path('r1', 'Primeros pasos', { languages: ['es', 'en'] }), path('r2', 'Cobros')]);
+    expect(cards(wrapper).map((card) => (card.find('[data-part="path-languages"]').exists() ? card.get('[data-part="path-languages"]').text() : ''))).toEqual(['En español e inglés', '']);
+  });
+
   it('says of each, in the order given, its title as the link, its state and who completed it', () => {
     const wrapper = make([
       path('r1', 'Primeros pasos'),

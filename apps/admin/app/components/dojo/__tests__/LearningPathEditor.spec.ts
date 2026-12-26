@@ -10,9 +10,9 @@ import LearningPathEditor from '../LearningPathEditor.vue';
 
 const copy = es.dojo.path;
 const ANA = { agentId: 'a1', displayName: 'Ana' };
-const article = (id: string, title: string, status: ArticleListItem['status'] = 'PUBLISHED'): ArticleListItem => ({ id, title, status, topicIds: [], language: 'es', hasDraft: false, publishedAt: null, updatedAt: '', updatedBy: null, review: null });
+const article = (id: string, title: string, status: ArticleListItem['status'] = 'PUBLISHED'): ArticleListItem => ({ id, title, status, topicIds: [], language: 'es', hasDraft: false, publishedAt: null, updatedAt: '', updatedBy: null, review: null, translations: [] });
 const ARTICLES = [article('x1', 'Entrar'), article('x2', 'Tu perfil'), article('x3', 'Cobros', 'DRAFT'), article('x4', 'Vieja', 'ARCHIVED')];
-const path = (overrides: Partial<LearningPath> = {}): LearningPath => ({ id: 'r1', productId: 'p1', status: 'DRAFT', title: 'Primeros pasos', description: 'Para empezar', articleIds: ['x1', 'x2'], certificate: false, version: 3, updatedAt: '2026-12-24T12:00:00.000Z', updatedBy: ANA, ...overrides });
+const path = (overrides: Partial<LearningPath> = {}): LearningPath => ({ id: 'r1', productId: 'p1', status: 'DRAFT', title: 'Primeros pasos', description: 'Para empezar', articleIds: ['x1', 'x2'], certificate: false, language: 'es', translations: [], version: 3, updatedAt: '2026-12-24T12:00:00.000Z', updatedBy: ANA, ...overrides });
 
 let calls: { [K in keyof LearningPathActions]: ReturnType<typeof vi.fn<LearningPathActions[K]>> };
 /** What the cards beside the path read by themselves: who completed it, and its exam. */
@@ -82,7 +82,7 @@ describe('building a new learning path (ADR-0170 §5)', () => {
     await field(wrapper, 'path-title').setValue('Primeros pasos');
     expect(wrapper.emitted('dirty')!.at(-1)).toEqual([true]);
     await submit(wrapper);
-    expect(calls.create).toHaveBeenCalledExactlyOnceWith('p1', { title: 'Primeros pasos', description: '', articleIds: [], certificate: false });
+    expect(calls.create).toHaveBeenCalledExactlyOnceWith('p1', { title: 'Primeros pasos', description: '', articleIds: [], certificate: false, language: 'es', translations: [] });
     expect(wrapper.emitted('dirty')!.at(-1)).toEqual([false]);
     expect(wrapper.emitted('created')).toEqual([['r9']]);
   });
@@ -98,7 +98,7 @@ describe('building a new learning path (ADR-0170 §5)', () => {
     await add(wrapper, 'Cobros');
     await add(wrapper, 'Entrar');
     await press(wrapper, 'path-publish');
-    expect(calls.create).toHaveBeenCalledExactlyOnceWith('p1', { title: 'Primeros pasos', description: 'Para empezar', articleIds: ['x3', 'x1'], certificate: false });
+    expect(calls.create).toHaveBeenCalledExactlyOnceWith('p1', { title: 'Primeros pasos', description: 'Para empezar', articleIds: ['x3', 'x1'], certificate: false, language: 'es', translations: [] });
     expect(calls.change).toHaveBeenCalledExactlyOnceWith('r9', 'publish', 1);
     expect(wrapper.emitted('created')).toEqual([['r9']]);
   });
@@ -128,7 +128,7 @@ describe('the certificate of whoever completes it (ADR-0170 §7)', () => {
     expect(wrapper.emitted('dirty')!.at(-1)).toEqual([true]);
     expect(calls.save).not.toHaveBeenCalled();
     await submit(wrapper);
-    expect(calls.save).toHaveBeenCalledExactlyOnceWith('r1', 3, { title: 'Primeros pasos', description: 'Para empezar', articleIds: ['x1', 'x2'], certificate: true });
+    expect(calls.save).toHaveBeenCalledExactlyOnceWith('r1', 3, { title: 'Primeros pasos', description: 'Para empezar', articleIds: ['x1', 'x2'], certificate: true, language: 'es', translations: [] });
   });
 
   it('says that nobody gets one while the academy has no name', async () => {
@@ -153,7 +153,7 @@ describe('the articles of a path, in their order', () => {
     expect(wrapper.get('button[aria-label="Subir «Cobros»"]').attributes('disabled')).toBeDefined();
     expect(wrapper.get('button[aria-label="Bajar «Tu perfil»"]').attributes('disabled')).toBeDefined();
     await submit(wrapper);
-    expect(calls.save).toHaveBeenCalledExactlyOnceWith('r1', 3, { title: 'Primeros pasos', description: 'Para empezar', articleIds: ['x3', 'x1', 'x2'], certificate: false });
+    expect(calls.save).toHaveBeenCalledExactlyOnceWith('r1', 3, { title: 'Primeros pasos', description: 'Para empezar', articleIds: ['x3', 'x1', 'x2'], certificate: false, language: 'es', translations: [] });
   });
 
   it('removes one without losing the focus, and offers it again', async () => {
@@ -300,7 +300,7 @@ describe('a learning path as it goes', () => {
     expect(calls.save).not.toHaveBeenCalled();
     await field(wrapper, 'path-description').setValue('Otra');
     await submit(wrapper);
-    expect(calls.save).toHaveBeenCalledExactlyOnceWith('r1', 5, { title: 'Primeros pasos', description: 'Otra', articleIds: ['x1', 'x2'], certificate: false });
+    expect(calls.save).toHaveBeenCalledExactlyOnceWith('r1', 5, { title: 'Primeros pasos', description: 'Otra', articleIds: ['x1', 'x2'], certificate: false, language: 'es', translations: [] });
     expect(wrapper.get('[data-part="path-save-state"]').text()).toBe(copy.savedLive);
   });
 
@@ -308,7 +308,7 @@ describe('a learning path as it goes', () => {
     const wrapper = await make(path());
     await field(wrapper, 'path-title').setValue('Otro título');
     await press(wrapper, 'path-publish');
-    expect(calls.save).toHaveBeenCalledExactlyOnceWith('r1', 3, { title: 'Otro título', description: 'Para empezar', articleIds: ['x1', 'x2'], certificate: false });
+    expect(calls.save).toHaveBeenCalledExactlyOnceWith('r1', 3, { title: 'Otro título', description: 'Para empezar', articleIds: ['x1', 'x2'], certificate: false, language: 'es', translations: [] });
     expect(calls.change).toHaveBeenCalledExactlyOnceWith('r1', 'publish', 4);
   });
 
@@ -326,7 +326,7 @@ describe('a learning path as it goes', () => {
     expect(wrapper.get('[data-part="path-status"]').text()).toBe(es.dojo.paths.status.PUBLISHED);
     expect(wrapper.emitted('dirty')!.at(-1)).toEqual([true]);
     await submit(wrapper);
-    expect(calls.save).toHaveBeenCalledExactlyOnceWith('r1', 5, { title: 'Primer día', description: 'Para empezar', articleIds: ['x2'], certificate: false });
+    expect(calls.save).toHaveBeenCalledExactlyOnceWith('r1', 5, { title: 'Primer día', description: 'Para empezar', articleIds: ['x2'], certificate: false, language: 'es', translations: [] });
   });
 
   it('asks before archiving, and says that the customers stop seeing it and their progress stays', async () => {
@@ -390,7 +390,7 @@ describe('two people in one path', () => {
     expect(notice.get('details').text()).toContain(copy.conflict.certificate);
     expect(field(wrapper, 'path-title').element.value).toBe('El mío');
     await press(wrapper, 'path-keep-mine');
-    expect(calls.save).toHaveBeenLastCalledWith('r1', 9, { title: 'El mío', description: 'Para empezar', articleIds: ['x1', 'x2'], certificate: false });
+    expect(calls.save).toHaveBeenLastCalledWith('r1', 9, { title: 'El mío', description: 'Para empezar', articleIds: ['x1', 'x2'], certificate: false, language: 'es', translations: [] });
     expect(has(wrapper, 'path-conflict')).toBe(false);
   });
 
@@ -488,7 +488,7 @@ describe('how the customer sees it', () => {
   const listed = (wrapper: W) => preview(wrapper).findAll('li').map((item) => item.get('[data-part="preview-title"]').text());
 
   it('shows what is written, with only what the customers read now, changing while it is edited', async () => {
-    const wrapper = await make(path({ articleIds: ['x1', 'x3', 'x2'], certificate: true }));
+    const wrapper = await make(path({ articleIds: ['x1', 'x3', 'x2'], certificate: true, language: 'es', translations: [] }));
     expect(listed(wrapper)).toEqual(['Entrar', 'Tu perfil']);
     expect(preview(wrapper).text()).toContain('2 artículos y certificado');
     await field(wrapper, 'path-title').setValue('Primer día');
@@ -499,9 +499,76 @@ describe('how the customer sees it', () => {
   });
 
   it('ends with the exam while it is asked for, and with no certificate while the academy has no name', async () => {
-    api.mockImplementation((url: string) => Promise.resolve(url.includes('/exams/') ? ({ ...noExam('PATH', 'r1'), enabled: true, questions: [{ id: 'q', kind: 'TRUE_FALSE', text: 't', options: [], answer: true, reviewArticleId: 'x1', asked: 0, missed: 0 }] } as never) : besideAnswer(url)));
+    api.mockImplementation((url: string) => Promise.resolve(url.includes('/exams/') ? ({ ...noExam('PATH', 'r1'), enabled: true, questions: [{ id: 'q', kind: 'TRUE_FALSE', text: 't', options: [], answer: true, reviewArticleId: 'x1', translations: [], asked: 0, missed: 0 }] } as never) : besideAnswer(url)));
     const wrapper = await make(path({ certificate: true }), ARTICLES, null);
     expect(listed(wrapper)).toEqual(['Entrar', 'Tu perfil', es.dojo.paths.exam]);
     expect(preview(wrapper).text()).toContain('2 artículos y un examen');
+  });
+});
+
+/** ADR-0172 §5: a title and a description in each language, over one order of articles. */
+describe('a path in another language', () => {
+  const english = { language: 'en' as const, title: 'First steps', description: 'To begin' };
+  const tab = (wrapper: W, name: string) => wrapper.findAll('[role="tab"]').find((one) => one.text().includes(name))!;
+  const go = async (wrapper: W, name: string): Promise<void> => {
+    await tab(wrapper, name).trigger('click');
+    await flushPromises();
+  };
+  const preview = (wrapper: W): string => wrapper.get('[data-part="path-preview"]').text();
+
+  it('is written beside what it says in the original, and told of once both are there', async () => {
+    const wrapper = await make(path({ status: 'PUBLISHED' }));
+    expect([tab(wrapper, 'English').text(), has(wrapper, 'path-translation-note')]).toEqual([expect.stringContaining(es.dojo.languages.missing), false]);
+    await go(wrapper, 'English');
+    expect(field(wrapper, 'path-title').element.value).toBe('');
+    expect(wrapper.get('[data-part="path-original"]').text()).toBe('En español: Primeros pasos');
+    expect(wrapper.get('[data-part="path-translation-note"]').text()).toContain('ve la ruta en español hasta que');
+    await field(wrapper, 'path-title').setValue('First steps');
+    expect(tab(wrapper, 'English').text()).toContain(es.dojo.languages.partial);
+    await field(wrapper, 'path-description').setValue('To begin');
+    expect([tab(wrapper, 'English').text(), wrapper.get('[data-part="path-translation-note"]').text()]).toEqual(['English', expect.stringContaining('ve este título y esta descripción')]);
+    expect([preview(wrapper).includes('First steps'), order(wrapper)]).toEqual([true, ['Entrar', 'Tu perfil']]);
+    await submit(wrapper);
+    expect(calls.save).toHaveBeenLastCalledWith('r1', 3, { title: 'Primeros pasos', description: 'Para empezar', articleIds: ['x1', 'x2'], certificate: false, language: 'es', translations: [english] });
+    expect(wrapper.emitted('dirty')!.at(-1)).toEqual([false]);
+    await go(wrapper, 'Español');
+    expect([field(wrapper, 'path-title').element.value, preview(wrapper).includes('Primeros pasos')]).toEqual(['Primeros pasos', true]);
+  });
+
+  it('that is new is of the language it is written in', async () => {
+    const wrapper = await make();
+    await go(wrapper, 'English');
+    await field(wrapper, 'path-title').setValue('First steps');
+    await submit(wrapper);
+    expect(calls.create).toHaveBeenCalledExactlyOnceWith('p1', { title: 'First steps', description: '', articleIds: [], certificate: false, language: 'en', translations: [] });
+  });
+
+  it('takes the agent to the language of what is wrong', async () => {
+    const wrapper = await make(path({ title: '', translations: [{ ...english, title: 'x'.repeat(121) }] }));
+    await go(wrapper, 'English');
+    await submit(wrapper);
+    expect([tab(wrapper, 'Español').attributes('aria-selected'), document.activeElement === field(wrapper, 'path-title').element]).toEqual(['true', true]);
+    await field(wrapper, 'path-title').setValue('Primeros pasos');
+    await submit(wrapper);
+    expect([tab(wrapper, 'English').attributes('aria-selected'), wrapper.get('[data-part="path-title"]').text(), calls.save.mock.calls.length]).toEqual(['true', expect.stringContaining(es.dojo.article.reasons.TOO_LONG), 0]);
+  });
+
+  it('says what the API refuses of it, and what somebody else wrote', async () => {
+    calls.save.mockResolvedValueOnce({ ok: false, code: 'INVALID_LEARNING_PATH', field: 'translations', reason: 'INVALID' });
+    const wrapper = await make(path({ translations: [english] }));
+    await field(wrapper, 'path-title').setValue('Otra');
+    await submit(wrapper);
+    expect(wrapper.get('[data-part="path-error"]').text()).toBe('Revisa el título y la descripción en inglés.');
+    calls.save.mockResolvedValueOnce({ ok: false, code: 'CONCURRENT_MODIFICATION' });
+    calls.read.mockResolvedValueOnce(path({ version: 9, translations: [{ ...english, title: 'First day' }] }));
+    await submit(wrapper);
+    expect(wrapper.get('[data-part="path-conflict"]').text()).toContain('First day');
+  });
+
+  it('is read in each when it is archived', async () => {
+    const wrapper = await make(path({ status: 'ARCHIVED', translations: [english] }));
+    await go(wrapper, 'English');
+    expect(wrapper.get('h1').text()).toBe('First steps');
+    expect((await make(path({ status: 'ARCHIVED' }))).find('[role="tablist"]').exists()).toBe(false);
   });
 });

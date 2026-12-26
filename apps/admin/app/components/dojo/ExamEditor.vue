@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, shallowRef, useId, useTemplateRef, watch } from 'vue';
-import type { Exam, ExamQuestion as SavedQuestion } from '@tasuke/sdk';
-import { answersNeeded, examContent, examFaults, examForm, isFaultless, isOftenMissed, newQuestion, partRefused, sameExam } from '../../utils/exams';
+import type { ArticleLanguage, Exam, ExamQuestion as SavedQuestion } from '@tasuke/sdk';
+import { answersNeeded, examContent, examFaults, examForm, examTranslationState, isFaultless, isOftenMissed, newQuestion, partRefused, reworded, sameExam, translationState, withoutConfirmed } from '../../utils/exams';
 import type { ExamActions, ExamFaults, ExamForm, ExamRefusal, QuestionForm } from '../../utils/exams';
 import { formatDateTime } from '../../utils/format';
 import { movedIds } from '../../utils/moved-ids';
@@ -14,8 +14,10 @@ import EditorBar from './EditorBar.vue';
 import ExamIndex from './ExamIndex.vue';
 import ExamPreview from './ExamPreview.vue';
 import ExamQuestion from './ExamQuestion.vue';
+import ExamQuestionTranslation from './ExamQuestionTranslation.vue';
 import ExamResults from './ExamResults.vue';
 import ExamRules from './ExamRules.vue';
+import LanguageTabs from './LanguageTabs.vue';
 
 /**
  * ADR-0170 §6, §9: the exam of an article or of a learning path, for whoever publishes in its product. While the customers are not asked for it, it may be saved half written; once they are, what
@@ -26,6 +28,8 @@ import ExamRules from './ExamRules.vue';
  *
  * One thing is open at a time, the rules or a question, beside the index of them all and what the customer sees of it. Where the page is too narrow for that they are steps: the index, then what
  * was chosen in its place. `context`: the name of its product, when that is not the one in use.
+ *
+ * Its questions say their words once in each language (ADR-0172 §6): in another than the original only the words are written, and the customers get it once all of them are.
  */
 const props = defineProps<{ exam: Exam; academyName: string | null; contacts?: boolean; context?: string; actions: ExamActions }>();
 const emit = defineEmits<{ changed: [exam: Exam]; dirty: [dirty: boolean] }>();
@@ -41,6 +45,22 @@ const form = ref<ExamForm>(examForm(props.exam));
 const saved = ref<ExamForm>(examForm(props.exam));
 const dirty = computed(() => !sameExam(form.value, saved.value));
 watch(dirty, (value) => emit('dirty', value), { immediate: true });
+
+/** The language that is being written. */
+const language = ref<ArticleLanguage>(props.exam.language);
+const original = computed(() => current.value.language);
+const other = computed<ArticleLanguage>(() => (original.value === 'es' ? 'en' : 'es'));
+const translating = computed(() => (language.value === original.value ? undefined : language.value));
+const translation = computed(() => examTranslationState(form.value.questions, other.value, current.value.questions));
+const languageMarks = computed(() => (translation.value === undefined || translation.value === 'whole' ? undefined : { [other.value]: { text: t(`dojo.languages.${translation.value}`), warns: translation.value === 'outdated' } }));
+/** What the customers who read in that language get, as it is written now. */
+const translationNote = computed(() => {
+  const names = { language: t(`dojo.languages.name.${other.value}`), original: t(`dojo.languages.name.${original.value}`) };
+  if (translation.value === undefined) return t('dojo.exam.translation.none', names);
+  if (translation.value === 'whole') return t(`dojo.exam.translation.whole.${subject}`, names);
+  const left = form.value.questions.filter((one) => translationState(one, other.value, current.value.questions.find(({ id }) => id === one.id)) !== 'whole').length;
+  return t('dojo.exam.translation.left', { ...names, count: n(left) }, left);
+});
 
 const RULES = 'rules';
 /** The first question worth correcting, or the first; an exam without any opens on its rules. */
@@ -76,7 +96,7 @@ function showIndex(focus: string): void {
 }
 
 const said = ref('');
-const write = (written: QuestionForm): void => void (form.value = { ...form.value, questions: form.value.questions.map((one) => (one.id === written.id ? written : one)) });
+const write = (written: QuestionForm): void => void (form.value = { ...form.value, questions: form.value.questions.map((one) => (one.id === written.id ? reworded(one, written) : one)) });
 function add(): void {
   const added = newQuestion(props.exam.kind === 'PATH' ? current.value.articles : []);
   form.value = { ...form.value, questions: [...form.value.questions, added] };
@@ -132,11 +152,15 @@ function mark(found: ExamFaults): void {
   faults.value = found;
   if (found.passMark !== undefined || found.attemptsPerDay !== undefined) return choose(RULES, INVALID);
   if (found.questions !== undefined) {
+    language.value = original.value;
     open.value = RULES;
     return showIndex(ADD);
   }
   const first = form.value.questions.find(({ id }) => found.byQuestion[id] !== undefined);
-  if (first !== undefined) choose(first.id, INVALID);
+  if (first === undefined) return;
+  const { translation: said, ...own } = found.byQuestion[first.id] ?? {};
+  language.value = said !== undefined && Object.keys(own).length === 0 ? other.value : original.value;
+  choose(first.id, INVALID);
 }
 const saying = (code: string): string => t(problemMessageKey(code, (key) => te(key)));
 const needed = computed(() => {
@@ -221,6 +245,7 @@ async function readFacts(): Promise<void> {
     const read = await props.actions.read();
     if (read.version !== version) return;
     current.value = read;
+    [form.value, saved.value] = [withoutConfirmed(form.value, saved.value), withoutConfirmed(saved.value, saved.value)];
     emit('changed', read);
   } catch {
     // It is saved: only the facts beside it are left as they were.
@@ -342,6 +367,21 @@ const saveState = computed(() => (dirty.value ? t('dojo.article.unsaved') : sett
       </template>
     </UiNotice>
 
+    <div class="exam__languages">
+      <LanguageTabs
+        v-model="language"
+        :original="original"
+        :marks="languageMarks"
+      />
+      <UiNotice
+        v-if="translating"
+        tone="fact"
+        data-part="exam-translation-note"
+      >
+        {{ translationNote }}
+      </UiNotice>
+    </div>
+
     <p
       class="sr-only"
       role="status"
@@ -369,6 +409,7 @@ const saveState = computed(() => (dirty.value ? t('dojo.article.unsaved') : sett
           :rules-summary="rulesSummary"
           :faults="faults"
           :error="questionsError"
+          :translating="translating"
           @choose="choose"
           @add="add"
         />
@@ -389,8 +430,20 @@ const saveState = computed(() => (dirty.value ? t('dojo.article.unsaved') : sett
               :size="18"
             />{{ t('dojo.exam.all') }}
           </UiButton>
+          <ExamQuestionTranslation
+            v-if="question && translating"
+            :key="`${question.id}-${translating}`"
+            :model-value="question"
+            :number="at + 1"
+            :count="form.questions.length"
+            :language="translating"
+            :original="original"
+            :state="translationState(question, translating, tally)"
+            :faulty="faults.byQuestion[question.id]?.translation !== undefined"
+            @update:model-value="write"
+          />
           <ExamQuestion
-            v-if="question"
+            v-else-if="question"
             :key="question.id"
             :model-value="question"
             :number="at + 1"
@@ -423,6 +476,8 @@ const saveState = computed(() => (dirty.value ? t('dojo.article.unsaved') : sett
               :question="question"
               :number="at + 1"
               :count="form.questions.length"
+              :language="language"
+              :translated="translating !== undefined"
             />
           </div>
           <ExamResults
@@ -511,6 +566,12 @@ const saveState = computed(() => (dirty.value ? t('dojo.article.unsaved') : sett
   display: inline-flex;
   gap: var(--space-2);
   align-items: center;
+}
+
+.exam__languages {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
 }
 
 .exam__facts {

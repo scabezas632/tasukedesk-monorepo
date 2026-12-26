@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { computed, useId } from 'vue';
+import type { ArticleLanguage } from '@tasuke/sdk';
 import UiIcon from '../ui/UiIcon.vue';
 
 /**
  * ADR-0170 §5: the path as the academy shows it, while it is written: a picture, nothing in it can be pressed. `articles`: only the titles of those the customers read now. `exam`: whether
- * they are asked for one; `certificate`: whether they get one.
+ * they are asked for one; `certificate`: whether they get one. `language`: that of the title and the description.
  */
-const props = defineProps<{ title: string; description: string; articles: readonly { readonly id: string; readonly title: string }[]; exam: boolean; certificate: boolean }>();
+const props = defineProps<{ title: string; description: string; language?: ArticleLanguage; articles: readonly { readonly id: string; readonly title: string }[]; exam: boolean; certificate: boolean }>();
 const { t, n, locale } = useI18n();
 const headingId = useId();
 
@@ -34,12 +35,16 @@ const summary = computed(() => {
     </h2>
     <div class="preview__card">
       <div class="preview__head">
-        <p class="preview__title">
+        <p
+          class="preview__title"
+          :lang="title.trim() ? language : undefined"
+        >
           {{ title.trim() || t('dojo.path.titlePlaceholder') }}
         </p>
         <p
           v-if="description.trim()"
           class="preview__description"
+          :lang="language"
         >
           {{ description }}
         </p>

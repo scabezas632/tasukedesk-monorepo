@@ -9,7 +9,7 @@ import type { IconName } from '../ui/icons';
 
 /** One path of the list: its title, its state and who completed it, and under them its steps joined by a line: the articles, its exam and its certificate. */
 const props = defineProps<{ path: LearningPathListItem; articles: readonly ArticleListItem[] }>();
-const { t, n } = useI18n();
+const { t, n, locale } = useI18n();
 
 /** `mark`: what its circle holds. `lines`: what is read of it, the second one said quieter. */
 interface Step {
@@ -26,6 +26,12 @@ const finishers = computed(() => {
   if (articleIds.length === 0) return t('dojo.paths.noArticles');
   if (count > 0) return t('dojo.paths.finishers', { count: n(count) }, count);
   return status === 'DRAFT' ? undefined : t('dojo.paths.nobody');
+});
+
+/** Said only of a path that is told of in more than one (ADR-0172 §5). */
+const languages = computed(() => {
+  const names = props.path.languages.map((language) => t(`dojo.languages.name.${language}`));
+  return names.length < 2 ? undefined : t('dojo.languages.in', { languages: new Intl.ListFormat(locale.value, { type: 'conjunction' }).format(names) });
 });
 
 const steps = computed<Step[]>(() => {
@@ -63,6 +69,11 @@ const steps = computed<Step[]>(() => {
         :state="ARTICLE_STATE_MARK[path.status]"
         :label="t(`dojo.paths.status.${path.status}`)"
       />
+      <span
+        v-if="languages"
+        class="path-card__languages"
+        data-part="path-languages"
+      >{{ languages }}</span>
       <span
         v-if="finishers"
         class="path-card__finishers"
@@ -172,6 +183,10 @@ const steps = computed<Step[]>(() => {
 
 .path-card__title:hover {
   text-decoration: underline;
+}
+
+.path-card__languages {
+  color: var(--color-ink-muted);
 }
 
 .path-card__finishers {

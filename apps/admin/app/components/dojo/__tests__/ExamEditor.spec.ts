@@ -9,9 +9,9 @@ import ExamEditor from '../ExamEditor.vue';
 /** ADR-0170 §6, §9: writing the exam of an article or of a learning path, for whoever publishes in its product. */
 const copy = es.dojo.exam;
 const option = (id: string, text: string, right = false) => ({ id, text, right });
-const question = (id: string, overrides: Partial<ExamQuestion> = {}): ExamQuestion => ({ id, kind: 'ONE', text: `¿${id}?`, options: [option(`${id}-a`, 'Sí', true), option(`${id}-b`, 'No')], answer: null, reviewArticleId: null, asked: 0, missed: 0, ...overrides });
+const question = (id: string, overrides: Partial<ExamQuestion> = {}): ExamQuestion => ({ id, kind: 'ONE', text: `¿${id}?`, options: [option(`${id}-a`, 'Sí', true), option(`${id}-b`, 'No')], answer: null, reviewArticleId: null, translations: [], asked: 0, missed: 0, ...overrides });
 const exam = (overrides: Partial<Exam> = {}): Exam => ({
-  id: 'x1', kind: 'ARTICLE', productId: 'p1', title: 'Entrar', version: 3, number: 1, enabled: true, passMark: 80, attemptsPerDay: 3, shuffled: true, certificate: false,
+  id: 'x1', kind: 'ARTICLE', productId: 'p1', title: 'Entrar', language: 'es', version: 3, number: 1, enabled: true, passMark: 80, attemptsPerDay: 3, shuffled: true, certificate: false,
   questions: [question('q1'), question('q2'), question('q3')], articles: [], answered: 0, passed: 0, updatedAt: '2026-12-24T12:00:00.000Z', updatedBy: { agentId: 'a1', displayName: 'Ana' }, ...overrides,
 });
 const blank = (overrides: Partial<Exam> = {}): Exam => exam({ version: 0, enabled: false, questions: [], updatedAt: null, updatedBy: null, ...overrides });
@@ -498,5 +498,93 @@ describe('two people in one exam', () => {
     await submit(wrapper);
     expect(wrapper.get(part('exam-error')).text()).toBe(es.errors.API_UNREACHABLE);
     expect(texts(wrapper)[0]).toBe('¿La mía?');
+  });
+});
+
+/** ADR-0172 §6: the rules are said once; the words of its questions, once in each language. */
+describe('the exam in another language', () => {
+  const words = copy.translation;
+  const said = (id: string, text: string, outdated = false): ExamQuestion['translations'][number] => ({ language: 'en', text, options: [{ id: `${id}-a`, text: 'Yes' }, { id: `${id}-b`, text: 'No' }], outdated });
+  const tab = (wrapper: W, name: string) => wrapper.findAll('[role="tab"]').find((one) => one.text().includes(name))!;
+  const inEnglish = async (wrapper: W): Promise<void> => {
+    await tab(wrapper, 'English').trigger('click');
+    await flushPromises();
+  };
+  const states = (wrapper: W): string[] => rows(wrapper).map((row) => (row.find(part('exam-row-translation')).exists() ? row.get(part('exam-row-translation')).text() : ''));
+  const note = (wrapper: W): string => wrapper.get(part('exam-translation-note')).text();
+
+  it('is offered beside the original, with how far it is, and nothing else changes until it is chosen', async () => {
+    expect(tab(await make(), 'English').text()).toContain(es.dojo.languages.missing);
+    expect(tab(await make(exam({ questions: [question('q1', { translations: [said('q1', 'q1?')] }), question('q2')] })), 'English').text()).toContain(es.dojo.languages.partial);
+    expect(tab(await make(exam({ questions: [question('q1', { translations: [said('q1', 'q1?', true)] }), question('q2')] })), 'English').text()).toContain(es.dojo.languages.outdated);
+    const whole = await make(exam({ questions: [question('q1', { translations: [said('q1', 'q1?')] })] }));
+    expect(tab(whole, 'English').text()).toBe('English');
+    expect([has(whole, 'exam-question'), has(whole, 'exam-question-translation'), has(whole, 'exam-translation-note')]).toEqual([true, false, false]);
+    expect(tab(await make(blank()), 'English').text()).toBe('English');
+  });
+
+  it('is written piece by piece beside what the question says, and saved with the rest of the exam', async () => {
+    const wrapper = await make(exam({ questions: [question('q1'), question('q2', { kind: 'TRUE_FALSE', options: [], answer: true, text: 'Se cierra solo.' })] }));
+    await inEnglish(wrapper);
+    expect(note(wrapper)).toContain('Faltan 2 preguntas');
+    expect([states(wrapper), has(wrapper, 'exam-question-add'), has(wrapper, 'exam-question-remove')]).toEqual([[es.dojo.languages.missing, es.dojo.languages.missing], false, false]);
+    expect(wrapper.get(part('exam-translation-text')).text()).toContain('En español: ¿q1?');
+    expect(wrapper.findAll(part('exam-translation-option')).map((one) => one.text().includes(words.right))).toEqual([true, false]);
+    await field(wrapper, 'exam-translation-text').setValue('q1?');
+    await field(wrapper, 'exam-translation-option', 0).setValue('Yes');
+    expect(states(wrapper)[0]).toBe(es.dojo.languages.partial);
+    await field(wrapper, 'exam-translation-option', 1).setValue('No');
+    expect(states(wrapper)).toEqual(['', es.dojo.languages.missing]);
+    expect(texts(wrapper)).toEqual(['q1?', 'Se cierra solo.']);
+    expect(wrapper.findAll(part('exam-preview-option')).map((one) => one.text())).toEqual(['Yes', 'No']);
+    await choose(wrapper, 2);
+    expect([wrapper.findAll(part('exam-translation-option')).length, wrapper.get(part('exam-question-translation')).text()]).toEqual([0, expect.stringContaining(words.fixed)]);
+    expect(wrapper.findAll(part('exam-preview-option')).map((one) => one.text())).toEqual(['True', 'False']);
+    await field(wrapper, 'exam-translation-text').setValue('It closes by itself.');
+    expect(note(wrapper)).toBe('Está traducido entero. Quien lee el artículo en inglés lo hace en inglés.');
+    await submit(wrapper);
+    expect(sent()?.questions.map(({ text, translations }) => [text, translations])).toEqual([
+      ['¿q1?', [{ language: 'en', text: 'q1?', options: [{ id: 'q1-a', text: 'Yes' }, { id: 'q1-b', text: 'No' }] }]],
+      ['Se cierra solo.', [{ language: 'en', text: 'It closes by itself.', options: [] }]],
+    ]);
+  });
+
+  it('is left to be updated when the question changes, until it is corrected or still holds', async () => {
+    const wrapper = await make(exam({ questions: [question('q1', { translations: [said('q1', 'q1?')] })] }));
+    await field(wrapper, 'exam-question-text').setValue('¿Otra?');
+    expect(tab(wrapper, 'English').text()).toContain(es.dojo.languages.outdated);
+    await inEnglish(wrapper);
+    expect([wrapper.get(part('exam-translation-outdated')).text(), states(wrapper)]).toEqual([expect.stringContaining(words.outdated.title), [es.dojo.languages.outdated]]);
+    await press(wrapper, 'exam-translation-confirm');
+    expect([has(wrapper, 'exam-translation-outdated'), states(wrapper), wrapper.get(part('exam-translation-confirmed')).text()]).toEqual([false, [''], words.confirmed]);
+    calls.read.mockResolvedValue(exam({ version: 4, questions: [question('q1', { text: '¿Otra?', translations: [said('q1', 'q1?')] })] }));
+    await submit(wrapper);
+    expect(sent()?.questions[0]?.translations?.[0]?.confirmed).toBe(true);
+    expect([has(wrapper, 'exam-translation-confirmed'), has(wrapper, 'exam-translation-outdated'), wrapper.emitted('dirty')!.at(-1)]).toEqual([false, false, [false]]);
+    await field(wrapper, 'exam-translation-text').setValue('Another?');
+    await submit(wrapper);
+    expect(sent()?.questions[0]?.translations?.[0]).toEqual({ language: 'en', text: 'Another?', options: said('q1', '').options });
+  });
+
+  it('takes the agent to the language of what is wrong', async () => {
+    const wrapper = await make(exam({ questions: [question('q1'), question('q2', { text: '' })] }));
+    await inEnglish(wrapper);
+    await submit(wrapper);
+    expect([has(wrapper, 'exam-question'), heading(wrapper), focused()]).toEqual([true, 'Pregunta 2 de 2', 'exam-question-text']);
+    await field(wrapper, 'exam-question-text').setValue('¿q2?');
+    await inEnglish(wrapper);
+    await choose(wrapper, 1);
+    await field(wrapper, 'exam-translation-text').setValue('x'.repeat(301));
+    await tab(wrapper, 'Español').trigger('click');
+    await submit(wrapper);
+    expect([has(wrapper, 'exam-question-translation'), focused(), calls.save.mock.calls.length]).toEqual([true, 'exam-translation-text', 0]);
+  });
+
+  it('has nothing to say while there is nothing to translate, and goes back to where a question is added', async () => {
+    const wrapper = await make(blank({ enabled: true }));
+    await inEnglish(wrapper);
+    expect(note(wrapper)).toBe('Escribe primero las preguntas en español: aquí se traducen.');
+    await submit(wrapper);
+    expect([has(wrapper, 'exam-questions-error'), focused()]).toEqual([true, 'exam-question-add']);
   });
 });

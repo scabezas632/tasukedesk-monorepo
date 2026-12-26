@@ -26,11 +26,11 @@ const ID = '0199a1b2-0000-7000-8000-000000000001';
 const SETTINGS = '/api/knowledge/products/p1/settings';
 const HELP: KnowledgeProduct = { id: 'p1', name: 'Mesa de ayuda', active: true, access: 'EDITOR', academyName: 'Academia' };
 const content = { title: 'Cambiar la clave', summary: 'Los pasos', text: '# Entra', topicIds: ['t1'], language: 'es' as const, videos: [] };
-const listed: ArticleListItem = { id: ID, title: content.title, status: 'PUBLISHED', topicIds: ['t1'], language: 'es', hasDraft: false, publishedAt: null, updatedAt: '2026-12-24T12:00:00.000Z', updatedBy: null, review: null };
+const listed: ArticleListItem = { id: ID, title: content.title, status: 'PUBLISHED', topicIds: ['t1'], language: 'es', hasDraft: false, publishedAt: null, updatedAt: '2026-12-24T12:00:00.000Z', updatedBy: null, review: null, translations: [] };
 const article: Article = {
   id: ID, productId: 'p1', status: 'PUBLISHED', version: 2, draft: null, updatedAt: '2026-12-24T12:00:00.000Z', updatedBy: null, review: null,
   published: { number: 1, content, publishedAt: '2026-12-24T12:00:00.000Z', publishedBy: { agentId: 'a1', displayName: 'Ana' } },
-  places: null,
+  places: null, translations: [],
 };
 let catalog: { data: Ref<unknown>; error: Ref<unknown>; refresh: ReturnType<typeof vi.fn> };
 let products: Ref<KnowledgeProduct[]>;
@@ -277,10 +277,10 @@ describe('the page of a new article', () => {
 // ADR-0170 §5, §9: the learning paths of a product, for whoever publishes its articles.
 describe('the learning paths of Dojo', () => {
   const PATHS = '/api/knowledge/learning-paths';
-  const path: LearningPath = { id: ID, productId: 'p1', status: 'PUBLISHED', title: 'Primeros pasos', description: 'Para empezar', articleIds: [ID], certificate: true, version: 2, updatedAt: '2026-12-24T12:00:00.000Z', updatedBy: null };
+  const path: LearningPath = { id: ID, productId: 'p1', status: 'PUBLISHED', title: 'Primeros pasos', description: 'Para empezar', articleIds: [ID], certificate: true, language: 'es', translations: [], version: 2, updatedAt: '2026-12-24T12:00:00.000Z', updatedBy: null };
   const asked = (): string[] => api.mock.calls.map(([url]) => url as string);
   beforeEach(() => {
-    answers[PATHS] = { items: [{ ...path, exam: null, finishers: 4 }] };
+    answers[PATHS] = { items: [{ ...path, exam: null, languages: ['es'], finishers: 4 }] };
     answers[`${PATHS}/${ID}`] = path;
     for (const kind of ['learning-paths', 'articles']) answers[`/api/knowledge/${kind}/${ID}/completions?limit=20`] = { total: 1, items: [{ contactId: 'c1', name: 'Ana Rojas', company: null, completedAt: '2026-12-24T12:00:00.000Z', certificate: null }], nextCursor: null };
   });
@@ -363,7 +363,7 @@ describe('the page of an exam', () => {
   const EXAM = `/api/knowledge/exams/article/${ID}`;
   const exam: Exam = {
     ...noExam('ARTICLE', ID), title: content.title, version: 2, enabled: true,
-    questions: [{ id: 'q1', kind: 'TRUE_FALSE', text: '¿La clave se cambia en Perfil?', options: [], answer: true, reviewArticleId: null, asked: 0, missed: 0 }],
+    questions: [{ id: 'q1', kind: 'TRUE_FALSE', text: '¿La clave se cambia en Perfil?', options: [], answer: true, reviewArticleId: null, translations: [], asked: 0, missed: 0 }],
   };
   beforeEach(() => {
     params.subject = 'articles';

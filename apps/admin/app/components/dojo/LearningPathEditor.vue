@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, shallowRef, useId, useTemplateRef, watch } from 'vue';
-import type { ArticleListItem, CompleterList as Completers, LearningPath, Topic } from '@tasuke/sdk';
+import type { ArticleLanguage, ArticleListItem, CompleterList as Completers, LearningPath, Topic } from '@tasuke/sdk';
 import { useDojoExam } from '../../composables/useDojoExam';
 import { ARTICLE_STATE_MARK } from '../../utils/articles';
 import { formatDateTime } from '../../utils/format';
-import { emptyPathForm, MAX_PATH_ARTICLES, MAX_PATH_DESCRIPTION, MAX_PATH_TITLE, pathForm, pathFormErrors, samePathForm } from '../../utils/learning-paths';
-import type { LearningPathActions, LearningPathChange, LearningPathForm, LearningPathFormErrors, LearningPathFormField, LearningPathRefusal } from '../../utils/learning-paths';
+import { emptyPathForm, inItsLanguage, MAX_PATH_ARTICLES, MAX_PATH_DESCRIPTION, MAX_PATH_TITLE, pathForm, pathFormErrors, pathTranslationState, pathWordsIn, samePathForm, withPathWords } from '../../utils/learning-paths';
+import type { PathWords, LearningPathActions, LearningPathChange, LearningPathForm, LearningPathFormErrors, LearningPathFormField, LearningPathRefusal } from '../../utils/learning-paths';
 import { problemCode, problemMessageKey } from '../../utils/problem';
+import { characterCount } from '../../utils/product-config';
 import { pushToast } from '../../utils/toasts';
 import ConfigDialog from '../config/ConfigDialog.vue';
 import UiButton from '../ui/UiButton.vue';
@@ -14,6 +15,7 @@ import UiNotice from '../ui/UiNotice.vue';
 import UiStateTag from '../ui/UiStateTag.vue';
 import CompleterList from './CompleterList.vue';
 import EditorFrame from './EditorFrame.vue';
+import LanguageTabs from './LanguageTabs.vue';
 import LearningPathArticles from './LearningPathArticles.vue';
 import LearningPathPreview from './LearningPathPreview.vue';
 import PathCertificateStep from './PathCertificateStep.vue';
@@ -26,6 +28,8 @@ import SheetField from './SheetField.vue';
  * Every change names the version the agent read, so nobody writes over somebody else's: when the path moved on, what was changed here stays and the agent chooses between it and what is
  * saved. The editor holds the path from the moment it opens (`path` is read once) and tells its page what it became (`changed`), and when it names an article the page does not have
  * (`outdated`).
+ *
+ * Its title and its description are said once in each language, over the same articles (ADR-0172 §5).
  *
  * It is built as it is walked, with beside it how the customer sees it. `context`: the name of its product, when that is not the one in use. `adding`: it opens ready to choose an article.
  */
@@ -56,6 +60,16 @@ const status = computed(() => current.value?.status ?? 'DRAFT');
 const archived = computed(() => status.value === 'ARCHIVED');
 const live = computed(() => status.value === 'PUBLISHED');
 
+/** The language that is being written. */
+const language = ref<ArticleLanguage>(form.value.language);
+const other = computed<ArticleLanguage>(() => (form.value.language === 'es' ? 'en' : 'es'));
+const translating = computed(() => language.value !== form.value.language);
+const words = computed(() => pathWordsIn(form.value, language.value));
+const write = (written: Partial<PathWords>): void => void (form.value = withPathWords(form.value, language.value, written));
+const languageNames = computed(() => ({ language: t(`dojo.languages.name.${other.value}`), original: t(`dojo.languages.name.${form.value.language}`) }));
+const translation = computed(() => pathTranslationState(form.value, other.value));
+const languageMarks = computed(() => (translation.value === 'whole' ? undefined : { [other.value]: { text: t(`dojo.languages.${translation.value}`) } }));
+
 const localErrors = ref<LearningPathFormErrors>({});
 const refusal = ref<LearningPathRefusal>();
 const conflict = shallowRef<LearningPath>();
@@ -82,17 +96,28 @@ function adopt(path: LearningPath, changing = false): void {
 /** Says what is wrong with the form and takes the agent to the first of it. */
 function checks(seen: boolean): boolean {
   forget();
-  localErrors.value = pathFormErrors(form.value, seen);
-  if (Object.keys(localErrors.value).length === 0) return true;
+  form.value = inItsLanguage(form.value);
+  const errors = pathFormErrors(form.value, seen);
+  localErrors.value = errors;
+  if (Object.keys(errors).length === 0) return true;
+  if (errors.title !== undefined || errors.description !== undefined) language.value = form.value.language;
+  else if (errors.translations !== undefined) language.value = other.value;
   void nextTick(() => root.value?.querySelector<HTMLElement>('[aria-invalid="true"], [data-invalid="true"]')?.focus());
   return false;
 }
 const said = (code: string): string => t(problemMessageKey(code, (key) => te(key)));
 function reasonOf(field: LearningPathFormField, reason: string | undefined, code: string): string {
+  if (field === 'translations') return t('dojo.path.translation.invalid', languageNames.value);
   const key = `${field === 'articleIds' ? 'dojo.path.articlesReasons' : 'dojo.article.reasons'}.${reason ?? ''}`;
   return te(key) ? t(key, { max: n(MAX_PATH_ARTICLES) }) : said(code);
 }
 const refused = (outcome: LearningPathRefusal): string => (outcome.field === undefined ? said(outcome.code) : reasonOf(outcome.field, outcome.reason, outcome.code));
+/** Of the title or the description in the language on screen: what is wrong with a translation is only that it is too long. */
+function wordsError(field: keyof PathWords): string | undefined {
+  if (!translating.value) return fieldError(field);
+  const max = { title: MAX_PATH_TITLE, description: MAX_PATH_DESCRIPTION }[field];
+  return localErrors.value.translations !== undefined && characterCount(words.value[field].trim()) > max ? t('dojo.article.reasons.TOO_LONG') : undefined;
+}
 function fieldError(field: LearningPathFormField): string | undefined {
   const reason = localErrors.value[field];
   if (reason !== undefined) return reasonOf(field, reason, 'INVALID_LEARNING_PATH');
@@ -100,7 +125,7 @@ function fieldError(field: LearningPathFormField): string | undefined {
 }
 const formError = computed(() => {
   if (Object.keys(localErrors.value).length > 0) return t('dojo.article.fixErrors');
-  return refusal.value === undefined || refusal.value.field !== undefined ? undefined : refused(refusal.value);
+  return refusal.value === undefined || (refusal.value.field !== undefined && refusal.value.field !== 'translations') ? undefined : refused(refusal.value);
 });
 
 /** The API refused a change. When the path moved on, what is saved is read: beside what the agent changed, or in its place when they had changed nothing. */
@@ -385,6 +410,13 @@ const saveState = computed(() => {
             <p v-if="conflict.description">
               {{ conflict.description }}
             </p>
+            <p
+              v-for="said in conflict.translations"
+              :key="said.language"
+              :lang="said.language"
+            >
+              {{ [said.title, said.description].filter((one) => one !== '').join(' · ') }}
+            </p>
             <ol>
               <li
                 v-for="articleId in conflict.articleIds"
@@ -424,16 +456,23 @@ const saveState = computed(() => {
         novalidate
         @submit.prevent="save"
       >
+        <LanguageTabs
+          v-if="!archived || form.translations.length > 0"
+          v-model="language"
+          :original="form.language"
+          :marks="languageMarks"
+        />
         <div
           v-if="archived"
           class="path__heading"
+          :lang="language"
         >
-          <h1>{{ saved.title }}</h1>
+          <h1>{{ words.title || saved.title }}</h1>
           <p
-            v-if="saved.description"
+            v-if="words.description"
             class="path__subtitle"
           >
-            {{ saved.description }}
+            {{ words.description }}
           </p>
         </div>
         <div
@@ -445,25 +484,51 @@ const saveState = computed(() => {
             {{ saved.title || t('dojo.paths.add') }}
           </h1>
           <SheetField
-            v-model="form.title"
+            :model-value="words.title"
             kind="title"
+            :lang="language"
             :label="t('dojo.path.title')"
-            :error="fieldError('title')"
+            :error="wordsError('title')"
             :maxlength="MAX_PATH_TITLE"
             :placeholder="t('dojo.path.titlePlaceholder')"
-            required
+            :required="!translating"
             data-part="path-title"
+            @update:model-value="write({ title: $event })"
             @keydown.enter.prevent="save"
           />
+          <p
+            v-if="translating && form.title.trim()"
+            class="path__original"
+            data-part="path-original"
+          >
+            {{ t('dojo.path.translation.said', { ...languageNames, text: form.title }) }}
+          </p>
           <SheetField
-            v-model="form.description"
+            :model-value="words.description"
             kind="description"
+            :lang="language"
             :label="t('dojo.path.description')"
-            :error="fieldError('description')"
+            :error="wordsError('description')"
             :maxlength="MAX_PATH_DESCRIPTION"
             :placeholder="t('dojo.path.descriptionHint')"
             data-part="path-description"
+            @update:model-value="write({ description: $event })"
           />
+          <template v-if="translating">
+            <p
+              v-if="form.description.trim()"
+              class="path__original"
+              data-part="path-original-description"
+            >
+              {{ t('dojo.path.translation.said', { ...languageNames, text: form.description }) }}
+            </p>
+            <UiNotice
+              tone="fact"
+              data-part="path-translation-note"
+            >
+              {{ t(`dojo.path.translation.${translation === 'whole' ? 'whole' : 'left'}`, languageNames) }} {{ t('dojo.path.translation.shared') }}
+            </UiNotice>
+          </template>
         </div>
         <div class="path__way">
           <LearningPathArticles
@@ -490,8 +555,9 @@ const saveState = computed(() => {
 
       <template #side>
         <LearningPathPreview
-          :title="form.title"
-          :description="form.description"
+          :title="words.title"
+          :description="words.description"
+          :language="language"
           :articles="seen"
           :exam="exam.exam.value?.enabled === true && exam.count.value > 0"
           :certificate="form.certificate && academyName !== null"
@@ -590,6 +656,11 @@ const saveState = computed(() => {
 
 .path__subtitle {
   font-size: var(--text-md);
+  color: var(--color-ink-muted);
+}
+
+.path__original {
+  font-size: var(--text-sm);
   color: var(--color-ink-muted);
 }
 

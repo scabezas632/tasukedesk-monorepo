@@ -8989,6 +8989,7 @@
       "partial": "Incomplete",
       "outdated": "To update",
       "confirm": "Still up to date",
+      "in": "In {languages}",
       "name": {
         "es": "Spanish",
         "en": "English"

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useId } from 'vue';
-import type { ExamArticle, ExamQuestion as SavedQuestion } from '@tasuke/sdk';
-import { isOftenMissed, isUnreviewed, MAX_EXAM_QUESTIONS } from '../../utils/exams';
+import type { ArticleLanguage, ExamArticle, ExamQuestion as SavedQuestion } from '@tasuke/sdk';
+import { isOftenMissed, isUnreviewed, MAX_EXAM_QUESTIONS, translationState, wordsIn } from '../../utils/exams';
 import type { ExamFaults, QuestionForm } from '../../utils/exams';
 import UiButton from '../ui/UiButton.vue';
 import UiIcon from '../ui/UiIcon.vue';
@@ -9,12 +9,20 @@ import UiNotice from '../ui/UiNotice.vue';
 
 /**
  * ADR-0170 §6: what an exam holds, and which of it is open (`open`: `rules` or the id of a question). `saved`: how the questions are now for the customers, which is what the counts are of.
- * A row says when it has something to correct before saving: what was found wrong with it, or an article to review that left the path.
+ * A row says when it has something to correct before saving: what was found wrong with it, or an article to review that left the path. `translating`: the language its questions are being
+ * translated to; a row then says how far its translation is, and nothing is added (ADR-0172 §6).
  */
-defineProps<{ open: string; questions: readonly QuestionForm[]; saved: readonly SavedQuestion[]; articles: readonly ExamArticle[]; rulesSummary: string; faults: ExamFaults; error?: string | undefined }>();
+const props = defineProps<{ translating?: ArticleLanguage | undefined; open: string; questions: readonly QuestionForm[]; saved: readonly SavedQuestion[]; articles: readonly ExamArticle[]; rulesSummary: string; faults: ExamFaults; error?: string | undefined }>();
 const emit = defineEmits<{ choose: [item: string]; add: [] }>();
 const { t, n } = useI18n();
 const id = useId();
+const textOf = (question: QuestionForm): string => (props.translating === undefined ? '' : wordsIn(question, props.translating).text.trim()) || question.text.trim();
+/** What is left to do in the language being written. */
+function left(question: QuestionForm): { readonly text: string; readonly warns: boolean } | undefined {
+  if (props.translating === undefined) return undefined;
+  const state = translationState(question, props.translating, props.saved.find((one) => one.id === question.id));
+  return state === 'whole' ? undefined : { text: t(`dojo.languages.${state}`), warns: state === 'outdated' };
+}
 </script>
 
 <template>
@@ -72,7 +80,16 @@ const id = useId();
             <span
               class="index__text index__text--question"
               data-part="exam-row-text"
-            >{{ question.text.trim() || t('dojo.exam.question', { number: n(at + 1) }) }}</span>
+            >{{ textOf(question) || t('dojo.exam.question', { number: n(at + 1) }) }}</span>
+            <span
+              v-if="left(question)"
+              :class="left(question)?.warns ? 'index__warning' : 'index__muted'"
+              data-part="exam-row-translation"
+            ><UiIcon
+              v-if="left(question)?.warns"
+              name="triangle-alert"
+              :size="14"
+            />{{ left(question)?.text }}</span>
             <template
               v-for="tally in saved.filter((one) => one.id === question.id && one.asked > 0)"
               :key="tally.id"
@@ -103,7 +120,10 @@ const id = useId();
         </button>
       </li>
     </ol>
-    <div class="index__foot">
+    <div
+      v-if="translating === undefined"
+      class="index__foot"
+    >
       <UiNotice
         v-if="error"
         :id="`${id}-error`"

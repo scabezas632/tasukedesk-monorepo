@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Exam, ExamArticle } from '@tasuke/sdk';
-import { answersNeeded, examActions, examContent, examFaults, examForm, newQuestion, questionOfKind, sameExam, withRight, isOftenMissed } from '../exams';
+import { answersNeeded, examActions, examContent, examFaults, examForm, examTranslationState, isOftenMissed, newQuestion, questionOfKind, reworded, sameExam, translationState, withOptionWords, withoutConfirmed, withRight, withWords, wordsIn } from '../exams';
 import type { KnowledgeApi } from '../articles';
 import type { ExamForm, QuestionForm } from '../exams';
 
 const option = (id: string, text: string, right = false) => ({ id, text, right });
-const question = (overrides: Partial<QuestionForm> = {}): QuestionForm => ({ id: 'q1', kind: 'ONE', text: '¿Quién invita?', options: [option('o1', 'El administrador', true), option('o2', 'Cualquiera')], answer: null, reviewArticleId: null, ...overrides });
+const question = (overrides: Partial<QuestionForm> = {}): QuestionForm => ({ id: 'q1', kind: 'ONE', text: '¿Quién invita?', options: [option('o1', 'El administrador', true), option('o2', 'Cualquiera')], answer: null, reviewArticleId: null, translations: [], ...overrides });
 const form = (overrides: Partial<ExamForm> = {}): ExamForm => ({ enabled: true, passMark: '80', attemptsPerDay: '3', shuffled: true, certificate: false, questions: [question()], ...overrides });
 const articles: ExamArticle[] = [{ id: 'x1', title: 'Entrar', published: true }, { id: 'x2', title: 'Cobros', published: false }];
 
@@ -124,5 +124,72 @@ describe('the calls of an exam', () => {
 describe('which question to correct', () => {
   it('is one that at least half of those asked missed, and at least two people', () => {
     expect([[1, 1], [3, 1], [4, 2], [5, 2], [3, 2]].map(([asked, missed]) => isOftenMissed({ asked: asked!, missed: missed! }))).toEqual([false, false, true, false, true]);
+  });
+});
+
+/** ADR-0172 §6: what a question says in another language than that of its article or path. */
+describe('a question in another language', () => {
+  const english = { language: 'en' as const, text: 'Who invites?', options: [{ id: 'o1', text: 'The administrator' }, { id: 'o2', text: 'Anyone' }] };
+  const saved = (overrides: Partial<QuestionForm> = {}, outdated = false) => ({ ...question(overrides), asked: 0, missed: 0, translations: [{ ...english, outdated }] });
+  const translated = (overrides: Partial<QuestionForm> = {}): QuestionForm => question({ translations: [english], ...overrides });
+
+  it('has a text for each of its options, empty until somebody writes it', () => {
+    expect(wordsIn(question(), 'en')).toEqual({ text: '', options: [{ id: 'o1', text: '' }, { id: 'o2', text: '' }] });
+    const written = withOptionWords(withWords(question(), 'en', 'Who invites?'), 'en', 'o2', 'Anyone');
+    expect(wordsIn(written, 'en')).toEqual({ text: 'Who invites?', options: [{ id: 'o1', text: '' }, { id: 'o2', text: 'Anyone' }] });
+    expect(wordsIn({ ...translated(), options: [option('o3', 'Nadie'), option('o1', 'El administrador', true)] }, 'en').options).toEqual([{ id: 'o3', text: '' }, { id: 'o1', text: 'The administrator' }]);
+    expect(wordsIn(translated({ kind: 'TRUE_FALSE' }), 'en')).toEqual({ text: 'Who invites?', options: [] });
+  });
+
+  it('is sent with what it has, and nothing when it says nothing', () => {
+    const [blank, half, trueOrFalse] = examContent(form({ questions: [withWords(translated({ translations: [] }), 'en', ' '), withWords(question(), 'en', 'Who?'), translated({ kind: 'TRUE_FALSE', answer: true })] })).questions;
+    expect(blank?.translations).toEqual([]);
+    expect(half?.translations).toEqual([{ language: 'en', text: 'Who?', options: [{ id: 'o1', text: '' }, { id: 'o2', text: '' }] }]);
+    expect(trueOrFalse?.translations).toEqual([{ language: 'en', text: 'Who invites?', options: [] }]);
+  });
+
+  it('makes another exam when it changes, never when it is read', () => {
+    const read = examForm({ ...form(), passMark: 80, attemptsPerDay: 3, questions: [saved({}, true)] });
+    expect(sameExam(read, form({ questions: [translated()] }))).toBe(true);
+    expect(sameExam(read, form({ questions: [withWords(translated(), 'en', 'Who may invite?')] }))).toBe(false);
+    expect(sameExam(form(), form({ questions: [withWords(question(), 'en', '')] }))).toBe(true);
+  });
+
+  it('is none in the language of its article, which may have changed since', () => {
+    const exam = { ...form(), language: 'en', questions: [saved()] } as unknown as Exam;
+    expect([examForm(exam).questions[0]?.translations, examForm({ ...exam, language: 'es' }).questions[0]?.translations]).toEqual([[], [english]]);
+  });
+
+  it('is missing, partial, whole, or left behind by what the question says now, as the API judges it', () => {
+    const state = (now: QuestionForm, before: ReturnType<typeof saved> | undefined = saved()) => translationState(now, 'en', before);
+    expect([state(question(), undefined), state(withWords(question(), 'en', 'Who?'), undefined), state(translated(), undefined), state(translated())]).toEqual(['missing', 'partial', 'whole', 'whole']);
+    const reworded = translated({ text: '¿Quién puede invitar?' });
+    expect([state(reworded), state(withWords(reworded, 'en', 'Who can invite?'))]).toEqual(['outdated', 'whole']);
+    const otherOption = translated({ options: [option('o1', 'La administradora', true), option('o2', 'Cualquiera')] });
+    expect([state(otherOption), state(withWords(otherOption, 'en', 'Who can invite?')), state(withOptionWords(otherOption, 'en', 'o1', 'The admin'))]).toEqual(['outdated', 'outdated', 'whole']);
+    expect(state(translated({ options: [...question().options, option('o3', 'Nadie')] }))).toBe('partial');
+    expect([state(translated(), saved({}, true)), state(withWords(translated(), 'en', 'Who can invite?'), saved({}, true))]).toEqual(['outdated', 'whole']);
+  });
+
+  it('still holds when somebody says so, until the question changes again or it is saved', () => {
+    const confirmed = translated({ translations: [{ ...english, confirmed: true }] });
+    expect(translationState(confirmed, 'en', saved({}, true))).toBe('whole');
+    expect(examContent(form({ questions: [confirmed] })).questions[0]?.translations).toEqual([{ ...english, confirmed: true }]);
+    expect(sameExam(form({ questions: [confirmed] }), form({ questions: [translated()] }))).toBe(false);
+    expect(reworded(confirmed, { ...confirmed, reviewArticleId: 'x1' }).translations[0]?.confirmed).toBe(true);
+    expect(reworded(confirmed, { ...confirmed, text: 'Otra' }).translations).toEqual([english]);
+    const both = form({ questions: [confirmed, { ...confirmed, id: 'q2' }] });
+    expect(withoutConfirmed(both, form({ questions: [confirmed] })).questions.map(({ translations }) => translations[0]?.confirmed)).toEqual([undefined, true]);
+  });
+
+  it('is part of an exam that is as far as the least of its questions', () => {
+    const state = (...questions: QuestionForm[]) => examTranslationState(questions, 'en', [saved()]);
+    expect([state(), state(question()), state(question(), translated({ id: 'q2' })), state(translated())]).toEqual([undefined, 'missing', 'partial', 'whole']);
+    expect(state(translated({ text: 'Otra' }), question({ id: 'q2' }))).toBe('outdated');
+  });
+
+  it('is too long as the question is, also while the exam is off', () => {
+    const long = [withWords(question(), 'en', 'x'.repeat(301)), withOptionWords(question({ id: 'b' }), 'en', 'o1', 'x'.repeat(201)), withWords(question({ id: 'c' }), 'en', 'x'.repeat(300))];
+    expect(examFaults(form({ enabled: false, questions: long }), 'article', []).byQuestion).toEqual({ q1: { translation: 'TOO_LONG' }, b: { translation: 'TOO_LONG' } });
   });
 });

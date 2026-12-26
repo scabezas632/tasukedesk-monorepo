@@ -1,4 +1,4 @@
-import type { LearningPath, LearningPathListItem } from '@tasuke/sdk';
+import type { ArticleLanguage, LearningPath, LearningPathListItem } from '@tasuke/sdk';
 import { attemptChange, MAX_ARTICLE_SUMMARY, MAX_ARTICLE_TITLE } from './articles';
 import type { FormOutcome, FormRefusal, KnowledgeApi } from './articles';
 import { characterCount } from './product-config';
@@ -18,14 +18,54 @@ export interface LearningPathForm {
   articleIds: string[];
   /** Whether finishing it gives a certificate (ADR-0170 §7). */
   certificate: boolean;
+  /** That of the title and the description, and what they say in the other one (ADR-0172 §5). */
+  language: ArticleLanguage;
+  translations: Array<PathWords & { language: ArticleLanguage }>;
 }
-export type LearningPathFormField = Exclude<keyof LearningPathForm, 'certificate'>;
-const PATH_FORM_FIELDS: readonly LearningPathFormField[] = ['title', 'description', 'articleIds'];
+export interface PathWords {
+  title: string;
+  description: string;
+}
+export type LearningPathFormField = Exclude<keyof LearningPathForm, 'certificate' | 'language'>;
+const PATH_FORM_FIELDS: readonly LearningPathFormField[] = ['title', 'description', 'articleIds', 'translations'];
 
-export const emptyPathForm = (): LearningPathForm => ({ title: '', description: '', articleIds: [], certificate: false });
-export const pathForm = ({ title, description, articleIds, certificate }: Pick<LearningPath, keyof LearningPathForm>): LearningPathForm => ({ title, description, articleIds: [...articleIds], certificate });
+export const emptyPathForm = (): LearningPathForm => ({ title: '', description: '', articleIds: [], certificate: false, language: 'es', translations: [] });
+export const pathForm = ({ title, description, articleIds, certificate, language, translations }: Pick<LearningPath, keyof LearningPathForm>): LearningPathForm => ({
+  title,
+  description,
+  articleIds: [...articleIds],
+  certificate,
+  language,
+  translations: translations.map((translation) => ({ language: translation.language, title: translation.title, description: translation.description })),
+});
+
+/** What a path says in a language: empty where nobody wrote it. */
+export function pathWordsIn(form: LearningPathForm, language: ArticleLanguage): PathWords {
+  const { title, description } = language === form.language ? form : (form.translations.find((translation) => translation.language === language) ?? { title: '', description: '' });
+  return { title, description };
+}
+export const withPathWords = (form: LearningPathForm, language: ArticleLanguage, words: Partial<PathWords>): LearningPathForm =>
+  language === form.language ? { ...form, ...words } : { ...form, translations: [...form.translations.filter((translation) => translation.language !== language), { language, ...pathWordsIn(form, language), ...words }] };
+const isBlank = ({ title, description }: PathWords): boolean => title.trim() === '' && description.trim() === '';
+/** A path opens in Spanish. When all that was written of it is in the other language, that one is its own. */
+export function inItsLanguage(form: LearningPathForm): LearningPathForm {
+  const written = form.translations.find(({ title }) => title.trim() !== '');
+  if (written === undefined || !isBlank(form)) return form;
+  return { ...form, ...written, translations: form.translations.filter((translation) => translation !== written) };
+}
+/** Whether the customers are told of it in another language: only once its title and its description are both there. */
+export function pathTranslationState(form: LearningPathForm, language: ArticleLanguage): 'missing' | 'partial' | 'whole' {
+  const { title, description } = pathWordsIn(form, language);
+  if (isBlank({ title, description })) return 'missing';
+  return title.trim() === '' || description.trim() === '' ? 'partial' : 'whole';
+}
+const sameTranslations = (a: LearningPathForm, b: LearningPathForm): boolean =>
+  [...a.translations, ...b.translations].every(({ language }) => {
+    const [one, other] = [pathWordsIn(a, language), pathWordsIn(b, language)];
+    return (isBlank(one) && isBlank(other)) || (one.title === other.title && one.description === other.description);
+  });
 export const samePathForm = (a: LearningPathForm, b: LearningPathForm): boolean =>
-  a.title === b.title && a.description === b.description && a.certificate === b.certificate && a.articleIds.length === b.articleIds.length && a.articleIds.every((id, at) => id === b.articleIds[at]);
+  a.language === b.language && sameTranslations(a, b) && a.title === b.title && a.description === b.description && a.certificate === b.certificate && a.articleIds.length === b.articleIds.length && a.articleIds.every((id, at) => id === b.articleIds[at]);
 
 /** A reason of the API (`REQUIRED`, `TOO_LONG`), found here first so that the agent need not wait for it. */
 export type LearningPathFormErrors = Partial<Record<LearningPathFormField, 'REQUIRED' | 'TOO_LONG'>>;
@@ -40,6 +80,7 @@ export function pathFormErrors(form: LearningPathForm, live: boolean): LearningP
   else if (title > MAX_PATH_TITLE) errors.title = 'TOO_LONG';
   if (description > MAX_PATH_DESCRIPTION) errors.description = 'TOO_LONG';
   else if (live && description === 0) errors.description = 'REQUIRED';
+  if (form.translations.some((said) => characterCount(said.title.trim()) > MAX_PATH_TITLE || characterCount(said.description.trim()) > MAX_PATH_DESCRIPTION)) errors.translations = 'TOO_LONG';
   if (form.articleIds.length > MAX_PATH_ARTICLES) errors.articleIds = 'TOO_LONG';
   else if (live && form.articleIds.length === 0) errors.articleIds = 'REQUIRED';
   return errors;

@@ -581,7 +581,7 @@ export const changeArticleReviewBody = changeArticleBody.extend({ ownerId: uuid,
 // The learning paths of Dojo (ADR-0170 §5), in the same coarse bounds as the articles.
 export const learningPathParams = z.object({ id: uuid });
 export const learningPathListQuery = z.object({ productId: uuid }).strict();
-const learningPathContent = z.object({ title: z.string().max(480), description: z.string().max(1200), articleIds: z.array(uuid).max(50), certificate: z.boolean() });
+const learningPathContent = z.object({ title: z.string().max(480), description: z.string().max(1200), articleIds: z.array(uuid).max(50), certificate: z.boolean(), language: z.enum(['es', 'en']).optional(), translations: z.array(z.object({ language: z.enum(['es', 'en']), title: z.string().max(480), description: z.string().max(1200) }).strict()).max(2).optional() });
 export const createLearningPathBody = learningPathContent.extend({ productId: uuid }).strict();
 export const saveLearningPathBody = learningPathContent.extend(changeArticleBody.shape).strict();
 /** Publishes, archives or restores it, at the version the agent read. */
@@ -597,6 +597,8 @@ const examQuestion = z
     options: z.array(z.object({ id: uuid, text: z.string().max(800), right: z.boolean() }).strict()).max(6),
     answer: z.boolean().nullable(),
     reviewArticleId: uuid.nullable(),
+    // ADR-0172 §6: what it says in other languages.
+    translations: z.array(z.object({ language: z.enum(['es', 'en']), text: z.string().max(1200), options: z.array(z.object({ id: uuid, text: z.string().max(800) }).strict()).max(6), confirmed: z.boolean().optional() }).strict()).max(2).optional(),
   })
   .strict();
 export const saveExamBody = z
