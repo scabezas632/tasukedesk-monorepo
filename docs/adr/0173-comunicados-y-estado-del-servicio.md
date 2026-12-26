@@ -1,9 +1,9 @@
 # ADR-0173: Comunicados y estado del servicio
 
 - Estado: Aceptada (2026-12-26)
-- Implementación: Parcial (de la etapa 1 están la aplicación en el panel, el rol Publicador y los componentes con sus
-  grupos y dónde se ve cada uno. Faltan los comunicados, lo que ve el cliente en el widget y el vínculo con los tickets. Las
-  etapas 2 y 3 no están autorizadas)
+- Implementación: Parcial (de la etapa 1 están la aplicación en el panel, el rol Publicador, los componentes con sus
+  grupos y dónde se ve cada uno, y los incidentes en el panel y en el widget. Faltan las mantenciones, los comunicados para
+  algunas empresas, «Me pasa lo mismo» y el vínculo con los tickets. Las etapas 2 y 3 no están autorizadas)
 - Fecha: 2026-12-26
 - Pedido por el dueño del producto, 2026-12-26: dejar por escrito, como propuesta, una tercera aplicación junto a Desk y
   Dojo que sirva a cualquier empresa y a cualquier herramienta de monitoreo. Ese día aprobó también el reparto: Desk

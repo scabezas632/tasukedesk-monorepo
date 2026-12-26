@@ -463,6 +463,13 @@ Los elementos son:
   registran con `PUT /v1/me/articles/:id/reading` y `place: "REQUEST"`. También cuenta qué artículos mostró, cada uno una
   vez por consulta, con `POST /v1/me/article-suggestions/shown`: la API solo suma, sin guardar a quién. Nada espera esos
   registros, y si fallan el widget no dice nada.
+- **Incidentes ([ADR-0173](adr/0173-comunicados-y-estado-del-servicio.md) §4):** mientras hay un incidente publicado en Tasuke
+  Shirase que afecta algo de lo que muestra este widget, el inicio lo avisa en una tarjeta, antes de «Nueva consulta», con su
+  última actualización y «Ver novedades», que abre la historia completa. En «Nueva consulta» es una línea que se abre ahí mismo.
+  Nunca impide escribir. Uno resuelto queda 24 horas como una línea en el inicio. El widget lo lee de `GET /v1/me/bulletins` al
+  abrirse y una vez por minuto mientras está a la vista; si la lectura falla, no dice nada. Qué incidentes ve cada cliente lo
+  decide la API con el widget de su token, así que los de un sistema nunca ven los de otro. Un producto que prefiera su propia
+  banda lee lo mismo con `customerBulletinsList` del SDK.
 - **Idioma de los artículos ([ADR-0172](adr/0172-articulos-en-varios-idiomas.md)):** en el widget y en la academia, el cliente
   lee cada artículo en el primero de estos idiomas: el que eligió en el selector, el que pasa el producto en `lang` o, si no
   pasa ninguno, el del navegador. El que no está en ese idioma se muestra en el original, con la bandera y la marca «En

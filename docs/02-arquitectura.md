@@ -56,8 +56,8 @@ Bounded contexts: `ticketing`, `escalations`, `products`, `contacts`, `identity`
 Tasuke Dojo. `knowledge` y `ticketing` no se importan entre sí, en ninguna capa: lo comprueba una regla de lint.
 
 `bulletins` son los comunicados para los clientes ([ADR-0173](adr/0173-comunicados-y-estado-del-servicio.md)), que en el
-panel se llaman Tasuke Shirase. Es de la organización, no de un producto. Hoy tiene los componentes, sus grupos y en qué widgets
-se ve cada uno.
+panel se llaman Tasuke Shirase. Es de la organización, no de un producto. Hoy tiene los componentes, sus grupos, en qué widgets se
+ve cada uno y los incidentes.
 
 `identity` agrupa al agente (identidades vinculadas, membresías por producto y marca de
 administrador de plataforma), las API keys, el almacén de `jti` usados y el intercambio de

@@ -889,6 +889,36 @@ rutas están en [04](04-casos-de-uso.md).
   guarda ese, no `ALL`. Si se elimina el único widget elegido, no se ve en ninguno.
 - **Solo el administrador de la organización los define.** Los ve quien tenga un rol en Desk y el Publicador.
 - Un grupo con componentes no se elimina.
+- **Un componente que nombra algún comunicado se archiva al eliminarlo**, también si es un borrador o uno cerrado. Deja de
+  ofrecerse y de contar para los límites, su nombre queda libre y los comunicados que lo nombran lo siguen mostrando a los
+  mismos clientes. Eliminarlo y nombrarlo en un comunicado al mismo tiempo no se cruzan (`findToName`). Un grupo al que solo le
+  quedan archivados se archiva con ellos al eliminarlo.
+- **Su estado sale de los incidentes abiertos** (`ComponentState`): `OPERATIONAL`, `DEGRADED` («Con problemas») o `DOWN`
+  («Caído»). El de un grupo es el peor de los suyos. `OPERATIONAL` significa sin problemas informados, no medido.
+
+### Incidentes de Tasuke Shirase ([ADR-0173](adr/0173-comunicados-y-estado-del-servicio.md) §2)
+
+- **`Bulletin`** es un agregado por comunicado, con sus actualizaciones adentro (hasta 200). Hoy solo hay incidentes
+  (`kind: INCIDENT`); las mantenciones llegan en otra entrega.
+- **Nace como borrador**, que solo ve el panel. Solo el título es obligatorio, y se puede cambiar o
+  descartar, que lo elimina.
+- **Publicar pide un componente vigente y el primer mensaje,** que queda como primera actualización. Sin hora de inicio, vale
+  la de publicación; una futura se rechaza.
+- **Cada actualización** lleva una etapa y un texto, y se suma a las anteriores. Las etapas (`INVESTIGATING`, `IDENTIFIED`,
+  `MONITORING`, `RESOLVED`) van en cualquier orden, también hacia atrás. Un borrador no puede empezar en `RESOLVED`.
+- **`RESOLVED` lo cierra.** Uno cerrado no recibe más actualizaciones ni se vuelve a abrir: si vuelve a fallar, es otro
+  incidente. Sus textos se pueden corregir.
+- **Nada de lo publicado se borra.** Corregir el texto de una actualización la marca con `editedAt` («Editada»). El título y los
+  componentes se pueden cambiar mientras está abierto; de uno cerrado, solo el título. Todo queda en la auditoría.
+- **Cada cambio nombra la versión que leyó.** Si otra persona lo cambió antes, no se guarda (`CONCURRENT_MODIFICATION`): dos
+  personas no les dicen lo mismo dos veces a los clientes.
+- **Qué ve un cliente** (`ListCustomerBulletins`): los incidentes publicados que tienen algún componente visible en **el widget de
+  su token**, abiertos o resueltos en las últimas 24 horas. De cada uno, solo los componentes que ese widget muestra, y el nombre
+  del grupo solo si el widget muestra más de un grupo. Nunca quién lo escribió, un borrador, otro widget ni un producto.
+- **Lo publicado sigue la visibilidad de hoy.** Mover un componente a otro grupo, o sumar un widget, muestra ahí los comunicados
+  que ya lo nombran, con el mismo texto. El panel lo avisa antes de guardar.
+- **Los eventos llevan ids y etapas,** nunca el título ni el texto: `bulletins.bulletin-published`, `bulletins.bulletin-updated`,
+  `bulletins.update-corrected`, `bulletins.bulletin-changed` y `bulletins.bulletin-closed`.
 
 ### Artículos de Tasuke Dojo ([ADR-0170](adr/0170-academia-para-clientes.md) §1)
 
@@ -1261,6 +1291,10 @@ Decisiones donde los documentos no decían. Ninguna cambia un ADR vigente, salvo
 | Publicador (rol en Shirase) | `Agent.bulletinPublisher`; `mayPublishBulletins` |
 | Componente (lo que se puede caer) | `ServiceComponent`, dentro de `ServiceCatalog` |
 | Grupo de componentes (un sistema que ofrece la organización) | `ComponentGroup` |
+| Comunicado; incidente | `Bulletin`; `kind: INCIDENT` |
+| Etapa de un incidente (Investigando, Identificado, En observación, Resuelto) | `IncidentStage` (`INVESTIGATING`, `IDENTIFIED`, `MONITORING`, `RESOLVED`) |
+| Actualización de un comunicado | `BulletinUpdate`; corregida, `editedAt` |
+| Con problemas / Caído (un componente en un incidente) | `ComponentImpact` (`DEGRADED`, `DOWN`) |
 | Dónde se ve un componente | `visibility` (`ALL`, `SOME`); el widget, `WidgetDirectory` |
 | Responsable y fecha de revisión de un artículo | `Article.ownerId`, `Article.reviewOn`; su estado, `ArticleReviewState` |
 | Sigue vigente (un artículo) | `RenewArticle` |

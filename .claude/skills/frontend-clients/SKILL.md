@@ -142,6 +142,11 @@ clients are thin.
   open (the tab keeps it, and a cookie for the next one). A page that serves only the tickets never goes there.
 - Shirase (ADR-0173) is of the organization, not of a product: its pages live under `pages/shirase/`, take their menu entry from `SHIRASE_ENTRIES`, show no
   product switcher and never read a product in use. Components, groups and who sees them come from `useServiceCatalog` (`utils/service-catalog.ts`).
+- Incidents of Shirase (ADR-0173 §2): `utils/bulletins.ts` holds the form, the states and who may do what; `useBulletin` sends each change with the
+  `expectedVersion` it read and reads the bulletin again. On `CONCURRENT_MODIFICATION` what was typed stays, and the screen says what saving would lose.
+  `CustomerPreview.vue` draws the card of the widget, which the panel cannot import: when `bulletin-view.ts` of the widget changes, change it too.
+- In the widget, `bulletin-feed.ts` reads `GET /v1/me/bulletins` (on opening and every minute in sight; a failure is silent) and `bulletin-view.ts` draws it on
+  the home, over the request form and in its detail. The API decides what each widget shows: never filter there.
 - Articles of Dojo (ADR-0170 §1): `utils/articles.ts` holds the form, its checks and the calls (`articleActions`); `components/dojo/ArticleEditor.vue` owns
   the article from the moment it opens. Every change sends the `version` it read; on `CONCURRENT_MODIFICATION` it reads the latest and keeps what was typed
   beside it, never over it. Who else is editing is a notice renewed every 20 s, never a lock. Topics come from `useDojoTopics`, not from the Desk directory.

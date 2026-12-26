@@ -26,8 +26,8 @@ apps/api/src/
   scheduling/         Mongo-backed scheduler for time-based work
   knowledge/          Customer academy (ADR-0170), «Tasuke Dojo» in the panel. It and ticketing never import each other,
                       in any layer (lint: `separateContexts` in eslint.config.mjs); published events are the contract
-  bulletins/          Service bulletins (ADR-0173), «Tasuke Shirase» in the panel: the organization's, never a product's. Components, their groups and
-                      the widgets each one is seen in
+  bulletins/          Service bulletins (ADR-0173), «Tasuke Shirase» in the panel: the organization's, never a product's. Components, their groups,
+                      the widgets each one is seen in, and the incidents (`Bulletin`)
   shared/             Kernel (shared/kernel): Result/Option, DomainEvent, Clock, ids, base errors
 ```
 
