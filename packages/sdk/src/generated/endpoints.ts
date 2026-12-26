@@ -194,6 +194,7 @@ import type {
   CustomerArticle,
   CustomerArticlesReadParams,
   CustomerAttachmentRules,
+  CustomerBulletinList,
   CustomerCertificate,
   CustomerCompanyProgressPeopleParams,
   CustomerCompanyProgressPersonParams,
@@ -7378,6 +7379,27 @@ export const profileAvatarFromProvider = async ( options?: Parameters<typeof tas
   {
     ...options,
     method: 'POST'
+
+
+  }
+);}
+
+
+
+export const getCustomerBulletinsListUrl = () => {
+
+
+
+
+  return `/v1/me/bulletins`
+}
+
+export const customerBulletinsList = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<CustomerBulletinList> => {
+
+  return tasukeFetch<CustomerBulletinList>(getCustomerBulletinsListUrl(),
+  {
+    ...options,
+    method: 'GET'
 
 
   }

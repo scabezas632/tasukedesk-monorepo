@@ -5705,6 +5705,81 @@ export interface CustomerAttachmentRules {
   maxMessageBytes: number;
 }
 
+export type CustomerBulletinComponentsItemImpact = typeof CustomerBulletinComponentsItemImpact[keyof typeof CustomerBulletinComponentsItemImpact];
+
+
+export const CustomerBulletinComponentsItemImpact = {
+  DEGRADED: 'DEGRADED',
+  DOWN: 'DOWN',
+} as const;
+
+export type CustomerBulletinComponentsItem = {
+  /** @nullable */
+  groupName: string | null;
+  impact: CustomerBulletinComponentsItemImpact;
+  name: string;
+};
+
+export type CustomerBulletinKind = typeof CustomerBulletinKind[keyof typeof CustomerBulletinKind];
+
+
+export const CustomerBulletinKind = {
+  INCIDENT: 'INCIDENT',
+} as const;
+
+export type CustomerBulletinStage = typeof CustomerBulletinStage[keyof typeof CustomerBulletinStage];
+
+
+export const CustomerBulletinStage = {
+  INVESTIGATING: 'INVESTIGATING',
+  IDENTIFIED: 'IDENTIFIED',
+  MONITORING: 'MONITORING',
+  RESOLVED: 'RESOLVED',
+} as const;
+
+export type CustomerBulletinUpdatesItemStage = typeof CustomerBulletinUpdatesItemStage[keyof typeof CustomerBulletinUpdatesItemStage];
+
+
+export const CustomerBulletinUpdatesItemStage = {
+  INVESTIGATING: 'INVESTIGATING',
+  IDENTIFIED: 'IDENTIFIED',
+  MONITORING: 'MONITORING',
+  RESOLVED: 'RESOLVED',
+} as const;
+
+export type CustomerBulletinUpdatesItem = {
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  at: string;
+  edited: boolean;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  stage: CustomerBulletinUpdatesItemStage;
+  text: string;
+};
+
+export interface CustomerBulletin {
+  /**
+     * @nullable
+     * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+     */
+  closedAt: string | null;
+  components: CustomerBulletinComponentsItem[];
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  kind: CustomerBulletinKind;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  publishedAt: string;
+  stage: CustomerBulletinStage;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  startedAt: string;
+  title: string;
+  updates: CustomerBulletinUpdatesItem[];
+}
+
+export interface CustomerBulletinList {
+  items: CustomerBulletin[];
+}
+
 export type CustomerCertificateKind = typeof CustomerCertificateKind[keyof typeof CustomerCertificateKind];
 
 
