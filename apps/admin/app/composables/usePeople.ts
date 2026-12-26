@@ -39,7 +39,8 @@ export function usePeople() {
     return {
       ...(q === undefined ? {} : { q }),
       ...(application.value === '' ? {} : { application: APPLICATION_API_CODES[application.value] }),
-      ...(productId.value === '' ? {} : { productId: productId.value }),
+      // ADR-0173 §9: the role of Shirase has no product.
+      ...(productId.value === '' || application.value === 'shirase' ? {} : { productId: productId.value }),
     };
   });
   let asked: typeof filters.value = {};

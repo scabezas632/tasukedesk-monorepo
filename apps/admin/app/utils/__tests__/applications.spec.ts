@@ -11,16 +11,22 @@ const both = me({ memberships: [{ productId: 'p1', role: 'AGENT' }], knowledgeMe
 const owner = me({ platformAdmin: true });
 const ownerWriter = me({ platformAdmin: true, knowledgeMemberships: [{ productId: 'p1', role: 'EDITOR' }] });
 const newcomer = me({});
+const publisher = me({ bulletinPublisher: true });
+const publisherWriter = me({ bulletinPublisher: true, knowledgeMemberships: [{ productId: 'p1', role: 'AUTHOR' }] });
 
 // ADR-0170 §8, §9: with a role in Desk an agent sees both applications; with only a role in Dojo, never Desk.
 describe('the applications of an agent', () => {
+  // ADR-0173 §1, §9: Shirase comes with any role in Desk, the role Publicador or the mark of the organization; a role in Dojo does not give it.
   it.each<[string, AgentMe, string[]]>([
-    ['a role in Desk', desk, ['desk', 'dojo']],
-    ['the least role in Desk', viewer, ['desk', 'dojo']],
-    ['roles in both', both, ['desk', 'dojo']],
+    ['a role in Desk', desk, ['desk', 'dojo', 'shirase']],
+    ['the least role in Desk', viewer, ['desk', 'dojo', 'shirase']],
+    ['roles in both', both, ['desk', 'dojo', 'shirase']],
     ['only a role in Dojo', dojo, ['dojo']],
-    ['the mark of the organization alone, which opens no product', owner, ['desk']],
-    ['the mark and a role in Dojo', ownerWriter, ['desk', 'dojo']],
+    ['the mark of the organization alone, which opens no product', owner, ['desk', 'shirase']],
+    ['the mark and a role in Dojo', ownerWriter, ['desk', 'dojo', 'shirase']],
+    ['the mark and the role Publicador', me({ platformAdmin: true, bulletinPublisher: true }), ['desk', 'shirase']],
+    ['only the role Publicador', publisher, ['shirase']],
+    ['the role Publicador and a role in Dojo', publisherWriter, ['dojo', 'shirase']],
     ['no role yet', newcomer, ['desk']],
   ])('with %s', (_, agent, expected) => {
     expect(applicationsOf(agent)).toEqual(expected);
@@ -29,7 +35,7 @@ describe('the applications of an agent', () => {
   it('reads an API of before Dojo, which says nothing of its roles, as none', () => {
     const before = { ...desk };
     delete before.knowledgeMemberships;
-    expect(applicationsOf(before)).toEqual(['desk', 'dojo']);
+    expect(applicationsOf(before)).toEqual(['desk', 'dojo', 'shirase']);
     expect(applicationsOf({ ...before, memberships: [] })).toEqual(['desk']);
   });
 });
@@ -44,6 +50,8 @@ describe('the application of an address', () => {
     ['/platform/identity-providers', undefined], ['/platform/personal-access-tokens', undefined],
     // What serves only the tickets, though its section has a page of the others.
     ['/product/form', 'desk'], ['/product/public-pages', 'desk'], ['/platform/api-keys', 'desk'], ['/platform/widget-appearance', 'desk'], ['/platform/mailboxes', 'desk'],
+    // ADR-0173 §1: every address of Shirase is its own.
+    ['/shirase', 'shirase'], ['/shirase/', 'shirase'], ['/shirase/components', 'shirase'], ['/shirases', 'desk'],
   ])('%s is of %s', (path, application) => {
     expect(applicationAt(path)).toBe(application);
   });
@@ -63,6 +71,23 @@ describe('the application of an address', () => {
   });
 });
 
+describe('the pages read in either, with Shirase', () => {
+  it.each(['/profile', '/changelog'])('%s keeps Shirase when it was the last one used', (path) => {
+    expect(applicationInUse(path, 'shirase', ['desk', 'dojo', 'shirase'])).toBe('shirase');
+  });
+
+  // ADR-0173 §1: Shirase has none of the configuration Desk and Dojo share, so those pages are not read in it.
+  it('reads the configuration Desk and Dojo share in Desk, or in what the agent has', () => {
+    expect(applicationInUse('/platform/agents', 'shirase', ['desk', 'shirase'])).toBe('desk');
+    expect(applicationInUse('/platform/agents', 'shirase', ['dojo', 'shirase'])).toBe('dojo');
+    expect(applicationInUse('/product/topics', 'shirase', [])).toBe('desk');
+  });
+
+  it('falls back from a remembered Shirase the agent no longer has', () => {
+    expect(applicationInUse('/profile', 'shirase', ['dojo'])).toBe('dojo');
+  });
+});
+
 describe('where an agent goes', () => {
   it.each<[string, AgentMe, string, string | undefined]>([
     ['only Dojo, on a page of Desk', dojo, '/inbox', '/dojo'],
@@ -76,6 +101,15 @@ describe('where an agent goes', () => {
     ['Desk without a product, on Dojo', owner, '/dojo', '/'],
     ['both, anywhere', both, '/dojo', undefined],
     ['both, anywhere else', both, '/inbox', undefined],
+    ['only Publicador, on Shirase', publisher, '/shirase/components', undefined],
+    ['only Publicador, on a ticket', publisher, '/inbox/t1', '/shirase/components'],
+    ['only Publicador, on Dojo', publisher, '/dojo', '/shirase/components'],
+    ['only Publicador, on the configuration Desk and Dojo share', publisher, '/platform/agents', '/shirase/components'],
+    ['only Publicador, on their profile', publisher, '/profile', undefined],
+    ['only Publicador, at the root, which lands there by itself', publisher, '/', undefined],
+    ['only Dojo, on Shirase', dojo, '/shirase/components', '/dojo'],
+    ['Publicador and Dojo, on Desk', publisherWriter, '/inbox', '/dojo'],
+    ['no role yet, on Shirase', newcomer, '/shirase', '/'],
   ])('%s', (_, agent, path, to) => {
     expect(redirectFor(agent, path)).toBe(to);
   });
@@ -85,6 +119,8 @@ describe('where an agent goes', () => {
     expect(landingPath(me({ memberships: desk.memberships, preferences: { initialView: 'assigned' } as AgentMe['preferences'] }))).toBe('/assigned');
     expect(landingPath(both)).toBe('/inbox');
     expect(landingPath(undefined)).toBe('/inbox');
+    expect(landingPath(publisher)).toBe('/shirase/components');
+    expect(landingPath(publisherWriter)).toBe('/dojo');
   });
 });
 
@@ -121,6 +157,16 @@ describe('the product kept when the application changes', () => {
   it('keeps it from Dojo to Desk only when Desk would show that same product', () => {
     expect(staysInProduct({ me: both, from: 'dojo', productId: 'p1', deskProductId: 'p1' })).toBe(true);
     expect(staysInProduct({ me: both, from: 'dojo', productId: 'p2', deskProductId: 'p1' })).toBe(false);
+  });
+
+  // ADR-0173 §1: Shirase has no product; coming back from it keeps the one that was open.
+  it.each<[string, AgentMe, string, string | undefined, boolean]>([
+    ['back to Desk with the product it opens', both, 'p1', 'p1', true],
+    ['back to a Desk that would open another', both, 'p2', 'p1', false],
+    ['back to Dojo alone, with a role in it in that product', publisherWriter, 'p1', undefined, true],
+    ['back to Dojo alone, with no role in that product', publisherWriter, 'p9', undefined, false],
+  ])('from Shirase: %s', (_, agent, productId, deskProductId, kept) => {
+    expect(staysInProduct({ me: agent, from: 'shirase', productId, deskProductId })).toBe(kept);
   });
 
   it('promises nothing without a product or without knowing who the agent is', () => {

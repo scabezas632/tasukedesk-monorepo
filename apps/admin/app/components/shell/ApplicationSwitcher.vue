@@ -1,9 +1,8 @@
 <script setup lang="ts">
 import { useTemplateRef } from 'vue';
-import { APPLICATION_HOME } from '../../utils/applications';
+import { APPLICATION_HOME, APPLICATION_ICONS } from '../../utils/applications';
 import type { ApplicationId } from '../../utils/applications';
 import UiIcon from '../ui/UiIcon.vue';
-import type { IconName } from '../ui/UiIcon.vue';
 import UiMenu from '../ui/UiMenu.vue';
 
 /**
@@ -15,7 +14,6 @@ import UiMenu from '../ui/UiMenu.vue';
  */
 defineProps<{ applications: readonly ApplicationId[]; current: ApplicationId; product?: string | undefined; bar?: boolean }>();
 const { t } = useI18n();
-const ICONS: Record<ApplicationId, IconName> = { desk: 'inbox', dojo: 'book' };
 
 const menu = useTemplateRef<{ close: (returnFocus?: boolean) => void }>('menu');
 /** The focus leaving for somewhere else closes it. With nowhere to go (a press on plain text, or a browser that does not focus what is pressed) the press outside is what closes. */
@@ -86,7 +84,7 @@ function onFocusOut(event: FocusEvent): void {
                   :aria-current="application === current ? 'true' : undefined"
                   @click="close()"
                 >
-                  <span class="apps__icon"><UiIcon :name="ICONS[application]" /></span>
+                  <span class="apps__icon"><UiIcon :name="APPLICATION_ICONS[application]" /></span>
                   <span class="apps__text">
                     <span class="apps__name">{{ t(`shell.applications.${application}`) }}</span>
                     <span class="apps__line">{{ t(`shell.applications.lines.${application}`) }}</span>

@@ -50,6 +50,13 @@ describe('the application switcher', () => {
     expect(links(wrapper).map((link) => link.findAll('svg')).map((icons) => icons.length)).toEqual([1, 2]);
   });
 
+  // ADR-0173 §1: a third application, with the same behaviour.
+  it('adds Shirase as a third row, to where it starts', async () => {
+    const wrapper = await open({ applications: ['desk', 'dojo', 'shirase'], current: 'shirase' });
+    expect(links(wrapper).map((link) => [link.text(), link.attributes('href'), link.attributes('aria-current')]).at(-1)).toEqual(['ShiraseIncidentes y mantenciones', '/shirase/components', 'true']);
+    expect(links(wrapper)).toHaveLength(3);
+  });
+
   it('says at the foot the product the agent stays in, and nothing without one', async () => {
     expect((await open({ product: 'Mesa de ayuda' })).text()).toContain('Al cambiar sigues en Mesa de ayuda.');
     expect((await open()).text()).not.toContain('Al cambiar');

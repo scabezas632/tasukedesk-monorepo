@@ -2,7 +2,7 @@
 import { computed } from 'vue';
 import type { TriageSummary } from '@tasuke/sdk';
 import type { ArticleAccess } from '../../utils/article-access';
-import { currentPage, currentSection, dojoEntries, holdsPath, pagePath, VIEWS } from '../../utils/navigation';
+import { currentPage, currentSection, dojoEntries, holdsPath, pagePath, SHIRASE_ENTRIES, VIEWS } from '../../utils/navigation';
 import type { DojoEntry, NavItem, NavSection, ProductRef, SectionNavigation, View } from '../../utils/navigation';
 import UiButton from '../ui/UiButton.vue';
 import UiIcon from '../ui/UiIcon.vue';
@@ -23,6 +23,7 @@ import { initialsOf } from '../../utils/select-marks';
  * ADR-0170 §8: in Dojo the first list is Dojo's own pages, with nothing of the tickets: no queue, no triage or escalations. The layout gives the `navigation` of the application open: in Dojo,
  * the sections of the product and the organization that both applications use. The product and the foot are the same in both; who has the two changes between them with the brand, and
  * `keptProduct` is the product they would stay in. `dojoAccess` is what the agent may do in the product in use there: it decides which pages of Dojo they see.
+ * ADR-0173 §1: Shirase has its own pages (`SHIRASE_ENTRIES`) and no product, so nothing takes the place of the product selector.
  * The foot holds the agent's name (their profile), the sign-out and the version; the language and the theme are set only in the agent's preferences, at /profile (ADR-0102 §1.1, amended 2026-11-13).
  * The foot stays in view: with the height for it the navigation scrolls on its own above the foot; with little height or heavy zoom everything scrolls together (DESIGN.md, Navigation).
  * `agentId` gives the agent's mark in the foot the tone of their id (ADR-0102 §2.6); without it the mark keeps the neutral tone.
@@ -66,6 +67,12 @@ const areas = computed(() =>
 const isCurrent = (link: NavItem | NavSection): boolean => ('pages' in link ? current.value?.id === link.id : holdsPath([link], page.value));
 const dojoMenu = computed(() => dojoEntries(props.dojoAccess));
 const DOJO_ICONS: Record<DojoEntry['id'], IconName> = { articles: 'note', paths: 'ordered-list', indicators: 'chart', settings: 'sliders' };
+/** Where the brand leads in each application, and what it says. */
+const BRAND: Record<ApplicationId, { to: string; labelKey: string }> = {
+  desk: { to: '/inbox', labelKey: 'shell.brand' },
+  dojo: { to: '/dojo', labelKey: 'shell.dojo.brand' },
+  shirase: { to: '/shirase/components', labelKey: 'shirase.nav.brand' },
+};
 const ICONS: Record<View, IconName> = { inbox: 'inbox', assigned: 'user', unassigned: 'unassigned', discarded: 'trash' };
 </script>
 
@@ -79,8 +86,8 @@ const ICONS: Record<View, IconName> = { inbox: 'inbox', assigned: 'user', unassi
       >
         <NuxtLink
           class="rail__brand"
-          :to="application === 'dojo' ? '/dojo' : '/inbox'"
-          :aria-label="t(application === 'dojo' ? 'shell.dojo.brand' : 'shell.brand')"
+          :to="BRAND[application].to"
+          :aria-label="t(BRAND[application].labelKey)"
         >
           <img
             src="/brand/logo-mark-on-dark.webp"
@@ -95,7 +102,7 @@ const ICONS: Record<View, IconName> = { inbox: 'inbox', assigned: 'user', unassi
     </div>
     <!-- Dojo names only its own products: while they are being read there is nothing to name yet. -->
     <ProductSwitcher
-      v-if="application === 'desk' || products.length > 0"
+      v-if="application === 'desk' || (application === 'dojo' && products.length > 0)"
       :products="products"
       :current="productId"
       @select="$emit('select-product', $event)"
@@ -119,6 +126,25 @@ const ICONS: Record<View, IconName> = { inbox: 'inbox', assigned: 'user', unassi
             :aria-current="currentPage(dojoMenu, page)?.id === entry.id ? 'page' : undefined"
           >
             <UiIcon :name="DOJO_ICONS[entry.id]" />
+            <span>{{ t(entry.labelKey) }}</span>
+          </NuxtLink>
+        </li>
+      </ul>
+      <ul
+        v-else-if="application === 'shirase'"
+        class="rail__list"
+      >
+        <li
+          v-for="entry in SHIRASE_ENTRIES"
+          :key="entry.id"
+        >
+          <NuxtLink
+            class="rail__link"
+            :to="entry.to"
+            :data-part="`shirase-${entry.id}`"
+            :aria-current="currentPage(SHIRASE_ENTRIES, page)?.id === entry.id ? 'page' : undefined"
+          >
+            <UiIcon name="box" />
             <span>{{ t(entry.labelKey) }}</span>
           </NuxtLink>
         </li>

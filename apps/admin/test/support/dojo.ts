@@ -31,3 +31,10 @@ export async function deskPersonOf(world: Workspace, name: string): Promise<Pers
   await (await platformAdminClient()).agentsGrantRole(person.id, world.productId, { role: 'AGENT' });
   return person;
 }
+
+/** Somebody whose only role is «Publicador» of Shirase, of the organization (ADR-0173 §9). */
+export async function publisherOf(world: Workspace, name: string): Promise<Person> {
+  const person = await personOf(world, name);
+  await (await platformAdminClient()).agentsGrantBulletinPublisher(person.id);
+  return person;
+}

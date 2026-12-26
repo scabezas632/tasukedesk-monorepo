@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 const search = z
-  .object({ q: z.string().trim().normalize('NFC').min(1).max(100).optional(), application: z.enum(['DESK', 'KNOWLEDGE']).optional(), productId: z.uuid().optional(), limit: z.number().int().min(1).max(100).optional(), cursor: z.string().min(1).max(200).optional() })
+  .object({ q: z.string().trim().normalize('NFC').min(1).max(100).optional(), application: z.enum(['DESK', 'KNOWLEDGE', 'BULLETINS']).optional(), productId: z.uuid().optional(), limit: z.number().int().min(1).max(100).optional(), cursor: z.string().min(1).max(200).optional() })
   .strict();
 
 /**

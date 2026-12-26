@@ -53,6 +53,8 @@ export type ConfigAction =
   | { readonly kind: 'agent.grantKnowledgeRole'; readonly agentId: string; readonly productId: string; readonly role: 'AUTHOR' | 'EDITOR' }
   | { readonly kind: 'agent.changeKnowledgeRole'; readonly agentId: string; readonly productId: string; readonly role: 'AUTHOR' | 'EDITOR' }
   | { readonly kind: 'agent.revokeKnowledgeRole'; readonly agentId: string; readonly productId: string }
+  | { readonly kind: 'agent.grantPublisher'; readonly agentId: string }
+  | { readonly kind: 'agent.revokePublisher'; readonly agentId: string }
   | { readonly kind: 'agent.platformAdmin'; readonly agentId: string; readonly platformAdmin: boolean }
   | { readonly kind: 'agent.deactivate'; readonly agentId: string }
   | { readonly kind: 'agent.revokeInvitation'; readonly agentId: string }
@@ -233,6 +235,11 @@ export function requestOf(action: ConfigAction): ConfigRequest {
       return { method: 'PUT', url: `/api/agents/${id(action.agentId)}/knowledge-roles/${id(action.productId)}`, body: { role: action.role }, successKey: 'platform.toast.roleChanged' };
     case 'agent.revokeKnowledgeRole':
       return { method: 'DELETE', url: `/api/agents/${id(action.agentId)}/knowledge-roles/${id(action.productId)}`, successKey: 'platform.toast.roleRevoked' };
+    // ADR-0173 §9: the role Publicador, of the organization.
+    case 'agent.grantPublisher':
+      return { method: 'PUT', url: `/api/agents/${id(action.agentId)}/bulletin-publisher`, successKey: 'platform.toast.roleGranted' };
+    case 'agent.revokePublisher':
+      return { method: 'DELETE', url: `/api/agents/${id(action.agentId)}/bulletin-publisher`, successKey: 'platform.toast.roleRevoked' };
     case 'agent.platformAdmin':
       return {
         method: action.platformAdmin ? 'PUT' : 'DELETE',

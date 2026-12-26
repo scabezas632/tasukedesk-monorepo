@@ -16,7 +16,13 @@ const { t } = useI18n();
 
 const applicationOptions = computed(() => APPLICATIONS.map((value) => ({ value, label: t(`shell.applications.${value}`) })));
 const productOptions = computed(() => [...props.products].sort((a, b) => a.name.localeCompare(b.name)).map((product) => ({ value: product.id, label: product.name })));
-const chosen = (value: string): void => emit('update:application', APPLICATIONS.find((id) => id === value) ?? '');
+/** ADR-0173 §9: «Publicador» has no product, so none is offered with Shirase. */
+const withProducts = computed(() => props.application !== 'shirase');
+function chosen(value: string): void {
+  const next = APPLICATIONS.find((id) => id === value) ?? '';
+  if (next === 'shirase' && props.productId !== '') emit('update:productId', '');
+  emit('update:application', next);
+}
 
 const on = computed(() => [props.application, props.productId].filter((value) => value !== '').length);
 const open = ref(false);
@@ -86,6 +92,7 @@ async function close(): Promise<void> {
         @update:model-value="chosen"
       />
       <UiSelect
+        v-if="withProducts"
         data-part="product-filter"
         hide-label
         :model-value="productId"

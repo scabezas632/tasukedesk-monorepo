@@ -141,13 +141,24 @@ describe('the people of the organization', () => {
     expect(search.attributes('maxlength')).toBe('100');
     expect(wrapper.get('[data-part="search"] label').text()).toBe('Buscar por nombre');
     await search.setValue('ana');
-    expect(wrapper.findAll('[data-part="application-filter"] option').map((o) => o.text())).toEqual(['Todas las aplicaciones', 'Desk', 'Dojo']);
+    expect(wrapper.findAll('[data-part="application-filter"] option').map((o) => o.text())).toEqual(['Todas las aplicaciones', 'Desk', 'Dojo', 'Shirase']);
     expect(wrapper.findAll('[data-part="product-filter"] option').map((o) => o.text())).toEqual(['Todos los productos', 'Alfa', 'iBuilder', 'Zeta']);
     await wrapper.get('[data-part="application-filter"] select').setValue('dojo');
     await wrapper.get('[data-part="product-filter"] select').setValue('p2');
     expect(wrapper.emitted('update:search')).toEqual([['ana']]);
     expect(wrapper.emitted('update:application')).toEqual([['dojo']]);
     expect(wrapper.emitted('update:productId')).toEqual([['p2']]);
+    wrapper.unmount();
+  });
+
+  // ADR-0173 §9: the role Publicador has no product, and the API refuses the pair.
+  it('drops the product when Shirase is chosen, and offers none with it', async () => {
+    const { wrapper } = make({ props: { productId: 'p1' } });
+    await wrapper.get('[data-part="application-filter"] select').setValue('shirase');
+    expect(wrapper.emitted('update:productId')).toEqual([['']]);
+    await wrapper.setProps({ application: 'shirase', productId: '' });
+    expect(wrapper.find('[data-part="product-filter"]').exists()).toBe(false);
+    expect(wrapper.get('[data-part="filters-toggle"]').text()).toBe('Filtrar (1)');
     wrapper.unmount();
   });
 
@@ -496,7 +507,7 @@ describe('giving a role', () => {
   it('asks the application, the product and the role, explaining each, starting on Desk and Agent', async () => {
     const { wrapper } = makeTwo();
     const dialog = await open(wrapper, 'Barbara');
-    expect(choices(dialog, 'application-choice')).toEqual(['Desk', 'Dojo']);
+    expect(choices(dialog, 'application-choice')).toEqual(['Desk', 'Dojo', 'Shirase']);
     expect(dialog.get('[data-part="application-choice"]').text()).toContain('Tickets y respuestas a los clientes');
     expect(dialog.get('[data-part="application-choice"]').text()).toContain('Artículos, rutas y certificados');
     expect(chosen(dialog, 'application-choice')).toBe('desk');
@@ -572,6 +583,45 @@ describe('giving a role', () => {
     expect(productOptions(dialog)).toEqual([es.platform.agents.productChoose, 'Alfa']);
     await choose(dialog, 'application-choice', 'dojo');
     expect(productOptions(dialog)).toEqual([es.platform.agents.productChoose, 'Alfa']);
+    wrapper.unmount();
+  });
+
+  // ADR-0173 §9 (design 24A): no product, one role, and what it does not give.
+  it('gives the role Publicador of Shirase without a product, saying it gives no access to tickets', async () => {
+    const { wrapper, submit } = makeTwo();
+    const dialog = await open(wrapper, 'Barbara');
+    await choose(dialog, 'application-choice', 'shirase');
+    expect(dialog.find('[data-part="product"]').exists()).toBe(false);
+    expect(choices(dialog, 'role-choice')).toEqual(['Publicador']);
+    expect(chosen(dialog, 'role-choice')).toBe('PUBLISHER');
+    expect(dialog.get('[data-part="publisher-note"]').text()).toContain('No da acceso a los tickets: solo ve cuántos hay vinculados a cada comunicado.');
+    await submitForm(dialog);
+    expect(submit).toHaveBeenCalledWith({ kind: 'agent.grantPublisher', agentId: 'a2' });
+    wrapper.unmount();
+  });
+
+  it('says the person is Publicador already, and sends nothing', async () => {
+    const { wrapper, submit } = make({ list: [agent({ id: 'a2', displayName: 'Barbara', identities: [{ provider: 'dev-idp' }], bulletinPublisher: true })] });
+    const dialog = await open(wrapper, 'Barbara');
+    await choose(dialog, 'application-choice', 'shirase');
+    expect(dialog.get('[data-part="already-publisher"]').text()).toBe('Barbara ya tiene el rol Publicador.');
+    expect(dialog.find('[data-part="role-choice"]').exists()).toBe(false);
+    await submitForm(dialog);
+    expect(submit).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
+  it('says that who administers the organization publishes already, in their line and in the dialog', async () => {
+    const { wrapper, submit } = make({ list: [agent({ id: 'a2', displayName: 'Barbara', identities: [{ provider: 'dev-idp' }], platformAdmin: true })] });
+    const access = row(wrapper, 'Barbara').get('[data-part="access"]');
+    expect(access.get('[data-part="application"]').text()).toBe('Shirase');
+    expect(access.get('[data-part="administers"]').text()).toBe('Administra la organización: ya puede publicar');
+    expect(access.find('[data-part="role"]').exists()).toBe(false);
+    const dialog = await open(wrapper, 'Barbara');
+    await choose(dialog, 'application-choice', 'shirase');
+    expect(dialog.get('[data-part="already-publisher"]').text()).toBe('Barbara administra la organización: ya puede publicar.');
+    await submitForm(dialog);
+    expect(submit).not.toHaveBeenCalled();
     wrapper.unmount();
   });
 
@@ -1081,6 +1131,27 @@ describe('the accesses of a person', () => {
     expect(revoke.text()).toContain('Barbara dejará de ser Editor en Dojo para iBuilder.');
     await submitForm(revoke);
     expect(submit).toHaveBeenLastCalledWith({ kind: 'agent.revokeKnowledgeRole', agentId: 'a2', productId: 'p1' });
+    wrapper.unmount();
+  });
+
+  // ADR-0173 §9 (design 23A): one line more, removed like the others and never changed.
+  it('lists the Publicador in the line of Shirase and removes it, saying what stops', async () => {
+    const { wrapper, submit } = make({ list: [agent({ id: 'a2', displayName: 'Barbara', identities: [{ provider: 'dev-idp' }], bulletinPublisher: true })] });
+    expect(lines(wrapper, 'Barbara')).toEqual([['Shirase', ['Publicador']]]);
+    const chip = row(wrapper, 'Barbara').get('[data-part="role"]');
+    expect(chip.find('[data-part="change-role"]').exists()).toBe(false);
+    expect(chip.get('[data-part="revoke-role"]').attributes('aria-label')).toBe('Quitar el rol Publicador de Barbara');
+    await chip.get('[data-part="revoke-role"]').trigger('click');
+    const revoke = dialogOf(wrapper, 'Quitar el rol de Barbara');
+    expect(revoke.text()).toContain('Barbara dejará de publicar, actualizar y cerrar comunicados.');
+    await submitForm(revoke);
+    expect(submit).toHaveBeenLastCalledWith({ kind: 'agent.revokePublisher', agentId: 'a2' });
+    wrapper.unmount();
+  });
+
+  it('offers no way to remove it from your own account', () => {
+    const { wrapper } = make({ list: [agent({ id: 'me', displayName: 'Grace', bulletinPublisher: true })] });
+    expect(row(wrapper, 'Grace').find('[data-part="revoke-role"]').exists()).toBe(false);
     wrapper.unmount();
   });
 

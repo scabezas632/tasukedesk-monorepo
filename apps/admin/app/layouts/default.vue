@@ -31,7 +31,7 @@ const { data: versionInfo } = useFetch<{ version: string }>('/api/version', { ke
 const version = computed(() => versionInfo.value?.version);
 const { fetch: refreshSession } = useUserSession();
 const { me, products, agent, productList, productId, navigation, view, selectProduct } = useWorkspace();
-// ADR-0170 §8: Desk and Dojo, each with its menu and its products over the same product in use. The configuration both use is read in the one that was open.
+// ADR-0170 §8: Desk and Dojo, each with its menu and its products over the same product in use; Shirase has a menu and no product (ADR-0173 §1). The configuration both use is read in the one that was open.
 const { applications, application, detour, remember } = usePanelApplication();
 remember();
 provide(PANEL_APPLICATION, application);
@@ -39,9 +39,11 @@ const dojo = useDojo();
 followProducts(products.data, dojo.catalog);
 followDetour(computed(() => detour.value ?? dojo.detour.value), (to) => navigateTo(to, { replace: true }));
 const inDojo = computed(() => application.value === 'dojo');
-const shownNavigation = computed(() => (inDojo.value ? dojo.navigation.value : navigation.value));
-const shownProducts = computed<readonly ProductRef[]>(() => (inDojo.value ? dojo.products.value : productList.value));
-const shownProductId = computed(() => (inDojo.value ? dojo.productId.value : productId.value));
+const inShirase = computed(() => application.value === 'shirase');
+const NO_SECTIONS = { work: null, product: null, platform: null, directory: null };
+const shownNavigation = computed(() => (inShirase.value ? NO_SECTIONS : inDojo.value ? dojo.navigation.value : navigation.value));
+const shownProducts = computed<readonly ProductRef[]>(() => (inShirase.value ? [] : inDojo.value ? dojo.products.value : productList.value));
+const shownProductId = computed(() => (inShirase.value ? undefined : inDojo.value ? dojo.productId.value : productId.value));
 const triage = useTriageSummary();
 const { directory } = useDirectory();
 /** ADR-0055: the escalation queue is in the rail of whoever has one in the product in use (a specialist team, or a supervisor of the product). */
@@ -101,10 +103,15 @@ const section = computed(() => {
 });
 
 const currentProductName = computed(() => shownProducts.value.find((product) => product.id === shownProductId.value)?.name ?? '');
-/** ADR-0170 §8: the product the switcher of applications says the agent stays in; none when they would not. */
-const keptProduct = computed(() =>
-  staysInProduct({ me: agent.value, from: application.value, productId: shownProductId.value, deskProductId: productId.value }) ? currentProductName.value : undefined,
-);
+/**
+ * ADR-0170 §8: the product the switcher of applications says the agent stays in; none when they would not. Shirase shows no product: the one that was open is kept (ADR-0173 §1), Desk's,
+ * or Dojo's for who has no Desk (known once Dojo read its products).
+ */
+const keptProduct = computed(() => {
+  const id = inShirase.value ? (productId.value ?? dojo.productId.value) : shownProductId.value;
+  if (!staysInProduct({ me: agent.value, from: application.value, productId: id, deskProductId: productId.value })) return undefined;
+  return [...(inDojo.value ? dojo.products.value : productList.value), ...dojo.products.value].find((product) => product.id === id)?.name;
+});
 /** What the row names at its end: the product, or the organization for a section of the organization, which is about no product. */
 const sectionScope = computed(() => (shownNavigation.value.platform?.some((entry) => entry.id === section.value?.id) === true ? t('shell.platform.title') : currentProductName.value));
 provide(SECTION_ROW_SHOWN, computed(() => section.value !== undefined));
@@ -214,7 +221,7 @@ function openChangelog(): void {
         @retry="retryWorkspace"
       />
       <FirstStepsCard
-        v-if="!inDojo && firstSteps.data.value && route.path !== '/platform/first-steps'"
+        v-if="!inDojo && !inShirase && firstSteps.data.value && route.path !== '/platform/first-steps'"
         :steps="firstSteps.data.value"
       />
       <SectionNav

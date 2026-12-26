@@ -185,7 +185,7 @@ test('the brand opens the applications at a desk and in the bar of a phone, fits
   for (const theme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme: theme });
     await brand(page, 'dojo').click();
-    await expect(switcher(page).getByRole('link')).toHaveCount(2);
+    await expect(switcher(page).getByRole('link')).toHaveCount(3); // Shirase too (ADR-0173 §1)
     await expect(switcher(page)).toBeInViewport({ ratio: 1 });
     // Above the page and out of the rail, which scrolls and is narrower than it.
     const onTop = await switcher(page).evaluate((menu) => {

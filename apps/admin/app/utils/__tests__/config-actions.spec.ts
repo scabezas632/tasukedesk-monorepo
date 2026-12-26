@@ -84,6 +84,8 @@ const cases: Array<[string, ConfigAction, { method: string; url: string; body?: 
   ['grants a role in Dojo', { kind: 'agent.grantKnowledgeRole', agentId: 'a', productId: P, role: 'AUTHOR' }, { method: 'PUT', url: `/api/agents/a/knowledge-roles/${P}`, body: { role: 'AUTHOR' }, successKey: 'platform.toast.roleGranted' }],
   ['changes a role in Dojo', { kind: 'agent.changeKnowledgeRole', agentId: 'a', productId: P, role: 'EDITOR' }, { method: 'PUT', url: `/api/agents/a/knowledge-roles/${P}`, body: { role: 'EDITOR' }, successKey: 'platform.toast.roleChanged' }],
   ['revokes a role in Dojo', { kind: 'agent.revokeKnowledgeRole', agentId: 'a', productId: P }, { method: 'DELETE', url: `/api/agents/a/knowledge-roles/${P}`, successKey: 'platform.toast.roleRevoked' }],
+  ['grants the role Publicador', { kind: 'agent.grantPublisher', agentId: 'a' }, { method: 'PUT', url: '/api/agents/a/bulletin-publisher', successKey: 'platform.toast.roleGranted' }],
+  ['revokes the role Publicador', { kind: 'agent.revokePublisher', agentId: 'a' }, { method: 'DELETE', url: '/api/agents/a/bulletin-publisher', successKey: 'platform.toast.roleRevoked' }],
   ['marks a platform admin', { kind: 'agent.platformAdmin', agentId: 'a', platformAdmin: true }, { method: 'PUT', url: '/api/agents/a/platform-admin', successKey: 'platform.toast.platformAdminMarked' }],
   ['unmarks a platform admin', { kind: 'agent.platformAdmin', agentId: 'a', platformAdmin: false }, { method: 'DELETE', url: '/api/agents/a/platform-admin', successKey: 'platform.toast.platformAdminUnmarked' }],
   ['deactivates an agent', { kind: 'agent.deactivate', agentId: 'a' }, { method: 'POST', url: '/api/agents/a/deactivation', successKey: 'platform.toast.agentDeactivated' }],

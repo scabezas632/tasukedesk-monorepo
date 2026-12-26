@@ -5,21 +5,24 @@ import { initialViewPath } from './initial-view';
 import { pagePath, sharedByApplications } from './navigation';
 
 /**
- * ADR-0170 §8: the panel is two applications over one system: Desk, the tickets, and Dojo, what the team writes for its customers. «Dojo» is a name of the panel only: the API calls it
- * `knowledge`.
+ * ADR-0170 §8, ADR-0173 §1: the panel is three applications over one system: Desk, the tickets; Dojo, what the team writes for its customers; and Shirase, incidents and
+ * maintenances. «Dojo» and «Shirase» are names of the panel only: the API calls them `knowledge` and `bulletins`.
  */
-export type ApplicationId = 'desk' | 'dojo';
+export type ApplicationId = 'desk' | 'dojo' | 'shirase';
 
 /** Every application, in the order the panel lists them. */
-export const APPLICATIONS: readonly ApplicationId[] = ['desk', 'dojo'];
+export const APPLICATIONS: readonly ApplicationId[] = ['desk', 'dojo', 'shirase'];
 
-export const APPLICATION_ICONS: Readonly<Record<ApplicationId, IconName>> = { desk: 'inbox', dojo: 'book' };
+export const APPLICATION_ICONS: Readonly<Record<ApplicationId, IconName>> = { desk: 'inbox', dojo: 'book', shirase: 'horn' };
 
 /** How the API names each one. */
-export const APPLICATION_API_CODES: Readonly<Record<ApplicationId, 'DESK' | 'KNOWLEDGE'>> = { desk: 'DESK', dojo: 'KNOWLEDGE' };
+export const APPLICATION_API_CODES: Readonly<Record<ApplicationId, 'DESK' | 'KNOWLEDGE' | 'BULLETINS'>> = { desk: 'DESK', dojo: 'KNOWLEDGE', shirase: 'BULLETINS' };
 
 /** Where each application starts. Desk starts at the root, which lands on the agent's initial view. */
-export const APPLICATION_HOME: Readonly<Record<ApplicationId, string>> = { desk: '/', dojo: '/dojo' };
+export const APPLICATION_HOME: Readonly<Record<ApplicationId, string>> = { desk: '/', dojo: '/dojo', shirase: '/shirase/components' };
+
+/** The applications with addresses of their own, by where those start; every other address is Desk's. */
+const OWN_ADDRESSES = [['dojo', '/dojo'], ['shirase', '/shirase']] as const;
 
 /** The application whose menu shows, for what a page says of its place in it. */
 export const PANEL_APPLICATION: InjectionKey<ComputedRef<ApplicationId>> = Symbol('panel application');
@@ -28,25 +31,28 @@ export const PANEL_APPLICATION: InjectionKey<ComputedRef<ApplicationId>> = Symbo
 const AGENT_PAGES: ReadonlySet<string> = new Set(['/', '/profile', '/changelog']);
 
 /**
- * ADR-0170 §9: with a role in Desk, both applications (every member reads what is published); with a role only in Dojo, never Desk. The mark of the organization's administrator opens
- * its pages, which are in Desk, and no product. Who has no role yet sees Desk, as always. The API decides what each one reads; this only decides what the panel offers.
+ * ADR-0170 §9, ADR-0173 §1, §9: with a role in Desk, every application (every member reads what is published); with a role only in Dojo, never Desk. Shirase also comes with the role
+ * Publicador, which opens nothing else. The mark of the organization's administrator opens its pages, which are in Desk, and Shirase, and no product. Who has no role yet sees Desk, as
+ * always. The API decides what each one reads; this only decides what the panel offers.
  */
 export function applicationsOf(me: AgentMe): readonly ApplicationId[] {
-  if (me.memberships.length > 0) return ['desk', 'dojo'];
-  if ((me.knowledgeMemberships ?? []).length === 0) return ['desk'];
-  return me.platformAdmin ? ['desk', 'dojo'] : ['dojo'];
+  if (me.memberships.length > 0) return APPLICATIONS;
+  const dojo = (me.knowledgeMemberships ?? []).length > 0;
+  const publisher = me.bulletinPublisher === true;
+  const has: Readonly<Record<ApplicationId, boolean>> = { desk: me.platformAdmin || (!dojo && !publisher), dojo, shirase: me.platformAdmin || publisher };
+  return APPLICATIONS.filter((application) => has[application]);
 }
 
 /** The application an agent needs to open an address; none for their own pages. */
 function neededAt(path: string): ApplicationId | undefined {
   const page = pagePath(path);
   if (AGENT_PAGES.has(page)) return undefined;
-  return page === APPLICATION_HOME.dojo || page.startsWith(`${APPLICATION_HOME.dojo}/`) ? 'dojo' : 'desk';
+  return OWN_ADDRESSES.find(([, start]) => page === start || page.startsWith(`${start}/`))?.[0] ?? 'desk';
 }
 
 /**
  * The application whose menu an address shows; none for the pages read in whichever was open: the agent's own and the configuration both applications use, which is Desk's to give. The
- * root is Desk's: it lands on one of its views.
+ * root is Desk's: it lands on one of its views. Shirase has none of that configuration (ADR-0173 §1).
  */
 export function applicationAt(path: string): ApplicationId | undefined {
   if (pagePath(path) === APPLICATION_HOME.desk) return 'desk';
@@ -55,7 +61,7 @@ export function applicationAt(path: string): ApplicationId | undefined {
 
 /** The application whose menu shows: the one of the address, or the last one used on a page read in either; always one the agent has, once it is known who they are. */
 export function applicationInUse(path: string, last: ApplicationId, applications: readonly ApplicationId[]): ApplicationId {
-  const wanted = applicationAt(path) ?? last;
+  const wanted = applicationAt(path) ?? (last === 'shirase' && sharedByApplications(path) ? 'desk' : last);
   return applications.length === 0 || applications.includes(wanted) ? wanted : (applications[0] ?? wanted);
 }
 
@@ -78,14 +84,16 @@ export function productDetour({ application, path, productId, deskProductId }: {
 
 /**
  * Whether going to the other application leaves the agent in the product they are in: what the switcher may promise. Dojo opens every product the agent has a role in, of either
- * application; Desk opens the one `useWorkspace` resolves (`deskProductId`), which is another when the one in use in Dojo is not of Desk.
+ * application; Desk opens the one `useWorkspace` resolves (`deskProductId`), which is another when the one in use in Dojo is not of Desk. Shirase has no product (ADR-0173 §1): coming
+ * back from it keeps the one that was open, in the Desk that opens it, or in Dojo for who has no Desk.
  */
 export function staysInProduct({ me, from, productId, deskProductId }: { me: AgentMe | undefined; from: ApplicationId; productId: string | undefined; deskProductId: string | undefined }): boolean {
   if (me === undefined || productId === undefined) return false;
-  if (from === 'dojo') return productId === deskProductId;
+  if (from === 'dojo' || (from === 'shirase' && deskProductId !== undefined)) return productId === deskProductId;
+  if (from === 'shirase') return (me.knowledgeMemberships ?? []).some((membership) => membership.productId === productId);
   return [...me.memberships, ...(me.knowledgeMemberships ?? [])].some((membership) => membership.productId === productId);
 }
 
-/** Where a visit to `/` lands: the agent's initial view (ADR-0102 §5.2), or Dojo for who has nothing else. An agent not known (the read failed) lands on the inbox. */
+/** Where a visit to `/` lands: the agent's initial view (ADR-0102 §5.2), or their first application for who has no Desk. An agent not known (the read failed) lands on the inbox. */
 export const landingPath = (me: AgentMe | undefined): string =>
-  me === undefined || applicationsOf(me).includes('desk') ? initialViewPath(me?.preferences?.initialView) : APPLICATION_HOME.dojo;
+  me === undefined || applicationsOf(me).includes('desk') ? initialViewPath(me?.preferences?.initialView) : APPLICATION_HOME[applicationsOf(me)[0] ?? 'desk'];

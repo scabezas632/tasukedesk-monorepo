@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Agent, ApiKey } from '@tasuke/sdk';
-import { agentRows, cleanAgentName, cleanKeyLabel, cleanSubject, grantableProducts, keyRows, scopeChoices } from '../platform-admin';
+import { agentRows, cleanAgentName, cleanKeyLabel, cleanSubject, applicationOfRole, grantableProducts, keyRows, scopeChoices } from '../platform-admin';
 
 const products = [
   { id: 'p1', name: 'iBuilder', prefix: 'IBU', active: true },
@@ -119,6 +119,23 @@ describe('the accesses of a person', () => {
     const [row] = agentRows([agent({ memberships: [{ productId: 'p1', role: 'PRODUCT_ADMIN' }] })], products, 'me');
     expect(grantableProducts(row!, products, 'desk').map((product) => product.id)).toEqual(['p2']);
     expect(grantableProducts(row!, products, 'dojo').map((product) => product.id)).toEqual(['p2']);
+  });
+
+  // ADR-0173 §9: «Publicador» belongs to the organization, not to a product.
+  it('list the Publicador as one access of Shirase, without a product, before «all»', () => {
+    const [row] = agentRows([{ ...both, bulletinPublisher: true }], products, 'me');
+    expect(row!.accesses.map((line) => line.key)).toEqual(['desk', 'dojo', 'shirase', 'all']);
+    expect(row!.accesses[2]!.roles).toEqual([{ productId: '', productName: '', role: 'PUBLISHER' }]);
+    expect(grantableProducts(row!, products, 'shirase')).toEqual([]);
+    expect(applicationOfRole('PUBLISHER')).toBe('shirase');
+  });
+
+  it('say that an active administrator of the organization publishes by administering it, unless they hold the role itself', () => {
+    const lineOf = (over: Partial<Agent>) => agentRows([{ ...both, memberships: [], knowledgeMemberships: [], ...over }], products, 'me')[0]!.accesses;
+    expect(lineOf({ platformAdmin: true })).toEqual([{ key: 'shirase', roles: [], administers: true }]);
+    expect(lineOf({ platformAdmin: true, bulletinPublisher: true })).toEqual([{ key: 'shirase', roles: [{ productId: '', productName: '', role: 'PUBLISHER' }] }]);
+    expect(lineOf({ platformAdmin: true, active: false })).toEqual([]);
+    expect(lineOf({ platformAdmin: false })).toEqual([]);
   });
 
   it('read an API of before Dojo as nobody having a role there', () => {

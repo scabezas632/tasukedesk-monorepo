@@ -4,7 +4,7 @@ import { useDialogAction } from '../../composables/useDialogAction';
 import type { SubmitAction } from '../../composables/useDialogAction';
 import { usePeopleRoles } from '../../composables/usePeopleRoles';
 import { applicationOfRole, isDojoRole } from '../../utils/platform-admin';
-import type { AgentRow, DeskRole, DojoRole, RoleOfRow } from '../../utils/platform-admin';
+import type { AgentRow, PanelRole, RoleOfRow } from '../../utils/platform-admin';
 import ConfigDialog from '../config/ConfigDialog.vue';
 import UiOptionCards from '../ui/UiOptionCards.vue';
 
@@ -15,7 +15,7 @@ const { t } = useI18n();
 const roleCards = usePeopleRoles();
 
 const action = useDialogAction(props.submit);
-const changeTo = ref<DeskRole | DojoRole>('AGENT');
+const changeTo = ref<PanelRole>('AGENT');
 watch(
   () => props.changing,
   (changing) => {
@@ -27,7 +27,8 @@ watch(
 async function change(): Promise<void> {
   const current = props.changing;
   if (current === undefined) return;
-  if (changeTo.value === current.role.role) return emit('close');
+  // «Publicador» is the only role of Shirase: it is given or removed, never changed.
+  if (changeTo.value === current.role.role || changeTo.value === 'PUBLISHER') return emit('close');
   const [role, target] = [changeTo.value, { agentId: current.row.id, productId: current.role.productId }];
   if (await action.run(isDojoRole(role) ? { kind: 'agent.changeKnowledgeRole', ...target, role } : { kind: 'agent.changeRole', ...target, role })) emit('close');
 }

@@ -95,6 +95,10 @@ function confirm(next: Confirmation): void {
   confirming.value = next;
 }
 function askRevoke(row: AgentRow, role: RoleOfRow): void {
+  if (role.role === 'PUBLISHER') {
+    const params = { name: row.name };
+    return confirm({ title: t('platform.agents.revokeTitle', params), text: t('platform.agents.revokeTextPublisher', params), submitLabel: t('platform.agents.revokeSubmit'), action: { kind: 'agent.revokePublisher', agentId: row.id } });
+  }
   const dojo = isDojoRole(role.role);
   const params = { name: row.name, role: t(`platform.roles.${role.role}`), product: role.productName };
   confirm({ title: t('platform.agents.revokeTitle', params), text: t(dojo ? 'platform.agents.revokeTextDojo' : 'platform.agents.revokeText', params), submitLabel: t('platform.agents.revokeSubmit'), action: { kind: dojo ? 'agent.revokeKnowledgeRole' : 'agent.revokeRole', agentId: row.id, productId: role.productId } });

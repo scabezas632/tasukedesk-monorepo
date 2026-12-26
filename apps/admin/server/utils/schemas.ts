@@ -371,8 +371,8 @@ export const grantKnowledgeRoleBody = z.object({ role: z.enum(['AUTHOR', 'EDITOR
 export const API_KEY_SCOPES = ['tickets:create', 'tickets:read', 'analytics:read'] as const;
 export const createApiKeyBody = z.object({ label: z.string().min(1).max(100), productId: uuid, scopes: z.array(z.enum(API_KEY_SCOPES)).min(1).max(3).refine((scopes) => new Set(scopes).size === scopes.length, { message: 'DUPLICATE_SCOPE' }) }).strict();
 export const platformListQuery = z.object({ productId: uuid.optional(), limit: z.coerce.number().int().min(1).max(100).optional(), cursor: z.string().min(1).max(200).optional() }).strict();
-/** ADR-0170 §9: the same page of agents, by a role of Dojo in the product when asked for (`KNOWLEDGE`). */
-export const agentListQuery = platformListQuery.extend({ application: z.enum(['DESK', 'KNOWLEDGE']).optional() }).strict();
+/** ADR-0170 §9: the same page of agents, by a role of Dojo in the product when asked for (`KNOWLEDGE`). The list of the role Publicador (`BULLETINS`, ADR-0173 §9) has no product; the API refuses the pair. */
+export const agentListQuery = platformListQuery.extend({ application: z.enum(['DESK', 'KNOWLEDGE', 'BULLETINS']).optional() }).strict();
 export const agentParams = z.object({ id: uuid });
 export const agentRoleParams = z.object({ id: uuid, productId: uuid });
 export const apiKeyParams = z.object({ id: uuid });

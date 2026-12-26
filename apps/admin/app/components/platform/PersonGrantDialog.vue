@@ -6,7 +6,7 @@ import { usePeopleRoles } from '../../composables/usePeopleRoles';
 import { APPLICATIONS, APPLICATION_ICONS } from '../../utils/applications';
 import type { ApplicationId } from '../../utils/applications';
 import { APPLICATION_ROLES, grantableProducts, isDojoRole } from '../../utils/platform-admin';
-import type { AgentRow, DeskRole, DojoRole, ProductChoice } from '../../utils/platform-admin';
+import type { AgentRow, PanelRole, ProductChoice } from '../../utils/platform-admin';
 import { problemMessageKey } from '../../utils/problem';
 import UiButton from '../ui/UiButton.vue';
 import UiDialog from '../ui/UiDialog.vue';
@@ -25,10 +25,14 @@ const formId = useId();
 const action = useDialogAction(props.submit);
 const application = ref<ApplicationId>('desk');
 const product = ref('');
-const role = ref<DeskRole | DojoRole>('AGENT');
+const role = ref<PanelRole>('AGENT');
 const productError = ref<string>();
 
 const choices = computed(() => (props.row === undefined ? [] : grantableProducts(props.row, props.products, application.value).map((entry) => ({ value: entry.id, label: entry.name }))));
+/** ADR-0173 §9: the role of Shirase has no product; who holds it, or administers the organization, has nothing more to be given there. */
+const publisher = computed(() => application.value === 'shirase');
+const held = computed(() => (publisher.value ? props.row?.accesses.find((line) => line.key === 'shirase') : undefined));
+const nothingToGive = computed(() => (publisher.value ? held.value !== undefined : choices.value.length === 0));
 const applicationCards = computed(() => APPLICATIONS.map((value) => ({ value, label: t(`shell.applications.${value}`), hint: t(`shell.applications.lines.${value}`) })));
 
 /** The product is chosen already when there is only one; otherwise it stays if it still can be chosen. */
@@ -51,10 +55,15 @@ watch(
 
 async function grant(): Promise<void> {
   const row = props.row;
-  if (row === undefined || action.busy.value || choices.value.length === 0) return;
+  if (row === undefined || action.busy.value || nothingToGive.value) return;
+  if (publisher.value) {
+    if (await action.run({ kind: 'agent.grantPublisher', agentId: row.id })) emit('close');
+    return;
+  }
   if (product.value === '') return void (productError.value = t('platform.agents.productRequired'));
   productError.value = undefined;
   const [chosen, target] = [role.value, { agentId: row.id, productId: product.value }];
+  if (chosen === 'PUBLISHER') return;
   if (await action.run(isDojoRole(chosen) ? { kind: 'agent.grantKnowledgeRole', ...target, role: chosen } : { kind: 'agent.grantRole', ...target, role: chosen })) emit('close');
 }
 </script>
@@ -86,7 +95,31 @@ async function grant(): Promise<void> {
         </template>
       </UiOptionCards>
       <p
-        v-if="choices.length === 0"
+        v-if="held"
+        class="cfg-muted"
+        data-part="already-publisher"
+      >
+        {{ t(held.administers ? 'platform.agents.administersAlready' : 'platform.agents.alreadyPublisher', { name: row?.name ?? '' }) }}
+      </p>
+      <template v-else-if="publisher">
+        <UiOptionCards
+          v-model="role"
+          data-part="role-choice"
+          stacked
+          name="grant-role"
+          :legend="t('platform.agents.roleLabel')"
+          :options="roleCards(application)"
+        />
+        <UiNotice
+          tone="info"
+          silent
+          data-part="publisher-note"
+        >
+          {{ t('platform.agents.publisherNote') }}
+        </UiNotice>
+      </template>
+      <p
+        v-else-if="choices.length === 0"
         class="cfg-muted"
         data-part="no-products"
       >
@@ -131,7 +164,7 @@ async function grant(): Promise<void> {
         data-part="submit"
         :form="formId"
         :busy="action.busy.value"
-        :disabled="choices.length === 0"
+        :disabled="nothingToGive"
       >
         {{ t('platform.agents.grantSubmit') }}
       </UiButton>

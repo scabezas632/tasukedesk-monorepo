@@ -36,26 +36,32 @@ export const scopeChoices: readonly ApiKey['scopes'][number][] = ['tickets:creat
 /** ADR-0170 §9: the roles of Desk and the ones of Dojo, granted apart. */
 export type DeskRole = Agent['memberships'][number]['role'];
 export type DojoRole = AgentKnowledgeMembershipsItemRole;
+/** ADR-0173 §9: the one role of Shirase, «Publicador», which belongs to the organization. */
+export type PanelRole = DeskRole | DojoRole | 'PUBLISHER';
 
 /** The roles each application gives, from the least, and the one a new role starts as (ADR-0121 §1, ADR-0170 §9). */
-export const APPLICATION_ROLES: Readonly<Record<ApplicationId, { readonly roles: ReadonlyArray<DeskRole | DojoRole>; readonly first: DeskRole | DojoRole }>> = {
+export const APPLICATION_ROLES: Readonly<Record<ApplicationId, { readonly roles: readonly PanelRole[]; readonly first: PanelRole }>> = {
   desk: { roles: ['VIEWER', 'AGENT', 'SUPERVISOR', 'PRODUCT_ADMIN'], first: 'AGENT' },
   dojo: { roles: ['AUTHOR', 'EDITOR'], first: 'AUTHOR' },
+  shirase: { roles: ['PUBLISHER'], first: 'PUBLISHER' },
 };
 
-export const isDojoRole = (role: DeskRole | DojoRole): role is DojoRole => APPLICATION_ROLES.dojo.roles.includes(role);
-export const applicationOfRole = (role: DeskRole | DojoRole): ApplicationId => (isDojoRole(role) ? 'dojo' : 'desk');
+export const isDojoRole = (role: PanelRole): role is DojoRole => APPLICATION_ROLES.dojo.roles.includes(role);
+export const applicationOfRole = (role: PanelRole): ApplicationId => (role === 'PUBLISHER' ? 'shirase' : isDojoRole(role) ? 'dojo' : 'desk');
 
 export interface RoleOfRow {
+  /** Both are empty for «Publicador», which has no product. */
   readonly productId: string;
   readonly productName: string;
-  readonly role: DeskRole | DojoRole;
+  readonly role: PanelRole;
 }
 
 /** The roles of one application, or, under `all`, the ones that count in every application: the product administrator of Desk (ADR-0170 §9). */
 export interface AccessLine {
   readonly key: ApplicationId | 'all';
   readonly roles: readonly RoleOfRow[];
+  /** ADR-0173 §9: they publish in Shirase by administering the organization, without the role. */
+  readonly administers?: true;
 }
 
 export interface AgentRow {
@@ -87,6 +93,7 @@ type Held = Omit<RoleOfRow, 'productName'>;
 const ROLES_HELD: Readonly<Record<AccessLine['key'], (agent: Agent) => readonly Held[]>> = {
   desk: (agent) => agent.memberships.filter(({ role }) => role !== 'PRODUCT_ADMIN'),
   dojo: (agent) => agent.knowledgeMemberships ?? [],
+  shirase: (agent) => (agent.bulletinPublisher === true ? [{ productId: '', role: 'PUBLISHER' }] : []),
   all: (agent) => agent.memberships.filter(({ role }) => role === 'PRODUCT_ADMIN'),
 };
 
@@ -95,7 +102,8 @@ export function agentRows(agents: readonly Agent[], products: readonly ProductCh
   const nameOf = (id: string): string => products.find((product) => product.id === id)?.name ?? UNKNOWN;
   const lineOf = (agent: Agent, key: AccessLine['key']): AccessLine => ({
     key,
-    roles: ROLES_HELD[key](agent).map(({ productId, role }) => ({ productId, role, productName: nameOf(productId) })).sort((a, b) => byName(a.productName, b.productName)),
+    ...(key === 'shirase' && agent.platformAdmin && agent.active && agent.bulletinPublisher !== true ? { administers: true } : {}),
+    roles: ROLES_HELD[key](agent).map(({ productId, role }) => ({ productId, role, productName: productId === '' ? '' : nameOf(productId) })).sort((a, b) => byName(a.productName, b.productName)),
   });
   return agents.map((agent) => {
     const isMe = agent.id === meId;
@@ -108,7 +116,7 @@ export function agentRows(agents: readonly Agent[], products: readonly ProductCh
       isMe,
       canAdminister: !isMe && agent.active,
       canReactivate: !isMe && !agent.active,
-      accesses: ([...APPLICATIONS, 'all'] as const).map((key) => lineOf(agent, key)).filter((line) => line.roles.length > 0),
+      accesses: ([...APPLICATIONS, 'all'] as const).map((key) => lineOf(agent, key)).filter((line) => line.roles.length > 0 || line.administers),
       providers: agent.identities.map((identity) => identity.provider),
       invitationExpiresAt: agent.invitation?.expiresAt,
     };
@@ -117,6 +125,7 @@ export function agentRows(agents: readonly Agent[], products: readonly ProductCh
 
 /** The products an agent can be given a role in, for an application: the active ones where they have none yet in it (the administrator of a product needs no other). */
 export function grantableProducts(row: AgentRow, products: readonly ProductChoice[], application: ApplicationId): ProductChoice[] {
+  if (application === 'shirase') return []; // ADR-0173 §9: its role has no product
   const has = new Set(row.accesses.filter((line) => line.key === application || line.key === 'all').flatMap((line) => line.roles.map((role) => role.productId)));
   return products.filter((product) => product.active && !has.has(product.id)).sort((a, b) => byName(a.name, b.name));
 }

@@ -84,6 +84,10 @@ describe('the people of the organization, as the page reads them', () => {
     people.productId.value = 'p1';
     await flushPromises();
     expect(searches().at(-1)!.options!.body).toEqual({ q: 'ana', application: 'KNOWLEDGE', productId: 'p1', limit: 50 });
+    // ADR-0173 §9: the role of Shirase has no product.
+    people.application.value = 'shirase';
+    await flushPromises();
+    expect(searches().at(-1)!.options!.body).toEqual({ q: 'ana', application: 'BULLETINS', limit: 50 });
     people.application.value = 'desk';
     await flushPromises();
     expect(searches().at(-1)!.options!.body).toMatchObject({ application: 'DESK' });

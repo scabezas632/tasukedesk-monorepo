@@ -269,6 +269,9 @@ export const dojoEntries = (access: ArticleAccess | undefined): readonly DojoEnt
     return needed === undefined || articleAccessAllows(access, needed);
   });
 
+/** ADR-0173 §1: the pages of Shirase, its whole menu. Each entry is added here when its screen lands. */
+export const SHIRASE_ENTRIES: readonly NavItem[] = [{ id: 'components', labelKey: 'shirase.nav.components', to: '/shirase/components' }];
+
 export interface ProductRef {
   readonly id: string;
   readonly name: string;

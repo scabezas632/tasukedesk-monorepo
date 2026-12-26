@@ -32,20 +32,28 @@ const roleLabel = (role: string): string => t(`platform.roles.${role}`);
         />
         {{ line.key === 'all' ? t('platform.agents.allLine') : t(`shell.applications.${line.key}`) }}
       </span>
-      <ul class="cfg-chips">
+      <span
+        v-if="line.administers"
+        class="cfg-muted access__administers"
+        data-part="administers"
+      >{{ t('platform.agents.administersShirase') }}</span>
+      <ul
+        v-else
+        class="cfg-chips"
+      >
         <UiChip
           v-for="role in line.roles"
           :key="`${role.productId}-${role.role}`"
           class="access__chip"
           data-part="role"
-          :edit-label="row.canAdminister ? t('platform.agents.changeRoleOf', { name: row.name, product: role.productName, role: roleLabel(role.role) }) : undefined"
-          :remove-label="row.canAdminister ? t('platform.agents.revokeRoleOf', { name: row.name, role: roleLabel(role.role), product: role.productName }) : undefined"
+          :edit-label="row.canAdminister && line.key !== 'shirase' ? t('platform.agents.changeRoleOf', { name: row.name, product: role.productName, role: roleLabel(role.role) }) : undefined"
+          :remove-label="row.canAdminister ? t(line.key === 'shirase' ? 'platform.agents.revokePublisherOf' : 'platform.agents.revokeRoleOf', { name: row.name, role: roleLabel(role.role), product: role.productName }) : undefined"
           edit-part="change-role"
           remove-part="revoke-role"
           @edit="emit('change', role)"
           @remove="emit('revoke', role)"
         >
-          <span class="chip__text"><span class="chip__part">{{ role.productName }}</span> · <span class="chip__part">{{ roleLabel(role.role) }}</span></span>
+          <span class="chip__text"><template v-if="role.productName"><span class="chip__part">{{ role.productName }}</span> · </template><span class="chip__part">{{ roleLabel(role.role) }}</span></span>
         </UiChip>
       </ul>
     </li>
@@ -92,6 +100,11 @@ const roleLabel = (role: string): string => t(`platform.roles.${role}`);
 .access__chip {
   max-width: 100%;
   min-height: 2rem;
+}
+
+.access__administers {
+  align-self: center;
+  min-width: 0;
 }
 
 /* A role breaks between the product and the role, and inside one of them only when it has no room of its own. */
