@@ -728,6 +728,7 @@ export interface AgentAvatar {
 export interface Agent {
   active: boolean;
   avatar?: AgentAvatar | null;
+  bulletinPublisher: boolean;
   displayName: string;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
@@ -865,6 +866,7 @@ export interface MeTenant {
 export interface AgentMe {
   active: boolean;
   avatar?: AgentAvatar | null;
+  bulletinPublisher: boolean;
   displayName: string;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
@@ -3921,6 +3923,41 @@ export interface CompleterList {
   total: number;
 }
 
+export interface ComponentGroupCreated {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+}
+
+export interface ComponentGroupOrderRequest {
+  /**
+     * @maxItems 20
+     * @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  groupIds: string[];
+}
+
+export type ComponentWidgetRefKind = typeof ComponentWidgetRefKind[keyof typeof ComponentWidgetRefKind];
+
+
+export const ComponentWidgetRefKind = {
+  PRODUCT: 'PRODUCT',
+  PRODUCT_GROUP: 'PRODUCT_GROUP',
+} as const;
+
+export interface ComponentWidgetRef {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  kind: ComponentWidgetRefKind;
+}
+
+export type ComponentVisibility = {
+  kind: 'ALL';
+} | {
+  kind: 'SOME';
+  /** @maxItems 500 */
+  widgets: ComponentWidgetRef[];
+};
+
 export interface ConfigureAcknowledgementRequest {
   enabled: boolean;
   /**
@@ -4470,6 +4507,15 @@ export interface CreateCompanyRequest {
   name: string;
 }
 
+export interface CreateComponentGroupRequest {
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  name: string;
+  visibility?: ComponentVisibility;
+}
+
 export type CreateIdentityProviderRequestClientAuthMethod = typeof CreateIdentityProviderRequestClientAuthMethod[keyof typeof CreateIdentityProviderRequestClientAuthMethod];
 
 
@@ -4629,6 +4675,22 @@ export interface CreateProductRequest {
      * @maxLength 64
      */
   timeZone: string;
+}
+
+export interface CreateServiceComponentRequest {
+  /** @maxLength 300 */
+  description?: string;
+  /**
+     * @nullable
+     * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  groupId?: string | null;
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  name: string;
+  visibility?: ComponentVisibility;
 }
 
 export type CreateSlaPolicyRequestCustomerTargetsHIGH = {
@@ -9981,6 +10043,7 @@ export type SearchAgentsRequestApplication = typeof SearchAgentsRequestApplicati
 export const SearchAgentsRequestApplication = {
   DESK: 'DESK',
   KNOWLEDGE: 'KNOWLEDGE',
+  BULLETINS: 'BULLETINS',
 } as const;
 
 export interface SearchAgentsRequest {
@@ -10210,6 +10273,69 @@ export interface SendCommonReplyRequest {
      * @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
      */
   ticketIds: string[];
+}
+
+export type ServiceCatalogComponentsItem = {
+  description?: string;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  name: string;
+  visibility: ComponentVisibility;
+};
+
+export type ServiceCatalogGroupsItemComponentsItem = {
+  description?: string;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  name: string;
+};
+
+export type ServiceCatalogGroupsItem = {
+  components: ServiceCatalogGroupsItemComponentsItem[];
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  name: string;
+  visibility: ComponentVisibility;
+};
+
+export type ServiceCatalogWidgetsItemKind = typeof ServiceCatalogWidgetsItemKind[keyof typeof ServiceCatalogWidgetsItemKind];
+
+
+export const ServiceCatalogWidgetsItemKind = {
+  PRODUCT: 'PRODUCT',
+  PRODUCT_GROUP: 'PRODUCT_GROUP',
+} as const;
+
+export type ServiceCatalogWidgetsItem = {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  kind: ServiceCatalogWidgetsItemKind;
+  name: string;
+  products: string[];
+};
+
+export interface ServiceCatalog {
+  components: ServiceCatalogComponentsItem[];
+  groups: ServiceCatalogGroupsItem[];
+  widgets: ServiceCatalogWidgetsItem[];
+}
+
+export interface ServiceComponentCreated {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+}
+
+export interface ServiceComponentOrderRequest {
+  /**
+     * @maxItems 30
+     * @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  componentIds: string[];
+  /**
+     * @nullable
+     * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  groupId: string | null;
 }
 
 export interface SetCompanyTagsRequest {
@@ -13145,6 +13271,15 @@ export interface UpdateCannedResponseRequest {
   usage?: UpdateCannedResponseRequestUsage;
 }
 
+export interface UpdateComponentGroupRequest {
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  name: string;
+  visibility: ComponentVisibility;
+}
+
 export type UpdateIdentityProviderRequestClientAuthMethod = typeof UpdateIdentityProviderRequestClientAuthMethod[keyof typeof UpdateIdentityProviderRequestClientAuthMethod];
 
 
@@ -13500,6 +13635,22 @@ export interface UpdateProductSlaRequest {
      * @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
      */
   unmeasuredTakeTeamIds?: string[];
+}
+
+export interface UpdateServiceComponentRequest {
+  /** @maxLength 300 */
+  description?: string;
+  /**
+     * @nullable
+     * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  groupId: string | null;
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  name: string;
+  visibility?: ComponentVisibility;
 }
 
 export type UpdateSlaPolicyRequestCustomerTargetsHIGH = {
@@ -14107,6 +14258,7 @@ export type AgentsListApplication = typeof AgentsListApplication[keyof typeof Ag
 export const AgentsListApplication = {
   DESK: 'DESK',
   KNOWLEDGE: 'KNOWLEDGE',
+  BULLETINS: 'BULLETINS',
 } as const;
 
 export type AgentAvatarsGetParams = {

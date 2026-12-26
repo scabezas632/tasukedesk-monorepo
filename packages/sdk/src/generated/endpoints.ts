@@ -130,6 +130,8 @@ import type {
   CompleteMailboxConnectionRequest,
   CompleteOidcSignInRequest,
   CompleterList,
+  ComponentGroupCreated,
+  ComponentGroupOrderRequest,
   ConfigureAcknowledgementRequest,
   ConfigureAttachmentRetentionRequest,
   ConfigureCustomerIdentityRequest,
@@ -161,11 +163,13 @@ import type {
   CreateAutomationRuleRequest,
   CreateCannedResponseRequest,
   CreateCompanyRequest,
+  CreateComponentGroupRequest,
   CreateIdentityProviderRequest,
   CreateLearningPathRequest,
   CreatePersonalAccessTokenRequest,
   CreateProductGroupRequest,
   CreateProductRequest,
+  CreateServiceComponentRequest,
   CreateSlaPolicyRequest,
   CreateTeamRequest,
   CurrentZendeskImportRun,
@@ -395,6 +399,9 @@ import type {
   SearchContactsRequest,
   SearchTicketsRequest,
   SendCommonReplyRequest,
+  ServiceCatalog,
+  ServiceComponentCreated,
+  ServiceComponentOrderRequest,
   SetCompanyTagsRequest,
   SetDefaultNewStatusRequest,
   SetDefaultSlaPolicyRequest,
@@ -491,9 +498,11 @@ import type {
   UpdateAgentPreferencesRequest,
   UpdateAutomationRuleRequest,
   UpdateCannedResponseRequest,
+  UpdateComponentGroupRequest,
   UpdateIdentityProviderRequest,
   UpdateMailboxRequest,
   UpdateProductSlaRequest,
+  UpdateServiceComponentRequest,
   UpdateSlaPolicyRequest,
   UpdateTimeInStatusReportSettingsRequest,
   UploadArticleVideoRequest,
@@ -699,6 +708,48 @@ export const agentAvatarsGet = async (id: string,
   {
     ...options,
     method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getAgentsRevokeBulletinPublisherUrl = (id: string,) => {
+
+
+
+
+  return `/v1/agents/${encodeURIComponent(String(id))}/bulletin-publisher`
+}
+
+export const agentsRevokeBulletinPublisher = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getAgentsRevokeBulletinPublisherUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+export const getAgentsGrantBulletinPublisherUrl = (id: string,) => {
+
+
+
+
+  return `/v1/agents/${encodeURIComponent(String(id))}/bulletin-publisher`
+}
+
+export const agentsGrantBulletinPublisher = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getAgentsGrantBulletinPublisherUrl(id),
+  {
+    ...options,
+    method: 'PUT'
 
 
   }
@@ -2039,6 +2090,133 @@ export const companySuggestionsRestore = async (domain: string, options?: Parame
     method: 'POST'
 
 
+  }
+);}
+
+
+
+export const getServiceComponentsAddGroupUrl = () => {
+
+
+
+
+  return `/v1/component-groups`
+}
+
+export const serviceComponentsAddGroup = async (createComponentGroupRequest: CreateComponentGroupRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<ComponentGroupCreated> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<ComponentGroupCreated>(getServiceComponentsAddGroupUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(createComponentGroupRequest)
+  }
+);}
+
+
+
+export const getServiceComponentsOrderGroupsUrl = () => {
+
+
+
+
+  return `/v1/component-groups/order`
+}
+
+export const serviceComponentsOrderGroups = async (componentGroupOrderRequest: ComponentGroupOrderRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<void>(getServiceComponentsOrderGroupsUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(componentGroupOrderRequest)
+  }
+);}
+
+
+
+export const getServiceComponentsRemoveGroupUrl = (id: string,) => {
+
+
+
+
+  return `/v1/component-groups/${encodeURIComponent(String(id))}`
+}
+
+export const serviceComponentsRemoveGroup = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getServiceComponentsRemoveGroupUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+export const getServiceComponentsChangeGroupUrl = (id: string,) => {
+
+
+
+
+  return `/v1/component-groups/${encodeURIComponent(String(id))}`
+}
+
+export const serviceComponentsChangeGroup = async (id: string,
+    updateComponentGroupRequest: UpdateComponentGroupRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<void>(getServiceComponentsChangeGroupUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(updateComponentGroupRequest)
   }
 );}
 
@@ -12302,6 +12480,154 @@ export const resolutionIndicatorsRead = async (params: ResolutionIndicatorsReadP
     method: 'GET'
 
 
+  }
+);}
+
+
+
+export const getServiceComponentsListUrl = () => {
+
+
+
+
+  return `/v1/service-components`
+}
+
+export const serviceComponentsList = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<ServiceCatalog> => {
+
+  return tasukeFetch<ServiceCatalog>(getServiceComponentsListUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getServiceComponentsAddComponentUrl = () => {
+
+
+
+
+  return `/v1/service-components`
+}
+
+export const serviceComponentsAddComponent = async (createServiceComponentRequest: CreateServiceComponentRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<ServiceComponentCreated> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<ServiceComponentCreated>(getServiceComponentsAddComponentUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(createServiceComponentRequest)
+  }
+);}
+
+
+
+export const getServiceComponentsOrderComponentsUrl = () => {
+
+
+
+
+  return `/v1/service-components/order`
+}
+
+export const serviceComponentsOrderComponents = async (serviceComponentOrderRequest: ServiceComponentOrderRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<void>(getServiceComponentsOrderComponentsUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(serviceComponentOrderRequest)
+  }
+);}
+
+
+
+export const getServiceComponentsRemoveComponentUrl = (id: string,) => {
+
+
+
+
+  return `/v1/service-components/${encodeURIComponent(String(id))}`
+}
+
+export const serviceComponentsRemoveComponent = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getServiceComponentsRemoveComponentUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+export const getServiceComponentsChangeComponentUrl = (id: string,) => {
+
+
+
+
+  return `/v1/service-components/${encodeURIComponent(String(id))}`
+}
+
+export const serviceComponentsChangeComponent = async (id: string,
+    updateServiceComponentRequest: UpdateServiceComponentRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<void>(getServiceComponentsChangeComponentUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(updateServiceComponentRequest)
   }
 );}
 
