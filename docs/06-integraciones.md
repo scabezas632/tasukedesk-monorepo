@@ -463,6 +463,11 @@ Los elementos son:
   registran con `PUT /v1/me/articles/:id/reading` y `place: "REQUEST"`. También cuenta qué artículos mostró, cada uno una
   vez por consulta, con `POST /v1/me/article-suggestions/shown`: la API solo suma, sin guardar a quién. Nada espera esos
   registros, y si fallan el widget no dice nada.
+- **Idioma de los artículos ([ADR-0172](adr/0172-articulos-en-varios-idiomas.md)):** en el widget y en la academia, el cliente
+  lee cada artículo en el primero de estos idiomas: el que eligió en el selector, el que pasa el producto en `lang` o, si no
+  pasa ninguno, el del navegador. El que no está en ese idioma se muestra en el original, con la marca «En español» o «En
+  inglés». El selector aparece en el artículo abierto cuando está publicado en los dos. La elección vale para todos y queda en
+  ese navegador, por producto o por grupo; no cambia el idioma de los botones.
 - **La academia (ADR-0170 §8):** el producto le da una página y carga ahí su archivo, aparte para que el botón de ayuda no
   pese más en las demás:
 
@@ -558,7 +563,9 @@ Los elementos son:
   mantener su acento con al menos 4.5:1 contra el blanco. Sin variables se ve con
   los colores y el radio de Tasuke y con la tipografía de la página que lo inserta: el widget no carga fuentes de interfaz,
   así que sin `--tasuke-font` hereda la de la página (los títulos usan `--tasuke-font-heading`, si no `--tasuke-font`). La capa de marca (Tasu en estados vacíos y de error, el sello de resuelto) se apaga con
-  `brand="off"`. Español por defecto, inglés con `lang="en"`.
+  `brand="off"`.
+- **Idioma de la interfaz:** `lang="en"` o `en-*` es inglés, y cualquier otro valor, español. Sin `lang` sigue al primer idioma
+  del navegador (ADR-0172 §2). Hasta la versión 0.40.0 era siempre español, y `lang="es"` lo conserva.
 - **Orígenes (ADR-0044):** el producto lista en su configuración los orígenes de las páginas que pueden usar el widget; la
   API responde CORS solo para ellos y solo en las rutas del cliente. Una página de otro origen no puede usar el widget.
   La excepción es el archivo del widget, que es el mismo para todos y no lleva datos de nadie (ADR-0113 §2): cualquier

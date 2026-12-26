@@ -909,6 +909,20 @@ rutas están en [04](04-casos-de-uso.md).
 - **Dos personas a la vez.** Cada cambio lleva la versión que la persona leyó: si el artículo cambió, 409
   `CONCURRENT_MODIFICATION`, y el panel conserva lo escrito y muestra lo guardado. Quién más lo tiene abierto es un aviso que
   dura 60 segundos sin renovarse, nunca un bloqueo. Si solo cambió la vigencia, el panel guarda igual, porque nadie escribió nada.
+- **Idiomas ([ADR-0172](adr/0172-articulos-en-varios-idiomas.md)).** Un artículo tiene un idioma original (`language`) y puede
+  sumar una versión en el otro (`translations`), con su título, resumen, texto, borrador y publicaciones. Lo demás es uno solo:
+  temas, persona a cargo, revisión, estado, rutas, avance, examen e indicadores.
+  - **El original va primero.** Una traducción se escribe cuando se quiera, pero se publica solo mientras el original lo está
+    (409 `ARTICLE_NOT_PUBLISHED`). El idioma original no cambia mientras haya otra versión. Archivar quita todas, y
+    `WithdrawArticleTranslation` retira solo la traducción, que queda como borrador.
+  - **«Por actualizar»** (`outdated`): la traducción guarda qué publicación del original dice (`basedOn`), y se queda atrás
+    cuando sale otra. Se pone al día al publicarla o con «Sigue al día» (`ConfirmArticleTranslation`). Solo lo ve el equipo, y
+    ninguna de las dos cosas renueva la revisión.
+  - **Un solo contador de publicaciones.** Cada versión guardada dice de qué idioma es.
+  - **Dos personas pueden escribir a la vez**, una en cada idioma: solo choca quien cambia el mismo. El aviso de quién más lo
+    tiene abierto también es por idioma.
+  - **Qué lee el cliente:** el idioma que pide o, si no está publicado, el original. La respuesta dice en cuál llega y cuáles
+    hay. Se busca en todos, y cada artículo aparece una sola vez.
 - **Quién lee.** Con lectura (`READER`) solo existen los publicados: un borrador o un archivado es un 404, y nada dice que hay
   cambios pendientes.
 - **La academia dentro del producto (`<tasuke-academy>`, §2 y §8).** Muestra a cada cliente lo publicado en su producto, o en
@@ -934,6 +948,8 @@ rutas están en [04](04-casos-de-uso.md).
   - **Qué artículos.** Se agregan los del mismo producto que no están archivados, y uno que se archiva después sigue en la
     lista. Los clientes ven solo los publicados, así que un borrador aparece en la ruta al publicarse. Un artículo puede estar
     en varias, y el orden guía, no bloquea.
+  - **Idiomas (ADR-0172 §5).** El título y la descripción pueden estar también en el otro idioma, sobre la misma lista. Al
+    cliente le llegan traducidos solo si están los dos; si no, en el original.
   - Máximos: título 120 caracteres, descripción 300 en una línea, 50 artículos por ruta y 100 rutas por producto, con las
     archivadas.
 - **Examen (`Exam`, §6).** Opcional, de un artículo o del final de una ruta. Lo escribe un editor y viene apagado; mientras lo
@@ -949,11 +965,17 @@ rutas están en [04](04-casos-de-uso.md).
     (`number`): quien respondía el anterior recibe `EXAM_CHANGED` y no gasta un intento.
   - **Intentos (`ExamAttempt`):** cuándo fue, cuántas acertó, cuántas hacían falta y cuáles falló; nunca qué respondió. De ahí
     sale cuánta gente falla cada pregunta, sin nombres. Esa cuenta empieza de nuevo cuando cambia lo que la pregunta dice.
+  - **Idiomas (ADR-0172 §6).** Las reglas y las respuestas correctas se dicen una vez, y cada pregunta puede sumar su texto y el
+    de sus opciones en el otro idioma. El cliente lo recibe traducido solo si están todas; si no, entero en el original.
+    Cambiar una pregunta deja atrás su traducción hasta que alguien la corrija o marque «Sigue al día». Traducir no crea otro
+    `number`: nadie lo rinde de nuevo.
   - Máximos: 40 preguntas de 300 caracteres, de 2 a 6 opciones de 200, y 10 intentos por día.
 - **Avance (`LearningProgress`, §5 y §10).** Qué completó cada persona en cada producto: los artículos, con el número de la
   publicación que leyó; las rutas, con el día en que las terminó, y los exámenes que aprobó, con su número y el día.
   - **Completar** (`CompleteArticle`, «Marcar como leído») cuenta en todas las rutas que tienen el artículo. Repetirlo no
     cambia nada, salvo que haya una publicación más nueva: entonces guarda esa y su día.
+  - **Vale para todos los idiomas.** Se guarda en cuál lo completó, y «Actualizado desde que lo leíste» mira ese. Lo que no lo
+    dice, porque es anterior a ADR-0172, es del original.
   - **Con examen, completa quien lo aprueba:** «Marcar como leído» responde `EXAM_REQUIRED`, salvo a quien ya lo había
     completado. El de una ruta se puede hacer en cualquier momento, y la ruta se termina con sus artículos completados y el
     examen aprobado. Apagarlo la termina para quien ya hizo el resto.
@@ -969,9 +991,9 @@ rutas están en [04](04-casos-de-uso.md).
   - **Queda hasta que se pida borrarlo**, sin vencer. Completar no es un evento, por la misma razón que una lectura.
 - **Certificado (`Certificate`, §7).** Opcional: un editor lo pide en el examen de un artículo o en una ruta, y viene apagado.
   Cada persona tiene como máximo uno de cada cosa. Prueba que su cuenta lo aprobó, no quién estaba frente a la pantalla.
-  - **Qué dice:** el nombre de la persona, el título, el nombre de la academia, el día en que lo aprobó o lo terminó, en la zona
-    horaria del producto, y el número del examen (`examNumber`). Sin examen no hay número, y dice «Completó» en vez de
-    «Aprobó». Nunca lleva el correo, la nota ni el nombre del producto; sí su logotipo.
+  - **Qué dice:** el nombre de la persona, el título (en el idioma en que lo obtuvo), el nombre de la academia, el
+    día en que lo aprobó o lo terminó, en la zona horaria del producto, y el número del examen (`examNumber`). Sin examen no hay
+    número, y dice «Completó» en vez de «Aprobó». Nunca lleva el correo, la nota ni el nombre del producto; sí su logotipo.
   - **Se emite al abrirlo** (`OpenCertificate`). Antes se ofrece a quien ya hizo lo que lo da, también si lo hizo cuando la
     opción estaba apagada (`earnedCertificates`). Hacen falta la opción encendida y el nombre de la academia.
   - **Queda como se emitió**, aunque cambie el título, se apague la opción o se archive lo que lo dio.

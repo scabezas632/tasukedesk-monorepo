@@ -1,7 +1,8 @@
 # ADR-0172: Artículos de la academia en varios idiomas
 
 - Estado: Aceptada (2026-12-26)
-- Implementación: Pendiente (ninguna etapa empezada)
+- Implementación: Parcial (completas las etapas 1, artículos, y 2, exámenes y rutas; falta la 3, el botón para traducir, que
+  pide su propia aprobación)
 - Fecha: 2026-12-26
 - Decidido por el dueño del producto, 2026-12-26:
   - Un artículo tiene una versión por idioma, y no hay un artículo suelto por cada uno (§1).
@@ -55,7 +56,7 @@ el idioma de su propia interfaz, con `es` si no hay ninguno.
 
 ## Decisión
 
-Lo marcado *(propuesto)* no existe en el código. Los nombres pueden cambiar al implementarse.
+Lo marcado *(propuesto)* es de la etapa 3 y no existe en el código. Los nombres pueden cambiar al implementarse.
 
 ### 1. Un artículo, varias versiones
 
@@ -88,8 +89,8 @@ El primero de esta lista que exista:
   Vale en las listas, las rutas, las sugerencias, el buscador y el artículo abierto.
 - **El navegador no le gana al producto.** Mucha gente tiene el navegador en inglés sin haberlo elegido, y vería artículos
   en inglés en medio de una pantalla en español.
-- **El selector no cambia la interfaz del widget.** Esa sigue a `lang` y, sin `lang`, al navegador *(propuesto)*, para que
-  los botones y los artículos no queden en idiomas distintos. Hoy sin `lang` es siempre español (ver «Consecuencias»).
+- **El selector no cambia la interfaz del widget.** Esa sigue a `lang` y, sin `lang`, al navegador, para que los botones y los
+  artículos no queden en idiomas distintos. Hasta la versión 0.40.0, sin `lang` era siempre español (ver «Consecuencias»).
 
 ### 3. El selector
 
@@ -107,8 +108,8 @@ El primero de esta lista que exista:
   leyendo en inglés lo que ya estaba publicado.
 - **«Por actualizar»:** cada versión traducida recuerda qué publicación del original tradujo. Cuando el original publica
   otra, queda marcada en la lista de artículos, en el editor y entre lo pendiente del responsable. Solo lo ve el equipo.
-- **La marca se quita** al publicar la traducción, o con **«Sigue al día»** *(propuesto)* si el cambio no la afecta, como
-  una falta de ortografía.
+- **La marca se quita** al publicar la traducción, o con **«Sigue al día»** si el cambio no la afecta, como una falta de
+  ortografía.
 - **La fecha de revisión sigue al original.** Publicar una traducción no la renueva, porque nadie revisó si lo que dice
   sigue vigente.
 - **Los roles no cambian** (ADR-0170 §9): el autor escribe borradores en cualquier idioma, y el editor los publica.
@@ -124,7 +125,7 @@ El primero de esta lista que exista:
   que ya existen son del idioma original.
 - **Una ruta tiene título y descripción por idioma**, con un solo orden de artículos. Si falta la traducción se muestra el
   original, con la marca. Sus cambios se ven enseguida, como hoy.
-- **El certificado** lleva el título en el idioma en que la persona lo obtuvo *(propuesto)* y, como hoy, no cambia después.
+- **El certificado** lleva el título en el idioma en que la persona lo obtuvo y, como hoy, no cambia después.
 
 ### 6. Examen
 
