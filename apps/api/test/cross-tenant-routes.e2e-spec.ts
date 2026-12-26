@@ -98,7 +98,7 @@ const AROUND_NOW = `from=${new Date(Date.now() - DAY_MS).toISOString()}&to=${new
 const articleOf = (tenant: Tenant) => ({ id: tenant.articleId, title: `Canary Article ${tenant.label}`, summary: `Canary article summary of ${tenant.label}`, language: 'es' });
 /** The same article in its academy, which its customer did not complete, and the path it is in (ADR-0170 §5). */
 const academyArticleOf = (tenant: Tenant) => ({ ...articleOf(tenant), completion: null });
-const walkOf = (tenant: Tenant) => ({ id: tenant.learningPathId, title: `Canary Path ${tenant.label}`, description: `Canary path description of ${tenant.label}`, completedCount: 0, finishedAt: null, exam: { questionCount: 1, passMark: 80, passedAt: null }, givesCertificate: true });
+const walkOf = (tenant: Tenant) => ({ id: tenant.learningPathId, language: 'es', title: `Canary Path ${tenant.label}`, description: `Canary path description of ${tenant.label}`, completedCount: 0, finishedAt: null, exam: { questionCount: 1, passMark: 80, passedAt: null }, givesCertificate: true });
 const pathOf = (tenant: Tenant) => ({ ...walkOf(tenant), articleCount: 1 });
 /** The look of a certificate where nobody chose one, nor a brand. */
 const PLAIN_LOOK = { design: { header: 'band', frame: 'classic', medal: true, title: { es: 'Certificado', en: 'Certificate' } }, brand: { logo: null, header: '#1e3a8a', headerInk: '#ffffff', accent: '#1e3a8a', ink: '#111827', soft: '#585d68' } };
