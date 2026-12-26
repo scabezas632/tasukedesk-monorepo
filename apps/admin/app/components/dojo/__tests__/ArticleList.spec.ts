@@ -186,6 +186,16 @@ describe('the topics at the side', () => {
     await press(wrapper, 'Todos');
     expect(titles(wrapper)).toEqual(['Uno', 'Dos', 'Tres']);
   });
+
+  it('shows an archived article whose topic is archived too, which is not one to write for', async () => {
+    const articles = [item('x1', 'Uno'), item('x2', 'Vieja', { status: 'ARCHIVED', topicIds: ['t5'] })];
+    const wrapper = make(articles);
+    expect(nav(wrapper)).toEqual([['Todos', '1'], ['Acceso', '1'], ['Login', '0'], ['Libro de obra', '0'], ['Firmas', '0'], ['Archivados', '1']]);
+    expect(heads(wrapper)).toEqual(['Acceso', 'Libro de obra']);
+    await press(wrapper, 'Archivados');
+    expect([heads(wrapper), titles(wrapper)]).toEqual([['Antiguo'], ['Vieja']]);
+    expect(heads(make(articles, { phone: true }))).toEqual(['Acceso', 'Libro de obra', 'Archivados']);
+  });
 });
 
 describe('a topic without articles', () => {

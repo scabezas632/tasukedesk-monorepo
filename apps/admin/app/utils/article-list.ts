@@ -92,15 +92,14 @@ export interface ArticleGroup {
  */
 export function articleGroups(articles: readonly ArticleListItem[], topics: readonly Topic[], selection: ArticleSelection): ArticleGroup[] {
   const shown = found(articles, selection);
+  const rows = topicRows(topics);
   const searching = selection.query.trim() !== '';
   if (searching && selection.topicId === '') {
-    const rows = topicRows(topics);
     const items = shown.map((article) => ({ article, below: rows.filter(({ topic }) => article.topicIds.includes(topic.id)).map(({ path }) => path) }));
     return items.length === 0 ? [] : [{ id: FOUND, path: [], items }];
   }
-  const entries = topicEntries(articles, topics);
-  const heads = selection.topicId === '' ? entries.filter(({ depth }) => depth === 1) : entries.filter(({ id }) => id === selection.topicId);
-  const groups = heads.map(({ id, path, archived }) => {
+  const heads = rows.filter(({ topic, depth }) => (selection.topicId === '' ? depth === 1 : topic.id === selection.topicId));
+  const groups = heads.map(({ topic: { id, archived }, path }) => {
     const subtree = new Set(topicSubtree(topics, id));
     const items = shown.filter(inSubtree(topics, id)).map((article) => ({
       article,
