@@ -16,6 +16,7 @@ export interface BulletinDoc extends VersionedDoc {
   kind: BulletinKind;
   title: string;
   components: { componentId: Binary; impact: ComponentImpact }[];
+  audience: { kind: 'ALL' } | { kind: 'SOME'; companyIds: Binary[] };
   startedAt: Date | null;
   draft: { stage: IncidentStage; text: string } | null;
   updates: { id: Binary; stage: IncidentStage; text: string; at: Date; authorId: Binary; editedAt: Date | null }[];
@@ -37,6 +38,10 @@ export const BulletinSchema = new Schema<BulletinDoc>(
     title: { type: String, required: true },
     components: {
       type: [new Schema({ componentId: { type: Schema.Types.UUID, required: true }, impact: { type: String, required: true, enum: ['DEGRADED', 'DOWN'] } }, { _id: false })],
+      required: true,
+    },
+    audience: {
+      type: new Schema({ kind: { type: String, required: true, enum: ['ALL', 'SOME'] }, companyIds: { type: [Schema.Types.UUID], required: false, default: undefined } }, { _id: false }),
       required: true,
     },
     startedAt: { type: Date, required: false, default: null },

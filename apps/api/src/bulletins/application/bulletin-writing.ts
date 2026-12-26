@@ -8,11 +8,12 @@ import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import { BulletinDraftLimitReachedError, BulletinNotFoundError } from '../domain/bulletin.errors.js';
 import type { BulletinNotAllowedError, InvalidBulletinDataError } from '../domain/bulletin.errors.js';
 import { Bulletin } from '../domain/bulletin.js';
-import type { BulletinDescription, BulletinDraftInput, BulletinUpdateInput, KnownComponent } from '../domain/bulletin.js';
+import type { BulletinDescription, BulletinDraftInput, BulletinUpdateInput, Nameable } from '../domain/bulletin.js';
 import type { BulletinRepository } from '../domain/bulletin.repository.js';
 import type { ServiceCatalog } from '../domain/service-catalog.js';
 import type { ServiceCatalogRepository } from '../domain/service-catalog.repository.js';
 import type { BulletinPolicy } from './bulletin.policy.js';
+import type { BulletinCompanies } from './ports/bulletin-companies.js';
 
 /** Nobody works on so many at once: they are forgotten ones, and the list of the panel shows them all. */
 export const MAX_BULLETIN_DRAFTS = 100;
@@ -20,6 +21,7 @@ export const MAX_BULLETIN_DRAFTS = 100;
 export interface BulletinWritingDeps {
   readonly bulletins: BulletinRepository;
   readonly catalogs: ServiceCatalogRepository;
+  readonly companies: Pick<BulletinCompanies, 'namesOf'>;
   readonly policy: BulletinPolicy;
   readonly unitOfWork: UnitOfWork;
   readonly contexts: DomainContextFactory;
@@ -43,13 +45,23 @@ export interface BulletinSaved {
 
 type Refusal = BulletinNotAllowedError | BulletinNotFoundError | ConcurrencyError;
 
-/** Any spelling of an id finds its component. */
-const canonical = <T extends BulletinDescription>(input: T): T => ({ ...input, components: input.components.map((c) => ({ ...c, componentId: canonicalUuid(c.componentId) ?? c.componentId })) });
+const spelled = (id: string): string => canonicalUuid(id) ?? id;
 
-const activeIn = (catalog: Option<ServiceCatalog>): KnownComponent => (id) => catalog.isSome() && catalog.unwrap().isActive(id);
+/** Any spelling of an id finds its component or its company. */
+const canonical = <T extends BulletinDescription>(input: T): T => ({
+  ...input,
+  components: input.components.map((c) => ({ ...c, componentId: spelled(c.componentId) })),
+  audience: input.audience.kind === 'ALL' ? input.audience : { kind: 'SOME', companyIds: input.audience.companyIds.map(spelled) },
+});
 
-/** For what starts to name components: none of them is deleted until this unit of work ends. */
-const nameable = async (deps: BulletinWritingDeps, { tenantId }: ActorRef): Promise<KnownComponent> => activeIn(await deps.catalogs.findToName(tenantId));
+const activeIn = (catalog: Option<ServiceCatalog>): Nameable['component'] => (id) => catalog.isSome() && catalog.unwrap().isActive(id);
+
+/** For what starts to name components: none of them is deleted until this unit of work ends. A company is never deleted. */
+async function nameable(deps: BulletinWritingDeps, { tenantId }: ActorRef, { audience }: BulletinDescription): Promise<Nameable> {
+  const component = activeIn(await deps.catalogs.findToName(tenantId));
+  const companies = audience.kind === 'ALL' || audience.companyIds.length === 0 ? new Map<string, string>() : await deps.companies.namesOf(audience.companyIds);
+  return { component, company: (id) => companies.has(id) };
+}
 
 async function load(deps: BulletinWritingDeps, { bulletinId, version }: ChangeCommand): Promise<Result<Bulletin, BulletinNotFoundError | ConcurrencyError>> {
   const id = canonicalUuid(bulletinId);
@@ -89,7 +101,8 @@ export class CreateBulletinDraft {
     if (allowed.isErr()) return allowed;
     const ctx = deps.contexts.create({ actor: command.actor, correlationId: command.correlationId });
     return deps.unitOfWork.run(async (): Promise<Result<BulletinSaved & { readonly bulletinId: string }, BulletinDraftLimitReachedError | InvalidBulletinDataError | ConcurrencyError>> => {
-      const drafted = Bulletin.draft(canonical(command.draft), await nameable(deps, command.actor), ctx);
+      const draft = canonical(command.draft);
+      const drafted = Bulletin.draft(draft, await nameable(deps, command.actor, draft), ctx);
       if (drafted.isErr()) return drafted;
       if ((await deps.bulletins.countDrafts()) >= MAX_BULLETIN_DRAFTS) return Err(new BulletinDraftLimitReachedError(MAX_BULLETIN_DRAFTS));
       const bulletin = drafted.unwrap();
@@ -103,7 +116,8 @@ export class ChangeBulletinDraft {
   constructor(private readonly deps: BulletinWritingDeps) {}
 
   execute(command: ChangeCommand & { readonly draft: BulletinDraftInput }) {
-    return change(this.deps, command, 'mayDraft', async (bulletin) => bulletin.changeDraft(canonical(command.draft), await nameable(this.deps, command.actor)));
+    const draft = canonical(command.draft);
+    return change(this.deps, command, 'mayDraft', async (bulletin) => bulletin.changeDraft(draft, await nameable(this.deps, command.actor, draft)));
   }
 }
 
@@ -145,11 +159,12 @@ export class CorrectBulletinUpdate {
   }
 }
 
-/** The title and the components of a published one; of a resolved one, its title. */
+/** The title, the components and the companies of a published one; of a resolved one, its title. */
 export class ChangeBulletin {
   constructor(private readonly deps: BulletinWritingDeps) {}
 
   execute(command: ChangeCommand & { readonly description: BulletinDescription }) {
-    return change(this.deps, command, 'mayPublish', async (bulletin, ctx) => bulletin.describe(canonical(command.description), await nameable(this.deps, command.actor), ctx));
+    const description = canonical(command.description);
+    return change(this.deps, command, 'mayPublish', async (bulletin, ctx) => bulletin.describe(description, await nameable(this.deps, command.actor, description), ctx));
   }
 }

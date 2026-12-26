@@ -24,7 +24,8 @@ await setup({
 const BULLETIN = '3d2f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a07';
 const UPDATE = '3d2f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a08';
 const COMPONENT = '3d2f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a09';
-const draft = { title: 'No se puede ingresar', text: '', stage: 'INVESTIGATING', startedAt: null, components: [{ componentId: COMPONENT, impact: 'DOWN' }] };
+const COMPANY = '3d2f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a0a';
+const draft = { title: 'No se puede ingresar', text: '', stage: 'INVESTIGATING', startedAt: null, components: [{ componentId: COMPONENT, impact: 'DOWN' }], audience: { kind: 'SOME', companyIds: [COMPANY] } };
 
 let jar: Jar;
 beforeEach(async () => {
@@ -45,6 +46,13 @@ describe('the bulletins of Shirase', () => {
     expect(await (await send(jar, route)).json()).toEqual(body);
   });
 
+  // A Publicador alone does not read the registry of companies: these are the names only, every page of them as one list.
+  it('reads the companies a bulletin may be for, every page', async () => {
+    api.stub('GET', '/v1/bulletins/companies?limit=100', { status: 200, body: { items: [{ id: COMPANY, name: 'Norte' }], nextCursor: 'more' } });
+    api.stub('GET', '/v1/bulletins/companies?limit=100&cursor=more', { status: 200, body: { items: [{ id: BULLETIN, name: 'Sur' }], nextCursor: null } });
+    expect(await (await send(jar, '/api/bulletins/companies')).json()).toEqual({ items: [{ id: COMPANY, name: 'Norte' }, { id: BULLETIN, name: 'Sur' }] });
+  });
+
   it('passes on a refusal', async () => {
     api.stub('GET', '/v1/bulletins', { status: 403, code: 'BULLETIN_NOT_ALLOWED' });
     const refused = await send(jar, '/api/bulletins');
@@ -57,7 +65,7 @@ describe('the bulletins of Shirase', () => {
     ['PUT', `/api/bulletins/${BULLETIN}/draft`, `/v1/bulletins/${BULLETIN}/draft`, { expectedVersion: 1, ...draft }, 200, { version: 2 }],
     ['POST', `/api/bulletins/${BULLETIN}/discard`, `/v1/bulletins/${BULLETIN}/discard`, { expectedVersion: 1 }, 204, undefined],
     ['POST', `/api/bulletins/${BULLETIN}/publish`, `/v1/bulletins/${BULLETIN}/publish`, { expectedVersion: 1 }, 200, { version: 2 }],
-    ['PUT', `/api/bulletins/${BULLETIN}`, `/v1/bulletins/${BULLETIN}`, { expectedVersion: 2, title: 'Otro', components: draft.components }, 200, { version: 3 }],
+    ['PUT', `/api/bulletins/${BULLETIN}`, `/v1/bulletins/${BULLETIN}`, { expectedVersion: 2, title: 'Otro', components: draft.components, audience: { kind: 'ALL' } }, 200, { version: 3 }],
     ['POST', `/api/bulletins/${BULLETIN}/updates`, `/v1/bulletins/${BULLETIN}/updates`, { expectedVersion: 2, stage: 'RESOLVED', text: 'Listo' }, 200, { version: 3 }],
     ['PUT', `/api/bulletins/${BULLETIN}/updates/${UPDATE}`, `/v1/bulletins/${BULLETIN}/updates/${UPDATE}`, { expectedVersion: 2, text: 'Corregido' }, 200, { version: 3 }],
   ] as const)('%s %s asks the API the same', async (method, route, path, body, status, answer) => {
@@ -70,6 +78,7 @@ describe('the bulletins of Shirase', () => {
 
   it('refuses a body that is not the shape of one, and an id that is not one, before asking the API', async () => {
     expect((await mutate(jar, 'POST', '/api/bulletins', { ...draft, stage: 'RESOLVED' })).status).toBe(422);
+    for (const audience of [undefined, { kind: 'SOME' }, { kind: 'ALL', companyIds: [COMPANY] }, { kind: 'SOME', companyIds: ['nope'] }]) expect((await mutate(jar, 'POST', '/api/bulletins', { ...draft, audience })).status).toBe(422);
     expect((await mutate(jar, 'POST', `/api/bulletins/${BULLETIN}/publish`, {})).status).toBe(422);
     expect((await mutate(jar, 'POST', `/api/bulletins/${BULLETIN}/updates`, { expectedVersion: 1, stage: 'IDENTIFIED', text: '' })).status).toBe(422);
     expect((await mutate(jar, 'POST', '/api/bulletins/nope/discard', { expectedVersion: 1 })).status).toBe(422);

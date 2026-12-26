@@ -1,5 +1,5 @@
 import { customerBulletinListSchema } from '@tasuke/contracts';
-import type { ComponentWidgetRef, CustomerBulletin } from '@tasuke/contracts';
+import type { BulletinAudience, ComponentWidgetRef, CustomerBulletin } from '@tasuke/contracts';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { configurationWorld } from './support/configuration-world.js';
 import type { Headers } from './support/ticketing-world.js';
@@ -23,13 +23,14 @@ describe('incidents for the customers: GET /v1/me/bulletins', () => {
     const { id: groupId } = await post('/v1/component-groups', { name, visibility: { kind: 'SOME', widgets } });
     return (await post('/v1/service-components', { name: `Ingreso a ${name}`, groupId })).id;
   };
-  const draft = async (title: string, ...components: string[]): Promise<string> =>
-    (await post('/v1/bulletins', { title, components: components.map((componentId) => ({ componentId, impact: 'DOWN' })), startedAt: null, stage: 'INVESTIGATING', text: `${title}: lo revisamos.` })).id;
-  const incident = async (title: string, ...components: string[]): Promise<string> => {
-    const id = await draft(title, ...components);
+  const draftFor = async (audience: BulletinAudience, title: string, ...components: string[]): Promise<string> =>
+    (await post('/v1/bulletins', { title, components: components.map((componentId) => ({ componentId, impact: 'DOWN' })), audience, startedAt: null, stage: 'INVESTIGATING', text: `${title}: lo revisamos.` })).id;
+  const draft = (title: string, ...components: string[]) => draftFor({ kind: 'ALL' }, title, ...components);
+  const publish = async (id: string): Promise<string> => {
     await post(`/v1/bulletins/${id}/publish`, { expectedVersion: 1 }, 200);
     return id;
   };
+  const incident = async (title: string, ...components: string[]) => publish(await draft(title, ...components));
   const seenBy = async (who: Headers): Promise<CustomerBulletin[]> => customerBulletinListSchema.parse((await w.as(w.http.get(path), who).expect(200)).body).items;
   const titles = async (who: Headers) => (await seenBy(who)).map((b) => b.title);
 
@@ -53,6 +54,21 @@ describe('incidents for the customers: GET /v1/me/bulletins', () => {
     for (const secret of ['Agilice', suite, w.productA, w.productB, w.root]) expect(body, secret).not.toContain(secret);
     // The widget is the token's: naming another one changes nothing.
     await w.as(w.http.get(`${path}?productId=${w.productB}&groupId=${suite}`), inA).expect(200, { items: [] });
+  });
+
+  // ADR-0173 §2: the company is the one Tasuke has of the contact, and nothing that the request names changes it.
+  it('shows what is for some companies only to the contacts of those companies', async () => {
+    const [north, south] = [(await post('/v1/companies', { name: 'Norte' })).id, (await post('/v1/companies', { name: 'Sur' })).id];
+    const login = await system('iBuilder', { kind: 'PRODUCT', id: w.productA });
+    await incident('Para todas', login);
+    await publish(await draftFor({ kind: 'SOME', companyIds: [north] }, 'Solo Norte', login));
+    const person = (sub: string, claims: object = {}) => w.customer({ sub, email: `${sub}@example.test`, ...claims });
+    expect(await titles(await person('ana', { company: 'Norte' }))).toEqual(['Solo Norte', 'Para todas']);
+    const others = [await person('beto', { company: 'Sur' }), await person('carla'), await person('dora', { company: 'Nobody registered it', companyScope: true })];
+    for (const who of others) expect(await titles(who)).toEqual(['Para todas']);
+    expect(customerBulletinListSchema.parse((await w.as(w.http.get(`${path}?companyId=${north}`), others[0]!).expect(200)).body).items).toHaveLength(1);
+    const body = JSON.stringify((await w.as(w.http.get(path), await person('ana', { company: 'Norte' })).expect(200)).body);
+    for (const secret of [north, south, 'audience', 'compan']) expect(body, secret).not.toContain(secret);
   });
 
   it('shows the updates newest first and what was corrected as edited, and keeps it once resolved', async () => {

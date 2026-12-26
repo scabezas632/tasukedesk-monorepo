@@ -5,6 +5,8 @@ const incidentStage = z.enum(['INVESTIGATING', 'IDENTIFIED', 'MONITORING', 'RESO
 const groupFacts = z.strictObject({ componentGroupId: id });
 /** `componentGroupId`: the group the component is in, `null` for one without a group. */
 const componentFacts = z.strictObject({ componentId: id, componentGroupId: id.nullable() });
+/** What a published bulletin names and which companies it is for (`companyIds` with `SOME`). */
+const bulletinFacts = { bulletinId: id, componentIds: z.array(id), audience: z.enum(['ALL', 'SOME']), companyIds: z.array(id) };
 
 /**
  * Payload contract of the bulletins events (outbox, ADR-0021, ADR-0173 §9). Ids and closed facts only: never the name nor the description of a group or a component, which a
@@ -24,13 +26,13 @@ export const bulletinsEventSchemas = {
   'bulletins.visibility-changed': z
     .strictObject({ componentGroupId: id.optional(), componentId: id.optional(), visibility: z.enum(['ALL', 'SOME']), widgetIds: z.array(id) })
     .refine(({ componentGroupId, componentId }) => (componentGroupId === undefined) !== (componentId === undefined)),
-  /** An incident reached the customers (ADR-0173 §2), with its stage and the components it names; never its title nor its text. */
-  'bulletins.bulletin-published': z.strictObject({ bulletinId: id, kind: z.enum(['INCIDENT']), stage: incidentStage, componentIds: z.array(id) }),
+  /** An incident reached the customers (ADR-0173 §2), with its stage, the components it names and the companies it is for; never its title nor its text. */
+  'bulletins.bulletin-published': z.strictObject({ ...bulletinFacts, kind: z.enum(['INCIDENT']), stage: incidentStage }),
   'bulletins.bulletin-updated': z.strictObject({ bulletinId: id, updateId: id, stage: incidentStage }),
   /** The text of an update that the customers had already read. */
   'bulletins.update-corrected': z.strictObject({ bulletinId: id, updateId: id }),
-  /** Its title or its components, once published. */
-  'bulletins.bulletin-changed': z.strictObject({ bulletinId: id, componentIds: z.array(id) }),
+  /** Its title, its components or who it is for, once published. */
+  'bulletins.bulletin-changed': z.strictObject(bulletinFacts),
   'bulletins.bulletin-closed': z.strictObject({ bulletinId: id }),
 } as const;
 

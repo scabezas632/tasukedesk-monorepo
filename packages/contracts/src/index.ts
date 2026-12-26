@@ -1281,9 +1281,13 @@ export type {
 export { bulletinsEventSchemas } from './bulletins-events.js';
 export type { BulletinsEventType } from './bulletins-events.js';
 export {
+  bulletinAudienceSchema,
   bulletinBoardSchema,
+  bulletinCompanyPageSchema,
+  bulletinCompanySchema,
   bulletinComponentSchema,
   bulletinCreatedSchema,
+  bulletinPageQuerySchema,
   bulletinPageSchema,
   bulletinPersonSchema,
   bulletinSavedSchema,
@@ -1305,7 +1309,6 @@ export {
   createServiceComponentRequestSchema,
   describeBulletinRequestSchema,
   incidentStageSchema,
-  listClosedBulletinsQuerySchema,
   postBulletinUpdateRequestSchema,
   saveBulletinDraftRequestSchema,
   serviceCatalogSchema,
@@ -1316,9 +1319,13 @@ export {
 } from './bulletins.js';
 export type {
   Bulletin,
+  BulletinAudience,
   BulletinBoard,
+  BulletinCompany,
+  BulletinCompanyPage,
   BulletinCreated,
   BulletinPage,
+  BulletinPageQuery,
   BulletinSaved,
   BulletinSummary,
   BulletinUpdate,
@@ -1337,7 +1344,6 @@ export type {
   CreateServiceComponentRequest,
   DescribeBulletinRequest,
   IncidentStage,
-  ListClosedBulletinsQuery,
   PostBulletinUpdateRequest,
   SaveBulletinDraftRequest,
   ServiceCatalog,

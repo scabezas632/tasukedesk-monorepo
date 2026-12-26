@@ -1,16 +1,18 @@
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import type { Clock } from '../../shared/kernel/clock.js';
+import { isFor } from '../domain/audience.js';
 import type { BulletinKind, BulletinSnapshot, ComponentImpact, IncidentStage } from '../domain/bulletin.js';
 import type { ServiceCatalog } from '../domain/service-catalog.js';
 import type { ServiceCatalogRepository } from '../domain/service-catalog.repository.js';
 import { isSeenIn } from '../domain/visibility.js';
 import type { WidgetRef } from '../domain/visibility.js';
+import type { BulletinCompanies } from './ports/bulletin-companies.js';
 import type { BulletinReader } from './ports/bulletin.reader.js';
 
 /** ADR-0173 §4: how long the customers go on seeing what was resolved. */
 const RESOLVED_SHOWN_MS = 24 * 60 * 60 * 1000;
 
-/** What a customer reads of a bulletin: never who wrote it, a widget or a product. */
+/** What a customer reads of a bulletin: never who wrote it, a widget or a product, nor that it is for some companies only. */
 export interface CustomerBulletin {
   readonly id: string;
   readonly kind: BulletinKind;
@@ -28,6 +30,7 @@ export interface CustomerBulletin {
 export interface CustomerBulletinDeps {
   readonly reader: Pick<BulletinReader, 'openInFull' | 'closedSince'>;
   readonly catalogs: Pick<ServiceCatalogRepository, 'findByTenant'>;
+  readonly companies: Pick<BulletinCompanies, 'companyOf'>;
   readonly clock: Clock;
 }
 
@@ -50,13 +53,14 @@ function shownIn(bulletin: BulletinSnapshot, widget: WidgetRef, catalog: Service
 
 /**
  * ADR-0173 §3, §4: the bulletins a customer sees in their widget, the open ones first and then those resolved in the last 24 hours, each newest first. The customers of a
- * system must never read those of another: a bulletin comes only when the widget of the token shows one of its components, and it names only those.
+ * system must never read those of another: a bulletin comes only when the widget of the token shows one of its components, and it names only those. One for some companies comes
+ * only to a contact that Tasuke has in one of them, whatever the token or the request says.
  */
 export class ListCustomerBulletins {
   constructor(private readonly deps: CustomerBulletinDeps) {}
 
   async execute({ actor }: { readonly actor: Customer }): Promise<readonly CustomerBulletin[]> {
-    const { reader, catalogs, clock } = this.deps;
+    const { reader, catalogs, companies, clock } = this.deps;
     // One after the other: a bulletin resolved between the two readings is in both, never in neither, and what counts is that it was resolved.
     const listed = await reader.openInFull();
     const resolved = await reader.closedSince(new Date(clock.now().getTime() - RESOLVED_SHOWN_MS));
@@ -65,7 +69,9 @@ export class ListCustomerBulletins {
     const catalog = await catalogs.findByTenant(actor.tenantId);
     if (catalog.isNone()) return [];
     const widget = widgetOf(actor);
-    const shown = [...open, ...resolved].flatMap((bulletin) => shownIn(bulletin, widget, catalog.unwrap()) ?? []);
+    const told = [...open, ...resolved];
+    const companyId = told.some(({ audience }) => audience.kind === 'SOME') ? await companies.companyOf(actor.contactId) : null;
+    const shown = told.filter(({ audience }) => isFor(audience, companyId)).flatMap((bulletin) => shownIn(bulletin, widget, catalog.unwrap()) ?? []);
     // With one group its name says nothing. One archived since counts while a bulletin still names what it had.
     const groups = new Set([...catalog.unwrap().groupsSeenIn(widget), ...shown.flatMap((bulletin) => bulletin.components.flatMap(({ groupName }) => groupName ?? []))]);
     return groups.size > 1 ? shown : shown.map((bulletin) => ({ ...bulletin, components: bulletin.components.map((component) => ({ ...component, groupName: null })) }));

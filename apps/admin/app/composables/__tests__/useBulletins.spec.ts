@@ -40,7 +40,7 @@ describe('a new bulletin', () => {
     const bulletin = useBulletin(() => undefined);
     await bulletin.refresh();
     expect(api).not.toHaveBeenCalled();
-    await bulletin.submit({ kind: 'create', body: { title: 'x', text: '', stage: 'INVESTIGATING', startedAt: null, components: [] } });
+    await bulletin.submit({ kind: 'create', body: { title: 'x', text: '', stage: 'INVESTIGATING', startedAt: null, components: [], audience: { kind: 'ALL' } } });
     expect(api).toHaveBeenLastCalledWith('/api/bulletins/b1');
     expect(bulletin.data.value).toEqual({ version: 2, id: 'b1' });
   });

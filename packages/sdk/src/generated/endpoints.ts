@@ -80,10 +80,12 @@ import type {
   BulkCustomFieldAdoptionResult,
   Bulletin,
   BulletinBoard,
+  BulletinCompanyPage,
   BulletinCreated,
   BulletinPage,
   BulletinSaved,
   BulletinsClosedParams,
+  BulletinsCompaniesParams,
   CannedResponseAttachment,
   CannedResponseCreated,
   CannedResponseHistory,
@@ -1488,6 +1490,34 @@ export const getBulletinsClosedUrl = (params?: BulletinsClosedParams,) => {
 export const bulletinsClosed = async (params?: BulletinsClosedParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<BulletinPage> => {
 
   return tasukeFetch<BulletinPage>(getBulletinsClosedUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getBulletinsCompaniesUrl = (params?: BulletinsCompaniesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/v1/bulletins/companies?${stringifiedParams}` : `/v1/bulletins/companies`
+}
+
+export const bulletinsCompanies = async (params?: BulletinsCompaniesParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<BulletinCompanyPage> => {
+
+  return tasukeFetch<BulletinCompanyPage>(getBulletinsCompaniesUrl(params),
   {
     ...options,
     method: 'GET'

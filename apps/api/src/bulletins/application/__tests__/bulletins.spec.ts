@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { InMemoryBulletinCompanies } from '../../../../test/in-memory/in-memory-bulletin-companies.js';
 import { InMemoryBulletinStore } from '../../../../test/in-memory/in-memory-bulletin.store.js';
 import { InMemoryServiceCatalogRepository } from '../../../../test/in-memory/in-memory-service-catalog.repository.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
@@ -13,7 +14,7 @@ import { BulletinDraftLimitReachedError, BulletinNotAllowedError, BulletinNotFou
 import type { BulletinDraftInput } from '../../domain/bulletin.js';
 import { ChangeBulletinDraft, ChangeBulletin, CorrectBulletinUpdate, CreateBulletinDraft, DiscardBulletinDraft, PostBulletinUpdate, PublishBulletin } from '../bulletin-writing.js';
 import type { BulletinWritingDeps } from '../bulletin-writing.js';
-import { GetBulletin, ListBulletins, ListClosedBulletins } from '../bulletin-reading.js';
+import { GetBulletin, ListBulletinCompanies, ListBulletins, ListClosedBulletins } from '../bulletin-reading.js';
 import type { BulletinReadingDeps } from '../bulletin-reading.js';
 import { BulletinPolicy } from '../bulletin.policy.js';
 import { GetServiceCatalog } from '../get-service-catalog.js';
@@ -25,6 +26,8 @@ const DESK = '00000000-0000-7000-8000-0000000000aa';
 const OTHER_SYSTEM = '00000000-0000-7000-8000-0000000000ab';
 const AUTHOR = '019a0000-0000-7000-8000-0000000000f1';
 const NOTHING = '019a0000-0000-7000-8000-0000000000ff';
+const NORTH = { id: '019a0000-0000-7000-8000-0000000000e1', name: 'Constructora Norte' };
+const SOUTH = { id: '019a0000-0000-7000-8000-0000000000e2', name: 'Constructora Sur' };
 const agent = (over: Partial<Extract<ActorRef, { type: 'AGENT' }>> = {}): ActorRef => ({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: AUTHOR, tenantAdmin: false, memberships: [], teamIds: [], ...over });
 const admin = agent({ tenantAdmin: true });
 const publisher = agent({ bulletinPublisher: true });
@@ -54,6 +57,7 @@ describe('the bulletins of an organization (ADR-0173 §2, §3, §9)', () => {
         { kind: 'PRODUCT', id: OTHER_SYSTEM, name: 'Agilice', products: ['Agilice'] },
       ]),
       agents: { displayNamesOf: (ids: readonly string[]) => Promise.resolve(new Map(ids.filter((id) => id === AUTHOR).map((id) => [id, 'Ada']))) },
+      companies: new InMemoryBulletinCompanies([NORTH, SOUTH]),
       unitOfWork: new InMemoryUnitOfWork(),
       contexts: new DefaultDomainContextFactory(clock, new FakeIdGenerator()),
     };
@@ -64,7 +68,7 @@ describe('the bulletins of an organization (ADR-0173 §2, §3, §9)', () => {
     [login, upload] = [await add('Ingreso'), await add('Documentos')];
   });
 
-  const draft = (over: Partial<BulletinDraftInput> = {}): BulletinDraftInput => ({ title: 'No se puede ingresar', components: [{ componentId: login, impact: 'DOWN' }], startedAt: null, stage: 'INVESTIGATING', text: 'Estamos revisando.', ...over });
+  const draft = (over: Partial<BulletinDraftInput> = {}): BulletinDraftInput => ({ title: 'No se puede ingresar', components: [{ componentId: login, impact: 'DOWN' }], audience: { kind: 'ALL' }, startedAt: null, stage: 'INVESTIGATING', text: 'Estamos revisando.', ...over });
   const create = async (over: Partial<BulletinDraftInput> = {}, actor = publisher) => (await new CreateBulletinDraft(deps).execute({ actor, draft: draft(over) })).unwrap().bulletinId;
   const publish = async (over: Partial<BulletinDraftInput> = {}) => {
     const bulletinId = await create(over);
@@ -82,7 +86,7 @@ describe('the bulletins of an organization (ADR-0173 §2, §3, §9)', () => {
       (await Promise.all(answers)).map((answer) => !(answer.isErr() && answer.unwrapErr() instanceof BulletinNotAllowedError));
     return {
       read: await allowed([new ListBulletins(deps).execute({ actor }), new ListClosedBulletins(deps).execute({ actor }), new GetBulletin(deps).execute(target)]),
-      draft: await allowed([new CreateBulletinDraft(deps).execute({ actor, draft: draft() }), new ChangeBulletinDraft(deps).execute({ ...target, draft: draft() }), new DiscardBulletinDraft(deps).execute(target)]),
+      draft: await allowed([new ListBulletinCompanies(deps).execute({ actor }), new CreateBulletinDraft(deps).execute({ actor, draft: draft() }), new ChangeBulletinDraft(deps).execute({ ...target, draft: draft() }), new DiscardBulletinDraft(deps).execute(target)]),
       publish: await allowed([
         new PublishBulletin(deps).execute(target),
         new PostBulletinUpdate(deps).execute({ ...target, update: { stage: 'IDENTIFIED', text: 'x' } }),
@@ -104,7 +108,7 @@ describe('the bulletins of an organization (ADR-0173 §2, §3, §9)', () => {
     ['customer', contact, [false, false, false]],
     ['API key', service, [false, false, false]],
   ] as const)('lets a %s do its part only', async (_, actor, [read, write, tell]) => {
-    expect(await verdicts(actor)).toEqual({ read: Array(3).fill(read), draft: Array(3).fill(write), publish: Array(4).fill(tell) });
+    expect(await verdicts(actor)).toEqual({ read: Array(3).fill(read), draft: Array(4).fill(write), publish: Array(4).fill(tell) });
   });
 
   it('takes a draft from an agent to the customers by the hand of a Publicador', async () => {
@@ -156,7 +160,7 @@ describe('the bulletins of an organization (ADR-0173 §2, §3, §9)', () => {
     expect(await get(id)).toEqual({
       id, version: 2, kind: 'INCIDENT', title: 'No se puede ingresar', stage: 'INVESTIGATING',
       components: [{ id: login, name: 'Ingreso', groupName: 'iBuilder', impact: 'DOWN', archived: false }, { id: upload, name: 'Documentos', groupName: 'iBuilder', impact: 'DEGRADED', archived: false }],
-      startedAt: at, createdAt: at, createdBy: ada, publishedAt: at, closedAt: null, draftText: null,
+      companies: null, startedAt: at, createdAt: at, createdBy: ada, publishedAt: at, closedAt: null, draftText: null,
       updates: [{ id: expect.any(String) as string, stage: 'INVESTIGATING', text: 'Estamos revisando.', at, author: ada, editedAt: null }],
       widgets: [
         { kind: 'PRODUCT', id: DESK, name: 'Mesa de Ayuda', products: ['Mesa de Ayuda'], componentIds: [login, upload] },
@@ -164,6 +168,28 @@ describe('the bulletins of an organization (ADR-0173 §2, §3, §9)', () => {
       ],
     });
     expect((await get(await create())).draftText).toBe('Estamos revisando.');
+  });
+
+  it('says which companies it is for, by their name, and only companies of the organization', async () => {
+    const audience = { kind: 'SOME', companyIds: [SOUTH.id.toUpperCase(), NORTH.id] } as const;
+    const id = await publish({ audience });
+    expect((await get(id)).companies).toEqual([SOUTH, NORTH]);
+    expect((await get(await create({ audience: { kind: 'SOME', companyIds: [] } }))).companies).toEqual([]);
+    await publish();
+    const { open, drafts } = (await new ListBulletins(deps).execute({ actor: inDesk('VIEWER') })).unwrap();
+    expect([open.map((b) => b.companyCount), drafts.map((b) => b.companyCount)]).toEqual([[null, 2], [0]]);
+    const unknown = { audience: { kind: 'SOME', companyIds: [NORTH.id, NOTHING] } } as const;
+    expect((await new CreateBulletinDraft(deps).execute({ actor: publisher, draft: draft(unknown) })).unwrapErr()).toEqual(new InvalidBulletinDataError('audience'));
+    expect((await new ChangeBulletin(deps).execute({ actor: publisher, bulletinId: id, version: 2, description: draft(unknown) })).unwrapErr()).toEqual(new InvalidBulletinDataError('audience'));
+    (await new ChangeBulletin(deps).execute({ actor: publisher, bulletinId: id, version: 2, description: draft() })).unwrap();
+    expect((await get(id)).companies).toBeNull();
+  });
+
+  it('offers the companies by name, a page at a time, to whoever writes one', async () => {
+    const page = async (cursor?: string) => (await new ListBulletinCompanies(deps).execute({ actor: publisher, limit: 1, cursor })).unwrap();
+    const newest = await page();
+    expect([newest.items, await page(newest.nextCursor!)]).toEqual([[SOUTH], { items: [NORTH], nextCursor: null }]);
+    expect((await new ListBulletinCompanies(deps).execute({ actor: publisher, cursor: 'nope' })).unwrapErr()).toEqual(new InvalidListQueryError('cursor'));
   });
 
   it('lists the open ones, the drafts and how many are closed, newest first, and pages the closed', async () => {

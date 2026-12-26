@@ -53,7 +53,7 @@ describe('the editor of an incident', () => {
     const { wrapper, submit } = make();
     await title(wrapper).setValue('Algo falla');
     await click(wrapper, 'save');
-    expect(submit).toHaveBeenCalledWith({ kind: 'create', body: { title: 'Algo falla', text: '', stage: 'INVESTIGATING', startedAt: '2026-12-26T09:12:00.000Z', components: [] } });
+    expect(submit).toHaveBeenCalledWith({ kind: 'create', body: { title: 'Algo falla', text: '', stage: 'INVESTIGATING', startedAt: '2026-12-26T09:12:00.000Z', components: [], audience: { kind: 'ALL' } } });
     expect(wrapper.emitted('saved')).toEqual([['b1']]);
     expect(wrapper.get('[data-part="saved-at"]').text()).toContain('Borrador guardado a las 09:12');
   });

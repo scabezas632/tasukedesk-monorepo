@@ -14,6 +14,7 @@ import type { ServiceCatalogRepository } from '../domain/service-catalog.reposit
 import { isSeenIn } from '../domain/visibility.js';
 import type { BulletinPolicy } from './bulletin.policy.js';
 import type { BulletinAgentNames } from './ports/bulletin-agent-names.js';
+import type { BulletinCompanies, BulletinCompany } from './ports/bulletin-companies.js';
 import type { BulletinReader } from './ports/bulletin.reader.js';
 import type { BulletinWidget, WidgetDirectory } from './ports/widget.directory.js';
 
@@ -23,6 +24,7 @@ export interface BulletinReadingDeps {
   readonly catalogs: ServiceCatalogRepository;
   readonly widgets: WidgetDirectory;
   readonly agents: BulletinAgentNames;
+  readonly companies: Pick<BulletinCompanies, 'page' | 'namesOf'>;
   readonly policy: BulletinPolicy;
 }
 
@@ -63,10 +65,14 @@ export interface BulletinRow {
   /** `null`: a draft, which only the panel sees. */
   readonly publishedAt: Date | null;
   readonly closedAt: Date | null;
+  /** How many companies it is for; `null`: every one. */
+  readonly companyCount: number | null;
   readonly lastUpdate: BulletinUpdateView | null;
 }
 
-export interface BulletinView extends Omit<BulletinRow, 'lastUpdate'> {
+export interface BulletinView extends Omit<BulletinRow, 'companyCount' | 'lastUpdate'> {
+  /** The companies it is for, by their name; `null`: every one. */
+  readonly companies: readonly BulletinCompany[] | null;
   /** The first message of a draft; `null` once it is published, when it is the first update. */
   readonly draftText: string | null;
   /** In the order they were published. */
@@ -98,10 +104,10 @@ class BulletinNames {
 
   row(bulletin: BulletinSnapshot): BulletinRow {
     const last = bulletin.updates.at(-1);
-    return { ...this.common(bulletin), lastUpdate: last === undefined ? null : this.update(last) };
+    return { ...this.common(bulletin), companyCount: bulletin.audience.kind === 'ALL' ? null : bulletin.audience.companyIds.length, lastUpdate: last === undefined ? null : this.update(last) };
   }
 
-  view(bulletin: BulletinSnapshot, widgets: readonly BulletinWidget[]): BulletinView {
+  view(bulletin: BulletinSnapshot, widgets: readonly BulletinWidget[], companies: ReadonlyMap<string, string>): BulletinView {
     const seenIn = (widget: BulletinWidget): string[] =>
       bulletin.components.flatMap(({ componentId }) => {
         const visibility = this.catalog.effectiveVisibility(componentId);
@@ -109,13 +115,14 @@ class BulletinNames {
       });
     return {
       ...this.common(bulletin),
+      companies: bulletin.audience.kind === 'ALL' ? null : bulletin.audience.companyIds.flatMap((id) => (companies.has(id) ? [{ id, name: companies.get(id) as string }] : [])),
       draftText: bulletin.draft?.text ?? null,
       updates: bulletin.updates.map((u) => this.update(u)),
       widgets: widgets.map((widget) => ({ ...widget, componentIds: seenIn(widget) })),
     };
   }
 
-  private common({ id, version, kind, title, startedAt, createdAt, createdBy, publishedAt, closedAt, ...rest }: BulletinSnapshot): Omit<BulletinRow, 'lastUpdate'> {
+  private common({ id, version, kind, title, startedAt, createdAt, createdBy, publishedAt, closedAt, ...rest }: BulletinSnapshot): Omit<BulletinRow, 'companyCount' | 'lastUpdate'> {
     const { stage } = (rest.updates.at(-1) ?? rest.draft) as { readonly stage: IncidentStage };
     const components = rest.components.flatMap(({ componentId, impact }) => {
       const named = this.catalog.describe(componentId);
@@ -171,7 +178,26 @@ export class GetBulletin {
     const found = id === undefined ? undefined : await this.deps.bulletins.findById(id);
     if (found === undefined || found.isNone()) return Err(new BulletinNotFoundError());
     const bulletin = found.unwrap().toSnapshot();
-    const [names, widgets] = await Promise.all([BulletinNames.of(this.deps, actor.tenantId, [bulletin]), this.deps.widgets.widgets()]);
-    return Ok(names.view(bulletin, widgets));
+    const { audience } = bulletin;
+    const [names, widgets, companies] = await Promise.all([
+      BulletinNames.of(this.deps, actor.tenantId, [bulletin]),
+      this.deps.widgets.widgets(),
+      audience.kind === 'ALL' ? new Map<string, string>() : this.deps.companies.namesOf(audience.companyIds),
+    ]);
+    return Ok(names.view(bulletin, widgets, companies));
+  }
+}
+
+/** ADR-0173 §2, §9: whoever writes a bulletin chooses who it is for among the names of the companies. A Publicador alone does not read the registry of companies itself. */
+export class ListBulletinCompanies {
+  constructor(private readonly deps: BulletinReadingDeps) {}
+
+  async execute({ actor, ...page }: Asking & PageQuery): Promise<Result<{ readonly items: readonly BulletinCompany[]; readonly nextCursor: string | null }, BulletinNotAllowedError | InvalidListQueryError>> {
+    const allowed = this.deps.policy.mayDraft(actor);
+    if (allowed.isErr()) return allowed;
+    const bounds = pageBounds(page);
+    if (!bounds.ok) return Err(new InvalidListQueryError(bounds.field));
+    const { limit, after } = bounds;
+    return Ok(pageOf(await this.deps.companies.page({ limit: limit + 1, ...(after === undefined ? {} : { after }) }), limit));
   }
 }

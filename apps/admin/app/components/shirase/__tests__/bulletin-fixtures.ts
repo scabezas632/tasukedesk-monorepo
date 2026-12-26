@@ -27,15 +27,17 @@ export const summary = (over: Partial<BulletinSummary> = {}): BulletinSummary =>
   createdBy: person,
   publishedAt: '2026-12-26T09:13:00.000Z',
   closedAt: null,
+  companyCount: null,
   lastUpdate: { id: 'u2', stage: 'IDENTIFIED', text: 'Encontramos la causa.', at: '2026-12-26T10:00:00.000Z', author: person, editedAt: null },
   ...over,
 });
 
 export const bulletin = (over: Partial<Bulletin> = {}): Bulletin => {
-  const { lastUpdate, ...base } = summary();
+  const { lastUpdate, companyCount, ...base } = summary();
   return {
     ...base,
     version: lastUpdate === null ? 1 : base.version,
+    companies: companyCount === null ? null : [],
     draftText: null,
     updates: [
       { id: 'u1', stage: 'INVESTIGATING', text: 'Estamos buscando la causa.', at: '2026-12-26T09:13:00.000Z', author: person, editedAt: '2026-12-26T09:20:00.000Z' },

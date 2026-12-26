@@ -3069,6 +3069,12 @@ export type BulletinWidgetsItem = {
   products: string[];
 };
 
+export interface BulletinCompany {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  name: string;
+}
+
 export type BulletinComponentImpact = typeof BulletinComponentImpact[keyof typeof BulletinComponentImpact];
 
 
@@ -3125,6 +3131,8 @@ export interface Bulletin {
      * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
      */
   closedAt: string | null;
+  /** @nullable */
+  companies: BulletinCompany[] | null;
   components: BulletinComponent[];
   /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
   createdAt: string;
@@ -3155,6 +3163,17 @@ export interface Bulletin {
   widgets: BulletinWidgetsItem[];
 }
 
+export type BulletinAudience = {
+  kind: 'ALL';
+} | {
+  /**
+     * @maxItems 500
+     * @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  companyIds: string[];
+  kind: 'SOME';
+};
+
 export type BulletinSummaryKind = typeof BulletinSummaryKind[keyof typeof BulletinSummaryKind];
 
 
@@ -3178,6 +3197,12 @@ export interface BulletinSummary {
      * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
      */
   closedAt: string | null;
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     * @nullable
+     */
+  companyCount: number | null;
   components: BulletinComponent[];
   /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
   createdAt: string;
@@ -3213,6 +3238,12 @@ export interface BulletinBoard {
   closedCount: number;
   drafts: BulletinSummary[];
   open: BulletinSummary[];
+}
+
+export interface BulletinCompanyPage {
+  items: BulletinCompany[];
+  /** @nullable */
+  nextCursor: string | null;
 }
 
 export interface BulletinCreated {
@@ -4709,6 +4740,7 @@ export const CreateBulletinRequestStage = {
 } as const;
 
 export interface CreateBulletinRequest {
+  audience: BulletinAudience;
   /** @maxItems 630 */
   components: CreateBulletinRequestComponentsItem[];
   stage: CreateBulletinRequestStage;
@@ -6219,6 +6251,7 @@ export type DescribeBulletinRequestComponentsItem = {
 };
 
 export interface DescribeBulletinRequest {
+  audience: BulletinAudience;
   /**
      * @minItems 1
      * @maxItems 630
@@ -10307,6 +10340,7 @@ export const SaveBulletinDraftRequestStage = {
 } as const;
 
 export interface SaveBulletinDraftRequest {
+  audience: BulletinAudience;
   /** @maxItems 630 */
   components: SaveBulletinDraftRequestComponentsItem[];
   /**
@@ -14778,6 +14812,19 @@ tenant?: string;
 };
 
 export type BulletinsClosedParams = {
+/**
+ * @minimum 1
+ * @maximum 100
+ */
+limit?: number;
+/**
+ * @minLength 1
+ * @maxLength 200
+ */
+cursor?: string;
+};
+
+export type BulletinsCompaniesParams = {
 /**
  * @minimum 1
  * @maximum 100

@@ -1,4 +1,4 @@
-import type { AgentMe, Bulletin, BulletinSummary, CreateBulletinRequest, ServiceCatalog } from '@tasuke/sdk';
+import type { AgentMe, Bulletin, BulletinAudience, BulletinSummary, CreateBulletinRequest, ServiceCatalog } from '@tasuke/sdk';
 import type { IconName } from '../components/ui/icons';
 import { dayOf, startOfDay } from './date-range';
 import { formatDate, formatDateTime, UNKNOWN_DATE } from './format';
@@ -128,6 +128,8 @@ export interface DraftForm {
   title: string;
   text: string;
   components: { componentId: string; impact: ComponentImpact }[];
+  /** The companies it is for; `null`: every one. With none it is a draft to finish. */
+  companyIds: string[] | null;
   stage: Exclude<IncidentStage, 'RESOLVED'>;
   /** `YYYY-MM-DD` and `HH:mm`, in the zone the panel shows dates in; either empty: the draft does not say when it started. */
   day: string;
@@ -147,16 +149,21 @@ export function instantOf(day: string, time: string, timeZone: string): string |
   return new Date(Math.abs(off) <= 3 * 3_600_000 ? guess + off : guess).toISOString();
 }
 
+export const companyAudience = (companyIds: readonly string[] | null): BulletinAudience => (companyIds === null ? { kind: 'ALL' } : { kind: 'SOME', companyIds: [...companyIds] });
+
+export const companyIdsOf = ({ companies }: Pick<Bulletin, 'companies'>): string[] | null => companies?.map((company) => company.id) ?? null;
+
 export function draftForm(now: number, timeZone: string): DraftForm {
-  return { title: '', text: '', components: [], stage: 'INVESTIGATING', day: dayOf(now, timeZone), time: clockOf(now, timeZone) };
+  return { title: '', text: '', components: [], companyIds: null, stage: 'INVESTIGATING', day: dayOf(now, timeZone), time: clockOf(now, timeZone) };
 }
 
-export function formOfBulletin(bulletin: Bulletin | BulletinSummary, timeZone: string): DraftForm {
+export function formOfBulletin(bulletin: Bulletin, timeZone: string): DraftForm {
   const started = bulletin.startedAt === null ? undefined : Date.parse(bulletin.startedAt);
   return {
     title: bulletin.title,
-    text: 'draftText' in bulletin ? (bulletin.draftText ?? '') : '',
+    text: bulletin.draftText ?? '',
     components: bulletin.components.map(({ id, impact }) => ({ componentId: id, impact })),
+    companyIds: companyIdsOf(bulletin),
     stage: bulletin.stage === 'RESOLVED' ? 'MONITORING' : bulletin.stage,
     day: started === undefined ? '' : dayOf(started, timeZone),
     time: started === undefined ? '' : clockOf(started, timeZone),
@@ -164,5 +171,12 @@ export function formOfBulletin(bulletin: Bulletin | BulletinSummary, timeZone: s
 }
 
 export function draftRequest(form: DraftForm, timeZone: string): CreateBulletinRequest {
-  return { title: form.title.trim(), text: form.text.trim(), stage: form.stage, startedAt: instantOf(form.day, form.time, timeZone), components: form.components.map((component) => ({ ...component })) };
+  return {
+    title: form.title.trim(),
+    text: form.text.trim(),
+    stage: form.stage,
+    startedAt: instantOf(form.day, form.time, timeZone),
+    components: form.components.map((component) => ({ ...component })),
+    audience: companyAudience(form.companyIds),
+  };
 }

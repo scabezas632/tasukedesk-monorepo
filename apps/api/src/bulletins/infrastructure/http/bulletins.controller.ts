@@ -1,7 +1,9 @@
 import { Body, Controller, Get, HttpCode, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
 import {
   bulletinBoardSchema,
+  bulletinCompanyPageSchema,
   bulletinCreatedSchema,
+  bulletinPageQuerySchema,
   bulletinPageSchema,
   bulletinSavedSchema,
   bulletinSchema,
@@ -9,15 +11,16 @@ import {
   correctBulletinUpdateRequestSchema,
   createBulletinRequestSchema,
   describeBulletinRequestSchema,
-  listClosedBulletinsQuerySchema,
   postBulletinUpdateRequestSchema,
   saveBulletinDraftRequestSchema,
 } from '@tasuke/contracts';
 import type {
   Bulletin,
   BulletinBoard,
+  BulletinCompanyPage,
   BulletinCreated,
   BulletinPage,
+  BulletinPageQuery,
   BulletinSaved,
   BulletinSummary,
   BulletinUpdate,
@@ -25,7 +28,6 @@ import type {
   CorrectBulletinUpdateRequest,
   CreateBulletinRequest,
   DescribeBulletinRequest,
-  ListClosedBulletinsQuery,
   PostBulletinUpdateRequest,
   SaveBulletinDraftRequest,
 } from '@tasuke/contracts';
@@ -36,7 +38,7 @@ import { ApiNoContent } from '../../../shared/infrastructure/http/openapi/api-no
 import { ApiOk } from '../../../shared/infrastructure/http/openapi/api-ok.decorator.js';
 import { ApiProblems } from '../../../shared/infrastructure/http/openapi/api-problems.decorator.js';
 import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
-import { GetBulletin, ListBulletins, ListClosedBulletins } from '../../application/bulletin-reading.js';
+import { GetBulletin, ListBulletinCompanies, ListBulletins, ListClosedBulletins } from '../../application/bulletin-reading.js';
 import type { BulletinRow, BulletinUpdateView } from '../../application/bulletin-reading.js';
 import { ChangeBulletin, ChangeBulletinDraft, CorrectBulletinUpdate, CreateBulletinDraft, DiscardBulletinDraft, PostBulletinUpdate, PublishBulletin } from '../../application/bulletin-writing.js';
 import type { BulletinDraftInput } from '../../domain/bulletin.js';
@@ -48,7 +50,7 @@ const updatePath = z.object({ id: z.string().min(1).max(100), updateId: z.string
 type UpdatePath = z.infer<typeof updatePath>;
 
 const updateOf = ({ at, editedAt, ...update }: BulletinUpdateView): BulletinUpdate => ({ ...update, at: at.toISOString(), editedAt: editedAt?.toISOString() ?? null });
-const commonOf = ({ components, startedAt, createdAt, publishedAt, closedAt, ...rest }: Omit<BulletinRow, 'lastUpdate'>) => ({
+const commonOf = ({ components, startedAt, createdAt, publishedAt, closedAt, ...rest }: Omit<BulletinRow, 'companyCount' | 'lastUpdate'>) => ({
   ...rest,
   components: [...components],
   startedAt: startedAt?.toISOString() ?? null,
@@ -56,12 +58,12 @@ const commonOf = ({ components, startedAt, createdAt, publishedAt, closedAt, ...
   publishedAt: publishedAt?.toISOString() ?? null,
   closedAt: closedAt?.toISOString() ?? null,
 });
-const summaryOf = ({ lastUpdate, ...row }: BulletinRow): BulletinSummary => ({ ...commonOf(row), lastUpdate: lastUpdate === null ? null : updateOf(lastUpdate) });
+const summaryOf = ({ companyCount, lastUpdate, ...row }: BulletinRow): BulletinSummary => ({ ...commonOf(row), companyCount, lastUpdate: lastUpdate === null ? null : updateOf(lastUpdate) });
 const draftOf = ({ startedAt, ...draft }: CreateBulletinRequest): BulletinDraftInput => ({ ...draft, startedAt: startedAt === null ? null : new Date(startedAt) });
 
 /**
  * The bulletins of Shirase over HTTP for the agents (ADR-0173 §2, §9): an adapter that translates a request into a command with an identified actor (golden rule 3). The use
- * case decides who may (golden rule 9). What a customer reads has its own routes: nothing here is for them. `closed` is declared before `:id`.
+ * case decides who may (golden rule 9). What a customer reads has its own routes: nothing here is for them. `closed` and `companies` are declared before `:id`.
  */
 @Controller({ path: 'bulletins', version: '1' })
 @UseGuards(AgentAuthGuard)
@@ -77,6 +79,7 @@ export class BulletinsController {
     private readonly changeBulletin: ChangeBulletin,
     private readonly postUpdate: PostBulletinUpdate,
     private readonly correctUpdate: CorrectBulletinUpdate,
+    private readonly listCompanies: ListBulletinCompanies,
   ) {}
 
   /** The open bulletins and the drafts, newest first, and how many are closed: for any role in Desk, a Publicador and the administrator of the organization. */
@@ -92,9 +95,18 @@ export class BulletinsController {
   @Get('closed')
   @ApiOk(bulletinPageSchema)
   @ApiProblems(401, 403, 422, 500)
-  async closed(@Query({ schema: listClosedBulletinsQuerySchema }) query: ListClosedBulletinsQuery, @CurrentActor() actor: AgentActorRef): Promise<BulletinPage> {
+  async closed(@Query({ schema: bulletinPageQuerySchema }) query: BulletinPageQuery, @CurrentActor() actor: AgentActorRef): Promise<BulletinPage> {
     const { items, nextCursor } = orProblem(await this.listClosed.execute({ actor, ...query }));
     return { items: items.map(summaryOf), nextCursor };
+  }
+
+  /** The companies a bulletin may be for, by their name only, newest first, a page at a time: for whoever writes one. */
+  @Get('companies')
+  @ApiOk(bulletinCompanyPageSchema)
+  @ApiProblems(401, 403, 422, 500)
+  async companies(@Query({ schema: bulletinPageQuerySchema }) query: BulletinPageQuery, @CurrentActor() actor: AgentActorRef): Promise<BulletinCompanyPage> {
+    const { items, nextCursor } = orProblem(await this.listCompanies.execute({ actor, ...query }));
+    return { items: [...items], nextCursor };
   }
 
   /** A new draft, which no customer sees: any role in Desk but the Lector writes one. It needs a title only. */
@@ -111,9 +123,10 @@ export class BulletinsController {
   @ApiOk(bulletinSchema)
   @ApiProblems(401, 403, 404, 500)
   async read(@Param({ schema: bulletinPath }) path: BulletinPath, @CurrentActor() actor: AgentActorRef): Promise<Bulletin> {
-    const { updates, widgets, draftText, ...bulletin } = orProblem(await this.getBulletin.execute({ actor, bulletinId: path.id }));
+    const { updates, widgets, draftText, companies, ...bulletin } = orProblem(await this.getBulletin.execute({ actor, bulletinId: path.id }));
     return {
       ...commonOf(bulletin),
+      companies: companies === null ? null : [...companies],
       draftText,
       updates: updates.map(updateOf),
       widgets: widgets.map((widget) => ({ ...widget, products: [...widget.products], componentIds: [...widget.componentIds] })),
@@ -147,7 +160,7 @@ export class BulletinsController {
     return orProblem(await this.publishBulletin.execute({ actor, bulletinId: path.id, version: body.expectedVersion }));
   }
 
-  /** The title and the components of an open bulletin; of a resolved one, its title. */
+  /** The title, the components and the companies of an open bulletin; of a resolved one, its title. */
   @Put(':id')
   @ApiOk(bulletinSavedSchema)
   @ApiProblems(401, 403, 404, 409, 422, 500)

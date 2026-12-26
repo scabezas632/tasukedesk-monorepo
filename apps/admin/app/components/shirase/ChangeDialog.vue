@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue';
 import type { Bulletin, ServiceCatalog } from '@tasuke/sdk';
 import type { SubmitBulletin } from '../../composables/useBulletins';
-import { BULLETIN_TITLE_MAX } from '../../utils/bulletins';
+import { BULLETIN_TITLE_MAX, companyAudience, companyIdsOf } from '../../utils/bulletins';
 import type { DraftForm } from '../../utils/bulletins';
 import ConfigDialog from '../config/ConfigDialog.vue';
 import UiInput from '../ui/UiInput.vue';
@@ -52,7 +52,7 @@ async function save(): Promise<void> {
   if (missing.value || title.value.trim() === '') return;
   busy.value = true;
   code.value = undefined;
-  const outcome = await props.submit({ kind: 'change', id: props.bulletin.id, body: { expectedVersion: version.value, title: title.value.trim(), components: components.value } });
+  const outcome = await props.submit({ kind: 'change', id: props.bulletin.id, body: { expectedVersion: version.value, title: title.value.trim(), components: components.value, audience: companyAudience(companyIdsOf(props.bulletin)) } });
   busy.value = false;
   if (outcome.ok) return emit('close');
   code.value = outcome.code;

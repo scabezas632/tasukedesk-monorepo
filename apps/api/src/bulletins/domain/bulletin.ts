@@ -5,6 +5,8 @@ import { eventOf } from '../../shared/kernel/event-factory.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { characterCount } from '../../shared/kernel/text.js';
+import { copyAudience, MAX_AUDIENCE_COMPANIES, sameAudience } from './audience.js';
+import type { Audience } from './audience.js';
 import {
   BulletinClosedError,
   BulletinIncompleteError,
@@ -54,6 +56,7 @@ export interface BulletinSnapshot {
   readonly kind: BulletinKind;
   readonly title: string;
   readonly components: readonly AffectedComponent[];
+  readonly audience: Audience;
   /** When it started to fail; a draft may not say it. */
   readonly startedAt: Date | null;
   /** The first message, while it is not published. */
@@ -69,6 +72,7 @@ export interface BulletinSnapshot {
 export interface BulletinDescription {
   readonly title: string;
   readonly components: readonly AffectedComponent[];
+  readonly audience: Audience;
 }
 
 export interface BulletinDraftInput extends BulletinDescription {
@@ -82,8 +86,11 @@ export interface BulletinUpdateInput {
   readonly text: string;
 }
 
-/** Whether a component can be named: one of the organization that is not archived. */
-export type KnownComponent = (componentId: string) => boolean;
+/** What a bulletin can name of the organization: a component that is not archived, and a company. */
+export interface Nameable {
+  readonly component: (componentId: string) => boolean;
+  readonly company: (companyId: string) => boolean;
+}
 
 const clean = (text: string): string => text.trim().normalize('NFC');
 
@@ -92,15 +99,18 @@ function parseText(raw: string, required: boolean): Result<string, InvalidBullet
   return characterCount(text) > MAX_TEXT || (required && text === '') ? Err(new InvalidBulletinDataError('text')) : Ok(text);
 }
 
-function parseDescription({ title: raw, components }: BulletinDescription, known: KnownComponent): Result<BulletinDescription, InvalidBulletinDataError> {
+/** Each once, and all of them known. */
+const nameable = (ids: readonly string[], known: (id: string) => boolean): boolean => new Set(ids).size === ids.length && ids.every(known);
+
+function parseDescription({ title: raw, components, audience }: BulletinDescription, known: Nameable): Result<BulletinDescription, InvalidBulletinDataError> {
   const title = clean(raw);
   if (title === '' || characterCount(title) > MAX_TITLE) return Err(new InvalidBulletinDataError('title'));
-  const ids = components.map((c) => c.componentId);
-  if (new Set(ids).size !== ids.length || !ids.every(known)) return Err(new InvalidBulletinDataError('components'));
-  return Ok({ title, components: components.map(({ componentId, impact }) => ({ componentId, impact })) });
+  if (!nameable(components.map((c) => c.componentId), known.component)) return Err(new InvalidBulletinDataError('components'));
+  if (audience.kind === 'SOME' && (audience.companyIds.length > MAX_AUDIENCE_COMPANIES || !nameable(audience.companyIds, known.company))) return Err(new InvalidBulletinDataError('audience'));
+  return Ok({ title, components: components.map(({ componentId, impact }) => ({ componentId, impact })), audience: copyAudience(audience) });
 }
 
-function parseDraft(input: BulletinDraftInput, known: KnownComponent): Result<Pick<BulletinSnapshot, 'title' | 'components' | 'startedAt' | 'draft'>, InvalidBulletinDataError> {
+function parseDraft(input: BulletinDraftInput, known: Nameable): Result<BulletinDescription & Pick<BulletinSnapshot, 'startedAt' | 'draft'>, InvalidBulletinDataError> {
   const described = parseDescription(input, known);
   if (described.isErr()) return described;
   if (input.stage === 'RESOLVED') return Err(new InvalidBulletinDataError('stage')); // nothing to tell anybody
@@ -112,9 +122,13 @@ function parseDraft(input: BulletinDraftInput, known: KnownComponent): Result<Pi
 const sameComponents = (a: readonly AffectedComponent[], b: readonly AffectedComponent[]): boolean =>
   a.length === b.length && a.every(({ componentId, impact }, i) => b[i]?.componentId === componentId && b[i]?.impact === impact);
 
+/** For some companies, and none was chosen. */
+const isForNobody = (audience: Audience): boolean => audience.kind === 'SOME' && audience.companyIds.length === 0;
+
 const copy = (s: BulletinSnapshot): BulletinSnapshot => ({
   ...s,
   components: s.components.map((c) => ({ ...c })),
+  audience: copyAudience(s.audience),
   draft: s.draft === null ? null : { ...s.draft },
   updates: s.updates.map((u) => ({ ...u })),
 });
@@ -138,7 +152,7 @@ export class Bulletin extends AggregateRoot<string> {
     super(state.id, state.version);
   }
 
-  static draft(input: BulletinDraftInput, known: KnownComponent, ctx: DomainContext): Result<Bulletin, InvalidBulletinDataError> {
+  static draft(input: BulletinDraftInput, known: Nameable, ctx: DomainContext): Result<Bulletin, InvalidBulletinDataError> {
     const parsed = parseDraft(input, known);
     if (parsed.isErr()) return parsed;
     const author = actorSummary(ctx.actor).id;
@@ -162,7 +176,7 @@ export class Bulletin extends AggregateRoot<string> {
     return (this.state.updates.at(-1) ?? (this.state.draft as BulletinUpdateInput)).stage;
   }
 
-  changeDraft(input: BulletinDraftInput, known: KnownComponent): Result<void, InvalidBulletinDataError | BulletinPublishedError> {
+  changeDraft(input: BulletinDraftInput, known: Nameable): Result<void, InvalidBulletinDataError | BulletinPublishedError> {
     if (this.state.draft === null) return Err(new BulletinPublishedError());
     const parsed = parseDraft(input, this.keeping(known));
     if (parsed.isErr()) return parsed;
@@ -174,16 +188,16 @@ export class Bulletin extends AggregateRoot<string> {
     return this.state.draft === null ? Err(new BulletinPublishedError()) : Ok(undefined);
   }
 
-  publish(known: KnownComponent, ctx: DomainContext): Result<void, InvalidBulletinDataError | BulletinIncompleteError | BulletinPublishedError> {
-    const { draft, components, kind } = this.state;
+  publish(known: Nameable['component'], ctx: DomainContext): Result<void, InvalidBulletinDataError | BulletinIncompleteError | BulletinPublishedError> {
+    const { draft, components, audience, kind } = this.state;
     if (draft === null) return Err(new BulletinPublishedError());
-    const missing = [...(components.length === 0 ? ['components' as const] : []), ...(draft.text === '' ? ['text' as const] : [])];
+    const missing = [...(components.length === 0 ? ['components' as const] : []), ...(draft.text === '' ? ['text' as const] : []), ...(isForNobody(audience) ? ['audience' as const] : [])];
     if (missing.length > 0) return Err(new BulletinIncompleteError(missing));
     if (!components.every((c) => known(c.componentId))) return Err(new InvalidBulletinDataError('components'));
     const startedAt = this.state.startedAt ?? ctx.now;
     if (startedAt > ctx.now) return Err(new InvalidBulletinDataError('startedAt'));
     this.state = { ...this.state, startedAt, draft: null, publishedAt: ctx.now, updates: [this.updateOf(draft, ctx)] };
-    this.emit(BULLETIN_PUBLISHED, { kind, stage: draft.stage, componentIds: components.map((c) => c.componentId) }, ctx);
+    this.emit(BULLETIN_PUBLISHED, { kind, stage: draft.stage, ...this.facts() }, ctx);
     return Ok(undefined);
   }
 
@@ -215,17 +229,17 @@ export class Bulletin extends AggregateRoot<string> {
     return Ok(undefined);
   }
 
-  /** The title and the components of an open one. Of a resolved one, which the customers still read for a day, only the title. */
-  describe(input: BulletinDescription, known: KnownComponent, ctx: DomainContext): Result<void, InvalidBulletinDataError | BulletinNotPublishedError | BulletinClosedError> {
-    const open = this.assertOpen();
-    if (open.isErr() && !(open.unwrapErr() instanceof BulletinClosedError && sameComponents(input.components, this.state.components))) return open;
+  /** The title, the components and the companies of an open one. Of a resolved one, which the customers still read for a day, only the title. */
+  describe(input: BulletinDescription, known: Nameable, ctx: DomainContext): Result<void, InvalidBulletinDataError | BulletinNotPublishedError | BulletinClosedError> {
+    const [open, onlyTitle] = [this.assertOpen(), sameComponents(input.components, this.state.components) && sameAudience(input.audience, this.state.audience)];
+    if (open.isErr() && !(open.unwrapErr() instanceof BulletinClosedError && onlyTitle)) return open;
     if (input.components.length === 0) return Err(new InvalidBulletinDataError('components'));
+    if (isForNobody(input.audience)) return Err(new InvalidBulletinDataError('audience'));
     const parsed = parseDescription(input, this.keeping(known));
     if (parsed.isErr()) return parsed;
-    const next = parsed.unwrap();
-    if (next.title === this.state.title && sameComponents(next.components, this.state.components)) return Ok(undefined);
-    this.state = { ...this.state, ...next };
-    this.emit(BULLETIN_CHANGED, { componentIds: next.components.map((c) => c.componentId) }, ctx);
+    if (onlyTitle && parsed.unwrap().title === this.state.title) return Ok(undefined);
+    this.state = { ...this.state, ...parsed.unwrap() };
+    this.emit(BULLETIN_CHANGED, this.facts(), ctx);
     return Ok(undefined);
   }
 
@@ -234,9 +248,15 @@ export class Bulletin extends AggregateRoot<string> {
     return this.state.closedAt === null ? Ok(undefined) : Err(new BulletinClosedError());
   }
 
-  /** What it already names stays, though it was archived meanwhile. */
-  private keeping(known: KnownComponent): KnownComponent {
-    return (id) => known(id) || this.state.components.some((c) => c.componentId === id);
+  /** A component it already names stays, though it was archived meanwhile. */
+  private keeping({ component, company }: Nameable): Nameable {
+    return { component: (id) => component(id) || this.state.components.some((c) => c.componentId === id), company };
+  }
+
+  /** What it names and who it is for, as the audit keeps them. */
+  private facts(): Record<string, unknown> {
+    const { components, audience } = this.state;
+    return { componentIds: components.map((c) => c.componentId), audience: audience.kind, companyIds: audience.kind === 'ALL' ? [] : [...audience.companyIds] };
   }
 
   private updateOf({ stage, text }: BulletinUpdateInput, ctx: DomainContext): BulletinUpdateSnapshot {

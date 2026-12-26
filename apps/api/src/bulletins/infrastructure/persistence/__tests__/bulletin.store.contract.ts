@@ -17,6 +17,7 @@ export interface BulletinStoreHarness {
 
 const LOGIN = '019a0000-0000-7000-8000-0000000000c1';
 const NOTHING = '019a0000-0000-7000-8000-0000000000c9';
+const NORTH = '019a0000-0000-7000-8000-0000000000e1';
 const HOUR = 3_600_000;
 
 export function bulletinStoreContract(make: () => Promise<BulletinStoreHarness>): void {
@@ -24,11 +25,12 @@ export function bulletinStoreContract(make: () => Promise<BulletinStoreHarness>)
   const contexts = new DefaultDomainContextFactory(clock, new FakeIdGenerator());
   const actor: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '019a0000-0000-7000-8000-0000000000f1', tenantAdmin: true, memberships: [], teamIds: [] };
   const ctx = () => contexts.create({ actor });
-  const known = () => true;
-  const drafted = (text = 'Estamos revisando.') => Bulletin.draft({ title: 'No se puede ingresar', components: [{ componentId: LOGIN, impact: 'DOWN' }], startedAt: null, stage: 'INVESTIGATING', text }, known, ctx()).unwrap();
+  const known = { component: () => true, company: () => true };
+  const audience = { kind: 'SOME', companyIds: [NORTH] } as const;
+  const drafted = (text = 'Estamos revisando.') => Bulletin.draft({ title: 'No se puede ingresar', components: [{ componentId: LOGIN, impact: 'DOWN' }], audience: text === '' ? { kind: 'ALL' } : audience, startedAt: null, stage: 'INVESTIGATING', text }, known, ctx()).unwrap();
   const published = () => {
     const bulletin = drafted();
-    bulletin.publish(known, ctx()).unwrap();
+    bulletin.publish(known.component, ctx()).unwrap();
     return bulletin;
   };
   const resolved = () => {
@@ -58,8 +60,8 @@ export function bulletinStoreContract(make: () => Promise<BulletinStoreHarness>)
     const bulletin = drafted();
     await store.save(bulletin);
     const [first, second] = [(await store.findById(bulletin.id)).unwrap(), (await store.findById(bulletin.id)).unwrap()];
-    first.publish(known, ctx()).unwrap();
-    second.publish(known, ctx()).unwrap();
+    first.publish(known.component, ctx()).unwrap();
+    second.publish(known.component, ctx()).unwrap();
     expect((await store.save(first)).isOk()).toBe(true);
     expect((await store.save(second)).unwrapErr()).toBeInstanceOf(ConcurrencyError);
     expect((await store.discard(second)).unwrapErr()).toBeInstanceOf(ConcurrencyError);

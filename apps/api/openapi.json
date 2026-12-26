@@ -5303,6 +5303,13 @@
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
             "type": "string"
           },
+          "companies": {
+            "items": {
+              "$ref": "#/components/schemas/BulletinCompany"
+            },
+            "nullable": true,
+            "type": "array"
+          },
           "components": {
             "items": {
               "$ref": "#/components/schemas/BulletinComponent"
@@ -5425,11 +5432,56 @@
           "createdBy",
           "publishedAt",
           "closedAt",
+          "companies",
           "draftText",
           "updates",
           "widgets"
         ],
         "type": "object"
+      },
+      "BulletinAudience": {
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "enum": [
+                  "ALL"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "companyIds": {
+                "items": {
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                  "type": "string"
+                },
+                "maxItems": 500,
+                "type": "array"
+              },
+              "kind": {
+                "enum": [
+                  "SOME"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "companyIds"
+            ],
+            "type": "object"
+          }
+        ]
       },
       "BulletinBoard": {
         "additionalProperties": false,
@@ -5456,6 +5508,44 @@
           "open",
           "drafts",
           "closedCount"
+        ],
+        "type": "object"
+      },
+      "BulletinCompany": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object"
+      },
+      "BulletinCompanyPage": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BulletinCompany"
+            },
+            "type": "array"
+          },
+          "nextCursor": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
         ],
         "type": "object"
       },
@@ -5576,6 +5666,12 @@
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
             "type": "string"
           },
+          "companyCount": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "nullable": true,
+            "type": "integer"
+          },
           "components": {
             "items": {
               "$ref": "#/components/schemas/BulletinComponent"
@@ -5651,6 +5747,7 @@
           "createdBy",
           "publishedAt",
           "closedAt",
+          "companyCount",
           "lastUpdate"
         ],
         "type": "object"
@@ -8651,6 +8748,9 @@
       "CreateBulletinRequest": {
         "additionalProperties": false,
         "properties": {
+          "audience": {
+            "$ref": "#/components/schemas/BulletinAudience"
+          },
           "components": {
             "items": {
               "additionalProperties": false,
@@ -8704,6 +8804,7 @@
         "required": [
           "title",
           "components",
+          "audience",
           "startedAt",
           "stage",
           "text"
@@ -11178,6 +11279,9 @@
       "DescribeBulletinRequest": {
         "additionalProperties": false,
         "properties": {
+          "audience": {
+            "$ref": "#/components/schemas/BulletinAudience"
+          },
           "components": {
             "items": {
               "additionalProperties": false,
@@ -11219,7 +11323,8 @@
         "required": [
           "expectedVersion",
           "title",
-          "components"
+          "components",
+          "audience"
         ],
         "type": "object"
       },
@@ -20041,6 +20146,9 @@
       "SaveBulletinDraftRequest": {
         "additionalProperties": false,
         "properties": {
+          "audience": {
+            "$ref": "#/components/schemas/BulletinAudience"
+          },
           "components": {
             "items": {
               "additionalProperties": false,
@@ -20100,6 +20208,7 @@
           "expectedVersion",
           "title",
           "components",
+          "audience",
           "startedAt",
           "stage",
           "text"
@@ -33544,6 +33653,88 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/BulletinPage"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "Bulletins"
+        ]
+      }
+    },
+    "/v1/bulletins/companies": {
+      "get": {
+        "operationId": "bulletinsCompanies",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulletinCompanyPage"
                 }
               }
             },

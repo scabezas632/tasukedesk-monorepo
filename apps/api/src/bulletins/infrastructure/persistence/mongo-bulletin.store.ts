@@ -16,6 +16,7 @@ const snapshotOf = (doc: BulletinDoc): BulletinSnapshot => ({
   kind: doc.kind,
   title: doc.title,
   components: doc.components.map((c) => ({ componentId: fromBinary(c.componentId), impact: c.impact })),
+  audience: doc.audience.kind === 'ALL' ? { kind: 'ALL' } : { kind: 'SOME', companyIds: doc.audience.companyIds.map(fromBinary) },
   startedAt: doc.startedAt,
   draft: doc.draft === null ? null : { stage: doc.draft.stage, text: doc.draft.text },
   updates: doc.updates.map((u) => ({ id: fromBinary(u.id), stage: u.stage, text: u.text, at: u.at, authorId: fromBinary(u.authorId), editedAt: u.editedAt })),
@@ -33,6 +34,7 @@ const documentOf = (s: BulletinSnapshot): Omit<BulletinDoc, 'version' | 'tenantI
   kind: s.kind,
   title: s.title,
   components: s.components.map((c) => ({ componentId: toBinary(c.componentId), impact: c.impact })),
+  audience: s.audience.kind === 'ALL' ? { kind: 'ALL' } : { kind: 'SOME', companyIds: s.audience.companyIds.map(toBinary) },
   startedAt: s.startedAt,
   draft: s.draft === null ? null : { ...s.draft },
   updates: s.updates.map((u) => ({ ...u, id: toBinary(u.id), authorId: toBinary(u.authorId) })),
@@ -43,7 +45,7 @@ const documentOf = (s: BulletinSnapshot): Omit<BulletinDoc, 'version' | 'tenantI
 });
 
 const FIELDS: Record<Exclude<keyof BulletinDoc, '_id' | 'tenantId' | 'updates'>, 1> = {
-  version: 1, state: 1, kind: 1, title: 1, components: 1, startedAt: 1, draft: 1, createdBy: 1, createdAt: 1, publishedAt: 1, closedAt: 1,
+  version: 1, state: 1, kind: 1, title: 1, components: 1, audience: 1, startedAt: 1, draft: 1, createdBy: 1, createdAt: 1, publishedAt: 1, closedAt: 1,
 };
 /** What a list reads: the whole bulletin, with the last of its updates. */
 const LISTED = { ...FIELDS, updates: { $slice: -1 } };

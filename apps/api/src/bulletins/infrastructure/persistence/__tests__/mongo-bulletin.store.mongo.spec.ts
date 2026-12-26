@@ -3,6 +3,7 @@ import type { Model } from 'mongoose';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
+import { InMemoryBulletinCompanies } from '../../../../../test/in-memory/in-memory-bulletin-companies.js';
 import { openTestDatabase } from '../../../../../test/support/mongo.js';
 import type { TestDatabase } from '../../../../../test/support/mongo.js';
 import { scoped, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
@@ -62,10 +63,10 @@ describe('MongoBulletinStore', () => {
     await catalogDocs.init();
     const catalogs = new MongoServiceCatalogRepository(scoped(catalogDocs), writer);
     const shared = { bulletins: store, catalogs, widgets: { widgets: () => Promise.resolve([]) }, unitOfWork: transactions, contexts: new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()) };
-    const [writing, administering] = [{ ...shared, policy: new BulletinPolicy() }, { ...shared, policy: new ServiceCatalogPolicy() }];
+    const [writing, administering] = [{ ...shared, companies: new InMemoryBulletinCompanies(), policy: new BulletinPolicy() }, { ...shared, policy: new ServiceCatalogPolicy() }];
     const actor = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '019a0000-0000-7000-8000-0000000000f1', tenantAdmin: true, memberships: [], teamIds: [] } as const;
     const component = async (name: string) => (await new CreateServiceComponent(administering).execute({ actor, name })).unwrap().componentId;
-    const naming = (componentId: string) => ({ title: 'Falla', components: [{ componentId, impact: 'DOWN' as const }] });
+    const naming = (componentId: string) => ({ title: 'Falla', components: [{ componentId, impact: 'DOWN' as const }], audience: { kind: 'ALL' as const } });
     const first = await component('First');
     for (let round = 0; round < 12; round += 1) {
       const componentId = await component(`Raced ${round}`);

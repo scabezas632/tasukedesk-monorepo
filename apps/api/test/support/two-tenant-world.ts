@@ -258,9 +258,9 @@ export function twoTenantWorld(options: { readonly b?: WorldLocation } = {}) {
         http.post('/v1/component-groups').set(boss).send({ name: `Canary System ${label}`, visibility: { kind: 'SOME', widgets: [{ kind: 'PRODUCT_GROUP', id: productGroupId }] } }),
       );
       const serviceComponentId = await created(http.post('/v1/service-components').set(boss).send({ name: `Canary Component ${label}`, groupId: componentGroupId }));
-      const draftBulletin = (kind: string) =>
-        created(http.post('/v1/bulletins').set(boss).send({ title: `Canary ${kind} ${label}`, components: [{ componentId: serviceComponentId, impact: 'DOWN' }], startedAt: null, stage: 'INVESTIGATING', text: `Canary Text ${label}` }));
-      const bulletinDraftId = await draftBulletin('Sketch');
+      const draftBulletin = (kind: string, audience: object = { kind: 'ALL' }) =>
+        created(http.post('/v1/bulletins').set(boss).send({ title: `Canary ${kind} ${label}`, components: [{ componentId: serviceComponentId, impact: 'DOWN' }], audience, startedAt: null, stage: 'INVESTIGATING', text: `Canary Text ${label}` }));
+      const bulletinDraftId = await draftBulletin('Sketch', { kind: 'SOME', companyIds: [companyId] });
       const bulletinId = await draftBulletin('Bulletin');
       await http.post(`/v1/bulletins/${bulletinId}/publish`).set(boss).send({ expectedVersion: 1 }).expect(200);
       const bulletinUpdateId = (await http.get(`/v1/bulletins/${bulletinId}`).set(boss).expect(200)).body.updates[0].id as string;

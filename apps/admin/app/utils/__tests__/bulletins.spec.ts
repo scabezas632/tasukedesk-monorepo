@@ -105,7 +105,7 @@ describe('the form of a draft', () => {
   });
 
   it('starts as an investigation that began now', () => {
-    expect(draftForm(Date.parse('2026-12-26T09:12:30.000Z'), 'UTC')).toEqual({ title: '', text: '', components: [], stage: 'INVESTIGATING', day: '2026-12-26', time: '09:12' });
+    expect(draftForm(Date.parse('2026-12-26T09:12:30.000Z'), 'UTC')).toEqual({ title: '', text: '', components: [], companyIds: null, stage: 'INVESTIGATING', day: '2026-12-26', time: '09:12' });
   });
 
   it('reads a saved draft and sends it back as it was', () => {
@@ -115,6 +115,7 @@ describe('the form of a draft', () => {
       stage: 'IDENTIFIED',
       startedAt: '2026-12-26T09:12:00.000Z',
       components: [{ id: 'c1', name: 'Ingreso', groupName: 'iBuilder', impact: 'DOWN', archived: false }],
+      companies: null,
     } as unknown as Bulletin;
     expect(draftRequest(formOfBulletin(bulletin, 'UTC'), 'UTC')).toEqual({
       title: 'No se puede ingresar',
@@ -122,6 +123,9 @@ describe('the form of a draft', () => {
       stage: 'IDENTIFIED',
       startedAt: '2026-12-26T09:12:00.000Z',
       components: [{ componentId: 'c1', impact: 'DOWN' }],
+      audience: { kind: 'ALL' },
     });
+    const forSome = (companies: Bulletin['companies']) => draftRequest(formOfBulletin({ ...bulletin, companies }, 'UTC'), 'UTC').audience;
+    expect([forSome([{ id: 'e1', name: 'Norte' }]), forSome([])]).toEqual([{ kind: 'SOME', companyIds: ['e1'] }, { kind: 'SOME', companyIds: [] }]);
   });
 });

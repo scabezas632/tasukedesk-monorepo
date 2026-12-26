@@ -33,7 +33,7 @@ describe('incidents through the app: /v1/bulletins', () => {
     publisher = { Authorization: `Bearer ${(await w.app.get<AgentTokenIssuer>(AGENT_TOKENS).issue(agentId, TEST_TENANT_ID)).accessToken}` };
   });
 
-  const draft = (over: object = {}) => ({ title: 'No se puede ingresar', components: [{ componentId: login, impact: 'DOWN' }], startedAt: null, stage: 'INVESTIGATING', text: 'Estamos revisando.', ...over });
+  const draft = (over: object = {}) => ({ title: 'No se puede ingresar', components: [{ componentId: login, impact: 'DOWN' }], audience: { kind: 'ALL' }, startedAt: null, stage: 'INVESTIGATING', text: 'Estamos revisando.', ...over });
   const create = async (who: Headers, over: object = {}): Promise<string> => bulletinCreatedSchema.parse((await w.as(w.http.post(bulletins), who).send(draft(over)).expect(201)).body).id;
   const send = (path: string, body: object, status = 200, who = publisher) => w.as(w.http.post(`${bulletins}/${path}`), who).send(body).expect(status);
   const read = async (id: string): Promise<Bulletin> => bulletinSchema.parse((await w.as(w.http.get(`${bulletins}/${id}`), publisher).expect(200)).body);
@@ -55,7 +55,7 @@ describe('incidents through the app: /v1/bulletins', () => {
     await send(`${id}/updates`, { expectedVersion: 3, stage: 'IDENTIFIED', text: 'Ya sabemos qué es.' });
     const [first] = published.updates;
     await w.as(w.http.put(`${bulletins}/${id}/updates/${first?.id}`), publisher).send({ expectedVersion: 4, text: 'Lo estamos revisando.' }).expect(200);
-    await w.as(w.http.put(`${bulletins}/${id}`), publisher).send({ expectedVersion: 5, title: 'Problemas para ingresar', components: [{ componentId: login, impact: 'DEGRADED' }] }).expect(200);
+    await w.as(w.http.put(`${bulletins}/${id}`), publisher).send({ expectedVersion: 5, title: 'Problemas para ingresar', components: [{ componentId: login, impact: 'DEGRADED' }], audience: { kind: 'ALL' } }).expect(200);
     await send(`${id}/updates`, { expectedVersion: 6, stage: 'RESOLVED', text: 'Ya funciona.' });
     const closed = await read(id);
     expect([closed.title, closed.updates.map((u) => [u.stage, u.text, u.editedAt !== null])]).toEqual([
@@ -101,6 +101,23 @@ describe('incidents through the app: /v1/bulletins', () => {
     await w.as(w.http.get(bulletins), await world.agentWithoutRole()).expect(403);
     await w.http.get(bulletins).expect(401);
     await send(`${id}/publish`, { expectedVersion: 1 }, 200, world.owner);
+  });
+
+  // ADR-0173 §2, §9: a Publicador alone does not read the registry of companies, and still chooses who a bulletin is for.
+  it('is for some companies, which whoever writes it chooses by their name', async () => {
+    const north = ((await w.as(w.http.post('/v1/companies'), world.owner).send({ name: 'Norte' }).expect(201)).body as { id: string }).id;
+    await w.as(w.http.post(`/v1/companies/${north}/domains`), world.owner).send({ domain: 'norte.example.com' }).expect(204);
+    await w.as(w.http.get('/v1/companies'), publisher).expect(403);
+    await w.as(w.http.get(`${bulletins}/companies`), publisher).expect(200, { items: [{ id: north, name: 'Norte' }], nextCursor: null });
+    await w.as(w.http.get(`${bulletins}/companies`), (await world.agentWith(w.productA, 'VIEWER')).headers).expect(403);
+
+    const unknown = { audience: { kind: 'SOME', companyIds: [north, UNKNOWN] } };
+    expect(w.problem(await w.as(w.http.post(bulletins), publisher).send(draft(unknown)).expect(422))).toMatchObject({ code: 'INVALID_BULLETIN_DATA', field: 'audience' });
+    const id = await create(publisher, { audience: { kind: 'SOME', companyIds: [] } });
+    expect((await send(`${id}/publish`, { expectedVersion: 1 }, 422)).body).toMatchObject({ code: 'BULLETIN_INCOMPLETE', missing: ['audience'] });
+    await w.as(w.http.put(`${bulletins}/${id}/draft`), publisher).send({ expectedVersion: 1, ...draft({ audience: { kind: 'SOME', companyIds: [north] } }) }).expect(200);
+    await send(`${id}/publish`, { expectedVersion: 2 });
+    expect([(await read(id)).companies, (await board()).open.map((b) => b.companyCount)]).toEqual([[{ id: north, name: 'Norte' }], [1]]);
   });
 
   // Two people answering at once must not tell the customers the same thing twice.

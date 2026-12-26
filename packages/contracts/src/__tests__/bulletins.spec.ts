@@ -57,7 +57,7 @@ describe('events of the components (ADR-0173 §9)', () => {
 });
 
 describe('requests of the bulletins of Shirase (ADR-0173 §2)', () => {
-  const draft = { title: ' No se puede ingresar ', components: [{ componentId: ID, impact: 'DOWN' }], startedAt: null, stage: 'INVESTIGATING', text: '' };
+  const draft = { title: ' No se puede ingresar ', components: [{ componentId: ID, impact: 'DOWN' }], audience: { kind: 'ALL' }, startedAt: null, stage: 'INVESTIGATING', text: '' };
 
   it('takes a draft that is not complete, but for its title, and never a resolved one', () => {
     expect(createBulletinRequestSchema.parse({ ...draft, components: [] })).toMatchObject({ title: 'No se puede ingresar', text: '' });
@@ -70,6 +70,14 @@ describe('requests of the bulletins of Shirase (ADR-0173 §2)', () => {
     expect(postBulletinUpdateRequestSchema.safeParse({ expectedVersion: 2, stage: 'RESOLVED', text: 'Listo' }).success).toBe(true);
     expect(postBulletinUpdateRequestSchema.safeParse({ expectedVersion: 2, stage: 'RESOLVED', text: ' ' }).success).toBe(false);
     expect(postBulletinUpdateRequestSchema.safeParse({ stage: 'RESOLVED', text: 'Listo' }).success).toBe(false);
-    expect(describeBulletinRequestSchema.safeParse({ expectedVersion: 2, title: 'x', components: [] }).success).toBe(false);
+    expect(describeBulletinRequestSchema.safeParse({ expectedVersion: 2, title: 'x', components: [], audience: { kind: 'ALL' } }).success).toBe(false);
+  });
+
+  it('says for every company or for which, never by leaving it out', () => {
+    const parse = (audience: unknown) => createBulletinRequestSchema.safeParse({ ...draft, audience }).success;
+    expect([{ kind: 'ALL' }, { kind: 'SOME', companyIds: [] }, { kind: 'SOME', companyIds: [ID] }].map(parse)).toEqual([true, true, true]);
+    expect([undefined, null, { kind: 'SOME' }, { kind: 'ALL', companyIds: [ID] }, { kind: 'SOME', companyIds: ['x'] }, { kind: 'SOME', companyIds: Array(501).fill(ID) }].map(parse)).toEqual(Array(6).fill(false));
+    expect(describeBulletinRequestSchema.safeParse({ expectedVersion: 2, title: 'x', components: draft.components }).success).toBe(false);
+    expect(describeBulletinRequestSchema.safeParse({ expectedVersion: 2, title: 'x', components: draft.components, audience: { kind: 'SOME', companyIds: [] } }).success).toBe(true);
   });
 });

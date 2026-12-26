@@ -6,6 +6,8 @@ export const BULLETIN_MODEL = Symbol('BulletinModel');
 export const BULLETIN_STORE = Symbol('BulletinStore');
 /** Bound by `IdentityModule`: the names of who wrote a bulletin (`BulletinAgentNames`). */
 export const BULLETIN_AGENT_NAMES = Symbol('BulletinAgentNames');
+/** Bound by `ContactsModule`: the companies a bulletin may be for, and the one of a customer (`BulletinCompanies`). */
+export const BULLETIN_COMPANIES = Symbol('BulletinCompanies');
 /** `ProductsBulletinsWidgetDirectory`, bound by `ProductsModule`: the widgets of the organization (`WidgetDirectory`). */
 export const BULLETINS_WIDGET_DIRECTORY = Symbol('BulletinsWidgetDirectory');
 /** The dependencies the use cases of the catalog share (`ServiceCatalogDeps`). */
