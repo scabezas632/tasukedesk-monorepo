@@ -3,6 +3,7 @@ import type { PropertyValues, TemplateResult } from 'lit';
 import { theme } from '../theme/theme.js';
 import { hostValuesAttribute, hostValuesOf } from './host-values.js';
 import type { HostValues } from './host-values.js';
+import { bulletinStatus as translateBulletinStatus } from './bulletin-view.js';
 import { back, close, speech } from './icons.js';
 import type { TicketSelectedDetail } from './my-tickets.js';
 import { ownStyles } from './own-styles.js';
@@ -20,7 +21,8 @@ import './ticket-thread.js';
 /** The entry views: the home and the full list. A request or a new request goes back to the one it was opened from. */
 type Entry = 'home' | 'list';
 type View =
-  | { readonly kind: Entry }
+  /** `bulletin` while the home shows an incident's detail (ADR-0173 §4): the header names it and Back returns to the home. */
+  | { readonly kind: Entry; readonly bulletin?: boolean }
   /** `sent` while the form shows the confirmation of the request it sent; `reading` while an article is open over it (ADR-0170 §4): the header keeps naming the request. */
   | { readonly kind: 'new'; readonly from: Entry; readonly sent: boolean; readonly reading: boolean }
   /** `replying` while the request shows its reply view (ADR-0107 point 5). */
@@ -448,6 +450,7 @@ export class TasukeLauncher extends TasukeElement {
    */
   show(): void {
     if (this.mounted && (this.view.kind === 'home' || this.view.kind === 'list')) void this.renderRoot.querySelector('tasuke-my-tickets')?.reload();
+    if (this.mounted && this.view.kind === 'new') void this.renderRoot.querySelector('tasuke-new-ticket')?.refreshBulletins();
     this.mounted = true;
     this.open = true;
     this.readSize();
@@ -648,6 +651,11 @@ export class TasukeLauncher extends TasukeElement {
       void this.renderRoot.querySelector<TasukeNewTicket>('tasuke-new-ticket')?.closeArticle();
       return;
     }
+    if (view.kind === 'home' && view.bulletin === true) {
+      // Back from an incident returns to the home as it was, which moves focus to what was pressed and tells the launcher (`tasuke:bulletin-closed`).
+      void this.renderRoot.querySelector('tasuke-my-tickets')?.closeBulletin();
+      return;
+    }
     this.go({ kind: view.kind === 'new' || view.kind === 'thread' ? view.from : 'home' }, 'title');
   }
 
@@ -657,6 +665,8 @@ export class TasukeLauncher extends TasukeElement {
         return view.sent ? this.t('launcher.sentTitle') : this.t('newTicket.title');
       case 'thread':
         return view.replying ? this.t('thread.reply') : this.t('launcher.title');
+      case 'home':
+        return view.bulletin === true ? translateBulletinStatus(this.language) : this.t('launcher.title');
       default:
         return this.t('launcher.title');
     }
@@ -694,7 +704,7 @@ export class TasukeLauncher extends TasukeElement {
   }
 
   private renderPanel(): TemplateResult {
-    const home = this.view.kind === 'home';
+    const home = this.view.kind === 'home' && this.view.bulletin !== true;
     return html`
       <div class="bar ${home ? 'home' : ''}" part="panel-header">
         <div class="bar-row">
@@ -763,10 +773,13 @@ export class TasukeLauncher extends TasukeElement {
           font=${connection.font}
           theme=${connection.theme}
           layout=${from === 'home' ? 'home' : nothing}
+          .headed=${true}
           .getToken=${this.getToken}
           @tasuke:ticket-selected=${(event: CustomEvent<TicketSelectedDetail>) => this.go({ kind: 'thread', ticketId: event.detail.ticketId, from, replying: false }, 'back')}
           @tasuke:new-ticket-requested=${() => this.go({ kind: 'new', from, sent: false, reading: false }, 'form')}
           @tasuke:all-tickets-requested=${() => this.go({ kind: 'list' }, 'back')}
+          @tasuke:bulletin-opened=${() => (this.view = { kind: from, bulletin: true })}
+          @tasuke:bulletin-closed=${() => (this.view = { kind: from })}
         ></tasuke-my-tickets>`;
       }
       case 'new':

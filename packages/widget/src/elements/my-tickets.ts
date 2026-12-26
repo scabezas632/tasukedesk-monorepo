@@ -1,7 +1,9 @@
 import { css, html, nothing } from 'lit';
 import type { TemplateResult } from 'lit';
-import type { CustomerTicketList, CustomerTicketListItem } from '@tasuke/sdk';
+import type { CustomerBulletin, CustomerTicketList, CustomerTicketListItem } from '@tasuke/sdk';
 import { errorKeyOf } from '../api/error-copy.js';
+import { BulletinFeed } from './bulletin-feed.js';
+import { bulletinStyles, renderBulletinDetail, renderHomeBulletins, renderNews } from './bulletin-view.js';
 import { formatDay, formatShortDay } from '../format/dates.js';
 import type { MessageKey } from '../i18n/messages.js';
 import { theme } from '../theme/theme.js';
@@ -13,6 +15,11 @@ import { TasukeElement } from './tasuke-element.js';
 /** Detail of `tasuke:ticket-selected`: the customer opened one of their requests. */
 export interface TicketSelectedDetail {
   readonly ticketId: string;
+}
+
+/** Detail of `tasuke:bulletin-opened`: the customer opened an incident of the service (ADR-0173 §4). */
+export interface BulletinOpenedDetail {
+  readonly bulletinId: string;
 }
 
 type ListState =
@@ -72,14 +79,20 @@ const HOW_IT_WORKS: ReadonlyArray<readonly [MessageKey, MessageKey]> = [
  * - `layout="home"`, the launcher's home: a raised card with the request waiting for the customer, if any, and «Nueva consulta», then up to three recent requests and
  *   a way to all of them.
  *
+ * Over either, the published incidents of the service (ADR-0173 §4), read on opening and every minute while visible; an incident opens its detail in place of the
+ * requests, with «Abrir una consulta». They never hold the requests back, and a reading that fails shows nothing.
+ *
  * With no requests yet, both explain how it works in three steps. Events: `tasuke:ticket-selected` ({ ticketId }) when a request is opened,
- * `tasuke:new-ticket-requested` ({}) from «Nueva consulta», `tasuke:all-tickets-requested` ({}) from the home's «Ver todas tus consultas». Parts: `header`,
+ * `tasuke:new-ticket-requested` ({}) from «Nueva consulta» (and «Abrir una consulta»), `tasuke:bulletin-opened` ({ bulletinId }) and `tasuke:bulletin-closed` ({}) around an incident's detail, `tasuke:all-tickets-requested` ({}) from the home's «Ver todas tus consultas». Parts: `header`,
  * `new-ticket`, `home-card`, `waiting-ticket`, `recent`, `all-tickets`, `ticket-group`, `older-tickets`, `ticket-list`, `ticket`, `ticket-button`, `ticket-number`, `ticket-subject`,
- * `ticket-meta`, `ticket-alias` (the alias of a request opened through a group, ADR-0116), `load-more`, `how-it-works`, `state`, `skeleton`, `tasu`.
+ * `ticket-meta`, `ticket-alias` (the alias of a request opened through a group, ADR-0116), `load-more`, `how-it-works`, `state`, `skeleton`, `tasu`; incidents: `bulletins`, `bulletin-card`, `bulletin-impact`, `bulletin-stage`,
+ * `bulletin-title`, `bulletin-components`, `bulletin-text`, `bulletin-open`, `bulletin-line`, `bulletin-resolved`, `bulletin-news`, `bulletin-detail`,
+ * `bulletin-back`, `bulletin-since`, `bulletin-timeline`, `bulletin-update`, `bulletin-foot`, `bulletin-request`.
  */
 export class TasukeMyTickets extends TasukeElement {
   static override styles = [
     theme,
+    ...bulletinStyles(),
     css`
       .head {
         display: flex;
@@ -111,6 +124,19 @@ export class TasukeMyTickets extends TasukeElement {
       }
       .home-card .state {
         padding: var(--_space-2) 0;
+      }
+      /* Over the home and over the list (ADR-0173 §4): the home's first card climbs over the header. */
+      .service {
+        padding: 0 var(--_space-4) var(--_space-4);
+      }
+      .service:empty {
+        display: none;
+      }
+      /* The detail of an incident fills the panel, so its way to a request stays at the foot. */
+      :host([data-detail]) {
+        display: flex;
+        flex-direction: column;
+        min-height: 100%;
       }
       .wide {
         width: 100%;
@@ -293,11 +319,20 @@ export class TasukeMyTickets extends TasukeElement {
   static override properties = {
     layout: {},
     state: { state: true },
+    headed: { attribute: false },
+    openId: { state: true },
   };
 
   /** `home` for the launcher's home; anything else, or nothing, is the full list. */
   declare layout: string | undefined;
   declare private state: ListState;
+  /** Set by the launcher: its header names the view and holds Back, and only its home shows the incidents. */
+  declare headed: boolean;
+  /** The incident whose detail is open. */
+  declare private openId: string | undefined;
+  private readonly bulletins = new BulletinFeed(this, () => !this.headed || this.home);
+  /** The incident shown in detail, as last read: it stays while open, whatever a later reading brings. */
+  private shown: CustomerBulletin | undefined;
   /** The latest read of the first page; an older answer is dropped. */
   private request = 0;
   /**
@@ -309,6 +344,7 @@ export class TasukeMyTickets extends TasukeElement {
   constructor() {
     super();
     this.state = { kind: 'loading' };
+    this.headed = false;
   }
 
   /**
@@ -316,13 +352,38 @@ export class TasukeMyTickets extends TasukeElement {
    * stay when the read fails, with a polite notice and a way to try again: a reload never swaps them for a skeleton.
    */
   reload(): Promise<void> {
+    void this.bulletins.read();
     return this.loadFirstPage();
   }
 
   /** A new connection starts over: nothing read through another one stays on screen. */
   protected override configured(): void {
     this.state = { kind: 'loading' };
+    this.openId = undefined;
+    this.shown = undefined;
+    this.bulletins.connect(this.api);
     void this.loadFirstPage();
+  }
+
+  private async openBulletin(bulletinId: string): Promise<void> {
+    this.openId = bulletinId;
+    this.toggleAttribute('data-detail', true);
+    this.emit<BulletinOpenedDetail>('tasuke:bulletin-opened', { bulletinId });
+    await this.updateComplete;
+    this.renderRoot.querySelector<HTMLElement>('#bulletin-title')?.focus();
+  }
+
+  /** Leaves an incident's detail: focus returns to what opened it, or to «Nueva consulta» when that is gone. */
+  async closeBulletin(): Promise<void> {
+    const id = this.openId;
+    if (id === undefined) return;
+    this.openId = undefined;
+    this.shown = undefined;
+    this.toggleAttribute('data-detail', false);
+    this.emit('tasuke:bulletin-closed', {});
+    await this.updateComplete;
+    const root = this.renderRoot;
+    (root.querySelector<HTMLElement>(`[data-bulletin="${CSS.escape(id)}"]`) ?? root.querySelector<HTMLElement>('[part~="new-ticket"]'))?.focus();
   }
 
   /**
@@ -400,13 +461,23 @@ export class TasukeMyTickets extends TasukeElement {
   }
 
   override render(): TemplateResult {
-    if (this.home) return this.renderBody();
+    // The announcement goes last and is always there, whatever the view.
+    return html`${this.renderView()}${renderNews(this, this.bulletins.fresh)}`;
+  }
+
+  private renderView(): TemplateResult {
+    if (this.openId !== undefined) this.shown = this.bulletins.items.find((item) => item.id === this.openId) ?? this.shown;
+    if (this.openId !== undefined && this.shown !== undefined) {
+      return renderBulletinDetail(this, this.shown, this.headed, { back: () => void this.closeBulletin(), request: () => this.requestNew() });
+    }
+    const service = !this.headed || this.home ? html`<div class="service">${renderHomeBulletins(this, this.bulletins.items, (id) => void this.openBulletin(id))}</div>` : nothing;
+    if (this.home) return html`${service}${this.renderBody()}`;
     return html`
       <div class="head" part="header">
         <h2>${this.t('myTickets.title')}</h2>
         <button type="button" class="action" part="new-ticket" @click=${() => this.requestNew()}>${this.t('myTickets.newTicket')}</button>
       </div>
-      ${this.renderBody()}
+      ${service}${this.renderBody()}
     `;
   }
 
@@ -441,7 +512,7 @@ export class TasukeMyTickets extends TasukeElement {
     const empty = renderState(this, { kind: 'empty', titleKey: 'myTickets.emptyTitle', textKey: 'myTickets.emptyText' });
     if (!this.home) return html`${empty}${this.renderRefresh(state)}${this.renderHowItWorks()}`;
     return html`<div class="home">
-      <section class="card raised home-card" part="home-card">${empty}${this.renderNewTicket()}</section>
+      <section class="card raised home-card" part="home-card">${this.withNewTicket(empty)}</section>
       ${this.renderRefresh(state)}${this.renderHowItWorks()}
     </div>`;
   }
@@ -455,6 +526,11 @@ export class TasukeMyTickets extends TasukeElement {
     </section>`;
   }
 
+  /** The home card: «Nueva consulta» after its content, and before it under an incident (ADR-0173 §4), so that it comes right after and stays in reach. */
+  private withNewTicket(content: TemplateResult | typeof nothing): ReadonlyArray<TemplateResult | typeof nothing> {
+    return this.bulletins.items.length === 0 ? [content, this.renderNewTicket()] : [this.renderNewTicket(), content];
+  }
+
   private renderNewTicket(): TemplateResult {
     return html`<button type="button" class="action wide" part="new-ticket" @click=${() => this.requestNew()}>${plus('')}${this.t('myTickets.newTicket')}</button>`;
   }
@@ -464,7 +540,7 @@ export class TasukeMyTickets extends TasukeElement {
     const waiting = items.find((item) => item.statusCategory === 'WAITING_CUSTOMER');
     const recent = items.filter((item) => item !== waiting).slice(0, RECENT);
     return html`<div class="home">
-      <section class="card raised home-card" part="home-card">${waiting === undefined ? nothing : this.renderWaiting(waiting)}${this.renderNewTicket()}</section>
+      <section class="card raised home-card" part="home-card">${this.withNewTicket(waiting === undefined ? nothing : this.renderWaiting(waiting))}</section>
       ${recent.length === 0
         ? nothing
         : html`<section part="recent" aria-labelledby="recent-title">

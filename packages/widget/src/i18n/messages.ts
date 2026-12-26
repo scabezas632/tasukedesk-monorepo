@@ -533,6 +533,56 @@ export const en: Catalog<typeof es> = {
   },
 };
 
+/**
+ * The incidents of the service (ADR-0173 §4). A catalog apart from `es`, in this file: only the elements that show them import it, so the academy's bundle does not
+ * carry it (ADR-0170 §8).
+ */
+export const bulletinEs = {
+  status: 'Estado del servicio',
+  down: 'Caído',
+  degraded: 'Con problemas',
+  incident: 'Incidente',
+  resolved: 'Resuelto',
+  INVESTIGATING: 'Investigando',
+  IDENTIFIED: 'Identificado',
+  MONITORING: 'En observación',
+  RESOLVED: 'Resuelto',
+  open: 'Ver novedades',
+  updates: 'Novedades',
+  edited: 'Editada',
+  since: 'Desde las {time}',
+  sinceOne: 'Desde la {time}',
+  sinceDay: 'Desde el {day}, {time}',
+  resolvedAt: 'Resuelto a las {time}',
+  resolvedAtOne: 'Resuelto a la {time}',
+  resolvedOn: 'Resuelto el {day} a las {time}',
+  request: 'Abrir una consulta',
+  news: 'Aviso de servicio: {title}. {impact}.',
+};
+
+export const bulletinEn: Catalog<typeof bulletinEs> = {
+  status: 'Service status',
+  down: 'Down',
+  degraded: 'Having problems',
+  incident: 'Incident',
+  resolved: 'Resolved',
+  INVESTIGATING: 'Investigating',
+  IDENTIFIED: 'Identified',
+  MONITORING: 'Monitoring',
+  RESOLVED: 'Resolved',
+  open: 'See updates',
+  updates: 'Updates',
+  edited: 'Edited',
+  since: 'Since {time}',
+  sinceOne: 'Since {time}',
+  sinceDay: 'Since {day}, {time}',
+  resolvedAt: 'Resolved at {time}',
+  resolvedAtOne: 'Resolved at {time}',
+  resolvedOn: 'Resolved on {day} at {time}',
+  request: 'Open a request',
+  news: 'Service notice: {title}. {impact}.',
+};
+
 export type Locale = 'es' | 'en';
 
 /** The dotted keys of a catalog. */

@@ -1,0 +1,43 @@
+import { copy, expect, test } from './support/fixtures.ts';
+import { bulletinEs } from '../src/i18n/messages.ts';
+
+// ADR-0173 §4: the incidents of the service before a request is opened. The fake publishes none until a scenario asks (`/__fake/bulletins`).
+test('a customer reads an incident on the home, opens a request from it and keeps what they typed @critical', async ({ host }) => {
+  const { launcher, panel } = host;
+  await host.control('/bulletins', { customer: host.customer, incidents: ['open', 'resolved'] });
+  await host.open();
+  await launcher.getByRole('button', { name: copy('launcher.open') }).click();
+
+  await test.step('the home says it above «Nueva consulta»', async () => {
+    const service = panel.getByRole('region', { name: bulletinEs.status });
+    await expect(service.getByRole('heading', { name: 'No se puede ingresar a Obralia' })).toBeVisible();
+    await expect(service).toContainText(bulletinEs.down);
+    await expect(service.locator('[part~="bulletin-resolved"]')).toBeVisible();
+    await expect(panel.getByRole('button', { name: copy('myTickets.newTicket') })).toBeInViewport();
+  });
+
+  await test.step('the detail takes the focus, lists the updates and returns to where it was', async () => {
+    const open = panel.getByRole('button', { name: bulletinEs.open });
+    await open.click();
+    await expect(launcher.locator('#launcher-title')).toHaveText(bulletinEs.status);
+    await expect(panel.getByRole('heading', { name: 'No se puede ingresar a Obralia' })).toBeFocused();
+    await expect(panel.locator('[part~="bulletin-update"]')).toHaveCount(3);
+    await panel.getByRole('button', { name: copy('launcher.back'), exact: true }).click();
+    await expect(open).toBeFocused();
+    await open.click();
+  });
+
+  await test.step('a request opened from it says the incident on top, and keeps what was typed', async () => {
+    await panel.getByRole('button', { name: bulletinEs.request }).click();
+    const message = panel.getByLabel(copy('newTicket.message'));
+    await expect(panel.getByLabel(copy('newTicket.subject'))).toBeFocused();
+    await message.fill('No puedo entrar desde la web.');
+    const line = panel.getByRole('button', { name: /No se puede ingresar a Obralia/ });
+    await expect(line).toHaveAttribute('aria-expanded', 'false');
+    await line.press('Enter');
+    await expect(line).toHaveAttribute('aria-expanded', 'true');
+    await expect(panel.locator('[part~="bulletin-text"]')).toBeVisible();
+    await expect(message).toHaveValue('No puedo entrar desde la web.');
+    await expect(panel.getByRole('button', { name: copy('newTicket.submit') })).toBeInViewport();
+  });
+});

@@ -26,16 +26,18 @@ export const respond = {
 
 const APPEARANCE_PATH = '/v1/widget/appearance';
 const ATTACHMENT_RULES_PATH = '/v1/me/attachments/rules';
+const BULLETINS_PATH = '/v1/me/bulletins';
 
 /**
  * Replaces `fetch` for one test. `routes` maps "METHOD /path" (query included when it matters, else matched on the path) to
  * an answer; each route answers in order and repeats its last answer. Unknown routes answer 404. The appearance read is recorded in
- * `appearanceCalls`, and the one of the attachment rules in `ruleCalls`, not in `calls`.
+ * `appearanceCalls`, the one of the attachment rules in `ruleCalls` and those of the published incidents in `bulletinCalls`, not in `calls`.
  */
 export function stubApi(routes: Record<string, Answer | Answer[]>) {
   const calls: StubbedCall[] = [];
   const appearanceCalls: StubbedCall[] = [];
   const ruleCalls: StubbedCall[] = [];
+  const bulletinCalls: StubbedCall[] = [];
   /** Every request as it was sent: the only place with the `language` asked for (ADR-0172), which `calls` leaves out so a view's calls read the same in any language. */
   const urls: string[] = [];
   const queues = new Map(Object.entries(routes).map(([key, answer]) => [key, Array.isArray(answer) ? [...answer] : [answer]]));
@@ -50,8 +52,9 @@ export function stubApi(routes: Record<string, Answer | Answer[]>) {
     const call: StubbedCall = { method: init?.method ?? 'GET', path: rest.size === 0 ? url.pathname : `${url.pathname}?${rest.toString()}`, body };
     urls.push(`${call.method} ${sent}`);
     // Every element reads its product's appearance on connect (ADR-0107 point 18): kept apart, so the calls of a view stay what the view asks for.
-    // So is what a form with files reads of the installation (ADR-0162 §3).
-    (url.pathname === APPEARANCE_PATH ? appearanceCalls : url.pathname === ATTACHMENT_RULES_PATH ? ruleCalls : calls).push(call);
+    // So are what a form with files reads of the installation (ADR-0162 §3) and the incidents the home and the form read (ADR-0173 §4).
+    const kept = { [APPEARANCE_PATH]: appearanceCalls, [ATTACHMENT_RULES_PATH]: ruleCalls, [BULLETINS_PATH]: bulletinCalls }[url.pathname] ?? calls;
+    kept.push(call);
     const queue = queues.get(`${call.method} ${sent}`) ?? queues.get(`${call.method} ${call.path}`) ?? queues.get(`${call.method} ${url.pathname}`);
     if (queue === undefined || queue.length === 0) return problem(404, 'NOT_FOUND');
     const answer = queue.length > 1 ? queue.shift() : queue[0];
@@ -59,7 +62,7 @@ export function stubApi(routes: Record<string, Answer | Answer[]>) {
     return Promise.resolve(typeof answer === 'function' ? answer({ ...call, path: sent }) : answer.clone());
   });
   vi.stubGlobal('fetch', fetch);
-  return { calls, appearanceCalls, ruleCalls, urls, fetch };
+  return { calls, appearanceCalls, ruleCalls, bulletinCalls, urls, fetch };
 }
 
 export const ids = {

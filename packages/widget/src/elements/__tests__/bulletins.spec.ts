@@ -1,0 +1,334 @@
+import type { CustomerBulletin } from '@tasuke/sdk';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import '../launcher.js';
+import '../my-tickets.js';
+import '../new-ticket.js';
+import type { TasukeLauncher } from '../launcher.js';
+import type { TasukeMyTickets } from '../my-tickets.js';
+import type { TasukeNewTicket } from '../new-ticket.js';
+import { click, focused, listItem, ids, mount, part, parts, recordEvents, respond, settle, shadow, stubApi, text } from './support.js';
+
+process.env['TZ'] = 'UTC';
+const NOW = new Date('2026-12-26T12:00:00.000Z');
+const MINUTE = 60_000;
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: NOW });
+});
+
+afterEach(() => {
+  document.body.replaceChildren();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+const update = (n: number, stage: CustomerBulletin['stage'], at: string, body: string, edited = false): CustomerBulletin['updates'][number] => ({
+  id: `0198f0c1-7b2e-7c3a-9d41-5a6e2f8b1e0${n}`,
+  stage,
+  text: body,
+  at,
+  edited,
+});
+
+const down: CustomerBulletin = {
+  id: '0198f0c1-7b2e-7c3a-9d41-5a6e2f8b1f01',
+  kind: 'INCIDENT',
+  title: 'No se puede ingresar',
+  stage: 'IDENTIFIED',
+  components: [
+    { name: 'Ingreso', groupName: null, impact: 'DOWN' },
+    { name: 'App Onsite', groupName: null, impact: 'DEGRADED' },
+  ],
+  startedAt: '2026-12-26T09:12:00.000Z',
+  publishedAt: '2026-12-26T09:12:00.000Z',
+  closedAt: null,
+  updates: [update(2, 'IDENTIFIED', '2026-12-26T10:40:00.000Z', 'Encontramos la causa.', true), update(1, 'INVESTIGATING', '2026-12-26T09:12:00.000Z', 'Estamos buscando <b>la causa</b>.')],
+};
+
+const slow: CustomerBulletin = {
+  ...down,
+  id: '0198f0c1-7b2e-7c3a-9d41-5a6e2f8b1f02',
+  title: 'Los reportes tardan',
+  stage: 'MONITORING',
+  components: [{ name: 'Reportes', groupName: 'iBuilder', impact: 'DEGRADED' }],
+  updates: [update(3, 'MONITORING', '2026-12-26T11:05:00.000Z', 'Vemos una mejora.')],
+};
+
+const resolved: CustomerBulletin = {
+  ...down,
+  id: '0198f0c1-7b2e-7c3a-9d41-5a6e2f8b1f03',
+  title: 'No llegaban los correos',
+  stage: 'RESOLVED',
+  closedAt: '2026-12-26T11:17:00.000Z',
+  updates: [update(4, 'RESOLVED', '2026-12-26T11:17:00.000Z', 'Ya funciona.')],
+};
+
+const listed = (...items: unknown[]) => respond.json({ items });
+const tickets = respond.json({ items: [listItem(ids.a, 'OBR-1', '2026-12-20T10:00:00.000Z')], nextCursor: null });
+const stub = (bulletins: ReturnType<typeof respond.json> | ReturnType<typeof respond.json>[]) =>
+  stubApi({ 'GET /v1/me/bulletins': bulletins, 'GET /v1/me/tickets': tickets });
+const home = (attributes: Record<string, string> = {}) => mount<TasukeMyTickets>('tasuke-my-tickets', { layout: 'home', ...attributes });
+const form = (attributes: Record<string, string> = {}) => mount<TasukeNewTicket>('tasuke-new-ticket', attributes);
+async function tick(element: { updateComplete: Promise<boolean> }, ms = MINUTE): Promise<void> {
+  vi.advanceTimersByTime(ms);
+  await settle(element);
+}
+const news = (element: Element) => text(part(element, 'bulletin-news'));
+const card = (element: Element) => part(element, 'bulletin-card');
+
+describe('the incidents on the home', () => {
+  it('shows the first open incident above «Nueva consulta»: worst impact, last update, title, components and «Ver novedades»', async () => {
+    const api = stub(listed(down));
+    const element = await home();
+    expect(api.bulletinCalls).toHaveLength(1);
+    const section = part(element, 'bulletins') as HTMLElement;
+    expect(section.getAttribute('aria-label')).toBe('Estado del servicio');
+    expect(text(part(element, 'bulletin-impact'))).toBe('Caído');
+    expect(text(part(element, 'bulletin-stage'))).toBe('Identificado, 10:40');
+    expect(text(part(element, 'bulletin-title'))).toBe('No se puede ingresar');
+    expect(text(part(element, 'bulletin-components'))).toBe('Ingreso, App Onsite');
+    expect(text(part(element, 'bulletin-text'))).toBe('Encontramos la causa.');
+    expect(text(part(element, 'bulletin-open'))).toBe('Ver novedades');
+    const newTicket = part(element, 'new-ticket') as HTMLElement;
+    expect(section.compareDocumentPosition(newTicket) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('keeps «Nueva consulta» right after them for a customer with no requests yet', async () => {
+    stubApi({ 'GET /v1/me/bulletins': listed(down), 'GET /v1/me/tickets': respond.json({ items: [], nextCursor: null }) });
+    const element = await home();
+    const homeCard = part(element, 'home-card') as HTMLElement;
+    expect(homeCard.firstElementChild).toBe(part(element, 'new-ticket'));
+  });
+
+  it('keeps «Nueva consulta» right after them, before the request that waits for the customer', async () => {
+    const waiting = { items: [listItem(ids.b, 'OBR-1042', '2026-10-13T10:00:00.000Z', null, { statusCategory: 'WAITING_CUSTOMER' })], nextCursor: null };
+    stubApi({ 'GET /v1/me/bulletins': listed(down), 'GET /v1/me/tickets': respond.json(waiting) });
+    const homeCard = part(await home(), 'home-card') as HTMLElement;
+    expect([...homeCard.children].map((child) => child.getAttribute('part'))).toEqual(['new-ticket', 'waiting-ticket']);
+    stubApi({ 'GET /v1/me/bulletins': listed(), 'GET /v1/me/tickets': respond.json(waiting) });
+    expect((part(await home(), 'home-card') as HTMLElement).lastElementChild?.getAttribute('part')).toBe('new-ticket');
+  });
+
+  it('collapses every other open incident into a line, and names the group of a component when the API gives it', async () => {
+    stub(listed(down, slow));
+    const element = await home();
+    expect(parts(element, 'bulletin-card')).toHaveLength(1);
+    const line = part(element, 'bulletin-line') as HTMLElement;
+    expect(line.tagName).toBe('BUTTON');
+    expect(text(line)).toContain('Los reportes tardan');
+    expect(text(line)).toContain('Con problemas');
+    await click(element, line);
+    expect(text(part(element, 'bulletin-components'))).toBe('iBuilder · Reportes');
+  });
+
+  it('draws an incident resolved in the last 24 hours as one line that opens its detail', async () => {
+    stub(listed(resolved));
+    const element = await home();
+    expect(card(element)).toBeNull();
+    const line = part(element, 'bulletin-resolved') as HTMLElement;
+    expect(text(line)).toBe('No llegaban los correos Resuelto a las 11:17');
+    await click(element, line);
+    expect(text(part(element, 'bulletin-detail'))).toContain('Ya funciona.');
+  });
+
+  it('says the day when it was not today', async () => {
+    stub(listed({ ...down, updates: [update(2, 'IDENTIFIED', '2026-12-25T23:10:00.000Z', 'x')] }, { ...resolved, closedAt: '2026-12-25T22:00:00.000Z' }));
+    const element = await home();
+    expect(text(part(element, 'bulletin-stage'))).toBe('Identificado, 25 dic, 23:10');
+    expect(text(part(element, 'bulletin-resolved'))).toContain('Resuelto el 25 dic a las 22:00');
+  });
+
+  it('writes in English', async () => {
+    stub(listed(down));
+    const element = await home({ lang: 'en' });
+    expect(text(part(element, 'bulletin-impact'))).toBe('Down');
+    expect(text(part(element, 'bulletin-open'))).toBe('See updates');
+  });
+
+  it('shows in the full list a host embeds by itself', async () => {
+    stub(listed(down));
+    const element = await mount<TasukeMyTickets>('tasuke-my-tickets');
+    expect(card(element)).not.toBeNull();
+  });
+
+  it('works through a group key', async () => {
+    const api = stub(listed(down));
+    const element = await home({ 'group-key': 'grp-1' });
+    expect(api.bulletinCalls).toHaveLength(1);
+    expect(card(element)).not.toBeNull();
+  });
+
+  it('renders the text as text, never as HTML', async () => {
+    stub(listed({ ...down, updates: [down.updates[1]] }));
+    const element = await home();
+    expect(text(part(element, 'bulletin-text'))).toBe('Estamos buscando <b>la causa</b>.');
+    expect(shadow(element).querySelector('b')).toBeNull();
+  });
+
+  it('tolerates a stage and an impact it does not know, and leaves out a kind it does not know', async () => {
+    stub(listed({ ...down, stage: 'NEW_STAGE', components: [{ name: 'Ingreso', groupName: null, impact: 'NEW_IMPACT' }], updates: [{ ...down.updates[0], stage: 'NEW_STAGE' }] }, { ...slow, kind: 'MAINTENANCE' }));
+    const element = await home();
+    expect(text(part(element, 'bulletin-impact'))).toBe('Incidente');
+    expect(text(part(element, 'bulletin-stage'))).toBe('10:40');
+    expect(part(element, 'bulletin-line')).toBeNull();
+  });
+
+  it.each([
+    ['a refusal', () => respond.problem(403, 'FORBIDDEN')],
+    ['a 401', () => respond.problem(401, 'CUSTOMER_AUTHENTICATION_FAILED')],
+    ['an API without the route', () => respond.problem(404, 'NOT_FOUND')],
+    ['another shape', () => respond.json({ bulletins: [] })],
+    ['an item of another shape', () => respond.json({ items: [{ id: 'x' }] })],
+  ])('shows nothing and says nothing on %s', async (_, answer) => {
+    stub(answer());
+    const element = await home();
+    expect(part(element, 'bulletins')).toBeNull();
+    expect(news(element)).toBe('');
+    expect(part(element, 'error')).toBeNull();
+    expect(part(element, 'new-ticket')).not.toBeNull();
+  });
+
+  it('keeps what was on screen until a reading succeeds', async () => {
+    stub([listed(down), respond.problem(500, 'INTERNAL'), listed()]);
+    const element = await home();
+    await tick(element);
+    expect(card(element)).not.toBeNull();
+    await tick(element);
+    expect(card(element)).toBeNull();
+  });
+
+  it('reads again every minute while on the page, and not while its panel is closed', async () => {
+    const api = stub(listed(down));
+    const element = await home();
+    await tick(element);
+    expect(api.bulletinCalls).toHaveLength(2);
+    Object.defineProperty(element, 'checkVisibility', { configurable: true, value: () => false });
+    await tick(element);
+    expect(api.bulletinCalls).toHaveLength(2);
+    element.remove();
+    vi.advanceTimersByTime(MINUTE * 3);
+    expect(api.bulletinCalls).toHaveLength(2);
+  });
+
+  it('announces a new incident once, never again on each poll, and nothing for a resolved one', async () => {
+    stub([listed(down, resolved), listed(down), listed(slow, down)]);
+    const element = await home();
+    const region = part(element, 'bulletin-news') as HTMLElement;
+    expect(region.getAttribute('role')).toBe('status');
+    expect(news(element)).toBe('Aviso de servicio: No se puede ingresar. Caído.');
+    const seen: string[] = [];
+    new MutationObserver(() => seen.push(news(element))).observe(region, { childList: true, characterData: true, subtree: true });
+    await tick(element);
+    expect(seen).toEqual([]);
+    await tick(element);
+    expect(news(element)).toBe('Aviso de servicio: Los reportes tardan. Con problemas.');
+  });
+
+  it('opens the detail with focus on its title, the updates newest first, and goes back where it was', async () => {
+    const events = recordEvents('tasuke:bulletin-opened', 'tasuke:bulletin-closed', 'tasuke:new-ticket-requested');
+    stub(listed(down));
+    const element = await home();
+    await click(element, part(element, 'bulletin-open'));
+    expect(focused(element)).toBe(part(element, 'bulletin-title'));
+    expect(text(part(element, 'bulletin-since'))).toBe('Desde las 09:12');
+    expect(parts(element, 'bulletin-update').map((item) => text(item))).toEqual([
+      'Identificado 10:40 Editada Encontramos la causa.',
+      'Investigando 09:12 Estamos buscando <b>la causa</b>.',
+    ]);
+    expect(part(element, 'new-ticket')).toBeNull();
+    await click(element, part(element, 'bulletin-request'));
+    await click(element, part(element, 'bulletin-back'));
+    expect(focused(element)).toBe(part(element, 'bulletin-open'));
+    expect(events.map((event) => event.type)).toEqual(['tasuke:bulletin-opened', 'tasuke:new-ticket-requested', 'tasuke:bulletin-closed']);
+  });
+});
+
+describe('the incidents over a new request', () => {
+  it('draws one line per open incident that opens in place, and nothing of the resolved ones', async () => {
+    stub(listed(down, slow, resolved));
+    const element = await form();
+    const lines = parts(element, 'bulletin-toggle');
+    expect(lines.map((line) => text(line))).toEqual(['No se puede ingresar Caído. Identificado, 10:40', 'Los reportes tardan Con problemas. En observación, 11:05']);
+    expect(part(element, 'bulletin-resolved')).toBeNull();
+    expect(lines[0]?.getAttribute('aria-expanded')).toBe('false');
+    expect(part(element, 'bulletin-text')).toBeNull();
+    await click(element, lines[0]);
+    expect(lines[0]?.getAttribute('aria-expanded')).toBe('true');
+    expect(text(part(element, 'bulletin-text'))).toBe('Encontramos la causa.');
+    expect(shadow(element).querySelector(`#${lines[0]?.getAttribute('aria-controls') ?? 'none'}`)).not.toBeNull();
+    await click(element, lines[0]);
+    expect(part(element, 'bulletin-text')).toBeNull();
+    expect(shadow(element).querySelector('input[type="checkbox"]')).toBeNull();
+  });
+
+  it('keeps what was typed and the focus when incidents arrive, change and open', async () => {
+    stub([respond.problem(500, 'INTERNAL'), listed(down), listed(slow, down)]);
+    const element = await form();
+    const message = shadow(element).querySelector('textarea') as HTMLTextAreaElement;
+    message.value = 'No puedo entrar';
+    message.dispatchEvent(new Event('input'));
+    message.focus();
+    await tick(element);
+    expect(parts(element, 'bulletin-toggle')).toHaveLength(1);
+    await click(element, part(element, 'bulletin-toggle'));
+    await tick(element);
+    expect(shadow(element).querySelector('textarea')).toBe(message);
+    expect(message.value).toBe('No puedo entrar');
+    expect(parts(element, 'bulletin-toggle')).toHaveLength(2);
+    expect(part(element, 'submit')?.getAttribute('aria-disabled')).toBe('false');
+  });
+
+  it('keeps the focus where it was on a poll', async () => {
+    stub([listed(down), listed(slow, down)]);
+    const element = await form();
+    const subject = shadow(element).querySelector('input#subject') as HTMLInputElement;
+    subject.focus();
+    await tick(element);
+    expect(focused(element)).toBe(subject);
+  });
+});
+
+describe('the incidents in the launcher', () => {
+  const view = <T extends Element>(element: TasukeLauncher, tag: string) => shadow(element).querySelector(tag) as unknown as T & { updateComplete: Promise<boolean> };
+  async function open(): Promise<TasukeLauncher> {
+    const element = await mount<TasukeLauncher>('tasuke-launcher');
+    await click(element, part(element, 'launcher-button'));
+    await settle(element);
+    return element;
+  }
+
+  it('titles the detail «Estado del servicio» with Back, which returns to the home, and «Abrir una consulta» opens the form', async () => {
+    stub(listed(down));
+    const element = await open();
+    const list = view<TasukeMyTickets>(element, 'tasuke-my-tickets');
+    await click(list, part(list, 'bulletin-open'));
+    await settle(element);
+    expect(text(part(element, 'title'))).toBe('Estado del servicio');
+    expect(part(element, 'greeting')).toBeNull();
+    expect(part(list, 'bulletin-back')).toBeNull(); // the header's Back is the only one
+    await click(element, part(element, 'back'));
+    await settle(list);
+    expect(text(part(element, 'title'))).toBe('Soporte');
+    expect(focused(list)).toBe(part(list, 'bulletin-open'));
+
+    await click(list, part(list, 'bulletin-open'));
+    await click(list, part(list, 'bulletin-request'));
+    await settle(element);
+    expect(text(part(element, 'title'))).toBe('Nueva consulta');
+    const request = view<TasukeNewTicket>(element, 'tasuke-new-ticket');
+    await settle(request);
+    expect(parts(request, 'bulletin-toggle')).toHaveLength(1);
+  });
+
+  it('shows them on the home and not over «Ver todas tus consultas»', async () => {
+    stub(listed(down));
+    const element = await open();
+    const list = view<TasukeMyTickets>(element, 'tasuke-my-tickets');
+    expect(part(list, 'bulletin-card')).not.toBeNull();
+    await click(list, part(list, 'all-tickets'));
+    await settle(element);
+    const all = view<TasukeMyTickets>(element, 'tasuke-my-tickets');
+    await settle(all);
+    expect(part(all, 'bulletins')).toBeNull();
+  });
+});

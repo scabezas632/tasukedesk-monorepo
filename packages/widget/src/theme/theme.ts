@@ -429,3 +429,23 @@ export const theme = css`
     }
   }
 `;
+
+/**
+ * The tints of the incidents of the service (ADR-0173 §4), for the elements that show them: a function, so a bundle that never shows one (the academy) does not carry
+ * them. Each is mixed from a hue, the surface and the ink, so it follows the theme and a product's own ink and surface; the light values are those of the approved
+ * design. Ink and the muted mix on each tint read at 4.5:1 or more (`__tests__/themes.spec.ts`).
+ */
+export const serviceColors = () => css`
+  :host {
+    --_warn: #c2621a;
+    --_warn-tint: color-mix(in srgb, #f1860c 14%, var(--_surface));
+    --_warn-line: color-mix(in srgb, var(--_warn) 92%, var(--_ink));
+    --_warn-icon: color-mix(in srgb, var(--_warn) 80%, var(--_ink));
+    --_warn-muted: color-mix(in srgb, var(--_ink) 75%, var(--_warn-tint));
+    --_calm: #228a4c;
+    --_calm-tint: color-mix(in srgb, #199b41 10%, var(--_surface));
+    --_calm-line: color-mix(in srgb, var(--_calm) 92%, var(--_ink));
+    --_calm-icon: color-mix(in srgb, var(--_calm) 80%, var(--_ink));
+    --_calm-muted: color-mix(in srgb, var(--_ink) 75%, var(--_calm-tint));
+  }
+`;

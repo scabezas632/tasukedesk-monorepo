@@ -16,6 +16,8 @@ import type {
   CustomerAlias,
   CustomerAliasList,
   CustomerAttachmentRules,
+  CustomerBulletin,
+  CustomerBulletinList,
   CustomerForm,
   CustomerMessageCreated,
   CustomerTicketList,
@@ -101,6 +103,69 @@ interface Caller {
   readonly followsCompany: boolean;
   readonly group: boolean;
   readonly hostOptions: FakeHostOptions;
+}
+
+/** ADR-0173: the incidents a scenario can publish, by name. None is published until `/__fake/bulletins` says so. */
+export type FakeIncident = 'open' | 'second' | 'resolved';
+
+const minutesBefore = (now: Date, minutes: number): string => new Date(now.getTime() - minutes * 60_000).toISOString();
+
+/** A fictional incident as `GET /v1/me/bulletins` answers it, with times shortly before `now`; its updates newest first. */
+export function demoBulletin(name: FakeIncident, now: Date): CustomerBulletin {
+  const incident = (
+    id: string,
+    title: string,
+    components: CustomerBulletin['components'],
+    updates: ReadonlyArray<readonly [CustomerBulletin['stage'], number, string]>,
+    closedAt: string | null = null,
+  ): CustomerBulletin => {
+    const startedAt = minutesBefore(now, updates.at(-1)?.[1] ?? 0);
+    return {
+      id,
+      kind: 'INCIDENT',
+      title,
+      stage: updates[0]?.[0] ?? 'INVESTIGATING',
+      components,
+      startedAt,
+      publishedAt: startedAt,
+      closedAt,
+      updates: updates.map(([stage, minutes, text], index) => ({ id: `${id.slice(0, -2)}${index + 10}`, stage, text, at: minutesBefore(now, minutes), edited: false })),
+    };
+  };
+  switch (name) {
+    case 'open':
+      return incident(
+        '0198f0c1-7b2e-7c3a-9d41-5a6e2f8b2a01',
+        'No se puede ingresar a Obralia',
+        [
+          { name: 'Ingreso', groupName: null, impact: 'DOWN' },
+          { name: 'App de obra', groupName: null, impact: 'DEGRADED' },
+        ],
+        [
+          ['IDENTIFIED', 10, 'Encontramos la causa: un cambio en el servicio de ingreso. Estamos volviendo a la versión anterior.'],
+          ['INVESTIGATING', 60, 'La app de obra también tarda en abrir. Seguimos buscando la causa.'],
+          ['INVESTIGATING', 98, 'Algunas personas no pueden ingresar desde la web ni desde la app. Estamos buscando la causa.'],
+        ],
+      );
+    case 'second':
+      return incident(
+        '0198f0c1-7b2e-7c3a-9d41-5a6e2f8b2b01',
+        'Los informes semanales tardan más de lo habitual',
+        [{ name: 'Informes', groupName: null, impact: 'DEGRADED' }],
+        [['MONITORING', 5, 'Vemos una mejora y seguimos observando.']],
+      );
+    case 'resolved':
+      return incident(
+        '0198f0c1-7b2e-7c3a-9d41-5a6e2f8b2c01',
+        'No llegaban los correos de aviso',
+        [{ name: 'Notificaciones', groupName: null, impact: 'DEGRADED' }],
+        [
+          ['RESOLVED', 20, 'Los correos vuelven a llegar.'],
+          ['INVESTIGATING', 140, 'Algunos correos de aviso no llegan.'],
+        ],
+        minutesBefore(now, 20),
+      );
+  }
 }
 
 /**
@@ -228,6 +293,8 @@ export class FakeApi {
   private revokedTokens = new Set<string>();
   /** `/__fake/form`: the form each customer's widget reads (ADR-0118 §10), by customer, so parallel tests never share one; none is an empty form. */
   private readonly forms = new Map<string, CustomerForm>();
+  /** `/__fake/bulletins`: the incidents published for each customer's widget, by customer like the forms; none is nothing published. */
+  private readonly bulletins = new Map<string, readonly CustomerBulletin[]>();
   private readonly options: FakeApiOptions;
   private readonly academy: FakeAcademy;
   private readonly prefix: string;
@@ -259,6 +326,7 @@ export class FakeApi {
       }
       if (/ \/v1\/me\/(?:academy|article|certificates|exams|learning-paths)/.test(route)) return await this.articles(route, caller, request, response);
       if (/ \/v1\/me\/company-progress/.test(route)) return this.company(route, caller, response, url.searchParams);
+      if (route === 'GET /v1/me/bulletins') return send(response, 200, { items: [...(this.bulletins.get(customer) ?? [])] } satisfies CustomerBulletinList);
       if (route === 'GET /v1/me/form') return send(response, 200, this.form(caller));
       if (route === 'GET /v1/me/attachments/rules') {
         const { extensions, ...limits } = CUSTOMER_ATTACHMENT_RULES;
@@ -303,12 +371,24 @@ export class FakeApi {
       this.seenTokens.clear();
       this.revokedTokens = new Set();
       this.forms.clear();
+      this.bulletins.clear();
       return send(response, 204);
     }
     if (url.pathname === '/__fake/form') {
       const customer = body['customer'];
       if (typeof customer !== 'string') return send(response, 422);
       this.forms.set(customer, body['form'] as CustomerForm);
+      return send(response, 204);
+    }
+    if (url.pathname === '/__fake/bulletins') {
+      const customer = body['customer'];
+      if (typeof customer !== 'string') return send(response, 422);
+      // The open ones first, then the resolved ones, as the API orders them.
+      const incidents = (Array.isArray(body['incidents']) ? body['incidents'] : []) as FakeIncident[];
+      this.bulletins.set(
+        customer,
+        incidents.map((name) => demoBulletin(name, this.now())),
+      );
       return send(response, 204);
     }
     if (url.pathname === '/__fake/certificates/annul') {

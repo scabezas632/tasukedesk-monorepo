@@ -2,7 +2,7 @@
 export type { ArticleReadDetail } from './elements/article-reader.js';
 export { TasukeLauncher } from './elements/launcher.js';
 export { TasukeMyTickets } from './elements/my-tickets.js';
-export type { TicketSelectedDetail } from './elements/my-tickets.js';
+export type { BulletinOpenedDetail, TicketSelectedDetail } from './elements/my-tickets.js';
 export { TasukeNewTicket } from './elements/new-ticket.js';
 export type { TicketCreatedDetail } from './elements/new-ticket.js';
 export { TasukeTicketThread } from './elements/ticket-thread.js';

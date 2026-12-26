@@ -56,3 +56,11 @@ export function formatTime(iso: string, locale: Locale, timeZone?: string): stri
   if (Number.isNaN(date.getTime())) return '';
   return new Intl.DateTimeFormat(TAGS[locale], { hour: '2-digit', minute: '2-digit', ...(timeZone === undefined ? {} : { timeZone }) }).format(date);
 }
+
+/** Whether a date falls on the day of `now`, in the reader's time zone unless one is given. */
+export function isSameDay(iso: string, now: Date, timeZone?: string): boolean {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return false;
+  const day = new Intl.DateTimeFormat('en-US', { year: 'numeric', month: 'numeric', day: 'numeric', ...(timeZone === undefined ? {} : { timeZone }) });
+  return day.format(date) === day.format(now);
+}

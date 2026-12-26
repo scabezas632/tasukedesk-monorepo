@@ -201,6 +201,8 @@ Every colour, font and radius is written in `src/theme/theme.ts`. The colour tes
 
 **The Mixed-Neutral Rule.** Every grey, the ground included, is a `color-mix` of ink and surface. A host or product that changes ink or surface re-tints the whole structure. Don't add a literal grey.
 
+**The Service-State Rule** (ADR-0173 §4). An incident of the service is the one thing on a tint of its own: orange while it is open, green once resolved, in the cards and rows of the home, over «Nueva consulta» and in the pill of its detail. It always says its state in words beside an icon («Caído» with a crossed circle, «Con problemas» with a triangle, «Resuelto» with a check). The tints (`serviceColors` in `theme.ts`) are mixed from a hue, ink and surface, so they follow the theme and the product's colours; `themes.spec.ts` asserts their contrast in both themes. No other part of the widget uses them.
+
 **The One Stamp Rule.** Vermilion appears in the solved seal and nowhere else.
 
 **The Honest-Async Rule.** In both variants: public messages only, no agent names, no avatars of people, no presence, no «escribiendo…», no read receipts, no response-time promises.

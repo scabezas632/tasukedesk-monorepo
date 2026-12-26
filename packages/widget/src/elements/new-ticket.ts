@@ -4,6 +4,8 @@ import { css, html, nothing } from 'lit';
 import type { PropertyValues, TemplateResult } from 'lit';
 import { live } from 'lit/directives/live.js';
 import { errorKeyOf } from '../api/error-copy.js';
+import { BulletinFeed } from './bulletin-feed.js';
+import { bulletinStyles, renderFormBulletins, renderNews } from './bulletin-view.js';
 import type { WidgetApi } from '../api/widget-api.js';
 import { currentSystemContext } from '../context/system-context.js';
 import type { MessageKey } from '../i18n/messages.js';
@@ -99,6 +101,7 @@ const FIELD_ERROR: Readonly<Record<Field, MessageKey>> = { subject: 'newTicket.i
 export class TasukeNewTicket extends TasukeElement {
   static override styles = [
     theme,
+    ...bulletinStyles(),
     attachmentStyles,
     customFieldStyles,
     markdownStyles,
@@ -332,6 +335,9 @@ export class TasukeNewTicket extends TasukeElement {
   declare private fieldErrors: Readonly<Record<string, MessageKey>>;
   /** The latest read of the form: only its answer lands. */
   private formRead: object | undefined;
+  /** The incidents of the service, said over the form (ADR-0173 §4), and those the customer opened. */
+  private readonly bulletins = new BulletinFeed(this, () => true);
+  private readonly openBulletins = new Set<string>();
   /** The files of the request being written (ADR-0111 §6). */
   private readonly files = new AttachmentDraft(this);
   /** The articles offered for the request, and the one open in place of the form (ADR-0170 §4). */
@@ -372,6 +378,8 @@ export class TasukeNewTicket extends TasukeElement {
     this.catalog = { kind: 'none' };
     this.resetFields();
     this.forgetArticles();
+    this.openBulletins.clear();
+    this.bulletins.connect(api);
     if (api === undefined) return;
     if (this.forGroup) {
       const known = api.knownAliases;
@@ -396,6 +404,16 @@ export class TasukeNewTicket extends TasukeElement {
         if (this.api === api) this.catalog = { kind: 'failed', reason: errorKeyOf(error) };
       },
     );
+  }
+
+  /** Reads the incidents again, as when the panel is opened again on a form left open. */
+  refreshBulletins(): Promise<void> {
+    return this.bulletins.read();
+  }
+
+  private toggleBulletin(id: string): void {
+    if (!this.openBulletins.delete(id)) this.openBulletins.add(id);
+    this.requestUpdate();
   }
 
   private showTopics(topics: readonly CustomerTopic[]): void {
@@ -818,14 +836,14 @@ export class TasukeNewTicket extends TasukeElement {
     if (this.sent !== undefined) return this.renderSent(this.sent);
     if (this.resolved) return this.renderResolved();
     const actions = { answer: (resolved: boolean) => void this.answerArticle(resolved), back: () => void this.closeArticle() };
-    return html`${this.renderForm()}${renderArticle(this, this.reader, this.message.trim() || this.subject, actions)}`;
+    return html`${this.renderForm()}${renderArticle(this, this.reader, this.message.trim() || this.subject, actions)}${renderNews(this, this.bulletins.fresh)}`;
   }
 
   /** The form stays in the page, hidden, while an article is open: nothing of it is lost. */
   private renderForm(): TemplateResult {
     return html`<form part="form" novalidate aria-labelledby="title" ?hidden=${this.reader.open !== undefined} @submit=${(event: Event) => void this.submit(event)}>
       <h2 id="title" class=${this.inPanel ? 'visually-hidden' : ''}>${this.t('newTicket.title')}</h2>
-      ${this.renderFound()} ${this.renderTopic()} ${this.renderCustomFields()}
+      ${renderFormBulletins(this, this.bulletins.items, this.openBulletins, (id) => this.toggleBulletin(id))} ${this.renderFound()} ${this.renderTopic()} ${this.renderCustomFields()}
       <section class="card" part="message-card">
         <div class="field">
           <label for="subject">${this.t('newTicket.subject')} <span class="optional">${this.t('newTicket.optional')}</span></label>

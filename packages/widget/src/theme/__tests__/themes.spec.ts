@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { theme } from '../theme.js';
+import { serviceColors, theme } from '../theme.js';
 
 type Rgb = readonly [number, number, number];
 
@@ -198,4 +198,34 @@ describe('themes', () => {
     expect(value(light, '--_shadow-ink')).toBe('var(--_ink)');
     expect(value(dark, '--_shadow-ink')).toBe('#000000');
   });
+});
+
+// ADR-0173 §4: the tints of the incidents of the service, read from what ships, over the ink and surface of each theme.
+describe('the tints of the incidents', () => {
+  const service = serviceColors().cssText;
+  const of = (token: string): string => value(service, token);
+  /** A token of the service's sheet: a hex, or a mix of two of the tokens or a hex, as the sheet writes them. */
+  const resolve = (token: string, base: Readonly<Record<string, Rgb>>): Rgb => {
+    const known = base[token];
+    if (known !== undefined) return known;
+    const declaration = of(token);
+    if (declaration.startsWith('#')) return rgb(declaration);
+    const found = /^color-mix\(in srgb, (#[0-9a-f]{6}|var\((--_[\w-]+)\)) (\d+)%, var\((--_[\w-]+)\)\)$/i.exec(declaration);
+    if (found === null) throw new Error(`${token}: ${declaration}`);
+    const first = found[2] === undefined ? rgb(found[1] as string) : resolve(found[2], base);
+    return mix(first, resolve(found[4] as string, base), Number(found[3]) / 100);
+  };
+
+  for (const [name, opening] of [['light', ':host'], ['dark', DARK_SELECTOR]] as const) {
+    it(`read in ${name}: text at 4.5:1 and icons at 3:1`, () => {
+      const colors = palette(declarations(opening), declarations(opening));
+      const base = { '--_ink': colors.ink, '--_surface': colors.surface };
+      for (const kind of ['warn', 'calm'] as const) {
+        const tint = resolve(`--_${kind}-tint`, base);
+        expect(contrast(colors.ink, tint), `ink on ${kind}`).toBeGreaterThanOrEqual(TEXT);
+        expect(contrast(resolve(`--_${kind}-muted`, base), tint), `muted on ${kind}`).toBeGreaterThanOrEqual(TEXT);
+        expect(contrast(resolve(`--_${kind}-icon`, base), tint), `icon on ${kind}`).toBeGreaterThanOrEqual(GRAPHIC);
+      }
+    });
+  }
 });
