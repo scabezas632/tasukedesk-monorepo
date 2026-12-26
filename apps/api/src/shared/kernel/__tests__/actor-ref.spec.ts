@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { actorSummary, hasAtLeast, isGroupContact, isProductRole, isScope, isTenantAdmin, isWorkingProductRole, knowledgeRoleIn, roleIn, SCOPES, WORKING_PRODUCT_ROLES } from '../actor-ref.js';
+import { actorSummary, hasAtLeast, isGroupContact, isProductRole, isScope, isTenantAdmin, isWorkingProductRole, knowledgeRoleIn, mayPublishBulletins, roleIn, SCOPES, WORKING_PRODUCT_ROLES } from '../actor-ref.js';
 import type { ActorRef, ProductRole } from '../actor-ref.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
@@ -104,6 +104,28 @@ describe('isTenantAdmin (ADR-0030: the administrator of the organization)', () =
       { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'scheduler' },
     ];
     for (const actor of others) expect(isTenantAdmin(actor)).toBe(false);
+  });
+});
+
+describe('mayPublishBulletins (ADR-0173 §9: the role «Publicador» of the organization)', () => {
+  const agent = (over: Partial<AgentActor>): AgentActor => ({ ...anAgent([]), ...over });
+
+  it.each<[string, ActorRef, boolean]>([
+    ['who holds the role', agent({ bulletinPublisher: true }), true],
+    ['the administrator of the organization', agent({ tenantAdmin: true }), true],
+    ['an administrator of a product', anAgent([{ productId: 'p', role: 'PRODUCT_ADMIN' }]), false],
+    ['an agent whose mark is off', agent({ bulletinPublisher: false }), false],
+    ['a customer', { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: 'c', productId: 'p', companyScope: false }, false],
+    ['an API key', { type: 'SERVICE', tenantId: TEST_TENANT_ID, productId: 'p', apiKeyId: 'k', scopes: [] }, false],
+    ['the system', { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'scheduler' }, false],
+  ])('for %s', (_, actor, expected) => {
+    expect(mayPublishBulletins(actor)).toBe(expected);
+  });
+
+  it('gives no role in any product, neither in Desk nor in Dojo', () => {
+    const publisher = agent({ bulletinPublisher: true });
+    expect(roleIn(publisher, 'p').isNone()).toBe(true);
+    expect(knowledgeRoleIn(publisher, 'p').isNone()).toBe(true);
   });
 });
 

@@ -97,6 +97,11 @@ export type ActorRef =
        * `knowledgeRoleIn`; no policy of Desk looks at it.
        */
       readonly knowledgeMemberships?: ReadonlyArray<KnowledgeMembership>;
+      /**
+       * ADR-0173 §9: the role «Publicador» of Shirase. It belongs to the organization, not to a product, and opens no ticket, contact or configuration. Absent: not
+       * held. Read it with `mayPublishBulletins`; no policy of Desk or Dojo looks at it.
+       */
+      readonly bulletinPublisher?: boolean;
       readonly teamIds: readonly string[];
       /**
        * ADR-0131 §1: present only when the agent came through a personal access token (then `tenantAdmin` is always false). Absent for the panel session and the token
@@ -164,6 +169,11 @@ export function isGroupContact(actor: ProductContactRef | GroupContactRef): acto
 /** ADR-0030: whether the actor is the administrator of its organization. Only an agent can be; the mark adds no product role (ADR-0017). */
 export function isTenantAdmin(actor: ActorRef): boolean {
   return actor.type === 'AGENT' && actor.tenantAdmin;
+}
+
+/** ADR-0173 §9: whether the actor may publish bulletins: it holds the role «Publicador», or administers the organization. */
+export function mayPublishBulletins(actor: ActorRef): boolean {
+  return actor.type === 'AGENT' && (actor.tenantAdmin || actor.bulletinPublisher === true);
 }
 
 /** ADR-0131 §1: whether the actor is an agent that came through a personal access token. */
