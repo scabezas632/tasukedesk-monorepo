@@ -8,6 +8,7 @@
   - Un artículo tiene una versión por idioma, y no hay un artículo suelto por cada uno (§1).
   - Un artículo sin versión en el idioma del cliente se muestra en español, con la marca «En español». No se oculta (§2).
   - Cada artículo lleva un selector de idioma con la bandera: España para «Español» y Estados Unidos para «English» (§3).
+  - Ese selector es una lista que se abre, y no un botón por idioma, para que sirva igual cuando haya más (§3).
   - El idioma se preselecciona en este orden: lo que eligió el cliente, el que pasa el producto y el del navegador (§2).
   - Cada idioma se publica por separado, y el panel marca «Por actualizar» el que quedó atrás (§4).
   - Hay un solo examen, con sus textos en cada idioma. Se muestra en inglés cuando está todo traducido (§6).
