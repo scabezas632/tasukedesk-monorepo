@@ -147,7 +147,7 @@ export class BulletinsController {
     return orProblem(await this.publishBulletin.execute({ actor, bulletinId: path.id, version: body.expectedVersion }));
   }
 
-  /** The title and the components of an open bulletin. */
+  /** The title and the components of an open bulletin; of a resolved one, its title. */
   @Put(':id')
   @ApiOk(bulletinSavedSchema)
   @ApiProblems(401, 403, 404, 409, 422, 500)

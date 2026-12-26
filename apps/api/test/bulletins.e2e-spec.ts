@@ -3,7 +3,9 @@ import type { Bulletin } from '@tasuke/contracts';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { AGENT_TOKENS } from '../src/identity/identity.tokens.js';
 import type { AgentTokenIssuer } from '../src/identity/application/ports/agent-tokens.js';
+import { CreatePersonalAccessToken } from '../src/identity/application/create-personal-access-token.js';
 import { RegisterAgent } from '../src/identity/application/register-agent.js';
+import { ConfigurePersonalAccessTokensSetting } from '../src/installation/application/personal-access-tokens-setting.js';
 import { configurationWorld } from './support/configuration-world.js';
 import { expectOk } from './support/result.js';
 import { TEST_TENANT_ID } from './support/tenant.js';
@@ -40,7 +42,7 @@ describe('incidents through the app: /v1/bulletins', () => {
 
   it('takes an incident from the draft of an agent to its resolution by a Publicador, with an audit entry for each step', async () => {
     const id = await create(w.agent(w.ada), { components: [], text: '' });
-    expect(w.problem(await send(`${id}/publish`, { expectedVersion: 1 }, 422))).toMatchObject({ code: 'BULLETIN_INCOMPLETE', missing: ['components', 'text'] });
+    expect((await send(`${id}/publish`, { expectedVersion: 1 }, 422)).body).toMatchObject({ code: 'BULLETIN_INCOMPLETE', missing: ['components', 'text'] });
     await w.as(w.http.put(`${bulletins}/${id}/draft`), w.agent(w.ada)).send({ expectedVersion: 1, ...draft() }).expect(200);
     expect((await loginState())?.state).toBe('OPERATIONAL');
 
@@ -108,6 +110,16 @@ describe('incidents through the app: /v1/bulletins', () => {
     const answers = await Promise.all(Array.from({ length: 5 }, (_, i) => w.as(w.http.post(`${bulletins}/${id}/updates`), publisher).send({ expectedVersion: 2, stage: 'IDENTIFIED', text: `aviso ${i}` })));
     expect(answers.map((res) => res.status).sort()).toEqual([200, 409, 409, 409, 409]);
     expect((await read(id)).updates).toHaveLength(2);
+  });
+
+  // ADR-0173 §9: nothing that reaches the customers, and cannot be taken back, is published from a script.
+  it('refuses to publish with the personal token of an administrator of the organization', async () => {
+    const id = await create(publisher);
+    expectOk(await w.app.get(ConfigurePersonalAccessTokensSetting).execute({ actor: admin, enabled: true }));
+    const actor = { type: 'AGENT' as const, tenantId: TEST_TENANT_ID, agentId: w.root, tenantAdmin: false, memberships: [], teamIds: [] };
+    const personal = { Authorization: `Bearer ${expectOk(await w.app.get(CreatePersonalAccessToken).execute({ actor, name: 'script' })).token}` };
+    expect(w.problem(await send(`${id}/publish`, { expectedVersion: 1 }, 403, personal)).code).toBe('BULLETIN_NOT_ALLOWED');
+    expect((await read(id)).publishedAt).toBeNull();
   });
 
   it('archives a deleted component that a bulletin names: the bulletin still says its name', async () => {

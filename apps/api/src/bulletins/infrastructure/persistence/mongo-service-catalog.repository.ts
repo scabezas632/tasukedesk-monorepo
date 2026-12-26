@@ -39,6 +39,12 @@ export class MongoServiceCatalogRepository implements ServiceCatalogRepository {
     return doc === null ? None : Some(toAggregate(doc));
   }
 
+  /** The increment is what makes the two transactions write the same document: the one that loses is run again by `withTransaction`, over what the other left. */
+  async findToName(tenantId: string): Promise<Option<ServiceCatalog>> {
+    const doc = await this.catalogs.findOneAndUpdate({ _id: toBinary(tenantId) }, { $inc: { namings: 1 } });
+    return doc === null ? None : Some(toAggregate(doc));
+  }
+
   /** Throws `TenantIsolationError` for a catalog named after another organization (its id is the tenant's): a bug of the caller, refused before any write. */
   async save(catalog: ServiceCatalog): Promise<Result<void, ConcurrencyError>> {
     const s = catalog.toSnapshot();

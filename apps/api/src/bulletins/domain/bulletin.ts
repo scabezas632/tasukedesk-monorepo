@@ -215,10 +215,10 @@ export class Bulletin extends AggregateRoot<string> {
     return Ok(undefined);
   }
 
-  /** The title and the components of an open one. */
+  /** The title and the components of an open one. Of a resolved one, which the customers still read for a day, only the title. */
   describe(input: BulletinDescription, known: KnownComponent, ctx: DomainContext): Result<void, InvalidBulletinDataError | BulletinNotPublishedError | BulletinClosedError> {
     const open = this.assertOpen();
-    if (open.isErr()) return open;
+    if (open.isErr() && !(open.unwrapErr() instanceof BulletinClosedError && sameComponents(input.components, this.state.components))) return open;
     if (input.components.length === 0) return Err(new InvalidBulletinDataError('components'));
     const parsed = parseDescription(input, this.keeping(known));
     if (parsed.isErr()) return parsed;

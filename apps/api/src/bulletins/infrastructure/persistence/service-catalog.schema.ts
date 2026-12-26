@@ -16,6 +16,8 @@ export interface VisibilityDoc {
 export interface ServiceCatalogDoc extends VersionedDoc {
   /** ADR-0030: stamped by the TenantScopedCollection; the same value as `_id`. */
   tenantId: Binary;
+  /** Counts the writes that named its components, for nothing but to collide with a change of the catalog (`findToName`). Absent: none yet. */
+  namings?: number;
   /** `archived` is absent in what was stored before the first bulletin (ADR-0173 §3): not archived. */
   groups: { id: Binary; name: string; visibility: VisibilityDoc; archived?: boolean }[];
   components: { id: Binary; name: string; description: string | null; groupId: Binary | null; visibility: VisibilityDoc | null; archived?: boolean }[];
@@ -29,6 +31,7 @@ export const ServiceCatalogSchema = new Schema<ServiceCatalogDoc>(
     _id: { type: Schema.Types.UUID, required: true },
     version: { type: Number, required: true },
     tenantId: { type: Schema.Types.UUID, required: true },
+    namings: { type: Number, required: false },
     groups: { type: [new Schema({ id: { type: Schema.Types.UUID, required: true }, name: { type: String, required: true }, visibility: { type: VisibilitySchema, required: true }, archived: { type: Boolean, required: false } }, { _id: false })], required: true },
     components: {
       type: [

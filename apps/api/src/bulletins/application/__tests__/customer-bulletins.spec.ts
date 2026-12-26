@@ -140,6 +140,14 @@ describe('what a customer sees of the bulletins (ADR-0173 §3, §4)', () => {
     expect(catalog.isActive(agile)).toBe(true);
   });
 
+  it('names the group of an archived one beside the components of another system', async () => {
+    const [login, agile] = [component('iBuilder', 'Ingreso', { kind: 'ALL' }), component('Agilice', 'Ingreso', { kind: 'ALL' })];
+    await incident('Falla común', [[login, 'DOWN'], [agile, 'DOWN']]);
+    catalog.deleteComponent(login, true, ctx()).unwrap();
+    catalog.deleteGroup(catalog.toSnapshot().groups[0]!.id, ctx()).unwrap();
+    expect((await seenBy(throughProduct(DESK.id)))[0]?.components.map((c) => c.groupName)).toEqual(['iBuilder', 'Agilice']);
+  });
+
   it('shows nothing of a component that is not in the catalog, nor without a catalog', async () => {
     await incident('Huérfano', [[id('99'), 'DOWN']]);
     expect(await titles(throughProduct(DESK.id))).toEqual([]);

@@ -36,11 +36,11 @@ type Customer = Extract<ActorRef, { type: 'CONTACT' }>;
 /** The widget the customer came through is the one of their token, and nothing the request says changes it. */
 const widgetOf = (actor: Customer): WidgetRef => ('groupId' in actor ? { kind: 'PRODUCT_GROUP', id: actor.groupId } : { kind: 'PRODUCT', id: actor.productId });
 
-function shownIn(bulletin: BulletinSnapshot, widget: WidgetRef, catalog: ServiceCatalog, namesGroups: boolean): CustomerBulletin | undefined {
+function shownIn(bulletin: BulletinSnapshot, widget: WidgetRef, catalog: ServiceCatalog): CustomerBulletin | undefined {
   const { publishedAt, startedAt } = bulletin;
   const components = bulletin.components.flatMap(({ componentId, impact }) => {
     const [visibility, named] = [catalog.effectiveVisibility(componentId), catalog.describe(componentId)];
-    return visibility !== undefined && named !== undefined && isSeenIn(visibility, widget) ? [{ name: named.name, groupName: namesGroups ? named.groupName : null, impact }] : [];
+    return visibility !== undefined && named !== undefined && isSeenIn(visibility, widget) ? [{ name: named.name, groupName: named.groupName, impact }] : [];
   });
   const updates = bulletin.updates.map(({ id, stage, text, at, editedAt }) => ({ id, stage, text, at, edited: editedAt !== null })).reverse();
   const [last] = updates;
@@ -65,7 +65,9 @@ export class ListCustomerBulletins {
     const catalog = await catalogs.findByTenant(actor.tenantId);
     if (catalog.isNone()) return [];
     const widget = widgetOf(actor);
-    const namesGroups = catalog.unwrap().groupsSeenIn(widget) > 1;
-    return [...open, ...resolved].flatMap((bulletin) => shownIn(bulletin, widget, catalog.unwrap(), namesGroups) ?? []);
+    const shown = [...open, ...resolved].flatMap((bulletin) => shownIn(bulletin, widget, catalog.unwrap()) ?? []);
+    // With one group its name says nothing. One archived since counts while a bulletin still names what it had.
+    const groups = new Set([...catalog.unwrap().groupsSeenIn(widget), ...shown.flatMap((bulletin) => bulletin.components.flatMap(({ groupName }) => groupName ?? []))]);
+    return groups.size > 1 ? shown : shown.map((bulletin) => ({ ...bulletin, components: bulletin.components.map((component) => ({ ...component, groupName: null })) }));
   }
 }

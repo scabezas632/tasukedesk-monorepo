@@ -3,13 +3,14 @@ import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import type { DomainContext, DomainContextFactory } from '../../shared/kernel/domain-context.js';
 import { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
-import type { Result } from '../../shared/kernel/result.js';
+import type { Option, Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import { BulletinNotFoundError } from '../domain/bulletin.errors.js';
 import type { BulletinNotAllowedError, InvalidBulletinDataError } from '../domain/bulletin.errors.js';
 import { Bulletin } from '../domain/bulletin.js';
 import type { BulletinDescription, BulletinDraftInput, BulletinUpdateInput, KnownComponent } from '../domain/bulletin.js';
 import type { BulletinRepository } from '../domain/bulletin.repository.js';
+import type { ServiceCatalog } from '../domain/service-catalog.js';
 import type { ServiceCatalogRepository } from '../domain/service-catalog.repository.js';
 import type { BulletinPolicy } from './bulletin.policy.js';
 
@@ -42,11 +43,10 @@ type Refusal = BulletinNotAllowedError | BulletinNotFoundError | ConcurrencyErro
 /** Any spelling of an id finds its component. */
 const canonical = <T extends BulletinDescription>(input: T): T => ({ ...input, components: input.components.map((c) => ({ ...c, componentId: canonicalUuid(c.componentId) ?? c.componentId })) });
 
-/** Reads inside a unit of work go one after the other: they share its transaction. */
-async function knownComponents(deps: BulletinWritingDeps, tenantId: string): Promise<KnownComponent> {
-  const catalog = await deps.catalogs.findByTenant(tenantId);
-  return (id) => catalog.isSome() && catalog.unwrap().isActive(id);
-}
+const activeIn = (catalog: Option<ServiceCatalog>): KnownComponent => (id) => catalog.isSome() && catalog.unwrap().isActive(id);
+
+/** For what starts to name components: none of them is deleted until this unit of work ends. */
+const nameable = async (deps: BulletinWritingDeps, { tenantId }: ActorRef): Promise<KnownComponent> => activeIn(await deps.catalogs.findToName(tenantId));
 
 async function load(deps: BulletinWritingDeps, { bulletinId, version }: ChangeCommand): Promise<Result<Bulletin, BulletinNotFoundError | ConcurrencyError>> {
   const id = canonicalUuid(bulletinId);
@@ -56,12 +56,12 @@ async function load(deps: BulletinWritingDeps, { bulletinId, version }: ChangeCo
   return bulletin.version === version ? Ok(bulletin) : Err(new ConcurrencyError('Bulletin', bulletin.id));
 }
 
-/** Policy first, store second: whoever may not is told nothing of what there is. */
+/** Policy first, store second: whoever may not is told nothing of what there is. Reads inside a unit of work go one after the other: they share its transaction. */
 async function change<E>(
   deps: BulletinWritingDeps,
   command: ChangeCommand,
   may: 'mayDraft' | 'mayPublish',
-  decide: (bulletin: Bulletin, known: KnownComponent, ctx: DomainContext) => Result<void, E>,
+  decide: (bulletin: Bulletin, ctx: DomainContext) => Result<void, E> | Promise<Result<void, E>>,
 ): Promise<Result<BulletinSaved, E | Refusal>> {
   const allowed = deps.policy[may](command.actor);
   if (allowed.isErr()) return allowed;
@@ -70,7 +70,7 @@ async function change<E>(
     const loaded = await load(deps, command);
     if (loaded.isErr()) return loaded;
     const bulletin = loaded.unwrap();
-    const decided = decide(bulletin, await knownComponents(deps, command.actor.tenantId), ctx);
+    const decided = await decide(bulletin, ctx);
     if (decided.isErr()) return decided;
     const saved = await deps.bulletins.save(bulletin);
     return saved.isErr() ? saved : Ok({ version: command.version + 1 });
@@ -85,11 +85,13 @@ export class CreateBulletinDraft {
     const allowed = deps.policy.mayDraft(command.actor);
     if (allowed.isErr()) return allowed;
     const ctx = deps.contexts.create({ actor: command.actor, correlationId: command.correlationId });
-    const drafted = Bulletin.draft(canonical(command.draft), await knownComponents(deps, command.actor.tenantId), ctx);
-    if (drafted.isErr()) return drafted;
-    const bulletin = drafted.unwrap();
-    const saved = await deps.bulletins.save(bulletin);
-    return saved.isErr() ? saved : Ok({ bulletinId: bulletin.id, version: 1 });
+    return deps.unitOfWork.run(async (): Promise<Result<BulletinSaved & { readonly bulletinId: string }, InvalidBulletinDataError | ConcurrencyError>> => {
+      const drafted = Bulletin.draft(canonical(command.draft), await nameable(deps, command.actor), ctx);
+      if (drafted.isErr()) return drafted;
+      const bulletin = drafted.unwrap();
+      const saved = await deps.bulletins.save(bulletin);
+      return saved.isErr() ? saved : Ok({ bulletinId: bulletin.id, version: 1 });
+    });
   }
 }
 
@@ -97,7 +99,7 @@ export class ChangeBulletinDraft {
   constructor(private readonly deps: BulletinWritingDeps) {}
 
   execute(command: ChangeCommand & { readonly draft: BulletinDraftInput }) {
-    return change(this.deps, command, 'mayDraft', (bulletin, known) => bulletin.changeDraft(canonical(command.draft), known));
+    return change(this.deps, command, 'mayDraft', async (bulletin) => bulletin.changeDraft(canonical(command.draft), await nameable(this.deps, command.actor)));
   }
 }
 
@@ -119,7 +121,7 @@ export class PublishBulletin {
   constructor(private readonly deps: BulletinWritingDeps) {}
 
   execute(command: ChangeCommand) {
-    return change(this.deps, command, 'mayPublish', (bulletin, known, ctx) => bulletin.publish(known, ctx));
+    return change(this.deps, command, 'mayPublish', async (bulletin, ctx) => bulletin.publish(activeIn(await this.deps.catalogs.findByTenant(command.actor.tenantId)), ctx));
   }
 }
 
@@ -127,7 +129,7 @@ export class PostBulletinUpdate {
   constructor(private readonly deps: BulletinWritingDeps) {}
 
   execute(command: ChangeCommand & { readonly update: BulletinUpdateInput }) {
-    return change(this.deps, command, 'mayPublish', (bulletin, _, ctx) => bulletin.post(command.update, ctx));
+    return change(this.deps, command, 'mayPublish', (bulletin, ctx) => bulletin.post(command.update, ctx));
   }
 }
 
@@ -135,15 +137,15 @@ export class CorrectBulletinUpdate {
   constructor(private readonly deps: BulletinWritingDeps) {}
 
   execute(command: ChangeCommand & { readonly updateId: string; readonly text: string }) {
-    return change(this.deps, command, 'mayPublish', (bulletin, _, ctx) => bulletin.correct(canonicalUuid(command.updateId) ?? command.updateId, command.text, ctx));
+    return change(this.deps, command, 'mayPublish', (bulletin, ctx) => bulletin.correct(canonicalUuid(command.updateId) ?? command.updateId, command.text, ctx));
   }
 }
 
-/** The title and the components of a published one. */
+/** The title and the components of a published one; of a resolved one, its title. */
 export class ChangeBulletin {
   constructor(private readonly deps: BulletinWritingDeps) {}
 
   execute(command: ChangeCommand & { readonly description: BulletinDescription }) {
-    return change(this.deps, command, 'mayPublish', (bulletin, known, ctx) => bulletin.describe(canonical(command.description), known, ctx));
+    return change(this.deps, command, 'mayPublish', async (bulletin, ctx) => bulletin.describe(canonical(command.description), await nameable(this.deps, command.actor), ctx));
   }
 }

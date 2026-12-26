@@ -17,6 +17,10 @@ export class InMemoryServiceCatalogRepository implements ServiceCatalogRepositor
     return Promise.resolve(row === undefined ? None : Some(ServiceCatalog.fromSnapshot(row)));
   }
 
+  findToName(tenantId: string): Promise<Option<ServiceCatalog>> {
+    return this.findByTenant(tenantId);
+  }
+
   save(catalog: ServiceCatalog): Promise<Result<void, ConcurrencyError>> {
     const snapshot = catalog.toSnapshot();
     if ((this.rows.get(snapshot.id)?.version ?? 0) !== snapshot.version) return Promise.resolve(Err(new ConcurrencyError('ServiceCatalog', snapshot.id)));

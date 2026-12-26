@@ -48,6 +48,18 @@ export function serviceCatalogRepositoryContract(make: () => Promise<ServiceCata
     ]);
   });
 
+  it('reads the catalog to name its components, and leaves its version, its content and its events as they were', async () => {
+    const h = await make();
+    await h.reset();
+    expect((await h.catalogs.findToName(TEST_TENANT_ID)).isNone()).toBe(true);
+    await h.catalogs.save(aCatalog());
+    const [stored, written] = [(await h.catalogs.findByTenant(TEST_TENANT_ID)).unwrap(), (await h.events()).length];
+    expect((await h.catalogs.findToName(TEST_TENANT_ID)).unwrap().toSnapshot()).toEqual(stored.toSnapshot());
+    stored.forgetWidget(WIDGET, contexts.create({ actor }));
+    expect((await h.catalogs.save(stored)).isOk()).toBe(true);
+    expect(await h.events()).toHaveLength(written + 1);
+  });
+
   it('refuses a stale write and a second creation, writing no event', async () => {
     const h = await make();
     await h.reset();

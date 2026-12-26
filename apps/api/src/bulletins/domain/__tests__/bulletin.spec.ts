@@ -105,7 +105,10 @@ describe('a published incident', () => {
     expect([bulletin.isOpen, bulletin.toSnapshot().closedAt]).toEqual([false, clock.now()]);
     expect(events(bulletin).map(([type]) => type)).toEqual(['bulletins.bulletin-updated', 'bulletins.bulletin-closed']);
     expect(bulletin.post({ stage: 'INVESTIGATING', text: 'Otra vez' }, ctx()).unwrapErr()).toBeInstanceOf(BulletinClosedError);
-    expect(bulletin.describe({ title: 'Otro', components: input.components }, known, ctx()).unwrapErr()).toBeInstanceOf(BulletinClosedError);
+    // Its title is still read by the customers for a day: a mistake in it is corrected, and nothing else of it.
+    expect(bulletin.describe({ title: 'Otro', components: [{ componentId: UPLOAD, impact: 'DOWN' }] }, known, ctx()).unwrapErr()).toBeInstanceOf(BulletinClosedError);
+    expect(bulletin.describe({ title: 'Corregido', components: bulletin.toSnapshot().components }, () => false, ctx()).isOk()).toBe(true);
+    expect(bulletin.toSnapshot()).toMatchObject({ title: 'Corregido', closedAt: expect.any(Date) as Date });
   });
 
   it.each([['text', ' '], ['text', 'a'.repeat(2001)]] as const)('refuses an update with a wrong %s', (field, text) => {

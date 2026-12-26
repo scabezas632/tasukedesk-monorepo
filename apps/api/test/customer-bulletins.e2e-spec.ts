@@ -66,6 +66,14 @@ describe('incidents for the customers: GET /v1/me/bulletins', () => {
     expect(await titles(await w.customer())).toEqual([]);
   });
 
+  // ADR-0044: the widget reads it from the pages of the product.
+  it('answers the browser of an allowed origin', async () => {
+    const origin = 'https://app.example.com';
+    await w.allowOrigins(w.productA, [origin]);
+    await w.http.options(path).set('Origin', origin).set('Access-Control-Request-Method', 'GET').set('Access-Control-Request-Headers', 'authorization,product-key').expect(204).expect('Access-Control-Allow-Origin', origin);
+    await w.as(w.http.get(path), await w.customer()).set('Origin', origin).expect(200).expect('Access-Control-Allow-Origin', origin);
+  });
+
   it('is for the customers only', async () => {
     await w.http.get(path).expect(401);
     await w.as(w.http.get(path), world.owner).expect(401);
