@@ -12,6 +12,8 @@ import ComposerPicker from '../editor/ComposerPicker.vue';
  * «Insertar artículo» (ADR-0170 §4): the articles of the academy of the product a reply may link. It opens with the `offered` ones, those of the topic of the ticket first, and looks for what
  * the agent writes. The chosen one is handed to the composer, which puts its link in the text: nothing is sent. `readings`, what the customer of the ticket read, mark the ones they
  * already had, and the list does not open on one that did not solve their request.
+ *
+ * ADR-0172 §7: an article in two languages is offered by each title, the original first; the link is the same, and each customer opens it in theirs.
  */
 const props = defineProps<{ source: ArticleLinkSource; offered: readonly ArticleLink[]; readings?: readonly TicketArticleReading[] }>();
 const emit = defineEmits<{ insert: [article: ArticleLink]; close: [] }>();
@@ -52,24 +54,27 @@ const options = computed(() => {
   // Those of the topic of the ticket first; a heading only where there is something to tell apart.
   const sorted = [...items.value].sort((a, b) => Number(b.matchesTopic) - Number(a.matchesTopic));
   const grouped = sorted.some((article) => article.matchesTopic);
-  return sorted.map(({ id, title, matchesTopic }): PickerOption => {
+  return sorted.flatMap(({ id, title, language, translations, matchesTopic }) => {
     const reading = read.get(id);
-    return {
-      id,
-      title,
-      facts: [],
+    return [{ language, title }, ...translations].map((named, at): PickerOption => ({
+      id: at === 0 ? id : `${id}:${named.language}`,
+      title: named.title,
+      facts: translations.length > 0 ? [t(`dojo.articles.language.${named.language}`)] : [],
       ...(grouped ? { group: t(matchesTopic ? 'tickets.articles.topicGroup' : 'tickets.articles.otherGroup') } : {}),
       ...(reading === undefined ? {} : { mark: markOf(reading), avoid: reading.resolved === false }),
-    };
+    }));
   });
 });
 const status = computed(() => {
   if (loading.value) return t('tickets.articles.loading');
   return items.value.length === 0 ? t('tickets.articles.empty') : undefined;
 });
-function choose(id: string): void {
+function choose(option: string): void {
+  const [id, language] = option.split(':');
   const article = items.value.find((item) => item.id === id);
-  if (article !== undefined) emit('insert', article);
+  if (article === undefined) return;
+  const title = article.translations.find((translation) => translation.language === language)?.title;
+  emit('insert', title === undefined ? article : { ...article, title });
 }
 </script>
 

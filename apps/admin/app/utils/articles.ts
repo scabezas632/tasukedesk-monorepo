@@ -2,6 +2,7 @@ import type {
   Article,
   ArticleContent,
   ArticleEditors,
+  ArticleLanguage,
   ArticlePerson,
   ArticleReview,
   ArticleVersionList,
@@ -51,6 +52,12 @@ export const emptyArticleForm = (language: string): ArticleForm => ({ title: '',
 /** What is written of an article: its draft, or what is published when there are no changes. */
 export const writtenContent = (article: Pick<Article, 'draft' | 'published'>): ArticleContent | undefined => article.draft ?? article.published?.content;
 export const articleForm = ({ title, summary, text, topicIds, language }: WrittenArticle): ArticleForm => ({ title, summary, text, topicIds: [...topicIds], language });
+
+/** ADR-0172 §1: what each language says of an article; its topics and the rest are of the article. */
+export type TranslationForm = Pick<ArticleForm, 'title' | 'summary' | 'text'>;
+export const translationForm = (content?: TranslationForm): TranslationForm => ({ title: content?.title ?? '', summary: content?.summary ?? '', text: content?.text ?? '' });
+export const sameTranslationForm = (a: TranslationForm, b: TranslationForm): boolean => a.title === b.title && a.summary === b.summary && a.text === b.text;
+export const translationOf = (article: Pick<Article, 'translations'> | undefined, language: ArticleLanguage): Article['translations'][number] | undefined => article?.translations.find((translation) => translation.language === language);
 
 const sameTopics = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((id) => b.includes(id));
 export const sameArticleForm = (a: ArticleForm, b: ArticleForm): boolean => a.title === b.title && a.summary === b.summary && a.text === b.text && a.language === b.language && sameTopics(a.topicIds, b.topicIds);
@@ -124,6 +131,7 @@ export const articleVideoUrl = (productId: string, videoId: string): string => `
 export type ArticleChange = 'archive' | 'restore' | 'discard-draft';
 export type KnowledgeApi = (url: string, options?: { method: string; body?: unknown }) => Promise<unknown>;
 const urlOf = (id: string): string => `/api/knowledge/articles/${encodeURIComponent(id)}`;
+const translationUrl = (id: string, language: ArticleLanguage, step: string): string => `${urlOf(id)}/translations/${language}/${step}`;
 
 /** The articles through the BFF; a refusal of a change is an answer, never a rejection. The reads reject, as every read of the panel does. */
 export function articleActions(api: KnowledgeApi) {
@@ -141,6 +149,16 @@ export function articleActions(api: KnowledgeApi) {
     renew: (id: string, expectedVersion: number) => attempt<{ readonly version: number }>(api(`${urlOf(id)}/renew`, { method: 'POST', body: { expectedVersion } })),
     changeReview: (id: string, expectedVersion: number, review: { readonly ownerId: string; readonly reviewOn: string | null }) =>
       attempt<{ readonly version: number }>(api(`${urlOf(id)}/review`, { method: 'PUT', body: { ...review, expectedVersion } })),
+    /** ADR-0172 §4: each language has its draft and its publication; `original` is the publication of the original that was on screen. */
+    saveTranslation: (id: string, language: ArticleLanguage, expectedVersion: number, form: TranslationForm) =>
+      attempt<{ readonly version: number }>(api(translationUrl(id, language, 'draft'), { method: 'PUT', body: { ...form, expectedVersion } })),
+    publishTranslation: (id: string, language: ArticleLanguage, { changeMatters, ...body }: { readonly expectedVersion: number; readonly original: number; readonly changeMatters?: boolean }) =>
+      attempt<{ readonly version: number }>(api(translationUrl(id, language, 'publish'), { method: 'POST', body: { ...body, ...(changeMatters ? { changeMatters } : {}) } })),
+    discardTranslation: (id: string, language: ArticleLanguage, expectedVersion: number) => attempt<{ readonly version: number }>(api(translationUrl(id, language, 'discard-draft'), { method: 'POST', body: { expectedVersion } })),
+    withdrawTranslation: (id: string, language: ArticleLanguage, expectedVersion: number) => attempt<{ readonly version: number }>(api(translationUrl(id, language, 'withdraw'), { method: 'POST', body: { expectedVersion } })),
+    /** «Sigue al día»: what changed in the original leaves this language as it is. */
+    confirmTranslation: (id: string, language: ArticleLanguage, expectedVersion: number, original: number) =>
+      attempt<{ readonly version: number }>(api(translationUrl(id, language, 'confirm'), { method: 'POST', body: { expectedVersion, original } })),
     /** How many people completed it. */
     completedBy: async (id: string): Promise<number> => ((await api(`${urlOf(id)}/completions?limit=1`)) as CompleterList).total,
     /** Who may be in charge of an article of the product. */
@@ -158,9 +176,10 @@ export function articleActions(api: KnowledgeApi) {
     videoAddress: (productId: string, videoId: string, quality: ArticleVideoVersionQuality) => attempt<TemporaryAddress>(api(`${articleVideoUrl(productId, videoId)}/uploads`, { method: 'POST', body: { quality } })),
     completeVideo: (productId: string, videoId: string) => attempt(api(`${articleVideoUrl(productId, videoId)}/completion`, { method: 'POST' })),
     /** Who else is editing. A failure says nobody: the notice is a courtesy, never a reason to stop writing. */
-    announce: async (id: string): Promise<ArticleEditors['others']> => {
+    announce: async (id: string, language?: ArticleLanguage): Promise<ArticleEditors['others']> => {
       try {
-        return ((await api(`${urlOf(id)}/editing`, { method: 'PUT' })) as ArticleEditors).others;
+        // ADR-0172 §4: without a language it is the original; who writes another one is not in the way.
+        return ((await api(`${urlOf(id)}/editing${language === undefined ? '' : `?language=${language}`}`, { method: 'PUT' })) as ArticleEditors).others;
       } catch {
         return [];
       }

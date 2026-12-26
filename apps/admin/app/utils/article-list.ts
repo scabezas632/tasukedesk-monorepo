@@ -6,7 +6,7 @@ import { nameMatches, topicPath, topicRows, topicSubtree } from './topic-tree';
 /**
  * The list of articles of Dojo (ADR-0170 §9): the topics it is grouped by, the views of what waits, and what there is to do. All of it comes from the one list the API gives of a product.
  */
-export type ArticleView = 'review' | 'unpublished' | 'unowned' | 'archived';
+export type ArticleView = 'review' | 'outdated' | 'unpublished' | 'unowned' | 'archived';
 /** The topic of the articles that have none. */
 export const NO_TOPIC = 'NONE';
 /** The group of what a search finds in every topic. */
@@ -20,10 +20,13 @@ export interface ArticleSelection {
 export const EVERY_ARTICLE: ArticleSelection = { query: '', topicId: '', view: '' };
 
 const current = (article: ArticleListItem): boolean => article.status !== 'ARCHIVED';
-const unpublished = (article: ArticleListItem): boolean => article.status === 'DRAFT' || (article.status === 'PUBLISHED' && article.hasDraft);
+const unpublished = (article: ArticleListItem): boolean => article.status === 'DRAFT' || (article.status === 'PUBLISHED' && article.hasDraft) || (current(article) && article.translations.some(({ hasDraft }) => hasDraft));
+/** ADR-0172 §4: the original was published again since what one of its translations says. */
+const behind = (article: ArticleListItem): boolean => current(article) && article.translations.some(({ outdated }) => outdated);
 const unowned = (article: ArticleListItem): boolean => current(article) && article.review?.owner === null;
 const IN_VIEW: Readonly<Record<ArticleView, (article: ArticleListItem) => boolean>> = {
   review: (article) => article.status === 'PUBLISHED' && needsReview(article.review),
+  outdated: behind,
   unpublished,
   unowned,
   archived: (article) => !current(article),
@@ -36,7 +39,7 @@ export interface ViewCount {
 /** The views that hold something: of drafts, owners and archived ones only who writes is told, and who has nobody only concerns an editor. */
 export function articleViews(articles: readonly ArticleListItem[], { writes, edits }: { readonly writes: boolean; readonly edits: boolean }): ViewCount[] {
   if (!writes) return [];
-  const views: ArticleView[] = ['review', 'unpublished', ...(edits ? (['unowned'] as const) : []), 'archived'];
+  const views: ArticleView[] = ['review', 'outdated', 'unpublished', ...(edits ? (['unowned'] as const) : []), 'archived'];
   return views.map((view) => ({ view, count: articles.filter(IN_VIEW[view]).length })).filter(({ count }) => count > 0);
 }
 
@@ -136,6 +139,7 @@ export const MAX_TODOS = 3;
 export type Todo = { readonly rest: number } & (
   | { readonly kind: 'review'; readonly article: ArticleListItem; readonly when: 'overdue' | 'today' | 'tomorrow' | 'date'; readonly on: string }
   | { readonly kind: 'unowned'; readonly article: ArticleListItem }
+  | { readonly kind: 'outdated'; readonly article: ArticleListItem }
   | { readonly kind: 'draft'; readonly article: ArticleListItem; readonly mine: boolean; readonly name: string }
   | { readonly kind: 'gap'; readonly topic: UncoveredTopic }
 );
@@ -162,12 +166,19 @@ function draftTodo(articles: readonly ArticleListItem[], agentId: string | undef
   return { kind: 'draft', article, mine: own.length > 0, name: article.updatedBy.displayName, rest: theirs.length - 1 };
 }
 
+/** ADR-0172 §4: a translation behind is pending of whoever is in charge of the article. */
+function outdatedTodo(articles: readonly ArticleListItem[], agentId: string | undefined): Todo | undefined {
+  const mine = articles.filter((article) => behind(article) && article.review?.owner?.agentId === agentId);
+  return mine[0] === undefined ? undefined : { kind: 'outdated', article: mine[0], rest: mine.length - 1 };
+}
+
 /** What waits for the agent who writes, the most pressing first: `gaps` are the topics with tickets and no published article, the most asked first. */
 export function articleTodos(articles: readonly ArticleListItem[], options: { readonly agentId?: string | undefined; readonly edits: boolean; readonly gaps: readonly UncoveredTopic[]; readonly now: number }): Todo[] {
   const nobody = options.edits ? articles.filter(unowned) : [];
   const [gap] = options.gaps;
   const all: (Todo | undefined)[] = [
     reviewTodo(articles, options.agentId, options.now),
+    outdatedTodo(articles, options.agentId),
     nobody[0] === undefined ? undefined : { kind: 'unowned', article: nobody[0], rest: nobody.length - 1 },
     draftTodo(articles, options.agentId, options.edits),
     gap === undefined ? undefined : { kind: 'gap', topic: gap, rest: options.gaps.length - 1 },

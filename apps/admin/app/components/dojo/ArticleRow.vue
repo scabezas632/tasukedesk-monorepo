@@ -34,6 +34,19 @@ const places = computed(() => {
   for (const [root = '', ...under] of props.item.below) roots.set(root, [...(roots.get(root) ?? []), ...(under.length === 0 ? [] : [join(under)])]);
   return roots.size === 0 ? [t('dojo.articles.noTopic')] : [...roots].map(([root, under]) => join(under.length === 0 ? [root] : [root, under.join(', ')]));
 });
+/** ADR-0172 §4: the languages the customers read it in, the original first, and what the other one still needs. */
+const readIn = computed(() => (article.value.status === 'PUBLISHED' ? [article.value.language, ...article.value.translations.filter(({ published }) => published).map(({ language }) => language)] : []));
+const translationTags = computed(() =>
+  props.writes && article.value.status !== 'ARCHIVED'
+    ? article.value.translations.flatMap(({ language, outdated, hasDraft }) => {
+        const named = { language: t(`dojo.articles.language.${language}`) };
+        return [
+          ...(outdated ? [{ part: 'article-outdated', icon: 'triangle-alert' as const, warns: true, text: t('dojo.articles.inLanguage.outdated', named) }] : []),
+          ...(hasDraft ? [{ part: 'article-translation-draft', icon: 'edit' as const, warns: false, text: t('dojo.articles.inLanguage.draft', named) }] : []),
+        ];
+      })
+    : [],
+);
 const pending = computed(() => props.writes && article.value.status === 'PUBLISHED' && article.value.hasDraft);
 const review = computed(() => {
   const { on, state } = article.value.review ?? {};
@@ -74,7 +87,12 @@ const editedBy = computed(() => (article.value.updatedBy === null ? undefined : 
         data-part="article-subtopic"
       ><span class="row__root">{{ join(topic) }}{{ below === '' ? '' : t('common.pathSeparator') }}</span>{{ below }}</span>
       <span
-        v-if="languages"
+        v-if="readIn.length > 1"
+        class="row__language"
+        data-part="article-language"
+      ><span class="sr-only">{{ `${t('dojo.articles.inLanguage.readIn')} ` }}</span>{{ readIn.map((language) => t(`dojo.articles.language.${language}`)).join(' · ') }}</span>
+      <span
+        v-else-if="languages"
         class="row__language"
         data-part="article-language"
       >{{ t(`dojo.articles.language.${article.language}`) }}</span>
@@ -110,6 +128,19 @@ const editedBy = computed(() => (article.value.updatedBy === null ? undefined : 
           :size="14"
         />
         {{ t('dojo.articles.pending') }}
+      </span>
+      <span
+        v-for="tag in translationTags"
+        :key="tag.part"
+        class="row__tag"
+        :class="{ 'row__tag--warning': tag.warns }"
+        :data-part="tag.part"
+      >
+        <UiIcon
+          :name="tag.icon"
+          :size="14"
+        />
+        {{ tag.text }}
       </span>
     </span>
     <span

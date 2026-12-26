@@ -5,7 +5,7 @@ import type { ArticleLink, TicketArticleReading } from '@tasuke/sdk';
 import es from '../../../../i18n/locales/es.json';
 import ArticlePicker from '../ArticlePicker.vue';
 
-const article = (id: string, overrides: Partial<ArticleLink> = {}): ArticleLink => ({ id, title: `Artículo ${id}`, summary: `De qué trata ${id}`, url: `https://app.example.com/?tasuke-article=${id}`, matchesTopic: false, ...overrides });
+const article = (id: string, overrides: Partial<ArticleLink> = {}): ArticleLink => ({ id, title: `Artículo ${id}`, summary: `De qué trata ${id}`, url: `https://app.example.com/?tasuke-article=${id}`, matchesTopic: false, language: 'es', translations: [], ...overrides });
 const [keys, invoices, invite] = [article('a1', { matchesTopic: true }), article('a2'), article('a3')];
 const LINKS = '/api/knowledge/products/p1/article-links';
 
@@ -117,6 +117,19 @@ describe('the articles a reply may link', () => {
     await search(wrapper, 'nada más');
     expect(wrapper.get('[role="alert"]').text()).toBe(es.errors.ARTICLE_NOT_ALLOWED);
     expect(titles(wrapper)).toEqual([]);
+  });
+
+  it('offers an article in two languages by each title, the original first, with the same link (ADR-0172 §7)', async () => {
+    const both = article('a9', { translations: [{ language: 'en', title: 'Invite your team', summary: 'How to' }] });
+    const wrapper = await open([both, invoices]);
+    expect(titles(wrapper)).toEqual(['Artículo a9', 'Invite your team', 'Artículo a2']);
+    const options = wrapper.findAll('[role="option"]');
+    expect(options[0]!.text()).toContain(es.dojo.articles.language.es);
+    expect(options[1]!.text()).toContain(es.dojo.articles.language.en);
+    expect(options[2]!.text()).not.toContain(es.dojo.articles.language.es);
+    await wrapper.get('input[role="combobox"]').trigger('keydown', { key: 'Enter' });
+    await options[1]!.trigger('click');
+    expect(wrapper.emitted('insert')).toEqual([[both], [{ ...both, title: 'Invite your team' }]]);
   });
 
   it('closes with Escape, which goes no further', async () => {

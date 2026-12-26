@@ -39,6 +39,7 @@ function card(todo: Todo): Card {
     const text = said(`dojo.articles.todo.review.${todo.when === 'overdue' ? 'overdueText' : 'text'}`, named, todo.rest);
     return { key: todo.kind, icon: 'triangle-alert', title, text, action: t('dojo.articles.todo.review.action'), to };
   }
+  if (todo.kind === 'outdated') return { key: todo.kind, icon: 'triangle-alert', title: t('dojo.articles.todo.outdated.title'), text: said('dojo.articles.todo.outdated.text', named, todo.rest), action: t('dojo.articles.todo.outdated.action'), to };
   if (todo.kind === 'unowned') return { key: todo.kind, icon: 'user', title: t('dojo.articles.todo.unowned.title'), text: said('dojo.articles.todo.unowned.text', named, todo.rest), action: t('dojo.articles.todo.unowned.action'), to };
   const title = !todo.mine ? t('dojo.articles.todo.draft.other', { name: todo.name }) : t(`dojo.articles.todo.draft.${props.publishes ? 'publish' : 'continue'}`);
   return { key: todo.kind, icon: 'edit', title, text: said('dojo.articles.todo.draft.text', named, todo.rest), action: t(`dojo.articles.todo.draft.${todo.mine ? 'action' : 'review'}`), to };
@@ -74,7 +75,7 @@ const shown = computed(() => (props.phone ? cards.value.slice(index.value, index
       >
         <span
           class="todo__mark"
-          :class="{ 'todo__mark--warning': item.key === 'review' }"
+          :class="{ 'todo__mark--warning': item.key === 'review' || item.key === 'outdated' }"
           aria-hidden="true"
         >
           <UiIcon

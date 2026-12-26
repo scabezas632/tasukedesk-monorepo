@@ -399,7 +399,7 @@ describe('the reply composer (ADR-0008)', () => {
 // ADR-0170 §4, «Insertar artículo»: a link to an article of the academy of the product, with its title.
 describe('the articles of the reply', () => {
   const LINKS = '/api/knowledge/products/p1/article-links';
-  const keys = { id: 'a1', title: 'Cambiar la clave [paso a paso]', summary: 'Los pasos', url: 'https://app.example.com/academia?vista=(1)&tasuke-article=a1', matchesTopic: true };
+  const keys = { id: 'a1', title: 'Cambiar la clave [paso a paso]', summary: 'Los pasos', url: 'https://app.example.com/academia?vista=(1)&tasuke-article=a1', matchesTopic: true, language: 'es' as const, translations: [] };
   const quickReply = { id: 'r1', scope: 'PRODUCT', teamId: null, teamName: null, title: 'Reembolso', shortcut: 'reembolso', text: 'Hola', topicIds: [], usage: 'ANY', attachmentCount: 0, matchesTicketTopic: false };
   const articles = { productId: 'p1', topicId: 't1' };
   const serve = (items: readonly unknown[]) => {

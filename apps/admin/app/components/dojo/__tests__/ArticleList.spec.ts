@@ -15,7 +15,7 @@ const TOPICS = [topic('t1', 'Acceso'), topic('t2', 'Login', 't1'), topic('t3', '
 const ANA = { agentId: 'a1', displayName: 'Ana Rojas' };
 const LUIS = { agentId: 'a2', displayName: 'Luis Soto' };
 const review = (on: string, state: 'CURRENT' | 'DUE' | 'OVERDUE', owner: ArticleReview['owner'] = ANA): { review: ArticleReview } => ({ review: { owner, on, state } });
-const item = (id: string, title: string, overrides: Partial<ArticleListItem> = {}): ArticleListItem => ({ id, title, status: 'PUBLISHED', topicIds: ['t1'], language: 'es', hasDraft: false, publishedAt: '2026-12-24T12:00:00.000Z', updatedAt: '2026-12-25T14:53:00.000Z', updatedBy: ANA, ...review('2027-06-24', 'CURRENT'), ...overrides });
+const item = (id: string, title: string, overrides: Partial<ArticleListItem> = {}): ArticleListItem => ({ id, title, status: 'PUBLISHED', topicIds: ['t1'], language: 'es', hasDraft: false, publishedAt: '2026-12-24T12:00:00.000Z', updatedAt: '2026-12-25T14:53:00.000Z', updatedBy: ANA, translations: [], ...review('2027-06-24', 'CURRENT'), ...overrides });
 const count = (topicId: string, n: number, capped = false): TicketTopicCount => ({ topicId, count: n, capped });
 
 interface Options { writes?: boolean; edits?: boolean; phone?: boolean; counts?: TicketTopicCount[]; selection?: Partial<ArticleSelection>; topics?: Topic[] }
@@ -337,5 +337,39 @@ describe('a product without articles', () => {
     const reader = make([], { writes: false, counts: [count('t4', 1)] });
     expect(reader.text()).toContain('Cuando se publique un artículo de Mesa de ayuda, estará aquí.');
     expect(reader.find('a').exists()).toBe(false);
+  });
+});
+
+describe('an article in two languages (ADR-0172 §4)', () => {
+  const en = (overrides: Partial<ArticleListItem['translations'][number]> = {}) => ({ language: 'en' as const, published: true, hasDraft: false, outdated: false, ...overrides });
+  const row = (wrapper: Wrapper) => wrapper.get('[data-part="article"]');
+
+  it('says the languages the customers read it in, when there is more than one', () => {
+    const read = (article: ArticleListItem) => make([article]).find('[data-part="article-language"]');
+    expect(read(item('x1', 'Uno', { translations: [en()] })).text()).toBe(`${es.dojo.articles.inLanguage.readIn} Español · Inglés`);
+    expect(read(item('x1', 'Uno', { translations: [en({ published: false, hasDraft: true })] })).exists()).toBe(false);
+  });
+
+  it('says that a translation is behind, or has a draft to publish, only to who writes', () => {
+    const behind = make([item('x1', 'Uno', { translations: [en({ outdated: true, hasDraft: true })] })]);
+    expect(row(behind).get('[data-part="article-outdated"]').text()).toBe('Inglés: por actualizar');
+    expect(row(behind).get('[data-part="article-translation-draft"]').text()).toBe('Inglés: borrador sin publicar');
+    const reader = make([item('x1', 'Uno', { translations: [en({ outdated: true })] })], { writes: false });
+    expect(reader.find('[data-part="article-outdated"]').exists()).toBe(false);
+  });
+
+  it('counts what is behind among what the person in charge has pending, and reaches it', async () => {
+    const articles = [item('x1', 'Mía', { translations: [en({ outdated: true })] }), item('x2', 'De Luis', { translations: [en({ outdated: true })], ...review('2027-06-24', 'CURRENT', LUIS) }), item('x3', 'Al día', { translations: [en()] })];
+    const wrapper = make(articles);
+    expect(todos(wrapper)).toEqual([[es.dojo.articles.todo.outdated.title, 'El original de «Mía» cambió', es.dojo.articles.todo.outdated.action, '/dojo/articles/x1']]);
+    expect(nav(wrapper)).toContainEqual([es.dojo.articles.views.outdated, '2']);
+    await press(wrapper, es.dojo.articles.views.outdated);
+    expect(titles(wrapper)).toEqual(['Mía', 'De Luis']);
+  });
+
+  it('has a translation draft among what is not published', async () => {
+    const wrapper = make([item('x1', 'Uno', { translations: [en({ published: false, hasDraft: true })] }), item('x2', 'Dos')]);
+    await press(wrapper, es.dojo.articles.views.unpublished);
+    expect(titles(wrapper)).toEqual(['Uno']);
   });
 });

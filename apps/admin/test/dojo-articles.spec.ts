@@ -369,3 +369,39 @@ test('the list opens with what there is to do, shows each topic, the empty ones 
   await page.getByRole('link', { name: message('dojo.articles.title') }).first().click();
   await expect(page).toHaveURL(/\/dojo$/); // nothing to lose: it asked nothing
 });
+
+test('an editor writes an article in two languages, and the translation left behind is kept as it is @critical', async ({ page }) => {
+  test.setTimeout(120_000);
+  const world = await seedWorkspace();
+  await signIn(page, await dojoPersonOf(world, 'Bruno', 'EDITOR'), /\/dojo$/);
+  await page.goto('/dojo/articles/new');
+  await title(page).fill('Descargar una factura');
+  await summary(page).fill('Dónde está cada factura.');
+  await text(page).click();
+  await page.keyboard.type('Entra a Facturación.');
+  await chooseTopic(page, 'Facturación');
+  await press(page, 'dojo.article.publish');
+  await expect(part(page, 'article-status')).toHaveText(message('dojo.articles.status.PUBLISHED'));
+
+  const tab = (name: string) => part(page, 'language-tabs').getByRole('tab', { name });
+  const english = page.locator('[data-part="article-written"][data-language="en"]');
+  await tab('English').click();
+  await press(page, 'dojo.article.copyOriginal');
+  await english.getByLabel(message('dojo.article.title'), { exact: true }).fill('Download an invoice');
+  await press(page, 'dojo.article.publish');
+  await expect(part(page, 'article-save-state')).toContainText('Sin cambios desde');
+
+  await tab('Español').click();
+  const spanish = page.locator('[data-part="article-written"][data-language="es"]');
+  await spanish.getByLabel(message('dojo.article.summary'), { exact: true }).fill('Dónde está cada factura y cómo bajarla.');
+  await press(page, 'dojo.article.publish');
+  await expect(part(page, 'language-tabs')).toContainText(message('dojo.languages.outdated'));
+  await tab('English').click();
+  await expect(part(page, 'article-outdated')).toBeVisible();
+  await picture(page, 'dojo-article-outdated');
+  await press(page, 'dojo.languages.confirm');
+  await expect(part(page, 'article-outdated')).toHaveCount(0);
+
+  await page.getByRole('link', { name: message('dojo.articles.title') }).first().click();
+  await expect(part(page, 'article').filter({ hasText: 'Descargar una factura' }).locator('[data-part="article-language"]')).toContainText('Español · Inglés');
+});

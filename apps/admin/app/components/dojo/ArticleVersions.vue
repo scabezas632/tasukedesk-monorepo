@@ -9,8 +9,8 @@ import UiDialog from '../ui/UiDialog.vue';
 import UiNotice from '../ui/UiNotice.vue';
 import ArticleBody from './ArticleBody.vue';
 
-/** ADR-0170 §1: every version of the article that was published, the last one first, each open to read as the customers saw it. `current` is the one they read now, if any. */
-const props = defineProps<{ articleId: string; productId: string; current: number | undefined; actions: Pick<ArticleActions, 'versions' | 'version'> }>();
+/** ADR-0170 §1: every version of the article that was published, the last one first, each open to read as the customers saw it. `current` is the one they read now, if any, and `translated` those of the other languages (ADR-0172 §4); `languages`: the article has more than one, so each says which it is of. */
+const props = defineProps<{ articleId: string; productId: string; current: number | undefined; translated?: readonly number[]; languages?: boolean; actions: Pick<ArticleActions, 'versions' | 'version'> }>();
 const { t, te, locale } = useI18n();
 
 type VersionItem = ArticleVersionList['items'][number];
@@ -18,7 +18,7 @@ const versions = shallowRef<VersionItem[]>([]);
 const failure = ref<string>();
 const said = (code: string): string => t(problemMessageKey(code, (key) => te(key)));
 watch(
-  () => [props.articleId, props.current],
+  () => [props.articleId, props.current, String(props.translated ?? [])],
   async () => {
     failure.value = undefined;
     try {
@@ -83,10 +83,15 @@ const title = computed(() => t('dojo.article.versions.version', { number: readin
           {{ t('dojo.article.versions.version', { number: version.number }) }}
         </UiButton>
         <span
-          v-if="version.number === current"
+          v-if="version.number === current || translated?.includes(version.number)"
           class="cfg-tag"
           data-part="article-version-current"
         >{{ t('dojo.article.versions.current') }}</span>
+        <span
+          v-if="languages"
+          class="versions__language"
+          data-part="article-version-language"
+        >{{ t(`dojo.articles.language.${version.language}`) }}</span>
         <span class="versions__when">{{ when(version) }}</span>
       </li>
     </ol>
@@ -115,7 +120,9 @@ const title = computed(() => t('dojo.article.versions.version', { number: readin
         <p class="cfg-muted">
           {{ when(read) }}
         </p>
-        <h3>{{ read.content.title }}</h3>
+        <h3 :lang="read.content.language">
+          {{ read.content.title }}
+        </h3>
         <ArticleBody
           :content="read.content"
           :product-id="productId"
@@ -155,6 +162,12 @@ const title = computed(() => t('dojo.article.versions.version', { number: readin
   padding: 0;
   overflow-y: auto;
   list-style: none;
+}
+
+.versions__language {
+  margin-inline-start: var(--space-2);
+  font-size: var(--text-sm);
+  color: var(--color-ink-muted);
 }
 
 .versions__when {

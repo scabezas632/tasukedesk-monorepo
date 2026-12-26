@@ -8303,6 +8303,11 @@
       }
     },
     "articles": {
+      "inLanguage": {
+        "readIn": "Customers read it in:",
+        "outdated": "{language}: out of date",
+        "draft": "{language}: unpublished draft"
+      },
       "title": "Articles",
       "empty": {
         "title": "No articles yet",
@@ -8321,6 +8326,7 @@
       "topicsNav": "Topics",
       "noTopic": "No topic",
       "views": {
+        "outdated": "Out of date",
         "review": "To review",
         "unpublished": "Unpublished",
         "unowned": "Nobody in charge",
@@ -8358,6 +8364,11 @@
         "write": "Write"
       },
       "todo": {
+        "outdated": {
+          "title": "Update the translation",
+          "text": "The original of «{title}» changed | The originals of «{title}» and 1 more changed | The originals of «{title}» and {rest} more changed",
+          "action": "Update"
+        },
         "title": "To do",
         "position": "{n} of {total}",
         "next": "Next",
@@ -8391,6 +8402,27 @@
       }
     },
     "article": {
+      "translation": {
+        "copyOriginal": "Copy the original",
+        "originalFirst": "The original is published first.",
+        "outdated": "The original was published again since this translation was written.",
+        "seeOriginal": "See the original",
+        "withdraw": "Withdraw",
+        "withdrawDialog": {
+          "title": "Withdraw the {language} version",
+          "text": "Customers read the original again, marked with its language. The text is kept as a draft."
+        },
+        "discardPublished": "The translation goes back to what is published. This cannot be undone.",
+        "discardNew": "The translation, never published, is deleted. This cannot be undone.",
+        "languageFixed": "It has a translation, so its original language stays.",
+        "none": "This article has no {language} version.",
+        "done": {
+          "publish": "Translation published.",
+          "discard": "Changes discarded.",
+          "withdraw": "Translation withdrawn.",
+          "confirm": "Marked as up to date."
+        }
+      },
       "title": "Title",
       "summary": "Summary",
       "summaryHint": "One or two sentences that say what it solves. Customers read them before opening it.",

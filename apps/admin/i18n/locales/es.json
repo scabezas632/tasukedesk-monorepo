@@ -8303,6 +8303,11 @@
       }
     },
     "articles": {
+      "inLanguage": {
+        "readIn": "Los clientes lo leen en:",
+        "outdated": "{language}: por actualizar",
+        "draft": "{language}: borrador sin publicar"
+      },
       "title": "Artículos",
       "empty": {
         "title": "Aún no hay artículos",
@@ -8321,6 +8326,7 @@
       "topicsNav": "Temas",
       "noTopic": "Sin tema",
       "views": {
+        "outdated": "Por actualizar",
         "review": "Por revisar",
         "unpublished": "Sin publicar",
         "unowned": "Sin responsable",
@@ -8358,6 +8364,11 @@
         "write": "Escribir"
       },
       "todo": {
+        "outdated": {
+          "title": "Actualiza la traducción",
+          "text": "El original de «{title}» cambió | El original de «{title}» cambió, y el de 1 más también | El original de «{title}» cambió, y los de {rest} más también",
+          "action": "Actualizar"
+        },
         "title": "Por hacer",
         "position": "{n} de {total}",
         "next": "Siguiente",
@@ -8391,6 +8402,27 @@
       }
     },
     "article": {
+      "translation": {
+        "copyOriginal": "Copiar el original",
+        "originalFirst": "Primero se publica el original.",
+        "outdated": "El original se publicó de nuevo desde que se escribió esta traducción.",
+        "seeOriginal": "Ver el original",
+        "withdraw": "Retirar",
+        "withdrawDialog": {
+          "title": "Retirar la versión en {language}",
+          "text": "Los clientes vuelven a ver el original, con la marca de su idioma. El texto queda como borrador."
+        },
+        "discardPublished": "La traducción vuelve a lo publicado. No se puede deshacer.",
+        "discardNew": "Se borra la traducción, que nunca se publicó. No se puede deshacer.",
+        "languageFixed": "Tiene una traducción, así que su idioma original no cambia.",
+        "none": "Este artículo no tiene versión en {language}.",
+        "done": {
+          "publish": "Traducción publicada.",
+          "discard": "Cambios descartados.",
+          "withdraw": "Traducción retirada.",
+          "confirm": "Marcada al día."
+        }
+      },
       "title": "Título",
       "summary": "Resumen",
       "summaryHint": "Una o dos frases que digan qué resuelve. El cliente las lee antes de abrirlo.",

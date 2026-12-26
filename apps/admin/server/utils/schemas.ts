@@ -574,6 +574,12 @@ export const changeArticleBody = z.object({ expectedVersion: z.number().int().mi
 export const saveArticleDraftBody = articleContent.extend(changeArticleBody.shape).strict();
 /** ADR-0170 §5: `changeMatters` tells whoever had completed the article that it changed since. */
 export const publishArticleBody = changeArticleBody.extend({ changeMatters: z.boolean().optional() }).strict();
+// ADR-0172 §4: one language of an article; `original` is the publication of the original that was on screen.
+export const articleTranslationParams = articleParams.extend({ language: z.enum(['es', 'en']) });
+export const articleEditingQuery = z.object({ language: z.enum(['es', 'en']).optional() }).strict();
+export const saveArticleTranslationBody = articleContent.pick({ title: true, summary: true, text: true }).extend(changeArticleBody.shape).strict();
+export const confirmArticleTranslationBody = changeArticleBody.extend({ original: z.number().int().min(1) }).strict();
+export const publishArticleTranslationBody = confirmArticleTranslationBody.extend({ changeMatters: z.boolean().optional() }).strict();
 /** ADR-0170 §9: who completed an article or a learning path, page by page. */
 export const completerListQuery = z.object({ limit: z.coerce.number().int().min(1).max(100).optional(), cursor: z.string().min(1).max(200).optional() }).strict();
 export const changeArticleReviewBody = changeArticleBody.extend({ ownerId: uuid, reviewOn: z.iso.date().nullable() }).strict();

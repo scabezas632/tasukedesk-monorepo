@@ -93,6 +93,30 @@ describe('the calls of an article', () => {
     expect(await actions.completedBy('x1')).toBe(12);
   });
 
+  it('sends each language of an article to its own routes, with the version and the publication of the original it was written over (ADR-0172 §4)', async () => {
+    const api = vi.fn<KnowledgeApi>(() => Promise.resolve({ version: 2 }));
+    const actions = articleActions(api);
+    const url = '/api/knowledge/articles/x1/translations/en';
+    await actions.saveTranslation('x1', 'en', 1, { title: 'T', summary: 'S', text: 'X' });
+    await actions.publishTranslation('x1', 'en', { expectedVersion: 1, original: 4 });
+    await actions.publishTranslation('x1', 'en', { expectedVersion: 1, original: 4, changeMatters: true });
+    await actions.discardTranslation('x1', 'en', 1);
+    await actions.withdrawTranslation('x1', 'en', 1);
+    await actions.confirmTranslation('x1', 'en', 1, 4);
+    await actions.announce('x1', 'en');
+    await actions.announce('x1');
+    expect(api.mock.calls).toEqual([
+      [`${url}/draft`, { method: 'PUT', body: { title: 'T', summary: 'S', text: 'X', expectedVersion: 1 } }],
+      [`${url}/publish`, { method: 'POST', body: { expectedVersion: 1, original: 4 } }],
+      [`${url}/publish`, { method: 'POST', body: { expectedVersion: 1, original: 4, changeMatters: true } }],
+      [`${url}/discard-draft`, { method: 'POST', body: { expectedVersion: 1 } }],
+      [`${url}/withdraw`, { method: 'POST', body: { expectedVersion: 1 } }],
+      [`${url}/confirm`, { method: 'POST', body: { expectedVersion: 1, original: 4 } }],
+      ['/api/knowledge/articles/x1/editing?language=en', { method: 'PUT' }],
+      ['/api/knowledge/articles/x1/editing', { method: 'PUT' }],
+    ]);
+  });
+
   it('announces a video, asks where each of its versions goes, and says that they were sent (ADR-0170 §1)', async () => {
     const address = { method: 'PUT', url: 'https://store.example/v', headers: {}, expiresAt: '' };
     const api = vi.fn<KnowledgeApi>((url) => (url.endsWith('/completion') ? Promise.reject(Object.assign(new Error('refused'), { data: { data: { code: 'ARTICLE_VIDEO_INCOMPLETE' } } })) : Promise.resolve(url.endsWith('/uploads') ? address : { id: 'v1' })));

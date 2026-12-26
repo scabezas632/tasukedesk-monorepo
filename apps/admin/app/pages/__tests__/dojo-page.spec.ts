@@ -244,6 +244,19 @@ describe('the page of an article', () => {
     expect(api.mock.calls.map(([url]) => url as string).filter((url) => /editing|versions/.test(url))).toEqual([]);
   });
 
+  it('is read in either language by whoever only reads, once both are published (ADR-0172 §3)', async () => {
+    products.value = [{ ...HELP, access: 'READER' }];
+    const english = { language: 'en' as const, draft: null, outdated: false, published: { number: 2, content: { title: 'Change the password', summary: 'The steps', text: 'Log in', videos: [] }, publishedAt: '2026-12-24T12:00:00.000Z', publishedBy: null } };
+    answers[`/api/knowledge/articles/${ID}`] = { ...article, translations: [english] };
+    const wrapper = await open(ArticlePage);
+    expect(wrapper.get('.paper__title').text()).toBe('Cambiar la clave');
+    await wrapper.findAll('[role="tab"]').find((tab) => tab.text().includes('English'))!.trigger('click');
+    expect([wrapper.get('.paper__title').text(), wrapper.get('.paper__title').attributes('lang')]).toEqual(['Change the password', 'en']);
+    expect(wrapper.get('.paper').text()).toContain('Log in');
+    answers[`/api/knowledge/articles/${ID}`] = { ...article, translations: [{ ...english, published: null }] };
+    expect((await open(ArticlePage)).find('[role="tablist"]').exists()).toBe(false);
+  });
+
   it('says that an article does not exist or is out of reach', async () => {
     answers[`/api/knowledge/articles/${ID}`] = refusal('ARTICLE_NOT_FOUND');
     expect((await open(ArticlePage)).get('[role="alert"]').text()).toContain(es.errors.ARTICLE_NOT_FOUND);

@@ -23,6 +23,10 @@ describe('LanguageTabs', () => {
     expect(wrapper.find('[data-mark="es"]').classes()).toContain('language__mark--warns');
   });
 
+  it('says of the original one what is left to do there, instead of what it is', () => {
+    expect(tabs(render({ marks: { es: { text: 'Cambios sin guardar' } } })).map((tab) => tab.text())).toEqual(['EspañolCambios sin guardar', 'English']);
+  });
+
   it('asks for the one that was chosen, with the keyboard too', async () => {
     const wrapper = render();
     await tabs(wrapper)[1]?.trigger('click');

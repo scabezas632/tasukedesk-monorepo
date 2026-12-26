@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useId, useTemplateRef, watch } from 'vue';
-import type { Article, ArticleEditors, Topic } from '@tasuke/sdk';
+import { ARTICLE_LANGUAGES } from '@tasuke/sdk';
+import type { Article, ArticleEditors, ArticleLanguage, Topic } from '@tasuke/sdk';
+import { useDojoArticleTranslation } from '../../composables/useDojoArticleTranslation';
 import { useArticleVideo } from '../../composables/useArticleVideo';
 import { useMediaQuery } from '../../composables/useMediaQuery';
 import { useNow } from '../../composables/useNow';
 import { usePolling } from '../../composables/usePolling';
 import { articleAccessAllows } from '../../utils/article-access';
-import { ARTICLE_STATE_MARK, articleForm, articleFormErrors, emptyArticleForm, MAX_ARTICLE_SUMMARY, MAX_ARTICLE_TITLE, MAX_ARTICLE_TOPICS, sameArticleForm, sameWriting, writtenContent } from '../../utils/articles';
+import { ARTICLE_STATE_MARK, articleForm, articleFormErrors, emptyArticleForm, MAX_ARTICLE_TOPICS, sameArticleForm, sameTranslationForm, sameWriting, translationForm, translationOf, writtenContent } from '../../utils/articles';
 import type { ArticleAccess } from '../../utils/article-access';
 import type { ArticleActions, ArticleChange, ArticleEditorView, ArticleForm, ArticleFormErrors, ArticleFormField, ArticleOutcome, ArticleRefusal, ArticleTab } from '../../utils/articles';
 import { formatDateTime, formatRecentDateTime } from '../../utils/format';
@@ -28,16 +30,16 @@ import ArticleFacts from './ArticleFacts.vue';
 import ArticlePlaces from './ArticlePlaces.vue';
 import ArticleSheet from './ArticleSheet.vue';
 import ArticleSide from './ArticleSide.vue';
-import ArticleText from './ArticleText.vue';
 import ArticleTopics from './ArticleTopics.vue';
 import ArticleValidity from './ArticleValidity.vue';
 import ArticleVersions from './ArticleVersions.vue';
 import ArticleVideoUpload from './ArticleVideoUpload.vue';
 import ArticleViewSwitch from './ArticleViewSwitch.vue';
+import ArticleWriting from './ArticleWriting.vue';
 import CompleterList from './CompleterList.vue';
 import EditorFrame from './EditorFrame.vue';
 import ExamCard from './ExamCard.vue';
-import SheetField from './SheetField.vue';
+import LanguageTabs from './LanguageTabs.vue';
 
 /**
  * ADR-0170 §1, §9: writing an article. An author saves drafts; an editor also publishes, archives and restores. The customers keep reading what was published until the draft is.
@@ -49,6 +51,8 @@ import SheetField from './SheetField.vue';
  * A video takes minutes to get to the text. The agent goes on writing and may save; what would leave it out waits: publishing, and saving a new article, whose page gives way to another.
  *
  * The article is written on the sheet the customer reads, and can be seen as they see it without leaving it (board «Editor-B»). `context`: the product, when it is not the one in use.
+ *
+ * ADR-0172 §1, §4: it may be written in another language too, chosen at the head of the text. Each language has its text, draft, publication and conflicts; all the rest is of the article.
  */
 const props = defineProps<{ article?: Article | undefined; productId: string; productName: string; access: ArticleAccess; topics: readonly Topic[]; agentId?: string | undefined; contacts?: boolean; videos?: boolean; actions: ArticleActions; /** The topic a new article starts with; no change of the agent. */ topicId?: string | undefined; context?: string | undefined }>();
 const emit = defineEmits<{ created: [id: string]; changed: [article: Article]; dirty: [dirty: boolean] }>();
@@ -64,11 +68,26 @@ const blank = (): ArticleForm => ({ ...emptyArticleForm(locale.value), ...(props
 const form = ref<ArticleForm>(opened === undefined ? blank() : articleForm(opened));
 const saved = ref<ArticleForm>(articleForm(form.value));
 const dirty = computed(() => !sameArticleForm(form.value, saved.value));
+
+/** The language of the article is its original; the other one is its translation (ADR-0172 §1). */
+const other = computed((): ArticleLanguage => ARTICLE_LANGUAGES.find(({ language }) => language !== form.value.language)?.language ?? 'en');
+const translation = useDojoArticleTranslation(props.article, () => other.value);
+const onOther = ref(false);
+/** Its field is made the first time it is shown, and stays. */
+const seen = ref(false);
+const translating = computed(() => onOther.value && current.value !== undefined);
+const shownLanguage = computed(() => (translating.value ? other.value : form.value.language));
+const entry = computed(() => translationOf(current.value, other.value));
+const originalPublished = computed(() => current.value?.published ?? null);
 const { state: videoState, title: videoTitle, moving: videoMoving, pending: videoPending, start: bringVideo, retry: retryVideo, cancel: cancelVideo } = useArticleVideo(props.productId, props.actions, (video) => {
-  arrived = video;
+  arrived.value = video;
   placeVideo();
 });
-const unsaved = computed(() => dirty.value || videoPending.value);
+/** Which language asked for the video, so that it gets to that text whatever is on screen. */
+let videoForTranslation = false;
+/** A video that got here waits for the field, when it is being opened again. */
+const arrived = shallowRef<{ readonly videoId: string; readonly title: string }>();
+const unsaved = computed(() => dirty.value || translation.dirty.value || videoPending.value);
 /** The page of a new article is left when it is saved: a video that is not in the text yet would be lost. */
 const heldByVideo = computed(() => current.value === undefined && videoPending.value);
 watch(unsaved, (value) => emit('dirty', value), { immediate: true });
@@ -83,14 +102,15 @@ const editorOpened = ref(0);
 let opening = true;
 const initialText = shallowRef(contentOfArticle(saved.value.text));
 const tooLong = ref(false);
-const field = useTemplateRef<{ insertVideo: (video: { readonly videoId: string; readonly title: string }) => boolean }>('field');
-/** A video that got here waits for the field, when it is being opened again. */
-let arrived: { readonly videoId: string; readonly title: string } | undefined;
+type VideoField = { insertVideo: (video: { readonly videoId: string; readonly title: string }) => boolean };
+const field = useTemplateRef<VideoField>('field');
+const translationField = useTemplateRef<VideoField>('translationField');
 function placeVideo(): void {
-  if (arrived === undefined || opening) return;
-  const title = arrived.title.trim() || t('dojo.article.video.tool');
-  if (field.value?.insertVideo({ videoId: arrived.videoId, title }) !== true) return;
-  arrived = undefined;
+  const video = arrived.value;
+  if (video === undefined || (!videoForTranslation && opening)) return;
+  const title = video.title.trim() || t('dojo.article.video.tool');
+  if ((videoForTranslation ? translationField : field).value?.insertVideo({ videoId: video.videoId, title }) !== true) return;
+  arrived.value = undefined;
   pushToast({ kind: 'success', message: t('dojo.article.video.arrived', { title }) });
 }
 function onText(state: RichTextState): void {
@@ -100,7 +120,15 @@ function onText(state: RichTextState): void {
   }
   form.value.text = state.markdown;
   tooLong.value = state.over;
-  if (arrived !== undefined) void nextTick(placeVideo);
+  if (arrived.value !== undefined) void nextTick(placeVideo);
+}
+function onTranslationText(state: RichTextState): void {
+  translation.onText(state);
+  if (arrived.value !== undefined) void nextTick(placeVideo);
+}
+function startVideo(file: File): void {
+  videoForTranslation = translating.value;
+  bringVideo(file);
 }
 
 const localErrors = ref<ArticleFormErrors>({});
@@ -108,7 +136,8 @@ const refusal = ref<ArticleRefusal>();
 const conflict = shallowRef<Article>();
 const movedOn = ref(false);
 const settled = ref(false);
-const busy = ref<'save' | 'publish' | ArticleChange>();
+type Doing = 'save' | 'publish' | 'withdraw' | 'confirm' | 'discard-translation' | ArticleChange;
+const busy = ref<Doing>();
 function forget(): void {
   localErrors.value = {};
   refusal.value = undefined;
@@ -132,6 +161,17 @@ function adopt(article: Article, writing = false): void {
   }
   emit('changed', article);
 }
+/**
+ * ADR-0172 §4: an article read after a change of a translation. The original takes what is new in it only when nothing typed there would be lost: until then it stays as the agent read it, so
+ * that its next save finds what somebody else wrote instead of going over it.
+ */
+function refresh(read: Article): void {
+  const before = current.value;
+  if (before === undefined || sameWriting(read, before)) current.value = read;
+  else if (dirty.value) current.value = { ...read, status: before.status, draft: before.draft, published: before.published };
+  else return adopt(read);
+  emit('changed', current.value);
+}
 
 const isEditor = computed(() => articleAccessAllows(props.access, 'EDITOR'));
 const archived = computed(() => current.value?.status === 'ARCHIVED');
@@ -140,7 +180,9 @@ watch(archived, (now) => {
 });
 const hasDraft = computed(() => current.value === undefined || current.value.draft !== null);
 const publishable = computed(() => dirty.value || (current.value !== undefined && hasDraft.value));
-const discardable = computed(() => current.value?.status === 'PUBLISHED' && current.value.draft !== null);
+const discardable = computed(() => (translating.value ? (entry.value?.draft ?? null) !== null : current.value?.status === 'PUBLISHED' && current.value.draft !== null));
+const translationPublishable = computed(() => translation.dirty.value || (entry.value?.draft ?? null) !== null);
+const withdrawable = computed(() => translating.value && isEditor.value && (entry.value?.published ?? null) !== null);
 const hasTopics = computed(() => props.topics.some((topic) => !topic.archived));
 
 const narrow = ref(false);
@@ -186,7 +228,7 @@ function showWrong(fields: readonly string[]): void {
     tab.value = 'details';
     if (narrow.value) view.value = 'details';
   }
-  void nextTick(() => root.value?.querySelector<HTMLElement>('[aria-invalid="true"], [data-invalid="true"]')?.focus());
+  void nextTick(() => root.value?.querySelector<HTMLElement>(`[data-language="${shownLanguage.value}"] [aria-invalid="true"], [data-part="editor-side"] [data-invalid="true"]`)?.focus());
 }
 const said = (code: string): string => t(problemMessageKey(code, (key) => te(key)));
 function fieldError(field: ArticleFormField): string | undefined {
@@ -196,9 +238,21 @@ function fieldError(field: ArticleFormField): string | undefined {
   const key = field === 'topicIds' ? `dojo.article.topicsReasons.${reason}` : bodyReasonKey(reason, 'dojo.article.reasons', (candidate) => te(candidate));
   return key !== undefined && te(key) ? t(key, { max: MAX_ARTICLE_TOPICS }) : said(refusal.value?.code ?? 'INVALID_ARTICLE');
 }
+const originalErrors = computed(() => ({ title: fieldError('title'), summary: fieldError('summary'), text: fieldError('text') }));
+function translationError(field: 'title' | 'summary' | 'text'): string | undefined {
+  const { errors, refusal: refused, tooLong: over } = translation;
+  const reason = errors.value[field] ?? (refused.value?.field === field ? refused.value.reason : undefined);
+  if (field === 'text' && over.value && reason === undefined && Object.keys(errors.value).length > 0) return t('dojo.article.reasons.TOO_LONG');
+  if (reason === undefined) return refused.value?.field === field ? said(refused.value.code) : undefined;
+  const key = bodyReasonKey(reason, 'dojo.article.reasons', (candidate) => te(candidate));
+  return key !== undefined && te(key) ? t(key) : said(refused.value?.code ?? 'INVALID_ARTICLE');
+}
+const translationErrors = computed(() => ({ title: translationError('title'), summary: translationError('summary'), text: translationError('text') }));
 const formError = computed(() => {
-  if (Object.keys(localErrors.value).length > 0) return t('dojo.article.fixErrors');
-  return refusal.value === undefined || refusal.value.field !== undefined ? undefined : said(refusal.value.code);
+  const errors = translating.value ? translation.errors.value : localErrors.value;
+  const refused = translating.value ? translation.refusal.value : refusal.value;
+  if (Object.keys(errors).length > 0) return t('dojo.article.fixErrors');
+  return refused === undefined || refused.field !== undefined ? undefined : said(refused.code);
 });
 
 /** The API refused a change. When the article moved on, what is saved is read: beside what the agent wrote, or in its place when they had written nothing. */
@@ -280,7 +334,7 @@ async function readFacts(articleId: string): Promise<void> {
     // The draft is saved: only the line that says when is left as it was.
   }
 }
-async function doing(what: 'save' | 'publish' | ArticleChange, work: () => Promise<void>): Promise<void> {
+async function doing(what: Doing, work: () => Promise<void>): Promise<void> {
   if (busy.value !== undefined) return;
   busy.value = what;
   try {
@@ -292,11 +346,12 @@ async function doing(what: 'save' | 'publish' | ArticleChange, work: () => Promi
 }
 /** Why nothing was changed is said over the text: that half comes into sight and the agent is taken to it, once no question is in the way. */
 function showMoved(): void {
-  if (conflict.value === undefined && !movedOn.value) return;
+  const [seenConflict, moved] = translating.value ? [translation.conflict.value, translation.movedOn.value] : [conflict.value, movedOn.value];
+  if (seenConflict === undefined && !moved) return;
   if (only.value === 'side') view.value = 'write';
   void nextTick(() => root.value?.querySelector<HTMLElement>('[data-part="article-conflict"], [data-part="article-moved-on"]')?.focus());
 }
-const save = (): Promise<void> =>
+const saveOriginal = (): Promise<void> =>
   doing('save', async () => {
     if (heldByVideo.value || !checks(false)) return;
     const isNew = current.value === undefined;
@@ -319,6 +374,7 @@ async function show(articleId: string, writing = (): boolean => false): Promise<
   try {
     const read = await props.actions.read(articleId);
     adopt(read, writing());
+    translation.follow(read);
   } catch (error) {
     refusal.value = { code: problemCode(error) };
   }
@@ -337,7 +393,7 @@ async function publishSaved(changeMatters: boolean): Promise<void> {
 /** ADR-0170 §5: how many people completed the article, while the agent is asked whether the change matters to them; nothing is saved nor published before the answer. */
 const completedBy = ref(0);
 const matters = ref(false);
-const publish = (): Promise<void> =>
+const publishOriginal = (): Promise<void> =>
   doing('publish', async () => {
     if (!checks(true)) return;
     if (current.value !== undefined) {
@@ -354,8 +410,141 @@ const publish = (): Promise<void> =>
   });
 const publishAnswered = (): Promise<void> =>
   doing('publish', async () => {
-    await publishSaved(matters.value);
+    await (translating.value ? publishTranslated(matters.value) : publishSaved(matters.value));
     completedBy.value = 0;
+  });
+
+/** Reads the article again and puts in each language what it has now; a failure leaves what is on screen, which the next change is checked against. */
+async function reread(articleId: string): Promise<Article | undefined> {
+  try {
+    const read = await props.actions.read(articleId);
+    refresh(read);
+    return read;
+  } catch {
+    return undefined;
+  }
+}
+/** The API refused a change of the translation: when that language moved on, what is saved is read, beside what was typed or in its place. */
+async function translationRefused(outcome: ArticleRefusal): Promise<void> {
+  const articleId = current.value?.id;
+  if (outcome.code !== 'CONCURRENT_MODIFICATION' || articleId === undefined) {
+    translation.refusal.value = outcome;
+    if (outcome.field !== undefined) showWrong([outcome.field]);
+    return;
+  }
+  try {
+    const latest = await props.actions.read(articleId);
+    if (translation.dirty.value) {
+      translation.conflict.value = latest;
+      return;
+    }
+    refresh(latest);
+    translation.adopt(latest);
+    translation.movedOn.value = true;
+  } catch (error) {
+    translation.refusal.value = { code: problemCode(error) };
+  }
+}
+function checksTranslation(publishing: boolean): boolean {
+  translation.forget();
+  translation.errors.value = articleFormErrors({ ...translation.form.value, topicIds: [], language: other.value }, { publishing, hasTopics: false });
+  const wrong = Object.keys(translation.errors.value);
+  if (wrong.length === 0 && !translation.tooLong.value) return true;
+  showWrong(translation.tooLong.value ? [...wrong, 'text'] : wrong);
+  return false;
+}
+/** Sends the draft of the translation; whether it is saved. */
+async function sendTranslation(): Promise<boolean> {
+  const articleId = current.value?.id;
+  if (articleId === undefined) return false;
+  const sent = { ...translation.form.value };
+  const outcome = await props.actions.saveTranslation(articleId, other.value, translation.version.value, sent);
+  if (!outcome.ok) {
+    await translationRefused(outcome);
+    return false;
+  }
+  translation.version.value = outcome.version;
+  translation.saved.value = sent;
+  translation.settled.value = true;
+  await reread(articleId);
+  return true;
+}
+const saveTranslated = (): Promise<void> =>
+  doing('save', async () => {
+    if (checksTranslation(false)) await sendTranslation();
+  });
+/** A change of the saved translation, which moves the version it is written over. */
+async function changeTranslated(call: (articleId: string, at: number) => Promise<ArticleOutcome<{ readonly version: number }>>, done: string): Promise<boolean> {
+  const articleId = current.value?.id;
+  if (articleId === undefined) return false;
+  translation.forget();
+  const outcome = await call(articleId, translation.version.value);
+  if (!outcome.ok) {
+    await translationRefused(outcome);
+    return false;
+  }
+  translation.version.value = outcome.version;
+  pushToast({ kind: 'success', message: t(`dojo.article.translation.done.${done}`) });
+  return true;
+}
+async function publishTranslated(changeMatters: boolean): Promise<void> {
+  if (translation.dirty.value && !(await sendTranslation())) return;
+  const original = originalPublished.value?.number;
+  if (original === undefined) return;
+  const language = other.value;
+  const published = await changeTranslated((articleId, at) => props.actions.publishTranslation(articleId, language, { expectedVersion: at, original, ...(changeMatters ? { changeMatters } : {}) }), 'publish');
+  if (!published || current.value === undefined) return;
+  const read = await reread(current.value.id);
+  if (read !== undefined) translation.follow(read);
+}
+/** ADR-0172 §5: the first publication of a translation asks nothing of whoever completed the article, so it asks nothing of the agent. */
+const publishTranslation = (): Promise<void> =>
+  doing('publish', async () => {
+    if (originalPublished.value === null || !checksTranslation(true) || current.value === undefined) return;
+    if ((entry.value?.published ?? null) !== null) {
+      try {
+        completedBy.value = await props.actions.completedBy(current.value.id);
+      } catch (error) {
+        translation.refusal.value = { code: problemCode(error) };
+        return;
+      }
+      matters.value = false;
+      if (completedBy.value > 0) return;
+    }
+    await publishTranslated(false);
+  });
+const save = (): Promise<void> => (translating.value ? saveTranslated() : saveOriginal());
+const publish = (): Promise<void> => (translating.value ? publishTranslation() : publishOriginal());
+/** «Sigue al día»: what changed in the original leaves this language as it is. */
+const confirmTranslation = (): Promise<void> =>
+  doing('confirm', async () => {
+    const original = originalPublished.value?.number;
+    if (original === undefined) return;
+    const language = other.value;
+    if (!(await changeTranslated((articleId, at) => props.actions.confirmTranslation(articleId, language, at, original), 'confirm')) || current.value === undefined) return;
+    const read = await reread(current.value.id);
+    if (read !== undefined) translation.follow(read);
+  });
+const discardTranslation = (): Promise<void> =>
+  doing('discard-translation', async () => {
+    const language = other.value;
+    const done = await changeTranslated((articleId, at) => props.actions.discardTranslation(articleId, language, at), 'discard');
+    asking.value = undefined;
+    if (!done || current.value === undefined) return;
+    const read = await reread(current.value.id);
+    if (read !== undefined) translation.adopt(read);
+  });
+const withdrawTranslation = (): Promise<void> =>
+  doing('withdraw', async () => {
+    const language = other.value;
+    const done = await changeTranslated((articleId, at) => props.actions.withdrawTranslation(articleId, language, at), 'withdraw');
+    asking.value = undefined;
+    if (!done || current.value === undefined) return;
+    const read = await reread(current.value.id);
+    if (read === undefined) return;
+    // What was typed stays: withdrawing was ours, so it is what it is written over now.
+    if (translation.dirty.value) translation.saved.value = translation.written(read);
+    else translation.adopt(read);
   });
 
 /** ADR-0170 §3: the validity changes beside what the agent is writing, which stays as it is. */
@@ -373,7 +562,7 @@ const renew = (): Promise<ArticleRefusal | undefined> => changeValidity('renew',
 const changeReview = (review: { ownerId: string; reviewOn: string | null }): Promise<ArticleRefusal | undefined> =>
   changeValidity('review', (articleId, at) => props.actions.changeReview(articleId, at, review));
 
-const asking = ref<'archive' | 'discard-draft'>();
+const asking = ref<'archive' | 'discard-draft' | 'discard-translation' | 'withdraw'>();
 /** ADR-0170 §5: the learning paths the customers stop seeing it in. One that cannot be read is not said: archiving does not wait for it. */
 const inPaths = shallowRef<readonly string[]>([]);
 async function askToArchive(): Promise<void> {
@@ -391,23 +580,52 @@ const apply = (what: ArticleChange): Promise<void> =>
     forget();
     const changed = await change(articleId, what, (at) => props.actions.change(articleId, what, at));
     asking.value = undefined;
-    if (changed) await show(articleId);
+    if (!changed) return;
+    await show(articleId);
+    // Archiving takes every language away, what was typed in them too (the question says so).
+    if ((what === 'archive' || what === 'restore') && current.value !== undefined) translation.adopt(current.value);
   });
 
 function useSaved(): void {
-  if (conflict.value !== undefined) adopt(conflict.value);
+  const latest = translating.value ? translation.conflict.value : conflict.value;
+  if (latest === undefined) return;
+  if (!translating.value) {
+    adopt(latest);
+    translation.follow(latest);
+    return;
+  }
+  refresh(latest);
+  translation.adopt(latest);
 }
 async function keepMine(): Promise<void> {
+  if (translating.value) {
+    const theirs = translation.conflict.value;
+    if (theirs === undefined) return;
+    refresh(theirs);
+    translation.version.value = theirs.version;
+    translation.saved.value = translation.written(theirs);
+    await saveTranslated();
+    return;
+  }
   const latest = conflict.value;
   if (latest === undefined) return;
   current.value = latest;
   version = latest.version;
-  await save();
+  await saveOriginal();
 }
-const conflictContent = computed(() => (conflict.value === undefined ? undefined : writtenContent(conflict.value)));
+const shownConflict = computed(() => (translating.value ? translation.conflict.value : conflict.value));
+const shownMovedOn = computed(() => (translating.value ? translation.movedOn.value : movedOn.value));
+const conflictContent = computed(() => {
+  const latest = shownConflict.value;
+  if (latest === undefined) return undefined;
+  if (!translating.value) return writtenContent(latest);
+  const theirs = translationOf(latest, other.value);
+  const content = theirs?.draft ?? theirs?.published?.content;
+  return content === undefined ? undefined : { ...content, topicIds: [], language: other.value };
+});
 const lastEdit = computed(() => {
-  if (conflict.value === undefined) return '';
-  const { updatedAt, updatedBy } = conflict.value;
+  if (shownConflict.value === undefined) return '';
+  const { updatedAt, updatedBy } = shownConflict.value;
   const date = formatDateTime(updatedAt, locale.value);
   return updatedBy === null ? t('dojo.article.editedOn', { date }) : t('dojo.article.editedAt', { date, name: updatedBy.displayName });
 });
@@ -416,7 +634,10 @@ const lastEdit = computed(() => {
 const PRESENCE_MS = 20_000;
 const others = shallowRef<ArticleEditors['others']>([]);
 async function announce(): Promise<void> {
-  if (current.value !== undefined && !archived.value) others.value = await props.actions.announce(current.value.id);
+  if (current.value === undefined || archived.value) return;
+  const language = translating.value ? other.value : undefined;
+  const found = await (language === undefined ? props.actions.announce(current.value.id) : props.actions.announce(current.value.id, language));
+  if (language === (translating.value ? other.value : undefined)) others.value = found; // an answer about the other language is dropped
 }
 onMounted(() => void announce());
 usePolling(() => void announce(), PRESENCE_MS);
@@ -435,6 +656,12 @@ const now = useNow();
 const status = computed(() => {
   if (heldByVideo.value) return t(videoMoving.value ? 'dojo.article.video.waitingNew' : 'dojo.article.video.failedNew');
   if (videoMoving.value && isEditor.value) return t('dojo.article.video.waiting');
+  if (translating.value) {
+    if (translation.dirty.value) return t('dojo.article.unsaved');
+    const published = entry.value?.published;
+    if (published && !entry.value?.draft && !archived.value) return t('dojo.article.unchangedSince', { date: formatRecentDateTime(published.publishedAt, now.value, locale.value) });
+    return translation.settled.value ? t('dojo.article.saved') : '';
+  }
   if (dirty.value) return t('dojo.article.unsaved');
   if (current.value !== undefined && !archived.value && !publishable.value) return t('dojo.article.unchangedSince', { date: formatRecentDateTime(current.value.updatedAt, now.value, locale.value) });
   return settled.value ? t('dojo.article.saved') : '';
@@ -442,10 +669,44 @@ const status = computed(() => {
 
 /** What is written now, saved or not, as the customers would read it; of an archived article, what is saved. */
 const reading = computed(() => {
-  const { title, summary, text, topicIds, language } = archived.value ? saved.value : form.value;
+  const { topicIds } = archived.value ? saved.value : form.value;
   const videos = current.value === undefined ? [] : (writtenContent(current.value)?.videos ?? []);
-  return { title, summary, text, topicIds, language, videos };
+  if (!translating.value) {
+    const { title, summary, text, language } = archived.value ? saved.value : form.value;
+    return { title, summary, text, topicIds, language, videos };
+  }
+  const written = archived.value ? translation.saved.value : translation.form.value;
+  const known = entry.value?.draft?.videos ?? entry.value?.published?.content.videos ?? [];
+  return { ...written, topicIds, language: other.value, videos: [...known, ...videos] };
 });
+
+// ADR-0172 §1: the other language, at the head of the text.
+watch(translating, (now) => {
+  if (now) seen.value = true;
+  others.value = [];
+  void announce();
+});
+const choose = (language: ArticleLanguage): void => void (onOther.value = language !== form.value.language);
+const marks = computed(() => {
+  const found = entry.value;
+  const mark = (): { text: string; warns?: boolean } | undefined => {
+    if (translation.dirty.value && !translating.value) return { text: t('dojo.article.unsaved') };
+    if (found === undefined) return { text: t('dojo.languages.missing') };
+    if (found.outdated) return { text: t('dojo.languages.outdated'), warns: true };
+    if (found.published === null) return { text: t('dojo.articles.status.DRAFT') };
+    return found.draft === null ? undefined : { text: t('dojo.articles.pending') };
+  };
+  const said = mark();
+  // What is of the article, as its topics, is saved with the original: it says so while another language is on screen.
+  return { ...(translating.value && dirty.value ? { [form.value.language]: { text: t('dojo.article.unsaved') } } : {}), ...(said === undefined ? {} : { [other.value]: said }) };
+});
+/** «Copiar el original», offered while nothing is written in this language. */
+const copyable = computed(() => sameTranslationForm(translation.form.value, translationForm()) && !sameTranslationForm(translationForm(form.value), translationForm()));
+const copyOriginal = (): void => translation.fill(translationForm(form.value));
+/** ADR-0172 §1: the original language stays while there is another one, written or being written. */
+const languageFixed = computed(() => (current.value?.translations.length ?? 0) > 0 || translation.dirty.value);
+const discardText = computed(() => (translating.value ? t(`dojo.article.translation.${entry.value?.published ? 'discardPublished' : 'discardNew'}`) : t('dojo.article.discardDialog.text')));
+const otherName = computed(() => t(`dojo.languages.name.${other.value}`));
 </script>
 
 <template>
@@ -487,7 +748,7 @@ const reading = computed(() => {
             data-part="article-status"
           />
           <span
-            v-if="current.status === 'PUBLISHED' && current.draft !== null"
+            v-if="translating ? Boolean(entry?.published && entry.draft) : current.status === 'PUBLISHED' && current.draft !== null"
             class="cfg-tag"
             data-part="article-pending"
           >{{ t('dojo.articles.pending') }}</span>
@@ -531,9 +792,17 @@ const reading = computed(() => {
                 v-if="discardable"
                 variant="quiet"
                 data-part="article-discard"
-                @click="choose(() => (asking = 'discard-draft'))"
+                @click="choose(() => (asking = translating ? 'discard-translation' : 'discard-draft'))"
               >
                 {{ t('dojo.article.discard') }}
+              </UiButton>
+              <UiButton
+                v-if="withdrawable"
+                variant="quiet"
+                data-part="article-withdraw"
+                @click="choose(() => (asking = 'withdraw'))"
+              >
+                {{ t('dojo.article.translation.withdrawDialog.title', { language: otherName }) }}
               </UiButton>
               <UiButton
                 v-if="isEditor"
@@ -569,7 +838,8 @@ const reading = computed(() => {
             v-if="isEditor"
             :busy="busy === 'publish'"
             :disabled="(busy !== undefined && busy !== 'publish') || videoMoving || heldByVideo"
-            :blocked="current !== undefined && !publishable"
+            :blocked="translating ? originalPublished === null || !translationPublishable : current !== undefined && !publishable"
+            :blocked-reason="translating && originalPublished === null ? t('dojo.article.translation.originalFirst') : undefined"
             data-part="article-publish"
             @click="publish"
           >
@@ -587,6 +857,13 @@ const reading = computed(() => {
         </UiNotice>
       </template>
 
+        <LanguageTabs
+          v-if="current"
+          :model-value="shownLanguage"
+          :original="form.language"
+          :marks="marks"
+          @update:model-value="choose"
+        />
         <UiNotice
           v-if="editing && !archived"
           tone="info"
@@ -595,7 +872,7 @@ const reading = computed(() => {
           {{ editing }} {{ t('dojo.article.editingHint') }}
         </UiNotice>
         <UiNotice
-          v-if="movedOn"
+          v-if="shownMovedOn"
           tone="warning"
           tabindex="-1"
           data-part="article-moved-on"
@@ -603,19 +880,22 @@ const reading = computed(() => {
           {{ t('dojo.article.conflict.updated') }}
         </UiNotice>
         <UiNotice
-          v-if="conflict"
+          v-if="shownConflict"
           tone="warning"
           :title="t('dojo.article.conflict.title')"
           tabindex="-1"
           data-part="article-conflict"
         >
           <p>{{ t('dojo.article.conflict.text') }} {{ lastEdit }}.</p>
-          <p v-if="conflict.status === 'ARCHIVED'">
+          <p v-if="shownConflict.status === 'ARCHIVED'">
             {{ t('dojo.article.conflict.archived') }}
           </p>
           <details v-if="conflictContent">
             <summary>{{ t('dojo.article.conflict.see') }}</summary>
-            <div class="editor__saved">
+            <div
+              class="editor__saved"
+              :lang="conflictContent.language"
+            >
               <h2>{{ conflictContent.title }}</h2>
               <ArticleBody
                 :content="conflictContent"
@@ -626,7 +906,7 @@ const reading = computed(() => {
           </details>
           <template #actions>
             <UiButton
-              v-if="conflict.status !== 'ARCHIVED'"
+              v-if="shownConflict.status !== 'ARCHIVED'"
               variant="secondary"
               data-part="article-keep-mine"
               @click="keepMine"
@@ -642,88 +922,137 @@ const reading = computed(() => {
             </UiButton>
           </template>
         </UiNotice>
-      <ArticleSheet>
-        <div
-          v-if="!archived"
-          v-show="view !== 'read'"
-          data-part="article-written"
+        <UiNotice
+          v-if="translating && entry?.outdated && !archived"
+          tone="warning"
+          data-part="article-outdated"
         >
-          <span
-            :id="`${id}-text`"
-            class="sr-only"
-          >{{ t('dojo.article.text') }}</span>
-          <ArticleText
-            :key="editorOpened"
+          <p>{{ t('dojo.article.translation.outdated') }}</p>
+          <details v-if="originalPublished">
+            <summary>{{ t('dojo.article.translation.seeOriginal') }}</summary>
+            <div
+              class="editor__saved"
+              :lang="originalPublished.content.language"
+            >
+              <h2>{{ originalPublished.content.title }}</h2>
+              <ArticleBody
+                :content="originalPublished.content"
+                :product-id="productId"
+                :level="3"
+              />
+            </div>
+          </details>
+          <template
+            v-if="isEditor"
+            #actions
+          >
+            <UiButton
+              variant="secondary"
+              :busy="busy === 'confirm'"
+              :disabled="busy !== undefined && busy !== 'confirm'"
+              data-part="article-confirm"
+              @click="confirmTranslation"
+            >
+              {{ t('dojo.languages.confirm') }}
+            </UiButton>
+          </template>
+        </UiNotice>
+        <div v-if="translating && !archived && copyable">
+          <UiButton
+            variant="secondary"
+            data-part="article-copy-original"
+            @click="copyOriginal"
+          >
+            {{ t('dojo.article.translation.copyOriginal') }}
+          </UiButton>
+        </div>
+      <ArticleSheet>
+        <template v-if="!archived">
+          <ArticleWriting
+            v-show="view !== 'read' && !translating"
             ref="field"
+            :language="form.language"
             :product-id="productId"
-            :labelledby="`${id}-text`"
-            :describedby="fieldError('text') ? `${id}-text-error` : undefined"
+            :title="form.title"
+            :summary="form.summary"
             :content="initialText"
-            :invalid="fieldError('text') !== undefined"
+            :revision="editorOpened"
+            :errors="originalErrors"
             :actions="images"
             :videos="videos"
             :video-pending="videoState !== undefined"
+            @update:title="form.title = $event"
+            @update:summary="form.summary = $event"
             @change="onText"
-            @video="bringVideo"
+            @video="startVideo"
+            @save="save"
           >
-            <template #heading>
-              <SheetField
-                v-model="form.title"
-                kind="title"
-                :label="t('dojo.article.title')"
-                :error="fieldError('title')"
-                :maxlength="MAX_ARTICLE_TITLE"
-                :placeholder="t('dojo.article.titlePlaceholder')"
-                required
-                data-part="article-title"
-                @keydown.enter.prevent="save"
-              />
-              <SheetField
-                v-model="form.summary"
-                kind="description"
-                :label="t('dojo.article.summary')"
-                :error="fieldError('summary')"
-                :maxlength="MAX_ARTICLE_SUMMARY"
-                :placeholder="t('dojo.article.summaryHint')"
-                data-part="article-summary"
-                @keydown.enter.prevent
-              />
-              <hr class="paper__line">
-            </template>
             <template #foot>
-              <UiNotice
-                v-if="fieldError('text')"
-                :id="`${id}-text-error`"
-                tone="error"
-                compact
-                data-part="article-text-error"
-              >
-                {{ fieldError('text') }}
-              </UiNotice>
               <ArticleVideoUpload
-                v-if="videoState"
+                v-if="videoState && !translating"
                 v-model:title="videoTitle"
                 :state="videoState"
                 @cancel="cancelVideo"
                 @retry="retryVideo"
               />
             </template>
-          </ArticleText>
-        </div>
+          </ArticleWriting>
+          <ArticleWriting
+            v-if="seen"
+            v-show="view !== 'read' && translating"
+            ref="translationField"
+            :language="other"
+            :product-id="productId"
+            :title="translation.form.value.title"
+            :summary="translation.form.value.summary"
+            :content="translation.initialText.value"
+            :revision="translation.editorKey.value"
+            :errors="translationErrors"
+            :actions="images"
+            :videos="videos"
+            :video-pending="videoState !== undefined"
+            @update:title="translation.form.value.title = $event"
+            @update:summary="translation.form.value.summary = $event"
+            @change="onTranslationText"
+            @video="startVideo"
+            @save="save"
+          >
+            <template #foot>
+              <ArticleVideoUpload
+                v-if="videoState && translating"
+                v-model:title="videoTitle"
+                :state="videoState"
+                @cancel="cancelVideo"
+                @retry="retryVideo"
+              />
+            </template>
+          </ArticleWriting>
+        </template>
         <div
           v-if="view === 'read' || archived"
           class="paper"
           :class="{ 'editor__read': !archived }"
           data-part="article-read"
         >
-          <h2 class="paper__title">
-            {{ reading.title }}
-          </h2>
-          <ArticleBody
-            :content="reading"
-            :product-id="productId"
-            :level="3"
-          />
+          <p
+            v-if="translating && archived && !entry"
+            class="cfg-muted"
+          >
+            {{ t('dojo.article.translation.none', { language: otherName }) }}
+          </p>
+          <template v-else>
+            <h2
+              class="paper__title"
+              :lang="reading.language"
+            >
+              {{ reading.title }}
+            </h2>
+            <ArticleBody
+              :content="reading"
+              :product-id="productId"
+              :level="3"
+            />
+          </template>
         </div>
       </ArticleSheet>
 
@@ -756,9 +1085,19 @@ const reading = computed(() => {
                 :label="t('dojo.article.language')"
                 :model-value="form.language"
                 :options="languages"
+                :disabled="languageFixed"
+                :described-by="languageFixed ? `${id}-language-fixed` : undefined"
                 data-part="article-language"
                 @update:model-value="form.language = $event === 'en' ? 'en' : 'es'"
               />
+              <p
+                v-if="languageFixed"
+                :id="`${id}-language-fixed`"
+                class="cfg-muted"
+                data-part="article-language-fixed"
+              >
+                {{ t('dojo.article.translation.languageFixed') }}
+              </p>
             </template>
             <ArticlePlaces
               :article="current"
@@ -800,6 +1139,8 @@ const reading = computed(() => {
                 :article-id="current.id"
                 :product-id="productId"
                 :current="current.published?.number"
+                :translated="current.translations.flatMap(({ published }) => (published ? [published.number] : []))"
+                :languages="current.translations.length > 0"
                 :actions="actions"
               />
             </template>
@@ -847,22 +1188,34 @@ const reading = computed(() => {
           </template>
         </template>
         {{ t('dojo.article.archiveDialog.text') }}
-        <template v-if="dirty">
+        <template v-if="dirty || translation.dirty.value">
           {{ t('dojo.article.losesUnsaved') }}
         </template>
       </p>
     </ConfigDialog>
     <ConfigDialog
-      :open="asking === 'discard-draft'"
+      :open="asking === 'withdraw'"
+      :title="t('dojo.article.translation.withdrawDialog.title', { language: otherName })"
+      :submit-label="t('dojo.article.translation.withdraw')"
+      :busy="busy === 'withdraw'"
+      @submit="withdrawTranslation"
+      @close="asking = undefined"
+    >
+      <p data-part="article-withdraw-text">
+        {{ t('dojo.article.translation.withdrawDialog.text') }}
+      </p>
+    </ConfigDialog>
+    <ConfigDialog
+      :open="asking === 'discard-draft' || asking === 'discard-translation'"
       :title="t('dojo.article.discardDialog.title')"
       :submit-label="t('dojo.article.discardDialog.submit')"
-      :busy="busy === 'discard-draft'"
-      @submit="apply('discard-draft')"
+      :busy="busy === 'discard-draft' || busy === 'discard-translation'"
+      @submit="asking === 'discard-translation' ? discardTranslation() : apply('discard-draft')"
       @close="asking = undefined"
     >
       <p data-part="article-discard-text">
-        {{ t('dojo.article.discardDialog.text') }}
-        <template v-if="dirty">
+        {{ discardText }}
+        <template v-if="translating ? translation.dirty.value : dirty">
           {{ t('dojo.article.losesUnsaved') }}
         </template>
       </p>

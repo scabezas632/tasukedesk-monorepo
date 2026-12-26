@@ -7,8 +7,8 @@ import UiTabs from '../ui/UiTabs.vue';
 import LanguageFlag from './LanguageFlag.vue';
 
 /**
- * ADR-0172 §3: the language that is being written, chosen by its flag and its own name, as the customer does. The original one goes first and says it is. `marks`: how far each of the others is,
- * in a word or two («Sin traducir»), and whether that asks for something (`warns`).
+ * ADR-0172 §3: the language that is being written, chosen by its flag and its own name, as the customer does. The original one goes first and says it is, unless it has something else to say.
+ * `marks`: how far each one is, in a word or two («Sin traducir»), and whether that asks for something (`warns`).
  */
 const props = defineProps<{ modelValue: ArticleLanguage; original: ArticleLanguage; marks?: Partial<Record<ArticleLanguage, { readonly text: string; readonly warns?: boolean }>> | undefined; label?: string | undefined }>();
 const emit = defineEmits<{ 'update:modelValue': [language: ArticleLanguage] }>();
@@ -16,7 +16,7 @@ const { t } = useI18n();
 
 const languages = computed(() => [...ARTICLE_LANGUAGES].sort((a, b) => Number(b.language === props.original) - Number(a.language === props.original)));
 const tabs = computed(() =>
-  languages.value.map(({ language, name }) => ({ id: language, label: name, language, mark: language === props.original ? { text: t('dojo.languages.original'), warns: false } : props.marks?.[language] })),
+  languages.value.map(({ language, name }) => ({ id: language, label: name, language, mark: props.marks?.[language] ?? (language === props.original ? { text: t('dojo.languages.original'), warns: false } : undefined) })),
 );
 const choose = (id: string): void => emit('update:modelValue', id === 'en' ? 'en' : 'es');
 </script>

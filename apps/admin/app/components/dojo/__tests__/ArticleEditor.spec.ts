@@ -30,7 +30,7 @@ const content = (overrides: Partial<ArticleContent> = {}): ArticleContent => ({ 
 /** What the API is asked to keep of a content. */
 const sent = (overrides: Partial<ArticleContent> = {}) => articleForm(content(overrides));
 const published = (overrides: Partial<ArticleContent> = {}): PublishedArticle => ({ number: 1, content: content(overrides), publishedAt: '2026-12-20T12:00:00.000Z', publishedBy: ANA });
-const article = (overrides: Partial<Article> = {}): Article => ({ id: 'x1', productId: 'p1', status: 'DRAFT', version: 3, draft: content(), published: null, updatedAt: '2026-12-24T12:00:00.000Z', updatedBy: ANA, review: { owner: ANA, on: null, state: null }, places: null, ...overrides });
+const article = (overrides: Partial<Article> = {}): Article => ({ id: 'x1', productId: 'p1', status: 'DRAFT', version: 3, draft: content(), published: null, updatedAt: '2026-12-24T12:00:00.000Z', updatedBy: ANA, review: { owner: ANA, on: null, state: null }, places: null, translations: [], ...overrides });
 
 let calls: { [K in keyof ArticleActions]: ReturnType<typeof vi.fn<ArticleActions[K]>> };
 beforeEach(() => {
@@ -44,6 +44,11 @@ beforeEach(() => {
     publish: vi.fn(() => Promise.resolve({ ok: true as const, version: 5 })),
     change: vi.fn(() => Promise.resolve({ ok: true as const, version: 5 })),
     completedBy: vi.fn(() => Promise.resolve(0)),
+    saveTranslation: vi.fn(),
+    discardTranslation: vi.fn(),
+    publishTranslation: vi.fn(),
+    withdrawTranslation: vi.fn(),
+    confirmTranslation: vi.fn(),
     renew: vi.fn(() => Promise.resolve({ ok: true as const, version: 4 })),
     changeReview: vi.fn(() => Promise.resolve({ ok: true as const, version: 4 })),
     authors: vi.fn(() => Promise.resolve([ANA])),
@@ -550,8 +555,8 @@ describe('two people in one article (ADR-0170 §1)', () => {
 describe('the published versions (ADR-0170 §1)', () => {
   it('lists them, marks the one the customers read, and opens one to read', async () => {
     calls.versions.mockResolvedValue([
-      { number: 2, title: 'Dos', publishedAt: '2026-12-22T12:00:00.000Z', publishedBy: ANA },
-      { number: 1, title: 'Uno', publishedAt: '2026-12-20T12:00:00.000Z', publishedBy: null },
+      { number: 2, language: 'es' as const, title: 'Dos', publishedAt: '2026-12-22T12:00:00.000Z', publishedBy: ANA },
+      { number: 1, language: 'es' as const, title: 'Uno', publishedAt: '2026-12-20T12:00:00.000Z', publishedBy: null },
     ]);
     calls.version.mockResolvedValue(published({ title: 'Como era', text: '# Antes' }));
     const wrapper = await make({ article: article({ status: 'PUBLISHED', draft: null, published: { ...published(), number: 2 } }) });
@@ -874,7 +879,7 @@ describe('what is beside the sheet (board Editor-B)', () => {
       return Promise.resolve(besideAnswer(url));
     });
     const wrapper = await make({ article: article({ status: 'PUBLISHED', published: published(), draft: null }) });
-    expect(wrapper.findAll('[role="tab"]').map((button) => button.text())).toEqual([copy.tabs.details, copy.tabs.exam, copy.tabs.activity]);
+    expect(wrapper.findAll('[data-part="editor-side"] [role="tab"]').map((button) => button.text())).toEqual([copy.tabs.details, copy.tabs.exam, copy.tabs.activity]);
     expect([asked, calls.versions.mock.calls]).toEqual([[], []]);
     await tab(wrapper, 'exam');
     expect(wrapper.find('[data-part="exam-card"]').exists()).toBe(true);
@@ -884,7 +889,7 @@ describe('what is beside the sheet (board Editor-B)', () => {
     expect(calls.versions).toHaveBeenCalledExactlyOnceWith('x1');
     expect(wrapper.findAll('[data-part="article-fact"]').map((line) => line.text())).toEqual([expect.stringMatching(/^Publicado: /), expect.stringMatching(/^Última edición: /)]);
     const author_ = await make({ article: article(), access: 'AUTHOR' });
-    expect(author_.findAll('[role="tab"]').map((button) => button.text())).toEqual([copy.tabs.details, copy.tabs.activity]);
+    expect(author_.findAll('[data-part="editor-side"] [role="tab"]').map((button) => button.text())).toEqual([copy.tabs.details, copy.tabs.activity]);
   });
 
   describe('where the customer finds it', () => {

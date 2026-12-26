@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import type { Article } from '@tasuke/sdk';
+import type { Article, ArticleLanguage } from '@tasuke/sdk';
 import ConfigPage from '../../../components/config/ConfigPage.vue';
 import UnsavedChangesDialog from '../../../components/config/UnsavedChangesDialog.vue';
 import ArticleBody from '../../../components/dojo/ArticleBody.vue';
@@ -8,9 +8,10 @@ import ArticleEditor from '../../../components/dojo/ArticleEditor.vue';
 import ArticleFacts from '../../../components/dojo/ArticleFacts.vue';
 import ArticleSheet from '../../../components/dojo/ArticleSheet.vue';
 import EditorFrame from '../../../components/dojo/EditorFrame.vue';
+import LanguageTabs from '../../../components/dojo/LanguageTabs.vue';
 import { useUnsavedChanges } from '../../../composables/useUnsavedChanges';
 import { articleAccessAllows } from '../../../utils/article-access';
-import { articleActions, writtenContent } from '../../../utils/articles';
+import { articleActions, translationOf, writtenContent } from '../../../utils/articles';
 import { memberOfProduct } from '../../../utils/navigation';
 import { problemCode } from '../../../utils/problem';
 
@@ -37,6 +38,15 @@ const context = computed(() => (product.value === undefined || product.value.id 
 const content = computed(() => (shown.value === undefined ? undefined : writtenContent(shown.value)));
 const title = computed(() => content.value?.title ?? t('dojo.articles.columns.article'));
 useHead({ title: () => title.value });
+/** ADR-0172 §3: whoever only reads goes from one language to the other as the customers do, once both are published. */
+const chosen = ref<ArticleLanguage>();
+const reading = computed(() => {
+  const original = content.value;
+  const translated = chosen.value === undefined ? undefined : translationOf(shown.value, chosen.value)?.published?.content;
+  if (original === undefined || translated === undefined || chosen.value === undefined) return original;
+  return { ...original, ...translated, language: chosen.value };
+});
+const readsBoth = computed(() => shown.value?.translations.some(({ published }) => published !== null) === true);
 
 const failure = computed<unknown>(() => me.error.value ?? catalog.error.value ?? article.error.value ?? topics.error.value);
 const state = computed(() => {
@@ -63,7 +73,7 @@ const unsaved = useUnsavedChanges(dirty, (to, from) => to.params.id !== from.par
     :code="state === 'error' ? problemCode(failure) : undefined"
     @retry="retry"
   >
-    <template v-if="shown && product && content">
+    <template v-if="shown && product && content && reading">
       <ArticleEditor
         v-if="writes"
         :key="shown.id"
@@ -95,13 +105,22 @@ const unsaved = useUnsavedChanges(dirty, (to, from) => to.params.id !== from.par
             data-part="context"
           >{{ context }}</span>
         </template>
+        <LanguageTabs
+          v-if="readsBoth"
+          :model-value="reading.language"
+          :original="content.language"
+          @update:model-value="chosen = $event"
+        />
         <ArticleSheet>
           <div class="paper">
-            <h1 class="paper__title">
-              {{ content.title }}
+            <h1
+              class="paper__title"
+              :lang="reading.language"
+            >
+              {{ reading.title }}
             </h1>
             <ArticleBody
-              :content="content"
+              :content="reading"
               :product-id="shown.productId"
             />
           </div>
