@@ -707,6 +707,15 @@ const copyOriginal = (): void => translation.fill(translationForm(form.value));
 const languageFixed = computed(() => (current.value?.translations.length ?? 0) > 0 || translation.dirty.value);
 const discardText = computed(() => (translating.value ? t(`dojo.article.translation.${entry.value?.published ? 'discardPublished' : 'discardNew'}`) : t('dojo.article.discardDialog.text')));
 const otherName = computed(() => t(`dojo.languages.name.${other.value}`));
+/** ADR-0172 §4: each language has its own state and is published on its own, so the bar names the one on screen once there is more than one. */
+const named = computed(() => (languageFixed.value || translating.value ? t(`dojo.languages.name.${shownLanguage.value}`) : undefined));
+const bar = computed(() => {
+  const status = current.value?.status ?? 'DRAFT';
+  if (named.value === undefined || status === 'ARCHIVED') return { status, label: t(`dojo.articles.status.${status}`) };
+  const own = !translating.value ? status : (entry.value?.published ?? null) === null ? 'DRAFT' : 'PUBLISHED';
+  return { status: own, label: t(`dojo.article.languageStatus.${translating.value && entry.value === undefined ? 'missing' : own}`, { language: named.value }) };
+});
+const publishLabel = computed(() => (named.value === undefined ? t('dojo.article.publish') : t('dojo.article.publishIn', { language: named.value })));
 </script>
 
 <template>
@@ -743,8 +752,8 @@ const otherName = computed(() => t(`dojo.languages.name.${other.value}`));
         >{{ context }}</span>
         <template v-if="current">
           <UiStateTag
-            :state="ARTICLE_STATE_MARK[current.status]"
-            :label="t(`dojo.articles.status.${current.status}`)"
+            :state="ARTICLE_STATE_MARK[bar.status]"
+            :label="bar.label"
             data-part="article-status"
           />
           <span
@@ -832,7 +841,13 @@ const otherName = computed(() => t(`dojo.languages.name.${other.value}`));
             :disabled="(busy !== undefined && busy !== 'save') || heldByVideo"
             data-part="article-save"
           >
-            {{ t('dojo.article.save') }}
+            <!-- The language makes «Publicar» longer: on a phone this one leaves it the room, and is still read whole. -->
+            <span :class="{ 'editor__save-whole': named !== undefined }">{{ t('dojo.article.save') }}</span>
+            <span
+              v-if="named !== undefined"
+              class="editor__save-short"
+              aria-hidden="true"
+            >{{ t('common.save') }}</span>
           </UiButton>
           <UiButton
             v-if="isEditor"
@@ -843,7 +858,7 @@ const otherName = computed(() => t(`dojo.languages.name.${other.value}`));
             data-part="article-publish"
             @click="publish"
           >
-            {{ t('dojo.article.publish') }}
+            {{ publishLabel }}
           </UiButton>
         </template>
       </template>
@@ -1154,7 +1169,7 @@ const otherName = computed(() => t(`dojo.languages.name.${other.value}`));
     <ConfigDialog
       :open="completedBy > 0"
       :title="t('dojo.article.publishDialog.title')"
-      :submit-label="t('dojo.article.publish')"
+      :submit-label="publishLabel"
       :busy="busy === 'publish'"
       @submit="publishAnswered"
       @close="completedBy = 0"
@@ -1267,7 +1282,26 @@ const otherName = computed(() => t(`dojo.languages.name.${other.value}`));
   }
 }
 
-/* The three actions of the foot of the narrowest phone, on one line. */
+.editor__save-short {
+  display: none;
+}
+
+/* The three actions of the foot of a phone, on one line. */
+@media (max-width: 47.99rem) {
+  .editor__save-whole {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .editor__save-short {
+    display: inline;
+  }
+}
+
 @media (max-width: 22rem) {
   .editor :deep([data-part='editor-actions'] :is([data-part='article-save'], [data-part='article-publish'])) {
     padding-inline: var(--space-2);

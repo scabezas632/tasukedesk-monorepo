@@ -8436,6 +8436,12 @@
       "details": "Estado del artículo",
       "save": "Guardar borrador",
       "publish": "Publicar",
+      "publishIn": "Publicar en {language}",
+      "languageStatus": {
+        "PUBLISHED": "Publicado en {language}",
+        "DRAFT": "Borrador en {language}",
+        "missing": "Sin versión en {language}"
+      },
       "publishDialog": {
         "title": "Publicar los cambios",
         "text": "{count} persona ya completó este artículo y conserva su avance. | {count} personas ya completaron este artículo y conservan su avance.",

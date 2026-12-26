@@ -8436,6 +8436,12 @@
       "details": "State of the article",
       "save": "Save draft",
       "publish": "Publish",
+      "publishIn": "Publish in {language}",
+      "languageStatus": {
+        "PUBLISHED": "Published in {language}",
+        "DRAFT": "Draft in {language}",
+        "missing": "No {language} version"
+      },
       "publishDialog": {
         "title": "Publish the changes",
         "text": "{count} person has completed this article and keeps their progress. | {count} people have completed this article and keep their progress.",

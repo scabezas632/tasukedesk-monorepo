@@ -383,18 +383,39 @@ test('an editor writes an article in two languages, and the translation left beh
   await press(page, 'dojo.article.publish');
   await expect(part(page, 'article-status')).toHaveText(message('dojo.articles.status.PUBLISHED'));
 
+  // Once there is a second language the bar names the one on screen, and says how it is.
+  const inBar = async (language: 'es' | 'en', state: 'PUBLISHED' | 'DRAFT' | 'missing') => {
+    const name = { language: message(`dojo.languages.name.${language}`) };
+    await expect(part(page, 'article-status')).toHaveText(message(`dojo.article.languageStatus.${state}`, name));
+    await expect(part(page, 'article-publish')).toHaveText(message('dojo.article.publishIn', name));
+  };
+  const publish = () => part(page, 'article-publish').click();
   const tab = (name: string) => part(page, 'language-tabs').getByRole('tab', { name });
   const english = page.locator('[data-part="article-written"][data-language="en"]');
   await tab('English').click();
+  await inBar('en', 'missing');
   await press(page, 'dojo.article.translation.copyOriginal');
   await english.getByLabel(message('dojo.article.title'), { exact: true }).fill('Download an invoice');
-  await press(page, 'dojo.article.publish');
+  await press(page, 'dojo.article.save');
+  await inBar('en', 'DRAFT');
+  await picture(page, 'dojo-article-language-draft');
+  // On a phone the three actions of the foot stay on one line, though «Publicar» says the language too.
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    const places = await Promise.all(['article-more', 'article-save', 'article-publish'].map((name) => part(page, name).boundingBox()));
+    expect(new Set(places.map((place) => Math.round((place?.y ?? 0) + (place?.height ?? 0) / 2))).size, `${String(width)} px`).toBe(1);
+    await expect(page.getByRole('button', { name: message('dojo.article.save'), exact: true })).toBeVisible();
+  }
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await publish();
   await expect(part(page, 'article-save-state')).toContainText('Sin cambios desde');
+  await inBar('en', 'PUBLISHED');
 
   await tab('Español').click();
   const spanish = page.locator('[data-part="article-written"][data-language="es"]');
   await spanish.getByLabel(message('dojo.article.summary'), { exact: true }).fill('Dónde está cada factura y cómo bajarla.');
-  await press(page, 'dojo.article.publish');
+  await publish();
+  await inBar('es', 'PUBLISHED');
   await expect(part(page, 'language-tabs')).toContainText(message('dojo.languages.outdated'));
   await tab('English').click();
   await expect(part(page, 'article-outdated')).toBeVisible();

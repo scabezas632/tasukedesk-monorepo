@@ -217,6 +217,36 @@ describe('going from one language to the other (ADR-0172 §1)', () => {
   });
 });
 
+describe('what the bar says of the language on screen (ADR-0172 §4)', () => {
+  const bar = (wrapper: W) => [wrapper.get('[data-part="article-status"]').text(), wrapper.get('[data-part="article-publish"]').text()];
+  const [spanish, english] = [es.dojo.languages.name.es, es.dojo.languages.name.en];
+  const says = (words: string, name: string): string => words.replace('{language}', name);
+
+  it('is the article alone while it is written in one', async () => {
+    const wrapper = await make();
+    expect(bar(wrapper)).toEqual([es.dojo.articles.status.PUBLISHED, copy.publish]);
+  });
+
+  it.each([
+    ['nobody began', [], copy.languageStatus.missing],
+    ['is a draft', [en()], copy.languageStatus.DRAFT],
+    ['is published', [en({ draft: null, published: publication(2, translated()) })], copy.languageStatus.PUBLISHED],
+  ])('names the one on screen, with its own state, when the other %s', async (_, translations, state) => {
+    const wrapper = await make({ article: article({ translations }) });
+    await language(wrapper, 'en');
+    expect(bar(wrapper)).toEqual([says(state, english), says(copy.publishIn, english)]);
+    await field(wrapper, 'en', 'article-title').setValue('Sharper');
+    await language(wrapper, 'es');
+    expect(bar(wrapper)).toEqual([says(copy.languageStatus.PUBLISHED, spanish), says(copy.publishIn, spanish)]);
+  });
+
+  it('is archived whatever the language', async () => {
+    const wrapper = await make({ article: article({ status: 'ARCHIVED', published: null, draft: content(), translations: [en()] }) });
+    await language(wrapper, 'en');
+    expect(wrapper.get('[data-part="article-status"]').text()).toBe(es.dojo.articles.status.ARCHIVED);
+  });
+});
+
 describe('the actions of a translation (ADR-0172 §4, §5)', () => {
   const published = (overrides: Partial<ArticleTranslation> = {}) => article({ translations: [en({ draft: null, published: publication(2, translated()), ...overrides })] });
 
