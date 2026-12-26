@@ -136,7 +136,9 @@ clients are thin.
 - Two applications (ADR-0170 §8, §9): Desk and Dojo (`/dojo`). `utils/applications.ts` says which ones an agent has (`applicationsOf`: any Desk role gives
   both, only Dojo gives Dojo alone) and where each address belongs; `usePanelApplication` keeps the open one, and its `detour` takes back who types an
   address of an application they do not have. A page of Dojo lives under `pages/dojo/`, takes its product from `useDojo()` and its menu entry from
-  `DOJO_ENTRIES`. Never read `useWorkspace()`'s products there: who only has Dojo has none. The API stays the authority.
+  `DOJO_ENTRIES`. Never read `useWorkspace()`'s products there: who only has Dojo has none. The API stays the authority. The configuration both use is a
+  page of Desk listed in `DOJO_SECTIONS` too (`utils/navigation.ts`): both menus have it for the same people, and it is read in the application that was
+  open (the tab keeps it, and a cookie for the next one). A page that serves only the tickets never goes there.
 - Articles of Dojo (ADR-0170 §1): `utils/articles.ts` holds the form, its checks and the calls (`articleActions`); `components/dojo/ArticleEditor.vue` owns
   the article from the moment it opens. Every change sends the `version` it read; on `CONCURRENT_MODIFICATION` it reads the latest and keeps what was typed
   beside it, never over it. Who else is editing is a notice renewed every 20 s, never a lock. Topics come from `useDojoTopics`, not from the Desk directory.

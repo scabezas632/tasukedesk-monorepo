@@ -2409,7 +2409,7 @@
     },
     "topics": {
       "title": "Topics",
-      "description": "The topics tickets are classified with, in a tree of up to three levels. An archived topic is no longer offered, but tickets that have it keep it.",
+      "description": "The topics that classify the tickets and order the articles, in a tree of up to three levels. An archived topic is no longer offered, but the tickets and articles that have it keep it.",
       "add": "New topic",
       "addTitle": "New topic",
       "empty": {
@@ -2426,7 +2426,7 @@
       "renameTitle": "Rename {topic}",
       "archive": "Archive",
       "archiveTitle": "Archive {topic}",
-      "archiveText": "It is no longer offered and its name is freed, but the tickets that have it keep it.",
+      "archiveText": "It is no longer offered and its name is freed, but the tickets and articles that have it keep it.",
       "archiveSubmit": "Archive topic",
       "recommendation": "We recommend two levels: the service and the problem (for example, “Mobile app › Login problem”). Use a third level only when the product needs an area in between.",
       "addChild": "Subtopic",
@@ -2437,7 +2437,7 @@
       "moveLabel": "Inside",
       "moveRoot": "No topic: it becomes a main topic",
       "moveSubmit": "Move topic",
-      "moveText": "It moves with all its subtopics. Tickets keep their topic.",
+      "moveText": "It moves with all its subtopics. Tickets and articles keep their topic.",
       "moveNowhere": "There is nowhere to move it without going over three levels: it is already a main topic and its subtopics take the other two.",
       "activeChildren": "It has active subtopics ({count}). Archive or move them before archiving this topic.",
       "restore": "Restore",
@@ -4966,7 +4966,7 @@
     },
     "productGroups": {
       "title": "Product groups",
-      "description": "A group offers several products in one widget, with a customer identity of its own. Customers do not see the products: they choose among the group's aliases.",
+      "description": "A group offers several products in one widget and one academy, with a customer identity of its own. Customers do not see the products: they choose among the group's aliases.",
       "create": "New group",
       "createTitle": "New product group",
       "createText": "Once it is created, configure its customer identity and add its products.",
@@ -4986,7 +4986,7 @@
       "identityMissing": "Not configured",
       "empty": {
         "title": "No product groups yet",
-        "text": "Create a group to offer several products in one widget."
+        "text": "Create a group to offer several products in one widget and one academy."
       },
       "rename": "Rename",
       "renameOf": "Rename {group}",

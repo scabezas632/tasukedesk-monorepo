@@ -6,6 +6,7 @@ import { dojoPersonOf } from './support/dojo';
 import { message } from './support/messages';
 import { picture } from './support/pictures';
 import { agent as administrator } from './support/ports';
+import { platformSection, productSection, sectionNav } from './support/rail';
 import { openRowMenu } from './support/row-actions';
 import { seedWorkspace, signIn } from './support/seed';
 
@@ -69,6 +70,110 @@ test('who has Desk goes from one application to the other and keeps the product 
   await page.goto('/dojo');
   await expect(articles(page)).toBeVisible();
   await picture(page, 'dojo');
+});
+
+test('the administrator finds in Dojo the configuration it shares with Desk, and reads it in the application they came from @critical', async ({ page, context }) => {
+  test.setTimeout(150_000);
+  const [world, written] = await Promise.all([seedWorkspace(), seedWorkspace()]);
+  const admin = await platformAdminClient();
+  await admin.agentsMarkPlatformAdmin(world.agent.id);
+  await admin.agentsGrantKnowledgeRole(world.agent.id, written.productId, { role: 'EDITOR' }); // a product where they have nothing in Desk
+  const own = `Producto ${world.prefix}`;
+  const choose = async (name: string) => {
+    await page.locator('[data-part="trigger"]').click();
+    await page.getByRole('option', { name }).click();
+  };
+  const go = (area: Locator, entry: string) => area.getByRole('link', { name: message(`shell.${entry}`), exact: true }).click();
+  const place = page.locator('[data-part="context"]');
+  const opened = menu(page).locator('[aria-current="page"]');
+  await signIn(page, world.agent);
+  await change(page, 'desk', 'dojo');
+  await choose(own);
+  await expect(menu(page).getByRole('link')).toHaveText(
+    [
+      'dojo.articles', 'dojo.paths', 'dojo.indicators', 'dojo.settings',
+      'product.topics', 'product.brand', 'product.identity',
+      'platform.products', 'platform.organizationBrand', 'platform.agents', 'platform.sections.access',
+    ].map((entry) => message(`shell.${entry}`)),
+  );
+  await picture(page, 'dojo-shared-menu');
+
+  await test.step('a page of the organization stays in Dojo, also when it is loaded again or in another tab', async () => {
+    await go(platformSection(page), 'platform.agents');
+    await expect(page).toHaveURL(/\/platform\/agents$/);
+    await expect(opened).toHaveText([message('shell.platform.agents')]);
+    await expect(place).toHaveText(message('shell.platform.title'));
+    await page.reload();
+    await expect(brand(page, 'dojo')).toBeVisible();
+    await expect(opened).toHaveText([message('shell.platform.agents')]);
+    const tab = await context.newPage();
+    await tab.goto('/platform/agents');
+    await expect(brand(tab, 'dojo')).toBeVisible();
+    await tab.close();
+  });
+
+  await test.step('«Acceso» has no API keys, which only serve the tickets', async () => {
+    await go(platformSection(page), 'platform.sections.access');
+    await expect(sectionNav(page).getByRole('link')).toHaveText([message('shell.platform.identityProviders'), message('shell.platform.personalAccessTokens')]);
+    await expect(brand(page, 'dojo')).toBeVisible();
+    await picture(page, 'dojo-shared-access');
+  });
+
+  await test.step('a product renamed in «Productos» is renamed in Dojo', async () => {
+    await go(platformSection(page), 'platform.products');
+    await expect(sectionNav(page).getByRole('link')).toHaveText([message('shell.platform.products'), message('shell.platform.productGroups')]);
+    await page.getByRole('button', { name: message('platform.products.renameOf', { product: own }), exact: true }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel(message('platform.products.nameLabel')).fill(`${own} Nuevo`);
+    await dialog.getByRole('button', { name: message('platform.products.renameSubmit') }).click();
+    await expect(productInUse(page)).toHaveText(`${own} Nuevo`);
+    await go(sectionNav(page), 'platform.productGroups');
+    await expect(opened).toHaveText([message('shell.platform.products')]);
+    await picture(page, 'dojo-shared-groups');
+  });
+
+  await test.step('the pages of the product say only which one it is', async () => {
+    await go(productSection(page), 'product.topics');
+    await expect(page.getByRole('heading', { level: 1, name: message('config.topics.title') })).toBeVisible();
+    await expect(place).toHaveText(`${own} Nuevo`);
+    await expect(page.locator('[data-part="name"]').filter({ hasText: 'Facturación' })).toBeVisible();
+    await picture(page, 'dojo-shared-topics');
+    await page.goto('/dojo/settings/certificate');
+    await page.getByRole('link', { name: message('dojo.certificateDesign.logo.change') }).click();
+    await expect(page).toHaveURL(/\/product\/brand$/);
+    await expect(opened).toHaveText([message('shell.product.brand')]);
+    await expect(brand(page, 'dojo')).toBeVisible();
+    await picture(page, 'dojo-shared-brand');
+  });
+
+  await test.step('choosing a product where they only write articles leaves the configuration of the other one', async () => {
+    await choose(`Producto ${written.prefix}`);
+    await expect(page).toHaveURL(/\/dojo$/);
+    await expect(productInUse(page)).toHaveText(`Producto ${written.prefix}`);
+    await expect(productSection(page)).toHaveCount(0);
+    await expect(platformSection(page).getByRole('link')).toHaveCount(4);
+  });
+
+  await test.step('from Desk, the same pages are in the menu of Desk', async () => {
+    await change(page, 'dojo', 'desk');
+    await expect(page).toHaveURL(/\/inbox$/);
+    await go(platformSection(page), 'platform.agents');
+    await expect(page).toHaveURL(/\/platform\/agents$/);
+    await expect(brand(page, 'desk')).toBeVisible();
+    await page.reload();
+    await expect(brand(page, 'desk')).toBeVisible();
+    await expect(menu(page).getByRole('link', { name: message('shell.queue.inbox') })).toBeVisible();
+  });
+
+  await page.goto('/dojo');
+  await choose(`${own} Nuevo`);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole('button', { name: message('shell.menu') }).click();
+  await expect(productSection(page)).toBeVisible();
+  await shot(page, 'dojo-shared-drawer');
+  await go(platformSection(page), 'platform.sections.access');
+  await expect(page.locator('[data-part="section-select"]')).toBeVisible();
+  await shot(page, 'dojo-shared-access-phone');
 });
 
 test('the brand opens the applications at a desk and in the bar of a phone, fits at 320 px and gives the focus back @critical', async ({ page }) => {

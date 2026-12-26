@@ -20,9 +20,9 @@ import { initialsOf } from '../../utils/select-marks';
  * The queue views carry no counts: the API has no count to give, and the rail does not invent one. The triage queue (ADR-0018, ADR-0051) is the exception: its link shows to the agents
  * who work it (any agent with a team), with the number of tickets waiting that the API gives them. The escalations (ADR-0055) show to the agents with a queue of them: a specialist team
  * of the product, or its supervisors.
- * ADR-0170 §8: in Dojo the menu is Dojo's own and nothing of Desk shows: no queue, no triage or escalations, no section of the product or the organization. The product and the foot are
- * the same in both applications; who has the two changes between them with the brand, and `keptProduct` is the product they would stay in. `dojoAccess` is what the agent may do in the product in use there: it decides
- * their menu.
+ * ADR-0170 §8: in Dojo the first list is Dojo's own pages, with nothing of the tickets: no queue, no triage or escalations. The layout gives the `navigation` of the application open: in Dojo,
+ * the sections of the product and the organization that both applications use. The product and the foot are the same in both; who has the two changes between them with the brand, and
+ * `keptProduct` is the product they would stay in. `dojoAccess` is what the agent may do in the product in use there: it decides which pages of Dojo they see.
  * The foot holds the agent's name (their profile), the sign-out and the version; the language and the theme are set only in the agent's preferences, at /profile (ADR-0102 §1.1, amended 2026-11-13).
  * The foot stays in view: with the height for it the navigation scrolls on its own above the foot; with little height or heavy zoom everything scrolls together (DESIGN.md, Navigation).
  * `agentId` gives the agent's mark in the foot the tone of their id (ADR-0102 §2.6); without it the mark keeps the neutral tone.
@@ -101,11 +101,13 @@ const ICONS: Record<View, IconName> = { inbox: 'inbox', assigned: 'user', unassi
       @select="$emit('select-product', $event)"
     />
     <nav
-      v-if="application === 'dojo'"
       class="rail__nav"
       :aria-label="t('shell.nav.label')"
     >
-      <ul class="rail__list">
+      <ul
+        v-if="application === 'dojo'"
+        class="rail__list"
+      >
         <li
           v-for="entry in dojoMenu"
           :key="entry.id"
@@ -121,13 +123,10 @@ const ICONS: Record<View, IconName> = { inbox: 'inbox', assigned: 'user', unassi
           </NuxtLink>
         </li>
       </ul>
-    </nav>
-    <nav
-      v-else
-      class="rail__nav"
-      :aria-label="t('shell.nav.label')"
-    >
-      <ul class="rail__list">
+      <ul
+        v-else
+        class="rail__list"
+      >
         <li
           v-for="entry in VIEWS"
           :key="entry"

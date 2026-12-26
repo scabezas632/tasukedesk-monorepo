@@ -2,14 +2,14 @@
 
 - Estado: Aceptada (2026-12-24)
 - Implementación: Parcial (las etapas 1, 2 y 3 están completas. De la 1: Tasuke Dojo en el panel, con el selector de
-  aplicación y los roles Autor y Editor; los artículos con sus estados, versiones, temas, tablas, avisos, imágenes y
-  vigencia; las sugerencias del widget; lo que el agente ve de cada lectura, junto al ticket y en la ficha del contacto, y
-  su borrado, y los indicadores, con qué escribir y qué mejorar. De la 2: `<tasuke-academy>` con los artículos por tema, el
-  buscador, «¿Te sirvió?» y el nombre de la academia; «Insertar artículo» en la respuesta, con la dirección de la página;
-  las rutas con el avance de cada cliente; los videos con su almacén; el examen; el certificado en «Mis certificados», con
-  el diseño que elige el producto, su enlace público y su código QR, y la dirección para clientes, que por ahora sirve solo
-  las páginas de los certificados. De la 3: «Avance de tu empresa», por persona y por ruta y artículo. Faltan las etapas 4
-  y 5)
+  aplicación, la configuración que comparte con Desk y los roles Autor y Editor; los artículos con sus estados, versiones,
+  temas, tablas, avisos, imágenes y vigencia; las sugerencias del widget; lo que el agente ve de cada lectura, junto al
+  ticket y en la ficha del contacto, y su borrado, y los indicadores, con qué escribir y qué mejorar. De la 2:
+  `<tasuke-academy>` con los artículos por tema, el buscador, «¿Te sirvió?» y el nombre de la academia; «Insertar artículo»
+  en la respuesta, con la dirección de la página; las rutas con el avance de cada cliente; los videos con su almacén; el
+  examen; el certificado en «Mis certificados», con el diseño que elige el producto, su enlace público y su código QR, y la
+  dirección para clientes, que por ahora sirve solo las páginas de los certificados. De la 3: «Avance de tu empresa», por
+  persona y por ruta y artículo. Faltan las etapas 4 y 5)
 - Fecha: 2026-12-24
 - Decidido por el dueño del producto, 2026-12-24:
   - Tasuke Desk tendrá una academia para clientes, hecha desde cero. La documentación interna sigue en Notion.
@@ -413,6 +413,25 @@ e instalación. «Tasuke Dojo» nombra la aplicación del equipo; «la academia�
 - Muestra solo las aplicaciones a las que la persona tiene acceso (§9). Con una sola, la marca lleva al inicio.
 - No se llama «selector de producto» porque ese ya existe: elige entre los productos de la empresa.
 
+**Lo que comparten los dos menús** *(decidido por el dueño del producto, 2026-12-26)*
+
+Debajo de sus propias páginas, el menú de Dojo tiene la configuración que usan las dos aplicaciones:
+
+| En el menú de Dojo | Para qué la usa |
+|---|---|
+| Producto: «Temas» | Ordenan los artículos |
+| Producto: «Marca» | Da el logotipo y los colores a la academia y a los certificados |
+| Producto: «Identidad de clientes» | Sin ella, ningún cliente entra a la academia |
+| Organización: «Productos» y «Grupos» | Una academia puede reunir varios productos |
+| Organización: «Marca» | Es la que heredan los productos |
+| Organización: «Personas» y «Acceso» | Ahí se dan los roles de Dojo y se define cómo entra el equipo |
+
+- **Son las mismas páginas de Desk, con los mismos permisos.** Las ve quien ya las veía allí: el administrador del
+  producto o el de la organización. Quien solo escribe artículos no ve nada nuevo.
+- **Se leen en la aplicación de donde se viene,** como «Mi perfil»: el menú no cambia al abrirlas ni al recargar la página.
+- **Lo que solo sirve a los tickets queda en Desk,** también «Claves de API», dentro de «Acceso»: una clave no alcanza a
+  los artículos. «Tokens de acceso personal» está en los dos menús, porque un token actúa como su agente en toda la API.
+
 **La academia dentro del producto**
 - El producto agrega una página con una etiqueta, `<tasuke-academy>` *(propuesto)*, que usa el mismo token y los mismos
   orígenes permitidos que el widget.
@@ -574,7 +593,7 @@ Ninguna regla de oro cambia.
 
 ### 11. Un contexto aparte, en el mismo repositorio
 
-- **En el panel, Dojo es una sección con su propio menú**, no otro despliegue. ADR-0015 dejó fuera el backoffice porque
+- **En el panel, Dojo es una sección con su propio menú** (§8), no otro despliegue. ADR-0015 dejó fuera el backoffice porque
   opera sobre datos y sistemas de cada producto. La academia usa los de Tasuke Desk: clientes, temas, marca y widget.
 - El contexto `knowledge` *(propuesto)* tiene artículos, rutas, exámenes, avance y certificados. **Ni importa
   `ticketing` ni `ticketing` lo importa.** El panel junta las dos cosas en la pantalla del ticket.

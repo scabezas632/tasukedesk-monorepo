@@ -162,7 +162,9 @@ El Lector (ADR-0121) no usa ni administra respuestas rápidas de ningún alcance
 Los artículos para los clientes ([ADR-0170](adr/0170-academia-para-clientes.md) §9). Dojo tiene dos roles propios por
 producto, **Autor** y **Editor**, que se dan y se quitan aparte de los de Desk. El Administrador del producto lo es en las
 dos aplicaciones. Quien solo tiene un rol en Dojo **nunca ve un ticket**, un contacto ni la configuración del producto:
-solo su nombre, sus temas y su marca.
+solo su nombre, sus temas y su marca. La configuración que usan las dos aplicaciones está en los dos menús, para quien la
+administra: del producto, los temas, la marca y la identidad de clientes; de la organización, los productos y sus grupos, la
+marca, las personas y el acceso.
 
 | Acción | Con un rol en Desk, sin rol en Dojo | Autor | Editor | Admin. producto | Admin. organización |
 |---|---|---|---|---|---|

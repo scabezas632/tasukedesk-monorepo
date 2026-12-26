@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AgentMe } from '@tasuke/sdk';
-import { applicationAt, applicationsOf, applicationInUse, landingPath, redirectFor, staysInProduct } from '../applications';
+import { applicationAt, applicationsOf, applicationInUse, landingPath, productDetour, redirectFor, staysInProduct } from '../applications';
 
 const me = (overrides: Partial<AgentMe>): AgentMe =>
   ({ kind: 'AGENT', id: 'a', displayName: 'Ada', active: true, platformAdmin: false, memberships: [], knowledgeMemberships: [], teamIds: [], ...overrides }) as AgentMe;
@@ -36,17 +36,30 @@ describe('the applications of an agent', () => {
 
 describe('the application of an address', () => {
   it.each<[string, string | undefined]>([
-    ['/dojo', 'dojo'], ['/dojo/', 'dojo'], ['/dojo/articles/1', 'dojo'], ['/dojos', 'desk'], ['/inbox', 'desk'], ['/platform/agents', 'desk'],
-    ['/', undefined], ['/profile', undefined], ['/changelog', undefined],
+    ['/dojo', 'dojo'], ['/dojo/', 'dojo'], ['/dojo/articles/1', 'dojo'], ['/dojos', 'desk'], ['/inbox', 'desk'], ['/', 'desk'],
+    ['/profile', undefined], ['/changelog', undefined],
+    // The configuration both applications use.
+    ['/product/topics', undefined], ['/product/brand?product=p1', undefined], ['/product/identity', undefined],
+    ['/platform/products', undefined], ['/platform/product-groups/g1/identity', undefined], ['/platform/brand', undefined], ['/platform/agents/', undefined],
+    ['/platform/identity-providers', undefined], ['/platform/personal-access-tokens', undefined],
+    // What serves only the tickets, though its section has a page of the others.
+    ['/product/form', 'desk'], ['/product/public-pages', 'desk'], ['/platform/api-keys', 'desk'], ['/platform/widget-appearance', 'desk'], ['/platform/mailboxes', 'desk'],
   ])('%s is of %s', (path, application) => {
     expect(applicationAt(path)).toBe(application);
   });
 
-  it('keeps the last one used on a page of neither, when the agent has it', () => {
-    expect(applicationInUse('/profile', 'dojo', ['desk', 'dojo'])).toBe('dojo');
-    expect(applicationInUse('/profile', 'desk', ['dojo'])).toBe('dojo');
+  it.each(['/profile', '/platform/agents', '/product/topics'])('keeps the last one used on %s, when the agent has it', (path) => {
+    expect(applicationInUse(path, 'dojo', ['desk', 'dojo'])).toBe('dojo');
+    expect(applicationInUse(path, 'desk', ['desk', 'dojo'])).toBe('desk');
+    expect(applicationInUse(path, 'desk', ['dojo'])).toBe('dojo');
+    expect(applicationInUse(path, 'dojo', ['desk'])).toBe('desk');
+    expect(applicationInUse(path, 'desk', [])).toBe('desk'); // who the agent is has not been read yet
+  });
+
+  it('is the one of the address on a page of one of them, whichever was used last', () => {
     expect(applicationInUse('/inbox', 'dojo', ['desk', 'dojo'])).toBe('desk');
-    expect(applicationInUse('/profile', 'desk', [])).toBe('desk'); // who the agent is has not been read yet
+    expect(applicationInUse('/', 'dojo', ['desk', 'dojo'])).toBe('desk'); // the root lands on a view of Desk
+    expect(applicationInUse('/', 'desk', ['dojo'])).toBe('dojo');
   });
 });
 
@@ -56,6 +69,10 @@ describe('where an agent goes', () => {
     ['only Dojo, on a ticket', dojo, '/inbox/t1', '/dojo'],
     ['only Dojo, on its own pages', dojo, '/dojo', undefined],
     ['only Dojo, on their profile', dojo, '/profile', undefined],
+    ['only Dojo, at the root, which lands there by itself', dojo, '/', undefined],
+    ['only Dojo, on the configuration of the product that both use', dojo, '/product/topics', '/dojo'],
+    ['only Dojo, on the one of the organization', dojo, '/platform/agents', '/dojo'],
+    ['both, on the configuration that both use', both, '/platform/agents', undefined],
     ['Desk without a product, on Dojo', owner, '/dojo', '/'],
     ['both, anywhere', both, '/dojo', undefined],
     ['both, anywhere else', both, '/inbox', undefined],
@@ -68,6 +85,26 @@ describe('where an agent goes', () => {
     expect(landingPath(me({ memberships: desk.memberships, preferences: { initialView: 'assigned' } as AgentMe['preferences'] }))).toBe('/assigned');
     expect(landingPath(both)).toBe('/inbox');
     expect(landingPath(undefined)).toBe('/inbox');
+  });
+});
+
+// The configuration of the product that both use is about Desk's product in use. Dojo's can be one where the agent has nothing in Desk.
+describe('a page about another product than the one Dojo names', () => {
+  const where = { application: 'dojo', path: '/product/brand', productId: 'p2', deskProductId: 'p1' } as const;
+
+  it('is left for the start of Dojo', () => {
+    expect(productDetour(where)).toBe('/dojo');
+  });
+
+  it.each<[string, Partial<Parameters<typeof productDetour>[0]>]>([
+    ['the same product', { deskProductId: 'p2' }],
+    ['Desk', { application: 'desk' }],
+    ['a page of the organization', { path: '/platform/agents' }],
+    ['a page of Dojo', { path: '/dojo/settings' }],
+    ['the products of Dojo not read yet', { productId: undefined }],
+    ['the products of Desk not read yet', { deskProductId: undefined }],
+  ])('is not left with %s', (_, change) => {
+    expect(productDetour({ ...where, ...change })).toBeUndefined();
   });
 });
 

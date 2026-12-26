@@ -189,10 +189,27 @@ describe('the rail', () => {
 describe('the rail in Dojo', () => {
   const dojo = { ...base, view: undefined, products: [{ id: 'p1', name: 'Mesa de ayuda' }], application: 'dojo', applications: ['desk', 'dojo'], currentPath: '/dojo' };
 
-  it('shows the menu of Dojo and nothing of Desk: no queue, no sections, no triage or escalations', () => {
-    const wrapper = mountRail({ ...dojo, triage: { member: true, pending: 3 }, escalations: true, myEscalations: true, navigation: { ...empty, directory: [page('contacts', 'shell.directory.contacts', '/contacts')] } });
+  it('shows the menu of Dojo and nothing of the tickets: no queue, no triage or escalations', () => {
+    const wrapper = mountRail({ ...dojo, triage: { member: true, pending: 3 }, escalations: true, myEscalations: true });
     const nav = wrapper.get('nav[aria-label="Principal"]');
     expect(nav.findAll('a').map((link) => [link.text(), link.attributes('href'), link.attributes('aria-current')])).toEqual([['Artículos', '/dojo', 'page']]);
+    expect(nav.find('h2').exists()).toBe(false);
+  });
+
+  // ADR-0170 §8: the configuration both applications use, under the same headings as in Desk.
+  it('has under its own pages the sections it shares with Desk, by product and organization, and marks the one that is open', () => {
+    const navigation = {
+      ...empty,
+      product: [section('topics', 'shell.product.topics', [page('topics', 'shell.product.topics', '/product/topics')])],
+      platform: [section('products', 'shell.platform.products', [page('products', 'shell.platform.products', '/platform/products'), page('productGroups', 'shell.platform.productGroups', '/platform/product-groups')])],
+    };
+    const nav = mountRail({ ...dojo, navigation, currentPath: '/platform/product-groups/g1' }).get('nav[aria-label="Principal"]');
+    expect(nav.findAll('h2').map((heading) => heading.text())).toEqual(['Producto', 'Organización']);
+    expect(nav.findAll('a').map((link) => [link.text(), link.attributes('href'), link.attributes('aria-current')])).toEqual([
+      ['Artículos', '/dojo', undefined],
+      ['Temas', '/product/topics', undefined],
+      ['Productos', '/platform/products', 'page'],
+    ]);
   });
 
   it('has the settings of the product for who administers it, and only the page that is open is current', () => {

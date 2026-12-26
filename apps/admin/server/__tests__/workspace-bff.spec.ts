@@ -462,7 +462,9 @@ describe('the products of the agent', () => {
     expect((await send(jar, '/api/products')).status).toBe(403);
   });
 
-  it('lists nothing for an agent with no role in any product', async () => {
+  // ADR-0170 §8: the menu of Dojo offers the pages of Desk's product in use, and both applications name the same one because this list goes by the roles for the administrator too.
+  it.each([false, true])('lists nothing for an agent with no role in any product (administrator of the organization: %s)', async (platformAdmin) => {
+    api.setMe({ platformAdmin });
     expect((await (await send(jar, '/api/products')).json()) as unknown).toEqual({ items: [] });
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { currentPage, currentSection, dojoEntries, entitledEntries, holdsPath, navigationSections, pickProduct, searchProducts, SECTIONS, VIEWS, worksInProduct } from '../navigation';
+import { currentPage, currentSection, dojoEntries, dojoSections, entitledEntries, holdsPath, navigationSections, pickProduct, searchProducts, SECTIONS, sharedByApplications, VIEWS, worksInProduct } from '../navigation';
 import type { NavSection } from '../navigation';
 import type { AgentMe } from '@tasuke/sdk';
 
@@ -398,5 +398,48 @@ describe('the menu of Dojo', () => {
     expect(currentPage(entries, '/dojo/paths/new')?.id).toBe('paths');
     expect(currentPage(entries, '/dojo/indicators')?.id).toBe('indicators');
     expect(currentPage(entries, '/dojo/settings')?.id).toBe('settings');
+  });
+});
+
+// ADR-0170 §8: what both applications use is in both menus, for who already had it in Desk.
+describe('what the menu of Dojo shares with the one of Desk', () => {
+  const everything = me({ platformAdmin: true, memberships: [{ productId: P1, role: 'PRODUCT_ADMIN' }] });
+  const nothing = { work: null, product: null, platform: null, directory: null };
+  const outline = (sections: readonly NavSection[] | null): Array<[string, string[]]> | null => sections?.map((section) => [section.id, section.pages.map((page) => page.id)]) ?? null;
+  const sectionsOfDojo = (agent: AgentMe): NavSection[] => {
+    const { product, platform } = dojoSections(agent, P1);
+    return [...(product ?? []), ...(platform ?? [])];
+  };
+
+  it('is the topics, the brand and the identity of the product, and the products, the brand, the people and the access of the organization, and nothing of the tickets', () => {
+    const { product, platform, ...rest } = dojoSections(everything, P1);
+    expect(outline(product)).toEqual([['topics', ['topics']], ['brand', ['brand']], ['identity', ['identity']]]);
+    expect(outline(platform)).toEqual([['products', ['products', 'productGroups']], ['organizationBrand', ['organizationBrand']], ['agents', ['agents']], ['access', ['identityProviders', 'personalAccessTokens']]]);
+    expect(rest).toEqual({ work: null, directory: null });
+  });
+
+  it('is for who administers each of the two: whoever writes or publishes articles finds nothing new', () => {
+    expect(dojoSections(me({ memberships: [{ productId: P1, role: 'PRODUCT_ADMIN' }] }), P1)).toMatchObject({ product: expect.any(Array) as unknown, platform: null });
+    expect(dojoSections(me({ platformAdmin: true }), P1)).toMatchObject({ product: null, platform: expect.any(Array) as unknown });
+    expect(dojoSections(everything, P2).product).toBeNull(); // another product in use, where they have no role
+    for (const role of ['VIEWER', 'AGENT', 'SUPERVISOR'] as const) expect(dojoSections(me({ memberships: [{ productId: P1, role }] }), P1)).toEqual(nothing);
+    expect(dojoSections(me({ memberships: [], knowledgeMemberships: [{ productId: P1, role: 'EDITOR' }] }), P1)).toEqual(nothing);
+  });
+
+  it('leads to the same pages as in Desk, by the same names', () => {
+    const desk = navigationSections(everything, P1);
+    const inDesk = [...(desk.product ?? []), ...(desk.platform ?? [])].flatMap((section) => section.pages);
+    for (const page of sectionsOfDojo(everything).flatMap((section) => section.pages)) expect(inDesk).toContainEqual(page);
+  });
+
+  // The line above a title names no section in Dojo (`ConfigPage`): there is none to name.
+  it('gives each page the row of its section, or a section of its own', () => {
+    for (const { labelKey, pages } of sectionsOfDojo(everything)) expect(pages.length > 1 || labelKey === pages[0]?.labelKey, labelKey).toBe(true);
+  });
+
+  it('is told by the address, with the pages under it', () => {
+    for (const page of sectionsOfDojo(everything).flatMap((section) => section.pages)) expect(sharedByApplications(page.to), page.to).toBe(true);
+    expect(sharedByApplications('/platform/product-groups/g1/appearance?tab=1')).toBe(true);
+    for (const path of ['/product/form', '/product/brands', '/platform/api-keys', '/platform', '/dojo', '/']) expect(sharedByApplications(path), path).toBe(false);
   });
 });

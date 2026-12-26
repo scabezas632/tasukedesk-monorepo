@@ -9,7 +9,7 @@ import CertificateThumb from './CertificateThumb.vue';
 
 /**
  * ADR-0170 §7, «Logotipo» (presentational): the logo of the brand of the product, which is changed there and not here, on the ground the chosen header gives it, and the three headers.
- * `managesBrand`: the person administers the product in Desk, where that page is.
+ * `managesBrand`: the person administers the product, so the page of its brand is theirs.
  */
 const props = defineProps<{ productId: string; productName: string; academyName: string | null; brand: CertificateBrand; header: CertificateDesign['header']; frame: CertificateDesign['frame']; managesBrand: boolean }>();
 const emit = defineEmits<{ 'update:header': [header: CertificateDesign['header']] }>();

@@ -11,7 +11,8 @@ import { redirectToLogin } from '../utils/login-redirect';
 import { leavePanel } from '../utils/logout';
 import AppRail from '../components/shell/AppRail.vue';
 import SectionNav from '../components/shell/SectionNav.vue';
-import { staysInProduct } from '../utils/applications';
+import { followProducts } from '../composables/useDojo';
+import { PANEL_APPLICATION, staysInProduct } from '../utils/applications';
 import { currentSection, SECTION_ROW_SHOWN } from '../utils/navigation';
 import type { ProductRef } from '../utils/navigation';
 import ApplicationSwitcher from '../components/shell/ApplicationSwitcher.vue';
@@ -30,12 +31,15 @@ const { data: versionInfo } = useFetch<{ version: string }>('/api/version', { ke
 const version = computed(() => versionInfo.value?.version);
 const { fetch: refreshSession } = useUserSession();
 const { me, products, agent, productList, productId, navigation, view, selectProduct } = useWorkspace();
-// ADR-0170 §8: Desk and Dojo, each with its menu and its products over the same product in use.
+// ADR-0170 §8: Desk and Dojo, each with its menu and its products over the same product in use. The configuration both use is read in the one that was open.
 const { applications, application, detour, remember } = usePanelApplication();
 remember();
-followDetour(detour, (to) => navigateTo(to, { replace: true }));
+provide(PANEL_APPLICATION, application);
 const dojo = useDojo();
+followProducts(products.data, dojo.catalog);
+followDetour(computed(() => detour.value ?? dojo.detour.value), (to) => navigateTo(to, { replace: true }));
 const inDojo = computed(() => application.value === 'dojo');
+const shownNavigation = computed(() => (inDojo.value ? dojo.navigation.value : navigation.value));
 const shownProducts = computed<readonly ProductRef[]>(() => (inDojo.value ? dojo.products.value : productList.value));
 const shownProductId = computed(() => (inDojo.value ? dojo.productId.value : productId.value));
 const triage = useTriageSummary();
@@ -92,7 +96,7 @@ const compact = useMediaQuery('(max-width: 63.99rem)');
 
 /** DESIGN.md, Sections and sub-navigation: the page of a section with more than one page carries a row of the section's pages above its title (a select on a phone). */
 const section = computed(() => {
-  const found = currentSection([...(navigation.value.product ?? []), ...(navigation.value.platform ?? [])], route.path);
+  const found = currentSection([...(shownNavigation.value.product ?? []), ...(shownNavigation.value.platform ?? [])], route.path);
   return found !== undefined && found.pages.length > 1 ? found : undefined;
 });
 
@@ -102,7 +106,7 @@ const keptProduct = computed(() =>
   staysInProduct({ me: agent.value, from: application.value, productId: shownProductId.value, deskProductId: productId.value }) ? currentProductName.value : undefined,
 );
 /** What the row names at its end: the product, or the organization for a section of the organization, which is about no product. */
-const sectionScope = computed(() => (navigation.value.platform?.some((entry) => entry.id === section.value?.id) === true ? t('shell.platform.title') : currentProductName.value));
+const sectionScope = computed(() => (shownNavigation.value.platform?.some((entry) => entry.id === section.value?.id) === true ? t('shell.platform.title') : currentProductName.value));
 provide(SECTION_ROW_SHOWN, computed(() => section.value !== undefined));
 /**
  * «Cambios recientes»: «Nuevo» at the version in the rail while the newest release is one the agent has not seen, and the announcement of a release marked `announce`, opened once
@@ -174,7 +178,7 @@ function openChangelog(): void {
         :agent-name="agent?.displayName ?? ''"
         :agent-avatar="agent === undefined ? undefined : listAvatarOf(agent)"
         :agent-id="agent?.id"
-        :navigation="navigation"
+        :navigation="shownNavigation"
         :current-path="route.path"
         :triage="triage.data.value ?? null"
         :triage-active="route.path.startsWith('/triage')"

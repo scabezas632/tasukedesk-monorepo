@@ -5,6 +5,7 @@ import es from '../../../../i18n/locales/es.json';
 import { computed, defineComponent, h, nextTick } from 'vue';
 import ConfigPage from '../ConfigPage.vue';
 import ConfigPageAction from '../ConfigPageAction.vue';
+import { PANEL_APPLICATION } from '../../../utils/applications';
 import { SECTION_ROW_SHOWN } from '../../../utils/navigation';
 
 const make = (props: Record<string, unknown> = {}) =>
@@ -117,6 +118,16 @@ describe('the frame of a configuration screen', () => {
   it('names the product alone for a page that is a section of its own, and the organization and its section for a page of the organization', () => {
     expect(make().get('[data-part="context"]').text()).toBe('iBuilder');
     expect(make({ productName: '', audience: 'platform', section: 'access' }).get('[data-part="context"]').text().replace(/\s+/g, ' ')).toBe(`${es.shell.platform.title} · ${es.shell.platform.sections.access}`);
+  });
+
+  // ADR-0170 §8: «Temas» is under «Tickets» in the menu of Desk and a section of its own in the one of Dojo, where nothing is called that.
+  it('names no section of Desk in Dojo: only the product, or the organization', () => {
+    const context = (application: 'desk' | 'dojo', props: Record<string, unknown>) =>
+      mount(ConfigPage, { props: { title: 'Temas', productName: 'iBuilder', state: 'ready', ...props }, global: { provide: { [PANEL_APPLICATION as symbol]: computed(() => application) } } })
+        .get('[data-part="context"]').text().replace(/\s+/g, ' ');
+    expect(context('dojo', { section: 'tickets' })).toBe('iBuilder');
+    expect(context('dojo', { section: 'organizationBrand', productName: '', audience: 'platform' })).toBe(es.shell.platform.title);
+    expect(context('desk', { section: 'tickets' })).toBe(`${es.shell.product.sections.tickets} · iBuilder`);
   });
 
   // DESIGN.md, Sections and sub-navigation: the section's row names the section and the product, so the line above the title would say them twice.

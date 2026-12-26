@@ -1,7 +1,8 @@
 import type { AgentMe } from '@tasuke/sdk';
+import type { ComputedRef, InjectionKey } from 'vue';
 import type { IconName } from '../components/ui/icons';
 import { initialViewPath } from './initial-view';
-import { pagePath } from './navigation';
+import { pagePath, sharedByApplications } from './navigation';
 
 /**
  * ADR-0170 §8: the panel is two applications over one system: Desk, the tickets, and Dojo, what the team writes for its customers. «Dojo» is a name of the panel only: the API calls it
@@ -20,8 +21,11 @@ export const APPLICATION_API_CODES: Readonly<Record<ApplicationId, 'DESK' | 'KNO
 /** Where each application starts. Desk starts at the root, which lands on the agent's initial view. */
 export const APPLICATION_HOME: Readonly<Record<ApplicationId, string>> = { desk: '/', dojo: '/dojo' };
 
-/** The pages of the agent, not of an application: they are read in whichever was open. */
-const SHARED_PAGES: ReadonlySet<string> = new Set(['/', '/profile', '/changelog']);
+/** The application whose menu shows, for what a page says of its place in it. */
+export const PANEL_APPLICATION: InjectionKey<ComputedRef<ApplicationId>> = Symbol('panel application');
+
+/** The pages of the agent, whichever applications they have. */
+const AGENT_PAGES: ReadonlySet<string> = new Set(['/', '/profile', '/changelog']);
 
 /**
  * ADR-0170 §9: with a role in Desk, both applications (every member reads what is published); with a role only in Dojo, never Desk. The mark of the organization's administrator opens
@@ -33,14 +37,23 @@ export function applicationsOf(me: AgentMe): readonly ApplicationId[] {
   return me.platformAdmin ? ['desk', 'dojo'] : ['dojo'];
 }
 
-/** The application an address belongs to; none for the pages of the agent. */
-export function applicationAt(path: string): ApplicationId | undefined {
+/** The application an agent needs to open an address; none for their own pages. */
+function neededAt(path: string): ApplicationId | undefined {
   const page = pagePath(path);
-  if (SHARED_PAGES.has(page)) return undefined;
+  if (AGENT_PAGES.has(page)) return undefined;
   return page === APPLICATION_HOME.dojo || page.startsWith(`${APPLICATION_HOME.dojo}/`) ? 'dojo' : 'desk';
 }
 
-/** The application whose menu shows: the one of the address, or the last one used on a page of neither; always one the agent has, once it is known who they are. */
+/**
+ * The application whose menu an address shows; none for the pages read in whichever was open: the agent's own and the configuration both applications use, which is Desk's to give. The
+ * root is Desk's: it lands on one of its views.
+ */
+export function applicationAt(path: string): ApplicationId | undefined {
+  if (pagePath(path) === APPLICATION_HOME.desk) return 'desk';
+  return sharedByApplications(path) ? undefined : neededAt(path);
+}
+
+/** The application whose menu shows: the one of the address, or the last one used on a page read in either; always one the agent has, once it is known who they are. */
 export function applicationInUse(path: string, last: ApplicationId, applications: readonly ApplicationId[]): ApplicationId {
   const wanted = applicationAt(path) ?? last;
   return applications.length === 0 || applications.includes(wanted) ? wanted : (applications[0] ?? wanted);
@@ -48,10 +61,19 @@ export function applicationInUse(path: string, last: ApplicationId, applications
 
 /** Where to take an agent who opened a page of an application they do not have; `undefined` when they may stay. */
 export function redirectFor(me: AgentMe, path: string): string | undefined {
-  const at = applicationAt(path);
+  const needed = neededAt(path);
   const applications = applicationsOf(me);
-  if (at === undefined || applications.includes(at)) return undefined;
+  if (needed === undefined || applications.includes(needed)) return undefined;
   return APPLICATION_HOME[applications[0] ?? 'desk'];
+}
+
+/**
+ * Where to take an agent who, in Dojo, is on the configuration of a product that is not the one the menu names; `undefined` when they may stay. Those pages are about Desk's product in
+ * use, and Dojo's can be one where the agent has no role in Desk. Nobody is taken anywhere until both are known.
+ */
+export function productDetour({ application, path, productId, deskProductId }: { application: ApplicationId; path: string; productId: string | undefined; deskProductId: string | undefined }): string | undefined {
+  if (application !== 'dojo' || !pagePath(path).startsWith('/product/')) return undefined;
+  return productId === undefined || deskProductId === undefined || productId === deskProductId ? undefined : APPLICATION_HOME.dojo;
 }
 
 /**

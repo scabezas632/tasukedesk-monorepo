@@ -2409,7 +2409,7 @@
     },
     "topics": {
       "title": "Temas",
-      "description": "Los temas con los que se clasifican los tickets, en un árbol de hasta tres niveles. Un tema archivado deja de ofrecerse, pero los tickets que lo tienen lo conservan.",
+      "description": "Los temas con los que se clasifican los tickets y se ordenan los artículos, en un árbol de hasta tres niveles. Un tema archivado deja de ofrecerse, pero los tickets y los artículos que lo tienen lo conservan.",
       "add": "Nuevo tema",
       "addTitle": "Nuevo tema",
       "empty": {
@@ -2426,7 +2426,7 @@
       "renameTitle": "Renombrar {topic}",
       "archive": "Archivar",
       "archiveTitle": "Archivar {topic}",
-      "archiveText": "Deja de ofrecerse y su nombre queda libre, pero los tickets que lo tienen lo conservan.",
+      "archiveText": "Deja de ofrecerse y su nombre queda libre, pero los tickets y los artículos que lo tienen lo conservan.",
       "archiveSubmit": "Archivar tema",
       "recommendation": "Recomendamos dos niveles: el servicio y el problema (por ejemplo, «Aplicación Mobile › Problema de Login»). Usa un tercer nivel solo si el producto necesita un área intermedia.",
       "addChild": "Subtema",
@@ -2437,7 +2437,7 @@
       "moveLabel": "Dentro de",
       "moveRoot": "Ningún tema: queda como tema principal",
       "moveSubmit": "Mover tema",
-      "moveText": "Se mueve con todos sus subtemas. Los tickets conservan su tema.",
+      "moveText": "Se mueve con todos sus subtemas. Los tickets y los artículos conservan su tema.",
       "moveNowhere": "No hay dónde moverlo sin pasar de tres niveles: ya es un tema principal y sus subtemas ocupan los otros dos.",
       "activeChildren": "Tiene subtemas activos ({count}). Archívalos o muévelos antes de archivar este tema.",
       "restore": "Restaurar",
@@ -4966,7 +4966,7 @@
     },
     "productGroups": {
       "title": "Grupos de productos",
-      "description": "Un grupo ofrece varios productos en un solo widget, con su propia identidad de clientes. El cliente no ve los productos: elige entre los alias del grupo.",
+      "description": "Un grupo ofrece varios productos en un solo widget y una sola academia, con su propia identidad de clientes. El cliente no ve los productos: elige entre los alias del grupo.",
       "create": "Nuevo grupo",
       "createTitle": "Nuevo grupo de productos",
       "createText": "Después de crearlo, configura su identidad de clientes y agrega sus productos.",
@@ -4986,7 +4986,7 @@
       "identityMissing": "Sin configurar",
       "empty": {
         "title": "Aún no hay grupos de productos",
-        "text": "Crea un grupo para ofrecer varios productos en un solo widget."
+        "text": "Crea un grupo para ofrecer varios productos en un solo widget y una sola academia."
       },
       "rename": "Renombrar",
       "renameOf": "Renombrar {group}",
