@@ -24,8 +24,8 @@ import { articlePageStyles, hasArticle, renderMore, renderPathCard } from './aca
 import { BarLift } from './academy-bar.js';
 import { certificateStyles, CertificateViewer, renderCertificate, renderCertificateList, renderSeeCertificate } from './academy-certificates.js';
 import type { OpenCertificate } from './academy-certificates.js';
-import { companyStyles, PersonViewer, renderCompanyPeople, renderCompanySubjects, renderPerson, renderSubject, renderWays, seeMore, startOf, SubjectViewer } from './academy-company.js';
-import type { CompanyWay, Paged } from './academy-company.js';
+import { companyStyles, firstOf, PersonViewer, renderCompanyHead, renderCompanyPeople, renderCompanySubjects, seeMore, startOf, SubjectViewer } from './academy-company.js';
+import type { CompanyWay, OpenRow, Paged, Unread } from './academy-company.js';
 import { aboutExam, examStyles, ExamTaker, renderExam, renderExamOffer } from './academy-exam.js';
 import { crumbStyles, renderCrumbs } from './academy-crumbs.js';
 import type { Crumbs } from './academy-crumbs.js';
@@ -92,15 +92,14 @@ const CERTIFICATES: OpenToRead = { kind: 'certificates', id: 'certificates', lab
 const topicOf = ({ id, label }: Pick<AcademySectionSummary, 'id' | 'label'>): OpenToRead => ({ kind: 'section', id, label, content: LOADING });
 
 /**
- * Where the customer is: in a page of the menu, which is the home or a list in its place, or in what lies over it. A path or a row of «Avance de tu empresa» lies over its page, an article over
- * either, an exam over its article or its path, and a certificate over whichever it was opened from.
+ * Where the customer is: in a page of the menu, which is the home or a list in its place, or in what lies over it. A path lies over its page, an article over either, an exam over its article or its path, and a certificate over whichever it was opened from.
  */
 interface Place {
-  readonly kind: 'home' | 'list' | 'path' | 'row' | 'article' | 'exam' | 'certificate';
+  readonly kind: 'home' | 'list' | 'path' | 'article' | 'exam' | 'certificate';
   readonly id: string;
 }
 
-const DEPTH: Readonly<Record<Place['kind'], number>> = { home: 0, list: 1, path: 2, row: 2, article: 3, exam: 4, certificate: 5 };
+const DEPTH: Readonly<Record<Place['kind'], number>> = { home: 0, list: 1, path: 2, article: 3, exam: 4, certificate: 5 };
 
 const isSame = (a: Place, b: Place | undefined): boolean => a.kind === b?.kind && a.id === b.id;
 
@@ -275,8 +274,8 @@ export class TasukeAcademy extends TasukeElement {
   private readonly reader = new ArticleReader(this, 'ACADEMY');
   private readonly exams = new ExamTaker(this, (exam) => this.examPassed(exam));
   private readonly certificates = new CertificateViewer(this);
-  private readonly person = new PersonViewer(this);
-  private readonly subject = new SubjectViewer(this);
+  private readonly person = new PersonViewer(this, (content) => void this.refused(content));
+  private readonly subject = new SubjectViewer(this, (content) => void this.refused(content));
   private readonly bar = new BarLift(this);
   /** What the open certificate was opened from. */
   private under: Place | undefined;
@@ -338,9 +337,6 @@ export class TasukeAcademy extends TasukeElement {
     this.followArticle();
     // An exam is open over its article or its path: without it under, it is not.
     if (this.exams.open !== undefined && this.exams.open.id !== (this.reader.open ?? this.path)?.id) this.exams.close();
-    // A row of «Avance de tu empresa» is open over its list, unless the page opened an article.
-    if (this.person.open !== undefined && (this.list?.kind !== 'people' || this.reader.open !== undefined)) this.person.close();
-    if (this.subject.open !== undefined && (this.list?.kind !== 'subjects' || this.reader.open !== undefined)) this.subject.close();
     // So is a certificate over what it was opened from.
     if (this.certificates.open !== undefined && !isSame(this.below, this.under)) this.certificates.close();
     this.followTopic();
@@ -444,7 +440,6 @@ export class TasukeAcademy extends TasukeElement {
   private get below(): Place {
     if (this.exams.open !== undefined) return { kind: 'exam', id: this.exams.open.id };
     if (this.reader.open !== undefined) return { kind: 'article', id: this.reader.open.id };
-    if (this.row !== undefined) return { kind: 'row', id: this.row.row.id };
     if (this.path !== undefined) return { kind: 'path', id: this.path.id };
     return this.list === undefined ? { kind: 'home', id: '' } : { kind: 'list', id: this.list.id };
   }
@@ -505,8 +500,9 @@ export class TasukeAcademy extends TasukeElement {
 
   private loadList(list: OpenToRead): void {
     this.peopleRead.drop();
+    this.closeRows();
     this.list = { ...list, content: LOADING };
-    void this.readList();
+    void this.readList().then(() => this.openFirst());
   }
 
   /** Reads what is open in place of the home, as `readHome` does. */
@@ -534,6 +530,7 @@ export class TasukeAcademy extends TasukeElement {
   }
 
   private closeList(): void {
+    this.closeRows();
     this.listRead.drop();
     this.peopleRead.drop();
     this.list = undefined;
@@ -579,24 +576,65 @@ export class TasukeAcademy extends TasukeElement {
     this.moved = true;
   }
 
-  /** The row of «Avance de tu empresa» that is open. */
-  private get row(): (typeof this.person | typeof this.subject)['open'] {
-    return this.person.open ?? this.subject.open;
-  }
-
-  private seeRow(origin: Element, see: () => void): void {
-    this.origins.set('row', origin);
-    this.moved = true;
-    see();
-  }
-
-  private leaveRow(): void {
-    const { row, list } = this;
+  private closeRows(): void {
     this.person.close();
     this.subject.close();
-    this.moved = true;
-    // The list still has what is no longer there.
-    if (list !== undefined && isOfCompany(list) && row?.content.kind === 'error' && isGone(row.content.reason)) this.loadList(list);
+  }
+
+  /** Whether the list of «Avance de tu empresa» and what a row opens fit side by side: the layout says it, so that the width is told in one place. */
+  private beside(): boolean {
+    const panes = this.renderRoot.querySelector('.company-panes');
+    return panes !== null && window.getComputedStyle(panes).getPropertyValue('--_beside').trim() === '1';
+  }
+
+  /** Where both fit, the first row is open once the list is read, and the focus stays where it is. */
+  private async openFirst(): Promise<void> {
+    await this.updateComplete;
+    const { list, person, subject } = this;
+    if (list === undefined || !isOfCompany(list) || list.content.kind !== 'ready' || person.open !== undefined || subject.open !== undefined || !this.beside()) return;
+    if (list.kind === 'people') {
+      const [first] = list.content.value.items;
+      if (first !== undefined) person.see(first);
+    } else {
+      const first = firstOf(list.content.value.items);
+      if (first !== undefined) subject.see(first);
+    }
+  }
+
+  /**
+   * A row was pressed: it opens, and where the two do not fit, pressing the open one closes it. One that is no longer there is still listed, so leaving it reads the list again, under what was
+   * pressed.
+   */
+  private async seeRow<R extends { readonly id: string }, T>(viewer: { readonly open: OpenRow<R, T> | undefined; see(row: R): void; close(): void }, row: R, origin: Element): Promise<void> {
+    const { open } = viewer;
+    const same = open?.row.id === row.id;
+    const beside = this.beside();
+    if (same && beside) return;
+    if (same) viewer.close();
+    else viewer.see(row);
+    if (open?.content.kind === 'error' && isGone(open.content.reason)) void this.readWithout();
+    if (beside) return;
+    await this.updateComplete;
+    origin.scrollIntoView?.({ block: 'nearest' });
+  }
+
+  /** Reads the list again; a focus on a row that went with it goes to the title. */
+  private async readWithout(): Promise<void> {
+    const held = this.shadowRoot?.activeElement;
+    await this.readList();
+    await this.updateComplete;
+    if (held?.isConnected === false) this.renderRoot.querySelector('h2')?.focus();
+  }
+
+  /** The progress of the company is no longer shown to them: the page says so in place of the list. */
+  private async refused(content: Unread): Promise<void> {
+    const { list } = this;
+    if (list === undefined || !isOfCompany(list)) return;
+    const held = this.shadowRoot?.activeElement;
+    this.closeRows();
+    this.list = { ...list, content };
+    await this.updateComplete;
+    if (held?.isConnected === false) this.renderRoot.querySelector('h2')?.focus();
   }
 
   private openArticle(article: ArticleToRead, origin?: Element): void {
@@ -787,9 +825,6 @@ export class TasukeAcademy extends TasukeElement {
     if (this.certificates.open !== undefined) return this.renderCertificate(this.certificates.open);
     if (this.exams.open !== undefined) return this.renderExam(this.exams.open);
     if (this.reader.open !== undefined) return this.renderArticle(this.reader.open);
-    const back = { text: this.pageText, leave: () => this.leaveRow() };
-    if (this.person.open !== undefined) return renderPerson(this, this.person, this.person.open, back);
-    if (this.subject.open !== undefined) return renderSubject(this, this.subject, this.subject.open, back);
     if (this.path !== undefined) return this.renderPath(this.path);
     const { home } = this;
     if (home.kind === 'loading') return renderState<AcademyKey>(this, { kind: 'loading', shape: 'list' });
@@ -811,10 +846,12 @@ export class TasukeAcademy extends TasukeElement {
     const { list, isSearching } = this;
     const [found, searchable] = [answeredOf(this.results), !isEmpty(home)];
     const head = found === undefined ? this.renderPageHead(searchable) : this.renderFoundHead(found);
+    // §10: the company has its list and what is open in it where the menu and the search were. Whoever has words in the field keeps both.
+    const alone = list !== undefined && isOfCompany(list) && found === undefined && this.words === '';
     // The title of the home asks what the field answers; that of another page is of what is under it.
     const asks = list === undefined && found === undefined;
     const toggleSearch = (): void => void this.toggleSearch();
-    return html`<div class="academy" @keydown=${(event: KeyboardEvent) => this.leaveMenu(event)}>
+    return html`<div class=${alone ? 'academy alone' : 'academy'} @keydown=${(event: KeyboardEvent) => this.leaveMenu(event)}>
       ${renderMenuBar(this, {
         current: found === undefined ? this.nameOf(list) : undefined,
         open: this.menuOpen,
@@ -884,6 +921,7 @@ export class TasukeAcademy extends TasukeElement {
   private renderPageHead(searchable: boolean): TemplateResult {
     const { list } = this;
     if (list === undefined) return this.renderHead(searchable ? this.t('academy.homeTitle') : this.nameOf(list), this.renderNote());
+    if (isOfCompany(list)) return renderCompanyHead(this, { way: list.kind, content: list.content, home: () => this.goHome(), see: (way) => this.loadList(companyBy(way)) });
     return this.renderHead(this.nameOf(list), list.kind === 'section' && list.content.kind === 'ready' ? this.renderAbout(topicProgress(this, list.content.value)) : nothing);
   }
 
@@ -920,7 +958,7 @@ export class TasukeAcademy extends TasukeElement {
       });
     }
     if (list.kind === 'paths') return renderPaths(this, home.paths, (path, row) => this.openPath(path, row));
-    return html`${isOfCompany(list) ? renderWays(this, list.kind, (way) => this.loadList(companyBy(way))) : nothing} ${this.renderListContent(list)}`;
+    return this.renderListContent(list);
   }
 
   private renderListContent(list: OpenToRead): TemplateResult {
@@ -931,9 +969,9 @@ export class TasukeAcademy extends TasukeElement {
       case 'certificates':
         return renderCertificateList(this, list.content.value.items, (id, row) => this.seeCertificate(id, row));
       case 'people':
-        return renderCompanyPeople(this, list.content.value, { see: (person, row) => this.seeRow(row, () => this.person.see(person)), more: () => this.morePeople() });
+        return renderCompanyPeople(this, list.content.value, this.person, { see: (person, row) => void this.seeRow(this.person, person, row), more: () => this.morePeople() });
       case 'subjects':
-        return renderCompanySubjects(this, list.content.value, (subject, row) => this.seeRow(row, () => this.subject.see(subject)));
+        return renderCompanySubjects(this, list.content.value, this.subject, (subject, row) => void this.seeRow(this.subject, subject, row));
     }
   }
 

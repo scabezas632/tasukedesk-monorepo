@@ -87,6 +87,22 @@ describe('<tasuke-academy>: the progress of the company', () => {
     target?.focus();
     await click(element, target);
   };
+  /** Both fit side by side: what the layout says in a wide academy, which happy-dom cannot work out. */
+  const wide = () => {
+    const real = window.getComputedStyle.bind(window);
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((element, pseudo) => (element.matches('.company-panes') ? ({ getPropertyValue: () => '1' } as unknown as CSSStyleDeclaration) : real(element, pseudo)));
+  };
+  const detail = (element: Element) => part(element, 'company-detail');
+  const opened = (element: Element) => text(detail(element)?.querySelector('h3'));
+  const expanded = (element: Element, of = 'person-button') => parts(element, of).map((row) => row.getAttribute('aria-expanded'));
+  /** What is heard of a row of a table, cell by cell. */
+  const heard = (row: Element) =>
+    [...row.querySelectorAll('td')].map((cell) => {
+      const copy = cell.cloneNode(true) as Element;
+      for (const hidden of copy.querySelectorAll('[aria-hidden="true"]')) hidden.remove();
+      return text(copy);
+    });
+  const table = (element: Element, of: string) => [[...(part(element, of)?.querySelectorAll('th') ?? [])].map(text), ...[...(part(element, of)?.querySelectorAll('[part~="accomplishment"]') ?? [])].map(heard)];
   const names = (element: Element) => parts(element, 'person-button').map((row) => text(row.querySelector('.article-title')));
   const titles = (element: Element) => parts(element, 'subject-button').map((row) => text(row.querySelector('.article-title')));
   const ways = (element: Element) => parts(element, 'company-way').map((way) => [text(way), way.getAttribute('aria-pressed')]);
@@ -106,9 +122,16 @@ describe('<tasuke-academy>: the progress of the company', () => {
       const { api, element } = await following();
       expect([focused(element)?.tagName, text(focused(element))]).toEqual(['H2', 'Avance de tu empresa']);
       expect(asked(api.calls, PEOPLE)).toEqual([`${PEOPLE}?limit=100`]);
-      expect(parts(element, 'person-button').map(text)).toEqual(['Ana Pérez Completó 1 ruta y 4 artículos · Aprobó 2 exámenes Último avance: 3 ene 2027', 'Bruno Soto Completó 1 artículo Último avance: 30 dic 2026']);
+      expect(parts(element, 'person-button').map(text)).toEqual(['Ana Pérez 3 ene 2027 Último avance: 3 ene 2027 1 ruta, 4 artículos, 2 exámenes', 'Bruno Soto 30 dic 2026 Último avance: 30 dic 2026 1 artículo']);
       expect(part(element, 'company-progress')?.getAttribute('aria-current')).toBe('page');
-      expect([part(element, 'back'), part(element, 'search')?.classList.contains('aside')]).toEqual([null, true]); // the menu is how to leave it
+      expect(part(element, 'search')?.classList.contains('aside')).toBe(true);
+    });
+
+    it('says where they are, for the width that has no menu, and «Academia» is the way out', async () => {
+      const { element } = await following();
+      expect(text(part(element, 'crumbs'))).toBe('Academia Avance de tu empresa');
+      await click(element, part(element, 'back'));
+      expect([title(element), part(element, 'company-people')]).toEqual(['¿Qué necesitas resolver?', null]);
     });
 
     it('says how many they are, and that who did nothing is not among them', async () => {
@@ -121,7 +144,7 @@ describe('<tasuke-academy>: the progress of the company', () => {
     it('says of each only what there is, and that a name is not known', async () => {
       const rows = [{ ...ana, name: null, pathCount: 2, articleCount: 0, examCount: 1 }, { ...ana, pathCount: 0, articleCount: 0, examCount: 3 }];
       const { element } = await following({ [LIST]: respond.json(people(rows)) });
-      expect(parts(element, 'person-button').map(text)).toEqual(['Persona sin nombre Completó 2 rutas · Aprobó 1 examen Último avance: 3 ene 2027', 'Ana Pérez Aprobó 3 exámenes Último avance: 3 ene 2027']);
+      expect(parts(element, 'person-button').map((row) => [text(row.querySelector('.article-title')), text(row.querySelector('.row-what'))])).toEqual([['Persona sin nombre', '2 rutas, 1 examen'], ['Ana Pérez', '3 exámenes']]);
     });
 
     it('is named while it loads, and says that nobody did anything, that it could not be read, or that it is no longer shown', async () => {
@@ -191,16 +214,14 @@ describe('<tasuke-academy>: the progress of the company', () => {
       expect(names(element)).toEqual(['Ana Pérez', 'Bruno Soto']);
     });
 
-    it('come under a person that was opened meanwhile', async () => {
+    it('come under the list while a person is open, who stays open', async () => {
       const { answer, waiting } = held();
       const { element } = await paged(answer);
       await more(element);
-      await click(element, part(element, 'person-button'));
+      await press(element, part(element, 'person-button'));
       waiting[0]?.(respond.json(people([carla], { total: 3 })));
       await settle(element);
-      expect([title(element), text(focused(element))]).toEqual(['Ana Pérez', 'Ana Pérez']);
-      await click(element, part(element, 'back'));
-      expect(names(element)).toEqual(['Ana Pérez', 'Bruno Soto', 'Carla Díaz']);
+      expect([opened(element), names(element), focused(element) === part(element, 'person-button')]).toEqual(['Ana Pérez', ['Ana Pérez', 'Bruno Soto', 'Carla Díaz'], true]);
     });
 
     it('take away those there are when the progress is no longer shown', async () => {
@@ -220,63 +241,147 @@ describe('<tasuke-academy>: the progress of the company', () => {
   });
 
   describe('one of them', () => {
-    const days = (element: Element, of: string) => [...(part(element, of)?.querySelectorAll('li') ?? [])].map(text);
-
-    it('opens in place of the list, with what they completed and passed, and when, and nothing to press but the way back', async () => {
-      const { api, element } = await seeing();
-      expect([focused(element)?.tagName, text(focused(element))]).toEqual(['H2', 'Ana Pérez']);
+    it('unfolds in its row, which says so and keeps the focus, with a table per kind of what they completed and passed, and when', async () => {
+      const { api, element } = await following();
+      expect([expanded(element), detail(element)]).toEqual([['false', 'false'], null]);
+      const [row] = parts(element, 'person-button');
+      await press(element, row);
       expect(asked(api.calls, `${PEOPLE}/`)).toEqual([`${PEOPLE}/${ANA}`]);
-      expect([...shadow(element).querySelectorAll('h3')].map(text)).toEqual(['Rutas', 'Artículos']);
-      expect(days(element, 'person-paths')).toEqual(['Primeros pasos Completada el 3 ene 2027']);
-      expect(days(element, 'person-articles')).toEqual(['Cambiar la clave Completado el 3 ene 2027 Examen aprobado el 3 ene 2027', 'Invitar a alguien Completado el 30 dic 2026']);
-      expect([...shadow(element).querySelectorAll('button, a, input')].map(text)).toEqual(['Volver a Avance de tu empresa']);
+      expect([expanded(element), focused(element) === row, row?.getAttribute('aria-controls')]).toEqual([['true', 'false'], true, detail(element)?.id]);
+      // Read right after its row: it is in the same item of the list.
+      expect(row?.nextElementSibling).toBe(detail(element));
+      expect([detail(element)?.tagName, detail(element)?.getAttribute('aria-labelledby'), opened(element)]).toEqual(['SECTION', detail(element)?.querySelector('h3')?.id, 'Ana Pérez']);
+      expect(table(element, 'person-paths')).toEqual([['Rutas', 'Completado', 'Examen aprobado'], ['Primeros pasos', '3 ene 2027', 'Sin fecha']]);
+      expect(table(element, 'person-articles')).toEqual([['Artículos', 'Completado', 'Examen aprobado'], ['Cambiar la clave', '3 ene 2027', '3 ene 2027'], ['Invitar a alguien', '30 dic 2026', 'Sin fecha']]);
+      expect(detail(element)?.querySelectorAll('button, a, input')).toHaveLength(0);
     });
 
-    it('says only what there is: an exam that was passed of something not completed, and no card without anything', async () => {
+    it('says the label of the exam of a phone only to the eye, since the column says it', async () => {
+      const { element } = await seeing();
+      const label = [...(part(element, 'person-articles')?.querySelectorAll('[aria-hidden="true"]') ?? [])].map(text);
+      expect(label).toContain('Examen aprobado el 3 ene 2027');
+    });
+
+    it('says only what there is: an exam that was passed of something not completed, and no table without anything', async () => {
       const { element } = await seeing({ [PERSON]: respond.json(everything({ paths: [{ ...walked, completedAt: null, passedAt: BEFORE }], articles: [] })) });
-      expect(days(element, 'person-paths')).toEqual(['Primeros pasos Examen aprobado el 30 dic 2026']);
+      expect(table(element, 'person-paths')[1]).toEqual(['Primeros pasos', 'Sin fecha', '30 dic 2026']);
       expect(part(element, 'person-articles')).toBeNull();
     });
 
-    it('goes back to the very row it was opened from, without asking for the list again', async () => {
-      const { api, element } = await following({ [`GET ${PEOPLE}/${BRUNO}`]: respond.json(everything({ id: BRUNO, name: 'Bruno Soto' })) });
-      await click(element, parts(element, 'person-button')[1]);
-      expect(title(element)).toBe('Bruno Soto');
-      await click(element, part(element, 'back'));
-      expect([title(element), focused(element)]).toEqual(['Avance de tu empresa', parts(element, 'person-button')[1]]);
-      expect(asked(api.calls, `${PEOPLE}?`)).toHaveLength(1);
+    it('closes when its row is pressed again on a phone, and stays where both fit', async () => {
+      const narrow = await seeing();
+      await press(narrow.element, part(narrow.element, 'person-button'));
+      expect([expanded(narrow.element), detail(narrow.element)]).toEqual([['false', 'false'], null]);
+      wide();
+      const beside = await following();
+      await press(beside.element, part(beside.element, 'person-button'));
+      expect([expanded(beside.element), opened(beside.element)]).toEqual([['true', 'false'], 'Ana Pérez']);
+    });
+
+    it('takes the place of the one that was open, without asking for the list again', async () => {
+      const { api, element } = await seeing({ [`GET ${PEOPLE}/${BRUNO}`]: respond.json(everything({ id: BRUNO, name: 'Bruno Soto' })) });
+      await press(element, parts(element, 'person-button')[1]);
+      expect([expanded(element), opened(element), asked(api.calls, `${PEOPLE}?`).length]).toEqual([['false', 'true'], 'Bruno Soto', 1]);
+    });
+
+    it('shows the first six things on a phone, and all with «Ver los otros», which goes on from the seventh', async () => {
+      const many = (count: number) => Array.from({ length: count }, (_, at) => ({ ...read, id: `${KEY}-${String(at)}`, title: `Artículo ${String(at + 1)}` }));
+      const extra = (element: Element) => [...(detail(element)?.querySelectorAll('[part~="accomplishment"].extra') ?? [])].map((row) => heard(row)[0]);
+      const { element } = await seeing({ [PERSON]: respond.json(everything({ articles: many(8) })) });
+      expect(extra(element)).toEqual(['Artículo 6', 'Artículo 7', 'Artículo 8']);
+      expect(text(part(element, 'show-others'))).toBe('Ver los otros 3');
+      await press(element, part(element, 'show-others'));
+      expect([extra(element), part(element, 'show-others'), heard(focused(element) as Element)[0]]).toEqual([[], null, 'Artículo 6']);
+    });
+
+    it('never hides only one', async () => {
+      const { element } = await seeing({ [PERSON]: respond.json(everything({ articles: Array.from({ length: 6 }, (_, at) => ({ ...read, id: `${KEY}-${String(at)}` })) })) });
+      expect([part(element, 'show-others'), detail(element)?.querySelectorAll('.extra').length]).toEqual([null, 0]);
     });
 
     it('is named while it loads, also without a name, and has the name of now once it is read', async () => {
       const loading = await seeing({ [PERSON]: never });
-      expect([title(loading.element), part(loading.element, 'skeleton') === null]).toEqual(['Ana Pérez', false]);
+      expect([opened(loading.element), detail(loading.element)?.querySelector('[part~="skeleton"]') === null]).toEqual(['Ana Pérez', false]);
       const nameless = await seeing({ [LIST]: respond.json(people([{ ...ana, name: null }])), [PERSON]: never });
-      expect(title(nameless.element)).toBe('Persona sin nombre');
+      expect(opened(nameless.element)).toBe('Persona sin nombre');
       const renamed = await seeing({ [PERSON]: respond.json(everything({ name: 'Ana Pérez Soto' })) });
-      expect(title(renamed.element)).toBe('Ana Pérez Soto');
+      expect(opened(renamed.element)).toBe('Ana Pérez Soto');
     });
 
-    it('says that they are no longer there or could not be read', async () => {
+    it('says in its place that they are no longer there or could not be read', async () => {
       const gone = await seeing({ [PERSON]: respond.problem(404, 'COMPANY_PERSON_NOT_FOUND') });
-      expect(stateOf(gone.element)).toEqual(['No pudimos completar esto', 'Esta persona ya no aparece en el avance de tu empresa.', false]);
+      expect([stateOf(gone.element)[1], detail(gone.element)?.querySelector('.state-error') === null, names(gone.element).length]).toEqual(['Esta persona ya no aparece en el avance de tu empresa.', false, 2]);
       const { element } = await seeing({ [PERSON]: [respond.problem(500, 'INTERNAL'), respond.json(everything())] });
-      await click(element, shadow(element).querySelector<HTMLElement>('.state-error button'));
-      expect(days(element, 'person-paths')).toHaveLength(1);
+      await press(element, shadow(element).querySelector<HTMLElement>('.state-error button'));
+      expect([table(element, 'person-paths').length, focused(element) === part(element, 'person-button')]).toEqual([2, true]);
     });
 
-    it('leaves the list with them, which is read again, when they are no longer there', async () => {
-      const { element } = await seeing({ [LIST]: [respond.json(people([ana, bruno])), respond.json(people([bruno]))], [PERSON]: respond.problem(404, 'COMPANY_PERSON_NOT_FOUND') });
-      await press(element, part(element, 'back'));
-      expect([names(element), text(focused(element))]).toEqual([['Bruno Soto'], 'Avance de tu empresa']);
+    it.each([
+      ['on a phone, closing it', (element: TasukeAcademy) => press(element, part(element, 'person-button')), 'Avance de tu empresa'],
+      ['pressing another', (element: TasukeAcademy) => press(element, parts(element, 'person-button')[1]), 'Bruno Soto'],
+    ])('has the list read again when it is no longer there and its row is left: %s', async (_, leave, focus) => {
+      const { element } = await seeing({
+        [LIST]: [respond.json(people([ana, bruno])), respond.json(people([bruno]))],
+        [PERSON]: respond.problem(404, 'COMPANY_PERSON_NOT_FOUND'),
+        [`GET ${PEOPLE}/${BRUNO}`]: respond.json(everything({ id: BRUNO, name: 'Bruno Soto' })),
+      });
+      await leave(element);
+      expect(names(element)).toEqual(['Bruno Soto']);
+      expect(text(focused(element)?.querySelector('.article-title') ?? focused(element))).toBe(focus);
     });
 
-    it('is not opened by an answer that comes after leaving', async () => {
+    it('leaves the message in the page when the progress is no longer shown', async () => {
+      const { element } = await seeing({ [PERSON]: respond.problem(403, 'COMPANY_PROGRESS_NOT_ALLOWED') });
+      expect([stateOf(element)[1], names(element), detail(element), text(focused(element))]).toEqual(['El avance de tu empresa ya no está disponible.', [], null, 'Avance de tu empresa']);
+    });
+
+    it('is not opened by an answer that comes after another row was opened', async () => {
       const { answer, waiting } = held();
-      const { element } = await seeing({ [PERSON]: answer });
-      await click(element, part(element, 'back'));
+      const { element } = await seeing({ [PERSON]: answer, [`GET ${PEOPLE}/${BRUNO}`]: respond.json(everything({ id: BRUNO, name: 'Bruno Soto' })) });
+      await press(element, parts(element, 'person-button')[1]);
       waiting[0]?.(respond.json(everything()));
       await settle(element);
-      expect([title(element), names(element)]).toEqual(['Avance de tu empresa', ['Ana Pérez', 'Bruno Soto']]);
+      expect([opened(element), expanded(element)]).toEqual(['Bruno Soto', ['false', 'true']]);
+    });
+  });
+
+  describe('where the list and the detail fit side by side', () => {
+    it('opens the first row once the list is read, without moving the focus', async () => {
+      wide();
+      const { element } = await following();
+      expect([opened(element), expanded(element), text(focused(element)), part(element, 'company-hint')]).toEqual(['Ana Pérez', ['true', 'false'], 'Avance de tu empresa', null]);
+    });
+
+    it('asks the layout, so nothing opens by itself on a phone, where nothing tells them to choose', async () => {
+      const { api, element } = await following();
+      expect([detail(element), asked(api.calls, `${PEOPLE}/`)]).toEqual([null, []]);
+      // The hint is for the width that has room for it: its styles hide it in the other.
+      expect(text(part(element, 'company-hint'))).toBe('Elige de la lista para ver el detalle.');
+    });
+
+    it('does it again after the other way and after trying again, but never for the next page of people', async () => {
+      wide();
+      const { element } = await following({ [LIST]: [respond.problem(500, 'INTERNAL'), respond.json(people([ana, bruno]))] });
+      await click(element, shadow(element).querySelector<HTMLElement>('.state-error button'));
+      expect(opened(element)).toBe('Ana Pérez');
+      await press(element, parts(element, 'company-way')[1]);
+      expect([opened(element), expanded(element, 'subject-button'), focused(element) === parts(element, 'company-way')[1]]).toEqual(['Primeros pasos', ['true', 'false'], true]);
+      const paged = await following({
+        [LIST]: respond.json(people([ana], { total: 2, nextCursor: 'c1' })),
+        [`${LIST}?limit=100&cursor=c1`]: respond.json(people([bruno], { total: 2 })),
+      });
+      await press(paged.element, parts(paged.element, 'person-button')[0]);
+      await click(paged.element, part(paged.element, 'more-people'));
+      expect([opened(paged.element), expanded(paged.element)]).toEqual(['Ana Pérez', ['true', 'false']]);
+    });
+
+    it('starts again after leaving the page', async () => {
+      wide();
+      const { element } = await following({ [`GET ${PEOPLE}/${BRUNO}`]: respond.json(everything({ id: BRUNO, name: 'Bruno Soto' })) });
+      await press(element, parts(element, 'person-button')[1]);
+      await press(element, part(element, 'menu-item')); // «Inicio»
+      await press(element, part(element, 'company-progress'));
+      expect(opened(element)).toBe('Ana Pérez');
     });
   });
 
@@ -318,16 +423,13 @@ describe('<tasuke-academy>: the progress of the company', () => {
       const { element } = await bySubject();
       expect(text(part(element, 'company-note'))).toBe('Solo aparece lo que alguien de tu empresa completó o aprobó.');
       expect([...shadow(element).querySelectorAll('h3')].map(text)).toEqual(['Rutas', 'Artículos']);
-      expect(parts(element, 'subject-button').map(text)).toEqual([
-        'Primeros pasos Completada por 3 personas · Examen aprobado por 2 personas Último avance: 3 ene 2027',
-        'Cambiar la clave Completado por 1 persona Último avance: 30 dic 2026',
-      ]);
+      expect(parts(element, 'subject-button').map(text)).toEqual(['Primeros pasos 3 ene 2027 Completada por 3 personas · Examen aprobado por 2 personas', 'Cambiar la clave 30 dic 2026 Completado por 1 persona']);
       expect([part(element, 'done-paths')?.querySelectorAll('button').length, part(element, 'done-articles')?.querySelectorAll('button').length]).toEqual([1, 1]);
     });
 
     it('says of each only what there is, and no card without anything', async () => {
       const { element } = await bySubject({ [DONE]: respond.json(subjects({ ...start, completedCount: 0, passedCount: 1 })) });
-      expect(parts(element, 'subject-button').map(text)).toEqual(['Primeros pasos Examen aprobado por 1 persona Último avance: 3 ene 2027']);
+      expect(parts(element, 'subject-button').map(text)).toEqual(['Primeros pasos 3 ene 2027 Examen aprobado por 1 persona']);
       expect(part(element, 'done-articles')).toBeNull();
     });
 
@@ -344,71 +446,50 @@ describe('<tasuke-academy>: the progress of the company', () => {
   });
 
   describe('who did one of them', () => {
-    const who = (element: Element) => parts(element, 'accomplishment').map(text);
+    const who = (element: Element) => parts(element, 'accomplishment').map(heard);
+    const named = (element: Element) => who(element).map(([name]) => name);
 
-    it('opens in place of the list, by name, with what each did and when, and nothing to press but the way back', async () => {
+    it('unfolds in its row, with its people by name in a table', async () => {
       const { api, element } = await seeingWho();
-      expect([focused(element)?.tagName, text(focused(element))]).toEqual(['H2', 'Primeros pasos']);
       expect(asked(api.calls, `${SUBJECTS}/`)).toEqual([`${SUBJECTS}/${PATH}?limit=100`]);
-      expect(text(part(element, 'company-note'))).toBe('Completada por 3 personas · Examen aprobado por 2 personas. Quien todavía no lo hizo no aparece aquí.');
-      expect(who(element)).toEqual(['Ana Pérez Completada el 3 ene 2027 Examen aprobado el 3 ene 2027', 'Bruno Soto Completada el 30 dic 2026']);
-      expect([...shadow(element).querySelectorAll('button, a, input')].map(text)).toEqual(['Volver a Avance de tu empresa']);
+      expect([expanded(element, 'subject-button'), opened(element)]).toEqual([['true', 'false'], 'Primeros pasos']);
+      expect(table(element, 'subject-people')).toEqual([['Personas', 'Completado', 'Examen aprobado'], ['Ana Pérez', '3 ene 2027', '3 ene 2027'], ['Bruno Soto', '30 dic 2026', 'Sin fecha']]);
+      expect(detail(element)?.querySelectorAll('button, a, input')).toHaveLength(0);
     });
 
-    it('says it of an article as of an article, and that a name is not known', async () => {
+    it('says that a name is not known', async () => {
       const { element } = await bySubject({ [`GET ${SUBJECTS}/${KEY}`]: respond.json({ ...change, items: [{ ...anaDid, name: null, passedAt: null }], nextCursor: null }) });
       await press(element, parts(element, 'subject-button')[1]);
-      expect(text(part(element, 'company-note'))).toBe('Completado por 1 persona. Quien todavía no lo hizo no aparece aquí.');
-      expect(who(element)).toEqual(['Persona sin nombre Completado el 3 ene 2027']);
-    });
-
-    it('goes back to the very row it was opened from, without asking for the list again', async () => {
-      const { api, element } = await bySubject({ [`GET ${SUBJECTS}/${KEY}`]: respond.json({ ...change, items: [anaDid], nextCursor: null }) });
-      await press(element, parts(element, 'subject-button')[1]);
-      expect(title(element)).toBe('Cambiar la clave');
-      await press(element, part(element, 'back'));
-      expect([title(element), focused(element)]).toEqual(['Avance de tu empresa', parts(element, 'subject-button')[1]]);
-      expect(asked(api.calls, SUBJECTS).filter((path) => path === SUBJECTS)).toHaveLength(1);
+      expect(who(element)).toEqual([['Persona sin nombre', '3 ene 2027', 'Sin fecha']]);
     });
 
     it('is named while it loads, has the title of now once it is read, and says that it could not be', async () => {
       const loading = await seeingWho({ [SUBJECT]: never });
-      expect([title(loading.element), part(loading.element, 'skeleton') === null]).toEqual(['Primeros pasos', false]);
+      expect([opened(loading.element), detail(loading.element)?.querySelector('[part~="skeleton"]') === null]).toEqual(['Primeros pasos', false]);
       const renamed = await seeingWho({ [SUBJECT]: respond.json(whoDid({ title: 'Tus primeros pasos' })) });
-      expect(title(renamed.element)).toBe('Tus primeros pasos');
+      expect(opened(renamed.element)).toBe('Tus primeros pasos');
       const { element } = await seeingWho({ [SUBJECT]: [respond.problem(500, 'INTERNAL'), respond.json(whoDid())] });
-      await click(element, shadow(element).querySelector<HTMLElement>('.state-error button'));
-      expect(who(element)).toHaveLength(2);
+      await press(element, shadow(element).querySelector<HTMLElement>('.state-error button'));
+      expect([who(element).length, focused(element) === part(element, 'subject-button')]).toEqual([2, true]);
     });
 
-    it('leaves the list without it, which is read again, when it is no longer there', async () => {
+    it('has the list read again when it is no longer there and its row is left', async () => {
       const { element } = await seeingWho({ [DONE]: [respond.json(subjects(start, change)), respond.json(subjects(change))], [SUBJECT]: respond.problem(404, 'COMPANY_SUBJECT_NOT_FOUND') });
-      expect(stateOf(element)).toEqual(['No pudimos completar esto', 'Este contenido ya no aparece en el avance de tu empresa.', false]);
-      await press(element, part(element, 'back'));
+      expect(stateOf(element)[1]).toBe('Este contenido ya no aparece en el avance de tu empresa.');
+      await press(element, part(element, 'subject-button'));
       expect([titles(element), text(focused(element))]).toEqual([['Cambiar la clave'], 'Avance de tu empresa']);
-    });
-
-    it('is not opened by an answer that comes after leaving', async () => {
-      const { answer, waiting } = held();
-      const { element } = await seeingWho({ [SUBJECT]: answer });
-      await press(element, part(element, 'back'));
-      waiting[0]?.(respond.json(whoDid()));
-      await settle(element);
-      expect([title(element), titles(element)]).toEqual(['Avance de tu empresa', ['Primeros pasos', 'Cambiar la clave']]);
     });
 
     describe('when they are more than a page', () => {
       const [carla, dante] = [{ ...anaDid, id: CARLA, name: 'Carla Díaz', passedAt: null }, { ...anaDid, id: DANTE, name: 'Dante Ríos', passedAt: null }];
       const paged = (next: Parameters<typeof stubApi>[0][string]) => seeingWho({ [SUBJECT]: respond.json(whoDid({ nextCursor: 'c1' })), [`${SUBJECT}?limit=100&cursor=c1`]: next });
       const more = (element: TasukeAcademy) => press(element, part(element, 'more-people'));
-      const named = (element: Element) => parts(element, 'accomplishment').map((row) => text(row.querySelector('.did-title')));
 
       it('the next ones go under them, each shown once, and the focus goes on to the first of those who came', async () => {
-        const { api, element } = await paged(respond.json(whoDid({ completedCount: 4, items: [{ ...anaDid, id: BRUNO, name: 'Bruno Soto' }, carla, dante] })));
+        const { api, element } = await paged(respond.json(whoDid({ items: [{ ...anaDid, id: BRUNO, name: 'Bruno Soto' }, carla, dante] })));
         await more(element);
         expect([named(element), part(element, 'more-people')]).toEqual([['Ana Pérez', 'Bruno Soto', 'Carla Díaz', 'Dante Ríos'], null]);
         expect(focused(element)).toBe(parts(element, 'accomplishment')[2]);
-        expect(text(part(element, 'company-note'))).toContain('Completada por 4 personas');
         expect(asked(api.calls, `${SUBJECTS}/`)).toEqual([`${SUBJECTS}/${PATH}?limit=100`, `${SUBJECTS}/${PATH}?limit=100&cursor=c1`]);
       });
 
@@ -433,17 +514,16 @@ describe('<tasuke-academy>: the progress of the company', () => {
           [`GET ${SUBJECTS}/${KEY}`]: respond.json({ ...change, items: [dante], nextCursor: null }),
         });
         await more(element);
-        await press(element, part(element, 'back'));
         await press(element, parts(element, 'subject-button')[1]);
         waiting[0]?.(respond.json(whoDid({ items: [carla] })));
         await settle(element);
-        expect([title(element), named(element)]).toEqual(['Cambiar la clave', ['Dante Ríos']]);
+        expect([opened(element), named(element)]).toEqual(['Cambiar la clave', ['Dante Ríos']]);
       });
 
       it('take away those there are when it is no longer there', async () => {
         const { element } = await paged(respond.problem(404, 'COMPANY_SUBJECT_NOT_FOUND'));
         await more(element);
-        expect([stateOf(element)[1], named(element), text(focused(element))]).toEqual(['Este contenido ya no aparece en el avance de tu empresa.', [], 'Primeros pasos']);
+        expect([stateOf(element)[1], named(element), focused(element) === part(element, 'subject-button')]).toEqual(['Este contenido ya no aparece en el avance de tu empresa.', [], true]);
       });
     });
   });
@@ -457,7 +537,7 @@ describe('<tasuke-academy>: the progress of the company', () => {
     await settle(element);
     expect([title(element), text(part(element, 'back'))]).toEqual(['Cambiar la clave', 'Avance de tu empresa']);
     await click(element, part(element, 'back'));
-    expect([title(element), listed(element)]).toEqual(['Avance de tu empresa', rows]);
+    expect([title(element), listed(element), part(element, 'company-detail') === null]).toEqual(['Avance de tu empresa', rows, false]);
   });
 
   it.each([
@@ -483,8 +563,6 @@ describe('<tasuke-academy>: the progress of the company', () => {
   it.each([
     ['the people', LIST, following, people([ana, bruno]), 'Avance de tu empresa'],
     ['the paths and the articles', DONE, bySubject, subjects(start, change), 'Avance de tu empresa'],
-    ['what somebody did', PERSON, seeing, everything(), 'Ana Pérez'],
-    ['who did something', SUBJECT, seeingWho, whoDid(), 'Primeros pasos'],
   ])('«Reintentar» goes once %s are asked for again, and the focus goes to the title', async (_, route, opened, answer, name) => {
     const { element } = await opened({ [route]: [respond.problem(500, 'INTERNAL'), respond.json(answer)] });
     await press(element, shadow(element).querySelector<HTMLElement>('.state-error button'));
@@ -505,7 +583,7 @@ describe('<tasuke-academy>: the progress of the company', () => {
     const attributes = () => [element, ...shadow(element).querySelectorAll('*')].flatMap((node) => [...node.attributes].map(({ value }) => value)).filter((value) => /Ana|Pérez|Bruno/.test(value));
     expect([names(element).length, attributes()]).toEqual([2, []]);
     await click(element, part(element, 'person-button'));
-    expect([title(element), attributes(), events]).toEqual(['Ana Pérez', [], []]);
+    expect([opened(element), attributes(), events]).toEqual(['Ana Pérez', [], []]);
     const who = await seeingWho();
     expect([parts(who.element, 'accomplishment').length, [...shadow(who.element).querySelectorAll('*')].flatMap((node) => [...node.attributes]).filter(({ value }) => /Ana|Pérez|Bruno/.test(value)), events]).toEqual([2, [], []]);
   });
@@ -513,17 +591,13 @@ describe('<tasuke-academy>: the progress of the company', () => {
   it('is in the language of the page', async () => {
     const { element } = await following({}, { lang: 'en' });
     expect([title(element), text(part(element, 'company-note'))]).toEqual(['Your company’s progress', '2 people have completed or passed something. Whoever has not done so yet does not appear here.']);
-    expect(parts(element, 'person-button').map(text)).toEqual(['Ana Pérez Completed 1 path and 4 articles · Passed 2 exams Last progress: Jan 3, 2027', 'Bruno Soto Completed 1 article Last progress: Dec 30, 2026']);
+    expect(parts(element, 'person-button').map(text)).toEqual(['Ana Pérez Jan 3, 2027 Last progress: Jan 3, 2027 1 path, 4 articles, 2 exams', 'Bruno Soto Dec 30, 2026 Last progress: Dec 30, 2026 1 article']);
+    expect(text(part(element, 'company-hint'))).toBe('Choose from the list to see the detail.');
     await click(element, part(element, 'person-button'));
-    expect(text(part(element, 'person-articles'))).toBe('Articles Cambiar la clave Completed on Jan 3, 2027 Exam passed on Jan 3, 2027 Invitar a alguien Completed on Dec 30, 2026');
-    await click(element, part(element, 'back'));
+    expect(table(element, 'person-paths')).toEqual([['Learning paths', 'Completed', 'Exam passed'], ['Primeros pasos', 'Jan 3, 2027', 'No date']]);
     expect([part(element, 'company-ways')?.getAttribute('aria-label'), ways(element).map(([way]) => way)]).toEqual(['See the progress', ['By person', 'By path and article']]);
     await click(element, parts(element, 'company-way')[1]);
     expect(text(part(element, 'company-note'))).toBe('Only what someone in your company has completed or passed appears here.');
-    expect(parts(element, 'subject-button').map(text)).toEqual(['Primeros pasos Completed by 3 people · Exam passed by 2 people Last progress: Jan 3, 2027', 'Cambiar la clave Completed by 1 person Last progress: Dec 30, 2026']);
-    await click(element, part(element, 'subject-button'));
-    expect(text(part(element, 'company-note'))).toBe('Completed by 3 people · Exam passed by 2 people. Whoever has not done so yet does not appear here.');
-    const gone = await seeingWho({ [SUBJECT]: respond.problem(404, 'COMPANY_SUBJECT_NOT_FOUND') }, { lang: 'en' });
-    expect(stateOf(gone.element)[1]).toBe('This content no longer appears in your company’s progress.');
+    expect(parts(element, 'subject-button').map(text)).toEqual(['Primeros pasos Jan 3, 2027 Completed by 3 people · Exam passed by 2 people', 'Cambiar la clave Dec 30, 2026 Completed by 1 person']);
   });
 });

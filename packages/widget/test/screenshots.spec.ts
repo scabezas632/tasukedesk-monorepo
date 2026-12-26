@@ -392,10 +392,11 @@ for (const [device, viewport] of Object.entries({ ...viewports, narrow: { width:
       await goTo(academy, copy('academy.paths'));
       await part('path-button').last().click();
       await part('path-continue').click();
-      for (const onwards of ['next', 'to-path']) {
-        await part('complete').click();
-        await part(onwards).click();
-      }
+      // Completing a step goes on to the next; after the last one the page of the path says it is finished.
+      await part('complete').click();
+      await expect(part('complete')).toHaveCount(1);
+      await part('complete').click();
+      await expect(part('path-receives')).toBeVisible();
       await part('back').click();
       await goTo(academy, copy('academy.home'), copy('academy.homeTitle'));
       if (device !== 'desktop') await part('menu-button').click();
@@ -405,24 +406,20 @@ for (const [device, viewport] of Object.entries({ ...viewports, narrow: { width:
       await follow();
       await expect(part('person-button')).toHaveCount(DEMO_PEOPLE.length);
       await shoot('list');
-      for (const [at, view] of ['person', 'person-few', 'person-long-name'].entries()) {
-        await part('person-button').nth(at).click();
-        await expect(part('person-articles')).toBeVisible();
+      for (const [at, view] of [[0, 'person'], [1, 'person-few'], [2, 'person-long-name'], [5, 'person-exam-only']] as const) {
+        const row = part('person-button').nth(at);
+        if ((await row.getAttribute('aria-expanded')) !== 'true') await row.click();
+        await expect(part('accomplishment').first()).toBeAttached();
         await shoot(view);
-        await part('back').click();
       }
-      await part('person-button').nth(5).click();
-      await expect(part('person-paths')).toBeVisible();
-      await shoot('person-exam-only');
-      await part('back').click();
       await part('company-way').last().click();
       await expect(part('done-articles')).toBeVisible();
       await shoot('by-subject');
       for (const [title, view] of [['Primeros pasos en la obra', 'subject-path'], ['por 4 personas', 'subject-article'], ['Examen aprobado por 2 personas', 'subject-exam']] as const) {
-        await part('subject-button').filter({ hasText: title }).last().click();
+        const row = part('subject-button').filter({ hasText: title }).last();
+        if ((await row.getAttribute('aria-expanded')) !== 'true') await row.click();
         await expect(part('subject-people')).toBeVisible();
         await shoot(view);
-        await part('back').click();
       }
 
       await page.route(/\/company-progress\/[^?]+\?/, (route: Route) => route.continue({ url: route.request().url().replace('limit=100', 'limit=3') }));

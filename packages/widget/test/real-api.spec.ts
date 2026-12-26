@@ -260,27 +260,26 @@ test.describe('the widget against the real API', () => {
     await expect(following).toHaveCount(0); // the token does not say that she follows it
     await follow();
     await following.click();
-    const elisa = academy.locator('[part~="person-button"]').filter({ hasText: 'Elisa Prado' });
-    await expect(elisa).toContainText(/Completó 1 artículo\s+Último avance: /);
-    await expect(academy.locator('[part~="person-button"]').filter({ hasText: 'Marta Jefa' })).toHaveCount(0); // she completed nothing
+    const people = academy.locator('[part~="person-button"]');
+    const elisa = people.filter({ hasText: 'Elisa Prado' });
+    await expect(elisa).toContainText('Último avance: ');
+    await expect(people.first()).toHaveAttribute('aria-expanded', 'true'); // there is room for both, so the first one is open
+    await expect(people.filter({ hasText: 'Marta Jefa' })).toHaveCount(0); // she completed nothing
     await elisa.click();
-    await expect(academy.locator('[part~="person-articles"]')).toContainText(/Firmar un documento\s+Completado el /);
+    await expect(academy.locator('[part~="person-articles"]').getByRole('row').filter({ hasText: 'Firmar un documento' }).getByRole('cell').nth(1)).toHaveText(/^\d{1,2} \p{L}+ \d{4}$/u);
     await expect(academy).not.toContainText('@');
 
-    await academy.locator('[part~="back"]').click();
     await academy.getByRole('button', { name: copy('academy.bySubject') }).click();
     const signing = academy.locator('[part~="subject-button"]').filter({ hasText: 'Firmar un documento' });
-    await expect(signing).toContainText(/Completado por 1 persona\s+Último avance: /);
+    await expect(signing).toContainText('Completado por 1 persona');
     await signing.click();
-    await expect(academy.locator('[part~="accomplishment"]')).toHaveText(/^\s*Elisa Prado\s+Completado el [^@]+$/);
-    await academy.locator('[part~="back"]').click();
+    await expect(academy.locator('[part~="subject-people"] [part~="accomplishment"]')).toHaveText(/^\s*Elisa Prado\s+\d{1,2} [^@]+$/);
     await academy.getByRole('button', { name: copy('academy.byPerson') }).click();
     await elisa.click();
     await expect(academy.locator('[part~="person-articles"]')).toBeVisible();
 
     await agent.knowledgeProductsChangeSettings(realStack.productId, { showsCompanyProgress: false });
-    await academy.locator('[part~="back"]').click();
-    await elisa.click();
+    await people.first().click();
     await expect(academy).toContainText(copy('academy.companyGone'));
     await expect(academy.getByRole('button', { name: copy('common.retry') })).toHaveCount(0);
   });

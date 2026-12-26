@@ -417,7 +417,8 @@ e instalación. «Tasuke Dojo» nombra la aplicación del equipo; «la academia�
   - **Tiene un menú propio** *(diseño elegido por el dueño del producto, 2026-12-25)*. Queda fijo junto a la página, para
     pasar de un tema a otro sin volver atrás: «Inicio», «Rutas», los temas, «Mis certificados» y «Avance de tu empresa», cada
     uno solo si hay algo que mostrar. En un teléfono se pliega arriba. El inicio empieza por el buscador y el paso que sigue;
-    después van los temas y las rutas que la persona completó.
+    después van los temas y las rutas que la persona completó. En una pantalla ancha, «Avance de tu empresa» muestra la lista
+    y el detalle en el lugar del menú y del buscador, y una ruta de navegación lleva de vuelta.
   - **El buscador muestra por qué está cada artículo:** bajo su título va un fragmento con las palabras buscadas en negrita.
     Es el resumen o, si alguna solo está en el texto, la línea que la dice.
   - **Un tema archivado no se muestra.** Sus artículos suben al tema activo que lo contiene. Si no queda ninguno, van en
