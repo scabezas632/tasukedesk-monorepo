@@ -1689,6 +1689,13 @@
       },
       "clear": "Clear",
       "done": "Done"
+    },
+    "topicTree": {
+      "search": "Search topics",
+      "noMatch": "No topic matches «{query}».",
+      "children": "{count} subtopic | {count} subtopics",
+      "open": "Open «{topic}»",
+      "close": "Close «{topic}»"
     }
   },
   "shell": {
@@ -4680,15 +4687,10 @@
         "title": "See the form of",
         "none": "Base form",
         "summary": "Visible: {visible} · Required: {required}",
-        "search": "Search topics",
-        "noMatch": "No topic matches «{query}».",
         "list": "Topics",
         "countsLegend": "Visible / Req.",
         "ownLegend": "Has its own rules",
-        "ownRules": "{count} own rule | {count} own rules",
-        "children": "{count} subtopic | {count} subtopics",
-        "open": "Open «{topic}»",
-        "close": "Close «{topic}»"
+        "ownRules": "{count} own rule | {count} own rules"
       },
       "condition": {
         "title": "Condition",

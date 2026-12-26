@@ -24,8 +24,8 @@ const catalog = aCatalog([project, platform], [
 const mountList = (props: { selected?: string | null; topics?: Topic[] } = {}) =>
   mount(FormTopicList, { props: { catalog, topics: props.topics ?? topics, selected: props.selected ?? null }, attachTo: document.body });
 type W = ReturnType<typeof mountList>;
-const item = (wrapper: W, id: string) => wrapper.get(`[data-part="form-topic"][data-topic="${id}"]`);
-const shown = (wrapper: W) => wrapper.findAll('[data-part="form-topic"]').map((b) => b.attributes('data-topic'));
+const item = (wrapper: W, id: string) => wrapper.get(`[data-part="topic-line"][data-topic="${id}"]`);
+const shown = (wrapper: W) => wrapper.findAll('[data-part="topic-line"]').map((b) => b.attributes('data-topic'));
 const press = async (wrapper: W, id: string, key: string) => {
   (item(wrapper, id).element as HTMLElement).focus();
   await item(wrapper, id).trigger('keydown', { key });
@@ -37,7 +37,7 @@ describe('the topic tree of the «Formulario» page (ADR-0152 §6)', () => {
     const wrapper = mountList();
     expect(shown(wrapper)).toEqual(['', 'tech', 'billing']);
     expect(item(wrapper, '').text()).toContain('Formulario base');
-    expect(wrapper.find('[data-part="topic-base-separator"]').exists()).toBe(true);
+    expect(wrapper.find('[data-part="topic-separator"]').exists()).toBe(true);
     wrapper.unmount();
   });
 

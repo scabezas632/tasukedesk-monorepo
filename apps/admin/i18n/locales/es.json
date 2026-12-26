@@ -1689,6 +1689,13 @@
       },
       "clear": "Limpiar",
       "done": "Listo"
+    },
+    "topicTree": {
+      "search": "Buscar tema",
+      "noMatch": "Ningún tema coincide con «{query}».",
+      "children": "{count} subtema | {count} subtemas",
+      "open": "Abrir «{topic}»",
+      "close": "Cerrar «{topic}»"
     }
   },
   "shell": {
@@ -4680,15 +4687,10 @@
         "title": "Ver el formulario de",
         "none": "Formulario base",
         "summary": "Visibles: {visible} · Obligatorios: {required}",
-        "search": "Buscar tema",
-        "noMatch": "Ningún tema coincide con «{query}».",
         "list": "Temas",
         "countsLegend": "Visibles / Oblig.",
         "ownLegend": "Tiene reglas propias",
-        "ownRules": "{count} regla propia | {count} reglas propias",
-        "children": "{count} subtema | {count} subtemas",
-        "open": "Abrir «{topic}»",
-        "close": "Cerrar «{topic}»"
+        "ownRules": "{count} regla propia | {count} reglas propias"
       },
       "condition": {
         "title": "Condición",

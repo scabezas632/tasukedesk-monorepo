@@ -274,18 +274,18 @@ describe('the rules of each topic on the «Formulario» page (ADR-0118 §4-§5, 
   }
   const pick = async (wrapper: W, topicId: string) => {
     // A subtopic is in sight once its branch is open.
-    if (!wrapper.find(`[data-part="form-topic"][data-topic="${topicId}"]`).exists()) await wrapper.get('[data-part="topic-toggle"]').trigger('click');
-    await wrapper.get(`[data-part="form-topic"][data-topic="${topicId}"]`).trigger('click');
+    if (!wrapper.find(`[data-part="topic-line"][data-topic="${topicId}"]`).exists()) await wrapper.get('[data-part="topic-toggle"]').trigger('click');
+    await wrapper.get(`[data-part="topic-line"][data-topic="${topicId}"]`).trigger('click');
   };
 
   it('lists the active topics after «Formulario base», each with how many fields it shows and requires', async () => {
     const { wrapper } = makeRules();
-    expect(wrapper.findAll('[data-part="form-topic"]').map((b) => b.attributes('data-topic'))).toEqual(['', 'tech']);
-    expect(wrapper.get('[data-part="form-topic"][data-topic=""]').text()).toContain('Formulario base');
-    expect(wrapper.get('[data-part="form-topic"][data-topic="tech"] [data-part="topic-summary"]').text()).toBe('Visibles: 2 · Obligatorios: 1');
-    expect(wrapper.get('[data-part="form-topic"][data-topic=""]').attributes('aria-selected')).toBe('true');
+    expect(wrapper.findAll('[data-part="topic-line"]').map((b) => b.attributes('data-topic'))).toEqual(['', 'tech']);
+    expect(wrapper.get('[data-part="topic-line"][data-topic=""]').text()).toContain('Formulario base');
+    expect(wrapper.get('[data-part="topic-line"][data-topic="tech"] [data-part="topic-summary"]').text()).toBe('Visibles: 2 · Obligatorios: 1');
+    expect(wrapper.get('[data-part="topic-line"][data-topic=""]').attributes('aria-selected')).toBe('true');
     await pick(wrapper, 'tech');
-    expect(wrapper.findAll('[data-part="form-topic"]').map((b) => b.attributes('data-topic'))).toEqual(['', 'tech', 'tech-app']);
+    expect(wrapper.findAll('[data-part="topic-line"]').map((b) => b.attributes('data-topic'))).toEqual(['', 'tech', 'tech-app']);
     wrapper.unmount();
   });
 
@@ -381,7 +381,7 @@ describe('finding a topic on the «Formulario» page', () => {
     ...Array.from({ length: 9 }, (_, i): Topic => ({ id: `t${i}`, name: `Tema ${i}`, productId: 'p', parentTopicId: null, depth: 1, archived: false })),
   ];
   const mountWith = (topics: Topic[]) => mount(FormPanel, { props: { productId: 'p', catalog: aCatalog([project]), topics, submit: vi.fn() }, attachTo: document.body });
-  const shown = (wrapper: ReturnType<typeof mountWith>) => wrapper.findAll('[data-part="form-topic"]').map((b) => b.attributes('data-topic'));
+  const shown = (wrapper: ReturnType<typeof mountWith>) => wrapper.findAll('[data-part="topic-line"]').map((b) => b.attributes('data-topic'));
 
   it('offers no search with ten topics or fewer', () => {
     const wrapper = mountWith(many.slice(0, 10));
@@ -392,7 +392,7 @@ describe('finding a topic on the «Formulario» page', () => {
   it('filters more than ten topics by name, ignoring accents and case, keeping the topics above a match', async () => {
     const wrapper = mountWith(many);
     const search = wrapper.get('[data-part="topic-search"]');
-    expect(search.attributes('aria-label')).toBe(copy.topics.search);
+    expect(search.attributes('aria-label')).toBe(es.common.topicTree.search);
     await search.setValue('PAGO');
     expect(shown(wrapper)).toEqual(['billing', 'billing-pay']);
     await search.setValue('facturacion');
@@ -522,7 +522,7 @@ describe('the list of fields of the «Formulario» page (ADR-0152 §1, §2, §8)
 
   it('heads the rule column with the path of the topic in view, and drops the base note', async () => {
     const wrapper = makeList();
-    await wrapper.get('[data-part="form-topic"][data-topic="tech"]').trigger('click');
+    await wrapper.get('[data-part="topic-line"][data-topic="tech"]').trigger('click');
     expect(wrapper.get('[data-part="field-columns"]').text()).toContain('Regla en «Incidencia técnica»');
     expect(wrapper.find('[data-part="base-note"]').exists()).toBe(false);
     wrapper.unmount();
@@ -547,7 +547,7 @@ describe('the list of fields of the «Formulario» page (ADR-0152 §1, §2, §8)
     let finish: (outcome: ConfigOutcome) => void = () => undefined;
     const submit = vi.fn(() => new Promise<ConfigOutcome>((resolve) => (finish = resolve)));
     const wrapper = makeList({ submit });
-    await wrapper.get('[data-part="form-topic"][data-topic="tech"]').trigger('click');
+    await wrapper.get('[data-part="topic-line"][data-topic="tech"]').trigger('click');
     await row(wrapper, 'projectId').get('input[data-rule="REQUIRED"]').trigger('change');
     expect(wrapper.findAll('[data-part="field-rule"]').every((rule) => rule.attributes('disabled') !== undefined)).toBe(true);
     toasts.value = [];
