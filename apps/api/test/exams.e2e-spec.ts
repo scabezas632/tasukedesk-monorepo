@@ -58,7 +58,7 @@ describe('the exam of an article or of a path (ADR-0170 §6)', () => {
     });
     const halfWritten = content({ enabled: false, questions: [choice({ text: '' }), statement({ answer: null })] });
     const version = await saved(path, halfWritten);
-    expect(await written(path, boss)).toMatchObject({ ...halfWritten, version, questions: halfWritten.questions.map((question) => ({ ...question, asked: 0, missed: 0 })), updatedBy: { displayName: 'Edith Editor' } });
+    expect(await written(path, boss)).toMatchObject({ ...halfWritten, language: 'es', version, questions: halfWritten.questions.map((question) => ({ ...question, translations: [], asked: 0, missed: 0 })), updatedBy: { displayName: 'Edith Editor' } });
     for (const [change, field, reason, question] of [
       [{}, 'questions', 'REQUIRED', 1],
       [{ questions: [choice(), statement({ answer: null })] }, 'questions', 'ANSWER', 2],
@@ -83,7 +83,7 @@ describe('the exam of an article or of a path (ADR-0170 §6)', () => {
 
     const { body } = await ask(customer, articleId).expect(200);
     expect(customerExamSchema.strict().parse(body)).toEqual({
-      id: articleId, kind: 'ARTICLE', title: 'Cambiar la clave', number: 1, questionCount: 2, needed: 2, passedAt: null, hasCertificate: false, attempt: 1, attemptsPerDay: 3, attemptsLeft: 3, nextAttemptAt: null, last: null,
+      id: articleId, kind: 'ARTICLE', title: 'Cambiar la clave', language: 'es', number: 1, questionCount: 2, needed: 2, passedAt: null, hasCertificate: false, attempt: 1, attemptsPerDay: 3, attemptsLeft: 3, nextAttemptAt: null, last: null,
       questions: [{ id: Q1, kind: 'ONE', text: '¿Qué se sube primero?', options: [{ id: PLAN, text: 'El plano' }, { id: PHOTO, text: 'La foto' }] }, { id: Q2, kind: 'TRUE_FALSE', text: 'El libro se cierra solo.', options: [] }],
     });
     expect(JSON.stringify(body)).not.toMatch(/"(right|answer|reviewArticleId)"/);
@@ -101,6 +101,43 @@ describe('the exam of an article or of a path (ADR-0170 §6)', () => {
     expect(await pathOf(customer, pathId)).toMatchObject({ completedCount: 1, finishedAt: second.passedAt, exam: null });
     expect(articleCompletionSchema.parse((await complete(customer, articleId).expect(200)).body).completedAt).toBe(second.passedAt); // it was completed: said again, it is the same
     expect(await refusal(customer, articleId, { attempt: 3 })).toBe('EXAM_ALREADY_ANSWERED');
+  });
+
+  it('is asked whole in the language of the customer once it is all said in it, with the same attempts and right answers (ADR-0172 §6)', async () => {
+    const articleId = await published({ title: 'Entrar' });
+    const translation = `/v1/knowledge/articles/${articleId}/translations/en`;
+    const { version } = (await w.as(w.http.put(`${translation}/draft`), editor).send({ title: 'Sign in', summary: 'The steps', text: 'Open it.', expectedVersion: 2 }).expect(200)).body as { version: number };
+    await w.as(w.http.post(`${translation}/publish`), editor).send({ original: 1, expectedVersion: version }).expect(200);
+    const path = ofEditors('article', articleId);
+    const plan = { language: 'en' as const, text: 'What goes up first?', options: [{ id: PLAN, text: 'The plan' }, { id: PHOTO, text: 'The picture' }] };
+    const book = { language: 'en' as const, text: 'The book closes by itself.', options: [] };
+    const customer = await w.customer();
+    const asked = async (language: string) => {
+      const exam = customerExamSchema.strict().parse((await get(`/v1/me/exams/${articleId}`, customer).query({ language }).expect(200)).body);
+      return [exam.title, exam.language, exam.number, exam.attemptsLeft, ...exam.questions.map(({ text }) => text)];
+    };
+    const original = ['¿Qué se sube primero?', 'El libro se cierra solo.'];
+
+    const half1 = await saved(path, content({ questions: [choice({ translations: [plan] }), statement()] }));
+    expect(await asked('en')).toEqual(['Sign in', 'es', 1, 3, ...original]);
+    const whole = await saved(path, content({ questions: [choice({ translations: [plan] }), statement({ translations: [book] })] }), half1);
+    expect(await asked('en')).toEqual(['Sign in', 'en', 1, 3, plan.text, book.text]);
+    await answered(customer, articleId, 1, half);
+    expect(await asked('en')).toEqual(['Sign in', 'en', 1, 2, plan.text, book.text]);
+
+    // Who does not know of the languages leaves them, to be updated when what the question says changes.
+    const reworded = await saved(path, content({ questions: [choice({ text: '¿Qué se sube antes?' }), statement()] }), whole);
+    expect((await written(path)).questions.map(({ translations }) => translations)).toEqual([[{ ...plan, outdated: true }], [{ ...book, outdated: false }]]);
+    expect(await asked('en')).toEqual(['Sign in', 'es', 2, 2, '¿Qué se sube antes?', original[1]]);
+    await saved(path, content({ questions: [choice({ text: '¿Qué se sube antes?', translations: [{ ...plan, confirmed: true }] }), statement()] }), reworded);
+    expect(await asked('en')).toEqual(['Sign in', 'en', 2, 2, plan.text, book.text]);
+
+    const passed = customerExamSchema.strict().parse((await send(customer, articleId, { number: 2, attempt: 2, language: 'en', answers: right }).expect(200)).body);
+    expect([passed.passedAt === null, passed.language]).toEqual([false, 'en']);
+    expect(await w.connection.collection('learning_progress').findOne()).toMatchObject({ articles: [{ number: 2, language: 'en' }], exams: [{ number: 2, language: 'en' }] });
+    await get(`/v1/me/exams/${articleId}`, customer).query({ language: 'pt' }).expect(422);
+    const again = await put(path, 4, content({ questions: [choice(), statement({ translations: [{ ...book, language: 'es' }] })] })).expect(422);
+    expect(again.body).toMatchObject({ code: 'INVALID_EXAM', field: 'questions', reason: 'INVALID', question: 2 });
   });
 
   it('ends a path, reviewed in its articles, and finishes it with them', async () => {

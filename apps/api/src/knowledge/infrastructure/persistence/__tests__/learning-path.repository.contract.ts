@@ -35,7 +35,7 @@ export function learningPathRepositoryContract(make: () => Promise<LearningPathW
     await world.reset();
   });
 
-  const content = (overrides: Partial<LearningPathContent> = {}): LearningPathContent => ({ title: 'Primeros pasos', description: 'Para empezar.', articleIds: [KEYS, ENTER], certificate: true, ...overrides });
+  const content = (overrides: Partial<LearningPathContent> = {}): LearningPathContent => ({ title: 'Primeros pasos', description: 'Para empezar.', articleIds: [KEYS, ENTER], certificate: true, language: 'es', translations: [], ...overrides });
   const stored = async (overrides: Partial<LearningPathContent> = {}, change?: (path: LearningPath) => void, productId = PRODUCT): Promise<string> => {
     const path = expectOk(LearningPath.create({ productId, content: content(overrides) }, ctx()));
     change?.(path);
@@ -53,7 +53,14 @@ export function learningPathRepositoryContract(make: () => Promise<LearningPathW
   });
 
   it('stores one that is not finished', async () => {
-    expect((await load(await stored({ description: '', articleIds: [], certificate: false }))).toSnapshot().content).toEqual({ title: 'Primeros pasos', description: '', articleIds: [], certificate: false });
+    expect((await load(await stored({ description: '', articleIds: [], certificate: false }))).toSnapshot().content).toEqual(content({ description: '', articleIds: [], certificate: false }));
+  });
+
+  it('stores what it says in other languages, and tells of it with the published ones (ADR-0172 §5)', async () => {
+    const languages = { language: 'en', translations: [{ language: 'es', title: 'Primeros pasos', description: '' }] } as const;
+    const pathId = await stored(languages, publish);
+    expect((await load(pathId)).toSnapshot().content).toEqual(content(languages));
+    expect(await world.paths.listPublished([PRODUCT])).toEqual([{ id: pathId, productId: PRODUCT, ...content(languages) }]);
   });
 
   it('refuses a stale write and writes nothing of it', async () => {

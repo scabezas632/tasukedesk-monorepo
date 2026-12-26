@@ -14,7 +14,7 @@ import type { ExamRepository } from '../domain/exam.repository.js';
 import type { KnowledgeSettingsRepository } from '../domain/knowledge-settings.repository.js';
 import type { LearningPathRepository } from '../domain/learning-path.repository.js';
 import { personNameOf } from '../domain/person-name.js';
-import { readIn } from '../domain/reading-language.js';
+import { readIn, readPathIn } from '../domain/reading-language.js';
 import type { CompanyPeopleDirectory } from './ports/company-people.directory.js';
 import type { KnowledgeCustomerSource } from './ports/knowledge-customer.source.js';
 import type { LearningProgressStore } from './ports/learning-progress.store.js';
@@ -63,7 +63,7 @@ async function companyOf(deps: CompanyProgressDeps, { actor, language }: Company
     deps.paths.listPublished(productIds),
     deps.exams.askedOfPaths(productIds),
   ]);
-  const offered = { articles: new Map(articles), paths, exams };
+  const offered = { articles: new Map(articles), paths: paths.map((path) => readPathIn(path, language)), exams };
   return Ok(
     [...progress].flatMap(([id, everything]): readonly Colleague[] => {
       const did = accomplishmentsOf(offered, everything);

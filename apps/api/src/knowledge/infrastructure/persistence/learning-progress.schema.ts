@@ -17,7 +17,7 @@ export interface LearningProgressDoc {
   /** Each path once, from the day they finished it. */
   paths: Array<{ pathId: Binary; completedAt: Date }>;
   /** Each exam once, with which one it was when they passed it. */
-  exams: Array<{ examId: Binary; number: number; passedAt: Date }>;
+  exams: Array<{ examId: Binary; number: number; passedAt: Date; language?: ArticleLanguage }>;
   /** Moves each time something else is issued on the strength of this document. It tells nothing: writing it is what an erasure at the same moment runs into. */
   holds?: number;
 }
@@ -35,7 +35,7 @@ export const LearningProgressSchema = new Schema<LearningProgressDoc>(
     productId: uuid,
     articles: { type: [new Schema({ articleId: uuid, number, completedAt: day, language }, { _id: false })], default: [] },
     paths: { type: [new Schema({ pathId: uuid, completedAt: day }, { _id: false })], default: [] },
-    exams: { type: [new Schema({ examId: uuid, number, passedAt: day }, { _id: false })], default: [] },
+    exams: { type: [new Schema({ examId: uuid, number, passedAt: day, language }, { _id: false })], default: [] },
     holds: { type: Number, required: false },
   },
   { collection: LEARNING_PROGRESS_COLLECTION, versionKey: false, timestamps: false },

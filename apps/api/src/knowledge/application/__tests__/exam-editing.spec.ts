@@ -18,7 +18,7 @@ import { Article } from '../../domain/article.js';
 import { Certificate } from '../../domain/certificate.js';
 import { InvalidExamError } from '../../domain/exam.errors.js';
 import { EXAM_CHANGED } from '../../domain/exam.js';
-import type { ExamContent, ExamKind, ExamQuestion } from '../../domain/exam.js';
+import type { ExamKind, WrittenExam, WrittenQuestion } from '../../domain/exam.js';
 import { LearningPathNotFoundError } from '../../domain/learning-path.errors.js';
 import { LearningPath } from '../../domain/learning-path.js';
 import { GetExam, ListExamPassers, SaveExam } from '../exam-editing.js';
@@ -70,17 +70,17 @@ describe('the exam as its editors see it', () => {
     expectOk(await paths.save(written));
     return written.id;
   };
-  const choice = (reviewArticleId: string | null = null): ExamQuestion => ({
+  const choice = (reviewArticleId: string | null = null): WrittenQuestion => ({
     id: Q1, kind: 'ONE', text: '¿Qué se sube primero?', options: [{ id: YES, text: 'El plano', right: true }, { id: NO, text: 'La foto', right: false }], answer: null, reviewArticleId,
   });
-  const statement = (reviewArticleId: string | null = null): ExamQuestion => ({ id: Q2, kind: 'TRUE_FALSE', text: 'El libro se cierra solo.', options: [], answer: false, reviewArticleId });
-  const content = (overrides: Partial<ExamContent> = {}): ExamContent => ({ enabled: true, passMark: 80, attemptsPerDay: 3, shuffled: true, certificate: false, questions: [choice(), statement()], ...overrides });
-  const saved = async (kind: ExamKind, examId: string, expectedVersion = 0, overrides: Partial<ExamContent> = {}) => expectOk(await save.execute({ actor: editor, kind, id: examId, expectedVersion, content: content(overrides) }));
+  const statement = (reviewArticleId: string | null = null): WrittenQuestion => ({ id: Q2, kind: 'TRUE_FALSE', text: 'El libro se cierra solo.', options: [], answer: false, reviewArticleId });
+  const content = (overrides: Partial<WrittenExam> = {}): WrittenExam => ({ enabled: true, passMark: 80, attemptsPerDay: 3, shuffled: true, certificate: false, questions: [choice(), statement()], ...overrides });
+  const saved = async (kind: ExamKind, examId: string, expectedVersion = 0, overrides: Partial<WrittenExam> = {}) => expectOk(await save.execute({ actor: editor, kind, id: examId, expectedVersion, content: content(overrides) }));
 
   it('has the values of the decision while nobody wrote it', async () => {
     const articleId = await article('Entrar');
     expect(expectOk(await get.execute({ actor: editor, kind: 'ARTICLE', id: articleId.toUpperCase() }))).toEqual({
-      id: articleId, kind: 'ARTICLE', productId: PRODUCT, title: 'Entrar', version: 0, number: 1, enabled: false, passMark: 80, attemptsPerDay: 3, shuffled: true, certificate: false, questions: [], articles: [], answered: 0, passed: 0, updatedAt: null, updatedBy: null,
+      id: articleId, kind: 'ARTICLE', productId: PRODUCT, title: 'Entrar', language: 'es', version: 0, number: 1, enabled: false, passMark: 80, attemptsPerDay: 3, shuffled: true, certificate: false, questions: [], articles: [], answered: 0, passed: 0, updatedAt: null, updatedBy: null,
     });
     expect(exams.outbox).toEqual([]);
   });
@@ -90,8 +90,8 @@ describe('the exam as its editors see it', () => {
     const pathId = await path([keys, draft, enter]);
     expect(await saved('PATH', pathId.toUpperCase(), 0, { questions: [choice(keys), statement(draft)] })).toEqual({ version: 1 });
     expect(expectOk(await get.execute({ actor: editor, kind: 'PATH', id: pathId }))).toEqual({
-      id: pathId, kind: 'PATH', productId: PRODUCT, title: 'Primeros pasos', version: 1, number: 1, enabled: true, passMark: 80, attemptsPerDay: 3, shuffled: true, certificate: false,
-      questions: [{ ...choice(keys), asked: 0, missed: 0 }, { ...statement(draft), asked: 0, missed: 0 }],
+      id: pathId, kind: 'PATH', productId: PRODUCT, title: 'Primeros pasos', language: 'es', version: 1, number: 1, enabled: true, passMark: 80, attemptsPerDay: 3, shuffled: true, certificate: false,
+      questions: [{ ...choice(keys), translations: [], asked: 0, missed: 0 }, { ...statement(draft), translations: [], asked: 0, missed: 0 }],
       articles: [{ id: keys, title: 'Claves', published: true }, { id: draft, title: 'Invitar', published: false }, { id: enter, title: 'Entrar', published: true }],
       answered: 0, passed: 0, updatedAt: clock.now(), updatedBy: { agentId: EDITH, displayName: 'Edith Paz' },
     });
@@ -119,7 +119,7 @@ describe('the exam as its editors see it', () => {
   it('is refused with the field and the question that break a rule, and keeps nothing', async () => {
     const [enter, foreign] = [await article('Entrar'), await article('Ajeno')];
     const pathId = await path([enter]);
-    const refused = async (questions: readonly ExamQuestion[], enabled = true) => {
+    const refused = async (questions: readonly WrittenQuestion[], enabled = true) => {
       const { field, reason, question } = expectErr(await save.execute({ actor: editor, kind: 'PATH', id: pathId, expectedVersion: 0, content: content({ questions, enabled }) }), InvalidExamError);
       return [field, reason, question];
     };
@@ -205,5 +205,17 @@ describe('the exam as its editors see it', () => {
     expectOk(await certificates.save(certificate));
     expect(expectOk(await passers.execute({ actor: editor, kind: 'PATH', id: pathId }))).toMatchObject({ total: 1, people: [{ contactId: ANA, completedAt: at(3), certificate: { id: certificate.id, issuedAt: at(3), annulment: null } }] });
     expectErr(await passers.execute({ actor: editor, kind: 'PATH', id: pathId, cursor: 'nada' }), InvalidListQueryError);
+  });
+
+  it('says each question in other languages too, never again in that of its article or its path (ADR-0172 §6)', async () => {
+    const enter = await article('Entrar');
+    const english = { language: 'en', text: 'What goes up first?', options: [{ id: YES, text: 'The plan' }, { id: NO, text: 'The picture' }] } as const;
+    for (const [kind, examId] of [['ARTICLE', enter], ['PATH', await path([enter])]] as const) {
+      const written = (translations: WrittenQuestion['translations']): WrittenExam => ({ enabled: true, passMark: 80, attemptsPerDay: 3, shuffled: false, certificate: false, questions: [{ ...choice(enter), translations }] });
+      const version = expectOk(await save.execute({ actor: editor, kind, id: examId, expectedVersion: 0, content: written([english]) })).version;
+      expect(expectOk(await get.execute({ actor: editor, kind, id: examId }))).toMatchObject({ language: 'es', questions: [{ translations: [{ ...english, outdated: false }] }] });
+      const again = await save.execute({ actor: editor, kind, id: examId, expectedVersion: version, content: written([{ ...english, language: 'es' }]) });
+      expect(expectErr(again, InvalidExamError)).toMatchObject({ field: 'questions', reason: 'INVALID', question: 1 });
+    }
   });
 });

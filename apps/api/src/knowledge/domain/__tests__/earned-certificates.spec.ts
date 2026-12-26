@@ -7,7 +7,7 @@ import type { LearningProgress } from '../learning-progress.js';
 
 const day = (date: number): Date => new Date(Date.UTC(2027, 0, date));
 const article = (id: string): SuggestableArticle => ({ id, number: 5, mattersSince: 0, title: `Sobre ${id}`, summary: 's', topicIds: [], language: 'es', publishedAt: day(1), reviewOn: '2027-07-01', translations: [] });
-const path = (overrides: Partial<PublishedPath> = {}): PublishedPath => ({ id: 'path', productId: 'help', title: 'Primeros pasos', description: 'd', articleIds: ['enter', 'keys'], certificate: true, ...overrides });
+const path = (overrides: Partial<PublishedPath> = {}): PublishedPath => ({ id: 'path', productId: 'help', title: 'Primeros pasos', description: 'd', articleIds: ['enter', 'keys'], certificate: true, language: 'es', translations: [], ...overrides });
 /** The articles they completed, the paths they finished and the exams they passed, each on the day given; an exam with which one it was. */
 const did = (articles: Readonly<Record<string, number>>, paths: Readonly<Record<string, number>> = {}, exams: Readonly<Record<string, readonly [number, number]>> = {}): LearningProgress => ({
   articles: new Map(Object.entries(articles).map(([id, date]) => [id, { number: 5, completedAt: day(date) }])),
@@ -53,6 +53,31 @@ describe('the certificates a person earned', () => {
   it('wait for the exam of the path', () => {
     expect(earnedCertificates(academy(endsWithExam), did({ enter: 2, keys: 4 }))).toEqual([]);
     expect(earnedCertificates(academy(endsWithExam), did({ enter: 2, keys: 4 }, { path: 4 }))).toMatchObject([{ examNumber: null, earnedAt: day(4) }]); // finished before it asked for one
+  });
+
+  /** ADR-0172 §5. */
+  describe('are titled in the language they were earned in', () => {
+    const inEnglish = (id: string): SuggestableArticle => ({ ...article(id), translations: [{ language: 'en', number: 6, mattersSince: 0, title: `About ${id}`, summary: 's' }] });
+    const english = { language: 'en', title: 'First steps', description: 'd' } as const;
+    const both = academy({ articles: new Map([['help', [inEnglish('enter'), inEnglish('keys')]]]), paths: [path({ translations: [english] })], exams: endsWithExam.exams });
+    const titles = (of: CertifyingAcademy, progress: LearningProgress): readonly string[] => earnedCertificates(of, progress).map(({ title }) => title);
+    const read = (id: string, date: number, language?: 'es' | 'en') => [id, { number: 5, completedAt: day(date), language }] as const;
+    const passed = (id: string, date: number, language?: 'es' | 'en') => [id, { number: 1, passedAt: day(date), language }] as const;
+
+    it('that of an article, in the one they passed its exam in', () => {
+      const pass = (language?: 'es' | 'en'): LearningProgress => ({ ...did({}), exams: new Map([passed('enter', 3, language)]) });
+      expect([titles(both, pass('en')), titles(both, pass('es')), titles(both, pass())]).toEqual([['About enter'], ['Sobre enter'], ['Sobre enter']]);
+      expect(titles(academy(), pass('en'))).toEqual(['Sobre enter']); // no customer reads it in English any more
+    });
+
+    it('that of a path, in the one of the last thing they did in it', () => {
+      const without = { ...both, exams: new Map<string, never>() };
+      expect(titles(without, { ...did({}), articles: new Map([read('enter', 2, 'es'), read('keys', 4, 'en')]) })).toEqual(['First steps']);
+      expect(titles(without, { ...did({}), articles: new Map([read('enter', 4), read('keys', 2, 'en')]) })).toEqual(['Primeros pasos']);
+      const articles = new Map([read('enter', 2, 'es'), read('keys', 4, 'es')]);
+      expect(titles(both, { ...did({}), articles, exams: new Map([passed('path', 7, 'en')]) })).toEqual(['First steps']);
+      expect(titles(both, { ...did({}), articles: new Map([read('enter', 2, 'es'), read('keys', 9, 'es')]), exams: new Map([passed('path', 7, 'en')]) })).toEqual(['Primeros pasos']);
+    });
   });
 
   it('are of the academies that have a name, each with its own', () => {

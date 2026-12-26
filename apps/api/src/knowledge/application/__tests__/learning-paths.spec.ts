@@ -65,7 +65,7 @@ describe('the learning paths of a product', () => {
     expectOk(await articles.save(written));
     return written.id;
   };
-  const content = (articleIds: readonly string[] = [], overrides: Partial<LearningPathContent> = {}): LearningPathContent => ({ title: 'Primeros pasos', description: 'Para empezar.', articleIds, certificate: false, ...overrides });
+  const content = (articleIds: readonly string[] = [], overrides: Partial<LearningPathContent> = {}): LearningPathContent => ({ title: 'Primeros pasos', description: 'Para empezar.', articleIds, certificate: false, language: 'es', translations: [], ...overrides });
   const create = async (articleIds: readonly string[] = [], overrides: Partial<LearningPathContent> = {}): Promise<string> => expectOk(await new CreateLearningPath(deps).execute({ actor: editor, productId: PRODUCT, content: content(articleIds, overrides) })).pathId;
   const published = async (articleIds: readonly string[], overrides: Partial<LearningPathContent> = {}): Promise<string> => {
     const pathId = await create(articleIds, overrides);
@@ -152,18 +152,19 @@ describe('the learning paths of a product', () => {
   describe('as its editors see them', () => {
     it('are all of them, the last changed first, with how many people finished each', async () => {
       const keys = await article();
-      const first = await published([keys]);
+      const english = { language: 'en', title: 'First steps', description: 'To begin.' } as const;
+      const first = await published([keys], { translations: [english] });
       clock.advance({ minutes: 1 });
       const second = await create([], { title: 'Otra' });
       for (const contactId of [ANA, BETO]) await progress.complete({ id: ids.next(), contactId, productId: PRODUCT, articleId: keys, number: 1, at: clock.now() });
       await progress.finish({ productId: PRODUCT, pathId: first, articleIds: [keys], at: clock.now() });
       const by = { agentId: EDITH, displayName: 'Edith Paz' };
       expect(expectOk(await new ListLearningPaths(reading()).execute({ actor: editor, productId: PRODUCT.toUpperCase() }))).toEqual([
-        { id: second, status: 'DRAFT', title: 'Otra', articleIds: [], certificate: false, exam: null, finishers: 0, updatedAt: clock.now(), updatedBy: by },
-        { id: first, status: 'PUBLISHED', title: 'Primeros pasos', articleIds: [keys], certificate: false, exam: null, finishers: 2, updatedAt: new Date('2027-01-03T12:00:00.000Z'), updatedBy: by },
+        { id: second, status: 'DRAFT', title: 'Otra', languages: ['es'], articleIds: [], certificate: false, exam: null, finishers: 0, updatedAt: clock.now(), updatedBy: by },
+        { id: first, status: 'PUBLISHED', title: 'Primeros pasos', languages: ['es', 'en'], articleIds: [keys], certificate: false, exam: null, finishers: 2, updatedAt: new Date('2027-01-03T12:00:00.000Z'), updatedBy: by },
       ]);
       expect(expectOk(await new GetLearningPath(reading()).execute({ actor: editor, pathId: first.toUpperCase() }))).toEqual({
-        id: first, productId: PRODUCT, version: 2, status: 'PUBLISHED', title: 'Primeros pasos', description: 'Para empezar.', articleIds: [keys], certificate: false, updatedAt: new Date('2027-01-03T12:00:00.000Z'), updatedBy: by,
+        id: first, productId: PRODUCT, version: 2, status: 'PUBLISHED', title: 'Primeros pasos', description: 'Para empezar.', articleIds: [keys], certificate: false, language: 'es', translations: [english], updatedAt: new Date('2027-01-03T12:00:00.000Z'), updatedBy: by,
       });
     });
   });

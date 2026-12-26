@@ -18,7 +18,7 @@ import {
   MAX_PATH_DESCRIPTION,
   MAX_PATH_TITLE,
 } from '../learning-path.js';
-import type { LearningPathContent } from '../learning-path.js';
+import type { LearningPathContent, WrittenPathContent } from '../learning-path.js';
 
 const id = (suffix: string): string => `00000000-0000-7000-8000-0000000000${suffix}`;
 const [PRODUCT, ANA, LUIS, ENTER, KEYS, INVITE] = [id('aa'), id('e1'), id('e2'), id('a1'), id('a2'), id('a3')];
@@ -28,7 +28,8 @@ const clock = new FakeClock(new Date('2026-12-25T12:00:00.000Z'));
 const contexts = new DefaultDomainContextFactory(clock, new FakeIdGenerator());
 const ctx = (agentId = ANA) => contexts.create({ actor: agent(agentId), correlationId: 'corr-1' });
 
-const content = (overrides: Partial<LearningPathContent> = {}): LearningPathContent => ({ title: 'Primeros pasos', description: 'Lo que hace falta para empezar.', articleIds: [ENTER, KEYS], certificate: false, ...overrides });
+const content = (overrides: Partial<LearningPathContent> = {}): LearningPathContent => ({ title: 'Primeros pasos', description: 'Lo que hace falta para empezar.', articleIds: [ENTER, KEYS], certificate: false, language: 'es', translations: [], ...overrides });
+const english = { language: 'en', title: 'First steps', description: 'All it takes to begin.' } as const;
 const created = (overrides: Partial<LearningPathContent> = {}): LearningPath => {
   const path = expectOk(LearningPath.create({ productId: PRODUCT, content: content(overrides) }, ctx()));
   path.pullEvents();
@@ -55,11 +56,11 @@ describe('LearningPath', () => {
     });
 
     it('keeps an unfinished one: only the title is needed to save it', () => {
-      expect(created({ description: ' ', articleIds: [] }).toSnapshot().content).toEqual({ title: 'Primeros pasos', description: '', articleIds: [], certificate: false });
+      expect(created({ description: ' ', articleIds: [] }).toSnapshot().content).toEqual(content({ description: '', articleIds: [] }));
     });
 
     it('trims what is written, and names each article once, in its order', () => {
-      expect(created({ title: '  Primeros pasos ', description: ' Para empezar. ', articleIds: [KEYS.toUpperCase(), ENTER, KEYS] }).toSnapshot().content).toEqual({ title: 'Primeros pasos', description: 'Para empezar.', articleIds: [KEYS, ENTER], certificate: false });
+      expect(created({ title: '  Primeros pasos ', description: ' Para empezar. ', articleIds: [KEYS.toUpperCase(), ENTER, KEYS] }).toSnapshot().content).toEqual(content({ description: 'Para empezar.', articleIds: [KEYS, ENTER] }));
     });
 
     it.each<[string, Partial<LearningPathContent>, string, string]>([
@@ -165,6 +166,44 @@ describe('LearningPath', () => {
 
     it('restores only what is archived', () => {
       for (const path of [created(), published()]) expectErr(path.restore(ctx()), LearningPathNotArchivedError);
+    });
+  });
+
+  /** ADR-0172 §5: a title and a description in each language, and one order of articles. */
+  describe('in several languages', () => {
+    it('is told of in each, and changes at once for whoever sees it', () => {
+      const path = published();
+      expectOk(path.change(content({ translations: [{ ...english, title: '  First steps ' }] }), ctx(LUIS)));
+      expect([path.toSnapshot().content.translations, typesOf(path)]).toEqual([[english], [LEARNING_PATH_UPDATED]]);
+      expectOk(path.change(content({ translations: [english] }), ctx()));
+      expect([path.toSnapshot().updatedBy, typesOf(path)]).toEqual([LUIS, []]);
+      expectOk(path.change(content({ translations: [{ language: 'en', title: ' ', description: '' }] }), ctx()));
+      expect([path.toSnapshot().content.translations, typesOf(path)]).toEqual([[], [LEARNING_PATH_UPDATED]]);
+    });
+
+    it('may have one half written, also while the customers see it', () => {
+      const path = published({ translations: [{ ...english, description: '' }] });
+      expect(path.toSnapshot().content.translations).toEqual([{ ...english, description: '' }]);
+    });
+
+    it('keeps its languages when whoever saves it does not know of them, and begins in Spanish', () => {
+      const written: WrittenPathContent = { ...content(), language: undefined, translations: undefined };
+      expect(expectOk(LearningPath.create({ productId: PRODUCT, content: written }, ctx())).toSnapshot().content).toEqual(content());
+      const path = created({ language: 'en', translations: [{ ...english, language: 'es' }] });
+      expectOk(path.change({ ...written, title: 'Getting started' }, ctx()));
+      expect(path.toSnapshot().content).toEqual(content({ title: 'Getting started', language: 'en', translations: [{ ...english, language: 'es' }] }));
+    });
+
+    it.each<[string, Partial<LearningPathContent>, string, string]>([
+      ['one in the language it is written in', { translations: [{ ...english, language: 'es' }] }, 'translations', 'INVALID'],
+      ['the same one twice', { translations: [english, english] }, 'translations', 'INVALID'],
+      ['one the academy does not speak', { translations: [{ ...english, language: 'fr' as 'en' }] }, 'translations', 'INVALID'],
+      ['a language the academy does not speak', { language: 'fr' as 'en' }, 'language', 'INVALID'],
+      ['a title of two lines', { translations: [{ ...english, title: 'One\nTwo' }] }, 'translations', 'INVALID'],
+      ['a title that is too long', { translations: [{ ...english, title: 'x'.repeat(MAX_PATH_TITLE + 1) }] }, 'translations', 'TOO_LONG'],
+      ['a description that is too long', { translations: [{ ...english, description: 'x'.repeat(MAX_PATH_DESCRIPTION + 1) }] }, 'translations', 'TOO_LONG'],
+    ])('refuses %s', (_name, overrides, field, reason) => {
+      expect(expectErr(created().change(content(overrides), ctx()), InvalidLearningPathError)).toMatchObject({ field, reason });
     });
   });
 

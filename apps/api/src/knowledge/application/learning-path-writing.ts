@@ -11,7 +11,7 @@ import { InvalidLearningPathError, LearningPathLimitReachedError, LearningPathNo
 import type { LearningPathArchivedError, LearningPathNotArchivedError } from '../domain/learning-path.errors.js';
 import type { LearningPathRepository } from '../domain/learning-path.repository.js';
 import { LearningPath, MAX_PATHS } from '../domain/learning-path.js';
-import type { LearningPathContent } from '../domain/learning-path.js';
+import type { WrittenPathContent } from '../domain/learning-path.js';
 import type { KnowledgeAccessPolicy } from './knowledge-access.policy.js';
 import type { KnowledgeProductDirectory } from './ports/knowledge-product.directory.js';
 
@@ -29,7 +29,7 @@ export interface CreateLearningPathCommand {
   readonly actor: ActorRef;
   /** The caller's text. */
   readonly productId: string;
-  readonly content: LearningPathContent;
+  readonly content: WrittenPathContent;
   readonly correlationId?: string | undefined;
 }
 
@@ -43,7 +43,7 @@ export interface LearningPathCommand {
 }
 
 export interface ChangeLearningPathCommand extends LearningPathCommand {
-  readonly content: LearningPathContent;
+  readonly content: WrittenPathContent;
 }
 
 /** The version the path is left with: what the next change of the same caller names. */

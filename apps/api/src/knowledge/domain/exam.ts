@@ -4,8 +4,11 @@ import { eventOf } from '../../shared/kernel/event-factory.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
+import type { ArticleLanguage } from './article.js';
 import { InvalidExamError } from './exam.errors.js';
 import type { ExamFieldReason } from './exam.errors.js';
+import { copyQuestionTranslation, isWhole, sameTranslations, translationsAfter } from './question-translation.js';
+import type { QuestionTranslation, WrittenTranslation } from './question-translation.js';
 import { parseLine } from './text-line.js';
 
 /** What an exam is of (ADR-0170 §6): an article, or a path, at the end of it. */
@@ -43,7 +46,15 @@ export interface ExamQuestion {
   readonly answer: boolean | null;
   /** The article where whoever misses it reviews it. In the exam of an article it is that one, so `null`. */
   readonly reviewArticleId: string | null;
+  /** What it says in other languages than that of its article or its path (ADR-0172 §6). */
+  readonly translations: readonly QuestionTranslation[];
 }
+
+/** A question as an editor sends it. */
+export type WrittenQuestion = Omit<ExamQuestion, 'translations'> & {
+  /** Left out by who does not know of them, they stay as they are. */
+  readonly translations?: readonly WrittenTranslation[] | undefined;
+};
 
 export interface ExamContent {
   /** Whether the customers are asked for it. While it is off, it may be half written. */
@@ -57,6 +68,8 @@ export interface ExamContent {
   readonly certificate: boolean;
   readonly questions: readonly ExamQuestion[];
 }
+
+export type WrittenExam = Omit<ExamContent, 'questions'> & { readonly questions: readonly WrittenQuestion[] };
 
 /** `since`: the first number of the exam that asked it this way, so that how many people miss it never mixes it with what it said before. */
 export type NumberedQuestion = ExamQuestion & { readonly since: number };
@@ -110,7 +123,7 @@ export interface AskedQuestion {
   readonly options: ReadonlyArray<{ readonly id: string; readonly text: string }>;
 }
 
-const isWholeUpTo = (max: number, value: number): boolean => Number.isInteger(value) && value >= 1 && value <= max;
+const isCountUpTo = (max: number, value: number): boolean => Number.isInteger(value) && value >= 1 && value <= max;
 
 function parseOptions(raw: readonly QuestionOption[]): Result<QuestionOption[], ExamFieldReason> {
   if (raw.length > MAX_QUESTION_OPTIONS) return Err('TOO_MANY');
@@ -124,8 +137,8 @@ function parseOptions(raw: readonly QuestionOption[]): Result<QuestionOption[], 
   return Ok(options);
 }
 
-/** The question as it is stored, with only what its kind has, or the first rule it breaks. It may still be half written. */
-function parseQuestion(raw: ExamQuestion, of: ExamKind): Result<ExamQuestion, ExamFieldReason> {
+/** The question as it is stored, with only what its kind has, or the first rule it breaks. It may still be half written. `asked`: the questions as they were. */
+function parseQuestion(raw: WrittenQuestion, of: ExamKind, asked: readonly ExamQuestion[]): Result<ExamQuestion, ExamFieldReason> {
   const { kind } = raw;
   const [id, text] = [canonicalUuid(raw.id), parseLine(raw.text, MAX_QUESTION_TEXT)];
   if (id === undefined) return Err('INVALID');
@@ -135,16 +148,19 @@ function parseQuestion(raw: ExamQuestion, of: ExamKind): Result<ExamQuestion, Ex
   if (kind === 'ONE' && options.unwrap().filter(({ right }) => right).length > 1) return Err('ANSWER');
   const reviewArticleId = of === 'ARTICLE' || raw.reviewArticleId === null ? null : canonicalUuid(raw.reviewArticleId);
   if (reviewArticleId === undefined) return Err('REVIEW');
-  return Ok({ id, kind, text: text.unwrap(), options: options.unwrap(), answer: kind === 'TRUE_FALSE' ? raw.answer : null, reviewArticleId });
+  const words = { text: text.unwrap(), options: options.unwrap() };
+  const translations = translationsAfter(asked.find((question) => question.id === id), words, raw.translations, { text: MAX_QUESTION_TEXT, option: MAX_OPTION_TEXT });
+  if (translations.isErr()) return translations;
+  return Ok({ id, kind, ...words, answer: kind === 'TRUE_FALSE' ? raw.answer : null, reviewArticleId, translations: translations.unwrap() });
 }
 
-function parseContent({ enabled, passMark, attemptsPerDay, shuffled, certificate, questions: raw }: ExamContent, of: ExamKind): Result<ExamContent, InvalidExamError> {
-  if (!isWholeUpTo(100, passMark)) return Err(new InvalidExamError('passMark', 'INVALID'));
-  if (!isWholeUpTo(MAX_ATTEMPTS_PER_DAY, attemptsPerDay)) return Err(new InvalidExamError('attemptsPerDay', 'INVALID'));
+function parseContent({ enabled, passMark, attemptsPerDay, shuffled, certificate, questions: raw }: WrittenExam, of: ExamKind, asked: readonly ExamQuestion[]): Result<ExamContent, InvalidExamError> {
+  if (!isCountUpTo(100, passMark)) return Err(new InvalidExamError('passMark', 'INVALID'));
+  if (!isCountUpTo(MAX_ATTEMPTS_PER_DAY, attemptsPerDay)) return Err(new InvalidExamError('attemptsPerDay', 'INVALID'));
   if (raw.length > MAX_EXAM_QUESTIONS) return Err(new InvalidExamError('questions', 'TOO_MANY'));
   const questions: ExamQuestion[] = [];
   for (const [index, one] of raw.entries()) {
-    const parsed = parseQuestion(one, of);
+    const parsed = parseQuestion(one, of, asked);
     if (parsed.isErr()) return Err(new InvalidExamError('questions', parsed.unwrapErr(), index + 1));
     const question = parsed.unwrap();
     if (questions.some(({ id }) => id === question.id)) return Err(new InvalidExamError('questions', 'INVALID', index + 1));
@@ -170,7 +186,7 @@ function checkComplete({ questions }: ExamContent, of: ExamKind): Result<void, I
   return Ok(undefined);
 }
 
-/** Whether both ask the same. The order of the options, and where it is reviewed, do not change what is asked. */
+/** Whether both ask the same. The order of the options, where it is reviewed and what it says in other languages do not change what is asked. */
 const asksTheSame = (a: ExamQuestion, b: ExamQuestion): boolean =>
   a.kind === b.kind &&
   a.text === b.text &&
@@ -187,7 +203,14 @@ const sameContent = (a: ExamContent, b: ExamContent): boolean =>
   a.questions.length === b.questions.length &&
   a.questions.every((question, index) => {
     const other = b.questions[index];
-    return other !== undefined && other.id === question.id && other.reviewArticleId === question.reviewArticleId && asksTheSame(question, other) && question.options.every(({ id }, at) => other.options[at]?.id === id);
+    return (
+      other !== undefined &&
+      other.id === question.id &&
+      other.reviewArticleId === question.reviewArticleId &&
+      asksTheSame(question, other) &&
+      question.options.every(({ id }, at) => other.options[at]?.id === id) &&
+      sameTranslations(question.translations, other.translations)
+    );
   });
 
 const rightChoiceOf = ({ kind, options, answer }: ExamQuestion): readonly string[] => (kind === 'TRUE_FALSE' ? (answer === null ? [] : [answer ? 'TRUE' : 'FALSE']) : options.filter(({ right }) => right).map(({ id }) => id));
@@ -202,7 +225,7 @@ function inRandomOrder<T>(items: readonly T[], random: () => number): T[] {
   return mixed;
 }
 
-const copyOf = (state: ExamSnapshot): ExamSnapshot => ({ ...state, questions: state.questions.map((question) => ({ ...question, options: question.options.map((option) => ({ ...option })) })) });
+const copyOf = (state: ExamSnapshot): ExamSnapshot => ({ ...state, questions: state.questions.map((question) => ({ ...question, options: question.options.map((option) => ({ ...option })), translations: question.translations.map(copyQuestionTranslation) })) });
 
 /**
  * ADR-0170 §6: what an article, or a path at its end, asks before it is completed. Its editors save it whole, and the customers get what was saved at once. It is corrected here: what is right
@@ -270,9 +293,9 @@ export class Exam extends AggregateRoot<string> {
   }
 
   /** Replaces the whole content. Changes nothing, and records nothing, when it is what was already there. */
-  change(next: ExamContent, ctx: DomainContext): Result<void, InvalidExamError> {
+  change(next: WrittenExam, ctx: DomainContext): Result<void, InvalidExamError> {
     const { kind, productId } = this.state;
-    const parsed = parseContent(next, kind);
+    const parsed = parseContent(next, kind, this.state.questions);
     if (parsed.isErr()) return parsed;
     const content = parsed.unwrap();
     const complete = content.enabled ? checkComplete(content, kind) : Ok(undefined);
@@ -308,10 +331,26 @@ export class Exam extends AggregateRoot<string> {
     return { right, total, needed, passed: right >= needed, missed: missed.map(({ id }) => id) };
   }
 
+  /** ADR-0172 §6: whether it is all said in this language, and up to date: never a part of it, so that no exam mixes two. */
+  asksIn(language: ArticleLanguage | undefined): language is ArticleLanguage {
+    const { questions } = this.state;
+    return questions.length > 0 && questions.every(({ translations }) => translations.some((translation) => translation.language === language && isWhole(translation)));
+  }
+
+  /** Its questions in the words of this language when it asks in it, else in the original one. */
+  questionsIn(language?: ArticleLanguage): readonly NumberedQuestion[] {
+    const { questions } = copyOf(this.state);
+    if (!this.asksIn(language)) return questions;
+    return questions.map((question) => {
+      const { text, options } = question.translations.find((translation) => translation.language === language) ?? question;
+      return { ...question, text, options: question.options.map((option, at) => ({ ...option, text: options[at]?.text ?? option.text })) };
+    });
+  }
+
   /** What a customer is asked, in the order of the exam, or in one of `random` when it says so. */
-  ask(random: () => number): readonly AskedQuestion[] {
+  ask(random: () => number, language?: ArticleLanguage): readonly AskedQuestion[] {
     const inOrder = <T>(items: readonly T[]): readonly T[] => (this.state.shuffled ? inRandomOrder(items, random) : items);
-    return inOrder(this.state.questions).map(({ id, kind, text, options }) => ({ id, kind, text, options: inOrder(options).map((option) => ({ id: option.id, text: option.text })) }));
+    return inOrder(this.questionsIn(language)).map(({ id, kind, text, options }) => ({ id, kind, text, options: inOrder(options).map((option) => ({ id: option.id, text: option.text })) }));
   }
 
   toSnapshot(): ExamSnapshot {

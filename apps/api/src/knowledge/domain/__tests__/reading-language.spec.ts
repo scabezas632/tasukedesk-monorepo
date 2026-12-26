@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SuggestableArticle } from '../article.repository.js';
-import { publishedTextsOf, readIn } from '../reading-language.js';
+import { publishedTextsOf, readIn, readPathIn } from '../reading-language.js';
 
 const NOW = new Date('2026-12-24T12:00:00.000Z');
 const article = (overrides: Partial<SuggestableArticle> = {}): SuggestableArticle => ({
@@ -26,5 +26,14 @@ describe('the language an article is read in', () => {
       { language: 'es', number: 1, title: 'Entrar', summary: 'Los pasos' },
       { language: 'en', number: 2, mattersSince: 2, title: 'Sign in', summary: 'The steps' },
     ]);
+  });
+
+  /** ADR-0172 §5. */
+  it('is the same for a path, once its title and its description are both there', () => {
+    const english = { language: 'en', title: 'First steps', description: 'To begin' } as const;
+    const path = { id: 'p', language: 'es', title: 'Primeros pasos', description: 'Para empezar', translations: [english] } as const;
+    expect(readPathIn(path, 'en')).toEqual({ ...path, ...english });
+    expect([readPathIn(path, 'es'), readPathIn(path, undefined)]).toEqual([path, path]);
+    for (const half of [{ ...english, title: '' }, { ...english, description: '' }]) expect(readPathIn({ ...path, translations: [half] }, 'en')).toMatchObject({ language: 'es', title: 'Primeros pasos' });
   });
 });

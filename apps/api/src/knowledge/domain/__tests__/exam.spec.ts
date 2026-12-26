@@ -8,7 +8,7 @@ import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { InvalidExamError } from '../exam.errors.js';
 import { Exam, EXAM_CHANGED, MAX_ATTEMPTS_PER_DAY, MAX_EXAM_QUESTIONS, MAX_OPTION_TEXT, MAX_QUESTION_OPTIONS, MAX_QUESTION_TEXT } from '../exam.js';
-import type { ExamContent, ExamKind, ExamQuestion } from '../exam.js';
+import type { ExamKind, ExamQuestion, WrittenExam, WrittenQuestion } from '../exam.js';
 
 const id = (suffix: string): string => `00000000-0000-7000-8000-0000000000${suffix}`;
 const [PRODUCT, ANA, ARTICLE, PATH, Q1, Q2, Q3, YES, NO, MAYBE] = [id('aa'), id('e1'), id('a1'), id('b1'), id('c1'), id('c2'), id('c3'), id('d1'), id('d2'), id('d3')];
@@ -20,7 +20,7 @@ const ctx = () => contexts.create({ actor, correlationId: 'corr-1' });
 
 const right = (optionId: string, text = 'a') => ({ id: optionId, text, right: true });
 const wrong = (optionId: string, text = 'b') => ({ id: optionId, text, right: false });
-const one = (overrides: Partial<ExamQuestion> = {}): ExamQuestion => ({ id: Q1, kind: 'ONE', text: '¿Qué se sube primero?', options: [right(YES, 'El plano'), wrong(NO, 'La foto')], answer: null, reviewArticleId: null, ...overrides });
+const one = (overrides: Partial<ExamQuestion> = {}): ExamQuestion => ({ id: Q1, kind: 'ONE', text: '¿Qué se sube primero?', options: [right(YES, 'El plano'), wrong(NO, 'La foto')], answer: null, reviewArticleId: null, translations: [], ...overrides });
 const several = (overrides: Partial<ExamQuestion> = {}): ExamQuestion => ({
   id: Q2,
   kind: 'SEVERAL',
@@ -28,19 +28,20 @@ const several = (overrides: Partial<ExamQuestion> = {}): ExamQuestion => ({
   options: [right(YES, 'Quien inspecciona'), wrong(NO, 'Una visita'), right(MAYBE, 'Quien dirige la obra')],
   answer: null,
   reviewArticleId: null,
+  translations: [],
   ...overrides,
 });
-const trueOrFalse = (overrides: Partial<ExamQuestion> = {}): ExamQuestion => ({ id: Q3, kind: 'TRUE_FALSE', text: 'El libro se cierra solo.', options: [], answer: false, reviewArticleId: null, ...overrides });
+const trueOrFalse = (overrides: Partial<ExamQuestion> = {}): ExamQuestion => ({ id: Q3, kind: 'TRUE_FALSE', text: 'El libro se cierra solo.', options: [], answer: false, reviewArticleId: null, translations: [], ...overrides });
 
-const content = (overrides: Partial<ExamContent> = {}): ExamContent => ({ enabled: true, passMark: 80, attemptsPerDay: 3, shuffled: false, certificate: false, questions: [one(), several(), trueOrFalse()], ...overrides });
+const content = (overrides: Partial<WrittenExam> = {}): WrittenExam => ({ enabled: true, passMark: 80, attemptsPerDay: 3, shuffled: false, certificate: false, questions: [one(), several(), trueOrFalse()], ...overrides });
 const initial = (kind: ExamKind = 'ARTICLE'): Exam => Exam.initial({ kind, id: kind === 'ARTICLE' ? ARTICLE : PATH, productId: PRODUCT });
-const written = (overrides: Partial<ExamContent> = {}): Exam => {
+const written = (overrides: Partial<WrittenExam> = {}): Exam => {
   const exam = initial();
   expectOk(exam.change(content(overrides), ctx()));
   exam.pullEvents();
   return exam;
 };
-const refusal = (overrides: Partial<ExamContent>, kind: ExamKind = 'ARTICLE') => {
+const refusal = (overrides: Partial<WrittenExam>, kind: ExamKind = 'ARTICLE') => {
   const { field, reason, question } = expectErr(initial(kind).change(content(overrides), ctx()), InvalidExamError);
   return question === undefined ? [field, reason] : [field, reason, question];
 };
@@ -89,7 +90,7 @@ describe('Exam', () => {
     expect(initial('PATH').change(content({ enabled: false, questions: [one()] }), ctx()).isOk()).toBe(true);
   });
 
-  it.each<[string, Partial<ExamContent>, unknown[]]>([
+  it.each<[string, Partial<WrittenExam>, unknown[]]>([
     ['no question', { questions: [] }, ['questions', 'REQUIRED']],
     ['a question without words', { questions: [trueOrFalse(), one({ text: '  ' })] }, ['questions', 'REQUIRED', 2]],
     ['one option alone', { questions: [one({ options: [right(YES)] })] }, ['questions', 'OPTIONS', 1]],
@@ -108,7 +109,7 @@ describe('Exam', () => {
 
   const many = <T>(count: number, make: (index: number) => T): T[] => Array.from({ length: count }, (_, index) => make(index));
   const nth = (index: number): string => `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`;
-  it.each<[string, Partial<ExamContent>, unknown[]]>([
+  it.each<[string, Partial<WrittenExam>, unknown[]]>([
     ['a mark of nothing', { passMark: 0 }, ['passMark', 'INVALID']],
     ['a mark over the whole', { passMark: 101 }, ['passMark', 'INVALID']],
     ['part of a point', { passMark: 79.5 }, ['passMark', 'INVALID']],
@@ -222,6 +223,105 @@ describe('Exam', () => {
       expect(asked[0]?.options.map((option) => option.id)).toEqual([NO, MAYBE, YES]);
       expect(exam.ask(() => 0.999).map((question) => question.id)).toEqual([Q1, Q2, Q3]);
       expect(exam.toSnapshot().questions.map((question) => question.id)).toEqual([Q1, Q2, Q3]);
+    });
+  });
+
+  /** ADR-0172 §6: its rules are there once, and each language adds only the words of its questions and of their options. */
+  describe('in several languages', () => {
+    const english = { language: 'en', text: 'What goes up first?', options: [{ id: YES, text: 'The plan' }, { id: NO, text: 'The picture' }] } as const;
+    const statement = { language: 'en', text: 'The book closes by itself.', options: [] } as const;
+    const translated = (overrides: Partial<WrittenQuestion> = {}): WrittenQuestion => ({ ...one(), translations: [english], ...overrides });
+    const closing: WrittenQuestion = { ...trueOrFalse(), translations: [statement] };
+    const whole = (): Exam => written({ questions: [translated(), closing] });
+    const change = (exam: Exam, ...questions: WrittenQuestion[]): Exam => {
+      expectOk(exam.change(content({ questions }), ctx()));
+      return exam;
+    };
+    const outdated = (exam: Exam): readonly unknown[] => exam.toSnapshot().questions.map(({ translations }) => translations.map((translation) => translation.outdated));
+    const unaware: WrittenQuestion = { ...one(), translations: undefined };
+
+    it('is asked in one of them only when all of it is said in it, and else whole in the original', () => {
+      const exam = whole();
+      expect([exam.asksIn('en'), exam.asksIn('es'), exam.asksIn(undefined)]).toEqual([true, false, false]);
+      expect(exam.ask(() => 0, 'en')).toEqual([
+        { id: Q1, kind: 'ONE', text: 'What goes up first?', options: [{ id: YES, text: 'The plan' }, { id: NO, text: 'The picture' }] },
+        { id: Q3, kind: 'TRUE_FALSE', text: 'The book closes by itself.', options: [] },
+      ]);
+      expect(exam.questionsIn('en').map(({ text }) => text)).toEqual(['What goes up first?', 'The book closes by itself.']);
+      expect(exam.ask(() => 0)).toEqual(exam.ask(() => 0, 'es'));
+      for (const lacking of [
+        [translated(), trueOrFalse()],
+        [translated({ translations: [{ ...english, text: ' ' }] }), closing],
+        [translated({ translations: [{ ...english, options: [{ id: YES, text: 'The plan' }] }] }), closing],
+      ]) {
+        const half = written({ questions: lacking });
+        expect([half.asksIn('en'), half.ask(() => 0, 'en')]).toEqual([false, half.ask(() => 0)]);
+      }
+    });
+
+    it('is the same exam however it is translated, and says that it changed', () => {
+      const exam = change(written({ questions: [one(), trueOrFalse()] }), translated(), closing);
+      expect([exam.number, ...exam.toSnapshot().questions.map(({ since }) => since)]).toEqual([1, 1, 1]);
+      expect(exam.pullEvents().map(({ payload }) => payload)).toEqual([{ articleId: ARTICLE, productId: PRODUCT, enabled: true, number: 1 }]);
+      change(exam, translated(), closing);
+      expect(exam.pullEvents()).toEqual([]);
+      expect(exam.grade([{ questionId: Q1, chosen: [YES] }, { questionId: Q3, chosen: ['FALSE'] }]).passed).toBe(true);
+    });
+
+    it('leaves the translation of a question to be updated once its words change, and is asked in the original until then', () => {
+      const reworded = '¿Qué se sube antes?';
+      const exam = change(whole(), translated({ text: reworded }), closing);
+      expect([outdated(exam), exam.asksIn('en'), exam.number]).toEqual([[[true], [false]], false, 2]);
+      expect(outdated(change(exam, translated({ text: reworded, reviewArticleId: PATH }), closing))).toEqual([[true], [false]]); // saved again as it was
+      expect(outdated(change(exam, translated({ text: reworded, translations: [{ ...english, text: 'What goes up before?' }] }), closing))).toEqual([[false], [false]]);
+      expect(exam.asksIn('en')).toBe(true);
+      change(exam, translated({ options: [right(YES, 'El plano nuevo'), wrong(NO, 'La foto')] }), closing);
+      expect(outdated(exam)).toEqual([[true], [false]]);
+    });
+
+    it('takes the word of whoever says that a translation is still up to date, also as they change the question', () => {
+      const confirmed = translated({ text: '¿Qué se sube antes?', translations: [{ ...english, confirmed: true }] });
+      expect(outdated(change(whole(), confirmed, closing))).toEqual([[false], [false]]);
+      expect(outdated(change(change(whole(), translated({ text: '¿Qué se sube antes?' }), closing), confirmed, closing))).toEqual([[false], [false]]);
+    });
+
+    it('wants every word that changed corrected: adding what was missing, or correcting another one, is not that', () => {
+      const three = [right(YES, 'El plano'), wrong(NO, 'La foto'), wrong(MAYBE, 'El acta')];
+      const said = { ...english, options: [...english.options, { id: MAYBE, text: 'The record' }] };
+      const exam = change(whole(), translated({ text: '¿Qué se sube antes?', options: three, translations: [said] }), closing);
+      expect(outdated(exam)).toEqual([[true], [false]]);
+      expect(outdated(change(whole(), translated({ options: three, translations: [said] }), closing))).toEqual([[false], [false]]); // nothing it said before changed
+    });
+
+    it('does not mind what is right, in which order, nor an option that is taken away', () => {
+      const swapped = translated({ options: [right(NO, 'La foto'), wrong(YES, 'El plano')] });
+      const exam = change(whole(), swapped, closing);
+      expect([outdated(exam), exam.asksIn('en')]).toEqual([[[false], [false]], true]);
+      expect(exam.toSnapshot().questions[0]?.translations[0]?.options.map(({ id: optionId }) => optionId)).toEqual([NO, YES]);
+      const several3 = { ...several(), translations: [{ ...english, options: [...english.options, { id: MAYBE, text: 'x' }] }] };
+      const fewer = change(written({ questions: [several3] }), { ...several3, options: several().options.slice(0, 2) });
+      expect([fewer.toSnapshot().questions[0]?.translations[0]?.options, fewer.asksIn('en')]).toEqual([english.options, true]);
+    });
+
+    it('keeps its translations when whoever saves it does not know of them', () => {
+      const exam = change(whole(), unaware, closing);
+      expect([exam.asksIn('en'), exam.peekEvents()]).toEqual([true, []]);
+      expect(outdated(change(exam, { ...unaware, text: '¿Qué se sube antes?' }, closing))).toEqual([[true], [false]]);
+    });
+
+    it('forgets one that says nothing', () => {
+      const exam = change(whole(), translated({ translations: [{ language: 'en', text: ' ', options: [{ id: YES, text: '' }] }] }), closing);
+      expect(exam.toSnapshot().questions[0]?.translations).toEqual([]);
+    });
+
+    it.each<[string, NonNullable<WrittenQuestion['translations']>, unknown[]]>([
+      ['a language twice', [english, english], ['questions', 'INVALID', 1]],
+      ['a language the academy does not speak', [{ ...english, language: 'fr' as 'en' }], ['questions', 'INVALID', 1]],
+      ['words of two lines', [{ ...english, text: 'One\nTwo' }], ['questions', 'INVALID', 1]],
+      ['too many words', [{ ...english, text: 'x'.repeat(MAX_QUESTION_TEXT + 1) }], ['questions', 'TOO_LONG', 1]],
+      ['an option with too many words', [{ ...english, options: [{ id: YES, text: 'x'.repeat(MAX_OPTION_TEXT + 1) }] }], ['questions', 'TOO_LONG', 1]],
+    ])('refuses %s', (_, translations, refused) => {
+      expect(refusal({ questions: [translated({ translations })] })).toEqual(refused);
     });
   });
 });

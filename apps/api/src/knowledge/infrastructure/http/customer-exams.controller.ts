@@ -1,6 +1,6 @@
-import { Body, Controller, Get, HttpCode, Param, Post, UseGuards } from '@nestjs/common';
-import { answerExamRequestSchema, customerExamSchema } from '@tasuke/contracts';
-import type { AnswerExamRequest, CustomerExam } from '@tasuke/contracts';
+import { Body, Controller, Get, HttpCode, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { answerExamRequestSchema, articleLanguageQuerySchema, customerExamSchema } from '@tasuke/contracts';
+import type { AnswerExamRequest, ArticleLanguageQuery, CustomerExam } from '@tasuke/contracts';
 import { z } from 'zod';
 import { ContactAuthGuard, CurrentContact } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
 import type { ContactActor } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
@@ -30,12 +30,12 @@ export class CustomerExamsController {
     private readonly answerExam: AnswerExam,
   ) {}
 
-  /** The exam, under the id of its article or its path, and what the customer has ahead of them in it. It never says what is right. 404 `EXAM_NOT_FOUND` for any other, one that is off included. */
+  /** The exam, under the id of its article or its path, and what the customer has ahead of them in it. It never says what is right, and comes whole in the `language` they read or else in the original one (ADR-0172 §6). 404 `EXAM_NOT_FOUND` for any other, one that is off included. */
   @Get(':id')
   @ApiOk(customerExamSchema)
   @ApiProblems(401, 403, 404, 422, 500, 503)
-  async read(@Param({ schema: examPath }) path: ExamPath, @CurrentContact() actor: ContactActor): Promise<CustomerExam> {
-    return customerExam(orProblem(await this.getExam.execute({ actor, examId: path.id })));
+  async read(@Param({ schema: examPath }) path: ExamPath, @Query({ schema: articleLanguageQuerySchema }) { language }: ArticleLanguageQuery, @CurrentContact() actor: ContactActor): Promise<CustomerExam> {
+    return customerExam(orProblem(await this.getExam.execute({ actor, examId: path.id, language })));
   }
 
   /**

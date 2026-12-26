@@ -1,6 +1,6 @@
 import { DomainError } from '../../shared/kernel/domain-error.js';
 
-export type LearningPathField = 'productId' | 'title' | 'description' | 'articleIds';
+export type LearningPathField = 'productId' | 'title' | 'description' | 'articleIds' | 'language' | 'translations';
 /** `NONE_PUBLISHED`: the customers read none of its articles now, so there would be nothing in it. */
 export type LearningPathFieldReason = 'REQUIRED' | 'TOO_LONG' | 'INVALID' | 'NONE_PUBLISHED';
 

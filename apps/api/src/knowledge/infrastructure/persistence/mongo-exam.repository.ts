@@ -14,7 +14,7 @@ import type { ExamDoc, ExamQuestionDoc } from './exam.schema.js';
 const toDocOrNull = (id: string | null): Binary | null => (id === null ? null : toBinary(id));
 const fromDocOrNull = (value: Binary | null): string | null => (value === null ? null : fromBinary(value));
 
-const questionOf = ({ questionId, options, reviewArticleId, ...rest }: ExamQuestionDoc): NumberedQuestion => ({
+const questionOf = ({ questionId, options, reviewArticleId, translations = [], ...rest }: ExamQuestionDoc): NumberedQuestion => ({
   id: fromBinary(questionId),
   kind: rest.kind,
   text: rest.text,
@@ -22,12 +22,14 @@ const questionOf = ({ questionId, options, reviewArticleId, ...rest }: ExamQuest
   answer: rest.answer,
   reviewArticleId: fromDocOrNull(reviewArticleId),
   since: rest.since,
+  translations: translations.map(({ language, text, options: said, outdated }) => ({ language, text, options: said.map((option) => ({ id: fromBinary(option.optionId), text: option.text })), outdated })),
 });
-const questionToDoc = ({ id, options, reviewArticleId, ...rest }: NumberedQuestion): ExamQuestionDoc => ({
+const questionToDoc = ({ id, options, reviewArticleId, translations, ...rest }: NumberedQuestion): ExamQuestionDoc => ({
   ...rest,
   questionId: toBinary(id),
   options: options.map((option) => ({ optionId: toBinary(option.id), text: option.text, right: option.right })),
   reviewArticleId: toDocOrNull(reviewArticleId),
+  translations: translations.map(({ language, text, options: said, outdated }) => ({ language, text, options: said.map((option) => ({ optionId: toBinary(option.id), text: option.text })), outdated })),
 });
 
 const examOf = ({ _id, productId, questions, updatedBy, ...doc }: ExamDoc): Exam =>

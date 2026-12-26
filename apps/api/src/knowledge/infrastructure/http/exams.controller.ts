@@ -33,7 +33,7 @@ export class ExamsController {
   @ApiProblems(401, 403, 404, 422, 500)
   async read(@Param({ schema: examPath }) path: ExamPath, @CurrentActor() actor: AgentActorRef): Promise<Exam> {
     const { questions, articles, updatedAt, ...view } = orProblem(await this.getExam.execute(referenceOf(actor, path)));
-    return { ...view, questions: questions.map((question) => ({ ...question, options: [...question.options] })), articles: [...articles], updatedAt: updatedAt?.toISOString() ?? null };
+    return { ...view, questions: questions.map((question) => ({ ...question, options: [...question.options], translations: question.translations.map((translation) => ({ ...translation, options: [...translation.options] })) })), articles: [...articles], updatedAt: updatedAt?.toISOString() ?? null };
   }
 
   /**

@@ -1,6 +1,6 @@
 import { beforeEach, expect, it } from 'vitest';
 import { inTenant, OTHER_TENANT_ID } from '../../../../../test/support/tenant.js';
-import type { Completable, CompletedArticle, LearningProgressStore, PathToFinish } from '../../../application/ports/learning-progress.store.js';
+import type { Completable, CompletedArticle, LearningProgressStore, PassedExam, PathToFinish } from '../../../application/ports/learning-progress.store.js';
 import { NO_PROGRESS } from '../../../domain/learning-progress.js';
 
 export interface LearningProgressWorld {
@@ -26,7 +26,7 @@ export function learningProgressStoreContract(make: () => Promise<LearningProgre
   const pathsOf = async (contactId: string, productId = PRODUCT): Promise<ReadonlyMap<string, Date>> => (await world.progress.of(contactId, [productId])).paths;
   const article = (articleId: string): Completable => ({ kind: 'ARTICLE', id: articleId, productId: PRODUCT });
   const path = (pathId: string): Completable => ({ kind: 'PATH', id: pathId, productId: PRODUCT });
-  const pass = (examId: string, date: number, contactId = ANA, overrides: { readonly number?: number; readonly productId?: string } = {}): Promise<void> =>
+  const pass = (examId: string, date: number, contactId = ANA, overrides: Partial<PassedExam> = {}): Promise<void> =>
     world.progress.pass({ id: id((16 + (next++ % 200)).toString(16)), contactId, productId: PRODUCT, examId, number: 1, at: day(date), ...overrides });
   const examsOf = async (contactId: string) => (await world.progress.of(contactId, [PRODUCT])).exams;
 
@@ -116,6 +116,8 @@ export function learningProgressStoreContract(make: () => Promise<LearningProgre
     expect(await world.progress.of(ANA, [PRODUCT])).toEqual({ articles: new Map([[ENTER, { number: 1, completedAt: day(5) }]]), paths: new Map(), exams: new Map([[PATH, { number: 2, passedAt: day(3) }], [ENTER, { number: 1, passedAt: day(6) }]]) });
     expect(await examsOf(BETO)).toEqual(new Map());
     expect((await world.progress.of(BETO, [PRODUCT, OTHER_PRODUCT])).exams).toEqual(new Map([[ENTER, { number: 1, passedAt: day(6) }]]));
+    await pass(OTHER_PATH, 7, BETO, { language: 'en' }); // ADR-0172 §5: the one its certificate is titled in
+    expect((await examsOf(BETO)).get(OTHER_PATH)).toEqual({ number: 1, passedAt: day(7), language: 'en' });
   });
 
   it('finishes a path with an exam for whoever completed all of it and passed it', async () => {

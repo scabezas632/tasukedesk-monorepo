@@ -17,7 +17,7 @@ import { DEFAULT_PUBLIC_PAGE_APPEARANCE } from '../../../shared/kernel/public-pa
 import { Article } from '../../domain/article.js';
 import { ExamAlreadyAnsweredError, ExamAttemptsExhaustedError, ExamChangedError, ExamNotFoundError, ExamRequiredError } from '../../domain/exam.errors.js';
 import { Exam } from '../../domain/exam.js';
-import type { ExamContent, ExamKind, ExamQuestion } from '../../domain/exam.js';
+import type { ExamKind, WrittenExam, WrittenQuestion } from '../../domain/exam.js';
 import { LearningPath } from '../../domain/learning-path.js';
 import { AnswerExam, GetCustomerExam } from '../customer-exams.js';
 import { CompleteArticle, GetCustomerPath, SettleLearningPaths } from '../customer-paths.js';
@@ -77,12 +77,12 @@ describe('the exam a customer takes', () => {
     expectOk(await paths.save(written));
     return written.id;
   };
-  const choice = (reviewArticleId: string | null = null, text = '¿Qué se sube primero?'): ExamQuestion => ({
+  const choice = (reviewArticleId: string | null = null, text = '¿Qué se sube primero?'): WrittenQuestion => ({
     id: Q1, kind: 'ONE', text, options: [{ id: YES, text: 'El plano', right: true }, { id: NO, text: 'La foto', right: false }], answer: null, reviewArticleId,
   });
-  const statement = (reviewArticleId: string | null = null): ExamQuestion => ({ id: Q2, kind: 'TRUE_FALSE', text: 'El libro se cierra solo.', options: [], answer: false, reviewArticleId });
+  const statement = (reviewArticleId: string | null = null): WrittenQuestion => ({ id: Q2, kind: 'TRUE_FALSE', text: 'El libro se cierra solo.', options: [], answer: false, reviewArticleId });
   /** Writes the exam, or changes it. */
-  const exam = async (kind: ExamKind, examId: string, overrides: Partial<ExamContent> = {}, productId = HELP): Promise<void> => {
+  const exam = async (kind: ExamKind, examId: string, overrides: Partial<WrittenExam> = {}, productId = HELP): Promise<void> => {
     const found = await exams.findById(examId);
     const written = found.isSome() ? found.unwrap() : Exam.initial({ kind, id: examId, productId });
     const review = kind === 'PATH' ? ((await paths.findById(examId)).unwrap().articleIds[0] ?? null) : null;
@@ -107,6 +107,7 @@ describe('the exam a customer takes', () => {
       id: enter,
       kind: 'ARTICLE',
       title: 'Entrar',
+      language: 'es',
       number: 1,
       questionCount: 2,
       needed: 2,
@@ -153,7 +154,7 @@ describe('the exam a customer takes', () => {
       clock.advance({ minutes: 1 });
       expect(expectOk(await send(enter, 1))).toMatchObject({ passedAt: at(1), questions: [], attempt: 2, last: { answeredAt: at(1), right: 2, total: 2, needed: 2, passed: true, missed: [] } });
       const { articles: completed, exams: passed } = await progress.of(ANA, [HELP]);
-      expect([completed, passed]).toEqual([new Map([[enter, { number: 1, completedAt: at(1) }]]), new Map([[enter, { number: 1, passedAt: at(1) }]])]);
+      expect([completed, passed]).toEqual([new Map([[enter, { number: 1, language: 'es', completedAt: at(1) }]]), new Map([[enter, { number: 1, language: 'es', passedAt: at(1) }]])]);
       expect([await walked(one), await walked(both)]).toEqual([[1, at(1), null], [1, null, null]]);
       expect([known, await progress.finishersByPath(HELP)]).toEqual([[`${ANA} in ${HELP}`], new Map([[one, 1]])]);
     });
@@ -302,6 +303,62 @@ describe('the exam a customer takes', () => {
       expect(expectOk(await send(enter, 1, right, { actor: customer(BETO) })).passedAt).toEqual(at(0)); // and they may take it
       await exam('ARTICLE', enter, { enabled: false });
       expectOk(await complete.execute({ actor: customer(), articleId: enter, number: 1 }));
+    });
+  });
+
+  /** ADR-0172 §5, §6. */
+  describe('in several languages', () => {
+    const plan = { language: 'en', text: 'What goes up first?', options: [{ id: YES, text: 'The plan' }, { id: NO, text: 'The picture' }] } as const;
+    const book = { language: 'en', text: 'The book closes by itself.', options: [] } as const;
+    const inBoth = (review: string | null = null): readonly WrittenQuestion[] => [{ ...choice(review), translations: [plan] }, { ...statement(review), translations: [book] }];
+    const translate = async (articleId: string, title: string): Promise<void> => {
+      const found = (await articles.findById(articleId)).unwrap();
+      expectOk(found.saveTranslation('en', { title, summary: 's', text: 't' }, ctx()));
+      expectOk(found.publishTranslation('en', { original: 1 }, ctx()));
+      expectOk(await articles.save(found));
+    };
+    const inEnglish = async (examId: string) => expectOk(await read.execute({ actor: customer(), examId, language: 'en' }));
+    const words = ({ title, language, questions }: Awaited<ReturnType<typeof inEnglish>>) => [title, language, questions.map(({ text }) => text)];
+    const spanish = ['¿Qué se sube primero?', 'El libro se cierra solo.'];
+
+    it('is asked in that of the article once it is all said in it, and whole in the original until then', async () => {
+      const [enter, untranslated] = [await article('Entrar'), await article('Claves')];
+      await translate(enter, 'Sign in');
+      await exam('ARTICLE', enter, { questions: [{ ...choice(), translations: [plan] }, statement()] });
+      expect(words(await inEnglish(enter))).toEqual(['Sign in', 'es', spanish]);
+      await exam('ARTICLE', enter, { questions: inBoth() });
+      expect(words(await inEnglish(enter))).toEqual(['Sign in', 'en', [plan.text, book.text]]);
+      expect(words(await open(enter))).toEqual(['Entrar', 'es', spanish]);
+      await exam('ARTICLE', untranslated, { questions: inBoth() });
+      expect(words(await inEnglish(untranslated))).toEqual(['Claves', 'es', spanish]); // they read the article in Spanish too
+    });
+
+    it('at the end of a path goes by that of the customer', async () => {
+      const enter = await article('Entrar');
+      const pathId = await path([enter]);
+      await exam('PATH', pathId, { questions: inBoth(enter) });
+      expect(words(await inEnglish(pathId))).toEqual(['Primeros pasos', 'en', [plan.text, book.text]]);
+    });
+
+    it('has the same attempts and the same right answers in each, and says what was missed in the one they read', async () => {
+      const enter = await article('Entrar');
+      await translate(enter, 'Sign in');
+      await exam('ARTICLE', enter, { questions: inBoth() });
+      expect(expectOk(await send(enter, 1, half)).attemptsLeft).toBe(2);
+      const again = await inEnglish(enter);
+      expect([again.attempt, again.attemptsLeft, again.last?.missed]).toEqual([2, 2, [{ text: book.text, article: { id: enter, title: 'Sign in' } }]]);
+      expect(expectOk(await answer.execute({ actor: customer(), examId: enter, number: 1, attempt: 2, language: 'en', answers: right })).passedAt).toEqual(clock.now());
+      const did = await progress.of(ANA, [HELP]);
+      expect([did.exams.get(enter)?.language, did.articles.get(enter)]).toEqual(['en', { number: 2, language: 'en', completedAt: clock.now() }]);
+      expectErr(await send(enter, 3), ExamAlreadyAnsweredError); // passed in one, passed in all
+    });
+
+    it('is passed in the original when that is what they read', async () => {
+      const enter = await article('Entrar');
+      await exam('ARTICLE', enter);
+      expectOk(await answer.execute({ actor: customer(), examId: enter, number: 1, attempt: 1, language: 'en', answers: right }));
+      const did = await progress.of(ANA, [HELP]);
+      expect([did.exams.get(enter)?.language, did.articles.get(enter)?.language]).toEqual(['es', 'es']);
     });
   });
 });

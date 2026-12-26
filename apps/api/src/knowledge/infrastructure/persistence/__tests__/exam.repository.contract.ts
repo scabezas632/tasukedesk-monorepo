@@ -8,7 +8,7 @@ import { ConcurrencyError } from '../../../../shared/kernel/domain-error.js';
 import type { DomainEvent } from '../../../../shared/kernel/domain-event.js';
 import type { ExamRepository } from '../../../domain/exam.repository.js';
 import { Exam, EXAM_CHANGED } from '../../../domain/exam.js';
-import type { ExamContent, ExamKind, ExamQuestion } from '../../../domain/exam.js';
+import type { ExamKind, WrittenExam, WrittenQuestion } from '../../../domain/exam.js';
 
 export interface ExamWorld {
   readonly exams: ExamRepository;
@@ -32,10 +32,10 @@ export function examRepositoryContract(make: () => Promise<ExamWorld>): void {
     await world.reset();
   });
 
-  const choice: ExamQuestion = { id: Q1, kind: 'ONE', text: '¿Qué se sube primero?', options: [{ id: YES, text: 'El plano', right: true }, { id: NO, text: 'La foto', right: false }], answer: null, reviewArticleId: ARTICLE };
-  const statement: ExamQuestion = { id: Q2, kind: 'TRUE_FALSE', text: 'El libro se cierra solo.', options: [], answer: false, reviewArticleId: ARTICLE };
-  const content = (overrides: Partial<ExamContent> = {}): ExamContent => ({ enabled: true, passMark: 70, attemptsPerDay: 2, shuffled: false, certificate: false, questions: [choice, statement], ...overrides });
-  const stored = async (kind: ExamKind, examId: string, overrides: Partial<ExamContent> = {}, productId = PRODUCT): Promise<Exam> => {
+  const choice: WrittenQuestion = { id: Q1, kind: 'ONE', text: '¿Qué se sube primero?', options: [{ id: YES, text: 'El plano', right: true }, { id: NO, text: 'La foto', right: false }], answer: null, reviewArticleId: ARTICLE };
+  const statement: WrittenQuestion = { id: Q2, kind: 'TRUE_FALSE', text: 'El libro se cierra solo.', options: [], answer: false, reviewArticleId: ARTICLE };
+  const content = (overrides: Partial<WrittenExam> = {}): WrittenExam => ({ enabled: true, passMark: 70, attemptsPerDay: 2, shuffled: false, certificate: false, questions: [choice, statement], ...overrides });
+  const stored = async (kind: ExamKind, examId: string, overrides: Partial<WrittenExam> = {}, productId = PRODUCT): Promise<Exam> => {
     const exam = Exam.initial({ kind, id: examId, productId });
     expectOk(exam.change(content(overrides), ctx()));
     expectOk(await world.exams.save(exam));
@@ -47,6 +47,18 @@ export function examRepositoryContract(make: () => Promise<ExamWorld>): void {
     const exam = await stored('PATH', PATH);
     expect((await load(PATH.toUpperCase())).toSnapshot()).toEqual({ ...exam.toSnapshot(), version: 1 });
     expect(await world.events()).toEqual([{ type: EXAM_CHANGED, payload: { pathId: PATH, productId: PRODUCT, enabled: true, number: 1 } }]);
+  });
+
+  it('stores what its questions say in other languages (ADR-0172 §6)', async () => {
+    const translations = [{ language: 'en', text: 'What goes up first?', options: [{ id: YES, text: 'The plan' }] }] as const;
+    const exam = await stored('ARTICLE', ARTICLE, { questions: [{ ...choice, translations }, statement] });
+    expectOk((await load(ARTICLE)).change(content({ questions: [{ ...choice, translations }, statement] }), ctx()));
+    const changed = await load(ARTICLE);
+    expectOk(changed.change(content({ questions: [{ ...choice, text: '¿Qué se sube antes?', translations }, statement] }), ctx()));
+    expect(exam.toSnapshot().questions[0]?.translations).toEqual([{ ...translations[0], options: [{ id: YES, text: 'The plan' }, { id: NO, text: '' }], outdated: false }]);
+    expectOk(await world.exams.save(changed));
+    expect((await load(ARTICLE)).toSnapshot()).toEqual({ ...changed.toSnapshot(), version: 2 });
+    expect((await load(ARTICLE)).toSnapshot().questions.map((question) => question.translations.map(({ outdated }) => outdated))).toEqual([[true], []]);
   });
 
   it('stores one half written, of an article', async () => {

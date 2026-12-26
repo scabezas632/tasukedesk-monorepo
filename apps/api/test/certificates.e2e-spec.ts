@@ -75,6 +75,21 @@ describe('the certificates of the academy (ADR-0170 §7)', () => {
     return (await w.connection.collection('audit_entries').find({ eventType: /^knowledge\.certificate/ }).sort({ occurredAt: 1, _id: 1 }).toArray()).map(({ eventType }) => String(eventType).replace('knowledge.certificate-', ''));
   };
 
+  it('is titled in the language it was earned in, for good (ADR-0172 §5)', async () => {
+    const [enter, customer] = [await published({ title: 'Entrar' }), await ana()];
+    const pathId = await publishedPath([enter]);
+    const translations = [{ language: 'en', title: 'First steps', description: 'To begin' }];
+    await put(`/v1/knowledge/learning-paths/${pathId}`, editor).send({ title: 'Primeros pasos', description: 'Para empezar', articleIds: [enter], certificate: true, translations, expectedVersion: 2 }).expect(200);
+    const translation = `/v1/knowledge/articles/${enter}/translations/en`;
+    const { version } = (await put(`${translation}/draft`, editor).send({ title: 'Sign in', summary: 'The steps', text: 'Open it.', expectedVersion: 2 }).expect(200)).body as { version: number };
+    await w.as(w.http.post(`${translation}/publish`), editor).send({ original: 1, expectedVersion: version }).expect(200);
+    await put(`/v1/me/articles/${enter}/completion`, customer).send({ number: 2, language: 'en' }).expect(200);
+    expect((await listed(customer)).map(({ title }) => title)).toEqual(['First steps']);
+    expect((await opened(customer, pathId)).title).toBe('First steps');
+    await put(`/v1/knowledge/learning-paths/${pathId}`, editor).send({ title: 'Primeros pasos', description: 'Para empezar', articleIds: [enter], certificate: true, translations: [], expectedVersion: 3 }).expect(200);
+    expect((await opened(customer, pathId)).title).toBe('First steps');
+  });
+
   it('is issued when who passed the exam opens it, with the logo of the product, and says the same from then on', async () => {
     const image = await sharp({ create: { width: 200, height: 50, channels: 4, background: '#0f766e' } }).png().toBuffer();
     await w.as(w.http.put(`/v1/products/${w.productA}/brand/logos/light`), boss).attach('file', image, 'logo.png').expect(200);

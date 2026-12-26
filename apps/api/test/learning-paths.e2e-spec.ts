@@ -43,7 +43,7 @@ describe('the learning paths of a product (ADR-0170 §5)', () => {
     expect(w.problem(await w.as(w.http.put(`${PATHS}/${id}`), editor).send({ expectedVersion: version, ...content }).expect(409)).code).toBe('CONCURRENT_MODIFICATION');
     const shown = await saved(`${PATHS}/${id}/publish`, { expectedVersion: changed });
 
-    const summary = { id, title: 'Primeros pasos', description: 'Para empezar', articleCount: 2, completedCount: 0, finishedAt: null, exam: null, givesCertificate: false };
+    const summary = { id, title: 'Primeros pasos', description: 'Para empezar', language: 'es', articleCount: 2, completedCount: 0, finishedAt: null, exam: null, givesCertificate: false };
     expect(await pathsOf(customer)).toEqual([summary]);
     expect((await pathOf(customer, id)).articles.map((article) => [article.title, article.completion])).toEqual([['Cambiar la clave', null], ['Entrar', null]]);
 
@@ -74,8 +74,31 @@ describe('the learning paths of a product (ADR-0170 §5)', () => {
     expect(await pathsOf(customer)).toEqual([]);
     await askPath(customer, id).expect(404);
     expect(learningPathListSchema.strict().parse((await get(`${PATHS}?productId=${w.productA}`, editor).expect(200)).body).items).toEqual([
-      { id, status: 'ARCHIVED', title: 'Primeros pasos', articleIds: [keys, later, enter], certificate: false, exam: null, finishers: 1, updatedAt: expect.any(String) as unknown, updatedBy: { agentId: expect.any(String) as unknown, displayName: 'Edith Editor' } },
+      { id, status: 'ARCHIVED', title: 'Primeros pasos', languages: ['es'], articleIds: [keys, later, enter], certificate: false, exam: null, finishers: 1, updatedAt: expect.any(String) as unknown, updatedBy: { agentId: expect.any(String) as unknown, displayName: 'Edith Editor' } },
     ]);
+  });
+
+  it('is told of in the language of the customer once its title and its description are both there (ADR-0172 §5)', async () => {
+    const enter = await published({ title: 'Entrar' });
+    const id = await publishedPath([enter]);
+    const customer = await w.customer();
+    const content = { title: 'Primeros pasos', description: 'Para empezar', articleIds: [enter], certificate: false };
+    const change = (expectedVersion: number, translations?: readonly object[]) => w.as(w.http.put(`${PATHS}/${id}`), editor).send({ expectedVersion, ...content, translations });
+    const told = async (language: string) => {
+      const [home, whole] = await Promise.all([get('/v1/me/academy', customer).query({ language }).expect(200), get(`/v1/me/learning-paths/${id}`, customer).query({ language }).expect(200)]);
+      const [academy, path] = [academySchema.strict().parse(home.body), academyPathSchema.strict().parse(whole.body)];
+      expect([academy.paths[0]?.title, academy.current?.language]).toEqual([path.title, path.language]);
+      return [path.title, path.description, path.language];
+    };
+    const languages = async () => learningPathListSchema.strict().parse((await get(PATHS, editor).query({ productId: w.productA }).expect(200)).body).items.map((item) => item.languages);
+
+    await change(2, [{ language: 'en', title: 'First steps', description: '' }]).expect(200);
+    expect([await told('en'), await languages()]).toEqual([['Primeros pasos', 'Para empezar', 'es'], [['es']]]);
+    await change(3, [{ language: 'en', title: 'First steps', description: 'To begin' }]).expect(200);
+    await change(4).expect(200); // who does not know of the languages leaves them
+    expect([await told('en'), await told('es'), await languages()]).toEqual([['First steps', 'To begin', 'en'], ['Primeros pasos', 'Para empezar', 'es'], [['es', 'en']]]);
+    expect(learningPathSchema.strict().parse((await get(`${PATHS}/${id}`, editor).expect(200)).body)).toMatchObject({ language: 'es', translations: [{ language: 'en', title: 'First steps', description: 'To begin' }] });
+    expect((await change(4, [{ language: 'es', title: 'Otra vez', description: 'x' }]).expect(422)).body).toMatchObject({ code: 'INVALID_LEARNING_PATH', field: 'translations', reason: 'INVALID' });
   });
 
   it('says in the list whether each one ends with an exam that is on, and gives a certificate (ADR-0170 §6, §7)', async () => {

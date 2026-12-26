@@ -12,10 +12,10 @@ import type { ExamRepository } from '../domain/exam.repository.js';
 import type { KnowledgeSettingsRepository } from '../domain/knowledge-settings.repository.js';
 import { LearningPathNotFoundError } from '../domain/learning-path.errors.js';
 import type { LearningPathRepository, PublishedPath } from '../domain/learning-path.repository.js';
-import type { LearningPath } from '../domain/learning-path.js';
+import type { LearningPath, LearningPathContent } from '../domain/learning-path.js';
 import { completionOf, NO_PROGRESS, takesThePlace, walkOf } from '../domain/learning-progress.js';
 import type { CompletionState, LearningProgress, PathWalk } from '../domain/learning-progress.js';
-import { readIn } from '../domain/reading-language.js';
+import { readIn, readPathIn } from '../domain/reading-language.js';
 import { byTitle } from '../domain/topic-shelves.js';
 import { offerOf, readableBy } from './customer-articles.js';
 import type { OfferedArticle } from './customer-articles.js';
@@ -43,6 +43,8 @@ export interface OfferedPath extends Omit<PathWalk, 'articles'> {
   readonly id: string;
   readonly title: string;
   readonly description: string;
+  /** The one those two are in: the original when the path does not say them in that of the customer (ADR-0172 §5). */
+  readonly language: ArticleLanguage;
   readonly articleCount: number;
   /** The one it ends with; `null` when it has none. */
   readonly exam: OfferedExam | null;
@@ -61,8 +63,8 @@ export function offeredPaths({ paths, articles, exams, names }: Omit<CertifyingA
       const exam = exams.get(path.id);
       const walk = walkOf({ ...path, asksForExam: exam !== undefined }, readable, progress);
       if (walk === null) return [];
-      const { id, title, description, certificate, productId } = path;
-      const offered = { id, title, description, completedCount: walk.completedCount, finishedAt: walk.finishedAt, exam: offerOfExam(exam, progress), givesCertificate: certificate && names.has(productId) };
+      const { id, title, description, language, certificate, productId } = path;
+      const offered = { id, title, description, language, completedCount: walk.completedCount, finishedAt: walk.finishedAt, exam: offerOfExam(exam, progress), givesCertificate: certificate && names.has(productId) };
       return [{ offered, productId, read: walk.articles }];
     })
     .sort((a, b) => stageOf(a.offered) - stageOf(b.offered) || byTitle(a.offered, b.offered));
@@ -102,13 +104,13 @@ export async function readablePath(
   actor: ActorRef,
   pathId: string,
   language?: ArticleLanguage,
-): Promise<Option<{ readonly path: LearningPath; readonly readable: ReadonlyMap<string, SuggestableArticle> }>> {
+): Promise<Option<{ readonly path: LearningPath; readonly content: LearningPathContent; readonly readable: ReadonlyMap<string, SuggestableArticle> }>> {
   const found = await paths.findById(pathId);
   if (found.isNone()) return None;
   const path = found.unwrap();
   if (!path.isPublished || !(await customers.reads(actor, path.productId))) return None;
   const readable = new Map((await articles.listPublished(path.productId)).map((article) => [article.id, readIn(article, language)]));
-  return path.articleIds.some((id) => readable.has(id)) ? Some({ path, readable }) : None;
+  return path.articleIds.some((id) => readable.has(id)) ? Some({ path, content: readPathIn(path.toSnapshot().content, language), readable }) : None;
 }
 
 /** ADR-0170 §5: a path the customer opens. One they do not read, or with nothing to read, is the same not found. */
@@ -124,13 +126,13 @@ export class GetCustomerPath {
   async execute({ actor, pathId, language }: { readonly actor: ActorRef; readonly pathId: string; readonly language?: ArticleLanguage | undefined }): Promise<Result<CustomerPathView, LearningPathNotFoundError>> {
     const found = await readablePath(this.deps, actor, pathId, language);
     if (found.isNone()) return Err(new LearningPathNotFoundError());
-    const { path, readable } = found.unwrap();
-    const { id, productId, content: { title, description, articleIds, certificate } } = path.toSnapshot();
+    const { path: { id, productId }, content, readable } = found.unwrap();
+    const { title, description, articleIds, certificate } = content;
     const [exam, progress, gives] = await Promise.all([askedExamOf(this.deps.exams, id), progressOf(this.deps.progress, actor, [productId]), givesCertificate(this.deps.settings, productId, certificate)]);
     const walk = walkOf({ id, articleIds, asksForExam: exam !== undefined }, readable, progress);
     if (walk === null) return Err(new LearningPathNotFoundError());
     const certificateLook = await certificateLookOf(this.deps, productId, gives);
-    return Ok({ id, title, description, completedCount: walk.completedCount, finishedAt: walk.finishedAt, exam: offerOfExam(exam, progress), givesCertificate: gives, certificateLook, articles: walk.articles.map(inAcademy(progress)) });
+    return Ok({ id, title, description, language: content.language, completedCount: walk.completedCount, finishedAt: walk.finishedAt, exam: offerOfExam(exam, progress), givesCertificate: gives, certificateLook, articles: walk.articles.map(inAcademy(progress)) });
   }
 }
 

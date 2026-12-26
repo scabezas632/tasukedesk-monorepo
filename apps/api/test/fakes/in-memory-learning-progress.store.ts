@@ -33,9 +33,9 @@ export class InMemoryLearningProgressStore implements LearningProgressStore {
     return Promise.resolve();
   }
 
-  pass({ contactId, productId, examId, number, at }: PassedExam): Promise<void> {
+  pass({ contactId, productId, examId, number, at, language }: PassedExam): Promise<void> {
     const row = this.rows.get(keyOf(contactId, productId)) ?? { contactId, productId, ...NO_PROGRESS };
-    if (!row.exams.has(examId)) this.rows.set(keyOf(contactId, productId), { ...row, exams: new Map([...row.exams, [examId, { number, passedAt: at }]]) });
+    if (!row.exams.has(examId)) this.rows.set(keyOf(contactId, productId), { ...row, exams: new Map([...row.exams, [examId, { number, passedAt: at, ...(language === undefined ? {} : { language }) }]]) });
     return Promise.resolve();
   }
 

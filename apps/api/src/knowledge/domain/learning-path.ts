@@ -4,6 +4,8 @@ import { eventOf } from '../../shared/kernel/event-factory.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
+import { ARTICLE_LANGUAGES } from './article.js';
+import type { ArticleLanguage } from './article.js';
 import { InvalidLearningPathError, LearningPathArchivedError, LearningPathNotArchivedError } from './learning-path.errors.js';
 import type { LearningPathField, LearningPathFieldReason } from './learning-path.errors.js';
 import { parseLine } from './text-line.js';
@@ -29,6 +31,13 @@ export const LEARNING_PATH_PUBLISHED = 'knowledge.learning-path-published';
 export const LEARNING_PATH_ARCHIVED = 'knowledge.learning-path-archived';
 export const LEARNING_PATH_RESTORED = 'knowledge.learning-path-restored';
 
+/** ADR-0172 §5: what a path says in another language. Half written, the customers are told of the path in the original. */
+export interface PathTranslation {
+  readonly language: ArticleLanguage;
+  readonly title: string;
+  readonly description: string;
+}
+
 /** What an editor writes. Never in an event, a log or the audit trail. */
 export interface LearningPathContent {
   readonly title: string;
@@ -37,7 +46,13 @@ export interface LearningPathContent {
   readonly articleIds: readonly string[];
   /** Whether finishing it gives a certificate (ADR-0170 §7). */
   readonly certificate: boolean;
+  /** The one its title and its description are in. */
+  readonly language: ArticleLanguage;
+  readonly translations: readonly PathTranslation[];
 }
+
+/** As an editor sends it: the languages, left out by who does not know of them, stay as they are. */
+export type WrittenPathContent = Omit<LearningPathContent, 'language' | 'translations'> & { readonly language?: ArticleLanguage | undefined; readonly translations?: readonly PathTranslation[] | undefined };
 
 export interface LearningPathSnapshot {
   id: string;
@@ -64,15 +79,32 @@ function parseArticleIds(raw: readonly string[]): Result<string[], InvalidLearni
   return articleIds.length > MAX_PATH_ARTICLES ? invalid('articleIds', 'TOO_LONG') : Ok(articleIds);
 }
 
+/** One that says nothing is none. */
+function parseTranslations(raw: readonly PathTranslation[], original: ArticleLanguage): Result<PathTranslation[], InvalidLearningPathError> {
+  const translations: PathTranslation[] = [];
+  for (const { language, ...words } of raw) {
+    if (!ARTICLE_LANGUAGES.includes(language) || language === original || translations.some((other) => other.language === language)) return invalid('translations', 'INVALID');
+    const [title, description] = [parseLine(words.title, MAX_PATH_TITLE), parseLine(words.description, MAX_PATH_DESCRIPTION)];
+    if (title.isErr()) return invalid('translations', title.unwrapErr());
+    if (description.isErr()) return invalid('translations', description.unwrapErr());
+    if (title.unwrap() !== '' || description.unwrap() !== '') translations.push({ language, title: title.unwrap(), description: description.unwrap() });
+  }
+  return Ok(translations);
+}
+
 /** The content as it is stored, or the first rule it breaks. Only the title is needed: one that nobody sees yet may be left half written. */
-function parseContent(content: LearningPathContent): Result<LearningPathContent, InvalidLearningPathError> {
+function parseContent({ language = ARTICLE_LANGUAGES[0], translations: others = [], ...content }: WrittenPathContent): Result<LearningPathContent, InvalidLearningPathError> {
   const title = parseLine(content.title, MAX_PATH_TITLE);
   if (title.isErr()) return invalid('title', title.unwrapErr());
   if (title.unwrap() === '') return invalid('title', 'REQUIRED');
   const description = parseLine(content.description, MAX_PATH_DESCRIPTION);
   if (description.isErr()) return invalid('description', description.unwrapErr());
   const articleIds = parseArticleIds(content.articleIds);
-  return articleIds.isErr() ? articleIds : Ok({ title: title.unwrap(), description: description.unwrap(), articleIds: articleIds.unwrap(), certificate: content.certificate });
+  if (articleIds.isErr()) return articleIds;
+  if (!ARTICLE_LANGUAGES.includes(language)) return invalid('language', 'INVALID');
+  const translations = parseTranslations(others, language);
+  if (translations.isErr()) return translations;
+  return Ok({ title: title.unwrap(), description: description.unwrap(), articleIds: articleIds.unwrap(), certificate: content.certificate, language, translations: translations.unwrap() });
 }
 
 /** What the customers need of it. */
@@ -81,10 +113,16 @@ function checkComplete({ description, articleIds }: LearningPathContent): Result
   return articleIds.length === 0 ? invalid('articleIds', 'REQUIRED') : Ok(undefined);
 }
 
+const sameWords = (a: PathTranslation, b: PathTranslation): boolean => a.language === b.language && a.title === b.title && a.description === b.description;
 const sameContent = (a: LearningPathContent, b: LearningPathContent): boolean =>
-  a.title === b.title && a.description === b.description && a.certificate === b.certificate && a.articleIds.length === b.articleIds.length && a.articleIds.every((id, i) => b.articleIds[i] === id);
+  sameWords(a, b) &&
+  a.certificate === b.certificate &&
+  a.articleIds.length === b.articleIds.length &&
+  a.articleIds.every((id, i) => b.articleIds[i] === id) &&
+  a.translations.length === b.translations.length &&
+  a.translations.every((one) => b.translations.some((other) => sameWords(one, other)));
 
-const copyOf = (state: LearningPathSnapshot): LearningPathSnapshot => ({ ...state, content: { ...state.content, articleIds: [...state.content.articleIds] } });
+const copyOf = (state: LearningPathSnapshot): LearningPathSnapshot => ({ ...state, content: { ...state.content, articleIds: [...state.content.articleIds], translations: state.content.translations.map((translation) => ({ ...translation })) } });
 const agentOf = (ctx: DomainContext): string | null => (ctx.actor.type === 'AGENT' ? ctx.actor.agentId : null);
 
 /**
@@ -96,7 +134,7 @@ export class LearningPath extends AggregateRoot<string> {
     super(state.id, state.version);
   }
 
-  static create(input: { readonly productId: string; readonly content: LearningPathContent }, ctx: DomainContext): Result<LearningPath, InvalidLearningPathError> {
+  static create(input: { readonly productId: string; readonly content: WrittenPathContent }, ctx: DomainContext): Result<LearningPath, InvalidLearningPathError> {
     const productId = canonicalUuid(input.productId);
     if (productId === undefined) return invalid('productId', 'INVALID');
     const content = parseContent(input.content);
@@ -119,14 +157,20 @@ export class LearningPath extends AggregateRoot<string> {
     return this.state.status === LearningPathStatus.PUBLISHED;
   }
 
+  /** The one it is written in; the others are translations of it. */
+  get language(): ArticleLanguage {
+    return this.state.content.language;
+  }
+
   get articleIds(): readonly string[] {
     return [...this.state.content.articleIds];
   }
 
   /** Replaces the whole content. Changes nothing, and records nothing, when it is what was already there. */
-  change(next: LearningPathContent, ctx: DomainContext): Result<void, InvalidLearningPathError | LearningPathArchivedError> {
+  change(next: WrittenPathContent, ctx: DomainContext): Result<void, InvalidLearningPathError | LearningPathArchivedError> {
     if (this.state.status === LearningPathStatus.ARCHIVED) return Err(new LearningPathArchivedError());
-    const parsed = parseContent(next);
+    const { language, translations } = this.state.content;
+    const parsed = parseContent({ ...next, language: next.language ?? language, translations: next.translations ?? translations });
     if (parsed.isErr()) return parsed;
     const content = parsed.unwrap();
     if (sameContent(content, this.state.content)) return Ok(undefined);

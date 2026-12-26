@@ -17,7 +17,7 @@ const KEPT = {
 const progressIn = (docs: readonly LearningProgressDoc[]): LearningProgress => ({
   articles: new Map(docs.flatMap(({ articles }) => articles.map(({ articleId, number, completedAt, language }) => [fromBinary(articleId), { number, completedAt, ...(language === undefined ? {} : { language }) }] as const))),
   paths: new Map(docs.flatMap(({ paths }) => paths.map(({ pathId, completedAt }) => [fromBinary(pathId), completedAt] as const))),
-  exams: new Map(docs.flatMap(({ exams }) => exams.map(({ examId, number, passedAt }) => [fromBinary(examId), { number, passedAt }] as const))),
+  exams: new Map(docs.flatMap(({ exams }) => exams.map(({ examId, number, passedAt, language }) => [fromBinary(examId), { number, passedAt, ...(language === undefined ? {} : { language }) }] as const))),
 });
 
 /**
@@ -51,9 +51,9 @@ export class MongoLearningProgressStore implements LearningProgressStore {
     );
   }
 
-  async pass({ examId, number, at, ...who }: PassedExam): Promise<void> {
+  async pass({ examId, number, at, language, ...who }: PassedExam): Promise<void> {
     const [whose, exam] = [await this.documentOf(who), toBinary(examId)];
-    await this.progress.updateOne({ ...whose, 'exams.examId': { $ne: exam } }, { $push: { exams: { examId: exam, number, passedAt: at } } });
+    await this.progress.updateOne({ ...whose, 'exams.examId': { $ne: exam } }, { $push: { exams: { examId: exam, number, passedAt: at, ...(language === undefined ? {} : { language }) } } });
   }
 
   async finish({ productId, pathId, articleIds, examId, at, contactId }: PathToFinish): Promise<void> {

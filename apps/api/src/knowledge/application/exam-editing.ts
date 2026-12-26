@@ -7,10 +7,11 @@ import type { InvalidListQueryError } from '../../shared/kernel/domain-error.js'
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import type { ArticleRepository } from '../domain/article.repository.js';
+import type { ArticleLanguage } from '../domain/article.js';
 import { InvalidExamError } from '../domain/exam.errors.js';
 import type { ExamRepository } from '../domain/exam.repository.js';
 import { Exam } from '../domain/exam.js';
-import type { ExamContent, ExamKind, ExamQuestion } from '../domain/exam.js';
+import type { ExamContent, ExamKind, ExamQuestion, WrittenExam } from '../domain/exam.js';
 import type { LearningPathNotFoundError } from '../domain/learning-path.errors.js';
 import type { LearningPathRepository } from '../domain/learning-path.repository.js';
 import { peopleOf } from './article-reading.js';
@@ -43,6 +44,8 @@ interface ExamSubject {
   readonly id: string;
   readonly productId: string;
   readonly title: string;
+  /** The original one: that of the words of the exam which are no translation (ADR-0172 §6). */
+  readonly language: ArticleLanguage;
   /** Those of a path, in its order. None in an article: whoever misses a question reviews that one. */
   readonly articleIds: readonly string[];
 }
@@ -52,13 +55,14 @@ async function loadSubject(deps: ExamSubjectDeps, { actor, kind, id }: ExamRefer
   if (kind === 'ARTICLE') {
     const loaded = await loadArticle(deps, actor, id, 'EDITOR');
     if (loaded.isErr()) return loaded;
-    const { id: articleId, productId, published, draft } = loaded.unwrap().toSnapshot();
-    return Ok({ id: articleId, productId, title: (published?.content ?? draft)?.title ?? '', articleIds: [] });
+    const article = loaded.unwrap();
+    const { published, draft } = article.toSnapshot();
+    return Ok({ id: article.id, productId: article.productId, title: (published?.content ?? draft)?.title ?? '', language: article.language, articleIds: [] });
   }
   const loaded = await loadLearningPath(deps, actor, id);
   if (loaded.isErr()) return loaded;
-  const { id: pathId, productId, content: { title, articleIds } } = loaded.unwrap().toSnapshot();
-  return Ok({ id: pathId, productId, title, articleIds });
+  const { id: pathId, productId, content: { title, language, articleIds } } = loaded.unwrap().toSnapshot();
+  return Ok({ id: pathId, productId, title, language, articleIds });
 }
 
 /** The exam as it is, or the one nobody wrote yet. */
@@ -73,6 +77,8 @@ export interface ExamView extends Omit<ExamContent, 'questions'> {
   readonly productId: string;
   /** That of its article or its path. */
   readonly title: string;
+  /** The original one of its article or its path. */
+  readonly language: ArticleLanguage;
   /** 0 while nobody wrote it. */
   readonly version: number;
   readonly number: number;
@@ -102,6 +108,7 @@ export class GetExam {
       kind,
       productId: subject.productId,
       title: subject.title,
+      language: subject.language,
       version: exam.version,
       number: exam.number,
       enabled: exam.enabled,
@@ -109,7 +116,7 @@ export class GetExam {
       attemptsPerDay: exam.attemptsPerDay,
       shuffled: exam.shuffled,
       certificate: exam.certificate,
-      questions: exam.questions.map(({ id, kind: questionKind, text, options, answer, reviewArticleId }) => ({ id, kind: questionKind, text, options, answer, reviewArticleId, ...(results.questions.get(id) ?? { asked: 0, missed: 0 }) })),
+      questions: exam.questions.map(({ id, kind: questionKind, text, options, answer, reviewArticleId, translations }) => ({ id, kind: questionKind, text, options, answer, reviewArticleId, translations, ...(results.questions.get(id) ?? { asked: 0, missed: 0 }) })),
       articles,
       answered: results.answered,
       passed: results.passed,
@@ -132,7 +139,7 @@ export class GetExam {
 export interface SaveExamCommand extends ExamReference {
   /** The version the caller read, 0 while nobody wrote it. The exam changed since: 409, and nothing is written over what somebody else did. */
   readonly expectedVersion: number;
-  readonly content: ExamContent;
+  readonly content: WrittenExam;
   readonly correlationId?: string | undefined;
 }
 
@@ -150,6 +157,8 @@ export class SaveExam {
       const subject = loaded.unwrap();
       const exam = await examOf(this.deps.exams, reference.kind, subject);
       if (exam.version !== expectedVersion) return Err(new ConcurrencyError('Exam', exam.id));
+      const inOriginal = content.questions.findIndex(({ translations }) => translations?.some(({ language }) => language === subject.language) === true);
+      if (inOriginal >= 0) return Err(new InvalidExamError('questions', 'INVALID', inOriginal + 1));
       const changed = exam.change(content, ctx);
       if (changed.isErr()) return changed;
       const elsewhere = exam.enabled ? exam.toSnapshot().questions.findIndex(({ reviewArticleId }) => reviewArticleId !== null && !subject.articleIds.includes(reviewArticleId)) : -1;

@@ -58,7 +58,7 @@ export class LearningPathsController {
   @ApiProblems(401, 403, 422, 500)
   async list(@Query({ schema: listLearningPathsQuerySchema }) query: ListLearningPathsQuery, @CurrentActor() actor: AgentActorRef): Promise<LearningPathList> {
     const items = orProblem(await this.listPaths.execute({ actor, productId: query.productId }));
-    return { items: items.map((item) => ({ ...item, articleIds: [...item.articleIds], updatedAt: item.updatedAt.toISOString() })) };
+    return { items: items.map((item) => ({ ...item, languages: [...item.languages], articleIds: [...item.articleIds], updatedAt: item.updatedAt.toISOString() })) };
   }
 
   /** A new draft. It needs a title only. 422 `INVALID_LEARNING_PATH` names the field: its articles are of the same product, and not archived. 409 `LEARNING_PATH_LIMIT_REACHED`. */
@@ -74,8 +74,8 @@ export class LearningPathsController {
   @ApiOk(learningPathSchema)
   @ApiProblems(401, 403, 404, 500)
   async read(@Param({ schema: learningPathPath }) path: LearningPathPath, @CurrentActor() actor: AgentActorRef): Promise<LearningPath> {
-    const { articleIds, updatedAt, ...view } = orProblem(await this.getPath.execute({ actor, pathId: path.id }));
-    return { ...view, articleIds: [...articleIds], updatedAt: updatedAt.toISOString() };
+    const { articleIds, translations, updatedAt, ...view } = orProblem(await this.getPath.execute({ actor, pathId: path.id }));
+    return { ...view, articleIds: [...articleIds], translations: [...translations], updatedAt: updatedAt.toISOString() };
   }
 
   /**

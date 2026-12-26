@@ -1,7 +1,10 @@
 import { Schema } from 'mongoose';
 import type { VersionedDoc } from '../../../shared/infrastructure/persistence/aggregate-writer.js';
 import type { Binary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
+import { ARTICLE_LANGUAGES } from '../../domain/article.js';
+import type { ArticleLanguage } from '../../domain/article.js';
 import { LearningPathStatus } from '../../domain/learning-path.js';
+import type { PathTranslation } from '../../domain/learning-path.js';
 
 export const LEARNING_PATHS_COLLECTION = 'learning_paths';
 
@@ -17,6 +20,9 @@ export interface LearningPathDoc extends VersionedDoc {
   articleIds: Binary[];
   /** Whether finishing it gives a certificate. */
   certificate: boolean;
+  /** That of the title and the description, and what they say in others (ADR-0172 §5); absent from what was written before there were several, in Spanish. */
+  language?: ArticleLanguage;
+  translations?: PathTranslation[];
   createdAt: Date;
   createdBy: Binary | null;
   updatedAt: Date;
@@ -25,6 +31,8 @@ export interface LearningPathDoc extends VersionedDoc {
 
 const uuid = { type: Schema.Types.UUID, required: true } as const;
 const agent = { type: Schema.Types.UUID, default: null } as const;
+const language = { type: String, enum: ARTICLE_LANGUAGES, required: true } as const;
+const translation = new Schema({ language, title: { type: String, default: '' }, description: { type: String, default: '' } }, { _id: false });
 
 export const LearningPathSchema = new Schema<LearningPathDoc>(
   {
@@ -37,6 +45,8 @@ export const LearningPathSchema = new Schema<LearningPathDoc>(
     description: { type: String, default: '' }, // a draft may be left half written
     articleIds: { type: [{ type: Schema.Types.UUID }], default: [] },
     certificate: { type: Boolean, required: true },
+    language,
+    translations: { type: [translation], default: [] },
     createdAt: { type: Date, required: true },
     createdBy: agent,
     updatedAt: { type: Date, required: true },

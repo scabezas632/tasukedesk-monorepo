@@ -11,6 +11,7 @@ import { earnedCertificates } from '../domain/earned-certificates.js';
 import type { ExamRepository } from '../domain/exam.repository.js';
 import type { KnowledgeSettingsRepository } from '../domain/knowledge-settings.repository.js';
 import type { LearningPathRepository } from '../domain/learning-path.repository.js';
+import { readPathIn } from '../domain/reading-language.js';
 import { articlesOn } from '../domain/topic-shelves.js';
 import { librariesOf, sectionsOf } from './academy-sections.js';
 import { showingCompanyTo } from './company-progress.js';
@@ -63,7 +64,7 @@ export class GetAcademy {
     const [names, libraries, paths, exams, certifying, progress, issued, showingCompany] = await Promise.all([
       this.deps.settings.academyNames(productIds),
       librariesOf(this.deps, productIds, language),
-      this.deps.paths.listPublished(productIds),
+      this.deps.paths.listPublished(productIds).then((published) => published.map((path) => readPathIn(path, language))),
       this.deps.exams.askedOfPaths(productIds),
       this.deps.exams.certifyingArticles(productIds),
       progressOf(this.deps.progress, actor, productIds),

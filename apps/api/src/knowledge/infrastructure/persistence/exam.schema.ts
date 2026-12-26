@@ -1,6 +1,8 @@
 import { Schema } from 'mongoose';
 import type { VersionedDoc } from '../../../shared/infrastructure/persistence/aggregate-writer.js';
 import type { Binary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
+import { ARTICLE_LANGUAGES } from '../../domain/article.js';
+import type { ArticleLanguage } from '../../domain/article.js';
 import type { ExamKind, QuestionKind } from '../../domain/exam.js';
 
 export const EXAMS_COLLECTION = 'exams';
@@ -16,6 +18,16 @@ export interface ExamQuestionDoc {
   reviewArticleId: Binary | null;
   /** The first number of the exam that asked it this way. */
   since: number;
+  /** ADR-0172 §6: its words in other languages, with those of each option, in the order of the options; absent from what was written before there were several. */
+  translations?: QuestionTranslationDoc[];
+}
+
+export interface QuestionTranslationDoc {
+  language: ArticleLanguage;
+  text: string;
+  options: Array<{ optionId: Binary; text: string }>;
+  /** «Por actualizar»: the question changed its words since. */
+  outdated: boolean;
 }
 
 /** The exam of an article or of a path (ADR-0170 §6), under its id: at most one each. What it asks is never in a log, an event or the audit trail. */
@@ -44,6 +56,10 @@ const flag = { type: Boolean, required: true } as const;
 const text = { type: String, default: '' } as const; // one that is off may be left half written
 
 const option = new Schema({ optionId: uuid, text, right: flag }, { _id: false });
+const translation = new Schema(
+  { language: { type: String, enum: ARTICLE_LANGUAGES, required: true }, text, options: { type: [new Schema({ optionId: uuid, text }, { _id: false })], default: [] }, outdated: flag },
+  { _id: false },
+);
 const question = new Schema(
   {
     questionId: uuid,
@@ -53,6 +69,7 @@ const question = new Schema(
     answer: { type: Boolean, default: null },
     reviewArticleId: { type: Schema.Types.UUID, default: null },
     since: whole,
+    translations: { type: [translation], default: [] },
   },
   { _id: false },
 );

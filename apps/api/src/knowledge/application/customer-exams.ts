@@ -5,6 +5,7 @@ import type { IdGenerator } from '../../shared/kernel/id-generator.js';
 import { Err, None, Ok, Some } from '../../shared/kernel/result.js';
 import type { Option, Result } from '../../shared/kernel/result.js';
 import type { ArticleRepository } from '../domain/article.repository.js';
+import type { Article, ArticleLanguage } from '../domain/article.js';
 import { turnOf } from '../domain/exam-attempt.js';
 import type { ExamAttempt } from '../domain/exam-attempt.js';
 import { ExamAlreadyAnsweredError, ExamAttemptsExhaustedError, ExamChangedError, ExamNotFoundError } from '../domain/exam.errors.js';
@@ -15,7 +16,7 @@ import type { LearningPathRepository } from '../domain/learning-path.repository.
 import { walkOf } from '../domain/learning-progress.js';
 import type { LearningProgress } from '../domain/learning-progress.js';
 import { readableBy } from './customer-articles.js';
-import { endingsOf, readablePath } from './customer-paths.js';
+import { endingsOf, readablePath, readingOf } from './customer-paths.js';
 import { givesCertificate } from './given-certificate.js';
 import type { ExamAttemptStore } from './ports/exam-attempt.store.js';
 import type { KnowledgeCustomerSource } from './ports/knowledge-customer.source.js';
@@ -44,37 +45,46 @@ interface ArticleToReview {
 interface OpenedExam {
   readonly exam: Exam;
   readonly contactId: string;
+  /** That of its article or its path, and the language it is in: the original when it is not said in that of the customer. */
   readonly title: string;
+  readonly language: ArticleLanguage;
+  /** The one the exam is asked in, all of it (ADR-0172 §6). */
+  readonly askedIn: ArticleLanguage;
   /** Where a question is reviewed, while the customer reads it. */
   readonly reviewIn: (articleId: string | null) => ArticleToReview | null;
   /** Whether they did all it takes to have the certificate of the article or the path; never of one whose editor asked for none (§7). */
   readonly certified: (progress: LearningProgress) => boolean;
-  /** The article it completes, as it is published now; none at the end of a path. */
-  readonly article?: { readonly id: string; readonly number: number };
+  /** The article it completes; none at the end of a path. */
+  readonly article?: Article;
 }
 
-/** ADR-0170 §2, §6: whoever reads the article, or goes through the path, takes its exam. Any other case is the same not found, so nobody learns that somebody is writing one. */
-async function openExam(deps: Pick<CustomerExamsDeps, 'exams' | 'articles' | 'paths' | 'customers'>, actor: ActorRef, examId: string): Promise<Option<OpenedExam>> {
+/**
+ * ADR-0170 §2, §6: whoever reads the article, or goes through the path, takes its exam. Any other case is the same not found, so nobody learns that somebody is writing one. ADR-0172 §6: that of
+ * an article comes in the language it is read in, that of a path in the one of the customer, and either in the original when it is not all said so.
+ */
+async function openExam(deps: Pick<CustomerExamsDeps, 'exams' | 'articles' | 'paths' | 'customers'>, actor: ActorRef, examId: string, wanted?: ArticleLanguage): Promise<Option<OpenedExam>> {
   const found = await deps.exams.findById(examId);
   if (actor.type !== 'CONTACT' || found.isNone() || !found.unwrap().enabled) return None;
   const [exam, { contactId }] = [found.unwrap(), actor];
   if (exam.kind === 'ARTICLE') {
-    const article = await readableBy(deps, actor, exam.id);
-    const published = article.isSome() ? article.unwrap().toSnapshot().published : null;
-    if (published === null) return None;
-    const review = { id: exam.id, title: published.content.title };
-    return Some({ exam, contactId, title: review.title, reviewIn: () => review, certified: ({ exams }) => exam.certifies && exams.has(exam.id), article: { id: exam.id, number: published.number } });
+    const readable = await readableBy(deps, actor, exam.id);
+    if (readable.isNone()) return None;
+    const article = readable.unwrap();
+    const [original, read] = [article.publishedIn()?.content, article.publishedIn(wanted)?.content];
+    if (original === undefined || read === undefined) return None;
+    const { title, language } = read;
+    const askedIn = exam.asksIn(language) ? language : original.language;
+    return Some({ exam, contactId, title, language, askedIn, reviewIn: () => ({ id: exam.id, title }), certified: ({ exams }) => exam.certifies && exams.has(exam.id), article });
   }
-  const opened = await readablePath(deps, actor, exam.id);
+  const opened = await readablePath(deps, actor, exam.id, wanted);
   if (opened.isNone()) return None;
-  const { path, readable } = opened.unwrap();
+  const { path, content: { title, language, articleIds, certificate }, readable } = opened.unwrap();
   const reviewIn = (articleId: string | null): ArticleToReview | null => {
     const article = articleId === null ? undefined : readable.get(articleId);
     return article === undefined ? null : { id: article.id, title: article.title };
   };
-  const { title, articleIds, certificate } = path.toSnapshot().content;
   const certified = (progress: LearningProgress): boolean => certificate && (walkOf({ id: path.id, articleIds, asksForExam: true }, readable, progress)?.finishedAt ?? null) !== null;
-  return Some({ exam, contactId, title, reviewIn, certified });
+  return Some({ exam, contactId, title, language, askedIn: exam.asksIn(wanted) ? wanted : path.language, reviewIn, certified });
 }
 
 export interface CustomerExam {
@@ -82,6 +92,8 @@ export interface CustomerExam {
   readonly id: string;
   readonly kind: ExamKind;
   readonly title: string;
+  /** The one it asks in, whole: the original when it is not all said, and up to date, in that of the customer (ADR-0172 §6). */
+  readonly language: ArticleLanguage;
   /** Which exam it is: what they answer is this one. */
   readonly number: number;
   readonly questionCount: number;
@@ -103,8 +115,8 @@ export interface CustomerExam {
   readonly last: (Pick<ExamAttempt, 'answeredAt' | 'right' | 'total' | 'needed' | 'passed'> & { readonly missed: ReadonlyArray<{ readonly text: string; readonly article: ArticleToReview | null }> }) | null;
 }
 
-async function viewOf(deps: Pick<CustomerExamsDeps, 'attempts' | 'progress' | 'settings' | 'clock' | 'random'>, { exam, contactId, title, reviewIn, certified }: OpenedExam): Promise<CustomerExam> {
-  const { id, kind, productId, number, attemptsPerDay, questions } = exam.toSnapshot();
+async function viewOf(deps: Pick<CustomerExamsDeps, 'attempts' | 'progress' | 'settings' | 'clock' | 'random'>, { exam, contactId, title, askedIn, reviewIn, certified }: OpenedExam): Promise<CustomerExam> {
+  const [{ id, kind, productId, number, attemptsPerDay }, questions] = [exam.toSnapshot(), exam.questionsIn(askedIn)];
   const [attempts, progress] = await Promise.all([deps.attempts.lastOf(id, contactId), deps.progress.of(contactId, [productId])]);
   const [turn, passedAt, last] = [turnOf(attempts, attemptsPerDay, deps.clock.now()), progress.exams.get(id)?.passedAt ?? null, attempts[0]];
   const missedIn = (attempt: ExamAttempt) => questions.filter((question) => attempt.missed.includes(question.id) && question.since <= attempt.number);
@@ -112,6 +124,7 @@ async function viewOf(deps: Pick<CustomerExamsDeps, 'attempts' | 'progress' | 's
     id,
     kind,
     title,
+    language: askedIn,
     number,
     questionCount: questions.length,
     needed: exam.needed,
@@ -121,7 +134,7 @@ async function viewOf(deps: Pick<CustomerExamsDeps, 'attempts' | 'progress' | 's
     attemptsPerDay,
     attemptsLeft: turn.left,
     nextAttemptAt: turn.nextAt,
-    questions: passedAt !== null || turn.left === 0 ? [] : exam.ask(deps.random),
+    questions: passedAt !== null || turn.left === 0 ? [] : exam.ask(deps.random, askedIn),
     last:
       last === undefined
         ? null
@@ -140,8 +153,8 @@ async function viewOf(deps: Pick<CustomerExamsDeps, 'attempts' | 'progress' | 's
 export class GetCustomerExam {
   constructor(private readonly deps: CustomerExamsDeps) {}
 
-  async execute({ actor, examId }: { readonly actor: ActorRef; readonly examId: string }): Promise<Result<CustomerExam, ExamNotFoundError>> {
-    const opened = await openExam(this.deps, actor, examId);
+  async execute({ actor, examId, language }: { readonly actor: ActorRef; readonly examId: string; readonly language?: ArticleLanguage | undefined }): Promise<Result<CustomerExam, ExamNotFoundError>> {
+    const opened = await openExam(this.deps, actor, examId, language);
     return opened.isNone() ? Err(new ExamNotFoundError()) : Ok(await viewOf(this.deps, opened.unwrap()));
   }
 }
@@ -153,6 +166,8 @@ export interface AnswerExamCommand {
   readonly number: number;
   /** Which of their attempts they were told comes next. */
   readonly attempt: number;
+  /** The one they read the academy in. Their attempts are the same in every one, and so is passing it. */
+  readonly language?: ArticleLanguage | undefined;
   /** What they chose. It is corrected and forgotten: never kept, nor in an event, an error, a log or a trace. */
   readonly answers: readonly QuestionAnswer[];
 }
@@ -173,28 +188,29 @@ export type AnswerExamError = ExamNotFoundError | ExamAlreadyAnsweredError | Exa
 export class AnswerExam {
   constructor(private readonly deps: AnswerExamDeps) {}
 
-  async execute({ actor, examId, number, attempt, answers }: AnswerExamCommand): Promise<Result<CustomerExam, AnswerExamError>> {
+  async execute({ actor, examId, number, attempt, language, answers }: AnswerExamCommand): Promise<Result<CustomerExam, AnswerExamError>> {
     const { attempts, progress, paths, readers, ids, clock, unitOfWork } = this.deps;
-    const found = await openExam(this.deps, actor, examId);
+    const found = await openExam(this.deps, actor, examId, language);
     if (found.isNone()) return Err(new ExamNotFoundError());
     const opened = found.unwrap();
     const { exam, contactId, article } = opened;
     const [{ id, productId, attemptsPerDay }, at] = [exam.toSnapshot(), clock.now()];
-    const [made, { exams: passed }] = await Promise.all([attempts.lastOf(id, contactId), progress.of(contactId, [productId])]);
+    const [made, did] = await Promise.all([attempts.lastOf(id, contactId), progress.of(contactId, [productId])]);
     const turn = turnOf(made, attemptsPerDay, at);
-    if (passed.has(id) || attempt < turn.attempt) return Err(new ExamAlreadyAnsweredError());
+    if (did.exams.has(id) || attempt < turn.attempt) return Err(new ExamAlreadyAnsweredError());
     if (number !== exam.number || attempt > turn.attempt) return Err(new ExamChangedError());
     if (turn.left === 0) return Err(new ExamAttemptsExhaustedError());
 
     await readers.markKnownIn(contactId, productId);
     const grade = exam.grade(answers);
+    const read = article === undefined ? undefined : readingOf(article, { number: Number.POSITIVE_INFINITY, language }, did);
     // The paths it may finish: its own, or those that have its article.
     const endings = grade.passed ? await endingsOf(this.deps, (await paths.listPublished([productId])).filter((path) => path.id === id || path.articleIds.includes(id)), productId) : [];
     const kept = await unitOfWork.run(async (): Promise<Result<void, ExamAlreadyAnsweredError>> => {
       if (!(await attempts.record({ id: ids.next(), examId: id, contactId, productId, attempt, number, answeredAt: at, ...grade }))) return Err(new ExamAlreadyAnsweredError());
       if (!grade.passed) return Ok(undefined);
-      await progress.pass({ id: ids.next(), contactId, productId, examId: id, number, at });
-      if (article !== undefined) await progress.complete({ id: ids.next(), contactId, productId, articleId: article.id, number: article.number, at });
+      await progress.pass({ id: ids.next(), contactId, productId, examId: id, number, language: opened.language, at });
+      if (read !== undefined) await progress.complete({ id: ids.next(), contactId, productId, articleId: id, ...read, at });
       for (const ending of endings) await progress.finish({ ...ending, contactId, at });
       return Ok(undefined);
     });

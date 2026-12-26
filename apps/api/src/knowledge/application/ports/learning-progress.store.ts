@@ -24,6 +24,8 @@ export interface PassedExam {
   readonly examId: string;
   /** Which exam it was. */
   readonly number: number;
+  /** The one they had its article or its path in (ADR-0172 §5). */
+  readonly language?: ArticleLanguage | undefined;
   readonly at: Date;
 }
 

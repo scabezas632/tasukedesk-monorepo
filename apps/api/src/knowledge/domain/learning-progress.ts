@@ -13,6 +13,8 @@ export interface ArticleCompletion {
 export interface ExamPass {
   readonly number: number;
   readonly passedAt: Date;
+  /** The one they had its article or its path in (ADR-0172 §5); absent for the original, of whoever passed it before there were several. */
+  readonly language?: ArticleLanguage | undefined;
 }
 
 /**

@@ -7,11 +7,13 @@ import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import { ArticleNotAllowedError } from '../domain/article.errors.js';
 import type { ArticleRepository } from '../domain/article.repository.js';
+import type { ArticleLanguage } from '../domain/article.js';
 import type { CertificateRepository } from '../domain/certificate.repository.js';
 import type { ExamRepository } from '../domain/exam.repository.js';
 import type { LearningPathNotFoundError } from '../domain/learning-path.errors.js';
 import type { LearningPathRepository } from '../domain/learning-path.repository.js';
 import type { LearningPathContent, LearningPathStatus } from '../domain/learning-path.js';
+import { languagesOfPath } from '../domain/reading-language.js';
 import { peopleOf } from './article-reading.js';
 import type { ArticlePerson } from './article-reading.js';
 import { issuedCertificateOf } from './certificate-annulment.js';
@@ -28,6 +30,8 @@ export interface LearningPathListItem {
   readonly id: string;
   readonly status: LearningPathStatus;
   readonly title: string;
+  /** Those the customers are told of it in, the one of its title first (ADR-0172 §5). */
+  readonly languages: readonly ArticleLanguage[];
   /** In its order, those the customers do not read now included. */
   readonly articleIds: readonly string[];
   /** Whether finishing it gives a certificate (§7). */
@@ -58,9 +62,10 @@ export class ListLearningPaths {
     const [rows, finishers, asked] = await Promise.all([this.deps.paths.listByProduct(productId), this.deps.progress.finishersByPath(productId), this.deps.exams.askedOfPaths([productId])]);
     const personOf = await peopleOf(this.deps.names, rows.map(({ updatedBy }) => updatedBy));
     return Ok(
-      rows.map(({ id, status, content: { title, articleIds, certificate }, updatedAt, updatedBy }) => {
+      rows.map(({ id, status, content, updatedAt, updatedBy }) => {
+        const { title, articleIds, certificate } = content;
         const exam = asked.get(id);
-        return { id, status, title, articleIds, certificate, exam: exam === undefined ? null : { questionCount: exam.questionCount }, finishers: finishers.get(id) ?? 0, updatedAt, updatedBy: personOf(updatedBy) };
+        return { id, status, title, languages: languagesOfPath(content), articleIds, certificate, exam: exam === undefined ? null : { questionCount: exam.questionCount }, finishers: finishers.get(id) ?? 0, updatedAt, updatedBy: personOf(updatedBy) };
       }),
     );
   }

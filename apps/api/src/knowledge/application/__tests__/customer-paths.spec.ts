@@ -123,10 +123,10 @@ describe('the paths of a customer', () => {
       const [finished, untouched, half, other] = [await path('Básico', [enter]), await path('Zonas', [invite]), await path('Primeros pasos', [enter, keys]), await path('ábaco', [keys])];
       await completed(enter);
       expect((await academy.execute({ actor: customer() })).paths).toEqual([
-        { id: half, title: 'Primeros pasos', description: 'Sobre Primeros pasos', articleCount: 2, completedCount: 1, finishedAt: null, exam: null, givesCertificate: false },
+        { id: half, title: 'Primeros pasos', description: 'Sobre Primeros pasos', language: 'es', articleCount: 2, completedCount: 1, finishedAt: null, exam: null, givesCertificate: false },
         expect.objectContaining({ id: other, completedCount: 0, finishedAt: null }),
         expect.objectContaining({ id: untouched, completedCount: 0, finishedAt: null }),
-        { id: finished, title: 'Básico', description: 'Sobre Básico', articleCount: 1, completedCount: 1, finishedAt: at(0), exam: null, givesCertificate: false },
+        { id: finished, title: 'Básico', description: 'Sobre Básico', language: 'es', articleCount: 1, completedCount: 1, finishedAt: at(0), exam: null, givesCertificate: false },
       ]);
     });
 
@@ -196,6 +196,21 @@ describe('the paths of a customer', () => {
       }
     });
 
+    it('are told of in the language the customer reads, or else in the original one (ADR-0172 §5)', async () => {
+      const enter = await article('Entrar');
+      const [both, spanish] = [await path('Primeros pasos', [enter]), await path('Otra ruta', [enter])];
+      const found = (await paths.findById(both)).unwrap();
+      expectOk(found.change({ ...found.toSnapshot().content, translations: [{ language: 'en', title: 'First steps', description: 'To begin' }] }, ctx()));
+      expectOk(await paths.save(found));
+      const told = async (language?: 'es' | 'en') => {
+        const { paths: offered } = await academy.execute({ actor: customer(), language });
+        const opened = await Promise.all([both, spanish].map(async (pathId) => expectOk(await page.execute({ actor: customer(), pathId, language }))));
+        expect(new Map(offered.map(({ id: pathId, title }) => [pathId, title]))).toEqual(new Map(opened.map(({ id: pathId, title }) => [pathId, title])));
+        return opened.map(({ title, language: of }) => [title, of]);
+      };
+      expect([await told('en'), await told()]).toEqual([[['First steps', 'en'], ['Otra ruta', 'es']], [['Primeros pasos', 'es'], ['Otra ruta', 'es']]]);
+    });
+
     it('say of each article whether the customer completed it, wherever it is', async () => {
       const [enter] = [await article('Entrar'), await article('Claves')];
       await completed(enter);
@@ -237,6 +252,7 @@ describe('the paths of a customer', () => {
         id: pathId,
         title: 'Primeros pasos',
         description: 'Sobre Primeros pasos',
+        language: 'es',
         completedCount: 1,
         finishedAt: null,
         exam: null,
