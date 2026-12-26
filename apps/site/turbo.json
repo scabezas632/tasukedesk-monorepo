@@ -10,7 +10,12 @@
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/docs/**/*.md"]
     },
     "typecheck": {
+      // The build, the check and the sync of the lint write the same `node_modules/.astro/data-store.json`: at once, one takes the other's temporary file away.
+      "dependsOn": ["^build", "build"],
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/docs/**/*.md"]
+    },
+    "lint": {
+      "dependsOn": ["^build", "typecheck"]
     }
   }
 }
