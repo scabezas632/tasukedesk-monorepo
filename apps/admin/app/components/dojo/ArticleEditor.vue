@@ -1080,24 +1080,26 @@ const otherName = computed(() => t(`dojo.languages.name.${other.value}`));
                 :product-name="productName"
                 :error="fieldError('topicIds')"
               />
-              <UiSelect
-                class="editor__language"
-                :label="t('dojo.article.language')"
-                :model-value="form.language"
-                :options="languages"
-                :disabled="languageFixed"
-                :described-by="languageFixed ? `${id}-language-fixed` : undefined"
-                data-part="article-language"
-                @update:model-value="form.language = $event === 'en' ? 'en' : 'es'"
-              />
-              <p
-                v-if="languageFixed"
-                :id="`${id}-language-fixed`"
-                class="cfg-muted"
-                data-part="article-language-fixed"
-              >
-                {{ t('dojo.article.translation.languageFixed') }}
-              </p>
+              <div>
+                <UiSelect
+                  class="editor__language"
+                  :label="t('dojo.article.language')"
+                  :model-value="form.language"
+                  :options="languages"
+                  :disabled="languageFixed"
+                  :described-by="languageFixed ? `${id}-language-fixed` : undefined"
+                  data-part="article-language"
+                  @update:model-value="form.language = $event === 'en' ? 'en' : 'es'"
+                />
+                <p
+                  v-if="languageFixed"
+                  :id="`${id}-language-fixed`"
+                  class="cfg-muted editor__fixed"
+                  data-part="article-language-fixed"
+                >
+                  {{ t('dojo.article.translation.languageFixed') }}
+                </p>
+              </div>
             </template>
             <ArticlePlaces
               :article="current"
@@ -1252,6 +1254,10 @@ const otherName = computed(() => t(`dojo.languages.name.${other.value}`));
   gap: var(--space-2);
   align-items: center;
   justify-content: space-between;
+}
+
+.editor__fixed {
+  margin-block: var(--space-2) 0;
 }
 
 /* Read, the sheet stays where it is written: under the row of the tools, which are not there. */

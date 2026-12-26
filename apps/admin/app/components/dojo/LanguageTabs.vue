@@ -76,4 +76,20 @@ const choose = (id: string): void => emit('update:modelValue', id === 'en' ? 'en
   flex: none;
   color: var(--color-warning-line);
 }
+
+/* On a phone the mark goes under the name, so that both tabs fit whole. */
+@media (max-width: 47.99rem) {
+  .language {
+    display: inline-grid;
+    grid-template-columns: auto auto;
+    column-gap: var(--space-2);
+    row-gap: 0;
+    justify-content: start;
+    justify-items: start;
+  }
+
+  .language__mark {
+    grid-column: 2;
+  }
+}
 </style>

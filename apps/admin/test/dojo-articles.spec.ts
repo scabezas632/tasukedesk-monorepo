@@ -386,7 +386,7 @@ test('an editor writes an article in two languages, and the translation left beh
   const tab = (name: string) => part(page, 'language-tabs').getByRole('tab', { name });
   const english = page.locator('[data-part="article-written"][data-language="en"]');
   await tab('English').click();
-  await press(page, 'dojo.article.copyOriginal');
+  await press(page, 'dojo.article.translation.copyOriginal');
   await english.getByLabel(message('dojo.article.title'), { exact: true }).fill('Download an invoice');
   await press(page, 'dojo.article.publish');
   await expect(part(page, 'article-save-state')).toContainText('Sin cambios desde');
