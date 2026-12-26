@@ -41,6 +41,8 @@ Systems are linked by the person's identity (issuer + subject), never by syncing
 - Dojo roles (ADR-0170 §9) are a SEPARATE list, `knowledgeMemberships` (`AUTHOR` writes drafts, `EDITOR` also publishes and archives), read with
   `knowledgeRoleIn`. Never read them through `roleIn`, `memberships` or a Desk policy: whoever only has Dojo sees no ticket, contact or configuration,
   only the product's name, topics and brand. A `PRODUCT_ADMIN` is an administrator in both; any Desk role reads Dojo.
+- «Publicador» of Shirase (ADR-0173 §9) is a mark of the organization, `bulletinPublisher`, never a membership: it opens no ticket, contact or
+  configuration. Read it with `mayPublishBulletins` (true for the organization's administrator too); a personal access token never carries it.
 - Replying to the customer additionally requires membership of the help desk team that owns
   the ticket, i.e. the ticket's `ownerTeamId` (golden rule 1, ADR-0025). No role grants it alone.
 - Help desk agent vs specialist is decided by **team membership** (`Team.level`: level 1 = help desk, ADR-0019), never by a role.
@@ -296,6 +298,7 @@ All of it is the agents' (a Tasuke access token; a customer, an API key or no cr
 | `POST /v1/agents/:id/identities` | `LinkAgentIdentity` | `PLATFORM_ADMIN` (own account allowed) | 204; 409 when the identity is taken |
 | `PUT` / `DELETE /v1/agents/:id/roles/:productId` | `GrantProductRole`, `RevokeProductRole` | `PLATFORM_ADMIN`, never on oneself | 204; the product must exist; revoking removes the agent from that product's teams (event) |
 | `PUT` / `DELETE /v1/agents/:id/knowledge-roles/:productId` | `GrantKnowledgeRole`, `RevokeKnowledgeRole` | `PLATFORM_ADMIN`, never on oneself | 204; the role in Dojo, apart from the one in Desk; `GET /v1/agents?productId=&application=KNOWLEDGE` lists who has one (with the product's administrators) |
+| `PUT` / `DELETE /v1/agents/:id/bulletin-publisher` | `SetBulletinPublisher` | `PLATFORM_ADMIN`, never on oneself | 204, idempotent; `GET /v1/agents?application=BULLETINS` lists who has it (with the organization's administrators), without a `productId` |
 | `PUT` / `DELETE /v1/agents/:id/platform-admin` | `SetPlatformAdmin` | `PLATFORM_ADMIN`, never on oneself | 204, idempotent; the last active admin is protected (409; out of reach over HTTP) |
 | `POST /v1/agents/:id/deactivation` | `DeactivateAgent` | `PLATFORM_ADMIN`, never on oneself | 204; the token stops working at once |
 | `GET /v1/me` | `GetMe` | any agent or customer (`CallerGuard`) | `{ kind: 'AGENT', ... }` or `{ kind: 'CONTACT', ... }`; an API key is a 401 |

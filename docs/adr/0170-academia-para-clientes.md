@@ -10,6 +10,8 @@
   examen; el certificado en «Mis certificados», con el diseño que elige el producto, su enlace público y su código QR, y la
   dirección para clientes, que por ahora sirve solo las páginas de los certificados. De la 3: «Avance de tu empresa», por
   persona y por ruta y artículo. Faltan las etapas 4 y 5)
+- Modificada por: [ADR-0173](0173-comunicados-y-estado-del-servicio.md) (§8: el selector suma Tasuke Shirase; §9: un rol más,
+  Publicador, que es de la organización)
 - Fecha: 2026-12-24
 - Decidido por el dueño del producto, 2026-12-24:
   - Tasuke Desk tendrá una academia para clientes, hecha desde cero. La documentación interna sigue en Notion.

@@ -133,12 +133,15 @@ clients are thin.
 - Queues load as the agent scrolls (ADR-0171): the inbox, the escalations, triage and each kanban column end in `QueueMore` (`list`, the paging state of
   `createTicketListStore`; `scroller` when an element scrolls instead of the window), never in a button. A store's `fetchPage(cursor, rows)` passes `rows` on as
   the `limit`: the 30-second refresh reads every row on screen again. Specs move the scroll with `reach` (`app/test-support/intersection.ts`).
-- Two applications (ADR-0170 §8, §9): Desk and Dojo (`/dojo`). `utils/applications.ts` says which ones an agent has (`applicationsOf`: any Desk role gives
-  both, only Dojo gives Dojo alone) and where each address belongs; `usePanelApplication` keeps the open one, and its `detour` takes back who types an
-  address of an application they do not have. A page of Dojo lives under `pages/dojo/`, takes its product from `useDojo()` and its menu entry from
+- Three applications (ADR-0170 §8, §9; ADR-0173 §1): Desk, Dojo (`/dojo`) and Shirase (`/shirase`). `utils/applications.ts` says which ones an agent has
+  (`applicationsOf`: any Desk role gives the three, only Dojo gives Dojo alone, only Publicador gives Shirase alone) and where each address belongs;
+  `usePanelApplication` keeps the open one, and its `detour` takes back who types an address of an application they do not have. A page of Dojo lives
+  under `pages/dojo/`, takes its product from `useDojo()` and its menu entry from
   `DOJO_ENTRIES`. Never read `useWorkspace()`'s products there: who only has Dojo has none. The API stays the authority. The configuration both use is a
   page of Desk listed in `DOJO_SECTIONS` too (`utils/navigation.ts`): both menus have it for the same people, and it is read in the application that was
   open (the tab keeps it, and a cookie for the next one). A page that serves only the tickets never goes there.
+- Shirase (ADR-0173) is of the organization, not of a product: its pages live under `pages/shirase/`, take their menu entry from `SHIRASE_ENTRIES`, show no
+  product switcher and never read a product in use. Components, groups and who sees them come from `useServiceCatalog` (`utils/service-catalog.ts`).
 - Articles of Dojo (ADR-0170 §1): `utils/articles.ts` holds the form, its checks and the calls (`articleActions`); `components/dojo/ArticleEditor.vue` owns
   the article from the moment it opens. Every change sends the `version` it read; on `CONCURRENT_MODIFICATION` it reads the latest and keeps what was typed
   beside it, never over it. Who else is editing is a notice renewed every 20 s, never a lock. Topics come from `useDojoTopics`, not from the Desk directory.

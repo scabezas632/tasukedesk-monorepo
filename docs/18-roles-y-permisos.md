@@ -19,7 +19,8 @@ Tres cosas deciden lo que una persona puede hacer:
 1. **Su rol en el producto.** Cada agente tiene, por producto, uno de estos roles, de menor a mayor:
    **Agente**, **Supervisor** y **Administrador del producto**. Un rol mayor incluye lo que permite el
    menor. Un rol en un producto no da nada en otro. En **Tasuke Dojo**, donde se escriben los artículos para
-   los clientes, cada persona tiene un rol aparte (ver [Tasuke Dojo](#tasuke-dojo)).
+   los clientes, cada persona tiene un rol aparte (ver [Tasuke Dojo](#tasuke-dojo)). En **Tasuke Shirase**, donde se avisa
+   de incidentes y mantenciones, el rol es de toda la organización (ver [Tasuke Shirase](#tasuke-shirase)).
 2. **Sus equipos.** Pertenecer al **equipo dueño del ticket** (la mesa de ayuda que lo atiende) o al
    **equipo de la derivación** pesa tanto como el rol: hablar con el cliente es solo del equipo dueño,
    sea cual sea el rol.
@@ -202,6 +203,18 @@ artículo».
 
 ¹⁴ Cuenta los tickets que esa persona ve en la bandeja del producto.
 
+## Tasuke Shirase
+
+Los incidentes y las mantenciones que se avisan a los clientes
+([ADR-0173](adr/0173-comunicados-y-estado-del-servicio.md) §9). Tiene un solo rol, **Publicador**, que es de la organización y no
+de un producto. Quien solo tiene ese rol **nunca ve un ticket**, un contacto ni la configuración de un producto. Un rol solo en
+Dojo no abre Shirase.
+
+| Acción | Con un rol en Desk | Publicador | Admin. organización |
+|---|---|---|---|
+| Ver los componentes, sus grupos y en qué widgets se ven | ✅ | ✅ | ✅ |
+| Crear, editar, ordenar y eliminar componentes y grupos, y elegir dónde se ven | ❌ | ❌ | ✅ |
+
 ## Contactos y empresas
 
 | Acción | Lector | Agente | Supervisor | Admin. producto | Admin. organización |
@@ -236,6 +249,7 @@ Los filtros por grupo de productos y por alias no cambian quién ve un reporte: 
 | Ver las personas | ❌ | ❌ | ❌ | De sus productos | ✅ |
 | Registrar, invitar o vincular una identidad | ❌ | ❌ | ❌ | ❌ | ✅ |
 | Dar o quitar roles de producto, en Desk y en Tasuke Dojo | ❌ | ❌ | ❌ | ❌ | ✅ ⁶ |
+| Dar o quitar el rol Publicador de Tasuke Shirase | ❌ | ❌ | ❌ | ❌ | ✅ ⁶ |
 | Nombrar o quitar administradores de la organización | ❌ | ❌ | ❌ | ❌ | ✅ ⁶ |
 | Desactivar o reactivar una cuenta | ❌ | ❌ | ❌ | ❌ | ✅ ⁶ |
 | Proveedores de identidad | ❌ | ❌ | ❌ | ❌ | ✅ |

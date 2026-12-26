@@ -232,6 +232,11 @@ compartidos, la sugerencia de derivaciones similares y resolver con derivaciones
 - Artículos de la academia en varios idiomas ([ADR-0172](adr/0172-articulos-en-varios-idiomas.md)): una versión en español y
   otra en inglés del mismo artículo, de sus rutas y de su examen, con un selector y un solo avance (completo); falta un botón
   que traduzca el borrador con un servicio conectado, que pide su propia aprobación.
+- Comunicados y estado del servicio ([ADR-0173](adr/0173-comunicados-y-estado-del-servicio.md), aceptada, en tres etapas; se
+  publican en Tasuke Shirase, la tercera aplicación del panel):
+  1. Comunicados (en curso): están la aplicación, el rol Publicador y los componentes con sus grupos y los widgets donde se
+     ven; faltan los incidentes, las mantenciones y su vínculo con los tickets.
+  2. Conexión con el monitoreo y 3. página pública: sin empezar.
 - Tiempo en cada estado del ticket ([ADR-0114](adr/0114-tiempo-en-cada-estado.md), Completa): en la vista del ticket
   y en un informe por producto, por categoría y estado, en tiempo de reloj y en horas hábiles; acceso con un ajuste
   propio de rol mínimo.

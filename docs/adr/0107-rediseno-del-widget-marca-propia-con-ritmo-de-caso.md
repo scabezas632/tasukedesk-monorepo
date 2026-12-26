@@ -8,7 +8,8 @@
   como un producto), [ADR-0119](0119-contraste-del-widget-como-recomendacion.md) (puntos 20 y 22: el contraste se comprueba y
   se avisa, pero no impide guardar),
   [ADR-0163](0163-marca-y-paginas-publicas.md) (puntos 17, 21 y 22: los colores, el radio y el logotipo pasan a la marca, y la
-  herencia gana niveles)
+  herencia gana niveles), [ADR-0173](0173-comunicados-y-estado-del-servicio.md) (§4: el inicio y la consulta nueva muestran los
+  comunicados; pendiente)
 - Relacionada con: [ADR-0035](0035-mensajes-en-tickets-resueltos-cerrados-y-descartados.md) (responder a una consulta resuelta o cerrada),
   [ADR-0043](0043-lo-que-ve-el-cliente-estado-y-asunto.md) (los textos de estado no cambian),
   [ADR-0087](0087-formato-del-cuerpo-en-la-conversacion-del-ticket.md) (el cuerpo en MARKDOWN se sigue dibujando igual),

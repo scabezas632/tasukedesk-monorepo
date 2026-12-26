@@ -1,7 +1,9 @@
 # ADR-0173: Comunicados y estado del servicio
 
-- Estado: Propuesta
-- Implementación: Pendiente (el ADR no está aceptado)
+- Estado: Aceptada (2026-12-26)
+- Implementación: Parcial (de la etapa 1 están la aplicación en el panel, el rol Publicador y los componentes con sus
+  grupos y dónde se ve cada uno. Faltan los comunicados, lo que ve el cliente en el widget y el vínculo con los tickets. Las
+  etapas 2 y 3 no están autorizadas)
 - Fecha: 2026-12-26
 - Pedido por el dueño del producto, 2026-12-26: dejar por escrito, como propuesta, una tercera aplicación junto a Desk y
   Dojo que sirva a cualquier empresa y a cualquier herramienta de monitoreo. Ese día aprobó también el reparto: Desk
@@ -12,8 +14,10 @@
   - Los componentes, los comunicados, el rol y la página pública son de la organización, no de un producto (§3, §8 y §9).
   - Los componentes se pueden agrupar, porque una organización puede ofrecer varios sistemas (§3).
   - La página pública empieza en la misma instalación. Una copia externa queda como opción para más adelante (§8).
-- El resto lo propone este ADR y está por confirmar.
-- Modificaría, al aceptarse:
+  - Se implementa la etapa 1 sin esperar la condición de §11: es una función para ofrecer a cualquier empresa que use Tasuke.
+  - Los diseños de sus pantallas, elegidos entre tres propuestas por pantalla. Dos definieron algo que el texto no decía:
+    desde cuándo ve el cliente una mantención (§2) y qué significa «todos los widgets» (§3).
+- Modifica:
   - [ADR-0170](0170-academia-para-clientes.md) (§8: el selector suma una tercera aplicación; §9: un rol más, de la
     organización)
   - [ADR-0017](0017-roles-y-permisos.md) (un rol de la organización que no la administra)
@@ -90,6 +94,8 @@ Los nombres marcados *(propuesto)* no existen en el código.
 - **Las etapas no son obligatorias en orden.** Un incidente puede pasar de «Investigando» a «Resuelto», y uno en
   observación puede volver a «Investigando».
 - **Una mantención no cambia de etapa sola.** Al llegar la hora, el panel lo recuerda a quien publica.
+- **Quien publica una mantención elige desde cuándo la ve el cliente:** desde que la publica o desde otro día. Una mantención
+  avisada con un mes no tiene por qué ocupar el widget todo ese mes.
 - **A quién le llega:** a todos los clientes que ven alguno de sus componentes (§3), o solo a algunas empresas. Un contacto
   sin empresa ve solo los que son para todos.
 - **Antes de publicar, el panel muestra dónde se verá:** componentes, widgets y empresas. No hay ventana para deshacer:
@@ -128,6 +134,11 @@ Los componentes son de la organización. Se pueden reunir en **grupos de compone
   producto o el de un grupo de productos. Un componente sin grupo lo elige por su cuenta.
 - **Si la organización tiene más de un widget, hay que elegirlo al crear el grupo.** Así los clientes de un sistema no se
   enteran por error de las fallas de otro.
+- **«Todos los widgets» incluye los que se agreguen después,** y el panel lo dice al elegirlo.
+- **Con un solo widget no se pregunta, y se guarda ese widget, no «todos».** Así, el día que la organización agregue otro
+  sistema, sus clientes no empiezan a ver las fallas del primero.
+- Eliminar un producto o un grupo de productos quita su widget de donde estaba elegido. Un grupo de componentes que se queda
+  sin ninguno no se ve en ningún widget, nunca en todos.
 - **La API filtra** según el token del cliente. Lo que un widget no muestra nunca llega a ese navegador.
 - **Dos sistemas que comparten el mismo widget no se pueden separar:** para Tasuke son los mismos clientes.
 - Un comunicado puede afectar componentes de varios grupos. Cada cliente ve solo los suyos, pero el texto es uno: el panel
@@ -261,6 +272,10 @@ puede reunir varios servicios. Con nombres de ejemplo:
 
 - **El rol es de la organización,** a diferencia de los de Desk y Dojo, que se dan en cada producto. Quien publica puede
   hacerlo para todos los grupos, así que deberían ser pocas personas.
+- **Shirase lo tiene** quien tenga un rol en Desk, el Publicador o la administración de la organización. Un rol solo en Dojo
+  no lo da.
+- **Un token de acceso personal (ADR-0131) no lleva el rol Publicador,** como no lleva el de administración: nada que llegue a
+  los clientes sin poder deshacerse se publica desde un script.
 - **Un solo rol nuevo.** Quien escribe también publica: un incidente a la madrugada no puede esperar a una segunda persona.
 - **No da acceso a los tickets.** Quien solo tiene este rol ve cuántos hay vinculados, nunca cuáles.
 - En Shirase no se elige un producto. El selector de aplicación conserva el que estaba abierto para cuando se vuelve a Desk

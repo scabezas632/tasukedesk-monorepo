@@ -866,6 +866,30 @@ rutas están en [04](04-casos-de-uso.md).
   Cada cambio queda en la auditoría (`identity.knowledge-role-granted`, `identity.knowledge-role-changed`,
   `identity.knowledge-role-revoked`).
 
+### El rol Publicador de Tasuke Shirase ([ADR-0173](adr/0173-comunicados-y-estado-del-servicio.md) §9)
+
+- **Es de la organización, no de un producto.** `Agent.bulletinPublisher` es una marca, como la de administrador. No está en
+  ninguna de las dos listas de roles, así que ninguna regla de Desk ni de Dojo la lee: no abre tickets, contactos ni
+  configuración.
+- **La da y la quita el administrador de la organización,** nunca sobre su propia cuenta. Queda en la auditoría
+  (`identity.bulletin-publisher-granted`, `identity.bulletin-publisher-revoked`).
+- Quien administra la organización ya puede hacer lo mismo sin tenerla (`mayPublishBulletins`). Un token de acceso personal no
+  la lleva.
+
+### Componentes y grupos de Tasuke Shirase ([ADR-0173](adr/0173-comunicados-y-estado-del-servicio.md) §3)
+
+- **`ServiceCatalog` es uno por organización** y guarda los grupos (`ComponentGroup`) y los componentes (`ServiceComponent`),
+  con su orden. Un grupo no es un producto ni un grupo de productos: es un sistema que la organización ofrece.
+- **Nombres:** el del grupo es único en la organización; el del componente, dentro de su grupo. No distinguen mayúsculas ni
+  acentos. Hasta 20 grupos, 30 componentes por grupo y 30 sin grupo.
+- **Dónde se ve** (`visibility`): en todos los widgets (`ALL`, también los que se agreguen después) o en algunos (`SOME`). Lo
+  decide el grupo para todos sus componentes; uno sin grupo decide el suyo. Un widget es el de un producto o el de un grupo de
+  productos con la identidad de sus clientes configurada.
+- **Nunca se elige por descuido:** con más de un widget hay que decirlo al crear (`VISIBILITY_REQUIRED`). Con uno solo se
+  guarda ese, no `ALL`. Si se elimina el único widget elegido, no se ve en ninguno.
+- **Solo el administrador de la organización los define.** Los ve quien tenga un rol en Desk y el Publicador.
+- Un grupo con componentes no se elimina.
+
 ### Artículos de Tasuke Dojo ([ADR-0170](adr/0170-academia-para-clientes.md) §1)
 
 - **`Article`** es de un producto y tiene un contenido (`title`, `summary`, `text` en Markdown, `topicIds`, `language`: `es` o
@@ -1233,6 +1257,11 @@ Decisiones donde los documentos no decían. Ninguna cambia un ADR vigente, salvo
 | Tasuke Dojo (la academia, en el panel) | `knowledge` (contexto); en el panel, la aplicación `dojo` |
 | Autor / Editor (rol en Dojo) | `AUTHOR` / `EDITOR` (`Agent.knowledgeMemberships`; `GrantKnowledgeRole`, `RevokeKnowledgeRole`) |
 | Artículo (de Tasuke Dojo) | `Article`; sus versiones publicadas, `ArticleVersion` |
+| Tasuke Shirase (los comunicados, en el panel) | `bulletins` (contexto); en el panel, la aplicación `shirase` |
+| Publicador (rol en Shirase) | `Agent.bulletinPublisher`; `mayPublishBulletins` |
+| Componente (lo que se puede caer) | `ServiceComponent`, dentro de `ServiceCatalog` |
+| Grupo de componentes (un sistema que ofrece la organización) | `ComponentGroup` |
+| Dónde se ve un componente | `visibility` (`ALL`, `SOME`); el widget, `WidgetDirectory` |
 | Responsable y fecha de revisión de un artículo | `Article.ownerId`, `Article.reviewOn`; su estado, `ArticleReviewState` |
 | Sigue vigente (un artículo) | `RenewArticle` |
 | Aviso (dentro de un artículo: Nota, Consejo, Atención) | callout (`NOTE`, `TIP`, `WARNING`) |
