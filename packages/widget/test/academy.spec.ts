@@ -1,7 +1,7 @@
 import { DEMO_ACADEMY, DEMO_ARTICLES, DEMO_PATHS } from '../dev/demo-articles.ts';
 import { expectNoSidewaysScroll, goTo, newcomer, openAcademy, part, phone, searchField, smallTargets, titled } from './support/academy.ts';
 import { copy, expect, test } from './support/fixtures.ts';
-import type { Locator, Page } from '@playwright/test';
+import type { Locator, Page, Route } from '@playwright/test';
 
 const idOf = (title: string) => DEMO_ARTICLES.find((article) => article.title === title)?.id;
 const RECOVER = idOf('Recuperar el acceso a la aplicación');
@@ -280,6 +280,28 @@ test.describe('<tasuke-academy> (ADR-0170 §8)', () => {
     await expect(academy.getByRole('alert')).toContainText(copy('errors.ARTICLE_NOT_FOUND'));
     await academy.locator('[part~="back"]').click();
     await expect(titled(academy, HOME)).toBeVisible();
+  });
+
+  test('«Reintentar» never loses the keyboard: the title takes the focus, or the button when it fails again', async ({ page }) => {
+    let refusals = 2;
+    const refuse = (route: Route) => ((refusals -= 1) < 0 ? route.continue() : route.abort());
+    await page.route('**/v1/me/academy', refuse);
+    await page.goto('/harness/academy.html?customer=reader');
+    const academy = page.locator('tasuke-academy');
+    const retry = academy.getByRole('button', { name: copy('common.retry') });
+    await retry.press('Enter');
+    await expect.poll(() => refusals).toBe(0);
+    await expect(retry).toBeFocused();
+    await retry.press('Enter');
+    await expect(titled(academy, HOME)).toBeFocused();
+
+    refusals = 1;
+    await page.route(`**/v1/me/articles/${String(RECOVER)}`, refuse);
+    await goTo(academy, 'Aplicación móvil');
+    await row(academy, 'Recuperar el acceso').click();
+    await retry.press('Enter');
+    await expect(academy.getByRole('img', { name: 'La pantalla de Perfil' })).toBeVisible();
+    await expect(titled(academy, 'Recuperar el acceso a la aplicación')).toBeFocused();
   });
 
   test('lives with the widget on a page: each file defines its own elements, and the font is added once', async ({ page }) => {

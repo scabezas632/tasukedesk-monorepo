@@ -101,6 +101,12 @@ describe('<tasuke-academy>', () => {
   };
   const HOME = 'H2 ¿Qué necesitas resolver?';
   const openTopic = (element: TasukeAcademy) => click(element, part(element, 'topic-button'));
+  /** Presses «Reintentar» as a browser does: the button has the focus. */
+  const retry = async (element: TasukeAcademy) => {
+    const button = part(element, 'error')?.querySelector('button');
+    button?.focus();
+    await click(element, button);
+  };
   /** Opens an article from the topic it is in. */
   const openArticle = async (element: TasukeAcademy, articleId = KEY) => {
     await openTopic(element);
@@ -115,11 +121,27 @@ describe('<tasuke-academy>', () => {
       expect([field(element), part(element, 'menu')]).toEqual([null, null]);
     });
 
-    it('says why it could not be read, and reads it again on «Reintentar»', async () => {
-      const { element } = await academy({ 'GET /v1/me/academy': [respond.problem(503, 'CUSTOMER_IDENTITY_UNAVAILABLE'), respond.json(home())] });
+    it('says why it could not be read, and reads it again on «Reintentar», which gives the focus to its title', async () => {
+      const refused = () => respond.problem(503, 'CUSTOMER_IDENTITY_UNAVAILABLE');
+      const { element } = await academy({ 'GET /v1/me/academy': [refused(), refused(), respond.json(home())] });
       expect(text(part(element, 'error'))).toContain('No pudimos confirmar tu sesión en este momento.');
-      await click(element, part(element, 'error')?.querySelector('button'));
+      await retry(element);
+      expect(focused(element)).toBe(part(element, 'error')?.querySelector('button')); // it failed again
+      await retry(element);
       expect(headings(element)[0]).toBe(HOME);
+      expect(focused(element)).toBe(shadow(element).querySelector('h2'));
+    });
+
+    it('leaves who went elsewhere while it was read again where they are', async () => {
+      const [elsewhere, { answer, waiting }] = [document.createElement('input'), held()];
+      const { element } = await academy({ 'GET /v1/me/academy': [respond.problem(503, 'CUSTOMER_IDENTITY_UNAVAILABLE'), answer] });
+      await retry(element);
+      document.body.append(elsewhere);
+      elsewhere.focus();
+      waiting[0]?.(respond.json(home()));
+      await settle(element);
+      expect(headings(element)[0]).toBe(HOME);
+      expect(document.activeElement).toBe(elsewhere);
     });
 
     it('asks for nothing until the page gives it all of the connection', async () => {
@@ -439,10 +461,21 @@ describe('<tasuke-academy>', () => {
       expect(headings(element)[0]).toBe('H2 Acceso');
     });
 
-    it('is read again on «Reintentar»', async () => {
+    it('is read again on «Reintentar», which leaves the focus on its title', async () => {
       const { element } = await opened({ [`GET /v1/me/articles/${KEY}`]: [respond.problem(500, 'INTERNAL_ERROR'), respond.json(article)] });
-      await click(element, part(element, 'error')?.querySelector('button'));
+      await retry(element);
       expect(text(part(element, 'article')?.querySelector('strong'))).toBe('tu perfil');
+      expect(focused(element)).toBe(shadow(element).querySelector('#article-title'));
+    });
+
+    it('gives the focus to the title that was not known until it was read again', async () => {
+      const failed = () => respond.problem(500, 'INTERNAL_ERROR');
+      const { element } = await academy({ [`GET /v1/me/articles/${KEY}`]: [failed(), failed(), respond.json(article)] }, { 'article-id': KEY });
+      expect(shadow(element).querySelector('#article-title')).toBeNull();
+      await retry(element);
+      expect(focused(element)).toBe(part(element, 'error')?.querySelector('button'));
+      await retry(element);
+      expect(focused(element)).toBe(shadow(element).querySelector('#article-title'));
     });
   });
 

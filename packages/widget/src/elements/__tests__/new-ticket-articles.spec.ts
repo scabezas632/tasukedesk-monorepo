@@ -425,10 +425,14 @@ describe('<tasuke-new-ticket> with the articles of the product', () => {
     expect(shadow(element).querySelector<HTMLTextAreaElement>('#message')?.value).toBe('No encuentro mi clave');
   });
 
-  it('reads it again on «Reintentar»', async () => {
+  it('reads it again on «Reintentar», which leaves the focus on its title', async () => {
     const { element } = await opened({ [`GET /v1/me/articles/${ARTICLE}`]: [respond.problem(500, 'INTERNAL_ERROR'), respond.json(article)] });
-    await click(element, part(element, 'error')?.querySelector('button'));
-    expect(text(part(element, 'article')?.querySelector('h2'))).toBe('Cambiar la clave');
+    const retry = part(element, 'error')?.querySelector('button');
+    retry?.focus();
+    await click(element, retry);
+    const title = part(element, 'article')?.querySelector('h2');
+    expect(text(title)).toBe('Cambiar la clave');
+    expect(shadow(element).activeElement).toBe(title);
   });
 
   it('keeps the words of an image that cannot be read', async () => {

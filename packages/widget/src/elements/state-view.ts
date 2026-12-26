@@ -1,5 +1,5 @@
 import { html, nothing } from 'lit';
-import type { TemplateResult } from 'lit';
+import type { LitElement, TemplateResult } from 'lit';
 import { TASU_ART } from '../brand/tasu-art.js';
 import type { TasuPose } from '../brand/tasu-art.js';
 import type { MessageKey } from '../i18n/messages.js';
@@ -65,4 +65,16 @@ export function renderState<Key extends string = MessageKey>(element: StateHost<
     <p class="state-text">${element.t(view.textKey)}</p>
     ${view.retry === undefined ? nothing : html`<button type="button" class="action" @click=${view.retry}>${element.t('common.retry')}</button>`}
   </div>`;
+}
+
+/**
+ * Asks again for what could not be read. «Reintentar» goes once pressed, and the focus would go with it: `title` takes it, now if it is there or else with the answer, or the button does when it
+ * fails again. Whoever went elsewhere meanwhile stays there.
+ */
+export async function askAgain(element: Pick<LitElement, 'renderRoot' | 'updateComplete'>, title: string, ask: () => Promise<void>): Promise<void> {
+  const focus = (target: string): void => element.renderRoot.querySelector<HTMLElement>(target)?.focus();
+  focus(title);
+  await ask();
+  await element.updateComplete;
+  if (document.activeElement === null || document.activeElement === document.body) focus(`${title}, [part~="error"] button`);
 }

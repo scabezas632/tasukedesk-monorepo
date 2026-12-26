@@ -8,7 +8,7 @@ import type { MarkdownInline } from '@tasuke/sdk';
 import { book, bulb, chevron, down, info, pencil, up, warning } from './icons.js';
 import { inlines, renderMarkdown } from './message-body.js';
 import type { BodyFiles } from './message-body.js';
-import { renderState } from './state-view.js';
+import { askAgain, renderState } from './state-view.js';
 import type { StateView } from './state-view.js';
 import type { TasukeElement } from './tasuke-element.js';
 
@@ -451,13 +451,15 @@ export function renderArticleCard(element: TasukeElement, reader: ArticleReader,
       ? html`<div class="article-body markdown" part="article-body">
           ${body.document === undefined ? html`<p class="plain">${body.text}</p>` : body.document.blocks.map((block) => renderBlock(element, reader, block, body.videos))}
         </div>`
-      : html`<div lang=${element.language}>${renderState(element, body.kind === 'loading' ? body : errorOf(body.reason, reader))}</div>`}
+      : html`<div lang=${element.language}>${renderState(element, body.kind === 'loading' ? body : errorOf(element, body.reason, reader))}</div>`}
   </article>`;
 }
 
 /** An article that is not there would not be there again. */
-const errorOf = (reason: MessageKey, reader: ArticleReader): StateView =>
-  reason === 'errors.ARTICLE_NOT_FOUND' ? { kind: 'error', textKey: reason, pose: 'searching' } : { kind: 'error', textKey: reason, retry: () => reader.retry() };
+const errorOf = (element: TasukeElement, reason: MessageKey, reader: ArticleReader): StateView =>
+  reason === 'errors.ARTICLE_NOT_FOUND'
+    ? { kind: 'error', textKey: reason, pose: 'searching' }
+    : { kind: 'error', textKey: reason, retry: () => void askAgain(element, '#article-title', () => reader.retry()) };
 
 /** An article names images only, never files (`FILE_NOT_ALLOWED`). */
 const filesOf = (element: TasukeElement, reader: ArticleReader): BodyFiles => ({

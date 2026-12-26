@@ -72,19 +72,25 @@ export class ArticleReader implements ReactiveController {
     this.releaseImages();
   }
 
-  read({ id, title, language }: ArticleToRead): void {
+  read(article: ArticleToRead): void {
+    this.begin(article);
+    void this.load();
+  }
+
+  private begin({ id, title, language }: ArticleToRead): void {
     this.answered = undefined;
     this.completion = null;
     this.exam = null;
     this.givesCertificate = false;
     this.section = null;
     this.show({ id, ...(title === undefined ? {} : { title }), ...(language === undefined ? {} : { language }), body: { kind: 'loading' } });
-    void this.load();
   }
 
   /** Reads the open article again, after a failure. */
-  retry(): void {
-    if (this.open !== undefined) this.read(this.open);
+  async retry(): Promise<void> {
+    if (this.open === undefined) return;
+    this.begin(this.open);
+    await this.load();
   }
 
   /** The customer said whether the article helped, or changed their mind. Leaving without an answer tells nothing: it is never taken for a yes. */

@@ -47,7 +47,7 @@ import { articleStyles, renderArticleCard } from './article-view.js';
 import { sheetStyles } from './certificate-sheet.js';
 import { award, building, check, chevron, house, info, steps } from './icons.js';
 import { markdownStyles } from './message-body.js';
-import { renderState } from './state-view.js';
+import { askAgain, renderState } from './state-view.js';
 import { TasukeElement } from './tasuke-element.js';
 
 /** The parameter of the page's address that opens an article: how a link an agent sends arrives (ADR-0170 §8). */
@@ -362,7 +362,7 @@ export class TasukeAcademy extends TasukeElement {
     this.exams.forget();
     this.certificates.close();
     this.earned = [];
-    this.loadHome();
+    void this.loadHome();
   }
 
   /** What `article-id` says is what is open. */
@@ -448,9 +448,9 @@ export class TasukeAcademy extends TasukeElement {
     return this.list === undefined ? { kind: 'home', id: '' } : { kind: 'list', id: this.list.id };
   }
 
-  private loadHome(): void {
+  private loadHome(): Promise<void> {
     this.home = LOADING;
-    void this.readHome();
+    return this.readHome();
   }
 
   /** Reads the home. One that was read already stays as it is until the answer comes, and when none does. */
@@ -746,7 +746,7 @@ export class TasukeAcademy extends TasukeElement {
     // The button goes: the focus it had, or would have (Safari gives none to a button that is clicked), stays with what says it is done, or goes to the title of what there is to read.
     const held = this.shadowRoot?.activeElement?.matches('[part~="complete"]') ?? document.activeElement === document.body;
     const { updated } = answer.value;
-    if (updated) this.reader.retry(); // it was published again while it was open: what changed is not on screen
+    if (updated) void this.reader.retry(); // it was published again while it was open: what changed is not on screen
     else this.reader.completion = answer.value;
     const walk = this.walkOf(articleId);
     // In a path, completing an article is going on to the next step.
@@ -834,7 +834,7 @@ export class TasukeAcademy extends TasukeElement {
     if (this.path !== undefined) return this.renderPath(this.path);
     const { home } = this;
     if (home.kind === 'loading') return renderState<AcademyKey>(this, { kind: 'loading', shape: 'list' });
-    if (home.kind === 'error') return renderState<AcademyKey>(this, { kind: 'error', textKey: home.reason, retry: () => this.loadHome() });
+    if (home.kind === 'error') return renderState<AcademyKey>(this, { kind: 'error', textKey: home.reason, retry: () => void askAgain(this, 'h2', () => this.loadHome()) });
     return isEmpty(home.value) && home.value.certificateCount === 0 ? this.renderNothing(home.value) : this.renderPage(home.value);
   }
 
