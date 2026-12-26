@@ -1,5 +1,6 @@
 import type { ArticleReadingStore, RecordedReading, TicketReading } from '../../src/knowledge/application/ports/article-reading.store.js';
-import type { AnswerTally } from '../../src/knowledge/domain/article-reading.js';
+import { latestPerArticle } from '../../src/knowledge/domain/article-reading.js';
+import type { AnswerTally, ArticleReading } from '../../src/knowledge/domain/article-reading.js';
 import { canonicalUuid } from '../../src/shared/kernel/uuid.js';
 import { TenantRows } from '../in-memory/tenant-rows.js';
 
@@ -28,6 +29,11 @@ export class InMemoryArticleReadingStore implements ArticleReadingStore {
       if (row.contactId === contactId && row.productId === productId && row.readAt >= from && row.readAt <= until) this.rows.set(row.id, { ...row, ticketIds: [...new Set([...row.ticketIds, ticketId])] });
     }
     return Promise.resolve();
+  }
+
+  latestOf(contactId: string, productId: string, limit: number): Promise<readonly ArticleReading[]> {
+    const latest = latestPerArticle(this.of(contactId, productId)).slice(0, limit);
+    return Promise.resolve(latest.map(({ articleId, place, readAt, resolved }) => ({ articleId, place, readAt, resolved })));
   }
 
   ofTicket(ticketId: string): Promise<readonly TicketReading[]> {

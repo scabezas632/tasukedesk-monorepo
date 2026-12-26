@@ -1,6 +1,6 @@
 import { Controller, Delete, Get, HttpCode, Param, UseGuards } from '@nestjs/common';
-import { readerDataListSchema, ticketArticleReadingListSchema } from '@tasuke/contracts';
-import type { ReaderDataList, TicketArticleReadingList } from '@tasuke/contracts';
+import { contactArticleReadingListSchema, readerDataListSchema, ticketArticleReadingListSchema } from '@tasuke/contracts';
+import type { ContactArticleReadingList, ReaderDataList, TicketArticleReadingList } from '@tasuke/contracts';
 import { z } from 'zod';
 import type { AgentActorRef } from '../../../identity/application/actor-ref.assembler.js';
 import { AgentAuthGuard, CurrentActor } from '../../../identity/infrastructure/http/agent-auth.guard.js';
@@ -8,7 +8,7 @@ import { ApiNoContent } from '../../../shared/infrastructure/http/openapi/api-no
 import { ApiOk } from '../../../shared/infrastructure/http/openapi/api-ok.decorator.js';
 import { ApiProblems } from '../../../shared/infrastructure/http/openapi/api-problems.decorator.js';
 import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
-import { EraseReader, ListReaderData, ListTicketReadings } from '../../application/article-readings.js';
+import { EraseReader, ListContactReadings, ListReaderData, ListTicketReadings } from '../../application/article-readings.js';
 
 const pathId = z.string().min(1).max(100);
 const ticketPath = z.object({ ticketId: pathId });
@@ -24,6 +24,7 @@ export class ArticleReadingsController {
   constructor(
     private readonly listReadings: ListTicketReadings,
     private readonly listData: ListReaderData,
+    private readonly listOfContact: ListContactReadings,
     private readonly eraseReader: EraseReader,
   ) {}
 
@@ -46,6 +47,18 @@ export class ArticleReadingsController {
   @ApiProblems(401, 403, 500)
   async reader(@Param({ schema: readerPath }) path: ReaderPath, @CurrentActor() actor: AgentActorRef): Promise<ReaderDataList> {
     return { items: (await this.listData.execute({ actor, contactId: path.contactId })).map((data) => ({ ...data })) };
+  }
+
+  /**
+   * The last ten articles the customer opened in each product where the caller has a role in Desk, each once, the last one first. Empty when they opened none there, and for whoever has no
+   * such role.
+   */
+  @Get('readers/:contactId/readings')
+  @UseGuards(AgentAuthGuard)
+  @ApiOk(contactArticleReadingListSchema)
+  @ApiProblems(401, 403, 500)
+  async ofReader(@Param({ schema: readerPath }) path: ReaderPath, @CurrentActor() actor: AgentActorRef): Promise<ContactArticleReadingList> {
+    return { items: (await this.listOfContact.execute({ actor, contactId: path.contactId })).map((reading) => ({ ...reading, readAt: reading.readAt.toISOString() })) };
   }
 
   /** Erases, for good, everything the academy of the product keeps of a customer. Whoever administers the product; nothing to erase is the same 204. */

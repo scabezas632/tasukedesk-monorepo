@@ -2284,19 +2284,25 @@
       }
     },
     "articleReadings": {
-      "title": "Lo que leyó, completó y aprobó",
-      "text": "Los artículos que abrió en el widget o en la academia, si le sirvieron, cuáles completó, los exámenes que hizo y sus certificados. Cada lectura y cada intento de examen se borran solos a los 12 meses; lo demás queda hasta que lo borres.",
+      "title": "En la academia",
+      "text": "Lo último que leyó en {product}, y si le sirvió.",
+      "completedMark": "Completado",
+      "retention": "Las lecturas se borran solas a los 12 meses.",
+      "keptText": "Lo que queda en {product}.",
+      "keptSummary": "Guarda {kept}.",
+      "keptOnly": "No quedan lecturas. Guarda {kept}.",
       "count": "{count} lectura | {count} lecturas",
       "completed": "{count} completado | {count} completados",
       "attempts": "{count} intento de examen | {count} intentos de examen",
       "passed": "{count} examen aprobado | {count} exámenes aprobados",
       "certificates": "{count} certificado | {count} certificados",
-      "erase": "Borrar",
+      "erase": "Borrar estos datos",
+      "eraseDataOf": "Borrar estos datos de {product}",
       "eraseOf": "Borrar lo que leyó, completó y aprobó en {product}",
       "question": "Se borra para siempre todo lo que la academia de {product} guarda de {name}: los artículos que abrió, sus respuestas, lo que completó, sus rutas, sus exámenes y sus certificados. Lo que leyó también deja de verse junto a sus tickets, que no cambian.",
       "confirm": "Borrar para siempre",
       "erased": "Se borró lo que la academia de {product} guardaba de {name}.",
-      "failed": "No pudimos leer qué guarda la academia de este contacto."
+      "failed": "No pudimos leer qué hizo este contacto en la academia."
     }
   },
   "config": {

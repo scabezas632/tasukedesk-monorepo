@@ -2284,19 +2284,25 @@
       }
     },
     "articleReadings": {
-      "title": "What they read, completed and passed",
-      "text": "The articles they opened in the widget or the academy, whether they helped, which they completed, the exams they took and their certificates. Each reading and each attempt at an exam is erased after 12 months; the rest stays until you erase it.",
+      "title": "In the academy",
+      "text": "What they read last in {product}, and whether it helped.",
+      "completedMark": "Completed",
+      "retention": "Readings are erased by themselves after 12 months.",
+      "keptText": "What is left in {product}.",
+      "keptSummary": "It keeps {kept}.",
+      "keptOnly": "No readings are left. It keeps {kept}.",
       "count": "{count} reading | {count} readings",
       "completed": "{count} completed | {count} completed",
       "attempts": "{count} exam attempt | {count} exam attempts",
       "passed": "{count} exam passed | {count} exams passed",
       "certificates": "{count} certificate | {count} certificates",
-      "erase": "Erase",
+      "erase": "Erase this data",
+      "eraseDataOf": "Erase this data of {product}",
       "eraseOf": "Erase what they read, completed and passed in {product}",
       "question": "Everything the academy of {product} keeps of {name} is erased for good: the articles they opened, their answers, what they completed, their learning paths, their exams and their certificates. What they read is also gone from their tickets, which do not change.",
       "confirm": "Erase for good",
       "erased": "What the academy of {product} kept of {name} was erased.",
-      "failed": "We could not read what the academy keeps of this contact."
+      "failed": "We could not read what this contact did in the academy."
     }
   },
   "config": {

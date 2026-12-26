@@ -6,6 +6,9 @@ export const TICKET_OPENED_AFTER_MS = 24 * HOUR_MS;
 /** ADR-0170 §10, decided by the owner on 2026-12-24: what a customer read is forgotten twelve months later. */
 export const READING_RETENTION_SECONDS = 365 * 24 * 60 * 60;
 
+/** ADR-0170 §10: how many of the last articles a person opened in a product the page of a contact tells. */
+export const READINGS_OF_CONTACT = 10;
+
 /** The start of the hour a moment is in: how many times an article was shown is counted by the hour. */
 export const hourOf = (at: Date): Date => new Date(Math.floor(at.getTime() / HOUR_MS) * HOUR_MS);
 

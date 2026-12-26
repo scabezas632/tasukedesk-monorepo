@@ -1051,6 +1051,9 @@ rutas están en [04](04-casos-de-uso.md).
   las 24 horas anteriores en ese producto. Vale para cualquier canal y para un ticket de seguimiento, no para una solicitud
   interna ni para el que nace al mover o dividir otro. Lo que leyó en la academia también cuenta, y el ticket dice qué
   respondió con las palabras de cada pregunta. Lo ve quien puede leer el ticket; un rol solo en Dojo, nunca.
+- **En la ficha del contacto.** Los últimos diez artículos que abrió en cada producto, cada uno una vez y como lo abrió la
+  última vez, con su respuesta y si lo completó. Lo ve quien tiene un rol en Desk en ese producto, también `VIEWER`; un rol
+  solo en Dojo, nunca (§10, decidido por el dueño del producto, 2026-12-25).
 - **Indicadores (§3 y §4).** Los ve quien publica, desde Editor, por artículo y en total, en un periodo de hasta 366 días:
   - **Mostrado:** cada artículo, una vez por consulta que se escribe. Es una cuenta por artículo y hora
     (`ArticleShowingStore`), que no dice a quién.

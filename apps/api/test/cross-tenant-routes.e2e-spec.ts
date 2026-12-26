@@ -194,6 +194,7 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   // ADR-0170 §4, §10: what B's customer read is neither told, counted nor erased from A, whose attacker's forged role names B's product.
   'GET /v1/knowledge/tickets/{ticketId}/readings': (_, b) => [answering(probe('attacker', 'GET', `/v1/knowledge/tickets/${b.ticketId}/readings`, 200), { items: [] })],
   'GET /v1/knowledge/readers/{contactId}': (_, b) => [answering(probe('attacker', 'GET', `/v1/knowledge/readers/${b.contactId}`, 200), { items: [] })],
+  'GET /v1/knowledge/readers/{contactId}/readings': (_, b) => [answering(probe('attacker', 'GET', `/v1/knowledge/readers/${b.contactId}/readings`, 200), { items: [] })],
   'DELETE /v1/knowledge/products/{productId}/readers/{contactId}': (_, b) => [probe('attacker', 'DELETE', `/v1/knowledge/products/${b.productId}/readers/${b.contactId}`, 403)],
   // ADR-0170 §4: B's articles were shown and read, and nothing of it is counted from A.
   'GET /v1/knowledge/products/{productId}/indicators': (_, b) => [answering(probe('attacker', 'GET', `/v1/knowledge/products/${b.productId}/indicators?${AROUND_NOW}`, 200), NO_INDICATORS)],

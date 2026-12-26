@@ -4,7 +4,7 @@ import type { Binary } from '../../../shared/infrastructure/persistence/uuid-bin
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
 import type { ArticleReadingStore, RecordedReading, TicketReading } from '../../application/ports/article-reading.store.js';
 import { ReadingPlace } from '../../domain/article-reading.js';
-import type { AnswerTally } from '../../domain/article-reading.js';
+import type { AnswerTally, ArticleReading } from '../../domain/article-reading.js';
 import type { ArticleReadingDoc } from './article-reading.schema.js';
 
 const NONE: AnswerTally = { opened: 0, resolved: 0, unresolved: 0 };
@@ -24,6 +24,19 @@ export class MongoArticleReadingStore implements ArticleReadingStore {
 
   async linkTicket({ ticketId, productId, contactId, from, until }: Parameters<ArticleReadingStore['linkTicket']>[0]): Promise<void> {
     await this.readings.updateMany({ contactId: toBinary(contactId), productId: toBinary(productId), readAt: { $gte: from, $lte: until } }, { $addToSet: { ticketIds: toBinary(ticketId) } });
+  }
+
+  async latestOf(contactId: string, productId: string, limit: number): Promise<readonly ArticleReading[]> {
+    const [contact, product] = [canonicalUuid(contactId), canonicalUuid(productId)];
+    if (contact === undefined || product === undefined) return [];
+    // The first sort follows the index of one person's readings in a product, so the server cuts the list and no reading travels to be left out here.
+    const rows = await this.readings.driver.aggregate<{ _id: Binary; place: ReadingPlace; readAt: Date; resolved: boolean | null }>({ contactId: toBinary(contact), productId: toBinary(product) }, [
+      { $sort: { articleId: -1, readAt: -1 } },
+      { $group: { _id: '$articleId', place: { $first: '$place' }, readAt: { $first: '$readAt' }, resolved: { $first: '$resolved' } } },
+      { $sort: { readAt: -1, _id: -1 } },
+      { $limit: limit },
+    ]);
+    return rows.map(({ _id, place, readAt, resolved }) => ({ articleId: fromBinary(_id), place, readAt, resolved }));
   }
 
   async ofTicket(ticketId: string): Promise<readonly TicketReading[]> {

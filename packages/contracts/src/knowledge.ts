@@ -590,6 +590,16 @@ export type TicketArticleReading = z.infer<typeof ticketArticleReadingSchema>;
 export const ticketArticleReadingListSchema = z.object({ items: z.array(ticketArticleReadingSchema) }).meta({ id: 'TicketArticleReadingList' });
 export type TicketArticleReadingList = z.infer<typeof ticketArticleReadingListSchema>;
 
+/**
+ * ADR-0170 §10: the last articles a person opened in a product, for anybody with a role in Desk in it. `completed`: the academy has the article as completed by them in that product.
+ */
+export const contactArticleReadingSchema = ticketArticleReadingSchema.extend({ productId: id, completed: z.boolean() }).meta({ id: 'ContactArticleReading' });
+export type ContactArticleReading = z.infer<typeof contactArticleReadingSchema>;
+
+/** Ten at most in each product, all in one list, the last one first. */
+export const contactArticleReadingListSchema = z.object({ items: z.array(contactArticleReadingSchema) }).meta({ id: 'ContactArticleReadingList' });
+export type ContactArticleReadingList = z.infer<typeof contactArticleReadingListSchema>;
+
 const tally = z.int().min(0);
 /**
  * ADR-0170 §10: how much the academy of a product keeps of a person: what they opened (`readings`) and the `attempts` they made at exams, each forgotten after twelve months; and the articles

@@ -106,7 +106,8 @@
   que busca un agente con «Insertar artículo», que puede nombrar a un cliente.
 - La academia guarda de cada cliente qué artículo abrió, dónde, cuándo y si le sirvió, durante **12 meses**. El widget se lo
   avisa bajo las sugerencias, y la academia, en su inicio y arriba de cada artículo. Lo ve quien puede leer el ticket que
-  abrió después. El administrador del producto puede borrarlo antes, desde la ficha del contacto, y la auditoría guarda ese
+  abrió después y, en la ficha del contacto, quien tiene un rol en Desk en ese producto (un rol solo en Dojo, nunca). El
+  administrador del producto puede borrarlo antes, desde esa ficha, y la auditoría guarda ese
   borrado solo con ids ([ADR-0170](adr/0170-academia-para-clientes.md) §10).
   - Los indicadores se calculan con esas lecturas, así que lo borrado deja de contar. Cuántas veces se mostró un artículo se
     guarda aparte, como una cuenta por hora sin ningún dato de la persona, y también se borra a los 12 meses.

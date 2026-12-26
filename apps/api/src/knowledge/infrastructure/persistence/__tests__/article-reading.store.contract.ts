@@ -134,6 +134,26 @@ export function articleReadingStoreContract(make: () => Promise<ArticleReadingWo
     });
   });
 
+  it('tells the last articles one person opened in a product, each once as they opened it last, the newest first, up to a limit', async () => {
+    await read(KEYS, '09:00', { place: 'ACADEMY', resolved: true });
+    await read(INVITE, '09:05', { resolved: false });
+    await read(KEYS, '09:10'); // the same article in the other place, opened later: that is the one told
+    await read(INVITE, '09:20', { contactId: BETO });
+    await read(INVITE, '09:30', { productId: OTHER_PRODUCT });
+    await read(id('a3'), '08:00');
+    const latest = (contactId = ANA, limit = 10) => world.readings.latestOf(contactId, PRODUCT, limit);
+    expect(await latest(ANA.toUpperCase())).toEqual([
+      { articleId: KEYS, place: 'REQUEST', readAt: at('09:10'), resolved: null },
+      { articleId: INVITE, place: 'REQUEST', readAt: at('09:05'), resolved: false },
+      { articleId: id('a3'), place: 'REQUEST', readAt: at('08:00'), resolved: null },
+    ]);
+    expect((await latest(ANA, 2)).map((reading) => reading.articleId)).toEqual([KEYS, INVITE]);
+    expect((await world.readings.latestOf(ANA, OTHER_PRODUCT.toUpperCase(), 10)).map((reading) => reading.readAt)).toEqual([at('09:30')]);
+    expect(await latest('nada')).toEqual([]);
+    expect(await world.readings.latestOf(ANA, 'nada', 10)).toEqual([]);
+    expect(await inTenant(OTHER_TENANT_ID, () => latest())).toEqual([]);
+  });
+
   it('never crosses an organization', async () => {
     await read(KEYS, '09:00');
     await inTenant(OTHER_TENANT_ID, () => opened(TICKET, '09:10'));

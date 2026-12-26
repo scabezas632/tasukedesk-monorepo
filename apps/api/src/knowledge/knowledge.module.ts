@@ -37,7 +37,7 @@ import { CountShownArticles, GetArticleIndicators } from './application/article-
 import { ListArticleLinks } from './application/article-links.js';
 import { GetArticle, GetArticleVersion, ListArticles, ListArticleVersions, ListKnowledgeTopics } from './application/article-reading.js';
 import type { ArticleReadingDeps } from './application/article-reading.js';
-import { EraseReader, LinkReadingsToTicket, ListReaderData, ListTicketReadings, RecordArticleReading } from './application/article-readings.js';
+import { EraseReader, LinkReadingsToTicket, ListContactReadings, ListReaderData, ListTicketReadings, RecordArticleReading } from './application/article-readings.js';
 import { ChangeArticleReview, ListKnowledgeAuthors, RenewArticle } from './application/article-review.js';
 import { ArchiveArticle, CreateArticle, DiscardArticleDraft, PublishArticle, RestoreArticle, SaveArticleDraft } from './application/article-writing.js';
 import type { ArticleWritingDeps } from './application/article-writing.js';
@@ -451,6 +451,11 @@ class KnowledgeHandlerRegistration implements OnModuleInit {
       provide: ListTicketReadings,
       useFactory: (readings: ArticleReadingStore, articles: ArticleRepository, versions: ArticleVersionRepository) => new ListTicketReadings({ readings, articles, versions }),
       inject: [ARTICLE_READING_STORE, ARTICLE_REPOSITORY, ARTICLE_VERSION_REPOSITORY],
+    },
+    {
+      provide: ListContactReadings,
+      useFactory: (readings: ArticleReadingStore, progress: LearningProgressStore, articles: ArticleRepository, versions: ArticleVersionRepository) => new ListContactReadings({ readings, progress, articles, versions }),
+      inject: [ARTICLE_READING_STORE, LEARNING_PROGRESS_STORE, ARTICLE_REPOSITORY, ARTICLE_VERSION_REPOSITORY],
     },
     {
       provide: ListReaderData,

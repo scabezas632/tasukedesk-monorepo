@@ -32,6 +32,8 @@ export interface ArticleReadingStore {
   record(reading: RecordedReading): Promise<void>;
   /** The customer opened a ticket after what they read in these moments, both included. Said again, it changes nothing. */
   linkTicket(ticket: { readonly ticketId: string; readonly productId: string; readonly contactId: string; readonly from: Date; readonly until: Date }): Promise<void>;
+  /** The articles the person opened in the product, each once, as they opened it last, the newest first: `limit` at most. */
+  latestOf(contactId: string, productId: string, limit: number): Promise<readonly ArticleReading[]>;
   /** What was read before the ticket, the newest first. */
   ofTicket(ticketId: string): Promise<readonly TicketReading[]>;
   /** What the customers read of the product in the period, by article; one nobody read is not named. The `tickets` of the whole count each one once, whatever was read in a request before it. */

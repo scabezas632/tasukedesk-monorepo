@@ -1,10 +1,16 @@
-import { articleImageSchema, articleIndicatorsSchema, contactListSchema, customerArticleSchema, customerFormSchema, knowledgeSettingsSchema, offeredArticleListSchema, readerDataListSchema, ticketArticleReadingListSchema } from '@tasuke/contracts';
+import { articleImageSchema, articleIndicatorsSchema, contactArticleReadingListSchema, contactListSchema, customerArticleSchema, customerFormSchema, knowledgeSettingsSchema, offeredArticleListSchema, readerDataListSchema, ticketArticleReadingListSchema } from '@tasuke/contracts';
 import sharp from 'sharp';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { GrantKnowledgeRole } from '../src/identity/application/grant-knowledge-role.js';
+import { GrantProductRole } from '../src/identity/application/grant-product-role.js';
+import { RegisterAgent } from '../src/identity/application/register-agent.js';
+import type { AgentTokenIssuer } from '../src/identity/application/ports/agent-tokens.js';
+import { AGENT_TOKENS } from '../src/identity/identity.tokens.js';
 import { SetTenantAdmin } from '../src/identity/application/set-tenant-admin.js';
 import { fromBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
 import { academyWorld } from './support/academy-world.js';
 import { expectOk } from './support/result.js';
+import { TEST_TENANT_ID } from './support/tenant.js';
 import { UNKNOWN, admin } from './support/ticketing-world.js';
 import type { Headers } from './support/ticketing-world.js';
 
@@ -131,6 +137,32 @@ describe('the articles suggested in the widget (ADR-0170 §4)', () => {
       for (const outsider of [editor, w.agent(w.bob)]) expect(await ofTicket(outsider, ticketId)).toEqual([]);
       expect(await ofTicket(w.agent(w.ada), UNKNOWN)).toEqual([]);
       await w.as(w.http.get(`/v1/knowledge/tickets/${ticketId}/readings`), customer).expect(401);
+    });
+
+    it('is told on the page of the contact to anybody with a role in Desk in the product, and to nobody else', async () => {
+      const agent = async (name: string, grant: (agentId: string) => Promise<unknown> = () => Promise.resolve()): Promise<Headers> => {
+        const { agentId } = expectOk(await w.app.get(RegisterAgent).execute({ actor: admin, displayName: name }));
+        await grant(agentId);
+        return { Authorization: `Bearer ${(await w.app.get<AgentTokenIssuer>(AGENT_TOKENS).issue(agentId, TEST_TENANT_ID)).accessToken}` };
+      };
+      const viewer = await agent('Vera Viewer', async (agentId) => expectOk(await w.app.get(GrantProductRole).execute({ actor: admin, agentId, productId: w.productA, role: 'VIEWER' })));
+      const dojoOnly = await agent('Dora Dojo', async (agentId) => expectOk(await w.app.get(GrantKnowledgeRole).execute({ actor: admin, agentId, productId: w.productA, role: 'AUTHOR' })));
+      const nobody = await agent('Nora Nobody');
+      const ofContact = async (who: Headers, contactId: string) => contactArticleReadingListSchema.parse((await w.as(w.http.get(`/v1/knowledge/readers/${contactId}/readings`), who).expect(200)).body).items;
+
+      const id = await published();
+      const customer = await w.customer();
+      await reading(customer, id, { resolved: false }).expect(204);
+      await w.as(w.http.put(`/v1/me/articles/${id}/completion`), customer).send({ number: 1 }).expect(200);
+      const { contactId } = await opens(customer);
+
+      for (const who of [viewer, w.agent(w.ada), boss]) {
+        expect(await ofContact(who, contactId)).toMatchObject([{ productId: w.productA, articleId: id, title: 'Cambiar la clave', place: 'REQUEST', resolved: false, published: true, completed: true }]);
+      }
+      for (const outsider of [dojoOnly, editor, w.agent(w.bob), nobody]) expect(await ofContact(outsider, contactId)).toEqual([]);
+      expect(await ofContact(viewer, UNKNOWN)).toEqual([]);
+      for (const who of [customer, w.service(w.serviceKeyA)]) await w.as(w.http.get(`/v1/knowledge/readers/${contactId}/readings`), who).expect(401);
+      expect(await kept(viewer, contactId)).toEqual([]); // how much is kept is still the administrator's
     });
 
     it('is kept only of what they could read, and says where', async () => {

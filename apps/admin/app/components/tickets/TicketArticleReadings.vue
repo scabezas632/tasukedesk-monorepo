@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, useId, watch } from 'vue';
 import type { TicketArticleReading } from '@tasuke/sdk';
+import { answerOf, markOf } from '../../utils/article-readings';
 import { formatRecentDateTime } from '../../utils/format';
 import UiIcon from '../ui/UiIcon.vue';
 
@@ -20,13 +21,6 @@ watch(
   () => (open.value = false),
 );
 const unsolved = computed(() => props.items.filter((item) => item.resolved === false).length);
-
-const answer = ({ place, resolved, published }: TicketArticleReading): string => {
-  const words = t(`tickets.detail.articleReadings.${place === 'ACADEMY' ? 'academy' : 'answer'}.${resolved === null ? 'none' : resolved ? 'yes' : 'no'}`);
-  return published ? words : t('tickets.detail.articleReadings.unpublished', { answer: words });
-};
-const mark = ({ resolved }: TicketArticleReading) =>
-  resolved === null ? ({ icon: 'minus', tone: 'none' } as const) : resolved ? ({ icon: 'check', tone: 'success' } as const) : ({ icon: 'triangle-alert', tone: 'warning' } as const);
 </script>
 
 <template>
@@ -100,11 +94,11 @@ const mark = ({ resolved }: TicketArticleReading) =>
           <span class="ticket-readings__mark">
             <UiIcon
               class="ticket-readings__icon"
-              :class="`ticket-readings__icon--${mark(item).tone}`"
-              :name="mark(item).icon"
+              :class="`ticket-readings__icon--${markOf(item.resolved).tone}`"
+              :name="markOf(item.resolved).icon"
               :size="16"
             />
-            <span data-part="article-reading-answer">{{ answer(item) }}</span>
+            <span data-part="article-reading-answer">{{ answerOf(item, t) }}</span>
           </span>
         </span>
         <span

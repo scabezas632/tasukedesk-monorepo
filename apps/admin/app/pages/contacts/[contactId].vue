@@ -3,7 +3,7 @@ import { computed, shallowRef, watch } from 'vue';
 import type { Contact, TicketList, TicketListItem } from '@tasuke/sdk';
 import type { RouteLocationRaw } from 'vue-router';
 import ConfigPage from '../../components/config/ConfigPage.vue';
-import ContactArticleReadings from '../../components/contacts/ContactArticleReadings.vue';
+import ContactAcademyCard from '../../components/contacts/ContactAcademyCard.vue';
 import InboxTable from '../../components/inbox/InboxTable.vue';
 import FollowButton from '../../components/subscriptions/FollowButton.vue';
 import UiButton from '../../components/ui/UiButton.vue';
@@ -11,7 +11,7 @@ import UiState from '../../components/ui/UiState.vue';
 import { historyQuery } from '../../utils/contacts';
 import { useProductDirectories } from '../../composables/useProductDirectories';
 import { EMPTY_DIRECTORY, createLookup } from '../../utils/directory';
-import { administersProduct } from '../../utils/navigation';
+import { administersProduct, memberOfProduct } from '../../utils/navigation';
 import { platformScreenState } from '../../utils/platform-screen';
 import { problemCode } from '../../utils/problem';
 import { createTicketListStore } from '../../utils/ticket-list-store';
@@ -23,8 +23,8 @@ definePageMeta({ validate: (route) => typeof route.params.contactId === 'string'
 /**
  * One contact of the directory (ADR-0057): their name, their company and, only when the API gave it to this agent, their e-mail; then the history of the tickets the agent may read, in every
  * product they work in (§4: a specialist sees the ones escalated to their teams). Without the e-mail the page has no place for it at all. The name stays out of the title of the document,
- * which the browser keeps in its history. ADR-0140 §1: «Seguir» / «Dejar de seguir» sits in the header. ADR-0170 §10: who administers a product sees, after the history, what its academy
- * keeps of the contact, to erase it.
+ * which the browser keeps in its history. ADR-0140 §1: «Seguir» / «Dejar de seguir» sits in the header. ADR-0170 §10: after the history, what the contact read in the academy of each product where
+ * the agent has a role, and, for who administers it, the erasure of what is kept.
  */
 const { t } = useI18n();
 const route = useRoute();
@@ -47,7 +47,11 @@ const screen = computed(() =>
   }),
 );
 
-const administered = computed(() => productList.value.filter((product) => agent.value !== undefined && administersProduct(agent.value, product.id)));
+/** The products whose academy this agent may be told of, and in which of them they may also erase it. */
+const academies = computed(() => {
+  const me = agent.value;
+  return me === undefined ? [] : productList.value.filter((product) => memberOfProduct(me, product.id)).map(({ id, name }) => ({ id, name, administered: administersProduct(me, id) }));
+});
 
 type Store = ReturnType<typeof createTicketListStore<TicketListItem>>;
 const store = shallowRef<Store>();
@@ -200,11 +204,11 @@ const retry = (): Promise<unknown> => Promise.all([me.refresh(), contact.refresh
           </div>
         </template>
       </section>
-      <ContactArticleReadings
+      <ContactAcademyCard
         v-if="shown"
         :contact-id="shown.id"
         :name="shown.displayName"
-        :products="administered"
+        :products="academies"
       />
     </ConfigPage>
   </div>

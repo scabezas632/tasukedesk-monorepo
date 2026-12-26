@@ -535,7 +535,12 @@ La academia suma datos nuevos de cada persona: avance, intentos, votos y certifi
     - **Nunca lleva el correo.** Si el producto no manda un nombre, o manda un correo en su lugar, la persona aparece sin él.
     - Con el token de un grupo se ve lo de cada producto activo que lo encendió.
     - Encenderlo o apagarlo queda en la auditoría; leerlo, no.
-- **El panel no muestra las respuestas de nadie.** De cada pregunta dice cuánta gente la falla, sin nombres.
+- **El panel no muestra lo que respondió cada persona en un examen.** De cada pregunta dice cuánta gente la falla, sin
+  nombres.
+- **Lo que leyó una persona se ve en su ficha en Contactos** *(decidido por el dueño del producto, 2026-12-25)*: lo ve
+  cualquiera con un rol en Desk en ese producto, también de solo lectura, como junto a un ticket. Son los últimos diez
+  artículos que abrió, cada uno con su respuesta y si lo completó. Un rol solo en Dojo, nunca. Cuánto se guarda y el borrado
+  siguen siendo del administrador del producto.
 - **Borrado desde la primera versión:** el administrador del producto puede eliminar todo lo que la academia guarda de
   una persona. Hace falta por la Ley 21.719 y porque Tasuke Desk todavía no sabe borrar un contacto.
 - **Quien abre un artículo aparece en los Contactos de ese producto** *(decidido por el dueño del producto,

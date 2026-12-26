@@ -115,6 +115,10 @@ describe('the articles of Dojo (ADR-0170 §1)', () => {
     api.stub('GET', `/v1/knowledge/readers/${contact}`, { status: 200, body: kept });
     expect(await (await send(jar, `/api/knowledge/readers/${contact}`)).json()).toEqual(kept);
 
+    const opened = { items: [{ productId: PRODUCT, articleId: ARTICLE, title: 'Cambiar la clave', place: 'ACADEMY', readAt: '2026-12-24T12:00:00.000Z', resolved: true, published: true, completed: true }] };
+    api.stub('GET', `/v1/knowledge/readers/${contact}/readings`, { status: 200, body: opened });
+    expect(await (await send(jar, `/api/knowledge/readers/${contact}/readings`)).json()).toEqual(opened);
+
     const path = `/v1/knowledge/products/${PRODUCT}/readers/${contact}`;
     api.stub('DELETE', path, { status: 204 });
     expect((await mutate(jar, 'DELETE', `/api/knowledge/products/${PRODUCT}/readers/${contact}`)).status).toBe(204);
@@ -123,6 +127,7 @@ describe('the articles of Dojo (ADR-0170 §1)', () => {
     api.clearCalls();
     expect((await send(jar, '/api/knowledge/tickets/OBR-1/readings')).status).toBe(422);
     expect((await send(jar, '/api/knowledge/readers/ana@example.test')).status).toBe(422);
+    expect((await send(jar, '/api/knowledge/readers/ana@example.test/readings')).status).toBe(422);
     expect((await mutate(jar, 'DELETE', `/api/knowledge/products/${PRODUCT}/readers/ana`)).status).toBe(422);
     expect(api.calls).toHaveLength(0);
   });

@@ -184,7 +184,9 @@ solo su nombre, sus temas y su marca.
 | Borrar lo que se guarda de lo que leyó, completó y aprobó una persona, con sus certificados, desde su ficha en Contactos | ❌ | ❌ | ❌ | ✅ | ❌ |
 
 Lo que un cliente leyó antes de abrir un ticket, en el widget o en la academia, se ve junto al ticket, en Desk: lo ve quien
-puede leer el ticket, y un rol en Dojo no alcanza.
+puede leer el ticket, y un rol en Dojo no alcanza. En la ficha del contacto en Contactos se ven además los últimos
+artículos que abrió: los ve cualquiera con un rol en Desk en ese producto, también de solo lectura; un rol solo en Dojo,
+no. Borrarlo sigue siendo del administrador del producto.
 
 Los clientes del producto leen todo lo publicado, artículos y rutas, sin otro permiso, en la academia y en las sugerencias
 del widget. Cada uno ve su propio avance. El de otra persona lo ve solo quien sigue la capacitación de su empresa: hace falta que

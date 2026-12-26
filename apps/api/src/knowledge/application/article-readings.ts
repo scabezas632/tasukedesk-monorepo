@@ -8,7 +8,7 @@ import type { IdGenerator } from '../../shared/kernel/id-generator.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
-import { latestPerArticle, TICKET_OPENED_AFTER_MS } from '../domain/article-reading.js';
+import { latestPerArticle, READINGS_OF_CONTACT, TICKET_OPENED_AFTER_MS } from '../domain/article-reading.js';
 import type { ArticleReading, ReadingPlace } from '../domain/article-reading.js';
 import { ArticleNotAllowedError, ArticleNotFoundError } from '../domain/article.errors.js';
 import type { ArticleRepository, ArticleVersionRepository } from '../domain/article.repository.js';
@@ -82,16 +82,57 @@ export class ListTicketReadings {
   async execute({ actor, ticketId }: { readonly actor: ActorRef; readonly ticketId: string }): Promise<readonly ReadBeforeTicket[]> {
     if (actor.type !== 'AGENT') return [];
     const readings = latestPerArticle((await this.deps.readings.ofTicket(ticketId)).filter(({ productId }) => roleIn(actor, productId).isSome()));
-    const told = await Promise.all(readings.map((reading) => this.told(reading)));
+    const told = await Promise.all(readings.map((reading) => titled(this.deps, reading)));
     return told.filter((reading) => reading !== undefined);
   }
+}
 
-  private async told({ articleId, place, readAt, resolved }: ArticleReading): Promise<ReadBeforeTicket | undefined> {
-    const article = await this.deps.articles.findById(articleId);
-    if (article.isNone()) return undefined;
-    const { published } = article.unwrap();
-    const title = (published ?? (await this.deps.versions.listOf(articleId))[0])?.content.title;
-    return title === undefined ? undefined : { articleId, title, place, readAt, resolved, published: published !== null };
+/** A reading with what its article is called and whether it is still read; nothing for an article that no longer exists. */
+async function titled(
+  deps: { readonly articles: Pick<ArticleRepository, 'findById'>; readonly versions: Pick<ArticleVersionRepository, 'listOf'> },
+  { articleId, place, readAt, resolved }: ArticleReading,
+): Promise<ReadBeforeTicket | undefined> {
+  const article = await deps.articles.findById(articleId);
+  if (article.isNone()) return undefined;
+  const { published } = article.unwrap();
+  const title = (published ?? (await deps.versions.listOf(articleId))[0])?.content.title;
+  return title === undefined ? undefined : { articleId, title, place, readAt, resolved, published: published !== null };
+}
+
+export interface ReadByContact extends ReadBeforeTicket {
+  readonly productId: string;
+  /** Whether the academy has it as completed by them in that product. */
+  readonly completed: boolean;
+}
+
+/**
+ * ADR-0170 §10, decided by the owner of the product on 2026-12-25: what a person read in the academy of a product, on their page, for anybody with a role in Desk in that product, as next to
+ * a ticket. A role in Dojo alone never tells it, and the store is asked only about the products of those roles. It answers nothing, never an error, so nobody learns whether the person or a
+ * reading exists. The counts and the erasure stay with who administers the product.
+ */
+export class ListContactReadings {
+  constructor(
+    private readonly deps: {
+      readonly readings: Pick<ArticleReadingStore, 'latestOf'>;
+      readonly progress: Pick<LearningProgressStore, 'of'>;
+      readonly articles: Pick<ArticleRepository, 'findById'>;
+      readonly versions: Pick<ArticleVersionRepository, 'listOf'>;
+    },
+  ) {}
+
+  async execute(query: { readonly actor: ActorRef; readonly contactId: string }): Promise<readonly ReadByContact[]> {
+    const { actor } = query;
+    const contactId = canonicalUuid(query.contactId);
+    if (actor.type !== 'AGENT' || contactId === undefined) return [];
+    const told = await Promise.all(actor.memberships.map(({ productId }) => this.inProduct(contactId, productId)));
+    return told.flat().sort((a, b) => b.readAt.getTime() - a.readAt.getTime());
+  }
+
+  private async inProduct(contactId: string, productId: string): Promise<readonly ReadByContact[]> {
+    const readings = await this.deps.readings.latestOf(contactId, productId, READINGS_OF_CONTACT);
+    if (readings.length === 0) return [];
+    const [{ articles: completed }, told] = await Promise.all([this.deps.progress.of(contactId, [productId]), Promise.all(readings.map((reading) => titled(this.deps, reading)))]);
+    return told.filter((reading) => reading !== undefined).map((reading) => ({ productId, ...reading, completed: completed.has(reading.articleId) }));
   }
 }
 

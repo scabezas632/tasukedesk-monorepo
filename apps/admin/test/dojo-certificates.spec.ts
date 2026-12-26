@@ -93,6 +93,6 @@ test('a learning path gives its certificate to whoever had completed it, and the
   await picture(page, 'dojo-path-certificate');
 
   await part(page, 'completer').getByRole('link', { name: 'Ana Rojas' }).click();
-  await expect(part(page, 'kept-readings')).toContainText(message('contacts.articleReadings.certificates', { count: 1 }, 1));
+  await expect(part(page, 'academy-kept')).toContainText(message('contacts.articleReadings.certificates', { count: 1 }, 1));
   await picture(page, 'contact-certificates');
 });

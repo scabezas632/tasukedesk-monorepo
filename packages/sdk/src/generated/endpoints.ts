@@ -151,6 +151,7 @@ import type {
   ConnectSlackAppRequest,
   ConnectZendeskRequest,
   Contact,
+  ContactArticleReadingList,
   ContactDirectoryListParams,
   ContactList,
   CreateApiKeyRequest,
@@ -5603,6 +5604,27 @@ export const getArticleReadingsReaderUrl = (contactId: string,) => {
 export const articleReadingsReader = async (contactId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<ReaderDataList> => {
 
   return tasukeFetch<ReaderDataList>(getArticleReadingsReaderUrl(contactId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getArticleReadingsOfReaderUrl = (contactId: string,) => {
+
+
+
+
+  return `/v1/knowledge/readers/${encodeURIComponent(String(contactId))}/readings`
+}
+
+export const articleReadingsOfReader = async (contactId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<ContactArticleReadingList> => {
+
+  return tasukeFetch<ContactArticleReadingList>(getArticleReadingsOfReaderUrl(contactId),
   {
     ...options,
     method: 'GET'

@@ -62,7 +62,9 @@ beforeEach(() => {
       return Promise.resolve(undefined);
     }
     if (url === '/api/me/slack-direct-messages') return Promise.resolve({ status: 'ORGANIZATION_OFF' });
-    if (url === `/api/knowledge/readers/${CONTACT}`) return Promise.resolve({ items: [{ productId: 'p1', readings: 2 }] });
+    if (url === `/api/knowledge/readers/${CONTACT}/readings`) return Promise.resolve({ items: [{ productId: 'p1', articleId: 'a1', title: 'Cambiar la clave', place: 'ACADEMY', readAt: '2026-12-24T12:00:00.000Z', resolved: true, published: true, completed: false }] });
+    if (url === `/api/knowledge/readers/${CONTACT}`) return Promise.resolve({ items: [{ productId: 'p1', readings: 2, completed: 0, passed: 0, attempts: 0, certificates: 0 }] });
+    if (url.startsWith('/api/knowledge/readers/')) return Promise.resolve({ items: [] });
     const queue = url === '/api/tickets' ? listOutcome : contactOutcome;
     const next = queue.shift();
     return Promise.resolve().then(() => (next === undefined ? (url === '/api/tickets' ? { items: [], nextCursor: null } : jane) : next()));
@@ -135,17 +137,21 @@ describe('the page of a contact', () => {
     wrapper.unmount();
   });
 
-  it('tells what the academy keeps of the contact to who administers a product, and asks nothing for the rest (ADR-0170 §10)', async () => {
-    const asked = () => calls.filter((call) => call.url === `/api/knowledge/readers/${CONTACT}`);
+  it('tells what the contact read in the academy to any role in Desk, and what is kept only to who administers the product (ADR-0170 §10)', async () => {
+    const asked = (path: string) => calls.filter((call) => call.url === `/api/knowledge/readers/${CONTACT}${path}`);
     const member = mountPage();
     await flushPromises();
-    expect(asked()).toEqual([]);
+    expect([asked('/readings').length, asked('').length]).toEqual([1, 0]);
+    expect(member.get('[data-part="contact-academy"]').text()).toContain('Cambiar la clave');
+    expect(member.find('[data-part="academy-erase"]').exists()).toBe(false);
     member.unmount();
+    calls = [];
     agent.value = { platformAdmin: false, memberships: [{ productId: 'p1', role: 'PRODUCT_ADMIN' }] };
     const wrapper = mountPage();
     await flushPromises();
-    expect(asked()).toHaveLength(1);
-    expect(wrapper.get('[data-part="contact-article-readings"]').text()).toContain('Producto Uno');
+    expect([asked('/readings').length, asked('').length]).toEqual([1, 1]);
+    expect(wrapper.get('[data-part="contact-academy"]').text()).toContain('Producto Uno');
+    expect(wrapper.find('[data-part="academy-erase"]').exists()).toBe(true);
     wrapper.unmount();
   });
 

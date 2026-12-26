@@ -16,7 +16,7 @@ import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-conte
 import { ArticleNotAllowedError, ArticleNotFoundError } from '../../domain/article.errors.js';
 import { Article } from '../../domain/article.js';
 import { Certificate } from '../../domain/certificate.js';
-import { EraseReader, LinkReadingsToTicket, ListReaderData, ListTicketReadings, READER_ERASED, RecordArticleReading } from '../article-readings.js';
+import { EraseReader, LinkReadingsToTicket, ListContactReadings, ListReaderData, ListTicketReadings, READER_ERASED, RecordArticleReading } from '../article-readings.js';
 import { KnowledgeAccessPolicy } from '../knowledge-access.policy.js';
 
 const id = (suffix: string): string => `00000000-0000-7000-8000-0000000000${suffix}`;
@@ -40,6 +40,7 @@ describe('what the customers read', () => {
   let record: RecordArticleReading;
   let link: LinkReadingsToTicket;
   let list: ListTicketReadings;
+  let ofContact: ListContactReadings;
   let kept: ListReaderData;
   let erase: EraseReader;
   /** Who each product got to know by what they read. */
@@ -79,6 +80,7 @@ describe('what the customers read', () => {
     record = new RecordArticleReading({ articles, customers: new FakeKnowledgeCustomers({ productIds: [PRODUCT], aliases: [] }), readers, readings, clock, ids });
     link = new LinkReadingsToTicket(readings);
     list = new ListTicketReadings({ readings, articles, versions });
+    ofContact = new ListContactReadings({ readings, progress, articles, versions });
     kept = new ListReaderData({ readings, progress, attempts, certificates, policy });
     erase = new EraseReader({ readings, progress, attempts, certificates, products, policy, events, unitOfWork: new InMemoryUnitOfWork(), contexts: contexts() });
   });
@@ -148,6 +150,70 @@ describe('what the customers read', () => {
         ['Archivado', false],
         ['Publicado', true],
       ]);
+    });
+  });
+
+  describe('on the page of the contact', () => {
+    const complete = (articleId: string, contactId = ANA, productId = PRODUCT): Promise<void> => progress.complete({ id: ids.next(), contactId, productId, articleId, number: 1, at: clock.now() });
+    const read = (actor: ActorRef, contactId = ANA) => ofContact.execute({ actor, contactId });
+    const both = (): ActorRef => ({ ...desk('AGENT'), memberships: [PRODUCT, OTHER_PRODUCT].map((productId) => ({ productId, role: 'AGENT' as const })) }) as ActorRef;
+
+    it.each<[string, ActorRef, boolean]>([
+      ['a reader of the product', desk('VIEWER'), true],
+      ['an agent of the product', desk('AGENT'), true],
+      ['a supervisor of the product', desk('SUPERVISOR'), true],
+      ['its administrator', desk('PRODUCT_ADMIN'), true],
+      ['the administrator of the organization without a role, with one in Dojo', dojo('EDITOR'), false],
+      ['an agent of another product', desk('PRODUCT_ADMIN', OTHER_PRODUCT), false],
+      ['the customer', customer(), false],
+    ])('are shown to %s: %#', async (_name, actor, shown) => {
+      await recorded({ articleId: (await published()).id });
+      expect((await read(actor)).map(({ title }) => title)).toEqual(shown ? ['Cambiar la clave'] : []);
+    });
+
+    it('asks the store only about the products where the agent has a role in Desk', async () => {
+      const asked: string[] = [];
+      const spied = new ListContactReadings({ readings: { latestOf: (contactId, productId, limit) => { asked.push(productId); return readings.latestOf(contactId, productId, limit); } }, progress, articles, versions });
+      for (const actor of [dojo('EDITOR'), customer()]) await spied.execute({ actor, contactId: ANA });
+      await spied.execute({ actor: desk('VIEWER'), contactId: ANA });
+      expect(asked).toEqual([PRODUCT]);
+    });
+
+    it('tells each with its product, title, place, moment, answer, whether it is published and whether they completed it, the newest first', async () => {
+      const [keys, other] = [await published(), await published('De otro producto', OTHER_PRODUCT)];
+      await recorded({ articleId: keys.id, resolved: false });
+      clock.advance({ seconds: 30 });
+      await recorded({ actor: customer(ANA, OTHER_PRODUCT), articleId: other.id, place: 'ACADEMY', resolved: true });
+      await complete(keys.id);
+      await complete(other.id, BETO, OTHER_PRODUCT); // somebody else's completion is not theirs
+      expect(await read(both(), ANA.toUpperCase())).toEqual([
+        { productId: OTHER_PRODUCT, articleId: other.id, title: 'De otro producto', place: 'ACADEMY', readAt: new Date('2026-12-24T12:00:30.000Z'), resolved: true, published: true, completed: false },
+        { productId: PRODUCT, articleId: keys.id, title: 'Cambiar la clave', place: 'REQUEST', readAt: new Date('2026-12-24T12:00:00.000Z'), resolved: false, published: true, completed: true },
+      ]);
+    });
+
+    it('are ten at most in each product', async () => {
+      for (let n = 0; n < 12; n++) {
+        await recorded({ articleId: (await published(`Número ${n}`)).id });
+        clock.advance({ seconds: 1 });
+      }
+      await recorded({ actor: customer(ANA, OTHER_PRODUCT), articleId: (await published('Otro', OTHER_PRODUCT)).id });
+      const told = await read(both());
+      expect([told.filter((item) => item.productId === PRODUCT).length, told.filter((item) => item.productId === OTHER_PRODUCT).length]).toEqual([10, 1]);
+      expect(told.map(({ title }) => title)).not.toContain('Número 1');
+    });
+
+    it('are named as next to a ticket, and leave out an article that no longer exists', async () => {
+      const archived = await published('Archivado');
+      await recorded({ articleId: archived.id });
+      await readings.record({ id: ids.next(), productId: PRODUCT, contactId: ANA, articleId: GHOST, place: 'ACADEMY', at: clock.now(), since: clock.now() });
+      await change(archived.id, (article) => expectOk(article.archive(ctx())));
+      expect((await read(desk('AGENT'))).map(({ title, published: still }) => [title, still])).toEqual([['Archivado', false]]);
+    });
+
+    it('answers nothing for a person who read nothing, and for an id that is not one', async () => {
+      await recorded({ articleId: (await published()).id });
+      expect([await read(desk('AGENT'), BETO), await read(desk('AGENT'), 'nada')]).toEqual([[], []]);
     });
   });
 
