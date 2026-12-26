@@ -87,7 +87,9 @@ clients are thin.
 - One script exists (`field-request-page.script.ts`, ADR-0163 §9), only on the form and only when it takes files. The policy allows it by
   its hash, so its text never changes with the page: words and limits travel in `data-settings`. The survey stays without `script-src`.
 - The panel draws them in `PublicPagePreview.vue` with `utils/public-page-sample.ts`: change both when a page changes. The page of a
-  certificate (ADR-0170 §7, `certificate-page.ts`) is not drawn there, though it takes the same look; it collects nothing.
+  certificate (ADR-0170 §7, `certificate-page.ts`) is not drawn there, though it takes the same look; it collects nothing. Its sheet is
+  drawn in `components/dojo/CertificatePreview.vue` with `utils/certificate-sample.ts`: when `certificate-sheet.ts` or its words change,
+  that preview changes too.
 - A page that has to answer at the address for the customers (`CUSTOMER_PUBLIC_URL`, ADR-0170 §8) joins `PUBLIC` in
   `customer-address.middleware.ts`: anything else is a 404 there. What another site keeps of a link (`og:` tags) never holds personal data.
 

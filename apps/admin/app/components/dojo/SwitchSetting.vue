@@ -8,7 +8,7 @@ import SettingDialog from './SettingDialog.vue';
 
 /**
  * A setting of Dojo that is a switch (presentational): its card and, in its dialog, the switch. `on` is what is saved: a change is sent through `submit` (the API decides who may: the product's
- * administrator) on «Guardar», and read again by the page. What else the card says goes in the default slot, and what else the dialog says in the slot `fields`.
+ * administrator) on «Guardar», and read again by the page. What else the card says goes in the default slot, where else it leads in the slot `beside`, and what else the dialog says in the slot `fields`.
  */
 const props = defineProps<{ title: string; purpose: string; stateOn: string; stateOff: string; label: string; hint: string; on: boolean; change: (on: boolean) => ConfigAction; submit: SubmitAction }>();
 const { t } = useI18n();
@@ -42,6 +42,12 @@ defineExpose({ open: (): void => dialog.value?.open() });
     @opened="fill"
   >
     <slot />
+    <template
+      v-if="$slots.beside"
+      #beside
+    >
+      <slot name="beside" />
+    </template>
     <template #fields>
       <UiSwitch
         v-model="chosen"

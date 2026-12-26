@@ -538,6 +538,17 @@ export const knowledgeSettingsBody = z
     academyUrl: z.string().max(2000).nullable().optional(),
     sharesCertificates: z.boolean().optional(),
     showsCompanyProgress: z.boolean().optional(),
+    /** ADR-0170 §7: the whole design; the lengths are coarse, the API counts characters. */
+    certificate: z
+      .object({
+        header: z.enum(['band', 'logo', 'name']),
+        frame: z.enum(['classic', 'plain', 'none']),
+        medal: z.boolean(),
+        title: z.object({ es: z.string().max(160), en: z.string().max(160) }).strict(),
+        signature: z.object({ name: z.string().max(320), role: z.string().max(320) }).strict().nullable(),
+      })
+      .strict()
+      .optional(),
   })
   .strict();
 /** ADR-0170 §4: what an agent looks for to link in a reply, and the topic of the ticket. */

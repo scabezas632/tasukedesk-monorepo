@@ -41,6 +41,14 @@ const noAddress = computed(() => props.selfHosted && !props.settings.certificate
       />
       {{ t('dojo.settings.certificates.noAddress') }}
     </p>
+    <template #beside>
+      <NuxtLink
+        class="customize"
+        to="/dojo/settings/certificate"
+      >
+        {{ t('dojo.settings.certificates.customize') }}
+      </NuxtLink>
+    </template>
     <template #fields>
       <p
         class="address cfg-muted"
@@ -72,6 +80,20 @@ const noAddress = computed(() => props.selfHosted && !props.settings.certificate
   flex: none;
   margin-block-start: 0.15em;
   color: var(--color-warning-line);
+}
+
+.customize {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  font-weight: 700;
+  color: var(--color-action-text);
+  text-decoration: none;
+  text-underline-offset: 0.2em;
+}
+
+.customize:hover {
+  text-decoration: underline;
 }
 
 .address {

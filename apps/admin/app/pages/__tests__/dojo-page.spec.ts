@@ -19,7 +19,7 @@ import IndicatorsPage from '../dojo/indicators.vue';
 import LearningPathPage from '../dojo/paths/[id].vue';
 import LearningPathsPage from '../dojo/paths/index.vue';
 import NewLearningPathPage from '../dojo/paths/new.vue';
-import SettingsPage from '../dojo/settings.vue';
+import SettingsPage from '../dojo/settings/index.vue';
 
 /** The pages of Dojo (ADR-0170 §1, §8, §9), outside Nuxt. */
 const ID = '0199a1b2-0000-7000-8000-000000000001';
@@ -89,7 +89,7 @@ beforeEach(() => {
   params = reactive({ id: ID });
   [meta, head] = [{}, {}];
   answers = {
-    [SETTINGS]: { suggestsArticles: false, academyName: null, academyUrl: null, sharesCertificates: false, showsCompanyProgress: false, certificateAddress: { url: 'https://academia.example.com', forCustomers: true } },
+    [SETTINGS]: { suggestsArticles: false, academyName: null, academyUrl: null, sharesCertificates: false, showsCompanyProgress: false, certificateAddress: { url: 'https://academia.example.com', forCustomers: true }, certificate: { header: 'band', frame: 'classic', medal: true, title: { es: 'Certificado', en: 'Certificate' }, signature: null }, certificateBrand: { logo: null, header: '#1e3a8a', headerInk: '#ffffff', accent: '#1e3a8a', ink: '#111827', soft: '#585d68' } },
     '/api/knowledge/articles': { items: [listed] },
     '/api/knowledge/products/p1/topics': { items: [{ id: 't1', productId: 'p1', name: 'Cuenta', parentTopicId: null, depth: 1, archived: false }] },
     [`/api/knowledge/articles/${ID}`]: article,
@@ -493,6 +493,15 @@ describe('the settings of Dojo', () => {
     expect(card(wrapper, 'academy-settings').get('[data-part="card-purpose"]').text()).toBe(`Los artículos por tema, con buscador, dentro de ${HELP.name}.`);
     expect(card(wrapper, 'public-certificates').get('[data-part="card-purpose"]').text()).toBe('Cada persona decide si publica el suyo. Quien tenga el enlace comprueba que es auténtico.');
     expect(card(wrapper, 'company-progress').get('[data-part="card-purpose"]').text()).toBe('Quien sigue la capacitación de su empresa ve qué completó cada persona. Nunca sus respuestas.');
+  });
+
+  it('takes to the design of the certificates from their card, whether they have a public link or not (ADR-0170 §7)', async () => {
+    administered();
+    for (const sharesCertificates of [false, true]) {
+      saved({ sharesCertificates });
+      const link = card(await open(SettingsPage), 'public-certificates').get('a[href="/dojo/settings/certificate"]');
+      expect(link.text()).toBe('Personalizar el certificado');
+    }
   });
 
   it('shows what is on as such, with «Configurar», or «Cambiar» for the academy and what it holds', async () => {

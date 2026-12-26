@@ -1,7 +1,7 @@
 import type { IdentityRequest } from './product-config';
 import type { ConfigureReplySettingsRequest, ConfigureSatisfactionSurveyRequest, UpdateTimeInStatusReportSettingsRequest } from '@tasuke/sdk';
 import type { ProviderRequest } from './identity-providers';
-import type { AddCustomFieldRequest, AddOrganizationCustomFieldRequest, AdoptCustomFieldRequestDefaultRule, ChangeCustomFieldRequest, ChangeOrganizationCustomFieldRequest, MailboxMode, RemoveAgentAvatarRequestReason, SetTopicFieldRuleRequestRule, StatusCategory, TagColor } from '@tasuke/sdk';
+import type { AddCustomFieldRequest, AddOrganizationCustomFieldRequest, AdoptCustomFieldRequestDefaultRule, CertificateSettings, ChangeCustomFieldRequest, ChangeOrganizationCustomFieldRequest, MailboxMode, RemoveAgentAvatarRequestReason, SetTopicFieldRuleRequestRule, StatusCategory, TagColor } from '@tasuke/sdk';
 import { problemCode, problemDependentFieldId, problemField, problemProductIds, problemReason } from './problem';
 
 /** Everything a product administrator can change on the configuration screens. Each one is a request to the BFF and a sentence that says it worked. */
@@ -16,6 +16,7 @@ export type ConfigAction =
   | { readonly kind: 'dojo.academy'; readonly productId: string; readonly academyName: string | null; readonly academyUrl: string | null }
   | { readonly kind: 'dojo.certificates'; readonly productId: string; readonly sharesCertificates: boolean }
   | { readonly kind: 'dojo.companies'; readonly productId: string; readonly showsCompanyProgress: boolean }
+  | { readonly kind: 'dojo.certificateDesign'; readonly productId: string; readonly certificate: CertificateSettings }
   | { readonly kind: 'timeInStatusReport.configure'; readonly productId: string; readonly minimumRole: UpdateTimeInStatusReportSettingsRequest['minimumRole'] }
   | { readonly kind: 'team.addMember'; readonly teamId: string; readonly agentId: string }
   | { readonly kind: 'team.removeMember'; readonly teamId: string; readonly agentId: string }
@@ -146,6 +147,8 @@ export function requestOf(action: ConfigAction): ConfigRequest {
         body: { sharesCertificates: action.sharesCertificates },
         successKey: action.sharesCertificates ? 'dojo.settings.certificates.on' : 'dojo.settings.certificates.off',
       };
+    case 'dojo.certificateDesign':
+      return { method: 'PATCH', url: `/api/knowledge/products/${id(action.productId)}/settings`, body: { certificate: action.certificate }, successKey: 'dojo.certificateDesign.saved' };
     case 'dojo.companies':
       return {
         method: 'PATCH',

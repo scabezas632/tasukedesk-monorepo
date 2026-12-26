@@ -480,7 +480,7 @@ Los roles de Desk no cambian. Dojo tiene dos, y «Administrador del producto» v
 | Armar rutas, exámenes y certificados; anular un certificado | ❌ | ✅ | ✅ |
 | Ver quién completó y quién aprobó | ❌ | ✅ | ✅ |
 | Definir el nombre de la academia; encender sugerencias, academia pública, certificados públicos y avance por empresa | ❌ | ❌ | ✅ |
-| Personalizar cómo se ven los certificados y quién los firma | ❌ | ❌ | ✅ |
+| Personalizar cómo se ven los certificados y quién los firma, en «Configuración» → «Certificado» de Dojo | ❌ | ❌ | ✅ |
 
 - **Uno por aplicación y producto.** Dos en la misma no suman nada: Editor incluye lo que puede Autor, igual que cada
   rol de Desk incluye al anterior. Los otorga el administrador de la organización, como hoy.

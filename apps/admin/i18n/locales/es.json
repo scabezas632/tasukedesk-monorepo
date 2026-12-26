@@ -8142,7 +8142,8 @@
           "on": "Encendidos",
           "off": "Apagados"
         },
-        "noAddress": "Los enlaces aún no tienen una dirección propia."
+        "noAddress": "Los enlaces aún no tienen una dirección propia.",
+        "customize": "Personalizar el certificado"
       },
       "companies": {
         "title": "Avance por empresa",
@@ -8822,6 +8823,89 @@
         "article": "Cada cliente lo obtiene en la academia, con su nombre; también quien ya lo había aprobado. Prueba que lo aprobó su cuenta, no quién estaba frente a la pantalla."
       },
       "noName": "Nadie lo obtiene todavía: lleva el nombre de la academia, y falta ponerlo. Lo hace quien administra el producto, en Configuración."
+    },
+    "certificateDesign": {
+      "title": "Certificado",
+      "description": "Cómo se ve el certificado de tu academia.",
+      "saved": "Se guardó el diseño del certificado.",
+      "noName": "Tu academia todavía no tiene nombre, así que no se emiten certificados. Puedes guardar el diseño.",
+      "nameIt": "Dar un nombre a la academia",
+      "logo": {
+        "title": "Logotipo",
+        "purpose": "Es el de la marca de {product}. El certificado no lleva ningún otro.",
+        "alt": "Logotipo de {product}",
+        "none": "Sin logotipo",
+        "limits": "PNG, WebP o JPEG. En el certificado llega a 64 px de alto y 320 px de ancho.",
+        "change": "Cambiarlo en Marca",
+        "who": "Lo cambia quien administra {product} en Desk."
+      },
+      "header": {
+        "legend": "Encabezado",
+        "band": {
+          "label": "Franja de color",
+          "hint": "Para un logotipo claro"
+        },
+        "logo": {
+          "label": "Logotipo centrado",
+          "hint": "Para uno oscuro o de color"
+        },
+        "name": {
+          "label": "Solo el nombre",
+          "hint": "El de la academia, sin logotipo"
+        }
+      },
+      "style": {
+        "title": "Estilo",
+        "purpose": "Usa los colores de tu marca."
+      },
+      "frame": {
+        "legend": "Marco",
+        "classic": {
+          "label": "Clásico",
+          "hint": "Doble, con esquinas curvas"
+        },
+        "plain": {
+          "label": "Sobrio",
+          "hint": "Una línea fina"
+        },
+        "none": {
+          "label": "Sin marco",
+          "hint": "Solo la hoja"
+        }
+      },
+      "medal": {
+        "label": "Medalla",
+        "hint": "Un sello al pie, con el color de la marca."
+      },
+      "texts": {
+        "title": "Textos",
+        "purpose": "El nombre, lo que logró y la fecha los pone Tasuke Desk.",
+        "languages": "Idioma del título",
+        "es": "Español",
+        "en": "Inglés",
+        "heading": "Título",
+        "headingHint": "Por ejemplo, Diploma o Constancia. Si lo dejas en blanco, dice «{default}».",
+        "signature": "Firma (opcional)",
+        "name": "Nombre",
+        "role": "Cargo",
+        "signatureHint": "Sin firma, dice qué academia lo emite. Cada certificado conserva la firma con la que se emitió."
+      },
+      "errors": {
+        "tooLong": "Usa {max} caracteres como máximo.",
+        "roleWithoutName": "Escribe el nombre de quien firma, o deja el cargo en blanco."
+      },
+      "preview": {
+        "title": "Vista previa",
+        "purpose": "Así lo verán en la academia y en su enlace público, con los cambios sin guardar.",
+        "state": "Estado del certificado",
+        "valid": "Vigente",
+        "annulled": "Anulado",
+        "device": "Pantalla",
+        "desktop": "Computador",
+        "phone": "Teléfono",
+        "note": "El código QR aparece cuando la persona hace público el suyo. Los certificados que ya se emitieron toman el diseño nuevo.",
+        "summary": "Dibujo de un certificado de ejemplo, {state}, como se ve en {device}: «{title}» de {person}, con encabezado «{header}» y marco «{frame}»."
+      }
     }
   }
 }

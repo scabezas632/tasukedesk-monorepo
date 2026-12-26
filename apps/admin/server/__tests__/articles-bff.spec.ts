@@ -57,16 +57,17 @@ describe('the articles of Dojo (ADR-0170 §1)', () => {
     const path = `/v1/knowledge/products/${PRODUCT}/settings`;
     const route = `/api/knowledge/products/${PRODUCT}/settings`;
     const settings = { suggestsArticles: false, academyName: null, academyUrl: null, sharesCertificates: false, showsCompanyProgress: false, certificateAddress: { url: 'https://academia.example.com', forCustomers: true } };
+    const certificate = { header: 'band', frame: 'classic', medal: true, title: { es: '', en: 'Certificate' }, signature: null };
     api.stub('GET', path, { status: 200, body: settings });
     expect(await (await send(jar, route)).json()).toEqual(settings);
-    for (const changes of [{ suggestsArticles: true }, { sharesCertificates: true }, { showsCompanyProgress: true }, { academyName: 'Academia Obralia', academyUrl: 'https://app.obralia.example/academia' }, { academyName: null, academyUrl: null }]) {
+    for (const changes of [{ suggestsArticles: true }, { sharesCertificates: true }, { showsCompanyProgress: true }, { academyName: 'Academia Obralia', academyUrl: 'https://app.obralia.example/academia' }, { academyName: null, academyUrl: null }, { certificate }, { certificate: { ...certificate, signature: { name: 'Elena Prado', role: '' } } }]) {
       api.clearCalls();
       api.stub('PATCH', path, { status: 204 });
       expect((await mutate(jar, 'PATCH', route, changes)).status).toBe(204);
       expect(callTo('PATCH', path)?.body).toEqual(changes);
     }
     api.clearCalls();
-    for (const body of [{ suggestsArticles: 'yes' }, { sharesCertificates: 'yes' }, { showsCompanyProgress: 'yes' }, { academyName: 'a'.repeat(321) }, { academyUrl: 'a'.repeat(2001) }, { academyUrl: 1 }, { suggestsArticles: true, other: 1 }]) expect((await mutate(jar, 'PATCH', route, body)).status).toBe(422);
+    for (const body of [{ suggestsArticles: 'yes' }, { sharesCertificates: 'yes' }, { showsCompanyProgress: 'yes' }, { academyName: 'a'.repeat(321) }, { academyUrl: 'a'.repeat(2001) }, { academyUrl: 1 }, { suggestsArticles: true, other: 1 }, { certificate: { ...certificate, frame: 'gold' } }, { certificate: { header: 'band' } }, { certificate: { ...certificate, other: 1 } }, { certificate: { ...certificate, title: { es: 'a'.repeat(161), en: '' } } }, { certificate: { ...certificate, signature: { name: 'a'.repeat(321), role: '' } } }]) expect((await mutate(jar, 'PATCH', route, body)).status).toBe(422);
     expect(api.calls).toEqual([]);
   });
 

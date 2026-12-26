@@ -7,7 +7,7 @@ import UiButton from '../ui/UiButton.vue';
 
 /**
  * A part of the settings of Dojo (presentational): its summary card and the one dialog that changes it. Off, the card shows the first-use moment with `firstUse`; on, `change` in its foot: both
- * open the dialog, as `open()` does from elsewhere on the page. `opened` asks the caller to fill the fields (slot `fields`) with what is saved, and `save` answers whether the dialog may
+ * open the dialog, as `open()` does from elsewhere on the page. What else the card leads to goes in the slot `beside`, at its foot. `opened` asks the caller to fill the fields (slot `fields`) with what is saved, and `save` answers whether the dialog may
  * close. The focus then goes back to what opened it, or to the card's action when the card no longer shows that.
  */
 const props = defineProps<{ title: string; purpose: string; on: boolean; stateLabel: string; firstUse: string; change: string; busy: boolean; error?: string; save: () => Promise<boolean> }>();
@@ -61,7 +61,13 @@ defineExpose({ open });
         </UiButton>
       </ConfigFirstUse>
       <div
-        v-else
+        v-if="!on && $slots.beside"
+        class="setting__foot cfg-card__foot"
+      >
+        <slot name="beside" />
+      </div>
+      <div
+        v-else-if="on"
         class="setting__foot cfg-card__foot"
       >
         <UiButton
@@ -74,6 +80,7 @@ defineExpose({ open });
         >
           {{ change }}
         </UiButton>
+        <slot name="beside" />
       </div>
       <ConfigDialog
         :open="shown"

@@ -8142,7 +8142,8 @@
           "on": "On",
           "off": "Off"
         },
-        "noAddress": "The links have no address of their own yet."
+        "noAddress": "The links have no address of their own yet.",
+        "customize": "Customise the certificate"
       },
       "companies": {
         "title": "Progress by company",
@@ -8822,6 +8823,89 @@
         "article": "Each customer gets it in the academy, in their name; also whoever had already passed it. It proves that their account passed it, not who was at the screen."
       },
       "noName": "Nobody gets it yet: it carries the name of the academy, which is still missing. Whoever administers the product sets it, in Settings."
+    },
+    "certificateDesign": {
+      "title": "Certificate",
+      "description": "How the certificate of your academy looks.",
+      "saved": "The certificate design was saved.",
+      "noName": "Your academy has no name yet, so no certificates are issued. You can save the design.",
+      "nameIt": "Name the academy",
+      "logo": {
+        "title": "Logo",
+        "purpose": "It is the one of the brand of {product}. The certificate carries no other.",
+        "alt": "Logo of {product}",
+        "none": "No logo",
+        "limits": "PNG, WebP or JPEG. On the certificate it is up to 64 px high and 320 px wide.",
+        "change": "Change it in Brand",
+        "who": "Whoever administers {product} in Desk changes it."
+      },
+      "header": {
+        "legend": "Header",
+        "band": {
+          "label": "Colour band",
+          "hint": "For a light logo"
+        },
+        "logo": {
+          "label": "Centred logo",
+          "hint": "For a dark or coloured one"
+        },
+        "name": {
+          "label": "Name only",
+          "hint": "That of the academy, without a logo"
+        }
+      },
+      "style": {
+        "title": "Style",
+        "purpose": "It uses the colours of your brand."
+      },
+      "frame": {
+        "legend": "Frame",
+        "classic": {
+          "label": "Classic",
+          "hint": "Double, with curved corners"
+        },
+        "plain": {
+          "label": "Plain",
+          "hint": "One thin line"
+        },
+        "none": {
+          "label": "No frame",
+          "hint": "Only the sheet"
+        }
+      },
+      "medal": {
+        "label": "Medal",
+        "hint": "A seal at the foot, in the colour of the brand."
+      },
+      "texts": {
+        "title": "Texts",
+        "purpose": "Tasuke Desk writes the name, what they achieved and the date.",
+        "languages": "Language of the title",
+        "es": "Spanish",
+        "en": "English",
+        "heading": "Title",
+        "headingHint": "For example, Diploma. Left blank, it says “{default}”.",
+        "signature": "Signature (optional)",
+        "name": "Name",
+        "role": "Role",
+        "signatureHint": "Without a signature, it says which academy issues it. Each certificate keeps the signature it was issued with."
+      },
+      "errors": {
+        "tooLong": "Use {max} characters at most.",
+        "roleWithoutName": "Write the name of who signs, or leave the role blank."
+      },
+      "preview": {
+        "title": "Preview",
+        "purpose": "This is how it will look in the academy and at its public link, with the unsaved changes.",
+        "state": "State of the certificate",
+        "valid": "Valid",
+        "annulled": "Annulled",
+        "device": "Screen",
+        "desktop": "Computer",
+        "phone": "Phone",
+        "note": "The QR code appears when the person makes theirs public. The certificates already issued take the new design.",
+        "summary": "Drawing of a sample certificate, {state}, as seen on a {device}: “{title}” of {person}, with the header “{header}” and the frame “{frame}”."
+      }
     }
   }
 }
