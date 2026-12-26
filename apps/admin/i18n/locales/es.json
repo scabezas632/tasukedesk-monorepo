@@ -8727,6 +8727,13 @@
         "exam": "un examen",
         "certificate": "certificado",
         "note": "Cambia mientras editas. El orden guía: el cliente puede abrir cualquiera."
+      },
+      "translation": {
+        "left": "Quien lee en {language} ve la ruta en {original} hasta que tenga aquí título y descripción.",
+        "whole": "Quien lee en {language} ve este título y esta descripción.",
+        "shared": "Los artículos, el examen y el certificado son los mismos en todos los idiomas.",
+        "said": "En {original}: {text}",
+        "invalid": "Revisa el título y la descripción en {language}."
       }
     },
     "exam": {
@@ -8862,7 +8869,25 @@
         "note": "El cliente nunca ve la respuesta correcta, ni siquiera al fallar.",
         "unwritten": "Aquí va la pregunta"
       },
-      "rightAnswer": "Respuesta correcta"
+      "rightAnswer": "Respuesta correcta",
+      "translation": {
+        "rules": "Las reglas, las respuestas correctas y el orden son los mismos en todos los idiomas.",
+        "left": "Los clientes ven el examen en {original} hasta que esté traducido entero. Falta {count} pregunta. | Los clientes ven el examen en {original} hasta que esté traducido entero. Faltan {count} preguntas.",
+        "whole": {
+          "article": "Está traducido entero. Quien lee el artículo en {language} lo hace en {language}.",
+          "path": "Está traducido entero. Quien lee en {language} lo hace en {language}."
+        },
+        "none": "Escribe primero las preguntas en {original}: aquí se traducen.",
+        "said": "En {original}: {text}",
+        "unsaid": "Aún no está escrita en {original}.",
+        "fixed": "Las respuestas «Verdadero» y «Falso» ya están traducidas.",
+        "right": "Correcta",
+        "outdated": {
+          "title": "La pregunta cambió después de traducirla",
+          "text": "Corrige la traducción o, si el cambio no la afecta, marca «Sigue al día». Hasta entonces los clientes ven el examen en {original}."
+        },
+        "confirmed": "Queda al día cuando guardes."
+      }
     },
     "certificate": {
       "label": {
@@ -8955,6 +8980,18 @@
         "phone": "Teléfono",
         "note": "El código QR aparece cuando la persona hace público el suyo. Los certificados que ya se emitieron toman el diseño nuevo.",
         "summary": "Dibujo de un certificado de ejemplo, {state}, como se ve en {device}: «{title}» de {person}, con encabezado «{header}» y marco «{frame}»."
+      }
+    },
+    "languages": {
+      "label": "Idioma del texto",
+      "original": "Original",
+      "missing": "Sin traducir",
+      "partial": "Incompleto",
+      "outdated": "Por actualizar",
+      "confirm": "Sigue al día",
+      "name": {
+        "es": "español",
+        "en": "inglés"
       }
     }
   }

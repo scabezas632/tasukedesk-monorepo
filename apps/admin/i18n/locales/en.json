@@ -8727,6 +8727,13 @@
         "exam": "an exam",
         "certificate": "a certificate",
         "note": "It changes as you edit. The order is a guide: the customer can open any of them."
+      },
+      "translation": {
+        "left": "Whoever reads in {language} sees the path in {original} until it has a title and a description here.",
+        "whole": "Whoever reads in {language} sees this title and this description.",
+        "shared": "The articles, the exam and the certificate are the same in every language.",
+        "said": "In {original}: {text}",
+        "invalid": "Check the title and the description in {language}."
       }
     },
     "exam": {
@@ -8862,7 +8869,25 @@
         "note": "The customer never sees the right answer, not even after failing.",
         "unwritten": "The question goes here"
       },
-      "rightAnswer": "Correct answer"
+      "rightAnswer": "Correct answer",
+      "translation": {
+        "rules": "The rules, the right answers and the order are the same in every language.",
+        "left": "Customers see the exam in {original} until all of it is translated. {count} question is missing. | Customers see the exam in {original} until all of it is translated. {count} questions are missing.",
+        "whole": {
+          "article": "All of it is translated. Whoever reads the article in {language} takes it in {language}.",
+          "path": "All of it is translated. Whoever reads in {language} takes it in {language}."
+        },
+        "none": "Write the questions in {original} first: they are translated here.",
+        "said": "In {original}: {text}",
+        "unsaid": "Not written in {original} yet.",
+        "fixed": "The answers “True” and “False” are already translated.",
+        "right": "Right",
+        "outdated": {
+          "title": "The question changed after it was translated",
+          "text": "Correct the translation or, if the change does not affect it, choose “Still up to date”. Until then customers see the exam in {original}."
+        },
+        "confirmed": "It will be up to date once you save."
+      }
     },
     "certificate": {
       "label": {
@@ -8955,6 +8980,18 @@
         "phone": "Phone",
         "note": "The QR code appears when the person makes theirs public. The certificates already issued take the new design.",
         "summary": "Drawing of a sample certificate, {state}, as seen on a {device}: “{title}” of {person}, with the header “{header}” and the frame “{frame}”."
+      }
+    },
+    "languages": {
+      "label": "Language of the text",
+      "original": "Original",
+      "missing": "Not translated",
+      "partial": "Incomplete",
+      "outdated": "To update",
+      "confirm": "Still up to date",
+      "name": {
+        "es": "Spanish",
+        "en": "English"
       }
     }
   }

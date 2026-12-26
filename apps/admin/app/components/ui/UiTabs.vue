@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, useId } from 'vue';
 
-/** Tabs with automatic activation: the arrow keys move the selection (wrapping), Home and End jump, and only the selected tab is in the tab order. */
+/** Tabs with automatic activation: the arrow keys move the selection (wrapping), Home and End jump, and only the selected tab is in the tab order. The slot draws a tab in place of its label. */
 const props = defineProps<{ tabs: ReadonlyArray<{ id: string; label: string }>; modelValue: string; label: string }>();
 const emit = defineEmits<{ 'update:modelValue': [id: string] }>();
 const uid = useId();
@@ -38,7 +38,9 @@ function onKey(event: KeyboardEvent, index: number): void {
       @click="emit('update:modelValue', tab.id)"
       @keydown="onKey($event, index)"
     >
-      {{ tab.label }}
+      <slot :index="index">
+        {{ tab.label }}
+      </slot>
     </button>
   </div>
 </template>
