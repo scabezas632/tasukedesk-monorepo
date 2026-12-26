@@ -64,7 +64,7 @@ describe('what the customers read', () => {
     expectOk(await articles.save(article));
   };
   /** The customer opened the article, before a ticket unless it says otherwise. */
-  const recorded = async (command: { readonly articleId: string; readonly actor?: ActorRef; readonly place?: 'REQUEST' | 'ACADEMY'; readonly resolved?: boolean }): Promise<void> =>
+  const recorded = async (command: { readonly articleId: string; readonly actor?: ActorRef; readonly place?: 'REQUEST' | 'ACADEMY'; readonly resolved?: boolean; readonly language?: 'es' | 'en' }): Promise<void> =>
     expectOk(await record.execute({ actor: customer(), place: 'REQUEST', ...command }));
   const opened = (overrides: Partial<Parameters<LinkReadingsToTicket['execute']>[0]> = {}): Promise<void> => link.execute({ ticketId: TICKET, productId: PRODUCT, contactId: ANA, openedAt: clock.now(), ...overrides });
   const titles = async (actor: ActorRef): Promise<readonly string[]> => (await list.execute({ actor, ticketId: TICKET })).map((reading) => reading.title);
@@ -99,6 +99,26 @@ describe('what the customers read', () => {
         { articleId: invite.id, title: 'Invitar a alguien', place: 'ACADEMY', readAt: new Date('2026-12-24T12:01:00.000Z'), resolved: null, published: true },
         { articleId: keys.id, title: 'Cambiar la clave', place: 'REQUEST', readAt: new Date('2026-12-24T12:00:30.000Z'), resolved: false, published: true },
       ]);
+    });
+
+    it('keep the language it was shown to them in, and are told of by the title of the original, archived too (ADR-0172 §7)', async () => {
+      const article = await published('Cambiar la clave');
+      await recorded({ articleId: article.id, language: 'en' });
+      const languages = async () => (await readings.latestOf(ANA, PRODUCT, 5)).map(({ language }) => language);
+      expect(await languages()).toEqual(['es']); // it was not in English yet
+      await change(article.id, (one) => {
+        expectOk(one.saveTranslation('en', { title: 'Change the password', summary: 's', text: 't' }, ctx()));
+        expectOk(one.publishTranslation('en', { original: 1 }, ctx()));
+      });
+      const translated = (await articles.findById(article.id)).unwrap().publishedIn('en');
+      if (translated !== null) await versions.add({ ...translated, articleId: article.id, productId: PRODUCT });
+      clock.advance({ seconds: 30 });
+      await recorded({ articleId: article.id, language: 'en' });
+      expect(await languages()).toEqual(['en']);
+      await opened();
+      expect(await titles(desk('AGENT'))).toEqual(['Cambiar la clave']);
+      await change(article.id, (one) => expectOk(one.archive(ctx())));
+      expect(await titles(desk('AGENT'))).toEqual(['Cambiar la clave']);
     });
 
     it('are those of the day before it, by whoever opened it', async () => {

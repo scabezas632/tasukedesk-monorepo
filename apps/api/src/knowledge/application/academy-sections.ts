@@ -1,4 +1,6 @@
 import type { ArticleRepository, SuggestableArticle } from '../domain/article.repository.js';
+import type { ArticleLanguage } from '../domain/article.js';
+import { readIn } from '../domain/reading-language.js';
 import { shelvesOf } from '../domain/topic-shelves.js';
 import type { TopicShelf, TopicShelves } from '../domain/topic-shelves.js';
 import type { CustomerAcademy } from './ports/knowledge-customer.source.js';
@@ -13,11 +15,17 @@ interface Library {
   readonly shelves: TopicShelves;
 }
 
-export async function librariesOf({ articles, topics }: { readonly articles: Pick<ArticleRepository, 'listPublished'>; readonly topics: KnowledgeTopicDirectory }, productIds: readonly string[]): Promise<ReadonlyMap<string, Library>> {
+/** Each product with its articles in the language of whoever reads (ADR-0172 §2), whose titles put them in order. */
+export async function librariesOf(
+  { articles, topics }: { readonly articles: Pick<ArticleRepository, 'listPublished'>; readonly topics: KnowledgeTopicDirectory },
+  productIds: readonly string[],
+  language?: ArticleLanguage,
+): Promise<ReadonlyMap<string, Library>> {
   return new Map(
     await Promise.all(
       productIds.map(async (productId) => {
-        const [published, tree] = await Promise.all([articles.listPublished(productId), topics.topicsOf(productId)]);
+        const [listed, tree] = await Promise.all([articles.listPublished(productId), topics.topicsOf(productId)]);
+        const published = listed.map((article) => readIn(article, language));
         return [productId, { articles: published, shelves: shelvesOf(tree, published) }] as const;
       }),
     ),

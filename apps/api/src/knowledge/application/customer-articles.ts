@@ -15,6 +15,7 @@ import type { ExamRepository } from '../domain/exam.repository.js';
 import type { KnowledgeSettingsRepository } from '../domain/knowledge-settings.repository.js';
 import { completionOf } from '../domain/learning-progress.js';
 import type { CompletionState } from '../domain/learning-progress.js';
+import { readIn } from '../domain/reading-language.js';
 import { librariesOf, sectionsOf } from './academy-sections.js';
 import type { ReadArticleImage } from './article-images.js';
 import type { ArticleTermIndex } from './article-term-index.js';
@@ -54,7 +55,7 @@ export interface SuggestArticlesQuery extends CustomerQuery {
   readonly topicId?: string | undefined;
   /** What the customer has written so far and has not sent. It goes no further than this use case: never into a store, an event, an error, a log or a trace. */
   readonly text?: string | undefined;
-  /** That of the form. */
+  /** That of the form: what they are offered is told of in it, or else in the original one (ADR-0172 §2). */
   readonly language?: ArticleLanguage | undefined;
 }
 
@@ -73,8 +74,8 @@ export class SuggestArticles {
     const topicId = query.topicId === undefined ? aliasTopicId : canonicalUuid(query.topicId);
     const [articles, topics] = await Promise.all([this.deps.articles.listPublished(productId), this.deps.topics.topicsOf(productId)]);
     const terms = termsOf(query.text ?? '');
-    const said = terms.length === 0 ? undefined : await this.deps.terms.termsOf(productId, articles);
-    return suggestArticles({ articles, topics, topicId, terms, articleTerms: (id) => said?.get(id), language: query.language, at: this.deps.clock.now() }).map(offerOf);
+    const articleTerms = terms.length === 0 ? () => undefined : await this.deps.terms.termsOf(productId, articles);
+    return suggestArticles({ articles, topics, topicId, terms, articleTerms, language: query.language, at: this.deps.clock.now() }).map((article) => offerOf(readIn(article, query.language)));
   }
 }
 
@@ -86,6 +87,8 @@ export async function readableBy(deps: Pick<CustomerArticlesDeps, 'articles'> & 
 
 export type CustomerArticle = Pick<ArticleContent, 'title' | 'summary' | 'text' | 'language'> & {
   readonly id: string;
+  /** Those it is published in, the original first; `language` is the one of what is told here (ADR-0172 §2, §3). */
+  readonly languages: readonly ArticleLanguage[];
   /** Which publication it is: what they complete is this one. */
   readonly number: number;
   /** `null` while they did not complete it (ADR-0170 §5). */
@@ -112,16 +115,19 @@ export class GetCustomerArticle {
     },
   ) {}
 
-  async execute({ actor, articleId }: { readonly actor: ActorRef; readonly articleId: string }): Promise<Result<CustomerArticle, ArticleNotFoundError>> {
+  /** `asked`: the language they read in. */
+  async execute({ actor, articleId, language: asked }: { readonly actor: ActorRef; readonly articleId: string; readonly language?: ArticleLanguage | undefined }): Promise<Result<CustomerArticle, ArticleNotFoundError>> {
     const found = await readableBy(this.deps, actor, articleId);
-    const article = found.isSome() ? found.unwrap().toSnapshot() : undefined;
-    if (actor.type !== 'CONTACT' || article === undefined || article.published === null) return Err(new ArticleNotFoundError());
-    const { id, productId, published: { number, content: { title, summary, text, language } } } = article;
+    const article = found.isSome() ? found.unwrap() : undefined;
+    const published = article?.publishedIn(asked) ?? null;
+    if (actor.type !== 'CONTACT' || article === undefined || published === null) return Err(new ArticleNotFoundError());
+    const [{ id, productId }, { number, content: { title, summary, text, language } }] = [article, published];
     const [progress, written, lengthsOf] = await Promise.all([this.deps.progress.of(actor.contactId, [productId]), this.deps.exams.findById(id), videoLengthsIn(this.deps.videos, productId, [text])]);
     const exam = written.isSome() ? written.unwrap() : undefined;
     return Ok({
       id, title, summary, text, language, number,
-      completion: completionOf(article, progress),
+      languages: article.publishedLanguages,
+      completion: completionOf(article.completable, progress),
       exam: offerOfExam(exam?.offer, progress),
       givesCertificate: await givesCertificate(this.deps.settings, productId, exam?.certifies ?? false),
       videos: lengthsOf(text),

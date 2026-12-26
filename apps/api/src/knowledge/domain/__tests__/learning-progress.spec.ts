@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SuggestableArticle } from '../article.repository.js';
-import { completionOf, NO_PROGRESS, walkOf } from '../learning-progress.js';
+import { completionOf, NO_PROGRESS, takesThePlace, walkOf } from '../learning-progress.js';
 import type { LearningProgress } from '../learning-progress.js';
 
 const day = (date: number): Date => new Date(Date.UTC(2027, 0, date));
@@ -29,6 +29,36 @@ describe('the progress of a person', () => {
       ['with none that matters', 0, false],
     ])('stays when it is published again %s, and says so only when it matters to them', (_name, mattersSince, updated) => {
       expect(completionOf(article('enter', mattersSince), progress({ enter: 3 }))).toEqual({ completedAt: day(3), updated });
+    });
+
+    describe('in several languages (ADR-0172 §5)', () => {
+      const both = (mattersSince: number, inEnglish: number): SuggestableArticle => ({ ...article('enter', mattersSince), translations: [{ language: 'en', number: 7, mattersSince: inEnglish, title: 'Enter', summary: 's' }] });
+      const completedIn = (number: number, language?: 'es' | 'en'): LearningProgress => ({ ...NO_PROGRESS, articles: new Map([['enter', { number, completedAt: day(3), language }]]) });
+      const updated = (of: SuggestableArticle, did: LearningProgress) => completionOf(of, did)?.updated;
+
+      it('is completed in all of them, and changes only by what changed in the one they read', () => {
+        expect(updated(both(6, 0), completedIn(5, 'es'))).toBe(true);
+        expect(updated(both(6, 0), completedIn(5, 'en'))).toBe(false);
+        expect(updated(both(0, 7), completedIn(5, 'en'))).toBe(true);
+        expect(updated(both(0, 7), completedIn(5, 'es'))).toBe(false);
+        expect(updated(both(6, 0), completedIn(5))).toBe(true); // completed before there were languages: it was the original one
+      });
+
+      it('goes by the original once the one they read is not there any more', () => {
+        expect(updated(article('enter', 6), completedIn(5, 'en'))).toBe(true);
+        expect(updated(article('enter', 4), completedIn(5, 'en'))).toBe(false);
+      });
+
+      it.each([
+        ['a newer publication', both(0, 0), { number: 6, language: 'en' }, { number: 5, language: 'es' }, true],
+        ['the same one', both(0, 0), { number: 5, language: 'es' }, { number: 5, language: 'es' }, false],
+        ['an older one of another language, when what they read changed', both(6, 0), { number: 4, language: 'en' }, { number: 5, language: 'es' }, true],
+        ['an older one of another language that changed too', both(6, 6), { number: 4, language: 'en' }, { number: 5, language: 'es' }, false],
+        ['an older one of another language, when nothing they read changed', both(0, 0), { number: 4, language: 'en' }, { number: 5, language: 'es' }, false],
+        ['an older one of the same language', both(6, 0), { number: 4, language: 'es' }, { number: 5, language: undefined }, false],
+      ] as const)('completing %s: takes the place of what they had, or not', (_name, of, next, had, expected) => {
+        expect(takesThePlace(of, next, { ...had, completedAt: day(3) })).toBe(expected);
+      });
     });
   });
 

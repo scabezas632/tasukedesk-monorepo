@@ -1,6 +1,6 @@
 import { Controller, Get, Param, Query, UseGuards } from '@nestjs/common';
-import { companyPersonListSchema, companyPersonSchema, companySubjectListSchema, companySubjectSchema, listCompanyPeopleQuerySchema } from '@tasuke/contracts';
-import type { CompanyPerson, CompanyPersonList, CompanySubject, CompanySubjectList, ListCompanyPeopleQuery } from '@tasuke/contracts';
+import { articleLanguageQuerySchema, companyPersonListSchema, companyPersonSchema, companySubjectListSchema, companySubjectQuerySchema, companySubjectSchema, listCompanyPeopleQuerySchema } from '@tasuke/contracts';
+import type { ArticleLanguageQuery, CompanyPerson, CompanyPersonList, CompanySubject, CompanySubjectList, CompanySubjectQuery, ListCompanyPeopleQuery } from '@tasuke/contracts';
 import { z } from 'zod';
 import { ContactAuthGuard, CurrentContact } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
 import type { ContactActor } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
@@ -43,25 +43,25 @@ export class CustomerCompanyProgressController {
   @Get('people/:id')
   @ApiOk(companyPersonSchema)
   @ApiProblems(401, 403, 404, 422, 500, 503)
-  async person(@Param({ schema: idPath }) path: IdPath, @CurrentContact() actor: ContactActor): Promise<CompanyPerson> {
-    const { paths, articles, ...person } = orProblem(await this.getPerson.execute({ actor, personId: path.id }));
+  async person(@Param({ schema: idPath }) path: IdPath, @Query({ schema: articleLanguageQuerySchema }) { language }: ArticleLanguageQuery, @CurrentContact() actor: ContactActor): Promise<CompanyPerson> {
+    const { paths, articles, ...person } = orProblem(await this.getPerson.execute({ actor, personId: path.id, language }));
     return { ...person, paths: paths.map(datedOf), articles: articles.map(datedOf) };
   }
 
   /** The same facts by path and by article: what somebody of the company completed or passed, and how many of them did. */
   @Get('subjects')
   @ApiOk(companySubjectListSchema)
-  @ApiProblems(401, 403, 500, 503)
-  async subjects(@CurrentContact() actor: ContactActor): Promise<CompanySubjectList> {
-    return { items: orProblem(await this.listSubjects.execute({ actor })).map(lastDated) };
+  @ApiProblems(401, 403, 422, 500, 503)
+  async subjects(@Query({ schema: articleLanguageQuerySchema }) { language }: ArticleLanguageQuery, @CurrentContact() actor: ContactActor): Promise<CompanySubjectList> {
+    return { items: orProblem(await this.listSubjects.execute({ actor, language })).map(lastDated) };
   }
 
   /** Who of them completed one or passed its exam, and when. 404 `COMPANY_SUBJECT_NOT_FOUND` for whatever is not in that list. */
   @Get('subjects/:id')
   @ApiOk(companySubjectSchema)
   @ApiProblems(401, 403, 404, 422, 500, 503)
-  async subject(@Param({ schema: idPath }) path: IdPath, @Query({ schema: listCompanyPeopleQuerySchema }) page: ListCompanyPeopleQuery, @CurrentContact() actor: ContactActor): Promise<CompanySubject> {
-    const { people, ...subject } = orProblem(await this.getSubject.execute({ actor, subjectId: path.id, ...page }));
+  async subject(@Param({ schema: idPath }) path: IdPath, @Query({ schema: companySubjectQuerySchema }) query: CompanySubjectQuery, @CurrentContact() actor: ContactActor): Promise<CompanySubject> {
+    const { people, ...subject } = orProblem(await this.getSubject.execute({ actor, subjectId: path.id, ...query }));
     return { ...lastDated(subject), items: people.map(datedOf) };
   }
 }

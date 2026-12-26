@@ -16,7 +16,7 @@ const DAY = 24 * 60 * 60 * 1000;
 export function articleReadingStoreContract(make: () => Promise<ArticleReadingWorld>): void {
   let world: ArticleReadingWorld;
   let next = 0;
-  const read = (articleId: string, time: string, overrides: { contactId?: string; productId?: string; place?: 'REQUEST' | 'ACADEMY'; resolved?: boolean } = {}): Promise<void> =>
+  const read = (articleId: string, time: string, overrides: { contactId?: string; productId?: string; place?: 'REQUEST' | 'ACADEMY'; resolved?: boolean; language?: 'es' | 'en' } = {}): Promise<void> =>
     world.readings.record({ id: id(`f${(next++ % 16).toString(16)}`), productId: PRODUCT, contactId: ANA, articleId, place: 'REQUEST', at: at(time), since: new Date(at(time).getTime() - DAY), ...overrides });
   const opened = (ticketId: string, time: string, contactId = ANA): Promise<void> => world.readings.linkTicket({ ticketId, productId: PRODUCT, contactId, from: new Date(at(time).getTime() - DAY), until: at(time) });
 
@@ -45,6 +45,15 @@ export function articleReadingStoreContract(make: () => Promise<ArticleReadingWo
     expect((await world.readings.countByProduct(ANA, [PRODUCT])).get(PRODUCT)).toBe(1);
     await opened(TICKET, '10:00');
     expect(await world.readings.ofTicket(TICKET)).toEqual([{ productId: PRODUCT, articleId: KEYS, place: 'REQUEST', readAt: at('09:30'), resolved: true }]);
+  });
+
+  it('is the same reading in another language: it keeps the last one, and their answer (ADR-0172 §3, §7)', async () => {
+    await read(KEYS, '09:00', { language: 'es', resolved: true });
+    await read(KEYS, '09:05', { language: 'en' });
+    expect((await world.readings.countByProduct(ANA, [PRODUCT])).get(PRODUCT)).toBe(1);
+    await opened(TICKET, '09:10');
+    expect(await world.readings.ofTicket(TICKET)).toEqual([{ productId: PRODUCT, articleId: KEYS, place: 'REQUEST', readAt: at('09:05'), resolved: true, language: 'en' }]);
+    expect(await world.readings.latestOf(ANA, PRODUCT, 5)).toMatchObject([{ articleId: KEYS, language: 'en' }]);
   });
 
   it('is another reading in the academy, with an answer of its own', async () => {

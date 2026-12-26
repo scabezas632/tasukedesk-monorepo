@@ -6,6 +6,7 @@ import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import type { ArticleRepository } from '../domain/article.repository.js';
+import type { ArticleLanguage } from '../domain/article.js';
 import { CompanyPersonNotFoundError, CompanyProgressNotAllowedError, CompanySubjectNotFoundError } from '../domain/company-progress.errors.js';
 import { accomplishmentsOf, lastDayOf, subjectsOf } from '../domain/company-progress.js';
 import type { Accomplishment, Accomplishments, CompletedSubject } from '../domain/company-progress.js';
@@ -13,6 +14,7 @@ import type { ExamRepository } from '../domain/exam.repository.js';
 import type { KnowledgeSettingsRepository } from '../domain/knowledge-settings.repository.js';
 import type { LearningPathRepository } from '../domain/learning-path.repository.js';
 import { personNameOf } from '../domain/person-name.js';
+import { readIn } from '../domain/reading-language.js';
 import type { CompanyPeopleDirectory } from './ports/company-people.directory.js';
 import type { KnowledgeCustomerSource } from './ports/knowledge-customer.source.js';
 import type { LearningProgressStore } from './ports/learning-progress.store.js';
@@ -42,8 +44,14 @@ interface Colleague extends Accomplishments {
   readonly lastAt: Date;
 }
 
+export interface CompanyProgressQuery {
+  readonly actor: ActorRef;
+  /** The one whoever asks reads in: what the others did is told of in it (ADR-0172 §2). */
+  readonly language?: ArticleLanguage | undefined;
+}
+
 /** What the people who belong to the company of the customer now did in those products, or only one of them. */
-async function companyOf(deps: CompanyProgressDeps, actor: ActorRef, personId?: string): Promise<Result<readonly Colleague[], CompanyProgressNotAllowedError>> {
+async function companyOf(deps: CompanyProgressDeps, { actor, language }: CompanyProgressQuery, personId?: string): Promise<Result<readonly Colleague[], CompanyProgressNotAllowedError>> {
   const academy = await deps.customers.academyOf(actor);
   const productIds = academy.isNone() ? [] : await showingCompanyTo(deps.settings, actor, academy.unwrap().productIds);
   if (actor.type !== 'CONTACT' || productIds.length === 0) return Err(new CompanyProgressNotAllowedError());
@@ -51,7 +59,7 @@ async function companyOf(deps: CompanyProgressDeps, actor: ActorRef, personId?: 
   const asked = [...names.keys()].filter((id) => personId === undefined || id === personId);
   const [progress, articles, paths, exams] = await Promise.all([
     deps.progress.ofPeople(asked, productIds),
-    Promise.all(productIds.map(async (productId) => [productId, await deps.articles.listPublished(productId)] as const)),
+    Promise.all(productIds.map(async (productId) => [productId, (await deps.articles.listPublished(productId)).map((article) => readIn(article, language))] as const)),
     deps.paths.listPublished(productIds),
     deps.exams.askedOfPaths(productIds),
   ]);
@@ -105,7 +113,7 @@ export class ListCompanyPeople {
   async execute({ actor, ...page }: PageQuery & { readonly actor: ActorRef }): Promise<Result<CompanyPeoplePage, CompanyProgressNotAllowedError | InvalidListQueryError>> {
     const bounds = pageBounds(page);
     if (!bounds.ok) return Err(new InvalidListQueryError(bounds.field));
-    const company = await companyOf(this.deps, actor);
+    const company = await companyOf(this.deps, { actor });
     if (company.isErr()) return Err(company.unwrapErr());
     const everybody = [...company.unwrap()].sort(byName);
     const { items, nextCursor } = pageAfter(everybody, bounds);
@@ -122,8 +130,8 @@ export interface CompanyPersonView extends Accomplishments {
 export class GetCompanyPerson {
   constructor(private readonly deps: CompanyProgressDeps) {}
 
-  async execute({ actor, personId }: { readonly actor: ActorRef; readonly personId: string }): Promise<Result<CompanyPersonView, CompanyProgressNotAllowedError | CompanyPersonNotFoundError>> {
-    const company = await companyOf(this.deps, actor, canonicalUuid(personId) ?? personId);
+  async execute({ personId, ...query }: CompanyProgressQuery & { readonly personId: string }): Promise<Result<CompanyPersonView, CompanyProgressNotAllowedError | CompanyPersonNotFoundError>> {
+    const company = await companyOf(this.deps, query, canonicalUuid(personId) ?? personId);
     if (company.isErr()) return Err(company.unwrapErr());
     const [person] = company.unwrap();
     if (person === undefined) return Err(new CompanyPersonNotFoundError());
@@ -136,8 +144,8 @@ export class GetCompanyPerson {
 export class ListCompanySubjects {
   constructor(private readonly deps: CompanyProgressDeps) {}
 
-  async execute({ actor }: { readonly actor: ActorRef }): Promise<Result<readonly CompletedSubject[], CompanyProgressNotAllowedError>> {
-    return (await companyOf(this.deps, actor)).map(subjectsOf);
+  async execute(query: CompanyProgressQuery): Promise<Result<readonly CompletedSubject[], CompanyProgressNotAllowedError>> {
+    return (await companyOf(this.deps, query)).map(subjectsOf);
   }
 }
 
@@ -154,10 +162,10 @@ export interface CompanySubjectView extends CompletedSubject {
 export class GetCompanySubject {
   constructor(private readonly deps: CompanyProgressDeps) {}
 
-  async execute({ actor, subjectId, ...page }: PageQuery & { readonly actor: ActorRef; readonly subjectId: string }): Promise<Result<CompanySubjectView, CompanyProgressNotAllowedError | CompanySubjectNotFoundError | InvalidListQueryError>> {
+  async execute({ actor, language, subjectId, ...page }: PageQuery & CompanyProgressQuery & { readonly subjectId: string }): Promise<Result<CompanySubjectView, CompanyProgressNotAllowedError | CompanySubjectNotFoundError | InvalidListQueryError>> {
     const bounds = pageBounds(page);
     if (!bounds.ok) return Err(new InvalidListQueryError(bounds.field));
-    const company = await companyOf(this.deps, actor);
+    const company = await companyOf(this.deps, { actor, language });
     if (company.isErr()) return Err(company.unwrapErr());
     const id = canonicalUuid(subjectId) ?? subjectId;
     const subject = subjectsOf(company.unwrap()).find((one) => one.id === id);

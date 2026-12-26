@@ -1,6 +1,6 @@
-import { Body, Controller, Get, HttpCode, Param, Post, UseGuards } from '@nestjs/common';
-import { academyPathSchema, academySchema, academySectionSchema, foundArticleListSchema, searchArticlesRequestSchema } from '@tasuke/contracts';
-import type { Academy, AcademyPath, AcademySection, FoundArticleList, SearchArticlesRequest } from '@tasuke/contracts';
+import { Body, Controller, Get, HttpCode, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { academyPathSchema, academySchema, academySectionSchema, articleLanguageQuerySchema, foundArticleListSchema, searchArticlesRequestSchema } from '@tasuke/contracts';
+import type { Academy, AcademyPath, AcademySection, ArticleLanguageQuery, FoundArticleList, SearchArticlesRequest } from '@tasuke/contracts';
 import { z } from 'zod';
 import { ContactAuthGuard, CurrentContact } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
 import type { ContactActor } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
@@ -14,7 +14,7 @@ import { academyArticle, academyArticles, academyPath, offeredExamOrNull } from 
 const placePath = z.object({ id: z.string().min(1).max(100) });
 type PlacePath = z.infer<typeof placePath>;
 
-/** The academy as a customer goes through it (ADR-0170 §2, §8), under `/v1/me`: what is published in their product, or in any product of their group. It asks nothing of the suggestions. */
+/** The academy as a customer goes through it (ADR-0170 §2, §8), under `/v1/me`: what is published in their product, or in any product of their group, in the `language` they read or else in the original one (ADR-0172 §2). It asks nothing of the suggestions. */
 @Controller({ path: 'me', version: '1' })
 @UseGuards(ContactAuthGuard)
 export class CustomerAcademyController {
@@ -31,9 +31,9 @@ export class CustomerAcademyController {
    */
   @Get('academy')
   @ApiOk(academySchema)
-  @ApiProblems(401, 403, 500, 503)
-  async home(@CurrentContact() actor: ContactActor): Promise<Academy> {
-    const { paths, current, sections, ...rest } = await this.getAcademy.execute({ actor });
+  @ApiProblems(401, 403, 422, 500, 503)
+  async home(@Query({ schema: articleLanguageQuerySchema }) { language }: ArticleLanguageQuery, @CurrentContact() actor: ContactActor): Promise<Academy> {
+    const { paths, current, sections, ...rest } = await this.getAcademy.execute({ actor, language });
     return {
       ...rest,
       paths: paths.map(({ finishedAt, exam, ...path }) => ({ ...path, finishedAt: finishedAt?.toISOString() ?? null, exam: offeredExamOrNull(exam) })),
@@ -46,8 +46,8 @@ export class CustomerAcademyController {
   @Get('academy/sections/:id')
   @ApiOk(academySectionSchema)
   @ApiProblems(401, 403, 404, 422, 500, 503)
-  async section(@Param({ schema: placePath }) path: PlacePath, @CurrentContact() actor: ContactActor): Promise<AcademySection> {
-    const { articles, topics, ...section } = orProblem(await this.getSection.execute({ actor, sectionId: path.id }));
+  async section(@Param({ schema: placePath }) path: PlacePath, @Query({ schema: articleLanguageQuerySchema }) { language }: ArticleLanguageQuery, @CurrentContact() actor: ContactActor): Promise<AcademySection> {
+    const { articles, topics, ...section } = orProblem(await this.getSection.execute({ actor, sectionId: path.id, language }));
     return { ...section, articles: academyArticles(articles), topics: topics.map(({ articles: inside, ...topic }) => ({ ...topic, articles: academyArticles(inside) })) };
   }
 
@@ -55,8 +55,8 @@ export class CustomerAcademyController {
   @Get('learning-paths/:id')
   @ApiOk(academyPathSchema)
   @ApiProblems(401, 403, 404, 422, 500, 503)
-  async path(@Param({ schema: placePath }) path: PlacePath, @CurrentContact() actor: ContactActor): Promise<AcademyPath> {
-    return academyPath(orProblem(await this.getPath.execute({ actor, pathId: path.id })));
+  async path(@Param({ schema: placePath }) path: PlacePath, @Query({ schema: articleLanguageQuerySchema }) { language }: ArticleLanguageQuery, @CurrentContact() actor: ContactActor): Promise<AcademyPath> {
+    return academyPath(orProblem(await this.getPath.execute({ actor, pathId: path.id, language })));
   }
 
   /**

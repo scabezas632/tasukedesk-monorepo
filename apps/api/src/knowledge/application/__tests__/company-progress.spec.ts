@@ -81,6 +81,21 @@ describe('the progress of a company', () => {
     await turn(HELP, true);
   });
 
+  it('tells of each article in the language of whoever asks, or else in the original one (ADR-0172 §2)', async () => {
+    const article = (await articles.findById(enter)).unwrap();
+    expectOk(article.saveTranslation('en', { title: 'Sign in', summary: 's', text: 'The steps.' }, ctx()));
+    expectOk(article.publishTranslation('en', { original: 1 }, ctx()));
+    expectOk(await articles.save(article));
+    await complete(BETO, enter, 3);
+    const titles = async (language?: 'es' | 'en') => [
+      expectOk(await person.execute({ actor: follower(), personId: BETO, language })).articles[0]?.title,
+      expectOk(await subjects.execute({ actor: follower(), language })).find(({ id: of }) => of === enter)?.title,
+      expectOk(await subject.execute({ actor: follower(), subjectId: enter, language })).title,
+    ];
+    expect(await titles('en')).toEqual(['Sign in', 'Sign in', 'Sign in']);
+    for (const language of ['es', undefined] as const) expect(await titles(language)).toEqual(['Entrar', 'Entrar', 'Entrar']);
+  });
+
   describe('is shown', () => {
     it.each<[string, ActorRef]>([
       ['somebody whose product does not say that they follow it', follower({ companyScope: false })],

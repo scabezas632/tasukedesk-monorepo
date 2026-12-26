@@ -60,6 +60,12 @@ describe('the articles of a customer', () => {
     action(article);
     expectOk(await articles.save(article));
   };
+  /** The article is published in English too. */
+  const translate = (id: string, { title = 'Change the password', changeMatters = false } = {}): Promise<void> =>
+    change(id, (article) => {
+      expectOk(article.saveTranslation('en', { title, summary: 'The steps.', text: `Open **your profile** (${title}).` }, ctx()));
+      expectOk(article.publishTranslation('en', { original: article.published?.number ?? 0, changeMatters }, ctx()));
+    });
   const turn = async (on: boolean, productId = PRODUCT): Promise<void> => {
     const current = await settings.of(productId);
     expectOk(current.change({ suggestsArticles: on }, ctx()));
@@ -145,6 +151,15 @@ describe('the articles of a customer', () => {
       expect(articles.textsRead).toHaveLength(3); // only what was published again
     });
 
+    it('are told of in the language of the form, or else in the original one, and found by what they say in any (ADR-0172 §2, §7)', async () => {
+      const [both, one] = [await published(), await published({ title: 'Invitar a alguien' })];
+      await translate(both);
+      const offered = async (language: 'es' | 'en' | undefined, text?: string) => (await new SuggestArticles(deps).execute({ actor: customer, topicId: ACCESS, text, language })).map((article) => [article.id, article.title, article.language]);
+      expect(await offered('en')).toEqual([[both, 'Change the password', 'en'], [one, 'Invitar a alguien', 'es']]);
+      expect(await offered('es', 'password')).toEqual([[both, 'Cambiar la clave', 'es'], [one, 'Invitar a alguien', 'es']]);
+      expect((await offered(undefined, 'password'))[0]).toEqual([both, 'Cambiar la clave', 'es']);
+    });
+
     it('do not need the texts of the articles while nothing is written', async () => {
       await published();
       await suggest({ topicId: ACCESS, text: ' ¿? ' });
@@ -153,7 +168,7 @@ describe('the articles of a customer', () => {
   });
 
   describe('opened', () => {
-    const read = (articleId: string, actor: ActorRef = customer) => new GetCustomerArticle({ ...deps, settings, progress, videos, exams }).execute({ actor, articleId });
+    const read = (articleId: string, actor: ActorRef = customer, language?: 'es' | 'en') => new GetCustomerArticle({ ...deps, settings, progress, videos, exams }).execute({ actor, articleId, language });
 
     it('says in which section of the academy it is: the topic nothing contains, or what no topic leads to, which has no name', async () => {
       expect(expectOk(await read(await published({ topicIds: [PASSWORDS] }))).section).toEqual({ id: ACCESS, label: 'Acceso' });
@@ -168,7 +183,17 @@ describe('the articles of a customer', () => {
 
     it('says what is published, and nothing of who wrote it', async () => {
       const id = await published();
-      expect(expectOk(await read(id.toUpperCase()))).toEqual({ id, title: 'Cambiar la clave', summary: 'Los pasos.', text: 'Abre **tu perfil**.', language: 'es', number: 1, completion: null, exam: null, givesCertificate: false, videos: [], section: { id: ACCESS, label: 'Acceso' } });
+      expect(expectOk(await read(id.toUpperCase()))).toEqual({ id, title: 'Cambiar la clave', summary: 'Los pasos.', text: 'Abre **tu perfil**.', language: 'es', languages: ['es'], number: 1, completion: null, exam: null, givesCertificate: false, videos: [], section: { id: ACCESS, label: 'Acceso' } });
+    });
+
+    it('is in the language they read, says which others there are, and is the original without the one they ask for (ADR-0172 §2, §3)', async () => {
+      const id = await published();
+      expect(expectOk(await read(id, customer, 'en'))).toMatchObject({ title: 'Cambiar la clave', language: 'es', languages: ['es'] });
+      await translate(id);
+      expect(expectOk(await read(id, customer, 'en'))).toMatchObject({ title: 'Change the password', summary: 'The steps.', text: 'Open **your profile** (Change the password).', language: 'en', languages: ['es', 'en'], number: 2 });
+      for (const language of ['es', undefined] as const) expect(expectOk(await read(id, customer, language))).toMatchObject({ title: 'Cambiar la clave', language: 'es', languages: ['es', 'en'], number: 1 });
+      await change(id, (article) => expectOk(article.withdrawTranslation('en', ctx())));
+      expect(expectOk(await read(id, customer, 'en'))).toMatchObject({ language: 'es', languages: ['es'] });
     });
 
     it('says how long the videos of its text last (ADR-0170 §1)', async () => {

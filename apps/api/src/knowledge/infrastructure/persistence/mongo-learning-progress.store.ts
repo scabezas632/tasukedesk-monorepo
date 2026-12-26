@@ -15,7 +15,7 @@ const KEPT = {
 
 /** What one person did in the products of these documents, all together. */
 const progressIn = (docs: readonly LearningProgressDoc[]): LearningProgress => ({
-  articles: new Map(docs.flatMap(({ articles }) => articles.map(({ articleId, number, completedAt }) => [fromBinary(articleId), { number, completedAt }] as const))),
+  articles: new Map(docs.flatMap(({ articles }) => articles.map(({ articleId, number, completedAt, language }) => [fromBinary(articleId), { number, completedAt, ...(language === undefined ? {} : { language }) }] as const))),
   paths: new Map(docs.flatMap(({ paths }) => paths.map(({ pathId, completedAt }) => [fromBinary(pathId), completedAt] as const))),
   exams: new Map(docs.flatMap(({ exams }) => exams.map(({ examId, number, passedAt }) => [fromBinary(examId), { number, passedAt }] as const))),
 });
@@ -41,10 +41,14 @@ export class MongoLearningProgressStore implements LearningProgressStore {
     return new Map([...people].map(([contactId, docs]) => [contactId, progressIn(docs)]));
   }
 
-  async complete({ articleId, number, at, ...who }: CompletedArticle): Promise<void> {
+  async complete({ articleId, number, at, language, insteadOf, ...who }: CompletedArticle): Promise<void> {
     const [whose, article] = [await this.documentOf(who), toBinary(articleId)];
-    await this.progress.updateOne({ ...whose, 'articles.articleId': { $ne: article } }, { $push: { articles: { articleId: article, number, completedAt: at } } });
-    await this.progress.updateOne({ ...whose, articles: { $elemMatch: { articleId: article, number: { $lt: number } } } }, { $set: { 'articles.$.number': number, 'articles.$.completedAt': at } });
+    await this.progress.updateOne({ ...whose, 'articles.articleId': { $ne: article } }, { $push: { articles: { articleId: article, number, completedAt: at, ...(language === undefined ? {} : { language }) } } });
+    const older = insteadOf === undefined ? { number: { $lt: number } } : { $or: [{ number: { $lt: number } }, { number: insteadOf }] };
+    await this.progress.updateOne(
+      { ...whose, articles: { $elemMatch: { articleId: article, ...older } } },
+      { $set: { 'articles.$.number': number, 'articles.$.completedAt': at, ...(language === undefined ? {} : { 'articles.$.language': language }) }, ...(language === undefined ? { $unset: { 'articles.$.language': 1 } } : {}) },
+    );
   }
 
   async pass({ examId, number, at, ...who }: PassedExam): Promise<void> {

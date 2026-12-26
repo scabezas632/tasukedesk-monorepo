@@ -7,6 +7,7 @@ import { articleUrl } from '../domain/academy-page.js';
 import { articlesForReply } from '../domain/article-links.js';
 import { ArticleNotAllowedError } from '../domain/article.errors.js';
 import type { ArticleRepository } from '../domain/article.repository.js';
+import type { ArticleLanguage } from '../domain/article.js';
 import type { KnowledgeSettingsRepository } from '../domain/knowledge-settings.repository.js';
 import { distanceTo, distancesFrom } from '../domain/topic-shelves.js';
 import type { KnowledgeAccessPolicy } from './knowledge-access.policy.js';
@@ -23,15 +24,24 @@ export interface ArticleLinksQuery {
   readonly topicId: string | null;
 }
 
-export interface ArticleLink {
-  readonly id: string;
+/** What an article is called in a language. */
+interface TitledIn {
+  readonly language: ArticleLanguage;
   readonly title: string;
   readonly summary: string;
-  /** Opens it in the academy of the product. */
+}
+
+export interface ArticleLink extends TitledIn {
+  readonly id: string;
+  /** In the other languages it is published in: the agent chooses which one the title is in (ADR-0172 §7). */
+  readonly translations: readonly TitledIn[];
+  /** Opens it in the academy of the product, for each customer in their language. */
   readonly url: string;
   /** It is about the topic asked for, or about one that contains it. */
   readonly matchesTopic: boolean;
 }
+
+const titledIn = ({ language, title, summary }: TitledIn): TitledIn => ({ language, title, summary });
 
 /**
  * ADR-0170 §4, §8, «Insertar artículo»: the articles whoever answers a ticket of the product may link, each with the address that opens it for the customer. None while the product has no
@@ -63,6 +73,6 @@ export class ListArticleLinks {
       const distances = distancesFrom(topicId, topics);
       return (await this.deps.search.find({ productIds: [productId], text: words, at })).map((article) => ({ article, matchesTopic: distanceTo(article, distances) < Infinity }));
     };
-    return Ok((await linked()).map(({ article: { id, title, summary }, matchesTopic }) => ({ id, title, summary, url: articleUrl(academyUrl, id), matchesTopic })));
+    return Ok((await linked()).map(({ article: { translations, ...original }, matchesTopic }) => ({ id: original.id, ...titledIn(original), translations: translations.map(titledIn), url: articleUrl(academyUrl, original.id), matchesTopic })));
   }
 }

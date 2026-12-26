@@ -1,4 +1,4 @@
-import type { ArticleContent } from './article.js';
+import type { ArticleContent, ArticleLanguage } from './article.js';
 
 /** Bounds ADR-0170 does not fix: how many different words of an article are kept, and how many of what a customer writes are compared with them. */
 export const MAX_ARTICLE_TERMS = 2000;
@@ -11,6 +11,9 @@ export const TermWeight = { TITLE: 4, SUMMARY: 2, TEXT: 1, LATE: 0.5 } as const;
 
 /** The words of an article, each with the most it counts for. */
 export type ArticleTerms = ReadonlyMap<string, number>;
+
+/** Those of an article in one of the languages it is published in. */
+export type TermsOfArticle = (articleId: string, language: ArticleLanguage) => ArticleTerms | undefined;
 
 /** The endings of Spanish and English that say the number, the gender or the tense, and not what is meant. The longest that leaves four letters is taken off. */
 const ENDINGS = [

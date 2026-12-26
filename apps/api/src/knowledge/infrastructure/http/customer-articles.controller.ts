@@ -1,8 +1,8 @@
-import { Body, Controller, Get, Header, HttpCode, Param, Post, Put, Res, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Header, HttpCode, Param, Post, Put, Query, Res, UseGuards } from '@nestjs/common';
 import type { StreamableFile } from '@nestjs/common';
 import { ApiResponse } from '@nestjs/swagger';
-import { articleCompletionSchema, articleVideoSchema, completeArticleRequestSchema, customerArticleSchema, offeredArticleListSchema, recordArticleReadingRequestSchema, shownArticlesRequestSchema, suggestArticlesRequestSchema } from '@tasuke/contracts';
-import type { ArticleCompletion, ArticleVideo, CompleteArticleRequest, CustomerArticle, OfferedArticleList, RecordArticleReadingRequest, ShownArticlesRequest, SuggestArticlesRequest } from '@tasuke/contracts';
+import { articleCompletionSchema, articleLanguageQuerySchema, articleVideoSchema, completeArticleRequestSchema, customerArticleSchema, offeredArticleListSchema, recordArticleReadingRequestSchema, shownArticlesRequestSchema, suggestArticlesRequestSchema } from '@tasuke/contracts';
+import type { ArticleCompletion, ArticleLanguageQuery, ArticleVideo, CompleteArticleRequest, CustomerArticle, OfferedArticleList, RecordArticleReadingRequest, ShownArticlesRequest, SuggestArticlesRequest } from '@tasuke/contracts';
 import { z } from 'zod';
 import { ContactAuthGuard, CurrentContact } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
 import type { ContactActor } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
@@ -69,13 +69,13 @@ export class CustomerArticlesController {
     await this.countShown.execute({ actor, ...body });
   }
 
-  /** What is published of an article of the customer's product, or of a product of their group, also after its review passed. Anything else is the same 404 `ARTICLE_NOT_FOUND`, a draft included. */
+  /** What is published of an article of the customer's product, or of a product of their group, also after its review passed. It comes in `language`, or in the original one while it is not published in it (ADR-0172 §2). Anything else is the same 404 `ARTICLE_NOT_FOUND`, a draft included. */
   @Get('articles/:id')
   @ApiOk(customerArticleSchema)
   @ApiProblems(401, 403, 404, 422, 500, 503)
-  async read(@Param({ schema: articlePath }) path: ArticlePath, @CurrentContact() actor: ContactActor): Promise<CustomerArticle> {
-    const { completion, exam, videos, ...article } = orProblem(await this.getArticle.execute({ actor, articleId: path.id }));
-    return { ...article, completion: completionOrNull(completion), exam: offeredExamOrNull(exam), videos: [...videos] };
+  async read(@Param({ schema: articlePath }) path: ArticlePath, @Query({ schema: articleLanguageQuerySchema }) { language }: ArticleLanguageQuery, @CurrentContact() actor: ContactActor): Promise<CustomerArticle> {
+    const { completion, exam, videos, languages, ...article } = orProblem(await this.getArticle.execute({ actor, articleId: path.id, language }));
+    return { ...article, languages: [...languages], completion: completionOrNull(completion), exam: offeredExamOrNull(exam), videos: [...videos] };
   }
 
   /**
@@ -100,7 +100,7 @@ export class CustomerArticlesController {
   @ApiOk(articleCompletionSchema)
   @ApiProblems(400, 401, 403, 404, 409, 422, 500, 503)
   async complete(@Param({ schema: articlePath }) path: ArticlePath, @Body({ schema: completeArticleRequestSchema }) body: CompleteArticleRequest, @CurrentContact() actor: ContactActor): Promise<ArticleCompletion> {
-    return completionView(orProblem(await this.completeArticle.execute({ actor, articleId: path.id, number: body.number })));
+    return completionView(orProblem(await this.completeArticle.execute({ actor, articleId: path.id, ...body })));
   }
 
   /** An image that the articles of the same product show now, as WebP. Anything else is the same 404 `ARTICLE_IMAGE_NOT_FOUND`, one of an article the customer does not read included. */

@@ -1,3 +1,5 @@
+import type { ArticleLanguage } from './article.js';
+
 const HOUR_MS = 60 * 60 * 1000;
 
 /** ADR-0170 §4: a customer writes a ticket «after reading» when they opened the article at most a day before. */
@@ -23,6 +25,8 @@ export interface ArticleReading {
   /** The last time they opened it there before a ticket. */
   readonly readAt: Date;
   readonly resolved: boolean | null;
+  /** The one they read it in (ADR-0172 §7); absent for the original, of what was read before there were several. */
+  readonly language?: ArticleLanguage | undefined;
 }
 
 /** How often an article was opened and what was answered. Whoever left it without an answer is in `opened` alone: that is never a yes. */

@@ -200,9 +200,12 @@ export const articleVersionListSchema = z
   .meta({ id: 'ArticleVersionList' });
 export type ArticleVersionList = z.infer<typeof articleVersionListSchema>;
 
-/** `PUT /v1/knowledge/articles/:id/editing`. `language`: the one the caller writes in; left out, the original. */
-export const announceEditingQuerySchema = z.strictObject({ language: articleLanguageSchema.optional() });
-export type AnnounceEditingQuery = z.infer<typeof announceEditingQuerySchema>;
+/**
+ * ADR-0172 §2: `PUT /v1/knowledge/articles/:id/editing`, where `language` is the one the caller writes in, and every read under `/v1/me` that tells of an article, where it is the one the customer
+ * reads in. Left out, the original; what is not published in it comes in the original too, and says so in its `language`. STRICT.
+ */
+export const articleLanguageQuerySchema = z.strictObject({ language: articleLanguageSchema.optional() });
+export type ArticleLanguageQuery = z.infer<typeof articleLanguageQuerySchema>;
 
 /** `PUT /v1/knowledge/articles/:id/editing`: who else has that language of the article open to edit it now. A notice, never a lock. */
 export const articleEditorsSchema = z.object({ others: z.array(articlePersonSchema) }).meta({ id: 'ArticleEditors' });
@@ -437,7 +440,7 @@ export type AcademySection = z.infer<typeof academySectionSchema>;
 
 /** The most a customer may write in the search of the academy. */
 export const MAX_ACADEMY_SEARCH = 200;
-/** `POST /v1/me/article-search` (ADR-0170 §8, §11). A POST that changes nothing: what a customer looks for travels in the body only, and is neither kept nor logged. `language`: that of the page. STRICT. */
+/** `POST /v1/me/article-search` (ADR-0170 §8, §11). A POST that changes nothing: what a customer looks for travels in the body only, and is neither kept nor logged. `language`: the one they read in, though it is looked for in every one (ADR-0172 §7). STRICT. */
 export const searchArticlesRequestSchema = z.strictObject({ q: z.string().min(1).max(MAX_ACADEMY_SEARCH), language: articleLanguageSchema.optional() }).meta({ id: 'SearchArticlesRequest' });
 export type SearchArticlesRequest = z.infer<typeof searchArticlesRequestSchema>;
 
@@ -448,8 +451,21 @@ export type SearchArticlesRequest = z.infer<typeof searchArticlesRequestSchema>;
 export const articleLinksRequestSchema = z.strictObject({ q: z.string().max(MAX_ACADEMY_SEARCH), topicId: id.nullable() }).meta({ id: 'ArticleLinksRequest' });
 export type ArticleLinksRequest = z.infer<typeof articleLinksRequestSchema>;
 
-/** `url` opens it in the academy of the product. `matchesTopic`: it is about the topic asked for, or about one that contains it. */
-export const articleLinkSchema = z.object({ id, title: z.string(), summary: z.string(), url: z.string(), matchesTopic: z.boolean() }).meta({ id: 'ArticleLink' });
+/**
+ * `url` opens it in the academy of the product, for each customer in their language. `matchesTopic`: it is about the topic asked for, or about one that contains it. `language`: the original one,
+ * that of `title` and `summary`; `translations`: what it is called in the others it is published in (ADR-0172 §7).
+ */
+export const articleLinkSchema = z
+  .object({
+    id,
+    title: z.string(),
+    summary: z.string(),
+    language: articleLanguageSchema,
+    translations: z.array(z.object({ language: articleLanguageSchema, title: z.string(), summary: z.string() }).meta({ id: 'ArticleLinkTranslation' })),
+    url: z.string(),
+    matchesTopic: z.boolean(),
+  })
+  .meta({ id: 'ArticleLink' });
 export type ArticleLink = z.infer<typeof articleLinkSchema>;
 /** At most twenty, and none while the product has no page for its academy. */
 export const articleLinkListSchema = z.object({ items: z.array(articleLinkSchema) }).meta({ id: 'ArticleLinkList' });
@@ -460,15 +476,15 @@ const academyPlaceSchema = z.object({ id: z.string(), label: z.string().nullable
 /**
  * `GET /v1/me/articles/:id`: what is published of an article, as a customer reads it. `text` is markdown of the articles' subset; its images are at `GET /v1/me/articles/:id/images/:imageId`, and
  * its videos at `.../videos/:videoId`, asked for when the customer wants to watch one: `videos` says how long each lasts, in seconds. `number`: which publication of it this is, the one they
- * complete. With an `exam`, passing it is what completes it. `section`: the one of the academy where it is, with the `id` and `label` of `Academy.sections`; `null` when the academy does not offer it there.
+ * complete. `language`: the one it comes in, and `languages`: those it is published in, the original first (ADR-0172 §2, §3). With an `exam`, passing it is what completes it. `section`: the one of the academy where it is, with the `id` and `label` of `Academy.sections`; `null` when the academy does not offer it there.
  */
 export const customerArticleSchema = z
-  .object({ id, title: z.string(), summary: z.string(), text: z.string(), language: articleLanguageSchema, number: z.int().min(1), completion, exam, givesCertificate, videos: z.array(articleVideoLengthSchema), section: academyPlaceSchema.nullable() })
+  .object({ id, title: z.string(), summary: z.string(), text: z.string(), language: articleLanguageSchema, languages: z.array(articleLanguageSchema), number: z.int().min(1), completion, exam, givesCertificate, videos: z.array(articleVideoLengthSchema), section: academyPlaceSchema.nullable() })
   .meta({ id: 'CustomerArticle' });
 export type CustomerArticle = z.infer<typeof customerArticleSchema>;
 
-/** `PUT /v1/me/articles/:id/completion` (ADR-0170 §5), «Marcar como leído»: the customer completed this publication of the article (`number`). 409 `EXAM_REQUIRED` when passing its exam is what completes it. STRICT. */
-export const completeArticleRequestSchema = z.strictObject({ number: z.int().min(1) }).meta({ id: 'CompleteArticleRequest' });
+/** `PUT /v1/me/articles/:id/completion` (ADR-0170 §5), «Marcar como leído»: the customer completed this publication of the article (`number`), which completes it in every language; `language`: the one they read in (ADR-0172 §5). 409 `EXAM_REQUIRED` when passing its exam is what completes it. STRICT. */
+export const completeArticleRequestSchema = z.strictObject({ number: z.int().min(1), language: articleLanguageSchema.optional() }).meta({ id: 'CompleteArticleRequest' });
 export type CompleteArticleRequest = z.infer<typeof completeArticleRequestSchema>;
 
 /** Bounds of an exam that the panel shows (ADR-0170 §6). `apps/api/test/knowledge-contract-limits.spec.ts` ties them to the domain's. */
@@ -575,9 +591,12 @@ export const customerCertificateSchema = z
   .meta({ id: 'CustomerCertificate' });
 export type CustomerCertificate = z.infer<typeof customerCertificateSchema>;
 
-/** A page of people, at `GET /v1/me/company-progress/people` and at `GET /v1/me/company-progress/subjects/:id` (ADR-0170 §10). STRICT. */
+/** A page of people, at `GET /v1/me/company-progress/people` (ADR-0170 §10). STRICT. */
 export const listCompanyPeopleQuerySchema = z.strictObject({ limit: pageLimitSchema, cursor: pageCursorSchema });
 export type ListCompanyPeopleQuery = z.infer<typeof listCompanyPeopleQuerySchema>;
+/** The same at `GET /v1/me/company-progress/subjects/:id`, whose subject is told of in `language` (ADR-0172 §2). STRICT. */
+export const companySubjectQuerySchema = listCompanyPeopleQuerySchema.extend({ language: articleLanguageSchema.optional() });
+export type CompanySubjectQuery = z.infer<typeof companySubjectQuerySchema>;
 /** `null` when their product sends none that others may read, as an address in its place. */
 const personName = z.string().nullable();
 /**
@@ -618,8 +637,8 @@ export const certificateCodePathSchema = z.object({ code: z.string().min(1) });
 
 /** Where a customer opened an article: in the request they were writing, which offered it to them, or in the academy. */
 export const articlePlaceSchema = z.enum(['REQUEST', 'ACADEMY']);
-/** `PUT /v1/me/articles/:id/reading` (ADR-0170 §3, §4): the customer opened an article, or answered «¿Resolvió tu consulta?», in a request, or «¿Te sirvió?», in the academy (`resolved`). STRICT. */
-export const recordArticleReadingRequestSchema = z.strictObject({ place: articlePlaceSchema, resolved: z.boolean().optional() }).meta({ id: 'RecordArticleReadingRequest' });
+/** `PUT /v1/me/articles/:id/reading` (ADR-0170 §3, §4): the customer opened an article, or answered «¿Resolvió tu consulta?», in a request, or «¿Te sirvió?», in the academy (`resolved`). `language`: the one they read in; another one is the same reading (ADR-0172 §3). STRICT. */
+export const recordArticleReadingRequestSchema = z.strictObject({ place: articlePlaceSchema, resolved: z.boolean().optional(), language: articleLanguageSchema.optional() }).meta({ id: 'RecordArticleReadingRequest' });
 export type RecordArticleReadingRequest = z.infer<typeof recordArticleReadingRequestSchema>;
 
 /**

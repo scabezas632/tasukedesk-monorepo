@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
 import {
-  announceEditingQuerySchema,
+  articleLanguageQuerySchema,
   articleCreatedSchema,
   articleEditorsSchema,
   articleLanguageSchema,
@@ -22,7 +22,7 @@ import {
   saveArticleTranslationRequestSchema,
 } from '@tasuke/contracts';
 import type {
-  AnnounceEditingQuery,
+  ArticleLanguageQuery,
   Article,
   ArticleContent as ArticleContentView,
   ArticleCreated,
@@ -280,7 +280,7 @@ export class ArticlesController {
   @Put(':id/editing')
   @ApiOk(articleEditorsSchema)
   @ApiProblems(401, 403, 404, 422, 500)
-  async announceEditing(@Param({ schema: articlePath }) path: ArticlePath, @Query({ schema: announceEditingQuerySchema }) { language }: AnnounceEditingQuery, @CurrentActor() actor: AgentActorRef): Promise<ArticleEditors> {
+  async announceEditing(@Param({ schema: articlePath }) path: ArticlePath, @Query({ schema: articleLanguageQuerySchema }) { language }: ArticleLanguageQuery, @CurrentActor() actor: AgentActorRef): Promise<ArticleEditors> {
     return { others: [...orProblem(await this.announceArticleEditing.execute({ actor, articleId: path.id, language }))] };
   }
 

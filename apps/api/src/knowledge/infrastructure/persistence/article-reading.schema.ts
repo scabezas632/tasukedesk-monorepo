@@ -1,6 +1,8 @@
 import { Schema } from 'mongoose';
 import type { Binary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import { READING_RETENTION_SECONDS, ReadingPlace } from '../../domain/article-reading.js';
+import { ARTICLE_LANGUAGES } from '../../domain/article.js';
+import type { ArticleLanguage } from '../../domain/article.js';
 
 export const ARTICLE_READINGS_COLLECTION = 'article_readings';
 
@@ -16,6 +18,8 @@ export interface ArticleReadingDoc {
   readAt: Date;
   /** Their answer to «¿Resolvió tu consulta?», or to «¿Te sirvió?» in the academy. */
   resolved: boolean | null;
+  /** The one they read it in (ADR-0172 §7); absent for the original, of before there were several. */
+  language?: ArticleLanguage;
   /** The tickets they opened in the day after it. */
   ticketIds: Binary[];
 }
@@ -32,6 +36,7 @@ export const ArticleReadingSchema = new Schema<ArticleReadingDoc>(
     place: { type: String, enum: Object.values(ReadingPlace), required: true },
     readAt: { type: Date, required: true },
     resolved: { type: Boolean, default: null },
+    language: { type: String, enum: ARTICLE_LANGUAGES, required: false },
     ticketIds: { type: [{ type: Schema.Types.UUID }], default: [] },
   },
   { collection: ARTICLE_READINGS_COLLECTION, versionKey: false, timestamps: false },

@@ -20,18 +20,23 @@ interface Written extends Partial<Pick<SuggestableArticle, 'topicIds' | 'languag
   readonly title?: string;
   readonly summary?: string;
   readonly text?: string;
+  /** What it says in English, being in Spanish. */
+  readonly english?: { readonly title?: string; readonly summary?: string; readonly text?: string };
 }
 
 /** ADR-0170 §4: which articles a customer is offered before they send a request, and in what order. */
 describe('the articles suggested before a ticket', () => {
   const shelf = (written: Readonly<Record<string, Written>>) => {
     const terms = new Map<string, ArticleTerms>();
-    const articles = Object.entries(written).map(([id, { title = id, summary = '', text = '', topicIds = [], language = 'es', reviewOn = '2027-06-24', publishedAt = NOW }]): SuggestableArticle => {
-      terms.set(id, articleTermsOf({ title, summary, text }));
-      return { id, number: 1, mattersSince: 0, title, summary, topicIds, language, reviewOn, publishedAt, translations: [] };
+    const articles = Object.entries(written).map(([id, { title = id, summary = '', text = '', topicIds = [], language = 'es', reviewOn = '2027-06-24', publishedAt = NOW, english }]): SuggestableArticle => {
+      terms.set(`${id}/${language}`, articleTermsOf({ title, summary, text }));
+      const translation = english === undefined ? undefined : { title: id, summary: '', text: '', ...english };
+      if (translation !== undefined) terms.set(`${id}/en`, articleTermsOf(translation));
+      const translations = translation === undefined ? [] : [{ language: 'en' as const, number: 2, mattersSince: 0, title: translation.title, summary: translation.summary }];
+      return { id, number: 1, mattersSince: 0, title, summary, topicIds, language, reviewOn, publishedAt, translations };
     });
     return (query: { topicId?: string; text?: string; language?: 'es' | 'en' }) =>
-      suggestArticles({ articles, topics, topicId: query.topicId, terms: termsOf(query.text ?? ''), articleTerms: (id) => terms.get(id), language: query.language, at: NOW }).map((article) => article.id);
+      suggestArticles({ articles, topics, topicId: query.topicId, terms: termsOf(query.text ?? ''), articleTerms: (id, language) => terms.get(`${id}/${language}`), language: query.language, at: NOW }).map((article) => article.id);
   };
 
   describe('by the topic alone', () => {
@@ -53,6 +58,12 @@ describe('the articles suggested before a ticket', () => {
       const suggest = shelf({ spanish: { topicIds: [ACCESS] }, english: { topicIds: [ACCESS], language: 'en', publishedAt: new Date(0) } });
       expect(suggest({ topicId: ACCESS, language: 'en' })).toEqual(['english', 'spanish']);
       expect(suggest({ topicId: ACCESS, language: 'es' })).toEqual(['spanish', 'english']);
+    });
+
+    it('takes one that has a translation as one in the language of the form (ADR-0172 §7)', () => {
+      const suggest = shelf({ later: { topicIds: [ACCESS], publishedAt: new Date(NOW.getTime() + 1) }, both: { topicIds: [ACCESS], english: {} } });
+      expect(suggest({ topicId: ACCESS, language: 'en' })).toEqual(['both', 'later']);
+      expect(suggest({ topicId: ACCESS, language: 'es' })).toEqual(['later', 'both']);
     });
 
     it('offers nothing without a topic nor a word, or for a topic nobody knows', () => {
@@ -105,6 +116,12 @@ describe('the articles suggested before a ticket', () => {
     it('gives more weight to the words that few articles have', () => {
       const suggest = shelf({ a: { title: 'Sistema de obras' }, b: { title: 'Sistema de bodega' }, c: { title: 'Sistema de contratos' }, d: { title: 'Retenciones' } });
       expect(suggest({ text: 'el sistema no muestra las retenciones' })[0]).toBe('d');
+    });
+
+    it('looks in every language, offers each article once, and goes by the one that says the most (ADR-0172 §7)', () => {
+      const suggest = shelf({ both: { title: 'Anular una factura', english: { title: 'Void an invoice', summary: 'Invoices and their voids' } }, text: { text: 'invoice void' }, other: { title: 'Bodega' } });
+      expect(suggest({ text: 'void invoice', language: 'es' })).toEqual(['both', 'text']);
+      expect(suggest({ text: 'anular factura', language: 'en' })).toEqual(['both']);
     });
 
     it('is not moved by greetings and other words every request has', () => {

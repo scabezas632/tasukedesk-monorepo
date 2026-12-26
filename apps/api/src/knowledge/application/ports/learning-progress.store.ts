@@ -1,3 +1,4 @@
+import type { ArticleLanguage } from '../../domain/article.js';
 import type { LearningProgress } from '../../domain/learning-progress.js';
 
 export interface CompletedArticle {
@@ -8,6 +9,10 @@ export interface CompletedArticle {
   readonly articleId: string;
   /** Which publication of it they read. */
   readonly number: number;
+  /** The language they read it in (ADR-0172 §5). */
+  readonly language?: ArticleLanguage | undefined;
+  /** The number of the completion whose place it takes although it is not older: that of another language, which changed since. */
+  readonly insteadOf?: number | undefined;
   readonly at: Date;
 }
 
@@ -56,7 +61,7 @@ export interface LearningProgressStore {
   of(contactId: string, productIds: readonly string[]): Promise<LearningProgress>;
   /** The same of each of these people, by their id; whoever did nothing in them is not named. */
   ofPeople(contactIds: readonly string[], productIds: readonly string[]): Promise<ReadonlyMap<string, LearningProgress>>;
-  /** Each article once. A publication newer than the one they had completed takes its place, and its day; the same one or an older one changes nothing. */
+  /** Each article once, whatever the language. A publication newer than the one they had completed takes its place, and its day, and so does one `insteadOf` it; any other changes nothing. */
   complete(article: CompletedArticle): Promise<void>;
   /** Each exam once: whoever passed it, passed it, and doing it again changes nothing. */
   pass(exam: PassedExam): Promise<void>;

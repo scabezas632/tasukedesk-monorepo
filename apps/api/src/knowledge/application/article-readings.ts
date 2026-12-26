@@ -12,6 +12,7 @@ import { latestPerArticle, READINGS_OF_CONTACT, TICKET_OPENED_AFTER_MS } from '.
 import type { ArticleReading, ReadingPlace } from '../domain/article-reading.js';
 import { ArticleNotAllowedError, ArticleNotFoundError } from '../domain/article.errors.js';
 import type { ArticleRepository, ArticleVersionRepository } from '../domain/article.repository.js';
+import type { ArticleLanguage } from '../domain/article.js';
 import type { CertificateRepository } from '../domain/certificate.repository.js';
 import { readableBy } from './customer-articles.js';
 import type { CustomerArticlesDeps } from './customer-articles.js';
@@ -30,6 +31,8 @@ export interface RecordArticleReadingCommand {
   readonly place: ReadingPlace;
   /** Their answer to «¿Resolvió tu consulta?», or to «¿Te sirvió?» in the academy; absent when they only opened the article. */
   readonly resolved?: boolean | undefined;
+  /** The language they read in. What is kept is the one the article is shown to them in (ADR-0172 §7). */
+  readonly language?: ArticleLanguage | undefined;
 }
 
 /**
@@ -45,13 +48,14 @@ export class RecordArticleReading {
     },
   ) {}
 
-  async execute({ actor, articleId, place, resolved }: RecordArticleReadingCommand): Promise<Result<void, ArticleNotFoundError>> {
+  async execute({ actor, articleId, place, resolved, language }: RecordArticleReadingCommand): Promise<Result<void, ArticleNotFoundError>> {
     const found = await readableBy(this.deps, actor, articleId);
     if (found.isNone() || actor.type !== 'CONTACT') return Err(new ArticleNotFoundError());
-    const [{ id, productId }, { contactId }] = [found.unwrap(), actor];
+    const [article, { contactId }] = [found.unwrap(), actor];
+    const { id, productId } = article;
     await this.deps.readers.markKnownIn(contactId, productId);
     const at = this.deps.clock.now();
-    await this.deps.readings.record({ id: this.deps.ids.next(), productId, contactId, articleId: id, place, at, since: dayBefore(at), resolved });
+    await this.deps.readings.record({ id: this.deps.ids.next(), productId, contactId, articleId: id, place, language: article.publishedIn(language)?.content.language, at, since: dayBefore(at), resolved });
     return Ok(undefined);
   }
 }
@@ -94,8 +98,8 @@ async function titled(
 ): Promise<ReadBeforeTicket | undefined> {
   const article = await deps.articles.findById(articleId);
   if (article.isNone()) return undefined;
-  const { published } = article.unwrap();
-  const title = (published ?? (await deps.versions.listOf(articleId))[0])?.content.title;
+  const { published, language } = article.unwrap();
+  const title = (published ?? (await deps.versions.listOf(articleId)).find(({ content }) => content.language === language))?.content.title;
   return title === undefined ? undefined : { articleId, title, place, readAt, resolved, published: published !== null };
 }
 

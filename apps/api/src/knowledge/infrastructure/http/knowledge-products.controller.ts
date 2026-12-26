@@ -85,7 +85,7 @@ export class KnowledgeProductsController {
   @ApiOk(articleLinkListSchema)
   @ApiProblems(400, 401, 403, 422, 500)
   async articleLinks(@Param({ schema: productPath }) path: ProductPath, @Body({ schema: articleLinksRequestSchema }) body: ArticleLinksRequest, @CurrentActor() actor: AgentActorRef): Promise<ArticleLinkList> {
-    return { items: orProblem(await this.listLinks.execute({ actor, productId: path.productId, text: body.q, topicId: body.topicId })).map((link) => ({ ...link })) };
+    return { items: orProblem(await this.listLinks.execute({ actor, productId: path.productId, text: body.q, topicId: body.topicId })).map((link) => ({ ...link, translations: [...link.translations] })) };
   }
 
   /**

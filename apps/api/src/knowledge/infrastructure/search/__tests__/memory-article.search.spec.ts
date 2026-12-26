@@ -63,6 +63,27 @@ describe('MemoryArticleSearch', () => {
     expect(articles.textsRead).toEqual([]);
   });
 
+  describe('in several languages (ADR-0172 §7)', () => {
+    const translate = async (articleId: string, title: string, text: string): Promise<void> => {
+      const article = (await articles.findById(articleId)).unwrap();
+      expectOk(article.saveTranslation('en', { title, summary: `About ${title}`, text }, ctx()));
+      expectOk(article.publishTranslation('en', { original: 1, changeMatters: false }, ctx()));
+      expectOk(await articles.save(article));
+    };
+    const quoteIn = async (language: 'es' | 'en' | undefined, text: string) =>
+      (await search.quote({ productIds: [HELP], text, language, at: clock.now() })).map(({ article, excerpt }) => [article.title, article.language, excerpt.map((piece) => (piece.found ? `[${piece.text}]` : piece.text)).join('')]);
+
+    it('finds it by any, and tells of it and quotes it in the one the customer reads', async () => {
+      await translate(await published('Entrar', 'Revisa el **correo** con el que te invitaron.'), 'Sign in', 'Look at the **mailbox** you were invited with.');
+      expect(await quoteIn('en', 'mailbox')).toEqual([['Sign in', 'en', 'Look at the [mailbox] you were invited with.']]);
+      expect(await quoteIn('en', 'correo')).toEqual([['Sign in', 'en', 'About Sign in']]); // it does not say it in English
+      for (const language of ['es', undefined] as const) {
+        expect(await quoteIn(language, 'correo')).toEqual([['Entrar', 'es', 'Revisa el [correo] con el que te invitaron.']]);
+        expect(await quoteIn(language, 'mailbox')).toEqual([['Entrar', 'es', 'Sobre Entrar']]);
+      }
+    });
+  });
+
   describe('quoting what it finds', () => {
     const quote = async (text: string, productIds: readonly string[] = [HELP]) =>
       (await search.quote({ productIds, text, language: 'es', at: clock.now() })).map(({ article, excerpt }) => [article.title, excerpt.map((piece) => (piece.found ? `[${piece.text}]` : piece.text)).join('')]);

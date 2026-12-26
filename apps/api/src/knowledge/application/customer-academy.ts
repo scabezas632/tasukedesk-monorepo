@@ -54,7 +54,7 @@ export interface AcademyView {
 export class GetAcademy {
   constructor(private readonly deps: AcademyDeps) {}
 
-  async execute({ actor }: { readonly actor: ActorRef }): Promise<AcademyView> {
+  async execute({ actor, language }: { readonly actor: ActorRef; readonly language?: ArticleLanguage | undefined }): Promise<AcademyView> {
     const found = await this.deps.customers.academyOf(actor);
     if (found.isNone()) return { name: null, paths: [], current: null, sections: [], certificateCount: 0, companyProgress: false };
     const academy = found.unwrap();
@@ -62,7 +62,7 @@ export class GetAcademy {
     const [productId] = aliases === undefined ? productIds : [];
     const [names, libraries, paths, exams, certifying, progress, issued, showingCompany] = await Promise.all([
       this.deps.settings.academyNames(productIds),
-      librariesOf(this.deps, productIds),
+      librariesOf(this.deps, productIds, language),
       this.deps.paths.listPublished(productIds),
       this.deps.exams.askedOfPaths(productIds),
       this.deps.exams.certifyingArticles(productIds),
@@ -101,14 +101,14 @@ export interface AcademySectionView {
 export class GetAcademySection {
   constructor(private readonly deps: Pick<AcademyDeps, 'articles' | 'customers' | 'topics' | 'progress'>) {}
 
-  async execute({ actor, sectionId }: { readonly actor: ActorRef; readonly sectionId: string }): Promise<Result<AcademySectionView, AcademySectionNotFoundError>> {
+  async execute({ actor, sectionId, language }: { readonly actor: ActorRef; readonly sectionId: string; readonly language?: ArticleLanguage | undefined }): Promise<Result<AcademySectionView, AcademySectionNotFoundError>> {
     const found = await this.deps.customers.academyOf(actor);
     if (found.isNone()) return Err(new AcademySectionNotFoundError());
     const academy = found.unwrap();
     const asked = canonicalUuid(sectionId) ?? sectionId;
     const alias = academy.aliases?.find(({ id }) => id === asked);
     const productIds = academy.aliases === undefined ? academy.productIds : alias === undefined ? [] : [alias.productId];
-    const [libraries, progress] = await Promise.all([librariesOf(this.deps, productIds), progressOf(this.deps.progress, actor, productIds)]);
+    const [libraries, progress] = await Promise.all([librariesOf(this.deps, productIds, language), progressOf(this.deps.progress, actor, productIds)]);
     const section = sectionsOf(libraries, academy).find(({ id }) => id === asked);
     if (section === undefined) return Err(new AcademySectionNotFoundError());
     const [[own, ...inside], told] = [section.shelves, inAcademy(progress)];
@@ -120,7 +120,7 @@ export interface SearchArticlesQuery {
   readonly actor: ActorRef;
   /** What the customer looks for. It goes no further than the search: never into a store, an event, an error, a log or a trace. */
   readonly text: string;
-  /** That of the page. */
+  /** The one they read in. */
   readonly language?: ArticleLanguage | undefined;
 }
 

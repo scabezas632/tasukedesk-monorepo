@@ -7,14 +7,24 @@ const NOW = new Date('2026-12-24T12:00:00.000Z');
 
 interface Written extends Partial<Pick<SuggestableArticle, 'title' | 'summary' | 'language' | 'reviewOn'>> {
   readonly text?: string;
+  /** What it says in English, being in Spanish. */
+  readonly english?: { readonly title: string; readonly summary?: string; readonly text?: string };
 }
 
 /** ADR-0170 §3, §8, §11: what a customer finds in the academy with some words, and in what order. */
 describe('the search of the academy', () => {
   const shelf = (written: Readonly<Record<string, Written>>) => {
-    const articles = Object.entries(written).map(([id, { title = id, summary = '', language = 'es', reviewOn = '2027-06-24' }]): SuggestableArticle => ({ id, number: 1, mattersSince: 0, title, summary, topicIds: [], language, reviewOn, publishedAt: NOW, translations: [] }));
-    const terms = new Map(articles.map(({ id, title, summary }) => [id, articleTermsOf({ title, summary, text: written[id]?.text ?? '' })]));
-    return (text: string, language?: 'es' | 'en') => searchArticles({ articles, text, articleTerms: (id) => terms.get(id), language, at: NOW }).map(({ article }) => article.id);
+    const articles = Object.entries(written).map(([id, { title = id, summary = '', language = 'es', reviewOn = '2027-06-24', english }]): SuggestableArticle => ({
+      id, number: 1, mattersSince: 0, title, summary, topicIds: [], language, reviewOn, publishedAt: NOW,
+      translations: english === undefined ? [] : [{ language: 'en', number: 2, mattersSince: 0, title: english.title, summary: english.summary ?? '' }],
+    }));
+    const terms = new Map(
+      articles.flatMap(({ id, title, summary, language, translations }) => [
+        [`${id}/${language}`, articleTermsOf({ title, summary, text: written[id]?.text ?? '' })] as const,
+        ...translations.map((one) => [`${id}/${one.language}`, articleTermsOf({ ...one, text: written[id]?.english?.text ?? '' })] as const),
+      ]),
+    );
+    return (text: string, language?: 'es' | 'en') => searchArticles({ articles, text, articleTerms: (id, of) => terms.get(`${id}/${of}`), language, at: NOW }).map(({ article }) => article.id);
   };
 
   it('finds what says it in the title, the summary or anywhere in the text, in that order', () => {
@@ -66,6 +76,30 @@ describe('the search of the academy', () => {
     expect(find('33')).toEqual(['invoice']);
     expect(find('factura 61')).toEqual(['credit', 'invoice']);
     for (const nothing of ['hacer como nadie', '3', 'co']) expect(find(nothing)).toEqual([]);
+  });
+
+  describe('in several languages (ADR-0172 §7)', () => {
+    it('finds each article once, in any language it is in, whichever the customer reads', () => {
+      const find = shelf({ both: { title: 'Anular una factura', english: { title: 'Void an invoice' } }, other: { title: 'Bodega' } });
+      for (const language of ['es', 'en'] as const) for (const text of ['anular factura', 'void invoice', 'voi', 'an invoice']) expect(find(text, language)).toEqual(['both']);
+    });
+
+    it('goes by the language that says the most, and asks for what is looked for in one of them alone', () => {
+      const find = shelf({ inText: { text: 'plano' }, both: { text: 'plano', english: { title: 'Plano' } }, halves: { title: 'Bodega', english: { title: 'Warehouse' } } });
+      expect(find('plano')).toEqual(['both', 'inText']);
+      expect(find('bodega warehouse zzz')).toEqual([]);
+    });
+
+    it('settles a tie with the language the customer reads', () => {
+      const find = shelf({ a: { title: 'Error 4040' }, b: { title: 'Error 4040', english: { title: 'Error 4040' } } });
+      expect(find('4040', 'en')).toEqual(['b', 'a']);
+      expect(find('4040', 'es')).toEqual(['a', 'b']);
+    });
+
+    it('does not make a word less rare because its article says it in both', () => {
+      const find = shelf({ ab: { text: 'Alfa', english: { title: 'x', text: 'Alfa' } }, one: { text: 'Beta' }, other: { text: 'Gama' } });
+      expect(find('beta alfa', 'es')).toEqual(['ab', 'one']); // as rare as each other: the shortest title goes first
+    });
   });
 
   it('puts down an article whose review passed when only its title says it, too (§3)', () => {

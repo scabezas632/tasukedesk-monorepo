@@ -50,6 +50,20 @@ export function learningProgressStoreContract(make: () => Promise<LearningProgre
     expect((await world.progress.of(ANA, [PRODUCT])).articles).toEqual(new Map([[ENTER, { number: 4, completedAt: day(9) }], [KEYS, { number: 1, completedAt: day(3) }]]));
   });
 
+  it('keeps the language they read it in, and lets one take the place of a newer publication only when it is told which (ADR-0172 §5)', async () => {
+    await complete(ENTER, 3, { number: 4, language: 'es' });
+    await complete(ENTER, 4, { number: 3, language: 'en' });
+    const kept = async () => (await world.progress.of(ANA, [PRODUCT])).articles.get(ENTER);
+    expect(await kept()).toEqual({ number: 4, completedAt: day(3), language: 'es' });
+    await complete(ENTER, 5, { number: 3, language: 'en', insteadOf: 5 }); // another tab completed it meanwhile: it is not the one it knew of
+    expect(await kept()).toEqual({ number: 4, completedAt: day(3), language: 'es' });
+    await complete(ENTER, 6, { number: 3, language: 'en', insteadOf: 4 });
+    expect(await kept()).toEqual({ number: 3, completedAt: day(6), language: 'en' });
+    await complete(ENTER, 7, { number: 6 });
+    expect(await kept()).toEqual({ number: 6, completedAt: day(7) });
+    expect(Object.keys((await kept()) ?? {})).not.toContain('language');
+  });
+
   it('tells what a person completed in several products together, and nobody else’s', async () => {
     await complete(ENTER, 3);
     await complete(KEYS, 4, { productId: OTHER_PRODUCT });

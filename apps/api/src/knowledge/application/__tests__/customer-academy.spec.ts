@@ -49,6 +49,13 @@ describe('the academy of a customer', () => {
     expectOk(await articles.save(article));
     return article.id;
   };
+  /** The article is published in English too. */
+  const translate = async (articleId: string, title: string): Promise<void> => {
+    const article = (await articles.findById(articleId)).unwrap();
+    expectOk(article.saveTranslation('en', { title, summary: `About ${title}`, text: 'The steps.' }, ctx()));
+    expectOk(article.publishTranslation('en', { original: 1, changeMatters: false }, ctx()));
+    expectOk(await articles.save(article));
+  };
   /** What the search finds of all that the product publishes. */
   const excerpt = [{ text: 'Le llega una ', found: false }, { text: 'invitación', found: true }];
   const findAll = async (): Promise<void> => void (found = (await articles.listPublished(HELP)).map((article) => ({ article, excerpt })));
@@ -152,6 +159,14 @@ describe('the academy of a customer', () => {
         articles: [{ id: enter, title: 'Entrar', summary: 'Sobre Entrar', language: 'es', completion: null }],
         topics: [{ id: PASSWORDS, name: 'Claves', depth: 1, articles: [expect.objectContaining({ title: 'Cambiar la clave' })] }],
       });
+    });
+
+    it('tells of each article in the language they read, or else in the original one, and puts them in order by that title (ADR-0172 §2)', async () => {
+      const [keys, enter] = [await published('Claves', [ACCESS]), await published('Entrar', [ACCESS])];
+      await translate(enter, 'Access');
+      const told = async (language?: 'es' | 'en') => expectOk(await section.execute({ actor: customer, sectionId: ACCESS, language })).articles.map((article) => [article.id, article.title, article.language]);
+      expect(await told('en')).toEqual([[enter, 'Access', 'en'], [keys, 'Claves', 'es']]);
+      for (const language of ['es', undefined] as const) expect(await told(language)).toEqual([[keys, 'Claves', 'es'], [enter, 'Entrar', 'es']]);
     });
 
     it('says which articles the customer completed, in it and in the topics inside', async () => {

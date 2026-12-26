@@ -1160,7 +1160,8 @@ export {
   ticketArticleReadingListSchema,
   ticketArticleReadingSchema,
   uploadArticleVideoRequestSchema,
-  announceEditingQuerySchema,
+  articleLanguageQuerySchema,
+  companySubjectQuerySchema,
   articleTranslationContentSchema,
   articleTranslationItemSchema,
   articleTranslationSchema,
@@ -1169,7 +1170,8 @@ export {
   saveArticleTranslationRequestSchema,
 } from './knowledge.js';
 export type {
-  AnnounceEditingQuery,
+  ArticleLanguageQuery,
+  CompanySubjectQuery,
   ArticleTranslation,
   ArticleTranslationContent,
   ArticleTranslationItem,

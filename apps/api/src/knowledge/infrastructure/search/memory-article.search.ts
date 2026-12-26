@@ -4,7 +4,6 @@ import { excerptOf } from '../../domain/article-excerpt.js';
 import { searchArticles } from '../../domain/article-search.js';
 import type { FoundArticle } from '../../domain/article-search.js';
 import { lastWordOf } from '../../domain/article-terms.js';
-import type { ArticleTerms } from '../../domain/article-terms.js';
 import type { ArticleRepository, SuggestableArticle } from '../../domain/article.repository.js';
 
 /** ADR-0170 §11: the search over the words that the process already keeps for the suggestions. Nothing of what is looked for leaves it. */
@@ -21,7 +20,7 @@ export class MemoryArticleSearch implements ArticleSearch {
   /** The process keeps the words of the articles, not their texts: it reads the ones it quotes, by their ids alone. */
   async quote(query: ArticleSearchText): Promise<readonly QuotedArticle[]> {
     const found = await this.look(query);
-    const texts = await this.textsOf(query.productIds, found.filter(({ words }) => words.some(({ onlyInText }) => onlyInText)).map(({ article }) => article.id));
+    const texts = await this.textsOf(query.productIds, found.filter(({ words }) => words.some(({ onlyInText }) => onlyInText)).map(({ article }) => article));
     return found.map(({ article, words }) => ({ article, excerpt: excerptOf({ summary: article.summary, text: texts.get(article.id), words }) }));
   }
 
@@ -33,13 +32,15 @@ export class MemoryArticleSearch implements ArticleSearch {
         return { articles, terms: await this.terms.termsOf(productId, articles) };
       }),
     );
-    const said = new Map<string, ArticleTerms>(shelves.flatMap(({ terms }) => [...terms]));
-    return searchArticles({ articles: shelves.flatMap(({ articles }) => articles), text, articleTerms: (id) => said.get(id), language, at });
+    const said = new Map(shelves.flatMap(({ articles, terms }) => articles.map(({ id }) => [id, terms] as const)));
+    return searchArticles({ articles: shelves.flatMap(({ articles }) => articles), text, articleTerms: (id, of) => said.get(id)?.(id, of), language, at });
   }
 
-  private async textsOf(productIds: readonly string[], articleIds: readonly string[]): Promise<ReadonlyMap<string, string>> {
-    if (articleIds.length === 0) return new Map();
-    const read = await Promise.all(productIds.map((productId) => this.articles.publishedContents(productId, articleIds)));
-    return new Map(read.flat().map(({ id, content }) => [id, content.text]));
+  /** Each in the language it is told of. */
+  private async textsOf(productIds: readonly string[], articles: readonly SuggestableArticle[]): Promise<ReadonlyMap<string, string>> {
+    if (articles.length === 0) return new Map();
+    const languages = new Map(articles.map(({ id, language }) => [id, language]));
+    const read = await Promise.all(productIds.map((productId) => this.articles.publishedContents(productId, [...languages.keys()])));
+    return new Map(read.flat().filter(({ id, language }) => languages.get(id) === language).map(({ id, content }) => [id, content.text]));
   }
 }

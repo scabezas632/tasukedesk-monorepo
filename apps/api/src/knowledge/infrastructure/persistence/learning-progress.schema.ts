@@ -1,5 +1,7 @@
 import { Schema } from 'mongoose';
 import type { Binary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
+import { ARTICLE_LANGUAGES } from '../../domain/article.js';
+import type { ArticleLanguage } from '../../domain/article.js';
 
 export const LEARNING_PROGRESS_COLLECTION = 'learning_progress';
 
@@ -10,8 +12,8 @@ export interface LearningProgressDoc {
   tenantId: Binary;
   contactId: Binary;
   productId: Binary;
-  /** Each article once, with the publication they completed last. */
-  articles: Array<{ articleId: Binary; number: number; completedAt: Date }>;
+  /** Each article once, with the publication they completed last and its language (ADR-0172 §5), absent for the original of before there were several. */
+  articles: Array<{ articleId: Binary; number: number; completedAt: Date; language?: ArticleLanguage }>;
   /** Each path once, from the day they finished it. */
   paths: Array<{ pathId: Binary; completedAt: Date }>;
   /** Each exam once, with which one it was when they passed it. */
@@ -23,6 +25,7 @@ export interface LearningProgressDoc {
 const uuid = { type: Schema.Types.UUID, required: true } as const;
 const day = { type: Date, required: true } as const;
 const number = { type: Number, required: true } as const;
+const language = { type: String, enum: ARTICLE_LANGUAGES, required: false } as const;
 
 export const LearningProgressSchema = new Schema<LearningProgressDoc>(
   {
@@ -30,7 +33,7 @@ export const LearningProgressSchema = new Schema<LearningProgressDoc>(
     tenantId: uuid,
     contactId: uuid,
     productId: uuid,
-    articles: { type: [new Schema({ articleId: uuid, number, completedAt: day }, { _id: false })], default: [] },
+    articles: { type: [new Schema({ articleId: uuid, number, completedAt: day, language }, { _id: false })], default: [] },
     paths: { type: [new Schema({ pathId: uuid, completedAt: day }, { _id: false })], default: [] },
     exams: { type: [new Schema({ examId: uuid, number, passedAt: day }, { _id: false })], default: [] },
     holds: { type: Number, required: false },

@@ -69,10 +69,22 @@ describe('ListArticleLinks', () => {
     const [invoice, key] = [await published('Bajar una factura', [BILLING]), await published('Cambiar la clave', [ACCESS])];
     await published('De otro producto', [], OTHER);
     expect(expectOk(await list({ productId: PRODUCT.toUpperCase(), topicId: ACCESS }))).toEqual([
-      { id: key, title: 'Cambiar la clave', summary: 'Sobre Cambiar la clave', url: `https://app.example.com/academia?tasuke-article=${key}`, matchesTopic: true },
-      { id: invoice, title: 'Bajar una factura', summary: 'Sobre Bajar una factura', url: `https://app.example.com/academia?tasuke-article=${invoice}`, matchesTopic: false },
+      { id: key, title: 'Cambiar la clave', summary: 'Sobre Cambiar la clave', language: 'es', translations: [], url: `https://app.example.com/academia?tasuke-article=${key}`, matchesTopic: true },
+      { id: invoice, title: 'Bajar una factura', summary: 'Sobre Bajar una factura', language: 'es', translations: [], url: `https://app.example.com/academia?tasuke-article=${invoice}`, matchesTopic: false },
     ]);
     expect(searches).toEqual([]);
+  });
+
+  it('says what it is called in each language, with the one address for all (ADR-0172 §7)', async () => {
+    await academyAt('https://app.example.com/academia');
+    const id = await published('Cambiar la clave', [ACCESS]);
+    const article = (await articles.findById(id)).unwrap();
+    expectOk(article.saveTranslation('en', { title: 'Change the password', summary: 'About it', text: 'The steps' }, ctx()));
+    expectOk(article.publishTranslation('en', { original: 1, changeMatters: false }, ctx()));
+    expectOk(await articles.save(article));
+    expect(expectOk(await list())).toEqual([
+      expect.objectContaining({ id, title: 'Cambiar la clave', language: 'es', translations: [{ language: 'en', title: 'Change the password', summary: 'About it' }], url: `https://app.example.com/academia?tasuke-article=${id}` }),
+    ]);
   });
 
   it('looks for what the agent writes, in the order the search gives', async () => {

@@ -17,10 +17,10 @@ const ticketsOf = (rows: readonly Row[]): number => new Set(rows.flatMap((row) =
 export class InMemoryArticleReadingStore implements ArticleReadingStore {
   private readonly rows = new TenantRows<Row>();
 
-  record({ id, productId, contactId, articleId, place, at, since, resolved }: RecordedReading): Promise<void> {
+  record({ id, productId, contactId, articleId, place, language, at, since, resolved }: RecordedReading): Promise<void> {
     const same = this.rows.values().find((row) => row.contactId === contactId && row.productId === productId && row.articleId === articleId && row.place === place && row.readAt > since && row.ticketIds.length === 0);
     const row = same ?? { id, productId, contactId, articleId, place, readAt: at, resolved: null, ticketIds: [] };
-    this.rows.set(row.id, { ...row, readAt: at, resolved: resolved ?? row.resolved });
+    this.rows.set(row.id, { ...row, readAt: at, resolved: resolved ?? row.resolved, ...(language === undefined ? {} : { language }) });
     return Promise.resolve();
   }
 
@@ -33,13 +33,13 @@ export class InMemoryArticleReadingStore implements ArticleReadingStore {
 
   latestOf(contactId: string, productId: string, limit: number): Promise<readonly ArticleReading[]> {
     const latest = latestPerArticle(this.of(contactId, productId)).slice(0, limit);
-    return Promise.resolve(latest.map(({ articleId, place, readAt, resolved }) => ({ articleId, place, readAt, resolved })));
+    return Promise.resolve(latest.map(({ articleId, place, readAt, resolved, language }) => ({ articleId, place, readAt, resolved, ...(language === undefined ? {} : { language }) })));
   }
 
   ofTicket(ticketId: string): Promise<readonly TicketReading[]> {
     const id = canonicalUuid(ticketId);
     const found = this.rows.values().filter((row) => id !== undefined && row.ticketIds.includes(id));
-    return Promise.resolve(found.sort((a, b) => b.readAt.getTime() - a.readAt.getTime()).map(({ productId, articleId, place, readAt, resolved }) => ({ productId, articleId, place, readAt, resolved })));
+    return Promise.resolve(found.sort((a, b) => b.readAt.getTime() - a.readAt.getTime()).map(({ productId, articleId, place, readAt, resolved, language }) => ({ productId, articleId, place, readAt, resolved, ...(language === undefined ? {} : { language }) })));
   }
 
   tallyOf(productId: string, { from, to }: Parameters<ArticleReadingStore['tallyOf']>[1]): ReturnType<ArticleReadingStore['tallyOf']> {

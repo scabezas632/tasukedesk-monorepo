@@ -50,6 +50,33 @@ describe('the academy of a customer (ADR-0170 §2, §8)', () => {
     for (const id of [keys, gone, 'nada']) expect(w.problem(await askSection(customer, id).expect(404)).code).toBe('ACADEMY_SECTION_NOT_FOUND');
   });
 
+  it('is read in the language of the customer, or else in the original one, which it says (ADR-0172 §2, §5, §7)', async () => {
+    const [enter, keys] = [await published({ title: 'Entrar' }), await published()];
+    const translation = `/v1/knowledge/articles/${enter}/translations/en`;
+    const { version } = (await w.as(w.http.put(`${translation}/draft`), editor).send({ title: 'Sign in', summary: 'The steps', text: 'Open **your** mailbox.', expectedVersion: 2 }).expect(200)).body as { version: number };
+    await w.as(w.http.post(`${translation}/publish`), editor).send({ original: 1, expectedVersion: version }).expect(200);
+    const customer = await w.customer();
+    const get = async (path: string, language?: string) => (await w.as(w.http.get(`/v1/me/${path}`).query(language === undefined ? {} : { language }), customer).expect(200)).body as unknown;
+    const read = async (id: string, language?: string) => customerArticleSchema.strict().parse(await get(`articles/${id}`, language));
+    const told = async (language?: string) => academySectionSchema.strict().parse(await get(`academy/sections/${topicId}`, language)).articles.map(({ title, language: of }) => [title, of]);
+
+    expect(await read(enter, 'en')).toMatchObject({ title: 'Sign in', text: 'Open **your** mailbox.', language: 'en', languages: ['es', 'en'], number: 2 });
+    expect(await read(enter)).toMatchObject({ title: 'Entrar', language: 'es', languages: ['es', 'en'], number: 1 });
+    expect(await read(keys, 'en')).toMatchObject({ title: 'Cambiar la clave', language: 'es', languages: ['es'] });
+    expect([await told('en'), await told()]).toEqual([[['Cambiar la clave', 'es'], ['Sign in', 'en']], [['Cambiar la clave', 'es'], ['Entrar', 'es']]]);
+    const looked = async (q: string, language: string) => foundArticleListSchema.strict().parse((await search(customer, { q, language }).expect(200)).body).items.map(({ title, excerpt }) => [title, excerpt.map(({ text }) => text).join('')]);
+    expect([await looked('mailbox', 'en'), await looked('mailbox', 'es')]).toEqual([[['Sign in', 'Open your mailbox.']], [['Entrar', 'Los pasos']]]);
+
+    const complete = (body: object) => w.as(w.http.put(`/v1/me/articles/${enter}/completion`), customer).send(body);
+    await complete({ number: 2, language: 'en' }).expect(200);
+    await w.as(w.http.put(`/v1/me/articles/${enter}/reading`), customer).send({ place: 'ACADEMY', language: 'en' }).expect(204);
+    expect((await read(enter)).completion).toMatchObject({ updated: false });
+    expect(await w.connection.collection('learning_progress').findOne()).toMatchObject({ articles: [{ number: 2, language: 'en' }] });
+    expect(await w.connection.collection('article_readings').findOne()).toMatchObject({ language: 'en' });
+    for (const path of [`articles/${enter}`, 'academy', `academy/sections/${topicId}`]) await w.as(w.http.get(`/v1/me/${path}`).query({ language: 'pt' }), customer).expect(422);
+    await complete({ number: 2, language: 'pt' }).expect(422);
+  });
+
   it('is searched for what its articles say, and quotes it, which reaches neither the database nor the log', async () => {
     await published({ title: 'Invitar a alguien', text: `Le llega un ${CANARY}` });
     await published();
@@ -128,7 +155,7 @@ describe('the academy of a customer (ADR-0170 §2, §8)', () => {
       await page(` https://app.example.com/academia?tasuke-article=${enter} `).expect(204);
       expect((await settings(boss).expect(200)).body).toMatchObject({ suggestsArticles: false, academyName: 'Academia iBuilder', academyUrl: 'https://app.example.com/academia' });
 
-      const link = (id: string, title: string, matchesTopic: boolean) => ({ id, title, summary: 'Los pasos', url: `https://app.example.com/academia?tasuke-article=${id}`, matchesTopic });
+      const link = (id: string, title: string, matchesTopic: boolean) => ({ id, title, summary: 'Los pasos', language: 'es', translations: [], url: `https://app.example.com/academia?tasuke-article=${id}`, matchesTopic });
       expect(await links(agent, { q: '', topicId })).toEqual([link(enter, 'Entrar', true), link(invoice, 'Bajar una factura', false)]);
       expect(await links(agent)).toEqual([link(invoice, 'Bajar una factura', false), link(enter, 'Entrar', false)]);
       expect(await links(editor, { q: 'factura', topicId })).toEqual([link(invoice, 'Bajar una factura', false)]);

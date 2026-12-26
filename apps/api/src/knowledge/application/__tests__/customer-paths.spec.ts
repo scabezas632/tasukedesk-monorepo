@@ -76,6 +76,12 @@ describe('the paths of a customer', () => {
     action(found);
     expectOk(await articles.save(found));
   };
+  /** The article is published in English too, or again. */
+  const translate = (articleId: string, title: string, changeMatters = false): Promise<void> =>
+    change(articleId, (found) => {
+      expectOk(found.saveTranslation('en', { title, summary: `About ${title}`, text: `Change ${found.version}` }, ctx()));
+      expectOk(found.publishTranslation('en', { original: found.published?.number ?? 0, changeMatters }, ctx()));
+    });
   const republish = (articleId: string, changeMatters: boolean): Promise<void> =>
     change(articleId, (found) => {
       expectOk(found.saveDraft({ title: 'Entrar con tu correo', summary: 's', text: `Cambio ${found.version}`, topicIds: [], language: 'es' }, ctx()));
@@ -177,6 +183,17 @@ describe('the paths of a customer', () => {
       await completed(invite);
       expect(await current()).toBeNull();
       expect((await current(customer(BETO)))?.id).toBe(first);
+    });
+
+    it('tell of their articles in the language the customer reads, or else in the original one (ADR-0172 §2)', async () => {
+      const [enter, keys] = [await article('Entrar'), await article('Claves')];
+      await translate(enter, 'Sign in');
+      const pathId = await path('Primeros pasos', [enter, keys]);
+      const told = { en: [['Sign in', 'en'], ['Claves', 'es']], es: [['Entrar', 'es'], ['Claves', 'es']] };
+      for (const language of ['en', 'es'] as const) {
+        expect((await academy.execute({ actor: customer(), language })).current?.articles.map((one) => [one.title, one.language])).toEqual(told[language]);
+        expect(expectOk(await page.execute({ actor: customer(), pathId, language })).articles.map((one) => [one.title, one.language])).toEqual(told[language]);
+      }
     });
 
     it('say of each article whether the customer completed it, wherever it is', async () => {
@@ -302,6 +319,53 @@ describe('the paths of a customer', () => {
       clock.advance({ minutes: 1 });
       expect(await completed(enter, customer(), 3)).toEqual({ completedAt: at(2), updated: false });
       expect(await walked(pathId)).toEqual([['Entrar con tu correo'], 1, at(0)]); // the path was finished on the first day
+    });
+
+    describe('in several languages (ADR-0172 §5)', () => {
+      const completedIn = async (articleId: string, number: number, language?: 'es' | 'en') => expectOk(await complete.execute({ actor: customer(), articleId, number, language }));
+
+      it('is completing it in all of them, and nobody is asked for a translation that comes later', async () => {
+        const enter = await article('Entrar');
+        await completed(enter);
+        await translate(enter, 'Sign in');
+        expect(await completions()).toEqual([['Entrar', { completedAt: at(0), updated: false }]]);
+        const other = await article('Claves');
+        await translate(other, 'Keys');
+        expect(await completedIn(other, 2, 'en')).toEqual({ completedAt: at(0), updated: false });
+        expect((await progress.of(ANA, [HELP])).articles.get(other)).toMatchObject({ number: 2, language: 'en' });
+      });
+
+      it('goes by the changes of the one they read', async () => {
+        const enter = await article('Entrar');
+        await translate(enter, 'Sign in');
+        await completedIn(enter, 2, 'en');
+        await republish(enter, true); // number 3, in Spanish alone
+        const updated = async () => (await completions())[0]?.[1];
+        expect(await updated()).toMatchObject({ updated: false });
+        await translate(enter, 'Sign in with your e-mail', true);
+        expect(await updated()).toMatchObject({ updated: true });
+      });
+
+      it('leaves them up to date with an older publication of another one, when what they had read changed', async () => {
+        const enter = await article('Entrar');
+        await republish(enter, false);
+        await translate(enter, 'Sign in');
+        await republish(enter, false);
+        await completedIn(enter, 4, 'es');
+        clock.advance({ minutes: 1 });
+        expect(await completedIn(enter, 3, 'en')).toEqual({ completedAt: at(0), updated: false }); // they are up to date: nothing to take the place of
+        await republish(enter, true);
+        expect(await completedIn(enter, 3, 'en')).toEqual({ completedAt: at(1), updated: false });
+        expect((await progress.of(ANA, [HELP])).articles.get(enter)).toMatchObject({ number: 3, language: 'en' });
+      });
+
+      it('is of the original when the one they had open is not published any more', async () => {
+        const enter = await article('Entrar');
+        await translate(enter, 'Sign in');
+        await change(enter, (found) => expectOk(found.withdrawTranslation('en', ctx())));
+        await completedIn(enter, 2, 'en');
+        expect((await progress.of(ANA, [HELP])).articles.get(enter)).toMatchObject({ number: 1, language: 'es' });
+      });
     });
 
     it('never says they read something that is not published yet', async () => {

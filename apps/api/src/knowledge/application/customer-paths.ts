@@ -5,6 +5,7 @@ import { Err, None, Ok, Some } from '../../shared/kernel/result.js';
 import type { Option, Result } from '../../shared/kernel/result.js';
 import { ArticleNotFoundError } from '../domain/article.errors.js';
 import type { ArticleRepository, SuggestableArticle } from '../domain/article.repository.js';
+import type { Article, ArticleLanguage } from '../domain/article.js';
 import type { CertifyingAcademy } from '../domain/earned-certificates.js';
 import { ExamRequiredError } from '../domain/exam.errors.js';
 import type { ExamRepository } from '../domain/exam.repository.js';
@@ -12,8 +13,9 @@ import type { KnowledgeSettingsRepository } from '../domain/knowledge-settings.r
 import { LearningPathNotFoundError } from '../domain/learning-path.errors.js';
 import type { LearningPathRepository, PublishedPath } from '../domain/learning-path.repository.js';
 import type { LearningPath } from '../domain/learning-path.js';
-import { completionOf, NO_PROGRESS, walkOf } from '../domain/learning-progress.js';
+import { completionOf, NO_PROGRESS, takesThePlace, walkOf } from '../domain/learning-progress.js';
 import type { CompletionState, LearningProgress, PathWalk } from '../domain/learning-progress.js';
+import { readIn } from '../domain/reading-language.js';
 import { byTitle } from '../domain/topic-shelves.js';
 import { offerOf, readableBy } from './customer-articles.js';
 import type { OfferedArticle } from './customer-articles.js';
@@ -24,7 +26,7 @@ import type { OfferedExam } from './offered-exam.js';
 import type { KnowledgeAppearanceDirectory } from './ports/knowledge-appearance.directory.js';
 import type { KnowledgeCustomerSource } from './ports/knowledge-customer.source.js';
 import type { KnowledgeReaderDirectory } from './ports/knowledge-reader.directory.js';
-import type { LearningProgressStore, PathToFinish } from './ports/learning-progress.store.js';
+import type { CompletedArticle, LearningProgressStore, PathToFinish } from './ports/learning-progress.store.js';
 
 /** What the customer did in these products. */
 export const progressOf = (progress: Pick<LearningProgressStore, 'of'>, actor: ActorRef, productIds: readonly string[]): Promise<LearningProgress> =>
@@ -94,17 +96,18 @@ export interface CustomerPathView extends WalkedPath {
   readonly certificateLook: CertificateLook | null;
 }
 
-/** The path, while it is published in a product the customer reads and has something to read; with all they read in that product. */
+/** The path, while it is published in a product the customer reads and has something to read; with all they read in that product, in their language (ADR-0172 §2). */
 export async function readablePath(
   { articles, paths, customers }: Pick<CustomerPathsDeps, 'articles' | 'paths' | 'customers'>,
   actor: ActorRef,
   pathId: string,
+  language?: ArticleLanguage,
 ): Promise<Option<{ readonly path: LearningPath; readonly readable: ReadonlyMap<string, SuggestableArticle> }>> {
   const found = await paths.findById(pathId);
   if (found.isNone()) return None;
   const path = found.unwrap();
   if (!path.isPublished || !(await customers.reads(actor, path.productId))) return None;
-  const readable = new Map((await articles.listPublished(path.productId)).map((article) => [article.id, article]));
+  const readable = new Map((await articles.listPublished(path.productId)).map((article) => [article.id, readIn(article, language)]));
   return path.articleIds.some((id) => readable.has(id)) ? Some({ path, readable }) : None;
 }
 
@@ -118,8 +121,8 @@ export class GetCustomerPath {
     },
   ) {}
 
-  async execute({ actor, pathId }: { readonly actor: ActorRef; readonly pathId: string }): Promise<Result<CustomerPathView, LearningPathNotFoundError>> {
-    const found = await readablePath(this.deps, actor, pathId);
+  async execute({ actor, pathId, language }: { readonly actor: ActorRef; readonly pathId: string; readonly language?: ArticleLanguage | undefined }): Promise<Result<CustomerPathView, LearningPathNotFoundError>> {
+    const found = await readablePath(this.deps, actor, pathId, language);
     if (found.isNone()) return Err(new LearningPathNotFoundError());
     const { path, readable } = found.unwrap();
     const { id, productId, content: { title, description, articleIds, certificate } } = path.toSnapshot();
@@ -148,6 +151,19 @@ export interface CompleteArticleCommand {
   readonly articleId: string;
   /** Which publication of it they had open. */
   readonly number: number;
+  /** The language they read in: what they had open was in it, or in the original one while it is not published so. */
+  readonly language?: ArticleLanguage | undefined;
+}
+
+/**
+ * ADR-0172 §5: what they read of an article, which completes it in every language: the publication they had open, never one after what is published now, in the language it really was.
+ * `insteadOf`: the completion it takes the place of, though its number is a later one.
+ */
+export function readingOf(article: Article, { number, language }: Pick<CompleteArticleCommand, 'number' | 'language'>, { articles }: LearningProgress): Pick<CompletedArticle, 'number' | 'language' | 'insteadOf'> | undefined {
+  const published = article.publishedIn(language);
+  if (published === null) return undefined;
+  const [read, had] = [{ number: Math.min(number, published.number), language: published.content.language }, articles.get(article.id)];
+  return { ...read, insteadOf: had !== undefined && takesThePlace(article.completable, read, had) ? had.number : undefined };
 }
 
 /**
@@ -158,17 +174,20 @@ export interface CompleteArticleCommand {
 export class CompleteArticle {
   constructor(private readonly deps: CustomerPathsDeps & { readonly readers: KnowledgeReaderDirectory; readonly clock: Clock; readonly ids: IdGenerator }) {}
 
-  async execute({ actor, articleId, number }: CompleteArticleCommand): Promise<Result<CompletionState, ArticleNotFoundError | ExamRequiredError>> {
+  async execute({ actor, articleId, ...open }: CompleteArticleCommand): Promise<Result<CompletionState, ArticleNotFoundError | ExamRequiredError>> {
     const found = await readableBy(this.deps, actor, articleId);
-    const article = found.isSome() ? found.unwrap().toSnapshot() : undefined;
-    if (actor.type !== 'CONTACT' || article === undefined || article.published === null) return Err(new ArticleNotFoundError());
-    const [{ id, productId }, { contactId }, at] = [article, actor, this.deps.clock.now()];
-    if ((await askedExamOf(this.deps.exams, id)) !== undefined && !(await this.deps.progress.of(contactId, [productId])).articles.has(id)) return Err(new ExamRequiredError());
+    if (actor.type !== 'CONTACT' || found.isNone()) return Err(new ArticleNotFoundError());
+    const [article, { contactId }, at] = [found.unwrap(), actor, this.deps.clock.now()];
+    const { id, productId } = article;
+    const [exam, did] = await Promise.all([askedExamOf(this.deps.exams, id), this.deps.progress.of(contactId, [productId])]);
+    const read = readingOf(article, open, did);
+    if (read === undefined) return Err(new ArticleNotFoundError());
+    if (exam !== undefined && !did.articles.has(id)) return Err(new ExamRequiredError());
     await this.deps.readers.markKnownIn(contactId, productId);
-    await this.deps.progress.complete({ id: this.deps.ids.next(), contactId, productId, articleId: id, number: Math.min(number, article.published.number), at });
+    await this.deps.progress.complete({ id: this.deps.ids.next(), contactId, productId, articleId: id, ...read, at });
     const paths = (await this.deps.paths.listPublished([productId])).filter(({ articleIds }) => articleIds.includes(id));
     for (const ending of await endingsOf(this.deps, paths, productId)) await this.deps.progress.finish({ ...ending, contactId, at });
-    return Ok(completionOf(article, await this.deps.progress.of(contactId, [productId])) ?? { completedAt: at, updated: false });
+    return Ok(completionOf(article.completable, await this.deps.progress.of(contactId, [productId])) ?? { completedAt: at, updated: false });
   }
 }
 

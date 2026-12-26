@@ -7,7 +7,7 @@ export interface ArticleSearchText {
   readonly productIds: readonly string[];
   /** What the customer wrote. It is written nowhere: neither in a store, a log nor a trace. */
   readonly text: string;
-  /** That of the page, which settles a tie. */
+  /** The one the customer reads in: every language is looked in, and this one settles a tie and is what the articles are told of in (ADR-0172 §7). */
   readonly language?: ArticleLanguage | undefined;
   readonly at: Date;
 }

@@ -1,9 +1,12 @@
-import type { SuggestableArticle } from './article.repository.js';
+import type { SuggestableArticle, SuggestableTranslation } from './article.repository.js';
+import type { ArticleLanguage } from './article.js';
 
 /** That a person completed an article (ADR-0170 §5): which publication of it they read last, and when. */
 export interface ArticleCompletion {
   readonly number: number;
   readonly completedAt: Date;
+  /** The one they read it in (ADR-0172 §5); absent for the original, of whoever completed it before there were several. */
+  readonly language?: ArticleLanguage | undefined;
 }
 
 /** That a person passed an exam (ADR-0170 §6): which one it was then, and when. Changing the exam takes it from nobody. */
@@ -30,11 +33,27 @@ export interface CompletionState {
   readonly updated: boolean;
 }
 
-/** How somebody has an article; `null` when they did not complete it. */
-export function completionOf({ id, mattersSince }: Pick<SuggestableArticle, 'id' | 'mattersSince'>, { articles }: LearningProgress): CompletionState | null {
-  const completion = articles.get(id);
-  return completion === undefined ? null : { completedAt: completion.completedAt, updated: completion.number < mattersSince };
+/** Of an article, what tells whether it changed for whoever completed it, in each language it is published in. */
+export interface CompletableArticle extends Pick<SuggestableArticle, 'id' | 'mattersSince'> {
+  readonly translations: ReadonlyArray<Pick<SuggestableTranslation, 'language' | 'mattersSince'>>;
 }
+
+/** ADR-0172 §5: it goes by the language they read, or by the original once that one is not there any more. */
+const changedFor = ({ mattersSince, translations }: CompletableArticle, { number, language }: Pick<ArticleCompletion, 'number' | 'language'>): boolean =>
+  number < (translations.find((translation) => translation.language === language)?.mattersSince ?? mattersSince);
+
+/** How somebody has an article, which is completed in every language at once; `null` when they did not complete it. */
+export function completionOf(article: CompletableArticle, { articles }: LearningProgress): CompletionState | null {
+  const completion = articles.get(article.id);
+  return completion === undefined ? null : { completedAt: completion.completedAt, updated: changedFor(article, completion) };
+}
+
+/**
+ * Whether completing this publication takes the place of the one they had: a newer one does. An older one of another language does too when it leaves them up to date and they were not, since
+ * the numbers of an article are the same count for every language.
+ */
+export const takesThePlace = (article: CompletableArticle, next: Pick<ArticleCompletion, 'number' | 'language'>, had: ArticleCompletion): boolean =>
+  next.number > had.number || (next.language !== had.language && changedFor(article, had) && !changedFor(article, next));
 
 /** A path as one person goes through it. */
 export interface PathWalk {

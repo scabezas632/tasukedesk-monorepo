@@ -1,4 +1,5 @@
 import type { ArticleReading, ReadingPlace, ReadingTally } from '../../domain/article-reading.js';
+import type { ArticleLanguage } from '../../domain/article.js';
 
 /** A reading that led to a ticket, with the product that both belong to. */
 export interface TicketReading extends ArticleReading {
@@ -18,6 +19,8 @@ export interface RecordedReading {
   readonly contactId: string;
   readonly articleId: string;
   readonly place: ReadingPlace;
+  /** The one they read it in. */
+  readonly language?: ArticleLanguage | undefined;
   readonly at: Date;
   readonly since: Date;
   readonly resolved?: boolean | undefined;
@@ -28,7 +31,7 @@ export interface RecordedReading {
  * is no event: the outbox and the audit trail are never purged. Any letter case of an id finds it, and a value that is not an id finds nothing.
  */
 export interface ArticleReadingStore {
-  /** The customer opened the article, or answered it: the same reading while it is in the same place, newer than `since` and led to no ticket; another one otherwise. Without an answer it keeps the one it had. */
+  /** The customer opened the article, or answered it: the same reading while it is in the same place, newer than `since` and led to no ticket; another one otherwise. Without an answer it keeps the one it had, and of several languages it keeps the last (ADR-0172 §3). */
   record(reading: RecordedReading): Promise<void>;
   /** The customer opened a ticket after what they read in these moments, both included. Said again, it changes nothing. */
   linkTicket(ticket: { readonly ticketId: string; readonly productId: string; readonly contactId: string; readonly from: Date; readonly until: Date }): Promise<void>;

@@ -13,6 +13,7 @@ import { copyTranslation, sameTranslation } from './article-translation.js';
 import type { ArticleTranslation, TranslationContent } from './article-translation.js';
 import { ArticleArchivedError, ArticleNotArchivedError, ArticleNotPublishedError, ArticleWithoutChangesError, InvalidArticleError } from './article.errors.js';
 import type { ArticleField, ArticleFieldReason } from './article.errors.js';
+import type { CompletableArticle } from './learning-progress.js';
 import { parseLine } from './text-line.js';
 
 /** ADR-0170 §1. Customers read an article only while it is `PUBLISHED`. */
@@ -256,6 +257,12 @@ export class Article extends AggregateRoot<string> {
   get publishedLanguages(): readonly ArticleLanguage[] {
     const { published, translations } = this.state;
     return published === null ? [] : [published.content.language, ...translations.flatMap((translation) => (translation.published === null ? [] : [translation.language]))];
+  }
+
+  /** ADR-0172 §5: what tells whether it changed for whoever completed it, in each language the customers read. */
+  get completable(): CompletableArticle {
+    const { id, mattersSince, translations } = this.state;
+    return { id, mattersSince, translations: translations.filter(({ published }) => published !== null).map((translation) => ({ language: translation.language, mattersSince: translation.mattersSince })) };
   }
 
   /** ADR-0172 §2: what a customer who reads in this language is shown, if anything: the article in it while it is published, else the original. */
