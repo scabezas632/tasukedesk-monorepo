@@ -2217,6 +2217,14 @@
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
             "type": "string"
           },
+          "places": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ArticlePlaces"
+              }
+            ],
+            "nullable": true
+          },
           "productId": {
             "format": "uuid",
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
@@ -2274,7 +2282,8 @@
           "published",
           "updatedAt",
           "updatedBy",
-          "review"
+          "review",
+          "places"
         ],
         "type": "object"
       },
@@ -2691,6 +2700,47 @@
         "required": [
           "agentId",
           "displayName"
+        ],
+        "type": "object"
+      },
+      "ArticlePlacePath": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title"
+        ],
+        "type": "object"
+      },
+      "ArticlePlaces": {
+        "additionalProperties": false,
+        "properties": {
+          "academy": {
+            "type": "boolean"
+          },
+          "paths": {
+            "items": {
+              "$ref": "#/components/schemas/ArticlePlacePath"
+            },
+            "type": "array"
+          },
+          "widget": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "widget",
+          "academy",
+          "paths"
         ],
         "type": "object"
       },

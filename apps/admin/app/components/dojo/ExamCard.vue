@@ -1,19 +1,14 @@
 <script setup lang="ts">
 import { useDojoExam } from '../../composables/useDojoExam';
-import type { ExamSubject } from '../../utils/exams';
 import { problemCode, problemMessageKey } from '../../utils/problem';
 import UiButton from '../ui/UiButton.vue';
 import UiNotice from '../ui/UiNotice.vue';
 import UiStateTag from '../ui/UiStateTag.vue';
 
-/**
- * ADR-0170 §6: the exam of an article or of a learning path, beside it: whether the customers are asked for it, what it takes to pass, and the way to its page. `version`: that of the path, so
- * that it is read again when a saved one no longer has the article where a question is reviewed.
- */
-const props = defineProps<{ kind: ExamSubject; id: string; version?: number }>();
+/** ADR-0170 §6: the exam of an article, beside it: whether the customers are asked for it, what it takes to pass, and the way to its page. */
+const props = defineProps<{ id: string }>();
 const { t, te, n } = useI18n();
-const PAGES = { article: 'articles', path: 'paths' } as const;
-const { exam, failure, load, count, unreviewed } = useDojoExam(() => props.kind, () => props.id, () => props.version);
+const { exam, failure, load, count } = useDojoExam(() => 'article', () => props.id, () => undefined);
 </script>
 
 <template>
@@ -56,20 +51,11 @@ const { exam, failure, load, count, unreviewed } = useDojoExam(() => props.kind,
       <p v-if="exam.enabled && exam.certificate">
         {{ t('dojo.exam.card.certificate') }}
       </p>
-      <UiNotice
-        v-if="unreviewed > 0"
-        tone="warning"
-        compact
-        silent
-        data-part="exam-unreviewed"
-      >
-        {{ t('dojo.exam.card.unreviewed', { count: n(unreviewed) }, unreviewed) }}
-      </UiNotice>
     </template>
     <NuxtLink
       class="exam-card__link"
       data-part="exam-open"
-      :to="`/dojo/${PAGES[kind]}/${id}/exam`"
+      :to="`/dojo/articles/${id}/exam`"
     >
       {{ exam !== undefined && count === 0 ? t('dojo.exam.card.create') : t('dojo.exam.card.open') }}
     </NuxtLink>

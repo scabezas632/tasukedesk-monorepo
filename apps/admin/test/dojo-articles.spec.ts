@@ -9,9 +9,46 @@ import { seedWorkspace, signIn } from './support/seed';
 /** ADR-0170 §1, §9: an article from its first draft to the customers, and two people in it. With `E2E_SCREENSHOTS=1` it also writes pictures for design review (git-ignored). */
 const part = (page: Page, name: string) => page.locator(`[data-part="${name}"]`);
 const title = (page: Page) => page.getByLabel(message('dojo.article.title'), { exact: true });
+const summary = (page: Page) => page.getByLabel(message('dojo.article.summary'), { exact: true });
 const text = (page: Page) => page.getByRole('textbox', { name: message('dojo.article.text'), exact: true });
 const press = (page: Page, key: string) => page.getByRole('button', { name: message(key), exact: true }).click();
 const saveState = (page: Page) => part(page, 'article-save-state');
+/** The topics of an article are chosen in a list that opens under its chips. */
+const chooseTopic = async (page: Page, name: string): Promise<void> => {
+  await page.locator('[data-part="article-topics-open"]').click();
+  await page.getByRole('checkbox', { name, exact: true }).check();
+  await page.locator('[data-part="article-topics-done"]').click();
+};
+/** Where the title, the line under it and each of `words` are on the sheet of an article, how many lines they take and the size of their letters. */
+const measuresOf = (page: Page, view: 'written' | 'read', words: readonly string[]) =>
+  part(page, `article-${view}`).evaluate(
+    (root, { fields, body, words }) => {
+      const sheet = (root.querySelector('.rich__sheet') ?? root).getBoundingClientRect();
+      const measures: Record<string, readonly number[]> = { sheet: [Math.round(sheet.top), Math.round(sheet.width)] };
+      for (const [name, selector] of Object.entries(fields)) {
+        const field = root.querySelector(selector)!;
+        const [{ top, left, height }, style] = [field.getBoundingClientRect(), getComputedStyle(field)];
+        const edge = (side: 'Top' | 'Bottom' | 'Left') => parseFloat(style[`border${side}Width`]) + parseFloat(style[`padding${side}`]);
+        measures[name] = [top - sheet.top + edge('Top'), left - sheet.left + edge('Left'), height - edge('Top') - edge('Bottom'), parseFloat(style.fontSize)].map(Math.round);
+      }
+      const written = document.createTreeWalker(root.querySelector(body)!, NodeFilter.SHOW_TEXT);
+      for (let node = written.nextNode(); node !== null; node = written.nextNode()) {
+        const word = node.textContent!.trim();
+        if (!words.includes(word)) continue;
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        const lines = range.getClientRects();
+        measures[word] = [lines[0]!.top - sheet.top, lines[0]!.left - sheet.left, new Set([...lines].map((line) => Math.round(line.top))).size, parseFloat(getComputedStyle(node.parentElement!).fontSize)].map(Math.round);
+      }
+      return measures;
+    },
+    {
+      fields: view === 'written' ? { title: '[data-part="article-title"] textarea', summary: '[data-part="article-summary"] textarea' } : { title: '.paper__title', summary: '[data-part="article-summary"]' },
+      body: view === 'written' ? '.rich__field' : '[data-part="article-body"]',
+      words,
+    },
+  );
+const openTab = (page: Page, name: 'details' | 'exam' | 'activity') => page.getByRole('tab', { name: message(`dojo.article.tabs.${name}`), exact: true }).click();
 
 test('an author writes an article and an editor publishes it; its changes wait until they are published @critical', async ({ page, browser }) => {
   test.setTimeout(120_000);
@@ -38,11 +75,13 @@ test('an author writes an article and an editor publishes it; its changes wait u
   await expect(part(editorPage, 'article-summary')).toContainText(message('dojo.article.reasons.REQUIRED'));
   await picture(editorPage, 'dojo-article-errors');
   await editorPage.getByLabel(message('dojo.article.summary'), { exact: true }).fill('Los pasos para elegir otra clave cuando olvidaste la tuya.');
-  await editorPage.getByRole('checkbox', { name: 'Acceso › Problema de Login' }).check();
+  await chooseTopic(editorPage, 'Acceso › Problema de Login');
   await press(editorPage, 'dojo.article.publish');
   await expect(part(editorPage, 'article-status')).toHaveText(message('dojo.articles.status.PUBLISHED'));
-  await expect(part(editorPage, 'article-version')).toHaveCount(1);
   await picture(editorPage, 'dojo-article-published');
+  await openTab(editorPage, 'activity');
+  await expect(part(editorPage, 'article-version')).toHaveCount(1);
+  await picture(editorPage, 'dojo-article-activity');
 
   // The author still has the text from before: saving it does not write over what was published.
   await title(page).fill('Mi otro título');
@@ -78,7 +117,7 @@ test('whoever has only Desk reads what is published, never a draft @critical', a
     await page.getByLabel(message('dojo.article.summary'), { exact: true }).fill('Qué dice cada parte.');
     await text(page).click();
     await page.keyboard.type('Cada línea es un cobro.');
-    await page.getByRole('checkbox', { name: 'Facturación' }).check();
+    await chooseTopic(page, 'Facturación');
     await press(page, publish ? 'dojo.article.publish' : 'dojo.article.save');
     await expect(page).toHaveURL(/\/dojo\/articles\/[0-9a-f-]{36}$/);
   }
@@ -101,7 +140,7 @@ test('an article with a table, a callout and an image reads as it was written @c
   await page.goto('/dojo/articles/new');
   await title(page).fill('Qué trae cada plan');
   await page.getByLabel(message('dojo.article.summary'), { exact: true }).fill('Los planes, uno al lado del otro.');
-  await page.getByRole('checkbox', { name: 'Facturación' }).check();
+  await chooseTopic(page, 'Facturación');
   await text(page).click();
 
   await page.keyboard.type('Puedes cambiar de plan cuando quieras.');
@@ -118,9 +157,8 @@ test('an article with a table, a callout and an image reads as it was written @c
   await page.keyboard.press('End');
   await page.keyboard.press('Enter'); // out of the table from its last row
   await page.keyboard.type('El cambio rige desde el próximo cobro.');
-  const callout = page.locator('[data-tool="callout-warning"]');
-  if (!(await callout.isVisible())) await page.locator('[data-tool="more"]').click();
-  await callout.click();
+  await page.locator('[data-tool="callout"]').click();
+  await page.locator('[data-tool="callout-warning"]').click();
   await page.keyboard.press('Enter');
   await page.keyboard.press('Enter'); // out of the callout from its empty line
   await page.locator('[data-part="rich-image-input"]').setInputFiles({ name: 'IMG_2034.png', mimeType: 'image/png', buffer: png(900, 420, [196, 214, 236]) });
@@ -147,6 +185,77 @@ test('an article with a table, a callout and an image reads as it was written @c
   await picture(reader, 'dojo-article-blocks-reader');
 });
 
+test('an article measures the same while it is written and while it is read', async ({ page }) => {
+  test.setTimeout(120_000);
+  const world = await seedWorkspace();
+  await signIn(page, await dojoPersonOf(world, 'Bruno', 'EDITOR'), /\/dojo$/);
+  await page.goto('/dojo/articles/new');
+  await title(page).fill('Cambiar la clave de acceso cuando la olvidaste o alguien más la conoce');
+  await summary(page).fill('Los pasos para elegir otra clave desde el correo que te llega, sin perder nada de lo que ya tenías en tu cuenta.');
+  const words = [
+    'Antes de empezar', 'Ten a mano el correo con el que entras. Si ya no lo usas, pide el cambio a quien administra tu empresa, que puede hacerlo por ti.',
+    'Abre el enlace', 'Escribe la clave nueva', 'El enlace dura una hora.', 'Plan', 'Largo de la clave', 'Básico', '12 letras o más',
+  ];
+  await text(page).click();
+  await page.keyboard.type(`# ${words[0]!}\n${words[1]!}\n- ${words[2]!}\n${words[3]!}\n\n${words[4]!}`);
+  await page.locator('[data-tool="callout"]').click();
+  await page.locator('[data-tool="callout-tip"]').click();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  await press(page, 'dojo.article.table.insert');
+  for (const cell of words.slice(5)) {
+    await page.keyboard.type(cell);
+    await page.keyboard.press('Tab');
+    if (cell === 'Largo de la clave') await page.keyboard.press('Tab');
+  }
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.evaluate(() => scrollTo(0, 0));
+    await part(page, 'article-view-write').click();
+    const written = await measuresOf(page, 'written', words);
+    expect(Object.keys(written)).toEqual(['sheet', 'title', 'summary', ...words]);
+    await part(page, 'article-view-read').click();
+    const read = await measuresOf(page, 'read', words);
+    // On a phone there is no room to keep for the tools: the sheet goes up to their place.
+    if (width === 390) read['sheet'] = written['sheet']!;
+    const moved = Object.entries(written).filter(([name, was]) => was.some((value, at) => Math.abs(value - (read[name]?.[at] ?? Infinity)) > 1));
+    expect(moved.map(([name, was]) => ({ name, written: was, read: read[name] })), `at ${String(width)} px`).toEqual([]);
+  }
+  await picture(page, 'dojo-article-read');
+  await part(page, 'article-view-write').click();
+  await picture(page, 'dojo-article-written');
+});
+
+test('the tools of a long text stay in sight, and what takes the focus is never behind them', async ({ page }) => {
+  test.setTimeout(120_000);
+  const world = await seedWorkspace();
+  await signIn(page, await dojoPersonOf(world, 'Bruno', 'EDITOR'), /\/dojo$/);
+  await page.goto('/dojo/articles/new');
+  await title(page).fill('Un artículo largo');
+  await summary(page).fill('Con muchos pasos.');
+  await text(page).click();
+  for (let step = 1; step <= 30; step += 1) {
+    await page.keyboard.type(`Paso ${String(step)}.`);
+    await page.keyboard.press('Enter');
+  }
+  const bold = page.locator('[data-part="rich-dock"] [data-tool="bold"]');
+  for (const [width, height] of [[1440, 800], [1100, 700], [900, 700], [390, 844]] as const) {
+    await page.setViewportSize({ width, height });
+    await page.evaluate(() => scrollTo(0, 500));
+    const inSight = () =>
+      bold.evaluate((tool) => {
+        const box = tool.getBoundingClientRect();
+        return tool.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+      });
+    await expect.poll(inSight, `at ${String(width)} px`).toBe(true);
+    await text(page).evaluate((field: HTMLElement) => field.focus({ preventScroll: true }));
+    await page.keyboard.press('Shift+Tab');
+    await expect(summary(page)).toBeFocused();
+    const clear = () => page.evaluate(() => document.activeElement!.getBoundingClientRect().top - document.querySelector('[data-part="rich-dock"]')!.getBoundingClientRect().bottom);
+    await expect.poll(clear, `at ${String(width)} px`).toBeGreaterThanOrEqual(0);
+  }
+});
+
 test('an article is reviewed in time by who is in charge @critical', async ({ page, browser }) => {
   test.setTimeout(120_000);
   const world = await seedWorkspace();
@@ -157,7 +266,7 @@ test('an article is reviewed in time by who is in charge @critical', async ({ pa
   await page.getByLabel(message('dojo.article.summary'), { exact: true }).fill('Dónde está cada factura y cómo guardarla.');
   await text(page).click();
   await page.keyboard.type('Abre **Facturación** y elige el mes.');
-  await page.getByRole('checkbox', { name: 'Facturación' }).check();
+  await chooseTopic(page, 'Facturación');
   await press(page, 'dojo.article.publish');
   await expect(part(page, 'article-status')).toHaveText(message('dojo.articles.status.PUBLISHED'));
   await expect(part(page, 'article-owner')).toContainText(`Bruno ${world.prefix}`);
@@ -243,7 +352,7 @@ test('the list opens with what there is to do and shows each topic, the empty on
   await page.setViewportSize({ width: 1280, height: 720 });
 
   await part(page, 'article-group').last().getByRole('link', { name: message('dojo.articles.writeFirst') }).click();
-  await expect(page.getByRole('checkbox', { name: 'Libro de obra', exact: true })).toBeChecked();
+  await expect(part(page, 'article-topic-chip')).toHaveText('Libro de obra');
   await page.getByRole('link', { name: message('dojo.articles.title') }).first().click();
   await expect(page).toHaveURL(/\/dojo$/); // nothing to lose: it asked nothing
 });

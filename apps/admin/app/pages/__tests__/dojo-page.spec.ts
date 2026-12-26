@@ -30,6 +30,7 @@ const listed: ArticleListItem = { id: ID, title: content.title, status: 'PUBLISH
 const article: Article = {
   id: ID, productId: 'p1', status: 'PUBLISHED', version: 2, draft: null, updatedAt: '2026-12-24T12:00:00.000Z', updatedBy: null, review: null,
   published: { number: 1, content, publishedAt: '2026-12-24T12:00:00.000Z', publishedBy: { agentId: 'a1', displayName: 'Ana' } },
+  places: null,
 };
 let catalog: { data: Ref<unknown>; error: Ref<unknown>; refresh: ReturnType<typeof vi.fn> };
 let products: Ref<KnowledgeProduct[]>;
@@ -263,13 +264,13 @@ describe('the page of a new article', () => {
       query = { topic };
       const wrapper = await open(NewArticlePage);
       expect(wrapper.getComponent(ArticleEditor).emitted('dirty')).toEqual([[false]]);
-      return wrapper.get<HTMLInputElement>('[data-part="article-topics"] input[type="checkbox"]').element.checked;
+      return wrapper.findAll('[data-part="article-topic-chip"]').some((chip) => chip.text() === 'Cuenta');
     };
     expect(await chosen('t1')).toBe(true);
     for (const other of ['t9', ['t1'], undefined]) expect(await chosen(other)).toBe(false);
     answers['/api/knowledge/products/p1/topics'] = { items: [{ id: 't1', productId: 'p1', name: 'Cuenta', parentTopicId: null, depth: 1, archived: true }] };
     query = { topic: 't1' };
-    expect((await open(NewArticlePage)).find('[data-part="article-topics"] input[type="checkbox"]').exists()).toBe(false);
+    expect((await open(NewArticlePage)).find('[data-part="article-topic-chip"]').exists()).toBe(false);
   });
 });
 
@@ -311,7 +312,10 @@ describe('the learning paths of Dojo', () => {
     expect(wrapper.get('[data-part="completer-name"]').element.tagName).not.toBe('A');
     desk = ['p1'];
     expect((await open(LearningPathPage)).get('[data-part="completer-name"]').attributes('href')).toBe('/contacts/c1');
-    expect((await open(ArticlePage)).get('[data-part="completer-name"]').attributes('href')).toBe('/contacts/c1');
+    const article_ = await open(ArticlePage);
+    await article_.get('[role="tab"][id$="-tab-activity"]').trigger('click');
+    await flushPromises();
+    expect(article_.get('[data-part="completer-name"]').attributes('href')).toBe('/contacts/c1');
   });
 
   it('say that one does not exist or is out of reach', async () => {

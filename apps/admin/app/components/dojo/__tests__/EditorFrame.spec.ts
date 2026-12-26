@@ -18,4 +18,15 @@ describe('the frame of an editor of Dojo', () => {
     expect(wrapper.find('[data-part="editor-side"]').exists()).toBe(false);
     expect(wrapper.find('[data-part="editor-actions"]').exists()).toBe(false);
   });
+
+  it('shows only the page or only the side when it is told to, keeping both', () => {
+    const frame = (only?: 'page' | 'side') => mount(EditorFrame, { props: { only }, slots: { default: '<p>texto</p>', side: '<p>lado</p>' }, attachTo: document.body });
+    const seen = (only?: 'page' | 'side') => {
+      const wrapper = frame(only);
+      const shown = ['editor-page', 'editor-side'].map((part) => wrapper.get(`[data-part="${part}"]`).isVisible());
+      wrapper.unmount();
+      return shown;
+    };
+    expect([seen(), seen('page'), seen('side')]).toEqual([[true, true], [true, false], [false, true]]);
+  });
 });

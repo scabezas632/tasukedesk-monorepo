@@ -35,6 +35,8 @@ export interface RichTextDialect {
   readonly pastedHtml: (html: string) => string;
   /** The tools it adds to the insert ones; `undefined` before the editor exists: the bar is the same from the first paint. */
   readonly tools: (editor: Editor | undefined) => RichTextToolGroup;
+  /** Those it adds to the bar of a sheet, which groups its own (a menu in place of several). */
+  readonly sheetTools: (editor: Editor | undefined) => readonly RichTextTool[];
   /** The images it takes, by type, each described as it goes in. */
   readonly imageTypes: readonly string[];
   /** A file that is no image and the surface takes its own way (a video), chosen, pasted or dropped at a position: `true` when it is one. */

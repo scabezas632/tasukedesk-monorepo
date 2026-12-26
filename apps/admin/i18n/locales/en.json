@@ -798,7 +798,9 @@
         "ATTACHMENT_NOT_LISTED": "It shows a file that is not its own.",
         "ATTACHMENT_NOT_INLINE_IMAGE": "It shows as an image a file that is no PNG, JPEG, GIF or WEBP image.",
         "ATTACHMENT_NOT_AVAILABLE": "It shows a file that cannot be used: the antivirus blocked it or is still checking it."
-      }
+      },
+      "paragraph": "Normal text",
+      "style": "Style"
     },
     "delivery": {
       "SCHEDULED": "Sends in {seconds} s",
@@ -8386,7 +8388,6 @@
         "matters": "The change matters: it is worth reading again",
         "mattersHint": "Whoever completed it will see “Updated since you read it”."
       },
-      "nothingToPublish": "There are no unpublished changes.",
       "unsaved": "Unsaved changes",
       "saved": "Saved",
       "fixErrors": "Check the marked fields.",
@@ -8416,7 +8417,6 @@
       "publishedOn": "Published: {date}",
       "editedAt": "Last edit: {date}, {name}",
       "editedOn": "Last edit: {date}",
-      "draftNote": "Customers do not see it until it is published.",
       "pendingNote": "Customers keep seeing the published version until the changes are published.",
       "archivedNote": "It is archived: customers do not see it and it cannot be edited.",
       "editorPublishes": "An editor publishes it.",
@@ -8517,11 +8517,10 @@
         "arrived": "“{title}” is now in the text. Save the draft to keep it."
       },
       "validity": {
-        "title": "Validity",
+        "title": "Next review",
         "owner": "In charge: {name}",
         "noOwner": "Nobody in charge",
         "noOwnerHint": "Whoever was in charge no longer writes in {product}.",
-        "CURRENT": "Next review: {date}",
         "DUE": "Review it by {date}: confirm it is still valid or publish a new version.",
         "OVERDUE": "Its review was due on {date}: confirm it is still valid or publish a new version.",
         "draft": "Its review is set when it is published, 6 months ahead.",
@@ -8536,7 +8535,36 @@
           "dateHint": "From tomorrow and up to two years.",
           "dateMissing": "Choose a date from tomorrow and up to two years.",
           "submit": "Save"
-        }
+        },
+        "inCharge": ", in the care of {name}"
+      },
+      "unchangedSince": "No changes since {date}",
+      "textPlaceholder": "Write the article here.",
+      "titlePlaceholder": "Article title",
+      "calloutMenu": "Callout",
+      "chooseTopics": "Choose topics",
+      "topicsDone": "Done",
+      "removeTopic": "Remove {topic}",
+      "view": {
+        "label": "View",
+        "write": "Write",
+        "read": "As the customer sees it"
+      },
+      "tabs": {
+        "label": "About the article",
+        "details": "Details",
+        "exam": "Exam",
+        "activity": "Activity"
+      },
+      "places": {
+        "title": "Where the customer finds it",
+        "draft": "Nowhere: customers do not see it until it is published.",
+        "nowhere": "It has nowhere to appear yet: whoever administers {product} turns on the widget suggestions or opens the academy in “Settings”.",
+        "widget": "In the widget, when writing about {topics}.",
+        "widgetAny": "In the widget.",
+        "academy": "In the academy, under {topics}.",
+        "academyAny": "In the academy.",
+        "path": "In the path {names}. | In the paths {names}."
       }
     },
     "completers": {

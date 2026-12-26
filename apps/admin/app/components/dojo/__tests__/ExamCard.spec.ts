@@ -5,7 +5,7 @@ import type { Exam } from '@tasuke/sdk';
 import es from '../../../../i18n/locales/es.json';
 import ExamCard from '../ExamCard.vue';
 
-/** ADR-0170 §6: the exam of an article or of a path, told beside it, with the way to its page. */
+/** ADR-0170 §6: the exam of an article, told beside it, with the way to its page. */
 const copy = es.dojo.exam;
 const NuxtLink = { props: ['to'], template: '<a :href="String(to)"><slot /></a>' };
 const asked = (id: string, reviewArticleId: string | null = null): Exam['questions'][number] => ({ id, kind: 'TRUE_FALSE', text: id, options: [], answer: true, reviewArticleId, asked: 0, missed: 0 });
@@ -16,13 +16,13 @@ beforeEach(() => {
   vi.stubGlobal('useApi', () => api);
 });
 afterEach(() => vi.unstubAllGlobals());
-async function make(props: { kind?: 'article' | 'path'; id?: string; version?: number } = {}) {
-  const wrapper = mount(ExamCard, { props: { kind: 'article', id: 'x1', version: 1, ...props }, global: { stubs: { NuxtLink } } });
+async function make(props: { id?: string } = {}) {
+  const wrapper = mount(ExamCard, { props: { id: 'x1', ...props }, global: { stubs: { NuxtLink } } });
   await flushPromises();
   return wrapper;
 }
 
-describe('the exam beside its article or its path', () => {
+describe('the exam beside its article', () => {
   it('says whether it is asked for and what it takes, and leads to its page', async () => {
     const wrapper = await make();
     expect(wrapper.get('h2').text()).toBe(copy.title);
@@ -30,8 +30,7 @@ describe('the exam beside its article or its path', () => {
     expect(wrapper.text()).toContain('2 preguntas. Se aprueba con 80 %.');
     expect(wrapper.get('a').text()).toBe(copy.card.open);
     expect(wrapper.get('a').attributes('href')).toBe('/dojo/articles/x1/exam');
-    expect((await make({ kind: 'path', id: 'r1' })).get('a').attributes('href')).toBe('/dojo/paths/r1/exam');
-    expect(api.mock.calls.map(([url]) => url)).toEqual(['/api/knowledge/exams/article/x1', '/api/knowledge/exams/path/r1']);
+    expect(api.mock.calls.map(([url]) => url)).toEqual(['/api/knowledge/exams/article/x1']);
   });
 
   it('says that it gives a certificate, while it is asked for (ADR-0170 §7)', async () => {
@@ -48,17 +47,6 @@ describe('the exam beside its article or its path', () => {
     expect(wrapper.get('[data-part="exam-status"]').text()).toBe(es.common.stateTag.off);
     expect(wrapper.text()).toContain(copy.card.none);
     expect(wrapper.get('a').text()).toBe(copy.card.create);
-  });
-
-  it('says when questions are left with nowhere to be reviewed, and reads it again when the path is saved', async () => {
-    const path = (...ids: string[]): Exam => exam({ kind: 'PATH', questions: [asked('q1', 'a1'), asked('q2', 'a2'), asked('q3', 'a2')], articles: ids.map((id) => ({ id, title: id, published: true })) });
-    api.mockResolvedValue(path('a1', 'a2'));
-    const wrapper = await make({ kind: 'path', id: 'r1', version: 1 });
-    expect(wrapper.find('[data-part="exam-unreviewed"]').exists()).toBe(false);
-    api.mockResolvedValue(path('a1'));
-    await wrapper.setProps({ version: 2 });
-    await flushPromises();
-    expect(wrapper.get('[data-part="exam-unreviewed"]').text()).toBe('2 preguntas se repasaban en un artículo que ya no está en la ruta: elige otro.');
   });
 
   it('says why it could not be read, still leads to its page, and reads it again', async () => {

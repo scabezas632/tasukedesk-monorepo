@@ -8,7 +8,6 @@ import type {
   ArticleVideoVersionQuality,
   CompleterList,
   KnowledgeAuthorList,
-  LearningPathList,
   PublishedArticle,
   StartArticleVideoRequest,
   TemporaryAddress,
@@ -144,11 +143,6 @@ export function articleActions(api: KnowledgeApi) {
       attempt<{ readonly version: number }>(api(`${urlOf(id)}/review`, { method: 'PUT', body: { ...review, expectedVersion } })),
     /** How many people completed it. */
     completedBy: async (id: string): Promise<number> => ((await api(`${urlOf(id)}/completions?limit=1`)) as CompleterList).total,
-    /** The titles of the learning paths of its product it is in, archived ones apart. */
-    pathsOf: async (productId: string, id: string): Promise<string[]> => {
-      const { items } = (await api(`/api/knowledge/learning-paths?productId=${encodeURIComponent(productId)}`)) as LearningPathList;
-      return items.filter(({ status, articleIds }) => status === 'PUBLISHED' && articleIds.includes(id)).map(({ title }) => title);
-    },
     /** Who may be in charge of an article of the product. */
     authors: async (productId: string): Promise<ArticlePerson[]> => ((await api(`/api/knowledge/products/${encodeURIComponent(productId)}/authors`)) as KnowledgeAuthorList).items,
     /** An image for the articles of the product; what the API would refuse by its size or type is refused before it travels. */
@@ -177,3 +171,7 @@ export function articleActions(api: KnowledgeApi) {
   };
 }
 export type ArticleActions = ReturnType<typeof articleActions>;
+
+/** DESIGN.md, «An editor of Dojo»: what of an article is in sight (what is written, what the customer reads, its details where they have no room at the side), and the tabs beside it. */
+export type ArticleEditorView = 'write' | 'read' | 'details';
+export type ArticleTab = 'details' | 'exam' | 'activity';

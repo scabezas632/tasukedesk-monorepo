@@ -457,3 +457,53 @@ describe('the visual editor (ADR-0087 §4)', () => {
     wrapper.unmount();
   });
 });
+
+describe('the editor as a sheet (an article of Dojo, board Editor-B)', () => {
+  const sheet = (props: Record<string, unknown> = {}) =>
+    mount(RichTextEditor, { props: { labelledby: 'label', imageSource: () => undefined, layout: 'sheet', ...props }, slots: { heading: '<input data-part="heading">', foot: '<p data-part="foot">pie</p>' }, attachTo: document.body });
+
+  it('has its bar first, above the heading and the text, with no frame of formats to switch', async () => {
+    const wrapper = sheet();
+    await flushPromises();
+    const bar = wrapper.get('[role="toolbar"]').element;
+    const follows = (element: Element): boolean => (bar.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+    expect(['[data-part="heading"]', '[role="textbox"]', '[data-part="foot"]'].map((selector) => follows(wrapper.get(selector).element))).toEqual([true, true, true]);
+    expect(namesOf(wrapper)).toEqual(['Estilo', 'Negrita', 'Cursiva', 'Enlace', 'Lista con viñetas', 'Lista numerada', 'Más herramientas']);
+    wrapper.unmount();
+  });
+
+  it('chooses normal text or a heading from «Estilo», and keeps the rest in «Más»', async () => {
+    const wrapper = sheet({ content: contentOfMarkdown('Hola') });
+    await flushPromises();
+    await created(wrapper);
+    await wrapper.get('[data-tool="style"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.findAll('[data-part="tool-menu"] [data-tool]').map((item) => item.text())).toEqual(['Texto normal', 'Título 1', 'Título 2', 'Título 3']);
+    await wrapper.get('[data-part="tool-menu"] [data-tool="h2"]').trigger('click');
+    await flushPromises();
+    expect(lastState(wrapper).markdown).toBe('## Hola');
+    await wrapper.get('[data-tool="style"]').trigger('click');
+    await wrapper.get('[data-part="tool-menu"] [data-tool="paragraph"]').trigger('click');
+    await flushPromises();
+    expect(lastState(wrapper).markdown).toBe('Hola');
+    await wrapper.get('[data-tool="more"]').trigger('click');
+    await flushPromises();
+    expect(menuOf(wrapper)).toEqual(['Subrayado', 'Tachado', 'Cita', 'Código', 'Bloque de código', 'Emoji']);
+    wrapper.unmount();
+  });
+
+  it('says where to write while it is empty, and counts only when the limit is near', async () => {
+    const wrapper = sheet({ placeholder: 'Escribe aquí.', max: 20 });
+    await flushPromises();
+    await created(wrapper);
+    await flushPromises();
+    expect(wrapper.get('[data-part="rich-placeholder"]').text()).toBe('Escribe aquí.');
+    expect(wrapper.get('[role="textbox"]').attributes('aria-placeholder')).toBe('Escribe aquí.');
+    expect(wrapper.get('[data-part="markdown-counter"]').isVisible()).toBe(false);
+    type(editorOf(wrapper), 'x'.repeat(18));
+    await flushPromises();
+    expect(wrapper.find('[data-part="rich-placeholder"]').exists()).toBe(false);
+    expect(wrapper.get('[data-part="markdown-counter"]').isVisible()).toBe(true);
+    wrapper.unmount();
+  });
+});

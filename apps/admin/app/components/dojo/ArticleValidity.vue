@@ -9,6 +9,7 @@ import { formatDate } from '../../utils/format';
 import { problemCode, problemMessageKey } from '../../utils/problem';
 import ConfigDialog from '../config/ConfigDialog.vue';
 import UiButton from '../ui/UiButton.vue';
+import UiIcon from '../ui/UiIcon.vue';
 import UiInput from '../ui/UiInput.vue';
 import UiNotice from '../ui/UiNotice.vue';
 import UiSelect from '../ui/UiSelect.vue';
@@ -38,7 +39,9 @@ const pressing = computed(() => needsReview(props.review));
 /** A day of the calendar, the same wherever it is read. */
 const when = computed(() => {
   const { on, state } = props.review;
-  return on === null || state === null ? t('dojo.article.validity.draft') : t(`dojo.article.validity.${state}`, { date: formatDate(on, locale.value, 'UTC') });
+  if (on === null || state === null) return t('dojo.article.validity.draft');
+  const date = formatDate(on, locale.value, 'UTC');
+  return state === 'CURRENT' ? date : t(`dojo.article.validity.${state}`, { date });
 });
 
 const busy = ref<'renew' | 'change'>();
@@ -87,42 +90,47 @@ async function onSubmit(): Promise<void> {
 
 <template>
   <section
-    class="cfg-card validity"
+    class="validity"
     data-part="article-validity"
   >
     <h2>{{ t('dojo.article.validity.title') }}</h2>
-    <UiNotice
-      v-if="pressing"
-      tone="warning"
-      compact
-      silent
-      data-part="article-review"
-    >
-      {{ when }}
-    </UiNotice>
-    <p
-      v-else
-      data-part="article-review"
-    >
-      {{ when }}
+    <p v-if="!pressing && review.state === 'CURRENT' && review.owner">
+      <span data-part="article-review">{{ when }}</span><span data-part="article-owner">{{ t('dojo.article.validity.inCharge', { name: review.owner.displayName }) }}</span>
     </p>
-    <p
-      v-if="review.owner"
-      data-part="article-owner"
-    >
-      {{ t('dojo.article.validity.owner', { name: review.owner.displayName }) }}
-    </p>
-    <div
-      v-else
-      data-part="article-owner"
-    >
-      <p class="cfg-strong">
-        {{ t('dojo.article.validity.noOwner') }}
+    <template v-else>
+      <UiNotice
+        v-if="pressing"
+        tone="warning"
+        compact
+        silent
+        data-part="article-review"
+      >
+        {{ when }}
+      </UiNotice>
+      <p
+        v-else
+        data-part="article-review"
+      >
+        {{ when }}
       </p>
-      <p class="cfg-muted">
-        {{ t('dojo.article.validity.noOwnerHint', { product: productName }) }}
+      <p
+        v-if="review.owner"
+        data-part="article-owner"
+      >
+        {{ t('dojo.article.validity.owner', { name: review.owner.displayName }) }}
       </p>
-    </div>
+      <div
+        v-else
+        data-part="article-owner"
+      >
+        <p class="cfg-strong">
+          {{ t('dojo.article.validity.noOwner') }}
+        </p>
+        <p class="cfg-muted">
+          {{ t('dojo.article.validity.noOwnerHint', { product: productName }) }}
+        </p>
+      </div>
+    </template>
     <UiNotice
       v-if="refusal"
       tone="error"
@@ -137,11 +145,15 @@ async function onSubmit(): Promise<void> {
     >
       <UiButton
         v-if="renews"
-        variant="secondary"
+        variant="quiet"
         :busy="busy === 'renew'"
         data-part="article-renew"
         @click="onRenew"
       >
+        <UiIcon
+          name="check"
+          :size="16"
+        />
         {{ t('dojo.article.validity.renew') }}
       </UiButton>
       <UiButton
@@ -195,7 +207,9 @@ async function onSubmit(): Promise<void> {
 
 .validity h2 {
   margin: 0;
-  font-size: var(--text-md);
+  font-size: var(--text-sm);
+  font-weight: 700;
+  color: var(--color-ink-muted);
 }
 
 .validity p {
@@ -206,6 +220,6 @@ async function onSubmit(): Promise<void> {
 .validity__actions {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-2);
+  margin-inline-start: calc(-1 * var(--space-4)); /* the words of a quiet button line up with the text */
 }
 </style>

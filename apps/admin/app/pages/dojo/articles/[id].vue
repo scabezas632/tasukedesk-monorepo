@@ -6,6 +6,8 @@ import UnsavedChangesDialog from '../../../components/config/UnsavedChangesDialo
 import ArticleBody from '../../../components/dojo/ArticleBody.vue';
 import ArticleEditor from '../../../components/dojo/ArticleEditor.vue';
 import ArticleFacts from '../../../components/dojo/ArticleFacts.vue';
+import ArticleSheet from '../../../components/dojo/ArticleSheet.vue';
+import EditorFrame from '../../../components/dojo/EditorFrame.vue';
 import { useUnsavedChanges } from '../../../composables/useUnsavedChanges';
 import { articleAccessAllows } from '../../../utils/article-access';
 import { articleActions, writtenContent } from '../../../utils/articles';
@@ -20,7 +22,7 @@ const { t } = useI18n();
 const route = useRoute();
 const api = useApi();
 const { me, agent } = useWorkspace();
-const { catalog, products, videos } = useDojo();
+const { catalog, productId: inUse, products, videos } = useDojo();
 const actions = articleActions((url, options) => api(url, options as Parameters<typeof api>[1]));
 
 const articleId = computed(() => String(route.params.id));
@@ -30,6 +32,8 @@ const shown = computed(() => (article.data.value?.id.toLowerCase() === articleId
 const productId = computed(() => shown.value?.productId);
 const product = computed(() => products.value.find((candidate) => candidate.id === productId.value));
 const topics = useDojoTopics(productId);
+/** The product is named only when it is not the one in use. */
+const context = computed(() => (product.value === undefined || product.value.id === inUse.value ? undefined : product.value.name));
 const content = computed(() => (shown.value === undefined ? undefined : writtenContent(shown.value)));
 const title = computed(() => content.value?.title ?? t('dojo.articles.columns.article'));
 useHead({ title: () => title.value });
@@ -51,6 +55,7 @@ const unsaved = useUnsavedChanges(dirty, (to, from) => to.params.id !== from.par
 
 <template>
   <ConfigPage
+    framed
     :title="title"
     :product-name="product?.name ?? ''"
     :breadcrumb="{ label: t('dojo.articles.title'), to: '/dojo' }"
@@ -71,26 +76,45 @@ const unsaved = useUnsavedChanges(dirty, (to, from) => to.params.id !== from.par
         :contacts="agent !== undefined && memberOfProduct(agent, product.id)"
         :videos="videos"
         :actions="actions"
+        :context="context"
         @dirty="dirty = $event"
         @changed="changed"
       />
-      <div
-        v-else
-        class="reading"
-      >
-        <section class="cfg-card">
-          <ArticleBody
-            :content="content"
-            :product-id="shown.productId"
+      <EditorFrame v-else>
+        <template #lead>
+          <NuxtLink
+            class="reading__back"
+            data-part="back"
+            to="/dojo"
+          >
+            {{ t('dojo.articles.title') }}
+          </NuxtLink>
+          <span
+            v-if="context"
+            class="reading__context"
+            data-part="context"
+          >{{ context }}</span>
+        </template>
+        <ArticleSheet>
+          <div class="paper">
+            <h1 class="paper__title">
+              {{ content.title }}
+            </h1>
+            <ArticleBody
+              :content="content"
+              :product-id="shown.productId"
+            />
+          </div>
+        </ArticleSheet>
+        <template #side>
+          <ArticleFacts
+            :article="shown"
+            :access="product.access"
+            :topics="topics.data.value ?? []"
+            content
           />
-        </section>
-        <ArticleFacts
-          :article="shown"
-          :access="product.access"
-          :topics="topics.data.value ?? []"
-          content
-        />
-      </div>
+        </template>
+      </EditorFrame>
     </template>
     <UnsavedChangesDialog
       :open="unsaved.asking.value"
@@ -101,16 +125,17 @@ const unsaved = useUnsavedChanges(dirty, (to, from) => to.params.id !== from.par
 </template>
 
 <style scoped>
-.reading {
-  display: grid;
-  gap: var(--space-4);
-  align-items: start;
-  min-width: 0;
+.reading__back {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
 }
 
-@media (min-width: 72rem) {
-  .reading {
-    grid-template-columns: minmax(0, 1fr) minmax(16rem, 20rem);
-  }
+.reading__context {
+  font-size: var(--text-sm);
+  color: var(--color-ink-muted);
 }
 </style>

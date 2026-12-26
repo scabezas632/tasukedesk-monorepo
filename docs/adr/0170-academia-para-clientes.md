@@ -167,6 +167,8 @@ Tiene título, resumen, texto, uno o varios temas del producto, idioma, responsa
   dirección del panel. Un servicio propio necesita una dirección a la que llegue el navegador.
 
 **Al implementarlos se fijó que:**
+- **El editor escribe sobre la hoja que lee el cliente**, puede mostrarla como él la ve y dice dónde encuentra lo publicado: en
+  el widget, en la academia y en qué rutas.
 - **Un video va en una línea propia del texto**, con un título obligatorio que lee el buscador, y un artículo lleva hasta 10.
   El texto de un artículo pasó de 25.000 a 50.000 caracteres, porque la transcripción de 30 minutos no entraba.
 - **Cada versión pesa hasta 2 GB** y se llama por lo que mide: de un original de 900 líneas, la mejor se llama 900p. Dos

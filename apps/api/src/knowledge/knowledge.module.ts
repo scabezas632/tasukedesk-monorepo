@@ -200,10 +200,12 @@ const reading = <T>(useCase: Type<T> & (new (deps: ArticleReadingDeps) => T)): F
     topics: KnowledgeTopicDirectory,
     names: KnowledgeAgentNames,
     authors: KnowledgeAuthorDirectory,
+    settings: KnowledgeSettingsRepository,
+    paths: LearningPathRepository,
     clock: Clock,
     policy: KnowledgeAccessPolicy,
-  ) => new useCase({ articles, versions, videos, topics, names, authors, clock, policy }),
-  inject: [ARTICLE_REPOSITORY, ARTICLE_VERSION_REPOSITORY, ARTICLE_VIDEO_REPOSITORY, KNOWLEDGE_TOPIC_DIRECTORY, KNOWLEDGE_AGENT_NAMES, KNOWLEDGE_AUTHOR_DIRECTORY, CLOCK, KnowledgeAccessPolicy],
+  ) => new useCase({ articles, versions, videos, topics, names, authors, settings, paths, clock, policy }),
+  inject: [ARTICLE_REPOSITORY, ARTICLE_VERSION_REPOSITORY, ARTICLE_VIDEO_REPOSITORY, KNOWLEDGE_TOPIC_DIRECTORY, KNOWLEDGE_AGENT_NAMES, KNOWLEDGE_AUTHOR_DIRECTORY, KNOWLEDGE_SETTINGS_REPOSITORY, LEARNING_PATH_REPOSITORY, CLOCK, KnowledgeAccessPolicy],
 });
 
 const browsing = <T>(useCase: Type<T> & (new (deps: AcademyDeps) => T)): FactoryProvider<T> => ({

@@ -107,8 +107,8 @@ export class ArticlesController {
   @ApiOk(articleSchema)
   @ApiProblems(401, 403, 404, 500)
   async read(@Param({ schema: articlePath }) path: ArticlePath, @CurrentActor() actor: AgentActorRef): Promise<Article> {
-    const { draft, published, updatedAt, ...article } = orProblem(await this.getArticle.execute({ actor, articleId: path.id }));
-    return { ...article, draft: draft === null ? null : contentOf(draft), published: published === null ? null : publishedOf(published), updatedAt: updatedAt.toISOString() };
+    const { draft, published, updatedAt, places, ...article } = orProblem(await this.getArticle.execute({ actor, articleId: path.id }));
+    return { ...article, places: places === null ? null : { ...places, paths: [...places.paths] }, draft: draft === null ? null : contentOf(draft), published: published === null ? null : publishedOf(published), updatedAt: updatedAt.toISOString() };
   }
 
   /** Replaces the draft; the customers go on reading what is published. 409 `CONCURRENT_MODIFICATION` when somebody changed the article since `expectedVersion`. */

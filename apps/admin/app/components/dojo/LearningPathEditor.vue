@@ -10,7 +10,6 @@ import { problemCode, problemMessageKey } from '../../utils/problem';
 import { pushToast } from '../../utils/toasts';
 import ConfigDialog from '../config/ConfigDialog.vue';
 import UiButton from '../ui/UiButton.vue';
-import UiInput from '../ui/UiInput.vue';
 import UiNotice from '../ui/UiNotice.vue';
 import UiStateTag from '../ui/UiStateTag.vue';
 import CompleterList from './CompleterList.vue';
@@ -19,6 +18,7 @@ import LearningPathArticles from './LearningPathArticles.vue';
 import LearningPathPreview from './LearningPathPreview.vue';
 import PathCertificateStep from './PathCertificateStep.vue';
 import PathExamStep from './PathExamStep.vue';
+import SheetField from './SheetField.vue';
 
 /**
  * ADR-0170 §5, §9: a learning path, for whoever publishes in its product. A draft needs only a title; once it is published, what is saved is what the customers see, at once, so it stays whole.
@@ -250,7 +250,6 @@ const finishers = computed(() => {
 });
 const seen = computed(() => form.value.articleIds.flatMap((id) => props.articles.filter((article) => article.id === id && article.status === 'PUBLISHED')));
 
-const oneLine = (text: string): string => text.replace(/[\r\n]+/g, ' ');
 const titleOf = (articleId: string): string => props.articles.find((article) => article.id === articleId)?.title ?? t('dojo.path.unknownArticle');
 function editedLast({ updatedAt, updatedBy }: LearningPath): string {
   const date = formatDateTime(updatedAt, locale.value);
@@ -437,34 +436,25 @@ const saveState = computed(() => {
           <h1 class="sr-only">
             {{ saved.title || t('dojo.paths.add') }}
           </h1>
-          <UiInput
-            :model-value="form.title"
-            class="path__field path__field--title"
+          <SheetField
+            v-model="form.title"
+            kind="title"
             :label="t('dojo.path.title')"
-            hide-label
             :error="fieldError('title')"
             :maxlength="MAX_PATH_TITLE"
-            :rows="1"
-            :control-attrs="{ placeholder: t('dojo.path.titlePlaceholder') }"
-            multiline
+            :placeholder="t('dojo.path.titlePlaceholder')"
             required
             data-part="path-title"
-            @update:model-value="form.title = oneLine($event)"
             @keydown.enter.prevent="save"
           />
-          <!-- One line for the API: a line break typed or pasted is a space. -->
-          <UiInput
-            :model-value="form.description"
-            class="path__field path__field--description"
+          <SheetField
+            v-model="form.description"
+            kind="description"
             :label="t('dojo.path.description')"
-            hide-label
             :error="fieldError('description')"
             :maxlength="MAX_PATH_DESCRIPTION"
-            :rows="1"
-            :control-attrs="{ placeholder: t('dojo.path.descriptionHint') }"
-            multiline
+            :placeholder="t('dojo.path.descriptionHint')"
             data-part="path-description"
-            @update:model-value="form.description = oneLine($event)"
           />
         </div>
         <div class="path__way">
@@ -583,29 +573,6 @@ const saveState = computed(() => {
   margin: 0;
 }
 
-/* The fields are dressed as what they are read as: no box until the pointer or the focus is on them. */
-.path__field :deep(.field__control) {
-  field-sizing: content;
-  width: calc(100% + var(--space-3) * 2);
-  margin-inline: calc(-1 * var(--space-3));
-  overflow: hidden;
-  resize: none;
-  background: transparent;
-  border-color: transparent;
-}
-
-.path__field :deep(.field__control:hover),
-.path__field :deep(.field__control:focus-visible) {
-  background: var(--color-surface);
-  border-color: var(--color-line-strong);
-}
-
-.path__field :deep(.field__control[aria-invalid='true']) {
-  background: var(--color-error-bg);
-  border-color: var(--color-error-line);
-}
-
-.path__field--title :deep(.field__control),
 .path__heading h1 {
   font-family: var(--font-title);
   font-size: var(--text-xl);
@@ -613,13 +580,6 @@ const saveState = computed(() => {
   line-height: var(--leading-tight);
 }
 
-/* Title and description are one block: the description sits right under. */
-.path__field :deep(.field__control) {
-  min-height: var(--tap);
-  padding-block: var(--space-1);
-}
-
-.path__field--description :deep(.field__control),
 .path__subtitle {
   font-size: var(--text-md);
   color: var(--color-ink-muted);

@@ -3,12 +3,15 @@ import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
-import { reviewStateOf } from '../domain/article-review.js';
-import type { ArticleReviewState, ReviewDay } from '../domain/article-review.js';
+import { ArticleReviewState, reviewStateOf } from '../domain/article-review.js';
+import type { ReviewDay } from '../domain/article-review.js';
 import { ArticleNotAllowedError, ArticleNotFoundError } from '../domain/article.errors.js';
 import type { ArticleListRow, ArticleRepository, ArticleVersionRepository } from '../domain/article.repository.js';
+import type { KnowledgeSettingsRepository } from '../domain/knowledge-settings.repository.js';
+import type { LearningPathRepository } from '../domain/learning-path.repository.js';
 import type { ArticleVideoRepository } from '../domain/article-video.repository.js';
-import type { ArticleContent, ArticleLanguage, ArticleSnapshot, ArticleStatus, PublishedArticle } from '../domain/article.js';
+import { ArticleStatus } from '../domain/article.js';
+import type { ArticleContent, ArticleLanguage, ArticleSnapshot, PublishedArticle } from '../domain/article.js';
 import { videoLengthsIn } from './article-videos.js';
 import type { ArticleVideoLength } from './article-videos.js';
 import type { KnowledgeAccessPolicy } from './knowledge-access.policy.js';
@@ -25,6 +28,8 @@ export interface ArticleReadingDeps {
   readonly topics: KnowledgeTopicDirectory;
   readonly names: KnowledgeAgentNames;
   readonly authors: KnowledgeAuthorDirectory;
+  readonly settings: Pick<KnowledgeSettingsRepository, 'of'>;
+  readonly paths: Pick<LearningPathRepository, 'listPublished'>;
   readonly clock: Clock;
   readonly policy: KnowledgeAccessPolicy;
 }
@@ -66,6 +71,16 @@ export type ArticleContentView = ArticleContent & { readonly videos: readonly Ar
 
 export type PublishedArticleView = Omit<PublishedArticle, 'content' | 'publishedBy'> & { readonly content: ArticleContentView; readonly publishedBy: ArticlePerson | null };
 
+/** ADR-0170 §1: where the customers find what is published of an article. */
+export interface ArticlePlaces {
+  /** It is offered in the widget while a request is written. */
+  readonly widget: boolean;
+  /** The product has an academy. */
+  readonly academy: boolean;
+  /** The published paths that hold it, by title. */
+  readonly paths: ReadonlyArray<{ readonly id: string; readonly title: string }>;
+}
+
 export interface ArticleView {
   readonly id: string;
   readonly productId: string;
@@ -77,6 +92,8 @@ export interface ArticleView {
   readonly updatedBy: ArticlePerson | null;
   /** `null` for whoever only reads. */
   readonly review: ArticleReviewView | null;
+  /** `null` for whoever only reads, and while the article is not published. */
+  readonly places: ArticlePlaces | null;
 }
 
 export interface ArticleVersionListItem {
@@ -152,8 +169,23 @@ async function withVideos(deps: Pick<ArticleReadingDeps, 'videos'>, productId: s
   return (content) => ({ ...content, videos: lengthsOf(content.text) });
 }
 
+/** Only an administrator reads the settings and only an editor the paths: whoever writes is told here what of them is about their article. */
+async function placesOf(deps: Pick<ArticleReadingDeps, 'settings' | 'paths' | 'clock'>, { id, productId, reviewOn }: Pick<ArticleSnapshot, 'id' | 'productId' | 'reviewOn'>): Promise<ArticlePlaces> {
+  const [settings, published] = await Promise.all([deps.settings.of(productId), deps.paths.listPublished([productId])]);
+  const { suggestsArticles, academyUrl } = settings.values;
+  return {
+    // The same rule that leaves an article out of the suggestions (§3, §4).
+    widget: suggestsArticles && (reviewOn === null || reviewStateOf(reviewOn, deps.clock.now()) !== ArticleReviewState.OVERDUE),
+    academy: academyUrl !== null,
+    paths: published
+      .filter((path) => path.articleIds.includes(id))
+      .map((path) => ({ id: path.id, title: path.title }))
+      .sort((a, b) => a.title.localeCompare(b.title)),
+  };
+}
+
 export class GetArticle {
-  constructor(private readonly deps: Pick<ArticleReadingDeps, 'articles' | 'videos' | 'names' | 'authors' | 'clock' | 'policy'>) {}
+  constructor(private readonly deps: Pick<ArticleReadingDeps, 'articles' | 'videos' | 'names' | 'authors' | 'settings' | 'paths' | 'clock' | 'policy'>) {}
 
   async execute(query: { readonly actor: ActorRef; readonly articleId: string }): Promise<Result<ArticleView, ArticleAccessError>> {
     const loaded = await loadArticle(this.deps, query.actor, query.articleId, 'READER');
@@ -162,10 +194,11 @@ export class GetArticle {
     // The version moves with every saved draft: whoever only reads is given the number of the publication, and names no version in any change.
     const writes = this.deps.policy.allows(query.actor, snapshot.productId, 'AUTHOR');
     const { id, productId, version, status, draft, published, updatedAt, updatedBy } = writes ? snapshot : asPublished({ ...snapshot, version: snapshot.published?.number ?? 0 });
-    const [personOf, reviewOf, viewOf] = await Promise.all([
+    const [personOf, reviewOf, viewOf, places] = await Promise.all([
       peopleOf(this.deps.names, [updatedBy, published?.publishedBy]),
       writes ? reviewsIn(this.deps, productId) : noReview,
       withVideos(this.deps, productId, [draft, published?.content]),
+      writes && status === ArticleStatus.PUBLISHED ? placesOf(this.deps, snapshot) : null,
     ]);
     return Ok({
       id,
@@ -177,6 +210,7 @@ export class GetArticle {
       updatedAt,
       updatedBy: personOf(updatedBy),
       review: reviewOf(snapshot),
+      places,
     });
   }
 }

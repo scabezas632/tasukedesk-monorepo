@@ -798,7 +798,9 @@
         "ATTACHMENT_NOT_LISTED": "Muestra un archivo que no es suyo.",
         "ATTACHMENT_NOT_INLINE_IMAGE": "Muestra como imagen un archivo que no es una imagen PNG, JPEG, GIF o WEBP.",
         "ATTACHMENT_NOT_AVAILABLE": "Muestra un archivo que no se puede usar: el antivirus lo bloqueó o todavía lo revisa."
-      }
+      },
+      "paragraph": "Texto normal",
+      "style": "Estilo"
     },
     "delivery": {
       "SCHEDULED": "Se envía en {seconds} s",
@@ -8386,7 +8388,6 @@
         "matters": "El cambio importa: conviene volver a leerlo",
         "mattersHint": "Quien ya lo completó verá «Actualizado desde que lo leíste»."
       },
-      "nothingToPublish": "No hay cambios sin publicar.",
       "unsaved": "Cambios sin guardar",
       "saved": "Guardado",
       "fixErrors": "Revisa los campos marcados.",
@@ -8416,7 +8417,6 @@
       "publishedOn": "Publicado: {date}",
       "editedAt": "Última edición: {date}, {name}",
       "editedOn": "Última edición: {date}",
-      "draftNote": "Los clientes no lo ven hasta que se publique.",
       "pendingNote": "Los clientes siguen viendo la versión publicada hasta que se publiquen los cambios.",
       "archivedNote": "Está archivado: los clientes no lo ven y no se puede editar.",
       "editorPublishes": "Lo publica un editor.",
@@ -8517,11 +8517,10 @@
         "arrived": "«{title}» ya está en el texto. Guarda el borrador para conservarlo."
       },
       "validity": {
-        "title": "Vigencia",
+        "title": "Próxima revisión",
         "owner": "Responsable: {name}",
         "noOwner": "Sin responsable",
         "noOwnerHint": "Quien estaba a cargo ya no escribe en {product}.",
-        "CURRENT": "Próxima revisión: {date}",
         "DUE": "Revísalo hasta el {date}: confirma que sigue vigente o publica una versión nueva.",
         "OVERDUE": "La revisión venció el {date}: confirma que sigue vigente o publica una versión nueva.",
         "draft": "La revisión se fija al publicarlo, a 6 meses.",
@@ -8536,7 +8535,36 @@
           "dateHint": "Desde mañana y hasta dos años.",
           "dateMissing": "Elige una fecha desde mañana y hasta dos años.",
           "submit": "Guardar"
-        }
+        },
+        "inCharge": ", a cargo de {name}"
+      },
+      "unchangedSince": "Sin cambios desde {date}",
+      "textPlaceholder": "Escribe aquí el artículo.",
+      "titlePlaceholder": "Título del artículo",
+      "calloutMenu": "Aviso",
+      "chooseTopics": "Elegir temas",
+      "topicsDone": "Listo",
+      "removeTopic": "Quitar {topic}",
+      "view": {
+        "label": "Vista",
+        "write": "Escribir",
+        "read": "Como lo ve el cliente"
+      },
+      "tabs": {
+        "label": "Sobre el artículo",
+        "details": "Detalles",
+        "exam": "Examen",
+        "activity": "Actividad"
+      },
+      "places": {
+        "title": "Dónde lo encuentra el cliente",
+        "draft": "En ninguna parte: los clientes no lo ven hasta que se publique.",
+        "nowhere": "Aún no tiene dónde aparecer: quien administra {product} enciende las sugerencias del widget o abre la academia en «Configuración».",
+        "widget": "En el widget, al escribir sobre {topics}.",
+        "widgetAny": "En el widget.",
+        "academy": "En la academia, en {topics}.",
+        "academyAny": "En la academia.",
+        "path": "En la ruta {names}. | En las rutas {names}."
       }
     },
     "completers": {

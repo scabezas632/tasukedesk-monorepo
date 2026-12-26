@@ -58,8 +58,8 @@ const submit = async (): Promise<void> => {
 describe('until when an article is valid (ADR-0170 §3)', () => {
   it('says who is in charge and when it is reviewed, on the day of the calendar whatever the time zone', () => {
     const wrapper = make();
-    expect(wrapper.get('[data-part="article-owner"]').text()).toBe('Responsable: Ana');
-    expect(wrapper.get('[data-part="article-review"]').text()).toBe('Próxima revisión: 24 jun 2027');
+    expect(wrapper.get('h2').text()).toBe('Próxima revisión');
+    expect(wrapper.get('[data-part="article-review"]').element.parentElement!.textContent.replace(/\s+/g, ' ').trim()).toBe('24 jun 2027, a cargo de Ana');
     expect(wrapper.find('.notice').exists()).toBe(false);
   });
 

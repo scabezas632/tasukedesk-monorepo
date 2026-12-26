@@ -88,15 +88,9 @@ describe('the calls of an article', () => {
     ]);
   });
 
-  it('tells how many people completed it and the paths the customers see it in, by their names', async () => {
-    const path = (title: string, status: string, articleIds: string[]) => ({ id: title, title, status, articleIds });
-    const answers: Record<string, unknown> = {
-      '/api/knowledge/articles/x1/completions?limit=1': { total: 12, items: [], nextCursor: null },
-      '/api/knowledge/learning-paths?productId=p1': { items: [path('Cobros', 'PUBLISHED', ['x2', 'x1']), path('Vieja', 'ARCHIVED', ['x1']), path('Por publicar', 'DRAFT', ['x1']), path('Otra', 'PUBLISHED', ['x2'])] },
-    };
-    const actions = articleActions((url) => Promise.resolve(answers[url]));
+  it('tells how many people completed it', async () => {
+    const actions = articleActions((url) => Promise.resolve({ '/api/knowledge/articles/x1/completions?limit=1': { total: 12, items: [], nextCursor: null } }[url]));
     expect(await actions.completedBy('x1')).toBe(12);
-    expect(await actions.pathsOf('p1', 'x1')).toEqual(['Cobros']);
   });
 
   it('announces a video, asks where each of its versions goes, and says that they were sent (ADR-0170 §1)', async () => {

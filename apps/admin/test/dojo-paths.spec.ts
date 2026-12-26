@@ -167,6 +167,7 @@ test('whoever completed an article is told that it changed only when the editor 
 
   await signIn(page, world.agent);
   await page.goto(`/dojo/articles/${id}`);
+  await page.getByRole('tab', { name: message('dojo.article.tabs.activity'), exact: true }).click();
   await expect(part(page, 'completer').getByRole('link', { name: 'Ana Rojas' })).toHaveAttribute('href', /\/contacts\//);
   const publishIt = async (summary: string, matters: boolean): Promise<void> => {
     await page.getByLabel(message('dojo.article.summary'), { exact: true }).fill(summary);

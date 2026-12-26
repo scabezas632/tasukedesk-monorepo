@@ -13,7 +13,7 @@ import type { RichTextDialect, RichTextTool, RichTextToolGroup } from '../../uti
 import { richTextExtensions } from '../../utils/rich-text-extensions';
 import UiIcon from '../ui/UiIcon.vue';
 import type { IconName } from '../ui/icons';
-import { toolsThatFit } from './toolbar';
+import { TOOL_GAP, TOOL_SIZE, toolsThatFit } from './toolbar';
 
 /**
  * The visual editor of what an agent writes (ADR-0087 §4): one editor for every surface (a reply and an internal note now; the signature and the quick replies
@@ -27,6 +27,9 @@ import { toolsThatFit } from './toolbar';
  *
  * A surface that writes more than a message (an article of Dojo, ADR-0170 §1) gives its own schema, markdown and tools as a `dialect`; the bar, the panels, the keys and the counter stay
  * these. It attaches no files: it asks for the words of each image as it goes in, and hands over what the surface takes its own way (`takeFile`).
+ *
+ * As a `sheet` (the editor of an article) there is no frame: the bar is first and floats over what is written, sticking under the page's bar (`--editor-stick`), its tools in groups with no
+ * `Aa`, and the text grows with the page. What the surface writes above the text (`heading`) and under it (`foot`) goes on the same sheet.
  */
 const props = withDefaults(
   defineProps<{
@@ -57,6 +60,9 @@ const props = withDefaults(
     invalid?: boolean;
     /** What the surface writes beyond a message: its schema, markdown and tools (an article of Dojo). Read once, when the field is made. */
     dialect?: RichTextDialect;
+    layout?: 'frame' | 'sheet';
+    /** What an empty sheet says where to write. */
+    placeholder?: string;
     /** What the field starts with (a saved signature or quick reply, ADR-0087 §5-§6), read once when it is made; the focus stays where it is. */
     content?: JSONContent;
   }>(),
@@ -75,6 +81,8 @@ const props = withDefaults(
     activeDescendant: undefined,
     content: undefined,
     dialect: undefined,
+    layout: 'frame',
+    placeholder: undefined,
     invalid: false,
   },
 );
@@ -82,8 +90,12 @@ const emit = defineEmits<{ change: [state: RichTextState]; caret: [] }>();
 const { t, n } = useI18n();
 
 const id = useId();
+/** The bar and the layers that hang from it. */
+const dock = ref<HTMLElement>();
 const state = ref<RichTextState>({ markdown: '', length: 0, over: false, blank: true });
 const imagesOnly = props.dialect !== undefined;
+const sheet = props.layout === 'sheet';
+const empty = ref(false);
 /** Remote images left out of the last paste. */
 const droppedRemote = ref(0);
 
@@ -97,6 +109,7 @@ const attributes = (): Record<string, string> => ({
   ...(props.activeDescendant === undefined ? {} : { 'aria-activedescendant': props.activeDescendant }),
   ...(props.disabled ? { 'aria-disabled': 'true' } : {}),
   ...(props.invalid ? { 'aria-invalid': 'true' } : {}),
+  ...(props.placeholder === undefined ? {} : { 'aria-placeholder': props.placeholder }),
   class: 'rich__field',
   'data-part': 'rich-text-field',
 });
@@ -186,6 +199,19 @@ function onDrop(view: EditorView, event: DragEvent, _slice: Slice, moved: boolea
   return true;
 }
 
+/** The room the caret is kept in, clear of the bar that sticks over a sheet and of the actions at the foot of a phone: read as ProseMirror scrolls, never before. */
+const clearance = {
+  get top(): number {
+    const bar = dock.value;
+    return bar === undefined ? 0 : (parseFloat(getComputedStyle(bar).top) || 0) + bar.offsetHeight + 8;
+  },
+  get bottom(): number {
+    return (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--editor-frame-foot')) || 0) + 16;
+  },
+  left: 0,
+  right: 0,
+};
+
 const editorProps = () => ({
   attributes: attributes(),
   handleKeyDown: (_view: EditorView, event: KeyboardEvent): boolean => props.keydown?.(event) === true,
@@ -193,12 +219,14 @@ const editorProps = () => ({
   handleDrop: onDrop,
   transformPastedHTML: props.dialect?.pastedHtml ?? pastedHtmlForSubset,
   transformPasted: (slice: Slice): Slice => new Slice(stripUnknownAttachments(slice.content), slice.openStart, slice.openEnd),
+  ...(sheet ? { scrollMargin: clearance, scrollThreshold: clearance } : {}),
 });
 
 function refresh(): void {
   const current = editor.value;
   if (current === undefined) return;
   const { markdown, document } = (props.dialect?.write ?? editorMarkdown)(current.getJSON(), window.location.origin);
+  empty.value = current.isEmpty;
   state.value = { markdown, length: markdown.length, over: markdown.length > props.max, blank: document.blocks.length === 0 };
   emit('change', state.value);
 }
@@ -278,9 +306,10 @@ const inLine = computed(() => {
   const parent = editor.value?.state.selection.$from.parent;
   return parent?.isTextblock === true && !(parent.type.spec.group ?? '').split(' ').includes('block');
 });
+/** A tool of the surface as the bar runs it: a menu of its own opens over the text. */
+const wired = (tool: Tool): Tool => ({ ...tool, disabled: tool.disabled || !ready.value, ...(tool.menu === undefined ? {} : { expanded: menuKey.value === tool.key, run: () => void toggleMenu(tool.key) }) });
 const ownTools = computed((): RichTextToolGroup => {
   const own = props.dialect?.tools(editor.value) ?? { primary: [], extra: [] };
-  const wired = (tool: Tool): Tool => ({ ...tool, disabled: tool.disabled || !ready.value, ...(tool.menu === undefined ? {} : { expanded: menuKey.value === tool.key, run: () => void toggleMenu(tool.key) }) });
   return { primary: own.primary.map(wired), extra: own.extra.map(wired) };
 });
 const fileTool = computed((): Tool => ({
@@ -307,23 +336,51 @@ const insertTools = computed((): RichTextToolGroup => ({
   extra: ownTools.value.extra,
 }));
 
+/** The bar of a sheet: how the text reads, what it is made of and what is put in it, a divider between each; the rest in ⋯. `starts`: the tools that open a group. */
+const sheetTools = computed((): RichTextToolGroup & { readonly starts: ReadonlySet<string> } => {
+  const current = editor.value;
+  const format = formatTools.value;
+  const insert = insertTools.value.primary;
+  const named = (list: readonly Tool[], ...keys: string[]): Tool[] => keys.flatMap((key) => list.find((tool) => tool.key === key) ?? []);
+  const paragraph: Tool = { key: 'paragraph', label: t('tickets.editor.paragraph'), icon: 'note', pressed: current?.isActive('paragraph') === true, disabled: !ready.value || inLine.value, run: () => chain()?.setParagraph().run() };
+  const style: Tool = { key: 'style', label: t('tickets.editor.style'), icon: 'heading', expanded: menuKey.value === 'style', disabled: !ready.value, run: () => void toggleMenu('style'), menu: [paragraph, ...format.extra.filter((tool) => tool.icon === 'heading')] };
+  const own = (props.dialect?.sheetTools(current) ?? []).map(wired);
+  const groups = [
+    [style, ...named(format.primary, 'bold', 'italic')],
+    [...named(insert, 'link'), ...named(format.primary, 'bulletList', 'orderedList')],
+    [...named(insert, 'image'), ...own],
+  ];
+  return {
+    primary: groups.flat(),
+    extra: [...named(format.extra, 'underline', 'strike', 'quote', 'code', 'codeBlock'), ...named(insert, 'emoji', 'imageAlt')],
+    starts: new Set(groups.slice(1).flatMap((group) => group[0]?.key ?? [])),
+  };
+});
+
+/** A square of the bar of a sheet, a divider of it with its margins, and the inset at each end. */
+const SHEET_TOOL = 40;
+const SHEET_DIVIDER = 9;
+const SHEET_INSET = 8;
+
 /** The width the tools have (the bar less `Aa` and what the parent puts at its end), measured as it changes; unknown until then, which keeps every tool. */
 const toolsRow = ref<HTMLElement>();
 const toolsWidth = ref<number>();
 let resizing: ResizeObserver | undefined;
 onMounted(() => {
-  if (toolsRow.value === undefined || typeof ResizeObserver === 'undefined') return;
+  const measured = sheet ? dock.value : toolsRow.value; // the bar of a sheet is as wide as its tools: the room is its row's
+  if (measured === undefined || typeof ResizeObserver === 'undefined') return;
   resizing = new ResizeObserver(([entry]) => {
     const width = entry?.contentRect.width;
     toolsWidth.value = width === undefined || width === 0 ? undefined : width;
   });
-  resizing.observe(toolsRow.value);
+  resizing.observe(measured);
 });
 onBeforeUnmount(() => resizing?.disconnect());
 
 const shown = computed((): { bar: readonly Tool[]; more: readonly Tool[] } => {
-  const { primary, extra } = formatting.value ? formatTools.value : insertTools.value;
-  const fitting = toolsThatFit(toolsWidth.value, primary.length, extra.length > 0);
+  const { primary, extra } = sheet ? sheetTools.value : formatting.value ? formatTools.value : insertTools.value;
+  const room = sheet && toolsWidth.value !== undefined ? toolsWidth.value - 2 * SHEET_INSET - sheetTools.value.starts.size * SHEET_DIVIDER : toolsWidth.value;
+  const fitting = toolsThatFit(room, primary.length, extra.length > 0, sheet ? SHEET_TOOL : TOOL_SIZE, sheet ? 0 : TOOL_GAP);
   return { bar: primary.slice(0, fitting), more: [...primary.slice(fitting), ...extra] };
 });
 
@@ -358,7 +415,7 @@ const menuStart = ref<string>();
 function placeMenu(key: string): void {
   const [box, trigger, frame] = [menu.value, triggerOf(key), menu.value?.offsetParent];
   menuStart.value = undefined;
-  if (key === MORE || box === undefined || trigger === null || frame === null || frame === undefined) return;
+  if ((key === MORE && !sheet) || box === undefined || trigger === null || frame === null || frame === undefined) return;
   const start = trigger.getBoundingClientRect().left - frame.getBoundingClientRect().left;
   menuStart.value = `max(0px, min(${String(start)}px, 100% - ${String(box.offsetWidth + 4)}px))`;
 }
@@ -465,7 +522,6 @@ function insertEmoji(char: string): void {
  * Escape or Cancel closes it and gives the focus back to the tool that opened it, or to ⋯ when that tool lives in it. A press outside the editor closes them, the focus left where it went.
  */
 const root = ref<HTMLElement>();
-const dock = ref<HTMLElement>();
 let opener: string | undefined;
 function opened(tool: string): void {
   opener = tool;
@@ -511,6 +567,13 @@ function onFrameDrop(event: DragEvent): void {
   if (files.length === 0) return;
   event.preventDefault();
   props.attachDropped(files);
+}
+
+/** A press on the empty part of the sheet puts the caret in the text. */
+function focusEnd(event: MouseEvent): void {
+  if (props.disabled) return;
+  event.preventDefault();
+  editor.value?.commands.focus('end', quiet);
 }
 
 function closePanels(): void {
@@ -595,7 +658,7 @@ defineExpose({
   <div
     ref="root"
     class="rich"
-    :class="{ 'rich--disabled': disabled }"
+    :class="{ 'rich--disabled': disabled, 'rich--sheet': sheet }"
     data-part="rich-text"
   >
     <div
@@ -608,11 +671,12 @@ defineExpose({
       @drop="onFrameDrop"
     >
       <EditorContent
+        v-if="!sheet"
         :editor="editor"
         class="rich__content"
       />
       <div
-        v-if="$slots.attachments"
+        v-if="!sheet && $slots.attachments"
         class="rich__attachments"
       >
         <slot name="attachments" />
@@ -629,6 +693,7 @@ defineExpose({
           :aria-disabled="disabled ? 'true' : undefined"
         >
           <button
+            v-if="!sheet"
             type="button"
             class="rich__tool rich__tool--format"
             data-tool="format"
@@ -642,6 +707,7 @@ defineExpose({
             <span aria-hidden="true">Aa</span>
           </button>
           <span
+            v-if="!sheet"
             class="rich__divider"
             aria-hidden="true"
           />
@@ -649,24 +715,32 @@ defineExpose({
             ref="toolsRow"
             class="rich__tools"
           >
-            <button
+            <template
               v-for="tool in shown.bar"
               :key="tool.key"
-              type="button"
-              class="rich__tool"
-              :data-tool="tool.key"
-              :aria-label="tool.label"
-              :title="tool.note ?? tool.label"
-              :aria-describedby="tool.note === undefined ? undefined : `${id}-note-${tool.key}`"
-              :aria-pressed="tool.pressed"
-              :aria-haspopup="tool.menu === undefined ? undefined : 'menu'"
-              :aria-expanded="tool.expanded"
-              :disabled="tool.disabled"
-              @mousedown.prevent
-              @click="tool.run()"
             >
-              <UiIcon :name="tool.icon" :size="18" />
-            </button>
+              <span
+                v-if="sheet && sheetTools.starts.has(tool.key)"
+                class="rich__divider"
+                aria-hidden="true"
+              />
+              <button
+                type="button"
+                class="rich__tool"
+                :data-tool="tool.key"
+                :aria-label="tool.label"
+                :title="tool.note ?? tool.label"
+                :aria-describedby="tool.note === undefined ? undefined : `${id}-note-${tool.key}`"
+                :aria-pressed="tool.pressed"
+                :aria-haspopup="tool.menu === undefined ? undefined : 'menu'"
+                :aria-expanded="tool.expanded"
+                :disabled="tool.disabled"
+                @mousedown.prevent
+                @click="tool.run()"
+              >
+                <UiIcon :name="tool.icon" :size="sheet ? 20 : 18" />
+              </button>
+            </template>
             <button
               v-if="shown.more.length > 0"
               ref="moreButton"
@@ -682,7 +756,7 @@ defineExpose({
               @mousedown.prevent
               @click="toggleMenu(MORE)"
             >
-              <UiIcon name="more" :size="18" />
+              <UiIcon name="more" :size="sheet ? 20 : 18" />
             </button>
           </div>
           <div
@@ -889,6 +963,31 @@ defineExpose({
           >
         </template>
       </div>
+      <div
+        v-if="sheet"
+        class="rich__sheet"
+        @mousedown.self="focusEnd"
+      >
+        <slot name="heading" />
+        <div
+          class="rich__page"
+          @mousedown.self="focusEnd"
+        >
+          <p
+            v-if="placeholder && empty"
+            class="rich__placeholder"
+            aria-hidden="true"
+            data-part="rich-placeholder"
+          >
+            {{ placeholder }}
+          </p>
+          <EditorContent
+            :editor="editor"
+            class="rich__content"
+          />
+        </div>
+        <slot name="foot" />
+      </div>
     </div>
     <p
       v-if="droppedRemote > 0"
@@ -899,6 +998,7 @@ defineExpose({
       {{ dialect?.remoteImagesDropped(droppedRemote) ?? t('tickets.editor.remoteImageDropped', droppedRemote) }}
     </p>
     <p
+      v-show="!sheet || state.length >= max * 0.9"
       :id="`${id}-counter`"
       class="rich__counter"
       :class="{ 'rich__counter--over': state.over }"
@@ -1247,5 +1347,99 @@ defineExpose({
   font-size: var(--text-xs);
   font-weight: 700;
   color: var(--triage-urgent-ink);
+}
+
+/* A sheet: no frame, the bar a card of its own over what is written, in sight while the page scrolls under it. */
+.rich--sheet {
+  gap: var(--space-2);
+}
+
+.rich--sheet .rich__frame {
+  gap: var(--space-4);
+  background: transparent;
+  border: 0;
+}
+
+.rich--sheet .rich__dock {
+  position: sticky;
+  inset-block-start: var(--editor-stick, 0px);
+  z-index: 3;
+  display: grid;
+  justify-items: center;
+}
+
+.rich--sheet .rich__bar {
+  gap: 0;
+  max-inline-size: 100%;
+  padding: 2px var(--space-2);
+  background: var(--color-surface);
+  border: 0;
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-raised);
+}
+
+.rich--sheet .rich__tools {
+  flex: 0 0 auto;
+  gap: 0;
+  align-items: center;
+  overflow: visible;
+}
+
+.rich--sheet .rich__divider {
+  margin-inline: var(--space-1);
+}
+
+.rich--sheet .rich__tool {
+  inline-size: 2.5rem;
+  block-size: 2.5rem;
+  border-radius: var(--radius-md);
+}
+
+.rich--sheet .rich__panel-actions .rich__tool {
+  inline-size: auto;
+}
+
+/* Its layers open downwards. */
+.rich--sheet .rich__pop {
+  inset-block: calc(100% + var(--space-1)) auto;
+}
+
+.rich--sheet .rich__panel {
+  inset-inline: 0;
+  margin-inline: auto;
+}
+
+.rich__page {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  flex: 1;
+}
+
+.rich__placeholder {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: 0;
+  margin: 0;
+  color: var(--color-ink-muted);
+  pointer-events: none;
+}
+
+/* One column that may be narrower than a wide table: the table scrolls in its own box, never the page. */
+.rich--sheet .rich__content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.rich--sheet .rich__content :deep(.rich__field) {
+  min-height: 12rem;
+  max-height: none;
+  padding: 0;
+  overflow: visible;
+  border-radius: 0;
+}
+
+.rich--sheet .rich__content :deep(.rich__field:focus-visible) {
+  outline-offset: var(--space-2);
 }
 </style>

@@ -131,6 +131,12 @@ export type ArticleContent = z.infer<typeof articleContentSchema>;
 export const publishedArticleSchema = z.object({ number: z.int().min(1), content: articleContentSchema, publishedAt: instant, publishedBy: articlePersonSchema.nullable() }).meta({ id: 'PublishedArticle' });
 export type PublishedArticle = z.infer<typeof publishedArticleSchema>;
 
+/** Where the customers find what is published of an article: in the widget's suggestions, in the academy of the product and in these published learning paths, by title. */
+export const articlePlacesSchema = z
+  .object({ widget: z.boolean(), academy: z.boolean(), paths: z.array(z.object({ id, title: z.string() }).meta({ id: 'ArticlePlacePath' })) })
+  .meta({ id: 'ArticlePlaces' });
+export type ArticlePlaces = z.infer<typeof articlePlacesSchema>;
+
 /** `GET /v1/knowledge/articles/:id`. `draft` is `null` when there are no changes pending, and always for whoever only reads, whose `version` is the number of the publication: it does not move when somebody saves a draft. `published` is there while the customers read it. */
 export const articleSchema = z
   .object({
@@ -144,6 +150,8 @@ export const articleSchema = z
     updatedBy: articlePersonSchema.nullable(),
     /** `null` for whoever only reads. */
     review: articleReviewSchema.nullable(),
+    /** `null` for whoever only reads, and while the article is not published. */
+    places: articlePlacesSchema.nullable(),
   })
   .meta({ id: 'Article' });
 export type Article = z.infer<typeof articleSchema>;

@@ -38,6 +38,7 @@ const unsaved = useUnsavedChanges(dirty, () => false);
 
 <template>
   <ConfigPage
+    framed
     :title="t('dojo.articles.add')"
     :product-name="product?.name ?? ''"
     :breadcrumb="{ label: t('dojo.articles.title'), to: '/dojo' }"

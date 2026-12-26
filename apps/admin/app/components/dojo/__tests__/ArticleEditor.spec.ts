@@ -14,6 +14,7 @@ import { contentOfPlainText } from '../../../utils/rich-text';
 import { toasts } from '../../../utils/toasts';
 import RichTextEditor from '../../editor/RichTextEditor.vue';
 import ArticleEditor from '../ArticleEditor.vue';
+import EditorFrame from '../EditorFrame.vue';
 
 const { openVideo } = vi.hoisted(() => ({ openVideo: vi.fn<(file: File) => Promise<unknown>>() }));
 vi.mock('../../../utils/article-video-converter', () => ({ openVideo })); // no browser of the tests converts a video
@@ -29,7 +30,7 @@ const content = (overrides: Partial<ArticleContent> = {}): ArticleContent => ({ 
 /** What the API is asked to keep of a content. */
 const sent = (overrides: Partial<ArticleContent> = {}) => articleForm(content(overrides));
 const published = (overrides: Partial<ArticleContent> = {}): PublishedArticle => ({ number: 1, content: content(overrides), publishedAt: '2026-12-20T12:00:00.000Z', publishedBy: ANA });
-const article = (overrides: Partial<Article> = {}): Article => ({ id: 'x1', productId: 'p1', status: 'DRAFT', version: 3, draft: content(), published: null, updatedAt: '2026-12-24T12:00:00.000Z', updatedBy: ANA, review: { owner: ANA, on: null, state: null }, ...overrides });
+const article = (overrides: Partial<Article> = {}): Article => ({ id: 'x1', productId: 'p1', status: 'DRAFT', version: 3, draft: content(), published: null, updatedAt: '2026-12-24T12:00:00.000Z', updatedBy: ANA, review: { owner: ANA, on: null, state: null }, places: null, ...overrides });
 
 let calls: { [K in keyof ArticleActions]: ReturnType<typeof vi.fn<ArticleActions[K]>> };
 beforeEach(() => {
@@ -43,7 +44,6 @@ beforeEach(() => {
     publish: vi.fn(() => Promise.resolve({ ok: true as const, version: 5 })),
     change: vi.fn(() => Promise.resolve({ ok: true as const, version: 5 })),
     completedBy: vi.fn(() => Promise.resolve(0)),
-    pathsOf: vi.fn(() => Promise.resolve([])),
     renew: vi.fn(() => Promise.resolve({ ok: true as const, version: 4 })),
     changeReview: vi.fn(() => Promise.resolve({ ok: true as const, version: 4 })),
     authors: vi.fn(() => Promise.resolve([ANA])),
@@ -67,6 +67,7 @@ afterEach(() => {
 async function make(options: { article?: Article; access?: ArticleAccess; topics?: Topic[]; videos?: boolean } = {}) {
   const wrapper = mount(ArticleEditor, {
     props: { article: options.article, productId: 'p1', productName: 'Mesa de ayuda', access: options.access ?? 'EDITOR', topics: options.topics ?? TOPICS, videos: options.videos ?? false, actions: calls },
+    global: { stubs: { NuxtLink: { props: ['to'], template: '<a :href="String(to)"><slot /></a>' } } },
     attachTo: document.body,
   });
   mounted.push(wrapper);
@@ -88,6 +89,14 @@ const submit = async (wrapper: W): Promise<void> => {
   await wrapper.get('form').trigger('submit');
   await settle();
 };
+/** The tabs beside the sheet: what is in one is there, and asked for, only while it is open. */
+const tab = async (wrapper: W, name: 'details' | 'exam' | 'activity'): Promise<void> => {
+  await wrapper.get(`[role="tab"][id$="-tab-${name}"]`).trigger('click');
+  await settle();
+};
+const chooseTopics = async (wrapper: W): Promise<void> => void (await press(wrapper, 'article-topics-open'));
+const chips = (wrapper: W): string[] => wrapper.findAll('[data-part="article-topic-chip"]').map((chip) => chip.text());
+const view = async (wrapper: W, name: 'write' | 'read' | 'details'): Promise<void> => void (await press(wrapper, `article-view-${name}`));
 const write = async (wrapper: W, text: string): Promise<void> => {
   const { editor } = wrapper.findComponent(RichTextEditor).vm as unknown as { editor: Editor };
   editor.commands.setContent(contentOfPlainText(text), { emitUpdate: true });
@@ -124,11 +133,21 @@ describe('writing a new article (ADR-0170 §1)', () => {
     expect(wrapper.get('[data-part="article-text-error"]').text()).toContain(copy.reasons.REQUIRED);
     await field(wrapper, 'article-summary').setValue('Los pasos');
     await write(wrapper, 'Entra a tu perfil.');
+    await chooseTopics(wrapper);
     await wrapper.get('[data-part="article-topics"] input[type="checkbox"]').setValue(true);
     await press(wrapper, 'article-publish');
     expect(calls.create).toHaveBeenCalledExactlyOnceWith('p1', sent());
     expect(calls.publish).toHaveBeenCalledExactlyOnceWith('x9', 1, false);
     expect(wrapper.emitted('created')).toEqual([['x9']]);
+  });
+
+  it('closes the list of topics with Escape, from the button that opened it too', async () => {
+    const wrapper = await make();
+    await chooseTopics(wrapper);
+    const opener = wrapper.get<HTMLElement>('[data-part="article-topics-open"]');
+    opener.element.focus();
+    await opener.trigger('keydown', { key: 'Escape' });
+    expect([wrapper.find('[data-part="article-topics-done"]').exists(), opener.attributes('aria-expanded'), document.activeElement === opener.element]).toEqual([false, 'false', true]);
   });
 
   it('keeps the draft that was saved when it could not be published, and says why', async () => {
@@ -137,6 +156,7 @@ describe('writing a new article (ADR-0170 §1)', () => {
     await field(wrapper, 'article-title').setValue('Cambiar la clave');
     await field(wrapper, 'article-summary').setValue('Los pasos');
     await write(wrapper, 'Entra a tu perfil.');
+    await chooseTopics(wrapper);
     await wrapper.get('[data-part="article-topics"] input[type="checkbox"]').setValue(true);
     await press(wrapper, 'article-publish');
     expect(toasts.value.map((toast) => [toast.kind, toast.message])).toEqual([['error', es.errors.ARTICLE_NOT_ALLOWED]]);
@@ -176,7 +196,7 @@ describe('editing an article', () => {
     expect(wrapper.emitted('changed')!.at(-1)).toMatchObject([{ version: 5, status: 'PUBLISHED' }]);
     const publish = wrapper.get('[data-part="article-publish"]');
     expect(publish.attributes('aria-disabled')).toBe('true');
-    expect(wrapper.get('[data-part="article-save-state"]').text()).toBe(copy.nothingToPublish);
+    expect(wrapper.get('[data-part="article-save-state"]').text()).toMatch(/^Sin cambios desde /);
     await press(wrapper, 'article-publish');
     expect(calls.publish).toHaveBeenCalledOnce();
   });
@@ -221,9 +241,12 @@ describe('editing an article', () => {
   });
 
   it('offers a topic that was archived only to the article that has it', async () => {
-    const labels = (wrapper: W): string[] => wrapper.findAll('[data-part="article-topics"] label').map((label) => label.text());
-    expect(labels(await make({ article: article() }))).toEqual(['Cuenta']);
-    expect(labels(await make({ article: article({ draft: content({ topicIds: ['t2'] }) }) }))).toEqual(['Cuenta', 'Viejo']);
+    const labels = async (wrapper: W): Promise<string[]> => {
+      await chooseTopics(wrapper);
+      return wrapper.findAll('[data-part="article-topics"] .check').map((label) => label.text());
+    };
+    expect(await labels(await make({ article: article() }))).toEqual(['Cuenta']);
+    expect(await labels(await make({ article: article({ draft: content({ topicIds: ['t2'] }) }) }))).toEqual(['Cuenta', 'Viejo']);
   });
 
   it('lets go of a topic that no longer exists once the API refuses it, so the next save passes', async () => {
@@ -242,7 +265,7 @@ describe('what each role is offered (ADR-0170 §9)', () => {
   const pending = () => article({ status: 'PUBLISHED', published: published(), draft: content({ title: 'Nuevo título' }) });
 
   it('lets an author write and discard drafts, never publish or archive', async () => {
-    const wrapper = await make({ article: pending(), access: 'AUTHOR' });
+    const wrapper = await make({ article: { ...pending(), places: { widget: false, academy: true, paths: [] } }, access: 'AUTHOR' });
     expect(wrapper.find('[data-part="article-publish"]').exists()).toBe(false);
     expect(wrapper.get('[data-part="article-note"]').text()).toBe(`${copy.pendingNote} ${copy.editorPublishes}`);
     await wrapper.get('[data-part="article-more"]').trigger('click');
@@ -264,7 +287,8 @@ describe('what each role is offered (ADR-0170 §9)', () => {
     wrapper.get('[data-part="article-archive-text"]').element.closest('dialog')!.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
     await settle();
     expect(calls.change).toHaveBeenCalledExactlyOnceWith('x1', 'archive', 3);
-    expect(wrapper.find('form [data-part="article-save"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="article-save"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="article-title"]').exists()).toBe(false);
     expect(wrapper.get('[data-part="article-body"]').text()).toContain('Entra a tu perfil.');
     calls.read.mockResolvedValue(article({ version: 7 }));
     await press(wrapper, 'article-restore');
@@ -273,20 +297,25 @@ describe('what each role is offered (ADR-0170 §9)', () => {
   });
 
   it('says in which learning paths the customers stop seeing an article that is archived (ADR-0170 §5)', async () => {
-    calls.pathsOf.mockResolvedValue(['Cobros', 'Primeros pasos']);
+    const paths = [{ id: 'r1', title: 'Cobros' }, { id: 'r2', title: 'Primeros pasos' }];
+    calls.read.mockResolvedValue({ ...pending(), places: { widget: false, academy: true, paths } });
     const wrapper = await make({ article: pending() });
-    expect(calls.pathsOf).not.toHaveBeenCalled();
+    expect(calls.read).not.toHaveBeenCalled();
     await menu(wrapper, 'article-archive');
-    expect(calls.pathsOf).toHaveBeenCalledExactlyOnceWith('p1', 'x1');
+    expect(calls.read).toHaveBeenCalledExactlyOnceWith('x1');
     expect(wrapper.get('[data-part="article-archive-text"]').text()).toContain('También deja de verse en 2 rutas: «Cobros» y «Primeros pasos».');
-    calls.pathsOf.mockRejectedValue(new Error('offline'));
+    calls.read.mockRejectedValue(new Error('offline'));
     const other = await make({ article: pending() });
     await menu(other, 'article-archive'); // it can be archived all the same
     expect(other.get('[data-part="article-archive-text"]').text()).not.toContain('También');
   });
 
   it('names who completed it to an editor, once it was published', async () => {
-    const shows = async (options: Parameters<typeof make>[0]): Promise<boolean> => (await make(options)).find('[data-part="completers"]').exists();
+    const shows = async (options: Parameters<typeof make>[0]): Promise<boolean> => {
+      const wrapper = await make(options);
+      await tab(wrapper, 'activity');
+      return wrapper.find('[data-part="completers"]').exists();
+    };
     expect(await shows({ article: pending() })).toBe(true);
     expect(await shows({ article: article({ status: 'ARCHIVED' }) })).toBe(true);
     expect(await shows({ article: article() })).toBe(false);
@@ -460,6 +489,7 @@ describe('the published versions (ADR-0170 §1)', () => {
     ]);
     calls.version.mockResolvedValue(published({ title: 'Como era', text: '# Antes' }));
     const wrapper = await make({ article: article({ status: 'PUBLISHED', draft: null, published: { ...published(), number: 2 } }) });
+    await tab(wrapper, 'activity');
     const rows = wrapper.findAll('[data-part="article-version"]');
     expect(rows.map((row) => row.find('[data-part="article-version-current"]').exists())).toEqual([true, false]);
     await rows[1]!.get('button').trigger('click');
@@ -481,7 +511,7 @@ describe('the validity of the article on screen (ADR-0170 §3)', () => {
     await press(wrapper, 'article-renew');
     expect(calls.renew).toHaveBeenCalledWith('x1', 3);
     expect(toasts.value.map((toast) => toast.message)).toEqual([copy.done.renew]);
-    expect(wrapper.get('[data-part="article-review"]').text()).toContain('24 jun 2027');
+    expect(wrapper.get('[data-part="article-review"]').text()).toBe('24 jun 2027');
     expect(field(wrapper, 'article-title').element.value).toBe('Otro título');
     calls.saveDraft.mockResolvedValue({ ok: true, version: 5 });
     await submit(wrapper);
@@ -624,6 +654,17 @@ describe('a video for the article (ADR-0170 §1)', () => {
     expect(textOf(wrapper)).toContain(`(video:${VIDEO})`);
   });
 
+  it('says that it did not get here to whoever is reading the article as the customer does, where its card is not', async () => {
+    calls.completeVideo.mockResolvedValue({ ok: false, code: 'ARTICLE_VIDEO_INCOMPLETE' });
+    const wrapper = await make({ article: article(), videos: true });
+    await choose(wrapper);
+    await view(wrapper, 'read');
+    await converted();
+    expect(toasts.value.map((toast) => [toast.kind, toast.message])).toEqual([['error', es.errors.ARTICLE_VIDEO_INCOMPLETE]]);
+    await view(wrapper, 'write');
+    expect(card(wrapper).get('[role="alert"]').text()).toBe(es.errors.ARTICLE_VIDEO_INCOMPLETE);
+  });
+
   it('is only dismissed when trying again would end the same way', async () => {
     openVideo.mockRejectedValue(new VideoRefusal('VIDEO_UNREADABLE'));
     const wrapper = await make({ article: article(), videos: true });
@@ -678,5 +719,148 @@ describe('a video for the article (ADR-0170 §1)', () => {
 
   it('is not offered where the installation keeps none', async () => {
     expect((await make({ article: article() })).find('[data-tool="video"]').exists()).toBe(false);
+  });
+});
+
+describe('the sheet as the customer reads it (board Editor-B)', () => {
+  it('shows what is written now, saved or not, and keeps the field that was being written in', async () => {
+    const wrapper = await make({ article: article() });
+    const switcher = wrapper.get('[role="group"][aria-label="' + copy.view.label + '"]');
+    const pressed = (): string[] => switcher.findAll('button').map((button) => button.attributes('aria-pressed')!);
+    expect(switcher.findAll('button').map((button) => button.text())).toEqual([copy.view.write, copy.view.read]);
+    expect(pressed()).toEqual(['true', 'false']);
+    const field_ = wrapper.findComponent(RichTextEditor).vm.$el as HTMLElement;
+    await field(wrapper, 'article-title').setValue('Sin guardar');
+    await write(wrapper, 'Lo nuevo.');
+    await view(wrapper, 'read');
+    expect(pressed()).toEqual(['false', 'true']);
+    const read = wrapper.get('[data-part="article-read"]');
+    expect(read.get('h2').text()).toBe('Sin guardar');
+    expect(read.get('[data-part="article-body"]').text()).toContain('Lo nuevo.');
+    expect(wrapper.get('[data-part="article-written"]').isVisible()).toBe(false);
+    await view(wrapper, 'write');
+    expect(wrapper.find('[data-part="article-read"]').exists()).toBe(false);
+    expect(wrapper.findComponent(RichTextEditor).vm.$el).toBe(field_);
+    expect(textOf(wrapper)).toBe('Lo nuevo.');
+    expect(wrapper.get('h1').text()).toBe('Cambiar la clave'); // the page is named by what is saved
+  });
+
+  it('takes whoever tries to publish to the field that is wrong, wherever it is', async () => {
+    const wrapper = await make({ article: article({ draft: content({ summary: '' }) }) });
+    await view(wrapper, 'read');
+    await press(wrapper, 'article-publish');
+    expect(wrapper.find('[data-part="article-read"]').exists()).toBe(false);
+    expect(document.activeElement).toBe(field(wrapper, 'article-summary').element);
+    const untopical = await make({ article: article({ draft: content({ topicIds: [] }) }) });
+    await tab(untopical, 'activity');
+    await press(untopical, 'article-publish');
+    expect(untopical.get('[data-part="article-topics"]').isVisible()).toBe(true);
+    expect(document.activeElement).toBe(untopical.get('[data-part="article-topics-open"]').element);
+  });
+
+  it('has the details as a third view where there is no room for them at the side', async () => {
+    const wrapper = await make({ article: article() });
+    expect(wrapper.find('[data-part="article-view-details"]').exists()).toBe(false);
+    (wrapper.findComponent(EditorFrame).vm as unknown as { $emit: (event: string, narrow: boolean) => void }).$emit('narrow', true);
+    await settle();
+    const page = () => wrapper.get('[data-part="editor-page"]').isVisible();
+    const side = () => wrapper.get('[data-part="editor-side"]').isVisible();
+    expect([page(), side()]).toEqual([true, false]);
+    await view(wrapper, 'details');
+    expect([page(), side()]).toEqual([false, true]);
+    await field(wrapper, 'article-title').setValue('');
+    await submit(wrapper);
+    expect([page(), side()]).toEqual([true, false]);
+    expect(document.activeElement).toBe(field(wrapper, 'article-title').element);
+  });
+
+  it('keeps the switch in sight on a phone, where it goes with the page, whichever view is chosen', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    const wrapper = await make({ article: article() });
+    (wrapper.findComponent(EditorFrame).vm as unknown as { $emit: (event: string, narrow: boolean) => void }).$emit('narrow', true);
+    await settle();
+    expect(wrapper.find('[data-part="editor-actions"] [data-part="article-view-write"]').exists()).toBe(false);
+    await view(wrapper, 'details');
+    expect(wrapper.get('[data-part="article-view-write"]').isVisible()).toBe(true);
+  });
+
+  it('is only read while the article is archived, with no switch', async () => {
+    const wrapper = await make({ article: article({ status: 'ARCHIVED' }) });
+    expect(wrapper.find('[data-part="article-view-write"]').exists()).toBe(false);
+    expect(wrapper.get('[data-part="article-read"] h2').text()).toBe('Cambiar la clave');
+  });
+});
+
+describe('what is beside the sheet (board Editor-B)', () => {
+  it('has only the details for a new article, and asks for the exam and the activity when their tab opens', async () => {
+    expect((await make()).find('[role="tab"]').exists()).toBe(false);
+    const asked: string[] = [];
+    vi.stubGlobal('useApi', () => (url: string) => {
+      asked.push(url);
+      return Promise.resolve(besideAnswer(url));
+    });
+    const wrapper = await make({ article: article({ status: 'PUBLISHED', published: published(), draft: null }) });
+    expect(wrapper.findAll('[role="tab"]').map((button) => button.text())).toEqual([copy.tabs.details, copy.tabs.exam, copy.tabs.activity]);
+    expect([asked, calls.versions.mock.calls]).toEqual([[], []]);
+    await tab(wrapper, 'exam');
+    expect(wrapper.find('[data-part="exam-card"]').exists()).toBe(true);
+    expect(asked).toEqual(['/api/knowledge/exams/article/x1']);
+    await tab(wrapper, 'activity');
+    expect(asked.at(-1)).toContain('/completions');
+    expect(calls.versions).toHaveBeenCalledExactlyOnceWith('x1');
+    expect(wrapper.findAll('[data-part="article-fact"]').map((line) => line.text())).toEqual([expect.stringMatching(/^Publicado: /), expect.stringMatching(/^Última edición: /)]);
+    const author_ = await make({ article: article(), access: 'AUTHOR' });
+    expect(author_.findAll('[role="tab"]').map((button) => button.text())).toEqual([copy.tabs.details, copy.tabs.activity]);
+  });
+
+  describe('where the customer finds it', () => {
+    const TREE: Topic[] = [
+      { id: 't1', productId: 'p1', name: 'Acceso', parentTopicId: null, depth: 1, archived: false },
+      { id: 't3', productId: 'p1', name: 'Login', parentTopicId: 't1', depth: 2, archived: false },
+      { id: 't4', productId: 'p1', name: 'Cobros', parentTopicId: null, depth: 1, archived: false },
+    ];
+    const live = (places: NonNullable<Article['places']>, topicIds = ['t1', 't3'], overrides: Partial<Article> = {}) => article({ status: 'PUBLISHED', draft: null, published: published({ topicIds }), places, ...overrides });
+    const lines = (wrapper: W): string[] => wrapper.findAll('[data-part="article-places"] p').map((line) => line.text());
+    const shown = async (value: Article, access: ArticleAccess = 'EDITOR'): Promise<string[]> => lines(await make({ article: value, access, topics: TREE }));
+    const nowhere = { widget: false, academy: false, paths: [] };
+
+    it('is the widget, the academy and each path, by the topics of what is published', async () => {
+      const places = { widget: true, academy: true, paths: [{ id: 'r1', title: 'Primeros pasos en la obra' }] };
+      expect(await shown(live(places))).toEqual(['En el widget, al escribir sobre «Acceso».', 'En la academia, en «Acceso».', 'En la ruta «Primeros pasos en la obra».']);
+      expect(await shown(live({ widget: true, academy: false, paths: [{ id: 'r1', title: 'Uno' }, { id: 'r2', title: 'Dos' }] }, ['t3', 't4'], { draft: content({ topicIds: ['t1'] }) }))).toEqual([
+        'En el widget, al escribir sobre «Acceso › Login» y «Cobros».',
+        'En las rutas «Uno» y «Dos».',
+        copy.pendingNote,
+      ]);
+    });
+
+    it('is nowhere for a draft, an archived one and a published one the product shows in no place', async () => {
+      expect(await shown(article())).toEqual([copy.places.draft]);
+      expect(await shown(article(), 'AUTHOR')).toEqual([`${copy.places.draft} ${copy.editorPublishes}`]);
+      expect(await shown(article({ status: 'ARCHIVED' }))).toEqual([copy.archivedNote]);
+      expect(await shown(live(nowhere))).toEqual(['Aún no tiene dónde aparecer: quien administra Mesa de ayuda enciende las sugerencias del widget o abre la academia en «Configuración».']);
+    });
+  });
+
+  it('keeps the topics as chips, with the focus on the next one when one is taken away', async () => {
+    const topics: Topic[] = [...TOPICS.slice(0, 1), { id: 't4', productId: 'p1', name: 'Cobros', parentTopicId: 't1', depth: 2, archived: false }];
+    const wrapper = await make({ article: article({ draft: content({ topicIds: ['t1', 't4'] }) }), topics });
+    expect(chips(wrapper)).toEqual(['Cuenta', 'Cuenta › Cobros']);
+    const open = wrapper.get('[data-part="article-topics-open"]');
+    expect(open.attributes('aria-expanded')).toBe('false');
+    expect(wrapper.find('[data-part="article-topics"] input').exists()).toBe(false);
+    await chooseTopics(wrapper);
+    expect(open.attributes('aria-expanded')).toBe('true');
+    expect(wrapper.findAll('[data-part="article-topics"] input[type="checkbox"]')).toHaveLength(2);
+    await press(wrapper, 'article-topics-done');
+    expect(document.activeElement).toBe(open.element);
+    await wrapper.get('button[aria-label="Quitar Cuenta"]').trigger('click');
+    await settle();
+    expect(chips(wrapper)).toEqual(['Cuenta › Cobros']);
+    expect(document.activeElement).toBe(wrapper.get('button[aria-label="Quitar Cuenta › Cobros"]').element);
+    await wrapper.get('button[aria-label="Quitar Cuenta › Cobros"]').trigger('click');
+    await settle();
+    expect(document.activeElement).toBe(open.element);
+    expect(wrapper.emitted('dirty')!.at(-1)).toEqual([true]);
   });
 });

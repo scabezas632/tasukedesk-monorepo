@@ -35,6 +35,8 @@ import ArticleVideoBlock from './ArticleVideoBlock.vue';
  * ADR-0170 §1: the field where the text of an article is written: the panel's visual editor with tables, callouts, images and videos of the product. An image goes up as it is put in the
  * text, and its words are asked for right there; one the API refuses is said under the field, and nothing of the text is lost.
  *
+ * The field is a sheet: what goes above the text (`heading`) and under it (`foot`) is on it too.
+ *
  * A video takes minutes to get here, so the field only hands over its file (`video`) and keeps its place in the text, which a line shows; whoever brings it puts it there (`insertVideo`), or
  * gives it up (`videoPending` ends). One at a time, and only where the installation keeps them (`videos`).
  */
@@ -139,11 +141,15 @@ const calloutTool = (editor: Editor | undefined, kind: ArticleCalloutKind): Rich
   run: () => void (editor !== undefined && toggleArticleCallout(editor, kind)),
 });
 
+/** The kinds of callout under one tool of the sheet's bar. */
+const calloutMenu = (editor: Editor | undefined): RichTextTool => ({ key: 'callout', label: t('dojo.article.calloutMenu'), icon: 'lightbulb', disabled: false, run: () => undefined, menu: ARTICLE_CALLOUT_KINDS.map((kind) => calloutTool(editor, kind)) });
+
 const dialect: RichTextDialect = {
   extensions: (options) => articleExtensions(options, { calloutLabel: (kind) => t(`dojo.article.callout.${kind}`), videoPlace: t('dojo.article.video.place'), drawVideo }),
   write: articleMarkdown,
   pastedHtml: pastedHtmlForArticle,
   tools: (editor) => ({ primary: [tableTool(editor), ...(props.videos ? [videoTool(editor)] : [])], extra: ARTICLE_CALLOUT_KINDS.map((kind) => calloutTool(editor, kind)) }),
+  sheetTools: (editor) => [...(props.videos ? [videoTool(editor)] : []), tableTool(editor), calloutMenu(editor)],
   imageTypes: ARTICLE_IMAGE_TYPES,
   takeFile: (file, at) => {
     const taken = props.videos && isVideoFile(file);
@@ -170,8 +176,32 @@ const uploading = computed(() => (uploads.value === 0 ? '' : t('dojo.article.upl
       :image-source="imageSource"
       :known-attachment="() => true"
       :upload="upload"
+      layout="sheet"
+      :placeholder="t('dojo.article.textPlaceholder')"
       @change="emit('change', $event)"
-    />
+    >
+      <template #heading>
+        <slot name="heading" />
+      </template>
+      <template #foot>
+        <p
+          class="text__uploading"
+          role="status"
+          data-part="article-image-uploading"
+        >
+          {{ uploading }}
+        </p>
+        <UiNotice
+          v-if="failure"
+          tone="error"
+          compact
+          data-part="article-file-error"
+        >
+          {{ failure }}
+        </UiNotice>
+        <slot name="foot" />
+      </template>
+    </RichTextEditor>
     <Teleport
       v-for="[element, { key, video }] in drawn"
       :key="key"
@@ -191,21 +221,6 @@ const uploading = computed(() => (uploads.value === 0 ? '' : t('dojo.article.upl
       data-part="article-video-input"
       @change="choose"
     >
-    <p
-      class="text__uploading"
-      role="status"
-      data-part="article-image-uploading"
-    >
-      {{ uploading }}
-    </p>
-    <UiNotice
-      v-if="failure"
-      tone="error"
-      compact
-      data-part="article-file-error"
-    >
-      {{ failure }}
-    </UiNotice>
   </div>
 </template>
 
@@ -225,17 +240,6 @@ const uploading = computed(() => (uploads.value === 0 ? '' : t('dojo.article.upl
 
 .text__uploading:empty {
   display: none;
-}
-
-/* An article is longer than a message: its field takes most of the screen and then scrolls, with its bar in sight. An image shows whole. */
-.text :deep(.rich__field) {
-  min-height: 14rem;
-  max-height: 65dvh;
-}
-
-.text :deep(.rich__image) {
-  max-inline-size: 100%;
-  max-block-size: 24rem;
 }
 
 .text :deep(.selectedCell) {

@@ -42,6 +42,13 @@ function callsOf(page: Page): string[] {
   return calls;
 }
 
+/** The topics of an article are chosen in a list that opens under its chips. */
+const chooseTopic = async (page: Page, name: string): Promise<void> => {
+  await page.locator('[data-part="article-topics-open"]').click();
+  await page.getByRole('checkbox', { name, exact: true }).check();
+  await page.locator('[data-part="article-topics-done"]').click();
+};
+
 async function anArticle(page: Page) {
   const world = await seedWorkspace();
   const editor = await dojoPersonOf(world, 'Bruno', 'EDITOR');
@@ -49,7 +56,7 @@ async function anArticle(page: Page) {
   await page.goto('/dojo/articles/new');
   await page.getByLabel(message('dojo.article.title'), { exact: true }).fill('Enviar un archivo');
   await page.getByLabel(message('dojo.article.summary'), { exact: true }).fill('Dónde se elige y qué pasa después.');
-  await page.getByRole('checkbox', { name: 'Facturación' }).check();
+  await chooseTopic(page, 'Facturación');
   await page.getByRole('textbox', { name: message('dojo.article.text'), exact: true }).click();
   await page.keyboard.type('Elige el archivo y presiona **Enviar**.');
   return { world, editor };

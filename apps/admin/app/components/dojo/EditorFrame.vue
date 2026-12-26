@@ -1,10 +1,41 @@
 <script setup lang="ts">
+import { onBeforeUnmount, onMounted, useTemplateRef } from 'vue';
+
 /**
  * DESIGN.md, «An editor of Dojo»: a bar that stays at the top (`lead`: the way back and what the thing is now; `status` and `actions` at its end; `alert` under it), what is written on the
  * canvas (the default slot) and, beside it where there is room or under it, the rest (`side`). On a phone the actions go to the foot of the window, always in sight. It only places what it
- * is given.
+ * is given. `only`: one of the two halves alone, both kept (`top` stays over either); `narrow`: there is no room for them side by side. It tells the page where its bar ends as it sticks and
+ * how tall the actions at the foot of a phone are, so that what sticks or is scrolled to under them stays clear (`--editor-stick`, `--editor-frame-foot`).
  */
-defineSlots<{ lead?: () => unknown; status?: () => unknown; actions?: () => unknown; alert?: () => unknown; default: () => unknown; side?: () => unknown }>();
+defineProps<{ only?: 'page' | 'side' | undefined }>();
+const emit = defineEmits<{ narrow: [narrow: boolean] }>();
+defineSlots<{ top?: () => unknown; lead?: () => unknown; status?: () => unknown; actions?: () => unknown; alert?: () => unknown; default: () => unknown; side?: () => unknown }>();
+
+/** The width the two columns need (the container query below). */
+const BESIDE_REM = 60;
+const head = useTemplateRef<HTMLElement>('head');
+const body = useTemplateRef<HTMLElement>('body');
+const end = useTemplateRef<HTMLElement>('end');
+let watching: ResizeObserver | undefined;
+const page = (name: string, value: string): void => document.documentElement.style.setProperty(name, value);
+function measure(): void {
+  if (head.value === null || body.value === null) return;
+  page('--editor-stick', `${String((parseFloat(getComputedStyle(head.value).top) || 0) + head.value.offsetHeight)}px`);
+  const foot = end.value !== null && getComputedStyle(end.value).position === 'fixed' ? end.value.offsetHeight : 0;
+  page('--editor-frame-foot', `${String(foot)}px`);
+  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+  if (body.value.clientWidth > 0) emit('narrow', body.value.clientWidth < BESIDE_REM * rem);
+}
+onMounted(() => {
+  if (typeof ResizeObserver === 'undefined') return;
+  watching = new ResizeObserver(measure);
+  for (const element of [head.value, body.value, end.value]) if (element !== null) watching.observe(element);
+});
+onBeforeUnmount(() => {
+  watching?.disconnect();
+  document.documentElement.style.removeProperty('--editor-stick');
+  document.documentElement.style.removeProperty('--editor-frame-foot');
+});
 </script>
 
 <template>
@@ -12,13 +43,17 @@ defineSlots<{ lead?: () => unknown; status?: () => unknown; actions?: () => unkn
     class="frame"
     data-editor-frame
   >
-    <div class="frame__head">
+    <div
+      ref="head"
+      class="frame__head"
+    >
       <div class="frame__bar">
         <div class="frame__lead">
           <slot name="lead" />
         </div>
         <div
           v-if="$slots.actions"
+          ref="end"
           class="frame__end"
           data-part="editor-actions"
         >
@@ -35,13 +70,27 @@ defineSlots<{ lead?: () => unknown; status?: () => unknown; actions?: () => unkn
         <slot name="alert" />
       </div>
     </div>
-    <div class="frame__body">
+    <div
+      v-if="$slots.top"
+      class="frame__top"
+    >
+      <slot name="top" />
+    </div>
+    <div
+      ref="body"
+      class="frame__body"
+    >
       <div class="frame__grid">
-        <div class="frame__page">
+        <div
+          v-show="only !== 'side'"
+          class="frame__page"
+          data-part="editor-page"
+        >
           <slot />
         </div>
         <div
           v-if="$slots.side"
+          v-show="only !== 'page'"
           class="frame__side"
           data-part="editor-side"
         >
@@ -53,9 +102,9 @@ defineSlots<{ lead?: () => unknown; status?: () => unknown; actions?: () => unkn
 </template>
 
 <style scoped>
-/* What takes the focus stops under the bar, never behind it (and on a phone above the actions). */
+/* What takes the focus stops under the bar and the tools of a text that stick below it, never behind them (and on a phone above the actions). */
 :global(:root:has([data-editor-frame])) {
-  scroll-padding-block-start: 8rem;
+  scroll-padding-block-start: calc(var(--editor-stick, 5rem) + 3.75rem);
 }
 
 .frame {
@@ -119,6 +168,15 @@ defineSlots<{ lead?: () => unknown; status?: () => unknown; actions?: () => unkn
 
 .frame__alert {
   padding: 0 var(--space-5) var(--space-2);
+}
+
+.frame__top:empty {
+  display: none;
+}
+
+.frame__top {
+  display: grid;
+  padding: var(--space-3) var(--space-3) 0;
 }
 
 .frame__body {

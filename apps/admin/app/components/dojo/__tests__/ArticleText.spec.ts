@@ -54,6 +54,7 @@ const tool = async ({ wrapper }: Opened, key: string): Promise<void> => {
   if (inBar.exists()) await inBar.trigger('click');
   else {
     if (!wrapper.find('[role="menu"]').exists()) await wrapper.get('[data-tool="more"]').trigger('click');
+    if (!wrapper.find(`[role="menu"] [data-tool="${key}"]`).exists()) await wrapper.get(`[data-tool="${key.startsWith('callout-') ? 'callout' : 'more'}"]`).trigger('click');
     await wrapper.get(`[role="menu"] [data-tool="${key}"]`).trigger('click');
   }
   await settle();
@@ -71,7 +72,7 @@ describe('the field of the text of an article (ADR-0170 §1)', () => {
     expect(written()).toBe(text);
     expect(wrapper.get('[data-callout="TIP"] .article-callout__mark').text()).toBe('Consejo');
     expect(wrapper.get('img.rich__image').attributes('src')).toBe(`/api/knowledge/products/p1/images/${IMAGE}`);
-    expect(wrapper.findAll('[role="toolbar"] [data-tool]').map((button) => button.attributes('data-tool'))).toEqual(['format', 'link', 'emoji', 'image', 'imageAlt', 'table', 'more']); // no files
+    expect(wrapper.findAll('[role="toolbar"] [data-tool]').map((button) => button.attributes('data-tool'))).toEqual(['style', 'bold', 'italic', 'link', 'bulletList', 'orderedList', 'image', 'table', 'callout', 'more']); // no files
   });
 
   describe('a table', () => {
@@ -144,7 +145,6 @@ describe('the field of the text of an article (ADR-0170 §1)', () => {
       const { editor } = opened;
       editor.commands.setTextSelection(editor.state.selection.$from.start());
       expect(press(opened, 'Backspace')).toBe(true);
-      await opened.wrapper.get('[data-tool="format"]').trigger('click');
       expect(opened.wrapper.get('[data-tool="bulletList"]').attributes('disabled')).toBeDefined();
       expect(opened.wrapper.get('[data-tool="bold"]').attributes('disabled')).toBeUndefined();
       await caretIn(opened, 'uno');
@@ -166,7 +166,7 @@ describe('the field of the text of an article (ADR-0170 §1)', () => {
       await caretIn(opened, 'Guarda antes.');
       await tool(opened, 'callout-note');
       expect(opened.written()).toBe('> [!NOTE]\n> Guarda antes.\n\nfin');
-      await opened.wrapper.get('[data-tool="more"]').trigger('click');
+      await opened.wrapper.get('[data-tool="callout"]').trigger('click');
       expect(opened.wrapper.findAll('[role="menuitemcheckbox"][aria-checked="true"]').map((item) => item.text())).toEqual(['Aviso: nota']);
       await tool(opened, 'callout-warning');
       expect(opened.written()).toBe('> [!WARNING]\n> Guarda antes.\n\nfin');
@@ -177,7 +177,7 @@ describe('the field of the text of an article (ADR-0170 §1)', () => {
     it('is left with Enter from its empty last line, and what is typed right after choosing it goes in it', async () => {
       const opened = await open('Guarda');
       await caretIn(opened, 'Guarda');
-      await opened.wrapper.get('[data-tool="more"]').trigger('click');
+      await opened.wrapper.get('[data-tool="callout"]').trigger('click');
       await opened.wrapper.get('[data-tool="callout-tip"]').trigger('click');
       expect(document.activeElement).toBe(opened.editor.view.dom);
       press(opened, 'Enter');
@@ -190,7 +190,7 @@ describe('the field of the text of an article (ADR-0170 §1)', () => {
     it('is not offered in a table', async () => {
       const opened = await open(TABLE);
       await caretIn(opened, 'uno');
-      await opened.wrapper.get('[data-tool="more"]').trigger('click');
+      await opened.wrapper.get('[data-tool="callout"]').trigger('click');
       expect(opened.wrapper.get('[data-tool="callout-note"]').attributes('disabled')).toBeDefined();
     });
   });
@@ -292,7 +292,7 @@ describe('the field of the text of an article (ADR-0170 §1)', () => {
 
     it('is offered beside the table, only where the installation keeps them', async () => {
       const keys = ({ wrapper }: Opened) => wrapper.findAll('[role="toolbar"] [data-tool]').map((button) => button.attributes('data-tool'));
-      expect(keys(await open('', { videos: true }))).toEqual(['format', 'link', 'emoji', 'image', 'imageAlt', 'table', 'video', 'more']);
+      expect(keys(await open('', { videos: true }))).toEqual(['style', 'bold', 'italic', 'link', 'bulletList', 'orderedList', 'image', 'video', 'table', 'callout', 'more']);
       expect(keys(await open(''))).not.toContain('video');
     });
 

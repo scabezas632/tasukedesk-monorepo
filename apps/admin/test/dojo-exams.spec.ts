@@ -57,6 +57,8 @@ test('an editor asks for an exam in an article, a customer misses it and then pa
   const id = await written(world, 'Invitar a tu equipo');
   await signIn(page, await dojoPersonOf(world, 'Bruno', 'EDITOR'), /\/dojo$/);
   await page.goto(`/dojo/articles/${id}`);
+  const examTab = page.getByRole('tab', { name: message('dojo.article.tabs.exam'), exact: true });
+  await examTab.click();
   await expect(part(page, 'exam-card')).toContainText(message('dojo.exam.card.none'));
   await picture(page, 'dojo-article-exam-none');
   await page.getByRole('link', { name: message('dojo.exam.card.create'), exact: true }).click();
@@ -124,7 +126,8 @@ test('an editor asks for an exam in an article, a customer misses it and then pa
   await writes(page, '¿Quién invita?');
   await part(page, 'back').click();
   await page.getByRole('dialog').getByRole('button', { name: message('config.unsavedChanges.leave'), exact: true }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Invitar a tu equipo' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Invitar a tu equipo' })).toBeAttached();
+  await examTab.click();
   await expect(part(page, 'exam-card')).toContainText(message('dojo.exam.card.summary', { count: 2, passMark: 80 }, 2));
   await picture(page, 'dojo-article-exam');
 });

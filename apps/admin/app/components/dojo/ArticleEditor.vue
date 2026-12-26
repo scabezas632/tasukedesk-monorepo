@@ -2,36 +2,42 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useId, useTemplateRef, watch } from 'vue';
 import type { Article, ArticleEditors, Topic } from '@tasuke/sdk';
 import { useArticleVideo } from '../../composables/useArticleVideo';
+import { useMediaQuery } from '../../composables/useMediaQuery';
+import { useNow } from '../../composables/useNow';
 import { usePolling } from '../../composables/usePolling';
 import { articleAccessAllows } from '../../utils/article-access';
-import { articleForm, articleFormErrors, emptyArticleForm, MAX_ARTICLE_SUMMARY, MAX_ARTICLE_TITLE, MAX_ARTICLE_TOPICS, sameArticleForm, sameWriting, writtenContent } from '../../utils/articles';
+import { ARTICLE_STATE_MARK, articleForm, articleFormErrors, emptyArticleForm, MAX_ARTICLE_SUMMARY, MAX_ARTICLE_TITLE, MAX_ARTICLE_TOPICS, sameArticleForm, sameWriting, writtenContent } from '../../utils/articles';
 import type { ArticleAccess } from '../../utils/article-access';
-import type { ArticleActions, ArticleChange, ArticleForm, ArticleFormErrors, ArticleFormField, ArticleOutcome, ArticleRefusal } from '../../utils/articles';
-import { formatDateTime } from '../../utils/format';
+import type { ArticleActions, ArticleChange, ArticleEditorView, ArticleForm, ArticleFormErrors, ArticleFormField, ArticleOutcome, ArticleRefusal, ArticleTab } from '../../utils/articles';
+import { formatDateTime, formatRecentDateTime } from '../../utils/format';
 import { problemCode, problemMessageKey } from '../../utils/problem';
 import { contentOfArticle } from '../../utils/article-text';
 import { bodyReasonKey } from '../../utils/rich-text';
 import type { RichTextState } from '../../utils/rich-text';
 import { pushToast } from '../../utils/toasts';
 import ConfigDialog from '../config/ConfigDialog.vue';
-import ConfigPageAction from '../config/ConfigPageAction.vue';
 import UiButton from '../ui/UiButton.vue';
 import UiCheckbox from '../ui/UiCheckbox.vue';
-import UiInput from '../ui/UiInput.vue';
+import UiIcon from '../ui/UiIcon.vue';
 import UiMenu from '../ui/UiMenu.vue';
 import UiNotice from '../ui/UiNotice.vue';
 import UiSelect from '../ui/UiSelect.vue';
+import UiStateTag from '../ui/UiStateTag.vue';
 import ArticleBody from './ArticleBody.vue';
 import ArticleFacts from './ArticleFacts.vue';
+import ArticlePlaces from './ArticlePlaces.vue';
+import ArticleSheet from './ArticleSheet.vue';
+import ArticleSide from './ArticleSide.vue';
 import ArticleText from './ArticleText.vue';
 import ArticleTopics from './ArticleTopics.vue';
 import ArticleValidity from './ArticleValidity.vue';
 import ArticleVersions from './ArticleVersions.vue';
 import ArticleVideoUpload from './ArticleVideoUpload.vue';
+import ArticleViewSwitch from './ArticleViewSwitch.vue';
 import CompleterList from './CompleterList.vue';
-import EditorBar from './EditorBar.vue';
-import EditorColumns from './EditorColumns.vue';
+import EditorFrame from './EditorFrame.vue';
 import ExamCard from './ExamCard.vue';
+import SheetField from './SheetField.vue';
 
 /**
  * ADR-0170 §1, §9: writing an article. An author saves drafts; an editor also publishes, archives and restores. The customers keep reading what was published until the draft is.
@@ -41,8 +47,10 @@ import ExamCard from './ExamCard.vue';
  * `contacts`: whoever completed it is a contact this agent may open in Desk. `videos`: this installation keeps videos.
  *
  * A video takes minutes to get to the text. The agent goes on writing and may save; what would leave it out waits: publishing, and saving a new article, whose page gives way to another.
+ *
+ * The article is written on the sheet the customer reads, and can be seen as they see it without leaving it (board «Editor-B»). `context`: the product, when it is not the one in use.
  */
-const props = defineProps<{ article?: Article | undefined; productId: string; productName: string; access: ArticleAccess; topics: readonly Topic[]; agentId?: string | undefined; contacts?: boolean; videos?: boolean; actions: ArticleActions; /** The topic a new article starts with; no change of the agent. */ topicId?: string | undefined }>();
+const props = defineProps<{ article?: Article | undefined; productId: string; productName: string; access: ArticleAccess; topics: readonly Topic[]; agentId?: string | undefined; contacts?: boolean; videos?: boolean; actions: ArticleActions; /** The topic a new article starts with; no change of the agent. */ topicId?: string | undefined; context?: string | undefined }>();
 const emit = defineEmits<{ created: [id: string]; changed: [article: Article]; dirty: [dirty: boolean] }>();
 const { t, te, locale } = useI18n();
 const id = useId();
@@ -135,13 +143,40 @@ const publishable = computed(() => dirty.value || (current.value !== undefined &
 const discardable = computed(() => current.value?.status === 'PUBLISHED' && current.value.draft !== null);
 const hasTopics = computed(() => props.topics.some((topic) => !topic.archived));
 
+const narrow = ref(false);
+const phone = useMediaQuery('(max-width: 47.99rem)');
+const chosenView = ref<ArticleEditorView>('write');
+/** Where the details have room at the side they are no view of their own; an archived article is only read. */
+const views = computed((): ArticleEditorView[] => [...(archived.value ? (['read'] as const) : (['write', 'read'] as const)), ...(narrow.value ? (['details'] as const) : [])]);
+const view = computed({
+  get: (): ArticleEditorView => (views.value.includes(chosenView.value) ? chosenView.value : (views.value[0] ?? 'write')),
+  set: (next: ArticleEditorView) => (chosenView.value = next),
+});
+/** The card that says why a video did not get here is on the written sheet: whoever is not looking at it is told all the same. */
+watch(
+  () => videoState.value?.failure,
+  (failure) => void (failure !== undefined && view.value !== 'write' && pushToast({ kind: 'error', message: said(failure) })),
+);
+const only = computed(() => (!narrow.value ? undefined : view.value === 'details' ? 'side' : 'page'));
+const switches = computed(() => views.value.length > 1);
+const tab = ref<ArticleTab>('details');
+const tabs = computed((): ArticleTab[] => (current.value === undefined ? ['details'] : ['details', ...(isEditor.value ? (['exam'] as const) : []), 'activity']));
 /** Says what is wrong with the form and takes the agent to the first of it. */
 function checks(publishing: boolean): boolean {
   forget();
   localErrors.value = articleFormErrors(form.value, { publishing, hasTopics: hasTopics.value });
   if (Object.keys(localErrors.value).length === 0 && !tooLong.value) return true;
-  void nextTick(() => root.value?.querySelector<HTMLElement>('[aria-invalid="true"], [data-invalid="true"]')?.focus());
+  showWrong(tooLong.value ? [...Object.keys(localErrors.value), 'text'] : Object.keys(localErrors.value));
   return false;
+}
+/** Brings into sight what holds the first wrong field, and takes the agent to it. */
+function showWrong(fields: readonly string[]): void {
+  if (fields.some((wrong) => wrong !== 'topicIds')) view.value = 'write';
+  else if (fields.length > 0) {
+    tab.value = 'details';
+    if (narrow.value) view.value = 'details';
+  }
+  void nextTick(() => root.value?.querySelector<HTMLElement>('[aria-invalid="true"], [data-invalid="true"]')?.focus());
 }
 const said = (code: string): string => t(problemMessageKey(code, (key) => te(key)));
 function fieldError(field: ArticleFormField): string | undefined {
@@ -161,6 +196,7 @@ async function refused(outcome: ArticleRefusal): Promise<void> {
   const articleId = current.value?.id;
   if (outcome.code !== 'CONCURRENT_MODIFICATION' || articleId === undefined) {
     refusal.value = outcome;
+    if (outcome.field !== undefined) showWrong([outcome.field]);
     // A topic deleted since is not on screen to be unchecked: it leaves here, or no other save would pass.
     if (outcome.field === 'topicIds') form.value.topicIds = form.value.topicIds.filter((topicId) => props.topics.some((topic) => topic.id === topicId));
     return;
@@ -327,7 +363,8 @@ async function askToArchive(): Promise<void> {
   asking.value = 'archive';
   inPaths.value = [];
   if (current.value?.status !== 'PUBLISHED') return;
-  inPaths.value = await props.actions.pathsOf(props.productId, current.value.id).catch(() => []);
+  const read = await props.actions.read(current.value.id).catch(() => undefined);
+  inPaths.value = read?.places?.paths.map((path) => path.title) ?? [];
 }
 const names = (list: readonly string[]): string => new Intl.ListFormat(locale.value, { type: 'conjunction' }).format(list);
 const apply = (what: ArticleChange): Promise<void> =>
@@ -350,7 +387,6 @@ async function keepMine(): Promise<void> {
   version = latest.version;
   await save();
 }
-const archivedContent = computed(() => (archived.value && current.value !== undefined ? writtenContent(current.value) : undefined));
 const conflictContent = computed(() => (conflict.value === undefined ? undefined : writtenContent(conflict.value)));
 const lastEdit = computed(() => {
   if (conflict.value === undefined) return '';
@@ -377,13 +413,21 @@ const editing = computed(() =>
 );
 
 const languages = computed(() => (['es', 'en'] as const).map((value) => ({ value, label: t(`dojo.articles.language.${value}`) })));
-/** What the foot says of the draft; also why it cannot be saved, or published, by whoever may. */
+const now = useNow();
+/** What the bar says of the draft; also why it cannot be saved, or published, by whoever may. */
 const status = computed(() => {
   if (heldByVideo.value) return t(videoMoving.value ? 'dojo.article.video.waitingNew' : 'dojo.article.video.failedNew');
   if (videoMoving.value && isEditor.value) return t('dojo.article.video.waiting');
   if (dirty.value) return t('dojo.article.unsaved');
-  if (isEditor.value && current.value !== undefined && !publishable.value) return t('dojo.article.nothingToPublish');
+  if (current.value !== undefined && !archived.value && !publishable.value) return t('dojo.article.unchangedSince', { date: formatRecentDateTime(current.value.updatedAt, now.value, locale.value) });
   return settled.value ? t('dojo.article.saved') : '';
+});
+
+/** What is written now, saved or not, as the customers would read it. */
+const reading = computed(() => {
+  const { title, summary, text, topicIds, language } = form.value;
+  const videos = current.value === undefined ? [] : (writtenContent(current.value)?.videos ?? []);
+  return { title, summary, text, topicIds, language, videos };
 });
 </script>
 
@@ -393,193 +437,110 @@ const status = computed(() => {
     class="editor"
     data-part="article-editor"
   >
-    <ConfigPageAction v-if="isEditor || discardable">
-      <UiButton
-        v-if="archived"
-        :busy="busy === 'restore'"
-        data-part="article-restore"
-        @click="apply('restore')"
-      >
-        {{ t('dojo.article.restore') }}
-      </UiButton>
-      <UiMenu
-        v-else-if="current !== undefined"
-        :label="t('dojo.article.more')"
-        variant="secondary"
-        align="end"
-        layer
-        part="article-more"
-      >
-        <template #trigger>
-          {{ t('dojo.article.more') }}
-        </template>
-        <template #default="{ choose }">
-          <div class="menu__items">
-            <UiButton
-              v-if="discardable"
-              variant="quiet"
-              data-part="article-discard"
-              @click="choose(() => (asking = 'discard-draft'))"
-            >
-              {{ t('dojo.article.discard') }}
-            </UiButton>
-            <UiButton
-              v-if="isEditor"
-              variant="quiet"
-              data-part="article-archive"
-              @click="choose(() => void askToArchive())"
-            >
-              {{ t('dojo.article.archive') }}
-            </UiButton>
-          </div>
-        </template>
-      </UiMenu>
-    </ConfigPageAction>
-
-    <UiNotice
-      v-if="editing && !archived"
-      tone="info"
-      data-part="article-editing"
+    <!-- What «Guardar borrador» submits: the fields stand outside it, so that no form of the text's own panels is ever inside another. -->
+    <form
+      :id="`${id}-form`"
+      novalidate
+      @submit.prevent="save"
+    />
+    <h1 class="sr-only">
+      {{ current === undefined ? t('dojo.articles.add') : saved.title }}
+    </h1>
+    <EditorFrame
+      :only="only"
+      @narrow="narrow = $event"
     >
-      {{ editing }} {{ t('dojo.article.editingHint') }}
-    </UiNotice>
-    <UiNotice
-      v-if="movedOn"
-      tone="warning"
-      data-part="article-moved-on"
-    >
-      {{ t('dojo.article.conflict.updated') }}
-    </UiNotice>
-    <UiNotice
-      v-if="conflict"
-      tone="warning"
-      :title="t('dojo.article.conflict.title')"
-      data-part="article-conflict"
-    >
-      <p>{{ t('dojo.article.conflict.text') }} {{ lastEdit }}.</p>
-      <p v-if="conflict.status === 'ARCHIVED'">
-        {{ t('dojo.article.conflict.archived') }}
-      </p>
-      <details v-if="conflictContent">
-        <summary>{{ t('dojo.article.conflict.see') }}</summary>
-        <div class="editor__saved">
-          <h2>{{ conflictContent.title }}</h2>
-          <ArticleBody
-            :content="conflictContent"
-            :product-id="productId"
-            :level="3"
+      <template #lead>
+        <NuxtLink
+          class="editor__back"
+          data-part="back"
+          to="/dojo"
+        >
+          {{ t('dojo.articles.title') }}
+        </NuxtLink>
+        <span
+          v-if="context"
+          class="editor__fact"
+          data-part="context"
+        >{{ context }}</span>
+        <template v-if="current">
+          <UiStateTag
+            :state="ARTICLE_STATE_MARK[current.status]"
+            :label="t(`dojo.articles.status.${current.status}`)"
+            data-part="article-status"
           />
-        </div>
-      </details>
-      <template #actions>
-        <UiButton
-          v-if="conflict.status !== 'ARCHIVED'"
-          variant="secondary"
-          data-part="article-keep-mine"
-          @click="keepMine"
-        >
-          {{ t('dojo.article.conflict.keepMine') }}
-        </UiButton>
-        <UiButton
-          variant="quiet"
-          data-part="article-use-saved"
-          @click="useSaved"
-        >
-          {{ t('dojo.article.conflict.useSaved') }}
-        </UiButton>
-      </template>
-    </UiNotice>
-
-    <EditorColumns>
-      <section
-        v-if="archived"
-        class="cfg-card"
-      >
-        <ArticleBody
-          v-if="archivedContent"
-          :content="archivedContent"
-          :product-id="productId"
-        />
-        <UiNotice
-          v-if="formError"
-          tone="error"
-          data-part="article-error"
-        >
-          {{ formError }}
-        </UiNotice>
-      </section>
-      <form
-        v-else
-        class="cfg-card editor__form"
-        novalidate
-        @submit.prevent="save"
-      >
-        <UiInput
-          v-model="form.title"
-          :label="t('dojo.article.title')"
-          :error="fieldError('title')"
-          :maxlength="MAX_ARTICLE_TITLE"
-          required
-          data-part="article-title"
-        />
-        <!-- One line for the API: a line break typed or pasted is a space. -->
-        <UiInput
-          :model-value="form.summary"
-          :label="t('dojo.article.summary')"
-          :hint="t('dojo.article.summaryHint')"
-          :error="fieldError('summary')"
-          :maxlength="MAX_ARTICLE_SUMMARY"
-          :rows="2"
-          multiline
-          data-part="article-summary"
-          @update:model-value="form.summary = $event.replace(/[\r\n]+/g, ' ')"
-        />
-        <div
-          class="editor__text"
-          data-part="article-text"
-        >
           <span
-            :id="`${id}-text`"
-            class="editor__label"
-          >{{ t('dojo.article.text') }}</span>
-          <ArticleText
-            :key="editorOpened"
-            ref="field"
-            :product-id="productId"
-            :labelledby="`${id}-text`"
-            :describedby="fieldError('text') ? `${id}-text-error` : undefined"
-            :content="initialText"
-            :invalid="fieldError('text') !== undefined"
-            :actions="actions"
-            :videos="videos"
-            :video-pending="videoState !== undefined"
-            @change="onText"
-            @video="bringVideo"
-          />
-          <UiNotice
-            v-if="fieldError('text')"
-            :id="`${id}-text-error`"
-            tone="error"
-            compact
-            data-part="article-text-error"
-          >
-            {{ fieldError('text') }}
-          </UiNotice>
-          <ArticleVideoUpload
-            v-if="videoState"
-            v-model:title="videoTitle"
-            :state="videoState"
-            @cancel="cancelVideo"
-            @retry="retryVideo"
-          />
-        </div>
-        <EditorBar
-          part="article"
-          :error="formError"
-          :status="status"
+            v-if="current.status === 'PUBLISHED' && current.draft !== null"
+            class="cfg-tag"
+            data-part="article-pending"
+          >{{ t('dojo.articles.pending') }}</span>
+        </template>
+        <span
+          class="editor__fact"
+          role="status"
+          data-part="article-save-state"
+        >{{ status }}</span>
+      </template>
+      <template #top>
+        <ArticleViewSwitch
+          v-if="switches && phone"
+          v-model="view"
+          :views="views"
+        />
+      </template>
+      <template #actions>
+        <ArticleViewSwitch
+          v-if="switches && !phone"
+          v-model="view"
+          :views="views"
+        />
+        <UiMenu
+          v-if="current !== undefined && !archived && (isEditor || discardable)"
+          :label="t('dojo.article.more')"
+          variant="icon"
+          align="end"
+          layer
+          part="article-more"
         >
+          <template #trigger>
+            <UiIcon
+              name="more"
+              :size="20"
+            />
+          </template>
+          <template #default="{ choose }">
+            <div class="menu__items">
+              <UiButton
+                v-if="discardable"
+                variant="quiet"
+                data-part="article-discard"
+                @click="choose(() => (asking = 'discard-draft'))"
+              >
+                {{ t('dojo.article.discard') }}
+              </UiButton>
+              <UiButton
+                v-if="isEditor"
+                variant="quiet"
+                data-part="article-archive"
+                @click="choose(() => void askToArchive())"
+              >
+                {{ t('dojo.article.archive') }}
+              </UiButton>
+            </div>
+          </template>
+        </UiMenu>
+        <UiButton
+          v-if="archived && isEditor"
+          :busy="busy === 'restore'"
+          data-part="article-restore"
+          @click="apply('restore')"
+        >
+          {{ t('dojo.article.restore') }}
+        </UiButton>
+        <template v-if="!archived">
           <UiButton
             type="submit"
+            :form="`${id}-form`"
             :variant="isEditor ? 'secondary' : 'action'"
             :busy="busy === 'save'"
             :disabled="(busy !== undefined && busy !== 'save') || heldByVideo"
@@ -597,66 +558,236 @@ const status = computed(() => {
           >
             {{ t('dojo.article.publish') }}
           </UiButton>
-        </EditorBar>
-      </form>
+        </template>
+      </template>
+      <template #alert>
+        <UiNotice
+          v-if="formError"
+          tone="error"
+          data-part="article-error"
+        >
+          {{ formError }}
+        </UiNotice>
+      </template>
+
+        <UiNotice
+          v-if="editing && !archived"
+          tone="info"
+          data-part="article-editing"
+        >
+          {{ editing }} {{ t('dojo.article.editingHint') }}
+        </UiNotice>
+        <UiNotice
+          v-if="movedOn"
+          tone="warning"
+          data-part="article-moved-on"
+        >
+          {{ t('dojo.article.conflict.updated') }}
+        </UiNotice>
+        <UiNotice
+          v-if="conflict"
+          tone="warning"
+          :title="t('dojo.article.conflict.title')"
+          data-part="article-conflict"
+        >
+          <p>{{ t('dojo.article.conflict.text') }} {{ lastEdit }}.</p>
+          <p v-if="conflict.status === 'ARCHIVED'">
+            {{ t('dojo.article.conflict.archived') }}
+          </p>
+          <details v-if="conflictContent">
+            <summary>{{ t('dojo.article.conflict.see') }}</summary>
+            <div class="editor__saved">
+              <h2>{{ conflictContent.title }}</h2>
+              <ArticleBody
+                :content="conflictContent"
+                :product-id="productId"
+                :level="3"
+              />
+            </div>
+          </details>
+          <template #actions>
+            <UiButton
+              v-if="conflict.status !== 'ARCHIVED'"
+              variant="secondary"
+              data-part="article-keep-mine"
+              @click="keepMine"
+            >
+              {{ t('dojo.article.conflict.keepMine') }}
+            </UiButton>
+            <UiButton
+              variant="quiet"
+              data-part="article-use-saved"
+              @click="useSaved"
+            >
+              {{ t('dojo.article.conflict.useSaved') }}
+            </UiButton>
+          </template>
+        </UiNotice>
+      <ArticleSheet>
+        <div
+          v-if="!archived"
+          v-show="view !== 'read'"
+          data-part="article-written"
+        >
+          <span
+            :id="`${id}-text`"
+            class="sr-only"
+          >{{ t('dojo.article.text') }}</span>
+          <ArticleText
+            :key="editorOpened"
+            ref="field"
+            :product-id="productId"
+            :labelledby="`${id}-text`"
+            :describedby="fieldError('text') ? `${id}-text-error` : undefined"
+            :content="initialText"
+            :invalid="fieldError('text') !== undefined"
+            :actions="actions"
+            :videos="videos"
+            :video-pending="videoState !== undefined"
+            @change="onText"
+            @video="bringVideo"
+          >
+            <template #heading>
+              <SheetField
+                v-model="form.title"
+                kind="title"
+                :label="t('dojo.article.title')"
+                :error="fieldError('title')"
+                :maxlength="MAX_ARTICLE_TITLE"
+                :placeholder="t('dojo.article.titlePlaceholder')"
+                required
+                data-part="article-title"
+                @keydown.enter.prevent="save"
+              />
+              <SheetField
+                v-model="form.summary"
+                kind="description"
+                :label="t('dojo.article.summary')"
+                :error="fieldError('summary')"
+                :maxlength="MAX_ARTICLE_SUMMARY"
+                :placeholder="t('dojo.article.summaryHint')"
+                data-part="article-summary"
+                @keydown.enter.prevent
+              />
+              <hr class="paper__line">
+            </template>
+            <template #foot>
+              <UiNotice
+                v-if="fieldError('text')"
+                :id="`${id}-text-error`"
+                tone="error"
+                compact
+                data-part="article-text-error"
+              >
+                {{ fieldError('text') }}
+              </UiNotice>
+              <ArticleVideoUpload
+                v-if="videoState"
+                v-model:title="videoTitle"
+                :state="videoState"
+                @cancel="cancelVideo"
+                @retry="retryVideo"
+              />
+            </template>
+          </ArticleText>
+        </div>
+        <div
+          v-if="view === 'read' || archived"
+          class="paper"
+          :class="{ 'editor__read': !archived }"
+          data-part="article-read"
+        >
+          <h2 class="paper__title">
+            {{ reading.title }}
+          </h2>
+          <ArticleBody
+            :content="reading"
+            :product-id="productId"
+            :level="3"
+          />
+        </div>
+      </ArticleSheet>
 
       <template #side>
-        <ArticleFacts
-          v-if="current"
-          :article="current"
-          :access="access"
-          :topics="topics"
-          :content="archived"
-        />
-        <ArticleValidity
-          v-if="current?.review && !archived"
-          :article="current"
-          :review="current.review"
-          :access="access"
-          :product-name="productName"
-          :agent-id="agentId"
-          :actions="actions"
-          :renew="renew"
-          :change="changeReview"
-        />
-        <section
-          v-if="!archived"
-          class="cfg-card editor__about"
+        <ArticleSide
+          v-model="tab"
+          :tabs="tabs"
         >
-          <ArticleTopics
-            v-model="form.topicIds"
-            :topics="topics"
-            :product-name="productName"
-            :error="fieldError('topicIds')"
-          />
-          <UiSelect
-            :label="t('dojo.article.language')"
-            :model-value="form.language"
-            :options="languages"
-            data-part="article-language"
-            @update:model-value="form.language = $event === 'en' ? 'en' : 'es'"
-          />
-        </section>
-        <ExamCard
-          v-if="current && isEditor"
-          :id="current.id"
-          kind="article"
-        />
-        <CompleterList
-          v-if="current && isEditor && current.status !== 'DRAFT'"
-          :id="current.id"
-          kind="article"
-          :contacts="contacts"
-        />
-        <ArticleVersions
-          v-if="current"
-          :article-id="current.id"
-          :product-id="productId"
-          :current="current.published?.number"
-          :actions="actions"
-        />
+          <template #details>
+            <ArticleValidity
+              v-if="current?.review && !archived"
+              :article="current"
+              :review="current.review"
+              :access="access"
+              :product-name="productName"
+              :agent-id="agentId"
+              :actions="actions"
+              :renew="renew"
+              :change="changeReview"
+            />
+            <template v-if="!archived">
+              <ArticleTopics
+                v-model="form.topicIds"
+                :topics="topics"
+                :product-name="productName"
+                :error="fieldError('topicIds')"
+              />
+              <UiSelect
+                class="editor__language"
+                :label="t('dojo.article.language')"
+                :model-value="form.language"
+                :options="languages"
+                data-part="article-language"
+                @update:model-value="form.language = $event === 'en' ? 'en' : 'es'"
+              />
+            </template>
+            <ArticlePlaces
+              :article="current"
+              :access="access"
+              :topics="topics"
+              :product-name="productName"
+            />
+            <ArticleFacts
+              v-if="current && archived"
+              :article="current"
+              :access="access"
+              :topics="topics"
+              content
+              untagged
+            />
+          </template>
+          <template #exam>
+            <ExamCard
+              v-if="current"
+              :id="current.id"
+            />
+          </template>
+          <template #activity>
+            <template v-if="current">
+              <ArticleFacts
+                v-if="!archived"
+                :article="current"
+                :access="access"
+                :topics="topics"
+                untagged
+              />
+              <CompleterList
+                v-if="isEditor && current.status !== 'DRAFT'"
+                :id="current.id"
+                kind="article"
+                :contacts="contacts"
+              />
+              <ArticleVersions
+                :article-id="current.id"
+                :product-id="productId"
+                :current="current.published?.number"
+                :actions="actions"
+              />
+            </template>
+          </template>
+        </ArticleSide>
       </template>
-    </EditorColumns>
+    </EditorFrame>
 
     <ConfigDialog
       :open="completedBy > 0"
@@ -722,27 +853,47 @@ const status = computed(() => {
 
 <style scoped>
 .editor {
-  display: grid;
-  gap: var(--space-4);
   min-width: 0;
 }
 
-.editor__form,
-.editor__about,
-.editor__text {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-4);
-  min-width: 0;
-}
-
-.editor__text {
-  gap: var(--space-1);
-}
-
-.editor__label {
-  font-size: var(--text-sm);
+.editor__back {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
   font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.editor__fact {
+  font-size: var(--text-sm);
+  color: var(--color-ink-muted);
+}
+
+.editor__fact:empty {
+  display: none;
+}
+
+/* The language on one line, its name at the start and its choice at the end. */
+.editor__language.field {
+  flex-flow: row wrap;
+  gap: var(--space-2);
+  align-items: center;
+  justify-content: space-between;
+}
+
+/* Read, the sheet stays where it is written: under the row of the tools, which are not there. */
+@container editor-frame (min-width: 60rem) {
+  .editor__read {
+    margin-block-start: calc(var(--tap) + var(--space-4));
+  }
+}
+
+/* The three actions of the foot of the narrowest phone, on one line. */
+@media (max-width: 22rem) {
+  .editor :deep([data-part='editor-actions'] :is([data-part='article-save'], [data-part='article-publish'])) {
+    padding-inline: var(--space-2);
+  }
 }
 
 .editor__saved {

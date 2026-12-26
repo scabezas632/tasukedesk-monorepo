@@ -17,3 +17,10 @@ describe('the tools that fit the bar of the editor', () => {
     expect(toolsThatFit(0, 3, false)).toBe(0);
   });
 });
+
+describe('the tools that fit a bar of bigger squares (the sheet of an article)', () => {
+  it('counts them by their own size and gap', () => {
+    expect(toolsThatFit(11 * 40, 10, true, 40, 0)).toBe(10);
+    expect(toolsThatFit(6 * 40, 10, true, 40, 0)).toBe(5);
+  });
+});
