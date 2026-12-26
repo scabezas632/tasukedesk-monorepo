@@ -465,8 +465,9 @@ Los elementos son:
   registros, y si fallan el widget no dice nada.
 - **Idioma de los artículos ([ADR-0172](adr/0172-articulos-en-varios-idiomas.md)):** en el widget y en la academia, el cliente
   lee cada artículo en el primero de estos idiomas: el que eligió en el selector, el que pasa el producto en `lang` o, si no
-  pasa ninguno, el del navegador. El que no está en ese idioma se muestra en el original, con la marca «En español» o «En
-  inglés». El selector aparece en el artículo abierto cuando está publicado en los dos. La elección vale para todos y queda en
+  pasa ninguno, el del navegador. El que no está en ese idioma se muestra en el original, con la bandera y la marca «En
+  español» o «En inglés». El selector, un botón que abre la lista de idiomas, aparece en el artículo abierto cuando está
+  publicado en los dos. La elección vale para todos y queda en
   ese navegador, por producto o por grupo; no cambia el idioma de los botones.
 - **La academia (ADR-0170 §8):** el producto le da una página y carga ahí su archivo, aparte para que el botón de ayuda no
   pese más en las demás:

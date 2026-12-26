@@ -396,12 +396,22 @@ test.describe('<tasuke-academy> (ADR-0170 §8)', () => {
     const readings: unknown[] = [];
     page.on('request', (request) => request.url().endsWith('/reading') && readings.push(request.postDataJSON()));
     const academy = await openAcademy(page, `&article-id=${String(RECOVER)}`);
-    const english = academy.getByRole('button', { name: 'English' });
-    await english.press('Enter');
+    const selector = part(academy, 'article-language-current');
+    await expect(academy.getByRole('button', { name: 'English' })).toHaveCount(0);
+    await selector.press('Enter');
+    await expect(academy.getByRole('button', { name: 'Español', exact: true })).toBeFocused();
+    expect(await smallTargets(academy, ':is(.language-current, .article-language)')).toEqual([]);
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
     await expect(academy.getByRole('heading', { level: 2, name: 'Get your access back' })).toBeVisible();
-    await expect(english).toBeFocused();
-    await expect(english).toHaveAttribute('aria-pressed', 'true');
-    expect(await smallTargets(academy, '.article-language')).toEqual([]);
+    await expect(selector).toBeFocused();
+    await expect(selector).toHaveAttribute('aria-expanded', 'false');
+    await expect(selector).toContainText('English');
+    // A press anywhere else folds the list.
+    await selector.click();
+    await expect(part(academy, 'article-language-list')).toBeVisible();
+    await academy.getByRole('heading', { level: 2, name: 'Get your access back' }).click();
+    await expect(part(academy, 'article-language-list')).toBeHidden();
     await expectNoSidewaysScroll(page);
     expect(readings).toEqual([{ place: 'ACADEMY', language: 'es' }]);
   });

@@ -27,6 +27,15 @@ const routes = (overrides: Parameters<typeof stubApi>[0] = {}) => ({
 const readings = (calls: readonly StubbedCall[]) => calls.filter((call) => call.path.endsWith('/reading')).map((call) => call.body);
 const choices = (element: Element) => parts(element, 'article-language');
 const pressed = (element: Element) => choices(element).map((button) => [text(button), button.getAttribute('aria-pressed'), button.getAttribute('lang')]);
+/** The selector as it is while nobody touches it: the language on screen, which opens the list of the others. */
+const current = (element: Element) => part(element, 'article-language-current') as HTMLElement;
+const listShown = (element: Element) => [part(element, 'article-language-list')?.hasAttribute('hidden') === false, current(element).getAttribute('aria-expanded')];
+const key = async (element: TasukeAcademy, name: string): Promise<KeyboardEvent> => {
+  const event = new KeyboardEvent('keydown', { key: name, bubbles: true, composed: true, cancelable: true });
+  focused(element)?.dispatchEvent(event);
+  await settle(element);
+  return event;
+};
 const title = (element: Element) => text(shadow(element).querySelector('#article-title'));
 
 afterEach(() => {
@@ -54,9 +63,42 @@ describe('an article of the academy in several languages', () => {
   it('offers each version with its own name and a decorative flag, the one being read marked', async () => {
     const { element } = await open();
     expect(pressed(element)).toEqual([['Español', 'true', 'es'], ['English', 'false', 'en']]);
-    expect(part(element, 'article-languages')?.getAttribute('aria-label')).toBe('Idioma del artículo');
+    expect(part(element, 'article-language-list')?.getAttribute('aria-label')).toBe('Idioma del artículo');
     expect(choices(element).map((button) => button.querySelector('svg')?.getAttribute('aria-hidden'))).toEqual(['true', 'true']);
     expect(part(element, 'article')?.querySelector('[part~="article-language-mark"]')).toBeNull();
+  });
+
+  it('is one control with the language on screen, which opens the list and gives the focus back (ADR-0172 §3)', async () => {
+    const { element } = await open();
+    expect([text(current(element)), listShown(element)]).toEqual(['Idioma del artículo: Español', [false, 'false']]);
+    expect(current(element).querySelector('[lang="es"]')?.textContent).toBe('Español');
+    await click(element, current(element));
+    expect([listShown(element), focused(element)]).toEqual([[true, 'true'], choices(element)[0]]);
+    await key(element, 'ArrowDown');
+    expect(focused(element)).toBe(choices(element)[1]);
+    await key(element, 'ArrowDown'); // the last one
+    expect(focused(element)).toBe(choices(element)[1]);
+    await key(element, 'ArrowUp');
+    expect(focused(element)).toBe(choices(element)[0]);
+    const outside = vi.fn();
+    document.body.addEventListener('keydown', outside);
+    expect((await key(element, 'Escape')).defaultPrevented).toBe(true); // it closes the list, never the panel around it
+    expect([listShown(element), focused(element), outside.mock.calls]).toEqual([[false, 'false'], current(element), []]);
+    document.body.removeEventListener('keydown', outside);
+    expect((await key(element, 'Escape')).defaultPrevented).toBe(false);
+  });
+
+  it('folds the list once the customer goes on with something else, and keeps it while they are in it', async () => {
+    const { element } = await open();
+    await click(element, current(element));
+    const leave = async (to: Element | null) => {
+      focused(element)?.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: to }));
+      await settle(element);
+    };
+    await leave(choices(element)[1] ?? null);
+    expect(listShown(element)).toEqual([true, 'true']);
+    await leave(part(element, 'complete'));
+    expect(listShown(element)).toEqual([false, 'false']);
   });
 
   it('offers none for a single version, and marks it when it is not the reading one', async () => {
@@ -69,12 +111,11 @@ describe('an article of the academy in several languages', () => {
   it('reads the same article in the chosen language, in place, without another reading nor losing the answer', async () => {
     const { api, element } = await open();
     await click(element, part(element, 'article-resolved'));
-    const button = choices(element)[1] as HTMLElement;
-    button.focus();
-    await click(element, button);
+    await click(element, current(element));
+    await click(element, choices(element)[1]);
     expect([title(element), text(part(element, 'article-body'))]).toEqual(['Recover your password', 'Open your profile.']);
     expect(pressed(element).map(([, on]) => on)).toEqual(['false', 'true']);
-    expect(focused(element)).toBe(button);
+    expect([listShown(element), focused(element), text(current(element))]).toEqual([[false, 'false'], current(element), 'Idioma del artículo: English']);
     expect(element.getAttribute('article-id')).toBe(KEY);
     expect(part(element, 'article-resolved')?.getAttribute('aria-pressed')).toBe('true');
     expect(readings(api.calls)).toEqual([
@@ -126,6 +167,7 @@ describe('an article of the academy in several languages', () => {
     const element = await mount<TasukeAcademy>('tasuke-academy');
     await click(element, part(element, 'topic-button'));
     expect(parts(element, 'article-button').map(text)).toEqual(['Recuperar la clave', 'Invite someone En inglés']);
+    expect(parts(element, 'article-language-mark').map((mark) => mark.querySelector('svg.flag')?.getAttribute('aria-hidden'))).toEqual(['true']);
   });
 });
 
@@ -158,6 +200,7 @@ describe('the new ticket form with articles in several languages', () => {
     const { api, element } = await form({}, { lang: 'es' });
     expect(api.calls.find((call) => call.path.endsWith('/article-suggestions'))?.body).toMatchObject({ language: 'en' });
     expect(parts(element, 'article-button').map((row) => text(row.querySelector('[part~="article-language-mark"]')))).toEqual(['En español', '']);
+    expect(part(element, 'article-language-mark')?.querySelector('svg.flag')?.getAttribute('aria-hidden')).toBe('true');
   });
 
   it('switches the open article, and the choice reaches another element of the page at once', async () => {
@@ -165,7 +208,8 @@ describe('the new ticket form with articles in several languages', () => {
     const academy = await mount<TasukeAcademy>('tasuke-academy', { 'article-id': KEY });
     const { element } = await form();
     await click(element, parts(element, 'article-button')[0]);
-    (shadow(element).activeElement as HTMLElement | null)?.blur(); // happy-dom loses track of a focus left in another shadow root
+    (shadow(element).activeElement as HTMLElement | null)?.blur(); // happy-dom breaks with a focus in another shadow root
+    vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(() => undefined);
     await click(element, choices(element)[1]);
     await settle(academy);
     expect([title(element), title(academy)]).toEqual(['Recover your password', 'Recover your password']);

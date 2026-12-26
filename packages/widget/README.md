@@ -194,9 +194,9 @@ the draft; `setFieldValues(values)` and `setContext(values)` on `<tasuke-new-tic
 ### Articles in two languages
 
 An article may be published in Spanish and in English (ADR-0172). The customer reads it in the first of these: the language they chose in its selector, the `lang` of the
-product, the browser's first language (only when the product passes none). The open article offers the selector (`article-languages`, one `article-language` button each,
-with its flag and its own name) only when it has both versions. The choice is kept in the browser, per product or group, and holds for every article; it never changes the
-interface. What comes in another language than the reading one carries «En español» or «En inglés» (`article-language-mark`): lists, paths, search, suggestions, the open
+product, the browser's first language (only when the product passes none). The open article offers the selector (`article-languages`) only when it has both versions:
+a button with the flag and the name of the one on screen (`article-language-current`) that opens the list (`article-language-list`, one `article-language` button each). The choice is kept in the browser, per product or group, and holds for every article; it never changes the
+interface. What comes in another language than the reading one carries its flag and «En español» or «En inglés» (`article-language-mark`): lists, paths, search, suggestions, the open
 article with a single version and an exam shown in the original.
 
 ### System context

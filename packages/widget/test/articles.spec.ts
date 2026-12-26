@@ -201,14 +201,20 @@ test.describe('the articles offered before a request (ADR-0170 §4)', () => {
     const { panel, launcher } = host;
     await panel.locator('[part~="articles-toggle"]').click();
     await panel.locator('[part~="article-button"]').first().click();
+    const selector = panel.locator('[part~="article-language-current"]');
+    await expect(selector).toContainText('Español');
+    await selector.click();
     const english = panel.getByRole('button', { name: 'English' });
-    await expect(panel.getByRole('button', { name: 'Español' })).toHaveAttribute('aria-pressed', 'true');
-    await english.focus();
-    await host.page.keyboard.press('Enter');
+    await expect(panel.getByRole('button', { name: 'Español', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    for (const target of [selector, english]) expect((await target.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+    await host.page.keyboard.press('Escape'); // folds the list, not the panel
+    await expect(english).toHaveCount(0);
+    await expect(selector).toBeFocused();
+    await selector.click();
+    await english.click();
     await expect(panel.getByRole('heading', { level: 2, name: ENGLISH.title })).toBeVisible();
-    await expect(english).toHaveAttribute('aria-pressed', 'true');
-    await expect(english).toBeFocused();
-    expect((await english.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+    await expect(selector).toContainText('English');
+    await expect(selector).toBeFocused();
     expect(await launcher.evaluate(() => localStorage.getItem('tasuke.widget.article-language:' + document.querySelector('tasuke-launcher')?.getAttribute('product-key')))).toBe('en');
   });
 });

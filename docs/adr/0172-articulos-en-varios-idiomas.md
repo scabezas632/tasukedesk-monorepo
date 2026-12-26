@@ -99,8 +99,11 @@ El primero de esta lista que exista:
 - Muestra **la bandera junto al nombre**, cada uno en su propio idioma: «Español» y «English». Una bandera representa a un
   país y no a un idioma, así que nunca va sola. Para un lector de pantalla es decorativa: lee el nombre.
 - Las banderas son íconos propios en SVG. Windows no dibuja las banderas emoji.
+- Es **un solo botón con el idioma que se lee, que abre la lista de los demás**. Así ocupa lo mismo con dos idiomas que con
+  diez. La marca «En inglés» de las listas lleva la misma bandera.
 - Cambiar de idioma no cuenta como otra lectura ni borra el «¿Te sirvió?» respondido.
-- En el panel, el editor usa el mismo selector para pasar de un idioma al otro.
+- En el panel, el editor pasa de un idioma al otro con pestañas, cada una con su bandera, su nombre y cómo está. La barra
+  dice cuál está en pantalla: «Borrador en inglés», «Publicar en inglés».
 
 ### 4. Escribir y publicar
 

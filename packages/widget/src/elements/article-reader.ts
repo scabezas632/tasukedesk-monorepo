@@ -61,6 +61,8 @@ export class ArticleReader implements ReactiveController {
 
   /** The version asked for in place of the one on screen, while it is on its way. */
   switching: ArticleLanguage | undefined;
+  /** Whether the list of versions is open. */
+  choosing = false;
   /** Why the version the customer chose could not be read. */
   languageError: MessageKey | undefined;
 
@@ -107,9 +109,16 @@ export class ArticleReader implements ReactiveController {
     await this.load();
   }
 
+  offerLanguages(open: boolean): void {
+    if (this.choosing === open) return;
+    this.choosing = open;
+    this.host.requestUpdate();
+  }
+
   /** The customer chose a version in the selector (ADR-0172 §3). It is the same reading: nothing is told of it, and what they answered stays. */
   choose(language: ArticleLanguage): void {
     const article = this.open;
+    this.offerLanguages(false);
     if (article?.body.kind !== 'ready' || this.switching === language) return;
     if (article.language !== language) return void this.readIn(language, true);
     this.settle();
@@ -160,6 +169,7 @@ export class ArticleReader implements ReactiveController {
     this.releaseImages();
     for (const { player } of this.videos.values()) player.stop();
     this.videos = new Map();
+    this.choosing = false;
     this.open = article;
     this.host.requestUpdate();
   }

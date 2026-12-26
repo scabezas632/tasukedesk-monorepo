@@ -4,6 +4,7 @@ import type { TemplateResult } from 'lit';
 import { formatDay } from '../format/dates.js';
 import type { AcademyKey } from '../i18n/academy-messages.js';
 import type { Locale } from '../i18n/messages.js';
+import { renderFlag } from './article-languages.js';
 import { award, check, chevron, info } from './icons.js';
 
 /** The element these are drawn in: its texts, its language, whether Tasu shows, and what is drawn now. */
@@ -93,7 +94,7 @@ export function renderProgress(host: AcademyHost, { articleCount, completedCount
 /** «En español» or «En inglés» of what comes in another language than the reading one (ADR-0172 §2). Part `article-language-mark`. */
 export function renderLanguage(host: AcademyHost, language: string | undefined): TemplateResult | typeof nothing {
   if (language === undefined || language === host.readingLanguage) return nothing;
-  return html`<span class="article-mark" part="article-language-mark" lang=${host.language}>${host.t(language === 'en' ? 'academy.inEnglish' : 'academy.inSpanish')}</span>`;
+  return html`<span class="article-mark language-mark" part="article-language-mark" lang=${host.language}>${renderFlag(language)}${host.t(language === 'en' ? 'academy.inEnglish' : 'academy.inSpanish')}</span>`;
 }
 
 /** The academy's words around a title that may come in another language, which keeps its own `lang`. `slot` is the placeholder the title fills. */
