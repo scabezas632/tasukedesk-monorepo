@@ -1,0 +1,77 @@
+import { describe, expect, it } from 'vitest';
+import type { ComponentVisibility, ServiceCatalog } from '@tasuke/sdk';
+import { addsWidgets, audienceError, audienceMode, audienceOf, audienceRequest, reordered, seenIn, widgetChoices, widgetKey } from '../service-catalog';
+
+const ibuilder = { kind: 'PRODUCT_GROUP' as const, id: 'g1' };
+const agilice = { kind: 'PRODUCT' as const, id: 'p2' };
+const widgets: ServiceCatalog['widgets'] = [
+  { ...ibuilder, name: 'iBuilder', products: ['Mesa de Ayuda', 'Tecnología'] },
+  { ...agilice, name: 'Agilice', products: ['Soporte Agilice'] },
+];
+const only = (...refs: (typeof ibuilder | typeof agilice)[]): ComponentVisibility => ({ kind: 'SOME', widgets: refs.map(({ kind, id }) => ({ kind, id })) });
+const gone = { kind: 'PRODUCT' as const, id: 'gone' };
+
+describe('where a group or a component is seen (ADR-0173 §3)', () => {
+  it('says every widget, the names of some, or that none shows it', () => {
+    expect(seenIn({ kind: 'ALL' }, widgets)).toEqual({ kind: 'ALL' });
+    expect(seenIn(only(agilice, ibuilder), widgets)).toEqual({ kind: 'SOME', names: ['Agilice', 'iBuilder'] });
+    expect(seenIn(only(), widgets)).toEqual({ kind: 'NONE' });
+  });
+
+  it('keeps a stored widget that is no longer listed, without a name', () => {
+    expect(seenIn(only(gone), widgets)).toEqual({ kind: 'SOME', names: [undefined] });
+    expect(widgetChoices(widgets, only(gone)).map((choice) => [choice.key, choice.name])).toEqual([[widgetKey(ibuilder), 'iBuilder'], [widgetKey(agilice), 'Agilice'], [widgetKey(gone), undefined]]);
+  });
+});
+
+describe('the question of who sees it (ADR-0173 §3)', () => {
+  it('is asked of a new one only when there is more than one widget', () => {
+    expect(audienceMode(widgets)).toBe('ASK');
+    expect(audienceMode(widgets.slice(0, 1))).toBe('SINGLE');
+    expect(audienceMode([])).toBe('NONE');
+  });
+
+  it('is asked of a stored one while there is something to choose', () => {
+    expect(audienceMode(widgets.slice(0, 1), only())).toBe('ASK');
+    expect(audienceMode([], only(gone))).toBe('ASK');
+    expect(audienceMode([], only())).toBe('NONE');
+  });
+
+  it('preselects nothing on a new one, nor on one that nobody sees', () => {
+    expect(audienceOf()).toEqual({ choice: undefined, selected: [] });
+    expect(audienceOf(only())).toEqual({ choice: undefined, selected: [] });
+    expect(audienceOf(only(agilice))).toEqual({ choice: 'SOME', selected: [widgetKey(agilice)] });
+    expect(audienceOf({ kind: 'ALL' })).toEqual({ choice: 'ALL', selected: [] });
+  });
+
+  it('needs a choice, and «some» needs a widget', () => {
+    expect(audienceError('ASK', { choice: undefined, selected: [] })).toBe('CHOICE');
+    expect(audienceError('ASK', { choice: 'SOME', selected: [] })).toBe('WIDGET');
+    expect(audienceError('ASK', { choice: 'ALL', selected: [] })).toBeUndefined();
+    expect(audienceError('SINGLE', audienceOf())).toBeUndefined();
+  });
+
+  it('sends what was chosen, nothing for a new one that was not asked, and the stored one when there is nothing to ask', () => {
+    expect(audienceRequest('ASK', { choice: 'ALL', selected: [widgetKey(agilice)] })).toEqual({ kind: 'ALL' });
+    expect(audienceRequest('ASK', { choice: 'SOME', selected: [widgetKey(agilice)] })).toEqual(only(agilice));
+    expect(audienceRequest('SINGLE', audienceOf())).toBeUndefined();
+    expect(audienceRequest('NONE', audienceOf())).toBeUndefined();
+    expect(audienceRequest('NONE', audienceOf(only()), only())).toEqual(only());
+  });
+
+  it('knows when a change shows it to more widgets', () => {
+    expect(addsWidgets(only(ibuilder), { choice: 'SOME', selected: [widgetKey(ibuilder), widgetKey(agilice)] })).toBe(true);
+    expect(addsWidgets(only(ibuilder), { choice: 'ALL', selected: [] })).toBe(true);
+    expect(addsWidgets(only(ibuilder, agilice), { choice: 'SOME', selected: [widgetKey(agilice)] })).toBe(false);
+    expect(addsWidgets({ kind: 'ALL' }, { choice: 'ALL', selected: [] })).toBe(false);
+  });
+});
+
+describe('reordering', () => {
+  it('moves one a place, and not past the ends', () => {
+    const list = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
+    expect(reordered(list, 'a', 1)?.map((entry) => entry.id)).toEqual(['b', 'a', 'c']);
+    expect(reordered(list, 'a', -1)).toBeUndefined();
+    expect(reordered(list, 'c', 1)).toBeUndefined();
+  });
+});

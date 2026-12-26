@@ -237,6 +237,17 @@
     "ALIAS_TOPIC_NOT_AVAILABLE": "Ese tema ya no está disponible: elige un tema activo de primer nivel del producto.",
     "PRODUCT_NOT_IN_TICKET_GROUP": "Este ticket entró por un portal y solo puede ir a los productos de ese portal. Para otro producto, abre una solicitud interna.",
     "CONCURRENT_MODIFICATION": "Otra persona cambió esto al mismo tiempo. Recarga y vuelve a intentarlo.",
+    "COMPONENT_GROUP_NAME_TAKEN": "Ya hay un grupo con ese nombre.",
+    "SERVICE_COMPONENT_NAME_TAKEN": "Ya hay un componente con ese nombre en este grupo.",
+    "COMPONENT_GROUP_LIMIT_REACHED": "Ya hay 20 grupos, que es el máximo.",
+    "SERVICE_COMPONENT_LIMIT_REACHED": "Este grupo ya tiene 30 componentes, que es el máximo.",
+    "COMPONENT_GROUP_NOT_EMPTY": "Mueve o elimina antes sus componentes.",
+    "VISIBILITY_REQUIRED": "Elige quién se entera.",
+    "WIDGET_NOT_AVAILABLE": "Un widget elegido ya no está disponible. Revisa la selección.",
+    "COMPONENT_GROUP_NOT_FOUND": "Ese grupo ya no existe.",
+    "SERVICE_COMPONENT_NOT_FOUND": "Ese componente ya no existe.",
+    "INVALID_SERVICE_CATALOG_DATA": "Algo cambió en los componentes. Revisa los datos e inténtalo de nuevo.",
+    "SERVICE_CATALOG_NOT_ALLOWED": "No tienes permiso para esto en los componentes.",
     "TRANSITION_STATUS_NOT_AVAILABLE": "Un paso del flujo llega a un estado archivado o que no es de este producto. Quita ese paso.",
     "SOLVED_TRANSITION_REQUIRES_VALIDATOR": "Todo paso que lleva a un estado Resuelto debe exigir que no haya derivaciones abiertas.",
     "REOPEN_STATUS_NOT_REFERENCED": "El flujo debe incluir el estado de reapertura (donde un mensaje del cliente reabre un ticket resuelto) en algún paso.",
@@ -1884,10 +1895,12 @@
       "label": "Aplicaciones",
       "desk": "Desk",
       "dojo": "Dojo",
+      "shirase": "Shirase",
       "switch": "Tasuke {application}. Cambiar de aplicación",
       "lines": {
         "desk": "Tickets y respuestas a los clientes",
-        "dojo": "Artículos, rutas y certificados"
+        "dojo": "Artículos, rutas y certificados",
+        "shirase": "Incidentes y mantenciones"
       },
       "stays": "Al cambiar sigues en {product}."
     },
@@ -4954,7 +4967,8 @@
       "SUPERVISOR": "Supervisor",
       "PRODUCT_ADMIN": "Administrador del producto",
       "AUTHOR": "Autor",
-      "EDITOR": "Editor"
+      "EDITOR": "Editor",
+      "PUBLISHER": "Publicador"
     },
     "more": {
       "load": "Cargar más",
@@ -5324,8 +5338,15 @@
         "SUPERVISOR": "Además ve todos los equipos y reasigna.",
         "PRODUCT_ADMIN": "Además lo configura. Vale para todas las aplicaciones.",
         "AUTHOR": "Escribe y edita borradores.",
-        "EDITOR": "Además publica, y arma rutas, exámenes y certificados."
+        "EDITOR": "Además publica, y arma rutas, exámenes y certificados.",
+        "PUBLISHER": "Publica, actualiza y cierra comunicados de toda la organización."
       },
+      "publisherNote": "No da acceso a los tickets: solo ve cuántos hay vinculados a cada comunicado.",
+      "alreadyPublisher": "{name} ya tiene el rol Publicador.",
+      "administersShirase": "Administra la organización: ya puede publicar",
+      "administersAlready": "{name} administra la organización: ya puede publicar.",
+      "revokePublisherOf": "Quitar el rol {role} de {name}",
+      "revokeTextPublisher": "{name} dejará de publicar, actualizar y cerrar comunicados.",
       "inviteShort": "Invitar",
       "revokeInvitation": "Revocar la invitación",
       "linkedAccounts": "Ya tiene vinculadas: {accounts}.",
@@ -8100,6 +8121,78 @@
       "working": "Conectando Linear…",
       "failed": "No se pudo conectar Linear",
       "back": "Volver"
+    }
+  },
+  "shirase": {
+    "nav": {
+      "brand": "Tasuke Shirase, ir a los componentes",
+      "components": "Componentes"
+    },
+    "components": {
+      "title": "Componentes",
+      "description": "Las partes de tus sistemas que pueden fallar, con el nombre que usa el cliente.",
+      "readOnly": "Solo quien administra la organización puede cambiar los componentes.",
+      "newGroup": "Nuevo grupo",
+      "editGroup": "Editar grupo",
+      "addComponent": "Agregar componente",
+      "ungrouped": "Sin grupo",
+      "emptyGroup": "Este grupo todavía no tiene componentes.",
+      "seenIn": "Se ve en:",
+      "widget": "Widget {name}",
+      "allWidgets": "todos los widgets",
+      "unseen": "No se ve en ningún widget.",
+      "chooseWhere": "Elige dónde mostrarlo.",
+      "unavailable": "Widget no disponible",
+      "edit": "Editar",
+      "move": "Mover a otro grupo",
+      "up": "Subir",
+      "down": "Bajar",
+      "remove": "Eliminar",
+      "removeGroup": "Eliminar grupo",
+      "notEmpty": "Mueve o elimina antes sus componentes.",
+      "moved": "«{name}» pasó al lugar {position} de {count}.",
+      "firstUse": {
+        "title": "Todavía no hay componentes",
+        "text": "Un componente es una parte de tu sistema que puede fallar, con el nombre que usa el cliente: Ingreso, Compras, Facturación. Se recomiendan entre 5 y 10 por grupo."
+      },
+      "group": {
+        "newTitle": "Nuevo grupo",
+        "nameHint": "El sistema, como lo conoce el cliente.",
+        "create": "Crear grupo"
+      },
+      "component": {
+        "newTitle": "Nuevo componente",
+        "editTitle": "Editar componente",
+        "nameHint": "Usa el nombre que reconoce el cliente, no el del servicio técnico.",
+        "description": "Descripción (opcional)",
+        "group": "Grupo",
+        "seenWithGroup": "Se verá donde se ve su grupo.",
+        "create": "Crear componente"
+      },
+      "audience": {
+        "question": "¿Quién se entera cuando algo de aquí falla?",
+        "some": "Solo los clientes de algunos widgets",
+        "all": "Los clientes de todos los widgets",
+        "allNote": "También los que agregues después.",
+        "choose": "Elige quién se entera.",
+        "pickWidget": "Elige al menos un widget.",
+        "single": "Lo verán los clientes de {widget}.",
+        "none": "La organización todavía no tiene un widget con la identidad de los clientes configurada: nadie lo verá.",
+        "adds": "El cambio vale para todos sus componentes."
+      },
+      "removeDialog": {
+        "title": "¿Eliminar {name}?",
+        "group": "Se elimina el grupo. Esto no se puede deshacer.",
+        "component": "Se elimina el componente. Esto no se puede deshacer."
+      },
+      "toast": {
+        "groupAdded": "Grupo creado",
+        "groupChanged": "Grupo guardado",
+        "groupRemoved": "Grupo eliminado",
+        "componentAdded": "Componente creado",
+        "componentChanged": "Componente guardado",
+        "componentRemoved": "Componente eliminado"
+      }
     }
   },
   "dojo": {

@@ -237,6 +237,17 @@
     "ALIAS_TOPIC_NOT_AVAILABLE": "That topic is no longer available: choose an active top-level topic of the product.",
     "PRODUCT_NOT_IN_TICKET_GROUP": "This ticket came in through a portal and can only go to the products of that portal. For another product, open an internal request.",
     "CONCURRENT_MODIFICATION": "Someone else changed this at the same time. Reload and try again.",
+    "COMPONENT_GROUP_NAME_TAKEN": "There is already a group with that name.",
+    "SERVICE_COMPONENT_NAME_TAKEN": "There is already a component with that name in this group.",
+    "COMPONENT_GROUP_LIMIT_REACHED": "There are already 20 groups, the most there can be.",
+    "SERVICE_COMPONENT_LIMIT_REACHED": "This group already has 30 components, the most there can be.",
+    "COMPONENT_GROUP_NOT_EMPTY": "Move or delete its components first.",
+    "VISIBILITY_REQUIRED": "Choose who finds out.",
+    "WIDGET_NOT_AVAILABLE": "A chosen widget is no longer available. Check the selection.",
+    "COMPONENT_GROUP_NOT_FOUND": "That group no longer exists.",
+    "SERVICE_COMPONENT_NOT_FOUND": "That component no longer exists.",
+    "INVALID_SERVICE_CATALOG_DATA": "Something changed in the components. Check the data and try again.",
+    "SERVICE_CATALOG_NOT_ALLOWED": "You do not have permission for this in the components.",
     "TRANSITION_STATUS_NOT_AVAILABLE": "A step of the workflow points at a status that is archived or not part of this product. Remove that step.",
     "SOLVED_TRANSITION_REQUIRES_VALIDATOR": "Every step that leads to a Solved status must require that there are no open escalations.",
     "REOPEN_STATUS_NOT_REFERENCED": "The workflow must include the reopening status (where a customer message reopens a solved ticket) in some step.",
@@ -1884,10 +1895,12 @@
       "label": "Applications",
       "desk": "Desk",
       "dojo": "Dojo",
+      "shirase": "Shirase",
       "switch": "Tasuke {application}. Switch application",
       "lines": {
         "desk": "Tickets and replies to customers",
-        "dojo": "Articles, paths and certificates"
+        "dojo": "Articles, paths and certificates",
+        "shirase": "Incidents and maintenance"
       },
       "stays": "You stay in {product} when you switch."
     },
@@ -4954,7 +4967,8 @@
       "SUPERVISOR": "Supervisor",
       "PRODUCT_ADMIN": "Product administrator",
       "AUTHOR": "Author",
-      "EDITOR": "Editor"
+      "EDITOR": "Editor",
+      "PUBLISHER": "Publisher"
     },
     "more": {
       "load": "Load more",
@@ -5324,8 +5338,15 @@
         "SUPERVISOR": "Also sees every team and reassigns.",
         "PRODUCT_ADMIN": "Also configures it. Counts in every application.",
         "AUTHOR": "Writes and edits drafts.",
-        "EDITOR": "Also publishes, and builds paths, exams and certificates."
+        "EDITOR": "Also publishes, and builds paths, exams and certificates.",
+        "PUBLISHER": "Publishes, updates and closes the bulletins of the whole organization."
       },
+      "publisherNote": "It gives no access to tickets: they only see how many are linked to each bulletin.",
+      "alreadyPublisher": "{name} is a Publisher already.",
+      "administersShirase": "Administers the organization: can publish already",
+      "administersAlready": "{name} administers the organization and can publish already.",
+      "revokePublisherOf": "Remove the {role} role of {name}",
+      "revokeTextPublisher": "{name} will no longer publish, update or close bulletins.",
       "inviteShort": "Invite",
       "revokeInvitation": "Revoke the invitation",
       "linkedAccounts": "Already linked: {accounts}.",
@@ -8100,6 +8121,78 @@
       "working": "Connecting Linear…",
       "failed": "Linear could not be connected",
       "back": "Back"
+    }
+  },
+  "shirase": {
+    "nav": {
+      "brand": "Tasuke Shirase, go to the components",
+      "components": "Components"
+    },
+    "components": {
+      "title": "Components",
+      "description": "The parts of your systems that can fail, named as the customer names them.",
+      "readOnly": "Only an administrator of the organization can change the components.",
+      "newGroup": "New group",
+      "editGroup": "Edit group",
+      "addComponent": "Add component",
+      "ungrouped": "No group",
+      "emptyGroup": "This group has no components yet.",
+      "seenIn": "Seen in:",
+      "widget": "Widget {name}",
+      "allWidgets": "every widget",
+      "unseen": "No widget shows it.",
+      "chooseWhere": "Choose where to show it.",
+      "unavailable": "Widget not available",
+      "edit": "Edit",
+      "move": "Move to another group",
+      "up": "Move up",
+      "down": "Move down",
+      "remove": "Delete",
+      "removeGroup": "Delete group",
+      "notEmpty": "Move or delete its components first.",
+      "moved": "«{name}» moved to place {position} of {count}.",
+      "firstUse": {
+        "title": "No components yet",
+        "text": "A component is a part of your system that can fail, named as the customer names it: Sign in, Purchasing, Billing. Between 5 and 10 per group are recommended."
+      },
+      "group": {
+        "newTitle": "New group",
+        "nameHint": "The system, as the customer knows it.",
+        "create": "Create group"
+      },
+      "component": {
+        "newTitle": "New component",
+        "editTitle": "Edit component",
+        "nameHint": "Use the name the customer recognizes, not that of the technical service.",
+        "description": "Description (optional)",
+        "group": "Group",
+        "seenWithGroup": "It will be seen where its group is.",
+        "create": "Create component"
+      },
+      "audience": {
+        "question": "Who finds out when something here fails?",
+        "some": "Only the customers of some widgets",
+        "all": "The customers of every widget",
+        "allNote": "Also the ones you add later.",
+        "choose": "Choose who finds out.",
+        "pickWidget": "Choose at least one widget.",
+        "single": "The customers of {widget} will see it.",
+        "none": "The organization has no widget with customer identity configured yet: nobody will see it.",
+        "adds": "The change counts for all its components."
+      },
+      "removeDialog": {
+        "title": "Delete {name}?",
+        "group": "The group is deleted. This cannot be undone.",
+        "component": "The component is deleted. This cannot be undone."
+      },
+      "toast": {
+        "groupAdded": "Group created",
+        "groupChanged": "Group saved",
+        "groupRemoved": "Group deleted",
+        "componentAdded": "Component created",
+        "componentChanged": "Component saved",
+        "componentRemoved": "Component deleted"
+      }
     }
   },
   "dojo": {
