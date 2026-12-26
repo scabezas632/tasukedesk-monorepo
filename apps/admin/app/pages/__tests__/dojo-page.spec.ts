@@ -747,7 +747,7 @@ describe('the indicators of Dojo', () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date(2026, 11, 24, 15, 30));
     desk = ['p1'];
-    answers[INDICATORS] = { suggestsArticles: true, totals: did, items: [{ articleId: ID, title: content.title, published: true, topicIds: ['t2'], ...did }] };
+    answers[INDICATORS] = { suggestsArticles: true, totals: did, items: [{ articleId: ID, title: content.title, published: true, topicIds: ['t2'], ...did, reviewOn: '2027-06-24', improve: ['ANSWERS'] }] };
     answers[COUNTS] = { counts: [{ topicId: 't1', count: 12, capped: false }] };
   });
   afterEach(() => vi.useRealTimers());
@@ -758,10 +758,53 @@ describe('the indicators of Dojo', () => {
     const { from, to } = days(new Date(2026, 10, 25), new Date(2026, 11, 25));
     expect(asked(INDICATORS)).toEqual([{ from, to }]);
     expect(asked(COUNTS)).toEqual([{ productId: 'p1', createdFrom: from, createdTo: to }]);
-    expect(rangeText(wrapper, 'indicators-range')).toBe('25 nov 2026 – 24 dic 2026');
-    expect(wrapper.get('[data-part="indicators-shown"]').text()).toContain('4');
-    expect(wrapper.get('[data-part="academy-opened"]').text()).toContain('2');
+    expect(rangeText(wrapper, 'indicators-range')).toBe('Periodo: 25 nov 2026 – 24 dic 2026');
+    expect(wrapper.get('[data-part="indicators-shown"]').text()).toContain('3 de 4');
+    expect(wrapper.get('[data-part="academy-resolved"]').text()).toContain('1 de 1');
     expect(wrapper.get('[data-part="uncovered-topic"]').text()).toContain('Cuenta');
+  });
+
+  const description = (wrapper: Awaited<ReturnType<typeof open>>): string => wrapper.get('header [data-part="description"]').text();
+  const told = (wrapper: Awaited<ReturnType<typeof open>>): string => wrapper.get('p[role="status"]').text();
+
+  it('say in the head what there is to write and to improve, and tell a screen reader when that changes', async () => {
+    const wrapper = await open(IndicatorsPage);
+    const said = 'En estos 30 días hay 1 tema por escribir y 1 artículo por mejorar.';
+    expect([description(wrapper), told(wrapper)]).toEqual([said, said]);
+    expect(wrapper.find('header [data-part="indicators-range"]').exists()).toBe(true);
+    let arrive: (value: unknown) => void = () => undefined;
+    answers[INDICATORS] = new Promise((resolve) => (arrive = resolve));
+    await pickDays(wrapper, 'indicators-range', '2026-12-24');
+    expect([description(wrapper), told(wrapper)]).toEqual([copy.description, '']);
+    arrive({ suggestsArticles: true, totals: did, items: [] });
+    await flushPromises();
+    expect(told(wrapper)).toBe('En este día hay 1 tema por escribir.');
+  });
+
+  it('say of the articles alone where the topics cannot be told, and give the other card the whole width', async () => {
+    desk = ['p2'];
+    const wrapper = await open(IndicatorsPage);
+    expect(description(wrapper)).toBe('En estos 30 días hay 1 artículo por mejorar.');
+    expect(wrapper.find('[data-part="articles-to-improve"]').exists()).toBe(true);
+    desk = ['p1'];
+    answers[COUNTS] = refusal('API_UNREACHABLE');
+    expect(description(await open(IndicatorsPage))).toBe('En estos 30 días hay 1 artículo por mejorar.');
+  });
+
+  it('put what to write and what to improve before the figures, and the table last, with what the period takes in', async () => {
+    const wrapper = await open(IndicatorsPage);
+    const order = wrapper.findAll('[data-part="uncovered-topics"], [data-part="articles-to-improve"], [data-part="indicator-figures"], [data-part="indicator-table"], [data-part="indicators-period"]').map((part) => part.attributes('data-part'));
+    expect(order).toEqual(['uncovered-topics', 'articles-to-improve', 'indicator-figures', 'indicator-table', 'indicators-period']);
+    expect(wrapper.get('[data-part="indicators-period"]').text()).toBe(copy.rangeHint);
+  });
+
+  it('show what to write in place of the figures and of the table while nothing is published and nothing counted', async () => {
+    const nothing = { opened: 0, resolved: 0, unresolved: 0 };
+    answers[INDICATORS] = { suggestsArticles: true, totals: { shown: 0, ...nothing, tickets: 0, academy: nothing }, items: [] };
+    const wrapper = await open(IndicatorsPage);
+    expect(wrapper.text()).toContain(copy.unwritten.title);
+    expect(has(wrapper, 'uncovered-topic')).toBe(true);
+    for (const part of ['articles-to-improve', 'indicator-figures', 'indicator-table']) expect(has(wrapper, part)).toBe(false);
   });
 
   it('are read again for another period, and those of the one before are not shown meanwhile', async () => {
@@ -771,7 +814,7 @@ describe('the indicators of Dojo', () => {
     await pickDays(wrapper, 'indicators-range', '2026-12-01');
     expect(asked(INDICATORS).at(-1)).toEqual(days(new Date(2026, 11, 1), new Date(2026, 11, 25)));
     expect(has(wrapper, 'indicators-shown')).toBe(false);
-    expect(wrapper.find('[role="status"]').exists()).toBe(true);
+    expect(wrapper.text()).toContain(es.common.loading);
     arrive({ suggestsArticles: true, totals: did, items: [] });
     await flushPromises();
     expect(has(wrapper, 'indicators-shown')).toBe(true);
@@ -821,7 +864,7 @@ describe('the indicators of Dojo', () => {
 
   it('take only the administrator of the product to the setting that turns the suggestions on', async () => {
     const none = { opened: 0, resolved: 0, unresolved: 0 };
-    answers[INDICATORS] = { suggestsArticles: false, totals: { shown: 0, ...none, tickets: 0, academy: none }, items: [] };
+    answers[INDICATORS] = { suggestsArticles: false, totals: { shown: 0, ...none, tickets: 0, academy: none }, items: [{ articleId: ID, title: content.title, published: true, topicIds: [], shown: 0, ...none, tickets: 0, academy: none, reviewOn: '2027-06-24', improve: [] }] };
     const editor = await open(IndicatorsPage);
     expect(editor.text()).toContain(copy.off.title);
     expect(editor.find('a[href="/dojo/settings"]').exists()).toBe(false);

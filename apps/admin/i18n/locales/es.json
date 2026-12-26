@@ -8197,6 +8197,16 @@
         "title": "Solo para quien publica los artículos",
         "text": "Los indicadores son de los editores de Dojo y de quien administra el producto. Si los necesitas, pide el rol de Editor a quien administra {product}."
       },
+      "head": {
+        "days": "En este día | En estos {count} días",
+        "write": "{count} tema por escribir | {count} temas por escribir",
+        "improve": "{count} artículo por mejorar | {count} artículos por mejorar",
+        "there": "hay {things} | hay {things}",
+        "both": "{first} y {second}",
+        "said": "{days} {there}.",
+        "nothing": "{days} no hay nada por escribir ni por mejorar.",
+        "nothingToImprove": "{days} no hay nada por mejorar."
+      },
       "suggested": "Sugerencias en el widget",
       "off": {
         "title": "El widget no sugiere artículos",
@@ -8208,77 +8218,81 @@
         "title": "Aún no hay artículos publicados",
         "text": "Cuando se publique un artículo de {product}, los clientes podrán leerlo en la academia y el widget podrá sugerirlo."
       },
-      "empty": {
-        "title": "No se mostró ningún artículo en este periodo",
-        "text": "Se cuentan cuando el widget los sugiere a un cliente que escribe su consulta."
+      "academy": {
+        "title": "En la academia"
       },
-      "tiles": {
+      "topics": {
+        "title": "Qué escribir",
+        "text": "Temas con tickets y sin artículo publicado",
+        "write": "Escribir",
+        "writeNamed": "Escribir sobre «{topic}»",
+        "tickets": "{count} ticket | {count} tickets",
+        "capped": "{count}+ tickets",
+        "covered": "Todos los temas con tickets en este periodo tienen un artículo publicado.",
+        "none": "No hubo tickets con tema en este periodo."
+      },
+      "improve": {
+        "title": "Qué mejorar",
+        "text": "Artículos que se leen y no terminan de resolver",
+        "none": "No hay artículos por mejorar en este periodo.",
+        "unresolved": "{no} de {answers} dijo que no resolvió | {no} de {answers} dijeron que no resolvió",
+        "unhelped": "{no} de {answers} dijo que no le sirvió | {no} de {answers} dijeron que no les sirvió",
+        "helped": "{yes} de {answers} dijo que sirvió | {yes} de {answers} dijeron que sirvió",
+        "andTickets": "y hubo {count} ticket después | y hubo {count} tickets después",
+        "tickets": "{count} ticket después de leerlo | {count} tickets después de leerlo",
+        "silent": "{count} lectura y nadie dijo si sirvió | {count} lecturas y nadie dijo si sirvió",
+        "unread": "Nadie lo leyó en este periodo",
+        "due": "Hay que revisarlo antes del {date}",
+        "overdue": "Su revisión venció el {date}",
+        "unpublished": "Ya no está publicado",
+        "edit": "Editar",
+        "review": "Revisar",
+        "view": "Ver",
+        "editNamed": "Editar «{title}»",
+        "reviewNamed": "Revisar «{title}»",
+        "viewNamed": "Ver «{title}»"
+      },
+      "more": "Ver el otro | Ver los otros {count}",
+      "figures": {
+        "of": "{part} de {whole}",
         "shown": {
-          "label": "Sugerencias mostradas",
-          "hint": "Cada artículo, una vez por consulta"
+          "label": "Sugerencias abiertas",
+          "hint": "mostrada en el widget | mostradas en el widget",
+          "uncounted": "ninguna contada como mostrada en este periodo",
+          "none": "No se mostró ningún artículo en este periodo",
+          "noneHint": "Se cuentan cuando el widget los sugiere a un cliente que escribe su consulta."
         },
-        "opened": {
-          "label": "Abiertas",
-          "hint": "Cada artículo, una vez al día por persona"
-        },
-        "resolved": {
-          "label": "Resolvieron la consulta",
-          "hint": "{yes} de {count} respuesta | {yes} de {count} respuestas"
-        },
-        "unanswered": {
-          "label": "Sin responder",
-          "hint": "No cuentan como resueltas"
+        "resolved": "Resolvieron la consulta",
+        "academy": {
+          "label": "Sirvieron en la academia",
+          "none": "Nadie abrió un artículo en la academia en este periodo",
+          "noneHint": "Se cuentan cuando un cliente los abre en la página de {product} que tiene la etiqueta {tag}."
         },
         "tickets": {
           "label": "Tickets después de leer",
-          "hint": "Abiertos en las 24 horas siguientes"
-        }
+          "hint": "en las 24 horas siguientes",
+          "none": "Sin sugerencias abiertas"
+        },
+        "unanswered": "{count} sin responder, no cuenta | {count} sin responder, no cuentan",
+        "allAnswered": "Todos respondieron",
+        "nobodyAnswered": "Nadie respondió",
+        "nobodyOpened": "Nadie abrió una sugerencia"
       },
       "table": {
         "title": "Artículo por artículo",
         "article": "Artículo",
+        "count": "{count} artículo | {count} artículos",
+        "show": "Mostrar la tabla",
+        "hide": "Ocultar la tabla",
         "shown": "Mostrado",
         "opened": "Abierto",
         "resolved": "Resolvió",
         "unanswered": "Sin responder",
         "tickets": "Tickets después",
+        "helped": "Sirvió",
         "answers": "{yes} de {count}",
         "unpublished": "Sin publicar",
         "note": "Un ticket abierto después de leer varios artículos cuenta en cada uno, y una sola vez en el total."
-      },
-      "academy": {
-        "title": "En la academia",
-        "empty": {
-          "title": "Nadie abrió un artículo en la academia en este periodo",
-          "text": "Se cuentan cuando un cliente los abre en la página de {product} que tiene la etiqueta {tag}."
-        },
-        "tiles": {
-          "opened": {
-            "label": "Artículos abiertos",
-            "hint": "Cada artículo, una vez al día por persona"
-          },
-          "resolved": {
-            "label": "Les sirvieron",
-            "hint": "{yes} de {count} respuesta | {yes} de {count} respuestas"
-          },
-          "unanswered": {
-            "label": "Sin responder",
-            "hint": "No cuentan como un sí"
-          }
-        },
-        "table": {
-          "opened": "Abierto",
-          "resolved": "Sirvió",
-          "unanswered": "Sin responder"
-        }
-      },
-      "topics": {
-        "title": "Temas sin artículo",
-        "text": "Los temas con más tickets en este periodo que no tienen un artículo publicado. Cuenta los tickets que ves en la bandeja.",
-        "tickets": "{count} ticket | {count} tickets",
-        "capped": "{count}+ tickets",
-        "covered": "Todos los temas con tickets en este periodo tienen un artículo publicado.",
-        "none": "No hubo tickets con tema en este periodo."
       }
     },
     "articles": {

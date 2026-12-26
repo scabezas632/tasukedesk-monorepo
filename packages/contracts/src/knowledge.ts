@@ -611,7 +611,22 @@ export const articleTallySchema = z.object({ shown: tally, ...articleAnswerTally
 export type ArticleTally = z.infer<typeof articleTallySchema>;
 
 /** `topicIds`: those the customers find it by now, so none when it is not `published`. */
-export const articleIndicatorSchema = z.object({ articleId: id, title: z.string(), published: z.boolean(), topicIds: z.array(id), ...articleTallySchema.shape }).meta({ id: 'ArticleIndicator' });
+export const articleIndicatorSchema = z
+  .object({
+    articleId: id,
+    title: z.string(),
+    published: z.boolean(),
+    topicIds: z.array(id),
+    ...articleTallySchema.shape,
+    /** `null` while it is not published. */
+    reviewOn: z.iso.date().nullable(),
+    /**
+     * Why it is «por mejorar», in this order, empty when it needs nothing: a third or more of the answers of the period said «No», at least 1 of 10 readings in a request ended in a ticket, or
+     * its review day is within 14 days or passed, whatever the period.
+     */
+    improve: z.array(z.enum(['ANSWERS', 'TICKETS', 'REVIEW_DUE', 'REVIEW_OVERDUE'])),
+  })
+  .meta({ id: 'ArticleIndicator' });
 export type ArticleIndicator = z.infer<typeof articleIndicatorSchema>;
 
 /** The query of `GET /v1/knowledge/products/:productId/indicators`: a period, as in the other reports of a product. */

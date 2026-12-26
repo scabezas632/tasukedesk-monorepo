@@ -243,6 +243,10 @@ elige el tema → hasta 3 artículos, sobre «Enviar» → escribe → se afinan
   responder cuenta como abandono, **nunca como resuelto**. El panel muestra también los temas con más tickets que no
   tienen un artículo. Al implementarlos se fijó que:
   - Los ve quien publica, desde Editor. Los temas sin artículo piden además un rol en Desk, porque cuentan tickets.
+  - Un artículo está «por mejorar» con cualquiera de tres señales (decidido por el dueño del producto, 2026-12-25): un
+    tercio o más de sus respuestas del periodo fueron «No», sumando las de las solicitudes y las de la academia; al menos 1
+    de cada 10 lecturas en una solicitud terminó en un ticket en las 24 horas siguientes; o su día de revisión venció o
+    está a 14 días o menos, sin importar el periodo. No hay un mínimo de lecturas: las dos primeras son proporciones.
   - De lo que se mostró se guarda solo cuántas veces, por artículo y por hora, sin decir a quién.
   - Un artículo cuenta como mostrado cuando su título estuvo en pantalla: con la fila cerrada no cuenta.
 

@@ -240,8 +240,8 @@ describe('the articles suggested in the widget (ADR-0170 §4)', () => {
         suggestsArticles: true,
         totals: { shown: 3, opened: 2, resolved: 1, unresolved: 1, tickets: 1, academy: { opened: 1, resolved: 1, unresolved: 0 } },
         items: [
-          { articleId: keys, title: 'Cambiar la clave', published: true, topicIds: [topicId], shown: 2, opened: 2, resolved: 1, unresolved: 1, tickets: 1, academy: { opened: 1, resolved: 1, unresolved: 0 } },
-          { articleId: invite, title: 'Invitar a alguien', published: true, topicIds: [topicId], shown: 1, opened: 0, resolved: 0, unresolved: 0, tickets: 0, academy: nothing },
+          { articleId: keys, title: 'Cambiar la clave', published: true, topicIds: [topicId], shown: 2, opened: 2, resolved: 1, unresolved: 1, tickets: 1, academy: { opened: 1, resolved: 1, unresolved: 0 }, reviewOn: expect.any(String) as string, improve: ['ANSWERS', 'TICKETS'] },
+          { articleId: invite, title: 'Invitar a alguien', published: true, topicIds: [topicId], shown: 1, opened: 0, resolved: 0, unresolved: 0, tickets: 0, academy: nothing, reviewOn: expect.any(String) as string, improve: [] },
         ],
       });
       expect((await counted({ from: hours(-72), to: hours(-48) })).totals).toEqual({ shown: 0, ...nothing, tickets: 0, academy: nothing });
@@ -251,6 +251,21 @@ describe('the articles suggested in the widget (ADR-0170 §4)', () => {
       await indicators(customer).expect(401);
       await indicators(editor, { from: hours(24), to: hours(-24) }).expect(422);
       await indicators(editor, { from: hours(-24 * 400) }).expect(422);
+    });
+
+    it('says why each article is to improve: its «No», the tickets after it, or its review near', async () => {
+      const [doubted, ticketed, due, fine] = [await published(), await published({ title: 'Invitar a alguien' }), await published({ title: 'Descargar una factura' }), await published({ title: 'Cambiar el nombre' })];
+      const tomorrow = hours(24).slice(0, 10);
+      const { review } = (await w.as(w.http.get(`/v1/knowledge/articles/${due}`), editor).expect(200)).body as { review: { owner: { agentId: string } } };
+      await w.as(w.http.put(`/v1/knowledge/articles/${due}/review`), editor).send({ expectedVersion: 2, ownerId: review.owner.agentId, reviewOn: tomorrow }).expect(200);
+      const [customer, other] = [await w.customer(), await w.customer({ sub: 'other-1', email: 'other@example.test' })];
+      await w.as(w.http.put(`/v1/me/articles/${doubted}/reading`), customer).send({ place: 'REQUEST', resolved: false }).expect(204);
+      await w.as(w.http.put(`/v1/me/articles/${ticketed}/reading`), other).send({ place: 'REQUEST' }).expect(204);
+      await w.as(w.http.post('/v1/tickets'), other).send({ topicId, body: 'Sigo sin entrar' }).expect(201);
+      await w.dispatcher.drain();
+
+      const told = Object.fromEntries((await counted()).items.map(({ articleId, reviewOn, improve }) => [articleId, [reviewOn, improve]]));
+      expect(told).toEqual({ [doubted]: [expect.any(String), ['ANSWERS']], [ticketed]: [expect.any(String), ['TICKETS']], [due]: [tomorrow, ['REVIEW_DUE']], [fine]: [expect.any(String), []] });
     });
 
     it('counts what was shown without saying to whom, and only what could be shown', async () => {

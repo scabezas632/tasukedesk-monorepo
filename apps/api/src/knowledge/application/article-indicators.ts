@@ -1,9 +1,14 @@
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
+import type { Clock } from '../../shared/kernel/clock.js';
 import type { IdGenerator } from '../../shared/kernel/id-generator.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
+import { improvementSignsOf } from '../domain/article-improvement.js';
+import type { ImprovementSign } from '../domain/article-improvement.js';
 import type { AnswerTally, ReadingTally } from '../domain/article-reading.js';
+import { reviewStateOf } from '../domain/article-review.js';
+import type { ReviewDay } from '../domain/article-review.js';
 import { ArticleNotAllowedError } from '../domain/article.errors.js';
 import type { ArticleRepository } from '../domain/article.repository.js';
 import type { KnowledgeSettingsRepository } from '../domain/knowledge-settings.repository.js';
@@ -41,7 +46,18 @@ export interface ArticleIndicators {
   /** `tickets` counts each one once, whatever was read before it. */
   readonly totals: ArticleTally;
   /** The most shown first. Every article the customers read, and of the rest those that had something to count. */
-  readonly items: ReadonlyArray<ArticleTally & { readonly articleId: string; readonly title: string; readonly published: boolean; readonly topicIds: readonly string[] }>;
+  readonly items: ReadonlyArray<
+    ArticleTally & {
+      readonly articleId: string;
+      readonly title: string;
+      readonly published: boolean;
+      readonly topicIds: readonly string[];
+      /** `null` while it is not published. */
+      readonly reviewOn: ReviewDay | null;
+      /** Why it is «por mejorar», judged today whatever the period; none when it needs nothing. */
+      readonly improve: readonly ImprovementSign[];
+    }
+  >;
 }
 
 const NONE: AnswerTally = { opened: 0, resolved: 0, unresolved: 0 };
@@ -59,6 +75,7 @@ export class GetArticleIndicators {
       readonly readings: Pick<ArticleReadingStore, 'tallyOf'>;
       readonly showings: Pick<ArticleShowingStore, 'countByArticle'>;
       readonly policy: KnowledgeAccessPolicy;
+      readonly clock: Clock;
     },
   ) {}
 
@@ -73,8 +90,13 @@ export class GetArticleIndicators {
       this.deps.settings.of(productId),
     ]);
     const { suggestsArticles } = settings.values;
+    const now = this.deps.clock.now();
     const items = articles
-      .map(({ id, draft, published }) => ({ articleId: id, title: (published?.content ?? draft)?.title ?? '', published: published !== null, topicIds: published?.content.topicIds ?? [], shown: shown.get(id) ?? 0, ...(read.articles.get(id) ?? NOTHING) }))
+      .map(({ id, draft, published, reviewOn }) => {
+        const tally = read.articles.get(id) ?? NOTHING;
+        const improve = improvementSignsOf(tally, reviewOn === null ? null : reviewStateOf(reviewOn, now));
+        return { articleId: id, title: (published?.content ?? draft)?.title ?? '', published: published !== null, topicIds: published?.content.topicIds ?? [], shown: shown.get(id) ?? 0, ...tally, reviewOn, improve };
+      })
       .filter((item) => item.published || item.shown + item.opened + item.academy.opened > 0)
       .sort((a, b) => b.shown - a.shown || b.opened - a.opened || b.academy.opened - a.academy.opened);
     const shownInAll = items.reduce((total, item) => total + item.shown, 0);

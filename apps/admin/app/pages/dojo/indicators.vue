@@ -2,20 +2,26 @@
 import { computed } from 'vue';
 import type { ArticleIndicators, TicketTopicCounts } from '@tasuke/sdk';
 import ConfigPage from '../../components/config/ConfigPage.vue';
-import ArticleIndicatorsReport from '../../components/dojo/ArticleIndicators.vue';
+import ConfigPageAction from '../../components/config/ConfigPageAction.vue';
+import ArticlesToImprove from '../../components/dojo/ArticlesToImprove.vue';
+import IndicatorFigures from '../../components/dojo/IndicatorFigures.vue';
+import IndicatorTable from '../../components/dojo/IndicatorTable.vue';
 import UncoveredTopics from '../../components/dojo/UncoveredTopics.vue';
 import UiButton from '../../components/ui/UiButton.vue';
 import UiDateRange from '../../components/ui/UiDateRange.vue';
 import UiState from '../../components/ui/UiState.vue';
 import { useReportPeriod } from '../../composables/useReportPeriod';
 import { articleAccessAllows } from '../../utils/article-access';
+import { headline, periodDays, uncoveredTopics } from '../../utils/article-indicators';
+import type { IndicatorSay } from '../../utils/article-indicators';
 import { memberOfProduct } from '../../utils/navigation';
 import { problemCode } from '../../utils/problem';
 import { isPeriodTooLong } from '../../utils/satisfaction-report';
 
 /**
- * ADR-0170 §4: how the articles of the product in use did in a period, for who publishes them. Under them, the topics with tickets and no article: the tickets are Desk's, so whoever has no
- * role there in the product is told nothing of them, and a failed read of theirs leaves the rest in sight. The figures of a period are hidden while another one is read.
+ * ADR-0170 §4: for who publishes the articles of the product in use, first what to write and what to improve, then how the articles did in a period. The topics with tickets and no article are
+ * of Desk's tickets: whoever has no role there in the product is told nothing of them, and a failed read of theirs concerns their card only. The figures of a period are hidden while another
+ * one is read.
  */
 const { t } = useI18n();
 useHead({ title: () => t('dojo.indicators.title') });
@@ -65,30 +71,54 @@ const read = computed(() => (indicators.status.value === 'pending' ? undefined :
 const topicsUnread = computed<unknown>(() => counts.error.value ?? topics.error.value ?? undefined);
 const readTopicsAgain = (): Promise<unknown> => Promise.all([counts.refresh(), topics.refresh()]);
 const topicsRead = computed(() => (counts.status.value === 'pending' || !counts.data.value || !topics.data.value ? undefined : { counts: counts.data.value.counts, topics: topics.data.value }));
+
+/** Nothing published and nothing counted: there are no figures to give yet, and writing is all there is to do. */
+const unwritten = computed(() => {
+  if (read.value === undefined) return false;
+  const { totals, items } = read.value;
+  return totals.shown + totals.opened + totals.academy.opened === 0 && !items.some(({ published }) => published);
+});
+
+const say: IndicatorSay = (name, named = {}, count) => (count === undefined ? t(name, named) : t(name, named, count));
+/** What there is to write and to improve, once both are known; nothing while they are being read, or the figures cannot be. */
+const sentence = computed(() => {
+  if (read.value === undefined || period.value === undefined) return undefined;
+  if (seesTickets.value && !topicsUnread.value && !topicsRead.value) return undefined;
+  const uncovered = seesTickets.value && !topicsUnread.value && topicsRead.value ? uncoveredTopics(topicsRead.value.counts, topicsRead.value.topics, read.value.items, Infinity).length : undefined;
+  return headline(say, { days: periodDays(period.value), topics: uncovered, articles: read.value.items.filter(({ improve }) => improve.length > 0).length });
+});
 </script>
 
 <template>
   <ConfigPage
     :title="t('dojo.indicators.title')"
-    :description="t('dojo.indicators.description')"
+    :description="sentence ?? t('dojo.indicators.description')"
     :product-name="product?.name ?? ''"
     :state="state"
     :code="state === 'error' ? problemCode(failure) : undefined"
     :forbidden="{ title: t('dojo.indicators.forbidden.title'), text: t('dojo.indicators.forbidden.text', { product: product?.name ?? '' }) }"
     @retry="retry"
   >
-    <div class="indicators">
+    <ConfigPageAction>
       <UiDateRange
         v-model="range"
         :label="t('config.satisfactionReport.range.label')"
+        hide-label
         open-end="today"
         :clearable="false"
         :max="today"
         :today="today"
-        :hint="t('dojo.indicators.rangeHint')"
         :error="period === undefined ? t('config.satisfactionReport.range.invalid') : tooLong ? t('config.satisfactionReport.range.tooLong') : undefined"
         part="indicators-range"
       />
+    </ConfigPageAction>
+    <div class="indicators">
+      <p
+        class="sr-only"
+        role="status"
+      >
+        {{ sentence }}
+      </p>
       <template v-if="period && !tooLong">
         <UiState
           v-if="unread"
@@ -110,49 +140,66 @@ const topicsRead = computed(() => (counts.status.value === 'pending' || !counts.
           :title="t('common.loading')"
         />
         <template v-else>
-          <ArticleIndicatorsReport
-            :indicators="read"
-            :product-name="product?.name ?? ''"
-            :settings-to="articleAccessAllows(product?.access, 'ADMIN') ? '/dojo/settings' : undefined"
-          />
-          <section
-            v-if="seesTickets"
-            class="cfg-card indicators__topics"
-            aria-labelledby="indicators-topics"
-            data-part="uncovered-topics"
+          <div
+            v-if="seesTickets || !unwritten"
+            class="indicators__work"
+            :class="{ 'indicators__work--both': seesTickets && !unwritten }"
           >
-            <h2 id="indicators-topics">
-              {{ t('dojo.indicators.topics.title') }}
-            </h2>
-            <p>{{ t('dojo.indicators.topics.text') }}</p>
-            <UiState
-              v-if="topicsUnread"
-              kind="error"
-              :code="problemCode(topicsUnread)"
-            >
-              <template #actions>
-                <UiButton
-                  variant="secondary"
-                  @click="readTopicsAgain()"
-                >
-                  {{ t('common.retry') }}
-                </UiButton>
-              </template>
-            </UiState>
-            <UiState
-              v-else-if="!topicsRead"
-              kind="loading"
-              :title="t('common.loading')"
-            />
             <UncoveredTopics
-              v-else
-              :counts="topicsRead.counts"
-              :topics="topicsRead.topics"
+              v-if="seesTickets"
+              :read="topicsUnread ? undefined : topicsRead"
+              :articles="read.items"
+            >
+              <UiState
+                v-if="topicsUnread"
+                kind="error"
+                compact
+                :code="problemCode(topicsUnread)"
+              >
+                <template #actions>
+                  <UiButton
+                    variant="secondary"
+                    @click="readTopicsAgain()"
+                  >
+                    {{ t('common.retry') }}
+                  </UiButton>
+                </template>
+              </UiState>
+              <UiState
+                v-else
+                kind="loading"
+                compact
+                :title="t('common.loading')"
+              />
+            </UncoveredTopics>
+            <ArticlesToImprove
+              v-if="!unwritten"
               :articles="read.items"
             />
-          </section>
+          </div>
+          <UiState
+            v-if="unwritten"
+            kind="empty"
+            :title="t('dojo.indicators.unwritten.title')"
+            :description="t('dojo.indicators.unwritten.text', { product: product?.name ?? '' })"
+          />
+          <template v-else>
+            <IndicatorFigures
+              :totals="read.totals"
+              :suggests-articles="read.suggestsArticles"
+              :product-name="product?.name ?? ''"
+              :settings-to="articleAccessAllows(product?.access, 'ADMIN') ? '/dojo/settings' : undefined"
+            />
+            <IndicatorTable :items="read.items" />
+          </template>
         </template>
       </template>
+      <p
+        class="indicators__period"
+        data-part="indicators-period"
+      >
+        {{ t('dojo.indicators.rangeHint') }}
+      </p>
     </div>
   </ConfigPage>
 </template>
@@ -160,21 +207,23 @@ const topicsRead = computed(() => (counts.status.value === 'pending' || !counts.
 <style scoped>
 .indicators {
   display: grid;
-  gap: var(--space-5);
+  gap: var(--space-4);
   min-width: 0;
+  container-type: inline-size;
 }
-.indicators__topics {
+.indicators__work {
   display: grid;
-  gap: var(--space-3);
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-4);
 }
-.indicators__topics h2,
-.indicators__topics p {
+@container (min-width: 56rem) {
+  .indicators__work--both {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
+  }
+}
+.indicators__period {
   margin: 0;
-}
-.indicators__topics h2 {
-  font-size: var(--text-md);
-}
-.indicators__topics p {
   font-size: var(--text-sm);
   color: var(--color-ink-muted);
 }

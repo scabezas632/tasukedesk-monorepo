@@ -571,9 +571,9 @@ class KnowledgeHandlerRegistration implements OnModuleInit {
     },
     {
       provide: GetArticleIndicators,
-      useFactory: (articles: ArticleRepository, settings: KnowledgeSettingsRepository, readings: ArticleReadingStore, showings: ArticleShowingStore, policy: KnowledgeAccessPolicy) =>
-        new GetArticleIndicators({ articles, settings, readings, showings, policy }),
-      inject: [ARTICLE_REPOSITORY, KNOWLEDGE_SETTINGS_REPOSITORY, ARTICLE_READING_STORE, ARTICLE_SHOWING_STORE, KnowledgeAccessPolicy],
+      useFactory: (articles: ArticleRepository, settings: KnowledgeSettingsRepository, readings: ArticleReadingStore, showings: ArticleShowingStore, policy: KnowledgeAccessPolicy, clock: Clock) =>
+        new GetArticleIndicators({ articles, settings, readings, showings, policy, clock }),
+      inject: [ARTICLE_REPOSITORY, KNOWLEDGE_SETTINGS_REPOSITORY, ARTICLE_READING_STORE, ARTICLE_SHOWING_STORE, KnowledgeAccessPolicy, CLOCK],
     },
     KnowledgeHandlerRegistration,
     KnowledgeTaskRegistration,

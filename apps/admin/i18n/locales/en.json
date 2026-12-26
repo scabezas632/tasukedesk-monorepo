@@ -8197,6 +8197,16 @@
         "title": "Only for who publishes the articles",
         "text": "The indicators are for the editors of Dojo and whoever administers the product. If you need them, ask whoever administers {product} for the Editor role."
       },
+      "head": {
+        "days": "On this day | In these {count} days",
+        "write": "{count} topic to write about | {count} topics to write about",
+        "improve": "{count} article to improve | {count} articles to improve",
+        "there": "there is {things} | there are {things}",
+        "both": "{first} and {second}",
+        "said": "{days} {there}.",
+        "nothing": "{days} there is nothing to write or to improve.",
+        "nothingToImprove": "{days} there is nothing to improve."
+      },
       "suggested": "Suggestions in the widget",
       "off": {
         "title": "The widget suggests no articles",
@@ -8208,77 +8218,81 @@
         "title": "No published articles yet",
         "text": "Once an article of {product} is published, customers can read it in the academy and the widget can suggest it."
       },
-      "empty": {
-        "title": "No article was shown in this period",
-        "text": "They are counted when the widget suggests them to a customer who is writing their request."
+      "academy": {
+        "title": "In the academy"
       },
-      "tiles": {
+      "topics": {
+        "title": "What to write",
+        "text": "Topics with tickets and no published article",
+        "write": "Write",
+        "writeNamed": "Write about “{topic}”",
+        "tickets": "{count} ticket | {count} tickets",
+        "capped": "{count}+ tickets",
+        "covered": "Every topic with tickets in this period has a published article.",
+        "none": "There were no tickets with a topic in this period."
+      },
+      "improve": {
+        "title": "What to improve",
+        "text": "Articles that are read and do not quite solve it",
+        "none": "There are no articles to improve in this period.",
+        "unresolved": "{no} of {answers} said it did not solve their request | {no} of {answers} said it did not solve their request",
+        "unhelped": "{no} of {answers} said it did not help | {no} of {answers} said it did not help",
+        "helped": "{yes} of {answers} said it helped | {yes} of {answers} said it helped",
+        "andTickets": "and {count} ticket followed | and {count} tickets followed",
+        "tickets": "{count} ticket after reading it | {count} tickets after reading it",
+        "silent": "{count} reading and nobody said whether it helped | {count} readings and nobody said whether it helped",
+        "unread": "Nobody read it in this period",
+        "due": "Review it before {date}",
+        "overdue": "Its review was due on {date}",
+        "unpublished": "It is no longer published",
+        "edit": "Edit",
+        "review": "Review",
+        "view": "View",
+        "editNamed": "Edit “{title}”",
+        "reviewNamed": "Review “{title}”",
+        "viewNamed": "View “{title}”"
+      },
+      "more": "Show the other one | Show the other {count}",
+      "figures": {
+        "of": "{part} of {whole}",
         "shown": {
-          "label": "Suggestions shown",
-          "hint": "Each article, once per request"
+          "label": "Suggestions opened",
+          "hint": "shown in the widget | shown in the widget",
+          "uncounted": "none counted as shown in this period",
+          "none": "No article was shown in this period",
+          "noneHint": "They are counted when the widget suggests them to a customer who is writing their request."
         },
-        "opened": {
-          "label": "Opened",
-          "hint": "Each article, once a day per person"
-        },
-        "resolved": {
-          "label": "Solved the request",
-          "hint": "{yes} of {count} answer | {yes} of {count} answers"
-        },
-        "unanswered": {
-          "label": "Not answered",
-          "hint": "They do not count as solved"
+        "resolved": "Solved the request",
+        "academy": {
+          "label": "Helped in the academy",
+          "none": "Nobody opened an article in the academy in this period",
+          "noneHint": "They are counted when a customer opens them on the page of {product} that has the {tag} tag."
         },
         "tickets": {
           "label": "Tickets after reading",
-          "hint": "Opened in the next 24 hours"
-        }
+          "hint": "in the next 24 hours",
+          "none": "No suggestion was opened"
+        },
+        "unanswered": "{count} did not answer, not counted | {count} did not answer, not counted",
+        "allAnswered": "Everyone answered",
+        "nobodyAnswered": "Nobody answered",
+        "nobodyOpened": "Nobody opened a suggestion"
       },
       "table": {
         "title": "Article by article",
         "article": "Article",
+        "count": "{count} article | {count} articles",
+        "show": "Show the table",
+        "hide": "Hide the table",
         "shown": "Shown",
         "opened": "Opened",
         "resolved": "Solved",
         "unanswered": "Not answered",
         "tickets": "Tickets after",
+        "helped": "Helped",
         "answers": "{yes} of {count}",
         "unpublished": "Not published",
         "note": "A ticket opened after reading several articles counts in each of them, and only once in the total."
-      },
-      "academy": {
-        "title": "In the academy",
-        "empty": {
-          "title": "Nobody opened an article in the academy in this period",
-          "text": "They are counted when a customer opens them on the page of {product} that has the {tag} tag."
-        },
-        "tiles": {
-          "opened": {
-            "label": "Articles opened",
-            "hint": "Each article, once a day per person"
-          },
-          "resolved": {
-            "label": "Helped them",
-            "hint": "{yes} of {count} answer | {yes} of {count} answers"
-          },
-          "unanswered": {
-            "label": "Not answered",
-            "hint": "They do not count as a yes"
-          }
-        },
-        "table": {
-          "opened": "Opened",
-          "resolved": "Helped",
-          "unanswered": "Not answered"
-        }
-      },
-      "topics": {
-        "title": "Topics without an article",
-        "text": "The topics with the most tickets in this period that have no published article. It counts the tickets you see in the inbox.",
-        "tickets": "{count} ticket | {count} tickets",
-        "capped": "{count}+ tickets",
-        "covered": "Every topic with tickets in this period has a published article.",
-        "none": "There were no tickets with a topic in this period."
       }
     },
     "articles": {

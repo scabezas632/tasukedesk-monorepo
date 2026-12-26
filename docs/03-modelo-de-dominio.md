@@ -1058,6 +1058,11 @@ rutas están en [04](04-casos-de-uso.md).
   - **Las dos preguntas no se suman.** Lo abierto en la academia y su «¿Te sirvió?» van aparte (`academy`).
   - **Tickets después de leer:** los que siguieron a un artículo sugerido. Uno abierto después de varios cuenta en cada uno, y
     una sola vez en el total.
+  - **Por mejorar** (`improvementSignsOf`, decidido por el dueño del producto, 2026-12-25): la API responde de cada artículo
+    las señales que da, en este orden: `ANSWERS` (un tercio o más de las respuestas fueron «No», solicitudes y academia
+    juntas), `TICKETS` (al menos 1 de cada 10 lecturas en una solicitud terminó en un ticket) y, sin importar el periodo,
+    `REVIEW_DUE` (su revisión está a 14 días o menos) o `REVIEW_OVERDUE` (ya venció). Se comparan en números enteros y no hay
+    mínimo de lecturas. Uno sin publicar no tiene revisión.
   - **Temas sin artículo:** los que tienen más tickets y ningún artículo publicado que los nombre. Que lo tenga el tema que
     los contiene no alcanza. Los tickets los cuenta `ticketing`, solo los que esa persona ve en la bandeja, y el panel junta
     las dos cosas: quien no tiene un rol en Desk en ese producto no ve esta parte.
@@ -1242,6 +1247,7 @@ Decisiones donde los documentos no decían. Ninguna cambia un ADR vigente, salvo
 | Dónde se leyó (en una consulta que se escribía, o en la academia) | `ReadingPlace` (`REQUEST`, `ACADEMY`) |
 | Sugerencia mostrada (una cuenta, sin persona) | `ArticleShowingStore`; `CountShownArticles` (`POST /v1/me/article-suggestions/shown`) |
 | Indicadores (de los artículos) | `GetArticleIndicators` (`GET /v1/knowledge/products/:productId/indicators`) |
+| Artículo por mejorar (sus señales) | `ImprovementSign` (`ANSWERS`, `TICKETS`, `REVIEW_DUE`, `REVIEW_OVERDUE`; `improvementSignsOf`) |
 | Tema sin artículo | uncovered topic (`uncoveredTopics`, en el panel, con `GET /v1/tickets/topic-counts`) |
 | Quién llama | `GetMe` (`GET /v1/me`) |
 | Perfil del agente (la página «Mi perfil», [ADR-0102](adr/0102-perfil-del-agente.md)) | agent profile (`GetOwnProfile`, `GET /v1/me/profile`) |

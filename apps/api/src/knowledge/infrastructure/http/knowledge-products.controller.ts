@@ -72,7 +72,7 @@ export class KnowledgeProductsController {
   @ApiProblems(401, 403, 422, 500)
   async indicators(@Param({ schema: productPath }) path: ProductPath, @Query({ schema: articleIndicatorsQuerySchema }) query: ArticleIndicatorsQuery, @CurrentActor() actor: AgentActorRef): Promise<ArticleIndicators> {
     const { items, ...rest } = orProblem(await this.getIndicators.execute({ actor, productId: path.productId, from: new Date(query.from), to: new Date(query.to) }));
-    return { ...rest, items: items.map((item) => ({ ...item, topicIds: [...item.topicIds] })) };
+    return { ...rest, items: items.map((item) => ({ ...item, topicIds: [...item.topicIds], improve: [...item.improve] })) };
   }
 
   /**

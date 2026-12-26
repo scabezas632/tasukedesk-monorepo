@@ -65,7 +65,7 @@ describe('the indicators of the articles', () => {
     clock = new FakeClock(new Date('2026-12-24T12:00:00.000Z'));
     const customers = new FakeKnowledgeCustomers({ productIds: [PRODUCT], aliases: [{ id: ALIAS, label: 'Entrar', productId: PRODUCT, topicId: ACCESS }] });
     show = new CountShownArticles({ articles, settings, customers, showings, clock, ids });
-    indicators = new GetArticleIndicators({ articles, settings, readings, showings, policy: new KnowledgeAccessPolicy() });
+    indicators = new GetArticleIndicators({ articles, settings, readings, showings, policy: new KnowledgeAccessPolicy(), clock });
     await turn(true);
   });
 
@@ -82,8 +82,8 @@ describe('the indicators of the articles', () => {
       suggestsArticles: true,
       totals: { shown: 4, opened: 3, resolved: 1, unresolved: 1, tickets: 1, academy: NOTHING_THERE }, // one ticket, whatever was read before it
       items: [
-        { articleId: invite.id, title: 'Invitar a alguien', published: true, topicIds: [], shown: 3, opened: 2, resolved: 1, unresolved: 0, tickets: 1, academy: NOTHING_THERE },
-        { articleId: keys.id, title: 'Cambiar la clave', published: true, topicIds: [ACCESS], shown: 1, opened: 1, resolved: 0, unresolved: 1, tickets: 1, academy: NOTHING_THERE },
+        { articleId: invite.id, title: 'Invitar a alguien', published: true, topicIds: [], shown: 3, opened: 2, resolved: 1, unresolved: 0, tickets: 1, academy: NOTHING_THERE, reviewOn: '2027-06-24', improve: ['TICKETS'] },
+        { articleId: keys.id, title: 'Cambiar la clave', published: true, topicIds: [ACCESS], shown: 1, opened: 1, resolved: 0, unresolved: 1, tickets: 1, academy: NOTHING_THERE, reviewOn: '2027-06-24', improve: ['ANSWERS', 'TICKETS'] },
       ],
     });
     const before = { from: new Date('2026-12-23T00:00:00.000Z'), to: DAY.from };
@@ -131,6 +131,23 @@ describe('the indicators of the articles', () => {
       ['Archivado con lecturas', []],
       ['Cambiar la clave', [ACCESS]],
     ]);
+  });
+
+  it('says when each is to be reviewed, and judges it today, whatever the period asked for', async () => {
+    const [keys, old] = [await written('Cambiar la clave', true), await written('Archivado con lecturas', true)];
+    await read(old.id, ANA);
+    await archive(old.id);
+    const lastYear = { from: new Date('2025-12-01T00:00:00.000Z'), to: new Date('2025-12-02T00:00:00.000Z') };
+    const asked = async () => expectOk(await indicators.execute({ actor: dojo('EDITOR'), productId: PRODUCT, ...lastYear })).items;
+    expect((await asked()).map(({ articleId, reviewOn, improve }) => [articleId, reviewOn, improve])).toEqual([[keys.id, '2027-06-24', []]]);
+    clock.advance({ minutes: 168 * 24 * 60 }); // June 10th: 14 days before the day of the review
+    expect((await asked()).map(({ improve }) => improve)).toEqual([['REVIEW_DUE']]);
+    expect((await today()).items.map(({ reviewOn, improve }) => [reviewOn, improve])).toEqual([
+      [null, []], // the archived one was opened in the period, so it goes first
+      ['2027-06-24', ['REVIEW_DUE']],
+    ]);
+    clock.advance({ minutes: 15 * 24 * 60 }); // June 25th: the day after it
+    expect((await asked()).map(({ improve }) => improve)).toEqual([['REVIEW_OVERDUE']]);
   });
 
   it('is for who publishes in the product: an editor, or its administrator', async () => {
