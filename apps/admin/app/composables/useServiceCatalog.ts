@@ -41,8 +41,8 @@ function requestOf(action: CatalogAction): { url: string; method: 'POST' | 'PUT'
   }
 }
 
-/** What someone else changed meanwhile: what is on screen is read again. */
-const STALE = new Set(['CONCURRENT_MODIFICATION', 'COMPONENT_GROUP_NOT_FOUND', 'SERVICE_COMPONENT_NOT_FOUND', 'WIDGET_NOT_AVAILABLE']);
+/** What someone else changed meanwhile, the widgets too: what is on screen is read again. */
+const STALE = new Set(['CONCURRENT_MODIFICATION', 'COMPONENT_GROUP_NOT_FOUND', 'SERVICE_COMPONENT_NOT_FOUND', 'WIDGET_NOT_AVAILABLE', 'VISIBILITY_REQUIRED']);
 
 /** The catalog of the organization and the one way to change it. A new order shows at once and is put back when the API refuses it. */
 export function useServiceCatalog() {

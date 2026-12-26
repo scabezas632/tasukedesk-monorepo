@@ -174,6 +174,27 @@ describe('the dialog of a group', () => {
     expect(submit).toHaveBeenLastCalledWith({ kind: 'group.change', id: 'g1', body: { name: 'iBuilder', visibility: only(agilice) } });
   });
 
+  it('renames one that nobody sees without asking who sees it', async () => {
+    const { wrapper, submit } = make({ catalog: { ...catalog, groups: [{ ...catalog.groups[1]!, visibility: only() }] } });
+    await group(wrapper, 'IConstruye').get('[data-part="edit-group"]').trigger('click');
+    await flushPromises();
+    await type(wrapper, 'Compras');
+    await send(wrapper);
+    expect(submit).toHaveBeenCalledWith({ kind: 'group.change', id: 'g2', body: { name: 'Compras', visibility: only() } });
+  });
+
+  // Another widget was configured after the page was read: the API asks for a choice this dialog did not offer.
+  it('says that it needs a choice even when the dialog had nothing to choose, and asks once the widgets are read again', async () => {
+    const { wrapper } = make({ catalog: { ...catalog, widgets: [agilice] }, outcome: { ok: false, code: 'VISIBILITY_REQUIRED' } });
+    await openNew(wrapper);
+    await type(wrapper, 'Nuevo');
+    await send(wrapper);
+    expect(dialog(wrapper).get('.notice').text()).toBe(es.errors.VISIBILITY_REQUIRED);
+    await wrapper.setProps({ catalog });
+    expect(dialog(wrapper).find('.notice').exists()).toBe(false);
+    expect(dialog(wrapper).get('[data-part="audience-error"]').text()).toBe(es.errors.VISIBILITY_REQUIRED);
+  });
+
   it('keeps what was typed and says a refusal where it belongs', async () => {
     const { wrapper, submit } = make({ outcome: { ok: false, code: 'COMPONENT_GROUP_NAME_TAKEN' } });
     await openNew(wrapper);
@@ -218,6 +239,22 @@ describe('the dialog of a component', () => {
     expect(dialog(wrapper).get('[data-part="audience-sentence"]').text()).toBe(copy.component.seenWithGroup);
     await send(wrapper);
     expect(submit).toHaveBeenLastCalledWith({ kind: 'component.change', id: 'c3', body: { name: 'Correo', groupId: 'g1' } });
+  });
+
+  it('changes one without a group that nobody sees without asking who sees it', async () => {
+    const { wrapper, submit } = make();
+    await pick(wrapper, component(wrapper, 'Correo'), 'component-menu', 'edit-component');
+    await type(wrapper, 'Correos');
+    await send(wrapper);
+    expect(submit).toHaveBeenCalledWith({ kind: 'component.change', id: 'c3', body: { name: 'Correos', groupId: null, visibility: only() } });
+  });
+
+  it('says a refusal about who sees it when the question is not on screen', async () => {
+    const { wrapper } = make({ catalog: { ...catalog, widgets: [agilice] }, outcome: { ok: false, code: 'VISIBILITY_REQUIRED' } });
+    await pick(wrapper, component(wrapper, 'Ingreso'), 'component-menu', 'move-component');
+    await dialog(wrapper).get('select').setValue('');
+    await send(wrapper);
+    expect(dialog(wrapper).get('.notice').text()).toBe(es.errors.VISIBILITY_REQUIRED);
   });
 
   it('says a taken name beside the name', async () => {

@@ -51,12 +51,14 @@ const beside = (codes: readonly string[]): string | undefined => (dialog.code.va
 const nameError = computed(() => invalidName.value ?? beside(NAME_CODES));
 const AUDIENCE_COPY = { CHOICE: 'shirase.components.audience.choose', WIDGET: 'shirase.components.audience.pickWidget' } as const;
 const audienceMessage = computed(() => (invalidAudience.value === undefined ? beside(AUDIENCE_CODES) : t(AUDIENCE_COPY[invalidAudience.value])));
-const general = computed(() => (dialog.code.value === undefined || [...NAME_CODES, ...AUDIENCE_CODES].includes(dialog.code.value) ? undefined : dialog.code.value));
+// Without the question on screen there is no field to say it beside.
+const besideFields = computed(() => (group.value === '' && mode.value === 'ASK' ? [...NAME_CODES, ...AUDIENCE_CODES] : NAME_CODES));
+const general = computed(() => (dialog.code.value === undefined || besideFields.value.includes(dialog.code.value) ? undefined : dialog.code.value));
 
 async function save(): Promise<void> {
   const cleaned = cleanName(name.value);
   invalidName.value = cleaned.ok ? undefined : t(cleaned.reason === 'EMPTY' ? 'config.name.empty' : 'config.name.tooLong');
-  invalidAudience.value = group.value === '' ? audienceError(mode.value, audience.value) : undefined;
+  invalidAudience.value = group.value === '' ? audienceError(mode.value, audience.value, stored.value) : undefined;
   if (!cleaned.ok || invalidAudience.value !== undefined) return;
   const text = description.value.trim();
   const visibility = group.value === '' ? audienceRequest(mode.value, audience.value, stored.value) : undefined;

@@ -52,8 +52,12 @@ export function audienceOf(stored?: ComponentVisibility): Audience {
 
 export type AudienceError = 'CHOICE' | 'WIDGET';
 
-export function audienceError(mode: AudienceMode, audience: Audience): AudienceError | undefined {
-  if (mode !== 'ASK') return undefined;
+/** One that nobody sees stays so while nothing is chosen: changing its name must not force it on somebody. */
+const leftUnseen = (audience: Audience, stored?: ComponentVisibility): stored is ComponentVisibility =>
+  audience.choice === undefined && stored?.kind === 'SOME' && stored.widgets.length === 0;
+
+export function audienceError(mode: AudienceMode, audience: Audience, stored?: ComponentVisibility): AudienceError | undefined {
+  if (mode !== 'ASK' || leftUnseen(audience, stored)) return undefined;
   if (audience.choice === undefined) return 'CHOICE';
   return audience.choice === 'SOME' && audience.selected.length === 0 ? 'WIDGET' : undefined;
 }
@@ -65,7 +69,7 @@ const refOf = (key: string): ComponentWidgetRef => {
 
 /** What the request says. `undefined` leaves it to the API: a new one that was not asked gets the only widget, or none. */
 export function audienceRequest(mode: AudienceMode, audience: Audience, stored?: ComponentVisibility): ComponentVisibility | undefined {
-  if (mode !== 'ASK') return stored;
+  if (mode !== 'ASK' || leftUnseen(audience, stored)) return stored;
   return audience.choice === 'ALL' ? { kind: 'ALL' } : { kind: 'SOME', widgets: audience.selected.map(refOf) };
 }
 

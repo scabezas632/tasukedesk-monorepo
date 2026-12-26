@@ -64,6 +64,13 @@ describe('the question of who sees it (ADR-0173 §3)', () => {
     expect(audienceRequest('NONE', audienceOf(only()), only())).toEqual(only());
   });
 
+  it('leaves one that nobody sees as it is while nothing is chosen', () => {
+    expect(audienceError('ASK', audienceOf(only()), only())).toBeUndefined();
+    expect(audienceRequest('ASK', audienceOf(only()), only())).toEqual(only());
+    expect(audienceError('ASK', { choice: 'SOME', selected: [] }, only())).toBe('WIDGET');
+    expect(audienceError('ASK', { choice: undefined, selected: [] }, only(agilice))).toBe('CHOICE');
+  });
+
   it('knows when a change shows it to more widgets', () => {
     expect(addsWidgets(only(ibuilder), { choice: 'SOME', selected: [widgetKey(ibuilder), widgetKey(agilice)] })).toBe(true);
     expect(addsWidgets(only(ibuilder), { choice: 'ALL', selected: [] })).toBe(true);

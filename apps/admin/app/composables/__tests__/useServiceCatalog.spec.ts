@@ -61,7 +61,7 @@ describe('the components of Shirase', () => {
     expect(toasts.value).toEqual([]); // the new place is said by the screen
   });
 
-  it.each(['CONCURRENT_MODIFICATION', 'COMPONENT_GROUP_NOT_FOUND', 'SERVICE_COMPONENT_NOT_FOUND', 'WIDGET_NOT_AVAILABLE'])('reads again after %s', async (code) => {
+  it.each(['CONCURRENT_MODIFICATION', 'COMPONENT_GROUP_NOT_FOUND', 'SERVICE_COMPONENT_NOT_FOUND', 'WIDGET_NOT_AVAILABLE', 'VISIBILITY_REQUIRED'])('reads again after %s', async (code) => {
     api.mockRejectedValueOnce(failure(code));
     expect(await useServiceCatalog().submit({ kind: 'component.remove', id: 'c1' })).toEqual({ ok: false, code });
     expect(api).toHaveBeenCalledWith('/api/service-components/c1', { method: 'DELETE' });
