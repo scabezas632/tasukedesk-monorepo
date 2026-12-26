@@ -1,0 +1,306 @@
+# ADR-0173: Comunicados y estado del servicio
+
+- Estado: Propuesta
+- Implementación: Pendiente (el ADR no está aceptado)
+- Fecha: 2026-12-26
+- Pedido por el dueño del producto, 2026-12-26: dejar por escrito, como propuesta, una tercera aplicación junto a Desk y
+  Dojo que sirva a cualquier empresa y a cualquier herramienta de monitoreo. Ese día aprobó también el reparto: Desk
+  responde, Dojo enseña y esta aplicación avisa de incidentes y mantenciones. Las novedades del producto van en Dojo
+  ([ADR-0174](0174-novedades-y-recorridos-guiados.md)). El resto lo propone este ADR y está por confirmar; lo que necesita
+  una decisión suya está en «Preguntas abiertas».
+- Modificaría, al aceptarse:
+  - [ADR-0170](0170-academia-para-clientes.md) (§8: el selector suma una tercera aplicación; §9: un rol más por producto)
+  - [ADR-0017](0017-roles-y-permisos.md) (roles)
+  - [ADR-0076](0076-respuesta-comun-a-tickets-relacionados.md) (§3: un tercer grupo para la respuesta común)
+  - [ADR-0107](0107-rediseno-del-widget-marca-propia-con-ritmo-de-caso.md) (§6: el inicio del widget)
+  - [ADR-0126](0126-actor-de-integracion.md) (el actor de integración sin un producto, solo en la etapa 2)
+  - [ADR-0163](0163-marca-y-paginas-publicas.md) (§2: una página pública más, solo en la etapa 3)
+- Relacionada con: [ADR-0016](0016-api-first-y-consumidores.md) (API y SDK),
+  [ADR-0021](0021-outbox-y-auditoria-desde-la-fase-1.md) (eventos y auditoría),
+  [ADR-0030](0030-workspace-multi-tenant.md) (organizaciones),
+  [ADR-0032](0032-contactos-resolucion-y-administracion.md) (contactos y empresas),
+  [ADR-0037](0037-slack-opcional-y-panel-como-espacio-de-trabajo-completo.md) (el panel alcanza sin integraciones),
+  [ADR-0116](0116-grupos-de-productos-en-el-widget.md) (grupos de productos)
+
+**En resumen:** el equipo publica un comunicado (un incidente o una mantención) y el cliente lo ve en el widget antes de
+escribir. Desk agrupa los tickets de ese incidente para responderlos juntos. Una herramienta de monitoreo
+puede preparar el borrador, pero lo publica una persona.
+
+| Tema | Propuesta |
+|---|---|
+| Principio | Tasuke comunica, no monitorea (§1) |
+| Qué se afecta | Componentes con el nombre que reconoce el cliente, definidos por cada producto (§3) |
+| Dónde se ve | En el widget; más adelante, en una página pública opcional (§4 y §8) |
+| Tickets | Se vinculan al comunicado y se responden con la respuesta común (§5) |
+| Monitoreo | Una conexión por herramienta, no una por servicio (§6) |
+| Qué servicio es de qué componente | Una tabla en el panel (§7) |
+
+## Contexto
+
+Desk atiende al cliente que ya tiene un problema, y Dojo le permite resolverlo solo. Falta avisarle antes de que pregunte.
+Cuando un producto se cae, decenas de clientes abren un ticket por lo mismo (ADR-0076, «Contexto»). La respuesta común
+ayuda después, cuando esos tickets ya existen.
+
+Dos condiciones dan forma a la propuesta:
+
+- **Tiene que servir a cualquier empresa.** Tasuke no puede depender de una herramienta de monitoreo ni conocer los
+  sistemas de quien lo usa.
+- **Una empresa puede tener muchos servicios.** iBuilder, por ejemplo, tiene más de 30 API, y algunas pueden servir a varios
+  productos. Mostrarlas una por una no le dice nada al cliente y expone la arquitectura interna.
+
+Lo que ya existe y se reutiliza: el widget y sus grupos (ADR-0116), la marca (ADR-0163), las empresas (ADR-0032), la
+respuesta común (ADR-0076), el selector de aplicación con un rol por aplicación (ADR-0170) y el actor de integración
+(ADR-0126).
+
+## Decisión
+
+Los nombres marcados *(propuesto)* no existen en el código.
+
+### 1. Tasuke comunica, no monitorea
+
+- Tasuke no consulta servicios, no mide disponibilidad y no decide si algo está caído. Conoce productos, componentes y
+  comunicados.
+- **Todo funciona sin integraciones** (ADR-0037): una persona puede crear, publicar y cerrar un comunicado desde el panel.
+- **La aplicación se llama «Tasuke Shirase»** *(propuesto)*: *shirase* (知らせ) es «aviso» o «noticia». Como «Dojo», el
+  nombre vive solo en el panel. El cliente ve «Estado del servicio».
+- **Se dice «comunicado»** (`Bulletin` *(propuesto)*, en el contexto `bulletins`) y no «aviso», porque «aviso» ya nombra
+  los avisos del sistema al cliente (ADR-0053, ADR-0085) y las notificaciones a los agentes.
+
+### 2. El comunicado
+
+| Tipo | Etapas | Para qué |
+|---|---|---|
+| Incidente | Investigando → Identificado → En observación → Resuelto | Algo falla ahora |
+| Mantención | Programada → En curso → Terminada | Un corte previsto, con inicio y fin |
+
+- **Contenido:** título, texto, componentes afectados y a quién le llega. Un incidente dice además, por componente, si está
+  «Con problemas» o «Caído».
+- **Nace como borrador.** Solo lo publicado llega al cliente. Un borrador se puede descartar.
+- **Cada actualización se suma a las anteriores,** con su hora. Corregir una ya publicada la marca como «Editada» y queda
+  en la auditoría.
+- **Las etapas no son obligatorias en orden.** Un incidente puede pasar de «Investigando» a «Resuelto», y uno en
+  observación puede volver a «Investigando».
+- **Una mantención no cambia de etapa sola.** Al llegar la hora, el panel lo recuerda a quien publica.
+- **A quién le llega:** a todos los clientes de los productos afectados o solo a algunas empresas. Un contacto sin empresa
+  ve solo los que son para todos.
+- **Antes de publicar, el panel muestra dónde se verá:** productos, componentes y empresas. No hay ventana para deshacer:
+  un comunicado equivocado se corrige o se cierra.
+
+### 3. Componentes con el nombre del cliente
+
+- Un componente (`ServiceComponent` *(propuesto)*) pertenece a un producto y tiene nombre, descripción opcional y orden:
+  «Facturación», «Documentos», «Ingreso».
+- **Se nombran por lo que el cliente hace, no por el servicio técnico.** El panel recomienda entre 5 y 10 por producto y
+  admite hasta 30 *(propuesto)*.
+- **Su estado sale de los comunicados publicados.** Sin ninguno abierto dice «Operativo», que significa «sin problemas
+  informados», no «medido».
+- Un comunicado puede afectar componentes de varios productos. Es uno solo, con las mismas actualizaciones para todos.
+- Un componente en uso se archiva, no se elimina.
+
+### 4. Qué ve el cliente en el widget
+
+```
+abre la ayuda → ve el comunicado → «Me pasa lo mismo»   (no abre un ticket)
+                                 → «Abrir consulta»     (el ticket nace vinculado)
+```
+
+- **Aparece en el inicio y al empezar una consulta nueva,** arriba del formulario. Los incidentes van antes que las
+  mantenciones.
+- **Nunca bloquea.** No hay un paso obligatorio, y «Enviar» sigue visible, igual que con las sugerencias (ADR-0170 §4).
+- **«Me pasa lo mismo»** registra al contacto una sola vez en un incidente abierto. El equipo ve a cuántos afecta sin
+  recibir un ticket de cada uno. No le promete una respuesta: el widget dice que siga el estado ahí.
+- **Al resolverse** sigue visible 24 horas *(propuesto)* como «Resuelto».
+- **En el widget de un grupo** se ven los de sus productos, cada uno una vez y sin nombrar el producto (ADR-0116 §6). Por
+  eso el nombre del componente tiene que entenderse solo.
+- **Un producto puede construir su propio cartel** con la misma información, desde `/v1` y `@tasuke/sdk` (ADR-0016).
+
+### 5. El vínculo con los tickets
+
+- La mesa de ayuda dueña de un ticket lo vincula a un comunicado, desde el ticket o desde el comunicado. Este ofrece los
+  tickets abiertos desde el inicio del incidente, sin marcar ninguno.
+- **Es un vínculo propio, no el de «relacionado».** Ese une dos tickets del mismo producto y pide elegir uno principal
+  (ADR-0076 §1). Un incidente puede tocar varios productos y no tiene un ticket principal.
+- **La respuesta común suma un grupo:** los tickets de un producto vinculados a un comunicado. Rigen las reglas de
+  ADR-0076: el agente ve y elige los destinatarios, hay hasta 200 por envío y cada uno pasa por `ReplyToCustomer`. Si hay
+  tickets de varios productos, se envía una por producto.
+- **Un comunicado nunca responde, cierra ni cambia un ticket,** ni pausa su SLA. Al resolverlo, el panel recuerda cuántos
+  tickets vinculados siguen abiertos.
+
+### 6. La conexión con el monitoreo
+
+New Relic, Datadog, Grafana y Alertmanager (Prometheus) pueden enviar un `POST` cuando una alerta se dispara. Tasuke recibe
+esa señal; no consulta a la herramienta.
+
+- **Una conexión por herramienta, no una por servicio.** Es de la organización, porque un servicio puede afectar a varios
+  productos. Las claves de API actuales son de un producto, así que esta credencial es nueva.
+- **La credencial solo sirve para enviar señales:** no lee ni publica nada. Se muestra una vez, se guarda como hash y se
+  puede rotar o revocar. Viaja en la cabecera `X-Monitoring-Key` *(propuesto)*, distinta de la de las claves de API.
+- **Cada señal dice tres cosas:** qué alerta es, si se disparó o se recuperó, y qué servicios afecta.
+
+`POST /v1/monitoring/signals` *(propuesto)*, con las variables de Datadog como ejemplo:
+
+```json
+{
+  "externalId": "$ALERT_CYCLE_KEY",
+  "signal": "$ALERT_TRANSITION",
+  "services": ["$TAGS[service]"]
+}
+```
+
+**Cómo se traduce cada herramienta**
+
+| Herramienta | Identificador | Se disparó | Se recuperó |
+|---|---|---|---|
+| [New Relic](https://docs.newrelic.com/docs/alerts/get-notified/custom-variables-alert-event-workflows/) | `issueId` | `ACTIVATED` | `CLOSED` |
+| [Datadog](https://docs.datadoghq.com/integrations/webhooks/) | `$ALERT_CYCLE_KEY` | `Triggered`, `Re-Triggered` | `Recovered` |
+| [Grafana](https://grafana.com/docs/grafana/latest/alerting/configure-notifications/manage-contact-points/integrations/webhook-notifier/) | `groupKey` | `firing` | `resolved` |
+| [Alertmanager](https://prometheus.io/docs/alerting/latest/configuration/) | `groupKey` | `firing` | `resolved` |
+
+- **Dos formatos de entrada:** el propio, para toda herramienta que permita editar el cuerpo, y el original de Alertmanager
+  y Grafana, que comparten los campos necesarios. En el segundo, la conexión define qué etiqueta nombra al servicio.
+- **Una palabra desconocida no crea nada.** La conexión muestra las últimas señales ignoradas y el motivo.
+
+**Qué pasa al recibir una señal**
+
+| Señal | Sin incidente abierto para esos componentes | Con un borrador o un incidente publicado |
+|---|---|---|
+| Se disparó | Crea un borrador y avisa a quien publica | Se suma al más reciente; sugiere componentes si trae otros |
+| Se recuperó | No hace nada | Con todas recuperadas: el borrador dice «Recuperado»; el publicado sugiere «En observación» |
+
+- **Una máquina nunca publica ni cierra.** Una falsa alarma ante todos los clientes cuesta más que unos minutos de demora.
+- **Repetir una señal no duplica.** El identificador vale para esa conexión mientras el comunicado siga abierto. `groupKey`
+  nombra al grupo de alertas y no a cada caída, así que después de cerrarlo una señal nueva abre otro borrador.
+- **Un borrador recuperado que nadie publicó se descarta solo** a las 24 horas *(propuesto)* y queda en el historial.
+- **Lo que llega es un dato sin confianza y es interno.** El panel lo muestra como texto simple junto al borrador, nunca lo
+  copia al texto para el cliente y no lo escribe en los registros.
+- **Resguardos:** límite de tamaño y de ritmo por conexión, y el mismo 401 genérico para toda credencial que no sirve. La
+  señal se guarda y se procesa aparte.
+- **El actor es `INTEGRATION`** (ADR-0126), con un cambio: hoy lleva siempre un producto y solo existe para Linear. Una señal
+  puede tocar varios productos, o ninguno mientras el servicio no esté asignado.
+
+### 7. De qué componente es cada servicio
+
+Tasuke no lo adivina: lo dice una tabla de la organización. Un servicio puede ir a varios componentes, y un componente
+puede reunir varios servicios. Con nombres de ejemplo:
+
+| Servicio, como llega en la señal | Componentes |
+|---|---|
+| `invoices-api` | Facturación |
+| `payments-api` | Facturación |
+| `auth-api` | Ingreso, Facturación, Documentos |
+
+- **Un servicio sin asignar no se pierde:** crea un borrador «Sin componente». Quien lo atiende elige los componentes y
+  puede guardar esa elección en la tabla, que así se completa con el uso.
+- **La tabla sugiere, no decide el impacto.** Una API lenta puede no notarse. Quien publica confirma los componentes y si
+  están «Con problemas» o «Caídos».
+- El administrador de la organización edita toda la tabla. El de un producto, solo las asignaciones a sus componentes.
+- **El nombre técnico nunca llega al cliente,** ni en el widget ni en la API para clientes.
+
+### 8. La página pública de estado
+
+- Es opcional por producto y está apagada por defecto. Muestra los componentes con su estado, los comunicados abiertos y el
+  historial de 90 días *(propuesto)*.
+- Muestra solo comunicados para todos los clientes. Uno dirigido a ciertas empresas nunca aparece.
+- **No recoge nada,** igual que las páginas públicas de la academia (ADR-0170 §2). Usa la marca del producto (ADR-0163) y la
+  dirección para clientes (ADR-0170 §8).
+- **Si vive en la misma instalación, una caída total también se la lleva.** Sirve para fallas parciales. Dónde alojarla se
+  decide antes de la etapa 3 (pregunta abierta 3).
+
+### 9. Quién hace qué
+
+| Acción | Rol en Desk | Publicador *(propuesto)* | Admin. producto |
+|---|---|---|---|
+| Ver los comunicados y borradores | ✅ | ✅ | ✅ |
+| Crear un borrador | ✅, salvo Lector | ✅ | ✅ |
+| Publicar, actualizar y cerrar | ❌ | ✅ | ✅ |
+| Definir componentes y encender la página pública | ❌ | ❌ | ✅ |
+
+- **Un solo rol nuevo.** Quien escribe también publica: un incidente a la madrugada no puede esperar a una segunda persona.
+- Para publicar hace falta el permiso en **todos** los productos afectados.
+- Las conexiones de monitoreo son del administrador de la organización.
+- El rol va en una lista aparte, como `knowledgeMemberships` (ADR-0170 §9). Quien solo tiene este rol ve cuántos tickets hay
+  vinculados, nunca los tickets.
+- **En la auditoría** quedan publicar, actualizar, corregir, cerrar, cambiar la tabla y crear, rotar o revocar una conexión.
+
+### 10. Reglas de oro y datos personales
+
+- **Regla 1:** un comunicado se muestra donde el cliente mira, como un artículo de la academia. No sale por el puerto de
+  salida ni lleva contenido de un ticket, así que la regla no cambia. Enviarlo por correo sí la tocaría y queda fuera.
+- **Reglas 2 y 7:** las señales, los nombres de servicios y los borradores son internos. Lo que Tasuke escriba en Slack o en
+  una notificación sobre un comunicado no lleva datos de clientes, solo cantidades.
+- **Regla 3:** la conexión es un adaptador con un actor identificado, y solo prepara borradores.
+- **«Me pasa lo mismo»** guarda contacto, comunicado y fecha. Quiénes son lo ve solo la mesa de ayuda; los demás ven la
+  cantidad. Se borra 90 días después del cierre *(propuesto)* o con los datos de esa persona. No es un evento, porque ni el
+  outbox ni la auditoría se purgan.
+
+### 11. Etapas
+
+| Etapa | Entrega | Condición para empezar |
+|---|---|---|
+| 1. Comunicados | La aplicación, los componentes, el widget, «Me pasa lo mismo» y el vínculo con los tickets | Los tickets de producción muestran que varios clientes escriben por la misma falla |
+| 2. Monitoreo | La conexión, los dos formatos y la tabla de servicios | La etapa 1 usada en incidentes reales |
+| 3. Página pública | §8 | Un producto que la pida, y decidido dónde se aloja |
+
+Cada etapa sirve sola. La 1 funciona en cualquier empresa sin conectar nada.
+
+## Consecuencias
+
+**A favor**
+- El cliente se entera antes de escribir, y una caída genera menos tickets repetidos.
+- La mesa de ayuda sabe a cuántos afecta un incidente y les responde juntos.
+- Cambiar de herramienta de monitoreo no toca el núcleo: cambia una conexión.
+- El nombre que ve el cliente lo decide soporte, sin pedirle cambios a infraestructura.
+
+**En contra**
+- Alguien tiene que publicar y actualizar. Un incidente sin actualizaciones durante horas genera más desconfianza que no avisar.
+- «Operativo» puede ser falso si nadie informó el problema.
+- Suma un contexto, una aplicación, un rol, una credencial y pantallas.
+- La tabla de servicios se mantiene a mano. Un servicio renombrado vuelve a llegar «Sin componente».
+- Una herramienta externa necesita que la API sea accesible desde internet. Una instalación cerrada solo recibe señales de
+  su propia red.
+- Si Tasuke comparte infraestructura con los productos, una caída grande puede dejar sin comunicado justo cuando más falta.
+
+## Alternativas consideradas
+
+- **Que Tasuke monitoree los servicios.** Descartada: ya hay herramientas para eso, y ataría el producto a los sistemas de
+  cada empresa.
+- **Un adaptador por herramienta.** Descartada para empezar: el formato propio cubre a las que permiten editar el cuerpo. Se
+  puede sumar uno sin tocar el núcleo.
+- **Publicar solo lo que dice el monitor.** Descartada: una falsa alarma llegaría a todos, y un monitor no conoce el impacto
+  para el cliente.
+- **Un webhook por servicio, o la clave de API de cada producto.** Descartada: con decenas de servicios compartidos habría
+  que repetir la misma configuración muchas veces.
+- **Etiquetar cada alerta con su componente en la herramienta.** Descartada como regla: el nombre para el cliente quedaría
+  en manos de infraestructura. Quien lo prefiera puede enviarlo como nombre del servicio.
+- **Mostrar cada servicio en la página.** Descartada: el cliente no reconoce esos nombres, y expone la arquitectura.
+- **Contratar una página de estado.** Resuelve el alojamiento aparte, pero no conoce a los clientes, sus empresas ni sus
+  tickets, y no aparece en el widget. Una empresa que ya tiene una puede seguir usándola.
+- **Una sección «Comunicados» dentro de Desk.** Descartada, aunque es más barata: sin selector ni lista de roles aparte.
+  Obligaría a dar acceso a los tickets a quien solo publica, como producto o infraestructura.
+
+## Fuera de alcance
+
+- Novedades del producto y recorridos guiados: van en ADR-0174.
+- Suscripción por correo a los comunicados. Toca la regla de oro 1 y pide su propia decisión.
+- Webhooks salientes para otros sistemas, que ya están en el backlog de [08](../08-roadmap.md).
+- Porcentaje de disponibilidad: Tasuke no mide, así que no puede informarlo.
+- Crear un comunicado desde una automatización, desde Slack o desde un cliente MCP.
+- Comunicados en varios idiomas.
+
+## Por comprobar antes de la etapa 2
+
+La tabla de §6 sale de la documentación de cada herramienta, leída el 2026-12-26. Falta probarlo con una cuenta real:
+
+- Si New Relic también envía la notificación al cerrar un issue. La página leída da el estado `CLOSED`, pero no dice cuándo
+  se envía.
+- Desde qué versión Alertmanager permite editar el cuerpo. Su
+  [registro de cambios](https://raw.githubusercontent.com/prometheus/alertmanager/main/CHANGELOG.md) apunta a la 0.32.0.
+- Que un solo lector sirva para los formatos originales de Alertmanager y Grafana.
+
+## Preguntas abiertas
+
+1. **¿Queda el nombre «Tasuke Shirase»?** Es el que se usa mientras tanto. Falta revisar los registros de marcas, igual que
+   con «Dojo».
+2. **¿Con qué producto se empieza?** Se propone uno solo, elegido con los datos de la condición de la etapa 1.
+3. **¿Dónde se aloja la página pública?** Las opciones son la misma instalación, con el límite de §8, o una copia estática en
+   otra infraestructura. Hace falta antes de la etapa 3, no de la 1.
