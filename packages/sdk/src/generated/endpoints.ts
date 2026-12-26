@@ -78,6 +78,12 @@ import type {
   BindMcpSignInRequest,
   BrandOptions,
   BulkCustomFieldAdoptionResult,
+  Bulletin,
+  BulletinBoard,
+  BulletinCreated,
+  BulletinPage,
+  BulletinSaved,
+  BulletinsClosedParams,
   CannedResponseAttachment,
   CannedResponseCreated,
   CannedResponseHistory,
@@ -88,6 +94,7 @@ import type {
   CannedResponsesOfferedParams,
   ChangeArticleRequest,
   ChangeArticleReviewRequest,
+  ChangeBulletinRequest,
   ChangeCustomFieldRequest,
   ChangeKnowledgeSettingsRequest,
   ChangeLearningPathRequest,
@@ -158,9 +165,11 @@ import type {
   ContactArticleReadingList,
   ContactDirectoryListParams,
   ContactList,
+  CorrectBulletinUpdateRequest,
   CreateApiKeyRequest,
   CreateArticleRequest,
   CreateAutomationRuleRequest,
+  CreateBulletinRequest,
   CreateCannedResponseRequest,
   CreateCompanyRequest,
   CreateComponentGroupRequest,
@@ -197,6 +206,7 @@ import type {
   CustomerOpenTickets,
   CustomerTicketList,
   CustomerTopicList,
+  DescribeBulletinRequest,
   DiscardTicketRequest,
   EnableJustInTimeRequest,
   EscalateTicketRequest,
@@ -311,6 +321,7 @@ import type {
   PersonalAccessTokensListParams,
   PersonalAccessTokensOwnListParams,
   PersonalAccessTokensSetting,
+  PostBulletinUpdateRequest,
   Product,
   ProductAgentList,
   ProductAgentsListParams,
@@ -391,6 +402,7 @@ import type {
   SatisfactionSurveySettings,
   SaveArticleDraftRequest,
   SaveArticleTranslationRequest,
+  SaveBulletinDraftRequest,
   SaveExamRequest,
   SaveLearningPathRequest,
   SaveZendeskImportSetupRequest,
@@ -1396,6 +1408,329 @@ export const authSignInOptionsOf = async (params?: AuthSignInOptionsOfParams, op
     method: 'GET'
 
 
+  }
+);}
+
+
+
+export const getBulletinsBoardUrl = () => {
+
+
+
+
+  return `/v1/bulletins`
+}
+
+export const bulletinsBoard = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<BulletinBoard> => {
+
+  return tasukeFetch<BulletinBoard>(getBulletinsBoardUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getBulletinsCreateUrl = () => {
+
+
+
+
+  return `/v1/bulletins`
+}
+
+export const bulletinsCreate = async (createBulletinRequest: CreateBulletinRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<BulletinCreated> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<BulletinCreated>(getBulletinsCreateUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(createBulletinRequest)
+  }
+);}
+
+
+
+export const getBulletinsClosedUrl = (params?: BulletinsClosedParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/v1/bulletins/closed?${stringifiedParams}` : `/v1/bulletins/closed`
+}
+
+export const bulletinsClosed = async (params?: BulletinsClosedParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<BulletinPage> => {
+
+  return tasukeFetch<BulletinPage>(getBulletinsClosedUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getBulletinsReadUrl = (id: string,) => {
+
+
+
+
+  return `/v1/bulletins/${encodeURIComponent(String(id))}`
+}
+
+export const bulletinsRead = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<Bulletin> => {
+
+  return tasukeFetch<Bulletin>(getBulletinsReadUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getBulletinsChangeUrl = (id: string,) => {
+
+
+
+
+  return `/v1/bulletins/${encodeURIComponent(String(id))}`
+}
+
+export const bulletinsChange = async (id: string,
+    describeBulletinRequest: DescribeBulletinRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<BulletinSaved> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<BulletinSaved>(getBulletinsChangeUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(describeBulletinRequest)
+  }
+);}
+
+
+
+export const getBulletinsDiscardUrl = (id: string,) => {
+
+
+
+
+  return `/v1/bulletins/${encodeURIComponent(String(id))}/discard`
+}
+
+export const bulletinsDiscard = async (id: string,
+    changeBulletinRequest: ChangeBulletinRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<void>(getBulletinsDiscardUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(changeBulletinRequest)
+  }
+);}
+
+
+
+export const getBulletinsSaveDraftUrl = (id: string,) => {
+
+
+
+
+  return `/v1/bulletins/${encodeURIComponent(String(id))}/draft`
+}
+
+export const bulletinsSaveDraft = async (id: string,
+    saveBulletinDraftRequest: SaveBulletinDraftRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<BulletinSaved> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<BulletinSaved>(getBulletinsSaveDraftUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(saveBulletinDraftRequest)
+  }
+);}
+
+
+
+export const getBulletinsPublishUrl = (id: string,) => {
+
+
+
+
+  return `/v1/bulletins/${encodeURIComponent(String(id))}/publish`
+}
+
+export const bulletinsPublish = async (id: string,
+    changeBulletinRequest: ChangeBulletinRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<BulletinSaved> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<BulletinSaved>(getBulletinsPublishUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(changeBulletinRequest)
+  }
+);}
+
+
+
+export const getBulletinsPostUrl = (id: string,) => {
+
+
+
+
+  return `/v1/bulletins/${encodeURIComponent(String(id))}/updates`
+}
+
+export const bulletinsPost = async (id: string,
+    postBulletinUpdateRequest: PostBulletinUpdateRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<BulletinSaved> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<BulletinSaved>(getBulletinsPostUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(postBulletinUpdateRequest)
+  }
+);}
+
+
+
+export const getBulletinsCorrectUrl = (id: string,
+    updateId: string,) => {
+
+
+
+
+  return `/v1/bulletins/${encodeURIComponent(String(id))}/updates/${encodeURIComponent(String(updateId))}`
+}
+
+export const bulletinsCorrect = async (id: string,
+    updateId: string,
+    correctBulletinUpdateRequest: CorrectBulletinUpdateRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<BulletinSaved> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<BulletinSaved>(getBulletinsCorrectUrl(id,updateId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(correctBulletinUpdateRequest)
   }
 );}
 
