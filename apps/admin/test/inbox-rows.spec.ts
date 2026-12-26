@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import { message } from './support/messages';
-import { seedWorkspace, signIn } from './support/seed';
+import { neverClosing, seedWorkspace, signIn } from './support/seed';
 import type { Workspace } from './support/seed';
 
 /** Geometry of the inbox list that unit tests cannot prove: the lead column of the box, its hit area, and the one-line rows and folded filters beside an open ticket (DESIGN.md, «Rows»). */
@@ -292,6 +292,7 @@ test.describe('the list while it loads for the first time', () => {
   ] as const) {
     test(`keeps the frame of ${name}: nothing moves when the rows arrive, and the placeholders are as tall as they are`, async ({ page }) => {
       const world = await seedWorkspace();
+      await neverClosing(world); // off working hours the deadline is longer and takes a line of its own on the smallest phone
       const [first] = await twoTickets(world);
       await world.openTicket({ body: 'Una duda sobre la exportación', subject: 'Exportar las obras a una planilla de cálculo con todos sus datos' }); // on a phone its subject takes the two lines it can have
       await page.setViewportSize({ width, height: 900 });
