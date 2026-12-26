@@ -36,4 +36,23 @@ describe('the widgets of an organization (ADR-0173 §3)', () => {
       { kind: 'PRODUCT', id: uuid(4), name: 'Mesa de Ayuda', products: ['Mesa de Ayuda'] },
     ]);
   });
+
+  it('reads one after the other: a write asks inside its transaction, which takes no two reads at once', async () => {
+    let open = 0;
+    let most = 0;
+    const reading = async <T>(value: T): Promise<T> => {
+      open += 1;
+      most = Math.max(most, open);
+      await Promise.resolve();
+      open -= 1;
+      return value;
+    };
+    const products = reader([product(1, 'Facturación')], 2);
+    const directory = new ProductsBulletinsWidgetDirectory(
+      { ...products, page: async (query) => reading(await products.page(query)) },
+      { findAll: () => reading([]) },
+    );
+    await directory.widgets();
+    expect(most).toBe(1);
+  });
 });

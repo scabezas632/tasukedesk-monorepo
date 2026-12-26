@@ -127,6 +127,9 @@ export interface Tenant {
   /** A product group of the tenant (ADR-0116), with the product as its member and one alias to `topicId`, created by the boss (its TENANT_ADMIN). */
   readonly productGroupId: string;
   readonly aliasId: string;
+  /** A component of the organization inside its group (ADR-0173 §3), both seen in the widget of the product group. */
+  readonly componentGroupId: string;
+  readonly serviceComponentId: string;
   /** A tag of the product (ADR-0091): the ticket has it (`tagIds`), and so has its company (a `company_tags` row, and the ticket's read field `companyTagIds`). */
   readonly tagId: string;
   /** An identity provider the tenant configured (ADR-0046), through which nobody signs in. */
@@ -247,6 +250,10 @@ export function twoTenantWorld(options: { readonly b?: WorldLocation } = {}) {
       await http.post(`/v1/product-groups/${productGroupId}/members`).set(boss).send({ productId: ids.productId }).expect(204);
       const aliasId = await created(http.post(`/v1/product-groups/${productGroupId}/aliases`).set(boss).send({ productId: ids.productId, topicId, label: `Canary Alias ${label}` }));
       await http.put(`/v1/product-groups/${productGroupId}/customer-identity`).set(boss).send({ issuer: groupIssuer, jwksUri: jwks(label) }).expect(204);
+      const componentGroupId = await created(
+        http.post('/v1/component-groups').set(boss).send({ name: `Canary System ${label}`, visibility: { kind: 'SOME', widgets: [{ kind: 'PRODUCT_GROUP', id: productGroupId }] } }),
+      );
+      const serviceComponentId = await created(http.post('/v1/service-components').set(boss).send({ name: `Canary Component ${label}`, groupId: componentGroupId }));
       const groupCustomer = async (): Promise<Headers> => ({ 'group-key': productGroupId, Authorization: `Bearer ${await customerToken(groupIssuer)}` });
       const ticketId = await created(http.post('/v1/tickets').set(await customer()).send({ subject: `Canary Subject ${label}`, body: `Canary body of ${label}` }));
       // The tag on the ticket and on its company, read field included (the dispatchers are stopped: its refresh runs here), so that a filter or a list that ignores the tenant finds them.
@@ -339,6 +346,8 @@ export function twoTenantWorld(options: { readonly b?: WorldLocation } = {}) {
         topicId,
         productGroupId,
         aliasId,
+        componentGroupId,
+        serviceComponentId,
         tagId,
         providerId: ids.providerId,
         mailboxId,
@@ -351,7 +360,7 @@ export function twoTenantWorld(options: { readonly b?: WorldLocation } = {}) {
           relatedTicketId, commonReplyId, articleId, articleImageId, articleVideoId, sendingVideoId, `Canary Article ${label}`, `Canary article summary of ${label}`, `Canary article text of ${label}`, learningPathId, `Canary Path ${label}`, `Canary path description of ${label}`, `Canary question of ${label}`, cannedResponseId, cannedResponseAttachmentId, signatureAttachmentId, `canary-${label.toLowerCase()}-logo.png`, detachedSignatureAttachmentId, `canary-${label.toLowerCase()}-old-logo.png`, automationRuleId, `Canary Rule ${label}`, `Canary rule note of ${label}`, `canary-${label.toLowerCase()}.pdf`, `Canary Quick Reply ${label}`, `Canary quick reply text of ${label}`, `Canary Related Subject ${label}`, `Canary related body of ${label}`, `Canary common reply of ${label}`,
           `Canary reason ${label}`, `Canary summary ${label}`,
           `Canary Product ${label}`, `Canary Help Desk ${label}`, `Canary Boss ${label}`, `Canary Bob ${label}`, `Canary Company ${label}`, `Canary Status ${label}`,
-          `Canary Topic ${label}`, `Canary Tag ${label}`, productGroupId, aliasId, `Canary Group ${label}`, `Canary Alias ${label}`, `Canary Subject ${label}`, `Canary body of ${label}`, `Canary Customer ${label}`, `canary.${label.toLowerCase()}@customer.example.com`,
+          `Canary Topic ${label}`, `Canary Tag ${label}`, productGroupId, aliasId, `Canary Group ${label}`, `Canary Alias ${label}`, componentGroupId, serviceComponentId, `Canary System ${label}`, `Canary Component ${label}`, `Canary Subject ${label}`, `Canary body of ${label}`, `Canary Customer ${label}`, `canary.${label.toLowerCase()}@customer.example.com`,
         ],
       };
     };

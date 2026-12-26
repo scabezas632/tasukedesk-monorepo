@@ -36,8 +36,8 @@ export const agentSchema = z
     displayName: z.string(),
     active: z.boolean(),
     platformAdmin: z.boolean(),
-    /** ADR-0173 §9: the role «Publicador» of Shirase, of the organization. */
-    bulletinPublisher: z.boolean(),
+    /** ADR-0173 §9: the role «Publicador» of Shirase, of the organization. Always answered; optional only for the clients written before it. */
+    bulletinPublisher: z.boolean().optional(),
     memberships: z.array(z.object({ productId: id, role: productRole })),
     /** ADR-0170 §9: the role in Dojo in each product. Always answered; optional in the schema only so that clients written before it keep compiling. */
     knowledgeMemberships: z.array(z.object({ productId: id, role: knowledgeRole })).optional(),
@@ -414,8 +414,8 @@ export const agentMeSchema = z
     id,
     displayName: z.string(),
     platformAdmin: z.boolean(),
-    /** ADR-0173 §9: the role «Publicador» of Shirase. */
-    bulletinPublisher: z.boolean(),
+    /** ADR-0173 §9: the role «Publicador» of Shirase, of the organization. Always answered; optional only for the clients written before it. */
+    bulletinPublisher: z.boolean().optional(),
     active: z.boolean(),
     memberships: z.array(z.object({ productId: id, role: productRole })),
     /** ADR-0170 §9: their role in Dojo in each product. Always answered; optional in the schema only so that clients written before it keep compiling. */

@@ -415,9 +415,14 @@ describe('searchAgentsRequestSchema', () => {
 });
 
 describe('the role Publicador on the wire (ADR-0173 §9)', () => {
-  it('is always told of an agent', () => {
+  it('is told of an agent and of who is calling, and what a client wrote before it still reads', () => {
     expect(agentSchema.parse({ ...anAgent, bulletinPublisher: true }).bulletinPublisher).toBe(true);
-    expect(agentSchema.safeParse({ ...anAgent, bulletinPublisher: undefined }).success).toBe(false);
+    // Optional for the clients written before it, as the roles in Dojo are.
+    expect(agentSchema.safeParse({ ...anAgent, bulletinPublisher: undefined }).success).toBe(true);
+    expect(agentSchema.safeParse({ ...anAgent, bulletinPublisher: 'yes' }).success).toBe(false);
+    const me = { kind: 'AGENT', id: ID, displayName: 'Ada', platformAdmin: false, active: true, memberships: [], teamIds: [], tenant: { id: PRODUCT, slug: 'acme', name: 'Acme Corp' } };
+    expect(meSchema.parse({ ...me, bulletinPublisher: true })).toMatchObject({ bulletinPublisher: true });
+    expect(meSchema.safeParse(me).success).toBe(true);
   });
 
   it('is an application the listing and the search filter by', () => {

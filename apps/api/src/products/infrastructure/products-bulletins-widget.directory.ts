@@ -12,7 +12,9 @@ export class ProductsBulletinsWidgetDirectory implements WidgetDirectory {
   ) {}
 
   async widgets(): Promise<readonly BulletinWidget[]> {
-    const [products, groups] = await Promise.all([this.allProducts(), this.groups.findAll()]);
+    // One after the other: a write asks inside its transaction, which these reads join.
+    const products = await this.allProducts();
+    const groups = await this.groups.findAll();
     const names = new Map(products.map((product) => [product.id, product.name]));
     const widgets: BulletinWidget[] = [
       ...products.filter((p) => p.active && p.customerIdentity !== null).map((p) => ({ kind: 'PRODUCT' as const, id: p.id, name: p.name, products: [p.name] })),

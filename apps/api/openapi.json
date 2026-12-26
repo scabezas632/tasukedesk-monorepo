@@ -1029,7 +1029,6 @@
           "displayName",
           "active",
           "platformAdmin",
-          "bulletinPublisher",
           "memberships",
           "identities",
           "invitation"
@@ -1221,7 +1220,6 @@
           "id",
           "displayName",
           "platformAdmin",
-          "bulletinPublisher",
           "active",
           "memberships",
           "teamIds",
