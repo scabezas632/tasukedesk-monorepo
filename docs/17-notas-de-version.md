@@ -12,7 +12,7 @@ sidebar:
 Cada versión se publica con un tag `vX.Y.Z` (ver [Versiones y publicación](16-versiones-y-publicacion.md)). Mientras
 Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; se indica siempre en su sección.
 
-## 0.40.0 — 2026-12-25
+## 0.40.0 — 2026-12-26
 
 Publicada desde la etiqueta `v0.40.0` (commit `PENDIENTE`). Las referencias de las imágenes y del chart están en
 «Artefactos», al final de esta sección.
@@ -25,33 +25,38 @@ bandejas cargan más al desplazarse. Sin migraciones ni variables obligatorias; 
 
 - **Academia para clientes** ([ADR-0170](adr/0170-academia-para-clientes.md)). Los clientes no ven ningún cambio hasta que el
   equipo publica artículos y el producto los muestra, en el widget o en una página propia.
-  - **Tasuke Dojo** es donde escribe el equipo; un selector en el menú pasa de Desk a Dojo. Un artículo lleva temas, tablas,
-    avisos, imágenes y videos, y tiene un borrador aparte de lo publicado, versiones, una persona a cargo y una fecha de
-    revisión.
+  - **Tasuke Dojo** es donde escribe el equipo; un selector en el menú pasa de Desk a Dojo. Un artículo se escribe sobre la
+    misma hoja que leerá el cliente. Lleva temas, tablas, avisos, imágenes y videos, y tiene un borrador aparte de lo
+    publicado, versiones, una persona a cargo y una fecha de revisión.
   - **Dos roles propios:** «Autor» escribe y «Editor» publica. Quien solo tiene uno de ellos nunca ve un ticket
     ([Roles y permisos](18-roles-y-permisos.md#tasuke-dojo)).
   - **Artículos sugeridos en «Nueva consulta»:** hasta tres, por el tema elegido y por lo que el cliente escribe. Nunca
     bloquean «Enviar consulta», y lo que el cliente no envía no se guarda.
   - **La academia dentro del producto,** con `<tasuke-academy>`: los artículos por tema, un buscador y rutas que los ordenan y
     guardan el avance de cada cliente.
-  - **Exámenes y certificados,** opcionales. Un certificado puede tener un enlace público, si lo permiten el producto y la
-    persona.
+  - **Exámenes y certificados,** opcionales. El examen se responde de a una pregunta, con un repaso antes de enviarlo. El
+    certificado se ve como uno impreso, con el logotipo y los colores del producto, y su administrador elige el encabezado,
+    el marco, la medalla, el título y la firma. Puede tener un enlace público, si lo permiten el producto y la persona: ahí
+    lleva un código QR que abre su página, para comprobar que es auténtico.
   - **Avance por empresa:** quien sigue la capacitación de su empresa ve qué completó o aprobó su gente, y cuándo. Nunca la
     nota ni los intentos.
-  - **En el ticket,** el agente ve qué artículos abrió el cliente en las 24 horas anteriores y puede enlazar uno en su
-    respuesta con «Insertar artículo».
-  - **Indicadores:** los editores ven cuántas veces se mostró, se abrió y sirvió cada artículo, y qué temas reciben tickets y
-    no tienen ninguno.
+  - **En Desk,** el agente ve junto al ticket qué artículos abrió el cliente en las 24 horas anteriores, y en su ficha de
+    Contactos, los últimos que abrió y si le sirvieron. En una respuesta puede enlazar uno con «Insertar artículo».
+  - **Indicadores:** los editores ven qué escribir, los temas que reciben tickets y no tienen artículo, y qué mejorar, los
+    artículos que no resuelven, terminan en un ticket o hay que revisar. También, cuántas veces se mostró, se abrió y sirvió
+    cada uno.
   - **Datos personales:** quien abre un artículo aparece en los Contactos del producto, y su administrador puede borrar desde
     ahí todo lo que la academia guarda de esa persona.
 - **Las bandejas cargan más al desplazarse** ([ADR-0171](adr/0171-las-bandejas-cargan-mas-al-desplazarse.md)). La bandeja, las
   derivaciones, el triage y cada columna del kanban ya no tienen un botón para ver más. La actualización de cada 30 segundos
   conserva todas las filas en pantalla; antes cortaba la lista en 150.
-- **«Agentes» ahora se llama «Personas»** y muestra el rol de cada persona en Desk o en Dojo.
+- **«Agentes» ahora se llama «Personas».** Cada persona aparece con todos sus roles, los de Desk y los de Dojo, y se busca por
+  nombre, por aplicación y por producto.
 - **Los correos se procesan sin releer la base.** Cada correo recibido leía todos los mensajes de la organización, y cada
   mensaje en un hilo de Slack, los hilos de su canal. Ahora usan los índices que ya existían.
-- **Correcciones del editor de respuestas.** En el teléfono se ajusta al ancho, los botones de sus paneles ya no se
-  superponen, y después de elegir en el menú «⋯» se sigue escribiendo en el texto.
+- **Correcciones del panel.** En el teléfono, el editor de respuestas se ajusta al ancho y los botones de sus paneles ya no se
+  superponen. Después de elegir en su menú «⋯» se sigue escribiendo en el texto. Y un diálogo que se vuelve a abrir enseguida
+  ya no se cierra solo.
 
 ### Cambios que rompen
 
@@ -59,7 +64,8 @@ Ninguno. `/v1` solo suma:
 
 - **Rutas:** las de `/v1/knowledge` (Tasuke Dojo) y las de `/v1/me` que usan el widget y la academia;
   `GET /v1/public/certificates/{code}`, `GET /v1/widget/tasuke-academy.js` y su dirección con versión,
-  `GET /v1/tickets/topic-counts`, y `PUT` y `DELETE` de `/v1/agents/{id}/knowledge-roles/{productId}`.
+  `GET /v1/tickets/topic-counts`, `POST /v1/agents/search`, y `PUT` y `DELETE` de
+  `/v1/agents/{id}/knowledge-roles/{productId}`.
 - **Campos:** `knowledgeMemberships`, opcional, en los agentes y en `GET /v1/me`; `suggestsArticles` en `GET /v1/me/form`; y lo
   que la academia tiene de un producto o de un tema, en los conteos previos a eliminarlos.
 - **Un filtro:** `application` en `GET /v1/agents`.

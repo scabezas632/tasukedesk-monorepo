@@ -3,12 +3,13 @@
 - Estado: Aceptada (2026-12-24)
 - Implementación: Parcial (las etapas 1, 2 y 3 están completas. De la 1: Tasuke Dojo en el panel, con el selector de
   aplicación y los roles Autor y Editor; los artículos con sus estados, versiones, temas, tablas, avisos, imágenes y
-  vigencia; las sugerencias del widget; lo que el agente ve de cada lectura y su borrado, y los indicadores. De la 2:
-  `<tasuke-academy>` con los artículos por tema, el buscador, «¿Te sirvió?» y el nombre de la academia; «Insertar
-  artículo» en la respuesta, con la dirección de la página; las rutas con el avance de cada cliente; los videos con su
-  almacén; el examen; el certificado en «Mis certificados», con su enlace público, y la dirección para clientes, que por
-  ahora sirve solo las páginas de los certificados. De la 3: «Avance de tu empresa», por persona y por ruta y artículo.
-  Faltan las etapas 4 y 5)
+  vigencia; las sugerencias del widget; lo que el agente ve de cada lectura, junto al ticket y en la ficha del contacto, y
+  su borrado, y los indicadores, con qué escribir y qué mejorar. De la 2: `<tasuke-academy>` con los artículos por tema, el
+  buscador, «¿Te sirvió?» y el nombre de la academia; «Insertar artículo» en la respuesta, con la dirección de la página;
+  las rutas con el avance de cada cliente; los videos con su almacén; el examen; el certificado en «Mis certificados», con
+  el diseño que elige el producto, su enlace público y su código QR, y la dirección para clientes, que por ahora sirve solo
+  las páginas de los certificados. De la 3: «Avance de tu empresa», por persona y por ruta y artículo. Faltan las etapas 4
+  y 5)
 - Fecha: 2026-12-24
 - Decidido por el dueño del producto, 2026-12-24:
   - Tasuke Desk tendrá una academia para clientes, hecha desde cero. La documentación interna sigue en Notion.

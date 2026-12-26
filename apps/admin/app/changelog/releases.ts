@@ -9,7 +9,7 @@ import type { ChangelogRelease } from '../utils/changelog';
 export const RELEASES: readonly ChangelogRelease[] = [
   {
     version: '0.40.0',
-    date: '2026-12-25',
+    date: '2026-12-26',
     changes: [
       {
         title: { es: 'Tasuke Dojo, la academia para tus clientes', en: 'Tasuke Dojo, the academy for your customers' },
@@ -28,8 +28,8 @@ export const RELEASES: readonly ChangelogRelease[] = [
       {
         title: { es: 'Qué leyó el cliente, junto a su ticket', en: 'What the customer read, next to their ticket' },
         text: {
-          es: 'El ticket muestra los artículos que el cliente abrió en las 24 horas anteriores y si dijo que le sirvieron, para no recomendarle lo mismo. Y con «Insertar artículo» puedes enlazar uno en tu respuesta, cuando el producto tiene una página para su academia.',
-          en: 'The ticket shows the articles the customer opened in the 24 hours before it and whether they said they helped, so that you do not recommend the same again. And with “Insert article” you can link one in your reply, when the product has a page for its academy.',
+          es: 'El ticket muestra los artículos que el cliente abrió en las 24 horas anteriores y si dijo que le sirvieron, para no recomendarle lo mismo. Su ficha en Contactos muestra los últimos que abrió. Y con «Insertar artículo» puedes enlazar uno en tu respuesta, cuando el producto tiene una página para su academia.',
+          en: 'The ticket shows the articles the customer opened in the 24 hours before it and whether they said they helped, so that you do not recommend the same again. Their page in Contacts shows the last ones they opened. And with “Insert article” you can link one in your reply, when the product has a page for its academy.',
         },
       },
       {
@@ -37,6 +37,13 @@ export const RELEASES: readonly ChangelogRelease[] = [
         text: {
           es: 'Un producto puede tener una página con todos sus artículos, un buscador y las rutas, donde cada cliente ve su avance y sus certificados. Si el administrador lo enciende, quien sigue la capacitación de una empresa ve también qué completó su gente. La página la agrega quien desarrolla el producto.',
           en: 'A product can have a page with all its articles, a search and the learning paths, where each customer sees their progress and their certificates. If the administrator turns it on, whoever follows the training of a company also sees what its people completed. Whoever develops the product adds the page.',
+        },
+      },
+      {
+        title: { es: 'Certificados con la marca de tu producto', en: 'Certificates with the brand of your product' },
+        text: {
+          es: 'Quien aprueba un examen o completa una ruta puede recibir un certificado con el logotipo y los colores del producto. El administrador elige su diseño en la Configuración de Dojo: el encabezado, el marco, la medalla, el título y la firma. Si la persona lo hace público, lleva un código QR para comprobar que es auténtico.',
+          en: 'Whoever passes an exam or completes a learning path can get a certificate with the logo and the colours of the product. The administrator chooses its design in the Settings of Dojo: the header, the frame, the medal, the title and the signature. If the person makes it public, it carries a QR code to check that it is authentic.',
         },
       },
       {
@@ -49,8 +56,8 @@ export const RELEASES: readonly ChangelogRelease[] = [
       {
         title: { es: '«Agentes» ahora es «Personas»', en: '“Agents” is now “People”' },
         text: {
-          es: 'El administrador de la organización da ahí los roles de cada persona, uno en Desk y otro en Dojo. Quien solo tiene un rol en Dojo nunca ve un ticket.',
-          en: 'The administrator of the organization gives there the roles of each person, one in Desk and another in Dojo. Whoever only has a role in Dojo never sees a ticket.',
+          es: 'El administrador de la organización ve ahí todos los roles de cada persona, los de Desk y los de Dojo, y la busca por nombre, aplicación o producto. Quien solo tiene un rol en Dojo nunca ve un ticket.',
+          en: 'The administrator of the organization sees there every role of each person, those of Desk and those of Dojo, and finds them by name, application or product. Whoever only has a role in Dojo never sees a ticket.',
         },
       },
     ],

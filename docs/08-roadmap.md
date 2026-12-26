@@ -219,11 +219,12 @@ compartidos, la sugerencia de derivaciones similares y resolver con derivaciones
 - Academia para clientes ([ADR-0170](adr/0170-academia-para-clientes.md), aceptada, en cinco etapas; el equipo la escribe
   en Tasuke Dojo, una segunda aplicación del panel con sus propios roles):
   1. Artículos y sugerencias (completa): el widget sugiere artículos antes de abrir un ticket, apagado por defecto en cada
-     producto; el agente ve qué leyó el cliente, y los editores, cómo le va a cada artículo y qué temas no tienen uno.
+     producto; el agente ve qué leyó el cliente, junto a su ticket y en su ficha, y los editores, qué temas no tienen un
+     artículo y cuáles conviene mejorar.
   2. Academia dentro del producto (completa): la página de la academia, con los artículos por tema, el buscador y «¿Te
      sirvió?»; «Insertar artículo» en la respuesta; las rutas con el avance de cada cliente; los videos; el examen y el
-     certificado opcionales de un artículo o de una ruta, con un enlace público si la persona quiere, y una dirección para
-     clientes, también opcional.
+     certificado opcionales de un artículo o de una ruta. El certificado lleva la marca del producto y el diseño que elige, y
+     un enlace público con su código QR si la persona quiere; la dirección para clientes también es opcional.
   3. Avance por empresa (completa): quien sigue la capacitación de su empresa ve en la academia qué completó o aprobó cada
      persona, y quiénes hicieron cada ruta y cada artículo, con el día, si el producto lo enciende.
   4. Academia pública y 5. asistente con IA

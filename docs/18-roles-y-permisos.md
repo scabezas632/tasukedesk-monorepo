@@ -179,6 +179,7 @@ solo su nombre, sus temas y su marca.
 | Ver los temas con más tickets que no tienen un artículo | ❌ | ❌ | Si tiene un rol en Desk ¹⁴ | ✅ | ❌ |
 | Sugerir artículos en el widget (apagado por defecto) | ❌ | ❌ | ❌ | ✅ | ❌ |
 | Poner el nombre y la dirección de la academia | ❌ | ❌ | ❌ | ✅ | ❌ |
+| Elegir cómo se ven los certificados: encabezado, marco, medalla, título y firma | ❌ | ❌ | ❌ | ✅ | ❌ |
 | Permitir que los certificados tengan un enlace público (apagado por defecto) | ❌ | ❌ | ❌ | ✅ | ❌ |
 | Permitir que las empresas vean el avance de su gente (apagado por defecto) | ❌ | ❌ | ❌ | ✅ | ❌ |
 | Borrar lo que se guarda de lo que leyó, completó y aprobó una persona, con sus certificados, desde su ficha en Contactos | ❌ | ❌ | ❌ | ✅ | ❌ |
