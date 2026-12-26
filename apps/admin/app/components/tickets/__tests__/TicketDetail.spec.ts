@@ -91,7 +91,7 @@ function installApi(): void {
   replyRefusal = undefined;
   customerLanguage = 'es';
   holdLanguage = undefined;
-  const tickets: Record<string, ReturnType<typeof ticket>> = { tk1: ticket({ id: 'tk1', number: 'IBU-1' }), tk2: ticket({ id: 'tk2', number: 'IBU-2' }), tk3: ticket({ id: 'tk3', number: 'IBU-3', escalationAccess: true }), tk5: ticket({ id: 'tk5', number: 'IBU-5', productAccess: true, assigneeId: 'a2' }), tk6: ticket({ id: 'tk6', number: 'IBU-6', assigneeAccess: true, assigneeId: 'a1' }), tk4: ticket({ id: 'tk4', number: 'IBU-4', contact: { contactId: 'ct1', displayName: 'Jane Customer', companyId: 'c1', addressBounce: { bouncedAt: '2026-10-07T15:00:00.000Z', code: 'UNKNOWN_RECIPIENT' } } }), tk7: ticket({ id: 'tk7', number: 'IBU-7', messages: [...ticket().messages, scheduledReply] }), tk8: ticket({ id: 'tk8', number: 'IBU-8', reviewAutomationRules: true }), tk9: ticket({ id: 'tk9', number: 'IBU-9', productAccess: true, statusCategory: 'CLOSED', tagIds: ['tg-churn'] }), tk0: ticket({ id: 'tk0', number: 'IBU-10', mailboxReadOnly: true }), tkLive: ticket({ id: 'tkLive', number: 'IBU-11' }) };
+  const tickets: Record<string, ReturnType<typeof ticket>> = { tk1: ticket({ id: 'tk1', number: 'IBU-1' }), tk2: ticket({ id: 'tk2', number: 'IBU-2' }), tk3: ticket({ id: 'tk3', number: 'IBU-3', escalationAccess: true }), tk5: ticket({ id: 'tk5', number: 'IBU-5', productAccess: true, assigneeId: 'a2' }), tk6: ticket({ id: 'tk6', number: 'IBU-6', assigneeAccess: true, assigneeId: 'a1' }), tk4: ticket({ id: 'tk4', number: 'IBU-4', contact: { contactId: 'ct1', displayName: 'Jane Customer', companyId: 'c1', addressBounce: { bouncedAt: '2026-10-07T15:00:00.000Z', code: 'UNKNOWN_RECIPIENT' } } }), tk7: ticket({ id: 'tk7', number: 'IBU-7', messages: [...ticket().messages, scheduledReply] }), tk8: ticket({ id: 'tk8', number: 'IBU-8', reviewAutomationRules: true }), tk9: ticket({ id: 'tk9', number: 'IBU-9', productAccess: true, statusCategory: 'CLOSED', tagIds: ['tg-churn'] }), tk0: ticket({ id: 'tk0', number: 'IBU-10', mailboxReadOnly: true }), tkLive: ticket({ id: 'tkLive', number: 'IBU-11' }), tkFollowed: ticket({ id: 'tkFollowed', number: 'IBU-20' }) };
   const api = vi.fn((url: string, options?: { method?: string; body?: unknown; query?: unknown }) => {
     calls.push({ url, method: options?.method ?? 'GET', ...(options?.body === undefined ? {} : { body: options.body }), ...(options?.query === undefined ? {} : { query: options.query }) });
     if (url.endsWith('/customer-open-tickets')) {
@@ -103,7 +103,7 @@ function installApi(): void {
     if (url.endsWith('/subject') && failing.subject !== undefined) return Promise.reject(failing.subject);
     if (url.endsWith('/customer-company') && failing.company !== undefined) return Promise.reject(failing.company);
     if (url.endsWith('/topic') && failing.topic !== undefined) return Promise.reject(failing.topic);
-    const match = /^\/api\/tickets\/(tk\d|tkLive)$/.exec(url);
+    const match = /^\/api\/tickets\/(tk\d|tkLive|tkFollowed)$/.exec(url);
     if (match?.[1] !== undefined) return match[1] === failing.ticket ? Promise.reject(new Error('down')) : Promise.resolve({ ...tickets[match[1]], ...changedOnServer[match[1]] });
     if (url.endsWith('/transitions') && openOnServer !== undefined && (options?.body as { confirmOpenDependencies?: boolean }).confirmOpenDependencies !== true) {
       return Promise.reject(Object.assign(new Error('refused'), { data: { data: { code: 'TICKET_HAS_OPEN_DEPENDENCIES', openDependencies: openOnServer } } }));
@@ -987,7 +987,7 @@ describe('the reply that waits for the customer', () => {
 // ADR-0076 §5: a common reply sent from the ticket puts a held reply in its conversation once the fan-out prepared it, which can take a while.
 describe('a common reply sent from the ticket', () => {
   it('reads the ticket again while the common reply is being prepared, and stops once it is not', async () => {
-    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
     const statuses = ['PREPARING', 'PREPARING', 'RELEASED'];
     type Api = (url: string, options?: { method?: string; body?: unknown }) => Promise<unknown>;
     const fake = (globalThis as unknown as { useApi: () => Mock<Api> }).useApi();
@@ -1000,13 +1000,14 @@ describe('a common reply sent from the ticket', () => {
       }
       return base(url, options);
     });
-    const wrapper = mountDetail('tk1');
+    // Other tests leave instances of their tickets mounted, whose polls would read them too: tkFollowed is open only here.
+    const wrapper = mountDetail('tkFollowed');
     await flushPromises();
     (wrapper.findComponent(TicketActions).vm as unknown as { $emit: (event: 'reply-related') => void }).$emit('reply-related');
     await flushPromises();
     (wrapper.findComponent(CommonReplyDialog).vm as unknown as { $emit: (event: 'sent', id: string) => void }).$emit('sent', 'cr1');
     await flushPromises();
-    const ticketReads = (): number => calls.filter((call) => call.url === '/api/tickets/tk1' && call.method === 'GET').length;
+    const ticketReads = (): number => calls.filter((call) => call.url === '/api/tickets/tkFollowed' && call.method === 'GET').length;
     const afterSend = ticketReads();
     await vi.advanceTimersByTimeAsync(2000);
     await flushPromises();
