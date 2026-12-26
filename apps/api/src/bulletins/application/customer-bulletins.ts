@@ -26,7 +26,7 @@ export interface CustomerBulletin {
 }
 
 export interface CustomerBulletinDeps {
-  readonly reader: Pick<BulletinReader, 'open' | 'closedSince'>;
+  readonly reader: Pick<BulletinReader, 'openInFull' | 'closedSince'>;
   readonly catalogs: Pick<ServiceCatalogRepository, 'findByTenant'>;
   readonly clock: Clock;
 }
@@ -58,7 +58,7 @@ export class ListCustomerBulletins {
   async execute({ actor }: { readonly actor: Customer }): Promise<readonly CustomerBulletin[]> {
     const { reader, catalogs, clock } = this.deps;
     // One after the other: a bulletin resolved between the two readings is in both, never in neither, and what counts is that it was resolved.
-    const listed = await reader.open();
+    const listed = await reader.openInFull();
     const resolved = await reader.closedSince(new Date(clock.now().getTime() - RESOLVED_SHOWN_MS));
     const open = listed.filter((bulletin) => !resolved.some((other) => other.id === bulletin.id));
     if (open.length + resolved.length === 0) return []; // most of the time: nothing else is read

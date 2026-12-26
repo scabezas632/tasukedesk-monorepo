@@ -1,4 +1,4 @@
-import { BulletinClosedError, BulletinIncompleteError, BulletinNotAllowedError, BulletinNotFoundError, BulletinNotPublishedError, BulletinPublishedError, BulletinUpdateLimitReachedError, BulletinUpdateNotFoundError, InvalidBulletinDataError } from '../../../bulletins/domain/bulletin.errors.js';
+import { BulletinClosedError, BulletinDraftLimitReachedError, BulletinIncompleteError, BulletinNotAllowedError, BulletinNotFoundError, BulletinNotPublishedError, BulletinPublishedError, BulletinUpdateLimitReachedError, BulletinUpdateNotFoundError, InvalidBulletinDataError } from '../../../bulletins/domain/bulletin.errors.js';
 import {
   ComponentGroupLimitReachedError,
   ComponentGroupNameTakenError,
@@ -915,6 +915,7 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [BulletinPublishedError, 409, 'Bulletin already published'],
   [BulletinNotPublishedError, 409, 'Bulletin not published'],
   [BulletinClosedError, 409, 'Bulletin closed'],
+  [BulletinDraftLimitReachedError, 409, 'Bulletin draft limit reached'],
   [BulletinUpdateLimitReachedError, 409, 'Bulletin update limit reached'],
 ] as const satisfies ReadonlyArray<readonly [DomainErrorClass, number, string]>;
 

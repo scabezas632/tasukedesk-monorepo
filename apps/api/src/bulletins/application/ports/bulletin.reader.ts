@@ -1,15 +1,19 @@
 import type { BulletinSnapshot } from '../../domain/bulletin.js';
 
-/** The most drafts, and the most open bulletins, a reading brings: far more than an organization has at once. */
-export const MAX_BULLETINS_READ = 100;
-
-/** The bulletins of the organization, newest first. */
+/**
+ * The bulletins of the organization, newest first. Those of a list carry only the last of their `updates`: a long incident weighs no more than a short one. No reading of the
+ * open ones leaves any out: it would tell the customers that nothing happens.
+ */
 export interface BulletinReader {
-  /** Published and not closed. */
+  /** Published and not closed. Of its updates, the last one. */
   open(): Promise<readonly BulletinSnapshot[]>;
+  /** The open ones with every update, for the customers. */
+  openInFull(): Promise<readonly BulletinSnapshot[]>;
+  /** Up to `MAX_BULLETIN_DRAFTS`. */
   drafts(): Promise<readonly BulletinSnapshot[]>;
+  /** With every update, for the customers. */
   closedSince(since: Date): Promise<readonly BulletinSnapshot[]>;
-  /** `after`: the id of the last row of the page before. */
+  /** Of their updates, the last one. `after`: the id of the last row of the page before. */
   closedPage(page: { readonly limit: number; readonly after?: string }): Promise<readonly BulletinSnapshot[]>;
   countClosed(): Promise<number>;
 }

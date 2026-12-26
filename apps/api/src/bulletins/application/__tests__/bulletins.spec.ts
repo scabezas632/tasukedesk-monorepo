@@ -9,7 +9,7 @@ import { inTenant, OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../test/supp
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { ConcurrencyError, InvalidListQueryError } from '../../../shared/kernel/domain-error.js';
-import { BulletinNotAllowedError, BulletinNotFoundError, BulletinPublishedError, InvalidBulletinDataError } from '../../domain/bulletin.errors.js';
+import { BulletinDraftLimitReachedError, BulletinNotAllowedError, BulletinNotFoundError, BulletinPublishedError, InvalidBulletinDataError } from '../../domain/bulletin.errors.js';
 import type { BulletinDraftInput } from '../../domain/bulletin.js';
 import { ChangeBulletinDraft, ChangeBulletin, CorrectBulletinUpdate, CreateBulletinDraft, DiscardBulletinDraft, PostBulletinUpdate, PublishBulletin } from '../bulletin-writing.js';
 import type { BulletinWritingDeps } from '../bulletin-writing.js';
@@ -135,6 +135,18 @@ describe('the bulletins of an organization (ADR-0173 §2, §3, §9)', () => {
       const other = agent({ tenantId: OTHER_TENANT_ID, tenantAdmin: true });
       expect((await new GetBulletin(deps).execute({ actor: other, bulletinId: kept })).unwrapErr()).toBeInstanceOf(BulletinNotFoundError);
     });
+  });
+
+  it('keeps up to 100 drafts, and one more once another is discarded or published', async () => {
+    const drafts: string[] = [];
+    for (let kept = 0; kept < 100; kept += 1) drafts.push(await create());
+    const another = () => new CreateBulletinDraft(deps).execute({ actor: publisher, draft: draft() });
+    expect((await another()).unwrapErr()).toEqual(new BulletinDraftLimitReachedError(100));
+    expect((await new ListBulletins(deps).execute({ actor: publisher })).unwrap().drafts).toHaveLength(100);
+    (await new DiscardBulletinDraft(deps).execute({ actor: publisher, bulletinId: drafts[0]!, version: 1 })).unwrap();
+    expect((await another()).isOk()).toBe(true);
+    (await new PublishBulletin(deps).execute({ actor: publisher, bulletinId: drafts[1]!, version: 1 })).unwrap();
+    expect((await another()).isOk()).toBe(true);
   });
 
   it('shows a bulletin with its names, its updates and which widgets see it', async () => {

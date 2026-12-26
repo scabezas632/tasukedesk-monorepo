@@ -4,7 +4,6 @@ import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence
 import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import { Err, None, Ok, Some } from '../../../shared/kernel/result.js';
 import type { Option, Result } from '../../../shared/kernel/result.js';
-import { MAX_BULLETINS_READ } from '../../application/ports/bulletin.reader.js';
 import type { BulletinReader } from '../../application/ports/bulletin.reader.js';
 import { Bulletin } from '../../domain/bulletin.js';
 import type { BulletinSnapshot } from '../../domain/bulletin.js';
@@ -43,6 +42,12 @@ const documentOf = (s: BulletinSnapshot): Omit<BulletinDoc, 'version' | 'tenantI
   closedAt: s.closedAt,
 });
 
+const FIELDS: Record<Exclude<keyof BulletinDoc, '_id' | 'tenantId' | 'updates'>, 1> = {
+  version: 1, state: 1, kind: 1, title: 1, components: 1, startedAt: 1, draft: 1, createdBy: 1, createdAt: 1, publishedAt: 1, closedAt: 1,
+};
+/** What a list reads: the whole bulletin, with the last of its updates. */
+const LISTED = { ...FIELDS, updates: { $slice: -1 } };
+
 /** The bulletins of the organization in context (ADR-0173 §2): the repository of the aggregate and what the lists read. */
 export class MongoBulletinStore implements BulletinRepository, BulletinReader {
   constructor(
@@ -69,27 +74,35 @@ export class MongoBulletinStore implements BulletinRepository, BulletinReader {
     return (await this.bulletins.driver.findOne({ 'components.componentId': toBinary(componentId) }, { projection: { _id: 1 } })) !== null;
   }
 
+  countDrafts(): Promise<number> {
+    return this.bulletins.countDocuments({ state: 'DRAFT' });
+  }
+
   open(): Promise<readonly BulletinSnapshot[]> {
-    return this.newest({ state: 'OPEN' }, MAX_BULLETINS_READ);
+    return this.newest({ state: 'OPEN' }, { projection: LISTED });
+  }
+
+  openInFull(): Promise<readonly BulletinSnapshot[]> {
+    return this.newest({ state: 'OPEN' });
   }
 
   drafts(): Promise<readonly BulletinSnapshot[]> {
-    return this.newest({ state: 'DRAFT' }, MAX_BULLETINS_READ);
+    return this.newest({ state: 'DRAFT' }, { projection: LISTED });
   }
 
   closedSince(since: Date): Promise<readonly BulletinSnapshot[]> {
-    return this.newest({ closedAt: { $gte: since } }, MAX_BULLETINS_READ);
+    return this.newest({ closedAt: { $gte: since } });
   }
 
   closedPage({ limit, after }: { readonly limit: number; readonly after?: string }): Promise<readonly BulletinSnapshot[]> {
-    return this.newest({ state: 'CLOSED', ...(after === undefined ? {} : { _id: { $lt: toBinary(after) } }) }, limit);
+    return this.newest({ state: 'CLOSED', ...(after === undefined ? {} : { _id: { $lt: toBinary(after) } }) }, { projection: LISTED, limit });
   }
 
   countClosed(): Promise<number> {
     return this.bulletins.countDocuments({ state: 'CLOSED' });
   }
 
-  private async newest(filter: Record<string, unknown>, limit: number): Promise<readonly BulletinSnapshot[]> {
-    return (await this.bulletins.driver.find(filter, { sort: { _id: -1 }, limit })).map(snapshotOf);
+  private async newest(filter: Record<string, unknown>, options: { readonly projection?: typeof LISTED; readonly limit?: number } = {}): Promise<readonly BulletinSnapshot[]> {
+    return (await this.bulletins.driver.find(filter, { sort: { _id: -1 }, ...options })).map(snapshotOf);
   }
 }

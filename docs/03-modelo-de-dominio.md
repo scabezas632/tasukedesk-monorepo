@@ -900,8 +900,8 @@ rutas están en [04](04-casos-de-uso.md).
 
 - **`Bulletin`** es un agregado por comunicado, con sus actualizaciones adentro (hasta 200). Hoy solo hay incidentes
   (`kind: INCIDENT`); las mantenciones llegan en otra entrega.
-- **Nace como borrador**, que solo ve el panel. Solo el título es obligatorio, y se puede cambiar o
-  descartar, que lo elimina.
+- **Nace como borrador**, que solo ve el panel. Solo el título es obligatorio, y se puede cambiar o descartar, que lo elimina.
+  Una organización guarda hasta 100 borradores. Los incidentes abiertos no tienen tope: se leen siempre todos.
 - **Publicar pide un componente vigente y el primer mensaje,** que queda como primera actualización. Sin hora de inicio, vale
   la de publicación; una futura se rechaza.
 - **Cada actualización** lleva una etapa y un texto, y se suma a las anteriores. Las etapas (`INVESTIGATING`, `IDENTIFIED`,

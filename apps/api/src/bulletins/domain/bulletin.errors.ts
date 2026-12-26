@@ -61,6 +61,13 @@ export class BulletinClosedError extends DomainError {
   }
 }
 
+export class BulletinDraftLimitReachedError extends DomainError {
+  readonly code = 'BULLETIN_DRAFT_LIMIT_REACHED';
+  constructor(readonly limit: number) {
+    super(`An organization keeps at most ${limit} drafts`);
+  }
+}
+
 export class BulletinUpdateLimitReachedError extends DomainError {
   readonly code = 'BULLETIN_UPDATE_LIMIT_REACHED';
   constructor(readonly limit: number) {

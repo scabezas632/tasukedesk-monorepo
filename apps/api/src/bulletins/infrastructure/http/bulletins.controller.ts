@@ -100,7 +100,7 @@ export class BulletinsController {
   /** A new draft, which no customer sees: any role in Desk but the Lector writes one. It needs a title only. */
   @Post()
   @ApiOk(bulletinCreatedSchema, { status: 201, description: 'The draft was created' })
-  @ApiProblems(401, 403, 422, 500)
+  @ApiProblems(401, 403, 409, 422, 500)
   async create(@Body({ schema: createBulletinRequestSchema }) body: CreateBulletinRequest, @CurrentActor() actor: AgentActorRef): Promise<BulletinCreated> {
     const { bulletinId, version } = orProblem(await this.createDraft.execute({ actor, draft: draftOf(body) }));
     return { id: bulletinId, version };

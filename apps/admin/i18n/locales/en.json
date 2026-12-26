@@ -479,6 +479,7 @@
     "BULLETIN_PUBLISHED": "This bulletin was already published: it is no longer a draft.",
     "BULLETIN_NOT_PUBLISHED": "This bulletin is not published yet.",
     "BULLETIN_CLOSED": "The incident is resolved: only its title and its texts can be corrected.",
+    "BULLETIN_DRAFT_LIMIT_REACHED": "There are 100 saved drafts, which is the limit. Publish or discard one to save this one.",
     "BULLETIN_UPDATE_LIMIT_REACHED": "The bulletin reached its limit of updates: it can only be resolved."
   },
   "errorPage": {

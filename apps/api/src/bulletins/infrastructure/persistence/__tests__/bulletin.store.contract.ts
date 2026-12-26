@@ -90,13 +90,32 @@ export function bulletinStoreContract(make: () => Promise<BulletinStoreHarness>)
     expect([await store.names(LOGIN), await store.names(NOTHING)]).toEqual([true, false]);
   });
 
+  it('brings every open bulletin and every draft, however many: none is left out in silence', async () => {
+    const { store } = await fresh();
+    const [open, drafts] = [Array.from({ length: 101 }, published), Array.from({ length: 101 }, () => drafted())];
+    for (const bulletin of [...open, ...drafts]) await store.save(bulletin);
+    expect([(await store.open()).length, (await store.openInFull()).length, (await store.drafts()).length, await store.countDrafts()]).toEqual([101, 101, 101, 101]);
+  });
+
+  it('brings only the last update of each one in the lists, and all of them for the customers', async () => {
+    const { store } = await fresh();
+    const [draft, open, closed] = [drafted(), published(), resolved()];
+    open.post({ stage: 'IDENTIFIED', text: 'Encontramos la causa.' }, ctx()).unwrap();
+    const kept = [draft, open, closed].map((bulletin) => ({ ...bulletin.toSnapshot(), version: 1 }));
+    for (const bulletin of [draft, open, closed]) await store.save(bulletin);
+    const listed = kept.map((snapshot) => ({ ...snapshot, updates: snapshot.updates.slice(-1) }));
+    expect([await store.drafts(), await store.open(), await store.closedPage({ limit: 5 })]).toEqual([[listed[0]], [listed[1]], [listed[2]]]);
+    expect([await store.openInFull(), await store.closedSince(new Date(0))]).toEqual([[kept[1]], [kept[2]]]);
+  });
+
   it('keeps the bulletins of each organization out of the other’s sight', async () => {
     const { store } = await fresh();
     const [draft, open, closed] = [drafted(), published(), resolved()];
     for (const bulletin of [draft, open, closed]) await store.save(bulletin);
     await inTenant(OTHER_TENANT_ID, async () => {
       expect((await store.findById(open.id)).isNone()).toBe(true);
-      expect([await store.open(), await store.drafts(), await store.closedSince(new Date(0)), await store.closedPage({ limit: 5 }), await store.countClosed(), await store.names(LOGIN)]).toEqual([[], [], [], [], 0, false]);
+      expect([await store.open(), await store.openInFull(), await store.drafts(), await store.closedSince(new Date(0)), await store.closedPage({ limit: 5 })]).toEqual([[], [], [], [], []]);
+      expect([await store.countDrafts(), await store.countClosed(), await store.names(LOGIN)]).toEqual([0, 0, false]);
     });
   });
 }

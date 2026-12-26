@@ -5,7 +5,7 @@ import { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Option, Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
-import { BulletinNotFoundError } from '../domain/bulletin.errors.js';
+import { BulletinDraftLimitReachedError, BulletinNotFoundError } from '../domain/bulletin.errors.js';
 import type { BulletinNotAllowedError, InvalidBulletinDataError } from '../domain/bulletin.errors.js';
 import { Bulletin } from '../domain/bulletin.js';
 import type { BulletinDescription, BulletinDraftInput, BulletinUpdateInput, KnownComponent } from '../domain/bulletin.js';
@@ -13,6 +13,9 @@ import type { BulletinRepository } from '../domain/bulletin.repository.js';
 import type { ServiceCatalog } from '../domain/service-catalog.js';
 import type { ServiceCatalogRepository } from '../domain/service-catalog.repository.js';
 import type { BulletinPolicy } from './bulletin.policy.js';
+
+/** Nobody works on so many at once: they are forgotten ones, and the list of the panel shows them all. */
+export const MAX_BULLETIN_DRAFTS = 100;
 
 export interface BulletinWritingDeps {
   readonly bulletins: BulletinRepository;
@@ -80,14 +83,15 @@ async function change<E>(
 export class CreateBulletinDraft {
   constructor(private readonly deps: BulletinWritingDeps) {}
 
-  async execute(command: Command & { readonly draft: BulletinDraftInput }): Promise<Result<BulletinSaved & { readonly bulletinId: string }, BulletinNotAllowedError | InvalidBulletinDataError | ConcurrencyError>> {
+  async execute(command: Command & { readonly draft: BulletinDraftInput }): Promise<Result<BulletinSaved & { readonly bulletinId: string }, BulletinNotAllowedError | BulletinDraftLimitReachedError | InvalidBulletinDataError | ConcurrencyError>> {
     const { deps } = this;
     const allowed = deps.policy.mayDraft(command.actor);
     if (allowed.isErr()) return allowed;
     const ctx = deps.contexts.create({ actor: command.actor, correlationId: command.correlationId });
-    return deps.unitOfWork.run(async (): Promise<Result<BulletinSaved & { readonly bulletinId: string }, InvalidBulletinDataError | ConcurrencyError>> => {
+    return deps.unitOfWork.run(async (): Promise<Result<BulletinSaved & { readonly bulletinId: string }, BulletinDraftLimitReachedError | InvalidBulletinDataError | ConcurrencyError>> => {
       const drafted = Bulletin.draft(canonical(command.draft), await nameable(deps, command.actor), ctx);
       if (drafted.isErr()) return drafted;
+      if ((await deps.bulletins.countDrafts()) >= MAX_BULLETIN_DRAFTS) return Err(new BulletinDraftLimitReachedError(MAX_BULLETIN_DRAFTS));
       const bulletin = drafted.unwrap();
       const saved = await deps.bulletins.save(bulletin);
       return saved.isErr() ? saved : Ok({ bulletinId: bulletin.id, version: 1 });

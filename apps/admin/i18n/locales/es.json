@@ -479,6 +479,7 @@
     "BULLETIN_PUBLISHED": "Este comunicado ya fue publicado: ya no es un borrador.",
     "BULLETIN_NOT_PUBLISHED": "Este comunicado todavía no está publicado.",
     "BULLETIN_CLOSED": "El incidente ya está resuelto: solo se pueden corregir su título y sus textos.",
+    "BULLETIN_DRAFT_LIMIT_REACHED": "Hay 100 borradores guardados, que es el máximo. Publica o descarta alguno para guardar este.",
     "BULLETIN_UPDATE_LIMIT_REACHED": "El comunicado llegó al máximo de actualizaciones: solo se puede resolver."
   },
   "errorPage": {

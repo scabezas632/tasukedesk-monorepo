@@ -127,7 +127,7 @@ describe('what a customer sees of the bulletins (ADR-0173 §3, §4)', () => {
     const login = component('iBuilder', 'Ingreso', { kind: 'ALL' });
     const bulletinId = await incident('Falla', [[login, 'DOWN']]);
     await seenBy(throughProduct(DESK.id)); // keeps the catalog
-    const racing = { open: async () => { const open = await store.open(); await post(bulletinId, 'RESOLVED', 'Listo'); return open; }, closedSince: (since: Date) => store.closedSince(since) };
+    const racing = { openInFull: async () => { const open = await store.openInFull(); await post(bulletinId, 'RESOLVED', 'Listo'); return open; }, closedSince: (since: Date) => store.closedSince(since) };
     const seen = await new ListCustomerBulletins({ reader: racing, catalogs, clock }).execute({ actor: throughProduct(DESK.id) });
     expect(seen.map((b) => b.stage)).toEqual(['RESOLVED']);
   });
