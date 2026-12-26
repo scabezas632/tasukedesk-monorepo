@@ -23,6 +23,8 @@ export const CUSTOMER_ROUTES: readonly CustomerRoute[] = [
   { path: /^\/v1\/me\/aliases\/?$/, methods: ['GET'] },
   // ADR-0118 §10: the custom fields of the customer's form (a group's widget names its alias in the query string).
   { path: /^\/v1\/me\/form\/?$/, methods: ['GET'] },
+  // ADR-0173 §4: the bulletins of what the widget shows.
+  { path: /^\/v1\/me\/bulletins\/?$/, methods: ['GET'] },
   // ADR-0170 §2: the academy, a section of it, and its search.
   { path: /^\/v1\/me\/academy(\/sections\/[^/]+)?\/?$/, methods: ['GET'] },
   { path: /^\/v1\/me\/article-search\/?$/, methods: ['POST'] },

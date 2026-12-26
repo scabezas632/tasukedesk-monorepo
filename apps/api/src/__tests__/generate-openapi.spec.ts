@@ -378,7 +378,7 @@ describe('generateOpenApi', { timeout: 60_000 }, () => {
     // R3 (ADR-0044): every route under the origin check can answer 403 ORIGIN_NOT_ALLOWED, so the document says so for each.
     it('declares the 403 of the origin check on every customer route', async () => {
       const { paths } = await documentOf();
-      const routes: Array<[string, string]> = [['/v1/tickets', 'post'], ['/v1/me/tickets', 'get'], ['/v1/me/topics', 'get'], ['/v1/me/aliases', 'get'], ['/v1/me/attachments', 'post'], ['/v1/me/attachments/rules', 'get'], ['/v1/tickets/{id}', 'get'], ['/v1/tickets/{id}/messages', 'post']];
+      const routes: Array<[string, string]> = [['/v1/tickets', 'post'], ['/v1/me/tickets', 'get'], ['/v1/me/topics', 'get'], ['/v1/me/aliases', 'get'], ['/v1/me/bulletins', 'get'], ['/v1/me/attachments', 'post'], ['/v1/me/attachments/rules', 'get'], ['/v1/tickets/{id}', 'get'], ['/v1/tickets/{id}/messages', 'post']];
       for (const [path, method] of routes) expect(Object.keys(paths[path]?.[method]?.responses ?? {}), `${method} ${path}`).toContain('403');
     });
 

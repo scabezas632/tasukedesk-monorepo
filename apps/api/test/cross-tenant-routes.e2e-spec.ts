@@ -420,6 +420,8 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'GET /v1/me/topics': () => [probe('customer', 'GET', '/v1/me/topics', 200)],
   // ADR-0118 §10: the form of A's customer is A's product's; a group's customer is refused (422).
   'GET /v1/me/form': () => [probe('customer', 'GET', '/v1/me/form', 200), probe('groupCustomer', 'GET', '/v1/me/form', 422)],
+  // ADR-0173 §4: A's component is seen in the widget of A's group only, so its own customers read A's bulletin there, and nobody of A reads B's.
+  'GET /v1/me/bulletins': () => [answering(probe('customer', 'GET', '/v1/me/bulletins', 200), { items: [] }), probe('groupCustomer', 'GET', '/v1/me/bulletins', 200)],
   // ADR-0170 §2, §4: a customer goes through, searches, is offered and reads the articles of their own product; B's, which say the same words, are not there, whatever they name.
   'GET /v1/me/academy': (a) => [
     answering(probe('customer', 'GET', '/v1/me/academy', 200), { name: `Canary academy ${a.label}`, paths: [pathOf(a)], current: currentOf(a), sections: [{ id: a.topicId, label: `Canary Topic ${a.label}`, articleCount: 1 }], certificateCount: 0, companyProgress: true }),

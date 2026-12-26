@@ -149,3 +149,24 @@ export const postBulletinUpdateRequestSchema = z.strictObject({ expectedVersion,
 export type PostBulletinUpdateRequest = z.infer<typeof postBulletinUpdateRequestSchema>;
 export const correctBulletinUpdateRequestSchema = z.strictObject({ expectedVersion, text: bulletinText.min(1) }).meta({ id: 'CorrectBulletinUpdateRequest' });
 export type CorrectBulletinUpdateRequest = z.infer<typeof correctBulletinUpdateRequestSchema>;
+
+/**
+ * `GET /v1/me/bulletins` (ADR-0173 §4): what the customers of a widget see, the open ones first and then those resolved in the last 24 hours, each newest first. Only the
+ * components that widget shows, with `groupName` only when it shows more than one group. A response schema is an allowlist: never who wrote it, a widget or a product.
+ */
+export const customerBulletinSchema = z
+  .object({
+    id,
+    kind: z.enum(['INCIDENT']),
+    title: z.string(),
+    stage: incidentStageSchema,
+    components: z.array(z.object({ name: z.string(), groupName: z.string().nullable(), impact: componentImpactSchema })),
+    startedAt: instant,
+    publishedAt: instant,
+    closedAt: instant.nullable(),
+    updates: z.array(z.object({ id, stage: incidentStageSchema, text: z.string(), at: instant, edited: z.boolean() })),
+  })
+  .meta({ id: 'CustomerBulletin' });
+export type CustomerBulletin = z.infer<typeof customerBulletinSchema>;
+export const customerBulletinListSchema = z.object({ items: z.array(customerBulletinSchema) }).meta({ id: 'CustomerBulletinList' });
+export type CustomerBulletinList = z.infer<typeof customerBulletinListSchema>;

@@ -343,6 +343,11 @@ export class ServiceCatalog extends AggregateRoot<string> {
     return component.visibility ?? (this.state.groups.find((g) => g.id === component.groupId) as ComponentGroupSnapshot).visibility;
   }
 
+  /** How many groups with something in them a widget shows: with more than one, its customers need the name of the group to tell two components apart. */
+  groupsSeenIn(widget: WidgetRef): number {
+    return this.activeGroups().filter((g) => isSeenIn(g.visibility, widget) && this.componentsOf(g.id).length > 0).length;
+  }
+
   private activeGroups(): ComponentGroupSnapshot[] {
     return this.state.groups.filter((g) => !g.archived);
   }
