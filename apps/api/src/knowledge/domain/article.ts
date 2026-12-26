@@ -96,6 +96,8 @@ export interface ArticleSnapshot {
   translations: readonly ArticleTranslation[];
   /** The version that the last change of anything but a translation made. */
   changedIn: number;
+  /** The version that the last discard of a whole translation made, 0 for none: whoever was writing it does not bring it back without knowing (ADR-0172 §4). */
+  discardedIn: number;
   /** ADR-0170 §3: the person in charge, whoever wrote it first unless an editor names another. They may have left since: who reads it asks whether they still write in the product. */
   ownerId: string | null;
   /** There if, and only if, the article is `PUBLISHED`. */
@@ -210,6 +212,7 @@ export class Article extends AggregateRoot<string> {
       mattersSince: 0,
       translations: [],
       changedIn: 1,
+      discardedIn: 0,
       ownerId: agentId,
       reviewOn: null,
       createdAt: ctx.now,
@@ -289,7 +292,7 @@ export class Article extends AggregateRoot<string> {
    * once, each in a language. A version that was never there is one nobody read.
    */
   changedSince(version: number, language?: ArticleLanguage): boolean {
-    const changedIn = language === undefined ? this.state.changedIn : (this.translationIn(language)?.changedIn ?? 0);
+    const changedIn = language === undefined ? this.state.changedIn : (this.translationIn(language)?.changedIn ?? this.state.discardedIn);
     return version > this.version || changedIn > version;
   }
 
@@ -405,7 +408,8 @@ export class Article extends AggregateRoot<string> {
   }
 
   /** Back to what the customers read in that language; one they never read is taken away whole. */
-  discardTranslation(language: ArticleLanguage, ctx: DomainContext): Result<void, ArticleWithoutChangesError> {
+  discardTranslation(language: ArticleLanguage, ctx: DomainContext): Result<void, ArticleArchivedError | ArticleWithoutChangesError> {
+    if (this.state.status === ArticleStatus.ARCHIVED) return Err(new ArticleArchivedError());
     const translation = this.translationIn(language);
     if (translation === undefined || translation.draft === null) return Err(new ArticleWithoutChangesError());
     this.changeTranslation({ ...translation, draft: null }, ctx);
@@ -483,7 +487,8 @@ export class Article extends AggregateRoot<string> {
   /** One that says nothing, neither written nor published, is none. */
   private setTranslation(next: Omit<ArticleTranslation, 'changedIn'>): void {
     const others = this.state.translations.filter(({ language }) => language !== next.language);
-    this.state = { ...this.state, translations: next.draft === null && next.published === null ? others : [...others, { ...next, changedIn: this.version + 1 }] };
+    const changedIn = this.version + 1;
+    this.state = next.draft === null && next.published === null ? { ...this.state, translations: others, discardedIn: changedIn } : { ...this.state, translations: [...others, { ...next, changedIn }] };
   }
 
   private emit(type: string, ctx: DomainContext, facts: Readonly<Record<string, number | string | null>> = {}): void {

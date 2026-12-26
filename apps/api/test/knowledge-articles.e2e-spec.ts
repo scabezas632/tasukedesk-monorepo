@@ -225,6 +225,17 @@ describe('the articles of Dojo through the app (ADR-0170 §1)', () => {
     for (const said of [JSON.stringify(audited), JSON.stringify(events)]) for (const secret of [TITLE, 'Canary article', 'Los pasos']) expect(said).not.toContain(secret);
   });
 
+  it('refuses a write made over a translation that was discarded since (ADR-0172 §4)', async () => {
+    const id = await created();
+    await act(editor, id, 'publish', 1).expect(200);
+    const translation = `/v1/knowledge/articles/${id}/translations/en`;
+    const write = (expectedVersion: number) => w.as(w.http.put(`${translation}/draft`), author).send({ title: 'Sign in', summary: 's', text: 't', expectedVersion });
+    await write(2).expect(200);
+    await w.as(w.http.post(`${translation}/discard-draft`), author).send({ expectedVersion: 3 }).expect(200);
+    expect(w.problem(await write(3).expect(409)).code).toBe('CONCURRENT_MODIFICATION');
+    await write(4).expect(200);
+  });
+
   describe('its images (ADR-0170 §1)', () => {
     const picture = (width = 40, height = 20) => sharp({ create: { width, height, channels: 3, background: '#3355aa' } });
     const upload = (who: Headers, bytes: Buffer, productId = w.productA) => w.as(w.http.post(`/v1/knowledge/products/${productId}/images`), who).attach('file', bytes, 'Canary file name.png');

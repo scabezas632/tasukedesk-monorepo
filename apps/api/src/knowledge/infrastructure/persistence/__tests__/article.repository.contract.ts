@@ -231,6 +231,15 @@ export function articleStoreContract(make: () => Promise<ArticleStoreWorld>): vo
       expect((await load(id)).toSnapshot()).toMatchObject({ version: 2, changedIn: 1, translations: [{ draft: { ...english, title: 'Other' }, published: { number: 2 }, changedIn: 2 }] });
     });
 
+    it('keeps when one was discarded whole, so nobody brings it back over that', async () => {
+      const id = await stored({}, (article) => expectOk(article.saveTranslation('en', english, ctx())));
+      const article = await load(id);
+      expectOk(article.discardTranslation('en', ctx()));
+      expectOk(await world.articles.save(article));
+      const without = await load(id);
+      expect([without.version, without.changedSince(1, 'en'), without.changedSince(2, 'en')]).toEqual([2, true, false]);
+    });
+
     it('lists where each one is, and offers the published ones without their texts', async () => {
       const id = await stored({}, inBoth);
       const [translated] = await world.articles.listByProduct(PRODUCT);

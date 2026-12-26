@@ -221,6 +221,13 @@ describe('the translations of an article', () => {
       expect(unread.toSnapshot().translations).toEqual([]);
     });
 
+    it('takes none away from an archived article, whose words are all kept', () => {
+      const article = inBoth();
+      expectOk(article.archive(ctx()));
+      expectErr(article.discardTranslation('en', ctx()), ArticleArchivedError);
+      expect(translationOf(article)).toMatchObject({ draft: english() });
+    });
+
     it('withdraws a published one and keeps what it said as its draft; the original stays', () => {
       const article = inBoth();
       expectOk(article.withdrawTranslation('en', ctx()));
@@ -280,6 +287,15 @@ describe('the translations of an article', () => {
       expectOk(read.archive(ctx()));
       expect(reloaded(read).changedSince(version, 'en')).toBe(true);
       expect(read.changedSince(version + 5)).toBe(true);
+    });
+
+    it('is whoever discarded the whole translation, for who was writing it; whoever read it after may begin another', () => {
+      const read = reloaded(published());
+      expectOk(read.saveTranslation('en', english(), ctx()));
+      const written = reloaded(read);
+      expectOk(written.discardTranslation('en', ctx()));
+      const without = reloaded(written);
+      expect([without.changedSince(written.version, 'en'), without.changedSince(written.version), without.changedSince(without.version, 'en')]).toEqual([true, false, false]);
     });
 
     it('is whoever begins the same translation first', () => {

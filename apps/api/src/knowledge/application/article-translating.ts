@@ -38,10 +38,10 @@ export class SaveArticleTranslation extends ArticleChange<SaveArticleTranslation
   }
 }
 
-export class DiscardArticleTranslation extends ArticleChange<ArticleTranslationCommand, ArticleWithoutChangesError> {
+export class DiscardArticleTranslation extends ArticleChange<ArticleTranslationCommand, ArticleArchivedError | ArticleWithoutChangesError> {
   protected readonly needed = 'AUTHOR';
 
-  protected decide(article: Article, { language }: ArticleTranslationCommand, ctx: DomainContext): Result<void, ArticleWithoutChangesError> {
+  protected decide(article: Article, { language }: ArticleTranslationCommand, ctx: DomainContext): Result<void, ArticleArchivedError | ArticleWithoutChangesError> {
     return article.discardTranslation(language, ctx);
   }
 

@@ -54,6 +54,8 @@ export interface ArticleDoc extends VersionedDoc {
   /** ADR-0172 §9: absent in an article of before there were translations, which has none and was last changed as a whole. */
   translations?: ArticleTranslationDoc[];
   changedIn?: number;
+  /** The version that discarded a whole translation last; absent, or 0, for none. */
+  discardedIn?: number;
   /** ADR-0170 §3: the person in charge, and the day of the review (`YYYY-MM-DD`) while it is published. */
   ownerId: Binary | null;
   reviewOn: string | null;
@@ -121,6 +123,7 @@ export const ArticleSchema = new Schema<ArticleDoc>(
     mattersSince: { type: Number, default: 0 },
     translations: { type: [TranslationSchema], required: false },
     changedIn: { type: Number, required: false },
+    discardedIn: { type: Number, required: false },
     ownerId: agent,
     reviewOn: { type: String, default: null },
     createdAt: { type: Date, required: true },
