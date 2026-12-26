@@ -14,6 +14,7 @@ import type { AcademyHost } from './academy-paths.js';
 import { isGone, LatestRead, LOADING, renderUnread } from './academy-read.js';
 import type { Read } from './academy-read.js';
 import { up } from './icons.js';
+import { ownStyles } from './own-styles.js';
 import { renderState } from './state-view.js';
 
 export const companyStyles = css`
@@ -255,7 +256,14 @@ export const companyStyles = css`
     border-end-end-radius: var(--_radius-card);
     background: var(--_card);
   }
-  .company-foot .field-error {
+  .detail-foot {
+    display: grid;
+    justify-items: start;
+    padding: var(--_space-1) var(--_space-2);
+    border-top: 1px solid var(--_line);
+  }
+  .company-foot .field-error,
+  .detail-foot .field-error {
     padding-inline: var(--_space-2);
   }
   /* Large text on a phone leaves no room for a day beside a title. */
@@ -376,6 +384,10 @@ export const companyStyles = css`
     }
     .company-button .on-wide {
       display: block;
+    }
+    .company-foot,
+    .detail-foot {
+      padding-inline: 0.75rem;
     }
     .company-foot {
       grid-column: 1;
@@ -704,8 +716,9 @@ export function renderCompanyHead(
 
 const renderNobody = (host: AcademyHost): TemplateResult => renderState<AcademyKey>(host, { kind: 'empty', titleKey: 'academy.noPeopleTitle', textKey: 'academy.noPeopleText', pose: 'searching' });
 
-/** «Ver más personas» at the foot of a card, with why the last time failed. Parts `more-people` and `more-error`. */
+/** «Ver más personas» at the foot of a card, with why the last time failed; nothing once all of them came. Parts `more-people` and `more-error`. */
 function renderMore(host: AcademyHost, { nextCursor, loadingMore, moreError }: Paged<PeoplePage>, more: () => void): TemplateResult | typeof nothing {
+  if (nextCursor === null && moreError === undefined) return nothing;
   return html`${moreError === undefined ? nothing : html`<p class="field-error" part="more-error" role="alert">${host.t(moreError)}</p>`}
   ${nextCursor === null
     ? nothing
@@ -723,7 +736,7 @@ interface Line {
 }
 
 /** A card with what was done, or who did it, and the day of each thing: only read. `from`: how many of them came before, of which a phone shows the first six. */
-function renderTable(host: AcademyHost, [part, first]: readonly [string, AcademyKey], lines: readonly Line[], { from, hidden, foot }: { readonly from: number; readonly hidden: number; readonly foot?: TemplateResult | typeof nothing }): TemplateResult {
+function renderTable(host: AcademyHost, [part, first]: readonly [string, AcademyKey], lines: readonly Line[], { from, hidden, foot = nothing }: { readonly from: number; readonly hidden: number; readonly foot?: TemplateResult | typeof nothing }): TemplateResult {
   const extra = (at: number): boolean => from + at >= hidden;
   return html`<div class=${lines.length > 0 && extra(0) ? 'detail-card all-extra' : 'detail-card'} part=${part} data-paged>
     <table class="done" role="table">
@@ -745,7 +758,7 @@ function renderTable(host: AcademyHost, [part, first]: readonly [string, Academy
         )}
       </tbody>
     </table>
-    ${foot ?? nothing}
+    ${foot === nothing ? nothing : html`<div class="detail-foot">${foot}</div>`}
   </div>`;
 }
 
@@ -820,8 +833,8 @@ function renderPanes(host: AcademyHost, part: string, groups: readonly Group[], 
     row += rows.length;
     const to = at === groups.length - 1 && foot !== nothing ? row + 1 : row;
     const titled = `${card}-title`;
-    return html`<div class=${at === 0 ? 'backdrop' : 'backdrop later'} style=${`--from: ${String(from)}; --to: ${String(to)}`} aria-hidden="true"></div>
-      ${title === undefined ? nothing : html`<h3 id=${titled} class="group-title" style=${`--row: ${String(heading)}`}>${host.t(title)}</h3>`}
+    return html`<div class=${at === 0 ? 'backdrop' : 'backdrop later'} ${ownStyles({ '--from': from, '--to': to })} aria-hidden="true"></div>
+      ${title === undefined ? nothing : html`<h3 id=${titled} class="group-title" ${ownStyles({ '--row': heading ?? from })}>${host.t(title)}</h3>`}
       <ul role="list" part=${card} aria-labelledby=${title === undefined ? nothing : titled} aria-label=${title === undefined ? host.t('academy.companyProgress') : nothing}>
         ${repeat(
           rows,
@@ -831,7 +844,7 @@ function renderPanes(host: AcademyHost, part: string, groups: readonly Group[], 
               type="button"
               class=${['company-button', n === 0 && title === undefined && 'first', n === rows.length - 1 && foot === nothing && 'last', n === rows.length - 1 && title !== undefined && 'last'].filter(Boolean).join(' ')}
               part=${part}
-              style=${`--row: ${String(first + n)}`}
+              ${ownStyles({ '--row': first + n })}
               aria-expanded=${listed.detail === undefined ? 'false' : 'true'}
               aria-controls=${listed.detail === undefined ? nothing : 'company-detail'}
               @click=${(event: Event) => listed.see(event.currentTarget as Element)}
@@ -846,8 +859,8 @@ function renderPanes(host: AcademyHost, part: string, groups: readonly Group[], 
   const footRow = row;
   if (foot !== nothing) row += 1;
   const open = groups.some(({ rows }) => rows.some(({ detail }) => detail !== undefined));
-  return html`<div class=${foot === nothing ? 'company-panes' : 'company-panes paged'} style=${`--rows: ${String(row - 1)}`} data-paged>
-    ${rendered} ${foot === nothing ? nothing : html`<div class="company-foot" style=${`--row: ${String(footRow)}`}>${foot}</div>`}
+  return html`<div class=${foot === nothing ? 'company-panes' : 'company-panes paged'} ${ownStyles({ '--rows': row - 1 })} data-paged>
+    ${rendered} ${foot === nothing ? nothing : html`<div class="company-foot" ${ownStyles({ '--row': footRow })}>${foot}</div>`}
     ${open ? nothing : html`<p class="company-hint" part="company-hint">${host.t('academy.pickFromList')}</p>`}
   </div>`;
 }
@@ -857,7 +870,7 @@ type See<R> = (row: R, origin: Element) => void;
 
 /** Who completed or passed something, by name. Parts `company-people`, `person-button`, `person-paths`, `person-articles`, `show-others`, `accomplishment` and those of `renderPanes` and `renderMore`. */
 export function renderCompanyPeople(host: AcademyHost, people: Paged<CompanyPersonList>, viewer: PersonViewer, { see, more }: { readonly see: See<CompanyPersonSummary>; readonly more: () => void }): TemplateResult {
-  const { items, nextCursor, moreError } = people;
+  const { items } = people;
   if (items.length === 0) return renderNobody(host);
   const rows = items.map((person): Listed => {
     const day = dayOf(host, person.lastAt);
@@ -870,8 +883,7 @@ export function renderCompanyPeople(host: AcademyHost, people: Paged<CompanyPers
       see: (origin) => see(person, origin),
     };
   });
-  const foot = nextCursor === null && moreError === undefined ? nothing : renderMore(host, people, more);
-  return renderPanes(host, 'person-button', [{ part: 'company-people', title: undefined, rows }], foot);
+  return renderPanes(host, 'person-button', [{ part: 'company-people', title: undefined, rows }], renderMore(host, people, more));
 }
 
 /** The paths and the articles that somebody completed or passed. Parts `done-paths`, `done-articles`, `subject-button`, `subject-people`, `accomplishment` and those of `renderPanes` and `renderMore`. */

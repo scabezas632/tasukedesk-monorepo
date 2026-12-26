@@ -413,7 +413,7 @@ A page with a CSP allows:
 - `media-src` for the store of the installation when an article shows a video, which the browser takes straight from there (for example
   `https://<bucket>.s3.<region>.amazonaws.com`; whoever runs the installation knows its address).
 
-The fonts come from the bundle's own bytes.
+The fonts come from the bundle's own bytes. It needs nothing in `style-src`: a page that forbids inline styles (without `'unsafe-inline'`) shows the widget and the academy as any other.
 
 ## Changes for host pages (ADR-0107)
 

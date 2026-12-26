@@ -1,11 +1,11 @@
 import { css, html, nothing } from 'lit';
 import type { PropertyValues, TemplateResult } from 'lit';
-import { styleMap } from 'lit/directives/style-map.js';
 import { theme } from '../theme/theme.js';
 import { hostValuesAttribute, hostValuesOf } from './host-values.js';
 import type { HostValues } from './host-values.js';
 import { back, close, speech } from './icons.js';
 import type { TicketSelectedDetail } from './my-tickets.js';
+import { ownStyles } from './own-styles.js';
 import { clampPanelSize, clearPanelSize, draggedSize, keyboardResize, panelLimits, panelSizeKey, readPanelSize, writePanelSize } from './panel-size.js';
 import type { DragStart, PanelSize } from './panel-size.js';
 import { SCREEN_CAPTURE_EVENT, SCREEN_CAPTURE_MAX_MS } from './screen-capture.js';
@@ -620,7 +620,7 @@ export class TasukeLauncher extends TasukeElement {
         part="panel"
         class=${this.capturing ? 'capturing' : ''}
         aria-labelledby="launcher-title"
-        style=${styleMap(this.panelStyle())}
+        ${ownStyles(this.panelStyle())}
         @close=${() => this.onClosed()}
         @click=${(event: MouseEvent) => this.onDialogClick(event)}
       >

@@ -22,6 +22,13 @@ const did = (academy: Locator) => part(academy, 'accomplishment');
 const wide = { width: 1280, height: 860 };
 /** Whether the detail stands beside the list, and not under its row. */
 const beside = async (academy: Locator, row: Locator): Promise<boolean> => ((await detail(academy).boundingBox())?.x ?? 0) > ((await row.boundingBox())?.x ?? 0) + ((await row.boundingBox())?.width ?? 0);
+/** Where the words of something start, whatever room is around them. */
+const startOf = (words: Locator): Promise<number> =>
+  words.evaluate((element) => {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    return Math.round(range.getBoundingClientRect().x);
+  });
 /** The people in pages of a few, as a company with more than a hundred has them. */
 const inPagesOf = (page: Page, limit: number) =>
   page.route(/\/v1\/me\/company-progress\/[^?]+\?/, (route: Route) => route.continue({ url: route.request().url().replace(/limit=\d+/, `limit=${String(limit)}`) }));
@@ -137,6 +144,21 @@ test.describe('the progress of the company in <tasuke-academy> (ADR-0170 §10)',
     await expect(more(academy)).toHaveCount(0);
     await expect(did(academy).last()).toBeFocused();
     await expect(did(academy).last()).toBeInViewport();
+  });
+
+  test('«Ver más personas» lines up with the names it is under, in the list and in what a path opens', async ({ page }) => {
+    await inPagesOf(page, 3);
+    for (const size of [phone, wide]) {
+      await page.setViewportSize(size);
+      const academy = await openAcademy(page, FOLLOWS, newcomer());
+      await follow(academy);
+      await expect(more(academy)).toBeVisible();
+      expect(await startOf(more(academy))).toBe(await startOf(rows(academy).first().locator('.article-title')));
+      await way(academy, 'bySubject').click();
+      await subjects(academy).filter({ hasText: 'por 4 personas' }).click();
+      await expect(more(academy)).toBeVisible();
+      expect(await startOf(more(academy))).toBe(await startOf(did(academy).first().getByRole('cell').first()));
+    }
   });
 
   test('a page that cannot be read says so beside its button, which asks for it again', async ({ page }) => {

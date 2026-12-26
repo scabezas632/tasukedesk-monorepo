@@ -357,6 +357,7 @@ The header mark, in order:
   - **`img-src` for the API's public origin, new: the logos load from it**;
   - `img-src data: blob:` as before, for Tasu's art and inline images.
   - The fonts are added from bytes in the bundle, not fetched.
+  - Nothing for `style-src`. What an element is given as it is drawn (a row of a grid, a size, a colour of the brand) goes in with `ownStyles` (`src/elements/own-styles.ts`), never in a `style` attribute, which a page that forbids inline styles ignores.
 
 ## Views
 

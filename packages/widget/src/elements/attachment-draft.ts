@@ -9,6 +9,7 @@ import { formatClock } from '../format/clock.js';
 import type { Locale, MessageKey } from '../i18n/messages.js';
 import { extensionsOfCategories } from './file-field.js';
 import { camera, microphone, microphoneOff, paperclip, record, stop } from './icons.js';
+import { ownStyles } from './own-styles.js';
 import { canCaptureScreen, captureScreen, SCREEN_CAPTURE_EVENT, screenshotStamp } from './screen-capture.js';
 import type { ScreenCaptureDetail } from './screen-capture.js';
 import { canRecordScreen, RECORDING_MAX_SECONDS, recordScreen } from './screen-recording.js';
@@ -618,7 +619,7 @@ function renderRow(host: AttachmentPickerHost, draft: AttachmentDraft, file: Dra
           aria-valuemin="0"
           aria-valuemax="100"
           aria-valuenow=${file.progress}
-        ><span style="width: ${file.progress}%"></span></div>`
+        ><span ${ownStyles({ width: `${String(file.progress)}%` })}></span></div>`
       : nothing}
     ${file.error === undefined ? nothing : html`<p class="field-error attachment-error" id=${errorId} part="attachment-error">${errorText(host, file.error, draft)}</p>`}
     ${file.playable !== true || file.state === 'error'
