@@ -121,6 +121,16 @@ describe('what the customers read', () => {
       expect(await titles(desk('AGENT'))).toEqual(['Cambiar la clave']);
     });
 
+    it('are told of by the last title it had, once an archived article changes its language (ADR-0172 §1)', async () => {
+      const article = await published('Cambiar la clave');
+      await recorded({ articleId: article.id });
+      await opened();
+      await change(article.id, (one) => expectOk(one.archive(ctx())));
+      await change(article.id, (one) => expectOk(one.restore(ctx())));
+      await change(article.id, (one) => expectOk(one.saveDraft({ title: 'Change the password', summary: 's', text: 't', topicIds: [], language: 'en' }, ctx())));
+      expect(await titles(desk('AGENT'))).toEqual(['Cambiar la clave']);
+    });
+
     it('are those of the day before it, by whoever opened it', async () => {
       const [old, foreign, recent] = [await published('Viejo'), await published('De otra persona'), await published('Reciente')];
       await recorded({ articleId: old.id });

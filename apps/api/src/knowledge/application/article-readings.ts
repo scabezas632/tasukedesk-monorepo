@@ -99,7 +99,8 @@ async function titled(
   const article = await deps.articles.findById(articleId);
   if (article.isNone()) return undefined;
   const { published, language } = article.unwrap();
-  const title = (published ?? (await deps.versions.listOf(articleId)).find(({ content }) => content.language === language))?.content.title;
+  const versions = published === null ? await deps.versions.listOf(articleId) : [];
+  const title = (published ?? versions.find(({ content }) => content.language === language) ?? versions[0])?.content.title; // the last one it had, for one that changed its language since
   return title === undefined ? undefined : { articleId, title, place, readAt, resolved, published: published !== null };
 }
 
