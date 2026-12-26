@@ -1,8 +1,10 @@
+import type { ArticleLanguage } from '@tasuke/sdk';
 import type { ReactiveController, ReactiveControllerHost } from 'lit';
 import type { WidgetApi } from '../api/widget-api.js';
 
 export interface OverlayHost extends ReactiveControllerHost, HTMLElement {
   readonly api: WidgetApi | undefined;
+  readonly readingLanguage: ArticleLanguage;
 }
 
 /** Something of the academy that opens in place of what it was opened from: an exam, a certificate. */

@@ -14,6 +14,9 @@ export function textOf(catalog: object, key: string, params: Readonly<Record<str
 /** The text of `key` in `locale` (`textOf`). */
 export const translate = (locale: Locale, key: MessageKey, params?: Readonly<Record<string, string>>): string => textOf(catalogs[locale], key, params);
 
+/** The first language of the browser: the one the widget goes by when the product passes no `lang` (ADR-0172 §2). */
+export const browserLanguage = (): string | undefined => globalThis.navigator?.languages?.[0] ?? globalThis.navigator?.language;
+
 /** The language of the widget from a `lang` attribute: English when it says so, Spanish (the default) otherwise. */
 export function resolveLocale(lang: string | null | undefined): Locale {
   return /^en(?:-|$)/i.test(lang ?? '') ? 'en' : 'es';

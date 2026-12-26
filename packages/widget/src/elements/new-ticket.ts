@@ -610,6 +610,11 @@ export class TasukeNewTicket extends TasukeElement {
     return this.topics.length > 0 ? '#topic-1' : '#subject';
   }
 
+  /** The open article is read again in the new language; those suggested are asked again by `willUpdate`. */
+  protected override readingChanged(): void {
+    this.reader.follow();
+  }
+
   /** Titles are shown in the open list of the form, or after one solved the request. */
   protected override updated(changed: PropertyValues<this>): void {
     super.updated(changed);

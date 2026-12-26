@@ -397,7 +397,7 @@ describe('<tasuke-academy>', () => {
       expect(part(element, 'article')?.querySelector('img')?.getAttribute('src')).toBe('blob:0');
       expect(focused(element)).toBe(shadow(element).querySelector('#article-title'));
       expect(paths(api.calls)).toEqual(['/v1/me/academy', `/v1/me/academy/sections/${ACCESS}`, `/v1/me/articles/${KEY}`, `/v1/me/articles/${KEY}/images/${IMAGE}`]);
-      expect(readings(api.calls)).toEqual([{ place: 'ACADEMY' }]);
+      expect(readings(api.calls)).toEqual([{ place: 'ACADEMY', language: 'es' }]);
     });
 
     it('goes back to where the customer was, and tells the page', async () => {
@@ -439,7 +439,7 @@ describe('<tasuke-academy>', () => {
       await click(element, part(element, 'article-resolved')); // the same answer again says nothing new
       await click(element, part(element, 'article-unresolved'));
       expect(pressed()).toEqual(['false', 'true']);
-      expect(readings(api.calls)).toEqual([{ place: 'ACADEMY' }, { place: 'ACADEMY', resolved: true }, { place: 'ACADEMY', resolved: false }]);
+      expect(readings(api.calls)).toEqual([{ place: 'ACADEMY', language: 'es' }, { place: 'ACADEMY', resolved: true, language: 'es' }, { place: 'ACADEMY', resolved: false, language: 'es' }]);
     });
 
     it('asks again in another article', async () => {
@@ -503,7 +503,7 @@ describe('<tasuke-academy>', () => {
       const { api, element } = await opened();
       part(element, 'complete')?.focus();
       await click(element, part(element, 'complete'));
-      expect(completions(api.calls)).toEqual([{ number: 4 }]);
+      expect(completions(api.calls)).toEqual([{ number: 4, language: 'es' }]);
       expect(text(part(element, 'completed'))).toBe('Completado el 3 ene 2027.');
       expect(focused(element)).toBe(part(element, 'completed'));
       expect([part(element, 'complete'), part(element, 'complete-note')]).toEqual([null, null]);
@@ -558,7 +558,7 @@ describe('<tasuke-academy>', () => {
       expect(note.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       expect(text(part(element, 'completed'))).toBe('Completado el 3 ene 2027.');
       await click(element, part(element, 'complete'));
-      expect(completions(api.calls)).toEqual([{ number: 6 }]);
+      expect(completions(api.calls)).toEqual([{ number: 6, language: 'es' }]);
       expect(text(part(element, 'completed'))).toBe('Completado el 10 feb 2027.');
       expect([part(element, 'updated'), part(element, 'complete')]).toEqual([null, null]);
     });
@@ -574,7 +574,7 @@ describe('<tasuke-academy>', () => {
       expect(text(part(element, 'article')?.querySelector('strong'))).toBe('Seguridad');
       expect([focused(element)?.tagName, text(focused(element))]).toEqual(['H2', 'Cambiar la clave']);
       await click(element, part(element, 'complete'));
-      expect(completions(api.calls)).toEqual([{ number: 4 }, { number: 5 }]);
+      expect(completions(api.calls)).toEqual([{ number: 4, language: 'es' }, { number: 5, language: 'es' }]);
       expect([part(element, 'updated'), part(element, 'complete')]).toEqual([null, null]);
     });
 
@@ -695,7 +695,7 @@ describe('<tasuke-academy>', () => {
       expect([...(list?.querySelectorAll('li') ?? [])].map(text)).toEqual([
         'Exportar a Excel Completado',
         'Cambiar la clave Actualizado desde que lo leíste', // still completed: a check in place of its number
-        '3 Lo que sigue Invite someone Los pasos para cambiarla. Seguir',
+        '3 Lo que sigue Invite someone Los pasos para cambiarla. En inglés Seguir',
       ]);
       expect([...(list?.querySelectorAll('.stage-mark') ?? [])].every((mark) => mark.getAttribute('aria-hidden') === 'true')).toBe(true); // the list numbers them for whoever hears it
       expect(parts(element, 'article-button').map((button) => button.getAttribute('lang'))).toEqual(['es', 'es']);
@@ -821,7 +821,7 @@ describe('<tasuke-academy>', () => {
       expect(headings(element)[0]).toBe('H2 Cambiar la clave');
       expect(focused(element)).toBeNull();
       expect(events).toEqual([{ type: 'tasuke:article-opened', detail: { articleId: KEY } }]);
-      expect(readings(api.calls)).toEqual([{ place: 'ACADEMY' }]);
+      expect(readings(api.calls)).toEqual([{ place: 'ACADEMY', language: 'es' }]);
       expect(text(part(element, 'back'))).toBe('Academia');
       await click(element, part(element, 'back'));
       expect(headings(element)[0]).toBe(HOME);
@@ -938,7 +938,7 @@ describe('<tasuke-academy>', () => {
       const [, init] = api.fetch.mock.calls[api.calls.findIndex(({ path }) => path === '/v1/me/academy')] ?? [];
       expect(new Headers(init?.headers).get('group-key')).toBe('group-1');
       await openArticle(element);
-      expect(readings(api.calls)).toEqual([{ place: 'ACADEMY' }]);
+      expect(readings(api.calls)).toEqual([{ place: 'ACADEMY', language: 'es' }]);
     });
   });
 

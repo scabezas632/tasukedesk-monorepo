@@ -1,5 +1,6 @@
+import { ARTICLE_LANGUAGES } from '@tasuke/sdk';
 import type { ArticleBlock, ArticleCallout, ArticleCalloutKind, ArticleTable, ArticleVideoLength, OfferedArticle } from '@tasuke/sdk';
-import { css, html, nothing } from 'lit';
+import { css, html, nothing, svg } from 'lit';
 import type { TemplateResult } from 'lit';
 import type { ArticleReader, OpenArticle } from './article-reader.js';
 import { articleVideoStyles, renderArticleVideo } from './article-video.js';
@@ -221,6 +222,47 @@ export const articleStyles = css`
     font-size: 1.1875rem;
     overflow-wrap: anywhere;
   }
+  .article-languages {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--_space-2);
+  }
+  .article-language {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--_space-2);
+    min-height: var(--_tap);
+    padding: var(--_space-2) var(--_space-3);
+    border: 1px solid var(--_line);
+    border-radius: var(--_radius-control);
+    background: var(--_card);
+    color: var(--_muted);
+    font-size: 0.875rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .article-language:hover {
+    background: var(--_hover);
+  }
+  .article-language[aria-pressed='true'] {
+    border-color: var(--_accent);
+    background: var(--_status-tint);
+    color: var(--_ink);
+    font-weight: 700;
+  }
+  /* A thin edge keeps the white of a flag apart from a light card. */
+  .article-language svg {
+    flex: none;
+    width: 1.25rem;
+    height: 0.875rem;
+    border-radius: 2px;
+    box-shadow: 0 0 0 1px var(--_line);
+  }
+  .language-mark {
+    justify-self: start;
+    color: var(--_muted);
+    font-size: 0.8125rem;
+  }
   .article-body {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -368,6 +410,8 @@ export function renderArticleList<T extends OfferedArticle>(items: readonly T[],
   return html`<ul>${rows}</ul>`;
 }
 
+const marked = <T extends OfferedArticle>(element: TasukeElement, options: ArticleListOptions<T>): ArticleListOptions<T> => ({ ...options, mark: ({ language }) => renderLanguageMark(element, language) });
+
 /** How many articles may help, as the row that offers them says it. */
 export const articlesFoundText = (element: TasukeElement, count: number): string =>
   count === 1 ? element.t('articles.foundOne') : element.t('articles.foundMany', { count: String(count) });
@@ -389,7 +433,7 @@ export function renderArticles(element: TasukeElement, items: readonly OfferedAr
     </button>
     ${expanded
       ? html`<div class="suggested-list" id="articles-list">
-          ${renderArticleList(items, options)}
+          ${renderArticleList(items, marked(element, options))}
           <p class="articles-note" part="articles-note">${element.t('articles.note')}</p>
         </div>`
       : nothing}
@@ -400,7 +444,7 @@ export function renderArticles(element: TasukeElement, items: readonly OfferedAr
 export function renderOtherArticles(element: TasukeElement, items: readonly OfferedArticle[], options: ArticleListOptions<OfferedArticle>): TemplateResult {
   return html`<section class="card articles also" part="articles" aria-labelledby="articles-title">
     <h3 id="articles-title">${element.t('articles.more')}</h3>
-    ${renderArticleList(items, options)}
+    ${renderArticleList(items, marked(element, options))}
   </section>`;
 }
 
@@ -442,17 +486,42 @@ export function renderArticle(element: TasukeElement, reader: ArticleReader, wri
   </div>`;
 }
 
-/** An article: its title, once known, and its words, or why they are not here. Parts `article`, `article-body`, `article-table`, `article-callout` and those of its videos (`article-video.ts`). */
-export function renderArticleCard(element: TasukeElement, reader: ArticleReader, { title, language, body }: OpenArticle): TemplateResult {
+/** An article: its title, once known, its versions or its mark, and its words, or why they are not here. Parts `article`, `article-languages`, `article-language`, `article-language-error`, `article-language-mark`, `article-body`, `article-table`, `article-callout` and those of its videos (`article-video.ts`). */
+export function renderArticleCard(element: TasukeElement, reader: ArticleReader, { title, language, languages, body }: OpenArticle): TemplateResult {
   const named = title !== undefined;
   return html`<article class="card" part="article" lang=${language ?? nothing} aria-labelledby=${named ? 'article-title' : nothing} aria-label=${named ? nothing : element.t('articles.view')}>
     ${named ? html`<h2 id="article-title" tabindex="-1">${title}</h2>` : nothing}
+    ${body.kind === 'ready' ? renderLanguages(element, reader, language, languages) : nothing}
     ${body.kind === 'ready'
       ? html`<div class="article-body markdown" part="article-body">
           ${body.document === undefined ? html`<p class="plain">${body.text}</p>` : body.document.blocks.map((block) => renderBlock(element, reader, block, body.videos))}
         </div>`
       : html`<div lang=${element.language}>${renderState(element, body.kind === 'loading' ? body : errorOf(element, body.reason, reader))}</div>`}
   </article>`;
+}
+
+/** «En español» or «En inglés» of what comes in another language than the one the customer reads (ADR-0172 §2). Part `article-language-mark`. */
+export function renderLanguageMark(element: TasukeElement, language: string | undefined): TemplateResult | typeof nothing {
+  if (language === undefined || language === element.readingLanguage) return nothing;
+  return html`<span class="language-mark" part="article-language-mark" lang=${element.language}>${element.t(language === 'en' ? 'articles.inEnglish' : 'articles.inSpanish')}</span>`;
+}
+
+/**
+ * The versions of the open article (ADR-0172 §3), each with its flag, which is decoration, and its own name; with only one, the mark. Parts `article-languages`,
+ * `article-language` and `article-language-error`.
+ */
+function renderLanguages(element: TasukeElement, reader: ArticleReader, shown: string | undefined, languages: OpenArticle['languages']): TemplateResult | typeof nothing {
+  if (languages === undefined || languages.length < 2) return renderLanguageMark(element, shown);
+  const { switching, languageError } = reader;
+  return html`<div class="article-languages" part="article-languages" role="group" lang=${element.language} aria-label=${element.t('articles.languages')} aria-busy=${switching === undefined ? nothing : 'true'}>
+      ${ARTICLE_LANGUAGES.filter(({ language }) => languages.includes(language)).map(
+        ({ language, name, flag }) =>
+          html`<button type="button" class="article-language" part="article-language" lang=${language} aria-pressed=${language === shown ? 'true' : 'false'} @click=${() => reader.choose(language)}>
+            <svg viewBox="0 0 20 14" aria-hidden="true">${flag.map(({ x, y, width, height, fill }) => svg`<rect x=${x} y=${y} width=${width} height=${height} fill=${fill} />`)}</svg>${name}
+          </button>`,
+      )}
+    </div>
+    ${languageError === undefined ? nothing : html`<p class="field-error" part="article-language-error" role="alert" lang=${element.language}>${element.t(languageError)}</p>`}`;
 }
 
 /** An article that is not there would not be there again. */

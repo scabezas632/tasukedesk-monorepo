@@ -3,7 +3,7 @@ import { css, html, nothing } from 'lit';
 import type { TemplateResult } from 'lit';
 import { formatDay } from '../format/dates.js';
 import { WIDE } from './academy-menu.js';
-import { isDue, isStarted, nextOf, renderMark, renderProgress } from './academy-paths.js';
+import { isDue, isStarted, nextOf, renderMark, renderProgress, renderLanguage } from './academy-paths.js';
 import type { AcademyHost } from './academy-paths.js';
 import { renderSmallSheet } from './certificate-sheet.js';
 import { award, check, chevron } from './icons.js';
@@ -148,7 +148,7 @@ const openStep = (host: AcademyHost, title: string, about: string, language: str
     <p class="next-path">${host.t('academy.upNext')}</p>
     <h3 lang=${language ?? nothing}>${title}</h3>
     <p class="next-about" lang=${language ?? nothing}>${about}</p>
-    ${button}
+    ${renderLanguage(host, language)} ${button}
   </div>`;
 
 function renderSteps(host: AcademyHost, path: AcademyPath, ways: WalkWays): TemplateResult {
@@ -166,7 +166,7 @@ function renderSteps(host: AcademyHost, path: AcademyPath, ways: WalkWays): Temp
     return step(
       mark,
       html`<button type="button" class="card row" part="article-button" data-article=${article.id} lang=${article.language} @click=${(event: Event) => ways.open(article, event.currentTarget as Element)}>
-        <span class="article-title">${article.title}</span> ${article.completion === null ? nothing : html`<span lang=${host.language}>${renderMark(host, article)}</span>`}
+        <span class="article-title">${article.title}</span> ${renderLanguage(host, article.language)} ${article.completion === null ? nothing : html`<span lang=${host.language}>${renderMark(host, article)}</span>`}
       </button>`,
     );
   });
@@ -228,7 +228,7 @@ function renderReceives(host: AcademyHost, path: AcademyPath, { academyName, nam
  */
 export function renderWalk(host: AcademyHost, path: AcademyPath, receiver: Receiver, note: TemplateResult, ways: WalkWays): TemplateResult {
   const { givesCertificate, finishedAt } = path;
-  return html`<p class="path-about" part="path-description">${path.description}</p>
+  return html`<p class="path-about" part="path-description" lang=${path.language}>${path.description}</p>
     ${finishedAt === null ? nothing : html`<p class="progress" part="path-progress">${renderProgress(host, { ...path, articleCount: path.articles.length })}</p>`}
     ${givesCertificate ? nothing : note}
     <div class="walk-layout ${givesCertificate ? 'with-aside' : ''}">

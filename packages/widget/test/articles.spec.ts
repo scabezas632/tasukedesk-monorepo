@@ -1,4 +1,4 @@
-import { serveArticles } from './support/articles.ts';
+import { ENGLISH, serveArticles } from './support/articles.ts';
 import { copy, expect, test } from './support/fixtures.ts';
 import type { WidgetHost } from './support/fixtures.ts';
 
@@ -191,5 +191,24 @@ test.describe('the articles offered before a request (ADR-0170 §4)', () => {
     await host.page.waitForTimeout(900); // longer than the pause that would ask
     expect(asked).toEqual([]);
     await expect(panel.locator('[part~="articles"]')).toHaveCount(0);
+  });
+
+  test('changes the language of the open article from its selector, in place, and keeps the choice (ADR-0172)', async ({ host }) => {
+    await host.page.setViewportSize(phone);
+    await serveArticles(host.page);
+    await host.open();
+    await openForm(host);
+    const { panel, launcher } = host;
+    await panel.locator('[part~="articles-toggle"]').click();
+    await panel.locator('[part~="article-button"]').first().click();
+    const english = panel.getByRole('button', { name: 'English' });
+    await expect(panel.getByRole('button', { name: 'Español' })).toHaveAttribute('aria-pressed', 'true');
+    await english.focus();
+    await host.page.keyboard.press('Enter');
+    await expect(panel.getByRole('heading', { level: 2, name: ENGLISH.title })).toBeVisible();
+    await expect(english).toHaveAttribute('aria-pressed', 'true');
+    await expect(english).toBeFocused();
+    expect((await english.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+    expect(await launcher.evaluate(() => localStorage.getItem('tasuke.widget.article-language:' + document.querySelector('tasuke-launcher')?.getAttribute('product-key')))).toBe('en');
   });
 });

@@ -34,7 +34,7 @@ import type { OpenExam } from './academy-exam.js';
 import { homeStyles, renderHome } from './academy-home.js';
 import { menuStyles, renderMenu, renderMenuBar } from './academy-menu.js';
 import type { AcademyMenu, MenuPage } from './academy-menu.js';
-import { inPlace, isDue, nextOf, pathStyles, renderPaths } from './academy-paths.js';
+import { inPlace, isDue, nextOf, pathStyles, renderLanguage, renderPaths, withTitle } from './academy-paths.js';
 import { isGone, LatestRead, LOADING, renderUnread, settled } from './academy-read.js';
 import type { Read } from './academy-read.js';
 import { answeredOf, foundTitle, renderFound, renderSearch, searchStyles } from './academy-search.js';
@@ -82,6 +82,7 @@ type OpenListed = OpenPaths | OpenToRead;
 interface OpenPath {
   readonly id: string;
   readonly title: string;
+  readonly language?: string | undefined;
   readonly content: Read<AcademyPath>;
 }
 
@@ -269,7 +270,7 @@ export class TasukeAcademy extends TasukeElement {
   declare private completing: { readonly articleId: string; readonly reason?: AcademyKey } | undefined;
 
   /** The topic of the article read outside a path, for the others it offers beside it. */
-  declare private more: { readonly articleId: string; readonly content: Read<AcademySection> } | undefined;
+  declare private more: { readonly articleId: string; readonly language: string; readonly content: Read<AcademySection> } | undefined;
 
   private readonly moreRead = new LatestRead();
   private readonly reader = new ArticleReader(this, 'ACADEMY');
@@ -351,6 +352,19 @@ export class TasukeAcademy extends TasukeElement {
     this.moveFocus();
   }
 
+  /** ADR-0172 §2: what was read in the old language is read again, over what is on screen. */
+  protected override readingChanged(): void {
+    this.reader.follow();
+    void this.exams.follow();
+    this.person.reread();
+    this.subject.reread();
+    void this.readHome();
+    if (this.list?.kind !== 'people') void this.readList(); // the people are named, not titled
+    void this.readPath();
+    if (this.results?.kind === 'ready') void this.searchAgain();
+    else if (this.results !== undefined) void this.search();
+  }
+
   private startOver(): void {
     this.fold();
     this.completing = undefined;
@@ -379,11 +393,11 @@ export class TasukeAcademy extends TasukeElement {
     if (api === undefined || open === undefined || section === null || this.walkOf(open.id) !== undefined) {
       this.moreRead.drop();
       this.more = undefined;
-    } else if (this.listed(open.id) === undefined && this.more?.articleId !== open.id) {
-      const articleId = open.id;
-      this.more = { articleId, content: LOADING };
-      void this.moreRead.of(readSection(api, section.id)).then((content) => {
-        if (content !== undefined) this.more = { articleId, content };
+    } else if (this.listed(open.id) === undefined && (this.more?.articleId !== open.id || this.more.language !== this.readingLanguage)) {
+      const [articleId, language] = [open.id, this.readingLanguage];
+      this.more = { articleId, language, content: this.more?.articleId === articleId ? this.more.content : LOADING };
+      void this.moreRead.of(readSection(api, section.id, language)).then((content) => {
+        if (content !== undefined) this.more = { articleId, language, content };
       });
     }
   }
@@ -456,7 +470,7 @@ export class TasukeAcademy extends TasukeElement {
   /** Reads the home. One that was read already stays as it is until the answer comes, and when none does. */
   private async readHome(): Promise<void> {
     if (this.api === undefined) return;
-    const home = await this.homeRead.of(readAcademy(this.api));
+    const home = await this.homeRead.of(readAcademy(this.api, this.readingLanguage));
     if (home === undefined) return;
     if (this.home.kind !== 'ready') this.home = home;
     else if (home.kind === 'ready') this.home = { ...home, value: { ...home.value, paths: inPlace(home.value.paths, this.home.value.paths) } };
@@ -521,9 +535,9 @@ export class TasukeAcademy extends TasukeElement {
   }
 
   private async readAgain(api: WidgetApi, list: OpenToRead): Promise<OpenToRead | undefined> {
-    if (list.kind === 'section') return withContent(list, await this.listRead.of(readSection(api, list.id)));
+    if (list.kind === 'section') return withContent(list, await this.listRead.of(readSection(api, list.id, this.readingLanguage)));
     if (list.kind === 'people') return withContent(list, await this.listRead.of(readCompanyPeople(api).then(startOf)));
-    if (list.kind === 'subjects') return withContent(list, await this.listRead.of(readCompanySubjects(api)));
+    if (list.kind === 'subjects') return withContent(list, await this.listRead.of(readCompanySubjects(api, this.readingLanguage)));
     const certificates = withContent(list, await this.listRead.of(readCertificates(api)));
     if (certificates?.kind === 'certificates' && certificates.content.kind === 'ready') this.earned = certificates.content.value.items;
     return certificates;
@@ -543,10 +557,10 @@ export class TasukeAcademy extends TasukeElement {
   }
 
   /** A path over the page it was pressed in. The home has the one they go on with whole; the others are read. */
-  private openPath({ id, title }: Pick<AcademyPathSummary, 'id' | 'title'>, origin: Element, content: Read<AcademyPath> = LOADING): void {
+  private openPath({ id, title, language }: Pick<AcademyPathSummary, 'id' | 'title' | 'language'>, origin: Element, content: Read<AcademyPath> = LOADING): void {
     this.origins.set('path', origin);
     this.moved = true;
-    this.path = { id, title, content };
+    this.path = { id, title, language, content };
     if (content.kind !== 'ready') void this.readPath();
   }
 
@@ -562,8 +576,10 @@ export class TasukeAcademy extends TasukeElement {
   private async readPath(): Promise<void> {
     const { api, path } = this;
     if (api === undefined || path === undefined) return;
-    const content = await this.pathRead.of(readPath(api, path.id));
-    if (content !== undefined && (content.kind === 'ready' || this.path?.content.kind !== 'ready')) this.path = { ...path, content };
+    const content = await this.pathRead.of(readPath(api, path.id, this.readingLanguage));
+    if (content === undefined || (content.kind !== 'ready' && this.path?.content.kind === 'ready')) return;
+    const named = content.kind === 'ready' ? { title: content.value.title, language: content.value.language } : {};
+    this.path = { ...path, ...named, content };
   }
 
   /** Asks for it again, after a failure. */
@@ -732,7 +748,8 @@ export class TasukeAcademy extends TasukeElement {
     const { api } = this;
     if (api === undefined || (this.completing?.articleId === articleId && this.completing.reason === undefined)) return;
     this.completing = { articleId };
-    const answer = await settled(completeArticle(api, articleId, number));
+    const language = this.reader.open?.id === articleId ? this.reader.open.language : undefined;
+    const answer = await settled(completeArticle(api, articleId, number, language));
     if (api !== this.api) return;
     const waiting = this.completing?.articleId === articleId;
     if (answer.kind !== 'ready') {
@@ -805,7 +822,7 @@ export class TasukeAcademy extends TasukeElement {
   }
 
   private look(api: WidgetApi, words: string): Promise<Read<Found> | undefined> {
-    return this.searchRead.of(searchArticles(api, words, this.language).then((items): Found => ({ words, items })));
+    return this.searchRead.of(searchArticles(api, words, this.readingLanguage).then((items): Found => ({ words, items })));
   }
 
   private submit(): void {
@@ -942,7 +959,7 @@ export class TasukeAcademy extends TasukeElement {
     return this.renderHead(foundTitle(this, found.value), this.renderAbout(this.t('academy.everywhere')));
   }
 
-  private renderHead(title: string, under: TemplateResult | typeof nothing = nothing): TemplateResult {
+  private renderHead(title: string | TemplateResult, under: TemplateResult | typeof nothing = nothing): TemplateResult {
     return html`<header class="head" part="header">
       <h2 tabindex="-1">${title}</h2>
       ${under}
@@ -992,9 +1009,14 @@ export class TasukeAcademy extends TasukeElement {
 
   private renderPath(path: OpenPath): TemplateResult {
     return html`<div class="view walk-view">
-      ${renderCrumbs(this, { home: () => this.goHome(), place: undefined, current: path.title })} ${this.renderHead(path.title)}
+      ${renderCrumbs(this, { home: () => this.goHome(), place: undefined, current: this.named(path) })} ${this.renderHead(this.named(path), renderLanguage(this, path.language))}
       ${path.content.kind === 'ready' ? this.renderSteps(path.content.value) : html`${this.renderNote()} ${renderUnread(this, path.content, () => this.retryPath(path))}`}
     </div>`;
+  }
+
+  /** The title of a path, which may come in another language than the page. */
+  private named({ title, language }: Pick<OpenPath, 'title' | 'language'>): TemplateResult {
+    return html`<span lang=${language ?? nothing}>${title}</span>`;
   }
 
   private renderSteps(path: AcademyPath): TemplateResult {
@@ -1009,8 +1031,8 @@ export class TasukeAcademy extends TasukeElement {
 
   /** The way to where they were: the path, what they searched for, the page of the menu, or else the topic of the article. */
   private placeOf(): Crumbs['place'] {
-    const back = (name: string): Crumbs['place'] => ({ name, go: () => this.closeArticle() });
-    if (this.path !== undefined) return back(this.path.title);
+    const back = (name: string, language?: string): Crumbs['place'] => ({ name, language, go: () => this.closeArticle() });
+    if (this.path !== undefined) return back(this.path.title, this.path.language);
     if (answeredOf(this.results) !== undefined) return back(this.t('academy.results'));
     if (this.list !== undefined) return back(this.nameOf(this.list));
     const { section } = this.reader;
@@ -1083,11 +1105,11 @@ export class TasukeAcademy extends TasukeElement {
 
   /** What the open certificate was opened from, which is the way back to it: the exam, the article, the path, what they searched for or the page of the menu. */
   private placeUnder(): Crumbs['place'] {
-    const back = (name: string): Crumbs['place'] => ({ name, go: () => this.closeCertificate() });
+    const back = (name: string, language?: string): Crumbs['place'] => ({ name, language, go: () => this.closeCertificate() });
     const [{ open: exam }, { open: article }] = [this.exams, this.reader];
     if (exam !== undefined) return back(this.t('academy.exam'));
-    if (article !== undefined) return back(article.title ?? this.t('articles.view'));
-    if (this.path !== undefined) return back(this.path.title);
+    if (article !== undefined) return back(article.title ?? this.t('articles.view'), article.language);
+    if (this.path !== undefined) return back(this.path.title, this.path.language);
     if (answeredOf(this.results) !== undefined) return back(this.t('academy.results'));
     return this.list === undefined ? undefined : back(this.nameOf(this.list));
   }
@@ -1147,7 +1169,7 @@ export class TasukeAcademy extends TasukeElement {
     const empty = this.completedText === undefined && extras === nothing && !finished;
     return html`<div class=${empty ? 'completion bare' : 'card completion'} part="completion">
       ${this.renderCompleted()} ${extras}
-      <p class="path-done" part="path-done" role="status">${finished ? this.t('academy.pathDone', { path: path.title }) : nothing}</p>
+      <p class="path-done" part="path-done" role="status">${finished ? withTitle(this, 'academy.pathDone', 'path', path.title, path.language) : nothing}</p>
       ${certificate}
     </div>`;
   }
@@ -1207,11 +1229,11 @@ export class TasukeAcademy extends TasukeElement {
     const certified = finished && at !== -1 && path.givesCertificate;
     const onwards = (name: TemplateResult, open: (origin: Element) => void): TemplateResult =>
       html`<button type="button" class=${weight} part="next" @click=${(event: Event) => open(event.currentTarget as Element)}><span>${this.t('academy.next')} ${name}</span></button>`;
-    return html`<p class="path-done" part="path-done" role="status">${finished ? this.t('academy.pathDone', { path: path.title }) : nothing}</p>
-      ${next === undefined ? nothing : onwards(html`<span lang=${next.language}>${next.title}</span>`, (origin) => this.openArticle(next, origin))}
+    return html`<p class="path-done" part="path-done" role="status">${finished ? withTitle(this, 'academy.pathDone', 'path', path.title, path.language) : nothing}</p>
+      ${next === undefined ? nothing : onwards(html`<span lang=${next.language}>${next.title}</span> ${renderLanguage(this, next.language)}`, (origin) => this.openArticle(next, origin))}
       ${finished || next !== undefined || at === -1 || !isDue(path.exam) ? nothing : onwards(html`${this.t('academy.pathExam')}`, (origin) => this.openPathExam(path, origin))}
       ${certified ? renderSeeCertificate(this, weight, (origin) => this.seeCertificate(path.id, path.title, origin), 'academy.seePathCertificate') : nothing}
-      ${finished ? html`<button type="button" class=${certified ? 'secondary' : weight} part="to-path" @click=${() => (at === -1 ? this.closeExam() : this.closeArticle())}>${this.t('academy.backTo', { place: path.title })}</button>` : nothing}`;
+      ${finished ? html`<button type="button" class=${certified ? 'secondary' : weight} part="to-path" @click=${() => (at === -1 ? this.closeExam() : this.closeArticle())}>${withTitle(this, 'academy.backTo', 'place', path.title, path.language)}</button>` : nothing}`;
   }
 
   /** From an article of the path to its exam, which lies over the path. */

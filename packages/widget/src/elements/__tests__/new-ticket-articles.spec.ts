@@ -360,7 +360,7 @@ describe('<tasuke-new-ticket> with the articles of the product', () => {
     expect(part(element, 'resolved')).toBeNull();
     await click(element, part(element, 'article-continue'));
     expect(shadow(element).querySelector<HTMLTextAreaElement>('#message')?.value).toBe('No encuentro mi clave');
-    expect(readings(api.calls).slice(2)).toEqual([{ place: 'REQUEST' }, { place: 'REQUEST', resolved: false }]);
+    expect(readings(api.calls).slice(2)).toEqual([{ place: 'REQUEST', language: 'en' }, { place: 'REQUEST', resolved: false, language: 'en' }]);
   });
 
   it('offers no card after «Sí» when there was no other', async () => {
@@ -393,15 +393,15 @@ describe('<tasuke-new-ticket> with the articles of the product', () => {
     ['article-continue', false],
   ])('tells the API that it was opened in a request, and then the answer of %s', async (name, resolved) => {
     const { api, element } = await opened();
-    expect(readings(api.calls)).toEqual([{ place: 'REQUEST' }]);
+    expect(readings(api.calls)).toEqual([{ place: 'REQUEST', language: 'es' }]);
     await click(element, part(element, name));
-    expect(readings(api.calls)).toEqual([{ place: 'REQUEST' }, { place: 'REQUEST', resolved }]);
+    expect(readings(api.calls)).toEqual([{ place: 'REQUEST', language: 'es' }, { place: 'REQUEST', resolved, language: 'es' }]);
   });
 
   it('takes leaving without an answer for none, and an article that could not be read for unread', async () => {
     const { api, element } = await opened();
     await click(element, part(element, 'article-back'));
-    expect(readings(api.calls)).toEqual([{ place: 'REQUEST' }]);
+    expect(readings(api.calls)).toEqual([{ place: 'REQUEST', language: 'es' }]);
     document.body.replaceChildren();
     const failed = await opened({ [`GET /v1/me/articles/${ARTICLE}`]: respond.problem(404, 'ARTICLE_NOT_FOUND') });
     await click(failed.element, part(failed.element, 'article-back'));
@@ -512,7 +512,7 @@ describe('<tasuke-new-ticket> with the articles of the product', () => {
     await expand(element);
     expect(counted(api.calls)).toEqual([{ aliasId: 'alias-1', articleIds: [ARTICLE, OTHER] }]);
     await click(element, parts(element, 'article-button')[0]); // opened by its id alone, like in the academy: whoever is in the group reads what its products publish
-    expect(readings(api.calls)).toEqual([{ place: 'REQUEST' }]);
+    expect(readings(api.calls)).toEqual([{ place: 'REQUEST', language: 'es' }]);
     expect(api.calls.map((call) => call.path)).toEqual(expect.arrayContaining([`/v1/me/articles/${ARTICLE}`, `/v1/me/articles/${ARTICLE}/images/${IMAGE}`]));
     await click(element, part(element, 'article-back'));
     await choose(element, 'alias', 'alias-2');

@@ -1,5 +1,6 @@
 // The size of the launcher's panel that the customer chose (ADR-0117 §2 and §3): its limits, the drag and keyboard steps, and the copy kept in browser storage.
 // Pure functions, so they are tested without layout; the launcher measures the window and the root font size and hands them in.
+import { keptKey } from './kept-key.js';
 
 /** A panel size in CSS pixels. */
 export interface PanelSize {
@@ -34,18 +35,8 @@ const FAB_REM = 3;
 const STEP_REM = 1;
 const SHIFT_STEP_REM = 4;
 
-/**
- * The storage key of the size for the key the widget was mounted with (ADR-0117 §3). A group's key may be the same text as a product's: it is kept apart with
- * `group:`, as the kept appearance is. No key (nothing yet, or both keys, a configuration error) keeps nothing.
- */
-export function panelSizeKey(productKey: string | undefined, groupKey: string | undefined): string | undefined {
-  const product = productKey?.trim();
-  const group = groupKey?.trim();
-  if (product && group) return undefined;
-  if (product) return `${STORAGE_PREFIX}${product}`;
-  if (group) return `${STORAGE_PREFIX}group:${group}`;
-  return undefined;
-}
+/** The storage key of the size for the key the widget was mounted with (ADR-0117 §3). */
+export const panelSizeKey = (productKey: string | undefined, groupKey: string | undefined): string | undefined => keptKey(STORAGE_PREFIX, productKey, groupKey);
 
 const isSide = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value > 0;
 

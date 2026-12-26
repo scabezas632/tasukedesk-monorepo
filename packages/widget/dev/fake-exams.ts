@@ -58,6 +58,7 @@ export class FakeExams {
       id,
       kind,
       title,
+      language: 'es',
       number: NUMBER,
       questionCount: total,
       needed,

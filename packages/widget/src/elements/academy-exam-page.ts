@@ -4,11 +4,14 @@ import type { TemplateResult } from 'lit';
 import { keyed } from 'lit/directives/keyed.js';
 import { live } from 'lit/directives/live.js';
 import { formatDay, formatDayTime } from '../format/dates.js';
+import { translateAcademy } from '../i18n/academy-messages.js';
+import type { Locale } from '../i18n/messages.js';
 import { renderSeeCertificate } from './academy-certificates.js';
 import { renderCrumbs } from './academy-crumbs.js';
 import type { ExamTaker, OpenExam } from './academy-exam.js';
 import { WIDE } from './academy-menu.js';
 import type { AcademyHost } from './academy-paths.js';
+import { renderLanguage } from './academy-paths.js';
 import { renderUnread } from './academy-read.js';
 import { step } from './academy-walk.js';
 import { back, check, chevron } from './icons.js';
@@ -381,12 +384,12 @@ const FIRST_PRESS = {
 /** «Examen: {title}», which is in the language of the article. */
 const nameOf = (host: AcademyHost, { title, language }: OpenExam): TemplateResult => html`${host.t('academy.examOf')} <span lang=${language ?? nothing}>${title}</span>`;
 
-/** What there is to choose from. The two of «Verdadero o falso» are words of the academy. */
-const optionsOf = (host: AcademyHost, { kind, options }: AskedQuestion): AskedQuestion['options'] =>
-  kind === 'TRUE_FALSE' ? [{ id: 'TRUE', text: host.t('academy.isTrue') }, { id: 'FALSE', text: host.t('academy.isFalse') }] : options;
+/** What there is to choose from. The two of «Verdadero o falso» are part of the exam: they are said in the language it came in (ADR-0172 §6). */
+const optionsOf = (language: Locale, { kind, options }: AskedQuestion): AskedQuestion['options'] =>
+  kind === 'TRUE_FALSE' ? [{ id: 'TRUE', text: translateAcademy(language, 'academy.isTrue') }, { id: 'FALSE', text: translateAcademy(language, 'academy.isFalse') }] : options;
 
-/** In what language the options are said, when it is not that of the question. */
-const ownLanguage = (host: AcademyHost, { kind }: AskedQuestion): string | typeof nothing => (kind === 'TRUE_FALSE' ? host.language : nothing);
+/** The language the exam came in, which is what its words are said in. An API before ADR-0172 does not say it: it is that of its article or its path. */
+const spokenIn = (host: AcademyHost, open: OpenExam, { language }: CustomerExam): Locale => language ?? (open.language as Locale | undefined) ?? host.language;
 
 /**
  * The exam, in place of its article or its path (ADR-0170 §6): its questions, one at a time, then what was answered before it is sent; or how the last attempt went, with what to do about it. Its
@@ -401,6 +404,7 @@ export function renderExam(host: AcademyHost, taker: ExamTaker, open: OpenExam, 
     <div class="view article-view exam-view">
       ${renderCrumbs(host, { home: ways.home, place: { name: title, language, go: ways.back }, current: host.t('academy.exam') })}
       ${result ? nothing : html`<h2 id="exam-name" class=${content.kind === 'error' ? '' : 'visually-hidden'} tabindex="-1">${nameOf(host, open)}</h2>`}
+      ${content.kind === 'ready' ? renderLanguage(host, content.value.language) : nothing}
       <p class="exam-news" part="exam-news" role="status">${news === undefined ? nothing : host.t(news)}</p>
       ${content.kind !== 'ready' ? renderUnread(host, content, () => taker.retry()) : asking ? renderForm(host, taker, open, content.value) : renderResult(host, taker, open, content.value, ways)}
     </div>
@@ -408,7 +412,8 @@ export function renderExam(host: AcademyHost, taker: ExamTaker, open: OpenExam, 
 }
 
 function renderForm(host: AcademyHost, taker: ExamTaker, open: OpenExam, exam: CustomerExam): TemplateResult {
-  const [{ at, language }, { questions }] = [open, exam];
+  const [{ at }, { questions }] = [open, exam];
+  const language = spokenIn(host, open, exam);
   const [question, count, left] = [questions[at], questions.length, taker.unanswered];
   const goOn = (event: Event): void => {
     event.preventDefault();
@@ -423,7 +428,7 @@ function renderForm(host: AcademyHost, taker: ExamTaker, open: OpenExam, exam: C
         html`<p id="exam-place" class="exam-place" part="question-place">${place}</p>
           <div class="exam-line ${count > FEW_SEGMENTS ? 'many' : ''}" aria-hidden="true">${questions.map((one, index) => html`<span class=${index === at ? 'current' : left.includes(one) ? '' : 'answered'}></span>`)}</div>
           <h3 id="exam-step" tabindex="-1" aria-describedby="exam-place" lang=${question === undefined ? nothing : (language ?? nothing)}>${question?.text ?? host.t('academy.checkTitle')}</h3>
-          ${question === undefined ? renderAnswers(host, taker, open, questions) : renderQuestion(host, taker, question, language)}`,
+          ${question === undefined ? renderAnswers(host, taker, language, questions, open.sending) : renderQuestion(host, taker, question, language)}`,
       )}
       ${renderMoves(host, taker, open, count)}
     </div>
@@ -431,15 +436,15 @@ function renderForm(host: AcademyHost, taker: ExamTaker, open: OpenExam, exam: C
   </form>`;
 }
 
-/** Its words are in the language of the article; what the academy says of it, in that of the page. */
-function renderQuestion(host: AcademyHost, taker: ExamTaker, question: AskedQuestion, language: string | undefined): TemplateResult {
+/** Its words are in the language the exam came in; what the academy says of it, in that of the page. */
+function renderQuestion(host: AcademyHost, taker: ExamTaker, question: AskedQuestion, language: Locale): TemplateResult {
   const { id, kind } = question;
   const [several, chosen] = [kind === 'SEVERAL', taker.chosenIn(id)];
   return html`<fieldset class="exam-question" part="question" lang=${language ?? nothing} aria-labelledby="exam-place exam-step" aria-describedby=${several ? 'exam-hint' : nothing}>
     ${several ? html`<p class="hint" id="exam-hint" lang=${host.language}>${host.t('academy.several')}</p>` : nothing}
-    ${optionsOf(host, question).map(
+    ${optionsOf(language, question).map(
       (option) =>
-        html`<label class="exam-option ${chosen.includes(option.id) ? 'chosen' : ''}" part="option" lang=${ownLanguage(host, question)}
+        html`<label class="exam-option ${chosen.includes(option.id) ? 'chosen' : ''}" part="option"
           ><input
             type=${several ? 'checkbox' : 'radio'}
             name=${id}
@@ -452,12 +457,12 @@ function renderQuestion(host: AcademyHost, taker: ExamTaker, question: AskedQues
 }
 
 /** Every question with its answer, which leads to it, or with the word that it has none. */
-function renderAnswers(host: AcademyHost, taker: ExamTaker, { language, sending }: OpenExam, questions: readonly AskedQuestion[]): TemplateResult {
-  return html`<ol class="rows exam-answers" part="answers" lang=${language ?? nothing}>
+function renderAnswers(host: AcademyHost, taker: ExamTaker, language: Locale, questions: readonly AskedQuestion[], sending: boolean): TemplateResult {
+  return html`<ol class="rows exam-answers" part="answers" lang=${language}>
     ${questions.map((question, index) => {
       const ids = taker.chosenIn(question.id);
       const missing = ids.length === 0;
-      const chosen = optionsOf(host, question).filter(({ id }) => ids.includes(id));
+      const chosen = optionsOf(language, question).filter(({ id }) => ids.includes(id));
       return html`<li>
         <button type="button" class="row answer ${missing ? 'missing' : ''}" part="answer" aria-disabled=${sending ? 'true' : 'false'} @click=${() => taker.goTo(index, true)}>
           <span class="stage-mark" aria-hidden="true">${missing ? index + 1 : check('')}</span>
@@ -465,7 +470,7 @@ function renderAnswers(host: AcademyHost, taker: ExamTaker, { language, sending 
             ><span class="answer-question">${question.text}</span>
             ${missing
               ? html`<span class="field-error" lang=${host.language}>${host.t('academy.unanswered')}</span>`
-              : html`<span class="row-about" lang=${ownLanguage(host, question)}>${chosen.map(({ text }) => text).join(' · ')}</span>`}</span
+              : html`<span class="row-about">${chosen.map(({ text }) => text).join(' · ')}</span>`}</span
           >
           ${chevron('')}
         </button>
@@ -563,7 +568,7 @@ function renderResult(host: AcademyHost, taker: ExamTaker, open: OpenExam, exam:
         ? nothing
         : html`<div class="to-review">
             <h3>${host.t('academy.toReview')}</h3>
-            ${reviews.map((one, index) => renderReview(host, one, open.language, (title) => html`<h4 id="review-${index}">${title}</h4>`, `review-${index}`, 'secondary', review))}
+            ${reviews.map((one, index) => renderReview(host, one, spokenIn(host, open, exam), (title) => html`<h4 id="review-${index}">${title}</h4>`, `review-${index}`, 'secondary', review))}
           </div>`}
     </section>`;
   }
@@ -577,7 +582,7 @@ function renderResult(host: AcademyHost, taker: ExamTaker, open: OpenExam, exam:
     )}
     <ol class="walk">
       ${reviews.map((one, index) =>
-        step(index + 1, renderReview(host, one, open.language, (title) => html`<h3 id="review-${index}">${title}</h3>`, `review-${index}`, index === 0 ? 'action' : 'secondary', review), index === 0),
+        step(index + 1, renderReview(host, one, spokenIn(host, open, exam), (title) => html`<h3 id="review-${index}">${title}</h3>`, `review-${index}`, index === 0 ? 'action' : 'secondary', review), index === 0),
       )}
       ${step(
         reviews.length + 1,

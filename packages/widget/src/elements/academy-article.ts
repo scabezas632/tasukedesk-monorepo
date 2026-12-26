@@ -2,7 +2,7 @@ import type { AcademyArticle, AcademyPath, AcademySection } from '@tasuke/sdk';
 import { css, html, nothing } from 'lit';
 import type { TemplateResult } from 'lit';
 import { WIDE } from './academy-menu.js';
-import { countOf } from './academy-paths.js';
+import { countOf, renderLanguage } from './academy-paths.js';
 import type { AcademyHost } from './academy-paths.js';
 import { check } from './icons.js';
 
@@ -289,7 +289,7 @@ export function renderPathCard(host: AcademyHost, { path, articleId, see, open, 
     </li>`;
   const done = html`<span class="visually-hidden">${host.t('academy.completed')}</span>`;
   return html`<aside class="card path-card reading-aside" part="path-card" aria-label=${title}>
-    <button type="button" class="quiet" part="path-link" @click=${see}>${title}</button>
+    <button type="button" class="quiet" part="path-link" lang=${path.language} @click=${see}>${title}</button>
     <p class="path-card-progress">
       <progress part="progress" aria-hidden="true" value=${completedCount} max=${articles.length}></progress> ${host.t('academy.pathProgress', { done: String(completedCount), count: String(articles.length) })}
     </p>
@@ -299,7 +299,7 @@ export function renderPathCard(host: AcademyHost, { path, articleId, see, open, 
         const completed = article.completion !== null;
         return step(
           completed && !current ? check('') : index + 1,
-          html`<span lang=${article.language}>${article.title}</span> ${completed && !current ? done : nothing}`,
+          html`<span lang=${article.language}>${article.title}</span> ${renderLanguage(host, article.language)} ${completed && !current ? done : nothing}`,
           current,
           () => open(article),
           article.id,
@@ -331,7 +331,7 @@ export function renderMore(host: AcademyHost, section: AcademySection, articleId
         (article) =>
           html`<li>
             <button type="button" class="article-button" part="article-button" data-article=${article.id} lang=${article.language} @click=${(event: Event) => open(article, event.currentTarget as Element)}>
-              <span class="article-title">${article.title}</span>
+              <span class="article-title">${article.title}</span> ${renderLanguage(host, article.language)}
             </button>
           </li>`,
       )}

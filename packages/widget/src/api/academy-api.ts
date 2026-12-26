@@ -3,6 +3,7 @@ import type {
   AcademyPath,
   AcademySection,
   AnswerExamRequest,
+  ArticleLanguage,
   ArticleCompletion,
   CompanyPerson,
   CompanyPersonList,
@@ -13,25 +14,28 @@ import type {
   FoundArticle,
   OfferedCertificateList,
 } from '@tasuke/sdk';
-import type { Locale } from '../i18n/messages.js';
 import type { WidgetApi } from './widget-api.js';
 
 // What only `<tasuke-academy>` asks for (ADR-0170 §8), apart from `WidgetApi` so that the widget's file does not carry it.
 
+/** Without a language the API answers the original (ADR-0172 §9). */
+const inLanguage = (language: ArticleLanguage | undefined): { readonly language?: ArticleLanguage } => (language === undefined ? {} : { language });
+
 /** The academy of the customer's product or group: its name, its paths, the one they go on with, and its sections with how many articles each has. */
-export const readAcademy = (api: WidgetApi): Promise<Academy> => api.request((client) => client.customerAcademyHome());
+export const readAcademy = (api: WidgetApi, language?: ArticleLanguage): Promise<Academy> => api.request((client) => client.customerAcademyHome(inLanguage(language)));
 
 /** All the articles of a section, by topic. */
-export const readSection = (api: WidgetApi, sectionId: string): Promise<AcademySection> => api.request((client) => client.customerAcademySection(sectionId));
+export const readSection = (api: WidgetApi, sectionId: string, language?: ArticleLanguage): Promise<AcademySection> => api.request((client) => client.customerAcademySection(sectionId, inLanguage(language)));
 
 /** A path, with the articles the customer goes through and how far they are (ADR-0170 §5). */
-export const readPath = (api: WidgetApi, pathId: string): Promise<AcademyPath> => api.request((client) => client.customerAcademyPath(pathId));
+export const readPath = (api: WidgetApi, pathId: string, language?: ArticleLanguage): Promise<AcademyPath> => api.request((client) => client.customerAcademyPath(pathId, inLanguage(language)));
 
 /** «Marcar como leído»: the customer completed the publication of the article they read. */
-export const completeArticle = (api: WidgetApi, articleId: string, number: number): Promise<ArticleCompletion> => api.request((client) => client.customerArticlesComplete(articleId, { number }));
+export const completeArticle = (api: WidgetApi, articleId: string, number: number, language?: ArticleLanguage): Promise<ArticleCompletion> =>
+  api.request((client) => client.customerArticlesComplete(articleId, { number, ...inLanguage(language) }));
 
 /** The exam of an article, or of a path, by the id of either (ADR-0170 §6): what is asked, never what is right. */
-export const readExam = (api: WidgetApi, id: string): Promise<CustomerExam> => api.request((client) => client.customerExamsRead(id));
+export const readExam = (api: WidgetApi, id: string, language?: ArticleLanguage): Promise<CustomerExam> => api.request((client) => client.customerExamsRead(id, inLanguage(language)));
 
 /** Sends an attempt, which the API corrects: the exam as it is left. */
 export const answerExam = (api: WidgetApi, id: string, attempt: AnswerExamRequest): Promise<CustomerExam> => api.request((client) => client.customerExamsAnswer(id, attempt));
@@ -55,14 +59,15 @@ const peopleAfter = (cursor: string | undefined): { readonly limit: number; read
 export const readCompanyPeople = (api: WidgetApi, cursor?: string): Promise<CompanyPersonList> => api.request((client) => client.customerCompanyProgressPeople(peopleAfter(cursor)));
 
 /** What one of them completed and passed, and when. */
-export const readCompanyPerson = (api: WidgetApi, id: string): Promise<CompanyPerson> => api.request((client) => client.customerCompanyProgressPerson(id));
+export const readCompanyPerson = (api: WidgetApi, id: string, language?: ArticleLanguage): Promise<CompanyPerson> => api.request((client) => client.customerCompanyProgressPerson(id, inLanguage(language)));
 
 /** The same by path and by article: each that somebody of them completed or passed. */
-export const readCompanySubjects = (api: WidgetApi): Promise<CompanySubjectList> => api.request((client) => client.customerCompanyProgressSubjects());
+export const readCompanySubjects = (api: WidgetApi, language?: ArticleLanguage): Promise<CompanySubjectList> => api.request((client) => client.customerCompanyProgressSubjects(inLanguage(language)));
 
 /** Who completed or passed one of those, and when, by name. */
-export const readCompanySubject = (api: WidgetApi, id: string, cursor?: string): Promise<CompanySubject> => api.request((client) => client.customerCompanyProgressSubject(id, peopleAfter(cursor)));
+export const readCompanySubject = (api: WidgetApi, id: string, cursor?: string, language?: ArticleLanguage): Promise<CompanySubject> =>
+  api.request((client) => client.customerCompanyProgressSubject(id, { ...peopleAfter(cursor), ...inLanguage(language) }));
 
 /** The articles that have the words, the best first, each with the piece of it that says them. The words go in the body: the API neither keeps nor logs them. */
-export const searchArticles = async (api: WidgetApi, words: string, language: Locale): Promise<readonly FoundArticle[]> =>
+export const searchArticles = async (api: WidgetApi, words: string, language: ArticleLanguage): Promise<readonly FoundArticle[]> =>
   (await api.request((client) => client.customerAcademySearch({ q: words, language }))).items;

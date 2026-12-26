@@ -42,19 +42,24 @@ const QUIET = { fixing: false, checked: false, sending: false, problem: undefine
 const NEWS: Readonly<Partial<Record<string, AcademyKey>>> = { EXAM_ALREADY_ANSWERED: 'academy.examAnswered', EXAM_CHANGED: 'academy.examChanged', EXAM_ATTEMPTS_EXHAUSTED: 'academy.examNotSent' };
 
 /** What a customer chose in the questions of an attempt. */
-interface Draft extends Pick<CustomerExam, 'attempt' | 'questions'> {
+interface Draft extends Pick<CustomerExam, 'number' | 'attempt' | 'questions' | 'language'> {
   readonly chosen: ReadonlyMap<string, readonly string[]>;
 }
 
 const asksTheSame = (a: AskedQuestion, b: AskedQuestion): boolean =>
   a.kind === b.kind && a.text === b.text && a.options.length === b.options.length && a.options.every(({ id, text }) => b.options.some((option) => option.id === id && option.text === text));
 
+/** The same question of the same exam in the other language (ADR-0172 §6): its texts differ, what is answered does not. */
+const isTranslationOf = (a: AskedQuestion, b: AskedQuestion): boolean => a.kind === b.kind && a.options.length === b.options.length && a.options.every(({ id }) => b.options.some((option) => option.id === id));
+
 /** The answers of `draft` that still hold: those to the same attempt, in what is asked as it was. */
-function chosenFor({ attempt, questions }: CustomerExam, draft: Draft | undefined): Draft['chosen'] {
+function chosenFor({ number, attempt, questions, language }: CustomerExam, draft: Draft | undefined): Draft['chosen'] {
   if (draft?.attempt !== attempt) return new Map();
+  // Across languages the texts cannot tell whether a question changed: only the number of the exam does.
+  if (draft.language !== language && draft.number !== number) return new Map();
   return new Map([...draft.chosen].filter(([questionId]) => {
     const [before, now] = [draft.questions, questions].map((asked) => asked.find((question) => question.id === questionId));
-    return before !== undefined && now !== undefined && asksTheSame(before, now);
+    return before !== undefined && now !== undefined && (draft.language === language ? asksTheSame : isTranslationOf)(before, now);
   }));
 }
 
@@ -106,6 +111,24 @@ export class ExamTaker extends Overlay<OpenExam> {
   forget(): void {
     this.drafts.clear();
     this.close();
+  }
+
+  /** The reading language changed (ADR-0172 §6): what is open is asked again, and stays where the customer was. */
+  async follow(): Promise<void> {
+    const [{ api }, { open }] = [this.host, this];
+    if (api === undefined || open === undefined) return;
+    if (open.content.kind === 'loading') return this.load();
+    if (open.content.kind !== 'ready' || open.sending) return;
+    const content = await this.read.of(readExam(api, open.id, this.host.readingLanguage));
+    if (content?.kind !== 'ready' || this.open?.id !== open.id) return;
+    const { value: exam } = content;
+    this.keep(exam);
+    this.show({ ...this.open, title: exam.title, language: exam.language, content });
+  }
+
+  /** What they chose, as far as it still answers what is asked. */
+  private keep(exam: CustomerExam): void {
+    this.drafts.set(exam.id, { number: exam.number, attempt: exam.attempt, language: exam.language, questions: exam.questions, chosen: chosenFor(exam, this.drafts.get(exam.id)) });
   }
 
   /** «Intentar de nuevo». */
@@ -168,9 +191,9 @@ export class ExamTaker extends Overlay<OpenExam> {
       return this.show({ ...open, ...QUIET, checked: true });
     }
     this.show({ ...open, ...QUIET, sending: true });
-    const { id, number, attempt, questions } = open.content.value;
+    const { id, number, attempt, questions, language } = open.content.value;
     try {
-      const exam = await answerExam(api, id, { number, attempt, answers: questions.map((question) => ({ questionId: question.id, chosen: [...this.chosenIn(question.id)] })) });
+      const exam = await answerExam(api, id, { number, attempt, ...(language === undefined ? {} : { language }), answers: questions.map((question) => ({ questionId: question.id, chosen: [...this.chosenIn(question.id)] })) });
       if (api !== this.host.api) return;
       if (this.open?.id === id) this.read.drop(); // what was asked before this one is older
       this.arrived(exam, false);
@@ -187,7 +210,7 @@ export class ExamTaker extends Overlay<OpenExam> {
   private async load(news?: AcademyKey): Promise<void> {
     const [{ api }, { open }] = [this.host, this];
     if (api === undefined || open === undefined) return;
-    const content = await this.read.of(readExam(api, open.id));
+    const content = await this.read.of(readExam(api, open.id, this.host.readingLanguage));
     if (content === undefined) return; // they left
     if (content.kind !== 'ready') return this.failed(open, content);
     const { value: exam } = content;
@@ -203,7 +226,7 @@ export class ExamTaker extends Overlay<OpenExam> {
   /** The exam as the customer has it now. By then they may be looking at another, or at none. `asking`: they go on with the questions, when there are some. */
   private arrived(exam: CustomerExam, asking: boolean, news?: AcademyKey): void {
     const { open } = this;
-    this.drafts.set(exam.id, { attempt: exam.attempt, questions: exam.questions, chosen: chosenFor(exam, this.drafts.get(exam.id)) });
+    this.keep(exam);
     if (exam.passedAt !== null) this.passed(exam);
     if (open?.id !== exam.id) return;
     const asks = asking && exam.questions.length > 0;

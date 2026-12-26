@@ -80,7 +80,7 @@ export class FakeAcademy {
     const articles = path.articles.flatMap((last) => this.articles.filter((article) => article.id.endsWith(last))).map(offers(this.progressOf(customer)));
     const [days, exam] = [articles.flatMap(({ completion }) => completion?.completedAt ?? []), this.exams.offered(customer, id)];
     const finished = days.length === articles.length && exam?.passedAt !== null;
-    return { id, title: path.title, description: path.description, completedCount: days.length, finishedAt: finished ? ([...days, exam?.passedAt ?? ''].sort().at(-1) ?? null) : null, exam, givesCertificate: path.certificate, certificateLook: path.certificate ? DEFAULT_LOOK : null, articles };
+    return { id, title: path.title, description: path.description, language: 'es', completedCount: days.length, finishedAt: finished ? ([...days, exam?.passedAt ?? ''].sort().at(-1) ?? null) : null, exam, givesCertificate: path.certificate, certificateLook: path.certificate ? DEFAULT_LOOK : null, articles };
   }
 
   exam(customer: string, id: string, now: Date): CustomerExam | undefined {
@@ -178,7 +178,7 @@ export class FakeAcademy {
     const found = this.sections(topics, aliases).find((candidate) => this.under(candidate).includes(article));
     const section = found === undefined ? null : { id: found.id, label: found.label };
     const videos = article.text.includes(`(video:${DEMO_VIDEO.id})`) ? [DEMO_VIDEO] : [];
-    return { ...offers(this.progressOf(customer))(article), text: article.text, number: NUMBER, exam: this.exams.offered(customer, id), givesCertificate: this.exams.certifies(id), videos, section } satisfies CustomerArticle;
+    return { ...offers(this.progressOf(customer))(article), languages: [article.language], text: article.text, number: NUMBER, exam: this.exams.offered(customer, id), givesCertificate: this.exams.certifies(id), videos, section } satisfies CustomerArticle;
   }
 
   /** The versions of the one video, as heavy as real ones would be, at the addresses the development server serves them from. */

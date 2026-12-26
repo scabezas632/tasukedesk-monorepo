@@ -143,6 +143,10 @@ export const es = {
     note: 'El equipo de soporte puede ver cuáles abres.',
     /** Names an article whose title is not drawn yet. */
     view: 'Artículo',
+    /** ADR-0172 §2: what comes in another language than the one the customer reads, and the name of its selector (§3). */
+    inSpanish: 'En español',
+    inEnglish: 'En inglés',
+    languages: 'Idioma del artículo',
     back: 'Volver a tu consulta',
     /** Over an open article: what the customer wrote waits under it. */
     stillHere: 'Tu consulta sigue aquí.',
@@ -409,6 +413,9 @@ export const en: Catalog<typeof es> = {
     foundMany: '{count} articles that may help',
     note: 'The support team can see which ones you open.',
     view: 'Article',
+    inSpanish: 'In Spanish',
+    inEnglish: 'In English',
+    languages: 'Article language',
     back: 'Back to your request',
     stillHere: 'Your request is still here.',
     stillHereWith: 'Your request is still here: “{text}”',

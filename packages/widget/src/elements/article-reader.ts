@@ -1,10 +1,11 @@
 import { articleImagesOf, parseArticleMarkdown } from '@tasuke/sdk';
-import type { ArticleBlock, ArticleCompletion, ArticleDocument, ArticleVideoLength, CustomerArticle, OfferedArticle, OfferedExam, RecordArticleReadingRequestPlace } from '@tasuke/sdk';
+import type { ArticleBlock, ArticleCompletion, ArticleDocument, ArticleLanguage, ArticleVideoLength, CustomerArticle, OfferedArticle, OfferedExam, RecordArticleReadingRequestPlace } from '@tasuke/sdk';
 import type { ReactiveController, ReactiveControllerHost } from 'lit';
 import { errorKeyOf } from '../api/error-copy.js';
 import type { WidgetApi } from '../api/widget-api.js';
 import type { MessageKey } from '../i18n/messages.js';
 import { shownVideo } from './article-video.js';
+import { chooseArticleLanguage } from './reading-language.js';
 import type { ShownVideo } from './article-video.js';
 
 /** Detail of `tasuke:article-opened` and `tasuke:article-closed` (ADR-0170 §4): the article the customer reads, never what they wrote. */
@@ -17,6 +18,8 @@ export type ArticleToRead = Pick<OfferedArticle, 'id'> & Partial<Pick<OfferedArt
 
 /** The article open, in place of what offered it. */
 export interface OpenArticle extends ArticleToRead {
+  /** The published versions, once read (ADR-0172 §3). */
+  readonly languages?: readonly ArticleLanguage[];
   readonly body:
     | { readonly kind: 'loading' }
     | { readonly kind: 'error'; readonly reason: MessageKey }
@@ -30,6 +33,9 @@ export interface OpenArticle extends ArticleToRead {
 interface ReaderHost extends ReactiveControllerHost {
   readonly api: WidgetApi | undefined;
   readonly isConnected: boolean;
+  /** The language to read in, and the key a choice of it is kept under (ADR-0172 §2). */
+  readonly readingLanguage: ArticleLanguage;
+  readonly articleLanguageKey: string | undefined;
 }
 
 /** The id may come from the address of the page, which anyone can write: what cannot be one is never asked for. */
@@ -53,7 +59,14 @@ export class ArticleReader implements ReactiveController {
   /** The videos of the open article, by the block that shows each. */
   videos: ReadonlyMap<ArticleBlock, ShownVideo> = new Map();
 
+  /** The version asked for in place of the one on screen, while it is on its way. */
+  switching: ArticleLanguage | undefined;
+  /** Why the version the customer chose could not be read. */
+  languageError: MessageKey | undefined;
+
   private readonly host: ReaderHost;
+  /** Only the answer to the last read of the open article is shown. */
+  private asks = 0;
   private readonly place: RecordArticleReadingRequestPlace;
   /** What the API was told of the open article, one thing after another: an answer never arrives before the opening it answers. */
   private told: Promise<unknown> = Promise.resolve();
@@ -83,6 +96,7 @@ export class ArticleReader implements ReactiveController {
     this.exam = null;
     this.givesCertificate = false;
     this.section = null;
+    this.settle();
     this.show({ id, ...(title === undefined ? {} : { title }), ...(language === undefined ? {} : { language }), body: { kind: 'loading' } });
   }
 
@@ -91,6 +105,34 @@ export class ArticleReader implements ReactiveController {
     if (this.open === undefined) return;
     this.begin(this.open);
     await this.load();
+  }
+
+  /** The customer chose a version in the selector (ADR-0172 §3). It is the same reading: nothing is told of it, and what they answered stays. */
+  choose(language: ArticleLanguage): void {
+    const article = this.open;
+    if (article?.body.kind !== 'ready' || this.switching === language) return;
+    if (article.language !== language) return void this.readIn(language, true);
+    this.settle();
+    chooseArticleLanguage(this.host.articleLanguageKey, language);
+    this.host.requestUpdate();
+  }
+
+  /** The reading language changed elsewhere: by another element of the page, or by the product's `lang`. */
+  follow(): void {
+    const article = this.open;
+    if (article === undefined) return;
+    const language = this.host.readingLanguage;
+    if (article.body.kind === 'loading') void this.load();
+    else if (article.body.kind !== 'ready') return;
+    else if (article.language === language) this.settle();
+    else if (article.languages?.includes(language) === true && this.switching !== language) void this.readIn(language, false);
+  }
+
+  /** Drops a version on its way: the one on screen is the one wanted. */
+  private settle(): void {
+    if (this.switching !== undefined) this.asks += 1;
+    this.switching = undefined;
+    this.languageError = undefined;
   }
 
   /** The customer said whether the article helped, or changed their mind. Leaving without an answer tells nothing: it is never taken for a yes. */
@@ -102,6 +144,7 @@ export class ArticleReader implements ReactiveController {
   }
 
   close(): void {
+    this.settle();
     this.show(undefined);
   }
 
@@ -109,7 +152,8 @@ export class ArticleReader implements ReactiveController {
   private tell(resolved?: boolean): void {
     const [api, article] = [this.host.api, this.open];
     if (api === undefined || article?.body.kind !== 'ready') return;
-    this.told = this.told.then(() => api.recordArticleReading(article.id, this.place, resolved)).catch(() => undefined);
+    const { language } = article;
+    this.told = this.told.then(() => api.recordArticleReading(article.id, this.place, resolved, language)).catch(() => undefined);
   }
 
   private show(article: OpenArticle | undefined): void {
@@ -124,21 +168,55 @@ export class ArticleReader implements ReactiveController {
     const [api, reading] = [this.host.api, this.open];
     if (api === undefined || reading === undefined) return;
     if (!ARTICLE_ID.test(reading.id)) return this.show({ ...reading, body: { kind: 'error', reason: 'errors.ARTICLE_NOT_FOUND' } });
-    let next: OpenArticle;
-    let progress: Pick<ArticleReader, 'completion' | 'exam' | 'givesCertificate' | 'section'> = { completion: null, exam: null, givesCertificate: false, section: null };
+    this.settle();
+    const asked = (this.asks += 1);
+    let read: CustomerArticle | undefined;
+    let reason: MessageKey | undefined;
     try {
-      const { title, language, text, number, completion, exam, givesCertificate, videos, section } = await api.article(reading.id);
-      const parsed = parseArticleMarkdown(text);
-      next = { ...reading, title, language, body: { kind: 'ready', number, text, document: parsed.ok ? parsed.document : undefined, videos } };
-      progress = { completion, exam, givesCertificate, section: section ?? null }; // an API before this one says nothing of it
+      read = await api.article(reading.id, this.host.readingLanguage);
     } catch (error) {
-      next = { ...reading, body: { kind: 'error', reason: errorKeyOf(error) } };
+      reason = errorKeyOf(error);
     }
-    if (this.open !== reading) return; // the customer went on
-    ({ completion: this.completion, exam: this.exam, givesCertificate: this.givesCertificate, section: this.section } = progress);
+    if (asked !== this.asks || this.open !== reading) return; // the customer went on
+    if (read === undefined) return this.show({ ...reading, body: { kind: 'error', reason: reason as MessageKey } });
+    this.put(api, reading, read);
+    this.tell();
+  }
+
+  /** The same article in another of its versions, over the one on screen. `chosen`: the customer asked for it here, so it is kept once it is read. */
+  private async readIn(language: ArticleLanguage, chosen: boolean): Promise<void> {
+    const [api, article] = [this.host.api, this.open];
+    if (api === undefined || article === undefined) return;
+    const asked = (this.asks += 1);
+    this.switching = language;
+    this.languageError = undefined;
+    this.host.requestUpdate();
+    let read: CustomerArticle | undefined;
+    let reason: MessageKey | undefined;
+    try {
+      read = await api.article(article.id, language);
+    } catch (error) {
+      reason = errorKeyOf(error);
+    }
+    if (asked !== this.asks || this.open !== article) return;
+    this.switching = undefined;
+    if (read === undefined) {
+      if (chosen) this.languageError = reason;
+      this.host.requestUpdate();
+      return;
+    }
+    this.put(api, article, read);
+    if (chosen) chooseArticleLanguage(this.host.articleLanguageKey, language);
+  }
+
+  /** What was read, on screen. An API before this one says neither its section nor its languages. */
+  private put(api: WidgetApi, article: OpenArticle, read: CustomerArticle): void {
+    const { title, language, languages, text, number, completion, exam, givesCertificate, videos, section } = read;
+    const parsed = parseArticleMarkdown(text);
+    Object.assign(this, { completion, exam, givesCertificate, section: section ?? null });
+    const next: OpenArticle = { id: article.id, title, language, languages: languages ?? [language], body: { kind: 'ready', number, text, document: parsed.ok ? parsed.document : undefined, videos } };
     this.show(next);
     this.videos = this.videosOf(api, next);
-    this.tell();
     this.loadImages();
   }
 

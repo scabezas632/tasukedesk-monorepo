@@ -2,6 +2,9 @@ import { vi } from 'vitest';
 import type { CustomerTicketListItem, CustomerTicketView } from '@tasuke/sdk';
 import type { WidgetAppearance } from '../../api/appearance.js';
 
+// The specs read Spanish copy without `lang`, which follows the browser (ADR-0172 §2): this one speaks Spanish.
+Object.defineProperty(navigator, 'languages', { configurable: true, get: () => ['es-CL', 'es'] });
+
 export interface StubbedCall {
   readonly method: string;
   readonly path: string;
@@ -33,24 +36,30 @@ export function stubApi(routes: Record<string, Answer | Answer[]>) {
   const calls: StubbedCall[] = [];
   const appearanceCalls: StubbedCall[] = [];
   const ruleCalls: StubbedCall[] = [];
+  /** Every request as it was sent: the only place with the `language` asked for (ADR-0172), which `calls` leaves out so a view's calls read the same in any language. */
+  const urls: string[] = [];
   const queues = new Map(Object.entries(routes).map(([key, answer]) => [key, Array.isArray(answer) ? [...answer] : [answer]]));
   const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(input instanceof Request ? input.url : input.toString());
     const sentBody = init?.body;
     // An upload (ADR-0111) is recorded by the name of its file, never its bytes.
     const body = typeof sentBody === 'string' ? (JSON.parse(sentBody) as unknown) : sentBody instanceof FormData ? { file: (sentBody.get('file') as File | null)?.name } : undefined;
-    const call: StubbedCall = { method: init?.method ?? 'GET', path: `${url.pathname}${url.search}`, body };
+    const sent = `${url.pathname}${url.search}`;
+    const rest = new URLSearchParams(url.search);
+    rest.delete('language');
+    const call: StubbedCall = { method: init?.method ?? 'GET', path: rest.size === 0 ? url.pathname : `${url.pathname}?${rest.toString()}`, body };
+    urls.push(`${call.method} ${sent}`);
     // Every element reads its product's appearance on connect (ADR-0107 point 18): kept apart, so the calls of a view stay what the view asks for.
     // So is what a form with files reads of the installation (ADR-0162 §3).
     (url.pathname === APPEARANCE_PATH ? appearanceCalls : url.pathname === ATTACHMENT_RULES_PATH ? ruleCalls : calls).push(call);
-    const queue = queues.get(`${call.method} ${call.path}`) ?? queues.get(`${call.method} ${url.pathname}`);
+    const queue = queues.get(`${call.method} ${sent}`) ?? queues.get(`${call.method} ${call.path}`) ?? queues.get(`${call.method} ${url.pathname}`);
     if (queue === undefined || queue.length === 0) return problem(404, 'NOT_FOUND');
     const answer = queue.length > 1 ? queue.shift() : queue[0];
     if (answer === undefined) return problem(404, 'NOT_FOUND');
-    return Promise.resolve(typeof answer === 'function' ? answer(call) : answer.clone());
+    return Promise.resolve(typeof answer === 'function' ? answer({ ...call, path: sent }) : answer.clone());
   });
   vi.stubGlobal('fetch', fetch);
-  return { calls, appearanceCalls, ruleCalls, fetch };
+  return { calls, appearanceCalls, ruleCalls, urls, fetch };
 }
 
 export const ids = {

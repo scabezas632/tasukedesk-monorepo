@@ -9,6 +9,8 @@ import { award, check, chevron, info } from './icons.js';
 /** The element these are drawn in: its texts, its language, whether Tasu shows, and what is drawn now. */
 export interface AcademyHost extends Pick<HTMLElement, 'shadowRoot'> {
   readonly language: Locale;
+  /** What the customer reads in, which the marks compare with (ADR-0172 §2). */
+  readonly readingLanguage: string;
   readonly tasuOn: boolean;
   t(key: AcademyKey, params?: Readonly<Record<string, string>>): string;
 }
@@ -88,6 +90,18 @@ export function renderProgress(host: AcademyHost, { articleCount, completedCount
   return html`<progress part="progress" aria-hidden="true" value=${completedCount} max=${articleCount}></progress>${words}${gives}`;
 }
 
+/** «En español» or «En inglés» of what comes in another language than the reading one (ADR-0172 §2). Part `article-language-mark`. */
+export function renderLanguage(host: AcademyHost, language: string | undefined): TemplateResult | typeof nothing {
+  if (language === undefined || language === host.readingLanguage) return nothing;
+  return html`<span class="article-mark" part="article-language-mark" lang=${host.language}>${host.t(language === 'en' ? 'academy.inEnglish' : 'academy.inSpanish')}</span>`;
+}
+
+/** The academy's words around a title that may come in another language, which keeps its own `lang`. `slot` is the placeholder the title fills. */
+export function withTitle(host: AcademyHost, key: AcademyKey, slot: string, title: string, language: string | undefined): TemplateResult {
+  const [before, after = ''] = host.t(key, { [slot]: '\u0000' }).split('\u0000');
+  return html`${before}<span lang=${language ?? nothing}>${title}</span>${after}`;
+}
+
 /** «Rutas» (ADR-0170 §5): all of them, with how far the customer is in each. The API says first the ones they are in the middle of. Parts `paths`, `path-button` and `progress`. */
 export function renderPaths(host: AcademyHost, paths: readonly AcademyPathSummary[], open: (path: AcademyPathSummary, row: Element) => void): TemplateResult | typeof nothing {
   if (paths.length === 0) return nothing;
@@ -97,7 +111,8 @@ export function renderPaths(host: AcademyHost, paths: readonly AcademyPathSummar
         (path) =>
           html`<li>
             <button type="button" class="article-button" part="path-button" data-path=${path.id} @click=${(event: Event) => open(path, event.currentTarget as Element)}>
-              <span class="article-title">${path.title}</span> <span class="article-summary">${path.description}</span> <span class="progress">${renderProgress(host, path)}</span>${chevron('')}
+              <span class="article-title" lang=${path.language}>${path.title}</span> <span class="article-summary" lang=${path.language}>${path.description}</span>
+              <span class="progress">${renderProgress(host, path)} ${renderLanguage(host, path.language)}</span>${chevron('')}
             </button>
           </li>`,
       )}

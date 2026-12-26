@@ -285,7 +285,7 @@ test.describe('<tasuke-academy> (ADR-0170 §8)', () => {
   test('«Reintentar» never loses the keyboard: the title takes the focus, or the button when it fails again', async ({ page }) => {
     let refusals = 2;
     const refuse = (route: Route) => ((refusals -= 1) < 0 ? route.continue() : route.abort());
-    await page.route('**/v1/me/academy', refuse);
+    await page.route(/\/v1\/me\/academy\?/, refuse);
     await page.goto('/harness/academy.html?customer=reader');
     const academy = page.locator('tasuke-academy');
     const retry = academy.getByRole('button', { name: copy('common.retry') });
@@ -296,7 +296,7 @@ test.describe('<tasuke-academy> (ADR-0170 §8)', () => {
     await expect(titled(academy, HOME)).toBeFocused();
 
     refusals = 1;
-    await page.route(`**/v1/me/articles/${String(RECOVER)}`, refuse);
+    await page.route(`**/v1/me/articles/${String(RECOVER)}?*`, refuse);
     await goTo(academy, 'Aplicación móvil');
     await row(academy, 'Recuperar el acceso').click();
     await retry.press('Enter');
@@ -383,4 +383,27 @@ test.describe('<tasuke-academy> (ADR-0170 §8)', () => {
     await expect(part(academy, 'read-bar').or(part(academy, 'read-actions')).first()).toBeAttached();
     expect(await smallTargets(academy)).toEqual([]);
   });
+
+  test('reads an article in the other language from its selector, on a phone too, without another reading (ADR-0172)', async ({ page }) => {
+    await page.setViewportSize(phone);
+    // The fake of the host has one language: the second version is added on the way.
+    await page.route(`**/v1/me/articles/${String(RECOVER)}?*`, async (route) => {
+      const response = await route.fetch();
+      const article = (await response.json()) as object;
+      const english = new URL(route.request().url()).searchParams.get('language') === 'en' ? { language: 'en', title: 'Get your access back' } : { language: 'es' };
+      await route.fulfill({ response, json: { ...article, ...english, languages: ['es', 'en'] } });
+    });
+    const readings: unknown[] = [];
+    page.on('request', (request) => request.url().endsWith('/reading') && readings.push(request.postDataJSON()));
+    const academy = await openAcademy(page, `&article-id=${String(RECOVER)}`);
+    const english = academy.getByRole('button', { name: 'English' });
+    await english.press('Enter');
+    await expect(academy.getByRole('heading', { level: 2, name: 'Get your access back' })).toBeVisible();
+    await expect(english).toBeFocused();
+    await expect(english).toHaveAttribute('aria-pressed', 'true');
+    expect(await smallTargets(academy, '.article-language')).toEqual([]);
+    await expectNoSidewaysScroll(page);
+    expect(readings).toEqual([{ place: 'ACADEMY', language: 'es' }]);
+  });
 });
+

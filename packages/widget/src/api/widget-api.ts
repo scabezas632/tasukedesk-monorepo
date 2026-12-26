@@ -1,5 +1,6 @@
 import { createClient, GROUP_KEY_HEADER, PRODUCT_KEY_HEADER, TasukeApiError, TasukeNetworkError, toApiError } from '@tasuke/sdk';
 import type {
+  ArticleLanguage,
   ArticleVideo,
   Attachment,
   CustomerAliasList,
@@ -257,16 +258,16 @@ export class WidgetApi {
   }
 
   /** What is published of an article of the customer's product, or of any product of their group. */
-  article(articleId: string): Promise<CustomerArticle> {
-    return this.call(() => this.client.customerArticlesRead(articleId));
+  article(articleId: string, language?: ArticleLanguage): Promise<CustomerArticle> {
+    return this.call(() => this.client.customerArticlesRead(articleId, language === undefined ? {} : { language }));
   }
 
   /**
    * ADR-0170 §4: the customer opened the article or, with `resolved`, answered what `place` asks them: whether it solved their request, or whether it was of use. The agents who
    * read the ticket they open next see it, which every element says before anything is opened.
    */
-  async recordArticleReading(articleId: string, place: RecordArticleReadingRequestPlace, resolved?: boolean): Promise<void> {
-    await this.call(() => this.client.customerArticlesRecordReading(articleId, { place, ...(resolved === undefined ? {} : { resolved }) }));
+  async recordArticleReading(articleId: string, place: RecordArticleReadingRequestPlace, resolved?: boolean, language?: ArticleLanguage): Promise<void> {
+    await this.call(() => this.client.customerArticlesRecordReading(articleId, { place, ...(resolved === undefined ? {} : { resolved }), ...(language === undefined ? {} : { language }) }));
   }
 
   /** The bytes of an image an article shows: like a file of a request, the route asks for the token, so the caller turns the `Blob` into an object URL. */

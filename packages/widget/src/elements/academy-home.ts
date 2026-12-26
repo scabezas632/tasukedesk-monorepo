@@ -3,7 +3,7 @@ import { css, html, nothing } from 'lit';
 import type { TemplateResult } from 'lit';
 import { formatDay } from '../format/dates.js';
 import { aboutExam } from './academy-exam.js';
-import { countOf, isDue, isStarted, nextOf } from './academy-paths.js';
+import { countOf, isDue, isStarted, nextOf, renderLanguage, withTitle } from './academy-paths.js';
 import type { AcademyHost } from './academy-paths.js';
 import { award, check, chevron, more } from './icons.js';
 
@@ -299,9 +299,10 @@ function renderNextStep(host: AcademyHost, path: AcademyPath, goOn: HomeWays['go
   const started = isStarted(path);
   return html`<section class="card next-step" part="next-step" aria-labelledby="next-step-title">
     <div class="next-text">
-      <p class="next-path">${host.t(started ? 'academy.goOnWith' : 'academy.startWith', { path: path.title })}</p>
+      <p class="next-path">${withTitle(host, started ? 'academy.goOnWith' : 'academy.startWith', 'path', path.title, path.language)}</p>
       <h3 id="next-step-title" lang=${next?.language ?? nothing}>${next?.title ?? host.t('academy.pathExam')}</h3>
       <p class="next-about" lang=${next?.language ?? nothing}>${next === undefined && isDue(exam) ? aboutExam(host, exam) : next?.summary}</p>
+      ${renderLanguage(host, next !== undefined && next.language !== host.readingLanguage ? next.language : path.language)}
     </div>
     <button type="button" class="action" part="next-step-button" aria-describedby="next-step-title" @click=${(event: Event) => goOn(path, event.currentTarget as Element)}>
       ${host.t(next === undefined ? 'academy.takeExam' : started ? 'academy.pathContinue' : 'academy.pathStart')}${chevron('')}
@@ -340,7 +341,7 @@ export function renderHome(host: AcademyHost, { paths, current, sections }: Acad
               ({ path, on }) =>
                 html`<li>
                   <button type="button" class="row" part="path-button" data-path=${path.id} @click=${(event: Event) => seePath(path, event.currentTarget as Element)}>
-                    <span class="article-title">${path.title}</span> <span class="row-about">${check('')}${host.t('academy.finishedOn', { date: on })}</span>
+                    <span class="article-title" lang=${path.language}>${path.title}</span> ${renderLanguage(host, path.language)} <span class="row-about">${check('')}${host.t('academy.finishedOn', { date: on })}</span>
                   </button>
                 </li>`,
             )}

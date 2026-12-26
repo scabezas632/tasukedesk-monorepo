@@ -607,6 +607,11 @@ abstract class RowViewer<R extends { readonly id: string }, T> {
     this.show(undefined);
   }
 
+  /** Reads the open row again in the new reading language, over what it shows. */
+  reread(): void {
+    if (this.open !== undefined) void this.load(this.open.row);
+  }
+
   protected abstract ask(api: WidgetApi, row: R): Promise<T>;
 
   protected show(open: OpenRow<R, T> | undefined): void {
@@ -631,7 +636,7 @@ abstract class RowViewer<R extends { readonly id: string }, T> {
 /** What somebody of the company completed and passed. */
 export class PersonViewer extends RowViewer<CompanyPersonSummary, CompanyPerson> {
   protected override ask(api: WidgetApi, { id }: CompanyPersonSummary): Promise<CompanyPerson> {
-    return readCompanyPerson(api, id);
+    return readCompanyPerson(api, id, this.host.readingLanguage);
   }
 
   /** Everything they did; the focus of «Ver los otros», which goes, moves to the first of what it brought. */
@@ -646,7 +651,7 @@ export class PersonViewer extends RowViewer<CompanyPersonSummary, CompanyPerson>
 /** Who of the company completed or passed a path or an article. */
 export class SubjectViewer extends RowViewer<CompanySubjectSummary, Paged<CompanySubject>> {
   protected override ask(api: WidgetApi, { id }: CompanySubjectSummary): Promise<Paged<CompanySubject>> {
-    return readCompanySubject(api, id).then(startOf);
+    return readCompanySubject(api, id, undefined, this.host.readingLanguage).then(startOf);
   }
 
   more(): void {
@@ -657,7 +662,7 @@ export class SubjectViewer extends RowViewer<CompanySubjectSummary, Paged<Compan
     const show = (content: Read<Paged<CompanySubject>>): void => {
       if (!this.refuse(content)) this.show({ row, content });
     };
-    void seeMore({ host, read, people: open.content.value, ask: (cursor) => readCompanySubject(api, row.id, cursor), show });
+    void seeMore({ host, read, people: open.content.value, ask: (cursor) => readCompanySubject(api, row.id, cursor, this.host.readingLanguage), show });
   }
 }
 

@@ -1,7 +1,6 @@
-import type { OfferedArticle } from '@tasuke/sdk';
+import type { ArticleLanguage, OfferedArticle } from '@tasuke/sdk';
 import type { ReactiveController, ReactiveControllerHost } from 'lit';
 import type { WidgetApi } from '../api/widget-api.js';
-import type { Locale } from '../i18n/messages.js';
 
 /** How long the customer stops writing before the articles are ordered again. */
 const PAUSE_MS = 600;
@@ -17,7 +16,8 @@ export interface SuggestionQuery {
 
 interface SuggestionsHost extends ReactiveControllerHost {
   readonly api: WidgetApi | undefined;
-  readonly language: Locale;
+  /** The one the customer reads in (ADR-0172 §2): the titles come in it. */
+  readonly readingLanguage: ArticleLanguage;
 }
 
 /**
@@ -53,7 +53,7 @@ export class ArticleSuggestions implements ReactiveController {
     const text = query === undefined || query.text.trim().length < MIN_TEXT ? '' : query.text.trim();
     const chosen = query?.topicId !== undefined || query?.aliasId !== undefined;
     const about = query === undefined || (!chosen && text === '') ? '' : JSON.stringify([query.aliasId, query.topicId]);
-    const asked = about === '' ? '' : JSON.stringify([about, text, this.host.language]);
+    const asked = about === '' ? '' : JSON.stringify([about, text, this.host.readingLanguage]);
     if (asked === this.asked) return;
     const sameTopic = about === this.about;
     if (query?.aliasId !== this.aliasId) this.items = []; // another alias may be another product, where those of the last one cannot be read
@@ -84,7 +84,7 @@ export class ArticleSuggestions implements ReactiveController {
     let items: readonly OfferedArticle[];
     try {
       items = await api.suggestArticles({
-        language: this.host.language,
+        language: this.host.readingLanguage,
         ...(aliasId === undefined ? {} : { aliasId }),
         ...(topicId === undefined ? {} : { topicId }),
         ...(text === '' ? {} : { text }),

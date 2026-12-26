@@ -1,12 +1,13 @@
 import { LitElement } from 'lit';
 import type { PropertyDeclarations, PropertyValues } from 'lit';
-import type { WidgetFont, WidgetVariant } from '@tasuke/sdk';
+import type { ArticleLanguage, WidgetFont, WidgetVariant } from '@tasuke/sdk';
 import { readAppearance, watchAppearance } from '../api/appearance.js';
 import type { WidgetAppearance } from '../api/appearance.js';
 import { widgetApiFor } from '../api/widget-api.js';
 import type { WidgetApi, WidgetKey } from '../api/widget-api.js';
 import type { GetToken } from '../api/token-source.js';
-import { resolveLocale, translate } from '../i18n/translate.js';
+import { browserLanguage, resolveLocale, translate } from '../i18n/translate.js';
+import { articleLanguageKey, followArticleLanguage, readingLanguageOf } from './reading-language.js';
 import type { Locale, MessageKey } from '../i18n/messages.js';
 import { appearanceCss, applyAppearanceCss, fontCss } from '../theme/appearance-sheet.js';
 import { registerBrandFont } from '../theme/brand-font.js';
@@ -41,7 +42,7 @@ function choiceOf<T extends string>(options: readonly T[], attribute: string | u
 /**
  * What every Tasuke element shares: the connection (`api-url`, `product-key` or, for a product group, `group-key` (ADR-0116 §2: never both, which is a
  * configuration error that sends nothing), and the host's `getToken` property), the language
- * (`lang`, Spanish by default), the brand layer (`brand="off"` removes Tasu, the seal and the Tasuke mark; `tasu="off"` and `seal="off"` remove one each), the
+ * (`lang`, else the browser's), the brand layer (`brand="off"` removes Tasu, the seal and the Tasuke mark; `tasu="off"` and `seal="off"` remove one each), the
  * theme (`theme`, read by the CSS), and the product's appearance (ADR-0107 point 18), read with `api-url` and `product-key` alone, before any token, and
  * written into the shadow root as the layer between the host's `--tasuke-*` and the defaults. An explicit attribute (`theme`, `tasu`, `seal`, `variant`,
  * `font`) wins over the product's value (point 19). Elements are configured in any order: `configured()` runs once the connection is complete, and again
@@ -73,7 +74,7 @@ export abstract class TasukeElement extends LitElement {
   declare groupKey: string | undefined;
   /** Returns the customer's token, signed by the product (ADR-0023). Set it as a property: a function is not an attribute. */
   declare getToken: GetToken | undefined;
-  /** `lang` attribute as read by the widget: `en…` is English, anything else Spanish. */
+  /** `lang` attribute as read by the widget: `en…` is English, anything else Spanish; absent, the browser's first language decides. */
   declare locale: string | undefined;
   /** `off` removes the Tasuke brand layer (Tasu in empty and error states, the solved seal, the Tasuke mark), whatever `tasu` and `seal` say. */
   declare brand: string | undefined;
@@ -98,6 +99,9 @@ export abstract class TasukeElement extends LitElement {
   private connectedApi: WidgetApi | undefined;
   private appearanceKey: string | undefined;
   private stopWatching: (() => void) | undefined;
+  private stopFollowing: (() => void) | undefined;
+  /** The reading language at the last update. */
+  private seenReading: ArticleLanguage | undefined;
 
   /** The client of the current connection, or `undefined` while the host has not given all of it. */
   get api(): WidgetApi | undefined {
@@ -116,7 +120,17 @@ export abstract class TasukeElement extends LitElement {
   }
 
   get language(): Locale {
-    return resolveLocale(this.locale);
+    return resolveLocale(this.locale?.trim() ? this.locale : browserLanguage());
+  }
+
+  /** The key the customer's choice of article language is kept under (ADR-0172 §2). */
+  get articleLanguageKey(): string | undefined {
+    return articleLanguageKey(this.productKey, this.groupKey);
+  }
+
+  /** The language the customer reads articles in, which is not always that of the interface (ADR-0172 §2). */
+  get readingLanguage(): ArticleLanguage {
+    return readingLanguageOf(this.articleLanguageKey, this.locale);
   }
 
   get brandOn(): boolean {
@@ -160,12 +174,16 @@ export abstract class TasukeElement extends LitElement {
     return translate(this.language, key, params);
   }
 
+  /** Runs when the reading language changes under the same connection: what was read in the old one is read again. */
+  protected readingChanged(): void {}
+
   /** Runs when the connection becomes complete or changes: load data here. */
   protected configured(): void {}
 
   override connectedCallback(): void {
     super.connectedCallback();
     this.brandFontAsked = false;
+    this.stopFollowing = followArticleLanguage(() => this.requestUpdate());
     if (this.hasUpdated) this.watchAppearance(); // back in the page: the first update watches otherwise
   }
 
@@ -174,6 +192,8 @@ export abstract class TasukeElement extends LitElement {
     this.stopWatching?.();
     this.stopWatching = undefined;
     this.appearanceKey = undefined;
+    this.stopFollowing?.();
+    this.stopFollowing = undefined;
   }
 
   /** Follows the appearance of the current product: the one known at once (no flash of the defaults), then whatever the read brings. */
@@ -193,6 +213,13 @@ export abstract class TasukeElement extends LitElement {
   protected override willUpdate(changed: PropertyValues<this>): void {
     super.willUpdate(changed);
     if (changed.has('apiUrl') || changed.has('productKey') || changed.has('groupKey')) this.watchAppearance();
+    const [seen, reading, last] = [this.seenReading, this.readingLanguage, this.connectedApi];
+    this.seenReading = reading;
+    this.connect(changed);
+    if (seen !== undefined && seen !== reading && last !== undefined && last === this.connectedApi) this.readingChanged();
+  }
+
+  private connect(changed: PropertyValues<this>): void {
     if (!CONNECTION.some((name) => changed.has(name))) return;
     const apiUrl = this.apiUrl?.trim();
     const keys = keysOf(this.productKey, this.groupKey);

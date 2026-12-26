@@ -169,7 +169,7 @@ The standalone elements do not navigate by themselves: the host listens to their
 | `product-key` | attribute | The product the customer talks to. |
 | `group-key` | attribute | The product group the customer talks to, in place of `product-key` (never both). |
 | `getToken` | property | `({ forceRefresh }) => string \| Promise<string>`, see above. |
-| `lang` | attribute | `es` (default) or `en`. Any `en-*` value is English; anything else is Spanish. |
+| `lang` | attribute | `es` or `en`, the language of the interface. Any `en-*` value is English; anything else is Spanish. Absent: the browser's first language (before, it was always Spanish; `lang="es"` keeps that). It is also the language articles are read in, until the customer picks another; see [Articles in two languages](#articles-in-two-languages). |
 | `theme` | attribute and property | `light`, `dark` or `auto`; see [Theme](#theme). Absent: the product's theme, else `light`. |
 | `brand` | attribute | `off` removes the Tasuke brand layer: the Tasuke mark in the header, Tasu in empty and error states and the solved seal. The product's own logo stays. |
 | `tasu` | attribute | `off` removes Tasu only. Absent: the product decides. |
@@ -190,6 +190,14 @@ Methods: `TasukeMyTickets.reload()` loads the list again; `TasukeNewTicket.focus
 `TasukeLauncher.show()` / `hide()` open and close the panel; `TasukeTicketThread.closeReply()` leaves the reply view and keeps
 the draft; `setFieldValues(values)` and `setContext(values)` on `<tasuke-new-ticket>` and `<tasuke-launcher>` replace what
 `field-values` and `context` gave.
+
+### Articles in two languages
+
+An article may be published in Spanish and in English (ADR-0172). The customer reads it in the first of these: the language they chose in its selector, the `lang` of the
+product, the browser's first language (only when the product passes none). The open article offers the selector (`article-languages`, one `article-language` button each,
+with its flag and its own name) only when it has both versions. The choice is kept in the browser, per product or group, and holds for every article; it never changes the
+interface. What comes in another language than the reading one carries «En español» or «En inglés» (`article-language-mark`): lists, paths, search, suggestions, the open
+article with a single version and an exam shown in the original.
 
 ### System context
 

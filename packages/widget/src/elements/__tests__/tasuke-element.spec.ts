@@ -2,6 +2,7 @@ import { html } from 'lit';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TasukeElement } from '../tasuke-element.js';
 import { renderState } from '../state-view.js';
+import './support.js';
 
 class ProbeElement extends TasukeElement {
   configuredTimes = 0;
@@ -133,5 +134,32 @@ describe('TasukeElement', () => {
     await element.updateComplete;
     expect(element.configuredTimes).toBe(1);
     vi.unstubAllGlobals();
+  });
+});
+
+/** ADR-0172 §2: without `lang` the interface follows the browser too. */
+describe('the language of the interface', () => {
+  afterEach(() => {
+    document.body.replaceChildren();
+    vi.restoreAllMocks();
+  });
+
+  const languageOf = (lang: string | undefined, first: string): string => {
+    vi.spyOn(navigator, 'languages', 'get').mockReturnValue([first]);
+    const element = document.createElement('probe-element');
+    if (lang !== undefined) element.setAttribute('lang', lang);
+    return (element as ProbeElement).language;
+  };
+
+  it('is that of `lang`, whatever the browser says', () => {
+    expect(languageOf('es', 'en-US')).toBe('es');
+    expect(languageOf('pt', 'en-US')).toBe('es');
+    expect(languageOf('en', 'es-CL')).toBe('en');
+  });
+
+  it('is that of the browser without `lang`, or with a blank one', () => {
+    expect(languageOf(undefined, 'en-US')).toBe('en');
+    expect(languageOf(' ', 'en-US')).toBe('en');
+    expect(languageOf(undefined, 'fr-FR')).toBe('es');
   });
 });

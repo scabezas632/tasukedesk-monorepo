@@ -348,7 +348,7 @@ describe('<tasuke-academy>: the exam', () => {
       expect(part(element, 'exam')).toBeNull();
       part(element, 'complete')?.focus();
       await click(element, part(element, 'complete'));
-      expect(api.calls.filter(({ path }) => path.endsWith('/completion')).map(({ body }) => body)).toEqual([{ number: 6 }]);
+      expect(api.calls.filter(({ path }) => path.endsWith('/completion')).map(({ body }) => body)).toEqual([{ number: 6, language: 'es' }]);
       expect([part(element, 'complete'), part(element, 'updated')]).toEqual([null, null]);
       expect(focused(element)).toBe(part(element, 'completed'));
     });
@@ -372,7 +372,7 @@ describe('<tasuke-academy>: the exam', () => {
       const hint = part(element, 'question')?.querySelector('.hint');
       expect([text(hint), said(hint) ?? 'en']).toEqual(['There may be more than one correct answer.', 'en']);
       await onwards(element);
-      expect(parts(element, 'option').map((one) => [text(one), said(one) ?? 'en'])).toEqual([['True', 'en'], ['False', 'en']]);
+      expect(parts(element, 'option').map((one) => [text(one), said(one)])).toEqual([['Verdadero', 'es'], ['Falso', 'es']]); // part of the exam, which came in Spanish (ADR-0172 §6)
       await onwards(element);
       expect(answers(element)[2]).toBe('3 Se puede compartir. This question has no answer yet.');
     });
