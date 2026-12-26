@@ -53,7 +53,7 @@ export class MongoAgentRepository implements AgentRepository, AgentByIdentityQue
     const doc = await this.agents.findOne({ _id: toBinary(id) });
     if (doc === null) return None;
     return Some(Agent.fromSnapshot({
-      id, version: doc.version, displayName: doc.displayName, email: doc.email, active: doc.active, tenantAdmin: doc.tenantAdmin, identities: doc.identities, memberships: memberships(doc), knowledgeMemberships: knowledgeMemberships(doc),
+      id, version: doc.version, displayName: doc.displayName, email: doc.email, active: doc.active, tenantAdmin: doc.tenantAdmin, identities: doc.identities, memberships: memberships(doc), knowledgeMemberships: knowledgeMemberships(doc), bulletinPublisher: doc.bulletinPublisher === true,
       avatar: doc.avatar == null ? null : { version: doc.avatar.version, ...(doc.avatar.storageId == null ? {} : { storageId: doc.avatar.storageId }) },
       preferences: doc.preferences, // the domain restores it leniently: absent or unknown values read as the defaults
     }));
@@ -65,7 +65,7 @@ export class MongoAgentRepository implements AgentRepository, AgentByIdentityQue
 
   async findActive(provider: string, subject: string): Promise<Option<ActiveAgentAccess>> {
     const doc = await this.agents.findOne({ active: true, identities: { $elemMatch: { provider, subject } } });
-    return doc === null ? None : Some({ agentId: fromBinary(doc._id), tenantAdmin: doc.tenantAdmin, memberships: memberships(doc), knowledgeMemberships: knowledgeMemberships(doc) });
+    return doc === null ? None : Some({ agentId: fromBinary(doc._id), tenantAdmin: doc.tenantAdmin, memberships: memberships(doc), knowledgeMemberships: knowledgeMemberships(doc), bulletinPublisher: doc.bulletinPublisher === true });
   }
 
   async save(agent: Agent): Promise<Result<void, ConcurrencyError | IdentityAlreadyLinkedError>> {
@@ -79,6 +79,7 @@ export class MongoAgentRepository implements AgentRepository, AgentByIdentityQue
       identities: s.identities.map((i) => ({ provider: i.provider, subject: i.subject })),
       memberships: s.memberships.map((m) => ({ productId: toBinary(m.productId), role: m.role })),
       knowledgeMemberships: s.knowledgeMemberships.map((m) => ({ productId: toBinary(m.productId), role: m.role })),
+      bulletinPublisher: s.bulletinPublisher,
       avatar: s.avatar === null ? null : { version: s.avatar.version, ...(s.avatar.storageId === undefined ? {} : { storageId: s.avatar.storageId }) },
       // A plain copy (the domain's objects are frozen); the notification choices are sparse, only what differs from the default.
       preferences: JSON.parse(JSON.stringify(s.preferences)) as Record<string, unknown>,

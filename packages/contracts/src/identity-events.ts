@@ -51,6 +51,9 @@ export const identityEventSchemas = {
   'identity.knowledge-role-granted': z.strictObject({ agentId, productId: z.uuid(), role: knowledgeRole }),
   'identity.knowledge-role-changed': z.strictObject({ agentId, productId: z.uuid(), from: knowledgeRole, to: knowledgeRole }),
   'identity.knowledge-role-revoked': z.strictObject({ agentId, productId: z.uuid(), role: knowledgeRole }),
+  /** ADR-0173 §9: the role «Publicador» of Shirase, of the organization. */
+  'identity.bulletin-publisher-granted': z.strictObject({ agentId }),
+  'identity.bulletin-publisher-revoked': z.strictObject({ agentId }),
   'identity.platform-admin-granted': z.strictObject({ agentId }),
   'identity.platform-admin-revoked': z.strictObject({ agentId }),
   'identity.agent-deactivated': z.strictObject({ agentId }),

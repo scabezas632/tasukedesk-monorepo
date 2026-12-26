@@ -29,6 +29,7 @@ interface Seed {
   readonly knowledgeRoles?: ReadonlyArray<readonly [string, KnowledgeRole]>;
   readonly identities?: ReadonlyArray<readonly [string, string]>;
   readonly avatar?: boolean;
+  readonly publisher?: boolean;
 }
 
 /** The suite both the in-memory and the Mongo agent reader must pass (tdd-workflow, contract tests). */
@@ -47,6 +48,7 @@ export function agentReaderContract(make: () => Promise<AgentReaderWorld>): void
     for (const [provider, subject] of options.identities ?? []) expectOk(agent.linkIdentity({ provider, subject }, ctx));
     for (const [productId, role] of options.roles ?? []) expectOk(agent.grantProductRole(productId, role, ctx));
     for (const [productId, role] of options.knowledgeRoles ?? []) expectOk(agent.grantKnowledgeRole(productId, role, ctx));
+    if (options.publisher === true) expectOk(agent.grantBulletinPublisher(ctx));
     if (options.avatar === true) expectOk(agent.changeAvatar({ kind: 'UPLOAD' }, ctx));
     if (options.active === false) expectOk(agent.deactivate(ctx));
     expectOk(await world.repository.save(agent));
@@ -97,6 +99,19 @@ export function agentReaderContract(make: () => Promise<AgentReaderWorld>): void
       expect(await idsOf({ productId: PRODUCT_A, application: 'KNOWLEDGE', limit: 1, after: writer })).toEqual([both]);
       expect(await idsOf({ productId: PRODUCT_B, application: 'KNOWLEDGE', limit: 10 })).toEqual([elsewhere]);
       expect((await world.reader.findById(both)).unwrap()).toMatchObject({ memberships: [{ productId: PRODUCT_A, role: 'SUPERVISOR' }], knowledgeMemberships: [{ productId: PRODUCT_A, role: 'EDITOR' }] });
+    });
+
+    // ADR-0173 §9: Shirase has no product; its people are who holds the role and the administrators of the organization.
+    it('narrows to the people of Shirase: the role Publicador or the administration of the organization', async () => {
+      const writer = await seed('Writer', { publisher: true });
+      await seed('Desk', { roles: [[PRODUCT_A, 'PRODUCT_ADMIN']] });
+      const root = await seed('Root', { tenantAdmin: true });
+      expect(await idsOf({ holding: { application: 'BULLETINS' }, limit: 10 })).toEqual([root, writer]);
+      expect(await idsOf({ holding: { application: 'BULLETINS' }, words: ['wri'], limit: 10 })).toEqual([writer]);
+      expect(await idsOf({ holding: { application: 'BULLETINS' }, limit: 1, after: root })).toEqual([writer]);
+      expect(await idsOf({ holding: { application: 'BULLETINS', productId: PRODUCT_A }, limit: 10 })).toEqual([]);
+      expect((await world.reader.findById(writer)).unwrap().bulletinPublisher).toBe(true);
+      expect((await world.reader.findById(root)).unwrap().bulletinPublisher).toBe(false);
     });
 
     // «Personas» finds people by name and by any application and any product (`POST /v1/agents/search`).
@@ -171,9 +186,9 @@ export function agentReaderContract(make: () => Promise<AgentReaderWorld>): void
     it('says who the agent is, the platform mark, the role in each product and the providers, and nothing personal', async () => {
       const id = await seed('Ada Lovelace', { tenantAdmin: true, roles: [[PRODUCT_A, 'SUPERVISOR']], identities: [['google', SECRET_SUBJECT], ['product-bridge', 'u-9']] });
       const [row] = await world.reader.page({ limit: 1 });
-      expect(row).toEqual({ id, displayName: 'Ada Lovelace', active: true, tenantAdmin: true, memberships: [{ productId: PRODUCT_A, role: 'SUPERVISOR' }], knowledgeMemberships: [], identities: [{ provider: 'google' }, { provider: 'product-bridge' }], avatar: null });
+      expect(row).toEqual({ id, displayName: 'Ada Lovelace', active: true, tenantAdmin: true, bulletinPublisher: false, memberships: [{ productId: PRODUCT_A, role: 'SUPERVISOR' }], knowledgeMemberships: [], identities: [{ provider: 'google' }, { provider: 'product-bridge' }], avatar: null });
       expect(JSON.stringify(row)).not.toMatch(new RegExp(`${SECRET_EMAIL}|${SECRET_SUBJECT}|u-9`));
-      expect(Object.keys(row ?? {}).sort()).toEqual(['active', 'avatar', 'displayName', 'id', 'identities', 'knowledgeMemberships', 'memberships', 'tenantAdmin']);
+      expect(Object.keys(row ?? {}).sort()).toEqual(['active', 'avatar', 'bulletinPublisher', 'displayName', 'id', 'identities', 'knowledgeMemberships', 'memberships', 'tenantAdmin']);
     });
 
     // ADR-0102 §8: the lists that name an agent show its image, by the avatar the agent holds (version and the storage id of its bytes).

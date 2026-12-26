@@ -33,7 +33,7 @@ describe('Agent', () => {
     it('starts active, without identities, memberships or platform admin, and records one event without personal data', () => {
       const agent = expectOk(Agent.register({ displayName: ' Ada ', email: 'Ada@Example.test' }, ctx));
       expect(agent.toSnapshot()).toEqual({
-        id: agent.id, version: 0, displayName: 'Ada', email: 'ada@example.test', active: true, tenantAdmin: false, identities: [], memberships: [], knowledgeMemberships: [],
+        id: agent.id, version: 0, displayName: 'Ada', email: 'ada@example.test', active: true, tenantAdmin: false, identities: [], memberships: [], knowledgeMemberships: [], bulletinPublisher: false,
         avatar: null, preferences: DEFAULT_AGENT_PREFERENCES,
       });
       expect(events(agent)).toEqual([['identity.agent-registered', { agentId: agent.id, platformAdmin: false }]]);
@@ -153,6 +153,45 @@ describe('Agent', () => {
       const before: Partial<ReturnType<Agent['toSnapshot']>> = { ...registered().toSnapshot() };
       delete before.knowledgeMemberships;
       expect(Agent.fromSnapshot(before as ReturnType<Agent['toSnapshot']>).toSnapshot().knowledgeMemberships).toEqual([]);
+    });
+  });
+
+  describe('the role Publicador (ADR-0173 §9)', () => {
+    it('is granted and revoked, each with its event, and repeating either changes and records nothing', () => {
+      const agent = registered();
+      expectOk(agent.grantBulletinPublisher(ctx));
+      expectOk(agent.grantBulletinPublisher(ctx));
+      expect(agent.toSnapshot().bulletinPublisher).toBe(true);
+      expectOk(agent.revokeBulletinPublisher(ctx));
+      expectOk(agent.revokeBulletinPublisher(ctx));
+      expect(agent.toSnapshot().bulletinPublisher).toBe(false);
+      expect(events(agent)).toEqual([
+        ['identity.bulletin-publisher-granted', { agentId: agent.id }],
+        ['identity.bulletin-publisher-revoked', { agentId: agent.id }],
+      ]);
+    });
+
+    it('is given to and taken from a deactivated agent, as the other roles are', () => {
+      const agent = registered();
+      expectOk(agent.deactivate(ctx));
+      expectOk(agent.grantBulletinPublisher(ctx));
+      expect(agent.toSnapshot().bulletinPublisher).toBe(true);
+      expectOk(agent.revokeBulletinPublisher(ctx));
+      expect(agent.toSnapshot().bulletinPublisher).toBe(false);
+    });
+
+    it('stays through a deactivation and a reactivation, as the other roles do', () => {
+      const agent = registered();
+      expectOk(agent.grantBulletinPublisher(ctx));
+      expectOk(agent.deactivate(ctx));
+      expectOk(agent.reactivate(ctx));
+      expect(agent.toSnapshot().bulletinPublisher).toBe(true);
+    });
+
+    it('is not held by an agent stored before it existed', () => {
+      const before: Partial<ReturnType<Agent['toSnapshot']>> = { ...registered().toSnapshot() };
+      delete before.bulletinPublisher;
+      expect(Agent.fromSnapshot(before as ReturnType<Agent['toSnapshot']>).toSnapshot().bulletinPublisher).toBe(false);
     });
   });
 

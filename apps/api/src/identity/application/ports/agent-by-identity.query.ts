@@ -8,6 +8,8 @@ export interface ActiveAgentAccess {
   readonly memberships: readonly ProductMembership[];
   /** ADR-0170 §9: the roles in Dojo; absent: none. */
   readonly knowledgeMemberships?: readonly KnowledgeMembership[];
+  /** ADR-0173 §9: the role Publicador; absent: not held. */
+  readonly bulletinPublisher?: boolean;
 }
 
 /** Read port for the guards of slice 4b: who is the ACTIVE agent behind an external identity? */

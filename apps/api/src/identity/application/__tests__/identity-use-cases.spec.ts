@@ -36,6 +36,7 @@ import { LinkAgentIdentity } from '../link-agent-identity.js';
 import { RegisterAgent } from '../register-agent.js';
 import { RevokeKnowledgeRole } from '../revoke-knowledge-role.js';
 import { RevokeProductRole } from '../revoke-product-role.js';
+import { SetBulletinPublisher } from '../set-bulletin-publisher.js';
 import { SetTenantAdmin } from '../set-tenant-admin.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
@@ -62,6 +63,7 @@ describe('identity use cases', () => {
       revoke: new RevokeProductRole(...args),
       grantKnowledge: new GrantKnowledgeRole(repo, products, args[1], args[2], args[3]),
       revokeKnowledge: new RevokeKnowledgeRole(...args),
+      setPublisher: new SetBulletinPublisher(...args),
       setAdmin: new SetTenantAdmin(...args, providers),
       deactivate: new DeactivateAgent(...args, sessions, providers, invitations, recorded, new InMemoryPersonalAccessTokenRepository()),
       reactivate: new ReactivateAgent(...args, { discard: () => Promise.resolve() }), // the image bytes: agent-profile-use-cases.spec.ts
@@ -265,6 +267,38 @@ describe('identity use cases', () => {
       expectErr(await uses.grantKnowledge.execute({ actor: self, agentId: id, productId: PRODUCT, role: 'EDITOR' }), SelfAdministrationNotAllowedError);
       expectErr(await uses.revokeKnowledge.execute({ actor: self, agentId: id, productId: PRODUCT }), SelfAdministrationNotAllowedError);
       expect(agents.outbox).toHaveLength(before);
+    });
+  });
+
+  describe('SetBulletinPublisher (ADR-0173 §9)', () => {
+    const publisher = async (id: string) => (await agents.findById(id)).unwrap().toSnapshot().bulletinPublisher;
+
+    it('grants and revokes the role, idempotently, each change with its event stamped with the admin', async () => {
+      const id = await registerAgent();
+      for (const bulletinPublisher of [true, true]) expectOk(await uses.setPublisher.execute({ actor: admin, agentId: id.toUpperCase(), bulletinPublisher }));
+      expect(await publisher(id)).toBe(true);
+      for (const bulletinPublisher of [false, false]) expectOk(await uses.setPublisher.execute({ actor: admin, agentId: id, bulletinPublisher }));
+      expect(await publisher(id)).toBe(false);
+      expect(eventTypes().slice(1)).toEqual(['identity.bulletin-publisher-granted', 'identity.bulletin-publisher-revoked']);
+      expect(agents.outbox[1]).toMatchObject({ aggregateId: id, actor: { type: 'AGENT', id: 'admin-1' } });
+    });
+
+    it('is the organization administrator\'s to give, never a PRODUCT_ADMIN\'s nor one\'s own, however the id is spelled', async () => {
+      const id = await registerAgent('Root');
+      const before = agents.outbox.length;
+      const productAdmin: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: 'pa', tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }], teamIds: [] };
+      const self: ActorRef = { ...(admin as Extract<ActorRef, { type: 'AGENT' }>), agentId: id };
+      for (const bulletinPublisher of [true, false]) {
+        expectErr(await uses.setPublisher.execute({ actor: productAdmin, agentId: id, bulletinPublisher }), InsufficientRoleError);
+        expectErr(await uses.setPublisher.execute({ actor: self, agentId: ` ${id.toUpperCase()} `, bulletinPublisher }), SelfAdministrationNotAllowedError);
+      }
+      expect(agents.outbox).toHaveLength(before);
+    });
+
+    it('needs an agent that exists', async () => {
+      const id = await registerAgent();
+      expectErr(await uses.setPublisher.execute({ actor: admin, agentId: 'ada@example.test', bulletinPublisher: true }), AgentNotFoundError);
+      expect(await publisher(id)).toBe(false);
     });
   });
 

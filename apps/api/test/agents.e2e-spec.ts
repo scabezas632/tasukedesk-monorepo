@@ -154,6 +154,15 @@ describe('agents through the app: GET /v1/agents and GET /v1/agents/:id', () => 
       await w.http.post('/v1/agents/search').send({}).expect(401);
     });
 
+    // ADR-0173 §9: the people of Shirase are of the organization.
+    it('narrows to the people of Shirase with no product, listed and searched, and refuses a product with it', async () => {
+      await w.as(w.http.put(`/v1/agents/${w.ada}/bulletin-publisher`), owner).expect(204);
+      expect(await found(owner, { application: 'BULLETINS' })).toEqual([w.root, w.ada]);
+      expect((await pageOf(owner, '?application=BULLETINS')).items.map((i) => i.id)).toEqual([w.root, w.ada]);
+      expect(w.problem(await search(owner, { application: 'BULLETINS', productId: w.productA }).expect(422))).toMatchObject({ code: 'INVALID_LIST_QUERY' });
+      expect(w.problem(await list(owner, `?application=BULLETINS&productId=${w.productA}`).expect(422))).toMatchObject({ code: 'INVALID_LIST_QUERY' });
+    });
+
     it('keeps GET as it was: an application without a product narrows nothing', async () => {
       expect((await pageOf(owner, '?application=KNOWLEDGE')).items.map((i) => i.id)).toEqual([w.bob, w.root, w.sam, w.grace, w.ada]);
     });

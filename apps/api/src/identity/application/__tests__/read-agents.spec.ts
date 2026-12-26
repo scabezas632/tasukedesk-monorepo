@@ -115,6 +115,48 @@ describe('reading the agents: ListAgents and GetAgent (ADR-0017: platform admini
     });
   });
 
+  // ADR-0173 §9: Shirase is an application of the organization, so it takes no product.
+  describe('the people of Shirase (application BULLETINS)', () => {
+    const publisher = async (name: string): Promise<string> => {
+      const agent = expectOk(Agent.register({ displayName: name }, ctx));
+      expectOk(agent.grantBulletinPublisher(ctx));
+      expectOk(await repository.save(agent));
+      return agent.id;
+    };
+
+    it('are who holds the role and the administrators of the organization, listed or searched', async () => {
+      const ada = await publisher('Ada');
+      await seed('Desk', PRODUCT);
+      const root = expectOk(Agent.register({ displayName: 'Root', tenantAdmin: true }, ctx));
+      expectOk(await repository.save(root));
+      for (const query of [{}, { search: {} }]) {
+        const page = expectOk(await list.execute({ actor: admin, application: 'BULLETINS', ...query }));
+        expect(page.items.map((row) => [row.id, row.bulletinPublisher])).toEqual([[root.id, false], [ada, true]]);
+      }
+      const named = expectOk(await list.execute({ actor: admin, application: 'BULLETINS', search: { q: 'ad' } }));
+      expect(named.items.map((row) => row.id)).toEqual([ada]);
+    });
+
+    it('take no product: 422, listed or searched, before the store is asked', async () => {
+      const asked = vi.spyOn(reader, 'page');
+      for (const query of [{}, { search: {} }]) {
+        expect(expectErr(await list.execute({ actor: admin, application: 'BULLETINS', productId: PRODUCT, ...query }), InvalidListQueryError).field).toBe('productId');
+      }
+      expect(asked).not.toHaveBeenCalled();
+    });
+
+    it('are not for a PRODUCT_ADMIN, who must name a product; the mark of an agent they read is answered as the administrator\'s is', async () => {
+      const productAdmin: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: 'pa', tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }], teamIds: [] };
+      expect(expectErr(await list.execute({ actor: productAdmin, application: 'BULLETINS' }), InvalidListQueryError).field).toBe('productId');
+      expect(expectErr(await list.execute({ actor: productAdmin, application: 'BULLETINS', productId: PRODUCT }), InvalidListQueryError).field).toBe('productId');
+      const agent = expectOk(Agent.register({ displayName: 'Ada' }, ctx));
+      expectOk(agent.grantProductRole(PRODUCT, 'AGENT', ctx));
+      expectOk(agent.grantBulletinPublisher(ctx));
+      expectOk(await repository.save(agent));
+      expect(expectOk(await get.execute({ actor: productAdmin, agentId: agent.id })).bulletinPublisher).toBe(true);
+    });
+  });
+
   describe('ListAgents', () => {
     it('answers the agents newest first, a page at a time, with a cursor to the rest and none after the last page', async () => {
       const [a, b, c] = [await seed('A'), await seed('B'), await seed('C')];
@@ -192,7 +234,7 @@ describe('reading the agents: ListAgents and GetAgent (ADR-0017: platform admini
     it('answers the agent, found by any spelling of its id', async () => {
       const id = await seed('Ada', PRODUCT);
       const row = expectOk(await get.execute({ actor: admin, agentId: id.toUpperCase() }));
-      expect(row).toEqual({ id, displayName: 'Ada', active: true, tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }], knowledgeMemberships: [], identities: [{ provider: 'google' }], avatar: null, invitation: null });
+      expect(row).toEqual({ id, displayName: 'Ada', active: true, tenantAdmin: false, bulletinPublisher: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }], knowledgeMemberships: [], identities: [{ provider: 'google' }], avatar: null, invitation: null });
     });
 
     it.each([['an agent that does not exist', '00000000-0000-7000-8000-0000000000ff'], ['text that is not an id', 'ada@example.test']])('does not find %s, and does not repeat what was typed', async (_, typed) => {

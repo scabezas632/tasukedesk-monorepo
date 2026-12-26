@@ -44,6 +44,24 @@ describe('ActorRefAssembler', () => {
     expect(teams.asked).toEqual([agent.id]);
   });
 
+  it('carries the role Publicador only when held, for the panel and an external identity (ADR-0173 §9)', async () => {
+    const agent = anAgent();
+    const assembler = new ActorRefAssembler(new FixedTeams([]));
+    expect((await assembler.forAgent(agent, TEST_TENANT_ID)).unwrap()).not.toHaveProperty('bulletinPublisher');
+    const access = { agentId: agent.id, tenantAdmin: false, memberships: [] };
+    expect((await assembler.forActiveAccess({ ...access, bulletinPublisher: false }, TEST_TENANT_ID)).unwrap()).not.toHaveProperty('bulletinPublisher');
+    expectOk(agent.grantBulletinPublisher(ctx));
+    expect((await assembler.forAgent(agent, TEST_TENANT_ID)).unwrap().bulletinPublisher).toBe(true);
+    expect((await assembler.forActiveAccess({ ...access, bulletinPublisher: true }, TEST_TENANT_ID)).unwrap().bulletinPublisher).toBe(true);
+  });
+
+  it('never gives the role Publicador to a personal access token (ADR-0173 §9, ADR-0131 §1)', async () => {
+    const agent = anAgent();
+    expectOk(agent.grantBulletinPublisher(ctx));
+    const actor = (await new ActorRefAssembler(new FixedTeams([])).forPersonalAccessToken(agent, TEST_TENANT_ID)).unwrap();
+    expect(actor).not.toHaveProperty('bulletinPublisher');
+  });
+
   it('carries the Dojo roles apart from the Desk ones, for the panel, an external identity and a personal access token (ADR-0170 §9)', async () => {
     const agent = anAgent();
     expectOk(agent.grantKnowledgeRole(PRODUCT, 'EDITOR', ctx));

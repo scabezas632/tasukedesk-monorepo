@@ -37,6 +37,8 @@ export interface AgentPage {
 export type ListAgentsError = InsufficientRoleError | InvalidListQueryError;
 
 const filtersOf = ({ search, application }: ListAgentsQuery, productId: string | undefined): Omit<AgentListCriteria, 'limit' | 'after'> => {
+  // ADR-0173 §9: Shirase narrows on its own, listed or searched (a product with it was refused before).
+  if (application === 'BULLETINS') return { holding: { application }, ...(search?.q === undefined ? {} : { words: nameWords(search.q) }) };
   if (search === undefined) return { ...(productId === undefined ? {} : { productId }), ...(application === undefined ? {} : { application }) };
   const holding = { ...(productId === undefined ? {} : { productId }), ...(application === undefined ? {} : { application }) };
   return { ...(Object.keys(holding).length === 0 ? {} : { holding }), ...(search.q === undefined ? {} : { words: nameWords(search.q) }) };
@@ -65,6 +67,7 @@ export class ListAgents {
     if (!bounds.ok) return Err(new InvalidListQueryError(bounds.field));
     const productId = query.productId === undefined ? undefined : canonicalUuid(query.productId);
     if (query.productId !== undefined && productId === undefined) return Err(new InvalidListQueryError('productId'));
+    if (query.application === 'BULLETINS' && query.productId !== undefined) return Err(new InvalidListQueryError('productId')); // no product in Shirase
     if (!readable.unrestricted) {
       if (query.productId === undefined) return Err(new InvalidListQueryError('productId'));
       if (!readable.covers(query.productId)) return Err(new InsufficientRoleError('PRODUCT_ADMIN'));

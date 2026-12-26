@@ -56,6 +56,20 @@ export function agentRepositoryContract(make: () => Promise<AgentRepositoryWorld
       expect((await world.query.findActive('google', 's-dojo')).unwrap()).toMatchObject({ memberships: [], knowledgeMemberships: [{ productId: PRODUCT, role: 'AUTHOR' }] });
     });
 
+    it('persists and reloads the role Publicador and gives it to the guards, and its withdrawal (ADR-0173 §9)', async () => {
+      const agent = anAgent();
+      expectOk(agent.linkIdentity({ provider: 'google', subject: 's-shirase' }, ctx));
+      expectOk(agent.grantBulletinPublisher(ctx));
+      expectOk(await world.repository.save(agent));
+      const loaded = await stored(agent);
+      expect(loaded.toSnapshot().bulletinPublisher).toBe(true);
+      expect((await world.query.findActive('google', 's-shirase')).unwrap().bulletinPublisher).toBe(true);
+      expectOk(loaded.revokeBulletinPublisher(ctx));
+      expectOk(await world.repository.save(loaded));
+      expect((await stored(agent)).toSnapshot().bulletinPublisher).toBe(false);
+      expect((await world.query.findActive('google', 's-shirase')).unwrap().bulletinPublisher).toBe(false);
+    });
+
     it('persists and reloads the profile of ADR-0102: the avatar version and the preferences, notification choices included', async () => {
       const agent = anAgent();
       expectOk(await world.repository.save(agent));
@@ -155,7 +169,7 @@ export function agentRepositoryContract(make: () => Promise<AgentRepositoryWorld
       expectOk(agent.grantProductRole(PRODUCT, 'AGENT', ctx));
       await world.repository.save(agent);
       const access = (await world.query.findActive('google', 'a')).unwrap();
-      expect(access).toEqual({ agentId: agent.id, tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }], knowledgeMemberships: [] });
+      expect(access).toEqual({ agentId: agent.id, tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }], knowledgeMemberships: [], bulletinPublisher: false });
       expect((await world.query.findActive('google', 'other')).isNone()).toBe(true);
       expect((await world.query.findActive('product-bridge', 'a')).isNone()).toBe(true);
 

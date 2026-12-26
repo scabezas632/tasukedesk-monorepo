@@ -10,6 +10,7 @@ const rowOf = (s: AgentSnapshot): AgentRow => ({
   displayName: s.displayName,
   active: s.active,
   tenantAdmin: s.tenantAdmin,
+  bulletinPublisher: s.bulletinPublisher,
   memberships: s.memberships.map((m) => ({ productId: m.productId, role: m.role })),
   knowledgeMemberships: s.knowledgeMemberships.map((m) => ({ productId: m.productId, role: m.role })),
   identities: s.identities.map((i) => ({ provider: i.provider })), // the subject and the e-mail are not part of what is read
@@ -21,6 +22,7 @@ const rolesIn = (s: AgentSnapshot, application: AgentListCriteria['application']
   application === 'KNOWLEDGE' ? [...s.knowledgeMemberships, ...s.memberships.filter((m) => m.role === 'PRODUCT_ADMIN')] : s.memberships;
 
 const holds = (s: AgentSnapshot, { application, productId }: NonNullable<AgentListCriteria['holding']>): boolean => {
+  if (application === 'BULLETINS') return productId === undefined && (s.bulletinPublisher || s.tenantAdmin); // ADR-0173 §9: no product
   const canonical = productId === undefined ? undefined : canonicalUuid(productId);
   if (productId !== undefined && canonical === undefined) return false;
   const applications = application === undefined ? (['DESK', 'KNOWLEDGE'] as const) : ([application] as const);

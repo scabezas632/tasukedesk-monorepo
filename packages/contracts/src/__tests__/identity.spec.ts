@@ -32,6 +32,7 @@ const anAgent = {
   displayName: 'Ada Lovelace',
   active: true,
   platformAdmin: false,
+  bulletinPublisher: false,
   memberships: [{ productId: PRODUCT, role: 'SUPERVISOR' }],
   identities: [{ provider: 'google' }],
   invitation: null,
@@ -312,7 +313,7 @@ describe('apiKeyCreatedSchema (what creating a key answers: the ONLY time its pl
 
 describe('meSchema (GET /v1/me: who is calling, told by kind)', () => {
   const tenant = { id: PRODUCT, slug: 'acme', name: 'Acme Corp' };
-  const agent = { kind: 'AGENT', id: ID, displayName: 'Ada Lovelace', platformAdmin: false, active: true, memberships: [{ productId: PRODUCT, role: 'SUPERVISOR' }], teamIds: [PRODUCT], tenant };
+  const agent = { kind: 'AGENT', id: ID, displayName: 'Ada Lovelace', platformAdmin: false, bulletinPublisher: false, active: true, memberships: [{ productId: PRODUCT, role: 'SUPERVISOR' }], teamIds: [PRODUCT], tenant };
   const contact = { kind: 'CONTACT', id: ID, displayName: 'Jane Doe', productId: PRODUCT };
 
   it('is the agent with its roles and teams, or the customer with the product of their token', () => {
@@ -410,5 +411,18 @@ describe('searchAgentsRequestSchema', () => {
 
   it.each([{ q: '' }, { q: '   ' }, { q: 'a'.repeat(101) }, { application: 'ALL' }, { productId: 'x' }, { limit: 0 }, { limit: 101 }, { cursor: '' }, { name: 'Ana' }])('refuses %j', (body) => {
     expect(searchAgentsRequestSchema.safeParse(body).success).toBe(false);
+  });
+});
+
+describe('the role Publicador on the wire (ADR-0173 §9)', () => {
+  it('is always told of an agent', () => {
+    expect(agentSchema.parse({ ...anAgent, bulletinPublisher: true }).bulletinPublisher).toBe(true);
+    expect(agentSchema.safeParse({ ...anAgent, bulletinPublisher: undefined }).success).toBe(false);
+  });
+
+  it('is an application the listing and the search filter by', () => {
+    expect(listAgentsQuerySchema.parse({ application: 'BULLETINS' })).toEqual({ application: 'BULLETINS' });
+    expect(searchAgentsRequestSchema.parse({ application: 'BULLETINS' })).toEqual({ application: 'BULLETINS' });
+    expect(listAgentsQuerySchema.safeParse({ application: 'SHIRASE' }).success).toBe(false);
   });
 });

@@ -328,6 +328,41 @@ describe('agent administration through the app: POST /v1/agents and POST /v1/age
     });
   });
 
+  describe('the role Publicador (ADR-0173 §9)', () => {
+    const grant = (who: Headers, id: string) => w.as(w.http.put(`/v1/agents/${id}/bulletin-publisher`), who);
+    const revoke = (who: Headers, id: string) => w.as(w.http.delete(`/v1/agents/${id}/bulletin-publisher`), who);
+    const holds = async (id: string): Promise<boolean> => ((await w.as(w.http.get(`/v1/agents/${id}`), owner).expect(200)).body as { bulletinPublisher: boolean }).bulletinPublisher;
+
+    it('is granted and revoked, idempotently, audited with the ids and the acting admin, and said by /v1/me', async () => {
+      await grant(owner, w.ada).expect(204);
+      await grant(owner, w.ada).expect(204);
+      expect(await holds(w.ada)).toBe(true);
+      expect((await w.as(w.http.get('/v1/me'), w.agent(w.ada)).expect(200)).body).toMatchObject({ bulletinPublisher: true });
+      await revoke(owner, w.ada).expect(204);
+      await revoke(owner, w.ada).expect(204);
+      expect(await holds(w.ada)).toBe(false);
+      await w.dispatcher.drain();
+      const entries = (await w.audit.listByAggregate('Agent', w.ada)).filter((e) => e.eventType.startsWith('identity.bulletin-publisher'));
+      expect(entries.map((e) => [e.eventType, e.facts, e.actor])).toEqual([
+        ['identity.bulletin-publisher-granted', { agentId: w.ada }, { type: 'AGENT', id: w.root }],
+        ['identity.bulletin-publisher-revoked', { agentId: w.ada }, { type: 'AGENT', id: w.root }],
+      ]);
+    });
+
+    it('is the organization administrator\'s to give, never on oneself, and needs an agent that exists', async () => {
+      for (const who of await outsiders()) {
+        expect(w.problem(await grant(who, w.grace).expect(403)).code).toBe('INSUFFICIENT_ROLE');
+        expect(w.problem(await revoke(who, w.grace).expect(403)).code).toBe('INSUFFICIENT_ROLE');
+      }
+      expect(w.problem(await grant(owner, w.root).expect(403)).code).toBe('SELF_ADMINISTRATION_NOT_ALLOWED');
+      expect(w.problem(await revoke(owner, w.root).expect(403)).code).toBe('SELF_ADMINISTRATION_NOT_ALLOWED');
+      expect(await holds(w.grace)).toBe(false);
+      expect(w.problem(await grant(owner, '00000000-0000-7000-8000-0000000000ee').expect(404)).code).toBe('AGENT_NOT_FOUND');
+      await w.http.put(`/v1/agents/${w.ada}/bulletin-publisher`).expect(401);
+      await w.http.delete(`/v1/agents/${w.ada}/bulletin-publisher`).expect(401);
+    });
+  });
+
   describe('the platform admin mark', () => {
     const mark = (who: Headers, id: string) => w.as(w.http.put(`/v1/agents/${id}/platform-admin`), who);
     const unmark = (who: Headers, id: string) => w.as(w.http.delete(`/v1/agents/${id}/platform-admin`), who);

@@ -129,6 +129,8 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'POST /v1/agents/{id}/identities': (_, b) => [probe('attacker', 'POST', `/v1/agents/${b.bobId}/identities`, NOT_FOUND, { provider: 'google', subject: 'hijack' })],
   'POST /v1/agents/{id}/invitations': (_, b) => [probe('attacker', 'POST', `/v1/agents/${b.bobId}/invitations`, NOT_FOUND, { provider: 'google' })],
   'DELETE /v1/agents/{id}/invitations': (_, b) => [probe('attacker', 'DELETE', `/v1/agents/${b.bobId}/invitations`, NOT_FOUND)],
+  'PUT /v1/agents/{id}/bulletin-publisher': (_, b) => [probe('attacker', 'PUT', `/v1/agents/${b.bobId}/bulletin-publisher`, NOT_FOUND)],
+  'DELETE /v1/agents/{id}/bulletin-publisher': (_, b) => [probe('attacker', 'DELETE', `/v1/agents/${b.bobId}/bulletin-publisher`, NOT_FOUND)],
   'PUT /v1/agents/{id}/platform-admin': (_, b) => [probe('attacker', 'PUT', `/v1/agents/${b.bobId}/platform-admin`, NOT_FOUND)],
   'DELETE /v1/agents/{id}/platform-admin': (_, b) => [probe('attacker', 'DELETE', `/v1/agents/${b.bossId}/platform-admin`, NOT_FOUND)],
   'PUT /v1/agents/{id}/roles/{productId}': (a, b) => [

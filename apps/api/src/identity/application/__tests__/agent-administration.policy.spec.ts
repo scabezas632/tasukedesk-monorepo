@@ -15,7 +15,7 @@ const agent = (agentId: string, tenantAdmin: boolean, role?: 'AGENT' | 'SUPERVIS
   teamIds: [],
 });
 const OTHER = 'target-agent';
-const SELF_ACTIONS: readonly AdministrationAction[] = ['GRANT_PRODUCT_ROLE', 'REVOKE_PRODUCT_ROLE', 'GRANT_KNOWLEDGE_ROLE', 'REVOKE_KNOWLEDGE_ROLE', 'SET_TENANT_ADMIN', 'DEACTIVATE_AGENT', 'REACTIVATE_AGENT'];
+const SELF_ACTIONS: readonly AdministrationAction[] = ['GRANT_PRODUCT_ROLE', 'REVOKE_PRODUCT_ROLE', 'GRANT_KNOWLEDGE_ROLE', 'REVOKE_KNOWLEDGE_ROLE', 'GRANT_BULLETIN_PUBLISHER', 'REVOKE_BULLETIN_PUBLISHER', 'SET_TENANT_ADMIN', 'DEACTIVATE_AGENT', 'REACTIVATE_AGENT'];
 
 describe('AgentAdministrationPolicy (role x action)', () => {
   const policy = new AgentAdministrationPolicy();
@@ -81,7 +81,7 @@ describe('AgentAdministrationPolicy (role x action)', () => {
   describe('reading the agents (readScope)', () => {
     const P1 = '00000000-0000-7000-8000-0000000000a1';
     const P2 = '00000000-0000-7000-8000-0000000000a2';
-    const row = (memberships: Array<{ productId: string; role: 'AGENT' | 'SUPERVISOR' | 'PRODUCT_ADMIN' }>, knowledgeMemberships: Array<{ productId: string; role: 'AUTHOR' | 'EDITOR' }> = []) => ({ id: 'x', displayName: 'X', active: true, tenantAdmin: false, memberships, knowledgeMemberships, identities: [], avatar: null });
+    const row = (memberships: Array<{ productId: string; role: 'AGENT' | 'SUPERVISOR' | 'PRODUCT_ADMIN' }>, knowledgeMemberships: Array<{ productId: string; role: 'AUTHOR' | 'EDITOR' }> = []) => ({ id: 'x', displayName: 'X', active: true, tenantAdmin: false, bulletinPublisher: false, memberships, knowledgeMemberships, identities: [], avatar: null });
     const productAdmin = (...productIds: string[]): ActorRef => ({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: 'pa', tenantAdmin: false, memberships: productIds.map((productId) => ({ productId, role: 'PRODUCT_ADMIN' as const })), teamIds: [] });
 
     it('is not an administration action any more, and it is no self-administration: a read adds no privilege', () => {

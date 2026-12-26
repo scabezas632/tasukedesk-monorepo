@@ -46,6 +46,7 @@ describe('who is calling through the app: GET /v1/me', () => {
         id: w.ada,
         displayName: 'Ada Lovelace',
         platformAdmin: false,
+        bulletinPublisher: false,
         active: true,
         memberships: [{ productId: w.productA, role: 'AGENT' }],
         knowledgeMemberships: [],

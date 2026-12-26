@@ -20,13 +20,13 @@ export class ActorRefAssembler {
   constructor(private readonly teams: TeamMembershipReader) {}
 
   forAgent(agent: Agent, tenantId: TenantId): Promise<Option<AgentActorRef>> {
-    const { id, active, tenantAdmin, memberships, knowledgeMemberships } = agent.toSnapshot();
-    return active ? this.assemble({ agentId: id, tenantAdmin, memberships, knowledgeMemberships }, tenantId) : Promise.resolve(None);
+    const { id, active, tenantAdmin, memberships, knowledgeMemberships, bulletinPublisher } = agent.toSnapshot();
+    return active ? this.assemble({ agentId: id, tenantAdmin, memberships, knowledgeMemberships, bulletinPublisher }, tenantId) : Promise.resolve(None);
   }
 
   /**
    * ADR-0131 §1: the agent behind a personal access token. The same actor the panel gets, loaded now (products, roles and teams are never in the token), except that it
-   * is never the administrator of the organization, whatever the agent is, and it carries the credential marker so the policies of ADR-0131 §5 can refuse it.
+   * is never the administrator of the organization nor «Publicador» (ADR-0173 §9), whatever the agent is, and it carries the credential marker so the policies of ADR-0131 §5 can refuse it.
    */
   async forPersonalAccessToken(agent: Agent, tenantId: TenantId): Promise<Option<AgentActorRef>> {
     const { id, active, memberships, knowledgeMemberships } = agent.toSnapshot();
@@ -50,6 +50,7 @@ export class ActorRefAssembler {
       tenantAdmin: access.tenantAdmin,
       memberships: [...access.memberships],
       ...(knowledgeMemberships.length === 0 ? {} : { knowledgeMemberships: [...knowledgeMemberships] }), // absent: no role in Dojo
+      ...(access.bulletinPublisher === true ? { bulletinPublisher: true } : {}), // absent: not held
       teamIds: [...teamIds],
     });
   }

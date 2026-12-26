@@ -36,6 +36,8 @@ export const agentSchema = z
     displayName: z.string(),
     active: z.boolean(),
     platformAdmin: z.boolean(),
+    /** ADR-0173 §9: the role «Publicador» of Shirase, of the organization. */
+    bulletinPublisher: z.boolean(),
     memberships: z.array(z.object({ productId: id, role: productRole })),
     /** ADR-0170 §9: the role in Dojo in each product. Always answered; optional in the schema only so that clients written before it keep compiling. */
     knowledgeMemberships: z.array(z.object({ productId: id, role: knowledgeRole })).optional(),
@@ -53,20 +55,20 @@ export type Agent = z.infer<typeof agentSchema>;
 
 /**
  * The filter and the page of `GET /v1/agents`: the agents that hold a role in a product, newest first, a page at a time. `application` says in which one the role of that product
- * is held (ADR-0170 §9): `DESK`, the default, or `KNOWLEDGE` (Dojo, where a `PRODUCT_ADMIN` of Desk counts too). STRICT: a parameter nobody declared is refused, not ignored.
+ * is held (ADR-0170 §9): `DESK`, the default, or `KNOWLEDGE` (Dojo, where a `PRODUCT_ADMIN` of Desk counts too). `BULLETINS` (Shirase, ADR-0173 §9) is who holds the role Publicador or administers the organization, and takes no `productId`. STRICT: a parameter nobody declared is refused, not ignored.
  */
-export const listAgentsQuerySchema = z.strictObject({ productId: id.optional(), application: z.enum(['DESK', 'KNOWLEDGE']).optional(), limit: pageLimitSchema, cursor: pageCursorSchema }); // no component of its own: the document expands the properties of a query schema into the parameters
+export const listAgentsQuerySchema = z.strictObject({ productId: id.optional(), application: z.enum(['DESK', 'KNOWLEDGE', 'BULLETINS']).optional(), limit: pageLimitSchema, cursor: pageCursorSchema }); // no component of its own: the document expands the properties of a query schema into the parameters
 export type ListAgentsQuery = z.infer<typeof listAgentsQuerySchema>;
 
 /**
  * `POST /v1/agents/search`: a READ whose text travels in the body, never in the URL. `q` is the beginning of words of a display name; `application` alone finds who holds a
- * role in it in any product, `productId` alone who holds a role in it in any application, both a role in that product in that application. It writes nothing and answers 200
+ * role in it in any product (`BULLETINS`: the people of Shirase, with no `productId`), `productId` alone who holds a role in it in any application, both a role in that product in that application. It writes nothing and answers 200
  * with the page of `GET /v1/agents`. STRICT.
  */
 export const searchAgentsRequestSchema = z
   .strictObject({
     q: z.string().trim().min(1).max(100).optional(),
-    application: z.enum(['DESK', 'KNOWLEDGE']).optional(),
+    application: z.enum(['DESK', 'KNOWLEDGE', 'BULLETINS']).optional(),
     productId: id.optional(),
     limit: z.number().int().min(1).max(100).optional(),
     cursor: pageCursorSchema,
@@ -412,6 +414,8 @@ export const agentMeSchema = z
     id,
     displayName: z.string(),
     platformAdmin: z.boolean(),
+    /** ADR-0173 §9: the role «Publicador» of Shirase. */
+    bulletinPublisher: z.boolean(),
     active: z.boolean(),
     memberships: z.array(z.object({ productId: id, role: productRole })),
     /** ADR-0170 §9: their role in Dojo in each product. Always answered; optional in the schema only so that clients written before it keep compiling. */

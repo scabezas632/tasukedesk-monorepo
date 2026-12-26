@@ -31,6 +31,7 @@ import type { AdministeredAgentRow } from '../../application/ports/agent.reader.
 import { RegisterAgent } from '../../application/register-agent.js';
 import { RevokeKnowledgeRole } from '../../application/revoke-knowledge-role.js';
 import { RevokeProductRole } from '../../application/revoke-product-role.js';
+import { SetBulletinPublisher } from '../../application/set-bulletin-publisher.js';
 import { SetTenantAdmin } from '../../application/set-tenant-admin.js';
 import { AgentAuthGuard, CurrentActor } from './agent-auth.guard.js';
 import { avatarWireOf } from './agent-avatar.wire.js';
@@ -74,6 +75,7 @@ export class AgentsController {
     private readonly revokeProductRole: RevokeProductRole,
     private readonly grantPersonKnowledgeRole: GrantKnowledgeRole,
     private readonly revokePersonKnowledgeRole: RevokeKnowledgeRole,
+    private readonly setBulletinPublisher: SetBulletinPublisher,
     private readonly setTenantAdmin: SetTenantAdmin,
     private readonly deactivateAgent: DeactivateAgent,
     private readonly reactivateAgent: ReactivateAgent,
@@ -130,7 +132,7 @@ export class AgentsController {
     orProblem(await this.revokeAgentInvitation.execute({ actor, agentId: path.id }));
   }
 
-  /** The agents, newest first, a page at a time, optionally those that hold a role in a product, in Desk or, with `application=KNOWLEDGE`, in Dojo (ADR-0170 §9). A tenant admin reads them all; a PRODUCT_ADMIN must name a product they administer (422 without one, 403 for another) and reads the agents that hold a role there (ADR-0036). 403 for any other agent. */
+  /** The agents, newest first, a page at a time, optionally those that hold a role in a product, in Desk or, with `application=KNOWLEDGE`, in Dojo (ADR-0170 §9). `application=BULLETINS` lists the people of Shirase (role Publicador or tenant admin), takes no `productId` (422) and is a tenant admin's only (ADR-0173 §9). A tenant admin reads them all; a PRODUCT_ADMIN must name a product they administer (422 without one, 403 for another) and reads the agents that hold a role there (ADR-0036). 403 for any other agent. */
   @Get()
   @UseGuards(AgentAuthGuard)
   @ApiOk(agentListSchema)
@@ -225,6 +227,27 @@ export class AgentsController {
   @ApiProblems(401, 403, 404, 409, 422, 500)
   async revokeKnowledgeRole(@Param({ schema: rolePath }) path: RolePath, @CurrentActor() actor: AgentActorRef): Promise<void> {
     orProblem(await this.revokePersonKnowledgeRole.execute({ actor, agentId: path.id, productId: path.productId }));
+  }
+
+  /**
+   * ADR-0173 §9: the agent is «Publicador» of Shirase: it publishes bulletins for the whole organization, and reads no ticket, contact or configuration by it. Idempotent.
+   * Tenant admins only, never on oneself (403).
+   */
+  @Put(':id/bulletin-publisher')
+  @UseGuards(AgentAuthGuard)
+  @ApiNoContent({ description: 'The agent holds the role Publicador' })
+  @ApiProblems(401, 403, 404, 409, 422, 500)
+  async grantBulletinPublisher(@Param({ schema: agentPath }) path: AgentPath, @CurrentActor() actor: AgentActorRef): Promise<void> {
+    orProblem(await this.setBulletinPublisher.execute({ actor, agentId: path.id, bulletinPublisher: true }));
+  }
+
+  /** ADR-0173 §9: the agent is not «Publicador» any more. Idempotent: 204 whether it held the role or not. Same rules as the grant. */
+  @Delete(':id/bulletin-publisher')
+  @UseGuards(AgentAuthGuard)
+  @ApiNoContent({ description: 'The agent does not hold the role Publicador' })
+  @ApiProblems(401, 403, 404, 409, 422, 500)
+  async revokeBulletinPublisher(@Param({ schema: agentPath }) path: AgentPath, @CurrentActor() actor: AgentActorRef): Promise<void> {
+    orProblem(await this.setBulletinPublisher.execute({ actor, agentId: path.id, bulletinPublisher: false }));
   }
 
   /**

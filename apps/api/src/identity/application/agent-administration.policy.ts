@@ -15,6 +15,9 @@ export const ADMINISTRATION_ACTIONS = [
   // ADR-0170 §9: a role in Dojo, granted apart from the one in Desk and by the same administrator.
   'GRANT_KNOWLEDGE_ROLE',
   'REVOKE_KNOWLEDGE_ROLE',
+  // ADR-0173 §9: the role Publicador of Shirase, of the organization.
+  'GRANT_BULLETIN_PUBLISHER',
+  'REVOKE_BULLETIN_PUBLISHER',
   'SET_TENANT_ADMIN',
   'DEACTIVATE_AGENT',
   'REACTIVATE_AGENT',
@@ -30,6 +33,8 @@ const NO_SELF_ACTIONS: ReadonlySet<AdministrationAction> = new Set([
   'REVOKE_PRODUCT_ROLE',
   'GRANT_KNOWLEDGE_ROLE',
   'REVOKE_KNOWLEDGE_ROLE',
+  'GRANT_BULLETIN_PUBLISHER',
+  'REVOKE_BULLETIN_PUBLISHER',
   'SET_TENANT_ADMIN',
   'DEACTIVATE_AGENT',
   'REACTIVATE_AGENT',

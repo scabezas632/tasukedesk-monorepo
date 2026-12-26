@@ -16,7 +16,7 @@ export const AGENT_LIST_SORT = { _id: -1 } as const;
  * What the store reads of an agent: everything a tenant admin sees and nothing personal. The e-mail and the subject at a provider are not even read (golden
  * rule 7: they exist only to map Slack users and to authenticate); of an identity only the provider is.
  */
-export const AGENT_LIST_PROJECTION = { displayName: 1, active: 1, tenantAdmin: 1, memberships: 1, knowledgeMemberships: 1, 'identities.provider': 1, avatar: 1 } as const;
+export const AGENT_LIST_PROJECTION = { displayName: 1, active: 1, tenantAdmin: 1, bulletinPublisher: 1, memberships: 1, knowledgeMemberships: 1, 'identities.provider': 1, avatar: 1 } as const;
 
 type Clause = Record<string, unknown>;
 
@@ -30,6 +30,8 @@ type Holding = NonNullable<AgentListCriteria['holding']>;
 
 /** A search's filter by role: any product or any application when that part is not given. `undefined` when the product is not an id. */
 const holdingOf = ({ application, productId }: Holding): Clause | undefined => {
+  // ADR-0173 §9: Shirase has no product; an administrator of the organization counts, as in the other applications' administrators.
+  if (application === 'BULLETINS') return productId === undefined ? { $or: [{ bulletinPublisher: true }, { tenantAdmin: true }] } : undefined;
   if (productId !== undefined) {
     const canonical = canonicalUuid(productId);
     if (canonical === undefined) return undefined;
@@ -98,6 +100,7 @@ const rowOf = (doc: AgentDoc): AgentRow => ({
   displayName: doc.displayName,
   active: doc.active,
   tenantAdmin: doc.tenantAdmin,
+  bulletinPublisher: doc.bulletinPublisher === true, // absent before ADR-0173
   memberships: doc.memberships.map((m) => ({ productId: fromBinary(m.productId), role: m.role as ProductRole })),
   knowledgeMemberships: (doc.knowledgeMemberships ?? []).map((m) => ({ productId: fromBinary(m.productId), role: m.role as KnowledgeRole })), // absent before ADR-0170
   identities: (doc.identities ?? []).map((i) => ({ provider: i.provider })),

@@ -24,6 +24,8 @@ export type Me =
       readonly memberships: readonly ProductMembership[];
       /** ADR-0170 §9: their role in Dojo in each product. */
       readonly knowledgeMemberships: readonly KnowledgeMembership[];
+      /** ADR-0173 §9: the role Publicador of Shirase. */
+      readonly bulletinPublisher: boolean;
       readonly teamIds: readonly string[];
       /** Q7 of ADR-0030: the organization of the agent. A customer is never told it. */
       readonly tenant: TenantProfile;
@@ -69,6 +71,7 @@ export class GetMe {
           active: true,
           memberships: actor.memberships,
           knowledgeMemberships: actor.knowledgeMemberships ?? [],
+          bulletinPublisher: actor.bulletinPublisher === true,
           teamIds: actor.teamIds,
           tenant: tenant.unwrap(),
           avatar: agent.avatar,

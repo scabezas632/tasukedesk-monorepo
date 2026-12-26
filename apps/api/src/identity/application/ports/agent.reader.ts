@@ -12,6 +12,8 @@ export interface AgentRow {
   readonly displayName: string;
   readonly active: boolean;
   readonly tenantAdmin: boolean;
+  /** ADR-0173 §9: the role Publicador of Shirase. */
+  readonly bulletinPublisher: boolean;
   readonly memberships: readonly ProductMembership[];
   /** ADR-0170 §9: their role in Dojo in each product. */
   readonly knowledgeMemberships: readonly KnowledgeMembership[];
@@ -36,15 +38,18 @@ export const withInvitations = (rows: readonly AgentRow[], expiries: ReadonlyMap
   });
 
 /** ADR-0170 §9: where a role is held: Desk, or Dojo (the `knowledge` context), where the PRODUCT_ADMIN of Desk counts too. */
-export type RoleApplication = 'DESK' | 'KNOWLEDGE';
+export type ProductApplication = 'DESK' | 'KNOWLEDGE';
+
+/** ADR-0173 §9: and Shirase (`BULLETINS`), whose role is of the organization: its people hold the role Publicador or administer it, in no product. */
+export type RoleApplication = ProductApplication | 'BULLETINS';
 
 export interface AgentListCriteria {
   /** Only the agents that hold a role in this product, in `application`. */
   readonly productId?: string;
   /** The application the role in `productId` is held in: DESK when it is not given. Without a product it narrows nothing. */
-  readonly application?: RoleApplication;
+  readonly application?: ProductApplication;
   /**
-   * The search's filter by role, each part on its own: a role in this application, in any product; a role in this product, in any application; both, the two together.
+   * The search's filter by role, each part on its own: a role in this application, in any product; a role in this product, in any application; both, the two together. `BULLETINS` takes no product (with one it matches nobody), and the listing filters by it too.
    */
   readonly holding?: { readonly application?: RoleApplication; readonly productId?: string };
   /** Only the agents whose name has a word beginning with each of these (`nameWords`), ignoring case and accents. An empty list matches nobody. */

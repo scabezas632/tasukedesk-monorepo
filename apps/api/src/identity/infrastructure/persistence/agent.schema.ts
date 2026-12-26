@@ -17,6 +17,8 @@ export interface AgentDoc extends VersionedDoc {
   memberships: Array<{ productId: Binary; role: string }>;
   /** ADR-0170 §9: absent on agents written before Dojo existed (read as none). */
   knowledgeMemberships?: Array<{ productId: Binary; role: string }>;
+  /** ADR-0173 §9: absent on agents written before Shirase existed (read as not held). */
+  bulletinPublisher?: boolean;
   /** ADR-0102 §2: absent on agents written before the profile existed (read as no avatar). */
   avatar?: { version: number; storageId?: string } | null;
   /** ADR-0102 §5, §6: absent on agents written before the profile existed (read as the defaults). Read leniently by the domain (`restorePreferences`). */
@@ -47,6 +49,8 @@ export const AgentSchema = new Schema<AgentDoc>(
     memberships: { type: [MembershipSchema], default: [] },
     // Optional, no default: an older document keeps no field it never had, and reads as no role (no migration, ADR-0170 §9).
     knowledgeMemberships: { type: [KnowledgeMembershipSchema], default: undefined },
+    // Optional, no default: an older document reads as not held (no migration, ADR-0173 §9).
+    bulletinPublisher: { type: Boolean, default: undefined },
     // Optional, no default: an older document keeps no field it never had, and the mapper reads its absence as the defaults (no migration, ADR-0102).
     avatar: { type: new Schema({ version: { type: Number, required: true }, storageId: { type: String, required: false } }, { _id: false }), default: undefined },
     preferences: { type: Schema.Types.Mixed, default: undefined },
