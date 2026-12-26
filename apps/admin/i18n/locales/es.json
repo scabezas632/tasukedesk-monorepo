@@ -2288,6 +2288,7 @@
       "text": "Lo último que leyó en {product}, y si le sirvió.",
       "completedMark": "Completado",
       "retention": "Las lecturas se borran solas a los 12 meses.",
+      "keptRetention": "Las lecturas y los intentos de examen se borran solos a los 12 meses. Lo demás queda hasta que lo borres.",
       "keptText": "Lo que queda en {product}.",
       "keptSummary": "Guarda {kept}.",
       "keptOnly": "No quedan lecturas. Guarda {kept}.",

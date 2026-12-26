@@ -233,7 +233,10 @@ async function erase(): Promise<void> {
         v-if="card.readings.length > 0 || card.kept"
         class="academy__foot"
       >
-        <span class="cfg-muted">{{ t('contacts.articleReadings.retention') }}</span>
+        <span
+          class="cfg-muted"
+          data-part="academy-retention"
+        >{{ t(card.kept ? 'contacts.articleReadings.keptRetention' : 'contacts.articleReadings.retention') }}</span>
         <UiButton
           v-if="card.kept"
           class="academy__erase"

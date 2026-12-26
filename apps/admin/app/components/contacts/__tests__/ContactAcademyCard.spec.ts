@@ -57,6 +57,7 @@ const loaded = async (products?: readonly (typeof OBRA)[]): Promise<Card> => {
 const cards = (wrapper: Card) => wrapper.findAll('[data-part="contact-academy"]');
 const rows = (wrapper: Card) => wrapper.findAll('[data-part="academy-reading"]');
 const eraser = (wrapper: Card) => wrapper.find('[data-part="academy-erase"]');
+const retention = (card: ReturnType<typeof cards>[number]): string => card.get('[data-part="academy-retention"]').text();
 const text = (part: { text: () => string }): string => part.text().replace(/\s+/g, ' ');
 const nameOf = (card: ReturnType<typeof cards>[number]): string => text(card.get(`[id="${card.attributes('aria-labelledby') ?? ''}"]`));
 const asked = () => api.mock.calls.map(([url, options]) => `${(options as { method?: string } | undefined)?.method ?? 'GET'} ${String(url)}`);
@@ -102,10 +103,10 @@ describe('ContactAcademyCard', () => {
     wrapper.unmount();
   });
 
-  it('says for everybody that readings are erased by themselves, and offers to erase only to the administrator of that product', async () => {
+  it('says what is erased by itself of what each one can see, and offers to erase only to the administrator of that product', async () => {
     read = [reading('b1', 'De bodega', { productId: 'p2' }), ...read];
     const wrapper = await loaded([OBRA, BODEGA]);
-    expect(cards(wrapper).map((card) => [card.text().includes(copy.retention), card.find('[data-part="academy-erase"]').exists()])).toEqual([[true, true], [true, false]]);
+    expect(cards(wrapper).map((card) => [retention(card), card.find('[data-part="academy-erase"]').exists()])).toEqual([[copy.keptRetention, true], [copy.retention, false]]);
     expect(eraser(wrapper).text()).toBe(copy.erase);
     expect(eraser(wrapper).attributes('aria-label')).toBe(copy.eraseDataOf.replace('{product}', 'Obra Pro'));
     wrapper.unmount();
@@ -173,6 +174,7 @@ describe('ContactAcademyCard', () => {
     [read, kept] = [[], [{ productId: 'p1', ...nothing, ...left }]];
     const wrapper = await loaded();
     expect(wrapper.get('[data-part="academy-kept"]').text()).toBe(copy.keptOnly.replace('{kept}', said));
+    expect(cards(wrapper).map(retention)).toEqual([copy.keptRetention]);
     expect(eraser(wrapper).exists()).toBe(true);
     wrapper.unmount();
   });

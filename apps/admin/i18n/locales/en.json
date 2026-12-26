@@ -2288,6 +2288,7 @@
       "text": "What they read last in {product}, and whether it helped.",
       "completedMark": "Completed",
       "retention": "Readings are erased by themselves after 12 months.",
+      "keptRetention": "Readings and exam attempts are erased by themselves after 12 months. The rest stays until you erase it.",
       "keptText": "What is left in {product}.",
       "keptSummary": "It keeps {kept}.",
       "keptOnly": "No readings are left. It keeps {kept}.",

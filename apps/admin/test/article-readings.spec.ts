@@ -79,7 +79,7 @@ test('the agent sees what the customer read, next to their ticket and on their p
   await expect(rows.nth(1)).toContainText(message('tickets.detail.articleReadings.academy.yes'));
   await expect(rows.last()).toContainText(message('tickets.detail.articleReadings.unpublished', { answer: message('tickets.detail.articleReadings.answer.none') }));
   await expect(rows.last().getByRole('link')).toHaveCount(0);
-  await expect(card).toContainText(message('contacts.articleReadings.retention'));
+  await expect(part(page, 'academy-retention')).toHaveText(message('contacts.articleReadings.keptRetention'));
   await picture(page, 'contact-academy');
   await smallDesk(page, 'contact-academy');
 
@@ -95,6 +95,7 @@ test('the agent sees what the customer read, next to their ticket and on their p
   await other.goto(contactPath);
   await expect(part(other, 'academy-reading')).toHaveCount(3);
   await expect(part(other, 'academy-erase')).toHaveCount(0);
+  await expect(part(other, 'academy-retention')).toHaveText(message('contacts.articleReadings.retention'));
   await theirs.close();
 
   await page.setViewportSize({ width: 1280, height: 720 });
