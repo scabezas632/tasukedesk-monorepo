@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatDay, formatDayTime, formatMonth, formatShortDay, formatTime } from '../dates.js';
+import { formatDay, formatDayTime, formatMonth, formatShortDay, formatTime, formatWeekday } from '../dates.js';
 
 const at = '2026-10-12T12:14:00.000Z';
 
@@ -47,5 +47,14 @@ describe('formatShortDay (the list: the day without the year when it is this yea
     expect(formatTime(at, 'es', 'UTC')).toBe('12:14');
     expect(formatTime(at, 'en', 'UTC')).toBe('12:14 PM');
     expect(formatTime('not a date', 'es')).toBe('');
+  });
+});
+
+describe('formatWeekday (the day of a maintenance)', () => {
+  it('writes the weekday with its date, in the time zone of the reader', () => {
+    expect(formatWeekday('2027-01-03T01:00:00.000Z', 'es', 'America/Santiago')).toBe('sábado 2 de enero');
+    expect(formatWeekday('2027-01-03T01:00:00.000Z', 'es', 'UTC')).toBe('domingo 3 de enero');
+    expect(formatWeekday('2027-01-03T01:00:00.000Z', 'en', 'America/Santiago')).toBe('Saturday, January 2');
+    expect(formatWeekday('nope', 'es')).toBe('');
   });
 });

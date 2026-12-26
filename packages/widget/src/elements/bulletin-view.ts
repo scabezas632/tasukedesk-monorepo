@@ -1,15 +1,15 @@
 import { css, html, nothing } from 'lit';
 import type { TemplateResult } from 'lit';
 import type { CustomerBulletin } from '@tasuke/sdk';
-import { formatShortDay, formatTime, isSameDay } from '../format/dates.js';
+import { formatShortDay, formatTime, formatWeekday, isSameDay } from '../format/dates.js';
 import { bulletinEn, bulletinEs } from '../i18n/messages.js';
 import type { Locale } from '../i18n/messages.js';
 import { textOf, translate } from '../i18n/translate.js';
 import { serviceColors } from '../theme/theme.js';
-import { back, check, chevron, crossCircle, down, up, warning } from './icons.js';
+import { back, check, chevron, crossCircle, down, up, warning, wrench } from './icons.js';
 
-// The incidents of the service as the customer reads them (ADR-0173 §4; designs 15A, 16C, 17A, 19B). Everything they say is text, drawn as text; never who wrote it,
-// nor the name of a product of the team.
+// The incidents and maintenances of the service as the customer reads them (ADR-0173 §4; designs 15A, 16C, 17A, 19B). Everything they say is text, drawn as text; never who
+// wrote it, nor the name of a product of the team. What is planned is told quietly, in the colours of any other row.
 
 /** What the drawing needs of its element. */
 interface View {
@@ -17,6 +17,12 @@ interface View {
 }
 
 type Key = keyof typeof bulletinEs;
+
+/** A maintenance always says when it is (`BulletinFeed` leaves out one that does not). */
+type Maintenance = CustomerBulletin & { readonly schedule: NonNullable<CustomerBulletin['schedule']> };
+const isMaintenance = (item: CustomerBulletin): item is Maintenance => (item.kind as string) === 'MAINTENANCE';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 const say = (view: View, key: Key, params?: Readonly<Record<string, string>>): string => textOf(view.language === 'en' ? bulletinEn : bulletinEs, key, params);
 
@@ -51,6 +57,29 @@ function lastOf(view: View, item: CustomerBulletin): string {
   return last === undefined ? '' : [stageOf(view, last.stage), moment(view, last.at)].filter((words) => words !== '').join(', ');
 }
 
+/** «Sábado 2 de enero, 22:00 a 23:30»: when a maintenance is. It names the day of its end too when it takes a day or more. */
+function windowOf(view: View, { startsAt, endsAt }: Maintenance['schedule']): string {
+  const [from, to] = [formatTime(startsAt, view.language), formatTime(endsAt, view.language)];
+  const weekday = formatWeekday(startsAt, view.language);
+  const day = isSameDay(startsAt, new Date()) ? say(view, 'today') : weekday.charAt(0).toUpperCase() + weekday.slice(1);
+  if (Date.parse(endsAt) - Date.parse(startsAt) < DAY_MS) return say(view, 'window', { day, from, to });
+  return say(view, 'windowOfDays', { day, from, until: formatWeekday(endsAt, view.language), to });
+}
+
+/** When a maintenance is; once it began, until when, unless that hour passed; and when it finished. */
+function whenOf(view: View, { stage, schedule, closedAt }: Maintenance): string {
+  if (closedAt !== null) return at(view, closedAt, { today: 'finishedAt', one: 'finishedAtOne', day: 'finishedOn' });
+  if (stage !== 'IN_PROGRESS') return windowOf(view, schedule);
+  return Date.parse(schedule.endsAt) > Date.now() ? at(view, schedule.endsAt, { today: 'until', one: 'untilOne', day: 'untilDay' }) : say(view, stage);
+}
+
+/** What a line says under its title. */
+function metaOf(view: View, item: CustomerBulletin): string {
+  if (isMaintenance(item)) return whenOf(view, item);
+  if (item.closedAt !== null) return at(view, item.closedAt, { today: 'resolvedAt', one: 'resolvedAtOne', day: 'resolvedOn' });
+  return `${say(view, impactOf(item))}. ${lastOf(view, item)}`;
+}
+
 /** «Ingreso, App Onsite», or «iBuilder · Ingreso, App Onsite» when the API names the groups. */
 function componentsOf(item: CustomerBulletin): string {
   const groups = new Map<string, string[]>();
@@ -58,26 +87,34 @@ function componentsOf(item: CustomerBulletin): string {
   return [...groups].map(([group, names]) => `${group === '' ? '' : `${group} · `}${names.join(', ')}`).join('; ');
 }
 
-const iconOf = (item: CustomerBulletin): TemplateResult => (item.closedAt !== null ? check('state-icon') : impactOf(item) === 'down' ? crossCircle('state-icon') : warning('state-icon'));
-
-/** The impact in words beside its icon, never colour alone; a resolved incident says so. */
-function renderImpact(view: View, item: CustomerBulletin): TemplateResult {
-  const impact = item.closedAt === null ? impactOf(item) : 'resolved';
-  return html`<span class="impact" part="bulletin-impact" data-impact=${impact}>${iconOf(item)}${say(view, impact)}</span>`;
+function iconOf(item: CustomerBulletin): TemplateResult {
+  if (isMaintenance(item)) return wrench('state-icon');
+  if (item.closedAt !== null) return check('state-icon');
+  return impactOf(item) === 'down' ? crossCircle('state-icon') : warning('state-icon');
 }
 
-/** Announces an incident that was not there before, politely and once. The region is always in the page, so that what enters it is heard. */
+/** «Mantención programada»: the stage of a maintenance beside its name; its name alone for a stage this version does not know. */
+const MAINTENANCE_STAGES: Readonly<Record<string, Key>> = { SCHEDULED: 'maintenanceScheduled', IN_PROGRESS: 'maintenanceInProgress', FINISHED: 'maintenanceFinished' };
+
+/** The impact in words beside its icon, never colour alone; a resolved incident says so, and a maintenance its stage. */
+function renderImpact(view: View, item: CustomerBulletin): TemplateResult {
+  const impact = isMaintenance(item) ? 'maintenance' : item.closedAt === null ? impactOf(item) : 'resolved';
+  const words = impact === 'maintenance' ? (MAINTENANCE_STAGES[item.stage] ?? impact) : impact;
+  return html`<span class="impact" part="bulletin-impact" data-impact=${impact}>${iconOf(item)}${say(view, words)}</span>`;
+}
+
+/** Announces a bulletin that was not there before, politely and once. The region is always in the page, so that what enters it is heard. */
 export function renderNews(view: View, fresh: readonly CustomerBulletin[]): TemplateResult {
-  const news = fresh.map((item) => say(view, 'news', { title: item.title, impact: say(view, impactOf(item)) })).join(' ');
+  const news = fresh.map((item) => say(view, 'news', { title: item.title, impact: isMaintenance(item) ? whenOf(view, item) : say(view, impactOf(item)) })).join(' ');
   return html`<p class="visually-hidden" part="bulletin-news" role="status">${news}</p>`;
 }
 
-/** The home (15A, 19B): a card for the first open incident, a line for every other one, then a green line for each resolved. Nothing without incidents. */
+/** The home (15A, 19B): a card for the first open incident, a line for every other one, a green line for each resolved, then one for each maintenance. Nothing without any. */
 export function renderHomeBulletins(view: View, items: readonly CustomerBulletin[], open: (id: string) => void): TemplateResult | typeof nothing {
   if (items.length === 0) return nothing;
-  const current = items.filter((item) => item.closedAt === null);
-  const [first, ...others] = current;
-  const resolved = items.filter((item) => item.closedAt !== null);
+  const incidents = items.filter((item) => !isMaintenance(item));
+  const [first, ...others] = incidents.filter((item) => item.closedAt === null);
+  const resolved = incidents.filter((item) => item.closedAt !== null);
   return html`<section class="bulletins" part="bulletins" aria-label=${say(view, 'status')}>
     ${first === undefined
       ? nothing
@@ -88,28 +125,28 @@ export function renderHomeBulletins(view: View, items: readonly CustomerBulletin
           ${first.updates[0] === undefined ? nothing : html`<p class="bulletin-text" part="bulletin-text">${first.updates[0].text}</p>`}
           <button type="button" class="quiet" part="bulletin-open" data-bulletin=${first.id} @click=${() => open(first.id)}>${say(view, 'open')}</button>
         </article>`}
-    ${others.map((item) => renderRow(view, item, 'bulletin-line', `${say(view, impactOf(item))}. ${lastOf(view, item)}`, open))}
-    ${resolved.map((item) => renderRow(view, item, 'bulletin-resolved', at(view, item.closedAt ?? '', { today: 'resolvedAt', one: 'resolvedAtOne', day: 'resolvedOn' }), open))}
+    ${others.map((item) => renderRow(view, item, 'bulletin-line', open))} ${resolved.map((item) => renderRow(view, item, 'bulletin-resolved', open))}
+    ${items.filter(isMaintenance).map((item) => renderRow(view, item, 'bulletin-maintenance', open))}
   </section>`;
 }
 
-function renderRow(view: View, item: CustomerBulletin, name: 'bulletin-line' | 'bulletin-resolved', meta: string, open: (id: string) => void): TemplateResult {
+function renderRow(view: View, item: CustomerBulletin, name: 'bulletin-line' | 'bulletin-resolved' | 'bulletin-maintenance', open: (id: string) => void): TemplateResult {
   return html`<button type="button" class="bulletin-row ${name}" part=${name} data-bulletin=${item.id} @click=${() => open(item.id)}>
-    ${iconOf(item)}<span class="bulletin-row-main"><span class="bulletin-row-title">${item.title}</span> <span class="bulletin-row-meta">${meta}</span></span>${chevron('bulletin-chevron')}
+    ${iconOf(item)}<span class="bulletin-row-main"><span class="bulletin-row-title">${item.title}</span> <span class="bulletin-row-meta">${metaOf(view, item)}</span></span>${chevron('bulletin-chevron')}
   </button>`;
 }
 
-/** The new request (16C): one line per open incident that opens in place to show its last update. It is apart from the form's fields, and never takes focus. */
+/** The new request (16C): one line per open incident, then per maintenance to come or in progress, that opens in place to show its last update. It is apart from the form's fields, and never takes focus. */
 export function renderFormBulletins(view: View, items: readonly CustomerBulletin[], expanded: ReadonlySet<string>, toggle: (id: string) => void): TemplateResult | typeof nothing {
   const current = items.filter((item) => item.closedAt === null);
   if (current.length === 0) return nothing;
   return html`<section class="bulletins" part="bulletins" aria-label=${say(view, 'status')}>
     ${current.map((item) => {
       const shown = expanded.has(item.id);
-      return html`<div class="bulletin-disclosure" part="bulletin-disclosure">
+      return html`<div class="bulletin-disclosure ${isMaintenance(item) ? 'bulletin-maintenance' : ''}" part="bulletin-disclosure">
         <button type="button" class="bulletin-toggle" part="bulletin-toggle" aria-expanded=${shown ? 'true' : 'false'} aria-controls=${`bulletin-${item.id}`} @click=${() => toggle(item.id)}>
           ${iconOf(item)}<span class="bulletin-row-main"
-            ><span class="bulletin-row-title">${item.title}</span> <span class="bulletin-row-meta">${say(view, impactOf(item))}. ${lastOf(view, item)}</span></span
+            ><span class="bulletin-row-title">${item.title}</span> <span class="bulletin-row-meta">${metaOf(view, item)}</span></span
           >${shown ? up('bulletin-chevron') : down('bulletin-chevron')}
         </button>
         <div id=${`bulletin-${item.id}`} class="bulletin-more" ?hidden=${!shown}>
@@ -120,8 +157,9 @@ export function renderFormBulletins(view: View, items: readonly CustomerBulletin
   </section>`;
 }
 
-/** The detail (17A): since when, what it affects and every update, newest first. Inside the launcher its header names the view and holds Back (`headed`). */
+/** The detail (17A): since when, or when it is, what it affects and every update, newest first. Inside the launcher its header names the view and holds Back (`headed`). */
 export function renderBulletinDetail(view: View, item: CustomerBulletin, headed: boolean, actions: { readonly back: () => void; readonly request: () => void }): TemplateResult {
+  const when = isMaintenance(item) ? windowOf(view, item.schedule) : at(view, item.startedAt ?? item.publishedAt, { today: 'since', one: 'sinceOne', day: 'sinceDay' });
   return html`<div class="bulletin-detail" part="bulletin-detail">
     ${headed
       ? nothing
@@ -129,7 +167,7 @@ export function renderBulletinDetail(view: View, item: CustomerBulletin, headed:
           <button type="button" class="quiet bulletin-back" part="bulletin-back" @click=${actions.back}>${back('')}${translate(view.language, 'launcher.back')}</button>
           <h2>${say(view, 'status')}</h2>
         </div>`}
-    <p class="bulletin-head">${renderImpact(view, item)}<span class="bulletin-stage" part="bulletin-since">${at(view, item.startedAt ?? item.publishedAt, { today: 'since', one: 'sinceOne', day: 'sinceDay' })}</span></p>
+    <p class="bulletin-head">${renderImpact(view, item)}<span class="bulletin-stage" part="bulletin-since">${when}</span></p>
     <h3 id="bulletin-title" part="bulletin-title" tabindex="-1">${item.title}</h3>
     <p class="bulletin-components" part="bulletin-components">${componentsOf(item)}</p>
     <ol class="card bulletin-timeline" part="bulletin-timeline" aria-label=${say(view, 'updates')}>
@@ -148,7 +186,7 @@ export function renderBulletinDetail(view: View, item: CustomerBulletin, headed:
   </div>`;
 }
 
-/** The styles of the above, with the tints. A function, so only the elements that show incidents carry them. */
+/** The styles of the above, with the tints. A function, so only the elements that show them carry them. */
 export const bulletinStyles = () => [
   serviceColors(),
   css`
@@ -286,6 +324,22 @@ export const bulletinStyles = () => [
       margin: 0 var(--_space-3);
       padding: var(--_space-2) 0 var(--_space-3);
       border-top: 1px solid color-mix(in srgb, var(--_warn-line) 45%, var(--_warn-tint));
+    }
+    .bulletin-maintenance,
+    .impact[data-impact='maintenance'] {
+      border-color: var(--_line);
+      background: var(--_card);
+    }
+    .impact[data-impact='maintenance'] {
+      border-color: var(--_edge);
+    }
+    .bulletin-maintenance .bulletin-row-meta,
+    .bulletin-maintenance .state-icon,
+    .impact[data-impact='maintenance'] .state-icon {
+      color: var(--_muted);
+    }
+    .bulletin-maintenance .bulletin-more {
+      border-top-color: var(--_line);
     }
     .bulletin-detail {
       display: flex;

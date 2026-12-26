@@ -105,13 +105,13 @@ interface Caller {
   readonly hostOptions: FakeHostOptions;
 }
 
-/** ADR-0173: the incidents a scenario can publish, by name. None is published until `/__fake/bulletins` says so. */
-export type FakeIncident = 'open' | 'second' | 'resolved';
+/** ADR-0173: the incidents and the maintenance a scenario can publish, by name. None is published until `/__fake/bulletins` says so. */
+export type FakeBulletin = 'open' | 'second' | 'resolved' | 'planned';
 
 const minutesBefore = (now: Date, minutes: number): string => new Date(now.getTime() - minutes * 60_000).toISOString();
 
-/** A fictional incident as `GET /v1/me/bulletins` answers it, with times shortly before `now`; its updates newest first. */
-export function demoBulletin(name: FakeIncident, now: Date): CustomerBulletin {
+/** A fictional one as `GET /v1/me/bulletins` answers it: an incident with times shortly before `now`, the maintenance in a week; its updates newest first. */
+export function demoBulletin(name: FakeBulletin, now: Date): CustomerBulletin {
   const incident = (
     id: string,
     title: string,
@@ -166,6 +166,18 @@ export function demoBulletin(name: FakeIncident, now: Date): CustomerBulletin {
         ],
         minutesBefore(now, 20),
       );
+    case 'planned':
+      return {
+        ...incident(
+          '0198f0c1-7b2e-7c3a-9d41-5a6e2f8b2d01',
+          'Mantención de documentos',
+          [{ name: 'Documentos', groupName: null, impact: null }],
+          [['SCHEDULED', 30, 'Vamos a cambiar el servidor de documentos. Mientras dure no se podrán subir ni descargar.']],
+        ),
+        kind: 'MAINTENANCE',
+        startedAt: null,
+        schedule: { startsAt: minutesBefore(now, -7 * 1440), endsAt: minutesBefore(now, -7 * 1440 - 90) },
+      };
   }
 }
 
@@ -294,7 +306,7 @@ export class FakeApi {
   private revokedTokens = new Set<string>();
   /** `/__fake/form`: the form each customer's widget reads (ADR-0118 §10), by customer, so parallel tests never share one; none is an empty form. */
   private readonly forms = new Map<string, CustomerForm>();
-  /** `/__fake/bulletins`: the incidents published for each customer's widget, by customer like the forms; none is nothing published. */
+  /** `/__fake/bulletins`: what is published for each customer's widget, by customer like the forms; none is nothing published. */
   private readonly bulletins = new Map<string, readonly CustomerBulletin[]>();
   private readonly options: FakeApiOptions;
   private readonly academy: FakeAcademy;
@@ -384,11 +396,11 @@ export class FakeApi {
     if (url.pathname === '/__fake/bulletins') {
       const customer = body['customer'];
       if (typeof customer !== 'string') return send(response, 422);
-      // The open ones first, then the resolved ones, as the API orders them.
-      const incidents = (Array.isArray(body['incidents']) ? body['incidents'] : []) as FakeIncident[];
+      // The scenario names them in the order of the API: the open incidents, the resolved ones, the maintenance.
+      const published = (Array.isArray(body['bulletins']) ? body['bulletins'] : []) as FakeBulletin[];
       this.bulletins.set(
         customer,
-        incidents.map((name) => demoBulletin(name, this.now())),
+        published.map((name) => demoBulletin(name, this.now())),
       );
       return send(response, 204);
     }

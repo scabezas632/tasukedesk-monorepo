@@ -40,6 +40,15 @@ export function formatLongDay(iso: string, locale: Locale, timeZone?: string): s
   return new Intl.DateTimeFormat(TAGS[locale], { day: 'numeric', month: 'long', year: 'numeric', ...(timeZone === undefined ? {} : { timeZone }) }).format(date);
 }
 
+/** A day with its weekday, such as «sábado 2 de enero», in the reader's time zone unless one is given: the day something is planned for. */
+export function formatWeekday(iso: string, locale: Locale, timeZone?: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  return new Intl.DateTimeFormat(TAGS[locale], { weekday: 'long', day: 'numeric', month: 'long', ...(timeZone === undefined ? {} : { timeZone }) })
+    .format(date)
+    .replace(/, (?=\d)/, ' '); // engines write «sábado, 2 de enero»; the widget writes it as it is said
+}
+
 /** A month such as «octubre de 2026», in the reader's time zone unless one is given. */
 export function formatMonth(iso: string, locale: Locale, timeZone?: string): string {
   const date = new Date(iso);

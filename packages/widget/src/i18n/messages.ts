@@ -534,7 +534,7 @@ export const en: Catalog<typeof es> = {
 };
 
 /**
- * The incidents of the service (ADR-0173 §4). A catalog apart from `es`, in this file: only the elements that show them import it, so the academy's bundle does not
+ * The incidents and maintenances of the service (ADR-0173 §4). A catalog apart from `es`, in this file: only the elements that show them import it, so the academy's bundle does not
  * carry it (ADR-0170 §8).
  */
 export const bulletinEs = {
@@ -556,6 +556,22 @@ export const bulletinEs = {
   resolvedAt: 'Resuelto a las {time}',
   resolvedAtOne: 'Resuelto a la {time}',
   resolvedOn: 'Resuelto el {day} a las {time}',
+  maintenance: 'Mantención',
+  SCHEDULED: 'Programada',
+  IN_PROGRESS: 'En curso',
+  FINISHED: 'Terminada',
+  maintenanceScheduled: 'Mantención programada',
+  maintenanceInProgress: 'Mantención en curso',
+  maintenanceFinished: 'Mantención terminada',
+  today: 'Hoy',
+  window: '{day}, {from} a {to}',
+  windowOfDays: '{day}, {from} al {until}, {to}',
+  until: 'En curso, hasta las {time}',
+  untilOne: 'En curso, hasta la {time}',
+  untilDay: 'En curso, hasta el {day}, {time}',
+  finishedAt: 'Terminada a las {time}',
+  finishedAtOne: 'Terminada a la {time}',
+  finishedOn: 'Terminada el {day} a las {time}',
   request: 'Abrir una consulta',
   news: 'Aviso de servicio: {title}. {impact}.',
 };
@@ -579,6 +595,22 @@ export const bulletinEn: Catalog<typeof bulletinEs> = {
   resolvedAt: 'Resolved at {time}',
   resolvedAtOne: 'Resolved at {time}',
   resolvedOn: 'Resolved on {day} at {time}',
+  maintenance: 'Maintenance',
+  SCHEDULED: 'Scheduled',
+  IN_PROGRESS: 'In progress',
+  FINISHED: 'Finished',
+  maintenanceScheduled: 'Scheduled maintenance',
+  maintenanceInProgress: 'Maintenance in progress',
+  maintenanceFinished: 'Maintenance finished',
+  today: 'Today',
+  window: '{day}, {from} to {to}',
+  windowOfDays: '{day}, {from} to {until}, {to}',
+  until: 'In progress, until {time}',
+  untilOne: 'In progress, until {time}',
+  untilDay: 'In progress, until {day}, {time}',
+  finishedAt: 'Finished at {time}',
+  finishedAtOne: 'Finished at {time}',
+  finishedOn: 'Finished on {day} at {time}',
   request: 'Open a request',
   news: 'Service notice: {title}. {impact}.',
 };

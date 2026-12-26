@@ -64,6 +64,20 @@ const resolved: CustomerBulletin = {
   updates: [update(4, 'RESOLVED', '2026-12-26T11:17:00.000Z', 'Ya funciona.')],
 };
 
+const planned: CustomerBulletin = {
+  ...down,
+  id: '0198f0c1-7b2e-7c3a-9d41-5a6e2f8b1f04',
+  kind: 'MAINTENANCE',
+  title: 'Mantención de documentos',
+  stage: 'SCHEDULED',
+  components: [{ name: 'Documentos', groupName: null, impact: null }],
+  startedAt: null,
+  schedule: { startsAt: '2027-01-02T22:00:00.000Z', endsAt: '2027-01-02T23:30:00.000Z' },
+  updates: [update(5, 'SCHEDULED', '2026-12-26T11:30:00.000Z', 'No vas a poder subir documentos mientras dure.')],
+};
+const running = (endsAt: string): CustomerBulletin => ({ ...planned, stage: 'IN_PROGRESS', schedule: { startsAt: '2026-12-26T11:00:00.000Z', endsAt } });
+const finished = (closedAt: string): CustomerBulletin => ({ ...planned, stage: 'FINISHED', closedAt });
+
 const listed = (...items: unknown[]) => respond.json({ items });
 const tickets = respond.json({ items: [listItem(ids.a, 'OBR-1', '2026-12-20T10:00:00.000Z')], nextCursor: null });
 const stub = (bulletins: ReturnType<typeof respond.json> | ReturnType<typeof respond.json>[]) =>
@@ -244,6 +258,70 @@ describe('the incidents on the home', () => {
   });
 });
 
+// ADR-0173 §2, §4 (19B): what is planned is told quietly, after what fails.
+describe('the maintenances on the home', () => {
+  const line = async (item: unknown, attributes: Record<string, string> = {}) => {
+    stub(listed(item));
+    return text(part(await home(attributes), 'bulletin-maintenance'));
+  };
+
+  it('are one line each after the incidents, with their day and hours, and never a card', async () => {
+    stub(listed(down, resolved, planned));
+    const element = await home();
+    const rows = [...(part(element, 'bulletins') as HTMLElement).children].map((child) => child.getAttribute('part'));
+    expect(rows).toEqual(['bulletin-card', 'bulletin-resolved', 'bulletin-maintenance']);
+    expect(text(part(element, 'bulletin-maintenance'))).toBe('Mantención de documentos Sábado 2 de enero, 22:00 a 23:30');
+    stub(listed(planned));
+    expect(card(await home())).toBeNull();
+  });
+
+  it.each([
+    ['today', '2026-12-26T22:00:00.000Z', '2026-12-26T23:30:00.000Z', 'Hoy, 22:00 a 23:30'],
+    ['past midnight', '2027-01-02T22:00:00.000Z', '2027-01-03T02:00:00.000Z', 'Sábado 2 de enero, 22:00 a 02:00'],
+    ['for a day or more', '2027-01-02T22:00:00.000Z', '2027-01-03T22:00:00.000Z', 'Sábado 2 de enero, 22:00 al domingo 3 de enero, 22:00'],
+  ])('say when it is: %s', async (_, startsAt, endsAt, words) => {
+    expect(await line({ ...planned, schedule: { startsAt, endsAt } })).toBe(`Mantención de documentos ${words}`);
+  });
+
+  it.each([
+    ['until today', running('2026-12-26T13:30:00.000Z'), 'En curso, hasta las 13:30'],
+    ['until another day', running('2026-12-27T01:30:00.000Z'), 'En curso, hasta el 27 dic, 01:30'],
+    ['past the hour it had to end', running('2026-12-26T11:45:00.000Z'), 'En curso'],
+    ['finished today', finished('2026-12-26T01:17:00.000Z'), 'Terminada a la 01:17'],
+    ['finished the day before', finished('2026-12-25T22:00:00.000Z'), 'Terminada el 25 dic a las 22:00'],
+  ])('say what happens with it: %s', async (_, item, words) => {
+    expect(await line(item)).toBe(`Mantención de documentos ${words}`);
+  });
+
+  it('are written in English', async () => {
+    expect(await line(planned, { lang: 'en' })).toBe('Mantención de documentos Saturday, January 2, 10:00 PM to 11:30 PM');
+  });
+
+  it('open their detail: the stage, when it is, what it affects and what the team says', async () => {
+    stub(listed(planned));
+    const element = await home();
+    await click(element, part(element, 'bulletin-maintenance'));
+    expect(focused(element)).toBe(part(element, 'bulletin-title'));
+    expect(text(part(element, 'bulletin-impact'))).toBe('Mantención programada');
+    expect(text(part(element, 'bulletin-since'))).toBe('Sábado 2 de enero, 22:00 a 23:30');
+    expect(text(part(element, 'bulletin-components'))).toBe('Documentos');
+    expect(text(part(element, 'bulletin-update'))).toBe('Programada 11:30 No vas a poder subir documentos mientras dure.');
+    expect(part(element, 'bulletin-request')).not.toBeNull();
+  });
+
+  it('are announced once, as an incident is', async () => {
+    stub(listed(planned, finished('2026-12-26T11:17:00.000Z')));
+    expect(news(await home())).toBe('Aviso de servicio: Mantención de documentos. Sábado 2 de enero, 22:00 a 23:30.');
+  });
+
+  it('are left out without their hours', async () => {
+    stub(listed({ ...planned, schedule: null }, down));
+    const element = await home();
+    expect(part(element, 'bulletin-maintenance')).toBeNull();
+    expect(card(element)).not.toBeNull();
+  });
+});
+
 describe('the incidents over a new request', () => {
   it('draws one line per open incident that opens in place, and nothing of the resolved ones', async () => {
     stub(listed(down, slow, resolved));
@@ -260,6 +338,15 @@ describe('the incidents over a new request', () => {
     await click(element, lines[0]);
     expect(part(element, 'bulletin-text')).toBeNull();
     expect(shadow(element).querySelector('input[type="checkbox"]')).toBeNull();
+  });
+
+  it('draws the maintenances after them, and nothing of a finished one', async () => {
+    stub(listed(down, planned, { ...finished('2026-12-26T11:17:00.000Z'), id: '0198f0c1-7b2e-7c3a-9d41-5a6e2f8b1f05' }));
+    const element = await form();
+    const lines = parts(element, 'bulletin-toggle');
+    expect(lines.map((line) => text(line))).toEqual(['No se puede ingresar Caído. Identificado, 10:40', 'Mantención de documentos Sábado 2 de enero, 22:00 a 23:30']);
+    await click(element, lines[1]);
+    expect(text(part(element, 'bulletin-text'))).toBe('No vas a poder subir documentos mientras dure.');
   });
 
   it('keeps what was typed and the focus when incidents arrive, change and open', async () => {

@@ -1,10 +1,10 @@
 import { copy, expect, test } from './support/fixtures.ts';
 import { bulletinEs } from '../src/i18n/messages.ts';
 
-// ADR-0173 §4: the incidents of the service before a request is opened. The fake publishes none until a scenario asks (`/__fake/bulletins`).
+// ADR-0173 §4: what the team tells of the service before a request is opened. The fake publishes nothing until a scenario asks (`/__fake/bulletins`).
 test('a customer reads an incident on the home, opens a request from it and keeps what they typed @critical', async ({ host }) => {
   const { launcher, panel } = host;
-  await host.control('/bulletins', { customer: host.customer, incidents: ['open', 'resolved'] });
+  await host.control('/bulletins', { customer: host.customer, bulletins: ['open', 'resolved'] });
   await host.open();
   await launcher.getByRole('button', { name: copy('launcher.open') }).click();
 
@@ -40,4 +40,20 @@ test('a customer reads an incident on the home, opens a request from it and keep
     await expect(message).toHaveValue('No puedo entrar desde la web.');
     await expect(panel.getByRole('button', { name: copy('newTicket.submit') })).toBeInViewport();
   });
+});
+
+test('a customer reads a planned maintenance on the home, and over a new request', async ({ host }) => {
+  const { launcher, panel } = host;
+  await host.control('/bulletins', { customer: host.customer, bulletins: ['planned'] });
+  await host.open();
+  await launcher.getByRole('button', { name: copy('launcher.open') }).click();
+  await panel.getByRole('region', { name: bulletinEs.status }).getByRole('button', { name: /Mantención de documentos/ }).click();
+  await expect(panel.getByRole('heading', { name: 'Mantención de documentos' })).toBeFocused();
+  await expect(panel.getByText(bulletinEs.maintenanceScheduled)).toBeVisible();
+  await panel.getByRole('button', { name: bulletinEs.request }).click();
+  const line = panel.getByRole('button', { name: /Mantención de documentos/ });
+  await expect(line).toHaveAttribute('aria-expanded', 'false');
+  await line.press('Enter');
+  await expect(panel.locator('[part~="bulletin-text"]')).toContainText('servidor de documentos');
+  await expect(panel.getByRole('button', { name: copy('newTicket.submit') })).toBeInViewport();
 });

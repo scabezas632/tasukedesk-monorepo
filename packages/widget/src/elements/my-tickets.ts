@@ -17,7 +17,7 @@ export interface TicketSelectedDetail {
   readonly ticketId: string;
 }
 
-/** Detail of `tasuke:bulletin-opened`: the customer opened an incident of the service (ADR-0173 §4). */
+/** Detail of `tasuke:bulletin-opened`: the customer opened an incident or a maintenance of the service (ADR-0173 §4). */
 export interface BulletinOpenedDetail {
   readonly bulletinId: string;
 }
@@ -79,14 +79,14 @@ const HOW_IT_WORKS: ReadonlyArray<readonly [MessageKey, MessageKey]> = [
  * - `layout="home"`, the launcher's home: a raised card with the request waiting for the customer, if any, and «Nueva consulta», then up to three recent requests and
  *   a way to all of them.
  *
- * Over either, the published incidents of the service (ADR-0173 §4), read on opening and every minute while visible; an incident opens its detail in place of the
+ * Over either, the published incidents and maintenances of the service (ADR-0173 §4), read on opening and every minute while visible; each opens its detail in place of the
  * requests, with «Abrir una consulta». They never hold the requests back, and a reading that fails shows nothing.
  *
  * With no requests yet, both explain how it works in three steps. Events: `tasuke:ticket-selected` ({ ticketId }) when a request is opened,
- * `tasuke:new-ticket-requested` ({}) from «Nueva consulta» (and «Abrir una consulta»), `tasuke:bulletin-opened` ({ bulletinId }) and `tasuke:bulletin-closed` ({}) around an incident's detail, `tasuke:all-tickets-requested` ({}) from the home's «Ver todas tus consultas». Parts: `header`,
+ * `tasuke:new-ticket-requested` ({}) from «Nueva consulta» (and «Abrir una consulta»), `tasuke:bulletin-opened` ({ bulletinId }) and `tasuke:bulletin-closed` ({}) around the detail of one, `tasuke:all-tickets-requested` ({}) from the home's «Ver todas tus consultas». Parts: `header`,
  * `new-ticket`, `home-card`, `waiting-ticket`, `recent`, `all-tickets`, `ticket-group`, `older-tickets`, `ticket-list`, `ticket`, `ticket-button`, `ticket-number`, `ticket-subject`,
- * `ticket-meta`, `ticket-alias` (the alias of a request opened through a group, ADR-0116), `load-more`, `how-it-works`, `state`, `skeleton`, `tasu`; incidents: `bulletins`, `bulletin-card`, `bulletin-impact`, `bulletin-stage`,
- * `bulletin-title`, `bulletin-components`, `bulletin-text`, `bulletin-open`, `bulletin-line`, `bulletin-resolved`, `bulletin-news`, `bulletin-detail`,
+ * `ticket-meta`, `ticket-alias` (the alias of a request opened through a group, ADR-0116), `load-more`, `how-it-works`, `state`, `skeleton`, `tasu`; of the service: `bulletins`, `bulletin-card`, `bulletin-impact`, `bulletin-stage`,
+ * `bulletin-title`, `bulletin-components`, `bulletin-text`, `bulletin-open`, `bulletin-line`, `bulletin-resolved`, `bulletin-maintenance`, `bulletin-news`, `bulletin-detail`,
  * `bulletin-back`, `bulletin-since`, `bulletin-timeline`, `bulletin-update`, `bulletin-foot`, `bulletin-request`.
  */
 export class TasukeMyTickets extends TasukeElement {
@@ -526,7 +526,7 @@ export class TasukeMyTickets extends TasukeElement {
     </section>`;
   }
 
-  /** The home card: «Nueva consulta» after its content, and before it under an incident (ADR-0173 §4), so that it comes right after and stays in reach. */
+  /** The home card: «Nueva consulta» after its content, and before it under a bulletin (ADR-0173 §4), so that it comes right after and stays in reach. */
   private withNewTicket(content: TemplateResult | typeof nothing): ReadonlyArray<TemplateResult | typeof nothing> {
     return this.bulletins.items.length === 0 ? [content, this.renderNewTicket()] : [this.renderNewTicket(), content];
   }
