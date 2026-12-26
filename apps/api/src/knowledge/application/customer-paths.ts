@@ -5,7 +5,6 @@ import { Err, None, Ok, Some } from '../../shared/kernel/result.js';
 import type { Option, Result } from '../../shared/kernel/result.js';
 import { ArticleNotFoundError } from '../domain/article.errors.js';
 import type { ArticleRepository, SuggestableArticle } from '../domain/article.repository.js';
-import type { CertificateDesign } from '../domain/certificate-design.js';
 import type { CertifyingAcademy } from '../domain/earned-certificates.js';
 import { ExamRequiredError } from '../domain/exam.errors.js';
 import type { ExamRepository } from '../domain/exam.repository.js';
@@ -18,7 +17,8 @@ import type { CompletionState, LearningProgress, PathWalk } from '../domain/lear
 import { byTitle } from '../domain/topic-shelves.js';
 import { offerOf, readableBy } from './customer-articles.js';
 import type { OfferedArticle } from './customer-articles.js';
-import { certificateDesignOf, givesCertificate } from './given-certificate.js';
+import { certificateLookOf, givesCertificate } from './given-certificate.js';
+import type { CertificateLook } from './given-certificate.js';
 import { askedExamOf, offerOfExam } from './offered-exam.js';
 import type { OfferedExam } from './offered-exam.js';
 import type { KnowledgeAppearanceDirectory } from './ports/knowledge-appearance.directory.js';
@@ -91,7 +91,7 @@ export interface CurrentPath extends WalkedPath {
 
 export interface CustomerPathView extends WalkedPath {
   /** How the certificate it gives looks (ADR-0170 §7); `null` when it gives none. */
-  readonly certificateDesign: CertificateDesign | null;
+  readonly certificateLook: CertificateLook | null;
 }
 
 /** The path, while it is published in a product the customer reads and has something to read; with all they read in that product. */
@@ -126,8 +126,8 @@ export class GetCustomerPath {
     const [exam, progress, gives] = await Promise.all([askedExamOf(this.deps.exams, id), progressOf(this.deps.progress, actor, [productId]), givesCertificate(this.deps.settings, productId, certificate)]);
     const walk = walkOf({ id, articleIds, asksForExam: exam !== undefined }, readable, progress);
     if (walk === null) return Err(new LearningPathNotFoundError());
-    const certificateDesign = await certificateDesignOf(this.deps, productId, gives);
-    return Ok({ id, title, description, completedCount: walk.completedCount, finishedAt: walk.finishedAt, exam: offerOfExam(exam, progress), givesCertificate: gives, certificateDesign, articles: walk.articles.map(inAcademy(progress)) });
+    const certificateLook = await certificateLookOf(this.deps, productId, gives);
+    return Ok({ id, title, description, completedCount: walk.completedCount, finishedAt: walk.finishedAt, exam: offerOfExam(exam, progress), givesCertificate: gives, certificateLook, articles: walk.articles.map(inAcademy(progress)) });
   }
 }
 

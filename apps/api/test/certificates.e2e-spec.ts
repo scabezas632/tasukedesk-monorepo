@@ -85,14 +85,15 @@ describe('the certificates of the academy (ADR-0170 §7)', () => {
 
     expect(await pass(customer, id)).toMatchObject({ hasCertificate: true });
     const offer = { id, kind: 'ARTICLE', title: 'Cambiar la clave', academyName: 'Academia iBuilder', examNumber: 1, earnedOn: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) as unknown, annulledAt: null };
-    const logo = expect.stringMatching(/^https?:\/\/[^/]+\/v1\/widget\/logos\//) as unknown; // the only one there is, for both themes
+    const logo = expect.stringMatching(/^https?:\/\/[^/]+\/v1\/widget\/logos\//) as unknown;
     const design = { header: 'band', frame: 'classic', medal: true, title: { es: 'Certificado', en: 'Certificate' } };
-    const drawn = { name: 'Ana Ruiz', logo: { light: logo, dark: logo }, design, signature: null, publicLink: null };
+    const brand = { logo, header: '#1e3a8a', headerInk: '#ffffff', accent: '#1e3a8a', ink: '#111827', soft: '#585d68' };
+    const drawn = { name: 'Ana Ruiz', brand, design, signature: null, publicLink: null };
     expect([await listed(customer), await counted(customer), await w.count('certificates')]).toEqual([[{ ...offer, ...drawn }], 1, 0]);
 
     const certificate = await opened(customer, id.toUpperCase());
     expect(certificate).toEqual({ ...offer, ...drawn, currentName: 'Ana Ruiz', issuedAt: expect.any(String) as unknown, qr: null });
-    await w.http.get(new URL(certificate.logo.light ?? '').pathname).expect(200).expect('content-type', /^image\//);
+    await w.http.get(new URL(certificate.brand.logo ?? '').pathname).expect(200).expect('content-type', /^image\//);
 
     await call('Otra academia');
     await examOf(id, false, 1);
@@ -108,7 +109,7 @@ describe('the certificates of the academy (ADR-0170 §7)', () => {
     const path = async () => academyPathSchema.strict().parse((await get(`/v1/me/learning-paths/${pathId}`, customer).expect(200)).body);
     expect([await path(), await refused(customer, pathId)]).toMatchObject([{ givesCertificate: true, finishedAt: null }, 'CERTIFICATE_NOT_FOUND']);
     await complete(customer, articleId);
-    expect(await path()).toMatchObject({ givesCertificate: true, finishedAt: expect.any(String) as unknown });
+    expect(await path()).toMatchObject({ givesCertificate: true, finishedAt: expect.any(String) as unknown, certificateLook: { design: { frame: 'classic' }, brand: { accent: '#1e3a8a' } } });
     expect(await opened(customer, pathId)).toMatchObject({ id: pathId, kind: 'PATH', title: 'Primeros pasos', examNumber: null });
     expect(await refused(customer, articleId)).toBe('CERTIFICATE_NOT_FOUND'); // an article without an exam gives none
   });
@@ -225,7 +226,10 @@ describe('the certificates of the academy (ADR-0170 §7)', () => {
   it('takes the new design of its product and keeps the signature it was issued with (ADR-0170 §7)', async () => {
     const design = (title: string, frame: 'classic' | 'plain' | 'none', name: string) => ({ header: 'name', frame, medal: false, title: { es: title, en: '' }, signature: { name, role: 'Dirección' } });
     await settings(boss, 'patch').send({ certificate: design('Constancia', 'plain', 'Elena Prado') }).expect(204);
-    expect(knowledgeSettingsSchema.strict().parse((await settings(boss, 'get').expect(200)).body).certificate).toEqual({ ...design('Constancia', 'plain', 'Elena Prado'), title: { es: 'Constancia', en: 'Certificate' } });
+    expect(knowledgeSettingsSchema.strict().parse((await settings(boss, 'get').expect(200)).body)).toMatchObject({
+      certificate: { ...design('Constancia', 'plain', 'Elena Prado'), title: { es: 'Constancia', en: 'Certificate' } },
+      certificateBrand: { logo: null, accent: '#1e3a8a' },
+    });
     const { link, id, customer } = await publicOne();
     expect(await opened(customer, id)).toMatchObject({ design: { frame: 'plain' }, signature: { name: 'Elena Prado', role: 'Dirección' } });
 

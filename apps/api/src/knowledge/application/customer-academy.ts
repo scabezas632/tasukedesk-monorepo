@@ -17,7 +17,7 @@ import { showingCompanyTo } from './company-progress.js';
 import { heldBy } from './customer-certificates.js';
 import { inAcademy, offeredPaths, progressOf } from './customer-paths.js';
 import type { AcademyArticle, CustomerPathView, OfferedPath } from './customer-paths.js';
-import { certificateDesignOf } from './given-certificate.js';
+import { certificateLookOf } from './given-certificate.js';
 import type { ArticleSearch, QuotedArticle } from './ports/article-search.js';
 import type { KnowledgeAppearanceDirectory } from './ports/knowledge-appearance.directory.js';
 import type { KnowledgeCustomerSource } from './ports/knowledge-customer.source.js';
@@ -75,7 +75,7 @@ export class GetAcademy {
     let current: CustomerPathView | null = null;
     if (offered.current !== null) {
       const { productId: of, ...path } = offered.current;
-      current = { ...path, certificateDesign: await certificateDesignOf(this.deps, of, path.givesCertificate) };
+      current = { ...path, certificateLook: await certificateLookOf(this.deps, of, path.givesCertificate) };
     }
     return {
       name: productId === undefined ? null : (names.get(productId) ?? null),

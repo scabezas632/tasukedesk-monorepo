@@ -2,7 +2,6 @@ import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import type { DomainContextFactory } from '../../shared/kernel/domain-context.js';
 import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
-import type { PublicPageAppearance } from '../../shared/kernel/public-page-appearance.js';
 import { Err, None, Ok } from '../../shared/kernel/result.js';
 import type { Option, Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
@@ -11,8 +10,7 @@ import type { ArticleRepository } from '../domain/article.repository.js';
 import { CertificateLinkNotOfferedError, CertificateNotFoundError } from '../domain/certificate.errors.js';
 import type { CertificateAnnulledError, CertificateNameMissingError } from '../domain/certificate.errors.js';
 import type { CertificateRepository } from '../domain/certificate.repository.js';
-import { designOf } from '../domain/certificate-design.js';
-import type { CertificateDesign, CertificateSignature } from '../domain/certificate-design.js';
+import type { CertificateSignature } from '../domain/certificate-design.js';
 import { Certificate } from '../domain/certificate.js';
 import type { CertificateFacts, CertificateSnapshot } from '../domain/certificate.js';
 import { earnedCertificates } from '../domain/earned-certificates.js';
@@ -24,6 +22,8 @@ import { personNameOf } from '../domain/person-name.js';
 import { byTitle } from '../domain/topic-shelves.js';
 import { changeCertificate } from './change-certificate.js';
 import { progressOf } from './customer-paths.js';
+import { lookOf } from './given-certificate.js';
+import type { CertificateLook } from './given-certificate.js';
 import type { CertificateLinks } from './ports/certificate-links.js';
 import type { KnowledgeAppearanceDirectory } from './ports/knowledge-appearance.directory.js';
 import type { KnowledgeCalendar } from './ports/knowledge-calendar.js';
@@ -64,17 +64,14 @@ export interface CertificatePublicLink {
 }
 
 /** What every certificate of a product takes from it. */
-interface ProductLook extends Pick<OfferedCertificate, 'logo' | 'design' | 'signature'> {
+interface ProductLook extends CertificateLook, Pick<OfferedCertificate, 'signature'> {
   readonly offersLinks: boolean;
 }
 
-/** A certificate as the list has it, also before it is issued: enough to draw it. */
-export interface OfferedCertificate extends CertificateOffer {
+/** A certificate as the list has it, also before it is issued: enough to draw it, as its product has them look now. */
+export interface OfferedCertificate extends CertificateOffer, CertificateLook {
   /** The name it was issued with; before it is, what the product calls them now; `null` without one. */
   readonly name: string | null;
-  readonly logo: PublicPageAppearance['logo'];
-  /** How its product has its certificates look now. */
-  readonly design: CertificateDesign;
   /** Who signed it; before it is issued, who would; `null` without one, and once it is annulled. */
   readonly signature: CertificateSignature | null;
   /** `null` while there is nothing to decide: it is private, and the product offers no link or it was annulled. */
@@ -146,10 +143,10 @@ type ViewDeps = Pick<CustomerCertificatesDeps, 'people' | 'appearances' | 'setti
 
 async function viewOf({ people, appearances, settings, links }: ViewDeps, certificate: CertificateSnapshot): Promise<CustomerCertificate> {
   const { productId, contactId, name, issuedAt } = certificate;
-  const [current, { logo, header }, kept] = await Promise.all([nameOf(people, contactId), appearances.appearanceOf(productId), settings.of(productId)]);
+  const [current, appearance, kept] = await Promise.all([nameOf(people, contactId), appearances.appearanceOf(productId), settings.of(productId)]);
   const offer = offerOf(certificate, certificate.earnedOn);
   const signature = offer.annulledAt === null ? certificate.signature : null;
-  return { ...offer, name, currentName: personNameOf(current) ?? null, logo, design: designOf(kept.certificate, header), signature, issuedAt, publicLink: publicLinkOf(links, certificate, kept.values.sharesCertificates) };
+  return { ...offer, name, currentName: personNameOf(current) ?? null, ...lookOf(kept.certificate, appearance), signature, issuedAt, publicLink: publicLinkOf(links, certificate, kept.values.sharesCertificates) };
 }
 
 /** The one issued to the customer, while they read the product it is of. */
@@ -172,19 +169,19 @@ export class ListCustomerCertificates {
     const [zones, products, current] = await Promise.all([
       byProduct(earned, (productId) => this.deps.calendar.timeZoneOf(productId)),
       byProduct(held, async (productId) => {
-        const [{ logo, header }, kept] = await Promise.all([this.deps.appearances.appearanceOf(productId), this.deps.settings.of(productId)]);
-        return { logo, offersLinks: kept.values.sharesCertificates, design: designOf(kept.certificate, header), signature: kept.certificate?.signature ?? null };
+        const [appearance, kept] = await Promise.all([this.deps.appearances.appearanceOf(productId), this.deps.settings.of(productId)]);
+        return { ...lookOf(kept.certificate, appearance), offersLinks: kept.values.sharesCertificates, signature: kept.certificate?.signature ?? null };
       }),
       held.some((one) => !('name' in one)) ? nameOf(this.deps.people, actor.contactId) : '',
     ]);
     return held
       .map((one) => {
         // Every product of what is held was asked for just above.
-        const { logo, offersLinks, design, signature: signing } = products.get(one.productId) as ProductLook;
+        const { design, brand, offersLinks, signature: signing } = products.get(one.productId) as ProductLook;
         const offer = offerOf(one, 'earnedOn' in one ? one.earnedOn : dayIn(zones.get(one.productId) ?? 'UTC', one.earnedAt));
         const name = 'name' in one ? one.name : (personNameOf(current) ?? null);
         const signature = offer.annulledAt !== null ? null : 'signature' in one ? one.signature : signing;
-        return { at: one.earnedAt.getTime(), offer: { ...offer, name, logo, design, signature, publicLink: publicLinkOf(this.deps.links, one, offersLinks) } };
+        return { at: one.earnedAt.getTime(), offer: { ...offer, name, brand, design, signature, publicLink: publicLinkOf(this.deps.links, one, offersLinks) } };
       })
       .sort((a, b) => b.at - a.at || byTitle(a.offer, b.offer))
       .map(({ offer }) => offer);

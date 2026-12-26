@@ -15,6 +15,7 @@ import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-conte
 import { ArticleNotFoundError } from '../../domain/article.errors.js';
 import { DEFAULT_PUBLIC_PAGE_APPEARANCE } from '../../../shared/kernel/public-page-appearance.js';
 import { Article } from '../../domain/article.js';
+import { certificateBrandOf } from '../../domain/certificate-brand.js';
 import { Exam } from '../../domain/exam.js';
 import { LearningPathNotFoundError } from '../../domain/learning-path.errors.js';
 import { LearningPath } from '../../domain/learning-path.js';
@@ -186,8 +187,11 @@ describe('the paths of a customer', () => {
     });
   });
 
-  describe('that give a certificate carry its design (ADR-0170 §7)', () => {
-    const design = { header: 'logo', frame: 'classic', medal: true, title: { es: 'Certificado', en: 'Certificate' } };
+  describe('that give a certificate say how it looks (ADR-0170 §7)', () => {
+    const look = {
+      design: { header: 'logo', frame: 'classic', medal: true, title: { es: 'Certificado', en: 'Certificate' } },
+      brand: certificateBrandOf(DEFAULT_PUBLIC_PAGE_APPEARANCE),
+    };
     const named = async (): Promise<void> => {
       const current = await settings.of(HELP);
       expectOk(current.change({ academyName: 'Academia' }, ctx()));
@@ -199,10 +203,10 @@ describe('the paths of a customer', () => {
       const gives = await path('Con certificado', [enter], HELP, true);
       const none = await path('Sin certificado', [enter]);
       await named();
-      expect(expectOk(await page.execute({ actor: customer(), pathId: gives })).certificateDesign).toEqual(design);
-      expect((await academy.execute({ actor: customer() })).current?.certificateDesign).toEqual(design);
+      expect(expectOk(await page.execute({ actor: customer(), pathId: gives })).certificateLook).toEqual(look);
+      expect((await academy.execute({ actor: customer() })).current?.certificateLook).toEqual(look);
       const read = vi.spyOn(settings, 'of');
-      expect(expectOk(await page.execute({ actor: customer(), pathId: none })).certificateDesign).toBeNull();
+      expect(expectOk(await page.execute({ actor: customer(), pathId: none })).certificateLook).toBeNull();
       expect(read).not.toHaveBeenCalled();
     });
   });
@@ -220,7 +224,7 @@ describe('the paths of a customer', () => {
         finishedAt: null,
         exam: null,
         givesCertificate: false,
-        certificateDesign: null,
+        certificateLook: null,
         articles: [
           { id: keys, title: 'Claves', summary: 'Sobre Claves', language: 'es', completion: null },
           { id: enter, title: 'Entrar', summary: 'Sobre Entrar', language: 'es', completion: { completedAt: at(0), updated: false } },

@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { KnowledgeSettings } from '@tasuke/sdk';
 import AcademyStart from '../AcademyStart.vue';
 
-const NOTHING: KnowledgeSettings = { suggestsArticles: false, academyName: null, academyUrl: null, sharesCertificates: false, showsCompanyProgress: false, certificateAddress: { url: 'https://desk.example.com', forCustomers: false } };
+const NOTHING: KnowledgeSettings = { suggestsArticles: false, academyName: null, academyUrl: null, sharesCertificates: false, showsCompanyProgress: false, certificate: { header: 'band', frame: 'classic', medal: true, title: { es: 'Certificado', en: 'Certificate' }, signature: null }, certificateBrand: { logo: null, header: '#1e3a8a', headerInk: '#ffffff', accent: '#1e3a8a', ink: '#111827', soft: '#585d68' }, certificateAddress: { url: 'https://desk.example.com', forCustomers: false } };
 const READY: KnowledgeSettings = { ...NOTHING, suggestsArticles: true, academyUrl: 'https://app.obralia.example/ayuda', certificateAddress: { url: 'https://academia.example.com', forCustomers: true } };
 const NuxtLink = { props: ['to'], template: '<a :href="String(to)"><slot /></a>' };
 const render = (props: { published?: number; settings?: KnowledgeSettings; selfHosted?: boolean }) =>

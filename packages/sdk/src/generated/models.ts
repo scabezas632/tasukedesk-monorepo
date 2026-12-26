@@ -27,6 +27,21 @@ export interface AcademyArticle {
   title: string;
 }
 
+export interface CertificateBrand {
+  /** @pattern ^#[0-9a-f]{6}$ */
+  accent: string;
+  /** @pattern ^#[0-9a-f]{6}$ */
+  header: string;
+  /** @pattern ^#[0-9a-f]{6}$ */
+  headerInk: string;
+  /** @pattern ^#[0-9a-f]{6}$ */
+  ink: string;
+  /** @nullable */
+  logo: string | null;
+  /** @pattern ^#[0-9a-f]{6}$ */
+  soft: string;
+}
+
 export type CertificateFrame = typeof CertificateFrame[keyof typeof CertificateFrame];
 
 
@@ -57,6 +72,11 @@ export interface CertificateDesign {
   title: CertificateTitle;
 }
 
+export interface CertificateLook {
+  brand: CertificateBrand;
+  design: CertificateDesign;
+}
+
 export interface OfferedExam {
   /**
      * @minimum 1
@@ -78,7 +98,7 @@ export interface OfferedExam {
 export interface AcademyPath {
   /** @minItems 1 */
   articles: AcademyArticle[];
-  certificateDesign: CertificateDesign | null;
+  certificateLook: CertificateLook | null;
   /**
      * @minimum 0
      * @maximum 9007199254740991
@@ -5139,13 +5159,6 @@ export const CustomerCertificateKind = {
   PATH: 'PATH',
 } as const;
 
-export type CustomerCertificateLogo = {
-  /** @nullable */
-  dark: string | null;
-  /** @nullable */
-  light: string | null;
-};
-
 export interface CustomerCertificate {
   academyName: string;
   /**
@@ -5153,6 +5166,7 @@ export interface CustomerCertificate {
      * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
      */
   annulledAt: string | null;
+  brand: CertificateBrand;
   /** @nullable */
   currentName: string | null;
   design: CertificateDesign;
@@ -5169,7 +5183,6 @@ export interface CustomerCertificate {
   /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
   issuedAt: string;
   kind: CustomerCertificateKind;
-  logo: CustomerCertificateLogo;
   name: string;
   publicLink: CertificatePublicLink | null;
   qr: CertificateQr | null;
@@ -6568,6 +6581,7 @@ export interface KnowledgeSettings {
   academyUrl: string | null;
   certificate: CertificateSettings;
   certificateAddress: CertificateAddress;
+  certificateBrand: CertificateBrand;
   sharesCertificates: boolean;
   showsCompanyProgress: boolean;
   suggestsArticles: boolean;
@@ -7313,13 +7327,6 @@ export const OfferedCertificateKind = {
   PATH: 'PATH',
 } as const;
 
-export type OfferedCertificateLogo = {
-  /** @nullable */
-  dark: string | null;
-  /** @nullable */
-  light: string | null;
-};
-
 export interface OfferedCertificate {
   academyName: string;
   /**
@@ -7327,6 +7334,7 @@ export interface OfferedCertificate {
      * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
      */
   annulledAt: string | null;
+  brand: CertificateBrand;
   design: CertificateDesign;
   /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$ */
   earnedOn: string;
@@ -7339,7 +7347,6 @@ export interface OfferedCertificate {
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
   kind: OfferedCertificateKind;
-  logo: OfferedCertificateLogo;
   /** @nullable */
   name: string | null;
   publicLink: CertificatePublicLink | null;

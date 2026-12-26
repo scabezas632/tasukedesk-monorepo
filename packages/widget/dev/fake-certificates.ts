@@ -1,7 +1,7 @@
 // The certificates of the in-memory fake (ADR-0170 §7). DEVELOPMENT AND TESTS ONLY, as `fake-api.ts`. It issues them the first time they are opened and issues them again as the real one does
 // (`apps/api/src/knowledge/application/customer-certificates.ts`), and shares them, in memory until the server stops.
 import { randomBytes } from 'node:crypto';
-import type { CertificateDesign, CertificatePublicLink, CustomerCertificate, OfferedCertificate, OfferedCertificateList } from '@tasuke/sdk';
+import type { CertificateLook, CertificatePublicLink, CustomerCertificate, OfferedCertificate, OfferedCertificateList } from '@tasuke/sdk';
 
 /** What a customer did that gives a certificate, under the id of its article or its path. */
 export interface Earned extends Pick<OfferedCertificate, 'id' | 'kind' | 'title' | 'examNumber'> {
@@ -19,8 +19,11 @@ interface Issued {
 
 export type Refusal = 'CERTIFICATE_NOT_FOUND' | 'CERTIFICATE_NAME_MISSING' | 'CERTIFICATE_ANNULLED' | 'CERTIFICATE_LINK_NOT_OFFERED';
 
-/** The design of a product that never customised its certificates. Nothing signs those of the fake. */
-export const DEFAULT_DESIGN: CertificateDesign = { header: 'band', frame: 'classic', medal: true, title: { es: 'Certificado', en: 'Certificate' } };
+/** That of a product with neither a brand nor a design of its own. Nothing signs the certificates of the fake. */
+export const DEFAULT_LOOK: CertificateLook = {
+  design: { header: 'band', frame: 'classic', medal: true, title: { es: 'Certificado', en: 'Certificate' } },
+  brand: { logo: null, header: '#1e3a8a', headerInk: '#ffffff', accent: '#1e3a8a', ink: '#111827', soft: '#585d68' },
+};
 
 /** In place of the code of an address: no encoder here, and nothing reads it. */
 const DRAWN_CODE = { size: 21, path: 'M0 0h7v1h-7z' };
@@ -45,7 +48,7 @@ export class FakeCertificates {
       .map((one) => {
         const issued = this.of(customer, one.id);
         const publicLink = this.publicLink(issued ?? { annulledAt: null }, offersLinks);
-        return { ...this.offer(one, issued?.annulledAt ?? null), name: issued?.name ?? null, logo: { light: null, dark: null }, publicLink };
+        return { ...this.offer(one, issued?.annulledAt ?? null), name: issued?.name ?? null, publicLink };
       });
     return { items } satisfies OfferedCertificateList;
   }
@@ -94,8 +97,8 @@ export class FakeCertificates {
     return this.issued.get(`${customer} ${id}`);
   }
 
-  private offer({ id, kind, title, examNumber, at }: Earned, annulledAt: string | null): Omit<OfferedCertificate, 'name' | 'logo' | 'publicLink'> {
-    return { id, kind, title, academyName: this.academyName, examNumber, earnedOn: at.slice(0, 10), annulledAt, design: DEFAULT_DESIGN, signature: null };
+  private offer({ id, kind, title, examNumber, at }: Earned, annulledAt: string | null): Omit<OfferedCertificate, 'name' | 'publicLink'> {
+    return { id, kind, title, academyName: this.academyName, examNumber, earnedOn: at.slice(0, 10), annulledAt, ...DEFAULT_LOOK, signature: null };
   }
 
   private view(customer: string, id: string, currentName: string): CustomerCertificate | Refusal {
@@ -104,7 +107,7 @@ export class FakeCertificates {
     const { earned, name, issuedAt, annulledAt } = certificate;
     const publicLink = this.publicLink(certificate, !this.withoutLinks.has(customer));
     const qr = publicLink?.url ? DRAWN_CODE : null;
-    return { ...this.offer(earned, annulledAt), name, currentName: currentName === '' ? null : currentName, logo: { light: null, dark: null }, issuedAt, publicLink, qr } satisfies CustomerCertificate;
+    return { ...this.offer(earned, annulledAt), name, currentName: currentName === '' ? null : currentName, issuedAt, publicLink, qr } satisfies CustomerCertificate;
   }
 
   private publicLink({ link, annulledAt }: Pick<Issued, 'link' | 'annulledAt'>, offered: boolean): CertificatePublicLink | null {

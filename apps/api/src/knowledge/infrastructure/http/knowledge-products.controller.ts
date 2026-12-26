@@ -97,8 +97,8 @@ export class KnowledgeProductsController {
   @ApiOk(knowledgeSettingsSchema)
   @ApiProblems(401, 403, 500)
   async settings(@Param({ schema: productPath }) path: ProductPath, @CurrentActor() actor: AgentActorRef): Promise<KnowledgeSettings> {
-    const { certificate, certificateAddress, ...values } = orProblem(await this.getSettings.execute({ actor, productId: path.productId }));
-    return { ...values, certificate: { ...certificate, title: { ...certificate.title }, signature: certificate.signature === null ? null : { ...certificate.signature } }, certificateAddress: { ...certificateAddress } };
+    const { certificate, certificateBrand, certificateAddress, ...values } = orProblem(await this.getSettings.execute({ actor, productId: path.productId }));
+    return { ...values, certificate: { ...certificate, title: { ...certificate.title }, signature: certificate.signature === null ? null : { ...certificate.signature } }, certificateBrand: { ...certificateBrand }, certificateAddress: { ...certificateAddress } };
   }
 
   /**

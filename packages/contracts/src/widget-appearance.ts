@@ -2,7 +2,8 @@ import { z } from 'zod';
 
 /** ADR-0107 §15: `#rrggbb` only; the API stores it in lower case. */
 const hexColorInput = z.string().regex(/^#[0-9a-fA-F]{6}$/).toLowerCase();
-const hexColor = z.string().regex(/^#[0-9a-f]{6}$/);
+/** A colour as the API answers it: `#rrggbb`, lower case. */
+export const hexColor = z.string().regex(/^#[0-9a-f]{6}$/);
 
 /** ADR-0107 §21: an opaque reference to an uploaded logo, safe in a URL path segment. */
 const widgetLogoRef = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/);

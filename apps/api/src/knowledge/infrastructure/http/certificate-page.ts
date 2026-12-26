@@ -2,8 +2,9 @@ import { escapeHtml } from '../../../shared/infrastructure/http/escape-html.js';
 import { publicPageDay } from '../../../shared/infrastructure/http/public-page-moment.js';
 import { renderPublicPage } from '../../../shared/infrastructure/http/public-page.js';
 import type { CertificatePageView } from '../../application/get-certificate-page.js';
+import { certificateBrandOf } from '../../domain/certificate-brand.js';
 import { certificateCopyOf } from './certificate-page.copy.js';
-import { logoOf, renderCertificateSheet, sheetStyles } from './certificate-sheet.js';
+import { renderCertificateSheet, sheetStyles } from './certificate-sheet.js';
 
 /** The card that says first whether it can be trusted, and the list of what to do when nothing answers. */
 const STYLES = `
@@ -51,7 +52,7 @@ export function renderCertificatePage({ locale, certificate, appearance }: Certi
     return renderPublicPage({ locale, title, productName: '', appearance, styles: STYLES }, `<h1>${escapeHtml(title)}</h1>\n  <ol class="steps">\n  ${steps}\n  </ol>`);
   }
   const { academyName, title: achieved, annulledAt, examNumber, earnedOn, url, design } = certificate;
-  const sheetTitle = design.title[locale];
+  const [sheetTitle, brand] = [design.title[locale], certificateBrandOf(appearance)];
   // The day it was earned was already told where the product was; read in UTC it is that one.
   const day = publicPageDay(new Date(`${earnedOn}T00:00:00.000Z`), locale, 'UTC');
   const annulledDay = annulledAt === null ? undefined : publicPageDay(annulledAt, locale, appearance.timeZone);
@@ -61,9 +62,9 @@ export function renderCertificatePage({ locale, certificate, appearance }: Certi
   const verdict = `<div class="card verdict">${mark}<div><h1>${escapeHtml(heading)}</h1><p>${escapeHtml(said)}</p></div></div>`;
   return renderPublicPage(
     {
-      locale, title, productName: academyName, appearance, open: true, styles: `${STYLES}${sheetStyles(appearance.colors.light)}`,
-      preview: { title, description, url, siteName: academyName, image: logoOf(appearance) },
+      locale, title, productName: academyName, appearance, open: true, styles: `${STYLES}${sheetStyles(brand)}`,
+      preview: { title, description, url, siteName: academyName, image: brand.logo },
     },
-    `${verdict}\n  ${renderCertificateSheet(certificate, { copy, day, heading: sheetTitle, logo: logoOf(appearance) })}`,
+    `${verdict}\n  ${renderCertificateSheet(certificate, { copy, day, heading: sheetTitle, logo: brand.logo })}`,
   );
 }

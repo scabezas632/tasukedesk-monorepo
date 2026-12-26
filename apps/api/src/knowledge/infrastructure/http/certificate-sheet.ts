@@ -1,9 +1,9 @@
 import { escapeHtml } from '../../../shared/infrastructure/http/escape-html.js';
-import { closestPassingColor, mix, parseHexColor } from '../../../shared/kernel/color-contrast.js';
+import { mix, parseHexColor } from '../../../shared/kernel/color-contrast.js';
 import type { HexColor } from '../../../shared/kernel/color-contrast.js';
-import type { PublicPageAppearance } from '../../../shared/kernel/public-page-appearance.js';
-import type { ResolvedWidgetColors } from '../../../shared/kernel/widget-appearance.js';
 import type { PublicCertificate } from '../../application/get-certificate-page.js';
+import { onPaper } from '../../domain/certificate-brand.js';
+import type { CertificateBrand } from '../../domain/certificate-brand.js';
 import type { CertificateDesign, CertificateSignature } from '../../domain/certificate-design.js';
 import { qrCodeOf } from '../qr-code.js';
 import type { CertificatePageCopy } from './certificate-page.copy.js';
@@ -13,14 +13,10 @@ import type { CertificatePageCopy } from './certificate-page.copy.js';
 const WHITE = parseHexColor('#ffffff').unwrap();
 const BLACK = parseHexColor('#000000').unwrap();
 const PROBLEM = parseHexColor('#b91c1c').unwrap();
-/** WCAG AA for text. */
-const READABLE = 4.5;
 /** The four modules of white a reader needs around a code. */
 const QUIET = 4;
 /** Whole pixels, and two: a phone does not read a finer code off an ordinary screen. */
 const MODULE = 2;
-
-export const logoOf = ({ logo }: PublicPageAppearance): string | null => logo.light ?? logo.dark;
 
 export interface CertificateSheetContext {
   readonly copy: CertificatePageCopy;
@@ -107,20 +103,18 @@ function footOf({ name, academyName, annulledAt, url, design, signature }: Publi
       </div>`;
 }
 
-/** The paper is white also on a dark page, so it takes the light colours of the brand, every ink of it readable on white. */
-function inksOf({ headerBackground, headerInk, ink }: ResolvedWidgetColors): string {
-  const readable = (color: HexColor): HexColor => closestPassingColor(color, WHITE, READABLE);
-  const [text, brand] = [readable(ink), readable(headerBackground)];
+/** The colours of the brand, and the ones the sheet mixes out of them. */
+function inksOf({ header, headerInk, accent, ink, soft }: CertificateBrand): string {
   const colors: Readonly<Record<string, HexColor>> = {
-    header: headerBackground, 'header-ink': headerInk, ink: text, soft: readable(mix(text, WHITE, 0.7)), rule: mix(text, WHITE, 0.34),
-    brand, deep: mix(brand, BLACK, 0.74), thick: brand, thin: mix(brand, WHITE, 0.4), problem: readable(PROBLEM),
+    header, 'header-ink': headerInk, ink, soft, rule: mix(ink, WHITE, 0.34),
+    brand: accent, deep: mix(accent, BLACK, 0.74), thick: accent, thin: mix(accent, WHITE, 0.4), problem: onPaper(PROBLEM),
   };
   return Object.entries(colors).map(([name, color]) => `--sheet-${name}: ${color};`).join(' ');
 }
 
 /** The styles of the sheet. The narrow layout is only that of a screen: paper takes the wide one. */
-export const sheetStyles = (colors: ResolvedWidgetColors): string => `
-    .sheet { ${inksOf(colors)} }
+export const sheetStyles = (brand: CertificateBrand): string => `
+    .sheet { ${inksOf(brand)} }
     .sheet.annulled { --sheet-header: #6b7280; --sheet-header-ink: #ffffff; --sheet-brand: #565c67; --sheet-thick: #9aa0aa; --sheet-thin: #d3d6db; }
     .sheet { color-scheme: light; position: relative; display: flex; flex-direction: column; min-height: 604px; padding: 21px; background: #ffffff; color: var(--sheet-ink); border-radius: 6px; overflow: hidden; text-align: center; overflow-wrap: anywhere; box-shadow: 0 0 0 1px rgb(17 24 39 / .06), 0 14px 34px -12px rgb(17 24 39 / .28); }
     .sheet.annulled { min-height: 0; }

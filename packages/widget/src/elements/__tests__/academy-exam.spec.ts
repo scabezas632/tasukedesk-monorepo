@@ -508,7 +508,7 @@ describe('<tasuke-academy>: the exam', () => {
       completedCount: completions.filter((completion) => completion !== null).length,
       finishedAt: null,
       exam: offer,
-      certificateDesign: null,
+      certificateLook: null,
       articles: [offered(KEY, 'Cambiar la clave', completions[0]), offered(INVITE, 'Invitar a alguien', completions[1])],
       ...overrides,
     });

@@ -8,6 +8,7 @@ import type { ActorRef, KnowledgeRole, ProductRole } from '../../../shared/kerne
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { DEFAULT_PUBLIC_PAGE_APPEARANCE } from '../../../shared/kernel/public-page-appearance.js';
 import { ArticleNotAllowedError, InvalidKnowledgeSettingsError } from '../../domain/article.errors.js';
+import { certificateBrandOf } from '../../domain/certificate-brand.js';
 import { KNOWLEDGE_SETTINGS_CHANGED } from '../../domain/knowledge-settings.js';
 import type { KnowledgeSettingsValues } from '../../domain/knowledge-settings.js';
 import { KnowledgeAccessPolicy } from '../knowledge-access.policy.js';
@@ -41,7 +42,7 @@ describe('the settings of the academy of a product', () => {
 
   it('are off until the administrator of the product turns them on, and back', async () => {
     const admin = desk('PRODUCT_ADMIN');
-    expect(expectOk(await read.execute({ actor: admin, productId: PRODUCT }))).toEqual({ ...values(), certificate: DESIGN, certificateAddress: ADDRESS });
+    expect(expectOk(await read.execute({ actor: admin, productId: PRODUCT }))).toEqual({ ...values(), certificate: DESIGN, certificateBrand: certificateBrandOf(DEFAULT_PUBLIC_PAGE_APPEARANCE), certificateAddress: ADDRESS });
     expectOk(await change.execute({ actor: admin, productId: PRODUCT.toUpperCase(), changes: { suggestsArticles: true } }));
     expect(expectOk(await read.execute({ actor: admin, productId: PRODUCT }))).toMatchObject(values({ suggestsArticles: true }));
     expectOk(await change.execute({ actor: admin, productId: PRODUCT, changes: { suggestsArticles: true } })); // as it was: nothing is written

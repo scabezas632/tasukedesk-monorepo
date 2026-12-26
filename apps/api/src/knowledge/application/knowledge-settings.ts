@@ -6,6 +6,8 @@ import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import { ArticleNotAllowedError } from '../domain/article.errors.js';
 import type { InvalidKnowledgeSettingsError } from '../domain/article.errors.js';
+import { certificateBrandOf } from '../domain/certificate-brand.js';
+import type { CertificateBrand } from '../domain/certificate-brand.js';
 import { resolveCertificate } from '../domain/certificate-design.js';
 import type { CertificateSettings } from '../domain/certificate-design.js';
 import type { KnowledgeSettingsRepository } from '../domain/knowledge-settings.repository.js';
@@ -19,6 +21,8 @@ import type { KnowledgeProductDirectory } from './ports/knowledge-product.direct
 export interface KnowledgeSettingsView extends KnowledgeSettingsValues {
   /** The design of its certificates that is in force (ADR-0170 §7). */
   readonly certificate: CertificateSettings;
+  /** What they take from the brand of the product, which is not decided here. */
+  readonly certificateBrand: CertificateBrand;
   /** Where the public pages of its certificates answer, or would (ADR-0170 §8). */
   readonly certificateAddress: CertificateAddress;
 }
@@ -37,8 +41,8 @@ export class GetKnowledgeSettings {
   async execute(query: { readonly actor: ActorRef; readonly productId: string }): Promise<Result<KnowledgeSettingsView, ArticleNotAllowedError>> {
     const productId = canonicalUuid(query.productId) ?? query.productId;
     if (!this.deps.policy.allows(query.actor, productId, 'ADMIN')) return Err(new ArticleNotAllowedError());
-    const [settings, { header }] = await Promise.all([this.deps.settings.of(productId), this.deps.appearances.appearanceOf(productId)]);
-    return Ok({ ...settings.values, certificate: resolveCertificate(settings.certificate, header), certificateAddress: this.deps.links.address });
+    const [settings, appearance] = await Promise.all([this.deps.settings.of(productId), this.deps.appearances.appearanceOf(productId)]);
+    return Ok({ ...settings.values, certificate: resolveCertificate(settings.certificate, appearance.header), certificateBrand: certificateBrandOf(appearance), certificateAddress: this.deps.links.address });
   }
 }
 

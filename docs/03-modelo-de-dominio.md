@@ -1230,6 +1230,7 @@ Decisiones donde los documentos no decían. Ninguna cambia un ADR vigente, salvo
 | Certificados con enlace público (la llave del producto) | `KnowledgeSettings.sharesCertificates` |
 | Hacer público mi certificado (la llave de la persona) | `ShareCertificate` (`PUT /v1/me/certificates/:id/public-link`); `CertificateLink` |
 | Diseño de los certificados; encabezado, marco, medalla, título, firma | `KnowledgeSettings.certificate` (`CertificateSettings`); `CertificateDesign`, `CertificateSignature` |
+| Logotipo y colores de los certificados (los de «Marca») | `CertificateBrand` |
 | Página pública de un certificado | `GetCertificatePage` (`GET /v1/public/certificates/:code`) |
 | Avance por empresa; «Avance de tu empresa», «Por persona» | company progress; `ListCompanyPeople`, `GetCompanyPerson` (`GET /v1/me/company-progress/people` y `/people/:id`) |
 | «Por ruta y artículo» | `CompletedSubject`; `ListCompanySubjects`, `GetCompanySubject` (`GET /v1/me/company-progress/subjects` y `/subjects/:id`) |

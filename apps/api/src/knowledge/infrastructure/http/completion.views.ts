@@ -1,9 +1,9 @@
-import type { AcademyArticle as AcademyArticleView, AcademyPath, ArticleCompletion, CompleterList, IssuedCertificate as IssuedCertificateView, OfferedExam as OfferedExamView } from '@tasuke/contracts';
+import type { AcademyArticle as AcademyArticleView, AcademyPath, ArticleCompletion, CertificateLook as CertificateLookView, CompleterList, IssuedCertificate as IssuedCertificateView, OfferedExam as OfferedExamView } from '@tasuke/contracts';
 import type { IssuedCertificate } from '../../application/certificate-annulment.js';
 import type { AcademyArticle, CustomerPathView } from '../../application/customer-paths.js';
+import type { CertificateLook } from '../../application/given-certificate.js';
 import type { CompleterPage } from '../../application/learning-path-reading.js';
 import type { OfferedExam } from '../../application/offered-exam.js';
-import type { CertificateDesign } from '../../domain/certificate-design.js';
 import type { CompletionState } from '../../domain/learning-progress.js';
 
 export const completionView = ({ completedAt, updated }: CompletionState): ArticleCompletion => ({ completedAt: completedAt.toISOString(), updated });
@@ -15,12 +15,12 @@ export const offeredExamOrNull = (exam: OfferedExam | null): OfferedExamView | n
 export const academyArticle = ({ completion, ...article }: AcademyArticle): AcademyArticleView => ({ ...article, completion: completionOrNull(completion) });
 export const academyArticles = (articles: readonly AcademyArticle[]): AcademyArticleView[] => articles.map(academyArticle);
 
-export const certificateDesign = (design: CertificateDesign): NonNullable<AcademyPath['certificateDesign']> => ({ ...design, title: { ...design.title } });
+export const certificateLook = ({ design, brand }: CertificateLook): CertificateLookView => ({ design: { ...design, title: { ...design.title } }, brand: { ...brand } });
 
 /** A path as a customer goes through it, whole. */
-export const academyPath = ({ articles, finishedAt, exam, certificateDesign: design, ...path }: CustomerPathView): AcademyPath => ({
+export const academyPath = ({ articles, finishedAt, exam, certificateLook: look, ...path }: CustomerPathView): AcademyPath => ({
   ...path,
-  certificateDesign: design === null ? null : certificateDesign(design),
+  certificateLook: look === null ? null : certificateLook(look),
   finishedAt: finishedAt?.toISOString() ?? null,
   exam: offeredExamOrNull(exam),
   articles: academyArticles(articles),

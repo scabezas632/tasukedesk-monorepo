@@ -156,25 +156,22 @@ test.describe('the certificates of <tasuke-academy> (ADR-0170 §7)', () => {
     await expect(part(academy, 'certificate-news')).toBeInViewport();
   });
 
-  test('has the logo of the product over its colour, at most 32 × 160 px, the one of each theme', async ({ page }) => {
-    const logo = (fill: string) => `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="160" viewBox="0 0 640 160"><rect width="640" height="160" rx="24" fill="${fill}"/></svg>`;
-    await page.route('**/logos/*', (route: Route) => route.fulfill({ status: 200, contentType: 'image/svg+xml', body: logo(route.request().url().endsWith('dark') ? '#fff' : '#123') }));
+  test('has the logo of the product over its colour, at most 32 × 160 px', async ({ page }) => {
+    const logo = '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="160" viewBox="0 0 640 160"><rect width="640" height="160" rx="24" fill="#123"/></svg>';
+    await page.route('**/logos/*', (route: Route) => route.fulfill({ status: 200, contentType: 'image/svg+xml', body: logo }));
     await page.route('**/v1/me/certificates/*', async (route: Route) => {
       const answered = await route.fetch();
-      return route.fulfill({ response: answered, json: { ...((await answered.json()) as object), logo: { light: `${new URL(page.url()).origin}/logos/light`, dark: `${new URL(page.url()).origin}/logos/dark` } } });
+      const certificate = (await answered.json()) as { readonly brand: object };
+      return route.fulfill({ response: answered, json: { ...certificate, brand: { ...certificate.brand, logo: `${new URL(page.url()).origin}/logos/light` } } });
     });
     const academy = await openAcademy(page, '&theme=light', newcomer());
     await finishPath(academy);
     await see(academy).click();
-    const [light, dark] = [part(academy, 'certificate-logo').locator('.logo-light'), part(academy, 'certificate-logo').locator('.logo-dark')];
-    await expect(light).toBeVisible();
-    await expect(dark).toBeHidden();
-    await expect.poll(() => light.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(640);
-    const { width = 0, height = 0 } = (await light.boundingBox()) ?? {};
+    const drawn = part(academy, 'certificate-logo').locator('img');
+    await expect(drawn).toBeVisible();
+    await expect.poll(() => drawn.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(640);
+    const { width = 0, height = 0 } = (await drawn.boundingBox()) ?? {};
     expect([width <= 160, height <= 32, height > 20]).toEqual([true, true, true]);
-    await academy.evaluate((element) => element.setAttribute('theme', 'dark'));
-    await expect(dark).toBeVisible();
-    await expect(light).toBeHidden();
   });
 
   for (const zoom of ['100%', '200%']) {

@@ -96,10 +96,10 @@
             "minItems": 1,
             "type": "array"
           },
-          "certificateDesign": {
+          "certificateLook": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/CertificateDesign"
+                "$ref": "#/components/schemas/CertificateLook"
               }
             ],
             "nullable": true
@@ -146,7 +146,7 @@
           "finishedAt",
           "exam",
           "givesCertificate",
-          "certificateDesign",
+          "certificateLook",
           "articles"
         ],
         "type": "object"
@@ -5294,6 +5294,44 @@
         ],
         "type": "object"
       },
+      "CertificateBrand": {
+        "additionalProperties": false,
+        "properties": {
+          "accent": {
+            "pattern": "^#[0-9a-f]{6}$",
+            "type": "string"
+          },
+          "header": {
+            "pattern": "^#[0-9a-f]{6}$",
+            "type": "string"
+          },
+          "headerInk": {
+            "pattern": "^#[0-9a-f]{6}$",
+            "type": "string"
+          },
+          "ink": {
+            "pattern": "^#[0-9a-f]{6}$",
+            "type": "string"
+          },
+          "logo": {
+            "nullable": true,
+            "type": "string"
+          },
+          "soft": {
+            "pattern": "^#[0-9a-f]{6}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "logo",
+          "header",
+          "headerInk",
+          "accent",
+          "ink",
+          "soft"
+        ],
+        "type": "object"
+      },
       "CertificateDesign": {
         "additionalProperties": false,
         "properties": {
@@ -5325,6 +5363,22 @@
           "none"
         ],
         "type": "string"
+      },
+      "CertificateLook": {
+        "additionalProperties": false,
+        "properties": {
+          "brand": {
+            "$ref": "#/components/schemas/CertificateBrand"
+          },
+          "design": {
+            "$ref": "#/components/schemas/CertificateDesign"
+          }
+        },
+        "required": [
+          "design",
+          "brand"
+        ],
+        "type": "object"
       },
       "CertificatePublicLink": {
         "additionalProperties": false,
@@ -9115,6 +9169,9 @@
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
             "type": "string"
           },
+          "brand": {
+            "$ref": "#/components/schemas/CertificateBrand"
+          },
           "currentName": {
             "nullable": true,
             "type": "string"
@@ -9149,24 +9206,6 @@
               "PATH"
             ],
             "type": "string"
-          },
-          "logo": {
-            "additionalProperties": false,
-            "properties": {
-              "dark": {
-                "nullable": true,
-                "type": "string"
-              },
-              "light": {
-                "nullable": true,
-                "type": "string"
-              }
-            },
-            "required": [
-              "light",
-              "dark"
-            ],
-            "type": "object"
           },
           "name": {
             "type": "string"
@@ -9207,8 +9246,8 @@
           "examNumber",
           "earnedOn",
           "annulledAt",
-          "logo",
           "design",
+          "brand",
           "signature",
           "publicLink",
           "name",
@@ -12201,6 +12240,9 @@
           "certificateAddress": {
             "$ref": "#/components/schemas/CertificateAddress"
           },
+          "certificateBrand": {
+            "$ref": "#/components/schemas/CertificateBrand"
+          },
           "sharesCertificates": {
             "type": "boolean"
           },
@@ -12218,6 +12260,7 @@
           "sharesCertificates",
           "showsCompanyProgress",
           "certificate",
+          "certificateBrand",
           "certificateAddress"
         ],
         "type": "object"
@@ -14130,6 +14173,9 @@
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
             "type": "string"
           },
+          "brand": {
+            "$ref": "#/components/schemas/CertificateBrand"
+          },
           "design": {
             "$ref": "#/components/schemas/CertificateDesign"
           },
@@ -14155,24 +14201,6 @@
               "PATH"
             ],
             "type": "string"
-          },
-          "logo": {
-            "additionalProperties": false,
-            "properties": {
-              "dark": {
-                "nullable": true,
-                "type": "string"
-              },
-              "light": {
-                "nullable": true,
-                "type": "string"
-              }
-            },
-            "required": [
-              "light",
-              "dark"
-            ],
-            "type": "object"
           },
           "name": {
             "nullable": true,
@@ -14207,8 +14235,8 @@
           "earnedOn",
           "annulledAt",
           "name",
-          "logo",
           "design",
+          "brand",
           "signature",
           "publicLink"
         ],

@@ -48,12 +48,6 @@ export const certificateStyles = css`
     max-height: 2rem;
     object-fit: contain;
   }
-  .certificate-logo .logo-light {
-    display: var(--_logo-light);
-  }
-  .certificate-logo .logo-dark {
-    display: var(--_logo-dark);
-  }
   .certificate-words {
     display: grid;
     gap: var(--_space-1);
@@ -260,12 +254,12 @@ const renderLink = (host: AcademyHost, viewer: CertificateViewer, open: OpenCert
     { share: (shared) => void viewer.share(shared), copy: (value, of) => void viewer.copy(value, of) },
   );
 
-/** What it says is said in this order too. */
-function renderCard(host: AcademyHost, { academyName, name, title, examNumber, earnedOn, logo }: CustomerCertificate): TemplateResult {
+/** What it says is said in this order too: the name of the academy is beside its logo. */
+function renderCard(host: AcademyHost, { academyName, name, title, examNumber, earnedOn, brand: { logo } }: CustomerCertificate): TemplateResult {
   const about = [dayOf(host, earnedOn), ...(examNumber === null ? [] : [host.t('academy.examVersion', { number: String(examNumber) })])];
   return html`<section class="card certificate" part="certificate" aria-label=${host.t('academy.yourCertificate')}>
     <div class="certificate-brand" part="certificate-brand">
-      ${renderLogo(logo)}
+      ${logo === null ? nothing : html`<span class="certificate-logo" part="certificate-logo"><img src=${logo} alt="" /></span>`}
       <p part="certificate-academy">${academyName}</p>
     </div>
     <div class="certificate-words">
@@ -276,14 +270,6 @@ function renderCard(host: AcademyHost, { academyName, name, title, examNumber, e
       <p part="certificate-about">${about.join(' · ')}</p>
     </div>
   </section>`;
-}
-
-/** The logo of the product, for each theme. The name of the academy is beside it. */
-function renderLogo({ light, dark }: CustomerCertificate['logo']): TemplateResult | typeof nothing {
-  if (light === null || dark === null) return nothing;
-  return html`<span class="certificate-logo" part="certificate-logo"
-    >${light === dark ? html`<img src=${light} alt="" />` : html`<img class="logo-light" src=${light} alt="" /><img class="logo-dark" src=${dark} alt="" />`}</span
-  >`;
 }
 
 function renderNameChanged(host: AcademyHost, viewer: CertificateViewer, open: OpenCertificate, name: string): TemplateResult {

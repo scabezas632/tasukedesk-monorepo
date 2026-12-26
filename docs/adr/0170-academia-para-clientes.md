@@ -357,8 +357,10 @@ Opcional, en un artículo con examen o en una ruta. Dice «Aprobó» si hubo exa
     uno que ya no existe. Solo da dos pasos: revisar el enlace y preguntar a quien lo compartió. No lleva marca.
   - **Anulado, sigue respondiendo** mientras sea público: dice que se anuló y qué día, sin el nombre. La hoja queda en gris,
     con el sello «Anulado», sin medalla ni código y sin decir que alguien aprobó. Su persona todavía puede volverlo privado.
-  - **La academia dibuja la misma hoja,** así que la API entrega para cada certificado el nombre, el logotipo y el enlace
-    público (`GET /v1/me/certificates`), y al abrirlo también el código QR de su enlace.
+  - **La academia dibuja la misma hoja,** así que la API entrega para cada certificado el nombre, el diseño, el logotipo, los
+    colores y el enlace público (`GET /v1/me/certificates`), y al abrirlo también el código QR de su enlace. El papel es
+    siempre blanco, así que los colores ya vienen ajustados para leerse sobre él. Quien administra la academia los recibe con
+    sus ajustes, aunque no tenga un rol en Desk.
   - **La página usa la marca de «Páginas públicas»** del producto (ADR-0163), con el nombre de la academia y nunca el del
     producto. No pide una cuenta ni usa scripts.
   - **La vista previa tampoco lleva el nombre de la persona:** dice qué aprobó, el nombre de la academia y el día. El servicio

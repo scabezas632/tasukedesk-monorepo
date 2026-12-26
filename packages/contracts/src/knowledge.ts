@@ -3,6 +3,7 @@ import { pageCursorSchema, pageLimitSchema } from './pagination.js';
 import { publicPageHeaderSchema } from './public-pages.js';
 import { reportPeriodQuerySchema } from './satisfaction-survey-metrics.js';
 import { topicSchema } from './topics.js';
+import { hexColor } from './widget-appearance.js';
 
 const id = z.uuid();
 const instant = z.iso.datetime();
@@ -223,6 +224,18 @@ const design = {
 /** ADR-0170 §7: how the certificates of a product look, all of them, also the ones issued before. The logo and the colours are those of the brand of the product. */
 export const certificateDesignSchema = z.object(design).meta({ id: 'CertificateDesign' });
 export type CertificateDesign = z.infer<typeof certificateDesignSchema>;
+/**
+ * ADR-0170 §7: what the sheet of a certificate takes from the brand of its product. The paper is white on a dark page too, so these are its logo and its colours for a light one. `logo`: its absolute
+ * public URL; `null` without one. `header` and `headerInk`: the band, and what is written on it. `accent`: the title, the frame and the medal; it reads on white, as `ink` and `soft` do.
+ */
+export const certificateBrandSchema = z
+  .object({ logo: z.string().nullable(), header: hexColor, headerInk: hexColor, accent: hexColor, ink: hexColor, soft: hexColor })
+  .meta({ id: 'CertificateBrand' });
+export type CertificateBrand = z.infer<typeof certificateBrandSchema>;
+const look = { design: certificateDesignSchema, brand: certificateBrandSchema };
+/** How the certificates of a product look now. */
+export const certificateLookSchema = z.object(look).meta({ id: 'CertificateLook' });
+export type CertificateLook = z.infer<typeof certificateLookSchema>;
 /** Who signs a certificate; `role` is `''` without one. A certificate keeps the one it was issued with. */
 export const certificateSignatureSchema = z.object({ name: z.string(), role: z.string() }).meta({ id: 'CertificateSignature' });
 export type CertificateSignature = z.infer<typeof certificateSignatureSchema>;
@@ -235,7 +248,7 @@ export type CertificateSettings = z.infer<typeof certificateSettingsSchema>;
  * `sharesCertificates` (§7): each person may make theirs public. `certificateAddress`: where the public ones are; `forCustomers`: that address is the one the installation keeps for its customers,
  * and not its own. A link that was already shared cannot be corrected, so it is decided first (§8). `showsCompanyProgress` (§10): whoever a token of the product marks with `companyScope` sees
  * what the people of their company completed and passed, at `GET /v1/me/company-progress/people`. `certificate` (§7): the design in force: while nobody customised it, the classic frame with its
- * medal, the default titles, no signature and the header of the public pages of the product.
+ * medal, the default titles, no signature and the header of the public pages of the product. `certificateBrand`: what they take from the brand, which is changed there.
  */
 export const knowledgeSettingsSchema = z
   .object({
@@ -245,6 +258,7 @@ export const knowledgeSettingsSchema = z
     sharesCertificates: z.boolean(),
     showsCompanyProgress: z.boolean(),
     certificate: certificateSettingsSchema,
+    certificateBrand: certificateBrandSchema,
     certificateAddress: z.object({ url: z.string(), forCustomers: z.boolean() }).meta({ id: 'CertificateAddress' }),
   })
   .meta({ id: 'KnowledgeSettings' });
@@ -335,9 +349,9 @@ const walked = { completedCount: z.int().min(0), finishedAt: instant.nullable(),
 const articleCount = wholeFromOne;
 export const academyPathSummarySchema = z.object({ id, title: z.string(), description: z.string(), articleCount, ...walked }).meta({ id: 'AcademyPathSummary' });
 export type AcademyPathSummary = z.infer<typeof academyPathSummarySchema>;
-/** `GET /v1/me/learning-paths/:id` (ADR-0170 §5): a path as the customer goes through it. The order of its articles guides them and blocks nothing. `certificateDesign` (§7): how the one it gives looks; `null` when it gives none. */
+/** `GET /v1/me/learning-paths/:id` (ADR-0170 §5): a path as the customer goes through it. The order of its articles guides them and blocks nothing. `certificateLook` (§7): how the one it gives looks; `null` when it gives none. */
 export const academyPathSchema = z
-  .object({ id, title: z.string(), description: z.string(), ...walked, certificateDesign: certificateDesignSchema.nullable(), articles: z.array(academyArticleSchema).min(1) })
+  .object({ id, title: z.string(), description: z.string(), ...walked, certificateLook: certificateLookSchema.nullable(), articles: z.array(academyArticleSchema).min(1) })
   .meta({ id: 'AcademyPath' });
 export type AcademyPath = z.infer<typeof academyPathSchema>;
 
@@ -478,13 +492,12 @@ export type AnswerExamRequest = z.infer<typeof answerExamRequestSchema>;
 const earned = { id, kind: examKindSchema, title: z.string(), academyName: z.string(), examNumber: wholeFromOne.nullable(), earnedOn: z.iso.date(), annulledAt: instant.nullable() };
 /** What a certificate is drawn with, besides what it says. */
 const drawn = {
-  logo: z.object({ light: z.string().nullable(), dark: z.string().nullable() }),
-  design: certificateDesignSchema,
+  ...look,
   signature: certificateSignatureSchema.nullable(),
   publicLink: z.object({ shared: z.boolean(), url: z.string().nullable() }).meta({ id: 'CertificatePublicLink' }).nullable(),
 };
 /**
- * `name`: the one it was issued with; before it is, what the product calls the person now; `null` without one. `logo`, `design`, `signature` and `publicLink`: as `CustomerCertificate` has them;
+ * `name`: the one it was issued with; before it is, what the product calls the person now; `null` without one. `design`, `brand`, `signature` and `publicLink`: as `CustomerCertificate` has them;
  * one that was never opened has the signature it would take, and is not shared.
  */
 export const offeredCertificateSchema = z.object({ ...earned, name: z.string().nullable(), ...drawn }).meta({ id: 'OfferedCertificate' });
@@ -494,7 +507,7 @@ export const offeredCertificateListSchema = z.object({ items: z.array(offeredCer
 export type OfferedCertificateList = z.infer<typeof offeredCertificateListSchema>;
 /**
  * `PUT /v1/me/certificates/:id`, `PUT .../name` and `PUT .../public-link`: a certificate as it was issued. `name`: that of the person. `currentName`: what their product calls them now; when it
- * is another one, the certificate can be issued again with it; `null` while it sends none. `logo`: the absolute public URL of that of the product for each theme. `design`: how its product has its
+ * is another one, the certificate can be issued again with it; `null` while it sends none. `design` and `brand`: how its product has its
  * certificates look now. `signature`: the one it was issued with; `null` without one, and once it was annulled. `publicLink`: whether the person made it public, and the address of its page
  * while it answers: `null` when they did and their product keeps them private now. The whole of it is `null` when there is nothing to decide: the product does not offer it, or the certificate
  * was annulled, and it is not public. `qr`: the QR code of `publicLink.url`, its side in modules and the dark ones as an SVG path, with no quiet zone; `null` while there is no address, and

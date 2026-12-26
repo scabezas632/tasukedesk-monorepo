@@ -16,6 +16,7 @@ import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-conte
 import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import { DEFAULT_PUBLIC_PAGE_APPEARANCE } from '../../../shared/kernel/public-page-appearance.js';
 import { Article } from '../../domain/article.js';
+import { certificateBrandOf } from '../../domain/certificate-brand.js';
 import { CertificateAnnulledError, CertificateLinkNotOfferedError, CertificateNameMissingError, CertificateNotFoundError, InvalidAnnulmentError } from '../../domain/certificate.errors.js';
 import { Certificate, CERTIFICATE_ANNULLED, CERTIFICATE_ISSUED, CERTIFICATE_REISSUED, CERTIFICATE_SHARED, CERTIFICATE_UNSHARED } from '../../domain/certificate.js';
 import { Exam } from '../../domain/exam.js';
@@ -36,6 +37,8 @@ const dojo = (role: 'AUTHOR' | 'EDITOR', productId = HELP): ActorRef => ({ type:
 const admin: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: EDITH, tenantAdmin: false, memberships: [{ productId: HELP, role: 'PRODUCT_ADMIN' }], teamIds: [] };
 
 const DESIGN = { header: 'band', frame: 'classic', medal: true, title: { es: 'Certificado', en: 'Certificate' } };
+const lookOf = (productId: string) => ({ ...DEFAULT_PUBLIC_PAGE_APPEARANCE, logo: { light: `https://api.example/${productId}.png`, dark: null } });
+const brandOf = (productId: string) => certificateBrandOf(lookOf(productId));
 
 /** ADR-0170 §7: the certificates as the person they are of has them, and as an editor annuls one. */
 describe('the certificates of a customer', () => {
@@ -71,7 +74,7 @@ describe('the certificates of a customer', () => {
       articles, paths, exams, progress, settings, certificates,
       customers: new FakeKnowledgeCustomers({ productIds: [HELP, BILLING], aliases: [] }),
       people: { namesOf: (contactIds) => Promise.resolve(new Map(contactIds.flatMap((contactId) => (names.has(contactId) ? [[contactId, { name: names.get(contactId) ?? '', company: null }] as const] : [])))) },
-      appearances: { appearanceOf: (productId) => Promise.resolve({ ...DEFAULT_PUBLIC_PAGE_APPEARANCE, logo: { light: `https://api.example/${productId}.png`, dark: null } }) },
+      appearances: { appearanceOf: (productId) => Promise.resolve(lookOf(productId)) },
       calendar: { timeZoneOf: (productId) => Promise.resolve(zones.get(productId) ?? 'UTC') },
       links: { codeFor: () => `code-${String(++drawn)}`, urlOf: (code) => `https://academia.example/${code}` },
       unitOfWork: new InMemoryUnitOfWork(),
@@ -136,7 +139,7 @@ describe('the certificates of a customer', () => {
       const keys = await article('Claves');
       await completed(keys);
       const walked = await path([keys]);
-      const drawn = { name: 'Ana Pérez', logo: { light: `https://api.example/${HELP}.png`, dark: null }, design: DESIGN, signature: null, publicLink: null };
+      const drawn = { name: 'Ana Pérez', brand: brandOf(HELP), design: DESIGN, signature: null, publicLink: null };
       expect(await list.execute({ actor: customer() })).toEqual([
         { id: walked, kind: 'PATH', title: 'Primeros pasos', academyName: 'Academia Libro de Obra', examNumber: null, earnedOn: '2027-01-03', annulledAt: null, ...drawn },
         { id: entered, kind: 'ARTICLE', title: 'Entrar a la obra', academyName: 'Academia Libro de Obra', examNumber: 2, earnedOn: '2027-01-02', annulledAt: null, ...drawn },
@@ -281,7 +284,7 @@ describe('the certificates of a customer', () => {
       const certificate = await opened(articleId.toUpperCase());
       expect(certificate).toEqual({
         id: articleId, kind: 'ARTICLE', title: 'Entrar a la obra', academyName: 'Academia Libro de Obra', examNumber: 2, earnedOn: '2027-01-02', annulledAt: null,
-        name: 'Ana Pérez', currentName: 'Ana Pérez', logo: { light: `https://api.example/${HELP}.png`, dark: null }, design: DESIGN, signature: null, issuedAt: at, publicLink: null,
+        name: 'Ana Pérez', currentName: 'Ana Pérez', brand: brandOf(HELP), design: DESIGN, signature: null, issuedAt: at, publicLink: null,
       });
       clock.advance({ minutes: 5 });
       expect(await opened(articleId)).toEqual(certificate);
@@ -301,7 +304,7 @@ describe('the certificates of a customer', () => {
       const articleId = await article('Emitir', BILLING);
       await examOf(articleId, { productId: BILLING });
       await passed(articleId, ANA, BILLING);
-      expect(await opened(articleId, ofGroup)).toMatchObject({ academyName: 'Escuela de facturas', earnedOn: '2027-01-03', logo: { light: `https://api.example/${BILLING}.png` } });
+      expect(await opened(articleId, ofGroup)).toMatchObject({ academyName: 'Escuela de facturas', earnedOn: '2027-01-03', brand: brandOf(BILLING) });
     });
 
     it('and keep the day they were given, though the product moves to another zone', async () => {

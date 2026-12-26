@@ -14,11 +14,12 @@ const dueOffer = { ...passedOffer, passedAt: null };
 const offered = (articleId = KEY, title = 'Cambiar la clave', completion: object | null = null) => ({ id: articleId, title, summary: 'Los pasos para cambiarla.', language: 'es', completion });
 const article = (overrides: object = {}) => ({ ...offered(KEY, 'Cambiar la clave', read), text: 'Abre tu perfil.', number: 4, exam: passedOffer, givesCertificate: true, videos: [], ...overrides });
 const design = { header: 'band', frame: 'classic', medal: true, title: { es: 'Certificado', en: 'Certificate' } };
+const brand = { logo: null as string | null, header: '#1e3a8a', headerInk: '#ffffff', accent: '#1e3a8a', ink: '#111827', soft: '#585d68' };
 const walked = { id: PATH, title: 'Primeros pasos', description: 'Lo que hay que saber.', completedCount: 2, finishedAt: DAY, exam: null, givesCertificate: true };
 const summary = (overrides: object = {}) => ({ ...walked, articleCount: 2, ...overrides });
-const path = (overrides: object = {}) => ({ ...walked, certificateDesign: design, articles: [offered(KEY, 'Cambiar la clave', read), offered(INVITE, 'Invitar a alguien', read)], ...overrides });
+const path = (overrides: object = {}) => ({ ...walked, certificateLook: { design, brand }, articles: [offered(KEY, 'Cambiar la clave', read), offered(INVITE, 'Invitar a alguien', read)], ...overrides });
 const home = (overrides: object = {}) => ({ name: 'Academia Obralia', paths: [summary()], current: null, sections: [{ id: ACCESS, label: 'Acceso', articleCount: 1 }], certificateCount: 2, companyProgress: false, ...overrides });
-const ofPath = { id: PATH, kind: 'PATH', title: 'Primeros pasos', academyName: 'Academia Obralia', examNumber: null as number | null, earnedOn: '2027-01-03', annulledAt: null as string | null, name: 'Ana Pérez' as string | null, logo: { light: null, dark: null }, design, signature: null, publicLink: null as object | null };
+const ofPath = { id: PATH, kind: 'PATH', title: 'Primeros pasos', academyName: 'Academia Obralia', examNumber: null as number | null, earnedOn: '2027-01-03', annulledAt: null as string | null, name: 'Ana Pérez' as string | null, design, brand, signature: null, publicLink: null as object | null };
 const ofArticle = { ...ofPath, id: KEY, kind: 'ARTICLE', title: 'Cambiar la clave', examNumber: 2, earnedOn: '2026-12-30' };
 const certificate = (overrides: object = {}) => ({ ...ofPath, currentName: 'Ana Pérez', issuedAt: DAY, qr: null, ...overrides });
 const exam = (overrides: object = {}) => ({
@@ -165,13 +166,10 @@ describe('<tasuke-academy>: the certificates', () => {
       expect(said(element).at(-1)).toBe('3 ene 2027');
     });
 
-    it('carries the logo of the product, one for each theme, which says nothing the name beside it does not', async () => {
-      const [light, dark] = ['https://desk.example.test/v1/widget/logos/a/1', 'https://desk.example.test/v1/widget/logos/a/2'];
-      const pictures = (element: Element) => [...(part(element, 'certificate-logo')?.querySelectorAll('img') ?? [])].map((image) => [image.className, image.getAttribute('src'), image.getAttribute('alt')]);
-      const both = await seeing({ [OPEN]: respond.json(certificate({ logo: { light, dark } })) });
-      expect(pictures(both.element)).toEqual([['logo-light', light, ''], ['logo-dark', dark, '']]);
-      const one = await seeing({ [OPEN]: respond.json(certificate({ logo: { light, dark: light } })) });
-      expect(pictures(one.element)).toEqual([['', light, '']]);
+    it('carries the logo of the product, which says nothing the name beside it does not', async () => {
+      const logo = 'https://desk.example.test/v1/widget/logos/a/1';
+      const { element } = await seeing({ [OPEN]: respond.json(certificate({ brand: { ...brand, logo } })) });
+      expect([...(part(element, 'certificate-logo')?.querySelectorAll('img') ?? [])].map((image) => [image.getAttribute('src'), image.getAttribute('alt')])).toEqual([[logo, '']]);
       const none = await seeing();
       expect(part(none.element, 'certificate-logo')).toBeNull();
     });

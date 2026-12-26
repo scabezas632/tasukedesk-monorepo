@@ -349,11 +349,12 @@ for (const [device, viewport] of Object.entries({ ...viewports, narrow: { width:
       await expect(part('certificate-button')).toHaveCount(2);
       await shoot('list');
 
-      await page.route('**/logos/*', (route: Route) => route.fulfill({ status: 200, contentType: 'image/svg+xml', body: route.request().url().endsWith('dark') ? wordmark('#12172b', '#12172b') : wordmark('#ffffff', '#ffffff') }));
+      await page.route('**/logos/*', (route: Route) => route.fulfill({ status: 200, contentType: 'image/svg+xml', body: wordmark('#ffffff', '#ffffff') }));
       await page.route('**/v1/me/certificates/**', async (route: Route) => {
         const { origin } = new URL(page.url());
         const answered = await route.fetch();
-        return route.fulfill({ response: answered, json: { ...((await answered.json()) as object), logo: { light: `${origin}/logos/light`, dark: `${origin}/logos/dark` } } });
+        const certificate = (await answered.json()) as { readonly brand: object };
+        return route.fulfill({ response: answered, json: { ...certificate, brand: { ...certificate.brand, logo: `${origin}/logos/light` } } });
       });
       await open(`&name=${encodeURIComponent('María José Fernández Ossandón')}`);
       await seeMine();
