@@ -145,6 +145,7 @@ onUpdated(() => {
           class="catalog__actions catalog__actions--end"
         >
           <UiButton
+            class="catalog__wide"
             variant="quiet"
             data-part="edit-group"
             @click="groupDialog = { group }"
@@ -170,6 +171,14 @@ onUpdated(() => {
             </template>
             <template #default="{ choose }">
               <div class="menu__items">
+                <UiButton
+                  class="catalog__phone"
+                  variant="quiet"
+                  data-part="edit-group-item"
+                  @click="choose(() => (groupDialog = { group }))"
+                >
+                  {{ t('shirase.components.editGroup') }}
+                </UiButton>
                 <UiButton
                   v-if="at > 0"
                   variant="quiet"
@@ -352,5 +361,24 @@ onUpdated(() => {
   padding: var(--space-2) var(--space-3);
   font-size: var(--text-sm);
   color: var(--color-ink-muted);
+}
+
+@media (min-width: 48rem) {
+  .catalog .catalog__phone {
+    display: none;
+  }
+}
+
+/* A phone: one line with what is done most, starting where the texts start, and the menu, in the column of the ones of the rows, with the rest. */
+@media (max-width: 47.99rem) {
+  .catalog .catalog__wide {
+    display: none;
+  }
+
+  .catalog__actions--end {
+    flex: 1 1 100%;
+    justify-content: space-between;
+    margin-inline-start: calc(var(--space-4) * -1);
+  }
 }
 </style>

@@ -22,6 +22,11 @@ describe('where a group or a component is seen (ADR-0173 §3)', () => {
     expect(seenIn(only(gone), widgets)).toEqual({ kind: 'SOME', names: [undefined] });
     expect(widgetChoices(widgets, only(gone)).map((choice) => [choice.key, choice.name])).toEqual([[widgetKey(ibuilder), 'iBuilder'], [widgetKey(agilice), 'Agilice'], [widgetKey(gone), undefined]]);
   });
+
+  it('names the products of a widget only when they say more than its name', () => {
+    const own = { kind: 'PRODUCT' as const, id: 'p3', name: 'Tasuke', products: ['Tasuke'] };
+    expect(widgetChoices([...widgets, own]).map((choice) => choice.products)).toEqual([['Mesa de Ayuda', 'Tecnología'], ['Soporte Agilice'], []]);
+  });
 });
 
 describe('the question of who sees it (ADR-0173 §3)', () => {

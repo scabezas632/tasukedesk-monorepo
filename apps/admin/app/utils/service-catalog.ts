@@ -24,7 +24,8 @@ export interface WidgetChoice {
 
 /** The widgets to tick: those of the organization, then the stored or ticked ones it no longer lists, which stay in sight until they are unticked and saved. */
 export function widgetChoices(widgets: readonly CatalogWidget[], stored?: ComponentVisibility, selected: readonly string[] = []): WidgetChoice[] {
-  const listed = widgets.map((widget) => ({ key: widgetKey(widget), name: widget.name, products: widget.products }));
+  // The widget of one product carries its name: naming the product again says nothing.
+  const listed = widgets.map((widget) => ({ key: widgetKey(widget), name: widget.name, products: widget.products.every((product) => product === widget.name) ? [] : widget.products }));
   const kept = new Set([...(stored?.kind === 'SOME' ? stored.widgets.map(widgetKey) : []), ...selected]);
   return [...listed, ...[...kept].filter((key) => !listed.some((choice) => choice.key === key)).map((key) => ({ key, products: [] }))];
 }

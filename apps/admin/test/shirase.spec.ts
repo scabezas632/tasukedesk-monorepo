@@ -47,6 +47,8 @@ test('who works in Desk goes to Shirase and comes back to the same product @crit
   await change(page, 'desk', 'shirase');
   await expect(title(page)).toBeVisible();
   await expect(productInUse(page)).toHaveCount(0);
+  const [name, chevron] = await Promise.all([brand(page, 'shirase').locator('.apps__current').boundingBox(), brand(page, 'shirase').locator('.apps__chevron').boundingBox()]);
+  expect(chevron!.x, 'the longest name leaves the chevron its room').toBeGreaterThanOrEqual(name!.x + name!.width - 4);
   await brand(page, 'shirase').click();
   await expect(page.getByRole('navigation', { name: message('shell.applications.label') })).toContainText(message('shell.applications.stays', { product: `Producto ${world.prefix}` }));
   await page.locator('[data-part="application-desk"]').click();

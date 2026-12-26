@@ -84,6 +84,12 @@ describe('the components of an organization', () => {
 });
 
 describe('reordering', () => {
+  it('offers «Editar grupo» in the menu too, for the screens where the button does not fit', async () => {
+    const { wrapper } = make();
+    await pick(wrapper, group(wrapper, 'IConstruye'), 'group-menu', 'edit-group-item');
+    expect((dialog(wrapper).get('input.field__control').element as HTMLInputElement).value).toBe('IConstruye');
+  });
+
   it('moves a group or a component a place from its menu, offering only the moves there are, and says where it went', async () => {
     const { wrapper, submit } = make();
     await component(wrapper, 'Ingreso').get('[data-part="component-menu"]').trigger('click');

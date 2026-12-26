@@ -119,7 +119,7 @@ function onFocusOut(event: FocusEvent): void {
 
 .apps :deep(.apps__trigger) {
   min-height: 3.25rem;
-  padding-inline: var(--space-2);
+  padding-inline: var(--space-1);
   font-family: var(--font-title);
   line-height: var(--leading-tight);
   text-align: start;
@@ -136,9 +136,10 @@ function onFocusOut(event: FocusEvent): void {
   background: var(--color-rail-current);
 }
 
+/* As wide as leaves room in the rail for the longest name, «Shirase», beside the bell. */
 .apps__mark {
   flex: none;
-  width: 2.5rem;
+  width: 2rem;
   height: auto;
 }
 
@@ -156,18 +157,19 @@ function onFocusOut(event: FocusEvent): void {
 .apps__current {
   font-size: var(--text-md);
   font-weight: 800;
+  white-space: nowrap;
 }
 
+/* Its drawing has a margin of its own. */
 .apps__chevron {
+  flex: none;
+  margin-inline: calc(var(--space-1) * -1);
   color: var(--color-rail-muted);
 }
 
 .apps--bar :deep(.apps__trigger) {
   min-height: var(--tap);
-}
-
-.apps--bar .apps__mark {
-  width: 2rem;
+  padding-inline: var(--space-2);
 }
 
 /* The panel lies on a layer of its own, white in the indigo rail: it takes the page's ink and focus ring, not the rail's. */
