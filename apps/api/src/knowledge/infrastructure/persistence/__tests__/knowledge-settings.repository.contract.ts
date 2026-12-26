@@ -34,11 +34,22 @@ export function knowledgeSettingsContract(make: () => Promise<KnowledgeSettingsW
     const settings = await world.settings.of(PRODUCT.toUpperCase());
     expectOk(settings.change({ suggestsArticles: true, academyName: 'Academia iBuilder', academyUrl: 'https://app.example.com/academia', sharesCertificates: true, showsCompanyProgress: true }, ctx()));
     expectOk(await world.settings.save(settings));
-    expect((await world.settings.of(PRODUCT)).toSnapshot()).toEqual({ productId: PRODUCT, version: 1, suggestsArticles: true, academyName: 'Academia iBuilder', academyUrl: 'https://app.example.com/academia', sharesCertificates: true, showsCompanyProgress: true, updatedAt: new Date('2026-12-24T12:00:00.000Z'), updatedBy: ANA });
+    expect((await world.settings.of(PRODUCT)).toSnapshot()).toEqual({ productId: PRODUCT, version: 1, suggestsArticles: true, academyName: 'Academia iBuilder', academyUrl: 'https://app.example.com/academia', sharesCertificates: true, showsCompanyProgress: true, certificate: null, updatedAt: new Date('2026-12-24T12:00:00.000Z'), updatedBy: ANA });
     expect((await world.settings.of(OTHER_PRODUCT)).values).toEqual({ suggestsArticles: false, academyName: null, academyUrl: null, sharesCertificates: false, showsCompanyProgress: false });
     expect((await world.settings.of('nada')).values.suggestsArticles).toBe(false);
     expect(await inTenant(OTHER_TENANT_ID, async () => (await world.settings.of(PRODUCT)).values.suggestsArticles)).toBe(false);
     expect(await world.events()).toEqual([{ type: KNOWLEDGE_SETTINGS_CHANGED, payload: { productId: PRODUCT, keys: ['suggestsArticles', 'academyName', 'academyUrl', 'sharesCertificates', 'showsCompanyProgress'], suggestsArticles: true, sharesCertificates: true, showsCompanyProgress: true } }]);
+  });
+
+  it('keeps the design of the certificates of who customised it, with its blanks, and none for who did not', async () => {
+    const certificate = { header: 'logo', frame: 'plain', medal: false, title: { es: 'Diploma', en: '' }, signature: { name: 'Elena Prado', role: '' } } as const;
+    for (const signature of [certificate.signature, null]) {
+      const settings = await world.settings.of(PRODUCT);
+      expectOk(settings.change({ certificate: { ...certificate, signature } }, ctx()));
+      expectOk(await world.settings.save(settings));
+      expect((await world.settings.of(PRODUCT)).certificate).toEqual({ ...certificate, signature });
+    }
+    expect((await world.settings.of(OTHER_PRODUCT)).certificate).toBeNull();
   });
 
   it('tells the names of the academies that have one', async () => {

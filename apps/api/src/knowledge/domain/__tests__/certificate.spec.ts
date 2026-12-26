@@ -21,7 +21,7 @@ const ctx = (actor: ActorRef = customer) => contexts.create({ actor, correlation
 
 const passedOn = new Date('2027-01-03T12:00:00.000Z');
 const facts = (overrides: Partial<CertificateFacts> = {}): CertificateFacts => ({
-  productId: PRODUCT, contactId: ANA, kind: 'ARTICLE', subjectId: ARTICLE, name: 'Ana Pérez', title: 'Entrar a la obra', academyName: 'Academia Libro de Obra', examNumber: 2, earnedAt: passedOn, earnedOn: '2027-01-03', ...overrides,
+  productId: PRODUCT, contactId: ANA, kind: 'ARTICLE', subjectId: ARTICLE, name: 'Ana Pérez', title: 'Entrar a la obra', academyName: 'Academia Libro de Obra', examNumber: 2, earnedAt: passedOn, earnedOn: '2027-01-03', signature: null, ...overrides,
 });
 const issued = (overrides: Partial<CertificateFacts> = {}): Certificate => {
   const certificate = expectOk(Certificate.issue(facts(overrides), ctx()));

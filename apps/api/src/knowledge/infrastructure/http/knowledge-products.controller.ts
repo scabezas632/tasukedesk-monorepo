@@ -90,20 +90,20 @@ export class KnowledgeProductsController {
 
   /**
    * What the product decided of its academy (ADR-0170 §4, §7, §8), for who administers it. The suggestions and the public certificates are off, and the academy has neither name nor page, until
-   * they say otherwise. With it, where the public certificates are.
+   * they say otherwise. The design of the certificates comes resolved: the default one, with the header of the public pages, while they customised none. With it, where the public certificates are.
    */
   @Get(':productId/settings')
   @UseGuards(AgentAuthGuard)
   @ApiOk(knowledgeSettingsSchema)
   @ApiProblems(401, 403, 500)
   async settings(@Param({ schema: productPath }) path: ProductPath, @CurrentActor() actor: AgentActorRef): Promise<KnowledgeSettings> {
-    const { certificateAddress, ...values } = orProblem(await this.getSettings.execute({ actor, productId: path.productId }));
-    return { ...values, certificateAddress: { ...certificateAddress } };
+    const { certificate, certificateAddress, ...values } = orProblem(await this.getSettings.execute({ actor, productId: path.productId }));
+    return { ...values, certificate: { ...certificate, title: { ...certificate.title }, signature: certificate.signature === null ? null : { ...certificate.signature } }, certificateAddress: { ...certificateAddress } };
   }
 
   /**
    * Whoever administers the product turns «Sugerir artículos en el widget» on and off, which the open widgets take with the next form they read, names its academy, says in which of its
-   * pages it is, and turns «Certificados con enlace público» on and off: off, no public certificate answers, and on again those their person left public do. Only what is sent changes. A name that is too long, or of several lines, and an address that is not `https` are a 422 `INVALID_KNOWLEDGE_SETTINGS`.
+   * pages it is, and turns «Certificados con enlace público» on and off: off, no public certificate answers, and on again those their person left public do. `certificate` (§7) replaces the whole design of its certificates, also of those already given; each keeps its signature. Only what is sent changes. A name, a title or a text of the signature that is too long or of several lines, a role without a name, and an address that is not `https` are a 422 `INVALID_KNOWLEDGE_SETTINGS`.
    */
   @Patch(':productId/settings')
   @HttpCode(204)

@@ -17,14 +17,17 @@ import { showingCompanyTo } from './company-progress.js';
 import { heldBy } from './customer-certificates.js';
 import { inAcademy, offeredPaths, progressOf } from './customer-paths.js';
 import type { AcademyArticle, CustomerPathView, OfferedPath } from './customer-paths.js';
+import { certificateDesignOf } from './given-certificate.js';
 import type { ArticleSearch, QuotedArticle } from './ports/article-search.js';
+import type { KnowledgeAppearanceDirectory } from './ports/knowledge-appearance.directory.js';
 import type { KnowledgeCustomerSource } from './ports/knowledge-customer.source.js';
 import type { KnowledgeTopicDirectory } from './ports/knowledge-topic.directory.js';
 import type { LearningProgressStore } from './ports/learning-progress.store.js';
 
 export interface AcademyDeps {
   readonly articles: Pick<ArticleRepository, 'listPublished'>;
-  readonly settings: Pick<KnowledgeSettingsRepository, 'academyNames' | 'showingCompanyProgress'>;
+  readonly settings: Pick<KnowledgeSettingsRepository, 'academyNames' | 'of' | 'showingCompanyProgress'>;
+  readonly appearances: KnowledgeAppearanceDirectory;
   readonly customers: Pick<KnowledgeCustomerSource, 'academyOf'>;
   readonly topics: KnowledgeTopicDirectory;
   readonly paths: Pick<LearningPathRepository, 'listPublished'>;
@@ -68,9 +71,16 @@ export class GetAcademy {
       showingCompanyTo(this.deps.settings, actor, productIds),
     ]);
     const giving = { names, articles: new Map([...libraries].map(([id, { articles }]) => [id, articles])), certifying, paths, exams };
+    const offered = offeredPaths(giving, progress);
+    let current: CustomerPathView | null = null;
+    if (offered.current !== null) {
+      const { productId: of, ...path } = offered.current;
+      current = { ...path, certificateDesign: await certificateDesignOf(this.deps, of, path.givesCertificate) };
+    }
     return {
       name: productId === undefined ? null : (names.get(productId) ?? null),
-      ...offeredPaths(giving, progress),
+      paths: offered.paths,
+      current,
       sections: sectionsOf(libraries, academy).map(({ id, label, shelves }) => ({ id, label, articleCount: articlesOn(shelves).length })),
       certificateCount: heldBy(issued, earnedCertificates(giving, progress)).length,
       companyProgress: showingCompany.length > 0,

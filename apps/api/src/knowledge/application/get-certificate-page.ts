@@ -3,6 +3,8 @@ import type { PublicPageAppearance } from '../../shared/kernel/public-page-appea
 import { publicPageLocaleOf } from '../../shared/kernel/public-page-locale.js';
 import type { CustomerLanguage } from '../../shared/kernel/reply-settings.js';
 import type { CertificateRepository } from '../domain/certificate.repository.js';
+import { designOf } from '../domain/certificate-design.js';
+import type { CertificateDesign, CertificateSettings, CertificateSignature } from '../domain/certificate-design.js';
 import type { CertificateFacts, CertificateSnapshot } from '../domain/certificate.js';
 import type { KnowledgeSettingsRepository } from '../domain/knowledge-settings.repository.js';
 import type { CertificateLinks } from './ports/certificate-links.js';
@@ -14,6 +16,10 @@ export interface PublicCertificate extends Pick<CertificateFacts, 'kind' | 'titl
   /** `null` once it is annulled: the page says so, and no longer whose it was. */
   readonly name: string | null;
   readonly annulledAt: Date | null;
+  /** How its product has its certificates look now, also the ones it gave before. */
+  readonly design: CertificateDesign;
+  /** The one it was issued with; `null` without one, and once annulled. */
+  readonly signature: CertificateSignature | null;
   /** The address of the page. */
   readonly url: string;
 }
@@ -50,20 +56,26 @@ export class GetCertificatePage {
     const locale = publicPageLocaleOf(acceptLanguage);
     const found = code === undefined ? undefined : await this.publicOne(code);
     if (code === undefined || found === undefined) return { locale, certificate: null, appearance: DEFAULT_PUBLIC_PAGE_APPEARANCE };
-    const { kind, title, academyName, examNumber, earnedOn, name, annulment, productId } = found;
+    const { certificate, design } = found;
+    const { kind, title, academyName, examNumber, earnedOn, name, annulment, signature, productId } = certificate;
+    const appearance = await this.deps.appearances.appearanceOf(productId);
+    const valid = annulment === null;
     return {
       locale,
-      certificate: { kind, title, academyName, examNumber, earnedOn, name: annulment === null ? name : null, annulledAt: annulment?.at ?? null, url: this.deps.links.urlOf(code) },
-      appearance: await this.deps.appearances.appearanceOf(productId),
+      certificate: {
+        kind, title, academyName, examNumber, earnedOn, name: valid ? name : null, annulledAt: annulment?.at ?? null,
+        design: designOf(design, appearance.header), signature: valid ? signature : null, url: this.deps.links.urlOf(code),
+      },
+      appearance,
     };
   }
 
-  private async publicOne(code: string): Promise<CertificateSnapshot | undefined> {
+  private async publicOne(code: string): Promise<{ readonly certificate: CertificateSnapshot; readonly design: CertificateSettings | null } | undefined> {
     const found = await this.deps.certificates.findByCode(code);
     if (found.isNone()) return undefined;
     const certificate = found.unwrap().toSnapshot();
     if (certificate.link?.shared !== true) return undefined;
-    const [{ values }, [product]] = await Promise.all([this.deps.settings.of(certificate.productId), this.deps.products.findMany([certificate.productId])]);
-    return values.sharesCertificates && product?.active === true ? certificate : undefined;
+    const [settings, [product]] = await Promise.all([this.deps.settings.of(certificate.productId), this.deps.products.findMany([certificate.productId])]);
+    return settings.values.sharesCertificates && product?.active === true ? { certificate, design: settings.certificate } : undefined;
   }
 }

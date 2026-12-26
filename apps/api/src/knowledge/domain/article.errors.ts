@@ -42,12 +42,15 @@ export class AcademySectionNotFoundError extends DomainError {
   }
 }
 
+/** What of the settings can be written wrong. */
+export type KnowledgeSettingsField = 'academyName' | 'academyUrl' | 'certificate.title.es' | 'certificate.title.en' | 'certificate.signature.name' | 'certificate.signature.role';
+
 /** ADR-0170 §8: what a product decides of its academy breaks a rule. Names the field and a fixed reason, never what was written. */
 export class InvalidKnowledgeSettingsError extends DomainError {
   readonly code = 'INVALID_KNOWLEDGE_SETTINGS';
   constructor(
-    readonly field: 'academyName' | 'academyUrl',
-    readonly reason: 'TOO_LONG' | 'INVALID',
+    readonly field: KnowledgeSettingsField,
+    readonly reason: 'TOO_LONG' | 'INVALID' | 'REQUIRED',
   ) {
     super(`Invalid settings: ${field} (${reason})`, { problemField: { field, reason } });
   }

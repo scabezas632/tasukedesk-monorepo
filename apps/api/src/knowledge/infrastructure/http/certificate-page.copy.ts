@@ -2,7 +2,6 @@ import type { CustomerLanguage } from '../../../shared/kernel/reply-settings.js'
 
 /** The words of the public page of a certificate (ADR-0170 §7), for anybody who opens its link: most of them know neither the product nor its academy. */
 export interface CertificatePageCopy {
-  readonly certificate: string;
   readonly annulledCertificate: string;
   /** The title of the page, also where the link is shared. */
   readonly titled: (certificate: string, achieved: string) => string;
@@ -21,9 +20,9 @@ export interface CertificatePageCopy {
   readonly date: string;
   readonly issuer: string;
   readonly stamp: string;
-  /** Beside the code, in two parts: a phone writes each on its line. */
+  /** Beside the code, in two parts: a phone writes each on its line. The address goes after the second. */
   readonly check: string;
-  readonly checkAt: (host: string) => string;
+  readonly at: string;
   /** What does not answer, and what to do about it, in order: never why. */
   readonly unavailableTitle: string;
   readonly unavailableSteps: readonly string[];
@@ -31,7 +30,6 @@ export interface CertificatePageCopy {
 
 const COPY: Readonly<Record<CustomerLanguage, CertificatePageCopy>> = {
   es: {
-    certificate: 'Certificado',
     annulledCertificate: 'Certificado anulado',
     titled: (certificate, achieved) => `${certificate}: ${achieved}`,
     authentic: 'Es auténtico y sigue vigente',
@@ -47,12 +45,11 @@ const COPY: Readonly<Record<CustomerLanguage, CertificatePageCopy>> = {
     issuer: 'Emisor',
     stamp: 'Anulado',
     check: 'Comprueba que es auténtico',
-    checkAt: (host) => `en ${host}`,
+    at: 'en',
     unavailableTitle: 'Este certificado no está disponible',
     unavailableSteps: ['Revisa que el enlace esté completo.', 'Si está bien, pregúntale a quien te lo compartió: puede que ya no sea público.'],
   },
   en: {
-    certificate: 'Certificate',
     annulledCertificate: 'Annulled certificate',
     titled: (certificate, achieved) => `${certificate}: ${achieved}`,
     authentic: 'It is authentic and still valid',
@@ -68,7 +65,7 @@ const COPY: Readonly<Record<CustomerLanguage, CertificatePageCopy>> = {
     issuer: 'Issued by',
     stamp: 'Annulled',
     check: 'Check that it is authentic',
-    checkAt: (host) => `at ${host}`,
+    at: 'at',
     unavailableTitle: 'This certificate is not available',
     unavailableSteps: ['Check that the link is complete.', 'If it is, ask whoever shared it with you: it may no longer be public.'],
   },

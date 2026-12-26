@@ -13,11 +13,12 @@ const passedOffer = { questionCount: 1, passMark: 80, passedAt: DAY as string | 
 const dueOffer = { ...passedOffer, passedAt: null };
 const offered = (articleId = KEY, title = 'Cambiar la clave', completion: object | null = null) => ({ id: articleId, title, summary: 'Los pasos para cambiarla.', language: 'es', completion });
 const article = (overrides: object = {}) => ({ ...offered(KEY, 'Cambiar la clave', read), text: 'Abre tu perfil.', number: 4, exam: passedOffer, givesCertificate: true, videos: [], ...overrides });
+const design = { header: 'band', frame: 'classic', medal: true, title: { es: 'Certificado', en: 'Certificate' } };
 const walked = { id: PATH, title: 'Primeros pasos', description: 'Lo que hay que saber.', completedCount: 2, finishedAt: DAY, exam: null, givesCertificate: true };
 const summary = (overrides: object = {}) => ({ ...walked, articleCount: 2, ...overrides });
-const path = (overrides: object = {}) => ({ ...walked, articles: [offered(KEY, 'Cambiar la clave', read), offered(INVITE, 'Invitar a alguien', read)], ...overrides });
+const path = (overrides: object = {}) => ({ ...walked, certificateDesign: design, articles: [offered(KEY, 'Cambiar la clave', read), offered(INVITE, 'Invitar a alguien', read)], ...overrides });
 const home = (overrides: object = {}) => ({ name: 'Academia Obralia', paths: [summary()], current: null, sections: [{ id: ACCESS, label: 'Acceso', articleCount: 1 }], certificateCount: 2, companyProgress: false, ...overrides });
-const ofPath = { id: PATH, kind: 'PATH', title: 'Primeros pasos', academyName: 'Academia Obralia', examNumber: null as number | null, earnedOn: '2027-01-03', annulledAt: null as string | null, name: 'Ana Pérez' as string | null, logo: { light: null, dark: null }, publicLink: null as object | null };
+const ofPath = { id: PATH, kind: 'PATH', title: 'Primeros pasos', academyName: 'Academia Obralia', examNumber: null as number | null, earnedOn: '2027-01-03', annulledAt: null as string | null, name: 'Ana Pérez' as string | null, logo: { light: null, dark: null }, design, signature: null, publicLink: null as object | null };
 const ofArticle = { ...ofPath, id: KEY, kind: 'ARTICLE', title: 'Cambiar la clave', examNumber: 2, earnedOn: '2026-12-30' };
 const certificate = (overrides: object = {}) => ({ ...ofPath, currentName: 'Ana Pérez', issuedAt: DAY, qr: null, ...overrides });
 const exam = (overrides: object = {}) => ({

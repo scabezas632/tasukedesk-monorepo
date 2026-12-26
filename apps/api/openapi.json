@@ -96,6 +96,14 @@
             "minItems": 1,
             "type": "array"
           },
+          "certificateDesign": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CertificateDesign"
+              }
+            ],
+            "nullable": true
+          },
           "completedCount": {
             "maximum": 9007199254740991,
             "minimum": 0,
@@ -138,6 +146,7 @@
           "finishedAt",
           "exam",
           "givesCertificate",
+          "certificateDesign",
           "articles"
         ],
         "type": "object"
@@ -5285,6 +5294,38 @@
         ],
         "type": "object"
       },
+      "CertificateDesign": {
+        "additionalProperties": false,
+        "properties": {
+          "frame": {
+            "$ref": "#/components/schemas/CertificateFrame"
+          },
+          "header": {
+            "$ref": "#/components/schemas/PublicPageHeader"
+          },
+          "medal": {
+            "type": "boolean"
+          },
+          "title": {
+            "$ref": "#/components/schemas/CertificateTitle"
+          }
+        },
+        "required": [
+          "header",
+          "frame",
+          "medal",
+          "title"
+        ],
+        "type": "object"
+      },
+      "CertificateFrame": {
+        "enum": [
+          "classic",
+          "plain",
+          "none"
+        ],
+        "type": "string"
+      },
       "CertificatePublicLink": {
         "additionalProperties": false,
         "properties": {
@@ -5317,6 +5358,71 @@
         "required": [
           "size",
           "path"
+        ],
+        "type": "object"
+      },
+      "CertificateSettings": {
+        "additionalProperties": false,
+        "properties": {
+          "frame": {
+            "$ref": "#/components/schemas/CertificateFrame"
+          },
+          "header": {
+            "$ref": "#/components/schemas/PublicPageHeader"
+          },
+          "medal": {
+            "type": "boolean"
+          },
+          "signature": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CertificateSignature"
+              }
+            ],
+            "nullable": true
+          },
+          "title": {
+            "$ref": "#/components/schemas/CertificateTitle"
+          }
+        },
+        "required": [
+          "header",
+          "frame",
+          "medal",
+          "title",
+          "signature"
+        ],
+        "type": "object"
+      },
+      "CertificateSignature": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "role"
+        ],
+        "type": "object"
+      },
+      "CertificateTitle": {
+        "additionalProperties": false,
+        "properties": {
+          "en": {
+            "type": "string"
+          },
+          "es": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "es",
+          "en"
         ],
         "type": "object"
       },
@@ -5439,6 +5545,65 @@
             "maxLength": 2000,
             "nullable": true,
             "type": "string"
+          },
+          "certificate": {
+            "additionalProperties": false,
+            "properties": {
+              "frame": {
+                "$ref": "#/components/schemas/CertificateFrame"
+              },
+              "header": {
+                "$ref": "#/components/schemas/PublicPageHeader"
+              },
+              "medal": {
+                "type": "boolean"
+              },
+              "signature": {
+                "additionalProperties": false,
+                "nullable": true,
+                "properties": {
+                  "name": {
+                    "maxLength": 320,
+                    "type": "string"
+                  },
+                  "role": {
+                    "maxLength": 320,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "role"
+                ],
+                "type": "object"
+              },
+              "title": {
+                "additionalProperties": false,
+                "properties": {
+                  "en": {
+                    "maxLength": 160,
+                    "type": "string"
+                  },
+                  "es": {
+                    "maxLength": 160,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "es",
+                  "en"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "header",
+              "frame",
+              "medal",
+              "title",
+              "signature"
+            ],
+            "type": "object"
           },
           "sharesCertificates": {
             "type": "boolean"
@@ -8954,6 +9119,9 @@
             "nullable": true,
             "type": "string"
           },
+          "design": {
+            "$ref": "#/components/schemas/CertificateDesign"
+          },
           "earnedOn": {
             "format": "date",
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
@@ -9019,6 +9187,14 @@
             ],
             "nullable": true
           },
+          "signature": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CertificateSignature"
+              }
+            ],
+            "nullable": true
+          },
           "title": {
             "type": "string"
           }
@@ -9032,6 +9208,8 @@
           "earnedOn",
           "annulledAt",
           "logo",
+          "design",
+          "signature",
           "publicLink",
           "name",
           "currentName",
@@ -12017,6 +12195,9 @@
             "nullable": true,
             "type": "string"
           },
+          "certificate": {
+            "$ref": "#/components/schemas/CertificateSettings"
+          },
           "certificateAddress": {
             "$ref": "#/components/schemas/CertificateAddress"
           },
@@ -12036,6 +12217,7 @@
           "academyUrl",
           "sharesCertificates",
           "showsCompanyProgress",
+          "certificate",
           "certificateAddress"
         ],
         "type": "object"
@@ -13948,6 +14130,9 @@
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
             "type": "string"
           },
+          "design": {
+            "$ref": "#/components/schemas/CertificateDesign"
+          },
           "earnedOn": {
             "format": "date",
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
@@ -14001,6 +14186,14 @@
             ],
             "nullable": true
           },
+          "signature": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CertificateSignature"
+              }
+            ],
+            "nullable": true
+          },
           "title": {
             "type": "string"
           }
@@ -14015,6 +14208,8 @@
           "annulledAt",
           "name",
           "logo",
+          "design",
+          "signature",
           "publicLink"
         ],
         "type": "object"

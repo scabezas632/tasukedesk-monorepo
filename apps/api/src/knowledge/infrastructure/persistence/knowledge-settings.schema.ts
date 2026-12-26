@@ -1,4 +1,5 @@
 import { Schema } from 'mongoose';
+import type { CertificateSettings } from '../../domain/certificate-design.js';
 import type { VersionedDoc } from '../../../shared/infrastructure/persistence/aggregate-writer.js';
 import type { Binary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 
@@ -16,9 +17,23 @@ export interface KnowledgeSettingsDoc extends VersionedDoc {
   sharesCertificates: boolean;
   /** Absent in what was kept before a company could see anything, which reads as off. */
   showsCompanyProgress?: boolean;
+  /** ADR-0170 §7: the design of its certificates; absent or `null` while nobody customised it. */
+  certificate?: CertificateSettings | null;
   updatedAt: Date;
   updatedBy: Binary | null;
 }
+
+const written = { type: String, default: '' } as const;
+const certificate = new Schema(
+  {
+    header: { type: String, required: true },
+    frame: { type: String, required: true },
+    medal: { type: Boolean, required: true },
+    title: { type: new Schema({ es: written, en: written }, { _id: false }), required: true },
+    signature: { type: new Schema({ name: written, role: written }, { _id: false }), default: null },
+  },
+  { _id: false },
+);
 
 export const KnowledgeSettingsSchema = new Schema<KnowledgeSettingsDoc>(
   {
@@ -30,6 +45,7 @@ export const KnowledgeSettingsSchema = new Schema<KnowledgeSettingsDoc>(
     academyUrl: { type: String, default: null },
     sharesCertificates: { type: Boolean, required: true },
     showsCompanyProgress: { type: Boolean },
+    certificate: { type: certificate, default: null },
     updatedAt: { type: Date, required: true },
     updatedBy: { type: Schema.Types.UUID, default: null },
   },

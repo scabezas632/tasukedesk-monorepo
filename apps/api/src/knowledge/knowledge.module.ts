@@ -217,8 +217,9 @@ const browsing = <T>(useCase: Type<T> & (new (deps: AcademyDeps) => T)): Factory
     exams: ExamRepository,
     progress: LearningProgressStore,
     certificates: CertificateRepository,
-  ) => new useCase({ articles, settings, customers, topics, paths, exams, progress, certificates }),
-  inject: [ARTICLE_REPOSITORY, KNOWLEDGE_SETTINGS_REPOSITORY, KNOWLEDGE_CUSTOMER_SOURCE, KNOWLEDGE_TOPIC_DIRECTORY, LEARNING_PATH_REPOSITORY, EXAM_REPOSITORY, LEARNING_PROGRESS_STORE, CERTIFICATE_REPOSITORY],
+    appearances: KnowledgeAppearanceDirectory,
+  ) => new useCase({ articles, settings, customers, topics, paths, exams, progress, certificates, appearances }),
+  inject: [ARTICLE_REPOSITORY, KNOWLEDGE_SETTINGS_REPOSITORY, KNOWLEDGE_CUSTOMER_SOURCE, KNOWLEDGE_TOPIC_DIRECTORY, LEARNING_PATH_REPOSITORY, EXAM_REPOSITORY, LEARNING_PROGRESS_STORE, CERTIFICATE_REPOSITORY, KNOWLEDGE_APPEARANCE_DIRECTORY],
 });
 
 const examining = <T>(useCase: Type<T> & (new (deps: AnswerExamDeps) => T)): FactoryProvider<T> => ({
@@ -389,13 +390,14 @@ class KnowledgeHandlerRegistration implements OnModuleInit {
     },
     {
       provide: GetKnowledgeSettings,
-      useFactory: (settings: KnowledgeSettingsRepository, links: CertificateLinks, policy: KnowledgeAccessPolicy) => new GetKnowledgeSettings({ settings, links, policy }),
-      inject: [KNOWLEDGE_SETTINGS_REPOSITORY, CERTIFICATE_LINKS, KnowledgeAccessPolicy],
+      useFactory: (settings: KnowledgeSettingsRepository, links: CertificateLinks, appearances: KnowledgeAppearanceDirectory, policy: KnowledgeAccessPolicy) => new GetKnowledgeSettings({ settings, links, appearances, policy }),
+      inject: [KNOWLEDGE_SETTINGS_REPOSITORY, CERTIFICATE_LINKS, KNOWLEDGE_APPEARANCE_DIRECTORY, KnowledgeAccessPolicy],
     },
     {
       provide: ChangeKnowledgeSettings,
-      useFactory: (settings: KnowledgeSettingsRepository, products: KnowledgeProductDirectory, policy: KnowledgeAccessPolicy, contexts: DomainContextFactory) => new ChangeKnowledgeSettings({ settings, products, policy, contexts }),
-      inject: [KNOWLEDGE_SETTINGS_REPOSITORY, KNOWLEDGE_PRODUCT_DIRECTORY, KnowledgeAccessPolicy, DOMAIN_CONTEXT_FACTORY],
+      useFactory: (settings: KnowledgeSettingsRepository, products: KnowledgeProductDirectory, appearances: KnowledgeAppearanceDirectory, policy: KnowledgeAccessPolicy, contexts: DomainContextFactory) =>
+        new ChangeKnowledgeSettings({ settings, products, appearances, policy, contexts }),
+      inject: [KNOWLEDGE_SETTINGS_REPOSITORY, KNOWLEDGE_PRODUCT_DIRECTORY, KNOWLEDGE_APPEARANCE_DIRECTORY, KnowledgeAccessPolicy, DOMAIN_CONTEXT_FACTORY],
     },
     // ADR-0170 §4: what a customer gets of the academy. The words of the articles stay in this process, so what they write is never searched for in the database.
     { provide: ArticleTermIndex, useFactory: (articles: ArticleRepository) => new ArticleTermIndex(articles), inject: [ARTICLE_REPOSITORY] },
@@ -495,9 +497,9 @@ class KnowledgeHandlerRegistration implements OnModuleInit {
     },
     {
       provide: GetCustomerPath,
-      useFactory: (articles: ArticleRepository, paths: LearningPathRepository, exams: ExamRepository, settings: KnowledgeSettingsRepository, progress: LearningProgressStore, customers: KnowledgeCustomerSource) =>
-        new GetCustomerPath({ articles, paths, exams, settings, progress, customers }),
-      inject: [ARTICLE_REPOSITORY, LEARNING_PATH_REPOSITORY, EXAM_REPOSITORY, KNOWLEDGE_SETTINGS_REPOSITORY, LEARNING_PROGRESS_STORE, KNOWLEDGE_CUSTOMER_SOURCE],
+      useFactory: (articles: ArticleRepository, paths: LearningPathRepository, exams: ExamRepository, settings: KnowledgeSettingsRepository, progress: LearningProgressStore, customers: KnowledgeCustomerSource, appearances: KnowledgeAppearanceDirectory) =>
+        new GetCustomerPath({ articles, paths, exams, settings, progress, customers, appearances }),
+      inject: [ARTICLE_REPOSITORY, LEARNING_PATH_REPOSITORY, EXAM_REPOSITORY, KNOWLEDGE_SETTINGS_REPOSITORY, LEARNING_PROGRESS_STORE, KNOWLEDGE_CUSTOMER_SOURCE, KNOWLEDGE_APPEARANCE_DIRECTORY],
     },
     {
       provide: CompleteArticle,

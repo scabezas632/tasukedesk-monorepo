@@ -6,7 +6,7 @@ import type { Academy, AcademyArticle, AcademyPath, AcademyPathSummary, AcademyS
 import { DEMO_VIDEO } from './demo-articles.ts';
 import type { DemoArticle, DemoExam, DemoPath } from './demo-articles.ts';
 import type { DemoPerson } from './demo-people.ts';
-import { FakeCertificates } from './fake-certificates.ts';
+import { DEFAULT_DESIGN, FakeCertificates } from './fake-certificates.ts';
 import type { Earned, Refusal } from './fake-certificates.ts';
 import { FakeCompany } from './fake-company.ts';
 import { FakeExams } from './fake-exams.ts';
@@ -80,7 +80,7 @@ export class FakeAcademy {
     const articles = path.articles.flatMap((last) => this.articles.filter((article) => article.id.endsWith(last))).map(offers(this.progressOf(customer)));
     const [days, exam] = [articles.flatMap(({ completion }) => completion?.completedAt ?? []), this.exams.offered(customer, id)];
     const finished = days.length === articles.length && exam?.passedAt !== null;
-    return { id, title: path.title, description: path.description, completedCount: days.length, finishedAt: finished ? ([...days, exam?.passedAt ?? ''].sort().at(-1) ?? null) : null, exam, givesCertificate: path.certificate, articles };
+    return { id, title: path.title, description: path.description, completedCount: days.length, finishedAt: finished ? ([...days, exam?.passedAt ?? ''].sort().at(-1) ?? null) : null, exam, givesCertificate: path.certificate, certificateDesign: path.certificate ? DEFAULT_DESIGN : null, articles };
   }
 
   exam(customer: string, id: string, now: Date): CustomerExam | undefined {

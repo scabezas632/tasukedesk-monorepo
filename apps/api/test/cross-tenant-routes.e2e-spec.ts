@@ -101,7 +101,7 @@ const academyArticleOf = (tenant: Tenant) => ({ ...articleOf(tenant), completion
 const walkOf = (tenant: Tenant) => ({ id: tenant.learningPathId, title: `Canary Path ${tenant.label}`, description: `Canary path description of ${tenant.label}`, completedCount: 0, finishedAt: null, exam: { questionCount: 1, passMark: 80, passedAt: null }, givesCertificate: true });
 const pathOf = (tenant: Tenant) => ({ ...walkOf(tenant), articleCount: 1 });
 /** That path whole, which is the one its customer goes on with. */
-const currentOf = (tenant: Tenant) => ({ ...walkOf(tenant), articles: [academyArticleOf(tenant)] });
+const currentOf = (tenant: Tenant) => ({ ...walkOf(tenant), certificateDesign: { header: 'band', frame: 'classic', medal: true, title: { es: 'Certificado', en: 'Certificate' } }, articles: [academyArticleOf(tenant)] });
 /** The article as the search finds it for `canary`, which its summary says. */
 const foundOf = (tenant: Tenant) => ({ ...academyArticleOf(tenant), excerpt: [{ text: 'Canary', found: true }, { text: ` article summary of ${tenant.label}`, found: false }] });
 const NO_INDICATORS = { suggestsArticles: false, totals: { shown: 0, opened: 0, resolved: 0, unresolved: 0, tickets: 0, academy: { opened: 0, resolved: 0, unresolved: 0 } }, items: [] };
@@ -186,7 +186,7 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   // The academy (ADR-0170): B's article names nothing in A, and B's product, which the attacker's forged memberships name, has nothing to show or to write in.
   'GET /v1/knowledge/products': () => [probe('attacker', 'GET', '/v1/knowledge/products', 200)],
   'GET /v1/knowledge/products/{productId}/topics': (_, b) => [answering(probe('attacker', 'GET', `/v1/knowledge/products/${b.productId}/topics`, 200), { items: [] })],
-  'GET /v1/knowledge/products/{productId}/settings': (_, b) => [answering(probe('attacker', 'GET', `/v1/knowledge/products/${b.productId}/settings`, 200), { suggestsArticles: false, academyName: null, academyUrl: null, sharesCertificates: false, showsCompanyProgress: false, certificateAddress: { url: 'http://localhost:3000', forCustomers: false } })], // the attacker's forged role names B's id; B has them on, a name and a page
+  'GET /v1/knowledge/products/{productId}/settings': (_, b) => [answering(probe('attacker', 'GET', `/v1/knowledge/products/${b.productId}/settings`, 200), { suggestsArticles: false, academyName: null, academyUrl: null, sharesCertificates: false, showsCompanyProgress: false, certificate: { header: 'band', frame: 'classic', medal: true, title: { es: 'Certificado', en: 'Certificate' }, signature: null }, certificateAddress: { url: 'http://localhost:3000', forCustomers: false } })], // the attacker's forged role names B's id; B has them on, a name and a page
   'PATCH /v1/knowledge/products/{productId}/settings': (_, b) => [probe('attacker', 'PATCH', `/v1/knowledge/products/${b.productId}/settings`, 403, { suggestsArticles: false, academyName: null, academyUrl: null })],
   'POST /v1/knowledge/products/{productId}/article-links': (_, b) => [answering(probe('attacker', 'POST', `/v1/knowledge/products/${b.productId}/article-links`, 200, { q: '', topicId: null }), { items: [] })],
   // ADR-0170 §4, §10: what B's customer read is neither told, counted nor erased from A, whose attacker's forged role names B's product.

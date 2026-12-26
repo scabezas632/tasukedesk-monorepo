@@ -5,6 +5,7 @@ import { Err, None, Ok, Some } from '../../shared/kernel/result.js';
 import type { Option, Result } from '../../shared/kernel/result.js';
 import { ArticleNotFoundError } from '../domain/article.errors.js';
 import type { ArticleRepository, SuggestableArticle } from '../domain/article.repository.js';
+import type { CertificateDesign } from '../domain/certificate-design.js';
 import type { CertifyingAcademy } from '../domain/earned-certificates.js';
 import { ExamRequiredError } from '../domain/exam.errors.js';
 import type { ExamRepository } from '../domain/exam.repository.js';
@@ -17,9 +18,10 @@ import type { CompletionState, LearningProgress, PathWalk } from '../domain/lear
 import { byTitle } from '../domain/topic-shelves.js';
 import { offerOf, readableBy } from './customer-articles.js';
 import type { OfferedArticle } from './customer-articles.js';
-import { givesCertificate } from './given-certificate.js';
+import { certificateDesignOf, givesCertificate } from './given-certificate.js';
 import { askedExamOf, offerOfExam } from './offered-exam.js';
 import type { OfferedExam } from './offered-exam.js';
+import type { KnowledgeAppearanceDirectory } from './ports/knowledge-appearance.directory.js';
 import type { KnowledgeCustomerSource } from './ports/knowledge-customer.source.js';
 import type { KnowledgeReaderDirectory } from './ports/knowledge-reader.directory.js';
 import type { LearningProgressStore, PathToFinish } from './ports/learning-progress.store.js';
@@ -50,7 +52,7 @@ export interface OfferedPath extends Omit<PathWalk, 'articles'> {
 const stageOf = ({ completedCount, finishedAt, exam }: Pick<OfferedPath, 'completedCount' | 'finishedAt' | 'exam'>): number => (finishedAt !== null ? 2 : completedCount > 0 || (exam !== null && exam.passedAt !== null) ? 0 : 1);
 
 /** ADR-0170 §5: the paths with something to read, by how far the customer is and then by title. `current`: the one they go on with, whole; `null` when they finished them all. */
-export function offeredPaths({ paths, articles, exams, names }: Omit<CertifyingAcademy, 'certifying'>, progress: LearningProgress): { readonly paths: readonly OfferedPath[]; readonly current: CustomerPathView | null } {
+export function offeredPaths({ paths, articles, exams, names }: Omit<CertifyingAcademy, 'certifying'>, progress: LearningProgress): { readonly paths: readonly OfferedPath[]; readonly current: CurrentPath | null } {
   const readable = new Map([...articles.values()].flat().map((article) => [article.id, article]));
   const walked = paths
     .flatMap((path) => {
@@ -59,13 +61,13 @@ export function offeredPaths({ paths, articles, exams, names }: Omit<CertifyingA
       if (walk === null) return [];
       const { id, title, description, certificate, productId } = path;
       const offered = { id, title, description, completedCount: walk.completedCount, finishedAt: walk.finishedAt, exam: offerOfExam(exam, progress), givesCertificate: certificate && names.has(productId) };
-      return [{ offered, read: walk.articles }];
+      return [{ offered, productId, read: walk.articles }];
     })
     .sort((a, b) => stageOf(a.offered) - stageOf(b.offered) || byTitle(a.offered, b.offered));
   const next = walked.find(({ offered }) => offered.finishedAt === null);
   return {
     paths: walked.map(({ offered, read }) => ({ ...offered, articleCount: read.length })),
-    current: next === undefined ? null : { ...next.offered, articles: next.read.map(inAcademy(progress)) },
+    current: next === undefined ? null : { ...next.offered, productId: next.productId, articles: next.read.map(inAcademy(progress)) },
   };
 }
 
@@ -77,9 +79,19 @@ export interface CustomerPathsDeps {
   readonly customers: Pick<KnowledgeCustomerSource, 'reads'>;
 }
 
-export interface CustomerPathView extends Omit<OfferedPath, 'articleCount'> {
+interface WalkedPath extends Omit<OfferedPath, 'articleCount'> {
   /** In the order of the path, which guides and does not block. */
   readonly articles: readonly AcademyArticle[];
+}
+
+/** The path to go on with, and the product it is of, which says how its certificate looks. */
+export interface CurrentPath extends WalkedPath {
+  readonly productId: string;
+}
+
+export interface CustomerPathView extends WalkedPath {
+  /** How the certificate it gives looks (ADR-0170 §7); `null` when it gives none. */
+  readonly certificateDesign: CertificateDesign | null;
 }
 
 /** The path, while it is published in a product the customer reads and has something to read; with all they read in that product. */
@@ -98,7 +110,13 @@ export async function readablePath(
 
 /** ADR-0170 §5: a path the customer opens. One they do not read, or with nothing to read, is the same not found. */
 export class GetCustomerPath {
-  constructor(private readonly deps: Omit<CustomerPathsDeps, 'progress'> & { readonly progress: Pick<LearningProgressStore, 'of'>; readonly settings: Pick<KnowledgeSettingsRepository, 'academyNames'> }) {}
+  constructor(
+    private readonly deps: Omit<CustomerPathsDeps, 'progress'> & {
+      readonly progress: Pick<LearningProgressStore, 'of'>;
+      readonly settings: Pick<KnowledgeSettingsRepository, 'academyNames' | 'of'>;
+      readonly appearances: KnowledgeAppearanceDirectory;
+    },
+  ) {}
 
   async execute({ actor, pathId }: { readonly actor: ActorRef; readonly pathId: string }): Promise<Result<CustomerPathView, LearningPathNotFoundError>> {
     const found = await readablePath(this.deps, actor, pathId);
@@ -108,7 +126,8 @@ export class GetCustomerPath {
     const [exam, progress, gives] = await Promise.all([askedExamOf(this.deps.exams, id), progressOf(this.deps.progress, actor, [productId]), givesCertificate(this.deps.settings, productId, certificate)]);
     const walk = walkOf({ id, articleIds, asksForExam: exam !== undefined }, readable, progress);
     if (walk === null) return Err(new LearningPathNotFoundError());
-    return Ok({ id, title, description, completedCount: walk.completedCount, finishedAt: walk.finishedAt, exam: offerOfExam(exam, progress), givesCertificate: gives, articles: walk.articles.map(inAcademy(progress)) });
+    const certificateDesign = await certificateDesignOf(this.deps, productId, gives);
+    return Ok({ id, title, description, completedCount: walk.completedCount, finishedAt: walk.finishedAt, exam: offerOfExam(exam, progress), givesCertificate: gives, certificateDesign, articles: walk.articles.map(inAcademy(progress)) });
   }
 }
 

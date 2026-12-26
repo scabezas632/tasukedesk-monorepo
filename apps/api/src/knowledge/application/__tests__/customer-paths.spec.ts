@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { FakeKnowledgeCustomers } from '../../../../test/fakes/fake-knowledge-customers.js';
@@ -13,6 +13,7 @@ import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { ArticleNotFoundError } from '../../domain/article.errors.js';
+import { DEFAULT_PUBLIC_PAGE_APPEARANCE } from '../../../shared/kernel/public-page-appearance.js';
 import { Article } from '../../domain/article.js';
 import { Exam } from '../../domain/exam.js';
 import { LearningPathNotFoundError } from '../../domain/learning-path.errors.js';
@@ -53,7 +54,8 @@ describe('the paths of a customer', () => {
     known = [];
     readers = { markKnownIn: (contactId, productId) => Promise.resolve(void known.push(`${contactId} in ${productId}`)) };
     [exams, settings] = [new InMemoryExamRepository(), new InMemoryKnowledgeSettingsRepository()];
-    const deps = { articles, paths, progress, exams, settings, customers, clock, ids };
+    const appearances = { appearanceOf: () => Promise.resolve({ ...DEFAULT_PUBLIC_PAGE_APPEARANCE, header: 'logo' as const }) };
+    const deps = { articles, paths, progress, exams, settings, appearances, customers, clock, ids };
     const topics = { topicsOf: () => Promise.resolve([]) };
     academy = new GetAcademy({ ...deps, certificates: new InMemoryCertificateRepository(), topics });
     section = new GetAcademySection({ ...deps, topics });
@@ -184,6 +186,27 @@ describe('the paths of a customer', () => {
     });
   });
 
+  describe('that give a certificate carry its design (ADR-0170 §7)', () => {
+    const design = { header: 'logo', frame: 'classic', medal: true, title: { es: 'Certificado', en: 'Certificate' } };
+    const named = async (): Promise<void> => {
+      const current = await settings.of(HELP);
+      expectOk(current.change({ academyName: 'Academia' }, ctx()));
+      expectOk(await settings.save(current));
+    };
+
+    it('opened and as the one to go on with; none for a path that gives none, for which nothing is read', async () => {
+      const enter = await article('Entrar');
+      const gives = await path('Con certificado', [enter], HELP, true);
+      const none = await path('Sin certificado', [enter]);
+      await named();
+      expect(expectOk(await page.execute({ actor: customer(), pathId: gives })).certificateDesign).toEqual(design);
+      expect((await academy.execute({ actor: customer() })).current?.certificateDesign).toEqual(design);
+      const read = vi.spyOn(settings, 'of');
+      expect(expectOk(await page.execute({ actor: customer(), pathId: none })).certificateDesign).toBeNull();
+      expect(read).not.toHaveBeenCalled();
+    });
+  });
+
   describe('opened', () => {
     it('are their articles in order, with what the customer completed', async () => {
       const [enter, keys] = [await article('Entrar'), await article('Claves')];
@@ -197,6 +220,7 @@ describe('the paths of a customer', () => {
         finishedAt: null,
         exam: null,
         givesCertificate: false,
+        certificateDesign: null,
         articles: [
           { id: keys, title: 'Claves', summary: 'Sobre Claves', language: 'es', completion: null },
           { id: enter, title: 'Entrar', summary: 'Sobre Entrar', language: 'es', completion: { completedAt: at(0), updated: false } },

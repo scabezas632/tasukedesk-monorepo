@@ -13,6 +13,7 @@ import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { DEFAULT_PUBLIC_PAGE_APPEARANCE } from '../../../shared/kernel/public-page-appearance.js';
 import { Article } from '../../domain/article.js';
 import { ExamAlreadyAnsweredError, ExamAttemptsExhaustedError, ExamChangedError, ExamNotFoundError, ExamRequiredError } from '../../domain/exam.errors.js';
 import { Exam } from '../../domain/exam.js';
@@ -55,7 +56,7 @@ describe('the exam a customer takes', () => {
     known = [];
     readers = { markKnownIn: (contactId, productId) => Promise.resolve(void known.push(`${contactId} in ${productId}`)) };
     const customers = new FakeKnowledgeCustomers({ productIds: [HELP], aliases: [] });
-    const deps = { articles, paths, exams, attempts, progress, settings, customers, clock, ids, readers, unitOfWork: new InMemoryUnitOfWork(), random: () => 0 };
+    const deps = { articles, paths, exams, attempts, progress, settings, appearances: { appearanceOf: () => Promise.resolve(DEFAULT_PUBLIC_PAGE_APPEARANCE) }, customers, clock, ids, readers, unitOfWork: new InMemoryUnitOfWork(), random: () => 0 };
     [read, answer, complete, page, settle] = [new GetCustomerExam(deps), new AnswerExam(deps), new CompleteArticle(deps), new GetCustomerPath(deps), new SettleLearningPaths(deps)];
   });
 

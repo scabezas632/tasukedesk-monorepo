@@ -35,6 +35,8 @@ const ofGroup: ActorRef = { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId
 const dojo = (role: 'AUTHOR' | 'EDITOR', productId = HELP): ActorRef => ({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: EDITH, tenantAdmin: false, memberships: [], knowledgeMemberships: [{ productId, role }], teamIds: [] });
 const admin: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: EDITH, tenantAdmin: false, memberships: [{ productId: HELP, role: 'PRODUCT_ADMIN' }], teamIds: [] };
 
+const DESIGN = { header: 'band', frame: 'classic', medal: true, title: { es: 'Certificado', en: 'Certificate' } };
+
 /** ADR-0170 §7: the certificates as the person they are of has them, and as an editor annuls one. */
 describe('the certificates of a customer', () => {
   let articles: InMemoryArticleRepository;
@@ -134,7 +136,7 @@ describe('the certificates of a customer', () => {
       const keys = await article('Claves');
       await completed(keys);
       const walked = await path([keys]);
-      const drawn = { name: 'Ana Pérez', logo: { light: `https://api.example/${HELP}.png`, dark: null }, publicLink: null };
+      const drawn = { name: 'Ana Pérez', logo: { light: `https://api.example/${HELP}.png`, dark: null }, design: DESIGN, signature: null, publicLink: null };
       expect(await list.execute({ actor: customer() })).toEqual([
         { id: walked, kind: 'PATH', title: 'Primeros pasos', academyName: 'Academia Libro de Obra', examNumber: null, earnedOn: '2027-01-03', annulledAt: null, ...drawn },
         { id: entered, kind: 'ARTICLE', title: 'Entrar a la obra', academyName: 'Academia Libro de Obra', examNumber: 2, earnedOn: '2027-01-02', annulledAt: null, ...drawn },
@@ -178,6 +180,38 @@ describe('the certificates of a customer', () => {
       expect((await list.execute({ actor: ofGroup })).map(({ title, academyName }) => [title, academyName])).toEqual([['Emitir', 'Escuela de facturas'], ['Entrar', 'Academia Libro de Obra']]);
       expect([await listed(), await listed(customer(BETO)), await listed(customer(ANA, FOREIGN))]).toEqual([['Entrar'], ['De otra persona'], ['Ajeno']]);
       expect(await listed(admin)).toEqual([]);
+    });
+  });
+
+  describe('carry the design of their product and their signature (ADR-0170 §7)', () => {
+    const certificate = { header: 'name', frame: 'plain', medal: false, title: { es: 'Diploma', en: '' }, signature: { name: 'Elena Prado', role: 'Dirección' } } as const;
+    const design = { header: 'name', frame: 'plain', medal: false, title: { es: 'Diploma', en: 'Certificate' } };
+    const drawnAs = async () => (await list.execute({ actor: customer() })).map((one) => [one.title, one.design, one.signature]);
+
+    it('before it is issued the signature it would take; once issued its own, and none once annulled; the design always the one of now', async () => {
+      await decide({ certificate });
+      const [kept] = [await earned('Entrar'), await earned('Salir')];
+      const issued = await opened(kept);
+      expect(issued).toMatchObject({ design, signature: certificate.signature });
+      await decide({ certificate: { ...certificate, header: 'logo', signature: { name: 'Otra persona', role: '' } } });
+      expect(await drawnAs()).toEqual([
+        ['Entrar', { ...design, header: 'logo' }, certificate.signature],
+        ['Salir', { ...design, header: 'logo' }, { name: 'Otra persona', role: '' }],
+      ]);
+      expect((await opened(kept)).signature).toEqual(certificate.signature);
+      names.set(ANA, 'Ana María Pérez');
+      expect(expectOk(await correct.execute({ actor: customer(), certificateId: kept })).signature).toEqual(certificate.signature);
+      expectOk(await annul.execute({ actor: admin, certificateId: (await issuedOf(kept)).id, reason: 'Error.' }));
+      expect((await drawnAs())[0]).toEqual(['Entrar', { ...design, header: 'logo' }, null]);
+      expect((await opened(kept)).signature).toBeNull();
+    });
+
+    it('reads the settings once for each product, however many there are', async () => {
+      await earned('Uno');
+      await earned('Dos');
+      const read = vi.spyOn(settings, 'of');
+      await list.execute({ actor: customer() });
+      expect(read).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -247,7 +281,7 @@ describe('the certificates of a customer', () => {
       const certificate = await opened(articleId.toUpperCase());
       expect(certificate).toEqual({
         id: articleId, kind: 'ARTICLE', title: 'Entrar a la obra', academyName: 'Academia Libro de Obra', examNumber: 2, earnedOn: '2027-01-02', annulledAt: null,
-        name: 'Ana Pérez', currentName: 'Ana Pérez', logo: { light: `https://api.example/${HELP}.png`, dark: null }, issuedAt: at, publicLink: null,
+        name: 'Ana Pérez', currentName: 'Ana Pérez', logo: { light: `https://api.example/${HELP}.png`, dark: null }, design: DESIGN, signature: null, issuedAt: at, publicLink: null,
       });
       clock.advance({ minutes: 5 });
       expect(await opened(articleId)).toEqual(certificate);

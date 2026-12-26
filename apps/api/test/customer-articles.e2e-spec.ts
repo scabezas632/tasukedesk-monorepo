@@ -29,7 +29,7 @@ describe('the articles suggested in the widget (ADR-0170 §4)', () => {
       await settings(other, 'patch').send({ suggestsArticles: true }).expect(403);
     }
     await settings(customer).expect(401);
-    const none = { suggestsArticles: false, academyName: null, academyUrl: null, sharesCertificates: false, showsCompanyProgress: false, certificateAddress: { url: 'http://localhost:3000', forCustomers: false } };
+    const none = { suggestsArticles: false, academyName: null, academyUrl: null, sharesCertificates: false, showsCompanyProgress: false, certificate: { header: 'band', frame: 'classic', medal: true, title: { es: 'Certificado', en: 'Certificate' }, signature: null }, certificateAddress: { url: 'http://localhost:3000', forCustomers: false } };
     expect(knowledgeSettingsSchema.parse((await settings(boss).expect(200)).body)).toEqual(none);
     expect((await form(customer)).suggestsArticles).toBe(false);
     expect(await suggested(customer, { topicId })).toEqual([]);

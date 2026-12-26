@@ -61,6 +61,37 @@ describe('the settings of the academy of a product', () => {
     ]);
   });
 
+  const certificate = { header: 'logo', frame: 'plain', medal: false, title: { es: 'Diploma', en: '' }, signature: { name: 'Elena Prado', role: 'Dirección' } } as const;
+
+  it('keep the design of the certificates only once somebody customises it, with an event that names it and none of its texts', () => {
+    const settings = KnowledgeSettings.initial(PRODUCT);
+    expect(settings.certificate).toBeNull();
+    expectOk(settings.change({ certificate }, ctx()));
+    expect(settings.certificate).toEqual(certificate);
+    const events = settings.pullEvents();
+    expect(events.map(({ payload }) => payload)).toEqual([{ productId: PRODUCT, keys: ['certificate'], suggestsArticles: false, sharesCertificates: false, showsCompanyProgress: false }]);
+    expect(knowledgeEventSchemas['knowledge.settings-changed'].safeParse(events[0]?.payload).success).toBe(true);
+    expect(JSON.stringify(events)).not.toMatch(/Elena|Dirección|Diploma/);
+    expectOk(settings.change({ certificate }, ctx()));
+    expectOk(settings.change({ suggestsArticles: false }, ctx()));
+    expect(settings.pullEvents()).toEqual([]);
+  });
+
+  it('record nothing for a design that is the one already in force', () => {
+    const settings = KnowledgeSettings.initial(PRODUCT);
+    const inForce = { header: 'name', frame: 'classic', medal: true, title: { es: 'Certificado', en: '' }, signature: null } as const;
+    expectOk(settings.change({ certificate: inForce }, ctx(), 'name'));
+    expect([settings.certificate, settings.pullEvents()]).toEqual([null, []]);
+    expectOk(settings.change({ certificate: inForce }, ctx(), 'band'));
+    expect(settings.certificate).toMatchObject({ header: 'name' });
+  });
+
+  it('change nothing when a text of the design breaks a rule', () => {
+    const settings = KnowledgeSettings.initial(PRODUCT);
+    expect(expectErr(settings.change({ suggestsArticles: true, certificate: { ...certificate, title: { es: 'x'.repeat(41), en: '' } } }, ctx()), InvalidKnowledgeSettingsError)).toMatchObject({ field: 'certificate.title.es' });
+    expect([settings.values, settings.certificate, settings.pullEvents()]).toEqual([values(), null, []]);
+  });
+
   it('change all or nothing', () => {
     const settings = KnowledgeSettings.initial(PRODUCT);
     expect(expectErr(settings.change({ suggestsArticles: true, academyName: 'Academia', academyUrl: 'http://app.example.com' }, ctx()), InvalidKnowledgeSettingsError)).toMatchObject({ field: 'academyUrl', reason: 'INVALID' });

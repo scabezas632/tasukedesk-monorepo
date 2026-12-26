@@ -10,12 +10,15 @@ import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
 import { CorrectCertificateName, ListCustomerCertificates, OpenCertificate, ShareCertificate } from '../../application/customer-certificates.js';
 import type { CustomerCertificate as CustomerCertificateState, OfferedCertificate as OfferedCertificateState } from '../../application/customer-certificates.js';
 import { qrCodeOf } from '../qr-code.js';
+import { certificateDesign } from './completion.views.js';
 
 const certificatePath = z.object({ id: z.string().min(1).max(100) });
 type CertificatePath = z.infer<typeof certificatePath>;
 
-const offeredCertificate = ({ annulledAt, logo, publicLink, ...certificate }: OfferedCertificateState): OfferedCertificate => ({
+const offeredCertificate = ({ annulledAt, logo, design, signature, publicLink, ...certificate }: OfferedCertificateState): OfferedCertificate => ({
   ...certificate,
+  design: certificateDesign(design),
+  signature: signature === null ? null : { ...signature },
   annulledAt: annulledAt?.toISOString() ?? null,
   logo: { ...logo },
   publicLink: publicLink === null ? null : { ...publicLink },

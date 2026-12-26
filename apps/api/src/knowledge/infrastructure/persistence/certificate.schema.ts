@@ -19,6 +19,8 @@ export interface CertificateDoc extends VersionedDoc {
   subjectId: Binary;
   title: string;
   academyName: string;
+  /** Who signed it the day it was issued; absent in one of before there were signatures. */
+  signature?: { name: string; role: string } | null;
   /** Which exam they passed; `null` for a path they finished without one. */
   examNumber: number | null;
   earnedAt: Date;
@@ -36,6 +38,7 @@ const text = { type: String, required: true } as const;
 const day = { type: Date, required: true } as const;
 
 const annulment = new Schema({ at: day, by: { type: Schema.Types.UUID, default: null }, reason: text }, { _id: false });
+const signature = new Schema({ name: text, role: { type: String, default: '' } }, { _id: false });
 const link = new Schema({ code: text, shared: { type: Boolean, required: true } }, { _id: false });
 
 export const CertificateSchema = new Schema<CertificateDoc>(
@@ -49,6 +52,7 @@ export const CertificateSchema = new Schema<CertificateDoc>(
     subjectId: uuid,
     title: text,
     academyName: text,
+    signature: { type: signature, default: null },
     examNumber: { type: Number, default: null },
     earnedAt: day,
     earnedOn: text,

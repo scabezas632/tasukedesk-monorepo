@@ -594,6 +594,7 @@ describe('<tasuke-academy>', () => {
       completedCount: completions.filter((completion) => completion !== null).length,
       finishedAt: null,
       exam: null,
+      certificateDesign: null,
       articles: [offered(EXPORT, 'Exportar a Excel', 'es', completions[0]), offered(KEY, 'Cambiar la clave', 'es', completions[1]), offered(INVITE, 'Invite someone', 'en', completions[2])],
       ...overrides,
     });

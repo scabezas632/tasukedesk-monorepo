@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { annulCertificateRequestSchema, answerExamRequestSchema, articleLanguageSchema, articlePlaceSchema, articleStatusSchema, articleVideoQualitySchema, changeKnowledgeSettingsRequestSchema, createArticleRequestSchema, createLearningPathRequestSchema, examKindSchema, MAX_ACADEMY_NAME, MAX_ACADEMY_URL, MAX_ANNULMENT_REASON, MAX_ARTICLE_IMAGE_BYTES, MAX_ARTICLE_IMAGES, MAX_ARTICLE_SUMMARY, MAX_ARTICLE_TEXT, MAX_ARTICLE_TITLE, MAX_ARTICLE_TOPICS, MAX_ARTICLE_VIDEO_BYTES, MAX_ARTICLE_VIDEO_SECONDS, MAX_ARTICLE_VIDEOS, MAX_ATTEMPTS_PER_DAY, MAX_EXAM_QUESTIONS, MAX_OPTION_TEXT, MAX_PATH_ARTICLES, MAX_PATH_DESCRIPTION, MAX_PATH_TITLE, MAX_QUESTION_OPTIONS, MAX_QUESTION_TEXT, MAX_SUGGESTED_ARTICLES, MIN_QUESTION_OPTIONS, questionKindSchema, saveExamRequestSchema } from '@tasuke/contracts';
+import { annulCertificateRequestSchema, answerExamRequestSchema, articleLanguageSchema, articlePlaceSchema, articleStatusSchema, articleVideoQualitySchema, changeKnowledgeSettingsRequestSchema, createArticleRequestSchema, createLearningPathRequestSchema, examKindSchema, MAX_ACADEMY_NAME, MAX_ACADEMY_URL, MAX_ANNULMENT_REASON, MAX_ARTICLE_IMAGE_BYTES, MAX_ARTICLE_IMAGES, MAX_ARTICLE_SUMMARY, MAX_ARTICLE_TEXT, MAX_ARTICLE_TITLE, MAX_ARTICLE_TOPICS, MAX_ARTICLE_VIDEO_BYTES, MAX_ARTICLE_VIDEO_SECONDS, MAX_ARTICLE_VIDEOS, MAX_ATTEMPTS_PER_DAY, MAX_CERTIFICATE_TITLE, MAX_EXAM_QUESTIONS, MAX_OPTION_TEXT, MAX_PATH_ARTICLES, MAX_PATH_DESCRIPTION, MAX_PATH_TITLE, MAX_QUESTION_OPTIONS, MAX_QUESTION_TEXT, MAX_SIGNATURE_NAME, MAX_SIGNATURE_ROLE, MAX_SUGGESTED_ARTICLES, MIN_QUESTION_OPTIONS, certificateFrameSchema, questionKindSchema, saveExamRequestSchema } from '@tasuke/contracts';
 import type { SaveExamRequest } from '@tasuke/contracts';
 import { describe, expect, it } from 'vitest';
 import { ARTICLE_PARAMETER, MAX_ACADEMY_URL as MAX_KEPT_ACADEMY_URL } from '../src/knowledge/domain/academy-page.js';
@@ -9,6 +9,7 @@ import { MAX_SUGGESTIONS } from '../src/knowledge/domain/article-suggestions.js'
 import * as videos from '../src/knowledge/domain/article-video.js';
 import * as domain from '../src/knowledge/domain/article.js';
 import type { ArticleContent } from '../src/knowledge/domain/article.js';
+import * as designs from '../src/knowledge/domain/certificate-design.js';
 import * as certificates from '../src/knowledge/domain/certificate.js';
 import * as exams from '../src/knowledge/domain/exam.js';
 import type { ExamKind, QuestionKind } from '../src/knowledge/domain/exam.js';
@@ -42,6 +43,10 @@ describe('the limits of the article contracts are the limits of the domain', () 
     ]);
     expect(examKindSchema.options).toEqual(['ARTICLE', 'PATH'] satisfies ExamKind[]);
     expect(MAX_ANNULMENT_REASON).toBe(certificates.MAX_ANNULMENT_REASON);
+    expect([MAX_CERTIFICATE_TITLE, MAX_SIGNATURE_NAME, MAX_SIGNATURE_ROLE]).toEqual([designs.MAX_CERTIFICATE_TITLE, designs.MAX_SIGNATURE_NAME, designs.MAX_SIGNATURE_ROLE]);
+    expect(certificateFrameSchema.options).toEqual(Object.values(designs.CertificateFrame));
+    const signed = (name: string) => changeKnowledgeSettingsRequestSchema.safeParse({ certificate: { header: 'logo', frame: 'none', medal: true, title: { es: '', en: '' }, signature: { name, role: '' } } }).success;
+    expect([signed('x'.repeat(4 * MAX_SIGNATURE_NAME)), signed('x'.repeat(4 * MAX_SIGNATURE_NAME + 1))]).toEqual([true, false]);
     expect(questionKindSchema.options).toEqual(['ONE', 'SEVERAL', 'TRUE_FALSE'] satisfies QuestionKind[]);
   });
 
@@ -101,7 +106,7 @@ describe('the limits of the article contracts are the limits of the domain', () 
     ['x'.repeat(MAX_ANNULMENT_REASON + 1), false],
   ] as const)('lets the domain judge why a certificate is annulled (%#)', (reason, accepted) => {
     expect(annulCertificateRequestSchema.safeParse({ reason }).success).toBe(true);
-    const facts = { productId, contactId: topic(1), kind: 'PATH' as const, subjectId: topic(2), name: 'Ana Pérez', title: 'Uno', academyName: 'Academia', examNumber: null, earnedAt: new Date(), earnedOn: '2027-01-03' };
+    const facts = { productId, contactId: topic(1), kind: 'PATH' as const, subjectId: topic(2), name: 'Ana Pérez', title: 'Uno', academyName: 'Academia', signature: null, examNumber: null, earnedAt: new Date(), earnedOn: '2027-01-03' };
     expect(certificates.Certificate.issue(facts, ctx).unwrap().annul(reason, ctx).isOk()).toBe(accepted);
   });
 

@@ -32,12 +32,12 @@ export const knowledgeEventSchemas = {
   /** An editor named the person in charge or the day of its review; no day while it is not published. */
   'knowledge.article-review-changed': z.strictObject({ articleId: id, productId: id, ownerId: id, reviewOn: z.iso.date().nullable() }),
   /**
-   * ADR-0170 §4, §7, §8, §10: which settings of the academy changed, by name (neither the name of the academy nor its address travels), whether the widget of the product offers articles before a
+   * ADR-0170 §4, §7, §8, §10: which settings of the academy changed, by name (neither the name of the academy, its address nor a text of its certificates travels), whether the widget of the product offers articles before a
    * ticket now, whether its certificates may be public, and whether a company sees the progress of its people (absent in an event of before it could, which reads as off).
    */
   'knowledge.settings-changed': z.strictObject({
     productId: id,
-    keys: z.array(z.enum(['suggestsArticles', 'academyName', 'academyUrl', 'sharesCertificates', 'showsCompanyProgress'])).min(1),
+    keys: z.array(z.enum(['suggestsArticles', 'academyName', 'academyUrl', 'sharesCertificates', 'showsCompanyProgress', 'certificate'])).min(1),
     suggestsArticles: z.boolean(),
     sharesCertificates: z.boolean(),
     showsCompanyProgress: z.boolean().optional(),

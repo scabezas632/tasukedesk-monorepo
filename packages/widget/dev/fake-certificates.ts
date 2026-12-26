@@ -1,7 +1,7 @@
 // The certificates of the in-memory fake (ADR-0170 §7). DEVELOPMENT AND TESTS ONLY, as `fake-api.ts`. It issues them the first time they are opened and issues them again as the real one does
 // (`apps/api/src/knowledge/application/customer-certificates.ts`), and shares them, in memory until the server stops.
 import { randomBytes } from 'node:crypto';
-import type { CertificatePublicLink, CustomerCertificate, OfferedCertificate, OfferedCertificateList } from '@tasuke/sdk';
+import type { CertificateDesign, CertificatePublicLink, CustomerCertificate, OfferedCertificate, OfferedCertificateList } from '@tasuke/sdk';
 
 /** What a customer did that gives a certificate, under the id of its article or its path. */
 export interface Earned extends Pick<OfferedCertificate, 'id' | 'kind' | 'title' | 'examNumber'> {
@@ -18,6 +18,9 @@ interface Issued {
 }
 
 export type Refusal = 'CERTIFICATE_NOT_FOUND' | 'CERTIFICATE_NAME_MISSING' | 'CERTIFICATE_ANNULLED' | 'CERTIFICATE_LINK_NOT_OFFERED';
+
+/** The design of a product that never customised its certificates. Nothing signs those of the fake. */
+export const DEFAULT_DESIGN: CertificateDesign = { header: 'band', frame: 'classic', medal: true, title: { es: 'Certificado', en: 'Certificate' } };
 
 /** In place of the code of an address: no encoder here, and nothing reads it. */
 const DRAWN_CODE = { size: 21, path: 'M0 0h7v1h-7z' };
@@ -92,7 +95,7 @@ export class FakeCertificates {
   }
 
   private offer({ id, kind, title, examNumber, at }: Earned, annulledAt: string | null): Omit<OfferedCertificate, 'name' | 'logo' | 'publicLink'> {
-    return { id, kind, title, academyName: this.academyName, examNumber, earnedOn: at.slice(0, 10), annulledAt };
+    return { id, kind, title, academyName: this.academyName, examNumber, earnedOn: at.slice(0, 10), annulledAt, design: DEFAULT_DESIGN, signature: null };
   }
 
   private view(customer: string, id: string, currentName: string): CustomerCertificate | Refusal {

@@ -4,6 +4,7 @@ import { eventOf } from '../../shared/kernel/event-factory.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { CertificateAnnulledError, CertificateNameMissingError, InvalidAnnulmentError } from './certificate.errors.js';
+import type { CertificateSignature } from './certificate-design.js';
 import { personNameOf } from './person-name.js';
 import { parseLine } from './text-line.js';
 
@@ -31,6 +32,8 @@ export interface CertificateFacts {
   /** That of the article or the path. */
   readonly title: string;
   readonly academyName: string;
+  /** Who signed it, as the product had it that day, whatever it decides later; `null` for one issued without. */
+  readonly signature: CertificateSignature | null;
   /** Which exam they passed: the version it names. `null` for a path without one: then they completed it, they did not pass it. */
   readonly examNumber: number | null;
   /** When they passed it, or finished the path. */

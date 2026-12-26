@@ -50,11 +50,12 @@ export function renderCertificatePage({ locale, certificate, appearance }: Certi
     const steps = unavailableSteps.map((step) => `<li>${escapeHtml(step)}</li>`).join('\n  ');
     return renderPublicPage({ locale, title, productName: '', appearance, styles: STYLES }, `<h1>${escapeHtml(title)}</h1>\n  <ol class="steps">\n  ${steps}\n  </ol>`);
   }
-  const { academyName, title: achieved, annulledAt, examNumber, earnedOn, url } = certificate;
+  const { academyName, title: achieved, annulledAt, examNumber, earnedOn, url, design } = certificate;
+  const sheetTitle = design.title[locale];
   // The day it was earned was already told where the product was; read in UTC it is that one.
   const day = publicPageDay(new Date(`${earnedOn}T00:00:00.000Z`), locale, 'UTC');
   const annulledDay = annulledAt === null ? undefined : publicPageDay(annulledAt, locale, appearance.timeZone);
-  const title = copy.titled(annulledDay === undefined ? copy.certificate : copy.annulledCertificate, achieved);
+  const title = copy.titled(annulledDay === undefined ? sheetTitle : copy.annulledCertificate, achieved);
   const description = annulledDay === undefined ? [academyName, day, ...(examNumber === null ? [] : [copy.examVersion(examNumber)])].join(' · ') : copy.annulled(annulledDay);
   const [mark, heading, said] = annulledDay === undefined ? [`<span class="mark">${TICK}</span>`, copy.authentic, copy.issuedBy(academyName)] : [`<span class="mark alert">${CROSS}</span>`, copy.withdrawn, copy.since(annulledDay)];
   const verdict = `<div class="card verdict">${mark}<div><h1>${escapeHtml(heading)}</h1><p>${escapeHtml(said)}</p></div></div>`;
@@ -63,6 +64,6 @@ export function renderCertificatePage({ locale, certificate, appearance }: Certi
       locale, title, productName: academyName, appearance, open: true, styles: `${STYLES}${sheetStyles(appearance.colors.light)}`,
       preview: { title, description, url, siteName: academyName, image: logoOf(appearance) },
     },
-    `${verdict}\n  ${renderCertificateSheet(certificate, { copy, day, logo: logoOf(appearance) })}`,
+    `${verdict}\n  ${renderCertificateSheet(certificate, { copy, day, heading: sheetTitle, logo: logoOf(appearance) })}`,
   );
 }

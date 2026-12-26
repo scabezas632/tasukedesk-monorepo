@@ -216,7 +216,7 @@ describe('the learning paths of a product', () => {
 
     it('says the certificate each one has of it, and why it was annulled (ADR-0170 §7)', async () => {
       const issue = async (contactId: string, kind: CertificateKind, subjectId: string, reason?: string): Promise<string> => {
-        const facts = { productId: PRODUCT, contactId, kind, subjectId, name: 'Ana Rivas', title: 'Entrar', academyName: 'Academia', examNumber: null, earnedAt: at(1), earnedOn: '2027-01-01' };
+        const facts = { productId: PRODUCT, contactId, kind, subjectId, name: 'Ana Rivas', title: 'Entrar', academyName: 'Academia', signature: null, examNumber: null, earnedAt: at(1), earnedOn: '2027-01-01' };
         const certificate = expectOk(Certificate.issue(facts, contexts().create({ actor: customer })));
         if (reason !== undefined) expectOk(certificate.annul(reason, contexts().create({ actor: editor })));
         expectOk(await certificates.save(certificate));

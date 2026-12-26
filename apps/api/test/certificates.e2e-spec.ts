@@ -86,7 +86,8 @@ describe('the certificates of the academy (ADR-0170 §7)', () => {
     expect(await pass(customer, id)).toMatchObject({ hasCertificate: true });
     const offer = { id, kind: 'ARTICLE', title: 'Cambiar la clave', academyName: 'Academia iBuilder', examNumber: 1, earnedOn: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) as unknown, annulledAt: null };
     const logo = expect.stringMatching(/^https?:\/\/[^/]+\/v1\/widget\/logos\//) as unknown; // the only one there is, for both themes
-    const drawn = { name: 'Ana Ruiz', logo: { light: logo, dark: logo }, publicLink: null };
+    const design = { header: 'band', frame: 'classic', medal: true, title: { es: 'Certificado', en: 'Certificate' } };
+    const drawn = { name: 'Ana Ruiz', logo: { light: logo, dark: logo }, design, signature: null, publicLink: null };
     expect([await listed(customer), await counted(customer), await w.count('certificates')]).toEqual([[{ ...offer, ...drawn }], 1, 0]);
 
     const certificate = await opened(customer, id.toUpperCase());
@@ -219,6 +220,25 @@ describe('the certificates of the academy (ADR-0170 §7)', () => {
     expect((await visit(link).expect(404)).text).not.toContain('Ana Ruiz');
     expect([await turned(customer, id), await turned(customer, id)]).toEqual([publicLink, publicLink]);
     expect(await recorded()).toEqual(['issued', 'shared', 'unshared', 'shared']);
+  });
+
+  it('takes the new design of its product and keeps the signature it was issued with (ADR-0170 §7)', async () => {
+    const design = (title: string, frame: 'classic' | 'plain' | 'none', name: string) => ({ header: 'name', frame, medal: false, title: { es: title, en: '' }, signature: { name, role: 'Dirección' } });
+    await settings(boss, 'patch').send({ certificate: design('Constancia', 'plain', 'Elena Prado') }).expect(204);
+    expect(knowledgeSettingsSchema.strict().parse((await settings(boss, 'get').expect(200)).body).certificate).toEqual({ ...design('Constancia', 'plain', 'Elena Prado'), title: { es: 'Constancia', en: 'Certificate' } });
+    const { link, id, customer } = await publicOne();
+    expect(await opened(customer, id)).toMatchObject({ design: { frame: 'plain' }, signature: { name: 'Elena Prado', role: 'Dirección' } });
+
+    await settings(boss, 'patch').send({ certificate: design('Diploma', 'none', 'Otra Persona') }).expect(204);
+    const page = (await visit(link).set('Accept-Language', 'es').expect(200)).text;
+    expect(page).toContain('<h2 class="heading">Diploma</h2>');
+    expect(page).toContain('<div class="frame strip" aria-hidden="true"></div>');
+    expect(page).toContain('<dd>Elena Prado</dd>');
+    expect(page).not.toContain('Otra Persona');
+    expect((await listed(customer))[0]).toMatchObject({ design: { frame: 'none', title: { es: 'Diploma' } }, signature: { name: 'Elena Prado' } });
+    await w.dispatcher.drain();
+    const audited = await w.connection.collection('audit_entries').find({ eventType: 'knowledge.settings-changed' }).toArray();
+    expect(JSON.stringify(audited)).not.toMatch(/Elena|Otra Persona|Diploma|Constancia/);
   });
 
   it('says in its page that it was annulled, and no longer whose it was', async () => {

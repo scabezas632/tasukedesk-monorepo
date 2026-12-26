@@ -27,6 +27,36 @@ export interface AcademyArticle {
   title: string;
 }
 
+export type CertificateFrame = typeof CertificateFrame[keyof typeof CertificateFrame];
+
+
+export const CertificateFrame = {
+  classic: 'classic',
+  plain: 'plain',
+  none: 'none',
+} as const;
+
+export type PublicPageHeader = typeof PublicPageHeader[keyof typeof PublicPageHeader];
+
+
+export const PublicPageHeader = {
+  band: 'band',
+  logo: 'logo',
+  name: 'name',
+} as const;
+
+export interface CertificateTitle {
+  en: string;
+  es: string;
+}
+
+export interface CertificateDesign {
+  frame: CertificateFrame;
+  header: PublicPageHeader;
+  medal: boolean;
+  title: CertificateTitle;
+}
+
 export interface OfferedExam {
   /**
      * @minimum 1
@@ -48,6 +78,7 @@ export interface OfferedExam {
 export interface AcademyPath {
   /** @minItems 1 */
   articles: AcademyArticle[];
+  certificateDesign: CertificateDesign | null;
   /**
      * @minimum 0
      * @maximum 9007199254740991
@@ -2995,6 +3026,19 @@ export interface CertificateQr {
   size: number;
 }
 
+export interface CertificateSignature {
+  name: string;
+  role: string;
+}
+
+export interface CertificateSettings {
+  frame: CertificateFrame;
+  header: PublicPageHeader;
+  medal: boolean;
+  signature: CertificateSignature | null;
+  title: CertificateTitle;
+}
+
 export interface ChangeArticleRequest {
   /**
      * @minimum 1
@@ -3053,6 +3097,32 @@ export interface ChangeCustomFieldRequest {
   visibleToCustomer: boolean;
 }
 
+/**
+ * @nullable
+ */
+export type ChangeKnowledgeSettingsRequestCertificateSignature = {
+  /** @maxLength 320 */
+  name: string;
+  /** @maxLength 320 */
+  role: string;
+} | null;
+
+export type ChangeKnowledgeSettingsRequestCertificateTitle = {
+  /** @maxLength 160 */
+  en: string;
+  /** @maxLength 160 */
+  es: string;
+};
+
+export type ChangeKnowledgeSettingsRequestCertificate = {
+  frame: CertificateFrame;
+  header: PublicPageHeader;
+  medal: boolean;
+  /** @nullable */
+  signature: ChangeKnowledgeSettingsRequestCertificateSignature;
+  title: ChangeKnowledgeSettingsRequestCertificateTitle;
+};
+
 export interface ChangeKnowledgeSettingsRequest {
   /**
      * @maxLength 320
@@ -3064,6 +3134,7 @@ export interface ChangeKnowledgeSettingsRequest {
      * @nullable
      */
   academyUrl?: string | null;
+  certificate?: ChangeKnowledgeSettingsRequestCertificate;
   sharesCertificates?: boolean;
   showsCompanyProgress?: boolean;
   suggestsArticles?: boolean;
@@ -5084,6 +5155,7 @@ export interface CustomerCertificate {
   annulledAt: string | null;
   /** @nullable */
   currentName: string | null;
+  design: CertificateDesign;
   /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$ */
   earnedOn: string;
   /**
@@ -5101,6 +5173,7 @@ export interface CustomerCertificate {
   name: string;
   publicLink: CertificatePublicLink | null;
   qr: CertificateQr | null;
+  signature: CertificateSignature | null;
   title: string;
 }
 
@@ -6493,6 +6566,7 @@ export interface KnowledgeSettings {
   academyName: string | null;
   /** @nullable */
   academyUrl: string | null;
+  certificate: CertificateSettings;
   certificateAddress: CertificateAddress;
   sharesCertificates: boolean;
   showsCompanyProgress: boolean;
@@ -7253,6 +7327,7 @@ export interface OfferedCertificate {
      * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
      */
   annulledAt: string | null;
+  design: CertificateDesign;
   /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$ */
   earnedOn: string;
   /**
@@ -7268,6 +7343,7 @@ export interface OfferedCertificate {
   /** @nullable */
   name: string | null;
   publicLink: CertificatePublicLink | null;
+  signature: CertificateSignature | null;
   title: string;
 }
 
@@ -7596,15 +7672,6 @@ export const PublicPageBackground = {
   tint: 'tint',
   surface: 'surface',
   brand: 'brand',
-} as const;
-
-export type PublicPageHeader = typeof PublicPageHeader[keyof typeof PublicPageHeader];
-
-
-export const PublicPageHeader = {
-  band: 'band',
-  logo: 'logo',
-  name: 'name',
 } as const;
 
 export type PublicPageRating = typeof PublicPageRating[keyof typeof PublicPageRating];

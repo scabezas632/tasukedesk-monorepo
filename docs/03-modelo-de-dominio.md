@@ -975,9 +975,16 @@ rutas están en [04](04-casos-de-uso.md).
   - **Se emite al abrirlo** (`OpenCertificate`). Antes se ofrece a quien ya hizo lo que lo da, también si lo hizo cuando la
     opción estaba apagada (`earnedCertificates`). Hacen falta la opción encendida y el nombre de la academia.
   - **Queda como se emitió**, aunque cambie el título, se apague la opción o se archive lo que lo dio.
+  - **La firma se toma al emitirlo** (`signature`: `name` y `role`, o `null`) y queda, también cuando se corrige el nombre. Uno
+    emitido sin firma no la tiene.
+  - **El diseño no se copia:** es el de los ajustes del producto (`KnowledgeSettings.certificate`: `header`, `frame`, `medal`,
+    `title` en `es` y `en`, y `signature`), así que los ya emitidos toman el nuevo. Mientras nadie lo personalice es `null`, y
+    vale el marco clásico, con medalla, los títulos «Certificado» y «Certificate», sin firma y con el encabezado de «Páginas
+    públicas». El título tiene hasta 40 caracteres, y el nombre y el cargo de la firma hasta 80, en una línea; un cargo sin
+    nombre se rechaza.
   - **Para dibujarlo,** `ListCustomerCertificates` da de cada uno el nombre (antes de emitirlo, el que manda hoy el producto, o
-    ninguno), el logotipo y el enlace público. La respuesta de uno abierto agrega el QR de su dirección (`qr`: lado y trazo
-    SVG), que la capa HTTP calcula.
+    ninguno), el logotipo, el diseño, la firma (antes de emitirlo, la que tomaría; anulado, ninguna) y el enlace público. La
+    respuesta de uno abierto agrega el QR de su dirección (`qr`: lado y trazo SVG), que la capa HTTP calcula.
   - **El nombre lo manda el producto.** Si manda otro, la persona puede volver a emitirlo, y cambia solo eso
     (`CorrectCertificateName`). Sin un nombre, o con un correo en su lugar, no se emite (409 `CERTIFICATE_NAME_MISSING`).
   - **Anularlo (`AnnulCertificate`) es para siempre.** Lo hace un editor, con un motivo de hasta 300 caracteres en una línea que
@@ -1066,8 +1073,8 @@ rutas están en [04](04-casos-de-uso.md).
   está encendido, nunca una pregunta; responderlo no es un evento. Los de un certificado (`knowledge.certificate-issued`,
   `-reissued`, `-annulled`, `-shared`, `-unshared`) llevan los ids del certificado, del producto, del contacto y de su artículo o su
   ruta, nunca el nombre, el motivo ni el código de su enlace. Los ajustes del producto registran `knowledge.settings-changed`:
-  cuáles cambiaron (`keys`), si el widget sugiere artículos y si los certificados pueden ser públicos, nunca el nombre de la
-  academia.
+  cuáles cambiaron (`keys`, con `certificate` para el diseño de los certificados), si el widget sugiere artículos y si los
+  certificados pueden ser públicos, nunca el nombre de la academia ni un texto de sus certificados.
 
 ## Sesión del panel (ADR-0040)
 
@@ -1222,6 +1229,7 @@ Decisiones donde los documentos no decían. Ninguna cambia un ADR vigente, salvo
 | Anular un certificado | `AnnulCertificate` (`POST /v1/knowledge/certificates/:id/annulment`) |
 | Certificados con enlace público (la llave del producto) | `KnowledgeSettings.sharesCertificates` |
 | Hacer público mi certificado (la llave de la persona) | `ShareCertificate` (`PUT /v1/me/certificates/:id/public-link`); `CertificateLink` |
+| Diseño de los certificados; encabezado, marco, medalla, título, firma | `KnowledgeSettings.certificate` (`CertificateSettings`); `CertificateDesign`, `CertificateSignature` |
 | Página pública de un certificado | `GetCertificatePage` (`GET /v1/public/certificates/:code`) |
 | Avance por empresa; «Avance de tu empresa», «Por persona» | company progress; `ListCompanyPeople`, `GetCompanyPerson` (`GET /v1/me/company-progress/people` y `/people/:id`) |
 | «Por ruta y artículo» | `CompletedSubject`; `ListCompanySubjects`, `GetCompanySubject` (`GET /v1/me/company-progress/subjects` y `/subjects/:id`) |

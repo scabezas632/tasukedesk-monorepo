@@ -39,7 +39,7 @@ describe('the public page of a certificate', () => {
     });
     await decide({ sharesCertificates: true });
     const certificate = expectOk(
-      Certificate.issue({ productId: PRODUCT, contactId: ANA, kind: 'ARTICLE', subjectId: ARTICLE, name: 'Ana Pérez', title: 'Entrar a la obra', academyName: 'Academia Libro de Obra', examNumber: 2, earnedAt: clock.now(), earnedOn: '2027-01-03' }, ctx()),
+      Certificate.issue({ productId: PRODUCT, contactId: ANA, kind: 'ARTICLE', subjectId: ARTICLE, name: 'Ana Pérez', title: 'Entrar a la obra', academyName: 'Academia Libro de Obra', signature: null, examNumber: 2, earnedAt: clock.now(), earnedOn: '2027-01-03' }, ctx()),
     );
     expectOk(certificate.share(() => CODE, ctx()));
     expectOk(await certificates.save(certificate));
@@ -62,9 +62,23 @@ describe('the public page of a certificate', () => {
     await decide({ academyName: 'Otra academia' }); // it stays as it was issued
     expect(await shown()).toEqual({
       locale: 'es',
-      certificate: { kind: 'ARTICLE', title: 'Entrar a la obra', academyName: 'Academia Libro de Obra', examNumber: 2, earnedOn: '2027-01-03', name: 'Ana Pérez', annulledAt: null, url: `https://academia.example/${CODE}` },
+      certificate: { kind: 'ARTICLE', title: 'Entrar a la obra', academyName: 'Academia Libro de Obra', examNumber: 2, earnedOn: '2027-01-03', name: 'Ana Pérez', annulledAt: null, url: `https://academia.example/${CODE}`, design: { header: 'band', frame: 'classic', medal: true, title: { es: 'Certificado', en: 'Certificate' } }, signature: null },
       appearance: look(PRODUCT),
     });
+  });
+
+  it('takes the design the product has now and the signature the certificate was issued with, and none once annulled', async () => {
+    const signed = expectOk(Certificate.issue({ productId: PRODUCT, contactId: ANA, kind: 'ARTICLE', subjectId: id('a2'), name: 'Ana Pérez', title: 'Salir', academyName: 'Academia', signature: { name: 'Elena Prado', role: 'Dirección' }, examNumber: null, earnedAt: clock.now(), earnedOn: '2027-01-03' }, ctx()));
+    expectOk(signed.share(() => OTHER, ctx()));
+    expectOk(await certificates.save(signed));
+    await decide({ certificate: { header: 'name', frame: 'none', medal: false, title: { es: 'Diploma', en: '' }, signature: { name: 'Otra persona', role: '' } } });
+    const design = { header: 'name', frame: 'none', medal: false, title: { es: 'Diploma', en: 'Certificate' } };
+    expect((await shown(OTHER)).certificate).toMatchObject({ design, signature: { name: 'Elena Prado', role: 'Dirección' } });
+    expect((await shown()).certificate).toMatchObject({ design, signature: null });
+    const found = (await certificates.findByCode(OTHER)).unwrap();
+    expectOk(found.annul('Error.', ctx(edith)));
+    expectOk(await certificates.save(found));
+    expect((await shown(OTHER)).certificate).toMatchObject({ design, signature: null });
   });
 
   it('says it was annulled, when, and neither whose it is nor why', async () => {

@@ -217,7 +217,7 @@ describe('what the customers read', () => {
     });
 
     it('tells the certificates they were issued, annulled ones too, and erases them (ADR-0170 §7, §10)', async () => {
-      const [flor, facts] = [id('e6'), { kind: 'ARTICLE' as const, name: 'Flor Díaz', title: 'Uno', academyName: 'Academia', examNumber: 1, earnedAt: clock.now(), earnedOn: '2027-01-03' }];
+      const [flor, facts] = [id('e6'), { kind: 'ARTICLE' as const, name: 'Flor Díaz', title: 'Uno', academyName: 'Academia', signature: null, examNumber: 1, earnedAt: clock.now(), earnedOn: '2027-01-03' }];
       for (const [subjectId, productId] of [[id('c1'), PRODUCT], [id('c2'), PRODUCT], [id('c3'), OTHER_PRODUCT]] as const) {
         const certificate = expectOk(Certificate.issue({ ...facts, productId, contactId: flor, subjectId }, ctx()));
         if (subjectId === id('c2')) expectOk(certificate.annul('Se emitió por error.', ctx()));

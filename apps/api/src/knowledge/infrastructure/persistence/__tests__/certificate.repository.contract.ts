@@ -33,7 +33,7 @@ export function certificateRepositoryContract(make: () => Promise<CertificateWor
   });
 
   const facts = (overrides: Partial<CertificateFacts> = {}): CertificateFacts => ({
-    productId: PRODUCT, contactId: ANA, kind: 'ARTICLE', subjectId: ARTICLE, name: 'Ana Pérez', title: 'Entrar', academyName: 'Academia', examNumber: 2, earnedAt: new Date('2027-01-03T12:00:00.000Z'), earnedOn: '2027-01-03', ...overrides,
+    productId: PRODUCT, contactId: ANA, kind: 'ARTICLE', subjectId: ARTICLE, name: 'Ana Pérez', title: 'Entrar', academyName: 'Academia', examNumber: 2, earnedAt: new Date('2027-01-03T12:00:00.000Z'), earnedOn: '2027-01-03', signature: null, ...overrides,
   });
   const issued = (overrides: Partial<CertificateFacts> = {}): Certificate => expectOk(Certificate.issue(facts(overrides), byCustomer(overrides.contactId)));
   const stored = async (overrides: Partial<CertificateFacts> = {}): Promise<string> => {
@@ -44,7 +44,7 @@ export function certificateRepositoryContract(make: () => Promise<CertificateWor
   const load = async (certificateId: string): Promise<Certificate> => (await world.certificates.findById(certificateId)).unwrap();
 
   it('stores one with its event and reads it back, by its id and by whose and of what it is', async () => {
-    for (const overrides of [{}, { kind: 'PATH', subjectId: PATH, examNumber: null }] as const) {
+    for (const overrides of [{ signature: { name: 'Elena Prado', role: '' } }, { kind: 'PATH', subjectId: PATH, examNumber: null }] as const) {
       const certificate = issued(overrides);
       expectOk(await world.certificates.save(certificate));
       const kept = { ...certificate.toSnapshot(), version: 1 };

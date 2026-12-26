@@ -20,6 +20,7 @@ const path = (completions: ReadonlyArray<object | null> = [read, null, null], ov
   finishedAt: null,
   exam: null,
   givesCertificate: false,
+  certificateDesign: null,
   articles: [offered(EXPORT, 'Instalar', completions[0]), offered(KEY, 'Recuperar', completions[1]), offered(INVITE, 'Sin conexión', completions[2])],
   ...overrides,
 });

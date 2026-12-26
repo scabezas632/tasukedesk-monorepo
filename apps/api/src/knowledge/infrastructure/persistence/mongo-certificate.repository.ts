@@ -22,6 +22,7 @@ const snapshotOf = ({ _id, productId, contactId, subjectId, pii, annulment, link
   name: pii.name,
   title: doc.title,
   academyName: doc.academyName,
+  signature: doc.signature == null ? null : { name: doc.signature.name, role: doc.signature.role },
   examNumber: doc.examNumber,
   earnedAt: doc.earnedAt,
   earnedOn: doc.earnedOn,
@@ -30,7 +31,7 @@ const snapshotOf = ({ _id, productId, contactId, subjectId, pii, annulment, link
   link: link === null ? null : { code: link.code, shared: link.shared },
 });
 
-const toDocument = ({ id, productId, contactId, kind, subjectId, name, title, academyName, examNumber, earnedAt, earnedOn, issuedAt, annulment, link }: CertificateSnapshot): Omit<CertificateDoc, 'version' | 'tenantId'> => ({
+const toDocument = ({ id, productId, contactId, kind, subjectId, name, title, academyName, signature, examNumber, earnedAt, earnedOn, issuedAt, annulment, link }: CertificateSnapshot): Omit<CertificateDoc, 'version' | 'tenantId'> => ({
   _id: toBinary(id),
   productId: toBinary(productId),
   contactId: toBinary(contactId),
@@ -38,6 +39,7 @@ const toDocument = ({ id, productId, contactId, kind, subjectId, name, title, ac
   subjectId: toBinary(subjectId),
   title,
   academyName,
+  signature: signature === null ? null : { ...signature },
   examNumber,
   earnedAt,
   earnedOn,

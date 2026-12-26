@@ -11,6 +11,8 @@ import type { ArticleRepository } from '../domain/article.repository.js';
 import { CertificateLinkNotOfferedError, CertificateNotFoundError } from '../domain/certificate.errors.js';
 import type { CertificateAnnulledError, CertificateNameMissingError } from '../domain/certificate.errors.js';
 import type { CertificateRepository } from '../domain/certificate.repository.js';
+import { designOf } from '../domain/certificate-design.js';
+import type { CertificateDesign, CertificateSignature } from '../domain/certificate-design.js';
 import { Certificate } from '../domain/certificate.js';
 import type { CertificateFacts, CertificateSnapshot } from '../domain/certificate.js';
 import { earnedCertificates } from '../domain/earned-certificates.js';
@@ -61,11 +63,20 @@ export interface CertificatePublicLink {
   readonly url: string | null;
 }
 
+/** What every certificate of a product takes from it. */
+interface ProductLook extends Pick<OfferedCertificate, 'logo' | 'design' | 'signature'> {
+  readonly offersLinks: boolean;
+}
+
 /** A certificate as the list has it, also before it is issued: enough to draw it. */
 export interface OfferedCertificate extends CertificateOffer {
   /** The name it was issued with; before it is, what the product calls them now; `null` without one. */
   readonly name: string | null;
   readonly logo: PublicPageAppearance['logo'];
+  /** How its product has its certificates look now. */
+  readonly design: CertificateDesign;
+  /** Who signed it; before it is issued, who would; `null` without one, and once it is annulled. */
+  readonly signature: CertificateSignature | null;
   /** `null` while there is nothing to decide: it is private, and the product offers no link or it was annulled. */
   readonly publicLink: CertificatePublicLink | null;
 }
@@ -135,8 +146,10 @@ type ViewDeps = Pick<CustomerCertificatesDeps, 'people' | 'appearances' | 'setti
 
 async function viewOf({ people, appearances, settings, links }: ViewDeps, certificate: CertificateSnapshot): Promise<CustomerCertificate> {
   const { productId, contactId, name, issuedAt } = certificate;
-  const [current, { logo }, { values }] = await Promise.all([nameOf(people, contactId), appearances.appearanceOf(productId), settings.of(productId)]);
-  return { ...offerOf(certificate, certificate.earnedOn), name, currentName: personNameOf(current) ?? null, logo, issuedAt, publicLink: publicLinkOf(links, certificate, values.sharesCertificates) };
+  const [current, { logo, header }, kept] = await Promise.all([nameOf(people, contactId), appearances.appearanceOf(productId), settings.of(productId)]);
+  const offer = offerOf(certificate, certificate.earnedOn);
+  const signature = offer.annulledAt === null ? certificate.signature : null;
+  return { ...offer, name, currentName: personNameOf(current) ?? null, logo, design: designOf(kept.certificate, header), signature, issuedAt, publicLink: publicLinkOf(links, certificate, kept.values.sharesCertificates) };
 }
 
 /** The one issued to the customer, while they read the product it is of. */
@@ -159,17 +172,19 @@ export class ListCustomerCertificates {
     const [zones, products, current] = await Promise.all([
       byProduct(earned, (productId) => this.deps.calendar.timeZoneOf(productId)),
       byProduct(held, async (productId) => {
-        const [{ logo }, { values }] = await Promise.all([this.deps.appearances.appearanceOf(productId), this.deps.settings.of(productId)]);
-        return { logo, offersLinks: values.sharesCertificates };
+        const [{ logo, header }, kept] = await Promise.all([this.deps.appearances.appearanceOf(productId), this.deps.settings.of(productId)]);
+        return { logo, offersLinks: kept.values.sharesCertificates, design: designOf(kept.certificate, header), signature: kept.certificate?.signature ?? null };
       }),
       held.some((one) => !('name' in one)) ? nameOf(this.deps.people, actor.contactId) : '',
     ]);
     return held
       .map((one) => {
-        const { logo, offersLinks } = products.get(one.productId) ?? { logo: { light: null, dark: null }, offersLinks: false };
+        // Every product of what is held was asked for just above.
+        const { logo, offersLinks, design, signature: signing } = products.get(one.productId) as ProductLook;
         const offer = offerOf(one, 'earnedOn' in one ? one.earnedOn : dayIn(zones.get(one.productId) ?? 'UTC', one.earnedAt));
         const name = 'name' in one ? one.name : (personNameOf(current) ?? null);
-        return { at: one.earnedAt.getTime(), offer: { ...offer, name, logo, publicLink: publicLinkOf(this.deps.links, one, offersLinks) } };
+        const signature = offer.annulledAt !== null ? null : 'signature' in one ? one.signature : signing;
+        return { at: one.earnedAt.getTime(), offer: { ...offer, name, logo, design, signature, publicLink: publicLinkOf(this.deps.links, one, offersLinks) } };
       })
       .sort((a, b) => b.at - a.at || byTitle(a.offer, b.offer))
       .map(({ offer }) => offer);
@@ -199,7 +214,8 @@ export class OpenCertificate {
     const earned = (await earnedBy(this.deps, actor, academy.unwrap().productIds)).find((one) => one.subjectId === subjectId);
     if (earned === undefined) return Err(new CertificateNotFoundError());
     const [name, timeZone] = await Promise.all([nameOf(this.deps.people, contactId), this.deps.calendar.timeZoneOf(earned.productId)]);
-    const written = Certificate.issue({ ...earned, earnedOn: dayIn(timeZone, earned.earnedAt), contactId, name }, this.deps.contexts.create({ actor, correlationId }));
+    const signature = (await this.deps.settings.of(earned.productId)).certificate?.signature ?? null;
+    const written = Certificate.issue({ ...earned, earnedOn: dayIn(timeZone, earned.earnedAt), contactId, name, signature }, this.deps.contexts.create({ actor, correlationId }));
     if (written.isErr()) return Err(written.unwrapErr());
     const certificate = written.unwrap();
     const saved = await this.deps.unitOfWork.run<void, CertificateNotFoundError | ConcurrencyError>(async () =>

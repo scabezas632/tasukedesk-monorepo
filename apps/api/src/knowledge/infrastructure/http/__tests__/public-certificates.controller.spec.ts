@@ -51,7 +51,7 @@ describe('the public route of a certificate', () => {
       Promise.resolve({
         locale: 'es',
         appearance: DEFAULT_PUBLIC_PAGE_APPEARANCE,
-        certificate: code === undefined ? null : { kind: 'ARTICLE', title: 'Entrar', academyName: 'Academia', examNumber: 1, earnedOn: '2027-01-03', name: 'Ana Pérez', annulledAt: null, url: links.urlOf(code) },
+        certificate: code === undefined ? null : { kind: 'ARTICLE', title: 'Entrar', academyName: 'Academia', examNumber: 1, earnedOn: '2027-01-03', name: 'Ana Pérez', annulledAt: null, design: { header: 'band', frame: 'classic', medal: true, title: { es: 'Certificado', en: 'Certificate' } }, signature: null, url: links.urlOf(code) },
       }),
     );
   });

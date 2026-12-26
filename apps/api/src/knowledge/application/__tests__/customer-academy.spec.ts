@@ -13,6 +13,7 @@ import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { AcademySectionNotFoundError } from '../../domain/article.errors.js';
+import { DEFAULT_PUBLIC_PAGE_APPEARANCE } from '../../../shared/kernel/public-page-appearance.js';
 import { Article } from '../../domain/article.js';
 import type { ArticleContent } from '../../domain/article.js';
 import { GetAcademy, GetAcademySection, SearchArticles } from '../customer-academy.js';
@@ -73,7 +74,8 @@ describe('the academy of a customer', () => {
           ].filter((topic) => topic.productId === productId),
         ),
     };
-    const deps = { articles, settings, customers, topics, progress, exams: new InMemoryExamRepository(), paths: new InMemoryLearningPathRepository(), certificates: new InMemoryCertificateRepository() };
+    const appearances = { appearanceOf: () => Promise.resolve(DEFAULT_PUBLIC_PAGE_APPEARANCE) };
+    const deps = { articles, settings, appearances, customers, topics, progress, exams: new InMemoryExamRepository(), paths: new InMemoryLearningPathRepository(), certificates: new InMemoryCertificateRepository() };
     [academy, section] = [new GetAcademy(deps), new GetAcademySection(deps)];
     [asked, found] = [[], []];
     search = new SearchArticles({ customers, progress, search: { quote: (query) => (asked.push(query), Promise.resolve(found)) }, clock });

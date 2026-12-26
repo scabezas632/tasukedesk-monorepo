@@ -307,10 +307,10 @@ Opcional, en un artículo con examen o en una ruta. Dice «Aprobó» si hubo exa
   | «Hacer público mi certificado» | La persona, para cada uno | Apagada: lleva su nombre |
 
 - **La página pública** permite comprobar que es verdadero. Dice primero si es auténtico y sigue vigente, con quién lo
-  emitió, o que fue anulado, con el día. Después muestra el certificado como una hoja: la franja con el color del
-  encabezado y el logotipo (sin logotipo, el nombre de la academia), el marco, «Certificado», el nombre, lo que aprobó, la
-  fecha, el emisor y una medalla. La hoja es papel blanco también con la página en oscuro. Su dirección lleva un código al
-  azar, pide no aparecer en buscadores y deja de responder si cualquiera de las dos llaves se apaga.
+  emitió, o que fue anulado, con el día. Después muestra el certificado como una hoja: el encabezado, el marco, el título,
+  el nombre, lo que aprobó, la fecha, el emisor o quien firma y la medalla, según el diseño del producto. La hoja es papel
+  blanco también con la página en oscuro. Su dirección lleva un código al azar, pide no aparecer en buscadores y deja de
+  responder si cualquiera de las dos llaves se apaga.
 - **Un código QR** al pie de la hoja abre esa misma página, con «Comprueba que es auténtico en {dirección}». El código y el
   texto son un enlace. Solo lo lleva un certificado público y vigente, y no se puede apagar.
 - **Al imprimir** sale solo la hoja, apaisada, con sus colores y en una página. La página no usa scripts ni descarga fuentes.
@@ -319,6 +319,19 @@ Opcional, en un artículo con examen o en una ruta. Dice «Aprobó» si hubo exa
   [LinkedIn no los completa](https://www.linkedin.com/help/linkedin/answer/a523318); la academia se los muestra listos
   para copiar. Tasuke Desk no se conecta con LinkedIn ni le envía nada.
 - Un editor puede anularlo con un motivo. La página dice entonces que fue anulado, sin el nombre.
+- **El administrador del producto decide cómo se ven** sus certificados. El logotipo y los colores son los de «Marca».
+
+  | Parte | Opciones | Mientras no lo cambie |
+  |---|---|---|
+  | Encabezado | «Franja de color», «Logotipo centrado» (sin logotipo, el nombre de la academia) o «Solo el nombre» | El de «Páginas públicas» |
+  | Marco | «Clásico», «Sobrio» o «Sin marco» | «Clásico» |
+  | Medalla | Sí o no; sin ella quedan la fecha, el código y el emisor | Sí |
+  | Título, en español e inglés | Hasta 40 caracteres; en blanco, «Certificado» y «Certificate» | «Certificado» y «Certificate» |
+  | Firma | Nombre y cargo, hasta 80 caracteres cada uno; el cargo pide un nombre. Toma el lugar del emisor | Sin firma |
+
+  - Los certificados que ya se emitieron toman el diseño nuevo.
+  - Cada certificado conserva la firma con la que se emitió.
+  - Anulado, conserva el encabezado, el marco y el título, en gris, y dice como emisor la academia, sin la firma.
 - Eliminar un producto (ADR-0115) elimina su academia. Antes, el diálogo dice cuántos certificados dejarán de poder
   comprobarse.
 - Al implementarlo se fijó que:
@@ -464,6 +477,7 @@ Los roles de Desk no cambian. Dojo tiene dos, y «Administrador del producto» v
 | Armar rutas, exámenes y certificados; anular un certificado | ❌ | ✅ | ✅ |
 | Ver quién completó y quién aprobó | ❌ | ✅ | ✅ |
 | Definir el nombre de la academia; encender sugerencias, academia pública, certificados públicos y avance por empresa | ❌ | ❌ | ✅ |
+| Personalizar cómo se ven los certificados y quién los firma | ❌ | ❌ | ✅ |
 
 - **Uno por aplicación y producto.** Dos en la misma no suman nada: Editor incluye lo que puede Autor, igual que cada
   rol de Desk incluye al anterior. Los otorga el administrador de la organización, como hoy.
