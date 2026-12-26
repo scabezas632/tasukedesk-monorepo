@@ -4,8 +4,14 @@
 - Implementación: Pendiente (el ADR no está aceptado)
 - Fecha: 2026-12-26
 - Pedido por el dueño del producto, 2026-12-26: ofrecer en Tasuke avisos de mejora y pasos guiados, como función para
-  cualquier empresa y no para un caso de iBuilder. Ese día aprobó que vayan en Dojo y el orden de las etapas. El resto lo
-  propone este ADR y está por confirmar; lo que necesita una decisión suya está en «Preguntas abiertas».
+  cualquier empresa y no para un caso de iBuilder.
+- Decidido por el dueño del producto, 2026-12-26:
+  - Van en Dojo, y en el orden de las etapas de §9.
+  - Son de un producto, como los artículos, y se elige en qué grupos de productos se ven (§2). iBuilder empieza por Mesa de
+    Ayuda, donde están sus artículos.
+  - Un cliente ve como máximo una novedad en «Ventana» cada 7 días (§3).
+  - El primer recorrido de iBuilder es el del artículo «Aprobar horas extras, de a una o todas juntas» (§9).
+- El resto lo propone este ADR y está por confirmar.
 - Modificaría, al aceptarse:
   - [ADR-0170](0170-academia-para-clientes.md) (§1: el botón «Mostrarme cómo» de un artículo; §9: qué puede hacer cada rol
     de Dojo; §10: los datos que se guardan de cada persona)
@@ -25,6 +31,7 @@ producto ya tiene instalado.
 | Tema | Propuesta |
 |---|---|
 | Dónde vive | En Dojo, con sus roles Autor y Editor (§1 y §7) |
+| De quién es | De un producto. Se elige en qué grupos de productos se ve (§2) |
 | Novedad | Bloques fijos con la marca del producto, sin HTML libre (§2) |
 | Frecuencia | Una vez por persona, y nunca durante un incidente (§3) |
 | Recorrido | Señala elementos que el producto marca en su código (§4) |
@@ -70,14 +77,35 @@ Los nombres marcados *(propuesto)* no existen en el código.
 
 ### 2. La novedad
 
-- **Bloques fijos:** título, texto corto, una imagen opcional con su texto alternativo y un botón. Toma la marca del producto
-  (ADR-0163) y sus temas claro y oscuro.
-- **El botón hace una sola cosa:** abrir un artículo, iniciar un recorrido o ir a una dirección `https`.
+**No es un artículo.** Son dos contenidos distintos, cada uno con su lugar en el menú de Dojo:
+
+| | Novedad | Artículo |
+|---|---|---|
+| Responde a | ¿Qué cambió? | ¿Cómo se hace? |
+| Largo | Unas líneas | Lo que haga falta |
+| Dura | Hasta su fecha de fin | Mientras siga vigente (ADR-0170 §3) |
+| Dónde aparece | En la página del producto y en «Novedades», en el widget | En la academia, el buscador, las rutas y las sugerencias |
+
+- **Una novedad nunca aparece en la academia,** ni en el buscador ni en las sugerencias.
+- **Si la mejora necesita explicación, se escribe o se actualiza el artículo** y la novedad lo enlaza. El artículo explica cómo
+  se hace, sin decir que es nuevo, así que sigue sirviendo cuando la novedad termina.
+
+**Cómo es**
+- **Bloques fijos:** título, texto de hasta 280 caracteres *(propuesto)*, una imagen opcional con su texto alternativo y un
+  botón opcional. Toma la marca del producto (ADR-0163) y sus temas claro y oscuro.
+- **El botón hace una sola cosa:** abrir un artículo, iniciar un recorrido o ir a una dirección `https`. Sin él, la novedad
+  solo tiene «Entendido», que la cierra.
 - **Dos formatos:** «Tarjeta», en una esquina y sin interrumpir, es el de siempre. «Ventana», en el centro, queda para lo
   importante.
 - **Estados:** borrador, publicada y archivada, con fecha de inicio y de fin. Dura 30 días si nadie elige otra *(propuesto)*.
-- **A quién le llega:** a todos los clientes del producto o a algunas empresas. Un contacto sin empresa ve solo las que son
-  para todos. La API filtra: la novedad de una empresa nunca viaja al navegador de otra.
+- **Es de un producto,** como un artículo, y usa sus mismos roles.
+- **Dónde se ve:** en los grupos de productos (ADR-0116) que se elijan, entre los que incluyen a ese producto. Cada grupo es un
+  widget. Así, una mesa de ayuda que atiende varios sistemas no le muestra a los clientes de uno la mejora de otro.
+  - Si el producto tiene además su propio widget, con `product-key`, aparece como una opción más.
+  - Con más de una opción hay que elegir; con una sola, se usa esa.
+  - Si el producto sale de un grupo, sus novedades dejan de verse ahí.
+- **A quién le llega:** a todos los clientes de esos widgets o a algunas empresas. Un contacto sin empresa ve solo las que son
+  para todos. La API filtra: la novedad de otro grupo o de otra empresa nunca llega a ese navegador.
 - **Un artículo enlazado lo pueden leer todos los clientes del producto** (ADR-0170 §2), aunque la novedad sea para algunas
   empresas. El editor lo recuerda al elegirlo.
 - **No admite HTML propio.** El widget corre dentro de la página del producto, con la sesión del cliente abierta. Un script
@@ -86,16 +114,16 @@ Los nombres marcados *(propuesto)* no existen en el código.
 ### 3. Cuándo se muestra
 
 - **Una vez por persona,** en cualquier dispositivo. Cerrarla cuenta como vista.
-- **Una por visita como máximo, y una «Ventana» cada 7 días** *(propuesto)*. Si hay varias, va primero la más reciente. Las
+- **Una por visita como máximo, y una «Ventana» cada 7 días.** Si hay varias, va primero la más reciente. Las
   vigentes quedan en «Novedades», dentro del widget.
 - **El cliente puede apagarlas** con «No mostrar más novedades». Siguen en esa lista.
 - **No aparece:**
-  - mientras hay un incidente publicado que afecta a ese producto, si se acepta ADR-0173;
+  - mientras ese widget muestra un incidente abierto, si se acepta ADR-0173;
   - con el widget abierto o durante un recorrido;
   - en una página donde el producto puso `news="off"` *(propuesto)* en `<tasuke-launcher>`, como la de un pago o una firma.
 - **Está apagada por defecto.** Cada producto la enciende con «Mostrar novedades» *(propuesto)*. Apagada, el widget no pide
   nada nuevo.
-- En el widget de un grupo se ven las de sus productos, sin nombrarlos (ADR-0116 §6).
+- En el widget de un grupo nunca se nombra el producto (ADR-0116 §6).
 
 ### 4. El recorrido
 
@@ -121,6 +149,9 @@ Es una lista ordenada de hasta 10 pasos *(propuesto)*. Cada paso tiene un texto 
 
 El recorrido guarda la página donde empieza, de un origen permitido (ADR-0044). Si el cliente está en otra, el botón lo
 lleva ahí. **Nunca empieza solo.**
+
+**También elige sus grupos de productos,** con las reglas de §2, porque sus marcas están en las pantallas de un sistema. En los
+demás widgets, el artículo se lee igual, sin el botón «Mostrarme cómo».
 
 **Cómo se comporta**
 - **Resalta el elemento sin bloquear la página.** El cliente avanza con «Siguiente» o usando el elemento señalado.
@@ -158,7 +189,7 @@ lleva ahí. **Nunca empieza solo.**
 
 | Acción | Autor | Editor | Admin. producto |
 |---|---|---|---|
-| Escribir una novedad o un recorrido, y probarlo | ✅ | ✅ | ✅ |
+| Escribir una novedad o un recorrido, elegir dónde se ve y probarlo | ✅ | ✅ | ✅ |
 | Publicar y archivar | ❌ | ✅ | ✅ |
 | Encender «Mostrar novedades» | ❌ | ❌ | ✅ |
 
@@ -181,6 +212,10 @@ lleva ahí. **Nunca empieza solo.**
 | 1. Novedades | §2 y §3, con sus cantidades | Un producto que publique novedades y clientes que usen el botón |
 | 2. Recorridos con marcas | §4 y §5, y la comparación de tickets | Recorridos que los clientes terminan, y equipos frenados por tener que pedir las marcas |
 | 3. Editor visual | Armar un recorrido haciendo clic sobre la página | Necesita su propio ADR |
+
+**El primer recorrido, en iBuilder,** es «Aprobar horas extras»: cuatro pasos en la plataforma, que el cliente hace solo y son
+del tema «Asistencia». A quien le falta el permiso no le aparece el botón, así que también prueba qué pasa cuando un paso no se
+encuentra (§4).
 
 Cada etapa sirve sola. El editor visual es lo que más pesa para una empresa que no puede esperar a un desarrollador. También
 es lo más caro, así que va después de comprobar que los recorridos se usan.
@@ -225,8 +260,4 @@ es lo más caro, así que va después de comprobar que los recorridos se usan.
 
 ## Preguntas abiertas
 
-1. **¿Alcanza con «una Ventana cada 7 días»?** Se propone empezar así y ajustarlo con el uso.
-2. **¿Con qué producto se prueba la etapa 1?** Se propone uno que ya tenga artículos publicados, para que el botón lleve a
-   algo.
-3. **¿Con qué recorrido se prueba la etapa 2?** Se propone uno solo, del tema que más tickets genera y se resuelve con una
-   explicación.
+Ninguna. El dueño del producto las resolvió el 2026-12-26; sus respuestas están en el encabezado.

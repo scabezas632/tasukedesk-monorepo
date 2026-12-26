@@ -6,11 +6,17 @@
 - Pedido por el dueño del producto, 2026-12-26: dejar por escrito, como propuesta, una tercera aplicación junto a Desk y
   Dojo que sirva a cualquier empresa y a cualquier herramienta de monitoreo. Ese día aprobó también el reparto: Desk
   responde, Dojo enseña y esta aplicación avisa de incidentes y mantenciones. Las novedades del producto van en Dojo
-  ([ADR-0174](0174-novedades-y-recorridos-guiados.md)). El resto lo propone este ADR y está por confirmar; lo que necesita
-  una decisión suya está en «Preguntas abiertas».
+  ([ADR-0174](0174-novedades-y-recorridos-guiados.md)).
+- Decidido por el dueño del producto, 2026-12-26:
+  - La aplicación se llama «Tasuke Shirase» (§1).
+  - Los componentes, los comunicados, el rol y la página pública son de la organización, no de un producto (§3, §8 y §9).
+  - Los componentes se pueden agrupar, porque una organización puede ofrecer varios sistemas (§3).
+  - La página pública empieza en la misma instalación. Una copia externa queda como opción para más adelante (§8).
+- El resto lo propone este ADR y está por confirmar.
 - Modificaría, al aceptarse:
-  - [ADR-0170](0170-academia-para-clientes.md) (§8: el selector suma una tercera aplicación; §9: un rol más por producto)
-  - [ADR-0017](0017-roles-y-permisos.md) (roles)
+  - [ADR-0170](0170-academia-para-clientes.md) (§8: el selector suma una tercera aplicación; §9: un rol más, de la
+    organización)
+  - [ADR-0017](0017-roles-y-permisos.md) (un rol de la organización que no la administra)
   - [ADR-0076](0076-respuesta-comun-a-tickets-relacionados.md) (§3: un tercer grupo para la respuesta común)
   - [ADR-0107](0107-rediseno-del-widget-marca-propia-con-ritmo-de-caso.md) (§6: el inicio del widget)
   - [ADR-0126](0126-actor-de-integracion.md) (el actor de integración sin un producto, solo en la etapa 2)
@@ -23,13 +29,14 @@
   [ADR-0116](0116-grupos-de-productos-en-el-widget.md) (grupos de productos)
 
 **En resumen:** el equipo publica un comunicado (un incidente o una mantención) y el cliente lo ve en el widget antes de
-escribir. Desk agrupa los tickets de ese incidente para responderlos juntos. Una herramienta de monitoreo
-puede preparar el borrador, pero lo publica una persona.
+escribir. Desk agrupa los tickets de ese incidente para responderlos juntos. Una herramienta de monitoreo puede
+preparar el borrador, pero lo publica una persona.
 
 | Tema | Propuesta |
 |---|---|
 | Principio | Tasuke comunica, no monitorea (§1) |
-| Qué se afecta | Componentes con el nombre que reconoce el cliente, definidos por cada producto (§3) |
+| De quién es | De la organización. Los productos siguen siendo dueños de sus tickets (§3 y §5) |
+| Qué se afecta | Componentes con el nombre que reconoce el cliente, reunidos en grupos (§3) |
 | Dónde se ve | En el widget; más adelante, en una página pública opcional (§4 y §8) |
 | Tickets | Se vinculan al comunicado y se responden con la respuesta común (§5) |
 | Monitoreo | Una conexión por herramienta, no una por servicio (§6) |
@@ -38,19 +45,20 @@ puede preparar el borrador, pero lo publica una persona.
 ## Contexto
 
 Desk atiende al cliente que ya tiene un problema, y Dojo le permite resolverlo solo. Falta avisarle antes de que pregunte.
-Cuando un producto se cae, decenas de clientes abren un ticket por lo mismo (ADR-0076, «Contexto»). La respuesta común
+Cuando un sistema se cae, decenas de clientes abren un ticket por lo mismo (ADR-0076, «Contexto»). La respuesta común
 ayuda después, cuando esos tickets ya existen.
 
-Dos condiciones dan forma a la propuesta:
+Tres condiciones dan forma a la propuesta:
 
 - **Tiene que servir a cualquier empresa.** Tasuke no puede depender de una herramienta de monitoreo ni conocer los
   sistemas de quien lo usa.
 - **Una empresa puede tener muchos servicios.** iBuilder, por ejemplo, tiene más de 30 API, y algunas pueden servir a varios
   productos. Mostrarlas una por una no le dice nada al cliente y expone la arquitectura interna.
+- **Un «producto» de Tasuke no siempre es lo que usa el cliente.** Puede ser un área, como «Mesa de Ayuda». Y una
+  organización puede ofrecer varios sistemas, como iBuilder, IConstruye y Agilice, cada uno con sus partes.
 
 Lo que ya existe y se reutiliza: el widget y sus grupos (ADR-0116), la marca (ADR-0163), las empresas (ADR-0032), la
-respuesta común (ADR-0076), el selector de aplicación con un rol por aplicación (ADR-0170) y el actor de integración
-(ADR-0126).
+respuesta común (ADR-0076), el selector de aplicación (ADR-0170) y el actor de integración (ADR-0126).
 
 ## Decisión
 
@@ -58,11 +66,12 @@ Los nombres marcados *(propuesto)* no existen en el código.
 
 ### 1. Tasuke comunica, no monitorea
 
-- Tasuke no consulta servicios, no mide disponibilidad y no decide si algo está caído. Conoce productos, componentes y
+- Tasuke no consulta servicios, no mide disponibilidad y no decide si algo está caído. Conoce componentes y
   comunicados.
 - **Todo funciona sin integraciones** (ADR-0037): una persona puede crear, publicar y cerrar un comunicado desde el panel.
-- **La aplicación se llama «Tasuke Shirase»** *(propuesto)*: *shirase* (知らせ) es «aviso» o «noticia». Como «Dojo», el
-  nombre vive solo en el panel. El cliente ve «Estado del servicio».
+- **La aplicación se llama «Tasuke Shirase»**: *shirase* (知らせ) es «aviso» o «noticia». Como «Dojo», el
+  nombre vive solo en el panel. El cliente ve «Estado del servicio». Falta revisar los registros de marcas antes de usarlo
+  en público.
 - **Se dice «comunicado»** (`Bulletin` *(propuesto)*, en el contexto `bulletins`) y no «aviso», porque «aviso» ya nombra
   los avisos del sistema al cliente (ADR-0053, ADR-0085) y las notificaciones a los agentes.
 
@@ -81,21 +90,48 @@ Los nombres marcados *(propuesto)* no existen en el código.
 - **Las etapas no son obligatorias en orden.** Un incidente puede pasar de «Investigando» a «Resuelto», y uno en
   observación puede volver a «Investigando».
 - **Una mantención no cambia de etapa sola.** Al llegar la hora, el panel lo recuerda a quien publica.
-- **A quién le llega:** a todos los clientes de los productos afectados o solo a algunas empresas. Un contacto sin empresa
-  ve solo los que son para todos.
-- **Antes de publicar, el panel muestra dónde se verá:** productos, componentes y empresas. No hay ventana para deshacer:
+- **A quién le llega:** a todos los clientes que ven alguno de sus componentes (§3), o solo a algunas empresas. Un contacto
+  sin empresa ve solo los que son para todos.
+- **Antes de publicar, el panel muestra dónde se verá:** componentes, widgets y empresas. No hay ventana para deshacer:
   un comunicado equivocado se corrige o se cierra.
 
-### 3. Componentes con el nombre del cliente
+### 3. Componentes, reunidos en grupos
 
-- Un componente (`ServiceComponent` *(propuesto)*) pertenece a un producto y tiene nombre, descripción opcional y orden:
-  «Facturación», «Documentos», «Ingreso».
-- **Se nombran por lo que el cliente hace, no por el servicio técnico.** El panel recomienda entre 5 y 10 por producto y
-  admite hasta 30 *(propuesto)*.
+Los componentes son de la organización. Se pueden reunir en **grupos de componentes**, uno por cada sistema que ofrece:
+
+| Grupo | Componentes | Se ve en |
+|---|---|---|
+| iBuilder | Ingreso, Asistencia, App Onsite | El widget de iBuilder |
+| IConstruye | Ingreso, Compras, Facturación | El widget de IConstruye |
+| Agilice | Ingreso, Documentos | El widget de Agilice |
+
+**El componente**
+- `ServiceComponent` *(propuesto)* tiene nombre, descripción opcional y orden. El nombre es único dentro de su grupo, así que
+  «Ingreso» puede estar en los tres.
+- **Se nombra por lo que el cliente hace, no por el servicio técnico.** El panel recomienda entre 5 y 10 por grupo y admite
+  hasta 30 *(propuesto)*.
 - **Su estado sale de los comunicados publicados.** Sin ninguno abierto dice «Operativo», que significa «sin problemas
   informados», no «medido».
-- Un comunicado puede afectar componentes de varios productos. Es uno solo, con las mismas actualizaciones para todos.
-- Un componente en uso se archiva, no se elimina.
+- Uno en uso se archiva, no se elimina.
+
+**El grupo**
+- `ComponentGroup` *(propuesto)* tiene nombre y orden, y un solo nivel: no hay grupos dentro de grupos.
+- **Es opcional.** Una empresa con un solo sistema puede no usar ninguno.
+- **Su estado es el peor de sus componentes.**
+- **No es un producto de Tasuke.** Un producto recibe tickets y tiene mesa de ayuda, temas y flujo; un grupo de componentes
+  solo dice qué se puede caer. iBuilder es un grupo, aunque sus tickets se repartan entre Mesa de Ayuda, Tecnología y
+  Facturación. Lo que los une es el widget: por ahí el cliente ve el estado y abre su consulta.
+- Tampoco es un grupo de productos (ADR-0116), que reúne productos en un widget.
+
+**Dónde se ve**
+- **Se elige en el grupo, y vale para todos sus componentes:** en todos los widgets o en algunos. Un widget es el de un
+  producto o el de un grupo de productos. Un componente sin grupo lo elige por su cuenta.
+- **Si la organización tiene más de un widget, hay que elegirlo al crear el grupo.** Así los clientes de un sistema no se
+  enteran por error de las fallas de otro.
+- **La API filtra** según el token del cliente. Lo que un widget no muestra nunca llega a ese navegador.
+- **Dos sistemas que comparten el mismo widget no se pueden separar:** para Tasuke son los mismos clientes.
+- Un comunicado puede afectar componentes de varios grupos. Cada cliente ve solo los suyos, pero el texto es uno: el panel
+  recuerda no nombrar otro sistema y sugiere publicar dos comunicados si hace falta.
 
 ### 4. Qué ve el cliente en el widget
 
@@ -110,16 +146,18 @@ abre la ayuda → ve el comunicado → «Me pasa lo mismo»   (no abre un ticket
 - **«Me pasa lo mismo»** registra al contacto una sola vez en un incidente abierto. El equipo ve a cuántos afecta sin
   recibir un ticket de cada uno. No le promete una respuesta: el widget dice que siga el estado ahí.
 - **Al resolverse** sigue visible 24 horas *(propuesto)* como «Resuelto».
-- **En el widget de un grupo** se ven los de sus productos, cada uno una vez y sin nombrar el producto (ADR-0116 §6). Por
-  eso el nombre del componente tiene que entenderse solo.
-- **Un producto puede construir su propio cartel** con la misma información, desde `/v1` y `@tasuke/sdk` (ADR-0016).
+- **Se nombra el componente, y también su grupo si ese widget muestra más de uno:** «IConstruye · Facturación». Nunca se
+  nombra un producto de Tasuke, que puede ser un área interna (ADR-0116 §6).
+- **Cada sistema puede construir su propio cartel** con la misma información, desde `/v1` y `@tasuke/sdk` (ADR-0016).
 
 ### 5. El vínculo con los tickets
+
+El comunicado es de la organización, pero cada ticket sigue siendo de su producto y de su mesa de ayuda.
 
 - La mesa de ayuda dueña de un ticket lo vincula a un comunicado, desde el ticket o desde el comunicado. Este ofrece los
   tickets abiertos desde el inicio del incidente, sin marcar ninguno.
 - **Es un vínculo propio, no el de «relacionado».** Ese une dos tickets del mismo producto y pide elegir uno principal
-  (ADR-0076 §1). Un incidente puede tocar varios productos y no tiene un ticket principal.
+  (ADR-0076 §1). Un incidente puede traer tickets de varios productos y no tiene uno principal.
 - **La respuesta común suma un grupo:** los tickets de un producto vinculados a un comunicado. Rigen las reglas de
   ADR-0076: el agente ve y elige los destinatarios, hay hasta 200 por envío y cada uno pasa por `ReplyToCustomer`. Si hay
   tickets de varios productos, se envía una por producto.
@@ -131,8 +169,8 @@ abre la ayuda → ve el comunicado → «Me pasa lo mismo»   (no abre un ticket
 New Relic, Datadog, Grafana y Alertmanager (Prometheus) pueden enviar un `POST` cuando una alerta se dispara. Tasuke recibe
 esa señal; no consulta a la herramienta.
 
-- **Una conexión por herramienta, no una por servicio.** Es de la organización, porque un servicio puede afectar a varios
-  productos. Las claves de API actuales son de un producto, así que esta credencial es nueva.
+- **Una conexión por herramienta, no una por servicio.** Es de la organización, como los componentes. Las claves de API
+  actuales son de un producto, así que esta credencial es nueva.
 - **La credencial solo sirve para enviar señales:** no lee ni publica nada. Se muestra una vez, se guarda como hash y se
   puede rotar o revocar. Viaja en la cabecera `X-Monitoring-Key` *(propuesto)*, distinta de la de las claves de API.
 - **Cada señal dice tres cosas:** qué alerta es, si se disparó o se recuperó, y qué servicios afecta.
@@ -176,7 +214,7 @@ esa señal; no consulta a la herramienta.
 - **Resguardos:** límite de tamaño y de ritmo por conexión, y el mismo 401 genérico para toda credencial que no sirve. La
   señal se guarda y se procesa aparte.
 - **El actor es `INTEGRATION`** (ADR-0126), con un cambio: hoy lleva siempre un producto y solo existe para Linear. Una señal
-  puede tocar varios productos, o ninguno mientras el servicio no esté asignado.
+  no es de ningún producto.
 
 ### 7. De qué componente es cada servicio
 
@@ -185,42 +223,50 @@ puede reunir varios servicios. Con nombres de ejemplo:
 
 | Servicio, como llega en la señal | Componentes |
 |---|---|
-| `invoices-api` | Facturación |
-| `payments-api` | Facturación |
-| `auth-api` | Ingreso, Facturación, Documentos |
+| `invoices-api` | IConstruye · Facturación |
+| `payments-api` | IConstruye · Facturación |
+| `auth-api` | Ingreso de los tres grupos |
 
 - **Un servicio sin asignar no se pierde:** crea un borrador «Sin componente». Quien lo atiende elige los componentes y
   puede guardar esa elección en la tabla, que así se completa con el uso.
 - **La tabla sugiere, no decide el impacto.** Una API lenta puede no notarse. Quien publica confirma los componentes y si
   están «Con problemas» o «Caídos».
-- El administrador de la organización edita toda la tabla. El de un producto, solo las asignaciones a sus componentes.
 - **El nombre técnico nunca llega al cliente,** ni en el widget ni en la API para clientes.
 
 ### 8. La página pública de estado
 
-- Es opcional por producto y está apagada por defecto. Muestra los componentes con su estado, los comunicados abiertos y el
-  historial de 90 días *(propuesto)*.
+- Es una por organización, opcional y apagada por defecto. Muestra los componentes por grupo con su estado, los comunicados
+  abiertos y el historial de 90 días *(propuesto)*.
+- **Cada grupo se enciende aparte** y tiene su propia dirección, para enviarle a un cliente solo la de su sistema. Un grupo
+  apagado no aparece ni se menciona.
 - Muestra solo comunicados para todos los clientes. Uno dirigido a ciertas empresas nunca aparece.
-- **No recoge nada,** igual que las páginas públicas de la academia (ADR-0170 §2). Usa la marca del producto (ADR-0163) y la
-  dirección para clientes (ADR-0170 §8).
-- **Si vive en la misma instalación, una caída total también se la lleva.** Sirve para fallas parciales. Dónde alojarla se
-  decide antes de la etapa 3 (pregunta abierta 3).
+- **No recoge nada,** igual que las páginas públicas de la academia (ADR-0170 §2). Usa la marca de la organización
+  (ADR-0163) y la dirección para clientes (ADR-0170 §8).
+- **Vive en la misma instalación, así que una caída total también se la lleva.** Sirve para fallas parciales, y el panel lo
+  dice al encenderla.
+- **Una copia externa queda para después,** si una organización la pide: un archivo HTML que Tasuke guarda en otra
+  infraestructura cada vez que se publica algo. Se podría leer con Tasuke caído, pero mostraría lo último guardado, porque
+  nadie podría publicar.
 
 ### 9. Quién hace qué
 
-| Acción | Rol en Desk | Publicador *(propuesto)* | Admin. producto |
+| Acción | Rol en Desk | Publicador *(propuesto)* | Admin. organización |
 |---|---|---|---|
 | Ver los comunicados y borradores | ✅ | ✅ | ✅ |
 | Crear un borrador | ✅, salvo Lector | ✅ | ✅ |
 | Publicar, actualizar y cerrar | ❌ | ✅ | ✅ |
-| Definir componentes y encender la página pública | ❌ | ❌ | ✅ |
+| Asignar un servicio a sus componentes | ❌ | ✅ | ✅ |
+| Definir componentes y grupos, dónde se ven y la página pública | ❌ | ❌ | ✅ |
+| Crear, rotar o revocar una conexión de monitoreo | ❌ | ❌ | ✅ |
 
+- **El rol es de la organización,** a diferencia de los de Desk y Dojo, que se dan en cada producto. Quien publica puede
+  hacerlo para todos los grupos, así que deberían ser pocas personas.
 - **Un solo rol nuevo.** Quien escribe también publica: un incidente a la madrugada no puede esperar a una segunda persona.
-- Para publicar hace falta el permiso en **todos** los productos afectados.
-- Las conexiones de monitoreo son del administrador de la organización.
-- El rol va en una lista aparte, como `knowledgeMemberships` (ADR-0170 §9). Quien solo tiene este rol ve cuántos tickets hay
-  vinculados, nunca los tickets.
-- **En la auditoría** quedan publicar, actualizar, corregir, cerrar, cambiar la tabla y crear, rotar o revocar una conexión.
+- **No da acceso a los tickets.** Quien solo tiene este rol ve cuántos hay vinculados, nunca cuáles.
+- En Shirase no se elige un producto. El selector de aplicación conserva el que estaba abierto para cuando se vuelve a Desk
+  o a Dojo.
+- **En la auditoría** quedan publicar, actualizar, corregir, cerrar, cambiar dónde se ve
+  un grupo, cambiar la tabla y crear, rotar o revocar una conexión.
 
 ### 10. Reglas de oro y datos personales
 
@@ -229,19 +275,21 @@ puede reunir varios servicios. Con nombres de ejemplo:
 - **Reglas 2 y 7:** las señales, los nombres de servicios y los borradores son internos. Lo que Tasuke escriba en Slack o en
   una notificación sobre un comunicado no lleva datos de clientes, solo cantidades.
 - **Regla 3:** la conexión es un adaptador con un actor identificado, y solo prepara borradores.
-- **«Me pasa lo mismo»** guarda contacto, comunicado y fecha. Quiénes son lo ve solo la mesa de ayuda; los demás ven la
-  cantidad. Se borra 90 días después del cierre *(propuesto)* o con los datos de esa persona. No es un evento, porque ni el
-  outbox ni la auditoría se purgan.
+- **«Me pasa lo mismo»** guarda contacto, comunicado y fecha. Quiénes son lo ve solo la mesa de ayuda del producto que
+  conoce a ese contacto; los demás ven la cantidad. Se borra 90 días después del cierre *(propuesto)* o con los datos de esa
+  persona. No es un evento, porque ni el outbox ni la auditoría se purgan.
 
 ### 11. Etapas
 
 | Etapa | Entrega | Condición para empezar |
 |---|---|---|
-| 1. Comunicados | La aplicación, los componentes, el widget, «Me pasa lo mismo» y el vínculo con los tickets | Los tickets de producción muestran que varios clientes escriben por la misma falla |
+| 1. Comunicados | La aplicación, los componentes y sus grupos, el widget, «Me pasa lo mismo» y el vínculo con los tickets | Los tickets de producción muestran que varios clientes escriben por la misma falla |
 | 2. Monitoreo | La conexión, los dos formatos y la tabla de servicios | La etapa 1 usada en incidentes reales |
-| 3. Página pública | §8 | Un producto que la pida, y decidido dónde se aloja |
+| 3. Página pública | §8 | Una organización que la pida |
 
-Cada etapa sirve sola. La 1 funciona en cualquier empresa sin conectar nada.
+- Cada etapa sirve sola. La 1 funciona en cualquier empresa sin conectar nada.
+- **La condición de la etapa 1 todavía no está comprobada.** Contar tickets por semana y por tema no alcanza: hay que leer
+  una muestra y ver si varios clientes describen la misma falla en las mismas horas.
 
 ## Consecuencias
 
@@ -249,12 +297,16 @@ Cada etapa sirve sola. La 1 funciona en cualquier empresa sin conectar nada.
 - El cliente se entera antes de escribir, y una caída genera menos tickets repetidos.
 - La mesa de ayuda sabe a cuántos afecta un incidente y les responde juntos.
 - Cambiar de herramienta de monitoreo no toca el núcleo: cambia una conexión.
-- El nombre que ve el cliente lo decide soporte, sin pedirle cambios a infraestructura.
+- El nombre que ve el cliente se decide en Tasuke, sin pedirle cambios a infraestructura.
+- Una organización con varios sistemas los administra juntos, y cada cliente ve solo el suyo.
 
 **En contra**
-- Alguien tiene que publicar y actualizar. Un incidente sin actualizaciones durante horas genera más desconfianza que no avisar.
+- Alguien tiene que publicar y actualizar. Un incidente sin actualizaciones durante horas genera más desconfianza
+  que no avisar.
 - «Operativo» puede ser falso si nadie informó el problema.
 - Suma un contexto, una aplicación, un rol, una credencial y pantallas.
+- Elegir mal dónde se ve un grupo muestra una falla a clientes de otro sistema. Por eso se elige al crearlo y se repite antes
+  de publicar.
 - La tabla de servicios se mantiene a mano. Un servicio renombrado vuelve a llegar «Sin componente».
 - Una herramienta externa necesita que la API sea accesible desde internet. Una instalación cerrada solo recibe señales de
   su propia red.
@@ -275,7 +327,9 @@ Cada etapa sirve sola. La 1 funciona en cualquier empresa sin conectar nada.
 - **Mostrar cada servicio en la página.** Descartada: el cliente no reconoce esos nombres, y expone la arquitectura.
 - **Contratar una página de estado.** Resuelve el alojamiento aparte, pero no conoce a los clientes, sus empresas ni sus
   tickets, y no aparece en el widget. Una empresa que ya tiene una puede seguir usándola.
-- **Una sección «Comunicados» dentro de Desk.** Descartada, aunque es más barata: sin selector ni lista de roles aparte.
+- **Componentes y comunicados de cada producto.** Descartada por el dueño del producto, 2026-12-26: un producto de Tasuke
+  puede ser un área, y una caída es un solo hecho para toda la organización.
+- **Una sección «Comunicados» dentro de Desk.** Descartada, aunque es más barata: sin selector ni rol aparte.
   Obligaría a dar acceso a los tickets a quien solo publica, como producto o infraestructura.
 
 ## Fuera de alcance
@@ -286,6 +340,8 @@ Cada etapa sirve sola. La 1 funciona en cualquier empresa sin conectar nada.
 - Porcentaje de disponibilidad: Tasuke no mide, así que no puede informarlo.
 - Crear un comunicado desde una automatización, desde Slack o desde un cliente MCP.
 - Comunicados en varios idiomas.
+- La copia externa de la página pública (§8).
+- Limitar a un Publicador a algunos grupos de componentes. Se puede sumar sin cambiar lo demás.
 
 ## Por comprobar antes de la etapa 2
 
@@ -299,8 +355,4 @@ La tabla de §6 sale de la documentación de cada herramienta, leída el 2026-12
 
 ## Preguntas abiertas
 
-1. **¿Queda el nombre «Tasuke Shirase»?** Es el que se usa mientras tanto. Falta revisar los registros de marcas, igual que
-   con «Dojo».
-2. **¿Con qué producto se empieza?** Se propone uno solo, elegido con los datos de la condición de la etapa 1.
-3. **¿Dónde se aloja la página pública?** Las opciones son la misma instalación, con el límite de §8, o una copia estática en
-   otra infraestructura. Hace falta antes de la etapa 3, no de la 1.
+Ninguna. El dueño del producto las resolvió el 2026-12-26; sus respuestas están en el encabezado.
