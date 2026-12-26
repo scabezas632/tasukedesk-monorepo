@@ -134,6 +134,13 @@
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
             "type": "string"
           },
+          "language": {
+            "enum": [
+              "es",
+              "en"
+            ],
+            "type": "string"
+          },
           "title": {
             "type": "string"
           }
@@ -142,6 +149,7 @@
           "id",
           "title",
           "description",
+          "language",
           "completedCount",
           "finishedAt",
           "exam",
@@ -189,6 +197,13 @@
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
             "type": "string"
           },
+          "language": {
+            "enum": [
+              "es",
+              "en"
+            ],
+            "type": "string"
+          },
           "title": {
             "type": "string"
           }
@@ -197,6 +212,7 @@
           "id",
           "title",
           "description",
+          "language",
           "articleCount",
           "completedCount",
           "finishedAt",
@@ -2084,6 +2100,13 @@
             "minimum": 1,
             "type": "integer"
           },
+          "language": {
+            "enum": [
+              "es",
+              "en"
+            ],
+            "type": "string"
+          },
           "number": {
             "maximum": 9007199254740991,
             "minimum": 1,
@@ -2254,6 +2277,12 @@
             ],
             "type": "string"
           },
+          "translations": {
+            "items": {
+              "$ref": "#/components/schemas/ArticleTranslation"
+            },
+            "type": "array"
+          },
           "updatedAt": {
             "format": "date-time",
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
@@ -2283,7 +2312,8 @@
           "updatedAt",
           "updatedBy",
           "review",
-          "places"
+          "places",
+          "translations"
         ],
         "type": "object"
       },
@@ -2554,6 +2584,13 @@
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
             "type": "string"
           },
+          "language": {
+            "enum": [
+              "es",
+              "en"
+            ],
+            "type": "string"
+          },
           "matchesTopic": {
             "type": "boolean"
           },
@@ -2563,6 +2600,12 @@
           "title": {
             "type": "string"
           },
+          "translations": {
+            "items": {
+              "$ref": "#/components/schemas/ArticleLinkTranslation"
+            },
+            "type": "array"
+          },
           "url": {
             "type": "string"
           }
@@ -2571,6 +2614,8 @@
           "id",
           "title",
           "summary",
+          "language",
+          "translations",
           "url",
           "matchesTopic"
         ],
@@ -2588,6 +2633,30 @@
         },
         "required": [
           "items"
+        ],
+        "type": "object"
+      },
+      "ArticleLinkTranslation": {
+        "additionalProperties": false,
+        "properties": {
+          "language": {
+            "enum": [
+              "es",
+              "en"
+            ],
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "language",
+          "title",
+          "summary"
         ],
         "type": "object"
       },
@@ -2677,6 +2746,12 @@
             },
             "type": "array"
           },
+          "translations": {
+            "items": {
+              "$ref": "#/components/schemas/ArticleTranslationItem"
+            },
+            "type": "array"
+          },
           "updatedAt": {
             "format": "date-time",
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
@@ -2701,7 +2776,8 @@
           "publishedAt",
           "updatedAt",
           "updatedBy",
-          "review"
+          "review",
+          "translations"
         ],
         "type": "object"
       },
@@ -2854,6 +2930,99 @@
         ],
         "type": "object"
       },
+      "ArticleTranslation": {
+        "additionalProperties": false,
+        "properties": {
+          "draft": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ArticleTranslationContent"
+              }
+            ],
+            "nullable": true
+          },
+          "language": {
+            "enum": [
+              "es",
+              "en"
+            ],
+            "type": "string"
+          },
+          "outdated": {
+            "type": "boolean"
+          },
+          "published": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PublishedArticleTranslation"
+              }
+            ],
+            "nullable": true
+          }
+        },
+        "required": [
+          "language",
+          "draft",
+          "published",
+          "outdated"
+        ],
+        "type": "object"
+      },
+      "ArticleTranslationContent": {
+        "additionalProperties": false,
+        "properties": {
+          "summary": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "videos": {
+            "items": {
+              "$ref": "#/components/schemas/ArticleVideoLength"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "title",
+          "summary",
+          "text",
+          "videos"
+        ],
+        "type": "object"
+      },
+      "ArticleTranslationItem": {
+        "additionalProperties": false,
+        "properties": {
+          "hasDraft": {
+            "type": "boolean"
+          },
+          "language": {
+            "enum": [
+              "es",
+              "en"
+            ],
+            "type": "string"
+          },
+          "outdated": {
+            "type": "boolean"
+          },
+          "published": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "language",
+          "hasDraft",
+          "published",
+          "outdated"
+        ],
+        "type": "object"
+      },
       "ArticleVersionList": {
         "additionalProperties": false,
         "properties": {
@@ -2872,6 +3041,13 @@
       "ArticleVersionListItem": {
         "additionalProperties": false,
         "properties": {
+          "language": {
+            "enum": [
+              "es",
+              "en"
+            ],
+            "type": "string"
+          },
           "number": {
             "maximum": 9007199254740991,
             "minimum": 1,
@@ -2896,6 +3072,7 @@
         },
         "required": [
           "number",
+          "language",
           "title",
           "publishedAt",
           "publishedBy"
@@ -6867,6 +7044,13 @@
       "CompleteArticleRequest": {
         "additionalProperties": false,
         "properties": {
+          "language": {
+            "enum": [
+              "es",
+              "en"
+            ],
+            "type": "string"
+          },
           "number": {
             "maximum": 9007199254740991,
             "minimum": 1,
@@ -7539,6 +7723,26 @@
         ],
         "type": "object"
       },
+      "ConfirmArticleTranslationRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "expectedVersion": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "original": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "expectedVersion",
+          "original"
+        ],
+        "type": "object"
+      },
       "ConnectSlackAppRequest": {
         "additionalProperties": false,
         "properties": {
@@ -8083,6 +8287,13 @@
             "maxLength": 1200,
             "type": "string"
           },
+          "language": {
+            "enum": [
+              "es",
+              "en"
+            ],
+            "type": "string"
+          },
           "productId": {
             "format": "uuid",
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
@@ -8091,6 +8302,36 @@
           "title": {
             "maxLength": 480,
             "type": "string"
+          },
+          "translations": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "description": {
+                  "maxLength": 1200,
+                  "type": "string"
+                },
+                "language": {
+                  "enum": [
+                    "es",
+                    "en"
+                  ],
+                  "type": "string"
+                },
+                "title": {
+                  "maxLength": 480,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "language",
+                "title",
+                "description"
+              ],
+              "type": "object"
+            },
+            "maxItems": 2,
+            "type": "array"
           }
         },
         "required": [
@@ -9213,6 +9454,16 @@
             ],
             "type": "string"
           },
+          "languages": {
+            "items": {
+              "enum": [
+                "es",
+                "en"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
           "number": {
             "maximum": 9007199254740991,
             "minimum": 1,
@@ -9248,6 +9499,7 @@
           "summary",
           "text",
           "language",
+          "languages",
           "number",
           "completion",
           "exam",
@@ -9502,6 +9754,13 @@
             ],
             "type": "string"
           },
+          "language": {
+            "enum": [
+              "es",
+              "en"
+            ],
+            "type": "string"
+          },
           "last": {
             "allOf": [
               {
@@ -9551,6 +9810,7 @@
           "id",
           "kind",
           "title",
+          "language",
           "number",
           "questionCount",
           "needed",
@@ -11009,6 +11269,13 @@
             ],
             "type": "string"
           },
+          "language": {
+            "enum": [
+              "es",
+              "en"
+            ],
+            "type": "string"
+          },
           "number": {
             "maximum": 9007199254740991,
             "minimum": 1,
@@ -11066,6 +11333,7 @@
           "kind",
           "productId",
           "title",
+          "language",
           "version",
           "number",
           "enabled",
@@ -11101,6 +11369,24 @@
           "id",
           "title",
           "published"
+        ],
+        "type": "object"
+      },
+      "ExamOptionTranslation": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "text"
         ],
         "type": "object"
       },
@@ -11148,6 +11434,12 @@
           },
           "text": {
             "type": "string"
+          },
+          "translations": {
+            "items": {
+              "$ref": "#/components/schemas/ExamQuestionTranslation"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -11157,6 +11449,7 @@
           "reviewArticleId",
           "text",
           "options",
+          "translations",
           "asked",
           "missed"
         ],
@@ -11181,6 +11474,37 @@
           "id",
           "text",
           "right"
+        ],
+        "type": "object"
+      },
+      "ExamQuestionTranslation": {
+        "additionalProperties": false,
+        "properties": {
+          "language": {
+            "enum": [
+              "es",
+              "en"
+            ],
+            "type": "string"
+          },
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/ExamOptionTranslation"
+            },
+            "type": "array"
+          },
+          "outdated": {
+            "type": "boolean"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "language",
+          "text",
+          "options",
+          "outdated"
         ],
         "type": "object"
       },
@@ -12456,6 +12780,13 @@
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
             "type": "string"
           },
+          "language": {
+            "enum": [
+              "es",
+              "en"
+            ],
+            "type": "string"
+          },
           "productId": {
             "format": "uuid",
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
@@ -12471,6 +12802,12 @@
           },
           "title": {
             "type": "string"
+          },
+          "translations": {
+            "items": {
+              "$ref": "#/components/schemas/LearningPathTranslation"
+            },
+            "type": "array"
           },
           "updatedAt": {
             "format": "date-time",
@@ -12500,6 +12837,8 @@
           "description",
           "articleIds",
           "certificate",
+          "language",
+          "translations",
           "updatedAt",
           "updatedBy"
         ],
@@ -12579,6 +12918,16 @@
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
             "type": "string"
           },
+          "languages": {
+            "items": {
+              "enum": [
+                "es",
+                "en"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
           "status": {
             "enum": [
               "DRAFT",
@@ -12608,6 +12957,7 @@
           "id",
           "status",
           "title",
+          "languages",
           "articleIds",
           "certificate",
           "exam",
@@ -12628,6 +12978,30 @@
         },
         "required": [
           "version"
+        ],
+        "type": "object"
+      },
+      "LearningPathTranslation": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "language": {
+            "enum": [
+              "es",
+              "en"
+            ],
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "language",
+          "title",
+          "description"
         ],
         "type": "object"
       },
@@ -16940,6 +17314,29 @@
         ],
         "type": "object"
       },
+      "PublishArticleTranslationRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "changeMatters": {
+            "type": "boolean"
+          },
+          "expectedVersion": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "original": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "expectedVersion",
+          "original"
+        ],
+        "type": "object"
+      },
       "PublishWorkflowVersionRequest": {
         "additionalProperties": false,
         "properties": {
@@ -17022,6 +17419,39 @@
         "properties": {
           "content": {
             "$ref": "#/components/schemas/ArticleContent"
+          },
+          "number": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "publishedAt": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "publishedBy": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ArticlePerson"
+              }
+            ],
+            "nullable": true
+          }
+        },
+        "required": [
+          "number",
+          "content",
+          "publishedAt",
+          "publishedBy"
+        ],
+        "type": "object"
+      },
+      "PublishedArticleTranslation": {
+        "additionalProperties": false,
+        "properties": {
+          "content": {
+            "$ref": "#/components/schemas/ArticleTranslationContent"
           },
           "number": {
             "maximum": 9007199254740991,
@@ -17227,6 +17657,13 @@
       "RecordArticleReadingRequest": {
         "additionalProperties": false,
         "properties": {
+          "language": {
+            "enum": [
+              "es",
+              "en"
+            ],
+            "type": "string"
+          },
           "place": {
             "enum": [
               "REQUEST",
@@ -18698,6 +19135,35 @@
         ],
         "type": "object"
       },
+      "SaveArticleTranslationRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "expectedVersion": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "summary": {
+            "maxLength": 1200,
+            "type": "string"
+          },
+          "text": {
+            "maxLength": 100000,
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 480,
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "summary",
+          "text",
+          "expectedVersion"
+        ],
+        "type": "object"
+      },
       "SaveExamRequest": {
         "additionalProperties": false,
         "properties": {
@@ -18779,6 +19245,58 @@
                 "text": {
                   "maxLength": 1200,
                   "type": "string"
+                },
+                "translations": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "confirmed": {
+                        "type": "boolean"
+                      },
+                      "language": {
+                        "enum": [
+                          "es",
+                          "en"
+                        ],
+                        "type": "string"
+                      },
+                      "options": {
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "id": {
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                              "type": "string"
+                            },
+                            "text": {
+                              "maxLength": 800,
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "text"
+                          ],
+                          "type": "object"
+                        },
+                        "maxItems": 6,
+                        "type": "array"
+                      },
+                      "text": {
+                        "maxLength": 1200,
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "language",
+                      "text",
+                      "options"
+                    ],
+                    "type": "object"
+                  },
+                  "maxItems": 2,
+                  "type": "array"
                 }
               },
               "required": [
@@ -18833,9 +19351,46 @@
             "minimum": 1,
             "type": "integer"
           },
+          "language": {
+            "enum": [
+              "es",
+              "en"
+            ],
+            "type": "string"
+          },
           "title": {
             "maxLength": 480,
             "type": "string"
+          },
+          "translations": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "description": {
+                  "maxLength": 1200,
+                  "type": "string"
+                },
+                "language": {
+                  "enum": [
+                    "es",
+                    "en"
+                  ],
+                  "type": "string"
+                },
+                "title": {
+                  "maxLength": 480,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "language",
+                "title",
+                "description"
+              ],
+              "type": "object"
+            },
+            "maxItems": 2,
+            "type": "array"
           }
         },
         "required": [
@@ -41628,6 +42183,18 @@
               "minLength": 1,
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "language",
+            "required": false,
+            "schema": {
+              "enum": [
+                "es",
+                "en"
+              ],
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -41670,6 +42237,16 @@
               }
             },
             "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
           },
           "500": {
             "content": {
@@ -42013,6 +42590,576 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/ChangeArticleReviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArticleSaved"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "Articles"
+        ]
+      }
+    },
+    "/v1/knowledge/articles/{id}/translations/{language}/confirm": {
+      "post": {
+        "operationId": "articlesConfirmTranslation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "language",
+            "required": true,
+            "schema": {
+              "enum": [
+                "es",
+                "en"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmArticleTranslationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArticleSaved"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "Articles"
+        ]
+      }
+    },
+    "/v1/knowledge/articles/{id}/translations/{language}/discard-draft": {
+      "post": {
+        "operationId": "articlesDiscardTranslation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "language",
+            "required": true,
+            "schema": {
+              "enum": [
+                "es",
+                "en"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeArticleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArticleSaved"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "Articles"
+        ]
+      }
+    },
+    "/v1/knowledge/articles/{id}/translations/{language}/draft": {
+      "put": {
+        "operationId": "articlesSaveTranslation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "language",
+            "required": true,
+            "schema": {
+              "enum": [
+                "es",
+                "en"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveArticleTranslationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArticleSaved"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "Articles"
+        ]
+      }
+    },
+    "/v1/knowledge/articles/{id}/translations/{language}/publish": {
+      "post": {
+        "operationId": "articlesPublishTranslation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "language",
+            "required": true,
+            "schema": {
+              "enum": [
+                "es",
+                "en"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublishArticleTranslationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArticleSaved"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "Articles"
+        ]
+      }
+    },
+    "/v1/knowledge/articles/{id}/translations/{language}/withdraw": {
+      "post": {
+        "operationId": "articlesWithdrawTranslation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "language",
+            "required": true,
+            "schema": {
+              "enum": [
+                "es",
+                "en"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeArticleRequest"
               }
             }
           },
@@ -45991,7 +47138,20 @@
     "/v1/me/academy": {
       "get": {
         "operationId": "customerAcademyHome",
-        "parameters": [],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "language",
+            "required": false,
+            "schema": {
+              "enum": [
+                "es",
+                "en"
+              ],
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -46022,6 +47182,16 @@
               }
             },
             "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
           },
           "500": {
             "content": {
@@ -46060,6 +47230,18 @@
             "schema": {
               "maxLength": 100,
               "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "language",
+            "required": false,
+            "schema": {
+              "enum": [
+                "es",
+                "en"
+              ],
               "type": "string"
             }
           }
@@ -46677,6 +47859,18 @@
             "schema": {
               "maxLength": 100,
               "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "language",
+            "required": false,
+            "schema": {
+              "enum": [
+                "es",
+                "en"
+              ],
               "type": "string"
             }
           }
@@ -48177,6 +49371,18 @@
               "minLength": 1,
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "language",
+            "required": false,
+            "schema": {
+              "enum": [
+                "es",
+                "en"
+              ],
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -48259,7 +49465,20 @@
     "/v1/me/company-progress/subjects": {
       "get": {
         "operationId": "customerCompanyProgressSubjects",
-        "parameters": [],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "language",
+            "required": false,
+            "schema": {
+              "enum": [
+                "es",
+                "en"
+              ],
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -48290,6 +49509,16 @@
               }
             },
             "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
           },
           "500": {
             "content": {
@@ -48348,6 +49577,18 @@
             "schema": {
               "maxLength": 200,
               "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "language",
+            "required": false,
+            "schema": {
+              "enum": [
+                "es",
+                "en"
+              ],
               "type": "string"
             }
           }
@@ -48732,6 +49973,18 @@
             "schema": {
               "maxLength": 100,
               "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "language",
+            "required": false,
+            "schema": {
+              "enum": [
+                "es",
+                "en"
+              ],
               "type": "string"
             }
           }
@@ -49317,6 +50570,18 @@
             "schema": {
               "maxLength": 100,
               "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "language",
+            "required": false,
+            "schema": {
+              "enum": [
+                "es",
+                "en"
+              ],
               "type": "string"
             }
           }

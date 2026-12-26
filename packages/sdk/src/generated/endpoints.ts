@@ -53,6 +53,7 @@ import type {
   ArticleVersionList,
   ArticleVideo,
   ArticleVideoStarted,
+  ArticlesAnnounceEditingParams,
   ArticlesCompletionsParams,
   ArticlesListParams,
   AssignCompanySlaPolicyRequest,
@@ -148,6 +149,7 @@ import type {
   ConfigureReplySettingsRequest,
   ConfigureSatisfactionSurveyRequest,
   ConfigureSlackDirectMessagesRequest,
+  ConfirmArticleTranslationRequest,
   ConnectSlackAppRequest,
   ConnectZendeskRequest,
   Contact,
@@ -172,13 +174,20 @@ import type {
   CustomFieldUnification,
   CustomFieldUnifications,
   CustomFieldsCustomerFormParams,
+  CustomerAcademyHomeParams,
+  CustomerAcademyPathParams,
+  CustomerAcademySectionParams,
   CustomerAliasList,
   CustomerArticle,
+  CustomerArticlesReadParams,
   CustomerAttachmentRules,
   CustomerCertificate,
   CustomerCompanyProgressPeopleParams,
+  CustomerCompanyProgressPersonParams,
   CustomerCompanyProgressSubjectParams,
+  CustomerCompanyProgressSubjectsParams,
   CustomerExam,
+  CustomerExamsReadParams,
   CustomerForm,
   CustomerMessageCreated,
   CustomerOpenTickets,
@@ -336,6 +345,7 @@ import type {
   PublicTenant,
   PublicWidgetAppearance,
   PublishArticleRequest,
+  PublishArticleTranslationRequest,
   PublishWorkflowVersionRequest,
   PublishedArticle,
   ReaderDataList,
@@ -376,6 +386,7 @@ import type {
   RevokeSessionRequest,
   SatisfactionSurveySettings,
   SaveArticleDraftRequest,
+  SaveArticleTranslationRequest,
   SaveExamRequest,
   SaveLearningPathRequest,
   SaveZendeskImportSetupRequest,
@@ -4621,17 +4632,26 @@ export const articlesLeaveEditing = async (id: string, options?: Parameters<type
 
 
 
-export const getArticlesAnnounceEditingUrl = (id: string,) => {
+export const getArticlesAnnounceEditingUrl = (id: string,
+    params?: ArticlesAnnounceEditingParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/v1/knowledge/articles/${encodeURIComponent(String(id))}/editing`
+  return stringifiedParams.length > 0 ? `/v1/knowledge/articles/${encodeURIComponent(String(id))}/editing?${stringifiedParams}` : `/v1/knowledge/articles/${encodeURIComponent(String(id))}/editing`
 }
 
-export const articlesAnnounceEditing = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<ArticleEditors> => {
+export const articlesAnnounceEditing = async (id: string,
+    params?: ArticlesAnnounceEditingParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<ArticleEditors> => {
 
-  return tasukeFetch<ArticleEditors>(getArticlesAnnounceEditingUrl(id),
+  return tasukeFetch<ArticleEditors>(getArticlesAnnounceEditingUrl(id,params),
   {
     ...options,
     method: 'PUT'
@@ -4781,6 +4801,196 @@ return tasukeFetch<ArticleSaved>(getArticlesChangeReviewUrl(id),
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
     body: JSON.stringify(changeArticleReviewRequest)
+  }
+);}
+
+
+
+export const getArticlesConfirmTranslationUrl = (id: string,
+    language: 'es' | 'en',) => {
+
+
+
+
+  return `/v1/knowledge/articles/${encodeURIComponent(String(id))}/translations/${encodeURIComponent(String(language))}/confirm`
+}
+
+export const articlesConfirmTranslation = async (id: string,
+    language: 'es' | 'en',
+    confirmArticleTranslationRequest: ConfirmArticleTranslationRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<ArticleSaved> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<ArticleSaved>(getArticlesConfirmTranslationUrl(id,language),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(confirmArticleTranslationRequest)
+  }
+);}
+
+
+
+export const getArticlesDiscardTranslationUrl = (id: string,
+    language: 'es' | 'en',) => {
+
+
+
+
+  return `/v1/knowledge/articles/${encodeURIComponent(String(id))}/translations/${encodeURIComponent(String(language))}/discard-draft`
+}
+
+export const articlesDiscardTranslation = async (id: string,
+    language: 'es' | 'en',
+    changeArticleRequest: ChangeArticleRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<ArticleSaved> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<ArticleSaved>(getArticlesDiscardTranslationUrl(id,language),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(changeArticleRequest)
+  }
+);}
+
+
+
+export const getArticlesSaveTranslationUrl = (id: string,
+    language: 'es' | 'en',) => {
+
+
+
+
+  return `/v1/knowledge/articles/${encodeURIComponent(String(id))}/translations/${encodeURIComponent(String(language))}/draft`
+}
+
+export const articlesSaveTranslation = async (id: string,
+    language: 'es' | 'en',
+    saveArticleTranslationRequest: SaveArticleTranslationRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<ArticleSaved> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<ArticleSaved>(getArticlesSaveTranslationUrl(id,language),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(saveArticleTranslationRequest)
+  }
+);}
+
+
+
+export const getArticlesPublishTranslationUrl = (id: string,
+    language: 'es' | 'en',) => {
+
+
+
+
+  return `/v1/knowledge/articles/${encodeURIComponent(String(id))}/translations/${encodeURIComponent(String(language))}/publish`
+}
+
+export const articlesPublishTranslation = async (id: string,
+    language: 'es' | 'en',
+    publishArticleTranslationRequest: PublishArticleTranslationRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<ArticleSaved> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<ArticleSaved>(getArticlesPublishTranslationUrl(id,language),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(publishArticleTranslationRequest)
+  }
+);}
+
+
+
+export const getArticlesWithdrawTranslationUrl = (id: string,
+    language: 'es' | 'en',) => {
+
+
+
+
+  return `/v1/knowledge/articles/${encodeURIComponent(String(id))}/translations/${encodeURIComponent(String(language))}/withdraw`
+}
+
+export const articlesWithdrawTranslation = async (id: string,
+    language: 'es' | 'en',
+    changeArticleRequest: ChangeArticleRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<ArticleSaved> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<ArticleSaved>(getArticlesWithdrawTranslationUrl(id,language),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(changeArticleRequest)
   }
 );}
 
@@ -6151,17 +6361,24 @@ export const meGet = async ( options?: Parameters<typeof tasukeFetch>[1]): Promi
 
 
 
-export const getCustomerAcademyHomeUrl = () => {
+export const getCustomerAcademyHomeUrl = (params?: CustomerAcademyHomeParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/v1/me/academy`
+  return stringifiedParams.length > 0 ? `/v1/me/academy?${stringifiedParams}` : `/v1/me/academy`
 }
 
-export const customerAcademyHome = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<Academy> => {
+export const customerAcademyHome = async (params?: CustomerAcademyHomeParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<Academy> => {
 
-  return tasukeFetch<Academy>(getCustomerAcademyHomeUrl(),
+  return tasukeFetch<Academy>(getCustomerAcademyHomeUrl(params),
   {
     ...options,
     method: 'GET'
@@ -6172,17 +6389,26 @@ export const customerAcademyHome = async ( options?: Parameters<typeof tasukeFet
 
 
 
-export const getCustomerAcademySectionUrl = (id: string,) => {
+export const getCustomerAcademySectionUrl = (id: string,
+    params?: CustomerAcademySectionParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/v1/me/academy/sections/${encodeURIComponent(String(id))}`
+  return stringifiedParams.length > 0 ? `/v1/me/academy/sections/${encodeURIComponent(String(id))}?${stringifiedParams}` : `/v1/me/academy/sections/${encodeURIComponent(String(id))}`
 }
 
-export const customerAcademySection = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<AcademySection> => {
+export const customerAcademySection = async (id: string,
+    params?: CustomerAcademySectionParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<AcademySection> => {
 
-  return tasukeFetch<AcademySection>(getCustomerAcademySectionUrl(id),
+  return tasukeFetch<AcademySection>(getCustomerAcademySectionUrl(id,params),
   {
     ...options,
     method: 'GET'
@@ -6389,17 +6615,26 @@ return tasukeFetch<void>(getCustomerArticlesShownUrl(),
 
 
 
-export const getCustomerArticlesReadUrl = (id: string,) => {
+export const getCustomerArticlesReadUrl = (id: string,
+    params?: CustomerArticlesReadParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/v1/me/articles/${encodeURIComponent(String(id))}`
+  return stringifiedParams.length > 0 ? `/v1/me/articles/${encodeURIComponent(String(id))}?${stringifiedParams}` : `/v1/me/articles/${encodeURIComponent(String(id))}`
 }
 
-export const customerArticlesRead = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<CustomerArticle> => {
+export const customerArticlesRead = async (id: string,
+    params?: CustomerArticlesReadParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<CustomerArticle> => {
 
-  return tasukeFetch<CustomerArticle>(getCustomerArticlesReadUrl(id),
+  return tasukeFetch<CustomerArticle>(getCustomerArticlesReadUrl(id,params),
   {
     ...options,
     method: 'GET'
@@ -6764,17 +6999,26 @@ export const customerCompanyProgressPeople = async (params?: CustomerCompanyProg
 
 
 
-export const getCustomerCompanyProgressPersonUrl = (id: string,) => {
+export const getCustomerCompanyProgressPersonUrl = (id: string,
+    params?: CustomerCompanyProgressPersonParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/v1/me/company-progress/people/${encodeURIComponent(String(id))}`
+  return stringifiedParams.length > 0 ? `/v1/me/company-progress/people/${encodeURIComponent(String(id))}?${stringifiedParams}` : `/v1/me/company-progress/people/${encodeURIComponent(String(id))}`
 }
 
-export const customerCompanyProgressPerson = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<CompanyPerson> => {
+export const customerCompanyProgressPerson = async (id: string,
+    params?: CustomerCompanyProgressPersonParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<CompanyPerson> => {
 
-  return tasukeFetch<CompanyPerson>(getCustomerCompanyProgressPersonUrl(id),
+  return tasukeFetch<CompanyPerson>(getCustomerCompanyProgressPersonUrl(id,params),
   {
     ...options,
     method: 'GET'
@@ -6785,17 +7029,24 @@ export const customerCompanyProgressPerson = async (id: string, options?: Parame
 
 
 
-export const getCustomerCompanyProgressSubjectsUrl = () => {
+export const getCustomerCompanyProgressSubjectsUrl = (params?: CustomerCompanyProgressSubjectsParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/v1/me/company-progress/subjects`
+  return stringifiedParams.length > 0 ? `/v1/me/company-progress/subjects?${stringifiedParams}` : `/v1/me/company-progress/subjects`
 }
 
-export const customerCompanyProgressSubjects = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<CompanySubjectList> => {
+export const customerCompanyProgressSubjects = async (params?: CustomerCompanyProgressSubjectsParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<CompanySubjectList> => {
 
-  return tasukeFetch<CompanySubjectList>(getCustomerCompanyProgressSubjectsUrl(),
+  return tasukeFetch<CompanySubjectList>(getCustomerCompanyProgressSubjectsUrl(params),
   {
     ...options,
     method: 'GET'
@@ -6892,17 +7143,26 @@ export const myEscalationsStateCounts = async (params?: MyEscalationsStateCounts
 
 
 
-export const getCustomerExamsReadUrl = (id: string,) => {
+export const getCustomerExamsReadUrl = (id: string,
+    params?: CustomerExamsReadParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/v1/me/exams/${encodeURIComponent(String(id))}`
+  return stringifiedParams.length > 0 ? `/v1/me/exams/${encodeURIComponent(String(id))}?${stringifiedParams}` : `/v1/me/exams/${encodeURIComponent(String(id))}`
 }
 
-export const customerExamsRead = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<CustomerExam> => {
+export const customerExamsRead = async (id: string,
+    params?: CustomerExamsReadParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<CustomerExam> => {
 
-  return tasukeFetch<CustomerExam>(getCustomerExamsReadUrl(id),
+  return tasukeFetch<CustomerExam>(getCustomerExamsReadUrl(id,params),
   {
     ...options,
     method: 'GET'
@@ -7068,17 +7328,26 @@ export const profileUnlinkIdentity = async (provider: string, options?: Paramete
 
 
 
-export const getCustomerAcademyPathUrl = (id: string,) => {
+export const getCustomerAcademyPathUrl = (id: string,
+    params?: CustomerAcademyPathParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/v1/me/learning-paths/${encodeURIComponent(String(id))}`
+  return stringifiedParams.length > 0 ? `/v1/me/learning-paths/${encodeURIComponent(String(id))}?${stringifiedParams}` : `/v1/me/learning-paths/${encodeURIComponent(String(id))}`
 }
 
-export const customerAcademyPath = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<AcademyPath> => {
+export const customerAcademyPath = async (id: string,
+    params?: CustomerAcademyPathParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<AcademyPath> => {
 
-  return tasukeFetch<AcademyPath>(getCustomerAcademyPathUrl(id),
+  return tasukeFetch<AcademyPath>(getCustomerAcademyPathUrl(id,params),
   {
     ...options,
     method: 'GET'
