@@ -121,6 +121,33 @@ describe('the people of the organization, as the page reads them', () => {
     expect(people.error.value).toBeUndefined();
   });
 
+  it('says why the first page could not be read in place of the screen, and reads it when it is asked again', async () => {
+    answers = [() => { throw problem('API_UNREACHABLE'); }];
+    const people = usePeople();
+    await flushPromises();
+    expect([people.screen.value, people.error.value]).toEqual([{ state: 'error', code: 'API_UNREACHABLE' }, undefined]);
+    await people.retry();
+    expect([people.screen.value.state, people.agents.value, searches().length]).toEqual(['ready', [{ id: 'a1' }], 2]);
+  });
+
+  it('keeps the people on screen when the next page, or a reload after an action, fails, and reads them when it is asked again', async () => {
+    const page = () => ({ items: [{ id: 'a1' }], nextCursor: 'c1' });
+    const broken = () => { throw problem('API_UNREACHABLE'); };
+    answers = [page, broken, page, broken, page];
+    const people = usePeople();
+    await flushPromises();
+    await people.loadMore();
+    expect([people.loadMoreError.value, people.agents.value]).toEqual(['API_UNREACHABLE', [{ id: 'a1' }]]);
+    await people.retry();
+    expect([people.loadMoreError.value, searches().at(-1)!.options!.body]).toEqual([undefined, { limit: 50 }]);
+    await reloadAfterAction();
+    expect([people.stale.value, people.screen.value.state, people.agents.value]).toEqual([true, 'ready', [{ id: 'a1' }]]);
+    await people.retry();
+    expect(people.stale.value).toBe(false);
+    await people.retry(); // nothing failed since: the list is not read again
+    expect(searches()).toHaveLength(5);
+  });
+
   it('asks for the next page with the same filters, and reads again after an action', async () => {
     answers = [() => ({ items: [{ id: 'a1' }], nextCursor: 'c1' }), () => ({ items: [{ id: 'a0' }], nextCursor: null })];
     const people = usePeople();
