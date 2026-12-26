@@ -39,7 +39,7 @@ export interface GetCertificatePageQuery {
 
 /**
  * ADR-0170 §7: the page that shows a certificate to whoever has its link, and that proves it was given. It needs both keys, asked for every time: that of the product, «Certificados con enlace
- * público», and that of the person, «Hacer público mi certificado», which they can only turn off while the product is active. Nobody signs in to read it, so what does not answer never says why.
+ * público», and that of the person, «Es público», which they can only turn off while the product is active. Nobody signs in to read it, so what does not answer never says why.
  */
 export class GetCertificatePage {
   constructor(

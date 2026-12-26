@@ -502,9 +502,9 @@ Los elementos son:
     (`size` y `path` del QR de `publicLink.url`, sin margen blanco; `null` sin dirección, o si se anuló).
   - **El enlace público de un certificado** lo decide cada cliente en el suyo, si el administrador del producto encendió
     «Certificados con enlace público» en Tasuke Dojo. La academia le da el enlace para copiar, «Compartir en LinkedIn», que
-    abre LinkedIn con ese enlace, y los datos que pide su perfil. La página del enlace muestra el certificado como una hoja, con
-    el encabezado, el marco, la medalla y el título que el administrador del producto eligió, la firma con la que se emitió y
-    un QR que abre esa misma página, y se puede imprimir. El título de la hoja es también el de la página y el de la vista
+    abre LinkedIn con ese enlace, y los datos que pide su perfil. La academia y la página del enlace muestran el certificado como la misma hoja, con
+    el encabezado, el marco, la medalla y el título que el administrador del producto eligió, la firma con la que se emitió y,
+    mientras es público, un QR que abre la página del enlace, que además se puede imprimir. El título de la hoja es también el de la página y el de la vista
     previa del enlace. Ni la academia ni la API le mandan nada a LinkedIn. Dentro de
     un `<iframe>` de otro origen, los botones de copiar necesitan `allow="clipboard-write"`; sin él, avisan que no pudieron.
   - **El avance de una empresa** lo ve, en «Avance de tu empresa», quien sigue la capacitación de su gente

@@ -71,7 +71,7 @@ export class CustomerCertificatesController {
   }
 
   /**
-   * «Hacer público mi certificado» (ADR-0170 §7): from then on anybody with its link reads it, with the name it has, until the customer says otherwise. It is always the same link. 404
+   * «Es público» (ADR-0170 §7): from then on anybody with its link reads it, with the name it has, until the customer says otherwise. It is always the same link. 404
    * `CERTIFICATE_NOT_FOUND` for one that was never opened; 409 `CERTIFICATE_LINK_NOT_OFFERED` while the product offers none, and `CERTIFICATE_ANNULLED`. Making it private again is never refused.
    */
   @Put(':id/public-link')

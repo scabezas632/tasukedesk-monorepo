@@ -16,7 +16,11 @@ const see = (academy: Locator) => part(academy, 'see-certificate');
 const mine = (academy: Locator) => part(academy, 'my-certificates');
 const seeMine = (academy: Locator) => goTo(academy, copy('academy.myCertificates'));
 const certificate = (academy: Locator) => titled(academy, copy('academy.yourCertificate'));
-const sharing = (academy: Locator) => academy.getByRole('switch', { name: copy('academy.share') });
+const sharing = (academy: Locator) => academy.getByRole('switch', { name: copy('academy.isShared') });
+/** «Ver» of one of «Mis certificados», named with its certificate. */
+const view = (academy: Locator, title: string) => academy.getByRole('button', { name: `${copy('academy.see')} ${title}` });
+/** The crumb that leads back to what the certificate was opened from, the only one a phone shows. */
+const backTo = (academy: Locator, place: string) => part(academy, 'crumbs').getByRole('button', { name: place });
 
 /** Walks the path to its end, and stays in it. */
 async function finishPath(academy: Locator): Promise<void> {
@@ -46,20 +50,22 @@ test.describe('the certificates of <tasuke-academy> (ADR-0170 §7)', () => {
     await page.keyboard.press('Enter');
 
     await expect(certificate(academy)).toBeFocused();
-    await expect(certificate(academy)).toBeInViewport();
-    await expect(part(academy, 'certificate').getByRole('paragraph')).toHaveText([DEMO_ACADEMY, copy('academy.certificate'), NAME, copy('academy.hasPassed'), ARTICLE, /^\d{1,2} [a-z]{3} \d{4} · Versión 1 del examen$/]);
-    await academy.getByRole('button', { name: copy('academy.backToExam') }).press('Enter');
+    await expect(part(academy, 'crumbs')).toBeInViewport(); // the heading is for who listens only
+    await expect(part(academy, 'certificate').getByRole('paragraph')).toHaveText(['Certificado', copy('academy.certifies'), NAME, copy('academy.hasPassed'), ARTICLE, 'Versión 1 del examen']);
+    await expect(part(academy, 'certificate-academy')).toHaveText(DEMO_ACADEMY);
+    await expect(part(academy, 'certificate')).toContainText(/\d{1,2} de [a-z]+ de \d{4}/);
+    await backTo(academy, copy('academy.exam')).press('Enter');
     await expect(see(academy)).toBeFocused();
     await part(academy, 'back').press('Enter');
     await expect(see(academy)).toBeVisible(); // in the article too, from now on
     await part(academy, 'back').press('Enter');
 
     await seeMine(academy);
-    const row = part(academy, 'certificate-button');
-    await expect(row).toHaveText(new RegExp(`${ARTICLE}\\s+Obtenido el \\d{1,2} [a-z]{3} \\d{4}`));
+    await expect(part(academy, 'certificate-item')).toContainText(/Obtenido el \d{1,2} [a-z]{3} \d{4}/);
+    const row = view(academy, ARTICLE);
     await row.press('Enter');
     await expect(certificate(academy)).toBeFocused();
-    await academy.getByRole('button', { name: copy('academy.backTo', { place: copy('academy.myCertificates') }) }).press('Enter');
+    await backTo(academy, copy('academy.myCertificates')).press('Enter');
     await expect(row).toBeFocused();
     await expect(mine(academy)).toHaveText(/^\s*Mis certificados\s+1\s*$/);
   });
@@ -76,7 +82,7 @@ test.describe('the certificates of <tasuke-academy> (ADR-0170 §7)', () => {
 
     const academy = await openAcademy(page, `&name=${encodeURIComponent('Ana Pérez')}`, customer);
     await seeMine(academy);
-    await part(academy, 'certificate-button').click();
+    await view(academy, PATH.title).click();
     await expect(part(academy, 'certificate-name')).toHaveText(NAME);
     await expect(part(academy, 'name-changed')).toContainText(copy('academy.nameChanged', { name: 'Ana Pérez' }));
     await academy.getByRole('button', { name: copy('academy.correctName') }).press('Enter');
@@ -95,12 +101,14 @@ test.describe('the certificates of <tasuke-academy> (ADR-0170 §7)', () => {
     expect((await request.post('/__fake/certificates/annul', { data: { customer, id: PATH.id } })).status()).toBe(204);
     await part(academy, 'back').click();
     await see(academy).click();
-    await expect(part(academy, 'annulled')).toContainText(PATH.title);
+    await expect(part(academy, 'annulled')).toContainText(copy('academy.annulledText', { date: '' }).split(' el ')[0] ?? '');
+    await expect(part(academy, 'certificate')).toContainText(PATH.title);
     await expect(academy).not.toContainText(NAME);
     await part(academy, 'back').click();
     await part(academy, 'back').click();
     await seeMine(academy);
-    await expect(part(academy, 'certificate-button')).toHaveText(/Anulado el \d{1,2} [a-z]{3} \d{4}/);
+    await expect(part(academy, 'certificate-state')).toHaveText(/Anulado el \d{1,2} [a-z]{3} \d{4}/);
+    await expect(part(academy, 'share-certificate')).toHaveCount(0);
   });
 
   test('its person makes it public, copies what they share and makes it private again, with the keyboard alone', async ({ page, context, browserName }) => {
@@ -120,8 +128,13 @@ test.describe('the certificates of <tasuke-academy> (ADR-0170 §7)', () => {
     const link = await academy.getByRole('textbox', { name: copy('academy.certificateLink') }).inputValue();
     expect(link).toMatch(/^https:\/\/academia\.example\.com\/v1\/public\/certificates\/[\w-]{43}$/);
     const copied = () => page.evaluate(() => navigator.clipboard.readText());
-    await academy.getByRole('button', { name: copy('academy.copyLink') }).press('Enter');
-    await expect(academy.getByRole('status').filter({ hasText: copy('academy.copied', { what: copy('academy.certificateLink') }) })).toBeVisible();
+    // Whole while they are in it: nothing of it is out of the field.
+    const field = academy.getByRole('textbox', { name: copy('academy.certificateLink') });
+    await field.focus();
+    expect(await field.evaluate((area: HTMLTextAreaElement) => [area.scrollWidth <= area.clientWidth, area.scrollHeight <= area.clientHeight + 1])).toEqual([true, true]);
+    await academy.getByRole('button', { name: copy('academy.copy'), exact: true }).press('Enter');
+    await expect(academy.getByRole('button', { name: copy('academy.copiedShort'), exact: true })).toBeVisible();
+    await expect(academy.getByRole('status').filter({ hasText: copy('academy.copied', { what: copy('academy.certificateLink') }) })).toHaveCount(1);
     expect(await copied()).toBe(link);
     await expect(academy.getByRole('link', { name: copy('academy.shareOnLinkedIn') })).toHaveAttribute('href', `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(link)}`);
 
@@ -156,7 +169,7 @@ test.describe('the certificates of <tasuke-academy> (ADR-0170 §7)', () => {
     await expect(part(academy, 'certificate-news')).toBeInViewport();
   });
 
-  test('has the logo of the product over its colour, at most 32 × 160 px', async ({ page }) => {
+  test('has the logo of the product over its colour, at most 64 × 320 px', async ({ page }) => {
     const logo = '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="160" viewBox="0 0 640 160"><rect width="640" height="160" rx="24" fill="#123"/></svg>';
     await page.route('**/logos/*', (route: Route) => route.fulfill({ status: 200, contentType: 'image/svg+xml', body: logo }));
     await page.route('**/v1/me/certificates/*', async (route: Route) => {
@@ -171,7 +184,44 @@ test.describe('the certificates of <tasuke-academy> (ADR-0170 §7)', () => {
     await expect(drawn).toBeVisible();
     await expect.poll(() => drawn.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(640);
     const { width = 0, height = 0 } = (await drawn.boundingBox()) ?? {};
-    expect([width <= 160, height <= 32, height > 20]).toEqual([true, true, true]);
+    expect([width <= 320, height <= 64, height > 40]).toEqual([true, true, true]);
+  });
+
+  test('«Mis certificados» shows them as certificates, two in a row where there is room, and «Compartir» leads to what shares one, beside it', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const academy = await openAcademy(page, '', newcomer());
+    await finishPath(academy);
+    await part(academy, 'crumb').first().click(); // «Academia», which has the menu
+    await seeMine(academy);
+    await expect(part(academy, 'about')).toHaveText(copy('academy.certificatesAbout'));
+    await expect(part(academy, 'certificate-state')).toHaveText(copy('academy.isPrivate'));
+    const picture = (await part(academy, 'certificate-sheet').boundingBox()) ?? { width: 0, height: 0 };
+    expect([picture.width > 270 && picture.width <= 345, picture.height >= 275]).toEqual([true, true]);
+    await academy.getByRole('button', { name: `${copy('academy.shareIt')} ${PATH.title}` }).press('Enter');
+    await expect(academy.getByRole('heading', { level: 3, name: copy('academy.shareTitle') })).toBeFocused();
+    const [sheet, card] = await Promise.all([part(academy, 'certificate'), part(academy, 'share')].map((of) => of.boundingBox()));
+    expect((card?.x ?? 0) >= (sheet?.x ?? 0) + (sheet?.width ?? 0)).toBe(true);
+    await sharing(academy).press('Space');
+    const code = academy.getByRole('link', { name: new RegExp(copy('academy.checkAuthentic')) });
+    await expect(code).toHaveAttribute('href', /certificates\/[\w-]{43}$/);
+  });
+
+  test('the medal is whole, its seal around its ring, in both sheets', async ({ page }) => {
+    const academy = await openAcademy(page, '', newcomer());
+    /** How far the middle of the seal is from that of its ring, and whether the drawing cuts it. The styles of the theme reach it: a class they share moves it. */
+    const drawn = () =>
+      academy.locator('.sheet-medal').evaluate((medal) => {
+        const boxOf = (piece: Element | null | undefined): DOMRect => piece?.getBoundingClientRect() ?? new DOMRect();
+        const [whole, seal, ring] = [boxOf(medal), boxOf(medal.querySelectorAll('path')[1]), boxOf(medal.querySelector('circle'))];
+        const apart = Math.hypot(seal.x + seal.width / 2 - (ring.x + ring.width / 2), seal.y + seal.height / 2 - (ring.y + ring.height / 2));
+        return { around: seal.width > ring.width, apart: apart > 0.5, cut: seal.top < whole.top || seal.left < whole.left || seal.right > whole.right };
+      });
+    const whole = { around: true, apart: false, cut: false };
+    await finishPath(academy);
+    await expect.poll(drawn).toEqual(whole); // the path is read again once finished, and its sheet drawn again
+    await see(academy).click();
+    await expect(certificate(academy)).toBeFocused();
+    await expect.poll(drawn).toEqual(whole);
   });
 
   for (const zoom of ['100%', '200%']) {
@@ -193,9 +243,9 @@ test.describe('the certificates of <tasuke-academy> (ADR-0170 §7)', () => {
       await expect(part(academy, 'finished-paths')).toBeVisible();
       await expectNoSidewaysScroll(page);
       await seeMine(academy);
-      await expect(part(academy, 'certificate-button')).toBeVisible();
+      await expect(part(academy, 'certificate-item')).toBeVisible();
       await expectNoSidewaysScroll(page);
-      await part(academy, 'certificate-button').click();
+      await view(academy, PATH.title).click();
       await expect(part(academy, 'name-changed')).toBeVisible();
       await expectNoSidewaysScroll(page);
       await part(academy, 'correct-name').click();
@@ -222,11 +272,11 @@ test.describe('the certificates of <tasuke-academy> (ADR-0170 §7)', () => {
     expect(await smallTargets(academy)).toEqual([]);
     await seeMine(academy);
     expect(await smallTargets(academy)).toEqual([]);
-    await part(academy, 'certificate-button').click();
+    await view(academy, PATH.title).click();
     await expect(part(academy, 'correct-name')).toBeVisible();
     await sharing(academy).click();
     await academy.getByText(copy('academy.addToProfile')).click();
     await expect(part(academy, 'copy-datum')).toHaveCount(3);
-    expect(await smallTargets(academy, 'button, a, label, summary, input:not([role="switch"])')).toEqual([null]); // the label of the link, whose field is what is pressed
+    expect(await smallTargets(academy, 'button, a, label, summary, textarea, input:not([role="switch"])')).toEqual([null]); // the label of the link, whose field is what is pressed
   });
 });

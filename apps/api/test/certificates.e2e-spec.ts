@@ -55,7 +55,7 @@ describe('the certificates of the academy (ADR-0170 §7)', () => {
   const correct = (who: Headers, id: string) => put(`${CERTIFICATES}/${id}/name`, who);
   const passersOf = async (id: string) => completerListSchema.strict().parse((await get(`/v1/knowledge/exams/article/${id}/passes`, editor).expect(200)).body).items;
   const annul = (certificateId: string, reason: string, who = editor) => w.as(w.http.post(`/v1/knowledge/certificates/${certificateId}/annulment`), who).send({ reason });
-  /** «Certificados con enlace público», which is of the product, and «Hacer público mi certificado», which is of each person. */
+  /** «Certificados con enlace público», which is of the product, and «Es público», which is of each person. */
   const offer = (sharesCertificates: boolean) => settings(boss, 'patch').send({ sharesCertificates }).expect(204);
   const share = (who: Headers, id: string, shared = true) => put(`${CERTIFICATES}/${id}/public-link`, who).send({ shared });
   const turned = async (who: Headers, id: string, shared = true) => customerCertificateSchema.strict().parse((await share(who, id, shared).expect(200)).body).publicLink;

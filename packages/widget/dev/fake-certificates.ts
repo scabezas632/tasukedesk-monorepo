@@ -2,6 +2,7 @@
 // (`apps/api/src/knowledge/application/customer-certificates.ts`), and shares them, in memory until the server stops.
 import { randomBytes } from 'node:crypto';
 import type { CertificateLook, CertificatePublicLink, CustomerCertificate, OfferedCertificate, OfferedCertificateList } from '@tasuke/sdk';
+import { DEMO_CODE } from './demo-code.ts';
 
 /** What a customer did that gives a certificate, under the id of its article or its path. */
 export interface Earned extends Pick<OfferedCertificate, 'id' | 'kind' | 'title' | 'examNumber'> {
@@ -24,9 +25,6 @@ export const DEFAULT_LOOK: CertificateLook = {
   design: { header: 'band', frame: 'classic', medal: true, title: { es: 'Certificado', en: 'Certificate' } },
   brand: { logo: null, header: '#1e3a8a', headerInk: '#ffffff', accent: '#1e3a8a', ink: '#111827', soft: '#585d68' },
 };
-
-/** In place of the code of an address: no encoder here, and nothing reads it. */
-const DRAWN_CODE = { size: 21, path: 'M0 0h7v1h-7z' };
 
 /** Where the public pages of the certificates would be: nothing answers there. */
 const PUBLIC_PAGES = 'https://academia.example.com/v1/public/certificates';
@@ -106,7 +104,7 @@ export class FakeCertificates {
     if (certificate === undefined) return 'CERTIFICATE_NOT_FOUND';
     const { earned, name, issuedAt, annulledAt } = certificate;
     const publicLink = this.publicLink(certificate, !this.withoutLinks.has(customer));
-    const qr = publicLink?.url ? DRAWN_CODE : null;
+    const qr = publicLink?.url ? DEMO_CODE : null;
     return { ...this.offer(earned, annulledAt), name, currentName: currentName === '' ? null : currentName, issuedAt, publicLink, qr } satisfies CustomerCertificate;
   }
 

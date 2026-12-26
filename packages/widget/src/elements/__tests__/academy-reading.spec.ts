@@ -12,7 +12,7 @@ const offered = (articleId: string, title: string, completion: object | null = n
 const article = (articleId: string, title: string, overrides: object = {}) => ({ ...offered(articleId, title), text: 'Abre tu perfil.', number: 4, exam: null, givesCertificate: false, videos: [], section: { id: ACCESS, label: 'Acceso' }, ...overrides });
 const home = (overrides: Record<string, unknown> = {}) => ({ name: 'Academia Obralia', paths: [], current: null, sections: [{ id: ACCESS, label: 'Acceso', articleCount: 6 }], certificateCount: 0, companyProgress: false, ...overrides });
 const exam = { questionCount: 4, passMark: 70, passedAt: null };
-const path = (completions: ReadonlyArray<object | null> = [read, null, null], overrides: object = {}) => ({
+const path = (completions: ReadonlyArray<object | null> = [read, null, null], overrides: { readonly givesCertificate?: boolean; readonly [key: string]: unknown } = {}) => ({
   id: FIRST_STEPS,
   title: 'Primeros pasos',
   description: 'Lo que conviene saber el primer día.',
@@ -20,7 +20,8 @@ const path = (completions: ReadonlyArray<object | null> = [read, null, null], ov
   finishedAt: null,
   exam: null,
   givesCertificate: false,
-  certificateLook: null,
+  // The look of the certificate comes with a path that gives one.
+  certificateLook: overrides.givesCertificate === true ? { design: { header: 'band', frame: 'classic', medal: true, title: { es: 'Certificado', en: 'Certificate' } }, brand: { logo: null, header: '#1e3a8a', headerInk: '#ffffff', accent: '#1e3a8a', ink: '#111827', soft: '#585d68' } } : null,
   articles: [offered(EXPORT, 'Instalar', completions[0]), offered(KEY, 'Recuperar', completions[1]), offered(INVITE, 'Sin conexión', completions[2])],
   ...overrides,
 });

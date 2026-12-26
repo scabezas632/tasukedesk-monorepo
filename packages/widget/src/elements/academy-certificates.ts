@@ -12,72 +12,89 @@ import { Overlay } from './academy-overlay.js';
 import type { AcademyHost } from './academy-paths.js';
 import { LatestRead, LOADING, reasonOf, renderUnread } from './academy-read.js';
 import type { Read } from './academy-read.js';
-import { check, chevron, info } from './icons.js';
+import { eye, info, lock } from './icons.js';
+import { WIDE } from './academy-menu.js';
+import { renderBigSheet, renderSmallSheet } from './certificate-sheet.js';
 import { renderState } from './state-view.js';
 
 export const certificateStyles = css`
   ${certificateLinkStyles}
-  /* The one card with the brand of the product: the band and the logo of the panel's header, which are drawn for each other. */
-  .article-view > .certificate {
-    gap: 0;
+  /* Two in a row where each has 17rem, one otherwise. */
+  .certificates {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, max(17rem, (100% - 2rem) / 2)), 1fr));
+    gap: 2rem;
+    max-width: 45rem;
+    margin: 0;
     padding: 0;
-    overflow: hidden;
-    text-align: center;
-    overflow-wrap: anywhere;
+    list-style: none;
   }
-  .certificate-brand {
+  .certificate-item {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 1fr auto;
+    gap: var(--_space-3);
+    min-width: 0;
+  }
+  .certificate-picture {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    cursor: pointer;
+  }
+  .certificate-actions {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    justify-content: center;
-    gap: var(--_space-2) var(--_space-3);
-    padding: var(--_space-3) var(--_space-4);
-    background: var(--_header-bg);
-    color: var(--_header-ink);
-    font-family: var(--_font-heading);
-    font-weight: 800;
-  }
-  .certificate-logo {
-    display: flex;
-    max-width: 10rem;
-  }
-  .certificate-logo img {
-    width: auto;
-    height: auto;
-    max-width: 100%;
-    max-height: 2rem;
-    object-fit: contain;
-  }
-  .certificate-words {
-    display: grid;
+    justify-content: flex-end;
     gap: var(--_space-1);
-    padding: var(--_space-5) var(--_space-4);
+    min-height: var(--_tap);
   }
-  .certificate-words p {
+  .certificate-actions button {
+    min-width: var(--_tap);
+  }
+  .certificate-state {
+    display: flex;
+    align-items: center;
+    gap: var(--_space-1);
+    margin-inline-end: auto;
     color: var(--_muted);
-    font-size: 0.8125rem;
+    font-weight: 600;
   }
-  .certificate-words :is(.certificate-name, .certificate-title) {
-    color: var(--_ink);
-    font-family: var(--_font-heading);
-    font-weight: 800;
-    line-height: 1.25;
-    text-wrap: balance;
+  .certificate-state svg {
+    flex: none;
   }
-  .certificate-words .certificate-name {
-    margin-block: var(--_space-2) var(--_space-3);
-    font-size: 1.5rem;
+  /* The sheet, and beside it from 52rem what there is to do with it; without that, the sheet in the middle. */
+  .view.certificate-view {
+    width: 100%;
+    max-width: calc(47.5rem + 29rem + 2 * var(--_space-4));
+    margin-inline: auto;
   }
-  .certificate-words .certificate-title {
-    margin-block-end: var(--_space-3);
-    font-size: 1.0625rem;
+  .certificate-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    gap: var(--_space-5) 2rem;
+  }
+  .certificate-main {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--_space-3);
+  }
+  @container ${WIDE} {
+    .certificate-layout.with-aside {
+      grid-template-columns: minmax(0, 1fr) 27rem;
+    }
+  }
+  .certificate-main > .card {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--_space-3);
+    padding: var(--_space-4);
   }
   .annulled,
   .name-changed {
     overflow-wrap: anywhere;
-  }
-  .annulled-title {
-    font-weight: 700;
   }
   .certificate-news {
     font-weight: 600;
@@ -88,6 +105,10 @@ export const certificateStyles = css`
 export interface OpenCertificate {
   /** That of its article or its path. */
   readonly id: string;
+  /** What it is given for, as what it was opened from says it, until it is read. */
+  readonly title: string;
+  /** Opened to be shared: once read, the focus goes to what shares it. */
+  readonly toShare: boolean;
   readonly content: Read<CustomerCertificate>;
   /** What is being changed of it, one thing at a time. */
   readonly changing: Change | undefined;
@@ -110,19 +131,20 @@ const CHANGED = new Map<string, AcademyKey | undefined>([
   ['CERTIFICATE_LINK_NOT_OFFERED', 'academy.linksNotOffered'],
 ]);
 const NEWS = '[part~="certificate-news"]';
+const SHARE = '.share h3';
 
 /** The certificate a customer looks at (ADR-0170 §7). The API issues it the first time it is opened, with the name their product sends. */
 export class CertificateViewer extends Overlay<OpenCertificate> {
   private readonly read = new LatestRead();
 
-  see(id: string): void {
-    this.show({ ...QUIET, id, content: LOADING });
+  see(id: string, title: string, toShare = false): void {
+    this.show({ ...QUIET, id, title, toShare, content: LOADING });
     void this.load();
   }
 
   /** Opens it again, after a failure. */
   retry(): void {
-    if (this.open !== undefined) this.see(this.open.id);
+    if (this.open !== undefined) this.see(this.open.id, this.open.title, this.open.toShare);
   }
 
   close(): void {
@@ -135,7 +157,7 @@ export class CertificateViewer extends Overlay<OpenCertificate> {
     return this.change('NAME', correctCertificate, () => ({ news: 'academy.nameCorrected' }));
   }
 
-  /** «Hacer público mi certificado», or private again. */
+  /** «Es público», or private again. */
   share(shared: boolean): Promise<void> {
     const key = shared ? 'academy.nowPublic' : 'academy.nowPrivate';
     return this.change(
@@ -182,7 +204,8 @@ export class CertificateViewer extends Overlay<OpenCertificate> {
     const content = await this.read.of(openCertificate(api, open.id));
     if (content === undefined) return; // they left
     if (open.changing !== undefined) this.moveTo(news === undefined ? 'h2' : NEWS);
-    this.show({ ...QUIET, news, id: open.id, content });
+    else if (open.toShare && content.kind === 'ready' && content.value.publicLink !== null) this.moveTo(SHARE);
+    this.show({ ...QUIET, news, id: open.id, title: open.title, toShare: open.toShare, content });
   }
 }
 
@@ -190,39 +213,68 @@ export class CertificateViewer extends Overlay<OpenCertificate> {
 export const renderSeeCertificate = (host: AcademyHost, weight: 'action' | 'secondary', see: (origin: Element) => void, key: AcademyKey = 'academy.seeCertificate'): TemplateResult =>
   html`<button type="button" class=${weight} part="see-certificate" @click=${(event: Event) => see(event.currentTarget as Element)}>${host.t(key)}</button>`;
 
-/** «Mis certificados»: those they have, also before they open them. Parts `certificates` and `certificate-button`. */
-export function renderCertificateList(host: AcademyHost, items: readonly OfferedCertificate[], open: (id: string, row: Element) => void): TemplateResult {
-  if (items.length === 0) return renderState<AcademyKey>(host, { kind: 'empty', titleKey: 'academy.noCertificatesTitle', textKey: 'academy.noCertificatesText' });
-  const severalAcademies = new Set(items.map(({ academyName }) => academyName)).size > 1;
-  return html`<section class="card articles untitled results" part="certificates" aria-label=${host.t('academy.myCertificates')}>
-    <ul>
-      ${items.map(
-        ({ id, title, academyName, earnedOn, annulledAt }) =>
-          html`<li>
-            <button type="button" class="article-button" part="certificate-button" @click=${(event: Event) => open(id, event.currentTarget as Element)}>
-              <span class="article-title">${title}</span> ${severalAcademies ? html`<span class="article-summary">${academyName}</span>` : nothing}
-              <span class="article-mark">
-                ${annulledAt === null ? html`${check('')}${host.t('academy.earnedOn', { date: dayOf(host, earnedOn) })}` : html`${info('')}${host.t('academy.annulledOn', { date: formatDay(annulledAt, host.language) })}`}
-              </span>${chevron('')}
-            </button>
-          </li>`,
-      )}
-    </ul>
-  </section>`;
-}
-
 /** The day something was earned, which the API says as it was where the product is: it is not moved to where it is read. */
 const dayOf = (host: AcademyHost, earnedOn: string): string => formatDay(earnedOn, host.language, 'UTC');
 
+export interface CertificateWays {
+  readonly see: (id: string, title: string, origin: Element) => void;
+  readonly share: (id: string, title: string, origin: Element) => void;
+}
+
 /**
- * A certificate, in place of what it was opened from. Parts: `back`, `header`, `certificate`, `certificate-brand`, `certificate-logo`, `certificate-academy`, `certificate-name`,
- * `certificate-title`, `certificate-about`, `certificate-note`, `certificate-news`, `name-changed`, `correct-name`, `certificate-error`, `annulled`, and those of its link
- * (`academy-certificate-link.ts`).
+ * «Mis certificados»: those they have, also before they open them. Parts `certificates`, `certificate-item`, `certificate-state`, `certificate-button` and `share-certificate`, and that of the
+ * small sheet (`certificate-sheet.ts`).
  */
-export function renderCertificate(host: AcademyHost, viewer: CertificateViewer, open: OpenCertificate, { text, leave }: { readonly text: string; readonly leave: () => void }): TemplateResult {
-  return html`<div class="view article-view">
-    <button type="button" class="quiet back" part="back" @click=${leave}>${text}</button>
-    <header class="head" part="header"><h2 tabindex="-1">${host.t('academy.yourCertificate')}</h2></header>
+export function renderCertificateList(host: AcademyHost, items: readonly OfferedCertificate[], ways: CertificateWays): TemplateResult {
+  if (items.length === 0) return renderState<AcademyKey>(host, { kind: 'empty', titleKey: 'academy.noCertificatesTitle', textKey: 'academy.noCertificatesText' });
+  const severalAcademies = new Set(items.map(({ academyName }) => academyName)).size > 1;
+  return html`<ul class="certificates" part="certificates" aria-label=${host.t('academy.myCertificates')}>
+    ${items.map((item) => renderItem(host, item, severalAcademies, ways))}
+  </ul>`;
+}
+
+/** Whether there is one that its person may still make public. */
+export const mayBeShared = (items: readonly OfferedCertificate[]): boolean => items.some(({ publicLink, annulledAt }) => publicLink !== null && !publicLink.shared && annulledAt === null);
+
+/** Who listens is told in words what the picture shows. */
+function renderItem(host: AcademyHost, item: OfferedCertificate, severalAcademies: boolean, ways: CertificateWays): TemplateResult {
+  const { id, title, academyName, earnedOn, annulledAt, name } = item;
+  const [heading, see, share] = [`certificate-title-${id}`, `certificate-see-${id}`, `certificate-share-${id}`];
+  const said = [...(annulledAt === null ? [host.t('academy.earnedOn', { date: dayOf(host, earnedOn) })] : []), ...(severalAcademies ? [academyName] : [])];
+  // The picture is pressed as «Ver» is, which is where the focus comes back to: the keyboard does not stop at it.
+  const press = (event: Event): void => ways.see(id, title, (event.currentTarget as Element).parentElement?.querySelector('[part~="certificate-button"]') as Element);
+  return html`<li class="certificate-item" part="certificate-item">
+    <h3 class="visually-hidden" id=${heading}>${title}</h3>
+    ${said.length === 0 ? nothing : html`<p class="visually-hidden">${said.join(' · ')}</p>`}
+    <div class="certificate-picture" @click=${press}>
+      ${renderSmallSheet(host, { ...item, name: name ?? undefined, date: dayOf(host, earnedOn), annulled: annulledAt !== null })}
+    </div>
+    <div class="certificate-actions">
+      ${renderStateOf(host, item)}
+      <button type="button" class="quiet" id=${see} part="certificate-button" aria-labelledby="${see} ${heading}" @click=${(event: Event) => ways.see(id, title, event.currentTarget as Element)}>${host.t('academy.see')}</button>
+      ${annulledAt !== null || item.publicLink === null
+        ? nothing
+        : html`<button type="button" class="secondary" id=${share} part="share-certificate" aria-labelledby="${share} ${heading}" @click=${(event: Event) => ways.share(id, title, event.currentTarget as Element)}>${host.t('academy.shareIt')}</button>`}
+    </div>
+  </li>`;
+}
+
+/** Whether it is public, when there is that to decide, or since when it is not valid. */
+function renderStateOf(host: AcademyHost, { publicLink, annulledAt }: OfferedCertificate): TemplateResult | typeof nothing {
+  const state = (icon: TemplateResult, text: string): TemplateResult => html`<p class="certificate-state" part="certificate-state">${icon}${text}</p>`;
+  if (annulledAt !== null) return state(info(''), host.t('academy.annulledOn', { date: formatDay(annulledAt, host.language) }));
+  if (publicLink === null) return nothing;
+  return publicLink.shared ? state(eye(''), host.t('academy.isPublic')) : state(lock(''), host.t('academy.isPrivate'));
+}
+
+/**
+ * A certificate, in place of what it was opened from, which `crumbs` leads back to. Parts: `header`, `certificate-note`, `certificate-news`, `name-changed`, `correct-name`,
+ * `certificate-error`, `annulled`, those of the sheet (`certificate-sheet.ts`) and those of its link (`academy-certificate-link.ts`).
+ */
+export function renderCertificate(host: AcademyHost, viewer: CertificateViewer, open: OpenCertificate, crumbs: TemplateResult): TemplateResult {
+  return html`<div class="view certificate-view">
+    ${crumbs}
+    <header class="head visually-hidden" part="header"><h2 tabindex="-1">${host.t('academy.yourCertificate')}</h2></header>
     <p class="certificate-news" part="certificate-news" role="status" tabindex="-1">${open.news === undefined ? nothing : host.t(open.news)}</p>
     ${renderContent(host, viewer, open)}
   </div>`;
@@ -231,17 +283,16 @@ export function renderCertificate(host: AcademyHost, viewer: CertificateViewer, 
 function renderContent(host: AcademyHost, viewer: CertificateViewer, open: OpenCertificate): TemplateResult {
   const { content } = open;
   if (content.kind !== 'ready') return renderUnread(host, content, () => viewer.retry());
-  const { title, annulledAt, name, currentName } = content.value;
   const link = renderLink(host, viewer, open, content.value);
-  if (annulledAt !== null) {
-    return html`<div class="card annulled" part="annulled">
-        <p class="annulled-title">${title}</p>
-        <p>${host.t('academy.annulledText', { date: formatDay(annulledAt, host.language) })}</p>
-      </div>
-      ${link}`;
-  }
-  const renamed = currentName !== null && currentName !== name;
-  return html`${renderCard(host, content.value)} ${renamed ? renderNameChanged(host, viewer, open, currentName) : html`<p class="note" part="certificate-note">${host.t('academy.certificateNote')}</p>`} ${link}`;
+  return html`<div class=${link === nothing ? 'certificate-layout' : 'certificate-layout with-aside'}>
+    <div class="certificate-main">${renderBigSheet(host, content.value)} ${renderUnder(host, viewer, open, content.value)}</div>
+    ${link}
+  </div>`;
+}
+
+function renderUnder(host: AcademyHost, viewer: CertificateViewer, open: OpenCertificate, { annulledAt, name, currentName }: CustomerCertificate): TemplateResult {
+  if (annulledAt !== null) return html`<p class="annulled" part="annulled">${host.t('academy.annulledText', { date: formatDay(annulledAt, host.language) })}</p>`;
+  return currentName !== null && currentName !== name ? renderNameChanged(host, viewer, open, currentName) : html`<p class="note" part="certificate-note">${host.t('academy.certificateNote')}</p>`;
 }
 
 const problemOf = ({ problem }: OpenCertificate, of: Change): AcademyKey | undefined => (problem?.of === of ? problem.reason : undefined);
@@ -253,24 +304,6 @@ const renderLink = (host: AcademyHost, viewer: CertificateViewer, open: OpenCert
     { busy: open.changing !== undefined, turning: open.changing === 'LINK', problem: problemOf(open, 'LINK'), news: open.linkNews },
     { share: (shared) => void viewer.share(shared), copy: (value, of) => void viewer.copy(value, of) },
   );
-
-/** What it says is said in this order too: the name of the academy is beside its logo. */
-function renderCard(host: AcademyHost, { academyName, name, title, examNumber, earnedOn, brand: { logo } }: CustomerCertificate): TemplateResult {
-  const about = [dayOf(host, earnedOn), ...(examNumber === null ? [] : [host.t('academy.examVersion', { number: String(examNumber) })])];
-  return html`<section class="card certificate" part="certificate" aria-label=${host.t('academy.yourCertificate')}>
-    <div class="certificate-brand" part="certificate-brand">
-      ${logo === null ? nothing : html`<span class="certificate-logo" part="certificate-logo"><img src=${logo} alt="" /></span>`}
-      <p part="certificate-academy">${academyName}</p>
-    </div>
-    <div class="certificate-words">
-      <p>${host.t('academy.certificate')}</p>
-      <p class="certificate-name" part="certificate-name">${name}</p>
-      <p>${host.t(examNumber === null ? 'academy.hasCompleted' : 'academy.hasPassed')}</p>
-      <p class="certificate-title" part="certificate-title">${title}</p>
-      <p part="certificate-about">${about.join(' · ')}</p>
-    </div>
-  </section>`;
-}
 
 function renderNameChanged(host: AcademyHost, viewer: CertificateViewer, open: OpenCertificate, name: string): TemplateResult {
   const problem = problemOf(open, 'NAME');

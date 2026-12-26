@@ -5,8 +5,7 @@ import { formatDay } from '../format/dates.js';
 import { WIDE } from './academy-menu.js';
 import { isDue, isStarted, nextOf, renderMark, renderProgress } from './academy-paths.js';
 import type { AcademyHost } from './academy-paths.js';
-import { renderCertificateSheet } from './certificate-sheet.js';
-import type { CertificateSheet } from './certificate-sheet.js';
+import { renderSmallSheet } from './certificate-sheet.js';
 import { award, check, chevron } from './icons.js';
 
 export const walkStyles = css`
@@ -108,9 +107,14 @@ export const walkStyles = css`
     font-size: 0.9375rem;
   }
   .sheet-button {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
     padding: 0;
     border: 0;
+    border-radius: var(--_radius-sm);
     background: none;
+    font: inherit;
+    color: inherit;
     cursor: pointer;
   }
   @container ${WIDE} {
@@ -192,13 +196,20 @@ function renderSteps(host: AcademyHost, path: AcademyPath, ways: WalkWays): Temp
   </ol>`;
 }
 
-/** «Lo que recibes al terminar»: the certificate the path gives, which once finished is theirs and opens. */
-function renderReceives(host: AcademyHost, path: AcademyPath, brand: Pick<CertificateSheet, 'logo' | 'brand'>, ways: WalkWays): TemplateResult {
-  const { finishedAt, exam, title } = path;
-  const sheet = renderCertificateSheet({
-    ...brand,
-    kind: host.t('academy.certificate'),
-    name: finishedAt === null ? host.t('academy.yourName') : undefined,
+/** Who the certificate of a path is of: the academy that gives it, and the name in the one they earned, when the academy knows it. */
+export interface Receiver {
+  readonly academyName: string;
+  readonly name: string | undefined;
+}
+
+/** «Lo que recibes al terminar»: the certificate the path gives, with the look of its product, which once finished is theirs and opens. */
+function renderReceives(host: AcademyHost, path: AcademyPath, { academyName, name }: Receiver, ways: WalkWays): TemplateResult | typeof nothing {
+  const { finishedAt, exam, title, certificateLook } = path;
+  if (certificateLook === null) return nothing;
+  const sheet = renderSmallSheet(host, {
+    ...certificateLook,
+    academyName,
+    name: finishedAt === null ? host.t('academy.yourName') : name,
     title,
     date: finishedAt === null ? host.t(exam === null ? 'academy.finishDate' : 'academy.passDate') : formatDay(finishedAt, host.language),
   });
@@ -214,13 +225,13 @@ function renderReceives(host: AcademyHost, path: AcademyPath, brand: Pick<Certif
  * open: at the foot of that column, or under the title when there is none. Parts `path-description`, `path-progress`, `path-articles`, `article-button`, `path-continue`, `path-exam`,
  * `see-certificate`, `path-receives` and `certificate-sheet`.
  */
-export function renderWalk(host: AcademyHost, path: AcademyPath, brand: Pick<CertificateSheet, 'logo' | 'brand'>, note: TemplateResult, ways: WalkWays): TemplateResult {
+export function renderWalk(host: AcademyHost, path: AcademyPath, receiver: Receiver, note: TemplateResult, ways: WalkWays): TemplateResult {
   const { givesCertificate, finishedAt } = path;
   return html`<p class="path-about" part="path-description">${path.description}</p>
     ${finishedAt === null ? nothing : html`<p class="progress" part="path-progress">${renderProgress(host, { ...path, articleCount: path.articles.length })}</p>`}
     ${givesCertificate ? nothing : note}
     <div class="walk-layout ${givesCertificate ? 'with-aside' : ''}">
       <section part="path-articles" aria-label=${path.title}>${renderSteps(host, path, ways)}</section>
-      ${givesCertificate ? html`<aside class="path-receives" part="path-receives" aria-labelledby="receives-title">${renderReceives(host, path, brand, ways)} ${note}</aside>` : nothing}
+      ${givesCertificate ? html`<aside class="path-receives" part="path-receives" aria-labelledby="receives-title">${renderReceives(host, path, receiver, ways)} ${note}</aside>` : nothing}
     </div>`;
 }

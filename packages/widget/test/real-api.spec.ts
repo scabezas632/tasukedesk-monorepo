@@ -327,7 +327,7 @@ test.describe('the widget against the real API', () => {
     await answer('Los conserva');
     await expect(academy.getByRole('heading', { name: copy('academy.examPassed') })).toBeFocused();
     await academy.getByRole('button', { name: copy('academy.seeCertificate'), exact: true }).click();
-    await expect(academy.locator('[part~="certificate"]')).toContainText(/Academia de prueba.*Cliente de demostración.*Aprobó.*Cerrar una obra.*Versión 1 del examen/s);
+    await expect(academy.locator('[part~="certificate"]')).toContainText(/Academia de prueba.*Cliente de demostración.*aprobó.*Cerrar una obra.*Versión 1 del examen/s);
     await academy.locator('[part~="back"]').click();
     await academy.locator('[part~="back"]').click();
     await expect(academy.locator('[part~="completed"]')).toContainText(/Aprobado el /);
@@ -339,7 +339,7 @@ test.describe('the widget against the real API', () => {
 
     await agent.knowledgeProductsChangeSettings(realStack.productId, { sharesCertificates: true });
     await academy.getByRole('button', { name: copy('academy.seeCertificate'), exact: true }).click();
-    const sharing = academy.getByRole('switch', { name: copy('academy.share') });
+    const sharing = academy.getByRole('switch', { name: copy('academy.isShared') });
     await sharing.click();
     const link = new URL(await academy.getByRole('textbox', { name: copy('academy.certificateLink') }).inputValue());
     expect([link.hostname, new URL(realStack.apiUrl).hostname]).toEqual(['127.0.0.1', 'localhost']);
@@ -356,7 +356,8 @@ test.describe('the widget against the real API', () => {
     await expect(visitor.getByRole('heading', { level: 1 })).toHaveText('Este certificado fue anulado');
     await expect(visitor.getByRole('main')).not.toContainText('Cliente de demostración');
     await academy.getByRole('button', { name: copy('academy.seeCertificate'), exact: true }).click();
-    await expect(academy.locator('[part~="annulled"]')).toContainText('Cerrar una obra');
+    await expect(academy.locator('[part~="annulled"]')).toContainText('anuló este certificado');
+    await expect(academy.locator('[part~="certificate"]')).toContainText('Cerrar una obra');
     await expect(academy).not.toContainText('Cliente de demostración');
     await expect(academy).not.toContainText('Se publicó con un error.'); // the reason is the team's
     await sharing.click();

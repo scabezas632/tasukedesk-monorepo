@@ -334,12 +334,9 @@ for (const [device, viewport] of Object.entries({ ...viewports, narrow: { width:
       await goTo(academy, copy('academy.paths'));
       await part('path-button').last().click();
       await part('path-continue').click();
-      await part('complete').click();
-      await part('next').click();
-      await part('complete').click();
-      await expect(part('to-path')).toBeVisible();
-      await shoot('end-of-path');
-      await part('to-path').click();
+      await part('complete').click(); // it goes on to the next article
+      await expect(part('step-count')).toContainText('2');
+      await part('complete').click(); // and, after the last one, to the path
       await expect(part('see-certificate')).toBeVisible();
       await shoot('in-path');
       await part('back').click();
@@ -348,6 +345,14 @@ for (const [device, viewport] of Object.entries({ ...viewports, narrow: { width:
       await seeMine();
       await expect(part('certificate-button')).toHaveCount(2);
       await shoot('list');
+      await part('share-certificate').first().click(); // that of the path, which is private
+      await expect(academy.getByRole('heading', { name: copy('academy.shareTitle') })).toBeFocused();
+      await shoot('share');
+      await part('share-switch').click();
+      await expect(part('certificate-link')).toBeVisible();
+      await part('copy-link').click();
+      await shoot('shared');
+      await part('back').click();
 
       await page.route('**/logos/*', (route: Route) => route.fulfill({ status: 200, contentType: 'image/svg+xml', body: wordmark('#ffffff', '#ffffff') }));
       await page.route('**/v1/me/certificates/**', async (route: Route) => {
@@ -373,6 +378,67 @@ for (const [device, viewport] of Object.entries({ ...viewports, narrow: { width:
     });
   }
 }
+
+// ADR-0170 §7: the designs a product may give its certificates, with what stretches them: another brand, a signature, a logo, long texts.
+test('academy certificates: every header with every frame, a light brand, long texts and a signature', async ({ page }) => {
+  const academy = page.locator('tasuke-academy');
+  const part = (name: string) => academy.locator(`[part~="${name}"]`);
+  let changed: Record<string, unknown> = {};
+  await page.route('**/logos/*', (route: Route) => {
+    const tall = route.request().url().endsWith('tall');
+    const body = tall ? '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="240" viewBox="0 0 80 240"><rect width="80" height="240" rx="20" fill="#0f766e"/></svg>' : wordmark('#ffffff', '#ffffff');
+    return route.fulfill({ status: 200, contentType: 'image/svg+xml', body });
+  });
+  await page.route('**/v1/me/certificates**', async (route: Route) => {
+    const { origin } = new URL(page.url());
+    const answered = await route.fetch();
+    type Certificate = Record<string, unknown> & { design: object; brand: object };
+    const body = (await answered.json()) as Certificate & { items?: Certificate[] };
+    const change = (of: Certificate) => {
+      const { design, brand, logo, ...rest } = changed as { design?: object; brand?: object; logo?: string };
+      return { ...of, ...rest, design: { ...of.design, ...design }, brand: { ...of.brand, ...brand, ...(logo === undefined ? {} : { logo: `${origin}/logos/${logo}` }) } };
+    };
+    return route.fulfill({ response: answered, json: body.items === undefined ? change(body) : { items: body.items.map(change) } });
+  });
+  await page.setViewportSize({ width: 1280, height: 860 });
+  await page.goto('/demo/academy.html?customer=designs&theme=light');
+  await expect(part('topic-button')).toHaveCount(4);
+  await goTo(academy, copy('academy.paths'));
+  await part('path-button').last().click();
+  await part('path-continue').click();
+  await part('complete').click();
+  await expect(part('step-count')).toContainText('2');
+  await part('complete').click();
+  await expect(part('see-certificate')).toBeVisible();
+  const shoot = async (name: string): Promise<void> => {
+    await expect(part('certificate')).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    await part('certificate').screenshot({ path: `${directory}/academy-design-${name}.png` });
+  };
+  const see = async (change: Record<string, unknown>, name: string): Promise<void> => {
+    changed = change;
+    await part('see-certificate').click();
+    await shoot(name);
+    await part('back').click();
+  };
+  const signature = { name: 'Elena Prado', role: 'Dirección de capacitación' };
+  const teal = { header: '#0f766e', accent: '#0f766e' };
+  for (const header of ['band', 'logo', 'name']) {
+    for (const frame of ['classic', 'plain', 'none']) await see({ design: { header, frame, medal: frame !== 'none' }, ...(header === 'logo' ? { brand: teal, signature } : {}) }, `${header}-${frame}`);
+  }
+  const yellow = { header: '#fde047', headerInk: '#111827', accent: '#7a6a00' };
+  await see({ brand: yellow, signature: { name: 'Elena Prado', role: '' } }, 'light');
+  await see({ design: { header: 'logo' }, logo: 'tall' }, 'tall-logo');
+  const long = {
+    name: 'M'.repeat(80),
+    title: 'Todo lo que hay que saber para presupuestar, comprar y rendir una obra de principio a fin, con sus permisos, sus plazos y cada documento que pide el mandante antes de dar por recibida una entrega.',
+    academyName: 'Academia de Capacitación Permanente del Pacífico Sur y sus Obras Asociadas Ltda',
+    signature: { name: 'Elena Margarita Prado de las Mercedes Santibáñez y Fuenzalida', role: 'Directora corporativa de capacitación y desarrollo organizacional' },
+  };
+  await see(long, 'long');
+  await academy.evaluate((element) => element.setAttribute('lang', 'en'));
+  await see({ brand: teal, signature }, 'english');
+});
 
 // ADR-0170 §10: the progress of the company, for whoever follows it: its place in the menu, its people, by pages too, with what some of them did, and the same by path and by article.
 for (const [device, viewport] of Object.entries({ ...viewports, narrow: { width: 320, height: 640 } })) {

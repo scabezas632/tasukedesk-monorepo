@@ -991,7 +991,7 @@ rutas están en [04](04-casos-de-uso.md).
     solo lee el equipo. La persona ve que se anuló y cuándo, y no puede obtener otro por lo mismo.
   - **Queda hasta que se pida borrarlo**, con el avance de esa persona o con el producto.
   - **Enlace público, con dos llaves apagadas:** «Certificados con enlace público» (`KnowledgeSettings.sharesCertificates`), que
-    enciende el administrador del producto, y «Hacer público mi certificado», que decide la persona en cada uno
+    enciende el administrador del producto, y «Es público», que decide la persona en cada uno
     (`ShareCertificate`; `CertificateLink`: `code` y `shared`). Con las dos encendidas, su página responde a quien tenga el
     enlace, sin cuenta (`GetCertificatePage`).
     - El código se crea la primera vez que lo hace público y no cambia. Apagar cualquiera de las llaves deja el enlace sin
@@ -1228,7 +1228,7 @@ Decisiones donde los documentos no decían. Ninguna cambia un ADR vigente, salvo
 | Emitir un certificado (al abrirlo); corregir su nombre | `OpenCertificate` (`PUT /v1/me/certificates/:id`); `CorrectCertificateName` |
 | Anular un certificado | `AnnulCertificate` (`POST /v1/knowledge/certificates/:id/annulment`) |
 | Certificados con enlace público (la llave del producto) | `KnowledgeSettings.sharesCertificates` |
-| Hacer público mi certificado (la llave de la persona) | `ShareCertificate` (`PUT /v1/me/certificates/:id/public-link`); `CertificateLink` |
+| «Es público», en un certificado (la llave de la persona) | `ShareCertificate` (`PUT /v1/me/certificates/:id/public-link`); `CertificateLink` |
 | Diseño de los certificados; encabezado, marco, medalla, título, firma | `KnowledgeSettings.certificate` (`CertificateSettings`); `CertificateDesign`, `CertificateSignature` |
 | Logotipo y colores de los certificados (los de «Marca») | `CertificateBrand` |
 | Página pública de un certificado | `GetCertificatePage` (`GET /v1/public/certificates/:code`) |

@@ -45,7 +45,7 @@ export const openCertificate = (api: WidgetApi, id: string): Promise<CustomerCer
 /** Issues it again with the name their product sends now. */
 export const correctCertificate = (api: WidgetApi, id: string): Promise<CustomerCertificate> => api.request((client) => client.customerCertificatesCorrect(id));
 
-/** «Hacer público mi certificado» (§7), or private again. */
+/** «Es público» (§7), or private again. */
 export const shareCertificate = (api: WidgetApi, id: string, shared: boolean): Promise<CustomerCertificate> => api.request((client) => client.customerCertificatesShare(id, { shared }));
 
 /** A page of people, as many as the API gives at once: most companies fit. `cursor`: the one of the page before. */

@@ -1,3 +1,5 @@
+import { DEMO_PATHS } from '../dev/demo-articles.ts';
+import type { DemoPath } from '../dev/demo-articles.ts';
 import { goTo, newcomer, openAcademy, part } from './support/academy.ts';
 import { copy, expect, test } from './support/fixtures.ts';
 import type { Locator, Page, Route } from '@playwright/test';
@@ -11,6 +13,8 @@ const forbidInlineStyles = (page: Page) =>
   });
 
 const desktop = { width: 1280, height: 860 };
+/** The path that gives a certificate without an exam. */
+const PATH = DEMO_PATHS[1] as DemoPath;
 
 async function boxOf(locator: Locator): Promise<{ readonly x: number; readonly y: number; readonly width: number; readonly height: number }> {
   const box = await locator.boundingBox();
@@ -29,6 +33,30 @@ test.describe('in a page that forbids inline styles', () => {
     expect(detail?.x).toBeGreaterThan((first?.x ?? 0) + (first?.width ?? 0));
     expect(card?.y).toBeLessThanOrEqual(first?.y ?? 0);
     expect((card?.y ?? 0) + (card?.height ?? 0)).toBeGreaterThanOrEqual((last?.y ?? 0) + (last?.height ?? 0)); // one card behind them all
+  });
+
+  test('a certificate keeps the colours of its brand, in the list and by itself', async ({ page }) => {
+    await forbidInlineStyles(page);
+    await page.route('**/v1/me/certificates**', async (route: Route) => {
+      const answered = await route.fetch();
+      type Brand = { readonly brand: object };
+      const body = (await answered.json()) as Brand & { readonly items?: readonly Brand[] };
+      const branded = <T extends Brand>(of: T): T => ({ ...of, brand: { ...of.brand, header: '#0f766e', accent: '#0f766e' } });
+      return route.fulfill({ response: answered, json: body.items === undefined ? branded(body) : { items: body.items.map(branded) } });
+    });
+    const academy = await openAcademy(page, '', newcomer());
+    await goTo(academy, copy('academy.paths'));
+    await part(academy, 'path-button').filter({ hasText: PATH.title }).click();
+    await part(academy, 'path-continue').click();
+    await part(academy, 'complete').click();
+    await expect(part(academy, 'step-count')).toContainText('2');
+    await part(academy, 'complete').click();
+    await part(academy, 'see-certificate').click();
+    const band = part(academy, 'certificate-brand');
+    await expect(band).toHaveCSS('background-color', 'rgb(15, 118, 110)');
+    await part(academy, 'crumb').first().click();
+    await goTo(academy, copy('academy.myCertificates'));
+    await expect(part(academy, 'certificate-sheet').locator('.sheet-band')).toHaveCSS('background-color', 'rgb(15, 118, 110)');
   });
 
   test('the bar of a file going up says how much of it did', async ({ host }) => {

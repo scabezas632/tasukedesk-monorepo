@@ -56,7 +56,7 @@ interface CertificateOffer extends Pick<CertificateFacts, 'kind' | 'title' | 'ac
   readonly annulledAt: Date | null;
 }
 
-/** ADR-0170 §7, «Hacer público mi certificado»: how its person left it. */
+/** ADR-0170 §7, «Es público»: how its person left it. */
 export interface CertificatePublicLink {
   readonly shared: boolean;
   /** Where its page answers; `null` while it does not: they keep it private, or their product keeps them all so. */
@@ -242,7 +242,7 @@ export interface ShareCertificateCommand extends CustomerCertificateCommand {
   readonly shared: boolean;
 }
 
-/** ADR-0170 §7, «Hacer público mi certificado»: its person says so, of each one. The product has to offer it, and it answers while both do; making it private again takes nothing. */
+/** ADR-0170 §7, «Es público»: its person says so, of each one. The product has to offer it, and it answers while both do; making it private again takes nothing. */
 export class ShareCertificate {
   constructor(private readonly deps: ViewDeps & Pick<CustomerCertificatesDeps, 'certificates' | 'customers' | 'contexts'>) {}
 

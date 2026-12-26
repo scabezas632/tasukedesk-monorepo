@@ -22,7 +22,7 @@ import type { AcademyKey } from '../i18n/academy-messages.js';
 import { theme } from '../theme/theme.js';
 import { articlePageStyles, hasArticle, renderMore, renderPathCard } from './academy-article.js';
 import { BarLift } from './academy-bar.js';
-import { certificateStyles, CertificateViewer, renderCertificate, renderCertificateList, renderSeeCertificate } from './academy-certificates.js';
+import { certificateStyles, CertificateViewer, mayBeShared, renderCertificate, renderCertificateList, renderSeeCertificate } from './academy-certificates.js';
 import type { OpenCertificate } from './academy-certificates.js';
 import { companyStyles, firstOf, PersonViewer, renderCompanyHead, renderCompanyPeople, renderCompanySubjects, seeMore, startOf, SubjectViewer } from './academy-company.js';
 import type { CompanyWay, OpenRow, Paged, Unread } from './academy-company.js';
@@ -122,8 +122,8 @@ const withContent = <K extends OpenToRead['kind'], T>(list: OpenList<K, T>, cont
  *
  * Parts: `page`, `header`, `about`, `paths`, `path-button`, `progress`, `back`, `article-button`, `note`, `updated`, `step-count`, `closing`, those of `renderArticleCard`, `article-question`,
  * `article-resolved`, `article-unresolved`, `thanks`, `completion`, `completed`, `complete`, `complete-note`, `complete-error`, `read-bar`, `read-actions`, `read-next`, `see-certificate`, `next`,
- * `path-done`, `to-path`, `certificates`, `certificate-button`, those of the crumbs (`academy-crumbs.ts`), of a path (`academy-walk.ts`), of an article (`academy-article.ts`), those of the menu (`academy-menu.ts`, with `my-certificates` and `company-progress` for two of its items), of the search
- * (`academy-search.ts`), of the home (`academy-home.ts`), of a topic (`academy-topic.ts`), of an exam (`academy-exam.ts`), of a certificate (`academy-certificates.ts`) and of the progress of the
+ * `path-done`, `to-path`, `certificates`, `certificate-item`, `certificate-state`, `certificate-button`, `share-certificate`, those of the crumbs (`academy-crumbs.ts`), of a path (`academy-walk.ts`), of an article (`academy-article.ts`), those of the menu (`academy-menu.ts`, with `my-certificates` and `company-progress` for two of its items), of the search
+ * (`academy-search.ts`), of the two sheets of a certificate (`certificate-sheet.ts`), of the home (`academy-home.ts`), of a topic (`academy-topic.ts`), of an exam (`academy-exam.ts`), of a certificate (`academy-certificates.ts`) and of the progress of the
  * company (`academy-company.ts`), `state`, `skeleton`, `tasu`.
  */
 export class TasukeAcademy extends TasukeElement {
@@ -279,6 +279,8 @@ export class TasukeAcademy extends TasukeElement {
   private readonly bar = new BarLift(this);
   /** What the open certificate was opened from. */
   private under: Place | undefined;
+  /** Those of the last read of «Mis certificados», which say the name in the one of a path. */
+  private earned: OfferedCertificateList['items'] = [];
   /** The article last pressed: it opens under its title before it is read. */
   private pressed: ArticleToRead | undefined;
   private readonly homeRead = new LatestRead();
@@ -358,6 +360,7 @@ export class TasukeAcademy extends TasukeElement {
     this.reader.close();
     this.exams.forget();
     this.certificates.close();
+    this.earned = [];
     this.loadHome();
   }
 
@@ -520,7 +523,9 @@ export class TasukeAcademy extends TasukeElement {
     if (list.kind === 'section') return withContent(list, await this.listRead.of(readSection(api, list.id)));
     if (list.kind === 'people') return withContent(list, await this.listRead.of(readCompanyPeople(api).then(startOf)));
     if (list.kind === 'subjects') return withContent(list, await this.listRead.of(readCompanySubjects(api)));
-    return withContent(list, await this.listRead.of(readCertificates(api)));
+    const certificates = withContent(list, await this.listRead.of(readCertificates(api)));
+    if (certificates?.kind === 'certificates' && certificates.content.kind === 'ready') this.earned = certificates.content.value.items;
+    return certificates;
   }
 
   private morePeople(): void {
@@ -676,20 +681,20 @@ export class TasukeAcademy extends TasukeElement {
     this.moved = true;
   }
 
-  private seeCertificate(id: string, origin: Element): void {
+  private seeCertificate(id: string, title: string, origin: Element, toShare = false): void {
     this.origins.set('certificate', origin);
     this.moved = true;
     this.under = this.below;
-    this.certificates.see(id);
+    this.certificates.see(id, title, toShare);
   }
 
   private closeCertificate(): void {
     const [{ open }, { list }] = [this.certificates, this];
-    if (open?.content.kind === 'ready' && list?.kind === 'certificates' && list.content.kind === 'ready') {
-      // It may have been annulled since the list was read.
-      const { id, annulledAt } = open.content.value;
-      const items = list.content.value.items.map((item) => (item.id === id ? { ...item, annulledAt } : item));
-      this.list = { ...list, content: { kind: 'ready', value: { items } } };
+    if (open?.content.kind === 'ready') {
+      // It may have been annulled, made public or given another name since the list was read.
+      const { id, annulledAt, name, publicLink, design, brand } = open.content.value;
+      this.earned = this.earned.map((item) => (item.id === id ? { ...item, annulledAt, name, publicLink, design, brand } : item));
+      if (list?.kind === 'certificates' && list.content.kind === 'ready') this.list = { ...list, content: { kind: 'ready', value: { items: this.earned } } };
     }
     this.certificates.close();
     this.moved = true;
@@ -922,7 +927,13 @@ export class TasukeAcademy extends TasukeElement {
     const { list } = this;
     if (list === undefined) return this.renderHead(searchable ? this.t('academy.homeTitle') : this.nameOf(list), this.renderNote());
     if (isOfCompany(list)) return renderCompanyHead(this, { way: list.kind, content: list.content, home: () => this.goHome(), see: (way) => this.loadList(companyBy(way)) });
-    return this.renderHead(this.nameOf(list), list.kind === 'section' && list.content.kind === 'ready' ? this.renderAbout(topicProgress(this, list.content.value)) : nothing);
+    return this.renderHead(this.nameOf(list), this.aboutOf(list));
+  }
+
+  private aboutOf(list: OpenSection | OpenCertificates | OpenPaths): TemplateResult | typeof nothing {
+    if (list.kind === 'paths' || list.content.kind !== 'ready') return nothing;
+    if (list.kind === 'section') return this.renderAbout(topicProgress(this, list.content.value));
+    return mayBeShared(list.content.value.items) ? this.renderAbout(this.t('academy.certificatesAbout')) : nothing;
   }
 
   private renderFoundHead(found: Answered): TemplateResult | typeof nothing {
@@ -967,7 +978,10 @@ export class TasukeAcademy extends TasukeElement {
       case 'section':
         return renderTopic(this, list.content.value, this.nameOf(list), (article, row) => this.openArticle(article, row));
       case 'certificates':
-        return renderCertificateList(this, list.content.value.items, (id, row) => this.seeCertificate(id, row));
+        return renderCertificateList(this, list.content.value.items, {
+          see: (id, title, origin) => this.seeCertificate(id, title, origin),
+          share: (id, title, origin) => this.seeCertificate(id, title, origin, true),
+        });
       case 'people':
         return renderCompanyPeople(this, list.content.value, this.person, { see: (person, row) => void this.seeRow(this.person, person, row), more: () => this.morePeople() });
       case 'subjects':
@@ -976,20 +990,19 @@ export class TasukeAcademy extends TasukeElement {
   }
 
   private renderPath(path: OpenPath): TemplateResult {
-    const logo = this.logo;
-    const name = this.home.kind === 'ready' ? this.home.value.name : null;
-    const brand = { logo, brand: logo === undefined ? (name ?? this.productName ?? this.t('academy.title')) : this.productName };
     return html`<div class="view walk-view">
       ${renderCrumbs(this, { home: () => this.goHome(), place: undefined, current: path.title })} ${this.renderHead(path.title)}
-      ${path.content.kind === 'ready' ? this.renderSteps(path.content.value, brand) : html`${this.renderNote()} ${renderUnread(this, path.content, () => this.retryPath(path))}`}
+      ${path.content.kind === 'ready' ? this.renderSteps(path.content.value) : html`${this.renderNote()} ${renderUnread(this, path.content, () => this.retryPath(path))}`}
     </div>`;
   }
 
-  private renderSteps(path: AcademyPath, brand: Parameters<typeof renderWalk>[2]): TemplateResult {
-    return renderWalk(this, path, brand, this.renderNote(), {
+  private renderSteps(path: AcademyPath): TemplateResult {
+    const academy = this.home.kind === 'ready' ? this.home.value.name : null;
+    const receiver = { academyName: academy ?? this.productName ?? this.t('academy.title'), name: this.earned.find(({ id, annulledAt }) => id === path.id && annulledAt === null)?.name ?? undefined };
+    return renderWalk(this, path, receiver, this.renderNote(), {
       open: (article, row) => this.openArticle(article, row),
       take: (origin) => this.openExam(path, origin),
-      certificate: (origin) => this.seeCertificate(path.id, origin),
+      certificate: (origin) => this.seeCertificate(path.id, path.title, origin),
     });
   }
 
@@ -1048,26 +1061,33 @@ export class TasukeAcademy extends TasukeElement {
     return renderExam(this, this.exams, exam, {
       back: () => this.closeExam(),
       review: (article) => this.openArticle(article),
-      certificate: (origin) => this.seeCertificate(exam.id, origin),
+      certificate: (origin) => this.seeCertificate(exam.id, exam.title, origin),
       onwards: (second) => this.renderNext(exam.id, second),
     });
   }
 
   private renderCertificate(certificate: OpenCertificate): TemplateResult {
-    const { reader, exams } = this;
-    const text = exams.open !== undefined ? this.t('academy.backToExam') : reader.open !== undefined ? this.t('academy.backTo', { place: reader.open.title ?? '' }) : this.backText;
-    return renderCertificate(this, this.certificates, certificate, { text, leave: () => this.closeCertificate() });
+    const { content, title } = certificate;
+    const crumbs = renderCrumbs(this, {
+      home: () => {
+        this.closeCertificate();
+        this.goHome();
+      },
+      place: this.placeUnder(),
+      current: content.kind === 'ready' ? content.value.title : title,
+    });
+    return renderCertificate(this, this.certificates, certificate, crumbs);
   }
 
-  /** Back to the page of the menu they are in, or to what they searched for, which goes over it. */
-  private get pageText(): string {
-    if (answeredOf(this.results) !== undefined) return this.t('academy.backToResults');
-    return this.list === undefined ? this.t('academy.back') : this.t('academy.backTo', { place: this.nameOf(this.list) });
-  }
-
-  /** The same from a certificate, which may be in a path. */
-  private get backText(): string {
-    return this.path === undefined ? this.pageText : this.t('academy.backTo', { place: this.path.title });
+  /** What the open certificate was opened from, which is the way back to it: the exam, the article, the path, what they searched for or the page of the menu. */
+  private placeUnder(): Crumbs['place'] {
+    const back = (name: string): Crumbs['place'] => ({ name, go: () => this.closeCertificate() });
+    const [{ open: exam }, { open: article }] = [this.exams, this.reader];
+    if (exam !== undefined) return back(this.t('academy.exam'));
+    if (article !== undefined) return back(article.title ?? this.t('articles.view'));
+    if (this.path !== undefined) return back(this.path.title);
+    if (answeredOf(this.results) !== undefined) return back(this.t('academy.results'));
+    return this.list === undefined ? undefined : back(this.nameOf(this.list));
   }
 
   /** Neither answer weighs more than the other; the one given carries a mark and can be changed. */
@@ -1099,7 +1119,7 @@ export class TasukeAcademy extends TasukeElement {
   private renderExtras(article: OpenArticle): TemplateResult | typeof nothing {
     const { exam, givesCertificate } = this.reader;
     if (isDue(exam)) return this.pending === 'exam' ? nothing : renderExamOffer(this, exam, givesCertificate, 'secondary', (origin) => this.openExam(article, origin));
-    return givesCertificate && exam !== null ? renderSeeCertificate(this, 'secondary', (origin) => this.seeCertificate(article.id, origin)) : nothing;
+    return givesCertificate && exam !== null ? renderSeeCertificate(this, 'secondary', (origin) => this.seeCertificate(article.id, article.title ?? '', origin)) : nothing;
   }
 
   /**
@@ -1121,7 +1141,7 @@ export class TasukeAcademy extends TasukeElement {
   private renderStepEnd(article: OpenArticle, path: AcademyPath): TemplateResult {
     const finished = path.finishedAt !== null;
     const extras = this.renderExtras(article);
-    const certificate = finished && path.givesCertificate ? renderSeeCertificate(this, 'secondary', (origin) => this.seeCertificate(path.id, origin), 'academy.seePathCertificate') : nothing;
+    const certificate = finished && path.givesCertificate ? renderSeeCertificate(this, 'secondary', (origin) => this.seeCertificate(path.id, path.title, origin), 'academy.seePathCertificate') : nothing;
     const empty = this.completedText === undefined && extras === nothing && !finished;
     return html`<div class=${empty ? 'completion bare' : 'card completion'} part="completion">
       ${this.renderCompleted()} ${extras}
@@ -1188,7 +1208,7 @@ export class TasukeAcademy extends TasukeElement {
     return html`<p class="path-done" part="path-done" role="status">${finished ? this.t('academy.pathDone', { path: path.title }) : nothing}</p>
       ${next === undefined ? nothing : onwards(html`<span lang=${next.language}>${next.title}</span>`, (origin) => this.openArticle(next, origin))}
       ${finished || next !== undefined || at === -1 || !isDue(path.exam) ? nothing : onwards(html`${this.t('academy.pathExam')}`, (origin) => this.openPathExam(path, origin))}
-      ${certified ? renderSeeCertificate(this, weight, (origin) => this.seeCertificate(path.id, origin), 'academy.seePathCertificate') : nothing}
+      ${certified ? renderSeeCertificate(this, weight, (origin) => this.seeCertificate(path.id, path.title, origin), 'academy.seePathCertificate') : nothing}
       ${finished ? html`<button type="button" class=${certified ? 'secondary' : weight} part="to-path" @click=${() => (at === -1 ? this.closeExam() : this.closeArticle())}>${this.t('academy.backTo', { place: path.title })}</button>` : nothing}`;
   }
 

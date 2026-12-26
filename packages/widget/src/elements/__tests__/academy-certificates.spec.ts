@@ -47,7 +47,10 @@ describe('<tasuke-academy>: the certificates', () => {
   const row = (element: Element, articleId: string) => shadow(element).querySelector<HTMLElement>(`[data-article="${articleId}"]`);
   const asked = (calls: readonly StubbedCall[], method: string, of: string) => calls.filter((call) => call.method === method && call.path === of).length;
   /** What a certificate says, in the order it is heard. */
-  const said = (element: Element) => [...(part(element, 'certificate')?.querySelectorAll('p') ?? [])].map(text);
+  const said = (element: Element) =>
+    [...(part(element, 'certificate')?.querySelectorAll('.sheet-academy, img, p, dt, dd, a') ?? [])].filter((of) => of.closest('[hidden]') === null).map((of) => of.getAttribute('alt') ?? text(of));
+  /** What the list says of each: its title, who listens alone gets the day and the academy, and its state. */
+  const listed = (element: Element) => parts(element, 'certificate-item').map((item) => [...item.querySelectorAll('h3, p')].map(text));
   const routes = (overrides: Parameters<typeof stubApi>[0] = {}) => ({
     'GET /v1/me/academy': respond.json(home()),
     [`GET /v1/me/academy/sections/${ACCESS}`]: respond.json({ id: ACCESS, label: 'Acceso', topics: [], articles: [offered()] }),
@@ -104,24 +107,86 @@ describe('<tasuke-academy>: the certificates', () => {
       expect([text(shadow(empty.element).querySelector('.state-title')), text(part(empty.element, 'my-certificates'))]).toEqual(['Todavía no hay artículos', 'Mis certificados 2']);
     });
 
-    it('open in place of the home, each with the day it was earned, and nothing to search in', async () => {
+    it('open in place of the home, each with its title, the day it was earned and its sheet, and nothing to search in', async () => {
       const { element } = await listing();
       expect([focused(element)?.tagName, text(focused(element))]).toEqual(['H2', 'Mis certificados']);
-      expect(parts(element, 'certificate-button').map(text)).toEqual(['Primeros pasos Obtenido el 3 ene 2027', 'Cambiar la clave Obtenido el 30 dic 2026']);
+      expect(listed(element)).toEqual([
+        ['Primeros pasos', 'Obtenido el 3 ene 2027'],
+        ['Cambiar la clave', 'Obtenido el 30 dic 2026'],
+      ]);
+      expect(parts(element, 'certificate-sheet').map(text)).toEqual(['Academia Obralia Certificado Ana Pérez Primeros pasos 3 ene 2027', 'Academia Obralia Certificado Ana Pérez Cambiar la clave 30 dic 2026']);
+      expect(part(element, 'certificates')?.tagName).toBe('UL');
       expect(part(element, 'my-certificates')?.getAttribute('aria-current')).toBe('page');
       expect([part(element, 'back'), part(element, 'search')?.classList.contains('aside')]).toEqual([null, true]); // the menu is how to leave them
     });
 
-    it('say which academy gave each only when more than one did, and which were annulled', async () => {
-      const { element } = await listing({ [LIST]: respond.json({ items: [{ ...ofPath, annulledAt: '2027-02-04T15:00:00.000Z' }, { ...ofArticle, academyName: 'Academia Bodega' }] }) });
-      expect(parts(element, 'certificate-button').map(text)).toEqual(['Primeros pasos Academia Obralia Anulado el 4 feb 2027', 'Cambiar la clave Academia Bodega Obtenido el 30 dic 2026']);
+    it('say which academy gave each only when more than one did, and which were annulled, which only are seen', async () => {
+      const { element } = await listing({ [LIST]: respond.json({ items: [{ ...ofPath, annulledAt: '2027-02-04T15:00:00.000Z', publicLink: PUBLIC }, { ...ofArticle, academyName: 'Academia Bodega' }] }) });
+      expect(listed(element)).toEqual([
+        ['Primeros pasos', 'Academia Obralia', 'Anulado el 4 feb 2027'],
+        ['Cambiar la clave', 'Obtenido el 30 dic 2026 · Academia Bodega'],
+      ]);
+      const [annulled] = parts(element, 'certificate-item');
+      expect(text(annulled?.querySelector('[part="certificate-sheet"]'))).toBe('Academia Obralia Certificado Primeros pasos 3 ene 2027 Anulado');
+      expect([...(annulled?.querySelectorAll('button') ?? [])].map(text)).toEqual(['Ver']);
     });
 
-    it('say that one was annulled once it was seen to be, without asking for them again', async () => {
-      const { api, element } = await seeing({ [OPEN]: respond.json(certificate({ annulledAt: '2027-02-04T15:00:00.000Z' })) });
+    it('say which are public and which private, and offer to share those, naming each way with its certificate', async () => {
+      const { element } = await listing({ [LIST]: respond.json({ items: [{ ...ofPath, publicLink: PUBLIC }, { ...ofArticle, publicLink: PRIVATE }, { ...ofPath, id: INVITE, title: 'Otra' }] }) });
+      expect(parts(element, 'certificate-state').map((state) => [text(state), state.querySelector('svg') !== null])).toEqual([
+        ['Público', true],
+        ['Privado', true],
+      ]);
+      const names = (of: string) => parts(element, of).map((button) => (button.getAttribute('aria-labelledby') ?? '').split(' ').map((other) => text(shadow(element).getElementById(other))).join(' '));
+      expect(names('certificate-button')).toEqual(['Ver Primeros pasos', 'Ver Cambiar la clave', 'Ver Otra']);
+      expect(names('share-certificate')).toEqual(['Compartir Primeros pasos', 'Compartir Cambiar la clave']);
+    });
+
+    it('say that nobody else sees them only while one can still be made public', async () => {
+      const about = 'Nadie más los ve hasta que los haces públicos.';
+      const one = await listing({ [LIST]: respond.json({ items: [{ ...ofPath, publicLink: PRIVATE }] }) });
+      expect(text(part(one.element, 'about'))).toBe(about);
+      const none = await listing({ [LIST]: respond.json({ items: [{ ...ofPath, publicLink: PUBLIC }, ofArticle] }) });
+      expect(part(none.element, 'about')).toBeNull();
+    });
+
+    it('open from their picture as from «Ver», which is where the focus comes back to, and the keyboard does not stop at it', async () => {
+      const { element } = await listing();
+      const picture = parts(element, 'certificate-sheet')[0]?.parentElement;
+      expect([picture?.getAttribute('tabindex'), picture?.tagName]).toEqual([null, 'DIV']);
+      await click(element, picture);
+      expect(text(focused(element))).toBe('Tu certificado');
       await click(element, part(element, 'back'));
-      expect(parts(element, 'certificate-button').map(text)).toEqual(['Primeros pasos Anulado el 4 feb 2027', 'Cambiar la clave Obtenido el 30 dic 2026']);
+      expect(focused(element)).toBe(parts(element, 'certificate-button')[0]);
+    });
+
+    it('open at what shares it from «Compartir», and come back to it', async () => {
+      const { element } = await listing({ [LIST]: respond.json({ items: [{ ...ofPath, publicLink: PRIVATE }] }), [OPEN]: respond.json(certificate({ publicLink: PRIVATE })) });
+      await click(element, part(element, 'share-certificate'));
+      expect([focused(element)?.tagName, text(focused(element))]).toEqual(['H3', 'Compártelo']);
+      await click(element, part(element, 'back'));
+      expect(focused(element)).toBe(part(element, 'share-certificate'));
+    });
+
+    it('say what became of one seen since they were read, without asking for them again', async () => {
+      const after = certificate({ annulledAt: '2027-02-04T15:00:00.000Z' });
+      const { api, element } = await seeing({ [OPEN]: respond.json(after) });
+      await click(element, part(element, 'back'));
+      expect(listed(element)[0]).toEqual(['Primeros pasos', 'Anulado el 4 feb 2027']);
       expect([focused(element), asked(api.calls, 'GET', '/v1/me/certificates')]).toEqual([parts(element, 'certificate-button')[0], 1]);
+    });
+
+    it('have the name and the link of one as they were last answered', async () => {
+      const { element } = await seeing({
+        [LIST]: respond.json({ items: [{ ...ofPath, publicLink: PRIVATE }] }),
+        [OPEN]: respond.json(certificate({ currentName: 'Ana Pérez Soto', publicLink: PRIVATE })),
+        [CORRECT]: respond.json(certificate({ name: 'Ana Pérez Soto', currentName: 'Ana Pérez Soto', publicLink: PRIVATE })),
+        [SHARE]: respond.json(certificate({ name: 'Ana Pérez Soto', currentName: 'Ana Pérez Soto', publicLink: PUBLIC })),
+      });
+      await click(element, part(element, 'correct-name'));
+      await click(element, part(element, 'share-switch'));
+      await click(element, part(element, 'back'));
+      expect([text(part(element, 'certificate-state')), text(part(element, 'certificate-sheet'))]).toEqual(['Público', 'Academia Obralia Certificado Ana Pérez Soto Primeros pasos 3 ene 2027']);
     });
 
     it('are named while they load, and say when there is none left or they could not be read', async () => {
@@ -136,9 +201,9 @@ describe('<tasuke-academy>: the certificates', () => {
 
     it('are in the language of the page', async () => {
       const { element } = await listing({}, { lang: 'en' });
-      expect(parts(element, 'certificate-button').map(text)).toEqual(['Primeros pasos Earned on Jan 3, 2027', 'Cambiar la clave Earned on Dec 30, 2026']);
+      expect(listed(element).map(([, when]) => when)).toEqual(['Earned on Jan 3, 2027', 'Earned on Dec 30, 2026']);
       await click(element, parts(element, 'certificate-button')[1]);
-      expect(said(element)).toEqual(['Academia Obralia', 'Certificate', 'Ana Pérez', 'Passed', 'Cambiar la clave', 'Dec 30, 2026 · Version 2 of the exam']);
+      expect(said(element)).toEqual(['Academia Obralia', 'Certificate', 'This certifies that', 'Ana Pérez', 'passed', 'Cambiar la clave', 'Version 2 of the exam', 'Date', 'December 30, 2026', 'Issued by', 'Academia Obralia']);
     });
   });
 
@@ -147,31 +212,38 @@ describe('<tasuke-academy>: the certificates', () => {
       const { api, element } = await seeing();
       expect(asked(api.calls, 'PUT', `/v1/me/certificates/${PATH}`)).toBe(1);
       expect([focused(element)?.tagName, text(focused(element))]).toEqual(['H2', 'Tu certificado']);
-      expect(said(element)).toEqual(['Academia Obralia', 'Certificado', 'Ana Pérez', 'Completó', 'Primeros pasos', '3 ene 2027']);
+      expect(said(element)).toEqual(['Academia Obralia', 'Certificado', 'Se certifica que', 'Ana Pérez', 'completó', 'Primeros pasos', 'Fecha', '3 de enero de 2027', 'Emisor', 'Academia Obralia']);
+      expect([...(part(element, 'crumbs')?.querySelectorAll('li') ?? [])].map(text)).toEqual(['Academia', 'Mis certificados', 'Primeros pasos']);
       expect(text(part(element, 'certificate-note'))).toBe('Lleva el nombre de tu cuenta. Si lo corriges en ella, podrás actualizarlo aquí.');
-      expect(text(part(element, 'back'))).toBe('Volver a Mis certificados');
+      expect(text(part(element, 'back'))).toBe('Mis certificados');
       await click(element, part(element, 'back'));
       expect(focused(element)).toBe(parts(element, 'certificate-button')[0]);
     });
 
-    it('says «Aprobó» and which exam it was when there was one', async () => {
+    it('says «aprobó» and which exam it was when there was one', async () => {
       const { element } = await listing();
       await click(element, parts(element, 'certificate-button')[1]);
-      expect(said(element)).toEqual(['Academia Obralia', 'Certificado', 'Ana Pérez', 'Aprobó', 'Cambiar la clave', '30 dic 2026 · Versión 2 del examen']);
+      expect(said(element).slice(4, 7)).toEqual(['aprobó', 'Cambiar la clave', 'Versión 2 del examen']);
     });
 
     it('says the day as it was where the product is, wherever it is read', async () => {
       vi.stubEnv('TZ', 'America/Santiago');
       const { element } = await seeing();
-      expect(said(element).at(-1)).toBe('3 ene 2027');
+      expect(said(element)).toContain('3 de enero de 2027');
     });
 
-    it('carries the logo of the product, which says nothing the name beside it does not', async () => {
+    it('carries the logo of the product, which says the name of the academy', async () => {
       const logo = 'https://desk.example.test/v1/widget/logos/a/1';
       const { element } = await seeing({ [OPEN]: respond.json(certificate({ brand: { ...brand, logo } })) });
-      expect([...(part(element, 'certificate-logo')?.querySelectorAll('img') ?? [])].map((image) => [image.getAttribute('src'), image.getAttribute('alt')])).toEqual([[logo, '']]);
+      expect([...(part(element, 'certificate-logo')?.querySelectorAll('img') ?? [])].map((image) => [image.getAttribute('src'), image.getAttribute('alt')])).toEqual([[logo, 'Academia Obralia']]);
       const none = await seeing();
       expect(part(none.element, 'certificate-logo')).toBeNull();
+    });
+
+    it('goes to the home from the first crumb', async () => {
+      const { element } = await seeing();
+      await click(element, part(element, 'crumb'));
+      expect([part(element, 'certificate'), text(focused(element))]).toEqual([null, '¿Qué necesitas resolver?']);
     });
 
     it('is named while it loads, and is asked for again after a failure', async () => {
@@ -195,8 +267,10 @@ describe('<tasuke-academy>: the certificates', () => {
 
     it('says that it was annulled and when, and nothing of what it said', async () => {
       const { element } = await seeing({ [OPEN]: respond.json(certificate({ annulledAt: '2027-02-04T15:00:00.000Z', currentName: 'Ana Pérez Soto' })) });
-      expect([part(element, 'certificate'), part(element, 'correct-name'), part(element, 'certificate-note')]).toEqual([null, null, null]);
-      expect(text(part(element, 'annulled'))).toBe('Primeros pasos El equipo del producto anuló este certificado el 4 feb 2027. Ya no es válido.');
+      expect([part(element, 'share'), part(element, 'correct-name'), part(element, 'certificate-note')]).toEqual([null, null, null]);
+      expect(text(part(element, 'annulled'))).toBe('El equipo del producto anuló este certificado el 4 feb 2027. Ya no es válido.');
+      expect(said(element)).toEqual(['Academia Obralia', 'Certificado', 'Primeros pasos', 'Fecha', '3 de enero de 2027', 'Anulado', 'Emisor', 'Academia Obralia']);
+      expect([...(part(element, 'crumbs')?.querySelectorAll('li') ?? [])].map(text).at(-1)).toBe('Primeros pasos');
       expect(text(shadow(element).querySelector('.view'))).not.toContain('Ana Pérez');
     });
 
@@ -270,7 +344,8 @@ describe('<tasuke-academy>: the certificates', () => {
 
   describe('its public link', () => {
     const theSwitch = (element: Element) => part(element, 'share-switch') as HTMLInputElement;
-    const link = (element: Element) => part(element, 'certificate-link') as HTMLInputElement | null;
+    const link = (element: Element) => part(element, 'certificate-link') as HTMLTextAreaElement | null;
+    const steps = (element: Element) => [...(part(element, 'share')?.querySelectorAll('li') ?? [])].map((item) => [text(item.querySelector('[aria-hidden]')), text(item.querySelector('h4'))]);
     const bodies = (calls: readonly StubbedCall[]) => calls.filter(({ method, path: asked }) => `${method} ${asked}` === SHARE).map(({ body }) => body);
     const shared = (publicLink: object | null, overrides: Parameters<typeof stubApi>[0] = {}, attributes: Record<string, string> = {}) =>
       seeing({ [OPEN]: respond.json(certificate({ publicLink })), ...overrides }, attributes);
@@ -286,8 +361,17 @@ describe('<tasuke-academy>: the certificates', () => {
 
     it('is off until its person turns it on, which says who will see what, and leads to it', async () => {
       const { api, element } = await shared(PRIVATE, { [SHARE]: respond.json(certificate({ publicLink: PUBLIC })) });
-      expect([theSwitch(element).getAttribute('role'), theSwitch(element).checked, text(theSwitch(element).closest('label'))]).toEqual(['switch', false, 'Hacer público mi certificado']);
-      expect(text(shadow(element).getElementById(theSwitch(element).getAttribute('aria-describedby') ?? ''))).toBe('Quien tenga el enlace verá tu nombre y lo que lograste. Puedes volver a hacerlo privado cuando quieras.');
+      expect([theSwitch(element).getAttribute('role'), theSwitch(element).checked, text(theSwitch(element).closest('label'))]).toEqual(['switch', false, 'Es público']);
+      expect([text(part(element, 'share')?.querySelector('h3')), steps(element)]).toEqual([
+        'Compártelo',
+        [
+          ['1', 'Hazlo público'],
+          ['2', 'Copia el enlace'],
+          ['3', 'Muéstralo en LinkedIn'],
+        ],
+      ]);
+      expect([...(part(element, 'share')?.querySelectorAll('li') ?? [])].slice(1).map((item) => text(item.querySelector('.hint')))).toEqual(['Cuando sea público.', 'Cuando sea público.']);
+      expect(text(shadow(element).getElementById(theSwitch(element).getAttribute('aria-describedby') ?? ''))).toBe('Quien tenga el enlace verá tu nombre y lo que lograste. El certificado suma un código QR que lo abre.');
       expect([link(element), part(element, 'share-linkedin'), part(element, 'profile')]).toEqual([null, null, null]);
       await press(element);
       expect(bodies(api.calls)).toEqual([{ shared: true }]);
@@ -316,8 +400,10 @@ describe('<tasuke-academy>: the certificates', () => {
     it('is copied, as each thing the profile of LinkedIn asks for is, and says which', async () => {
       const copy = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
       const { element } = await shared(PUBLIC);
+      expect([text(link(element)?.labels[0]), text(part(element, 'copy-link'))]).toEqual(['Enlace', 'Copiar']);
       await click(element, part(element, 'copy-link'));
-      expect(text(part(element, 'share-news'))).toBe('Copiado: Enlace de tu certificado.');
+      expect([text(part(element, 'copy-link')), part(element, 'copy-link')?.querySelector('svg') !== null]).toEqual(['Copiado', true]);
+      expect([text(part(element, 'share-news')), part(element, 'share-news')?.classList.contains('visually-hidden')]).toEqual(['Copiado: Enlace.', true]);
       const rows = parts(element, 'profile-datum').map((datum) => [text(datum.querySelector('dt')), text(datum.querySelector('dd span')), datum.querySelector('button')?.getAttribute('aria-label') ?? null]);
       expect(rows).toEqual([
         ['Nombre', 'Primeros pasos', 'Copiar Nombre'],
@@ -327,7 +413,7 @@ describe('<tasuke-academy>: the certificates', () => {
       ]);
       for (const button of parts(element, 'copy-datum')) await click(element, button);
       expect(copy.mock.calls.map(([value]) => value)).toEqual([URL_OF_IT, 'Primeros pasos', 'Academia Obralia', URL_OF_IT]);
-      expect(text(part(element, 'share-news'))).toBe('Copiado: URL de la credencial.');
+      expect([text(part(element, 'share-news')), text(part(element, 'copy-link'))]).toEqual(['Copiado: URL de la credencial.', 'Copiar']); // until something else happens
     });
 
     it('says to copy it by hand where the page may not, and is selected whole to do so', async () => {
@@ -371,6 +457,7 @@ describe('<tasuke-academy>: the certificates', () => {
 
     it('says that it does not work while the product offers none any more, and is only turned off', async () => {
       const { element } = await shared({ shared: true, url: null }, { [SHARE]: respond.json(certificate({ publicLink: null })) });
+      expect([steps(element), part(element, 'share')?.querySelector('ol')]).toEqual([[], null]); // the first step alone, without a number
       expect([theSwitch(element).checked, text(part(element, 'share-hint'))]).toEqual([
         true,
         'El equipo del producto no ofrece enlaces públicos por ahora, así que el tuyo no funciona. Si los vuelve a ofrecer, funcionará otra vez, salvo que lo hagas privado.',
@@ -410,7 +497,7 @@ describe('<tasuke-academy>: the certificates', () => {
 
     it('is in the language of the page', async () => {
       const { element } = await shared(PUBLIC, {}, { lang: 'en' });
-      expect(text(theSwitch(element).closest('label'))).toBe('Make my certificate public');
+      expect(text(theSwitch(element).closest('label'))).toBe('It is public');
       expect(parts(element, 'profile-datum').map((datum) => text(datum.querySelector('dt')))).toEqual(['Name', 'Issuing organization', 'Issue date', 'Credential URL']);
       expect(text(parts(element, 'profile-datum')[2]?.querySelector('dd'))).toBe('January 2027');
     });
@@ -438,11 +525,22 @@ describe('<tasuke-academy>: the certificates', () => {
       expect([text(part(element, 'see-certificate')), part(element, 'see-certificate')?.className]).toEqual(['Tu certificado Ver certificado', 'card row']);
       await click(element, part(element, 'see-certificate'));
       expect(said(element)).toContain('Primeros pasos');
-      expect(text(part(element, 'back'))).toBe('Volver a Primeros pasos');
+      expect(text(part(element, 'back'))).toBe('Primeros pasos');
       await click(element, part(element, 'back'));
       expect(focused(element)).toBe(part(element, 'see-certificate'));
       const without = await walking({ [`GET /v1/me/learning-paths/${PATH}`]: respond.json(path({ givesCertificate: false })) });
       expect(part(without.element, 'see-certificate')).toBeNull();
+    });
+
+    it('has the look of its product at the end of the path, and once earned the name in it when the list was read', async () => {
+      const look = { design: { ...design, header: 'logo', title: { es: 'Constancia', en: 'Record' } }, brand };
+      const { element } = await walking({ [`GET /v1/me/learning-paths/${PATH}`]: respond.json(path({ certificateLook: look })) });
+      expect([text(part(element, 'certificate-sheet')), part(element, 'certificate-sheet')?.querySelector('.sheet-crest') !== null]).toEqual(['Academia Obralia Constancia Primeros pasos 3 ene 2027', true]);
+      await click(element, part(element, 'crumb'));
+      await click(element, part(element, 'my-certificates'));
+      await click(element, parts(element, 'menu-item')[0]);
+      await click(element, part(element, 'path-button'));
+      expect(text(part(element, 'certificate-sheet'))).toBe('Academia Obralia Constancia Ana Pérez Primeros pasos 3 ene 2027');
     });
 
     it('is offered at the end of the last article, before the way back to the path', async () => {
@@ -452,7 +550,7 @@ describe('<tasuke-academy>: the certificates', () => {
       expect(text(part(element, 'read-next'))).toBe('Volver a la ruta');
       await click(element, part(element, 'see-certificate'));
       expect(said(element)).toContain('Primeros pasos');
-      expect(text(part(element, 'back'))).toBe('Volver a Invitar a alguien');
+      expect(text(part(element, 'back'))).toBe('Invitar a alguien');
       await click(element, part(element, 'back'));
       expect(focused(element)).toBe(part(element, 'see-certificate'));
     });
@@ -490,7 +588,7 @@ describe('<tasuke-academy>: the certificates', () => {
       await click(element, part(element, 'send-answers'));
       expect([text(part(element, 'see-certificate')), part(element, 'see-certificate')?.className]).toEqual(['Ver certificado', 'action']);
       await click(element, part(element, 'see-certificate'));
-      expect(text(part(element, 'back'))).toBe('Volver al examen');
+      expect(text(part(element, 'back'))).toBe('Examen');
       await click(element, part(element, 'back'));
       expect([focused(element) === part(element, 'see-certificate'), part(element, 'exam-result') === null]).toEqual([true, false]);
       await click(element, part(element, 'back'));

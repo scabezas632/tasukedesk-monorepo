@@ -304,7 +304,7 @@ Opcional, en un artículo con examen o en una ruta. Dice «Aprobó» si hubo exa
   | Llave | Quién la tiene | Por defecto |
   |---|---|---|
   | «Certificados con enlace público» | El producto | Apagada |
-  | «Hacer público mi certificado» | La persona, para cada uno | Apagada: lleva su nombre |
+  | «Es público», en el paso «Hazlo público» | La persona, para cada uno | Apagada: lleva su nombre |
 
 - **La página pública** permite comprobar que es verdadero. Dice primero si es auténtico y sigue vigente, con quién lo
   emitió, o que fue anulado, con el día. Después muestra el certificado como una hoja: el encabezado, el marco, el título,
@@ -361,6 +361,10 @@ Opcional, en un artículo con examen o en una ruta. Dice «Aprobó» si hubo exa
     colores y el enlace público (`GET /v1/me/certificates`), y al abrirlo también el código QR de su enlace. El papel es
     siempre blanco, así que los colores ya vienen ajustados para leerse sobre él. Quien administra la academia los recibe con
     sus ajustes, aunque no tenga un rol en Desk.
+  - **En la academia** («Mis certificados», al abrir uno y al final de una ruta) cada certificado se ve con ese diseño.
+    «Mis certificados» los muestra como hojas pequeñas, con «Ver» y «Compartir». Al abrir uno, «Compártelo» guía en tres
+    pasos: hacerlo público, copiar el enlace y mostrarlo en LinkedIn. La hoja de la academia no tiene versión para imprimir.
+    El dibujo de la API y el de la academia se cambian juntos.
   - **La página usa la marca de «Páginas públicas»** del producto (ADR-0163), con el nombre de la academia y nunca el del
     producto. No pide una cuenta ni usa scripts.
   - **La vista previa tampoco lleva el nombre de la persona:** dice qué aprobó, el nombre de la academia y el día. El servicio

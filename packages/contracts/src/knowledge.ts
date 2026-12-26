@@ -560,7 +560,7 @@ export type SubjectPerson = z.infer<typeof subjectPersonSchema>;
 /** `GET /v1/me/company-progress/subjects/:id`: one of them, with a page of who did it, in the order of `CompanyPersonList` and with the same care: a person may come twice. */
 export const companySubjectSchema = companySubjectSummarySchema.extend({ items: z.array(subjectPersonSchema), nextCursor: z.string().nullable() }).meta({ id: 'CompanySubject' });
 export type CompanySubject = z.infer<typeof companySubjectSchema>;
-/** `PUT /v1/me/certificates/:id/public-link`, «Hacer público mi certificado»: whether anybody with its link may read it. STRICT. */
+/** `PUT /v1/me/certificates/:id/public-link`, «Es público»: whether anybody with its link may read it. STRICT. */
 export const shareCertificateRequestSchema = z.strictObject({ shared: z.boolean() }).meta({ id: 'ShareCertificateRequest' });
 export type ShareCertificateRequest = z.infer<typeof shareCertificateRequestSchema>;
 /** `GET /v1/public/certificates/:code`: the page of a certificate, by the code at random of its link. What is no code gets a page too. */

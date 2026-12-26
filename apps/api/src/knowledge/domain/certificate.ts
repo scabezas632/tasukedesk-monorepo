@@ -50,7 +50,7 @@ export interface CertificateAnnulment {
   readonly reason: string;
 }
 
-/** ADR-0170 §7, «Hacer público mi certificado»: the key only its person has. The other one is the product's, and its page asks for both. */
+/** ADR-0170 §7, «Es público»: the key only its person has. The other one is the product's, and its page asks for both. */
 export interface CertificateLink {
   /** What the address of its page ends in. Whoever has it reads the certificate: never in an event, a log or the audit trail. */
   readonly code: string;
