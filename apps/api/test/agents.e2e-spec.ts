@@ -124,6 +124,7 @@ describe('agents through the app: GET /v1/agents and GET /v1/agents/:id', () => 
     it('answers the list, newest first, a page at a time, and narrows by name, application and product', async () => {
       expect(await found(owner, {})).toEqual([w.bob, w.root, w.sam, w.grace, w.ada]);
       expect(await found(owner, { q: 'lovelace ad' })).toEqual([w.ada]);
+      expect(await found(owner, { q: 'o'.repeat(100) })).toEqual([]); // the longest word, of the letter with the most accents
       expect(await found(owner, { application: 'DESK' })).toEqual([w.bob, w.sam, w.grace, w.ada]);
       expect(await found(owner, { application: 'KNOWLEDGE' })).toEqual([]);
       expect(await found(owner, { productId: w.productB })).toEqual([w.bob]);

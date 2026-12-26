@@ -5,6 +5,7 @@ import type { KnowledgeRole, ProductRole } from '../../../shared/kernel/actor-re
 import { None, Some } from '../../../shared/kernel/result.js';
 import type { Option } from '../../../shared/kernel/result.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
+import { withoutMarks } from '../../application/agent-search.js';
 import type { AgentListCriteria, AgentReader, AgentRow } from '../../application/ports/agent.reader.js';
 import type { AgentDoc } from './agent.schema.js';
 
@@ -39,21 +40,25 @@ const holdingOf = ({ application, productId }: Holding): Clause | undefined => {
   return { $or: [{ 'knowledgeMemberships.0': { $exists: true } }, { 'memberships.role': 'PRODUCT_ADMIN' }] };
 };
 
-/** Every character a name may carry for each plain letter or digit (`a`: a, A, á, Á, ä...), so that a word typed without accents finds the accented name. */
-const VARIANTS = new Map<string, string>();
-for (const [first, last] of [[0x30, 0x24f], [0x370, 0x4ff], [0x1e00, 0x1fff]] as const) {
-  for (let code = first; code <= last; code += 1) {
-    const char = String.fromCodePoint(code);
-    const plain = char.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
-    if (plain.length === 1 && /[\p{L}\p{N}]/u.test(plain)) VARIANTS.set(plain, (VARIANTS.get(plain) ?? '') + char);
-  }
+/**
+ * What a name may carry for each plain letter (`a`: á, ä, â...; `か`: が), in any script, so that a word typed without accents finds the accented name. A capital is here only
+ * when ignoring the case does not reach it (İ): the store takes no expression over 16 KB, and the longest word of a search has to fit.
+ */
+const VARIANTS = new Map<string, Set<string>>();
+for (let code = 0x30; code <= 0xffff; code += 1) {
+  const char = String.fromCodePoint(code);
+  const plain = withoutMarks(char);
+  if (plain === char || plain.length !== 1 || !/\p{L}/u.test(plain)) continue;
+  const small = char.toLowerCase();
+  const variant = small.length === 1 ? small : char;
+  if (variant !== plain) VARIANTS.set(plain, (VARIANTS.get(plain) ?? new Set()).add(variant));
 }
 const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\-]/g, '\\$&');
 
 /** The word at the beginning of a word of the name. `\p{M}` covers a name stored with its accents apart. */
 const beginsAWord = (word: string): Clause => ({
   displayName: {
-    $regex: `(?<![\\p{L}\\p{N}\\p{M}])${[...word].map((char) => `[${escaped(char)}${VARIANTS.get(char) ?? ''}]\\p{M}*`).join('')}`,
+    $regex: `(?<![\\p{L}\\p{N}\\p{M}])${[...word].map((char) => `[${escaped(char)}${[...(VARIANTS.get(char) ?? [])].join('')}]\\p{M}*`).join('')}`,
     $options: 'i',
   },
 });

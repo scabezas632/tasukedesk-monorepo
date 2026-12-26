@@ -5,6 +5,7 @@ import { expectOk } from '../../../../../test/support/result.js';
 import type { KnowledgeRole, ProductRole } from '../../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
 import type { DomainContext } from '../../../../shared/kernel/domain-context.js';
+import { nameWords } from '../../../application/agent-search.js';
 import type { AgentListCriteria, AgentReader } from '../../../application/ports/agent.reader.js';
 import { Agent } from '../../../domain/agent.js';
 import type { AgentRepository } from '../../../domain/agent.repository.js';
@@ -131,6 +132,26 @@ export function agentReaderContract(make: () => Promise<AgentReaderWorld>): void
       expect(await idsOf({ words: [], limit: 10 })).toEqual([]); // a text without a word finds nobody
       expect(await idsOf({ words: ['.*'], limit: 10 })).toEqual([]); // nothing typed is read as an expression
       expect(await idsOf({ words: ['an'], limit: 1, after: upper })).toEqual([andres]);
+    });
+
+    it('finds a name of any script as it is written, and without its marks', async () => {
+      const typed = (text: string): Promise<string[]> => idsOf({ words: nameWords(text), limit: 10 });
+      const kim = await seed('김민수');
+      const gaku = await seed('Tanaka がく');
+      const ahmad = await seed('أحمد');
+      const zoya = await seed('Зо\u0301я Ёлкина');
+      expect([await typed('김민'), await typed('김민수'), await typed('민수')]).toEqual([[kim], [kim], []]);
+      expect([await typed('がく'), await typed('かく')]).toEqual([[gaku], [gaku]]);
+      expect([await typed('أحمد'), await typed('احمد')]).toEqual([[ahmad], [ahmad]]);
+      expect([await typed('ёлк'), await typed('елкина ЗОЯ')]).toEqual([[zoya], [zoya]]);
+      const ipek = await seed('İpek Yıldız');
+      expect([await typed('ipek'), await typed('YI')]).toEqual([[ipek], []]); // ı has no mark: it is another letter
+    });
+
+    it('takes the longest word a search may have, made of the letter with the most accents', async () => {
+      const long = await seed('Ổ'.repeat(100));
+      expect(await idsOf({ words: ['o'.repeat(100)], limit: 10 })).toEqual([long]);
+      expect(await idsOf({ words: ['a'.repeat(100)], limit: 10 })).toEqual([]);
     });
 
     it('combines the words with what the person holds, within the tenant', async () => {
