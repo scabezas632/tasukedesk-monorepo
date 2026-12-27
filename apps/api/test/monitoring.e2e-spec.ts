@@ -84,7 +84,7 @@ describe('the monitoring through the app: /v1/monitoring', () => {
       expect(audited.map((entry) => (entry.eventType as string).replace('bulletins.monitoring-connection-', ''))).toEqual(['created', 'changed', 'key-rotated', 'previous-key-ended', 'revoked']);
     });
 
-    it('changes a key once when it is asked twice at the same moment, and leaves none that works when it is revoked meanwhile', async () => {
+    it('changes a key once when it is asked twice at the same moment, and leaves none that works when it is revoked before, after or meanwhile', async () => {
       const change = (id: string, key: string) => w.as(w.http.post(`${connections}/${id}/key-rotation`), world.owner).send({ keyPrefix: key.slice(4, 20) });
       const send = (key: string) => w.as(w.http.post('/v1/monitoring/signals'), { 'X-Monitoring-Key': key }).send({ externalId: 'a', signal: 'fired', services: ['s'] });
       const keyOf = (answer: { body: unknown }): string => monitoringKeyRotatedSchema.parse(answer.body).key;
@@ -94,10 +94,19 @@ describe('the monitoring through the app: /v1/monitoring', () => {
       expect([done.status, refused.status, w.problem(refused).code]).toEqual([201, 409, 'CONCURRENT_MODIFICATION']);
       for (const key of [twice.key, keyOf(done)]) await send(key).expect(202);
 
-      const revoked = await connect();
-      const [changed] = await Promise.all([change(revoked.id, revoked.key), w.as(w.http.post(`${connections}/${revoked.id}/revocation`), world.owner).expect(204)]);
+      const revoke = (id: string) => w.as(w.http.post(`${connections}/${id}/revocation`), world.owner).expect(204);
+      const [before, after, meanwhile] = [await connect(), await connect(), await connect()];
+      const changedBefore = await change(before.id, before.key).expect(201);
+      await revoke(before.id);
+      for (const key of [before.key, keyOf(changedBefore)]) await send(key).expect(401);
+
+      await revoke(after.id);
+      expect(w.problem(await change(after.id, after.key).expect(409)).code).toBe('MONITORING_CONNECTION_REVOKED');
+      await send(after.key).expect(401);
+
+      const [changed] = await Promise.all([change(meanwhile.id, meanwhile.key), revoke(meanwhile.id)]); // either may be the first here
       if (changed.status !== 201) expect(w.problem(changed).code).toBe('MONITORING_CONNECTION_REVOKED');
-      for (const key of [revoked.key, ...(changed.status === 201 ? [keyOf(changed)] : [])]) await send(key).expect(401);
+      for (const key of [meanwhile.key, ...(changed.status === 201 ? [keyOf(changed)] : [])]) await send(key).expect(401);
     });
 
     // Golden rule 10: a key is shown once, and only its hash is kept.
