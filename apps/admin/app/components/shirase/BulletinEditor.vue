@@ -156,12 +156,15 @@ function passes(what: 'SAVE' | 'PUBLISH'): boolean {
 const createdId = ref<string>();
 const id = computed(() => props.bulletin?.id ?? createdId.value);
 
-/** Why there is no draft left here, once it was read: somebody else published it or discarded it. Not while a change of this screen, which may be what did it, is on its way. */
+/** Why there is no draft left here, once it was read: somebody else published it, discarded it or joined it with another. Not while a change of this screen, which may be what did it, is on its way. */
 const ended = computed(() => {
   if (busy.value || !props.bulletin) return undefined;
-  if (props.bulletin.publishedAt !== null) return 'BULLETIN_PUBLISHED';
-  return props.bulletin.discarded === null ? undefined : 'BULLETIN_DISCARDED';
+  const { publishedAt, discarded } = props.bulletin;
+  if (publishedAt !== null) return 'BULLETIN_PUBLISHED';
+  if (discarded === null) return undefined;
+  return discarded.into === null ? 'BULLETIN_DISCARDED' : 'JOINED';
 });
+const WAYS = { BULLETIN_PUBLISHED: 'seeIt', BULLETIN_DISCARDED: 'seeDraft', JOINED: 'seeJoined' } as const;
 
 function take(read: Bulletin): void {
   form.value = formOfBulletin(read, zone);
@@ -281,6 +284,7 @@ const setStage = (stage: string): void => {
 const refusal = computed(() => ended.value ?? code.value);
 const message = computed(() => {
   if (problems.value.incomplete && ended.value === undefined) return t('shirase.bulletins.editor.incomplete');
+  if (refusal.value === 'JOINED') return t('shirase.bulletins.editor.joined');
   if (refusal.value === 'CONCURRENT_MODIFICATION') return t(`shirase.bulletins.editor.${prepared.value ? 'conflictAlert' : 'conflict'}`);
   return refusal.value === undefined ? undefined : t(problemMessageKey(refusal.value, (key) => te(key)));
 });
@@ -360,7 +364,7 @@ const previewing = ref(false);
           data-part="see-it"
           @click="$emit('show')"
         >
-          {{ t(`shirase.bulletins.editor.${ended === 'BULLETIN_PUBLISHED' ? 'seeIt' : 'seeDraft'}`) }}
+          {{ t(`shirase.bulletins.editor.${WAYS[ended]}`) }}
         </UiButton>
         <UiButton
           v-else

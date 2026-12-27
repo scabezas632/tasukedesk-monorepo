@@ -257,28 +257,28 @@ describe('the drafts to review', () => {
     const discard = vi.fn<Discard>(() => Promise.resolve({ ok: true }));
     const wrapper = list([prepared()], { discard });
     await wrapper.get('[data-part="discard"]').trigger('click');
-    const dialog = wrapper.get('dialog');
+    const dialog = wrapper.get('dialog[open]');
     expect(dialog.text()).toContain('¿Descartar el borrador?');
     expect(dialog.text()).toContain('Ningún cliente lo vio. Queda en «Descartados».');
     expect(dialog.text()).toContain('Las alertas siguen activas, pero no crearán otro borrador hasta que se recuperen y vuelvan a fallar.');
     expect(discard).not.toHaveBeenCalled();
-    await wrapper.get('dialog form').trigger('submit');
+    await wrapper.get('dialog[open] form').trigger('submit');
     await flushPromises();
     expect(discard).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: 'd2', version: 1 }));
     expect(wrapper.find('dialog[open]').exists()).toBe(false);
     const one = list([prepared({ alerts: alertsSummary({ active: 1 }) })]);
     await one.get('[data-part="discard"]').trigger('click');
-    expect(one.get('dialog').text()).toContain('La alerta sigue activa, pero no creará otro borrador hasta que se recupere y vuelva a fallar.');
+    expect(one.get('dialog[open]').text()).toContain('La alerta sigue activa, pero no creará otro borrador hasta que se recupere y vuelva a fallar.');
   });
 
   it('say in the question that another alert came meanwhile, and how many are active now', async () => {
     const one = prepared({ alerts: alertsSummary({ total: 1, active: 1 }) });
     const wrapper = list([one]);
     await wrapper.get('[data-part="discard"]').trigger('click');
-    expect(wrapper.get('dialog').text()).toContain('La alerta sigue activa');
+    expect(wrapper.get('dialog[open]').text()).toContain('La alerta sigue activa');
     await wrapper.setProps({ board: { ...board, drafts: [{ ...one, alerts: alertsSummary({ total: 2, active: 2 }) }] } });
-    expect(wrapper.get('dialog [data-part="joined"]').text()).toBe('Acaba de llegar una alerta a este borrador. Míralo antes de descartarlo.');
-    expect(wrapper.get('dialog').text()).toContain('Las alertas siguen activas');
+    expect(wrapper.get('dialog[open] [data-part="joined"]').text()).toBe('Acaba de llegar una alerta a este borrador. Míralo antes de descartarlo.');
+    expect(wrapper.get('dialog[open]').text()).toContain('Las alertas siguen activas');
   });
 
   it('say that one changed meanwhile and take the next answer as it is now', async () => {
@@ -290,10 +290,10 @@ describe('the drafts to review', () => {
       await wrapper.setProps({ board: { ...board, drafts: [prepared({ version: 2 })] } });
       return { ok: false, code: 'CONCURRENT_MODIFICATION' };
     });
-    await wrapper.get('dialog form').trigger('submit');
+    await wrapper.get('dialog[open] form').trigger('submit');
     await flushPromises();
     expect(wrapper.get('dialog[open]').text()).toContain('El borrador cambió mientras lo mirabas. Si aún quieres descartarlo, inténtalo de nuevo.');
-    await wrapper.get('dialog form').trigger('submit');
+    await wrapper.get('dialog[open] form').trigger('submit');
     await flushPromises();
     expect(discard.mock.calls.map(([{ version }]) => version)).toEqual([1, 2]);
   });
@@ -307,7 +307,7 @@ describe('the drafts to review', () => {
     });
     await wrapper.get('[data-part="discard"]').trigger('click');
     for (let time = 0; time < 2; time += 1) {
-      await wrapper.get('dialog form').trigger('submit');
+      await wrapper.get('dialog[open] form').trigger('submit');
       await flushPromises();
     }
     expect(wrapper.get('dialog[open]').find('[data-part="joined"]').exists()).toBe(true);
@@ -319,8 +319,8 @@ describe('the drafts to review', () => {
     let answer: (outcome: BulletinOutcome) => void = () => undefined;
     const wrapper = list([prepared()], { discard: () => new Promise<BulletinOutcome>((resolve) => (answer = resolve)) });
     await wrapper.get('[data-part="discard"]').trigger('click');
-    await wrapper.get('dialog form').trigger('submit');
-    await wrapper.get('[data-part="cancel"]').trigger('click');
+    await wrapper.get('dialog[open] form').trigger('submit');
+    await wrapper.get('dialog[open] [data-part="cancel"]').trigger('click');
     answer({ ok: false, code: 'BULLETIN_NOT_ALLOWED' });
     await flushPromises();
     expect(wrapper.find('dialog[open]').exists()).toBe(false);
@@ -340,7 +340,7 @@ describe('the drafts to review', () => {
       },
     });
     await wrapper.get('[data-part="discard"]').trigger('click');
-    await wrapper.get('dialog form').trigger('submit');
+    await wrapper.get('dialog[open] form').trigger('submit');
     await flushPromises();
     expect(document.activeElement?.textContent.trim()).toBe('Abiertos');
   });
@@ -354,7 +354,7 @@ describe('the drafts to review', () => {
       },
     });
     await wrapper.get('[data-part="discard"]').trigger('click');
-    await wrapper.get('dialog form').trigger('submit');
+    await wrapper.get('dialog[open] form').trigger('submit');
     await flushPromises();
     expect(wrapper.find('dialog[open]').exists()).toBe(false);
     expect(toasts.value.map(({ kind, message }) => [kind, message])).toEqual([['error', 'Este borrador ya se descartó: no se puede cambiar ni publicar.']]);

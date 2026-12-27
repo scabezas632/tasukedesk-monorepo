@@ -29,6 +29,7 @@ export const ICON_PATHS = {
   shield: 'M12 3l7 3v5c0 5-3 8.5-7 10-4-1.5-7-5-7-10V6z',
   note: 'M5 4h14v12l-4 4H5z M15 20v-4h4',
   split: 'M12 20v-9 M12 11L6 5 M12 11l6-6 M6 5h4 M6 5v4 M18 5h-4 M18 5v4',
+  merge: 'M6 4v4a4 4 0 0 0 4 4h8 M6 20v-4a4 4 0 0 1 4-4 M15 9l3 3-3 3',
   edit: 'M4 20h4L19 9l-4-4L4 16z M13 7l4 4',
   clock: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16z M12 8v4.5l3 1.5',
   logout: 'M10 4H5v16h5 M15 8l4 4-4 4 M19 12H9',

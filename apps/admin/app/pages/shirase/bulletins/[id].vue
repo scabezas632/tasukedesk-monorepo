@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import BulletinEditor from '../../../components/shirase/BulletinEditor.vue';
 import BulletinView from '../../../components/shirase/BulletinView.vue';
 import ConfigDialog from '../../../components/config/ConfigDialog.vue';
@@ -12,7 +12,7 @@ import { usePolling } from '../../../composables/usePolling';
 import type { RememberServices } from '../../../composables/useServiceChoices';
 import { useUnsavedChanges } from '../../../composables/useUnsavedChanges';
 import { bulletinTitle } from '../../../utils/bulletin-alerts';
-import { mayDraft, mayPublish } from '../../../utils/bulletins';
+import { bulletinPath, mayDraft, mayPublish } from '../../../utils/bulletins';
 import { pushToast } from '../../../utils/toasts';
 
 /** ADR-0173 §2: one bulletin: a draft opens the editor for who may write it; a published one, and a discarded one, its page. */
@@ -65,6 +65,15 @@ const published = (): void => {
   dirty.value = false;
   editing.value = false;
 };
+/** ADR-0173 §6: one that was joined with another goes on to the one that stays, whatever led here. Who was writing it goes when they ask, and loses nothing before. */
+const into = computed(() => (editing.value === false ? bulletin.data.value?.discarded?.into : undefined) ?? undefined);
+watch(
+  into,
+  (stays) => {
+    if (stays !== undefined) void router.replace(bulletinPath(stays));
+  },
+  { immediate: true },
+);
 const { state, code, stale, retry } = useKeptPage(bulletin, catalog);
 </script>
 
@@ -93,7 +102,7 @@ const { state, code, stale, retry } = useKeptPage(bulletin, catalog);
       </template>
     </UiState>
     <UiState
-      v-else-if="state === 'loading' || editing === undefined"
+      v-else-if="state === 'loading' || editing === undefined || into !== undefined"
       kind="loading"
       :title="t('config.loading')"
     />

@@ -7,26 +7,30 @@ import BulletinBoardPanel from '../../../components/shirase/BulletinBoardPanel.v
 import UiIcon from '../../../components/ui/UiIcon.vue';
 import UiNotice from '../../../components/ui/UiNotice.vue';
 import { sendBulletin, useBulletinBoard, useBulletinCatalog, useKeptPage } from '../../../composables/useBulletins';
-import type { BulletinOutcome } from '../../../composables/useBulletins';
+import type { BulletinAction, BulletinOutcome } from '../../../composables/useBulletins';
 import { useNow } from '../../../composables/useNow';
 import { usePolling } from '../../../composables/usePolling';
-import { mayDraft, mayPublish } from '../../../utils/bulletins';
+import { bulletinPath, mayDraft, mayPublish } from '../../../utils/bulletins';
 
 /** ADR-0173 §2: Shirase › «Comunicados», its home. It refreshes itself like the other queues, keeping what is on screen, and saying so, when a reading fails. */
 const { t } = useI18n();
 useHead({ title: () => t('shirase.bulletins.title') });
 const { agent } = useWorkspace();
+const router = useRouter();
 const api = useApi();
 const board = useBulletinBoard();
 const catalog = useBulletinCatalog();
 const now = useNow();
 const { state, code, stale, retry } = useKeptPage(board, catalog);
 usePolling(() => void Promise.all([board.refresh(), catalog.refresh()]), 30_000);
-async function discard({ id, version }: BulletinSummary): Promise<BulletinOutcome> {
-  const outcome = await sendBulletin(api, { kind: 'discard', id, body: { expectedVersion: version } }, t);
+async function change(action: BulletinAction): Promise<BulletinOutcome> {
+  const outcome = await sendBulletin(api, action, t);
   await board.refresh();
   return outcome;
 }
+const discard = ({ id, version }: BulletinSummary): Promise<BulletinOutcome> => change({ kind: 'discard', id, body: { expectedVersion: version } });
+const join = (into: string, drafts: readonly BulletinSummary[]): Promise<BulletinOutcome> =>
+  change({ kind: 'join', id: into, body: { drafts: drafts.map(({ id, version }) => ({ id, expectedVersion: version })) } });
 const hasComponents = computed(() => catalog.data.value !== undefined && (catalog.data.value.components.length > 0 || catalog.data.value.groups.some((group) => group.components.length > 0)));
 </script>
 
@@ -69,6 +73,8 @@ const hasComponents = computed(() => catalog.data.value !== undefined && (catalo
       :administers="agent?.platformAdmin === true"
       :now="now"
       :discard="discard"
+      :join="join"
+      @added="(id) => router.push(bulletinPath(id))"
     />
   </ConfigPage>
 </template>

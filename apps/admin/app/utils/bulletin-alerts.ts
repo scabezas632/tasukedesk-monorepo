@@ -10,10 +10,16 @@ interface Counting extends Saying {
   readonly t: (key: string, named: Record<string, unknown>, choice?: number) => string;
 }
 
-type Alerted = BulletinSummary & { readonly alerts: BulletinAlertsSummary };
+export type Alerted = BulletinSummary & { readonly alerts: BulletinAlertsSummary };
 
 /** Whether a draft waits for a person because of an alert: one that nobody wrote, or one that somebody wrote while an alert of it is active. */
 export const isToReview = (draft: BulletinSummary): draft is Alerted => draft.alerts !== null && (draft.createdBy === null || draft.alerts.active > 0);
+
+/** Of the drafts of one failure, the one that stays when they are joined: one that a person wrote, or else saved, before one that nobody did; and then the first that came. */
+export function stayingOf<T extends BulletinSummary>(drafts: readonly T[]): T | undefined {
+  const rank = ({ createdBy, untouched }: BulletinSummary): number => (createdBy !== null ? 0 : untouched ? 2 : 1);
+  return [...drafts].sort((one, other) => rank(one) - rank(other) || Date.parse(one.createdAt) - Date.parse(other.createdAt))[0];
+}
 
 /** How a bulletin is named in a list: the draft of an alert may have no title yet. */
 export const bulletinTitle = ({ title, components }: { readonly title: string; readonly components: readonly unknown[] }, t: (key: string) => string): string =>

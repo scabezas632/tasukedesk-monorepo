@@ -19,6 +19,7 @@ describe('a change of a bulletin', () => {
     [{ kind: 'change', id: 'b1', body: { expectedVersion: 1 } }, '/api/bulletins/b1', 'PUT'],
     [{ kind: 'post', id: 'b1', body: { expectedVersion: 1 } }, '/api/bulletins/b1/updates', 'POST'],
     [{ kind: 'correct', id: 'b1', updateId: 'u1', body: { expectedVersion: 1 } }, '/api/bulletins/b1/updates/u1', 'PUT'],
+    [{ kind: 'join', id: 'b1', body: { drafts: [{ id: 'd2', expectedVersion: 1 }] } }, '/api/bulletins/b1/joined-drafts', 'POST'],
   ] as const)('sends %j with the version it read', async (action, url, method) => {
     const outcome = await sendBulletin(api as never, action as never, t);
     expect(api).toHaveBeenCalledWith(url, { method, body: action.body });

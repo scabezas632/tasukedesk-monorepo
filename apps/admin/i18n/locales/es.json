@@ -8331,6 +8331,28 @@
         "discard": "Descartar",
         "discardOf": "Descartar {title}"
       },
+      "join": {
+        "start": "Juntar borradores",
+        "inOne": "Juntar en un borrador",
+        "add": "Sumar a otro incidente",
+        "list": "Borradores para juntar",
+        "chosen": "Ninguno elegido | {count} elegido | {count} elegidos",
+        "hint": "Elige los que son la misma falla.",
+        "outcome": "Quedan sus componentes y sus alertas en uno solo. El otro borrador desaparece. | Quedan sus componentes y sus alertas en uno solo. Los otros {count} borradores desaparecen.",
+        "text": "Se queda el texto de «{title}».",
+        "lost": "Lo que se escribió en el otro se pierde. | Lo que se escribió en los demás se pierde.",
+        "changed": "Uno de los borradores cambió. Mira cómo quedó y, si aún quieres juntarlos, inténtalo de nuevo.",
+        "gone": "Uno de ellos ya se publicó o se descartó. Mira cómo quedaron.",
+        "into": {
+          "intro": "El borrador desaparece y sus alertas pasan al incidente que elijas. | Los {count} borradores desaparecen y sus alertas pasan al incidente que elijas.",
+          "list": "Incidentes",
+          "none": "No queda otro incidente abierto.",
+          "published": "Los componentes de las alertas activas quedan ahí como sugerencia: nada cambia para los clientes hasta que alguien los agregue.",
+          "draft": "Sus componentes también pasan a ese borrador, que se queda con su título y su mensaje.",
+          "lost": "Lo que se escribió en el que desaparece se pierde. | Lo que se escribió en los que desaparecen se pierde.",
+          "submit": "Sumar"
+        }
+      },
       "alerts": {
         "active": "Alerta activa",
         "recovered": "Recuperado",
@@ -8567,7 +8589,9 @@
         "takeNew": "Usar lo nuevo",
         "renewed": "El borrador cambió mientras lo mirabas. Revisa cómo quedó antes de seguir.",
         "seeIt": "Ver comunicado",
-        "seeDraft": "Ver borrador"
+        "seeDraft": "Ver borrador",
+        "joined": "Este borrador se juntó con otro.",
+        "seeJoined": "Ver el que quedó"
       },
       "publish": {
         "title": {
@@ -8653,6 +8677,7 @@
         "updated": "Actualización publicada",
         "corrected": "Actualización corregida",
         "ignored": "Sugerencia ignorada",
+        "joined": "Quedaron en uno solo",
         "notRemembered": "No pudimos recordar qué nota el cliente cuando falla {names}. Puedes decirlo en Monitoreo, en «Servicios». | No pudimos recordar qué nota el cliente cuando fallan {names}. Puedes decirlo en Monitoreo, en «Servicios»."
       },
       "linked": {
@@ -8703,9 +8728,7 @@
         "submit": "Vincular",
         "list": "Comunicados abiertos",
         "none": "No hay comunicados abiertos.",
-        "noOther": "No hay otro comunicado abierto.",
-        "sinceTime": "Desde las {time}",
-        "sinceDate": "Desde el {date}"
+        "noOther": "No hay otro comunicado abierto."
       },
       "closed": {
         "title": {

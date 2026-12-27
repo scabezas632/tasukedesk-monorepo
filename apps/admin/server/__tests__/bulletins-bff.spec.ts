@@ -78,6 +78,7 @@ describe('the bulletins of Shirase', () => {
     // What an alert brought: no impact yet, and no title when nobody knows what it affects.
     ['PUT', `/api/bulletins/${BULLETIN}/draft`, `/v1/bulletins/${BULLETIN}/draft`, { expectedVersion: 1, ...draft, title: '', components: [{ componentId: COMPONENT, impact: null }] }, 200, { version: 2 }],
     ['POST', `/api/bulletins/${BULLETIN}/discard`, `/v1/bulletins/${BULLETIN}/discard`, { expectedVersion: 1 }, 204, undefined],
+    ['POST', `/api/bulletins/${BULLETIN}/joined-drafts`, `/v1/bulletins/${BULLETIN}/joined-drafts`, { drafts: [{ id: UPDATE, expectedVersion: 2 }] }, 204, undefined],
     ['POST', `/api/bulletins/${BULLETIN}/publish`, `/v1/bulletins/${BULLETIN}/publish`, { expectedVersion: 1 }, 200, { version: 2 }],
     ['PUT', `/api/bulletins/${BULLETIN}`, `/v1/bulletins/${BULLETIN}`, { expectedVersion: 2, kind: 'INCIDENT', title: 'Otro', components: draft.components, audience: { kind: 'ALL' } }, 200, { version: 3 }],
     ['POST', '/api/bulletins', '/v1/bulletins', { ...maintenance, schedule: { startsAt: null, endsAt: null, visibleFrom: null }, text: '' }, 201, { id: BULLETIN, version: 1 }],
@@ -116,6 +117,8 @@ describe('the bulletins of Shirase', () => {
     expect((await mutate(jar, 'POST', `/api/bulletins/${BULLETIN}/publish`, {})).status).toBe(422);
     expect((await mutate(jar, 'POST', `/api/bulletins/${BULLETIN}/updates`, { expectedVersion: 1, stage: 'IDENTIFIED', text: '' })).status).toBe(422);
     expect((await mutate(jar, 'POST', '/api/bulletins/nope/discard', { expectedVersion: 1 })).status).toBe(422);
+    const other = { id: UPDATE, expectedVersion: 2 };
+    for (const drafts of [undefined, [], [{ id: UPDATE }], [{ ...other, title: 'x' }], Array.from({ length: 51 }, () => other)]) expect((await mutate(jar, 'POST', `/api/bulletins/${BULLETIN}/joined-drafts`, { drafts })).status).toBe(422);
     for (const list of ['closed', 'discarded']) expect((await send(jar, `/api/bulletins/${list}?limit=500`)).status).toBe(422);
     for (const wrong of ['nope/affected-contacts', `${BULLETIN}/affected-contacts?limit=500`, `${BULLETIN}/affected-contacts?name=Ana`]) expect((await send(jar, `/api/bulletins/${wrong}`)).status).toBe(422);
     expect(api.calls).toEqual([]);

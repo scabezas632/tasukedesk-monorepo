@@ -5,7 +5,7 @@ import type { Bulletin } from '@tasuke/sdk';
 import type { BulletinOutcome, SubmitBulletin } from '../../../composables/useBulletins';
 import type { RememberServices } from '../../../composables/useServiceChoices';
 import BulletinEditor from '../BulletinEditor.vue';
-import { alertsDetail, catalog, draft, preparedBulletin, suggestion } from './bulletin-fixtures';
+import { alertsDetail, catalog, draft, person, preparedBulletin, suggestion } from './bulletin-fixtures';
 import { setDisplayTimeZone } from '../../../utils/format';
 
 /** ADR-0173 §6: the editor of the draft that an alert left, or that an alert joined. */
@@ -156,6 +156,7 @@ describe('the draft that an alert left', () => {
   it.each([
     ['published', { publishedAt: '2026-12-26T09:21:00.000Z' }, 'Este comunicado ya fue publicado', 'Ver comunicado'],
     ['discarded', { discarded: { at: '2026-12-26T09:21:00.000Z', by: null, into: null } }, 'Este borrador ya se descartó', 'Ver borrador'],
+    ['joined', { discarded: { at: '2026-12-26T09:21:00.000Z', by: person, into: 'b7' } }, 'Este borrador se juntó con otro.', 'Ver el que quedó'],
   ])('says at once that somebody else %s it, and keeps what was typed', async (_, over, said, way) => {
     const { wrapper, reads } = make();
     await wrapper.get('[data-part="title"] input').setValue('Mi título');

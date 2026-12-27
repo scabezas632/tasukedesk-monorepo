@@ -28,6 +28,7 @@ import UiState from '../ui/UiState.vue';
 import UiTasu from '../ui/UiTasu.vue';
 import BulletinRow from './BulletinRow.vue';
 import DiscardDialog from './DiscardDialog.vue';
+import DraftTag from './DraftTag.vue';
 import ImpactTag from './ImpactTag.vue';
 import ReviewQueue from './ReviewQueue.vue';
 import ShiraseLink from './ShiraseLink.vue';
@@ -36,7 +37,7 @@ import StageTag from './StageTag.vue';
 /**
  * ADR-0173 §2: the home of Shirase. What an alert left to review comes first; then the state of each group, a card for each open incident and each maintenance in progress, and a row
  * for those still to come, the drafts and the way to what is over. While the organization has no component, the three steps to get there. `now` is the clock of the panel: how long
- * ago, how long without news and which hour of a maintenance came without its stage age with it. `discard` answers once the list was read again.
+ * ago, how long without news and which hour of a maintenance came without its stage age with it. `discard` and `join` answer once the list was read again.
  */
 const props = defineProps<{
   board: BulletinBoard;
@@ -46,7 +47,9 @@ const props = defineProps<{
   administers: boolean;
   now: number;
   discard: (draft: BulletinSummary) => Promise<BulletinOutcome>;
+  join: (into: string, drafts: readonly BulletinSummary[]) => Promise<BulletinOutcome>;
 }>();
+defineEmits<{ added: [id: string] }>();
 const { t, te, locale } = useI18n();
 
 const noComponents = computed(() => props.catalog.components.length === 0 && props.catalog.groups.every((group) => group.components.length === 0));
@@ -117,6 +120,11 @@ const draftLine = (draft: BulletinSummary): string =>
   [about(draft, ...(draft.kind === 'INCIDENT' ? [] : [maintenanceLine(draft.schedule, saying.value)])), t('shirase.bulletins.draftBy', { name: nameOf(draft.createdBy?.displayName ?? null) })].join('. ');
 
 const root = useTemplateRef<HTMLElement>('root');
+/** The card that had the focus is gone, and its button with it: it goes on to the title of what is left. */
+async function toHeading(): Promise<void> {
+  await nextTick();
+  root.value?.querySelector<HTMLElement>('h2[tabindex]')?.focus();
+}
 /** The draft that somebody asks to discard, as it was then: if it changed meanwhile, whoever asked is told before it goes. */
 const asked = shallowRef<BulletinSummary>();
 /** The same one, as it is now. */
@@ -145,9 +153,7 @@ async function discardIt(): Promise<void> {
   if (!outcome.ok) pushToast({ kind: 'error', message: t(problemMessageKey(outcome.code, (key) => te(key))) });
   if (!waiting) return;
   asked.value = undefined;
-  await nextTick();
-  // Its card is gone, and with it the button that had the focus.
-  root.value?.querySelector<HTMLElement>('h2[tabindex]')?.focus();
+  await toHeading();
 }
 </script>
 
@@ -207,10 +213,14 @@ async function discardIt(): Promise<void> {
     <template v-else>
       <ReviewQueue
         :drafts="board.drafts"
+        :open="board.open"
         :publishes="publishes"
         :writes="drafts"
         :now="now"
+        :join="join"
         @discard="ask"
+        @joined="toHeading"
+        @added="(id) => $emit('added', id)"
       />
       <ul
         v-if="cards.length > 0"
@@ -368,7 +378,7 @@ async function discardIt(): Promise<void> {
             :note="draftLine(draft)"
             data-part="draft-row"
           >
-            <span class="board__tag">{{ t('shirase.bulletins.draft') }}</span>
+            <DraftTag />
             <ShiraseLink :to="bulletinPath(draft.id)">
               {{ t(drafts ? 'shirase.bulletins.keepWriting' : 'shirase.bulletins.openIt') }}
             </ShiraseLink>
@@ -545,14 +555,6 @@ async function discardIt(): Promise<void> {
 .board .board__rows {
   display: grid;
   padding: 0;
-}
-
-.board__tag {
-  padding: 0 var(--space-2);
-  font-size: var(--text-xs);
-  font-weight: 700;
-  border: 1px solid var(--color-line-strong);
-  border-radius: var(--radius-sm);
 }
 
 .first {

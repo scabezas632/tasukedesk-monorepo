@@ -8,6 +8,7 @@ import type {
   CorrectBulletinUpdateRequest,
   CreateBulletinRequest,
   DescribeBulletinRequest,
+  JoinDraftsRequest,
   PostBulletinUpdateRequest,
   SaveBulletinDraftRequest,
   ServiceCatalog,
@@ -24,14 +25,15 @@ export type BulletinAction =
   | { readonly kind: 'change'; readonly id: string; readonly body: DescribeBulletinRequest }
   | { readonly kind: 'post'; readonly id: string; readonly body: PostBulletinUpdateRequest }
   | { readonly kind: 'correct'; readonly id: string; readonly updateId: string; readonly body: CorrectBulletinUpdateRequest }
-  | { readonly kind: 'ignore'; readonly id: string; readonly componentId: string };
+  | { readonly kind: 'ignore'; readonly id: string; readonly componentId: string }
+  | { readonly kind: 'join'; readonly id: string; readonly body: JoinDraftsRequest };
 
 export type BulletinOutcome = { readonly ok: true; readonly id?: string; readonly version?: number } | { readonly ok: false; readonly code: string };
 export type SubmitBulletin = (action: BulletinAction) => Promise<BulletinOutcome>;
 
 type Api = <T>(url: string, options?: { method: 'POST' | 'PUT'; body?: Record<string, unknown> }) => Promise<T>;
 
-const TOASTS: Readonly<Record<BulletinAction['kind'], string>> = { create: 'saved', draft: 'saved', discard: 'discarded', publish: 'published', change: 'changed', post: 'updated', correct: 'corrected', ignore: 'ignored' };
+const TOASTS: Readonly<Record<BulletinAction['kind'], string>> = { create: 'saved', draft: 'saved', discard: 'discarded', publish: 'published', change: 'changed', post: 'updated', correct: 'corrected', ignore: 'ignored', join: 'joined' };
 
 function requestOf(action: BulletinAction): { url: string; method: 'POST' | 'PUT' } {
   if (action.kind === 'create') return { url: '/api/bulletins', method: 'POST' };
@@ -51,6 +53,8 @@ function requestOf(action: BulletinAction): { url: string; method: 'POST' | 'PUT
       return { url: `${base}/updates/${encodeURIComponent(action.updateId)}`, method: 'PUT' };
     case 'ignore':
       return { url: `${base}/ignored-components/${encodeURIComponent(action.componentId)}`, method: 'PUT' };
+    case 'join':
+      return { url: `${base}/joined-drafts`, method: 'POST' };
   }
 }
 

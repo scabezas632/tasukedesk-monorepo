@@ -8331,6 +8331,28 @@
         "discard": "Discard",
         "discardOf": "Discard {title}"
       },
+      "join": {
+        "start": "Merge drafts",
+        "inOne": "Merge into one draft",
+        "add": "Add to another incident",
+        "list": "Drafts to merge",
+        "chosen": "None chosen | {count} chosen | {count} chosen",
+        "hint": "Choose the ones that are the same failure.",
+        "outcome": "Their components and their alerts stay in one. The other draft goes away. | Their components and their alerts stay in one. The other {count} drafts go away.",
+        "text": "The text of “{title}” stays.",
+        "lost": "What was written in the other one is lost. | What was written in the others is lost.",
+        "changed": "One of the drafts changed. See how it is now and, if you still want to merge them, try again.",
+        "gone": "One of them was already published or discarded. See how they are now.",
+        "into": {
+          "intro": "The draft goes away and its alerts move to the incident you choose. | The {count} drafts go away and their alerts move to the incident you choose.",
+          "list": "Incidents",
+          "none": "There is no other open incident left.",
+          "published": "The components of the active alerts stay there as a suggestion: nothing changes for the customers until somebody adds them.",
+          "draft": "Their components move to that draft too, which keeps its title and its message.",
+          "lost": "What was written in the one that goes away is lost. | What was written in the ones that go away is lost.",
+          "submit": "Add"
+        }
+      },
       "alerts": {
         "active": "Active alert",
         "recovered": "Recovered",
@@ -8567,7 +8589,9 @@
         "takeNew": "Use what is new",
         "renewed": "The draft changed while you were looking at it. Check how it is now before you go on.",
         "seeIt": "View bulletin",
-        "seeDraft": "See draft"
+        "seeDraft": "See draft",
+        "joined": "This draft was merged with another one.",
+        "seeJoined": "See the one that stays"
       },
       "publish": {
         "title": {
@@ -8653,6 +8677,7 @@
         "updated": "Update published",
         "corrected": "Update corrected",
         "ignored": "Suggestion ignored",
+        "joined": "They are one now",
         "notRemembered": "We could not remember what the customer notices when {names} fails. You can say it in Monitoring, under “Services”. | We could not remember what the customer notices when {names} fail. You can say it in Monitoring, under “Services”."
       },
       "linked": {
@@ -8703,9 +8728,7 @@
         "submit": "Link",
         "list": "Open bulletins",
         "none": "There are no open bulletins.",
-        "noOther": "There is no other open bulletin.",
-        "sinceTime": "Since {time}",
-        "sinceDate": "Since {date}"
+        "noOther": "There is no other open bulletin."
       },
       "closed": {
         "title": {

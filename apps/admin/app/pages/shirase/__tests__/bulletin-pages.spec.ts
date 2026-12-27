@@ -175,11 +175,63 @@ describe('the pages of the bulletins', () => {
     });
     const wrapper = await open(ListPage);
     await wrapper.get('[data-part="discard"]').trigger('click');
-    await wrapper.get('dialog form').trigger('submit');
+    await wrapper.get('dialog[open] form').trigger('submit');
     await flushPromises();
     expect(api).toHaveBeenCalledWith('/api/bulletins/d2/discard', { method: 'POST', body: { expectedVersion: 1 } });
     expect(wrapper.find('[data-part="to-review"]').exists()).toBe(false);
     expect(wrapper.text()).toContain('1 borrador descartado');
+  });
+
+  it('joins drafts with the versions it shows, reads the list again and goes to the incident that took them in', async () => {
+    const other = prepared({ id: 'd3', version: 4, title: 'Problemas en Asistencia', createdAt: '2026-12-26T09:52:00.000Z' });
+    answers['/api/bulletins'] = { open: [summary()], drafts: [prepared(), other], closedCount: 0, discardedCount: 0 };
+    const wrapper = await open(ListPage);
+    const readings = () => api.mock.calls.filter(([url, options]) => url === '/api/bulletins' && options === undefined).length;
+    const ask = async (part: string) => {
+      await wrapper.get('[data-part="join"]').trigger('click');
+      for (const box of wrapper.findAll('[data-part="join-row"] input')) await box.setValue(true);
+      await wrapper.get(`[data-part="${part}"]`).trigger('click');
+      await flushPromises();
+    };
+    await ask('join-one');
+    expect(api).toHaveBeenCalledWith('/api/bulletins/d2/joined-drafts', { method: 'POST', body: { drafts: [{ id: 'd3', expectedVersion: 4 }] } });
+    expect(readings()).toBe(2);
+    expect(push).not.toHaveBeenCalled();
+    await ask('join-add');
+    await wrapper.get('dialog[open] input[value="b1"]').setValue();
+    await wrapper.get('dialog[open] form').trigger('submit');
+    await flushPromises();
+    expect(api).toHaveBeenCalledWith('/api/bulletins/b1/joined-drafts', { method: 'POST', body: { drafts: [{ id: 'd2', expectedVersion: 1 }, { id: 'd3', expectedVersion: 4 }] } });
+    expect(push).toHaveBeenCalledExactlyOnceWith('/shirase/bulletins/b1');
+  });
+
+  // The bell, Slack and the table of the signals keep leading to it.
+  it('takes one that was joined to the one that stays, for who writes and for who only reads', async () => {
+    answers['/api/bulletins/b1'] = preparedBulletin({ discarded: { at: '2026-12-26T09:30:00.000Z', by: person, into: 'b7' } });
+    for (const memberships of [[], [{ productId: 'p', role: 'VIEWER' }]]) {
+      me = { platformAdmin: false, bulletinPublisher: memberships.length === 0, memberships };
+      replace.mockReset();
+      const wrapper = await open(DetailPage);
+      expect(replace).toHaveBeenCalledExactlyOnceWith('/shirase/bulletins/b7');
+      expect(wrapper.text()).not.toContain('Descartado por');
+    }
+  });
+
+  it('takes who was writing it to the one that stays only when they ask', async () => {
+    vi.useFakeTimers();
+    try {
+      answers['/api/bulletins/b1'] = preparedBulletin();
+      const wrapper = await open(DetailPage);
+      await wrapper.get('[data-part="title"] input').setValue('Mi título');
+      answers['/api/bulletins/b1'] = preparedBulletin({ version: 2, discarded: { at: '2026-12-26T09:30:00.000Z', by: person, into: 'b7' } });
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(replace).not.toHaveBeenCalled();
+      await wrapper.get('[data-part="see-it"]').trigger('click');
+      expect(replace).toHaveBeenCalledExactlyOnceWith('/shirase/bulletins/b7');
+      wrapper.unmount();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('takes a new draft to its own address once saved, and nobody else to the form', async () => {

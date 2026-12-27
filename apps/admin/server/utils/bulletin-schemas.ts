@@ -23,6 +23,7 @@ export const affectedContactsQuery = closedBulletinsQuery;
 export const bulletinCreateBody = z.discriminatedUnion('kind', [z.object(incidentDraft).strict(), z.object(maintenanceDraft).strict()]);
 export const bulletinDraftBody = z.discriminatedUnion('kind', [z.object({ expectedVersion, ...incidentDraft, title: z.string().max(300) }).strict(), z.object({ expectedVersion, ...maintenanceDraft }).strict()]);
 export const bulletinVersionBody = z.object({ expectedVersion }).strict();
+export const bulletinJoinBody = z.object({ drafts: z.array(z.object({ id: uuid, expectedVersion }).strict()).min(1).max(50) }).strict();
 export const bulletinChangeBody = z.discriminatedUnion('kind', [
   z.object({ expectedVersion, ...incident, components: incident.components.min(1) }).strict(),
   z.object({ expectedVersion, ...maintenance, components: maintenance.components.min(1), schedule: z.object({ startsAt: instant, endsAt: instant, visibleFrom: instant.nullable() }).strict() }).strict(),
