@@ -203,6 +203,10 @@ test('a Publicador plans a maintenance for one company, starts it and ends it @c
     await page.getByLabel(message('shirase.bulletins.editor.window.to'), { exact: true }).fill('01:30');
     await expect(page.locator('[data-part="window-lasts"]')).toContainText('3 h 30 min');
     await page.getByRole('radio', { name: message('shirase.bulletins.companies.some'), exact: true }).check();
+    await expect(page.locator('[data-part="company-list"]')).toBeVisible();
+    // The specs of a shard share their companies: a list of many shows only its first ones, and is searched.
+    const search = page.getByRole('searchbox', { name: message('shirase.bulletins.editor.companies.search') });
+    if (await search.isVisible()) await search.fill(company);
     await page.getByRole('checkbox', { name: company, exact: true }).check();
     await picture(page, 'shirase-maintenance-editor');
     await page.locator('[data-part="review"]').click();
