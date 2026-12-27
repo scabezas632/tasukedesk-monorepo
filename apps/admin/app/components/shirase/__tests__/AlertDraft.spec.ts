@@ -259,9 +259,12 @@ describe('the services that nobody said what they affect', () => {
     expect(remember).toHaveBeenCalledTimes(1);
   });
 
-  it('are tried again with the next saving when they could not be remembered', async () => {
+  it.each([
+    ['the table did not keep them', () => Promise.resolve([])],
+    ['nobody knows what became of them', () => Promise.reject(new Error('offline'))],
+  ])('are tried again with the next saving when %s', async (_, answer: () => Promise<string[]>) => {
     const { wrapper, remember } = make({ bulletin: lost() });
-    remember.mockResolvedValueOnce([]);
+    remember.mockImplementationOnce(answer);
     await pick(wrapper, 'legacy-sync', 'iBuilder · Ingreso');
     await click(wrapper, 'save');
     await click(wrapper, 'save');
@@ -282,6 +285,20 @@ describe('the services that nobody said what they affect', () => {
     await wrapper.get('dialog[open] form').trigger('submit');
     await flushPromises();
     expect(remember.mock.calls).toEqual([[[{ name: 'legacy-sync', componentIds: ['c1'] }]]]);
+  });
+
+  it('are said to the table one saving after another, so what was chosen last is said last', async () => {
+    const { wrapper, remember } = make({ bulletin: lost() });
+    let answer: ((kept: readonly string[]) => void) | undefined;
+    remember.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    await pick(wrapper, 'legacy-sync', 'iBuilder · Ingreso');
+    await click(wrapper, 'save');
+    await pick(wrapper, 'legacy-sync', 'Agilice · Documentos');
+    await click(wrapper, 'save');
+    expect(remember).toHaveBeenCalledTimes(1);
+    answer?.(['legacy-sync']);
+    await flushPromises();
+    expect(remember.mock.calls.map(([services]) => services)).toEqual([['c1'], ['c1', 'c3']].map((componentIds) => [{ name: 'legacy-sync', componentIds }]));
   });
 
   // To remember them is for the next alert: this one may be keeping the customers waiting.

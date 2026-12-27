@@ -22,6 +22,8 @@ export function useServiceChoices({ alerts, components, change, remember }: Serv
   const chosen = reactive(new Map<string, readonly string[]>());
   const unticked = reactive(new Set<string>());
   const told = reactive(new Map<string, string>());
+  /** What the table is being told: one saving after another, so what was chosen last is said last. */
+  let telling: Promise<void> = Promise.resolve();
   /** The components that are in the bulletin only because of a service. */
   const brought = new Set<string>();
 
@@ -69,10 +71,11 @@ export function useServiceChoices({ alerts, components, change, remember }: Serv
     pending,
     /** Nobody waits for the table: the draft goes on whatever it answers. What it did not keep is said again with the next saving. */
     keep(): void {
-      const said = pending.value.map((name) => ({ name, componentIds: chosenOf(name) }));
-      if (said.length === 0) return;
+      const [tell, said] = [remember(), pending.value.map((name) => ({ name, componentIds: chosenOf(name) }))];
+      if (tell === undefined || said.length === 0) return;
       for (const { name, componentIds } of said) told.set(name, componentIds.join());
-      void remember()?.(said).then((kept) => {
+      telling = telling.then(async () => {
+        const kept = await tell(said).catch((): readonly string[] => []);
         for (const { name, componentIds } of said) if (!kept.includes(name) && told.get(name) === componentIds.join()) told.delete(name);
       });
     },
