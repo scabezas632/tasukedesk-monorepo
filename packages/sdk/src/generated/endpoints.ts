@@ -79,11 +79,13 @@ import type {
   BrandOptions,
   BulkCustomFieldAdoptionResult,
   Bulletin,
+  BulletinAffectedContactPage,
   BulletinBoard,
   BulletinCompanyPage,
   BulletinCreated,
   BulletinPage,
   BulletinSaved,
+  BulletinsAffectedContactsParams,
   BulletinsClosedParams,
   BulletinsCompaniesParams,
   CannedResponseAttachment,
@@ -1580,6 +1582,36 @@ return tasukeFetch<BulletinSaved>(getBulletinsChangeUrl(id),
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
     body: JSON.stringify(describeBulletinRequest)
+  }
+);}
+
+
+
+export const getBulletinsAffectedContactsUrl = (id: string,
+    params?: BulletinsAffectedContactsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/v1/bulletins/${encodeURIComponent(String(id))}/affected-contacts?${stringifiedParams}` : `/v1/bulletins/${encodeURIComponent(String(id))}/affected-contacts`
+}
+
+export const bulletinsAffectedContacts = async (id: string,
+    params?: BulletinsAffectedContactsParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<BulletinAffectedContactPage> => {
+
+  return tasukeFetch<BulletinAffectedContactPage>(getBulletinsAffectedContactsUrl(id,params),
+  {
+    ...options,
+    method: 'GET'
+
+
   }
 );}
 
@@ -7430,6 +7462,27 @@ export const customerBulletinsList = async ( options?: Parameters<typeof tasukeF
   {
     ...options,
     method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getCustomerBulletinsMarkAffectedUrl = (bulletinId: string,) => {
+
+
+
+
+  return `/v1/me/bulletins/${encodeURIComponent(String(bulletinId))}/affected`
+}
+
+export const customerBulletinsMarkAffected = async (bulletinId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getCustomerBulletinsMarkAffectedUrl(bulletinId),
+  {
+    ...options,
+    method: 'PUT'
 
 
   }

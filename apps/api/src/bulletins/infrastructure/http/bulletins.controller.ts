@@ -1,5 +1,6 @@
 import { Body, Controller, Get, HttpCode, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
 import {
+  bulletinAffectedContactPageSchema,
   bulletinBoardSchema,
   bulletinCompanyPageSchema,
   bulletinCreatedSchema,
@@ -16,6 +17,7 @@ import {
 } from '@tasuke/contracts';
 import type {
   Bulletin,
+  BulletinAffectedContactPage,
   BulletinBoard,
   BulletinCompanyPage,
   BulletinCreated,
@@ -39,6 +41,7 @@ import { ApiNoContent } from '../../../shared/infrastructure/http/openapi/api-no
 import { ApiOk } from '../../../shared/infrastructure/http/openapi/api-ok.decorator.js';
 import { ApiProblems } from '../../../shared/infrastructure/http/openapi/api-problems.decorator.js';
 import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
+import { ListAffectedCustomers } from '../../application/affected-customers.js';
 import { GetBulletin, ListBulletinCompanies, ListBulletins, ListClosedBulletins } from '../../application/bulletin-reading.js';
 import type { BulletinRow, BulletinUpdateView } from '../../application/bulletin-reading.js';
 import { ChangeBulletin, ChangeBulletinDraft, CorrectBulletinUpdate, CreateBulletinDraft, DiscardBulletinDraft, PostBulletinUpdate, PublishBulletin } from '../../application/bulletin-writing.js';
@@ -88,6 +91,7 @@ export class BulletinsController {
     private readonly postUpdate: PostBulletinUpdate,
     private readonly correctUpdate: CorrectBulletinUpdate,
     private readonly listCompanies: ListBulletinCompanies,
+    private readonly listAffected: ListAffectedCustomers,
   ) {}
 
   /** The open bulletins and the drafts, newest first, and how many are closed: for any role in Desk, a Publicador and the administrator of the organization. */
@@ -131,14 +135,31 @@ export class BulletinsController {
   @ApiOk(bulletinSchema)
   @ApiProblems(401, 403, 404, 500)
   async read(@Param({ schema: bulletinPath }) path: BulletinPath, @CurrentActor() actor: AgentActorRef): Promise<Bulletin> {
-    const { updates, widgets, draftText, companies, ...bulletin } = orProblem(await this.getBulletin.execute({ actor, bulletinId: path.id }));
+    const { updates, widgets, draftText, companies, canSeeAffected, ...bulletin } = orProblem(await this.getBulletin.execute({ actor, bulletinId: path.id }));
     return {
       ...commonOf(bulletin),
       companies: companies === null ? null : [...companies],
       draftText,
       updates: updates.map(updateOf),
       widgets: widgets.map((widget) => ({ ...widget, products: [...widget.products], componentIds: [...widget.componentIds] })),
+      canSeeAffected,
     };
+  }
+
+  /**
+   * Who said «Me pasa lo mismo» of an incident, last first, a page at a time: for the help desk only, and only the customers that a product of theirs knows. `others` counts the rest.
+   * They are forgotten 90 days after it is closed.
+   */
+  @Get(':id/affected-contacts')
+  @ApiOk(bulletinAffectedContactPageSchema)
+  @ApiProblems(401, 403, 404, 422, 500)
+  async affectedContacts(
+    @Param({ schema: bulletinPath }) path: BulletinPath,
+    @Query({ schema: bulletinPageQuerySchema }) query: BulletinPageQuery,
+    @CurrentActor() actor: AgentActorRef,
+  ): Promise<BulletinAffectedContactPage> {
+    const { items, ...page } = orProblem(await this.listAffected.execute({ actor, bulletinId: path.id, ...query }));
+    return { ...page, items: items.map(({ at, ...contact }) => ({ ...contact, at: at.toISOString() })) };
   }
 
   /** Replaces the draft. 409 `BULLETIN_PUBLISHED` once it is published, `CONCURRENT_MODIFICATION` when somebody changed it since `expectedVersion`. */

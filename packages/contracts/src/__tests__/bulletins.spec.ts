@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  bulletinAffectedContactPageSchema,
   bulletinsEventSchemas,
   createBulletinRequestSchema,
+  customerBulletinSchema,
   describeBulletinRequestSchema,
   postBulletinUpdateRequestSchema,
   componentGroupOrderRequestSchema,
@@ -93,5 +95,21 @@ describe('requests of the bulletins of Shirase (ADR-0173 §2)', () => {
     const described = { expectedVersion: 2, kind: 'INCIDENT', title: 'x', components: draft.components };
     expect(describeBulletinRequestSchema.safeParse(described).success).toBe(false);
     expect(describeBulletinRequestSchema.safeParse({ ...described, audience: { kind: 'SOME', companyIds: [] } }).success).toBe(true);
+  });
+});
+
+// A response schema is an allowlist: what a use case hands over by mistake never leaves.
+describe('answers about «Me pasa lo mismo» (ADR-0173 §4, §10)', () => {
+  const AT = '2026-12-26T12:00:00.000Z';
+
+  it('tells a customer whether they said it, never how many did', () => {
+    const shown = { id: ID, kind: 'INCIDENT', title: 'x', stage: 'INVESTIGATING', components: [], startedAt: AT, schedule: null, publishedAt: AT, closedAt: null, updates: [] };
+    expect(customerBulletinSchema.parse({ ...shown, affected: true, affectedCount: 23 })).toEqual({ ...shown, affected: true });
+    expect(customerBulletinSchema.safeParse(shown).success).toBe(false);
+  });
+
+  it('names who said it without their address', () => {
+    const [person, page] = [{ contactId: ID, displayName: 'Ana', companyName: null, at: AT }, { total: 1, others: 22, nextCursor: null }];
+    expect(bulletinAffectedContactPageSchema.parse({ ...page, items: [{ ...person, email: 'ana@example.test' }] })).toEqual({ ...page, items: [person] });
   });
 });

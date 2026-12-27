@@ -1281,6 +1281,8 @@ export type {
 export { bulletinsEventSchemas } from './bulletins-events.js';
 export type { BulletinsEventType } from './bulletins-events.js';
 export {
+  bulletinAffectedContactPageSchema,
+  bulletinAffectedContactSchema,
   bulletinAudienceSchema,
   bulletinBoardSchema,
   bulletinCompanyPageSchema,
@@ -1323,6 +1325,8 @@ export {
 } from './bulletins.js';
 export type {
   Bulletin,
+  BulletinAffectedContact,
+  BulletinAffectedContactPage,
   BulletinAudience,
   BulletinBoard,
   BulletinCompany,

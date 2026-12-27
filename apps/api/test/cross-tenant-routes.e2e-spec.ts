@@ -424,6 +424,7 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'GET /v1/me/form': () => [probe('customer', 'GET', '/v1/me/form', 200), probe('groupCustomer', 'GET', '/v1/me/form', 422)],
   // ADR-0173 §4: A's component is seen in the widget of A's group only, so its own customers read A's bulletin there, and nobody of A reads B's.
   'GET /v1/me/bulletins': () => [answering(probe('customer', 'GET', '/v1/me/bulletins', 200), { items: [] }), probe('groupCustomer', 'GET', '/v1/me/bulletins', 200)],
+  'PUT /v1/me/bulletins/{bulletinId}/affected': (_, b) => (['customer', 'groupCustomer'] as const).map((who) => probe(who, 'PUT', `/v1/me/bulletins/${b.bulletinId}/affected`, NOT_FOUND)),
   // ADR-0170 §2, §4: a customer goes through, searches, is offered and reads the articles of their own product; B's, which say the same words, are not there, whatever they name.
   'GET /v1/me/academy': (a) => [
     answering(probe('customer', 'GET', '/v1/me/academy', 200), { name: `Canary academy ${a.label}`, paths: [pathOf(a)], current: currentOf(a), sections: [{ id: a.topicId, label: `Canary Topic ${a.label}`, articleCount: 1 }], certificateCount: 0, companyProgress: true }),
@@ -1085,6 +1086,7 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'GET /v1/bulletins/companies': (a) => [answering(probe('attacker', 'GET', '/v1/bulletins/companies', 200), { items: [{ id: a.companyId, name: `Canary Company ${a.label}` }], nextCursor: null })],
   'POST /v1/bulletins': (a, b) => [hijackedBulletin(b.serviceComponentId), hijackedBulletin(a.serviceComponentId, b.companyId)].map((body) => probe('attacker', 'POST', '/v1/bulletins', UNKNOWN_REFERENCE, body)),
   'GET /v1/bulletins/{id}': (_, b) => [b.bulletinId, b.bulletinDraftId].map((id) => probe('attacker', 'GET', `/v1/bulletins/${id}`, NOT_FOUND)),
+  'GET /v1/bulletins/{id}/affected-contacts': (_, b) => [probe('attacker', 'GET', `/v1/bulletins/${b.bulletinId}/affected-contacts`, NOT_FOUND)],
   'PUT /v1/bulletins/{id}': (a, b) => {
     const change = (companyId?: string) => {
       const { kind, title, components, audience } = hijackedBulletin(a.serviceComponentId, companyId);

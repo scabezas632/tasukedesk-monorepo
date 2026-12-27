@@ -230,6 +230,10 @@ describe('CustomerCorsMiddleware (ADR-0044)', () => {
       expect(CUSTOMER_ROUTES.filter((route) => route.path.test(path)).map((route) => route.methods)).toEqual([[method]]);
     });
 
+    it.each([['GET', '/v1/me/bulletins'], ['PUT', '/v1/me/bulletins/b1/affected']])('answers CORS on the bulletins of the customer (%s %s, ADR-0173 §4), and with no other method', (method, path) => {
+      expect(CUSTOMER_ROUTES.filter((route) => route.path.test(path)).map((route) => route.methods)).toEqual([[method]]);
+    });
+
     it('answers CORS on the aliases of the group (GET /v1/me/aliases)', () => {
       expect(CUSTOMER_ROUTES.some((route) => route.path.test('/v1/me/aliases') && route.methods.includes('GET'))).toBe(true);
     });

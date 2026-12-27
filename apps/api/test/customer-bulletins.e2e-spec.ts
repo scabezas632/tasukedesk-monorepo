@@ -1,7 +1,8 @@
-import { customerBulletinListSchema, meSchema } from '@tasuke/contracts';
+import { bulletinSchema, customerBulletinListSchema, meSchema } from '@tasuke/contracts';
 import type { BulletinAudience, ComponentWidgetRef, CustomerBulletin } from '@tasuke/contracts';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { configurationWorld } from './support/configuration-world.js';
+import { UNKNOWN } from './support/ticketing-world.js';
 import type { Headers } from './support/ticketing-world.js';
 
 /**
@@ -120,6 +121,59 @@ describe('bulletins for the customers: GET /v1/me/bulletins', () => {
     const customer = await w.customer();
     expect(await seenBy(customer)).toMatchObject([{ kind: 'MAINTENANCE', title: 'Ya se ve', stage: 'SCHEDULED', startedAt: null, schedule, components: [{ impact: null }] }]);
     expect(JSON.stringify((await w.as(w.http.get(path), customer).expect(200)).body)).not.toContain('visibleFrom');
+  });
+
+  // ADR-0173 §4: «registra al contacto una sola vez en un incidente abierto».
+  describe('«Me pasa lo mismo»: PUT /v1/me/bulletins/:bulletinId/affected', () => {
+    const say = (id: string, who: Headers, status = 204) => w.as(w.http.put(`${path}/${id}/affected`), who).expect(status);
+    const person = (sub: string, claims: object = {}) => w.customer({ sub, email: `${sub}@example.test`, ...claims });
+    const countOf = async (id: string) => bulletinSchema.parse((await w.as(w.http.get(`/v1/bulletins/${id}`), world.owner).expect(200)).body).affectedCount;
+
+    it('counts a customer once, and says to each one whether they said it', async () => {
+      const id = await incident('No se puede ingresar', await system('iBuilder', { kind: 'PRODUCT', id: w.productA }));
+      const [ana, beto] = [await person('ana'), await person('beto')];
+      expect([(await seenBy(ana))[0]?.affected, await countOf(id)]).toEqual([false, 0]);
+      const recorded = () => w.connection.collection('outbox').countDocuments();
+      const before = await recorded(); // §10: it is no event, for neither the outbox nor the audit is ever purged
+      await say(id, ana);
+      await say(id, ana);
+      expect(await recorded()).toBe(before);
+      expect([(await seenBy(ana))[0]?.affected, (await seenBy(beto))[0]?.affected, await countOf(id)]).toEqual([true, false, 1]);
+      await say(id, beto);
+      expect(await countOf(id)).toBe(2);
+      expect((await w.as(w.http.get(path), ana).expect(200)).text).not.toContain('affectedCount');
+    });
+
+    // Golden rule 9: the widget and the company are the token's, by the same reading that shows the bulletins.
+    it('is not of what their widget does not show, of a maintenance nor of what was resolved', async () => {
+      const north = (await post('/v1/companies', { name: 'Norte' })).id;
+      const [login, agile] = [await system('iBuilder', { kind: 'PRODUCT', id: w.productA }), await system('Agilice', { kind: 'PRODUCT', id: w.productB })];
+      const [elsewhere, sketch, forNorth] = [await incident('De otro sistema', agile), await draft('Sin publicar', login), await publish(await draftFor({ kind: 'SOME', companyIds: [north] }, 'Solo Norte', login))];
+      const ana = await person('ana');
+      for (const id of [elsewhere, sketch, forNorth, UNKNOWN, 'not-an-id']) expect(w.problem(await say(id, ana, 404)).code, id).toBe('BULLETIN_NOT_FOUND');
+      expect(await countOf(forNorth)).toBe(0);
+      await say(forNorth, await person('beto', { company: 'Norte' }));
+
+      const at = (hours: number) => new Date(w.clock.now().getTime() + hours * 3_600_000).toISOString();
+      const schedule = { startsAt: at(48), endsAt: at(50), visibleFrom: null };
+      const maintenance = await publish((await post('/v1/bulletins', { kind: 'MAINTENANCE', title: 'Mantención', components: [{ componentId: login }], audience: { kind: 'ALL' }, schedule, text: 'Ampliamos el espacio.' })).id);
+      expect(w.problem(await say(maintenance, ana, 409)).code).toBe('BULLETIN_NOT_AN_INCIDENT');
+      const resolved = await incident('Ya resuelto', login);
+      await post(`/v1/bulletins/${resolved}/updates`, { expectedVersion: 2, stage: 'RESOLVED', text: 'Ya funciona.' }, 200);
+      expect(w.problem(await say(resolved, ana, 409)).code).toBe('BULLETIN_CLOSED');
+      expect([await countOf(maintenance), await countOf(resolved)]).toEqual([null, 0]);
+    });
+
+    it('answers the browser of an allowed origin, and nobody but a customer', async () => {
+      const id = await incident('No se puede ingresar', await system('iBuilder', { kind: 'PRODUCT', id: w.productA }));
+      const [origin, route] = ['https://app.example.com', `${path}/${id}/affected`];
+      await w.allowOrigins(w.productA, [origin]);
+      await w.http.options(route).set('Origin', origin).set('Access-Control-Request-Method', 'PUT').set('Access-Control-Request-Headers', 'authorization,product-key').expect(204).expect('Access-Control-Allow-Origin', origin);
+      await say(id, await person('ana')).set('Origin', origin).expect('Access-Control-Allow-Origin', origin);
+      await w.http.put(route).expect(401);
+      await say(id, world.owner, 401);
+      expect(await countOf(id)).toBe(1);
+    });
   });
 
   // ADR-0044: the widget reads it from the pages of the product.

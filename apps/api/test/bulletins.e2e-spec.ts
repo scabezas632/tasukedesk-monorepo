@@ -1,4 +1,4 @@
-import { accountNoticeListSchema, bulletinBoardSchema, bulletinCreatedSchema, bulletinPageSchema, bulletinSavedSchema, bulletinSchema, componentGroupCreatedSchema, serviceCatalogSchema, serviceComponentCreatedSchema } from '@tasuke/contracts';
+import { accountNoticeListSchema, bulletinAffectedContactPageSchema, bulletinBoardSchema, bulletinCreatedSchema, bulletinPageSchema, bulletinSavedSchema, bulletinSchema, componentGroupCreatedSchema, serviceCatalogSchema, serviceComponentCreatedSchema } from '@tasuke/contracts';
 import type { Bulletin } from '@tasuke/contracts';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { AGENT_TOKENS } from '../src/identity/identity.tokens.js';
@@ -134,6 +134,33 @@ describe('incidents and maintenances through the app: /v1/bulletins', () => {
     logs.expectLive();
     expect(kept.map((documents) => documents.length > 0)).toEqual([true, true, true]);
     expect(JSON.stringify([kept, logs.lines])).not.toMatch(/ingreso|servidor/i);
+  });
+
+  // ADR-0173 §10: «Quiénes son lo ve solo la mesa de ayuda del producto que conoce a ese contacto; los demás ven la cantidad. Se borra 90 días después del cierre».
+  it('tells everybody how many customers it happens to, and who they are to the help desk that knows them, until it forgets them', async () => {
+    const id = await create(publisher);
+    await send(`${id}/publish`, { expectedVersion: 1 });
+    const ana = await w.customer({ sub: 'ana', email: 'ana@example.test', name: 'Ana Rojas' });
+    await w.as(w.http.put(`/v1/me/bulletins/${id}/affected`), ana).expect(204);
+    const who = (headers: Headers, status = 200, query = '') => w.as(w.http.get(`${bulletins}/${id}/affected-contacts${query}`), headers).expect(status);
+    const people = async (headers: Headers) => bulletinAffectedContactPageSchema.parse((await who(headers)).body);
+    const deskOfA = w.agent(w.ada);
+    const answer = await who(deskOfA);
+    expect(answer.body).toEqual({ total: 1, others: 0, items: [{ contactId: expect.any(String) as string, displayName: 'Ana Rojas', companyName: null, at: w.clock.now().toISOString() }], nextCursor: null });
+    expect(await people(w.agent(w.bob))).toEqual({ total: 0, others: 1, items: [], nextCursor: null }); // the help desk of another product, which does not know her
+    for (const other of [w.agent(w.grace), w.agent(w.sam), await world.productAdminOf(w.productA), publisher, world.owner]) expect(w.problem(await who(other, 403)).code).toBe('BULLETIN_NOT_ALLOWED');
+    expect(w.problem(await who(deskOfA, 422, '?cursor=x')).code).toBe('INVALID_LIST_QUERY');
+    const seesThem = async (headers: Headers) => bulletinSchema.parse((await w.as(w.http.get(`${bulletins}/${id}`), headers).expect(200)).body).canSeeAffected;
+    expect([await seesThem(deskOfA), await seesThem(publisher), (await board()).open[0]?.affectedCount]).toEqual([true, false, 1]);
+
+    await send(`${id}/updates`, { expectedVersion: 2, stage: 'RESOLVED', text: 'Ya funciona.' });
+    const tasks = w.connection.collection('scheduled_tasks');
+    const forgetting = { type: 'bulletins.forget-affected' };
+    expect(((await tasks.findOne(forgetting))?.['runAt'] as Date).getTime() - w.clock.now().getTime()).toBe(90 * 86_400_000);
+    await tasks.updateOne(forgetting, { $set: { runAt: w.clock.now() } });
+    await w.app.get<ScheduledTaskRunner>(SCHEDULED_TASK_RUNNER).runDue();
+    expect(await people(deskOfA)).toEqual({ total: 0, others: 1, items: [], nextCursor: null });
+    expect([(await read(id)).affectedCount, await w.connection.collection('contacts').countDocuments({ 'affectedBy.0': { $exists: true } })]).toEqual([1, 0]);
   });
 
   it('answers each refusal with its code', async () => {

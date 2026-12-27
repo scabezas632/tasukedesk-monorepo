@@ -130,6 +130,8 @@ const bulletinFields = {
   /** `null`: a draft, which no customer sees. */
   publishedAt: instant.nullable(),
   closedAt: instant.nullable(),
+  /** ADR-0173 §4: how many customers said that an incident happens to them too; `null` in a draft and in a maintenance. */
+  affectedCount: z.int().nullable(),
 };
 
 /** `companyCount`: how many companies it is for, `null` when it is for every one. */
@@ -142,13 +144,13 @@ export type BulletinBoard = z.infer<typeof bulletinBoardSchema>;
 
 export const bulletinPageSchema = z.object({ items: z.array(bulletinSummarySchema), nextCursor: z.string().nullable() }).meta({ id: 'BulletinPage' });
 export type BulletinPage = z.infer<typeof bulletinPageSchema>;
-/** The page of `GET /v1/bulletins/closed` and of `GET /v1/bulletins/companies`. */
+/** The page of `GET /v1/bulletins/closed`, `GET /v1/bulletins/companies` and `GET /v1/bulletins/:id/affected-contacts`. */
 export const bulletinPageQuerySchema = z.strictObject({ limit: pageLimitSchema, cursor: pageCursorSchema });
 export type BulletinPageQuery = z.infer<typeof bulletinPageQuerySchema>;
 
 /**
  * `GET /v1/bulletins/:id`. `companies`: those it is for, by name, `null` when it is for every one. `widgets`: every widget of the organization with the components of the
- * bulletin that it shows; with none, its customers do not see it.
+ * bulletin that it shows; with none, its customers do not see it. `canSeeAffected`: whether `affected-contacts` says anything to the caller of this bulletin.
  */
 export const bulletinSchema = z
   .object({
@@ -157,9 +159,22 @@ export const bulletinSchema = z
     draftText: z.string().nullable(),
     updates: z.array(bulletinUpdateSchema),
     widgets: z.array(z.object({ kind: z.enum(['PRODUCT', 'PRODUCT_GROUP']), id, name: z.string(), products: z.array(z.string()), componentIds: z.array(id) })),
+    canSeeAffected: z.boolean(),
   })
   .meta({ id: 'Bulletin' });
 export type Bulletin = z.infer<typeof bulletinSchema>;
+
+/** A customer who said «Me pasa lo mismo», and when. Never their address: the contact has its own rule for it (ADR-0057). */
+export const bulletinAffectedContactSchema = z.object({ contactId: id, displayName: z.string(), companyName: z.string().nullable(), at: instant }).meta({ id: 'BulletinAffectedContact' });
+export type BulletinAffectedContact = z.infer<typeof bulletinAffectedContactSchema>;
+/**
+ * `GET /v1/bulletins/:id/affected-contacts` (ADR-0173 §10), for the help desk only: those a product of theirs knows, who said it last before the others. `total`: how many those are
+ * in every page. `others`: how many more said it, whom no product of theirs knows or who were already forgotten.
+ */
+export const bulletinAffectedContactPageSchema = z
+  .object({ total: z.int(), others: z.int(), items: z.array(bulletinAffectedContactSchema), nextCursor: z.string().nullable() })
+  .meta({ id: 'BulletinAffectedContactPage' });
+export type BulletinAffectedContactPage = z.infer<typeof bulletinAffectedContactPageSchema>;
 
 /** The version the bulletin is left with. */
 export const bulletinSavedSchema = z.object({ version: z.int() }).meta({ id: 'BulletinSaved' });
@@ -205,7 +220,7 @@ export type CorrectBulletinUpdateRequest = z.infer<typeof correctBulletinUpdateR
 /**
  * `GET /v1/me/bulletins` (ADR-0173 §4): what the customers of a widget see: the open incidents, newest first; those resolved in the last 24 hours; the maintenances, the one that
  * starts first before the others; and those finished in the last 24 hours. Only the components that widget shows, with `groupName` only when it shows more than one group. A
- * response schema is an allowlist: never who wrote it, a widget or a product, nor since when it is seen.
+ * response schema is an allowlist: never who wrote it, a widget or a product, since when it is seen, nor how many it happens to.
  */
 export const customerBulletinSchema = z
   .object({
@@ -222,6 +237,8 @@ export const customerBulletinSchema = z
     publishedAt: instant,
     closedAt: instant.nullable(),
     updates: z.array(z.object({ id, stage: bulletinStageSchema, text: z.string(), at: instant, edited: z.boolean() })),
+    /** Whether this customer already said that it happens to them too (`PUT /v1/me/bulletins/:bulletinId/affected`). */
+    affected: z.boolean(),
   })
   .meta({ id: 'CustomerBulletin' });
 export type CustomerBulletin = z.infer<typeof customerBulletinSchema>;
