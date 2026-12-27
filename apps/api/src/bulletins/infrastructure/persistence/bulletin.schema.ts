@@ -34,10 +34,23 @@ export interface BulletinDoc extends VersionedDoc {
   affectedTotal?: number | null;
   /** Absent on a bulletin stored before a draft could be discarded: then it was deleted. */
   discarded?: { at: Date; by: Binary | null } | null;
+  /** Absent while no alert is of it. Only the monitoring writes it (`keepAlerts`), without moving the version. */
+  alerts?: { connectionIds: Binary[]; services: { name: string; since: Date }[]; total: number; active: number; firstFiredAt: Date; lastRecoveredAt: Date | null };
 }
 
 const STAGES = ['INVESTIGATING', 'IDENTIFIED', 'MONITORING', 'RESOLVED', 'SCHEDULED', 'IN_PROGRESS', 'FINISHED'];
 const hour = { type: Date, required: false, default: null };
+const alerts = new Schema(
+  {
+    connectionIds: { type: [{ type: Schema.Types.UUID }], required: true },
+    services: { type: [new Schema({ name: { type: String, required: true }, since: { type: Date, required: true } }, { _id: false })], required: true },
+    total: { type: Number, required: true },
+    active: { type: Number, required: true },
+    firstFiredAt: { type: Date, required: true },
+    lastRecoveredAt: hour,
+  },
+  { _id: false },
+);
 
 export const BulletinSchema = new Schema<BulletinDoc>(
   {
@@ -81,6 +94,7 @@ export const BulletinSchema = new Schema<BulletinDoc>(
     closedAt: { type: Date, required: false, default: null },
     affectedTotal: { type: Number, required: false, default: null },
     discarded: { type: new Schema({ at: { type: Date, required: true }, by: { type: Schema.Types.UUID, required: false, default: null } }, { _id: false }), required: false, default: null },
+    alerts: { type: alerts, required: false },
   },
   { collection: BULLETINS_COLLECTION, versionKey: false, timestamps: false },
 );

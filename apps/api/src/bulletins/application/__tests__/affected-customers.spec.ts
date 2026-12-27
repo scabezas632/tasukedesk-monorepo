@@ -58,6 +58,7 @@ describe('the customers an incident happens to', () => {
     const shared = {
       bulletins: store,
       reader: store,
+      alerted: store,
       catalogs: new InMemoryServiceCatalogRepository(),
       widgets: new InMemoryWidgetDirectory([{ kind: 'PRODUCT', id: DESK, name: 'Mesa de Ayuda', products: ['Mesa de Ayuda'] }, { kind: 'PRODUCT', id: BUILDER, name: 'Agilice', products: ['Agilice'] }]),
       agents: { displayNamesOf: () => Promise.resolve(new Map<string, string>()) },

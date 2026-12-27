@@ -19,6 +19,8 @@ import {
   BULLETIN_STORE,
   MONITORED_SERVICE_MODEL,
   MONITORED_SERVICE_STORE,
+  MONITORING_ALERT_MODEL,
+  MONITORING_ALERT_STORE,
   MONITORING_CONNECTION_MODEL,
   MONITORING_CONNECTION_STORE,
   MONITORING_SIGNAL_MODEL,
@@ -30,11 +32,14 @@ import { BulletinSchema } from './infrastructure/persistence/bulletin.schema.js'
 import type { BulletinDoc } from './infrastructure/persistence/bulletin.schema.js';
 import { MongoBulletinStore } from './infrastructure/persistence/mongo-bulletin.store.js';
 import { MongoMonitoredServiceStore } from './infrastructure/persistence/mongo-monitored-service.store.js';
+import { MongoMonitoringAlertStore } from './infrastructure/persistence/mongo-monitoring-alert.store.js';
 import { MongoMonitoringConnectionStore } from './infrastructure/persistence/mongo-monitoring-connection.store.js';
 import { MongoMonitoringSignalStore } from './infrastructure/persistence/mongo-monitoring-signal.store.js';
 import { MongoServiceCatalogRepository } from './infrastructure/persistence/mongo-service-catalog.repository.js';
 import { MonitoredServiceSchema } from './infrastructure/persistence/monitored-service.schema.js';
 import type { MonitoredServiceDoc } from './infrastructure/persistence/monitored-service.schema.js';
+import { MonitoringAlertSchema } from './infrastructure/persistence/monitoring-alert.schema.js';
+import type { MonitoringAlertDoc } from './infrastructure/persistence/monitoring-alert.schema.js';
 import { MonitoringConnectionSchema } from './infrastructure/persistence/monitoring-connection.schema.js';
 import type { MonitoringConnectionDoc } from './infrastructure/persistence/monitoring-connection.schema.js';
 import { MonitoringSignalSchema } from './infrastructure/persistence/monitoring-signal.schema.js';
@@ -52,7 +57,7 @@ class BulletinsEventRegistration implements OnModuleInit {
   }
 }
 
-/** The stores of Shirase, its components, its bulletins, its connections with the monitoring, their signals and its services (ADR-0173 §2, §3, §6, §7): a module of its own, like the other stores. */
+/** The stores of Shirase, its components, its bulletins, its connections with the monitoring, their signals, their alerts and its services (ADR-0173 §2, §3, §6, §7): a module of its own, like the other stores. */
 @Module({
   imports: [MongoModule, EventingModule],
   providers: [
@@ -88,8 +93,14 @@ class BulletinsEventRegistration implements OnModuleInit {
         new MongoMonitoringSignalStore(new TenantScopedCollection(signals, tenants), new TenantScopedCollection(connections, tenants)),
       inject: [MONITORING_SIGNAL_MODEL, MONITORING_CONNECTION_MODEL, TENANT_CONTEXT],
     },
+    { provide: MONITORING_ALERT_MODEL, useFactory: (models: TenantModels) => models.model<MonitoringAlertDoc>('MonitoringAlert', MonitoringAlertSchema), inject: [TENANT_MODELS] },
+    {
+      provide: MONITORING_ALERT_STORE,
+      useFactory: (model: Model<MonitoringAlertDoc>, tenants: TenantContext) => new MongoMonitoringAlertStore(new TenantScopedCollection(model, tenants)),
+      inject: [MONITORING_ALERT_MODEL, TENANT_CONTEXT],
+    },
     BulletinsEventRegistration,
   ],
-  exports: [SERVICE_CATALOG_REPOSITORY, BULLETIN_STORE, MONITORING_CONNECTION_STORE, MONITORED_SERVICE_STORE, MONITORING_SIGNAL_STORE],
+  exports: [SERVICE_CATALOG_REPOSITORY, BULLETIN_STORE, MONITORING_CONNECTION_STORE, MONITORED_SERVICE_STORE, MONITORING_SIGNAL_STORE, MONITORING_ALERT_STORE],
 })
 export class BulletinsStoreModule {}

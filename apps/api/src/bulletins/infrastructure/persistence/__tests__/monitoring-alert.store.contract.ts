@@ -1,0 +1,60 @@
+import { expect, it } from 'vitest';
+import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
+import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
+import { inTenant, OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
+import type { MonitoringAlerts } from '../../../application/ports/monitoring-alerts.js';
+import { firedAgain, firstFired } from '../../../domain/monitoring-alert.js';
+import type { Firing } from '../../../domain/monitoring-alert.js';
+
+export interface MonitoringAlertStoreHarness {
+  readonly alerts: MonitoringAlerts;
+  reset(): Promise<void>;
+}
+
+const [ONE, OTHER, INCIDENT, ANOTHER] = ['a1', 'a2', 'b1', 'b2'].map((end) => `019a0000-0000-7000-8000-0000000000${end}`) as [string, string, string, string];
+const [HASH, SECOND_HASH] = ['a1'.repeat(32), 'b2'.repeat(32)];
+const clock = new FakeClock();
+const contexts = new DefaultDomainContextFactory(clock, new FakeIdGenerator());
+const ctx = () => contexts.create({ actor: { type: 'INTEGRATION', tenantId: TEST_TENANT_ID, integration: 'MONITORING', connectionId: ONE } });
+const firing = (over: Partial<Firing> = {}): Firing => ({ connectionId: ONE, alert: { hash: HASH, shown: 'issue-1' }, services: ['auth-api'], at: clock.now(), ...over });
+
+export function monitoringAlertStoreContract(make: () => Promise<MonitoringAlertStoreHarness>): void {
+  const fresh = async () => {
+    const h = await make();
+    await h.reset();
+    return h.alerts;
+  };
+
+  it('reads back an alert as it was last kept, by its connection and its identifier', async () => {
+    const alerts = await fresh();
+    const alert = firstFired(firing(), INCIDENT, ctx());
+    await alerts.keep(alert);
+    expect((await alerts.latest(ONE, HASH)).unwrap()).toEqual(alert);
+    clock.advance({ minutes: 5 });
+    const recovered = { ...firedAgain(alert, firing({ services: ['sessions'] })), recoveredAt: clock.now() };
+    await alerts.keep(recovered);
+    expect([(await alerts.latest(ONE, HASH)).unwrap(), await alerts.of(INCIDENT, 10)]).toEqual([recovered, [recovered]]);
+    for (const [connectionId, hash] of [[OTHER, HASH], [ONE, SECOND_HASH]] as const) expect((await alerts.latest(connectionId, hash)).isNone()).toBe(true);
+  });
+
+  it('answers the last alert of an identifier that was of several incidents, one after the other', async () => {
+    const alerts = await fresh();
+    const [before, now] = [firstFired(firing(), INCIDENT, ctx()), firstFired(firing(), ANOTHER, ctx())];
+    for (const alert of [now, before]) await alerts.keep(alert);
+    expect((await alerts.latest(ONE, HASH)).unwrap()).toEqual(now);
+  });
+
+  it('answers those of one incident, the newest first', async () => {
+    const alerts = await fresh();
+    const [first, second, third] = ['c1', 'c2', 'c3'].map((byte) => firstFired(firing({ alert: { hash: byte.repeat(32), shown: byte } }), INCIDENT, ctx()));
+    for (const alert of [second, third, first, firstFired(firing(), ANOTHER, ctx())]) await alerts.keep(alert as NonNullable<typeof alert>);
+    expect([await alerts.of(INCIDENT, 10), await alerts.of(INCIDENT, 2)]).toEqual([[third, second, first], [third, second]]);
+  });
+
+  it('shows nothing of them to another organization', async () => {
+    const alerts = await fresh();
+    await alerts.keep(firstFired(firing(), INCIDENT, ctx()));
+    await inTenant(OTHER_TENANT_ID, async () => expect([(await alerts.latest(ONE, HASH)).isNone(), await alerts.of(INCIDENT, 10)]).toEqual([true, []]));
+  });
+}

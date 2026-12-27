@@ -60,6 +60,7 @@ describe('the bulletins of an organization (ADR-0173 §2, §3, §9)', () => {
     const shared = {
       bulletins: store,
       reader: store,
+      alerted: store,
       catalogs: new InMemoryServiceCatalogRepository(),
       widgets: new InMemoryWidgetDirectory([
         { kind: 'PRODUCT', id: DESK, name: 'Mesa de Ayuda', products: ['Mesa de Ayuda'] },

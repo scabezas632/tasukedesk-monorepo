@@ -172,7 +172,7 @@ export class BulletinsController {
     return { ...page, items: items.map(({ at, ...contact }) => ({ ...contact, at: at.toISOString() })) };
   }
 
-  /** Replaces the draft. 409 `BULLETIN_PUBLISHED` once it is published, `BULLETIN_DISCARDED` once it is discarded, `CONCURRENT_MODIFICATION` when somebody changed it since `expectedVersion`. */
+  /** Replaces the draft. 409 `BULLETIN_PUBLISHED` once it is published, `BULLETIN_DISCARDED` once it is discarded, `CONCURRENT_MODIFICATION` when somebody, or an alert, changed it since `expectedVersion`. */
   @Put(':id/draft')
   @ApiOk(bulletinSavedSchema)
   @ApiProblems(401, 403, 404, 409, 422, 500)

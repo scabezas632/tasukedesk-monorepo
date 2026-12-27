@@ -1,0 +1,60 @@
+import { describe, expect, it } from 'vitest';
+import { beginsToFail, incidentOf, recoveredSince, withFiring, withRecovery } from '../incident-alerts.js';
+import type { OpenIncident } from '../incident-alerts.js';
+import { MAX_ALERT_SERVICES } from '../monitoring-alert.js';
+import type { Firing } from '../monitoring-alert.js';
+
+const [NEW_RELIC, GRAFANA] = ['019a0000-0000-7000-8000-0000000000a1', '019a0000-0000-7000-8000-0000000000a2'];
+const START = new Date('2026-12-27T09:12:00.000Z');
+const after = (minutes: number) => new Date(START.getTime() + minutes * 60_000);
+const firing = (services: readonly string[], minutes = 0, connectionId = NEW_RELIC): Firing => ({ connectionId, alert: { hash: 'a1'.repeat(32), shown: 'issue-1' }, services, at: after(minutes) });
+
+describe('what is known of the alerts of an incident (ADR-0173 §6)', () => {
+  const one = withFiring(null, firing(['auth-api']), 'NEW');
+
+  it('begins with the first one', () => {
+    expect(one).toEqual({ connectionIds: [NEW_RELIC], services: [{ name: 'auth-api', since: START }], total: 1, active: 1, firstFiredAt: START, lastRecoveredAt: null });
+  });
+
+  it('adds another with what it brings: its connection and its services, each since its first alert', () => {
+    const two = withFiring(one, firing(['Auth-API', 'sessions'], 5, GRAFANA), 'NEW');
+    expect(two).toEqual({ ...one, connectionIds: [NEW_RELIC, GRAFANA], services: [{ name: 'auth-api', since: START }, { name: 'sessions', since: after(5) }], total: 2, active: 2 });
+    expect(withFiring(two, firing(['sessions'], 9, GRAFANA), 'ACTIVE')).toEqual(two); // one that is repeated adds nothing it already brought
+  });
+
+  it('counts the active ones: one that recovers, and one that fires again after it did', () => {
+    const calm = withRecovery(one, after(8));
+    expect(calm).toEqual({ ...one, active: 0, lastRecoveredAt: after(8) });
+    expect(withFiring(calm, firing(['auth-api'], 20), 'RECOVERED')).toEqual({ ...one, active: 1, lastRecoveredAt: after(8) });
+    expect([one, calm].map(recoveredSince)).toEqual([null, after(8)]);
+  });
+
+  it('keeps the first services when they never end', () => {
+    const many = Array.from({ length: MAX_ALERT_SERVICES + 50 }, (_, i) => `service-${i}`);
+    expect(withFiring(one, firing(many, 1), 'NEW').services.map(({ name }) => name)).toEqual(['auth-api', ...many.slice(0, MAX_ALERT_SERVICES - 1)]);
+  });
+
+  // Whoever publishes was told of it already: a tool that repeats itself, or an alert that comes and goes, does not wake anybody again.
+  it('begins to fail with its first alert, and again after an hour of calm', () => {
+    const calm = withRecovery(one, after(8));
+    expect([beginsToFail(null, START), beginsToFail(one, after(90)), beginsToFail(calm, after(67)), beginsToFail(calm, after(68))]).toEqual([true, false, false, true]);
+  });
+});
+
+describe('the incident an alert is of (ADR-0173 §6)', () => {
+  const [SIGN_IN, ONSITE, BILLING] = ['c1', 'c2', 'c3'];
+  const open = (id: string, componentIds: readonly string[], services: readonly string[] = []): OpenIncident => ({ id, componentIds, services });
+
+  it.each<readonly [string, { readonly componentIds: readonly string[]; readonly services: readonly string[] }, readonly OpenIncident[], string | undefined]>([
+    ['the newest that names one of its components', { componentIds: [ONSITE, SIGN_IN], services: ['x'] }, [open('billing', [BILLING]), open('new', [SIGN_IN, BILLING]), open('old', [ONSITE])], 'new'],
+    ['none when no other names them, though a service is the same', { componentIds: [SIGN_IN], services: ['auth-api'] }, [open('billing', [BILLING], ['auth-api'])], undefined],
+    ['one of the same service while nobody said what it affects', { componentIds: [], services: ['Legacy-Sync'] }, [open('other', [], ['reports']), open('same', [], ['legacy-sync'])], 'same'],
+    ['one of the same service whose components a person chose', { componentIds: [], services: ['legacy-sync'] }, [open('chosen', [BILLING], ['legacy-sync'])], 'chosen'],
+    ['one without a component, of a service that has one since', { componentIds: [BILLING], services: ['legacy-sync'] }, [open('before', [], ['legacy-sync'])], 'before'],
+    ['the one that names a component before a newer one of the same service', { componentIds: [BILLING], services: ['legacy-sync'] }, [open('service', [], ['legacy-sync']), open('component', [BILLING])], 'component'],
+    ['none without a component nor a service in common', { componentIds: [], services: ['legacy-sync'] }, [open('a', []), open('b', [BILLING], ['reports'])], undefined],
+    ['none when nothing is open', { componentIds: [SIGN_IN], services: ['auth-api'] }, [], undefined],
+  ])('is %s', (_, alert, incidents, expected) => {
+    expect(incidentOf(alert, incidents)).toBe(expected);
+  });
+});

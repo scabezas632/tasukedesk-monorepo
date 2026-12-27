@@ -990,8 +990,32 @@ rutas están en [04](04-casos-de-uso.md).
 - **Quien publica dice qué componentes afecta cada uno.** También puede agregarlo antes de su primera alerta, y quitarlo: la próxima
   alerta que lo nombre lo trae de vuelta, sin componente. Si se eliminan o se archivan todos sus componentes, vuelve a esperar uno.
 - **Su nombre es interno:** nunca va a un cliente, a un evento, a la auditoría ni a los registros.
-- **Por ahora, una señal que sirve se guarda, se muestra y anota sus servicios.** El borrador que prepara llega en la entrega que
-  sigue.
+- **Una alerta que se dispara prepara, y una persona publica.** Prepara un incidente en borrador (`Bulletin.prepare`): en
+  «Investigando», para todos los clientes, desde que llegó la alerta, con los componentes de sus servicios y sin su impacto, que la
+  alerta no sabe. El título y el mensaje son prudentes y salen solo de los nombres de esos componentes; si no hay ninguno, quedan
+  vacíos. No lo escribió nadie (`createdBy: null`). Ninguna señal publica, cierra ni cambia lo que ven los clientes.
+- **Lo que falla junto va en un solo incidente.** La alerta se suma al más nuevo que nombra uno de sus componentes: un borrador, de
+  quien sea, o uno publicado que sigue abierto; nunca a una mantención. Si la alerta o el incidente no tiene componentes, al que ya
+  reúne una alerta del mismo servicio.
+- **`MonitoringAlert`** es una alerta en su incidente: de qué conexión es, qué servicios nombró, cuándo se disparó por primera y por
+  última vez, cuántas veces, y cuándo se recuperó. Su identificador vale en su conexión y mientras el incidente sigue abierto;
+  después, el mismo es otra alerta. Queda guardada mientras exista el comunicado.
+- **Lo que se sabe de todas** (`IncidentAlerts`: cuántas son, cuántas siguen activas, de qué conexiones y servicios) va en el
+  documento del comunicado, pero no en el agregado: solo lo escribe el monitoreo y no mueve la versión, así que a quien está
+  escribiendo cuando una alerta se repite o se recupera no se le pide que empiece de nuevo.
+- **Mientras nadie guarda ese borrador, sigue al día solo** (`untouched`): suma los componentes de las alertas que llegan y rehace
+  el título y el mensaje. Cuando así cambia lo que dice, su versión se mueve: quien lo tenía abierto no guarda, publica ni descarta
+  encima de algo que no vio. Desde que una persona lo guarda, ninguna señal cambia lo que escribió.
+- **Un borrador con alertas es siempre un incidente,** también el de una persona: una mantención no recibe alertas, así que nadie se
+  enteraría de que se recuperó.
+- **Descartar un borrador calla sus alertas.** No preparan otro hasta que se recuperan y vuelven a fallar, o hasta que pasan 24
+  horas sin repetirse.
+- **Hasta 50 borradores de alertas sin publicar** (`MAX_PREPARED_DRAFTS`), aparte de los 100 de las personas. Cuando no hay lugar,
+  la señal lo dice y la próxima vez que se repita la alerta se prueba de nuevo.
+- **Cada señal guarda lo que hizo** (`outcome`): preparó un borrador (`DRAFTED`), se sumó a un incidente (`JOINED`), se repitió en el
+  suyo (`REPEATED`), no hizo nada porque su borrador se descartó (`SILENCED`), dijo que la alerta se recuperó y cuántas siguen
+  activas (`RECOVERED`), no encontró un incidente abierto (`NOTHING`) o no tuvo lugar (`NO_ROOM`). Una que repite una tarea ya hecha
+  no hace nada: lo que hace y que lo hizo se guardan juntos.
 - **Los eventos llevan ids y el prefijo de la clave,** nunca un nombre: `bulletins.monitoring-connection-created`,
   `bulletins.monitoring-connection-changed`, `bulletins.monitoring-connection-key-rotated`,
   `bulletins.monitoring-connection-previous-key-ended` y `bulletins.monitoring-connection-revoked`; y, con los ids de los
@@ -1385,6 +1409,9 @@ Decisiones donde los documentos no decían. Ninguna cambia un ADR vigente, salvo
 | Clave de una conexión; cambiarla, cortar la anterior | `tsm_…`, en `X-Monitoring-Key`; `RotateMonitoringKey`, `EndPreviousMonitoringKey` |
 | Señal (lo que envía una herramienta de monitoreo) | `MonitoringSignal`; se disparó, `FIRED`; se recuperó, `RECOVERED` |
 | Señal ignorada y su motivo | `MonitoringSignal.ignored` (`UNKNOWN_WORD`, `NO_SERVICE`, `UNREADABLE`, `TOO_LARGE`) |
+| Qué hizo una señal | `MonitoringSignal.outcome` (`SignalOutcome`) |
+| Alerta (en su incidente): activa, recuperada | `MonitoringAlert`; `recoveredAt` vacío, o con su momento |
+| Borrador que preparó una alerta | `Bulletin.prepare`, `createdBy: null`; nadie lo guardó aún, `untouched` |
 | Servicio (del monitoreo) y los componentes que afecta; sin componente | `MonitoredService`, `componentIds`; la lista vacía |
 | Responsable y fecha de revisión de un artículo | `Article.ownerId`, `Article.reviewOn`; su estado, `ArticleReviewState` |
 | Sigue vigente (un artículo) | `RenewArticle` |

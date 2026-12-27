@@ -2,7 +2,7 @@ export const SERVICE_CATALOG_MODEL = Symbol('ServiceCatalogModel');
 /** `MongoServiceCatalogRepository`: the components of an organization (`ServiceCatalogRepository`, ADR-0173 §3). */
 export const SERVICE_CATALOG_REPOSITORY = Symbol('ServiceCatalogRepository');
 export const BULLETIN_MODEL = Symbol('BulletinModel');
-/** `MongoBulletinStore`: the bulletins of an organization, both the `BulletinRepository` and the `BulletinReader` (ADR-0173 §2). */
+/** `MongoBulletinStore`: the bulletins of an organization, the `BulletinRepository`, the `BulletinReader` and the `AlertedIncidents` (ADR-0173 §2, §6). */
 export const BULLETIN_STORE = Symbol('BulletinStore');
 /** Bound by `IdentityModule`: the names of who wrote a bulletin (`BulletinAgentNames`). */
 export const BULLETIN_AGENT_NAMES = Symbol('BulletinAgentNames');
@@ -37,6 +37,9 @@ export const MONITORED_SERVICE_STORE = Symbol('MonitoredServiceStore');
 export const MONITORING_SIGNAL_MODEL = Symbol('MonitoringSignalModel');
 /** `MongoMonitoringSignalStore`: what the monitoring tools sent in the last days (`MonitoringSignals`). */
 export const MONITORING_SIGNAL_STORE = Symbol('MonitoringSignalStore');
+export const MONITORING_ALERT_MODEL = Symbol('MonitoringAlertModel');
+/** `MongoMonitoringAlertStore`: the alerts of each incident (`MonitoringAlerts`, ADR-0173 §6). */
+export const MONITORING_ALERT_STORE = Symbol('MonitoringAlertStore');
 /** How many signals a connection may send in a minute, shared by every replica (`RateLimiter`). */
 export const MONITORING_SIGNAL_RATE_LIMITER = Symbol('MonitoringSignalRateLimiter');
 /** `CryptoMonitoringKeySecrets`: what touches the material of their keys (`MonitoringKeySecrets`). */

@@ -3,7 +3,9 @@ import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { FakeMonitoringKeySecrets } from '../../../../test/fakes/fake-monitoring-key-secrets.js';
 import { UnlimitedRateLimiter } from '../../../../test/fakes/fake-rate-limiter.js';
+import { InMemoryBulletinStore } from '../../../../test/in-memory/in-memory-bulletin.store.js';
 import { InMemoryMonitoredServiceStore } from '../../../../test/in-memory/in-memory-monitored-service.store.js';
+import { InMemoryMonitoringAlertStore } from '../../../../test/in-memory/in-memory-monitoring-alert.store.js';
 import { InMemoryMonitoringStore } from '../../../../test/in-memory/in-memory-monitoring.store.js';
 import { InMemoryScheduler } from '../../../../test/in-memory/in-memory-scheduler.js';
 import { InMemoryServiceCatalogRepository } from '../../../../test/in-memory/in-memory-service-catalog.repository.js';
@@ -45,12 +47,14 @@ describe('the services of the monitoring (ADR-0173 §7)', () => {
   let catalogs: InMemoryServiceCatalogRepository;
   let scheduler: InMemoryScheduler;
   let deps: MonitoredServiceDeps & MonitoredServiceReadingDeps;
+  let processSignal: ProcessMonitoringSignal;
 
   beforeEach(async () => {
     clock = new FakeClock();
     [store, monitoring, catalogs] = [new InMemoryMonitoredServiceStore(), new InMemoryMonitoringStore(), new InMemoryServiceCatalogRepository()];
     scheduler = new InMemoryScheduler(new FakeIdGenerator());
     deps = { services: store, table: store, reader: monitoring, catalogs, policy: new MonitoringPolicy(), unitOfWork: new InMemoryUnitOfWork(), contexts: new DefaultDomainContextFactory(clock, new FakeIdGenerator()) };
+    processSignal = new ProcessMonitoringSignal({ ...deps, catalogs, signals: monitoring.signals, alerts: new InMemoryMonitoringAlertStore(), bulletins: new InMemoryBulletinStore() });
     const component = (id: string, name: string, over: object = {}) => ({ id, name, description: null, groupId: SYSTEM, visibility: null, archived: false, ...over });
     await catalogs.save(
       ServiceCatalog.fromSnapshot({
@@ -84,7 +88,6 @@ describe('the services of the monitoring (ADR-0173 §7)', () => {
   };
   /** Does the work that waits. It stays there: a worker that dies after it leaves it to be done again. */
   const work = async () => {
-    const processSignal = new ProcessMonitoringSignal({ signals: monitoring.signals, services: store, contexts: deps.contexts });
     for (const { payload } of scheduler.pending()) await processSignal.execute({ tenantId: TEST_TENANT_ID, signalId: String(payload['signalId']) });
   };
   /** An alert of that connection, with its work done. */
@@ -121,7 +124,6 @@ describe('the services of the monitoring (ADR-0173 §7)', () => {
     });
 
     it('does nothing for a signal that is no longer kept', async () => {
-      const processSignal = new ProcessMonitoringSignal({ signals: monitoring.signals, services: store, contexts: deps.contexts });
       await processSignal.execute({ tenantId: TEST_TENANT_ID, signalId: UNKNOWN });
       expect(await list()).toEqual([]);
     });

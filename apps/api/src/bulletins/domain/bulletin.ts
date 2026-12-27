@@ -316,6 +316,10 @@ export class Bulletin extends AggregateRoot<string> {
     if (this.forgetsAffectedAt !== null) this.state = { ...this.state, affectedTotal: total };
   }
 
+  get isDiscarded(): boolean {
+    return this.state.discarded !== null;
+  }
+
   /** ADR-0173 §6: an incident that is not over, a draft of a person too. */
   get takesAlerts(): boolean {
     const { kind, closedAt, discarded } = this.state;

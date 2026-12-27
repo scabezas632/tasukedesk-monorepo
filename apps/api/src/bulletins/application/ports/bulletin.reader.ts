@@ -12,7 +12,7 @@ export interface BulletinReader {
   open(): Promise<readonly BulletinSnapshot[]>;
   /** The open ones with every update, for the customers. */
   openInFull(): Promise<readonly BulletinSnapshot[]>;
-  /** Neither published nor discarded: up to `MAX_BULLETIN_DRAFTS`. */
+  /** Neither published nor discarded: up to `MAX_BULLETIN_DRAFTS`, and `MAX_PREPARED_DRAFTS` more. */
   drafts(): Promise<readonly BulletinSnapshot[]>;
   /** With every update, for the customers. */
   closedSince(since: Date): Promise<readonly BulletinSnapshot[]>;

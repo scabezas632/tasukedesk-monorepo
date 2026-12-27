@@ -4,7 +4,7 @@ import type { MonitoringSignals } from '../../src/bulletins/application/ports/mo
 import { MonitoringConnection } from '../../src/bulletins/domain/monitoring-connection.js';
 import type { MonitoringConnectionSnapshot } from '../../src/bulletins/domain/monitoring-connection.js';
 import type { MonitoringConnectionRepository } from '../../src/bulletins/domain/monitoring-connection.repository.js';
-import type { MonitoringSignal } from '../../src/bulletins/domain/monitoring-signal.js';
+import type { MonitoringSignal, SignalOutcome } from '../../src/bulletins/domain/monitoring-signal.js';
 import { ConcurrencyError } from '../../src/shared/kernel/domain-error.js';
 import type { DomainEvent } from '../../src/shared/kernel/domain-event.js';
 import { Err, None, Ok, Some } from '../../src/shared/kernel/result.js';
@@ -27,6 +27,12 @@ class InMemoryMonitoringSignals implements MonitoringSignals {
   find(id: string): Promise<Option<MonitoringSignal>> {
     const signal = this.rows.get(id);
     return Promise.resolve(signal === undefined ? None : Some(signal));
+  }
+
+  conclude(id: string, outcome: SignalOutcome): Promise<void> {
+    const signal = this.rows.get(id);
+    if (signal !== undefined) this.rows.set(id, { ...signal, outcome });
+    return Promise.resolve();
   }
 
   page({ connectionId, ignoredOnly, limit, after }: { readonly connectionId: string; readonly ignoredOnly: boolean; readonly limit: number; readonly after?: string }): Promise<readonly MonitoringSignal[]> {

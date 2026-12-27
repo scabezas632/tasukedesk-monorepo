@@ -1,4 +1,6 @@
 import {
+  bulletinBoardSchema,
+  bulletinSchema,
   componentGroupCreatedSchema,
   monitoredServiceListSchema,
   monitoringConnectionCreatedSchema,
@@ -38,7 +40,7 @@ describe('the monitoring through the app: /v1/monitoring', () => {
 
   beforeEach(async () => {
     pace.reset();
-    for (const collection of ['monitoring_connections', 'monitoring_signals', 'monitored_services', 'service_catalogs', 'scheduled_tasks']) await w.connection.collection(collection).deleteMany({});
+    for (const collection of ['monitoring_connections', 'monitoring_signals', 'monitoring_alerts', 'monitored_services', 'service_catalogs', 'bulletins', 'scheduled_tasks']) await w.connection.collection(collection).deleteMany({});
     const { agentId } = expectOk(await w.app.get(RegisterAgent).execute({ actor: admin, displayName: 'Publisher' }));
     await w.as(w.http.put(`/v1/agents/${agentId}/bulletin-publisher`), world.owner).expect(204);
     publisher = { Authorization: `Bearer ${(await w.app.get<AgentTokenIssuer>(AGENT_TOKENS).issue(agentId, TEST_TENANT_ID)).accessToken}` };
@@ -62,6 +64,17 @@ describe('the monitoring through the app: /v1/monitoring', () => {
   const send = (key: string, message: object | string, headers: Headers = {}) =>
     w.as(w.http.post(signals), { 'X-Monitoring-Key': key, 'Content-Type': 'application/json', ...headers }).send(typeof message === 'string' ? message : JSON.stringify(message));
   const said = (signal: string, services: unknown = ['invoices-api']) => ({ externalId: 'issue-1', signal, services });
+  const services = '/v1/monitoring/services';
+  const add = (names: string[], componentIds: string[], who = publisher) => w.as(w.http.post(services), who).send({ names, componentIds });
+  type Component = { id: string; name: string; groupName: string };
+  /** iBuilder, with the components a customer notices. */
+  const components = async <const Names extends readonly string[]>(...names: Names) => {
+    const visibility = { kind: 'SOME', widgets: [{ kind: 'PRODUCT', id: w.productA }] };
+    const { id: groupId } = componentGroupCreatedSchema.parse((await w.as(w.http.post('/v1/component-groups'), world.owner).send({ name: 'iBuilder', visibility }).expect(201)).body);
+    const made: Component[] = [];
+    for (const name of names) made.push({ id: serviceComponentCreatedSchema.parse((await w.as(w.http.post('/v1/service-components'), world.owner).send({ name, groupId }).expect(201)).body).id, name, groupName: 'iBuilder' });
+    return made as unknown as { [At in keyof Names]: Component };
+  };
   /** Does the work the signals left, as the runner of a replica does every two seconds. */
   const work = () => w.app.get<ScheduledTaskRunner>(SCHEDULED_TASK_RUNNER).runDue();
   /** A token of the administrator for scripts: it never reaches the monitoring. */
@@ -289,20 +302,9 @@ describe('the monitoring through the app: /v1/monitoring', () => {
   });
 
   describe('its services', () => {
-    const services = '/v1/monitoring/services';
     const table = async (who = publisher): Promise<MonitoredService[]> => monitoredServiceListSchema.parse((await w.as(w.http.get(services), who).expect(200)).body).items;
-    const add = (names: string[], componentIds: string[], who = publisher) => w.as(w.http.post(services), who).send({ names, componentIds });
     const assign = (id: string, componentIds: string[], who = publisher) => w.as(w.http.put(`${services}/${id}/components`), who).send({ componentIds });
     const idOf = async (name: string): Promise<string> => (await table()).find((service) => service.name === name)!.id;
-    type Component = { id: string; name: string; groupName: string };
-    /** iBuilder, with the components a customer notices. */
-    const components = async <const Names extends readonly string[]>(...names: Names) => {
-      const visibility = { kind: 'SOME', widgets: [{ kind: 'PRODUCT', id: w.productA }] };
-      const { id: groupId } = componentGroupCreatedSchema.parse((await w.as(w.http.post('/v1/component-groups'), world.owner).send({ name: 'iBuilder', visibility }).expect(201)).body);
-      const made: Component[] = [];
-      for (const name of names) made.push({ id: serviceComponentCreatedSchema.parse((await w.as(w.http.post('/v1/service-components'), world.owner).send({ name, groupId }).expect(201)).body).id, name, groupName: 'iBuilder' });
-      return made as unknown as { [At in keyof Names]: Component };
-    };
 
     it('brings the services an alert names, waits for who publishes to say what each one affects, and shows its last alert', async () => {
       const { id, key } = await connect();
@@ -378,7 +380,7 @@ describe('the monitoring through the app: /v1/monitoring', () => {
       expect(await table()).toMatchObject([{ id, components: [login] }]);
     });
 
-    it('brings a service once when two alerts name it at the same moment, and two replicas do their work', async () => {
+    it('brings a service once, and prepares one draft, when two alerts name it at the same moment and two replicas do their work', async () => {
       const [one, other] = [await connect(), await connect()];
       for (let round = 0; round < 4; round++) {
         await Promise.all([one, other].map(({ key }) => send(key, said('fired', [`service-${round}`, 'shared'])).expect(202)));
@@ -386,11 +388,11 @@ describe('the monitoring through the app: /v1/monitoring', () => {
         await work();
       }
       expect((await table()).map(({ name }) => name)).toEqual(['service-0', 'service-1', 'service-2', 'service-3', 'shared']);
-      expect(await w.count('monitoring_signals')).toBe(8);
+      expect([await w.count('monitoring_signals'), await w.count('monitoring_alerts'), await w.count('bulletins')]).toEqual([8, 2, 1]);
       expect((await w.connection.collection('scheduled_tasks').find().toArray()).map((task) => task.status as string)).toEqual(Array.from({ length: 8 }, () => 'COMPLETED'));
     });
 
-    // Golden rule 7 and ADR-0173 §7: how a service is called inside stays in its table.
+    // Golden rule 7 and ADR-0173 §7: how a service is called inside stays in its table and in the alerts of the incident.
     it('leaves the name of a service in no event, audit entry nor log', async () => {
       const logs = captureLogs();
       logs.start();
@@ -408,6 +410,41 @@ describe('the monitoring through the app: /v1/monitoring', () => {
       logs.expectLive();
       const tasks = await w.connection.collection('scheduled_tasks').find().toArray();
       expect(JSON.stringify([audited, await w.connection.collection('outbox').find().toArray(), tasks, logs.lines])).not.toContain('canary');
+    });
+  });
+
+  // ADR-0173 §6: «La herramienta detecta, Tasuke prepara y una persona publica.»
+  describe('its alerts', () => {
+    const drafts = async () => bulletinBoardSchema.parse((await w.as(w.http.get('/v1/bulletins'), publisher).expect(200)).body).drafts;
+    const read = async (id: string) => bulletinSchema.parse((await w.as(w.http.get(`/v1/bulletins/${id}`), publisher).expect(200)).body);
+
+    it('prepares one draft of what fails, which a person finishes and publishes', async () => {
+      const [login, invoices] = await components('Ingreso', 'Facturas');
+      await add(['ibuilder-auth'], [login.id]).expect(204);
+      await add(['invoices-api'], [login.id, invoices.id]).expect(204);
+      const { key } = await connect();
+      const startedAt = w.clock.now().toISOString();
+      await send(key, said('fired', ['ibuilder-auth'])).expect(202);
+      w.clock.advance({ minutes: 4 });
+      for (const message of [said('fired', ['ibuilder-auth']), { ...said('fired', ['invoices-api']), externalId: 'issue-2' }, said('closed', [])]) await send(key, message).expect(202);
+      await work();
+      const [draft, ...others] = await drafts();
+      expect(others).toEqual([]);
+      const { id, version } = draft!;
+      expect(await read(id)).toMatchObject({
+        ...{ kind: 'INCIDENT', title: 'Problemas en Ingreso y Facturas', components: [{ name: 'Ingreso', impact: null }, { name: 'Facturas', impact: null }], createdBy: null, startedAt, publishedAt: null },
+        draftText: 'Algunas personas pueden tener problemas con Ingreso y Facturas. Estamos revisando y avisaremos aquí.',
+      });
+
+      const publish = (expectedVersion: number) => w.as(w.http.post(`/v1/bulletins/${id}/publish`), publisher).send({ expectedVersion });
+      expect((await publish(version).expect(422)).body).toMatchObject({ code: 'BULLETIN_INCOMPLETE', missing: ['impact'] });
+      const finished = { kind: 'INCIDENT', title: 'No se puede ingresar', components: [{ componentId: login.id, impact: 'DOWN' }], audience: { kind: 'ALL' }, startedAt, stage: 'INVESTIGATING', text: 'Estamos revisando.' };
+      await w.as(w.http.put(`/v1/bulletins/${id}/draft`), publisher).send({ expectedVersion: version, ...finished }).expect(200);
+      await publish(version + 1).expect(200);
+
+      for (const message of [said('fired', ['ibuilder-auth']), said('closed', []), { ...said('closed', []), externalId: 'issue-2' }]) await send(key, message).expect(202);
+      await work();
+      expect([await drafts(), await read(id)]).toMatchObject([[], { version: version + 2, title: 'No se puede ingresar', components: [{ name: 'Ingreso', impact: 'DOWN' }], closedAt: null }]);
     });
   });
 });

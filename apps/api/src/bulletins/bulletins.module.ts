@@ -31,6 +31,7 @@ import { ListCustomerBulletins } from './application/customer-bulletins.js';
 import { ForgetWidget } from './application/forget-widget.js';
 import { GetServiceCatalog } from './application/get-service-catalog.js';
 import { RemindOfMaintenance } from './application/maintenance-reminders.js';
+import type { AlertedIncidents } from './application/ports/alerted-incidents.js';
 import type { BulletinAgentNames } from './application/ports/bulletin-agent-names.js';
 import type { BulletinCompanies } from './application/ports/bulletin-companies.js';
 import type { BulletinCustomers } from './application/ports/bulletin-customers.js';
@@ -120,7 +121,7 @@ class BulletinsHandlerRegistration implements OnModuleInit {
     {
       provide: BULLETIN_DEPS,
       useFactory: (
-        bulletins: BulletinRepository & BulletinReader,
+        bulletins: BulletinRepository & BulletinReader & AlertedIncidents,
         catalogs: ServiceCatalogRepository,
         widgets: WidgetDirectory,
         agents: BulletinAgentNames,
@@ -133,7 +134,7 @@ class BulletinsHandlerRegistration implements OnModuleInit {
         contexts: DomainContextFactory,
         scheduler: Scheduler,
         clock: Clock,
-      ): BulletinDeps => ({ bulletins, reader: bulletins, catalogs, widgets, agents, companies, customers, tickets, products, helpDesk, policy: new BulletinPolicy(), unitOfWork, contexts, scheduler, clock }),
+      ): BulletinDeps => ({ bulletins, reader: bulletins, alerted: bulletins, catalogs, widgets, agents, companies, customers, tickets, products, helpDesk, policy: new BulletinPolicy(), unitOfWork, contexts, scheduler, clock }),
       inject: [
         BULLETIN_STORE,
         SERVICE_CATALOG_REPOSITORY,

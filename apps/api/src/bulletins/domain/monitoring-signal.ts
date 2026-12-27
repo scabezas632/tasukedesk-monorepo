@@ -23,6 +23,18 @@ export interface SignalContent {
   readonly services: readonly string[];
 }
 
+/** What a signal does, always to a draft or to what the team sees (ADR-0173 §6): «Una máquina nunca publica ni cierra.» */
+export const SIGNAL_DEEDS = ['DRAFTED', 'JOINED', 'REPEATED', 'SILENCED', 'RECOVERED', 'NOTHING', 'NO_ROOM'] as const;
+export type SignalDeed = (typeof SIGNAL_DEEDS)[number];
+
+export interface SignalOutcome {
+  readonly did: SignalDeed;
+  /** The incident of its alert; `null` when there was none open, or no room for it. */
+  readonly bulletinId: string | null;
+  /** Of one that recovered: how many alerts of its incident are still active. */
+  readonly left: number | null;
+}
+
 export interface MonitoringSignal {
   readonly id: string;
   readonly connectionId: string;
@@ -33,6 +45,8 @@ export interface MonitoringSignal {
   readonly kind: SignalKind | null;
   /** Why it does nothing; `null` when it is taken. */
   readonly ignored: IgnoredSignalReason | null;
+  /** What it did; `null` until its work is done, and always of an ignored one. */
+  readonly outcome: SignalOutcome | null;
 }
 
 /** The first characters of a text, by code points. A character takes at most four of them before it is composed, and each one, two units. */
@@ -56,10 +70,10 @@ function reasonToIgnore(content: SignalContent | undefined, kind: SignalKind | n
 /** ADR-0173 §6: every signal is kept, an ignored one with its reason. `content` is `undefined` when its message could not be read. */
 export function receivedSignal(connectionId: string, content: SignalContent | undefined, ctx: DomainContext): MonitoringSignal {
   const kind = content === undefined ? null : (signalKindOf(content.word) ?? null);
-  return { id: ctx.nextId(), connectionId, receivedAt: ctx.now, content: content ?? null, kind, ignored: reasonToIgnore(content, kind) };
+  return { id: ctx.nextId(), connectionId, receivedAt: ctx.now, content: content ?? null, kind, ignored: reasonToIgnore(content, kind), outcome: null };
 }
 
 /** A message over the limit, which nobody reads. It is kept because a tool sends its largest one when everything fails at once, and its connection would look silent. */
 export function oversizedSignal(connectionId: string, ctx: DomainContext): MonitoringSignal {
-  return { id: ctx.nextId(), connectionId, receivedAt: ctx.now, content: null, kind: null, ignored: 'TOO_LARGE' };
+  return { id: ctx.nextId(), connectionId, receivedAt: ctx.now, content: null, kind: null, ignored: 'TOO_LARGE', outcome: null };
 }

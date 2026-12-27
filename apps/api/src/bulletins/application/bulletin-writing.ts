@@ -17,6 +17,7 @@ import { planForgetting } from './affected-customers.js';
 import type { BulletinPolicy } from './bulletin.policy.js';
 import { findBulletin } from './find-bulletin.js';
 import { planReminders } from './maintenance-reminders.js';
+import type { AlertedIncidents } from './ports/alerted-incidents.js';
 import type { BulletinCompanies } from './ports/bulletin-companies.js';
 
 /** Nobody works on so many at once: they are forgotten ones, and the list of the panel shows them all. */
@@ -24,6 +25,7 @@ export const MAX_BULLETIN_DRAFTS = 100;
 
 export interface BulletinWritingDeps {
   readonly bulletins: BulletinRepository;
+  readonly alerted: Pick<AlertedIncidents, 'alertsOf'>;
   readonly catalogs: ServiceCatalogRepository;
   readonly companies: Pick<BulletinCompanies, 'namesOf'>;
   readonly policy: BulletinPolicy;
@@ -110,7 +112,7 @@ export class CreateBulletinDraft {
       const draft = canonical(command.draft);
       const drafted = Bulletin.draft(draft, await nameable(deps, command.actor, draft), ctx);
       if (drafted.isErr()) return drafted;
-      if ((await deps.bulletins.countDrafts()) >= MAX_BULLETIN_DRAFTS) return Err(new BulletinDraftLimitReachedError(MAX_BULLETIN_DRAFTS));
+      if ((await deps.bulletins.countDrafts('PEOPLE')) >= MAX_BULLETIN_DRAFTS) return Err(new BulletinDraftLimitReachedError(MAX_BULLETIN_DRAFTS));
       const bulletin = drafted.unwrap();
       const saved = await deps.bulletins.save(bulletin);
       return saved.isErr() ? saved : Ok({ bulletinId: bulletin.id, version: 1 });
@@ -123,7 +125,10 @@ export class ChangeBulletinDraft {
 
   execute(command: ChangeCommand & { readonly draft: BulletinDraftInput }) {
     const draft = canonical(command.draft);
-    return change(this.deps, command, 'mayDraft', async (bulletin) => bulletin.changeDraft(draft, await nameable(this.deps, command.actor, draft)));
+    return change(this.deps, command, 'mayDraft', async (bulletin) => {
+      const known = await nameable(this.deps, command.actor, draft);
+      return bulletin.changeDraft(draft, known, (await this.deps.alerted.alertsOf([bulletin.id])).size > 0);
+    });
   }
 }
 

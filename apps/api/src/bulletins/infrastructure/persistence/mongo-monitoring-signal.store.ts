@@ -4,19 +4,20 @@ import type { Binary } from '../../../shared/infrastructure/persistence/uuid-bin
 import { None, Some } from '../../../shared/kernel/result.js';
 import type { Option } from '../../../shared/kernel/result.js';
 import type { MonitoringSignals } from '../../application/ports/monitoring-signals.js';
-import type { MonitoringSignal } from '../../domain/monitoring-signal.js';
+import type { MonitoringSignal, SignalOutcome } from '../../domain/monitoring-signal.js';
 import type { MonitoringConnectionDoc } from './monitoring-connection.schema.js';
 import type { MonitoringSignalDoc } from './monitoring-signal.schema.js';
 
 const IGNORED = { ignored: { $exists: true } } as const;
 
-const toSignal = ({ _id, connectionId, receivedAt, content, kind, ignored }: MonitoringSignalDoc): MonitoringSignal => ({
+const toSignal = ({ _id, connectionId, receivedAt, content, kind, ignored, outcome }: MonitoringSignalDoc): MonitoringSignal => ({
   id: fromBinary(_id),
   connectionId: fromBinary(connectionId),
   receivedAt,
   content: content === null ? null : { alert: { hash: content.alert.hash, shown: content.alert.shown }, word: content.word, services: content.services },
   kind,
   ignored: ignored ?? null,
+  outcome: outcome === undefined ? null : { did: outcome.did, bulletinId: outcome.bulletinId === null ? null : fromBinary(outcome.bulletinId), left: outcome.left },
 });
 
 /** The signals of the monitoring (ADR-0173 §6), which forget themselves, and the last moment each connection heard from its tool, which does not. */
@@ -37,6 +38,10 @@ export class MongoMonitoringSignalStore implements MonitoringSignals {
   async find(id: string): Promise<Option<MonitoringSignal>> {
     const doc = await this.signals.findOne({ _id: toBinary(id) });
     return doc === null ? None : Some(toSignal(doc));
+  }
+
+  async conclude(id: string, { did, bulletinId, left }: SignalOutcome): Promise<void> {
+    await this.signals.updateOne({ _id: toBinary(id) }, { $set: { outcome: { did, bulletinId: bulletinId === null ? null : toBinary(bulletinId), left } } });
   }
 
   async page({ connectionId, ignoredOnly, limit, after }: { readonly connectionId: string; readonly ignoredOnly: boolean; readonly limit: number; readonly after?: string }): Promise<readonly MonitoringSignal[]> {

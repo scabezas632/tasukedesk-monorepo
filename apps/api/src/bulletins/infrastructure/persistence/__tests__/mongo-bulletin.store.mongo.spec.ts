@@ -85,7 +85,7 @@ describe('MongoBulletinStore', () => {
     await catalogDocs.init();
     const catalogs = new MongoServiceCatalogRepository(scoped(catalogDocs), writer);
     const shared = { bulletins: store, catalogs, widgets: { widgets: () => Promise.resolve([]) }, unitOfWork: transactions, contexts: new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()) };
-    const [writing, administering] = [{ ...shared, companies: new InMemoryBulletinCompanies(), policy: new BulletinPolicy(), scheduler: new InMemoryScheduler(new FakeIdGenerator()) }, { ...shared, policy: new ServiceCatalogPolicy() }];
+    const [writing, administering] = [{ ...shared, alerted: store, companies: new InMemoryBulletinCompanies(), policy: new BulletinPolicy(), scheduler: new InMemoryScheduler(new FakeIdGenerator()) }, { ...shared, policy: new ServiceCatalogPolicy() }];
     const actor = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '019a0000-0000-7000-8000-0000000000f1', tenantAdmin: true, memberships: [], teamIds: [] } as const;
     const component = async (name: string) => (await new CreateServiceComponent(administering).execute({ actor, name })).unwrap().componentId;
     const naming = (componentId: string) => ({ kind: 'INCIDENT' as const, title: 'Falla', components: [{ componentId, impact: 'DOWN' as const }], audience: { kind: 'ALL' as const } });

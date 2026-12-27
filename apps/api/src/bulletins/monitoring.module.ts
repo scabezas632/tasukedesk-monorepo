@@ -26,8 +26,10 @@ import type { MonitoringReadingDeps } from './application/monitoring-reading.js'
 import { MonitoringPolicy } from './application/monitoring.policy.js';
 import { AddMonitoredServices, AssignMonitoredService, ListMonitoredServices, RemoveMonitoredService } from './application/monitored-services.js';
 import type { MonitoredServiceDeps, MonitoredServiceReadingDeps } from './application/monitored-services.js';
+import type { AlertedIncidents } from './application/ports/alerted-incidents.js';
 import type { BulletinAgentNames } from './application/ports/bulletin-agent-names.js';
 import type { MonitoredServiceReader } from './application/ports/monitored-service.reader.js';
+import type { MonitoringAlerts } from './application/ports/monitoring-alerts.js';
 import type { MonitoringConnectionReader } from './application/ports/monitoring-connection.reader.js';
 import type { MonitoringKeySecrets } from './application/ports/monitoring-key-secrets.js';
 import type { MonitoringSignals } from './application/ports/monitoring-signals.js';
@@ -36,7 +38,9 @@ import { MONITORING_SIGNALS_PER_MINUTE, ReceiveMonitoringSignal } from './applic
 import { BulletinsStoreModule } from './bulletins-store.module.js';
 import {
   BULLETIN_AGENT_NAMES,
+  BULLETIN_STORE,
   MONITORED_SERVICE_STORE,
+  MONITORING_ALERT_STORE,
   MONITORING_CONNECTION_STORE,
   MONITORING_DEPS,
   MONITORING_KEY_SECRETS,
@@ -45,6 +49,7 @@ import {
   MONITORING_SIGNALS_URL,
   SERVICE_CATALOG_REPOSITORY,
 } from './bulletins.tokens.js';
+import type { BulletinRepository } from './domain/bulletin.repository.js';
 import type { MonitoredServiceRepository } from './domain/monitored-service.repository.js';
 import type { MonitoringConnectionRepository } from './domain/monitoring-connection.repository.js';
 import type { ServiceCatalogRepository } from './domain/service-catalog.repository.js';
@@ -111,8 +116,16 @@ const useCase = <T>(type: Type<T> & (new (deps: MonitoringDeps) => T)): FactoryP
     },
     {
       provide: ProcessMonitoringSignal,
-      useFactory: (signals: MonitoringSignals, services: MonitoredServiceRepository, contexts: DomainContextFactory) => new ProcessMonitoringSignal({ signals, services, contexts }),
-      inject: [MONITORING_SIGNAL_STORE, MONITORED_SERVICE_STORE, DOMAIN_CONTEXT_FACTORY],
+      useFactory: (
+        signals: MonitoringSignals,
+        services: MonitoredServiceRepository,
+        catalogs: ServiceCatalogRepository,
+        alerts: MonitoringAlerts,
+        bulletins: BulletinRepository & AlertedIncidents,
+        unitOfWork: UnitOfWork,
+        contexts: DomainContextFactory,
+      ) => new ProcessMonitoringSignal({ signals, services, catalogs, alerts, bulletins, unitOfWork, contexts }),
+      inject: [MONITORING_SIGNAL_STORE, MONITORED_SERVICE_STORE, SERVICE_CATALOG_REPOSITORY, MONITORING_ALERT_STORE, BULLETIN_STORE, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
     },
     MonitoringTaskRegistration,
   ],

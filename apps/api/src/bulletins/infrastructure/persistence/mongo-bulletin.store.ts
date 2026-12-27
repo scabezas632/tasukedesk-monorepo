@@ -4,10 +4,12 @@ import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence
 import type { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import { None, Some } from '../../../shared/kernel/result.js';
 import type { Option, Result } from '../../../shared/kernel/result.js';
+import type { AlertedIncident, AlertedIncidents } from '../../application/ports/alerted-incidents.js';
 import type { BulletinReader, PastBulletins } from '../../application/ports/bulletin.reader.js';
 import { Bulletin } from '../../domain/bulletin.js';
 import type { BulletinSnapshot } from '../../domain/bulletin.js';
 import type { BulletinRepository } from '../../domain/bulletin.repository.js';
+import type { IncidentAlerts, OpenIncident } from '../../domain/incident-alerts.js';
 import type { BulletinDoc, BulletinState } from './bulletin.schema.js';
 
 const snapshotOf = (doc: BulletinDoc): BulletinSnapshot => ({
@@ -35,12 +37,23 @@ const stateOf = ({ publishedAt, closedAt, discarded }: BulletinSnapshot): Bullet
   return closedAt === null ? 'OPEN' : 'CLOSED';
 };
 
-const documentOf = (s: BulletinSnapshot): Omit<BulletinDoc, 'version' | 'tenantId'> => ({
+const alertsOf = ({ connectionIds, services, total, active, firstFiredAt, lastRecoveredAt }: NonNullable<BulletinDoc['alerts']>): IncidentAlerts => ({
+  connectionIds: connectionIds.map(fromBinary),
+  services: services.map(({ name, since }) => ({ name, since })),
+  total,
+  active,
+  firstFiredAt,
+  lastRecoveredAt,
+});
+
+const componentsOf = ({ components }: Pick<BulletinSnapshot, 'components'>): BulletinDoc['components'] => components.map((c) => ({ componentId: toBinary(c.componentId), impact: c.impact }));
+
+const documentOf = (s: BulletinSnapshot): Omit<BulletinDoc, 'version' | 'tenantId' | 'alerts'> => ({
   _id: toBinary(s.id),
   state: stateOf(s),
   kind: s.kind,
   title: s.title,
-  components: s.components.map((c) => ({ componentId: toBinary(c.componentId), impact: c.impact })),
+  components: componentsOf(s),
   audience: s.audience.kind === 'ALL' ? { kind: 'ALL' } : { kind: 'SOME', companyIds: s.audience.companyIds.map(toBinary) },
   startedAt: s.startedAt,
   schedule: s.schedule === null ? null : { ...s.schedule },
@@ -55,15 +68,15 @@ const documentOf = (s: BulletinSnapshot): Omit<BulletinDoc, 'version' | 'tenantI
   discarded: s.discarded === null ? null : { at: s.discarded.at, by: s.discarded.by === null ? null : toBinary(s.discarded.by) },
 });
 
-const FIELDS: Record<Exclude<keyof BulletinDoc, '_id' | 'tenantId' | 'updates'>, 1> = {
+const FIELDS: Record<Exclude<keyof BulletinDoc, '_id' | 'tenantId' | 'updates' | 'alerts'>, 1> = {
   version: 1, state: 1, kind: 1, title: 1, components: 1, audience: 1, startedAt: 1, schedule: 1, draft: 1, createdBy: 1, createdAt: 1, publishedAt: 1, closedAt: 1, affectedTotal: 1,
   discarded: 1, untouched: 1,
 };
 /** What a list reads: the whole bulletin, with the last of its updates. */
 const LISTED = { ...FIELDS, updates: { $slice: -1 } };
 
-/** The bulletins of the organization in context (ADR-0173 §2): the repository of the aggregate and what the lists read. */
-export class MongoBulletinStore implements BulletinRepository, BulletinReader {
+/** The bulletins of the organization in context (ADR-0173 §2): the repository of the aggregate, what the lists read, and what the monitoring reads and writes beside it (§6). */
+export class MongoBulletinStore implements BulletinRepository, BulletinReader, AlertedIncidents {
   constructor(
     private readonly bulletins: TenantScopedCollection<BulletinDoc>,
     private readonly writer: AggregateWriter,
@@ -82,8 +95,29 @@ export class MongoBulletinStore implements BulletinRepository, BulletinReader {
     return (await this.bulletins.driver.findOne({ 'components.componentId': toBinary(componentId) }, { projection: { _id: 1 } })) !== null;
   }
 
-  countDrafts(): Promise<number> {
-    return this.bulletins.countDocuments({ state: 'DRAFT' });
+  countDrafts(by: 'PEOPLE' | 'MONITORING'): Promise<number> {
+    return this.bulletins.countDocuments({ state: 'DRAFT', createdBy: by === 'MONITORING' ? null : { $ne: null } });
+  }
+
+  /** Through the model, as `findAlerted`: the driver would read outside the unit of work of the signal. */
+  async openIncidents(): Promise<readonly OpenIncident[]> {
+    const docs = await this.bulletins.find({ state: { $in: ['DRAFT', 'OPEN'] }, kind: 'INCIDENT' }, { projection: { 'components.componentId': 1, 'alerts.services.name': 1 }, sort: { _id: -1 } });
+    return docs.map(({ _id, components, alerts }) => ({ id: fromBinary(_id), componentIds: components.map((c) => fromBinary(c.componentId)), services: (alerts?.services ?? []).map(({ name }) => name) }));
+  }
+
+  async findAlerted(bulletinId: string): Promise<Option<AlertedIncident>> {
+    const doc = await this.bulletins.findOne({ _id: toBinary(bulletinId) });
+    return doc === null ? None : Some({ bulletin: Bulletin.fromSnapshot(snapshotOf(doc)), alerts: doc.alerts === undefined ? null : alertsOf(doc.alerts) });
+  }
+
+  async keepAlerts(bulletinId: string, { connectionIds, services, ...known }: IncidentAlerts): Promise<void> {
+    const alerts = { connectionIds: connectionIds.map(toBinary), services: services.map((service) => ({ ...service })), ...known };
+    await this.bulletins.updateOne({ _id: toBinary(bulletinId) }, { $set: { alerts } });
+  }
+
+  async alertsOf(bulletinIds: readonly string[]): Promise<ReadonlyMap<string, IncidentAlerts>> {
+    const docs = bulletinIds.length === 0 ? [] : await this.bulletins.find({ _id: { $in: bulletinIds.map(toBinary) }, alerts: { $exists: true } }, { projection: { alerts: 1 } });
+    return new Map(docs.map(({ _id, alerts }) => [fromBinary(_id), alertsOf(alerts as NonNullable<typeof alerts>)]));
   }
 
   open(): Promise<readonly BulletinSnapshot[]> {

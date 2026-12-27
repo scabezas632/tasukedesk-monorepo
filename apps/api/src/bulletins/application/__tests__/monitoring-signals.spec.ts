@@ -85,12 +85,12 @@ describe('the signals of the monitoring (ADR-0173 §6)', () => {
   });
 
   // «La señal se guarda y se procesa aparte.» Whatever keeps its work from being done, the tool already has its answer.
-  it('leaves the work of an alert for later, one after another in the order they came, and has none for the rest', async () => {
+  it('leaves the work of an alert that fires or recovers for later, one after another in the order they came, and has none for the ignored ones', async () => {
     const [id, other] = [await connect(), await connect()];
     await receive(id);
     const first = clock.now();
     clock.advance({ seconds: 1 });
-    await receive(other);
+    await receive(other, { ...fired, word: 'CLOSED', services: [] });
     for (const said of [{ ...fired, word: 'CREATED' }, { ...fired, services: [] }, null]) await receive(id, said);
     await receiveTooLarge(id);
     const taken = async (connectionId: string) => (await shown(connectionId)).filter((signal) => signal.ignored === null).map((signal) => signal.id);

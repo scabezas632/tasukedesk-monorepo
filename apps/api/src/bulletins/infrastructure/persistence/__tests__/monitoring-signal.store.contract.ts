@@ -56,6 +56,16 @@ export function monitoringSignalStoreContract(make: () => Promise<MonitoringSign
     await inTenant(OTHER_TENANT_ID, async () => expect((await h.signals.find(signal.id)).isNone()).toBe(true));
   });
 
+  it('keeps what a signal did, and of which incident', async () => {
+    const h = await fresh();
+    const [drafted, nothing] = [await arrives(h, ONE, fired), await arrives(h, ONE, fired)];
+    const outcomes = [{ did: 'RECOVERED', bulletinId: THIRD, left: 0 }, { did: 'NOTHING', bulletinId: null, left: null }] as const;
+    await h.signals.conclude(drafted.id, outcomes[0]);
+    await h.signals.conclude(nothing.id, outcomes[1]);
+    expect((await h.signals.find(drafted.id)).unwrap()).toEqual({ ...drafted, outcome: outcomes[0] });
+    expect((await h.signals.page({ connectionId: ONE, ignoredOnly: false, limit: 10 })).map(({ outcome }) => outcome)).toEqual([outcomes[1], outcomes[0]]);
+  });
+
   it('answers a page of all of them or of the ignored ones, after the one that is named', async () => {
     const h = await fresh();
     const [first, second, third, fourth] = [await arrives(h, ONE, undefined), await arrives(h, ONE, fired), await arrives(h, ONE, unknown), await arrives(h, ONE, fired)];

@@ -53,7 +53,7 @@ export class ReceiveMonitoringSignal {
   private async keep(signal: MonitoringSignal): Promise<void> {
     await this.deps.unitOfWork.run(async () => {
       await this.deps.signals.record(signal);
-      if (signal.kind === 'FIRED' && signal.ignored === null) await this.deps.scheduler.schedule(workOf(signal));
+      if (signal.ignored === null) await this.deps.scheduler.schedule(workOf(signal));
       return Ok(undefined);
     });
   }

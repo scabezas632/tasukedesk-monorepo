@@ -1,7 +1,9 @@
+import type { AlertedIncident, AlertedIncidents } from '../../src/bulletins/application/ports/alerted-incidents.js';
 import type { BulletinReader, PastBulletins } from '../../src/bulletins/application/ports/bulletin.reader.js';
 import { Bulletin } from '../../src/bulletins/domain/bulletin.js';
 import type { BulletinSnapshot } from '../../src/bulletins/domain/bulletin.js';
 import type { BulletinRepository } from '../../src/bulletins/domain/bulletin.repository.js';
+import type { IncidentAlerts, OpenIncident } from '../../src/bulletins/domain/incident-alerts.js';
 import { ConcurrencyError } from '../../src/shared/kernel/domain-error.js';
 import type { DomainEvent } from '../../src/shared/kernel/domain-event.js';
 import { Err, None, Ok, Some } from '../../src/shared/kernel/result.js';
@@ -12,8 +14,9 @@ const isIn = (which: PastBulletins, row: BulletinSnapshot): boolean => (which ==
 const listed = (row: BulletinSnapshot): BulletinSnapshot => ({ ...row, updates: row.updates.slice(-1) });
 
 /** Same contract as the Mongo store: the bulletins of each organization, optimistic concurrency on each of them. */
-export class InMemoryBulletinStore implements BulletinRepository, BulletinReader {
+export class InMemoryBulletinStore implements BulletinRepository, BulletinReader, AlertedIncidents {
   private readonly rows = new TenantRows<BulletinSnapshot>();
+  private readonly alerts = new TenantRows<IncidentAlerts>();
   readonly outbox: DomainEvent[] = [];
 
   findById(id: string): Promise<Option<Bulletin>> {
@@ -33,8 +36,26 @@ export class InMemoryBulletinStore implements BulletinRepository, BulletinReader
     return Promise.resolve(this.rows.values().some((row) => row.components.some((c) => c.componentId === componentId)));
   }
 
-  async countDrafts(): Promise<number> {
-    return (await this.drafts()).length;
+  async countDrafts(by: 'PEOPLE' | 'MONITORING'): Promise<number> {
+    return (await this.drafts()).filter((row) => (row.createdBy === null) === (by === 'MONITORING')).length;
+  }
+
+  openIncidents(): Promise<readonly OpenIncident[]> {
+    const open = this.newest((row) => row.kind === 'INCIDENT' && row.closedAt === null && row.discarded === null);
+    return Promise.resolve(open.map(({ id, components }) => ({ id, componentIds: components.map((c) => c.componentId), services: (this.alerts.get(id)?.services ?? []).map(({ name }) => name) })));
+  }
+
+  async findAlerted(bulletinId: string): Promise<Option<AlertedIncident>> {
+    return (await this.findById(bulletinId)).map((bulletin) => ({ bulletin, alerts: this.alerts.get(bulletinId) ?? null }));
+  }
+
+  keepAlerts(bulletinId: string, alerts: IncidentAlerts): Promise<void> {
+    if (this.rows.get(bulletinId) !== undefined) this.alerts.set(bulletinId, alerts);
+    return Promise.resolve();
+  }
+
+  alertsOf(bulletinIds: readonly string[]): Promise<ReadonlyMap<string, IncidentAlerts>> {
+    return Promise.resolve(new Map(bulletinIds.flatMap((id) => { const alerts = this.alerts.get(id); return alerts === undefined ? [] : [[id, alerts] as const]; })));
   }
 
   async open(): Promise<readonly BulletinSnapshot[]> {
@@ -63,6 +84,7 @@ export class InMemoryBulletinStore implements BulletinRepository, BulletinReader
 
   clear(): void {
     this.rows.clear();
+    this.alerts.clear();
     this.outbox.length = 0;
   }
 
