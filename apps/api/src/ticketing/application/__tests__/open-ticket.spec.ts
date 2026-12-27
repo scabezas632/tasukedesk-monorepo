@@ -255,7 +255,6 @@ describe('OpenTicket (docs/04, ADR-0018, ADR-0020, ADR-0025)', () => {
     });
   });
 
-  // ADR-0118 §8: the API keeps the page only from an origin the widget allows (ADR-0044), without its query or fragment, and never refuses a ticket for its context.
   describe('from a bulletin of Shirase (ADR-0173 §4: «Abrir consulta», the ticket is born linked)', () => {
     const INCIDENT = '00000000-0000-7000-8000-00000000ab01'; // letters: its upper case is another spelling of the same id
     const HIDDEN = '00000000-0000-7000-8000-00000000ab02';
@@ -300,6 +299,7 @@ describe('OpenTicket (docs/04, ADR-0018, ADR-0020, ADR-0025)', () => {
     });
   });
 
+  // ADR-0118 §8: the API keeps the page only from an origin the widget allows (ADR-0044), without its query or fragment, and never refuses a ticket for its context.
   describe('the system context (ADR-0118 §8)', () => {
     const APP = 'https://app.example.com';
     const sent = { sourcePage: { url: `${APP}/obras/12/planos?token=s3cr3t#tab`, title: 'Planos' }, browser: 'Chrome 131', os: 'Windows', viewport: { width: 1280, height: 720 }, language: 'es-CL', widgetVersion: '0.11.0' };

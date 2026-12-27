@@ -616,7 +616,8 @@ export class Ticket extends AggregateRoot<string> {
    * help desk works with and the one it was opened with, the excerpt, and the group, alias and label it entered through (ADR-0116 §13). Never the topic of the origin (another product's catalog) nor its external id (the key
    * of intake stays the origin's). It stays linked to the bulletin of the origin, which may bring tickets of several products (ADR-0173 §5). It starts with
    * `messageCount` messages, created now, and no first response: a copied reply is no delivery (golden rule 4).
-   * It records `ticket-opened` and then `ticket-moved-to-product`. Whether `from` may move, and the copies themselves, are the use case's.
+   * It records `ticket-opened`, `ticket-bulletin-changed` when the origin was linked to one, and then `ticket-moved-to-product`. Whether `from` may move, and the
+   * copies themselves, are the use case's.
    */
   static openMovedFrom(from: Ticket, input: MovedTicketInput, ctx: DomainContext): Result<Ticket, InvalidTicketDataError> {
     const source = from.state;
