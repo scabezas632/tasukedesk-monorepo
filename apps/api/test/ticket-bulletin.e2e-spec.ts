@@ -8,6 +8,8 @@ import { AGENT_TOKENS } from '../src/identity/identity.tokens.js';
 import { ConfigurePersonalAccessTokensSetting } from '../src/installation/application/personal-access-tokens-setting.js';
 import { AddTeamMember } from '../src/products/application/add-team-member.js';
 import { fromBinary, toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
+import type { ScheduledTaskRunner } from '../src/shared/infrastructure/scheduling/scheduled-task-runner.js';
+import { SCHEDULED_TASK_RUNNER } from '../src/shared/infrastructure/scheduling/scheduling.tokens.js';
 import type { ProductRole } from '../src/shared/kernel/actor-ref.js';
 import { configurationWorld } from './support/configuration-world.js';
 import { helpDeskOf } from './support/help-desk.js';
@@ -21,7 +23,7 @@ import type { Headers } from './support/ticketing-world.js';
  * Between organizations: `cross-tenant-routes`.
  */
 describe('tickets through the app: the bulletin they are linked to', () => {
-  const world = configurationWorld();
+  const world = configurationWorld({ scheduler: { enabled: false } }); // the runner is driven by hand, on the fake clock
   const { w } = world;
   let login: string;
   let agile: string;
@@ -32,7 +34,7 @@ describe('tickets through the app: the bulletin they are linked to', () => {
   const component = async (name: string, productId: string) => (await post('/v1/service-components', { name, visibility: { kind: 'SOME', widgets: [{ kind: 'PRODUCT', id: productId }] } })).id;
 
   beforeEach(async () => {
-    await Promise.all(['service_catalogs', 'bulletins'].map((name) => w.connection.collection(name).deleteMany({})));
+    await Promise.all(['service_catalogs', 'bulletins', 'common_replies', 'scheduled_tasks'].map((name) => w.connection.collection(name).deleteMany({})));
     [login, agile] = [await component('Ingreso', w.productA), await component('Ingreso a Agilice', w.productB)];
     const agentId = await register();
     await w.as(w.http.put(`/v1/agents/${agentId}/bulletin-publisher`), world.owner).expect(204);
@@ -62,6 +64,15 @@ describe('tickets through the app: the bulletin they are linked to', () => {
     return id;
   };
   const link = (who: Headers, ticketId: string, body: object) => w.as(w.http.put(`/v1/tickets/${ticketId}/bulletin`), who).send(body);
+  const linkedTo = async (bulletinId: string): Promise<string> => {
+    const ticketId = await open();
+    await link(w.agent(w.ada), ticketId, { bulletinId }).expect(204);
+    return ticketId;
+  };
+  const move = async (ticketId: string, ...categories: string[]) => {
+    for (const category of categories) await w.as(w.http.post('/v1/ticket-bulk-actions'), w.agent(w.ada)).send({ ticketIds: [ticketId], action: { type: 'SET_STATUS_CATEGORY', category } }).expect(200);
+  };
+  const discard = (ticketId: string) => w.as(w.http.post(`/v1/tickets/${ticketId}/discard`), w.agent(w.ada)).send({ reason: 'SPAM' }).expect(200);
   const view = async (ticketId: string, who = w.agent(w.ada)) => (await w.as(w.http.get(`/v1/tickets/${ticketId}`), who).expect(200)).body as Record<string, unknown>;
   const history = async (ticketId: string) => ticketActivityPageSchema.parse((await w.as(w.http.get(`/v1/tickets/${ticketId}/activity`), w.agent(w.ada)).expect(200)).body).items;
   const listed = async (query: string, who = w.agent(w.ada)) => ticketListSchema.parse((await w.as(w.http.get(`/v1/tickets?${query}`), who).expect(200)).body).items.map((ticket) => ticket.id);
@@ -215,6 +226,34 @@ describe('tickets through the app: the bulletin they are linked to', () => {
     const sent = commonReplySchema.parse((await w.as(w.http.get(`/v1/common-replies/${id}`), w.agent(w.ada)).expect(200)).body);
     expect(sent.group).toEqual({ kind: 'BULLETIN', bulletinId, ticketId: first });
     expect(sent.tickets.map(({ ticketId }) => ticketId).sort()).toEqual([first, second].sort());
+  });
+
+  it('counts as open every linked ticket that is neither solved nor closed, and no discarded one until it is restored', async () => {
+    const bulletinId = await incident();
+    for (const path of [[], ['OPEN'], ['OPEN', 'WAITING_CUSTOMER'], ['OPEN', 'ON_HOLD'], ['OPEN', 'SOLVED'], ['OPEN', 'SOLVED', 'CLOSED']]) await move(await linkedTo(bulletinId), ...path);
+    const gone = await linkedTo(bulletinId);
+    const counts = async () => bulletinSchema.parse((await w.as(w.http.get(`/v1/bulletins/${bulletinId}`), publisher).expect(200)).body).linkedProducts.map(({ count, openCount }) => [count, openCount]);
+    await discard(gone);
+    expect(await counts()).toEqual([[6, 4]]);
+    await w.as(w.http.post(`/v1/tickets/${gone}/restore`), w.agent(w.ada)).send({}).expect(200);
+    expect(await counts()).toEqual([[7, 5]]);
+  });
+
+  // ADR-0076 §4: who can no longer be answered is left out with its reason. Unlinking a ticket after the reply was asked for takes it from nobody, as unrelating one does not.
+  it('goes on with a common reply when a ticket of it is discarded or closed meanwhile, and answers the one unlinked since', async () => {
+    const bulletinId = await incident();
+    const [origin, unlinked, gone, closed] = [await linkedTo(bulletinId), await linkedTo(bulletinId), await linkedTo(bulletinId), await linkedTo(bulletinId)];
+    const sent = await w.as(w.http.post('/v1/common-replies'), w.agent(w.ada)).send({ group: { kind: 'BULLETIN', bulletinId, ticketId: origin }, ticketIds: [origin, unlinked, gone, closed], body: 'Ya funciona.' }).expect(201);
+    await link(w.agent(w.ada), unlinked, { bulletinId: null }).expect(204);
+    await discard(gone);
+    await move(closed, 'OPEN', 'SOLVED', 'CLOSED');
+    await w.app.get<ScheduledTaskRunner>(SCHEDULED_TASK_RUNNER).runDue();
+    const { id } = commonReplySentSchema.parse(sent.body);
+    const { tickets } = commonReplySchema.parse((await w.as(w.http.get(`/v1/common-replies/${id}`), w.agent(w.ada)).expect(200)).body);
+    const outcome = new Map(tickets.map(({ ticketId, status, code }) => [ticketId, [status, code]]));
+    expect([origin, unlinked, gone, closed].map((ticketId) => outcome.get(ticketId))).toEqual([
+      ['PREPARED', null], ['PREPARED', null], ['SKIPPED', 'TICKET_NOT_MODIFIABLE'], ['SKIPPED', 'TICKET_NOT_MODIFIABLE'],
+    ]);
   });
 
   // §4: «el ticket nace vinculado», and a bulletin keeps nobody from writing.
