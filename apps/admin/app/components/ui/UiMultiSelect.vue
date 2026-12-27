@@ -117,6 +117,11 @@ function set(value: string, on: boolean): void {
   border-color: var(--color-ink);
 }
 
+/* What is chosen is cut at the end of the button: its words, on one line, would go on over whatever stands beside it. */
+.multi :deep(.multi__trigger .btn__label) {
+  max-width: 100%;
+}
+
 .multi__summary {
   overflow: hidden;
   text-overflow: ellipsis;

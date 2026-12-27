@@ -11,6 +11,9 @@ import { seedWorkspace, signIn } from './support/seed';
 const send = async (key: string, service: string, signal = 'fired'): Promise<number> =>
   (await fetch(`${urls.api}/v1/monitoring/signals`, { method: 'POST', headers: { 'x-monitoring-key': key, 'content-type': 'application/json' }, body: JSON.stringify({ externalId: `e2e-${service}`, signal, services: [service] }) })).status;
 
+/** These run at once, and may begin in the same millisecond. */
+const tag = (): string => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+
 const heading = (page: Page) => page.getByRole('heading', { level: 1, name: message('shirase.monitoring.title') });
 const waiting = (page: Page, service: string) => page.locator('[data-part="waiting-service"]').filter({ hasText: service });
 const assigned = (page: Page, service: string) => page.locator('[data-part="assigned-service"]').filter({ hasText: service });
@@ -20,10 +23,13 @@ const componentsOf = (row: Locator) => row.locator('[data-part="component"]');
 /** A signal is stored first and worked apart: what the newest one of a connection did, once somebody worked it. */
 const didOf = async (connectionId: string): Promise<string | undefined> => (await (await platformAdminClient()).monitoringConnectionsSignals(connectionId)).items[0]?.outcome?.did;
 
+/** As long as the real ones: what stands beside a name has to stay in reach. */
+const NAME = 'Emisión de documentos tributarios';
+
 /** A system of its own with one component, how to add others to it, and how to take away all that a test leaves behind. */
 async function systemOfItsOwn(suffix: string) {
   const admin = await platformAdminClient();
-  const system = `Sistema ${suffix}`;
+  const system = `Facturación electrónica ${suffix}`;
   const { id: groupId } = await admin.serviceComponentsAddGroup({ name: system, visibility: { kind: 'ALL' } });
   const ids: string[] = [];
   const addComponent = async (name: string): Promise<string> => {
@@ -31,7 +37,7 @@ async function systemOfItsOwn(suffix: string) {
     ids.push(id);
     return id;
   };
-  const componentId = await addComponent('Ingreso');
+  const componentId = await addComponent(NAME);
   const clean = async () => {
     const { drafts, open } = await admin.bulletinsBoard();
     for (const draft of drafts.filter(({ alerts }) => alerts?.services.names.some((name) => name.endsWith(suffix)))) await admin.bulletinsDiscard(draft.id, { expectedVersion: draft.version });
@@ -40,13 +46,13 @@ async function systemOfItsOwn(suffix: string) {
     for (const id of ids) await admin.serviceComponentsRemoveComponent(id);
     await admin.serviceComponentsRemoveGroup(groupId);
   };
-  return { system, componentId, component: `${system} · Ingreso`, addComponent, clean };
+  return { system, componentId, component: `${system} · ${NAME}`, addComponent, clean };
 }
 
 test('the administrator of the organization connects New Relic, says what its first service affects and changes its key @critical', async ({ page }) => {
   test.setTimeout(150_000);
-  const suffix = Date.now().toString(36);
-  const [name, service] = [`New Relic ${suffix}`, `auth-${suffix}`];
+  const suffix = tag();
+  const [name, service] = [`New Relic ${suffix}`, `billing-documents-production-${suffix}`];
   const { component, clean } = await systemOfItsOwn(suffix);
   const value = () => page.getByRole('textbox', { name: message('shirase.monitoring.steps.value'), exact: true });
   await signIn(page, administrator);
@@ -120,8 +126,8 @@ test('the administrator of the organization connects New Relic, says what its fi
 
 test('services are written before their first alert, changed and taken off @critical', async ({ page }) => {
   test.setTimeout(90_000);
-  const suffix = Date.now().toString(36);
-  const [api, worker] = [`reports-api-${suffix}`, `reports-worker-${suffix}`];
+  const suffix = tag();
+  const [api, worker] = [`billing-documents-api-${suffix}`, `billing-documents-worker-${suffix}`];
   const { component, clean } = await systemOfItsOwn(suffix);
   await signIn(page, administrator);
   await page.goto('/shirase/monitoring?tab=services');
@@ -162,20 +168,20 @@ test('services are written before their first alert, changed and taken off @crit
 test('an alert leaves a draft that a Publicador hears of and publishes, and another that they discard @critical', async ({ page }) => {
   test.setTimeout(150_000);
   const world = await seedWorkspace();
-  const suffix = Date.now().toString(36);
-  const [known, unknown] = [`onsite-${suffix}`, `legacy-${suffix}`];
+  const suffix = tag();
+  const [known, unknown] = [`billing-documents-production-${suffix}`, `legacy-synchronization-worker-${suffix}`];
   const admin = await platformAdminClient();
   const { system, componentId, component, clean } = await systemOfItsOwn(suffix);
   const { id: connectionId, key } = await admin.monitoringConnectionsCreate({ name: `Grafana ${suffix}`, tool: 'GRAFANA' });
   await admin.monitoredServicesAdd({ names: [known], componentIds: [componentId] });
-  const title = 'Problemas en Ingreso'; // for the customers, so the API writes it, always in Spanish
+  const title = `Problemas en ${NAME}`; // for the customers, so the API writes it, always in Spanish
   const card = (service: string) => page.locator('[data-part="alert-card"]').filter({ hasText: service });
   const did = () => didOf(connectionId);
   await signIn(page, await publisherOf(world, 'Paula'), /\/shirase\/bulletins$/);
 
   await test.step('the bell tells who publishes, and leads to the draft', async () => {
     expect(await send(key, known)).toBeLessThan(300);
-    const told = page.locator('[data-part="notification"]').filter({ hasText: message('shell.notifications.incident.inGroups', { components: 'Ingreso', groups: system }) });
+    const told = page.locator('[data-part="notification"]').filter({ hasText: message('shell.notifications.incident.inGroups', { components: NAME, groups: system }) });
     await expect(async () => {
       await page.goto('/shirase/bulletins');
       await expect(card(known)).toContainText(title, { timeout: 2_000 });
@@ -236,13 +242,13 @@ test('an alert leaves a draft that a Publicador hears of and publishes, and anot
 test('the drafts of one failure are joined, published from a phone and followed until every alert recovers @critical', async ({ page }) => {
   test.setTimeout(150_000);
   const world = await seedWorkspace();
-  const suffix = Date.now().toString(36);
-  const [auth, gateway, reports] = [`auth-${suffix}`, `gateway-${suffix}`, `reports-${suffix}`];
+  const suffix = tag();
+  const [billing, gateway, reports] = [`billing-documents-production-${suffix}`, `payments-gateway-production-${suffix}`, `reports-${suffix}`];
   const admin = await platformAdminClient();
   const { system, componentId, addComponent, clean } = await systemOfItsOwn(suffix);
   const [app, mails] = [await addComponent('App Onsite'), await addComponent('Informes')];
   const { id: connectionId, key } = await admin.monitoringConnectionsCreate({ name: `New Relic ${suffix}`, tool: 'NEW_RELIC' });
-  for (const [service, componentIds] of [[auth, [componentId]], [gateway, [app]], [reports, [componentId, mails]]] as const) await admin.monitoredServicesAdd({ names: [service], componentIds: [...componentIds] });
+  for (const [service, componentIds] of [[billing, [componentId]], [gateway, [app]], [reports, [componentId, mails]]] as const) await admin.monitoredServicesAdd({ names: [service], componentIds: [...componentIds] });
   const signal = async (service: string, did: string, word?: string) => {
     expect(await send(key, service, word)).toBeLessThan(300);
     await expect.poll(() => didOf(connectionId)).toBe(did);
@@ -252,17 +258,17 @@ test('the drafts of one failure are joined, published from a phone and followed 
   let drafts: string[] = [];
 
   await test.step('the ones chosen become one, with the components and the alerts of both', async () => {
-    await signal(auth, 'DRAFTED');
+    await signal(billing, 'DRAFTED');
     await signal(gateway, 'DRAFTED');
     drafts = (await mine()).map(({ id }) => id);
     expect(drafts).toHaveLength(2);
     await page.reload();
     await page.locator('[data-part="join"]').click();
-    for (const service of [auth, gateway]) await page.locator('[data-part="join-row"]').filter({ hasText: service }).getByRole('checkbox').check();
+    for (const service of [billing, gateway]) await page.locator('[data-part="join-row"]').filter({ hasText: service }).getByRole('checkbox').check();
     await expect(page.locator('[data-part="chosen"]')).toHaveText(message('shirase.bulletins.join.chosen', { count: 2 }, 2));
     await picture(page, 'shirase-join');
     await page.locator('[data-part="join-one"]').click();
-    const card = page.locator('[data-part="alert-card"]').filter({ hasText: auth });
+    const card = page.locator('[data-part="alert-card"]').filter({ hasText: billing });
     await expect(card).toContainText(gateway);
     await expect(page.locator('[data-part="alert-card"]').filter({ hasText: gateway })).toHaveCount(1);
     await expect(page.locator('[data-part="join-row"]')).toHaveCount(0);
@@ -273,7 +279,7 @@ test('the drafts of one failure are joined, published from a phone and followed 
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(`/shirase/bulletins/${drafts.find((id) => id !== stays?.id)}`);
     await expect(page).toHaveURL(new RegExp(`${stays?.id}$`));
-    await expect(page.locator('[data-part="words"]')).toContainText('Problemas en Ingreso y App Onsite');
+    await expect(page.locator('[data-part="words"]')).toContainText(`Problemas en ${NAME} y App Onsite`);
     await expect(page.locator('[data-part="more-options"]')).toHaveAttribute('aria-expanded', 'false');
     await expect(page.locator('[data-part="see-alerts"]')).toBeHidden();
     await picture(page, 'shirase-alert-phone');
@@ -301,7 +307,7 @@ test('the drafts of one failure are joined, published from a phone and followed 
   });
 
   await test.step('once every alert recovered it suggests to watch, and publishes nothing by itself', async () => {
-    for (const [service, did] of [[auth, 'RECOVERED'], [gateway, 'RECOVERED'], [reports, 'SUGGESTED_MONITORING']] as const) await signal(service, did, 'recovered');
+    for (const [service, did] of [[billing, 'RECOVERED'], [gateway, 'RECOVERED'], [reports, 'SUGGESTED_MONITORING']] as const) await signal(service, did, 'recovered');
     await page.reload();
     await expect(page.locator('[data-part="recovered"]')).toBeVisible();
     await expect(page.locator('[data-part="stage"]').first()).toHaveText(message('shirase.bulletins.stage.INVESTIGATING'));
