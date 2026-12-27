@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AgentMe, Bulletin, BulletinSummary, ServiceCatalog } from '@tasuke/sdk';
+import { i18n, setLocale } from '../../test-support/setup';
+import { setDisplayTimeZone } from '../format';
 import {
   affectedLine,
   changeRequest,
@@ -14,6 +16,7 @@ import {
   previewWidgets,
   scheduleOf,
   silentMinutes,
+  sinceWords,
   spansGroups,
   windowOf,
   worstImpact,
@@ -65,6 +68,20 @@ describe('what a bulletin says', () => {
     expect(elapsedWords(100 * 60_000)).toBe('1 h 40 min');
     expect(elapsedWords(120 * 60_000)).toBe('2 h');
     expect(elapsedWords(26 * 3_600_000)).toBe('1 d 2 h');
+  });
+
+  it.each([
+    ['es', 20_000, 'Desde las 10:00, hace un momento'],
+    ['es', 4 * 60_000, 'Desde las 10:00, hace 4 min'],
+    ['es', 26 * 3_600_000, 'Desde el 26 dic 2026, 10:00, hace 1 d 2 h'],
+    ['en', 20_000, 'Since 10:00, a moment ago'],
+    ['en', 100 * 60_000, 'Since 10:00, 1 h 40 min ago'],
+  ] as const)('says since when, in %s, %i ms later', (locale, later, words) => {
+    setLocale(locale);
+    setDisplayTimeZone('UTC');
+    const at = '2026-12-26T10:00:00.000Z';
+    expect(sinceWords(at, { t: (key, named) => i18n.global.t(key, named), locale, now: Date.parse(at) + later })).toBe(words);
+    setDisplayTimeZone(undefined);
   });
 
   it('says how long an open one has had no news, from 30 minutes on', () => {

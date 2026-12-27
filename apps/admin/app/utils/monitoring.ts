@@ -1,6 +1,6 @@
 import type { MonitoredService, MonitoringConnection, MonitoringSignal, MonitoringSignalOutcome } from '@tasuke/sdk';
 import type { IconName } from '../components/ui/icons';
-import { elapsedWords, timeToday } from './bulletins';
+import { agoWords, timeToday } from './bulletins';
 import { dayOf, startOfDay } from './date-range';
 import { formatDate, formatDateTime } from './format';
 
@@ -48,9 +48,7 @@ export function momentOfDay(iso: string, now: number, locale: string, t: Transla
 
 /** How long ago within the hour, else the moment. */
 export function lastSeenWords(iso: string, now: number, locale: string, t: Translate, zone?: string): string {
-  const since = now - Date.parse(iso);
-  if (since >= 3_600_000) return momentOfDay(iso, now, locale, t, zone);
-  return since < 60_000 ? t('shirase.monitoring.moment.justNow', {}) : t('shirase.monitoring.moment.ago', { elapsed: elapsedWords(since) });
+  return now - Date.parse(iso) >= 3_600_000 ? momentOfDay(iso, now, locale, t, zone) : agoWords(iso, now, t);
 }
 
 /** «hoy», «ayer» or «el 3 dic 2026»: the day something was made. */

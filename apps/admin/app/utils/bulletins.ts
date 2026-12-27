@@ -103,11 +103,19 @@ export function timeToday(iso: string, now: number, locale: string): string | un
 /** The time when today, else the date and the time. */
 export const momentWords = (iso: string, now: number, locale: string): string => timeToday(iso, now, locale) ?? formatDateTime(iso, locale);
 
+type Translate = (key: string, named: Record<string, unknown>) => string;
+
+/** «hace 4 min», and «hace un momento» within the first minute. */
+export const agoWords = (iso: string, now: number, t: Translate): string => {
+  const since = now - Date.parse(iso);
+  return since < 60_000 ? t('shirase.monitoring.moment.justNow', {}) : t('shirase.monitoring.moment.ago', { elapsed: elapsedWords(since) });
+};
+
 /** «Desde las 09:12, hace 4 min», with the date when it was another day. */
-export function sinceWords(iso: string, { t, locale, now }: { readonly t: (key: string, named: Record<string, unknown>) => string; readonly locale: string; readonly now: number }): string {
-  const elapsed = elapsedWords(now - Date.parse(iso));
+export function sinceWords(iso: string, { t, locale, now }: { readonly t: Translate; readonly locale: string; readonly now: number }): string {
+  const ago = agoWords(iso, now, t);
   const time = timeToday(iso, now, locale);
-  return time === undefined ? t('shirase.bulletins.sinceDate', { date: momentWords(iso, now, locale), elapsed }) : t('shirase.bulletins.sinceTime', { time, elapsed });
+  return time === undefined ? t('shirase.bulletins.sinceDate', { date: momentWords(iso, now, locale), ago }) : t('shirase.bulletins.sinceTime', { time, ago });
 }
 
 export interface GroupCard {
