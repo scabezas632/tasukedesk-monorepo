@@ -3115,6 +3115,11 @@ export type BulletinDiscarded = {
   /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
   at: string;
   by: BulletinPerson | null;
+  /**
+     * @nullable
+     * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  into: string | null;
 } | null;
 
 export type BulletinKind = typeof BulletinKind[keyof typeof BulletinKind];
@@ -3192,6 +3197,14 @@ export type BulletinAlertsServicesItem = {
   since: string;
 };
 
+export type BulletinAlertsSuggestionsItem = {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  componentId: string;
+  services: FewNames;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  since: string;
+};
+
 export interface BulletinAlerts {
   /**
      * @minimum -9007199254740991
@@ -3213,6 +3226,7 @@ export interface BulletinAlerts {
   recoveredAt: string | null;
   services: BulletinAlertsServicesItem[];
   sources: string[];
+  suggestions: BulletinAlertsSuggestionsItem[];
   /**
      * @minimum -9007199254740991
      * @maximum 9007199254740991
@@ -3357,6 +3371,7 @@ export interface Bulletin {
      */
   startedAt: string | null;
   title: string;
+  untouched: boolean;
   updates: BulletinUpdate[];
   /**
      * @minimum -9007199254740991
@@ -3458,6 +3473,11 @@ export type BulletinSummaryDiscarded = {
   /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
   at: string;
   by: BulletinPerson | null;
+  /**
+     * @nullable
+     * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  into: string | null;
 } | null;
 
 export interface BulletinSummary {
@@ -3508,6 +3528,7 @@ export interface BulletinSummary {
      */
   startedAt: string | null;
   title: string;
+  untouched: boolean;
   /**
      * @minimum -9007199254740991
      * @maximum 9007199254740991
@@ -7682,6 +7703,24 @@ export interface IssueAgentInvitationRequest {
   provider: string;
 }
 
+export type JoinDraftsRequestDraftsItem = {
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     */
+  expectedVersion: number;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+};
+
+export interface JoinDraftsRequest {
+  /**
+     * @minItems 1
+     * @maxItems 50
+     */
+  drafts: JoinDraftsRequestDraftsItem[];
+}
+
 export interface JustInTimeEnabled {
   domain: string;
 }
@@ -8516,6 +8555,7 @@ export const MonitoringSignalOutcomeDid = {
   REPEATED: 'REPEATED',
   SILENCED: 'SILENCED',
   RECOVERED: 'RECOVERED',
+  SUGGESTED_MONITORING: 'SUGGESTED_MONITORING',
   NOTHING: 'NOTHING',
   NO_ROOM: 'NO_ROOM',
 } as const;
