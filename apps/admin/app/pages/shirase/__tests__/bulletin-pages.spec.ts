@@ -132,15 +132,15 @@ describe('the pages of the bulletins', () => {
     }
   });
 
-  it('tells the table what was said of each service, reads the draft once more, and says which one it could not', async () => {
+  it('tells the table what was said of each service, reads the draft once more, and says once which ones it could not', async () => {
     toasts.value = [];
-    const names = ['legacy-sync', 'pdf-worker'];
+    const names = ['legacy-sync', 'pdf-worker', 'tax-api'];
     const services = names.map((name) => ({ id: null, name, componentIds: [], since: '2026-12-26T09:05:00.000Z' }));
     answers['/api/bulletins/b1'] = preparedBulletin({ title: '', draftText: '', components: [], alerts: alertsDetail({ services }) });
     api.mockImplementation((url, options) => {
       if (url !== '/api/monitoring/services') return Promise.resolve(options === undefined ? answers[url] : { version: 1 });
       const { body } = options as { body: { names: string[] } };
-      return body.names[0] === 'pdf-worker' ? Promise.reject(new Error('offline')) : Promise.resolve(undefined);
+      return body.names[0] === 'legacy-sync' ? Promise.resolve(undefined) : Promise.reject(new Error('offline'));
     });
     const wrapper = await open(DetailPage);
     for (const row of wrapper.findAll('[data-part="unknown-service"]')) {
@@ -153,7 +153,7 @@ describe('the pages of the bulletins', () => {
     const sent = api.mock.calls.filter(([, options]) => options !== undefined);
     expect(sent.slice(1)).toEqual(names.map((name) => ['/api/monitoring/services', { method: 'POST', body: { names: [name], componentIds: ['c1'] } }]));
     expect(api.mock.calls.filter(([url, options]) => url === '/api/bulletins/b1' && options === undefined)).toHaveLength(2);
-    expect(toasts.value.filter(({ kind }) => kind === 'error').map(({ message }) => message)).toEqual([expect.stringContaining('cuando falla pdf-worker')]);
+    expect(toasts.value.filter(({ kind }) => kind === 'error').map(({ message }) => message)).toEqual([expect.stringContaining('cuando fallan pdf-worker y tax-api')]);
   });
 
   it('opens a discarded one to be read, also for who writes, and says how it ended', async () => {

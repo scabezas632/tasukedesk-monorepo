@@ -16,7 +16,7 @@ import { mayDraft, mayPublish } from '../../../utils/bulletins';
 import { pushToast } from '../../../utils/toasts';
 
 /** ADR-0173 §2: one bulletin: a draft opens the editor for who may write it; a published one, and a discarded one, its page. */
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const route = useRoute();
 const router = useRouter();
 const id = String(route.params.id);
@@ -41,15 +41,16 @@ usePolling(() => void bulletin.refresh(), 30_000);
 const api = useApi();
 /** Read again at the end, the draft says what the table knows now. */
 const remember: RememberServices = async (services) => {
-  const kept: string[] = [];
+  const [kept, lost]: [string[], string[]] = [[], []];
   for (const { name, componentIds } of services) {
     try {
       await api('/api/monitoring/services', { method: 'POST', body: { names: [name], componentIds } });
       kept.push(name);
     } catch {
-      pushToast({ kind: 'error', message: t('shirase.bulletins.toast.notRemembered', { name }) });
+      lost.push(name);
     }
   }
+  if (lost.length > 0) pushToast({ kind: 'error', message: t('shirase.bulletins.toast.notRemembered', { names: new Intl.ListFormat(locale.value, { type: 'conjunction' }).format(lost) }, lost.length) });
   await bulletin.refresh();
   return kept;
 };

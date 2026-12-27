@@ -284,6 +284,22 @@ describe('the services that nobody said what they affect', () => {
     expect(remember.mock.calls).toEqual([[[{ name: 'legacy-sync', componentIds: ['c1'] }]]]);
   });
 
+  // To remember them is for the next alert: this one may be keeping the customers waiting.
+  it.each([
+    ['published', 'review', (wrapper: W) => wrapper.find('[data-part="publish-dialog"]').exists()],
+    ['discarded', 'discard', (wrapper: W) => wrapper.emitted('discarded') !== undefined],
+  ])('do not hold back a draft that is %s while the table does not answer, nor are said to it twice', async (_, way, done) => {
+    const { wrapper, remember } = make({ bulletin: lost({ title: 'Problemas', draftText: 'Estamos revisando.' }) });
+    remember.mockReturnValue(new Promise(() => undefined));
+    await pick(wrapper, 'legacy-sync', 'iBuilder · Ingreso');
+    await chooseAll(wrapper);
+    await click(wrapper, 'save');
+    await click(wrapper, way);
+    if (way === 'discard') await wrapper.get('dialog[open] form').trigger('submit');
+    await flushPromises();
+    expect([done(wrapper), remember.mock.calls.length]).toEqual([true, 1]);
+  });
+
   it('may be chosen by who does not publish, who is not offered to remember them', async () => {
     const { wrapper, remember } = make({ bulletin: lost(), publishes: false });
     await pick(wrapper, 'legacy-sync', 'iBuilder · Ingreso');
@@ -301,6 +317,17 @@ describe('the services that nobody said what they affect', () => {
     await pick(wrapper, 'legacy-sync', 'Agilice · Documentos');
     await pick(wrapper, 'legacy-sync', 'iBuilder · Ingreso');
     expect(rows(wrapper).map((row) => row.get('.cfg-strong').text())).toEqual(['iBuilder · Ingreso']);
+  });
+
+  it('leave a component that a service of the table brings too', async () => {
+    const { wrapper, reads } = make({ bulletin: lost(), publishes: false });
+    await pick(wrapper, 'legacy-sync', 'iBuilder · Ingreso');
+    await click(wrapper, 'save');
+    const known = alertsDetail().services[0]!;
+    await reads(lost({ version: 3, components: preparedBulletin().components.slice(0, 1), alerts: alertsDetail({ services: [...unknown, known] }) }));
+    expect(rows(wrapper).map((row) => row.get('[data-part="brought-by"]').text())).toEqual(['Por legacy-sync e ibuilder-auth']);
+    await pick(wrapper, 'legacy-sync', 'iBuilder · Ingreso');
+    expect(rows(wrapper).map((row) => row.get('[data-part="brought-by"]').text())).toEqual(['Por ibuilder-auth']);
   });
 
   it('forget the component that is taken out of the bulletin', async () => {

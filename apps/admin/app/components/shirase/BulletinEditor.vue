@@ -188,7 +188,7 @@ async function store(): Promise<string | undefined> {
   savedAt.value = formatDateTime(new Date(props.now).toISOString(), 'es', zone).slice(-5);
   if (current === undefined) createdId.value = outcome.id;
   version.value = outcome.version ?? version.value;
-  await services.keep();
+  services.keep();
   return current ?? outcome.id;
 }
 
@@ -241,7 +241,7 @@ async function discard(): Promise<void> {
   busy.value = true;
   const outcome = await props.submit({ kind: 'discard', id: current, body: { expectedVersion: asked.version } });
   if (outcome.ok) {
-    await services.keep();
+    services.keep();
     saved.value = JSON.stringify(form.value);
     discarding.value = undefined;
     return emit('discarded');

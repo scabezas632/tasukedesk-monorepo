@@ -8635,7 +8635,7 @@
         "changed": "Comunicado guardado",
         "updated": "Actualización publicada",
         "corrected": "Actualización corregida",
-        "notRemembered": "No pudimos recordar qué nota el cliente cuando falla {name}. Puedes decirlo en Monitoreo, en «Servicios»."
+        "notRemembered": "No pudimos recordar qué nota el cliente cuando falla {names}. Puedes decirlo en Monitoreo, en «Servicios». | No pudimos recordar qué nota el cliente cuando fallan {names}. Puedes decirlo en Monitoreo, en «Servicios»."
       },
       "linked": {
         "title": "Tickets vinculados",

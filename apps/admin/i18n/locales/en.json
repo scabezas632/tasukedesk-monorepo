@@ -8635,7 +8635,7 @@
         "changed": "Bulletin saved",
         "updated": "Update published",
         "corrected": "Update corrected",
-        "notRemembered": "We could not remember what the customer notices when {name} fails. You can say it in Monitoring, under “Services”."
+        "notRemembered": "We could not remember what the customer notices when {names} fails. You can say it in Monitoring, under “Services”. | We could not remember what the customer notices when {names} fail. You can say it in Monitoring, under “Services”."
       },
       "linked": {
         "title": "Linked tickets",
