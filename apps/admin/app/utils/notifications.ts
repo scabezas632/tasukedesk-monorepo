@@ -1,10 +1,13 @@
-import type { AccountNotice, AgentNotification, NotificationSlaClock } from '@tasuke/sdk';
-import { ticketPath } from './ticket-links';
+import type { AccountNotice, AccountNoticeIncident, AgentNotification, NotificationSlaClock } from '@tasuke/sdk';
+import { fewWords } from './bulletin-alerts';
+import { bulletinPath, timeToday } from './bulletins';
 import { bounceReasonKey } from './delivery';
+import { formatDateTime } from './format';
+import { ticketPath } from './ticket-links';
 import { satisfactionRatingLabel } from './satisfaction-rating';
 
 /** The translate function of vue-i18n, as much of it as the bell uses. */
-type Translate = (key: string, params?: Record<string, unknown>) => string;
+type Translate = (key: string, params?: Record<string, unknown>, choice?: number) => string;
 
 /** A notice as the bell shows it. The words of each kind come from i18n (`shell.notifications.kind.<KIND>`); the API sends no text but a rule's notice's. */
 export interface BellItem {
@@ -33,6 +36,8 @@ export interface BellItem {
   readonly avatarRemoval?: { readonly reason: string };
   /** ADR-0173 §2: the title of the maintenance of a `MAINTENANCE_DUE` notice, and whether it had to begin (`START`) or to end (`END`); absent for every other kind. */
   readonly maintenance?: { readonly title: string; readonly moment: string };
+  /** ADR-0173 §6: the components, the groups and the beginning of an `INCIDENT_DRAFTED` notice, the draft that an alert left; absent for every other kind. */
+  readonly incident?: Omit<AccountNoticeIncident, 'bulletinId'>;
   /** ADR-0140 §2: why a `SUBSCRIPTION_TICKET` notice came (a ticket OPENED or LINKED) and the name of what the agent follows, `null` when they can no longer read it; absent for every other kind. */
   readonly subscription?: { readonly reason: string; readonly name: string | null };
 }
@@ -84,8 +89,11 @@ const INTERNAL_REQUEST_KINDS: ReadonlySet<string> = new Set(['INTERNAL_REQUEST_R
 export const ticketPathOf = (notice: Pick<AgentNotification, 'ticketId' | 'kind'>): string =>
   ticketPath(notice.ticketId, { escalations: ESCALATION_KINDS.has(notice.kind), internalRequests: INTERNAL_REQUEST_KINDS.has(notice.kind) });
 
-/** Where a notice without a ticket takes the agent: a maintenance, to its bulletin in Shirase; what changed of the agent, to their profile. */
-export const accountPathOf = ({ maintenance }: Pick<AccountNotice, 'maintenance'>): string => (maintenance === undefined ? '/profile' : `/shirase/bulletins/${maintenance.bulletinId}`);
+/** Where a notice without a ticket takes the agent: a maintenance or a possible incident, to its bulletin in Shirase; what changed of the agent, to their profile. */
+export function accountPathOf({ maintenance, incident }: Pick<AccountNotice, 'maintenance' | 'incident'>): string {
+  const bulletin = maintenance ?? incident;
+  return bulletin === undefined ? '/profile' : bulletinPath(bulletin.bulletinId);
+}
 
 /** Whether the unread count grew from a count the bell already knew: only news is announced, never the first read of a page load. */
 export const grewFrom = (before: number | null, after: number | null): boolean => before !== null && after !== null && after > before;
@@ -109,6 +117,7 @@ export function accountBellItems(notices: readonly AccountNotice[], context: { r
       ...(notice.rename == null ? {} : { rename: { name: context.name, ...(provider === undefined ? {} : { provider }) } }),
       ...(notice.avatarRemoval == null ? {} : { avatarRemoval: { reason: notice.avatarRemoval.reason } }),
       ...(notice.maintenance === undefined ? {} : { maintenance: { title: notice.maintenance.title, moment: notice.maintenance.moment } }),
+      ...(notice.incident === undefined ? {} : { incident: { components: notice.incident.components, groups: notice.incident.groups, since: notice.incident.since } }),
     };
   });
 }
@@ -168,6 +177,7 @@ const KNOWN = new Set([
   'CUSTOMER_FIELDS_CHANGED',
   'SUBSCRIPTION_TICKET',
   'MAINTENANCE_DUE',
+  'INCIDENT_DRAFTED',
 ]);
 /** The reasons of a `SUBSCRIPTION_TICKET` notice (ADR-0140 §2), each with words of its own when the bell knows the name of what is followed. */
 const SUBSCRIPTION_REASONS: ReadonlySet<string> = new Set(['OPENED', 'LINKED']);
@@ -184,10 +194,10 @@ const SLA_CLOCKS: Readonly<Record<string, ReadonlySet<string>>> = {
 };
 /**
  * The words of a notice in the bell and in its pop-up, from i18n (`shell.notifications.*`). An SLA notice names its target (`slaClock`), a bounce notice its reason
- * (`bounceCode`), a low rating its label, a rename the agent's name now, the removal of the agent's image its reason and a maintenance its title, when the bell knows
- * them; otherwise the words of its kind alone.
+ * (`bounceCode`), a low rating its label, a rename the agent's name now, the removal of the agent's image its reason, a maintenance its title and a possible incident
+ * its components, when the bell knows them; otherwise the words of its kind alone.
  */
-export function bellText(item: BellItem, t: Translate): string {
+export function bellText(item: BellItem, t: Translate, locale: string): string {
   const params = { number: item.ticketNumber };
   // ADR-0102 §3.6: a rename says the agent's name now, and where it came from.
   if (item.kind === 'AGENT_RENAMED' && item.rename !== undefined) {
@@ -197,6 +207,13 @@ export function bellText(item: BellItem, t: Translate): string {
   if (item.kind === 'AGENT_AVATAR_REMOVED' && item.avatarRemoval !== undefined && AVATAR_REMOVAL_REASONS.has(item.avatarRemoval.reason)) return t(`shell.notifications.avatarRemoved.${item.avatarRemoval.reason}`);
   // ADR-0173 §2: a maintenance does not move by itself; the notice says what it waits for.
   if (item.maintenance !== undefined && MAINTENANCE_MOMENTS.has(item.maintenance.moment)) return t(`shell.notifications.maintenance.${item.maintenance.moment}`, { title: item.maintenance.title });
+  // ADR-0173 §6: nobody wrote this draft, so the notice says what it names and not a title.
+  if (item.incident !== undefined) {
+    const { components, groups } = item.incident;
+    if (components.names.length === 0) return t('shell.notifications.incident.noComponent');
+    const said = { components: fewWords(components, { t, locale }), groups: fewWords(groups, { t, locale }) };
+    return t(`shell.notifications.incident.${groups.names.length === 0 ? 'in' : 'inGroups'}`, said);
+  }
   // ADR-0140 §2: a ticket of what the agent follows says the contact's or company's name, while the agent can still read it.
   if (item.kind === 'SUBSCRIPTION_TICKET' && item.subscription?.name != null && SUBSCRIPTION_REASONS.has(item.subscription.reason)) {
     return t(`shell.notifications.subscription.${item.subscription.reason}`, { name: item.subscription.name });
@@ -209,4 +226,17 @@ export function bellText(item: BellItem, t: Translate): string {
     return t('shell.notifications.lowRatingWith', { ...params, rating: satisfactionRatingLabel(item.satisfactionScale, item.satisfactionRating, t) });
   }
   return t(`shell.notifications.kind.${KNOWN.has(item.kind) ? item.kind : 'other'}`, params);
+}
+
+/** A notice as it pops up: in the words of the bell, but for a possible incident, whose title says where it is and its text what fails and since when. */
+export function popupOf(item: BellItem, { t, locale, now }: { readonly t: Translate; readonly locale: string; readonly now: number }): { readonly title?: string; readonly message: string } {
+  if (item.incident === undefined) return { message: bellText(item, t, locale) };
+  const { components, groups, since } = item.incident;
+  const words = 'shell.notifications.incident.popup';
+  const what = components.names.length === 0 ? t(`${words}.noComponent`) : fewWords(components, { t, locale });
+  const time = timeToday(since, now, locale);
+  return {
+    title: groups.names.length === 0 ? t(`${words}.title`) : t(`${words}.titleIn`, { groups: fewWords(groups, { t, locale }) }),
+    message: time === undefined ? t(`${words}.sinceDate`, { what, date: formatDateTime(since, locale) }) : t(`${words}.sinceTime`, { what, time }),
+  };
 }

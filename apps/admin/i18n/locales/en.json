@@ -1872,7 +1872,8 @@
         "other": "News on {number}",
         "CUSTOMER_FIELDS_CHANGED": "The customer changed the fields of {number}",
         "SUBSCRIPTION_TICKET": "Ticket {number} from what you follow",
-        "MAINTENANCE_DUE": "It is time for a maintenance"
+        "MAINTENANCE_DUE": "It is time for a maintenance",
+        "INCIDENT_DRAFTED": "Possible incident: review the draft"
       },
       "bouncedWith": "A reply on {number} was not delivered: {reason}",
       "lowRatingWith": "Low satisfaction rating ({rating}) on {number}",
@@ -1885,6 +1886,18 @@
       "maintenance": {
         "START": "It is time for “{title}”: move it to “In progress” when it starts",
         "END": "It is time to finish “{title}”: move it to “Finished” or change its schedule"
+      },
+      "incident": {
+        "in": "Possible incident in {components}: review the draft",
+        "inGroups": "Possible incident in {components}, part of {groups}: review the draft",
+        "noComponent": "Possible incident, no component yet: review the draft",
+        "popup": {
+          "title": "Possible incident",
+          "titleIn": "Possible incident in {groups}",
+          "noComponent": "No component yet",
+          "sinceTime": "{what}, since {time}. Review the draft.",
+          "sinceDate": "{what}, since {date}. Review the draft."
+        }
       },
       "avatarRemoved": {
         "INAPPROPRIATE": "An administrator removed your profile image as inappropriate content",
@@ -7939,6 +7952,7 @@
         "INTERNAL_REQUEST_RESOLVED": "An internal request was resolved",
         "INTERNAL_REQUEST_REPLIED": "An internal request got a reply",
         "INTERNAL_REQUEST_ORIGIN_ENDED": "The origin ticket of a request ended",
+        "INCIDENT_DRAFTED": "Possible incident told by an alert",
         "MAINTENANCE_DUE": "It is time for a maintenance",
         "AGENT_RENAMED": "Your display name changed",
         "AGENT_AVATAR_REMOVED": "An administrator removed your image",

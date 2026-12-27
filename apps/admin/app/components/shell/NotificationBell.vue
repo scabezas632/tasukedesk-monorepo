@@ -36,7 +36,7 @@ watch(
     if (grewFrom(before ?? null, after)) announcement.value = t('shell.notifications.announcement', { count: after ?? 0 }, after ?? 0);
   },
 );
-const textOf = (item: BellItem): string => bellText(item, t);
+const textOf = (item: BellItem): string => bellText(item, t, locale.value);
 </script>
 
 <template>

@@ -1,5 +1,5 @@
 import type { AccountNoticeList, AgentNotificationList } from '@tasuke/sdk';
-import { accountBellItems, alsoAlertsOnPanel, bellItems, bellText, newestFirst, newUnread } from '../utils/notifications';
+import { accountBellItems, alsoAlertsOnPanel, bellItems, newestFirst, newUnread, popupOf } from '../utils/notifications';
 import type { BellItem } from '../utils/notifications';
 import { pushToast } from '../utils/toasts';
 import { useAgentPreferences } from './useAgentPreferences';
@@ -64,7 +64,7 @@ export function useNoticeAlerts(context: { readonly name: () => string; readonly
   const api = useApi();
   const { productList } = useWorkspace();
   const { preferences } = useAgentPreferences();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   return noticeAlerts({
     sources: [
       async () => bellItems((await api<AgentNotificationList>('/api/me/notifications', { query: { limit: LATEST } })).items, productList.value),
@@ -74,7 +74,8 @@ export function useNoticeAlerts(context: { readonly name: () => string; readonly
     alert: (items) => {
       const [first] = items;
       if (first === undefined) return;
-      pushToast({ kind: 'info', message: items.length === 1 ? bellText(first, t) : t('shell.notifications.popupMany', { count: items.length }, items.length) });
+      const words = items.length === 1 ? popupOf(first, { t, locale: locale.value, now: Date.now() }) : { message: t('shell.notifications.popupMany', { count: items.length }, items.length) };
+      pushToast({ kind: 'info', ...words });
       chime();
     },
   });

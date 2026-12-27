@@ -22,7 +22,7 @@ export const bulletinTitle = ({ title, components }: { readonly title: string; r
 const listed = (names: readonly string[], locale: string): string => new Intl.ListFormat(locale, { type: 'conjunction' }).format(names);
 
 /** «Ingreso, Compras, Informes y 4 más». */
-export const fewWords = ({ names, more }: FewNames, { t, locale }: Counting): string => listed(more === 0 ? names : [...names, t('shirase.bulletins.companies.more', { count: more }, more)], locale);
+export const fewWords = ({ names, more }: FewNames, { t, locale }: Pick<Counting, 't' | 'locale'>): string => listed(more === 0 ? names : [...names, t('shirase.bulletins.companies.more', { count: more }, more)], locale);
 
 /** The tools that said it, by the name of their connections. */
 export const sourceWords = ({ sources }: Pick<BulletinAlertsSummary, 'sources'>, { t, locale }: Counting): string => (sources.length === 0 ? t('shirase.bulletins.alerts.tool', {}) : listed(sources, locale));

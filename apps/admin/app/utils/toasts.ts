@@ -4,6 +4,8 @@ export type ToastKind = 'success' | 'error' | 'info';
 export interface Toast {
   readonly id: number;
   readonly kind: ToastKind;
+  /** What it is about, above the message: only for what asks for somebody now. */
+  readonly title?: string;
   readonly message: string;
 }
 
@@ -12,13 +14,14 @@ export const toasts = ref<Toast[]>([]);
 
 let next = 1;
 
-/** What worked leaves after 6 s; a failure stays 12 s, because it names a problem and what to do about it. */
-const LIFETIME_MS: Readonly<Record<ToastKind, number>> = { success: 6_000, info: 6_000, error: 12_000 };
+/** What worked leaves after 6 s; a failure, and what has a title, stays 12 s, because it names a problem and what to do about it. */
+const LONG_MS = 12_000;
+const LIFETIME_MS: Readonly<Record<ToastKind, number>> = { success: 6_000, info: 6_000, error: LONG_MS };
 
-export function pushToast(toast: { kind: ToastKind; message: string }): number {
+export function pushToast(toast: { kind: ToastKind; title?: string; message: string }): number {
   const id = next++;
   toasts.value = [...toasts.value, { id, ...toast }];
-  setTimeout(() => dismissToast(id), LIFETIME_MS[toast.kind]);
+  setTimeout(() => dismissToast(id), toast.title === undefined ? LIFETIME_MS[toast.kind] : LONG_MS);
   return id;
 }
 

@@ -25,6 +25,14 @@ describe('the toasts', () => {
     expect(toasts.value).toHaveLength(0);
   });
 
+  it('keeps one with a title as long as an error, because it has two lines to read', () => {
+    pushToast({ kind: 'info', title: 'Posible incidente en iBuilder', message: 'Revisa el borrador.' });
+    vi.advanceTimersByTime(11_999);
+    expect(toasts.value.map(({ title }) => title)).toEqual(['Posible incidente en iBuilder']);
+    vi.advanceTimersByTime(1);
+    expect(toasts.value).toHaveLength(0);
+  });
+
   it('takes a toast away when the user dismisses it, and its timer does not remove another one', () => {
     const first = pushToast({ kind: 'info', message: 'uno' });
     dismissToast(first);

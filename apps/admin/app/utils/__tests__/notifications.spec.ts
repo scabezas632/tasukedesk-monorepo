@@ -1,7 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { AccountNotice, AgentNotification } from '@tasuke/sdk';
 import { i18n, setLocale } from '../../test-support/setup';
-import { accountBellItems, accountPathOf, alsoAlertsOnPanel, badgeText, bellItems, bellText, grewFrom, mergeBellItems, newUnread, ticketPathOf, totalUnread } from '../notifications';
+import { setDisplayTimeZone } from '../format';
+import { accountBellItems, accountPathOf, alsoAlertsOnPanel, badgeText, bellItems, bellText, grewFrom, mergeBellItems, newUnread, popupOf, ticketPathOf, totalUnread } from '../notifications';
+
+const language = (): string => i18n.global.locale.value;
 
 const notice = (over: Partial<AgentNotification> = {}): AgentNotification => ({
   id: 'n1',
@@ -152,22 +155,83 @@ describe('the notice of a maintenance', () => {
   ] as const)('says at its %s what to do with it, by its title', (moment, spanish, english) => {
     const item = itemOf(due(moment));
     expect(item).toEqual({ id: 'a3', kind: 'MAINTENANCE_DUE', source: 'account', ticketNumber: '', productName: '', createdAt: '2026-10-13T11:00:00.000Z', read: false, maintenance: { title: 'Mantención de documentos', moment } });
-    expect(bellText(item, t)).toBe(spanish);
+    expect(bellText(item, t, language())).toBe(spanish);
     setLocale('en');
     try {
-      expect(bellText(item, t)).toBe(english);
+      expect(bellText(item, t, language())).toBe(english);
     } finally {
       setLocale('es');
     }
   });
 
   it('has words of its own when the API does not say which one', () => {
-    expect(bellText(itemOf(account({ kind: 'MAINTENANCE_DUE', rename: null })), t)).toBe('Llegó la hora de una mantención');
+    expect(bellText(itemOf(account({ kind: 'MAINTENANCE_DUE', rename: null })), t, language())).toBe('Llegó la hora de una mantención');
   });
 
   it('opens its bulletin in Shirase; the notices about the agent open the profile', () => {
     expect(accountPathOf(due('END'))).toBe('/shirase/bulletins/b1');
     expect(accountPathOf(account())).toBe('/profile');
+  });
+});
+
+// ADR-0173 §6: an alert left a draft that no customer sees yet, and the bell tells who publishes.
+describe('the notice of a possible incident', () => {
+  const t = (key: string, params?: Record<string, unknown>, choice?: number) => i18n.global.t(key, params ?? {}, choice ?? 1);
+  const few = (names: string[] = [], more = 0) => ({ names, more });
+  const drafted = (components = few(['Ingreso', 'App Onsite']), groups = few(['iBuilder']), since = '2026-12-27T09:12:00.000Z'): AccountNotice => ({
+    ...{ id: 'a4', kind: 'INCIDENT_DRAFTED', incident: { bulletinId: 'b1', components, groups, since }, createdAt: '2026-12-27T09:12:01.000Z', readAt: null },
+  });
+  const itemOf = (from: AccountNotice) => accountBellItems([from], { name: 'Ada', providers: [] })[0]!;
+  const popup = (from: AccountNotice) => popupOf(itemOf(from), { t, locale: language(), now: Date.parse('2026-12-27T09:16:00.000Z') });
+  beforeEach(() => setDisplayTimeZone('UTC'));
+  afterEach(() => {
+    setDisplayTimeZone(undefined);
+    setLocale('es');
+  });
+
+  it('keeps what it affects and since when, which the bell says without the text of the draft', () => {
+    expect(itemOf(drafted())).toEqual({
+      ...{ id: 'a4', kind: 'INCIDENT_DRAFTED', source: 'account', ticketNumber: '', productName: '', createdAt: '2026-12-27T09:12:01.000Z', read: false },
+      incident: { components: few(['Ingreso', 'App Onsite']), groups: few(['iBuilder']), since: '2026-12-27T09:12:00.000Z' },
+    });
+  });
+
+  it.each([
+    ['its components and their group', drafted(), 'Posible incidente en Ingreso y App Onsite, de iBuilder: revisa el borrador', 'Possible incident in Ingreso and App Onsite, part of iBuilder: review the draft'],
+    [
+      ...['several groups, and only the first components of many', drafted(few(['Ingreso', 'Compras', 'Informes'], 4), few(['iBuilder', 'IConstruye']))] as const,
+      ...['Posible incidente en Ingreso, Compras, Informes y 4 más, de iBuilder e IConstruye: revisa el borrador', 'Possible incident in Ingreso, Compras, Informes, and 4 more, part of iBuilder and IConstruye: review the draft'] as const,
+    ],
+    ['a component without a group', drafted(few(['Ingreso']), few()), 'Posible incidente en Ingreso: revisa el borrador', 'Possible incident in Ingreso: review the draft'],
+    ['no component', drafted(few(), few()), 'Posible incidente, sin componente todavía: revisa el borrador', 'Possible incident, no component yet: review the draft'],
+    ['nothing of it, when the API does not say', account({ kind: 'INCIDENT_DRAFTED', rename: null }), 'Posible incidente: revisa el borrador', 'Possible incident: review the draft'],
+  ])('says in the bell %s', (_what, from, spanish, english) => {
+    expect(bellText(itemOf(from), t, language())).toBe(spanish);
+    setLocale('en');
+    expect(bellText(itemOf(from), t, language())).toBe(english);
+  });
+
+  it.each([
+    ['where and since when', drafted(), ['Posible incidente en iBuilder', 'Ingreso y App Onsite, desde las 09:12. Revisa el borrador.'], ['Possible incident in iBuilder', 'Ingreso and App Onsite, since 09:12. Review the draft.']],
+    ['a component without a group', drafted(few(['Ingreso']), few()), ['Posible incidente', 'Ingreso, desde las 09:12. Revisa el borrador.'], ['Possible incident', 'Ingreso, since 09:12. Review the draft.']],
+    ['no component', drafted(few(), few()), ['Posible incidente', 'Sin componente todavía, desde las 09:12. Revisa el borrador.'], ['Possible incident', 'No component yet, since 09:12. Review the draft.']],
+    [
+      ...['the date, of an alert of another day', drafted(few(['Ingreso']), few(['iBuilder']), '2026-12-26T22:05:00.000Z')] as const,
+      ...[['Posible incidente en iBuilder', 'Ingreso, desde el 26 dic 2026, 22:05. Revisa el borrador.'], ['Possible incident in iBuilder', 'Ingreso, since Dec 26, 2026, 22:05. Review the draft.']] as const,
+    ],
+  ])('pops up with a title and says %s', (_what, from, spanish, english) => {
+    expect(popup(from)).toEqual({ title: spanish[0], message: spanish[1] });
+    setLocale('en');
+    expect(popup(from)).toEqual({ title: english[0], message: english[1] });
+  });
+
+  it('leaves the pop-up of any other notice in the one line of the bell', () => {
+    expect(popup(account({ kind: 'INCIDENT_DRAFTED', rename: null }))).toEqual({ message: 'Posible incidente: revisa el borrador' });
+    expect(popup(account({ kind: 'MAINTENANCE_DUE', rename: null }))).toEqual({ message: 'Llegó la hora de una mantención' });
+  });
+
+  it('opens the draft in Shirase', () => {
+    expect(accountPathOf(drafted())).toBe('/shirase/bulletins/b1');
   });
 });
 
@@ -180,10 +244,10 @@ describe('the notices of an internal request', () => {
     const [item] = bellItems([notice({ kind })], []);
     if (item === undefined) throw new Error('no item');
     const t = (key: string, params?: Record<string, unknown>) => i18n.global.t(key, params ?? {});
-    expect(bellText(item, t)).toBe(spanish);
+    expect(bellText(item, t, language())).toBe(spanish);
     setLocale('en');
     try {
-      expect(bellText(item, t)).toBe(english);
+      expect(bellText(item, t, language())).toBe(english);
     } finally {
       setLocale('es');
     }
@@ -195,10 +259,10 @@ describe('the notices of an internal request', () => {
     const [item] = bellItems([notice({ kind: 'INTERNAL_REQUEST_ORIGIN_ENDED', ticketNumber: 'TI-7', originEnded: { ticketNumber: 'IBU-9', productId: 'p2', state: 'SOLVED' } })], []);
     if (item === undefined) throw new Error('no item');
     const t = (key: string, params?: Record<string, unknown>) => i18n.global.t(key, params ?? {});
-    expect(bellText(item, t)).toBe('Terminó el ticket de origen de la solicitud TI-7');
+    expect(bellText(item, t, language())).toBe('Terminó el ticket de origen de la solicitud TI-7');
     setLocale('en');
     try {
-      expect(bellText(item, t)).toBe('The origin ticket of request TI-7 ended');
+      expect(bellText(item, t, language())).toBe('The origin ticket of request TI-7 ended');
     } finally {
       setLocale('es');
     }
@@ -212,10 +276,10 @@ describe('the notice of custom fields changed by the customer', () => {
     const [item] = bellItems([notice({ kind: 'CUSTOMER_FIELDS_CHANGED' })], []);
     if (item === undefined) throw new Error('no item');
     const t = (key: string, params?: Record<string, unknown>) => i18n.global.t(key, params ?? {});
-    expect(bellText(item, t)).toBe('El cliente cambió los campos de IBU-4');
+    expect(bellText(item, t, language())).toBe('El cliente cambió los campos de IBU-4');
     setLocale('en');
     try {
-      expect(bellText(item, t)).toBe('The customer changed the fields of IBU-4');
+      expect(bellText(item, t, language())).toBe('The customer changed the fields of IBU-4');
     } finally {
       setLocale('es');
     }
@@ -232,10 +296,10 @@ describe('the notice of what the agent follows', () => {
   it('says a new ticket of what is followed, by its name, in Spanish and English, and opens the ticket', () => {
     const [item] = bellItems([followed('OPENED', 'ACME')], []);
     if (item === undefined) throw new Error('no item');
-    expect(bellText(item, t)).toBe('Nuevo ticket de ACME');
+    expect(bellText(item, t, language())).toBe('Nuevo ticket de ACME');
     setLocale('en');
     try {
-      expect(bellText(item, t)).toBe('New ticket from ACME');
+      expect(bellText(item, t, language())).toBe('New ticket from ACME');
     } finally {
       setLocale('es');
     }
@@ -245,10 +309,10 @@ describe('the notice of what the agent follows', () => {
   it('says a ticket linked to what is followed', () => {
     const [item] = bellItems([followed('LINKED', 'ACME')], []);
     if (item === undefined) throw new Error('no item');
-    expect(bellText(item, t)).toBe('Ticket vinculado a ACME');
+    expect(bellText(item, t, language())).toBe('Ticket vinculado a ACME');
     setLocale('en');
     try {
-      expect(bellText(item, t)).toBe('Ticket linked to ACME');
+      expect(bellText(item, t, language())).toBe('Ticket linked to ACME');
     } finally {
       setLocale('es');
     }
@@ -257,13 +321,13 @@ describe('the notice of what the agent follows', () => {
   it('says the ticket number when the agent can no longer read what they follow', () => {
     const [item] = bellItems([followed('OPENED', null)], []);
     if (item === undefined) throw new Error('no item');
-    expect(bellText(item, t)).toBe('Ticket IBU-4 de lo que sigues');
+    expect(bellText(item, t, language())).toBe('Ticket IBU-4 de lo que sigues');
   });
 
   it('keeps the words of every other kind', () => {
     const [item] = bellItems([notice({ kind: 'TICKET_ASSIGNED', subscription: null })], []);
     if (item === undefined) throw new Error('no item');
     expect(item.subscription).toBeUndefined();
-    expect(bellText(item, t)).toBe('Te asignaron IBU-4');
+    expect(bellText(item, t, language())).toBe('Te asignaron IBU-4');
   });
 });

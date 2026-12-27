@@ -16,7 +16,13 @@ const { t } = useI18n();
         :class="`toast--${toast.kind}`"
         :role="toast.kind === 'error' ? 'alert' : 'status'"
       >
-        <span>{{ toast.message }}</span>
+        <div class="toast__words">
+          <strong
+            v-if="toast.title"
+            class="toast__title"
+          >{{ toast.title }}</strong>
+          <span>{{ toast.message }}</span>
+        </div>
         <button
           class="toast__close"
           type="button"
@@ -62,6 +68,15 @@ const { t } = useI18n();
   color: var(--color-ink);
   background: var(--color-error-bg);
   border: 2px solid var(--color-error-line);
+}
+
+.toast__words {
+  display: grid;
+  overflow-wrap: anywhere;
+}
+
+.toast__title {
+  font-weight: 700;
 }
 
 .toast__close {

@@ -1,6 +1,13 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ref } from 'vue';
+import type { AccountNotice } from '@tasuke/sdk';
+import '../../test-support/setup';
+import { setDisplayTimeZone } from '../../utils/format';
 import type { BellItem } from '../../utils/notifications';
-import { noticeAlerts } from '../useNoticeAlerts';
+import { toasts } from '../../utils/toasts';
+import { noticeAlerts, useNoticeAlerts } from '../useNoticeAlerts';
+
+vi.mock('../useAgentPreferences', () => ({ useAgentPreferences: () => ({ preferences: ref({}) }) }));
 
 const item = (id: string, kind = 'CUSTOMER_MESSAGE', read = false): BellItem => ({ id, kind, ticketNumber: 'IBU-1', productName: '', createdAt: '2026-11-07T10:00:00.000Z', read });
 
@@ -72,5 +79,42 @@ describe('the sound and pop-up of new notices (ADR-0102 §6.3)', () => {
     account.unshift(item('a2', 'AGENT_RENAMED'));
     await alerts.check();
     expect(alert).toHaveBeenLastCalledWith([item('a2', 'AGENT_RENAMED')]);
+  });
+});
+
+describe('the pop-up of a new notice', () => {
+  const since = '2026-12-27T09:12:00.000Z';
+  const drafted = (id: string): AccountNotice => ({
+    ...{ id, kind: 'INCIDENT_DRAFTED', createdAt: since, readAt: null },
+    incident: { bulletinId: 'b1', components: { names: ['Ingreso', 'App Onsite'], more: 0 }, groups: { names: ['iBuilder'], more: 0 }, since },
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    setDisplayTimeZone(undefined);
+    toasts.value = [];
+  });
+
+  /** What pops up when these arrive after the first look. */
+  async function poppedUp(arriving: readonly AccountNotice[]) {
+    vi.useFakeTimers({ now: Date.parse('2026-12-27T09:13:00.000Z') });
+    setDisplayTimeZone('UTC');
+    let mine: readonly AccountNotice[] = [];
+    vi.stubGlobal('useApi', () => (path: string) => Promise.resolve({ items: path === '/api/me/account-notices' ? mine : [], nextCursor: null, unreadCount: 0 }));
+    vi.stubGlobal('useWorkspace', () => ({ productList: ref([]) }));
+    const alerts = useNoticeAlerts({ name: () => 'Ada', providers: () => [] });
+    await alerts.check();
+    mine = arriving;
+    await alerts.check();
+    return toasts.value.map(({ kind, title, message }) => ({ kind, title, message }));
+  }
+
+  it('says where a possible incident is and since when', async () => {
+    expect(await poppedUp([drafted('a1')])).toEqual([{ kind: 'info', title: 'Posible incidente en iBuilder', message: 'Ingreso y App Onsite, desde las 09:12. Revisa el borrador.' }]);
+  });
+
+  it('counts them when several arrive at once', async () => {
+    expect(await poppedUp([drafted('a1'), drafted('a2')])).toEqual([{ kind: 'info', title: undefined, message: 'Tienes 2 avisos nuevos' }]);
   });
 });

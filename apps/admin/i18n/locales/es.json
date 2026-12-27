@@ -1872,7 +1872,8 @@
         "other": "Novedad en {number}",
         "CUSTOMER_FIELDS_CHANGED": "El cliente cambió los campos de {number}",
         "SUBSCRIPTION_TICKET": "Ticket {number} de lo que sigues",
-        "MAINTENANCE_DUE": "Llegó la hora de una mantención"
+        "MAINTENANCE_DUE": "Llegó la hora de una mantención",
+        "INCIDENT_DRAFTED": "Posible incidente: revisa el borrador"
       },
       "bouncedWith": "Una respuesta de {number} no se entregó: {reason}",
       "lowRatingWith": "Calificación baja de satisfacción ({rating}) en {number}",
@@ -1885,6 +1886,18 @@
       "maintenance": {
         "START": "Llegó la hora de «{title}»: pásala a «En curso» cuando empiece",
         "END": "Llegó la hora de terminar «{title}»: pásala a «Terminada» o cambia su horario"
+      },
+      "incident": {
+        "in": "Posible incidente en {components}: revisa el borrador",
+        "inGroups": "Posible incidente en {components}, de {groups}: revisa el borrador",
+        "noComponent": "Posible incidente, sin componente todavía: revisa el borrador",
+        "popup": {
+          "title": "Posible incidente",
+          "titleIn": "Posible incidente en {groups}",
+          "noComponent": "Sin componente todavía",
+          "sinceTime": "{what}, desde las {time}. Revisa el borrador.",
+          "sinceDate": "{what}, desde el {date}. Revisa el borrador."
+        }
       },
       "avatarRemoved": {
         "INAPPROPRIATE": "Un administrador quitó tu imagen de perfil por contenido inapropiado",
@@ -7939,6 +7952,7 @@
         "INTERNAL_REQUEST_RESOLVED": "Se resolvió una solicitud interna",
         "INTERNAL_REQUEST_REPLIED": "Respondieron una solicitud interna",
         "INTERNAL_REQUEST_ORIGIN_ENDED": "Terminó el ticket de origen de una solicitud",
+        "INCIDENT_DRAFTED": "Posible incidente avisado por una alerta",
         "MAINTENANCE_DUE": "Llegó la hora de una mantención",
         "AGENT_RENAMED": "Cambió tu nombre visible",
         "AGENT_AVATAR_REMOVED": "Un administrador quitó tu imagen",

@@ -109,11 +109,14 @@ describe('the notifications card', () => {
   });
 });
 
-// ADR-0173 §2: the hour of a maintenance can be silenced like any other notice, and has a name in the list.
-describe('the notice of a maintenance in the profile', () => {
-  it('is offered on by default, before the notices about the agent', () => {
-    expect(notificationRows(undefined).find((row) => row.kind === 'MAINTENANCE_DUE')).toEqual({ kind: 'MAINTENANCE_DUE', locked: false, alerts: true });
-    expect(PROFILE_NOTIFICATION_KINDS.slice(-3)).toEqual(['MAINTENANCE_DUE', 'AGENT_RENAMED', 'AGENT_AVATAR_REMOVED']);
+// ADR-0173 §2, §6: the hour of a maintenance and the draft of an alert can be silenced like any other notice.
+describe('the notices of Shirase in the profile', () => {
+  it.each(['INCIDENT_DRAFTED', 'MAINTENANCE_DUE'])('offers %s on by default', (kind) => {
+    expect(notificationRows(undefined).find((row) => row.kind === kind)).toEqual({ kind, locked: false, alerts: true });
+  });
+
+  it('puts them before the notices about the agent, a possible incident first', () => {
+    expect(PROFILE_NOTIFICATION_KINDS.slice(-4)).toEqual(['INCIDENT_DRAFTED', 'MAINTENANCE_DUE', 'AGENT_RENAMED', 'AGENT_AVATAR_REMOVED']);
   });
 });
 

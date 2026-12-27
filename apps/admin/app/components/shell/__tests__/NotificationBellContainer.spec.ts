@@ -61,8 +61,11 @@ describe('the bell container', () => {
     expect(wrapper.get('[data-open]').attributes('data-open')).toBe('false');
   });
 
-  it('opens the bulletin of a maintenance whose hour came, marked read at the account endpoint too', async () => {
-    mine.notices.value = [{ id: 'a2', kind: 'MAINTENANCE_DUE', createdAt: '2026-11-07T11:00:00.000Z', readAt: null, maintenance: { bulletinId: 'b1', title: 'Mantención de documentos', moment: 'START' } }];
+  it.each([
+    ['a maintenance whose hour came', { kind: 'MAINTENANCE_DUE', maintenance: { bulletinId: 'b1', title: 'Mantención de documentos', moment: 'START' } }],
+    ['a possible incident', { kind: 'INCIDENT_DRAFTED', incident: { bulletinId: 'b1', components: { names: ['Ingreso'], more: 0 }, groups: { names: ['iBuilder'], more: 0 }, since: '2026-11-07T10:58:00.000Z' } }],
+  ])('opens the bulletin of %s, marked read at the account endpoint too', async (_what, notice) => {
+    mine.notices.value = [{ id: 'a2', createdAt: '2026-11-07T11:00:00.000Z', readAt: null, ...notice }];
     const wrapper = await choose('a2');
     expect(mine.markRead).toHaveBeenCalledWith('a2');
     expect(navigateTo).toHaveBeenCalledWith('/shirase/bulletins/b1');
