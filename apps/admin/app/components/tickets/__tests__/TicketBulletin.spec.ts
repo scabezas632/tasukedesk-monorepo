@@ -26,19 +26,14 @@ afterEach(() => {
 });
 
 describe('the tag of the header', () => {
-  const make = async (read?: Bulletin) => {
-    if (read !== undefined) answers['/api/bulletins/b1'] = read;
-    const wrapper = mount(TicketBulletinTag, { props: { bulletinId: 'b1' }, global: { stubs: { NuxtLink } } });
-    await flushPromises();
-    return wrapper;
-  };
+  const make = (read?: Bulletin) => mount(TicketBulletinTag, { props: { bulletinId: 'b1', bulletin: read }, global: { stubs: { NuxtLink } } });
 
   it.each([
     ['an open incident by its worst impact', bulletin(), 'octagon-x'],
     ['a maintenance by the wrench', maintenanceBulletin(), 'wrench'],
     ['a closed one by the check', bulletin({ closedAt: '2026-12-26T10:30:00.000Z' }), 'check'],
-  ])('is a link to the bulletin, %s', async (_, read, icon) => {
-    const wrapper = await make(read);
+  ])('is a link to the bulletin, %s', (_, read, icon) => {
+    const wrapper = make(read);
     const link = wrapper.get('a');
     expect(link.attributes('href')).toBe('/shirase/bulletins/b1');
     expect(link.text()).toContain(read.title);
@@ -46,18 +41,10 @@ describe('the tag of the header', () => {
     expect(wrapper.findAllComponents(UiIcon).map((found) => (found.props() as { name: string }).name)).toContain(icon);
   });
 
-  it('says «Comunicado» and still opens it when it cannot be read', async () => {
-    const wrapper = await make();
+  it('says «Comunicado» and still opens it when it cannot be read', () => {
+    const wrapper = make();
     expect(wrapper.get('a').text()).toBe('Comunicado');
     expect(wrapper.get('a').attributes('href')).toBe('/shirase/bulletins/b1');
-  });
-
-  it('reads the other one when the ticket changes it', async () => {
-    const wrapper = await make(bulletin());
-    answers['/api/bulletins/b2'] = bulletin({ id: 'b2', title: 'Otro' });
-    await wrapper.setProps({ bulletinId: 'b2' });
-    await flushPromises();
-    expect(wrapper.text()).toContain('Otro');
   });
 });
 

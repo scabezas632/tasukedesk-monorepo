@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, useId, useTemplateRef, watch } from 'vue';
 import { zoneOption } from '../../utils/format';
-import type { AgentMe, AgentTicketView, CommonReply, CommonReplySent, Escalation, RelatedTicket, ReplySettings } from '@tasuke/sdk';
+import type { AgentMe, AgentTicketView, CommonReply, CommonReplySent, Escalation, RelatedTicket, ReplySettings, TicketList, TicketListItem } from '@tasuke/sdk';
 import { startPolling } from '../../composables/usePolling';
 import { useNow } from '../../composables/useNow';
-import { COMMON_REPLIES_URL, canUndoCommonReply, commonReplyErrorKey, commonReplyUrl, defaultSelection, escalationRecipientsOf, isSelectable, isSettled, outcomeOf, recipientsOf, skipReasonKey } from '../../utils/common-replies';
-import type { Recipient } from '../../utils/common-replies';
+import { COMMON_REPLIES_URL, canUndoCommonReply, commonReplyErrorKey, commonReplyUrl, defaultSelection, escalationRecipientsOf, isSelectable, isSettled, linkedRecipientsOf, outcomeOf, recipientsOf, skipReasonKey } from '../../utils/common-replies';
+import type { LinkedGroup, Recipient } from '../../utils/common-replies';
 import { secondsUntil } from '../../utils/delivery';
 import type { Lookup } from '../../utils/directory';
 import { problemCode, problemReason } from '../../utils/problem';
@@ -36,10 +36,15 @@ import MessageMarkdown from './MessageMarkdown.vue';
  *
  * With `escalation` instead of `origin` it is «Responder a todos los tickets» of the escalation page: the group is the tickets linked to the escalation, read again when it opens; the
  * first one is the origin ticket the files are uploaded to (the API's).
+ *
+ * With `bulletin` it goes to the tickets of a product linked to that bulletin of Shirase (ADR-0173 §5): from the ticket in `origin`, which goes first, or from the page of the bulletin,
+ * which has none and leaves the files on the oldest. There may be more than a send takes, so they are read by batches from the oldest: the ones answered stay open, and nothing else
+ * tells them apart.
  */
-const props = withDefaults(defineProps<{ open: boolean; origin?: AgentTicketView; escalation?: Escalation; me: AgentMe; lookup: Lookup; productName?: string }>(), {
+const props = withDefaults(defineProps<{ open: boolean; origin?: AgentTicketView; escalation?: Escalation; bulletin?: LinkedGroup; me: AgentMe; lookup: Lookup; productName?: string }>(), {
   origin: undefined,
   escalation: undefined,
+  bulletin: undefined,
   productName: undefined,
 });
 /** `sent`: a common reply was sent from this ticket (its conversation has a new reply to read). */
@@ -66,33 +71,77 @@ const record = ref<CommonReply>();
 const phase = computed<'compose' | 'progress'>(() => (record.value === undefined ? 'compose' : 'progress'));
 let generation = 0;
 
-/** The first linked ticket of the escalation as last read: the API uploads the files there and the list labels it origin. */
-const escalationOrigin = ref<string>();
+/** The first ticket of a group that names none, as last read: the files are uploaded there, and an escalation labels it origin. */
+const firstRead = ref<string>();
 /** The group the reply goes to, as the API names it, and what the dialog needs of it: its product, its help desk and the ticket the files are uploaded to. */
 const source = computed(() => {
-  const { escalation, origin } = props;
+  const { escalation, bulletin, origin } = props;
   if (escalation !== undefined) {
-    const originTicketId = escalationOrigin.value ?? escalation.ticketIds[0] ?? '';
+    const originTicketId = firstRead.value ?? escalation.ticketIds[0] ?? '';
     return { group: { kind: 'ESCALATION' as const, escalationId: escalation.id }, productId: escalation.productId, ownerTeamId: escalation.ownerTeamId, originTicketId };
   }
-  if (origin === undefined) throw new Error('CommonReplyDialog needs an origin ticket or an escalation');
+  if (bulletin !== undefined) {
+    const originTicketId = origin?.id ?? firstRead.value ?? '';
+    return { group: { kind: 'BULLETIN' as const, bulletinId: bulletin.id, ticketId: originTicketId }, productId: bulletin.productId, ownerTeamId: bulletin.ownerTeamId, originTicketId };
+  }
+  if (origin === undefined) throw new Error('CommonReplyDialog needs an origin ticket, an escalation or a bulletin');
   return { group: { kind: 'RELATED' as const, ticketId: origin.id }, productId: origin.productId, ownerTeamId: origin.ownerTeamId, originTicketId: origin.id };
 });
-/** An escalation without linked tickets has nobody to reply to and no ticket to upload files to: the dialog says so and offers neither. */
+/** An escalation or a bulletin without linked tickets has nobody to reply to and no ticket to upload files to: the dialog says so and offers neither. */
 const hasGroup = computed(() => source.value.originTicketId !== '');
-const copy = computed(() => (props.escalation === undefined ? 'tickets.commonReply' : 'tickets.commonReply.escalation'));
+const copy = computed(() => {
+  if (props.bulletin !== undefined) return 'tickets.commonReply.bulletin';
+  return props.escalation === undefined ? 'tickets.commonReply' : 'tickets.commonReply.escalation';
+});
+/** What the words of a bulletin name. */
+const named = computed(() => ({ product: props.productName ?? '—', title: props.bulletin?.title ?? '' }));
 
-/** The tickets of the group, read now: the related tickets of the origin ticket, or the escalation again. */
-async function readGroup(): Promise<Recipient[]> {
-  const { escalation, origin } = props;
+interface ReadGroup {
+  readonly recipients: Recipient[];
+  /** What `firstRead` is from now on; none keeps it. */
+  readonly first?: string | undefined;
+  /** Where the next batch starts, when there is one. */
+  readonly next?: string | undefined;
+}
+
+/** What one send takes at most (ADR-0076 §4), and a page of the list of tickets. */
+const BATCH = 200;
+const PAGE = 100;
+/** Where each batch of the linked tickets starts, up to the one on screen, and where the next one does. */
+const batches = ref<(string | undefined)[]>([undefined]);
+const nextBatch = ref<string>();
+async function readLinked(bulletin: LinkedGroup, origin: AgentTicketView | undefined): Promise<ReadGroup> {
+  const start = batches.value.at(-1);
+  const leading = start === undefined && origin !== undefined ? recipientsOf(origin, []) : [];
+  const rows: TicketListItem[] = [];
+  let next = start;
+  let room = BATCH - leading.length;
+  do {
+    const query = new URLSearchParams({ bulletinId: bulletin.id, productId: bulletin.productId, sort: 'oldest', limit: String(Math.min(PAGE, room)), ...(next === undefined ? {} : { cursor: next }) });
+    const page = await api<TicketList>(`/api/tickets?${query.toString()}`);
+    rows.push(...page.items);
+    room -= page.items.length;
+    next = page.nextCursor ?? undefined;
+  } while (next !== undefined && room > 0);
+  const recipients = [...leading, ...linkedRecipientsOf(rows).filter(({ id }) => id !== origin?.id)];
+  return { recipients, first: start === undefined ? (rows[0]?.id ?? '') : undefined, next };
+}
+function showBatch(starts: (string | undefined)[]): void {
+  batches.value = starts;
+  void load();
+}
+
+/** The tickets of the group, read now: the related tickets of the origin ticket, the escalation again, or the ones linked to the bulletin. */
+async function readGroup(): Promise<ReadGroup> {
+  const { escalation, bulletin, origin } = props;
+  if (bulletin !== undefined) return readLinked(bulletin, origin);
   if (escalation !== undefined) {
     const fresh = await api<Escalation>(`/api/escalations/${encodeURIComponent(escalation.id)}`);
-    escalationOrigin.value = fresh.ticketIds[0] ?? '';
-    return escalationRecipientsOf(fresh);
+    return { recipients: escalationRecipientsOf(fresh), first: fresh.ticketIds[0] ?? '' };
   }
-  if (origin === undefined) return [];
+  if (origin === undefined) return { recipients: [] };
   const related = await api<{ items?: RelatedTicket[] } | undefined>(relatedTicketsUrl(origin.id));
-  return recipientsOf(origin, related?.items ?? []);
+  return { recipients: recipientsOf(origin, related?.items ?? []) };
 }
 
 async function load(): Promise<void> {
@@ -104,7 +153,9 @@ async function load(): Promise<void> {
       api<ReplySettings>(`/api/products/${encodeURIComponent(source.value.productId)}/reply-settings`).catch(() => undefined), // the preview is a courtesy: the list still opens without it
     ]);
     if (mine !== generation) return;
-    recipients.value = group;
+    recipients.value = group.recipients;
+    firstRead.value = group.first ?? firstRead.value;
+    nextBatch.value = group.next;
     selected.value = defaultSelection(recipients.value);
     settings.value = replySettings;
     status.value = 'ready';
@@ -114,7 +165,6 @@ async function load(): Promise<void> {
     status.value = 'error';
   }
 }
-
 
 const isChecked = (ticketId: string): boolean => selected.value.includes(ticketId);
 function toggle(ticketId: string, checked: boolean): void {
@@ -262,7 +312,7 @@ watch(
     errorKey.value = undefined;
     field.value?.clear();
     picker.value?.clear();
-    void load();
+    showBatch([undefined]);
   },
   { immediate: true },
 );
@@ -304,7 +354,7 @@ const recipientLabel = (recipient: Recipient): string =>
       @submit.prevent="send"
     >
       <p class="common__muted">
-        {{ t(`${copy}.guidance`) }}
+        {{ t(`${copy}.guidance`, named) }}
       </p>
       <UiState
         v-if="status === 'loading'"
@@ -329,7 +379,7 @@ const recipientLabel = (recipient: Recipient): string =>
         v-else-if="!hasGroup"
         kind="empty"
         compact
-        :title="t(`${copy}.empty`)"
+        :title="t(`${copy}.empty`, named)"
       />
       <fieldset
         v-else
@@ -361,6 +411,33 @@ const recipientLabel = (recipient: Recipient): string =>
           >{{ t(`tickets.commonReply.reason.${recipient.state}`) }}</span>
         </div>
       </fieldset>
+      <div
+        v-if="status === 'ready' && (nextBatch !== undefined || batches.length > 1)"
+        class="common__batch"
+        data-part="common-reply-batch"
+      >
+        <p class="common__muted">
+          {{ t('tickets.commonReply.bulletin.batch', { count: BATCH }) }}
+        </p>
+        <UiButton
+          v-if="batches.length > 1"
+          variant="quiet"
+          data-part="batch-previous"
+          :disabled="busy"
+          @click="showBatch(batches.slice(0, -1))"
+        >
+          {{ t('tickets.commonReply.bulletin.previous') }}
+        </UiButton>
+        <UiButton
+          v-if="nextBatch !== undefined"
+          variant="quiet"
+          data-part="batch-next"
+          :disabled="busy"
+          @click="showBatch([...batches, nextBatch])"
+        >
+          {{ t('tickets.commonReply.bulletin.next') }}
+        </UiButton>
+      </div>
       <template v-if="hasGroup">
       <span
         :id="`${id}-body`"
@@ -583,6 +660,13 @@ const recipientLabel = (recipient: Recipient): string =>
   background: var(--blocked-bg);
   border: 1px dashed var(--color-line-strong);
   border-radius: var(--radius-sm);
+}
+
+.common__batch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-2);
 }
 
 .common__label {

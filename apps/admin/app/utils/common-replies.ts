@@ -1,4 +1,4 @@
-import type { CommonReply, CommonReplyTicket, Escalation } from '@tasuke/sdk';
+import type { CommonReply, CommonReplyTicket, Escalation, TicketListItem } from '@tasuke/sdk';
 import { problemMessageKey } from './problem';
 import { bodyReasonKey } from './rich-text';
 
@@ -63,6 +63,21 @@ export function escalationRecipientsOf(escalation: Pick<Escalation, 'ticketIds' 
     return [{ id: row.id, number: row.number, subject: row.subject, statusCategory: row.statusCategory, state: stateOf(row), origin: row.id === originId }];
   });
 }
+
+/** The tickets of one product linked to a bulletin (ADR-0173 §5), as its common reply names them: one goes out by product, from the help desk that attends it. */
+export interface LinkedGroup {
+  readonly id: string;
+  readonly title: string;
+  readonly productId: string;
+  readonly ownerTeamId: string;
+}
+
+/** The group of «Responder a los vinculados al comunicado», as the list of tickets gives them: it has no discarded one. */
+export const linkedRecipientsOf = (tickets: readonly TicketListItem[]): Recipient[] =>
+  tickets.map(({ id, number, subject, excerpt, statusCategory }) => {
+    const row: GroupTicket = { id, number, subject: subject ?? (excerpt || null), statusCategory, discard: null };
+    return { id, number, subject: row.subject, statusCategory, state: stateOf(row), origin: false };
+  });
 
 /** The tickets checked when the dialog opens: every open one; a solved one only when the agent checks it. */
 export const defaultSelection = (recipients: readonly Recipient[]): string[] => recipients.filter((recipient) => recipient.state === 'open').map((recipient) => recipient.id);

@@ -43,6 +43,7 @@ export const bulletin = (over: Partial<Bulletin> = {}): Bulletin => {
     companies: companyCount === null ? null : [],
     draftText: null,
     canSeeAffected: false,
+    linkedProducts: [],
     updates: [
       { id: 'u1', stage: 'INVESTIGATING', text: 'Estamos buscando la causa.', at: '2026-12-26T09:13:00.000Z', author: person, editedAt: '2026-12-26T09:20:00.000Z' },
       { id: 'u2', stage: 'IDENTIFIED', text: 'Encontramos la causa.', at: '2026-12-26T10:00:00.000Z', author: person, editedAt: null },

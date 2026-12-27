@@ -1,34 +1,16 @@
 <script setup lang="ts">
-import { computed, shallowRef, watch } from 'vue';
+import { computed } from 'vue';
 import type { Bulletin } from '@tasuke/sdk';
 import { bulletinIcon, bulletinPath, worstImpact } from '../../utils/bulletins';
 import UiIcon from '../ui/UiIcon.vue';
 
-/** ADR-0173 §5: the bulletin of a ticket under its customer, all of it a link. It is read by its id; unread, it still opens. */
-const props = defineProps<{ bulletinId: string }>();
+/** ADR-0173 §5: the bulletin of a ticket under its customer, all of it a link. One that could not be read still opens. */
+const props = defineProps<{ bulletinId: string; bulletin: Bulletin | undefined }>();
 const { t } = useI18n();
-const api = useApi();
 
-const bulletin = shallowRef<Bulletin>();
-watch(
-  () => props.bulletinId,
-  async (id) => {
-    bulletin.value = undefined;
-    try {
-      const read = await api<Bulletin>(`/api/bulletins/${encodeURIComponent(id)}`);
-      if (id === props.bulletinId) bulletin.value = read;
-    } catch {
-      // The tag says «Comunicado» and its page says why it cannot be read.
-    }
-  },
-  { immediate: true },
-);
-const title = computed(() => bulletin.value?.title ?? t('shirase.bulletins.tag.name'));
+const title = computed(() => props.bulletin?.title ?? t('shirase.bulletins.tag.name'));
 /** The colour of the mark of an open incident; the icon and the words carry it too. */
-const tone = computed(() => {
-  const read = bulletin.value;
-  return read === undefined || read.closedAt !== null ? undefined : worstImpact(read.components)?.toLowerCase();
-});
+const tone = computed(() => (props.bulletin?.closedAt === null ? worstImpact(props.bulletin.components)?.toLowerCase() : undefined));
 </script>
 
 <template>

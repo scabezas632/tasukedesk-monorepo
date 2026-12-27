@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, useTemplateRef, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useId, useTemplateRef, watch } from 'vue';
 import type { AgentMe, Attachment, ChangeTicketParticipantsRequest, CommonReply, MessageBodyFormat, ReplyCopyChange, ReplySettings, TicketDependency, TicketDependencyOrigin, TicketParticipants } from '@tasuke/sdk';
 import type { Lookup } from '../../utils/directory';
 import { UNKNOWN, cellText } from '../../utils/directory';
@@ -29,10 +29,12 @@ import NoteComposer from './NoteComposer.vue';
 import AddressBounceNotice from './AddressBounceNotice.vue';
 import ReplyComposer from './ReplyComposer.vue';
 import { commonReplyUrl } from '../../utils/common-replies';
+import type { LinkedGroup } from '../../utils/common-replies';
 import { awaitsDelivery } from '../../utils/delivery';
 import { useAutomationRuleNames } from '../../composables/useAutomationRuleNames';
 import { useNow } from '../../composables/useNow';
 import { useTicketArticleReadings } from '../../composables/useTicketArticleReadings';
+import { useTicketBulletin } from '../../composables/useTicketBulletin';
 import { usePolling } from '../../composables/usePolling';
 import { TICKET_POLL_INTERVAL_MS, ticketPollStep } from '../../utils/ticket-polling';
 import TicketActions from './TicketActions.vue';
@@ -166,8 +168,8 @@ async function linkCompany(companyId: string | null, includeOthers: boolean): Pr
 }
 /** Changing the topic of the open ticket (ADR-0042): the dialog belongs to the ticket it was opened on, and keeps the reason of a refusal until it is opened again. */
 const changingTopic = ref(false);
-/** «Responder a los relacionados» (ADR-0076 §8): the dialog belongs to the ticket it was opened on. */
-const replyingRelated = ref(false);
+/** «Responder a los relacionados» (ADR-0076 §8), or to the ones linked to its bulletin (ADR-0173 §5): the dialog belongs to the ticket, and to the group, it was opened on. */
+const replyingTo = shallowRef<{ readonly bulletin?: LinkedGroup | undefined }>();
 const topicFailure = ref<string>();
 const openTopic = (): void => {
   topicFailure.value = undefined;
@@ -264,7 +266,7 @@ watch(
     changingTopic.value = false;
     changingTags.value = false;
     linkingBulletin.value = false;
-    replyingRelated.value = false;
+    replyingTo.value = undefined;
     countRequest += 1; // an answer still on its way belongs to the ticket before
     otherOpenCount.value = undefined;
     otherOpenCountFailed.value = false;
@@ -520,7 +522,16 @@ const relationChanged = (): void => {
  * «Responder a los relacionados» (ADR-0076 §3, §8): the owner help desk, on a ticket that takes replies and has related tickets. The dialog reads the group again when it opens, so the
  * list it shows is the one the API checks. A common reply that was sent or undone puts a reply in this ticket's conversation: it is read again, and the countdown of the ticket follows it.
  */
-const canReplyRelated = computed(() => relatedCount.value > 0 && capabilities.value !== undefined && (capabilities.value.reply || capabilities.value.replyLocked));
+const takesReplies = computed(() => capabilities.value !== undefined && (capabilities.value.reply || capabilities.value.replyLocked));
+const canReplyRelated = computed(() => relatedCount.value > 0 && takesReplies.value);
+/** «Responder a los vinculados al comunicado» (ADR-0173 §5), offered as the related ones are: when its bulletin has more tickets of its product. */
+const bulletin = useTicketBulletin(() => ticket.value);
+const linkedGroup = computed<LinkedGroup | undefined>(() => {
+  if (ticket.value === undefined || bulletin.value === undefined || !takesReplies.value) return undefined;
+  const { productId, ownerTeamId } = ticket.value;
+  const linked = bulletin.value.linkedProducts.find((product) => product.productId === productId)?.count ?? 0;
+  return linked > 1 ? { id: bulletin.value.id, title: bulletin.value.title, productId, ownerTeamId } : undefined;
+});
 const { productList } = useWorkspace();
 const productName = computed(() => productList.value.find((product) => product.id === ticket.value?.productId)?.name);
 /**
@@ -816,7 +827,9 @@ const onTouchEnd = (event: TouchEvent): void => {
         @link="escalations?.openLink()"
         @relate="related?.openRelate()"
         :can-open-internal-request="canOpenRequest"
-        @reply-related="replyingRelated = true"
+        @reply-related="replyingTo = {}"
+        :can-reply-linked="linkedGroup !== undefined"
+        @reply-linked="replyingTo = { bulletin: linkedGroup }"
         @open-internal-request="internalRequests?.openRequest()"
         :can-move="canMove"
         @move="openMove"
@@ -938,6 +951,7 @@ const onTouchEnd = (event: TouchEvent): void => {
         :can-link-company="capabilities.linkCompany"
         :product-zone="productZone"
         :participants="participants"
+        :bulletin="bulletin"
         @change-subject="changeSubject"
         @link-company="openCompanyLink"
         @add-copy="(addresses) => changeCopy({ add: addresses })"
@@ -1251,15 +1265,16 @@ const onTouchEnd = (event: TouchEvent): void => {
       </div>
       </div>
       <CommonReplyDialog
-        v-if="replyingRelated"
+        v-if="replyingTo"
         :key="`common-reply-${ticketId}`"
         open
         :origin="ticket"
+        :bulletin="replyingTo.bulletin"
         :me="me"
         :lookup="lookup"
         :product-name="productName"
         @sent="commonReplySent"
-        @close="replyingRelated = false"
+        @close="replyingTo = undefined"
       />
       <MoveToProductDialog
         :key="`move-${ticketId}`"

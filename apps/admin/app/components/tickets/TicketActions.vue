@@ -34,8 +34,10 @@ const props = withDefaults(
     canLinkBulletin?: boolean;
     /** «Quitar del comunicado»: the owner help desk, while the ticket has one. */
     canUnlinkBulletin?: boolean;
+    /** «Responder a los vinculados al comunicado»: the owner help desk, on a ticket that takes replies, when its bulletin has more of its product. */
+    canReplyLinked?: boolean;
   }>(),
-  { canLink: false, canRelate: false, canReplyRelated: false, canOpenInternalRequest: false, canMove: false, canLinkBulletin: false, canUnlinkBulletin: false },
+  { canLink: false, canRelate: false, canReplyRelated: false, canOpenInternalRequest: false, canMove: false, canLinkBulletin: false, canUnlinkBulletin: false, canReplyLinked: false },
 );
 const emit = defineEmits<{
   discard: [reason: 'SPAM' | 'AUTOMATED' | 'NOT_SUPPORT'];
@@ -44,6 +46,7 @@ const emit = defineEmits<{
   link: [];
   relate: [];
   'reply-related': [];
+  'reply-linked': [];
   'open-internal-request': [];
   move: [];
   'link-bulletin': [];
@@ -63,7 +66,7 @@ const canRestoreNow = computed(
   () => props.capabilities.restore && props.ticket.discard !== null && props.ticket.discard.reason !== 'MOVED' && !restoreDeadline(props.ticket.discard.discardedAt, props.now).expired,
 );
 /** The menu is there only when it holds something: on a phone the bar keeps its room for the way back and the arrows. */
-const hasMore = computed(() => props.canLink || props.canRelate || props.canReplyRelated || props.canOpenInternalRequest || props.canMove || props.canLinkBulletin || props.canUnlinkBulletin || props.capabilities.discard || props.capabilities.surveySuppress || canRestoreNow.value);
+const hasMore = computed(() => props.canLink || props.canRelate || props.canReplyRelated || props.canOpenInternalRequest || props.canMove || props.canLinkBulletin || props.canUnlinkBulletin || props.canReplyLinked || props.capabilities.discard || props.capabilities.surveySuppress || canRestoreNow.value);
 
 function askDiscard(close: () => void): void {
   close();
@@ -83,6 +86,11 @@ function askRelate(close: () => void): void {
 function askReplyRelated(close: () => void): void {
   close();
   emit('reply-related');
+}
+
+function askReplyLinked(close: () => void): void {
+  close();
+  emit('reply-linked');
 }
 
 function askInternalRequest(close: () => void): void {
@@ -200,6 +208,15 @@ function cancelDiscard(): void {
             @click="askReplyRelated(close)"
           >
             {{ t('tickets.related.replyAll') }}
+          </UiButton>
+          <UiButton
+            v-if="canReplyLinked"
+            variant="quiet"
+            data-part="reply-linked"
+            :disabled="busy"
+            @click="askReplyLinked(close)"
+          >
+            {{ t('tickets.commonReply.bulletin.title') }}
           </UiButton>
           <UiButton
             v-if="canOpenInternalRequest"

@@ -2,7 +2,7 @@
 import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Mock } from 'vitest';
-import type { AgentMe, WorkflowVersion } from '@tasuke/sdk';
+import type { AgentMe, BulletinLinkedProduct, WorkflowVersion } from '@tasuke/sdk';
 import es from '../../../../i18n/locales/es.json';
 import { createTicketCache } from '../../../utils/ticket-cache';
 import { toasts } from '../../../utils/toasts';
@@ -57,6 +57,8 @@ let undoneCopy: Record<string, unknown> | undefined;
 let replyRefusal: Error | undefined;
 /** ADR-0145 §8: the language the product writes to its customers in, or the failure of reading it. */
 let customerLanguage: 'es' | 'en' | Error = 'es';
+/** How many tickets of each product are linked to the bulletin `b1` (ADR-0173 §5). */
+let linkedProducts: BulletinLinkedProduct[];
 /** When set, the read of that language waits for it. */
 let holdLanguage: Promise<void> | undefined;
 /** When set, a change of status without the confirmation is refused for these open dependencies (ADR-0110 §3). */
@@ -89,6 +91,7 @@ function installApi(): void {
   participantsOnServer = { count: 0, participants: [] };
   participantsChange = undefined;
   undoneCopy = undefined;
+  linkedProducts = [];
   replyRefusal = undefined;
   customerLanguage = 'es';
   holdLanguage = undefined;
@@ -110,7 +113,7 @@ function installApi(): void {
       return Promise.reject(Object.assign(new Error('refused'), { data: { data: { code: 'TICKET_HAS_OPEN_DEPENDENCIES', openDependencies: openOnServer } } }));
     }
     if (url === '/api/bulletins') return Promise.resolve({ open: [bulletinSummary()], drafts: [], closedCount: 0 });
-    if (url === '/api/bulletins/b1') return Promise.resolve(bulletinRead());
+    if (url === '/api/bulletins/b1') return Promise.resolve(bulletinRead({ linkedProducts }));
     if (url.endsWith('/bulletin') && options?.method === 'PUT') {
       if (failing.bulletin !== undefined) return Promise.reject(failing.bulletin);
       const id = url.split('/')[3] ?? '';
@@ -2387,5 +2390,31 @@ describe('the bulletin of the ticket (ADR-0173 §5)', () => {
     await choose(linked, 'unlink-bulletin');
     expect(toasts.value.map((toast) => toast.kind)).toEqual(['error']);
     linked.unmount();
+  });
+
+  it('answers from the ticket the ones of its product linked to the same bulletin', async () => {
+    changedOnServer = { tk1: { bulletinId: 'b1' } };
+    linkedProducts = [{ productId: 'p', productName: 'Portal de obras', count: 3, openCount: 2 }];
+    const wrapper = mountDetail('tk1');
+    await flushPromises();
+    await choose(wrapper, 'reply-linked');
+    expect(wrapper.getComponent(CommonReplyDialog).props()).toMatchObject({
+      origin: { id: 'tk1' },
+      bulletin: { id: 'b1', title: 'No se puede ingresar a iBuilder', productId: 'p', ownerTeamId: ticket().ownerTeamId },
+    });
+    wrapper.unmount();
+  });
+
+  it.each([
+    ['when it is the only one of its product', me, [{ productId: 'p', productName: 'Portal de obras', count: 1, openCount: 1 }, { productId: 'p2', productName: 'Agenda', count: 4, openCount: 4 }]],
+    ['to who is not in its help desk', { ...me, teamIds: [] }, [{ productId: 'p', productName: 'Portal de obras', count: 3, openCount: 3 }]],
+  ])('does not offer it %s', async (_, agent, products) => {
+    changedOnServer = { tk1: { bulletinId: 'b1', productAccess: true } };
+    linkedProducts = products;
+    const wrapper = mountDetail('tk1', agent);
+    await flushPromises();
+    expect(wrapper.get('[data-part="ticket-bulletin"]').text()).toContain('No se puede ingresar a iBuilder');
+    expect(wrapper.getComponent(TicketActions).props('canReplyLinked')).toBe(false);
+    wrapper.unmount();
   });
 });

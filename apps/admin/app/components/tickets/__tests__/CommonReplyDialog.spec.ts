@@ -2,11 +2,12 @@
 import { flushPromises, mount } from '@vue/test-utils';
 import type { Editor } from '@tiptap/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { AgentMe, CommonReply, CommonReplyTicket, Escalation, RelatedTicket } from '@tasuke/sdk';
+import type { AgentMe, CommonReply, CommonReplyTicket, Escalation, RelatedTicket, TicketListItem } from '@tasuke/sdk';
 import { escalation as anEscalation } from '../../escalations/__tests__/fixtures';
 import es from '../../../../i18n/locales/es.json';
 import { contentOfPlainText } from '../../../utils/rich-text';
 import RichTextEditor from '../../editor/RichTextEditor.vue';
+import AttachmentPicker from '../AttachmentPicker.vue';
 import CommonReplyDialog from '../CommonReplyDialog.vue';
 import { lookup, ticket } from './fixtures';
 
@@ -43,7 +44,10 @@ let progressRead: (() => Promise<CommonReply>) | undefined;
 /** The escalation as the API answers it when the dialog reads it again (ADR-0076 §3: «Responder a todos los tickets»). */
 let escalationRead: Escalation;
 let sendAnswer: (() => Promise<unknown>) | undefined;
+/** The tickets linked to the bulletin, the oldest first, as the list of tickets gives them: 100 by page. */
+let linkedItems: TicketListItem[];
 beforeEach(() => {
+  linkedItems = [];
   escalationRead = anEscalation({
     ownerTeamId: 'team1',
     originTicketId: 'tk7',
@@ -68,6 +72,11 @@ beforeEach(() => {
     calls.push({ url, method, ...(options?.body === undefined ? {} : { body: options.body }) });
     if (url.endsWith('/related-tickets')) return Promise.resolve({ items: relatedItems });
     if (url === '/api/escalations/e1') return Promise.resolve(escalationRead);
+    if (url.startsWith('/api/tickets?')) {
+      const query = new URL(url, 'http://panel').searchParams;
+      const [from, limit] = [Number(query.get('cursor') ?? 0), Number(query.get('limit'))];
+      return Promise.resolve({ items: linkedItems.slice(from, from + limit), nextCursor: from + limit < linkedItems.length ? String(from + limit) : null });
+    }
     if (url.endsWith('/reply-settings')) return Promise.resolve({ customerLanguage: 'es', quoteMode: 'NONE', senderName: 'AGENT_AND_PRODUCT', ...settings });
     if (url === '/api/common-replies') return sendAnswer?.() ?? Promise.resolve({ id: 'cr1' });
     if (url.endsWith('/cancel')) return Promise.resolve(cancelled);
@@ -415,5 +424,93 @@ describe('«Responder a todos los tickets» of an escalation (ADR-0076 §3, §8)
     await send(wrapper);
     expect(calls.find((call) => call.method === 'POST')).toEqual({ url: '/api/common-replies', method: 'POST', body: { group: { kind: 'ESCALATION', escalationId: 'e1' }, ticketIds: ['tk7', 'tk11'], body: 'Ya está resuelto' } });
     wrapper.unmount();
+  });
+});
+
+// ADR-0173 §5: «La respuesta común suma un grupo: los tickets de un producto vinculados a un comunicado.»
+describe('a common reply to the tickets of a product linked to a bulletin', () => {
+  const words = es.tickets.commonReply.bulletin;
+  const bulletin = { id: 'b1', title: 'No se puede ingresar a iBuilder', productId: 'p', ownerTeamId: 'team1' };
+  const linked = (id: string, over: Partial<TicketListItem> = {}) => ({ id, number: `IBU-${id}`, subject: `Asunto ${id}`, excerpt: 'x', productId: 'p', statusCategory: 'OPEN', ...over }) as TicketListItem;
+  const many = (count: number) => Array.from({ length: count }, (_, index) => linked(`l${String(index + 1)}`));
+  const open = async (props: Record<string, unknown> = {}) => {
+    const wrapper = dialog({ origin: undefined, bulletin, ...props });
+    await flushPromises();
+    return wrapper;
+  };
+  const shown = (wrapper: Dialog) => wrapper.findAll('[data-recipient]').map((row) => row.attributes('data-recipient'));
+  const sent = () => calls.find((call) => call.method === 'POST')?.body as { group: unknown; ticketIds: string[]; body: string };
+  const go = async (wrapper: Dialog, part: string) => {
+    await wrapper.get(`[data-part="${part}"]`).trigger('click');
+    await flushPromises();
+  };
+
+  it('lists them from the oldest, says of which product and bulletin, and goes to the ones checked, with the files on the oldest', async () => {
+    linkedItems = [linked('l1'), linked('l2', { statusCategory: 'SOLVED' }), linked('l3', { statusCategory: 'CLOSED' }), linked('l4', { statusCategory: 'WAITING_CUSTOMER' })];
+    const wrapper = await open();
+    expect(calls.filter((call) => call.url.startsWith('/api/tickets')).map((call) => call.url)).toEqual(['/api/tickets?bulletinId=b1&productId=p&sort=oldest&limit=100']);
+    expect(wrapper.get('h2').text()).toBe(words.title);
+    expect(wrapper.text()).toContain('Reciben la respuesta los tickets de Portal de obras vinculados a «No se puede ingresar a iBuilder».');
+    expect(shown(wrapper)).toEqual(['l1', 'l2', 'l3', 'l4']);
+    expect(wrapper.text()).not.toContain(words.origin);
+    expect(wrapper.find('[data-part="common-reply-batch"]').exists()).toBe(false);
+    expect(wrapper.getComponent(AttachmentPicker).props('ticketId')).toBe('l1');
+    await send(wrapper);
+    expect(sent()).toEqual({ group: { kind: 'BULLETIN', bulletinId: 'b1', ticketId: 'l1' }, ticketIds: ['l1', 'l4'], body: 'Ya está resuelto' });
+    wrapper.unmount();
+  });
+
+  it('is written from the ticket it was opened from, which goes first', async () => {
+    linkedItems = [linked('l1'), linked('tk1'), linked('l2')];
+    const wrapper = await open({ origin: ticket({ statusCategory: 'OPEN' }) });
+    expect(shown(wrapper)).toEqual(['tk1', 'l1', 'l2']);
+    expect(wrapper.get('[data-recipient="tk1"]').text()).toContain(words.origin);
+    expect(wrapper.getComponent(AttachmentPicker).props('ticketId')).toBe('tk1');
+    await send(wrapper);
+    expect(sent()).toMatchObject({ group: { kind: 'BULLETIN', bulletinId: 'b1', ticketId: 'tk1' }, ticketIds: ['tk1', 'l1', 'l2'] });
+    wrapper.unmount();
+  });
+
+  it('has room for that ticket however many are older', async () => {
+    linkedItems = [...many(250), linked('tk1')];
+    const wrapper = await open({ origin: ticket({ statusCategory: 'OPEN' }) });
+    expect(shown(wrapper)).toEqual(['tk1', ...many(199).map((row) => row.id)]);
+    await go(wrapper, 'batch-next');
+    expect(shown(wrapper)).toEqual(many(250).slice(199).map((row) => row.id));
+    await send(wrapper);
+    expect(sent().group).toEqual({ kind: 'BULLETIN', bulletinId: 'b1', ticketId: 'tk1' });
+    wrapper.unmount();
+  });
+
+  it('says there is nobody to reply to when none is linked any more', async () => {
+    const wrapper = await open();
+    expect(wrapper.text()).toContain('Este comunicado ya no tiene tickets de Portal de obras vinculados: no hay a quién responder.');
+    expect(wrapper.find('[data-part="submit"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  // ADR-0173 §5: «hay hasta 200 por envío». The ones answered stay open, so a second send has to find the next ones by itself.
+  it('goes 200 at a time from the oldest, there and back, keeping the text and where the files are', async () => {
+    linkedItems = many(250);
+    const wrapper = await open();
+    expect(shown(wrapper)).toHaveLength(200);
+    expect(wrapper.get('[data-part="common-reply-batch"]').text()).toContain('Cada envío llega a 200 tickets como máximo.');
+    expect(wrapper.find('[data-part="batch-previous"]').exists()).toBe(false);
+    await write(wrapper, 'Ya está resuelto');
+
+    await go(wrapper, 'batch-next');
+    expect(shown(wrapper)).toEqual(many(250).slice(200).map((row) => row.id));
+    expect(wrapper.find('[data-part="batch-next"]').exists()).toBe(false);
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+    expect(sent()).toEqual({ group: { kind: 'BULLETIN', bulletinId: 'b1', ticketId: 'l1' }, ticketIds: many(250).slice(200).map((row) => row.id), body: 'Ya está resuelto' });
+    wrapper.unmount();
+
+    const again = await open();
+    await go(again, 'batch-next');
+    await go(again, 'batch-previous');
+    expect(shown(again)[0]).toBe('l1');
+    expect(shown(again)).toHaveLength(200);
+    again.unmount();
   });
 });

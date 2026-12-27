@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CommonReply, CommonReplyTicket } from '@tasuke/sdk';
-import { canUndoCommonReply, commonReplyErrorKey, defaultSelection, escalationRecipientsOf, isSettled, outcomeOf, recipientsOf, skipReasonKey } from '../common-replies';
+import { canUndoCommonReply, commonReplyErrorKey, defaultSelection, escalationRecipientsOf, isSettled, linkedRecipientsOf, outcomeOf, recipientsOf, skipReasonKey } from '../common-replies';
 
 const has = (keys: string[]) => (key: string): boolean => keys.includes(key);
 const origin = { id: 'tk1', number: 'IBU-1', subject: 'Caída', statusCategory: 'OPEN', discard: null } as const;
@@ -68,6 +68,15 @@ describe('who receives a common reply to the tickets of an escalation (ADR-0076 
       ['tk1', false],
       ['tk2', false],
     ]);
+  });
+});
+
+describe('who receives a common reply to the tickets of a bulletin (ADR-0173 §5)', () => {
+  const linked = (id: string, statusCategory: string, subject: string | null = 'Ingreso') => ({ id, number: `IBU-${id}`, subject, excerpt: 'No me deja entrar', statusCategory }) as never;
+
+  it('keeps the order they were read in, says what each is about, and labels none', () => {
+    const rows = linkedRecipientsOf([linked('tk1', 'SOLVED'), linked('tk2', 'NEW', null), linked('tk3', 'CLOSED')]);
+    expect(rows.map(({ id, subject, state, origin }) => [id, subject, state, origin])).toEqual([['tk1', 'Ingreso', 'solved', false], ['tk2', 'No me deja entrar', 'open', false], ['tk3', 'Ingreso', 'closed', false]]);
   });
 });
 

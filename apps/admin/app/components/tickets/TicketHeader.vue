@@ -3,7 +3,7 @@ import { computed, nextTick, ref, useId, useTemplateRef } from 'vue';
 import { formatDateTime } from '../../utils/format';
 import { slaBadge } from '../../utils/sla-badge';
 import { productZoneTime } from '../../utils/sla-zone';
-import type { AgentTicketView, TicketParticipants } from '@tasuke/sdk';
+import type { AgentTicketView, Bulletin, TicketParticipants } from '@tasuke/sdk';
 import { cellText } from '../../utils/directory';
 import { problemMessageKey } from '../../utils/problem';
 import type { Lookup } from '../../utils/directory';
@@ -35,8 +35,8 @@ import { SOURCE_ICONS } from '../../utils/ticket-source';
  * The row shows for such a ticket even without people, with only that action.
  */
 const props = withDefaults(
-  defineProps<{ ticket: AgentTicketView; lookup: Lookup; now: number; canEdit: boolean; saving: boolean; canLinkCompany?: boolean; productZone?: string | undefined; participants?: TicketParticipants | undefined }>(),
-  { canLinkCompany: false, productZone: undefined, participants: undefined },
+  defineProps<{ ticket: AgentTicketView; lookup: Lookup; now: number; canEdit: boolean; saving: boolean; canLinkCompany?: boolean; productZone?: string | undefined; participants?: TicketParticipants | undefined; bulletin?: Bulletin | undefined }>(),
+  { canLinkCompany: false, productZone: undefined, participants: undefined, bulletin: undefined },
 );
 const emit = defineEmits<{ 'change-subject': [subject: string | null]; 'link-company': []; 'add-copy': [addresses: string[]]; 'remove-copy': [address: string] }>();
 const { t, te, locale } = useI18n();
@@ -404,6 +404,7 @@ defineExpose({ settle, settleCopy });
         v-if="ticket.bulletinId"
         class="head__bulletin"
         :bulletin-id="ticket.bulletinId"
+        :bulletin="bulletin"
       />
       <ConfigDialog
         :open="removingCopy !== undefined"

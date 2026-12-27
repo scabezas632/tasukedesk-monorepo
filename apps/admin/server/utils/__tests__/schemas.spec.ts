@@ -285,6 +285,15 @@ describe('replies to the customer and their settings (ADR-0008, ADR-0048)', () =
     expect(() => commonReplyBody.parse({ ...request, body: 'x'.repeat(25_001) })).toThrow(ZodError);
   });
 
+  // ADR-0076 §3, ADR-0173 §5: a common reply goes to one of three groups, each with its own ids and nothing else.
+  it('takes the related tickets, those of an escalation and those of a bulletin, from one of them, as the group of a common reply', () => {
+    const request = { ticketIds: [ID], body: 'Hola' };
+    for (const group of [{ kind: 'RELATED', ticketId: ID }, { kind: 'ESCALATION', escalationId: ID }, { kind: 'BULLETIN', bulletinId: ID, ticketId: ID }]) {
+      expect(commonReplyBody.parse({ ...request, group })).toEqual({ ...request, group });
+    }
+    for (const group of [{ kind: 'BULLETIN', bulletinId: ID }, { kind: 'BULLETIN', ticketId: ID }, { kind: 'RELATED', ticketId: ID, bulletinId: ID }]) expect(() => commonReplyBody.parse({ ...request, group })).toThrow(ZodError);
+  });
+
   it('names a file of the signature by its product and its id', () => {
     expect(signatureFileParams.parse({ productId: ID, attachmentId: ID })).toEqual({ productId: ID, attachmentId: ID });
     expect(() => signatureFileParams.parse({ productId: ID, attachmentId: 'logo' })).toThrow(ZodError);

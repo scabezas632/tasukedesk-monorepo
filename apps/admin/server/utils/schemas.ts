@@ -738,12 +738,17 @@ export const dependencyParams = z.object({ id: uuid, dependentId: uuid });
 /** ADR-0110 §5: a file of the conversation of a request, by the origin ticket, the dependent ticket and the attachment. */
 export const dependencyAttachmentParams = dependencyParams.extend({ attachmentId: uuid });
 /**
- * ADR-0076 §7: a common reply names its group (a ticket and its related tickets, or the tickets of an escalation), the tickets chosen (200 at most), the text and the files uploaded to
- * the origin ticket; with a file the text may be empty, without one it may not. The API decides who may send it and which tickets take it; it is always public (golden rule 2).
+ * ADR-0076 §7: a common reply names its group (a ticket and its related tickets, the tickets of an escalation, or those of a ticket's product linked to its bulletin: ADR-0173 §5), the
+ * tickets chosen (200 at most), the text and the files uploaded to the origin ticket; with a file the text may be empty, without one it may not. The API decides who may send it and which
+ * tickets take it; it is always public (golden rule 2).
  */
 export const commonReplyBody = z
   .object({
-    group: z.discriminatedUnion('kind', [z.object({ kind: z.literal('RELATED'), ticketId: uuid }).strict(), z.object({ kind: z.literal('ESCALATION'), escalationId: uuid }).strict()]),
+    group: z.discriminatedUnion('kind', [
+      z.object({ kind: z.literal('RELATED'), ticketId: uuid }).strict(),
+      z.object({ kind: z.literal('ESCALATION'), escalationId: uuid }).strict(),
+      z.object({ kind: z.literal('BULLETIN'), bulletinId: uuid, ticketId: uuid }).strict(),
+    ]),
     ticketIds: z.array(uuid).min(1).max(200),
     /** ADR-0087 §3: markdown of the subset, written in the panel's editor; the API checks it and its references. */
     body: z.string().max(MAX_MARKDOWN_MESSAGE_BODY),

@@ -321,6 +321,15 @@ describe('the bulletin of the ticket in the menu', () => {
     expect(wrapper.get('[data-part="unlink-bulletin"]').text()).toBe('Quitar del comunicado');
     await wrapper.get('[data-part="unlink-bulletin"]').trigger('click');
     expect(wrapper.emitted('unlink-bulletin')).toHaveLength(1);
+    expect(wrapper.find('[data-part="reply-linked"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('offers to answer the ones linked to it where the parent says so', async () => {
+    const wrapper = await parts({ bulletinId: 'b1' }, { canReplyLinked: true });
+    expect(wrapper.get('[data-part="reply-linked"]').text()).toBe('Responder a los vinculados al comunicado');
+    await wrapper.get('[data-part="reply-linked"]').trigger('click');
+    expect(wrapper.emitted('reply-linked')).toHaveLength(1);
     wrapper.unmount();
   });
 });

@@ -1460,7 +1460,7 @@
         "EMPTY": "Elige al menos un ticket.",
         "TOO_MANY": "Una respuesta común llega a 200 tickets como máximo.",
         "DUPLICATE": "Un ticket está dos veces en la lista. Cierra y vuelve a abrir el diálogo.",
-        "NOT_IN_GROUP": "Un ticket ya no está relacionado con este. Cierra y vuelve a abrir el diálogo para ver la lista actual.",
+        "NOT_IN_GROUP": "Un ticket ya no es de este grupo. Cierra y vuelve a abrir el diálogo para ver la lista actual.",
         "PENDING_TRIAGE": "Un ticket elegido está en triage y no recibe respuestas.",
         "DISCARDED": "Un ticket elegido está descartado y no recibe respuestas.",
         "CLOSED": "Un ticket elegido está cerrado y no recibe respuestas."
@@ -1480,6 +1480,16 @@
         "origin": "ticket de origen",
         "loading": "Leyendo los tickets de la derivación…",
         "empty": "Esta derivación no tiene tickets vinculados: no hay a quién responder."
+      },
+      "bulletin": {
+        "title": "Responder a los vinculados al comunicado",
+        "guidance": "Reciben la respuesta los tickets de {product} vinculados a «{title}». Revisa la lista antes de enviar.",
+        "origin": "este ticket",
+        "loading": "Leyendo los tickets vinculados…",
+        "empty": "Este comunicado ya no tiene tickets de {product} vinculados: no hay a quién responder.",
+        "batch": "Cada envío llega a {count} tickets como máximo. Se muestran desde el más antiguo.",
+        "previous": "Ver los anteriores",
+        "next": "Ver los siguientes"
       }
     },
     "quickReplies": {
