@@ -8276,6 +8276,19 @@
       "closedCount": "1 comunicado cerrado | {count} comunicados cerrados",
       "seeAll": "Ver todos",
       "closedTitle": "Comunicados cerrados",
+      "affected": {
+        "label": "persona afectada | personas afectadas",
+        "count": "{count} persona afectada | {count} personas afectadas",
+        "title": "A quiénes afecta",
+        "titleClosed": "A quiénes afectó",
+        "said": "{count} persona dijo «Me pasa lo mismo» | {count} personas dijeron «Me pasa lo mismo»",
+        "nobody": "Nadie dijo todavía «Me pasa lo mismo».",
+        "nobodyClosed": "Nadie dijo «Me pasa lo mismo».",
+        "see": "Ver quiénes",
+        "noneYours": "Ninguna es cliente de un producto donde atiendes.",
+        "others": "Y {count} persona más, que no es cliente de un producto donde atiendes. | Y {count} personas más, que no son clientes de un producto donde atiendes.",
+        "more": "Ver más"
+      },
       "closedOn": {
         "INCIDENT": "Resuelto el {date}",
         "MAINTENANCE": "Terminada el {date}"
@@ -8371,6 +8384,7 @@
           "header": "Soporte",
           "greeting": "Hola, ¿en qué te podemos ayudar?",
           "news": "Ver novedades",
+          "affected": "Me pasa lo mismo",
           "newQuery": "Nueva consulta",
           "planned": "Mantención programada",
           "titlePlaceholder": {

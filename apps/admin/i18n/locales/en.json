@@ -8276,6 +8276,19 @@
       "closedCount": "1 closed bulletin | {count} closed bulletins",
       "seeAll": "See all",
       "closedTitle": "Closed bulletins",
+      "affected": {
+        "label": "person affected | people affected",
+        "count": "{count} person affected | {count} people affected",
+        "title": "Who it affects",
+        "titleClosed": "Who it affected",
+        "said": "{count} person said “This affects me too” | {count} people said “This affects me too”",
+        "nobody": "Nobody has said “This affects me too” yet.",
+        "nobodyClosed": "Nobody said “This affects me too”.",
+        "see": "See who",
+        "noneYours": "None of them is a customer of a product you support.",
+        "others": "And {count} more person, who is not a customer of a product you support. | And {count} more people, who are not customers of a product you support.",
+        "more": "See more"
+      },
       "closedOn": {
         "INCIDENT": "Resolved on {date}",
         "MAINTENANCE": "Finished on {date}"
@@ -8371,6 +8384,7 @@
           "header": "Support",
           "greeting": "Hi, how can we help you?",
           "news": "See updates",
+          "affected": "This affects me too",
           "newQuery": "New request",
           "planned": "Scheduled maintenance",
           "titlePlaceholder": {

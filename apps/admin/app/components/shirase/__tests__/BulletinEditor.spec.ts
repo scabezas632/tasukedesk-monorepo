@@ -87,7 +87,6 @@ describe('the editor of an incident', () => {
     expect(preview.text()).toContain('No se puede ingresar');
     expect(preview.text()).toContain('Estamos buscando la causa.');
     expect(preview.text()).toContain('Ingreso');
-    expect(preview.text()).not.toContain('Me pasa lo mismo');
     expect(preview.text()).toContain('Widget Agilice no ve este comunicado.');
     expect(preview.findAll('option').map((option) => option.text())).toEqual(['Widget iBuilder']);
   });
@@ -181,6 +180,16 @@ describe('the editor of an incident', () => {
     await wrapper.get('input[type="time"]').setValue('08:00');
     await click(wrapper, 'review');
     expect(submit).toHaveBeenCalledTimes(1);
+  });
+
+  it('draws the two ways on of the widget, which nobody can press', async () => {
+    const { wrapper } = make();
+    await write(wrapper);
+    const preview = wrapper.get('[data-part="preview"]');
+    const actions = preview.get('[aria-hidden="true"][data-part="preview-actions"]');
+    expect(actions.text()).toBe('Me pasa lo mismoVer novedades');
+    expect(actions.find('svg').exists()).toBe(true);
+    expect(actions.find('a, button, [tabindex]').exists()).toBe(false);
   });
 
   it('previews the time customers will read, which is the one of the message and not the start', async () => {
@@ -358,6 +367,7 @@ describe('the editor of a maintenance', () => {
     expect(preview).toContain('Sábado 2 de enero, 22:00 a 23:30');
     expect(preview).toContain('Vamos a cambiar el servidor.');
     expect(preview).not.toContain('Con problemas');
+    expect(preview).not.toContain('Me pasa lo mismo');
   });
 
   it('turned into an incident, offers this moment as its start', async () => {

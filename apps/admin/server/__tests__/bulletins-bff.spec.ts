@@ -55,6 +55,15 @@ describe('the bulletins of Shirase', () => {
     expect(await (await send(jar, '/api/bulletins/companies')).json()).toEqual({ items: [{ id: COMPANY, name: 'Norte' }, { id: BULLETIN, name: 'Sur' }] });
   });
 
+  it.each([
+    [`/api/bulletins/${BULLETIN}/affected-contacts`, `/v1/bulletins/${BULLETIN}/affected-contacts`],
+    [`/api/bulletins/${BULLETIN}/affected-contacts?limit=20&cursor=abc`, `/v1/bulletins/${BULLETIN}/affected-contacts?limit=20&cursor=abc`],
+  ])('reads who an incident affects, %s', async (route, path) => {
+    const body = { total: 0, others: 2, items: [], nextCursor: null };
+    api.stub('GET', path, { status: 200, body });
+    expect(await (await send(jar, route)).json()).toEqual(body);
+  });
+
   it('passes on a refusal', async () => {
     api.stub('GET', '/v1/bulletins', { status: 403, code: 'BULLETIN_NOT_ALLOWED' });
     const refused = await send(jar, '/api/bulletins');
@@ -90,6 +99,7 @@ describe('the bulletins of Shirase', () => {
     expect((await mutate(jar, 'POST', `/api/bulletins/${BULLETIN}/updates`, { expectedVersion: 1, stage: 'IDENTIFIED', text: '' })).status).toBe(422);
     expect((await mutate(jar, 'POST', '/api/bulletins/nope/discard', { expectedVersion: 1 })).status).toBe(422);
     expect((await send(jar, '/api/bulletins/closed?limit=500')).status).toBe(422);
+    for (const wrong of ['nope/affected-contacts', `${BULLETIN}/affected-contacts?limit=500`, `${BULLETIN}/affected-contacts?name=Ana`]) expect((await send(jar, `/api/bulletins/${wrong}`)).status).toBe(422);
     expect(api.calls).toEqual([]);
   });
 });

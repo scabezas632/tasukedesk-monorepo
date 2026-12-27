@@ -16,6 +16,7 @@ const maintenanceDraft = { ...maintenance, schedule: z.object({ startsAt: instan
 export const bulletinParams = z.object({ id: uuid });
 export const bulletinUpdateParams = z.object({ id: uuid, updateId: uuid });
 export const closedBulletinsQuery = z.object({ limit: z.coerce.number().int().min(1).max(100).optional(), cursor: z.string().min(1).max(1000).optional() }).strict();
+export const affectedContactsQuery = closedBulletinsQuery;
 export const bulletinCreateBody = z.discriminatedUnion('kind', [z.object(incidentDraft).strict(), z.object(maintenanceDraft).strict()]);
 export const bulletinDraftBody = z.discriminatedUnion('kind', [z.object({ expectedVersion, ...incidentDraft }).strict(), z.object({ expectedVersion, ...maintenanceDraft }).strict()]);
 export const bulletinVersionBody = z.object({ expectedVersion }).strict();

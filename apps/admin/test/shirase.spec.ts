@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { platformAdminClient } from './support/admin-api';
+import { customerOf } from './support/customer';
 import { publisherOf } from './support/dojo';
 import { message } from './support/messages';
 import { picture } from './support/pictures';
@@ -178,6 +179,39 @@ test('a Publicador publishes an incident, updates it and resolves it @critical',
     await expect(page.locator('[data-part="update"]')).toHaveCount(3);
     await page.goto('/shirase/bulletins/closed');
     await expect(page.locator('[data-part="closed-item"]').filter({ hasText: title })).toBeVisible();
+  });
+});
+
+test('a customer says an incident happens to them too: everybody sees how many, and the help desk who @critical', async ({ page, browser }) => {
+  test.setTimeout(120_000);
+  const world = await seedWorkspace();
+  const { system } = await systemWithComponent(world);
+  const admin = await platformAdminClient();
+  const component = (await admin.serviceComponentsList()).groups.find(({ name }) => name === system)!.components[0]!;
+  const title = `No se puede ingresar ${world.prefix}`;
+  const incident = { kind: 'INCIDENT' as const, title, text: 'Buscamos la causa.', audience: { kind: 'ALL' as const }, stage: 'INVESTIGATING' as const, startedAt: new Date().toISOString() };
+  const draft = await admin.bulletinsCreate({ ...incident, components: [{ componentId: component.id, impact: 'DOWN' }] });
+  await admin.bulletinsPublish(draft.id, { expectedVersion: draft.version });
+  await (await customerOf(world, 'Ana Rojas')).customerBulletinsMarkAffected(draft.id);
+  const side = (of: Page) => of.locator('[data-part="side-affected"]');
+
+  await test.step('who publishes knows how many', async () => {
+    await signIn(page, await publisherOf(world, 'Paula'), /\/shirase\/bulletins$/);
+    const card = page.locator('[data-part="open-card"]').filter({ hasText: title });
+    await expect(card.locator('dl')).toContainText(message('shirase.bulletins.affected.label', {}, 1));
+    await card.getByRole('link', { name: message('shirase.bulletins.view') }).click();
+    await expect(side(page)).toContainText(message('shirase.bulletins.affected.said', { count: 1 }, 1));
+    await expect(side(page).getByRole('button')).toHaveCount(0);
+  });
+
+  await test.step('the help desk of a product that knows the customer sees who, and goes to them', async () => {
+    const desk = await (await browser.newContext()).newPage();
+    await signIn(desk, world.agent);
+    await desk.goto(`/shirase/bulletins/${draft.id}`);
+    await side(desk).getByRole('button', { name: message('shirase.bulletins.affected.see') }).click();
+    await desk.getByRole('dialog').getByRole('link', { name: 'Ana Rojas' }).click();
+    await expect(desk).toHaveURL(/\/contacts\/[\w-]+$/);
+    await desk.context().close();
   });
 });
 

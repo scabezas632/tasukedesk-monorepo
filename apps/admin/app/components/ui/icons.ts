@@ -71,6 +71,7 @@ export const ICON_PATHS = {
   expand: 'M14 4h6v6 M20 4l-7 7 M10 20H4v-6 M4 20l7-7',
   reduce: 'M20 10h-6V4 M14 10l6-6 M4 14h6v6 M10 14l-6 6',
   more: 'M5 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2z M12 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2z M19 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2z',
+  hand: 'M7 11V7.5a1.5 1.5 0 0 1 3 0V11 M10 10V5.5a1.5 1.5 0 0 1 3 0V10 M13 10V6.5a1.5 1.5 0 0 1 3 0V12 M16 9.5a1.5 1.5 0 0 1 3 0V14c0 4-2.5 6.5-6 6.5-3 0-4.5-1.5-6-4.5l-2-3.5a1.5 1.5 0 0 1 2.6-1.5L9 13',
 } as const;
 
 export type IconName = keyof typeof ICON_PATHS;

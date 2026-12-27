@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Bulletin } from '@tasuke/sdk';
 import type { BulletinOutcome, SubmitBulletin } from '../../../composables/useBulletins';
+import AffectedDialog from '../AffectedDialog.vue';
 import BulletinView from '../BulletinView.vue';
 import { bulletin, catalog, companies, draft, maintenanceBulletin, norte, sur } from './bulletin-fixtures';
 import { setDisplayTimeZone } from '../../../utils/format';
@@ -322,5 +323,50 @@ describe('a bulletin for some companies', () => {
     const { wrapper } = make({ bulletin: bulletin({ companies: [norte], stage: 'RESOLVED', closedAt: '2026-12-26T10:30:00.000Z' }) });
     expect(wrapper.find('[data-part="change-companies"]').exists()).toBe(false);
     expect(seen(wrapper).text()).toContain('Solo Constructora Norte');
+  });
+});
+
+describe('who the incident affects', () => {
+  const side = (over: Partial<Bulletin>) => make({ bulletin: bulletin(over) }).wrapper.find('[data-part="side-affected"]');
+  const resolved = { stage: 'RESOLVED' as const, closedAt: '2026-12-26T10:30:00.000Z' };
+
+  it('says first in the side how many said it, the number apart', () => {
+    const { wrapper } = make({ bulletin: bulletin({ affectedCount: 23 }) });
+    const first = wrapper.get('aside > section');
+    expect(first.attributes('data-part')).toBe('side-affected');
+    expect(first.get('h2').text()).toBe('A quiénes afecta');
+    expect(first.get('strong').text()).toBe('23');
+    expect(first.text()).toContain('23 personas dijeron «Me pasa lo mismo»');
+    expect(side({ affectedCount: 1 }).text()).toContain('1 persona dijo «Me pasa lo mismo»');
+  });
+
+  it('speaks in the past once it is closed', () => {
+    const closed = side({ ...resolved, affectedCount: 4 });
+    expect(closed.get('h2').text()).toBe('A quiénes afectó');
+    expect(closed.text()).toContain('4 personas dijeron «Me pasa lo mismo»');
+  });
+
+  it('says that nobody did, yet or at all', () => {
+    expect(side({ affectedCount: 0 }).text()).toContain('Nadie dijo todavía «Me pasa lo mismo».');
+    expect(side({ ...resolved, affectedCount: 0 }).text()).toContain('Nadie dijo «Me pasa lo mismo».');
+  });
+
+  it('is not there without a number', () => {
+    expect(side({ affectedCount: null }).exists()).toBe(false);
+  });
+
+  it('offers who they are only to whom the list says something, and reads it when asked', async () => {
+    const api = vi.fn(() => Promise.resolve({ total: 1, others: 0, items: [{ contactId: 'c9', displayName: 'Ana Rojas', companyName: null, at: '2026-12-26T10:00:00.000Z' }], nextCursor: null }));
+    vi.stubGlobal('useApi', () => api);
+    expect(side({ affectedCount: 4 }).find('[data-part="see-affected"]').exists()).toBe(false);
+    const { wrapper } = make({ bulletin: bulletin({ affectedCount: 4, canSeeAffected: true }) });
+    expect(api).not.toHaveBeenCalled();
+    expect(wrapper.get('[data-part="see-affected"]').text()).toBe('Ver quiénes');
+    await click(wrapper, 'see-affected');
+    expect(api).toHaveBeenCalledWith('/api/bulletins/b1/affected-contacts?limit=20');
+    expect(wrapper.get('[data-part="affected-person"]').text()).toContain('Ana Rojas');
+    await wrapper.getComponent(AffectedDialog).get('[data-part="close"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[data-part="affected-person"]').exists()).toBe(false);
   });
 });

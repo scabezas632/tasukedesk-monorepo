@@ -9,6 +9,7 @@ import { asSentence, maintenanceLine, overdue, unseenUntil, windowLength, window
 import UiButton from '../ui/UiButton.vue';
 import UiIcon from '../ui/UiIcon.vue';
 import UiNotice from '../ui/UiNotice.vue';
+import AffectedDialog from './AffectedDialog.vue';
 import BulletinHead from './BulletinHead.vue';
 import ChangeDialog from './ChangeDialog.vue';
 import ImpactTag from './ImpactTag.vue';
@@ -65,6 +66,15 @@ const companies = computed(() => {
     ? { words: t('shirase.bulletins.companies.only', { names: companyNames(chosen, String, locale.value) }), names: [] }
     : { words: onlyCompanies(count, t) ?? t('shirase.bulletins.companies.all'), names: chosen ?? [] };
 });
+
+/** The sentence around the number, which is written bigger. */
+const affected = computed(() => {
+  const count = props.bulletin.affectedCount;
+  if (count === null || count === 0) return undefined;
+  const [before = '', after = ''] = t('shirase.bulletins.affected.said', { count: '§' }, count).split('§');
+  return { before, count, after };
+});
+const seeingAffected = ref(false);
 
 const composing = ref(false);
 const correcting = ref(false);
@@ -129,6 +139,34 @@ watch([composing, correcting, open], () => emit('dirty', (open.value && composin
         </p>
       </div>
       <aside class="detail__side">
+        <section
+          v-if="bulletin.affectedCount !== null"
+          class="cfg-card side"
+          data-part="side-affected"
+        >
+          <h2>{{ t(`shirase.bulletins.affected.${bulletin.closedAt === null ? 'title' : 'titleClosed'}`) }}</h2>
+          <p v-if="affected">
+            {{ affected.before }}<strong class="side__figure">{{ affected.count }}</strong>{{ affected.after }}
+          </p>
+          <p
+            v-else
+            class="cfg-muted"
+          >
+            {{ t(`shirase.bulletins.affected.${bulletin.closedAt === null ? 'nobody' : 'nobodyClosed'}`) }}
+          </p>
+          <p
+            v-if="bulletin.canSeeAffected"
+            class="side__change"
+          >
+            <UiButton
+              variant="quiet"
+              data-part="see-affected"
+              @click="seeingAffected = true"
+            >
+              {{ t('shirase.bulletins.affected.see') }}
+            </UiButton>
+          </p>
+        </section>
         <section
           v-if="when"
           class="cfg-card side"
@@ -257,6 +295,13 @@ watch([composing, correcting, open], () => emit('dirty', (open.value && composin
       :now="now"
       @close="changing = undefined"
     />
+    <AffectedDialog
+      :open="seeingAffected"
+      :bulletin-id="bulletin.id"
+      :closed="bulletin.closedAt !== null"
+      :now="now"
+      @close="seeingAffected = false"
+    />
   </div>
 </template>
 
@@ -300,6 +345,13 @@ watch([composing, correcting, open], () => emit('dirty', (open.value && composin
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+.side__figure {
+  margin-inline-end: var(--space-1);
+  font-family: var(--font-title);
+  font-size: var(--text-xl);
+  font-weight: 800;
 }
 
 .side__row {

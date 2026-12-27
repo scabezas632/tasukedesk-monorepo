@@ -15,6 +15,9 @@ const api = useApi();
 const list = createPagedList<BulletinSummary>({ api, url: '/api/bulletins/closed', limit: 30 });
 void list.load();
 const paging = computed(() => ({ hasMore: list.state.nextCursor !== null, loadingMore: list.state.loadingMore, refreshing: false, loadMoreError: list.state.loadMoreError }));
+/** What it affects and, of an incident somebody said it of, how many did. */
+const note = ({ components, affectedCount }: BulletinSummary): string =>
+  [affectedLine(components), affectedCount ? t('shirase.bulletins.affected.count', { count: affectedCount }, affectedCount) : ''].filter(Boolean).join('. ');
 const state = computed(() => (list.state.status === 'ready' ? 'ready' : list.state.status === 'error' ? 'error' : 'loading'));
 </script>
 
@@ -48,7 +51,7 @@ const state = computed(() => (list.state.status === 'ready' ? 'ready' : list.sta
             {{ bulletin.title }}
           </p>
           <p class="cfg-muted">
-            {{ affectedLine(bulletin.components) }}
+            {{ note(bulletin) }}
           </p>
           <p
             v-if="bulletin.closedAt"

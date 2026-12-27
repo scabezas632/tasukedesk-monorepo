@@ -179,6 +179,7 @@ const draftLine = (draft: BulletinSummary): string =>
             v-for="bulletin in current"
             :key="bulletin.id"
             class="cfg-card open"
+            :class="{ 'open--counted': bulletin.affectedCount }"
             data-part="open-card"
           >
             <p class="open__line">
@@ -212,6 +213,15 @@ const draftLine = (draft: BulletinSummary): string =>
             <p class="cfg-muted open__meta">
               {{ lastUpdate(bulletin) }}
             </p>
+            <dl
+              v-if="bulletin.affectedCount"
+              class="open__figures"
+            >
+              <div class="open__figure">
+                <dt>{{ t('shirase.bulletins.affected.label', bulletin.affectedCount) }}</dt>
+                <dd>{{ bulletin.affectedCount }}</dd>
+              </div>
+            </dl>
             <p class="open__actions">
               <NuxtLink
                 v-if="publishes"
@@ -373,7 +383,49 @@ const draftLine = (draft: BulletinSummary): string =>
 
 .open {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-2);
+}
+
+/* The figures stand at the right of what the card says, under its first line; on a phone they are one more line, where they are written. */
+.open--counted {
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: var(--space-5);
+}
+
+.open > * {
+  grid-column: 1;
+}
+
+.open > .open__line {
+  grid-column: 1 / -1;
+}
+
+.open > .open__figures {
+  grid-area: 2 / 2 / span 3;
+  align-self: start;
+  display: flex;
+  gap: var(--space-5);
+  margin: 0;
+}
+
+/* The term comes first in the page and the number is drawn first. */
+.open__figure {
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+}
+
+.open__figure dt {
+  font-size: var(--text-sm);
+  color: var(--color-ink-muted);
+}
+
+.open__figure dd {
+  margin: 0;
+  font-family: var(--font-title);
+  font-size: var(--text-xl);
+  font-weight: 800;
 }
 
 .open__line {
@@ -549,6 +601,30 @@ const draftLine = (draft: BulletinSummary): string =>
 
   .board__button {
     flex: 1 1 100%;
+  }
+
+  .open--counted {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .open > .open__figures {
+    grid-area: auto;
+    grid-column: 1;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+  }
+
+  .open__figure {
+    flex-direction: row-reverse;
+    align-items: baseline;
+    gap: var(--space-1);
+  }
+
+  .open__figure dd {
+    font-family: inherit;
+    font-size: var(--text-sm);
+    font-weight: 400;
+    color: var(--color-ink-muted);
   }
 }
 </style>

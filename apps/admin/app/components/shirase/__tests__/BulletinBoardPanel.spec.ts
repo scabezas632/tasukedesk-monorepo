@@ -130,3 +130,20 @@ describe('the maintenances in the list', () => {
     expect(list([maintenance()]).text()).toContain('No hay incidentes abiertos.');
   });
 });
+
+describe('the people an incident affects', () => {
+  const card = (affectedCount: number | null) => make({ board: { open: [summary({ affectedCount })], drafts: [], closedCount: 0 } }).get('[data-part="open-card"]');
+
+  it('says how many, once, as a term and its value', () => {
+    const lists = card(23).findAll('dl');
+    expect(lists).toHaveLength(1);
+    expect(lists[0]!.get('dt').text()).toBe('personas afectadas');
+    expect(lists[0]!.get('dd').text()).toBe('23');
+    expect(card(1).get('dl dt').text()).toBe('persona afectada');
+  });
+
+  it.each([0, null])('says nothing with %s', (affectedCount) => {
+    expect(card(affectedCount).find('dl').exists()).toBe(false);
+    expect(card(affectedCount).text()).not.toContain('afectada');
+  });
+});

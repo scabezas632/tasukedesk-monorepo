@@ -117,12 +117,20 @@ const note = computed(() => {
         <p class="notice-card__text">
           {{ form.text || t('shirase.bulletins.editor.sample.textPlaceholder') }}
         </p>
+        <!-- A drawing of the two ways on of the widget: nothing here is pressed. -->
         <p
           v-if="!planned"
-          class="notice-card__more"
+          class="notice-card__actions"
+          data-part="preview-actions"
           aria-hidden="true"
         >
-          {{ t('shirase.bulletins.editor.sample.news') }}
+          <span class="notice-card__affected">
+            <UiIcon
+              name="hand"
+              :size="16"
+            />{{ t('shirase.bulletins.editor.sample.affected') }}
+          </span>
+          <span class="notice-card__more">{{ t('shirase.bulletins.editor.sample.news') }}</span>
         </p>
       </div>
       <p
@@ -243,6 +251,25 @@ const note = computed(() => {
   white-space: pre-line;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 5;
+}
+
+.notice-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin-block-start: var(--space-1);
+}
+
+.notice-card__affected {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  font-weight: 700;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-md);
 }
 
 .notice-card__more {
