@@ -477,6 +477,7 @@
     "BULLETIN_NOT_FOUND": "That bulletin no longer exists.",
     "BULLETIN_UPDATE_NOT_FOUND": "That update no longer exists.",
     "BULLETIN_PUBLISHED": "This bulletin was already published: it is no longer a draft.",
+    "BULLETIN_DISCARDED": "This draft was already discarded: it can no longer be changed or published.",
     "BULLETIN_NOT_PUBLISHED": "This bulletin is not published yet.",
     "BULLETIN_CLOSED": "The bulletin is closed: only its title and its texts can be corrected.",
     "BULLETIN_NOT_AN_INCIDENT": "The bulletin is a maintenance: this is said of an incident only.",
@@ -8306,9 +8307,44 @@
       "keepWriting": "Keep writing",
       "openIt": "Open",
       "untitledComponents": "No components yet",
+      "untitled": {
+        "noComponent": "No component",
+        "noTitle": "No title"
+      },
+      "review": {
+        "title": "To review",
+        "open": "Review",
+        "discard": "Discard",
+        "discardOf": "Discard {title}"
+      },
+      "alerts": {
+        "active": "Active alert",
+        "recovered": "Recovered",
+        "tool": "Your tool",
+        "toldBy": "{source} sent an alert about | {source} sent alerts about",
+        "told": "{source} sent an alert about {services} {when} | {source} sent alerts about {services} {when}",
+        "recoveredLine": "{told} and it recovered {when}. | {told} and they recovered {when}.",
+        "of": "Alert of {source} about {services} | Alerts of {source} about {services}",
+        "atTime": "at {time}",
+        "discards": "It is discarded by itself {when}."
+      },
+      "discard": {
+        "title": "Discard the draft?",
+        "text": "No customer saw it. It stays in “Discarded”.",
+        "silences": "The alert is still active, but it will not create another draft until it recovers and fails again. | The alerts are still active, but they will not create another draft until they recover and fail again.",
+        "joined": "An alert has just come to this draft. Look at it before you discard it.",
+        "changed": "The draft changed while you were looking at it. If you still want to discard it, try again.",
+        "confirm": "Discard"
+      },
       "closedCount": "1 closed bulletin | {count} closed bulletins",
+      "discardedCount": "1 discarded draft | {count} discarded drafts",
       "seeAll": "See all",
       "closedTitle": "Closed bulletins",
+      "closedTabs": {
+        "label": "Closed and discarded",
+        "published": "Published",
+        "discarded": "Discarded"
+      },
       "affected": {
         "label": "person affected | people affected",
         "count": "{count} person affected | {count} people affected",
@@ -8327,7 +8363,13 @@
         "INCIDENT": "Resolved on {date}",
         "MAINTENANCE": "Finished on {date}"
       },
+      "discardedOn": {
+        "alone": "Discarded by itself on {date}.",
+        "recovered": "It had recovered in {elapsed}.",
+        "by": "Discarded by {name} on {date}."
+      },
       "noneClosed": "There are no closed bulletins yet.",
+      "noneDiscarded": "There are no discarded drafts yet.",
       "empty": {
         "title": "No bulletins yet",
         "text": "When something fails, or you plan a maintenance, write the first one here: your customers see it in the help, before writing.",

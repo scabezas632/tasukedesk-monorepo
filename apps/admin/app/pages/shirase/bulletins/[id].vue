@@ -10,9 +10,10 @@ import { useBulletin, useBulletinCatalog, useKeptPage } from '../../../composabl
 import { useNow } from '../../../composables/useNow';
 import { usePolling } from '../../../composables/usePolling';
 import { useUnsavedChanges } from '../../../composables/useUnsavedChanges';
+import { bulletinTitle } from '../../../utils/bulletin-alerts';
 import { mayDraft, mayPublish } from '../../../utils/bulletins';
 
-/** ADR-0173 §2: one bulletin: a draft opens the editor for who may write it; a published one, its page. */
+/** ADR-0173 §2: one bulletin: a draft opens the editor for who may write it; a published one, and a discarded one, its page. */
 const { t } = useI18n();
 const route = useRoute();
 const router = useRouter();
@@ -21,14 +22,14 @@ const { agent } = useWorkspace();
 const catalog = useBulletinCatalog();
 const bulletin = useBulletin(() => id);
 const now = useNow();
-useHead({ title: () => bulletin.data.value?.title ?? t('shirase.bulletins.title') });
+useHead({ title: () => (bulletin.data.value ? bulletinTitle(bulletin.data.value, t) : t('shirase.bulletins.title')) });
 
 /** Decided once, when it is first read: a draft somebody else publishes must not take the editor, and what was typed, from under the agent. */
 const editing = ref<boolean>();
 watch(
   [bulletin.data, agent],
   ([read, who]) => {
-    if (editing.value === undefined && read !== undefined && who !== undefined) editing.value = read.publishedAt === null && mayDraft(who);
+    if (editing.value === undefined && read !== undefined && who !== undefined) editing.value = read.publishedAt === null && read.discarded === null && mayDraft(who);
   },
   { immediate: true },
 );

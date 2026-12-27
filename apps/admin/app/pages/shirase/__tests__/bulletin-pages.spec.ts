@@ -3,7 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ref } from 'vue';
 import es from '../../../../i18n/locales/es.json';
-import { bulletin, catalog, draft, maintenance, summary } from '../../../components/shirase/__tests__/bulletin-fixtures';
+import { bulletin, catalog, draft, maintenance, person, prepared, summary } from '../../../components/shirase/__tests__/bulletin-fixtures';
 import ClosedPage from '../bulletins/closed.vue';
 import DetailPage from '../bulletins/[id].vue';
 import ListPage from '../bulletins/index.vue';
@@ -30,7 +30,7 @@ beforeEach(() => {
   replace.mockReset();
   answers = {
     '/api/service-components': catalog,
-    '/api/bulletins': { open: [summary()], drafts: [], closedCount: 1 },
+    '/api/bulletins': { open: [summary()], drafts: [], closedCount: 1, discardedCount: 0 },
     '/api/bulletins/b1': bulletin(),
     '/api/bulletins/closed?limit=30': { items: [summary({ closedAt: '2026-12-26T11:00:00.000Z', title: 'Correos de compras' }), maintenance({ closedAt: '2026-12-20T11:00:00.000Z', stage: 'FINISHED' })], nextCursor: null },
   };
@@ -109,6 +109,32 @@ describe('the pages of the bulletins', () => {
     const read = await open(DetailPage);
     expect(read.find('[data-part="save"]').exists()).toBe(false);
     expect(read.text()).toContain('Borrador sin publicar.');
+  });
+
+  it('opens a discarded one to be read, also for who writes, and says how it ended', async () => {
+    answers['/api/bulletins/b1'] = draft({ title: '', components: [], discarded: { at: '2026-12-21T16:02:00.000Z', by: person } });
+    const wrapper = await open(DetailPage);
+    expect(wrapper.find('[data-part="save"]').exists()).toBe(false);
+    expect(wrapper.get('h1').text()).toBe('Sin componente');
+    expect(wrapper.text()).toContain('Descartado por Grace Hopper el 21 dic 2026');
+    expect(wrapper.text()).not.toContain('Borrador sin publicar.');
+    expect(wrapper.find('[data-part="side-seen"]').exists()).toBe(false);
+    expect(wrapper.text()).not.toContain('Investigando');
+  });
+
+  it('discards a draft from the list with the version it shows, and reads the list again', async () => {
+    answers['/api/bulletins'] = { open: [], drafts: [prepared()], closedCount: 0, discardedCount: 0 };
+    api.mockImplementation((url, options) => {
+      if (options !== undefined) answers['/api/bulletins'] = { open: [], drafts: [], closedCount: 0, discardedCount: 1 };
+      return Promise.resolve(answers[url]);
+    });
+    const wrapper = await open(ListPage);
+    await wrapper.get('[data-part="discard"]').trigger('click');
+    await wrapper.get('dialog form').trigger('submit');
+    await flushPromises();
+    expect(api).toHaveBeenCalledWith('/api/bulletins/d2/discard', { method: 'POST', body: { expectedVersion: 1 } });
+    expect(wrapper.find('[data-part="to-review"]').exists()).toBe(false);
+    expect(wrapper.text()).toContain('1 borrador descartado');
   });
 
   it('takes a new draft to its own address once saved, and nobody else to the form', async () => {

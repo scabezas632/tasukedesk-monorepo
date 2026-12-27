@@ -1,27 +1,66 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, nextTick, ref, shallowRef, useTemplateRef } from 'vue';
 import type { BulletinBoard, BulletinSummary, ServiceCatalog } from '@tasuke/sdk';
-import { affectedLine, bulletinPath, countedWords, elapsedWords, groupCards, maintenancesOf, momentWords, onlyCompanies, silentMinutes, timeToday, worstImpact } from '../../utils/bulletins';
+import type { BulletinOutcome } from '../../composables/useBulletins';
+import { bulletinTitle, isToReview } from '../../utils/bulletin-alerts';
+import {
+  affectedLine,
+  bulletinPath,
+  CLOSED_PATH,
+  countedWords,
+  DISCARDED_PATH,
+  elapsedWords,
+  groupCards,
+  maintenancesOf,
+  momentWords,
+  onlyCompanies,
+  silentMinutes,
+  sinceWords,
+  timeToday,
+  worstImpact,
+} from '../../utils/bulletins';
 import type { GroupCard } from '../../utils/bulletins';
 import { asSentence, maintenanceLine, momentOn, overdue, untilWords, windowWords } from '../../utils/maintenance';
+import { problemMessageKey } from '../../utils/problem';
+import { pushToast } from '../../utils/toasts';
 import UiIcon from '../ui/UiIcon.vue';
 import UiState from '../ui/UiState.vue';
 import UiTasu from '../ui/UiTasu.vue';
+import BulletinRow from './BulletinRow.vue';
+import DiscardDialog from './DiscardDialog.vue';
 import ImpactTag from './ImpactTag.vue';
+import ReviewQueue from './ReviewQueue.vue';
+import ShiraseLink from './ShiraseLink.vue';
 import StageTag from './StageTag.vue';
 
 /**
- * ADR-0173 §2: the home of Shirase. The state of each group, a card for each open incident and each maintenance in progress, and a row for those still to come, the drafts and the
- * way to the closed ones; while the organization has no component, the three steps to get there. `now` is the clock of the panel: how long ago, how long without news and which
- * hour of a maintenance came without its stage age with it.
+ * ADR-0173 §2: the home of Shirase. What an alert left to review comes first; then the state of each group, a card for each open incident and each maintenance in progress, and a row
+ * for those still to come, the drafts and the way to what is over. While the organization has no component, the three steps to get there. `now` is the clock of the panel: how long
+ * ago, how long without news and which hour of a maintenance came without its stage age with it. `discard` answers once the list was read again.
  */
-const props = defineProps<{ board: BulletinBoard; catalog: ServiceCatalog; publishes: boolean; drafts: boolean; administers: boolean; now: number }>();
-const { t, locale } = useI18n();
+const props = defineProps<{
+  board: BulletinBoard;
+  catalog: ServiceCatalog;
+  publishes: boolean;
+  drafts: boolean;
+  administers: boolean;
+  now: number;
+  discard: (draft: BulletinSummary) => Promise<BulletinOutcome>;
+}>();
+const { t, te, locale } = useI18n();
 
 const noComponents = computed(() => props.catalog.components.length === 0 && props.catalog.groups.every((group) => group.components.length === 0));
+const nothing = computed(() => props.board.open.length === 0 && props.board.drafts.length === 0 && over.value === undefined);
 /** With no component there is nothing to write about: what exists from before is still listed. */
-const firstUse = computed(() => noComponents.value && props.board.open.length === 0 && props.board.drafts.length === 0 && props.board.closedCount === 0);
-const nothing = computed(() => props.board.open.length === 0 && props.board.drafts.length === 0 && props.board.closedCount === 0);
+const firstUse = computed(() => noComponents.value && nothing.value);
+/** The way to the closed ones, or to the discarded drafts when there is nothing else there. */
+const over = computed(() => {
+  const { closedCount, discardedCount } = props.board;
+  if (closedCount > 0) return { words: t('shirase.bulletins.closedCount', { count: closedCount }, closedCount), to: CLOSED_PATH };
+  return discardedCount > 0 ? { words: t('shirase.bulletins.discardedCount', { count: discardedCount }, discardedCount), to: DISCARDED_PATH } : undefined;
+});
+/** The drafts in which no alert waits for anybody. */
+const writing = computed(() => props.board.drafts.filter((draft) => !isToReview(draft)));
 const cards = computed(() => groupCards(props.catalog, props.board.open));
 const maintenances = computed(() => maintenancesOf(props.board.open));
 const planned = computed(() => maintenances.value.filter(({ stage }) => stage === 'SCHEDULED'));
@@ -48,10 +87,7 @@ function openIn({ open, maintenance }: GroupCard): string {
 function span(bulletin: BulletinSummary): string {
   const { startedAt, schedule } = bulletin;
   if (schedule !== null) return schedule.endsAt === null || overdue(bulletin, props.now) !== undefined ? '' : asSentence(untilWords(schedule.endsAt, saying.value));
-  if (startedAt === null) return '';
-  const time = timeToday(startedAt, props.now, locale.value);
-  const elapsed = elapsedWords(props.now - Date.parse(startedAt));
-  return time === undefined ? t('shirase.bulletins.sinceDate', { date: momentWords(startedAt, props.now, locale.value), elapsed }) : t('shirase.bulletins.sinceTime', { time, elapsed });
+  return startedAt === null ? '' : sinceWords(startedAt, saying.value);
 }
 
 function lastUpdate({ lastUpdate: update }: BulletinSummary): string {
@@ -79,10 +115,46 @@ const about = ({ components, companyCount }: BulletinSummary, ...more: string[])
 const plannedLine = (bulletin: BulletinSummary): string => about(bulletin, ...(bulletin.schedule === null ? [] : [asSentence(windowWords(bulletin.schedule, saying.value))]));
 const draftLine = (draft: BulletinSummary): string =>
   [about(draft, ...(draft.kind === 'INCIDENT' ? [] : [maintenanceLine(draft.schedule, saying.value)])), t('shirase.bulletins.draftBy', { name: nameOf(draft.createdBy?.displayName ?? null) })].join('. ');
+
+const root = useTemplateRef<HTMLElement>('root');
+/** The draft that somebody asks to discard, as it was then: if it changed meanwhile, whoever asked is told before it goes. */
+const asked = shallowRef<BulletinSummary>();
+/** The same one, as it is now. */
+const askedNow = computed(() => props.board.drafts.find(({ id }) => id === asked.value?.id) ?? asked.value);
+const busy = ref(false);
+const refusal = ref<string>();
+function ask(draft: BulletinSummary): void {
+  refusal.value = undefined;
+  asked.value = draft;
+}
+async function discardIt(): Promise<void> {
+  const draft = asked.value;
+  if (draft === undefined || busy.value) return;
+  busy.value = true;
+  const outcome = await props.discard(draft);
+  await nextTick();
+  busy.value = false;
+  const waiting = asked.value === draft;
+  const left = props.board.drafts.find(({ id }) => id === draft.id);
+  if (!outcome.ok && waiting && left !== undefined) {
+    refusal.value = outcome.code;
+    asked.value = left;
+    return;
+  }
+  if (!outcome.ok) pushToast({ kind: 'error', message: t(problemMessageKey(outcome.code, (key) => te(key))) });
+  if (!waiting) return;
+  asked.value = undefined;
+  await nextTick();
+  // Its card is gone, and with it the button that had the focus.
+  root.value?.querySelector<HTMLElement>('h2[tabindex]')?.focus();
+}
 </script>
 
 <template>
-  <div class="board">
+  <div
+    ref="root"
+    class="board"
+  >
     <section
       v-if="firstUse"
       class="cfg-card first"
@@ -120,19 +192,25 @@ const draftLine = (draft: BulletinSummary): string =>
               {{ t(`shirase.bulletins.firstUse.${step.id}.text`) }}
             </p>
           </div>
-          <NuxtLink
+          <ShiraseLink
             v-if="administers && step.to"
-            class="board__button"
-            :class="{ 'board__button--action': index === 0 }"
+            :look="index === 0 ? 'action' : 'button'"
             :to="step.to"
           >
             {{ t(`shirase.bulletins.firstUse.${step.id}.action`) }}
-          </NuxtLink>
+          </ShiraseLink>
         </li>
       </ol>
     </section>
 
     <template v-else>
+      <ReviewQueue
+        :drafts="board.drafts"
+        :publishes="publishes"
+        :writes="drafts"
+        :now="now"
+        @discard="ask"
+      />
       <ul
         v-if="cards.length > 0"
         class="board__groups"
@@ -162,7 +240,10 @@ const draftLine = (draft: BulletinSummary): string =>
         data-part="calm"
       />
       <template v-else>
-        <h2 class="board__title">
+        <h2
+          class="board__title"
+          tabindex="-1"
+        >
           {{ t('shirase.bulletins.open') }}
         </h2>
         <p
@@ -236,46 +317,33 @@ const draftLine = (draft: BulletinSummary): string =>
               </div>
             </dl>
             <p class="open__actions">
-              <NuxtLink
+              <ShiraseLink
                 v-if="publishes"
-                class="board__button"
+                look="button"
                 :to="{ path: bulletinPath(bulletin.id), query: { publish: '1' } }"
               >
                 <UiIcon name="edit" />{{ t('shirase.bulletins.publishUpdate') }}
-              </NuxtLink>
-              <NuxtLink
-                class="board__link"
-                :to="bulletinPath(bulletin.id)"
-              >
+              </ShiraseLink>
+              <ShiraseLink :to="bulletinPath(bulletin.id)">
                 {{ t('shirase.bulletins.view') }}
-              </NuxtLink>
+              </ShiraseLink>
             </p>
           </li>
         </ul>
 
         <ul
-          v-if="planned.length > 0 || board.drafts.length > 0 || board.closedCount > 0"
+          v-if="planned.length > 0 || writing.length > 0 || over"
           class="cfg-card board__rows"
           :aria-label="t('shirase.bulletins.drafts')"
         >
-          <li
+          <BulletinRow
             v-for="bulletin in planned"
             :key="bulletin.id"
-            class="row"
+            icon="calendar"
+            :title="bulletin.title"
+            :note="plannedLine(bulletin)"
             data-part="planned-row"
           >
-            <UiIcon
-              class="row__mark"
-              name="calendar"
-            />
-            <div class="row__words">
-              <p class="cfg-strong">
-                {{ bulletin.title }}
-              </p>
-              <p class="cfg-muted row__note">
-                {{ plannedLine(bulletin) }}
-              </p>
-            </div>
             <span
               v-if="forgotten(bulletin)"
               class="forgotten"
@@ -287,62 +355,44 @@ const draftLine = (draft: BulletinSummary): string =>
               />{{ forgotten(bulletin) }}
             </span>
             <StageTag :stage="bulletin.stage" />
-            <NuxtLink
-              class="board__link"
-              :to="bulletinPath(bulletin.id)"
-            >
+            <ShiraseLink :to="bulletinPath(bulletin.id)">
               {{ t('shirase.bulletins.openIt') }}
-            </NuxtLink>
-          </li>
-          <li
-            v-for="draft in board.drafts"
+            </ShiraseLink>
+          </BulletinRow>
+          <BulletinRow
+            v-for="draft in writing"
             :key="draft.id"
-            class="row"
+            icon="edit"
+            :title="bulletinTitle(draft, t)"
+            :note="draftLine(draft)"
             data-part="draft-row"
           >
-            <UiIcon
-              class="row__mark"
-              name="edit"
-            />
-            <div class="row__words">
-              <p class="cfg-strong">
-                {{ draft.title }}
-              </p>
-              <p class="cfg-muted row__note">
-                {{ draftLine(draft) }}
-              </p>
-            </div>
-            <span class="row__tag">{{ t('shirase.bulletins.draft') }}</span>
-            <NuxtLink
-              class="board__link"
-              :to="bulletinPath(draft.id)"
-            >
+            <span class="board__tag">{{ t('shirase.bulletins.draft') }}</span>
+            <ShiraseLink :to="bulletinPath(draft.id)">
               {{ t(drafts ? 'shirase.bulletins.keepWriting' : 'shirase.bulletins.openIt') }}
-            </NuxtLink>
-          </li>
-          <li
-            v-if="board.closedCount > 0"
-            class="row"
+            </ShiraseLink>
+          </BulletinRow>
+          <BulletinRow
+            v-if="over"
+            icon="check"
+            :title="over.words"
             data-part="closed-row"
           >
-            <UiIcon
-              class="row__mark"
-              name="check"
-            />
-            <div class="row__words">
-              <p class="cfg-strong">
-                {{ t('shirase.bulletins.closedCount', { count: board.closedCount }, board.closedCount) }}
-              </p>
-            </div>
-            <NuxtLink
-              class="board__link"
-              to="/shirase/bulletins/closed"
-            >
+            <ShiraseLink :to="over.to">
               {{ t('shirase.bulletins.seeAll') }}
-            </NuxtLink>
-          </li>
+            </ShiraseLink>
+          </BulletinRow>
         </ul>
       </template>
+      <DiscardDialog
+        :open="asked !== undefined"
+        :alerts="askedNow?.alerts ?? null"
+        :known="asked?.alerts?.total ?? 0"
+        :busy="busy"
+        :refusal="refusal"
+        @discard="discardIt"
+        @close="asked = undefined"
+      />
     </template>
   </div>
 </template>
@@ -453,8 +503,7 @@ const draftLine = (draft: BulletinSummary): string =>
 }
 
 .open__since,
-.open__meta,
-.row__note {
+.open__meta {
   font-size: var(--text-sm);
 }
 
@@ -492,63 +541,12 @@ const draftLine = (draft: BulletinSummary): string =>
   gap: var(--space-2) var(--space-4);
 }
 
-.board__button,
-.board__link {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-2);
-  min-height: var(--tap);
-  font-weight: 600;
-  text-decoration: none;
-  color: var(--color-action-text);
-  border-radius: var(--radius-md);
-}
-
-.board__button {
-  padding: var(--space-2) var(--space-4);
-  border: 1px solid var(--color-action-text);
-}
-
-.board__button--action {
-  color: var(--color-action-ink);
-  background: var(--color-action);
-  border-color: transparent;
-}
-
-.board__link:hover {
-  text-decoration: underline;
-}
-
 .board .board__rows {
   display: grid;
   padding: 0;
 }
 
-.row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-3);
-  padding: var(--space-3) var(--space-4);
-}
-
-.row + .row {
-  border-top: 1px solid var(--color-line);
-}
-
-.row__mark {
-  flex: none;
-  color: var(--color-ink-muted);
-}
-
-.row__words {
-  flex: 1 1 14rem;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.row__tag {
+.board__tag {
   padding: 0 var(--space-2);
   font-size: var(--text-xs);
   font-weight: 700;
@@ -614,10 +612,6 @@ const draftLine = (draft: BulletinSummary): string =>
   /* A phone goes straight to what is open (DESIGN.md: one column, the action first). */
   .board__groups {
     display: none !important;
-  }
-
-  .board__button {
-    flex: 1 1 100%;
   }
 
   .open--counted {

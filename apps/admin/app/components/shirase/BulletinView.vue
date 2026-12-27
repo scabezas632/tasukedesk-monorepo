@@ -4,6 +4,7 @@ import type { Bulletin, BulletinLinkedProduct, ServiceCatalog } from '@tasuke/sd
 import type { SubmitBulletin } from '../../composables/useBulletins';
 import { useBulletinTickets } from '../../composables/useBulletinTickets';
 import { useMediaQuery } from '../../composables/useMediaQuery';
+import { bulletinTitle, discardedLine } from '../../utils/bulletin-alerts';
 import { companyNames, componentLabel, momentWords, onlyCompanies, timeToday, worstImpact } from '../../utils/bulletins';
 import type { BulletinPart } from '../../utils/bulletins';
 import { displayTimeZone, formatWeekday } from '../../utils/format';
@@ -25,7 +26,7 @@ import UpdateComposer from './UpdateComposer.vue';
 import UpdateList from './UpdateList.vue';
 
 /**
- * ADR-0173 §2, §9: a published bulletin, and a draft for who may not write it. Who publishes adds updates, corrects texts and changes what it says of itself; a closed one takes no
+ * ADR-0173 §2, §9: a published bulletin, a draft for who may not write it, and a discarded one, which says how it ended. Who publishes adds updates, corrects texts and changes what it says of itself; a closed one takes no
  * more updates and keeps the rest, though its title can still be corrected: customers read it a day more. Everyone else reads the same page without the actions. The hours of a
  * maintenance change no stage: one that passed is said to who publishes, and the stage is theirs to choose.
  */
@@ -73,6 +74,7 @@ function answered(): void {
   tickets.load();
 }
 const saying = computed(() => ({ t, locale: locale.value, now: props.now }));
+const discarded = computed(() => discardedLine(props.bulletin, saying.value));
 const overline = computed(() => {
   const { kind, startedAt, schedule } = props.bulletin;
   if (kind === 'MAINTENANCE') return maintenanceLine(schedule, saying.value);
@@ -120,9 +122,12 @@ watch([composing, correcting, open], () => emit('dirty', (open.value && composin
   <div class="detail">
     <BulletinHead
       :overline="overline"
-      :title="bulletin.title"
+      :title="bulletinTitle(bulletin, t)"
     >
-      <StageTag :stage="bulletin.stage" />
+      <StageTag
+        v-if="!discarded"
+        :stage="bulletin.stage"
+      />
       <ImpactTag
         v-if="impact"
         :state="impact"
@@ -132,7 +137,7 @@ watch([composing, correcting, open], () => emit('dirty', (open.value && composin
       v-if="!published"
       tone="info"
     >
-      {{ t('shirase.bulletins.detail.draftNote') }}
+      {{ discarded ?? t('shirase.bulletins.detail.draftNote') }}
     </UiNotice>
     <div class="detail__columns">
       <div class="detail__main">
@@ -216,6 +221,7 @@ watch([composing, correcting, open], () => emit('dirty', (open.value && composin
           </p>
         </section>
         <section
+          v-if="bulletin.components.length > 0"
           class="cfg-card side"
           data-part="side-components"
         >
@@ -247,6 +253,7 @@ watch([composing, correcting, open], () => emit('dirty', (open.value && composin
           </p>
         </section>
         <section
+          v-if="!discarded"
           class="cfg-card side"
           data-part="side-seen"
         >

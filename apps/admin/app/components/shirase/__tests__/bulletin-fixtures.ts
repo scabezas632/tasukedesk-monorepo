@@ -1,4 +1,4 @@
-import type { Bulletin, BulletinSummary, ServiceCatalog } from '@tasuke/sdk';
+import type { Bulletin, BulletinAlertsSummary, BulletinSummary, ServiceCatalog } from '@tasuke/sdk';
 
 /** The same organization for every spec of the bulletins: two systems, one widget each. */
 export const ibuilder = { kind: 'PRODUCT' as const, id: 'w1', name: 'iBuilder', products: [] };
@@ -60,6 +60,37 @@ export const bulletin = (over: Partial<Bulletin> = {}): Bulletin => {
 };
 
 export const draft = (over: Partial<Bulletin> = {}): Bulletin => bulletin({ publishedAt: null, updates: [], draftText: 'Estamos mirando.', stage: 'INVESTIGATING', linkedTicketCount: null, ...over });
+
+/** Two alerts of one tool, both active. */
+export const alertsSummary = (over: Partial<BulletinAlertsSummary> = {}): BulletinAlertsSummary => ({
+  sources: ['New Relic'],
+  services: { names: ['ibuilder-auth', 'onsite-gateway'], more: 0 },
+  total: 2,
+  active: 2,
+  firstFiredAt: '2026-12-26T09:12:00.000Z',
+  recoveredAt: null,
+  discardsAt: null,
+  ...over,
+});
+
+/** The draft that the monitoring prepared with them: nobody wrote it, and it says no impact. */
+export const prepared = (over: Partial<BulletinSummary> = {}): BulletinSummary =>
+  summary({
+    id: 'd2',
+    version: 1,
+    title: 'Problemas en Ingreso y App Onsite',
+    stage: 'INVESTIGATING',
+    components: [
+      { id: 'c1', name: 'Ingreso', groupName: 'iBuilder', impact: null, archived: false },
+      { id: 'c2', name: 'App Onsite', groupName: 'iBuilder', impact: null, archived: false },
+    ],
+    createdBy: null,
+    publishedAt: null,
+    lastUpdate: null,
+    linkedTicketCount: null,
+    alerts: alertsSummary(),
+    ...over,
+  });
 
 /** A maintenance of the other system, planned for the night of 2 January. */
 const planned = {

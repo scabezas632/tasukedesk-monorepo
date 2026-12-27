@@ -14,6 +14,10 @@ export type BulletinPart = 'components' | 'window' | 'companies';
 
 /** The page of a bulletin in the panel, for every link that opens one. */
 export const bulletinPath = (bulletinId: string): string => `/shirase/bulletins/${encodeURIComponent(bulletinId)}`;
+export const CLOSED_PATH = '/shirase/bulletins/closed';
+/** The discarded drafts are a tab of the page of the closed ones, which its address names. */
+export const DISCARDED_TAB = 'discarded';
+export const DISCARDED_PATH = `${CLOSED_PATH}?tab=${DISCARDED_TAB}`;
 
 /** ADR-0173 §9: publishing, updating, correcting and closing are of the Publicador and of the administrator of the organization. The API says the same; this only hides what it refuses. */
 export const mayPublish = (agent: AgentMe | undefined): boolean => agent !== undefined && (agent.platformAdmin || agent.bulletinPublisher === true);
@@ -98,6 +102,13 @@ export function timeToday(iso: string, now: number, locale: string): string | un
 
 /** The time when today, else the date and the time. */
 export const momentWords = (iso: string, now: number, locale: string): string => timeToday(iso, now, locale) ?? formatDateTime(iso, locale);
+
+/** «Desde las 09:12, hace 4 min», with the date when it was another day. */
+export function sinceWords(iso: string, { t, locale, now }: { readonly t: (key: string, named: Record<string, unknown>) => string; readonly locale: string; readonly now: number }): string {
+  const elapsed = elapsedWords(now - Date.parse(iso));
+  const time = timeToday(iso, now, locale);
+  return time === undefined ? t('shirase.bulletins.sinceDate', { date: momentWords(iso, now, locale), elapsed }) : t('shirase.bulletins.sinceTime', { time, elapsed });
+}
 
 export interface GroupCard {
   readonly id: string;

@@ -43,6 +43,7 @@ describe('the bulletins of Shirase', () => {
     ['/api/bulletins', '/v1/bulletins', { open: [], drafts: [], closedCount: 0 }],
     [`/api/bulletins/${BULLETIN}`, `/v1/bulletins/${BULLETIN}`, { id: BULLETIN }],
     ['/api/bulletins/closed?limit=30&cursor=abc', '/v1/bulletins/closed?limit=30&cursor=abc', { items: [], nextCursor: null }],
+    ['/api/bulletins/discarded?limit=30&cursor=abc', '/v1/bulletins/discarded?limit=30&cursor=abc', { items: [], nextCursor: null }],
   ])('reads %s as the API says it', async (route, path, body) => {
     api.stub('GET', path, { status: 200, body });
     expect(await (await send(jar, route)).json()).toEqual(body);
@@ -98,7 +99,7 @@ describe('the bulletins of Shirase', () => {
     expect((await mutate(jar, 'POST', `/api/bulletins/${BULLETIN}/publish`, {})).status).toBe(422);
     expect((await mutate(jar, 'POST', `/api/bulletins/${BULLETIN}/updates`, { expectedVersion: 1, stage: 'IDENTIFIED', text: '' })).status).toBe(422);
     expect((await mutate(jar, 'POST', '/api/bulletins/nope/discard', { expectedVersion: 1 })).status).toBe(422);
-    expect((await send(jar, '/api/bulletins/closed?limit=500')).status).toBe(422);
+    for (const list of ['closed', 'discarded']) expect((await send(jar, `/api/bulletins/${list}?limit=500`)).status).toBe(422);
     for (const wrong of ['nope/affected-contacts', `${BULLETIN}/affected-contacts?limit=500`, `${BULLETIN}/affected-contacts?name=Ana`]) expect((await send(jar, `/api/bulletins/${wrong}`)).status).toBe(422);
     expect(api.calls).toEqual([]);
   });

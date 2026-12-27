@@ -1,13 +1,16 @@
 // @vitest-environment happy-dom
-import { mount } from '@vue/test-utils';
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { flushPromises, mount } from '@vue/test-utils';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { BulletinSummary } from '@tasuke/sdk';
+import type { BulletinOutcome } from '../../../composables/useBulletins';
+import { toasts } from '../../../utils/toasts';
 import BulletinBoardPanel from '../BulletinBoardPanel.vue';
-import { catalog, maintenance, person, summary } from './bulletin-fixtures';
+import { alertsSummary, catalog, maintenance, person, prepared, summary } from './bulletin-fixtures';
 import { setDisplayTimeZone } from '../../../utils/format';
 
 const NuxtLink = { props: ['to'], template: '<a :href="typeof to === \'string\' ? to : to.path + \'?publish=1\'"><slot /></a>' };
 const NOW = Date.parse('2026-12-26T10:55:00.000Z');
-const board = { open: [summary()], drafts: [summary({ id: 'd1', publishedAt: null, lastUpdate: null, title: 'Lentitud', createdBy: { agentId: 'a2', displayName: 'Olga Reyes' } })], closedCount: 18 };
+const board = { open: [summary()], drafts: [summary({ id: 'd1', publishedAt: null, lastUpdate: null, title: 'Lentitud', createdBy: { agentId: 'a2', displayName: 'Olga Reyes' } })], closedCount: 18, discardedCount: 0 };
 
 const make = (props: Record<string, unknown> = {}) =>
   mount(BulletinBoardPanel, { props: { board, catalog, publishes: true, drafts: true, administers: false, now: NOW, ...props } as never, global: { stubs: { NuxtLink } } });
@@ -52,7 +55,7 @@ describe('the list of bulletins', () => {
 
   it('shows the three steps with their actions only to the administrator while there is no component', () => {
     const empty = { ...catalog, groups: [] };
-    const nothing = { open: [], drafts: [], closedCount: 0 };
+    const nothing = { open: [], drafts: [], closedCount: 0, discardedCount: 0 };
     const admin = make({ catalog: empty, board: nothing, administers: true });
     expect(admin.findAll('[data-part="step"]')).toHaveLength(3);
     expect(admin.findAll('a').map((link) => [link.text(), link.attributes('href')])).toEqual([
@@ -63,7 +66,7 @@ describe('the list of bulletins', () => {
   });
 
   it('invites to write the first one when there are components and nothing was written', () => {
-    const wrapper = make({ board: { open: [], drafts: [], closedCount: 0 } });
+    const wrapper = make({ board: { open: [], drafts: [], closedCount: 0, discardedCount: 0 } });
     expect(wrapper.text()).toContain('Aún no hay comunicados');
     expect(wrapper.find('[data-part="state-card"]').exists()).toBe(true);
     expect(make({ board: { open: [], drafts: [], closedCount: 1 } }).text()).toContain('No hay incidentes abiertos.');
@@ -172,5 +175,184 @@ describe('how many tickets are linked to an open one', () => {
     expect(one.get('.open__counted').text()).toBe('. 1 ticket');
     expect(one.classes()).toContain('open--counted');
     expect(card(0, 0).find('dl').exists()).toBe(false);
+  });
+});
+
+describe('the drafts to review', () => {
+  type Discard = (draft: BulletinSummary) => Promise<BulletinOutcome>;
+  const PART = '[data-part="to-review"]';
+  const list = (drafts: BulletinSummary[], props: Record<string, unknown> = {}) => make({ board: { ...board, drafts }, now: Date.parse('2026-12-26T09:16:00.000Z'), ...props });
+  const recovered = (over: Partial<BulletinSummary> = {}) =>
+    prepared({
+      id: 'd3',
+      title: '',
+      components: [],
+      alerts: alertsSummary({ services: { names: ['legacy-sync'], more: 0 }, total: 1, active: 0, firstFiredAt: '2026-12-26T08:05:00.000Z', recoveredAt: '2026-12-26T08:20:00.000Z', discardsAt: '2026-12-27T08:20:00.000Z' }),
+      ...over,
+    });
+  const links = (wrapper: ReturnType<typeof make>) => wrapper.get(PART).findAll('a').map((link) => [link.text(), link.attributes('href')]);
+
+  it('come before everything else: what failed, since when, what a customer notices and who said it', () => {
+    const wrapper = list([prepared()]);
+    expect(wrapper.findAll('h2')[0]!.text()).toBe('Por revisar');
+    const card = wrapper.get('[data-part="alert-card"]');
+    for (const said of ['Alerta activa', 'Desde las 09:12, hace 4 min', 'Problemas en Ingreso y App Onsite', 'iBuilder · Ingreso, App Onsite', 'New Relic avisó por']) expect(card.text()).toContain(said);
+    expect(card.findAll('[data-part="service"]').map((name) => name.text())).toEqual(['ibuilder-auth', 'onsite-gateway']);
+    expect(links(wrapper)).toEqual([['Revisar y publicar', '/shirase/bulletins/d2']]);
+  });
+
+  it('say in a line that one recovered, and when it goes away by itself', () => {
+    const wrapper = list([recovered(), prepared()]);
+    expect(wrapper.get(PART).findAll('[data-part="alert-card"], [data-part="recovered-row"]').map((row) => row.attributes('data-part'))).toEqual(['alert-card', 'recovered-row']);
+    const row = wrapper.get('[data-part="recovered-row"]');
+    expect(row.text()).toContain('Sin componente');
+    expect(row.text()).toContain('New Relic avisó por legacy-sync a las 08:05 y se recuperó a las 08:20. Se descarta solo mañana.');
+    expect(row.text()).toContain('Recuperado');
+    expect(row.get('a').text()).toBe('Revisar');
+  });
+
+  it('say the day of what was not today, and the hour of what goes away today', () => {
+    const alerts = alertsSummary({ sources: ['New Relic', 'Grafana'], active: 0, firstFiredAt: '2026-12-25T22:05:00.000Z', recoveredAt: '2026-12-25T22:20:00.000Z', discardsAt: '2026-12-26T22:20:00.000Z' });
+    expect(list([prepared({ alerts })]).get('[data-part="recovered-row"]').text()).toContain(
+      'New Relic y Grafana avisaron por ibuilder-auth y onsite-gateway ayer a las 22:05 y se recuperaron ayer a las 22:20. Se descarta solo hoy a las 22:20.',
+    );
+  });
+
+  it('name a few services and count the rest', () => {
+    const services = { names: ['a-api', 'b-api', 'c-api'], more: 4 };
+    expect(list([prepared({ alerts: alertsSummary({ services }) })]).get('[data-part="alert-card"]').text()).toContain('y 4 más');
+    expect(list([recovered({ alerts: { ...recovered().alerts!, services } })]).get('[data-part="recovered-row"]').text()).toContain('por a-api, b-api, c-api y 4 más a las 08:05 y se recuperaron');
+  });
+
+  it('are those that nobody wrote, and those of a person while an alert of theirs is active', () => {
+    const wrapper = list([
+      prepared({ id: 'saved', title: 'Lo guardó alguien' }),
+      prepared({ id: 'theirs', title: 'Con alerta', createdBy: person }),
+      recovered({ id: 'calm', title: 'Ya se recuperó', createdBy: person }),
+      summary({ id: 'plain', title: 'Lentitud', publishedAt: null, lastUpdate: null }),
+    ]);
+    expect(wrapper.findAll('[data-part="alert-card"] h3').map((title) => title.text())).toEqual(['Lo guardó alguien', 'Con alerta']);
+    expect(wrapper.find('[data-part="recovered-row"]').exists()).toBe(false);
+    expect(wrapper.findAll('[data-part="draft-row"] .cfg-strong').map((title) => title.text())).toEqual(['Ya se recuperó', 'Lentitud']);
+  });
+
+  it('are not there while nothing waits, and leave no draft below when all of them do', () => {
+    expect(make().find(PART).exists()).toBe(false);
+    const wrapper = make({ board: { open: [], drafts: [prepared()], closedCount: 0, discardedCount: 0 } });
+    expect(wrapper.findAll('[data-part="draft-row"]')).toEqual([]);
+    expect(wrapper.text()).toContain('No hay incidentes abiertos.');
+  });
+
+  it('offer what each one may do: publish, only write, or only read', () => {
+    const offered = (props: Record<string, unknown>) => {
+      const wrapper = list([prepared(), recovered()], props);
+      return [...links(wrapper).map(([word]) => word), wrapper.findAll('[data-part="discard"]').length];
+    };
+    expect(offered({})).toEqual(['Revisar y publicar', 'Revisar', 1]);
+    expect(offered({ publishes: false })).toEqual(['Revisar', 'Revisar', 1]);
+    expect(offered({ publishes: false, drafts: false })).toEqual(['Abrir', 'Abrir', 0]);
+  });
+
+  it('are discarded after asking, saying what happens with the alerts that are still active', async () => {
+    const discard = vi.fn<Discard>(() => Promise.resolve({ ok: true }));
+    const wrapper = list([prepared()], { discard });
+    await wrapper.get('[data-part="discard"]').trigger('click');
+    const dialog = wrapper.get('dialog');
+    expect(dialog.text()).toContain('¿Descartar el borrador?');
+    expect(dialog.text()).toContain('Ningún cliente lo vio. Queda en «Descartados».');
+    expect(dialog.text()).toContain('Las alertas siguen activas, pero no crearán otro borrador hasta que se recuperen y vuelvan a fallar.');
+    expect(discard).not.toHaveBeenCalled();
+    await wrapper.get('dialog form').trigger('submit');
+    await flushPromises();
+    expect(discard).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: 'd2', version: 1 }));
+    expect(wrapper.find('dialog[open]').exists()).toBe(false);
+    const one = list([prepared({ alerts: alertsSummary({ active: 1 }) })]);
+    await one.get('[data-part="discard"]').trigger('click');
+    expect(one.get('dialog').text()).toContain('La alerta sigue activa, pero no creará otro borrador hasta que se recupere y vuelva a fallar.');
+  });
+
+  it('say in the question that another alert came meanwhile, and how many are active now', async () => {
+    const one = prepared({ alerts: alertsSummary({ total: 1, active: 1 }) });
+    const wrapper = list([one]);
+    await wrapper.get('[data-part="discard"]').trigger('click');
+    expect(wrapper.get('dialog').text()).toContain('La alerta sigue activa');
+    await wrapper.setProps({ board: { ...board, drafts: [{ ...one, alerts: alertsSummary({ total: 2, active: 2 }) }] } });
+    expect(wrapper.get('dialog [data-part="joined"]').text()).toBe('Acaba de llegar una alerta a este borrador. Míralo antes de descartarlo.');
+    expect(wrapper.get('dialog').text()).toContain('Las alertas siguen activas');
+  });
+
+  it('say that one changed meanwhile and take the next answer as it is now', async () => {
+    const discard = vi.fn<Discard>(() => Promise.resolve({ ok: false, code: 'CONCURRENT_MODIFICATION' }));
+    const wrapper = list([prepared()], { discard });
+    await wrapper.get('[data-part="discard"]').trigger('click');
+    // The page reads the list again before it answers.
+    discard.mockImplementationOnce(async () => {
+      await wrapper.setProps({ board: { ...board, drafts: [prepared({ version: 2 })] } });
+      return { ok: false, code: 'CONCURRENT_MODIFICATION' };
+    });
+    await wrapper.get('dialog form').trigger('submit');
+    await flushPromises();
+    expect(wrapper.get('dialog[open]').text()).toContain('El borrador cambió mientras lo mirabas. Si aún quieres descartarlo, inténtalo de nuevo.');
+    await wrapper.get('dialog form').trigger('submit');
+    await flushPromises();
+    expect(discard.mock.calls.map(([{ version }]) => version)).toEqual([1, 2]);
+  });
+
+  it('say why it was not discarded to who had closed the question, and open nothing again', async () => {
+    toasts.value = [];
+    let answer: (outcome: BulletinOutcome) => void = () => undefined;
+    const wrapper = list([prepared()], { discard: () => new Promise<BulletinOutcome>((resolve) => (answer = resolve)) });
+    await wrapper.get('[data-part="discard"]').trigger('click');
+    await wrapper.get('dialog form').trigger('submit');
+    await wrapper.get('[data-part="cancel"]').trigger('click');
+    answer({ ok: false, code: 'BULLETIN_NOT_ALLOWED' });
+    await flushPromises();
+    expect(wrapper.find('dialog[open]').exists()).toBe(false);
+    expect(toasts.value.map(({ message }) => message)).toEqual(['No tienes permiso para hacer esto con los comunicados.']);
+  });
+
+  it('take the focus to the title of what is left, since the card that had it is gone', async () => {
+    const wrapper = mount(BulletinBoardPanel, {
+      props: { board: { ...board, drafts: [prepared()] }, catalog, publishes: true, drafts: true, administers: false, now: NOW, discard: () => Promise.resolve({ ok: true }) } as never,
+      global: { stubs: { NuxtLink } },
+      attachTo: document.body,
+    });
+    await wrapper.setProps({
+      discard: async () => {
+        await wrapper.setProps({ board: { ...board, drafts: [] } });
+        return { ok: true };
+      },
+    });
+    await wrapper.get('[data-part="discard"]').trigger('click');
+    await wrapper.get('dialog form').trigger('submit');
+    await flushPromises();
+    expect(document.activeElement?.textContent.trim()).toBe('Abiertos');
+  });
+
+  it('close the question about one that is gone, and say why', async () => {
+    toasts.value = [];
+    const wrapper = list([prepared()], {
+      discard: async () => {
+        await wrapper.setProps({ board: { ...board, drafts: [] } });
+        return { ok: false, code: 'BULLETIN_DISCARDED' };
+      },
+    });
+    await wrapper.get('[data-part="discard"]').trigger('click');
+    await wrapper.get('dialog form').trigger('submit');
+    await flushPromises();
+    expect(wrapper.find('dialog[open]').exists()).toBe(false);
+    expect(toasts.value.map(({ kind, message }) => [kind, message])).toEqual([['error', 'Este borrador ya se descartó: no se puede cambiar ni publicar.']]);
+  });
+});
+
+describe('the way to what is over', () => {
+  const row = (closedCount: number, discardedCount: number) => make({ board: { open: [], drafts: [], closedCount, discardedCount } }).get('[data-part="closed-row"]');
+
+  it('is there with only discarded drafts too, and takes to them', () => {
+    expect(row(0, 1).text()).toContain('1 borrador descartado');
+    expect(row(0, 3).text()).toContain('3 borradores descartados');
+    expect(row(0, 3).get('a').attributes('href')).toBe('/shirase/bulletins/closed?tab=discarded');
+    expect(row(2, 3).text()).toContain('2 comunicados cerrados');
+    expect(row(2, 3).get('a').attributes('href')).toBe('/shirase/bulletins/closed');
   });
 });

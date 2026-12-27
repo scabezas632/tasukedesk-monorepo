@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed } from 'vue';
+import type { BulletinSummary } from '@tasuke/sdk';
 import ConfigPage from '../../../components/config/ConfigPage.vue';
 import ConfigPageAction from '../../../components/config/ConfigPageAction.vue';
 import BulletinBoardPanel from '../../../components/shirase/BulletinBoardPanel.vue';
 import UiIcon from '../../../components/ui/UiIcon.vue';
 import UiNotice from '../../../components/ui/UiNotice.vue';
-import { useBulletinBoard, useBulletinCatalog, useKeptPage } from '../../../composables/useBulletins';
+import { sendBulletin, useBulletinBoard, useBulletinCatalog, useKeptPage } from '../../../composables/useBulletins';
+import type { BulletinOutcome } from '../../../composables/useBulletins';
 import { useNow } from '../../../composables/useNow';
 import { usePolling } from '../../../composables/usePolling';
 import { mayDraft, mayPublish } from '../../../utils/bulletins';
@@ -14,11 +16,17 @@ import { mayDraft, mayPublish } from '../../../utils/bulletins';
 const { t } = useI18n();
 useHead({ title: () => t('shirase.bulletins.title') });
 const { agent } = useWorkspace();
+const api = useApi();
 const board = useBulletinBoard();
 const catalog = useBulletinCatalog();
 const now = useNow();
 const { state, code, stale, retry } = useKeptPage(board, catalog);
 usePolling(() => void Promise.all([board.refresh(), catalog.refresh()]), 30_000);
+async function discard({ id, version }: BulletinSummary): Promise<BulletinOutcome> {
+  const outcome = await sendBulletin(api, { kind: 'discard', id, body: { expectedVersion: version } }, t);
+  await board.refresh();
+  return outcome;
+}
 const hasComponents = computed(() => catalog.data.value !== undefined && (catalog.data.value.components.length > 0 || catalog.data.value.groups.some((group) => group.components.length > 0)));
 </script>
 
@@ -60,6 +68,7 @@ const hasComponents = computed(() => catalog.data.value !== undefined && (catalo
       :drafts="mayDraft(agent)"
       :administers="agent?.platformAdmin === true"
       :now="now"
+      :discard="discard"
     />
   </ConfigPage>
 </template>
