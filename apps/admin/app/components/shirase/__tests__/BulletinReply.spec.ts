@@ -179,7 +179,7 @@ describe('the step after closing it', () => {
     expect(step(unseen).text()).toContain('Ningún cliente la vio: se cerró antes del día en que la verían.');
     expect(step(unseen).text()).not.toContain('Los clientes la verán');
     const nowhere = await close(bulletin({ ...linkedBy(helpDesk), widgets: [] }), resolved);
-    expect(step(nowhere).text()).toContain('Duró 2 h 5 min.');
+    expect(step(nowhere).text()).toContain('Duró 2 h 5 min. Ningún cliente lo verá: ningún widget muestra estos componentes.');
     expect(step(nowhere).text()).not.toContain('Los clientes');
   });
 });

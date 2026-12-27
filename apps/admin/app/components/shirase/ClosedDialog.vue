@@ -28,13 +28,18 @@ function until(closedAt: string): string {
     ? t('shirase.bulletins.closed.tomorrow', { time: formatDateTime(iso, locale.value).slice(-5) })
     : momentOn(iso, { t, locale: locale.value, now: props.now });
 }
+/** What its customers read from now on: nothing when no widget shows it, or when it was closed before the day they would have seen it. */
+function seenWords(closedAt: string): string {
+  const { kind, widgets } = props.bulletin;
+  if (widgets.every((widget) => widget.componentIds.length === 0)) return t('shirase.bulletins.publish.nobody');
+  if (unseenUntil(props.bulletin, props.now) !== undefined) return t('shirase.bulletins.detail.neverSeen');
+  return t(`shirase.bulletins.closed.seen.${kind}`, { until: until(closedAt) });
+}
 const said = computed(() => {
-  const { kind, startedAt, closedAt, widgets } = props.bulletin;
+  const { startedAt, closedAt } = props.bulletin;
   if (closedAt === null) return '';
   const lasted = startedAt === null ? '' : t('shirase.bulletins.closed.lasted', { duration: elapsedWords(Date.parse(closedAt) - Date.parse(startedAt)) });
-  if (widgets.every((widget) => widget.componentIds.length === 0)) return lasted;
-  const seen = unseenUntil(props.bulletin, props.now) === undefined ? t(`shirase.bulletins.closed.seen.${kind}`, { until: until(closedAt) }) : t('shirase.bulletins.detail.neverSeen');
-  return [lasted, seen].filter(Boolean).join(' ');
+  return [lasted, seenWords(closedAt)].filter(Boolean).join(' ');
 });
 
 const rows = computed(() => props.bulletin.linkedProducts.filter((product) => product.openCount > 0));
