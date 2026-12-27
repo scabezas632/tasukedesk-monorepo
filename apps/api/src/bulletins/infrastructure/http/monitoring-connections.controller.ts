@@ -2,6 +2,7 @@ import { Body, Controller, Delete, Get, Header, Inject, Param, Post, Put, Query,
 import {
   changeMonitoringConnectionRequestSchema,
   createMonitoringConnectionRequestSchema,
+  dropPreviousMonitoringKeyQuerySchema,
   listMonitoringConnectionsQuerySchema,
   listMonitoringSignalsQuerySchema,
   monitoringConnectionCreatedSchema,
@@ -14,6 +15,7 @@ import {
 import type {
   ChangeMonitoringConnectionRequest,
   CreateMonitoringConnectionRequest,
+  DropPreviousMonitoringKeyQuery,
   ListMonitoringConnectionsQuery,
   ListMonitoringSignalsQuery,
   MonitoringConnection,
@@ -78,7 +80,7 @@ export class MonitoringConnectionsController {
   @ApiProblems(401, 403, 409, 422, 500)
   async create(@Body({ schema: createMonitoringConnectionRequestSchema }) body: CreateMonitoringConnectionRequest, @CurrentActor() actor: AgentActorRef): Promise<MonitoringConnectionCreated> {
     const { connectionId, key } = orProblem(await this.createConnection.execute({ actor, tool: body.tool, name: body.name, serviceLabel: body.serviceLabel }));
-    return { id: connectionId, key };
+    return { id: connectionId, key, signalsUrl: this.signalsUrl };
   }
 
   @Get(':id')
@@ -127,12 +129,15 @@ export class MonitoringConnectionsController {
     return { key, previousKeyValidUntil: previousKeyValidUntil.toISOString() };
   }
 
-  /** For a key that leaked: the previous one stops working now. Idempotent. */
+  /**
+   * For a key that leaked: the one before the key that `keyPrefix` names stops working now. 409 `CONCURRENT_MODIFICATION` when that is not its key any more: the previous one would
+   * be the key that whoever asks sees. Idempotent.
+   */
   @Delete(':id/previous-key')
   @ApiNoContent({ description: 'Only the current key works' })
-  @ApiProblems(401, 403, 404, 409, 500)
-  async dropPreviousKey(@Param({ schema: connectionPath }) path: ConnectionPath, @CurrentActor() actor: AgentActorRef): Promise<void> {
-    orProblem(await this.endPreviousKey.execute({ actor, connectionId: path.id }));
+  @ApiProblems(401, 403, 404, 409, 422, 500)
+  async dropPreviousKey(@Param({ schema: connectionPath }) path: ConnectionPath, @Query({ schema: dropPreviousMonitoringKeyQuerySchema }) query: DropPreviousMonitoringKeyQuery, @CurrentActor() actor: AgentActorRef): Promise<void> {
+    orProblem(await this.endPreviousKey.execute({ actor, connectionId: path.id, keyPrefix: query.keyPrefix }));
   }
 
   /** Every key of it stops working at once, for good: its signals get the generic 401. It stays in the list. Idempotent. */

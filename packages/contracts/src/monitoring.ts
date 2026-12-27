@@ -19,13 +19,17 @@ export type CreateMonitoringConnectionRequest = z.infer<typeof createMonitoringC
 export const changeMonitoringConnectionRequestSchema = z.strictObject({ name: text, serviceLabel: text.optional() }).meta({ id: 'ChangeMonitoringConnectionRequest' });
 export type ChangeMonitoringConnectionRequest = z.infer<typeof changeMonitoringConnectionRequestSchema>;
 
-/** The only answer with the key in full. */
-export const monitoringConnectionCreatedSchema = z.object({ id, key: z.string() }).meta({ id: 'MonitoringConnectionCreated' });
+/** The only answer with the key in full. `signalsUrl`: as in the connection, so that whoever connects a tool has both things to paste at once. */
+export const monitoringConnectionCreatedSchema = z.object({ id, key: z.string(), signalsUrl: z.string().nullable() }).meta({ id: 'MonitoringConnectionCreated' });
 export type MonitoringConnectionCreated = z.infer<typeof monitoringConnectionCreatedSchema>;
 
-/** The key to change, named by the part of it that is no secret (`keyPrefix` of the connection): 409 `CONCURRENT_MODIFICATION` when somebody changed it already. */
-export const rotateMonitoringKeyRequestSchema = z.strictObject({ keyPrefix: z.string().min(1).max(100) }).meta({ id: 'RotateMonitoringKeyRequest' });
+/** The current key as whoever asks sees it, named by the part of it that is no secret (`keyPrefix` of the connection): 409 `CONCURRENT_MODIFICATION` when somebody changed it already. */
+const seenKey = z.strictObject({ keyPrefix: z.string().min(1).max(100) });
+export const rotateMonitoringKeyRequestSchema = seenKey.meta({ id: 'RotateMonitoringKeyRequest' });
 export type RotateMonitoringKeyRequest = z.infer<typeof rotateMonitoringKeyRequestSchema>;
+/** `DELETE …/previous-key`: the key before this one stops working. */
+export const dropPreviousMonitoringKeyQuerySchema = seenKey;
+export type DropPreviousMonitoringKeyQuery = z.infer<typeof dropPreviousMonitoringKeyQuerySchema>;
 
 /** The only answer with the new key in full, and until when the previous one still works. */
 export const monitoringKeyRotatedSchema = z.object({ key: z.string(), previousKeyValidUntil: instant }).meta({ id: 'MonitoringKeyRotated' });

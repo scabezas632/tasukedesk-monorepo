@@ -62,12 +62,14 @@ describe('the connections with the monitoring (ADR-0173 §6)', () => {
   const prefixOf = (key: string): string => key.slice(4, 20);
   /** Changes `key`, the one that whoever asks sees. */
   const rotate = (connectionId: string, key: string) => new RotateMonitoringKey(deps).execute({ actor: admin, connectionId, keyPrefix: prefixOf(key) });
+  /** Ends the key before `key`, the one that whoever asks sees. */
+  const endPrevious = (connectionId: string, key: string) => new EndPreviousMonitoringKey(deps).execute({ actor: admin, connectionId, keyPrefix: prefixOf(key) });
   /** Every write, on a connection that does not exist: the policy answers before any lookup. */
   const writes = (actor: ActorRef) => [
     create({ actor }),
     new ChangeMonitoringConnection(deps).execute({ actor, connectionId: UNKNOWN, name: 'x' }),
     new RotateMonitoringKey(deps).execute({ actor, connectionId: UNKNOWN, keyPrefix: 'x' }),
-    new EndPreviousMonitoringKey(deps).execute({ actor, connectionId: UNKNOWN }),
+    new EndPreviousMonitoringKey(deps).execute({ actor, connectionId: UNKNOWN, keyPrefix: 'x' }),
     new RevokeMonitoringConnection(deps).execute({ actor, connectionId: UNKNOWN }),
   ];
 
@@ -126,7 +128,7 @@ describe('the connections with the monitoring (ADR-0173 §6)', () => {
     expect((await read(publisher, connectionId)).unwrap().previousKeyValidUntil).toBeNull();
 
     const again = (await rotate(connectionId, rotated.key)).unwrap();
-    expect((await new EndPreviousMonitoringKey(deps).execute({ actor: admin, connectionId })).isOk()).toBe(true);
+    expect((await endPrevious(connectionId, again.key)).isOk()).toBe(true);
     expect([await reasonOf(rotated.key), await reasonOf(again.key)]).toEqual(['UNKNOWN_KEY', 'OK']);
     expect((await read(publisher, connectionId)).unwrap().previousKeyValidUntil).toBeNull();
   });
@@ -140,6 +142,17 @@ describe('the connections with the monitoring (ADR-0173 §6)', () => {
     expect(store.outbox.filter((event) => event.type === 'bulletins.monitoring-connection-key-rotated')).toHaveLength(1);
   });
 
+  // Two people change it one after the other: for the first one, the previous key is by now the one they have just copied into the tool.
+  it('ends the key before the one that whoever asks sees, and no other', async () => {
+    const { connectionId, key } = await created();
+    const mine = (await rotate(connectionId, key)).unwrap().key;
+    const theirs = (await rotate(connectionId, mine)).unwrap().key;
+    expect((await endPrevious(connectionId, mine)).unwrapErr()).toBeInstanceOf(ConcurrencyError);
+    expect([await reasonOf(mine), await reasonOf(theirs)]).toEqual(['OK', 'OK']);
+    expect((await endPrevious(connectionId, theirs)).isOk()).toBe(true);
+    expect([await reasonOf(mine), await reasonOf(theirs)]).toEqual(['UNKNOWN_KEY', 'OK']);
+  });
+
   it('revokes for good: no key opens, nothing changes any more, and it is still shown', async () => {
     const { connectionId, key } = await created();
     const rotated = (await rotate(connectionId, key)).unwrap();
@@ -149,7 +162,7 @@ describe('the connections with the monitoring (ADR-0173 §6)', () => {
     for (const refused of [
       await new ChangeMonitoringConnection(deps).execute({ actor: admin, connectionId, name: 'x' }),
       await rotate(connectionId, rotated.key),
-      await new EndPreviousMonitoringKey(deps).execute({ actor: admin, connectionId }),
+      await endPrevious(connectionId, rotated.key),
     ]) {
       expect(refused.unwrapErr()).toBeInstanceOf(MonitoringConnectionRevokedError);
     }

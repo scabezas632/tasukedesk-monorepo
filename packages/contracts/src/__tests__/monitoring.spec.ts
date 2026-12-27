@@ -3,6 +3,7 @@ import {
   bulletinsEventSchemas,
   changeMonitoringConnectionRequestSchema,
   createMonitoringConnectionRequestSchema,
+  dropPreviousMonitoringKeyQuerySchema,
   listMonitoringConnectionsQuerySchema,
   listMonitoringSignalsQuerySchema,
   monitoringConnectionSchema,
@@ -28,9 +29,11 @@ describe('requests of the connections with the monitoring (ADR-0173 §6)', () =>
     expect(changeMonitoringConnectionRequestSchema.safeParse({ tool: 'OTHER', name: 'a' }).success).toBe(false);
   });
 
-  it('changes a key that is named by the part of it that is no secret', () => {
-    expect(rotateMonitoringKeyRequestSchema.safeParse({ keyPrefix: '0123456789abcdef' }).success).toBe(true);
-    for (const wrong of [{}, { keyPrefix: '' }, { keyPrefix: 'x'.repeat(101) }, { keyPrefix: 'a', key: 'tsm_mine' }]) expect(rotateMonitoringKeyRequestSchema.safeParse(wrong).success).toBe(false);
+  it('changes a key, or ends the one before it, named by the part of it that is no secret', () => {
+    for (const schema of [rotateMonitoringKeyRequestSchema, dropPreviousMonitoringKeyQuerySchema]) {
+      expect(schema.safeParse({ keyPrefix: '0123456789abcdef' }).success).toBe(true);
+      for (const wrong of [{}, { keyPrefix: '' }, { keyPrefix: 'x'.repeat(101) }, { keyPrefix: 'a', key: 'tsm_mine' }]) expect(schema.safeParse(wrong).success).toBe(false);
+    }
   });
 
   it('counts the ignored signals from an instant with its offset, or from none', () => {

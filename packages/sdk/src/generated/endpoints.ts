@@ -301,6 +301,7 @@ import type {
   MonitoringConnection,
   MonitoringConnectionCreated,
   MonitoringConnectionList,
+  MonitoringConnectionsDropPreviousKeyParams,
   MonitoringConnectionsListParams,
   MonitoringConnectionsSignalsParams,
   MonitoringKeyRotated,
@@ -8627,17 +8628,26 @@ return tasukeFetch<MonitoringKeyRotated>(getMonitoringConnectionsRotateKeyUrl(id
 
 
 
-export const getMonitoringConnectionsDropPreviousKeyUrl = (id: string,) => {
+export const getMonitoringConnectionsDropPreviousKeyUrl = (id: string,
+    params: MonitoringConnectionsDropPreviousKeyParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/v1/monitoring/connections/${encodeURIComponent(String(id))}/previous-key`
+  return stringifiedParams.length > 0 ? `/v1/monitoring/connections/${encodeURIComponent(String(id))}/previous-key?${stringifiedParams}` : `/v1/monitoring/connections/${encodeURIComponent(String(id))}/previous-key`
 }
 
-export const monitoringConnectionsDropPreviousKey = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+export const monitoringConnectionsDropPreviousKey = async (id: string,
+    params: MonitoringConnectionsDropPreviousKeyParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
 
-  return tasukeFetch<void>(getMonitoringConnectionsDropPreviousKeyUrl(id),
+  return tasukeFetch<void>(getMonitoringConnectionsDropPreviousKeyUrl(id,params),
   {
     ...options,
     method: 'DELETE'

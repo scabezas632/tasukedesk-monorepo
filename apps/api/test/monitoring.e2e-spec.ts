@@ -36,7 +36,9 @@ describe('the monitoring through the app: /v1/monitoring', () => {
   const connect = async (body: object = { tool: 'NEW_RELIC', name: 'New Relic' }) => {
     const answer = await w.as(w.http.post(connections), world.owner).send(body).expect(201);
     expect(answer.headers['cache-control']).toBe('no-store');
-    return monitoringConnectionCreatedSchema.parse(answer.body);
+    const made = monitoringConnectionCreatedSchema.parse(answer.body);
+    expect(made.signalsUrl).toBe('https://desk.example.test/v1/monitoring/signals');
+    return made;
   };
   /** Changes `key`, and answers the new one. */
   const rotate = async (id: string, key: string): Promise<string> => {
@@ -69,7 +71,10 @@ describe('the monitoring through the app: /v1/monitoring', () => {
       expect(second).toMatchObject({ name: 'Grafana de producción', serviceLabel: 'service', previousKeyValidUntil: tomorrow });
       expect(second.keyPrefix).not.toBe(first.keyPrefix);
 
-      for (let twice = 0; twice < 2; twice++) await w.as(w.http.delete(`${connections}/${id}/previous-key`), world.owner).expect(204);
+      const cut = (keyPrefix: string) => w.as(w.http.delete(`${connections}/${id}/previous-key?keyPrefix=${keyPrefix}`), world.owner);
+      expect(w.problem(await cut(first.keyPrefix).expect(409)).code).toBe('CONCURRENT_MODIFICATION'); // its previous key is another one by now
+      expect((await read(id)).previousKeyValidUntil).toBe(tomorrow);
+      for (let twice = 0; twice < 2; twice++) await cut(second.keyPrefix).expect(204);
       expect((await read(id)).previousKeyValidUntil).toBeNull();
       for (let twice = 0; twice < 2; twice++) await w.as(w.http.post(`${connections}/${id}/revocation`), world.owner).expect(204);
       expect(await list()).toMatchObject([{ id, revokedAt: createdAt }]);
@@ -77,6 +82,22 @@ describe('the monitoring through the app: /v1/monitoring', () => {
       await w.dispatcher.drain();
       const audited = await w.connection.collection('audit_entries').find({ aggregateType: 'MonitoringConnection' }).sort({ occurredAt: 1, _id: 1 }).toArray();
       expect(audited.map((entry) => (entry.eventType as string).replace('bulletins.monitoring-connection-', ''))).toEqual(['created', 'changed', 'key-rotated', 'previous-key-ended', 'revoked']);
+    });
+
+    it('changes a key once when it is asked twice at the same moment, and leaves none that works when it is revoked meanwhile', async () => {
+      const change = (id: string, key: string) => w.as(w.http.post(`${connections}/${id}/key-rotation`), world.owner).send({ keyPrefix: key.slice(4, 20) });
+      const send = (key: string) => w.as(w.http.post('/v1/monitoring/signals'), { 'X-Monitoring-Key': key }).send({ externalId: 'a', signal: 'fired', services: ['s'] });
+      const keyOf = (answer: { body: unknown }): string => monitoringKeyRotatedSchema.parse(answer.body).key;
+      const twice = await connect();
+      const answers = await Promise.all([change(twice.id, twice.key), change(twice.id, twice.key)]);
+      const [done, refused] = answers[0].status === 201 ? answers : [answers[1], answers[0]];
+      expect([done.status, refused.status, w.problem(refused).code]).toEqual([201, 409, 'CONCURRENT_MODIFICATION']);
+      for (const key of [twice.key, keyOf(done)]) await send(key).expect(202);
+
+      const revoked = await connect();
+      const [changed] = await Promise.all([change(revoked.id, revoked.key), w.as(w.http.post(`${connections}/${revoked.id}/revocation`), world.owner).expect(204)]);
+      if (changed.status !== 201) expect(w.problem(changed).code).toBe('MONITORING_CONNECTION_REVOKED');
+      for (const key of [revoked.key, ...(changed.status === 201 ? [keyOf(changed)] : [])]) await send(key).expect(401);
     });
 
     // Golden rule 10: a key is shown once, and only its hash is kept.
@@ -106,13 +127,14 @@ describe('the monitoring through the app: /v1/monitoring', () => {
       expect(await problem(w.http.post(connections).send({ tool: 'ZABBIX', name: 'x' }), 422)).toMatchObject({ code: 'VALIDATION_FAILED' });
       expect(await problem(w.http.get(`${connections}?ignoredSince=yesterday`), 422)).toMatchObject({ code: 'VALIDATION_FAILED' });
       expect(await problem(w.http.get(`${connections}/${id}/signals?limit=0`), 422)).toMatchObject({ code: 'VALIDATION_FAILED' });
+      expect(await problem(w.http.delete(`${connections}/${id}/previous-key`), 422)).toMatchObject({ code: 'VALIDATION_FAILED' });
       expect(await problem(w.http.get(`${connections}/${id}/signals?cursor=mine`), 422)).toMatchObject({ code: 'INVALID_LIST_QUERY', field: 'cursor' });
       for (const unknown of [UNKNOWN, 'not-an-id']) {
         for (const what of ['', '/signals']) expect((await problem(w.http.get(`${connections}/${unknown}${what}`), 404)).code).toBe('MONITORING_CONNECTION_NOT_FOUND');
         expect((await problem(w.http.post(`${connections}/${unknown}/revocation`), 404)).code).toBe('MONITORING_CONNECTION_NOT_FOUND');
       }
       await w.as(w.http.post(`${connections}/${id}/revocation`), world.owner).expect(204);
-      for (const change of [() => w.http.put(`${connections}/${id}`).send({ name: 'x' }), () => w.http.post(`${connections}/${id}/key-rotation`).send({ keyPrefix: 'x' }), () => w.http.delete(`${connections}/${id}/previous-key`)]) {
+      for (const change of [() => w.http.put(`${connections}/${id}`).send({ name: 'x' }), () => w.http.post(`${connections}/${id}/key-rotation`).send({ keyPrefix: 'x' }), () => w.http.delete(`${connections}/${id}/previous-key?keyPrefix=x`)]) {
         expect((await problem(change(), 409)).code).toBe('MONITORING_CONNECTION_REVOKED');
       }
       for (let i = 0; i < 20; i++) await connect({ tool: 'OTHER', name: `tool ${i}` });
@@ -128,7 +150,7 @@ describe('the monitoring through the app: /v1/monitoring', () => {
         () => w.http.post(connections).send({ tool: 'OTHER', name: 'x' }),
         () => w.http.put(`${connections}/${id}`).send({ name: 'x' }),
         () => w.http.post(`${connections}/${id}/key-rotation`).send({ keyPrefix: 'x' }),
-        () => w.http.delete(`${connections}/${id}/previous-key`),
+        () => w.http.delete(`${connections}/${id}/previous-key?keyPrefix=x`),
         () => w.http.post(`${connections}/${id}/revocation`),
       ];
       const reads = [() => w.http.get(connections), () => w.http.get(`${connections}/${id}`), () => w.http.get(`${connections}/${id}/signals`)];

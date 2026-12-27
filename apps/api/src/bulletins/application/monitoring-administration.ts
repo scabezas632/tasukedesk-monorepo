@@ -29,6 +29,8 @@ interface Command {
   readonly correlationId?: string;
 }
 type ConnectionCommand = Command & { readonly connectionId: string };
+/** `keyPrefix`: the current key as whoever asks sees it, named by the part of it that is no secret. */
+type KeyCommand = ConnectionCommand & { readonly keyPrefix: string };
 
 type Refusal = MonitoringNotAllowedError | MonitoringConnectionNotFoundError | ConcurrencyError;
 
@@ -53,6 +55,9 @@ async function change<T, E>(
     return saved.isErr() ? saved : decided;
   });
 }
+
+/** Whether somebody changed the key that whoever asks sees: what they ask is about another one, so nothing is done. A revoked connection has its own answer. */
+const changedMeanwhile = (connection: MonitoringConnection, keyPrefix: string): boolean => !connection.isRevoked && connection.toSnapshot().key.prefix !== keyPrefix;
 
 export interface CreatedMonitoringConnection {
   readonly connectionId: string;
@@ -108,21 +113,26 @@ export interface RotatedMonitoringKey {
 export class RotateMonitoringKey {
   constructor(private readonly deps: MonitoringAdministrationDeps) {}
 
-  execute(command: ConnectionCommand & { readonly keyPrefix: string }): Promise<Result<RotatedMonitoringKey, Refusal | MonitoringConnectionRevokedError>> {
+  execute(command: KeyCommand): Promise<Result<RotatedMonitoringKey, Refusal | MonitoringConnectionRevokedError>> {
     return change(this.deps, command, (connection, ctx): Result<RotatedMonitoringKey, ConcurrencyError | MonitoringConnectionRevokedError> => {
-      if (!connection.isRevoked && connection.toSnapshot().key.prefix !== command.keyPrefix) return Err(new ConcurrencyError('MonitoringConnection', connection.id));
+      if (changedMeanwhile(connection, command.keyPrefix)) return Err(new ConcurrencyError('MonitoringConnection', connection.id));
       const key = this.deps.secrets.generate();
       return connection.rotateKey(key, ctx).map((previousKeyValidUntil) => ({ key: key.plaintext, previousKeyValidUntil }));
     });
   }
 }
 
-/** For a key that leaked: the previous one stops working now. Idempotent. */
+/**
+ * For a key that leaked: the one before the key that whoever asks sees stops working now. Once somebody changed that key too, the previous one is the key they see, which their tool
+ * may have by now, so nothing ends. Idempotent.
+ */
 export class EndPreviousMonitoringKey {
   constructor(private readonly deps: MonitoringAdministrationDeps) {}
 
-  execute(command: ConnectionCommand): Promise<Result<void, Refusal | MonitoringConnectionRevokedError>> {
-    return change(this.deps, command, (connection, ctx) => connection.endPreviousKey(ctx));
+  execute(command: KeyCommand): Promise<Result<void, Refusal | MonitoringConnectionRevokedError>> {
+    return change(this.deps, command, (connection, ctx): Result<void, ConcurrencyError | MonitoringConnectionRevokedError> =>
+      changedMeanwhile(connection, command.keyPrefix) ? Err(new ConcurrencyError('MonitoringConnection', connection.id)) : connection.endPreviousKey(ctx),
+    );
   }
 }
 

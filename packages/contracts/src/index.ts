@@ -1371,6 +1371,7 @@ export type {
 export {
   changeMonitoringConnectionRequestSchema,
   createMonitoringConnectionRequestSchema,
+  dropPreviousMonitoringKeyQuerySchema,
   listMonitoringConnectionsQuerySchema,
   listMonitoringSignalsQuerySchema,
   monitoringConnectionCreatedSchema,
@@ -1386,6 +1387,7 @@ export {
 export type {
   ChangeMonitoringConnectionRequest,
   CreateMonitoringConnectionRequest,
+  DropPreviousMonitoringKeyQuery,
   ListMonitoringConnectionsQuery,
   ListMonitoringSignalsQuery,
   MonitoringConnection,

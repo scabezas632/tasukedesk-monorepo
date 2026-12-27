@@ -1126,7 +1126,7 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'GET /v1/monitoring/connections/{id}/signals': (_, b) => [probe('attacker', 'GET', `/v1/monitoring/connections/${b.monitoringConnectionId}/signals`, NOT_FOUND)],
   'PUT /v1/monitoring/connections/{id}': (_, b) => [probe('attacker', 'PUT', `/v1/monitoring/connections/${b.monitoringConnectionId}`, NOT_FOUND, { name: 'Hijack' })],
   'POST /v1/monitoring/connections/{id}/key-rotation': (_, b) => [probe('attacker', 'POST', `/v1/monitoring/connections/${b.monitoringConnectionId}/key-rotation`, NOT_FOUND, { keyPrefix: b.monitoringKey.slice(4, 20) })],
-  'DELETE /v1/monitoring/connections/{id}/previous-key': (_, b) => [probe('attacker', 'DELETE', `/v1/monitoring/connections/${b.monitoringConnectionId}/previous-key`, NOT_FOUND)],
+  'DELETE /v1/monitoring/connections/{id}/previous-key': (_, b) => [probe('attacker', 'DELETE', `/v1/monitoring/connections/${b.monitoringConnectionId}/previous-key?keyPrefix=${b.monitoringKey.slice(4, 20)}`, NOT_FOUND)],
   'POST /v1/monitoring/connections/{id}/revocation': (_, b) => [probe('attacker', 'POST', `/v1/monitoring/connections/${b.monitoringConnectionId}/revocation`, NOT_FOUND)],
   // Topics.
   'DELETE /v1/topics/{topicId}': (_, b) => [probe('attacker', 'DELETE', `/v1/topics/${b.topicId}`, NOT_FOUND)],
