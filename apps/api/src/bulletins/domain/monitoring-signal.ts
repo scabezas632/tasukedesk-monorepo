@@ -23,8 +23,11 @@ export interface SignalContent {
   readonly services: readonly string[];
 }
 
-/** What a signal does, always to a draft or to what the team sees (ADR-0173 §6): «Una máquina nunca publica ni cierra.» */
-export const SIGNAL_DEEDS = ['DRAFTED', 'JOINED', 'REPEATED', 'SILENCED', 'RECOVERED', 'NOTHING', 'NO_ROOM'] as const;
+/**
+ * What a signal does, always to a draft or to what the team sees (ADR-0173 §6): «Una máquina nunca publica ni cierra.» `SUGGESTED_MONITORING`: it was the last active one of a
+ * published incident, and the panel suggests «En observación» to who publishes.
+ */
+export const SIGNAL_DEEDS = ['DRAFTED', 'JOINED', 'REPEATED', 'SILENCED', 'RECOVERED', 'SUGGESTED_MONITORING', 'NOTHING', 'NO_ROOM'] as const;
 export type SignalDeed = (typeof SIGNAL_DEEDS)[number];
 
 export interface SignalOutcome {

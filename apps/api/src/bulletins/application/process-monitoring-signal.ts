@@ -116,7 +116,9 @@ export class ProcessMonitoringSignal {
       await this.deps.alerts.keep({ ...last.unwrap(), recoveredAt: at });
       await planDiscarding(this.deps.scheduler, { bulletin, alerts: known });
     }
-    return bulletin.isDiscarded ? did('SILENCED', bulletin.id) : did('RECOVERED', bulletin.id, known.active);
+    if (bulletin.isDiscarded) return did('SILENCED', bulletin.id);
+    const suggests = known !== alerts && known.active === 0 && bulletin.isOpen && bulletin.stage !== 'MONITORING';
+    return did(suggests ? 'SUGGESTED_MONITORING' : 'RECOVERED', bulletin.id, known.active);
   }
 
   private incidentOf(alert: Option<MonitoringAlert>): Promise<Option<AlertedIncident>> {

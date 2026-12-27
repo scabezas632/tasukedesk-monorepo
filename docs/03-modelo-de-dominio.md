@@ -1025,10 +1025,13 @@ rutas están en [04](04-casos-de-uso.md).
   una alerta vuelve a fallar antes, se queda.
 - **Hasta 50 borradores de alertas sin publicar** (`MAX_PREPARED_DRAFTS`), aparte de los 100 de las personas. Cuando no hay lugar,
   la señal lo dice y la próxima vez que se repita la alerta se prueba de nuevo.
+- **Con todas sus alertas recuperadas, un incidente publicado sugiere «En observación».** Solo lo sugiere: una persona publica la
+  actualización, y una persona lo cierra.
 - **Cada señal guarda lo que hizo** (`outcome`): preparó un borrador (`DRAFTED`), se sumó a un incidente (`JOINED`), se repitió en el
   suyo (`REPEATED`), no hizo nada porque su borrador se descartó (`SILENCED`), dijo que la alerta se recuperó y cuántas siguen
-  activas (`RECOVERED`), no encontró un incidente abierto (`NOTHING`) o no tuvo lugar (`NO_ROOM`). Una que repite una tarea ya hecha
-  no hace nada: lo que hace y que lo hizo se guardan juntos.
+  activas (`RECOVERED`), era la última activa de un incidente publicado y sugirió «En observación» (`SUGGESTED_MONITORING`), no
+  encontró un incidente abierto (`NOTHING`) o no tuvo lugar (`NO_ROOM`). Una que repite una tarea ya hecha no hace nada: lo que hace
+  y que lo hizo se guardan juntos.
 - **Los eventos llevan ids y el prefijo de la clave,** nunca un nombre: `bulletins.monitoring-connection-created`,
   `bulletins.monitoring-connection-changed`, `bulletins.monitoring-connection-key-rotated`,
   `bulletins.monitoring-connection-previous-key-ended` y `bulletins.monitoring-connection-revoked`; y, con los ids de los

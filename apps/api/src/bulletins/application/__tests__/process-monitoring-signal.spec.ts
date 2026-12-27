@@ -279,6 +279,23 @@ describe('what a signal does (ADR-0173 §6)', () => {
       expect((await alerts.of(id, 10)).map(({ recoveredAt }) => recoveredAt)).toEqual([clock.now(), at]);
     });
 
+    // «Con todas recuperadas: … el publicado sugiere «En observación».»
+    it('suggests to watch a published incident when it was the last one active, once, and tells the customers nothing', async () => {
+      const id = await publishes([SIGN_IN]);
+      await fires();
+      await fires(['auth-api'], { alert: 'issue-2' });
+      const [told, published] = [await read(id), bulletins.outbox.length];
+      expect([await recovers(), await recovers({ alert: 'issue-2' }), await recovers()]).toEqual([did('RECOVERED', id, 1), did('SUGGESTED_MONITORING', id, 0), did('RECOVERED', id, 0)]);
+      expect([await read(id), bulletins.outbox.length]).toEqual([told, published]);
+    });
+
+    it('suggests nothing for one that is being watched already, nor for a draft', async () => {
+      const [id, draft] = [await publishes([SIGN_IN]), await incidentOf(['payments-api'], { alert: 'issue-2' })];
+      await fires();
+      await somebody(id, (bulletin) => bulletin.post({ stage: 'MONITORING', text: 'Ya funciona.' }, ctx()));
+      expect([await recovers(), await recovers({ alert: 'issue-2' })]).toEqual([did('RECOVERED', id, 0), did('RECOVERED', draft, 0)]);
+    });
+
     it('is active again in the same incident when it fires again before it is closed', async () => {
       const id = await incidentOf();
       await recovers();
