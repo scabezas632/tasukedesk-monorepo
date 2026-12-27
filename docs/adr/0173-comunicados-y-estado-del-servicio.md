@@ -3,7 +3,8 @@
 - Estado: Aceptada (2026-12-26)
 - Implementación: Parcial (de la etapa 1 están la aplicación en el panel, el rol Publicador, los componentes con sus
   grupos y dónde se ve cada uno, los incidentes y las mantenciones, para todas las empresas o solo para algunas, en el panel
-  y en el widget, y «Me pasa lo mismo». Falta el vínculo con los tickets. Las etapas 2 y 3 no están autorizadas)
+  y en el widget, «Me pasa lo mismo» y el vínculo con los tickets. Faltan la respuesta común a los tickets vinculados y el
+  paso después de resolver. Las etapas 2 y 3 no están autorizadas)
 - Fecha: 2026-12-26
 - Pedido por el dueño del producto, 2026-12-26: dejar por escrito, como propuesta, una tercera aplicación junto a Desk y
   Dojo que sirva a cualquier empresa y a cualquier herramienta de monitoreo. Ese día aprobó también el reparto: Desk

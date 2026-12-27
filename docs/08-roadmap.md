@@ -235,8 +235,9 @@ compartidos, la sugerencia de derivaciones similares y resolver con derivaciones
 - Comunicados y estado del servicio ([ADR-0173](adr/0173-comunicados-y-estado-del-servicio.md), aceptada, en tres etapas; se
   publican en Tasuke Shirase, la tercera aplicación del panel):
   1. Comunicados (en curso): están la aplicación, el rol Publicador, los componentes con sus grupos y los widgets donde se
-     ven, los incidentes y las mantenciones, para todas las empresas o solo para algunas, en el panel y en el widget, y «Me
-     pasa lo mismo»; falta el vínculo con los tickets.
+     ven, los incidentes y las mantenciones, para todas las empresas o solo para algunas, en el panel y en el widget, «Me
+     pasa lo mismo» y el vínculo con los tickets; faltan la respuesta común a los tickets vinculados y el paso después de
+     resolver.
   2. Conexión con el monitoreo y 3. página pública: sin empezar.
 - Tiempo en cada estado del ticket ([ADR-0114](adr/0114-tiempo-en-cada-estado.md), Completa): en la vista del ticket
   y en un informe por producto, por categoría y estado, en tiempo de reloj y en horas hábiles; acceso con un ajuste

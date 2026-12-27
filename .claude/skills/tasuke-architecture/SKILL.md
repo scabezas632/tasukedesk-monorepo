@@ -28,7 +28,8 @@ apps/api/src/
                       in any layer (lint: `separateContexts` in eslint.config.mjs); published events are the contract
   bulletins/          Service bulletins (ADR-0173), «Tasuke Shirase» in the panel: the organization's, never a product's. Components, their groups,
                       the widgets each one is seen in, and the incidents and maintenances (`Bulletin`). Who says that an incident happens to them too
-                      is personal data and lives in `contacts`, behind its port `BulletinCustomers`: never in an event
+                      is personal data and lives in `contacts`, behind its port `BulletinCustomers`: never in an event. The link of a ticket to one is
+                      `Ticket.bulletinId`, in ticketing (which asks its port `BulletinDirectory`); here the linked ones are only counted (`BulletinTickets`)
   shared/             Kernel (shared/kernel): Result/Option, DomainEvent, Clock, ids, base errors
 ```
 

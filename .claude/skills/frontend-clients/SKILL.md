@@ -148,8 +148,13 @@ clients are thin.
   code the panel cannot import: when `bulletin-view.ts` of the widget changes, change it too.
 - In the widget, `bulletin-feed.ts` reads `GET /v1/me/bulletins` (on opening and every minute in sight; a failure is silent) and `bulletin-view.ts` draws it on
   the home, over the request form and in its detail. The API decides what each widget and each company sees, and in what order: never filter nor sort there.
-  «Me pasa lo mismo» goes through the feed too (`sayAffected`), so that a list read before it was said never takes it back. In the panel, how many said it is
+  «Me pasa lo mismo» goes through the feed too (`sayAffected`), so that a list read before it was said never takes it back. What a request is about is the
+  `bulletinId` of the form (attribute `bulletin-id`): the box changes it, and only what is ticked on screen is sent. In the panel, how many said it is
   for everybody who reads the bulletin, and who they are only when the API says `canSeeAffected`.
+- Tickets linked to a bulletin (ADR-0173 §5): `utils/bulletin-tickets.ts` holds what the panel asks for of them and `useBulletinTickets` who reads them (a role
+  in Desk) and who links them (a help desk); the API decides which ones each agent sees, so the number and the rows may differ, and the difference is said.
+  `AffectedCard.vue` is a side card on a wide screen and one folded line above the updates on a narrow one: its dialogs belong to `BulletinView.vue`, because
+  the card is drawn again when the width changes and would lose them.
 - Articles of Dojo (ADR-0170 §1): `utils/articles.ts` holds the form, its checks and the calls (`articleActions`); `components/dojo/ArticleEditor.vue` owns
   the article from the moment it opens. Every change sends the `version` it read; on `CONCURRENT_MODIFICATION` it reads the latest and keeps what was typed
   beside it, never over it. Who else is editing is a notice renewed every 20 s, never a lock. Topics come from `useDojoTopics`, not from the Desk directory.

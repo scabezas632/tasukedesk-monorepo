@@ -58,7 +58,8 @@ Tasuke Dojo. `knowledge` y `ticketing` no se importan entre sí, en ninguna capa
 `bulletins` son los comunicados para los clientes ([ADR-0173](adr/0173-comunicados-y-estado-del-servicio.md)), que en el
 panel se llaman Tasuke Shirase. Es de la organización, no de un producto. Hoy tiene los componentes, sus grupos, en qué widgets se
 ve cada uno, los incidentes y las mantenciones. A quién le pasa lo mismo que dice un incidente se guarda en `contacts`, detrás de
-un puerto de `bulletins`: se borra con los datos de esa persona.
+un puerto de `bulletins`: se borra con los datos de esa persona. El vínculo con un ticket es un campo del ticket y vive en
+`ticketing`; `bulletins` solo cuenta los vinculados, detrás de otro puerto.
 
 `identity` agrupa al agente (identidades vinculadas, membresías por producto y marca de
 administrador de plataforma), las API keys, el almacén de `jti` usados y el intercambio de

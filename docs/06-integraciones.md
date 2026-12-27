@@ -468,7 +468,10 @@ Los elementos son:
   en Tasuke Shirase que afecta algo de lo que muestra este widget, el inicio lo avisa en una tarjeta, antes de «Nueva consulta», con
   su última actualización y «Ver novedades», que abre la historia completa. Una mantención es una línea después de los incidentes, con
   su día y su horario en la hora de quien lee, y también se abre. En «Nueva consulta», cada comunicado es una línea que se abre ahí
-  mismo. Nunca impiden escribir. Lo que terminó queda 24 horas como una línea en el inicio. De un incidente abierto, el cliente
+  mismo y ofrece «Escribo por este problema» (o «por esta mantención»): la consulta nace vinculada a ese comunicado, a uno como
+  máximo (`bulletinId` en `POST /v1/tickets`). Quien la abre con «Abrir una consulta», desde la historia del comunicado, ya la
+  encuentra marcada. Si mientras escribe el comunicado deja de ser para ese cliente, la consulta se abre igual, sin vínculo.
+  Nunca impiden escribir. Lo que terminó queda 24 horas como una línea en el inicio. De un incidente abierto, el cliente
   puede decir «Me pasa lo mismo», en la tarjeta o en su historia: se cuenta una vez, no abre una consulta, y en lugar del botón
   queda una línea que le pide seguir las novedades ahí (`PUT /v1/me/bulletins/:bulletinId/affected`). El widget lo lee de
   `GET /v1/me/bulletins` al abrirse y una vez por minuto mientras está a la vista; si la lectura falla, no dice nada. Qué ve cada

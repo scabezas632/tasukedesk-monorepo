@@ -61,6 +61,7 @@ pertenece a un equipo ni es persona asignable.
 | Agregar una nota interna desde un asistente de IA (ADR-0156) | ❌ | Como en el panel ¹³ | Como en el panel ¹³ | Como en el panel ¹³ | ❌ |
 | Crear el issue de Linear de un ticket desde un asistente de IA (ADR-0156) | ❌ | Como en el panel ¹³ | Como en el panel ¹³ | Como en el panel ¹³ | ❌ |
 | Relacionar tickets | ❌ | Equipo | Equipo | Equipo | ❌ |
+| Vincular un ticket a un incidente o una mantención de Tasuke Shirase, o quitarlo ([ADR-0173](adr/0173-comunicados-y-estado-del-servicio.md) §5) | ❌ | Equipo | Equipo | Equipo | ❌ |
 | Descartar o restaurar, cambiar el asunto, omitir la encuesta de satisfacción | ❌ | Equipo | Equipo | Equipo | ❌ |
 | Notas internas, adjuntos, dividir un ticket | ❌ ⁸ | Trabaja | ✅ | ✅ | ❌ |
 | Cambiar el estado | ❌ | Trabaja ¹ | ✅ ¹ | ✅ ¹ | ❌ |
@@ -219,10 +220,13 @@ Dojo no abre Shirase.
 | Publicar, actualizar, corregir y cerrar un incidente o una mantención | ❌ | ✅ | ✅ |
 | Ver cuántas personas dijeron «Me pasa lo mismo» de un incidente | ✅ | ✅ | ✅ |
 | Ver quiénes son | ✅ ¹⁶ | ❌ | ❌ |
+| Ver cuántos tickets hay vinculados | ✅ | ✅ | ✅ |
+| Ver cuáles son | ✅ ¹⁷ | ❌ | ❌ |
 
 ¹⁵ Menos el Lector. Un token de acceso personal puede escribir borradores, pero nunca publica.
 ¹⁶ Solo la mesa de ayuda, y solo a los contactos que conoce su producto: el nombre, la empresa y cuándo lo dijeron. A los 90
 días de resuelto el incidente queda solo la cantidad.
+¹⁷ Solo los tickets que esa persona ve en Desk. La cantidad los cuenta a todos, menos los descartados.
 
 La hora de una mantención se le recuerda a quien la publicó. Si ya no puede publicar, a todos los que pueden.
 
