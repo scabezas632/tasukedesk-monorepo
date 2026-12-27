@@ -270,11 +270,14 @@ export const dojoEntries = (access: ArticleAccess | undefined): readonly DojoEnt
     return needed === undefined || articleAccessAllows(access, needed);
   });
 
-/** ADR-0173 §1: the pages of Shirase, its whole menu. Each entry is added here when its screen lands. */
-export const SHIRASE_ENTRIES: readonly (NavItem & { readonly icon: IconName })[] = [
-  { id: 'bulletins', labelKey: 'shirase.nav.bulletins', to: '/shirase/bulletins', icon: 'horn' },
-  { id: 'components', labelKey: 'shirase.nav.components', to: '/shirase/components', icon: 'grid' },
-];
+/** ADR-0173 §1: the pages of Shirase, its whole menu; «Monitoreo» is only for who publishes (§6). Each entry is added here when its screen lands. */
+export function shiraseEntries(publishes: boolean): readonly (NavItem & { readonly icon: IconName })[] {
+  return [
+    { id: 'bulletins', labelKey: 'shirase.nav.bulletins', to: '/shirase/bulletins', icon: 'horn' },
+    { id: 'components', labelKey: 'shirase.nav.components', to: '/shirase/components', icon: 'grid' },
+    ...(publishes ? [{ id: 'monitoring', labelKey: 'shirase.nav.monitoring', to: '/shirase/monitoring', icon: 'pulse' as const }] : []),
+  ];
+}
 
 export interface ProductRef {
   readonly id: string;

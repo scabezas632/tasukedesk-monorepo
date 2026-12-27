@@ -253,6 +253,11 @@ describe('the rail in Shirase', () => {
     expect(wrapper.find('[data-part="switcher-name"]').exists()).toBe(false);
   });
 
+  it('adds «Monitoreo» for who publishes, and marks it on the page of a connection', () => {
+    const links = mountRail({ ...shirase, publishes: true, currentPath: '/shirase/monitoring/c1' }).get('nav[aria-label="Principal"]').findAll('a');
+    expect(links.map((link) => [link.text(), link.attributes('href'), link.attributes('aria-current')])).toEqual([['Comunicados', '/shirase/bulletins', undefined], ['Componentes', '/shirase/components', undefined], ['Monitoreo', '/shirase/monitoring', 'page']]);
+  });
+
   it('marks nothing on a page shared with the other applications, and keeps the foot', () => {
     const wrapper = mountRail({ ...shirase, currentPath: '/profile' });
     expect(wrapper.get('nav[aria-label="Principal"] a').attributes('aria-current')).toBeUndefined();

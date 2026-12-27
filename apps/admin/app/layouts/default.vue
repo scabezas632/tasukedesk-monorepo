@@ -13,6 +13,7 @@ import AppRail from '../components/shell/AppRail.vue';
 import SectionNav from '../components/shell/SectionNav.vue';
 import { followProducts } from '../composables/useDojo';
 import { PANEL_APPLICATION, staysInProduct } from '../utils/applications';
+import { mayPublish } from '../utils/bulletins';
 import { currentSection, SECTION_ROW_SHOWN } from '../utils/navigation';
 import type { ProductRef } from '../utils/navigation';
 import ApplicationSwitcher from '../components/shell/ApplicationSwitcher.vue';
@@ -179,6 +180,7 @@ function openChangelog(): void {
         :applications="compact ? [] : applications"
         :kept-product="keptProduct"
         :dojo-access="dojo.product.value?.access"
+        :publishes="agent !== undefined && mayPublish(agent)"
         :products="shownProducts"
         :product-id="shownProductId ?? ''"
         :view="view"

@@ -2,7 +2,7 @@
 import { computed } from 'vue';
 import type { TriageSummary } from '@tasuke/sdk';
 import type { ArticleAccess } from '../../utils/article-access';
-import { currentPage, currentSection, dojoEntries, holdsPath, pagePath, SHIRASE_ENTRIES, VIEWS } from '../../utils/navigation';
+import { currentPage, currentSection, dojoEntries, holdsPath, pagePath, shiraseEntries, VIEWS } from '../../utils/navigation';
 import type { DojoEntry, NavItem, NavSection, ProductRef, SectionNavigation, View } from '../../utils/navigation';
 import UiButton from '../ui/UiButton.vue';
 import UiIcon from '../ui/UiIcon.vue';
@@ -23,7 +23,7 @@ import { initialsOf } from '../../utils/select-marks';
  * ADR-0170 §8: in Dojo the first list is Dojo's own pages, with nothing of the tickets: no queue, no triage or escalations. The layout gives the `navigation` of the application open: in Dojo,
  * the sections of the product and the organization that both applications use. The product and the foot are the same in both; who has the two changes between them with the brand, and
  * `keptProduct` is the product they would stay in. `dojoAccess` is what the agent may do in the product in use there: it decides which pages of Dojo they see.
- * ADR-0173 §1: Shirase has its own pages (`SHIRASE_ENTRIES`) and no product, so nothing takes the place of the product selector.
+ * ADR-0173 §1: Shirase has its own pages (`shiraseEntries`) and no product, so nothing takes the place of the product selector.
  * The foot holds the agent's name (their profile), the sign-out and the version; the language and the theme are set only in the agent's preferences, at /profile (ADR-0102 §1.1, amended 2026-11-13).
  * The foot stays in view: with the height for it the navigation scrolls on its own above the foot; with little height or heavy zoom everything scrolls together (DESIGN.md, Navigation).
  * `agentId` gives the agent's mark in the foot the tone of their id (ADR-0102 §2.6); without it the mark keeps the neutral tone.
@@ -31,7 +31,7 @@ import { initialsOf } from '../../utils/select-marks';
  * It opens «Cambios recientes» (`/changelog`), what each version brought in plain words; `versionNews` adds «Nuevo» while there is a release the agent has not seen there.
  */
 const props = withDefaults(
-  defineProps<{ application?: ApplicationId; applications?: readonly ApplicationId[]; dojoAccess?: ArticleAccess | undefined; keptProduct?: string | undefined; products: readonly ProductRef[]; productId: string; view: View | undefined; agentName: string; agentAvatar?: string | undefined; agentId?: string | undefined; navigation: SectionNavigation; currentPath?: string; triage?: TriageSummary | null; triageActive?: boolean; escalations?: boolean; escalationsActive?: boolean; myEscalations?: boolean; myEscalationsTo?: string; myEscalationsActive?: boolean; version?: string | undefined; versionNews?: boolean }>(),
+  defineProps<{ application?: ApplicationId; applications?: readonly ApplicationId[]; dojoAccess?: ArticleAccess | undefined; keptProduct?: string | undefined; products: readonly ProductRef[]; productId: string; view: View | undefined; agentName: string; agentAvatar?: string | undefined; agentId?: string | undefined; navigation: SectionNavigation; currentPath?: string; triage?: TriageSummary | null; triageActive?: boolean; escalations?: boolean; escalationsActive?: boolean; myEscalations?: boolean; myEscalationsTo?: string; myEscalationsActive?: boolean; version?: string | undefined; versionNews?: boolean; publishes?: boolean }>(),
   {
     application: 'desk',
     applications: () => [],
@@ -65,6 +65,7 @@ const areas = computed(() =>
   ] as const).flatMap((area) => (area.links === null ? [] : [{ id: area.id, links: area.links }])),
 );
 const isCurrent = (link: NavItem | NavSection): boolean => ('pages' in link ? current.value?.id === link.id : holdsPath([link], page.value));
+const shiraseMenu = computed(() => shiraseEntries(props.publishes));
 const dojoMenu = computed(() => dojoEntries(props.dojoAccess));
 const DOJO_ICONS: Record<DojoEntry['id'], IconName> = { articles: 'note', paths: 'ordered-list', indicators: 'chart', settings: 'sliders' };
 /** Where the brand leads in each application, and what it says. */
@@ -135,14 +136,14 @@ const ICONS: Record<View, IconName> = { inbox: 'inbox', assigned: 'user', unassi
         class="rail__list"
       >
         <li
-          v-for="entry in SHIRASE_ENTRIES"
+          v-for="entry in shiraseMenu"
           :key="entry.id"
         >
           <NuxtLink
             class="rail__link"
             :to="entry.to"
             :data-part="`shirase-${entry.id}`"
-            :aria-current="currentPage(SHIRASE_ENTRIES, page)?.id === entry.id ? 'page' : undefined"
+            :aria-current="currentPage(shiraseMenu, page)?.id === entry.id ? 'page' : undefined"
           >
             <UiIcon :name="entry.icon" />
             <span>{{ t(entry.labelKey) }}</span>

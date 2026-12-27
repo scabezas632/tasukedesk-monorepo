@@ -140,7 +140,7 @@ clients are thin.
   `DOJO_ENTRIES`. Never read `useWorkspace()`'s products there: who only has Dojo has none. The API stays the authority. The configuration both use is a
   page of Desk listed in `DOJO_SECTIONS` too (`utils/navigation.ts`): both menus have it for the same people, and it is read in the application that was
   open (the tab keeps it, and a cookie for the next one). A page that serves only the tickets never goes there.
-- Shirase (ADR-0173) is of the organization, not of a product: its pages live under `pages/shirase/`, take their menu entry from `SHIRASE_ENTRIES`, show no
+- Shirase (ADR-0173) is of the organization, not of a product: its pages live under `pages/shirase/`, take their menu entry from `shiraseEntries` (the person decides it: «Monitoreo» is only for who publishes), show no
   product switcher and never read a product in use. Components, groups and who sees them come from `useServiceCatalog` (`utils/service-catalog.ts`).
 - Incidents and maintenances of Shirase (ADR-0173 §2): `utils/bulletins.ts` holds the form, the states and who may do what, and `utils/maintenance.ts` the words
   for the hours, always in the zone of whoever reads; `useBulletin` sends each change with the `expectedVersion` it read and reads the bulletin again. On
@@ -151,6 +151,9 @@ clients are thin.
   «Me pasa lo mismo» goes through the feed too (`sayAffected`), so that a list read before it was said never takes it back. What a request is about is the
   `bulletinId` of the form (attribute `bulletin-id`): the box changes it, and only what is ticked on screen is sent. In the panel, how many said it is
   for everybody who reads the bulletin, and who they are only when the API says `canSeeAffected`.
+- Connections with a monitoring tool (ADR-0173 §6): the key of one is shown once and lives only in the state of the component that made it, never in an
+  address, storage, a log or a title; `utils/monitoring.ts` holds what each tool is told to paste, the same steps as `docs/06-integraciones.md`. The word and
+  the services of a signal are somebody else's text.
 - Tickets linked to a bulletin (ADR-0173 §5): `utils/bulletin-tickets.ts` holds what the panel asks for of them and `useBulletinTickets` who reads them (a role
   in Desk) and who links them (a help desk); the API decides which ones each agent sees, so the number and the rows may differ, and the difference is said.
   `AffectedCard.vue` is a side card on a wide screen and one folded line above the updates on a narrow one: its dialogs belong to `BulletinView.vue`, because

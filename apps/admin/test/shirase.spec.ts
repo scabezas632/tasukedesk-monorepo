@@ -27,7 +27,7 @@ test('who is only a Publicador lands in Shirase, reads its bulletins and compone
   await signIn(page, await publisherOf(world, 'Marta'), /\/shirase\/bulletins$/);
 
   await expect(board(page)).toBeVisible();
-  await expect(menu(page).getByRole('link')).toHaveText([message('shirase.nav.bulletins'), message('shirase.nav.components')]);
+  await expect(menu(page).getByRole('link')).toHaveText([message('shirase.nav.bulletins'), message('shirase.nav.components'), message('shirase.nav.monitoring')]);
   await expect(productInUse(page), 'nothing takes the place of the product').toHaveCount(0);
   await expect(page.locator('[data-part="applications"]')).toHaveCount(0);
   await page.goto('/shirase/components');

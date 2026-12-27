@@ -415,7 +415,8 @@ los servicios de las alertas activas; de uno que se recuperó, los de todas.
   enorme no llegue a ese tamaño, se limita cuántas alertas manda la herramienta por mensaje: `max_alerts` en Alertmanager y «Max
   Alerts» en Grafana.
 
-**Cómo se configura cada una.** El panel da los mismos pasos con la dirección y la clave ya escritas.
+**Cómo se configura cada una.** El panel, en Shirase › «Monitoreo» › «Conectar una herramienta», da los mismos pasos con la
+dirección y la clave ya escritas, y avisa solo cuando llega la primera señal.
 
 - **New Relic:** un destino «Webhook» con la dirección y la cabecera, elegido en un workflow con las notificaciones «Activated» y
   «Closed» encendidas, y este cuerpo:

@@ -3,24 +3,31 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ref } from 'vue';
 import es from '../../../../i18n/locales/es.json';
-import { connection, signal } from '../../../components/shirase/__tests__/monitoring-fixtures';
+import { connection, signal, summary } from '../../../components/shirase/__tests__/monitoring-fixtures';
 import ConnectionPage from '../monitoring/[id].vue';
+import ListPage from '../monitoring/index.vue';
+import ConnectPage from '../monitoring/new.vue';
 
-/** The page outside Nuxt: what it asks of the BFF and what it shows. */
+/** The pages outside Nuxt: what they ask of the BFF and what each one shows to whom. */
 const copy = es.shirase.monitoring;
 const NuxtLink = { props: ['to'], template: '<a :href="to"><slot /></a>' };
 let api: ReturnType<typeof vi.fn<(url: string, options?: { method: string }) => Promise<unknown>>>;
+let platformAdmin: boolean;
+let query: Record<string, string>;
 
 beforeEach(() => {
+  platformAdmin = true;
+  query = {};
   api = vi.fn((url: string) => {
     if (url.includes('/signals')) return Promise.resolve({ items: [], nextCursor: null });
-    return Promise.resolve(connection());
+    if (url.includes('/connections/')) return Promise.resolve(connection());
+    return Promise.resolve({ items: [summary()] });
   });
   Object.assign(globalThis, {
     useApi: () => api,
     useHead: () => undefined,
-    useRoute: () => ({ params: { id: 'c1' } }),
-    useWorkspace: () => ({ me: { error: ref(undefined), refresh: vi.fn() }, agent: ref({ platformAdmin: true }) }),
+    useRoute: () => ({ params: { id: 'c1' }, query }),
+    useWorkspace: () => ({ me: { error: ref(undefined), refresh: vi.fn() }, agent: ref({ platformAdmin }) }),
   });
 });
 afterEach(() => {
@@ -34,6 +41,29 @@ const show = async (page: object) => {
 };
 
 describe('the pages of monitoring', () => {
+  it('lists the connections, counting the ignored signals from the start of today', async () => {
+    const wrapper = await show(ListPage);
+    expect(wrapper.get('h1').text()).toBe(copy.title);
+    expect(wrapper.text()).toContain('New Relic producción');
+    expect(wrapper.text()).toContain('todavía no preparan borradores');
+    expect(api.mock.calls[0]![0]).toMatch(/^\/api\/monitoring\/connections\?ignoredSince=\d{4}-\d{2}-\d{2}T\d{2}%3A00%3A00\.000Z$/);
+  });
+
+  it('says why the list could not be read', async () => {
+    api.mockRejectedValueOnce({ data: { data: { code: 'MONITORING_NOT_ALLOWED' } } });
+    expect((await show(ListPage)).text()).toContain(es.errors.MONITORING_NOT_ALLOWED);
+  });
+
+  it('opens the guided page with the tool of the address, for the administrator only', async () => {
+    query = { tool: 'GRAFANA' };
+    const wrapper = await show(ConnectPage);
+    expect((wrapper.get('input[type="radio"]:checked').element as HTMLInputElement).value).toBe('GRAFANA');
+    platformAdmin = false;
+    const refused = await show(ConnectPage);
+    expect(refused.text()).toContain(es.config.forbiddenPlatform.text);
+    expect(refused.find('form').exists()).toBe(false);
+  });
+
   it('shows a connection under its name, with when its last signal came', async () => {
     const wrapper = await show(ConnectionPage);
     expect(api).toHaveBeenCalledWith('/api/monitoring/connections/c1');
@@ -42,10 +72,12 @@ describe('the pages of monitoring', () => {
     expect(wrapper.find('[data-part="revoke"]').exists()).toBe(true);
   });
 
-  it('leads back to the connections', async () => {
-    const wrapper = await show(ConnectionPage);
-    expect(wrapper.get('[data-part="back"]').attributes()).toMatchObject({ href: '/shirase/monitoring', 'aria-label': copy.page.back });
-    expect(wrapper.findAll('h1')).toHaveLength(1);
+  it('leads back to the connections from the page of one and from the guided page', async () => {
+    for (const page of [ConnectionPage, ConnectPage]) {
+      const wrapper = await show(page);
+      expect(wrapper.get('[data-part="back"]').attributes()).toMatchObject({ href: '/shirase/monitoring', 'aria-label': copy.page.back });
+      expect(wrapper.findAll('h1')).toHaveLength(1);
+    }
   });
 
   it('keeps the new key on screen when the connection cannot be read again, because it is shown only once', async () => {
@@ -66,6 +98,22 @@ describe('the pages of monitoring', () => {
     await wrapper.get('[data-part="rotate"]').trigger('click');
     await flushPromises();
     expect(wrapper.findAll('input').map((input) => (input.element as HTMLInputElement).value)).toContain('tsm_new_secret');
+  });
+
+  it('reads the connections again every 30 seconds, and keeps them when a reading fails', async () => {
+    vi.useFakeTimers();
+    try {
+      const wrapper = await show(ListPage);
+      api.mockResolvedValueOnce({ items: [summary({ name: 'Grafana de pruebas' })] });
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(wrapper.text()).toContain('Grafana de pruebas');
+      api.mockRejectedValueOnce(new Error('offline'));
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(wrapper.text()).toContain('Grafana de pruebas');
+      wrapper.unmount();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('reads the connection again every 30 seconds, and its signals only when a new one came', async () => {
