@@ -250,7 +250,10 @@ async function discard(): Promise<void> {
   if (discarding.value === undefined) code.value = outcome.code;
   settle();
   if (ended.value !== undefined) discarding.value = undefined;
-  else if (discarding.value !== undefined) askToDiscard(props.bulletin?.version ?? asked.version, outcome.code);
+  if (discarding.value === undefined) return;
+  // Only the refusal that says that it changed moves the question to the draft as it is now: after any other, whoever asked has seen nothing new.
+  if (outcome.code === 'CONCURRENT_MODIFICATION') askToDiscard(props.bulletin?.version ?? asked.version, outcome.code);
+  else discarding.value = { ...asked, refusal: outcome.code };
 }
 
 const stageOptions = computed(() => STAGES.INCIDENT.filter((stage) => stage !== 'RESOLVED').map((stage) => ({ value: stage, label: t(`shirase.bulletins.stage.${stage}`) })));

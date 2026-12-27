@@ -298,6 +298,22 @@ describe('the drafts to review', () => {
     expect(discard.mock.calls.map(([{ version }]) => version)).toEqual([1, 2]);
   });
 
+  it('are asked for again as they were when nobody knows what became of the answer', async () => {
+    const discard = vi.fn<Discard>();
+    const wrapper = list([prepared()], { discard });
+    discard.mockImplementation(async () => {
+      await wrapper.setProps({ board: { ...board, drafts: [prepared({ version: 2, alerts: alertsSummary({ total: 3, active: 3 }) })] } });
+      return { ok: false, code: 'UNKNOWN' };
+    });
+    await wrapper.get('[data-part="discard"]').trigger('click');
+    for (let time = 0; time < 2; time += 1) {
+      await wrapper.get('dialog form').trigger('submit');
+      await flushPromises();
+    }
+    expect(wrapper.get('dialog[open]').find('[data-part="joined"]').exists()).toBe(true);
+    expect(discard.mock.calls.map(([{ version }]) => version)).toEqual([1, 1]);
+  });
+
   it('say why it was not discarded to who had closed the question, and open nothing again', async () => {
     toasts.value = [];
     let answer: (outcome: BulletinOutcome) => void = () => undefined;

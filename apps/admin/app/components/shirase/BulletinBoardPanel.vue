@@ -138,7 +138,8 @@ async function discardIt(): Promise<void> {
   const left = props.board.drafts.find(({ id }) => id === draft.id);
   if (!outcome.ok && waiting && left !== undefined) {
     refusal.value = outcome.code;
-    asked.value = left;
+    // Only the refusal that says that it changed moves the question to the draft as it is now.
+    if (outcome.code === 'CONCURRENT_MODIFICATION') asked.value = left;
     return;
   }
   if (!outcome.ok) pushToast({ kind: 'error', message: t(problemMessageKey(outcome.code, (key) => te(key))) });

@@ -405,6 +405,20 @@ describe('discarding a draft from its editor', () => {
     expect(wrapper.emitted('discarded')).toHaveLength(1);
   });
 
+  it('asks again over the draft it asked for when nobody knows what became of the answer', async () => {
+    const newer = preparedBulletin({ version: 2, title: 'De otra persona', alerts: alertsDetail({ total: 3, active: 3 }) });
+    const { wrapper, submit } = make({ answer: (version) => ({ outcome: { ok: false, code: submit.mock.calls.length > 1 && version === 1 ? 'CONCURRENT_MODIFICATION' : 'UNKNOWN' }, read: newer }) });
+    await wrapper.get('[data-part="title"] input').setValue('Mi título');
+    await ask(wrapper);
+    await confirm(wrapper);
+    expect(wrapper.get('dialog[open]').text()).not.toContain('El borrador cambió mientras lo mirabas.');
+    expect(wrapper.get('dialog[open]').find('[data-part="joined"]').exists()).toBe(true);
+    await confirm(wrapper);
+    expect(wrapper.get('dialog[open]').text()).toContain('El borrador cambió mientras lo mirabas.');
+    await confirm(wrapper);
+    expect(submit.mock.calls.map(([action]) => action.body)).toEqual([{ expectedVersion: 1 }, { expectedVersion: 1 }, { expectedVersion: 2 }]);
+  });
+
   it('says in the question that an alert came meanwhile, which changes nothing of what a person wrote', async () => {
     const mine = draft({ id: 'd2', version: 1 });
     const { wrapper, submit, reads } = make({ bulletin: mine });
