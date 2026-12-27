@@ -413,6 +413,28 @@ describe('«Me pasa lo mismo»', () => {
     expect(focused(element)).toBe(part(element, 'bulletin-resolved'));
   });
 
+  it('does not hide that one was resolved behind a reading that began before', async () => {
+    const [mark, before] = [held(), held()];
+    saying(mark.answer, listed(down), before.answer, listed({ ...resolved, id: down.id }));
+    const element = await home();
+    await click(element, button(element));
+    await tick(element);
+    mark.waiting[0]?.(respond.problem(409, 'BULLETIN_CLOSED'));
+    await settle(element);
+    before.waiting[0]?.(listed(down));
+    await settle(element);
+    expect(part(element, 'bulletin-resolved')).not.toBeNull();
+  });
+
+  it('leaves the focus on a new request when its card goes', async () => {
+    saying(respond.problem(404, 'BULLETIN_NOT_FOUND'), listed(down), listed());
+    const element = await home();
+    button(element)?.focus();
+    await click(element, button(element));
+    expect(card(element)).toBeNull();
+    expect(focused(element)).toBe(part(element, 'new-ticket'));
+  });
+
   it('reads again one that is no longer for this customer: its open detail stops offering it', async () => {
     saying(respond.problem(404, 'BULLETIN_NOT_FOUND'), listed(down), listed());
     const element = await home();
@@ -438,6 +460,21 @@ describe('«Me pasa lo mismo»', () => {
     await click(element, button(element));
     expect(part(element, 'bulletin-affected-error')).toBeNull();
     expect(noted(element)).not.toBeNull();
+  });
+
+  it('says it could not under its line, when another incident took the card meanwhile', async () => {
+    const mark = held();
+    saying(mark.answer, listed(down), listed(slow, down));
+    const element = await home();
+    await click(element, button(element));
+    await tick(element);
+    expect(text(card(element))).toContain('Los reportes tardan');
+    mark.waiting[0]?.(respond.problem(500, 'INTERNAL'));
+    await settle(element);
+    const error = part(element, 'bulletin-affected-error');
+    expect(text(error)).toBe('Algo salió mal de nuestro lado. Inténtalo otra vez en un momento.');
+    expect(error?.previousElementSibling).toBe(part(element, 'bulletin-line'));
+    expect(card(element)?.contains(error)).toBe(false);
   });
 
   it('is written in English', async () => {

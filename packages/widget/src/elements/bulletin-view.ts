@@ -134,7 +134,10 @@ function renderNoted(view: View, { id }: CustomerBulletin): TemplateResult {
   </div>`;
 }
 
-/** The home (15A, 19B): a card for the first open incident, a line for every other one, a green line for each resolved, then one for each maintenance. Nothing without any. */
+/**
+ * The home (15A, 19B): a card for the first open incident, a line for every other one, a green line for each resolved, then one for each maintenance. Nothing without any. A line says
+ * why «Me pasa lo mismo» failed when it was pressed on the card and another incident took it since.
+ */
 export function renderHomeBulletins(view: View, items: readonly CustomerBulletin[], open: (id: string) => void, affecting: Affecting): TemplateResult | typeof nothing {
   if (items.length === 0) return nothing;
   const incidents = items.filter((item) => !isMaintenance(item));
@@ -155,7 +158,7 @@ export function renderHomeBulletins(view: View, items: readonly CustomerBulletin
           </div>
           ${first.affected ? nothing : renderAffectedError(view, first, affecting)}
         </article>`}
-    ${others.map((item) => renderRow(view, item, 'bulletin-line', open))} ${resolved.map((item) => renderRow(view, item, 'bulletin-resolved', open))}
+    ${others.map((item) => [renderRow(view, item, 'bulletin-line', open), renderAffectedError(view, item, affecting)])} ${resolved.map((item) => renderRow(view, item, 'bulletin-resolved', open))}
     ${items.filter(isMaintenance).map((item) => renderRow(view, item, 'bulletin-maintenance', open))}
   </section>`;
 }
