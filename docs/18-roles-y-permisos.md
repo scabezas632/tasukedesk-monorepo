@@ -222,12 +222,15 @@ Dojo no abre Shirase.
 | Ver quiénes son | ✅ ¹⁶ | ❌ | ❌ |
 | Ver cuántos tickets hay vinculados | ✅ | ✅ | ✅ |
 | Ver cuáles son | ✅ ¹⁷ | ❌ | ❌ |
+| Ver las conexiones con herramientas de monitoreo y lo que enviaron | ❌ | ✅ | ✅ |
+| Conectar una herramienta, cambiar su clave y revocarla | ❌ | ❌ | ✅ ¹⁸ |
 
 ¹⁵ Menos el Lector. Un token de acceso personal puede escribir borradores, pero nunca publica.
 ¹⁶ Solo la mesa de ayuda, y solo a los contactos que conoce su producto: el nombre, la empresa y cuándo lo dijeron. A los 90
 días de resuelto el incidente queda solo la cantidad.
 ¹⁷ Solo los tickets que esa persona ve en Desk. La cantidad los cuenta a todos, menos los descartados, y dice cuántos son de
 cada producto. Responderles juntos es de la mesa de ayuda de ese producto.
+¹⁸ Nunca con un token de acceso personal: una conexión lleva una credencial.
 
 La hora de una mantención se le recuerda a quien la publicó. Si ya no puede publicar, a todos los que pueden.
 
@@ -301,6 +304,9 @@ No todo lo hace una persona del equipo:
 - **Producto con clave de API**: crea tickets en nombre de sus clientes. No administra nada. Al abrir un ticket puede dar
   cualquier `{ value, label }` en un campo «Del sitio» y el contexto del producto de los dos orígenes (`PAGE` y `TOKEN`),
   porque es el backend del propio producto (ADR-0118 §7, §8).
+- **Herramienta de monitoreo** (con la clave de su conexión): envía señales a su organización
+  ([ADR-0173](adr/0173-comunicados-y-estado-del-servicio.md) §6). No lee nada, no ve un ticket y nunca publica ni cierra un
+  comunicado.
 - **Regla de automatización**: actúa solo sobre los tickets de su producto. Asigna, cambia prioridad y
   tema, agrega notas internas de texto y solo usa transiciones de estado sin condiciones de rol,
   asignación o equipo. Puede decidir por un campo personalizado (nunca uno de contexto informado por la página), pero

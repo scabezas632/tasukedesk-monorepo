@@ -117,6 +117,10 @@ conteos y códigos; nunca el texto, nombres de archivo ni direcciones.
   desde un comunicado y no se pudo leer cuáles le muestra su widget
   ([ADR-0173](../adr/0173-comunicados-y-estado-del-servicio.md) §4). El ticket se abrió igual, sin vínculo, y la mesa de
   ayuda puede vincularlo a mano. La línea no dice quién escribió ni repite el mensaje del error.
+- `monitoring_key_auth_failed reason=…` (aviso): una herramienta de monitoreo envió una señal con una clave que no sirve y
+  recibió 401 (§6 del mismo ADR). `reason` es `MISSING_CREDENTIALS`, `MALFORMED_TOKEN`, `UNKNOWN_KEY` (no existe, o su
+  organización está suspendida), `KEY_REVOKED` (la conexión se revocó o esa clave ya venció), `BAD_SIGNATURE` o
+  `BROWSER_ORIGIN` (llegó con `Origin`). La línea no dice qué clave ni de qué conexión.
 
 ## Búsqueda de texto
 

@@ -960,6 +960,28 @@ rutas están en [04](04-casos-de-uso.md).
 - **Los eventos llevan ids, etapas y el horario,** nunca el título ni el texto: `bulletins.bulletin-published`,
   `bulletins.bulletin-updated`, `bulletins.update-corrected`, `bulletins.bulletin-changed` y `bulletins.bulletin-closed`.
 
+### La conexión con el monitoreo ([ADR-0173](adr/0173-comunicados-y-estado-del-servicio.md) §6)
+
+- **`MonitoringConnection`** es una por herramienta (`tool`: `NEW_RELIC`, `DATADOG`, `GRAFANA`, `ALERTMANAGER` u `OTHER`) y es de
+  la organización. Tiene un nombre y, solo en Grafana y Alertmanager, la etiqueta que nombra al servicio (`serviceLabel`, por
+  defecto `service`). Hasta 20 en uso: las revocadas no cuentan.
+- **Su clave solo sirve para enviar señales.** Al cambiarla, la anterior sirve 24 horas más, o hasta que alguien la corta; nunca
+  sirven más de dos. Revocar la conexión termina con las dos y no se deshace: se conecta otra.
+- **La crea, la cambia y la revoca solo el administrador de la organización.** La ve quien publica (`MonitoringPolicy`).
+- **`MonitoringSignal`** es lo que envió la herramienta: qué alerta (`alert`: el hash de su identificador, que la distingue de las
+  demás, y el identificador recortado), qué pasó, con la palabra de la herramienta (`word`), lo que significa aquí (`kind`:
+  `FIRED` o `RECOVERED`) y qué servicios nombra. No es un agregado ni un evento: se guarda 7 días y se borra sola.
+- **Ninguna se rechaza por lo que dice.** La que no sirve se guarda con el motivo (`ignored`): `UNKNOWN_WORD` (una palabra que no
+  conocemos), `NO_SERVICE` (se disparó y no dice qué servicio falla) o `UNREADABLE` (no se entiende el mensaje). A una que se
+  recuperó no le hace falta un servicio, porque su alerta ya dice cuál es.
+- **Es texto de otro, sin confianza, y es interno** (reglas de oro 2 y 7). El panel lo muestra como texto simple a quien publica.
+  Nunca va a un cliente, a un evento, a la auditoría ni a los registros.
+- **Por ahora, una señal que sirve solo se guarda y se muestra.** El borrador que prepara y la tabla que dice de qué componente
+  es cada servicio (§7) llegan en las entregas que siguen.
+- **Los eventos llevan ids y el prefijo de la clave,** nunca el nombre: `bulletins.monitoring-connection-created`,
+  `bulletins.monitoring-connection-changed`, `bulletins.monitoring-connection-key-rotated`,
+  `bulletins.monitoring-connection-previous-key-ended` y `bulletins.monitoring-connection-revoked`.
+
 ### Artículos de Tasuke Dojo ([ADR-0170](adr/0170-academia-para-clientes.md) §1)
 
 - **`Article`** es de un producto y tiene un contenido (`title`, `summary`, `text` en Markdown, `topicIds`, `language`: `es` o
@@ -1342,6 +1364,10 @@ Decisiones donde los documentos no decían. Ninguna cambia un ADR vigente, salvo
 | Con problemas / Caído (un componente en un incidente) | `ComponentImpact` (`DEGRADED`, `DOWN`) |
 | Estado de un componente (Operativo, En mantención, Con problemas, Caído) | `ComponentState` (`OPERATIONAL`, `MAINTENANCE`, `DEGRADED`, `DOWN`) |
 | Dónde se ve un componente | `visibility` (`ALL`, `SOME`); el widget, `WidgetDirectory` |
+| Conexión con el monitoreo (de una herramienta) | `MonitoringConnection`; la herramienta, `tool` |
+| Clave de una conexión; cambiarla, cortar la anterior | `tsm_…`, en `X-Monitoring-Key`; `RotateMonitoringKey`, `EndPreviousMonitoringKey` |
+| Señal (lo que envía una herramienta de monitoreo) | `MonitoringSignal`; se disparó, `FIRED`; se recuperó, `RECOVERED` |
+| Señal ignorada y su motivo | `MonitoringSignal.ignored` (`UNKNOWN_WORD`, `NO_SERVICE`, `UNREADABLE`) |
 | Responsable y fecha de revisión de un artículo | `Article.ownerId`, `Article.reviewOn`; su estado, `ArticleReviewState` |
 | Sigue vigente (un artículo) | `RenewArticle` |
 | Aviso (dentro de un artículo: Nota, Consejo, Atención) | callout (`NOTE`, `TIP`, `WARNING`) |

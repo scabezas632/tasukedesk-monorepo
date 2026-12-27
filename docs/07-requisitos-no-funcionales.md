@@ -9,7 +9,12 @@
   sondeo de la casilla ([ADR-0048](adr/0048-canal-de-correo.md)) no recibe webhooks: lo autentica la llamada a la API
   del proveedor con la credencial de la casilla. Slack en Socket Mode ([ADR-0054](adr/0054-modelo-de-instalacion-de-slack-autohospedado.md))
   tampoco recibe webhooks: la conexión la abre la API con el token de nivel de app; la verificación de firma rige cuando
-  se use el transporte HTTP.
+  se use el transporte HTTP. Las señales de una herramienta de monitoreo
+  ([ADR-0173](adr/0173-comunicados-y-estado-del-servicio.md) §6) no traen firma: las autentica la clave de su conexión, que solo
+  sirve para enviarlas ([09](09-autenticacion.md#herramientas-de-monitoreo-adr-0173)).
+- **Límites de las señales de monitoreo** (`POST /v1/monitoring/signals`): 256 KiB por mensaje y 120 por minuto y por conexión, que
+  se cuentan después de aceptar la clave. Pasado el ritmo, 429 `RATE_LIMITED` con `Retry-After`. Son fijos, y cada proceso cuenta
+  por su cuenta: N réplicas dejan pasar N veces el ritmo.
 - Los permisos se definen por producto, equipo y rol de producto (`AGENT`, `SUPERVISOR`,
   `PRODUCT_ADMIN`), más la marca global `PLATFORM_ADMIN` que no da acceso a tickets
   (ADR-0017).
@@ -175,7 +180,8 @@ descarte (con su motivo, que es un código cerrado y no texto libre), la restaur
 esa proyección con actor y fecha; un ticket nacido de otro (seguimiento o división) guarda el tipo de origen y los ids en su
 `TicketOpened`. También quedan: toda concesión, cambio y revocación de rol, de la marca `platformAdmin`, la creación y desactivación
 de agentes, la vinculación de identidades (solo el proveedor), la creación y revocación de claves de API (id, producto, prefijo,
-sin etiqueta, secreto ni hash) y el intercambio de tokens: `identity.token-exchanged` (agente y proveedor) cuando entra un agente
+sin etiqueta, secreto ni hash), la creación, el cambio y la revocación de una conexión con el monitoreo y los cambios de su clave
+(id y prefijo, sin nombre, secreto ni hash; nunca las señales) y el intercambio de tokens: `identity.token-exchanged` (agente y proveedor) cuando entra un agente
 activo. Lo demás **no** se audita: un token que no verifica no prueba a nadie, y una identidad que el proveedor respaldó pero que
 ningún agente activo tiene es una cuenta del proveedor, no de Tasuke; cada intento sería una fila de un outbox que no se purga y
 cualquier cuenta corriente del proveedor podría hacerlo crecer. Esos casos se registran en el log con una razón constante (y el

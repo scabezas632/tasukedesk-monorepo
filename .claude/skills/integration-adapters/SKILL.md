@@ -124,6 +124,15 @@ priority/topic) and emits `ChatNotification`s; `SlackNotifier` implements the
 - The issue contains the summary and a panel link, no customer personal data.
 - Verify webhook signatures.
 
+## Monitoring tools (ADR-0173 §6)
+
+- One route for every tool, `POST /v1/monitoring/signals`, with the key of its connection (see `auth-and-identity`). Never an adapter per tool: there are two
+  formats, our own and the one Alertmanager and Grafana send, told apart by their shape (`JsonMonitoringSignalReader`), and one vocabulary for all.
+- Any message that comes with a good key is a 202, also one that is ignored: its reason is kept with it for who publishes. Only the pace (429) and the size (413)
+  refuse one. A new word goes in `monitoring-signal.ts`; a new shape, in the reader, with a real message of the tool as its fixture.
+- What arrives is somebody else's text: bounded (`plainText`), shown as plain text to the team, never in an event, a log, Slack or anything a customer reads.
+- The format, the limits and the steps of each tool are in `docs/06-integraciones.md`, not in the OpenAPI document. The panel writes the same steps.
+
 ## RabbitMQ
 
 - Quorum queues, publisher confirms, manual acks, dead-letter queue per consumer.

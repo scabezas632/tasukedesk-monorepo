@@ -13,6 +13,7 @@ equipos y productos de un agente siempre vienen de Tasuke Desk, nunca de un toke
 | Agente | Scripts y herramientas propias | Token de acceso personal (ADR-0131), solo la API REST |
 | Cliente | Widget / front del producto | JWT firmado por el producto |
 | Servicio | Backend de otro producto | API key por producto (solo servidor) |
+| Herramienta de monitoreo | `POST /v1/monitoring/signals` | Clave de su conexión con la organización ([ADR-0173](adr/0173-comunicados-y-estado-del-servicio.md) §6) |
 | Webhooks | Slack, Linear, correo | Firma del proveedor |
 
 ## Agentes: proveedores enchufables
@@ -758,6 +759,27 @@ Se administran por la API (`/v1/api-keys`, ver [04](04-casos-de-uso.md)), solo c
 únicamente su hash, y el listado muestra el prefijo, nunca el secreto ni el hash; no está en un evento, en la auditoría ni en un
 log. Una clave perdida se revoca y se reemplaza (rotar es crear la nueva, cambiar al llamador y revocar la vieja); revocada, deja
 de autenticar de inmediato con el mismo 401 genérico.
+
+## Herramientas de monitoreo (ADR-0173)
+
+New Relic, Datadog, Grafana, Alertmanager u otra herramienta se identifica con la clave de su conexión, que es de la organización
+y no de un producto ([ADR-0173](adr/0173-comunicados-y-estado-del-servicio.md) §6).
+
+- **Solo sirve para enviar señales** a `POST /v1/monitoring/signals`. No lee ni publica nada, y ninguna otra ruta la acepta.
+  Su `ActorRef` es `INTEGRATION` con `integration: 'MONITORING'` y sin producto, así que no llega a ningún ticket
+  ([ADR-0126](adr/0126-actor-de-integracion.md)).
+- **Formato y guardado.** `tsm_<prefijo>_<secreto>`, en la cabecera `X-Monitoring-Key`. Se guarda solo el hash del secreto, y la
+  clave completa aparece una única vez, en la respuesta 201 (`no-store`) que la crea o la cambia.
+- **Cambiarla sin perder alertas.** La anterior sirve 24 horas más, mientras se pega la nueva en la herramienta. Si se filtró, se
+  corta en el momento. Cambiarla otra vez termina con la más vieja: nunca sirven más de dos. Revocar la conexión termina con todas.
+- **Organización.** El directorio global conoce la organización de cada clave por el hash del secreto, como con una clave de API.
+- **Un solo 401.** `AUTHENTICATION_FAILED`, con el desafío `MonitoringKey`, para toda clave que no sirve: falta, está mal
+  escrita, no existe, venció, se revocó, es de una organización suspendida o llegó con el encabezado `Origin`, que solo manda un
+  navegador. El motivo queda solo en el registro (`monitoring_key_auth_failed reason=…`).
+- **Quién la administra.** Solo el administrador de la organización (`TENANT_ADMIN`), nunca con un token de acceso personal. Quien
+  publica ve la conexión y el prefijo de la clave.
+- **Auditoría.** Crear, cambiar y revocar una conexión, y cambiar su clave o cortar la anterior, con ids y hechos: nunca el
+  secreto, su hash ni el nombre.
 
 ## Tokens de acceso personal (ADR-0131)
 

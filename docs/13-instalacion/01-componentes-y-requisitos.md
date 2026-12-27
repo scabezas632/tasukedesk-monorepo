@@ -23,7 +23,8 @@ Qué instala el kit de `deploy/compose` y qué necesita el servidor antes de emp
 **Un solo nombre público** (`PUBLIC_URL`, por ejemplo `https://desk.tuempresa.com`), con rutas por camino:
 
 - `/v1/*` va a la API. La llaman directamente el widget que los productos incrustan en sus páginas (desde el navegador
-  de sus clientes, con CORS: [09](../09-autenticacion.md#clientes)) y los backends de los productos con API keys, siempre en
+  de sus clientes, con CORS: [09](../09-autenticacion.md#clientes)), los backends de los productos con API keys y, si se
+  conectan, las herramientas de monitoreo ([06](../06-integraciones.md#monitoreo-tasuke-shirase)), siempre en
   `<PUBLIC_URL>/v1`.
 - Todo lo demás va al panel. El navegador de un agente solo habla con el panel; su servidor (BFF) llama a la API dentro
   de la red de Compose (`http://api:3000`), nunca por la dirección pública, y no expone tokens al navegador

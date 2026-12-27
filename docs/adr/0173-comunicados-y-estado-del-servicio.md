@@ -1,8 +1,9 @@
 # ADR-0173: Comunicados y estado del servicio
 
 - Estado: Aceptada (2026-12-26)
-- Implementación: Parcial (la etapa 1, «Comunicados», está completa. Las etapas 2, la conexión con el monitoreo, y 3, la
-  página pública, no están autorizadas)
+- Implementación: Parcial (la etapa 1, «Comunicados», está completa. La 2, el monitoreo, está en curso: ya se conecta una
+  herramienta y se ven sus señales; faltan la tabla de servicios, §7, y los borradores, §6. La 3, la página pública, no está
+  autorizada)
 - Fecha: 2026-12-26
 - Pedido por el dueño del producto, 2026-12-26: dejar por escrito, como propuesta, una tercera aplicación junto a Desk y
   Dojo que sirva a cualquier empresa y a cualquier herramienta de monitoreo. Ese día aprobó también el reparto: Desk
@@ -18,13 +19,18 @@
     desde cuándo ve el cliente una mantención (§2) y qué significa «todos los widgets» (§3).
   - Mientras una mantención está «En curso», sus componentes dicen «En mantención»: un estado propio, más leve que «Con
     problemas» (§3).
+- Decidido por el dueño del producto, 2026-12-27:
+  - Se implementa la etapa 2 sin esperar su condición de §11. La etapa 3 y ADR-0174 siguen sin autorizar.
+  - Los diseños de sus pantallas, elegidos entre varias propuestas. Seis definieron algo que el texto no decía: cuánto sirve la
+    clave anterior al cambiarla, qué señales se muestran, qué trae escrito el borrador, juntar borradores a mano, qué pasa
+    con la alerta de un borrador descartado, y que los descartados se guardan (§6).
 - Modifica:
   - [ADR-0170](0170-academia-para-clientes.md) (§8: el selector suma una tercera aplicación; §9: un rol más, de la
     organización)
   - [ADR-0017](0017-roles-y-permisos.md) (un rol de la organización que no la administra)
   - [ADR-0076](0076-respuesta-comun-a-tickets-relacionados.md) (§3: un tercer grupo para la respuesta común)
   - [ADR-0107](0107-rediseno-del-widget-marca-propia-con-ritmo-de-caso.md) (§6: el inicio del widget)
-  - [ADR-0126](0126-actor-de-integracion.md) (el actor de integración sin un producto, solo en la etapa 2)
+  - [ADR-0126](0126-actor-de-integracion.md) (el actor de integración sin un producto)
   - [ADR-0163](0163-marca-y-paginas-publicas.md) (§2: una página pública más, solo en la etapa 3)
 - Relacionada con: [ADR-0016](0016-api-first-y-consumidores.md) (API y SDK),
   [ADR-0021](0021-outbox-y-auditoria-desde-la-fase-1.md) (eventos y auditoría),
@@ -67,7 +73,7 @@ respuesta común (ADR-0076), el selector de aplicación (ADR-0170) y el actor de
 
 ## Decisión
 
-Los nombres marcados *(propuesto)* no existen en el código.
+Los nombres marcados *(propuesto)* eran propuestas al decidir. Ya existen en el código con esos nombres.
 
 ### 1. Tasuke comunica, no monitorea
 
@@ -186,6 +192,8 @@ esa señal; no consulta a la herramienta.
   actuales son de un producto, así que esta credencial es nueva.
 - **La credencial solo sirve para enviar señales:** no lee ni publica nada. Se muestra una vez, se guarda como hash y se
   puede rotar o revocar. Viaja en la cabecera `X-Monitoring-Key` *(propuesto)*, distinta de la de las claves de API.
+- **Al cambiarla, la anterior sirve 24 horas más,** así no se pierde una alerta mientras alguien pega la nueva en la
+  herramienta. Si se filtró, se corta en el momento.
 - **Cada señal dice tres cosas:** qué alerta es, si se disparó o se recuperó, y qué servicios afecta.
 
 `POST /v1/monitoring/signals` *(propuesto)*, con las variables de Datadog como ejemplo:
@@ -209,7 +217,8 @@ esa señal; no consulta a la herramienta.
 
 - **Dos formatos de entrada:** el propio, para toda herramienta que permita editar el cuerpo, y el original de Alertmanager
   y Grafana, que comparten los campos necesarios. En el segundo, la conexión define qué etiqueta nombra al servicio.
-- **Una palabra desconocida no crea nada.** La conexión muestra las últimas señales ignoradas y el motivo.
+- **Una palabra desconocida no crea nada.** La conexión muestra las señales de los últimos 7 días, también las ignoradas:
+  qué hizo cada una, o por qué no hizo nada.
 
 **Qué pasa al recibir una señal**
 
@@ -221,7 +230,14 @@ esa señal; no consulta a la herramienta.
 - **Una máquina nunca publica ni cierra.** Una falsa alarma ante todos los clientes cuesta más que unos minutos de demora.
 - **Repetir una señal no duplica.** El identificador vale para esa conexión mientras el comunicado siga abierto. `groupKey`
   nombra al grupo de alertas y no a cada caída, así que después de cerrarlo una señal nueva abre otro borrador.
-- **Un borrador recuperado que nadie publicó se descarta solo** a las 24 horas *(propuesto)* y queda en el historial.
+- **El borrador trae escrito un texto prudente,** hecho solo con los nombres de los componentes: «Algunas personas pueden
+  tener problemas con Ingreso». No elige si están «Con problemas» o «Caídos», porque la alerta no lo sabe.
+- **Varios borradores se pueden juntar a mano** en uno, o sumar a un incidente publicado: una misma falla puede llegar como
+  alertas que no comparten componentes.
+- **Un borrador recuperado que nadie publicó se descarta solo** a las 24 horas *(propuesto)* y queda en el historial, igual
+  que los que descarta una persona.
+- **Descartar un borrador calla sus alertas,** que siguen activas. No crean otro hasta que se recuperen y vuelvan a fallar, o
+  hasta pasar 24 horas sin repetirse.
 - **Lo que llega es un dato sin confianza y es interno.** El panel lo muestra como texto simple junto al borrador, nunca lo
   copia al texto para el cliente y no lo escribe en los registros.
 - **Resguardos:** límite de tamaño y de ritmo por conexión, y el mismo 401 genérico para toda credencial que no sirve. La
@@ -360,15 +376,23 @@ puede reunir varios servicios. Con nombres de ejemplo:
 - La copia externa de la página pública (§8).
 - Limitar a un Publicador a algunos grupos de componentes. Se puede sumar sin cambiar lo demás.
 
-## Por comprobar antes de la etapa 2
+## Comprobado para la etapa 2
 
-La tabla de §6 sale de la documentación de cada herramienta, leída el 2026-12-26. Falta probarlo con una cuenta real:
+La tabla de §6 salió de la documentación de cada herramienta, leída el 2026-12-26. Al día siguiente se comprobó:
 
-- Si New Relic también envía la notificación al cerrar un issue. La página leída da el estado `CLOSED`, pero no dice cuándo
-  se envía.
-- Desde qué versión Alertmanager permite editar el cuerpo. Su
-  [registro de cambios](https://raw.githubusercontent.com/prometheus/alertmanager/main/CHANGELOG.md) apunta a la 0.32.0.
-- Que un solo lector sirva para los formatos originales de Alertmanager y Grafana.
+- **Un solo lector sirve para los formatos originales de Alertmanager y Grafana.** Se probó con los programas reales,
+  Alertmanager 0.35.1 y Grafana 13.3.2, que además pueden agregar nuestra cabecera. Mientras una alerta del grupo siga activa,
+  su `status` dice `firing` y la que ya se recuperó va al lado, como `resolved`. Por eso, de un grupo que falla se leen solo
+  los servicios de las alertas activas.
+- **New Relic avisa al cerrar un issue,** según su
+  [documentación](https://docs.newrelic.com/docs/alerts/get-notified/alert-event-workflows/): «Closed» viene encendido, y
+  «Activated» se enciende en el workflow.
+- **Alertmanager permite editar el cuerpo desde la 0.32.0,** según su
+  [registro de cambios](https://raw.githubusercontent.com/prometheus/alertmanager/main/CHANGELOG.md). No hace falta: su formato
+  original alcanza.
+
+Falta probar New Relic y Datadog con una cuenta real, sobre todo cómo escriben una lista de servicios en el cuerpo. Si llega
+algo que no entendemos, la conexión lo muestra como una señal ignorada, con el motivo.
 
 ## Preguntas abiertas
 

@@ -16,6 +16,8 @@ type ActorRef =
       knowledgeMemberships?: ReadonlyArray<{ productId: string; role: KnowledgeRole }> } // Dojo, ADR-0170 §9
   | { type: 'CONTACT'; contactId: string; productId: string; companyScope: boolean }
   | { type: 'SERVICE'; productId: string; apiKeyId: string; scopes: Scope[] }
+  | { type: 'INTEGRATION'; integration: 'LINEAR'; productId: string; connectionId: string } // ADR-0126
+  | { type: 'INTEGRATION'; integration: 'MONITORING'; connectionId: string } // no product, so it reaches no ticket (ADR-0173 §6)
   | { type: 'SYSTEM'; reason: string }; // scheduler, automations
 ```
 
@@ -132,6 +134,7 @@ not in the product's teams lose access.
 | Customer | Widget / product front | Product-signed JWT | `ContactAuthGuard` |
 | Agent | Own scripts and tools (REST only) | Personal access token `tsp_...` in `Authorization: Bearer` (ADR-0131) | `AgentAuthGuard` |
 | Service | Product backend | Hashed, scoped API key | `ApiKeyGuard` |
+| Monitoring tool | `POST /v1/monitoring/signals` | Hashed key of its connection, `tsm_...` in `X-Monitoring-Key` (ADR-0173 §6) | `MonitoringKeyGuard` |
 | Webhooks | Slack, Linear, email | Provider signature | per-adapter verifier |
 
 ## Agents: pluggable identity providers
@@ -284,6 +287,15 @@ Decision record: ADR-0023.
   the SHA-256 hash is stored and it is not even read by the list (`GET /v1/api-keys`: product, label, scopes, prefix, creator, last use, revocation). The secret
   and the hash are in no event, audit entry, log line, later response or the OpenAPI schema of what a key is. `POST /v1/api-keys/:id/revocation` is idempotent
   and the key stops authenticating at once. The body of the creation is strict: the system picks the prefix and the secret, and there is no expiry.
+
+## Monitoring tools: the key of a connection (ADR-0173 §6)
+
+- `tsm_<16 hex>_<secret>` in `X-Monitoring-Key`, of the organization and never of a product. It opens `POST /v1/monitoring/signals` and nothing else; every
+  key that does not work gets the same 401 (`MonitoringKey` challenge, reason only in the log), one that comes with an `Origin` too.
+- Only the hash of its secret is stored; the plaintext is only in the 201 that creates or rotates it (`no-store`). Rotating keeps the previous one for 24 hours, at
+  most two work at once, and revoking ends both for good. The administrator of the organization does all of it, never through a personal access token.
+- `shared/infrastructure/opaque-secret.ts` makes, parses and compares the three keys of this shape (`tsk_`, `tsp_`, `tsm_`): reuse it for another one, and add its
+  prefix to the directory (`monitoring_keys`) so the guard resolves the organization by the hash.
 
 ## Identity over HTTP (slice 8a)
 

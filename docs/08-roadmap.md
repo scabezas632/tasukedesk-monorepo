@@ -237,7 +237,9 @@ compartidos, la sugerencia de derivaciones similares y resolver con derivaciones
   1. Comunicados (completa): la aplicación, el rol Publicador, los componentes con sus grupos y los widgets donde se ven, los
      incidentes y las mantenciones, para todas las empresas o solo para algunas, en el panel y en el widget, «Me pasa lo
      mismo», el vínculo con los tickets y la respuesta común a los vinculados.
-  2. Conexión con el monitoreo y 3. página pública: sin empezar.
+  2. Monitoreo (en curso): ya se conecta una herramienta y se ven sus señales. Faltan la tabla que dice de qué componente es
+     cada servicio y el borrador que prepara una alerta, que siempre publica una persona.
+  3. Página pública: sin empezar.
 - Tiempo en cada estado del ticket ([ADR-0114](adr/0114-tiempo-en-cada-estado.md), Completa): en la vista del ticket
   y en un informe por producto, por categoría y estado, en tiempo de reloj y en horas hábiles; acceso con un ajuste
   propio de rol mínimo.

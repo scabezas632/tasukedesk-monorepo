@@ -7,6 +7,8 @@
 - Fecha: 2026-11-29
 - Modifica: [ADR-0124](0124-sincronizacion-de-tickets-con-linear.md) (§6: quién aplica un cambio de estado que viene de
   una automatización de Linear y quién escribe la nota de un cambio rechazado)
+- Modificada por: [ADR-0173](0173-comunicados-y-estado-del-servicio.md) (§6: `integration` también puede ser `MONITORING`,
+  una herramienta de monitoreo de la organización. No lleva producto, así que ninguna política de tickets la deja actuar)
 - Relacionada con: [ADR-0017](0017-roles-y-permisos.md) (roles), [ADR-0085](0085-automatizaciones-de-tickets.md) (§5: el
   actor de automatización), [ADR-0021](0021-outbox-y-auditoria-desde-la-fase-1.md) (auditoría)
 

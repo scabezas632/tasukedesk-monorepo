@@ -364,6 +364,89 @@ Lo rigen [ADR-0124](adr/0124-sincronizacion-de-tickets-con-linear.md) y
   su propio issue si su producto está vinculado, y muestra el anterior como «Issue anterior» (desvinculado).
 - Webhooks firmados, con inbox idempotente; los cambios propios de Tasuke se ignoran al volver.
 
+## Monitoreo (Tasuke Shirase)
+
+New Relic, Datadog, Grafana, Alertmanager o cualquier herramienta que pueda llamar a una dirección web avisa a Tasuke cuando una
+alerta se dispara o se recupera ([ADR-0173](adr/0173-comunicados-y-estado-del-servicio.md) §6). Tasuke no consulta a la
+herramienta, y una señal nunca publica ni cierra un comunicado. **Por ahora solo se guarda y se muestra en el panel:** todavía no
+prepara un borrador.
+
+- **Una conexión por herramienta, no una por servicio.** Es de la organización. La crea, la cambia y la revoca su
+  administrador, y la ve quien publica. Hasta 20 en uso.
+- **La herramienta envía** `POST <PUBLIC_URL>/v1/monitoring/signals` con la clave de su conexión en la cabecera
+  `X-Monitoring-Key` ([09](09-autenticacion.md#herramientas-de-monitoreo-adr-0173)). Tiene que poder llegar a esa dirección: una
+  instalación cerrada solo recibe señales de su propia red.
+- **Se leen dos formatos,** que se reconocen por su forma y no por la herramienta elegida.
+
+**El formato propio,** para toda herramienta que permita editar el cuerpo:
+
+```json
+{ "externalId": "INC-4821", "signal": "fired", "services": ["auth-api"] }
+```
+
+| Campo | Qué lleva |
+|---|---|
+| `externalId` | El identificador de la alerta en la herramienta: el mismo al dispararse, al repetirse y al recuperarse |
+| `signal` | Qué pasó, con la palabra de la herramienta |
+| `services` | Los servicios afectados, en una lista o en un solo texto. Se leen hasta 100, de 200 caracteres |
+
+**El formato original de Alertmanager y Grafana,** sin tocar nada: el identificador es `groupKey`, lo que pasó es `status`, y cada
+alerta nombra su servicio en una etiqueta, que se elige en la conexión (`service` por defecto). De un grupo que falla se leen
+los servicios de las alertas activas; de uno que se recuperó, los de todas.
+
+| Qué significa | Palabras, sin distinguir mayúsculas |
+|---|---|
+| Se disparó | `fired`, `firing`, `activated`, `triggered`, `re-triggered` |
+| Se recuperó | `recovered`, `resolved`, `closed` |
+
+**Qué responde**
+
+| Respuesta | Cuándo |
+|---|---|
+| 202, sin cuerpo | Toda señal que llega con una clave que sirve, también si se ignora. El motivo se ve en el panel, porque lo arregla quien configura la conexión |
+| 401 `AUTHENTICATION_FAILED` | La clave falta o no sirve, sin decir por qué |
+| 413 `MONITORING_SIGNAL_TOO_LARGE` | El mensaje pasa de 256 KiB. No se guarda |
+| 429 `RATE_LIMITED`, con `Retry-After` | Más de 120 señales en un minuto de una misma conexión. No se guardan |
+
+- **Cada señal se guarda 7 días,** solo con lo que se leyó: nunca el mensaje entero. Quien publica ve la hora, la palabra, los
+  servicios y, si se ignoró, el motivo.
+- **Se ignora** una palabra que no está en la tabla (por ejemplo, `CREATED` de New Relic), una que se disparó y no nombra ningún
+  servicio (suele ser la prueba de la herramienta) y un mensaje que no se entiende.
+
+**Cómo se configura cada una.** El panel da los mismos pasos con la dirección y la clave ya escritas.
+
+- **New Relic:** un destino «Webhook» con la dirección y la cabecera, elegido en un workflow con las notificaciones «Activated» y
+  «Closed» encendidas, y este cuerpo:
+
+  ```
+  { "externalId": {{ json issueId }}, "signal": {{ json state }}, "services": {{ json entitiesData.names }} }
+  ```
+
+- **Datadog:** un webhook de su integración con la dirección, la cabecera y este cuerpo. Datadog solo repite un envío si la
+  respuesta es 5XX: una señal rechazada con 429 no vuelve.
+
+  ```json
+  { "externalId": "$ALERT_CYCLE_KEY", "signal": "$ALERT_TRANSITION", "services": ["$TAGS[service]"] }
+  ```
+
+- **Grafana:** un punto de contacto «Webhook» con la dirección y la cabecera. El cuerpo no se cambia.
+- **Alertmanager:** un receptor con la dirección y la cabecera, y una ruta que le mande las alertas que un cliente notaría.
+
+  ```yaml
+  receivers:
+    - name: tasuke
+      webhook_configs:
+        - url: https://desk.tuempresa.com/v1/monitoring/signals
+          send_resolved: true
+          http_config:
+            http_headers:
+              X-Monitoring-Key:
+                secrets: ['<la clave de la conexión>']
+  ```
+
+El formato original se probó con Alertmanager 0.35.1 y Grafana 13.3.2. Los cuerpos de New Relic y Datadog salen de su
+documentación y falta probarlos con una cuenta real.
+
 ## Widget y SDK
 
 - Widget en Web Components (Lit), embebible en cualquier producto con `product-key`, o con `group-key` para un grupo de
