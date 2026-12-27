@@ -1,14 +1,15 @@
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import { platformAdminClient } from './support/admin-api';
+import { publisherOf } from './support/dojo';
 import { message } from './support/messages';
 import { picture } from './support/pictures';
 import { agent as administrator, urls } from './support/ports';
-import { signIn } from './support/seed';
+import { seedWorkspace, signIn } from './support/seed';
 
-/** ADR-0173 §6 and §7: connecting a monitoring tool, from the guided page to the change of its key, and saying what each service affects, against the real API. */
+/** ADR-0173 §6 and §7: connecting a monitoring tool, from the guided page to the change of its key, saying what each service affects, and what a person does with the draft of an alert, against the real API. */
 const send = async (key: string, service: string): Promise<number> =>
-  (await fetch(`${urls.api}/v1/monitoring/signals`, { method: 'POST', headers: { 'x-monitoring-key': key, 'content-type': 'application/json' }, body: JSON.stringify({ externalId: 'e2e-1', signal: 'fired', services: [service] }) })).status;
+  (await fetch(`${urls.api}/v1/monitoring/signals`, { method: 'POST', headers: { 'x-monitoring-key': key, 'content-type': 'application/json' }, body: JSON.stringify({ externalId: `e2e-${service}`, signal: 'fired', services: [service] }) })).status;
 
 const heading = (page: Page) => page.getByRole('heading', { level: 1, name: message('shirase.monitoring.title') });
 const waiting = (page: Page, service: string) => page.locator('[data-part="waiting-service"]').filter({ hasText: service });
@@ -23,11 +24,14 @@ async function systemOfItsOwn(suffix: string) {
   const { id: groupId } = await admin.serviceComponentsAddGroup({ name: system, visibility: { kind: 'ALL' } });
   const { id } = await admin.serviceComponentsAddComponent({ name: 'Ingreso', groupId });
   const clean = async () => {
+    const { drafts, open } = await admin.bulletinsBoard();
+    for (const draft of drafts.filter(({ alerts }) => alerts?.services.names.some((name) => name.endsWith(suffix)))) await admin.bulletinsDiscard(draft.id, { expectedVersion: draft.version });
+    for (const incident of open.filter(({ components }) => components.some((component) => component.id === id))) await admin.bulletinsPost(incident.id, { expectedVersion: incident.version, stage: 'RESOLVED', text: 'Ya funciona.' });
     for (const service of (await admin.monitoredServicesList()).items.filter(({ name }) => name.endsWith(suffix))) await admin.monitoredServicesRemove(service.id);
     await admin.serviceComponentsRemoveComponent(id);
     await admin.serviceComponentsRemoveGroup(groupId);
   };
-  return { component: `${system} · Ingreso`, clean };
+  return { system, componentId: id, component: `${system} · Ingreso`, clean };
 }
 
 test('the administrator of the organization connects New Relic, says what its first service affects and changes its key @critical', async ({ page }) => {
@@ -143,5 +147,80 @@ test('services are written before their first alert, changed and taken off @crit
     await expect(assigned(page, api)).toBeVisible();
     await expect(page.getByText(worker)).toHaveCount(0);
   });
+  await clean();
+});
+
+test('an alert leaves a draft that a Publicador hears of and publishes, and another that they discard @critical', async ({ page }) => {
+  test.setTimeout(150_000);
+  const world = await seedWorkspace();
+  const suffix = Date.now().toString(36);
+  const [known, unknown] = [`onsite-${suffix}`, `legacy-${suffix}`];
+  const admin = await platformAdminClient();
+  const { system, componentId, component, clean } = await systemOfItsOwn(suffix);
+  const { id: connectionId, key } = await admin.monitoringConnectionsCreate({ name: `Grafana ${suffix}`, tool: 'GRAFANA' });
+  await admin.monitoredServicesAdd({ names: [known], componentIds: [componentId] });
+  const title = 'Problemas en Ingreso'; // for the customers, so the API writes it, always in Spanish
+  const card = (service: string) => page.locator('[data-part="alert-card"]').filter({ hasText: service });
+  /** A signal is stored first and worked apart: what the newest one did, once somebody worked it. */
+  const did = async (): Promise<string | undefined> => (await admin.monitoringConnectionsSignals(connectionId)).items[0]?.outcome?.did;
+  await signIn(page, await publisherOf(world, 'Paula'), /\/shirase\/bulletins$/);
+
+  await test.step('the bell tells who publishes, and leads to the draft', async () => {
+    expect(await send(key, known)).toBeLessThan(300);
+    const told = page.locator('[data-part="notification"]').filter({ hasText: message('shell.notifications.incident.inGroups', { components: 'Ingreso', groups: system }) });
+    await expect(async () => {
+      await page.goto('/shirase/bulletins');
+      await expect(card(known)).toContainText(title, { timeout: 2_000 });
+      await page.locator('[data-part="bell"]').click();
+      await expect(told).toBeVisible({ timeout: 2_000 });
+    }).toPass({ timeout: 30_000 });
+    await told.click();
+    await expect(page.getByRole('heading', { level: 1, name: message('shirase.bulletins.editor.editTitle.INCIDENT') })).toBeVisible();
+  });
+
+  await test.step('it is already written: only its impact is missing, and it asks for it', async () => {
+    const chosen = page.locator('[data-part="chosen-component"]');
+    await expect(chosen).toContainText(component);
+    await expect(chosen.locator('[data-part="brought-by"]')).toContainText(known);
+    await expect(page.getByLabel(message('shirase.bulletins.editor.titleLabel'), { exact: true })).toHaveValue(title);
+    await picture(page, 'shirase-alert-draft');
+    await page.locator('[data-part="review"]').click();
+    await expect(page.locator('[data-part="publish-dialog"]')).toHaveCount(0);
+    await chosen.getByText(message('shirase.bulletins.state.DOWN'), { exact: true }).click();
+    await page.locator('[data-part="review"]').click();
+    await page.locator('[data-part="publish"]').click();
+    await expect(page.locator('[data-part="composer"]')).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
+  });
+
+  await test.step('the connection says what the signal did, and leads to the incident', async () => {
+    await page.goto(`/shirase/monitoring/${connectionId}`);
+    const signal = page.locator('[data-part="signal"]').filter({ hasText: known });
+    await expect(signal.locator('[data-part="did"]')).toHaveText(message('shirase.monitoring.signals.outcome.DRAFTED.titled', { name: title }));
+    await signal.getByRole('link', { name: title }).click();
+    await expect(page.locator('[data-part="composer"]')).toBeVisible();
+  });
+
+  await test.step('a draft that is discarded silences its alert', async () => {
+    expect(await send(key, unknown)).toBeLessThan(300);
+    await expect.poll(did).toBe('DRAFTED');
+    await page.goto('/shirase/bulletins');
+    await expect(card(unknown)).toBeVisible();
+    await picture(page, 'shirase-to-review');
+    await card(unknown).locator('[data-part="discard"]').click();
+    const dialog = page.getByRole('dialog', { name: message('shirase.bulletins.discard.title') });
+    await expect(dialog).toContainText(message('shirase.bulletins.discard.silences', {}, 1));
+    await dialog.getByRole('button', { name: message('shirase.bulletins.discard.confirm'), exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(card(unknown)).toHaveCount(0);
+    expect(await send(key, unknown)).toBeLessThan(300);
+    await expect.poll(did).toBe('SILENCED');
+    await page.reload();
+    await expect(page.locator('[data-part="open-card"]').filter({ hasText: system })).toContainText(title);
+    await expect(card(unknown)).toHaveCount(0);
+    await page.goto('/shirase/bulletins/closed?tab=discarded');
+    await expect(page.locator('[data-part="discarded-item"]').filter({ hasText: unknown })).toHaveCount(1);
+  });
+  await admin.monitoringConnectionsRevoke(connectionId);
   await clean();
 });

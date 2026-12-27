@@ -157,6 +157,9 @@ clients are thin.
   the catalog again after every change, also a refused one.
 - A page of Shirase reads with `useKept` (`composables/useBulletins.ts`) and takes its state from `useKeptPage`: a refresh that fails keeps what was on
   screen and says that it is old, where `useAsyncData` alone would empty it.
+- The draft that an alert left (ADR-0173 §6): `utils/bulletin-alerts.ts` says what the tools told, and `utils/prepared-draft.ts` writes a title and a message with
+  the same Spanish words as the API's `bulletins/domain/prepared-draft.ts`: change both. Until a person saves it, the API keeps it up to date with each alert, so the
+  editor reads it every 30 seconds, takes what changed while nothing was typed and always sends the version of what is on screen, never of the last reading.
 - Tickets linked to a bulletin (ADR-0173 §5): `utils/bulletin-tickets.ts` holds what the panel asks for of them and `useBulletinTickets` who reads them (a role
   in Desk) and who links them (a help desk); the API decides which ones each agent sees, so the number and the rows may differ, and the difference is said.
   `AffectedCard.vue` is a side card on a wide screen and one folded line above the updates on a narrow one: its dialogs belong to `BulletinView.vue`, because
