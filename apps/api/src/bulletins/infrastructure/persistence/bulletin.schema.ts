@@ -16,9 +16,10 @@ export interface BulletinDoc extends VersionedDoc {
   kind: BulletinKind;
   title: string;
   components: { componentId: Binary; impact: ComponentImpact | null }[];
-  audience: { kind: 'ALL' } | { kind: 'SOME'; companyIds: Binary[] };
+  /** Absent, as `schedule`, on an incident stored before either existed: it is for every company. Its next save writes both. */
+  audience?: { kind: 'ALL' } | { kind: 'SOME'; companyIds: Binary[] };
   startedAt: Date | null;
-  schedule: { startsAt: Date | null; endsAt: Date | null; visibleFrom: Date | null } | null;
+  schedule?: { startsAt: Date | null; endsAt: Date | null; visibleFrom: Date | null } | null;
   draft: { stage: BulletinStage; text: string } | null;
   updates: { id: Binary; stage: BulletinStage; text: string; at: Date; authorId: Binary; editedAt: Date | null }[];
   createdBy: Binary;

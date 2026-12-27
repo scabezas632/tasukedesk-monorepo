@@ -14,11 +14,13 @@ import { MongoTransactionRunner } from '../../../../shared/infrastructure/persis
 import { OutboxMapper } from '../../../../shared/infrastructure/persistence/outbox.mapper.js';
 import { OutboxSchema } from '../../../../shared/infrastructure/persistence/outbox.schema.js';
 import type { OutboxDoc } from '../../../../shared/infrastructure/persistence/outbox.schema.js';
+import { toBinary } from '../../../../shared/infrastructure/persistence/uuid-binary.js';
 import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
 import { BulletinPolicy } from '../../../application/bulletin.policy.js';
 import { ChangeBulletin, CreateBulletinDraft, PublishBulletin } from '../../../application/bulletin-writing.js';
 import { CreateServiceComponent, DeleteServiceComponent } from '../../../application/service-catalog-administration.js';
 import { ServiceCatalogPolicy } from '../../../application/service-catalog.policy.js';
+import { Bulletin } from '../../../domain/bulletin.js';
 import { BulletinSchema } from '../bulletin.schema.js';
 import type { BulletinDoc } from '../bulletin.schema.js';
 import { MongoBulletinStore } from '../mongo-bulletin.store.js';
@@ -57,6 +59,25 @@ describe('MongoBulletinStore', () => {
       events: async () => (await outbox.find().sort({ occurredAt: 1, _id: 1 }).lean()).map((row) => row.type),
     }),
   );
+
+  it('reads an incident stored before a bulletin said who it is for and when, as one for every company, and goes on with it', async () => {
+    const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
+    const actor = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '019a0000-0000-7000-8000-0000000000f1', tenantAdmin: true, memberships: [], teamIds: [] } as const;
+    const ctx = () => contexts.create({ actor });
+    const known = { component: () => true, company: () => true };
+    const componentId = '019a0000-0000-7000-8000-0000000000c1';
+    const incident = Bulletin.draft({ kind: 'INCIDENT', title: 'Falla', components: [{ componentId, impact: 'DOWN' }], audience: { kind: 'ALL' }, startedAt: null, stage: 'INVESTIGATING', text: 'x' }, known, ctx()).unwrap();
+    incident.publish(known.component, ctx()).unwrap();
+    (await store.save(incident)).unwrap();
+    await docs.collection.updateOne({ _id: toBinary(incident.id) }, { $unset: { audience: 1, schedule: 1 } });
+
+    const told = { audience: { kind: 'ALL' }, schedule: null };
+    for (const read of [await store.open(), await store.openInFull()]) expect(read.find(({ id }) => id === incident.id)).toMatchObject(told);
+    const found = (await store.findById(incident.id)).unwrap();
+    found.post({ stage: 'RESOLVED', text: 'Ya funciona.' }, ctx()).unwrap();
+    (await store.save(found)).unwrap();
+    expect(await docs.collection.findOne({ _id: toBinary(incident.id) })).toMatchObject({ ...told, state: 'CLOSED' });
+  });
 
   // ADR-0173 §3: an open incident that lost its only component would be gone for every customer, and nobody would know.
   it('never leaves a published incident naming a component deleted at that moment', async () => {
