@@ -94,3 +94,34 @@ export type MonitoringSignalPage = z.infer<typeof monitoringSignalPageSchema>;
 /** `ignored`: only the ones that did nothing. */
 export const listMonitoringSignalsQuerySchema = z.strictObject({ ignored: z.stringbool().optional(), limit: pageLimitSchema, cursor: pageCursorSchema });
 export type ListMonitoringSignalsQuery = z.infer<typeof listMonitoringSignalsQuerySchema>;
+
+/** As the monitoring tool writes it, with the same limit as in a signal. */
+const serviceName = z.string().trim().normalize('NFC').min(1).max(200);
+
+/** Services that affect the same components, added before their first alert. */
+export const addMonitoredServicesRequestSchema = z
+  .strictObject({ names: z.array(serviceName).min(1).max(100), componentIds: z.array(id).min(1).max(630) })
+  .meta({ id: 'AddMonitoredServicesRequest' });
+export type AddMonitoredServicesRequest = z.infer<typeof addMonitoredServicesRequestSchema>;
+
+/** Every component the service affects; none leaves it without one. */
+export const assignMonitoredServiceRequestSchema = z.strictObject({ componentIds: z.array(id).max(630) }).meta({ id: 'AssignMonitoredServiceRequest' });
+export type AssignMonitoredServiceRequest = z.infer<typeof assignMonitoredServiceRequestSchema>;
+
+/**
+ * A service of the monitoring (ADR-0173 §7). `name`: as the tool writes it; it is internal, never for a customer. `components`: what a customer notices when it fails; empty while
+ * nobody said it. `lastAlertAt` and `lastAlertBy`: the last alert that named it, `null` when none did; the connection is `null` too once it is no longer listed.
+ */
+export const monitoredServiceSchema = z
+  .object({
+    id,
+    name: z.string(),
+    components: z.array(z.object({ id, name: z.string(), groupName: z.string().nullable() })),
+    lastAlertAt: instant.nullable(),
+    lastAlertBy: z.object({ id, name: z.string(), tool: monitoringToolSchema }).nullable(),
+  })
+  .meta({ id: 'MonitoredService' });
+export type MonitoredService = z.infer<typeof monitoredServiceSchema>;
+/** `GET /v1/monitoring/services`: all of them, by name, at most 1000. */
+export const monitoredServiceListSchema = z.object({ items: z.array(monitoredServiceSchema) }).meta({ id: 'MonitoredServiceList' });
+export type MonitoredServiceList = z.infer<typeof monitoredServiceListSchema>;

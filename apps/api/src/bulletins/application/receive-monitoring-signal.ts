@@ -6,6 +6,8 @@ import type { Result } from '../../shared/kernel/result.js';
 import { DEFAULT_SERVICE_LABEL } from '../domain/monitoring-connection.js';
 import { oversizedSignal, receivedSignal } from '../domain/monitoring-signal.js';
 import { MonitoringSignalTooLargeError } from '../domain/monitoring.errors.js';
+import { noteAlert } from './alerted-services.js';
+import type { AlertedServices } from './alerted-services.js';
 import type { MonitoringActorRef } from './authenticate-monitoring-key.js';
 import type { MonitoringConnectionReader } from './ports/monitoring-connection.reader.js';
 import type { MonitoringSignalReader } from './ports/monitoring-signal.reader.js';
@@ -18,20 +20,21 @@ export interface ReceiveMonitoringSignalDeps {
   readonly connections: Pick<MonitoringConnectionReader, 'find'>;
   readonly messages: MonitoringSignalReader;
   readonly signals: Pick<MonitoringSignals, 'record'>;
+  readonly services: AlertedServices;
   readonly pace: RateLimiter;
   readonly contexts: DomainContextFactory;
 }
 
 /**
  * ADR-0173 §6: keeps what a monitoring tool sent, also when it does nothing, so its connection can say why. The tool learns none of that: whoever sends an alert cannot fix how it
- * is read.
+ * is read. The services of an alert that fired are noted in their table (§7).
  */
 export class ReceiveMonitoringSignal {
   constructor(private readonly deps: ReceiveMonitoringSignalDeps) {}
 
   /** `message`: `undefined` when it was over the limit. */
   async execute({ actor, message }: { readonly actor: MonitoringActorRef; readonly message: Uint8Array | undefined }): Promise<Result<void, RateLimitedError | MonitoringSignalTooLargeError>> {
-    const { connections, contexts, messages, pace, signals } = this.deps;
+    const { connections, contexts, messages, pace, services, signals } = this.deps;
     const turn = await pace.consume(actor.connectionId);
     if (!turn.allowed) return Err(new RateLimitedError(turn.retryAfterSeconds));
     if (message === undefined) {
@@ -39,7 +42,10 @@ export class ReceiveMonitoringSignal {
       return Err(new MonitoringSignalTooLargeError());
     }
     const { serviceLabel } = (await connections.find(actor.connectionId)).unwrap(); // the one whose key was just accepted; no connection is ever deleted
-    await signals.record(receivedSignal(actor.connectionId, messages.read(message, serviceLabel ?? DEFAULT_SERVICE_LABEL), contexts.create({ actor })));
+    const ctx = contexts.create({ actor });
+    const signal = receivedSignal(actor.connectionId, messages.read(message, serviceLabel ?? DEFAULT_SERVICE_LABEL), ctx);
+    await signals.record(signal);
+    if (signal.kind === 'FIRED' && signal.ignored === null) await noteAlert(services, signal.content?.services ?? [], actor.connectionId, ctx);
     return Ok(undefined);
   }
 }

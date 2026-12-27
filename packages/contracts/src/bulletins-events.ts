@@ -8,6 +8,8 @@ const groupFacts = z.strictObject({ componentGroupId: id });
 const componentFacts = z.strictObject({ componentId: id, componentGroupId: id.nullable() });
 const connectionFacts = z.strictObject({ connectionId: id });
 const keyPrefix = z.string().regex(/^[0-9a-f]{16}$/);
+/** `componentIds`: all of them, from now on. */
+const serviceFacts = z.strictObject({ monitoredServiceId: id, componentIds: z.array(id) });
 /** What a published bulletin names, which companies it is for (`companyIds` with `SOME`) and, only for a maintenance, when it is and since when the customers see it. */
 const bulletinFacts = {
   bulletinId: id,
@@ -52,6 +54,10 @@ export const bulletinsEventSchemas = {
   /** The previous key was ended before its time. */
   'bulletins.monitoring-connection-previous-key-ended': connectionFacts,
   'bulletins.monitoring-connection-revoked': connectionFacts,
+  /** Which components a service of the monitoring affects (ADR-0173 §7); never how it is called. One that an alert brings was decided by nobody and has no event. */
+  'bulletins.monitored-service-added': serviceFacts,
+  'bulletins.monitored-service-assigned': serviceFacts,
+  'bulletins.monitored-service-removed': z.strictObject({ monitoredServiceId: id }),
 } as const;
 
 export type BulletinsEventType = keyof typeof bulletinsEventSchemas;

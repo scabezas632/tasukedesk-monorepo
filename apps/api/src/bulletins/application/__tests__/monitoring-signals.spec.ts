@@ -3,6 +3,7 @@ import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { FakeMonitoringKeySecrets } from '../../../../test/fakes/fake-monitoring-key-secrets.js';
 import { BudgetRateLimiter } from '../../../../test/fakes/fake-rate-limiter.js';
+import { InMemoryMonitoredServiceStore } from '../../../../test/in-memory/in-memory-monitored-service.store.js';
 import { InMemoryMonitoringStore } from '../../../../test/in-memory/in-memory-monitoring.store.js';
 import { inTenant, OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { RateLimitedError } from '../../../identity/domain/identity.errors.js';
@@ -49,13 +50,13 @@ describe('the signals of the monitoring (ADR-0173 §6)', () => {
   /** `said`: what the message says; `null`, that nobody can read it. */
   const receive = (connectionId: string, said: SignalContent | null = fired) => {
     const messages = { read: (_: Uint8Array, label: string) => (labels.push(label), said ?? undefined) };
-    return new ReceiveMonitoringSignal({ connections: store, messages, signals: store, pace, contexts }).execute({
+    return new ReceiveMonitoringSignal({ connections: store, messages, signals: store, services: new InMemoryMonitoredServiceStore(), pace, contexts }).execute({
       actor: { type: 'INTEGRATION', tenantId: TEST_TENANT_ID, integration: 'MONITORING', connectionId },
       message: new Uint8Array(),
     });
   };
   const receiveTooLarge = (connectionId: string) =>
-    new ReceiveMonitoringSignal({ connections: store, messages: { read: () => undefined }, signals: store, pace, contexts }).execute({
+    new ReceiveMonitoringSignal({ connections: store, messages: { read: () => undefined }, signals: store, services: new InMemoryMonitoredServiceStore(), pace, contexts }).execute({
       actor: { type: 'INTEGRATION', tenantId: TEST_TENANT_ID, integration: 'MONITORING', connectionId },
       message: undefined,
     });

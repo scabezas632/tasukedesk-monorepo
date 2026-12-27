@@ -21,7 +21,10 @@ import type { MonitoringAdministrationDeps } from './application/monitoring-admi
 import { GetMonitoringConnection, ListMonitoringConnections, ListMonitoringSignals } from './application/monitoring-reading.js';
 import type { MonitoringReadingDeps } from './application/monitoring-reading.js';
 import { MonitoringPolicy } from './application/monitoring.policy.js';
+import { AddMonitoredServices, AssignMonitoredService, ListMonitoredServices, RemoveMonitoredService } from './application/monitored-services.js';
+import type { MonitoredServiceDeps, MonitoredServiceReadingDeps } from './application/monitored-services.js';
 import type { BulletinAgentNames } from './application/ports/bulletin-agent-names.js';
+import type { MonitoredServiceReader } from './application/ports/monitored-service.reader.js';
 import type { MonitoringConnectionReader } from './application/ports/monitoring-connection.reader.js';
 import type { MonitoringKeySecrets } from './application/ports/monitoring-key-secrets.js';
 import type { MonitoringSignals } from './application/ports/monitoring-signals.js';
@@ -29,27 +32,32 @@ import { MONITORING_SIGNALS_PER_MINUTE, ReceiveMonitoringSignal } from './applic
 import { BulletinsStoreModule } from './bulletins-store.module.js';
 import {
   BULLETIN_AGENT_NAMES,
+  MONITORED_SERVICE_STORE,
   MONITORING_CONNECTION_STORE,
   MONITORING_DEPS,
   MONITORING_KEY_SECRETS,
   MONITORING_SIGNAL_RATE_LIMITER,
   MONITORING_SIGNAL_STORE,
   MONITORING_SIGNALS_URL,
+  SERVICE_CATALOG_REPOSITORY,
 } from './bulletins.tokens.js';
+import type { MonitoredServiceRepository } from './domain/monitored-service.repository.js';
 import type { MonitoringConnectionRepository } from './domain/monitoring-connection.repository.js';
+import type { ServiceCatalogRepository } from './domain/service-catalog.repository.js';
 import { CryptoMonitoringKeySecrets } from './infrastructure/crypto-monitoring-key-secrets.js';
+import { MonitoredServicesController } from './infrastructure/http/monitored-services.controller.js';
 import { MonitoringConnectionsController } from './infrastructure/http/monitoring-connections.controller.js';
 import { MONITORING_SIGNALS_PATH } from './infrastructure/http/monitoring-signal-body.js';
 import { MonitoringSignalsController } from './infrastructure/http/monitoring-signals.controller.js';
 import { JsonMonitoringSignalReader } from './infrastructure/json-monitoring-signal.reader.js';
 
-type MonitoringDeps = MonitoringAdministrationDeps & MonitoringReadingDeps;
+type MonitoringDeps = MonitoringAdministrationDeps & MonitoringReadingDeps & MonitoredServiceDeps & MonitoredServiceReadingDeps;
 const useCase = <T>(type: Type<T> & (new (deps: MonitoringDeps) => T)): FactoryProvider<T> => ({ provide: type, useFactory: (deps: MonitoringDeps) => new type(deps), inject: [MONITORING_DEPS] });
 
-/** The monitoring of Shirase (ADR-0173 §6): Nest wiring only. A module of its own beside `BulletinsModule`, whose stores it shares. */
+/** The monitoring of Shirase (ADR-0173 §6, §7): Nest wiring only. A module of its own beside `BulletinsModule`, whose stores it shares. */
 @Module({
   imports: [SharedModule, MongoModule, BulletinsStoreModule, IdentityModule, ConfigModule.forFeature(apiPublicUrlConfig)],
-  controllers: [MonitoringConnectionsController, MonitoringSignalsController],
+  controllers: [MonitoringConnectionsController, MonitoringSignalsController, MonitoredServicesController],
   providers: [
     { provide: MONITORING_KEY_SECRETS, useClass: CryptoMonitoringKeySecrets },
     {
@@ -62,16 +70,22 @@ const useCase = <T>(type: Type<T> & (new (deps: MonitoringDeps) => T)): FactoryP
       useFactory: (
         connections: MonitoringConnectionRepository & MonitoringConnectionReader,
         signals: MonitoringSignals,
+        services: MonitoredServiceRepository & MonitoredServiceReader,
+        catalogs: ServiceCatalogRepository,
         secrets: MonitoringKeySecrets,
         agents: BulletinAgentNames,
         unitOfWork: UnitOfWork,
         contexts: DomainContextFactory,
         clock: Clock,
-      ): MonitoringDeps => ({ connections, reader: connections, signals, secrets, agents, policy: new MonitoringPolicy(), unitOfWork, contexts, clock }),
-      inject: [MONITORING_CONNECTION_STORE, MONITORING_SIGNAL_STORE, MONITORING_KEY_SECRETS, BULLETIN_AGENT_NAMES, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, CLOCK],
+      ): MonitoringDeps => ({ connections, reader: connections, signals, services, table: services, catalogs, secrets, agents, policy: new MonitoringPolicy(), unitOfWork, contexts, clock }),
+      inject: [
+        ...[MONITORING_CONNECTION_STORE, MONITORING_SIGNAL_STORE, MONITORED_SERVICE_STORE, SERVICE_CATALOG_REPOSITORY],
+        ...[MONITORING_KEY_SECRETS, BULLETIN_AGENT_NAMES, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, CLOCK],
+      ],
     },
     ...[ListMonitoringConnections, GetMonitoringConnection, ListMonitoringSignals].map((type) => useCase<unknown>(type)),
     ...[CreateMonitoringConnection, ChangeMonitoringConnection, RotateMonitoringKey, EndPreviousMonitoringKey, RevokeMonitoringConnection].map((type) => useCase<unknown>(type)),
+    ...[ListMonitoredServices, AddMonitoredServices, AssignMonitoredService, RemoveMonitoredService].map((type) => useCase<unknown>(type)),
     {
       provide: AuthenticateMonitoringKey,
       useFactory: (connections: MonitoringConnectionRepository, secrets: MonitoringKeySecrets, clock: Clock) => new AuthenticateMonitoringKey(connections, secrets, clock),
@@ -86,9 +100,9 @@ const useCase = <T>(type: Type<T> & (new (deps: MonitoringDeps) => T)): FactoryP
     },
     {
       provide: ReceiveMonitoringSignal,
-      useFactory: (connections: MonitoringConnectionReader, signals: MonitoringSignals, pace: RateLimiter, contexts: DomainContextFactory) =>
-        new ReceiveMonitoringSignal({ connections, messages: new JsonMonitoringSignalReader(), signals, pace, contexts }),
-      inject: [MONITORING_CONNECTION_STORE, MONITORING_SIGNAL_STORE, MONITORING_SIGNAL_RATE_LIMITER, DOMAIN_CONTEXT_FACTORY],
+      useFactory: (connections: MonitoringConnectionReader, signals: MonitoringSignals, services: MonitoredServiceRepository, pace: RateLimiter, contexts: DomainContextFactory) =>
+        new ReceiveMonitoringSignal({ connections, messages: new JsonMonitoringSignalReader(), signals, services, pace, contexts }),
+      inject: [MONITORING_CONNECTION_STORE, MONITORING_SIGNAL_STORE, MONITORED_SERVICE_STORE, MONITORING_SIGNAL_RATE_LIMITER, DOMAIN_CONTEXT_FACTORY],
     },
   ],
 })

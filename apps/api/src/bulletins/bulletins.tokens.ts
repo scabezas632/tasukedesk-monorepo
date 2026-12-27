@@ -31,6 +31,9 @@ export const BULLETIN_DEPS = Symbol('BulletinDeps');
 export const MONITORING_CONNECTION_MODEL = Symbol('MonitoringConnectionModel');
 /** `MongoMonitoringConnectionStore`: the connections with the monitoring, both the `MonitoringConnectionRepository` and the `MonitoringConnectionReader` (ADR-0173 §6). */
 export const MONITORING_CONNECTION_STORE = Symbol('MonitoringConnectionStore');
+export const MONITORED_SERVICE_MODEL = Symbol('MonitoredServiceModel');
+/** `MongoMonitoredServiceStore`: the services of the monitoring, both the `MonitoredServiceRepository` and the `MonitoredServiceReader` (ADR-0173 §7). */
+export const MONITORED_SERVICE_STORE = Symbol('MonitoredServiceStore');
 export const MONITORING_SIGNAL_MODEL = Symbol('MonitoringSignalModel');
 /** `MongoMonitoringSignalStore`: what the monitoring tools sent in the last days (`MonitoringSignals`). */
 export const MONITORING_SIGNAL_STORE = Symbol('MonitoringSignalStore');

@@ -1128,6 +1128,14 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'POST /v1/monitoring/connections/{id}/key-rotation': (_, b) => [probe('attacker', 'POST', `/v1/monitoring/connections/${b.monitoringConnectionId}/key-rotation`, NOT_FOUND, { keyPrefix: b.monitoringKey.slice(4, 20) })],
   'DELETE /v1/monitoring/connections/{id}/previous-key': (_, b) => [probe('attacker', 'DELETE', `/v1/monitoring/connections/${b.monitoringConnectionId}/previous-key?keyPrefix=${b.monitoringKey.slice(4, 20)}`, NOT_FOUND)],
   'POST /v1/monitoring/connections/{id}/revocation': (_, b) => [probe('attacker', 'POST', `/v1/monitoring/connections/${b.monitoringConnectionId}/revocation`, NOT_FOUND)],
+  // ADR-0173 §7: its services too, and a component of B is none for a service of A.
+  'GET /v1/monitoring/services': () => [probe('attacker', 'GET', '/v1/monitoring/services', 200)],
+  'POST /v1/monitoring/services': (_, b) => [probe('attacker', 'POST', '/v1/monitoring/services', UNKNOWN_REFERENCE, { names: ['hijack'], componentIds: [b.serviceComponentId] })],
+  'PUT /v1/monitoring/services/{id}/components': (a, b) => [
+    probe('attacker', 'PUT', `/v1/monitoring/services/${b.monitoredServiceId}/components`, NOT_FOUND, { componentIds: [a.serviceComponentId] }),
+    probe('attacker', 'PUT', `/v1/monitoring/services/${a.monitoredServiceId}/components`, UNKNOWN_REFERENCE, { componentIds: [b.serviceComponentId] }),
+  ],
+  'DELETE /v1/monitoring/services/{id}': (_, b) => [probe('attacker', 'DELETE', `/v1/monitoring/services/${b.monitoredServiceId}`, NOT_FOUND)],
   // Topics.
   'DELETE /v1/topics/{topicId}': (_, b) => [probe('attacker', 'DELETE', `/v1/topics/${b.topicId}`, NOT_FOUND)],
   'POST /v1/topics/{topicId}/archive': (_, b) => [probe('attacker', 'POST', `/v1/topics/${b.topicId}/archive`, NOT_FOUND)],

@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
+  addMonitoredServicesRequestSchema,
+  assignMonitoredServiceRequestSchema,
   bulletinsEventSchemas,
   changeMonitoringConnectionRequestSchema,
   createMonitoringConnectionRequestSchema,
   dropPreviousMonitoringKeyQuerySchema,
   listMonitoringConnectionsQuerySchema,
   listMonitoringSignalsQuerySchema,
+  monitoredServiceSchema,
   monitoringConnectionSchema,
   monitoringSignalSchema,
   rotateMonitoringKeyRequestSchema,
@@ -74,6 +77,38 @@ describe('the signals of a connection (ADR-0173 §6)', () => {
   it('shows what one said and why it was ignored, and drops the identifier of its alert', () => {
     const signal = { id: ID, receivedAt: AT, kind: null, word: 'CREATED', services: ['invoices-api'], ignored: 'UNKNOWN_WORD' };
     expect(monitoringSignalSchema.parse({ ...signal, connectionId: ID, content: { alert: { hash: 'ab'.repeat(32), shown: 'issue-1' } } })).toEqual(signal);
+  });
+});
+
+describe('the services of the monitoring (ADR-0173 §7)', () => {
+  it('adds up to 100 names, each of up to 200 characters, with one component at least', () => {
+    expect(addMonitoredServicesRequestSchema.parse({ names: [' auth-api ', 'payments-api'], componentIds: [ID] })).toEqual({ names: ['auth-api', 'payments-api'], componentIds: [ID] });
+    const tooMany = Array.from({ length: 101 }, (_, i) => `service-${i}`);
+    for (const wrong of [{ names: [] }, { names: [' '] }, { names: ['x'.repeat(201)] }, { names: tooMany }, { componentIds: [] }, { componentIds: ['not-an-id'] }, { services: ['auth-api'] }]) {
+      expect(addMonitoredServicesRequestSchema.safeParse({ names: ['auth-api'], componentIds: [ID], ...wrong }).success).toBe(false);
+    }
+  });
+
+  it('leaves one without components with an empty list, never with none', () => {
+    expect(assignMonitoredServiceRequestSchema.safeParse({ componentIds: [] }).success).toBe(true);
+    for (const wrong of [{}, { componentIds: ['not-an-id'] }, { componentIds: [ID], name: 'auth-api' }]) expect(assignMonitoredServiceRequestSchema.safeParse(wrong).success).toBe(false);
+  });
+
+  it('shows what each one affects and the last alert that named it, and drops the rest', () => {
+    const service = { id: ID, name: 'auth-api', components: [{ id: ID, name: 'Ingreso', groupName: null }], lastAlertAt: AT, lastAlertBy: { id: ID, name: 'New Relic', tool: 'NEW_RELIC' } };
+    expect(monitoredServiceSchema.parse({ ...service, key: 'auth-api', version: 3 })).toEqual(service);
+    expect(monitoredServiceSchema.safeParse({ ...service, components: [], lastAlertAt: null, lastAlertBy: null }).success).toBe(true);
+  });
+
+  it('names the service and its components in its events by their ids only', () => {
+    const { 'bulletins.monitored-service-added': added, 'bulletins.monitored-service-assigned': assigned, 'bulletins.monitored-service-removed': removed } = bulletinsEventSchemas;
+    for (const schema of [added, assigned]) {
+      expect(schema.safeParse({ monitoredServiceId: ID, componentIds: [] }).success).toBe(true);
+      expect(schema.safeParse({ monitoredServiceId: ID }).success).toBe(false);
+      expect(schema.safeParse({ monitoredServiceId: ID, componentIds: [ID], name: 'auth-api' }).success).toBe(false);
+    }
+    expect(removed.safeParse({ monitoredServiceId: ID }).success).toBe(true);
+    expect(removed.safeParse({ monitoredServiceId: ID, name: 'auth-api' }).success).toBe(false);
   });
 });
 

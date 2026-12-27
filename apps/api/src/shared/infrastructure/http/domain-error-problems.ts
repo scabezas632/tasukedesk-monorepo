@@ -1,6 +1,9 @@
 import { BulletinClosedError, BulletinDraftLimitReachedError, BulletinIncompleteError, BulletinNotAllowedError, BulletinNotAnIncidentError, BulletinNotFoundError, BulletinNotPublishedError, BulletinPublishedError, BulletinUpdateLimitReachedError, BulletinUpdateNotFoundError, InvalidBulletinDataError } from '../../../bulletins/domain/bulletin.errors.js';
 import {
+  InvalidMonitoredServiceDataError,
   InvalidMonitoringConnectionDataError,
+  MonitoredServiceLimitReachedError,
+  MonitoredServiceNotFoundError,
   MonitoringConnectionLimitReachedError,
   MonitoringConnectionNotFoundError,
   MonitoringConnectionRevokedError,
@@ -937,6 +940,10 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [MonitoringConnectionRevokedError, 409, 'Monitoring connection revoked'],
   [MonitoringConnectionLimitReachedError, 409, 'Monitoring connection limit reached'],
   [MonitoringSignalTooLargeError, 413, 'Monitoring signal too large'],
+  // ADR-0173 §7: which components each service of the monitoring affects.
+  [InvalidMonitoredServiceDataError, 422, 'Invalid monitored service data'],
+  [MonitoredServiceNotFoundError, 404, 'Monitored service not found'],
+  [MonitoredServiceLimitReachedError, 409, 'Monitored service limit reached'],
 ] as const satisfies ReadonlyArray<readonly [DomainErrorClass, number, string]>;
 
 export function problemRowFor(error: DomainError): { status: number; title: string } | undefined {

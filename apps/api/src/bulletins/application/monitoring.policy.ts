@@ -6,10 +6,15 @@ import { MonitoringNotAllowedError } from '../domain/monitoring.errors.js';
 
 const decide = (allowed: boolean): Result<void, MonitoringNotAllowedError> => (allowed ? Ok(undefined) : Err(new MonitoringNotAllowedError()));
 
-/** Pure (ADR-0173 §9): who sees the monitoring, and who connects a tool. Roles come from Tasuke, never from a token (golden rule 9). */
+/** Pure (ADR-0173 §9): who sees the monitoring, who says what each service affects, and who connects a tool. Roles come from Tasuke, never from a token (golden rule 9). */
 export class MonitoringPolicy {
   /** Who publishes: a Publicador or the administrator of the organization. */
   mayRead(actor: ActorRef): Result<void, MonitoringNotAllowedError> {
+    return decide(mayPublishBulletins(actor));
+  }
+
+  /** Who publishes, too: they know what a customer notices when a service fails, and what they say only prepares a bulletin. */
+  mayAssign(actor: ActorRef): Result<void, MonitoringNotAllowedError> {
     return decide(mayPublishBulletins(actor));
   }
 

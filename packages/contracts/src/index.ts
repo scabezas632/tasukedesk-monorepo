@@ -1369,11 +1369,15 @@ export type {
   UpdateServiceComponentRequest,
 } from './bulletins.js';
 export {
+  addMonitoredServicesRequestSchema,
+  assignMonitoredServiceRequestSchema,
   changeMonitoringConnectionRequestSchema,
   createMonitoringConnectionRequestSchema,
   dropPreviousMonitoringKeyQuerySchema,
   listMonitoringConnectionsQuerySchema,
   listMonitoringSignalsQuerySchema,
+  monitoredServiceListSchema,
+  monitoredServiceSchema,
   monitoringConnectionCreatedSchema,
   monitoringConnectionListSchema,
   monitoringConnectionSchema,
@@ -1385,11 +1389,15 @@ export {
   rotateMonitoringKeyRequestSchema,
 } from './monitoring.js';
 export type {
+  AddMonitoredServicesRequest,
+  AssignMonitoredServiceRequest,
   ChangeMonitoringConnectionRequest,
   CreateMonitoringConnectionRequest,
   DropPreviousMonitoringKeyQuery,
   ListMonitoringConnectionsQuery,
   ListMonitoringSignalsQuery,
+  MonitoredService,
+  MonitoredServiceList,
   MonitoringConnection,
   MonitoringConnectionCreated,
   MonitoringConnectionList,
