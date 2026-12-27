@@ -42,6 +42,7 @@ import { ZendeskImportModule } from './ticketing/infrastructure/import/zendesk-i
 import { LinearModule } from './linear/linear.module.js';
 import { KnowledgeModule } from './knowledge/knowledge.module.js';
 import { BulletinsModule } from './bulletins/bulletins.module.js';
+import { MonitoringModule } from './bulletins/monitoring.module.js';
 import { SatisfactionModule } from './satisfaction/satisfaction.module.js';
 import { AnalyticsModule } from './analytics/analytics.module.js';
 
@@ -70,8 +71,9 @@ import { AnalyticsModule } from './analytics/analytics.module.js';
     EscalationsModule,
     CannedResponsesModule,
     KnowledgeModule,
-    // ADR-0173: Shirase, incidents and maintenances (the components so far).
+    // ADR-0173: Shirase, incidents and maintenances, and the monitoring that warns of them.
     BulletinsModule,
+    MonitoringModule,
     // ADR-0085: the administration of automation rules. Nothing runs a rule yet.
     AutomationsModule,
     AutomationEngineModule,

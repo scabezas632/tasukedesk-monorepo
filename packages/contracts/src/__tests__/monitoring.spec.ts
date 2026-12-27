@@ -1,7 +1,56 @@
 import { describe, expect, it } from 'vitest';
-import { bulletinsEventSchemas } from '../index.js';
+import {
+  bulletinsEventSchemas,
+  changeMonitoringConnectionRequestSchema,
+  createMonitoringConnectionRequestSchema,
+  listMonitoringConnectionsQuerySchema,
+  monitoringConnectionSchema,
+} from '../index.js';
 
 const ID = '019a0000-0000-7000-8000-0000000000a1';
+const AT = '2026-12-24T10:42:00.000Z';
+
+describe('requests of the connections with the monitoring (ADR-0173 §6)', () => {
+  it('trims a name and a label, and bounds each to 100 characters', () => {
+    expect(createMonitoringConnectionRequestSchema.parse({ tool: 'GRAFANA', name: '  Grafana  ', serviceLabel: ' app ' })).toEqual({ tool: 'GRAFANA', name: 'Grafana', serviceLabel: 'app' });
+    for (const wrong of [{ name: ' ' }, { name: 'x'.repeat(101) }, { name: 'a', serviceLabel: '' }, { name: 'a', serviceLabel: 'x'.repeat(101) }]) {
+      expect(createMonitoringConnectionRequestSchema.safeParse({ tool: 'GRAFANA', ...wrong }).success).toBe(false);
+      expect(changeMonitoringConnectionRequestSchema.safeParse(wrong).success).toBe(false);
+    }
+  });
+
+  it('takes the tools it knows, and never a key of the caller nor a change of tool', () => {
+    expect(createMonitoringConnectionRequestSchema.safeParse({ tool: 'ZABBIX', name: 'a' }).success).toBe(false);
+    expect(createMonitoringConnectionRequestSchema.safeParse({ tool: 'OTHER', name: 'a', key: 'tsm_mine' }).success).toBe(false);
+    expect(changeMonitoringConnectionRequestSchema.safeParse({ tool: 'OTHER', name: 'a' }).success).toBe(false);
+  });
+
+  it('counts the ignored signals from an instant with its offset, or from none', () => {
+    expect(listMonitoringConnectionsQuerySchema.safeParse({ ignoredSince: '2026-12-24T00:00:00-03:00' }).success).toBe(true);
+    expect(listMonitoringConnectionsQuerySchema.safeParse({}).success).toBe(true);
+    expect(listMonitoringConnectionsQuerySchema.safeParse({ ignoredSince: '2026-12-24' }).success).toBe(false);
+  });
+});
+
+describe('what is answered of a connection', () => {
+  it('drops whatever the contract does not declare: a hash of a key never leaves', () => {
+    const connection = {
+      id: ID,
+      tool: 'NEW_RELIC',
+      name: 'New Relic',
+      createdBy: { agentId: ID, displayName: 'Ada' },
+      createdAt: AT,
+      lastSignalAt: null,
+      revokedAt: null,
+      serviceLabel: null,
+      keyPrefix: '0123456789abcdef',
+      keyCreatedAt: AT,
+      previousKeyValidUntil: null,
+      signalsUrl: null,
+    };
+    expect(monitoringConnectionSchema.parse({ ...connection, secretHash: 'ab'.repeat(32), key: 'tsm_x' })).toEqual(connection);
+  });
+});
 
 describe('events of the connections (ADR-0173 §9)', () => {
   const [created, changed, rotated, ended, revoked] = (['created', 'changed', 'key-rotated', 'previous-key-ended', 'revoked'] as const).map((what) => bulletinsEventSchemas[`bulletins.monitoring-connection-${what}`]);

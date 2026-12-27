@@ -134,6 +134,9 @@ export interface Tenant {
   readonly bulletinId: string;
   readonly bulletinUpdateId: string;
   readonly bulletinDraftId: string;
+  /** A monitoring tool of the organization (ADR-0173 §6), and its key. */
+  readonly monitoringConnectionId: string;
+  readonly monitoringKey: string;
   /** A tag of the product (ADR-0091): the ticket has it (`tagIds`), and so has its company (a `company_tags` row, and the ticket's read field `companyTagIds`). */
   readonly tagId: string;
   /** An identity provider the tenant configured (ADR-0046), through which nobody signs in. */
@@ -263,6 +266,7 @@ export function twoTenantWorld(options: { readonly b?: WorldLocation } = {}) {
       const bulletinDraftId = await draftBulletin('Sketch', { kind: 'SOME', companyIds: [companyId] });
       const bulletinId = await draftBulletin('Bulletin');
       await http.post(`/v1/bulletins/${bulletinId}/publish`).set(boss).send({ expectedVersion: 1 }).expect(200);
+      const monitoring = (await http.post('/v1/monitoring/connections').set(boss).send({ tool: 'GRAFANA', name: `Canary Monitoring ${label}`, serviceLabel: `Canary Label ${label}` }).expect(201)).body as { id: string; key: string };
       const bulletinUpdateId = (await http.get(`/v1/bulletins/${bulletinId}`).set(boss).expect(200)).body.updates[0].id as string;
       const groupCustomer = async (): Promise<Headers> => ({ 'group-key': productGroupId, Authorization: `Bearer ${await customerToken(groupIssuer)}` });
       await http.put(`/v1/me/bulletins/${bulletinId}/affected`).set(await groupCustomer()).expect(204);
@@ -363,6 +367,8 @@ export function twoTenantWorld(options: { readonly b?: WorldLocation } = {}) {
         bulletinId,
         bulletinUpdateId,
         bulletinDraftId,
+        monitoringConnectionId: monitoring.id,
+        monitoringKey: monitoring.key,
         tagId,
         providerId: ids.providerId,
         mailboxId,
@@ -375,7 +381,7 @@ export function twoTenantWorld(options: { readonly b?: WorldLocation } = {}) {
           relatedTicketId, commonReplyId, articleId, articleImageId, articleVideoId, sendingVideoId, `Canary Article ${label}`, `Canary article summary of ${label}`, `Canary article text of ${label}`, learningPathId, `Canary Path ${label}`, `Canary path description of ${label}`, `Canary question of ${label}`, cannedResponseId, cannedResponseAttachmentId, signatureAttachmentId, `canary-${label.toLowerCase()}-logo.png`, detachedSignatureAttachmentId, `canary-${label.toLowerCase()}-old-logo.png`, automationRuleId, `Canary Rule ${label}`, `Canary rule note of ${label}`, `canary-${label.toLowerCase()}.pdf`, `Canary Quick Reply ${label}`, `Canary quick reply text of ${label}`, `Canary Related Subject ${label}`, `Canary related body of ${label}`, `Canary common reply of ${label}`,
           `Canary reason ${label}`, `Canary summary ${label}`,
           `Canary Product ${label}`, `Canary Help Desk ${label}`, `Canary Boss ${label}`, `Canary Bob ${label}`, `Canary Company ${label}`, `Canary Status ${label}`,
-          `Canary Topic ${label}`, `Canary Tag ${label}`, productGroupId, aliasId, `Canary Group ${label}`, `Canary Alias ${label}`, componentGroupId, serviceComponentId, `Canary System ${label}`, `Canary Component ${label}`, bulletinId, bulletinUpdateId, bulletinDraftId, `Canary Sketch ${label}`, `Canary Bulletin ${label}`, `Canary Text ${label}`, `Canary Subject ${label}`, `Canary body of ${label}`, `Canary Customer ${label}`, `canary.${label.toLowerCase()}@customer.example.com`,
+          `Canary Topic ${label}`, `Canary Tag ${label}`, productGroupId, aliasId, `Canary Group ${label}`, `Canary Alias ${label}`, componentGroupId, serviceComponentId, `Canary System ${label}`, `Canary Component ${label}`, bulletinId, bulletinUpdateId, bulletinDraftId, `Canary Sketch ${label}`, `Canary Bulletin ${label}`, `Canary Text ${label}`, monitoring.id, monitoring.key, `Canary Monitoring ${label}`, `Canary Label ${label}`, `Canary Subject ${label}`, `Canary body of ${label}`, `Canary Customer ${label}`, `canary.${label.toLowerCase()}@customer.example.com`,
         ],
       };
     };

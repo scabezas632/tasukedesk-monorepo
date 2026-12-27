@@ -102,6 +102,7 @@ import type {
   ChangeCustomFieldRequest,
   ChangeKnowledgeSettingsRequest,
   ChangeLearningPathRequest,
+  ChangeMonitoringConnectionRequest,
   ChangeOrganizationCustomFieldRequest,
   ChangeTeamLevelRequest,
   ChangeTicketBulletinRequest,
@@ -180,6 +181,7 @@ import type {
   CreateComponentGroupRequest,
   CreateIdentityProviderRequest,
   CreateLearningPathRequest,
+  CreateMonitoringConnectionRequest,
   CreatePersonalAccessTokenRequest,
   CreateProductGroupRequest,
   CreateProductRequest,
@@ -296,6 +298,11 @@ import type {
   McpSigningKeyRotation,
   Me,
   MessageCreated,
+  MonitoringConnection,
+  MonitoringConnectionCreated,
+  MonitoringConnectionList,
+  MonitoringConnectionsListParams,
+  MonitoringKeyRotated,
   MoveTicketToProductRequest,
   MoveTopicRequest,
   MoveWorkflowCanvasNodeRequest,
@@ -8454,6 +8461,189 @@ export const myTopicsList = async ( options?: Parameters<typeof tasukeFetch>[1])
   {
     ...options,
     method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getMonitoringConnectionsListUrl = (params?: MonitoringConnectionsListParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/v1/monitoring/connections?${stringifiedParams}` : `/v1/monitoring/connections`
+}
+
+export const monitoringConnectionsList = async (params?: MonitoringConnectionsListParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<MonitoringConnectionList> => {
+
+  return tasukeFetch<MonitoringConnectionList>(getMonitoringConnectionsListUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getMonitoringConnectionsCreateUrl = () => {
+
+
+
+
+  return `/v1/monitoring/connections`
+}
+
+export const monitoringConnectionsCreate = async (createMonitoringConnectionRequest: CreateMonitoringConnectionRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<MonitoringConnectionCreated> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<MonitoringConnectionCreated>(getMonitoringConnectionsCreateUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(createMonitoringConnectionRequest)
+  }
+);}
+
+
+
+export const getMonitoringConnectionsReadUrl = (id: string,) => {
+
+
+
+
+  return `/v1/monitoring/connections/${encodeURIComponent(String(id))}`
+}
+
+export const monitoringConnectionsRead = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<MonitoringConnection> => {
+
+  return tasukeFetch<MonitoringConnection>(getMonitoringConnectionsReadUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getMonitoringConnectionsChangeUrl = (id: string,) => {
+
+
+
+
+  return `/v1/monitoring/connections/${encodeURIComponent(String(id))}`
+}
+
+export const monitoringConnectionsChange = async (id: string,
+    changeMonitoringConnectionRequest: ChangeMonitoringConnectionRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<void>(getMonitoringConnectionsChangeUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(changeMonitoringConnectionRequest)
+  }
+);}
+
+
+
+export const getMonitoringConnectionsRotateKeyUrl = (id: string,) => {
+
+
+
+
+  return `/v1/monitoring/connections/${encodeURIComponent(String(id))}/key-rotation`
+}
+
+export const monitoringConnectionsRotateKey = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<MonitoringKeyRotated> => {
+
+  return tasukeFetch<MonitoringKeyRotated>(getMonitoringConnectionsRotateKeyUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+export const getMonitoringConnectionsDropPreviousKeyUrl = (id: string,) => {
+
+
+
+
+  return `/v1/monitoring/connections/${encodeURIComponent(String(id))}/previous-key`
+}
+
+export const monitoringConnectionsDropPreviousKey = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getMonitoringConnectionsDropPreviousKeyUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+export const getMonitoringConnectionsRevokeUrl = (id: string,) => {
+
+
+
+
+  return `/v1/monitoring/connections/${encodeURIComponent(String(id))}/revocation`
+}
+
+export const monitoringConnectionsRevoke = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getMonitoringConnectionsRevokeUrl(id),
+  {
+    ...options,
+    method: 'POST'
 
 
   }

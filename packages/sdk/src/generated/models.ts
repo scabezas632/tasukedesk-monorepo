@@ -3679,6 +3679,19 @@ export interface ChangeLearningPathRequest {
   expectedVersion: number;
 }
 
+export interface ChangeMonitoringConnectionRequest {
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  name: string;
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  serviceLabel?: string;
+}
+
 export interface ChangeOrganizationCustomFieldRequest {
   /** @maxItems 7 */
   accepts?: FileCategory[];
@@ -5088,6 +5101,31 @@ export interface CreateLearningPathRequest {
   title: string;
   /** @maxItems 2 */
   translations?: CreateLearningPathRequestTranslationsItem[];
+}
+
+export type CreateMonitoringConnectionRequestTool = typeof CreateMonitoringConnectionRequestTool[keyof typeof CreateMonitoringConnectionRequestTool];
+
+
+export const CreateMonitoringConnectionRequestTool = {
+  NEW_RELIC: 'NEW_RELIC',
+  DATADOG: 'DATADOG',
+  GRAFANA: 'GRAFANA',
+  ALERTMANAGER: 'ALERTMANAGER',
+  OTHER: 'OTHER',
+} as const;
+
+export interface CreateMonitoringConnectionRequest {
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  name: string;
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  serviceLabel?: string;
+  tool: CreateMonitoringConnectionRequestTool;
 }
 
 export const CreatePersonalAccessTokenRequestExpiresInDays = {  NUMBER_30: 30,
@@ -8128,6 +8166,101 @@ export type Me = AgentMe | ContactMe | GroupContactMe;
 export interface MessageCreated {
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
+}
+
+export type MonitoringConnectionTool = typeof MonitoringConnectionTool[keyof typeof MonitoringConnectionTool];
+
+
+export const MonitoringConnectionTool = {
+  NEW_RELIC: 'NEW_RELIC',
+  DATADOG: 'DATADOG',
+  GRAFANA: 'GRAFANA',
+  ALERTMANAGER: 'ALERTMANAGER',
+  OTHER: 'OTHER',
+} as const;
+
+export interface MonitoringConnection {
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  createdAt: string;
+  createdBy: BulletinPerson;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  keyCreatedAt: string;
+  keyPrefix: string;
+  /**
+     * @nullable
+     * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+     */
+  lastSignalAt: string | null;
+  name: string;
+  /**
+     * @nullable
+     * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+     */
+  previousKeyValidUntil: string | null;
+  /**
+     * @nullable
+     * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+     */
+  revokedAt: string | null;
+  /** @nullable */
+  serviceLabel: string | null;
+  /** @nullable */
+  signalsUrl: string | null;
+  tool: MonitoringConnectionTool;
+}
+
+export interface MonitoringConnectionCreated {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  key: string;
+}
+
+export type MonitoringConnectionSummaryTool = typeof MonitoringConnectionSummaryTool[keyof typeof MonitoringConnectionSummaryTool];
+
+
+export const MonitoringConnectionSummaryTool = {
+  NEW_RELIC: 'NEW_RELIC',
+  DATADOG: 'DATADOG',
+  GRAFANA: 'GRAFANA',
+  ALERTMANAGER: 'ALERTMANAGER',
+  OTHER: 'OTHER',
+} as const;
+
+export interface MonitoringConnectionSummary {
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  createdAt: string;
+  createdBy: BulletinPerson;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  ignored: number;
+  /**
+     * @nullable
+     * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+     */
+  lastSignalAt: string | null;
+  name: string;
+  /**
+     * @nullable
+     * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+     */
+  revokedAt: string | null;
+  tool: MonitoringConnectionSummaryTool;
+}
+
+export interface MonitoringConnectionList {
+  items: MonitoringConnectionSummary[];
+}
+
+export interface MonitoringKeyRotated {
+  key: string;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  previousKeyValidUntil: string;
 }
 
 export interface MoveTicketToProductRequest {
@@ -15861,6 +15994,13 @@ limit?: number;
  * @maxLength 200
  */
 cursor?: string;
+};
+
+export type MonitoringConnectionsListParams = {
+/**
+ * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|([+-](?:[01]\d|2[0-3]):[0-5]\d)))$
+ */
+ignoredSince?: string;
 };
 
 export type PersonalAccessTokensListParams = {

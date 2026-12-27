@@ -33,3 +33,7 @@ export const MONITORING_CONNECTION_MODEL = Symbol('MonitoringConnectionModel');
 export const MONITORING_CONNECTION_STORE = Symbol('MonitoringConnectionStore');
 /** `CryptoMonitoringKeySecrets`: what touches the material of their keys (`MonitoringKeySecrets`). */
 export const MONITORING_KEY_SECRETS = Symbol('MonitoringKeySecrets');
+/** The dependencies the use cases of the monitoring share (`MonitoringAdministrationDeps` and `MonitoringReadingDeps`). */
+export const MONITORING_DEPS = Symbol('MonitoringDeps');
+/** Where a tool sends its signals, or `null` when the installation does not know its own public address (`string | null`). */
+export const MONITORING_SIGNALS_URL = Symbol('MonitoringSignalsUrl');

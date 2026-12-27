@@ -1368,3 +1368,25 @@ export type {
   UpdateComponentGroupRequest,
   UpdateServiceComponentRequest,
 } from './bulletins.js';
+export {
+  changeMonitoringConnectionRequestSchema,
+  createMonitoringConnectionRequestSchema,
+  listMonitoringConnectionsQuerySchema,
+  monitoringConnectionCreatedSchema,
+  monitoringConnectionListSchema,
+  monitoringConnectionSchema,
+  monitoringConnectionSummarySchema,
+  monitoringKeyRotatedSchema,
+  monitoringToolSchema,
+} from './monitoring.js';
+export type {
+  ChangeMonitoringConnectionRequest,
+  CreateMonitoringConnectionRequest,
+  ListMonitoringConnectionsQuery,
+  MonitoringConnection,
+  MonitoringConnectionCreated,
+  MonitoringConnectionList,
+  MonitoringConnectionSummary,
+  MonitoringKeyRotated,
+  MonitoringTool,
+} from './monitoring.js';

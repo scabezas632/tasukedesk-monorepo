@@ -1118,6 +1118,14 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
     probe('attacker', 'PUT', `/v1/bulletins/${b.bulletinId}/updates/${b.bulletinUpdateId}`, NOT_FOUND, { expectedVersion: 2, text: 'Hijack' }),
     probe('attacker', 'PUT', `/v1/bulletins/${a.bulletinId}/updates/${b.bulletinUpdateId}`, NOT_FOUND, { expectedVersion: 2, text: 'Hijack' }),
   ],
+  // ADR-0173 §6: the connections with the monitoring are the organization's own. B's exists, and is nothing in A.
+  'GET /v1/monitoring/connections': () => [probe('attacker', 'GET', '/v1/monitoring/connections', 200)],
+  'POST /v1/monitoring/connections': () => [probe('attacker', 'POST', '/v1/monitoring/connections', 201, { tool: 'OTHER', name: 'Another tool' })],
+  'GET /v1/monitoring/connections/{id}': (_, b) => [probe('attacker', 'GET', `/v1/monitoring/connections/${b.monitoringConnectionId}`, NOT_FOUND)],
+  'PUT /v1/monitoring/connections/{id}': (_, b) => [probe('attacker', 'PUT', `/v1/monitoring/connections/${b.monitoringConnectionId}`, NOT_FOUND, { name: 'Hijack' })],
+  'POST /v1/monitoring/connections/{id}/key-rotation': (_, b) => [probe('attacker', 'POST', `/v1/monitoring/connections/${b.monitoringConnectionId}/key-rotation`, NOT_FOUND)],
+  'DELETE /v1/monitoring/connections/{id}/previous-key': (_, b) => [probe('attacker', 'DELETE', `/v1/monitoring/connections/${b.monitoringConnectionId}/previous-key`, NOT_FOUND)],
+  'POST /v1/monitoring/connections/{id}/revocation': (_, b) => [probe('attacker', 'POST', `/v1/monitoring/connections/${b.monitoringConnectionId}/revocation`, NOT_FOUND)],
   // Topics.
   'DELETE /v1/topics/{topicId}': (_, b) => [probe('attacker', 'DELETE', `/v1/topics/${b.topicId}`, NOT_FOUND)],
   'POST /v1/topics/{topicId}/archive': (_, b) => [probe('attacker', 'POST', `/v1/topics/${b.topicId}/archive`, NOT_FOUND)],
