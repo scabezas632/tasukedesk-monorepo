@@ -34,7 +34,7 @@ beforeEach(() => {
     useApi: () => api,
     useHead: () => undefined,
     definePageMeta: () => undefined,
-    useWorkspace: () => ({ me: { error: ref(undefined), refresh: vi.fn() }, agent: ref(me) }),
+    useWorkspace: () => ({ me: { error: ref(undefined), refresh: vi.fn() }, agent: ref(me), productList: ref([]) }),
     useRoute: () => ({ params: { id: 'b1' }, query }),
     useRouter: () => ({ push, replace }),
   });

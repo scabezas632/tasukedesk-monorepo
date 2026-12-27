@@ -27,6 +27,9 @@ const oneOrMany = <T extends z.ZodType>(value: T) => z.preprocess((raw: unknown)
 /** ADR-0118 §10: one clause by custom field value, `<fieldId>:<op>:<value>`; the API checks the operator against the field's type. */
 const customFieldClause = z.string().regex(new RegExp(`^${UUID.source.slice(1, -1)}:(is|includes|gte|lte):.{1,100}$`));
 
+/** ADR-0173 §5: the tickets linked to one bulletin, or to none. */
+const bulletinFilter = z.union([z.literal('none'), uuid]);
+
 /** `GET /api/tickets`: the filters, sort and cursor of `GET /v1/tickets`. `discarded=false` is the default, so only `true` is a filter. */
 export const ticketListQuery = z
   .object({
@@ -53,6 +56,7 @@ export const ticketListQuery = z
     companyTagId: oneOrMany(uuid).optional(),
     companyId: uuid.optional(),
     contactId: uuid.optional(),
+    bulletinId: bulletinFilter.optional(),
     discarded: z.literal('true').optional(),
     /** ADR-0058 §4: «Vencidos». */
     breached: z.literal('true').optional(),
@@ -341,6 +345,7 @@ export const ticketSearchBody = z
     companyTagId: manyOf(uuid).optional(),
     companyId: uuid.optional(),
     contactId: uuid.optional(),
+    bulletinId: bulletinFilter.optional(),
     discarded: z.boolean().optional(),
     breached: z.boolean().optional(),
     slaAtRisk: z.boolean().optional(),
@@ -762,6 +767,7 @@ export const ticketBulkActionBody = z
       z.object({ type: z.literal('RELATE'), mainTicketId: uuid }).strict(),
       z.object({ type: z.literal('DISCARD'), reason: z.enum(DISCARD_REASONS) }).strict(),
       z.object({ type: z.literal('RESTORE') }).strict(),
+      z.object({ type: z.literal('LINK_BULLETIN'), bulletinId: uuid }).strict(),
     ]),
   })
   .strict();

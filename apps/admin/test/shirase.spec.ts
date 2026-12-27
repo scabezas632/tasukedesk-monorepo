@@ -135,6 +135,16 @@ async function systemWithComponent(world: Awaited<ReturnType<typeof seedWorkspac
   return { system, widget: message('shirase.components.widget', { name: `Producto ${world.prefix}` }) };
 }
 
+/** An incident of that system that began now, published through the API. */
+async function publishedIncident(system: string, title: string): Promise<string> {
+  const admin = await platformAdminClient();
+  const component = (await admin.serviceComponentsList()).groups.find(({ name }) => name === system)!.components[0]!;
+  const incident = { kind: 'INCIDENT' as const, title, text: 'Buscamos la causa.', audience: { kind: 'ALL' as const }, stage: 'INVESTIGATING' as const, startedAt: new Date().toISOString() };
+  const draft = await admin.bulletinsCreate({ ...incident, components: [{ componentId: component.id, impact: 'DOWN' }] });
+  await admin.bulletinsPublish(draft.id, { expectedVersion: draft.version });
+  return draft.id;
+}
+
 test('a Publicador publishes an incident, updates it and resolves it @critical', async ({ page }) => {
   test.setTimeout(150_000);
   const world = await seedWorkspace();
@@ -186,13 +196,9 @@ test('a customer says an incident happens to them too: everybody sees how many, 
   test.setTimeout(120_000);
   const world = await seedWorkspace();
   const { system } = await systemWithComponent(world);
-  const admin = await platformAdminClient();
-  const component = (await admin.serviceComponentsList()).groups.find(({ name }) => name === system)!.components[0]!;
   const title = `No se puede ingresar ${world.prefix}`;
-  const incident = { kind: 'INCIDENT' as const, title, text: 'Buscamos la causa.', audience: { kind: 'ALL' as const }, stage: 'INVESTIGATING' as const, startedAt: new Date().toISOString() };
-  const draft = await admin.bulletinsCreate({ ...incident, components: [{ componentId: component.id, impact: 'DOWN' }] });
-  await admin.bulletinsPublish(draft.id, { expectedVersion: draft.version });
-  await (await customerOf(world, 'Ana Rojas')).customerBulletinsMarkAffected(draft.id);
+  const incident = await publishedIncident(system, title);
+  await (await customerOf(world, 'Ana Rojas')).customerBulletinsMarkAffected(incident);
   const side = (of: Page) => of.locator('[data-part="side-affected"]');
 
   await test.step('who publishes knows how many', async () => {
@@ -207,11 +213,88 @@ test('a customer says an incident happens to them too: everybody sees how many, 
   await test.step('the help desk of a product that knows the customer sees who, and goes to them', async () => {
     const desk = await (await browser.newContext()).newPage();
     await signIn(desk, world.agent);
-    await desk.goto(`/shirase/bulletins/${draft.id}`);
+    await desk.goto(`/shirase/bulletins/${incident}`);
     await side(desk).getByRole('button', { name: message('shirase.bulletins.affected.see') }).click();
     await desk.getByRole('dialog').getByRole('link', { name: 'Ana Rojas' }).click();
     await expect(desk).toHaveURL(/\/contacts\/[\w-]+$/);
     await desk.context().close();
+  });
+});
+
+test('the help desk links the tickets of an incident, from the ticket and from the incident; who only publishes reads how many @critical', async ({ page, browser }) => {
+  test.setTimeout(150_000);
+  const world = await seedWorkspace();
+  const { system } = await systemWithComponent(world);
+  const title = `No se puede ingresar ${world.prefix}`;
+  const incident = await publishedIncident(system, title);
+  const first = await world.openTicket({ body: 'No me deja entrar', subject: 'No puedo entrar' });
+  const second = await world.openTicket({ body: 'A mi equipo tampoco', subject: 'Nadie de mi equipo entra' });
+  const asked = await (await customerOf(world, 'Ana Rojas')).ticketsOpen({ body: 'Escribo por este problema.', subject: 'Entrar desde la web', bulletinId: incident });
+  const detail = page.getByRole('region', { name: message('tickets.detail.label') });
+  const tag = detail.locator('[data-part="ticket-bulletin"]');
+  const side = (of: Page) => of.locator('[data-part="linked-tickets"]');
+  const linked = (count: number) => message('shirase.bulletins.linked.count', { count }, count);
+  const menuOf = async (action: string) => {
+    await detail.getByRole('button', { name: message('tickets.actions.more') }).click();
+    await page.getByRole('button', { name: message(`shirase.bulletins.choose.${action}`), exact: true }).click();
+  };
+  await signIn(page, world.agent);
+
+  await test.step('what the customer wrote about the incident was born linked to it', async () => {
+    await page.goto(`/inbox/${asked.id}`);
+    await expect(tag).toHaveText(title);
+  });
+
+  await test.step('another is linked from its menu, and its tag leads to the incident', async () => {
+    await page.goto(`/inbox/${first.id}`);
+    await expect(detail.locator('[data-part="number"]')).toHaveText(first.number);
+    await expect(tag).toHaveCount(0);
+    await menuOf('action');
+    const choose = page.getByRole('dialog', { name: message('shirase.bulletins.choose.action') });
+    await choose.getByRole('radio', { name: new RegExp(title) }).check();
+    await choose.getByRole('button', { name: message('shirase.bulletins.choose.submit'), exact: true }).click();
+    await expect(choose).toHaveCount(0);
+    await expect(tag).toHaveText(title);
+    await tag.click();
+    await expect(page).toHaveURL(new RegExp(`/shirase/bulletins/${incident}$`));
+  });
+
+  await test.step('the incident offers the rest, none ticked', async () => {
+    await expect(side(page)).toContainText(linked(2));
+    await side(page).locator('[data-part="link-tickets"]').click();
+    const link = page.getByRole('dialog', { name: message('shirase.bulletins.linked.dialog.title.INCIDENT') });
+    await expect(link.locator('[data-part="candidate"]')).toHaveCount(1);
+    const box = link.getByRole('checkbox', { name: new RegExp(second.number) });
+    await expect(box).not.toBeChecked();
+    await box.check();
+    await link.getByRole('button', { name: message('shirase.bulletins.linked.dialog.submitCount', { count: 1 }, 1) }).click();
+    await expect(link).toHaveCount(0);
+    await expect(side(page)).toContainText(linked(3));
+    await expect(side(page).locator('[data-part="linked-ticket"]')).toHaveCount(3);
+  });
+
+  await test.step('who only publishes reads how many, never which', async () => {
+    const other = await (await browser.newContext()).newPage();
+    const tickets: string[] = [];
+    other.on('request', (request) => {
+      if (new URL(request.url()).pathname.startsWith('/api/tickets')) tickets.push(request.url());
+    });
+    await signIn(other, await publisherOf(world, 'Paula'), /\/shirase\/bulletins$/);
+    await other.goto(`/shirase/bulletins/${incident}`);
+    await expect(side(other)).toContainText(linked(3));
+    await expect(side(other).getByRole('button')).toHaveCount(0);
+    await expect(other.getByText('Nadie de mi equipo entra')).toHaveCount(0);
+    expect(tickets).toEqual([]);
+    await other.context().close();
+  });
+
+  await test.step('taken away from its menu, the ticket no longer counts', async () => {
+    await page.goto(`/inbox/${first.id}`);
+    await expect(tag).toHaveText(title);
+    await menuOf('unlink');
+    await expect(tag).toHaveCount(0);
+    await page.goto(`/shirase/bulletins/${incident}`);
+    await expect(side(page)).toContainText(linked(2));
   });
 });
 

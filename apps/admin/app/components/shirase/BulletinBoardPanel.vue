@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import type { BulletinBoard, BulletinSummary, ServiceCatalog } from '@tasuke/sdk';
-import { affectedLine, elapsedWords, groupCards, maintenancesOf, momentWords, onlyCompanies, silentMinutes, timeToday, worstImpact } from '../../utils/bulletins';
+import { affectedLine, bulletinPath, countedWords, elapsedWords, groupCards, maintenancesOf, momentWords, onlyCompanies, silentMinutes, timeToday, worstImpact } from '../../utils/bulletins';
 import type { GroupCard } from '../../utils/bulletins';
 import { asSentence, maintenanceLine, momentOn, overdue, untilWords, windowWords } from '../../utils/maintenance';
 import UiIcon from '../ui/UiIcon.vue';
@@ -179,7 +179,7 @@ const draftLine = (draft: BulletinSummary): string =>
             v-for="bulletin in current"
             :key="bulletin.id"
             class="cfg-card open"
-            :class="{ 'open--counted': bulletin.affectedCount }"
+            :class="{ 'open--counted': countedWords(bulletin, t) }"
             data-part="open-card"
           >
             <p class="open__line">
@@ -212,30 +212,40 @@ const draftLine = (draft: BulletinSummary): string =>
             </p>
             <p class="cfg-muted open__meta">
               {{ lastUpdate(bulletin) }}<span
-                v-if="bulletin.affectedCount"
+                v-if="countedWords(bulletin, t)"
                 class="open__counted"
-              >. {{ t('shirase.bulletins.affected.count', { count: bulletin.affectedCount }, bulletin.affectedCount) }}</span>
+              >. {{ countedWords(bulletin, t, 'short') }}</span>
             </p>
             <dl
-              v-if="bulletin.affectedCount"
+              v-if="countedWords(bulletin, t)"
               class="open__figures"
             >
-              <div class="open__figure">
+              <div
+                v-if="bulletin.affectedCount"
+                class="open__figure"
+              >
                 <dt>{{ t('shirase.bulletins.affected.label', bulletin.affectedCount) }}</dt>
                 <dd>{{ bulletin.affectedCount }}</dd>
+              </div>
+              <div
+                v-if="bulletin.linkedTicketCount"
+                class="open__figure"
+              >
+                <dt>{{ t('shirase.bulletins.linked.label', bulletin.linkedTicketCount) }}</dt>
+                <dd>{{ bulletin.linkedTicketCount }}</dd>
               </div>
             </dl>
             <p class="open__actions">
               <NuxtLink
                 v-if="publishes"
                 class="board__button"
-                :to="{ path: `/shirase/bulletins/${bulletin.id}`, query: { publish: '1' } }"
+                :to="{ path: bulletinPath(bulletin.id), query: { publish: '1' } }"
               >
                 <UiIcon name="edit" />{{ t('shirase.bulletins.publishUpdate') }}
               </NuxtLink>
               <NuxtLink
                 class="board__link"
-                :to="`/shirase/bulletins/${bulletin.id}`"
+                :to="bulletinPath(bulletin.id)"
               >
                 {{ t('shirase.bulletins.view') }}
               </NuxtLink>
@@ -279,7 +289,7 @@ const draftLine = (draft: BulletinSummary): string =>
             <StageTag :stage="bulletin.stage" />
             <NuxtLink
               class="board__link"
-              :to="`/shirase/bulletins/${bulletin.id}`"
+              :to="bulletinPath(bulletin.id)"
             >
               {{ t('shirase.bulletins.openIt') }}
             </NuxtLink>
@@ -305,7 +315,7 @@ const draftLine = (draft: BulletinSummary): string =>
             <span class="row__tag">{{ t('shirase.bulletins.draft') }}</span>
             <NuxtLink
               class="board__link"
-              :to="`/shirase/bulletins/${draft.id}`"
+              :to="bulletinPath(draft.id)"
             >
               {{ t(drafts ? 'shirase.bulletins.keepWriting' : 'shirase.bulletins.openIt') }}
             </NuxtLink>

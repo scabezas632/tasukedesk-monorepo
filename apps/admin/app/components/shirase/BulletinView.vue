@@ -2,6 +2,8 @@
 import { computed, ref, watch } from 'vue';
 import type { Bulletin, ServiceCatalog } from '@tasuke/sdk';
 import type { SubmitBulletin } from '../../composables/useBulletins';
+import { useBulletinTickets } from '../../composables/useBulletinTickets';
+import { useMediaQuery } from '../../composables/useMediaQuery';
 import { companyNames, momentWords, onlyCompanies, timeToday, worstImpact } from '../../utils/bulletins';
 import type { BulletinPart } from '../../utils/bulletins';
 import { displayTimeZone, formatWeekday } from '../../utils/format';
@@ -9,10 +11,13 @@ import { asSentence, maintenanceLine, overdue, unseenUntil, windowLength, window
 import UiButton from '../ui/UiButton.vue';
 import UiIcon from '../ui/UiIcon.vue';
 import UiNotice from '../ui/UiNotice.vue';
+import AffectedCard from './AffectedCard.vue';
 import AffectedDialog from './AffectedDialog.vue';
 import BulletinHead from './BulletinHead.vue';
 import ChangeDialog from './ChangeDialog.vue';
 import ImpactTag from './ImpactTag.vue';
+import LinkTicketsDialog from './LinkTicketsDialog.vue';
+import LinkedTicketsDialog from './LinkedTicketsDialog.vue';
 import StageTag from './StageTag.vue';
 import UpdateComposer from './UpdateComposer.vue';
 import UpdateList from './UpdateList.vue';
@@ -23,11 +28,24 @@ import UpdateList from './UpdateList.vue';
  * maintenance change no stage: one that passed is said to who publishes, and the stage is theirs to choose.
  */
 const props = defineProps<{ bulletin: Bulletin; catalog: ServiceCatalog; publishes: boolean; submit: SubmitBulletin; now: number; focusComposer?: boolean }>();
-const emit = defineEmits<{ dirty: [dirty: boolean] }>();
+/** `linked`: tickets were linked, so the bulletin is to be read again. */
+const emit = defineEmits<{ dirty: [dirty: boolean]; linked: [] }>();
 const { t, locale } = useI18n();
 
 const published = computed(() => props.bulletin.publishedAt !== null);
 const open = computed(() => published.value && props.bulletin.closedAt === null);
+/** A draft counts nobody. */
+const counted = computed(() => props.bulletin.affectedCount !== null || props.bulletin.linkedTicketCount !== null);
+/** One column, as in the styles: who it affects comes before the updates, folded. */
+const narrow = useMediaQuery('(max-width: 63.99rem)');
+/** Its dialogs stay here while the card changes place, so that turning a tablet loses nothing. */
+const asked = ref<'people' | 'linked' | 'link'>();
+const tickets = useBulletinTickets(() => props.bulletin);
+const { member, teamIds, lookups, products } = tickets;
+function linked(): void {
+  tickets.load();
+  emit('linked');
+}
 const saying = computed(() => ({ t, locale: locale.value, now: props.now }));
 const overline = computed(() => {
   const { kind, startedAt, schedule } = props.bulletin;
@@ -66,15 +84,6 @@ const companies = computed(() => {
     ? { words: t('shirase.bulletins.companies.only', { names: companyNames(chosen, String, locale.value) }), names: [] }
     : { words: onlyCompanies(count, t) ?? t('shirase.bulletins.companies.all'), names: chosen ?? [] };
 });
-
-/** The sentence around the number, which is written bigger. */
-const affected = computed(() => {
-  const count = props.bulletin.affectedCount;
-  if (count === null || count === 0) return undefined;
-  const [before = '', after = ''] = t('shirase.bulletins.affected.said', { count: '§' }, count).split('§');
-  return { before, count, after };
-});
-const seeingAffected = ref(false);
 
 const composing = ref(false);
 const correcting = ref(false);
@@ -123,6 +132,13 @@ watch([composing, correcting, open], () => emit('dirty', (open.value && composin
         >
           {{ t(`shirase.bulletins.detail.closed.${bulletin.kind}`) }}
         </UiNotice>
+        <AffectedCard
+          v-if="counted && narrow"
+          folded
+          :bulletin="bulletin"
+          :tickets="tickets"
+          @open="asked = $event"
+        />
         <UpdateList
           v-if="published"
           :bulletin="bulletin"
@@ -139,34 +155,12 @@ watch([composing, correcting, open], () => emit('dirty', (open.value && composin
         </p>
       </div>
       <aside class="detail__side">
-        <section
-          v-if="bulletin.affectedCount !== null"
-          class="cfg-card side"
-          data-part="side-affected"
-        >
-          <h2>{{ t(`shirase.bulletins.affected.${bulletin.closedAt === null ? 'title' : 'titleClosed'}`) }}</h2>
-          <p v-if="affected">
-            {{ affected.before }}<strong class="side__figure">{{ affected.count }}</strong>{{ affected.after }}
-          </p>
-          <p
-            v-else
-            class="cfg-muted"
-          >
-            {{ t(`shirase.bulletins.affected.${bulletin.closedAt === null ? 'nobody' : 'nobodyClosed'}`) }}
-          </p>
-          <p
-            v-if="bulletin.canSeeAffected"
-            class="side__change"
-          >
-            <UiButton
-              variant="quiet"
-              data-part="see-affected"
-              @click="seeingAffected = true"
-            >
-              {{ t('shirase.bulletins.affected.see') }}
-            </UiButton>
-          </p>
-        </section>
+        <AffectedCard
+          v-if="counted && !narrow"
+          :bulletin="bulletin"
+          :tickets="tickets"
+          @open="asked = $event"
+        />
         <section
           v-if="when"
           class="cfg-card side"
@@ -296,12 +290,33 @@ watch([composing, correcting, open], () => emit('dirty', (open.value && composin
       @close="changing = undefined"
     />
     <AffectedDialog
-      :open="seeingAffected"
+      v-if="bulletin.canSeeAffected"
+      :open="asked === 'people'"
       :bulletin-id="bulletin.id"
       :closed="bulletin.closedAt !== null"
       :now="now"
-      @close="seeingAffected = false"
+      @close="asked = undefined"
     />
+    <template v-if="member && bulletin.linkedTicketCount !== null">
+      <LinkedTicketsDialog
+        :open="asked === 'linked'"
+        :bulletin-id="bulletin.id"
+        :total="bulletin.linkedTicketCount"
+        :lookups="lookups"
+        :products="products"
+        @close="asked = undefined"
+      />
+      <LinkTicketsDialog
+        v-if="teamIds.length > 0"
+        :open="asked === 'link'"
+        :bulletin="bulletin"
+        :team-ids="teamIds"
+        :products="products"
+        :now="now"
+        @close="asked = undefined"
+        @linked="linked"
+      />
+    </template>
   </div>
 </template>
 
@@ -345,13 +360,6 @@ watch([composing, correcting, open], () => emit('dirty', (open.value && composin
   margin: 0;
   padding: 0;
   list-style: none;
-}
-
-.side__figure {
-  margin-inline-end: var(--space-1);
-  font-family: var(--font-title);
-  font-size: var(--text-xl);
-  font-weight: 800;
 }
 
 .side__row {

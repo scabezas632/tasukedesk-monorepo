@@ -3,7 +3,7 @@ import { computed } from 'vue';
 import type { BulletinSummary } from '@tasuke/sdk';
 import ConfigPage from '../../../components/config/ConfigPage.vue';
 import QueueMore from '../../../components/queue/QueueMore.vue';
-import { affectedLine } from '../../../utils/bulletins';
+import { affectedLine, bulletinPath, countedWords } from '../../../utils/bulletins';
 import { formatDateTime } from '../../../utils/format';
 import { createPagedList } from '../../../utils/paged-list';
 import { problemCode } from '../../../utils/problem';
@@ -15,9 +15,8 @@ const api = useApi();
 const list = createPagedList<BulletinSummary>({ api, url: '/api/bulletins/closed', limit: 30 });
 void list.load();
 const paging = computed(() => ({ hasMore: list.state.nextCursor !== null, loadingMore: list.state.loadingMore, refreshing: false, loadMoreError: list.state.loadMoreError }));
-/** What it affects and, of an incident somebody said it of, how many did. */
-const note = ({ components, affectedCount }: BulletinSummary): string =>
-  [affectedLine(components), affectedCount ? t('shirase.bulletins.affected.count', { count: affectedCount }, affectedCount) : ''].filter(Boolean).join('. ');
+/** What it affects and how many it is counted of: who said it, and its linked tickets. */
+const note = (bulletin: BulletinSummary): string => [affectedLine(bulletin.components), countedWords(bulletin, t)].filter(Boolean).join('. ');
 const state = computed(() => (list.state.status === 'ready' ? 'ready' : list.state.status === 'error' ? 'error' : 'loading'));
 </script>
 
@@ -62,7 +61,7 @@ const state = computed(() => (list.state.status === 'ready' ? 'ready' : list.sta
         </div>
         <NuxtLink
           class="closed__open"
-          :to="`/shirase/bulletins/${bulletin.id}`"
+          :to="bulletinPath(bulletin.id)"
         >
           {{ t('shirase.bulletins.openIt') }}
         </NuxtLink>

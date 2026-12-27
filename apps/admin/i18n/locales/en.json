@@ -8292,6 +8292,7 @@
       "affected": {
         "label": "person affected | people affected",
         "count": "{count} person affected | {count} people affected",
+        "short": "{count} person | {count} people",
         "title": "Who it affects",
         "titleClosed": "Who it affected",
         "said": "{count} person said “This affects me too” | {count} people said “This affects me too”",
@@ -8527,6 +8528,33 @@
         "changed": "Bulletin saved",
         "updated": "Update published",
         "corrected": "Update corrected"
+      },
+      "linked": {
+        "title": "Linked tickets",
+        "label": "linked ticket | linked tickets",
+        "count": "{count} linked ticket | {count} linked tickets",
+        "short": "{count} ticket | {count} tickets",
+        "none": "No linked tickets yet.",
+        "see": "See all {count}",
+        "link": "Link tickets",
+        "others": "And {count} more ticket, which you cannot see. | And {count} more tickets, which you cannot see.",
+        "noneVisible": "You cannot see the linked ticket. | You cannot see any of the {count} linked tickets.",
+        "dialog": {
+          "title": {
+            "INCIDENT": "Link tickets to this incident",
+            "MAINTENANCE": "Link tickets to this maintenance"
+          },
+          "sinceTime": "Tickets of your products, opened since {time}. None is ticked.",
+          "sinceDate": "Tickets of your products, opened since {date}. None is ticked.",
+          "search": "Search",
+          "searchHint": "Number or subject",
+          "list": "Tickets",
+          "empty": "There are no tickets to link.",
+          "submit": "Link tickets",
+          "submitCount": "Link {count} ticket | Link {count} tickets",
+          "tooMany": "You can link up to 100 tickets at once.",
+          "refused": "These could not be linked:"
+        }
       },
       "tag": {
         "name": "Bulletin",

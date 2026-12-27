@@ -1,7 +1,8 @@
 import { reactive } from 'vue';
 
 type Api = <T>(url: string) => Promise<T>;
-export type Filter = Readonly<Record<string, string | undefined>>;
+/** A filter with several values is sent as its parameter repeated. */
+export type Filter = Readonly<Record<string, string | readonly string[] | undefined>>;
 
 interface Page<T> {
   readonly items: readonly T[];
@@ -37,7 +38,10 @@ export function createKeyedPagedList<T>({ api, url, limit, keyOf }: { readonly a
 
   const query = (cursor?: string): string => {
     const params = new URLSearchParams({ limit: String(limit) });
-    for (const [key, value] of Object.entries(filter)) if (value !== undefined && value !== '') params.set(key, value);
+    for (const [key, value] of Object.entries(filter)) {
+      if (typeof value !== 'string') for (const one of value ?? []) params.append(key, one);
+      else if (value !== '') params.set(key, value);
+    }
     if (cursor !== undefined) params.set('cursor', cursor);
     return `${url}?${params.toString()}`;
   };

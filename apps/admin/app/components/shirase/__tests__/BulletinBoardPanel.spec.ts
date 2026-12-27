@@ -144,12 +144,33 @@ describe('the people an incident affects', () => {
 
   // A phone has no room at the right: the styles show the one or the other.
   it('says it again in the line of the last update, for a phone', () => {
-    expect(card(23).get('.open__meta').text()).toMatch(/^Última actualización .+\. 23 personas afectadas$/);
-    expect(card(1).get('.open__meta').text()).toMatch(/\. 1 persona afectada$/);
+    expect(card(23).get('.open__meta').text()).toMatch(/^Última actualización .+\. 23 personas$/);
+    expect(card(1).get('.open__meta').text()).toMatch(/\. 1 persona$/);
   });
 
   it.each([0, null])('says nothing with %s', (affectedCount) => {
     expect(card(affectedCount).find('dl').exists()).toBe(false);
     expect(card(affectedCount).text()).not.toContain('afectada');
+  });
+});
+
+describe('how many tickets are linked to an open one', () => {
+  const card = (affectedCount: number | null, linkedTicketCount: number) => make({ board: { open: [summary({ affectedCount, linkedTicketCount })], drafts: [], closedCount: 0 } }).get('[data-part="open-card"]');
+
+  it('writes the second figure beside the first, and both in the line of the last update', () => {
+    const both = card(23, 7);
+    expect(both.findAll('dd').map((figure) => figure.text())).toEqual(['23', '7']);
+    expect(both.findAll('dt').map((term) => term.text())).toEqual(['personas afectadas', 'tickets vinculados']);
+    expect(both.get('.open__counted').text()).toBe('. 23 personas, 7 tickets');
+    expect(both.classes()).toContain('open--counted');
+  });
+
+  it('writes one alone, in the singular, and none with neither', () => {
+    const one = card(null, 1);
+    expect(one.findAll('dd').map((figure) => figure.text())).toEqual(['1']);
+    expect(one.get('dt').text()).toBe('ticket vinculado');
+    expect(one.get('.open__counted').text()).toBe('. 1 ticket');
+    expect(one.classes()).toContain('open--counted');
+    expect(card(0, 0).find('dl').exists()).toBe(false);
   });
 });

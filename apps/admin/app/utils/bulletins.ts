@@ -44,6 +44,20 @@ export const bulletinIcon = ({ kind, closedAt, components }: Pick<Bulletin, 'kin
   return kind === 'MAINTENANCE' ? 'wrench' : STATE_ICONS[worstImpact(components) ?? 'DEGRADED'];
 };
 
+/** Since when a bulletin is about its tickets: an incident since it started, a maintenance since its customers see it. */
+export const bulletinSince = ({ kind, startedAt, schedule, publishedAt }: Pick<BulletinSummary, 'kind' | 'startedAt' | 'schedule' | 'publishedAt'>): string | null =>
+  (kind === 'INCIDENT' ? startedAt : (schedule?.visibleFrom ?? null)) ?? publishedAt;
+
+/** «23 personas afectadas, 7 tickets vinculados» or, where there is little room (`short`), «23 personas, 7 tickets»: what is counted of a bulletin, each only when there is one. */
+export function countedWords(
+  { affectedCount, linkedTicketCount }: Pick<BulletinSummary, 'affectedCount' | 'linkedTicketCount'>,
+  t: (key: string, named: Record<string, unknown>, choice: number) => string,
+  words: 'count' | 'short' = 'count',
+): string {
+  const said = (key: string, count: number | null): string => (count ? t(key, { count }, count) : '');
+  return [said(`shirase.bulletins.affected.${words}`, affectedCount), said(`shirase.bulletins.linked.${words}`, linkedTicketCount)].filter(Boolean).join(', ');
+}
+
 export const BULLETIN_TITLE_MAX = 150;
 export const BULLETIN_TEXT_MAX = 2000;
 

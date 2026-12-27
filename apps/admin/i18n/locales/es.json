@@ -8292,6 +8292,7 @@
       "affected": {
         "label": "persona afectada | personas afectadas",
         "count": "{count} persona afectada | {count} personas afectadas",
+        "short": "{count} persona | {count} personas",
         "title": "A quiénes afecta",
         "titleClosed": "A quiénes afectó",
         "said": "{count} persona dijo «Me pasa lo mismo» | {count} personas dijeron «Me pasa lo mismo»",
@@ -8527,6 +8528,33 @@
         "changed": "Comunicado guardado",
         "updated": "Actualización publicada",
         "corrected": "Actualización corregida"
+      },
+      "linked": {
+        "title": "Tickets vinculados",
+        "label": "ticket vinculado | tickets vinculados",
+        "count": "{count} ticket vinculado | {count} tickets vinculados",
+        "short": "{count} ticket | {count} tickets",
+        "none": "Todavía no hay tickets vinculados.",
+        "see": "Ver los {count}",
+        "link": "Vincular tickets",
+        "others": "Y {count} ticket más, que no puedes ver. | Y {count} tickets más, que no puedes ver.",
+        "noneVisible": "No puedes ver el ticket vinculado. | No puedes ver ninguno de los {count} tickets vinculados.",
+        "dialog": {
+          "title": {
+            "INCIDENT": "Vincular tickets a este incidente",
+            "MAINTENANCE": "Vincular tickets a esta mantención"
+          },
+          "sinceTime": "Tickets de tus productos, abiertos desde las {time}. Ninguno viene marcado.",
+          "sinceDate": "Tickets de tus productos, abiertos desde el {date}. Ninguno viene marcado.",
+          "search": "Buscar",
+          "searchHint": "Número o asunto",
+          "list": "Tickets",
+          "empty": "No hay tickets para vincular.",
+          "submit": "Vincular tickets",
+          "submitCount": "Vincular {count} ticket | Vincular {count} tickets",
+          "tooMany": "Puedes vincular hasta 100 tickets a la vez.",
+          "refused": "Estos no se pudieron vincular:"
+        }
       },
       "tag": {
         "name": "Comunicado",

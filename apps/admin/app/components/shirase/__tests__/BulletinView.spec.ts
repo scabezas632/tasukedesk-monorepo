@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ref } from 'vue';
 import type { Bulletin } from '@tasuke/sdk';
 import type { BulletinOutcome, SubmitBulletin } from '../../../composables/useBulletins';
 import AffectedDialog from '../AffectedDialog.vue';
@@ -26,7 +27,11 @@ function make(options: { bulletin?: Bulletin; publishes?: boolean; outcome?: Bul
 }
 type W = ReturnType<typeof make>['wrapper'];
 beforeAll(() => setDisplayTimeZone('UTC'));
-beforeEach(() => vi.stubGlobal('useApi', () => () => Promise.resolve({ items: companies })));
+beforeEach(() => {
+  vi.stubGlobal('useApi', () => () => Promise.resolve({ items: companies }));
+  // The card of the linked tickets asks for them only for who has a role in Desk: here nobody does.
+  vi.stubGlobal('useWorkspace', () => ({ agent: ref(undefined), productList: ref([]) }));
+});
 afterEach(() => {
   document.body.innerHTML = '';
 });
@@ -352,7 +357,7 @@ describe('who the incident affects', () => {
   });
 
   it('is not there without a number', () => {
-    expect(side({ affectedCount: null }).exists()).toBe(false);
+    expect(side({ affectedCount: null, linkedTicketCount: null }).exists()).toBe(false);
   });
 
   it('offers who they are only to whom the list says something, and reads it when asked', async () => {
@@ -368,5 +373,59 @@ describe('who the incident affects', () => {
     await wrapper.getComponent(AffectedDialog).get('[data-part="close"]').trigger('click');
     await flushPromises();
     expect(wrapper.find('[data-part="affected-person"]').exists()).toBe(false);
+  });
+});
+
+// 10A: «23 personas, 7 tickets», one line between writing and what was already said.
+describe('who it affects, on a phone', () => {
+  beforeEach(() => {
+    vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: true, addEventListener: () => undefined, removeEventListener: () => undefined } as unknown as MediaQueryList);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+  const card = async (over: Partial<Bulletin>, base = bulletin) => {
+    const { wrapper } = make({ bulletin: base(over) });
+    await flushPromises();
+    return { wrapper, folded: wrapper.get('details[data-part="side-affected"]') };
+  };
+
+  it('is folded in one line with the numbers, between the composer and the updates', async () => {
+    const { wrapper, folded } = await card({ affectedCount: 23, linkedTicketCount: 7 });
+    expect(folded.attributes('open')).toBeUndefined();
+    expect(folded.get('summary').text()).toBe('23 personas, 7 tickets');
+    expect(folded.findAll('summary strong').map((figure) => figure.text())).toEqual(['23', '7']);
+    expect(folded.text()).toMatch(/23 personas dijeron «Me pasa lo mismo»[\s\S]*7 tickets vinculados/);
+    const order = wrapper.findAll('[data-part="composer"], [data-part="side-affected"], [data-part="update"], [data-part="side-components"]').map((part) => part.attributes('data-part'));
+    expect(order).toEqual(['composer', 'side-affected', 'update', 'update', 'side-components']);
+  });
+
+  it.each([
+    ['only of who said it', bulletin, { affectedCount: 1, linkedTicketCount: 0 }, '1 persona'],
+    ['only of its tickets', bulletin, { affectedCount: 0, linkedTicketCount: 1 }, '1 ticket'],
+    ['with nothing to count', bulletin, { affectedCount: 0, linkedTicketCount: 0 }, 'A quiénes afecta'],
+    ['with nothing to count of a maintenance', maintenanceBulletin, { affectedCount: null, linkedTicketCount: 0 }, 'Tickets vinculados'],
+  ])('says it %s', async (_, base, over, line) => {
+    expect((await card(over, base)).folded.get('summary').text()).toBe(line);
+  });
+});
+
+describe('the linked tickets on the page', () => {
+  const side = (over: Partial<Bulletin>, base = bulletin) => make({ bulletin: base(over) }).wrapper.find('[data-part="side-affected"]');
+
+  it('follows who said it in the card of an incident', () => {
+    const card = side({ affectedCount: 23, linkedTicketCount: 7 });
+    expect(card.get('h2').text()).toBe('A quiénes afecta');
+    expect(card.text()).toMatch(/23 personas dijeron[\s\S]*7 tickets vinculados/);
+  });
+
+  it('is a card of its own for a maintenance', () => {
+    const card = side({ affectedCount: null, linkedTicketCount: 2 }, maintenanceBulletin);
+    expect(card.get('h2').text()).toBe('Tickets vinculados');
+    expect(card.text()).toContain('2 tickets vinculados');
+  });
+
+  it('is not there in a draft', () => {
+    expect(side({ affectedCount: null, linkedTicketCount: null, publishedAt: null, updates: [] }).exists()).toBe(false);
   });
 });

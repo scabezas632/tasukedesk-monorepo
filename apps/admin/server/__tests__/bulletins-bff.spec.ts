@@ -104,7 +104,7 @@ describe('the bulletins of Shirase', () => {
   });
 });
 
-// ADR-0173 §5: the link between a ticket and a bulletin, from the ticket.
+// ADR-0173 §5: the link between a ticket and a bulletin, from the ticket, for many at once and as a filter of the list and the search.
 describe('the tickets linked to a bulletin', () => {
   const TICKET = '3d2f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a0b';
 
@@ -122,6 +122,28 @@ describe('the tickets linked to a bulletin', () => {
     api.clearCalls();
     for (const body of [{}, { bulletinId: 'x' }, { bulletinId: BULLETIN, extra: true }]) expect((await mutate(jar, 'PUT', `/api/tickets/${TICKET}/bulletin`, body)).status).toBe(422);
     expect((await mutate(jar, 'PUT', '/api/tickets/IBU-7/bulletin', { bulletinId: null })).status).toBe(422);
+    expect(api.calls).toHaveLength(0);
+  });
+
+  it('links many at once', async () => {
+    api.stub('POST', '/v1/ticket-bulk-actions', { status: 200, body: { results: [] } });
+    const body = { ticketIds: [TICKET], action: { type: 'LINK_BULLETIN', bulletinId: BULLETIN } };
+    expect((await mutate(jar, 'POST', '/api/ticket-bulk-actions', body)).status).toBe(200);
+    expect(callTo('POST', '/v1/ticket-bulk-actions')?.body).toEqual(body);
+    for (const action of [{ type: 'LINK_BULLETIN' }, { type: 'LINK_BULLETIN', bulletinId: null }]) expect((await mutate(jar, 'POST', '/api/ticket-bulk-actions', { ticketIds: [TICKET], action })).status).toBe(422);
+  });
+
+  it.each([BULLETIN, 'none'])('lists and searches the tickets of bulletin %s', async (bulletinId) => {
+    api.stub('GET', `/v1/tickets?bulletinId=${bulletinId}`, { status: 200, body: { items: [], nextCursor: null } });
+    expect((await send(jar, `/api/tickets?bulletinId=${bulletinId}`)).status).toBe(200);
+    api.stub('POST', '/v1/tickets/search', { status: 200, body: { items: [], degraded: false, truncated: false } });
+    expect((await mutate(jar, 'POST', '/api/tickets/search', { q: 'ingreso', bulletinId })).status).toBe(200);
+    expect(callTo('POST', '/v1/tickets/search')?.body).toEqual({ q: 'ingreso', bulletinId });
+  });
+
+  it('refuses a bulletin that is neither an id nor none', async () => {
+    expect((await send(jar, '/api/tickets?bulletinId=all')).status).toBe(422);
+    expect((await mutate(jar, 'POST', '/api/tickets/search', { q: 'ingreso', bulletinId: 'all' })).status).toBe(422);
     expect(api.calls).toHaveLength(0);
   });
 });

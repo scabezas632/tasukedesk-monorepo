@@ -95,6 +95,7 @@ const retry = (): Promise<unknown> => Promise.all([bulletin.refresh(), catalog.r
       :now="now"
       :focus-composer="route.query.publish === '1'"
       @dirty="(value) => (dirty = value)"
+      @linked="bulletin.refresh()"
     />
     <ConfigDialog
       :open="unsaved.asking.value"

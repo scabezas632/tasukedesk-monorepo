@@ -55,7 +55,7 @@ export const bulletin = (over: Partial<Bulletin> = {}): Bulletin => {
   };
 };
 
-export const draft = (over: Partial<Bulletin> = {}): Bulletin => bulletin({ publishedAt: null, updates: [], draftText: 'Estamos mirando.', stage: 'INVESTIGATING', ...over });
+export const draft = (over: Partial<Bulletin> = {}): Bulletin => bulletin({ publishedAt: null, updates: [], draftText: 'Estamos mirando.', stage: 'INVESTIGATING', linkedTicketCount: null, ...over });
 
 /** A maintenance of the other system, planned for the night of 2 January. */
 const planned = {

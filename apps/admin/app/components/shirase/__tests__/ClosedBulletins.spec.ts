@@ -21,4 +21,16 @@ describe('the closed bulletins', () => {
     expect(rows[1]).not.toContain('afectada');
     expect(rows[2]).not.toContain('afectada');
   });
+
+  it('says in the same line how many tickets are linked to each', async () => {
+    const closed = { closedAt: '2026-12-26T10:30:00.000Z' };
+    const items = [summary({ ...closed, affectedCount: 23, linkedTicketCount: 7 }), maintenance({ ...closed, affectedCount: null, linkedTicketCount: 1 })];
+    vi.stubGlobal('useHead', () => {});
+    vi.stubGlobal('useApi', () => () => Promise.resolve({ items, nextCursor: null }));
+    const wrapper = mount(ClosedBulletins, { global: { stubs: { NuxtLink } } });
+    await flushPromises();
+    const rows = wrapper.findAll('[data-part="closed-item"]').map((row) => row.text());
+    expect(rows[0]).toContain('iBuilder · Ingreso. 23 personas afectadas, 7 tickets vinculados');
+    expect(rows[1]).toContain('Agilice · Documentos. 1 ticket vinculado');
+  });
 });
