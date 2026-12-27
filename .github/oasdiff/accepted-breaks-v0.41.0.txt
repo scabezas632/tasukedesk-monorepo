@@ -1,0 +1,21 @@
+# Breaking changes of /v1 accepted against the v0.41.0 release (ADR-0016).
+# Applied by the openapi-compatibility job of ci.yml only when the comparison base is the v0.41.0 tag.
+# oasdiff ignores an ERR finding when one line holds its method, its path and its full text.
+# Every line must be reviewed in the next release commit and listed in docs/17 under "Cambios que rompen".
+# Do not add lines to this file for a later base: a later break needs its own file for its own base tag.
+#
+# ADR-0173: nobody wrote the draft that an alert of the monitoring prepared, so its author may be null.
+# Accepted by the product owner on 2026-12-27.
+GET /v1/bulletins removed the required property `drafts/items/createdBy/agentId` from the response with the `200` status
+GET /v1/bulletins removed the required property `drafts/items/createdBy/displayName` from the response with the `200` status
+GET /v1/bulletins removed the required property `open/items/createdBy/agentId` from the response with the `200` status
+GET /v1/bulletins removed the required property `open/items/createdBy/displayName` from the response with the `200` status
+GET /v1/bulletins/closed removed the required property `items/items/createdBy/agentId` from the response with the `200` status
+GET /v1/bulletins/closed removed the required property `items/items/createdBy/displayName` from the response with the `200` status
+GET /v1/bulletins/{id} removed the required property `createdBy/agentId` from the response with the `200` status
+GET /v1/bulletins/{id} removed the required property `createdBy/displayName` from the response with the `200` status
+#
+# ADR-0173: an agent notice gains the kind INCIDENT_DRAFTED, the draft that an alert of the monitoring left for whoever publishes.
+# Accepted by the product owner on 2026-12-27.
+GET /v1/me/account-notices added the new `INCIDENT_DRAFTED` enum value to the `items/items/kind` response property for the response status `200`
+GET /v1/me/notifications added the new `INCIDENT_DRAFTED` enum value to the `items/items/kind` response property for the response status `200`
