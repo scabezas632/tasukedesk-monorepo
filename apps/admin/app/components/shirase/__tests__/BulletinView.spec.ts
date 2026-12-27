@@ -6,8 +6,9 @@ import type { Bulletin } from '@tasuke/sdk';
 import type { BulletinOutcome, SubmitBulletin } from '../../../composables/useBulletins';
 import AffectedDialog from '../AffectedDialog.vue';
 import BulletinView from '../BulletinView.vue';
-import { alertsDetail, bulletin, catalog, companies, draft, maintenanceBulletin, norte, preparedBulletin, sur } from './bulletin-fixtures';
+import { alertsDetail, bulletin, catalog, companies, draft, maintenanceBulletin, norte, preparedBulletin, suggestion, sur } from './bulletin-fixtures';
 import { setDisplayTimeZone } from '../../../utils/format';
+import { toasts } from '../../../utils/toasts';
 
 const NuxtLink = { props: ['to'], template: '<a :href="to"><slot /></a>' };
 const NOW = Date.parse('2026-12-26T10:55:00.000Z');
@@ -257,6 +258,102 @@ describe('the alerts of a published incident', () => {
   it('name no tool once its connection is gone', () => {
     const { wrapper } = make({ bulletin: bulletin({ alerts: alertsDetail({ sources: [] }) }) });
     expect(wrapper.get('[data-part="side-alerts"] h2').text()).toBe('Alertas');
+  });
+});
+
+describe('the components that an alert suggests for a published incident', () => {
+  const suggesting = (over: Partial<Bulletin> = {}) => bulletin({ alerts: alertsDetail({ suggestions: [suggestion()] }), ...over });
+  const suggested = (wrapper: W) => wrapper.findAll('[data-part="side-components"] [data-part="suggested-component"]');
+  const added = (wrapper: W) => wrapper.findAll('dialog[open] [data-part="chosen-component"]')[1]!;
+  const choice = (wrapper: W) => added(wrapper).findAll('input[type="radio"]')[0]!.element;
+
+  it('are among its components, each with what brought it and since when, for the whole team', () => {
+    const { wrapper } = make({ bulletin: suggesting() });
+    const row = suggested(wrapper)[0]!;
+    expect(row.text()).toContain('iBuilder · App Onsite');
+    expect(row.text()).toContain('Por onsite-gateway, 09:52');
+    expect(row.get('[data-part="alert-tag"]').text()).toBe('Activa');
+    expect(row.findAll('button').map((button) => [button.text(), button.attributes('aria-label')])).toEqual([['Agregar', 'Agregar iBuilder · App Onsite'], ['Ignorar', 'Ignorar iBuilder · App Onsite']]);
+    const read = suggested(make({ bulletin: suggesting(), publishes: false }).wrapper)[0]!;
+    expect(read.text()).toContain('iBuilder · App Onsite');
+    expect(read.findAll('button')).toHaveLength(0);
+  });
+
+  it('are added in the dialog of any other change, which asks for the impact that the alert does not know', async () => {
+    const { wrapper, submit } = make({ bulletin: suggesting() });
+    await click(wrapper, 'add-suggested');
+    expect(added(wrapper).text()).toContain('iBuilder · App Onsite');
+    expect(document.activeElement).toBe(choice(wrapper));
+    expect(added(wrapper).get('fieldset').attributes('data-invalid')).toBeUndefined();
+    (document.activeElement as HTMLElement).blur();
+    await saveDialog(wrapper);
+    expect(submit).not.toHaveBeenCalled();
+    expect(added(wrapper).get('fieldset').attributes('data-invalid')).toBe('true');
+    expect(document.activeElement).toBe(choice(wrapper));
+    await added(wrapper).get('input[value="DEGRADED"]').setValue();
+    await saveDialog(wrapper);
+    expect(submit).toHaveBeenCalledTimes(1);
+    expect(bodyOf(submit)).toMatchObject({ expectedVersion: 3, components: [{ componentId: 'c1', impact: 'DOWN' }, { componentId: 'c2', impact: 'DEGRADED' }] });
+  });
+
+  it('leave the focus on the components once added, since the one that had it is gone', async () => {
+    const { wrapper, submit } = make({ bulletin: suggesting() });
+    submit.mockImplementation(async () => {
+      await wrapper.setProps({ bulletin: bulletin({ version: 4, alerts: alertsDetail() }) });
+      return { ok: true, version: 4 };
+    });
+    await click(wrapper, 'add-suggested');
+    await added(wrapper).get('input[value="DOWN"]').setValue();
+    await saveDialog(wrapper);
+    expect(wrapper.find('dialog[open]').exists()).toBe(false);
+    expect(document.activeElement).toBe(wrapper.get('[data-part="side-components"] h2').element);
+  });
+
+  it('are not added by closing the dialog, nor by the next change', async () => {
+    const { wrapper } = make({ bulletin: suggesting() });
+    await click(wrapper, 'add-suggested');
+    await wrapper.get('dialog[open] [data-part="cancel"]').trigger('click');
+    await flushPromises();
+    expect(suggested(wrapper)).toHaveLength(1);
+    await click(wrapper, 'change');
+    expect(wrapper.findAll('dialog[open] [data-part="chosen-component"]')).toHaveLength(1);
+  });
+
+  it('stay in the dialog when somebody else changed the incident first', async () => {
+    const theirs = suggesting({ version: 8, title: 'Lo que puso otra persona' });
+    const { wrapper, submit } = make({ bulletin: suggesting(), outcome: { ok: false, code: 'CONCURRENT_MODIFICATION' }, theirs });
+    await click(wrapper, 'add-suggested');
+    await added(wrapper).get('input[value="DOWN"]').setValue();
+    await saveDialog(wrapper);
+    expect((wrapper.get('[data-part="change-title"] input').element as HTMLInputElement).value).toBe('Lo que puso otra persona');
+    expect(added(wrapper).text()).toContain('iBuilder · App Onsite');
+    await added(wrapper).get('input[value="DOWN"]').setValue();
+    await saveDialog(wrapper);
+    expect(submit.mock.calls[1]![0]).toMatchObject({ body: { expectedVersion: 8, components: [{ componentId: 'c1' }, { componentId: 'c2', impact: 'DOWN' }] } });
+  });
+
+  it('are ignored for good, and the focus stays among the components', async () => {
+    const { wrapper, submit } = make({ bulletin: suggesting() });
+    submit.mockImplementation(async () => {
+      await wrapper.setProps({ bulletin: bulletin({ alerts: alertsDetail() }) });
+      return { ok: true };
+    });
+    await click(wrapper, 'ignore-suggested');
+    expect(submit).toHaveBeenCalledExactlyOnceWith({ kind: 'ignore', id: 'b1', componentId: 'c2' });
+    expect(suggested(wrapper)).toHaveLength(0);
+    expect(document.activeElement).toBe(wrapper.get('[data-part="side-components"] h2').element);
+  });
+
+  it('say why one could not be ignored, and stay there', async () => {
+    toasts.value = [];
+    const { wrapper } = make({ bulletin: suggesting(), outcome: { ok: false, code: 'BULLETIN_CLOSED' }, theirs: suggesting() });
+    await click(wrapper, 'ignore-suggested');
+    expect(suggested(wrapper)).toHaveLength(1);
+    expect(toasts.value.map(({ kind, message: said }) => [kind, said])).toEqual([['error', expect.stringContaining('cerrado')]]);
+  });
+
+  it('wait for the catalog that names them', () => {
+    expect(suggested(make({ bulletin: suggesting({ alerts: alertsDetail({ suggestions: [suggestion({ componentId: 'new' })] }) }) }).wrapper)).toHaveLength(0);
   });
 });
 

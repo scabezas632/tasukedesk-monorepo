@@ -15,7 +15,7 @@ import type {
 import { problemCode } from '../utils/problem';
 import { pushToast } from '../utils/toasts';
 
-/** Everything the screens of the bulletins change (ADR-0173 §2). Every change but the first names the version it read. */
+/** Everything the screens of the bulletins change (ADR-0173 §2). Every change but the first names the version it read, and so does not a component ignored, which changes nothing of what a bulletin says. */
 export type BulletinAction =
   | { readonly kind: 'create'; readonly body: CreateBulletinRequest }
   | { readonly kind: 'draft'; readonly id: string; readonly body: SaveBulletinDraftRequest }
@@ -23,14 +23,15 @@ export type BulletinAction =
   | { readonly kind: 'publish'; readonly id: string; readonly body: ChangeBulletinRequest }
   | { readonly kind: 'change'; readonly id: string; readonly body: DescribeBulletinRequest }
   | { readonly kind: 'post'; readonly id: string; readonly body: PostBulletinUpdateRequest }
-  | { readonly kind: 'correct'; readonly id: string; readonly updateId: string; readonly body: CorrectBulletinUpdateRequest };
+  | { readonly kind: 'correct'; readonly id: string; readonly updateId: string; readonly body: CorrectBulletinUpdateRequest }
+  | { readonly kind: 'ignore'; readonly id: string; readonly componentId: string };
 
 export type BulletinOutcome = { readonly ok: true; readonly id?: string; readonly version?: number } | { readonly ok: false; readonly code: string };
 export type SubmitBulletin = (action: BulletinAction) => Promise<BulletinOutcome>;
 
-type Api = <T>(url: string, options?: { method: 'POST' | 'PUT'; body: Record<string, unknown> }) => Promise<T>;
+type Api = <T>(url: string, options?: { method: 'POST' | 'PUT'; body?: Record<string, unknown> }) => Promise<T>;
 
-const TOASTS: Readonly<Record<BulletinAction['kind'], string>> = { create: 'saved', draft: 'saved', discard: 'discarded', publish: 'published', change: 'changed', post: 'updated', correct: 'corrected' };
+const TOASTS: Readonly<Record<BulletinAction['kind'], string>> = { create: 'saved', draft: 'saved', discard: 'discarded', publish: 'published', change: 'changed', post: 'updated', correct: 'corrected', ignore: 'ignored' };
 
 function requestOf(action: BulletinAction): { url: string; method: 'POST' | 'PUT' } {
   if (action.kind === 'create') return { url: '/api/bulletins', method: 'POST' };
@@ -48,6 +49,8 @@ function requestOf(action: BulletinAction): { url: string; method: 'POST' | 'PUT
       return { url: `${base}/updates`, method: 'POST' };
     case 'correct':
       return { url: `${base}/updates/${encodeURIComponent(action.updateId)}`, method: 'PUT' };
+    case 'ignore':
+      return { url: `${base}/ignored-components/${encodeURIComponent(action.componentId)}`, method: 'PUT' };
   }
 }
 
@@ -55,7 +58,7 @@ function requestOf(action: BulletinAction): { url: string; method: 'POST' | 'PUT
 export async function sendBulletin(api: Api, action: BulletinAction, t: (key: string) => string): Promise<BulletinOutcome> {
   const { url, method } = requestOf(action);
   try {
-    const answer = await api<{ id?: string; version?: number } | null | undefined>(url, { method, body: action.body as unknown as Record<string, unknown> });
+    const answer = await api<{ id?: string; version?: number } | null | undefined>(url, { method, ...('body' in action ? { body: action.body as unknown as Record<string, unknown> } : {}) });
     pushToast({ kind: 'success', message: t(`shirase.bulletins.toast.${TOASTS[action.kind]}`) });
     return { ok: true, ...(answer ?? {}) };
   } catch (failure) {

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue';
 import type { Bulletin, BulletinLinkedProduct, ServiceCatalog } from '@tasuke/sdk';
-import type { SubmitBulletin } from '../../composables/useBulletins';
+import type { BulletinOutcome, SubmitBulletin } from '../../composables/useBulletins';
 import { useBulletinTickets } from '../../composables/useBulletinTickets';
 import { useMediaQuery } from '../../composables/useMediaQuery';
 import { atWords, bulletinTitle, discardedLine } from '../../utils/bulletin-alerts';
@@ -24,6 +24,7 @@ import ImpactTag from './ImpactTag.vue';
 import LinkTicketsDialog from './LinkTicketsDialog.vue';
 import LinkedTicketsDialog from './LinkedTicketsDialog.vue';
 import StageTag from './StageTag.vue';
+import SuggestedComponents from './SuggestedComponents.vue';
 import UpdateComposer from './UpdateComposer.vue';
 import UpdateList from './UpdateList.vue';
 
@@ -88,8 +89,31 @@ const overline = computed(() => {
 });
 const impact = computed(() => worstImpact(props.bulletin.components));
 const seeing = computed(() => props.bulletin.widgets.filter((widget) => widget.componentIds.length > 0));
-/** What the dialog that changes it was opened for. */
+/** What the dialog that changes it was opened for, and the component that an alert suggested, for who comes to add it. */
 const changing = ref<BulletinPart>();
+const adding = ref<string>();
+const suggestions = computed(() => props.bulletin.alerts?.suggestions ?? []);
+const componentsHead = useTemplateRef<HTMLElement>('componentsHead');
+/** A suggestion that was answered leaves with its buttons: the focus goes on to the list it was in. */
+async function toComponents(): Promise<void> {
+  await nextTick();
+  componentsHead.value?.focus();
+}
+function add(componentId: string): void {
+  adding.value = componentId;
+  changing.value = 'components';
+}
+function changed(): void {
+  const answered = adding.value !== undefined && !suggestions.value.some(({ componentId }) => componentId === adding.value);
+  changing.value = undefined;
+  adding.value = undefined;
+  if (answered) void toComponents();
+}
+async function ignore(componentId: string): Promise<BulletinOutcome> {
+  const outcome = await props.submit({ kind: 'ignore', id: props.bulletin.id, componentId });
+  if (outcome.ok) await toComponents();
+  return outcome;
+}
 
 const when = computed(() => {
   const { schedule } = props.bulletin;
@@ -257,7 +281,12 @@ watch([composing, correcting, open], () => emit('dirty', (open.value && composin
           class="cfg-card side"
           data-part="side-components"
         >
-          <h2>{{ t('shirase.bulletins.detail.components') }}</h2>
+          <h2
+            ref="componentsHead"
+            tabindex="-1"
+          >
+            {{ t('shirase.bulletins.detail.components') }}
+          </h2>
           <ul>
             <li
               v-for="component in bulletin.components"
@@ -271,6 +300,13 @@ watch([composing, correcting, open], () => emit('dirty', (open.value && composin
               />
             </li>
           </ul>
+          <SuggestedComponents
+            :suggestions="suggestions"
+            :catalog="catalog"
+            :now="now"
+            :ignore="publishes && open ? ignore : undefined"
+            @add="add"
+          />
           <p
             v-if="publishes && published"
             class="side__change"
@@ -355,11 +391,12 @@ watch([composing, correcting, open], () => emit('dirty', (open.value && composin
     <ChangeDialog
       v-if="publishes"
       :part="changing"
+      :adding="adding"
       :bulletin="bulletin"
       :catalog="catalog"
       :submit="submit"
       :now="now"
-      @close="changing = undefined"
+      @close="changed"
     />
     <AffectedDialog
       v-if="bulletin.canSeeAffected"

@@ -93,6 +93,16 @@ describe('the bulletins of Shirase', () => {
     expect(callTo(method, path)?.body).toEqual(body);
   });
 
+  it('ignores a component that an alert suggested, which has no body to send', async () => {
+    const path = `/v1/bulletins/${BULLETIN}/ignored-components/${COMPONENT}`;
+    api.stub('PUT', path, { status: 204 });
+    expect((await mutate(jar, 'PUT', `/api/bulletins/${BULLETIN}/ignored-components/${COMPONENT}`)).status).toBe(204);
+    expect(callTo('PUT', path)).toBeDefined();
+    api.clearCalls();
+    for (const wrong of [`nope/ignored-components/${COMPONENT}`, `${BULLETIN}/ignored-components/nope`]) expect((await mutate(jar, 'PUT', `/api/bulletins/${wrong}`)).status).toBe(422);
+    expect(api.calls).toEqual([]);
+  });
+
   it('refuses a body that is not the shape of one, and an id that is not one, before asking the API', async () => {
     expect((await mutate(jar, 'POST', '/api/bulletins', { ...draft, stage: 'RESOLVED' })).status).toBe(422);
     for (const audience of [undefined, { kind: 'SOME' }, { kind: 'ALL', companyIds: [COMPANY] }, { kind: 'SOME', companyIds: ['nope'] }]) expect((await mutate(jar, 'POST', '/api/bulletins', { ...draft, audience })).status).toBe(422);

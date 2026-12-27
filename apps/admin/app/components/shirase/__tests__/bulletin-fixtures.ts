@@ -1,4 +1,4 @@
-import type { Bulletin, BulletinAlerts, BulletinAlertsSummary, BulletinSummary, ServiceCatalog } from '@tasuke/sdk';
+import type { Bulletin, BulletinAlerts, BulletinAlertsSuggestionsItem, BulletinAlertsSummary, BulletinSummary, ServiceCatalog } from '@tasuke/sdk';
 
 /** The same organization for every spec of the bulletins: two systems, one widget each. */
 export const ibuilder = { kind: 'PRODUCT' as const, id: 'w1', name: 'iBuilder', products: [] };
@@ -108,6 +108,9 @@ export const alertsDetail = (over: Partial<BulletinAlerts> = {}): BulletinAlerts
   suggestions: [],
   ...over,
 });
+
+/** What a later alert brings to a bulletin that a person wrote. */
+export const suggestion = (over: Partial<BulletinAlertsSuggestionsItem> = {}): BulletinAlertsSuggestionsItem => ({ componentId: 'c2', services: { names: ['onsite-gateway'], more: 0 }, since: '2026-12-26T09:52:00.000Z', ...over });
 
 export const preparedBulletin = (over: Partial<Bulletin> = {}): Bulletin =>
   draft({

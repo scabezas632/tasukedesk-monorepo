@@ -8368,6 +8368,13 @@
         "newest": "This is the most recent one, of {total}. | These are the {count} most recent ones, of {total}.",
         "onlyTeam": "Only your team sees this. Nothing here reaches the text of the customer."
       },
+      "suggested": {
+        "list": "Components that the alerts suggest",
+        "add": "Add",
+        "addOf": "Add {name}",
+        "ignore": "Ignore",
+        "ignoreOf": "Ignore {name}"
+      },
       "unknown": {
         "text": "We do not know yet what the customer notices when this service fails. | We do not know yet what the customer notices when these services fail.",
         "remember": "Remember it for the next alert",
@@ -8645,6 +8652,7 @@
         "changed": "Bulletin saved",
         "updated": "Update published",
         "corrected": "Update corrected",
+        "ignored": "Suggestion ignored",
         "notRemembered": "We could not remember what the customer notices when {names} fails. You can say it in Monitoring, under “Services”. | We could not remember what the customer notices when {names} fail. You can say it in Monitoring, under “Services”."
       },
       "linked": {

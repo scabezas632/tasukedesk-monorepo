@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { fewNames } from '../../utils/prepared-draft';
+import type { FewNames } from '@tasuke/sdk';
 
 /** «Por ibuilder-auth y login-web»: the services that brought a component to a bulletin. Their names are somebody else's text, shown as text. */
-const props = defineProps<{ services: readonly string[] }>();
+const props = defineProps<{ services: FewNames }>();
 const { t, locale } = useI18n();
 
 const parts = computed(() => {
-  const { names, more } = fewNames(props.services);
+  const { names, more } = props.services;
   const listed = more === 0 ? names : [...names, t('shirase.bulletins.companies.more', { count: more }, more)];
   let named = 0;
   return new Intl.ListFormat(locale.value, { type: 'conjunction' }).formatToParts(listed).map(({ type, value }) => ({ value, isName: type === 'element' && named++ < names.length }));

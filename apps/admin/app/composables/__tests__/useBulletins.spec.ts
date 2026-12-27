@@ -26,6 +26,13 @@ describe('a change of a bulletin', () => {
     expect(toasts.value).toHaveLength(1);
   });
 
+  it('ignores a component that an alert suggested, whatever version was read', async () => {
+    api.mockResolvedValue(null);
+    expect(await sendBulletin(api as never, { kind: 'ignore', id: 'b1', componentId: 'c2' }, t)).toEqual({ ok: true });
+    expect(api).toHaveBeenCalledExactlyOnceWith('/api/bulletins/b1/ignored-components/c2', { method: 'PUT' });
+    expect(toasts.value).toHaveLength(1);
+  });
+
   it('answers the code of a refusal, without a toast and without sending again', async () => {
     api.mockRejectedValue({ data: { data: { code: 'CONCURRENT_MODIFICATION' } } });
     expect(await sendBulletin(api as never, { kind: 'publish', id: 'b1', body: { expectedVersion: 1 } }, t)).toEqual({ ok: false, code: 'CONCURRENT_MODIFICATION' });

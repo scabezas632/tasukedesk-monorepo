@@ -4,6 +4,7 @@ import { computed, useId } from 'vue';
 import type { BulletinComponent, ServiceCatalog } from '@tasuke/sdk';
 import { catalogEntries, componentLabel, STATE_ICONS } from '../../utils/bulletins';
 import type { DraftForm } from '../../utils/bulletins';
+import { fewNames } from '../../utils/prepared-draft';
 import UiButton from '../ui/UiButton.vue';
 import UiIcon from '../ui/UiIcon.vue';
 import UiMenu from '../ui/UiMenu.vue';
@@ -31,7 +32,7 @@ const chosen = computed(() =>
   props.modelValue.map((component) => {
     const entry = entries.value.find((candidate) => candidate.id === component.componentId);
     const kept = props.named?.find((candidate) => candidate.id === component.componentId);
-    return { ...component, label: componentLabel(entry ?? kept ?? { name: component.componentId, groupName: null }), archived: entry === undefined, by: props.broughtBy?.(component.componentId) ?? [] };
+    return { ...component, label: componentLabel(entry ?? kept ?? { name: component.componentId, groupName: null }), archived: entry === undefined, by: fewNames(props.broughtBy?.(component.componentId) ?? []) };
   }),
 );
 const unknown = computed(() => !props.planned && props.modelValue.some(({ impact }) => impact === null));
@@ -63,7 +64,7 @@ const set = (componentId: string, impact: ComponentImpact): void =>
             class="picker__error"
           >{{ t('shirase.bulletins.editor.archived') }}</span>
           <BroughtBy
-            v-if="component.by.length > 0"
+            v-if="component.by.names.length > 0"
             :services="component.by"
           />
         </div>

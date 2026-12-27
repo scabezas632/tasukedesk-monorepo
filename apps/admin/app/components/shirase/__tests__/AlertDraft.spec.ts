@@ -5,7 +5,7 @@ import type { Bulletin } from '@tasuke/sdk';
 import type { BulletinOutcome, SubmitBulletin } from '../../../composables/useBulletins';
 import type { RememberServices } from '../../../composables/useServiceChoices';
 import BulletinEditor from '../BulletinEditor.vue';
-import { alertsDetail, catalog, draft, preparedBulletin } from './bulletin-fixtures';
+import { alertsDetail, catalog, draft, preparedBulletin, suggestion } from './bulletin-fixtures';
 import { setDisplayTimeZone } from '../../../utils/format';
 
 /** ADR-0173 §6: the editor of the draft that an alert left, or that an alert joined. */
@@ -21,8 +21,8 @@ afterEach(() => {
 function make({ bulletin = preparedBulletin(), publishes = true, answer }: { bulletin?: Bulletin; publishes?: boolean; answer?: (version: number) => { outcome: BulletinOutcome; read: Bulletin } } = {}) {
   let current = bulletin;
   const submit = vi.fn<SubmitBulletin>(async (action) => {
-    const body = action.body as { expectedVersion: number; title?: string };
-    const { outcome, read } = answer?.(body.expectedVersion) ?? { outcome: { ok: true, version: current.version + 1 }, read: { ...current, version: current.version + 1 } };
+    const asked = 'body' in action ? (action.body as { expectedVersion: number }).expectedVersion : current.version;
+    const { outcome, read } = answer?.(asked) ?? { outcome: { ok: true, version: current.version + 1 }, read: { ...current, version: current.version + 1 } };
     current = read;
     await wrapper.setProps({ bulletin: read });
     return outcome;
@@ -42,6 +42,8 @@ function make({ bulletin = preparedBulletin(), publishes = true, answer }: { bul
 }
 type W = ReturnType<typeof make>['wrapper'];
 
+/** The body of each change that was asked. */
+const sent = (submit: ReturnType<typeof make>['submit']) => submit.mock.calls.map(([action]) => (action as { body: { expectedVersion: number } }).body);
 const value = (wrapper: W, part: 'title' | 'message'): string => (wrapper.get(`[data-part="${part}"] ${part === 'title' ? 'input' : 'textarea'}`).element as HTMLInputElement).value;
 const click = async (wrapper: W, part: string) => {
   await wrapper.get(`[data-part="${part}"]`).trigger('click');
@@ -108,7 +110,7 @@ describe('the draft that an alert left', () => {
     await click(wrapper, 'save');
     expect(notice(wrapper).text()).toContain('Este borrador cambió mientras escribías: otra persona lo guardó o llegó otra alerta. Si guardas, queda lo tuyo.');
     await click(wrapper, 'save');
-    expect(submit.mock.calls.map(([action]) => (action.body as { expectedVersion: number }).expectedVersion)).toEqual([1, 2]);
+    expect(sent(submit).map(({ expectedVersion }) => expectedVersion)).toEqual([1, 2]);
     expect(notice(wrapper).exists()).toBe(false);
   });
 
@@ -128,7 +130,7 @@ describe('the draft that an alert left', () => {
     expect([value(wrapper, 'title'), notice(wrapper).text()]).toEqual(['Mi título', expect.stringContaining('Este borrador cambió mientras escribías')]);
     typed = '';
     await click(wrapper, 'save');
-    expect(submit.mock.calls.map(([action]) => (action.body as { expectedVersion: number }).expectedVersion)).toEqual([1, 3]);
+    expect(sent(submit).map(({ expectedVersion }) => expectedVersion)).toEqual([1, 3]);
   });
 
   it('gives what is new to who prefers it', async () => {
@@ -395,6 +397,39 @@ describe('the draft of a person that an alert joined', () => {
   });
 });
 
+describe('the components that an alert suggests for a draft that a person wrote', () => {
+  const mine = (over: Partial<Bulletin> = {}) => draft({ id: 'd2', version: 1, alerts: alertsDetail({ suggestions: [suggestion()] }), ...over });
+  const suggested = (wrapper: W) => wrapper.findAll('[data-part="suggested-component"]');
+
+  it('are added without an impact, which publishing asks for, and may be taken out again', async () => {
+    const { wrapper, submit } = make({ bulletin: mine() });
+    expect(suggested(wrapper).map((row) => row.text())).toEqual([expect.stringContaining('Por onsite-gateway, 09:52') as string]);
+    await click(wrapper, 'add-suggested');
+    expect(suggested(wrapper)).toHaveLength(0);
+    expect(impacts(wrapper)).toEqual([['DOWN'], []]);
+    expect(value(wrapper, 'title')).toBe('No se puede ingresar a iBuilder');
+    await click(wrapper, 'review');
+    expect(submit).not.toHaveBeenCalled();
+    await rows(wrapper)[1]!.get('[data-part="remove-component"]').trigger('click');
+    expect(suggested(wrapper)).toHaveLength(1);
+    await click(wrapper, 'add-suggested');
+    await rows(wrapper)[1]!.get('input[value="DEGRADED"]').setValue();
+    await click(wrapper, 'save');
+    expect(submit).toHaveBeenCalledExactlyOnceWith({ kind: 'draft', id: 'd2', body: expect.objectContaining({ expectedVersion: 1, components: [{ componentId: 'c1', impact: 'DOWN' }, { componentId: 'c2', impact: 'DEGRADED' }] }) as object });
+  });
+
+  it('are ignored without touching what was typed', async () => {
+    const { wrapper, submit } = make({ bulletin: mine(), answer: () => ({ outcome: { ok: true }, read: mine({ alerts: alertsDetail() }) }) });
+    await wrapper.get('[data-part="title"] input').setValue('Mi título');
+    await click(wrapper, 'ignore-suggested');
+    expect(submit).toHaveBeenCalledExactlyOnceWith({ kind: 'ignore', id: 'd2', componentId: 'c2' });
+    expect(suggested(wrapper)).toHaveLength(0);
+    expect(value(wrapper, 'title')).toBe('Mi título');
+    expect(notice(wrapper).exists()).toBe(false);
+    expect(document.activeElement?.textContent).toContain('¿Qué está fallando?');
+  });
+});
+
 describe('discarding a draft from its editor', () => {
   const ask = async (wrapper: W) => {
     await click(wrapper, 'discard');
@@ -418,7 +453,7 @@ describe('discarding a draft from its editor', () => {
     await confirm(wrapper);
     expect(wrapper.get('dialog[open]').text()).toContain('El borrador cambió mientras lo mirabas.');
     await confirm(wrapper);
-    expect(submit.mock.calls.map(([action]) => action.body)).toEqual([{ expectedVersion: 1 }, { expectedVersion: 2 }]);
+    expect(sent(submit)).toEqual([{ expectedVersion: 1 }, { expectedVersion: 2 }]);
     expect(wrapper.emitted('discarded')).toHaveLength(1);
   });
 
@@ -433,7 +468,7 @@ describe('discarding a draft from its editor', () => {
     await confirm(wrapper);
     expect(wrapper.get('dialog[open]').text()).toContain('El borrador cambió mientras lo mirabas.');
     await confirm(wrapper);
-    expect(submit.mock.calls.map(([action]) => action.body)).toEqual([{ expectedVersion: 1 }, { expectedVersion: 1 }, { expectedVersion: 2 }]);
+    expect(sent(submit)).toEqual([{ expectedVersion: 1 }, { expectedVersion: 1 }, { expectedVersion: 2 }]);
   });
 
   it('says in the question that an alert came meanwhile, which changes nothing of what a person wrote', async () => {
@@ -448,7 +483,7 @@ describe('discarding a draft from its editor', () => {
     await wrapper.get('dialog[open] [data-part="cancel"]').trigger('click');
     expect((await ask(wrapper)).find('[data-part="joined"]').exists()).toBe(false); // it is known now
     await confirm(wrapper);
-    expect(submit.mock.calls.map(([action]) => action.body)).toEqual([{ expectedVersion: 1 }]);
+    expect(sent(submit)).toEqual([{ expectedVersion: 1 }]);
   });
 
   it('closes the question when there is no draft left to discard, and says why', async () => {

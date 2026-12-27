@@ -16,9 +16,10 @@ import WindowField from './WindowField.vue';
 /**
  * ADR-0173 §2: what a published bulletin says besides its updates, all of it audited: its title, its components, when it is if it is a maintenance, and the companies it is for.
  * Of a closed one only the title is corrected, and the rest is sent as it was. When somebody else changed it first, the fields show what they left: saving never writes over what
- * one has not seen. `part`: what it was opened for, or nothing while it is closed.
+ * one has not seen. `part`: what it was opened for, or nothing while it is closed. `adding`: a component that an alert suggested, which comes in it without the impact that only a person
+ * knows.
  */
-const props = defineProps<{ part?: BulletinPart | undefined; bulletin: Bulletin; catalog: ServiceCatalog; submit: SubmitBulletin; now: number }>();
+const props = defineProps<{ part?: BulletinPart | undefined; adding?: string | undefined; bulletin: Bulletin; catalog: ServiceCatalog; submit: SubmitBulletin; now: number }>();
 const emit = defineEmits<{ close: [] }>();
 const { t } = useI18n();
 
@@ -34,7 +35,8 @@ const problems = computed(() => {
   const { kind, title, components, companyIds, window } = form.value;
   const asked = checked.value && !closed.value;
   const after = movesEnd(window, props.bulletin.schedule, zone) ? { after: props.now } : {};
-  return { title: title.trim() === '', components: asked && components.length === 0, companies: asked && companyIds?.length === 0, window: asked && kind === 'MAINTENANCE' ? windowProblems(window, zone, { whole: true, ...after }) : {} };
+  const impacts = asked && kind === 'INCIDENT' && components.some(({ impact }) => impact === null);
+  return { title: title.trim() === '', impacts, components: asked && components.length === 0, companies: asked && companyIds?.length === 0, window: asked && kind === 'MAINTENANCE' ? windowProblems(window, zone, { whole: true, ...after }) : {} };
 });
 const fields = useTemplateRef<HTMLElement>('fields');
 
@@ -42,13 +44,17 @@ let shown = '';
 function fill(): void {
   form.value = formOfBulletin(props.bulletin, zone);
   shown = JSON.stringify(form.value);
+  const { components } = form.value;
+  const { adding } = props;
+  if (adding !== undefined && !components.some(({ componentId }) => componentId === adding)) form.value.components = [...components, { componentId: adding, impact: null }];
 }
 
-/** The hours and the companies are far below the title on a phone: the dialog opens at them for who came to change them. */
+/** The hours and the companies are far below the title on a phone: the dialog opens at them for who came to change them, and at the component being added. */
 function showPart(part: BulletinPart): void {
-  const field = fields.value?.querySelector(`[data-part="change-${part}-field"]`);
+  const [place, first] = props.adding === undefined ? [`[data-part="change-${part}-field"]`, 'input:checked, input:not([type="radio"])'] : ['[data-part="chosen-component"]:last-child', 'input'];
+  const field = fields.value?.querySelector(place);
   field?.scrollIntoView({ block: 'start' });
-  field?.querySelector<HTMLElement>('input:checked, input:not([type="radio"])')?.focus({ preventScroll: true });
+  field?.querySelector<HTMLElement>(first)?.focus({ preventScroll: true });
 }
 
 watch(
@@ -74,7 +80,7 @@ async function save(): Promise<void> {
   const body = changeRequest(form.value, props.bulletin, version.value, zone);
   if (Object.values(others).includes(true) || Object.keys(window).length > 0 || body === undefined) {
     await nextTick();
-    fields.value?.querySelector<HTMLElement>('[aria-invalid="true"], [data-invalid="true"] input:checked')?.focus();
+    fields.value?.querySelector<HTMLElement>('[aria-invalid="true"], [data-invalid="true"] input:checked, [data-part="chosen-component"] [data-invalid="true"] input')?.focus();
     return;
   }
   busy.value = true;
@@ -133,6 +139,7 @@ async function save(): Promise<void> {
             :catalog="catalog"
             :named="bulletin.components"
             :planned="bulletin.kind === 'MAINTENANCE'"
+            :asked="problems.impacts"
           />
           <UiNotice
             v-if="problems.components"

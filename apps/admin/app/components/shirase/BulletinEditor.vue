@@ -37,6 +37,7 @@ import CustomerPreview from './CustomerPreview.vue';
 import DiscardDialog from './DiscardDialog.vue';
 import DraftAlerts from './DraftAlerts.vue';
 import PublishDialog from './PublishDialog.vue';
+import SuggestedComponents from './SuggestedComponents.vue';
 import UnknownServices from './UnknownServices.vue';
 import WindowField from './WindowField.vue';
 
@@ -81,6 +82,23 @@ const alerts = computed(() => props.bulletin?.alerts ?? null);
 const services = useServiceChoices({ alerts: () => alerts.value, components: () => form.value.components, change: setComponents, remember: () => (props.publishes ? props.remember : undefined) });
 const { unknown } = services;
 const options = computed(() => entries.value.map((entry) => ({ value: entry.id, label: componentLabel(entry) })));
+/** What an alert brings to a draft that a person already saved: added here it waits for its impact, like any other that an alert brought. */
+const suggestions = computed(() => alerts.value?.suggestions.filter((suggested) => !form.value.components.some(({ componentId }) => componentId === suggested.componentId)) ?? []);
+const componentsHead = useTemplateRef<HTMLElement>('componentsHead');
+/** A suggestion that was answered leaves with its buttons: the focus goes on to the list it was in. */
+async function toComponents(): Promise<void> {
+  await nextTick();
+  componentsHead.value?.focus();
+}
+function addSuggested(componentId: string): void {
+  setComponents([...form.value.components, { componentId, impact: null }]);
+  void toComponents();
+}
+async function ignoreSuggested(componentId: string): Promise<BulletinOutcome> {
+  const outcome = await props.submit({ kind: 'ignore', id: id.value ?? '', componentId });
+  if (outcome.ok) await toComponents();
+  return outcome;
+}
 
 const dirty = computed(() => JSON.stringify(form.value) !== saved.value || services.pending.value.length > 0);
 watch(dirty, (value) => emit('dirty', value), { immediate: true });
@@ -374,7 +392,11 @@ const previewing = ref(false);
           @update:model-value="setKind"
         />
         <section class="block">
-          <h2 class="block__title">
+          <h2
+            ref="componentsHead"
+            class="block__title"
+            tabindex="-1"
+          >
             <span
               class="block__number"
               aria-hidden="true"
@@ -404,6 +426,13 @@ const previewing = ref(false);
               :brought-by="services.broughtBy"
               :asked="problems.impacts"
               @update:model-value="setComponents"
+            />
+            <SuggestedComponents
+              :suggestions="suggestions"
+              :catalog="catalog"
+              :now="now"
+              :ignore="ignoreSuggested"
+              @add="addSuggested"
             />
             <UiNotice
               v-if="spansGroups(catalog, ids)"

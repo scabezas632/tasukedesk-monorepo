@@ -8368,6 +8368,13 @@
         "newest": "Aquí está la más reciente, de {total}. | Aquí están las {count} más recientes, de {total}.",
         "onlyTeam": "Esto lo ve solo tu equipo. Nada de aquí llega al texto del cliente."
       },
+      "suggested": {
+        "list": "Componentes que sugieren las alertas",
+        "add": "Agregar",
+        "addOf": "Agregar {name}",
+        "ignore": "Ignorar",
+        "ignoreOf": "Ignorar {name}"
+      },
       "unknown": {
         "text": "Todavía no sabemos qué nota el cliente cuando falla este servicio. | Todavía no sabemos qué nota el cliente cuando fallan estos servicios.",
         "remember": "Recordarlo para la próxima alerta",
@@ -8645,6 +8652,7 @@
         "changed": "Comunicado guardado",
         "updated": "Actualización publicada",
         "corrected": "Actualización corregida",
+        "ignored": "Sugerencia ignorada",
         "notRemembered": "No pudimos recordar qué nota el cliente cuando falla {names}. Puedes decirlo en Monitoreo, en «Servicios». | No pudimos recordar qué nota el cliente cuando fallan {names}. Puedes decirlo en Monitoreo, en «Servicios»."
       },
       "linked": {
