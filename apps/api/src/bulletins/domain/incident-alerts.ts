@@ -5,23 +5,38 @@ import type { Firing } from './monitoring-alert.js';
 const CALM_MS = 60 * 60 * 1000;
 const FORGOTTEN_MS = 24 * CALM_MS;
 
+/** A service that some alerts name, since the first of them. */
+export interface AlertedService {
+  readonly name: string;
+  readonly since: Date;
+}
+
 /**
- * What is known of the alerts of an incident without reading them one by one (ADR-0173 §6): there may be thousands. It is kept beside the incident, not in it: only the monitoring
- * writes it, and nobody who writes the incident at that moment is told that it changed. Internal, as the alerts.
+ * What is known of the alerts of an incident without reading them one by one (ADR-0173 §6): there may be thousands. It is kept beside the incident, not in it: nobody who writes the
+ * incident at that moment is told that it changed. Internal, as the alerts.
  */
 export interface IncidentAlerts {
   readonly connectionIds: readonly string[];
-  /** In the order they came, each since the first alert that named it: up to `MAX_ALERT_SERVICES`. */
-  readonly services: ReadonlyArray<{ readonly name: string; readonly since: Date }>;
+  /** In the order they came: up to `MAX_ALERT_SERVICES`. */
+  readonly services: readonly AlertedService[];
   readonly total: number;
   readonly active: number;
   readonly firstFiredAt: Date;
   readonly lastRecoveredAt: Date | null;
+  /** The components that a person said that are not part of it: no alert of it suggests them again. */
+  readonly ignored: readonly string[];
+}
+
+/** Each service once, since the first time it was named and in that order; those of one moment, by name. */
+export function servicesOf(named: readonly AlertedService[]): readonly AlertedService[] {
+  const oldest = named.toSorted((a, b) => a.since.getTime() - b.since.getTime() || (a.name < b.name ? -1 : 1));
+  const seen = new Set<string>();
+  return oldest.filter(({ name }) => !seen.has(serviceKey(name)) && seen.add(serviceKey(name)));
 }
 
 /** `before`: how the alert that fires was. */
 export function withFiring(known: IncidentAlerts | null, { connectionId, services, at }: Firing, before: 'NEW' | 'ACTIVE' | 'RECOVERED'): IncidentAlerts {
-  const alerts = known ?? { connectionIds: [], services: [], total: 0, active: 0, firstFiredAt: at, lastRecoveredAt: null };
+  const alerts = known ?? { connectionIds: [], services: [], total: 0, active: 0, firstFiredAt: at, lastRecoveredAt: null, ignored: [] };
   return {
     ...alerts,
     connectionIds: [...new Set([...alerts.connectionIds, connectionId])],
@@ -33,6 +48,8 @@ export function withFiring(known: IncidentAlerts | null, { connectionId, service
 
 /** One of the active ones recovered. */
 export const withRecovery = (alerts: IncidentAlerts, at: Date): IncidentAlerts => ({ ...alerts, active: alerts.active - 1, lastRecoveredAt: at });
+
+export const withIgnored = (alerts: IncidentAlerts, componentIds: readonly string[]): IncidentAlerts => ({ ...alerts, ignored: [...new Set([...alerts.ignored, ...componentIds])] });
 
 /** Since when none of them is active; `null` while one is. */
 export const recoveredSince = ({ active, lastRecoveredAt }: IncidentAlerts): Date | null => (active === 0 ? lastRecoveredAt : null);

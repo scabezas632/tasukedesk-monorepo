@@ -5,7 +5,7 @@ import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
-import { MonitoredService, serviceKey } from '../monitored-service.js';
+import { broughtBy, MonitoredService, serviceKey } from '../monitored-service.js';
 import { InvalidMonitoredServiceDataError } from '../monitoring.errors.js';
 
 const ADA = '019a0000-0000-7000-8000-0000000000f1';
@@ -46,6 +46,13 @@ describe('a service of the monitoring (ADR-0173 §7)', () => {
     const refused = world().add(name, componentIds).unwrapErr();
     expect(refused).toBeInstanceOf(InvalidMonitoredServiceDataError);
     expect([refused.field, refused.message]).toEqual([field, `Invalid monitored service data: ${field}`]);
+  });
+
+  it('brings its components to whoever asks for some names, each with the ones that bring it, as they were asked', () => {
+    const { add } = world();
+    const table = [add('auth-api', [SIGN_IN, BILLING]), add('payments-api', [BILLING])].map((added) => added.unwrap().toSnapshot());
+    expect([...broughtBy(['Payments-API', 'unknown', 'auth-api'], table)]).toEqual([[BILLING, ['Payments-API', 'auth-api']], [SIGN_IN, ['auth-api']]]);
+    expect(broughtBy([], table).size).toBe(0);
   });
 
   it('starts without a component when an alert brings it, and leaves no trace of who did it', () => {

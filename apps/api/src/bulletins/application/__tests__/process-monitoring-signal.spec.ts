@@ -15,6 +15,7 @@ import type { DomainContext } from '../../../shared/kernel/domain-context.js';
 import type { Result } from '../../../shared/kernel/result.js';
 import { Bulletin } from '../../domain/bulletin.js';
 import type { IncidentDraftInput } from '../../domain/bulletin.js';
+import { withIgnored } from '../../domain/incident-alerts.js';
 import { MonitoredService } from '../../domain/monitored-service.js';
 import { receivedSignal } from '../../domain/monitoring-signal.js';
 import type { SignalOutcome } from '../../domain/monitoring-signal.js';
@@ -112,7 +113,7 @@ describe('what a signal does (ADR-0173 §6)', () => {
         ...{ kind: 'INCIDENT', title: 'Problemas en Ingreso y App Onsite', components: [{ componentId: SIGN_IN, impact: null }, { componentId: ONSITE, impact: null }], audience: { kind: 'ALL' } },
         ...{ startedAt: firedAt, draft: { stage: 'INVESTIGATING', text: 'Algunas personas pueden tener problemas con Ingreso y App Onsite. Estamos revisando y avisaremos aquí.' }, createdBy: null, untouched: true, publishedAt: null },
       });
-      expect(await alertsOf(id)).toEqual({ connectionIds: [NEW_RELIC], services: ['auth-api', 'unknown-api'].map((name) => ({ name, since: firedAt })), total: 1, active: 1, firstFiredAt: firedAt, lastRecoveredAt: null });
+      expect(await alertsOf(id)).toEqual({ connectionIds: [NEW_RELIC], services: ['auth-api', 'unknown-api'].map((name) => ({ name, since: firedAt })), total: 1, active: 1, firstFiredAt: firedAt, lastRecoveredAt: null, ignored: [] });
       expect([await alerts.of(id, 10), bulletins.outbox]).toEqual([[expect.objectContaining({ connectionId: NEW_RELIC, bulletinId: id, services: ['auth-api', 'unknown-api'], times: 1, recoveredAt: null })], []]);
     });
 
@@ -183,6 +184,14 @@ describe('what a signal does (ADR-0173 §6)', () => {
       const id = await incidentOf(['auth-api', 'legacy-sync']);
       expect(await fires(['legacy-sync'], { alert: 'issue-2' })).toEqual(did('JOINED', id));
       expect((await read(id)).components.map((c) => c.componentId)).toEqual([SIGN_IN, ONSITE]);
+    });
+
+    it('does not bring back to that draft what a person said that is not part of it', async () => {
+      const id = await incidentOf();
+      await maps('auth-api', [SIGN_IN, ONSITE, BILLING]);
+      await bulletins.keepAlerts(id, withIgnored((await alertsOf(id))!, [BILLING]));
+      const before = await read(id);
+      expect([await fires(), await fires(['payments-api', 'auth-api'], { alert: 'issue-2' }), await read(id)]).toEqual([did('REPEATED', id), did('JOINED', id), before]);
     });
 
     it('writes nothing in what a person wrote, nor in what the customers see', async () => {

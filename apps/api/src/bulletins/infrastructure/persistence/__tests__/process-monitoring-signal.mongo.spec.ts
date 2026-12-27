@@ -22,6 +22,7 @@ import type { BulletinWritingDeps } from '../../../application/bulletin-writing.
 import { ProcessMonitoringSignal } from '../../../application/process-monitoring-signal.js';
 import type { ProcessMonitoringSignalDeps } from '../../../application/process-monitoring-signal.js';
 import { DiscardRecoveredDraft } from '../../../application/recovered-drafts.js';
+import { IgnoreSuggestedComponent } from '../../../application/suggested-components.js';
 import { CreateServiceComponent, DeleteServiceComponent } from '../../../application/service-catalog-administration.js';
 import { ServiceCatalogPolicy } from '../../../application/service-catalog.policy.js';
 import { InvalidBulletinDataError } from '../../../domain/bulletin.errors.js';
@@ -102,7 +103,7 @@ describe('the work of a signal at the same moment as something else (ADR-0173 §
     const catalogs = new MongoServiceCatalogRepository(scoped(catalogDocs), writer);
     [bulletins, alerts, services] = [new MongoBulletinStore(scoped(bulletinDocs), writer), new MongoMonitoringAlertStore(scoped(alertDocs)), new MongoMonitoredServiceStore(scoped(serviceDocs), writer)];
     signals = new MongoMonitoringSignalStore(scoped(signalDocs), scoped(connectionDocs));
-    deps = { bulletins, alerted: bulletins, catalogs, companies: new InMemoryBulletinCompanies(), policy: new BulletinPolicy(), unitOfWork, scheduler: new InMemoryScheduler(new FakeIdGenerator()), contexts };
+    deps = { bulletins, alerted: bulletins, alerts, services, catalogs, companies: new InMemoryBulletinCompanies(), policy: new BulletinPolicy(), unitOfWork, scheduler: new InMemoryScheduler(new FakeIdGenerator()), contexts };
     working = { signals, services, catalogs, alerts, bulletins, scheduler: deps.scheduler, unitOfWork, contexts };
     administering = { catalogs, bulletins, widgets: { widgets: () => Promise.resolve([]) }, policy: new ServiceCatalogPolicy(), unitOfWork, contexts };
     components = { signIn: await component('Ingreso'), billing: await component('Facturación') };
@@ -139,6 +140,7 @@ describe('the work of a signal at the same moment as something else (ADR-0173 §
   };
   const written = () => ({ kind: 'INCIDENT' as const, title: 'No se puede ingresar', components: [{ componentId: components.signIn, impact: 'DOWN' as const }], audience: { kind: 'ALL' as const }, startedAt: null, stage: 'INVESTIGATING' as const, text: 'Estamos revisando.' });
   const works = () => ({ kind: 'MAINTENANCE' as const, title: 'Mantención', components: [{ componentId: components.signIn }], audience: { kind: 'ALL' as const }, schedule: { startsAt: null, endsAt: null, visibleFrom: null }, text: '' });
+  const both = () => ({ ...written(), components: [components.signIn, components.billing].map((componentId) => ({ componentId, impact: 'DOWN' as const })) });
   const known = { component: () => true, company: () => true };
   /** Somebody changes a bulletin without naming a component, which would have to wait for the signal. */
   const somebody = async (id: string, does: (bulletin: Bulletin) => { unwrap(): void }): Promise<void> => {
@@ -256,6 +258,31 @@ describe('the work of a signal at the same moment as something else (ADR-0173 §
       const outcome = await outcomeOf(second);
       expect([done.isOk(), outcome?.did], `round ${round}`).toEqual([true, outcome?.bulletinId === id ? 'JOINED' : 'DRAFTED']);
       for (const incident of new Set([id, outcome?.bulletinId ?? ''])) await agrees(incident, `round ${round}`);
+      await wipe();
+    }
+  });
+
+  // Both write what is known of its alerts.
+  it.each(['before', 'after'])('keeps what a person ignores and the alert that joins at that moment: the signal commits %s it', async (order) => {
+    const id = await prepared('a');
+    (await new ChangeBulletinDraft(deps).execute({ actor, bulletinId: id, version: 1, draft: written() })).unwrap();
+    await work(await arrives('fired', 'b', ['auth-and-billing']));
+    const third = await arrives('fired', 'c', ['auth-and-billing']);
+    const ignore = (over: Partial<BulletinWritingDeps> = {}) => new IgnoreSuggestedComponent({ ...deps, ...over }).execute({ actor, bulletinId: id, componentId: components.billing });
+    if (order === 'before') expect((await ignore({ alerted: interrupted(bulletins, 'keepAlerts', () => work(third)) })).isOk()).toBe(true);
+    else await work(third, { bulletins: interrupted(bulletins, 'keepAlerts', () => ignore()) });
+    expect((await bulletins.alertsOf([id])).get(id)).toMatchObject({ total: 3, active: 3, ignored: [components.billing] });
+  });
+
+  it('keeps every alert, and that what a person takes out is not part of it, when both happen at once', async () => {
+    for (let round = 0; round < ROUNDS; round += 1) {
+      const id = await prepared(`a${round}`);
+      (await new ChangeBulletinDraft(deps).execute({ actor, bulletinId: id, version: 1, draft: both() })).unwrap();
+      await work(await arrives('fired', `b${round}`, ['auth-and-billing']));
+      const third = await arrives('fired', `c${round}`, ['auth-and-billing']);
+      const [, saved] = await Promise.all([work(third), new ChangeBulletinDraft(deps).execute({ actor, bulletinId: id, version: 2, draft: written() })]);
+      expect([saved.isOk(), (await bulletins.alertsOf([id])).get(id)?.ignored], `round ${round}`).toEqual([true, [components.billing]]);
+      await agrees(id, `round ${round}`);
       await wipe();
     }
   });

@@ -1,5 +1,4 @@
 import type { Scheduler } from '../../shared/application/scheduler.js';
-import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import type { DomainContext, DomainContextFactory } from '../../shared/kernel/domain-context.js';
 import { ConcurrencyError } from '../../shared/kernel/domain-error.js';
@@ -14,22 +13,19 @@ import type { BulletinRepository } from '../domain/bulletin.repository.js';
 import type { ServiceCatalog } from '../domain/service-catalog.js';
 import type { ServiceCatalogRepository } from '../domain/service-catalog.repository.js';
 import { planForgetting } from './affected-customers.js';
-import type { BulletinPolicy } from './bulletin.policy.js';
 import { findBulletin } from './find-bulletin.js';
 import { planReminders } from './maintenance-reminders.js';
-import type { AlertedIncidents } from './ports/alerted-incidents.js';
 import type { BulletinCompanies } from './ports/bulletin-companies.js';
+import { ignoreTakenOut } from './suggested-components.js';
+import type { SuggestionDeps } from './suggested-components.js';
 
 /** Nobody works on so many at once: they are forgotten ones, and the list of the panel shows them all. */
 export const MAX_BULLETIN_DRAFTS = 100;
 
-export interface BulletinWritingDeps {
+export interface BulletinWritingDeps extends SuggestionDeps {
   readonly bulletins: BulletinRepository;
-  readonly alerted: Pick<AlertedIncidents, 'alertsOf'>;
   readonly catalogs: ServiceCatalogRepository;
   readonly companies: Pick<BulletinCompanies, 'namesOf'>;
-  readonly policy: BulletinPolicy;
-  readonly unitOfWork: UnitOfWork;
   readonly contexts: DomainContextFactory;
   readonly scheduler: Pick<Scheduler, 'schedule'>;
 }
@@ -90,10 +86,12 @@ async function change<E>(
     const loaded = await load(deps, command);
     if (loaded.isErr()) return loaded;
     const bulletin = loaded.unwrap();
+    const named = bulletin.componentIds;
     const decided = await decide(bulletin, ctx);
     if (decided.isErr()) return decided;
     const saved = await deps.bulletins.save(bulletin);
     if (saved.isErr()) return saved;
+    await ignoreTakenOut(deps, named, bulletin);
     await planReminders(deps.scheduler, bulletin, ctx.now);
     await planForgetting(deps.scheduler, bulletin);
     return Ok({ version: command.version + 1 });

@@ -1,4 +1,6 @@
 import type { MonitoringAlerts } from '../../src/bulletins/application/ports/monitoring-alerts.js';
+import { servicesOf } from '../../src/bulletins/domain/incident-alerts.js';
+import type { AlertedService } from '../../src/bulletins/domain/incident-alerts.js';
 import type { MonitoringAlert } from '../../src/bulletins/domain/monitoring-alert.js';
 import { None, Some } from '../../src/shared/kernel/result.js';
 import type { Option } from '../../src/shared/kernel/result.js';
@@ -20,6 +22,11 @@ export class InMemoryMonitoringAlertStore implements MonitoringAlerts {
 
   of(bulletinId: string, limit: number): Promise<readonly MonitoringAlert[]> {
     return Promise.resolve(this.newest((one) => one.bulletinId === bulletinId).slice(0, limit));
+  }
+
+  activeServices(bulletinId: string): Promise<readonly AlertedService[]> {
+    const active = this.newest((one) => one.bulletinId === bulletinId && one.recoveredAt === null);
+    return Promise.resolve(servicesOf(active.flatMap(({ services, firstFiredAt }) => services.map((name) => ({ name, since: firstFiredAt })))));
   }
 
   clear(): void {

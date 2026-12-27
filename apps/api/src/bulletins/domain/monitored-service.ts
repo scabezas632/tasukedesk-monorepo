@@ -25,6 +25,14 @@ export type KnownComponent = (componentId: string) => boolean;
 /** What makes two names the same service: a person and a tool, or two tools, do not always agree on the case. */
 export const serviceKey = (name: string): string => name.toLowerCase();
 
+/** ADR-0173 §7: what some services affect, as the table says: each component with the names, as they were given, of the ones that bring it. */
+export function broughtBy(names: readonly string[], table: readonly MonitoredServiceSnapshot[]): ReadonlyMap<string, readonly string[]> {
+  const affectedBy = new Map(table.map(({ name, componentIds }) => [serviceKey(name), componentIds]));
+  const brought = new Map<string, string[]>();
+  for (const name of names) for (const id of affectedBy.get(serviceKey(name)) ?? []) brought.set(id, [...(brought.get(id) ?? []), name]);
+  return brought;
+}
+
 const sameSet = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((id) => b.includes(id));
 
 /**

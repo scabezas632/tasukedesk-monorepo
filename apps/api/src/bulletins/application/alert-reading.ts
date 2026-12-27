@@ -10,13 +10,15 @@ import type { ServiceCatalog } from '../domain/service-catalog.js';
 import type { AlertedIncidents } from './ports/alerted-incidents.js';
 import type { MonitoringAlerts } from './ports/monitoring-alerts.js';
 import type { MonitoringConnectionReader } from './ports/monitoring-connection.reader.js';
+import { suggestedOf } from './suggested-components.js';
+import type { SuggestedComponent } from './suggested-components.js';
 
 /** How many alerts of an incident are shown one by one, the newest: there may be thousands. */
 const SHOWN_ALERTS = 100;
 
 export interface AlertReadingDeps {
   readonly alerted: Pick<AlertedIncidents, 'alertsOf'>;
-  readonly alerts: Pick<MonitoringAlerts, 'of'>;
+  readonly alerts: Pick<MonitoringAlerts, 'of' | 'activeServices'>;
   readonly services: Pick<MonitoredServiceRepository, 'findByNames'>;
   readonly connections: Pick<MonitoringConnectionReader, 'namesOf'>;
 }
@@ -47,6 +49,8 @@ export interface BulletinAlertsView extends KnownAlerts {
     readonly componentIds: readonly string[];
     readonly since: Date;
   }>;
+  /** What its active alerts bring that it does not name; none of what is over. */
+  readonly suggestions: readonly SuggestedComponent[];
   /** The newest first, up to `SHOWN_ALERTS`. */
   readonly latest: ReadonlyArray<{
     readonly id: string;
@@ -82,14 +86,17 @@ export class BulletinAlerts {
   async view(bulletin: BulletinSnapshot, catalog: ServiceCatalog, deps: AlertReadingDeps): Promise<BulletinAlertsView | null> {
     const alerts = this.known.get(bulletin.id);
     if (alerts === undefined) return null;
-    const [latest, table] = await Promise.all([deps.alerts.of(bulletin.id, SHOWN_ALERTS), deps.services.findByNames(alerts.services.map(({ name }) => name))]);
-    const inTable = new Map(table.map((service) => service.toSnapshot()).map(({ id, name, componentIds }) => [serviceKey(name), { id, componentIds }]));
+    const [latest, known] = await Promise.all([deps.alerts.of(bulletin.id, SHOWN_ALERTS), deps.services.findByNames(alerts.services.map(({ name }) => name))]);
+    const table = known.map((service) => service.toSnapshot());
+    const inTable = new Map(table.map(({ id, name, componentIds }) => [serviceKey(name), { id, componentIds }]));
+    const isOffered = (componentId: string): boolean => catalog.isActive(componentId);
     return {
       ...this.common(bulletin, alerts),
       services: alerts.services.map(({ name, since }) => {
         const { id, componentIds } = inTable.get(serviceKey(name)) ?? { id: null, componentIds: [] };
-        return { id, name, componentIds: componentIds.filter((componentId) => catalog.isActive(componentId)), since };
+        return { id, name, componentIds: componentIds.filter(isOffered), since };
       }),
+      suggestions: await suggestedOf({ bulletin: Bulletin.fromSnapshot(bulletin), alerts }, table, isOffered, deps.alerts),
       latest: latest.map(({ id, connectionId, alert, services, firstFiredAt, lastFiredAt, times, recoveredAt }) => ({
         ...{ id, source: this.names.get(connectionId) ?? null, identifier: alert.shown, services: fewNames(services) },
         ...{ firstFiredAt, lastFiredAt, times, recoveredAt },

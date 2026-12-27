@@ -34,8 +34,8 @@ export interface BulletinDoc extends VersionedDoc {
   affectedTotal?: number | null;
   /** Absent on a bulletin stored before a draft could be discarded: then it was deleted. */
   discarded?: { at: Date; by: Binary | null } | null;
-  /** Absent while no alert is of it. Only the monitoring writes it (`keepAlerts`), without moving the version. */
-  alerts?: { connectionIds: Binary[]; services: { name: string; since: Date }[]; total: number; active: number; firstFiredAt: Date; lastRecoveredAt: Date | null };
+  /** Absent while no alert is of it. Written beside the bulletin (`keepAlerts`), without moving its version; `ignored`: absent on those kept before a component could be ignored. */
+  alerts?: { connectionIds: Binary[]; services: { name: string; since: Date }[]; total: number; active: number; firstFiredAt: Date; lastRecoveredAt: Date | null; ignored?: Binary[] };
 }
 
 const STAGES = ['INVESTIGATING', 'IDENTIFIED', 'MONITORING', 'RESOLVED', 'SCHEDULED', 'IN_PROGRESS', 'FINISHED'];
@@ -48,6 +48,7 @@ const alerts = new Schema(
     active: { type: Number, required: true },
     firstFiredAt: { type: Date, required: true },
     lastRecoveredAt: hour,
+    ignored: { type: [{ type: Schema.Types.UUID }], required: false, default: undefined },
   },
   { _id: false },
 );

@@ -56,6 +56,7 @@ import {
 } from './application/service-catalog-administration.js';
 import type { ServiceCatalogDeps } from './application/service-catalog-administration.js';
 import { ServiceCatalogPolicy } from './application/service-catalog.policy.js';
+import { IgnoreSuggestedComponent } from './application/suggested-components.js';
 import { BulletinsStoreModule } from './bulletins-store.module.js';
 import {
   BULLETIN_AGENT_NAMES,
@@ -169,7 +170,7 @@ class BulletinsHandlerRegistration implements OnModuleInit {
     ...[GetServiceCatalog, CreateComponentGroup, UpdateComponentGroup, DeleteComponentGroup, ReorderComponentGroups].map((type) => useCase<unknown>(type)),
     ...[CreateServiceComponent, UpdateServiceComponent, DeleteServiceComponent, ReorderServiceComponents, ForgetWidget].map((type) => useCase<unknown>(type)),
     ...[ListBulletins, ListPastBulletins, GetBulletin, CreateBulletinDraft, ChangeBulletinDraft, DiscardBulletinDraft].map((type) => bulletinUseCase<unknown>(type)),
-    ...[PublishBulletin, PostBulletinUpdate, CorrectBulletinUpdate, ChangeBulletin, ListBulletinCompanies, ListAffectedCustomers, ForgetAffected].map((type) => bulletinUseCase<unknown>(type)),
+    ...[PublishBulletin, PostBulletinUpdate, CorrectBulletinUpdate, ChangeBulletin, IgnoreSuggestedComponent, ListBulletinCompanies, ListAffectedCustomers, ForgetAffected].map((type) => bulletinUseCase<unknown>(type)),
     {
       provide: ListCustomerBulletins,
       useFactory: (reader: BulletinReader, catalogs: ServiceCatalogRepository, customers: BulletinCustomers, clock: Clock) => new ListCustomerBulletins({ reader, catalogs, customers, clock }),

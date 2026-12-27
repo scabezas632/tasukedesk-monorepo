@@ -48,5 +48,6 @@ describe('the Mongo store of the alerts of the monitoring', () => {
     };
     expect(await usedBy(() => alerts.latest(connectionId, '3'.padStart(64, '0')))).toEqual(['tenantId connectionId alert.hash _id']);
     expect(await usedBy(() => alerts.of(incidentOf(3), 100))).toEqual(['tenantId bulletinId _id']);
+    expect(await usedBy(() => alerts.activeServices(incidentOf(3)))).toEqual(['tenantId bulletinId _id']);
   });
 });

@@ -47,7 +47,7 @@ export function bulletinStoreContract(make: () => Promise<BulletinStoreHarness>)
     return bulletin;
   };
   const prepared = (...componentIds: string[]) => Bulletin.prepare({ componentIds, nameOf: () => 'Ingreso', startedAt: clock.now() }, ctx());
-  const alerts = (over: Partial<IncidentAlerts> = {}): IncidentAlerts => ({ connectionIds: [NOTHING], services: [{ name: 'auth-api', since: clock.now() }], total: 2, active: 1, firstFiredAt: clock.now(), lastRecoveredAt: null, ...over });
+  const alerts = (over: Partial<IncidentAlerts> = {}): IncidentAlerts => ({ connectionIds: [NOTHING], services: [{ name: 'auth-api', since: clock.now() }], total: 2, active: 1, firstFiredAt: clock.now(), lastRecoveredAt: null, ignored: [], ...over });
   const later = (hours: number) => new Date(clock.now().getTime() + hours * HOUR);
   const maintenance = (schedule: Schedule = { startsAt: later(24), endsAt: later(25), visibleFrom: later(12) }) =>
     Bulletin.draft({ kind: 'MAINTENANCE', title: 'Mantención de documentos', components: [{ componentId: LOGIN }], audience, schedule, text: 'Vamos a ampliar el espacio.' }, known, ctx()).unwrap();
@@ -167,7 +167,7 @@ export function bulletinStoreContract(make: () => Promise<BulletinStoreHarness>)
     await store.save(bulletin);
     const read = (await store.findById(bulletin.id)).unwrap();
     expect((await store.findAlerted(bulletin.id)).unwrap().alerts).toBeNull();
-    const [first, second] = [alerts(), alerts({ active: 0, lastRecoveredAt: later(1) })];
+    const [first, second] = [alerts(), alerts({ active: 0, lastRecoveredAt: later(1), ignored: [LOGIN, NOTHING] })];
     for (const known of [first, second]) {
       await store.keepAlerts(bulletin.id, known);
       expect((await store.findAlerted(bulletin.id)).unwrap()).toEqual({ bulletin: read, alerts: known });

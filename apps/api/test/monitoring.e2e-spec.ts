@@ -524,6 +524,7 @@ describe('the monitoring through the app: /v1/monitoring', () => {
       expect(alerts).toEqual({
         ...known,
         services: [{ id: some, name: 'canary-auth', componentIds: [login.id], since: at }, { id: some, name: 'canary-sync', componentIds: [], since: at }],
+        suggestions: [],
         latest: [{ id: some, source: 'Canary relic', identifier: 'canary-issue', services: named, firstFiredAt: at, lastFiredAt: at, times: 1, recoveredAt: null }],
       });
       expect(await outcomes()).toEqual([{ did: 'DRAFTED', bulletin: { id, title: 'Problemas en Ingreso', components: 1 }, left: null }]);
@@ -531,6 +532,35 @@ describe('the monitoring through the app: /v1/monitoring', () => {
       await finish(id, version, login.id);
       const shown = JSON.stringify((await w.as(w.http.get('/v1/me/bulletins'), await w.customer()).expect(200)).body);
       expect([shown.includes('No se puede ingresar'), /canary/i.test(shown)]).toEqual([true, false]);
+    });
+
+    it('suggests what another alert brings to a published incident, until who publishes says that it is not part of it, and to watch it once all recovered', async () => {
+      const [login, app] = await components('Ingreso', 'App Onsite');
+      await add(['ibuilder-auth'], [login.id]).expect(204);
+      await add(['onsite-gateway'], [login.id, app.id]).expect(204);
+      const { id: connectionId, key } = await connect();
+      const second = (signal: string, services: string[]) => ({ ...said(signal, services), externalId: 'issue-2' });
+      await send(key, said('fired', ['ibuilder-auth'])).expect(202);
+      await work();
+      const { id, version } = (await drafts())[0]!;
+      await finish(id, version, login.id);
+      const since = w.clock.now().toISOString();
+      await send(key, second('fired', ['onsite-gateway'])).expect(202);
+      await work();
+      const suggested = async () => (await read(id, w.agent(w.ada))).alerts?.suggestions;
+      expect(await suggested()).toEqual([{ componentId: app.id, services: { names: ['onsite-gateway'], more: 0 }, since }]);
+
+      const ignore = (who: Headers, componentId = app.id) => w.as(w.http.put(`/v1/bulletins/${id}/ignored-components/${componentId}`), who);
+      expect(w.problem(await ignore(w.agent(w.ada)).expect(403)).code).toBe('BULLETIN_NOT_ALLOWED');
+      for (const nothing of [connectionId, 'not-an-id']) expect(w.problem(await ignore(publisher, nothing).expect(404)).code).toBe('SERVICE_COMPONENT_NOT_FOUND');
+      await ignore(publisher).expect(204);
+      expect([await suggested(), (await read(id)).version]).toEqual([[], version + 2]);
+
+      for (const message of [said('closed', []), second('closed', [])]) await send(key, message).expect(202);
+      await work();
+      const { items } = monitoringSignalPageSchema.parse((await w.as(w.http.get(`${connections}/${connectionId}/signals`), publisher).expect(200)).body);
+      expect(items.slice(0, 2).map(({ outcome }) => [outcome?.did, outcome?.left])).toEqual([['SUGGESTED_MONITORING', 0], ['RECOVERED', 1]]);
+      expect(await read(id)).toMatchObject({ stage: 'INVESTIGATING', version: version + 2 });
     });
 
     it('discards by itself the draft of one that recovered a day ago, and keeps it in the history', async () => {

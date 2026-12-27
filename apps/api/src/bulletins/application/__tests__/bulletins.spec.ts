@@ -22,6 +22,7 @@ import { withFiring, withRecovery } from '../../domain/incident-alerts.js';
 import { MonitoredService } from '../../domain/monitored-service.js';
 import { firstFired } from '../../domain/monitoring-alert.js';
 import type { MonitoringAlert } from '../../domain/monitoring-alert.js';
+import { ServiceComponentNotFoundError } from '../../domain/service-catalog.errors.js';
 import { ChangeBulletinDraft, ChangeBulletin, CorrectBulletinUpdate, CreateBulletinDraft, DiscardBulletinDraft, PostBulletinUpdate, PublishBulletin } from '../bulletin-writing.js';
 import type { BulletinWritingDeps } from '../bulletin-writing.js';
 import { GetBulletin, ListBulletinCompanies, ListBulletins, ListPastBulletins } from '../bulletin-reading.js';
@@ -31,6 +32,7 @@ import { GetServiceCatalog } from '../get-service-catalog.js';
 import { CreateComponentGroup, CreateServiceComponent, DeleteComponentGroup, DeleteServiceComponent } from '../service-catalog-administration.js';
 import type { ServiceCatalogDeps } from '../service-catalog-administration.js';
 import { ServiceCatalogPolicy } from '../service-catalog.policy.js';
+import { IgnoreSuggestedComponent } from '../suggested-components.js';
 
 const DESK = '00000000-0000-7000-8000-0000000000aa';
 const OTHER_SYSTEM = '00000000-0000-7000-8000-0000000000ab';
@@ -121,7 +123,7 @@ describe('the bulletins of an organization (ADR-0173 §2, §3, §9)', () => {
       (await Promise.all(answers)).map((answer) => !(answer.isErr() && answer.unwrapErr() instanceof BulletinNotAllowedError));
     return {
       read: await allowed([new ListBulletins(deps).execute({ actor }), new ListPastBulletins(deps).execute({ actor, state: 'CLOSED' }), new ListPastBulletins(deps).execute({ actor, state: 'DISCARDED' }), new GetBulletin(deps).execute(target)]),
-      draft: await allowed([new ListBulletinCompanies(deps).execute({ actor }), new CreateBulletinDraft(deps).execute({ actor, draft: draft() }), new ChangeBulletinDraft(deps).execute({ ...target, draft: draft() }), new DiscardBulletinDraft(deps).execute(target)]),
+      draft: await allowed([new ListBulletinCompanies(deps).execute({ actor }), new CreateBulletinDraft(deps).execute({ actor, draft: draft() }), new ChangeBulletinDraft(deps).execute({ ...target, draft: draft() }), new DiscardBulletinDraft(deps).execute(target), new IgnoreSuggestedComponent(deps).execute({ ...target, componentId: NOTHING })]),
       publish: await allowed([
         new PublishBulletin(deps).execute(target),
         new PostBulletinUpdate(deps).execute({ ...target, update: { stage: 'IDENTIFIED', text: 'x' } }),
@@ -143,7 +145,7 @@ describe('the bulletins of an organization (ADR-0173 §2, §3, §9)', () => {
     ['customer', contact, [false, false, false]],
     ['API key', service, [false, false, false]],
   ] as const)('lets a %s do its part only', async (_, actor, [read, write, tell]) => {
-    expect(await verdicts(actor)).toEqual({ read: Array(4).fill(read), draft: Array(4).fill(write), publish: Array(4).fill(tell) });
+    expect(await verdicts(actor)).toEqual({ read: Array(4).fill(read), draft: Array(5).fill(write), publish: Array(4).fill(tell) });
   });
 
   it('takes a draft from an agent to the customers by the hand of a Publicador', async () => {
@@ -265,6 +267,105 @@ describe('the bulletins of an organization (ADR-0173 §2, §3, §9)', () => {
         { id: known.id, name: 'auth-api', componentIds: [login], since: before },
         ...['b', 'c', 'd', 'e'].map((name) => ({ id: null, name, componentIds: [], since: clock.now() })),
       ]);
+    });
+
+    describe('bring other components', () => {
+      const affects = async (name: string, ...componentIds: string[]): Promise<void> => void (await services.save(MonitoredService.add({ name, componentIds }, () => true, ctx()).unwrap())).unwrap();
+      const suggested = async (id: string) => (await get(id)).alerts?.suggestions.map(({ componentId }) => componentId);
+      const ignore = (bulletinId: string, componentId: string, actor = publisher) => new IgnoreSuggestedComponent(deps).execute({ actor, bulletinId, componentId });
+      const say = async (id: string, components: IncidentDescription['components']) => {
+        const { version, publishedAt } = await get(id);
+        const command = { actor: publisher, bulletinId: id, version };
+        (publishedAt === null ? await new ChangeBulletinDraft(deps).execute({ ...command, draft: draft({ components }) }) : await new ChangeBulletin(deps).execute({ ...command, description: draft({ components }) })).unwrap();
+      };
+      const both = (): IncidentDescription['components'] => [{ componentId: login, impact: 'DOWN' }, { componentId: upload, impact: 'DEGRADED' }];
+
+      beforeEach(async () => {
+        await affects('auth-api', login);
+        await affects('docs-api', upload);
+      });
+
+      it('which are suggested while one of the alerts that bring them is active, since the first of those', async () => {
+        const [id, since] = [await publish(), clock.now()];
+        const first = await fires(id, ['auth-api', 'Docs-API']);
+        clock.advance({ minutes: 5 });
+        await affects('files-api', upload);
+        const second = await fires(id, ['files-api', 'docs-api'], { identifier: 'issue-2' });
+        expect((await get(id)).alerts?.suggestions).toEqual([{ componentId: upload, services: few('Docs-API', 'files-api'), since }]);
+        await recovers(first);
+        expect((await get(id)).alerts?.suggestions).toEqual([{ componentId: upload, services: few('docs-api', 'files-api'), since: clock.now() }]);
+        await recovers(second);
+        expect(await suggested(id)).toEqual([]);
+      });
+
+      it('which are not suggested once it names them, once they are archived, nor when it is over', async () => {
+        const { componentId: old } = (await new CreateServiceComponent(catalogDeps).execute({ actor: admin, name: 'Antiguo', groupId: group })).unwrap();
+        await create({ components: [{ componentId: old, impact: 'DOWN' }] });
+        await affects('old-api', old);
+        const [named, over, discarded] = [await publish({ components: both() }), await publish(), await create()];
+        for (const id of [named, over, discarded]) await fires(id, ['docs-api', 'old-api']);
+        expect([await suggested(named), await suggested(over), await suggested(discarded)]).toEqual([[old], [upload, old], [upload, old]]);
+        (await new DeleteServiceComponent(catalogDeps).execute({ actor: admin, componentId: old })).unwrap(); // it is archived
+        expect([await suggested(named), await suggested(over)]).toEqual([[], [upload]]);
+        (await resolve(over)).unwrap();
+        (await new DiscardBulletinDraft(deps).execute({ actor: publisher, bulletinId: discarded, version: 1 })).unwrap();
+        expect([await suggested(over), await suggested(discarded)]).toEqual([[], []]);
+      });
+
+      it('until somebody says that they are not part of it, which moves no version and is no news', async () => {
+        const id = await publish();
+        await fires(id, ['docs-api']);
+        const [{ version }, told] = [await get(id), store.outbox.length];
+        for (let twice = 0; twice < 2; twice += 1) expect((await ignore(id.toUpperCase(), upload.toUpperCase())).isOk()).toBe(true);
+        expect([await suggested(id), (await get(id)).version, store.outbox.length]).toEqual([[], version, told]);
+        await fires(id, ['docs-api'], { identifier: 'issue-2' });
+        expect(await suggested(id)).toEqual([]);
+      });
+
+      it('and whoever writes a draft says it of a draft, but only who publishes says it of what the customers see', async () => {
+        const [mine, open] = [await create(), await publish()];
+        for (const id of [mine, open]) await fires(id, ['docs-api']);
+        expect([(await ignore(mine, upload, inDesk('AGENT'))).isOk(), (await ignore(open, upload, inDesk('AGENT'))).unwrapErr()]).toEqual([true, expect.any(BulletinNotAllowedError)]);
+        expect([await suggested(mine), await suggested(open)]).toEqual([[], [upload]]);
+      });
+
+      it('and nothing is kept of a component that it names or that none of them brings, nor of a bulletin that is over or has none', async () => {
+        const [open, over, calm] = [await publish(), await publish(), await publish()];
+        for (const id of [open, over]) await fires(id, ['auth-api', 'docs-api']);
+        (await resolve(over)).unwrap();
+        const { componentId: other } = (await new CreateServiceComponent(catalogDeps).execute({ actor: admin, name: 'Informes', groupId: group })).unwrap();
+        const kept = async () => [...(await store.alertsOf([open, over, calm])).values()].map(({ ignored }) => ignored);
+        for (const [id, componentId] of [[open, login], [open, other], [over, upload], [calm, upload]] as const) expect((await ignore(id, componentId)).isOk()).toBe(true);
+        expect(await kept()).toEqual([[], []]);
+      });
+
+      it('and it is said of a bulletin and of a component that exist, one that was archived too', async () => {
+        const id = await publish();
+        await fires(id, ['docs-api']);
+        for (const other of [NOTHING, 'not-an-id']) expect([(await ignore(other, upload)).unwrapErr(), (await ignore(id, other)).unwrapErr()]).toEqual([expect.any(BulletinNotFoundError), expect.any(ServiceComponentNotFoundError)]);
+        await create({ components: [{ componentId: upload, impact: 'DOWN' }] });
+        (await new DeleteServiceComponent(catalogDeps).execute({ actor: admin, componentId: upload })).unwrap(); // it is archived
+        expect((await ignore(id, upload)).isOk()).toBe(true);
+      });
+
+      // Whoever takes it out has just said it.
+      it.each([['a draft', () => create({ components: both() })], ['a published one', () => publish({ components: both() })]])('and taking one out of %s says the same, while its alert is active', async (_, make) => {
+        const id = await make();
+        const alert = await fires(id, ['docs-api']);
+        await say(id, both().slice(0, 1));
+        expect(await suggested(id)).toEqual([]);
+        await say(id, both());
+        await recovers(alert);
+        expect((await store.alertsOf([id])).get(id)?.ignored).toEqual([upload]);
+      });
+
+      it('and taking out one that recovered does not: it may fail again', async () => {
+        const id = await publish({ components: both() });
+        await recovers(await fires(id, ['docs-api']));
+        await say(id, both().slice(0, 1));
+        await fires(id, ['docs-api'], { identifier: 'issue-2' });
+        expect(await suggested(id)).toEqual([upload]);
+      });
     });
 
     it('shows the last 100 one by one in its page, the newest first, with the identifier its tool gave each', async () => {

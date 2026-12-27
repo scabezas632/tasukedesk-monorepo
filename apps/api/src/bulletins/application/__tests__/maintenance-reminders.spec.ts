@@ -3,6 +3,8 @@ import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { InMemoryBulletinCompanies } from '../../../../test/in-memory/in-memory-bulletin-companies.js';
 import { InMemoryBulletinStore } from '../../../../test/in-memory/in-memory-bulletin.store.js';
+import { InMemoryMonitoredServiceStore } from '../../../../test/in-memory/in-memory-monitored-service.store.js';
+import { InMemoryMonitoringAlertStore } from '../../../../test/in-memory/in-memory-monitoring-alert.store.js';
 import { InMemoryScheduler } from '../../../../test/in-memory/in-memory-scheduler.js';
 import { InMemoryServiceCatalogRepository } from '../../../../test/in-memory/in-memory-service-catalog.repository.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
@@ -40,7 +42,8 @@ describe('the reminders of a maintenance', () => {
     const contexts = new DefaultDomainContextFactory(clock, ids);
     scheduler = new InMemoryScheduler(ids);
     const shared = { bulletins: new InMemoryBulletinStore(), catalogs: new InMemoryServiceCatalogRepository(), unitOfWork: new InMemoryUnitOfWork(), contexts };
-    deps = { ...shared, alerted: shared.bulletins, companies: new InMemoryBulletinCompanies(), policy: new BulletinPolicy(), scheduler };
+    const monitoring = { alerted: shared.bulletins, alerts: new InMemoryMonitoringAlertStore(), services: new InMemoryMonitoredServiceStore() };
+    deps = { ...shared, ...monitoring, companies: new InMemoryBulletinCompanies(), policy: new BulletinPolicy(), scheduler };
     const catalog = new CreateServiceComponent({ ...shared, widgets: new InMemoryWidgetDirectory([]), policy: new ServiceCatalogPolicy() });
     component = (await catalog.execute({ actor: { ...actor, tenantAdmin: true }, name: 'Documentos' })).unwrap().componentId;
     publishers = [ADA, GRACE];

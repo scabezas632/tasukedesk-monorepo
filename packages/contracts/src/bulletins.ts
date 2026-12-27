@@ -154,13 +154,16 @@ export const bulletinAlertsSummarySchema = z.object({ ...alertsFields, services:
 export type BulletinAlertsSummary = z.infer<typeof bulletinAlertsSummarySchema>;
 /**
  * `services`: all those its alerts name, in the order they came, each since the first alert that named it. `id`: the one it has in the services of the monitoring, `null` when it
- * is not there any more; `componentIds`: what a customer notices when it fails, of what is still offered; empty while nobody said it. `latest`: the last 100 alerts, the newest
- * first; `source` is its connection, by name, and `identifier` the one its tool gave it. All of it is somebody else's text: show it as plain text.
+ * is not there any more; `componentIds`: what a customer notices when it fails, of what is still offered; empty while nobody said it. `suggestions`: the components that its
+ * active alerts bring and it does not name, each with the services that bring it and since when, for a person to add or to ignore (`PUT .../ignored-components/:componentId`);
+ * none once it is over. `latest`: the last 100 alerts, the newest first; `source` is its connection, by name, and `identifier` the one its tool gave it. All of it is somebody
+ * else's text: show it as plain text.
  */
 export const bulletinAlertsSchema = z
   .object({
     ...alertsFields,
     services: z.array(z.object({ id: id.nullable(), name: z.string(), componentIds: z.array(id), since: instant })),
+    suggestions: z.array(z.object({ componentId: id, services: fewNamesSchema, since: instant })),
     latest: z.array(
       z.object({ id, source: z.string().nullable(), identifier: z.string(), services: fewNamesSchema, firstFiredAt: instant, lastFiredAt: instant, times: z.int(), recoveredAt: instant.nullable() }),
     ),

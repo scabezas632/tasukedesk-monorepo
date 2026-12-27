@@ -37,13 +37,14 @@ const stateOf = ({ publishedAt, closedAt, discarded }: BulletinSnapshot): Bullet
   return closedAt === null ? 'OPEN' : 'CLOSED';
 };
 
-const alertsOf = ({ connectionIds, services, total, active, firstFiredAt, lastRecoveredAt }: NonNullable<BulletinDoc['alerts']>): IncidentAlerts => ({
+const alertsOf = ({ connectionIds, services, total, active, firstFiredAt, lastRecoveredAt, ignored = [] }: NonNullable<BulletinDoc['alerts']>): IncidentAlerts => ({
   connectionIds: connectionIds.map(fromBinary),
   services: services.map(({ name, since }) => ({ name, since })),
   total,
   active,
   firstFiredAt,
   lastRecoveredAt,
+  ignored: ignored.map(fromBinary),
 });
 
 const componentsOf = ({ components }: Pick<BulletinSnapshot, 'components'>): BulletinDoc['components'] => components.map((c) => ({ componentId: toBinary(c.componentId), impact: c.impact }));
@@ -110,8 +111,8 @@ export class MongoBulletinStore implements BulletinRepository, BulletinReader, A
     return doc === null ? None : Some({ bulletin: Bulletin.fromSnapshot(snapshotOf(doc)), alerts: doc.alerts === undefined ? null : alertsOf(doc.alerts) });
   }
 
-  async keepAlerts(bulletinId: string, { connectionIds, services, ...known }: IncidentAlerts): Promise<void> {
-    const alerts = { connectionIds: connectionIds.map(toBinary), services: services.map((service) => ({ ...service })), ...known };
+  async keepAlerts(bulletinId: string, { connectionIds, services, ignored, ...known }: IncidentAlerts): Promise<void> {
+    const alerts = { connectionIds: connectionIds.map(toBinary), services: services.map((service) => ({ ...service })), ignored: ignored.map(toBinary), ...known };
     await this.bulletins.updateOne({ _id: toBinary(bulletinId) }, { $set: { alerts } });
   }
 

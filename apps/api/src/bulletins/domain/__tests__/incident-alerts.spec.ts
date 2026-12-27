@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { beginsToFail, discardsAt, incidentOf, recoveredSince, withFiring, withRecovery } from '../incident-alerts.js';
+import { beginsToFail, discardsAt, incidentOf, recoveredSince, servicesOf, withFiring, withIgnored, withRecovery } from '../incident-alerts.js';
 import type { OpenIncident } from '../incident-alerts.js';
 import { MAX_ALERT_SERVICES } from '../monitoring-alert.js';
 import type { Firing } from '../monitoring-alert.js';
@@ -13,7 +13,7 @@ describe('what is known of the alerts of an incident (ADR-0173 §6)', () => {
   const one = withFiring(null, firing(['auth-api']), 'NEW');
 
   it('begins with the first one', () => {
-    expect(one).toEqual({ connectionIds: [NEW_RELIC], services: [{ name: 'auth-api', since: START }], total: 1, active: 1, firstFiredAt: START, lastRecoveredAt: null });
+    expect(one).toEqual({ connectionIds: [NEW_RELIC], services: [{ name: 'auth-api', since: START }], total: 1, active: 1, firstFiredAt: START, lastRecoveredAt: null, ignored: [] });
   });
 
   it('adds another with what it brings: its connection and its services, each since its first alert', () => {
@@ -28,6 +28,18 @@ describe('what is known of the alerts of an incident (ADR-0173 §6)', () => {
     expect(withFiring(calm, firing(['auth-api'], 20), 'RECOVERED')).toEqual({ ...one, active: 1, lastRecoveredAt: after(8) });
     expect([one, calm].map(recoveredSince)).toEqual([null, after(8)]);
     expect([one, calm].map(discardsAt)).toEqual([null, after(8 + 24 * 60)]);
+  });
+
+  it('remembers the components that a person said it does not affect, whatever its alerts do later', () => {
+    const [login, onsite] = ['019a0000-0000-7000-8000-0000000000c1', '019a0000-0000-7000-8000-0000000000c2'];
+    const left = withIgnored(withIgnored(one, [onsite]), [login, onsite]);
+    expect(left).toEqual({ ...one, ignored: [onsite, login] });
+    expect(withFiring(withRecovery(left, after(8)), firing(['auth-api'], 20), 'RECOVERED').ignored).toEqual([onsite, login]);
+  });
+
+  it('names a service once, since the first time it was named and in that order, whatever its case', () => {
+    const named = [{ name: 'sessions', since: after(5) }, { name: 'Auth-API', since: after(9) }, { name: 'reports', since: START }, { name: 'auth-api', since: START }];
+    expect(servicesOf(named)).toEqual([{ name: 'auth-api', since: START }, { name: 'reports', since: START }, { name: 'sessions', since: after(5) }]);
   });
 
   it('keeps the first services when they never end', () => {

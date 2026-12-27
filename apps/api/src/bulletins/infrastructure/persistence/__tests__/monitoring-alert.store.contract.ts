@@ -52,9 +52,21 @@ export function monitoringAlertStoreContract(make: () => Promise<MonitoringAlert
     expect([await alerts.of(INCIDENT, 10), await alerts.of(INCIDENT, 2)]).toEqual([[third, second, first], [third, second]]);
   });
 
+  it('answers the services that the active ones of an incident name, each once and since the first of those, the oldest first', async () => {
+    const alerts = await fresh();
+    const at = clock.now();
+    const alert = (hash: string, services: readonly string[], incident = INCIDENT) => firstFired(firing({ alert: { hash: hash.repeat(32), shown: hash }, services }), incident, ctx());
+    await alerts.keep({ ...alert('c1', ['recovered-api', 'auth-api']), recoveredAt: clock.now() });
+    const first = alert('c2', ['sessions', 'Auth-API']);
+    clock.advance({ minutes: 5 });
+    for (const other of [alert('c3', ['auth-api', 'billing-api']), first, alert('c4', ['another-api'], ANOTHER)]) await alerts.keep(other);
+    expect(await alerts.activeServices(INCIDENT)).toEqual([{ name: 'Auth-API', since: at }, { name: 'sessions', since: at }, { name: 'billing-api', since: clock.now() }]);
+    expect(await alerts.activeServices(ONE)).toEqual([]);
+  });
+
   it('shows nothing of them to another organization', async () => {
     const alerts = await fresh();
     await alerts.keep(firstFired(firing(), INCIDENT, ctx()));
-    await inTenant(OTHER_TENANT_ID, async () => expect([(await alerts.latest(ONE, HASH)).isNone(), await alerts.of(INCIDENT, 10)]).toEqual([true, []]));
+    await inTenant(OTHER_TENANT_ID, async () => expect([(await alerts.latest(ONE, HASH)).isNone(), await alerts.of(INCIDENT, 10), await alerts.activeServices(INCIDENT)]).toEqual([true, [], []]));
   });
 }

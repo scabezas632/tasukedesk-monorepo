@@ -3,6 +3,8 @@ import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence
 import { None, Some } from '../../../shared/kernel/result.js';
 import type { Option } from '../../../shared/kernel/result.js';
 import type { MonitoringAlerts } from '../../application/ports/monitoring-alerts.js';
+import { servicesOf } from '../../domain/incident-alerts.js';
+import type { AlertedService } from '../../domain/incident-alerts.js';
 import type { MonitoringAlert } from '../../domain/monitoring-alert.js';
 import type { MonitoringAlertDoc } from './monitoring-alert.schema.js';
 
@@ -18,7 +20,7 @@ const toAlert = ({ _id, connectionId, alert, bulletinId, services, firstFiredAt,
   recoveredAt,
 });
 
-/** The alerts of the incidents (ADR-0173 §6). Every reading goes through the model, so it joins the unit of work of the signal that asks. */
+/** The alerts of the incidents (ADR-0173 §6). What a signal reads goes through the model, so it joins its unit of work. */
 export class MongoMonitoringAlertStore implements MonitoringAlerts {
   constructor(private readonly alerts: TenantScopedCollection<MonitoringAlertDoc>) {}
 
@@ -34,5 +36,11 @@ export class MongoMonitoringAlertStore implements MonitoringAlerts {
 
   async of(bulletinId: string, limit: number): Promise<readonly MonitoringAlert[]> {
     return (await this.alerts.find({ bulletinId: toBinary(bulletinId) }, { sort: { _id: -1 }, limit })).map(toAlert);
+  }
+
+  async activeServices(bulletinId: string): Promise<readonly AlertedService[]> {
+    const active = { bulletinId: toBinary(bulletinId), recoveredAt: null };
+    const named = await this.alerts.driver.aggregate<{ _id: string; since: Date }>(active, [{ $unwind: '$services' }, { $group: { _id: '$services', since: { $min: '$firstFiredAt' } } }]);
+    return servicesOf(named.map(({ _id: name, since }) => ({ name, since })));
   }
 }

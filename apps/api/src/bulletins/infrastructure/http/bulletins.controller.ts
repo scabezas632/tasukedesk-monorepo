@@ -49,6 +49,7 @@ import { GetBulletin, ListBulletinCompanies, ListBulletins, ListPastBulletins } 
 import type { BulletinRow, BulletinUpdateView } from '../../application/bulletin-reading.js';
 import { ChangeBulletin, ChangeBulletinDraft, CorrectBulletinUpdate, CreateBulletinDraft, DiscardBulletinDraft, PostBulletinUpdate, PublishBulletin } from '../../application/bulletin-writing.js';
 import type { PastBulletins } from '../../application/ports/bulletin.reader.js';
+import { IgnoreSuggestedComponent } from '../../application/suggested-components.js';
 import type { BulletinDraftInput } from '../../domain/bulletin.js';
 import type { FewNames } from '../../domain/few-names.js';
 import type { Schedule } from '../../domain/schedule.js';
@@ -58,6 +59,8 @@ const bulletinPath = z.object({ id: z.string().min(1).max(100) });
 type BulletinPath = z.infer<typeof bulletinPath>;
 const updatePath = z.object({ id: z.string().min(1).max(100), updateId: z.string().min(1).max(100) });
 type UpdatePath = z.infer<typeof updatePath>;
+const ignoredPath = z.object({ id: z.string().min(1).max(100), componentId: z.string().min(1).max(100) });
+type IgnoredPath = z.infer<typeof ignoredPath>;
 
 const written = (instant: Date | null): string | null => instant?.toISOString() ?? null;
 const instant = (text: string | null): Date | null => (text === null ? null : new Date(text));
@@ -70,9 +73,10 @@ const knownAlertsOf = ({ sources, firstFiredAt, recoveredAt, discardsAt, ...coun
   ...{ firstFiredAt: firstFiredAt.toISOString(), recoveredAt: written(recoveredAt), discardsAt: written(discardsAt) },
 });
 const alertsSummaryOf = ({ services, ...known }: BulletinAlertsRow): BulletinAlertsSummary => ({ ...knownAlertsOf(known), services: namesOf(services) });
-const alertsOf = ({ services, latest, ...known }: BulletinAlertsView): BulletinAlerts => ({
+const alertsOf = ({ services, suggestions, latest, ...known }: BulletinAlertsView): BulletinAlerts => ({
   ...knownAlertsOf(known),
   services: services.map(({ componentIds, since, ...service }) => ({ ...service, componentIds: [...componentIds], since: since.toISOString() })),
+  suggestions: suggestions.map(({ componentId, services: named, since }) => ({ componentId, services: namesOf(named), since: since.toISOString() })),
   latest: latest.map(({ services: named, firstFiredAt, lastFiredAt, recoveredAt, ...alert }) => ({
     ...{ ...alert, services: namesOf(named) },
     ...{ firstFiredAt: firstFiredAt.toISOString(), lastFiredAt: lastFiredAt.toISOString(), recoveredAt: written(recoveredAt) },
@@ -113,6 +117,7 @@ export class BulletinsController {
     private readonly changeBulletin: ChangeBulletin,
     private readonly postUpdate: PostBulletinUpdate,
     private readonly correctUpdate: CorrectBulletinUpdate,
+    private readonly ignoreComponent: IgnoreSuggestedComponent,
     private readonly listCompanies: ListBulletinCompanies,
     private readonly listAffected: ListAffectedCustomers,
   ) {}
@@ -246,6 +251,18 @@ export class BulletinsController {
   @ApiProblems(401, 403, 404, 409, 422, 500)
   async correct(@Param({ schema: updatePath }) path: UpdatePath, @Body({ schema: correctBulletinUpdateRequestSchema }) body: CorrectBulletinUpdateRequest, @CurrentActor() actor: AgentActorRef): Promise<BulletinSaved> {
     return orProblem(await this.correctUpdate.execute({ actor, bulletinId: path.id, updateId: path.updateId, version: body.expectedVersion, text: body.text }));
+  }
+
+  /**
+   * Its alerts bring a component that is not part of it: they do not suggest it again. What the bulletin says stays as it was. Of a published one, a Publicador or the administrator
+   * only. 404 `SERVICE_COMPONENT_NOT_FOUND` for what is not a component of the organization.
+   */
+  @Put(':id/ignored-components/:componentId')
+  @HttpCode(204)
+  @ApiNoContent({ description: 'The component is not suggested again' })
+  @ApiProblems(401, 403, 404, 500)
+  async ignore(@Param({ schema: ignoredPath }) path: IgnoredPath, @CurrentActor() actor: AgentActorRef): Promise<void> {
+    orProblem(await this.ignoreComponent.execute({ actor, bulletinId: path.id, componentId: path.componentId }));
   }
 
   private async pastPage(actor: AgentActorRef, state: PastBulletins, query: BulletinPageQuery): Promise<BulletinPage> {

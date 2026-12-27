@@ -4,6 +4,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
 import { InMemoryBulletinCompanies } from '../../../../../test/in-memory/in-memory-bulletin-companies.js';
+import { InMemoryMonitoredServiceStore } from '../../../../../test/in-memory/in-memory-monitored-service.store.js';
+import { InMemoryMonitoringAlertStore } from '../../../../../test/in-memory/in-memory-monitoring-alert.store.js';
 import { InMemoryScheduler } from '../../../../../test/in-memory/in-memory-scheduler.js';
 import { openTestDatabase } from '../../../../../test/support/mongo.js';
 import type { TestDatabase } from '../../../../../test/support/mongo.js';
@@ -52,15 +54,29 @@ describe('MongoBulletinStore', () => {
     await db.close();
   });
 
+  const reset = async () => void (await Promise.all([docs.deleteMany({}), outbox.deleteMany({})]));
+
   bulletinStoreContract(() =>
     Promise.resolve({
       store,
-      reset: async () => void (await Promise.all([docs.deleteMany({}), outbox.deleteMany({})])),
+      reset,
       events: async () => (await outbox.find().sort({ occurredAt: 1, _id: 1 }).lean()).map((row) => row.type),
     }),
   );
 
+  it('reads the alerts kept before a component could be ignored', async () => {
+    await reset();
+    const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
+    const bulletin = Bulletin.prepare({ componentIds: [], nameOf: () => undefined, startedAt: new Date(0) }, contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } }));
+    (await store.save(bulletin)).unwrap();
+    const alerts = { connectionIds: [], services: [], total: 1, active: 1, firstFiredAt: new Date(0), lastRecoveredAt: null, ignored: [] };
+    await store.keepAlerts(bulletin.id, alerts);
+    await docs.collection.updateOne({ _id: toBinary(bulletin.id) }, { $unset: { 'alerts.ignored': 1 } });
+    expect((await store.alertsOf([bulletin.id])).get(bulletin.id)).toEqual(alerts);
+  });
+
   it('reads an incident stored before a bulletin said who it is for, when and how many it happened to, as one for every company, and goes on with it', async () => {
+    await reset();
     const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
     const actor = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '019a0000-0000-7000-8000-0000000000f1', tenantAdmin: true, memberships: [], teamIds: [] } as const;
     const ctx = () => contexts.create({ actor });
@@ -85,7 +101,9 @@ describe('MongoBulletinStore', () => {
     await catalogDocs.init();
     const catalogs = new MongoServiceCatalogRepository(scoped(catalogDocs), writer);
     const shared = { bulletins: store, catalogs, widgets: { widgets: () => Promise.resolve([]) }, unitOfWork: transactions, contexts: new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()) };
-    const [writing, administering] = [{ ...shared, alerted: store, companies: new InMemoryBulletinCompanies(), policy: new BulletinPolicy(), scheduler: new InMemoryScheduler(new FakeIdGenerator()) }, { ...shared, policy: new ServiceCatalogPolicy() }];
+    const monitoring = { alerted: store, alerts: new InMemoryMonitoringAlertStore(), services: new InMemoryMonitoredServiceStore() };
+    const writing = { ...shared, ...monitoring, companies: new InMemoryBulletinCompanies(), policy: new BulletinPolicy(), scheduler: new InMemoryScheduler(new FakeIdGenerator()) };
+    const administering = { ...shared, policy: new ServiceCatalogPolicy() };
     const actor = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '019a0000-0000-7000-8000-0000000000f1', tenantAdmin: true, memberships: [], teamIds: [] } as const;
     const component = async (name: string) => (await new CreateServiceComponent(administering).execute({ actor, name })).unwrap().componentId;
     const naming = (componentId: string) => ({ kind: 'INCIDENT' as const, title: 'Falla', components: [{ componentId, impact: 'DOWN' as const }], audience: { kind: 'ALL' as const } });

@@ -8,7 +8,7 @@ import { Bulletin } from '../domain/bulletin.js';
 import type { NameOfComponent } from '../domain/bulletin.js';
 import type { BulletinRepository } from '../domain/bulletin.repository.js';
 import { incidentOf, withFiring, withRecovery } from '../domain/incident-alerts.js';
-import { serviceKey } from '../domain/monitored-service.js';
+import { broughtBy } from '../domain/monitored-service.js';
 import { firedAgain, firstFired, isSilenced } from '../domain/monitoring-alert.js';
 import type { Firing, MonitoringAlert } from '../domain/monitoring-alert.js';
 import type { MonitoringSignal, SignalOutcome } from '../domain/monitoring-signal.js';
@@ -128,8 +128,9 @@ export class ProcessMonitoringSignal {
   /** `alert`: `None` when it is new to the incident. */
   private async add({ bulletin, alerts }: AlertedIncident, alert: Option<MonitoringAlert>, firing: Firing, { componentIds, nameOf }: Affected, ctx: DomainContext): Promise<void> {
     const before = alert.isNone() ? 'NEW' : alert.unwrap().recoveredAt === null ? 'ACTIVE' : 'RECOVERED';
+    const brought = componentIds.filter((id) => alerts?.ignored.includes(id) !== true);
     // As any other change of it: whoever has it open sees what it says now before they save, publish or discard it.
-    if (bulletin.prepareAgain(componentIds, nameOf)) (await this.deps.bulletins.save(bulletin)).unwrap();
+    if (bulletin.prepareAgain(brought, nameOf)) (await this.deps.bulletins.save(bulletin)).unwrap();
     await this.deps.bulletins.keepAlerts(bulletin.id, withFiring(alerts, firing, before));
     await this.deps.alerts.keep(alert.isNone() ? firstFired(firing, bulletin.id, ctx) : firedAgain(alert.unwrap(), firing));
     await planAnnouncing(this.deps.scheduler, { bulletin, alerts }, firing.at);
@@ -139,8 +140,7 @@ export class ProcessMonitoringSignal {
   private async affectedBy(names: readonly string[], tenantId: TenantId): Promise<Affected> {
     const catalog = await this.deps.catalogs.findToName(tenantId);
     const nameOf: NameOfComponent = (id) => (catalog.isSome() && catalog.unwrap().isActive(id) ? catalog.unwrap().describe(id)?.name : undefined);
-    const table = new Map((await this.deps.services.findByNames(names)).map((service) => service.toSnapshot()).map(({ name, componentIds }) => [serviceKey(name), componentIds]));
-    const componentIds = new Set(names.flatMap((name) => table.get(serviceKey(name)) ?? []));
-    return { componentIds: [...componentIds].filter((id) => nameOf(id) !== undefined), nameOf };
+    const brought = broughtBy(names, (await this.deps.services.findByNames(names)).map((service) => service.toSnapshot()));
+    return { componentIds: [...brought.keys()].filter((id) => nameOf(id) !== undefined), nameOf };
   }
 }

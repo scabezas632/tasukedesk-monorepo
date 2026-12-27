@@ -284,6 +284,10 @@ export class Bulletin extends AggregateRoot<string> {
     return copy({ ...this.state, version: this.version });
   }
 
+  get componentIds(): readonly string[] {
+    return this.state.components.map((c) => c.componentId);
+  }
+
   get isOpen(): boolean {
     return this.state.publishedAt !== null && this.state.closedAt === null;
   }

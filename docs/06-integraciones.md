@@ -422,9 +422,9 @@ los servicios de las alertas activas; de uno que se recuperó, los de todas.
 
 | Señal | Qué pasa |
 |---|---|
-| Se disparó | Prepara un incidente en borrador y avisa a quien publica. Si ya hay uno abierto con esos componentes, se suma a él. Mientras nadie guardó el borrador, suma sus componentes y rehace el texto |
+| Se disparó | Prepara un incidente en borrador y avisa a quien publica. Si ya hay uno abierto con esos componentes, se suma a él. Mientras nadie guardó el borrador, agrega sus componentes y rehace el texto; en uno que escribió o publicó una persona, los sugiere |
 | Se disparó otra vez, con el mismo identificador | Se cuenta en el mismo incidente: no crea otro |
-| Se recuperó | Su incidente lo dice. Un borrador que no tiene ninguna alerta activa se descarta solo 24 horas después |
+| Se recuperó | Su incidente lo dice. Con todas recuperadas, uno publicado sugiere «En observación», y un borrador se descarta solo 24 horas después |
 
 Si alguien descarta el borrador, sus alertas no preparan otro hasta que se recuperan y vuelven a fallar, o hasta que pasan 24 horas
 sin repetirse. La página de la conexión muestra qué hizo cada señal.

@@ -1120,6 +1120,10 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
     probe('attacker', 'PUT', `/v1/bulletins/${b.bulletinId}/updates/${b.bulletinUpdateId}`, NOT_FOUND, { expectedVersion: 2, text: 'Hijack' }),
     probe('attacker', 'PUT', `/v1/bulletins/${a.bulletinId}/updates/${b.bulletinUpdateId}`, NOT_FOUND, { expectedVersion: 2, text: 'Hijack' }),
   ],
+  'PUT /v1/bulletins/{id}/ignored-components/{componentId}': (a, b) => [
+    ...[b.bulletinId, b.bulletinDraftId].map((id) => probe('attacker', 'PUT', `/v1/bulletins/${id}/ignored-components/${a.serviceComponentId}`, NOT_FOUND)),
+    probe('attacker', 'PUT', `/v1/bulletins/${a.bulletinId}/ignored-components/${b.serviceComponentId}`, NOT_FOUND),
+  ],
   // ADR-0173 §6: the connections with the monitoring are the organization's own. B's exists, and is nothing in A.
   'GET /v1/monitoring/connections': () => [probe('attacker', 'GET', '/v1/monitoring/connections', 200)],
   'POST /v1/monitoring/connections': () => [probe('attacker', 'POST', '/v1/monitoring/connections', 201, { tool: 'OTHER', name: 'Another tool' })],

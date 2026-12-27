@@ -1007,6 +1007,10 @@ rutas están en [04](04-casos-de-uso.md).
   escribiendo cuando una alerta se repite o se recupera no se le pide que empiece de nuevo.
 - **Lo lee cualquier rol de Desk, con el comunicado** (`BulletinAlerts`): qué conexiones avisaron, qué servicios, cuántas alertas
   siguen activas y las últimas 100 una por una. Lo que lee un cliente se arma del agregado, así que no puede traer nada de esto.
+- **Un componente que trae una alerta y el incidente no nombra, se sugiere** (`suggestions`): mientras esa alerta sigue activa y el
+  incidente abierto o en borrador. Una persona lo agrega o lo ignora (`IgnoreSuggestedComponent`). El ignorado no se vuelve a sugerir
+  en ese incidente, aunque lo traiga otra alerta, y no cambia lo que dice el comunicado ni su versión. Quitar un componente que una
+  alerta activa trae también lo ignora; quitar uno cuya alerta se recuperó no, porque puede volver a fallar.
 - **Mientras nadie guarda ese borrador, sigue al día solo** (`untouched`): suma los componentes de las alertas que llegan y rehace
   el título y el mensaje. Cuando así cambia lo que dice, su versión se mueve: quien lo tenía abierto no guarda, publica ni descarta
   encima de algo que no vio. Desde que una persona lo guarda, ninguna señal cambia lo que escribió.
