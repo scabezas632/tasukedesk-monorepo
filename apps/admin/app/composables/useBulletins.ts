@@ -3,6 +3,7 @@ import type { Ref } from 'vue';
 import type {
   Bulletin,
   BulletinBoard,
+  BulletinCompany,
   ChangeBulletinRequest,
   CorrectBulletinUpdateRequest,
   CreateBulletinRequest,
@@ -97,6 +98,12 @@ export function useBulletinCatalog(): Kept<ServiceCatalog> {
 export function useBulletinBoard(): Kept<BulletinBoard> {
   const api = useApi();
   return useKept(() => api<BulletinBoard>('/api/bulletins'));
+}
+
+/** The companies a bulletin may be for, by name only: read when somebody goes to choose among them. */
+export function useBulletinCompanies(): Kept<BulletinCompany[]> {
+  const api = useApi();
+  return useKept(async () => (await api<{ items: BulletinCompany[] }>('/api/bulletins/companies')).items);
 }
 
 /** One bulletin and the way to change it: what is on screen is read again after every change, and after one somebody else got to first. */

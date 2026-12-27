@@ -1,15 +1,18 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import type { ServiceCatalog } from '@tasuke/sdk';
-import { catalogEntries, previewWidgets, STAGE_ICONS, timeToday, worstImpact } from '../../utils/bulletins';
+import { catalogEntries, previewWidgets, scheduleOf, STAGE_ICONS, timeToday, worstImpact } from '../../utils/bulletins';
 import type { DraftForm } from '../../utils/bulletins';
+import { displayTimeZone } from '../../utils/format';
+import { asSentence, windowWords } from '../../utils/maintenance';
 import UiIcon from '../ui/UiIcon.vue';
 import UiSelect from '../ui/UiSelect.vue';
 import ImpactTag from './ImpactTag.vue';
 
 /**
  * ADR-0173 §3, §4: «so the customer will see it», live. It draws the card of the widget, which the panel cannot import, with what the widget of the choice shows: only its
- * components, with their group when it shows more than one, and the time of the message (now), not the start. Who sees it comes from the catalog; the publish dialog asks the API again.
+ * components, with their group when it shows more than one, and the time of the message (now), not the start. A maintenance is a quiet row there, drawn here opened: when it is and
+ * its message. Who sees it comes from the catalog; the publish dialog asks the API again.
  */
 const props = defineProps<{ catalog: ServiceCatalog; form: DraftForm; now: number }>();
 const { t, locale } = useI18n();
@@ -30,7 +33,12 @@ const shown = computed(() => {
 const names = computed(() => shown.value.map((entry) => (widget.value?.multiGroup === true && entry.groupName !== null ? `${entry.groupName} · ${entry.name}` : entry.name)).join(', '));
 const impact = computed(() => worstImpact(props.form.components.filter((component) => shown.value.some((entry) => entry.id === component.componentId))));
 
-const when = computed(() => timeToday(new Date(props.now).toISOString(), props.now, locale.value));
+const planned = computed(() => props.form.kind === 'MAINTENANCE');
+const when = computed(() =>
+  planned.value
+    ? asSentence(windowWords(scheduleOf(props.form.window, displayTimeZone()), { t, locale: locale.value, now: props.now })) || t('shirase.bulletins.editor.sample.planned')
+    : timeToday(new Date(props.now).toISOString(), props.now, locale.value),
+);
 
 const note = computed(() => {
   if (ids.value.length === 0) return t('shirase.bulletins.editor.pickFirst');
@@ -67,8 +75,19 @@ const note = computed(() => {
           {{ t('shirase.bulletins.editor.sample.greeting') }}
         </p>
       </div>
-      <div class="notice-card">
-        <p class="notice-card__line">
+      <div
+        class="notice-card"
+        :class="{ 'notice-card--planned': planned }"
+      >
+        <UiIcon
+          v-if="planned"
+          class="notice-card__mark"
+          name="wrench"
+        />
+        <p
+          v-else
+          class="notice-card__line"
+        >
           <ImpactTag
             v-if="impact"
             :state="impact"
@@ -81,7 +100,13 @@ const note = computed(() => {
           </span>
         </p>
         <p class="notice-card__title">
-          {{ form.title || t('shirase.bulletins.editor.sample.titlePlaceholder') }}
+          {{ form.title || t(`shirase.bulletins.editor.sample.titlePlaceholder.${form.kind}`) }}
+        </p>
+        <p
+          v-if="planned"
+          class="notice-card__names"
+        >
+          {{ when }}
         </p>
         <p
           v-if="names"
@@ -93,6 +118,7 @@ const note = computed(() => {
           {{ form.text || t('shirase.bulletins.editor.sample.textPlaceholder') }}
         </p>
         <p
+          v-if="!planned"
           class="notice-card__more"
           aria-hidden="true"
         >
@@ -173,6 +199,23 @@ const note = computed(() => {
   border: 1px solid var(--color-warning-line);
   border-radius: var(--radius-card);
   overflow-wrap: anywhere;
+}
+
+/* The quiet row of a maintenance: its mark beside the words, on the ground of any other row. */
+.notice-card--planned {
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: var(--space-3);
+  background: var(--color-surface);
+  border-color: var(--color-line);
+}
+
+.notice-card--planned > * {
+  grid-column: 2;
+}
+
+.notice-card--planned > .notice-card__mark {
+  grid-area: 1 / 1;
+  color: var(--color-ink-muted);
 }
 
 .notice-card__line,

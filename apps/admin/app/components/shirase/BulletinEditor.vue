@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, ref, useTemplateRef, watch } from 'vue';
+import { computed, nextTick, ref, useTemplateRef, watch } from 'vue';
 import type { Bulletin, ServiceCatalog } from '@tasuke/sdk';
 import type { BulletinAction, BulletinOutcome, SubmitBulletin } from '../../composables/useBulletins';
-import { BULLETIN_TEXT_MAX, BULLETIN_TITLE_MAX, draftForm, draftRequest, formOfBulletin, instantOf, previewWidgets, spansGroups, STAGES } from '../../utils/bulletins';
-import type { DraftForm } from '../../utils/bulletins';
+import { BULLETIN_TEXT_MAX, BULLETIN_TITLE_MAX, draftForm, draftRequest, formOfBulletin, instantOf, onlyCompanies, previewWidgets, spansGroups, STAGES } from '../../utils/bulletins';
+import type { BulletinKind, DraftForm } from '../../utils/bulletins';
 import { displayTimeZone, formatDateTime } from '../../utils/format';
+import { windowProblems } from '../../utils/maintenance';
 import { problemMessageKey } from '../../utils/problem';
 import ConfigDialog from '../config/ConfigDialog.vue';
 import UiButton from '../ui/UiButton.vue';
@@ -14,16 +15,19 @@ import UiInput from '../ui/UiInput.vue';
 import UiNotice from '../ui/UiNotice.vue';
 import UiSelect from '../ui/UiSelect.vue';
 import BulletinHead from './BulletinHead.vue';
+import ChoiceField from './ChoiceField.vue';
+import CompanyField from './CompanyField.vue';
 import ComponentPicker from './ComponentPicker.vue';
 import CustomerPreview from './CustomerPreview.vue';
 import PublishDialog from './PublishDialog.vue';
+import WindowField from './WindowField.vue';
 
 /**
- * ADR-0173 §2: the draft of an incident, a new one or a saved one. A title is all it takes to save it; publishing is of who publishes. What was typed is this screen's: the
- * bulletin read again only gives the version the next change names, and nothing is sent again by itself. When somebody else saved it first, the notice says that saving now
- * keeps this text, and offers theirs instead.
+ * ADR-0173 §2: the draft of an incident or a maintenance, a new one or a saved one; its first question is which. A title is all it takes to save it; publishing is of who
+ * publishes. What was typed is this screen's: the bulletin read again only gives the version the next change names, and nothing is sent again by itself. When somebody else saved
+ * it first, the notice says that saving now keeps this text, and offers theirs instead. `agentName` is who is reminded of the hours of a maintenance, if they publish it.
  */
-const props = defineProps<{ bulletin?: Bulletin | undefined; catalog: ServiceCatalog; publishes: boolean; submit: SubmitBulletin; now: number }>();
+const props = defineProps<{ bulletin?: Bulletin | undefined; catalog: ServiceCatalog; publishes: boolean; agentName: string; submit: SubmitBulletin; now: number }>();
 const emit = defineEmits<{ saved: [id: string]; published: [id: string]; discarded: []; dirty: [dirty: boolean]; show: [] }>();
 const { t, te } = useI18n();
 
@@ -34,13 +38,52 @@ const saved = ref(JSON.stringify(start));
 const dirty = computed(() => JSON.stringify(form.value) !== saved.value);
 watch(dirty, (value) => emit('dirty', value), { immediate: true });
 
+const kinds = computed(() => (['INCIDENT', 'MAINTENANCE'] as const).map((kind) => ({ value: kind, label: t(`shirase.bulletins.editor.kind.${kind}.name`), note: t(`shirase.bulletins.editor.kind.${kind}.note`) })));
+/** What was typed stays. A maintenance has no start of its own to give to an incident, which offers this moment. */
+function setKind(kind: string): void {
+  const { day, time } = form.value.day === '' && form.value.time === '' ? draftForm(props.now, zone, 'INCIDENT') : form.value;
+  form.value = { ...form.value, kind: kind as BulletinKind, day, time };
+}
+
 const busy = ref(false);
 const code = ref<string>();
-const incomplete = ref(false);
-const titleMissing = ref(false);
-const startsLater = ref(false);
 const savedAt = ref<string>();
-const titleField = useTemplateRef<{ control: HTMLInputElement | null }>('titleField');
+
+/** What it was last checked for: saving asks for less than publishing. Each problem goes away as it is put right. */
+const checked = ref<'SAVE' | 'PUBLISH'>();
+const problems = computed(() => {
+  const { kind, title, text, components, companyIds, day, time, window } = form.value;
+  const publishing = checked.value === 'PUBLISH';
+  const starts = kind === 'INCIDENT' ? instantOf(day, time, zone) : null;
+  return {
+    title: checked.value !== undefined && title.trim() === '',
+    incomplete: publishing && (components.length === 0 || text.trim() === ''),
+    // The clock of the panel moves every half a minute.
+    startsLater: publishing && starts !== null && Date.parse(starts) > props.now + 60_000,
+    companies: publishing && companyIds?.length === 0,
+    window: checked.value === undefined || kind === 'INCIDENT' ? {} : windowProblems(window, zone, publishing ? { whole: true, after: props.now } : {}),
+  };
+});
+const root = useTemplateRef<HTMLElement>('root');
+/** Takes the agent to what has to be put right: the first field with a problem, or the notice, which from the foot of a phone is out of sight. */
+async function pointOut(): Promise<void> {
+  await nextTick();
+  const field = root.value?.querySelector<HTMLElement>('[aria-invalid="true"], [data-invalid="true"] input:checked');
+  if (field) field.focus();
+  else root.value?.querySelector('[data-part="notice"]')?.scrollIntoView({ block: 'nearest' });
+}
+
+/** Whether it can be saved, or taken to the publish dialog; if not, it says why. */
+function passes(what: 'SAVE' | 'PUBLISH'): boolean {
+  checked.value = what;
+  const { window, ...others } = problems.value;
+  if (Object.values(others).includes(true) || Object.keys(window).length > 0) {
+    void pointOut();
+    return false;
+  }
+  checked.value = undefined;
+  return true;
+}
 
 /** The id of the draft once it has one: a new one gets it on its first saving. */
 const createdId = ref<string>();
@@ -49,19 +92,15 @@ const id = computed(() => props.bulletin?.id ?? createdId.value);
 async function send(action: BulletinAction): Promise<BulletinOutcome> {
   code.value = undefined;
   const outcome = await props.submit(action);
-  if (!outcome.ok) code.value = outcome.code;
+  if (!outcome.ok) {
+    code.value = outcome.code;
+    void pointOut();
+  }
   return outcome;
 }
 
-/** Saves what is on screen; `undefined` when there was nothing to send or the API refused. */
+/** Saves what is on screen; `undefined` when the API refused. */
 async function store(): Promise<{ id: string; version: number } | undefined> {
-  incomplete.value = false;
-  startsLater.value = false;
-  titleMissing.value = form.value.title.trim() === '';
-  if (titleMissing.value) {
-    titleField.value?.control?.focus();
-    return undefined;
-  }
   const body = draftRequest(form.value, zone);
   const sent = JSON.stringify(form.value);
   const current = id.value;
@@ -78,7 +117,7 @@ async function store(): Promise<{ id: string; version: number } | undefined> {
 let createdVersion = 1;
 
 async function save(): Promise<void> {
-  if (busy.value) return;
+  if (busy.value || !passes('SAVE')) return;
   busy.value = true;
   const stored = await store();
   busy.value = false;
@@ -87,17 +126,7 @@ async function save(): Promise<void> {
 
 const reviewing = ref(false);
 async function review(): Promise<void> {
-  if (busy.value) return;
-  if (form.value.title.trim() !== '' && (form.value.components.length === 0 || form.value.text.trim() === '')) {
-    incomplete.value = true;
-    return;
-  }
-  // The clock of the panel moves every half a minute.
-  const starts = instantOf(form.value.day, form.value.time, zone);
-  if (starts !== null && Date.parse(starts) > props.now + 60_000) {
-    startsLater.value = true;
-    return;
-  }
+  if (busy.value || !passes('PUBLISH')) return;
   busy.value = true;
   const stored = await store();
   busy.value = false;
@@ -143,7 +172,7 @@ const setStage = (stage: string): void => {
 /** What refused the change: one that lost to whoever published it is told as published, since there is no draft left to save. */
 const refusal = computed(() => (code.value === 'CONCURRENT_MODIFICATION' && (props.bulletin?.publishedAt ?? null) !== null ? 'BULLETIN_PUBLISHED' : code.value));
 const message = computed(() => {
-  if (incomplete.value) return t('errors.BULLETIN_INCOMPLETE');
+  if (problems.value.incomplete) return t('shirase.bulletins.editor.incomplete');
   if (refusal.value === 'CONCURRENT_MODIFICATION') return t('shirase.bulletins.editor.conflict');
   return refusal.value === undefined ? undefined : t(problemMessageKey(refusal.value, (key) => te(key)));
 });
@@ -159,20 +188,24 @@ const ids = computed(() => form.value.components.map((component) => component.co
 const seeing = computed(() => previewWidgets(props.catalog, ids.value).filter((widget) => widget.componentIds.length > 0));
 const who = computed(() => {
   if (ids.value.length === 0) return t('shirase.bulletins.editor.pickFirst');
-  const [only] = seeing.value;
-  if (only === undefined) return t('shirase.bulletins.editor.nobody');
-  return seeing.value.length === 1
-    ? t('shirase.bulletins.editor.onlyWidget', { widget: t('shirase.components.widget', { name: only.name }) })
-    : t('shirase.bulletins.editor.manyWidgets', { count: seeing.value.length });
+  const [first] = seeing.value;
+  if (first === undefined) return t('shirase.bulletins.editor.nobody');
+  const widgets =
+    seeing.value.length === 1 ? t('shirase.bulletins.editor.onlyWidget', { widget: t('shirase.components.widget', { name: first.name }) }) : t('shirase.bulletins.editor.manyWidgets', { count: seeing.value.length });
+  const only = onlyCompanies(form.value.companyIds?.length ?? null, t);
+  return only === undefined ? widgets : `${widgets} ${only}.`;
 });
 const previewing = ref(false);
 </script>
 
 <template>
-  <div class="editor">
+  <div
+    ref="root"
+    class="editor"
+  >
     <BulletinHead
       :overline="t('shirase.bulletins.title')"
-      :title="t(bulletin ? 'shirase.bulletins.editor.editTitle' : 'shirase.bulletins.editor.newTitle')"
+      :title="t(`shirase.bulletins.editor.${bulletin ? 'editTitle' : 'newTitle'}.${form.kind}`)"
     >
       <span
         v-if="savedAt"
@@ -235,18 +268,26 @@ const previewing = ref(false);
 
     <div class="editor__columns">
       <div class="cfg-card editor__sheet">
+        <ChoiceField
+          row
+          :legend="t('shirase.bulletins.editor.kind.question')"
+          :options="kinds"
+          :model-value="form.kind"
+          @update:model-value="setKind"
+        />
         <section class="block">
           <h2 class="block__title">
             <span
               class="block__number"
               aria-hidden="true"
-            >1</span>{{ t('shirase.bulletins.editor.what') }}
+            >1</span>{{ t(`shirase.bulletins.editor.what.${form.kind}`) }}
           </h2>
           <div class="block__body">
             <ComponentPicker
               v-model="form.components"
               :catalog="catalog"
               :named="bulletin?.components"
+              :planned="form.kind === 'MAINTENANCE'"
             />
             <UiNotice
               v-if="spansGroups(catalog, ids)"
@@ -266,12 +307,11 @@ const previewing = ref(false);
           </h2>
           <div class="block__body">
             <UiInput
-              ref="titleField"
               v-model="form.title"
               data-part="title"
               :label="t('shirase.bulletins.editor.titleLabel')"
-              :hint="t('shirase.bulletins.editor.titleHint')"
-              :error="titleMissing ? t('shirase.bulletins.editor.titleRequired') : undefined"
+              :hint="t(`shirase.bulletins.editor.titleHint.${form.kind}`)"
+              :error="problems.title ? t('shirase.bulletins.editor.titleRequired') : undefined"
               :maxlength="BULLETIN_TITLE_MAX"
             />
             <UiInput
@@ -290,25 +330,42 @@ const previewing = ref(false);
             <span
               class="block__number"
               aria-hidden="true"
-            >3</span>{{ t('shirase.bulletins.editor.since') }}
+            >3</span>{{ t(`shirase.bulletins.editor.since.${form.kind}`) }}
           </h2>
-          <div class="block__body block__body--since">
-            <UiSelect
-              :label="t('shirase.bulletins.editor.stage')"
-              :model-value="form.stage"
-              :options="stageOptions"
-              @update:model-value="setStage"
+          <div class="block__body">
+            <WindowField
+              v-if="form.kind === 'MAINTENANCE'"
+              v-model="form.window"
+              :problems="problems.window"
+              :now="now"
+              :reminds="publishes ? agentName : t('shirase.bulletins.editor.window.whoPublishes')"
             />
-            <UiInput
-              v-model="form.day"
-              type="date"
-              :label="t('shirase.bulletins.editor.day')"
-            />
-            <UiInput
-              v-model="form.time"
-              type="time"
-              :label="t('shirase.bulletins.editor.time')"
-              :error="startsLater ? t('shirase.bulletins.editor.startsLater') : undefined"
+            <div
+              v-else
+              class="block__since"
+            >
+              <UiSelect
+                :label="t('shirase.bulletins.editor.stage')"
+                :model-value="form.stage"
+                :options="stageOptions"
+                @update:model-value="setStage"
+              />
+              <UiInput
+                v-model="form.day"
+                type="date"
+                :label="t('shirase.bulletins.editor.day')"
+              />
+              <UiInput
+                v-model="form.time"
+                type="time"
+                :label="t('shirase.bulletins.editor.time')"
+                :error="problems.startsLater ? t('shirase.bulletins.editor.startsLater') : undefined"
+              />
+            </div>
+            <CompanyField
+              v-model="form.companyIds"
+              :named="bulletin?.companies"
+              :error="problems.companies ? t('shirase.bulletins.editor.companies.required') : undefined"
             />
           </div>
         </section>
@@ -377,6 +434,7 @@ const previewing = ref(false);
       :open="reviewing"
       :bulletin="bulletin"
       :busy="busy"
+      :now="now"
       @publish="publish"
       @close="closeReview"
     />
@@ -441,14 +499,16 @@ const previewing = ref(false);
 
 .block__body {
   display: grid;
-  gap: var(--space-3);
+  gap: var(--space-4);
   min-width: 0;
   padding-inline-start: calc(1.75rem + var(--space-3));
 }
 
-.block__body--since {
+.block__since {
+  display: grid;
   grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
   align-items: start;
+  gap: var(--space-3);
 }
 
 .editor__discard {
@@ -466,7 +526,7 @@ const previewing = ref(false);
 }
 
 /* In a column a select keeps the width of its words: here it stands beside two inputs and is their size. */
-.block__body--since :deep(.field__control) {
+.block__since :deep(.field__control) {
   align-self: stretch;
   min-height: var(--tap);
 }

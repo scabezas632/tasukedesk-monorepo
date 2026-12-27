@@ -472,15 +472,15 @@
     "VIDEO_NO_SPACE": "There is no room on this computer to convert the video: free some space and try again.",
     "VIDEO_UPLOAD_FAILED": "We could not upload the video: check the connection and try again.",
     "INVALID_BULLETIN_DATA": "Check the data of the bulletin: a field cannot be saved like this.",
-    "BULLETIN_INCOMPLETE": "To publish it needs a title, a first message and at least one component.",
+    "BULLETIN_INCOMPLETE": "To publish it needs a title, a first message and at least one component. A maintenance also needs its hours, and a bulletin for some companies, at least one.",
     "BULLETIN_NOT_ALLOWED": "You are not allowed to do this with bulletins.",
     "BULLETIN_NOT_FOUND": "That bulletin no longer exists.",
     "BULLETIN_UPDATE_NOT_FOUND": "That update no longer exists.",
     "BULLETIN_PUBLISHED": "This bulletin was already published: it is no longer a draft.",
     "BULLETIN_NOT_PUBLISHED": "This bulletin is not published yet.",
-    "BULLETIN_CLOSED": "The incident is resolved: only its title and its texts can be corrected.",
+    "BULLETIN_CLOSED": "The bulletin is closed: only its title and its texts can be corrected.",
     "BULLETIN_DRAFT_LIMIT_REACHED": "There are 100 saved drafts, which is the limit. Publish or discard one to save this one.",
-    "BULLETIN_UPDATE_LIMIT_REACHED": "The bulletin reached its limit of updates: it can only be resolved."
+    "BULLETIN_UPDATE_LIMIT_REACHED": "The bulletin reached its limit of updates: it can only be closed."
   },
   "errorPage": {
     "notFound": {
@@ -8233,9 +8233,25 @@
         "IN_PROGRESS": "In progress",
         "FINISHED": "Finished"
       },
+      "when": {
+        "on": "on {day}, {time}",
+        "today": "today, {time}",
+        "thisDay": "today",
+        "window": "{day}, {from} to {to}",
+        "windowOfDays": "{day}, {from} to {until}, {to}",
+        "untilTime": "until {time}",
+        "untilDate": "until {day}, {time}"
+      },
       "openCount": "No open incidents | 1 open incident | {count} open incidents",
       "groups": "State of each group",
       "ungrouped": "No group",
+      "companies": {
+        "all": "Every company",
+        "some": "Only some companies",
+        "only": "Only {names}",
+        "count": "Only 1 company | Only {count} companies",
+        "more": "1 more | {count} more"
+      },
       "open": "Open",
       "noneOpen": "There are no open incidents.",
       "sinceTime": "Since {time}, {elapsed} ago",
@@ -8255,7 +8271,6 @@
       "closedCount": "1 closed bulletin | {count} closed bulletins",
       "seeAll": "See all",
       "closedTitle": "Closed bulletins",
-      "resolvedOn": "Resolved on {date}",
       "noneClosed": "There are no closed bulletins yet.",
       "empty": {
         "title": "No bulletins yet",
@@ -8281,9 +8296,29 @@
         }
       },
       "editor": {
-        "newTitle": "New incident",
-        "editTitle": "Incident draft",
-        "what": "What is failing?",
+        "newTitle": {
+          "INCIDENT": "New incident",
+          "MAINTENANCE": "New maintenance"
+        },
+        "editTitle": {
+          "INCIDENT": "Incident draft",
+          "MAINTENANCE": "Maintenance draft"
+        },
+        "kind": {
+          "question": "What do you want to announce?",
+          "INCIDENT": {
+            "name": "Incident",
+            "note": "Something is failing now."
+          },
+          "MAINTENANCE": {
+            "name": "Maintenance",
+            "note": "A planned outage, with its start and its end."
+          }
+        },
+        "what": {
+          "INCIDENT": "What is failing?",
+          "MAINTENANCE": "What is under maintenance?"
+        },
         "add": "Add component",
         "noneLeft": "You already added every component.",
         "impactOf": "State of {name}",
@@ -8291,15 +8326,22 @@
         "archived": "Archived: remove it to publish.",
         "say": "What you tell the customer",
         "titleLabel": "Title",
-        "titleHint": "What the customer notices, not the cause.",
+        "titleHint": {
+          "INCIDENT": "What the customer notices, not the cause.",
+          "MAINTENANCE": "What is under maintenance, in the words of the customer."
+        },
         "message": "First message",
         "messageHint": "Do not include data of a company or a person: every recipient sees it.",
-        "since": "Since when",
+        "since": {
+          "INCIDENT": "Since when and for whom",
+          "MAINTENANCE": "When and for whom"
+        },
         "stage": "Stage",
         "day": "Started",
         "time": "Time",
         "systems": "The components belong to more than one system. Customers of each will read the same text: do not name another system, and publish two bulletins if needed.",
         "titleRequired": "Write a title.",
+        "incomplete": "To publish it needs a title, a first message and at least one component.",
         "save": "Save draft",
         "review": "Review and publish",
         "whoPublishes": "A Publisher publishes it.",
@@ -8321,21 +8363,68 @@
           "greeting": "Hi, how can we help you?",
           "news": "See updates",
           "newQuery": "New request",
-          "titlePlaceholder": "Title of the incident",
+          "planned": "Scheduled maintenance",
+          "titlePlaceholder": {
+            "INCIDENT": "Title of the incident",
+            "MAINTENANCE": "Title of the maintenance"
+          },
           "textPlaceholder": "Your first message will show here."
         },
         "startsLater": "It cannot be later than now.",
+        "window": {
+          "day": "Day",
+          "from": "From",
+          "to": "To",
+          "lasts": "It lasts {duration}, {city} time.",
+          "ends": "It ends on {day}.",
+          "otherDay": "It ends on another day",
+          "endDay": "Day it ends",
+          "seen": "Since when do customers see it?",
+          "now": "Since you publish it",
+          "published": "Since it was published",
+          "nowNote": "Today, the same day | Today, 1 day before | Today, {count} days before",
+          "later": "Since another day",
+          "seenDay": "First day they see it",
+          "reminder": "It does not start by itself: at {time} we remind {name} to move it to “In progress”.",
+          "reminderNoTime": "It does not start by itself: at its time we remind {name} to move it to “In progress”.",
+          "whoPublishes": "whoever publishes it",
+          "whoPublished": "whoever published it",
+          "problem": {
+            "day": "Choose the day.",
+            "time": "Write the time.",
+            "endsBefore": "It has to end after it starts.",
+            "past": "That time has passed.",
+            "seenLate": "It cannot be after it starts."
+          }
+        },
+        "companies": {
+          "question": "Who sees it?",
+          "search": "Search company",
+          "list": "Companies",
+          "remove": "Remove {name}",
+          "none": "The organization has no companies yet.",
+          "noMatch": "No company has that name.",
+          "more": "There is 1 more: search it by its name. | There are {count} more: search them by their name.",
+          "withoutCompany": "Contacts without a company do not see it.",
+          "required": "Choose at least one company, or show it to every one."
+        },
         "conflict": "Someone else changed this draft while you were writing. If you save, yours stays and theirs is lost.",
         "takeTheirs": "Use what they saved",
         "seeIt": "View bulletin"
       },
       "publish": {
-        "title": "Who will see this incident?",
+        "title": {
+          "INCIDENT": "Who will see this incident?",
+          "MAINTENANCE": "Who will see this maintenance?"
+        },
         "sees": "Sees it",
         "notSees": "Does not see it",
         "shows": "Shows {components}",
         "showsNone": "Shows none of these components",
+        "companies": "In those widgets:",
+        "allCompanies": "every company",
         "irreversible": "Customers see it as soon as you publish. It cannot be undone: if something is wrong, you correct it or close it.",
+        "later": "Customers see it from {day} on. Publishing cannot be undone: if something is wrong, you correct it or close it.",
         "nobody": "No customer will see it: no widget shows these components.",
         "keepEditing": "Keep editing",
         "one": "Publish for {widget}",
@@ -8372,7 +8461,9 @@
         "draftNote": "Draft, not published.",
         "changeResolvedTitle": "Correct the title",
         "conflict": "Someone else changed this bulletin while you were writing. Check how it is now and try again.",
-        "readsNow": "It now reads: “{text}”"
+        "readsNow": "It now reads: “{text}”",
+        "maintenance": "Maintenance, {window}",
+        "maintenancePlain": "Maintenance"
       },
       "toast": {
         "saved": "Draft saved",
@@ -8381,7 +8472,8 @@
         "changed": "Bulletin saved",
         "updated": "Update published",
         "corrected": "Update corrected"
-      }
+      },
+      "resolvedOn": "Resolved on {date}"
     }
   },
   "dojo": {

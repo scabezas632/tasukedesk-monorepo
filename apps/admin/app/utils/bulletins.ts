@@ -9,6 +9,8 @@ export type BulletinKind = BulletinSummary['kind'];
 export type BulletinStage = BulletinSummary['stage'];
 export type ComponentImpact = NonNullable<BulletinSummary['components'][number]['impact']>;
 export type ComponentState = ServiceCatalog['groups'][number]['state'];
+/** What a published bulletin is changed for: one dialog, and a button by each. */
+export type BulletinPart = 'components' | 'window' | 'companies';
 
 /** ADR-0173 §9: publishing, updating, correcting and closing are of the Publicador and of the administrator of the organization. The API says the same; this only hides what it refuses. */
 export const mayPublish = (agent: AgentMe | undefined): boolean => agent !== undefined && (agent.platformAdmin || agent.bulletinPublisher === true);
@@ -79,18 +81,27 @@ export interface GroupCard {
   /** None for the card of the components without a group. */
   readonly name: string | undefined;
   readonly state: ComponentState;
+  /** How many open incidents name it. */
   readonly open: number;
+  /** The open maintenance to tell of it: the one in progress, else the first to come. */
+  readonly maintenance: BulletinSummary | undefined;
 }
 
 const worstState = (states: readonly ComponentState[]): ComponentState => (['DOWN', 'DEGRADED', 'MAINTENANCE'] as const).find((state) => states.includes(state)) ?? 'OPERATIONAL';
 
-/** One card per group of components, and one for those without a group, with how many open incidents name each. */
-export function groupCards(catalog: ServiceCatalog, open: readonly { readonly components: readonly { readonly id: string }[] }[]): GroupCard[] {
-  const count = (ids: readonly string[]): number => open.filter((bulletin) => bulletin.components.some((component) => ids.includes(component.id))).length;
-  const cards: GroupCard[] = catalog.groups.map((group) => ({ id: group.id, name: group.name, state: group.state, open: count(group.components.map((c) => c.id)) }));
-  if (catalog.components.length > 0) {
-    cards.push({ id: 'ungrouped', name: undefined, state: worstState(catalog.components.map((c) => c.state)), open: count(catalog.components.map((c) => c.id)) });
-  }
+/** The maintenances of a list, the one that starts first before the others. */
+export const maintenancesOf = (bulletins: readonly BulletinSummary[]): BulletinSummary[] =>
+  bulletins.filter((bulletin) => bulletin.kind === 'MAINTENANCE').sort((a, b) => Date.parse(a.schedule?.startsAt ?? '') - Date.parse(b.schedule?.startsAt ?? ''));
+
+/** One card per group of components, and one for those without a group, with what is open about each. */
+export function groupCards(catalog: ServiceCatalog, open: readonly BulletinSummary[]): GroupCard[] {
+  const about = (components: readonly { readonly id: string }[]): Pick<GroupCard, 'open' | 'maintenance'> => {
+    const named = open.filter((bulletin) => bulletin.components.some(({ id }) => components.some((component) => component.id === id)));
+    const maintenances = maintenancesOf(named);
+    return { open: named.length - maintenances.length, maintenance: maintenances.find(({ stage }) => stage === 'IN_PROGRESS') ?? maintenances[0] };
+  };
+  const cards: GroupCard[] = catalog.groups.map((group) => ({ id: group.id, name: group.name, state: group.state, ...about(group.components) }));
+  if (catalog.components.length > 0) cards.push({ id: 'ungrouped', name: undefined, state: worstState(catalog.components.map((c) => c.state)), ...about(catalog.components) });
   return cards;
 }
 
@@ -144,8 +155,9 @@ export interface MaintenanceWindow {
   from: string;
   /** The first time the clock shows it after `from`, of the next day when it is not later, unless `endDay` says which day. */
   to: string;
-  endDay: string;
-  /** The day its customers see it from; `null`: since it is published. */
+  /** The other day it ends on; `null`: it does not say one. */
+  endDay: string | null;
+  /** The day its customers see it from; `null`: since it is published. Empty, as any other of these: chosen but not said yet. */
   seenDay: string | null;
 }
 
@@ -181,6 +193,21 @@ export function instantOf(day: string, time: string, timeZone: string): string |
 
 export const companyAudience = (companyIds: readonly string[] | null): BulletinAudience => (companyIds === null ? { kind: 'ALL' } : { kind: 'SOME', companyIds: [...companyIds] });
 
+const NAMED_COMPANIES = 3;
+
+/** «Constructora Norte, Edificios Sur y 4 más»: by name while they are few. `more` says how many are left. */
+export function companyNames(companies: readonly { readonly name: string }[], more: (count: number) => string, locale: string): string {
+  const names = companies.map(({ name }) => name);
+  const said = names.length <= NAMED_COMPANIES ? names : [...names.slice(0, NAMED_COMPANIES - 1), more(names.length - NAMED_COMPANIES + 1)];
+  return new Intl.ListFormat(locale, { type: 'conjunction' }).format(said);
+}
+
+/** «Solo 3 empresas»; `undefined` for one of every company. A draft may not say which ones yet. */
+export function onlyCompanies(count: number | null, t: (key: string, named: Record<string, unknown>, choice: number) => string): string | undefined {
+  if (count === null) return undefined;
+  return t(`shirase.bulletins.companies.${count === 0 ? 'some' : 'count'}`, { count }, count);
+}
+
 export const companyIdsOf = ({ companies }: Pick<Bulletin, 'companies'>): string[] | null => companies?.map((company) => company.id) ?? null;
 
 /** The day and the time of an instant in a zone, as the inputs write them; empty without one. */
@@ -189,14 +216,14 @@ const written = (iso: string | null | undefined, timeZone: string): { day: strin
 
 export function scheduleOf({ day, from, to, endDay, seenDay }: MaintenanceWindow, timeZone: string): BulletinSchedule {
   const startsAt = instantOf(day, from, timeZone);
-  const nextDay = startsAt !== null && endDay === '' && to <= from;
-  return { startsAt, endsAt: instantOf(nextDay ? dayAfter(day) : endDay || day, to, timeZone), visibleFrom: seenDay === null ? null : instantOf(seenDay, '00:00', timeZone) };
+  const nextDay = startsAt !== null && endDay === null && to <= from;
+  return { startsAt, endsAt: instantOf(nextDay ? dayAfter(day) : (endDay ?? day), to, timeZone), visibleFrom: seenDay === null ? null : instantOf(seenDay, '00:00', timeZone) };
 }
 
 export function windowOf(schedule: BulletinSchedule | null, timeZone: string): MaintenanceWindow {
   const [start, end] = [written(schedule?.startsAt, timeZone), written(schedule?.endsAt, timeZone)];
   const visibleFrom = schedule?.visibleFrom ?? null;
-  const form = { day: start.day || end.day, from: start.time, to: end.time, endDay: '', seenDay: visibleFrom === null ? null : written(visibleFrom, timeZone).day };
+  const form = { day: start.day || end.day, from: start.time, to: end.time, endDay: null, seenDay: visibleFrom === null ? null : written(visibleFrom, timeZone).day };
   // The day it ends is only said when the two hours do not tell it.
   return end.day === '' || scheduleOf(form, timeZone).endsAt?.slice(0, 16) === schedule?.endsAt?.slice(0, 16) ? form : { ...form, endDay: end.day };
 }

@@ -82,3 +82,12 @@ export function formatShortDate(iso: string, locale: string, timeZone?: string):
     .format(date)
     .replace(/\./g, '');
 }
+
+/** A day with its weekday ("sábado 2 de enero"), in the agent's time zone unless one is given: the day something is planned for. */
+export function formatWeekday(iso: string, locale: string, timeZone?: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return UNKNOWN_DATE;
+  return new Intl.DateTimeFormat(locale, { weekday: 'long', day: 'numeric', month: 'long', ...zoneOption(timeZone) })
+    .format(date)
+    .replace(/, (?=\d)/, ' '); // engines write "sábado, 2 de enero": it is written as it is said
+}

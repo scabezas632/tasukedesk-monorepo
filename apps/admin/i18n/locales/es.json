@@ -472,15 +472,15 @@
     "VIDEO_NO_SPACE": "No hay espacio en este equipo para convertir el video: libera espacio y vuelve a intentarlo.",
     "VIDEO_UPLOAD_FAILED": "No pudimos subir el video: revisa la conexión y vuelve a intentarlo.",
     "INVALID_BULLETIN_DATA": "Revisa los datos del comunicado: hay un campo que no se puede guardar así.",
-    "BULLETIN_INCOMPLETE": "Para publicar hacen falta un título, el primer mensaje y al menos un componente.",
+    "BULLETIN_INCOMPLETE": "Para publicar hacen falta un título, el primer mensaje y al menos un componente. Una mantención necesita también sus horas, y un comunicado para algunas empresas, al menos una.",
     "BULLETIN_NOT_ALLOWED": "No tienes permiso para hacer esto con los comunicados.",
     "BULLETIN_NOT_FOUND": "Ese comunicado ya no existe.",
     "BULLETIN_UPDATE_NOT_FOUND": "Esa actualización ya no existe.",
     "BULLETIN_PUBLISHED": "Este comunicado ya fue publicado: ya no es un borrador.",
     "BULLETIN_NOT_PUBLISHED": "Este comunicado todavía no está publicado.",
-    "BULLETIN_CLOSED": "El incidente ya está resuelto: solo se pueden corregir su título y sus textos.",
+    "BULLETIN_CLOSED": "El comunicado ya está cerrado: solo se pueden corregir su título y sus textos.",
     "BULLETIN_DRAFT_LIMIT_REACHED": "Hay 100 borradores guardados, que es el máximo. Publica o descarta alguno para guardar este.",
-    "BULLETIN_UPDATE_LIMIT_REACHED": "El comunicado llegó al máximo de actualizaciones: solo se puede resolver."
+    "BULLETIN_UPDATE_LIMIT_REACHED": "El comunicado llegó al máximo de actualizaciones: solo se puede cerrar."
   },
   "errorPage": {
     "notFound": {
@@ -8233,9 +8233,25 @@
         "IN_PROGRESS": "En curso",
         "FINISHED": "Terminada"
       },
+      "when": {
+        "on": "el {day}, {time}",
+        "today": "hoy, {time}",
+        "thisDay": "hoy",
+        "window": "{day}, {from} a {to}",
+        "windowOfDays": "{day}, {from} al {until}, {to}",
+        "untilTime": "hasta las {time}",
+        "untilDate": "hasta el {day}, {time}"
+      },
       "openCount": "Sin incidentes abiertos | 1 incidente abierto | {count} incidentes abiertos",
       "groups": "Estado de cada grupo",
       "ungrouped": "Sin grupo",
+      "companies": {
+        "all": "Todas las empresas",
+        "some": "Solo algunas empresas",
+        "only": "Solo {names}",
+        "count": "Solo 1 empresa | Solo {count} empresas",
+        "more": "1 más | {count} más"
+      },
       "open": "Abiertos",
       "noneOpen": "No hay incidentes abiertos.",
       "sinceTime": "Desde las {time}, hace {elapsed}",
@@ -8255,7 +8271,6 @@
       "closedCount": "1 comunicado cerrado | {count} comunicados cerrados",
       "seeAll": "Ver todos",
       "closedTitle": "Comunicados cerrados",
-      "resolvedOn": "Resuelto el {date}",
       "noneClosed": "Aún no hay comunicados cerrados.",
       "empty": {
         "title": "Aún no hay comunicados",
@@ -8281,9 +8296,29 @@
         }
       },
       "editor": {
-        "newTitle": "Nuevo incidente",
-        "editTitle": "Borrador de incidente",
-        "what": "¿Qué está fallando?",
+        "newTitle": {
+          "INCIDENT": "Nuevo incidente",
+          "MAINTENANCE": "Nueva mantención"
+        },
+        "editTitle": {
+          "INCIDENT": "Borrador de incidente",
+          "MAINTENANCE": "Borrador de mantención"
+        },
+        "kind": {
+          "question": "¿Qué quieres avisar?",
+          "INCIDENT": {
+            "name": "Incidente",
+            "note": "Algo falla ahora."
+          },
+          "MAINTENANCE": {
+            "name": "Mantención",
+            "note": "Un corte previsto, con su inicio y su fin."
+          }
+        },
+        "what": {
+          "INCIDENT": "¿Qué está fallando?",
+          "MAINTENANCE": "¿Qué entra en mantención?"
+        },
         "add": "Agregar componente",
         "noneLeft": "Ya agregaste todos los componentes.",
         "impactOf": "Estado de {name}",
@@ -8291,15 +8326,22 @@
         "archived": "Archivado: quítalo para publicar.",
         "say": "Qué le dices al cliente",
         "titleLabel": "Título",
-        "titleHint": "Lo que el cliente nota, no la causa.",
+        "titleHint": {
+          "INCIDENT": "Lo que el cliente nota, no la causa.",
+          "MAINTENANCE": "Qué entra en mantención, con las palabras del cliente."
+        },
         "message": "Primer mensaje",
         "messageHint": "No incluyas datos de una empresa ni de una persona: lo ven todos los destinatarios.",
-        "since": "Desde cuándo",
+        "since": {
+          "INCIDENT": "Desde cuándo y para quién",
+          "MAINTENANCE": "Cuándo y para quién"
+        },
         "stage": "Etapa",
         "day": "Empezó",
         "time": "Hora",
         "systems": "Los componentes son de más de un sistema. Los clientes de cada uno leerán el mismo texto: no nombres otro sistema, y si hace falta publica dos comunicados.",
         "titleRequired": "Escribe un título.",
+        "incomplete": "Para publicar hacen falta un título, el primer mensaje y al menos un componente.",
         "save": "Guardar borrador",
         "review": "Revisar y publicar",
         "whoPublishes": "Un Publicador lo publica.",
@@ -8321,21 +8363,68 @@
           "greeting": "Hola, ¿en qué te podemos ayudar?",
           "news": "Ver novedades",
           "newQuery": "Nueva consulta",
-          "titlePlaceholder": "Título del incidente",
+          "planned": "Mantención programada",
+          "titlePlaceholder": {
+            "INCIDENT": "Título del incidente",
+            "MAINTENANCE": "Título de la mantención"
+          },
           "textPlaceholder": "Tu primer mensaje aparecerá aquí."
         },
         "startsLater": "No puede ser más tarde que ahora.",
+        "window": {
+          "day": "Día",
+          "from": "Desde",
+          "to": "Hasta",
+          "lasts": "Dura {duration}, hora de {city}.",
+          "ends": "Termina el {day}.",
+          "otherDay": "Termina otro día",
+          "endDay": "Día en que termina",
+          "seen": "¿Desde cuándo lo ven los clientes?",
+          "now": "Desde que la publicas",
+          "published": "Desde que se publicó",
+          "nowNote": "Hoy, el mismo día | Hoy, 1 día antes | Hoy, {count} días antes",
+          "later": "Desde otro día",
+          "seenDay": "Primer día en que lo ven",
+          "reminder": "No empieza sola: a las {time} le recordamos a {name} pasarla a «En curso».",
+          "reminderNoTime": "No empieza sola: a su hora le recordamos a {name} pasarla a «En curso».",
+          "whoPublishes": "quien la publique",
+          "whoPublished": "quien la publicó",
+          "problem": {
+            "day": "Elige el día.",
+            "time": "Escribe la hora.",
+            "endsBefore": "Tiene que terminar después de empezar.",
+            "past": "Esa hora ya pasó.",
+            "seenLate": "No puede ser después de que empiece."
+          }
+        },
+        "companies": {
+          "question": "¿Quién lo ve?",
+          "search": "Buscar empresa",
+          "list": "Empresas",
+          "remove": "Quitar {name}",
+          "none": "La organización todavía no tiene empresas.",
+          "noMatch": "Ninguna empresa se llama así.",
+          "more": "Hay 1 más: búscala por su nombre. | Hay {count} más: búscalas por su nombre.",
+          "withoutCompany": "Los contactos sin empresa no lo ven.",
+          "required": "Elige al menos una empresa, o muéstralo a todas."
+        },
         "conflict": "Otra persona cambió este borrador mientras escribías. Si guardas, queda lo tuyo y se pierde lo suyo.",
         "takeTheirs": "Usar lo que guardó",
         "seeIt": "Ver comunicado"
       },
       "publish": {
-        "title": "¿Quién verá este incidente?",
+        "title": {
+          "INCIDENT": "¿Quién verá este incidente?",
+          "MAINTENANCE": "¿Quién verá esta mantención?"
+        },
         "sees": "Lo ve",
         "notSees": "No lo ve",
         "shows": "Muestra {components}",
         "showsNone": "No muestra ninguno de estos componentes",
+        "companies": "Dentro de esos widgets:",
+        "allCompanies": "todas las empresas",
         "irreversible": "Los clientes lo ven apenas lo publicas. No se puede deshacer: si algo está mal, lo corriges o lo cierras.",
+        "later": "Los clientes lo ven desde el {day}. Publicar no se puede deshacer: si algo está mal, lo corriges o lo cierras.",
         "nobody": "Ningún cliente lo verá: ningún widget muestra estos componentes.",
         "keepEditing": "Seguir editando",
         "one": "Publicar para el {widget}",
@@ -8372,7 +8461,9 @@
         "draftNote": "Borrador sin publicar.",
         "changeResolvedTitle": "Corregir el título",
         "conflict": "Otra persona cambió este comunicado mientras escribías. Mira cómo quedó y vuelve a intentarlo.",
-        "readsNow": "Ahora dice: «{text}»"
+        "readsNow": "Ahora dice: «{text}»",
+        "maintenance": "Mantención, {window}",
+        "maintenancePlain": "Mantención"
       },
       "toast": {
         "saved": "Borrador guardado",
@@ -8381,7 +8472,8 @@
         "changed": "Comunicado guardado",
         "updated": "Actualización publicada",
         "corrected": "Actualización corregida"
-      }
+      },
+      "resolvedOn": "Resuelto el {date}"
     }
   },
   "dojo": {

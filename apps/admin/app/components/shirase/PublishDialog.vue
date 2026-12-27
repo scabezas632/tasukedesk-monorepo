@@ -1,16 +1,19 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import type { Bulletin } from '@tasuke/sdk';
+import { companyNames } from '../../utils/bulletins';
+import { formatWeekday } from '../../utils/format';
+import { asSentence, unseenUntil, windowWords } from '../../utils/maintenance';
 import UiButton from '../ui/UiButton.vue';
 import UiDialog from '../ui/UiDialog.vue';
 import UiIcon from '../ui/UiIcon.vue';
 import UiNotice from '../ui/UiNotice.vue';
 
 /**
- * ADR-0173 §2: who will see the incident, from the bulletin as the API just answered it: every widget of the organization and what it shows of it. There is no undo window, and
- * the button says what it does.
+ * ADR-0173 §2: who will see the bulletin, as the API just answered it: every widget of the organization and what it shows of it, the companies inside them, and when, for a
+ * maintenance. There is no undo window, and the button says what it does.
  */
-const props = defineProps<{ open: boolean; bulletin?: Bulletin | undefined; busy: boolean }>();
+const props = defineProps<{ open: boolean; bulletin?: Bulletin | undefined; busy: boolean; now: number }>();
 defineEmits<{ publish: []; close: [] }>();
 const { t, locale } = useI18n();
 
@@ -22,6 +25,16 @@ const rows = computed(() =>
   }),
 );
 const seeing = computed(() => rows.value.filter((row) => row.sees));
+const companies = computed(() => {
+  const chosen = props.bulletin?.companies ?? null;
+  return chosen === null ? t('shirase.bulletins.publish.allCompanies') : companyNames(chosen, (count) => t('shirase.bulletins.companies.more', { count }, count), locale.value);
+});
+const when = computed(() => (props.bulletin?.schedule ? asSentence(windowWords(props.bulletin.schedule, { t, locale: locale.value, now: props.now })) : undefined));
+/** A maintenance that waits for its day is not seen «as soon as you publish it». */
+const warning = computed(() => {
+  const from = props.bulletin && unseenUntil(props.bulletin, props.now);
+  return from === undefined ? t('shirase.bulletins.publish.irreversible') : t('shirase.bulletins.publish.later', { day: formatWeekday(from, locale.value) });
+});
 const label = computed(() => {
   const [only] = seeing.value;
   if (only === undefined) return t('shirase.bulletins.publish.none');
@@ -32,7 +45,7 @@ const label = computed(() => {
 <template>
   <UiDialog
     :open="open"
-    :title="t('shirase.bulletins.publish.title')"
+    :title="t(`shirase.bulletins.publish.title.${bulletin?.kind ?? 'INCIDENT'}`)"
     @close="$emit('close')"
   >
     <div
@@ -76,11 +89,21 @@ const label = computed(() => {
       >
         {{ t('shirase.bulletins.publish.nobody') }}
       </UiNotice>
-      <p class="who__irreversible">
-        <UiIcon
-          name="info"
-          :size="16"
-        />{{ t('shirase.bulletins.publish.irreversible') }}
+      <p
+        v-if="when"
+        class="who__fact"
+        data-part="publish-when"
+      >
+        <UiIcon name="calendar" />{{ when }}
+      </p>
+      <p
+        class="who__fact"
+        data-part="publish-companies"
+      >
+        <UiIcon name="people" /><span>{{ t('shirase.bulletins.publish.companies') }} <strong>{{ companies }}</strong></span>
+      </p>
+      <p class="who__fact who__irreversible">
+        <UiIcon name="info" />{{ warning }}
       </p>
     </div>
     <template #footer>
@@ -152,10 +175,14 @@ const label = computed(() => {
   font-size: var(--text-sm);
 }
 
-.who__irreversible {
+.who__fact {
   display: flex;
   align-items: flex-start;
   gap: var(--space-2);
+  overflow-wrap: anywhere;
+}
+
+.who__irreversible {
   color: var(--color-ink-muted);
 }
 </style>

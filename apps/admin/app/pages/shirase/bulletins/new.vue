@@ -10,9 +10,9 @@ import { useUnsavedChanges } from '../../../composables/useUnsavedChanges';
 import { mayDraft, mayPublish } from '../../../utils/bulletins';
 import { problemCode } from '../../../utils/problem';
 
-/** ADR-0173 §2: a new incident. Its draft gets its own address once it is saved. */
+/** ADR-0173 §2: a new incident or maintenance. Its draft gets its own address once it is saved. */
 const { t } = useI18n();
-useHead({ title: () => t('shirase.bulletins.editor.newTitle') });
+useHead({ title: () => t('shirase.bulletins.new') });
 const { agent } = useWorkspace();
 const router = useRouter();
 const catalog = useBulletinCatalog();
@@ -59,6 +59,7 @@ const failure = computed<unknown>(() => (catalog.data.value === undefined ? cata
       :bulletin="bulletin.data.value"
       :catalog="catalog.data.value"
       :publishes="mayPublish(agent)"
+      :agent-name="agent.displayName"
       :submit="bulletin.submit"
       :now="now"
       @dirty="(value) => (dirty = value)"

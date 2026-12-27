@@ -1,26 +1,31 @@
 // @vitest-environment happy-dom
 import { flushPromises, mount } from '@vue/test-utils';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Bulletin } from '@tasuke/sdk';
 import type { BulletinOutcome, SubmitBulletin } from '../../../composables/useBulletins';
 import BulletinEditor from '../BulletinEditor.vue';
-import { catalog, draft } from './bulletin-fixtures';
+import { catalog, companies, draft, maintenanceBulletin, norte, sur } from './bulletin-fixtures';
 import { setDisplayTimeZone } from '../../../utils/format';
 
 const NOW = Date.parse('2026-12-26T09:12:00.000Z');
 const NuxtLink = { props: ['to'], template: '<a :href="to"><slot /></a>' };
+const api = vi.fn<(url: string) => Promise<unknown>>();
+beforeEach(() => {
+  api.mockReset().mockResolvedValue({ items: companies });
+  vi.stubGlobal('useApi', () => api);
+});
 
-function make(options: { bulletin?: Bulletin; publishes?: boolean; outcomes?: BulletinOutcome[]; theirs?: Bulletin } = {}) {
+function make(options: { bulletin?: Bulletin; publishes?: boolean; outcomes?: BulletinOutcome[]; theirs?: Bulletin; stored?: Bulletin } = {}) {
   const outcomes = [...(options.outcomes ?? [])];
   const submit = vi.fn<SubmitBulletin>(async () => {
     const outcome = outcomes.shift() ?? { ok: true, id: 'b1', version: 4 };
     // As the screen does: what was saved is read again before the answer.
-    if (outcome.ok) await wrapper.setProps({ bulletin: draft({ version: outcome.version ?? 4 }) });
+    if (outcome.ok) await wrapper.setProps({ bulletin: { ...(options.stored ?? draft()), version: outcome.version ?? 4 } });
     else if (outcome.code === 'CONCURRENT_MODIFICATION') await wrapper.setProps({ bulletin: options.theirs ?? draft({ version: 9, title: 'Otro título' }) });
     return outcome;
   });
   const wrapper = mount(BulletinEditor, {
-    props: { bulletin: options.bulletin, catalog, publishes: options.publishes ?? true, submit, now: NOW } as never,
+    props: { bulletin: options.bulletin, catalog, publishes: options.publishes ?? true, agentName: 'Grace Hopper', submit, now: NOW } as never,
     global: { stubs: { NuxtLink } },
     attachTo: document.body,
   });
@@ -122,12 +127,15 @@ describe('the editor of an incident', () => {
     expect(wrapper.get('[data-part="publish"]').text()).toBe('Publicar sin que nadie lo vea');
   });
 
-  it('asks for a component and a message before the publish dialog', async () => {
+  it('asks for a component and a message before the publish dialog, where they are seen', async () => {
     const { wrapper, submit } = make();
+    const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView');
     await title(wrapper).setValue('Algo falla');
     await click(wrapper, 'review');
     expect(submit).not.toHaveBeenCalled();
     expect(wrapper.text()).toContain('Para publicar hacen falta');
+    expect(scrolled.mock.contexts).toEqual([wrapper.get('[data-part="notice"]').element]);
+    scrolled.mockRestore();
   });
 
   it('keeps what was typed when somebody else changed it, and only sends again when asked', async () => {
@@ -204,5 +212,224 @@ describe('the editor of an incident', () => {
     await flushPromises();
     expect(submit).toHaveBeenCalledWith({ kind: 'discard', id: 'b1', body: { expectedVersion: 3 } });
     expect(wrapper.emitted('discarded')).toHaveLength(1);
+  });
+});
+
+const choose = async (wrapper: W, value: string) => {
+  await wrapper.get(`input[type="radio"][value="${value}"]`).setValue();
+  await flushPromises();
+};
+const field = (wrapper: W, part: string) => wrapper.get(`[data-part="${part}"] input`);
+const bodyOf = (submit: ReturnType<typeof make>['submit'], call = 0) => (submit.mock.calls[call]![0] as { body: Record<string, unknown> }).body;
+const saturday = async (wrapper: W, to = '23:30') => {
+  await field(wrapper, 'window-day').setValue('2027-01-02');
+  await field(wrapper, 'window-from').setValue('22:00');
+  await field(wrapper, 'window-to').setValue(to);
+};
+const plan = async (wrapper: W) => {
+  await choose(wrapper, 'MAINTENANCE');
+  await title(wrapper).setValue('Mantención de documentos');
+  await message(wrapper).setValue('Vamos a cambiar el servidor.');
+  await add(wrapper, 'Agilice · Documentos');
+};
+const plannedDraft = (over: Partial<Bulletin> = {}) => maintenanceBulletin({ publishedAt: null, updates: [], draftText: 'Vamos a cambiar el servidor.', ...over });
+
+describe('the editor of a maintenance', () => {
+  it('is chosen first, and asks what a maintenance needs', async () => {
+    const { wrapper } = make();
+    expect(wrapper.get('h1').text()).toBe('Nuevo incidente');
+    await add(wrapper, 'iBuilder · Ingreso');
+    await choose(wrapper, 'MAINTENANCE');
+    expect(wrapper.get('h1').text()).toBe('Nueva mantención');
+    expect(wrapper.text()).toContain('¿Qué entra en mantención?');
+    expect(wrapper.get('[data-part="chosen-component"]').text()).toBe('iBuilder · Ingreso');
+    expect(wrapper.text()).not.toContain('Empezó');
+    expect(wrapper.find('[data-part="window-day"]').exists()).toBe(true);
+  });
+
+  it('is saved as a draft with what it has so far', async () => {
+    const { wrapper, submit } = make();
+    await choose(wrapper, 'MAINTENANCE');
+    await title(wrapper).setValue('Mantención de documentos');
+    await click(wrapper, 'save');
+    expect(bodyOf(submit)).toEqual({ kind: 'MAINTENANCE', title: 'Mantención de documentos', text: '', components: [], audience: { kind: 'ALL' }, schedule: { startsAt: null, endsAt: null, visibleFrom: null } });
+  });
+
+  it('says how long it lasts, on which clock, and the day it ends when it is another', async () => {
+    const { wrapper } = make();
+    await choose(wrapper, 'MAINTENANCE');
+    expect(wrapper.find('[data-part="window-lasts"]').exists()).toBe(false);
+    await saturday(wrapper);
+    expect(wrapper.get('[data-part="window-lasts"]').text()).toBe('Dura 1 h 30 min, hora de UTC.');
+    await saturday(wrapper, '02:00');
+    expect(wrapper.get('[data-part="window-lasts"]').text()).toBe('Dura 4 h, hora de UTC. Termina el domingo 3 de enero.');
+  });
+
+  it('may end on any other day', async () => {
+    const { wrapper, submit } = make();
+    await plan(wrapper);
+    await saturday(wrapper);
+    await wrapper.get('[data-part="window-other-day"] input').setValue(true);
+    expect((field(wrapper, 'window-end-day').element as HTMLInputElement).value).toBe('2027-01-03');
+    await field(wrapper, 'window-end-day').setValue('2027-01-04');
+    expect(wrapper.get('[data-part="window-lasts"]').text()).toContain('Dura 2 d 1 h');
+    await click(wrapper, 'save');
+    expect(bodyOf(submit).schedule).toEqual({ startsAt: '2027-01-02T22:00:00.000Z', endsAt: '2027-01-04T23:30:00.000Z', visibleFrom: null });
+  });
+
+  it('is seen since it is published, or from the day before it on', async () => {
+    const { wrapper, submit } = make();
+    await plan(wrapper);
+    await saturday(wrapper);
+    expect(wrapper.text()).toContain('Desde que la publicasHoy, 7 días antes');
+    await choose(wrapper, 'DAY');
+    expect((field(wrapper, 'window-seen-day').element as HTMLInputElement).value).toBe('2027-01-01');
+    await click(wrapper, 'save');
+    expect((bodyOf(submit).schedule as { visibleFrom: string }).visibleFrom).toBe('2027-01-01T00:00:00.000Z');
+  });
+
+  it('says that it does not start by itself, and who is reminded', async () => {
+    const { wrapper } = make();
+    await choose(wrapper, 'MAINTENANCE');
+    expect(wrapper.get('[data-part="window-reminder"]').text()).toBe('No empieza sola: a su hora le recordamos a Grace Hopper pasarla a «En curso».');
+    await saturday(wrapper);
+    expect(wrapper.get('[data-part="window-reminder"]').text()).toBe('No empieza sola: a las 22:00 le recordamos a Grace Hopper pasarla a «En curso».');
+    const drafter = make({ publishes: false }).wrapper;
+    await choose(drafter, 'MAINTENANCE');
+    expect(drafter.get('[data-part="window-reminder"]').text()).toContain('le recordamos a quien la publique');
+  });
+
+  it('does not save half of when it is, which would be lost', async () => {
+    const { wrapper, submit } = make();
+    await plan(wrapper);
+    await field(wrapper, 'window-day').setValue('2027-01-02');
+    await click(wrapper, 'save');
+    expect(submit).not.toHaveBeenCalled();
+    expect(wrapper.get('[data-part="window-from"]').text()).toContain('Escribe la hora.');
+    expect(document.activeElement).toBe(field(wrapper, 'window-from').element);
+    await field(wrapper, 'window-from').setValue('22:00');
+    expect(wrapper.get('[data-part="window-from"]').text()).not.toContain('Escribe la hora.');
+    await click(wrapper, 'save');
+    expect(bodyOf(submit).schedule).toEqual({ startsAt: '2027-01-02T22:00:00.000Z', endsAt: null, visibleFrom: null });
+  });
+
+  it('asks for its hours, and for an end to come, before the publish dialog', async () => {
+    const { wrapper, submit } = make({ stored: plannedDraft() });
+    await plan(wrapper);
+    await click(wrapper, 'review');
+    expect(wrapper.get('[data-part="window-day"]').text()).toContain('Elige el día.');
+    expect(wrapper.get('[data-part="window-to"]').text()).toContain('Escribe la hora.');
+    await saturday(wrapper);
+    await field(wrapper, 'window-day').setValue('2026-12-25');
+    expect(wrapper.get('[data-part="window-to"]').text()).toContain('Esa hora ya pasó.');
+    await click(wrapper, 'review');
+    expect(submit).not.toHaveBeenCalled();
+    await saturday(wrapper);
+    await click(wrapper, 'review');
+    const dialog = wrapper.get('[data-part="publish-dialog"]');
+    expect(wrapper.text()).toContain('¿Quién verá esta mantención?');
+    expect(dialog.get('[data-part="publish-when"]').text()).toBe('Sábado 2 de enero, 22:00 a 23:30');
+    expect(dialog.text()).toContain('Dentro de esos widgets: todas las empresas');
+    expect(dialog.text()).toContain('Los clientes lo ven apenas lo publicas.');
+  });
+
+  it('says from which day it is seen in the publish dialog, when it is not at once', async () => {
+    const later = plannedDraft({ schedule: { startsAt: '2027-01-02T22:00:00.000Z', endsAt: '2027-01-02T23:30:00.000Z', visibleFrom: '2026-12-31T00:00:00.000Z' } });
+    const { wrapper } = make({ bulletin: later, stored: later });
+    expect(wrapper.get('h1').text()).toBe('Borrador de mantención');
+    await click(wrapper, 'review');
+    expect(wrapper.get('[data-part="publish-dialog"]').text()).toContain('Los clientes lo ven desde el jueves 31 de diciembre.');
+  });
+
+  it('previews the line and the message the customer reads', async () => {
+    const { wrapper } = make();
+    await plan(wrapper);
+    await saturday(wrapper);
+    const preview = wrapper.get('[data-part="preview"]').text();
+    expect(preview).toContain('Mantención de documentos');
+    expect(preview).toContain('Sábado 2 de enero, 22:00 a 23:30');
+    expect(preview).toContain('Vamos a cambiar el servidor.');
+    expect(preview).not.toContain('Con problemas');
+  });
+
+  it('turned into an incident, offers this moment as its start', async () => {
+    const { wrapper, submit } = make({ bulletin: plannedDraft() });
+    await choose(wrapper, 'INCIDENT');
+    await click(wrapper, 'save');
+    expect(bodyOf(submit)).toMatchObject({ kind: 'INCIDENT', startedAt: '2026-12-26T09:12:00.000Z', components: [{ componentId: 'c3', impact: 'DEGRADED' }] });
+  });
+});
+
+describe('who a bulletin is for', () => {
+  const boxes = (wrapper: W) => wrapper.findAll('[data-part="company-list"] label').map((label) => label.text());
+
+  it('is for every company unless one chooses some, read then and by name', async () => {
+    const { wrapper, submit } = make();
+    await write(wrapper);
+    expect(api).not.toHaveBeenCalled();
+    await choose(wrapper, 'SOME');
+    expect(api).toHaveBeenCalledWith('/api/bulletins/companies');
+    expect(boxes(wrapper)).toEqual(['Constructora Norte', 'Edificios Sur', 'Vivienda Centro']);
+    expect(wrapper.text()).toContain('Los contactos sin empresa no lo ven.');
+    await wrapper.findAll('[data-part="company-list"] input')[0]!.setValue(true);
+    expect(wrapper.findAll('[data-part="company-chip"]').map((chip) => chip.text())).toEqual(['Constructora Norte']);
+    await click(wrapper, 'save');
+    expect(bodyOf(submit).audience).toEqual({ kind: 'SOME', companyIds: ['co1'] });
+  });
+
+  it('keeps the ones chosen when one goes to all and comes back', async () => {
+    const { wrapper } = make({ bulletin: draft({ companies: [norte, sur] }) });
+    await flushPromises();
+    await choose(wrapper, 'ALL');
+    expect(wrapper.find('[data-part="company-chip"]').exists()).toBe(false);
+    await choose(wrapper, 'SOME');
+    expect(wrapper.findAll('[data-part="company-chip"]')).toHaveLength(2);
+    await wrapper.findAll('[data-part="company-remove"]')[0]!.trigger('click');
+    expect(wrapper.findAll('[data-part="company-chip"]').map((chip) => chip.text())).toEqual(['Edificios Sur']);
+    expect(document.activeElement).toBe(wrapper.get('[data-part="company-remove"]').element);
+  });
+
+  it('is saved with none as a draft, and asks for one before the publish dialog', async () => {
+    const { wrapper, submit } = make();
+    await write(wrapper);
+    await choose(wrapper, 'SOME');
+    expect(wrapper.get('.editor__who').text()).toBe('Lo verá solo el Widget iBuilder. Solo algunas empresas.');
+    await click(wrapper, 'review');
+    expect(submit).not.toHaveBeenCalled();
+    expect(wrapper.text()).toContain('Elige al menos una empresa');
+    expect(document.activeElement).toBe(wrapper.get('input[type="radio"][value="SOME"]').element);
+    await click(wrapper, 'save');
+    expect(bodyOf(submit).audience).toEqual({ kind: 'SOME', companyIds: [] });
+  });
+
+  it('says why the companies could not be read, keeps the ones it has and reads them again', async () => {
+    api.mockRejectedValueOnce({ data: { data: { code: 'UNKNOWN' } } });
+    const { wrapper } = make({ bulletin: draft({ companies: [norte] }) });
+    await flushPromises();
+    expect(wrapper.get('[data-part="company-chip"]').text()).toBe('Constructora Norte');
+    await click(wrapper, 'company-retry');
+    expect(boxes(wrapper)).toHaveLength(3);
+  });
+
+  it('finds one by its name among many, without the accents', async () => {
+    api.mockResolvedValue({ items: [...Array.from({ length: 80 }, (_, index) => ({ id: `x${index}`, name: `Empresa ${index}` })), { id: 'co9', name: 'Ñuñoa Construcción' }] });
+    const { wrapper } = make();
+    await choose(wrapper, 'SOME');
+    expect(boxes(wrapper)).toHaveLength(50);
+    expect(wrapper.text()).toContain('Hay 31 más');
+    await field(wrapper, 'company-search').setValue('construccion');
+    expect(boxes(wrapper)).toEqual(['Ñuñoa Construcción']);
+    await field(wrapper, 'company-search').setValue('zzz');
+    expect(wrapper.text()).toContain('Ninguna empresa se llama así.');
+  });
+
+  it('names them in the publish dialog, the first ones when they are many', async () => {
+    const some = draft({ companies: [norte, sur] });
+    const { wrapper } = make({ bulletin: some, stored: some });
+    await click(wrapper, 'review');
+    expect(wrapper.get('[data-part="publish-companies"]').text()).toBe('Dentro de esos widgets: Constructora Norte y Edificios Sur');
+    const many = draft({ version: 4, companies: [norte, sur, companies[2]!, { id: 'co4', name: 'Obras Oriente' }] });
+    await wrapper.setProps({ bulletin: many });
+    expect(wrapper.get('[data-part="publish-companies"]').text()).toBe('Dentro de esos widgets: Constructora Norte, Edificios Sur y 2 más');
   });
 });

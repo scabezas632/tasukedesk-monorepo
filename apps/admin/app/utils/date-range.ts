@@ -38,6 +38,9 @@ export function startOfDay(day: string, timeZone: string): number | undefined {
 /** The day after a calendar day. */
 export const dayAfter = (day: string): string => new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
 
+/** The day before a calendar day. */
+export const dayBefore = (day: string): string => new Date(Date.parse(`${day}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+
 /** The range of instants that two picked days cover, both included: `from` at the start of its day, `to` at the start of the day after it. */
 export function rangeOfDays(from: string | undefined, to: string | undefined, timeZone: string): { from?: string; to?: string } {
   const start = from === undefined || from === '' ? undefined : startOfDay(from, timeZone);

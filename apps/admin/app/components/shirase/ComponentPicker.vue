@@ -8,8 +8,11 @@ import UiButton from '../ui/UiButton.vue';
 import UiIcon from '../ui/UiIcon.vue';
 import UiMenu from '../ui/UiMenu.vue';
 
-/** ADR-0173 §2: the components an incident affects, each «Con problemas» or «Caído». `named` says the names of the ones the catalog no longer offers (archived). */
-const props = defineProps<{ modelValue: DraftForm['components']; catalog: ServiceCatalog; named?: readonly BulletinComponent[] }>();
+/**
+ * ADR-0173 §2: the components a bulletin names: those an incident affects, each «Con problemas» or «Caído», or those of a maintenance (`planned`), which says no impact. `named` says
+ * the names of the ones the catalog no longer offers (archived).
+ */
+const props = defineProps<{ modelValue: DraftForm['components']; catalog: ServiceCatalog; named?: readonly BulletinComponent[]; planned?: boolean }>();
 const emit = defineEmits<{ 'update:modelValue': [components: DraftForm['components']] }>();
 const { t } = useI18n();
 const id = useId();
@@ -51,7 +54,10 @@ const set = (componentId: string, impact: ComponentImpact): void =>
             class="field__error"
           >{{ t('shirase.bulletins.editor.archived') }}</span>
         </div>
-        <fieldset class="segment">
+        <fieldset
+          v-if="!planned"
+          class="segment"
+        >
           <legend class="sr-only">
             {{ t('shirase.bulletins.editor.impactOf', { name: component.label }) }}
           </legend>

@@ -78,6 +78,7 @@ const retry = (): Promise<unknown> => Promise.all([bulletin.refresh(), catalog.r
       :bulletin="bulletin.data.value"
       :catalog="catalog.data.value!"
       :publishes="mayPublish(agent)"
+      :agent-name="agent?.displayName ?? ''"
       :submit="bulletin.submit"
       :now="now"
       @dirty="(value) => (dirty = value)"

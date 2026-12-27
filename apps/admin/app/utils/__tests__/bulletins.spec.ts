@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { AgentMe, Bulletin, ServiceCatalog } from '@tasuke/sdk';
+import type { AgentMe, Bulletin, BulletinSummary, ServiceCatalog } from '@tasuke/sdk';
 import {
   affectedLine,
   changeRequest,
@@ -73,12 +73,16 @@ describe('what a bulletin says', () => {
     expect(silentMinutes(at, Date.parse(at) + 55 * 60_000)).toBe(55);
   });
 
-  it('gives each group a card with its state and its open incidents', () => {
-    const open = [{ components: [component('c1', 'Ingreso', 'iBuilder'), component('c2', 'App', 'iBuilder')] }];
-    expect(groupCards(catalog, open)).toEqual([
-      { id: 'g1', name: 'iBuilder', state: 'DOWN', open: 1 },
-      { id: 'g2', name: 'Agilice', state: 'OPERATIONAL', open: 0 },
-      { id: 'ungrouped', name: undefined, state: 'OPERATIONAL', open: 0 },
+  it('gives each group a card with its state, its open incidents and the maintenance that comes first', () => {
+    const open = [
+      { id: 'i1', kind: 'INCIDENT', schedule: null, components: [component('c1', 'Ingreso', 'iBuilder'), component('c2', 'App', 'iBuilder')] },
+      { id: 'm2', kind: 'MAINTENANCE', schedule: { startsAt: '2027-01-09T01:00:00.000Z' }, components: [component('c3', 'Documentos', 'Agilice')] },
+      { id: 'm1', kind: 'MAINTENANCE', schedule: { startsAt: '2027-01-03T01:00:00.000Z' }, components: [component('c3', 'Documentos', 'Agilice'), component('c1', 'Ingreso', 'iBuilder')] },
+    ] as unknown as BulletinSummary[];
+    expect(groupCards(catalog, open).map((card) => ({ ...card, maintenance: card.maintenance?.id }))).toEqual([
+      { id: 'g1', name: 'iBuilder', state: 'DOWN', open: 1, maintenance: 'm1' },
+      { id: 'g2', name: 'Agilice', state: 'OPERATIONAL', open: 0, maintenance: 'm1' },
+      { id: 'ungrouped', name: undefined, state: 'OPERATIONAL', open: 0, maintenance: undefined },
     ]);
     const components = [{ ...catalog.components[0]!, state: 'MAINTENANCE' as const }, { ...catalog.components[0]!, id: 'c5' }];
     expect(groupCards({ ...catalog, components }, []).at(-1)?.state).toBe('MAINTENANCE');
@@ -111,7 +115,7 @@ describe('the form of a draft', () => {
   });
 
   it('starts as an investigation that began now', () => {
-    const empty = { day: '', from: '', to: '', endDay: '', seenDay: null };
+    const empty = { day: '', from: '', to: '', endDay: null, seenDay: null };
     expect(draftForm(Date.parse('2026-12-26T09:12:30.000Z'), 'UTC', 'INCIDENT')).toEqual({ kind: 'INCIDENT', title: '', text: '', components: [], companyIds: null, stage: 'INVESTIGATING', day: '2026-12-26', time: '09:12', window: empty });
   });
 
@@ -141,7 +145,7 @@ describe('the form of a draft', () => {
 
 describe('when a maintenance is', () => {
   const ZONE = 'America/Santiago';
-  const hours = (over: Partial<Parameters<typeof scheduleOf>[0]> = {}) => ({ day: '2027-01-02', from: '22:00', to: '23:30', endDay: '', seenDay: null, ...over });
+  const hours = (over: Partial<Parameters<typeof scheduleOf>[0]> = {}) => ({ day: '2027-01-02', from: '22:00', to: '23:30', endDay: null, seenDay: null, ...over });
   const startsAt = '2027-01-03T01:00:00.000Z';
 
   it.each([
@@ -154,6 +158,10 @@ describe('when a maintenance is', () => {
   ])('is asked and read back the same: %s', (_, form, schedule) => {
     expect(scheduleOf(form, ZONE)).toEqual(schedule);
     expect(windowOf(schedule, ZONE)).toEqual(form);
+  });
+
+  it('does not know its end while the other day it ends on is not said', () => {
+    expect(scheduleOf(hours({ endDay: '' }), ZONE)).toEqual({ startsAt, endsAt: null, visibleFrom: null });
   });
 
   const maintenance = {

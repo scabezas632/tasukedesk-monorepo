@@ -39,6 +39,7 @@ export const ICON_PATHS = {
   'triangle-alert': 'M12 4L3 19.5h18z M12 10v4.5 M12 17h.01',
   award: 'M12 3.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11z M8.8 13.6L7 21l5-2.6 5 2.6-1.8-7.4',
   eye: 'M3 12c2-4 5.3-6 9-6s7 2 9 6c-2 4-5.3 6-9 6s-7-2-9-6z M12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z',
+  people: 'M9 5a3 3 0 1 0 0 6 3 3 0 0 0 0-6z M3.5 19c0-3 2.4-5 5.5-5s5.5 2 5.5 5 M15.5 5.3a3 3 0 0 1 0 5.5 M17 14.3c2.1.6 3.5 2.3 3.5 4.7',
   wrench: 'M20 7.5a4.5 4.5 0 0 1-6 4.2L7.5 18.2a1.9 1.9 0 0 1-2.7-2.7L11.3 9A4.5 4.5 0 0 1 17 3.3L14.2 6.1l2.7 2.7 2.8-2.8c.2.5.3 1 .3 1.5z',
   'octagon-x': 'M8.7 4h6.6L20 8.7v6.6L15.3 20H8.7L4 15.3V8.7z M9.5 9.5l5 5 M14.5 9.5l-5 5',
   // The generic marks of the AI assistants (`AiAssistantMark`): plain shapes, never a provider's brand mark.
