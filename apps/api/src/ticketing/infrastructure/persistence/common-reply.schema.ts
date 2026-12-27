@@ -22,7 +22,8 @@ export interface CommonReplyDoc extends VersionedDoc {
   tenantId: Binary;
   productId: Binary;
   ownerTeamId: Binary;
-  group: { kind: 'RELATED' | 'ESCALATION'; id: Binary };
+  /** The ticket, the escalation or the bulletin the group is of. The ticket a BULLETIN one is written from is `sourceTicketId`. */
+  group: { kind: 'RELATED' | 'ESCALATION' | 'BULLETIN'; id: Binary };
   sourceTicketId: Binary;
   authorId: Binary;
   attachmentIds: Binary[];

@@ -13,8 +13,14 @@ export const COMMON_REPLY_REQUESTED = 'ticketing.common-reply-requested';
 /** ADR-0076 §3: a common reply goes to at most this many tickets, the one it is sent from included. */
 export const MAX_COMMON_REPLY_TICKETS = 200;
 
-/** ADR-0076 §3: the tickets a common reply is for: a ticket and its direct relations, or the tickets linked to an escalation. */
-export type CommonReplyGroup = { readonly kind: 'RELATED'; readonly ticketId: string } | { readonly kind: 'ESCALATION'; readonly escalationId: string };
+/**
+ * ADR-0076 §3: the tickets a common reply is for: a ticket and its direct relations, the tickets linked to an escalation, or those of the product of `ticketId` linked to a bulletin
+ * (ADR-0173 §5).
+ */
+export type CommonReplyGroup =
+  | { readonly kind: 'RELATED'; readonly ticketId: string }
+  | { readonly kind: 'ESCALATION'; readonly escalationId: string }
+  | { readonly kind: 'BULLETIN'; readonly bulletinId: string; readonly ticketId: string };
 
 /**
  * - `PREPARING`: the fan-out is writing the reply of each ticket, held (ADR-0076 §5, decision of 2026-10-21: all replies leave together).

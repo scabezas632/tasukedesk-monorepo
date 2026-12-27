@@ -21,6 +21,7 @@ const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const TEAM = '00000000-0000-7000-8000-0000000000b1';
 const AGENT = '00000000-0000-7000-8000-0000000000e1';
 const ESCALATION = '00000000-0000-7000-8000-0000000000d1';
+const BULLETIN = '00000000-0000-7000-8000-0000000000d2';
 const SOURCE = '00000000-0000-7000-8000-0000000000f1';
 const [T1, T2, T3] = ['00000000-0000-7000-8000-0000000000a1', '00000000-0000-7000-8000-0000000000a2', '00000000-0000-7000-8000-0000000000a3'];
 const M1 = '00000000-0000-7000-8000-0000000000c1';
@@ -67,6 +68,12 @@ export function commonReplyRepositoryContract(make: () => Promise<CommonReplyRep
     );
     expectOk(await world.repository.save(reply));
     expect((await reload(reply.id)).toSnapshot()).toMatchObject({ body, bodyFormat: 'MARKDOWN' });
+  });
+
+  it('keeps the bulletin a group is of, and the ticket it was written from (ADR-0173 §5)', async () => {
+    const reply = requested({ kind: 'BULLETIN', bulletinId: BULLETIN, ticketId: T1 });
+    expectOk(await world.repository.save(reply));
+    expect((await reload(reply.id)).toSnapshot().group).toEqual({ kind: 'BULLETIN', bulletinId: BULLETIN, ticketId: T1 });
   });
 
   it('keeps every result of a ticket, the release and the undo', async () => {

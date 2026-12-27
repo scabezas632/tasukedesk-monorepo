@@ -160,6 +160,61 @@ describe('SendCommonReply', () => {
     });
   });
 
+  describe('the tickets of a product linked to a bulletin (ADR-0173 §5)', () => {
+    const [BULLETIN, ANOTHER] = ['00000000-0000-7000-8000-0000000000f1', '00000000-0000-7000-8000-0000000000f2'];
+    let first: string;
+    let solved: string;
+    const group = (ticketId: string, bulletinId = BULLETIN) => ({ group: { kind: 'BULLETIN' as const, bulletinId, ticketId } });
+
+    beforeEach(async () => {
+      [first, solved] = [await world.ticket('OPEN', 'A', { bulletinId: BULLETIN }), await world.ticket('SOLVED', 'A', { bulletinId: BULLETIN })];
+    });
+
+    it('sends to the chosen ones, related or not, the files on the ticket it names', async () => {
+      const file = await world.upload(first);
+      const { commonReplyId } = expectOk(await send({ ...group(first.toUpperCase(), BULLETIN.toUpperCase()), ticketIds: [solved, first], attachmentIds: [file] }));
+      expect(world.replies.snapshotOf(commonReplyId)).toMatchObject({
+        group: { kind: 'BULLETIN', bulletinId: BULLETIN, ticketId: first },
+        productId: PRODUCT,
+        sourceTicketId: first,
+        attachmentIds: [file],
+        tickets: [{ ticketId: solved }, { ticketId: first }],
+      });
+    });
+
+    it.each([
+      ['linked to none', 'A', {}],
+      ['linked to another one', 'A', { bulletinId: ANOTHER }],
+      ['of another product, which answers its own', 'B', { bulletinId: BULLETIN }],
+    ] as const)('refuses as a whole a ticket %s, writing nothing', async (_, product, override) => {
+      const outside = await world.ticket('OPEN', product, override);
+      expect(expectErr(await send({ ...group(first), ticketIds: [first, outside] }), CommonReplyTicketsRefusedError).reason).toBe('NOT_IN_GROUP');
+      writesNothing();
+    });
+
+    it.each(['CLOSED', 'DISCARDED'] as const)('refuses as a whole a linked ticket that can never take a reply: %s', async (place) => {
+      const never = await world.ticket(place, 'A', { bulletinId: BULLETIN });
+      expect(expectErr(await send({ ...group(first), ticketIds: [first, never] }), CommonReplyTicketsRefusedError).reason).toBe(place);
+      writesNothing();
+    });
+
+    it.each([
+      ['a specialist who sees the ticket', specialist, CommonReplyNotAllowedError],
+      ['an agent of another product, who has linked tickets too', stranger, TicketNotFoundError],
+      ['a customer', customer, CommonReplyNotAllowedError],
+    ] as const)('refuses %s (golden rule 1), writing nothing', async (_, actor, error) => {
+      await world.ticket('OPEN', 'B', { bulletinId: BULLETIN });
+      expectErr(await send({ ...group(first), ticketIds: [first], actor }), error as typeof CommonReplyNotAllowedError);
+      writesNothing();
+    });
+
+    it('answers that there is no such group for a ticket that is not linked to that bulletin, or an id that is not one', async () => {
+      expectErr(await send({ ...group(first, ANOTHER), ticketIds: [first] }), CommonReplyGroupNotFoundError);
+      expectErr(await send({ ...group(first, 'not-an-id'), ticketIds: [first] }), CommonReplyGroupNotFoundError);
+      expectErr(await send({ ...group(origin), ticketIds: [origin] }), CommonReplyGroupNotFoundError);
+    });
+  });
+
   describe('the text and the files (golden rule 2, ADR-0049 §2)', () => {
     it('refuses no text and no file', async () => {
       expect(expectErr(await send({ body: '   ' }), InvalidMessageDataError).field).toBe('body');

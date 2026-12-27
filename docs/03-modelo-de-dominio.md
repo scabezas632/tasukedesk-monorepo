@@ -694,9 +694,10 @@ su colección, sin cambiar el agregado `Ticket`.
   los dos tickets registra el hecho nombrando al otro.
 
 **`CommonReply`** (`common_replies`). Un texto `PUBLIC` para un grupo de tickets: el ticket de origen y sus relacionados
-directos (`RELATED`) o los tickets vinculados a una derivación (`ESCALATION`). Guarda el autor, el texto, los adjuntos,
-los tickets elegidos (como máximo 200) y el resultado de cada uno. No envía nada por su cuenta: una tarea llama a
-`ReplyToCustomer` una vez por ticket (regla de oro 1).
+directos (`RELATED`), los tickets vinculados a una derivación (`ESCALATION`) o los vinculados a un comunicado de Tasuke
+Shirase que son del producto del ticket de origen (`BULLETIN`, [ADR-0173](adr/0173-comunicados-y-estado-del-servicio.md) §5:
+una respuesta por producto). Guarda el autor, el texto, los adjuntos, los tickets elegidos (como máximo 200) y el
+resultado de cada uno. No envía nada por su cuenta: una tarea llama a `ReplyToCustomer` una vez por ticket (regla de oro 1).
 
 - Estados: `PREPARING → RELEASED`, `PREPARING | RELEASED → CANCELLED` (el «Deshacer» del autor) y `PREPARING → FAILED`
   (la preparación no terminó dentro de la hora de retención). `CANCELLED` y `FAILED` son terminales; deshacer una

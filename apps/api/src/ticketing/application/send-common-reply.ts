@@ -83,10 +83,11 @@ export type SendCommonReplyError =
   | AttachmentTooLargeError
   | ConcurrencyError;
 
-/** The origin ticket of the group and every ticket the group holds now. */
+/** The group with its ids canonical, its origin ticket, and whether it holds a ticket now. */
 interface ResolvedGroup {
+  readonly group: CommonReplyGroup;
   readonly origin: Ticket;
-  readonly ticketIds: ReadonlySet<string>;
+  readonly holds: (ticket: Ticket) => boolean;
 }
 
 /** Why a chosen ticket can never take a reply (ADR-0035, ADR-0076 §3): in triage, discarded or CLOSED. A SOLVED one takes it, when chosen. */
@@ -102,8 +103,9 @@ async function neverRepliableReasonOf(statuses: StatusDirectory, ticket: Ticket)
  * This only checks and records the request; the scheduler task `ticketing.send-common-reply` then writes one `ReplyToCustomer` per ticket, so nothing here
  * reaches a customer (golden rule 1).
  *
- * - The group is read now: a ticket and its DIRECT relations, or the tickets linked to an escalation. Whoever does not see its origin ticket is told it does not
- *   exist (404); whoever sees it without being of its owner help desk is refused (403). The chosen tickets must be in the group, of its product and help desk.
+ * - The group is read now: a ticket and its DIRECT relations, the tickets linked to an escalation, or those linked to a bulletin (ADR-0173 §5), of the product of its
+ *   origin only. Whoever does not see its origin ticket is told it does not exist (404); whoever sees it without being of its owner help desk is refused (403). The
+ *   chosen tickets must be in the group, of its product and help desk.
  * - A chosen ticket that can never take a reply (in triage, discarded, CLOSED) refuses the request as a whole: the panel offers none of them. A SOLVED one is
  *   taken (the panel leaves it unchecked by default). At most 200, each once.
  * - The files are pending uploads of the author on the origin ticket, within the limits of one reply (ADR-0049 §2) with the images of the signature, so an
@@ -120,9 +122,9 @@ export class SendCommonReply {
     if (actor.type !== 'AGENT') return Err(new CommonReplyNotAllowedError());
     const resolved = await this.groupOf(actor, command.group);
     if (resolved.isErr()) return resolved;
-    const { origin, ticketIds: group } = resolved.unwrap();
+    const { origin, group } = resolved.unwrap();
 
-    const chosen = await this.chosenTickets(command.ticketIds, origin, group);
+    const chosen = await this.chosenTickets(command.ticketIds, resolved.unwrap());
     if (chosen.isErr()) return chosen;
     const sources = await this.sourcesOf(command.attachmentIds, origin, actor.agentId, command.bodyFormat);
     if (sources.isErr()) return sources;
@@ -132,7 +134,7 @@ export class SendCommonReply {
       {
         productId: origin.productId as string, // a ticket its help desk replies on is a product ticket
         ownerTeamId: origin.ownerTeamId as string,
-        group: command.group.kind === 'RELATED' ? { kind: 'RELATED', ticketId: origin.id } : { kind: 'ESCALATION', escalationId: canonicalUuid(command.group.escalationId) as string },
+        group,
         sourceTicketId: origin.id,
         authorId: actor.agentId,
         body: command.body,
@@ -155,38 +157,46 @@ export class SendCommonReply {
     });
   }
 
-  /** The origin ticket (the actor must be of its owner help desk) and the tickets of the group, read now. */
+  /** The origin ticket (the actor must be of its owner help desk) and what the group holds, read now. */
   private async groupOf(actor: ActorRef, group: CommonReplyGroup): Promise<Result<ResolvedGroup, TicketNotFoundError | CommonReplyGroupNotFoundError | CommonReplyNotAllowedError>> {
     const { tickets, access, relations, escalationGroups } = this.deps;
-    if (group.kind === 'RELATED') {
+    if (group.kind !== 'ESCALATION') {
       const loaded = await loadTicket(tickets, group.ticketId);
       if (loaded.isErr()) return loaded;
       const origin = loaded.unwrap();
       if (!access.canRead(actor, origin)) return Err(new TicketNotFoundError());
       if (!access.canReplyToCustomer(actor, origin)) return Err(new CommonReplyNotAllowedError());
-      const related = await relations.relatedOf(origin.id);
-      return Ok({ origin, ticketIds: new Set([origin.id, ...related.map((relation) => relation.otherThan(origin.id))]) });
+      if (group.kind === 'BULLETIN') {
+        const bulletinId = canonicalUuid(group.bulletinId);
+        if (bulletinId === undefined || origin.bulletinId !== bulletinId) return Err(new CommonReplyGroupNotFoundError());
+        return Ok({ group: { kind: 'BULLETIN', bulletinId, ticketId: origin.id }, origin, holds: (ticket) => ticket.bulletinId === bulletinId });
+      }
+      const ids = new Set([origin.id, ...(await relations.relatedOf(origin.id)).map((relation) => relation.otherThan(origin.id))]);
+      return Ok({ group: { kind: 'RELATED', ticketId: origin.id }, origin, holds: ({ id }) => ids.has(id) });
     }
     const escalationId = canonicalUuid(group.escalationId);
-    const found = escalationId === undefined ? undefined : await escalationGroups.groupOf(escalationId);
-    if (found === undefined || found.isNone()) return Err(new CommonReplyGroupNotFoundError());
+    if (escalationId === undefined) return Err(new CommonReplyGroupNotFoundError());
+    const found = await escalationGroups.groupOf(escalationId);
+    if (found.isNone()) return Err(new CommonReplyGroupNotFoundError());
     const linked = found.unwrap();
     const loaded = await loadTicket(tickets, linked.originTicketId);
     if (loaded.isErr() || !access.canRead(actor, loaded.unwrap())) return Err(new CommonReplyGroupNotFoundError());
     const origin = loaded.unwrap();
     if (!access.canReplyToCustomer(actor, origin)) return Err(new CommonReplyNotAllowedError());
-    return Ok({ origin, ticketIds: new Set(linked.ticketIds) });
+    const ids = new Set(linked.ticketIds);
+    return Ok({ group: { kind: 'ESCALATION', escalationId }, origin, holds: ({ id }) => ids.has(id) });
   }
 
   /** The chosen ids, canonical and in order, once each is known to be a ticket of the group, of its help desk, that can take a reply. */
-  private async chosenTickets(values: readonly string[], origin: Ticket, group: ReadonlySet<string>): Promise<Result<string[], CommonReplyTicketsRefusedError>> {
+  private async chosenTickets(values: readonly string[], { origin, holds }: ResolvedGroup): Promise<Result<string[], CommonReplyTicketsRefusedError>> {
     const ids = values.map((value) => canonicalUuid(value));
-    if (ids.some((id) => id === undefined || !group.has(id))) return Err(new CommonReplyTicketsRefusedError('NOT_IN_GROUP'));
+    if (ids.some((id) => id === undefined)) return Err(new CommonReplyTicketsRefusedError('NOT_IN_GROUP'));
     const chosen = ids as string[];
     const found = new Map((await this.deps.tickets.findByIds([...new Set(chosen)])).map((ticket) => [ticket.id, ticket]));
-    for (const id of chosen) {
-      const ticket = found.get(id);
-      if (ticket === undefined || ticket.productId !== origin.productId || ticket.ownerTeamId !== origin.ownerTeamId) return Err(new CommonReplyTicketsRefusedError('NOT_IN_GROUP'));
+    const tickets = chosen.map((id) => found.get(id));
+    if (tickets.some((ticket) => ticket === undefined || !holds(ticket))) return Err(new CommonReplyTicketsRefusedError('NOT_IN_GROUP'));
+    for (const ticket of tickets as Ticket[]) {
+      if (ticket.productId !== origin.productId || ticket.ownerTeamId !== origin.ownerTeamId) return Err(new CommonReplyTicketsRefusedError('NOT_IN_GROUP'));
       const refusal = await neverRepliableReasonOf(this.deps.statuses, ticket);
       if (refusal !== undefined) return Err(new CommonReplyTicketsRefusedError(refusal));
     }

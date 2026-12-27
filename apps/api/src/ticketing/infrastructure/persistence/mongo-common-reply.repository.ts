@@ -38,8 +38,16 @@ function ticketDocOf(ticket: CommonReplyTicket): CommonReplyTicketDoc {
   return { ticketId: toBinary(ticket.ticketId), attachmentIds: ticket.attachmentIds.map(toBinary), status: result.status, messageId, code: result.status === 'SKIPPED' ? result.code : null };
 }
 
-const groupOf = (doc: CommonReplyDoc['group']): CommonReplyGroup =>
-  doc.kind === 'RELATED' ? { kind: 'RELATED', ticketId: fromBinary(doc.id) } : { kind: 'ESCALATION', escalationId: fromBinary(doc.id) };
+function groupOf({ group, sourceTicketId }: Pick<CommonReplyDoc, 'group' | 'sourceTicketId'>): CommonReplyGroup {
+  const id = fromBinary(group.id);
+  if (group.kind === 'BULLETIN') return { kind: 'BULLETIN', bulletinId: id, ticketId: fromBinary(sourceTicketId) };
+  return group.kind === 'RELATED' ? { kind: 'RELATED', ticketId: id } : { kind: 'ESCALATION', escalationId: id };
+}
+
+function groupIdOf(group: CommonReplyGroup): string {
+  if (group.kind === 'BULLETIN') return group.bulletinId;
+  return group.kind === 'RELATED' ? group.ticketId : group.escalationId;
+}
 
 const toAggregate = (doc: CommonReplyDoc): CommonReply =>
   CommonReply.fromSnapshot({
@@ -47,7 +55,7 @@ const toAggregate = (doc: CommonReplyDoc): CommonReply =>
     version: doc.version,
     productId: fromBinary(doc.productId),
     ownerTeamId: fromBinary(doc.ownerTeamId),
-    group: groupOf(doc.group),
+    group: groupOf(doc),
     sourceTicketId: fromBinary(doc.sourceTicketId),
     authorId: fromBinary(doc.authorId),
     body: doc.pii.body,
@@ -67,7 +75,7 @@ function toDocument(s: CommonReplySnapshot): Omit<CommonReplyDoc, 'version' | 't
     _id: toBinary(s.id),
     productId: toBinary(s.productId),
     ownerTeamId: toBinary(s.ownerTeamId),
-    group: { kind: s.group.kind, id: toBinary(s.group.kind === 'RELATED' ? s.group.ticketId : s.group.escalationId) },
+    group: { kind: s.group.kind, id: toBinary(groupIdOf(s.group)) },
     sourceTicketId: toBinary(s.sourceTicketId),
     authorId: toBinary(s.authorId),
     attachmentIds: s.attachmentIds.map(toBinary),

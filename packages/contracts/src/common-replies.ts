@@ -12,11 +12,16 @@ export const MAX_COMMON_REPLY_TICKETS = 200;
 const MAX_BODY = MAX_MARKDOWN_MESSAGE_BODY;
 
 /**
- * ADR-0076 §3: the tickets a common reply is for: a ticket and the tickets related with it DIRECTLY, or the tickets linked to an escalation. The files are
- * uploaded to the ticket of a `RELATED` group, or to the origin ticket of the escalation (`POST /v1/tickets/:id/attachments`).
+ * ADR-0076 §3: the tickets a common reply is for: a ticket and the tickets related with it DIRECTLY, the tickets linked to an escalation, or, of those linked to a bulletin
+ * (ADR-0173 §5), the ones of the product of `ticketId`: a bulletin may have tickets of several products, and each answers its own. The files are uploaded to the `ticketId` of the
+ * group, or to the origin ticket of the escalation (`POST /v1/tickets/:id/attachments`).
  */
 export const commonReplyGroupSchema = z
-  .discriminatedUnion('kind', [z.strictObject({ kind: z.literal('RELATED'), ticketId: id }), z.strictObject({ kind: z.literal('ESCALATION'), escalationId: id })])
+  .discriminatedUnion('kind', [
+    z.strictObject({ kind: z.literal('RELATED'), ticketId: id }),
+    z.strictObject({ kind: z.literal('ESCALATION'), escalationId: id }),
+    z.strictObject({ kind: z.literal('BULLETIN'), bulletinId: id, ticketId: id }),
+  ])
   .meta({ id: 'CommonReplyGroup' });
 export type CommonReplyGroup = z.infer<typeof commonReplyGroupSchema>;
 
