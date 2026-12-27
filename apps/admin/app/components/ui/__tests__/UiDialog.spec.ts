@@ -20,6 +20,14 @@ describe('the dialog', () => {
     expect(wrapper.get('dialog').attributes('aria-labelledby')).toBe(wrapper.get('h2').attributes('id'));
   });
 
+  it('marks one that says something went well before its title, which still names it', () => {
+    const wrapper = mount(UiDialog, { props: { open: false, title: 'Incidente resuelto' } });
+    expect(wrapper.find('h2 svg').exists()).toBe(false);
+    const done = mount(UiDialog, { props: { open: false, title: 'Incidente resuelto', done: true } });
+    expect(done.get('h2 svg').attributes('aria-hidden')).toBe('true');
+    expect(done.get('h2').text()).toBe('Incidente resuelto');
+  });
+
   it('asks to be closed when the user presses Escape (the dialog fires cancel) or the close control', async () => {
     const wrapper = mount(UiDialog, { props: { open: true, title: 'Descartar ticket' }, attachTo: document.body });
     await wrapper.get('dialog').trigger('cancel');

@@ -298,6 +298,62 @@ test('the help desk links the tickets of an incident, from the ticket and from t
   });
 });
 
+test('who resolves an incident answers its linked tickets at once, those of their own product, and a ticket of it does the same @critical', async ({ page }) => {
+  test.setTimeout(150_000);
+  const [world, other] = await Promise.all([seedWorkspace(), seedWorkspace()]);
+  const { system } = await systemWithComponent(world);
+  const incident = await publishedIncident(system, `No se puede ingresar ${world.prefix}`);
+  const long = 'Me saca cada vez que entro y tengo que volver a escribir la clave desde el principio. '.repeat(2).trim();
+  const mine = [await world.openTicket({ body: 'No me deja entrar', subject: long }), await world.openTicket({ body: 'A mi equipo tampoco', subject: long })];
+  const theirs = await other.openTicket({ body: 'No carga', subject: 'La página no carga' });
+  for (const { id } of mine) await world.asAgent.ticketsChangeBulletin(id, { bulletinId: incident });
+  await other.asAgent.ticketsChangeBulletin(theirs.id, { bulletinId: incident });
+  await (await platformAdminClient()).agentsGrantBulletinPublisher(world.agent.id);
+  const product = (of: typeof world, key: string, count: number) => message(`shirase.bulletins.linked.products.${key}`, { name: `Producto ${of.prefix}`, count }, count);
+  const replyTo = message('shirase.bulletins.linked.products.reply', { count: 2 }, 2);
+  const dialog = page.getByRole('dialog', { name: message('tickets.commonReply.bulletin.title') });
+  const recipient = (id: string) => dialog.locator(`[data-recipient="${id}"] input[type="checkbox"]`);
+  await signIn(page, world.agent);
+
+  await test.step('its card says how many each product has, and who answers them', async () => {
+    await page.goto(`/shirase/bulletins/${incident}`);
+    const rows = page.locator('[data-part="linked-tickets"] [data-part="linked-product"]');
+    await expect(rows.filter({ hasText: product(world, 'row', 2) }).getByRole('button', { name: replyTo })).toBeVisible();
+    await expect(rows.filter({ hasText: product(other, 'row', 1) })).toContainText(product(other, 'team', 1));
+  });
+
+  await test.step('resolving it says how many are still open, and answers those of the product', async () => {
+    const composer = page.locator('[data-part="composer"]');
+    await composer.getByText(message('shirase.bulletins.stage.RESOLVED'), { exact: true }).click();
+    await composer.getByLabel(message('shirase.bulletins.detail.message'), { exact: true }).fill('Ya se puede ingresar.');
+    await composer.locator('[data-part="publish-update"]').click();
+    const step = page.getByRole('dialog', { name: message('shirase.bulletins.closed.title.INCIDENT') });
+    await expect(step).toContainText(message('shirase.bulletins.closed.left', { count: 3 }, 3));
+    await picture(page, 'shirase-closed-step');
+    await step.getByRole('button', { name: replyTo }).click();
+    await expect(step).toHaveCount(0);
+    for (const { id } of mine) await expect(recipient(id)).toBeChecked();
+    await expect(recipient(theirs.id)).toHaveCount(0);
+    await dialog.getByRole('textbox', { name: message('tickets.commonReply.body') }).fill('Ya puedes entrar');
+    await dialog.getByRole('button', { name: message('tickets.commonReply.submit', { count: 2 }, 2) }).click();
+    await expect(dialog.locator('[data-common-reply-ticket]')).toHaveCount(2);
+    for (const row of await dialog.locator('[data-common-reply-ticket]').all()) await expect(row).toHaveAttribute('data-outcome', 'SENT', { timeout: 60_000 });
+  });
+
+  await test.step('a ticket of it answers the same ones, itself first', async () => {
+    await page.goto(`/inbox/${mine[1]!.id}`);
+    const detail = page.getByRole('region', { name: message('tickets.detail.label') });
+    await expect(detail.getByText('Ya puedes entrar')).toBeVisible();
+    await detail.getByRole('button', { name: message('tickets.actions.more') }).click();
+    await page.getByRole('button', { name: message('tickets.commonReply.bulletin.title'), exact: true }).click();
+    await expect(dialog.locator('[data-recipient]')).toHaveCount(2);
+    await expect(dialog.locator('[data-recipient]').first()).toHaveAttribute('data-recipient', mine[1]!.id);
+    await page.setViewportSize({ width: 320, height: 800 });
+    const cut = await dialog.locator('[data-recipient]').evaluateAll((rows) => rows.filter((row) => row.scrollHeight > row.clientHeight).length);
+    expect(cut).toBe(0); // a full list scrolls: no subject is written over the next one
+  });
+});
+
 test('a Publicador plans a maintenance for one company, starts it and ends it @critical', async ({ page }) => {
   test.setTimeout(150_000);
   const world = await seedWorkspace();

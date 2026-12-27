@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import type { Bulletin } from '@tasuke/sdk';
+import type { Bulletin, BulletinLinkedProduct } from '@tasuke/sdk';
 import type { BulletinTickets as LinkedTickets } from '../../composables/useBulletinTickets';
 import UiButton from '../ui/UiButton.vue';
 import UiIcon from '../ui/UiIcon.vue';
@@ -12,7 +12,7 @@ import CountWords from './CountWords.vue';
  * line with the numbers that opens the rest. The dialogs are of the page, which moves this card with the width of the screen.
  */
 const props = defineProps<{ bulletin: Bulletin; tickets: LinkedTickets; folded?: boolean }>();
-defineEmits<{ open: [dialog: 'people' | 'linked' | 'link'] }>();
+defineEmits<{ open: [dialog: 'people' | 'linked' | 'link']; reply: [product: BulletinLinkedProduct] }>();
 const { t } = useI18n();
 
 const closed = computed(() => props.bulletin.closedAt !== null);
@@ -84,8 +84,10 @@ const counted = computed(() =>
       <BulletinTickets
         v-if="bulletin.linkedTicketCount !== null"
         :total="bulletin.linkedTicketCount"
+        :products="bulletin.linkedProducts"
         :tickets="tickets"
         @open="$emit('open', $event)"
+        @reply="$emit('reply', $event)"
       />
     </div>
   </component>

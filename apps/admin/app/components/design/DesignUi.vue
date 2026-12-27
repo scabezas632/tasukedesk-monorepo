@@ -52,6 +52,7 @@ const many = ref({ none: [] as string[], one: ['billing'], several: ['access', '
 const tab = ref('one');
 const dialogOpen = ref(false);
 const sheetOpen = ref(false);
+const doneOpen = ref(false);
 const sort = ref<'ascending' | 'descending' | 'none'>('descending');
 
 const menus = ref({ inline: true, floating: true });
@@ -481,6 +482,10 @@ const cycle = (): void => {
         variant="secondary"
         @click="sheetOpen = true"
       >{{ t('design.dialog.openSheet') }}</UiButton>
+      <UiButton
+        variant="secondary"
+        @click="doneOpen = true"
+      >{{ t('design.dialog.openDone') }}</UiButton>
     </DesignSpecimen>
     <UiDialog
       :open="dialogOpen"
@@ -512,6 +517,17 @@ const cycle = (): void => {
       >{{ t('design.dialog.body') }}</p>
       <template #footer>
         <UiButton @click="sheetOpen = false">{{ t('common.save') }}</UiButton>
+      </template>
+    </UiDialog>
+    <UiDialog
+      :open="doneOpen"
+      :title="t('design.dialog.title')"
+      done
+      @close="doneOpen = false"
+    >
+      <p>{{ t('design.dialog.body') }}</p>
+      <template #footer>
+        <UiButton @click="doneOpen = false">{{ t('common.close') }}</UiButton>
       </template>
     </UiDialog>
   </DesignSection>

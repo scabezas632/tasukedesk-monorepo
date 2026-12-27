@@ -23,8 +23,9 @@ export function linkCandidateFilters(bulletin: Bulletin, ownerTeamIds: readonly 
   };
 }
 
-export const agentHelpDeskIds = (agent: AgentMe, products: readonly Pick<Product, 'id'>[], lookups: ReadonlyMap<string, Lookup>): string[] =>
-  products.flatMap(({ id }) => helpDeskTeams(agent, id, lookups.get(id)?.teams() ?? []).map((team) => team.id));
+/** The help desk of the agent in each of these products, by the id of the product; a product has one. Those whose directory is not read yet are not there. */
+export const agentHelpDesks = (agent: AgentMe, products: readonly Pick<Product, 'id'>[], lookups: ReadonlyMap<string, Lookup>): Map<string, string> =>
+  new Map(products.flatMap(({ id }) => helpDeskTeams(agent, id, lookups.get(id)?.teams() ?? []).map((team): [string, string] => [id, team.id])));
 
 /** The name of the status in its product, else the category while the directory is not read. */
 export const linkedStatusWords = (ticket: Pick<TicketListItem, 'productId' | 'statusId' | 'statusCategory'>, lookups: ReadonlyMap<string, Lookup>, t: (key: string) => string): string =>

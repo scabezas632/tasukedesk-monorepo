@@ -5714,7 +5714,7 @@
       },
       "ui-dialog": {
         "title": "UiDialog",
-        "text": "A modal dialog on the native element: it traps focus and Escape closes it. As a sheet (`sheet`), its head and its foot stay in sight while the content scrolls, and on a phone it comes from the bottom."
+        "text": "A modal dialog on the native element: it traps focus and Escape closes it. As a sheet (`sheet`), its head and its foot stay in sight while the content scrolls, and on a phone it comes from the bottom. With `done`, the green check before its title says that something went well."
       },
       "ui-tabs": {
         "title": "UiTabs",
@@ -5927,7 +5927,8 @@
       "open": "Open the dialog",
       "title": "Example dialog",
       "body": "Focus stays inside the dialog; Escape closes it.",
-      "openSheet": "Open the sheet"
+      "openSheet": "Open the sheet",
+      "openDone": "Open the one of something done"
     },
     "tabs": {
       "label": "Example tabs",
@@ -8564,6 +8565,14 @@
           "submitCount": "Link {count} ticket | Link {count} tickets",
           "tooMany": "You can link up to 100 tickets at once.",
           "refused": "These could not be linked:"
+        },
+        "products": {
+          "row": "{name}, {count}",
+          "left": "{name}, {count} ticket | {name}, {count} tickets",
+          "open": "{count} open | {count} open",
+          "noneOpen": "None open",
+          "reply": "Reply | Reply to all {count}",
+          "team": "Its team replies to it | Its team replies to them"
         }
       },
       "tag": {
@@ -8582,6 +8591,22 @@
         "noOther": "There is no other open bulletin.",
         "sinceTime": "Since {time}",
         "sinceDate": "Since {date}"
+      },
+      "closed": {
+        "title": {
+          "INCIDENT": "Incident resolved",
+          "MAINTENANCE": "Maintenance finished"
+        },
+        "lasted": "It lasted {duration}.",
+        "seen": {
+          "INCIDENT": "Customers will see it as “Resolved” until {until}.",
+          "MAINTENANCE": "Customers will see it as “Finished” until {until}."
+        },
+        "tomorrow": "tomorrow at {time}",
+        "left": "{count} linked ticket is still open | {count} linked tickets are still open",
+        "note": "The bulletin does not reply to it or close it. | The bulletin does not reply to them or close them.",
+        "together": "You can reply to all of them together; one reply goes out per product.",
+        "done": "Done"
       }
     }
   },

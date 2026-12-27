@@ -6,8 +6,9 @@ import { onMounted, useId, useTemplateRef, watch } from 'vue';
  * A modal dialog on the native element: it traps focus, Escape asks to close, and the page behind stays still. The parent owns `open`. When the browser closes the dialog by itself
  * (a repeated Escape, a form with method=dialog) the native `close` event asks the parent to close it too, so that it can be opened again.
  * A `sheet` is a list to go through rather than a question: its head and its foot stay in sight while its content scrolls, and on a phone it comes from the bottom of the screen, as wide as it.
+ * `done` is for one that says something went well: the green check goes before its title.
  */
-const props = withDefaults(defineProps<{ open: boolean; title: string; sheet?: boolean }>(), { sheet: false });
+const props = withDefaults(defineProps<{ open: boolean; title: string; sheet?: boolean; done?: boolean }>(), { sheet: false, done: false });
 const emit = defineEmits<{ close: [] }>();
 const { t } = useI18n();
 const id = useId();
@@ -40,7 +41,11 @@ function closed(): void {
   >
     <div class="dialog__head">
       <h2 :id="`${id}-title`">
-        {{ title }}
+        <UiIcon
+          v-if="done"
+          name="check"
+          class="dialog__done"
+        />{{ title }}
       </h2>
       <button
         class="dialog__close"
@@ -85,6 +90,12 @@ function closed(): void {
   gap: var(--space-3);
   padding: var(--space-4);
   border-bottom: 1px solid var(--color-line);
+}
+
+.dialog__done {
+  margin-inline-end: var(--space-2);
+  vertical-align: -0.15em;
+  color: var(--color-success-line);
 }
 
 .dialog__close {

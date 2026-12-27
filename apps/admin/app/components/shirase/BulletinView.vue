@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
-import type { Bulletin, ServiceCatalog } from '@tasuke/sdk';
+import { computed, nextTick, ref, watch } from 'vue';
+import type { Bulletin, BulletinLinkedProduct, ServiceCatalog } from '@tasuke/sdk';
 import type { SubmitBulletin } from '../../composables/useBulletins';
 import { useBulletinTickets } from '../../composables/useBulletinTickets';
 import { useMediaQuery } from '../../composables/useMediaQuery';
@@ -8,6 +8,7 @@ import { companyNames, momentWords, onlyCompanies, timeToday, worstImpact } from
 import type { BulletinPart } from '../../utils/bulletins';
 import { displayTimeZone, formatWeekday } from '../../utils/format';
 import { asSentence, maintenanceLine, overdue, unseenUntil, windowLength, windowWords, zoneCity } from '../../utils/maintenance';
+import CommonReplyDialog from '../tickets/CommonReplyDialog.vue';
 import UiButton from '../ui/UiButton.vue';
 import UiIcon from '../ui/UiIcon.vue';
 import UiNotice from '../ui/UiNotice.vue';
@@ -15,6 +16,7 @@ import AffectedCard from './AffectedCard.vue';
 import AffectedDialog from './AffectedDialog.vue';
 import BulletinHead from './BulletinHead.vue';
 import ChangeDialog from './ChangeDialog.vue';
+import ClosedDialog from './ClosedDialog.vue';
 import ImpactTag from './ImpactTag.vue';
 import LinkTicketsDialog from './LinkTicketsDialog.vue';
 import LinkedTicketsDialog from './LinkedTicketsDialog.vue';
@@ -39,12 +41,36 @@ const counted = computed(() => props.bulletin.affectedCount !== null || props.bu
 /** One column, as in the styles: who it affects comes before the updates, folded. */
 const narrow = useMediaQuery('(max-width: 63.99rem)');
 /** Its dialogs stay here while the card changes place, so that turning a tablet loses nothing. */
-const asked = ref<'people' | 'linked' | 'link'>();
+const asked = ref<'people' | 'linked' | 'link' | 'closed'>();
 const tickets = useBulletinTickets(() => props.bulletin);
-const { member, teamIds, lookups, products } = tickets;
+const { agent, member, helpDesks, teamIds, answeredBy, lookups, products } = tickets;
 function linked(): void {
   tickets.load();
   emit('linked');
+}
+/** An update. Who closes the bulletin with one is told how many of its linked tickets are still open (§5). */
+const post: SubmitBulletin = async (action) => {
+  const outcome = await props.submit(action);
+  await nextTick(); // the bulletin as it was read again
+  if (outcome.ok && !open.value && props.bulletin.linkedProducts.some((product) => product.openCount > 0)) asked.value = 'closed';
+  return outcome;
+};
+/** The product whose linked tickets are being answered, with what its common reply needs: the agent's help desk in it and the names of its directory. */
+const replying = ref<BulletinLinkedProduct>();
+const reply = computed(() => {
+  if (replying.value === undefined || agent.value === undefined) return undefined;
+  const { productId, productName } = replying.value;
+  const [ownerTeamId, lookup] = [helpDesks.value.get(productId), lookups.value.get(productId)];
+  if (ownerTeamId === undefined || lookup === undefined) return undefined;
+  return { bulletin: { id: props.bulletin.id, title: props.bulletin.title, productId, ownerTeamId }, me: agent.value, lookup, productName };
+});
+function answer(product: BulletinLinkedProduct): void {
+  asked.value = undefined;
+  replying.value = product;
+}
+function answered(): void {
+  replying.value = undefined;
+  tickets.load();
 }
 const saying = computed(() => ({ t, locale: locale.value, now: props.now }));
 const overline = computed(() => {
@@ -120,7 +146,7 @@ watch([composing, correcting, open], () => emit('dirty', (open.value && composin
         <UpdateComposer
           v-if="publishes && open"
           :bulletin="bulletin"
-          :submit="submit"
+          :submit="post"
           :now="now"
           :focus="focusComposer"
           @dirty="(value) => (composing = value)"
@@ -138,6 +164,7 @@ watch([composing, correcting, open], () => emit('dirty', (open.value && composin
           :bulletin="bulletin"
           :tickets="tickets"
           @open="asked = $event"
+          @reply="answer"
         />
         <UpdateList
           v-if="published"
@@ -160,6 +187,7 @@ watch([composing, correcting, open], () => emit('dirty', (open.value && composin
           :bulletin="bulletin"
           :tickets="tickets"
           @open="asked = $event"
+          @reply="answer"
         />
         <section
           v-if="when"
@@ -317,6 +345,22 @@ watch([composing, correcting, open], () => emit('dirty', (open.value && composin
         @linked="linked"
       />
     </template>
+    <ClosedDialog
+      v-if="publishes"
+      :open="asked === 'closed'"
+      :bulletin="bulletin"
+      :answered-by="answeredBy"
+      :now="now"
+      @reply="answer"
+      @close="asked = undefined"
+    />
+    <CommonReplyDialog
+      v-if="reply"
+      :key="reply.bulletin.productId"
+      open
+      v-bind="reply"
+      @close="answered"
+    />
   </div>
 </template>
 

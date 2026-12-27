@@ -5714,7 +5714,7 @@
       },
       "ui-dialog": {
         "title": "UiDialog",
-        "text": "Un diálogo modal sobre el elemento nativo: atrapa el foco y Escape lo cierra. Como hoja (`sheet`), su cabecera y su pie quedan a la vista mientras se desplaza el contenido, y en un teléfono sale desde abajo."
+        "text": "Un diálogo modal sobre el elemento nativo: atrapa el foco y Escape lo cierra. Como hoja (`sheet`), su cabecera y su pie quedan a la vista mientras se desplaza el contenido, y en un teléfono sale desde abajo. Con `done`, el visto verde antes del título dice que algo salió bien."
       },
       "ui-tabs": {
         "title": "UiTabs",
@@ -5927,7 +5927,8 @@
       "open": "Abrir el diálogo",
       "title": "Diálogo de ejemplo",
       "body": "El foco queda dentro del diálogo; Escape lo cierra.",
-      "openSheet": "Abrir la hoja"
+      "openSheet": "Abrir la hoja",
+      "openDone": "Abrir el de algo terminado"
     },
     "tabs": {
       "label": "Pestañas de ejemplo",
@@ -8564,6 +8565,14 @@
           "submitCount": "Vincular {count} ticket | Vincular {count} tickets",
           "tooMany": "Puedes vincular hasta 100 tickets a la vez.",
           "refused": "Estos no se pudieron vincular:"
+        },
+        "products": {
+          "row": "{name}, {count}",
+          "left": "{name}, {count} ticket | {name}, {count} tickets",
+          "open": "{count} abierto | {count} abiertos",
+          "noneOpen": "Ninguno abierto",
+          "reply": "Responder | Responder a los {count}",
+          "team": "Lo responde su equipo | Los responde su equipo"
         }
       },
       "tag": {
@@ -8582,6 +8591,22 @@
         "noOther": "No hay otro comunicado abierto.",
         "sinceTime": "Desde las {time}",
         "sinceDate": "Desde el {date}"
+      },
+      "closed": {
+        "title": {
+          "INCIDENT": "Incidente resuelto",
+          "MAINTENANCE": "Mantención terminada"
+        },
+        "lasted": "Duró {duration}.",
+        "seen": {
+          "INCIDENT": "Los clientes lo verán como «Resuelto» hasta {until}.",
+          "MAINTENANCE": "Los clientes la verán como «Terminada» hasta {until}."
+        },
+        "tomorrow": "mañana a las {time}",
+        "left": "Queda {count} ticket vinculado abierto | Quedan {count} tickets vinculados abiertos",
+        "note": "El comunicado no lo responde ni lo cierra. | El comunicado no los responde ni los cierra.",
+        "together": "Puedes contestarles a todos juntos; sale una respuesta por producto.",
+        "done": "Listo"
       }
     }
   },

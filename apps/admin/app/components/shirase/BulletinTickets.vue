@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
+import type { BulletinLinkedProduct } from '@tasuke/sdk';
 import type { BulletinTickets } from '../../composables/useBulletinTickets';
 import { linkedStatusWords, productNamesOf } from '../../utils/bulletin-tickets';
 import { problemCode, problemMessageKey } from '../../utils/problem';
@@ -7,11 +8,12 @@ import UiButton from '../ui/UiButton.vue';
 import UiIcon from '../ui/UiIcon.vue';
 import UiNotice from '../ui/UiNotice.vue';
 import CountWords from './CountWords.vue';
+import LinkedProducts from './LinkedProducts.vue';
 import LinkedTicketRow from './LinkedTicketRow.vue';
 
-/** ADR-0173 §5: the tickets linked to a published bulletin, in its card. The page has the dialogs that open from here. */
-const props = defineProps<{ total: number; tickets: BulletinTickets }>();
-defineEmits<{ open: [dialog: 'linked' | 'link'] }>();
+/** ADR-0173 §5: the tickets linked to a published bulletin, in its card, and how many each product has. The page has the dialogs that open from here. */
+const props = defineProps<{ total: number; products: readonly BulletinLinkedProduct[]; tickets: BulletinTickets }>();
+defineEmits<{ open: [dialog: 'linked' | 'link']; reply: [product: BulletinLinkedProduct] }>();
 const { t, te } = useI18n();
 
 const member = computed(() => props.tickets.member.value);
@@ -91,6 +93,13 @@ const more = computed(() => list.value.status === 'ready' && props.total > items
         </UiButton>
       </p>
     </template>
+    <LinkedProducts
+      v-if="products.length > 0"
+      class="tickets__products"
+      :rows="products"
+      :answered-by="tickets.answeredBy"
+      @reply="$emit('reply', $event)"
+    />
   </div>
 </template>
 
@@ -112,6 +121,11 @@ const more = computed(() => list.value.status === 'ready' && props.total > items
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
+}
+
+.tickets__products {
+  padding-block-start: var(--space-2);
+  border-block-start: 1px solid var(--color-line);
 }
 
 /* The words of the quiet button start where the rest of the card does. */
