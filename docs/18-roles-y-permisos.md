@@ -226,7 +226,8 @@ Dojo no abre Shirase.
 ¹⁵ Menos el Lector. Un token de acceso personal puede escribir borradores, pero nunca publica.
 ¹⁶ Solo la mesa de ayuda, y solo a los contactos que conoce su producto: el nombre, la empresa y cuándo lo dijeron. A los 90
 días de resuelto el incidente queda solo la cantidad.
-¹⁷ Solo los tickets que esa persona ve en Desk. La cantidad los cuenta a todos, menos los descartados.
+¹⁷ Solo los tickets que esa persona ve en Desk. La cantidad los cuenta a todos, menos los descartados, y dice cuántos son de
+cada producto. Responderles juntos es de la mesa de ayuda de ese producto.
 
 La hora de una mantención se le recuerda a quien la publicó. Si ya no puede publicar, a todos los que pueden.
 

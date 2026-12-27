@@ -154,7 +154,8 @@ clients are thin.
 - Tickets linked to a bulletin (ADR-0173 §5): `utils/bulletin-tickets.ts` holds what the panel asks for of them and `useBulletinTickets` who reads them (a role
   in Desk) and who links them (a help desk); the API decides which ones each agent sees, so the number and the rows may differ, and the difference is said.
   `AffectedCard.vue` is a side card on a wide screen and one folded line above the updates on a narrow one: its dialogs belong to `BulletinView.vue`, because
-  the card is drawn again when the width changes and would lose them.
+  the card is drawn again when the width changes and would lose them. They are answered with the one `CommonReplyDialog` (its `bulletin`), a reply for each
+  product: `answeredBy` says if the agent is in its help desk. An action of the bulletin never touches a ticket.
 - Articles of Dojo (ADR-0170 §1): `utils/articles.ts` holds the form, its checks and the calls (`articleActions`); `components/dojo/ArticleEditor.vue` owns
   the article from the moment it opens. Every change sends the `version` it read; on `CONCURRENT_MODIFICATION` it reads the latest and keeps what was typed
   beside it, never over it. Who else is editing is a notice renewed every 20 s, never a lock. Topics come from `useDojoTopics`, not from the Desk directory.

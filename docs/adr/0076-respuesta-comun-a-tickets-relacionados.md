@@ -3,7 +3,7 @@
 - Estado: Aceptada
 - Implementación: Completa
 - Modificada por: [ADR-0173](0173-comunicados-y-estado-del-servicio.md) (§5: la respuesta común alcanza también a los tickets
-  vinculados a un comunicado; pendiente)
+  vinculados a un comunicado)
 - Decidida por: el dueño del producto (decisión de producto del 2026-10-21: qué agrupa los tickets, la firma y la cita de
   cada producto, las preguntas abiertas y la aceptación del ADR, que entra en el piloto; ver «Preguntas abiertas»)
 - Fecha: 2026-10-21

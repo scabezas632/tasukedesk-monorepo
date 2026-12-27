@@ -334,10 +334,12 @@ Agente            Tasuke Desk                                         Cada ticke
   │ [Deshacer] (uno solo, hasta sendAt)                               │ al llegar sendAt: entrega y ReplyDelivered
 ```
 
-1. **Grupo.** El agente abre «Responder a los relacionados» desde un ticket, o «Responder a todos los tickets» desde la
-   página de una derivación. El diálogo lee el grupo de nuevo y lista exactamente quién recibe la respuesta: los
-   abiertos marcados, un `SOLVED` desmarcado con el motivo y un `CLOSED` o descartado sin casilla. Muestra la vista
-   previa de la firma y advierte si el producto envía sin ventana. Los adjuntos se suben al ticket de origen del grupo.
+1. **Grupo.** El agente abre «Responder a los relacionados» desde un ticket, «Responder a todos los tickets» desde la
+   página de una derivación, o la respuesta a los vinculados a un comunicado (ver
+   [Un incidente](#un-incidente-de-punta-a-punta-adr-0173)). El diálogo lee el grupo de nuevo y lista exactamente quién
+   recibe la respuesta: los abiertos marcados, un `SOLVED` desmarcado con el motivo y un `CLOSED` o descartado sin
+   casilla. Muestra la vista previa de la firma y advierte si el producto envía sin ventana. Los adjuntos se suben al
+   ticket de origen del grupo.
 2. **Pedido.** `SendCommonReply` comprueba la mesa de ayuda y los tickets elegidos, guarda la respuesta común
    (`PREPARING`) con el resultado `PENDING` de cada ticket y programa `ticketing.send-common-reply` en la misma unidad
    de trabajo. El panel muestra el avance por ticket y lo vuelve a leer cada dos segundos.
@@ -362,6 +364,22 @@ Agente            Tasuke Desk                                         Cada ticke
 Desde el ticket, una respuesta de una respuesta común no tiene «Deshacer» propio (la API responde 409
 `REPLY_IN_COMMON_REPLY`) y «Enviar ahora» espera el envío conjunto. Cada respuesta se refleja en el hilo de Slack de
 su ticket al entregarse, como cualquier otra.
+
+## Un incidente, de punta a punta ([ADR-0173](adr/0173-comunicados-y-estado-del-servicio.md))
+
+1. **Publicar.** Quien puede publicar en Tasuke Shirase escribe el incidente y ve, antes de publicarlo, qué widgets lo van a
+   mostrar. El cliente lo ve en el inicio del widget y al empezar una consulta.
+2. **El cliente avisa.** Con «Me pasa lo mismo» se suma sin abrir un ticket. Si escribe por ese problema, su consulta nace
+   vinculada al incidente.
+3. **Vincular.** La mesa de ayuda vincula los demás tickets: de a uno, desde el ticket, o varios juntos, desde el incidente.
+   Este ofrece los que llegaron desde que empezó, siguen abiertos y no tienen comunicado, sin marcar ninguno.
+4. **Actualizar y resolver.** Cada actualización llega a los widgets, y ninguna responde, cierra ni cambia un ticket. Al
+   resolverlo, el panel dice cuántos tickets vinculados siguen abiertos.
+5. **Responder.** Sale una respuesta común por producto, desde su mesa de ayuda. Se abre desde el incidente, en la fila de
+   cada producto o en el paso que sigue a resolverlo, o desde un ticket, con «Responder a los vinculados al comunicado». Si un
+   producto tiene más de 200 vinculados, el diálogo los muestra por tandas, desde el más antiguo.
+
+Una mantención sigue el mismo camino, sin «Me pasa lo mismo».
 
 ## Estado automático de la conversación (P18)
 
