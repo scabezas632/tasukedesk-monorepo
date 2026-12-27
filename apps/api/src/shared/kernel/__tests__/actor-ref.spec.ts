@@ -163,6 +163,13 @@ describe('actorSummary of an INTEGRATION actor', () => {
     expect(actorSummary(integration)).toEqual({ type: 'INTEGRATION', id: '00000000-0000-7000-8000-00000000c0c1' });
     expect(isTenantAdmin(integration)).toBe(false);
   });
+
+  it('keeps the connection of a monitoring tool too, which belongs to no product and publishes nothing (ADR-0173 §6)', () => {
+    const monitoring: ActorRef = { type: 'INTEGRATION', tenantId: TEST_TENANT_ID, integration: 'MONITORING', connectionId: '00000000-0000-7000-8000-00000000c0c2' };
+
+    expect(actorSummary(monitoring)).toEqual({ type: 'INTEGRATION', id: '00000000-0000-7000-8000-00000000c0c2' });
+    expect([isTenantAdmin(monitoring), mayPublishBulletins(monitoring)]).toEqual([false, false]);
+  });
 });
 
 // ADR-0170 §9: the roles of Dojo are a list of their own, so no rule of the tickets (which all read `memberships`) ever sees them.

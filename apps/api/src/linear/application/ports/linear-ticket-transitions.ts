@@ -3,7 +3,7 @@ import type { Result } from '../../../shared/kernel/result.js';
 import type { LinearAgentActor } from './linear-ticket-writer.js';
 
 /** ADR-0126 §1: the actor of Linear's connection with one product, built in this context from the connection and the product's link only. */
-export type LinearIntegrationActor = Extract<ActorRef, { readonly type: 'INTEGRATION' }>;
+export type LinearIntegrationActor = Extract<ActorRef, { readonly type: 'INTEGRATION'; readonly integration: 'LINEAR' }>;
 
 /**
  * Why the ticketing context did not apply a change of status (a closed set): `OPEN_ESCALATIONS`, the edge asks for none (golden rule 6); `NOT_ALLOWED`, any

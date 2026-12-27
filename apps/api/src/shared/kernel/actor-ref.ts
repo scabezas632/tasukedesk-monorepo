@@ -51,9 +51,6 @@ export interface KnowledgeMembership {
   readonly role: KnowledgeRole;
 }
 
-/** ADR-0126 §1: the integrations that act through an `INTEGRATION` actor. Another one needs its own ADR saying what it may do. */
-export type IntegrationName = 'LINEAR';
-
 /** What every customer actor holds, whichever widget it came through (ADR-0023, ADR-0116 §2). */
 interface ContactRefBase {
   readonly type: 'CONTACT';
@@ -132,8 +129,14 @@ export type ActorRef =
    * ADR-0126 §1: an integration's connection acting on a ticket of the product linked to it (`connectionId`: the organization's Linear connection, ADR-0124
    * §1). Built only inside the integration's context from its connection and its product link, never from a webhook's data. Like an AUTOMATION it holds no
    * role and is in no team, so it is never an agent: each policy that lets it act says so explicitly (today only `TransitionTicket` and `AddInternalNote`).
+   * Another integration needs its own ADR saying what it may do.
    */
-  | { readonly type: 'INTEGRATION'; readonly tenantId: TenantId; readonly integration: IntegrationName; readonly productId: string; readonly connectionId: string }
+  | { readonly type: 'INTEGRATION'; readonly tenantId: TenantId; readonly integration: 'LINEAR'; readonly productId: string; readonly connectionId: string }
+  /**
+   * ADR-0173 §6: a monitoring tool of the organization (`connectionId`: its connection), known by its key. It belongs to no product, so it reaches no ticket: it only sends
+   * signals, and it never publishes nor closes a bulletin.
+   */
+  | { readonly type: 'INTEGRATION'; readonly tenantId: TenantId; readonly integration: 'MONITORING'; readonly connectionId: string }
   | { readonly type: 'SYSTEM'; readonly tenantId: TenantId; readonly reason: string }; // scheduler, fixed behaviors
 
 const ROLE_RANK = {
@@ -182,7 +185,7 @@ export function isPersonalAccessTokenActor(actor: ActorRef): boolean {
 }
 
 /**
- * What events and audit entries keep of an actor: its kind and an id, never a name or an e-mail. An INTEGRATION keeps its connection's id; its product is
+ * What events and audit entries keep of an actor: its kind and an id, never a name or an e-mail. An INTEGRATION keeps its connection's id; the product of Linear's is
  * the entry's own `productId`.
  */
 export interface ActorSummary {
@@ -203,7 +206,7 @@ export function actorSummary(actor: ActorRef): ActorSummary {
     case 'AUTOMATION':
       return { type: 'AUTOMATION', id: actor.ruleId };
     case 'INTEGRATION':
-      return { type: 'INTEGRATION', id: actor.connectionId }; // ADR-0126 §3: the product is the event's own; only LINEAR exists
+      return { type: 'INTEGRATION', id: actor.connectionId }; // ADR-0126 §3: the product is the event's own
     case 'SYSTEM':
       return { type: 'SYSTEM', id: actor.reason };
   }

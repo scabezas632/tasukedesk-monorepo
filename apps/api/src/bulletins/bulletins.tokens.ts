@@ -28,3 +28,8 @@ export const BULLETIN_PRODUCTS = Symbol('BulletinProducts');
 export const SERVICE_CATALOG_DEPS = Symbol('ServiceCatalogDeps');
 /** The dependencies the use cases of the bulletins share (`BulletinDeps`). */
 export const BULLETIN_DEPS = Symbol('BulletinDeps');
+export const MONITORING_CONNECTION_MODEL = Symbol('MonitoringConnectionModel');
+/** `MongoMonitoringConnectionStore`: the connections with the monitoring, both the `MonitoringConnectionRepository` and the `MonitoringConnectionReader` (ADR-0173 §6). */
+export const MONITORING_CONNECTION_STORE = Symbol('MonitoringConnectionStore');
+/** `CryptoMonitoringKeySecrets`: what touches the material of their keys (`MonitoringKeySecrets`). */
+export const MONITORING_KEY_SECRETS = Symbol('MonitoringKeySecrets');

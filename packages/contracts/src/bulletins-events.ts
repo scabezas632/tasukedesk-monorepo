@@ -6,6 +6,8 @@ const stage = z.enum(['INVESTIGATING', 'IDENTIFIED', 'MONITORING', 'RESOLVED', '
 const groupFacts = z.strictObject({ componentGroupId: id });
 /** `componentGroupId`: the group the component is in, `null` for one without a group. */
 const componentFacts = z.strictObject({ componentId: id, componentGroupId: id.nullable() });
+const connectionFacts = z.strictObject({ connectionId: id });
+const keyPrefix = z.string().regex(/^[0-9a-f]{16}$/);
 /** What a published bulletin names, which companies it is for (`companyIds` with `SOME`) and, only for a maintenance, when it is and since when the customers see it. */
 const bulletinFacts = {
   bulletinId: id,
@@ -41,6 +43,15 @@ export const bulletinsEventSchemas = {
   /** Its title, its components, who it is for or when it is, once published. */
   'bulletins.bulletin-changed': z.strictObject(bulletinFacts),
   'bulletins.bulletin-closed': z.strictObject({ bulletinId: id }),
+  /** A monitoring tool was connected (ADR-0173 §6), with the part of its key that is no secret; never its name. */
+  'bulletins.monitoring-connection-created': z.strictObject({ connectionId: id, prefix: keyPrefix }),
+  /** Its name, or the label that names the service. */
+  'bulletins.monitoring-connection-changed': connectionFacts,
+  /** It has a new key, and the previous one is still good for a while. */
+  'bulletins.monitoring-connection-key-rotated': z.strictObject({ connectionId: id, prefix: keyPrefix }),
+  /** The previous key was ended before its time. */
+  'bulletins.monitoring-connection-previous-key-ended': connectionFacts,
+  'bulletins.monitoring-connection-revoked': connectionFacts,
 } as const;
 
 export type BulletinsEventType = keyof typeof bulletinsEventSchemas;

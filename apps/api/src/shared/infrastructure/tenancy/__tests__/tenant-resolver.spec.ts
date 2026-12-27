@@ -15,6 +15,8 @@ const SUSPENDED_PRODUCT = '00000000-0000-7000-8000-0000000000a2';
 const SUSPENDED_HASH = 'ef'.repeat(32);
 const PAT_HASH = '12'.repeat(32);
 const SUSPENDED_PAT_HASH = '34'.repeat(32);
+const MONITORING_HASH = '56'.repeat(32);
+const SUSPENDED_MONITORING_HASH = '78'.repeat(32);
 const GROUP = '00000000-0000-7000-8000-0000000000a3';
 const SUSPENDED_GROUP = '00000000-0000-7000-8000-0000000000a4';
 
@@ -25,6 +27,7 @@ const directory: TenantDirectoryReader = {
   tenantOfGroup: (groupId): Promise<Option<TenantId>> => Promise.resolve(groupId === GROUP ? Some(OTHER_TENANT_ID) : groupId === SUSPENDED_GROUP ? Some(SUSPENDED) : None),
   tenantOfApiKey: (hash): Promise<Option<TenantId>> => Promise.resolve(hash === HASH ? Some(OTHER_TENANT_ID) : hash === SUSPENDED_HASH ? Some(SUSPENDED) : None),
   tenantOfPersonalAccessToken: (hash): Promise<Option<TenantId>> => Promise.resolve(hash === PAT_HASH ? Some(OTHER_TENANT_ID) : hash === SUSPENDED_PAT_HASH ? Some(SUSPENDED) : None),
+  tenantOfMonitoringKey: (hash): Promise<Option<TenantId>> => Promise.resolve(hash === MONITORING_HASH ? Some(OTHER_TENANT_ID) : hash === SUSPENDED_MONITORING_HASH ? Some(SUSPENDED) : None),
   statusOfTenant: (tenantId) => Promise.resolve(tenantId === OTHER_TENANT_ID ? Some('ACTIVE' as const) : tenantId === SUSPENDED ? Some('SUSPENDED' as const) : None),
   tenantOfSessionToken: (hash): Promise<Option<TenantId>> => Promise.resolve(hash === HASH ? Some(OTHER_TENANT_ID) : hash === SUSPENDED_HASH ? Some(SUSPENDED) : None),
   tenantOfSlug: (slug): Promise<Option<TenantId>> => Promise.resolve(slug === 'acme' ? Some(OTHER_TENANT_ID) : None),
@@ -50,6 +53,7 @@ describe('TenantResolver (ADR-0030 §3: a request belongs to the tenant of the k
     ['a group key (ADR-0116 §2)', (r: TenantResolver) => r.stampFromGroup(GROUP)],
     ['an API key (by the hash of its secret)', (r: TenantResolver) => r.stampFromApiKey(HASH)],
     ['a personal access token (ADR-0131 §2: by the hash of its secret)', (r: TenantResolver) => r.stampFromPersonalAccessToken(PAT_HASH)],
+    ['the key of a monitoring tool (ADR-0173 §6: by the hash of its secret)', (r: TenantResolver) => r.stampFromMonitoringKey(MONITORING_HASH)],
     ['a sign-in that names its organization (ADR-0046 §8)', (r: TenantResolver) => r.stampFromTenantSlug('acme')],
     ['the return of an OIDC sign-in (by the tenant of its attempt, ADR-0046 §3)', (r: TenantResolver) => r.stampFromSignInAttempt(OTHER_TENANT_ID)],
     ['a public link (by the tenant it names, ADR-0170 §7)', (r: TenantResolver) => r.stampFromPublicLink(OTHER_TENANT_ID)],
@@ -72,6 +76,10 @@ describe('TenantResolver (ADR-0030 §3: a request belongs to the tenant of the k
     ['an API key whose hash is a personal access token\'s', (r: TenantResolver) => r.stampFromApiKey(PAT_HASH)],
     ['a personal access token of a suspended tenant (Q4)', (r: TenantResolver) => r.stampFromPersonalAccessToken(SUSPENDED_PAT_HASH)],
     ['an API key of a suspended tenant (Q4)', (r: TenantResolver) => r.stampFromApiKey(SUSPENDED_HASH)],
+    ['an unknown key of a monitoring tool', (r: TenantResolver) => r.stampFromMonitoringKey('cd'.repeat(32))],
+    ['a key of a monitoring tool whose hash is an API key\'s', (r: TenantResolver) => r.stampFromMonitoringKey(HASH)],
+    ['an API key whose hash is a monitoring tool\'s', (r: TenantResolver) => r.stampFromApiKey(MONITORING_HASH)],
+    ['a key of a monitoring tool of a suspended tenant (Q4)', (r: TenantResolver) => r.stampFromMonitoringKey(SUSPENDED_MONITORING_HASH)],
     ['the return of an OIDC sign-in whose tenant was suspended since it started', (r: TenantResolver) => r.stampFromSignInAttempt(SUSPENDED)],
     ['a public link of a suspended tenant (Q4)', (r: TenantResolver) => r.stampFromPublicLink(SUSPENDED)],
     ['a public link that names a tenant the directory does not hold', (r: TenantResolver) => r.stampFromPublicLink(TEST_TENANT_ID)],

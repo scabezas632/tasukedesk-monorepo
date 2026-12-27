@@ -1,5 +1,12 @@
 import { BulletinClosedError, BulletinDraftLimitReachedError, BulletinIncompleteError, BulletinNotAllowedError, BulletinNotAnIncidentError, BulletinNotFoundError, BulletinNotPublishedError, BulletinPublishedError, BulletinUpdateLimitReachedError, BulletinUpdateNotFoundError, InvalidBulletinDataError } from '../../../bulletins/domain/bulletin.errors.js';
 import {
+  InvalidMonitoringConnectionDataError,
+  MonitoringConnectionLimitReachedError,
+  MonitoringConnectionNotFoundError,
+  MonitoringConnectionRevokedError,
+  MonitoringNotAllowedError,
+} from '../../../bulletins/domain/monitoring.errors.js';
+import {
   ComponentGroupLimitReachedError,
   ComponentGroupNameTakenError,
   ComponentGroupNotEmptyError,
@@ -922,6 +929,12 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [BulletinNotAnIncidentError, 409, 'Bulletin not an incident'],
   [BulletinDraftLimitReachedError, 409, 'Bulletin draft limit reached'],
   [BulletinUpdateLimitReachedError, 409, 'Bulletin update limit reached'],
+  // ADR-0173 §6: its connections with the monitoring. A key that does not work is the generic 401 of every credential (`AuthenticationFailedError`).
+  [MonitoringNotAllowedError, 403, 'Monitoring not allowed'],
+  [InvalidMonitoringConnectionDataError, 422, 'Invalid monitoring connection data'],
+  [MonitoringConnectionNotFoundError, 404, 'Monitoring connection not found'],
+  [MonitoringConnectionRevokedError, 409, 'Monitoring connection revoked'],
+  [MonitoringConnectionLimitReachedError, 409, 'Monitoring connection limit reached'],
 ] as const satisfies ReadonlyArray<readonly [DomainErrorClass, number, string]>;
 
 export function problemRowFor(error: DomainError): { status: number; title: string } | undefined {

@@ -44,6 +44,11 @@ export class TenantResolver {
     return this.stampedIfActive(await this.directory.tenantOfPersonalAccessToken(secretHash));
   }
 
+  /** ADR-0173 §6: a signal of a monitoring tool: stamps the tenant of the key whose secret hashes to `secretHash`, if ACTIVE, and answers it. */
+  async stampFromMonitoringKey(secretHash: string): Promise<Option<TenantId>> {
+    return this.stampedIfActive(await this.directory.tenantOfMonitoringKey(secretHash));
+  }
+
   /**
    * An agent request: the tenant its Tasuke access token names (`tid`, signed by Tasuke when the token was issued in that tenant), by its standing; stamped if the
    * directory holds it ACTIVE. The agent is then loaded in it, so an agent of another tenant is never found (Q5).

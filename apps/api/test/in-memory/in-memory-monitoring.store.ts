@@ -1,0 +1,67 @@
+import { LISTED_REVOKED_CONNECTIONS } from '../../src/bulletins/application/ports/monitoring-connection.reader.js';
+import type { MonitoringConnectionReader, MonitoringConnectionRow } from '../../src/bulletins/application/ports/monitoring-connection.reader.js';
+import type { MonitoringSignals } from '../../src/bulletins/application/ports/monitoring-signals.js';
+import { MonitoringConnection } from '../../src/bulletins/domain/monitoring-connection.js';
+import type { MonitoringConnectionSnapshot } from '../../src/bulletins/domain/monitoring-connection.js';
+import type { MonitoringConnectionRepository } from '../../src/bulletins/domain/monitoring-connection.repository.js';
+import { ConcurrencyError } from '../../src/shared/kernel/domain-error.js';
+import type { DomainEvent } from '../../src/shared/kernel/domain-event.js';
+import { Err, None, Ok, Some } from '../../src/shared/kernel/result.js';
+import type { Option, Result } from '../../src/shared/kernel/result.js';
+import { TenantRows } from './tenant-rows.js';
+
+/** The same contract as the Mongo stores of the monitoring: the connections and the signals that arrived for them. */
+export class InMemoryMonitoringStore implements MonitoringConnectionRepository, MonitoringConnectionReader, MonitoringSignals {
+  private readonly rows = new TenantRows<MonitoringConnectionSnapshot>();
+  readonly outbox: DomainEvent[] = [];
+
+  connections(): MonitoringConnectionSnapshot[] {
+    return this.rows.values();
+  }
+
+  findById(id: string): Promise<Option<MonitoringConnection>> {
+    const row = this.rows.get(id);
+    return Promise.resolve(row === undefined ? None : Some(MonitoringConnection.fromSnapshot(row)));
+  }
+
+  findByKeyPrefix(prefix: string): Promise<Option<MonitoringConnection>> {
+    const row = this.rows.values().find((one) => one.key.prefix === prefix || one.previousKey?.prefix === prefix);
+    return Promise.resolve(row === undefined ? None : Some(MonitoringConnection.fromSnapshot(row)));
+  }
+
+  countInUse(): Promise<number> {
+    return Promise.resolve(this.rows.values().filter((row) => row.revokedAt === null).length);
+  }
+
+  save(connection: MonitoringConnection): Promise<Result<void, ConcurrencyError>> {
+    const snapshot = connection.toSnapshot();
+    if ((this.rows.get(snapshot.id)?.version ?? 0) !== snapshot.version) return Promise.resolve(Err(new ConcurrencyError('MonitoringConnection', snapshot.id)));
+    this.rows.set(snapshot.id, { ...snapshot, version: snapshot.version + 1 });
+    this.outbox.push(...connection.pullEvents());
+    return Promise.resolve(Ok(undefined));
+  }
+
+  list(): Promise<readonly MonitoringConnectionRow[]> {
+    const newest = this.rows.values().sort((a, b) => (a.id < b.id ? 1 : -1));
+    const revoked = newest.filter((row) => row.revokedAt !== null).slice(0, LISTED_REVOKED_CONNECTIONS);
+    return Promise.resolve([...newest.filter((row) => row.revokedAt === null), ...revoked].map((row) => this.rowOf(row)));
+  }
+
+  find(id: string): Promise<Option<MonitoringConnectionRow>> {
+    const row = this.rows.get(id);
+    return Promise.resolve(row === undefined ? None : Some(this.rowOf(row)));
+  }
+
+  ignoredSince(): Promise<ReadonlyMap<string, number>> {
+    return Promise.resolve(new Map());
+  }
+
+  clear(): void {
+    this.rows.clear();
+    this.outbox.length = 0;
+  }
+
+  private rowOf({ id, tool, name, serviceLabel, key, previousKey, createdBy, createdAt, revokedAt }: MonitoringConnectionSnapshot): MonitoringConnectionRow {
+    return { id, tool, name, serviceLabel, keyPrefix: key.prefix, keyCreatedAt: key.createdAt, previousKeyValidUntil: previousKey?.validUntil ?? null, createdBy, createdAt, lastSignalAt: null, revokedAt };
+  }
+}

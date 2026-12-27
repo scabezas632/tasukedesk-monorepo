@@ -1,7 +1,7 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 
 /**
- * What the opaque credentials of this context (service API keys, personal access tokens) share: a random lookup prefix, a 256-bit secret from the OS CSPRNG,
+ * What the opaque credentials of Tasuke (service API keys, personal access tokens, the keys of the monitoring tools) share: a random lookup prefix, a 256-bit secret from the OS CSPRNG,
  * the SHA-256 of the secret and its constant-time comparison. The shape of each credential (its scheme and its regular expression) stays with its own class.
  *
  * Why SHA-256 and not bcrypt/argon2: those are slow on purpose, to make guessing LOW-entropy passwords expensive. The secret here is 256 random bits: guessing it,

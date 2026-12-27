@@ -1,5 +1,5 @@
 import type { ApiKeySecrets, GeneratedApiKey, ParsedApiKey } from '../application/ports/api-key-secrets.js';
-import { digestsMatch, randomPrefixAndSecret, sha256 } from './opaque-secret.js';
+import { digestsMatch, randomPrefixAndSecret, sha256 } from '../../shared/infrastructure/opaque-secret.js';
 
 /** Fixed shapes make the format unambiguous even though base64url itself contains `_`: the prefix is always 16 hex characters. */
 const KEY_FORMAT = /^tsk_([0-9a-f]{16})_([A-Za-z0-9_-]{43})$/;

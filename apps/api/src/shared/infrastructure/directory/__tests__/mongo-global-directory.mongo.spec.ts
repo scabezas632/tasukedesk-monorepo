@@ -48,7 +48,7 @@ describe('MongoGlobalDirectory (ADR-0030 §3)', () => {
   beforeAll(async () => {
     db = await openTestDatabase();
     models = directoryModelsOf(db.directory);
-    await Promise.all([models.products.init(), models.productGroups.init(), models.customerIssuers.init(), models.apiKeys.init(), models.personalAccessTokens.init(), models.agentIdentities.init()]);
+    await Promise.all([models.products.init(), models.productGroups.init(), models.customerIssuers.init(), models.apiKeys.init(), models.personalAccessTokens.init(), models.monitoringKeys.init(), models.agentIdentities.init()]);
     unitOfWork = new MongoTransactionRunner(db.connection);
     directory = new MongoGlobalDirectory(models, db.directory, tenants);
   });
@@ -56,7 +56,7 @@ describe('MongoGlobalDirectory (ADR-0030 §3)', () => {
     await db.close();
   });
   beforeEach(async () => {
-    await Promise.all([models.products.deleteMany({}), models.productGroups.deleteMany({}), models.customerIssuers.deleteMany({}), models.apiKeys.deleteMany({}), models.personalAccessTokens.deleteMany({}), models.agentIdentities.deleteMany({})]);
+    await Promise.all([models.products.deleteMany({}), models.productGroups.deleteMany({}), models.customerIssuers.deleteMany({}), models.apiKeys.deleteMany({}), models.personalAccessTokens.deleteMany({}), models.monitoringKeys.deleteMany({}), models.agentIdentities.deleteMany({})]);
     // Both tenants exist and are ACTIVE unless a test says otherwise (the preflight answers only for products of an ACTIVE organization).
     const tenantsCollection = db.directory.collection(DIRECTORY_COLLECTIONS.tenants);
     await tenantsCollection.deleteMany({});
@@ -253,6 +253,30 @@ describe('MongoGlobalDirectory (ADR-0030 §3)', () => {
       await inA(() => directory.recordPersonalAccessToken({ personalAccessTokenId: TOKEN_A, secretHash: PAT_HASH }));
       expect((await directory.tenantOfPersonalAccessToken(HASH)).isNone()).toBe(true);
       expect((await directory.tenantOfApiKey(PAT_HASH)).isNone()).toBe(true);
+    });
+  });
+
+  describe('the keys of the monitoring tools (ADR-0173 §6)', () => {
+    const CONNECTION_A = '00000000-0000-7000-8000-0000000cb001';
+    const MONITORING_HASH = '7b'.repeat(32);
+
+    it('answers the tenant of a key by the hash of its secret, joining the unit of work', async () => {
+      await inA(() => rolledBack(() => directory.recordMonitoringKey({ connectionId: CONNECTION_A, secretHash: MONITORING_HASH })));
+      expect((await directory.tenantOfMonitoringKey(MONITORING_HASH)).isNone()).toBe(true);
+      await inA(() => unitOfWork.run(async () => (await directory.recordMonitoringKey({ connectionId: CONNECTION_A, secretHash: MONITORING_HASH }), Ok(undefined))));
+      expect((await directory.tenantOfMonitoringKey(MONITORING_HASH)).unwrap()).toBe(TEST_TENANT_ID);
+    });
+
+    it('never hands a recorded hash to another tenant', async () => {
+      await inA(() => directory.recordMonitoringKey({ connectionId: CONNECTION_A, secretHash: MONITORING_HASH }));
+      await expect(inB(() => directory.recordMonitoringKey({ connectionId: CONNECTION_A, secretHash: MONITORING_HASH }))).rejects.toThrow(TenantIsolationError);
+    });
+
+    it('keeps its own collection: it never answers for an API key or a personal access token, nor they for it', async () => {
+      await inA(() => directory.recordApiKey({ apiKeyId: KEY_A, secretHash: HASH }));
+      await inA(() => directory.recordMonitoringKey({ connectionId: CONNECTION_A, secretHash: MONITORING_HASH }));
+      const asked = [directory.tenantOfMonitoringKey(HASH), directory.tenantOfApiKey(MONITORING_HASH), directory.tenantOfPersonalAccessToken(MONITORING_HASH)];
+      expect((await Promise.all(asked)).map((tenant) => tenant.isNone())).toEqual([true, true, true]);
     });
   });
 

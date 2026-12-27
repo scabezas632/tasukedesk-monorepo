@@ -16,6 +16,7 @@ import type {
   AgentIdentitiesRecording,
   DirectoryAgentIdentities,
   DirectoryApiKeyEntry,
+  DirectoryMonitoringKeyEntry,
   DirectoryOrganization,
   DirectoryPersonalAccessTokenEntry,
   DirectoryProductEntry,
@@ -90,6 +91,10 @@ export class MongoGlobalDirectory implements GlobalDirectory {
 
   async tenantOfPersonalAccessToken(secretHash: string): Promise<Option<TenantId>> {
     return tenantOf(await this.models.personalAccessTokens.findById(secretHash, { tenantId: 1 }).lean<{ tenantId: Binary }>().exec());
+  }
+
+  async tenantOfMonitoringKey(secretHash: string): Promise<Option<TenantId>> {
+    return tenantOf(await this.models.monitoringKeys.findById(secretHash, { tenantId: 1 }).lean<{ tenantId: Binary }>().exec());
   }
 
   async statusOfTenant(tenantId: TenantId): Promise<Option<DirectoryTenantStatus>> {
@@ -229,6 +234,16 @@ export class MongoGlobalDirectory implements GlobalDirectory {
       fromBinary(tenantId),
     );
     if (recorded === 'OTHER_OWNER') throw new TenantIsolationError('A personal access token of another tenant cannot be recorded in this one');
+  }
+
+  async recordMonitoringKey(entry: DirectoryMonitoringKeyEntry): Promise<void> {
+    const tenantId = toBinary(this.tenants.current());
+    const recorded = await this.upsertKey(
+      () => this.models.monitoringKeys.updateOne({ _id: entry.secretHash, tenantId }, { $set: { connectionId: toBinary(entry.connectionId) } }, { upsert: true }).exec(),
+      async () => uuidOf((await this.models.monitoringKeys.findById(entry.secretHash, { tenantId: 1 }).session(null).lean<{ tenantId: Binary }>().exec())?.tenantId),
+      fromBinary(tenantId),
+    );
+    if (recorded === 'OTHER_OWNER') throw new TenantIsolationError('A monitoring key of another tenant cannot be recorded in this one');
   }
 
   async forgetProduct(productId: string): Promise<void> {

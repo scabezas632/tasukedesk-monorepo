@@ -2,6 +2,8 @@ import { Inject, Injectable, Module } from '@nestjs/common';
 import type { OnModuleInit } from '@nestjs/common';
 import { bulletinsEventSchemas } from '@tasuke/contracts';
 import type { Model } from 'mongoose';
+import { GLOBAL_DIRECTORY } from '../shared/infrastructure/directory/directory.tokens.js';
+import type { DirectoryWriter } from '../shared/infrastructure/directory/global-directory.js';
 import { EventingModule } from '../shared/infrastructure/eventing.module.js';
 import { AGGREGATE_WRITER, EVENT_SCHEMA_REGISTRY } from '../shared/infrastructure/messaging/messaging.tokens.js';
 import type { AggregateWriter } from '../shared/infrastructure/persistence/aggregate-writer.js';
@@ -12,11 +14,14 @@ import type { TenantModels } from '../shared/infrastructure/persistence/tenant-m
 import { TenantScopedCollection } from '../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { TENANT_CONTEXT } from '../shared/infrastructure/tenancy/tenancy.tokens.js';
 import type { TenantContext } from '../shared/infrastructure/tenancy/tenant-context.js';
-import { BULLETIN_MODEL, BULLETIN_STORE, SERVICE_CATALOG_MODEL, SERVICE_CATALOG_REPOSITORY } from './bulletins.tokens.js';
+import { BULLETIN_MODEL, BULLETIN_STORE, MONITORING_CONNECTION_MODEL, MONITORING_CONNECTION_STORE, SERVICE_CATALOG_MODEL, SERVICE_CATALOG_REPOSITORY } from './bulletins.tokens.js';
 import { BulletinSchema } from './infrastructure/persistence/bulletin.schema.js';
 import type { BulletinDoc } from './infrastructure/persistence/bulletin.schema.js';
 import { MongoBulletinStore } from './infrastructure/persistence/mongo-bulletin.store.js';
+import { MongoMonitoringConnectionStore } from './infrastructure/persistence/mongo-monitoring-connection.store.js';
 import { MongoServiceCatalogRepository } from './infrastructure/persistence/mongo-service-catalog.repository.js';
+import { MonitoringConnectionSchema } from './infrastructure/persistence/monitoring-connection.schema.js';
+import type { MonitoringConnectionDoc } from './infrastructure/persistence/monitoring-connection.schema.js';
 import { ServiceCatalogSchema } from './infrastructure/persistence/service-catalog.schema.js';
 import type { ServiceCatalogDoc } from './infrastructure/persistence/service-catalog.schema.js';
 
@@ -30,7 +35,7 @@ class BulletinsEventRegistration implements OnModuleInit {
   }
 }
 
-/** The stores of Shirase, its components and its bulletins (ADR-0173 §2, §3): a module of its own, like the other stores. */
+/** The stores of Shirase, its components, its bulletins and its connections with the monitoring (ADR-0173 §2, §3, §6): a module of its own, like the other stores. */
 @Module({
   imports: [MongoModule, EventingModule],
   providers: [
@@ -46,8 +51,15 @@ class BulletinsEventRegistration implements OnModuleInit {
       useFactory: (model: Model<BulletinDoc>, writer: AggregateWriter, tenants: TenantContext) => new MongoBulletinStore(new TenantScopedCollection(model, tenants), writer),
       inject: [BULLETIN_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT],
     },
+    { provide: MONITORING_CONNECTION_MODEL, useFactory: (models: TenantModels) => models.model<MonitoringConnectionDoc>('MonitoringConnection', MonitoringConnectionSchema), inject: [TENANT_MODELS] },
+    {
+      provide: MONITORING_CONNECTION_STORE,
+      useFactory: (model: Model<MonitoringConnectionDoc>, writer: AggregateWriter, tenants: TenantContext, directory: DirectoryWriter) =>
+        new MongoMonitoringConnectionStore(new TenantScopedCollection(model, tenants), writer, directory),
+      inject: [MONITORING_CONNECTION_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT, GLOBAL_DIRECTORY],
+    },
     BulletinsEventRegistration,
   ],
-  exports: [SERVICE_CATALOG_REPOSITORY, BULLETIN_STORE],
+  exports: [SERVICE_CATALOG_REPOSITORY, BULLETIN_STORE, MONITORING_CONNECTION_STORE],
 })
 export class BulletinsStoreModule {}

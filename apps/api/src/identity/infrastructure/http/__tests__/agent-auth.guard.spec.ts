@@ -69,6 +69,7 @@ describe('AgentAuthGuard and the tenant of the request (ADR-0030 §3, Q5)', () =
       tenantOfGroup: () => Promise.resolve(None),
       tenantOfApiKey: () => Promise.resolve(None),
       tenantOfPersonalAccessToken: () => Promise.resolve(None),
+      tenantOfMonitoringKey: () => Promise.resolve(None),
       statusOfTenant: (tenantId) => (
         asked.push(tenantId), Promise.resolve(known.includes(tenantId) ? Some('ACTIVE' as const) : suspended.includes(tenantId) ? Some('SUSPENDED' as const) : None)
       ),
@@ -162,6 +163,7 @@ describe('AgentAuthGuard and personal access tokens (ADR-0131)', () => {
       tenantOfGroup: () => Promise.resolve(None),
       tenantOfApiKey: () => Promise.resolve(None),
       tenantOfPersonalAccessToken: (hash) => (asked.push(hash), Promise.resolve(directory === 'UNKNOWN' || hash !== generated.secretHash ? None : Some(OTHER_TENANT_ID))),
+      tenantOfMonitoringKey: () => Promise.resolve(None),
       statusOfTenant: () => Promise.resolve(directory === 'SUSPENDED' ? Some('SUSPENDED' as const) : Some('ACTIVE' as const)),
       tenantOfSessionToken: () => Promise.resolve(None),
       tenantOfSlug: () => Promise.resolve(None),

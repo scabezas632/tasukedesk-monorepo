@@ -538,6 +538,11 @@ describe('TicketAccessPolicy (ADR-0017, ADR-0025: the owner team of the ticket, 
       expect(policy.canWorkTriage(integration())).toBe(false);
     });
 
+    it('integrates no ticket for a monitoring tool, which belongs to no product (ADR-0173 §6)', () => {
+      const monitoring: ActorRef = { type: 'INTEGRATION', tenantId: TEST_TENANT_ID, integration: 'MONITORING', connectionId: '00000000-0000-7000-8000-00000000c0c2' };
+      for (const one of [ticket(), triage()]) expect([policy.integrates(monitoring, one), policy.canTransition(monitoring, one, open), policy.viewerOf(monitoring, one).isNone()]).toEqual([false, false, true]);
+    });
+
     it.each([
       ['a minimum role', { ...open, minimumRole: 'AGENT' as const }],
       ['only the assignee', { ...open, assigneeOnly: true }],

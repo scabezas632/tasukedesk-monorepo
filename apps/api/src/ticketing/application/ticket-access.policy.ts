@@ -272,10 +272,10 @@ export class TicketAccessPolicy {
 
   /**
    * ADR-0126 §2: whether an integration acts on the ticket: one of the product its connection is linked to, never more (golden rule 9), and never one in triage.
-   * Every other actor answers no. Only `TransitionTicket` (through `canTransition`) and `AddInternalNote` ask it.
+   * Every other actor answers no, a monitoring tool too: it has no product (ADR-0173 §6). Only `TransitionTicket` (through `canTransition`) and `AddInternalNote` ask it.
    */
   integrates(actor: ActorRef, ticket: Ticket): boolean {
-    if (actor.type !== 'INTEGRATION' || ticket.productId === null || ticket.ownerTeamId === null) return false;
+    if (actor.type !== 'INTEGRATION' || actor.integration !== 'LINEAR' || ticket.productId === null || ticket.ownerTeamId === null) return false;
     return actor.productId === ticket.productId;
   }
 

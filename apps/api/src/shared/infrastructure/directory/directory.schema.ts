@@ -15,6 +15,8 @@ export const DIRECTORY_COLLECTIONS = {
   apiKeys: 'api_keys',
   /** ADR-0131 §2: the personal access tokens of the agents, by the hash of their secret. */
   personalAccessTokens: 'personal_access_tokens',
+  /** ADR-0173 §6: the keys of the monitoring tools, by the hash of their secret. */
+  monitoringKeys: 'monitoring_keys',
   agentIdentities: 'agent_identities',
   /** Owned by the tenancy context (the `Tenant` aggregate, whose schema names its collection with this constant); the directory only asks whether one exists. */
   tenants: 'tenants',
@@ -67,6 +69,13 @@ export interface DirectoryPersonalAccessTokenDoc {
   _id: string;
   tenantId: Binary;
   personalAccessTokenId: Binary;
+}
+
+/** A key of a monitoring tool, by the SHA-256 hex of its secret (never the secret). A connection has one entry per key it ever had. */
+export interface DirectoryMonitoringKeyDoc {
+  _id: string;
+  tenantId: Binary;
+  connectionId: Binary;
 }
 
 /** An identity of an agent at a provider. Unique per tenant (Q1): the key embeds the tenant, so one account may be a separate agent in several tenants. */
@@ -134,6 +143,15 @@ const DirectoryPersonalAccessTokenSchema = new Schema<DirectoryPersonalAccessTok
   { collection: DIRECTORY_COLLECTIONS.personalAccessTokens, versionKey: false, timestamps: false },
 );
 
+const DirectoryMonitoringKeySchema = new Schema<DirectoryMonitoringKeyDoc>(
+  {
+    _id: { type: String, required: true },
+    tenantId: { type: Schema.Types.UUID, required: true },
+    connectionId: { type: Schema.Types.UUID, required: true },
+  },
+  { collection: DIRECTORY_COLLECTIONS.monitoringKeys, versionKey: false, timestamps: false },
+);
+
 const AgentIdentitySchema = new Schema<AgentIdentityDoc>(
   {
     _id: { type: String, required: true },
@@ -154,6 +172,7 @@ export interface DirectoryModels {
   readonly customerIssuers: Model<CustomerIssuerDoc>;
   readonly apiKeys: Model<DirectoryApiKeyDoc>;
   readonly personalAccessTokens: Model<DirectoryPersonalAccessTokenDoc>;
+  readonly monitoringKeys: Model<DirectoryMonitoringKeyDoc>;
   readonly agentIdentities: Model<AgentIdentityDoc>;
 }
 
@@ -166,6 +185,7 @@ export function directoryModelsOf(directory: Connection): DirectoryModels {
     customerIssuers: model('DirectoryCustomerIssuer', CustomerIssuerSchema),
     apiKeys: model('DirectoryApiKey', DirectoryApiKeySchema),
     personalAccessTokens: model('DirectoryPersonalAccessToken', DirectoryPersonalAccessTokenSchema),
+    monitoringKeys: model('DirectoryMonitoringKey', DirectoryMonitoringKeySchema),
     agentIdentities: model('DirectoryAgentIdentity', AgentIdentitySchema),
   };
 }
