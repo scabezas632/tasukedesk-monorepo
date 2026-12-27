@@ -6,7 +6,7 @@ import type { Bulletin } from '@tasuke/sdk';
 import type { BulletinOutcome, SubmitBulletin } from '../../../composables/useBulletins';
 import AffectedDialog from '../AffectedDialog.vue';
 import BulletinView from '../BulletinView.vue';
-import { bulletin, catalog, companies, draft, maintenanceBulletin, norte, preparedBulletin, sur } from './bulletin-fixtures';
+import { alertsDetail, bulletin, catalog, companies, draft, maintenanceBulletin, norte, preparedBulletin, sur } from './bulletin-fixtures';
 import { setDisplayTimeZone } from '../../../utils/format';
 
 const NuxtLink = { props: ['to'], template: '<a :href="to"><slot /></a>' };
@@ -182,12 +182,81 @@ const saveDialog = async (wrapper: W) => {
 
 describe('a draft that an alert left', () => {
   it('says its alerts to who only reads it, also once it was discarded', async () => {
-    for (const over of [{}, { discarded: { at: '2026-12-26T10:00:00.000Z', by: null } }]) {
+    for (const over of [{}, { discarded: { at: '2026-12-26T10:00:00.000Z', by: null, into: null } }]) {
       const { wrapper } = make({ bulletin: preparedBulletin(over), publishes: false });
       expect(wrapper.get('[data-part="draft-alerts"] p').text()).toBe('New Relic avisó a las 09:12. Las 2 alertas siguen activas.');
       await click(wrapper, 'see-alerts');
       expect(wrapper.findAll('dialog[open] [data-part="alert-row"]')).toHaveLength(2);
     }
+  });
+});
+
+describe('the alerts of a published incident', () => {
+  const [second, first] = alertsDetail().latest;
+  const latest = [{ ...second!, recoveredAt: '2026-12-26T10:45:00.000Z' }, { ...first!, recoveredAt: '2026-12-26T10:42:00.000Z' }];
+  const recovered = alertsDetail({ active: 0, recoveredAt: '2026-12-26T10:45:00.000Z', latest });
+  const notice = (over: Partial<Bulletin>, publishes = true) => make({ bulletin: bulletin(over), publishes }).wrapper.find('[data-part="recovered"]');
+
+  it('suggest to watch it once all of them recovered: the button picks the stage and leaves the message to be written', async () => {
+    const { wrapper, submit } = make({ bulletin: bulletin({ alerts: recovered }) });
+    const said = wrapper.get('[data-part="recovered"]');
+    expect(said.text()).toContain('Las 2 alertas se recuperaron, la última a las 10:45');
+    expect(said.text()).toContain('¿Ya funciona para el cliente? Cuéntaselo y míralo un rato antes de cerrar.');
+    expect(wrapper.get('[data-part="watch"]').text()).toBe('Pasar a «En observación»');
+    await click(wrapper, 'watch');
+    expect((wrapper.get('input[type="radio"][value="MONITORING"]').element as HTMLInputElement).checked).toBe(true);
+    expect(document.activeElement).toBe(message(wrapper).element);
+    expect(submit).not.toHaveBeenCalled();
+    await message(wrapper).setValue('Ya funciona.');
+    await click(wrapper, 'publish-update');
+    expect(submit).toHaveBeenCalledWith({ kind: 'post', id: 'b1', body: { expectedVersion: 3, stage: 'MONITORING', text: 'Ya funciona.' } });
+  });
+
+  it('say it of a single one, with its day when it was not today', () => {
+    expect(notice({ alerts: alertsDetail({ total: 1, active: 0, recoveredAt: '2026-12-25T22:05:00.000Z' }) }).text()).toContain('La alerta se recuperó ayer a las 22:05');
+  });
+
+  it('suggest nothing while one is active, once it is being watched or closed, nor to who does not publish', () => {
+    expect(notice({ alerts: alertsDetail({ active: 1 }) }).exists()).toBe(false);
+    expect(notice({ alerts: null }).exists()).toBe(false);
+    expect(notice({ alerts: recovered, stage: 'MONITORING' }).exists()).toBe(false);
+    expect(notice({ alerts: recovered, stage: 'RESOLVED', closedAt: '2026-12-26T10:50:00.000Z' }).exists()).toBe(false);
+    expect(notice({ alerts: recovered }, false).exists()).toBe(false);
+  });
+
+  it('are at its side for the whole team, each with its services, when it was active and whether it still is', () => {
+    const { wrapper } = make({ bulletin: bulletin({ alerts: alertsDetail({ active: 1, latest: [second!, latest[1]!] }) }), publishes: false });
+    const side = wrapper.get('[data-part="side-alerts"]');
+    expect(side.get('h2').text()).toBe('Alertas de New Relic');
+    expect(side.findAll('[data-part="side-alert"]').map((row) => row.text())).toEqual(['ibuilder-authonsite-gatewayDesde las 09:15Activa', 'ibuilder-auth09:12 a 10:42Recuperada']);
+    expect(side.get('[data-part="see-alerts"]').text()).toBe('Ver alertas');
+    expect(make().wrapper.find('[data-part="side-alerts"]').exists()).toBe(false);
+  });
+
+  it('say the days of what was not today', () => {
+    const over = { firstFiredAt: '2026-12-25T22:05:00.000Z' };
+    const rows = [over, { ...over, recoveredAt: '2026-12-25T23:10:00.000Z' }, { ...over, recoveredAt: '2026-12-26T01:10:00.000Z' }].map((alert, index) => ({ ...first!, ...alert, id: `al${index}` }));
+    const { wrapper } = make({ bulletin: bulletin({ alerts: alertsDetail({ latest: rows, total: 3 }) }) });
+    expect(wrapper.findAll('[data-part="side-alert"] [data-part="span"]').map((words) => words.text())).toEqual(['Desde el 25 dic 2026, 22:05', '25 dic 2026, 22:05 a 23:10', '25 dic 2026, 22:05 a 01:10']);
+  });
+
+  it('are a few there and whole in a dialog, which gives what finds one in its tool', async () => {
+    const many = Array.from({ length: 8 }, (_, index) => ({ ...first!, id: `al${index}`, identifier: `id-${index}`, services: { names: ['ibuilder-auth'], more: 2 } }));
+    const { wrapper } = make({ bulletin: bulletin({ alerts: alertsDetail({ sources: ['New Relic', 'Grafana'], latest: many, total: 8, active: 8 }) }) });
+    const side = wrapper.get('[data-part="side-alerts"]');
+    expect(side.get('h2').text()).toBe('Alertas de New Relic y Grafana');
+    expect(side.findAll('[data-part="side-alert"]')).toHaveLength(5);
+    expect(side.get('[data-part="side-alert"]').text()).toContain('y 2 más');
+    expect(side.get('[data-part="see-alerts"]').text()).toBe('Ver las 8');
+    await click(wrapper, 'see-alerts');
+    expect(wrapper.get('dialog[open] h2').text()).toBe('Alertas de New Relic y Grafana');
+    expect(wrapper.findAll('dialog[open] [data-part="alert-row"]')).toHaveLength(8);
+    expect(wrapper.get('dialog[open]').text()).toContain('id-7');
+  });
+
+  it('name no tool once its connection is gone', () => {
+    const { wrapper } = make({ bulletin: bulletin({ alerts: alertsDetail({ sources: [] }) }) });
+    expect(wrapper.get('[data-part="side-alerts"] h2').text()).toBe('Alertas');
   });
 });
 

@@ -50,7 +50,7 @@ describe('the closed bulletins', () => {
 
 describe('the discarded drafts', () => {
   const alerts = alertsSummary({ sources: ['Alertmanager'], services: { names: ['purchases-api'], more: 0 }, total: 1, active: 0, firstFiredAt: '2026-12-23T10:08:00.000Z', recoveredAt: '2026-12-23T10:20:00.000Z' });
-  const alone = prepared({ alerts, discarded: { at: '2026-12-24T10:20:00.000Z', by: null } });
+  const alone = prepared({ alerts, discarded: { at: '2026-12-24T10:20:00.000Z', by: null, into: null } });
 
   it('are a tab beside the published ones, each with how many there are, and the address says which one is open', async () => {
     const { wrapper, rows } = await open({ closed: [summary({ closedAt: '2026-12-26T10:30:00.000Z' })], discarded: [alone] });
@@ -66,7 +66,7 @@ describe('the discarded drafts', () => {
 
   it('say what they were about, which alert left them, and that they went away by themselves', async () => {
     route.query = { tab: 'discarded' };
-    const { wrapper, api, rows } = await open({ discarded: [alone, prepared({ id: 'd3', title: '', components: [], alerts: { ...alerts, total: 2, sources: ['New Relic', 'Grafana'] }, discarded: { at: '2026-12-18T03:41:00.000Z', by: null } })] });
+    const { wrapper, api, rows } = await open({ discarded: [alone, prepared({ id: 'd3', title: '', components: [], alerts: { ...alerts, total: 2, sources: ['New Relic', 'Grafana'] }, discarded: { at: '2026-12-18T03:41:00.000Z', by: null, into: null } })] });
     expect(api.mock.calls.map(([url]) => url)).not.toContain('/api/bulletins/closed?limit=30');
     expect(rows('discarded-item')[0]).toContain('Problemas en Ingreso y App Onsite');
     expect(rows('discarded-item')[0]).toContain('iBuilder · Ingreso, App Onsite. Alerta de Alertmanager por purchases-api');
@@ -76,9 +76,15 @@ describe('the discarded drafts', () => {
     expect(wrapper.get('[data-part="discarded-item"] a').attributes('href')).toBe('/shirase/bulletins/d2');
   });
 
+  it('name no tool once its connection is gone', async () => {
+    route.query = { tab: 'discarded' };
+    const { rows } = await open({ discarded: [prepared({ ...alone, alerts: { ...alerts, sources: [] } })] });
+    expect(rows('discarded-item')[0]).toContain('iBuilder · Ingreso, App Onsite. Alerta por purchases-api');
+  });
+
   it('say who discarded one, of an alert or written by a person', async () => {
     route.query = { tab: 'discarded' };
-    const { rows } = await open({ discarded: [prepared({ alerts, discarded: { at: '2026-12-21T16:02:00.000Z', by: person } }), summary({ id: 'd4', publishedAt: null, discarded: { at: '2026-12-21T16:02:00.000Z', by: { agentId: 'gone', displayName: null } } })] });
+    const { rows } = await open({ discarded: [prepared({ alerts, discarded: { at: '2026-12-21T16:02:00.000Z', by: person, into: null } }), summary({ id: 'd4', publishedAt: null, discarded: { at: '2026-12-21T16:02:00.000Z', by: { agentId: 'gone', displayName: null }, into: null } })] });
     expect(rows('discarded-item')[0]).toMatch(/Descartado por Grace Hopper el 21 dic 2026, 16:02\.\s*Abrir$/);
     expect(rows('discarded-item')[1]).toContain('Descartado por alguien que ya no está el 21 dic 2026, 16:02.');
     expect(rows('discarded-item')[1]).not.toContain('Alerta de');

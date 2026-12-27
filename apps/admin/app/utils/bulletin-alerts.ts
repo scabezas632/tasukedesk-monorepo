@@ -1,5 +1,5 @@
-import type { BulletinAlertsSummary, BulletinSummary, FewNames } from '@tasuke/sdk';
-import { elapsedWords, timeToday } from './bulletins';
+import type { BulletinAlerts, BulletinAlertsSummary, BulletinSummary, FewNames } from '@tasuke/sdk';
+import { elapsedWords, momentWords, timeToday } from './bulletins';
 import { formatDateTime } from './format';
 import type { Saying } from './maintenance';
 import { dayWords, momentOfDay } from './monitoring';
@@ -60,9 +60,27 @@ export function alertsLine(alerts: Omit<BulletinAlertsSummary, 'services'>, sayi
   return [...said, ...discardWords(discardsAt, saying)].join(' ');
 }
 
-/** «Alertas de New Relic y Grafana por legacy-sync». */
+/** «Alertas de New Relic y Grafana por legacy-sync», which names no tool once its connection is gone. */
 export const alertedLine = (alerts: BulletinAlertsSummary, saying: Counting): string =>
-  saying.t('shirase.bulletins.alerts.of', { source: sourceWords(alerts, saying), services: fewWords(alerts.services, saying) }, alerts.total);
+  saying.t(`shirase.bulletins.alerts.${alerts.sources.length === 0 ? 'about' : 'of'}`, { source: sourceWords(alerts, saying), services: fewWords(alerts.services, saying) }, alerts.total);
+
+/** «Alertas de New Relic y Grafana», over a list of them. */
+export const alertsTitle = ({ sources }: Pick<BulletinAlertsSummary, 'sources'>, { t, locale }: Counting): string =>
+  sources.length === 0 ? t('shirase.bulletins.alerts.plain', {}) : t('shirase.bulletins.alerts.from', { source: listed(sources, locale) });
+
+/** «Desde las 09:12», with the day when it was another. */
+export function sinceThen(iso: string, { t, locale, now }: Counting): string {
+  const time = timeToday(iso, now, locale);
+  return time === undefined ? t('shirase.bulletins.alerts.sinceDate', { date: momentWords(iso, now, locale) }) : t('shirase.bulletins.alerts.sinceTime', { time });
+}
+
+/** When an alert was active: «Desde las 09:12» while it is, «09:12 a 11:02» once it recovered. */
+export function activeWords({ firstFiredAt, recoveredAt }: Pick<BulletinAlerts['latest'][number], 'firstFiredAt' | 'recoveredAt'>, saying: Counting): string {
+  if (recoveredAt === null) return sinceThen(firstFiredAt, saying);
+  const { t, locale, now } = saying;
+  const to = timeToday(recoveredAt, Date.parse(firstFiredAt), locale) ?? momentWords(recoveredAt, now, locale);
+  return t('shirase.bulletins.alerts.span', { from: momentWords(firstFiredAt, now, locale), to });
+}
 
 /** Who discarded a draft and when, or that it went away by itself and how long its alerts took to recover; `undefined` for one that nobody discarded. */
 export function discardedLine(

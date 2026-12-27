@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useTemplateRef } from 'vue';
-import { momentWords, timeToday } from '../../utils/bulletins';
+import { sinceThen } from '../../utils/bulletin-alerts';
 import UiButton from '../ui/UiButton.vue';
 import UiCheckbox from '../ui/UiCheckbox.vue';
 import ServiceComponents from './monitoring/ServiceComponents.vue';
@@ -20,6 +20,7 @@ const props = defineProps<{
 }>();
 defineEmits<{ choose: [name: string, componentIds: string[]]; tick: [name: string, on: boolean] }>();
 const { t, locale } = useI18n();
+const saying = computed(() => ({ t, locale: locale.value, now: props.now }));
 
 const SHOWN = 10;
 const whole = ref(false);
@@ -30,11 +31,6 @@ async function showAll(): Promise<void> {
   whole.value = true;
   await nextTick();
   list.value?.children[SHOWN]?.querySelector<HTMLElement>('button')?.focus();
-}
-
-function sinceWords(since: string): string {
-  const time = timeToday(since, props.now, locale.value);
-  return time === undefined ? t('shirase.bulletins.unknown.sinceDate', { date: momentWords(since, props.now, locale.value) }) : t('shirase.bulletins.unknown.sinceTime', { time });
 }
 </script>
 
@@ -61,7 +57,7 @@ function sinceWords(since: string): string {
           <span
             class="cfg-muted unknown__since"
             data-part="since"
-          >{{ sinceWords(since) }}</span>
+          >{{ sinceThen(since, saying) }}</span>
         </div>
         <ServiceComponents
           v-if="options.length > 0"

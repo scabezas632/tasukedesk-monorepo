@@ -29,6 +29,7 @@ export const summary = (over: Partial<BulletinSummary> = {}): BulletinSummary =>
   publishedAt: '2026-12-26T09:13:00.000Z',
   closedAt: null,
   discarded: null,
+  untouched: false,
   alerts: null,
   companyCount: null,
   affectedCount: null,
@@ -85,6 +86,7 @@ export const prepared = (over: Partial<BulletinSummary> = {}): BulletinSummary =
       { id: 'c2', name: 'App Onsite', groupName: 'iBuilder', impact: null, archived: false },
     ],
     createdBy: null,
+    untouched: true,
     publishedAt: null,
     lastUpdate: null,
     linkedTicketCount: null,
@@ -103,6 +105,7 @@ export const alertsDetail = (over: Partial<BulletinAlerts> = {}): BulletinAlerts
     { id: 'al2', source: 'New Relic', identifier: 'b07e5519', services: { names: ['ibuilder-auth', 'onsite-gateway'], more: 0 }, firstFiredAt: '2026-12-26T09:15:00.000Z', lastFiredAt: '2026-12-26T09:18:00.000Z', times: 2, recoveredAt: null },
     { id: 'al1', source: 'New Relic', identifier: '8f41a7c2', services: { names: ['ibuilder-auth'], more: 0 }, firstFiredAt: '2026-12-26T09:12:00.000Z', lastFiredAt: '2026-12-26T09:20:00.000Z', times: 6, recoveredAt: null },
   ],
+  suggestions: [],
   ...over,
 });
 
@@ -114,6 +117,7 @@ export const preparedBulletin = (over: Partial<Bulletin> = {}): Bulletin =>
     draftText: 'Algunas personas pueden tener problemas con Ingreso y App Onsite. Estamos revisando y avisaremos aquí.',
     components: prepared().components,
     createdBy: null,
+    untouched: true,
     alerts: alertsDetail(),
     ...over,
   });

@@ -8339,7 +8339,13 @@
         "told": "{source} avisó por {services} {when} | {source} avisaron por {services} {when}",
         "recoveredLine": "{told} y se recuperó {when}. | {told} y se recuperaron {when}.",
         "of": "Alerta de {source} por {services} | Alertas de {source} por {services}",
+        "about": "Alerta por {services} | Alertas por {services}",
+        "from": "Alertas de {source}",
+        "plain": "Alertas",
         "atTime": "a las {time}",
+        "sinceTime": "Desde las {time}",
+        "sinceDate": "Desde el {date}",
+        "span": "{from} a {to}",
         "discards": "Se descarta solo {when}.",
         "since": "{source} avisó {when}. | {source} avisaron {when}.",
         "allActive": "La alerta sigue activa. | Las {count} alertas siguen activas.",
@@ -8347,6 +8353,7 @@
         "allRecovered": "La alerta se recuperó {when}. | Las {count} alertas se recuperaron, la última {when}.",
         "by": "Por",
         "see": "Ver alertas",
+        "seeAll": "Ver las {count}",
         "title": "Alertas de este borrador",
         "columns": {
           "services": "Servicios",
@@ -8363,8 +8370,6 @@
       },
       "unknown": {
         "text": "Todavía no sabemos qué nota el cliente cuando falla este servicio. | Todavía no sabemos qué nota el cliente cuando fallan estos servicios.",
-        "sinceTime": "Desde las {time}",
-        "sinceDate": "Desde el {date}",
         "remember": "Recordarlo para la próxima alerta",
         "more": "Ver 1 servicio más | Ver {count} servicios más"
       },
@@ -8606,6 +8611,11 @@
         "late": {
           "START": "La hora de inicio ya pasó. Si empezó, publica una actualización con la etapa «En curso».",
           "END": "La hora de fin ya pasó. Si terminó, publica una actualización con la etapa «Terminada»."
+        },
+        "recovered": {
+          "title": "La alerta se recuperó {when} | Las {count} alertas se recuperaron, la última {when}",
+          "text": "¿Ya funciona para el cliente? Cuéntaselo y míralo un rato antes de cerrar.",
+          "action": "Pasar a «En observación»"
         },
         "updates": "Actualizaciones",
         "edited": "Editada",
@@ -8922,6 +8932,10 @@
           "RECOVERED": {
             "titled": "No quedan alertas activas en {name} | Queda 1 alerta activa en {name} | Quedan {count} alertas activas en {name}",
             "untitled": "No quedan alertas activas en un borrador {name} | Queda 1 alerta activa en un borrador {name} | Quedan {count} alertas activas en un borrador {name}"
+          },
+          "SUGGESTED_MONITORING": {
+            "titled": "Sugirió «En observación» en {name}",
+            "untitled": "Sugirió «En observación» en un incidente {name}"
           },
           "NOTHING": "No había un incidente abierto.",
           "NO_ROOM": "No creó un borrador: ya hay demasiados esperando revisión. Publica o descarta algunos.",

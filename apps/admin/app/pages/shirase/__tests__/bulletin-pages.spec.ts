@@ -157,7 +157,7 @@ describe('the pages of the bulletins', () => {
   });
 
   it('opens a discarded one to be read, also for who writes, and says how it ended', async () => {
-    answers['/api/bulletins/b1'] = draft({ title: '', components: [], discarded: { at: '2026-12-21T16:02:00.000Z', by: person } });
+    answers['/api/bulletins/b1'] = draft({ title: '', components: [], discarded: { at: '2026-12-21T16:02:00.000Z', by: person, into: null } });
     const wrapper = await open(DetailPage);
     expect(wrapper.find('[data-part="save"]').exists()).toBe(false);
     expect(wrapper.get('h1').text()).toBe('Sin componente');

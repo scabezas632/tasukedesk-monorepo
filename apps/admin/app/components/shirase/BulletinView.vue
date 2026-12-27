@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, nextTick, ref, useTemplateRef, watch } from 'vue';
 import type { Bulletin, BulletinLinkedProduct, ServiceCatalog } from '@tasuke/sdk';
 import type { SubmitBulletin } from '../../composables/useBulletins';
 import { useBulletinTickets } from '../../composables/useBulletinTickets';
 import { useMediaQuery } from '../../composables/useMediaQuery';
-import { bulletinTitle, discardedLine } from '../../utils/bulletin-alerts';
+import { atWords, bulletinTitle, discardedLine } from '../../utils/bulletin-alerts';
 import { companyNames, componentLabel, momentWords, onlyCompanies, timeToday, worstImpact } from '../../utils/bulletins';
-import type { BulletinPart } from '../../utils/bulletins';
+import type { BulletinPart, BulletinStage } from '../../utils/bulletins';
 import { displayTimeZone, formatWeekday } from '../../utils/format';
 import { asSentence, maintenanceLine, overdue, unseenUntil, windowLength, windowWords, zoneCity } from '../../utils/maintenance';
 import CommonReplyDialog from '../tickets/CommonReplyDialog.vue';
@@ -15,6 +15,7 @@ import UiIcon from '../ui/UiIcon.vue';
 import UiNotice from '../ui/UiNotice.vue';
 import AffectedCard from './AffectedCard.vue';
 import AffectedDialog from './AffectedDialog.vue';
+import AlertsCard from './AlertsCard.vue';
 import BulletinHead from './BulletinHead.vue';
 import ChangeDialog from './ChangeDialog.vue';
 import ClosedDialog from './ClosedDialog.vue';
@@ -97,6 +98,13 @@ const when = computed(() => {
   return words === '' ? undefined : { words, lasts: duration && t('shirase.bulletins.editor.window.lasts', { duration, city: zoneCity(displayTimeZone()) }) };
 });
 const late = computed(() => (props.publishes && open.value ? overdue(props.bulletin, props.now) : undefined));
+const composer = useTemplateRef<{ pick: (stage: BulletinStage) => void }>('composer');
+/** That every alert recovered, while nobody watches the incident yet. It suggests, and a person publishes: an alert that is quiet does not say that it works for the customer. */
+const recovered = computed(() => {
+  const { alerts, stage } = props.bulletin;
+  if (!props.publishes || !open.value || stage === 'MONITORING' || !alerts?.recoveredAt) return undefined;
+  return t('shirase.bulletins.detail.recovered.title', { count: alerts.total, when: atWords(alerts.recoveredAt, saying.value) }, alerts.total);
+});
 
 /** The day its customers will see it from, or that they never did. */
 const unseen = computed(() => {
@@ -149,8 +157,26 @@ watch([composing, correcting, open], () => emit('dirty', (open.value && composin
         >
           {{ t(`shirase.bulletins.detail.late.${late}`) }}
         </UiNotice>
+        <UiNotice
+          v-if="recovered"
+          tone="success"
+          :title="recovered"
+          data-part="recovered"
+        >
+          {{ t('shirase.bulletins.detail.recovered.text') }}
+          <template #actions>
+            <UiButton
+              variant="secondary"
+              data-part="watch"
+              @click="composer?.pick('MONITORING')"
+            >
+              {{ t('shirase.bulletins.detail.recovered.action') }}
+            </UiButton>
+          </template>
+        </UiNotice>
         <UpdateComposer
           v-if="publishes && open"
+          ref="composer"
           :bulletin="bulletin"
           :submit="post"
           :now="now"
@@ -258,6 +284,11 @@ watch([composing, correcting, open], () => emit('dirty', (open.value && composin
             </UiButton>
           </p>
         </section>
+        <AlertsCard
+          v-if="published && bulletin.alerts"
+          :alerts="bulletin.alerts"
+          :now="now"
+        />
         <section
           v-if="!discarded"
           class="cfg-card side"

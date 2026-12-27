@@ -153,7 +153,7 @@ describe('the draft that an alert left', () => {
 
   it.each([
     ['published', { publishedAt: '2026-12-26T09:21:00.000Z' }, 'Este comunicado ya fue publicado', 'Ver comunicado'],
-    ['discarded', { discarded: { at: '2026-12-26T09:21:00.000Z', by: null } }, 'Este borrador ya se descartó', 'Ver borrador'],
+    ['discarded', { discarded: { at: '2026-12-26T09:21:00.000Z', by: null, into: null } }, 'Este borrador ya se descartó', 'Ver borrador'],
   ])('says at once that somebody else %s it, and keeps what was typed', async (_, over, said, way) => {
     const { wrapper, reads } = make();
     await wrapper.get('[data-part="title"] input').setValue('Mi título');

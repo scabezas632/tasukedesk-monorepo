@@ -35,6 +35,12 @@ onMounted(async () => {
   await nextTick();
   field.value?.control?.focus();
 });
+/** Takes the stage that the page suggests, and leaves its message to be written. */
+function pick(suggested: BulletinStage): void {
+  picked.value = suggested;
+  field.value?.control?.focus();
+}
+defineExpose({ pick });
 
 const seeing = computed(() => props.bulletin.widgets.filter((widget) => widget.componentIds.length > 0));
 const seen = computed(() => {

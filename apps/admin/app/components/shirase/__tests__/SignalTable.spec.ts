@@ -24,6 +24,7 @@ describe('what each signal did (ADR-0173 §6)', () => {
     ['RECOVERED', 0, 'No quedan alertas activas en Problemas en Ingreso', 'No alerts are active in Problemas en Ingreso'],
     ['RECOVERED', 1, 'Queda 1 alerta activa en Problemas en Ingreso', '1 alert is still active in Problemas en Ingreso'],
     ['RECOVERED', 3, 'Quedan 3 alertas activas en Problemas en Ingreso', '3 alerts are still active in Problemas en Ingreso'],
+    ['SUGGESTED_MONITORING', 0, 'Sugirió «En observación» en Problemas en Ingreso', 'It suggested “Monitoring” in Problemas en Ingreso'],
   ] as const)('%s, with %s left: says so with the name of its bulletin, which leads to it', (what, left, es, en) => {
     const shown = did({ did: what, left });
     expect(shown.text()).toBe(es);
@@ -53,6 +54,10 @@ describe('what each signal did (ADR-0173 §6)', () => {
     const shown = did({ bulletin: null });
     expect(shown.text()).toBe('Creó un borrador que ya no existe');
     expect(shown.find('a').exists()).toBe(false);
+  });
+
+  it('says so of an incident too', () => {
+    expect(did({ did: 'SUGGESTED_MONITORING', left: 0, bulletin: null }).text()).toBe('Sugirió «En observación» en un incidente que ya no existe');
   });
 
   it('says that one that recovered had no incident', () => {

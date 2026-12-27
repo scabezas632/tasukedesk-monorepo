@@ -8339,7 +8339,13 @@
         "told": "{source} sent an alert about {services} {when} | {source} sent alerts about {services} {when}",
         "recoveredLine": "{told} and it recovered {when}. | {told} and they recovered {when}.",
         "of": "Alert of {source} about {services} | Alerts of {source} about {services}",
+        "about": "Alert about {services} | Alerts about {services}",
+        "from": "Alerts of {source}",
+        "plain": "Alerts",
         "atTime": "at {time}",
+        "sinceTime": "Since {time}",
+        "sinceDate": "Since {date}",
+        "span": "{from} to {to}",
         "discards": "It is discarded by itself {when}.",
         "since": "{source} sent an alert {when}. | {source} sent alerts {when}.",
         "allActive": "The alert is still active. | The {count} alerts are still active.",
@@ -8347,6 +8353,7 @@
         "allRecovered": "The alert recovered {when}. | The {count} alerts recovered, the last one {when}.",
         "by": "From",
         "see": "See alerts",
+        "seeAll": "See all {count}",
         "title": "Alerts of this draft",
         "columns": {
           "services": "Services",
@@ -8363,8 +8370,6 @@
       },
       "unknown": {
         "text": "We do not know yet what the customer notices when this service fails. | We do not know yet what the customer notices when these services fail.",
-        "sinceTime": "Since {time}",
-        "sinceDate": "Since {date}",
         "remember": "Remember it for the next alert",
         "more": "See 1 more service | See {count} more services"
       },
@@ -8606,6 +8611,11 @@
         "late": {
           "START": "Its start time has passed. If it started, publish an update with the stage “In progress”.",
           "END": "Its end time has passed. If it finished, publish an update with the stage “Finished”."
+        },
+        "recovered": {
+          "title": "The alert recovered {when} | The {count} alerts recovered, the last one {when}",
+          "text": "Does it work for the customer now? Tell them, and watch it for a while before you close it.",
+          "action": "Move to “Monitoring”"
         },
         "updates": "Updates",
         "edited": "Edited",
@@ -8922,6 +8932,10 @@
           "RECOVERED": {
             "titled": "No alerts are active in {name} | 1 alert is still active in {name} | {count} alerts are still active in {name}",
             "untitled": "No alerts are active in a draft {name} | 1 alert is still active in a draft {name} | {count} alerts are still active in a draft {name}"
+          },
+          "SUGGESTED_MONITORING": {
+            "titled": "It suggested “Monitoring” in {name}",
+            "untitled": "It suggested “Monitoring” in an incident {name}"
           },
           "NOTHING": "There was no open incident.",
           "NO_ROOM": "It created no draft: too many are already waiting for a review. Publish or discard some.",
