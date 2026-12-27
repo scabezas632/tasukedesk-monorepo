@@ -6,8 +6,8 @@ import UiButton from '../ui/UiButton.vue';
 import UiIcon from '../ui/UiIcon.vue';
 import AlertsDialog from './AlertsDialog.vue';
 
-/** ADR-0173 §6: what the monitoring says of a draft, in one line, with the way to its alerts one by one. */
-const props = defineProps<{ alerts: BulletinAlerts; now: number }>();
+/** ADR-0173 §6: what the monitoring says of a draft, in one line, with the way to its alerts one by one. The short version of a phone puts the `line` in one place and the `way` in another. */
+const props = withDefaults(defineProps<{ alerts: BulletinAlerts; now: number; line?: boolean; way?: boolean }>(), { line: true, way: true });
 const { t, locale } = useI18n();
 const saying = computed(() => ({ t, locale: locale.value, now: props.now }));
 const open = ref(false);
@@ -18,14 +18,17 @@ const open = ref(false);
     class="told"
     data-part="draft-alerts"
   >
-    <p class="cfg-muted told__line">
+    <p
+      v-if="line"
+      class="cfg-muted told__line"
+    >
       <UiIcon
         name="bell"
         :size="16"
       />{{ alertsLine(alerts, saying) }}
     </p>
     <UiButton
-      v-if="alerts.latest.length > 0"
+      v-if="way && alerts.latest.length > 0"
       variant="quiet"
       data-part="see-alerts"
       @click="open = true"
@@ -33,6 +36,7 @@ const open = ref(false);
       {{ t('shirase.bulletins.alerts.see') }}
     </UiButton>
     <AlertsDialog
+      v-if="way"
       :open="open"
       :title="t('shirase.bulletins.alerts.title')"
       :alerts="alerts"

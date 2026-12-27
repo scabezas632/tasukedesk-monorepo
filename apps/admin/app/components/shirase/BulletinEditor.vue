@@ -2,6 +2,7 @@
 import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import type { Bulletin, ServiceCatalog } from '@tasuke/sdk';
 import type { BulletinAction, BulletinOutcome, SubmitBulletin } from '../../composables/useBulletins';
+import { useMediaQuery } from '../../composables/useMediaQuery';
 import { useServiceChoices } from '../../composables/useServiceChoices';
 import type { RememberServices } from '../../composables/useServiceChoices';
 import {
@@ -29,6 +30,7 @@ import UiIcon from '../ui/UiIcon.vue';
 import UiInput from '../ui/UiInput.vue';
 import UiNotice from '../ui/UiNotice.vue';
 import UiSelect from '../ui/UiSelect.vue';
+import AddComponent from './AddComponent.vue';
 import BulletinHead from './BulletinHead.vue';
 import ChoiceField from './ChoiceField.vue';
 import CompanyField from './CompanyField.vue';
@@ -36,6 +38,7 @@ import ComponentPicker from './ComponentPicker.vue';
 import CustomerPreview from './CustomerPreview.vue';
 import DiscardDialog from './DiscardDialog.vue';
 import DraftAlerts from './DraftAlerts.vue';
+import EditorBlock from './EditorBlock.vue';
 import PublishDialog from './PublishDialog.vue';
 import SuggestedComponents from './SuggestedComponents.vue';
 import UnknownServices from './UnknownServices.vue';
@@ -46,6 +49,7 @@ import WindowField from './WindowField.vue';
  * comes written. A title is all it takes to save one that a person started; publishing is of who publishes.
  * What was typed is this screen's, and nothing is sent again by itself. A draft may change meanwhile (somebody else saved it, another alert came): what is new is taken, and said, only
  * while nothing was typed; else the next change is refused, and the notice says that saving now keeps this text and offers the other instead.
+ * On a phone, the one that an alert left is `brief`: what fails, what the customer will read and the way to publish it fit in one screen, and the rest waits folded.
  * `agentName` is who is reminded of the hours of a maintenance, if they publish it. `remember` tells the table of the services what a person said here of them.
  */
 const props = defineProps<{ bulletin?: Bulletin | undefined; catalog: ServiceCatalog; publishes: boolean; agentName: string; submit: SubmitBulletin; remember?: RememberServices; now: number }>();
@@ -60,6 +64,8 @@ const saved = ref(JSON.stringify(start));
 const version = ref(props.bulletin?.version ?? 1);
 /** Nobody wrote it: the monitoring prepared it. */
 const prepared = computed(() => props.bulletin?.createdBy === null);
+const phone = useMediaQuery('(max-width: 47.99rem)');
+const brief = computed(() => phone.value && prepared.value);
 
 const kinds = computed(() => (['INCIDENT', 'MAINTENANCE'] as const).map((kind) => ({ value: kind, label: t(`shirase.bulletins.editor.kind.${kind}.name`), note: t(`shirase.bulletins.editor.kind.${kind}.note`) })));
 /** What was typed stays. A maintenance has no start of its own to give to an incident, which offers this moment. */
@@ -84,14 +90,14 @@ const { unknown } = services;
 const options = computed(() => entries.value.map((entry) => ({ value: entry.id, label: componentLabel(entry) })));
 /** What an alert brings to a draft that a person already saved: added here it waits for its impact, like any other that an alert brought. */
 const suggestions = computed(() => alerts.value?.suggestions.filter((suggested) => !form.value.components.some(({ componentId }) => componentId === suggested.componentId)) ?? []);
-const componentsHead = useTemplateRef<HTMLElement>('componentsHead');
-/** A suggestion that was answered leaves with its buttons: the focus goes on to the list it was in. */
+const componentsBlock = useTemplateRef<{ focus: () => void }>('componentsBlock');
+/** A suggestion that was answered leaves with its buttons, and on a phone one is added far from the list: the focus goes on to it. */
 async function toComponents(): Promise<void> {
   await nextTick();
-  componentsHead.value?.focus();
+  componentsBlock.value?.focus();
 }
-function addSuggested(componentId: string): void {
-  setComponents([...form.value.components, { componentId, impact: null }]);
+function addComponent(component: DraftForm['components'][number]): void {
+  setComponents([...form.value.components, component]);
   void toComponents();
 }
 async function ignoreSuggested(componentId: string): Promise<BulletinOutcome> {
@@ -140,10 +146,28 @@ async function pointOut(): Promise<void> {
   else root.value?.querySelector('[data-part="notice"], [data-part="renewed"]')?.scrollIntoView({ block: 'nearest' });
 }
 
+/** `brief`: what the customer will read is read, and opens to be written when somebody asks or a word is missing; from then on it stays open. Without a component it has no words to miss: they come with it. */
+const writing = ref(false);
+const lacking = computed(() => {
+  const { title, text, components } = form.value;
+  const blank = [title, text].filter((words) => words.trim() === '').length;
+  return problems.value.title || blank === 1 || (blank === 2 && components.length > 0);
+});
+watch(lacking, (value) => (writing.value ||= value), { immediate: true });
+const reading = computed(() => brief.value && !writing.value);
+async function write(): Promise<void> {
+  writing.value = true;
+  await nextTick();
+  root.value?.querySelector<HTMLElement>('[data-part="title"] input')?.focus();
+}
+/** `brief`: the stage, the hour, who it is for and other components, folded until they are asked for or one of them has to be put right. */
+const more = ref(false);
+
 /** Whether it can be saved, or taken to the publish dialog; if not, it says why. */
 function passes(what: 'SAVE' | 'PUBLISH'): boolean {
   checked.value = what;
   const { window, ...others } = problems.value;
+  if (others.startsLater || others.companies) more.value = true;
   if (Object.values(others).includes(true) || Object.keys(window).length > 0) {
     void pointOut();
     return false;
@@ -296,6 +320,8 @@ function takeTheirs(): void {
 }
 
 const ids = computed(() => form.value.components.map((component) => component.componentId));
+/** It names no component, and no service waits for its own: adding one is all there is to do. */
+const nothingFails = computed(() => ids.value.length === 0 && unknown.value.length === 0);
 const seeing = computed(() => previewWidgets(props.catalog, ids.value).filter((widget) => widget.componentIds.length > 0));
 const who = computed(() => {
   if (ids.value.length === 0) return t('shirase.bulletins.editor.pickFirst');
@@ -319,12 +345,13 @@ const previewing = ref(false);
       :title="t(`shirase.bulletins.editor.${bulletin ? 'editTitle' : 'newTitle'}.${form.kind}`)"
     >
       <span
-        v-if="savedAt"
+        v-if="savedAt && !brief"
         class="cfg-muted editor__saved"
         role="status"
         data-part="saved-at"
       >{{ t('shirase.bulletins.editor.savedAt', { time: savedAt }) }}</span>
       <UiButton
+        v-if="!brief"
         variant="secondary"
         data-part="save"
         :busy="busy"
@@ -384,8 +411,14 @@ const previewing = ref(false);
       {{ t('shirase.bulletins.editor.renewed') }}
     </UiNotice>
 
+    <DraftAlerts
+      v-if="brief && alerts"
+      :alerts="alerts"
+      :now="now"
+      :way="false"
+    />
     <div class="editor__columns">
-      <div class="cfg-card editor__sheet">
+      <div :class="brief ? 'editor__cards' : 'cfg-card editor__sheet'">
         <ChoiceField
           v-if="!prepared"
           row
@@ -395,71 +428,99 @@ const previewing = ref(false);
           :error="problems.kind ? t('shirase.bulletins.editor.kind.alerted') : undefined"
           @update:model-value="setKind"
         />
-        <section class="block">
-          <h2
-            ref="componentsHead"
-            class="block__title"
-            tabindex="-1"
-          >
-            <span
-              class="block__number"
-              aria-hidden="true"
-            >1</span>{{ t(`shirase.bulletins.editor.what.${form.kind}`) }}
-          </h2>
-          <div class="block__body">
-            <template v-if="unknown.length > 0">
-              <UnknownServices
-                :services="unknown"
-                :options="options"
-                :chosen-of="services.chosenOf"
-                :is-ticked="services.isTicked"
-                :remembers="publishes && remember !== undefined"
-                :now="now"
-                @choose="services.choose"
-                @tick="services.tick"
-              />
-              <h3 class="block__sub">
-                {{ t('shirase.bulletins.editor.components') }}
-              </h3>
-            </template>
-            <ComponentPicker
-              :model-value="form.components"
-              :catalog="catalog"
-              :named="bulletin?.components"
-              :planned="form.kind === 'MAINTENANCE'"
-              :brought-by="services.broughtBy"
-              :asked="problems.impacts"
-              @update:model-value="setComponents"
-            />
-            <SuggestedComponents
-              :suggestions="suggestions"
-              :catalog="catalog"
+        <EditorBlock
+          ref="componentsBlock"
+          :number="1"
+          :title="t(`shirase.bulletins.editor.what.${form.kind}`)"
+          :look="brief ? 'BARE' : 'NUMBERED'"
+        >
+          <template v-if="unknown.length > 0">
+            <UnknownServices
+              :class="{ 'cfg-card': brief }"
+              :services="unknown"
+              :options="options"
+              :chosen-of="services.chosenOf"
+              :is-ticked="services.isTicked"
+              :remembers="publishes && remember !== undefined"
               :now="now"
-              :ignore="ignoreSuggested"
-              @add="addSuggested"
+              @choose="services.choose"
+              @tick="services.tick"
             />
-            <UiNotice
-              v-if="spansGroups(catalog, ids)"
-              tone="warning"
-              data-part="systems"
+            <h3
+              v-if="!brief || ids.length > 0"
+              class="editor__sub"
             >
-              {{ t('shirase.bulletins.editor.systems') }}
-            </UiNotice>
-            <DraftAlerts
-              v-if="alerts"
-              :alerts="alerts"
-              :now="now"
-            />
+              {{ t('shirase.bulletins.editor.components') }}
+            </h3>
+          </template>
+          <ComponentPicker
+            v-if="!brief || ids.length > 0 || nothingFails"
+            :model-value="form.components"
+            :catalog="catalog"
+            :named="bulletin?.components"
+            :planned="form.kind === 'MAINTENANCE'"
+            :brought-by="services.broughtBy"
+            :asked="problems.impacts"
+            :card="brief"
+            :adds="!brief || nothingFails"
+            @update:model-value="setComponents"
+          />
+          <SuggestedComponents
+            :suggestions="suggestions"
+            :catalog="catalog"
+            :now="now"
+            :ignore="ignoreSuggested"
+            @add="(componentId) => addComponent({ componentId, impact: null })"
+          />
+          <UiNotice
+            v-if="spansGroups(catalog, ids)"
+            tone="warning"
+            data-part="systems"
+          >
+            {{ t('shirase.bulletins.editor.systems') }}
+          </UiNotice>
+          <DraftAlerts
+            v-if="alerts && !brief"
+            :alerts="alerts"
+            :now="now"
+          />
+        </EditorBlock>
+        <EditorBlock
+          :number="2"
+          :title="t(`shirase.bulletins.editor.${brief ? 'brief.reads' : 'say'}`)"
+          :look="brief ? 'CARD' : 'NUMBERED'"
+        >
+          <template
+            v-if="reading"
+            #actions
+          >
+            <UiButton
+              variant="quiet"
+              data-part="change-words"
+              :aria-label="t('shirase.bulletins.editor.brief.changeOf')"
+              @click="write"
+            >
+              {{ t('shirase.bulletins.editor.brief.change') }}
+            </UiButton>
+          </template>
+          <div
+            v-if="reading"
+            data-part="words"
+          >
+            <p class="cfg-strong">
+              {{ form.title }}
+            </p>
+            <p class="editor__text">
+              {{ form.text }}
+            </p>
+            <p
+              v-if="form.title === ''"
+              class="cfg-muted"
+            >
+              {{ t('shirase.bulletins.editor.brief.byItself') }}
+            </p>
           </div>
-        </section>
-        <section class="block">
-          <h2 class="block__title">
-            <span
-              class="block__number"
-              aria-hidden="true"
-            >2</span>{{ t('shirase.bulletins.editor.say') }}
-          </h2>
-          <div class="block__body">
+          <template v-else>
             <UiInput
               v-model="form.title"
               data-part="title"
@@ -477,56 +538,74 @@ const previewing = ref(false);
               :hint="t('shirase.bulletins.editor.messageHint')"
               :maxlength="BULLETIN_TEXT_MAX"
             />
-          </div>
-        </section>
-        <section class="block">
-          <h2 class="block__title">
-            <span
-              class="block__number"
-              aria-hidden="true"
-            >3</span>{{ t(`shirase.bulletins.editor.since.${form.kind}`) }}
-          </h2>
-          <div class="block__body">
-            <WindowField
-              v-if="form.kind === 'MAINTENANCE'"
-              v-model="form.window"
-              :problems="problems.window"
-              :now="now"
-              :reminds="publishes ? agentName : t('shirase.bulletins.editor.window.whoPublishes')"
+          </template>
+        </EditorBlock>
+        <EditorBlock
+          v-model:open="more"
+          :number="3"
+          :title="t(`shirase.bulletins.editor.${brief ? 'brief.more' : `since.${form.kind}`}`)"
+          :look="brief ? 'FOLDED' : 'NUMBERED'"
+        >
+          <AddComponent
+            v-if="brief && !nothingFails"
+            :catalog="catalog"
+            :chosen="form.components"
+            @add="addComponent"
+          />
+          <WindowField
+            v-if="form.kind === 'MAINTENANCE'"
+            v-model="form.window"
+            :problems="problems.window"
+            :now="now"
+            :reminds="publishes ? agentName : t('shirase.bulletins.editor.window.whoPublishes')"
+          />
+          <div
+            v-else
+            class="editor__since"
+          >
+            <UiSelect
+              :label="t('shirase.bulletins.editor.stage')"
+              :model-value="form.stage"
+              :options="stageOptions"
+              @update:model-value="setStage"
             />
-            <div
-              v-else
-              class="block__since"
-            >
-              <UiSelect
-                :label="t('shirase.bulletins.editor.stage')"
-                :model-value="form.stage"
-                :options="stageOptions"
-                @update:model-value="setStage"
-              />
-              <UiInput
-                v-model="form.day"
-                type="date"
-                :label="t('shirase.bulletins.editor.day')"
-              />
-              <UiInput
-                v-model="form.time"
-                type="time"
-                :label="t('shirase.bulletins.editor.time')"
-                :error="problems.startsLater ? t('shirase.bulletins.editor.startsLater') : undefined"
-              />
-            </div>
-            <CompanyField
-              v-model="form.companyIds"
-              :named="bulletin?.companies"
-              :error="problems.companies ? t('shirase.bulletins.editor.companies.required') : undefined"
+            <UiInput
+              v-model="form.day"
+              type="date"
+              :label="t('shirase.bulletins.editor.day')"
+            />
+            <UiInput
+              v-model="form.time"
+              type="time"
+              :label="t('shirase.bulletins.editor.time')"
+              :error="problems.startsLater ? t('shirase.bulletins.editor.startsLater') : undefined"
             />
           </div>
-        </section>
+          <CompanyField
+            v-model="form.companyIds"
+            :named="bulletin?.companies"
+            :error="problems.companies ? t('shirase.bulletins.editor.companies.required') : undefined"
+          />
+          <DraftAlerts
+            v-if="alerts && brief"
+            :alerts="alerts"
+            :now="now"
+            :line="false"
+          />
+        </EditorBlock>
         <p
           v-if="bulletin"
           class="editor__discard"
         >
+          <UiButton
+            v-if="brief && publishes"
+            variant="quiet"
+            data-part="save"
+            :busy="busy"
+            @click="save"
+          >
+            {{ t('shirase.bulletins.editor.save') }}
+          </UiButton>
           <UiButton
             variant="quiet"
             data-part="discard"
@@ -551,6 +630,14 @@ const previewing = ref(false);
           :size="16"
         />{{ who }}
       </p>
+      <p
+        v-if="savedAt && brief"
+        class="cfg-muted editor__saved"
+        role="status"
+        data-part="saved-at"
+      >
+        {{ t('shirase.bulletins.editor.savedAt', { time: savedAt }) }}
+      </p>
       <div class="editor__foot-actions">
         <UiButton
           variant="secondary"
@@ -566,6 +653,14 @@ const previewing = ref(false);
           @click="review"
         >
           {{ t('shirase.bulletins.editor.review') }}
+        </UiButton>
+        <UiButton
+          v-else-if="brief"
+          data-part="save"
+          :busy="busy"
+          @click="save"
+        >
+          {{ t('shirase.bulletins.editor.save') }}
         </UiButton>
       </div>
     </div>
@@ -626,42 +721,21 @@ const previewing = ref(false);
   gap: var(--space-5);
 }
 
-.block {
+.editor__cards {
   display: grid;
   gap: var(--space-3);
 }
 
-.block__title {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  font-size: var(--text-md);
-}
-
-.block__number {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 1.75rem;
-  height: 1.75rem;
-  font-size: var(--text-sm);
-  color: var(--color-action-ink);
-  background: var(--color-action);
-  border-radius: 50%;
-}
-
-.block__sub {
+.editor__sub {
   font-size: var(--text-sm);
 }
 
-.block__body {
-  display: grid;
-  gap: var(--space-4);
-  min-width: 0;
-  padding-inline-start: calc(1.75rem + var(--space-3));
+.editor__text {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
 }
 
-.block__since {
+.editor__since {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
   align-items: start;
@@ -670,7 +744,12 @@ const previewing = ref(false);
 
 .editor__discard {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
+}
+
+.editor__cards .editor__discard {
+  justify-content: center;
 }
 
 .editor__preview {
@@ -683,12 +762,12 @@ const previewing = ref(false);
 }
 
 /* In a column a select keeps the width of its words: here it stands beside two inputs, and is their size and at their height. */
-.block__since :deep(.field__control) {
+.editor__since :deep(.field__control) {
   align-self: stretch;
   min-height: var(--tap);
 }
 
-.block__since :deep(.field > .field__label) {
+.editor__since :deep(.field > .field__label) {
   min-height: 1.5rem;
 }
 
@@ -738,9 +817,4 @@ const previewing = ref(false);
   }
 }
 
-@media (max-width: 47.99rem) {
-  .block__body {
-    padding-inline-start: 0;
-  }
-}
 </style>

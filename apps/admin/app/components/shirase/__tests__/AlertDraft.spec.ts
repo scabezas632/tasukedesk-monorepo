@@ -495,3 +495,129 @@ describe('discarding a draft from its editor', () => {
     expect(notice(wrapper).text()).toContain('Este comunicado ya fue publicado');
   });
 });
+
+// Design 16B: whoever gets the alert at night answers it from one screen.
+describe('the draft of an alert on a phone', () => {
+  beforeEach(() => {
+    vi.spyOn(window, 'matchMedia').mockImplementation((query) => ({ matches: query === '(max-width: 47.99rem)', addEventListener: () => undefined, removeEventListener: () => undefined }) as unknown as MediaQueryList);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+  const phone = async (options: Parameters<typeof make>[0] = {}) => {
+    const made = make(options);
+    await flushPromises();
+    return made;
+  };
+  const words = (wrapper: W) => wrapper.get('[data-part="words"]').text();
+  const seen = (wrapper: W, selector: string) => wrapper.findAll(selector).some((element) => element.isVisible());
+  const isOpen = (wrapper: W) => wrapper.get('[data-part="more-options"]').attributes('aria-expanded') === 'true';
+
+  it('shows what fails, what the customer will read and the way to publish it, and folds the rest', async () => {
+    const { wrapper } = await phone();
+    expect(wrapper.get('[data-part="draft-alerts"]').text()).toBe('New Relic avisó a las 09:12. Las 2 alertas siguen activas.');
+    expect(rows(wrapper).map((row) => row.text())).toEqual([expect.stringContaining('iBuilder · IngresoPor ibuilder-auth'), expect.stringContaining('iBuilder · App OnsitePor onsite-gateway')]);
+    expect(wrapper.text()).toContain('Lo que leerá el cliente');
+    expect(words(wrapper)).toBe(`${preparedBulletin().title}${preparedBulletin().draftText}`);
+    expect(seen(wrapper, '[data-part="title"], [data-part="message"]')).toBe(false);
+    const folded = '[data-part="add-component"], [data-part="see-alerts"], .editor__cards select, input[type="time"], [data-part="companies"]';
+    expect([isOpen(wrapper), seen(wrapper, folded)]).toEqual([false, false]);
+    await click(wrapper, 'more-options');
+    expect(isOpen(wrapper)).toBe(true);
+    expect(folded.split(', ').map((selector) => seen(wrapper, selector))).toEqual([true, true, true, true, true]);
+    await click(wrapper, 'more-options');
+    expect(seen(wrapper, folded)).toBe(false);
+  });
+
+  it('is published with its states alone', async () => {
+    const { wrapper, submit } = await phone();
+    await click(wrapper, 'review-phone');
+    expect(submit).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(rows(wrapper)[0]!.get('input[value="DEGRADED"]').element);
+    await chooseAll(wrapper);
+    await click(wrapper, 'review-phone');
+    const { title, draftText } = preparedBulletin();
+    expect(submit).toHaveBeenCalledExactlyOnceWith({ kind: 'draft', id: 'd2', body: expect.objectContaining({ title, text: draftText, components: [{ componentId: 'c1', impact: 'DOWN' }, { componentId: 'c2', impact: 'DOWN' }] }) as object });
+    expect(wrapper.find('[data-part="publish-dialog"]').exists()).toBe(true);
+  });
+
+  it('lets one change the words in their place, where they stay open', async () => {
+    const { wrapper, submit } = await phone();
+    await click(wrapper, 'change-words');
+    expect(document.activeElement).toBe(wrapper.get('[data-part="title"] input').element);
+    expect(wrapper.find('[data-part="words"]').exists()).toBe(false);
+    await wrapper.get('[data-part="title"] input').setValue('');
+    await wrapper.get('[data-part="title"] input').setValue('No se puede ingresar');
+    expect(value(wrapper, 'title')).toBe('No se puede ingresar');
+    await click(wrapper, 'save');
+    expect(sent(submit)).toEqual([expect.objectContaining({ title: 'No se puede ingresar' })]);
+    expect(wrapper.get('[data-part="saved-at"]').text()).toBe('Borrador guardado a las 09:22');
+  });
+
+  it('opens the rest by itself for what has to be put right there', async () => {
+    const { wrapper, submit } = await phone();
+    await chooseAll(wrapper);
+    await wrapper.get('input[type="time"]').setValue('23:59');
+    await click(wrapper, 'review-phone');
+    expect([isOpen(wrapper), wrapper.text().includes('No puede ser más tarde que ahora.')]).toEqual([true, true]);
+    expect(document.activeElement).toBe(wrapper.get('input[type="time"]').element);
+    await wrapper.get('input[type="time"]').setValue('09:12');
+    await click(wrapper, 'more-options');
+    await wrapper.get('[data-part="companies"] input[value="SOME"]').setValue();
+    await click(wrapper, 'review-phone');
+    expect(isOpen(wrapper)).toBe(true);
+    expect(submit).not.toHaveBeenCalled();
+  });
+
+  it('adds another component from the rest, which the words follow, and goes back to the list', async () => {
+    const { wrapper } = await phone();
+    await click(wrapper, 'more-options');
+    await click(wrapper, 'add-component');
+    await wrapper.findAll('[data-part="component-choice"]').find((choice) => choice.text() === 'Agilice · Documentos')!.trigger('click');
+    await flushPromises();
+    expect(rows(wrapper).map((row) => row.get('.cfg-strong').text())).toEqual(['iBuilder · Ingreso', 'iBuilder · App Onsite', 'Agilice · Documentos']);
+    expect(impacts(wrapper)).toEqual([[], [], ['DEGRADED']]);
+    expect(words(wrapper)).toContain('Problemas en Ingreso, App Onsite y Documentos');
+    expect(document.activeElement?.textContent).toContain('¿Qué está fallando?');
+  });
+
+  it('writes the words once the component of a service is known, and offers to add one where there is none', async () => {
+    const lost = preparedBulletin({ title: '', draftText: '', components: [], alerts: alertsDetail({ services: [{ id: 's4', name: 'legacy-sync', componentIds: [], since: '2026-12-26T09:05:00.000Z' }] }) });
+    const { wrapper, reads } = await phone({ bulletin: lost });
+    expect(words(wrapper)).toBe('Se escribe solo al elegir un componente.');
+    expect(seen(wrapper, '[data-part="add-component"]')).toBe(false);
+    const row = wrapper.get('[data-part="unknown-service"]');
+    await row.get('[data-part="multi-select-trigger"]').trigger('click');
+    await row.findAll('.check').find((option) => option.text() === 'iBuilder · Ingreso')!.get('input').setValue(true);
+    expect(words(wrapper)).toContain('Problemas en Ingreso');
+    await rows(wrapper)[0]!.get('[data-part="remove-component"]').trigger('click');
+    await reads({ ...lost, version: 2, alerts: alertsDetail({ services: [] }) });
+    expect(seen(wrapper, '[data-part="add-component"]')).toBe(true);
+    await click(wrapper, 'review-phone');
+    expect(wrapper.text()).toContain('Escribe un título.');
+    expect(document.activeElement).toBe(wrapper.get('[data-part="title"] input').element);
+  });
+
+  it('asks for the word that is missing', async () => {
+    const { wrapper } = await phone({ bulletin: preparedBulletin({ draftText: '' }) });
+    expect(seen(wrapper, '[data-part="message"]')).toBe(true);
+    await wrapper.get('[data-part="message"] textarea').setValue('E');
+    expect(value(wrapper, 'message')).toBe('E');
+  });
+
+  it('is saved from its foot by who does not publish', async () => {
+    const { wrapper, submit } = await phone({ publishes: false });
+    expect(wrapper.find('[data-part="review-phone"]').exists()).toBe(false);
+    expect(wrapper.findAll('[data-part="save"]').map((button) => button.text())).toEqual(['Guardar borrador']);
+    await wrapper.get('.editor__foot [data-part="save"]').trigger('click');
+    await flushPromises();
+    expect(submit).toHaveBeenCalledTimes(1);
+  });
+
+  it('is only for the ones that nobody wrote', async () => {
+    const { wrapper } = await phone({ bulletin: preparedBulletin({ createdBy: person }) });
+    expect(wrapper.find('[data-part="more-options"]').exists()).toBe(false);
+    expect(value(wrapper, 'title')).toBe(preparedBulletin().title);
+    expect(seen(wrapper, 'input[type="time"]')).toBe(true);
+  });
+});

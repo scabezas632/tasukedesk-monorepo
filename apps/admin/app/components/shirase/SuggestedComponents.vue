@@ -100,6 +100,7 @@ async function askToIgnore(componentId: string): Promise<void> {
   align-items: center;
   gap: var(--space-2) var(--space-3);
   padding: var(--space-3);
+  background: var(--color-surface);
   border: 1px dashed var(--color-line-strong);
   border-radius: var(--radius-md);
 }

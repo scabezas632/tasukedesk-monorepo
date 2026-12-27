@@ -7,22 +7,27 @@ import type { DraftForm } from '../../utils/bulletins';
 import { fewNames } from '../../utils/prepared-draft';
 import UiButton from '../ui/UiButton.vue';
 import UiIcon from '../ui/UiIcon.vue';
-import UiMenu from '../ui/UiMenu.vue';
+import AddComponent from './AddComponent.vue';
 import BroughtBy from './BroughtBy.vue';
 
 /**
  * ADR-0173 §2: the components a bulletin names: those an incident affects, each «Con problemas» or «Caído», or those of a maintenance (`planned`), which says no impact. `named` says
  * the names of the ones the catalog no longer offers (archived). One that an alert brought says by which services (`broughtBy`) and comes without its impact, which only a person knows:
- * `asked` points out the ones that still have none.
+ * `asked` points out the ones that still have none. In the short version of a phone the list is a `card` of its own, and the way to add others may wait elsewhere (`adds`).
  */
-const props = defineProps<{
-  modelValue: DraftForm['components'];
-  catalog: ServiceCatalog;
-  named?: readonly BulletinComponent[];
-  planned?: boolean;
-  broughtBy?: (componentId: string) => readonly string[];
-  asked?: boolean;
-}>();
+const props = withDefaults(
+  defineProps<{
+    modelValue: DraftForm['components'];
+    catalog: ServiceCatalog;
+    named?: readonly BulletinComponent[];
+    planned?: boolean;
+    broughtBy?: (componentId: string) => readonly string[];
+    asked?: boolean;
+    card?: boolean;
+    adds?: boolean;
+  }>(),
+  { named: undefined, broughtBy: undefined, adds: true },
+);
 const emit = defineEmits<{ 'update:modelValue': [components: DraftForm['components']] }>();
 const { t } = useI18n();
 const id = useId();
@@ -36,10 +41,8 @@ const chosen = computed(() =>
   }),
 );
 const unknown = computed(() => !props.planned && props.modelValue.some(({ impact }) => impact === null));
-const left = computed(() => entries.value.filter((entry) => !props.modelValue.some((component) => component.componentId === entry.id)));
 const IMPACTS: readonly ComponentImpact[] = ['DEGRADED', 'DOWN'];
 
-const add = (componentId: string): void => emit('update:modelValue', [...props.modelValue, { componentId, impact: 'DEGRADED' }]);
 const remove = (componentId: string): void => emit('update:modelValue', props.modelValue.filter((component) => component.componentId !== componentId));
 const set = (componentId: string, impact: ComponentImpact): void =>
   emit('update:modelValue', props.modelValue.map((component) => (component.componentId === componentId ? { componentId, impact } : component)));
@@ -50,6 +53,7 @@ const set = (componentId: string, impact: ComponentImpact): void =>
     <ul
       v-if="chosen.length > 0"
       class="picker__list"
+      :class="{ 'cfg-card picker__list--card': card }"
     >
       <li
         v-for="component in chosen"
@@ -109,37 +113,12 @@ const set = (componentId: string, impact: ComponentImpact): void =>
         </UiButton>
       </li>
     </ul>
-    <p
-      v-if="left.length === 0"
-      class="cfg-muted"
-    >
-      {{ t('shirase.bulletins.editor.noneLeft') }}
-    </p>
-    <UiMenu
-      v-else
-      :label="t('shirase.bulletins.editor.add')"
-      part="add-component"
-      variant="quiet"
-      layer
-    >
-      <template #trigger>
-        <UiIcon name="plus" />
-        {{ t('shirase.bulletins.editor.add') }}
-      </template>
-      <template #default="{ choose }">
-        <div class="menu__items picker__choices">
-          <UiButton
-            v-for="entry in left"
-            :key="entry.id"
-            variant="quiet"
-            data-part="component-choice"
-            @click="choose(() => add(entry.id))"
-          >
-            {{ componentLabel(entry) }}
-          </UiButton>
-        </div>
-      </template>
-    </UiMenu>
+    <AddComponent
+      v-if="adds"
+      :catalog="catalog"
+      :chosen="modelValue"
+      @add="$emit('update:modelValue', [...modelValue, $event])"
+    />
     <p
       v-if="unknown"
       :id="`${id}-choose`"
@@ -168,6 +147,9 @@ const set = (componentId: string, impact: ComponentImpact): void =>
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+.picker__list:not(.picker__list--card) {
   border: 1px solid var(--color-line);
   border-radius: var(--radius-md);
 }
@@ -206,11 +188,6 @@ const set = (componentId: string, impact: ComponentImpact): void =>
   font-size: var(--text-sm);
   font-weight: 600;
   color: var(--color-ink);
-}
-
-.picker__choices {
-  max-height: min(20rem, 60vh);
-  overflow-y: auto;
 }
 
 .segment {

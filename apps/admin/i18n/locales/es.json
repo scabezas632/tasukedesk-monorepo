@@ -8500,6 +8500,13 @@
         "components": "Componentes del comunicado",
         "chooseImpact": "Elige «Con problemas» o «Caído» en cada uno: la alerta no lo sabe.",
         "say": "Qué le dices al cliente",
+        "brief": {
+          "reads": "Lo que leerá el cliente",
+          "change": "Cambiar",
+          "changeOf": "Cambiar el texto",
+          "byItself": "Se escribe solo al elegir un componente.",
+          "more": "Más opciones"
+        },
         "titleLabel": "Título",
         "titleHint": {
           "INCIDENT": "Lo que el cliente nota, no la causa.",

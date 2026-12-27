@@ -8500,6 +8500,13 @@
         "components": "Components of the bulletin",
         "chooseImpact": "Choose “Having problems” or “Down” for each one: the alert does not know it.",
         "say": "What you tell the customer",
+        "brief": {
+          "reads": "What the customer will read",
+          "change": "Change",
+          "changeOf": "Change the text",
+          "byItself": "It writes itself once you choose a component.",
+          "more": "More options"
+        },
         "titleLabel": "Title",
         "titleHint": {
           "INCIDENT": "What the customer notices, not the cause.",
