@@ -1,0 +1,84 @@
+import type { MonitoringConnection, MonitoringSignal } from '@tasuke/sdk';
+import type { IconName } from '../components/ui/icons';
+import { elapsedWords } from './bulletins';
+import { dayOf, startOfDay } from './date-range';
+import { formatDate, formatDateTime } from './format';
+
+/** The connections with a monitoring tool (ADR-0173 §6) as the panel reads them. The API decides; what a tool sent is somebody else's text, shown as text and nothing else. */
+export type MonitoringTool = MonitoringConnection['tool'];
+
+export const MONITORING_TOOLS = ['NEW_RELIC', 'DATADOG', 'GRAFANA', 'ALERTMANAGER', 'OTHER'] as const satisfies readonly MonitoringTool[];
+/** Generic icons, never a brand logo (ADR-0132 §1). */
+export const TOOL_ICONS: Readonly<Record<MonitoringTool, IconName>> = { NEW_RELIC: 'chart', DATADOG: 'search', GRAFANA: 'sliders', ALERTMANAGER: 'bell', OTHER: 'code' };
+export const toolFrom = (value: unknown): MonitoringTool => MONITORING_TOOLS.find((tool) => tool === value) ?? 'NEW_RELIC';
+/** Grafana and Alertmanager send their own message, so the connection says which label of an alert names the service. */
+export const namesItsLabel = (tool: MonitoringTool): boolean => tool === 'GRAFANA' || tool === 'ALERTMANAGER';
+export const USUAL_LABEL = 'service';
+/** What is sent of the label that somebody typed: the usual one when the field was left empty, and nothing for the other tools. */
+export const labelToSend = (tool: MonitoringTool, typed: string): { serviceLabel?: string } => (namesItsLabel(tool) ? { serviceLabel: typed.trim() || USUAL_LABEL } : {});
+
+export const KEY_HEADER = 'X-Monitoring-Key';
+/** A key is `tsm_<prefix>_<secret>`: its prefix is no secret, and tells it from another without showing it. */
+export const shownKey = (prefix: string): string => `tsm_${prefix}…`;
+export const prefixOf = (key: string): string => key.split('_')[1] ?? '';
+/** Where a tool sends its signals. An installation that was not told its public address has the API at the address of the panel (ADR-0052 §2). */
+export const signalsAddress = (url: string | null): string => url ?? `${window.location.origin}/v1/monitoring/signals`;
+export const MONITORING_PATH = '/shirase/monitoring';
+export const connectPath = (tool?: MonitoringTool): string => `${MONITORING_PATH}/new${tool === undefined ? '' : `?tool=${tool}`}`;
+export const connectionPath = (connectionId: string): string => `${MONITORING_PATH}/${encodeURIComponent(connectionId)}`;
+
+type Translate = (key: string, named: Record<string, unknown>) => string;
+const DAY = 86_400_000;
+
+const sameDay = (iso: string, instant: number, locale: string, zone?: string): boolean => formatDate(iso, locale, zone) === formatDate(new Date(instant).toISOString(), locale, zone);
+const nearDay = (iso: string, now: number, locale: string, zone?: string): 'today' | 'yesterday' | 'tomorrow' | 'other' =>
+  ([['today', 0], ['yesterday', -DAY], ['tomorrow', DAY]] as const).find(([, offset]) => sameDay(iso, now + offset, locale, zone))?.[0] ?? 'other';
+
+/** «hoy a las 10:42», «mañana a las 10:42», else «el 3 dic 2026 a las 09:00». */
+export function momentOfDay(iso: string, now: number, locale: string, t: Translate, zone?: string): string {
+  const day = nearDay(iso, now, locale, zone);
+  const time = formatDateTime(iso, locale, zone).slice(-5);
+  return t(`shirase.monitoring.moment.${day}`, day === 'other' ? { date: formatDate(iso, locale, zone), time } : { time });
+}
+
+/** How long ago within the hour, else the moment. */
+export function lastSeenWords(iso: string, now: number, locale: string, t: Translate, zone?: string): string {
+  const since = now - Date.parse(iso);
+  if (since >= 3_600_000) return momentOfDay(iso, now, locale, t, zone);
+  return since < 60_000 ? t('shirase.monitoring.moment.justNow', {}) : t('shirase.monitoring.moment.ago', { elapsed: elapsedWords(since) });
+}
+
+/** «hoy», «ayer» or «el 3 dic 2026»: the day something was made. */
+export function dayWords(iso: string, now: number, locale: string, t: Translate, zone?: string): string {
+  return t(`shirase.monitoring.day.${nearDay(iso, now, locale, zone)}`, { date: formatDate(iso, locale, zone) });
+}
+
+export const startOfToday = (now: number, zone: string): string => new Date(startOfDay(dayOf(now, zone), zone) ?? now - DAY).toISOString();
+
+/** The message to paste, for the tools that let it be written; `signal` stands for the word of another tool. */
+export function toolBody(tool: MonitoringTool, signal: string): string | undefined {
+  if (tool === 'NEW_RELIC') return '{\n  "externalId": {{ json issueId }},\n  "signal": {{ json state }},\n  "services": {{ json entitiesData.names }}\n}';
+  if (tool === 'DATADOG') return '{\n  "externalId": "$ALERT_CYCLE_KEY",\n  "signal": "$ALERT_TRANSITION",\n  "services": ["$TAGS[service]"]\n}';
+  if (tool === 'OTHER') return `{\n  "externalId": "…",\n  "signal": ${JSON.stringify(signal)},\n  "services": ["…"]\n}`;
+  return undefined;
+}
+
+export const alertmanagerReceiver = (url: string, key: string): string =>
+  `receivers:
+  - name: tasuke
+    webhook_configs:
+      - url: ${url}
+        send_resolved: true
+        http_config:
+          http_headers:
+            ${KEY_HEADER}:
+              secrets: ['${key}']`;
+
+/** It names no service on purpose, so trying the connection never prepares a bulletin. */
+export const testCommand = (url: string, key: string): string =>
+  `curl -X POST '${url}' \\\n  -H '${KEY_HEADER}: ${key}' \\\n  -H 'Content-Type: application/json' \\\n  -d '{"externalId":"test","signal":"fired"}'`;
+
+/** What the guided page says arrived, of signals newest first: the first one taken, else the last one ignored. */
+export function firstSignal(signals: readonly MonitoringSignal[]): MonitoringSignal | undefined {
+  return signals.findLast((signal) => signal.ignored === null) ?? signals[0];
+}

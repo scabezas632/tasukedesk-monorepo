@@ -128,4 +128,16 @@ describe('the secret of a new API key', () => {
     expect(wrapper.html()).not.toContain('tsk_abc_s3cret');
     wrapper.unmount();
   });
+
+  it('holds what the caller adds about the new secret, below it', () => {
+    const wrapper = mount(SecretDialog, { props: { open: true, label: 'x', secret: 'tsm_1' }, slots: { default: '<p data-part="more">More</p>' }, attachTo: document.body });
+    expect(wrapper.get('dialog [data-part="more"]').text()).toBe('More');
+    wrapper.unmount();
+  });
+
+  it('shows the label of the field above it when its words have one', () => {
+    const wrapper = make({ words: 'shirase.monitoring.secret', label: 'NR' });
+    expect(wrapper.get('[data-part="heading"]').text()).toBe('Clave nueva');
+    wrapper.unmount();
+  });
 });

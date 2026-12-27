@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import UiIcon from '../ui/UiIcon.vue';
 
-/** The head of the page of one incident: the way back to the list, a line over its title, and what the screen puts at the trailing edge. */
-defineProps<{ overline: string; title: string }>();
+/** The head of a page inside a list of Shirase (a bulletin, a connection): the way back to the list, a line over its title, and what the screen puts at the trailing edge. */
+withDefaults(defineProps<{ overline: string; title: string; to?: string; back?: string }>(), { to: '/shirase/bulletins', back: undefined });
 const { t } = useI18n();
 </script>
 
@@ -10,9 +10,9 @@ const { t } = useI18n();
   <header class="head">
     <NuxtLink
       class="head__back"
-      to="/shirase/bulletins"
+      :to="to"
       data-part="back"
-      :aria-label="t('shirase.bulletins.back')"
+      :aria-label="back ?? t('shirase.bulletins.back')"
     >
       <UiIcon name="arrow-left" />
     </NuxtLink>

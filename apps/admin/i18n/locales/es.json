@@ -483,7 +483,12 @@
     "BULLETIN_DRAFT_LIMIT_REACHED": "Hay 100 borradores guardados, que es el máximo. Publica o descarta alguno para guardar este.",
     "BULLETIN_UPDATE_LIMIT_REACHED": "El comunicado llegó al máximo de actualizaciones: solo se puede cerrar.",
     "BULLETIN_NOT_AVAILABLE": "Ese comunicado no está publicado o ya no existe.",
-    "TICKET_BULLETIN_NOT_ALLOWED": "Solo la mesa de ayuda dueña del ticket lo vincula a un comunicado."
+    "TICKET_BULLETIN_NOT_ALLOWED": "Solo la mesa de ayuda dueña del ticket lo vincula a un comunicado.",
+    "INVALID_MONITORING_CONNECTION_DATA": "Revisa el nombre y la etiqueta de la conexión.",
+    "MONITORING_CONNECTION_NOT_FOUND": "Esa conexión ya no existe.",
+    "MONITORING_CONNECTION_REVOKED": "Esta conexión está revocada: ya no se puede cambiar.",
+    "MONITORING_CONNECTION_LIMIT_REACHED": "Ya hay 20 conexiones en uso, que es el máximo. Revoca una para conectar otra.",
+    "MONITORING_NOT_ALLOWED": "No tienes permiso para esto en el monitoreo."
   },
   "errorPage": {
     "notFound": {
@@ -8168,7 +8173,8 @@
     "nav": {
       "brand": "Tasuke Shirase, ir a los comunicados",
       "components": "Componentes",
-      "bulletins": "Comunicados"
+      "bulletins": "Comunicados",
+      "monitoring": "Monitoreo"
     },
     "components": {
       "title": "Componentes",
@@ -8607,6 +8613,202 @@
         "note": "El comunicado no lo responde ni lo cierra. | El comunicado no los responde ni los cierra.",
         "together": "Puedes contestarles a todos juntos; sale una respuesta por producto.",
         "done": "Listo"
+      }
+    },
+    "monitoring": {
+      "title": "Monitoreo",
+      "description": "Aquí llegan las señales de tu herramienta. Por ahora se guardan y se muestran: todavía no preparan borradores.",
+      "connect": "Conectar una herramienta",
+      "tools": {
+        "NEW_RELIC": "New Relic",
+        "DATADOG": "Datadog",
+        "GRAFANA": "Grafana",
+        "ALERTMANAGER": "Alertmanager",
+        "OTHER": "Otra herramienta"
+      },
+      "moment": {
+        "today": "hoy a las {time}",
+        "yesterday": "ayer a las {time}",
+        "tomorrow": "mañana a las {time}",
+        "other": "el {date} a las {time}",
+        "ago": "hace {elapsed}",
+        "justNow": "hace un momento"
+      },
+      "day": {
+        "today": "hoy",
+        "yesterday": "ayer",
+        "tomorrow": "mañana",
+        "other": "el {date}"
+      },
+      "list": {
+        "label": "Conexiones",
+        "lastSignal": "{tool}. Última señal {when}",
+        "created": "{tool}. Creada {day} por {name}",
+        "revokedSince": "{tool}. Revocada {when}",
+        "ignoredToday": "1 señal ignorada hoy | {count} señales ignoradas hoy",
+        "waiting": "Esperando la primera señal",
+        "revokedCount": "1 conexión revocada | {count} conexiones revocadas",
+        "see": "Ver",
+        "hide": "Ocultar"
+      },
+      "empty": {
+        "title": "¿Qué herramienta usas?",
+        "text": "Elige una y te decimos qué pegar en ella. Toma unos cinco minutos.",
+        "tools": {
+          "NEW_RELIC": "Con un aviso webhook de sus workflows",
+          "DATADOG": "Con su integración de webhooks",
+          "GRAFANA": "Con un punto de contacto webhook",
+          "ALERTMANAGER": "Con un receptor webhook (Prometheus)",
+          "OTHER": "Cualquiera que pueda llamar a una dirección web"
+        },
+        "note": "Una herramienta nunca publica ni cierra un comunicado: eso lo hace una persona.",
+        "readOnlyTitle": "Todavía no hay herramientas conectadas",
+        "readOnly": "Las conecta un administrador de la organización."
+      },
+      "connectPage": {
+        "tool": "¿Qué herramienta es?",
+        "other": "Otra",
+        "name": "Nombre",
+        "nameHint": "Para reconocerla si después conectas otra.",
+        "label": "Etiqueta que nombra al servicio",
+        "labelHint": "La que ya usas en tus reglas: service, job, app… Si la dejas vacía, será service.",
+        "create": "Crear la conexión",
+        "created": "La conexión está creada.",
+        "paste": "Pega estos datos en {tool}",
+        "pasteAlertmanager": "Pega esto en {tool}",
+        "pasteOther": "Pega estos datos en tu herramienta",
+        "copyNow": "Copia la clave ahora: no se vuelve a mostrar.",
+        "check": "Comprueba que llega"
+      },
+      "steps": {
+        "address": "Dirección",
+        "header": "Cabecera",
+        "value": "Valor: la clave",
+        "kept": "La clave que copiaste al crear la conexión. Si la perdiste, puedes cambiarla en «Clave».",
+        "keyPlaceholder": "CLAVE_DE_LA_CONEXION",
+        "body": "Cuerpo del mensaje",
+        "receiver": "Receptor, para alertmanager.yml",
+        "signalWords": "fired o recovered",
+        "noBody": "No hace falta el cuerpo: entendemos el que {tool} ya envía.",
+        "route": "Después, manda a «tasuke» las alertas que un cliente notaría. No todas.",
+        "NEW_RELIC": {
+          "destination": "Crea un destino «Webhook» con esta dirección.",
+          "header": "Agrégale una cabecera.",
+          "body": "En tu workflow, elige ese destino y pega el cuerpo.",
+          "enable": "En el workflow, activa los avisos «Activated» y «Closed»: sin el segundo no sabremos que se recuperó."
+        },
+        "DATADOG": {
+          "destination": "En la integración de webhooks, crea un webhook con esta dirección.",
+          "header": "Agrégale una cabecera personalizada.",
+          "body": "Pega este cuerpo."
+        },
+        "GRAFANA": {
+          "destination": "Crea un punto de contacto «Webhook» con esta dirección.",
+          "header": "Agrégale la cabecera."
+        },
+        "OTHER": {
+          "destination": "Haz que llame con POST a esta dirección.",
+          "header": "Agrega esta cabecera.",
+          "body": "Envía este cuerpo."
+        }
+      },
+      "first": {
+        "waiting": "Esperando la primera señal…",
+        "waitingText": "Envía una notificación de prueba desde {tool}. Esta página se actualiza sola.",
+        "waitingTextOther": "Envía una notificación de prueba desde tu herramienta. Esta página se actualiza sola.",
+        "taken": "Llegó la primera señal, a las {time}",
+        "works": "La conexión funciona. Por ahora sus señales se guardan y se muestran: todavía no preparan borradores.",
+        "ignored": "Llegó una señal y la ignoramos",
+        "ignoredNoService": "No dice qué servicio falla. Si era la prueba de tu herramienta, es normal: la conexión ya funciona.",
+        "ignoredWord": "No conocemos la palabra «{word}».",
+        "ignoredUnreadable": "No entendimos el mensaje. Revisa que el cuerpo sea el de arriba.",
+        "ignoredUnreadableOwn": "No entendimos el mensaje. Revisa que la dirección y la cabecera sean las de arriba.",
+        "timeout": "Pasaron 5 minutos y no llega nada",
+        "timeoutText": "Revisa que tu herramienta pueda llegar a esta dirección desde internet, y que la cabecera se llame X-Monitoring-Key.",
+        "terminal": "Probar desde una terminal",
+        "command": "Comando de prueba",
+        "later": "Terminar después",
+        "open": "Ver la conexión"
+      },
+      "page": {
+        "back": "Volver a Monitoreo",
+        "loadingTitle": "Conexión",
+        "lastSignal": "Última señal {when}",
+        "noSignal": "Todavía no llegó ninguna señal.",
+        "revoked": "Revocada {when}. Sus claves ya no sirven."
+      },
+      "signals": {
+        "title": "Señales de los últimos 7 días",
+        "filter": "Qué señales mostrar",
+        "all": "Todas",
+        "ignored": "Ignoradas {count}",
+        "time": "Hora",
+        "signal": "Señal",
+        "services": "Servicios",
+        "did": "Qué hizo",
+        "FIRED": "Se disparó",
+        "RECOVERED": "Se recuperó",
+        "unreadable": "Ilegible",
+        "none": "Ninguno",
+        "more": "y {count} más",
+        "taken": "Se recibió bien.",
+        "ignoredLead": "Ignorada.",
+        "UNKNOWN_WORD": "No conocemos la palabra «{word}».",
+        "NO_SERVICE": "No dice qué servicio falla.",
+        "UNREADABLE": "No entendimos el mensaje.",
+        "empty": "Todavía no llegó ninguna señal en los últimos 7 días.",
+        "emptyIgnored": "No hay señales ignoradas en los últimos 7 días.",
+        "tooLarge": "Demasiado grande",
+        "TOO_LARGE": "El mensaje pasa de 256 KB. Limita cuántas alertas manda por mensaje."
+      },
+      "data": {
+        "title": "Datos",
+        "tool": "Herramienta",
+        "label": "Etiqueta",
+        "created": "Creada",
+        "by": "Por",
+        "paste": "Qué pegar en {tool}",
+        "pasteOther": "Qué pegar en tu herramienta",
+        "change": "Cambiar nombre",
+        "changeWithLabel": "Cambiar nombre o etiqueta",
+        "changeTitle": "Cambiar la conexión",
+        "save": "Guardar"
+      },
+      "key": {
+        "title": "Clave",
+        "use": "Solo sirve para enviar señales: no lee ni publica nada.",
+        "previous": "La anterior sirve hasta {when}",
+        "cut": "Cortar la anterior ahora",
+        "cutTitle": "¿Cortar la clave anterior?",
+        "cutText": "Deja de servir ahora mismo. Si {tool} todavía la usa, sus señales se rechazan.",
+        "cutDone": "La anterior ya no sirve.",
+        "change": "Cambiar la clave",
+        "againTitle": "¿Cambiar la clave otra vez?",
+        "againText": "La clave anterior, que puede ser la que tiene {tool}, deja de servir ahora.",
+        "changedMeanwhile": "La clave ya cambió. Revisa cuál tiene ahora la conexión."
+      },
+      "yourTool": "tu herramienta",
+      "secret": {
+        "title": "Esta es la clave nueva",
+        "warning": "Copia la clave ahora: no se vuelve a mostrar.",
+        "notCopied": "Todavía no copiaste la clave",
+        "label": "Clave nueva de {label}",
+        "heading": "Clave nueva",
+        "copy": "Copiar",
+        "copied": "Clave copiada.",
+        "copyFailed": "No se pudo copiar. Selecciona la clave y cópiala a mano.",
+        "done": "Ya la copié",
+        "how": "Así la cambias en {tool} sin perder alertas. Si la clave se filtró, córtala ahora."
+      },
+      "revoke": {
+        "action": "Revocar la conexión",
+        "title": "¿Revocar la conexión?",
+        "text": "Su clave deja de servir ahora y no se puede deshacer. Para volver a recibir señales, conecta la herramienta otra vez."
+      },
+      "toast": {
+        "changed": "Conexión guardada.",
+        "revoked": "Conexión revocada.",
+        "cut": "La clave anterior ya no sirve."
       }
     }
   },

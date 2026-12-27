@@ -483,7 +483,12 @@
     "BULLETIN_DRAFT_LIMIT_REACHED": "There are 100 saved drafts, which is the limit. Publish or discard one to save this one.",
     "BULLETIN_UPDATE_LIMIT_REACHED": "The bulletin reached its limit of updates: it can only be closed.",
     "BULLETIN_NOT_AVAILABLE": "That bulletin is not published or no longer exists.",
-    "TICKET_BULLETIN_NOT_ALLOWED": "Only the help desk that owns the ticket links it to a bulletin."
+    "TICKET_BULLETIN_NOT_ALLOWED": "Only the help desk that owns the ticket links it to a bulletin.",
+    "INVALID_MONITORING_CONNECTION_DATA": "Check the name and the label of the connection.",
+    "MONITORING_CONNECTION_NOT_FOUND": "That connection no longer exists.",
+    "MONITORING_CONNECTION_REVOKED": "This connection is revoked: it can no longer be changed.",
+    "MONITORING_CONNECTION_LIMIT_REACHED": "There are already 20 connections in use, the maximum. Revoke one to connect another.",
+    "MONITORING_NOT_ALLOWED": "You are not allowed to do this with monitoring."
   },
   "errorPage": {
     "notFound": {
@@ -8168,7 +8173,8 @@
     "nav": {
       "brand": "Tasuke Shirase, go to the bulletins",
       "components": "Components",
-      "bulletins": "Bulletins"
+      "bulletins": "Bulletins",
+      "monitoring": "Monitoring"
     },
     "components": {
       "title": "Components",
@@ -8607,6 +8613,202 @@
         "note": "The bulletin does not reply to it or close it. | The bulletin does not reply to them or close them.",
         "together": "You can reply to all of them together; one reply goes out per product.",
         "done": "Done"
+      }
+    },
+    "monitoring": {
+      "title": "Monitoring",
+      "description": "The signals of your tool arrive here. For now they are kept and shown: they do not prepare drafts yet.",
+      "connect": "Connect a tool",
+      "tools": {
+        "NEW_RELIC": "New Relic",
+        "DATADOG": "Datadog",
+        "GRAFANA": "Grafana",
+        "ALERTMANAGER": "Alertmanager",
+        "OTHER": "Another tool"
+      },
+      "moment": {
+        "today": "today at {time}",
+        "yesterday": "yesterday at {time}",
+        "tomorrow": "tomorrow at {time}",
+        "other": "on {date} at {time}",
+        "ago": "{elapsed} ago",
+        "justNow": "a moment ago"
+      },
+      "day": {
+        "today": "today",
+        "yesterday": "yesterday",
+        "tomorrow": "tomorrow",
+        "other": "on {date}"
+      },
+      "list": {
+        "label": "Connections",
+        "lastSignal": "{tool}. Last signal {when}",
+        "created": "{tool}. Created {day} by {name}",
+        "revokedSince": "{tool}. Revoked {when}",
+        "ignoredToday": "1 signal ignored today | {count} signals ignored today",
+        "waiting": "Waiting for the first signal",
+        "revokedCount": "1 revoked connection | {count} revoked connections",
+        "see": "Show",
+        "hide": "Hide"
+      },
+      "empty": {
+        "title": "Which tool do you use?",
+        "text": "Pick one and we tell you what to paste in it. It takes about five minutes.",
+        "tools": {
+          "NEW_RELIC": "With a webhook notification of its workflows",
+          "DATADOG": "With its webhooks integration",
+          "GRAFANA": "With a webhook contact point",
+          "ALERTMANAGER": "With a webhook receiver (Prometheus)",
+          "OTHER": "Any tool that can call a web address"
+        },
+        "note": "A tool never publishes or closes a bulletin: a person does.",
+        "readOnlyTitle": "No tools are connected yet",
+        "readOnly": "An administrator of the organization connects them."
+      },
+      "connectPage": {
+        "tool": "Which tool is it?",
+        "other": "Other",
+        "name": "Name",
+        "nameHint": "To recognise it if you connect another one later.",
+        "label": "Label that names the service",
+        "labelHint": "The one you already use in your rules: service, job, app… Left empty, it will be service.",
+        "create": "Create the connection",
+        "created": "The connection is created.",
+        "paste": "Paste this data in {tool}",
+        "pasteAlertmanager": "Paste this in {tool}",
+        "pasteOther": "Paste this data in your tool",
+        "copyNow": "Copy the key now: it is not shown again.",
+        "check": "Check that it arrives"
+      },
+      "steps": {
+        "address": "Address",
+        "header": "Header",
+        "value": "Value: the key",
+        "kept": "The key you copied when you created the connection. If you lost it, you can change it under «Key».",
+        "keyPlaceholder": "CONNECTION_KEY",
+        "body": "Message body",
+        "receiver": "Receiver, for alertmanager.yml",
+        "signalWords": "fired or recovered",
+        "noBody": "No body is needed: we understand the one {tool} already sends.",
+        "route": "Then send to «tasuke» the alerts a customer would notice. Not all of them.",
+        "NEW_RELIC": {
+          "destination": "Create a «Webhook» destination with this address.",
+          "header": "Add a header to it.",
+          "body": "In your workflow, pick that destination and paste the body.",
+          "enable": "In the workflow, turn on the «Activated» and «Closed» notifications: without the second one we will not know it recovered."
+        },
+        "DATADOG": {
+          "destination": "In the webhooks integration, create a webhook with this address.",
+          "header": "Add a custom header to it.",
+          "body": "Paste this body."
+        },
+        "GRAFANA": {
+          "destination": "Create a «Webhook» contact point with this address.",
+          "header": "Add the header to it."
+        },
+        "OTHER": {
+          "destination": "Make it call this address with POST.",
+          "header": "Add this header.",
+          "body": "Send this body."
+        }
+      },
+      "first": {
+        "waiting": "Waiting for the first signal…",
+        "waitingText": "Send a test notification from {tool}. This page updates by itself.",
+        "waitingTextOther": "Send a test notification from your tool. This page updates by itself.",
+        "taken": "The first signal arrived, at {time}",
+        "works": "The connection works. For now its signals are kept and shown: they do not prepare drafts yet.",
+        "ignored": "A signal arrived and we ignored it",
+        "ignoredNoService": "It does not say which service fails. If it was the test of your tool, that is normal: the connection already works.",
+        "ignoredWord": "We do not know the word «{word}».",
+        "ignoredUnreadable": "We did not understand the message. Check that the body is the one above.",
+        "ignoredUnreadableOwn": "We did not understand the message. Check that the address and the header are the ones above.",
+        "timeout": "5 minutes went by and nothing arrives",
+        "timeoutText": "Check that your tool can reach this address from the internet, and that the header is called X-Monitoring-Key.",
+        "terminal": "Try from a terminal",
+        "command": "Test command",
+        "later": "Finish later",
+        "open": "View the connection"
+      },
+      "page": {
+        "back": "Back to Monitoring",
+        "loadingTitle": "Connection",
+        "lastSignal": "Last signal {when}",
+        "noSignal": "No signal has arrived yet.",
+        "revoked": "Revoked {when}. Its keys no longer work."
+      },
+      "signals": {
+        "title": "Signals of the last 7 days",
+        "filter": "Which signals to show",
+        "all": "All",
+        "ignored": "Ignored {count}",
+        "time": "Time",
+        "signal": "Signal",
+        "services": "Services",
+        "did": "What it did",
+        "FIRED": "Fired",
+        "RECOVERED": "Recovered",
+        "unreadable": "Unreadable",
+        "none": "None",
+        "more": "and {count} more",
+        "taken": "Received well.",
+        "ignoredLead": "Ignored.",
+        "UNKNOWN_WORD": "We do not know the word «{word}».",
+        "NO_SERVICE": "It does not say which service fails.",
+        "UNREADABLE": "We did not understand the message.",
+        "empty": "No signal has arrived in the last 7 days.",
+        "emptyIgnored": "No signal was ignored in the last 7 days.",
+        "tooLarge": "Too large",
+        "TOO_LARGE": "The message is over 256 KB. Limit how many alerts it sends per message."
+      },
+      "data": {
+        "title": "Details",
+        "tool": "Tool",
+        "label": "Label",
+        "created": "Created",
+        "by": "By",
+        "paste": "What to paste in {tool}",
+        "pasteOther": "What to paste in your tool",
+        "change": "Change the name",
+        "changeWithLabel": "Change the name or label",
+        "changeTitle": "Change the connection",
+        "save": "Save"
+      },
+      "key": {
+        "title": "Key",
+        "use": "It only sends signals: it reads and publishes nothing.",
+        "previous": "The previous one works until {when}",
+        "cut": "End the previous one now",
+        "cutTitle": "End the previous key?",
+        "cutText": "It stops working right now. If {tool} still uses it, its signals are refused.",
+        "cutDone": "The previous one no longer works.",
+        "change": "Change the key",
+        "againTitle": "Change the key again?",
+        "againText": "The previous key, which may be the one {tool} has, stops working now.",
+        "changedMeanwhile": "The key has already changed. Check which one the connection has now."
+      },
+      "yourTool": "your tool",
+      "secret": {
+        "title": "This is the new key",
+        "warning": "Copy the key now: it is not shown again.",
+        "notCopied": "You have not copied the key yet",
+        "label": "New key of {label}",
+        "heading": "New key",
+        "copy": "Copy",
+        "copied": "Key copied.",
+        "copyFailed": "It could not be copied. Select the key and copy it by hand.",
+        "done": "I copied it",
+        "how": "This way you change it in {tool} without losing alerts. If the key leaked, end it now."
+      },
+      "revoke": {
+        "action": "Revoke the connection",
+        "title": "Revoke the connection?",
+        "text": "Its key stops working now and this cannot be undone. To receive signals again, connect the tool again."
+      },
+      "toast": {
+        "changed": "Connection saved.",
+        "revoked": "Connection revoked.",
+        "cut": "The previous key no longer works."
       }
     }
   },

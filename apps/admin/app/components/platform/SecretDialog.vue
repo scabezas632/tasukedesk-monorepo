@@ -7,11 +7,12 @@ import UiNotice from '../ui/UiNotice.vue';
 /**
  * Shows the secret of a new API key, the only time it exists in readable form. It is a field to select and a Copy button; the dialog is left with its button, and Escape or the X only leave
  * it once the secret was copied, so a stray key press cannot lose it. The warning is there from the start, in one place; a try to leave without copying adds why the dialog stayed, and announces it.
+ * The default slot holds what the caller adds about the new secret, under the field; words with a `heading` show it above the field.
  * `words` is the i18n namespace of its words (title, warning, notCopied, label, copy, copied, copyFailed, done): the API key's by default, a personal access token's when passed. The parent owns the secret and drops it on `done`; nothing here keeps it.
  */
 const props = withDefaults(defineProps<{ open: boolean; label: string; secret: string | undefined; words?: string }>(), { words: 'platform.keys.secret' });
 const emit = defineEmits<{ done: [] }>();
-const { t } = useI18n();
+const { t, te } = useI18n();
 
 const copied = ref(false);
 const copyFailed = ref(false);
@@ -72,6 +73,14 @@ async function tryClose(): Promise<void> {
     >
       {{ t(`${props.words}.warning`) }}
     </UiNotice>
+    <p
+      v-if="te(`${props.words}.heading`)"
+      class="secret__heading"
+      aria-hidden="true"
+      data-part="heading"
+    >
+      {{ t(`${props.words}.heading`) }}
+    </p>
     <div class="secret">
       <input
         class="secret__field"
@@ -105,6 +114,7 @@ async function tryClose(): Promise<void> {
     >
       {{ t(`${props.words}.copyFailed`) }}
     </p>
+    <slot />
     <template #footer>
       <UiButton
         ref="doneButton"
@@ -123,6 +133,16 @@ async function tryClose(): Promise<void> {
   flex-wrap: wrap;
   gap: var(--space-2);
   margin-block: var(--space-3);
+}
+
+.secret__heading {
+  margin-block: var(--space-3) calc(-1 * var(--space-2));
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.secret__heading + .secret {
+  margin-block-start: 0;
 }
 
 .secret__field {
