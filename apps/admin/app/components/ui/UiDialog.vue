@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import UiIcon from './UiIcon.vue';
-import { onMounted, useId, useTemplateRef, watch } from 'vue';
+import { nextTick, onMounted, useId, useTemplateRef, watch } from 'vue';
 
 /**
  * A modal dialog on the native element: it traps focus, Escape asks to close, and the page behind stays still. The parent owns `open`. When the browser closes the dialog by itself
- * (a repeated Escape, a form with method=dialog) the native `close` event asks the parent to close it too, so that it can be opened again.
+ * (a repeated Escape, a form with method=dialog) the native `close` event asks the parent to close it too, so that it can be opened again; a parent that keeps it open gets it back.
  * A `sheet` is a list to go through rather than a question: its head and its foot stay in sight while its content scrolls, and on a phone it comes from the bottom of the screen, as wide as it.
  * `done` is for one that says something went well: the green check goes before its title.
  */
@@ -25,8 +25,11 @@ onMounted(sync);
 watch(() => props.open, sync);
 
 /** A browser delivers `close` a frame after the close. The dialog may be open again by then, and that one nobody closed. */
-function closed(): void {
-  if (props.open && dialog.value?.open === false) emit('close');
+async function closed(): Promise<void> {
+  if (!props.open || dialog.value?.open !== false) return;
+  emit('close');
+  await nextTick();
+  sync();
 }
 </script>
 

@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
-import { mount } from '@vue/test-utils';
+import { flushPromises, mount } from '@vue/test-utils';
 import { describe, expect, it } from 'vitest';
+import { defineComponent, ref } from 'vue';
 import UiDialog from '../UiDialog.vue';
 
 describe('the dialog', () => {
@@ -40,6 +41,30 @@ describe('the dialog', () => {
     const wrapper = mount(UiDialog, { props: { open: true, title: 'Descartar ticket' }, attachTo: document.body });
     (wrapper.get('dialog').element as HTMLDialogElement).close();
     expect(wrapper.emitted('close')).toHaveLength(1);
+    wrapper.unmount();
+  });
+
+  // Chrome closes a dialog on a repeated Escape without asking. A secret that is shown once and was not copied yet must not go with it.
+  it('comes back when the browser closed it by itself and the parent keeps it open', async () => {
+    const wrapper = mount(UiDialog, { props: { open: true, title: 'Clave nueva' }, attachTo: document.body });
+    const dialog = wrapper.get('dialog').element as HTMLDialogElement;
+    for (const times of [1, 2]) {
+      dialog.close();
+      await flushPromises();
+      expect([dialog.open, wrapper.emitted('close')?.length]).toEqual([true, times]);
+    }
+    await wrapper.setProps({ open: false });
+    expect(dialog.open).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('stays closed when the browser closed it by itself and the parent closes it too', async () => {
+    const Parent = defineComponent({ components: { UiDialog }, setup: () => ({ open: ref(true) }), template: '<UiDialog :open="open" title="Descartar ticket" @close="open = false" />' });
+    const wrapper = mount(Parent, { attachTo: document.body });
+    const dialog = wrapper.get('dialog').element as HTMLDialogElement;
+    dialog.close();
+    await flushPromises();
+    expect(dialog.open).toBe(false);
     wrapper.unmount();
   });
 
