@@ -144,6 +144,9 @@ export function catalogEntries(catalog: ServiceCatalog): CatalogEntry[] {
   ];
 }
 
+/** A component with its group in front («iBuilder · Ingreso»): how it is named wherever its group is not beside it. */
+export const componentLabel = ({ name, groupName }: { readonly name: string; readonly groupName: string | null }): string => (groupName === null ? name : `${groupName} · ${name}`);
+
 export interface PreviewWidget {
   readonly key: string;
   readonly name: string;

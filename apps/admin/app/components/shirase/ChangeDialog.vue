@@ -2,7 +2,7 @@
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue';
 import type { Bulletin, BulletinComponent, ServiceCatalog } from '@tasuke/sdk';
 import type { SubmitBulletin } from '../../composables/useBulletins';
-import { BULLETIN_TITLE_MAX, changeRequest, formOfBulletin } from '../../utils/bulletins';
+import { BULLETIN_TITLE_MAX, changeRequest, componentLabel, formOfBulletin } from '../../utils/bulletins';
 import type { BulletinPart, DraftForm } from '../../utils/bulletins';
 import { displayTimeZone } from '../../utils/format';
 import { movesEnd, windowProblems } from '../../utils/maintenance';
@@ -65,8 +65,7 @@ watch(
   { immediate: true },
 );
 
-const fixedLine = ({ name, groupName, impact }: BulletinComponent): string =>
-  `${groupName === null ? name : `${groupName} · ${name}`}${impact === null ? '' : `: ${t(`shirase.bulletins.state.${impact}`)}`}`;
+const fixedLine = (component: BulletinComponent): string => `${componentLabel(component)}${component.impact === null ? '' : `: ${t(`shirase.bulletins.state.${component.impact}`)}`}`;
 
 async function save(): Promise<void> {
   if (busy.value) return;

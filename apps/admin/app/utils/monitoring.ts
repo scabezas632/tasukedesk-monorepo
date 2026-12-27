@@ -1,6 +1,6 @@
-import type { MonitoringConnection, MonitoringSignal } from '@tasuke/sdk';
+import type { MonitoredService, MonitoringConnection, MonitoringSignal } from '@tasuke/sdk';
 import type { IconName } from '../components/ui/icons';
-import { elapsedWords } from './bulletins';
+import { elapsedWords, timeToday } from './bulletins';
 import { dayOf, startOfDay } from './date-range';
 import { formatDate, formatDateTime } from './format';
 
@@ -25,7 +25,12 @@ export const prefixOf = (key: string): string => key.split('_')[1] ?? '';
 export const signalsAddress = (url: string | null): string => url ?? `${window.location.origin}/v1/monitoring/signals`;
 export const MONITORING_PATH = '/shirase/monitoring';
 export const connectPath = (tool?: MonitoringTool): string => `${MONITORING_PATH}/new${tool === undefined ? '' : `?tool=${tool}`}`;
+/** The services are a tab of the page of the monitoring, which its address names. */
+export const SERVICES_TAB = 'services';
+export const SERVICES_PATH = `${MONITORING_PATH}?tab=${SERVICES_TAB}`;
 export const connectionPath = (connectionId: string): string => `${MONITORING_PATH}/${encodeURIComponent(connectionId)}`;
+
+export const inUse = <Connection extends { readonly revokedAt: string | null }>(connections: readonly Connection[]): Connection[] => connections.filter(({ revokedAt }) => revokedAt === null);
 
 type Translate = (key: string, named: Record<string, unknown>) => string;
 const DAY = 86_400_000;
@@ -54,6 +59,41 @@ export function dayWords(iso: string, now: number, locale: string, t: Translate,
 }
 
 export const startOfToday = (now: number, zone: string): string => new Date(startOfDay(dayOf(now, zone), zone) ?? now - DAY).toISOString();
+
+/** The last alert that named a service: which tool sent it, one of your own by the name of its connection, and when. */
+export function alertWords({ lastAlertAt, lastAlertBy }: Pick<MonitoredService, 'lastAlertAt' | 'lastAlertBy'>, now: number, locale: string, t: Translate): string {
+  if (lastAlertAt === null) return t('shirase.monitoring.services.noAlert', {});
+  const when = momentOfDay(lastAlertAt, now, locale, t);
+  if (lastAlertBy === null) return t('shirase.monitoring.services.alertAt', { when });
+  return t('shirase.monitoring.services.alertBy', { tool: lastAlertBy.tool === 'OTHER' ? lastAlertBy.name : t(`shirase.monitoring.tools.${lastAlertBy.tool}`, {}), when });
+}
+
+/** The same in a column: «Hoy, 09:12», «19 dic 2026» or «Nunca». */
+export function alertDay(iso: string | null, now: number, locale: string, t: Translate): string {
+  if (iso === null) return t('shirase.monitoring.services.never', {});
+  const time = timeToday(iso, now, locale);
+  return time === undefined ? formatDate(iso, locale) : t('shirase.monitoring.services.today', { time });
+}
+
+/** The limits of the API for what is added at once, said before asking it. */
+export const SERVICES_ADDED_MAX = 100;
+export const SERVICE_NAME_MAX = 200;
+const serviceKey = (name: string): string => name.toLowerCase();
+
+/** The names typed, one per line, each once: the case does not tell two services apart. */
+export function serviceNames(typed: string): string[] {
+  const names = new Map<string, string>();
+  for (const line of typed.split('\n')) {
+    const name = line.trim();
+    if (name !== '' && !names.has(serviceKey(name))) names.set(serviceKey(name), name);
+  }
+  return [...names.values()];
+}
+
+/** The services of a signal that nobody said yet what they affect. */
+export function withoutComponent(names: readonly string[], services: readonly MonitoredService[]): string[] {
+  return services.filter(({ name, components }) => components.length === 0 && names.some((other) => serviceKey(other) === serviceKey(name))).map(({ name }) => name);
+}
 
 /** The message to paste, for the tools that let it be written; `signal` stands for the word of another tool. */
 export function toolBody(tool: MonitoringTool, signal: string): string | undefined {

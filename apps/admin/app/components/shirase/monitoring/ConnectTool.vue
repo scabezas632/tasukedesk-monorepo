@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from 'vue';
-import type { MonitoringConnectionCreated, MonitoringSignal, MonitoringSignalPage } from '@tasuke/sdk';
+import type { MonitoredServiceList, MonitoringConnectionCreated, MonitoringSignal, MonitoringSignalPage } from '@tasuke/sdk';
 import { useMonitoringAction } from '../../../composables/useMonitoring';
 import { startPolling } from '../../../composables/usePolling';
-import { firstSignal, labelToSend, MONITORING_TOOLS, namesItsLabel, signalsAddress, TOOL_ICONS, USUAL_LABEL } from '../../../utils/monitoring';
+import { firstSignal, labelToSend, MONITORING_TOOLS, namesItsLabel, signalsAddress, TOOL_ICONS, USUAL_LABEL, withoutComponent } from '../../../utils/monitoring';
 import type { MonitoringTool } from '../../../utils/monitoring';
 import { problemMessageKey } from '../../../utils/problem';
 import UiButton from '../../ui/UiButton.vue';
@@ -40,6 +40,8 @@ const signal = ref<MonitoringSignal>();
 const timedOut = ref(false);
 /** The last time it asked, it had no answer. */
 const unread = ref(false);
+/** The services of the first signal taken that nobody said yet what they affect. */
+const missing = ref<readonly string[]>([]);
 const now = ref(Date.now());
 let since = 0;
 let stop: (() => void) | undefined;
@@ -50,6 +52,14 @@ onBeforeUnmount(() => {
   stop?.();
 });
 
+async function askWhatIsLeft(names: readonly string[]): Promise<void> {
+  try {
+    missing.value = withoutComponent(names, (await api<MonitoredServiceList>('/api/monitoring/services', { timeout: ANSWER_MS })).items);
+  } catch {
+    // The connection works all the same, and «Monitoreo» says what is left.
+  }
+}
+
 async function poll(): Promise<void> {
   now.value = Date.now();
   if (reading) return;
@@ -59,7 +69,10 @@ async function poll(): Promise<void> {
     unread.value = false;
     signal.value = firstSignal(page.items) ?? signal.value;
     timedOut.value = signal.value === undefined && now.value - since >= WAIT_MS; // said of an answer only: not being able to ask is not a tool that sends nothing
-    if (signal.value?.ignored === null) stop?.();
+    if (signal.value?.ignored === null) {
+      stop?.();
+      void askWhatIsLeft(signal.value.services);
+    }
   } catch {
     unread.value = true; // the next turn asks again
   } finally {
@@ -222,6 +235,7 @@ const pasteTitle = computed(() => {
             :url="made.url"
             :secret="made.key"
             :signal="signal"
+            :missing="missing"
             :timed-out="timedOut"
             :unread="unread"
             :now="now"

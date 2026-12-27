@@ -4,21 +4,25 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import es from '../../../../i18n/locales/es.json';
 import { setDisplayTimeZone } from '../../../utils/format';
 import ConnectTool from '../monitoring/ConnectTool.vue';
-import { NOW, signal, URL_SIGNALS } from './monitoring-fixtures';
+import { NOW, service, signal, URL_SIGNALS } from './monitoring-fixtures';
 
 const copy = es.shirase.monitoring;
 const NuxtLink = { props: ['to'], template: '<a :href="to"><slot /></a>' };
 let api: ReturnType<typeof vi.fn<(url: string, options?: { method?: string }) => Promise<unknown>>>;
 let signals: ReturnType<typeof signal>[];
+/** What the services answer when a signal was taken; without it, they cannot be read. */
+let services: ReturnType<typeof service>[] | undefined;
 
 beforeAll(() => setDisplayTimeZone('UTC'));
 beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(NOW);
   signals = [];
+  services = [service()];
   api = vi.fn((url, options) => {
     if (options?.method === 'POST') return Promise.resolve({ id: 'c9', key: 'tsm_secret', signalsUrl: URL_SIGNALS });
     if (url.includes('/signals')) return Promise.resolve({ items: signals, nextCursor: null });
+    if (url === '/api/monitoring/services') return services === undefined ? Promise.reject(new Error('offline')) : Promise.resolve({ items: services });
     return Promise.reject(new Error(`nothing else is asked: ${url}`));
   });
   Object.assign(globalThis, { useApi: () => api });
@@ -134,6 +138,32 @@ describe('connecting a tool', () => {
     expect(wrapper.get('[data-part="later"]').text()).toBe(copy.first.open);
     await later(20000);
     expect(signalCalls()).toBe(3);
+  });
+
+  const waits = service({ components: [] });
+  it.each([
+    ['one', ['ibuilder-auth'], [waits, service({ id: 's2', name: 'other', components: [] })], 'La conexión funciona. Falta decir de qué componente es ibuilder-auth.', 'Elegir su componente'],
+    ['several', ['Ibuilder-AUTH', 'billing', 'known'], [waits, service({ id: 's2', name: 'billing', components: [] }), service({ id: 's3', name: 'known' })], 'La conexión funciona. Falta decir de qué componentes son 2 servicios.', 'Elegir sus componentes'],
+  ])('leads to choose the components when %s of the services of the first signal has none', async (_, names, listed, words, action) => {
+    services = listed;
+    const wrapper = make();
+    await create(wrapper);
+    signals = [signal({ services: names })];
+    await later(5000);
+    expect(wrapper.get('[data-part="first-signal"]').text()).toContain(words);
+    const link = wrapper.get('[data-part="choose-components"]');
+    expect([link.text(), link.attributes('href')]).toEqual([action, '/shirase/monitoring?tab=services']);
+    expect(wrapper.find('[data-part="later"]').exists()).toBe(true);
+  });
+
+  it.each([['every service has its components', [service()]], ['the services cannot be read', undefined]])('says only that the connection works when %s', async (_, listed) => {
+    services = listed;
+    const wrapper = make();
+    await create(wrapper);
+    signals = [signal()];
+    await later(5000);
+    expect([state(wrapper), wrapper.get('[data-part="first-signal"]').text()]).toEqual(['taken', expect.stringContaining(copy.first.works)]);
+    expect(wrapper.find('[data-part="choose-components"], [data-part="unread"]').exists()).toBe(false);
   });
 
   it.each([

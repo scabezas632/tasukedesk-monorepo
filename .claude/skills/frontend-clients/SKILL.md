@@ -153,7 +153,10 @@ clients are thin.
   for everybody who reads the bulletin, and who they are only when the API says `canSeeAffected`.
 - Connections with a monitoring tool (ADR-0173 §6): the key of one is shown once and lives only in the state of the component that made it, never in an
   address, storage, a log or a title; `utils/monitoring.ts` holds what each tool is told to paste, the same steps as `docs/06-integraciones.md`. The word and
-  the services of a signal are somebody else's text.
+  the services of a signal are somebody else's text. Which components each service affects (§7) comes from `useMonitoredServices`, which reads the table and
+  the catalog again after every change, also a refused one.
+- A page of Shirase reads with `useKept` (`composables/useBulletins.ts`) and takes its state from `useKeptPage`: a refresh that fails keeps what was on
+  screen and says that it is old, where `useAsyncData` alone would empty it.
 - Tickets linked to a bulletin (ADR-0173 §5): `utils/bulletin-tickets.ts` holds what the panel asks for of them and `useBulletinTickets` who reads them (a role
   in Desk) and who links them (a help desk); the API decides which ones each agent sees, so the number and the rows may differ, and the difference is said.
   `AffectedCard.vue` is a side card on a wide screen and one folded line above the updates on a narrow one: its dialogs belong to `BulletinView.vue`, because

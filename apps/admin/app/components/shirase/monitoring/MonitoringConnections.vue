@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import type { MonitoringConnectionSummary } from '@tasuke/sdk';
-import { connectionPath, connectPath, dayWords, lastSeenWords, momentOfDay, MONITORING_TOOLS } from '../../../utils/monitoring';
+import { connectionPath, connectPath, dayWords, inUse, lastSeenWords, momentOfDay, MONITORING_TOOLS } from '../../../utils/monitoring';
 import ConfigPageAction from '../../config/ConfigPageAction.vue';
 import UiButton from '../../ui/UiButton.vue';
 import UiIcon from '../../ui/UiIcon.vue';
@@ -10,10 +10,10 @@ import ToolMark from './ToolMark.vue';
 /** ADR-0173 §6: the connections of the organization, the revoked ones behind their own row; without any in use, the tools to start with. */
 const props = defineProps<{ items: readonly MonitoringConnectionSummary[]; administers: boolean; now: number }>();
 const { t, locale } = useI18n();
-const inUse = computed(() => props.items.filter(({ revokedAt }) => revokedAt === null));
+const current = computed(() => inUse(props.items));
 const revoked = computed(() => props.items.filter(({ revokedAt }) => revokedAt !== null));
 const showRevoked = ref(false);
-const shown = computed(() => (showRevoked.value ? [...inUse.value, ...revoked.value] : inUse.value));
+const shown = computed(() => (showRevoked.value ? [...current.value, ...revoked.value] : current.value));
 
 function line({ tool, revokedAt, lastSignalAt, createdAt, createdBy }: MonitoringConnectionSummary): string {
   const name = t(`shirase.monitoring.tools.${tool}`);
@@ -25,7 +25,7 @@ function line({ tool, revokedAt, lastSignalAt, createdAt, createdBy }: Monitorin
 
 <template>
   <div class="connections">
-    <ConfigPageAction v-if="administers && inUse.length > 0">
+    <ConfigPageAction v-if="administers && current.length > 0">
       <NuxtLink
         class="connections__connect"
         data-part="connect"
@@ -37,7 +37,7 @@ function line({ tool, revokedAt, lastSignalAt, createdAt, createdBy }: Monitorin
     </ConfigPageAction>
 
     <section
-      v-if="inUse.length === 0"
+      v-if="current.length === 0"
       class="cfg-card connections__first"
     >
       <h2>{{ t(administers ? 'shirase.monitoring.empty.title' : 'shirase.monitoring.empty.readOnlyTitle') }}</h2>

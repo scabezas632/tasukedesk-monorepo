@@ -488,6 +488,9 @@
     "MONITORING_CONNECTION_NOT_FOUND": "That connection no longer exists.",
     "MONITORING_CONNECTION_REVOKED": "This connection is revoked: it can no longer be changed.",
     "MONITORING_CONNECTION_LIMIT_REACHED": "There are already 20 connections in use, the maximum. Revoke one to connect another.",
+    "INVALID_MONITORED_SERVICE_DATA": "Check the services and their components: one of the components may no longer be there.",
+    "MONITORED_SERVICE_NOT_FOUND": "That service is no longer in the list.",
+    "MONITORED_SERVICE_LIMIT_REACHED": "There are already 1000 services, the maximum. Remove one to add others.",
     "MONITORING_NOT_ALLOWED": "You are not allowed to do this with monitoring."
   },
   "errorPage": {
@@ -8619,6 +8622,11 @@
       "title": "Monitoring",
       "description": "The signals of your tool arrive here. For now they are kept and shown: they do not prepare drafts yet.",
       "connect": "Connect a tool",
+      "tabs": {
+        "label": "What to see of the monitoring",
+        "connections": "Connections",
+        "services": "Services"
+      },
       "tools": {
         "NEW_RELIC": "New Relic",
         "DATADOG": "Datadog",
@@ -8650,6 +8658,55 @@
         "revokedCount": "1 revoked connection | {count} revoked connections",
         "see": "Show",
         "hide": "Hide"
+      },
+      "services": {
+        "add": "Add services",
+        "waiting": "Without a component",
+        "waitingText": "They came in an alert and we do not know yet what the customer notices when they fail.",
+        "assigned": "Assigned",
+        "search": "Search for a service or a component",
+        "noMatch": "No service or component matches.",
+        "service": "Service",
+        "components": "Components",
+        "lastAlert": "Last alert",
+        "today": "Today, {time}",
+        "never": "Never",
+        "alertBy": "Alert from {tool}, {when}",
+        "alertAt": "Last alert, {when}",
+        "noAlert": "No alert has named it yet.",
+        "choose": "Choose components",
+        "componentsOf": "Components of {name}",
+        "saveOf": "Save the components of {name}",
+        "change": "Change",
+        "changeOf": "Change {name}",
+        "removeOf": "Remove {name}",
+        "empty": {
+          "title": "No services yet",
+          "text": "They appear here when an alert names them. You can also add them before, so that the first one already comes with its components."
+        },
+        "noComponents": {
+          "title": "First add your components",
+          "text": "A service is assigned to what the customer notices when it fails, and there is no component yet. An administrator of the organization adds them.",
+          "action": "Go to Components"
+        },
+        "dialog": {
+          "names": "Services",
+          "namesHint": "One per line, with the same name your tool uses.",
+          "note": "This way the first alert already comes with its components. A service that you do not add is not lost either: it appears in “Without a component”.",
+          "submit": "Add services | Add 1 service | Add {count} services",
+          "noName": "Write at least one service.",
+          "tooMany": "You can add up to 100 at a time.",
+          "tooLong": "Each name can have up to 200 characters.",
+          "noComponent": "Choose at least one component.",
+          "changeTitle": "Change the service",
+          "noneLeft": "Without any component, it goes back to “Without a component”.",
+          "remove": "Remove the service"
+        },
+        "removeDialog": {
+          "title": "Remove {name}?",
+          "text": "It leaves the list and its components are forgotten. If it comes again in an alert, it appears in “Without a component”.",
+          "confirm": "Remove"
+        }
       },
       "empty": {
         "title": "Which tool do you use?",
@@ -8720,6 +8777,9 @@
         "unread": "We could not check whether a signal arrived. We will try again in a few seconds.",
         "taken": "The first signal arrived, at {time}",
         "works": "The connection works. For now its signals are kept and shown: they do not prepare drafts yet.",
+        "missingOne": "The connection works. What is left is to say which component {name} is.",
+        "missingMany": "The connection works. What is left is to say which components {count} services are.",
+        "choose": "Choose its component | Choose their components",
         "ignored": "A signal arrived and we ignored it",
         "ignoredNoService": "It does not say which service fails. If it was the test of your tool, that is normal: the connection already works.",
         "ignoredWord": "We do not know the word «{word}».",
@@ -8810,7 +8870,10 @@
       "toast": {
         "changed": "Connection saved.",
         "revoked": "Connection revoked.",
-        "cut": "The previous key no longer works."
+        "cut": "The previous key no longer works.",
+        "servicesAdded": "1 service added. | {count} services added.",
+        "serviceSaved": "Components saved.",
+        "serviceRemoved": "Service removed."
       }
     }
   },

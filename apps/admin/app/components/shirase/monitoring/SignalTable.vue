@@ -3,6 +3,7 @@ import { ref } from 'vue';
 import type { MonitoringSignal } from '@tasuke/sdk';
 import { momentWords } from '../../../utils/bulletins';
 import UiIcon from '../../ui/UiIcon.vue';
+import ServiceName from './ServiceName.vue';
 
 /** The signals of a connection. A word and the names of services are somebody else's text: interpolated as text, never as anything else. */
 defineProps<{ signals: readonly MonitoringSignal[]; now: number }>();
@@ -18,29 +19,40 @@ const COLUMNS = ['time', 'signal', 'services', 'did'] as const;
 </script>
 
 <template>
-  <table class="cfg-table signals">
-    <thead>
-      <tr>
+  <table
+    class="cfg-table signals"
+    role="table"
+  >
+    <thead role="rowgroup">
+      <tr role="row">
         <th
           v-for="column in COLUMNS"
           :key="column"
           :class="`signals__${column}`"
+          role="columnheader"
           scope="col"
         >
           {{ t(`shirase.monitoring.signals.${column}`) }}
         </th>
       </tr>
     </thead>
-    <tbody>
+    <tbody role="rowgroup">
       <tr
         v-for="signal in signals"
         :key="signal.id"
+        role="row"
         data-part="signal"
       >
-        <td :data-label="t('shirase.monitoring.signals.time')">
+        <td
+          role="cell"
+          :data-label="t('shirase.monitoring.signals.time')"
+        >
           {{ momentWords(signal.receivedAt, now, locale) }}
         </td>
-        <td :data-label="t('shirase.monitoring.signals.signal')">
+        <td
+          role="cell"
+          :data-label="t('shirase.monitoring.signals.signal')"
+        >
           <span
             v-if="signal.kind"
             class="signals__kind"
@@ -57,7 +69,10 @@ const COLUMNS = ['time', 'signal', 'services', 'did'] as const;
             class="cfg-muted"
           >{{ t(`shirase.monitoring.signals.${signal.ignored === 'TOO_LARGE' ? 'tooLarge' : 'unreadable'}`) }}</span>
         </td>
-        <td :data-label="t('shirase.monitoring.signals.services')">
+        <td
+          role="cell"
+          :data-label="t('shirase.monitoring.signals.services')"
+        >
           <span
             v-if="signal.services.length === 0"
             class="cfg-muted"
@@ -66,12 +81,11 @@ const COLUMNS = ['time', 'signal', 'services', 'did'] as const;
             v-else
             class="signals__chips"
           >
-            <code
+            <ServiceName
               v-for="(service, index) in whole.has(signal.id) ? signal.services : signal.services.slice(0, SHOWN)"
               :key="index"
-              class="signals__service"
-              data-part="service"
-            >{{ service }}</code>
+              :name="service"
+            />
             <button
               v-if="signal.services.length > SHOWN"
               class="signals__more"
@@ -84,7 +98,10 @@ const COLUMNS = ['time', 'signal', 'services', 'did'] as const;
             </button>
           </div>
         </td>
-        <td :data-label="t('shirase.monitoring.signals.did')">
+        <td
+          role="cell"
+          :data-label="t('shirase.monitoring.signals.did')"
+        >
           <span
             v-if="signal.ignored === null"
             class="signals__did"
@@ -150,16 +167,6 @@ const COLUMNS = ['time', 'signal', 'services', 'did'] as const;
   align-items: center;
   gap: var(--space-1);
   min-width: 0;
-}
-
-.signals__service {
-  max-width: 100%;
-  padding: 0 var(--space-2);
-  font-family: var(--font-mono);
-  font-size: var(--text-sm);
-  background: var(--color-surface-sunken);
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-sm);
 }
 
 .signals__more {

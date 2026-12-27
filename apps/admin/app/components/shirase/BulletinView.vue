@@ -4,7 +4,7 @@ import type { Bulletin, BulletinLinkedProduct, ServiceCatalog } from '@tasuke/sd
 import type { SubmitBulletin } from '../../composables/useBulletins';
 import { useBulletinTickets } from '../../composables/useBulletinTickets';
 import { useMediaQuery } from '../../composables/useMediaQuery';
-import { companyNames, momentWords, onlyCompanies, timeToday, worstImpact } from '../../utils/bulletins';
+import { companyNames, componentLabel, momentWords, onlyCompanies, timeToday, worstImpact } from '../../utils/bulletins';
 import type { BulletinPart } from '../../utils/bulletins';
 import { displayTimeZone, formatWeekday } from '../../utils/format';
 import { asSentence, maintenanceLine, overdue, unseenUntil, windowLength, windowWords, zoneCity } from '../../utils/maintenance';
@@ -226,7 +226,7 @@ watch([composing, correcting, open], () => emit('dirty', (open.value && composin
               :key="component.id"
               class="side__row"
             >
-              <span>{{ component.groupName === null ? component.name : `${component.groupName} · ${component.name}` }}</span>
+              <span>{{ componentLabel(component) }}</span>
               <ImpactTag
                 v-if="component.impact"
                 :state="component.impact"

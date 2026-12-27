@@ -6,7 +6,7 @@ import type { Jar } from './support/browser';
 import { startFakeApi } from './support/fake-api';
 import { PANEL_SETUP_TIMEOUT_MS, panelTestEnv } from './support/panel-env';
 
-/** ADR-0173 §6: the routes of the connections with a monitoring tool. They pass the request through the SDK as the agent; who may do what is the API's to say. */
+/** ADR-0173 §6, §7: the routes of the connections with a monitoring tool and of its services. They pass the request through the SDK as the agent; who may do what is the API's to say. */
 const api = await startFakeApi();
 afterAll(() => api.close());
 
@@ -33,6 +33,36 @@ beforeEach(async () => {
 });
 
 const callTo = (method: string, path: string) => api.calls.find((call) => call.method === method && call.path === path);
+
+describe('the services of the monitoring', () => {
+  const SERVICES = '/v1/monitoring/services';
+  it('lists them, and passes a refusal', async () => {
+    api.stub('GET', SERVICES, { status: 200, body: { items: [] } });
+    expect(await (await send(jar, '/api/monitoring/services')).json()).toEqual({ items: [] });
+    api.stub('GET', SERVICES, { status: 403, code: 'MONITORING_NOT_ALLOWED' });
+    const refused = await send(jar, '/api/monitoring/services');
+    expect(refused.status).toBe(403);
+    expect(await refused.json()).toMatchObject({ data: { code: 'MONITORING_NOT_ALLOWED' } });
+  });
+
+  it.each([
+    ['POST', '/api/monitoring/services', SERVICES, { names: ['reports-api', 'reports-worker'], componentIds: [ID] }],
+    ['PUT', `/api/monitoring/services/${ID}/components`, `${SERVICES}/${ID}/components`, { componentIds: [] }],
+    ['DELETE', `/api/monitoring/services/${ID}`, `${SERVICES}/${ID}`, undefined],
+  ] as const)('%s %s asks the API the same', async (method, route, path, body) => {
+    api.stub(method, path, { status: 204 });
+    expect((await mutate(jar, method, route, body)).status).toBe(204);
+    expect(callTo(method, path)?.body ?? undefined).toEqual(body);
+  });
+
+  it('refuses what is not the shape of a request, before asking the API', async () => {
+    const wrong = [{}, { names: [], componentIds: [ID] }, { names: ['x'], componentIds: [] }, { names: ['x'], componentIds: ['nope'] }, { names: [''], componentIds: [ID] }, { names: ['x'], componentIds: [ID], other: true }];
+    for (const body of wrong) expect((await mutate(jar, 'POST', '/api/monitoring/services', body)).status).toBe(422);
+    for (const body of [{}, { componentIds: ['nope'] }, { componentIds: [], other: true }]) expect((await mutate(jar, 'PUT', `/api/monitoring/services/${ID}/components`, body)).status).toBe(422);
+    expect((await mutate(jar, 'DELETE', '/api/monitoring/services/nope', undefined)).status).toBe(422);
+    expect(api.calls).toEqual([]);
+  });
+});
 
 describe('the connections with a monitoring tool', () => {
   it('lists them, counting the ignored signals from the moment that is asked, and passes a refusal', async () => {

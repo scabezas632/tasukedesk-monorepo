@@ -2,7 +2,7 @@
 import type { ComponentImpact } from '../../utils/bulletins';
 import { computed, useId } from 'vue';
 import type { BulletinComponent, ServiceCatalog } from '@tasuke/sdk';
-import { catalogEntries, STATE_ICONS } from '../../utils/bulletins';
+import { catalogEntries, componentLabel, STATE_ICONS } from '../../utils/bulletins';
 import type { DraftForm } from '../../utils/bulletins';
 import UiButton from '../ui/UiButton.vue';
 import UiIcon from '../ui/UiIcon.vue';
@@ -18,12 +18,11 @@ const { t } = useI18n();
 const id = useId();
 
 const entries = computed(() => catalogEntries(props.catalog));
-const labelOf = ({ name, groupName }: { name: string; groupName: string | null }): string => (groupName === null ? name : `${groupName} · ${name}`);
 const chosen = computed(() =>
   props.modelValue.map((component) => {
     const entry = entries.value.find((candidate) => candidate.id === component.componentId);
     const kept = props.named?.find((candidate) => candidate.id === component.componentId);
-    return { ...component, label: labelOf(entry ?? kept ?? { name: component.componentId, groupName: null }), archived: entry === undefined };
+    return { ...component, label: componentLabel(entry ?? kept ?? { name: component.componentId, groupName: null }), archived: entry === undefined };
   }),
 );
 const left = computed(() => entries.value.filter((entry) => !props.modelValue.some((component) => component.componentId === entry.id)));
@@ -119,7 +118,7 @@ const set = (componentId: string, impact: ComponentImpact): void =>
             data-part="component-choice"
             @click="choose(() => add(entry.id))"
           >
-            {{ labelOf(entry) }}
+            {{ componentLabel(entry) }}
           </UiButton>
         </div>
       </template>

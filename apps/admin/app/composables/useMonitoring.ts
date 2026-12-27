@@ -1,8 +1,8 @@
 import { ref } from 'vue';
-import type { ChangeMonitoringConnectionRequest, MonitoringConnection, MonitoringKeyRotated } from '@tasuke/sdk';
+import type { ChangeMonitoringConnectionRequest, MonitoredServiceList, MonitoringConnection, MonitoringKeyRotated } from '@tasuke/sdk';
 import { problemCode } from '../utils/problem';
 import { pushToast } from '../utils/toasts';
-import { useKept } from './useBulletins';
+import { useBulletinCatalog, useKept } from './useBulletins';
 
 /** Everything the page of a connection changes (ADR-0173 §6). Each one rejects with the refusal of the API. */
 export interface ConnectionActions {
@@ -47,6 +47,38 @@ export function useMonitoringConnection(id: string) {
     revoke: () => done('revoked', send('/revocation', 'POST')),
   };
   return { data, error, refresh, actions };
+}
+
+/** What changes the services of the monitoring (ADR-0173 §7). Each one rejects with the refusal of the API. */
+export interface ServiceActions {
+  add(names: string[], componentIds: string[]): Promise<void>;
+  assign(serviceId: string, componentIds: string[]): Promise<void>;
+  remove(serviceId: string): Promise<void>;
+}
+
+/** The services and the components they may affect. After a change, and after a refusal, both are read again: what was refused may be gone from either. */
+export function useMonitoredServices() {
+  const api = useApi();
+  const { t } = useI18n();
+  const url = '/api/monitoring/services';
+  const services = useKept(() => api<MonitoredServiceList>(url));
+  const catalog = useBulletinCatalog();
+  const refresh = (): Promise<unknown> => Promise.all([services.refresh(), catalog.refresh()]);
+  async function send(toast: string, path: string, method: 'POST' | 'PUT' | 'DELETE', body?: Record<string, unknown>, count = 1): Promise<void> {
+    try {
+      await api(`${url}${path}`, body === undefined ? { method } : { method, body });
+    } finally {
+      await refresh();
+    }
+    pushToast({ kind: 'success', message: t(`shirase.monitoring.toast.${toast}`, { count }, count) });
+  }
+  const one = (serviceId: string): string => `/${encodeURIComponent(serviceId)}`;
+  const actions: ServiceActions = {
+    add: (names, componentIds) => send('servicesAdded', '', 'POST', { names, componentIds }, names.length),
+    assign: (serviceId, componentIds) => send('serviceSaved', `${one(serviceId)}/components`, 'PUT', { componentIds }),
+    remove: (serviceId) => send('serviceRemoved', one(serviceId), 'DELETE'),
+  };
+  return { services, catalog, refresh, actions };
 }
 
 /** One request at a time of a form or a dialog, and the code of its last refusal. It imports nothing from Nuxt. */

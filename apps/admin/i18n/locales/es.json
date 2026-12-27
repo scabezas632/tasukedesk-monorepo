@@ -488,6 +488,9 @@
     "MONITORING_CONNECTION_NOT_FOUND": "Esa conexión ya no existe.",
     "MONITORING_CONNECTION_REVOKED": "Esta conexión está revocada: ya no se puede cambiar.",
     "MONITORING_CONNECTION_LIMIT_REACHED": "Ya hay 20 conexiones en uso, que es el máximo. Revoca una para conectar otra.",
+    "INVALID_MONITORED_SERVICE_DATA": "Revisa los servicios y sus componentes: puede que alguno de los componentes ya no esté.",
+    "MONITORED_SERVICE_NOT_FOUND": "Ese servicio ya no está en la lista.",
+    "MONITORED_SERVICE_LIMIT_REACHED": "Ya hay 1000 servicios, que es el máximo. Quita alguno para agregar otros.",
     "MONITORING_NOT_ALLOWED": "No tienes permiso para esto en el monitoreo."
   },
   "errorPage": {
@@ -8619,6 +8622,11 @@
       "title": "Monitoreo",
       "description": "Aquí llegan las señales de tu herramienta. Por ahora se guardan y se muestran: todavía no preparan borradores.",
       "connect": "Conectar una herramienta",
+      "tabs": {
+        "label": "Qué ver del monitoreo",
+        "connections": "Conexiones",
+        "services": "Servicios"
+      },
       "tools": {
         "NEW_RELIC": "New Relic",
         "DATADOG": "Datadog",
@@ -8651,6 +8659,55 @@
         "see": "Ver",
         "hide": "Ocultar"
       },
+      "services": {
+        "add": "Agregar servicios",
+        "waiting": "Sin componente",
+        "waitingText": "Llegaron en una alerta y todavía no sabemos qué nota el cliente cuando fallan.",
+        "assigned": "Asignados",
+        "search": "Buscar un servicio o un componente",
+        "noMatch": "Ningún servicio ni componente coincide.",
+        "service": "Servicio",
+        "components": "Componentes",
+        "lastAlert": "Última alerta",
+        "today": "Hoy, {time}",
+        "never": "Nunca",
+        "alertBy": "Alerta de {tool}, {when}",
+        "alertAt": "Última alerta, {when}",
+        "noAlert": "Todavía no llegó en ninguna alerta.",
+        "choose": "Elegir componentes",
+        "componentsOf": "Componentes de {name}",
+        "saveOf": "Guardar los componentes de {name}",
+        "change": "Cambiar",
+        "changeOf": "Cambiar {name}",
+        "removeOf": "Quitar {name}",
+        "empty": {
+          "title": "Aún no hay servicios",
+          "text": "Aparecen aquí cuando una alerta los nombra. También puedes agregarlos antes, y así la primera ya llega con sus componentes."
+        },
+        "noComponents": {
+          "title": "Primero agrega tus componentes",
+          "text": "Un servicio se asigna a lo que el cliente nota cuando falla, y todavía no hay ningún componente. Los agrega un administrador de la organización.",
+          "action": "Ir a Componentes"
+        },
+        "dialog": {
+          "names": "Servicios",
+          "namesHint": "Uno por línea, con el mismo nombre que usa tu herramienta.",
+          "note": "Así la primera alerta ya llega con sus componentes. Un servicio que no agregues tampoco se pierde: aparece en «Sin componente».",
+          "submit": "Agregar servicios | Agregar 1 servicio | Agregar {count} servicios",
+          "noName": "Escribe al menos un servicio.",
+          "tooMany": "Puedes agregar hasta 100 a la vez.",
+          "tooLong": "Cada nombre puede tener hasta 200 caracteres.",
+          "noComponent": "Elige al menos un componente.",
+          "changeTitle": "Cambiar el servicio",
+          "noneLeft": "Sin ningún componente, vuelve a «Sin componente».",
+          "remove": "Quitar el servicio"
+        },
+        "removeDialog": {
+          "title": "¿Quitar {name}?",
+          "text": "Sale de la lista y se olvidan sus componentes. Si vuelve a llegar en una alerta, aparece en «Sin componente».",
+          "confirm": "Quitar"
+        }
+      },
       "empty": {
         "title": "¿Qué herramienta usas?",
         "text": "Elige una y te decimos qué pegar en ella. Toma unos cinco minutos.",
@@ -8662,7 +8719,7 @@
           "OTHER": "Cualquiera que pueda llamar a una dirección web"
         },
         "note": "Una herramienta nunca publica ni cierra un comunicado: eso lo hace una persona.",
-        "readOnlyTitle": "Todavía no hay herramientas conectadas",
+        "readOnlyTitle": "Aún no hay herramientas conectadas",
         "readOnly": "Las conecta un administrador de la organización."
       },
       "connectPage": {
@@ -8720,6 +8777,9 @@
         "unread": "No pudimos comprobar si llegó una señal. Lo intentamos de nuevo en unos segundos.",
         "taken": "Llegó la primera señal, a las {time}",
         "works": "La conexión funciona. Por ahora sus señales se guardan y se muestran: todavía no preparan borradores.",
+        "missingOne": "La conexión funciona. Falta decir de qué componente es {name}.",
+        "missingMany": "La conexión funciona. Falta decir de qué componentes son {count} servicios.",
+        "choose": "Elegir su componente | Elegir sus componentes",
         "ignored": "Llegó una señal y la ignoramos",
         "ignoredNoService": "No dice qué servicio falla. Si era la prueba de tu herramienta, es normal: la conexión ya funciona.",
         "ignoredWord": "No conocemos la palabra «{word}».",
@@ -8810,7 +8870,10 @@
       "toast": {
         "changed": "Conexión guardada.",
         "revoked": "Conexión revocada.",
-        "cut": "La clave anterior ya no sirve."
+        "cut": "La clave anterior ya no sirve.",
+        "servicesAdded": "1 servicio agregado. | {count} servicios agregados.",
+        "serviceSaved": "Componentes guardados.",
+        "serviceRemoved": "Servicio quitado."
       }
     }
   },
