@@ -77,7 +77,7 @@ describe('the signals of a connection (ADR-0173 §6)', () => {
   it('shows what one said, why it was ignored or what it did, and drops the identifier of its alert', () => {
     const signal = { id: ID, receivedAt: AT, kind: null, word: 'CREATED', services: ['invoices-api'], ignored: 'UNKNOWN_WORD', outcome: null };
     expect(monitoringSignalSchema.parse({ ...signal, connectionId: ID, content: { alert: { hash: 'ab'.repeat(32), shown: 'issue-1' } } })).toEqual(signal);
-    const outcome = { did: 'RECOVERED', bulletin: { id: ID, title: '' }, left: 1 }; // a draft may have no title yet
+    const outcome = { did: 'RECOVERED', bulletin: { id: ID, title: '', components: 0 }, left: 1 }; // a draft may have neither yet
     expect(monitoringSignalSchema.parse({ ...signal, kind: 'RECOVERED', ignored: null, outcome }).outcome).toEqual(outcome);
   });
 });

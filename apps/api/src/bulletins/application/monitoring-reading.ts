@@ -11,7 +11,7 @@ import { MonitoringConnectionNotFoundError } from '../domain/monitoring.errors.j
 import type { MonitoringNotAllowedError } from '../domain/monitoring.errors.js';
 import type { MonitoringPolicy } from './monitoring.policy.js';
 import type { BulletinAgentNames } from './ports/bulletin-agent-names.js';
-import type { BulletinReader } from './ports/bulletin.reader.js';
+import type { BulletinLabel, BulletinReader } from './ports/bulletin.reader.js';
 import type { MonitoringConnectionReader, MonitoringConnectionRow } from './ports/monitoring-connection.reader.js';
 import { MONITORING_SIGNAL_DAYS } from './ports/monitoring-signals.js';
 import type { MonitoringSignals } from './ports/monitoring-signals.js';
@@ -21,7 +21,7 @@ const DAY_MS = 24 * 3_600_000;
 export interface MonitoringReadingDeps {
   readonly reader: MonitoringConnectionReader;
   readonly signals: MonitoringSignals;
-  readonly bulletins: Pick<BulletinReader, 'titlesOf'>;
+  readonly bulletins: Pick<BulletinReader, 'labelsOf'>;
   readonly agents: BulletinAgentNames;
   readonly policy: MonitoringPolicy;
   readonly clock: Clock;
@@ -53,8 +53,8 @@ export interface MonitoringSignalView extends Pick<MonitoringSignal, 'id' | 'rec
 
 export interface SignalOutcomeView {
   readonly did: SignalDeed;
-  /** The incident of its alert as it is called now: without a title while nobody gave it one. `null` when there was none. */
-  readonly bulletin: { readonly id: string; readonly title: string } | null;
+  /** The incident of its alert as it is called now. `null` when there was none. */
+  readonly bulletin: ({ readonly id: string } & BulletinLabel) | null;
   /** Of one that recovered: how many alerts of that incident were still active. */
   readonly left: number | null;
 }
@@ -131,10 +131,10 @@ export class ListMonitoringSignals {
     if (found.isErr()) return found;
     const { limit, after } = bounds;
     const { items, nextCursor } = pageOf(await signals.page({ connectionId: found.unwrap().id, ignoredOnly, limit: limit + 1, ...(after === undefined ? {} : { after }) }), limit);
-    const titles = await bulletins.titlesOf([...new Set(items.flatMap(({ outcome }) => outcome?.bulletinId ?? []))]);
+    const labels = await bulletins.labelsOf([...new Set(items.flatMap(({ outcome }) => outcome?.bulletinId ?? []))]);
     const outcomeOf = ({ did, bulletinId, left }: SignalOutcome): SignalOutcomeView => {
-      const title = bulletinId === null ? undefined : titles.get(bulletinId);
-      return { did, bulletin: bulletinId === null || title === undefined ? null : { id: bulletinId, title }, left };
+      const label = bulletinId === null ? undefined : labels.get(bulletinId);
+      return { did, bulletin: bulletinId === null || label === undefined ? null : { id: bulletinId, ...label }, left };
     };
     const viewOf = ({ id, receivedAt, kind, content, ignored, outcome }: MonitoringSignal): MonitoringSignalView => ({
       ...{ id, receivedAt, kind, word: content?.word ?? null, services: content?.services ?? [], ignored },

@@ -63,8 +63,8 @@ describe('the signals of the monitoring (ADR-0173 §6)', () => {
       actor: { type: 'INTEGRATION', tenantId: TEST_TENANT_ID, integration: 'MONITORING', connectionId },
       message: undefined,
     });
-  const titles = new Map([[UNKNOWN, 'No se puede ingresar']]);
-  const reading = () => ({ reader: store, signals: store.signals, bulletins: { titlesOf: (ids: readonly string[]) => Promise.resolve(new Map([...titles].filter(([id]) => ids.includes(id)))) }, agents: { displayNamesOf: () => Promise.resolve(new Map<string, string>()) }, policy: new MonitoringPolicy(), clock });
+  const called = new Map([[UNKNOWN, { title: 'No se puede ingresar', components: 2 }]]);
+  const reading = () => ({ reader: store, signals: store.signals, bulletins: { labelsOf: (ids: readonly string[]) => Promise.resolve(new Map([...called].filter(([id]) => ids.includes(id)))) }, agents: { displayNamesOf: () => Promise.resolve(new Map<string, string>()) }, policy: new MonitoringPolicy(), clock });
   const signals = (connectionId: string, query: { actor?: ActorRef; ignoredOnly?: boolean; limit?: number; cursor?: string } = {}) => new ListMonitoringSignals(reading()).execute({ actor: publisher, connectionId, ...query });
   const shown = async (connectionId: string, ignoredOnly = false) => (await signals(connectionId, { ignoredOnly })).unwrap().items;
   const read = async (connectionId: string) => (await new GetMonitoringConnection(reading()).execute({ actor: publisher, connectionId })).unwrap();
@@ -93,7 +93,7 @@ describe('the signals of the monitoring (ADR-0173 §6)', () => {
     await store.signals.conclude(first!.id, { did: 'DRAFTED', bulletinId: UNKNOWN, left: null });
     await store.signals.conclude(second!.id, { did: 'RECOVERED', bulletinId: UNKNOWN, left: 1 });
     await store.signals.conclude(last!.id, { did: 'NOTHING', bulletinId: null, left: null });
-    const bulletin = { id: UNKNOWN, title: 'No se puede ingresar' };
+    const bulletin = { id: UNKNOWN, title: 'No se puede ingresar', components: 2 };
     expect((await shown(id)).map(({ ignored, outcome }) => [ignored, outcome])).toEqual([
       [null, null], // its work is not done yet
       ['UNKNOWN_WORD', null],

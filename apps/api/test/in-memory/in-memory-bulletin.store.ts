@@ -1,5 +1,5 @@
 import type { AlertedIncident, AlertedIncidents } from '../../src/bulletins/application/ports/alerted-incidents.js';
-import type { BulletinReader, PastBulletins } from '../../src/bulletins/application/ports/bulletin.reader.js';
+import type { BulletinLabel, BulletinReader, PastBulletins } from '../../src/bulletins/application/ports/bulletin.reader.js';
 import { Bulletin } from '../../src/bulletins/domain/bulletin.js';
 import type { BulletinSnapshot } from '../../src/bulletins/domain/bulletin.js';
 import type { BulletinRepository } from '../../src/bulletins/domain/bulletin.repository.js';
@@ -82,8 +82,8 @@ export class InMemoryBulletinStore implements BulletinRepository, BulletinReader
     return Promise.resolve(this.newest((row) => isIn(which, row)).length);
   }
 
-  titlesOf(bulletinIds: readonly string[]): Promise<ReadonlyMap<string, string>> {
-    return Promise.resolve(new Map(this.newest(({ id }) => bulletinIds.includes(id)).map(({ id, title }) => [id, title])));
+  labelsOf(bulletinIds: readonly string[]): Promise<ReadonlyMap<string, BulletinLabel>> {
+    return Promise.resolve(new Map(this.newest(({ id }) => bulletinIds.includes(id)).map(({ id, title, components }) => [id, { title, components: components.length }])));
   }
 
   clear(): void {

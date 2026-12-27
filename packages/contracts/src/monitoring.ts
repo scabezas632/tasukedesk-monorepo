@@ -77,12 +77,12 @@ export type MonitoringConnection = z.infer<typeof monitoringConnectionSchema>;
  * What a signal did, never more than to a draft or to what the team sees: «a machine never publishes nor closes» (ADR-0173 §6). Its alert prepared a draft (`DRAFTED`), joined an
  * incident that was open (`JOINED`), repeated itself in the one it was of (`REPEATED`) or did nothing because the draft it was of was discarded (`SILENCED`); it recovered
  * (`RECOVERED`, with how many alerts of that incident were still active in `left`) or there was no incident of it (`NOTHING`). `NO_ROOM`: too many drafts were waiting for a
- * person. `bulletin`: that incident as it is called now, without a title while nobody gave it one.
+ * person. `bulletin`: that incident as it is called now, without a title while nobody gave it one, and how many components it names, which may be none.
  */
 export const monitoringSignalOutcomeSchema = z
   .object({
     did: z.enum(['DRAFTED', 'JOINED', 'REPEATED', 'SILENCED', 'RECOVERED', 'NOTHING', 'NO_ROOM']),
-    bulletin: z.object({ id, title: z.string() }).nullable(),
+    bulletin: z.object({ id, title: z.string(), components: z.int() }).nullable(),
     left: z.int().nullable(),
   })
   .meta({ id: 'MonitoringSignalOutcome' });

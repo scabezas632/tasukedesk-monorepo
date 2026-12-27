@@ -216,8 +216,8 @@ export function bulletinStoreContract(make: () => Promise<BulletinStoreHarness>)
     const { store } = await fresh();
     const [waiting, over] = [prepared(), resolved()];
     for (const bulletin of [waiting, over]) await store.save(bulletin);
-    expect(await store.titlesOf([waiting.id, over.id, NOTHING])).toEqual(new Map([[waiting.id, ''], [over.id, 'No se puede ingresar']]));
-    expect(await store.titlesOf([])).toEqual(new Map());
+    expect(await store.labelsOf([waiting.id, over.id, NOTHING])).toEqual(new Map([[waiting.id, { title: '', components: 0 }], [over.id, { title: 'No se puede ingresar', components: 1 }]]));
+    expect(await store.labelsOf([])).toEqual(new Map());
   });
 
   it('keeps the bulletins of each organization out of the other’s sight', async () => {
@@ -226,7 +226,7 @@ export function bulletinStoreContract(make: () => Promise<BulletinStoreHarness>)
     const open = published();
     await store.save(open);
     await inTenant(OTHER_TENANT_ID, async () => {
-      expect([(await store.findById(open.id)).isNone(), (await store.findAlerted(open.id)).isNone(), await store.openIncidents(), await store.alertsOf([open.id]), await store.titlesOf([open.id])]).toEqual([true, true, [], new Map(), new Map()]);
+      expect([(await store.findById(open.id)).isNone(), (await store.findAlerted(open.id)).isNone(), await store.openIncidents(), await store.alertsOf([open.id]), await store.labelsOf([open.id])]).toEqual([true, true, [], new Map(), new Map()]);
       expect([await store.open(), await store.openInFull(), await store.drafts(), await store.closedSince(new Date(0)), await store.pastPage('CLOSED', { limit: 5 }), await store.pastPage('DISCARDED', { limit: 5 })]).toEqual([[], [], [], [], [], []]);
       expect([await store.countDrafts('PEOPLE'), await store.countPast('CLOSED'), await store.countPast('DISCARDED'), await store.names(LOGIN)]).toEqual([0, 0, 0, false]);
     });

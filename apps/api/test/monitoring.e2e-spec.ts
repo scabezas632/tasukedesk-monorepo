@@ -525,7 +525,7 @@ describe('the monitoring through the app: /v1/monitoring', () => {
         services: [{ id: some, name: 'canary-auth', componentIds: [login.id], since: at }, { id: some, name: 'canary-sync', componentIds: [], since: at }],
         latest: [{ id: some, source: 'Canary relic', identifier: 'canary-issue', services: named, firstFiredAt: at, lastFiredAt: at, times: 1, recoveredAt: null }],
       });
-      expect(await outcomes()).toEqual([{ did: 'DRAFTED', bulletin: { id, title: 'Problemas en Ingreso' }, left: null }]);
+      expect(await outcomes()).toEqual([{ did: 'DRAFTED', bulletin: { id, title: 'Problemas en Ingreso', components: 1 }, left: null }]);
 
       await finish(id, version, login.id);
       const shown = JSON.stringify((await w.as(w.http.get('/v1/me/bulletins'), await w.customer()).expect(200)).body);
