@@ -12,6 +12,108 @@ sidebar:
 Cada versión se publica con un tag `vX.Y.Z` (ver [Versiones y publicación](16-versiones-y-publicacion.md)). Mientras
 Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; se indica siempre en su sección.
 
+## 0.42.0 — 2026-12-27
+
+Publicada desde la etiqueta `v0.42.0` (commit `PENDIENTE`). Las referencias de las imágenes y del chart están en
+«Artefactos», al final de esta sección.
+
+Una herramienta de monitoreo puede avisar a Tasuke Shirase cuando algo falla. Shirase prepara el incidente en borrador y una
+persona decide: una alerta nunca publica ni cierra nada. Sin migraciones ni variables nuevas. **Nada cambia hasta que el
+administrador de la organización conecta una herramienta.**
+
+### Qué trae
+
+- **La conexión con el monitoreo** ([ADR-0173](adr/0173-comunicados-y-estado-del-servicio.md) §6): New Relic, Datadog, Grafana,
+  Alertmanager o cualquier herramienta que pueda llamar a una dirección web
+  ([Monitoreo](06-integraciones.md#monitoreo-tasuke-shirase)).
+  - **Una conexión por herramienta,** no una por servicio. Una guía da la dirección, la clave y el mensaje listos para pegar, y
+    avisa cuando llega la primera señal.
+  - **La clave solo sirve para enviar señales.** Se muestra una vez y se puede cambiar sin perder alertas: la anterior sirve 24
+    horas más, o se corta en el momento.
+  - **La página de la conexión muestra las señales de los últimos 7 días:** qué hizo cada una, o por qué se ignoró.
+- **Qué nota el cliente cuando falla un servicio.** En «Servicios», quien publica dice qué componentes afecta cada servicio del
+  monitoreo. Los que nadie conocía aparecen solos, en «Sin componente». El nombre técnico nunca llega a un cliente.
+- **El borrador que deja una alerta.** Llega con sus componentes, la hora en que empezó y un texto prudente. Falta lo que la
+  alerta no sabe: si cada componente está «Con problemas» o «Caído».
+  - **Quien publica se entera** en la campana, con un aviso con sonido en el panel y, si los activó, por mensaje directo de Slack.
+  - **Una misma falla no llena la lista.** Las alertas que siguen se suman al incidente abierto, y repetir una señal no crea otro.
+    Si igual llegó como varios borradores, se juntan en uno o se suman a un incidente publicado.
+  - **Un borrador que nadie publicó se descarta solo** 24 horas después de que se recuperan todas sus alertas.
+- **Un incidente publicado sigue a sus alertas.** Si una trae otro componente, la página lo sugiere, y una persona lo agrega o lo
+  ignora. Cuando se recuperan todas, sugiere pasar a «En observación».
+- **En el teléfono,** el borrador de una alerta se revisa en una sola pantalla.
+- **Un borrador descartado queda guardado** en «Descartados», con quién lo hizo y cuándo. Hasta 0.41.0 se borraba.
+- **Correcciones del panel.** Las páginas de Shirase dicen cuándo no pudieron leer algo, en vez de quedar cargando o de mostrar
+  datos viejos. Un descarte rechazado porque el borrador había cambiado se puede repetir. Y en una lista de varias opciones, como
+  la de la encuesta de satisfacción, un texto largo ya no queda escrito sobre lo que está al lado.
+
+### Cambios que rompen
+
+En `/v1`, aceptados por el dueño del producto el 2026-12-27. Los dos primeros están en
+`.github/oasdiff/accepted-breaks-v0.41.0.txt`; el tercero no lo detecta la comparación. Una integración que valide estas
+respuestas contra las de 0.41.0 tiene que aceptarlos:
+
+- **Comunicados:** `createdBy` puede ser `null` en `GET /v1/bulletins`, `GET /v1/bulletins/closed` y `GET /v1/bulletins/{id}`:
+  nadie escribió lo que preparó el monitoreo.
+- **Avisos:** `GET /v1/me/account-notices` y `GET /v1/me/notifications` pueden devolver el tipo nuevo `INCIDENT_DRAFTED` en
+  `kind`.
+- **Borradores:** `PUT /v1/bulletins/{id}/draft` responde a un incidente sin título con el código `INVALID_BULLETIN_DATA`, en vez
+  de `VALIDATION_FAILED`; las dos respuestas son 422. Y tanto esa ruta como `POST /v1/bulletins` aceptan un componente con
+  `impact` en `null`: se pide al publicar.
+
+Lo nuevo es aditivo:
+
+- **Rutas:** las de `/v1/monitoring/connections` y `/v1/monitoring/services`; `POST /v1/monitoring/signals`;
+  `GET /v1/bulletins/discarded`; `POST /v1/bulletins/{id}/joined-drafts`; y
+  `PUT /v1/bulletins/{id}/ignored-components/{componentId}`.
+- **Campos:** `alerts`, `discarded` y `untouched` en los comunicados; `discardedCount` en `GET /v1/bulletins`; e `incident`,
+  opcional, en los avisos.
+
+### Actualizar desde 0.41.0
+
+Con el procedimiento habitual ([Operación, «Actualizar»](14-operacion/01-actualizar.md);
+[Kubernetes](15-despliegue-en-kubernetes/06-actualizar-y-volver-atras.md)). Sin migraciones, variables nuevas ni cambios en el
+chart ni en los archivos de Docker Compose. Respaldar antes.
+
+- **Colecciones nuevas:** al arrancar, la API crea las del monitoreo, con sus índices. No agrega índices a las que ya existen.
+- **Actualización progresiva:** sirve (`rolling`, sin detener la API). Una réplica de 0.41.0 no conoce el monitoreo: deja
+  fallidos sus tareas y sus eventos, y no puede leer un incidente que preparó una alerta. Conectar una herramienta recién
+  cuando termine la actualización.
+- **El archivo del widget** de esta versión es el de `<api-url>/v1/widget/0.42.0/tasuke-widget.js` (con SRI, cambiar la
+  dirección y el `integrity`). Lo que ve el cliente es lo mismo que en 0.41.0.
+- **Desde 0.40.0 o antes:** vale además lo de [«Actualizar desde 0.40.0»](#actualizar-desde-0400), sobre todo definir `lang` en
+  cada producto.
+- **Volver a 0.41.0:** arranca sin restaurar el respaldo mientras el monitoreo no haya preparado ningún incidente. Si preparó
+  alguno, 0.41.0 no puede leerlo: la lista de Shirase responde con un error y, si se publicó, también los comunicados del
+  widget. En ese caso, restaurar el respaldo.
+
+**Para empezar con el monitoreo:**
+
+1. En Shirase, «Monitoreo», el administrador de la organización elige «Conectar una herramienta» y sigue la guía. La
+   herramienta tiene que poder llegar a la dirección de la API.
+2. En «Servicios», quien publica dice qué componentes afecta cada servicio. También se puede decir después, en el borrador.
+3. Cuando llega una alerta, su borrador espera en «Comunicados», en «Por revisar».
+
+El recorrido completo está en
+[Una alerta del monitoreo, de punta a punta](05-flujos.md#una-alerta-del-monitoreo-de-punta-a-punta-adr-0173-6-y-7).
+
+### Limitaciones conocidas (0.42.0)
+
+- Los mensajes de New Relic y de Datadog salen de su documentación, y falta probarlos con una cuenta real. Los de Alertmanager
+  0.35.1 y Grafana 13.3.2 sí se probaron.
+- El texto que prepara una alerta está en español.
+- Una instalación cerrada solo recibe señales de su propia red.
+- Siguen las [limitaciones de 0.41.0](#limitaciones-conocidas-0410), salvo la del monitoreo.
+
+### Artefactos
+
+| Artefacto | Referencia |
+|---|---|
+| Imagen de la API | `ghcr.io/scabezas632/tasuke-api:0.42.0` (`sha256:PENDIENTE`) |
+| Imagen del panel | `ghcr.io/scabezas632/tasuke-panel:0.42.0` (`sha256:PENDIENTE`) |
+| Chart de Helm | `oci://ghcr.io/scabezas632/charts/tasuke-desk` versión `0.42.0` (`sha256:PENDIENTE`) |
+| Archivos del widget y de la academia | `tasuke-widget.js` y `tasuke-academy.js`, cada uno con su `.sha384` y su `.map`, adjuntos a la GitHub Release `v0.42.0` |
+
 ## 0.41.0 — 2026-12-27
 
 Publicada desde la etiqueta `v0.41.0` (commit `dde27db9`). Las referencias de las imágenes y del chart están en

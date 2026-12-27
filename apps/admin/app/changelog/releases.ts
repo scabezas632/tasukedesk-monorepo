@@ -8,6 +8,47 @@ import type { ChangelogRelease } from '../utils/changelog';
 
 export const RELEASES: readonly ChangelogRelease[] = [
   {
+    version: '0.42.0',
+    date: '2026-12-27',
+    changes: [
+      {
+        title: { es: 'Tu monitoreo prepara el aviso', en: 'Your monitoring prepares the notice' },
+        text: {
+          es: 'En Shirase, el administrador de la organización puede conectar New Relic, Datadog, Grafana, Alertmanager u otra herramienta. Cuando algo falla, el incidente espera en «Por revisar» con sus componentes y un texto listo para corregir. Tú dices si está «Con problemas» o «Caído» y decides si se publica: una alerta nunca publica ni cierra nada.',
+          en: 'In Shirase, the administrator of the organization can connect New Relic, Datadog, Grafana, Alertmanager or another tool. When something fails, the incident waits in “To review” with its components and a text ready to correct. You say whether it has problems or is down, and decide whether it is published: an alert never publishes or closes anything.',
+        },
+      },
+      {
+        title: { es: 'Entérate apenas llega una alerta', en: 'Know as soon as an alert arrives' },
+        text: {
+          es: 'Quien publica recibe un aviso con sonido en el panel, estés en Desk, Dojo o Shirase, y también en la campana. Si activaste los mensajes directos de Slack, te llega ahí. En el teléfono, ese borrador se revisa en una sola pantalla.',
+          en: 'Whoever publishes gets a notice with a sound in the panel, be it in Desk, Dojo or Shirase, and in the bell too. If you turned on the direct messages of Slack, it reaches you there. On a phone, that draft is reviewed in a single screen.',
+        },
+      },
+      {
+        title: { es: 'Una falla, un solo incidente', en: 'One failure, a single incident' },
+        text: {
+          es: 'Las alertas que siguen se suman al incidente abierto. Si una trae otro componente, la página lo sugiere y tú lo agregas o lo ignoras. Y si la misma falla llegó como varios borradores, puedes juntarlos en uno o sumarlos a un incidente publicado.',
+          en: 'The alerts that follow join the open incident. When one brings another component, the page suggests it and you add it or ignore it. And when the same failure arrived as several drafts, you can join them in one or add them to a published incident.',
+        },
+      },
+      {
+        title: { es: 'Cuando todo se recupera', en: 'When everything recovers' },
+        text: {
+          es: 'Un incidente publicado te sugiere pasar a «En observación» cuando se recuperan todas sus alertas. Un borrador que nadie publicó se descarta solo al día siguiente. Todo borrador descartado queda guardado en «Descartados», con quién lo hizo y cuándo.',
+          en: 'A published incident suggests moving to “Monitoring” once all its alerts have recovered. A draft that nobody published is discarded by itself the next day. Every discarded draft is kept in “Discarded”, with who did it and when.',
+        },
+      },
+      {
+        title: { es: 'Los textos largos ya no tapan un botón', en: 'Long texts no longer cover a button' },
+        text: {
+          es: 'En una lista donde se eligen varias opciones, como la de la encuesta de satisfacción, un texto largo quedaba escrito sobre lo que tenía al lado. Ahora se corta donde termina la lista.',
+          en: 'In a list where several options are chosen, as the one of the satisfaction survey, a long text was written over what stood beside it. Now it is cut where the list ends.',
+        },
+      },
+    ],
+  },
+  {
     version: '0.41.0',
     date: '2026-12-27',
     changes: [
