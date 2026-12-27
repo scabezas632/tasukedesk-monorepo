@@ -71,6 +71,30 @@ describe('who it affects', () => {
     expect(rows(wrapper)).toHaveLength(1);
   });
 
+  it('keeps the list when more of it could not be read, and asks again', async () => {
+    pages[FIRST] = page({ total: 2, items: [person('c1', 'Ana Rojas')], nextCursor: 'abc' });
+    pages[`${FIRST}&cursor=abc`] = new Error('down');
+    const wrapper = await make();
+    await click(wrapper, 'affected-more');
+    expect(rows(wrapper)).toHaveLength(1);
+    pages[`${FIRST}&cursor=abc`] = page({ total: 2, items: [person('c2', 'Beto')] });
+    await click(wrapper, 'affected-more');
+    expect(rows(wrapper)).toHaveLength(2);
+  });
+
+  it('says what it read when it was opened last, however late an earlier answer comes', async () => {
+    let answer: (late: BulletinAffectedContactPage) => void = () => undefined;
+    api.mockImplementationOnce(() => new Promise<BulletinAffectedContactPage>((resolve) => (answer = resolve)));
+    const wrapper = await make();
+    await wrapper.setProps({ open: false });
+    pages[FIRST] = page({ total: 1, items: [person('c1', 'Ana Rojas')] });
+    await wrapper.setProps({ open: true });
+    await flushPromises();
+    answer(page({ others: 9 }));
+    await flushPromises();
+    expect(rows(wrapper)).toHaveLength(1);
+  });
+
   it.each([
     [2, 'Y 2 personas más, que no son clientes de un producto donde atiendes.'],
     [1, 'Y 1 persona más, que no es cliente de un producto donde atiendes.'],

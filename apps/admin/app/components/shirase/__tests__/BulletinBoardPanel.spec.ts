@@ -142,6 +142,12 @@ describe('the people an incident affects', () => {
     expect(card(1).get('dl dt').text()).toBe('persona afectada');
   });
 
+  // A phone has no room at the right: the styles show the one or the other.
+  it('says it again in the line of the last update, for a phone', () => {
+    expect(card(23).get('.open__meta').text()).toMatch(/^Última actualización .+\. 23 personas afectadas$/);
+    expect(card(1).get('.open__meta').text()).toMatch(/\. 1 persona afectada$/);
+  });
+
   it.each([0, null])('says nothing with %s', (affectedCount) => {
     expect(card(affectedCount).find('dl').exists()).toBe(false);
     expect(card(affectedCount).text()).not.toContain('afectada');

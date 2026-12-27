@@ -211,7 +211,10 @@ const draftLine = (draft: BulletinSummary): string =>
               {{ bulletin.lastUpdate.text }}
             </p>
             <p class="cfg-muted open__meta">
-              {{ lastUpdate(bulletin) }}
+              {{ lastUpdate(bulletin) }}<span
+                v-if="bulletin.affectedCount"
+                class="open__counted"
+              >. {{ t('shirase.bulletins.affected.count', { count: bulletin.affectedCount }, bulletin.affectedCount) }}</span>
             </p>
             <dl
               v-if="bulletin.affectedCount"
@@ -387,7 +390,7 @@ const draftLine = (draft: BulletinSummary): string =>
   gap: var(--space-2);
 }
 
-/* The figures stand at the right of what the card says, under its first line; on a phone they are one more line, where they are written. */
+/* The figures stand at the right of what the card says, under its first line; a phone has them in the line of the last update instead. */
 .open--counted {
   grid-template-columns: minmax(0, 1fr) auto;
   column-gap: var(--space-5);
@@ -407,6 +410,10 @@ const draftLine = (draft: BulletinSummary): string =>
   display: flex;
   gap: var(--space-5);
   margin: 0;
+}
+
+.open__counted {
+  display: none;
 }
 
 /* The term comes first in the page and the number is drawn first. */
@@ -608,23 +615,11 @@ const draftLine = (draft: BulletinSummary): string =>
   }
 
   .open > .open__figures {
-    grid-area: auto;
-    grid-column: 1;
-    flex-wrap: wrap;
-    gap: var(--space-3);
+    display: none;
   }
 
-  .open__figure {
-    flex-direction: row-reverse;
-    align-items: baseline;
-    gap: var(--space-1);
-  }
-
-  .open__figure dd {
-    font-family: inherit;
-    font-size: var(--text-sm);
-    font-weight: 400;
-    color: var(--color-ink-muted);
+  .open__counted {
+    display: inline;
   }
 }
 </style>

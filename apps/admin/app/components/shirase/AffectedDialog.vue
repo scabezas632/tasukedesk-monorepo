@@ -10,7 +10,7 @@ import UiDialog from '../ui/UiDialog.vue';
 import UiNotice from '../ui/UiNotice.vue';
 
 /**
- * ADR-0173 §2: who said «Me pasa lo mismo», read each time it opens. The API names only the contacts known in a product where the caller is help desk, so each one has a page in Desk
+ * ADR-0173 §10: who said «Me pasa lo mismo», read each time it opens. The API names only the contacts known in a product where the caller is help desk, so each one has a page in Desk
  * to go to; the others are only counted. `total` is of those the caller may see, in every page.
  */
 const props = defineProps<{ open: boolean; bulletinId: string; closed: boolean; now: number }>();
