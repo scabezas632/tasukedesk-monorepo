@@ -64,7 +64,7 @@ const inTurn = (a: CustomerBulletin, b: CustomerBulletin): number =>
 /**
  * ADR-0173 §2, §3, §4: the bulletins a customer sees in their widget, with those closed in the last 24 hours. The customers of a system must never read those of another: a
  * bulletin comes only when the widget of the token shows one of its components, and it names only those. One for some companies comes only to a contact that Tasuke has in one of
- * them, whatever the token or the request says. A maintenance comes from the day that was chosen on.
+ * them (ADR-0032), whatever the request says. A maintenance comes from the day that was chosen on.
  */
 export class ListCustomerBulletins {
   constructor(private readonly deps: CustomerBulletinDeps) {}

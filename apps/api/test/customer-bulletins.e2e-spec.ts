@@ -1,4 +1,4 @@
-import { customerBulletinListSchema } from '@tasuke/contracts';
+import { customerBulletinListSchema, meSchema } from '@tasuke/contracts';
 import type { BulletinAudience, ComponentWidgetRef, CustomerBulletin } from '@tasuke/contracts';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { configurationWorld } from './support/configuration-world.js';
@@ -69,6 +69,32 @@ describe('bulletins for the customers: GET /v1/me/bulletins', () => {
     expect(customerBulletinListSchema.parse((await w.as(w.http.get(`${path}?companyId=${north}`), others[0]!).expect(200)).body).items).toHaveLength(1);
     const body = JSON.stringify((await w.as(w.http.get(path), await person('ana', { company: 'Norte' })).expect(200)).body);
     for (const secret of [north, south, 'audience', 'compan']) expect(body, secret).not.toContain(secret);
+  });
+
+  // ADR-0032: the claim that the product signs and whoever administers the product change the company of a contact, and the bulletins follow it, open or closed.
+  it('follows the company of the contact, and who a bulletin is for, at each reading', async () => {
+    const [north, south] = [(await post('/v1/companies', { name: 'Norte' })).id, (await post('/v1/companies', { name: 'Sur' })).id];
+    const login = await system('iBuilder', { kind: 'PRODUCT', id: w.productA });
+    const id = await publish(await draftFor({ kind: 'SOME', companyIds: [north] }, 'Aviso', login));
+    const ana = (claims: object = {}) => w.customer({ sub: 'ana', email: 'ana@example.test', ...claims });
+    expect(await titles(await ana())).toEqual([]);
+    expect(await titles(await ana({ company: 'Norte' }))).toEqual(['Aviso']);
+    expect(await titles(await ana({ company: 'Sur' }))).toEqual([]);
+
+    const contact = meSchema.parse((await w.as(w.http.get('/v1/me'), await ana()).expect(200)).body).id;
+    const administrator = await world.productAdminOf(w.productA);
+    const link = (companyId: string | null) => w.as(w.http.put(`/v1/products/${w.productA}/contacts/${contact}/company`), administrator).send({ companyId }).expect(204);
+    const isFor = (expectedVersion: number, companyId: string) =>
+      w.as(w.http.put(`/v1/bulletins/${id}`), world.owner).send({ expectedVersion, kind: 'INCIDENT', title: 'Aviso', components: [{ componentId: login, impact: 'DOWN' }], audience: { kind: 'SOME', companyIds: [companyId] } }).expect(200);
+    await isFor(2, south);
+    expect(await titles(await ana())).toEqual(['Aviso']);
+    await link(null);
+    expect(await titles(await ana())).toEqual([]);
+    await isFor(3, north);
+    await post(`/v1/bulletins/${id}/updates`, { expectedVersion: 4, stage: 'RESOLVED', text: 'Ya funciona.' }, 200);
+    expect(await titles(await ana())).toEqual([]);
+    await link(north);
+    expect(await titles(await ana())).toEqual(['Aviso']);
   });
 
   it('shows the updates newest first and what was corrected as edited, and keeps it once resolved', async () => {

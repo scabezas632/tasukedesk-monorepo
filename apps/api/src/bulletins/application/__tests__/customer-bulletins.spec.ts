@@ -105,7 +105,7 @@ describe('what a customer sees of the bulletins (ADR-0173 §3, §4)', () => {
     await incident('Norte y Sur', [[login, 'DOWN']], forOnly(SOUTH, NORTH));
     const customer = throughGroup(IBUILDER.id);
     expect(await titles(customer)).toEqual(['Para todas']);
-    // What the token says of a company changes nothing: it is the one Tasuke has, at each reading.
+    // The scope of the token changes nothing: the company is the one Tasuke has, at each reading.
     expect(await titles({ ...customer, companyScope: true })).toEqual(['Para todas']);
     companies.ofContact.set(customer.contactId, SOUTH);
     expect(await titles(customer)).toEqual(['Norte y Sur', 'Para todas']);
