@@ -5,7 +5,7 @@ import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
-import { BulletinClosedError, BulletinIncompleteError, BulletinNotPublishedError, BulletinPublishedError, BulletinUpdateNotFoundError, InvalidBulletinDataError } from '../bulletin.errors.js';
+import { BulletinClosedError, BulletinDiscardedError, BulletinIncompleteError, BulletinNotPublishedError, BulletinPublishedError, BulletinUpdateNotFoundError, InvalidBulletinDataError } from '../bulletin.errors.js';
 import { Bulletin } from '../bulletin.js';
 import type { Audience } from '../audience.js';
 import type { IncidentDraftInput, Nameable } from '../bulletin.js';
@@ -60,9 +60,30 @@ describe('a draft of an incident (ADR-0173 §2)', () => {
     expect(drafted().changeDraft({ ...input, ...patch }, names).unwrapErr()).toEqual(new InvalidBulletinDataError(field));
   });
 
-  it('is discarded only while it is a draft', () => {
-    expect(drafted().mayBeDiscarded().isOk()).toBe(true);
-    expect(published().mayBeDiscarded().unwrapErr()).toBeInstanceOf(BulletinPublishedError);
+  it('is discarded only while it is a draft, and stays as it was, with who did it and when', () => {
+    const bulletin = drafted();
+    const before = bulletin.toSnapshot();
+    bulletin.discard(ctx()).unwrap();
+    expect(bulletin.toSnapshot()).toEqual({ ...before, discarded: { at: clock.now(), by: actor.agentId } });
+    expect(events(bulletin)).toEqual([]);
+    expect(published().discard(ctx()).unwrapErr()).toBeInstanceOf(BulletinPublishedError);
+  });
+
+  it('is discarded by nobody when no person did it', () => {
+    const bulletin = drafted();
+    bulletin.discard(contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'recovered' } })).unwrap();
+    expect(bulletin.toSnapshot().discarded).toEqual({ at: clock.now(), by: null });
+  });
+
+  it('is over once it is discarded: it is not changed, published nor discarded again', () => {
+    const bulletin = drafted();
+    bulletin.discard(ctx()).unwrap();
+    const kept = bulletin.toSnapshot();
+    for (const refused of [bulletin.changeDraft(input, known), bulletin.publish(known.component, ctx()), bulletin.discard(ctx())]) expect(refused.unwrapErr()).toBeInstanceOf(BulletinDiscardedError);
+    expect(bulletin.post({ stage: 'IDENTIFIED', text: 'x' }, ctx()).unwrapErr()).toBeInstanceOf(BulletinNotPublishedError);
+    expect(bulletin.toSnapshot()).toEqual(kept);
+    expect(Bulletin.fromSnapshot(kept).toSnapshot()).toEqual(kept);
+    expect(() => Bulletin.fromSnapshot({ ...published().toSnapshot(), discarded: kept.discarded })).toThrow('discarded');
   });
 });
 

@@ -22,7 +22,7 @@ import { CLOCK, DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
 import { TicketStoreModule } from '../ticketing/ticket-store.module.js';
 import { ForgetAffected, ListAffectedCustomers, MarkAffected } from './application/affected-customers.js';
 import type { ForgetAffectedDeps } from './application/affected-customers.js';
-import { GetBulletin, ListBulletinCompanies, ListBulletins, ListClosedBulletins } from './application/bulletin-reading.js';
+import { GetBulletin, ListBulletinCompanies, ListBulletins, ListPastBulletins } from './application/bulletin-reading.js';
 import type { BulletinReadingDeps } from './application/bulletin-reading.js';
 import { ChangeBulletin, ChangeBulletinDraft, CorrectBulletinUpdate, CreateBulletinDraft, DiscardBulletinDraft, PostBulletinUpdate, PublishBulletin } from './application/bulletin-writing.js';
 import type { BulletinWritingDeps } from './application/bulletin-writing.js';
@@ -152,7 +152,7 @@ class BulletinsHandlerRegistration implements OnModuleInit {
     },
     ...[GetServiceCatalog, CreateComponentGroup, UpdateComponentGroup, DeleteComponentGroup, ReorderComponentGroups].map((type) => useCase<unknown>(type)),
     ...[CreateServiceComponent, UpdateServiceComponent, DeleteServiceComponent, ReorderServiceComponents, ForgetWidget].map((type) => useCase<unknown>(type)),
-    ...[ListBulletins, ListClosedBulletins, GetBulletin, CreateBulletinDraft, ChangeBulletinDraft, DiscardBulletinDraft].map((type) => bulletinUseCase<unknown>(type)),
+    ...[ListBulletins, ListPastBulletins, GetBulletin, CreateBulletinDraft, ChangeBulletinDraft, DiscardBulletinDraft].map((type) => bulletinUseCase<unknown>(type)),
     ...[PublishBulletin, PostBulletinUpdate, CorrectBulletinUpdate, ChangeBulletin, ListBulletinCompanies, ListAffectedCustomers, ForgetAffected].map((type) => bulletinUseCase<unknown>(type)),
     {
       provide: ListCustomerBulletins,

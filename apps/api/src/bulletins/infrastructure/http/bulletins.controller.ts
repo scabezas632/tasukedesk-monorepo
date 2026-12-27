@@ -42,9 +42,10 @@ import { ApiOk } from '../../../shared/infrastructure/http/openapi/api-ok.decora
 import { ApiProblems } from '../../../shared/infrastructure/http/openapi/api-problems.decorator.js';
 import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
 import { ListAffectedCustomers } from '../../application/affected-customers.js';
-import { GetBulletin, ListBulletinCompanies, ListBulletins, ListClosedBulletins } from '../../application/bulletin-reading.js';
+import { GetBulletin, ListBulletinCompanies, ListBulletins, ListPastBulletins } from '../../application/bulletin-reading.js';
 import type { BulletinRow, BulletinUpdateView } from '../../application/bulletin-reading.js';
 import { ChangeBulletin, ChangeBulletinDraft, CorrectBulletinUpdate, CreateBulletinDraft, DiscardBulletinDraft, PostBulletinUpdate, PublishBulletin } from '../../application/bulletin-writing.js';
+import type { PastBulletins } from '../../application/ports/bulletin.reader.js';
 import type { BulletinDraftInput } from '../../domain/bulletin.js';
 import type { Schedule } from '../../domain/schedule.js';
 
@@ -59,7 +60,7 @@ const instant = (text: string | null): Date | null => (text === null ? null : ne
 const scheduleOf = ({ startsAt, endsAt, visibleFrom }: BulletinSchedule): Schedule => ({ startsAt: instant(startsAt), endsAt: instant(endsAt), visibleFrom: instant(visibleFrom) });
 
 const updateOf = ({ at, editedAt, ...update }: BulletinUpdateView): BulletinUpdate => ({ ...update, at: at.toISOString(), editedAt: written(editedAt) });
-const commonOf = ({ components, startedAt, schedule, createdAt, publishedAt, closedAt, ...rest }: Omit<BulletinRow, 'companyCount' | 'lastUpdate'>) => ({
+const commonOf = ({ components, startedAt, schedule, createdAt, publishedAt, closedAt, discarded, ...rest }: Omit<BulletinRow, 'companyCount' | 'lastUpdate'>) => ({
   ...rest,
   components: [...components],
   startedAt: written(startedAt),
@@ -67,6 +68,7 @@ const commonOf = ({ components, startedAt, schedule, createdAt, publishedAt, clo
   createdAt: createdAt.toISOString(),
   publishedAt: written(publishedAt),
   closedAt: written(closedAt),
+  discarded: discarded === null ? null : { at: discarded.at.toISOString(), by: discarded.by },
 });
 const summaryOf = ({ companyCount, lastUpdate, ...row }: BulletinRow): BulletinSummary => ({ ...commonOf(row), companyCount, lastUpdate: lastUpdate === null ? null : updateOf(lastUpdate) });
 const draftOf = (draft: CreateBulletinRequest): BulletinDraftInput =>
@@ -74,14 +76,14 @@ const draftOf = (draft: CreateBulletinRequest): BulletinDraftInput =>
 
 /**
  * The bulletins of Shirase over HTTP for the agents (ADR-0173 §2, §9): an adapter that translates a request into a command with an identified actor (golden rule 3). The use
- * case decides who may (golden rule 9). What a customer reads has its own routes: nothing here is for them. `closed` and `companies` are declared before `:id`.
+ * case decides who may (golden rule 9). What a customer reads has its own routes: nothing here is for them. `closed`, `discarded` and `companies` are declared before `:id`.
  */
 @Controller({ path: 'bulletins', version: '1' })
 @UseGuards(AgentAuthGuard)
 export class BulletinsController {
   constructor(
     private readonly listBulletins: ListBulletins,
-    private readonly listClosed: ListClosedBulletins,
+    private readonly listPast: ListPastBulletins,
     private readonly getBulletin: GetBulletin,
     private readonly createDraft: CreateBulletinDraft,
     private readonly changeDraft: ChangeBulletinDraft,
@@ -94,22 +96,29 @@ export class BulletinsController {
     private readonly listAffected: ListAffectedCustomers,
   ) {}
 
-  /** The open bulletins and the drafts, newest first, and how many are closed: for any role in Desk, a Publicador and the administrator of the organization. */
+  /** The open bulletins and the drafts, newest first, and how many are closed and discarded: for any role in Desk, a Publicador and the administrator of the organization. */
   @Get()
   @ApiOk(bulletinBoardSchema)
   @ApiProblems(401, 403, 500)
   async board(@CurrentActor() actor: AgentActorRef): Promise<BulletinBoard> {
-    const { open, drafts, closedCount } = orProblem(await this.listBulletins.execute({ actor }));
-    return { open: open.map(summaryOf), drafts: drafts.map(summaryOf), closedCount };
+    const { open, drafts, ...counts } = orProblem(await this.listBulletins.execute({ actor }));
+    return { open: open.map(summaryOf), drafts: drafts.map(summaryOf), ...counts };
   }
 
   /** The closed bulletins, newest first, a page at a time. */
   @Get('closed')
   @ApiOk(bulletinPageSchema)
   @ApiProblems(401, 403, 422, 500)
-  async closed(@Query({ schema: bulletinPageQuerySchema }) query: BulletinPageQuery, @CurrentActor() actor: AgentActorRef): Promise<BulletinPage> {
-    const { items, nextCursor } = orProblem(await this.listClosed.execute({ actor, ...query }));
-    return { items: items.map(summaryOf), nextCursor };
+  closed(@Query({ schema: bulletinPageQuerySchema }) query: BulletinPageQuery, @CurrentActor() actor: AgentActorRef): Promise<BulletinPage> {
+    return this.pastPage(actor, 'CLOSED', query);
+  }
+
+  /** The drafts that nobody published and were discarded, newest first, a page at a time: as they were, with who discarded each one and when. */
+  @Get('discarded')
+  @ApiOk(bulletinPageSchema)
+  @ApiProblems(401, 403, 422, 500)
+  discarded(@Query({ schema: bulletinPageQuerySchema }) query: BulletinPageQuery, @CurrentActor() actor: AgentActorRef): Promise<BulletinPage> {
+    return this.pastPage(actor, 'DISCARDED', query);
   }
 
   /** The companies a bulletin may be for, by their name only, newest first, a page at a time: for whoever writes one. */
@@ -163,7 +172,7 @@ export class BulletinsController {
     return { ...page, items: items.map(({ at, ...contact }) => ({ ...contact, at: at.toISOString() })) };
   }
 
-  /** Replaces the draft. 409 `BULLETIN_PUBLISHED` once it is published, `CONCURRENT_MODIFICATION` when somebody changed it since `expectedVersion`. */
+  /** Replaces the draft. 409 `BULLETIN_PUBLISHED` once it is published, `BULLETIN_DISCARDED` once it is discarded, `CONCURRENT_MODIFICATION` when somebody changed it since `expectedVersion`. */
   @Put(':id/draft')
   @ApiOk(bulletinSavedSchema)
   @ApiProblems(401, 403, 404, 409, 422, 500)
@@ -172,10 +181,10 @@ export class BulletinsController {
     return orProblem(await this.changeDraft.execute({ actor, bulletinId: path.id, version: expectedVersion, draft: draftOf(draft) }));
   }
 
-  /** Deletes a draft. What was published is never deleted: it is corrected or closed. */
+  /** Takes a draft out of the way: it stays in the history as it was. What was published is never discarded: it is corrected or closed. */
   @Post(':id/discard')
   @HttpCode(204)
-  @ApiNoContent({ description: 'The draft was deleted' })
+  @ApiNoContent({ description: 'The draft was discarded' })
   @ApiProblems(401, 403, 404, 409, 422, 500)
   async discard(@Param({ schema: bulletinPath }) path: BulletinPath, @Body({ schema: changeBulletinRequestSchema }) body: ChangeBulletinRequest, @CurrentActor() actor: AgentActorRef): Promise<void> {
     orProblem(await this.discardDraft.execute({ actor, bulletinId: path.id, version: body.expectedVersion }));
@@ -215,5 +224,10 @@ export class BulletinsController {
   @ApiProblems(401, 403, 404, 409, 422, 500)
   async correct(@Param({ schema: updatePath }) path: UpdatePath, @Body({ schema: correctBulletinUpdateRequestSchema }) body: CorrectBulletinUpdateRequest, @CurrentActor() actor: AgentActorRef): Promise<BulletinSaved> {
     return orProblem(await this.correctUpdate.execute({ actor, bulletinId: path.id, updateId: path.updateId, version: body.expectedVersion, text: body.text }));
+  }
+
+  private async pastPage(actor: AgentActorRef, state: PastBulletins, query: BulletinPageQuery): Promise<BulletinPage> {
+    const { items, nextCursor } = orProblem(await this.listPast.execute({ actor, state, ...query }));
+    return { items: items.map(summaryOf), nextCursor };
   }
 }

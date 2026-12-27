@@ -893,10 +893,10 @@ rutas están en [04](04-casos-de-uso.md).
   guarda ese, no `ALL`. Si se elimina el único widget elegido, no se ve en ninguno.
 - **Solo el administrador de la organización los define.** Los ve quien tenga un rol en Desk y el Publicador.
 - Un grupo con componentes no se elimina.
-- **Un componente que nombra algún comunicado se archiva al eliminarlo**, también si es un borrador o uno cerrado. Deja de
-  ofrecerse y de contar para los límites, su nombre queda libre y los comunicados que lo nombran lo siguen mostrando a los
-  mismos clientes. Eliminarlo y nombrarlo en un comunicado al mismo tiempo no se cruzan (`findToName`). Un grupo al que solo le
-  quedan archivados se archiva con ellos al eliminarlo.
+- **Un componente que nombra algún comunicado se archiva al eliminarlo**, también si es un borrador, uno descartado o uno cerrado.
+  Deja de ofrecerse y de contar para los límites, su nombre queda libre y los comunicados que lo nombran lo siguen mostrando a
+  los mismos clientes. Eliminarlo y nombrarlo en un comunicado al mismo tiempo no se cruzan (`findToName`). Un grupo al que solo
+  le quedan archivados se archiva con ellos al eliminarlo.
 - **Su estado sale de los comunicados abiertos** (`ComponentState`), del más leve al peor: `OPERATIONAL`, `MAINTENANCE` («En
   mantención», mientras su mantención está «En curso»), `DEGRADED` («Con problemas») y `DOWN` («Caído»). Una mantención
   «Programada» no lo cambia. El de un grupo es el peor de los suyos. `OPERATIONAL` significa sin problemas informados, no medido.
@@ -910,8 +910,10 @@ rutas están en [04](04-casos-de-uso.md).
 
 - **`Bulletin`** es un agregado por comunicado, con sus actualizaciones adentro (hasta 200). El tipo se puede cambiar mientras es
   un borrador; una vez publicado, no. Solo un incidente dice «Con problemas» o «Caído» de cada componente.
-- **Nace como borrador**, que solo ve el panel. Solo el título es obligatorio, y se puede cambiar o descartar, que lo elimina.
-  Una organización guarda hasta 100 borradores. Los comunicados abiertos no tienen tope: se leen siempre todos.
+- **Nace como borrador**, que solo ve el panel. Solo el título es obligatorio, y se puede cambiar o descartar. Una organización
+  guarda hasta 100 borradores. Los comunicados abiertos no tienen tope: se leen siempre todos.
+- **Un borrador descartado queda en el historial** como estaba, con quién lo descartó y cuándo (`discarded`). No se cambia, no se
+  publica ni se descarta de nuevo (`BULLETIN_DISCARDED`), y ningún cliente lo ve. No es un evento: nadie de afuera supo de él.
 - **Publicar pide un componente vigente y el primer mensaje,** que queda como primera actualización. Un incidente sin hora de
   inicio toma la de publicación; una futura se rechaza. Una mantención pide además su inicio y su fin, y que no haya terminado.
 - **Cada actualización** lleva una etapa y un texto, y se suma a las anteriores. Las etapas van en cualquier orden, también hacia
@@ -1373,6 +1375,7 @@ Decisiones donde los documentos no decían. Ninguna cambia un ADR vigente, salvo
 | Cuándo es una mantención y desde cuándo se ve | `Bulletin.schedule` (`startsAt`, `endsAt`, `visibleFrom`) |
 | A quién le llega un comunicado (todas las empresas, solo algunas) | `Bulletin.audience` (`ALL`, `SOME`) |
 | Actualización de un comunicado | `BulletinUpdate`; corregida, `editedAt` |
+| Borrador descartado (de un comunicado) | `Bulletin.discarded`; `DiscardBulletinDraft` |
 | «Me pasa lo mismo» (lo dice un cliente de un incidente) | `MarkAffected`; `affectedBy` en el contacto, `affectedTotal` en el comunicado |
 | Vincular un ticket a un comunicado | `ChangeTicketBulletin`; `Ticket.bulletinId`, evento `ticketing.ticket-bulletin-changed` |
 | Con problemas / Caído (un componente en un incidente) | `ComponentImpact` (`DEGRADED`, `DOWN`) |

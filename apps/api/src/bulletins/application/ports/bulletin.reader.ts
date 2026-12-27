@@ -1,5 +1,8 @@
 import type { BulletinSnapshot } from '../../domain/bulletin.js';
 
+/** What is over: told to the customers until it was closed, or a draft that nobody published and was discarded. */
+export type PastBulletins = 'CLOSED' | 'DISCARDED';
+
 /**
  * The bulletins of the organization, newest first. Those of a list carry only the last of their `updates`: a long incident weighs no more than a short one. No reading of the
  * open ones leaves any out: it would tell the customers that nothing happens.
@@ -9,11 +12,11 @@ export interface BulletinReader {
   open(): Promise<readonly BulletinSnapshot[]>;
   /** The open ones with every update, for the customers. */
   openInFull(): Promise<readonly BulletinSnapshot[]>;
-  /** Up to `MAX_BULLETIN_DRAFTS`. */
+  /** Neither published nor discarded: up to `MAX_BULLETIN_DRAFTS`. */
   drafts(): Promise<readonly BulletinSnapshot[]>;
   /** With every update, for the customers. */
   closedSince(since: Date): Promise<readonly BulletinSnapshot[]>;
   /** Of their updates, the last one. `after`: the id of the last row of the page before. */
-  closedPage(page: { readonly limit: number; readonly after?: string }): Promise<readonly BulletinSnapshot[]>;
-  countClosed(): Promise<number>;
+  pastPage(which: PastBulletins, page: { readonly limit: number; readonly after?: string }): Promise<readonly BulletinSnapshot[]>;
+  countPast(which: PastBulletins): Promise<number>;
 }

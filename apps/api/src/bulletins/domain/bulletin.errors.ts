@@ -46,6 +46,14 @@ export class BulletinPublishedError extends DomainError {
   }
 }
 
+/** What is only for a draft that nobody discarded: one that was stays in the history as it was. */
+export class BulletinDiscardedError extends DomainError {
+  readonly code = 'BULLETIN_DISCARDED';
+  constructor() {
+    super('The draft was discarded');
+  }
+}
+
 /** What is only for a published one. */
 export class BulletinNotPublishedError extends DomainError {
   readonly code = 'BULLETIN_NOT_PUBLISHED';

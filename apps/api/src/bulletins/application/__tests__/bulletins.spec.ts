@@ -13,11 +13,11 @@ import { inTenant, OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../test/supp
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { ConcurrencyError, InvalidListQueryError } from '../../../shared/kernel/domain-error.js';
-import { BulletinDraftLimitReachedError, BulletinNotAllowedError, BulletinNotFoundError, BulletinPublishedError, InvalidBulletinDataError } from '../../domain/bulletin.errors.js';
+import { BulletinDiscardedError, BulletinDraftLimitReachedError, BulletinNotAllowedError, BulletinNotFoundError, BulletinPublishedError, InvalidBulletinDataError } from '../../domain/bulletin.errors.js';
 import type { IncidentDraftInput, MaintenanceDraftInput } from '../../domain/bulletin.js';
 import { ChangeBulletinDraft, ChangeBulletin, CorrectBulletinUpdate, CreateBulletinDraft, DiscardBulletinDraft, PostBulletinUpdate, PublishBulletin } from '../bulletin-writing.js';
 import type { BulletinWritingDeps } from '../bulletin-writing.js';
-import { GetBulletin, ListBulletinCompanies, ListBulletins, ListClosedBulletins } from '../bulletin-reading.js';
+import { GetBulletin, ListBulletinCompanies, ListBulletins, ListPastBulletins } from '../bulletin-reading.js';
 import type { BulletinReadingDeps } from '../bulletin-reading.js';
 import { BulletinPolicy } from '../bulletin.policy.js';
 import { GetServiceCatalog } from '../get-service-catalog.js';
@@ -102,7 +102,7 @@ describe('the bulletins of an organization (ADR-0173 §2, §3, §9)', () => {
     const allowed = async (answers: Array<Promise<{ isErr(): boolean; unwrapErr(): unknown }>>) =>
       (await Promise.all(answers)).map((answer) => !(answer.isErr() && answer.unwrapErr() instanceof BulletinNotAllowedError));
     return {
-      read: await allowed([new ListBulletins(deps).execute({ actor }), new ListClosedBulletins(deps).execute({ actor }), new GetBulletin(deps).execute(target)]),
+      read: await allowed([new ListBulletins(deps).execute({ actor }), new ListPastBulletins(deps).execute({ actor, state: 'CLOSED' }), new ListPastBulletins(deps).execute({ actor, state: 'DISCARDED' }), new GetBulletin(deps).execute(target)]),
       draft: await allowed([new ListBulletinCompanies(deps).execute({ actor }), new CreateBulletinDraft(deps).execute({ actor, draft: draft() }), new ChangeBulletinDraft(deps).execute({ ...target, draft: draft() }), new DiscardBulletinDraft(deps).execute(target)]),
       publish: await allowed([
         new PublishBulletin(deps).execute(target),
@@ -125,7 +125,7 @@ describe('the bulletins of an organization (ADR-0173 §2, §3, §9)', () => {
     ['customer', contact, [false, false, false]],
     ['API key', service, [false, false, false]],
   ] as const)('lets a %s do its part only', async (_, actor, [read, write, tell]) => {
-    expect(await verdicts(actor)).toEqual({ read: Array(3).fill(read), draft: Array(4).fill(write), publish: Array(4).fill(tell) });
+    expect(await verdicts(actor)).toEqual({ read: Array(4).fill(read), draft: Array(4).fill(write), publish: Array(4).fill(tell) });
   });
 
   it('takes a draft from an agent to the customers by the hand of a Publicador', async () => {
@@ -148,14 +148,26 @@ describe('the bulletins of an organization (ADR-0173 §2, §3, §9)', () => {
   it('discards a draft, never what was published, and finds nothing of another organization', async () => {
     const discard = (bulletinId: string, version: number) => new DiscardBulletinDraft(deps).execute({ actor: publisher, bulletinId, version });
     const [gone, kept] = [await create(), await publish()];
-    expect((await discard(gone, 1)).isOk()).toBe(true);
-    expect((await discard(gone, 1)).unwrapErr()).toBeInstanceOf(BulletinNotFoundError);
+    expect((await discard(gone, 1)).unwrap()).toEqual({ version: 2 });
+    expect([(await discard(gone, 1)).unwrapErr(), (await discard(gone, 2)).unwrapErr()]).toEqual([expect.any(ConcurrencyError), expect.any(BulletinDiscardedError)]);
     expect((await discard(kept, 2)).unwrapErr()).toBeInstanceOf(BulletinPublishedError);
     expect((await discard('not-an-id', 1)).unwrapErr()).toBeInstanceOf(BulletinNotFoundError);
     await inTenant(OTHER_TENANT_ID, async () => {
       const other = agent({ tenantId: OTHER_TENANT_ID, tenantAdmin: true });
       expect((await new GetBulletin(deps).execute({ actor: other, bulletinId: kept })).unwrapErr()).toBeInstanceOf(BulletinNotFoundError);
     });
+  });
+
+  it('keeps in the history what was discarded, with who did it and when, and counts it apart from the closed', async () => {
+    const [gone, closed] = [await create(), await publish()];
+    (await resolve(closed)).unwrap();
+    clock.advance({ seconds: 60 });
+    (await new DiscardBulletinDraft(deps).execute({ actor: publisher, bulletinId: gone, version: 1 })).unwrap();
+    const discarded = { at: clock.now(), by: { agentId: AUTHOR, displayName: 'Ada' } };
+    expect((await new ListBulletins(deps).execute({ actor: publisher })).unwrap()).toMatchObject({ open: [], drafts: [], closedCount: 1, discardedCount: 1 });
+    const page = async (state: 'CLOSED' | 'DISCARDED') => (await new ListPastBulletins(deps).execute({ actor: publisher, state })).unwrap().items.map((row) => [row.id, row.discarded]);
+    expect([await page('CLOSED'), await page('DISCARDED')]).toEqual([[[closed, null]], [[gone, discarded]]]);
+    expect(await get(gone)).toMatchObject({ title: 'No se puede ingresar', draftText: 'Estamos revisando.', publishedAt: null, discarded });
   });
 
   it('keeps up to 100 drafts, and one more once another is discarded or published', async () => {
@@ -177,7 +189,7 @@ describe('the bulletins of an organization (ADR-0173 §2, §3, §9)', () => {
     expect(await get(id)).toEqual({
       id, version: 2, kind: 'INCIDENT', title: 'No se puede ingresar', stage: 'INVESTIGATING',
       components: [{ id: login, name: 'Ingreso', groupName: 'iBuilder', impact: 'DOWN', archived: false }, { id: upload, name: 'Documentos', groupName: 'iBuilder', impact: 'DEGRADED', archived: false }],
-      companies: null, startedAt: at, schedule: null, createdAt: at, createdBy: ada, publishedAt: at, closedAt: null, affectedCount: 0, canSeeAffected: false, linkedTicketCount: 0, linkedProducts: [], draftText: null,
+      companies: null, startedAt: at, schedule: null, createdAt: at, createdBy: ada, publishedAt: at, closedAt: null, discarded: null, affectedCount: 0, canSeeAffected: false, linkedTicketCount: 0, linkedProducts: [], draftText: null,
       updates: [{ id: expect.any(String) as string, stage: 'INVESTIGATING', text: 'Estamos revisando.', at, author: ada, editedAt: null }],
       widgets: [
         { kind: 'PRODUCT', id: DESK, name: 'Mesa de Ayuda', products: ['Mesa de Ayuda'], componentIds: [login, upload] },
@@ -221,7 +233,7 @@ describe('the bulletins of an organization (ADR-0173 §2, §3, §9)', () => {
     for (const actor of [publisher, inDesk('VIEWER')]) {
       const { open, drafts } = (await new ListBulletins(deps).execute({ actor })).unwrap();
       expect([...open, ...drafts].map((b) => [b.id, b.linkedTicketCount])).toEqual([[planned, 0], [incident, 7], [sketch, null]]);
-      expect((await new ListClosedBulletins(deps).execute({ actor })).unwrap().items.map((b) => b.linkedTicketCount)).toEqual([2]);
+      expect((await new ListPastBulletins(deps).execute({ actor, state: 'CLOSED' })).unwrap().items.map((b) => b.linkedTicketCount)).toEqual([2]);
     }
     expect([(await get(incident)).linkedTicketCount, (await get(sketch)).linkedTicketCount]).toEqual([7, null]);
   });
@@ -254,10 +266,10 @@ describe('the bulletins of an organization (ADR-0173 §2, §3, §9)', () => {
     const list = (await new ListBulletins(deps).execute({ actor: inDesk('VIEWER') })).unwrap();
     expect([list.open.map((b) => b.id), list.drafts.map((b) => [b.id, b.stage, b.lastUpdate]), list.closedCount]).toEqual([[open], [[sketch, 'INVESTIGATING', null]], 3]);
     expect(list.open[0]).toMatchObject({ components: [{ name: 'Ingreso', groupName: 'iBuilder' }], lastUpdate: { text: 'Estamos revisando.', author: { displayName: 'Ada' } } });
-    const page = async (cursor?: string) => (await new ListClosedBulletins(deps).execute({ actor: publisher, limit: 2, cursor })).unwrap();
+    const page = async (cursor?: string) => (await new ListPastBulletins(deps).execute({ actor: publisher, state: 'CLOSED', limit: 2, cursor })).unwrap();
     const newest = await page();
     expect([newest.items.map((b) => b.id), (await page(newest.nextCursor!)).items.map((b) => b.id), (await page(newest.nextCursor!)).nextCursor]).toEqual([[third, second], [first], null]);
-    expect((await new ListClosedBulletins(deps).execute({ actor: publisher, cursor: 'nope' })).unwrapErr()).toEqual(new InvalidListQueryError('cursor'));
+    expect((await new ListPastBulletins(deps).execute({ actor: publisher, state: 'CLOSED', cursor: 'nope' })).unwrapErr()).toEqual(new InvalidListQueryError('cursor'));
   });
 
   it('takes the state of each component, and the worst for its group, from the open published ones only', async () => {

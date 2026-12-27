@@ -184,7 +184,18 @@ describe('incidents and maintenances through the app: /v1/bulletins', () => {
     await send(`${open}/updates`, { expectedVersion: 2, stage: 'RESOLVED', text: 'Listo' });
     expect(await code(`${open}/updates`, { expectedVersion: 3, ...update }, 409)).toBe('BULLETIN_CLOSED');
     await send(`${sketch}/discard`, { expectedVersion: 1 }, 204);
-    expect((await board()).drafts).toEqual([]);
+    expect(await code(`${sketch}/discard`, { expectedVersion: 2 }, 409)).toBe('BULLETIN_DISCARDED');
+  });
+
+  it('keeps a discarded draft in the history as it was, out of the reach of the customers', async () => {
+    const id = await create(publisher);
+    await send(`${id}/discard`, { expectedVersion: 1 }, 204);
+    expect(await board()).toMatchObject({ open: [], drafts: [], closedCount: 0, discardedCount: 1 });
+    const page = async (which: string) => bulletinPageSchema.parse((await w.as(w.http.get(`${bulletins}/${which}`), publisher).expect(200)).body).items;
+    const discarded = { at: w.clock.now().toISOString(), by: { agentId: expect.any(String) as string, displayName: 'Publisher' } };
+    expect([await page('closed'), await page('discarded')]).toEqual([[], [expect.objectContaining({ id, publishedAt: null, lastUpdate: null, discarded })]]);
+    expect(await read(id)).toMatchObject({ version: 2, draftText: draft().text, discarded });
+    expect((await loginState())?.state).toBe('OPERATIONAL');
   });
 
   it('lets each role do its part only', async () => {

@@ -1096,6 +1096,7 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   // ADR-0173 §2: B's bulletins, a draft or a published one, are not there for A, and neither B's component nor its company can be named by a bulletin of A.
   'GET /v1/bulletins': () => [probe('attacker', 'GET', '/v1/bulletins', 200)],
   'GET /v1/bulletins/closed': () => [probe('attacker', 'GET', '/v1/bulletins/closed', 200)],
+  'GET /v1/bulletins/discarded': () => [probe('attacker', 'GET', '/v1/bulletins/discarded', 200)],
   'GET /v1/bulletins/companies': (a) => [answering(probe('attacker', 'GET', '/v1/bulletins/companies', 200), { items: [{ id: a.companyId, name: `Canary Company ${a.label}` }], nextCursor: null })],
   'POST /v1/bulletins': (a, b) => [hijackedBulletin(b.serviceComponentId), hijackedBulletin(a.serviceComponentId, b.companyId)].map((body) => probe('attacker', 'POST', '/v1/bulletins', UNKNOWN_REFERENCE, body)),
   'GET /v1/bulletins/{id}': (_, b) => [b.bulletinId, b.bulletinDraftId].map((id) => probe('attacker', 'GET', `/v1/bulletins/${id}`, NOT_FOUND)),

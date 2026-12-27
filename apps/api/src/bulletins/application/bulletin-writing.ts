@@ -130,13 +130,8 @@ export class ChangeBulletinDraft {
 export class DiscardBulletinDraft {
   constructor(private readonly deps: BulletinWritingDeps) {}
 
-  async execute(command: ChangeCommand) {
-    const allowed = this.deps.policy.mayDraft(command.actor);
-    if (allowed.isErr()) return allowed;
-    const loaded = await load(this.deps, command);
-    if (loaded.isErr()) return loaded;
-    const discarded = loaded.unwrap().mayBeDiscarded();
-    return discarded.isErr() ? discarded : this.deps.bulletins.discard(loaded.unwrap());
+  execute(command: ChangeCommand) {
+    return change(this.deps, command, 'mayDraft', (bulletin, ctx) => bulletin.discard(ctx));
   }
 }
 

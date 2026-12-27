@@ -1,4 +1,4 @@
-import { BulletinClosedError, BulletinDraftLimitReachedError, BulletinIncompleteError, BulletinNotAllowedError, BulletinNotAnIncidentError, BulletinNotFoundError, BulletinNotPublishedError, BulletinPublishedError, BulletinUpdateLimitReachedError, BulletinUpdateNotFoundError, InvalidBulletinDataError } from '../../../bulletins/domain/bulletin.errors.js';
+import { BulletinClosedError, BulletinDiscardedError, BulletinDraftLimitReachedError, BulletinIncompleteError, BulletinNotAllowedError, BulletinNotAnIncidentError, BulletinNotFoundError, BulletinNotPublishedError, BulletinPublishedError, BulletinUpdateLimitReachedError, BulletinUpdateNotFoundError, InvalidBulletinDataError } from '../../../bulletins/domain/bulletin.errors.js';
 import {
   InvalidMonitoredServiceDataError,
   InvalidMonitoringConnectionDataError,
@@ -928,6 +928,7 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [BulletinNotFoundError, 404, 'Bulletin not found'],
   [BulletinUpdateNotFoundError, 404, 'Bulletin update not found'],
   [BulletinPublishedError, 409, 'Bulletin already published'],
+  [BulletinDiscardedError, 409, 'Bulletin draft discarded'],
   [BulletinNotPublishedError, 409, 'Bulletin not published'],
   [BulletinClosedError, 409, 'Bulletin closed'],
   [BulletinNotAnIncidentError, 409, 'Bulletin not an incident'],

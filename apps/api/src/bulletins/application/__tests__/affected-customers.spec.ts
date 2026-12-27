@@ -17,7 +17,7 @@ import { Err } from '../../../shared/kernel/result.js';
 import { BulletinClosedError, BulletinNotAllowedError, BulletinNotAnIncidentError, BulletinNotFoundError } from '../../domain/bulletin.errors.js';
 import type { BulletinDraftInput, BulletinStage } from '../../domain/bulletin.js';
 import { FORGET_AFFECTED_TASK, ForgetAffected, ListAffectedCustomers, MarkAffected } from '../affected-customers.js';
-import { GetBulletin, ListBulletins, ListClosedBulletins } from '../bulletin-reading.js';
+import { GetBulletin, ListBulletins, ListPastBulletins } from '../bulletin-reading.js';
 import type { BulletinReadingDeps } from '../bulletin-reading.js';
 import { CorrectBulletinUpdate, CreateBulletinDraft, PostBulletinUpdate, PublishBulletin } from '../bulletin-writing.js';
 import type { BulletinWritingDeps } from '../bulletin-writing.js';
@@ -148,7 +148,7 @@ describe('the customers an incident happens to', () => {
       const counted = (rows: ReadonlyArray<{ readonly id: string; readonly affectedCount: number | null }>) => rows.map((row) => [row.id, row.affectedCount]);
       expect(counted(board.open)).toEqual([[expect.any(String), null], [open, 3], [quiet, 0]]);
       expect(board.drafts.map((row) => row.affectedCount)).toEqual([null]);
-      expect(counted((await new ListClosedBulletins(deps).execute({ actor: viewer })).unwrap().items)).toEqual([[closed, 1]]);
+      expect(counted((await new ListPastBulletins(deps).execute({ actor: viewer, state: 'CLOSED' })).unwrap().items)).toEqual([[closed, 1]]);
       expect([(await read(open, viewer)).affectedCount, (await read(board.drafts[0]!.id)).affectedCount]).toEqual([3, null]);
     });
   });

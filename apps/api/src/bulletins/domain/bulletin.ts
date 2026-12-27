@@ -9,6 +9,7 @@ import { copyAudience, MAX_AUDIENCE_COMPANIES, sameAudience } from './audience.j
 import type { Audience } from './audience.js';
 import {
   BulletinClosedError,
+  BulletinDiscardedError,
   BulletinIncompleteError,
   BulletinNotPublishedError,
   BulletinPublishedError,
@@ -70,7 +71,7 @@ export interface BulletinSnapshot {
   readonly startedAt: Date | null;
   /** Only of a maintenance, with both of its hours once it is published. */
   readonly schedule: Schedule | null;
-  /** The first message, while it is not published. */
+  /** The first message, while it is not published: of a discarded one too. */
   readonly draft: { readonly stage: BulletinStage; readonly text: string } | null;
   /** In the order they were published. */
   readonly updates: readonly BulletinUpdateSnapshot[];
@@ -80,6 +81,8 @@ export interface BulletinSnapshot {
   readonly closedAt: Date | null;
   /** How many customers said that it happens to them too, once it was forgotten who they are: `null` until then, when they are counted, and always of a maintenance. */
   readonly affectedTotal: number | null;
+  /** When a draft was discarded and by whom: `null`, by nobody. It stays as it was (ADR-0173 §6). */
+  readonly discarded: { readonly at: Date; readonly by: string | null } | null;
 }
 
 interface Described {
@@ -184,10 +187,11 @@ const copy = (s: BulletinSnapshot): BulletinSnapshot => ({
   schedule: copySchedule(s.schedule),
   draft: s.draft === null ? null : { ...s.draft },
   updates: s.updates.map((u) => ({ ...u })),
+  discarded: s.discarded === null ? null : { ...s.discarded },
 });
 
 /** A stored document that does not satisfy this is corruption, never a business outcome: loading it throws. The message names the rule and nothing of the data. */
-function assertSnapshotInvariants({ kind, components, startedAt, schedule, draft, updates, publishedAt, closedAt, affectedTotal }: BulletinSnapshot): void {
+function assertSnapshotInvariants({ kind, components, startedAt, schedule, draft, updates, publishedAt, closedAt, affectedTotal, discarded }: BulletinSnapshot): void {
   const broken = (rule: string): never => {
     throw new Error(`The bulletin snapshot breaks its invariants: ${rule}`);
   };
@@ -199,6 +203,7 @@ function assertSnapshotInvariants({ kind, components, startedAt, schedule, draft
   if ([...updates, ...(draft === null ? [] : [draft])].some(({ stage }) => !STAGES[kind].includes(stage))) broken('a stage of the other kind');
   if (publishedAt !== null && schedule !== null && (schedule.startsAt === null || schedule.endsAt === null)) broken('a published maintenance without its hours');
   if (affectedTotal !== null && (!incident || closedAt === null)) broken('the final number of affected customers of what is not a closed incident');
+  if (discarded !== null && draft === null) broken('discarded, and it is no draft');
 }
 
 /**
@@ -212,9 +217,9 @@ export function isShown({ schedule, updates, publishedAt, closedAt }: Pick<Bulle
 }
 
 /**
- * An incident or a maintenance told to the customers (ADR-0173 §2). It is born a draft, which only the panel sees; once published every update adds to the others and nothing is
- * taken back: a mistake is corrected, marked as edited, or the bulletin is closed, which its last stage does. No hour changes its stage: somebody says it. Events carry ids, stages
- * and the hours of a maintenance only.
+ * An incident or a maintenance told to the customers (ADR-0173 §2). It is born a draft, which only the panel sees and may be discarded; once published every update adds to the
+ * others and nothing is taken back: a mistake is corrected, marked as edited, or the bulletin is closed, which its last stage does. No hour changes its stage: somebody says it.
+ * Events carry ids, stages and the hours of a maintenance only.
  */
 export class Bulletin extends AggregateRoot<string> {
   private constructor(private state: BulletinSnapshot) {
@@ -225,7 +230,7 @@ export class Bulletin extends AggregateRoot<string> {
     const parsed = parseDraft(input, known);
     if (parsed.isErr()) return parsed;
     const author = actorSummary(ctx.actor).id;
-    return Ok(new Bulletin({ id: ctx.nextId(), version: 0, ...parsed.unwrap(), updates: [], createdBy: author, createdAt: ctx.now, publishedAt: null, closedAt: null, affectedTotal: null }));
+    return Ok(new Bulletin({ id: ctx.nextId(), version: 0, ...parsed.unwrap(), updates: [], createdBy: author, createdAt: ctx.now, publishedAt: null, closedAt: null, affectedTotal: null, discarded: null }));
   }
 
   static fromSnapshot(snapshot: BulletinSnapshot): Bulletin {
@@ -269,21 +274,28 @@ export class Bulletin extends AggregateRoot<string> {
     if (this.forgetsAffectedAt !== null) this.state = { ...this.state, affectedTotal: total };
   }
 
-  changeDraft(input: BulletinDraftInput, known: Nameable): Result<void, InvalidBulletinDataError | BulletinPublishedError> {
-    if (this.state.draft === null) return Err(new BulletinPublishedError());
+  changeDraft(input: BulletinDraftInput, known: Nameable): Result<void, InvalidBulletinDataError | BulletinPublishedError | BulletinDiscardedError> {
+    const draft = this.assertDraft();
+    if (draft.isErr()) return draft;
     const parsed = parseDraft(input, this.keeping(known));
     if (parsed.isErr()) return parsed;
     this.state = { ...this.state, ...parsed.unwrap() };
     return Ok(undefined);
   }
 
-  mayBeDiscarded(): Result<void, BulletinPublishedError> {
-    return this.state.draft === null ? Err(new BulletinPublishedError()) : Ok(undefined);
+  /** It was not worth telling. Nobody changes it any more, and no event says it: no customer ever saw it (ADR-0173 §9). */
+  discard(ctx: DomainContext): Result<void, BulletinPublishedError | BulletinDiscardedError> {
+    const draft = this.assertDraft();
+    if (draft.isErr()) return draft;
+    this.state = { ...this.state, discarded: { at: ctx.now, by: ctx.actor.type === 'AGENT' ? ctx.actor.agentId : null } };
+    return Ok(undefined);
   }
 
-  publish(known: Nameable['component'], ctx: DomainContext): Result<void, InvalidBulletinDataError | BulletinIncompleteError | BulletinPublishedError> {
-    const { draft, components, audience, kind, schedule } = this.state;
-    if (draft === null) return Err(new BulletinPublishedError());
+  publish(known: Nameable['component'], ctx: DomainContext): Result<void, InvalidBulletinDataError | BulletinIncompleteError | BulletinPublishedError | BulletinDiscardedError> {
+    const waiting = this.assertDraft();
+    if (waiting.isErr()) return waiting;
+    const draft = waiting.unwrap();
+    const { components, audience, kind, schedule } = this.state;
     const lacks = { components: components.length === 0, text: draft.text === '', audience: isForNobody(audience), startsAt: schedule?.startsAt === null, endsAt: schedule?.endsAt === null };
     const missing = (Object.keys(lacks) as (keyof typeof lacks)[]).filter((field) => lacks[field]);
     if (missing.length > 0) return Err(new BulletinIncompleteError(missing));
@@ -343,6 +355,12 @@ export class Bulletin extends AggregateRoot<string> {
     this.state = { ...state, ...next };
     this.emit(BULLETIN_CHANGED, this.facts(), ctx);
     return Ok(undefined);
+  }
+
+  private assertDraft(): Result<NonNullable<BulletinSnapshot['draft']>, BulletinPublishedError | BulletinDiscardedError> {
+    const { draft, discarded } = this.state;
+    if (draft === null) return Err(new BulletinPublishedError());
+    return discarded === null ? Ok(draft) : Err(new BulletinDiscardedError());
   }
 
   private assertOpen(): Result<void, BulletinNotPublishedError | BulletinClosedError> {

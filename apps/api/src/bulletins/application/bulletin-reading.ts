@@ -19,7 +19,7 @@ import type { BulletinCustomers } from './ports/bulletin-customers.js';
 import type { BulletinHelpDesk } from './ports/bulletin-help-desk.js';
 import type { BulletinProducts } from './ports/bulletin-products.js';
 import type { BulletinTickets, LinkedProductTickets } from './ports/bulletin-tickets.js';
-import type { BulletinReader } from './ports/bulletin.reader.js';
+import type { BulletinReader, PastBulletins } from './ports/bulletin.reader.js';
 import type { BulletinWidget, WidgetDirectory } from './ports/widget.directory.js';
 
 export interface BulletinReadingDeps {
@@ -75,6 +75,8 @@ export interface BulletinRow {
   /** `null`: a draft, which only the panel sees. */
   readonly publishedAt: Date | null;
   readonly closedAt: Date | null;
+  /** When a draft was discarded and by whom (`null`: by nobody); `null` of what was not. */
+  readonly discarded: { readonly at: Date; readonly by: BulletinPerson | null } | null;
   /** How many customers said «Me pasa lo mismo»; `null` of what nobody can say it of: a draft and a maintenance. */
   readonly affectedCount: number | null;
   /** How many tickets are linked to it (§5), for whoever reads it: which ones, only Desk says, to who sees them (§9). `null` in a draft. */
@@ -103,6 +105,7 @@ export interface BulletinListView {
   readonly open: readonly BulletinRow[];
   readonly drafts: readonly BulletinRow[];
   readonly closedCount: number;
+  readonly discardedCount: number;
 }
 
 type Asking = { readonly actor: ActorRef };
@@ -120,7 +123,7 @@ class BulletinNames {
   ) {}
 
   static async of(deps: BulletinReadingDeps, tenantId: string, bulletins: readonly BulletinSnapshot[]): Promise<BulletinNames> {
-    const agentIds = new Set(bulletins.flatMap((b) => [b.createdBy, ...b.updates.map((u) => u.authorId)]));
+    const agentIds = new Set(bulletins.flatMap((b) => [b.createdBy, ...b.updates.map((u) => u.authorId), ...(b.discarded?.by == null ? [] : [b.discarded.by])]));
     const counted = bulletins.filter(isCounted).map((b) => b.id);
     const published = bulletins.filter((b) => b.publishedAt !== null).map((b) => b.id);
     const [catalog, people, affected, linked] = await Promise.all([
@@ -152,7 +155,7 @@ class BulletinNames {
     };
   }
 
-  private common({ id, version, kind, title, startedAt, schedule, createdAt, createdBy, publishedAt, closedAt, ...rest }: BulletinSnapshot): Omit<BulletinRow, 'companyCount' | 'lastUpdate'> {
+  private common({ id, version, kind, title, startedAt, schedule, createdAt, createdBy, publishedAt, closedAt, discarded, ...rest }: BulletinSnapshot): Omit<BulletinRow, 'companyCount' | 'lastUpdate'> {
     const { stage } = (rest.updates.at(-1) ?? rest.draft) as { readonly stage: BulletinStage };
     const components = rest.components.flatMap(({ componentId, impact }) => {
       const named = this.catalog.describe(componentId);
@@ -160,7 +163,11 @@ class BulletinNames {
     });
     const affectedCount = kind === 'MAINTENANCE' || publishedAt === null ? null : (rest.affectedTotal ?? this.affected.get(id) ?? 0);
     const linkedTicketCount = publishedAt === null ? null : (this.linked.get(id) ?? 0);
-    return { id, version, kind, title, stage, components, startedAt, schedule, createdAt, createdBy: this.person(createdBy), publishedAt, closedAt, affectedCount, linkedTicketCount };
+    return {
+      ...{ id, version, kind, title, stage, components, startedAt, schedule, createdAt, publishedAt, closedAt, affectedCount, linkedTicketCount },
+      createdBy: this.person(createdBy),
+      discarded: discarded === null ? null : { at: discarded.at, by: discarded.by === null ? null : this.person(discarded.by) },
+    };
   }
 
   private update({ authorId, ...update }: BulletinUpdateSnapshot): BulletinUpdateView {
@@ -172,29 +179,31 @@ class BulletinNames {
   }
 }
 
-/** ADR-0173 §9: what any role in Desk reads of the bulletins, drafts included. The closed ones are only counted: they have their own pages. */
+/** ADR-0173 §9: what any role in Desk reads of the bulletins, drafts included. The closed and the discarded ones are only counted: they have their own pages. */
 export class ListBulletins {
   constructor(private readonly deps: BulletinReadingDeps) {}
 
   async execute({ actor }: Asking): Promise<Result<BulletinListView, BulletinNotAllowedError>> {
     const allowed = this.deps.policy.mayRead(actor);
     if (allowed.isErr()) return allowed;
-    const [open, drafts, closedCount] = await Promise.all([this.deps.reader.open(), this.deps.reader.drafts(), this.deps.reader.countClosed()]);
+    const { reader } = this.deps;
+    const [open, drafts, closedCount, discardedCount] = await Promise.all([reader.open(), reader.drafts(), reader.countPast('CLOSED'), reader.countPast('DISCARDED')]);
     const names = await BulletinNames.of(this.deps, actor.tenantId, [...open, ...drafts]);
-    return Ok({ open: open.map((b) => names.row(b)), drafts: drafts.map((b) => names.row(b)), closedCount });
+    return Ok({ open: open.map((b) => names.row(b)), drafts: drafts.map((b) => names.row(b)), closedCount, discardedCount });
   }
 }
 
-export class ListClosedBulletins {
+/** What is over, the published ones or the discarded drafts, a page at a time. */
+export class ListPastBulletins {
   constructor(private readonly deps: BulletinReadingDeps) {}
 
-  async execute({ actor, ...page }: Asking & PageQuery): Promise<Result<{ readonly items: readonly BulletinRow[]; readonly nextCursor: string | null }, BulletinNotAllowedError | InvalidListQueryError>> {
+  async execute({ actor, state, ...page }: Asking & PageQuery & { readonly state: PastBulletins }): Promise<Result<{ readonly items: readonly BulletinRow[]; readonly nextCursor: string | null }, BulletinNotAllowedError | InvalidListQueryError>> {
     const allowed = this.deps.policy.mayRead(actor);
     if (allowed.isErr()) return allowed;
     const bounds = pageBounds(page);
     if (!bounds.ok) return Err(new InvalidListQueryError(bounds.field));
     const { limit, after } = bounds;
-    const { items, nextCursor } = pageOf(await this.deps.reader.closedPage({ limit: limit + 1, ...(after === undefined ? {} : { after }) }), limit);
+    const { items, nextCursor } = pageOf(await this.deps.reader.pastPage(state, { limit: limit + 1, ...(after === undefined ? {} : { after }) }), limit);
     const names = await BulletinNames.of(this.deps, actor.tenantId, items);
     return Ok({ items: items.map((b) => names.row(b)), nextCursor });
   }

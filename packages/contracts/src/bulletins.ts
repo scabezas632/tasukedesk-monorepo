@@ -131,9 +131,11 @@ const bulletinFields = {
   schedule: bulletinScheduleSchema.nullable(),
   createdAt: instant,
   createdBy: bulletinPersonSchema,
-  /** `null`: a draft, which no customer sees. */
+  /** `null`: a draft, or one that was discarded, which no customer sees. */
   publishedAt: instant.nullable(),
   closedAt: instant.nullable(),
+  /** ADR-0173 §6: a draft that nobody published and was discarded stays in the history, as it was. `by`: `null` when nobody did it. `null` in any other bulletin. */
+  discarded: z.object({ at: instant, by: bulletinPersonSchema.nullable() }).nullable(),
   /** ADR-0173 §4: how many customers said that an incident happens to them too; `null` in a draft and in a maintenance. */
   affectedCount: z.int().nullable(),
   /** ADR-0173 §5: how many tickets are linked to it, of every product and without the discarded ones; `null` in a draft. Which ones they are, only Desk says (`GET /v1/tickets?bulletinId=`). */
@@ -144,13 +146,15 @@ const bulletinFields = {
 export const bulletinSummarySchema = z.object({ ...bulletinFields, companyCount: z.int().nullable(), lastUpdate: bulletinUpdateSchema.nullable() }).meta({ id: 'BulletinSummary' });
 export type BulletinSummary = z.infer<typeof bulletinSummarySchema>;
 
-/** `GET /v1/bulletins`: the open ones and the drafts, newest first, and how many are closed. */
-export const bulletinBoardSchema = z.object({ open: z.array(bulletinSummarySchema), drafts: z.array(bulletinSummarySchema), closedCount: z.int() }).meta({ id: 'BulletinBoard' });
+/** `GET /v1/bulletins`: the open ones and the drafts, newest first, and how many are closed and how many drafts were discarded. */
+export const bulletinBoardSchema = z
+  .object({ open: z.array(bulletinSummarySchema), drafts: z.array(bulletinSummarySchema), closedCount: z.int(), discardedCount: z.int() })
+  .meta({ id: 'BulletinBoard' });
 export type BulletinBoard = z.infer<typeof bulletinBoardSchema>;
 
 export const bulletinPageSchema = z.object({ items: z.array(bulletinSummarySchema), nextCursor: z.string().nullable() }).meta({ id: 'BulletinPage' });
 export type BulletinPage = z.infer<typeof bulletinPageSchema>;
-/** The page of `GET /v1/bulletins/closed`, `GET /v1/bulletins/companies` and `GET /v1/bulletins/:id/affected-contacts`. */
+/** The page of `GET /v1/bulletins/closed`, `GET /v1/bulletins/discarded`, `GET /v1/bulletins/companies` and `GET /v1/bulletins/:id/affected-contacts`. */
 export const bulletinPageQuerySchema = z.strictObject({ limit: pageLimitSchema, cursor: pageCursorSchema });
 export type BulletinPageQuery = z.infer<typeof bulletinPageQuerySchema>;
 

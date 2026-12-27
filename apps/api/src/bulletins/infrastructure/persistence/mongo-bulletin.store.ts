@@ -1,10 +1,10 @@
 import type { AggregateWriter } from '../../../shared/infrastructure/persistence/aggregate-writer.js';
 import type { TenantScopedCollection } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
-import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
-import { Err, None, Ok, Some } from '../../../shared/kernel/result.js';
+import type { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
+import { None, Some } from '../../../shared/kernel/result.js';
 import type { Option, Result } from '../../../shared/kernel/result.js';
-import type { BulletinReader } from '../../application/ports/bulletin.reader.js';
+import type { BulletinReader, PastBulletins } from '../../application/ports/bulletin.reader.js';
 import { Bulletin } from '../../domain/bulletin.js';
 import type { BulletinSnapshot } from '../../domain/bulletin.js';
 import type { BulletinRepository } from '../../domain/bulletin.repository.js';
@@ -26,9 +26,13 @@ const snapshotOf = (doc: BulletinDoc): BulletinSnapshot => ({
   publishedAt: doc.publishedAt,
   closedAt: doc.closedAt,
   affectedTotal: doc.affectedTotal ?? null,
+  discarded: doc.discarded === undefined || doc.discarded === null ? null : { at: doc.discarded.at, by: doc.discarded.by === null ? null : fromBinary(doc.discarded.by) },
 });
 
-const stateOf = ({ publishedAt, closedAt }: BulletinSnapshot): BulletinState => (publishedAt === null ? 'DRAFT' : closedAt === null ? 'OPEN' : 'CLOSED');
+const stateOf = ({ publishedAt, closedAt, discarded }: BulletinSnapshot): BulletinState => {
+  if (publishedAt === null) return discarded === null ? 'DRAFT' : 'DISCARDED';
+  return closedAt === null ? 'OPEN' : 'CLOSED';
+};
 
 const documentOf = (s: BulletinSnapshot): Omit<BulletinDoc, 'version' | 'tenantId'> => ({
   _id: toBinary(s.id),
@@ -46,10 +50,12 @@ const documentOf = (s: BulletinSnapshot): Omit<BulletinDoc, 'version' | 'tenantI
   publishedAt: s.publishedAt,
   closedAt: s.closedAt,
   affectedTotal: s.affectedTotal,
+  discarded: s.discarded === null ? null : { at: s.discarded.at, by: s.discarded.by === null ? null : toBinary(s.discarded.by) },
 });
 
 const FIELDS: Record<Exclude<keyof BulletinDoc, '_id' | 'tenantId' | 'updates'>, 1> = {
   version: 1, state: 1, kind: 1, title: 1, components: 1, audience: 1, startedAt: 1, schedule: 1, draft: 1, createdBy: 1, createdAt: 1, publishedAt: 1, closedAt: 1, affectedTotal: 1,
+  discarded: 1,
 };
 /** What a list reads: the whole bulletin, with the last of its updates. */
 const LISTED = { ...FIELDS, updates: { $slice: -1 } };
@@ -68,12 +74,6 @@ export class MongoBulletinStore implements BulletinRepository, BulletinReader {
 
   async save(bulletin: Bulletin): Promise<Result<void, ConcurrencyError>> {
     return await this.writer.saveAggregate(this.bulletins, bulletin, { aggregateType: 'Bulletin', document: documentOf(bulletin.toSnapshot()) });
-  }
-
-  async discard(bulletin: Bulletin): Promise<Result<void, ConcurrencyError>> {
-    // Only while it is the draft that was read: one published meanwhile stays.
-    const { deletedCount } = await this.bulletins.deleteOne({ _id: toBinary(bulletin.id), version: bulletin.version, state: 'DRAFT' });
-    return deletedCount === 0 ? Err(new ConcurrencyError('Bulletin', bulletin.id)) : Ok(undefined);
   }
 
   async names(componentId: string): Promise<boolean> {
@@ -100,12 +100,12 @@ export class MongoBulletinStore implements BulletinRepository, BulletinReader {
     return this.newest({ closedAt: { $gte: since } });
   }
 
-  closedPage({ limit, after }: { readonly limit: number; readonly after?: string }): Promise<readonly BulletinSnapshot[]> {
-    return this.newest({ state: 'CLOSED', ...(after === undefined ? {} : { _id: { $lt: toBinary(after) } }) }, { projection: LISTED, limit });
+  pastPage(which: PastBulletins, { limit, after }: { readonly limit: number; readonly after?: string }): Promise<readonly BulletinSnapshot[]> {
+    return this.newest({ state: which, ...(after === undefined ? {} : { _id: { $lt: toBinary(after) } }) }, { projection: LISTED, limit });
   }
 
-  countClosed(): Promise<number> {
-    return this.bulletins.countDocuments({ state: 'CLOSED' });
+  countPast(which: PastBulletins): Promise<number> {
+    return this.bulletins.countDocuments({ state: which });
   }
 
   private async newest(filter: Record<string, unknown>, options: { readonly projection?: typeof LISTED; readonly limit?: number } = {}): Promise<readonly BulletinSnapshot[]> {

@@ -6,7 +6,7 @@ import type { BulletinKind, BulletinStage, ComponentImpact } from '../../domain/
 export const BULLETINS_COLLECTION = 'bulletins';
 
 /** Where a bulletin is, taken from its dates when it is written: what every list asks for. */
-export type BulletinState = 'DRAFT' | 'OPEN' | 'CLOSED';
+export type BulletinState = 'DRAFT' | 'DISCARDED' | 'OPEN' | 'CLOSED';
 
 /** One document per bulletin (ADR-0173 §2), its updates inside: they are read together, and there are 200 at most. */
 export interface BulletinDoc extends VersionedDoc {
@@ -28,6 +28,8 @@ export interface BulletinDoc extends VersionedDoc {
   closedAt: Date | null;
   /** How many customers it happened to, written when who they were is forgotten (ADR-0173 §10); absent on a bulletin stored before it existed. */
   affectedTotal?: number | null;
+  /** Absent on a bulletin stored before a draft could be discarded: then it was deleted. */
+  discarded?: { at: Date; by: Binary | null } | null;
 }
 
 const STAGES = ['INVESTIGATING', 'IDENTIFIED', 'MONITORING', 'RESOLVED', 'SCHEDULED', 'IN_PROGRESS', 'FINISHED'];
@@ -38,7 +40,7 @@ export const BulletinSchema = new Schema<BulletinDoc>(
     _id: { type: Schema.Types.UUID, required: true },
     version: { type: Number, required: true },
     tenantId: { type: Schema.Types.UUID, required: true },
-    state: { type: String, required: true, enum: ['DRAFT', 'OPEN', 'CLOSED'] },
+    state: { type: String, required: true, enum: ['DRAFT', 'DISCARDED', 'OPEN', 'CLOSED'] },
     kind: { type: String, required: true, enum: ['INCIDENT', 'MAINTENANCE'] },
     title: { type: String, required: true },
     components: {
@@ -73,10 +75,11 @@ export const BulletinSchema = new Schema<BulletinDoc>(
     publishedAt: { type: Date, required: false, default: null },
     closedAt: { type: Date, required: false, default: null },
     affectedTotal: { type: Number, required: false, default: null },
+    discarded: { type: new Schema({ at: { type: Date, required: true }, by: { type: Schema.Types.UUID, required: false, default: null } }, { _id: false }), required: false, default: null },
   },
   { collection: BULLETINS_COLLECTION, versionKey: false, timestamps: false },
 );
 
-BulletinSchema.index({ tenantId: 1, state: 1, _id: -1 }); // the open ones, the drafts and the pages of the closed, newest first; and their count
+BulletinSchema.index({ tenantId: 1, state: 1, _id: -1 }); // the open ones, the drafts and the pages of what is over, newest first; and their count
 BulletinSchema.index({ tenantId: 1, closedAt: -1 }); // what was closed in the last hours, for the customers
 BulletinSchema.index({ tenantId: 1, 'components.componentId': 1 }); // whether a component is named by any

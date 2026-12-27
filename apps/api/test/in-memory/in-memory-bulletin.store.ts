@@ -1,4 +1,4 @@
-import type { BulletinReader } from '../../src/bulletins/application/ports/bulletin.reader.js';
+import type { BulletinReader, PastBulletins } from '../../src/bulletins/application/ports/bulletin.reader.js';
 import { Bulletin } from '../../src/bulletins/domain/bulletin.js';
 import type { BulletinSnapshot } from '../../src/bulletins/domain/bulletin.js';
 import type { BulletinRepository } from '../../src/bulletins/domain/bulletin.repository.js';
@@ -8,6 +8,7 @@ import { Err, None, Ok, Some } from '../../src/shared/kernel/result.js';
 import type { Option, Result } from '../../src/shared/kernel/result.js';
 import { TenantRows } from './tenant-rows.js';
 
+const isIn = (which: PastBulletins, row: BulletinSnapshot): boolean => (which === 'CLOSED' ? row.closedAt : row.discarded) !== null;
 const listed = (row: BulletinSnapshot): BulletinSnapshot => ({ ...row, updates: row.updates.slice(-1) });
 
 /** Same contract as the Mongo store: the bulletins of each organization, optimistic concurrency on each of them. */
@@ -28,12 +29,6 @@ export class InMemoryBulletinStore implements BulletinRepository, BulletinReader
     return Promise.resolve(Ok(undefined));
   }
 
-  discard(bulletin: Bulletin): Promise<Result<void, ConcurrencyError>> {
-    if (this.rows.get(bulletin.id)?.version !== bulletin.version) return Promise.resolve(Err(new ConcurrencyError('Bulletin', bulletin.id)));
-    this.rows.delete(bulletin.id);
-    return Promise.resolve(Ok(undefined));
-  }
-
   names(componentId: string): Promise<boolean> {
     return Promise.resolve(this.rows.values().some((row) => row.components.some((c) => c.componentId === componentId)));
   }
@@ -51,19 +46,19 @@ export class InMemoryBulletinStore implements BulletinRepository, BulletinReader
   }
 
   drafts(): Promise<readonly BulletinSnapshot[]> {
-    return Promise.resolve(this.newest((row) => row.publishedAt === null).map(listed));
+    return Promise.resolve(this.newest((row) => row.publishedAt === null && row.discarded === null).map(listed));
   }
 
   closedSince(since: Date): Promise<readonly BulletinSnapshot[]> {
     return Promise.resolve(this.newest((row) => row.closedAt !== null && row.closedAt >= since));
   }
 
-  closedPage({ limit, after }: { readonly limit: number; readonly after?: string }): Promise<readonly BulletinSnapshot[]> {
-    return Promise.resolve(this.newest((row) => row.closedAt !== null && (after === undefined || row.id < after)).slice(0, limit).map(listed));
+  pastPage(which: PastBulletins, { limit, after }: { readonly limit: number; readonly after?: string }): Promise<readonly BulletinSnapshot[]> {
+    return Promise.resolve(this.newest((row) => isIn(which, row) && (after === undefined || row.id < after)).slice(0, limit).map(listed));
   }
 
-  countClosed(): Promise<number> {
-    return Promise.resolve(this.newest((row) => row.closedAt !== null).length);
+  countPast(which: PastBulletins): Promise<number> {
+    return Promise.resolve(this.newest((row) => isIn(which, row)).length);
   }
 
   clear(): void {
