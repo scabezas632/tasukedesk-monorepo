@@ -111,6 +111,13 @@ conteos y códigos; nunca el texto, nombres de archivo ni direcciones.
   registra el resultado.
 - `common_reply_missing` (`commonReplyId`, aviso): una tarea no encontró la respuesta común.
 
+## Comunicados
+
+- `ticket_bulletin_reading_failed` (`bulletinId` y `errorName`, la clase del error; aviso): un cliente abrió una consulta
+  desde un comunicado y no se pudo leer cuáles le muestra su widget
+  ([ADR-0173](../adr/0173-comunicados-y-estado-del-servicio.md) §4). El ticket se abrió igual, sin vínculo, y la mesa de
+  ayuda puede vincularlo a mano. La línea no dice quién escribió ni repite el mensaje del error.
+
 ## Búsqueda de texto
 
 Las líneas de la búsqueda de texto de la bandeja ([ADR-0082](../adr/0082-busqueda-de-texto-en-tickets.md)) llevan el
