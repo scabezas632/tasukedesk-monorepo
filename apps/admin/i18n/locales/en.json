@@ -706,7 +706,9 @@
       "tagsChanged": "Tags updated.",
       "movedToProduct": "Ticket moved: {number} opened in the other product.",
       "splitToProduct": "Ticket split: {number} opened in the other product.",
-      "customFieldsChanged": "Fields saved."
+      "customFieldsChanged": "Fields saved.",
+      "bulletinLinked": "Ticket linked to the bulletin",
+      "bulletinUnlinked": "Ticket removed from the bulletin"
     },
     "company": {
       "title": "Company of {name}",
@@ -8525,6 +8527,23 @@
         "changed": "Bulletin saved",
         "updated": "Update published",
         "corrected": "Update corrected"
+      },
+      "tag": {
+        "name": "Bulletin",
+        "of": "Bulletin of the ticket: {title}"
+      },
+      "choose": {
+        "action": "Link to a bulletin",
+        "other": "Link to another bulletin",
+        "unlink": "Remove from the bulletin",
+        "intro": "Only the open ones are listed.",
+        "note": "The customer receives nothing because of this link.",
+        "submit": "Link",
+        "list": "Open bulletins",
+        "none": "There are no open bulletins.",
+        "noOther": "There is no other open bulletin.",
+        "sinceTime": "Since {time}",
+        "sinceDate": "Since {date}"
       }
     }
   },

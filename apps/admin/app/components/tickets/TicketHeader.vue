@@ -10,6 +10,7 @@ import type { Lookup } from '../../utils/directory';
 import UiButton from '../ui/UiButton.vue';
 import UiIcon from '../ui/UiIcon.vue';
 import DiscardStamp from './DiscardStamp.vue';
+import TicketBulletinTag from './TicketBulletinTag.vue';
 import TicketLinkMarks from './TicketLinkMarks.vue';
 import { ticketLinkMarks } from '../../utils/ticket-links';
 import { ticketCustomer } from '../../utils/ticket-people';
@@ -399,6 +400,11 @@ defineExpose({ settle, settleCopy });
           </dd>
         </div>
       </dl>
+      <TicketBulletinTag
+        v-if="ticket.bulletinId"
+        class="head__bulletin"
+        :bulletin-id="ticket.bulletinId"
+      />
       <ConfigDialog
         :open="removingCopy !== undefined"
         :title="t('tickets.detail.removeFromCopy')"
@@ -479,6 +485,10 @@ defineExpose({ settle, settleCopy });
   border-bottom: 1px solid var(--color-line);
 }
 
+.head__bulletin {
+  justify-self: start;
+}
+
 .head__seal {
   grid-row: 1;
   grid-column: 1;
@@ -498,6 +508,7 @@ defineExpose({ settle, settleCopy });
 
 .head__main {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-2);
   min-width: 0;
   padding-block: var(--space-3);

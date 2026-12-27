@@ -103,3 +103,25 @@ describe('the bulletins of Shirase', () => {
     expect(api.calls).toEqual([]);
   });
 });
+
+// ADR-0173 §5: the link between a ticket and a bulletin, from the ticket.
+describe('the tickets linked to a bulletin', () => {
+  const TICKET = '3d2f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a0b';
+
+  it.each([BULLETIN, null])('links a ticket to %s as the API says it', async (bulletinId) => {
+    api.stub('PUT', `/v1/tickets/${TICKET}/bulletin`, { status: 204 });
+    expect((await mutate(jar, 'PUT', `/api/tickets/${TICKET}/bulletin`, { bulletinId })).status).toBe(204);
+    expect(callTo('PUT', `/v1/tickets/${TICKET}/bulletin`)?.body).toEqual({ bulletinId });
+  });
+
+  it('forwards the refusal, and refuses a malformed request without asking the API', async () => {
+    api.stub('PUT', `/v1/tickets/${TICKET}/bulletin`, { status: 422, code: 'BULLETIN_NOT_AVAILABLE' });
+    const refused = await mutate(jar, 'PUT', `/api/tickets/${TICKET}/bulletin`, { bulletinId: BULLETIN });
+    expect(refused.status).toBe(422);
+    expect(await refused.json()).toMatchObject({ data: { code: 'BULLETIN_NOT_AVAILABLE' } });
+    api.clearCalls();
+    for (const body of [{}, { bulletinId: 'x' }, { bulletinId: BULLETIN, extra: true }]) expect((await mutate(jar, 'PUT', `/api/tickets/${TICKET}/bulletin`, body)).status).toBe(422);
+    expect((await mutate(jar, 'PUT', '/api/tickets/IBU-7/bulletin', { bulletinId: null })).status).toBe(422);
+    expect(api.calls).toHaveLength(0);
+  });
+});

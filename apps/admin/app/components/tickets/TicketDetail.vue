@@ -22,6 +22,7 @@ import UiState from '../ui/UiState.vue';
 import UiNotice from '../ui/UiNotice.vue';
 import UiResizeHandle from '../ui/UiResizeHandle.vue';
 import CompanyLinkDialog from './CompanyLinkDialog.vue';
+import TicketBulletinDialog from './TicketBulletinDialog.vue';
 import TopicDialog from './TopicDialog.vue';
 import TicketTagsDialog from './TicketTagsDialog.vue';
 import NoteComposer from './NoteComposer.vue';
@@ -180,6 +181,21 @@ async function changeTopic(topicId: string): Promise<void> {
   if (done) changingTopic.value = false;
   else topicFailure.value = store.state.failure ?? 'UNKNOWN';
 }
+/** «Vincular a un comunicado» (ADR-0173 §5): the dialog belongs to the ticket it was opened on and keeps the reason of a refusal. */
+const linkingBulletin = ref(false);
+const bulletinFailure = ref<string>();
+const openBulletin = (): void => {
+  bulletinFailure.value = undefined;
+  linkingBulletin.value = true;
+};
+async function linkBulletin(bulletinId: string): Promise<void> {
+  const forTicket = props.ticketId;
+  bulletinFailure.value = undefined;
+  const done = await store.changeBulletin(bulletinId, true);
+  if (forTicket !== props.ticketId) return;
+  if (done) linkingBulletin.value = false;
+  else bulletinFailure.value = store.state.failure ?? 'UNKNOWN';
+}
 /**
  * The tags of the open ticket (ADR-0091 §2): the dialog belongs to the ticket it was opened on and keeps the reason of a refusal; a chip's button takes its tag away at once, and a refusal
  * of that is a toast. A tag created or restored from the dialog reads the product's catalog again (`refreshDirectory`), so it is named.
@@ -247,6 +263,7 @@ watch(
     linkingCompany.value = false;
     changingTopic.value = false;
     changingTags.value = false;
+    linkingBulletin.value = false;
     replyingRelated.value = false;
     countRequest += 1; // an answer still on its way belongs to the ticket before
     otherOpenCount.value = undefined;
@@ -791,6 +808,10 @@ const onTouchEnd = (event: TouchEvent): void => {
         :can-link="canLink"
         :can-relate="canRelate"
         :can-reply-related="canReplyRelated"
+        :can-link-bulletin="canRelate"
+        :can-unlink-bulletin="ownerHelpDesk && ticket.bulletinId !== null"
+        @link-bulletin="openBulletin"
+        @unlink-bulletin="store.changeBulletin(null)"
         @escalate="escalations?.openEscalate()"
         @link="escalations?.openLink()"
         @relate="related?.openRelate()"
@@ -1276,6 +1297,16 @@ const onTouchEnd = (event: TouchEvent): void => {
         :refresh="refreshDirectory"
         @submit="changeTags"
         @close="changingTags = false"
+      />
+      <TicketBulletinDialog
+        :key="`bulletin-${ticketId}`"
+        :open="linkingBulletin"
+        :bulletin-id="ticket.bulletinId"
+        :now="now"
+        :busy="store.state.busy"
+        :error="bulletinFailure"
+        @submit="linkBulletin"
+        @close="linkingBulletin = false"
       />
       <CompanyLinkDialog
         :key="`company-${ticketId}`"

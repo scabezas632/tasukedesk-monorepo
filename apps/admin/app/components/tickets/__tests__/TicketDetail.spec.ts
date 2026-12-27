@@ -18,6 +18,7 @@ import TicketFields from '../TicketFields.vue';
 import { createLookup } from '../../../utils/directory';
 import { fieldOf, textOf, write } from './editor-helpers';
 import { NOW, lookup, stubWorkspace, ticket } from './fixtures';
+import { bulletin as bulletinRead, summary as bulletinSummary } from '../../shirase/__tests__/bulletin-fixtures';
 import { dependency } from '../../internal-requests/__tests__/fixtures';
 
 stubWorkspace();
@@ -33,7 +34,7 @@ interface Call {
 
 let calls: Call[];
 /** What the fake API refuses: set by a test before it acts. */
-let failing: { readonly subject?: Error; readonly ticket?: string; readonly company?: Error; readonly count?: Error; readonly topic?: Error; readonly note?: Error; readonly move?: Error; readonly split?: Error; readonly targets?: Error; readonly customFields?: Error };
+let failing: { readonly subject?: Error; readonly ticket?: string; readonly company?: Error; readonly count?: Error; readonly topic?: Error; readonly note?: Error; readonly move?: Error; readonly split?: Error; readonly targets?: Error; readonly customFields?: Error; readonly bulletin?: Error };
 /** The files the fake API hands back with an undone reply. */
 let undoneFiles: unknown[] | undefined;
 /** How many other open tickets the fake API says the customer has (ADR-0041). */
@@ -107,6 +108,14 @@ function installApi(): void {
     if (match?.[1] !== undefined) return match[1] === failing.ticket ? Promise.reject(new Error('down')) : Promise.resolve({ ...tickets[match[1]], ...changedOnServer[match[1]] });
     if (url.endsWith('/transitions') && openOnServer !== undefined && (options?.body as { confirmOpenDependencies?: boolean }).confirmOpenDependencies !== true) {
       return Promise.reject(Object.assign(new Error('refused'), { data: { data: { code: 'TICKET_HAS_OPEN_DEPENDENCIES', openDependencies: openOnServer } } }));
+    }
+    if (url === '/api/bulletins') return Promise.resolve({ open: [bulletinSummary()], drafts: [], closedCount: 0 });
+    if (url === '/api/bulletins/b1') return Promise.resolve(bulletinRead());
+    if (url.endsWith('/bulletin') && options?.method === 'PUT') {
+      if (failing.bulletin !== undefined) return Promise.reject(failing.bulletin);
+      const id = url.split('/')[3] ?? '';
+      changedOnServer[id] = { ...changedOnServer[id], bulletinId: (options.body as { bulletinId: string | null }).bulletinId };
+      return Promise.resolve(undefined);
     }
     if (url === '/api/products/p/custom-fields') return Promise.resolve(fieldCatalog);
     if (url === '/api/products/p/reply-settings') return (holdLanguage ?? Promise.resolve()).then(() => (customerLanguage instanceof Error ? Promise.reject(customerLanguage) : { customerLanguage }));
@@ -2324,5 +2333,59 @@ describe('the product of the ticket the detail opened', () => {
     await flushPromises();
     expect(wrapper.emitted('opened')).toBeUndefined();
     wrapper.unmount();
+  });
+});
+
+describe('the bulletin of the ticket (ADR-0173 §5)', () => {
+  const choose = async (wrapper: ReturnType<typeof mountDetail>, part: string) => {
+    await wrapper.get('[data-part="more-actions"]').trigger('click');
+    await wrapper.get(`[data-part="${part}"]`).trigger('click');
+    await flushPromises();
+  };
+  const changes = () => calls.filter((call) => call.url.endsWith('/bulletin'));
+  const radio = (wrapper: ReturnType<typeof mountDetail>) => wrapper.get('input[type="radio"][value="b1"]');
+  const submit = async (wrapper: ReturnType<typeof mountDetail>) => {
+    await radio(wrapper).setValue();
+    radio(wrapper).element.closest('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    await flushPromises();
+  };
+
+  it('links it from the menu, and takes the link away with no question asked', async () => {
+    toasts.value = [];
+    const wrapper = mountDetail('tk1');
+    await flushPromises();
+    expect(wrapper.find('[data-part="ticket-bulletin"]').exists()).toBe(false);
+    await choose(wrapper, 'link-bulletin');
+    await submit(wrapper);
+    expect(changes()).toEqual([{ url: '/api/tickets/tk1/bulletin', method: 'PUT', body: { bulletinId: 'b1' } }]);
+    expect(toasts.value.map((toast) => toast.message)).toContain('Ticket vinculado al comunicado');
+    expect(wrapper.find('input[type="radio"][value="b1"]').exists()).toBe(false);
+    expect(wrapper.get('[data-part="ticket-bulletin"]').text()).toContain('No se puede ingresar a iBuilder');
+    await choose(wrapper, 'unlink-bulletin');
+    expect(changes().at(-1)).toMatchObject({ body: { bulletinId: null } });
+    expect(toasts.value.map((toast) => toast.message)).toContain('Ticket quitado del comunicado');
+    expect(wrapper.find('[data-part="ticket-bulletin"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('keeps a refusal in the dialog, and says one of the menu in a toast', async () => {
+    toasts.value = [];
+    failing = { bulletin: Object.assign(new Error('refused'), { data: { data: { code: 'TICKET_NOT_MODIFIABLE' } } }) };
+    changedOnServer = { tk1: { bulletinId: null } };
+    const wrapper = mountDetail('tk1');
+    await flushPromises();
+    await choose(wrapper, 'link-bulletin');
+    await submit(wrapper);
+    expect(toasts.value).toEqual([]);
+    expect(radio(wrapper).element.closest('dialog')!.querySelector('[data-part="error"]')).not.toBeNull();
+    wrapper.unmount();
+
+    changedOnServer = { tk1: { bulletinId: 'b1' } };
+    cache.invalidate('tk1');
+    const linked = mountDetail('tk1');
+    await flushPromises();
+    await choose(linked, 'unlink-bulletin');
+    expect(toasts.value.map((toast) => toast.kind)).toEqual(['error']);
+    linked.unmount();
   });
 });

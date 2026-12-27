@@ -706,7 +706,9 @@
       "tagsChanged": "Etiquetas actualizadas.",
       "movedToProduct": "Ticket movido: se abrió {number} en el otro producto.",
       "splitToProduct": "Ticket dividido: se abrió {number} en el otro producto.",
-      "customFieldsChanged": "Campos guardados."
+      "customFieldsChanged": "Campos guardados.",
+      "bulletinLinked": "Ticket vinculado al comunicado",
+      "bulletinUnlinked": "Ticket quitado del comunicado"
     },
     "company": {
       "title": "Empresa de {name}",
@@ -8525,6 +8527,23 @@
         "changed": "Comunicado guardado",
         "updated": "Actualización publicada",
         "corrected": "Actualización corregida"
+      },
+      "tag": {
+        "name": "Comunicado",
+        "of": "Comunicado del ticket: {title}"
+      },
+      "choose": {
+        "action": "Vincular a un comunicado",
+        "other": "Vincular a otro comunicado",
+        "unlink": "Quitar del comunicado",
+        "intro": "Solo aparecen los que están abiertos.",
+        "note": "El cliente no recibe nada por vincularlo.",
+        "submit": "Vincular",
+        "list": "Comunicados abiertos",
+        "none": "No hay comunicados abiertos.",
+        "noOther": "No hay otro comunicado abierto.",
+        "sinceTime": "Desde las {time}",
+        "sinceDate": "Desde el {date}"
       }
     }
   },

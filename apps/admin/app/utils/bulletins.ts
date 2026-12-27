@@ -38,6 +38,12 @@ export const STAGE_ICONS: Readonly<Record<BulletinStage, IconName>> = {
 };
 export const STATE_ICONS: Readonly<Record<ComponentState, IconName>> = { OPERATIONAL: 'check', MAINTENANCE: 'wrench', DEGRADED: 'triangle-alert', DOWN: 'octagon-x' };
 
+/** The mark of a bulletin as a whole: the worst impact of an open incident, the wrench of a maintenance, the check once closed. */
+export const bulletinIcon = ({ kind, closedAt, components }: Pick<Bulletin, 'kind' | 'closedAt' | 'components'>): IconName => {
+  if (closedAt !== null) return 'check';
+  return kind === 'MAINTENANCE' ? 'wrench' : STATE_ICONS[worstImpact(components) ?? 'DEGRADED'];
+};
+
 export const BULLETIN_TITLE_MAX = 150;
 export const BULLETIN_TEXT_MAX = 2000;
 

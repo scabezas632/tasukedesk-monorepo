@@ -351,6 +351,13 @@ export function createTicketDetailStore({ api, cache, notify, onChanged, workflo
         () => ok('tickets.toast.tagsChanged'),
         () => quiet,
       ),
+    /** ADR-0173 §5: `null` takes the link away. With `quiet` the dialog that asked says the refusal. */
+    changeBulletin: (bulletinId: string | null, quiet = false) =>
+      change(
+        (id) => send(id, 'bulletin', 'PUT', { bulletinId }),
+        () => ok(bulletinId === null ? 'tickets.toast.bulletinUnlinked' : 'tickets.toast.bulletinLinked'),
+        () => quiet,
+      ),
     changeSubject: (subject: string | null) =>
       change(
         (id) => send(id, 'subject', 'PUT', { subject }),

@@ -297,3 +297,30 @@ describe('moving the ticket to another product', () => {
     wrapper.unmount();
   });
 });
+
+// ADR-0173 §5: linking with a bulletin is of the owner help desk; taking the link away, while there is one.
+describe('the bulletin of the ticket in the menu', () => {
+  const parts = async (overrides: Record<string, unknown>, props: Record<string, unknown>) => {
+    const wrapper = actions(overrides, { capabilities: capsWithoutSurveySuppress(overrides), ...props });
+    await openMore(wrapper);
+    return wrapper;
+  };
+
+  it('offers to link a ticket with none', async () => {
+    const wrapper = await parts({}, { canLinkBulletin: true, canUnlinkBulletin: false });
+    expect(wrapper.get('[data-part="link-bulletin"]').text()).toBe('Vincular a un comunicado');
+    expect(wrapper.find('[data-part="unlink-bulletin"]').exists()).toBe(false);
+    await wrapper.get('[data-part="link-bulletin"]').trigger('click');
+    expect(wrapper.emitted('link-bulletin')).toHaveLength(1);
+    wrapper.unmount();
+  });
+
+  it('offers another one and to take it away from a linked one', async () => {
+    const wrapper = await parts({ bulletinId: 'b1' }, { canLinkBulletin: true, canUnlinkBulletin: true });
+    expect(wrapper.get('[data-part="link-bulletin"]').text()).toBe('Vincular a otro comunicado');
+    expect(wrapper.get('[data-part="unlink-bulletin"]').text()).toBe('Quitar del comunicado');
+    await wrapper.get('[data-part="unlink-bulletin"]').trigger('click');
+    expect(wrapper.emitted('unlink-bulletin')).toHaveLength(1);
+    wrapper.unmount();
+  });
+});

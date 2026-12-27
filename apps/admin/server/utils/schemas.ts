@@ -191,6 +191,8 @@ export const productCompanyParams = z.object({ productId: uuid, companyId: uuid 
 export const priorityBody = z.object({ priority: z.enum(PRIORITIES) }).strict();
 /** ADR-0042: any topic of the product's tree; a change never takes it out (product decision, 2026-10-09). Whether it is an active topic of the ticket's product is the API's. */
 export const topicBody = z.object({ topicId: uuid }).strict();
+/** `PUT /api/tickets/:id/bulletin`: the bulletin of the ticket, `null` for none. */
+export const ticketBulletinBody = z.object({ bulletinId: uuid.nullable() }).strict();
 /** Free text is measured in characters of its NFC form, as the API counts it (product decision, 2026-10-09): the BFF never refuses what the API takes. */
 const freeText = (max: number) => z.string().trim().normalize('NFC').min(1).max(max);
 export const subjectBody = z.object({ subject: freeText(200).nullable() }).strict();

@@ -30,8 +30,12 @@ const props = withDefaults(
     canOpenInternalRequest?: boolean;
     /** «Mover a otro producto» (ADR-0095 section 9): the owner help desk, on a ticket still being worked (`canMoveTicket`). */
     canMove?: boolean;
+    /** «Vincular a un comunicado» (ADR-0173 §5): the owner help desk, on a ticket that takes relations. */
+    canLinkBulletin?: boolean;
+    /** «Quitar del comunicado»: the owner help desk, while the ticket has one. */
+    canUnlinkBulletin?: boolean;
   }>(),
-  { canLink: false, canRelate: false, canReplyRelated: false, canOpenInternalRequest: false, canMove: false },
+  { canLink: false, canRelate: false, canReplyRelated: false, canOpenInternalRequest: false, canMove: false, canLinkBulletin: false, canUnlinkBulletin: false },
 );
 const emit = defineEmits<{
   discard: [reason: 'SPAM' | 'AUTOMATED' | 'NOT_SUPPORT'];
@@ -42,6 +46,8 @@ const emit = defineEmits<{
   'reply-related': [];
   'open-internal-request': [];
   move: [];
+  'link-bulletin': [];
+  'unlink-bulletin': [];
   'toggle-survey-suppress': [];
 }>();
 const { t } = useI18n();
@@ -57,7 +63,7 @@ const canRestoreNow = computed(
   () => props.capabilities.restore && props.ticket.discard !== null && props.ticket.discard.reason !== 'MOVED' && !restoreDeadline(props.ticket.discard.discardedAt, props.now).expired,
 );
 /** The menu is there only when it holds something: on a phone the bar keeps its room for the way back and the arrows. */
-const hasMore = computed(() => props.canLink || props.canRelate || props.canReplyRelated || props.canOpenInternalRequest || props.canMove || props.capabilities.discard || props.capabilities.surveySuppress || canRestoreNow.value);
+const hasMore = computed(() => props.canLink || props.canRelate || props.canReplyRelated || props.canOpenInternalRequest || props.canMove || props.canLinkBulletin || props.canUnlinkBulletin || props.capabilities.discard || props.capabilities.surveySuppress || canRestoreNow.value);
 
 function askDiscard(close: () => void): void {
   close();
@@ -87,6 +93,16 @@ function askInternalRequest(close: () => void): void {
 function askMove(close: () => void): void {
   close();
   emit('move');
+}
+
+function askLinkBulletin(close: () => void): void {
+  close();
+  emit('link-bulletin');
+}
+
+function askUnlinkBulletin(close: () => void): void {
+  close();
+  emit('unlink-bulletin');
 }
 
 function askRestore(close: () => void): void {
@@ -157,6 +173,24 @@ function cancelDiscard(): void {
             @click="askRelate(close)"
           >
             {{ t('tickets.related.relate.action') }}
+          </UiButton>
+          <UiButton
+            v-if="canLinkBulletin"
+            variant="quiet"
+            data-part="link-bulletin"
+            :disabled="busy"
+            @click="askLinkBulletin(close)"
+          >
+            {{ t(`shirase.bulletins.choose.${ticket.bulletinId === null ? 'action' : 'other'}`) }}
+          </UiButton>
+          <UiButton
+            v-if="canUnlinkBulletin"
+            variant="quiet"
+            data-part="unlink-bulletin"
+            :disabled="busy"
+            @click="askUnlinkBulletin(close)"
+          >
+            {{ t('shirase.bulletins.choose.unlink') }}
           </UiButton>
           <UiButton
             v-if="canReplyRelated"
