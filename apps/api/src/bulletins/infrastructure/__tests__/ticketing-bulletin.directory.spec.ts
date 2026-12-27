@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { InMemoryBulletinStore } from '../../../../test/in-memory/in-memory-bulletin.store.js';
@@ -19,6 +20,10 @@ describe('TicketingBulletinDirectory', () => {
   const ctx = () => contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
   const customer = { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: NOTHING, productId: NOTHING, companyScope: false } as const satisfies ActorRef;
   const nothingShown = { execute: () => Promise.resolve([]) };
+  let logger: FakeAppLogger;
+  beforeEach(() => {
+    logger = new FakeAppLogger();
+  });
 
   it('takes one that is published, open or closed, in any spelling of its id; never a draft, one that does not exist nor a value that is no id', async () => {
     const store = new InMemoryBulletinStore();
@@ -30,7 +35,7 @@ describe('TicketingBulletinDirectory', () => {
       await store.save(bulletin);
       return bulletin.id;
     };
-    const directory = new TicketingBulletinDirectory(store, nothingShown);
+    const directory = new TicketingBulletinDirectory(store, nothingShown, logger);
     const [open, closed, draft] = [await incident('OPEN'), await incident('CLOSED'), await incident('DRAFT')];
     const taken = await Promise.all([open, open.toUpperCase(), closed, draft, NOTHING, 'the outage'].map((id) => directory.isPublished(id)));
     expect(taken).toEqual([true, true, true, false, false, false]);
@@ -38,8 +43,21 @@ describe('TicketingBulletinDirectory', () => {
 
   it('asks the reading of the widget what this customer is shown, and never decides it apart', async () => {
     const execute = vi.fn(() => Promise.resolve([{ id: COMPONENT } as CustomerBulletin]));
-    const directory = new TicketingBulletinDirectory(new InMemoryBulletinStore(), { execute });
+    const directory = new TicketingBulletinDirectory(new InMemoryBulletinStore(), { execute }, logger);
     expect([await directory.isShownTo(customer, COMPONENT), await directory.isShownTo(customer, NOTHING)]).toEqual([true, false]);
     expect(execute.mock.calls).toEqual([[{ actor: customer }], [{ actor: customer }]]);
+    expect(logger.lines()).toEqual([]);
+  });
+
+  // §4: «Nunca bloquea.»
+  it('says that nothing is shown when that reading fails, so the ticket is opened all the same, and leaves a line without what the fault carried', async () => {
+    const directory = new TicketingBulletinDirectory(new InMemoryBulletinStore(), { execute: () => Promise.reject(new TypeError('jane@example.com')) }, logger);
+    expect(await directory.isShownTo(customer, COMPONENT)).toBe(false);
+    expect(logger.lines()).toEqual([{ event: 'ticket_bulletin_reading_failed', fields: { bulletinId: COMPONENT, errorName: 'TypeError' } }]);
+  });
+
+  it('lets a fault through to the agent who links a ticket: they can try again', async () => {
+    const directory = new TicketingBulletinDirectory({ findById: () => Promise.reject(new Error('unavailable')) }, nothingShown, logger);
+    await expect(directory.isPublished(COMPONENT)).rejects.toThrow('unavailable');
   });
 });

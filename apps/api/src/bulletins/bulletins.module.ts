@@ -10,6 +10,7 @@ import type { UnitOfWork } from '../shared/application/unit-of-work.js';
 import { EventingModule } from '../shared/infrastructure/eventing.module.js';
 import type { EventHandlerRegistry } from '../shared/infrastructure/messaging/event-handler-registry.js';
 import { EVENT_HANDLER_REGISTRY } from '../shared/infrastructure/messaging/messaging.tokens.js';
+import { NestAppLogger } from '../shared/infrastructure/nest-app-logger.js';
 import { MongoModule } from '../shared/infrastructure/persistence/mongo.module.js';
 import { UNIT_OF_WORK } from '../shared/infrastructure/persistence/persistence.tokens.js';
 import { SchedulingModule } from '../shared/infrastructure/scheduling/scheduling.module.js';
@@ -161,7 +162,7 @@ class BulletinsHandlerRegistration implements OnModuleInit {
     },
     {
       provide: TICKET_BULLETIN_DIRECTORY,
-      useFactory: (bulletins: BulletinRepository, shown: ListCustomerBulletins) => new TicketingBulletinDirectory(bulletins, shown),
+      useFactory: (bulletins: BulletinRepository, shown: ListCustomerBulletins) => new TicketingBulletinDirectory(bulletins, shown, new NestAppLogger(TicketingBulletinDirectory.name)),
       inject: [BULLETIN_STORE, ListCustomerBulletins],
     },
     {

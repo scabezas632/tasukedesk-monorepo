@@ -1,3 +1,4 @@
+import type { AppLogger } from '../../shared/application/app-logger.js';
 import type { BulletinDirectory } from '../../ticketing/application/ports/bulletin.directory.js';
 import type { ListCustomerBulletins } from '../application/customer-bulletins.js';
 import { findBulletin } from '../application/find-bulletin.js';
@@ -8,6 +9,7 @@ export class TicketingBulletinDirectory implements BulletinDirectory {
   constructor(
     private readonly bulletins: Pick<BulletinRepository, 'findById'>,
     private readonly shown: Pick<ListCustomerBulletins, 'execute'>,
+    private readonly logger: AppLogger,
   ) {}
 
   async isPublished(bulletinId: string): Promise<boolean> {
@@ -16,6 +18,11 @@ export class TicketingBulletinDirectory implements BulletinDirectory {
   }
 
   async isShownTo(actor: Parameters<BulletinDirectory['isShownTo']>[0], bulletinId: string): Promise<boolean> {
-    return (await this.shown.execute({ actor })).some(({ id }) => id === bulletinId);
+    try {
+      return (await this.shown.execute({ actor })).some(({ id }) => id === bulletinId);
+    } catch (error) {
+      this.logger.warn('ticket_bulletin_reading_failed', { bulletinId, errorName: error instanceof Error ? error.name : typeof error });
+      return false;
+    }
   }
 }

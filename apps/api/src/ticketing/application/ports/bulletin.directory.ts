@@ -4,6 +4,6 @@ import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 export interface BulletinDirectory {
   /** A published bulletin of the organization, open or closed: one a ticket may be linked to. */
   isPublished(bulletinId: string): Promise<boolean>;
-  /** Whether the widget of this customer shows it to them now, as `GET /v1/me/bulletins` would. */
+  /** Whether the widget of this customer shows it to them now, as `GET /v1/me/bulletins` would. False too when that cannot be read: a bulletin keeps nobody from writing (§4). */
   isShownTo(customer: Extract<ActorRef, { type: 'CONTACT' }>, bulletinId: string): Promise<boolean>;
 }
