@@ -5,7 +5,7 @@ import type { SubmitBulletin } from '../../composables/useBulletins';
 import { BULLETIN_TITLE_MAX, changeRequest, formOfBulletin } from '../../utils/bulletins';
 import type { BulletinPart, DraftForm } from '../../utils/bulletins';
 import { displayTimeZone } from '../../utils/format';
-import { windowProblems } from '../../utils/maintenance';
+import { movesEnd, windowProblems } from '../../utils/maintenance';
 import ConfigDialog from '../config/ConfigDialog.vue';
 import UiInput from '../ui/UiInput.vue';
 import UiNotice from '../ui/UiNotice.vue';
@@ -33,7 +33,8 @@ const checked = ref(false);
 const problems = computed(() => {
   const { kind, title, components, companyIds, window } = form.value;
   const asked = checked.value && !closed.value;
-  return { title: title.trim() === '', components: asked && components.length === 0, companies: asked && companyIds?.length === 0, window: asked && kind === 'MAINTENANCE' ? windowProblems(window, zone, { whole: true }) : {} };
+  const after = movesEnd(window, props.bulletin.schedule, zone) ? { after: props.now } : {};
+  return { title: title.trim() === '', components: asked && components.length === 0, companies: asked && companyIds?.length === 0, window: asked && kind === 'MAINTENANCE' ? windowProblems(window, zone, { whole: true, ...after }) : {} };
 });
 const fields = useTemplateRef<HTMLElement>('fields');
 

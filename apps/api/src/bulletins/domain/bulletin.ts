@@ -322,6 +322,8 @@ export class Bulletin extends AggregateRoot<string> {
     const checked = check(next, this.keeping(known));
     if (checked.isErr()) return checked;
     if (onlyTitle && next.title === state.title) return Ok(undefined);
+    const [endsAt, ended] = [next.schedule?.endsAt ?? null, state.schedule?.endsAt ?? null];
+    if (endsAt !== null && endsAt <= ctx.now && endsAt.getTime() !== ended?.getTime()) return Err(new InvalidBulletinDataError('endsAt')); // the one it has may pass, and stays
     this.state = { ...state, ...next };
     this.emit(BULLETIN_CHANGED, this.facts(), ctx);
     return Ok(undefined);

@@ -106,11 +106,23 @@ describe('a published maintenance', () => {
     bulletin.pullEvents();
     bulletin.describe(input(), known, ctx()).unwrap();
     expect(events(bulletin)).toEqual([]);
-    // One that takes longer than it said is over by its own hour, and still open.
-    const later = window({ startsAt: inHours(-3), endsAt: inHours(-1), visibleFrom: inHours(-4) });
+    const later = window({ startsAt: inHours(-3), endsAt: inHours(1), visibleFrom: inHours(-4) });
     bulletin.describe(input({ schedule: later }), known, ctx()).unwrap();
     expect([bulletin.toSnapshot().schedule, events(bulletin)]).toEqual([later, [['bulletins.bulletin-changed', { bulletinId: bulletin.id, componentIds: [UPLOAD], audience: 'ALL', companyIds: [], schedule: written(later) }]]]);
     for (const field of ['startsAt', 'endsAt'] as const) expect(bulletin.describe(input({ schedule: { ...later, visibleFrom: null, [field]: null } }), known, ctx()).unwrapErr()).toEqual(new InvalidBulletinDataError(field));
+  });
+
+  // One that takes longer than it said is over by its own hour, and still open.
+  it('keeps an end that already came, and is not given another one that did', () => {
+    const bulletin = published();
+    const { startsAt, endsAt } = bulletin.toSnapshot().schedule!;
+    waitHours(60);
+    const change = (over: Partial<Schedule>) => bulletin.describe(input({ title: 'Sigue en curso', schedule: { startsAt, endsAt, visibleFrom: null, ...over } }), known, ctx());
+    change({}).unwrap();
+    change({ startsAt: inHours(-13) }).unwrap();
+    for (const hours of [-9, 0]) expect(change({ endsAt: inHours(hours) }).unwrapErr()).toEqual(new InvalidBulletinDataError('endsAt'));
+    change({ endsAt: inHours(1) }).unwrap();
+    expect(bulletin.toSnapshot()).toMatchObject({ title: 'Sigue en curso', schedule: { startsAt, endsAt: inHours(1) } });
   });
 
   it('is a maintenance for good, and once it ends only its title is corrected', () => {

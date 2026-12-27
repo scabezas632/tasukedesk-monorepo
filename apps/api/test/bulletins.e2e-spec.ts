@@ -1,6 +1,6 @@
 import { accountNoticeListSchema, bulletinBoardSchema, bulletinCreatedSchema, bulletinPageSchema, bulletinSavedSchema, bulletinSchema, componentGroupCreatedSchema, serviceCatalogSchema, serviceComponentCreatedSchema } from '@tasuke/contracts';
 import type { Bulletin } from '@tasuke/contracts';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { AGENT_TOKENS } from '../src/identity/identity.tokens.js';
 import type { AgentTokenIssuer } from '../src/identity/application/ports/agent-tokens.js';
 import { CreatePersonalAccessToken } from '../src/identity/application/create-personal-access-token.js';
@@ -9,6 +9,7 @@ import { ConfigurePersonalAccessTokensSetting } from '../src/installation/applic
 import type { ScheduledTaskRunner } from '../src/shared/infrastructure/scheduling/scheduled-task-runner.js';
 import { SCHEDULED_TASK_RUNNER } from '../src/shared/infrastructure/scheduling/scheduling.tokens.js';
 import { configurationWorld } from './support/configuration-world.js';
+import { captureLogs } from './support/log-capture.js';
 import { expectOk } from './support/result.js';
 import { TEST_TENANT_ID } from './support/tenant.js';
 import { admin, UNKNOWN } from './support/ticketing-world.js';
@@ -92,7 +93,9 @@ describe('incidents and maintenances through the app: /v1/bulletins', () => {
     expect((await loginState())?.state).toBe('OPERATIONAL');
 
     const moved = { ...schedule, endsAt: at(51) };
-    await w.as(w.http.put(`${bulletins}/${id}`), publisher).send({ expectedVersion: 3, ...maintenance, schedule: moved }).expect(200);
+    const move = (hours: object, status: number) => w.as(w.http.put(`${bulletins}/${id}`), publisher).send({ expectedVersion: 3, ...maintenance, schedule: hours }).expect(status);
+    expect(w.problem(await move({ ...schedule, startsAt: at(-2), endsAt: at(-1) }, 422))).toMatchObject({ code: 'INVALID_BULLETIN_DATA', field: 'endsAt' });
+    await move(moved, 200);
     expect(w.problem(await send(`${id}/updates`, { expectedVersion: 4, stage: 'IDENTIFIED', text: 'x' }, 422))).toMatchObject({ code: 'INVALID_BULLETIN_DATA', field: 'stage' });
     await send(`${id}/updates`, { expectedVersion: 4, stage: 'IN_PROGRESS', text: 'Empezamos.' });
     expect([(await loginState())?.state, (await board()).open.map((b) => b.schedule)]).toEqual(['MAINTENANCE', [moved]]);
@@ -100,7 +103,11 @@ describe('incidents and maintenances through the app: /v1/bulletins', () => {
     expect([(await loginState())?.state, (await board()).closedCount]).toEqual(['OPERATIONAL', 1]);
   });
 
+  // Golden rule 7: what was written stays in the bulletin and in the notice of the bell.
   it('reminds who published a maintenance when it had to begin and when it had to end, and changes nothing by itself', async () => {
+    const logs = captureLogs();
+    logs.start();
+    onTestFinished(() => void vi.restoreAllMocks());
     const after = (minutes: number) => new Date(w.clock.now().getTime() + minutes * 60_000).toISOString();
     const schedule = { startsAt: after(5), endsAt: after(10), visibleFrom: null };
     const id = bulletinCreatedSchema.parse(
@@ -121,6 +128,12 @@ describe('incidents and maintenances through the app: /v1/bulletins', () => {
     expect(await noticesOf(publisher)).toEqual([due('END'), due('START')]);
     expect(await noticesOf(world.owner)).toEqual([]);
     expect((await read(id)).stage).toBe('SCHEDULED');
+
+    await w.dispatcher.drain();
+    const kept = await Promise.all(['outbox', 'audit_entries', 'scheduled_tasks'].map((name) => w.connection.collection(name).find().toArray()));
+    logs.expectLive();
+    expect(kept.map((documents) => documents.length > 0)).toEqual([true, true, true]);
+    expect(JSON.stringify([kept, logs.lines])).not.toMatch(/ingreso|servidor/i);
   });
 
   it('answers each refusal with its code', async () => {

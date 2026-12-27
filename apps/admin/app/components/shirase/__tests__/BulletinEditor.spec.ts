@@ -299,6 +299,14 @@ describe('the editor of a maintenance', () => {
     expect(drafter.get('[data-part="window-reminder"]').text()).toContain('le recordamos a quien la publique');
   });
 
+  it('promises no reminder of a start that already came', async () => {
+    const { wrapper } = make();
+    await choose(wrapper, 'MAINTENANCE');
+    await saturday(wrapper);
+    await field(wrapper, 'window-day').setValue('2026-12-25');
+    expect(wrapper.get('[data-part="window-reminder"]').text()).toBe('No empieza sola, y su hora de inicio ya pasó: pásala a «En curso» cuando empiece.');
+  });
+
   it('does not save half of when it is, which would be lost', async () => {
     const { wrapper, submit } = make();
     await plan(wrapper);

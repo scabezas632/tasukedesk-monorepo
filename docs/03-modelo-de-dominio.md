@@ -916,8 +916,8 @@ rutas están en [04](04-casos-de-uso.md).
 - **Uno cerrado** no recibe más actualizaciones ni se vuelve a abrir: si vuelve a fallar, es otro incidente. Sus textos se pueden
   corregir. Una mantención que no se va a hacer se cierra con «Terminada» y un texto que lo diga.
 - **Nada de lo publicado se borra.** Corregir el texto de una actualización la marca con `editedAt` («Editada»). El título, los
-  componentes, las empresas y el horario se pueden cambiar mientras está abierto; de uno cerrado, solo el título. Todo queda en
-  la auditoría.
+  componentes, las empresas y el horario se pueden cambiar mientras está abierto; de uno cerrado, solo el título. El fin de una
+  mantención puede pasar y quedar, pero no se cambia por otro que también pasó. Todo queda en la auditoría.
 - **Cada cambio nombra la versión que leyó.** Si otra persona lo cambió antes, no se guarda (`CONCURRENT_MODIFICATION`): dos
   personas no les dicen lo mismo dos veces a los clientes.
 - **Cuándo es una mantención** (`schedule`): su inicio (`startsAt`), su fin (`endsAt`, posterior al inicio) y desde cuándo la ven
@@ -927,8 +927,9 @@ rutas están en [04](04-casos-de-uso.md).
   sigue abierta, el panel se lo recuerda a quien la publicó (`MAINTENANCE_DUE`), nunca a un cliente. Si el horario cambió, el
   recordatorio anterior no dice nada.
 - **A quién le llega** (`audience`): a todas las empresas (`ALL`) o solo a algunas (`SOME`, hasta 500). La empresa es la que Tasuke
-  tiene hoy del contacto, nunca una que digan su token o la petición. Un contacto sin empresa ve solo los que son para todas. Un
-  borrador puede decir «solo algunas» sin elegir ninguna, pero así no se publica.
+  tiene hoy del contacto: la cambian el claim `company` que firma su producto y quien lo administra
+  ([ADR-0032](adr/0032-contactos-resolucion-y-administracion.md)), nunca la petición. Un contacto sin empresa ve solo los que son
+  para todas. Un borrador puede decir «solo algunas» sin elegir ninguna, pero así no se publica.
 - **Qué ve un cliente** (`ListCustomerBulletins`): los comunicados publicados que son para su empresa y tienen algún componente
   visible en **el widget de su token**, abiertos o cerrados en las últimas 24 horas. Primero los incidentes abiertos, después los
   resueltos, las mantenciones por su inicio y las terminadas. De cada uno, solo los componentes que ese widget muestra, y el

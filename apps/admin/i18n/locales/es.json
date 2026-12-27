@@ -8395,6 +8395,7 @@
           "seenDay": "Primer día en que lo ven",
           "reminder": "No empieza sola: a las {time} le recordamos a {name} pasarla a «En curso».",
           "reminderNoTime": "No empieza sola: a su hora le recordamos a {name} pasarla a «En curso».",
+          "reminderLate": "No empieza sola, y su hora de inicio ya pasó: pásala a «En curso» cuando empiece.",
           "whoPublishes": "quien la publique",
           "whoPublished": "quien la publicó",
           "problem": {

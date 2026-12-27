@@ -8395,6 +8395,7 @@
           "seenDay": "First day they see it",
           "reminder": "It does not start by itself: at {time} we remind {name} to move it to “In progress”.",
           "reminderNoTime": "It does not start by itself: at its time we remind {name} to move it to “In progress”.",
+          "reminderLate": "It does not start by itself, and its start time has passed: move it to “In progress” when it begins.",
           "whoPublishes": "whoever publishes it",
           "whoPublished": "whoever published it",
           "problem": {

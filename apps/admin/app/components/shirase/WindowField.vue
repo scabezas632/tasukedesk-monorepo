@@ -12,8 +12,8 @@ import UiNotice from '../ui/UiNotice.vue';
 import ChoiceField from './ChoiceField.vue';
 
 /**
- * ADR-0173 §2: when a maintenance is and since when its customers see it. No hour changes its stage: the notice says who is reminded of its start instead, unless that already
- * came (no `reminds`). `published`: «since you publish it» is said as past.
+ * ADR-0173 §2: when a maintenance is and since when its customers see it. No hour changes its stage: the notice says who is reminded of its start instead, or that nobody is once
+ * that hour passed. No `reminds`: it began. `published`: «since you publish it» is said as past.
  */
 const props = defineProps<{ problems: WindowProblems; now: number; reminds?: string | undefined; published?: boolean }>();
 const model = defineModel<MaintenanceWindow>({ required: true });
@@ -55,6 +55,8 @@ const chooseSeen = (value: string): void => set({ seenDay: value === 'DAY' ? see
 const reminder = computed(() => {
   const { reminds: name } = props;
   if (name === undefined) return undefined;
+  const { startsAt } = scheduleOf(model.value, zone);
+  if (startsAt !== null && Date.parse(startsAt) <= props.now) return t('shirase.bulletins.editor.window.reminderLate');
   return model.value.from === '' ? t('shirase.bulletins.editor.window.reminderNoTime', { name }) : t('shirase.bulletins.editor.window.reminder', { time: model.value.from, name });
 });
 </script>

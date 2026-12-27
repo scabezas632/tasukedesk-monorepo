@@ -88,11 +88,15 @@ export function seenDayBefore(day: string, now: number, timeZone: string): strin
   return left > 0 ? dayBefore(day) : dayOf(now, timeZone);
 }
 
+/** Whether the form gives a maintenance another end, to the minute it can say: the one it has may have passed, and stays. */
+export const movesEnd = (window: MaintenanceWindow, schedule: BulletinSchedule | null, timeZone: string): boolean =>
+  scheduleOf(window, timeZone).endsAt?.slice(0, 16) !== schedule?.endsAt?.slice(0, 16);
+
 export type WindowProblems = Partial<Record<keyof MaintenanceWindow, 'required' | 'endsBefore' | 'past' | 'seenLate'>>;
 
 /**
  * What is wrong with each field. A draft may say none of its hours, but a day without its hour, or the other way round, would be lost when it is saved. `whole`: every hour is
- * asked. `after`: the moment its end has to come after, for one about to be published.
+ * asked. `after`: the moment its end has to come after, for one about to be published or given another end.
  */
 export function windowProblems(window: MaintenanceWindow, timeZone: string, { whole = false, after }: { whole?: boolean; after?: number } = {}): WindowProblems {
   const { day, from, to, endDay, seenDay } = window;

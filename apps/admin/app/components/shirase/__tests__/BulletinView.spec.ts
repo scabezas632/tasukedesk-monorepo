@@ -177,6 +177,8 @@ const saveDialog = async (wrapper: W) => {
 describe('a published maintenance', () => {
   const stages = (...of: ('SCHEDULED' | 'IN_PROGRESS' | 'FINISHED')[]) => of.map((stage, index) => ({ ...maintenanceBulletin().updates[0]!, id: `u${index}`, stage }));
   const waiting = { startsAt: '2027-01-02T22:00:00.000Z', endsAt: '2027-01-02T23:30:00.000Z', visibleFrom: '2027-01-01T00:00:00.000Z' };
+  /** Over by its own hours, and still «Programada». */
+  const over = { startsAt: '2026-12-26T06:00:00.000Z', endsAt: '2026-12-26T08:00:00.000Z', visibleFrom: null };
 
   it('says when it is and how long it lasts, with no impact beside its components', () => {
     const { wrapper } = make({ bulletin: maintenanceBulletin() });
@@ -250,9 +252,28 @@ describe('a published maintenance', () => {
   });
 
   it('reminds nobody of a start that already came', async () => {
-    const { wrapper } = make({ bulletin: maintenanceBulletin({ stage: 'IN_PROGRESS', updates: stages('SCHEDULED', 'IN_PROGRESS') }) });
+    const begun = make({ bulletin: maintenanceBulletin({ stage: 'IN_PROGRESS', updates: stages('SCHEDULED', 'IN_PROGRESS') }) }).wrapper;
+    await click(begun, 'change-when');
+    expect(begun.find('[data-part="window-reminder"]').exists()).toBe(false);
+    const late = make({ bulletin: maintenanceBulletin({ schedule: over }) }).wrapper;
+    await click(late, 'change-when');
+    expect(late.get('[data-part="window-reminder"]').text()).toContain('su hora de inicio ya pasó');
+  });
+
+  it('keeps an end that already came, and takes no other that did', async () => {
+    const { wrapper, submit } = make({ bulletin: maintenanceBulletin({ schedule: over }) });
     await click(wrapper, 'change-when');
-    expect(wrapper.find('[data-part="window-reminder"]').exists()).toBe(false);
+    await saveDialog(wrapper);
+    expect(bodyOf(submit).schedule).toEqual(over);
+    submit.mockClear();
+    await click(wrapper, 'change-when');
+    await wrapper.get('[data-part="window-to"] input').setValue('07:30');
+    await saveDialog(wrapper);
+    expect(submit).not.toHaveBeenCalled();
+    expect(wrapper.get('[data-part="window-to"]').text()).toContain('Esa hora ya pasó.');
+    await wrapper.get('[data-part="window-to"] input').setValue('23:00');
+    await saveDialog(wrapper);
+    expect(bodyOf(submit).schedule).toEqual({ ...over, endsAt: '2026-12-26T23:00:00.000Z' });
   });
 });
 
