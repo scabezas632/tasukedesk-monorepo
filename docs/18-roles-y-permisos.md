@@ -217,8 +217,12 @@ Dojo no abre Shirase.
 | Ver los comunicados, también los borradores | ✅ | ✅ | ✅ |
 | Escribir, cambiar y descartar borradores, y ver los nombres de las empresas para elegir a cuáles les llega | ✅ ¹⁵ | ✅ | ✅ |
 | Publicar, actualizar, corregir y cerrar un incidente o una mantención | ❌ | ✅ | ✅ |
+| Ver cuántas personas dijeron «Me pasa lo mismo» de un incidente | ✅ | ✅ | ✅ |
+| Ver quiénes son | ✅ ¹⁶ | ❌ | ❌ |
 
 ¹⁵ Menos el Lector. Un token de acceso personal puede escribir borradores, pero nunca publica.
+¹⁶ Solo la mesa de ayuda, y solo a los contactos que conoce su producto: el nombre, la empresa y cuándo lo dijeron. A los 90
+días de resuelto el incidente queda solo la cantidad.
 
 La hora de una mantención se le recuerda a quien la publicó. Si ya no puede publicar, a todos los que pueden.
 

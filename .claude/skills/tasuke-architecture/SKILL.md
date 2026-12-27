@@ -27,7 +27,8 @@ apps/api/src/
   knowledge/          Customer academy (ADR-0170), «Tasuke Dojo» in the panel. It and ticketing never import each other,
                       in any layer (lint: `separateContexts` in eslint.config.mjs); published events are the contract
   bulletins/          Service bulletins (ADR-0173), «Tasuke Shirase» in the panel: the organization's, never a product's. Components, their groups,
-                      the widgets each one is seen in, and the incidents and maintenances (`Bulletin`)
+                      the widgets each one is seen in, and the incidents and maintenances (`Bulletin`). Who says that an incident happens to them too
+                      is personal data and lives in `contacts`, behind its port `BulletinCustomers`: never in an event
   shared/             Kernel (shared/kernel): Result/Option, DomainEvent, Clock, ids, base errors
 ```
 

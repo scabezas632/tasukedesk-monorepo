@@ -134,6 +134,10 @@
   - Quien abre o completa un artículo, o hace un examen, aparece en los Contactos del producto, aunque haya entrado por el
     widget de un grupo y nunca abra un ticket. Ahí ven su nombre y su empresa los agentes del producto, y su correo, solo la mesa de ayuda
     ([ADR-0057](adr/0057-lectura-de-contactos-en-el-panel.md)). Borrar lo que leyó no lo quita de Contactos.
+- **«Me pasa lo mismo» guarda de cada cliente qué incidente le pasó y cuándo** ([ADR-0173](adr/0173-comunicados-y-estado-del-servicio.md)
+  §10). Quién es lo ve solo la mesa de ayuda de un producto que lo conoce, con su nombre y su empresa; los demás, cuántos son.
+  Se borra **90 días** después de resuelto el incidente, o antes con los datos de esa persona, y queda solo la cantidad. No
+  aparece en los registros de la API, los eventos ni la auditoría.
 
 ### Registro de terceros que procesan datos (versión alojada)
 

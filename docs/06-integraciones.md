@@ -468,10 +468,13 @@ Los elementos son:
   en Tasuke Shirase que afecta algo de lo que muestra este widget, el inicio lo avisa en una tarjeta, antes de «Nueva consulta», con
   su última actualización y «Ver novedades», que abre la historia completa. Una mantención es una línea después de los incidentes, con
   su día y su horario en la hora de quien lee, y también se abre. En «Nueva consulta», cada comunicado es una línea que se abre ahí
-  mismo. Nunca impiden escribir. Lo que terminó queda 24 horas como una línea en el inicio. El widget lo lee de
+  mismo. Nunca impiden escribir. Lo que terminó queda 24 horas como una línea en el inicio. De un incidente abierto, el cliente
+  puede decir «Me pasa lo mismo», en la tarjeta o en su historia: se cuenta una vez, no abre una consulta, y en lugar del botón
+  queda una línea que le pide seguir las novedades ahí (`PUT /v1/me/bulletins/:bulletinId/affected`). El widget lo lee de
   `GET /v1/me/bulletins` al abrirse y una vez por minuto mientras está a la vista; si la lectura falla, no dice nada. Qué ve cada
   cliente lo decide la API con el widget de su token y con la empresa que Tasuke tiene de ese contacto, así que los de un sistema
-  nunca ven los comunicados de otro. Un producto que prefiera su propia banda lee lo mismo con `customerBulletinsList` del SDK.
+  nunca ven los comunicados de otro. Un producto que prefiera su propia banda lee lo mismo con `customerBulletinsList` del SDK, y
+  cuenta a su cliente con `customerBulletinsMarkAffected`.
 - **Idioma de los artículos ([ADR-0172](adr/0172-articulos-en-varios-idiomas.md)):** en el widget y en la academia, el cliente
   lee cada artículo en el primero de estos idiomas: el que eligió en el selector, el que pasa el producto en `lang` o, si no
   pasa ninguno, el del navegador. El que no está en ese idioma se muestra en el original, con la bandera y la marca «En

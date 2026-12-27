@@ -937,6 +937,15 @@ rutas están en [04](04-casos-de-uso.md).
   es solo para algunas empresas ni desde cuándo se ve. Una mantención que se cierra antes de su día no se ve nunca.
 - **Lo publicado sigue la visibilidad de hoy.** Mover un componente a otro grupo, o sumar un widget, muestra ahí los comunicados
   que ya lo nombran, con el mismo texto. El panel lo avisa antes de guardar.
+- **«Me pasa lo mismo»** (`MarkAffected`, §4) lo dice un contacto, una sola vez, de un incidente abierto que su widget le
+  muestra: ni de una mantención, ni de uno resuelto, ni de uno que no es para él. No abre un ticket ni promete una respuesta.
+  Se guarda en el documento del contacto (`affectedBy`: qué incidente y cuándo), sin cambiar su versión. **No es un evento:** ni
+  el outbox ni la auditoría se purgan.
+- **Cuántos son lo sabe quien ve los comunicados; quiénes son, solo la mesa de ayuda** de un producto que conoce a ese contacto
+  (`ListAffectedCustomers`): su nombre, su empresa y cuándo lo dijo, nunca su correo. Publicar no lo da, ni ningún rol. El
+  cliente no ve cuántos son.
+- **A los 90 días del cierre se olvida quiénes eran** (`ForgetAffected`, una tarea que se programa al cerrarlo; §10). Antes se
+  escribe en el comunicado cuántos fueron (`affectedTotal`), que es lo único que queda.
 - **Los eventos llevan ids, etapas y el horario,** nunca el título ni el texto: `bulletins.bulletin-published`,
   `bulletins.bulletin-updated`, `bulletins.update-corrected`, `bulletins.bulletin-changed` y `bulletins.bulletin-closed`.
 
@@ -1317,6 +1326,7 @@ Decisiones donde los documentos no decían. Ninguna cambia un ADR vigente, salvo
 | Cuándo es una mantención y desde cuándo se ve | `Bulletin.schedule` (`startsAt`, `endsAt`, `visibleFrom`) |
 | A quién le llega un comunicado (todas las empresas, solo algunas) | `Bulletin.audience` (`ALL`, `SOME`) |
 | Actualización de un comunicado | `BulletinUpdate`; corregida, `editedAt` |
+| «Me pasa lo mismo» (lo dice un cliente de un incidente) | `MarkAffected`; `affectedBy` en el contacto, `affectedTotal` en el comunicado |
 | Con problemas / Caído (un componente en un incidente) | `ComponentImpact` (`DEGRADED`, `DOWN`) |
 | Estado de un componente (Operativo, En mantención, Con problemas, Caído) | `ComponentState` (`OPERATIONAL`, `MAINTENANCE`, `DEGRADED`, `DOWN`) |
 | Dónde se ve un componente | `visibility` (`ALL`, `SOME`); el widget, `WidgetDirectory` |
