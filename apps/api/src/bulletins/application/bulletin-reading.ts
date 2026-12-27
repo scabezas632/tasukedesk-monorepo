@@ -46,7 +46,7 @@ export interface AffectedComponentView {
   readonly id: string;
   readonly name: string;
   readonly groupName: string | null;
-  /** `null` in a maintenance. */
+  /** `null` in a maintenance, and in a draft while nobody chose it. */
   readonly impact: ComponentImpact | null;
   /** It cannot be named any more: a draft that names it is not published until it leaves. */
   readonly archived: boolean;
@@ -71,7 +71,8 @@ export interface BulletinRow {
   readonly startedAt: Date | null;
   readonly schedule: Schedule | null;
   readonly createdAt: Date;
-  readonly createdBy: BulletinPerson;
+  /** `null`: the monitoring prepared it (§6). */
+  readonly createdBy: BulletinPerson | null;
   /** `null`: a draft, which only the panel sees. */
   readonly publishedAt: Date | null;
   readonly closedAt: Date | null;
@@ -123,7 +124,7 @@ class BulletinNames {
   ) {}
 
   static async of(deps: BulletinReadingDeps, tenantId: string, bulletins: readonly BulletinSnapshot[]): Promise<BulletinNames> {
-    const agentIds = new Set(bulletins.flatMap((b) => [b.createdBy, ...b.updates.map((u) => u.authorId), ...(b.discarded?.by == null ? [] : [b.discarded.by])]));
+    const agentIds = new Set(bulletins.flatMap((b) => [b.createdBy, b.discarded?.by, ...b.updates.map((u) => u.authorId)]).filter((id) => typeof id === 'string'));
     const counted = bulletins.filter(isCounted).map((b) => b.id);
     const published = bulletins.filter((b) => b.publishedAt !== null).map((b) => b.id);
     const [catalog, people, affected, linked] = await Promise.all([
@@ -165,7 +166,7 @@ class BulletinNames {
     const linkedTicketCount = publishedAt === null ? null : (this.linked.get(id) ?? 0);
     return {
       ...{ id, version, kind, title, stage, components, startedAt, schedule, createdAt, publishedAt, closedAt, affectedCount, linkedTicketCount },
-      createdBy: this.person(createdBy),
+      createdBy: createdBy === null ? null : this.person(createdBy),
       discarded: discarded === null ? null : { at: discarded.at, by: discarded.by === null ? null : this.person(discarded.by) },
     };
   }

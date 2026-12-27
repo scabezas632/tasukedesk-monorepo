@@ -17,6 +17,7 @@ import {
   BulletinUpdateNotFoundError,
   InvalidBulletinDataError,
 } from './bulletin.errors.js';
+import { wordsForCustomers } from './prepared-draft.js';
 import { copySchedule, sameSchedule, wrongHour } from './schedule.js';
 import type { Schedule } from './schedule.js';
 
@@ -45,7 +46,7 @@ export type ComponentImpact = 'DEGRADED' | 'DOWN';
 
 export interface AffectedComponent {
   readonly componentId: string;
-  /** Only an incident says it: `null` in a maintenance, which stops what works. */
+  /** Only an incident says it: `null` in a maintenance, which stops what works, and in a draft while nobody chose it. */
   readonly impact: ComponentImpact | null;
 }
 
@@ -64,6 +65,7 @@ export interface BulletinSnapshot {
   readonly id: string;
   readonly version: number;
   readonly kind: BulletinKind;
+  /** Empty only in the draft of an alert, while nobody wrote it. */
   readonly title: string;
   readonly components: readonly AffectedComponent[];
   readonly audience: Audience;
@@ -75,7 +77,10 @@ export interface BulletinSnapshot {
   readonly draft: { readonly stage: BulletinStage; readonly text: string } | null;
   /** In the order they were published. */
   readonly updates: readonly BulletinUpdateSnapshot[];
-  readonly createdBy: string;
+  /** `null`: the monitoring prepared it, and then it is an incident. */
+  readonly createdBy: string | null;
+  /** The monitoring prepared it and nobody saved it since: its alerts still write in it (ADR-0173 §6). */
+  readonly untouched: boolean;
   readonly createdAt: Date;
   readonly publishedAt: Date | null;
   readonly closedAt: Date | null;
@@ -104,7 +109,10 @@ export interface MaintenanceDescription extends Described {
 /** What a bulletin says besides its updates. */
 export type BulletinDescription = IncidentDescription | MaintenanceDescription;
 
-export interface IncidentDraftInput extends IncidentDescription {
+export interface IncidentDraftInput extends Described {
+  readonly kind: 'INCIDENT';
+  /** `impact`: `null` while nobody chose it. */
+  readonly components: ReadonlyArray<{ readonly componentId: string; readonly impact: ComponentImpact | null }>;
   readonly startedAt: Date | null;
   readonly stage: IncidentStage;
   readonly text: string;
@@ -116,6 +124,18 @@ export interface MaintenanceDraftInput extends MaintenanceDescription {
 }
 
 export type BulletinDraftInput = IncidentDraftInput | MaintenanceDraftInput;
+
+/** The name of a component as the customers know it, or `undefined` once it is archived. */
+export type NameOfComponent = (componentId: string) => string | undefined;
+
+/** What is known of an incident by an alert (ADR-0173 §6). */
+export interface IncidentToPrepare {
+  /** None when no service of the alert has one. */
+  readonly componentIds: readonly string[];
+  readonly nameOf: NameOfComponent;
+  /** When the alert fired. */
+  readonly startedAt: Date;
+}
 
 export interface BulletinUpdateInput {
   readonly stage: BulletinStage;
@@ -147,7 +167,7 @@ const nameable = (ids: readonly string[], known: (id: string) => boolean): boole
 type Description = Pick<BulletinSnapshot, 'kind' | 'title' | 'components' | 'audience' | 'schedule'>;
 
 /** A description of either kind as a bulletin keeps it, not checked yet. */
-const asKept = (input: BulletinDescription): Description => ({
+const asKept = (input: BulletinDescription | BulletinDraftInput): Description => ({
   kind: input.kind,
   title: clean(input.title),
   components: input.kind === 'INCIDENT' ? input.components.map(({ componentId, impact }) => ({ componentId, impact })) : input.components.map(({ componentId }) => ({ componentId, impact: null })),
@@ -155,23 +175,33 @@ const asKept = (input: BulletinDescription): Description => ({
   schedule: input.kind === 'INCIDENT' ? null : copySchedule(input.schedule),
 });
 
-function check({ title, components, audience, schedule }: Description, known: Nameable): Result<void, InvalidBulletinDataError> {
-  if (title === '' || characterCount(title) > MAX_TITLE) return Err(new InvalidBulletinDataError('title'));
+function check({ title, components, audience, schedule }: Description, known: Nameable, mayLackTitle = false): Result<void, InvalidBulletinDataError> {
+  if ((title === '' && !mayLackTitle) || characterCount(title) > MAX_TITLE) return Err(new InvalidBulletinDataError('title'));
   if (!nameable(components.map((c) => c.componentId), known.component)) return Err(new InvalidBulletinDataError('components'));
   if (audience.kind === 'SOME' && (audience.companyIds.length > MAX_AUDIENCE_COMPANIES || !nameable(audience.companyIds, known.company))) return Err(new InvalidBulletinDataError('audience'));
   const wrong = schedule === null ? undefined : wrongHour(schedule);
   return wrong === undefined ? Ok(undefined) : Err(new InvalidBulletinDataError(wrong));
 }
 
-function parseDraft(input: BulletinDraftInput, known: Nameable): Result<Description & Pick<BulletinSnapshot, 'startedAt' | 'draft'>, InvalidBulletinDataError> {
+function parseDraft(input: BulletinDraftInput, known: Nameable, mayLackTitle = false): Result<Description & Pick<BulletinSnapshot, 'startedAt' | 'draft'>, InvalidBulletinDataError> {
   const description = asKept(input);
-  const checked = check(description, known);
+  const checked = check(description, known, mayLackTitle);
   if (checked.isErr()) return checked;
   const { stage, startedAt } = input.kind === 'INCIDENT' ? input : { stage: 'SCHEDULED' as const, startedAt: null };
   if (closes(stage)) return Err(new InvalidBulletinDataError('stage')); // nothing to tell anybody
   const text = parseText(input.text, false);
   if (text.isErr()) return text;
   return Ok({ ...description, startedAt, draft: { stage, text: text.unwrap() } });
+}
+
+/** What the monitoring writes of an incident. It does not say how bad each component is: an alert does not know it. */
+function prepared(componentIds: readonly string[], nameOf: NameOfComponent): Pick<BulletinSnapshot, 'title' | 'components' | 'draft'> {
+  const living = [...new Set(componentIds)].flatMap((componentId) => {
+    const name = nameOf(componentId);
+    return name === undefined ? [] : [{ componentId, name }];
+  });
+  const { title, text } = wordsForCustomers(living.map(({ name }) => name), MAX_TITLE);
+  return { title, components: living.map(({ componentId }) => ({ componentId, impact: null })), draft: { stage: 'INVESTIGATING', text } };
 }
 
 const sameComponents = (a: readonly AffectedComponent[], b: readonly AffectedComponent[]): boolean =>
@@ -191,7 +221,7 @@ const copy = (s: BulletinSnapshot): BulletinSnapshot => ({
 });
 
 /** A stored document that does not satisfy this is corruption, never a business outcome: loading it throws. The message names the rule and nothing of the data. */
-function assertSnapshotInvariants({ kind, components, startedAt, schedule, draft, updates, publishedAt, closedAt, affectedTotal, discarded }: BulletinSnapshot): void {
+function assertSnapshotInvariants({ kind, title, components, startedAt, schedule, draft, updates, createdBy, untouched, publishedAt, closedAt, affectedTotal, discarded }: BulletinSnapshot): void {
   const broken = (rule: string): never => {
     throw new Error(`The bulletin snapshot breaks its invariants: ${rule}`);
   };
@@ -199,7 +229,10 @@ function assertSnapshotInvariants({ kind, components, startedAt, schedule, draft
   if ((updates.length > 0) !== (publishedAt !== null)) broken('updates without being published, or none when it is');
   if ((closedAt !== null) !== updates.slice(-1).some(({ stage }) => closes(stage))) broken('closed without its last stage, or the other way round');
   const incident = kind === 'INCIDENT';
-  if (incident !== (schedule === null) || components.some(({ impact }) => incident !== (impact !== null)) || (!incident && startedAt !== null)) broken('an incident with what a maintenance has, or the other way round');
+  if (incident !== (schedule === null) || (!incident && (startedAt !== null || createdBy === null || components.some(({ impact }) => impact !== null)))) broken('an incident with what a maintenance has, or the other way round');
+  if (incident && draft === null && components.some(({ impact }) => impact === null)) broken('a published incident that does not say how bad a component is');
+  if (title === '' && (createdBy !== null || draft === null)) broken('without a title, and it is not the draft of an alert');
+  if (untouched && (createdBy !== null || draft === null)) broken('untouched, and it is not the draft of an alert');
   if ([...updates, ...(draft === null ? [] : [draft])].some(({ stage }) => !STAGES[kind].includes(stage))) broken('a stage of the other kind');
   if (publishedAt !== null && schedule !== null && (schedule.startsAt === null || schedule.endsAt === null)) broken('a published maintenance without its hours');
   if (affectedTotal !== null && (!incident || closedAt === null)) broken('the final number of affected customers of what is not a closed incident');
@@ -230,7 +263,16 @@ export class Bulletin extends AggregateRoot<string> {
     const parsed = parseDraft(input, known);
     if (parsed.isErr()) return parsed;
     const author = actorSummary(ctx.actor).id;
-    return Ok(new Bulletin({ id: ctx.nextId(), version: 0, ...parsed.unwrap(), updates: [], createdBy: author, createdAt: ctx.now, publishedAt: null, closedAt: null, affectedTotal: null, discarded: null }));
+    return Ok(new Bulletin({ ...parsed.unwrap(), ...Bulletin.unpublished(ctx), createdBy: author, untouched: false }));
+  }
+
+  /** ADR-0173 §6: the draft of an alert, for every customer who sees its components. Nobody wrote it, so nobody publishes it before saying what it lacks. */
+  static prepare({ componentIds, nameOf, startedAt }: IncidentToPrepare, ctx: DomainContext): Bulletin {
+    return new Bulletin({ ...prepared(componentIds, nameOf), ...Bulletin.unpublished(ctx), kind: 'INCIDENT', audience: { kind: 'ALL' }, startedAt, schedule: null, createdBy: null, untouched: true });
+  }
+
+  private static unpublished(ctx: DomainContext) {
+    return { id: ctx.nextId(), version: 0, updates: [], createdAt: ctx.now, publishedAt: null, closedAt: null, affectedTotal: null, discarded: null };
   }
 
   static fromSnapshot(snapshot: BulletinSnapshot): Bulletin {
@@ -274,12 +316,40 @@ export class Bulletin extends AggregateRoot<string> {
     if (this.forgetsAffectedAt !== null) this.state = { ...this.state, affectedTotal: total };
   }
 
-  changeDraft(input: BulletinDraftInput, known: Nameable): Result<void, InvalidBulletinDataError | BulletinPublishedError | BulletinDiscardedError> {
+  /** ADR-0173 §6: an incident that is not over, a draft of a person too. */
+  get takesAlerts(): boolean {
+    const { kind, closedAt, discarded } = this.state;
+    return kind === 'INCIDENT' && closedAt === null && discarded === null;
+  }
+
+  /** ADR-0173 §6: a draft that the monitoring prepared, also once a person saved it, is discarded by itself when its alerts recovered long ago. */
+  get discardsItself(): boolean {
+    const { draft, discarded, createdBy } = this.state;
+    return draft !== null && discarded === null && createdBy === null;
+  }
+
+  /**
+   * What an alert adds to the draft that the monitoring prepared, while nobody saved it: from then on it is as the person left it, and the panel only suggests the components.
+   * Answers whether it says something else now.
+   */
+  prepareAgain(alerted: readonly string[], nameOf: NameOfComponent): boolean {
+    const { untouched, discarded, title, components, draft } = this.state;
+    if (!untouched || discarded !== null) return false;
+    const next = prepared([...components.map((c) => c.componentId), ...alerted], nameOf);
+    if (next.title === title && next.draft?.text === draft?.text && sameComponents(next.components, components)) return false;
+    this.state = { ...this.state, ...next };
+    return true;
+  }
+
+  /** `alerted`: an alert is of it. Then it stays an incident: a maintenance takes no alerts, and nothing would say that this one recovered. */
+  changeDraft(input: BulletinDraftInput, known: Nameable, alerted = false): Result<void, InvalidBulletinDataError | BulletinPublishedError | BulletinDiscardedError> {
     const draft = this.assertDraft();
     if (draft.isErr()) return draft;
-    const parsed = parseDraft(input, this.keeping(known));
+    const ofAnAlert = this.state.createdBy === null;
+    if ((ofAnAlert || alerted) && input.kind !== 'INCIDENT') return Err(new InvalidBulletinDataError('kind'));
+    const parsed = parseDraft(input, this.keeping(known), ofAnAlert);
     if (parsed.isErr()) return parsed;
-    this.state = { ...this.state, ...parsed.unwrap() };
+    this.state = { ...this.state, ...parsed.unwrap(), untouched: false };
     return Ok(undefined);
   }
 
@@ -295,8 +365,16 @@ export class Bulletin extends AggregateRoot<string> {
     const waiting = this.assertDraft();
     if (waiting.isErr()) return waiting;
     const draft = waiting.unwrap();
-    const { components, audience, kind, schedule } = this.state;
-    const lacks = { components: components.length === 0, text: draft.text === '', audience: isForNobody(audience), startsAt: schedule?.startsAt === null, endsAt: schedule?.endsAt === null };
+    const { title, components, audience, kind, schedule } = this.state;
+    const lacks = {
+      title: title === '',
+      components: components.length === 0,
+      impact: kind === 'INCIDENT' && components.some(({ impact }) => impact === null),
+      text: draft.text === '',
+      audience: isForNobody(audience),
+      startsAt: schedule?.startsAt === null,
+      endsAt: schedule?.endsAt === null,
+    };
     const missing = (Object.keys(lacks) as (keyof typeof lacks)[]).filter((field) => lacks[field]);
     if (missing.length > 0) return Err(new BulletinIncompleteError(missing));
     if (!components.every((c) => known(c.componentId))) return Err(new InvalidBulletinDataError('components'));

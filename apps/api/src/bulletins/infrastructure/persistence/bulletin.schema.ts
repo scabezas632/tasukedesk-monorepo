@@ -14,6 +14,7 @@ export interface BulletinDoc extends VersionedDoc {
   tenantId: Binary;
   state: BulletinState;
   kind: BulletinKind;
+  /** Empty while nobody titled the draft of an alert. */
   title: string;
   components: { componentId: Binary; impact: ComponentImpact | null }[];
   /** Absent, as `schedule`, on an incident stored before either existed: it is for every company. Its next save writes both. */
@@ -22,7 +23,10 @@ export interface BulletinDoc extends VersionedDoc {
   schedule?: { startsAt: Date | null; endsAt: Date | null; visibleFrom: Date | null } | null;
   draft: { stage: BulletinStage; text: string } | null;
   updates: { id: Binary; stage: BulletinStage; text: string; at: Date; authorId: Binary; editedAt: Date | null }[];
-  createdBy: Binary;
+  /** `null`: the monitoring prepared it (ADR-0173 §6). */
+  createdBy: Binary | null;
+  /** Absent on a bulletin stored before the monitoring prepared any. */
+  untouched?: boolean;
   createdAt: Date;
   publishedAt: Date | null;
   closedAt: Date | null;
@@ -42,7 +46,7 @@ export const BulletinSchema = new Schema<BulletinDoc>(
     tenantId: { type: Schema.Types.UUID, required: true },
     state: { type: String, required: true, enum: ['DRAFT', 'DISCARDED', 'OPEN', 'CLOSED'] },
     kind: { type: String, required: true, enum: ['INCIDENT', 'MAINTENANCE'] },
-    title: { type: String, required: true },
+    title: { type: String, default: '' }, // a required one cannot be empty
     components: {
       type: [new Schema({ componentId: { type: Schema.Types.UUID, required: true }, impact: { type: String, required: false, default: null, enum: ['DEGRADED', 'DOWN', null] } }, { _id: false })],
       required: true,
@@ -70,7 +74,8 @@ export const BulletinSchema = new Schema<BulletinDoc>(
       ],
       required: true,
     },
-    createdBy: { type: Schema.Types.UUID, required: true },
+    createdBy: { type: Schema.Types.UUID, required: false, default: null },
+    untouched: { type: Boolean, required: false },
     createdAt: { type: Date, required: true },
     publishedAt: { type: Date, required: false, default: null },
     closedAt: { type: Date, required: false, default: null },

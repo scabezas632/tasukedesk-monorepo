@@ -53,7 +53,7 @@ type Refusal = BulletinNotAllowedError | BulletinNotFoundError | ConcurrencyErro
 const spelled = (id: string): string => canonicalUuid(id) ?? id;
 
 /** Any spelling of an id finds its component or its company. */
-const canonical = <T extends BulletinDescription>(input: T): T => ({
+const canonical = <T extends BulletinDescription | BulletinDraftInput>(input: T): T => ({
   ...input,
   components: (input.components as ReadonlyArray<{ readonly componentId: string }>).map((c) => ({ ...c, componentId: spelled(c.componentId) })),
   audience: input.audience.kind === 'ALL' ? input.audience : { kind: 'SOME', companyIds: input.audience.companyIds.map(spelled) },
@@ -62,7 +62,7 @@ const canonical = <T extends BulletinDescription>(input: T): T => ({
 const activeIn = (catalog: Option<ServiceCatalog>): Nameable['component'] => (id) => catalog.isSome() && catalog.unwrap().isActive(id);
 
 /** For what starts to name components: none of them is deleted until this unit of work ends. A company is never deleted. */
-async function nameable(deps: BulletinWritingDeps, { tenantId }: ActorRef, { audience }: BulletinDescription): Promise<Nameable> {
+async function nameable(deps: BulletinWritingDeps, { tenantId }: ActorRef, { audience }: Pick<BulletinDescription, 'audience'>): Promise<Nameable> {
   const component = activeIn(await deps.catalogs.findToName(tenantId));
   const companies = audience.kind === 'ALL' || audience.companyIds.length === 0 ? new Map<string, string>() : await deps.companies.namesOf(audience.companyIds);
   return { component, company: (id) => companies.has(id) };

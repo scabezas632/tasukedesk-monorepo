@@ -44,6 +44,7 @@ export function bulletinStoreContract(make: () => Promise<BulletinStoreHarness>)
     bulletin.discard(ctx()).unwrap();
     return bulletin;
   };
+  const prepared = (...componentIds: string[]) => Bulletin.prepare({ componentIds, nameOf: () => 'Ingreso', startedAt: clock.now() }, ctx());
   const later = (hours: number) => new Date(clock.now().getTime() + hours * HOUR);
   const maintenance = (schedule: Schedule = { startsAt: later(24), endsAt: later(25), visibleFrom: later(12) }) =>
     Bulletin.draft({ kind: 'MAINTENANCE', title: 'Mantención de documentos', components: [{ componentId: LOGIN }], audience, schedule, text: 'Vamos a ampliar el espacio.' }, known, ctx()).unwrap();
@@ -55,7 +56,7 @@ export function bulletinStoreContract(make: () => Promise<BulletinStoreHarness>)
 
   it('reads back what it keeps, one version on, whatever its state, and answers None for an unknown id', async () => {
     const { store, events } = await fresh();
-    for (const bulletin of [drafted(''), published(), resolved(), discarded()]) {
+    for (const bulletin of [drafted(''), published(), resolved(), discarded(), prepared(), prepared(LOGIN)]) {
       const snapshot = bulletin.toSnapshot();
       expect((await store.save(bulletin)).isOk()).toBe(true);
       expect((await store.findById(bulletin.id)).unwrap().toSnapshot()).toEqual({ ...snapshot, version: 1 });

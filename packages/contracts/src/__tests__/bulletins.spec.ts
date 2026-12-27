@@ -6,6 +6,7 @@ import {
   customerBulletinSchema,
   describeBulletinRequestSchema,
   postBulletinUpdateRequestSchema,
+  saveBulletinDraftRequestSchema,
   componentGroupOrderRequestSchema,
   createComponentGroupRequestSchema,
   createServiceComponentRequestSchema,
@@ -66,6 +67,12 @@ describe('requests of the bulletins of Shirase (ADR-0173 §2)', () => {
     for (const wrong of [{ title: ' ' }, { title: 'x'.repeat(151) }, { text: 'x'.repeat(2001) }, { stage: 'RESOLVED' }, { startedAt: 'yesterday' }, { kind: 'NEWS' }, { kind: undefined }, { schedule: null }]) {
       expect(createBulletinRequestSchema.safeParse({ ...draft, ...wrong }).success, JSON.stringify(wrong)).toBe(false);
     }
+  });
+
+  it('lets a draft wait for how bad each component is, and for a title only when it was already there', () => {
+    const waiting = { ...draft, components: [{ componentId: ID, impact: null }] };
+    expect([createBulletinRequestSchema.safeParse(waiting).success, saveBulletinDraftRequestSchema.safeParse({ ...waiting, expectedVersion: 1, title: ' ' }).success]).toEqual([true, true]);
+    expect(describeBulletinRequestSchema.safeParse({ expectedVersion: 2, kind: 'INCIDENT', title: 'x', components: waiting.components, audience: { kind: 'ALL' } }).success).toBe(false);
   });
 
   it('asks for the version, a text and a component of what the customers already see', () => {

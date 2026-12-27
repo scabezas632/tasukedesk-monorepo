@@ -7,7 +7,7 @@ import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { BulletinClosedError, BulletinIncompleteError, InvalidBulletinDataError } from '../bulletin.errors.js';
 import { Bulletin, isShown } from '../bulletin.js';
-import type { BulletinStage, IncidentDraftInput, MaintenanceDraftInput, Nameable } from '../bulletin.js';
+import type { BulletinStage, IncidentDescription, IncidentDraftInput, MaintenanceDraftInput, Nameable } from '../bulletin.js';
 import type { Schedule } from '../schedule.js';
 
 const actor: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '019a0000-0000-7000-8000-0000000000f1', tenantAdmin: false, memberships: [], teamIds: [], bulletinPublisher: true };
@@ -22,7 +22,7 @@ const inHours = (hours: number): Date => new Date(clock.now().getTime() + hours 
 const waitHours = (hours: number): void => void clock.advance({ seconds: hours * 3600 });
 const window = (over: Partial<Schedule> = {}): Schedule => ({ startsAt: inHours(48), endsAt: inHours(50), visibleFrom: null, ...over });
 const input = (over: Partial<MaintenanceDraftInput> = {}): MaintenanceDraftInput => ({ kind: 'MAINTENANCE', title: 'Mantención de documentos', components: [{ componentId: UPLOAD }], audience: { kind: 'ALL' }, schedule: window(), text: 'Vamos a ampliar el espacio.', ...over });
-const incident: IncidentDraftInput = { kind: 'INCIDENT', title: 'No se puede ingresar', components: [{ componentId: LOGIN, impact: 'DOWN' }], audience: { kind: 'ALL' }, startedAt: clock.now(), stage: 'IDENTIFIED', text: 'Estamos revisando.' };
+const incident: IncidentDraftInput & IncidentDescription = { kind: 'INCIDENT', title: 'No se puede ingresar', components: [{ componentId: LOGIN, impact: 'DOWN' }], audience: { kind: 'ALL' }, startedAt: clock.now(), stage: 'IDENTIFIED', text: 'Estamos revisando.' };
 const drafted = (over: Partial<MaintenanceDraftInput> = {}) => Bulletin.draft(input(over), known, ctx()).unwrap();
 const published = (over: Partial<MaintenanceDraftInput> = {}) => {
   const bulletin = drafted(over);
@@ -146,7 +146,7 @@ describe('a published maintenance', () => {
       { ...snapshot, components: [{ componentId: UPLOAD, impact: 'DOWN' as const }] },
       { ...snapshot, updates: snapshot.updates.map((update) => ({ ...update, stage: 'IDENTIFIED' as const })) },
       { ...told, schedule: window() },
-      { ...told, components: [{ componentId: LOGIN, impact: null }] },
+      { ...snapshot, createdBy: null }, // the monitoring prepares incidents only
       { ...told, draft: { stage: 'SCHEDULED' as const, text: '' } },
     ];
     for (const half of halves) expect(() => Bulletin.fromSnapshot(half), JSON.stringify(half)).toThrow('invariants');

@@ -86,7 +86,7 @@ export const bulletinUpdateSchema = z
 export type BulletinUpdate = z.infer<typeof bulletinUpdateSchema>;
 
 /**
- * `impact`: `null` in a maintenance, which stops what works. `archived`: the component was deleted from the catalog and cannot be named any more; a draft that names it is not
+ * `impact`: `null` in a maintenance, which stops what works, and in a draft while nobody chose it. `archived`: the component was deleted from the catalog and cannot be named any more; a draft that names it is not
  * published until it leaves.
  */
 export const bulletinComponentSchema = z
@@ -122,6 +122,7 @@ const bulletinFields = {
   /** What the next change names. */
   version: z.int(),
   kind: bulletinKindSchema,
+  /** Empty while nobody titled a draft that the monitoring prepared. */
   title: z.string(),
   stage: bulletinStageSchema,
   components: z.array(bulletinComponentSchema),
@@ -130,7 +131,8 @@ const bulletinFields = {
   /** Of a maintenance; `null` in an incident. */
   schedule: bulletinScheduleSchema.nullable(),
   createdAt: instant,
-  createdBy: bulletinPersonSchema,
+  /** ADR-0173 §6: `null` when the monitoring prepared it. */
+  createdBy: bulletinPersonSchema.nullable(),
   /** `null`: a draft, or one that was discarded, which no customer sees. */
   publishedAt: instant.nullable(),
   closedAt: instant.nullable(),
@@ -201,15 +203,17 @@ const bulletinText = z.string().trim().normalize('NFC').max(2000);
 const described = { title: z.string().trim().normalize('NFC').min(1).max(150), audience: bulletinAudienceSchema };
 const incident = { kind: z.literal('INCIDENT'), ...described, components: z.array(z.strictObject({ componentId: id, impact: componentImpactSchema })).max(630) };
 const maintenance = { kind: z.literal('MAINTENANCE'), ...described, components: z.array(z.strictObject({ componentId: id })).max(630) };
-const incidentDraft = { ...incident, startedAt: instant.nullable(), stage: incidentStageSchema.exclude(['RESOLVED']), text: bulletinText };
+/** `impact`: `null` while nobody chose it, as in what the monitoring prepares (§6): publishing asks for it. */
+const draftComponents = z.array(z.strictObject({ componentId: id, impact: componentImpactSchema.nullable() })).max(630);
+const incidentDraft = { ...incident, components: draftComponents, startedAt: instant.nullable(), stage: incidentStageSchema.exclude(['RESOLVED']), text: bulletinText };
 const maintenanceDraft = { ...maintenance, schedule: z.strictObject({ startsAt: instant.nullable(), endsAt: instant.nullable(), visibleFrom: instant.nullable() }), text: bulletinText };
 
 /** A draft needs a title only; what it lacks is asked when it is published. A maintenance is born `SCHEDULED`. */
 export const createBulletinRequestSchema = z.discriminatedUnion('kind', [z.strictObject(incidentDraft), z.strictObject(maintenanceDraft)]).meta({ id: 'CreateBulletinRequest' });
 export type CreateBulletinRequest = z.infer<typeof createBulletinRequestSchema>;
-/** Replaces the draft, its kind included. */
+/** Replaces the draft, its kind included, unless it has alerts: then it stays an incident. Only one that the monitoring prepared may have no title yet. Else, 422 `INVALID_BULLETIN_DATA`. */
 export const saveBulletinDraftRequestSchema = z
-  .discriminatedUnion('kind', [z.strictObject({ expectedVersion, ...incidentDraft }), z.strictObject({ expectedVersion, ...maintenanceDraft })])
+  .discriminatedUnion('kind', [z.strictObject({ expectedVersion, ...incidentDraft, title: z.string().trim().normalize('NFC').max(150) }), z.strictObject({ expectedVersion, ...maintenanceDraft })])
   .meta({ id: 'SaveBulletinDraftRequest' });
 export type SaveBulletinDraftRequest = z.infer<typeof saveBulletinDraftRequestSchema>;
 /** Publishing or discarding what was read, and nothing else. */

@@ -8,7 +8,7 @@ import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-conte
 import { BulletinClosedError, BulletinDiscardedError, BulletinIncompleteError, BulletinNotPublishedError, BulletinPublishedError, BulletinUpdateNotFoundError, InvalidBulletinDataError } from '../bulletin.errors.js';
 import { Bulletin } from '../bulletin.js';
 import type { Audience } from '../audience.js';
-import type { IncidentDraftInput, Nameable } from '../bulletin.js';
+import type { IncidentDescription, IncidentDraftInput, MaintenanceDraftInput, Nameable } from '../bulletin.js';
 
 const actor: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '019a0000-0000-7000-8000-0000000000f1', tenantAdmin: false, memberships: [], teamIds: [], bulletinPublisher: true };
 const clock = new FakeClock();
@@ -21,7 +21,9 @@ const [BUILDER, AGILE] = ['019a0000-0000-7000-8000-0000000000e1', '019a0000-0000
 const known: Nameable = { component: (id) => id === LOGIN || id === UPLOAD, company: (id) => id === BUILDER || id === AGILE };
 const only = (...companyIds: string[]): Audience => ({ kind: 'SOME', companyIds });
 
-const input: IncidentDraftInput = { kind: 'INCIDENT', title: ' No se puede ingresar ', components: [{ componentId: LOGIN, impact: 'DOWN' }], audience: { kind: 'ALL' }, startedAt: null, stage: 'INVESTIGATING', text: 'Estamos revisando.' };
+const input: IncidentDraftInput & IncidentDescription = { kind: 'INCIDENT', title: ' No se puede ingresar ', components: [{ componentId: LOGIN, impact: 'DOWN' }], audience: { kind: 'ALL' }, startedAt: null, stage: 'INVESTIGATING', text: 'Estamos revisando.' };
+/** A maintenance without its hours yet. */
+const works: MaintenanceDraftInput = { kind: 'MAINTENANCE', title: 'Mantención', components: [{ componentId: LOGIN }], audience: { kind: 'ALL' }, schedule: { startsAt: null, endsAt: null, visibleFrom: null }, text: '' };
 const drafted = (patch: Partial<IncidentDraftInput> = {}) => Bulletin.draft({ ...input, ...patch }, known, ctx()).unwrap();
 const published = (patch: Partial<IncidentDraftInput> = {}) => {
   const bulletin = drafted(patch);
@@ -87,6 +89,108 @@ describe('a draft of an incident (ADR-0173 §2)', () => {
   });
 });
 
+describe('the draft that the monitoring prepares (ADR-0173 §6)', () => {
+  const nameOf = (id: string) => ({ [LOGIN]: 'Ingreso', [UPLOAD]: 'Documentos' })[id];
+  const firedAt = new Date(clock.now().getTime() - 60_000);
+  const monitoring = () => contexts.create({ actor: { type: 'INTEGRATION', tenantId: TEST_TENANT_ID, integration: 'MONITORING', connectionId: GONE } });
+  const prepared = (...componentIds: string[]) => Bulletin.prepare({ componentIds, nameOf, startedAt: firedAt }, monitoring());
+
+  it('has a title, a message and the hour of the alert, nobody as its author, and does not say how bad each component is', () => {
+    const bulletin = prepared(LOGIN, UPLOAD);
+    expect(bulletin.toSnapshot()).toEqual({
+      ...{ id: expect.any(String) as string, version: 0, kind: 'INCIDENT', title: 'Problemas en Ingreso y Documentos', audience: { kind: 'ALL' }, startedAt: firedAt, schedule: null, updates: [] },
+      components: [{ componentId: LOGIN, impact: null }, { componentId: UPLOAD, impact: null }],
+      draft: { stage: 'INVESTIGATING', text: 'Algunas personas pueden tener problemas con Ingreso y Documentos. Estamos revisando y avisaremos aquí.' },
+      ...{ createdBy: null, untouched: true, createdAt: clock.now(), publishedAt: null, closedAt: null, affectedTotal: null, discarded: null },
+    });
+    expect([bulletin.takesAlerts, bulletin.discardsItself, events(bulletin)]).toEqual([true, true, []]);
+  });
+
+  it('is not published until a person says what it lacks', () => {
+    expect(prepared(LOGIN).publish(known.component, ctx()).unwrapErr()).toEqual(new BulletinIncompleteError(['impact']));
+    expect(prepared().publish(known.component, ctx()).unwrapErr()).toEqual(new BulletinIncompleteError(['title', 'components', 'text']));
+  });
+
+  it('follows its alerts while nobody saved it, and is as the person left it from then on', () => {
+    const bulletin = prepared(LOGIN);
+    expect(bulletin.prepareAgain([LOGIN, UPLOAD], nameOf)).toBe(true);
+    expect(bulletin.toSnapshot()).toMatchObject({ title: 'Problemas en Ingreso y Documentos', components: [{ componentId: LOGIN }, { componentId: UPLOAD }], startedAt: firedAt, untouched: true });
+    expect(bulletin.prepareAgain([UPLOAD], nameOf)).toBe(false); // it says the same
+    bulletin.changeDraft({ ...input, components: [{ componentId: UPLOAD, impact: 'DOWN' }] }, known).unwrap();
+    const saved = bulletin.toSnapshot();
+    expect(saved).toMatchObject({ title: 'No se puede ingresar', components: [{ componentId: UPLOAD, impact: 'DOWN' }], untouched: false, createdBy: null });
+    expect(bulletin.prepareAgain([LOGIN], nameOf)).toBe(false);
+    expect(bulletin.toSnapshot()).toEqual(saved);
+    expect(bulletin.discardsItself).toBe(true); // nobody told the customers of it yet
+  });
+
+  it('leaves out a component that is no longer there when it is written again', () => {
+    const bulletin = prepared(LOGIN, UPLOAD);
+    expect(bulletin.prepareAgain([], (id) => (id === LOGIN ? undefined : nameOf(id)))).toBe(true);
+    expect(bulletin.toSnapshot()).toMatchObject({ title: 'Problemas en Documentos', components: [{ componentId: UPLOAD, impact: null }] });
+  });
+
+  it('is saved half done, without a title and with an impact to choose, and is always an incident', () => {
+    const bulletin = prepared(LOGIN);
+    const half: IncidentDraftInput = { ...input, title: ' ', components: [{ componentId: LOGIN, impact: 'DOWN' }, { componentId: UPLOAD, impact: null }] };
+    bulletin.changeDraft(half, known).unwrap();
+    expect(bulletin.toSnapshot()).toMatchObject({ title: '', components: half.components });
+    expect(bulletin.publish(known.component, ctx()).unwrapErr()).toEqual(new BulletinIncompleteError(['title', 'impact']));
+    expect(bulletin.changeDraft(works, known).unwrapErr()).toEqual(new InvalidBulletinDataError('kind'));
+    expect(drafted().changeDraft(half, known).unwrapErr()).toEqual(new InvalidBulletinDataError('title')); // one that a person began has a title from the first day
+  });
+
+  it('is told once it is complete, and keeps nobody as its author', () => {
+    const bulletin = prepared(LOGIN);
+    bulletin.changeDraft(input, known).unwrap();
+    bulletin.publish(known.component, ctx()).unwrap();
+    expect(bulletin.toSnapshot()).toMatchObject({ createdBy: null, publishedAt: clock.now(), updates: [{ authorId: actor.agentId }] });
+    expect([bulletin.takesAlerts, bulletin.discardsItself, bulletin.publishedBy]).toEqual([true, false, actor.agentId]);
+    bulletin.post({ stage: 'RESOLVED', text: 'Listo' }, ctx()).unwrap();
+    expect(bulletin.takesAlerts).toBe(false);
+  });
+
+  it('is over once it is discarded', () => {
+    const bulletin = prepared(LOGIN);
+    bulletin.discard(ctx()).unwrap();
+    const kept = bulletin.toSnapshot();
+    expect([bulletin.prepareAgain([UPLOAD], nameOf), bulletin.toSnapshot(), bulletin.takesAlerts, bulletin.discardsItself]).toEqual([false, kept, false, false]);
+  });
+
+  it('reads back what it wrote, and only a draft may lack what the customers read', () => {
+    for (const bulletin of [prepared(), prepared(LOGIN)]) expect(Bulletin.fromSnapshot(bulletin.toSnapshot()).toSnapshot()).toEqual(bulletin.toSnapshot());
+    const told = published().toSnapshot();
+    const broken = [
+      { ...told, title: '' },
+      { ...told, components: [{ componentId: LOGIN, impact: null }] },
+      { ...told, untouched: true },
+      { ...drafted().toSnapshot(), title: '' },
+      { ...drafted().toSnapshot(), untouched: true },
+    ];
+    for (const snapshot of broken) expect(() => Bulletin.fromSnapshot(snapshot), JSON.stringify(snapshot)).toThrow('invariants');
+  });
+});
+
+describe('the alerts of a bulletin a person wrote (ADR-0173 §6)', () => {
+  it('may join it while it is an incident that is not over, and never discard it by themselves', () => {
+    expect([drafted().takesAlerts, published().takesAlerts, drafted().discardsItself]).toEqual([true, true, false]);
+    const discarded = drafted();
+    discarded.discard(ctx()).unwrap();
+    expect(discarded.takesAlerts).toBe(false);
+  });
+
+  it('keep it an incident: no alert is of a maintenance, and one that waits there would never leave it', () => {
+    expect(drafted().changeDraft(works, known, true).unwrapErr()).toEqual(new InvalidBulletinDataError('kind'));
+    for (const [next, alerted] of [[works, false], [input, true]] as const) expect(drafted().changeDraft(next, known, alerted).isOk()).toBe(true);
+  });
+
+  it('do not write in it: its title and its components are of who wrote it', () => {
+    const bulletin = drafted();
+    const before = bulletin.toSnapshot();
+    expect([bulletin.prepareAgain([UPLOAD], () => 'Documentos'), bulletin.toSnapshot()]).toEqual([false, before]);
+  });
+});
+
 describe('publishing it', () => {
   it('makes its message the first update, with the hour and the author, and says so with ids only', () => {
     const bulletin = drafted();
@@ -105,6 +209,7 @@ describe('publishing it', () => {
 
   it('says everything that is missing at once, and what is no longer there', () => {
     expect(drafted({ components: [], text: ' ' }).publish(known.component, ctx()).unwrapErr()).toEqual(new BulletinIncompleteError(['components', 'text']));
+    expect(drafted({ components: [{ componentId: LOGIN, impact: null }] }).publish(known.component, ctx()).unwrapErr()).toEqual(new BulletinIncompleteError(['impact']));
     expect(drafted().publish(() => false, ctx()).unwrapErr()).toEqual(new InvalidBulletinDataError('components'));
   });
 

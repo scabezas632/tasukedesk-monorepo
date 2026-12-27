@@ -11,7 +11,7 @@ export class InvalidBulletinDataError extends DomainError {
 /** A draft that cannot be published yet: everything it lacks at once. */
 export class BulletinIncompleteError extends DomainError {
   readonly code = 'BULLETIN_INCOMPLETE';
-  constructor(readonly missing: readonly ('components' | 'text' | 'audience' | 'startsAt' | 'endsAt')[]) {
+  constructor(readonly missing: readonly ('title' | 'components' | 'impact' | 'text' | 'audience' | 'startsAt' | 'endsAt')[]) {
     super('The bulletin is not complete enough to be published', { problemMembers: { missing: [...missing] } });
   }
 }
