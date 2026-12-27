@@ -625,6 +625,12 @@ const recipientLabel = (recipient: Recipient): string =>
   font-size: var(--text-sm);
 }
 
+/* Rows as tall as their words: in a full list they would shrink to the height of a tap, one subject over the next. */
+.common__recipients,
+.common__outcomes {
+  grid-auto-rows: max-content;
+}
+
 .common__recipients {
   display: grid;
   max-height: 16rem;

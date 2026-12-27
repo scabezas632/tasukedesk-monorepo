@@ -161,6 +161,7 @@ async function remove(id: string): Promise<void> {
 
 .companies__list {
   display: grid;
+  grid-auto-rows: max-content; /* a long name keeps its lines in a full list */
   max-height: 14rem;
   padding: var(--space-1) var(--space-3);
   overflow-y: auto;
