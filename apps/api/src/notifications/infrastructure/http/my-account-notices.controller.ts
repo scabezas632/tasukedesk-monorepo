@@ -15,9 +15,9 @@ const noticePath = z.object({ id: z.string().min(1).max(100) });
 type NoticePath = z.infer<typeof noticePath>;
 
 /**
- * ADR-0102 §3.6: the notices about the agent who asks, which have no ticket (`AGENT_RENAMED` today), under `/v1/me`. Additive next to `/v1/me/notifications`,
- * whose ticket fields are required: the panel's bell merges both. The agent guard authenticates and builds the actor, the use cases decide (golden rule 9): an
- * agent only ever reads and marks their own. Customers, API keys and no credentials are a 401.
+ * ADR-0102 §3.6: the notices without a ticket of the agent who asks (`AGENT_RENAMED`, `AGENT_AVATAR_REMOVED`, and `MAINTENANCE_DUE` of ADR-0173 §2), under `/v1/me`.
+ * Additive next to `/v1/me/notifications`, whose ticket fields are required: the panel's bell merges both. The agent guard authenticates and builds the actor, the use
+ * cases decide (golden rule 9): an agent only ever reads and marks their own. Customers, API keys and no credentials are a 401.
  */
 @Controller({ path: 'me/account-notices', version: '1' })
 @UseGuards(AgentAuthGuard)

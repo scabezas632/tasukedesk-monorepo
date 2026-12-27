@@ -45,12 +45,13 @@ Un **aviso personal** (`AgentNotification`, colección `agent_notifications`) le
 | `INTERNAL_REQUEST_RESOLVED` | los mismos que `INTERNAL_REQUEST_REPLIED` | `ticketing.ticket-dependency-resolved` (ADR-0110 §3). Apunta al ticket de origen |
 | `CUSTOMER_FIELDS_CHANGED` | el agente asignado al ticket, si hay uno | `TicketCustomFieldsChanged` con el contacto como actor ([ADR-0118](adr/0118-campos-personalizados-del-ticket.md) §10): el cliente editó campos de su ticket. Sin los valores ni los nombres de los campos |
 | `SUBSCRIPTION_TICKET` | cada agente que sigue el contacto del ticket o su empresa, si ve el ticket, salvo quien lo causó; uno por agente aunque siga a los dos | `ticketing.ticket-opened` (contacto y empresa del ticket) y `ticketing.ticket-company-changed` hacia una empresa seguida ([ADR-0140](adr/0140-suscripcion-a-contactos-y-empresas.md) §2). La visibilidad se comprueba al crear el aviso. Un ticket en triaje o importado no avisa |
+| `MAINTENANCE_DUE` | quien publicó la mantención o, si ya no puede publicar, todos los que pueden | la tarea `bulletins.maintenance-reminder` ([ADR-0173](adr/0173-comunicados-y-estado-del-servicio.md) §2): llegó su inicio y sigue «Programada», o su fin y sigue abierta. No es de un ticket: llega como aviso de cuenta |
 
 La regla «quién se entera de qué» es una sola, `NotificationPolicy` (aplicación), para el panel y para un futuro notificador de Slack.
 Un aviso guarda ids, el número del ticket, el producto, el tipo, el reloj de un aviso de SLA (`slaClock`: `FIRST_RESPONSE` o
 `RESOLUTION`) y cuándo se creó y se leyó: nunca texto de un mensaje, el asunto ni
-datos del cliente (reglas de oro 2 y 7). Un aviso por destinatario y evento de origen. Se conserva 90 días (índice TTL). Si el agente
-pierde acceso al ticket, el aviso se oculta (no se borra): el acceso se consulta al leer, con la misma regla que la bandeja.
+datos del cliente (reglas de oro 2 y 7). El de una mantención guarda además su título, el que leen los clientes. Un aviso por
+destinatario y evento de origen. Se conserva 90 días (índice TTL). Si el agente pierde acceso al ticket, el aviso se oculta (no se borra): el acceso se consulta al leer, con la misma regla que la bandeja.
 
 **Avisos de SLA (ADR-0058 §5).** Cada reloj del cliente que corre tiene dos tareas agendadas (`ticketing.sla-notice`, clave
 `ticketing.sla-notice:<ticket>:<reloj>:<tipo>`): en riesgo (`atRiskFrom`, queda un cuarto de la meta) y vencido (`dueAt`). Se
@@ -893,32 +894,50 @@ rutas están en [04](04-casos-de-uso.md).
   ofrecerse y de contar para los límites, su nombre queda libre y los comunicados que lo nombran lo siguen mostrando a los
   mismos clientes. Eliminarlo y nombrarlo en un comunicado al mismo tiempo no se cruzan (`findToName`). Un grupo al que solo le
   quedan archivados se archiva con ellos al eliminarlo.
-- **Su estado sale de los incidentes abiertos** (`ComponentState`): `OPERATIONAL`, `DEGRADED` («Con problemas») o `DOWN`
-  («Caído»). El de un grupo es el peor de los suyos. `OPERATIONAL` significa sin problemas informados, no medido.
+- **Su estado sale de los comunicados abiertos** (`ComponentState`), del más leve al peor: `OPERATIONAL`, `MAINTENANCE` («En
+  mantención», mientras su mantención está «En curso»), `DEGRADED` («Con problemas») y `DOWN` («Caído»). Una mantención
+  «Programada» no lo cambia. El de un grupo es el peor de los suyos. `OPERATIONAL` significa sin problemas informados, no medido.
 
-### Incidentes de Tasuke Shirase ([ADR-0173](adr/0173-comunicados-y-estado-del-servicio.md) §2)
+### Comunicados de Tasuke Shirase ([ADR-0173](adr/0173-comunicados-y-estado-del-servicio.md) §2)
 
-- **`Bulletin`** es un agregado por comunicado, con sus actualizaciones adentro (hasta 200). Hoy solo hay incidentes
-  (`kind: INCIDENT`); las mantenciones llegan en otra entrega.
+| Tipo (`kind`) | Para qué | Etapas | La que lo cierra |
+|---|---|---|---|
+| Incidente (`INCIDENT`) | Algo falla ahora | `INVESTIGATING`, `IDENTIFIED`, `MONITORING` | `RESOLVED` |
+| Mantención (`MAINTENANCE`) | Un corte previsto, con inicio y fin | `SCHEDULED`, `IN_PROGRESS` | `FINISHED` |
+
+- **`Bulletin`** es un agregado por comunicado, con sus actualizaciones adentro (hasta 200). El tipo se puede cambiar mientras es
+  un borrador; una vez publicado, no. Solo un incidente dice «Con problemas» o «Caído» de cada componente.
 - **Nace como borrador**, que solo ve el panel. Solo el título es obligatorio, y se puede cambiar o descartar, que lo elimina.
-  Una organización guarda hasta 100 borradores. Los incidentes abiertos no tienen tope: se leen siempre todos.
-- **Publicar pide un componente vigente y el primer mensaje,** que queda como primera actualización. Sin hora de inicio, vale
-  la de publicación; una futura se rechaza.
-- **Cada actualización** lleva una etapa y un texto, y se suma a las anteriores. Las etapas (`INVESTIGATING`, `IDENTIFIED`,
-  `MONITORING`, `RESOLVED`) van en cualquier orden, también hacia atrás. Un borrador no puede empezar en `RESOLVED`.
-- **`RESOLVED` lo cierra.** Uno cerrado no recibe más actualizaciones ni se vuelve a abrir: si vuelve a fallar, es otro
-  incidente. Sus textos se pueden corregir.
-- **Nada de lo publicado se borra.** Corregir el texto de una actualización la marca con `editedAt` («Editada»). El título y los
-  componentes se pueden cambiar mientras está abierto; de uno cerrado, solo el título. Todo queda en la auditoría.
+  Una organización guarda hasta 100 borradores. Los comunicados abiertos no tienen tope: se leen siempre todos.
+- **Publicar pide un componente vigente y el primer mensaje,** que queda como primera actualización. Un incidente sin hora de
+  inicio toma la de publicación; una futura se rechaza. Una mantención pide además su inicio y su fin, y que no haya terminado.
+- **Cada actualización** lleva una etapa y un texto, y se suma a las anteriores. Las etapas van en cualquier orden, también hacia
+  atrás. Un borrador no puede empezar en la que cierra, y una mantención nace siempre «Programada».
+- **Uno cerrado** no recibe más actualizaciones ni se vuelve a abrir: si vuelve a fallar, es otro incidente. Sus textos se pueden
+  corregir. Una mantención que no se va a hacer se cierra con «Terminada» y un texto que lo diga.
+- **Nada de lo publicado se borra.** Corregir el texto de una actualización la marca con `editedAt` («Editada»). El título, los
+  componentes, las empresas y el horario se pueden cambiar mientras está abierto; de uno cerrado, solo el título. Todo queda en
+  la auditoría.
 - **Cada cambio nombra la versión que leyó.** Si otra persona lo cambió antes, no se guarda (`CONCURRENT_MODIFICATION`): dos
   personas no les dicen lo mismo dos veces a los clientes.
-- **Qué ve un cliente** (`ListCustomerBulletins`): los incidentes publicados que tienen algún componente visible en **el widget de
-  su token**, abiertos o resueltos en las últimas 24 horas. De cada uno, solo los componentes que ese widget muestra, y el nombre
-  del grupo solo si el widget muestra más de un grupo. Nunca quién lo escribió, un borrador, otro widget ni un producto.
+- **Cuándo es una mantención** (`schedule`): su inicio (`startsAt`), su fin (`endsAt`, posterior al inicio) y desde cuándo la ven
+  los clientes (`visibleFrom`, nunca después del inicio; `null`, desde que se publica). Si empieza antes de ese día, la ven desde
+  que está «En curso».
+- **Ninguna hora cambia la etapa:** lo dice una persona. Al llegar el inicio de una que sigue «Programada», o el fin de una que
+  sigue abierta, el panel se lo recuerda a quien la publicó (`MAINTENANCE_DUE`), nunca a un cliente. Si el horario cambió, el
+  recordatorio anterior no dice nada.
+- **A quién le llega** (`audience`): a todas las empresas (`ALL`) o solo a algunas (`SOME`, hasta 500). La empresa es la que Tasuke
+  tiene hoy del contacto, nunca una que digan su token o la petición. Un contacto sin empresa ve solo los que son para todas. Un
+  borrador puede decir «solo algunas» sin elegir ninguna, pero así no se publica.
+- **Qué ve un cliente** (`ListCustomerBulletins`): los comunicados publicados que son para su empresa y tienen algún componente
+  visible en **el widget de su token**, abiertos o cerrados en las últimas 24 horas. Primero los incidentes abiertos, después los
+  resueltos, las mantenciones por su inicio y las terminadas. De cada uno, solo los componentes que ese widget muestra, y el
+  nombre del grupo solo si el widget muestra más de un grupo. Nunca quién lo escribió, un borrador, otro widget, un producto, si
+  es solo para algunas empresas ni desde cuándo se ve. Una mantención que se cierra antes de su día no se ve nunca.
 - **Lo publicado sigue la visibilidad de hoy.** Mover un componente a otro grupo, o sumar un widget, muestra ahí los comunicados
   que ya lo nombran, con el mismo texto. El panel lo avisa antes de guardar.
-- **Los eventos llevan ids y etapas,** nunca el título ni el texto: `bulletins.bulletin-published`, `bulletins.bulletin-updated`,
-  `bulletins.update-corrected`, `bulletins.bulletin-changed` y `bulletins.bulletin-closed`.
+- **Los eventos llevan ids, etapas y el horario,** nunca el título ni el texto: `bulletins.bulletin-published`,
+  `bulletins.bulletin-updated`, `bulletins.update-corrected`, `bulletins.bulletin-changed` y `bulletins.bulletin-closed`.
 
 ### Artículos de Tasuke Dojo ([ADR-0170](adr/0170-academia-para-clientes.md) §1)
 
@@ -1291,10 +1310,14 @@ Decisiones donde los documentos no decían. Ninguna cambia un ADR vigente, salvo
 | Publicador (rol en Shirase) | `Agent.bulletinPublisher`; `mayPublishBulletins` |
 | Componente (lo que se puede caer) | `ServiceComponent`, dentro de `ServiceCatalog` |
 | Grupo de componentes (un sistema que ofrece la organización) | `ComponentGroup` |
-| Comunicado; incidente | `Bulletin`; `kind: INCIDENT` |
+| Comunicado; incidente, mantención | `Bulletin`; `kind: INCIDENT`, `MAINTENANCE` |
 | Etapa de un incidente (Investigando, Identificado, En observación, Resuelto) | `IncidentStage` (`INVESTIGATING`, `IDENTIFIED`, `MONITORING`, `RESOLVED`) |
+| Etapa de una mantención (Programada, En curso, Terminada) | `MaintenanceStage` (`SCHEDULED`, `IN_PROGRESS`, `FINISHED`) |
+| Cuándo es una mantención y desde cuándo se ve | `Bulletin.schedule` (`startsAt`, `endsAt`, `visibleFrom`) |
+| A quién le llega un comunicado (todas las empresas, solo algunas) | `Bulletin.audience` (`ALL`, `SOME`) |
 | Actualización de un comunicado | `BulletinUpdate`; corregida, `editedAt` |
 | Con problemas / Caído (un componente en un incidente) | `ComponentImpact` (`DEGRADED`, `DOWN`) |
+| Estado de un componente (Operativo, En mantención, Con problemas, Caído) | `ComponentState` (`OPERATIONAL`, `MAINTENANCE`, `DEGRADED`, `DOWN`) |
 | Dónde se ve un componente | `visibility` (`ALL`, `SOME`); el widget, `WidgetDirectory` |
 | Responsable y fecha de revisión de un artículo | `Article.ownerId`, `Article.reviewOn`; su estado, `ArticleReviewState` |
 | Sigue vigente (un artículo) | `RenewArticle` |
@@ -1342,7 +1365,7 @@ Decisiones donde los documentos no decían. Ninguna cambia un ADR vigente, salvo
 | Nombre visible (del agente; lo manda el proveedor confiable) | `Agent.displayName` (`SyncAgentDisplayName` al ingresar, `RenameAgent`; evento `identity.agent-renamed`) |
 | Imagen del agente | `AgentAvatar` (`Agent.avatar`, puerto `AgentAvatarStore`; `ChangeOwnAvatar`, `RemoveOwnAvatar`, `RemoveAgentAvatar`; eventos `identity.agent-avatar-changed`, `identity.agent-avatar-removed`) |
 | Identidad vinculada (proveedor y sujeto) | `LinkedIdentity` (`Agent.identities`; `LinkOwnIdentity`, `UnlinkOwnIdentity`; eventos `identity.identity-linked`, `identity.identity-unlinked`) |
-| Aviso de cuenta (un aviso sin ticket sobre el propio agente) | account notice (`AGENT_RENAMED`, `AGENT_AVATAR_REMOVED`; `ListMyAccountNotices`, `GET /v1/me/account-notices`) |
+| Aviso de cuenta (un aviso que no es de un ticket) | account notice (`AGENT_RENAMED`, `AGENT_AVATAR_REMOVED`, `MAINTENANCE_DUE`; `ListMyAccountNotices`, `GET /v1/me/account-notices`) |
 | Preferencias del agente | `AgentPreferences` (`Agent.preferences`; `UpdateOwnPreferences`, `PATCH /v1/me/preferences`; evento `identity.agent-preferences-updated`) |
 | Intercambio de token, auditado | `identity.token-exchanged` |
 | Ticket descartado | `DISCARDED` (estado de sistema terminal) |

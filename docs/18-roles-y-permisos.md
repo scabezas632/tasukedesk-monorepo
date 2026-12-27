@@ -215,10 +215,12 @@ Dojo no abre Shirase.
 | Ver los componentes, sus grupos y en qué widgets se ven | ✅ | ✅ | ✅ |
 | Crear, editar, ordenar y eliminar componentes y grupos, y elegir dónde se ven | ❌ | ❌ | ✅ |
 | Ver los comunicados, también los borradores | ✅ | ✅ | ✅ |
-| Escribir, cambiar y descartar borradores | ✅ ¹⁵ | ✅ | ✅ |
-| Publicar, actualizar, corregir y resolver un incidente | ❌ | ✅ | ✅ |
+| Escribir, cambiar y descartar borradores, y ver los nombres de las empresas para elegir a cuáles les llega | ✅ ¹⁵ | ✅ | ✅ |
+| Publicar, actualizar, corregir y cerrar un incidente o una mantención | ❌ | ✅ | ✅ |
 
 ¹⁵ Menos el Lector. Un token de acceso personal puede escribir borradores, pero nunca publica.
+
+La hora de una mantención se le recuerda a quien la publicó. Si ya no puede publicar, a todos los que pueden.
 
 ## Contactos y empresas
 

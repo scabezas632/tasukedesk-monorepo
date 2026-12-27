@@ -15,7 +15,7 @@ import { admin, UNKNOWN } from './support/ticketing-world.js';
 import type { Headers } from './support/ticketing-world.js';
 
 /**
- * The incidents of Shirase through the real app (ADR-0173 §2, §3, §9), as the agents work them. What another organization sees and changes is `cross-tenant-routes`.
+ * The bulletins of Shirase through the real app (ADR-0173 §2, §3, §9), as the agents work them. What another organization sees and changes is `cross-tenant-routes`.
  */
 describe('incidents and maintenances through the app: /v1/bulletins', () => {
   const world = configurationWorld({ scheduler: { enabled: false } });

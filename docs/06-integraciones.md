@@ -202,7 +202,8 @@ efímeros en el hilo (solo esa persona los ve), en el idioma de `SLACK_LOCALE`.
   por defecto). Solo salen si el administrador de la organización activó «Mensajes directos» en «Instalación › Slack»,
   si el agente tiene un usuario de Slack con su correo en el mismo espacio de trabajo (nunca Slack Connect) y si todavía
   ve el ticket. El mensaje se parece a una fila del Inicio de Slack, en el idioma del panel del agente: el tipo de aviso,
-  el número, el asunto (sin el correo del cliente), el contacto, la empresa, el producto y «Abrir en el panel». Nunca el
+  el número, el asunto (sin el correo del cliente), el contacto, la empresa, el producto y «Abrir en el panel». El de la hora de una
+  mantención (ADR-0173 §2) no es de un ticket: dice que llegó, sin el título, y lleva al comunicado en el panel. Nunca el
   texto de los mensajes, las notas internas, los pasos de una derivación, los campos personalizados ni el correo o el
   teléfono del cliente. Usa la misma cola de Slack (un mensaje por segundo por canal) y nunca se edita después. La app
   necesita su manifiesto actualizado: la pestaña «Mensajes» queda encendida y de solo lectura; no suma permisos
@@ -463,13 +464,14 @@ Los elementos son:
   registran con `PUT /v1/me/articles/:id/reading` y `place: "REQUEST"`. También cuenta qué artículos mostró, cada uno una
   vez por consulta, con `POST /v1/me/article-suggestions/shown`: la API solo suma, sin guardar a quién. Nada espera esos
   registros, y si fallan el widget no dice nada.
-- **Incidentes ([ADR-0173](adr/0173-comunicados-y-estado-del-servicio.md) §4):** mientras hay un incidente publicado en Tasuke
-  Shirase que afecta algo de lo que muestra este widget, el inicio lo avisa en una tarjeta, antes de «Nueva consulta», con su
-  última actualización y «Ver novedades», que abre la historia completa. En «Nueva consulta» es una línea que se abre ahí mismo.
-  Nunca impide escribir. Uno resuelto queda 24 horas como una línea en el inicio. El widget lo lee de `GET /v1/me/bulletins` al
-  abrirse y una vez por minuto mientras está a la vista; si la lectura falla, no dice nada. Qué incidentes ve cada cliente lo
-  decide la API con el widget de su token, así que los de un sistema nunca ven los de otro. Un producto que prefiera su propia
-  banda lee lo mismo con `customerBulletinsList` del SDK.
+- **Incidentes y mantenciones ([ADR-0173](adr/0173-comunicados-y-estado-del-servicio.md) §4):** mientras hay un incidente publicado
+  en Tasuke Shirase que afecta algo de lo que muestra este widget, el inicio lo avisa en una tarjeta, antes de «Nueva consulta», con
+  su última actualización y «Ver novedades», que abre la historia completa. Una mantención es una línea después de los incidentes, con
+  su día y su horario en la hora de quien lee, y también se abre. En «Nueva consulta», cada comunicado es una línea que se abre ahí
+  mismo. Nunca impiden escribir. Lo que terminó queda 24 horas como una línea en el inicio. El widget lo lee de
+  `GET /v1/me/bulletins` al abrirse y una vez por minuto mientras está a la vista; si la lectura falla, no dice nada. Qué ve cada
+  cliente lo decide la API con el widget de su token y con la empresa que Tasuke tiene de ese contacto, así que los de un sistema
+  nunca ven los comunicados de otro. Un producto que prefiera su propia banda lee lo mismo con `customerBulletinsList` del SDK.
 - **Idioma de los artículos ([ADR-0172](adr/0172-articulos-en-varios-idiomas.md)):** en el widget y en la academia, el cliente
   lee cada artículo en el primero de estos idiomas: el que eligió en el selector, el que pasa el producto en `lang` o, si no
   pasa ninguno, el del navegador. El que no está en ese idioma se muestra en el original, con la bandera y la marca «En

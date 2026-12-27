@@ -2,8 +2,8 @@
 
 - Estado: Aceptada (2026-12-26)
 - Implementación: Parcial (de la etapa 1 están la aplicación en el panel, el rol Publicador, los componentes con sus
-  grupos y dónde se ve cada uno, y los incidentes en el panel y en el widget. Faltan las mantenciones, los comunicados para
-  algunas empresas, «Me pasa lo mismo» y el vínculo con los tickets. Las etapas 2 y 3 no están autorizadas)
+  grupos y dónde se ve cada uno, y los incidentes y las mantenciones, para todas las empresas o solo para algunas, en el panel
+  y en el widget. Faltan «Me pasa lo mismo» y el vínculo con los tickets. Las etapas 2 y 3 no están autorizadas)
 - Fecha: 2026-12-26
 - Pedido por el dueño del producto, 2026-12-26: dejar por escrito, como propuesta, una tercera aplicación junto a Desk y
   Dojo que sirva a cualquier empresa y a cualquier herramienta de monitoreo. Ese día aprobó también el reparto: Desk
@@ -17,6 +17,8 @@
   - Se implementa la etapa 1 sin esperar la condición de §11: es una función para ofrecer a cualquier empresa que use Tasuke.
   - Los diseños de sus pantallas, elegidos entre tres propuestas por pantalla. Dos definieron algo que el texto no decía:
     desde cuándo ve el cliente una mantención (§2) y qué significa «todos los widgets» (§3).
+  - Mientras una mantención está «En curso», sus componentes dicen «En mantención»: un estado propio, más leve que «Con
+    problemas» (§3).
 - Modifica:
   - [ADR-0170](0170-academia-para-clientes.md) (§8: el selector suma una tercera aplicación; §9: un rol más, de la
     organización)
@@ -116,8 +118,9 @@ Los componentes son de la organización. Se pueden reunir en **grupos de compone
   «Ingreso» puede estar en los tres.
 - **Se nombra por lo que el cliente hace, no por el servicio técnico.** El panel recomienda entre 5 y 10 por grupo y admite
   hasta 30 *(propuesto)*.
-- **Su estado sale de los comunicados publicados.** Sin ninguno abierto dice «Operativo», que significa «sin problemas
-  informados», no «medido».
+- **Su estado sale de los comunicados publicados,** del más leve al peor: «Operativo», «En mantención», «Con problemas» y
+  «Caído». Sin ninguno abierto dice «Operativo», que significa «sin problemas informados», no «medido». Una mantención lo
+  deja «En mantención» solo mientras está «En curso»: «Programada» no lo cambia.
 - Uno en uso se archiva, no se elimina.
 
 **El grupo**
