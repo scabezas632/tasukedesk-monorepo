@@ -11,6 +11,8 @@ import type { Schedule } from '../domain/schedule.js';
 import { ServiceCatalog } from '../domain/service-catalog.js';
 import type { ServiceCatalogRepository } from '../domain/service-catalog.repository.js';
 import { isSeenIn } from '../domain/visibility.js';
+import { BulletinAlerts } from './alert-reading.js';
+import type { AlertReadingDeps, BulletinAlertsRow, BulletinAlertsView } from './alert-reading.js';
 import type { BulletinPolicy } from './bulletin.policy.js';
 import { findBulletin } from './find-bulletin.js';
 import type { BulletinAgentNames } from './ports/bulletin-agent-names.js';
@@ -22,7 +24,7 @@ import type { BulletinTickets, LinkedProductTickets } from './ports/bulletin-tic
 import type { BulletinReader, PastBulletins } from './ports/bulletin.reader.js';
 import type { BulletinWidget, WidgetDirectory } from './ports/widget.directory.js';
 
-export interface BulletinReadingDeps {
+export interface BulletinReadingDeps extends AlertReadingDeps {
   readonly bulletins: Pick<BulletinRepository, 'findById'>;
   readonly reader: BulletinReader;
   readonly catalogs: ServiceCatalogRepository;
@@ -85,9 +87,14 @@ export interface BulletinRow {
   /** How many companies it is for; `null`: every one. */
   readonly companyCount: number | null;
   readonly lastUpdate: BulletinUpdateView | null;
+  /** What the monitoring said of it (§6), for whoever reads it here; `null`: no alert is of it. */
+  readonly alerts: BulletinAlertsRow | null;
 }
 
-export interface BulletinView extends Omit<BulletinRow, 'companyCount' | 'lastUpdate'> {
+/** What a row and a page say alike. */
+type CommonView = Omit<BulletinRow, 'companyCount' | 'lastUpdate' | 'alerts'>;
+
+export interface BulletinView extends CommonView {
   /** The companies it is for, by their name; `null`: every one. */
   readonly companies: readonly BulletinCompany[] | null;
   /** The first message of a draft; `null` once it is published, when it is the first update. */
@@ -100,6 +107,7 @@ export interface BulletinView extends Omit<BulletinRow, 'companyCount' | 'lastUp
   readonly linkedProducts: ReadonlyArray<LinkedProductTickets & { readonly productName: string }>;
   /** Every widget of the organization with the components of this bulletin that it shows: with none, its customers do not see it. */
   readonly widgets: ReadonlyArray<BulletinWidget & { readonly componentIds: readonly string[] }>;
+  readonly alerts: BulletinAlertsView | null;
 }
 
 export interface BulletinListView {
@@ -114,34 +122,41 @@ type Asking = { readonly actor: ActorRef };
 /** Published, and the names of who said that it happens to them too are still kept: they are counted. */
 const isCounted = ({ kind, publishedAt, affectedTotal }: BulletinSnapshot): boolean => kind === 'INCIDENT' && publishedAt !== null && affectedTotal === null;
 
-/** Puts what is kept elsewhere into the bulletins: the names of the components and of the people, how many customers each one happens to and how many tickets it has. */
+/** Puts what is kept elsewhere into the bulletins: the names of the components and of the people, how many customers each one happens to, how many tickets it has and its alerts. */
 class BulletinNames {
   private constructor(
     private readonly catalog: ServiceCatalog,
     private readonly people: ReadonlyMap<string, string>,
     private readonly affected: ReadonlyMap<string, number>,
     private readonly linked: ReadonlyMap<string, number>,
+    private readonly alerts: BulletinAlerts,
   ) {}
 
   static async of(deps: BulletinReadingDeps, tenantId: string, bulletins: readonly BulletinSnapshot[]): Promise<BulletinNames> {
     const agentIds = new Set(bulletins.flatMap((b) => [b.createdBy, b.discarded?.by, ...b.updates.map((u) => u.authorId)]).filter((id) => typeof id === 'string'));
     const counted = bulletins.filter(isCounted).map((b) => b.id);
     const published = bulletins.filter((b) => b.publishedAt !== null).map((b) => b.id);
-    const [catalog, people, affected, linked] = await Promise.all([
+    const [catalog, people, affected, linked, alerts] = await Promise.all([
       deps.catalogs.findByTenant(tenantId),
       agentIds.size === 0 ? new Map<string, string>() : deps.agents.displayNamesOf([...agentIds]),
       counted.length === 0 ? new Map<string, number>() : deps.customers.affectedCounts(counted),
       published.length === 0 ? new Map<string, number>() : deps.tickets.linkedCounts(published),
+      BulletinAlerts.of(deps, bulletins.map((b) => b.id)),
     ]);
-    return new BulletinNames(catalog.isSome() ? catalog.unwrap() : ServiceCatalog.open(tenantId), people, affected, linked);
+    return new BulletinNames(catalog.isSome() ? catalog.unwrap() : ServiceCatalog.open(tenantId), people, affected, linked, alerts);
   }
 
   row(bulletin: BulletinSnapshot): BulletinRow {
     const last = bulletin.updates.at(-1);
-    return { ...this.common(bulletin), companyCount: bulletin.audience.kind === 'ALL' ? null : bulletin.audience.companyIds.length, lastUpdate: last === undefined ? null : this.update(last) };
+    return {
+      ...this.common(bulletin),
+      companyCount: bulletin.audience.kind === 'ALL' ? null : bulletin.audience.companyIds.length,
+      lastUpdate: last === undefined ? null : this.update(last),
+      alerts: this.alerts.row(bulletin),
+    };
   }
 
-  view(bulletin: BulletinSnapshot, widgets: readonly BulletinWidget[], companies: ReadonlyMap<string, string>): Omit<BulletinView, 'canSeeAffected' | 'linkedProducts'> {
+  view(bulletin: BulletinSnapshot, widgets: readonly BulletinWidget[], companies: ReadonlyMap<string, string>): Omit<BulletinView, 'canSeeAffected' | 'linkedProducts' | 'alerts'> {
     const seenIn = (widget: BulletinWidget): string[] =>
       bulletin.components.flatMap(({ componentId }) => {
         const visibility = this.catalog.effectiveVisibility(componentId);
@@ -156,7 +171,11 @@ class BulletinNames {
     };
   }
 
-  private common({ id, version, kind, title, startedAt, schedule, createdAt, createdBy, publishedAt, closedAt, discarded, ...rest }: BulletinSnapshot): Omit<BulletinRow, 'companyCount' | 'lastUpdate'> {
+  alertsOf(bulletin: BulletinSnapshot, deps: AlertReadingDeps): Promise<BulletinAlertsView | null> {
+    return this.alerts.view(bulletin, this.catalog, deps);
+  }
+
+  private common({ id, version, kind, title, startedAt, schedule, createdAt, createdBy, publishedAt, closedAt, discarded, ...rest }: BulletinSnapshot): CommonView {
     const { stage } = (rest.updates.at(-1) ?? rest.draft) as { readonly stage: BulletinStage };
     const components = rest.components.flatMap(({ componentId, impact }) => {
       const named = this.catalog.describe(componentId);
@@ -228,7 +247,8 @@ export class GetBulletin {
     const view = names.view(bulletin, widgets, companies);
     const somebodyToKnow = isCounted(bulletin) && (view.affectedCount ?? 0) > 0;
     const canSeeAffected = somebodyToKnow && (await this.deps.helpDesk.productsOf(actor)).length > 0;
-    return Ok({ ...view, canSeeAffected, linkedProducts: bulletin.publishedAt === null ? [] : await this.linkedProducts(bulletin.id) });
+    const [linkedProducts, alerts] = await Promise.all([bulletin.publishedAt === null ? [] : this.linkedProducts(bulletin.id), names.alertsOf(bulletin, this.deps)]);
+    return Ok({ ...view, canSeeAffected, linkedProducts, alerts });
   }
 
   private async linkedProducts(bulletinId: string): Promise<BulletinView['linkedProducts']> {

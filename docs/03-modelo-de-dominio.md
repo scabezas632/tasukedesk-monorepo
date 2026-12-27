@@ -1005,6 +1005,8 @@ rutas están en [04](04-casos-de-uso.md).
 - **Lo que se sabe de todas** (`IncidentAlerts`: cuántas son, cuántas siguen activas, de qué conexiones y servicios) va en el
   documento del comunicado, pero no en el agregado: solo lo escribe el monitoreo y no mueve la versión, así que a quien está
   escribiendo cuando una alerta se repite o se recupera no se le pide que empiece de nuevo.
+- **Lo lee cualquier rol de Desk, con el comunicado** (`BulletinAlerts`): qué conexiones avisaron, qué servicios, cuántas alertas
+  siguen activas y las últimas 100 una por una. Lo que lee un cliente se arma del agregado, así que no puede traer nada de esto.
 - **Mientras nadie guarda ese borrador, sigue al día solo** (`untouched`): suma los componentes de las alertas que llegan y rehace
   el título y el mensaje. Cuando así cambia lo que dice, su versión se mueve: quien lo tenía abierto no guarda, publica ni descarta
   encima de algo que no vio. Desde que una persona lo guarda, ninguna señal cambia lo que escribió.

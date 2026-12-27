@@ -5,6 +5,9 @@ import { InMemoryBulletinCompanies } from '../../../../test/in-memory/in-memory-
 import { InMemoryBulletinCustomers } from '../../../../test/in-memory/in-memory-bulletin-customers.js';
 import { InMemoryBulletinStore } from '../../../../test/in-memory/in-memory-bulletin.store.js';
 import { InMemoryBulletinTickets } from '../../../../test/in-memory/in-memory-bulletin-tickets.js';
+import { InMemoryMonitoredServiceStore } from '../../../../test/in-memory/in-memory-monitored-service.store.js';
+import { InMemoryMonitoringAlertStore } from '../../../../test/in-memory/in-memory-monitoring-alert.store.js';
+import { InMemoryMonitoringStore } from '../../../../test/in-memory/in-memory-monitoring.store.js';
 import { InMemoryScheduler } from '../../../../test/in-memory/in-memory-scheduler.js';
 import { InMemoryServiceCatalogRepository } from '../../../../test/in-memory/in-memory-service-catalog.repository.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
@@ -58,7 +61,6 @@ describe('the customers an incident happens to', () => {
     const shared = {
       bulletins: store,
       reader: store,
-      alerted: store,
       catalogs: new InMemoryServiceCatalogRepository(),
       widgets: new InMemoryWidgetDirectory([{ kind: 'PRODUCT', id: DESK, name: 'Mesa de Ayuda', products: ['Mesa de Ayuda'] }, { kind: 'PRODUCT', id: BUILDER, name: 'Agilice', products: ['Agilice'] }]),
       agents: { displayNamesOf: () => Promise.resolve(new Map<string, string>()) },
@@ -67,6 +69,7 @@ describe('the customers an incident happens to', () => {
       tickets: new InMemoryBulletinTickets(),
       products: { namesOf: () => Promise.resolve(new Map<string, string>()) },
       helpDesk: { productsOf: (actor: ActorRef) => Promise.resolve(actor === helpDesk ? [DESK] : []) },
+      ...{ alerted: store, alerts: new InMemoryMonitoringAlertStore(), services: new InMemoryMonitoredServiceStore(), connections: new InMemoryMonitoringStore() },
       unitOfWork: new InMemoryUnitOfWork(),
       contexts: new DefaultDomainContextFactory(clock, new FakeIdGenerator()),
       scheduler,

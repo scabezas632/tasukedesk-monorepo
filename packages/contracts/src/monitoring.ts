@@ -74,8 +74,24 @@ export const monitoringConnectionSchema = z
 export type MonitoringConnection = z.infer<typeof monitoringConnectionSchema>;
 
 /**
+ * What a signal did, never more than to a draft or to what the team sees: «a machine never publishes nor closes» (ADR-0173 §6). Its alert prepared a draft (`DRAFTED`), joined an
+ * incident that was open (`JOINED`), repeated itself in the one it was of (`REPEATED`) or did nothing because the draft it was of was discarded (`SILENCED`); it recovered
+ * (`RECOVERED`, with how many alerts of that incident were still active in `left`) or there was no incident of it (`NOTHING`). `NO_ROOM`: too many drafts were waiting for a
+ * person. `bulletin`: that incident as it is called now, without a title while nobody gave it one.
+ */
+export const monitoringSignalOutcomeSchema = z
+  .object({
+    did: z.enum(['DRAFTED', 'JOINED', 'REPEATED', 'SILENCED', 'RECOVERED', 'NOTHING', 'NO_ROOM']),
+    bulletin: z.object({ id, title: z.string() }).nullable(),
+    left: z.int().nullable(),
+  })
+  .meta({ id: 'MonitoringSignalOutcome' });
+export type MonitoringSignalOutcome = z.infer<typeof monitoringSignalOutcomeSchema>;
+
+/**
  * What a tool sent (ADR-0173 §6). `word`: what happened, as the tool says it, and `kind` what it means here; both `null` when the message could not be read or was too large, and
- * `kind` alone when the word is unknown. `ignored`: why it did nothing, `null` when it was taken. All of it is somebody else's text: show it as plain text, to the team only.
+ * `kind` alone when the word is unknown. `ignored`: why it did nothing, `null` when it was taken. `outcome`: what it did, `null` until its work is done, a moment after it
+ * arrives, and always of an ignored one. All of it is somebody else's text: show it as plain text, to the team only.
  */
 export const monitoringSignalSchema = z
   .object({
@@ -85,6 +101,7 @@ export const monitoringSignalSchema = z
     word: z.string().nullable(),
     services: z.array(z.string()),
     ignored: z.enum(['UNKNOWN_WORD', 'NO_SERVICE', 'UNREADABLE', 'TOO_LARGE']).nullable(),
+    outcome: monitoringSignalOutcomeSchema.nullable(),
   })
   .meta({ id: 'MonitoringSignal' });
 export type MonitoringSignal = z.infer<typeof monitoringSignalSchema>;

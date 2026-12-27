@@ -26,4 +26,6 @@ export interface MonitoringConnectionReader {
   /** The ones in use, then the last `LISTED_REVOKED_CONNECTIONS` revoked; each part, the newest first. */
   list(): Promise<readonly MonitoringConnectionRow[]>;
   find(id: string): Promise<Option<MonitoringConnectionRow>>;
+  /** How each of those is called, however long ago it was revoked. */
+  namesOf(ids: readonly string[]): Promise<ReadonlyMap<string, string>>;
 }

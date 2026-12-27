@@ -1280,11 +1280,15 @@ export type {
   TicketArticleReadingList,
   UploadArticleVideoRequest,
 } from './knowledge.js';
+export { fewNamesSchema } from './few-names.js';
+export type { FewNames } from './few-names.js';
 export { bulletinsEventSchemas } from './bulletins-events.js';
 export type { BulletinsEventType } from './bulletins-events.js';
 export {
   bulletinAffectedContactPageSchema,
   bulletinAffectedContactSchema,
+  bulletinAlertsSchema,
+  bulletinAlertsSummarySchema,
   bulletinAudienceSchema,
   bulletinBoardSchema,
   bulletinCompanyPageSchema,
@@ -1330,6 +1334,8 @@ export type {
   Bulletin,
   BulletinAffectedContact,
   BulletinAffectedContactPage,
+  BulletinAlerts,
+  BulletinAlertsSummary,
   BulletinAudience,
   BulletinBoard,
   BulletinCompany,
@@ -1383,6 +1389,7 @@ export {
   monitoringConnectionSchema,
   monitoringConnectionSummarySchema,
   monitoringKeyRotatedSchema,
+  monitoringSignalOutcomeSchema,
   monitoringSignalPageSchema,
   monitoringSignalSchema,
   monitoringToolSchema,
@@ -1404,6 +1411,7 @@ export type {
   MonitoringConnectionSummary,
   MonitoringKeyRotated,
   MonitoringSignal,
+  MonitoringSignalOutcome,
   MonitoringSignalPage,
   MonitoringTool,
   RotateMonitoringKeyRequest,

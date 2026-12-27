@@ -101,4 +101,9 @@ export class MongoMonitoringConnectionStore implements MonitoringConnectionRepos
     const doc = await this.connections.findOne({ _id: toBinary(id) }, { projection: SHOWN });
     return doc === null ? None : Some(rowOf(doc));
   }
+
+  async namesOf(ids: readonly string[]): Promise<ReadonlyMap<string, string>> {
+    const docs = ids.length === 0 ? [] : await this.connections.find({ _id: { $in: ids.map(toBinary) } }, { projection: { name: 1 } });
+    return new Map(docs.map(({ _id, name }) => [fromBinary(_id), name]));
+  }
 }

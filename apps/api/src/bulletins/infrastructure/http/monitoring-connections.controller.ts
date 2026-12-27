@@ -99,7 +99,7 @@ export class MonitoringConnectionsController {
     };
   }
 
-  /** What its tool sent in the last 7 days, the newest first, or only what was ignored, with the reason. A page at a time. */
+  /** What its tool sent in the last 7 days, the newest first, with what each signal did, or only what was ignored, with the reason. A page at a time. */
   @Get(':id/signals')
   @ApiOk(monitoringSignalPageSchema)
   @ApiProblems(401, 403, 404, 422, 500)

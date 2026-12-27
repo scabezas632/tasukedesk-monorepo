@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { fewNamesSchema } from './few-names.js';
 import { pageCursorSchema, pageLimitSchema } from './pagination.js';
 
 const id = z.uuid();
@@ -144,8 +145,33 @@ const bulletinFields = {
   linkedTicketCount: z.int().nullable(),
 };
 
-/** `companyCount`: how many companies it is for, `null` when it is for every one. */
-export const bulletinSummarySchema = z.object({ ...bulletinFields, companyCount: z.int().nullable(), lastUpdate: bulletinUpdateSchema.nullable() }).meta({ id: 'BulletinSummary' });
+/**
+ * ADR-0173 §6: what the monitoring said of an incident, for the team only. `sources`: the connections its alerts came by, by name. `recoveredAt`: since when none is active,
+ * `null` while one is. `discardsAt`: when a draft that the monitoring prepared is discarded by itself; `null` while an alert is active, and of any other bulletin.
+ */
+const alertsFields = { sources: z.array(z.string()), total: z.int(), active: z.int(), firstFiredAt: instant, recoveredAt: instant.nullable(), discardsAt: instant.nullable() };
+export const bulletinAlertsSummarySchema = z.object({ ...alertsFields, services: fewNamesSchema }).meta({ id: 'BulletinAlertsSummary' });
+export type BulletinAlertsSummary = z.infer<typeof bulletinAlertsSummarySchema>;
+/**
+ * `services`: all those its alerts name, in the order they came, each since the first alert that named it. `id`: the one it has in the services of the monitoring, `null` when it
+ * is not there any more; `componentIds`: what a customer notices when it fails, of what is still offered; empty while nobody said it. `latest`: the last 100 alerts, the newest
+ * first; `source` is its connection, by name, and `identifier` the one its tool gave it. All of it is somebody else's text: show it as plain text.
+ */
+export const bulletinAlertsSchema = z
+  .object({
+    ...alertsFields,
+    services: z.array(z.object({ id: id.nullable(), name: z.string(), componentIds: z.array(id), since: instant })),
+    latest: z.array(
+      z.object({ id, source: z.string().nullable(), identifier: z.string(), services: fewNamesSchema, firstFiredAt: instant, lastFiredAt: instant, times: z.int(), recoveredAt: instant.nullable() }),
+    ),
+  })
+  .meta({ id: 'BulletinAlerts' });
+export type BulletinAlerts = z.infer<typeof bulletinAlertsSchema>;
+
+/** `companyCount`: how many companies it is for, `null` when it is for every one. `alerts`: `null` when no alert is of it. */
+export const bulletinSummarySchema = z
+  .object({ ...bulletinFields, companyCount: z.int().nullable(), lastUpdate: bulletinUpdateSchema.nullable(), alerts: bulletinAlertsSummarySchema.nullable() })
+  .meta({ id: 'BulletinSummary' });
 export type BulletinSummary = z.infer<typeof bulletinSummarySchema>;
 
 /** `GET /v1/bulletins`: the open ones and the drafts, newest first, and how many are closed and how many drafts were discarded. */
@@ -163,7 +189,7 @@ export type BulletinPageQuery = z.infer<typeof bulletinPageQuerySchema>;
 /**
  * `GET /v1/bulletins/:id`. `companies`: those it is for, by name, `null` when it is for every one. `widgets`: every widget of the organization with the components of the
  * bulletin that it shows; with none, its customers do not see it. `canSeeAffected`: whether `affected-contacts` says anything to the caller of this bulletin. `linkedProducts`: the
- * products of the linked tickets, the one with the most first, whether the caller has a role in them or not; none in a draft.
+ * products of the linked tickets, the one with the most first, whether the caller has a role in them or not; none in a draft. `alerts`: `null` when no alert is of it.
  */
 export const bulletinSchema = z
   .object({
@@ -174,6 +200,7 @@ export const bulletinSchema = z
     widgets: z.array(z.object({ kind: z.enum(['PRODUCT', 'PRODUCT_GROUP']), id, name: z.string(), products: z.array(z.string()), componentIds: z.array(id) })),
     canSeeAffected: z.boolean(),
     linkedProducts: z.array(bulletinLinkedProductSchema),
+    alerts: bulletinAlertsSchema.nullable(),
   })
   .meta({ id: 'Bulletin' });
 export type Bulletin = z.infer<typeof bulletinSchema>;

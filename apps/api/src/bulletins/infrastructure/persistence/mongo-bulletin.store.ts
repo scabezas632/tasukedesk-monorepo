@@ -144,6 +144,11 @@ export class MongoBulletinStore implements BulletinRepository, BulletinReader, A
     return this.bulletins.countDocuments({ state: which });
   }
 
+  async titlesOf(bulletinIds: readonly string[]): Promise<ReadonlyMap<string, string>> {
+    const docs = bulletinIds.length === 0 ? [] : await this.bulletins.find({ _id: { $in: bulletinIds.map(toBinary) } }, { projection: { title: 1 } });
+    return new Map(docs.map(({ _id, title }) => [fromBinary(_id), title]));
+  }
+
   private async newest(filter: Record<string, unknown>, options: { readonly projection?: typeof LISTED; readonly limit?: number } = {}): Promise<readonly BulletinSnapshot[]> {
     return (await this.bulletins.driver.find(filter, { sort: { _id: -1 }, ...options })).map(snapshotOf);
   }

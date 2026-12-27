@@ -18,6 +18,8 @@ import {
 import type {
   Bulletin,
   BulletinAffectedContactPage,
+  BulletinAlerts,
+  BulletinAlertsSummary,
   BulletinBoard,
   BulletinCompanyPage,
   BulletinCreated,
@@ -42,11 +44,13 @@ import { ApiOk } from '../../../shared/infrastructure/http/openapi/api-ok.decora
 import { ApiProblems } from '../../../shared/infrastructure/http/openapi/api-problems.decorator.js';
 import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
 import { ListAffectedCustomers } from '../../application/affected-customers.js';
+import type { BulletinAlertsRow, BulletinAlertsView } from '../../application/alert-reading.js';
 import { GetBulletin, ListBulletinCompanies, ListBulletins, ListPastBulletins } from '../../application/bulletin-reading.js';
 import type { BulletinRow, BulletinUpdateView } from '../../application/bulletin-reading.js';
 import { ChangeBulletin, ChangeBulletinDraft, CorrectBulletinUpdate, CreateBulletinDraft, DiscardBulletinDraft, PostBulletinUpdate, PublishBulletin } from '../../application/bulletin-writing.js';
 import type { PastBulletins } from '../../application/ports/bulletin.reader.js';
 import type { BulletinDraftInput } from '../../domain/bulletin.js';
+import type { FewNames } from '../../domain/few-names.js';
 import type { Schedule } from '../../domain/schedule.js';
 
 /** Any text up to a bound: what is not a bulletin, or one of its updates, is "not found" (404). */
@@ -60,7 +64,21 @@ const instant = (text: string | null): Date | null => (text === null ? null : ne
 const scheduleOf = ({ startsAt, endsAt, visibleFrom }: BulletinSchedule): Schedule => ({ startsAt: instant(startsAt), endsAt: instant(endsAt), visibleFrom: instant(visibleFrom) });
 
 const updateOf = ({ at, editedAt, ...update }: BulletinUpdateView): BulletinUpdate => ({ ...update, at: at.toISOString(), editedAt: written(editedAt) });
-const commonOf = ({ components, startedAt, schedule, createdAt, publishedAt, closedAt, discarded, ...rest }: Omit<BulletinRow, 'companyCount' | 'lastUpdate'>) => ({
+const namesOf = ({ names, more }: FewNames) => ({ names: [...names], more });
+const knownAlertsOf = ({ sources, firstFiredAt, recoveredAt, discardsAt, ...counts }: Omit<BulletinAlertsRow, 'services'>) => ({
+  ...{ ...counts, sources: [...sources] },
+  ...{ firstFiredAt: firstFiredAt.toISOString(), recoveredAt: written(recoveredAt), discardsAt: written(discardsAt) },
+});
+const alertsSummaryOf = ({ services, ...known }: BulletinAlertsRow): BulletinAlertsSummary => ({ ...knownAlertsOf(known), services: namesOf(services) });
+const alertsOf = ({ services, latest, ...known }: BulletinAlertsView): BulletinAlerts => ({
+  ...knownAlertsOf(known),
+  services: services.map(({ componentIds, since, ...service }) => ({ ...service, componentIds: [...componentIds], since: since.toISOString() })),
+  latest: latest.map(({ services: named, firstFiredAt, lastFiredAt, recoveredAt, ...alert }) => ({
+    ...{ ...alert, services: namesOf(named) },
+    ...{ firstFiredAt: firstFiredAt.toISOString(), lastFiredAt: lastFiredAt.toISOString(), recoveredAt: written(recoveredAt) },
+  })),
+});
+const commonOf = ({ components, startedAt, schedule, createdAt, publishedAt, closedAt, discarded, ...rest }: Omit<BulletinRow, 'companyCount' | 'lastUpdate' | 'alerts'>) => ({
   ...rest,
   components: [...components],
   startedAt: written(startedAt),
@@ -70,7 +88,10 @@ const commonOf = ({ components, startedAt, schedule, createdAt, publishedAt, clo
   closedAt: written(closedAt),
   discarded: discarded === null ? null : { at: discarded.at.toISOString(), by: discarded.by },
 });
-const summaryOf = ({ companyCount, lastUpdate, ...row }: BulletinRow): BulletinSummary => ({ ...commonOf(row), companyCount, lastUpdate: lastUpdate === null ? null : updateOf(lastUpdate) });
+const summaryOf = ({ companyCount, lastUpdate, alerts, ...row }: BulletinRow): BulletinSummary => ({
+  ...{ ...commonOf(row), companyCount },
+  ...{ lastUpdate: lastUpdate === null ? null : updateOf(lastUpdate), alerts: alerts === null ? null : alertsSummaryOf(alerts) },
+});
 const draftOf = (draft: CreateBulletinRequest): BulletinDraftInput =>
   draft.kind === 'INCIDENT' ? { ...draft, startedAt: instant(draft.startedAt) } : { ...draft, schedule: scheduleOf(draft.schedule) };
 
@@ -139,12 +160,12 @@ export class BulletinsController {
     return { id: bulletinId, version };
   }
 
-  /** The bulletin with its updates, how many tickets of each product are linked to it and, for each widget of the organization, which of its components it shows. */
+  /** The bulletin with its updates, how many tickets of each product are linked to it, the alerts of the monitoring and, for each widget of the organization, which of its components it shows. */
   @Get(':id')
   @ApiOk(bulletinSchema)
   @ApiProblems(401, 403, 404, 500)
   async read(@Param({ schema: bulletinPath }) path: BulletinPath, @CurrentActor() actor: AgentActorRef): Promise<Bulletin> {
-    const { updates, widgets, draftText, companies, canSeeAffected, linkedProducts, ...bulletin } = orProblem(await this.getBulletin.execute({ actor, bulletinId: path.id }));
+    const { updates, widgets, draftText, companies, canSeeAffected, linkedProducts, alerts, ...bulletin } = orProblem(await this.getBulletin.execute({ actor, bulletinId: path.id }));
     return {
       ...commonOf(bulletin),
       companies: companies === null ? null : [...companies],
@@ -153,6 +174,7 @@ export class BulletinsController {
       widgets: widgets.map((widget) => ({ ...widget, products: [...widget.products], componentIds: [...widget.componentIds] })),
       canSeeAffected,
       linkedProducts: [...linkedProducts],
+      alerts: alerts === null ? null : alertsOf(alerts),
     };
   }
 

@@ -1,6 +1,7 @@
 import {
   accountNoticeListSchema,
   bulletinBoardSchema,
+  bulletinCreatedSchema,
   bulletinSchema,
   componentGroupCreatedSchema,
   monitoredServiceListSchema,
@@ -419,8 +420,17 @@ describe('the monitoring through the app: /v1/monitoring', () => {
 
   // ADR-0173 §6: «La herramienta detecta, Tasuke prepara y una persona publica.»
   describe('its alerts', () => {
-    const drafts = async () => bulletinBoardSchema.parse((await w.as(w.http.get('/v1/bulletins'), publisher).expect(200)).body).drafts;
-    const read = async (id: string) => bulletinSchema.parse((await w.as(w.http.get(`/v1/bulletins/${id}`), publisher).expect(200)).body);
+    const drafts = async (who = publisher) => bulletinBoardSchema.parse((await w.as(w.http.get('/v1/bulletins'), who).expect(200)).body).drafts;
+    const read = async (id: string, who = publisher) => bulletinSchema.parse((await w.as(w.http.get(`/v1/bulletins/${id}`), who).expect(200)).body);
+    const publish = (id: string, expectedVersion: number) => w.as(w.http.post(`/v1/bulletins/${id}/publish`), publisher).send({ expectedVersion });
+    /** What a person writes of an incident. */
+    const written = (componentId: string) => ({ kind: 'INCIDENT', title: 'No se puede ingresar', components: [{ componentId, impact: 'DOWN' }], audience: { kind: 'ALL' }, startedAt: null, stage: 'INVESTIGATING', text: 'Estamos revisando.' });
+    const save = (id: string, expectedVersion: number, draft: object) => w.as(w.http.put(`/v1/bulletins/${id}/draft`), publisher).send({ expectedVersion, ...draft });
+    /** A person finishes what the monitoring prepared, and tells the customers. */
+    const finish = async (id: string, version: number, componentId: string) => {
+      await save(id, version, written(componentId)).expect(200);
+      await publish(id, version + 1).expect(200);
+    };
     const told = async (who: Headers) => accountNoticeListSchema.parse((await w.as(w.http.get('/v1/me/account-notices'), who).expect(200)).body).items.map(({ kind, incident }) => ({ kind, incident }));
 
     it('prepares one draft of what fails, which a person finishes and publishes', async () => {
@@ -441,15 +451,41 @@ describe('the monitoring through the app: /v1/monitoring', () => {
         draftText: 'Algunas personas pueden tener problemas con Ingreso y Facturas. Estamos revisando y avisaremos aquí.',
       });
 
-      const publish = (expectedVersion: number) => w.as(w.http.post(`/v1/bulletins/${id}/publish`), publisher).send({ expectedVersion });
-      expect((await publish(version).expect(422)).body).toMatchObject({ code: 'BULLETIN_INCOMPLETE', missing: ['impact'] });
-      const finished = { kind: 'INCIDENT', title: 'No se puede ingresar', components: [{ componentId: login.id, impact: 'DOWN' }], audience: { kind: 'ALL' }, startedAt, stage: 'INVESTIGATING', text: 'Estamos revisando.' };
-      await w.as(w.http.put(`/v1/bulletins/${id}/draft`), publisher).send({ expectedVersion: version, ...finished }).expect(200);
-      await publish(version + 1).expect(200);
+      expect((await publish(id, version).expect(422)).body).toMatchObject({ code: 'BULLETIN_INCOMPLETE', missing: ['impact'] });
+      await finish(id, version, login.id);
 
       for (const message of [said('fired', ['ibuilder-auth']), said('closed', []), { ...said('closed', []), externalId: 'issue-2' }]) await send(key, message).expect(202);
       await work();
       expect([await drafts(), await read(id)]).toMatchObject([[], { version: version + 2, title: 'No se puede ingresar', components: [{ name: 'Ingreso', impact: 'DOWN' }], closedAt: null }]);
+    });
+
+    it('lets nobody save over what another alert added to the draft since they read it', async () => {
+      const [login, app] = await components('Ingreso', 'App Onsite');
+      await add(['ibuilder-auth'], [login.id]).expect(204);
+      await add(['onsite-gateway'], [login.id, app.id]).expect(204);
+      const { key } = await connect();
+      await send(key, said('fired', ['ibuilder-auth'])).expect(202);
+      await work();
+      const { id, version } = (await drafts())[0]!;
+      await send(key, { ...said('fired', ['onsite-gateway']), externalId: 'issue-2' }).expect(202);
+      await work();
+      expect(w.problem(await save(id, version, written(login.id)).expect(409)).code).toBe('CONCURRENT_MODIFICATION');
+      expect(await read(id)).toMatchObject({ version: version + 1, title: 'Problemas en Ingreso y App Onsite', components: [{ name: 'Ingreso', impact: null }, { name: 'App Onsite', impact: null }] });
+      await save(id, version + 1, written(login.id)).expect(200);
+    });
+
+    it('keeps the draft of a person that an alert joined an incident, and says when the alert recovers', async () => {
+      const [login] = await components('Ingreso');
+      await add(['ibuilder-auth'], [login.id]).expect(204);
+      const { key } = await connect();
+      const { id, version } = bulletinCreatedSchema.parse((await w.as(w.http.post('/v1/bulletins'), publisher).send(written(login.id)).expect(201)).body);
+      await send(key, said('fired', ['ibuilder-auth'])).expect(202);
+      await work();
+      const maintenance = { kind: 'MAINTENANCE', title: 'Mantención', components: [{ componentId: login.id }], audience: { kind: 'ALL' }, schedule: { startsAt: null, endsAt: null, visibleFrom: null }, text: '' };
+      expect(w.problem(await save(id, version, maintenance).expect(422))).toMatchObject({ code: 'INVALID_BULLETIN_DATA', field: 'kind' });
+      await send(key, said('closed', [])).expect(202);
+      await work();
+      expect(await read(id)).toMatchObject({ kind: 'INCIDENT', version, alerts: { total: 1, active: 0 } });
     });
 
     it('tells everybody who publishes, once, what fails and since when', async () => {
@@ -465,6 +501,35 @@ describe('the monitoring through the app: /v1/monitoring', () => {
       const incident = { bulletinId: (await drafts())[0]!.id, components: { names: ['Ingreso', 'App Onsite'], more: 0 }, groups: { names: ['iBuilder'], more: 0 }, since };
       for (const who of [publisher, world.owner]) expect(await told(who)).toEqual([{ kind: 'INCIDENT_DRAFTED', incident }]);
       expect(await told(w.agent(w.ada))).toEqual([]);
+    });
+
+    // §9: the team reads what the monitoring said; a customer, only what a person wrote.
+    it('shows the alerts of a draft to any role in Desk, what each signal did to who publishes, and none of it to a customer', async () => {
+      const [login] = await components('Ingreso');
+      await add(['canary-auth'], [login.id]).expect(204);
+      const { id: connectionId, key } = await connect({ tool: 'NEW_RELIC', name: 'Canary relic' });
+      const outcomes = async () => monitoringSignalPageSchema.parse((await w.as(w.http.get(`${connections}/${connectionId}/signals`), publisher).expect(200)).body).items.map(({ outcome }) => outcome);
+      const at = w.clock.now().toISOString();
+      await send(key, { ...said('fired', ['canary-auth', 'canary-sync']), externalId: 'canary-issue' }).expect(202);
+      expect(await outcomes()).toEqual([null]); // its work is not done yet
+      await work();
+
+      const viewer = (await world.agentWith(w.productA, 'VIEWER')).headers;
+      const [draft] = await drafts(viewer);
+      const { id, version, alerts } = await read(draft!.id, viewer);
+      const known = { sources: ['Canary relic'], total: 1, active: 1, firstFiredAt: at, recoveredAt: null, discardsAt: null };
+      const [named, some] = [{ names: ['canary-auth', 'canary-sync'], more: 0 }, expect.any(String) as string];
+      expect(draft?.alerts).toEqual({ ...known, services: named });
+      expect(alerts).toEqual({
+        ...known,
+        services: [{ id: some, name: 'canary-auth', componentIds: [login.id], since: at }, { id: some, name: 'canary-sync', componentIds: [], since: at }],
+        latest: [{ id: some, source: 'Canary relic', identifier: 'canary-issue', services: named, firstFiredAt: at, lastFiredAt: at, times: 1, recoveredAt: null }],
+      });
+      expect(await outcomes()).toEqual([{ did: 'DRAFTED', bulletin: { id, title: 'Problemas en Ingreso' }, left: null }]);
+
+      await finish(id, version, login.id);
+      const shown = JSON.stringify((await w.as(w.http.get('/v1/me/bulletins'), await w.customer()).expect(200)).body);
+      expect([shown.includes('No se puede ingresar'), /canary/i.test(shown)]).toEqual([true, false]);
     });
 
     it('discards by itself the draft of one that recovered a day ago, and keeps it in the history', async () => {

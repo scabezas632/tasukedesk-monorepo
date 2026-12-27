@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { FakeMonitoringKeySecrets } from '../../../../test/fakes/fake-monitoring-key-secrets.js';
+import { InMemoryBulletinStore } from '../../../../test/in-memory/in-memory-bulletin.store.js';
 import { InMemoryMonitoringStore } from '../../../../test/in-memory/in-memory-monitoring.store.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
 import { inTenant, OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../test/support/tenant.js';
@@ -50,7 +51,7 @@ describe('the connections with the monitoring (ADR-0173 §6)', () => {
 
   const create = (over: Partial<Parameters<CreateMonitoringConnection['execute']>[0]> = {}) => new CreateMonitoringConnection(deps).execute({ actor: admin, tool: 'NEW_RELIC', name: 'New Relic', ...over });
   const created = async (over: Partial<Parameters<CreateMonitoringConnection['execute']>[0]> = {}) => (await create(over)).unwrap();
-  const reading = () => ({ reader: store, signals: store.signals, agents: { displayNamesOf: () => Promise.resolve(new Map([[ADA, 'Ada Lovelace']])) }, policy: deps.policy, clock });
+  const reading = () => ({ reader: store, signals: store.signals, bulletins: new InMemoryBulletinStore(), agents: { displayNamesOf: () => Promise.resolve(new Map([[ADA, 'Ada Lovelace']])) }, policy: deps.policy, clock });
   const list = (actor: ActorRef, ignoredSince = clock.now()) => new ListMonitoringConnections(reading()).execute({ actor, ignoredSince });
   const read = (actor: ActorRef, connectionId: string) => new GetMonitoringConnection(reading()).execute({ actor, connectionId });
   /** Whether the door takes the key now. */

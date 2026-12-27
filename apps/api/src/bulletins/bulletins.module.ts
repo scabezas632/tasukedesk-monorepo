@@ -41,6 +41,8 @@ import type { BulletinProducts } from './application/ports/bulletin-products.js'
 import type { BulletinTickets } from './application/ports/bulletin-tickets.js';
 import type { BulletinReader } from './application/ports/bulletin.reader.js';
 import type { BulletinNotifier } from './application/ports/bulletin.notifier.js';
+import type { MonitoringAlerts } from './application/ports/monitoring-alerts.js';
+import type { MonitoringConnectionReader } from './application/ports/monitoring-connection.reader.js';
 import type { WidgetDirectory } from './application/ports/widget.directory.js';
 import {
   CreateComponentGroup,
@@ -67,11 +69,15 @@ import {
   BULLETIN_STORE,
   BULLETIN_TICKETS,
   BULLETINS_WIDGET_DIRECTORY,
+  MONITORED_SERVICE_STORE,
+  MONITORING_ALERT_STORE,
+  MONITORING_CONNECTION_STORE,
   SERVICE_CATALOG_DEPS,
   SERVICE_CATALOG_REPOSITORY,
   TICKET_BULLETIN_DIRECTORY,
 } from './bulletins.tokens.js';
 import type { BulletinRepository } from './domain/bulletin.repository.js';
+import type { MonitoredServiceRepository } from './domain/monitored-service.repository.js';
 import type { ServiceCatalogRepository } from './domain/service-catalog.repository.js';
 import { BulletinsProductEraser } from './infrastructure/bulletins-product-eraser.js';
 import { BulletinsController } from './infrastructure/http/bulletins.controller.js';
@@ -122,6 +128,9 @@ class BulletinsHandlerRegistration implements OnModuleInit {
       provide: BULLETIN_DEPS,
       useFactory: (
         bulletins: BulletinRepository & BulletinReader & AlertedIncidents,
+        alerts: MonitoringAlerts,
+        services: MonitoredServiceRepository,
+        connections: MonitoringConnectionReader,
         catalogs: ServiceCatalogRepository,
         widgets: WidgetDirectory,
         agents: BulletinAgentNames,
@@ -134,9 +143,15 @@ class BulletinsHandlerRegistration implements OnModuleInit {
         contexts: DomainContextFactory,
         scheduler: Scheduler,
         clock: Clock,
-      ): BulletinDeps => ({ bulletins, reader: bulletins, alerted: bulletins, catalogs, widgets, agents, companies, customers, tickets, products, helpDesk, policy: new BulletinPolicy(), unitOfWork, contexts, scheduler, clock }),
+      ): BulletinDeps => ({
+        ...{ bulletins, reader: bulletins, alerted: bulletins, alerts, services, connections },
+        ...{ catalogs, widgets, agents, companies, customers, tickets, products, helpDesk, policy: new BulletinPolicy(), unitOfWork, contexts, scheduler, clock },
+      }),
       inject: [
         BULLETIN_STORE,
+        MONITORING_ALERT_STORE,
+        MONITORED_SERVICE_STORE,
+        MONITORING_CONNECTION_STORE,
         SERVICE_CATALOG_REPOSITORY,
         BULLETINS_WIDGET_DIRECTORY,
         BULLETIN_AGENT_NAMES,

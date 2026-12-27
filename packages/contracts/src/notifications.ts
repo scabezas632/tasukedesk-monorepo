@@ -1,3 +1,4 @@
+import { fewNamesSchema } from './few-names.js';
 import { avatarRemovalReasonSchema } from './identity.js';
 import { satisfactionScaleSchema } from './satisfaction-survey-settings.js';
 import { z } from 'zod';
@@ -113,9 +114,6 @@ export type UnreadNotificationCount = z.infer<typeof unreadNotificationCountSche
 export const listMyNotificationsQuerySchema = z.strictObject({ limit: pageLimitSchema, cursor: pageCursorSchema });
 export type ListMyNotificationsQuery = z.infer<typeof listMyNotificationsQuerySchema>;
 
-/** Up to four names to read at a glance, and how many more there are. */
-const noticeNamesSchema = z.object({ names: z.array(z.string()).max(4), more: z.number().int().min(0) }).meta({ id: 'NoticeNames' });
-
 /**
  * ADR-0102 §3.6: a notice of the agent that has no ticket, as `GET /v1/me/account-notices` lists it. Clients must tolerate kinds they do not know, and word each kind
  * themselves: `AGENT_RENAMED` with the agent's current name and `rename.provider` (the slug of the provider the name came from, `null` when an administrator renamed the
@@ -137,7 +135,7 @@ export const accountNoticeSchema = z
      * Of an `INCIDENT_DRAFTED` notice: the draft, what fails as the customers call it (no component while nobody said what the services of the alert affect), the groups of
      * those components, and since when. Absent for every other kind.
      */
-    incident: z.object({ bulletinId: id, components: noticeNamesSchema, groups: noticeNamesSchema, since: instant }).optional(),
+    incident: z.object({ bulletinId: id, components: fewNamesSchema, groups: fewNamesSchema, since: instant }).optional(),
     createdAt: instant,
     /** `null` while unread. */
     readAt: instant.nullable(),

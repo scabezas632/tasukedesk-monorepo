@@ -101,6 +101,10 @@ export class InMemoryMonitoringStore implements MonitoringConnectionRepository, 
     return Promise.resolve(row === undefined ? None : Some(this.rowOf(row)));
   }
 
+  namesOf(ids: readonly string[]): Promise<ReadonlyMap<string, string>> {
+    return Promise.resolve(new Map(this.connections().filter(({ id }) => ids.includes(id)).map(({ id, name }) => [id, name])));
+  }
+
   clear(): void {
     this.rows.clear();
     this.signals.clear();

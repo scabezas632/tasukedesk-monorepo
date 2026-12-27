@@ -19,4 +19,6 @@ export interface BulletinReader {
   /** Of their updates, the last one. `after`: the id of the last row of the page before. */
   pastPage(which: PastBulletins, page: { readonly limit: number; readonly after?: string }): Promise<readonly BulletinSnapshot[]>;
   countPast(which: PastBulletins): Promise<number>;
+  /** How each of those bulletins is called, whatever its state: empty while nobody titled a draft of the monitoring. */
+  titlesOf(bulletinIds: readonly string[]): Promise<ReadonlyMap<string, string>>;
 }

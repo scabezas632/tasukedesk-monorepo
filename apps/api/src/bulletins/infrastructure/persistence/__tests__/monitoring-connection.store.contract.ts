@@ -132,6 +132,15 @@ export function monitoringConnectionStoreContract(make: () => Promise<Monitoring
     expect((await h.store.find(UNKNOWN)).isNone()).toBe(true);
   });
 
+  it('says how connections are called, however long ago one was revoked', async () => {
+    const h = await fresh();
+    const [one, revoked] = [aConnection(), aConnection('Grafana de antes')];
+    revoked.revoke(ctx());
+    for (const connection of [one, revoked]) await h.store.save(connection);
+    expect(await h.store.namesOf([one.id, revoked.id, UNKNOWN])).toEqual(new Map([[one.id, 'Grafana'], [revoked.id, 'Grafana de antes']]));
+    expect(await h.store.namesOf([])).toEqual(new Map());
+  });
+
   it('shows nothing of it to another organization', async () => {
     const h = await fresh();
     const connection = aConnection();
@@ -139,7 +148,7 @@ export function monitoringConnectionStoreContract(make: () => Promise<Monitoring
     await inTenant(OTHER_TENANT_ID, async () => {
       const { store } = h;
       expect([(await store.findById(connection.id)).isNone(), (await store.find(connection.id)).isNone(), (await store.findByKeyPrefix(connection.toSnapshot().key.prefix)).isNone()]).toEqual([true, true, true]);
-      expect([await store.list(), await store.countInUse()]).toEqual([[], 0]);
+      expect([await store.list(), await store.countInUse(), await store.namesOf([connection.id])]).toEqual([[], 0, new Map()]);
     });
   });
 }

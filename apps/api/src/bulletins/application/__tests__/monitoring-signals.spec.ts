@@ -63,7 +63,8 @@ describe('the signals of the monitoring (ADR-0173 §6)', () => {
       actor: { type: 'INTEGRATION', tenantId: TEST_TENANT_ID, integration: 'MONITORING', connectionId },
       message: undefined,
     });
-  const reading = () => ({ reader: store, signals: store.signals, agents: { displayNamesOf: () => Promise.resolve(new Map<string, string>()) }, policy: new MonitoringPolicy(), clock });
+  const titles = new Map([[UNKNOWN, 'No se puede ingresar']]);
+  const reading = () => ({ reader: store, signals: store.signals, bulletins: { titlesOf: (ids: readonly string[]) => Promise.resolve(new Map([...titles].filter(([id]) => ids.includes(id)))) }, agents: { displayNamesOf: () => Promise.resolve(new Map<string, string>()) }, policy: new MonitoringPolicy(), clock });
   const signals = (connectionId: string, query: { actor?: ActorRef; ignoredOnly?: boolean; limit?: number; cursor?: string } = {}) => new ListMonitoringSignals(reading()).execute({ actor: publisher, connectionId, ...query });
   const shown = async (connectionId: string, ignoredOnly = false) => (await signals(connectionId, { ignoredOnly })).unwrap().items;
   const read = async (connectionId: string) => (await new GetMonitoringConnection(reading()).execute({ actor: publisher, connectionId })).unwrap();
@@ -82,6 +83,24 @@ describe('the signals of the monitoring (ADR-0173 §6)', () => {
       ['FIRED', 'ACTIVATED', ['invoices-api'], null],
     ]);
     expect((await shown(id, true)).map(({ ignored }) => ignored)).toEqual(['UNREADABLE', 'NO_SERVICE', 'UNKNOWN_WORD']);
+  });
+
+  // «La conexión muestra las señales de los últimos 7 días: qué hizo cada una, o por qué no hizo nada.»
+  it('says what each one did, and to which bulletin as it is called now', async () => {
+    const id = await connect();
+    for (const said of [fired, { ...fired, word: 'CLOSED' }, { ...fired, word: 'CLOSED' }, { ...fired, word: 'CREATED' }, fired]) await receive(id, said);
+    const [, , last, second, first] = await shown(id);
+    await store.signals.conclude(first!.id, { did: 'DRAFTED', bulletinId: UNKNOWN, left: null });
+    await store.signals.conclude(second!.id, { did: 'RECOVERED', bulletinId: UNKNOWN, left: 1 });
+    await store.signals.conclude(last!.id, { did: 'NOTHING', bulletinId: null, left: null });
+    const bulletin = { id: UNKNOWN, title: 'No se puede ingresar' };
+    expect((await shown(id)).map(({ ignored, outcome }) => [ignored, outcome])).toEqual([
+      [null, null], // its work is not done yet
+      ['UNKNOWN_WORD', null],
+      [null, { did: 'NOTHING', bulletin: null, left: null }],
+      [null, { did: 'RECOVERED', bulletin, left: 1 }],
+      [null, { did: 'DRAFTED', bulletin, left: null }],
+    ]);
   });
 
   // «La señal se guarda y se procesa aparte.» Whatever keeps its work from being done, the tool already has its answer.

@@ -82,6 +82,10 @@ export class InMemoryBulletinStore implements BulletinRepository, BulletinReader
     return Promise.resolve(this.newest((row) => isIn(which, row)).length);
   }
 
+  titlesOf(bulletinIds: readonly string[]): Promise<ReadonlyMap<string, string>> {
+    return Promise.resolve(new Map(this.newest(({ id }) => bulletinIds.includes(id)).map(({ id, title }) => [id, title])));
+  }
+
   clear(): void {
     this.rows.clear();
     this.alerts.clear();

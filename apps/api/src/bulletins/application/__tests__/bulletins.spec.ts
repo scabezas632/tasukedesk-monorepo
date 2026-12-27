@@ -5,6 +5,8 @@ import { InMemoryBulletinCompanies } from '../../../../test/in-memory/in-memory-
 import { InMemoryBulletinCustomers } from '../../../../test/in-memory/in-memory-bulletin-customers.js';
 import { InMemoryBulletinStore } from '../../../../test/in-memory/in-memory-bulletin.store.js';
 import { InMemoryBulletinTickets } from '../../../../test/in-memory/in-memory-bulletin-tickets.js';
+import { InMemoryMonitoredServiceStore } from '../../../../test/in-memory/in-memory-monitored-service.store.js';
+import { InMemoryMonitoringAlertStore } from '../../../../test/in-memory/in-memory-monitoring-alert.store.js';
 import { InMemoryScheduler } from '../../../../test/in-memory/in-memory-scheduler.js';
 import { InMemoryServiceCatalogRepository } from '../../../../test/in-memory/in-memory-service-catalog.repository.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
@@ -16,6 +18,10 @@ import { ConcurrencyError, InvalidListQueryError } from '../../../shared/kernel/
 import { BulletinDiscardedError, BulletinDraftLimitReachedError, BulletinIncompleteError, BulletinNotAllowedError, BulletinNotFoundError, BulletinPublishedError, InvalidBulletinDataError } from '../../domain/bulletin.errors.js';
 import { Bulletin } from '../../domain/bulletin.js';
 import type { IncidentDescription, IncidentDraftInput, MaintenanceDraftInput } from '../../domain/bulletin.js';
+import { withFiring, withRecovery } from '../../domain/incident-alerts.js';
+import { MonitoredService } from '../../domain/monitored-service.js';
+import { firstFired } from '../../domain/monitoring-alert.js';
+import type { MonitoringAlert } from '../../domain/monitoring-alert.js';
 import { ChangeBulletinDraft, ChangeBulletin, CorrectBulletinUpdate, CreateBulletinDraft, DiscardBulletinDraft, PostBulletinUpdate, PublishBulletin } from '../bulletin-writing.js';
 import type { BulletinWritingDeps } from '../bulletin-writing.js';
 import { GetBulletin, ListBulletinCompanies, ListBulletins, ListPastBulletins } from '../bulletin-reading.js';
@@ -33,6 +39,8 @@ const AUTHOR = '019a0000-0000-7000-8000-0000000000f1';
 const NOTHING = '019a0000-0000-7000-8000-0000000000ff';
 const NORTH = { id: '019a0000-0000-7000-8000-0000000000e1', name: 'Constructora Norte' };
 const SOUTH = { id: '019a0000-0000-7000-8000-0000000000e2', name: 'Constructora Sur' };
+const NEW_RELIC = { id: '019a0000-0000-7000-8000-0000000000a1', name: 'New Relic' };
+const GRAFANA = { id: '019a0000-0000-7000-8000-0000000000a2', name: 'Grafana de datos' };
 const agent = (over: Partial<Extract<ActorRef, { type: 'AGENT' }>> = {}): ActorRef => ({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: AUTHOR, tenantAdmin: false, memberships: [], teamIds: [], ...over });
 const admin = agent({ tenantAdmin: true });
 const publisher = agent({ bulletinPublisher: true });
@@ -47,6 +55,8 @@ describe('the bulletins of an organization (ADR-0173 §2, §3, §9)', () => {
   let store: InMemoryBulletinStore;
   let clock: FakeClock;
   let tickets: InMemoryBulletinTickets;
+  let alerts: InMemoryMonitoringAlertStore;
+  let services: InMemoryMonitoredServiceStore;
   let deps: BulletinWritingDeps & BulletinReadingDeps;
   let catalogDeps: ServiceCatalogDeps & { readonly reader: InMemoryBulletinStore };
   let group: string;
@@ -57,10 +67,10 @@ describe('the bulletins of an organization (ADR-0173 §2, §3, §9)', () => {
     store = new InMemoryBulletinStore();
     clock = new FakeClock();
     tickets = new InMemoryBulletinTickets();
+    [alerts, services] = [new InMemoryMonitoringAlertStore(), new InMemoryMonitoredServiceStore()];
     const shared = {
       bulletins: store,
       reader: store,
-      alerted: store,
       catalogs: new InMemoryServiceCatalogRepository(),
       widgets: new InMemoryWidgetDirectory([
         { kind: 'PRODUCT', id: DESK, name: 'Mesa de Ayuda', products: ['Mesa de Ayuda'] },
@@ -72,6 +82,10 @@ describe('the bulletins of an organization (ADR-0173 §2, §3, §9)', () => {
       tickets,
       products: { namesOf: (ids: readonly string[]) => Promise.resolve(new Map([[DESK, 'Mesa de Ayuda'], [OTHER_SYSTEM, 'Agilice'], [THIRD_SYSTEM, 'Tecnología']].filter(([id]) => ids.includes(id as string)) as [string, string][])) },
       helpDesk: { productsOf: () => Promise.resolve([DESK]) },
+      alerted: store,
+      alerts,
+      services,
+      connections: { namesOf: (ids: readonly string[]) => Promise.resolve(new Map([NEW_RELIC, GRAFANA].filter(({ id }) => ids.includes(id)).map(({ id, name }) => [id, name]))) },
       unitOfWork: new InMemoryUnitOfWork(),
       contexts: new DefaultDomainContextFactory(clock, new FakeIdGenerator()),
       scheduler: new InMemoryScheduler(new FakeIdGenerator()),
@@ -189,6 +203,96 @@ describe('the bulletins of an organization (ADR-0173 §2, §3, §9)', () => {
     expect([(await told(3)).unwrap(), (await get(id)).createdBy]).toEqual([{ version: 4 }, null]);
   });
 
+  // ADR-0173 §6, §9: what the monitoring said of an incident, for whoever may read it.
+  describe('its alerts', () => {
+    const ctx = () => deps.contexts.create({ actor: { type: 'INTEGRATION', tenantId: TEST_TENANT_ID, integration: 'MONITORING', connectionId: NEW_RELIC.id } });
+    const prepared = async (...componentIds: string[]): Promise<string> => {
+      const bulletin = Bulletin.prepare({ componentIds, nameOf: () => 'Ingreso', startedAt: clock.now() }, ctx());
+      (await store.save(bulletin)).unwrap();
+      return bulletin.id;
+    };
+    const fires = async (bulletinId: string, names: readonly string[], { from = NEW_RELIC, identifier = 'issue-1' } = {}): Promise<MonitoringAlert> => {
+      const firing = { connectionId: from.id, alert: { hash: identifier, shown: identifier }, services: names, at: clock.now() };
+      const { alerts: known } = (await store.findAlerted(bulletinId)).unwrap();
+      await store.keepAlerts(bulletinId, withFiring(known, firing, 'NEW'));
+      const alert = firstFired(firing, bulletinId, ctx());
+      await alerts.keep(alert);
+      return alert;
+    };
+    const recovers = async (alert: MonitoringAlert): Promise<void> => {
+      const { alerts: known } = (await store.findAlerted(alert.bulletinId)).unwrap();
+      await store.keepAlerts(alert.bulletinId, withRecovery(known!, clock.now()));
+      await alerts.keep({ ...alert, recoveredAt: clock.now() });
+    };
+    const lists = async () => (await new ListBulletins(deps).execute({ actor: inDesk('VIEWER') })).unwrap();
+    const few = (...names: string[]) => ({ names, more: 0 });
+
+    it('says in the lists which connections told of it, of which services, how many are active and since when', async () => {
+      const [id, firstFiredAt] = [await prepared(login), clock.now()];
+      await fires(id, ['auth-api']);
+      clock.advance({ minutes: 4 });
+      const second = await fires(id, ['auth-api', 'onsite-api'], { from: GRAFANA, identifier: 'group-1' });
+      const summary = { sources: ['New Relic', 'Grafana de datos'], services: few('auth-api', 'onsite-api'), total: 2, active: 2, firstFiredAt, recoveredAt: null, discardsAt: null };
+      expect((await lists()).drafts).toMatchObject([{ id, alerts: summary }]);
+      await recovers(second);
+      expect((await lists()).drafts).toMatchObject([{ id, alerts: { ...summary, active: 1 } }]); // one is active: it has not recovered
+    });
+
+    it('says since when all of them recovered, and when a draft that nobody wrote is discarded by itself', async () => {
+      const [ofAnAlert, mine, open] = [await prepared(login), await create({ components: [] }), await publish()];
+      for (const id of [ofAnAlert, mine, open]) await recovers(await fires(id, ['auth-api']));
+      const [recoveredAt, tomorrow] = [clock.now(), inHours(24)];
+      const read = async () => [await get(ofAnAlert), await get(mine), await get(open)].map(({ alerts: known }) => [known?.recoveredAt, known?.discardsAt]);
+      expect(await read()).toEqual([[recoveredAt, tomorrow], [recoveredAt, null], [recoveredAt, null]]);
+      (await new DiscardBulletinDraft(deps).execute({ actor: publisher, bulletinId: ofAnAlert, version: 1 })).unwrap();
+      expect((await read())[0]).toEqual([recoveredAt, null]);
+      const { items } = (await new ListPastBulletins(deps).execute({ actor: publisher, state: 'DISCARDED' })).unwrap();
+      expect(items).toMatchObject([{ id: ofAnAlert, alerts: { sources: ['New Relic'], services: few('auth-api'), total: 1, active: 0 } }]);
+    });
+
+    it('names four services at most in the lists, and all of them in its page, each with what it affects and since when', async () => {
+      const [id, before] = [await prepared(login), clock.now()];
+      const { componentId: old } = (await new CreateServiceComponent(catalogDeps).execute({ actor: admin, name: 'Antiguo', groupId: group })).unwrap();
+      await create({ components: [{ componentId: old, impact: 'DOWN' }] });
+      (await new DeleteServiceComponent(catalogDeps).execute({ actor: admin, componentId: old })).unwrap(); // a draft names it: it is archived
+      const known = MonitoredService.add({ name: 'Auth-API', componentIds: [login, old] }, () => true, ctx()).unwrap();
+      (await services.save(known)).unwrap();
+      await fires(id, ['auth-api']);
+      clock.advance({ minutes: 1 });
+      await fires(id, ['b', 'c', 'd', 'e'], { identifier: 'issue-2' });
+      expect((await lists()).drafts.find((row) => row.id === id)?.alerts?.services).toEqual({ names: ['auth-api', 'b', 'c'], more: 2 });
+      expect((await get(id)).alerts?.services).toEqual([
+        { id: known.id, name: 'auth-api', componentIds: [login], since: before },
+        ...['b', 'c', 'd', 'e'].map((name) => ({ id: null, name, componentIds: [], since: clock.now() })),
+      ]);
+    });
+
+    it('shows the last 100 one by one in its page, the newest first, with the identifier its tool gave each', async () => {
+      const id = await prepared(login);
+      for (let i = 0; i <= 100; i += 1) await fires(id, ['auth-api'], { from: GRAFANA, identifier: `group-${i}` });
+      const { total, latest } = (await get(id)).alerts!;
+      expect([total, latest.length, latest.at(-1)?.identifier]).toEqual([101, 100, 'group-1']);
+      expect(latest[0]).toEqual({ id: expect.any(String) as string, source: 'Grafana de datos', identifier: 'group-100', services: few('auth-api'), firstFiredAt: clock.now(), lastFiredAt: clock.now(), times: 1, recoveredAt: null });
+    });
+
+    it('keep the draft they joined an incident, also once they recovered', async () => {
+      const id = await create();
+      const save = (version: number, next: IncidentDraftInput | MaintenanceDraftInput) => new ChangeBulletinDraft(deps).execute({ actor: publisher, bulletinId: id, version, draft: next });
+      (await save(1, maintenance())).unwrap();
+      (await save(2, draft())).unwrap();
+      const alert = await fires(id, ['auth-api']);
+      expect((await save(3, maintenance())).unwrapErr()).toEqual(new InvalidBulletinDataError('kind'));
+      await recovers(alert);
+      expect((await save(3, maintenance())).unwrapErr()).toEqual(new InvalidBulletinDataError('kind'));
+      expect((await save(3, draft({ title: 'Lentitud' }))).isOk()).toBe(true);
+    });
+
+    it('says nothing of one that has none', async () => {
+      const id = await create();
+      expect([(await lists()).drafts[0]?.alerts, (await get(id)).alerts]).toEqual([null, null]);
+    });
+  });
+
   it('keeps up to 100 drafts, and one more once another is discarded or published', async () => {
     const drafts: string[] = [];
     for (let kept = 0; kept < 100; kept += 1) drafts.push(await create());
@@ -214,6 +318,7 @@ describe('the bulletins of an organization (ADR-0173 §2, §3, §9)', () => {
         { kind: 'PRODUCT', id: DESK, name: 'Mesa de Ayuda', products: ['Mesa de Ayuda'], componentIds: [login, upload] },
         { kind: 'PRODUCT', id: OTHER_SYSTEM, name: 'Agilice', products: ['Agilice'], componentIds: [] },
       ],
+      alerts: null,
     });
     expect((await get(await create())).draftText).toBe('Estamos revisando.');
   });

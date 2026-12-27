@@ -31,6 +31,7 @@ import { AnnounceDraft } from './application/announce-draft.js';
 import type { AlertedIncidents } from './application/ports/alerted-incidents.js';
 import type { BulletinAgentNames } from './application/ports/bulletin-agent-names.js';
 import type { BulletinPublishers } from './application/ports/bulletin-publishers.js';
+import type { BulletinReader } from './application/ports/bulletin.reader.js';
 import type { BulletinNotifier } from './application/ports/bulletin.notifier.js';
 import type { MonitoredServiceReader } from './application/ports/monitored-service.reader.js';
 import type { MonitoringAlerts } from './application/ports/monitoring-alerts.js';
@@ -88,15 +89,16 @@ const useCase = <T>(type: Type<T> & (new (deps: MonitoringDeps) => T)): FactoryP
         connections: MonitoringConnectionRepository & MonitoringConnectionReader,
         signals: MonitoringSignals,
         services: MonitoredServiceRepository & MonitoredServiceReader,
+        bulletins: BulletinReader,
         catalogs: ServiceCatalogRepository,
         secrets: MonitoringKeySecrets,
         agents: BulletinAgentNames,
         unitOfWork: UnitOfWork,
         contexts: DomainContextFactory,
         clock: Clock,
-      ): MonitoringDeps => ({ connections, reader: connections, signals, services, table: services, catalogs, secrets, agents, policy: new MonitoringPolicy(), unitOfWork, contexts, clock }),
+      ): MonitoringDeps => ({ connections, reader: connections, signals, services, table: services, bulletins, catalogs, secrets, agents, policy: new MonitoringPolicy(), unitOfWork, contexts, clock }),
       inject: [
-        ...[MONITORING_CONNECTION_STORE, MONITORING_SIGNAL_STORE, MONITORED_SERVICE_STORE, SERVICE_CATALOG_REPOSITORY],
+        ...[MONITORING_CONNECTION_STORE, MONITORING_SIGNAL_STORE, MONITORED_SERVICE_STORE, BULLETIN_STORE, SERVICE_CATALOG_REPOSITORY],
         ...[MONITORING_KEY_SECRETS, BULLETIN_AGENT_NAMES, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, CLOCK],
       ],
     },
