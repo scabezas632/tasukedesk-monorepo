@@ -381,6 +381,23 @@ su ticket al entregarse, como cualquier otra.
 
 Una mantención sigue el mismo camino, sin «Me pasa lo mismo».
 
+## Una alerta del monitoreo, de punta a punta ([ADR-0173](adr/0173-comunicados-y-estado-del-servicio.md) §6 y §7)
+
+1. **Llega la señal.** La herramienta avisa que falla un servicio. Tasuke Shirase prepara un incidente en borrador, con los
+   componentes que afecta ese servicio y un texto prudente, y avisa a quien publica.
+2. **Revisar.** El borrador está primero en «Comunicados», en «Por revisar». Falta lo que la alerta no sabe: si cada componente
+   está «Con problemas» o «Caído». Si nadie había dicho qué afecta ese servicio, se elige ahí, y puede quedar guardado para la
+   próxima alerta. En el teléfono, todo eso entra en una pantalla.
+3. **Juntar.** Si una misma falla llegó como varios borradores, se juntan en uno, o se suman a otro incidente: uno publicado o uno
+   que alguien está escribiendo.
+4. **Publicar o descartar.** Siempre lo decide una persona. Si era una falsa alarma, al descartarlo sus alertas no preparan otro
+   hasta que se recuperan y vuelven a fallar, o hasta que pasan 24 horas sin repetirse.
+5. **Seguir.** Las alertas de esos componentes que llegan después se suman al incidente abierto. Si una trae otro componente, la
+   página del incidente lo sugiere, y una persona lo agrega o lo ignora.
+6. **Cerrar.** Con todas las alertas recuperadas, la página sugiere pasar a «En observación», con un mensaje que escribe una
+   persona. Después sigue como cualquier incidente. Un borrador que nadie publicó se descarta solo 24 horas después de
+   recuperarse.
+
 ## Estado automático de la conversación (P18)
 
 El estado sigue a la conversación sin que el agente lo mueva. Son transiciones del sistema (actor `SYSTEM`, como

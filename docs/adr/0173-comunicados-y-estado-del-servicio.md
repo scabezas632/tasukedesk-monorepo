@@ -1,9 +1,8 @@
 # ADR-0173: Comunicados y estado del servicio
 
 - Estado: Aceptada (2026-12-26)
-- Implementación: Parcial (la etapa 1, «Comunicados», está completa. La 2, el monitoreo, está en curso: ya se conecta una
-  herramienta, se dice qué componentes afecta cada servicio, §7, y cada alerta prepara un borrador, §6; falta lo que una señal
-  sugiere en un incidente publicado y juntar borradores. La 3, la página pública, no está autorizada)
+- Implementación: Parcial (las etapas 1, «Comunicados», y 2, el monitoreo, están completas; de la 2 falta probar New Relic y
+  Datadog con una cuenta real. La 3, la página pública, no está autorizada)
 - Fecha: 2026-12-26
 - Pedido por el dueño del producto, 2026-12-26: dejar por escrito, como propuesta, una tercera aplicación junto a Desk y
   Dojo que sirva a cualquier empresa y a cualquier herramienta de monitoreo. Ese día aprobó también el reparto: Desk

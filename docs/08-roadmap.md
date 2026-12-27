@@ -237,9 +237,10 @@ compartidos, la sugerencia de derivaciones similares y resolver con derivaciones
   1. Comunicados (completa): la aplicación, el rol Publicador, los componentes con sus grupos y los widgets donde se ven, los
      incidentes y las mantenciones, para todas las empresas o solo para algunas, en el panel y en el widget, «Me pasa lo
      mismo», el vínculo con los tickets y la respuesta común a los vinculados.
-  2. Monitoreo (en curso): ya se conecta una herramienta, se dice qué componentes afecta cada servicio y cada alerta prepara un
-     borrador, que siempre publica una persona. Falta lo que una alerta sugiere en un incidente ya publicado, juntar borradores y
-     atender el de una alerta desde el teléfono en una pantalla.
+  2. Monitoreo (completa): se conecta una herramienta, se dice qué componentes afecta cada servicio y cada alerta prepara un
+     borrador, que siempre publica una persona, también desde el teléfono. Los de una misma falla se juntan, y en un incidente ya
+     publicado las alertas sugieren componentes y cuándo pasar a «En observación». Falta probar New Relic y Datadog con una cuenta
+     real.
   3. Página pública: sin empezar.
 - Tiempo en cada estado del ticket ([ADR-0114](adr/0114-tiempo-en-cada-estado.md), Completa): en la vista del ticket
   y en un informe por producto, por categoría y estado, en tiempo de reloj y en horas hábiles; acceso con un ajuste
