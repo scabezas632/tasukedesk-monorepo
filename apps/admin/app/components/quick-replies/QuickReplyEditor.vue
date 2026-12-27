@@ -448,6 +448,7 @@ async function submit(): Promise<void> {
 .qr-editor__topic-list {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  grid-auto-rows: max-content; /* a long name keeps its lines in a full list */
   max-height: 16rem;
   overflow-y: auto;
 }

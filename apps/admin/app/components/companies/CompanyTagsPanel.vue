@@ -182,6 +182,7 @@ async function save(): Promise<void> {
 
 .company-tags__choices {
   display: grid;
+  grid-auto-rows: max-content; /* a long name keeps its lines in a full list */
   max-height: 16rem;
   overflow-y: auto;
 }

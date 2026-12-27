@@ -209,6 +209,7 @@ async function remove(id: string): Promise<void> {
 
 .topics__list {
   display: grid;
+  grid-auto-rows: max-content; /* a long name keeps its lines in a full list */
   justify-self: stretch;
   max-height: 20rem;
   overflow-y: auto;
